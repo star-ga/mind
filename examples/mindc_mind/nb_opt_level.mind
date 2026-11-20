@@ -69,3 +69,20 @@ pub fn nbo_opt_flags(buf: i64, user_lo: i64, src_len: i64) -> i64 {
     }
     0
 }
+
+// Test-only switches. The shipped source returns these constants; the test
+// harness mints a measuring compiler with one body swapped (mint_stage2,
+// --mint-switch). No source line and no environment variable reaches them.
+// 1 = poison mode: every value a plan homes in a register also gets
+// nbo_poison() stored into its frame slot at each def, so a read that
+// bypasses the def/use seam reads the poison.
+pub fn nbo_test_mode() -> i64 {
+    0
+}
+pub fn nbo_poison() -> i64 {
+    732819469
+}
+// The passes OptLevel::Full runs: 1 = LICM, 2 = linear-scan homes, 4 = leaf inlining.
+pub fn nbo_pass_mask() -> i64 {
+    7
+}

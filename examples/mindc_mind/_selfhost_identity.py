@@ -686,6 +686,8 @@ def add_selfhost_args(ap) -> None:
     """The compiler-only modes of native_lane_value_shapes_smoke.py (no mindc binary needed)."""
     ap.add_argument("--mint-stage2", metavar="OUT")
     ap.add_argument("--assert-fixed-point", action="store_true")
+    ap.add_argument("--mint-switch", action="append", default=[], metavar="FN=DIGIT",
+                    help="test only: mint a measuring compiler (nbo_test_mode=1 poison, nbo_pass_mask=1|2|4 one pass)")
     ap.add_argument("--direct-compile", metavar="PROG")
     ap.add_argument("--identity-vs", metavar="REF_ELF")
     ap.add_argument("--self-mode", action="store_true")
@@ -696,7 +698,8 @@ def add_selfhost_args(ap) -> None:
 def selfhost_modes_main(args, extra: list[tuple[str, str]]) -> int | None:
     """Run the compiler-only mode asked for; None when none was (`extra`: more identity programs)."""
     if args.mint_stage2:
-        digest = mint_stage2(pathlib.Path(args.mint_stage2), assert_fixed_point=args.assert_fixed_point)
+        digest = mint_stage2(pathlib.Path(args.mint_stage2), assert_fixed_point=args.assert_fixed_point,
+                             switches=tuple(tuple(s.split("=", 1)) for s in args.mint_switch))
         print(f"MINT stage2 {args.mint_stage2} sha256={digest}" + (" (stage2 == stage3)" if args.assert_fixed_point else ""))
         return 0
     if args.identity_vs:

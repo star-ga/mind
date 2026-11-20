@@ -279,6 +279,9 @@ pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) ->
     if (flags & nbo_flag_full()) == 0 || body == 0 {
         return body;
     }
+    if (nbo_pass_mask() & 4) == 0 {
+        return nbl_fn_body(buf, node, flags);
+    }
     if nbl_f(body, 0) != 10 {
         return nbl_fn_body(buf, node, flags);
     }

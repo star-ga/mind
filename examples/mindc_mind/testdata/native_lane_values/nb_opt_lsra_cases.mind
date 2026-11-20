@@ -367,6 +367,25 @@ fn lsc_align() -> i64 {
     }
     0
 }
+// The log assert: a code position that goes down refuses the plan (why 8);
+// an equal position does not.
+pub fn lsc_order() -> i64 {
+    let lc: i64 = nbr_new(0, 4);
+    let _a: i64 = nbr_log(lc, 10, 0, nbr_ev_def());
+    let _b: i64 = nbr_log(lc, 10, 1, nbr_ev_use());
+    if __mind_load_i64(lc + 80) != 0 {
+        return 190;
+    }
+    let _c: i64 = nbr_log(lc, 9, 0, nbr_ev_use());
+    if __mind_load_i64(lc + 80) != nbr_why_order() {
+        return 191;
+    }
+    if __mind_load_i64(lc + 32) != 2 {
+        return 192;
+    }
+    0
+}
+
 pub fn main() -> i64 {
     let f: i64 = lsc_forms();
     if f != 0 {
@@ -412,6 +431,10 @@ pub fn main() -> i64 {
     let al: i64 = lsc_align();
     if al != 0 {
         return al;
+    }
+    let od: i64 = lsc_order();
+    if od != 0 {
+        return od;
     }
     lsc_seam()
 }

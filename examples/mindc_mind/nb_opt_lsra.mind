@@ -101,6 +101,11 @@ pub fn nbr_why_capacity() -> i64 {
 pub fn nbr_why_record() -> i64 {
     7
 }
+// 8 lsra.order: a logged code position went down (the assert of nbr_log:
+// the scan reads the log in code order).
+pub fn nbr_why_order() -> i64 {
+    8
+}
 
 pub fn nbr_why_join(a: i64, b: i64) -> i64 {
     if a == 0 {
@@ -231,6 +236,12 @@ pub fn nbr_log(lc: i64, pos: i64, id: i64, kind: i64) -> i64 {
         return 0 - 1;
     }
     let e: i64 = __mind_load_i64(lc + 24) + n * 24;
+    if n > 0 {
+        if pos < __mind_load_i64(e - 24) {
+            __mind_store_i64(lc + 80, nbr_why_order());
+            return 0 - 1;
+        }
+    }
     __mind_store_i64(e, pos);
     __mind_store_i64(e + 8, id);
     __mind_store_i64(e + 16, kind);

@@ -47460,7 +47460,7 @@ pub fn nb_val_pop(plan: i64, id: i64, code: String) -> String {
     if rc < 0 {
         return nb_pop_slot(code, nb_slot_disp(id));
     }
-    nbr_pop_reg(code, rc)
+    nb_poison_def(nbr_pop_reg(code, rc), id)
 }
 
 // M-A4 linear scan (nb_opt_lsra.mind). Full + admission: record, then the plan.
@@ -47470,7 +47470,7 @@ pub fn nb_opt_plan(buf: i64, node: i64, body: i64, is_entry: i64, calls: i64, nc
     }
     // Both plans judge `body`, the tree the record pass lowers (inlined leaves included).
     let basic: i64 = nb_dtk_plan(buf, ast_child0(body), ast_aux(body), ast_child1(node), ast_aux(node) / 2, atab, srt, is_entry, nslots);
-    if nbr_full(flags) == 0 {
+    if nbr_full(flags) * (nbo_pass_mask() & 2) == 0 {
         return basic;
     }
     if nb_lsra_why(buf, nbl_with(node, 5, body), frt, is_entry + ctx + __mind_load_i64(atab), nslots) != 0 {

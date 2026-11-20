@@ -614,7 +614,7 @@ def _magic_control_selftest() -> bool:
 
 
 def mint_stage2(out: pathlib.Path, *, assert_fixed_point: bool = False, repo: pathlib.Path = _REPO,
-                layout: tuple[int, int, int] = BOUNDED_LAYOUT) -> str:
+                layout: tuple[int, int, int] = BOUNDED_LAYOUT, switches: tuple = ()) -> str:
     """Rehearsal compiler: frozen seed -> stage1 -> stage2 over the bundle WITH the
     parts (-> stage3 == stage2 when asserted). Never publishes: refuses testdata/."""
     out = pathlib.Path(out).resolve()
@@ -623,6 +623,12 @@ def mint_stage2(out: pathlib.Path, *, assert_fixed_point: bool = False, repo: pa
     if assert_fixed_point and not _magic_control_selftest():
         raise RuntimeError("the mint control did not catch its planted breaks")
     image = struct.pack("<qqqq", LAYOUT_MAGIC, *layout) + capture_bundle(repo, COMPILER_COMPONENTS).stdin_image
+    for name, value in switches:  # test only: a measuring compiler, one constant switch fn swapped (same length)
+        head = f"pub fn {name}() -> i64 {{\n    ".encode()
+        at = image.find(head)
+        if at < 0 or image.find(head, at + 1) >= 0 or len(value) != 1 or not value.isdigit():
+            raise ValueError(f"--mint-switch {name}={value}: needs exactly one constant fn and one digit")
+        image = image[:at + len(head)] + value.encode() + image[at + len(head) + 1:]
     with tempfile.TemporaryDirectory() as work:
         stages, compiler = [], pathlib.Path(repo) / FROZEN_SEED
         for k in (1, 2, 3) if assert_fixed_point else (1, 2):
