@@ -2,8 +2,8 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// Linear-scan register allocation for the native emitter (M-A4 slice 1,
-// ruling R-D 4 under the pure-MIND amendment A5): the record pass, the plan
+// Linear-scan register allocation for the native emitter (M-A4 slice 1):
+// the record pass, the plan
 // verdict and the seam the nb_val_* wrappers consult. It runs only when the
 // source declares `// mind: native_opt = full` (nb_opt_level.mind); without
 // it the seam never sees a record cell or a linear-scan plan, so no byte moves.
@@ -230,6 +230,9 @@ pub fn nbr_call_plan(plan: i64) -> i64 {
     0
 }
 pub fn nbr_log(lc: i64, pos: i64, id: i64, kind: i64) -> i64 {
+    if __mind_load_i64(lc + 80) == nbr_why_order() {
+        return 0 - 1;
+    }
     let n: i64 = __mind_load_i64(lc + 32);
     if n >= __mind_load_i64(lc + 40) {
         __mind_store_i64(lc + 80, nbr_why_capacity());
@@ -320,9 +323,15 @@ pub fn nbr_open_region(lc: i64, i: i64) -> i64 {
 
 // ---- verdict: after the record pass (rec_next < 0 = it refused) ----
 // Builds the plan in place and returns the FnDef +56 word the final pass runs
-// under: 0, or nbr_tag_refused() when the independent re-check rejects the
-// plan (the compile is then refused by name, never lowered with it).
+// under: 0, or nbr_tag_refused() when a seam position went down (the log-order
+// assert) or the independent re-check rejects the plan (the compile is then
+// refused by name, never lowered with it).
 pub fn nbr_verdict(lc: i64, rec_next: i64) -> i64 {
+    if __mind_load_i64(lc + 80) == nbr_why_order() {
+        __mind_store_i64(lc, nbr_tag_refused());
+        let _o: i64 = nbr_report_order();
+        return nbr_tag_refused();
+    }
     if rec_next < 0 {
         __mind_store_i64(lc + 80, nbr_why_record())
     }
@@ -382,4 +391,10 @@ pub fn nbr_report_interference() -> i64 {
     __mind_store_i64(m + 8, 7306653225525864750);
     __mind_store_i64(m + 16, 11430576153970);
     __mind_write(2, m, 22, 0 - 1)
+}
+pub fn nbr_report_order() -> i64 {
+    let m: i64 = __mind_alloc(16);
+    __mind_store_i64(m, 7021801677497069679);
+    __mind_store_i64(m + 8, 2940529569591086);
+    __mind_write(2, m, 15, 0 - 1)
 }

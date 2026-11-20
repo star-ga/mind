@@ -373,8 +373,8 @@ fn lsc_align() -> i64 {
     }
     0
 }
-// The log assert: a code position that goes down refuses the plan (why 8);
-// an equal position does not.
+// The log assert: a code position that goes down refuses the plan (why 8) and
+// the verdict refuses the compile by name; an equal position does not.
 pub fn lsc_order() -> i64 {
     let lc: i64 = nbr_new(0, 4);
     let _a: i64 = nbr_log(lc, 10, 0, nbr_ev_def());
@@ -388,6 +388,16 @@ pub fn lsc_order() -> i64 {
     }
     if __mind_load_i64(lc + 32) != 2 {
         return 192;
+    }
+    let _d: i64 = nbr_log(lc, 40, 1, nbr_ev_use());
+    if __mind_load_i64(lc + 80) != nbr_why_order() {
+        return 193;
+    }
+    if nbr_verdict(lc, 1) != nbr_tag_refused() {
+        return 194;
+    }
+    if __mind_load_i64(lc) != nbr_tag_refused() {
+        return 195;
     }
     0
 }

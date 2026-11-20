@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// Independent re-check of a linear-scan plan (M-A4 slice 1, amendment A5.1(c)).
+// Independent re-check of a linear-scan plan (M-A4 slice 1).
 // It reads the RAW seam log and regions of nb_opt_lsra.mind's plan cell and the
 // per-value register table, never the pass's intervals, and re-derives every
 // homed value's live range its own way: min/max event position, then widened
