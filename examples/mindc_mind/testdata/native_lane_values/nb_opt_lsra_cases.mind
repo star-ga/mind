@@ -105,8 +105,14 @@ fn lsc_reg(lc: i64, id: i64) -> i64 {
 fn lsc_pressure(last_end: i64) -> i64 {
     let lc: i64 = nbr_new(0, 8);
     let _a: i64 = lsc_defs(lc, 0, 6);
+    // The log is in code order (the nbr_log assert): an end before 100 is logged first.
+    if last_end < 100 {
+        let _e: i64 = nbr_log(lc, last_end, 5, nbr_ev_use());
+    }
     let _u: i64 = lsc_uses(lc, 0, 5);
-    let _l: i64 = nbr_log(lc, last_end, 5, nbr_ev_use());
+    if last_end >= 100 {
+        let _l: i64 = nbr_log(lc, last_end, 5, nbr_ev_use());
+    }
     let v: i64 = nbr_verdict(lc, 0);
     if v != 0 {
         return 1;
