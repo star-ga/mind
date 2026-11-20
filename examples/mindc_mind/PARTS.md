@@ -23,11 +23,12 @@ import nb_emit_core;
 
 They are: `load_byte`, `nb_push`, `nb_le`, `nb_slot_disp`, `nb_store_rax`,
 `nb_load_rax`, `nb_i32le_signed`, `nb_emit_store_i64`, `nb_emit_load_i64`,
-`nb_emit_free_xor`, the value-home group `nb_plan_reg`, `nb_val_load_rax`,
-`nb_val_store_rax`, `nb_vex2`, `nb_vex3`, `tc_shoc_word_byte`,
-`tc_shoc_span_word_len`, `tc_shoc_span_word_eq`, `tc_shoc_span_eq`, `nbx_put`,
-and the system-call group `nb_emit_syscall`, `nb_emit_sysargs`,
-`nb_load_sysarg`, `nb_load_argreg`, `nb_argreg_field`, `nb_argreg_ext`.
+`nb_emit_free_xor`, the value-home group `nb_val_load_rax`, `nb_val_store_rax`
+(both emit through `nbr_def` / `nbr_use` of `nb_opt_lsra.mind`), `nb_poison_def`,
+`nb_vex2`, `nb_vex3`, `tc_shoc_word_byte`, `tc_shoc_span_word_len`,
+`tc_shoc_span_word_eq`, `tc_shoc_span_eq`, `nbx_put`, and the system-call group
+`nb_emit_syscall`, `nb_emit_sysargs`, `nb_load_sysarg`, `nb_load_argreg`,
+`nb_argreg_field`, `nb_argreg_ext`.
 
 Never move or copy a shared helper inside a lane, and never write a private
 twin of one (`nbm_le`, `nbm_store_rax` and the like). Two definitions of one
@@ -407,3 +408,30 @@ drivers (`native_emission_context.mind`,
 `native_scoped_source_image.mind`) allocate a 208-byte `parts` record, the size the
 route writes: an i64 at `finished + 192` on every successful return, and the class
 word at `parts + 200` when `ctx == 0`. An emission-context image is always BUMP.
+
+## The register-home and leaf-inline parts
+
+These seven parts run only when the source declares `// mind: native_opt = full`
+(`nbo_opt_flags` in `nb_opt_level.mind`, value 8 in the flags word). Without the
+line every program builds to the same bytes as before the parts existed.
+
+- `nb_opt_regs.mind`: the plan kinds, the register forms of a value homed in a
+  callee-saved register, the saves and restores around a planned function, and the
+  DTK top-2 selection (eight `nb_dtk_*` helpers moved here from `main.mind`; the DTK
+  scan, `nb_dtk_plan` and `nb_dtk_scan_*`, stays in `main.mind`).
+- `nb_opt_lsra_scan.mind`, `nb_opt_lsra_check.mind`, `nb_opt_lsra.mind`: the
+  linear-scan record pass (value 32 in the flags word, `nbr_flag_record`; 16 is
+  the reclaim flag), the intervals, an independent check of each plan, the verdict
+  and the `nbr_def` / `nbr_use` / `nbr_pin` seam. Admission is judged on the tree
+  that the record pass lowers, so a leaf inlined before the record pass is part of
+  the judged function.
+- `nb_opt_inline.mind`, `nb_opt_inline_sub.mind`, `nb_opt_inline_rw.mind`: the leaf
+  inliner (which functions are leaves, which arguments may be substituted, the
+  rewrite of the tree).
+
+Under the directive the image note is SHA-256 over the mic@3 digest followed by the
+26 directive bytes (`nbo_note_preimage`), so the Off and the Full image of one
+program carry different notes. Test-only constant functions in `nb_opt_level.mind`
+(`nbo_test_mode`, `nbo_pass_mask`) are swapped in a measuring compiler with
+`native_lane_value_shapes_smoke.py --mint-stage2 OUT --mint-switch FN=DIGIT`; the
+compiler of record keeps 0 and 7. The rows are in `testdata/native_lsra/ROWS.txt`.
