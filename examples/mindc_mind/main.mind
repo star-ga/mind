@@ -50094,19 +50094,19 @@ pub fn selftest_dtk_plan(src_addr: i64, src_len: i64, out_addr: i64) -> i64 {
 //   This is a build-whole-module port (multi-session), fully de-risked: target dumpable +
 //   sha-confirmed, mechanism known, machinery mostly present.
 pub fn nb_trace_hash(tokens: Vec, src_addr: i64, src_len: i64, user_lo: i64) -> i64 {
-    // SELF-COMPUTE the note (#17 sub-milestone 3): build the SEEDED+PRUNED combined
-    // mic@3 in pure MIND (nb_build_mic3 — byte-exact vs emit_mic3, gated to
-    // /tmp/add_combined.mic3 at 5447 B / sha e912443707c23b57) and run the ported
-    // SHA-256 over its .buf bytes. The prune/kept set is recomputed inside
-    // nb_build_mic3_from_tokens from (src, user_lo), so the caller passes only the
-    // ALREADY-lexed token stream (ARENA dedup — no re-lex of the full source here).
-    // nb_build_mic3 fails closed (empty .buf) on any unmatched fn shape => len 0 =>
-    // nb_sha256_note returns 0 => the no-hash entries refuse to emit a wrong note.
+    // SELF-COMPUTE the note (#17 sub-milestone 3): SHA-256 over the SEEDED+PRUNED
+    // combined mic@3 that nb_build_mic3 builds byte-exact vs emit_mic3, from the
+    // ALREADY-lexed tokens (ARENA dedup: no re-lex here). It fails closed (empty
+    // .buf) on any unmatched fn shape => 0 => the entries refuse to emit a note.
+    // Under `// mind: native_opt = full` the note binds the directive line too.
     let mic3: EmitState = nb_build_mic3_from_tokens(tokens, src_addr, src_len, user_lo);
     let bufstr: String = mic3.buf;
-    let addr: i64 = string_addr(bufstr);
-    let ln: i64 = string_len(bufstr);
-    nb_sha256_note(addr, ln)
+    let h: i64 = nb_sha256_note(string_addr(bufstr), string_len(bufstr));
+    let pre: i64 = nbo_note_preimage(h, src_addr, user_lo, src_len);
+    if pre == 0 {
+        return h;
+    }
+    nb_sha256_note(pre, 58)
 }
 
 // ---- #17 sub-milestone 1: MATERIALIZE + PRUNE COUNTS (next_id + instr_count) ----
