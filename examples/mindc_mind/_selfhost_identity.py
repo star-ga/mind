@@ -717,8 +717,8 @@ def _perf_count(image: bytes) -> tuple | None:
 
 def speed_ratio(compiler: str, nfuzz: int, jobs: int = 6) -> int:
     """The native_opt speed gate: one compiler builds each program Off and Full (the directive line), and perf
-    counts instructions:u of both images. Programs: the request corpus and nfuzz generated fuzz programs (not the
-    flagship). Red when an exit status or stdout differs, when a program of >= 1M Off instructions runs Full with
+    counts instructions:u of both images. Programs: the request corpus, the loops of native_lsra/SPEED.txt and nfuzz
+    generated fuzz programs (not the flagship). Red when an exit status or stdout differs, when a program of >= 1M Off instructions runs Full with
     a ratio Off/Full below 0.99, when the geomean of those ratios is below 1.0, or when fewer than 3 ran (void)."""
     import math
     from concurrent.futures import ThreadPoolExecutor
@@ -728,6 +728,7 @@ def speed_ratio(compiler: str, nfuzz: int, jobs: int = 6) -> int:
     std = capture_bundle(_REPO).std_prefix
     gen = fz.Gen(11)
     progs = corpus_programs(_REPO / "tests/fixtures/native_lane/request_corpus.txt")
+    progs += corpus_programs(_REPO / "examples/mindc_mind/testdata/native_lsra/SPEED.txt")
     progs += [(f"fuzz/{i}", fz.emit_program(gen.program())) for i in range(nfuzz)]
 
     def image(text: str) -> bytes | None:
