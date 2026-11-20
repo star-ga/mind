@@ -41,4 +41,18 @@
      "fixture": "// mind: native_opt = full\nfn id(a: i64) -> i64 {\n    a\n}\nfn main() -> i64 {\n    let x: u8 = 200;\n    let y: i64 = id(x + 100);\n    y / 2\n}\n"},
     {"id": "inline_guard_driver", "family": "inline", "compiler_driver": True, "expect_exit": 0,
      "fixture": "testdata/compiler_parts/inline_guard_driver.mind", "mlir_expect": "skip"},
+    # lim is read only by the loop test (or the if test): its home stays live over the whole region,
+    # so no body value takes its register. put is a store leaf whose result (7) is not its stored value.
+    {"id": "lsra_loopcond_full", "family": "lsra", "direct_feed": True, "expect_exit": 248,
+     "fixture": "// mind: native_opt = full\nfn work(k: i64) -> i64 {\n    let lim: i64 = k * 3;\n    let mut i: i64 = 0;\n    let mut s: i64 = 0;\n    while i < lim {\n        let t: i64 = i * 7 + 1;\n        s = s + t;\n        i = i + 1;\n    }\n    s\n}\nfn main() -> i64 {\n    work(5) % 251\n}\n"},
+    {"id": "lsra_loopcond_off", "family": "lsra", "direct_feed": True, "expect_exit": 248,
+     "fixture": "fn work(k: i64) -> i64 {\n    let lim: i64 = k * 3;\n    let mut i: i64 = 0;\n    let mut s: i64 = 0;\n    while i < lim {\n        let t: i64 = i * 7 + 1;\n        s = s + t;\n        i = i + 1;\n    }\n    s\n}\nfn main() -> i64 {\n    work(5) % 251\n}\n"},
+    {"id": "lsra_ifcond_full", "family": "lsra", "direct_feed": True, "expect_exit": 112,
+     "fixture": "// mind: native_opt = full\nfn pick(k: i64) -> i64 {\n    let lim: i64 = k * 3;\n    let mut s: i64 = 1;\n    if lim > 10 {\n        let t: i64 = k * 7 + 1;\n        let u: i64 = t * 2;\n        let v: i64 = u + t;\n        s = v + 3;\n    }\n    s\n}\nfn main() -> i64 {\n    pick(5) + pick(2)\n}\n"},
+    {"id": "lsra_ifcond_off", "family": "lsra", "direct_feed": True, "expect_exit": 112,
+     "fixture": "fn pick(k: i64) -> i64 {\n    let lim: i64 = k * 3;\n    let mut s: i64 = 1;\n    if lim > 10 {\n        let t: i64 = k * 7 + 1;\n        let u: i64 = t * 2;\n        let v: i64 = u + t;\n        s = v + 3;\n    }\n    s\n}\nfn main() -> i64 {\n    pick(5) + pick(2)\n}\n"},
+    {"id": "inline_store_value_full", "family": "inline", "direct_feed": True, "expect_exit": 25,
+     "fixture": "// mind: native_opt = full\nfn put(p: i64, v: i64) -> i64 {\n    __mind_store_i64(p, v);\n    7\n}\nfn main() -> i64 {\n    let b: i64 = __mind_alloc(64);\n    let r: i64 = put(b, 5) + put(b + 8, 6);\n    r + __mind_load_i64(b) + __mind_load_i64(b + 8)\n}\n"},
+    {"id": "inline_store_value_off", "family": "inline", "direct_feed": True, "expect_exit": 25,
+     "fixture": "fn put(p: i64, v: i64) -> i64 {\n    __mind_store_i64(p, v);\n    7\n}\nfn main() -> i64 {\n    let b: i64 = __mind_alloc(64);\n    let r: i64 = put(b, 5) + put(b + 8, 6);\n    r + __mind_load_i64(b) + __mind_load_i64(b + 8)\n}\n"},
 ]
