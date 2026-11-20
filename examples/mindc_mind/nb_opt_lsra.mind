@@ -58,8 +58,9 @@ pub fn nbr_rg_if() -> i64 {
 }
 // Flags word (nb_opt_level.mind): bit 3 = native_opt full; bit 4 = this
 // lowering is the linear-scan record pass of the function.
+// Bit 32 of the flags word: 16 is the reclaim flag of nb_alloc_select.mind.
 pub fn nbr_flag_record() -> i64 {
-    16
+    32
 }
 pub fn nbr_full(flags: i64) -> i64 {
     (flags / nbo_flag_full()) % 2
