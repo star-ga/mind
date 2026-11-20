@@ -51,7 +51,11 @@ pub fn nbi_list(cx: i64, arr: i64, out: i64, cnt: i64, stride: i64, off: i64, i:
     if r == c {
         return nbi_list(cx, arr, out, cnt, stride, off, i + 1);
     }
-    let o2: i64 = if out != arr { out } else { nbi_copy_arr(arr, cnt * stride / 8) };
+    let o2: i64 = if out != arr {
+        out
+    } else {
+        nbi_copy_arr(arr, cnt * stride / 8)
+    };
     __mind_store_i64(o2 + i * stride + off, r);
     nbi_list(cx, arr, o2, cnt, stride, off, i + 1)
 }
@@ -220,7 +224,11 @@ pub fn nbi_blk_total(rs: i64, cnt: i64, i: i64, acc: i64) -> i64 {
         return acc;
     }
     let r: i64 = __mind_load_i64(rs + i * 8);
-    let w: i64 = if nbl_f(r, 0) == 0 - 20 { nbl_f(r, 6) } else { 1 };
+    let w: i64 = if nbl_f(r, 0) == 0 - 20 {
+        nbl_f(r, 6)
+    } else {
+        1
+    };
     nbi_blk_total(rs, cnt, i + 1, acc + w)
 }
 

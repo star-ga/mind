@@ -47464,16 +47464,16 @@ pub fn nb_val_pop(plan: i64, id: i64, code: String) -> String {
 }
 
 // M-A4 linear scan (nb_opt_lsra.mind). Full + admission: record, then the plan.
-pub fn nb_opt_plan(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, flags: i64, ordered: i64, n_fns: i64, rod: i64, fobs: i64, ctx: i64, atab: i64, nslots: i64) -> i64 {
+pub fn nb_opt_plan(buf: i64, node: i64, body: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, flags: i64, ordered: i64, n_fns: i64, rod: i64, fobs: i64, ctx: i64, atab: i64, nslots: i64) -> i64 {
     if nbr_record_pass(flags) == 1 {
         return __mind_load_i64(node + 56);
     }
-    let body: i64 = ast_child2(node);
+    // Both plans judge `body`, the tree the record pass lowers (inlined leaves included).
     let basic: i64 = nb_dtk_plan(buf, ast_child0(body), ast_aux(body), ast_child1(node), ast_aux(node) / 2, atab, srt, is_entry, nslots);
     if nbr_full(flags) == 0 {
         return basic;
     }
-    if nb_lsra_why(buf, node, frt, is_entry + ctx + __mind_load_i64(atab), nslots) != 0 {
+    if nb_lsra_why(buf, nbl_with(node, 5, body), frt, is_entry + ctx + __mind_load_i64(atab), nslots) != 0 {
         return basic;
     }
     let lc: i64 = nbr_new(ast_aux(node) / 2, nslots);
@@ -48835,7 +48835,7 @@ pub fn nb_lower_fn_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
     // DTK SLICE 1 (#254): plan callee-saved reg homes for this fn. 0 (empty) for
     // every ineligible fn => every nb_val_* wrapper below falls through to the
     // stack scheme => bytes identical to pre-DTK. Reuses the already-built atab.
-    let plan: i64 = nb_opt_plan(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, fobs, ctx, atab, nslots);
+    let plan: i64 = nb_opt_plan(buf, node, body, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, fobs, ctx, atab, nslots);
     let frame: i64 = nb_round16(8 * nslots);
 
     let code0: String = string_new();
