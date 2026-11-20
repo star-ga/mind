@@ -1,0 +1,417 @@
+// Copyright 2026 STARGA Inc.
+// Cases for the linear-scan parts (nb_opt_regs.mind, nb_opt_lsra_scan.mind,
+// nb_opt_lsra_check.mind, nb_opt_lsra.mind). The lsra rows of
+// native_lane_value_shapes_smoke.py build those parts' text, nb_opt_level.mind
+// and this file natively: exit 0 when every case holds, else 100 + the number
+// of the first failing case. Expected bytes are the Intel SDM encodings, written
+// here as numbers; expected plans are worked by hand from the ruled order
+// (start, ValueId), expiry (end, ValueId) and the fixed register order.
+
+fn lsc_b(s: String, i: i64, want: i64) -> i64 {
+    if string_get_byte(s, i) == want {
+        return 0;
+    }
+    1
+}
+fn lsc_b3(s: String, a: i64, b: i64, c: i64) -> i64 {
+    if string_len(s) != 3 {
+        return 1;
+    }
+    lsc_b(s, 0, a) + lsc_b(s, 1, b) + lsc_b(s, 2, c)
+}
+fn lsc_b2(s: String, a: i64, b: i64) -> i64 {
+    if string_len(s) != 2 {
+        return 1;
+    }
+    lsc_b(s, 0, a) + lsc_b(s, 1, b)
+}
+fn lsc_case(bad: i64, id: i64) -> i64 {
+    if bad == 0 {
+        return 0;
+    }
+    100 + id
+}
+
+// Register forms: mov c,rax / mov rax,c / imul / push / pop / cmp c,0 / cmp+setcc.
+fn lsc_forms() -> i64 {
+    let e: String = string_new();
+    let c1: i64 = lsc_case(lsc_b3(nbr_rax_reg(e, 0, 137), 72, 137, 195), 1);
+    if c1 != 0 {
+        return c1;
+    }
+    let c2: i64 = lsc_case(lsc_b3(nbr_rax_reg(string_new(), 1, 139), 73, 139, 196), 2);
+    if c2 != 0 {
+        return c2;
+    }
+    let c3: i64 = lsc_case(lsc_b3(nbr_rax_reg(string_new(), 4, 137), 73, 137, 199), 3);
+    if c3 != 0 {
+        return c3;
+    }
+    let m: String = nbr_rax_reg(string_new(), 2, 4015);
+    let c4: i64 = lsc_case(lsc_b(m, 0, 73) + lsc_b(m, 1, 15) + lsc_b(m, 2, 175) + lsc_b(m, 3, 197) + string_len(m) - 4, 4);
+    if c4 != 0 {
+        return c4;
+    }
+    let p: String = nbr_push_reg(nbr_push_reg(string_new(), 0), 3);
+    let c5: i64 = lsc_case(lsc_b3(p, 83, 65, 86), 5);
+    if c5 != 0 {
+        return c5;
+    }
+    let q: String = nbr_pop_reg(nbr_pop_reg(string_new(), 4), 0);
+    let c6: i64 = lsc_case(lsc_b3(q, 65, 95, 91), 6);
+    if c6 != 0 {
+        return c6;
+    }
+    let z: String = nbr_cmp0_reg(string_new(), 2);
+    let c7: i64 = lsc_case(lsc_b2(string_slice(z, 0, 2), 73, 131) + lsc_b2(string_slice(z, 2, 4), 253, 0), 7);
+    if c7 != 0 {
+        return c7;
+    }
+    let k: String = nbr_cmp_reg(string_new(), 3, 148);
+    let w: i64 = lsc_b3(string_slice(k, 0, 3), 73, 59, 198) + lsc_b3(string_slice(k, 3, 6), 15, 148, 192);
+    lsc_case(w + lsc_b3(string_slice(k, 6, 9), 15, 182, 192) + string_len(k) - 9, 8)
+}
+
+// Saves / restores: a linear-scan plan with codes 0, 2, 4; a DTK plan of two.
+fn lsc_saves() -> i64 {
+    let lc: i64 = nbr_new(0, 4);
+    __mind_store_i64(lc, nbr_tag_plan());
+    __mind_store_i64(lc + 96, 21);
+    let pro: String = nbr_prologue(lc, string_new());
+    let c9: i64 = lsc_case(lsc_b3(string_slice(pro, 0, 3), 83, 65, 85) + lsc_b2(string_slice(pro, 3, 5), 65, 87) + string_len(pro) - 5, 9);
+    if c9 != 0 {
+        return c9;
+    }
+    let epi: String = nbr_epilogue(lc, string_new());
+    let c10: i64 = lsc_case(lsc_b2(string_slice(epi, 0, 2), 65, 95) + lsc_b3(string_slice(epi, 2, 5), 65, 93, 91) + string_len(epi) - 5, 10);
+    if c10 != 0 {
+        return c10;
+    }
+    let dtk: i64 = __mind_alloc(40);
+    __mind_store_i64(dtk, 2);
+    let c11: i64 = lsc_case(lsc_b3(nbr_prologue(dtk, string_new()), 83, 65, 84), 11);
+    if c11 != 0 {
+        return c11;
+    }
+    lsc_case(lsc_b3(nbr_epilogue(dtk, string_new()), 65, 92, 91) + string_len(nbr_prologue(0, string_new())), 12)
+}
+
+fn lsc_reg(lc: i64, id: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(lc + 88) + id * 8)
+}
+// Defs at 0, 10, .. 50 of values 0..5, all live to 100 + id: five registers in
+// order, and the sixth (ending last) spills; when it ends first it takes the
+// register of the active ending last instead.
+fn lsc_pressure(last_end: i64) -> i64 {
+    let lc: i64 = nbr_new(0, 8);
+    let _a: i64 = lsc_defs(lc, 0, 6);
+    let _u: i64 = lsc_uses(lc, 0, 5);
+    let _l: i64 = nbr_log(lc, last_end, 5, nbr_ev_use());
+    let v: i64 = nbr_verdict(lc, 0);
+    if v != 0 {
+        return 1;
+    }
+    if __mind_load_i64(lc) != nbr_tag_plan() {
+        return 1;
+    }
+    if __mind_load_i64(lc + 96) != 31 {
+        return 1;
+    }
+    lsc_reg(lc, 0) * 1000 + lsc_reg(lc, 1) * 100 + lsc_reg(lc, 2) * 10 + lsc_reg(lc, 3) + (lsc_reg(lc, 4) + 1) * 10000 + (lsc_reg(lc, 5) + 1) * 100000
+}
+fn lsc_defs(lc: i64, i: i64, n: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let _l: i64 = nbr_log(lc, i * 10, i, nbr_ev_def());
+    lsc_defs(lc, i + 1, n)
+}
+fn lsc_uses(lc: i64, i: i64, n: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let _l: i64 = nbr_log(lc, 100 + i, i, nbr_ev_use());
+    lsc_uses(lc, i + 1, n)
+}
+
+// Two values in sequence share code 0; a loop or an if makes them overlap.
+fn lsc_regions(kind: i64) -> i64 {
+    let lc: i64 = nbr_new(0, 4);
+    let _d0: i64 = nbr_log(lc, 5, 0, nbr_ev_def());
+    let _o: i64 = nbr_region_open(lc, kind, 10);
+    let _u0: i64 = nbr_log(lc, 20, 0, nbr_ev_use());
+    let _d1: i64 = nbr_log(lc, 30, 1, nbr_ev_def());
+    let _u1: i64 = nbr_log(lc, 40, 1, nbr_ev_use());
+    let _c: i64 = nbr_region_close(lc, kind, 50);
+    if nbr_verdict(lc, 0) != 0 {
+        return 0 - 1;
+    }
+    lsc_reg(lc, 0) * 10 + lsc_reg(lc, 1)
+}
+fn lsc_sequence() -> i64 {
+    let lc: i64 = nbr_new(0, 4);
+    let _d0: i64 = nbr_log(lc, 5, 0, nbr_ev_def());
+    let _u0: i64 = nbr_log(lc, 20, 0, nbr_ev_use());
+    let _d1: i64 = nbr_log(lc, 30, 1, nbr_ev_def());
+    let _u1: i64 = nbr_log(lc, 40, 1, nbr_ev_use());
+    if nbr_verdict(lc, 0) != 0 {
+        return 0 - 1;
+    }
+    lsc_reg(lc, 0) * 10 + lsc_reg(lc, 1)
+}
+// Params, a value first touched by a use and a pinned value keep their slots.
+fn lsc_candidates() -> i64 {
+    let lc: i64 = nbr_new(1, 4);
+    let _p: i64 = nbr_log(lc, 5, 0, nbr_ev_use());
+    let _a: i64 = nbr_log(lc, 10, 1, nbr_ev_use());
+    let _b: i64 = nbr_log(lc, 20, 1, nbr_ev_def());
+    let _c: i64 = nbr_log(lc, 30, 2, nbr_ev_def());
+    let _d: i64 = nbr_log(lc, 40, 2, nbr_ev_pin());
+    let _e: i64 = nbr_log(lc, 50, 3, nbr_ev_def());
+    let _f: i64 = nbr_log(lc, 60, 3, nbr_ev_use());
+    if nbr_verdict(lc, 0) != 0 {
+        return 1;
+    }
+    (lsc_reg(lc, 0) + 1) * 1000 + (lsc_reg(lc, 1) + 1) * 100 + (lsc_reg(lc, 2) + 1) * 10 + lsc_reg(lc, 3)
+}
+// Two values that both cross a loop start share its start: ValueId breaks the tie.
+fn lsc_ties() -> i64 {
+    let lc: i64 = nbr_new(0, 4);
+    let _o: i64 = nbr_region_open(lc, nbr_rg_loop(), 10);
+    let _d1: i64 = nbr_log(lc, 30, 1, nbr_ev_def());
+    let _d0: i64 = nbr_log(lc, 40, 0, nbr_ev_def());
+    let _d2: i64 = nbr_log(lc, 50, 2, nbr_ev_def());
+    let _u2: i64 = nbr_log(lc, 60, 2, nbr_ev_use());
+    let _c: i64 = nbr_region_close(lc, nbr_rg_loop(), 100);
+    let _u0: i64 = nbr_log(lc, 110, 0, nbr_ev_use());
+    let _u1: i64 = nbr_log(lc, 120, 1, nbr_ev_use());
+    if nbr_verdict(lc, 0) != 0 {
+        return 0 - 1;
+    }
+    lsc_reg(lc, 0) * 100 + lsc_reg(lc, 1) * 10 + lsc_reg(lc, 2)
+}
+
+// The independent re-check: the pass's own plan passes; a shared live register,
+// a homed param, a homed pinned value and a code past r15 each fail.
+fn lsc_verify(r0: i64, r1: i64, n_params: i64, pin: i64) -> i64 {
+    let lc: i64 = nbr_new(n_params, 4);
+    let _d0: i64 = nbr_log(lc, 5, 0, nbr_ev_def());
+    let _o: i64 = nbr_region_open(lc, nbr_rg_loop(), 10);
+    let _u0: i64 = nbr_log(lc, 20, 0, nbr_ev_use());
+    let _d1: i64 = nbr_log(lc, 30, 1, nbr_ev_def());
+    let _u1: i64 = nbr_log(lc, 40, 1, pin);
+    let _c: i64 = nbr_region_close(lc, nbr_rg_loop(), 50);
+    let regs: i64 = nbr_fill(__mind_alloc(40), 4, 0 - 1);
+    __mind_store_i64(regs, r0);
+    __mind_store_i64(regs + 8, r1);
+    nbrc_verify(lc, regs)
+}
+fn lsc_checks() -> i64 {
+    let c30: i64 = lsc_case(1 - lsc_verify(0, 1, 0, nbr_ev_use()), 30);
+    if c30 != 0 {
+        return c30;
+    }
+    let c31: i64 = lsc_case(lsc_verify(0, 0, 0, nbr_ev_use()), 31);
+    if c31 != 0 {
+        return c31;
+    }
+    let c32: i64 = lsc_case(lsc_verify(0, 1, 1, nbr_ev_use()), 32);
+    if c32 != 0 {
+        return c32;
+    }
+    let c33: i64 = lsc_case(lsc_verify(0, 1, 0, nbr_ev_pin()), 33);
+    if c33 != 0 {
+        return c33;
+    }
+    let c34: i64 = lsc_case(lsc_verify(0, 5, 0, nbr_ev_use()), 34);
+    if c34 != 0 {
+        return c34;
+    }
+    lsc_case(1 - lsc_verify(0 - 1, 0 - 1, 1, nbr_ev_pin()), 35)
+}
+
+// The seam: no plan, a DTK plan, a record cell; a left-open region declines.
+fn lsc_seam() -> i64 {
+    let s: String = string_new();
+    if nbr_def(0, 3, s) != 0 - 1 {
+        return 140;
+    }
+    let dtk: i64 = __mind_alloc(24);
+    __mind_store_i64(dtk, 1);
+    __mind_store_i64(dtk + 8, 7);
+    __mind_store_i64(dtk + 16, 0);
+    if nbr_use(dtk, 7, s) != 0 {
+        return 141;
+    }
+    if nbr_call_plan(0) != 0 {
+        return 148;
+    }
+    if nbr_call_plan(dtk) != 0 {
+        return 149;
+    }
+    __mind_store_i64(dtk, nbr_tag_plan());
+    if nbr_call_plan(dtk) != dtk {
+        return 168;
+    }
+    __mind_store_i64(dtk, nbr_tag_refused());
+    if nbr_call_plan(dtk) != 0 {
+        return 169;
+    }
+    __mind_store_i64(dtk, 1);
+    if nbr_pin(dtk, 8, s) != 0 - 1 {
+        return 142;
+    }
+    let lc: i64 = nbr_new(0, 4);
+    if nbr_call_plan(lc) != lc {
+        return 167;
+    }
+    if nbr_def(lc, 2, string_push_byte(string_push_byte(s, 1), 2)) != 0 - 1 {
+        return 143;
+    }
+    if __mind_load_i64(__mind_load_i64(lc + 24)) != 2 {
+        return 144;
+    }
+    let _o: i64 = nbr_region_open(lc, nbr_rg_if(), 3);
+    if nbr_verdict(lc, 0) != 0 {
+        return 145;
+    }
+    if nbr_finish(lc, 77) != 77 {
+        return 146;
+    }
+    if nbr_why_join(4, 1) + nbr_why_join(0, 5) * 10 != 51 {
+        return 147;
+    }
+    0
+}
+
+// Slice 2: a known user fn is admitted. Ymm, extern, f64 and other calls are not.
+fn lsc_class() -> i64 {
+    if nbr_call_class(70, 1, 0) != nbr_why_ymm() {
+        return 150;
+    }
+    if nbr_call_class(1, 0, 0) != nbr_why_call() {
+        return 151;
+    }
+    if nbr_call_class(0 - 1, 0 - 1, 0) != nbr_why_extern() {
+        return 152;
+    }
+    if nbr_call_class(0 - 1, 1, 1) != nbr_why_f64() {
+        return 153;
+    }
+    if nbr_call_class(0 - 1, 1, 0) != 0 {
+        return 154;
+    }
+    if nbr_call_class(0 - 1, 0, 0) != nbr_why_call() {
+        return 155;
+    }
+    0
+}
+// mov rdi, rbx = 48 8B FB. mov r8, r13 = 4D 8B C5.
+fn lsc_mov() -> i64 {
+    let a: String = nbr_mov_arg(string_new(), 0, 0);
+    if lsc_b3(a, 72, 139, 251) != 0 {
+        return 170;
+    }
+    let b: String = nbr_mov_arg(string_new(), 4, 2);
+    if string_len(b) != 3 {
+        return 171;
+    }
+    if lsc_b(b, 0, 77) + lsc_b(b, 1, 139) + lsc_b(b, 2, 197) != 0 {
+        return 172;
+    }
+    0
+}
+// One push and a call flag: sub rsp, 8 after the push, add rsp, 8 before the pop.
+// Two pushes stay unpadded. A flag of 0 stays unpadded.
+fn lsc_align() -> i64 {
+    let one: i64 = nbr_new(0, 2);
+    __mind_store_i64(one, nbr_tag_plan());
+    __mind_store_i64(one + 96, 1);
+    __mind_store_i64(one + 104, 1);
+    let pro: String = nbr_prologue(one, string_new());
+    if string_len(pro) != 5 {
+        return 158;
+    }
+    if lsc_b(pro, 0, 83) + lsc_b(pro, 1, 72) + lsc_b(pro, 2, 131) + lsc_b(pro, 3, 236) + lsc_b(pro, 4, 8) != 0 {
+        return 159;
+    }
+    let epi: String = nbr_epilogue(one, string_new());
+    if lsc_b(epi, 0, 72) + lsc_b(epi, 1, 131) + lsc_b(epi, 2, 196) + lsc_b(epi, 3, 8) + lsc_b(epi, 4, 91) != 0 {
+        return 160;
+    }
+    let two: i64 = nbr_new(0, 2);
+    __mind_store_i64(two, nbr_tag_plan());
+    __mind_store_i64(two + 96, 3);
+    __mind_store_i64(two + 104, 1);
+    if string_len(nbr_prologue(two, string_new())) != 3 {
+        return 161;
+    }
+    let bare: i64 = nbr_new(0, 2);
+    __mind_store_i64(bare, nbr_tag_plan());
+    __mind_store_i64(bare + 96, 1);
+    if string_len(nbr_prologue(bare, string_new())) != 1 {
+        return 162;
+    }
+    if nbr_note_call(bare) != 0 {
+        return 163;
+    }
+    if __mind_load_i64(bare + 104) != 0 {
+        return 164;
+    }
+    __mind_store_i64(bare, nbr_tag_record());
+    if nbr_note_call(bare) != 0 {
+        return 165;
+    }
+    if __mind_load_i64(bare + 104) != 1 {
+        return 166;
+    }
+    0
+}
+pub fn main() -> i64 {
+    let f: i64 = lsc_forms();
+    if f != 0 {
+        return f;
+    }
+    let s: i64 = lsc_saves();
+    if s != 0 {
+        return s;
+    }
+    if lsc_pressure(200) != 50123 {
+        return 120;
+    }
+    if lsc_pressure(99) != 500123 {
+        return 121;
+    }
+    if lsc_sequence() != 0 {
+        return 122;
+    }
+    if lsc_regions(nbr_rg_loop()) != 1 {
+        return 123;
+    }
+    if lsc_regions(nbr_rg_if()) != 1 {
+        return 124;
+    }
+    if lsc_candidates() != 0 {
+        return 125;
+    }
+    if lsc_ties() != 12 {
+        return 126;
+    }
+    let c: i64 = lsc_checks();
+    if c != 0 {
+        return c;
+    }
+    let k: i64 = lsc_class();
+    if k != 0 {
+        return k;
+    }
+    let mv: i64 = lsc_mov();
+    if mv != 0 {
+        return mv;
+    }
+    let al: i64 = lsc_align();
+    if al != 0 {
+        return al;
+    }
+    lsc_seam()
+}

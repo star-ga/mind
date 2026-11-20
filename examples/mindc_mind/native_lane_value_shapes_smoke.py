@@ -169,7 +169,8 @@ LICM_DIRECTIVE = "// mind: native_opt = full\n"
 LICM_NARROW = [("licm_narrow", 44), ("licm_shl_u8", 74), ("licm_shr_i8", 208), ("licm_shl_u16", 220), ("licm_arith_mix", 181)]
 LICM_CASES = [("licm_basic", 131), ("licm_nested", 33), ("licm_chain", 242), ("licm_counter", 153),
               ("licm_store", 220), ("licm_if_assign", 165), ("licm_branch_loop", 56), ("licm_for", 126),
-              ("licm_float", 34), ("licm_div_zero", 80)]
+              ("licm_float", 34), ("licm_div_zero", 80),
+              ("inline_expr", 74), ("inline_load", 176), ("inline_store", 39), ("inline_near_miss", 30)]  # leaf inliner
 EXIT_CASES += [(f"{name}_{tag}", pre + (FIXTURES / f"{name}.mind").read_text(), want)
                for name, want in LICM_CASES for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))]
 # Loop-carried copies (`b = a; a = n0;` in a while loop): the native images before 0.10.3 returned wrong values; each fixture exits 42 only on the exact value.
@@ -223,7 +224,8 @@ EPI_FORMS = bytes.fromhex(  # bank_epi_forms / bank_epi_scalar: the six R-02e ro
 # bank_epi_forms: every epilogue op it emits, as objdump decodes it.
 EPI_FORMS_ASM = ["vpmuludq %ymm8,%ymm7,%ymm0", "vpand  %ymm7,%ymm8,%ymm14", "vpor   %ymm8,%ymm7,%ymm0", "vpcmpgtq %ymm8,%ymm7,%ymm14", "vpcmpgtq %ymm7,%ymm8,%ymm0", "vpsrlq %xmm14,%ymm7,%ymm0", "vpsllq %xmm14,%ymm8,%ymm0", "vpsllq %xmm14,%ymm8,%ymm7", "vpsllq %xmm14,%ymm8,%ymm8"]
 BANK_CANARY = bytes.fromhex("fff6c2ffffffffff4239d2ffffffffff857be1ffffffffffc8bdf0ffffffffff50f8540100000000")  # bank_canary / _scalar
-NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt").read_text()) + extern_key_rows(capture_bundle(REPO)) + [
+LSRA_ROWS = ast.literal_eval((HERE / "testdata/native_lsra/ROWS.txt").read_text())  # register homes + leaf inliner
+NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt").read_text()) + LSRA_ROWS + extern_key_rows(capture_bundle(REPO)) + [
     {"id": "e1_direct_feed_control", "family": "control", "fixture": "fn main() -> i64 { 7 }",
      "direct_feed": True, "front_door": True, "expect_exit": 7,
      "objdump_required": ["syscall"], "readelf_required": ["LOAD"]},
