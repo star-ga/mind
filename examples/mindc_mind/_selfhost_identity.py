@@ -699,6 +699,70 @@ def identity_compare(reference: str, candidate: str | None, extra: list[tuple[st
     return 1 if bad else 2 if images < min_images else 0
 
 
+
+def _perf_count(image: bytes) -> tuple | None:
+    """(exit status, stdout, instructions:u) of one image under perf stat; None when it did not count."""
+    with tempfile.TemporaryDirectory() as td:
+        p = pathlib.Path(td) / "a"
+        p.write_bytes(image)
+        p.chmod(0o755)
+        try:
+            r = subprocess.run(["perf", "stat", "-x,", "-e", "instructions:u", str(p)], stdin=subprocess.DEVNULL,
+                               capture_output=True, timeout=120)
+        except subprocess.TimeoutExpired:
+            return None
+    ins = [ln.split(b",")[0] for ln in r.stderr.splitlines() if b"instructions" in ln]
+    return (r.returncode, r.stdout, int(ins[0])) if ins and ins[0].isdigit() else None
+
+
+def speed_ratio(compiler: str, nfuzz: int, jobs: int = 6) -> int:
+    """The native_opt speed gate: one compiler builds each program Off and Full (the directive line), and perf
+    counts instructions:u of both images. Programs: the request corpus and nfuzz generated fuzz programs (not the
+    flagship). Red when an exit status or stdout differs, when a program of >= 1M Off instructions runs Full with
+    a ratio Off/Full below 0.99, when the geomean of those ratios is below 1.0, or when fewer than 3 ran (void)."""
+    import math
+    from concurrent.futures import ThreadPoolExecutor
+
+    import mindfuzz_self_host as fz
+    directive = "// mind: native_opt = full\n"
+    std = capture_bundle(_REPO).std_prefix
+    gen = fz.Gen(11)
+    progs = corpus_programs(_REPO / "tests/fixtures/native_lane/request_corpus.txt")
+    progs += [(f"fuzz/{i}", fz.emit_program(gen.program())) for i in range(nfuzz)]
+
+    def image(text: str) -> bytes | None:
+        data = std + text.encode()
+        r = subprocess.run([compiler], input=struct.pack("<qq", len(std), len(data)) + data, capture_output=True,
+                           timeout=600)
+        return r.stdout if r.returncode == 0 and r.stdout[:4] == b"\x7fELF" else None
+
+    def one(prog: tuple[str, str]) -> tuple:
+        src = prog[1][len(directive):] if prog[1].startswith(directive) else prog[1]
+        off = image(src)
+        base = _perf_count(off) if off else None
+        full = image(directive + src) if base else None
+        return prog[0], base, _perf_count(full) if full else None
+
+    with ThreadPoolExecutor(jobs) as pool:
+        rows = [r for r in pool.map(one, progs) if r[1] and r[2]]
+    bad = [f"{n}: Off exit {b[0]}, Full exit {g[0]} (or stdout differs)" for n, b, g in rows if b[:2] != g[:2]]
+    big = [(n, b[2] / g[2]) for n, b, g in rows if b[:2] == g[:2] and b[2] >= 1_000_000 and g[2] > 0]
+    bad += [f"{n}: Off/Full instructions:u {r:.3f} < 0.990" for n, r in big if r < 0.99]
+    geo = math.exp(sum(math.log(r) for _, r in big) / len(big)) if big else 0.0
+    if len(big) < 3:
+        bad.append(f"void: {len(big)} programs of >= 1M instructions measured, 3 needed")
+    elif geo < 1.0:
+        bad.append(f"geomean Off/Full {geo:.3f} < 1.000")
+    for n, r in big:
+        print(f"  RATIO {n} {r:.3f}")
+    for b in bad:
+        print("  FAIL  " + b)
+    lo, hi = (min(r for _, r in big), max(r for _, r in big)) if big else (0.0, 0.0)
+    print(f"SPEED-GATE programs={len(progs)} measured={len(rows)} loops_1M={len(big)} min={lo:.3f} max={hi:.3f} "
+          f"geomean={geo:.3f} fail={len(bad)}")
+    return 1 if bad else 0
+
+
 def add_selfhost_args(ap) -> None:
     """The compiler-only modes of native_lane_value_shapes_smoke.py (no mindc binary needed)."""
     ap.add_argument("--mint-stage2", metavar="OUT")
@@ -709,6 +773,8 @@ def add_selfhost_args(ap) -> None:
     ap.add_argument("--identity-vs", metavar="REF_ELF")
     ap.add_argument("--self-mode", action="store_true")
     ap.add_argument("--out")
+    ap.add_argument("--speed-ratio", type=int, metavar="NFUZZ",
+                    help="test only: Off/Full instructions:u gate of --compiler (request corpus + NFUZZ fuzz)")
     add_string_rows_args(ap)
 
 
@@ -723,4 +789,6 @@ def selfhost_modes_main(args, extra: list[tuple[str, str]]) -> int | None:
         return identity_compare(args.identity_vs, args.compiler, extra, self_mode=args.self_mode)
     if args.direct_compile:
         return direct_compile_cli(args.direct_compile, args.compiler, args.out)
+    if args.speed_ratio is not None:
+        return speed_ratio(args.compiler, args.speed_ratio)
     return string_rows_main(args)
