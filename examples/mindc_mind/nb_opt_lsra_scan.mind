@@ -1,0 +1,256 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Linear scan over a record-pass log (M-A4 slice 1; the pass and its
+// conventions are described in nb_opt_lsra.mind): live intervals from the
+// seam log, widened over the regions they cross, sorted by (start, ValueId)
+// and allocated to the five callee-saved codes of nb_opt_regs.mind.
+
+import nb_opt_regs;
+
+// Seam-log kinds (nb_opt_lsra_check.mind reads the same codes).
+pub fn nbr_ev_def() -> i64 {
+    1
+}
+pub fn nbr_ev_use() -> i64 {
+    2
+}
+pub fn nbr_ev_pin() -> i64 {
+    3
+}
+
+// iv[id] = (start, end); start -1 = not a candidate.
+pub fn nbr_intervals(lc: i64, ns: i64) -> i64 {
+    let iv: i64 = nbr_fill(__mind_alloc(ns * 16 + 16), ns * 2, 0 - 1);
+    let bad: i64 = nbr_fill(__mind_alloc(ns * 8 + 8), ns, 0);
+    let _e: i64 = nbr_events(lc, iv, bad, ns, 0);
+    let _d: i64 = nbr_drop(lc, iv, bad, ns, 0);
+    let _x: i64 = nbr_extend(lc, iv, ns, 0);
+    iv
+}
+// The log in emission order: a value's first event sets its start (bad unless
+// it is a def), every event its end; a pin makes it bad.
+pub fn nbr_events(lc: i64, iv: i64, bad: i64, ns: i64, i: i64) -> i64 {
+    if i >= __mind_load_i64(lc + 32) {
+        return 0;
+    }
+    let e: i64 = __mind_load_i64(lc + 24) + i * 24;
+    let id: i64 = __mind_load_i64(e + 8);
+    let kind: i64 = __mind_load_i64(e + 16);
+    if nbr_in_range(id, ns) == 1 {
+        if __mind_load_i64(iv + id * 16) < 0 {
+            __mind_store_i64(iv + id * 16, __mind_load_i64(e));
+            if kind != nbr_ev_def() {
+                __mind_store_i64(bad + id * 8, 1)
+            }
+        }
+        if kind == nbr_ev_pin() {
+            __mind_store_i64(bad + id * 8, 1)
+        }
+        __mind_store_i64(iv + id * 16 + 8, __mind_load_i64(e))
+    }
+    nbr_events(lc, iv, bad, ns, i + 1)
+}
+pub fn nbr_in_range(id: i64, ns: i64) -> i64 {
+    if id < 0 {
+        return 0;
+    }
+    if id >= ns {
+        return 0;
+    }
+    1
+}
+// Params keep their frame slots (slice 1); a bad value never gets a register.
+pub fn nbr_drop(lc: i64, iv: i64, bad: i64, ns: i64, id: i64) -> i64 {
+    if id >= ns {
+        return 0;
+    }
+    if id < __mind_load_i64(lc + 8) {
+        __mind_store_i64(iv + id * 16, 0 - 1)
+    }
+    if __mind_load_i64(bad + id * 8) == 1 {
+        __mind_store_i64(iv + id * 16, 0 - 1)
+    }
+    nbr_drop(lc, iv, bad, ns, id + 1)
+}
+// Regions in close order (inner first): an interval crossing one grows over it.
+pub fn nbr_extend(lc: i64, iv: i64, ns: i64, k: i64) -> i64 {
+    if k >= __mind_load_i64(lc + 72) {
+        return 0;
+    }
+    let r: i64 = __mind_load_i64(lc + 48) + __mind_load_i64(__mind_load_i64(lc + 64) + k * 8) * 24;
+    let _g: i64 = nbr_grow(iv, ns, __mind_load_i64(r + 8), __mind_load_i64(r + 16), 0);
+    nbr_extend(lc, iv, ns, k + 1)
+}
+pub fn nbr_grow(iv: i64, ns: i64, rs: i64, re: i64, id: i64) -> i64 {
+    if id >= ns {
+        return 0;
+    }
+    let s: i64 = __mind_load_i64(iv + id * 16);
+    let e: i64 = __mind_load_i64(iv + id * 16 + 8);
+    if nbr_crosses(s, e, rs, re) == 1 {
+        if s > rs {
+            __mind_store_i64(iv + id * 16, rs)
+        }
+        if e < re {
+            __mind_store_i64(iv + id * 16 + 8, re)
+        }
+    }
+    nbr_grow(iv, ns, rs, re, id + 1)
+}
+// 1 iff candidate [s, e] meets [rs, re] without lying inside it.
+pub fn nbr_crosses(s: i64, e: i64, rs: i64, re: i64) -> i64 {
+    if s < 0 {
+        return 0;
+    }
+    if e < rs {
+        return 0;
+    }
+    if s > re {
+        return 0;
+    }
+    if s < rs {
+        return 1;
+    }
+    if e > re {
+        return 1;
+    }
+    0
+}
+pub fn nbr_collect(iv: i64, ns: i64, order: i64, id: i64, n: i64) -> i64 {
+    if id >= ns {
+        return n;
+    }
+    if __mind_load_i64(iv + id * 16) >= 0 {
+        __mind_store_i64(order + n * 8, id);
+        return nbr_collect(iv, ns, order, id + 1, n + 1);
+    }
+    nbr_collect(iv, ns, order, id + 1, n)
+}
+// 1 iff (k1, id1) sorts strictly before (k2, id2).
+pub fn nbr_before(k1: i64, id1: i64, k2: i64, id2: i64) -> i64 {
+    if k1 < k2 {
+        return 1;
+    }
+    if k1 > k2 {
+        return 0;
+    }
+    if id1 < id2 {
+        return 1;
+    }
+    0
+}
+// Insertion sort by (start, ValueId); `order` arrives in ValueId order.
+pub fn nbr_sort(iv: i64, order: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let _k: i64 = nbr_sink(iv, order, i);
+    nbr_sort(iv, order, n, i + 1)
+}
+pub fn nbr_sink(iv: i64, order: i64, j: i64) -> i64 {
+    if j <= 0 {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(order + (j - 1) * 8);
+    let b: i64 = __mind_load_i64(order + j * 8);
+    if nbr_before(__mind_load_i64(iv + b * 16), b, __mind_load_i64(iv + a * 16), a) == 0 {
+        return 0;
+    }
+    __mind_store_i64(order + (j - 1) * 8, b);
+    __mind_store_i64(order + j * 8, a);
+    nbr_sink(iv, order, j - 1)
+}
+
+// ---- linear scan: cell +0 active count, +8 used mask; act = the actives by
+// (end, ValueId); busy[c] = 1 while code c holds one. Returns the used mask ----
+pub fn nbr_scan(iv: i64, order: i64, n: i64, regs: i64) -> i64 {
+    let act: i64 = __mind_alloc(64);
+    let busy: i64 = nbr_fill(__mind_alloc(64), nbr_nregs(), 0);
+    let cell: i64 = __mind_alloc(16);
+    __mind_store_i64(cell, 0);
+    __mind_store_i64(cell + 8, 0);
+    let _w: i64 = nbr_walk(iv, order, n, regs, act, busy, cell, 0);
+    __mind_load_i64(cell + 8)
+}
+pub fn nbr_walk(iv: i64, order: i64, n: i64, regs: i64, act: i64, busy: i64, cell: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let id: i64 = __mind_load_i64(order + i * 8);
+    let _x: i64 = nbr_expire(iv, regs, act, busy, cell, __mind_load_i64(iv + id * 16));
+    let _p: i64 = nbr_place(iv, regs, act, busy, cell, id, nbr_free(busy, 0));
+    nbr_walk(iv, order, n, regs, act, busy, cell, i + 1)
+}
+// Free every active ending before `start` (the front of act).
+pub fn nbr_expire(iv: i64, regs: i64, act: i64, busy: i64, cell: i64, start: i64) -> i64 {
+    let na: i64 = __mind_load_i64(cell);
+    if na == 0 {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(act);
+    if __mind_load_i64(iv + a * 16 + 8) >= start {
+        return 0;
+    }
+    __mind_store_i64(busy + __mind_load_i64(regs + a * 8) * 8, 0);
+    let _s: i64 = nbr_shift(act, 0, na - 1);
+    __mind_store_i64(cell, na - 1);
+    nbr_expire(iv, regs, act, busy, cell, start)
+}
+pub fn nbr_shift(act: i64, i: i64, n: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    __mind_store_i64(act + i * 8, __mind_load_i64(act + (i + 1) * 8));
+    nbr_shift(act, i + 1, n)
+}
+pub fn nbr_free(busy: i64, c: i64) -> i64 {
+    if c >= nbr_nregs() {
+        return 0 - 1;
+    }
+    if __mind_load_i64(busy + c * 8) == 0 {
+        return c;
+    }
+    nbr_free(busy, c + 1)
+}
+// A free code c homes id; with none free the active ending last gives its
+// register up when id ends before it (that value spills to its frame slot),
+// else id spills.
+pub fn nbr_place(iv: i64, regs: i64, act: i64, busy: i64, cell: i64, id: i64, c: i64) -> i64 {
+    if c >= 0 {
+        return nbr_take(iv, regs, act, busy, cell, id, c);
+    }
+    let na: i64 = __mind_load_i64(cell);
+    let last: i64 = __mind_load_i64(act + (na - 1) * 8);
+    if nbr_before(__mind_load_i64(iv + id * 16 + 8), id, __mind_load_i64(iv + last * 16 + 8), last) == 0 {
+        return 0;
+    }
+    let rc: i64 = __mind_load_i64(regs + last * 8);
+    __mind_store_i64(regs + last * 8, 0 - 1);
+    __mind_store_i64(cell, na - 1);
+    nbr_take(iv, regs, act, busy, cell, id, rc)
+}
+pub fn nbr_take(iv: i64, regs: i64, act: i64, busy: i64, cell: i64, id: i64, c: i64) -> i64 {
+    __mind_store_i64(regs + id * 8, c);
+    __mind_store_i64(busy + c * 8, 1);
+    let used: i64 = __mind_load_i64(cell + 8);
+    if nbr_bit(used, c) == 0 {
+        __mind_store_i64(cell + 8, used + nbr_pow2(c))
+    }
+    let na: i64 = __mind_load_i64(cell);
+    __mind_store_i64(cell, na + 1);
+    nbr_insert(iv, act, na, id)
+}
+// Insert id at its (end, ValueId) place in act[0..j].
+pub fn nbr_insert(iv: i64, act: i64, j: i64, id: i64) -> i64 {
+    if j > 0 {
+        let p: i64 = __mind_load_i64(act + (j - 1) * 8);
+        if nbr_before(__mind_load_i64(iv + id * 16 + 8), id, __mind_load_i64(iv + p * 16 + 8), p) == 1 {
+            __mind_store_i64(act + j * 8, p);
+            return nbr_insert(iv, act, j - 1, id);
+        }
+    }
+    __mind_store_i64(act + j * 8, id);
+    0
+}

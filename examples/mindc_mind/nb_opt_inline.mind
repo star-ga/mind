@@ -1,0 +1,239 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Leaf inlining for the native lowering (0.10.4): which functions are leaves
+// and which call arguments may be substituted. The rewrite itself is in
+// nb_opt_inline_rw.mind; both run only under `// mind: native_opt = full`.
+//
+// A function is a LEAF (nbi_leaf answers its shape, 0 for none) when ALL hold:
+//   * a block body with a `{` brace, declared `-> i64`, every parameter typed
+//     exactly `i64` (so no wrap, no alias, no float, no struct crosses the call);
+//   * it is not named `main` and holds no call but the one load/store intrinsic;
+//   * every parameter occurs EXACTLY ONCE in the body (no duplicated or dropped
+//     argument), and the body has at most 16 expression nodes;
+//   * every node's lattice word (word 7) is 0 or 64: nothing narrow is read;
+//   * the body is one of:
+//       1  one Pure expression over the parameters (integer literals, parameter
+//          names, parentheses, + - * & | ^ << >> and the comparisons; never /
+//          or %, which trap) -- also a constant `fn pw() -> i64 { 96 }`;
+//       2  one `__mind_load_i64(E)` with E such an expression;
+//       3  `__mind_store_i64(A, V); K` with A and V such expressions and K an
+//          integer literal (the result of the store leaf is the defined K).
+// A leaf has no loop, no let, no assignment and no address-taken name, so it
+// has no recursion, no frame state and no side effect other than its one store.
+//
+// An ARGUMENT may be substituted when it has no side effect at all: integer
+// literals, names, parentheses, trap-free binops and `__mind_load_i64(arg)`,
+// with word 7 of every node 0 or 64. The call evaluates its arguments, then
+// loads or stores; the loads of an argument cannot see the store (it runs
+// after all of them), so evaluation order is unobservable and a substituted
+// argument computes what the call passed. PART RULE: intrinsics and parts only.
+
+import nb_opt_licm_facts;
+
+pub fn nbi_b(buf: i64, i: i64) -> i64 {
+    __mind_load_i64(buf + i) & 255
+}
+
+pub fn nbi_ws(c: i64) -> i64 {
+    c == 32 || c == 10 || c == 13 || c == 9
+}
+
+// 1 iff the name leaf spells __mind_load_i64.
+pub fn nbi_is_load(buf: i64, leaf: i64) -> i64 {
+    let lo: i64 = nbl_f(leaf, 1);
+    nbl_f(leaf, 2) - lo == 15 && __mind_load_i64(buf + lo) == 7809070704261685087 && (__mind_load_i64(buf + lo + 8) & 72057594037927935) == 14696524988834159
+}
+
+// 1 iff the name leaf spells __mind_store_i64.
+pub fn nbi_is_store(buf: i64, leaf: i64) -> i64 {
+    let lo: i64 = nbl_f(leaf, 1);
+    nbl_f(leaf, 2) - lo == 16 && __mind_load_i64(buf + lo) == 8313473862527180639 && __mind_load_i64(buf + lo + 8) == 3762310397159436148
+}
+
+// 1 iff the name leaf spells main.
+pub fn nbi_is_main(buf: i64, leaf: i64) -> i64 {
+    let lo: i64 = nbl_f(leaf, 1);
+    nbl_f(leaf, 2) - lo == 4 && (__mind_load_i64(buf + lo) & 4294967295) == 1852399981
+}
+
+// 1 iff the type leaf spells i64 exactly.
+pub fn nbi_ty_i64(buf: i64, ty: i64) -> i64 {
+    if ty == 0 {
+        return 0;
+    }
+    let lo: i64 = nbl_f(ty, 1);
+    nbl_f(ty, 2) - lo == 3 && (__mind_load_i64(buf + lo) & 16777215) == 3421801
+}
+
+pub fn nbi_back_ws(buf: i64, p: i64) -> i64 {
+    if p >= 0 && nbi_ws(nbi_b(buf, p)) == 1 {
+        return nbi_back_ws(buf, p - 1);
+    }
+    p
+}
+
+// 1 iff the text before the body brace at `lo` reads `-> i64`.
+pub fn nbi_ret_i64(buf: i64, lo: i64) -> i64 {
+    let p: i64 = nbi_back_ws(buf, lo - 1);
+    if p < 4 || (__mind_load_i64(buf + p - 2) & 16777215) != 3421801 {
+        return 0;
+    }
+    let q: i64 = nbi_back_ws(buf, p - 3);
+    q >= 1 && nbi_b(buf, q) == 62 && nbi_b(buf, q - 1) == 45
+}
+
+pub fn nbi_params_ok(buf: i64, params: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    let p: i64 = __mind_load_i64(params + i * 8);
+    if nbl_f(p, 0) != 9 || nbi_ty_i64(buf, nbl_f(p, 4)) == 0 {
+        return 0;
+    }
+    nbi_params_ok(buf, params, n, i + 1)
+}
+
+// Index of the parameter named like `leaf`, or -1.
+pub fn nbi_param_idx(buf: i64, params: i64, n: i64, leaf: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0 - 1;
+    }
+    let nm: i64 = nbl_f(__mind_load_i64(params + i * 8), 3);
+    if nbl_span_eq(buf, nbl_f(nm, 1), nbl_f(nm, 2), nbl_f(leaf, 1), nbl_f(leaf, 2)) == 1 {
+        return i;
+    }
+    nbi_param_idx(buf, params, n, leaf, i + 1)
+}
+
+// 1 iff word 7 of node e is 0 or 64 (nothing narrow).
+pub fn nbi_ann_ok(e: i64) -> i64 {
+    let a: i64 = nbl_f(e, 7);
+    a == 0 || a == 64
+}
+
+// Node count of a Pure expression over the parameters, or -1.
+pub fn nbi_valid(buf: i64, params: i64, n: i64, e: i64) -> i64 {
+    if e == 0 || nbi_ann_ok(e) == 0 {
+        return 0 - 1;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == 1 || k == 2 && nbi_param_idx(buf, params, n, e, 0) >= 0 {
+        return 1;
+    }
+    if k == 12 {
+        let c: i64 = nbi_valid(buf, params, n, nbl_f(e, 3));
+        if c < 0 {
+            return 0 - 1;
+        }
+        return c + 1;
+    }
+    if k != 3 || nbl_op_ok(nbl_f(e, 6)) == 0 {
+        return 0 - 1;
+    }
+    let l: i64 = nbi_valid(buf, params, n, nbl_f(e, 3));
+    if l < 0 {
+        return 0 - 1;
+    }
+    let r: i64 = nbi_valid(buf, params, n, nbl_f(e, 4));
+    if r < 0 {
+        return 0 - 1;
+    }
+    l + r + 1
+}
+
+// Occurrences of the name of `nm` in expression e (0 for e == 0).
+pub fn nbi_count(buf: i64, e: i64, nm: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == 2 {
+        return nbl_span_eq(buf, nbl_f(e, 1), nbl_f(e, 2), nbl_f(nm, 1), nbl_f(nm, 2));
+    }
+    if k == 12 {
+        return nbi_count(buf, nbl_f(e, 3), nm);
+    }
+    if k == 3 {
+        return nbi_count(buf, nbl_f(e, 3), nm) + nbi_count(buf, nbl_f(e, 4), nm);
+    }
+    0
+}
+
+// 1 iff every parameter occurs exactly once across ea and eb (eb may be 0).
+pub fn nbi_once(buf: i64, params: i64, n: i64, ea: i64, eb: i64, i: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    let nm: i64 = nbl_f(__mind_load_i64(params + i * 8), 3);
+    if nbi_count(buf, ea, nm) + nbi_count(buf, eb, nm) != 1 {
+        return 0;
+    }
+    nbi_once(buf, params, n, ea, eb, i + 1)
+}
+
+pub fn nbi_leaf2(buf: i64, params: i64, n: i64, s0: i64, s1: i64) -> i64 {
+    if nbl_f(s0, 0) != 4 || nbi_is_store(buf, nbl_f(s0, 3)) == 0 || nbl_f(s0, 6) != 2 {
+        return 0;
+    }
+    if nbl_f(s1, 0) != 1 || nbi_ann_ok(s1) == 0 {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(nbl_f(s0, 4));
+    let v: i64 = __mind_load_i64(nbl_f(s0, 4) + 8);
+    let ca: i64 = nbi_valid(buf, params, n, a);
+    let cv: i64 = nbi_valid(buf, params, n, v);
+    if ca < 0 || cv < 0 || ca + cv > 16 || nbi_once(buf, params, n, a, v, 0) == 0 {
+        return 0;
+    }
+    3
+}
+
+pub fn nbi_leaf1(buf: i64, params: i64, n: i64, e: i64) -> i64 {
+    let c: i64 = nbi_valid(buf, params, n, e);
+    if c > 0 {
+        if c > 16 || nbi_once(buf, params, n, e, 0, 0) == 0 {
+            return 0;
+        }
+        return 1;
+    }
+    if nbl_f(e, 0) != 4 || nbi_is_load(buf, nbl_f(e, 3)) == 0 || nbl_f(e, 6) != 1 {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(nbl_f(e, 4));
+    let ca: i64 = nbi_valid(buf, params, n, a);
+    if ca < 0 || ca > 16 || nbi_once(buf, params, n, a, 0, 0) == 0 {
+        return 0;
+    }
+    2
+}
+
+// The leaf shape (1 expression, 2 load, 3 store) of fn node fnn, or 0.
+pub fn nbi_leaf(buf: i64, fnn: i64) -> i64 {
+    if fnn == 0 || nbl_f(fnn, 0) != 5 || nbi_is_main(buf, nbl_f(fnn, 3)) == 1 {
+        return 0;
+    }
+    let body: i64 = nbl_f(fnn, 5);
+    if body == 0 || nbl_f(body, 0) != 10 {
+        return 0;
+    }
+    let blo: i64 = nbl_f(body, 1);
+    if nbi_b(buf, blo) != 123 || nbi_ret_i64(buf, blo) == 0 {
+        return 0;
+    }
+    let params: i64 = nbl_f(fnn, 4);
+    let n: i64 = nbl_f(fnn, 6) / 2;
+    if nbi_params_ok(buf, params, n, 0) == 0 {
+        return 0;
+    }
+    let stmts: i64 = nbl_f(body, 3);
+    let cnt: i64 = nbl_f(body, 6);
+    if cnt == 1 {
+        return nbi_leaf1(buf, params, n, __mind_load_i64(stmts));
+    }
+    if cnt == 2 {
+        return nbi_leaf2(buf, params, n, __mind_load_i64(stmts), __mind_load_i64(stmts + 8));
+    }
+    0
+}

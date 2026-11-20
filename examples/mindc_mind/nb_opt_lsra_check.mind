@@ -1,0 +1,202 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Independent re-check of a linear-scan plan (M-A4 slice 1, amendment A5.1(c)).
+// It reads the RAW seam log and regions of nb_opt_lsra.mind's plan cell and the
+// per-value register table, never the pass's intervals, and re-derives every
+// homed value's live range its own way: min/max event position, then widened
+// across every region it crosses, all regions in open order, repeated until a
+// whole round changes nothing (the pass takes one inner-first sweep). The plan
+// is legal iff every homed value is no param, is first touched by a def, is
+// never pinned, holds a register code 0..4, and shares its register with no
+// homed value whose range meets its own. 1 = legal; 0 makes the pass refuse
+// the compile by name (opt.lsra.interference).
+//
+// Plan cell words read here: +8 n_params, +16 value bound, +24 log (position,
+// value, kind), +32 log length, +48 regions (kind, start, end), +56 count.
+// Log kinds (nb_opt_lsra.mind nbr_ev_*): 1 def, 2 use, 3 pin.
+
+pub fn nbrc_verify(lc: i64, regs: i64) -> i64 {
+    let ns: i64 = __mind_load_i64(lc + 16);
+    let lo: i64 = nbrc_fill(__mind_alloc(ns * 8 + 8), ns, 0 - 1);
+    let hi: i64 = nbrc_fill(__mind_alloc(ns * 8 + 8), ns, 0 - 1);
+    let bad: i64 = __mind_alloc(8);
+    __mind_store_i64(bad, 0);
+    let _s: i64 = nbrc_sweep(lc, regs, lo, hi, bad, ns, 0);
+    if __mind_load_i64(bad) != 0 {
+        return 0;
+    }
+    if nbrc_codes(lc, regs, lo, ns, 0) == 0 {
+        return 0;
+    }
+    let _c: i64 = nbrc_close(lc, regs, lo, hi, ns);
+    nbrc_pairs(regs, lo, hi, ns, 0)
+}
+
+pub fn nbrc_fill(t: i64, n: i64, v: i64) -> i64 {
+    if n <= 0 {
+        return t;
+    }
+    __mind_store_i64(t + (n - 1) * 8, v);
+    nbrc_fill(t, n - 1, v)
+}
+
+// 1 iff `id` is a value the plan homes.
+pub fn nbrc_homed(regs: i64, ns: i64, id: i64) -> i64 {
+    if id < 0 {
+        return 0;
+    }
+    if id >= ns {
+        return 0;
+    }
+    if __mind_load_i64(regs + id * 8) < 0 {
+        return 0;
+    }
+    1
+}
+
+// One pass over the log: lo/hi grow to the min/max position of each homed
+// value; a homed value whose first event is not a def, or any pin of one,
+// marks the plan bad.
+pub fn nbrc_sweep(lc: i64, regs: i64, lo: i64, hi: i64, bad: i64, ns: i64, i: i64) -> i64 {
+    if i >= __mind_load_i64(lc + 32) {
+        return 0;
+    }
+    let e: i64 = __mind_load_i64(lc + 24) + i * 24;
+    let id: i64 = __mind_load_i64(e + 8);
+    if nbrc_homed(regs, ns, id) == 1 {
+        let p: i64 = __mind_load_i64(e);
+        let k: i64 = __mind_load_i64(e + 16);
+        let a: i64 = __mind_load_i64(lo + id * 8);
+        if a < 0 {
+            if k != 1 {
+                __mind_store_i64(bad, 1)
+            }
+            __mind_store_i64(lo + id * 8, p)
+        }
+        if a > p {
+            __mind_store_i64(lo + id * 8, p)
+        }
+        if k == 3 {
+            __mind_store_i64(bad, 1)
+        }
+        if __mind_load_i64(hi + id * 8) < p {
+            __mind_store_i64(hi + id * 8, p)
+        }
+    }
+    nbrc_sweep(lc, regs, lo, hi, bad, ns, i + 1)
+}
+
+// Every homed value: not a param, a register code 0..4, and touched by the log.
+pub fn nbrc_codes(lc: i64, regs: i64, lo: i64, ns: i64, id: i64) -> i64 {
+    if id >= ns {
+        return 1;
+    }
+    let r: i64 = __mind_load_i64(regs + id * 8);
+    if r >= 0 {
+        if id < __mind_load_i64(lc + 8) {
+            return 0;
+        }
+        if r > 4 {
+            return 0;
+        }
+        if __mind_load_i64(lo + id * 8) < 0 {
+            return 0;
+        }
+    }
+    nbrc_codes(lc, regs, lo, ns, id + 1)
+}
+
+// Widen to a fixpoint: rounds over all regions until one changes nothing.
+pub fn nbrc_close(lc: i64, regs: i64, lo: i64, hi: i64, ns: i64) -> i64 {
+    if nbrc_round(lc, regs, lo, hi, ns, 0, 0) == 0 {
+        return 0;
+    }
+    nbrc_close(lc, regs, lo, hi, ns)
+}
+
+pub fn nbrc_round(lc: i64, regs: i64, lo: i64, hi: i64, ns: i64, k: i64, acc: i64) -> i64 {
+    if k >= __mind_load_i64(lc + 56) {
+        return acc;
+    }
+    let r: i64 = __mind_load_i64(lc + 48) + k * 24;
+    let n: i64 = nbrc_widen(regs, lo, hi, ns, __mind_load_i64(r + 8), __mind_load_i64(r + 16), 0, 0);
+    nbrc_round(lc, regs, lo, hi, ns, k + 1, acc + n)
+}
+
+// A homed range that meets [rs, re], reaches outside it and does not yet
+// cover it becomes their union; returns how many ranges changed.
+pub fn nbrc_widen(regs: i64, lo: i64, hi: i64, ns: i64, rs: i64, re: i64, id: i64, acc: i64) -> i64 {
+    if id >= ns {
+        return acc;
+    }
+    let a: i64 = __mind_load_i64(lo + id * 8);
+    let b: i64 = __mind_load_i64(hi + id * 8);
+    if nbrc_grows(__mind_load_i64(regs + id * 8), a, b, rs, re) == 1 {
+        let na: i64 = if a < rs {
+            a
+        } else {
+            rs
+        };
+        let nb: i64 = if b > re {
+            b
+        } else {
+            re
+        };
+        __mind_store_i64(lo + id * 8, na);
+        __mind_store_i64(hi + id * 8, nb);
+        return nbrc_widen(regs, lo, hi, ns, rs, re, id + 1, acc + 1);
+    }
+    nbrc_widen(regs, lo, hi, ns, rs, re, id + 1, acc)
+}
+
+pub fn nbrc_grows(r: i64, a: i64, b: i64, rs: i64, re: i64) -> i64 {
+    if r < 0 {
+        return 0;
+    }
+    if b < rs {
+        return 0;
+    }
+    if a > re {
+        return 0;
+    }
+    if a <= rs {
+        if b >= re {
+            return 0;
+        }
+    }
+    if a >= rs {
+        if b <= re {
+            return 0;
+        }
+    }
+    1
+}
+
+// 1 iff no two homed values that share a register have meeting ranges.
+pub fn nbrc_pairs(regs: i64, lo: i64, hi: i64, ns: i64, a: i64) -> i64 {
+    if a >= ns {
+        return 1;
+    }
+    if __mind_load_i64(regs + a * 8) >= 0 {
+        if nbrc_row(regs, lo, hi, ns, a, a + 1) == 0 {
+            return 0;
+        }
+    }
+    nbrc_pairs(regs, lo, hi, ns, a + 1)
+}
+
+pub fn nbrc_row(regs: i64, lo: i64, hi: i64, ns: i64, a: i64, b: i64) -> i64 {
+    if b >= ns {
+        return 1;
+    }
+    if __mind_load_i64(regs + b * 8) == __mind_load_i64(regs + a * 8) {
+        if __mind_load_i64(hi + a * 8) >= __mind_load_i64(lo + b * 8) {
+            if __mind_load_i64(hi + b * 8) >= __mind_load_i64(lo + a * 8) {
+                return 0;
+            }
+        }
+    }
+    nbrc_row(regs, lo, hi, ns, a, b + 1)
+}
