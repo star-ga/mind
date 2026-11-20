@@ -344,7 +344,9 @@ ISA_GUARD_HEAD = "5331c00fa2"
 NATIVE_ONLY_CASES += [
     {"id": "avx2_encoder_table", "family": "avx2", "fixture": AVX2 + "encoder_table_driver.mind",
      "encoder_table": AVX2 + "native_avx2_encoder_table.tsv",
-     "parts": ["nb_emit_core.mind", "nb_cpu_features.mind", "nb_x86_vex.mind", "nb_x86_ymm_epi.mind"]},
+     "parts": ["nb_emit_core.mind", "nb_cpu_features.mind", "nb_x86_vex.mind", "nb_x86_ymm_epi.mind",
+               "nb_opt_level.mind", "nb_opt_regs.mind", "nb_opt_lsra_scan.mind", "nb_opt_lsra_check.mind",
+               "nb_opt_lsra.mind"]},
 ] + [
     {"id": f"avx2_repro_{name.split('_')[0]}", "family": "avx2", "fixture": f"{AVX2}{name}.mind",
      "mark": "nbymm001", "direct_feed": True, "front_door": True, **ISA_FAIL,
