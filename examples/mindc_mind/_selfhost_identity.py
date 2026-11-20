@@ -658,11 +658,17 @@ def identity_compare(reference: str, candidate: str | None, extra: list[tuple[st
     bad = []
     renamed = []  # rows whose refusal TEXT changed to a lane key (the generic text became a named one)
     groups: dict[str, list[int]] = {}  # source group -> [programs, images_equal, refusals_equal]
+    source, full_images = dict(programs), [0, 0]  # Full images: [differ, equal]
+    is_image = lambda r: r[0] == 0 and r[1][:4] == b"\x7fELF"
     for name, ref, cand in pairs:
-        group = groups.setdefault(name.split("/", 1)[0] if name.startswith(("corpus/", "smoke/", "frame/")) else "testdata", [0, 0, 0])
+        # A program with the native_opt line is Full: its image may change with the passes, never its admission.
+        full = source.get(name, "").startswith("// mind: native_opt = full")
+        group = groups.setdefault("full" if full else name.split("/", 1)[0] if name.startswith(("corpus/", "smoke/", "frame/")) else "testdata", [0, 0, 0])
         group[0] += 1
         if ref[0] < 0 or cand[0] < 0:
             bad.append(f"{name}: crash ref={ref[0]} cand={cand[0]}")
+        elif full and is_image(ref) and is_image(cand):
+            full_images[ref == cand] += 1
         elif ref != cand and _renamed_refusal(ref, cand):
             renamed.append(f"{name}: {cand[2].decode(errors='replace').strip()}")
             group[2] += 1
@@ -670,6 +676,17 @@ def identity_compare(reference: str, candidate: str | None, extra: list[tuple[st
             bad.append(f"{name}: ref rc={ref[0]} {len(ref[1])} B, cand rc={cand[0]} {len(cand[1])} B")
         else:
             group[1 if ref[0] == 0 and ref[1][:4] == b"\x7fELF" else 2] += 1
+    # The source note binds the directive line (it is in the source bytes): the Off and the Full image of one
+    # program (testdata/native_lsra/X_off.mind, X_full.mind = the line + X_off) carry two different notes.
+    imgs = {n: c[1] for n, _r, c in pairs if is_image(c)}
+    note_pairs = [(n, n[:-len("_full.mind")] + "_off.mind") for n in imgs if "/native_lsra/" in n and n.endswith("_full.mind")]
+    for full_name, off_name in note_pairs:
+        if off_name not in imgs or not elf_note(imgs[full_name]) or elf_note(imgs[full_name]) == elf_note(imgs[off_name]):
+            bad.append(f"{full_name}: the Off and the Full image do not carry two different source notes")
+    if not note_pairs:
+        bad.append("native_lsra: no Off/Full pair, the source-note test compared nothing")
+    print(f"NOTE-PAIRS {len(note_pairs)}: Off and Full image of one program, notes differ")
+    print(f"FULL programs={groups.get('full', [0])[0]} images_differ={full_images[0]} images_equal={full_images[1]}")
     for r in renamed:
         print("  TEXT  " + r)
     for b in bad:
