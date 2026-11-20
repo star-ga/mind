@@ -80,6 +80,13 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
     "examples/mindc_mind/testdata/native_avx2/t2_check.mind",
     "examples/mindc_mind/testdata/native_avx2/t2_rand.mind",
     "examples/mindc_mind/testdata/native_avx2/t3_trap_sweep.mind",
+    // Leaf-inline parts and register-home rows: the bare parser refuses them with
+    // E1042; the std-surface formatter accepts them.
+    "examples/mindc_mind/nb_opt_inline.mind",
+    "examples/mindc_mind/nb_opt_inline_rw.mind",
+    "examples/mindc_mind/testdata/native_lane_values/inline_expr.mind",
+    "examples/mindc_mind/testdata/native_lsra/lsra_pressure_full.mind",
+    "examples/mindc_mind/testdata/native_lsra/lsra_pressure_off.mind",
 ];
 
 pub const BARE_LEGACY_PARSE_SKIPS: &[&str] = &[
@@ -472,4 +479,15 @@ pub const BARE_LEGACY_PARSE_SKIPS: &[&str] = &[
     "examples/mindc_mind/testdata/native_avx2/t2_perf.mind",
     "examples/mindc_mind/testdata/native_avx2/t2_perf32.mind",
     "examples/mindc_mind/testdata/native_avx2/t2_trap.mind",
+    // Leaf-inline part and register-home rows: measured legacy-parse skips of the
+    // bare formatter; the std-surface formatter accepts them.
+    "examples/mindc_mind/nb_opt_inline_sub.mind",
+    "examples/mindc_mind/testdata/native_lsra/lsra_loops_full.mind",
+    "examples/mindc_mind/testdata/native_lsra/lsra_loops_off.mind",
+    "examples/mindc_mind/testdata/native_lsra/lsra_scope_full.mind",
+    "examples/mindc_mind/testdata/native_lsra/lsra_scope_off.mind",
+    "examples/mindc_mind/testdata/native_lsra/stale_load_full.mind",
+    "examples/mindc_mind/testdata/native_lsra/stale_load_off.mind",
+    "examples/mindc_mind/testdata/native_lsra/stale_store_full.mind",
+    "examples/mindc_mind/testdata/native_lsra/stale_store_off.mind",
 ];
