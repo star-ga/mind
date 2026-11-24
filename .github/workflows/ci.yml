@@ -1003,7 +1003,7 @@ jobs:
         run: python3 scripts/run_gate.py --min-asserted 100 examples/mindc_mind/h2b_exclusion_controls_check.py
         working-directory: ${{ github.workspace }}
 
-      - name: Native intrinsic id table contract (intrinsic_id_table_lint.py)
+      - name: Native intrinsic id table contract and bootstrap subset (intrinsic_id_table_lint.py)
         if: ${{ !cancelled() }}
         # nb_intrinsic_id / nb_sys_intrinsic_id map each `__mind_*` callee to an id
         # and nb_emit_intrinsic selects its code by `if kind == ID`; an id with no
@@ -1011,7 +1011,10 @@ jobs:
         # from the same "next free" number merge as CLEAN text and still collide
         # (it happened: two blocks both claimed 20 and 21). Pure text analysis with
         # an in-memory mutation self-test, so it runs early next to the other lints.
-        run: python3 scripts/run_gate.py --min-asserted 4 examples/mindc_mind/intrinsic_id_table_lint.py
+        # It also holds every compiler file to the forms both compiler drivers accept
+        # (a || / && only as the one operator of a let, assignment or tail), so a
+        # form the mic@3 twin refuses fails here and not in the whole-module FLIP.
+        run: python3 scripts/run_gate.py --min-asserted 21 examples/mindc_mind/intrinsic_id_table_lint.py
         working-directory: ${{ github.workspace }}
 
       - name: std manifest lint must judge the real manifest's count headers

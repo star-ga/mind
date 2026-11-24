@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native intrinsic id table contract for main.mind (pure text analysis).
+"""Native intrinsic id table contract and bootstrap subset of the compiler files (pure text analysis).
 
 The native emitter names each `__mind_*` intrinsic by a small integer id:
 nb_intrinsic_id / nb_sys_intrinsic_id map a callee name to the id, and
@@ -33,6 +33,17 @@ nested `if ctx != 0` stream re-routes of ids 8 and 9 are not second arms.
 
 Every run first mutates the text in memory (a duplicate id, a dropped arm, an orphan
 arm) and requires each mutant to be rejected, so a lint that cannot fail is caught.
+
+The same run also checks the BOOTSTRAP SUBSET of every compiler file (main.mind and
+COMPILER_COMPONENTS): each form must be accepted by BOTH drivers of the compiler, the
+native driver and its mic@3 twin (the nfn driver of mic3_flip_smoke.py). The twin
+accepts a `||` / `&&` only as the ONE top-level operator of a `let` value, an
+assignment or a tail expression (`let c: i64 = A || B;`, `c = A && B;`, `A || B`). It
+refuses one in an `if` / `while` condition, in a `return`, in a call argument or
+inside parentheses, and any chain of three or more terms; a refused fn makes the
+twin return no module, and the whole-module flip goes red. Write `&&` as nested ifs
+and `||` as repeated early exits. Planted lines (each refused form red, each
+accepted form green) are checked on every run.
 """
 from __future__ import annotations
 
@@ -42,7 +53,7 @@ import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from _selfhost_sources import compiler_library  # noqa: E402
+from _selfhost_sources import _REPO, COMPILER_COMPONENTS, MAIN, compiler_library  # noqa: E402
 
 MAP_FNS = ("nb_intrinsic_id", "nb_sys_intrinsic_id")
 EMIT_FN = "nb_emit_intrinsic"
@@ -135,9 +146,99 @@ def _claim(src: str, part: str, arm: bool) -> str:
     return out
 
 
+LOGIC_OP = re.compile(r"\|\||&&")
+CONDITION_HEAD = re.compile(r"^(?:\} else )?(?:if|while) |\bif .*\{$|^return\b")
+SET_FORM = re.compile(r"^(?:let (?:mut )?\w+(?:: [\w\[\]; ]+)? = |\w+ = )(.*);$")
+
+
+def _code(line: str) -> str:
+    """The line without its `//` comment and with string contents blanked."""
+    out, quote, i = [], "", 0
+    while i < len(line):
+        c = line[i]
+        if quote:
+            if c == "\\":
+                i += 2
+                continue
+            if c == quote:
+                quote = ""
+                out.append(c)
+        elif c == '"':
+            quote = c
+            out.append(c)
+        elif line.startswith("//", i):
+            break
+        else:
+            out.append(c)
+        i += 1
+    return "".join(out).rstrip()
+
+
+def _top_level_ops(expr: str) -> int:
+    """Logical operators of expr outside any parenthesis or bracket."""
+    depth, n = 0, 0
+    for i, c in enumerate(expr):
+        depth += c in "(["
+        depth -= c in ")]"
+        n += depth == 0 and expr[i:i + 2] in ("||", "&&")
+    return n
+
+
+def subset_problems(path: str, text: str) -> list[str]:
+    """Every `||` / `&&` use of one compiler file that the mic@3 twin refuses."""
+    lines = [_code(ln) for ln in text.split("\n")]
+    out = []
+    for no, line in enumerate(lines, 1):
+        st = line.strip()
+        ops = len(LOGIC_OP.findall(st))
+        if ops == 0:
+            continue
+        nxt = next((ln.strip() for ln in lines[no:] if ln.strip()), "")
+        set_form = SET_FORM.match(st)
+        expr = set_form.group(1) if set_form else st
+        tail = not st.endswith((";", "{", "}", ",")) and nxt.startswith("}")
+        if CONDITION_HEAD.search(st):
+            why = "a || / && in an if, while or return (use nested ifs / early exits)"
+        elif ops > 1:
+            why = f"a chain of {ops + 1} terms (two terms at most)"
+        elif not (set_form or tail) or _top_level_ops(expr) != 1:
+            why = "a || / && that is not the one top-level operator of a let, assignment or tail"
+        else:
+            continue
+        out.append(f"{path}:{no}: {why}: {st[:90]}")
+    return out
+
+
+SUBSET_RED = ("    if a == 1 || b == 2 {", "    if a == 1 && b == 2 {", "    } else if a || b {",
+              "    while i < a && i < b {", "    let d: i64 = a == 1 || b == 2 || c == 3;",
+              "    return a == 1 || b == 2;", "    let d: i64 = if a || b {", "    let d: i64 = (a || b) + c;",
+              "    g(a == 1 || b == 2, c)", "    a == 1 || b == 2 && c == 3")
+SUBSET_GREEN = ("    let d: i64 = a == 1 || b == 2;", "    d = a && b;", "    a == 1 || b == 2",
+                "    let s: String = \"a || b && c\"; // if a || b {", "    if a == 1 {")
+
+
+def subset_selftest() -> int:
+    bad = 0
+    for planted in SUBSET_RED + SUBSET_GREEN:
+        text = f"fn g() -> i64 {{\n{planted}\n}}\n"
+        want = planted in SUBSET_RED
+        got = bool(subset_problems("planted", text))
+        print(f"  {'PASS' if got == want else 'FAIL'}  subset selftest {'red' if want else 'green'}: {planted.strip()}")
+        bad += got != want
+    return bad
+
+
 def main(argv: list[str]) -> int:
+    files = (MAIN,) + COMPILER_COMPONENTS
+    bad = subset_selftest()
+    subset = [p for f in files for p in subset_problems(f, (_REPO / f).read_text(encoding="utf-8"))]
+    for p in subset:
+        print(f"  FAIL  bootstrap subset: {p}")
+    if not subset:
+        print(f"  PASS  bootstrap subset: {len(files)} compiler files use || / && only in forms both drivers accept")
+    bad += len(subset)
     src = compiler_library().decode("utf-8")
-    bad = selftest(src)
+    bad += selftest(src)
     found = problems(src)
     for p in found:
         print(f"  FAIL  {p}")
