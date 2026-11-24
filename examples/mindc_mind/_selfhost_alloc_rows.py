@@ -1,9 +1,11 @@
 """Rows of the allocator-class smoke (self_host_native_alloc_bounded_smoke.py): the default-profile
 programs that have no fixture file (generated_row) and the planted changes of its --mutant mode
-(MUTANTS, and MUTANT_ROWS: the rows each change must turn red). Imported by that smoke; not a gate.
+(MUTANTS, and MUTANT_ROWS: the rows each change must turn red), and the allocator identity rule of the
+identity tool (_alloc_partition_compare, with its planted self-test). Imported by that smoke and that tool; not a gate.
 """
 
 import pathlib
+import struct
 
 # --- generated default-profile rows (no fixture file: a formatter would drop a CR, and a repeated literal is built here) ---
 
@@ -341,3 +343,102 @@ MUTANT_ROWS = {
     "zero136": {"cell_zero"},
 }
 assert set(MUTANT_ROWS) == set(MUTANTS)
+
+
+# --- the allocator identity rule of _selfhost_identity.py (moved here unchanged, the runner is now passed in) ---
+
+def has_runtime_prologue(image: bytes) -> bool:
+    """True when the image starts, at its ELF entry, with the allocator runtime blob of the default
+    layout: `movabs r9, ST` (49 B9 <imm64>) with ST = arena base + 1 GiB - 4096. A BUMP image does not."""
+    if image[:4] != b"\x7fELF":
+        return False
+    entry, phoff = struct.unpack_from("<Q", image, 0x18)[0], struct.unpack_from("<Q", image, 0x20)[0]
+    for i in range(struct.unpack_from("<H", image, 0x38)[0]):
+        p_type, _f, p_off, p_va, _pa, p_filesz = struct.unpack_from("<IIQQQQ", image, phoff + i * 56)
+        if p_type == 1 and p_va <= entry < p_va + p_filesz:
+            at = p_off + entry - p_va
+            return image[at:at + 10] == b"\x49\xb9" + struct.pack("<Q", 0x100_0000 + (1 << 30) - 4096)
+    return False
+
+
+def _alloc_partition_compare(pairs: list, admitted: set[str], jobs: int, min_images: int, quiet: bool = False,
+                             runner=None) -> tuple[int, str]:
+    """Allocator identity: an image may differ only when the candidate starts with the runtime
+    prologue and the reference does not (the program frees at a loop position, so the candidate
+    chose RECLAIM). Every other image is byte-identical and every refusal repeats. A differing
+    image runs to the reference exit and output, or, when the reference dies on a signal, to any
+    exit of the candidate. `runner` runs one image (the identity tool passes run_image). Returns (0 | 1 | 2, census line)."""
+    if runner is None:
+        raise TypeError("_alloc_partition_compare: runner is required")
+    from concurrent.futures import ThreadPoolExecutor
+    is_image = lambda r: r[0] == 0 and r[1][:4] == b"\x7fELF"
+    bad, same, diff, refused = [], [], [], 0
+    for name, ref, cand in pairs:
+        if ref[0] < 0 or cand[0] < 0:
+            bad.append(f"{name}: crash ref={ref[0]} cand={cand[0]}")
+        elif not is_image(ref) and not is_image(cand):
+            refused += 1
+            if ref != cand:
+                bad.append(f"{name}: refusal differs: ref rc={ref[0]} cand rc={cand[0]}")
+        elif is_image(ref) != is_image(cand):
+            bad.append(f"{name}: ref {'image' if is_image(ref) else 'refusal'}, cand {'image' if is_image(cand) else 'refusal'}")
+        elif ref[1] == cand[1]:
+            same.append(name)
+            if has_runtime_prologue(cand[1]):
+                bad.append(f"{name}: identical image that starts with the runtime prologue (an explicit-layout image)")
+        elif has_runtime_prologue(cand[1]) and not has_runtime_prologue(ref[1]):
+            diff.append((name, ref[1], cand[1]))
+        else:
+            bad.append(f"{name}: image differs ({len(ref[1])} -> {len(cand[1])} B) and the candidate does not start with the runtime prologue")
+    with ThreadPoolExecutor(jobs) as pool:
+        runs = list(pool.map(lambda d: (runner(d[1]), runner(d[2])), diff))
+    equal = base_died = 0
+    for (name, _ref, _cand), (ref_run, cand_run) in zip(diff, runs):
+        if cand_run is None:
+            bad.append(f"{name}: the candidate image times out")
+            verdict = "CAND TIMEOUT"
+        elif ref_run == cand_run:
+            equal += 1
+            verdict = f"run equal exit={cand_run[0]} stdout={len(cand_run[1])}B"
+        elif ref_run is None or ref_run[0] < 0:
+            base_died += 1
+            verdict = f"reference died (rc {None if ref_run is None else ref_run[0]}), candidate exit={cand_run[0]}"
+        else:
+            bad.append(f"{name}: ref run exit={ref_run[0]}, cand run exit={cand_run[0]}")
+            verdict = "RUN DIFFERS"
+        if not quiet:
+            print(f"  DIFF  {name}: prologue image, {verdict}")
+    census = sorted(n for n, _, _ in diff if n in admitted)
+    if not quiet:
+        for b in bad:
+            print("  FAIL  " + b)
+        print(f"PARTITION programs={len(pairs)} identical={len(same)} prologue_changed={len(diff)} run_equal={equal} "
+              f"reference_died={base_died} refusals_equal={refused} violations={len(bad)}")
+        print(f"CENSUS admitted programs of the request corpus that select RECLAIM: {len(census)} {census}")
+    return (1 if bad else 2 if len(same) + len(diff) < min_images else 0), f"{len(census)} {census}"
+
+
+def _prologue_elf() -> bytes:
+    """A synthetic image whose entry starts with the allocator runtime prologue (has_runtime_prologue)."""
+    prologue = bytearray(0x200)
+    prologue[:4] = b"\x7fELF"
+    struct.pack_into("<Q", prologue, 0x18, 0x400078)           # e_entry
+    struct.pack_into("<Q", prologue, 0x20, 0x40)               # e_phoff
+    struct.pack_into("<H", prologue, 0x38, 1)                  # e_phnum
+    struct.pack_into("<IIQQQQ", prologue, 0x40, 1, 5, 0, 0x400000, 0, 0x200)
+    prologue[0x78:0x82] = b"\x49\xb9" + struct.pack("<Q", 0x100_0000 + (1 << 30) - 4096)
+    return bytes(prologue)
+
+
+def _alloc_partition_selftest() -> bool:
+    """The partition rule must catch a planted stray difference and a prologue on an identical image."""
+    elf = b"\x7fELF" + bytes(0x100)
+    prologue = _prologue_elf()
+    ok = lambda b: (0, b, b"")
+    stray = [("t/stray", ok(elf), ok(elf + b"\x01"))]                     # a plain image that differs
+    allowed = [("t/allowed", ok(elf), ok(bytes(prologue)))]                 # a prologue image
+    same_prologue = [("t/same", ok(bytes(prologue)), ok(bytes(prologue)))]  # identical but explicit-layout
+    fake = lambda image: (0, b"")  # the synthetic images are never executed
+    return (_alloc_partition_compare(stray, set(), 1, 0, True, fake)[0] == 1
+            and _alloc_partition_compare(same_prologue, set(), 1, 0, True, fake)[0] == 1
+            and _alloc_partition_compare(allowed, set(), 1, 0, True, fake)[0] == 0)
