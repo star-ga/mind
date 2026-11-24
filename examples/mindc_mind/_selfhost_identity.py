@@ -4,6 +4,7 @@ _selfhost_sources.py (source capture and the compile helpers stay there)."""
 import ast
 import collections
 import errno
+import hashlib
 import os
 import pathlib
 import re
@@ -14,7 +15,7 @@ import time
 
 from _selfhost_alloc_rows import _alloc_partition_compare, _alloc_partition_selftest, _prologue_elf, has_runtime_prologue  # allocator identity
 from _selfhost_sources import COMPILER_UNIT_DRIVERS  # drivers that call compiler fns: compiler source, in self mode
-from _selfhost_sources import _REPO, SELF_MAGIC, capture_bundle, core_limit_check, core_limit_one, direct_compile_cli, mint_stage2, self_mode_image, start_child
+from _selfhost_sources import _REPO, SELF_MAGIC, capture_bundle, elf_note, note_desc, core_limit_check, core_limit_one, direct_compile_cli, mint_stage2, self_mode_image, start_child
 from _selfhost_string_rows import _tsv_rows, add_string_rows_args, load_string_rows, string_rows_main
 from _w8_native import _libc_admitted, group_accrows_admitted, group_kernel_change, group_kernel_reason  # admission rows; kinds 87-89
 
@@ -59,16 +60,6 @@ def string_literals(source: str) -> int:
                     i += 2 if line[i] == "\\" else 1
             i += 1
     return count
-
-
-def elf_note(image: bytes) -> bytes:
-    """The bytes of the PT_NOTE segment (the 32-byte trace hash lives there); b"" when there is none."""
-    phoff, phnum = struct.unpack_from("<Q", image, 0x20)[0], struct.unpack_from("<H", image, 0x38)[0]
-    for i in range(phnum):
-        p_type, _flags, p_off, _va, _pa, p_filesz = struct.unpack_from("<IIQQQQ", image, phoff + i * 56)
-        if p_type == 4:
-            return image[p_off:p_off + p_filesz]
-    return b""
 
 
 def run_image(image: bytes, timeout: int = 20, args: tuple = (), env: dict | None = None) -> tuple[int, bytes] | None:
@@ -676,16 +667,18 @@ def identity_compare(reference: str, candidate: str | None, extra: list[tuple[st
             bad.append(f"{name}: ref rc={ref[0]} {len(ref[1])} B, cand rc={cand[0]} {len(cand[1])} B")
         else:
             group[1 if ref[0] == 0 and ref[1][:4] == b"\x7fELF" else 2] += 1
-    # The source note binds the directive line (it is in the source bytes): the Off and the Full image of one
-    # program (testdata/native_lsra/X_off.mind, X_full.mind = the line + X_off) carry two different notes.
-    imgs = {n: c[1] for n, _r, c in pairs if is_image(c)}
+    # Pairs testdata/native_lsra/X_off.mind, X_full.mind (= the line + X_off): the two notes differ, the Off note equals the
+    # reference note, and a Full type 1 note is SHA-256 over the Off note (its base note) and the 26 directive bytes.
+    imgs = {n: (r[1], c[1]) for n, r, c in pairs if is_image(r) and is_image(c)}
     note_pairs = [(n, n[:-len("_full.mind")] + "_off.mind") for n in imgs if "/native_lsra/" in n and n.endswith("_full.mind")]
+    formed = [f for f, o in note_pairs if o in imgs and (note_desc(imgs[f][1]) or (0,))[0] == 1]
     for full_name, off_name in note_pairs:
-        if off_name not in imgs or not elf_note(imgs[full_name]) or elf_note(imgs[full_name]) == elf_note(imgs[off_name]):
-            bad.append(f"{full_name}: the Off and the Full image do not carry two different source notes")
-    if not note_pairs:
-        bad.append("native_lsra: no Off/Full pair, the source-note test compared nothing")
-    print(f"NOTE-PAIRS {len(note_pairs)}: Off and Full image of one program, notes differ")
+        off, full = note_desc(imgs[off_name][1]) if off_name in imgs else None, note_desc(imgs[full_name][1])
+        if not off or not full or off == full or note_desc(imgs[off_name][0]) != off or (full_name in formed and full != (1, hashlib.sha256(off[1] + b"// mind: native_opt = full").digest())):
+            bad.append(f"{full_name}: notes Off {off and off[1].hex()[:16]} Full {full and full[1].hex()[:16]}: Off must equal the reference, Full its form")
+    if not note_pairs or not formed:
+        bad.append(f"native_lsra: {len(note_pairs)} Off/Full pairs, {len(formed)} type 1: the note test compared nothing")
+    print(f"NOTE-PAIRS {len(note_pairs)} formed={len(formed)}: Off note == reference, Full note == sha256(Off note || directive)")
     print(f"FULL programs={groups.get('full', [0])[0]} images_differ={full_images[0]} images_equal={full_images[1]}")
     for r in renamed:
         print("  TEXT  " + r)
@@ -733,8 +726,7 @@ def speed_ratio(compiler: str, nfuzz: int, jobs: int = 6) -> int:
 
     def image(text: str) -> bytes | None:
         data = std + text.encode()
-        r = subprocess.run([compiler], input=struct.pack("<qq", len(std), len(data)) + data, capture_output=True,
-                           timeout=600)
+        r = start_child([compiler], struct.pack("<qq", len(std), len(data)) + data, capture_output=True, timeout=600)
         return r.stdout if r.returncode == 0 and r.stdout[:4] == b"\x7fELF" else None
 
     def one(prog: tuple[str, str]) -> tuple:

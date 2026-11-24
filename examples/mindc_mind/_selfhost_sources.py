@@ -720,3 +720,23 @@ def bounded_native_builds(capture: pathlib.Path, seed: pathlib.Path, seed_sha256
                 rc = 124
         (dest / "native-build.exit").write_text(f"{128 - rc if rc < 0 else rc}\n", encoding="utf-8")
     return True
+
+
+def elf_note(image: bytes) -> bytes:
+    """The bytes of the PT_NOTE segment (the 32-byte trace hash lives there); b"" when there is none."""
+    phoff, phnum = struct.unpack_from("<Q", image, 0x20)[0], struct.unpack_from("<H", image, 0x38)[0]
+    for i in range(phnum):
+        p_type, _flags, p_off, _va, _pa, p_filesz = struct.unpack_from("<IIQQQQ", image, phoff + i * 56)
+        if p_type == 4:
+            return image[p_off:p_off + p_filesz]
+    return b""
+
+
+def note_desc(image: bytes) -> tuple[int, bytes] | None:
+    """(n_type, 32-byte desc) of the first note in the PT_NOTE segment; None when there is none."""
+    seg = elf_note(image)
+    if len(seg) < 12:
+        return None
+    namesz, descsz, kind = struct.unpack_from("<III", seg, 0)
+    at = 12 + (namesz + 3) // 4 * 4
+    return (kind, seg[at:at + 32]) if descsz == 32 and len(seg) >= at + 32 else None
