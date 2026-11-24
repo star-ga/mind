@@ -50098,7 +50098,7 @@ pub fn nb_trace_hash(tokens: Vec, src_addr: i64, src_len: i64, user_lo: i64) -> 
     // combined mic@3 that nb_build_mic3 builds byte-exact vs emit_mic3, from the
     // ALREADY-lexed tokens (ARENA dedup: no re-lex here). It fails closed (empty
     // .buf) on any unmatched fn shape => 0 => the entries refuse to emit a note.
-    // Under `// mind: native_opt = full` the note binds the directive line too.
+    // Under `// mind: native_opt = full` the note is SHA-256 of h and the directive.
     let mic3: EmitState = nb_build_mic3_from_tokens(tokens, src_addr, src_len, user_lo);
     let bufstr: String = mic3.buf;
     let h: i64 = nb_sha256_note(string_addr(bufstr), string_len(bufstr));
@@ -51291,7 +51291,7 @@ pub fn selftest_native_elf_stage(src_addr: i64, src_len: i64, user_lo: i64) -> E
         return es_new();
     }
     let nf: i64 = __mind_load_i64(route);
-    let _sh: i64 = nb_sha256(src_addr, src_len, hslot);
+    let _sh: i64 = nbo_source_note(src_addr, src_len, user_lo, hslot);
     let _rs2: i64 = nb_arena_reclaim(ckpt);
     if nf < 0 {
         return es_new();
