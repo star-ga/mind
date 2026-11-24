@@ -1,11 +1,17 @@
 """Rows of the allocator-class smoke (self_host_native_alloc_bounded_smoke.py): the default-profile
 programs that have no fixture file (generated_row) and the planted changes of its --mutant mode
 (MUTANTS, and MUTANT_ROWS: the rows each change must turn red), and the allocator identity rule of the
-identity tool (_alloc_partition_compare, with its planted self-test). Imported by that smoke and that tool; not a gate.
+identity tool (_alloc_partition_compare, with its planted self-test), and the native_opt Full note rule of
+that tool (full_note_facts, with its planted self-test). Imported by that smoke and that tool; not a gate.
 """
 
+from concurrent.futures import ThreadPoolExecutor
+import collections
+import hashlib
 import pathlib
 import struct
+
+from _selfhost_sources import note_desc
 
 # --- generated default-profile rows (no fixture file: a formatter would drop a CR, and a repeated literal is built here) ---
 
@@ -442,3 +448,65 @@ def _alloc_partition_selftest() -> bool:
     return (_alloc_partition_compare(stray, set(), 1, 0, True, fake)[0] == 1
             and _alloc_partition_compare(same_prologue, set(), 1, 0, True, fake)[0] == 1
             and _alloc_partition_compare(allowed, set(), 1, 0, True, fake)[0] == 0)
+
+
+# --- the native_opt Full note rule of the identity tool ---
+FULL_LINE = b"// mind: native_opt = full"
+
+
+def is_full_source(text: str) -> bool:
+    """The compiler reads Full from line 1 only: the 26 bytes, then a newline, a carriage return or the end."""
+    return text.startswith(FULL_LINE.decode()) and text[len(FULL_LINE):len(FULL_LINE) + 1] in ("", "\n", "\r")
+
+
+def full_note_why(data: bytes, note, twin) -> str:
+    """'' when `note` (n_type, desc) of a Full image is SHA-256 over its base note and the 26 directive bytes.
+    The base of a type 2 note is SHA-256 of the compiled buffer `data` (std prefix + source); the base of a
+    type 1 note is the type 1 note `twin` of the Off image of the same source without line 1."""
+    if note is None:
+        return "no note"
+    if note[0] == 2:
+        base = hashlib.sha256(data).digest()
+    elif note[0] == 1 and twin and twin[0] == 1:
+        base = twin[1]
+    else:
+        return f"note type {note[0]}, Off twin note {twin and twin[0]}"
+    want = hashlib.sha256(base + FULL_LINE).digest()
+    return "" if note[1] == want else f"type {note[0]} note {note[1].hex()[:16]}, the Full form is {want.hex()[:16]}"
+
+
+def full_note_facts(source: dict, pairs: list, std: bytes, compile_cand, jobs: int) -> tuple[dict, collections.Counter]:
+    """name -> '' or why, for each Full program with a candidate image, and the note types it saw."""
+    is_image = lambda r: r[0] == 0 and r[1][:4] == b"\x7fELF"
+    full = [(n, c[1]) for n, _r, c in pairs if is_full_source(source.get(n, "")) and is_image(c)]
+    notes = {n: note_desc(img) for n, img in full}
+    twin_src = [(n, source[n].split("\n", 1)[1] if "\n" in source[n] else "") for n, _ in full if (notes[n] or (0,))[0] == 1]
+    with ThreadPoolExecutor(jobs) as pool:
+        twins = {n: note_desc(t[1]) if is_image(t) else None for (n, _), t in zip(twin_src, pool.map(lambda p: compile_cand(p[1]), twin_src))}
+    whys = {n: full_note_why(std + source[n].encode(), notes[n], twins.get(n)) for n, _ in full}
+    return whys, collections.Counter((notes[n] or (0,))[0] for n, _ in full)
+
+
+def full_note_selftest() -> bool:
+    """The rule takes the Full form of both note types and refuses the planted breaks: no wrap (type 1 and 2),
+    a 25-byte directive, a wrong type. (A wrapped Off note is the Off identity's to catch.)"""
+    data, x = b"std+source", hashlib.sha256(b"twin").digest()
+    wrap = lambda base, r=FULL_LINE: hashlib.sha256(base + r).digest()
+    good = [((2, wrap(hashlib.sha256(data).digest())), None), ((1, wrap(x)), (1, x))]
+    bad = [((2, hashlib.sha256(data).digest()), None), ((1, x), (1, x)), ((1, wrap(x, FULL_LINE[:25])), (1, x)),
+           ((1, wrap(x)), (2, x)), ((3, wrap(x)), (1, x)), (None, (1, x))]
+    lines = is_full_source("// mind: native_opt = full\nfn") and is_full_source("// mind: native_opt = full")
+    near = not any(is_full_source(t) for t in ("// mind: native_opt = full2\n", " // mind: native_opt = full\n", "fn main() {}\n"))
+    return lines and near and all(full_note_why(data, n, t) == "" for n, t in good) and all(full_note_why(data, n, t) for n, t in bad)
+
+
+def _note_elf(note: bytes, mark: int) -> bytes:
+    """Synthetic ELF whose only program header is a PT_NOTE. `mark` differs the image, not the note."""
+    blob = bytearray(0x80 + len(note))
+    blob[:4] = b"\x7fELF"
+    struct.pack_into("<Q", blob, 0x20, 0x40)
+    struct.pack_into("<H", blob, 0x38, 1)
+    struct.pack_into("<IIQQQQ", blob, 0x40, 4, 4, 0x78, 0, 0, len(note))
+    blob[0x78:0x78 + len(note)] = note
+    blob[-1] = mark
+    return bytes(blob)

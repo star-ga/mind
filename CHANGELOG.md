@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Native evidence note of a `native_opt = full` image.** In 0.10.4 an image built with native_opt = full carried the note of the default image. Now the note of such an image is SHA-256 over the 0.10.4 note followed by the 26 bytes of the directive line. The note of a default image does not change.
+- **Native evidence note of a `native_opt = full` image.** In 0.10.4 an image built with native_opt = full carried the note of the default image. The compiler source now writes SHA-256 over the 0.10.4 note followed by the 26 bytes of the directive line, and `mindc` writes that note once its embedded seed next advances. The note of a default image does not change.
 
 ## [0.10.4] - 2026-11-23
 

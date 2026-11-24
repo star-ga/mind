@@ -289,7 +289,7 @@ NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt
     {"id": "bank_twin_epi_reg15", "family": "ymm_bank", "mark": "nbbank01", "fixture": "testdata/native_avx2/bank_twin_epi_reg15.mind",
      "direct_feed": True, "expect_exit": 4},
     # native_opt: the line-1 directive sets bit 3 of the flags word (nb_opt_level.mind, a compiler part: its
-    # case row goes in self mode) and moves no byte yet; bit 0 still captures argv; the attribute form is refused.
+    # case row goes in self mode); bit 0 still captures argv; the attribute form is refused.
     {"id": "opt_level_recognizer", "family": "native_opt", "direct_feed": True, "expect_exit": 0,
      "fixture": (HERE / "nb_opt_level.mind").read_text() + (FIXTURES / "nb_opt_level_cases.mind").read_text()},
     {"id": "opt_full_argc", "family": "native_opt", "direct_feed": True, "expect_exit": 5,

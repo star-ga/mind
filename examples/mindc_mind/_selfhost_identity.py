@@ -14,6 +14,7 @@ import tempfile
 import time
 
 from _selfhost_alloc_rows import _alloc_partition_compare, _alloc_partition_selftest, _prologue_elf, has_runtime_prologue  # allocator identity
+from _selfhost_alloc_rows import _note_elf, full_note_facts, full_note_selftest, is_full_source  # the native_opt Full note rule
 from _selfhost_sources import COMPILER_UNIT_DRIVERS  # drivers that call compiler fns: compiler source, in self mode
 from _selfhost_sources import _REPO, SELF_MAGIC, capture_bundle, elf_note, note_desc, core_limit_check, core_limit_one, direct_compile_cli, mint_stage2, self_mode_image, start_child
 from _selfhost_string_rows import _tsv_rows, add_string_rows_args, load_string_rows, string_rows_main
@@ -196,7 +197,7 @@ def _row_facts(root: pathlib.Path, source: dict[str, str]) -> dict:
 
 # The classes of the merged identity partition. Every program of a pair list is in exactly one.
 MERGED_CLASSES = ("identical", "literal handle", "alloc prologue", "named refusal", "refusal equal",
-                  "newly admitted", "refused by its row", "group kernel")
+                  "newly admitted", "refused by its row", "group kernel", "native_opt full")
 # A string-family key needs no row when the line the report names holds the construct of that key.
 _STRING_CONSTRUCT = {"lane.string.result": re.compile(r"->\s*String\b"),
                      "lane.string.binding": re.compile(r"\blet\s+(?:mut\s+)?\w+\s*(?::\s*String\b|=\s*\")"),
@@ -374,6 +375,9 @@ def _merged_class_of(name: str, text: str, ref: tuple, cand: tuple, facts: dict)
         if name in facts["libc"] and ref[0] == 3 and ref[1] == b"" and b"unsupported construct" in ref[2]:
             return "newly admitted", f"candidate image {len(cand[1])} B"
         return None, "ref refusal, cand image"
+    if name in facts.get("full", {}):  # a Full image carries the Full note form; it runs as the reference runs
+        why = facts["full"][name]
+        return (None, f"native_opt full note: {why}") if why else ("identical", "") if ref[1] == cand[1] else ("native_opt full", "")
     ref_pro, cand_pro = has_runtime_prologue(ref[1]), has_runtime_prologue(cand[1])
     if ref[1] == cand[1]:
         if lits:
@@ -412,6 +416,7 @@ def _merged_partition(source: dict[str, str], pairs: list, facts: dict, jobs: in
             members[cls].append((name, why, ref, cand))
     diff = [("literal handle", *m) for m in members["literal handle"]] + [("alloc prologue", *m) for m in members["alloc prologue"]]
     diff += [("group kernel", *m) for m in members["group kernel"]]  # both images run; exit status equal, stdout may differ
+    diff += [("native_opt full", *m) for m in members["native_opt full"]]  # both images run; exit status and stdout equal
     with ThreadPoolExecutor(jobs) as pool:
         runs = list(pool.map(lambda m: (run(m[3][1]), run(m[4][1])), diff))
     equal = died = 0
@@ -468,18 +473,6 @@ def _merged_partition(source: dict[str, str], pairs: list, facts: dict, jobs: in
     if not quiet:
         print(f"PARTITION programs={len(pairs)} run_equal={equal} reference_died={died} of {len(diff)} violations={violations}")
     return 1 if violations else 2 if images < min_images or not diff else 0
-
-
-def _note_elf(note: bytes, mark: int) -> bytes:
-    """Synthetic ELF whose only program header is a PT_NOTE. `mark` differs the image, not the note."""
-    blob = bytearray(0x80 + len(note))
-    blob[:4] = b"\x7fELF"
-    struct.pack_into("<Q", blob, 0x20, 0x40)
-    struct.pack_into("<H", blob, 0x38, 1)
-    struct.pack_into("<IIQQQQ", blob, 0x40, 4, 4, 0x78, 0, 0, len(note))
-    blob[0x78:0x78 + len(note)] = note
-    blob[-1] = mark
-    return bytes(blob)
 
 
 def _row_shape_ok() -> bool:
@@ -587,8 +580,10 @@ def _merged_selftest() -> bool:
         ("lf", lit_loop, ok(elf(b"a")), ok(pro_eq), rows(), 1),
         ("wc", cond_free, ok(elf(b"d")), ok(pro), rows(alloc={"wc": (33, ())}), 0),
         ("s", via_g, generic, std_site(b"g"), {**rows(), "std": std_g}, 2),
+        ("fo", plain, ok(elf(b"a")), ok(elf(b"b")), {**rows(), "full": {"fo": ""}}, 0), ("fo", plain, ok(elf(b"a")), ok(elf(b"c")), {**rows(), "full": {"fo": ""}}, 1),
+        ("fo", plain, ok(elf(b"a")), ok(elf(b"b")), {**rows(), "full": {"fo": "type 2"}}, 1), ("fo", plain, ok(elf(b"a")), ok(elf(b"a")), {**rows(), "full": {"fo": "type 1"}}, 1),
     ]
-    return (good and _row_shape_ok() and all(v(*c[:5]) == c[5] for c in cases)
+    return (good and _row_shape_ok() and full_note_selftest() and all(v(*c[:5]) == c[5] for c in cases)
             and died({"al": (33, ())}) == 0 and died({"al": (2, ("a", "b"))}) == 0
             and died({"al": (34, ())}) == 1 and died({}) == 1)
 
@@ -614,7 +609,7 @@ def _identity_pairs(reference: str, candidate: str, extra, root: pathlib.Path, j
     with ThreadPoolExecutor(jobs) as pool:  # a compiler-unit driver is compiler source: self mode, through the helper
         pairs = list(pool.map(lambda p: (p[0], feed(reference, p[1], unit=p[0] in COMPILER_UNIT_DRIVERS),
                                          feed(candidate, p[1], cand_prefix, p[0] in COMPILER_UNIT_DRIVERS)), programs))
-    return programs, std, pairs
+    return programs, std, pairs, lambda text: feed(candidate, text, cand_prefix)
 
 
 def identity_compare(reference: str, candidate: str | None, extra: list[tuple[str, str]] = (),
@@ -631,12 +626,18 @@ def identity_compare(reference: str, candidate: str | None, extra: list[tuple[st
     if not core_limit_check(run_image):  # it printed its FAIL line
         return 1
     root = pathlib.Path(repo)
-    programs, std, pairs = _identity_pairs(reference, candidate, extra, root, jobs, self_mode)
+    programs, std, pairs, compile_cand = _identity_pairs(reference, candidate, extra, root, jobs, self_mode)
+    notes, types = full_note_facts(dict(programs), pairs, std, compile_cand, jobs)  # Full image -> '' or why
+    print(f"FULL-NOTES programs={len(notes)} type1={types[1]} type2={types[2]} wrong={sum(1 for w in notes.values() if w)}: "
+          "Full note == sha256(base note || directive)")
+    if not full_note_selftest() or not types[1] or not types[2]:
+        print("FAIL  the Full note rule missed a planted break, or no type 1 and type 2 Full image was compared")
+        return 1
     if os.environ.get("MIND_IDENTITY_PARTITION") == "merged":
         if not _merged_selftest():
             print("FAIL  the merged partition rule did not catch its planted breaks")
             return 1
-        return _merged_partition(dict(programs), pairs, _row_facts(root, dict(programs)), jobs, min_images)
+        return _merged_partition(dict(programs), pairs, {**_row_facts(root, dict(programs)), "full": notes}, jobs, min_images)
     if os.environ.get("MIND_IDENTITY_PARTITION") == "string-literal":
         return _partition_compare(dict(programs), pairs, string_literals(std.decode()), jobs, min_images)
     if os.environ.get("MIND_IDENTITY_PARTITION") == "alloc-prologue":
@@ -649,17 +650,21 @@ def identity_compare(reference: str, candidate: str | None, extra: list[tuple[st
     bad = []
     renamed = []  # rows whose refusal TEXT changed to a lane key (the generic text became a named one)
     groups: dict[str, list[int]] = {}  # source group -> [programs, images_equal, refusals_equal]
-    source, full_images = dict(programs), [0, 0]  # Full images: [differ, equal]
+    source, full_images, full_runs = dict(programs), [0, 0], []  # Full images: [differ, equal]; the differing ones run
     is_image = lambda r: r[0] == 0 and r[1][:4] == b"\x7fELF"
     for name, ref, cand in pairs:
         # A program with the native_opt line is Full: its image may change with the passes, never its admission.
-        full = source.get(name, "").startswith("// mind: native_opt = full")
+        full = is_full_source(source.get(name, ""))
         group = groups.setdefault("full" if full else name.split("/", 1)[0] if name.startswith(("corpus/", "smoke/", "frame/")) else "testdata", [0, 0, 0])
         group[0] += 1
         if ref[0] < 0 or cand[0] < 0:
             bad.append(f"{name}: crash ref={ref[0]} cand={cand[0]}")
         elif full and is_image(ref) and is_image(cand):
             full_images[ref == cand] += 1
+            if notes.get(name):
+                bad.append(f"{name}: native_opt full note: {notes[name]}")
+            elif ref != cand:
+                full_runs.append((name, ref[1], cand[1]))
         elif ref != cand and _renamed_refusal(ref, cand):
             renamed.append(f"{name}: {cand[2].decode(errors='replace').strip()}")
             group[2] += 1
@@ -667,18 +672,22 @@ def identity_compare(reference: str, candidate: str | None, extra: list[tuple[st
             bad.append(f"{name}: ref rc={ref[0]} {len(ref[1])} B, cand rc={cand[0]} {len(cand[1])} B")
         else:
             group[1 if ref[0] == 0 and ref[1][:4] == b"\x7fELF" else 2] += 1
-    # Pairs testdata/native_lsra/X_off.mind, X_full.mind (= the line + X_off): the two notes differ, the Off note equals the
-    # reference note, and a Full type 1 note is SHA-256 over the Off note (its base note) and the 26 directive bytes.
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(jobs) as pool:  # a differing Full image runs as the reference image runs
+        for (name, ri, ci), (a, b) in zip(full_runs, pool.map(lambda r: (run_image(r[1], 180), run_image(r[2], 180)), full_runs)):
+            if a is None or a != b:
+                bad.append(f"{name}: Full image run {b and b[0]}, reference run {a and a[0]}: the passes moved the behaviour")
+    # Pairs testdata/native_lsra/X_off.mind, X_full.mind (= the line + X_off): the Off note equals the reference note and
+    # the Full note differs from it (its form is checked above for every Full image, type 1 and type 2).
     imgs = {n: (r[1], c[1]) for n, r, c in pairs if is_image(r) and is_image(c)}
     note_pairs = [(n, n[:-len("_full.mind")] + "_off.mind") for n in imgs if "/native_lsra/" in n and n.endswith("_full.mind")]
-    formed = [f for f, o in note_pairs if o in imgs and (note_desc(imgs[f][1]) or (0,))[0] == 1]
     for full_name, off_name in note_pairs:
         off, full = note_desc(imgs[off_name][1]) if off_name in imgs else None, note_desc(imgs[full_name][1])
-        if not off or not full or off == full or note_desc(imgs[off_name][0]) != off or (full_name in formed and full != (1, hashlib.sha256(off[1] + b"// mind: native_opt = full").digest())):
-            bad.append(f"{full_name}: notes Off {off and off[1].hex()[:16]} Full {full and full[1].hex()[:16]}: Off must equal the reference, Full its form")
-    if not note_pairs or not formed:
-        bad.append(f"native_lsra: {len(note_pairs)} Off/Full pairs, {len(formed)} type 1: the note test compared nothing")
-    print(f"NOTE-PAIRS {len(note_pairs)} formed={len(formed)}: Off note == reference, Full note == sha256(Off note || directive)")
+        if not off or not full or off == full or note_desc(imgs[off_name][0]) != off:
+            bad.append(f"{full_name}: notes Off {off and off[1].hex()[:16]} Full {full and full[1].hex()[:16]}: Off must equal the reference, Full differ")
+    if not note_pairs:
+        bad.append("native_lsra: no Off/Full pair: the note test compared nothing")
+    print(f"NOTE-PAIRS {len(note_pairs)} runs={len(full_runs)}: Off note == reference note, Full note != Off note")
     print(f"FULL programs={groups.get('full', [0])[0]} images_differ={full_images[0]} images_equal={full_images[1]}")
     for r in renamed:
         print("  TEXT  " + r)
@@ -711,7 +720,7 @@ def _perf_count(image: bytes) -> tuple | None:
 def speed_ratio(compiler: str, nfuzz: int, jobs: int = 6) -> int:
     """The native_opt speed gate: one compiler builds each program Off and Full (the directive line), and perf
     counts instructions:u of both images. Programs: the request corpus, the loops of native_lsra/SPEED.txt and nfuzz
-    generated fuzz programs (not the flagship). Red when an exit status or stdout differs, when a program of >= 1M Off instructions runs Full with
+    generated fuzz programs. Red when an exit status or stdout differs, when a program of >= 1M Off instructions runs Full with
     a ratio Off/Full below 0.99, when the geomean of those ratios is below 1.0, or when fewer than 3 ran (void)."""
     import math
     from concurrent.futures import ThreadPoolExecutor
@@ -747,7 +756,7 @@ def speed_ratio(compiler: str, nfuzz: int, jobs: int = 6) -> int:
     elif geo < 1.0:
         bad.append(f"geomean Off/Full {geo:.3f} < 1.000")
     for n, r in big:
-        print(f"  RATIO {n} {r:.3f}")
+        print(f"  {'PASS' if r >= 0.99 else 'FAIL'}  RATIO {n} {r:.3f}")
     for b in bad:
         print("  FAIL  " + b)
     lo, hi = (min(r for _, r in big), max(r for _, r in big)) if big else (0.0, 0.0)
