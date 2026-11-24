@@ -7,6 +7,7 @@
 // add one.
 
 import std.string;
+import nb_opt_lsra;
 import nb_opt_regs;
 import nb_opt_level;
 

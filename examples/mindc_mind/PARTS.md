@@ -411,7 +411,7 @@ word at `parts + 200` when `ctx == 0`. An emission-context image is always BUMP.
 
 ## The register-home and leaf-inline parts
 
-These seven parts run only when the source declares `// mind: native_opt = full`
+These parts run only when the source declares `// mind: native_opt = full`
 (`nbo_opt_flags` in `nb_opt_level.mind`, value 8 in the flags word). Without the
 line every program builds to the same bytes as before the parts existed.
 
@@ -431,7 +431,7 @@ line every program builds to the same bytes as before the parts existed.
 
 Under the directive the image note is SHA-256 over the base note (the mic@3 digest
 of a type 1 note, the source hash of a type 2 note) followed by the 26 directive
-bytes (`nbo_note_preimage`, `nbo_source_note` in the part `nb_opt_note.mind`), so the Off and the Full image of one
+bytes (`nbo_note_preimage` in the part `nb_opt_note.mind`, hashed by `nb_sha256` in main.mind), so the Off and the Full image of one
 program carry different notes. The note of an Off image does not change. For a
 type 1 note the base note of the Full image is the note of the Off image (the twin
 does not see the comment line), so a reader rebuilds the Full note from it. Test-only constant functions in `nb_opt_level.mind`

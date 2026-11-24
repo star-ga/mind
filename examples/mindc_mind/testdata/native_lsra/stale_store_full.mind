@@ -1,6 +1,11 @@
 // mind: native_opt = full
-fn ld(b: i64, i: i64) -> i64 { __mind_load_i64(b + i * 8) }
-fn st(b: i64, i: i64, v: i64) -> i64 { __mind_store_i64(b + i * 8, v); 0 }
+fn ld(b: i64, i: i64) -> i64 {
+    __mind_load_i64(b + i * 8)
+}
+fn st(b: i64, i: i64, v: i64) -> i64 {
+    __mind_store_i64(b + i * 8, v);
+    0
+}
 fn work(p: i64) -> i64 {
     let mut i: i64 = 0;
     let mut s: i64 = 0;

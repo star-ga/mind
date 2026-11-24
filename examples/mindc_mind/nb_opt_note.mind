@@ -5,8 +5,11 @@
 // The evidence note of a native_opt Full image (the level is read by
 // nb_opt_level.mind). The note of a Full image is SHA-256 over its base note
 // followed by the 26 directive bytes; the note of an Off image is the base note.
-// This part calls nb_sha256 of main.mind, so a small unit that composes
-// nb_opt_level.mind without main.mind does not need it.
+// The part builds only the preimage. main.mind hashes it with nb_sha256 (a part
+// calls nothing in main.mind): nb_trace_hash for a type 1 note and the source
+// note of the stage entry for a type 2 note (SHA-256 of the compiled source).
+
+import nb_opt_level;
 
 // The image note binds the level: under Full the note is SHA-256 over the
 // 32-byte base note h32 followed by the 26 directive bytes of the source, so the
@@ -23,17 +26,6 @@ pub fn nbo_note_preimage(h32: i64, buf: i64, user_lo: i64, src_len: i64) -> i64 
     let _h: i64 = nbo_copy_bytes(pre, h32, 32, 0);
     let _d: i64 = nbo_copy_bytes(pre + 32, buf + user_lo, 26, 0);
     pre
-}
-
-// The source note (type 2) of the stage entry, into out32: SHA-256 of the
-// compiled source buffer; under Full that base note is wrapped as above.
-pub fn nbo_source_note(src_addr: i64, src_len: i64, user_lo: i64, out32: i64) -> i64 {
-    let _sh: i64 = nb_sha256(src_addr, src_len, out32);
-    let pre: i64 = nbo_note_preimage(out32, src_addr, user_lo, src_len);
-    if pre == 0 {
-        return 0;
-    }
-    nb_sha256(pre, 58, out32)
 }
 
 // Copy bytes [i, n) of src to dst.
