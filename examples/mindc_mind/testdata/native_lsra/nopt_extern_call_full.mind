@@ -1,0 +1,53 @@
+// mind: native_opt = full
+// Register homes next to a user extern call (getenv on the C ABI path, a name that
+// is not set, so the result is 0): hot keeps a, b, s and i live across each call to
+// kern, and direct holds live values around the extern call in its own body.
+// The exit is the same with and without native_opt.
+extern "C" {
+    unsafe fn getenv(name: *const u8) -> *const u8;
+}
+
+fn kern(m: i64, k: i64) -> i64 {
+    // "MIND_NOPT_UNSET_"
+    __mind_store_i64(m, 5786930217269217613);
+    __mind_store_i64(m + 8, 6869191555745668948);
+    __mind_store_i64(m + 16, 0);
+    let p: i64 = getenv(m as *const u8) as i64;
+    p + k * 3 + 1
+}
+
+fn hot(m: i64, n: i64) -> i64 {
+    let a: i64 = n * 3 + 1;
+    let b: i64 = n * 5 + 7;
+    let mut s: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let c: i64 = kern(m, i);
+        s = s + a * c + b + i;
+        i = i + 1;
+    }
+    s + a * 11 + b
+}
+
+fn sum(m: i64, words: i64) -> i64 {
+    let mut t: i64 = 0;
+    let mut w: i64 = 0;
+    while w < words {
+        t = (t * 31 + __mind_load_i64(m + w * 8)) & 1048575;
+        w = w + 1;
+    }
+    t
+}
+
+fn direct(m: i64, n: i64) -> i64 {
+    let a: i64 = n * 7 + 2;
+    let b: i64 = a * a + n;
+    let p: i64 = getenv(m as *const u8) as i64;
+    a + b * 3 + p
+}
+
+fn main() -> i64 {
+    let m: i64 = __mind_alloc(64);
+    let h: i64 = hot(m, 5);
+    (h + direct(m, 4)) % 251
+}

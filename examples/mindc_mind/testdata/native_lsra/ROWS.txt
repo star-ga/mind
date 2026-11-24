@@ -71,4 +71,29 @@
      "fixture": "fn ld(base: i64, i: i64) -> i64 {\n    __mind_load_i64(base + i * 8)\n}\nfn st(v: i64, base: i64) -> i64 {\n    __mind_store_i64(base, v);\n    0\n}\nfn main() -> i64 {\n    let p: i64 = __mind_alloc(64);\n    __mind_store_i64(p, 11);\n    __mind_store_i64(p + 8, 22);\n    __mind_store_i64(p + 16, 33);\n    st(9, p + 24);\n    let z: i64 = st(4, p + 32);\n    ld(p, 2) + ld(p, 3) * 2 + ld(p, 4) + z\n}\n"},
     {"id": "inline_check_driver", "family": "inline", "compiler_driver": True, "expect_exit": 0,
      "fixture": "testdata/compiler_parts/inline_check_driver.mind", "mlir_expect": "skip"},
+    # nopt_full: each Full image beside its Off twin, same exit. No seed carries the homes pass, so the rows are
+    # pending_seed and run with --only nopt_full on a minted compiler. licm_ctl: positive control of the loop-invariant
+    # pass: in the Full image the hoisted multiply and shift stand before the loop test (setl), in the Off image after it.
+    # group_k87/88/89, extern_call: hot keeps homed values live across calls to a fn that runs the kernel (or extern);
+    # the Full image reads a homed value back from %rbx, the Off image never does.
+    {"id": "licm_ctl_full", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 131,
+     "fixture": "testdata/native_lsra/nopt_licm_ctl_full.mind", "objdump_order": ["imul   -0x10(%rbp),%rax", "shl    %cl,%rax", "setl   %al"]},
+    {"id": "licm_ctl_off", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 131,
+     "fixture": "testdata/native_lsra/nopt_licm_ctl_off.mind", "objdump_order": ["setl   %al", "imul   -0x10(%rbp),%rax", "shl    %cl,%rax"]},
+    {"id": "group_k87_full", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 2,
+     "fixture": "testdata/native_lsra/nopt_group_k87_full.mind", "objdump_required": ["mov    %rbx,%rax"]},
+    {"id": "group_k87_off", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 2,
+     "fixture": "testdata/native_lsra/nopt_group_k87_off.mind", "objdump_forbidden": ["mov    %rbx,%rax"]},
+    {"id": "group_k88_full", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 114,
+     "fixture": "testdata/native_lsra/nopt_group_k88_full.mind", "objdump_required": ["mov    %rbx,%rax"]},
+    {"id": "group_k88_off", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 114,
+     "fixture": "testdata/native_lsra/nopt_group_k88_off.mind", "objdump_forbidden": ["mov    %rbx,%rax"]},
+    {"id": "group_k89_full", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 95,
+     "fixture": "testdata/native_lsra/nopt_group_k89_full.mind", "objdump_required": ["mov    %rbx,%rax"]},
+    {"id": "group_k89_off", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 95,
+     "fixture": "testdata/native_lsra/nopt_group_k89_off.mind", "objdump_forbidden": ["mov    %rbx,%rax"]},
+    {"id": "extern_call_full", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 166,
+     "fixture": "testdata/native_lsra/nopt_extern_call_full.mind", "objdump_required": ["mov    %rbx,%rax"]},
+    {"id": "extern_call_off", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 166,
+     "fixture": "testdata/native_lsra/nopt_extern_call_off.mind", "objdump_forbidden": ["mov    %rbx,%rax"]},
 ]

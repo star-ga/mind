@@ -573,10 +573,12 @@ def _check_elf(row: dict, exe: pathlib.Path, tmp: pathlib.Path) -> list[str]:
     asm, asm_bad = _tool(["objdump", "-D", "-b", "binary", "-m", "i386:x86-64", str(exe)],
                          ("file format", r"^\s+[0-9a-f]+:\t[0-9a-f]{2} "))
     elf, elf_bad = _tool(["readelf", "-W", "-l", "-d", str(exe)], ("Program Headers",))
-    bad += asm_bad if {"objdump_required", "objdump_forbidden"} & row.keys() else []
+    bad += asm_bad if {"objdump_required", "objdump_forbidden", "objdump_order"} & row.keys() else []
     bad += elf_bad if {"readelf_required", "readelf_forbidden"} & row.keys() else []
     bad += [f"objdump lacks {t!r}" for t in row.get("objdump_required", []) if t not in asm]
     bad += [f"objdump has {t!r}" for t in row.get("objdump_forbidden", []) if t in asm]
+    at = [asm.find(t) for t in row.get("objdump_order", [])]  # objdump_order: each text found, in this order
+    bad += [f"objdump order {row['objdump_order']} at {at}"] if -1 in at or at != sorted(at) else []
     bad += [f"readelf lacks {t!r}" for t in row.get("readelf_required", []) if t not in elf]
     bad += [f"readelf has {t!r}" for t in row.get("readelf_forbidden", []) if t in elf]
     if "entry_prefix" in row:  # hex the code at e_entry must start with (the W4b bridge check reads it)

@@ -1,0 +1,54 @@
+// mind: native_opt = full
+// Register homes next to a kind 88 group kernel (__mind_group_acc32_i64): hot keeps
+// a, b, s and i live across each call to kern, and direct holds live values around
+// the kernel call in its own body. The exit is the same with and without native_opt.
+
+fn kern(m: i64, k: i64) -> i64 {
+    let mut w: i64 = 0;
+    while w < 288 {
+        __mind_store_i64(m + w * 8, 5 * w + 1 + k);
+        w = w + 1;
+    }
+    __mind_store_i64(m + 1800, 0);
+    __mind_store_i64(m + 1808, 8);
+    __mind_store_i64(m + 1816, 16);
+    let r: i64 = __mind_group_acc32_i64(m + 2048, m, m + 1800, 2, 1, 1);
+    r + sum(m + 2048, 32)
+}
+
+fn hot(m: i64, n: i64) -> i64 {
+    let a: i64 = n * 3 + 1;
+    let b: i64 = n * 5 + 7;
+    let mut s: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let c: i64 = kern(m, i);
+        s = s + a * c + b + i;
+        i = i + 1;
+    }
+    s + a * 11 + b
+}
+
+fn sum(m: i64, words: i64) -> i64 {
+    let mut t: i64 = 0;
+    let mut w: i64 = 0;
+    while w < words {
+        t = (t * 31 + __mind_load_i64(m + w * 8)) & 1048575;
+        w = w + 1;
+    }
+    t
+}
+
+fn direct(m: i64, n: i64) -> i64 {
+    let a: i64 = n * 7 + 2;
+    let b: i64 = a * a + n;
+    __mind_store_i64(m + 1824, 1500);
+    let r: i64 = __mind_group_acc32_i64(m + 2048, m, m + 1824, 1, 0, 2);
+    a + b * 3 + r + sum(m + 2048, 32)
+}
+
+fn main() -> i64 {
+    let m: i64 = __mind_alloc(2304);
+    let h: i64 = hot(m, 5);
+    (h + direct(m, 4)) % 251
+}
