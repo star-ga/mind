@@ -183,14 +183,7 @@ EXIT_CASES += [(n, (FIXTURES / f"{n}.mind").read_text(), 42) for n in ("loop_cop
 # (fixture is a driver for the composed compiler unit), mlir_expect, mark (a capability mark: a compiler
 # without it must refuse the fixture), pending_seed (no seed carries the mark yet: left out of the default
 # run), encoder_table + parts (the emitter's byte table, checked through the compiled parts; see below).
-BANK_ACC8 = bytes.fromhex(  # bank_acc8 / _layer_a / _scalar: the 8 x 32 accumulator bytes
-    "9c8e009863ffe67daae54b1a710a7d36b89488eb7f8da524c65bb2fc8d481118d4fa8a169bfbbe13e2310a9ea966ab11"
-    "f0c04d86b7490126fe6709ecc564c9cd0ce77636d3771a151afec5f9e142c920286d0c37ef85988736f4b5f5fd00e9c6"
-    "445374920b74e9fe524aaf7f199f46026099749327425ba56e00e85e351de0187c3f336b43f01bfc8a16f697517b93b2"
-    "984536375f7e3969a68ccfe26db91e17b4ab63677beca1a5c262ca8089d71f4cd0710184973a230bde989c72a5d51413"
-    "ec97b553b3686bc2fa2e5c0ec1b35bc7081e8661cf7608d116257ff5dd71321c2404d9e2eb646807327bdb6af90fb7ba"
-    "404a74fd0733d9ce4e31a708158ee7bf"
-)
+BANK_ACC8 = bytes.fromhex((HERE / "testdata/native_avx2/bank_acc8.hex").read_text())  # bank_acc8 / _layer_a / _scalar: the 8 x 32 accumulator bytes
 BANK_FORMS = bytes.fromhex(  # bank_forms / _scalar: the 14 forms, 448 bytes
     "46c2140f4783a1d0de69dfe64aecbf94745f628ae90805dce20d17073e8228f0828948fd5d6d0f6bd03e1c5874c14386"
     "d62c4724712bdcd1b2d2a59bf2aa370646c1140e4782a1cfde69dee64aebbf94745f618ae90804dbe20d16063e8128ef"
