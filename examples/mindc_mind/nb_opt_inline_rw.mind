@@ -79,7 +79,10 @@ pub fn nbi_rw_one(cx: i64, node: i64, k: i64) -> i64 {
     if k == 2 {
         return node;
     }
-    if k == 6 || k == 21 {
+    if k == 6 {
+        return nbi_ch(cx, node, 5);
+    }
+    if k == 21 {
         return nbi_ch(cx, node, 5);
     }
     if k == 4 {
@@ -100,7 +103,10 @@ pub fn nbi_rw_one(cx: i64, node: i64, k: i64) -> i64 {
 // Bit of kind k in one mask. 1 word 3. 2 words 3 then 4. 3 words 3 then 5.
 // 4 words 3, 4, then 5.
 pub fn nbi_kids(k: i64) -> i64 {
-    if k < 0 || k > 35 {
+    if k < 0 {
+        return 0;
+    }
+    if k > 35 {
         return 0;
     }
     let bit: i64 = 1 << k;
@@ -138,7 +144,16 @@ pub fn nbi_rw_tree(cx: i64, node: i64, k: i64) -> i64 {
 }
 
 pub fn nbi_leafkind(k: i64) -> i64 {
-    k == 1 || k == 22 || k == 23 || k == 24 || k == 34
+    if k == 1 {
+        return 1;
+    }
+    if k == 22 {
+        return 1;
+    }
+    if k == 23 {
+        return 1;
+    }
+    k == 24 || k == 34
 }
 
 pub fn nbi_rw(cx: i64, node: i64) -> i64 {
@@ -276,7 +291,10 @@ pub fn nbi_blk(cx: i64, b: i64) -> i64 {
 // ordered/n_fns are the module's emission set, where a callee is looked up.
 pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
     let body: i64 = nbl_f(node, 5);
-    if (flags & nbo_flag_full()) == 0 || body == 0 {
+    if (flags & nbo_flag_full()) == 0 {
+        return body;
+    }
+    if body == 0 {
         return body;
     }
     if (nbo_pass_mask() & 4) == 0 {
@@ -291,7 +309,10 @@ pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) ->
     __mind_store_i64(cx + 16, n_fns);
     __mind_store_i64(cx + 24, 0);
     let nb: i64 = nbi_blk(cx, body);
-    if nbi_cx(cx, 3) != 0 || nb == body {
+    if nbi_cx(cx, 3) != 0 {
+        return nbl_fn_body(buf, node, flags);
+    }
+    if nb == body {
         return nbl_fn_body(buf, node, flags);
     }
     nbl_fn_body(buf, nbl_with(node, 5, nb), flags)

@@ -37,19 +37,31 @@ pub fn nbi_b(buf: i64, i: i64) -> i64 {
 }
 
 pub fn nbi_ws(c: i64) -> i64 {
-    c == 32 || c == 10 || c == 13 || c == 9
+    if c == 32 {
+        return 1;
+    }
+    if c == 10 {
+        return 1;
+    }
+    c == 13 || c == 9
 }
 
 // 1 iff the name leaf spells __mind_load_i64.
 pub fn nbi_is_load(buf: i64, leaf: i64) -> i64 {
     let lo: i64 = nbl_f(leaf, 1);
-    nbl_f(leaf, 2) - lo == 15 && __mind_load_i64(buf + lo) == 7809070704261685087 && (__mind_load_i64(buf + lo + 8) & 72057594037927935) == 14696524988834159
+    if nbl_f(leaf, 2) - lo != 15 {
+        return 0;
+    }
+    __mind_load_i64(buf + lo) == 7809070704261685087 && (__mind_load_i64(buf + lo + 8) & 72057594037927935) == 14696524988834159
 }
 
 // 1 iff the name leaf spells __mind_store_i64.
 pub fn nbi_is_store(buf: i64, leaf: i64) -> i64 {
     let lo: i64 = nbl_f(leaf, 1);
-    nbl_f(leaf, 2) - lo == 16 && __mind_load_i64(buf + lo) == 8313473862527180639 && __mind_load_i64(buf + lo + 8) == 3762310397159436148
+    if nbl_f(leaf, 2) - lo != 16 {
+        return 0;
+    }
+    __mind_load_i64(buf + lo) == 8313473862527180639 && __mind_load_i64(buf + lo + 8) == 3762310397159436148
 }
 
 // 1 iff the name leaf spells main.
@@ -68,8 +80,10 @@ pub fn nbi_ty_i64(buf: i64, ty: i64) -> i64 {
 }
 
 pub fn nbi_back_ws(buf: i64, p: i64) -> i64 {
-    if p >= 0 && nbi_ws(nbi_b(buf, p)) == 1 {
-        return nbi_back_ws(buf, p - 1);
+    if p >= 0 {
+        if nbi_ws(nbi_b(buf, p)) == 1 {
+            return nbi_back_ws(buf, p - 1);
+        }
     }
     p
 }
@@ -77,11 +91,17 @@ pub fn nbi_back_ws(buf: i64, p: i64) -> i64 {
 // 1 iff the text before the body brace at `lo` reads `-> i64`.
 pub fn nbi_ret_i64(buf: i64, lo: i64) -> i64 {
     let p: i64 = nbi_back_ws(buf, lo - 1);
-    if p < 4 || (__mind_load_i64(buf + p - 2) & 16777215) != 3421801 {
+    if p < 4 {
+        return 0;
+    }
+    if (__mind_load_i64(buf + p - 2) & 16777215) != 3421801 {
         return 0;
     }
     let q: i64 = nbi_back_ws(buf, p - 3);
-    q >= 1 && nbi_b(buf, q) == 62 && nbi_b(buf, q - 1) == 45
+    if q < 1 {
+        return 0;
+    }
+    nbi_b(buf, q) == 62 && nbi_b(buf, q - 1) == 45
 }
 
 pub fn nbi_params_ok(buf: i64, params: i64, n: i64, i: i64) -> i64 {
@@ -89,7 +109,10 @@ pub fn nbi_params_ok(buf: i64, params: i64, n: i64, i: i64) -> i64 {
         return 1;
     }
     let p: i64 = __mind_load_i64(params + i * 8);
-    if nbl_f(p, 0) != 9 || nbi_ty_i64(buf, nbl_f(p, 4)) == 0 {
+    if nbl_f(p, 0) != 9 {
+        return 0;
+    }
+    if nbi_ty_i64(buf, nbl_f(p, 4)) == 0 {
         return 0;
     }
     nbi_params_ok(buf, params, n, i + 1)
@@ -115,12 +138,20 @@ pub fn nbi_ann_ok(e: i64) -> i64 {
 
 // Node count of a Pure expression over the parameters, or -1.
 pub fn nbi_valid(buf: i64, params: i64, n: i64, e: i64) -> i64 {
-    if e == 0 || nbi_ann_ok(e) == 0 {
+    if e == 0 {
+        return 0 - 1;
+    }
+    if nbi_ann_ok(e) == 0 {
         return 0 - 1;
     }
     let k: i64 = nbl_f(e, 0);
-    if k == 1 || k == 2 && nbi_param_idx(buf, params, n, e, 0) >= 0 {
+    if k == 1 {
         return 1;
+    }
+    if k == 2 {
+        if nbi_param_idx(buf, params, n, e, 0) >= 0 {
+            return 1;
+        }
     }
     if k == 12 {
         let c: i64 = nbi_valid(buf, params, n, nbl_f(e, 3));
@@ -129,7 +160,10 @@ pub fn nbi_valid(buf: i64, params: i64, n: i64, e: i64) -> i64 {
         }
         return c + 1;
     }
-    if k != 3 || nbl_op_ok(nbl_f(e, 6)) == 0 {
+    if k != 3 {
+        return 0 - 1;
+    }
+    if nbl_op_ok(nbl_f(e, 6)) == 0 {
         return 0 - 1;
     }
     let l: i64 = nbi_valid(buf, params, n, nbl_f(e, 3));
@@ -174,17 +208,35 @@ pub fn nbi_once(buf: i64, params: i64, n: i64, ea: i64, eb: i64, i: i64) -> i64 
 }
 
 pub fn nbi_leaf2(buf: i64, params: i64, n: i64, s0: i64, s1: i64) -> i64 {
-    if nbl_f(s0, 0) != 4 || nbi_is_store(buf, nbl_f(s0, 3)) == 0 || nbl_f(s0, 6) != 2 {
+    if nbl_f(s0, 0) != 4 {
         return 0;
     }
-    if nbl_f(s1, 0) != 1 || nbi_ann_ok(s1) == 0 {
+    if nbi_is_store(buf, nbl_f(s0, 3)) == 0 {
+        return 0;
+    }
+    if nbl_f(s0, 6) != 2 {
+        return 0;
+    }
+    if nbl_f(s1, 0) != 1 {
+        return 0;
+    }
+    if nbi_ann_ok(s1) == 0 {
         return 0;
     }
     let a: i64 = __mind_load_i64(nbl_f(s0, 4));
     let v: i64 = __mind_load_i64(nbl_f(s0, 4) + 8);
     let ca: i64 = nbi_valid(buf, params, n, a);
     let cv: i64 = nbi_valid(buf, params, n, v);
-    if ca < 0 || cv < 0 || ca + cv > 16 || nbi_once(buf, params, n, a, v, 0) == 0 {
+    if ca < 0 {
+        return 0;
+    }
+    if cv < 0 {
+        return 0;
+    }
+    if ca + cv > 16 {
+        return 0;
+    }
+    if nbi_once(buf, params, n, a, v, 0) == 0 {
         return 0;
     }
     3
@@ -193,17 +245,32 @@ pub fn nbi_leaf2(buf: i64, params: i64, n: i64, s0: i64, s1: i64) -> i64 {
 pub fn nbi_leaf1(buf: i64, params: i64, n: i64, e: i64) -> i64 {
     let c: i64 = nbi_valid(buf, params, n, e);
     if c > 0 {
-        if c > 16 || nbi_once(buf, params, n, e, 0, 0) == 0 {
+        if c > 16 {
+            return 0;
+        }
+        if nbi_once(buf, params, n, e, 0, 0) == 0 {
             return 0;
         }
         return 1;
     }
-    if nbl_f(e, 0) != 4 || nbi_is_load(buf, nbl_f(e, 3)) == 0 || nbl_f(e, 6) != 1 {
+    if nbl_f(e, 0) != 4 {
+        return 0;
+    }
+    if nbi_is_load(buf, nbl_f(e, 3)) == 0 {
+        return 0;
+    }
+    if nbl_f(e, 6) != 1 {
         return 0;
     }
     let a: i64 = __mind_load_i64(nbl_f(e, 4));
     let ca: i64 = nbi_valid(buf, params, n, a);
-    if ca < 0 || ca > 16 || nbi_once(buf, params, n, a, 0, 0) == 0 {
+    if ca < 0 {
+        return 0;
+    }
+    if ca > 16 {
+        return 0;
+    }
+    if nbi_once(buf, params, n, a, 0, 0) == 0 {
         return 0;
     }
     2
@@ -211,15 +278,27 @@ pub fn nbi_leaf1(buf: i64, params: i64, n: i64, e: i64) -> i64 {
 
 // The leaf shape (1 expression, 2 load, 3 store) of fn node fnn, or 0.
 pub fn nbi_leaf(buf: i64, fnn: i64) -> i64 {
-    if fnn == 0 || nbl_f(fnn, 0) != 5 || nbi_is_main(buf, nbl_f(fnn, 3)) == 1 {
+    if fnn == 0 {
+        return 0;
+    }
+    if nbl_f(fnn, 0) != 5 {
+        return 0;
+    }
+    if nbi_is_main(buf, nbl_f(fnn, 3)) == 1 {
         return 0;
     }
     let body: i64 = nbl_f(fnn, 5);
-    if body == 0 || nbl_f(body, 0) != 10 {
+    if body == 0 {
+        return 0;
+    }
+    if nbl_f(body, 0) != 10 {
         return 0;
     }
     let blo: i64 = nbl_f(body, 1);
-    if nbi_b(buf, blo) != 123 || nbi_ret_i64(buf, blo) == 0 {
+    if nbi_b(buf, blo) != 123 {
+        return 0;
+    }
+    if nbi_ret_i64(buf, blo) == 0 {
         return 0;
     }
     let params: i64 = nbl_f(fnn, 4);
