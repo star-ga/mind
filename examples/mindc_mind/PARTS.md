@@ -427,7 +427,10 @@ line every program builds to the same bytes as before the parts existed.
   the judged function.
 - `nb_opt_inline.mind`, `nb_opt_inline_sub.mind`, `nb_opt_inline_rw.mind`: the leaf
   inliner (which functions are leaves, which arguments may be substituted, the
-  rewrite of the tree).
+  rewrite of the tree). `nb_opt_inline_check.mind`: an independent check of each
+  inlined call, which derives the parameter-to-argument binding again from the call
+  and the callee and refuses the compile (`opt.inline.binding`) when the substituted
+  tree does not match it.
 
 Under the directive the image note is SHA-256 over the base note (the mic@3 digest
 of a type 1 note, the source hash of a type 2 note) followed by the 26 directive

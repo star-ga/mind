@@ -9,6 +9,7 @@
 
 import nb_opt_licm_facts;
 import nb_opt_inline;
+import nb_opt_inline_check;
 
 // 1 iff call argument e has no side effect and nothing narrow (see header).
 pub fn nbi_arg_ok(buf: i64, e: i64) -> i64 {
@@ -59,7 +60,7 @@ pub fn nbi_args_ok(buf: i64, args: i64, n: i64, i: i64) -> i64 {
     nbi_args_ok(buf, args, n, i + 1)
 }
 
-// ctx cell: [buf, ordered, n_fns, unknown]
+// ctx cell: [buf, ordered, n_fns, unknown, wrong binding]
 pub fn nbi_cx(cx: i64, k: i64) -> i64 {
     __mind_load_i64(cx + k * 8)
 }
@@ -167,7 +168,7 @@ pub fn nbi_value(cx: i64, c: i64) -> i64 {
         return c;
     }
     let e: i64 = __mind_load_i64(nbl_f(nbl_f(f, 5), 3));
-    let r: i64 = nbi_subst(cx, e, nbl_f(f, 4), nbl_f(f, 6) / 2, nbl_f(c, 4));
+    let r: i64 = nbic_check(cx, f, c, e, nbi_subst(cx, e, nbl_f(f, 4), nbl_f(f, 6) / 2, nbl_f(c, 4)));
     nbl_with(r, 7, nbl_f(c, 7))
 }
 
@@ -178,7 +179,7 @@ pub fn nbi_store(cx: i64, c: i64) -> i64 {
         return 0;
     }
     let s0: i64 = __mind_load_i64(nbl_f(nbl_f(f, 5), 3));
-    nbi_subst(cx, s0, nbl_f(f, 4), nbl_f(f, 6) / 2, nbl_f(c, 4))
+    nbic_check(cx, f, c, s0, nbi_subst(cx, s0, nbl_f(f, 4), nbl_f(f, 6) / 2, nbl_f(c, 4)))
 }
 
 // The literal K a shape 3 leaf call returns, as a node of the call's lattice word.

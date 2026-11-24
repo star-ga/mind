@@ -27,6 +27,7 @@ import nb_opt_licm_facts;
 import nb_opt_licm;
 import nb_opt_inline;
 import nb_opt_inline_sub;
+import nb_opt_inline_check;
 
 // ---- generic rewrite ----
 
@@ -303,12 +304,16 @@ pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) ->
     if nbl_f(body, 0) != 10 {
         return nbl_fn_body(buf, node, flags);
     }
-    let cx: i64 = __mind_alloc(32);
+    let cx: i64 = __mind_alloc(40);
     __mind_store_i64(cx, buf);
     __mind_store_i64(cx + 8, ordered);
     __mind_store_i64(cx + 16, n_fns);
     __mind_store_i64(cx + 24, 0);
+    __mind_store_i64(cx + 32, 0);
     let nb: i64 = nbi_blk(cx, body);
+    if nbi_cx(cx, 4) != 0 {
+        return nbic_refused(body);
+    }
     if nbi_cx(cx, 3) != 0 {
         return nbl_fn_body(buf, node, flags);
     }

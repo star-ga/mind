@@ -55,4 +55,20 @@
      "fixture": "// mind: native_opt = full\nfn put(p: i64, v: i64) -> i64 {\n    __mind_store_i64(p, v);\n    7\n}\nfn main() -> i64 {\n    let b: i64 = __mind_alloc(64);\n    let r: i64 = put(b, 5) + put(b + 8, 6);\n    r + __mind_load_i64(b) + __mind_load_i64(b + 8)\n}\n"},
     {"id": "inline_store_value_off", "family": "inline", "direct_feed": True, "expect_exit": 25,
      "fixture": "fn put(p: i64, v: i64) -> i64 {\n    __mind_store_i64(p, v);\n    7\n}\nfn main() -> i64 {\n    let b: i64 = __mind_alloc(64);\n    let r: i64 = put(b, 5) + put(b + 8, 6);\n    r + __mind_load_i64(b) + __mind_load_i64(b + 8)\n}\n"},
+    # Binding rows: every argument of an inlined call has its own value, so a parameter bound to the
+    # wrong argument changes the exit; nb_opt_inline_check.mind refuses such a binding (opt.inline.binding).
+    {"id": "inline_bind3_full", "family": "inline", "pending_seed": True, "direct_feed": True, "expect_exit": 120, "objdump_forbidden": ["callq  0x"],
+     "fixture": "// mind: native_opt = full\nfn f3(a: i64, b: i64, c: i64) -> i64 {\n    a * 100 + b * 10 + c\n}\nfn main() -> i64 {\n    f3(1, 2, 3) - f3(0, 1, 2) + f3(0, 0, 9)\n}\n"},
+    {"id": "inline_bind3_off", "family": "inline", "direct_feed": True, "expect_exit": 120, "objdump_required": ["call"],
+     "fixture": "fn f3(a: i64, b: i64, c: i64) -> i64 {\n    a * 100 + b * 10 + c\n}\nfn main() -> i64 {\n    f3(1, 2, 3) - f3(0, 1, 2) + f3(0, 0, 9)\n}\n"},
+    {"id": "inline_bind_sub_full", "family": "inline", "pending_seed": True, "direct_feed": True, "expect_exit": 50, "objdump_forbidden": ["callq  0x"],
+     "fixture": "// mind: native_opt = full\nfn d(a: i64, b: i64) -> i64 {\n    a - b\n}\nfn main() -> i64 {\n    d(50, 8) + d(7, 3) * 2\n}\n"},
+    {"id": "inline_bind_sub_off", "family": "inline", "direct_feed": True, "expect_exit": 50, "objdump_required": ["call"],
+     "fixture": "fn d(a: i64, b: i64) -> i64 {\n    a - b\n}\nfn main() -> i64 {\n    d(50, 8) + d(7, 3) * 2\n}\n"},
+    {"id": "inline_bind_mem_full", "family": "inline", "pending_seed": True, "direct_feed": True, "expect_exit": 55,
+     "fixture": "// mind: native_opt = full\nfn ld(base: i64, i: i64) -> i64 {\n    __mind_load_i64(base + i * 8)\n}\nfn st(v: i64, base: i64) -> i64 {\n    __mind_store_i64(base, v);\n    0\n}\nfn main() -> i64 {\n    let p: i64 = __mind_alloc(64);\n    __mind_store_i64(p, 11);\n    __mind_store_i64(p + 8, 22);\n    __mind_store_i64(p + 16, 33);\n    st(9, p + 24);\n    let z: i64 = st(4, p + 32);\n    ld(p, 2) + ld(p, 3) * 2 + ld(p, 4) + z\n}\n"},
+    {"id": "inline_bind_mem_off", "family": "inline", "direct_feed": True, "expect_exit": 55,
+     "fixture": "fn ld(base: i64, i: i64) -> i64 {\n    __mind_load_i64(base + i * 8)\n}\nfn st(v: i64, base: i64) -> i64 {\n    __mind_store_i64(base, v);\n    0\n}\nfn main() -> i64 {\n    let p: i64 = __mind_alloc(64);\n    __mind_store_i64(p, 11);\n    __mind_store_i64(p + 8, 22);\n    __mind_store_i64(p + 16, 33);\n    st(9, p + 24);\n    let z: i64 = st(4, p + 32);\n    ld(p, 2) + ld(p, 3) * 2 + ld(p, 4) + z\n}\n"},
+    {"id": "inline_check_driver", "family": "inline", "compiler_driver": True, "expect_exit": 0,
+     "fixture": "testdata/compiler_parts/inline_check_driver.mind", "mlir_expect": "skip"},
 ]
