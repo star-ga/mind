@@ -20,3 +20,5 @@ examples/mindc_mind/nb_opt_inline_sub.mind	401acf3a	new part of the register hom
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_opt_inline_sub.mind	401acf3a	new part: no G2 row until the seed advance
 examples/mindc_mind/nb_opt_inline_rw.mind	401acf3a	new part of the register homes and the leaf inliner of native_opt full
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_opt_inline_rw.mind	401acf3a	new part: no G2 row until the seed advance
+examples/mindc_mind/nb_opt_note.mind	43465b19	new part: the evidence note of native_opt full
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_opt_note.mind	43465b19	new part: no G2 row until the seed advance
