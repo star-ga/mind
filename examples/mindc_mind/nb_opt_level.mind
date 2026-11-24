@@ -16,7 +16,7 @@
 // bind the level. The note of a Full image is therefore SHA-256 over its base
 // note (the 32-byte twin digest of a type 1 note, the source hash of a type 2
 // note) followed by the 26 directive bytes. The note of an Off image is the
-// base note, byte for byte as before (nbo_note_preimage, nbo_source_note).
+// base note, byte for byte as before (nb_opt_note.mind).
 // The attribute form `#[native_opt(full)]` on the entry fn is not used: the
 // native front door refuses every attributed fn (lane.source.function_contract)
 // and this compiler poisons an unknown attribute, while the comment leaves the
@@ -74,43 +74,6 @@ pub fn nbo_opt_flags(buf: i64, user_lo: i64, src_len: i64) -> i64 {
         return nbo_flag_full();
     }
     0
-}
-
-// The image note binds the level: under Full the note is SHA-256 over the
-// 32-byte base note h32 followed by the 26 directive bytes of the source, so the
-// Off and the Full image of one program carry different notes.
-// Returns that 58-byte preimage, or 0 (Off, or no base note: the note stays h32).
-pub fn nbo_note_preimage(h32: i64, buf: i64, user_lo: i64, src_len: i64) -> i64 {
-    if h32 == 0 {
-        return 0;
-    }
-    if nbo_opt_flags(buf, user_lo, src_len) == 0 {
-        return 0;
-    }
-    let pre: i64 = __mind_alloc(58);
-    let _h: i64 = nbo_copy_bytes(pre, h32, 32, 0);
-    let _d: i64 = nbo_copy_bytes(pre + 32, buf + user_lo, 26, 0);
-    pre
-}
-
-// The source note (type 2) of the stage entry, into out32: SHA-256 of the
-// compiled source buffer; under Full that base note is wrapped as above.
-pub fn nbo_source_note(src_addr: i64, src_len: i64, user_lo: i64, out32: i64) -> i64 {
-    let _sh: i64 = nb_sha256(src_addr, src_len, out32);
-    let pre: i64 = nbo_note_preimage(out32, src_addr, user_lo, src_len);
-    if pre == 0 {
-        return 0;
-    }
-    nb_sha256(pre, 58, out32)
-}
-
-// Copy bytes [i, n) of src to dst.
-pub fn nbo_copy_bytes(dst: i64, src: i64, n: i64, i: i64) -> i64 {
-    if i >= n {
-        return 0;
-    }
-    __mind_store_i8(dst + i, __mind_load_i8(src + i));
-    nbo_copy_bytes(dst, src, n, i + 1)
 }
 
 // Test-only switches. The shipped source returns these constants; the test

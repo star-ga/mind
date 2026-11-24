@@ -49,7 +49,7 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_lane_keys.mind", "nb_lane_report.mind", "nb_lane_scan.mind", "nb_lane_str.mind", "nb_lane_str2.mind", "nb_lane_rules.mind",
     "nb_group_guard.mind", "nb_group_walk.mind",
     "nb_opt_regs.mind", "nb_opt_lsra_scan.mind", "nb_opt_lsra_check.mind", "nb_opt_lsra.mind",
-    "nb_opt_inline.mind", "nb_opt_inline_sub.mind", "nb_opt_inline_rw.mind"))
+    "nb_opt_inline.mind", "nb_opt_inline_sub.mind", "nb_opt_inline_rw.mind", "nb_opt_note.mind"))
 FROZEN_SEED = "examples/mindc_mind/testdata/selfhost_loop/stage1.elf"
 LAYOUT_MAGIC = int.from_bytes(b"MINDLAY\x01", "little")
 # Input magics of the stage driver (nb_lane_keys.mind): the 8 bytes before the v1 or v2 header. The host
