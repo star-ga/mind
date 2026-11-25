@@ -1,7 +1,7 @@
 # Floor of the native_opt cycles:u gate (native_lane_value_shapes_smoke.py --speed-cycles): the geomean of
 # median Off cycles:u / median Full cycles:u over the loops of SPEED.txt must stay at or above it. Ratchet: the
 # gate is red when this floor is below the floor of any committed version of this file (a floor only rises).
-# quiet-core floor: five gate runs on four core pairs (each run after a passed quiet check of the CPU and its
+# quiet-core floor: five gate runs on three core pairs (each run after a passed quiet check of the CPU and its
 # sibling, 20M-trip loops), Python 3.15 and 3.14: geomean 2.108 to 2.109, largest loop spread 0.0096;
 # floor = 2.108 x (1 - 0.0096), rounded down.
 floor 2.087
