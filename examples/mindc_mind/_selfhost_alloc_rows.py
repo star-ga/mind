@@ -529,8 +529,9 @@ SPEED_FLOOR = "examples/mindc_mind/testdata/native_lsra/SPEED_FLOOR.txt"
 _DIRECTIVE = "// mind: native_opt = full\n"
 # The quiet-core protocol of the baseline measurement: before each run the measured CPU and its SMT siblings are idle
 # >= 99 percent over 2 s (up to 10 checks, 60 s apart; else the run is void, a red row), and one image is accepted
-# only with a cycles spread (max - min) / median at or below 1.0 percent.
-QUIET_IDLE, QUIET_TRIES, QUIET_WAIT, SPREAD_MAX = 99.0, 10, 60, 0.01
+# only with a cycles spread (max - min) / median at or below 1.0 percent (a repetition above it is void and is measured
+# again, SPREAD_TRIES repetitions at most; the last one is judged).
+QUIET_IDLE, QUIET_TRIES, QUIET_WAIT, SPREAD_MAX, SPREAD_TRIES = 99.0, 10, 60, 0.01, 3
 # Off compile cost: the compiler under test and the committed seed of its memory layout compile the compiler source of
 # this tree at Off; instructions:u of the compiler / the seed must stay at or below this ratio (no Off analysis cost).
 SELF_COMPILE_MAX = 1.01
@@ -638,9 +639,8 @@ def self_compile_row(compiler: str) -> tuple[list[str], str]:
         return (r.stdout, got[0]) if r.returncode == 0 and r.stdout[:4] == b"\x7fELF" and got else None
 
     ref, cand = count(seed), count(pathlib.Path(compiler))
-    ratio = f"{cand[1] / ref[1]:.5f}" if ref and cand else "none"
     same = "equal" if ref and cand and ref[0] == cand[0] else "differ"
-    return self_compile_verdict(ref, cand), f"{ratio} seed={seed.parent.name} outputs {same}"
+    return self_compile_verdict(ref, cand), f"{cand[1] / ref[1]:.5f} seed={seed.parent.name} outputs {same}" if ref and cand else "none"
 
 
 def _speed_controls() -> list[str]:
@@ -730,9 +730,7 @@ def _idle(cpus: set) -> dict:
         rows = (ln.split() for ln in pathlib.Path("/proc/stat").read_text().splitlines() if ln.startswith("cpu"))
         return {int(f[0][3:]): (int(f[4]) + int(f[5]), sum(map(int, f[1:9]))) for f in rows
                 if f[0][3:].isdigit() and int(f[0][3:]) in cpus}
-    a = snap()
-    time.sleep(2)
-    b = snap()
+    a, _, b = snap(), time.sleep(2), snap()  # left to right: a sample, 2 s, a sample
     return {c: 100.0 * (b[c][0] - a[c][0]) / max(1, b[c][1] - a[c][1]) for c in sorted(cpus)}
 
 
@@ -747,30 +745,35 @@ def _quiet_core(cpus: set) -> str | None:
 
 
 def _siblings(cpu: int) -> set:
-    text = pathlib.Path(f"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list").read_text().strip()
-    return {cpu} | {c for part in text.split(",") for c in range(int(part.split("-")[0]), int(part.split("-")[-1]) + 1)}
+    text = pathlib.Path(f"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list").read_text().strip().split(",")
+    return {cpu} | {c for part in text for c in range(int(part.split("-")[0]), int(part.split("-")[-1]) + 1)}
 
 
 def speed_cycles(compiler: str, cpu: int, programs: list) -> int:
     """The cycles:u release gate (perf and a quiet core): per loop of SPEED.txt the Off and the Full image run 5 rounds
-    in the palindrome order Off Full Full Off on ONE CPU (10 runs each), each run after a passed quiet check of that
-    CPU and its SMT siblings (a failed check voids the rest: red rows); cycles_verdict against the floor file."""
+    in the palindrome order Off Full Full Off on ONE CPU (10 runs each), each run after a passed quiet check of that CPU
+    and its SMT siblings (a failed check voids the rest: red rows); cycles_verdict against the floor file."""
     std = capture_bundle(_REPO).std_prefix
     images = [(n, _image(compiler, std, s), _image(compiler, std, _DIRECTIVE + s)) for n, s in programs]
     cpu = min(os.sched_getaffinity(0)) if cpu < 0 else cpu
     os.sched_setaffinity(0, {cpu})  # the images inherit the one CPU
-    rows, void, cpus, checks = [], None, _siblings(cpu), 0
+    rows, void, cpus, checks, redo = [], None, _siblings(cpu), 0, 0
     for n, off, full in images:
         if off is None or full is None:
             rows.append((n, [], "Off build refused" if off is None else "FULL REFUSED"))
             continue
-        runs = {0: [], 1: []}
-        for v in (0, 1, 1, 0) * 5 if void is None else ():
-            void = _quiet_core(cpus)
-            if void is not None:
+        for _ in range(SPREAD_TRIES):
+            runs = {0: [], 1: []}
+            for v in (0, 1, 1, 0) * 5 if void is None else ():
+                void = _quiet_core(cpus)
+                if void is not None:
+                    break
+                checks += 1
+                runs[v].append(_perf_count(full if v else off, "cycles:u,instructions:u"))
+            cyc = None if void or None in runs[0] + runs[1] else [[r[2] for r in runs[v]] for v in (0, 1)]
+            if cyc is None or max((max(c) - min(c)) / statistics.median(c) for c in cyc) <= SPREAD_MAX:
                 break
-            checks += 1
-            runs[v].append(_perf_count(full if v else off, "cycles:u,instructions:u"))
+            redo += 1
         if void is not None:
             rows.append((n, [], void))
         elif None in runs[0] + runs[1]:
@@ -790,7 +793,7 @@ def speed_cycles(compiler: str, cpu: int, programs: list) -> int:
     cores = "+".join(map(str, sorted(cpus)))
     print(f"  {'FAIL' if void else 'PASS'}  quiet core: cpu {cores} idle >= {QUIET_IDLE} percent before each of {checks} runs")
     _report(bad, controls := _speed_controls())
-    print(f"CYCLES-GATE cpu={cores} quiet_checks={checks} loops={len(programs)} measured={len(ratios)} geomean={geo:.3f} "
+    print(f"CYCLES-GATE cpu={cores} quiet_checks={checks} void_repetitions={redo} loops={len(programs)} measured={len(ratios)} geomean={geo:.3f} "
           f"spread_max={max((s for *_, s in ratios), default=0.0):.4f} floor={floor} committed={committed} "
           f"fail={len(bad) + len(controls)}")
     return 1 if bad or controls else 0
