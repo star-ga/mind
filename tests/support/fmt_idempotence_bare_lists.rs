@@ -490,4 +490,19 @@ pub const BARE_LEGACY_PARSE_SKIPS: &[&str] = &[
     "examples/mindc_mind/testdata/native_lsra/stale_load_off.mind",
     "examples/mindc_mind/testdata/native_lsra/stale_store_full.mind",
     "examples/mindc_mind/testdata/native_lsra/stale_store_off.mind",
+    // Inline re-check part and the native_opt full-versus-off rows: measured legacy-parse
+    // skips of the bare formatter; the std-surface formatter accepts them.
+    "examples/mindc_mind/nb_opt_inline_check.mind",
+    "examples/mindc_mind/testdata/native_lsra/nopt_extern_call_full.mind",
+    "examples/mindc_mind/testdata/native_lsra/nopt_extern_call_off.mind",
+    "examples/mindc_mind/testdata/native_lsra/nopt_group_k87_full.mind",
+    "examples/mindc_mind/testdata/native_lsra/nopt_group_k87_off.mind",
+    "examples/mindc_mind/testdata/native_lsra/nopt_group_k88_full.mind",
+    "examples/mindc_mind/testdata/native_lsra/nopt_group_k88_off.mind",
+    "examples/mindc_mind/testdata/native_lsra/nopt_group_k89_full.mind",
+    "examples/mindc_mind/testdata/native_lsra/nopt_group_k89_off.mind",
+    "examples/mindc_mind/testdata/native_lsra/nopt_licm_ctl_full.mind",
+    "examples/mindc_mind/testdata/native_lsra/nopt_licm_ctl_off.mind",
+    "examples/mindc_mind/testdata/native_lsra/nopt_licm_neg_full.mind",
+    "examples/mindc_mind/testdata/native_lsra/nopt_licm_neg_off.mind",
 ];
