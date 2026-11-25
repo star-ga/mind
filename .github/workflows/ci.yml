@@ -1264,13 +1264,13 @@ jobs:
         # defined 0 on a dirtied stack, full-width i64<->f64 conversion edges,
         # diverging-branch merges and main(argc, argv) behind the explicit-layout
         # runtime prefix, each built natively AND with MLIR and checked against
-        # values computed independently of both backends. Floor 512 = the
-        # verdicts this exact command reports on the release head (measured);
+        # values computed independently of both backends. Floor 543 = the
+        # verdicts this exact command reports on this tree (measured; 512 at b17ac708);
         # a row that leaves the default run (pending_seed, compiler_driver)
         # drops the count below it and turns this step red.
         run: |
           MINDC_BIN=${{ github.workspace }}/target/release/mindc \
-            python3 scripts/run_gate.py --min-asserted 512 \
+            python3 scripts/run_gate.py --min-asserted 543 \
               examples/mindc_mind/native_lane_value_shapes_smoke.py \
               --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf
           # Fail-closed control: with no llvm-mc beside $MLIR_OPT, stage B must fail by name, never skip.
@@ -1306,7 +1306,7 @@ jobs:
           python3 scripts/run_gate.py --min-asserted 1 examples/mindc_mind/native_lane_value_shapes_smoke.py --only parts --compiler /tmp/libc_rows_stage1.elf
           # the native_opt rows (register homes, leaf inliner), with their compiler-driver rows: the independent checker and the order assert
           python3 scripts/run_gate.py --min-asserted 17 examples/mindc_mind/native_lane_value_shapes_smoke.py --only lsra --compiler /tmp/libc_rows_stage1.elf
-          python3 scripts/run_gate.py --min-asserted 9 examples/mindc_mind/native_lane_value_shapes_smoke.py --only inline --compiler /tmp/libc_rows_stage1.elf
+          python3 scripts/run_gate.py --min-asserted 16 examples/mindc_mind/native_lane_value_shapes_smoke.py --only inline --compiler /tmp/libc_rows_stage1.elf
           python3 scripts/run_gate.py --min-asserted 12 examples/mindc_mind/native_lane_value_shapes_smoke.py --only nopt_full --compiler /tmp/libc_rows_stage1.elf
           # the mint-time mutants of testdata/native_lsra/MUTANTS.txt (kind-87 call-class admission, illegal load hoist): each must turn its rows red
           python3 scripts/run_gate.py --min-asserted 2 examples/mindc_mind/native_lane_value_shapes_smoke.py --self-test --compiler /tmp/libc_rows_stage1.elf
