@@ -528,10 +528,10 @@ SPEED_LOOPS = "examples/mindc_mind/testdata/native_lsra/SPEED.txt"
 SPEED_FLOOR = "examples/mindc_mind/testdata/native_lsra/SPEED_FLOOR.txt"
 _DIRECTIVE = "// mind: native_opt = full\n"
 # The quiet-core protocol of the baseline measurement: before each run the measured CPU and its SMT siblings are idle
-# >= 99 percent over 2 s (up to 10 checks, 60 s apart; else the run is void, a red row), and one image is accepted
+# >= 99 percent over 2 s (checks 5 s apart for 10 minutes; else the run is void, a red row), and one image is accepted
 # only with a cycles spread (max - min) / median at or below 1.0 percent (a repetition above it is void and is measured
 # again, SPREAD_TRIES repetitions at most; the last one is judged).
-QUIET_IDLE, QUIET_TRIES, QUIET_WAIT, SPREAD_MAX, SPREAD_TRIES = 99.0, 10, 60, 0.01, 3
+QUIET_IDLE, QUIET_TRIES, QUIET_WAIT, SPREAD_MAX, SPREAD_TRIES = 99.0, 120, 5, 0.01, 3
 # Off compile cost: the compiler under test and the committed seed of its memory layout compile the compiler source of
 # this tree at Off; instructions:u of the compiler / the seed must stay at or below this ratio (no Off analysis cost).
 SELF_COMPILE_MAX = 1.01
