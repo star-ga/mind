@@ -661,6 +661,7 @@ def mint_mutant(data: bytes, mutant: str | None, repo: pathlib.Path = _REPO) -> 
     rows = [m for m in ast.literal_eval((pathlib.Path(repo) / MUTANTS).read_text()) if m["id"] == mutant]
     if len(rows) != 1:
         raise ValueError(f"no mint mutant {mutant!r} in {MUTANTS}")
+    data = mint_mutant(data, rows[0].get("with"), repo)  # a stacked row: its base change first
     old, new = rows[0]["old"].encode(), rows[0]["new"].encode()
     part = (pathlib.Path(repo) / "examples/mindc_mind" / rows[0]["file"]).read_bytes()
     if old == new or part.count(old) != 1 or data.count(old) != 1:

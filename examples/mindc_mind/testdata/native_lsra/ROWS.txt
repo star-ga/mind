@@ -57,10 +57,10 @@
      "fixture": "fn put(p: i64, v: i64) -> i64 {\n    __mind_store_i64(p, v);\n    7\n}\nfn main() -> i64 {\n    let b: i64 = __mind_alloc(64);\n    let r: i64 = put(b, 5) + put(b + 8, 6);\n    r + __mind_load_i64(b) + __mind_load_i64(b + 8)\n}\n"},
     # Binding rows: every argument of an inlined call has its own value, so a parameter bound to the
     # wrong argument changes the exit; nb_opt_inline_check.mind refuses such a binding (opt.inline.binding).
-    {"id": "inline_bind3_full", "family": "inline", "pending_seed": True, "direct_feed": True, "expect_exit": 120, "objdump_forbidden": ["callq  0x"],
-     "fixture": "// mind: native_opt = full\nfn f3(a: i64, b: i64, c: i64) -> i64 {\n    a * 100 + b * 10 + c\n}\nfn main() -> i64 {\n    f3(1, 2, 3) - f3(0, 1, 2) + f3(0, 0, 9)\n}\n"},
-    {"id": "inline_bind3_off", "family": "inline", "direct_feed": True, "expect_exit": 120, "objdump_required": ["call"],
-     "fixture": "fn f3(a: i64, b: i64, c: i64) -> i64 {\n    a * 100 + b * 10 + c\n}\nfn main() -> i64 {\n    f3(1, 2, 3) - f3(0, 1, 2) + f3(0, 0, 9)\n}\n"},
+    {"id": "inline_bind3_full", "family": "inline", "pending_seed": True, "direct_feed": True, "expect_exit": 150, "objdump_forbidden": ["callq  0x"],
+     "fixture": "// mind: native_opt = full\nfn f3(a: i64, b: i64, c: i64) -> i64 {\n    a * 100 + b * 10 + c\n}\nfn main() -> i64 {\n    f3(1, 2, 3) - f3(0, 1, 2) + f3(0, 3, 9)\n}\n"},
+    {"id": "inline_bind3_off", "family": "inline", "direct_feed": True, "expect_exit": 150, "objdump_required": ["call"],
+     "fixture": "fn f3(a: i64, b: i64, c: i64) -> i64 {\n    a * 100 + b * 10 + c\n}\nfn main() -> i64 {\n    f3(1, 2, 3) - f3(0, 1, 2) + f3(0, 3, 9)\n}\n"},
     {"id": "inline_bind_sub_full", "family": "inline", "pending_seed": True, "direct_feed": True, "expect_exit": 50, "objdump_forbidden": ["callq  0x"],
      "fixture": "// mind: native_opt = full\nfn d(a: i64, b: i64) -> i64 {\n    a - b\n}\nfn main() -> i64 {\n    d(50, 8) + d(7, 3) * 2\n}\n"},
     {"id": "inline_bind_sub_off", "family": "inline", "direct_feed": True, "expect_exit": 50, "objdump_required": ["call"],
@@ -96,6 +96,17 @@
      "fixture": "testdata/native_lsra/nopt_extern_call_full.mind", "objdump_required": ["mov    %rbx,%rax"]},
     {"id": "extern_call_off", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 166,
      "fixture": "testdata/native_lsra/nopt_extern_call_off.mind", "objdump_forbidden": ["mov    %rbx,%rax"]},
+    # group_k88_direct, extern_direct: the kernel (or extern) call stands in direct itself, with homed values around
+    # it and no other construct that leaves direct to Basic; the call class refuses the fn today. The k88_admit and
+    # extern_admit mutants of MUTANTS.txt admit the call: the homes checker must then refuse (opt.lsra.call_clobber).
+    {"id": "group_k88_direct_full", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 232,
+     "fixture": "testdata/native_lsra/nopt_group_k88_direct_full.mind"},
+    {"id": "group_k88_direct_off", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 232,
+     "fixture": "testdata/native_lsra/nopt_group_k88_direct_off.mind"},
+    {"id": "extern_direct_full", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 101,
+     "fixture": "testdata/native_lsra/nopt_extern_direct_full.mind"},
+    {"id": "extern_direct_off", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 101,
+     "fixture": "testdata/native_lsra/nopt_extern_direct_off.mind"},
     # licm_neg: negative control of the loop-invariant pass (a load after a store in the loop, a let that reads the
     # counter): same exit in both images. The licm_load_hoist mutant of MUTANTS.txt must turn the Full row red.
     {"id": "licm_neg_full", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 155,

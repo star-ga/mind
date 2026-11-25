@@ -202,6 +202,48 @@ pub fn nbr_call_class(kind: i64, hit: i64, retf: i64) -> i64 {
     }
     nbr_why_call()
 }
+// The record pass logs each call it lowers: kind 4 at the call position with
+// the value word -1000 - k (k: the intrinsic site kind 0..99, -1 a user fn,
+// -2 a user extern or a foreign site, -3 an inline builtin or BLAS loop),
+// then kind 5 for each operand and for the result. Only the re-check reads
+// them (with its own table); the scan skips them. No log on any other plan.
+pub fn nbr_note_site(plan: i64, pos: i64, k: i64, ids: i64, n: i64, dst: i64) -> i64 {
+    if nbr_recording(plan) == 0 {
+        return 0;
+    }
+    let _c: i64 = nbr_log(plan, pos, 0 - 1000 - k, nbr_ev_call());
+    let _a: i64 = nbr_note_ops(plan, pos, ids, n, 0);
+    nbr_log(plan, pos, dst, nbr_ev_operand())
+}
+pub fn nbr_note_ops(plan: i64, pos: i64, ids: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let _o: i64 = nbr_log(plan, pos, __mind_load_i64(ids + i * 8), nbr_ev_operand());
+    nbr_note_ops(plan, pos, ids, n, i + 1)
+}
+// The code form of nbr_note_site for a lowering that emits from `code`.
+pub fn nbr_site_at(plan: i64, code: String, k: i64, ids: i64, n: i64, dst: i64) -> String {
+    let _s: i64 = nbr_note_site(plan, string_len(code), k, ids, n, dst);
+    code
+}
+// 1 iff the first `{` after `at` comes before the first `;`: the fn whose name
+// ends at `at` has a body. A declared extern (`fn NAME(..) -> T;`) has none,
+// so main.mind nb_lsra_hit takes it for no known user fn and the call class
+// leaves its caller to Basic. 0 past 4096 bytes (no known user fn).
+pub fn nbr_has_body(buf: i64, at: i64, i: i64) -> i64 {
+    if i >= 4096 {
+        return 0;
+    }
+    let c: i64 = (__mind_load_i64(buf + at + i) % 256 + 256) % 256;
+    if c == 123 {
+        return 1;
+    }
+    if c == 59 {
+        return 0;
+    }
+    nbr_has_body(buf, at, i + 1)
+}
 // The record pass sets +104. A later pass does not clear it.
 pub fn nbr_note_call(plan: i64) -> i64 {
     if plan == 0 {
@@ -349,9 +391,10 @@ pub fn nbr_verdict(lc: i64, rec_next: i64) -> i64 {
     let regs: i64 = nbr_fill(__mind_alloc(ns * 8 + 8), ns, 0 - 1);
     __mind_store_i64(lc + 88, regs);
     __mind_store_i64(lc + 96, nbr_scan(iv, order, nc, regs));
-    if nbrc_verify(lc, regs) == 0 {
+    let ok: i64 = nbrc_verify(lc, regs);
+    if ok != 1 {
         __mind_store_i64(lc, nbr_tag_refused());
-        let _d: i64 = nbr_report_interference();
+        let _d: i64 = nbr_report_check(ok);
         return nbr_tag_refused();
     }
     if __mind_load_i64(lc + 96) != 0 {
@@ -384,6 +427,20 @@ pub fn nbr_refused(node: i64) -> i64 {
         return 1;
     }
     0
+}
+// The key of a re-check refusal: -1 the call leg, else the interference leg.
+pub fn nbr_report_check(ok: i64) -> i64 {
+    if ok < 0 {
+        return nbr_report_call_clobber();
+    }
+    nbr_report_interference()
+}
+pub fn nbr_report_call_clobber() -> i64 {
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 7021801677497069679);
+    __mind_store_i64(m + 8, 7810191098070000430);
+    __mind_store_i64(m + 16, 11486443496047);
+    __mind_write(2, m, 22, 0 - 1)
 }
 pub fn nbr_report_interference() -> i64 {
     let m: i64 = __mind_alloc(24);

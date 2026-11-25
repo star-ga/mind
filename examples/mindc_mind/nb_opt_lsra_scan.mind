@@ -19,6 +19,14 @@ pub fn nbr_ev_use() -> i64 {
 pub fn nbr_ev_pin() -> i64 {
     3
 }
+// 4 a call (value word -1000 - its call kind), 5 an operand or the result of
+// that call: facts for the call leg of nb_opt_lsra_check.mind. The scan skips them.
+pub fn nbr_ev_call() -> i64 {
+    4
+}
+pub fn nbr_ev_operand() -> i64 {
+    5
+}
 
 // iv[id] = (start, end); start -1 = not a candidate.
 pub fn nbr_intervals(lc: i64, ns: i64) -> i64 {
@@ -38,6 +46,9 @@ pub fn nbr_events(lc: i64, iv: i64, bad: i64, ns: i64, i: i64) -> i64 {
     let e: i64 = __mind_load_i64(lc + 24) + i * 24;
     let id: i64 = __mind_load_i64(e + 8);
     let kind: i64 = __mind_load_i64(e + 16);
+    if kind > nbr_ev_pin() {
+        return nbr_events(lc, iv, bad, ns, i + 1);
+    }
     if nbr_in_range(id, ns) == 1 {
         if __mind_load_i64(iv + id * 16) < 0 {
             __mind_store_i64(iv + id * 16, __mind_load_i64(e));

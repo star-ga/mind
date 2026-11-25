@@ -38046,7 +38046,7 @@ pub fn nb_fc_stage(st: NbState, scope: i64, row: i64, callee: i64, args: i64, n:
     __mind_store_i64(record + 48, 0);
     __mind_store_i64(record + 56, result - 1);
     __mind_store_i64(scope + 56, __mind_load_i64(scope + 56) + 1);
-    let mut code: String = st.code;
+    let mut code: String = nbr_site_at(__mind_load_i64(lcell + 96), st.code, 0 - 2, ids, n, st.next_id);
     let mut i: i64 = 0;
     while i < 64 {
         code = nb_push(code, 204);
@@ -39314,7 +39314,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
                 __mind_store_i64(lcell + 80, 1);
                 return sa;
             }
-            let c_intr: String = nb_emit_intrinsic_ctx(sa.code, site_kind, ids, id, __mind_load_i64(lcell + 120), __mind_load_i64(lcell + 136));
+            let c_intr: String = nb_emit_intrinsic_ctx(nbr_site_at(__mind_load_i64(lcell + 96), sa.code, site_kind, ids, args_len, id), site_kind, ids, id, __mind_load_i64(lcell + 120), __mind_load_i64(lcell + 136));
             if intr == 52 {
                 let _tb: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), id, nb_dtype_float());
             }
@@ -39334,7 +39334,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         if nb_is_builtin_sqrt(__mind_load_i64(lcell + 16), buf, ast_span_lo(callee), ast_span_hi(callee)) == 1 {
             if args_len == 1 {
                 if __mind_load_i64(arg_dts) == nb_dtype_float() {
-                    let c_sq: String = nb_emit_sqrt(sa.code, __mind_load_i64(ids), id);
+                    let c_sq: String = nb_emit_sqrt(nbr_site_at(__mind_load_i64(lcell + 96), sa.code, 0 - 3, ids, args_len, id), __mind_load_i64(ids), id);
                     let _ts: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), id, nb_dtype_float());
                     return NbState { code: c_sq, next_id: id + 1, last_id: id, ncalls: sa.ncalls };
                 }
@@ -39349,7 +39349,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // extern, so the branch is not self-taken and the integer oracles are unchanged.
         if nb_is_blas_dot_q16_v(buf, ast_span_lo(callee), ast_span_hi(callee)) == 1 {
             let _op: i64 = nb_origin_scalar_args(lcell, ids, args_len, 0);
-            let c_bd: String = nb_emit_blas_dot_q16(sa.code, __mind_load_i64(ids + 0 * 8), __mind_load_i64(ids + 1 * 8), __mind_load_i64(ids + 2 * 8), id);
+            let c_bd: String = nb_emit_blas_dot_q16(nbr_site_at(__mind_load_i64(lcell + 96), sa.code, 0 - 3, ids, args_len, id), __mind_load_i64(ids + 0 * 8), __mind_load_i64(ids + 1 * 8), __mind_load_i64(ids + 2 * 8), id);
             return NbState { code: c_bd, next_id: id + 11, last_id: id, ncalls: sa.ncalls };
         }
         // RI-D2 S-E2: the `__mind_blas_dot_i16_v` BLAS extern INLINES the int16 MAC loop
@@ -39361,7 +39361,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // so the branch is not self-taken and the integer oracles are unchanged.
         if nb_is_blas_dot_i16_v(buf, ast_span_lo(callee), ast_span_hi(callee)) == 1 {
             let _op: i64 = nb_origin_scalar_args(lcell, ids, args_len, 0);
-            let c_bi: String = nb_emit_blas_dot_i16(sa.code, __mind_load_i64(ids + 0 * 8), __mind_load_i64(ids + 1 * 8), __mind_load_i64(ids + 2 * 8), id);
+            let c_bi: String = nb_emit_blas_dot_i16(nbr_site_at(__mind_load_i64(lcell + 96), sa.code, 0 - 3, ids, args_len, id), __mind_load_i64(ids + 0 * 8), __mind_load_i64(ids + 1 * 8), __mind_load_i64(ids + 2 * 8), id);
             return NbState { code: c_bi, next_id: id + 10, last_id: id, ncalls: sa.ncalls };
         }
         // A fixed-arity `extern "C"` callee of the user region (ctx0 stage path).
@@ -39396,7 +39396,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         }
         // SysV call: pad, stack args, arg regs, call, cleanup, spill rax.
         // A linear-scan home uses the seam. A Basic plan keeps the slot bytes.
-        let _noted: i64 = nbr_note_call(__mind_load_i64(lcell + 96));
+        let _noted: i64 = nbr_note_call(__mind_load_i64(lcell + 96)) + nbr_note_site(__mind_load_i64(lcell + 96), string_len(sa.code), 0 - 1, ids, args_len, id);
         let c_pad: String = nb_emit_stack_pad(sa.code, arg_dts, args_len);
         let c_stk: String = nb_emit_stackargs(c_pad, ids, arg_dts, args_len, args_len - 1, nbr_call_plan(__mind_load_i64(lcell + 96)));
         let c_args: String = nb_emit_argregs(c_stk, ids, arg_dts, args_len, 0, 0, 0, nbr_call_plan(__mind_load_i64(lcell + 96)));
@@ -43303,7 +43303,7 @@ pub fn nb_store_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
         return sa;
     }
     let _op: i64 = nb_origin_scalar_args(lcell, ids, args_len, 0);
-    let c_intr: String = nb_emit_intrinsic_ctx(sa.code, intr, ids, id, __mind_load_i64(lcell + 120), __mind_load_i64(lcell + 136));
+    let c_intr: String = nb_emit_intrinsic_ctx(nbr_site_at(__mind_load_i64(lcell + 96), sa.code, intr, ids, args_len, id), intr, ids, id, __mind_load_i64(lcell + 120), __mind_load_i64(lcell + 136));
     NbState { code: c_intr, next_id: id + 1, last_id: id, ncalls: sa.ncalls }
 }
 
@@ -47589,7 +47589,7 @@ pub fn nb_lsra_hit(frt: i64, buf: i64, lo: i64, hi: i64) -> i64 {
     if frt_find(frt, buf, lo, hi, 0) < 0 {
         return 0 - 1;
     }
-    1
+    nbr_has_body(buf, frt_name_hi(frt, frt_find(frt, buf, lo, hi, 0)), 0) * 2 - 1
 }
 pub fn nb_lsra_retf(frt: i64, buf: i64, lo: i64, hi: i64) -> i64 {
     if frt == 0 {
@@ -67443,7 +67443,7 @@ pub fn nbx_call(st: NbState, t: i64, xr: i64, callee: i64, ids: i64, dts: i64, n
         __mind_store_i64(lcell + 80, 1);
         return st;
     }
-    let mut code: String = st.code;
+    let mut code: String = nbr_site_at(__mind_load_i64(lcell + 96), st.code, 0 - 2, ids, n, id);
     // Two shifts, one per signature word: word 1 holds parameter i at
     // 256^(i+1) (i < 6, at most 256^6) and word 2 holds it at 256^(i-5)
     // (i >= 6, at most 256^5). Advancing ONE shift across both words would

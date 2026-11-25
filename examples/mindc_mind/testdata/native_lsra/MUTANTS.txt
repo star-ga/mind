@@ -5,8 +5,13 @@
 # unchanged. The self-test is red unless every `red` row FAILs under the mutant and PASSes under the
 # unchanged compiler, and every `green` row PASSes under the mutant (a broken mint is no catch);
 # with a `stderr` key, the FAIL line of each red row must hold that text (the refusal key of the pass).
-# k87_admit: the call class admits a call to a kind-87 group kernel for the register homes, so a homed
-# value lives in a register that the kernel overwrites (or the homes checker refuses the image).
+# A row with a `with` key is minted on top of that other row (its change first, then this one).
+# k87_admit, k88_admit, extern_admit: the call class admits a call to a kind-87 or kind-88 group kernel or to a
+# declared extern (nb_lsra_hit takes it for a user fn) for the register homes. Such a call reads its operands from frame slots, which a home leaves stale;
+# the call leg of the homes checker must refuse the plan with its key (the value of group_k87_full is the second
+# detector). k87_seam_table changes the table of the checker (kind 87 reads its operands through the seam) on top
+# of k87_admit: no checker refuses, and the value row must catch it. user_kills_rbx changes the table the other
+# way (a user fn call destroys rbx): every Full row with a value in rbx across a user call must be refused.
 # licm_load_hoist: the loop-invariant planner takes a call (kind 4) as Pure, so it moves the load of a
 # cell that a store in the loop changes; the verdict function must refuse that hoist with its key.
 # It also refuses the Full group and extern rows, whose loops call, with the same key: those rows are listed too.
@@ -14,7 +19,27 @@
     {"id": "k87_admit", "file": "nb_opt_lsra.mind", "family": "nopt_full",
      "old": "pub fn nbr_call_class(kind: i64, hit: i64, retf: i64) -> i64 {\n    if kind >= 60 {\n",
      "new": "pub fn nbr_call_class(kind: i64, hit: i64, retf: i64) -> i64 {\n    if kind == 87 {\n        return 0;\n    }\n    if kind >= 60 {\n",
-     "red": ["group_k87_full"], "green": ["group_k88_full", "group_k89_full", "licm_ctl_full"]},
+     "red": ["group_k87_full"], "stderr": "opt.lsra.call_clobber",
+     "green": ["group_k88_full", "group_k89_full", "licm_ctl_full", "group_k88_direct_full", "extern_direct_full"]},
+    {"id": "k88_admit", "file": "nb_opt_lsra.mind", "family": "nopt_full",
+     "old": "pub fn nbr_call_class(kind: i64, hit: i64, retf: i64) -> i64 {\n    if kind >= 60 {\n",
+     "new": "pub fn nbr_call_class(kind: i64, hit: i64, retf: i64) -> i64 {\n    if kind == 88 {\n        return 0;\n    }\n    if kind >= 60 {\n",
+     "red": ["group_k88_direct_full"], "stderr": "opt.lsra.call_clobber",
+     "green": ["group_k88_full", "group_k87_full", "group_k89_full", "licm_ctl_full", "extern_direct_full"]},
+    {"id": "extern_admit", "file": "main.mind", "family": "nopt_full",
+     "old": "    nbr_has_body(buf, frt_name_hi(frt, frt_find(frt, buf, lo, hi, 0)), 0) * 2 - 1\n",
+     "new": "    1\n",
+     "red": ["extern_direct_full"], "stderr": "opt.lsra.call_clobber",
+     "green": ["extern_call_full", "group_k87_full", "group_k88_direct_full", "licm_ctl_full"]},
+    {"id": "k87_seam_table", "with": "k87_admit", "file": "nb_opt_lsra_check.mind", "family": "nopt_full",
+     "old": "pub fn nbrc_slot_kind(k: i64) -> i64 {\n    if k == 0 - 1 {\n",
+     "new": "pub fn nbrc_slot_kind(k: i64) -> i64 {\n    if k == 87 {\n        return 0;\n    }\n    if k == 0 - 1 {\n",
+     "red": ["group_k87_full"], "green": ["group_k88_direct_full", "licm_ctl_full"]},
+    {"id": "user_kills_rbx", "file": "nb_opt_lsra_check.mind", "family": "nopt_full",
+     "old": "pub fn nbrc_clobbers(k: i64) -> i64 {\n    if k == 0 - 1 {\n        return 0;\n",
+     "new": "pub fn nbrc_clobbers(k: i64) -> i64 {\n    if k == 0 - 1 {\n        return 1;\n",
+     "red": ["group_k87_full", "group_k88_full", "group_k89_full", "extern_call_full"], "stderr": "opt.lsra.call_clobber",
+     "green": ["licm_neg_off", "group_k87_off"]},
     {"id": "licm_load_hoist", "file": "nb_opt_licm_facts.mind", "family": "nopt_full",
      "old": "pub fn nbl_pure(e: i64) -> i64 {\n    if e == 0 {\n        return 0;\n    }\n    let k: i64 = nbl_f(e, 0);\n",
      "new": "pub fn nbl_pure(e: i64) -> i64 {\n    if e == 0 {\n        return 0;\n    }\n    let k: i64 = nbl_f(e, 0);\n    if k == 4 {\n        return 1;\n    }\n",
