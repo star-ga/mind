@@ -1014,7 +1014,7 @@ jobs:
         # It also holds every compiler file to the forms both compiler drivers accept
         # (a || / && only as the one operator of a let, assignment or tail), so a
         # form the mic@3 twin refuses fails here and not in the whole-module FLIP.
-        run: python3 scripts/run_gate.py --min-asserted 21 examples/mindc_mind/intrinsic_id_table_lint.py
+        run: python3 scripts/run_gate.py --min-asserted 22 examples/mindc_mind/intrinsic_id_table_lint.py
         working-directory: ${{ github.workspace }}
 
       - name: std manifest lint must judge the real manifest's count headers
@@ -1288,7 +1288,7 @@ jobs:
           export MIND_BENCH_REQUIRE=1 MINDC_BIN=${{ github.workspace }}/target/release/mindc
           python3 scripts/run_gate.py --min-asserted 260 examples/mindc_mind/native_lane_value_shapes_smoke.py --only libc_rows --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf
           python3 scripts/run_gate.py --min-asserted 6 examples/mindc_mind/native_lane_value_shapes_smoke.py --only libc_rows_mlir --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf
-          python3 scripts/run_gate.py --min-asserted 1 examples/mindc_mind/native_lane_value_shapes_smoke.py --only parts --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf
+          python3 scripts/run_gate.py --min-asserted 2 examples/mindc_mind/native_lane_value_shapes_smoke.py --only parts --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf
         working-directory: ${{ github.workspace }}
 
       - name: Native libc rows 89..98 (stage1 minted from this tree's sources)
@@ -1303,13 +1303,13 @@ jobs:
           export MIND_BENCH_REQUIRE=1 MINDC_BIN=${{ github.workspace }}/target/release/mindc
           python3 scripts/run_gate.py --min-asserted 260 examples/mindc_mind/native_lane_value_shapes_smoke.py --only libc_rows --compiler /tmp/libc_rows_stage1.elf
           python3 scripts/run_gate.py --min-asserted 6 examples/mindc_mind/native_lane_value_shapes_smoke.py --only libc_rows_mlir --compiler /tmp/libc_rows_stage1.elf
-          python3 scripts/run_gate.py --min-asserted 1 examples/mindc_mind/native_lane_value_shapes_smoke.py --only parts --compiler /tmp/libc_rows_stage1.elf
+          python3 scripts/run_gate.py --min-asserted 2 examples/mindc_mind/native_lane_value_shapes_smoke.py --only parts --compiler /tmp/libc_rows_stage1.elf
           # the native_opt rows (register homes, leaf inliner), with their compiler-driver rows: the independent checker and the order assert
           python3 scripts/run_gate.py --min-asserted 17 examples/mindc_mind/native_lane_value_shapes_smoke.py --only lsra --compiler /tmp/libc_rows_stage1.elf
           python3 scripts/run_gate.py --min-asserted 16 examples/mindc_mind/native_lane_value_shapes_smoke.py --only inline --compiler /tmp/libc_rows_stage1.elf
-          python3 scripts/run_gate.py --min-asserted 12 examples/mindc_mind/native_lane_value_shapes_smoke.py --only nopt_full --compiler /tmp/libc_rows_stage1.elf
-          # the mint-time mutants of testdata/native_lsra/MUTANTS.txt (kind-87 call-class admission, illegal load hoist): each must turn its rows red
-          python3 scripts/run_gate.py --min-asserted 2 examples/mindc_mind/native_lane_value_shapes_smoke.py --self-test --compiler /tmp/libc_rows_stage1.elf
+          python3 scripts/run_gate.py --min-asserted 16 examples/mindc_mind/native_lane_value_shapes_smoke.py --only nopt_full --compiler /tmp/libc_rows_stage1.elf
+          # the mint-time mutants of testdata/native_lsra/MUTANTS.txt (call-class admissions, call-table changes, illegal load hoist): each must turn its rows red
+          python3 scripts/run_gate.py --min-asserted 6 examples/mindc_mind/native_lane_value_shapes_smoke.py --self-test --compiler /tmp/libc_rows_stage1.elf
         working-directory: ${{ github.workspace }}
 
       - name: native_opt instructions:u speed gate (minted stage1, where the runner has the counter)
@@ -1347,7 +1347,7 @@ jobs:
           python3 examples/mindc_mind/native_lane_value_shapes_smoke.py --mint-stage2 /tmp/string_rows_stage2.elf --assert-fixed-point
           python3 scripts/run_gate.py --min-asserted 499 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows /tmp/string_rows_stage2.elf --string-rows-mindc ${{ github.workspace }}/target/release/mindc
           python3 scripts/run_gate.py --min-asserted 140 --timeout 1800 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows-selftest /tmp/seed_before_advance.elf
-          MIND_IDENTITY_PARTITION=merged python3 scripts/run_gate.py --min-asserted 657 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs /tmp/seed_before_advance.elf --compiler /tmp/string_rows_stage2.elf
+          MIND_IDENTITY_PARTITION=merged python3 scripts/run_gate.py --min-asserted 661 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs /tmp/seed_before_advance.elf --compiler /tmp/string_rows_stage2.elf
         working-directory: ${{ github.workspace }}
 
       - name: Native-lane operator differential (native_lane_op_differential_smoke.py)

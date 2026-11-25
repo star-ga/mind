@@ -715,7 +715,7 @@ python3 scripts/run_gate.py examples/mindc_mind/ri_d1_frozen_profile_gate.py || 
   python3 examples/mindc_mind/native_lane_value_shapes_smoke.py --mint-stage2 "$sr_elf" --assert-fixed-point || bad "stage2 mint FAILED"
   python3 scripts/run_gate.py --min-asserted 499 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows "$sr_elf" --string-rows-mindc "${MINDC_BIN:-}" || bad "string rows FAILED"
   python3 scripts/run_gate.py --min-asserted 140 --timeout 1800 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows-selftest "$sr_ref" || bad "string rows self-test FAILED"
-  MIND_IDENTITY_PARTITION=merged python3 scripts/run_gate.py --min-asserted 657 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs "$sr_ref" --compiler "$sr_elf" || bad "identity FAILED"
+  MIND_IDENTITY_PARTITION=merged python3 scripts/run_gate.py --min-asserted 661 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs "$sr_ref" --compiler "$sr_elf" || bad "identity FAILED"
   # native_opt speed: the minted stage2 builds each program Off and Full; perf counts instructions:u (needs perf). The
   # self-compile row: the stage2 and the committed seed of its layout compile the compiler source at Off (limit 1.01x).
   python3 scripts/run_gate.py --min-asserted 9 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --speed-ratio 40 --compiler "$sr_elf" || bad "native_opt speed gate FAILED"

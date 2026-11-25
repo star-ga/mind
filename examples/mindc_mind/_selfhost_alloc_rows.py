@@ -613,12 +613,12 @@ def _layout(elf: bytes) -> tuple:
 
 
 def self_compile_verdict(seed: tuple | None, cand: tuple | None) -> list[str]:
-    """seed/cand: (stdout, instructions:u) of one self-compile at Off, or None (refused, no image, no count)."""
+    """seed/cand: (stdout, instructions:u) of one Off self-compile, or None. Red: a cost above the limit, or another image."""
     if seed is None or cand is None:
         return [f"self_compile: the {'seed' if seed is None else 'compiler'} gave no image or no instructions:u count"]
     if cand[1] * 100 > seed[1] * round(SELF_COMPILE_MAX * 100):
         return [f"self_compile: Off cost {cand[1] / seed[1]:.5f} x the seed is above {SELF_COMPILE_MAX:.2f}"]
-    return []
+    return [] if cand[0] == seed[0] else ["self_compile: the Off image of the compiler source differs from the seed image"]
 
 
 def self_compile_row(compiler: str) -> tuple[list[str], str]:
@@ -659,12 +659,13 @@ def _speed_controls() -> list[str]:
               (quiet_why({1: 99.5, 37: 40.0}) is not None, "a busy sibling is not void"),
               (self_compile_verdict(seed, (b"\x7fELF", 1_010_000)) == [], "an Off cost of 1.010 is red"),
               (self_compile_verdict(seed, (b"\x7fELF", 1_010_001)) != [], "an Off cost above 1.010 is not red"),
-              (self_compile_verdict(seed, None) != [], "a failed self-compile is not red"))
+              (self_compile_verdict(seed, None) != [], "a failed self-compile is not red"),
+              (self_compile_verdict(seed, (b"\x7fELF\x01", 1_000_000)) != [], "a self-compile image that differs is not red"))
     return [why for held, why in checks if not held]
 
 
 def _report(bad: list, controls: list) -> None:
-    print("  " + ("FAIL  speed controls: " + "; ".join(controls) if controls else "PASS  speed controls: 12 planted cases"))
+    print("  " + ("FAIL  speed controls: " + "; ".join(controls) if controls else "PASS  speed controls: 13 planted cases"))
     for b in bad:
         print("  FAIL  " + b)
 

@@ -218,7 +218,7 @@ GATED_EVENTS = ("push", "pull_request")
 # _selfhost_identity.py is 746 lines (the identity tool, its partitions and self-tests, and the compiler-only mode dispatch;
 # the allocator identity rule and the native_opt speed gates moved to _selfhost_alloc_rows.py).
 # _selfhost_string_rows.py is 721 lines (the string-rows runner).
-# _selfhost_sources.py is 786 lines (capture, the compile helpers, the one stdin start helper, the core limit of an image run,
+# _selfhost_sources.py is 787 lines (capture, the compile helpers, the one stdin start helper, the core limit of an image run,
 # the PT_NOTE readers of an image, and the mint-time mutants of the native_opt rows with their self-test; 327 at e52217f4).
 # native_lane_value_shapes_smoke.py is 799 lines (800 at e52217f4; the bank_acc8 bytes moved to a testdata .hex file; +2 objdump_order; +1 --self-test).
 # The bodies run only through that smoke.
@@ -234,7 +234,7 @@ GATED_EVENTS = ("push", "pull_request")
 # 800-line ceiling): the contract test runs both with its own check and still reports 94 verdicts.
 # 334 -> 335 adds examples/formal_verification/run_all.sh, the build-and-run driver of the seven bounded
 # example programs in that directory (manual, not CI-wired): every check is in the MIND programs.
-# history-lines: examples/mindc_mind/_selfhost_identity.py=746 examples/mindc_mind/_selfhost_string_rows.py=721 examples/mindc_mind/_selfhost_sources.py=786 examples/mindc_mind/native_lane_value_shapes_smoke.py=799
+# history-lines: examples/mindc_mind/_selfhost_identity.py=746 examples/mindc_mind/_selfhost_string_rows.py=721 examples/mindc_mind/_selfhost_sources.py=787 examples/mindc_mind/native_lane_value_shapes_smoke.py=799
 HARNESS_CEILING = 335  # Exact reviewed integration inventory; no spare allowance.
 # Read as a git PATHSPEC against the index: the tree on disk carries untracked
 # scratch files whose count is nobody's contract, and a working-tree glob would
