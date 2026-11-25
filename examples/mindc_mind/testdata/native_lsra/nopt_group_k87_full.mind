@@ -15,7 +15,7 @@ fn kern(m: i64, k: i64) -> i64 {
     __mind_store_i64(ptrs + 16, m + 128);
     __mind_store_i64(ptrs + 24, m + 1300);
     let r: i64 = __mind_group_bank_i64(ptrs, m + 1200, 8, 4, 4);
-    r + sum(m + 1200, 16)
+    r + sum_words(m + 1200, 16)
 }
 
 fn hot(m: i64, n: i64) -> i64 {
@@ -31,7 +31,7 @@ fn hot(m: i64, n: i64) -> i64 {
     s + a * 11 + b
 }
 
-fn sum(m: i64, words: i64) -> i64 {
+fn sum_words(m: i64, words: i64) -> i64 {
     let mut t: i64 = 0;
     let mut w: i64 = 0;
     while w < words {
@@ -46,7 +46,7 @@ fn direct(m: i64, n: i64) -> i64 {
     let b: i64 = a * a + n;
     let ptrs: i64 = m + 1024;
     let r: i64 = __mind_group_bank_i64(ptrs, m + 8, 64, 8, 3);
-    a + b * 3 + r + sum(m, 64)
+    a + b * 3 + r + sum_words(m, 64)
 }
 
 fn main() -> i64 {

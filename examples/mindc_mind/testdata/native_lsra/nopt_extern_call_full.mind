@@ -29,7 +29,7 @@ fn hot(m: i64, n: i64) -> i64 {
     s + a * 11 + b
 }
 
-fn sum(m: i64, words: i64) -> i64 {
+fn sum_words(m: i64, words: i64) -> i64 {
     let mut t: i64 = 0;
     let mut w: i64 = 0;
     while w < words {

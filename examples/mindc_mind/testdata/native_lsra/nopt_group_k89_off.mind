@@ -34,7 +34,7 @@ fn desc(m: i64, k: i64) -> i64 {
 
 fn kern(m: i64, k: i64) -> i64 {
     let r: i64 = __mind_group_accrows_i64(desc(m, k));
-    r + sum(m + 2192, 32)
+    r + sum_words(m + 2192, 32)
 }
 
 fn hot(m: i64, n: i64) -> i64 {
@@ -50,7 +50,7 @@ fn hot(m: i64, n: i64) -> i64 {
     s + a * 11 + b
 }
 
-fn sum(m: i64, words: i64) -> i64 {
+fn sum_words(m: i64, words: i64) -> i64 {
     let mut t: i64 = 0;
     let mut w: i64 = 0;
     while w < words {
@@ -65,7 +65,7 @@ fn direct(m: i64, n: i64) -> i64 {
     let b: i64 = a * a + n;
     let d: i64 = desc(m, n);
     let r: i64 = __mind_group_accrows_i64(d);
-    a + b * 3 + r + sum(m + 2192, 32)
+    a + b * 3 + r + sum_words(m + 2192, 32)
 }
 
 fn main() -> i64 {
