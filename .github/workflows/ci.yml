@@ -1307,7 +1307,9 @@ jobs:
           # the native_opt rows (register homes, leaf inliner), with their compiler-driver rows: the independent checker and the order assert
           python3 scripts/run_gate.py --min-asserted 17 examples/mindc_mind/native_lane_value_shapes_smoke.py --only lsra --compiler /tmp/libc_rows_stage1.elf
           python3 scripts/run_gate.py --min-asserted 9 examples/mindc_mind/native_lane_value_shapes_smoke.py --only inline --compiler /tmp/libc_rows_stage1.elf
-          python3 scripts/run_gate.py --min-asserted 10 examples/mindc_mind/native_lane_value_shapes_smoke.py --only nopt_full --compiler /tmp/libc_rows_stage1.elf
+          python3 scripts/run_gate.py --min-asserted 12 examples/mindc_mind/native_lane_value_shapes_smoke.py --only nopt_full --compiler /tmp/libc_rows_stage1.elf
+          # the mint-time mutants of testdata/native_lsra/MUTANTS.txt (kind-87 call-class admission, illegal load hoist): each must turn its rows red
+          python3 scripts/run_gate.py --min-asserted 2 examples/mindc_mind/native_lane_value_shapes_smoke.py --self-test --compiler /tmp/libc_rows_stage1.elf
         working-directory: ${{ github.workspace }}
 
       - name: String rows and identity (minted stage2)

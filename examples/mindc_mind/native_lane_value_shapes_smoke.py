@@ -31,7 +31,7 @@ NATIVE_ONLY_CASES are rows for native-only families (no MLIR twin): built
 through the stdin protocol (`direct_feed`) and/or the front door (`front_door`),
 then run and checked against the row (exit, stdout, objdump/readelf text, a named
 refusal: rc 3 and no ELF). Lanes add rows and `.mind` fixtures, never glue.
-Rehearsal modes (never a seed move): `--mint-stage1 OUT` copies the stage1 that the frozen seed builds from this tree; `--mint-stage2 OUT [--assert-fixed-point]`
+Rehearsal modes (never a seed move): `--mint-stage1 OUT [MUTANT]` copies the stage1 that the frozen seed builds from this tree; `--mint-stage2 OUT [--assert-fixed-point]`
 mints frozen seed -> stage1 -> stage2 over the bundle WITH the compiler parts and
 prints its sha256; `--direct-compile PROG --compiler ELF --out ELF` feeds one
 program to a compiler ELF; `--identity-vs REF_ELF --compiler CAND_ELF [--self-mode]` feeds every
@@ -61,7 +61,7 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
-from _selfhost_sources import capture_bundle, core_limit_check, core_limit_one, direct_compile, driver_compile  # noqa: E402
+from _selfhost_sources import capture_bundle, core_limit_check, core_limit_one, direct_compile, driver_compile, mutant_selftest  # noqa: E402
 from _selfhost_identity import add_selfhost_args, run_image, selfhost_modes_main  # noqa: E402
 from _w8_native import cast_edges_oracle, cast_exprs_oracle, cast_words, extern_key_rows, group_accrows_rows, group_probe_skip_rows, mint_stage1  # noqa: E402
 FIXTURES = HERE / "testdata" / "native_lane_values"
@@ -685,7 +685,7 @@ def run_native_only(rows: list[dict], compiler: str, mindc: str, env: dict, tmp:
                 seen.append("refused" if ok else f"rc={r.returncode} elf={exe.exists()}")
             else:
                 seen += [f"direct: {b}" for b in (_check_elf(row, exe, tmp) if exe.exists()
-                                                   else [f"no ELF rc={r.returncode}"])]
+                                                   else [f"no ELF rc={r.returncode} {r.stderr[-200:]!r}"])]
         if row.get("front_door"):
             ran += 1
             exe = case_dir / "front"
@@ -710,12 +710,13 @@ def run_native_only(rows: list[dict], compiler: str, mindc: str, env: dict, tmp:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--compiler", default=os.environ.get("MINDC_NATIVE_LANE_ELF"))
-    ap.add_argument("--mint-stage1", metavar="OUT")
+    ap.add_argument("--mint-stage1", nargs="+", metavar="OUT [MUTANT]")  # MUTANT: an id of testdata/native_lsra/MUTANTS.txt
+    ap.add_argument("--self-test", action="store_true")  # each mint mutant must turn its rows red
     ap.add_argument("--only", metavar="FAMILY")
     add_selfhost_args(ap)
     args = ap.parse_args()
-    if args.mint_stage1:
-        return mint_stage1(args.mint_stage1)
+    if args.mint_stage1 or args.self_test:
+        return mint_stage1(*args.mint_stage1) if args.mint_stage1 else mutant_selftest(__file__, args.compiler)
     selfhost = selfhost_modes_main(args, [(c, s) for c, s, _ in EXIT_CASES] + [ARGV_CASE[:2]])
     if selfhost is not None:
         return selfhost

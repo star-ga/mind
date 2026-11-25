@@ -96,4 +96,10 @@
      "fixture": "testdata/native_lsra/nopt_extern_call_full.mind", "objdump_required": ["mov    %rbx,%rax"]},
     {"id": "extern_call_off", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 166,
      "fixture": "testdata/native_lsra/nopt_extern_call_off.mind", "objdump_forbidden": ["mov    %rbx,%rax"]},
+    # licm_neg: negative control of the loop-invariant pass (a load after a store in the loop, a let that reads the
+    # counter): same exit in both images. The licm_load_hoist mutant of MUTANTS.txt must turn the Full row red.
+    {"id": "licm_neg_full", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 155,
+     "fixture": "testdata/native_lsra/nopt_licm_neg_full.mind"},
+    {"id": "licm_neg_off", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 155,
+     "fixture": "testdata/native_lsra/nopt_licm_neg_off.mind"},
 ]

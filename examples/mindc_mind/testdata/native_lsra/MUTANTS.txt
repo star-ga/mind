@@ -1,0 +1,22 @@
+# Mint-time mutants of the native_opt rows: one Python literal (ast.literal_eval) that
+# `native_lane_value_shapes_smoke.py --self-test --compiler <stage1 minted from this tree>` reads.
+# `--mint-stage1 OUT ID` mints a stage1 with the one exact text change of row ID (old -> new; old occurs
+# once in `file` and once in the minted source, else the mint refuses). The tree and the seeds stay
+# unchanged. The self-test is red unless every `red` row FAILs under the mutant and PASSes under the
+# unchanged compiler, and every `green` row PASSes under the mutant (a broken mint is no catch);
+# with a `stderr` key, the FAIL line of each red row must hold that text (the refusal key of the pass).
+# k87_admit: the call class admits a call to a kind-87 group kernel for the register homes, so a homed
+# value lives in a register that the kernel overwrites (or the homes checker refuses the image).
+# licm_load_hoist: the loop-invariant planner takes a call (kind 4) as Pure, so it moves the load of a
+# cell that a store in the loop changes; the verdict function must refuse that hoist with its key.
+# (It also refuses the Full group and extern rows, whose loops call: those rows are not listed.)
+[
+    {"id": "k87_admit", "file": "nb_opt_lsra.mind", "family": "nopt_full",
+     "old": "pub fn nbr_call_class(kind: i64, hit: i64, retf: i64) -> i64 {\n    if kind >= 60 {\n",
+     "new": "pub fn nbr_call_class(kind: i64, hit: i64, retf: i64) -> i64 {\n    if kind == 87 {\n        return 0;\n    }\n    if kind >= 60 {\n",
+     "red": ["group_k87_full"], "green": ["group_k88_full", "group_k89_full", "licm_ctl_full"]},
+    {"id": "licm_load_hoist", "file": "nb_opt_licm_facts.mind", "family": "nopt_full",
+     "old": "pub fn nbl_pure(e: i64) -> i64 {\n    if e == 0 {\n        return 0;\n    }\n    let k: i64 = nbl_f(e, 0);\n",
+     "new": "pub fn nbl_pure(e: i64) -> i64 {\n    if e == 0 {\n        return 0;\n    }\n    let k: i64 = nbl_f(e, 0);\n    if k == 4 {\n        return 1;\n    }\n",
+     "red": ["licm_neg_full"], "stderr": "opt.licm.illegal_hoist", "green": ["licm_ctl_full", "licm_neg_off"]},
+]

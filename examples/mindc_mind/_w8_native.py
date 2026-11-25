@@ -25,7 +25,7 @@ import tempfile
 HERE = pathlib.Path(__file__).parent.resolve()
 sys.path.insert(0, str(HERE))
 from _stdlib_manifest import seed_blob  # noqa: E402
-from _selfhost_sources import compiler_library, self_mode_image, start_child  # noqa: E402
+from _selfhost_sources import compiler_library, mint_mutant, self_mode_image, start_child  # noqa: E402
 from self_host_native_diag_smoke import HEAD as FRAME_HEAD, TAIL as FRAME_TAIL  # noqa: E402
 
 FROZEN_SEED = HERE / "testdata" / "selfhost_loop" / "stage1.elf"
@@ -47,10 +47,10 @@ def _write_exec(path: pathlib.Path, data: bytes) -> pathlib.Path:
     return path
 
 
-def build_stage1() -> pathlib.Path:
-    """stage1 = frozen seed run on the chosen main.mind. Cached by input sha256."""
+def build_stage1(mutant: str | None = None) -> pathlib.Path:
+    """stage1 = frozen seed run on the chosen main.mind (with the text change of a MUTANTS row). Cached by input sha256."""
     blob = std_blob()
-    combined = blob + compiler_library(main_mind_path().read_bytes()) + b"\n" + DRIVER.read_bytes()
+    combined = blob + mint_mutant(compiler_library(main_mind_path().read_bytes()), mutant) + b"\n" + DRIVER.read_bytes()
     img = struct.pack("<qq", len(blob), len(combined)) + combined
     key = hashlib.sha256(FROZEN_SEED.read_bytes() + img).hexdigest()[:24]
     CACHE.mkdir(exist_ok=True)
@@ -67,10 +67,10 @@ def build_stage1() -> pathlib.Path:
     return out
 
 
-def mint_stage1(out: str) -> int:
+def mint_stage1(out: str, mutant: str | None = None) -> int:
     """Rehearsal compiler (never a seed move): copy the stage1 that the frozen seed builds from this
     tree to `out` and print its sha256. Returns the exit status of `--mint-stage1`."""
-    path = _write_exec(pathlib.Path(out), build_stage1().read_bytes())
+    path = _write_exec(pathlib.Path(out), build_stage1(mutant).read_bytes())
     print(f"MINT stage1 {path} sha256={hashlib.sha256(path.read_bytes()).hexdigest()}")
     return 0
 

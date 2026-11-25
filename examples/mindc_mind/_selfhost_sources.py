@@ -11,6 +11,7 @@ is in _selfhost_identity.py, the runner of the string-rule acceptance rows
 """
 
 from dataclasses import dataclass
+import ast
 import functools
 import hashlib
 import os
@@ -61,6 +62,7 @@ HOOK_MAGIC = b"MINDHOOK"     # test input: the next 8 bytes (LE) are the word nb
 BOUNDED_LAYOUT = (768 << 20, 384 << 20, 1 << 20)  # arena, stack, guard (bounded seed)
 _REPO = pathlib.Path(__file__).resolve().parents[2]
 _MAX_I64 = (1 << 63) - 1
+MUTANTS = "examples/mindc_mind/testdata/native_lsra/MUTANTS.txt"  # mint-time mutants of the native_opt rows
 
 
 def _field(value: bytes) -> bytes:
@@ -650,6 +652,48 @@ def mint_stage2(out: pathlib.Path, *, assert_fixed_point: bool = False, repo: pa
     out.chmod(0o755)
     return hashlib.sha256(stages[1]).hexdigest()
 
+
+def mint_mutant(data: bytes, mutant: str | None, repo: pathlib.Path = _REPO) -> bytes:
+    """Test only: `data` (a minted compiler's source) with the one exact text change of MUTANTS row
+    `mutant`; its old text must occur once in its part and once in `data`. No tree file or seed moves."""
+    if mutant is None:
+        return data
+    rows = [m for m in ast.literal_eval((pathlib.Path(repo) / MUTANTS).read_text()) if m["id"] == mutant]
+    if len(rows) != 1:
+        raise ValueError(f"no mint mutant {mutant!r} in {MUTANTS}")
+    old, new = rows[0]["old"].encode(), rows[0]["new"].encode()
+    part = (pathlib.Path(repo) / "examples/mindc_mind" / rows[0]["file"]).read_bytes()
+    if old == new or part.count(old) != 1 or data.count(old) != 1:
+        raise ValueError(f"mint mutant {mutant}: its old text must occur once in {rows[0]['file']} and in the source")
+    return data.replace(old, new)
+
+
+def mutant_selftest(runner: str, compiler: str | None, repo: pathlib.Path = _REPO) -> int:
+    """--self-test of the value-shape runner: each MUTANTS row is minted and its rows run (rules in that file)."""
+    if not compiler:
+        print("BLOCKED: --self-test needs --compiler <the stage1 minted from this tree>")
+        return 2
+
+    def verdicts(elf: str, family: str) -> dict:
+        r = subprocess.run([sys.executable, runner, "--only", family, "--compiler", elf],
+                           capture_output=True, text=True, timeout=3600)
+        return {m[1]: (m[0], m[2]) for m in re.findall(r"(?m)^  (PASS|FAIL)  (\S+) \[[^]]*\]: (.*)$", r.stdout)}
+    ran = fail = 0
+    with tempfile.TemporaryDirectory() as td:
+        for row in ast.literal_eval((pathlib.Path(repo) / MUTANTS).read_text()):
+            elf = str(pathlib.Path(td) / f"{row['id']}.elf")
+            mint = subprocess.run([sys.executable, runner, "--mint-stage1", elf, row["id"]],
+                                  capture_output=True, text=True, timeout=3600)
+            base, mut = verdicts(compiler, row["family"]), verdicts(elf, row["family"]) if mint.returncode == 0 else {}
+            want = [("base", base, r, "PASS") for r in row["red"]] + [("mutant", mut, r, "FAIL") for r in row["red"]]
+            want += [("mutant", mut, r, "PASS") for r in row["green"]]
+            bad = [f"{who} {r}={got.get(r, ('missing',))[0]}" for who, got, r, w in want if got.get(r, ("missing",))[0] != w]
+            bad += [f"mutant {r}: no {row['stderr']!r} in its line" for r in row["red"] if row.get("stderr", "") not in mut.get(r, ("", ""))[1]]
+            ran, fail = ran + 1, fail + bool(bad)
+            caught = "; ".join(f"{r}: {mut[r][1][:160]}" for r in row["red"] if r in mut) or mint.stderr[-200:]
+            print(f"  {'FAIL' if bad else 'PASS'}  mutant {row['id']} [{row['family']}]: {'; '.join(bad) or 'caught'} :: {caught}")
+    print(f"SDLC-GATE native_lane_value_shapes_mutants ran={ran} fail={fail}")
+    return 1 if fail or ran == 0 else 0
 
 def direct_compile(program: pathlib.Path, compiler: pathlib.Path, out: pathlib.Path,
                    repo: pathlib.Path = _REPO) -> subprocess.CompletedProcess:
