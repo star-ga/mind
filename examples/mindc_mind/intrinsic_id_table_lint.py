@@ -147,7 +147,7 @@ def _claim(src: str, part: str, arm: bool) -> str:
 
 
 LOGIC_OP = re.compile(r"\|\||&&")
-CONDITION_HEAD = re.compile(r"^(?:\} else )?(?:if|while) |\bif .*\{$|^return\b")
+CONDITION_HEAD = re.compile(r"^(?:\} else )?(?:if|while) |\bif [^{]*\{|^return\b")
 SET_FORM = re.compile(r"^(?:let (?:mut )?\w+(?:: [\w\[\]; ]+)? = |\w+ = )(.*);$")
 
 
@@ -211,7 +211,8 @@ def subset_problems(path: str, text: str) -> list[str]:
 
 SUBSET_RED = ("    if a == 1 || b == 2 {", "    if a == 1 && b == 2 {", "    } else if a || b {",
               "    while i < a && i < b {", "    let d: i64 = a == 1 || b == 2 || c == 3;",
-              "    return a == 1 || b == 2;", "    let d: i64 = if a || b {", "    let d: i64 = (a || b) + c;",
+              "    return a == 1 || b == 2;", "    let d: i64 = if a || b {",
+              "    let d: i64 = if a == 0 && b == 0 { 1 } else { 0 };", "    let d: i64 = (a || b) + c;",
               "    g(a == 1 || b == 2, c)", "    a == 1 || b == 2 && c == 3")
 SUBSET_GREEN = ("    let d: i64 = a == 1 || b == 2;", "    d = a && b;", "    a == 1 || b == 2",
                 "    let s: String = \"a || b && c\"; // if a || b {", "    if a == 1 {")
