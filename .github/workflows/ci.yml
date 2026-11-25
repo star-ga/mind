@@ -1315,12 +1315,12 @@ jobs:
       - name: native_opt instructions:u speed gate (minted stage1, where the runner has the counter)
         if: ${{ !cancelled() }}
         # The stage1 minted in the step above builds each program Off and Full; perf counts instructions:u of
-        # both images (exact counts: a ratio below 0.99, a geomean below 1.0 or a refused Full build is red).
+        # both images (a ratio below 0.99, a geomean below 1.0, a refused Full build, or an Off self-compile above 1.01x the seed: red).
         # The step probes the counter first (perf stat -e instructions:u true). A runner without the perf
         # program or without the counter prints "not measured on this runner": no pass verdict, no failed job.
         run: |
           if perf stat -x, -e instructions:u true > /tmp/perf_probe.txt 2>&1 && grep -q ^[0-9][0-9]*,.*instructions:u /tmp/perf_probe.txt; then
-            MIND_BENCH_REQUIRE=1 python3 scripts/run_gate.py --min-asserted 8 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --speed-ratio 40 --compiler /tmp/libc_rows_stage1.elf
+            MIND_BENCH_REQUIRE=1 python3 scripts/run_gate.py --min-asserted 9 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --speed-ratio 40 --compiler /tmp/libc_rows_stage1.elf
           else
             echo "native_opt instructions:u speed gate: not measured on this runner"
           fi
@@ -1347,7 +1347,7 @@ jobs:
           python3 examples/mindc_mind/native_lane_value_shapes_smoke.py --mint-stage2 /tmp/string_rows_stage2.elf --assert-fixed-point
           python3 scripts/run_gate.py --min-asserted 499 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows /tmp/string_rows_stage2.elf --string-rows-mindc ${{ github.workspace }}/target/release/mindc
           python3 scripts/run_gate.py --min-asserted 140 --timeout 1800 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows-selftest /tmp/seed_before_advance.elf
-          MIND_IDENTITY_PARTITION=merged python3 scripts/run_gate.py --min-asserted 615 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs /tmp/seed_before_advance.elf --compiler /tmp/string_rows_stage2.elf
+          MIND_IDENTITY_PARTITION=merged python3 scripts/run_gate.py --min-asserted 657 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs /tmp/seed_before_advance.elf --compiler /tmp/string_rows_stage2.elf
         working-directory: ${{ github.workspace }}
 
       - name: Native-lane operator differential (native_lane_op_differential_smoke.py)

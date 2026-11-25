@@ -724,7 +724,7 @@ def add_selfhost_args(ap) -> None:
     ap.add_argument("--speed-ratio", type=int, metavar="NFUZZ",
                     help="test only: Off/Full instructions:u gate of --compiler (request corpus + NFUZZ fuzz)")
     ap.add_argument("--speed-cycles", type=int, metavar="CPU",
-                    help="gate host: Off/Full cycles:u gate of --compiler on the SPEED.txt loops on CPU (-1: first allowed)")
+                    help="release gate: Off/Full cycles:u of --compiler on the SPEED.txt loops on a quiet CPU (-1: first allowed)")
     add_string_rows_args(ap)
 
 

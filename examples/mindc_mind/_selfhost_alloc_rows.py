@@ -3,7 +3,8 @@ programs that have no fixture file (generated_row) and the planted changes of it
 (MUTANTS, and MUTANT_ROWS: the rows each change must turn red), and the allocator identity rule of the
 identity tool (_alloc_partition_compare, with its planted self-test), and the native_opt Full note rule of
 that tool (full_note_facts, with its planted self-test), and the native_opt speed gates of that tool (speed_ratio:
-instructions:u; speed_cycles: cycles:u against the floor file, with their planted controls). Imported by that smoke
+instructions:u and the self-compile cost row; speed_cycles: cycles:u on a quiet core against the floor file, with their
+planted controls). Imported by that smoke
 and that tool.
 """
 
@@ -18,8 +19,10 @@ import statistics
 import struct
 import subprocess
 import tempfile
+import time
 
-from _selfhost_sources import _REPO, capture_bundle, note_desc, start_child
+from _selfhost_sources import (_REPO, COMPILER_COMPONENTS, FROZEN_SEED, capture_bundle, note_desc,
+                               self_mode_image, start_child)
 
 # --- generated default-profile rows (no fixture file: a formatter would drop a CR, and a repeated literal is built here) ---
 
@@ -524,6 +527,13 @@ def _note_elf(note: bytes, mark: int) -> bytes:
 SPEED_LOOPS = "examples/mindc_mind/testdata/native_lsra/SPEED.txt"
 SPEED_FLOOR = "examples/mindc_mind/testdata/native_lsra/SPEED_FLOOR.txt"
 _DIRECTIVE = "// mind: native_opt = full\n"
+# The quiet-core protocol of the baseline measurement: before each run the measured CPU and its SMT siblings are idle
+# >= 99 percent over 2 s (up to 10 checks, 60 s apart; else the run is void, a red row), and one image is accepted
+# only with a cycles spread (max - min) / median at or below 1.0 percent.
+QUIET_IDLE, QUIET_TRIES, QUIET_WAIT, SPREAD_MAX = 99.0, 10, 60, 0.01
+# Off compile cost: the compiler under test and the committed seed of its memory layout compile the compiler source of
+# this tree at Off; instructions:u of the compiler / the seed must stay at or below this ratio (no Off analysis cost).
+SELF_COMPILE_MAX = 1.01
 
 
 def _perf_count(image: bytes, events: str = "instructions:u") -> tuple | None:
@@ -573,13 +583,16 @@ def speed_verdict(rows: list) -> tuple[list[str], list, float]:
 def cycles_verdict(rows: list, floor: float, committed: float) -> tuple[list[str], list, float]:
     """rows: (name, off, full): cycles of the Off and the Full runs, or full a str (why there are none: red).
     spread of a loop = the larger (max - min) / median of its two images. Red: a loop whose Full median is above
-    the Off median times (1 + spread); a geomean of median Off / median Full below floor; floor below committed."""
+    the Off median times (1 + spread); a loop whose spread is above SPREAD_MAX (a noisy core: void); a geomean of
+    median Off / median Full below floor; floor below committed."""
     bad, ratios = [f"{n}: {full}" for n, _, full in rows if isinstance(full, str)], []
     for n, off, full in (r for r in rows if not isinstance(r[2], str)):
         mo, mf = statistics.median(off), statistics.median(full)
         spread = max((max(s) - min(s)) / statistics.median(s) for s in (off, full))
         ratios.append((n, mo / mf, spread))
-        if mf > mo * (1 + spread):
+        if spread > SPREAD_MAX:
+            bad.append(f"{n}: cycles spread {spread:.4f} is above {SPREAD_MAX:.4f} (a noisy core: the run is void)")
+        if mf > mo * (1 + min(spread, SPREAD_MAX)):
             bad.append(f"{n}: Full median {mf:.0f} cycles:u is slower than Off {mo:.0f} beyond the spread {spread:.4f}")
     geo = _geomean([r for _, r, _ in ratios])
     if len(ratios) < 3:
@@ -591,21 +604,67 @@ def cycles_verdict(rows: list, floor: float, committed: float) -> tuple[list[str
     return bad, ratios, geo
 
 
+def _layout(elf: bytes) -> tuple:
+    """(vaddr, memsz) of each PT_LOAD after the first (the arena and the stack): the memory layout of a compiler."""
+    phoff, n = struct.unpack_from("<Q", elf, 32)[0], struct.unpack_from("<H", elf, 56)[0]
+    heads = [struct.unpack_from("<IIQQQQQQ", elf, phoff + 56 * i) for i in range(n)]
+    return tuple((h[3], h[6]) for h in heads if h[0] == 1)[1:]
+
+
+def self_compile_verdict(seed: tuple | None, cand: tuple | None) -> list[str]:
+    """seed/cand: (stdout, instructions:u) of one self-compile at Off, or None (refused, no image, no count)."""
+    if seed is None or cand is None:
+        return [f"self_compile: the {'seed' if seed is None else 'compiler'} gave no image or no instructions:u count"]
+    if cand[1] * 100 > seed[1] * round(SELF_COMPILE_MAX * 100):
+        return [f"self_compile: Off cost {cand[1] / seed[1]:.5f} x the seed is above {SELF_COMPILE_MAX:.2f}"]
+    return []
+
+
+def self_compile_row(compiler: str) -> tuple[list[str], str]:
+    """The Off self-compile cost row: the compiler under test and the committed seed of its memory layout each compile
+    the compiler source of this tree (stage1 form, self mode) once under perf; self_compile_verdict on the counts."""
+    seeds = [_REPO / FROZEN_SEED, _REPO / FROZEN_SEED.replace("selfhost_loop/", "selfhost_loop_bounded/")]
+    want = _layout(pathlib.Path(compiler).read_bytes())
+    seed = next((p for p in seeds if p.exists() and _layout(p.read_bytes()) == want), None)
+    if seed is None:
+        return ["self_compile: no committed seed has the memory layout of the compiler"], "no seed"
+    image = capture_bundle(_REPO, COMPILER_COMPONENTS).stdin_image
+
+    def count(elf: pathlib.Path) -> tuple | None:
+        r = start_child(["perf", "stat", "-x,", "-e", "instructions:u", str(elf)], self_mode_image(image, elf),
+                        capture_output=True, timeout=1800)
+        got = [int(f[0]) for f in (ln.split(b",") for ln in r.stderr.splitlines())
+               if len(f) > 4 and f[0].isdigit() and f[2] == b"instructions:u" and f[4].startswith(b"100.00")]
+        return (r.stdout, got[0]) if r.returncode == 0 and r.stdout[:4] == b"\x7fELF" and got else None
+
+    ref, cand = count(seed), count(pathlib.Path(compiler))
+    ratio = f"{cand[1] / ref[1]:.5f}" if ref and cand else "none"
+    same = "equal" if ref and cand and ref[0] == cand[0] else "differ"
+    return self_compile_verdict(ref, cand), f"{ratio} seed={seed.parent.name} outputs {same}"
+
+
 def _speed_controls() -> list[str]:
     """Planted rows each verdict must refuse, and clean sets it must pass; [] when every control holds."""
-    ok, off, fast = (0, b"", 2_000_000), [120.0, 121.0] * 5, [100.0, 101.0] * 5
+    ok, off, fast = (0, b"", 2_000_000), [120.0, 120.5] * 5, [100.0, 100.5] * 5
+    noisy, seed = [100.0, 100.5] * 4 + [100.0, 102.0], (b"\x7fELF", 1_000_000)
     checks = ((speed_verdict([("a", ok, ok)] * 3)[0] == [], "a clean instructions set is red"),
               (speed_verdict([("a", ok, ok)] * 3 + [("r", ok, "FULL REFUSED")])[0] != [], "a refused Full row is not red"),
               (cycles_verdict([("a", off, fast)] * 3, 1.1, 1.1)[0] == [], "a clean cycles set is red"),
               (cycles_verdict([("a", off, fast)] * 3 + [("s", fast, off)], 1.0, 1.0)[0] != [], "a slow Full is not red"),
               (cycles_verdict([("a", off, fast)] * 3, 1.0, 1.1)[0] != [], "a lowered floor is not red"),
               (cycles_verdict([("a", off, fast)] * 3 + [("r", off, "FULL REFUSED")], 1.0, 1.0)[0] != [],
-               "a refused Full loop is not red"))
+               "a refused Full loop is not red"),
+              (cycles_verdict([("a", off, fast)] * 3 + [("n", off, noisy)], 1.0, 1.0)[0] != [], "a noisy loop is not red"),
+              (quiet_why({1: 99.5, 37: 99.9}) is None, "a quiet core and sibling is void"),
+              (quiet_why({1: 99.5, 37: 40.0}) is not None, "a busy sibling is not void"),
+              (self_compile_verdict(seed, (b"\x7fELF", 1_010_000)) == [], "an Off cost of 1.010 is red"),
+              (self_compile_verdict(seed, (b"\x7fELF", 1_010_001)) != [], "an Off cost above 1.010 is not red"),
+              (self_compile_verdict(seed, None) != [], "a failed self-compile is not red"))
     return [why for held, why in checks if not held]
 
 
 def _report(bad: list, controls: list) -> None:
-    print("  " + ("FAIL  speed controls: " + "; ".join(controls) if controls else "PASS  speed controls: 6 planted cases"))
+    print("  " + ("FAIL  speed controls: " + "; ".join(controls) if controls else "PASS  speed controls: 12 planted cases"))
     for b in bad:
         print("  FAIL  " + b)
 
@@ -614,7 +673,8 @@ def speed_ratio(compiler: str, programs: list, jobs: int = 6) -> int:
     """The instructions:u gate: one compiler builds each program Off and Full (the directive line); perf counts
     instructions:u of both images. Red when a Full build is refused while Off builds, when an exit status or stdout
     differs, when a program of >= 1M Off instructions runs Full with a ratio Off/Full below 0.99, when the geomean
-    of those ratios is below 1.0, or when fewer than 3 ran (void)."""
+    of those ratios is below 1.0, or when fewer than 3 ran (void); and red when the self-compile cost row is
+    (self_compile_row: Off instructions:u of the compiler above SELF_COMPILE_MAX times the seed of its layout)."""
     from concurrent.futures import ThreadPoolExecutor
     std = capture_bundle(_REPO).std_prefix
 
@@ -630,11 +690,14 @@ def speed_ratio(compiler: str, programs: list, jobs: int = 6) -> int:
     bad, big, geo = speed_verdict(rows)
     for n, r in big:
         print(f"  {'PASS' if r >= 0.99 else 'FAIL'}  RATIO {n} {r:.3f}")
+    cost, said = self_compile_row(compiler)
+    bad += cost
+    print(f"  {'FAIL' if cost else 'PASS'}  SELF-COMPILE Off cost {said} (limit {SELF_COMPILE_MAX:.2f})")
     _report(bad, controls := _speed_controls())
     lo, hi = (min(r for _, r in big), max(r for _, r in big)) if big else (0.0, 0.0)
     print(f"SPEED-GATE programs={len(programs)} measured={sum(1 for r in rows if r[1] and not isinstance(r[2], str))} "
           f"off_outside_lane={sum(1 for r in rows if not r[1])} loops_1M={len(big)} min={lo:.3f} max={hi:.3f} "
-          f"geomean={geo:.3f} fail={len(bad) + len(controls)}")
+          f"geomean={geo:.3f} self_compile={said.split()[0]} fail={len(bad) + len(controls)}")
     return 1 if bad or controls else 0
 
 
@@ -655,23 +718,62 @@ def speed_floors() -> tuple[float | None, float | None]:
     return now, max((f for f in map(_floor_of, shown) if f is not None), default=0.0)
 
 
+def quiet_why(idle: dict) -> str | None:
+    """None when every CPU of idle {cpu: idle percent} is idle >= QUIET_IDLE; else why the core is not quiet."""
+    busy = {c: v for c, v in idle.items() if v < QUIET_IDLE}
+    return None if idle and not busy else "not a quiet core: " + ", ".join(f"cpu{c} idle {v:.1f}%" for c, v in busy.items())
+
+
+def _idle(cpus: set) -> dict:
+    """Idle percent (idle + iowait of /proc/stat) of each CPU of cpus over 2 s."""
+    def snap() -> dict:
+        rows = (ln.split() for ln in pathlib.Path("/proc/stat").read_text().splitlines() if ln.startswith("cpu"))
+        return {int(f[0][3:]): (int(f[4]) + int(f[5]), sum(map(int, f[1:9]))) for f in rows
+                if f[0][3:].isdigit() and int(f[0][3:]) in cpus}
+    a = snap()
+    time.sleep(2)
+    b = snap()
+    return {c: 100.0 * (b[c][0] - a[c][0]) / max(1, b[c][1] - a[c][1]) for c in sorted(cpus)}
+
+
+def _quiet_core(cpus: set) -> str | None:
+    """The quiet check before one run: QUIET_TRIES checks QUIET_WAIT s apart; None when one passed, else why (void)."""
+    for t in range(QUIET_TRIES):
+        why = quiet_why(_idle(cpus))
+        if why is None:
+            return None
+        time.sleep(QUIET_WAIT if t + 1 < QUIET_TRIES else 0)
+    return f"void: {why} (below {QUIET_IDLE} percent in {QUIET_TRIES} checks)"
+
+
+def _siblings(cpu: int) -> set:
+    text = pathlib.Path(f"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list").read_text().strip()
+    return {cpu} | {c for part in text.split(",") for c in range(int(part.split("-")[0]), int(part.split("-")[-1]) + 1)}
+
+
 def speed_cycles(compiler: str, cpu: int, programs: list) -> int:
-    """The cycles:u release gate (gate host): per loop of SPEED.txt the Off and the Full image run 5 rounds in the
-    palindrome order Off Full Full Off on ONE CPU (10 runs each); cycles_verdict against the floor file."""
+    """The cycles:u release gate (perf and a quiet core): per loop of SPEED.txt the Off and the Full image run 5 rounds
+    in the palindrome order Off Full Full Off on ONE CPU (10 runs each), each run after a passed quiet check of that
+    CPU and its SMT siblings (a failed check voids the rest: red rows); cycles_verdict against the floor file."""
     std = capture_bundle(_REPO).std_prefix
     images = [(n, _image(compiler, std, s), _image(compiler, std, _DIRECTIVE + s)) for n, s in programs]
     cpu = min(os.sched_getaffinity(0)) if cpu < 0 else cpu
     os.sched_setaffinity(0, {cpu})  # the images inherit the one CPU
-    rows = []
+    rows, void, cpus, checks = [], None, _siblings(cpu), 0
     for n, off, full in images:
         if off is None or full is None:
             rows.append((n, [], "Off build refused" if off is None else "FULL REFUSED"))
             continue
         runs = {0: [], 1: []}
-        for _ in range(5):
-            for v in (0, 1, 1, 0):
-                runs[v].append(_perf_count(full if v else off, "cycles:u,instructions:u"))
-        if None in runs[0] + runs[1]:
+        for v in (0, 1, 1, 0) * 5 if void is None else ():
+            void = _quiet_core(cpus)
+            if void is not None:
+                break
+            checks += 1
+            runs[v].append(_perf_count(full if v else off, "cycles:u,instructions:u"))
+        if void is not None:
+            rows.append((n, [], void))
+        elif None in runs[0] + runs[1]:
             rows.append((n, [], "a run did not count cycles:u over 100.00 percent of its time"))
         elif len({r[:2] for r in runs[0] + runs[1]}) != 1:
             rows.append((n, [], "exit status or stdout differs between runs or images"))
@@ -685,8 +787,10 @@ def speed_cycles(compiler: str, cpu: int, programs: list) -> int:
     bad += ["the committed floors are not readable (git log)"] if committed is None else []
     for n, r, s in ratios:
         print(f"  {'PASS' if not any(b.startswith(n + ':') for b in bad) else 'FAIL'}  CYCLES {n} {r:.3f} spread={s:.4f}")
+    cores = "+".join(map(str, sorted(cpus)))
+    print(f"  {'FAIL' if void else 'PASS'}  quiet core: cpu {cores} idle >= {QUIET_IDLE} percent before each of {checks} runs")
     _report(bad, controls := _speed_controls())
-    print(f"CYCLES-GATE cpu={cpu} loops={len(programs)} measured={len(ratios)} geomean={geo:.3f} "
+    print(f"CYCLES-GATE cpu={cores} quiet_checks={checks} loops={len(programs)} measured={len(ratios)} geomean={geo:.3f} "
           f"spread_max={max((s for *_, s in ratios), default=0.0):.4f} floor={floor} committed={committed} "
           f"fail={len(bad) + len(controls)}")
     return 1 if bad or controls else 0

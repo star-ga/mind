@@ -715,12 +715,14 @@ python3 scripts/run_gate.py examples/mindc_mind/ri_d1_frozen_profile_gate.py || 
   python3 examples/mindc_mind/native_lane_value_shapes_smoke.py --mint-stage2 "$sr_elf" --assert-fixed-point || bad "stage2 mint FAILED"
   python3 scripts/run_gate.py --min-asserted 499 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows "$sr_elf" --string-rows-mindc "${MINDC_BIN:-}" || bad "string rows FAILED"
   python3 scripts/run_gate.py --min-asserted 140 --timeout 1800 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows-selftest "$sr_ref" || bad "string rows self-test FAILED"
-  MIND_IDENTITY_PARTITION=merged python3 scripts/run_gate.py --min-asserted 615 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs "$sr_ref" --compiler "$sr_elf" || bad "identity FAILED"
-  # native_opt speed: the minted stage2 builds each program Off and Full; perf counts instructions:u (a gate-host gate: perf).
-  python3 scripts/run_gate.py --min-asserted 8 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --speed-ratio 40 --compiler "$sr_elf" || bad "native_opt speed gate FAILED"
-  # native_opt cycles (the release gate of the gate host): cycles:u Off/Full per loop on ONE CPU (MIND_SPEED_CPU, a quiet core; default
-  # the first allowed CPU) against testdata/native_lsra/SPEED_FLOOR.txt, a floor that only rises. Not in public CI (perf, a quiet core).
-  python3 scripts/run_gate.py --min-asserted 8 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --speed-cycles "${MIND_SPEED_CPU:--1}" --compiler "$sr_elf" || bad "native_opt cycles gate FAILED"
+  MIND_IDENTITY_PARTITION=merged python3 scripts/run_gate.py --min-asserted 657 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs "$sr_ref" --compiler "$sr_elf" || bad "identity FAILED"
+  # native_opt speed: the minted stage2 builds each program Off and Full; perf counts instructions:u (needs perf). The
+  # self-compile row: the stage2 and the committed seed of its layout compile the compiler source at Off (limit 1.01x).
+  python3 scripts/run_gate.py --min-asserted 9 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --speed-ratio 40 --compiler "$sr_elf" || bad "native_opt speed gate FAILED"
+  # native_opt cycles (the release gate; needs perf and a quiet core): cycles:u Off/Full per loop on ONE CPU (MIND_SPEED_CPU; default
+  # the first allowed CPU), each run after a quiet check of that CPU and its SMT siblings (a busy core voids the run: red), a cycles
+  # spread of at most 1 percent, against testdata/native_lsra/SPEED_FLOOR.txt, a floor that only rises. Not in public CI.
+  python3 scripts/run_gate.py --min-asserted 9 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --speed-cycles "${MIND_SPEED_CPU:--1}" --compiler "$sr_elf" || bad "native_opt cycles gate FAILED"
 
 fi
 
