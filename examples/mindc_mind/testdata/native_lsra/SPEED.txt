@@ -1,5 +1,5 @@
-# Loop programs of the native_opt speed gate (_selfhost_identity.py --speed-ratio): each runs well over
-# 1M instructions, so its Off/Full instructions:u ratio is not start-up noise. Same record form as the
+# Loop programs of the native_opt speed gates (native_lane_value_shapes_smoke.py --speed-ratio and
+# --speed-cycles): each runs well over 1M instructions, so its Off/Full ratio is not start-up noise. Same record form as the
 # request corpus: === <id> | <note>, then the program.
 
 === loop_p1 | speed

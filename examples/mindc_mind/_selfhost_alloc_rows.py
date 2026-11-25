@@ -2,16 +2,24 @@
 programs that have no fixture file (generated_row) and the planted changes of its --mutant mode
 (MUTANTS, and MUTANT_ROWS: the rows each change must turn red), and the allocator identity rule of the
 identity tool (_alloc_partition_compare, with its planted self-test), and the native_opt Full note rule of
-that tool (full_note_facts, with its planted self-test). Imported by that smoke and that tool; not a gate.
+that tool (full_note_facts, with its planted self-test), and the native_opt speed gates of that tool (speed_ratio:
+instructions:u; speed_cycles: cycles:u against the floor file, with their planted controls). Imported by that smoke
+and that tool.
 """
 
 from concurrent.futures import ThreadPoolExecutor
 import collections
 import hashlib
+import math
+import os
 import pathlib
+import re
+import statistics
 import struct
+import subprocess
+import tempfile
 
-from _selfhost_sources import note_desc
+from _selfhost_sources import _REPO, capture_bundle, note_desc, start_child
 
 # --- generated default-profile rows (no fixture file: a formatter would drop a CR, and a repeated literal is built here) ---
 
@@ -510,3 +518,175 @@ def _note_elf(note: bytes, mark: int) -> bytes:
     blob[0x78:0x78 + len(note)] = note
     blob[-1] = mark
     return bytes(blob)
+
+
+# --- the native_opt speed gates (moved out of _selfhost_identity.py): instructions:u exact, cycles:u release ---
+SPEED_LOOPS = "examples/mindc_mind/testdata/native_lsra/SPEED.txt"
+SPEED_FLOOR = "examples/mindc_mind/testdata/native_lsra/SPEED_FLOOR.txt"
+_DIRECTIVE = "// mind: native_opt = full\n"
+
+
+def _perf_count(image: bytes, events: str = "instructions:u") -> tuple | None:
+    """(exit status, stdout, one count per event) of one image under perf stat; None when an event did not count
+    over 100.00 percent of the run (no perf program, no counter, multiplexed) or the run timed out."""
+    with tempfile.TemporaryDirectory() as td:
+        p = pathlib.Path(td) / "a"
+        p.write_bytes(image)
+        p.chmod(0o755)
+        try:
+            r = subprocess.run(["perf", "stat", "-x,", "-e", events, str(p)], stdin=subprocess.DEVNULL,
+                               capture_output=True, timeout=120)
+        except (subprocess.TimeoutExpired, OSError):
+            return None
+    got = {f[2].decode(): int(f[0]) for f in (ln.split(b",") for ln in r.stderr.splitlines())
+           if len(f) > 4 and f[0].isdigit() and f[4].startswith(b"100.00")}
+    want = events.split(",")
+    return (r.returncode, r.stdout, *(got[e] for e in want)) if all(e in got for e in want) else None
+
+
+def _image(compiler: str, std: bytes, text: str) -> bytes | None:
+    data = std + text.encode()
+    r = start_child([compiler], struct.pack("<qq", len(std), len(data)) + data, capture_output=True, timeout=600)
+    return r.stdout if r.returncode == 0 and r.stdout[:4] == b"\x7fELF" else None
+
+
+def _geomean(xs: list) -> float:
+    return math.exp(sum(math.log(x) for x in xs) / len(xs)) if xs else 0.0
+
+
+def speed_verdict(rows: list) -> tuple[list[str], list, float]:
+    """rows: (name, off, full) with off/full a _perf_count tuple. off None: the program is outside the lane (no row).
+    full a str with an off count: the Full build was refused or did not count, a RED row (never dropped)."""
+    bad = [f"{n}: {g}" for n, b, g in rows if b and isinstance(g, str)]
+    pairs = [(n, b, g) for n, b, g in rows if b and not isinstance(g, str)]
+    bad += [f"{n}: Off exit {b[0]}, Full exit {g[0]} (or stdout differs)" for n, b, g in pairs if b[:2] != g[:2]]
+    big = [(n, b[2] / g[2]) for n, b, g in pairs if b[:2] == g[:2] and b[2] >= 1_000_000 and g[2] > 0]
+    bad += [f"{n}: Off/Full instructions:u {r:.3f} < 0.990" for n, r in big if r < 0.99]
+    geo = _geomean([r for _, r in big])
+    if len(big) < 3:
+        bad.append(f"void: {len(big)} programs of >= 1M instructions measured, 3 needed")
+    elif geo < 1.0:
+        bad.append(f"geomean Off/Full {geo:.3f} < 1.000")
+    return bad, big, geo
+
+
+def cycles_verdict(rows: list, floor: float, committed: float) -> tuple[list[str], list, float]:
+    """rows: (name, off, full): cycles of the Off and the Full runs, or full a str (why there are none: red).
+    spread of a loop = the larger (max - min) / median of its two images. Red: a loop whose Full median is above
+    the Off median times (1 + spread); a geomean of median Off / median Full below floor; floor below committed."""
+    bad, ratios = [f"{n}: {full}" for n, _, full in rows if isinstance(full, str)], []
+    for n, off, full in (r for r in rows if not isinstance(r[2], str)):
+        mo, mf = statistics.median(off), statistics.median(full)
+        spread = max((max(s) - min(s)) / statistics.median(s) for s in (off, full))
+        ratios.append((n, mo / mf, spread))
+        if mf > mo * (1 + spread):
+            bad.append(f"{n}: Full median {mf:.0f} cycles:u is slower than Off {mo:.0f} beyond the spread {spread:.4f}")
+    geo = _geomean([r for _, r, _ in ratios])
+    if len(ratios) < 3:
+        bad.append(f"void: {len(ratios)} loops measured, 3 needed")
+    elif geo < floor:
+        bad.append(f"geomean Off/Full cycles:u {geo:.3f} < floor {floor:.3f}")
+    if floor < committed:
+        bad.append(f"floor {floor:.3f} is below the committed floor {committed:.3f} (ratchet: a floor only rises)")
+    return bad, ratios, geo
+
+
+def _speed_controls() -> list[str]:
+    """Planted rows each verdict must refuse, and clean sets it must pass; [] when every control holds."""
+    ok, off, fast = (0, b"", 2_000_000), [120.0, 121.0] * 5, [100.0, 101.0] * 5
+    checks = ((speed_verdict([("a", ok, ok)] * 3)[0] == [], "a clean instructions set is red"),
+              (speed_verdict([("a", ok, ok)] * 3 + [("r", ok, "FULL REFUSED")])[0] != [], "a refused Full row is not red"),
+              (cycles_verdict([("a", off, fast)] * 3, 1.1, 1.1)[0] == [], "a clean cycles set is red"),
+              (cycles_verdict([("a", off, fast)] * 3 + [("s", fast, off)], 1.0, 1.0)[0] != [], "a slow Full is not red"),
+              (cycles_verdict([("a", off, fast)] * 3, 1.0, 1.1)[0] != [], "a lowered floor is not red"),
+              (cycles_verdict([("a", off, fast)] * 3 + [("r", off, "FULL REFUSED")], 1.0, 1.0)[0] != [],
+               "a refused Full loop is not red"))
+    return [why for held, why in checks if not held]
+
+
+def _report(bad: list, controls: list) -> None:
+    print("  " + ("FAIL  speed controls: " + "; ".join(controls) if controls else "PASS  speed controls: 6 planted cases"))
+    for b in bad:
+        print("  FAIL  " + b)
+
+
+def speed_ratio(compiler: str, programs: list, jobs: int = 6) -> int:
+    """The instructions:u gate: one compiler builds each program Off and Full (the directive line); perf counts
+    instructions:u of both images. Red when a Full build is refused while Off builds, when an exit status or stdout
+    differs, when a program of >= 1M Off instructions runs Full with a ratio Off/Full below 0.99, when the geomean
+    of those ratios is below 1.0, or when fewer than 3 ran (void)."""
+    from concurrent.futures import ThreadPoolExecutor
+    std = capture_bundle(_REPO).std_prefix
+
+    def one(prog: tuple[str, str]) -> tuple:
+        src = prog[1][len(_DIRECTIVE):] if prog[1].startswith(_DIRECTIVE) else prog[1]
+        off = _image(compiler, std, src)
+        base = _perf_count(off) if off else None
+        full = _image(compiler, std, _DIRECTIVE + src) if base else None
+        return prog[0], base, (_perf_count(full) or "Full image gave no count") if full else "FULL REFUSED"
+
+    with ThreadPoolExecutor(jobs) as pool:
+        rows = list(pool.map(one, programs))
+    bad, big, geo = speed_verdict(rows)
+    for n, r in big:
+        print(f"  {'PASS' if r >= 0.99 else 'FAIL'}  RATIO {n} {r:.3f}")
+    _report(bad, controls := _speed_controls())
+    lo, hi = (min(r for _, r in big), max(r for _, r in big)) if big else (0.0, 0.0)
+    print(f"SPEED-GATE programs={len(programs)} measured={sum(1 for r in rows if r[1] and not isinstance(r[2], str))} "
+          f"off_outside_lane={sum(1 for r in rows if not r[1])} loops_1M={len(big)} min={lo:.3f} max={hi:.3f} "
+          f"geomean={geo:.3f} fail={len(bad) + len(controls)}")
+    return 1 if bad or controls else 0
+
+
+def _floor_of(text: str) -> float | None:
+    m = re.search(r"(?m)^floor (\d+\.\d{3})$", text)
+    return float(m.group(1)) if m else None
+
+
+def speed_floors() -> tuple[float | None, float | None]:
+    """(floor of the floor file in the tree, highest floor of every committed version of it); None: not readable."""
+    path = _REPO / SPEED_FLOOR
+    now = _floor_of(path.read_text()) if path.exists() else None
+    log = subprocess.run(["git", "log", "--format=%H", "--", SPEED_FLOOR], cwd=_REPO, capture_output=True, text=True)
+    if log.returncode != 0:
+        return now, None
+    shown = [subprocess.run(["git", "show", f"{h}:{SPEED_FLOOR}"], cwd=_REPO, capture_output=True, text=True).stdout
+             for h in log.stdout.split()]
+    return now, max((f for f in map(_floor_of, shown) if f is not None), default=0.0)
+
+
+def speed_cycles(compiler: str, cpu: int, programs: list) -> int:
+    """The cycles:u release gate (gate host): per loop of SPEED.txt the Off and the Full image run 5 rounds in the
+    palindrome order Off Full Full Off on ONE CPU (10 runs each); cycles_verdict against the floor file."""
+    std = capture_bundle(_REPO).std_prefix
+    images = [(n, _image(compiler, std, s), _image(compiler, std, _DIRECTIVE + s)) for n, s in programs]
+    cpu = min(os.sched_getaffinity(0)) if cpu < 0 else cpu
+    os.sched_setaffinity(0, {cpu})  # the images inherit the one CPU
+    rows = []
+    for n, off, full in images:
+        if off is None or full is None:
+            rows.append((n, [], "Off build refused" if off is None else "FULL REFUSED"))
+            continue
+        runs = {0: [], 1: []}
+        for _ in range(5):
+            for v in (0, 1, 1, 0):
+                runs[v].append(_perf_count(full if v else off, "cycles:u,instructions:u"))
+        if None in runs[0] + runs[1]:
+            rows.append((n, [], "a run did not count cycles:u over 100.00 percent of its time"))
+        elif len({r[:2] for r in runs[0] + runs[1]}) != 1:
+            rows.append((n, [], "exit status or stdout differs between runs or images"))
+        elif any(max(r[3] for r in runs[v]) - min(r[3] for r in runs[v]) > runs[v][0][3] // 10_000 for v in (0, 1)):
+            rows.append((n, [], "instructions:u of one image differ by more than 0.01 percent (a noisy run)"))
+        else:
+            rows.append((n, [r[2] for r in runs[0]], [r[2] for r in runs[1]]))
+    floor, committed = speed_floors()
+    bad, ratios, geo = cycles_verdict(rows, floor or 0.0, 0.0 if committed is None else committed)
+    bad += [f"floor file {SPEED_FLOOR}: no `floor N.NNN` line"] if floor is None else []
+    bad += ["the committed floors are not readable (git log)"] if committed is None else []
+    for n, r, s in ratios:
+        print(f"  {'PASS' if not any(b.startswith(n + ':') for b in bad) else 'FAIL'}  CYCLES {n} {r:.3f} spread={s:.4f}")
+    _report(bad, controls := _speed_controls())
+    print(f"CYCLES-GATE cpu={cpu} loops={len(programs)} measured={len(ratios)} geomean={geo:.3f} "
+          f"spread_max={max((s for *_, s in ratios), default=0.0):.4f} floor={floor} committed={committed} "
+          f"fail={len(bad) + len(controls)}")
+    return 1 if bad or controls else 0
