@@ -14,7 +14,12 @@
 // span and operator, with the same callee and argument count for a call node.
 // A violation writes `opt.inline.binding` to fd 2 and the function compiles
 // to a body of one unsupported statement, which both native lowering paths
-// refuse (0 bytes, the driver exits 3). Off never reaches this part.
+// refuse (0 bytes, the driver exits 3). A second leg judges each argument of
+// the call again with its own table: a substituted argument moves to where
+// its parameter is used, so it must have no effect. Only integer literals,
+// names, parentheses, binops and a one-argument load whose callee spells
+// __mind_load_i64 pass; any other node writes `opt.inline.arg_effect`.
+// Off never reaches this part.
 // PART RULE: intrinsics and other parts only.
 
 import nb_opt_licm_facts;
@@ -102,6 +107,10 @@ pub fn nbic_args(buf: i64, ea: i64, ra: i64, m: i64, j: i64, params: i64, n: i64
 // and marks the ctx cell word 4 on a violation. Returns r.
 pub fn nbic_check(cx: i64, f: i64, c: i64, e: i64, r: i64) -> i64 {
     let buf: i64 = __mind_load_i64(cx);
+    if nbic_pure_args(buf, nbl_f(c, 4), nbl_f(c, 6), 0) == 0 {
+        __mind_store_i64(cx + 32, 2);
+        return r;
+    }
     if nbic_same(buf, e, r, nbl_f(f, 4), nbl_f(f, 6) / 2, nbl_f(c, 4), nbl_f(c, 6)) == 1 {
         return r;
     }
@@ -109,14 +118,77 @@ pub fn nbic_check(cx: i64, f: i64, c: i64, e: i64, r: i64) -> i64 {
     r
 }
 
-// The refused body of fn body `body`: writes opt.inline.binding to fd 2 and
-// returns a block of one statement of kind 26, which no lowering accepts.
-pub fn nbic_refused(body: i64) -> i64 {
+// 1 iff the arguments [j, m) of a call have no effect (the table above).
+pub fn nbic_pure_args(buf: i64, args: i64, m: i64, j: i64) -> i64 {
+    if j >= m {
+        return 1;
+    }
+    if nbic_pure(buf, __mind_load_i64(args + j * 8)) == 0 {
+        return 0;
+    }
+    nbic_pure_args(buf, args, m, j + 1)
+}
+
+pub fn nbic_pure(buf: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == 1 {
+        return 1;
+    }
+    if k == 2 {
+        return 1;
+    }
+    if k == 12 {
+        return nbic_pure(buf, nbl_f(e, 3));
+    }
+    if k == 3 {
+        if nbic_pure(buf, nbl_f(e, 3)) == 0 {
+            return 0;
+        }
+        return nbic_pure(buf, nbl_f(e, 4));
+    }
+    if k != 4 {
+        return 0;
+    }
+    if nbl_f(e, 6) != 1 {
+        return 0;
+    }
+    let callee: i64 = nbl_f(e, 3);
+    if nbl_f(callee, 2) - nbl_f(callee, 1) != 15 {
+        return 0;
+    }
+    if __mind_load_i64(buf + nbl_f(callee, 1)) != 7809070704261685087 {
+        return 0;
+    }
+    if __mind_load_i64(buf + nbl_f(callee, 1) + 7) != 3762310397141544812 {
+        return 0;
+    }
+    nbic_pure(buf, __mind_load_i64(nbl_f(e, 4)))
+}
+
+// The refused body of fn body `body`: writes opt.inline.binding (why 1) or
+// opt.inline.arg_effect (why 2) to fd 2 and returns a block of one statement
+// of kind 26, which no lowering accepts.
+pub fn nbic_refused(body: i64, why: i64) -> i64 {
+    if why == 2 {
+        let a: i64 = __mind_alloc(24);
+        __mind_store_i64(a, 7596568069497188463);
+        __mind_store_i64(a + 8, 7304670861572597102);
+        __mind_store_i64(a + 16, 11495000073830);
+        let _a: i64 = __mind_write(2, a, 22, 0 - 1);
+        return nbic_bad_body(body);
+    }
     let m: i64 = __mind_alloc(24);
     __mind_store_i64(m, 7596568069497188463);
     __mind_store_i64(m + 8, 7594316270551328110);
     __mind_store_i64(m + 16, 681838);
     let _w: i64 = __mind_write(2, m, 19, 0 - 1);
+    nbic_bad_body(body)
+}
+
+pub fn nbic_bad_body(body: i64) -> i64 {
     let bad: i64 = nblc_zeroed();
     __mind_store_i64(bad, 26);
     __mind_store_i64(bad + 8, nbl_f(body, 1));

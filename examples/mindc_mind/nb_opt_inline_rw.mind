@@ -312,7 +312,7 @@ pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) ->
     __mind_store_i64(cx + 32, 0);
     let nb: i64 = nbi_blk(cx, body);
     if nbi_cx(cx, 4) != 0 {
-        return nbic_refused(body);
+        return nbic_refused(body, nbi_cx(cx, 4));
     }
     if nbi_cx(cx, 3) != 0 {
         return nbl_fn_body(buf, node, flags);

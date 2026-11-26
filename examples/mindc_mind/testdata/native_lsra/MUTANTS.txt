@@ -9,6 +9,9 @@
 # A `planted` row has a key that no pass prints: the self-test is red unless the key check judges that row bad.
 # f64_admit: the call class admits a call of a user fn with an f64 result; the type leg of the homes checker
 # refuses the homed f64 value (opt.lsra.value_type). planted_wrong_key: the same change with a wrong key.
+# narrow_admit: the statement rule admits a narrow let; the slot leg refuses the homed init value that the
+# narrow copy reads from its slot (opt.lsra.call_clobber). arg_call_admit: the argument rule of the inliner
+# takes any one-argument call for a load; the effect leg of the inliner check refuses it (opt.inline.arg_effect).
 # A row with a `with` key is minted on top of that other row (its change first, then this one).
 # k87_admit, k88_admit, extern_admit: the call class admits a call to a kind-87 or kind-88 group kernel or to a
 # declared extern (nb_lsra_hit takes it for a user fn) for the register homes. Such a call reads its operands from frame slots, which a home leaves stale;
@@ -51,6 +54,12 @@
     {"id": "planted_wrong_key", "planted": True, "file": "nb_opt_lsra.mind", "family": "nopt_full",
      "old": "            if retf == 1 {\n                return nbr_why_f64();\n            }\n", "new": "",
      "red": ["f64_carry_full"], "stderr": "opt.lsra.no_such_key", "green": ["f64_carry_off"]},
+    {"id": "narrow_admit", "file": "main.mind", "family": "nopt_full",
+     "old": "            if nb_width_of_ann(buf, tl) < 64 {\n                return nbr_why_shape();\n            }\n        }\n        return nb_lsra_expr_why(buf, frt, ast_child2(node));\n", "new": "        }\n        return nb_lsra_expr_why(buf, frt, ast_child2(node));\n",
+     "red": ["narrow_let_full"], "stderr": "opt.lsra.call_clobber", "green": ["narrow_let_off", "f64_carry_full"]},
+    {"id": "arg_call_admit", "file": "nb_opt_inline_sub.mind", "family": "inline",
+     "old": "    if nbi_is_load(buf, nbl_f(e, 3)) == 0 {\n        return 0;\n    }\n    if nbl_f(e, 6) != 1 {\n        return 0;\n    }\n    nbi_arg_ok(buf, __mind_load_i64(nbl_f(e, 4)))\n", "new": "    if nbl_f(e, 6) != 1 {\n        return 0;\n    }\n    nbi_arg_ok(buf, __mind_load_i64(nbl_f(e, 4)))\n",
+     "red": ["inline_arg_order_full"], "stderr": "opt.inline.arg_effect", "green": ["inline_arg_order_off", "inline_bind3_full"]},
     {"id": "licm_load_hoist", "file": "nb_opt_licm_facts.mind", "family": "nopt_full",
      "old": "pub fn nbl_pure(e: i64) -> i64 {\n    if e == 0 {\n        return 0;\n    }\n    let k: i64 = nbl_f(e, 0);\n",
      "new": "pub fn nbl_pure(e: i64) -> i64 {\n    if e == 0 {\n        return 0;\n    }\n    let k: i64 = nbl_f(e, 0);\n    if k == 4 {\n        return 1;\n    }\n",

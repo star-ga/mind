@@ -112,6 +112,17 @@
      "fixture": "testdata/native_lsra/nopt_f64_carry_full.mind"},
     {"id": "f64_carry_off", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 38,
      "fixture": "testdata/native_lsra/nopt_f64_carry_off.mind"},
+    # narrow_let: a narrow let copies its init slot outside the seam (the narrow_admit mutant of MUTANTS.txt).
+    {"id": "narrow_let_full", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 83,
+     "fixture": "testdata/native_lsra/nopt_narrow_let_full.mind"},
+    {"id": "narrow_let_off", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 83,
+     "fixture": "testdata/native_lsra/nopt_narrow_let_off.mind"},
+    # inline_arg_order: an argument with an effect (bump stores) is never substituted; the arg_call_admit
+    # mutant of MUTANTS.txt substitutes it, which moves the store before the load of argument 0.
+    {"id": "inline_arg_order_full", "family": "inline", "pending_seed": True, "direct_feed": True, "expect_exit": 41,
+     "fixture": "// mind: native_opt = full\nfn sub2(a: i64, b: i64) -> i64 {\n    b - a\n}\nfn bump(c: i64) -> i64 {\n    __mind_store_i64(c, __mind_load_i64(c) + 1);\n    __mind_load_i64(c)\n}\nfn main() -> i64 {\n    let c: i64 = __mind_alloc(8);\n    __mind_store_i64(c, 5);\n    let r: i64 = sub2(__mind_load_i64(c), bump(c));\n    r + 40\n}\n"},
+    {"id": "inline_arg_order_off", "family": "inline", "direct_feed": True, "expect_exit": 41,
+     "fixture": "fn sub2(a: i64, b: i64) -> i64 {\n    b - a\n}\nfn bump(c: i64) -> i64 {\n    __mind_store_i64(c, __mind_load_i64(c) + 1);\n    __mind_load_i64(c)\n}\nfn main() -> i64 {\n    let c: i64 = __mind_alloc(8);\n    __mind_store_i64(c, 5);\n    let r: i64 = sub2(__mind_load_i64(c), bump(c));\n    r + 40\n}\n"},
     # licm_neg: negative control of the loop-invariant pass (a load after a store in the loop, a let that reads the
     # counter): same exit in both images. The licm_load_hoist mutant of MUTANTS.txt must turn the Full row red.
     {"id": "licm_neg_full", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 155,

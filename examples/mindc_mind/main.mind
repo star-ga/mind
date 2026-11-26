@@ -43688,7 +43688,7 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         let declw: i64 = nb_width_of_ann(buf, ast_child1(node));
         if declw < 64 {
             let wid: i64 = s1.next_id;
-            let cw1: String = nb_load_rax(s1.code, nb_slot_disp(s1.last_id));
+            let cw1: String = nb_load_rax(nbr_slot_copy_at(__mind_load_i64(lcell + 96), s1.code, s1.last_id, wid), nb_slot_disp(s1.last_id));
             let cw2: String = nb_wrap_rax_w(cw1, declw);
             let cw3: String = nb_store_rax(cw2, nb_slot_disp(wid));
             let _bw: i64 = nb_lets_bind(lets, lcell, ast_span_lo(name_leaf), ast_span_hi(name_leaf), wid, nb_let_descriptor(init, ast_child1(node), buf, srt, __mind_load_i64(lcell + 16), lets, lcell), declw);

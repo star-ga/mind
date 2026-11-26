@@ -207,7 +207,8 @@ pub fn nbr_call_class(kind: i64, hit: i64, retf: i64) -> i64 {
 // The record pass logs each call it lowers: kind 4 at the call position with
 // the value word -1000 - k (k: the intrinsic site kind 0..99, -1 a user fn,
 // -2 a user extern or a foreign site, -3 an inline builtin or BLAS loop, -4
-// the result write of a user fn with a non-integer result, no operands),
+// the result write of a user fn with a non-integer result, no operands; -5 the
+// slot copy of a narrow let, nbr_slot_copy_at),
 // then kind 5 for each operand and for the result. Only the re-check reads
 // them (with its own table); the scan skips them. No log on any other plan.
 pub fn nbr_note_site(plan: i64, pos: i64, k: i64, ids: i64, n: i64, dst: i64) -> i64 {
@@ -224,6 +225,18 @@ pub fn nbr_note_ops(plan: i64, pos: i64, ids: i64, n: i64, i: i64) -> i64 {
     }
     let _o: i64 = nbr_log(plan, pos, __mind_load_i64(ids + i * 8), nbr_ev_operand());
     nbr_note_ops(plan, pos, ids, n, i + 1)
+}
+// The narrow let of the lowering copies the slot of its init value to its own
+// slot (load, wrap, store) outside the seam: the record pass logs that copy as
+// a kind -5 site with the two values. Returns `code`.
+pub fn nbr_slot_copy_at(plan: i64, code: String, src: i64, dst: i64) -> String {
+    if nbr_recording(plan) == 0 {
+        return code;
+    }
+    let _c: i64 = nbr_log(plan, string_len(code), 0 - 995, nbr_ev_call());
+    let _s: i64 = nbr_log(plan, string_len(code), src, nbr_ev_operand());
+    let _d: i64 = nbr_log(plan, string_len(code), dst, nbr_ev_operand());
+    code
 }
 // The code form of nbr_note_site for a lowering that emits from `code`.
 pub fn nbr_site_at(plan: i64, code: String, k: i64, ids: i64, n: i64, dst: i64) -> String {
