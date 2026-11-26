@@ -12,6 +12,8 @@
 # narrow_admit: the statement rule admits a narrow let; the slot leg refuses the homed init value that the
 # narrow copy reads from its slot (opt.lsra.call_clobber). arg_call_admit: the argument rule of the inliner
 # takes any one-argument call for a load; the effect leg of the inliner check refuses it (opt.inline.arg_effect).
+# shape_admit (the expression rule admits every node kind) and leaf_shape_admit (the callee rule inlines a leaf
+# of any shape at any position) are caught by a row value, which their `value` key pins.
 # A row with a `with` key is minted on top of that other row (its change first, then this one).
 # k87_admit, k88_admit, extern_admit: the call class admits a call to a kind-87 or kind-88 group kernel or to a
 # declared extern (nb_lsra_hit takes it for a user fn) for the register homes. Such a call reads its operands from frame slots, which a home leaves stale;
@@ -60,6 +62,13 @@
     {"id": "arg_call_admit", "file": "nb_opt_inline_sub.mind", "family": "inline",
      "old": "    if nbi_is_load(buf, nbl_f(e, 3)) == 0 {\n        return 0;\n    }\n    if nbl_f(e, 6) != 1 {\n        return 0;\n    }\n    nbi_arg_ok(buf, __mind_load_i64(nbl_f(e, 4)))\n", "new": "    if nbl_f(e, 6) != 1 {\n        return 0;\n    }\n    nbi_arg_ok(buf, __mind_load_i64(nbl_f(e, 4)))\n",
      "red": ["inline_arg_order_full"], "stderr": "opt.inline.arg_effect", "green": ["inline_arg_order_off", "inline_bind3_full"]},
+    {"id": "shape_admit", "file": "main.mind", "family": "lsra",
+     "old": "        return nbr_why_join(nb_lsra_call_why(buf, frt, ast_child0(node)), nb_lsra_args_why(buf, frt, ast_child1(node), ast_aux(node), 0));\n    }\n    nbr_why_shape()\n",
+     "new": "        return nbr_why_join(nb_lsra_call_why(buf, frt, ast_child0(node)), nb_lsra_args_why(buf, frt, ast_child1(node), ast_aux(node), 0));\n    }\n    0\n",
+     "red": ["lsra_scope_full"], "value": "direct: exit=17", "green": ["lsra_scope_off", "lsra_loops_off"]},
+    {"id": "leaf_shape_admit", "file": "nb_opt_inline_sub.mind", "family": "inline",
+     "old": "    if (bit & want) == 0 {\n        return 0;\n    }\n", "new": "",
+     "red": ["inline_store_value_full"], "value": "direct: exit=11", "green": ["inline_store_value_off", "inline_bind3_full"]},
     {"id": "licm_load_hoist", "file": "nb_opt_licm_facts.mind", "family": "nopt_full",
      "old": "pub fn nbl_pure(e: i64) -> i64 {\n    if e == 0 {\n        return 0;\n    }\n    let k: i64 = nbl_f(e, 0);\n",
      "new": "pub fn nbl_pure(e: i64) -> i64 {\n    if e == 0 {\n        return 0;\n    }\n    let k: i64 = nbl_f(e, 0);\n    if k == 4 {\n        return 1;\n    }\n",
