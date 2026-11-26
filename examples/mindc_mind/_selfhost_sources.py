@@ -689,7 +689,10 @@ def mutant_selftest(runner: str, compiler: str | None, repo: pathlib.Path = _REP
             want = [("base", base, r, "PASS") for r in row["red"]] + [("mutant", mut, r, "FAIL") for r in row["red"]]
             want += [("mutant", mut, r, "PASS") for r in row["green"]]
             bad = [f"{who} {r}={got.get(r, ('missing',))[0]}" for who, got, r, w in want if got.get(r, ("missing",))[0] != w]
-            bad += [f"mutant {r}: no {row['stderr']!r} in its line" for r in row["red"] if row.get("stderr", "") not in mut.get(r, ("", ""))[1]]
+            keyed = [f"mutant {r}: no {k!r} in its line" for k in (row.get("stderr", ""), row.get("value", "")) for r in row["red"]
+                     if k not in mut.get(r, ("", ""))[1]]
+            bad += keyed  # a `planted` row has a wrong key: only the key check may judge it, and it must
+            bad = ([] if keyed and len(bad) == len(keyed) else bad + ["planted key not caught"]) if row.get("planted") else bad
             ran, fail = ran + 1, fail + bool(bad)
             caught = "; ".join(f"{r}: {mut[r][1][:160]}" for r in row["red"] if r in mut) or mint.stderr[-200:]
             print(f"  {'FAIL' if bad else 'PASS'}  mutant {row['id']} [{row['family']}]: {'; '.join(bad) or 'caught'} :: {caught}")

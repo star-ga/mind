@@ -12,10 +12,11 @@
 // never pinned, holds a register code 0..4, and shares its register with no
 // homed value whose range meets its own. 1 = legal; 0 makes the pass refuse
 // the compile by name (opt.lsra.interference); -1 is a refusal of the call
-// leg (opt.lsra.call_clobber, below).
+// leg (opt.lsra.call_clobber, below); -2 of the type leg (opt.lsra.value_type).
 //
 // Plan cell words read here: +8 n_params, +16 value bound, +24 log (position,
-// value, kind), +32 log length, +48 regions (kind, start, end), +56 count.
+// value, kind), +32 log length, +48 regions (kind, start, end), +56 count,
+// +112 the dtype table of the record pass (main.mind lcell +8; 0 = none).
 // Log kinds (nb_opt_lsra.mind nbr_ev_*): 1 def, 2 use, 3 pin, 4 call, 5 operand.
 
 pub fn nbrc_verify(lc: i64, regs: i64) -> i64 {
@@ -30,6 +31,9 @@ pub fn nbrc_verify(lc: i64, regs: i64) -> i64 {
     }
     if nbrc_codes(lc, regs, lo, ns, 0) == 0 {
         return 0;
+    }
+    if nbrc_types(__mind_load_i64(lc + 112), regs, ns, 0) == 0 {
+        return 0 - 2;
     }
     let _c: i64 = nbrc_close(lc, regs, lo, hi, ns);
     if nbrc_calls(lc, regs, lo, hi, ns, 0, 999) == 0 {
@@ -113,6 +117,29 @@ pub fn nbrc_codes(lc: i64, regs: i64, lo: i64, ns: i64, id: i64) -> i64 {
         }
     }
     nbrc_codes(lc, regs, lo, ns, id + 1)
+}
+
+// The type leg: a home is a general register, so every homed value must be
+// an integer. The record pass tags each value of a non-integer type in its
+// dtype table t ([n][overflow] before t, one word per value, 0 = INT; a
+// float param, literal, let, operation and call result are tagged there).
+// 1 iff no homed value has a word other than 0; a value past n fails.
+pub fn nbrc_types(t: i64, regs: i64, ns: i64, id: i64) -> i64 {
+    if t == 0 {
+        return 1;
+    }
+    if id >= ns {
+        return 1;
+    }
+    if nbrc_homed(regs, ns, id) == 1 {
+        if id >= __mind_load_i64(t - 16) {
+            return 0;
+        }
+        if __mind_load_i64(t + id * 8) != 0 {
+            return 0;
+        }
+    }
+    nbrc_types(t, regs, ns, id + 1)
 }
 
 // Widen to a fixpoint: rounds over all regions until one changes nothing.
@@ -211,7 +238,8 @@ pub fn nbrc_row(regs: i64, lo: i64, hi: i64, ns: i64, a: i64, b: i64) -> i64 {
 // ---- the call leg (opt.lsra.call_clobber) ----
 // The record pass logs each call: kind 4 at the call position with the value
 // word -1000 - k (the call kind k), then kind 5 for each operand and for the
-// result. For each call this leg asks its own table, written from the ABI facts
+// result (the last kind 5 of the run). For each call this leg asks its own
+// table, written from the ABI facts
 // of each emitter and never from the call class of the allocator: which homes
 // the call destroys, and whether the call reads its operands and writes its
 // result through frame slots. The plan is bad when a homed value is live across
@@ -231,7 +259,7 @@ pub fn nbrc_calls(lc: i64, regs: i64, lo: i64, hi: i64, ns: i64, i: i64, k: i64)
         return nbrc_calls(lc, regs, lo, hi, ns, i + 1, kk);
     }
     if ev == 5 {
-        if nbrc_slot_kind(k) * nbrc_homed(regs, ns, __mind_load_i64(e + 8)) == 1 {
+        if nbrc_bit(nbrc_slot_kind(k), nbrc_last5(lc, i + 1)) * nbrc_homed(regs, ns, __mind_load_i64(e + 8)) == 1 {
             return 0;
         }
     }
@@ -244,6 +272,8 @@ pub fn nbrc_calls(lc: i64, regs: i64, lo: i64, hi: i64, ns: i64, i: i64, k: i64)
 //      homes it uses (nb_opt_regs.mind).
 //   -2 a user extern or a foreign site: the C ABI keeps rbx and r12..r15, and
 //      the call tail moves only r11 and rsp (main.mind nbx_tail_simple).
+//   -4 the result write of a user fn with a non-integer result (movsd to
+//      the result slot): no register moves.
 //   87, 88 the group kernels: nbg_prologue pushes rbx, r12, r14, r15 and the
 //      exit pops them (nb_group_sum_enc.mind); r13 is pushed where it is used.
 //   every other kind: no fact here, so the call destroys every home.
@@ -252,6 +282,9 @@ pub fn nbrc_clobbers(k: i64) -> i64 {
         return 0;
     }
     if k == 0 - 2 {
+        return 0;
+    }
+    if k == 0 - 4 {
         return 0;
     }
     if k == 87 {
@@ -263,13 +296,30 @@ pub fn nbrc_clobbers(k: i64) -> i64 {
     31
 }
 
-// 1 iff a call of kind k reads its operands from frame slots or writes its
-// result to a frame slot. Only a user fn call goes through the register seam
+// Which values of a call of kind k go through frame slots: bit 0 its operands,
+// bit 1 its result. Only a user fn call goes through the register seam
 // (main.mind nb_lsra_arg and nb_val_store_rax); an intrinsic or kernel reads
 // its ids slots, and the extern tail loads each operand from its slot
-// (nbx_load_arg) and stores rax to the result slot.
+// (nbx_load_arg) and stores rax to the result slot. A user fn with a
+// non-integer result (-4) takes its operands through the seam and writes its
+// result from xmm0 to the result slot (main.mind nb_fp_movsd_store_xmm0).
 pub fn nbrc_slot_kind(k: i64) -> i64 {
     if k == 0 - 1 {
+        return 0;
+    }
+    if k == 0 - 4 {
+        return 2;
+    }
+    3
+}
+
+// 1 iff entry j is past the log or is no operand event: the operand event
+// before it is the result of its call.
+pub fn nbrc_last5(lc: i64, j: i64) -> i64 {
+    if j >= __mind_load_i64(lc + 32) {
+        return 1;
+    }
+    if __mind_load_i64(__mind_load_i64(lc + 24) + j * 24 + 16) == 5 {
         return 0;
     }
     1

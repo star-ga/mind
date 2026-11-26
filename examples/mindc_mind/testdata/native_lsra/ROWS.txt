@@ -107,6 +107,11 @@
      "fixture": "testdata/native_lsra/nopt_extern_direct_full.mind"},
     {"id": "extern_direct_off", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 101,
      "fixture": "testdata/native_lsra/nopt_extern_direct_off.mind"},
+    # f64_carry: a loop-carried f64 value updated by calls with an f64 result (the f64_admit mutant of MUTANTS.txt).
+    {"id": "f64_carry_full", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 38,
+     "fixture": "testdata/native_lsra/nopt_f64_carry_full.mind"},
+    {"id": "f64_carry_off", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 38,
+     "fixture": "testdata/native_lsra/nopt_f64_carry_off.mind"},
     # licm_neg: negative control of the loop-invariant pass (a load after a store in the loop, a let that reads the
     # counter): same exit in both images. The licm_load_hoist mutant of MUTANTS.txt must turn the Full row red.
     {"id": "licm_neg_full", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 155,

@@ -39417,7 +39417,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         let callee_dt: i64 = frt_lookup_dtype(__mind_load_i64(lcell + 16), buf, ast_span_lo(callee), ast_span_hi(callee));
         if callee_dt == nb_dtype_float() {
             let c_fres: String = nb_fp_movsd_store_xmm0(c_clean, nb_slot_disp(id));
-            let _tg: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), id, nb_dtype_float());
+            let _tg: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), id, nb_dtype_float()) + nbr_note_site(__mind_load_i64(lcell + 96), string_len(c_fres), 0 - 4, ids, 0, id);
             return NbState { code: c_fres, next_id: id + 1, last_id: id, ncalls: nc };
         }
         // Spill rax into the call's home (the slot, when the plan does not home it).

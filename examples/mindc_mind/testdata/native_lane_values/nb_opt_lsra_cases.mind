@@ -233,7 +233,57 @@ fn lsc_checks() -> i64 {
     if c34 != 0 {
         return c34;
     }
-    lsc_case(1 - lsc_verify(0 - 1, 0 - 1, 1, nbr_ev_pin()), 35)
+    let c35: i64 = lsc_case(1 - lsc_verify(0 - 1, 0 - 1, 1, nbr_ev_pin()), 35);
+    if c35 != 0 {
+        return c35;
+    }
+    lsc_types_checks()
+}
+
+// The type leg: a homed value that the dtype table of the record pass tags
+// FLOAT is refused (-2); an INT tag passes. The slot leg: the result note of
+// a user fn with a non-integer result (kind -4) writes a frame slot, so a homed
+// result is refused (-1) and a homed operand passes; a user fn result (-1) passes.
+fn lsc_typed(dt: i64) -> i64 {
+    let lc: i64 = nbr_new(0, 4);
+    let _d0: i64 = nbr_log(lc, 5, 0, nbr_ev_def());
+    let _u0: i64 = nbr_log(lc, 20, 0, nbr_ev_use());
+    let t: i64 = nb_dtype_table_new(8);
+    let _s: i64 = nb_dtype_set(t, 0, dt);
+    __mind_store_i64(lc + 112, t);
+    let regs: i64 = nbr_fill(__mind_alloc(40), 4, 0 - 1);
+    __mind_store_i64(regs, 0);
+    nbrc_verify(lc, regs)
+}
+fn lsc_resnote(k: i64, dst: i64) -> i64 {
+    let lc: i64 = nbr_new(0, 4);
+    let _d0: i64 = nbr_log(lc, 5, 0, nbr_ev_def());
+    let ids: i64 = __mind_alloc(8);
+    __mind_store_i64(ids, 0);
+    let _n: i64 = nbr_note_site(lc, 10, k, ids, dst, dst);
+    let _u0: i64 = nbr_log(lc, 20, 0, nbr_ev_use());
+    let regs: i64 = nbr_fill(__mind_alloc(40), 4, 0 - 1);
+    __mind_store_i64(regs, 0);
+    nbrc_verify(lc, regs)
+}
+fn lsc_types_checks() -> i64 {
+    let c36: i64 = lsc_case(lsc_typed(1) + 2, 36);
+    if c36 != 0 {
+        return c36;
+    }
+    let c37: i64 = lsc_case(1 - lsc_typed(0), 37);
+    if c37 != 0 {
+        return c37;
+    }
+    let c38: i64 = lsc_case(lsc_resnote(0 - 4, 0) + 1, 38);
+    if c38 != 0 {
+        return c38;
+    }
+    let c39: i64 = lsc_case(1 - lsc_resnote(0 - 4, 1), 39);
+    if c39 != 0 {
+        return c39;
+    }
+    lsc_case(1 - lsc_resnote(0 - 1, 0), 40)
 }
 
 // The seam: no plan, a DTK plan, a record cell; a left-open region declines.

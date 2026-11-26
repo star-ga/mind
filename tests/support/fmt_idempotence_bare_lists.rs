@@ -509,4 +509,6 @@ pub const BARE_LEGACY_PARSE_SKIPS: &[&str] = &[
     "examples/mindc_mind/testdata/native_lsra/nopt_licm_ctl_off.mind",
     "examples/mindc_mind/testdata/native_lsra/nopt_licm_neg_full.mind",
     "examples/mindc_mind/testdata/native_lsra/nopt_licm_neg_off.mind",
+    "examples/mindc_mind/testdata/native_lsra/nopt_f64_carry_full.mind",
+    "examples/mindc_mind/testdata/native_lsra/nopt_f64_carry_off.mind",
 ];

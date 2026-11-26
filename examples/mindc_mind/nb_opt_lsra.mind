@@ -160,10 +160,11 @@ pub fn nbr_reg_of(lc: i64, id: i64) -> i64 {
 // value, kind), +32 log length, +40 log cap, +48 regions (kind, start, end; end
 // -1 while open), +56 count, +64 close order, +72 count, +80 decline reason,
 // +88 per-value register code (-1 = frame slot), +96 used-register mask,
-// +104 1 when the record pass saw a user call (slice 2 alignment) ----
+// +104 1 when the record pass saw a user call (slice 2 alignment), +112 the
+// dtype table of the record pass (nbr_admit; 0 before), for the re-check ----
 pub fn nbr_new(n_params: i64, nslots: i64) -> i64 {
     let cap: i64 = 256 + nslots * 16;
-    let lc: i64 = __mind_alloc(112);
+    let lc: i64 = __mind_alloc(120);
     __mind_store_i64(lc, nbr_tag_record());
     __mind_store_i64(lc + 8, n_params);
     __mind_store_i64(lc + 16, nslots);
@@ -178,6 +179,7 @@ pub fn nbr_new(n_params: i64, nslots: i64) -> i64 {
     __mind_store_i64(lc + 88, 0);
     __mind_store_i64(lc + 96, 0);
     __mind_store_i64(lc + 104, 0);
+    __mind_store_i64(lc + 112, 0);
     lc
 }
 // Slice 2 admission of one call. `hit` 1 = the callee is a known user fn,
@@ -204,7 +206,8 @@ pub fn nbr_call_class(kind: i64, hit: i64, retf: i64) -> i64 {
 }
 // The record pass logs each call it lowers: kind 4 at the call position with
 // the value word -1000 - k (k: the intrinsic site kind 0..99, -1 a user fn,
-// -2 a user extern or a foreign site, -3 an inline builtin or BLAS loop),
+// -2 a user extern or a foreign site, -3 an inline builtin or BLAS loop, -4
+// the result write of a user fn with a non-integer result, no operands),
 // then kind 5 for each operand and for the result. Only the re-check reads
 // them (with its own table); the scan skips them. No log on any other plan.
 pub fn nbr_note_site(plan: i64, pos: i64, k: i64, ids: i64, n: i64, dst: i64) -> i64 {
@@ -419,6 +422,9 @@ pub fn nbr_admit(plan: i64, lcell: i64) -> i64 {
         __mind_store_i64(lcell + 80, 1);
         return 0;
     }
+    if __mind_load_i64(plan) == nbr_tag_record() {
+        __mind_store_i64(plan + 112, __mind_load_i64(lcell + 8))
+    }
     plan
 }
 // 1 iff the function's verdict refused the compile (FnDef +56).
@@ -428,8 +434,12 @@ pub fn nbr_refused(node: i64) -> i64 {
     }
     0
 }
-// The key of a re-check refusal: -1 the call leg, else the interference leg.
+// The key of a re-check refusal: -2 the type leg, -1 the call leg, else the
+// interference leg.
 pub fn nbr_report_check(ok: i64) -> i64 {
+    if ok == 0 - 2 {
+        return nbr_report_value_type();
+    }
     if ok < 0 {
         return nbr_report_call_clobber();
     }
@@ -448,6 +458,13 @@ pub fn nbr_report_interference() -> i64 {
     __mind_store_i64(m + 8, 7306653225525864750);
     __mind_store_i64(m + 16, 11430576153970);
     __mind_write(2, m, 22, 0 - 1)
+}
+pub fn nbr_report_value_type() -> i64 {
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 7021801677497069679);
+    __mind_store_i64(m + 8, 8385532586191058478);
+    __mind_store_i64(m + 16, 174420089);
+    __mind_write(2, m, 20, 0 - 1)
 }
 pub fn nbr_report_order() -> i64 {
     let m: i64 = __mind_alloc(16);

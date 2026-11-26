@@ -4,7 +4,11 @@
 # once in `file` and once in the minted source, else the mint refuses). The tree and the seeds stay
 # unchanged. The self-test is red unless every `red` row FAILs under the mutant and PASSes under the
 # unchanged compiler, and every `green` row PASSes under the mutant (a broken mint is no catch);
-# with a `stderr` key, the FAIL line of each red row must hold that text (the refusal key of the pass).
+# with a `stderr` key, the FAIL line of each red row must hold that text (the refusal key of the pass); with a
+# `value` key it must hold that value text (a checker mutant: no checker refuses, a row value is the detector).
+# A `planted` row has a key that no pass prints: the self-test is red unless the key check judges that row bad.
+# f64_admit: the call class admits a call of a user fn with an f64 result; the type leg of the homes checker
+# refuses the homed f64 value (opt.lsra.value_type). planted_wrong_key: the same change with a wrong key.
 # A row with a `with` key is minted on top of that other row (its change first, then this one).
 # k87_admit, k88_admit, extern_admit: the call class admits a call to a kind-87 or kind-88 group kernel or to a
 # declared extern (nb_lsra_hit takes it for a user fn) for the register homes. Such a call reads its operands from frame slots, which a home leaves stale;
@@ -34,12 +38,19 @@
     {"id": "k87_seam_table", "with": "k87_admit", "file": "nb_opt_lsra_check.mind", "family": "nopt_full",
      "old": "pub fn nbrc_slot_kind(k: i64) -> i64 {\n    if k == 0 - 1 {\n",
      "new": "pub fn nbrc_slot_kind(k: i64) -> i64 {\n    if k == 87 {\n        return 0;\n    }\n    if k == 0 - 1 {\n",
-     "red": ["group_k87_full"], "green": ["group_k88_direct_full", "licm_ctl_full"]},
+     "red": ["group_k87_full"], "value": "direct: exit=222", "green": ["group_k88_direct_full", "licm_ctl_full"]},
     {"id": "user_kills_rbx", "file": "nb_opt_lsra_check.mind", "family": "nopt_full",
      "old": "pub fn nbrc_clobbers(k: i64) -> i64 {\n    if k == 0 - 1 {\n        return 0;\n",
      "new": "pub fn nbrc_clobbers(k: i64) -> i64 {\n    if k == 0 - 1 {\n        return 1;\n",
      "red": ["group_k87_full", "group_k88_full", "group_k89_full", "extern_call_full"], "stderr": "opt.lsra.call_clobber",
      "green": ["licm_neg_off", "group_k87_off"]},
+    {"id": "f64_admit", "file": "nb_opt_lsra.mind", "family": "nopt_full",
+     "old": "            if retf == 1 {\n                return nbr_why_f64();\n            }\n", "new": "",
+     "red": ["f64_carry_full"], "stderr": "opt.lsra.value_type",
+     "green": ["f64_carry_off", "extern_direct_full", "licm_ctl_full"]},
+    {"id": "planted_wrong_key", "planted": True, "file": "nb_opt_lsra.mind", "family": "nopt_full",
+     "old": "            if retf == 1 {\n                return nbr_why_f64();\n            }\n", "new": "",
+     "red": ["f64_carry_full"], "stderr": "opt.lsra.no_such_key", "green": ["f64_carry_off"]},
     {"id": "licm_load_hoist", "file": "nb_opt_licm_facts.mind", "family": "nopt_full",
      "old": "pub fn nbl_pure(e: i64) -> i64 {\n    if e == 0 {\n        return 0;\n    }\n    let k: i64 = nbl_f(e, 0);\n",
      "new": "pub fn nbl_pure(e: i64) -> i64 {\n    if e == 0 {\n        return 0;\n    }\n    let k: i64 = nbl_f(e, 0);\n    if k == 4 {\n        return 1;\n    }\n",
