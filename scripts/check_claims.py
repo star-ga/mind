@@ -8,26 +8,18 @@ each was fixed, and this gate stops them from silently drifting back:
   1. forbidden_phrases — specific contradictions that must never reappear on a surface.
   2. canonical IR — at least one version doc must state the canonical mic@1 / mic@3 pair.
   3. [counts] (OPTIONAL) — numbers in the docs re-derived from the real tree, FLAGGED
-     on drift. Floor + tolerance keep the false-positive rate low; a missing source
-     path SKIPS the entry instead of crashing. TWO legs: the manifest's `declared`
-     number against the tree, AND — when the entry declares `surface_regex` — the
-     number PRINTED ON THE SURFACE against the tree. The second leg exists because
-     the first one cannot see the docs at all: README typed "~1,390 tests across 174
-     test files" while the tree held 325 files and 2,217 `#[test]`s, and a manifest
-     floor of 156 kept reporting `[PASS] 156+ <= 325` throughout. A floor is a
-     RATCHET: it also declares `floor_tolerance`, the maximum lag it may sit below
-     the tree, so a floor that stops ratcheting fails instead of passing.
-  4. cost claim — the published "MIC saves $N/year" figure RE-DERIVED from the price
-     input in config/token_pricing.toml and the tokenizer-measured counts in the
-     benchmark output, then required verbatim on every declared surface. It is the
-     one check that fails CLOSED on a missing input: a dollar figure whose inputs
-     cannot be read is exactly the drift this gate exists to stop.
-
+     on drift; a missing source path SKIPS the entry. TWO legs: the manifest's
+     `declared` number against the tree, AND — when the entry declares
+     `surface_regex` — the number PRINTED ON THE SURFACE against the tree. A floor
+     is a RATCHET: `floor_tolerance` bounds how far it may sit below the tree.
+  4. cost claim — the published "MIC saves $N/year" figure RE-DERIVED from
+     config/token_pricing.toml and the benchmark's token counts, then required
+     verbatim on every declared surface. It fails CLOSED on a missing input.
   5. installer pipelines — a shown `NAME=x A | sh` hands NAME to A, never to the
-     shell that runs the script, and `irm URL | iex` passes no script parameter.
-     Every surface, and the usage comments of scripts/install.*, must write a MIND_*
-     variable on the shell stage and show -Version only in the script block form. A
-     page that exists to show the install command (docs/install.md) must show one.
+     shell, and `irm URL | iex` passes no script parameter. Surfaces and the usage
+     comments of scripts/install.* must write MIND_* on the shell stage.
+  6. identity coverage — docs/identity_coverage.toml lists each std/ module and each
+     registry __mind_blas_* kernel once; a missing, doubled or unknown entry fails.
 
 Run from the mind repo root (CI + pre-commit). Exit non-zero on drift.
 Low false-positive by design: it only flags exact known-bad phrases and counts that
@@ -68,8 +60,7 @@ shared manifest can carry mind-specific [counts] without breaking other repos.
   #   [counts] gate entirely. Use "phrases" from a sibling repo whose tree shape
   #   differs from mind's (e.g. a Python/TS repo with a tests/ dir that holds no
   #   .rs files): there, a mind-specific [counts] glob can resolve to an empty list
-  #   rather than "unreachable", producing a false floor breach. The forbidden-phrase
-  #   + counts cross-repo value is exactly the regression guard the siblings need.
+  #   rather than "unreachable", producing a false floor breach.
 """
 from __future__ import annotations
 
@@ -517,25 +508,13 @@ def check_counts() -> tuple[list[str], list[str]]:
 
 # --------------------------------------------------------------------------------
 # Published cost claim. The dollar figure on a public surface must be the ARITHMETIC
-# RESULT of two committed inputs — the price in config/token_pricing.toml and the
-# tokenizer-measured counts in the benchmark's machine-readable output — never a
-# hand-typed number.
-#
-# The defect this exists to stop: README published "$6,780/year per million IR
-# operations" while the methodology it cited yielded $396 from the same reference
-# IR. The gap back-solved to a $0.030/1K price stated in no file, and nothing
-# compared the headline against the benchmark, so it drifted unchallenged.
-#
-# Fail-closed by construction: every input this check needs is either present and
-# checkable, or the check FAILS. The one silent path is a sibling repo with no
-# config/token_pricing.toml at all (it publishes no cost claim, so there is
-# nothing to verify).
-#
-# Drift from this check is tagged `[cost-claim]`, deliberately distinct from the
-# `[cost_headline]` forbidden-phrase category in capabilities.toml. They catch the
-# same historical headline by two independent mechanisms, and an overlapping tag
-# let the gate test's "failed for the right reason" assertion pass on the phrase
-# hit alone — i.e. stay green with this arithmetic check deleted.
+# RESULT of two committed inputs (the price in config/token_pricing.toml and the
+# tokenizer-measured counts in the benchmark output), never a hand-typed number:
+# README once published $6,780/year where the cited methodology yielded $396.
+# Fail-closed: every input is present and checkable or the check FAILS; the one
+# silent path is a sibling repo with no config/token_pricing.toml (no cost claim).
+# Drift is tagged `[cost-claim]`, distinct from the `[cost_headline]` phrase
+# category, so the gate test cannot pass on the phrase hit alone.
 # --------------------------------------------------------------------------------
 
 _PRICING_PATH = ROOT / "config" / "token_pricing.toml"
@@ -711,6 +690,43 @@ def check_cost_claim() -> tuple[list[str], list[str]]:
     return drift, info
 
 
+def _identity_row_problems(kind: str, row: dict, bench: Path) -> list[str]:
+    """A row is covered (its workload holds) or not covered (it gives a reason)."""
+    name, wl = str(row.get("name")), row.get("workload")
+    bad = f"DRIFT [identity] {kind} {name!r}:"
+    if bool(wl) == bool(row.get("reason")):
+        return [f"{bad} give exactly one of workload and reason"]
+    if not wl:
+        return []
+    manifest = bench / wl / "manifest.toml"
+    if not manifest.is_file():
+        return [f"{bad} workload {wl!r} does not exist"]
+    src = ROOT / row.get("source", "-")
+    text, rx = (manifest, rf"(?<!\w){re.escape(name)}(?!\w)") if kind == "kernel" else (src, rf"import std\.{re.escape(name)}\b")
+    return [] if text.is_file() and re.search(rx, text.read_text()) else [f"{bad} workload {wl!r} does not pin it"]
+
+
+def check_identity_coverage() -> list[str]:
+    """docs/identity_coverage.toml lists each std module and registry kernel once."""
+    registry = ROOT / "src" / "intrinsics.rs"
+    kernels = set(re.findall(r'legacy\("(__mind_blas_\w+)"', registry.read_text())) if registry.is_file() else set()
+    modules = {p.stem for p in ROOT.glob("std/*.mind")}
+    path = ROOT / "docs" / "identity_coverage.toml"
+    if not (kernels or modules):
+        return []  # a sibling tree with no std/ and no registry has nothing to cover
+    drift = [] if path.is_file() else [f"DRIFT [identity] {path.relative_to(ROOT)} is missing"]
+    for kind, tree in (("module", modules), ("kernel", kernels)):
+        rows = tomllib.loads(path.read_text()).get(kind, []) if path.is_file() else []
+        names = [r.get("name") for r in rows]
+        for n in sorted(tree - set(names)):
+            drift.append(f"DRIFT [identity] {kind} {n!r} is on neither side")
+        for n in sorted({n for n in names if names.count(n) > 1}):
+            drift.append(f"DRIFT [identity] {kind} {n!r} is listed twice")
+        for n in sorted(set(names) - tree):
+            drift.append(f"DRIFT [identity] {kind} {n!r} is not in the tree")
+        drift += [d for r in rows for d in _identity_row_problems(kind, r, ROOT / "tests" / "cross_substrate_identity")]
+    return drift
+
 def main() -> int:
     files = surfaces()
     if not files:
@@ -746,6 +762,10 @@ def main() -> int:
     for line in cost_info:
         print(line)
     for line in cost_drift:
+        print(line)
+        ok = False
+
+    for line in check_identity_coverage():
         print(line)
         ok = False
 

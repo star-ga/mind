@@ -196,16 +196,16 @@ This roadmap outlines upcoming milestones for the MIND language, runtime, and to
   when two substrates disagree, the first stage whose hash differs is where to
   look. Text output first, which a browser viewer can read later. Off by
   default: a build without the flag stays byte-identical.
-- **Identity coverage list** – a list that shows what the cross-substrate
-  identity suite does not cover. Today `tests/cross_substrate_identity/` pins
-  36 workloads to committed hashes, but no file names the `std/` modules and
-  `__mind_blas_*` kernels that no workload pins. A proposed
-  `docs/identity_coverage.toml` would name each `std/` module and each
-  exported `__mind_blas_*` kernel exactly once: as covered, with the workload
-  that pins it, or as not covered, with a one-line reason. A docs check fails
-  when an item is on neither side, is on both, or names a workload that does
-  not exist, so a new module or kernel cannot land unlisted. The list records
-  coverage only. It is not a correctness proof.
+- **Identity coverage list** – ✅ landed. `docs/identity_coverage.toml` names
+  each `std/` module and each `__mind_blas_*` kernel of the intrinsic registry
+  exactly once: as covered, with the workload of `tests/cross_substrate_identity/`
+  that pins it, or as not covered, with a one-line reason. The docs-claims check
+  (`scripts/check_claims.py`) fails when an item is on neither side, is on both,
+  is listed twice, is not in the tree, or names a workload that does not exist
+  or does not pin it, so a new module or kernel cannot land unlisted. Its
+  mutation proof is `tests/check_claims_gate_tests.py`. The list records
+  coverage only. It is not a correctness proof. Open: the check does not yet
+  re-derive the "no workload imports it" reasons from the workload sources.
 - **Float corner-case fixtures** – the first slice of D-3 in the tracked items
   below. Today the cross-substrate gate pins three strict f32/f64 output
   fixtures, and RFC 0015 lists NaN payloads, subnormals and rounding modes as

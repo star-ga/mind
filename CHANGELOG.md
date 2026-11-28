@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **CI: native canary gate.** `examples/mindc_mind/native_canary_gate.py` builds the cross-substrate fixtures with `mindc build --backend native`: 7 fixtures are gated (3 clean builds give one image, 16 runs give one output, and that output equals the committed reference), 29 are refused with their refusal key, and the count of conformance programs whose native image has a source note (6 of 103) may only fall.
+- **Docs: an identity coverage list.** `docs/identity_coverage.toml` lists each `std/` module and each `__mind_blas_*` kernel of the intrinsic registry once, as covered by a workload of `tests/cross_substrate_identity/` or as not covered with a reason. `scripts/check_claims.py` fails on a missing, doubled or unknown entry and on a workload that does not exist or does not pin the entry. It records coverage only.
 
 ### Fixed
 

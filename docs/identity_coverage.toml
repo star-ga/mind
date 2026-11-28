@@ -1,0 +1,421 @@
+# Identity coverage list: what the cross-substrate identity suite pins.
+#
+# tests/cross_substrate_identity/ pins workloads to committed hashes. This file
+# names each std/ module (one per std/*.mind file) and each __mind_blas_* kernel
+# of the intrinsic registry (STD_SURFACE_INTRINSICS in src/intrinsics.rs)
+# exactly once, as one of:
+#   covered      `workload` = a directory of tests/cross_substrate_identity/.
+#                A module also names `source`, the file of that workload that
+#                holds `import std.<name>`. A kernel name must appear in the
+#                manifest.toml of its workload.
+#   not covered  `reason` = one line.
+# Module coverage means a workload imports the module directly; it does not say
+# that every function of the module is pinned. This list records coverage only.
+# It is not a correctness proof.
+#
+# scripts/check_claims.py (docs-claims job) fails when an item is missing, listed
+# twice or unknown, when a row has both or neither of `workload` and `reason`,
+# or when a workload, source or kernel link does not hold. Its mutation proof is
+# tests/check_claims_gate_tests.py.
+#
+# deferred: a "no workload imports it" reason is not re-derived from the workload
+# sources by the check, only the covered links are; upgrade path: scan every
+# workload source for `import std.*` and compare.
+
+
+[[module]]
+name = "aes_gcm"
+reason = "no workload imports it"
+
+[[module]]
+name = "arena"
+reason = "no workload imports it"
+
+[[module]]
+name = "async"
+reason = "no workload imports it"
+
+[[module]]
+name = "blas"
+reason = "the workloads call the kernels directly, not these wrappers"
+
+[[module]]
+name = "chacha20_poly1305"
+reason = "no workload imports it"
+
+[[module]]
+name = "cli"
+reason = "no workload imports it"
+
+[[module]]
+name = "cpu_affinity"
+reason = "no workload imports it"
+
+[[module]]
+name = "cpu_affinity_sys"
+reason = "no workload imports it"
+
+[[module]]
+name = "detmath"
+workload = "quant-black-scholes"
+source = "examples/quant/black_scholes/main.mind"
+
+[[module]]
+name = "dns"
+reason = "no workload imports it"
+
+[[module]]
+name = "ecdsa_p256"
+reason = "no workload imports it"
+
+[[module]]
+name = "entropy"
+reason = "no workload imports it"
+
+[[module]]
+name = "evidence"
+reason = "no workload imports it"
+
+[[module]]
+name = "evidence_mic"
+reason = "no workload imports it"
+
+[[module]]
+name = "fs"
+reason = "no workload imports it"
+
+[[module]]
+name = "fs_checked"
+reason = "no workload imports it"
+
+[[module]]
+name = "hkdf"
+reason = "no workload imports it"
+
+[[module]]
+name = "hpack"
+reason = "no workload imports it"
+
+[[module]]
+name = "http"
+reason = "no workload imports it"
+
+[[module]]
+name = "http2_frame"
+reason = "no workload imports it"
+
+[[module]]
+name = "https"
+reason = "no workload imports it"
+
+[[module]]
+name = "https_http1"
+reason = "no workload imports it"
+
+[[module]]
+name = "https_io"
+reason = "no workload imports it"
+
+[[module]]
+name = "https_probe"
+reason = "no workload imports it"
+
+[[module]]
+name = "https_record"
+reason = "no workload imports it"
+
+[[module]]
+name = "https_url"
+reason = "no workload imports it"
+
+[[module]]
+name = "io"
+workload = "grammar-mask"
+source = "examples/grammar_mask/main.mind"
+
+[[module]]
+name = "io_canon"
+reason = "no workload imports it"
+
+[[module]]
+name = "iouring"
+reason = "no workload imports it"
+
+[[module]]
+name = "json"
+workload = "json-canon-kat"
+source = "tests/common/json_canon_kat.rs"
+
+[[module]]
+name = "json_canon"
+workload = "json-canon-kat"
+source = "tests/common/json_canon_kat.rs"
+
+[[module]]
+name = "keccak"
+reason = "no workload imports it"
+
+[[module]]
+name = "llvm"
+reason = "no workload imports it"
+
+[[module]]
+name = "map"
+reason = "no workload imports it"
+
+[[module]]
+name = "mic_record"
+reason = "no workload imports it"
+
+[[module]]
+name = "mic_record_table"
+reason = "no workload imports it"
+
+[[module]]
+name = "mic_record_wire"
+reason = "no workload imports it"
+
+[[module]]
+name = "mic_results"
+reason = "no workload imports it"
+
+[[module]]
+name = "mlir"
+reason = "no workload imports it"
+
+[[module]]
+name = "mlkem768"
+reason = "no workload imports it"
+
+[[module]]
+name = "net"
+reason = "no workload imports it"
+
+[[module]]
+name = "os_evidence"
+reason = "no workload imports it"
+
+[[module]]
+name = "posix"
+reason = "no workload imports it"
+
+[[module]]
+name = "posix_sys"
+reason = "no workload imports it"
+
+[[module]]
+name = "process"
+reason = "no workload imports it"
+
+[[module]]
+name = "procgroup"
+reason = "no workload imports it"
+
+[[module]]
+name = "procgroup_sys"
+reason = "no workload imports it"
+
+[[module]]
+name = "procgroup_text"
+reason = "no workload imports it"
+
+[[module]]
+name = "reactor"
+reason = "no workload imports it"
+
+[[module]]
+name = "regex"
+reason = "no workload imports it"
+
+[[module]]
+name = "ring"
+reason = "no workload imports it"
+
+[[module]]
+name = "rsa_pss"
+reason = "no workload imports it"
+
+[[module]]
+name = "sha256"
+reason = "no workload imports it"
+
+[[module]]
+name = "sha512"
+reason = "no workload imports it"
+
+[[module]]
+name = "string"
+workload = "bimap-phf"
+source = "examples/bimap_currency/main.mind"
+
+[[module]]
+name = "time"
+reason = "no workload imports it"
+
+[[module]]
+name = "tls13_client_api"
+reason = "no workload imports it"
+
+[[module]]
+name = "tls13_client_core"
+reason = "no workload imports it"
+
+[[module]]
+name = "tls13_client_hello"
+reason = "no workload imports it"
+
+[[module]]
+name = "tls13_finished"
+reason = "no workload imports it"
+
+[[module]]
+name = "tls13_handshake"
+reason = "no workload imports it"
+
+[[module]]
+name = "tls13_keyschedule"
+reason = "no workload imports it"
+
+[[module]]
+name = "tls13_record"
+reason = "no workload imports it"
+
+[[module]]
+name = "toml"
+reason = "no workload imports it"
+
+[[module]]
+name = "tui"
+reason = "no workload imports it"
+
+[[module]]
+name = "vec"
+reason = "no workload imports it"
+
+[[module]]
+name = "x25519"
+reason = "no workload imports it"
+
+[[module]]
+name = "x25519mlkem768"
+reason = "no workload imports it"
+
+[[module]]
+name = "x509"
+reason = "no workload imports it"
+
+[[module]]
+name = "x509_bignum"
+reason = "no workload imports it"
+
+[[module]]
+name = "x509_bundle"
+reason = "no workload imports it"
+
+[[module]]
+name = "x509_der"
+reason = "no workload imports it"
+
+[[module]]
+name = "x509_evidence"
+reason = "no workload imports it"
+
+[[module]]
+name = "x509_ext"
+reason = "no workload imports it"
+
+[[module]]
+name = "x509_name"
+reason = "no workload imports it"
+
+[[module]]
+name = "x509_p384"
+reason = "no workload imports it"
+
+[[module]]
+name = "x509_path"
+reason = "no workload imports it"
+
+[[module]]
+name = "x509_sig"
+reason = "no workload imports it"
+
+[[kernel]]
+name = "__mind_blas_dot_f32"
+reason = "no workload calls it; only tests/blas_smoke.rs runs it"
+
+[[kernel]]
+name = "__mind_blas_dot_f32_v"
+workload = "dot-f32-v-4093"
+
+[[kernel]]
+name = "__mind_blas_dot_i16_v"
+workload = "dot-i16-4096"
+
+[[kernel]]
+name = "__mind_blas_dot_l1_f32"
+reason = "no workload calls it; only tests/blas_smoke.rs runs it"
+
+[[kernel]]
+name = "__mind_blas_dot_l1_f32_v"
+reason = "no workload calls it; only tests/blas_vec_q16_smoke.rs and benches/std_surface.rs run it"
+
+[[kernel]]
+name = "__mind_blas_dot_l1_q16"
+reason = "no workload calls it; only tests/blas_smoke.rs runs it"
+
+[[kernel]]
+name = "__mind_blas_dot_l1_q16_v"
+workload = "dot-l1-q16"
+
+[[kernel]]
+name = "__mind_blas_dot_linf_f32"
+reason = "no workload calls it; only tests/blas_smoke.rs runs it"
+
+[[kernel]]
+name = "__mind_blas_dot_linf_f32_v"
+reason = "no workload calls it; only tests/blas_vec_q16_smoke.rs and benches/std_surface.rs run it"
+
+[[kernel]]
+name = "__mind_blas_dot_q16"
+reason = "no workload calls it; only tests/blas_smoke.rs runs it"
+
+[[kernel]]
+name = "__mind_blas_dot_q16_v"
+workload = "dot-l2-q16"
+
+[[kernel]]
+name = "__mind_blas_matmul_rmajor_f32"
+reason = "no workload calls it; only tests/blas_smoke.rs runs it"
+
+[[kernel]]
+name = "__mind_blas_matmul_rmajor_f32_v"
+workload = "matmul-f32-v-64x64"
+
+[[kernel]]
+name = "__mind_blas_matmul_rmajor_i16_v"
+workload = "gemv-i16-256x256"
+
+[[kernel]]
+name = "__mind_blas_matmul_rmajor_q16_v"
+workload = "gemm-q16-64x64x64"
+
+[[kernel]]
+name = "__mind_blas_matmul_mm_i8_v"
+workload = "gemm-i8-64x64x64"
+
+[[kernel]]
+name = "__mind_blas_matmul_mm_i8_mt_v"
+workload = "gemm-i8-mt-64x64x64"
+
+[[kernel]]
+name = "__mind_blas_matmul_mm_q16_v"
+workload = "gemm-q16-fused-64x64x64"
+
+[[kernel]]
+name = "__mind_blas_matmul_mm_q16_mt_v"
+reason = "no workload calls it; only benches/det_matmul_q16_mt.rs and benches/det_gemv_q16_mt.rs run it"
+
+[[kernel]]
+name = "__mind_blas_gemv_q16_mt"
+reason = "no workload calls it; only benches/det_gemv_q16_mt.rs runs it"

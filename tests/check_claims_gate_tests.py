@@ -1,69 +1,51 @@
 #!/usr/bin/env python3
 """Gate tests for scripts/check_claims.py — its two DERIVED numbers must bite.
 
-check_claims.py compares public surfaces against the tree. Two of its legs
-compute a number rather than matching a string, and a computed comparison is
-the kind that can stop comparing and still exit 0. This file is the mutation
-proof for both: each case breaks one input and requires the gate to go red.
+check_claims.py compares public surfaces against the tree. Computed comparisons
+can stop comparing and still exit 0, so each case here breaks one input and
+requires the gate to go red.
 
-All four suites live in ONE file on purpose. The product surface of this repository
-is MIND and Rust; every tracked .py/.sh is harness, and harness that grows by a
-file per gate is the surface nobody decided to grow. A gate's proof belongs
-beside the gate's other proof, and scripts/check_gate_wiring.py holds the whole
-harness surface to a ceiling that this shape is what keeps affordable.
+All five suites live in ONE file on purpose: harness that grows by a file per
+gate is the surface nobody decided to grow, and scripts/check_gate_wiring.py
+holds the whole harness surface to a ceiling that this shape keeps affordable.
 
 SUITE 1 — THE COST CLAIM MUST BE DERIVED, NOT TYPED
 ---------------------------------------------------
-README.md published "MIC saves $6,780/year per million IR operations vs JSON"
-while the methodology it cited (benchmarks/BENCHMARK_RESULTS.md) yielded $396
-from the same reference IR: a 17.1x gap that back-solved to a $0.030/1K token
-price stated in NO file in the tree. Nothing in CI compared the two, so the
-headline could drift from its own benchmark indefinitely.
-
-The fix is arithmetic, not prose: check_claims.py recomputes the annual saving
-from (a) the committed price input in config/token_pricing.toml and (b) the
-tokenizer-measured token counts in the benchmark's machine-readable output, then
-requires the resulting sentence to appear verbatim on every declared surface.
-Suite 1 mutates each input in turn and requires the gate to go red.
+README.md published "MIC saves $6,780/year per million IR operations" while the
+methodology it cited (benchmarks/BENCHMARK_RESULTS.md) yielded $396: a 17.1x gap
+that back-solved to a $0.030/1K price stated in NO file. check_claims.py now
+recomputes the saving from config/token_pricing.toml and the benchmark's token
+counts and requires the sentence verbatim on every declared surface. Suite 1
+mutates each input in turn and requires the gate to go red.
 
 SUITE 2 — A COUNT PRINTED ON A SURFACE MUST EQUAL THE DERIVED COUNT
 -------------------------------------------------------------------
-`[counts]` in config/capabilities.toml compared the MANIFEST's `declared` number
-against the tree, and nothing ever read the number a reader actually sees.
-README.md typed "~1,390 tests across 174 test files" while the tree held 325
-files under tests/ and 2,217 `#[test]` functions; the manifest declared a FLOOR
-of 156, so `156 <= 325` reported `[PASS]`, the gate exited 0, and the surface
-number was free to drift by 151 files unchallenged. The manifest's own note
-quoted README text ("... across 156 test files") that no longer existed — a
-floor comparison stays green precisely while the surface and the tree drift
-apart.
-
-The fix is a second leg in check_claims.py: an entry may declare
-`surface_regex`, and the number that regex captures ON THE SURFACE is compared
-to the DERIVED count. Suite 2 mutates the surface number, the surface sentence
-and the surface file in turn and requires the gate to go red for each, and it
-asserts the LIVE manifest actually wires that leg to the README claims (a new
-check kind nothing uses is not a gate).
+`[counts]` compared the MANIFEST's `declared` number against the tree and never
+read the number a reader sees: README typed "~1,390 tests across 174 test files"
+over 325 files while a manifest floor of 156 printed `[PASS]`. An entry may now
+declare `surface_regex`; the number it captures ON THE SURFACE is compared to the
+DERIVED count. Suite 2 mutates the number, the sentence and the surface file, and
+asserts the LIVE manifest wires that leg to the README claims.
 
 SUITE 3 — A FLOOR MUST KEEP RATCHETING
 ---------------------------------------
-`mode = "floor"` bounded the tree from below and nothing from above, so a floor
-set once drifted arbitrarily far under the tree while printing `[PASS]`:
-counts[stdlib_modules] declared 13 against 42 files in std/, leaving ~70% of the
-standard library deletable with this gate green. Suite 3 requires a floor to
-declare the maximum lag it may carry, reddens the gate when the lag is exceeded,
-and reddens it for a floor entry that declares no bound at all.
+A floor bounded the tree from below only: stdlib_modules declared 13 over 42
+files, so ~70% of std/ was deletable under [PASS]. Suite 3 reddens a lag past the
+declared maximum, and a floor that declares none.
 
 SUITE 4 — A DOCUMENTED INSTALLER PIPELINE MUST HAND ITS VARIABLE TO THE INSTALLER
 ---------------------------------------------------------------------------------
 docs/install.md showed `MIND_VERSION=v0.10.3 curl -sSL <url> | sh`. In
-`VAR=x A | B` the variable reaches A only, so the installer never saw the pin and
-installed the latest release, while every other check on that page stayed green.
-check_claims.py now refuses a `MIND_*` assignment on any stage before a shell in
-a pipeline, on every surface and in the usage comments of scripts/install.*.
-Suite 4 runs the wrong form in every shape a page can show it, and the right
-form next to it. A green case must also prove the check examined a command: a
-pass over zero commands is not a pass.
+`VAR=x A | B` the variable reaches A only, so the installer never saw the pin.
+check_claims.py now refuses a `MIND_*` assignment before a shell in a pipeline.
+Suite 4 runs the wrong form in every shape, and the right form next to it; a
+green case must prove the check examined a command.
+
+SUITE 5 — THE IDENTITY COVERAGE LIST MUST BE COMPLETE AND TRUE
+--------------------------------------------------------------
+Suite 5 edits a copy of the live list and requires red for a removed row, a
+doubled row, an unknown name, a missing workload, a workload that does not pin
+its kernel, and a row with both workload and reason.
 
 Run:  python3 tests/check_claims_gate_tests.py
 Exit: 0 = all cases pass, 1 = a case failed (prints the offending case).
@@ -73,6 +55,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -745,13 +728,52 @@ def install_main() -> int:
     return 0
 
 
-def main() -> int:
-    """All four suites, every verdict. A failure in either fails the gate.
+def identity_case(label: str, edit, want: str | None) -> bool:
+    """Gate on a copy of the live inputs with the list edited; want=None is green."""
+    ident = REPO / "docs" / "identity_coverage.toml"
+    text = ident.read_text(encoding="utf-8")
+    sources = [r["source"] for r in tomllib.loads(text)["module"] if "source" in r]
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        (root / "README.md").write_text(COST_README_TEMPLATE.format(table="", claim="x"), encoding="utf-8")
+        stems = [f"std/{m.name}" for m in (REPO / "std").glob("*.mind")]
+        for rel in ["src/intrinsics.rs", "tests/cross_substrate_identity", *sources, *stems]:
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (shutil.copytree if (REPO / rel).is_dir() else shutil.copy)(REPO / rel, root / rel)
+        (root / "docs").mkdir()
+        (root / "docs" / ident.name).write_text(edit(text), encoding="utf-8")
+        rc, out = cost_run_gate(root)
+    ok = rc == 0 if want is None else rc != 0 and f"DRIFT [identity] {want}" in out
+    print(f"[{'PASS' if ok else 'FAIL'}] {label}: rc={rc}")
+    if not ok:
+        print(out)
+    return ok
 
-    Run unconditionally rather than short-circuiting: a merged file that stopped
-    after the first red suite would report LESS evidence than the two separate
-    files it replaced, which is a worse gate wearing a smaller file count.
-    """
+
+def identity_main() -> int:
+    K = "__mind_blas_dot_q16_v"
+    row = lambda kind, name: rf'\[\[{kind}\]\]\nname = "{name}"\n[^\n]*\n(?:source = [^\n]*\n)?\n?'
+    cut = lambda kind, name: lambda t: re.sub(row(kind, name), "", t, count=1)
+    twice = lambda kind, name: lambda t: t + "\n" + re.search(row(kind, name), t).group(0).rstrip("\n") + "\n"
+    swap = lambda old, new: lambda t: t.replace(old, new)
+    cases = [
+        ("the live list is green", lambda t: t, None),
+        ("a module row removed", cut("module", "aes_gcm"), "module 'aes_gcm' is on neither side"),
+        ("a kernel row removed", cut("kernel", K), f"kernel '{K}' is on neither side"),
+        ("a module row doubled", twice("module", "aes_gcm"), "module 'aes_gcm' is listed twice"),
+        ("a kernel row doubled", twice("kernel", K), f"kernel '{K}' is listed twice"),
+        ("an unknown module", lambda t: t + '\n[[module]]\nname = "no_such"\nreason = "x"\n', "module 'no_such' is not in the tree"),
+        ("a workload that does not exist", swap('"dot-l2-q16"', '"no-such-workload"'), f"kernel '{K}': workload 'no-such-workload' does not exist"),
+        ("a workload that does not call the kernel", swap('"dot-l2-q16"', '"dot-l1-q16"'), f"kernel '{K}': workload 'dot-l1-q16' does not pin it"),
+        ("a row with both workload and reason", swap('name = "aes_gcm"\n', 'name = "aes_gcm"\nworkload = "collatz"\n'), "module 'aes_gcm': give exactly one"),
+    ]
+    failed = [identity_case(f"{label} is DRIFT" if want else label, edit, want) for label, edit, want in cases].count(False)
+    print(f"check_claims identity-coverage gate: cases={len(cases)} failed={failed}")
+    return int(bool(failed))
+
+
+def main() -> int:
+    """All five suites, every verdict, run unconditionally: no short-circuit."""
     print("=== check_claims: the cost claim must be derived ===")
     cost_rc = cost_main()
     print("\n=== check_claims: a printed count must equal the derived count ===")
@@ -760,14 +782,17 @@ def main() -> int:
     floor_rc = floor_main()
     print("\n=== check_claims: an installer variable must reach the installer ===")
     install_rc = install_main()
-    if cost_rc or surface_rc or floor_rc or install_rc:
+    print("\n=== check_claims: an identity coverage row must be true and complete ===")
+    identity_rc = identity_main()
+    if cost_rc or surface_rc or floor_rc or install_rc or identity_rc:
         print(f"\ncheck_claims gate tests: FAILED "
               f"(cost={'FAIL' if cost_rc else 'PASS'}, "
               f"surface={'FAIL' if surface_rc else 'PASS'}, "
               f"floor={'FAIL' if floor_rc else 'PASS'}, "
-              f"install={'FAIL' if install_rc else 'PASS'})")
+              f"install={'FAIL' if install_rc else 'PASS'}, "
+              f"identity={'FAIL' if identity_rc else 'PASS'})")
         return 1
-    print("\ncheck_claims gate tests: OK — all four comparisons bite")
+    print("\ncheck_claims gate tests: OK — all five comparisons bite")
     return 0
 
 
