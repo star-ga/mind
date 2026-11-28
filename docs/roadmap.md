@@ -4389,3 +4389,7 @@ compile.
 - Classification of the existing deterministic GEMM blocking parameters (MC, KC, NC, NR): KC splits
   the K reduction, so it is `arithmetic` unless the accumulation order is pinned independent of
   KC. Record the class of each parameter with the reason.
+
+## Deferred research: bounded recurrent computation (2026-11-28)
+
+Investigate generic recurrent numerical primitives with explicit iteration bounds, deterministic fixed-point rounding and saturation, gated state updates and reference equivalence. Evaluate convergence and error on public synthetic fixtures; distinguish empirical convergence from a proof. Preserve existing compiler priorities and specification boundaries. No implementation or performance claim; BACKLOG/NOT_RUN.
