@@ -4399,3 +4399,10 @@ Investigate generic recurrent numerical primitives with explicit iteration bound
 Investigate generic deterministic tensor diagnostics, low-rank projection primitives, robust statistics, finite/range and schema checks with synthetic fixtures, and reproducible reference equivalence. Study optional integrity interfaces at existing Cognitive Kernel Control/Memory/Verification boundaries without introducing new authority or changing normative semantics. Compare condition numbers, quantization error, cost and deterministic replay; verify authorized checkpoint manifests and fail closed on invalid artifacts. Preserve existing compiler independence priorities and specification boundaries. No implementation or performance claim.
 
 BACKLOG/NOT_RUN. Existing priorities and owner gates unchanged; documentation only.
+
+
+## Research integration ownership — reuse before implementation (2026-11-29)
+
+Own generic language primitives and the existing Cognitive Kernel interfaces only. Numerical integrity diagnostics must be reusable standalone primitives; application orchestration, checkpoint storage, model-specific algorithms and policy are outside the compiler. Do not introduce a fourth independent authority plane or change normative semantics.
+
+Inventory existing APIs and reuse qualified contracts before implementation; no parallel subsystem. BACKLOG/NOT_RUN; existing gates and priorities unchanged.
