@@ -4393,3 +4393,9 @@ compile.
 ## Deferred research: bounded recurrent computation (2026-11-28)
 
 Investigate generic recurrent numerical primitives with explicit iteration bounds, deterministic fixed-point rounding and saturation, gated state updates and reference equivalence. Evaluate convergence and error on public synthetic fixtures; distinguish empirical convergence from a proof. Preserve existing compiler priorities and specification boundaries. No implementation or performance claim; BACKLOG/NOT_RUN.
+
+
+## Deferred research: numerical integrity and checkpoint diagnostics (2026-11-29)
+Investigate generic deterministic tensor diagnostics, low-rank projection primitives, robust statistics, finite/range and schema checks with synthetic fixtures, and reproducible reference equivalence. Study optional integrity interfaces at existing Cognitive Kernel Control/Memory/Verification boundaries without introducing new authority or changing normative semantics. Compare condition numbers, quantization error, cost and deterministic replay; verify authorized checkpoint manifests and fail closed on invalid artifacts. Preserve existing compiler independence priorities and specification boundaries. No implementation or performance claim.
+
+BACKLOG/NOT_RUN. Existing priorities and owner gates unchanged; documentation only.
