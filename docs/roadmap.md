@@ -4414,3 +4414,12 @@ Status: BACKLOG / NOT_RUN. Documentation only. No implementation, training, spen
 Owned work: generic numerical primitives only, written in MIND in the standard library. Candidates: PCA/SVD, centered and scaled rectangular Procrustes, deterministic low-rank projection and composition. None of these is in the tree today. Each one needs stable tie and sign rules, overflow tests and cross-target reference tests. No application model logic.
 
 Acceptance: pinned versions and fixtures, independent held-out controls, paired quality/cost/latency results and negative cases, no promotion without existing independent gates; record unsupported and blocked cases explicitly.
+
+## Formal verification research delta (2026-11-30)
+
+Status: BACKLOG / NOT_RUN. Existing priorities and acceptance gates prevail.
+
+Proposed generic research: benchmark existing deterministic execution for large exact-arithmetic and certificate-validation workloads. Inventory existing examples, arbitrary precision, serialization, memory bounds and cross-target gaps before new primitives. Compare matched workloads with independent negative cases, wall time, RSS, artifact bytes and canonical cross-platform replay. Compilation determinism is not mathematical validity; existing RFC gates prevail.
+
+
+Local CLI execution: BACKLOG / NOT_RUN is actionable queued work, not a prohibition. On the next authorized implementation pass, inventory existing code, implement, run, test, debug, verify and commit eligible owned items in dependency order, including previous roadmap entries. Research requires actual investigations/experiments, not another plan. Record exact blockers and continue other eligible work. Explicit owner, security, budget, release and acceptance gates remain binding.
