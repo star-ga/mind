@@ -4414,3 +4414,9 @@ Status: BACKLOG / NOT_RUN. Documentation only. No implementation, training, spen
 Owned work: generic numerical primitives only, written in MIND in the standard library. Candidates: PCA/SVD, centered and scaled rectangular Procrustes, deterministic low-rank projection and composition. None of these is in the tree today. Each one needs stable tie and sign rules, overflow tests and cross-target reference tests. No application model logic.
 
 Acceptance: pinned versions and fixtures, independent held-out controls, paired quality/cost/latency results and negative cases, no promotion without existing independent gates; record unsupported and blocked cases explicitly.
+
+## Blind structure discovery and model inference — research backlog (2026-11-30)
+
+Generic public capability research only: audit existing deterministic bitwise operators, bounded integer arithmetic, array indexing, popcount/Hamming counts and reproducible reduction support against small public or synthetic binary-grid examples. Add compiler or standard-library requirements only when a concrete missing primitive is demonstrated, with exact semantics, resource bounds, overflow controls, independent tests and cross-target reproducibility where qualified. No private research campaign, hardware performance claim or commercial architecture.
+
+PROPOSED / NOT_RUN. Existing governance and release gates remain binding.
