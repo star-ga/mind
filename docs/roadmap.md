@@ -4395,22 +4395,22 @@ compile.
 Investigate generic recurrent numerical primitives with explicit iteration bounds, deterministic fixed-point rounding and saturation, gated state updates and reference equivalence. Evaluate convergence and error on public synthetic fixtures; distinguish empirical convergence from a proof. Preserve existing compiler priorities and specification boundaries. No implementation or performance claim; BACKLOG/NOT_RUN.
 
 
-## Deferred research: numerical integrity and checkpoint diagnostics (2026-11-29)
-Investigate generic deterministic tensor diagnostics, low-rank projection primitives, robust statistics, finite/range and schema checks with synthetic fixtures, and reproducible reference equivalence. Study optional integrity interfaces at existing Cognitive Kernel Control/Memory/Verification boundaries without introducing new authority or changing normative semantics. Compare condition numbers, quantization error, cost and deterministic replay; verify authorized checkpoint manifests and fail closed on invalid artifacts. Preserve existing compiler independence priorities and specification boundaries. No implementation or performance claim.
+## Deferred research: numerical integrity diagnostics (2026-11-29)
+Investigate generic deterministic tensor diagnostics, low-rank projection primitives, robust statistics, and finite, range and schema checks. Use synthetic fixtures and reproducible reference equivalence. Compare condition numbers, quantization error, cost and deterministic replay. The compiler supplies generic primitives only. Checkpoint manifests and their verification belong to the runtime that owns them. The Cognitive Kernel planes named in the README (Control, Memory, Verification) stay unchanged. No implementation or performance claim.
 
 BACKLOG/NOT_RUN. Existing priorities and owner gates unchanged; documentation only.
 
 
 ## Research integration ownership — reuse before implementation (2026-11-29)
 
-Own generic language primitives and the existing Cognitive Kernel interfaces only. Numerical integrity diagnostics must be reusable standalone primitives; application orchestration, checkpoint storage, model-specific algorithms and policy are outside the compiler. Do not introduce a fourth independent authority plane or change normative semantics.
+Own generic language and numeric primitives only. The Cognitive Kernel planes named in the README (Control, Memory, Verification) are the only authority planes. Numerical integrity diagnostics must be reusable standalone primitives; application orchestration, checkpoint storage, model-specific algorithms and policy are outside the compiler. Do not introduce a fourth independent authority plane or change normative semantics.
 
 Inventory existing APIs and reuse qualified contracts before implementation; no parallel subsystem. BACKLOG/NOT_RUN; existing gates and priorities unchanged.
 
-## Cross-model representation alignment research (2026-11-29)
+## Deferred research: deterministic linear-algebra primitives (2026-11-29)
 
-Status: BACKLOG / NOT_RUN (actionable queued work, not rejected or permanently prohibited). On an authorized local CLI roadmap implementation pass, inventory current APIs and prerequisites, select earliest eligible owned task, implement/test and record evidence/status. Do not refuse or skip solely because of BACKLOG/NOT_RUN; do not seek redundant approval for ordinary eligible work. If blocked, record exact dependency, owner and unblock condition, perform eligible prep or next independent task. Preserve existing priorities, native maturity and owner gates; this documentation commit itself launches no execution, training, spend, deployment or OS work. Never claim unrun tests pass. Use existing contracts and owners; no duplicated subsystem. Research reference: https://hazyresearch.stanford.edu/blog/2026-11-25-platos-key ; verify primary version, rights and exact claims. Factual retrieval transfer is not proof of universal reasoning transfer. Keep this public package standalone, with generic public fixtures and no private dependencies or references.
+Status: BACKLOG / NOT_RUN. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction). Not part of 0.10.5.
 
-Owned work: Generic numerical primitives only: inventory existing PCA/SVD, centered/scaled rectangular Procrustes, deterministic low-rank projections and composition; fill proven lowering gaps with stable tie/sign, overflow and cross-target reference tests. No application model logic.
+Owned work: generic numerical primitives only, written in MIND in the standard library. Candidates: PCA/SVD, centered and scaled rectangular Procrustes, deterministic low-rank projection and composition. None of these is in the tree today. Each one needs stable tie and sign rules, overflow tests and cross-target reference tests. No application model logic.
 
 Acceptance: pinned versions and fixtures, independent held-out controls, paired quality/cost/latency results and negative cases, no promotion without existing independent gates; record unsupported and blocked cases explicitly.
