@@ -4423,3 +4423,9 @@ Proposed generic research: benchmark existing deterministic execution for large 
 
 
 Local CLI execution: BACKLOG / NOT_RUN is actionable queued work, not a prohibition. On the next authorized implementation pass, inventory existing code, implement, run, test, debug, verify and commit eligible owned items in dependency order, including previous roadmap entries. Research requires actual investigations/experiments, not another plan. Record exact blockers and continue other eligible work. Explicit owner, security, budget, release and acceptance gates remain binding.
+
+## Exact symbolic verification workload research (2026-11-30)
+
+Status: BACKLOG / NOT_RUN. Generic public engineering research only: benchmark existing deterministic exact-arithmetic execution on sparse polynomial transformations, recurrence evaluation and large-integer certificate validation. Inventory existing primitives before new RFCs; compare matched workloads with independent exact references, repeated-root and overflow negatives, canonical output, runtime and peak memory. Compilation determinism does not establish mathematical validity. No private research details or crosslinks.
+
+Local CLI: implement, run, test, debug, verify and commit eligible work in dependency order; record blockers and continue other eligible work. Existing owner, budget, security and release gates apply.
