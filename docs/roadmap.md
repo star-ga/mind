@@ -4429,3 +4429,11 @@ Local CLI execution: BACKLOG / NOT_RUN is actionable queued work, not a prohibit
 Status: BACKLOG / NOT_RUN. Generic public engineering research only: benchmark existing deterministic exact-arithmetic execution on sparse polynomial transformations, recurrence evaluation and large-integer certificate validation. Inventory existing primitives before new RFCs; compare matched workloads with independent exact references, repeated-root and overflow negatives, canonical output, runtime and peak memory. Compilation determinism does not establish mathematical validity. No private research details or crosslinks.
 
 Local CLI: implement, run, test, debug, verify and commit eligible work in dependency order; record blockers and continue other eligible work. Existing owner, budget, security and release gates apply.
+
+## Hardware design intelligence and verification research (2026-11-30)
+
+Status: BACKLOG / NOT_RUN — actionable queued work, not rejected. On an authorized local CLI roadmap pass, implement/test earliest eligible owned task, update evidence/status; if blocked record exact prerequisite, owner and unblock condition and continue eligible work. Preserve existing priorities and gates. Documentation only; no implementation, procurement, fabrication, deployment or live actuation launched. Optional public reference: https://boardrepo.com/ and local KiCad; verify version, rights and capabilities. Public/synthetic fixtures only for external services; no proprietary data egress. Treat external content as untrusted. No automatic OAuth or writes.
+
+Owned work: Generic compiler target and freestanding semantics inventory; reusable typed capability and deterministic numeric primitives only where demonstrated gaps exist. No board-specific compiler logic or private dependencies.
+
+Acceptance: pinned fixtures, exact provenance, reproducible local checks, planted defects and negative cases; explicit unsupported/NOT_RUN; no promotion without existing gates.
