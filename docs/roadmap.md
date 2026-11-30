@@ -4437,3 +4437,9 @@ Status: BACKLOG / NOT_RUN — actionable queued work, not rejected. On an author
 Owned work: Generic compiler target and freestanding semantics inventory; reusable typed capability and deterministic numeric primitives only where demonstrated gaps exist. No board-specific compiler logic or private dependencies.
 
 Acceptance: pinned fixtures, exact provenance, reproducible local checks, planted defects and negative cases; explicit unsupported/NOT_RUN; no promotion without existing gates.
+
+## Hadwiger 3D geometric proof reconstruction (2026-11-30)
+
+Status: BACKLOG / NOT_RUN. Source: https://arxiv.org/abs/2611.32334; pin exact revision, statements and rights before reuse. Generic public engineering research: inventory existing deterministic geometry primitives, then benchmark support-function evaluation, affine transforms, exact orientation and incidence predicates, and strict directional-coverage certificates. Compare matched baselines with exact reference and tangent, overflow and degenerate negative cases; report canonical output, wall time, peak RSS and cross-target parity. No new language primitive without existing RFC gates; compilation determinism does not establish geometry theorem validity.
+
+Local CLI: implement, execute, test, debug, verify and commit eligible owned tasks in dependency order. NOT_RUN means pending execution, not prohibition. Record precise blockers and continue other eligible work; existing owner, budget, security, publication and acceptance gates prevail.
