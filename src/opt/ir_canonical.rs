@@ -34,7 +34,7 @@ pub(crate) fn has_populated_canonical(module: &IRModule) -> bool {
 /// when at least one function in the module carries a `reap_threshold` attribute.
 /// This keeps the headline compile-speed benches unaffected for non-MoE code.
 ///
-/// Reference (REAP pruning): arXiv:2510.13999.
+/// Based on recent research (REAP pruning).
 pub fn canonicalize_module(module: &mut IRModule) {
     // The legacy pass only understands the legacy SSA side tables.  A
     // populated B1 bundle is a second, logical authority that this pass cannot
@@ -131,7 +131,7 @@ fn module_has_reap_threshold(module: &IRModule) -> bool {
 /// based on activation statistics) is a follow-up requiring routing-function
 /// analysis.
 ///
-/// Reference (REAP pruning): arXiv:2510.13999.
+/// Reference (REAP pruning).
 ///
 /// The pass is idempotent and feature-gated (only runs when
 /// `module_has_reap_threshold` returns true).

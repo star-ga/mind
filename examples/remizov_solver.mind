@@ -12,9 +12,9 @@
 //
 // Solves: a(x)f''(x) + b(x)f'(x) + (c(x) - lambda)f(x) = -g(x)
 //
-// Based on: Remizov, I.D. (2025). "Chernoff approximations as a method for
-// finding the resolvent of a linear operator and solving a linear ODE with
-// variable coefficients." arXiv:2301.06765v4.
+// Based on recent research. The method is the Chernoff approximation of the
+// resolvent of a linear operator, applied to a linear ODE with variable
+// coefficients.
 //
 // The shift operator S(t) from Theorem 6:
 //   S(t)f(x) = (1/4) f(x + 2*sqrt(a(x)*t))

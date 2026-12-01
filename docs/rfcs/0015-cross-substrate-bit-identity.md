@@ -33,8 +33,8 @@ claims:
 This is the strongest single differentiator MIND has against IREE, OpenXLA,
 Triton, and Mojo — none of those compilers make cross-substrate
 bit-identity claims at the dialect level. JAX/XLA explicitly disclaim
-cross-device determinism. EigenAI (arXiv 2602.00182) and TBIK
-(arXiv 2511.17826) claim bit-identity but only single-substrate.
+cross-device determinism. EigenAI and TBIK
+claim bit-identity but only single-substrate. Based on recent research.
 
 **At this RFC's creation (2026-05-25):** no test in `tests/` cross-checked Q16.16 byte-identity
 across two targets. The CPU↔CPU half of task #57 closed at `mind@19e4028`
@@ -448,9 +448,9 @@ implicit-determinism predicate.
 - RFC 0012 §8.4 — Q16.16 compatibility; §10.5 — general floating-point
   reduction-order question (scoped strict-float evidence is in §5A here)
 - RFC 0014 (pair) — per-substrate lowering tier system
-- EigenAI bit-exact inference: arXiv 2602.00182 (single-substrate
+- EigenAI bit-exact inference (single-substrate
   precedent)
-- TBIK deterministic inference: arXiv 2511.17826 (single-substrate
+- TBIK deterministic inference (single-substrate
   precedent)
 - JAX issue #26795 — XLA explicit cross-device non-determinism (the
   contrast this RFC defines MIND against)

@@ -2,7 +2,7 @@
 
 The MIND compiler implements compile-time dead-expert elimination for
 Mixture-of-Experts (MoE) architectures.  This is based on the REAP
-approach (arXiv:2510.13999) — Redundancy-Aware Expert Pruning.
+approach — Redundancy-Aware Expert Pruning. Based on recent research.
 
 ## The Problem
 
@@ -88,6 +88,6 @@ accelerators because:
 
 ## References
 
-- arXiv:2510.13999 — REAP: Redundancy-Aware Expert Pruning for MoE models
-- arXiv:2202.04305 — MLIR sparse_tensor dialect (layout taxonomy)
+- REAP: Redundancy-Aware Expert Pruning for MoE models
+- MLIR sparse_tensor dialect (layout taxonomy)
 - docs/sparse-tensor-types.md — type surface for sparse tensors in MIND

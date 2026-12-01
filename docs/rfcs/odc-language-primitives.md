@@ -43,4 +43,4 @@ Compile-time verification that composed computations use compatible observation 
 ## References
 - ODC Specification v1.0 (spec doc forthcoming)
 - QBism: Stanford Encyclopedia of Philosophy
-- Wang et al., "Decoupling Metacognition from Cognition" (AAAI 2025)
+- Based on recent research on decoupling metacognition from cognition
