@@ -4444,3 +4444,11 @@ Status: BACKLOG / NOT_RUN. Existing priorities, rights, budget and owner gates p
 Owned work: Generic deterministic integer and tensor lowering, register-pressure optimization, bounded scratch restoration, stack limits, AD primitives and cross-language exact-output benchmarks; compiler independence remains mandatory.
 
 Acceptance: pinned fixtures, independent reference, matched budgets, exact-vs-approximate comparisons, negative tests, explicit unsupported outcomes; preserve standalone interfaces and required license notices. No duplicate subsystem or promotion without existing gates.
+
+## Parallel deterministic tensor and structured-output primitives — 2026-12-01
+
+Status: BACKLOG / NOT_RUN — actionable queued work. Extend existing native backend, identity coverage and GP-01/02/03; no model-specific opcode, foreign runtime dependency or new grammar authority.
+
+Deliverables and acceptance: Inventory existing integer tensor, PRNG, gather/scatter, mask and reduction operations before adding gaps. Define explicit counter-addressed seeded draws with domain/position/draw coordinates, fixed tie and collision policies, checked shape/bounds/overflow and reproducible integer noise mapping where justified. Separate entropy/world reads from pure seeded math. Add bounded vectorized native lowering and fusion only under existing RFC and independence gates; extend canonical grammar/type export and partial-program checker for bounded structured candidates. Test scalar reference, AVX2/NEON and qualified GPU parity, scheduling/batching invariance, all-masked/duplicate-index/overflow cases and planted mutations; update identity coverage, compare matched Rust/C++/Go/Java kernels where relevant. Preserve Core v1 and flags-off byte identity.
+
+Local CLI: inspect HEAD and existing interfaces, implement/test earliest eligible owned native task, debug, record commands, fixture/toolchain hashes and actual results, commit. NOT_RUN alone is not a blocker; record exact prerequisite/owner/unblock condition and continue independent eligible tasks. Preserve existing priorities, rights, budget, owner and release gates. Default off; no unsupported promotion. Documentation only; no implementation, training, spend or deployment launched.
