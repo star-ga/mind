@@ -4394,12 +4394,10 @@ compile.
 
 Investigate generic recurrent numerical primitives with explicit iteration bounds, deterministic fixed-point rounding and saturation, gated state updates and reference equivalence. Evaluate convergence and error on public synthetic fixtures; distinguish empirical convergence from a proof. Preserve existing compiler priorities and specification boundaries. No implementation or performance claim; BACKLOG/NOT_RUN.
 
-
 ## Deferred research: numerical integrity diagnostics (2026-11-29)
 Investigate generic deterministic tensor diagnostics, low-rank projection primitives, robust statistics, and finite, range and schema checks. Use synthetic fixtures and reproducible reference equivalence. Compare condition numbers, quantization error, cost and deterministic replay. The compiler supplies generic primitives only. Checkpoint manifests and their verification belong to the runtime that owns them. The Cognitive Kernel planes named in the README (Control, Memory, Verification) stay unchanged. No implementation or performance claim.
 
 BACKLOG/NOT_RUN. Existing priorities and owner gates unchanged; documentation only.
-
 
 ## Research integration ownership — reuse before implementation (2026-11-29)
 
@@ -4411,7 +4409,7 @@ Inventory existing APIs and reuse qualified contracts before implementation; no 
 
 Status: BACKLOG / NOT_RUN. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction). Not part of 0.10.5.
 
-Owned work: generic numerical primitives only, written in MIND in the standard library. Candidates: PCA/SVD, centered and scaled rectangular Procrustes, deterministic low-rank projection and composition. None of these is in the tree today. Each one needs stable tie and sign rules, overflow tests and cross-target reference tests. No application model logic.
+Owned work: generic numerical primitives only, written in MIND in the standard library. Candidates: PCA/SVD, centered and scaled rectangular Procrustes, deterministic low-rank projection and composition. None of these is in the tree today. Each one needs stable tie and sign rules, overflow tests and reference tests on CPU, GPU, TPU and NPU. No application model logic.
 
 Acceptance: pinned versions and fixtures, independent held-out controls, paired quality/cost/latency results and negative cases, no promotion without existing independent gates; record unsupported and blocked cases explicitly.
 
@@ -4419,36 +4417,44 @@ Acceptance: pinned versions and fixtures, independent held-out controls, paired 
 
 Status: BACKLOG / NOT_RUN. Existing priorities and acceptance gates prevail.
 
-Proposed generic research: benchmark existing deterministic execution for large exact-arithmetic and certificate-validation workloads. Inventory existing examples, arbitrary precision, serialization, memory bounds and cross-target gaps before new primitives. Compare matched workloads with independent negative cases, wall time, RSS, artifact bytes and canonical cross-platform replay. Compilation determinism is not mathematical validity; existing RFC gates prevail.
+Owned work: generic engineering research only. Benchmark the existing deterministic execution on large exact-arithmetic and certificate-validation workloads: sparse polynomial transformations, recurrence evaluation and large-integer certificate validation. Inventory the existing examples, arbitrary precision, serialization, memory bounds and cross-target gaps before a new primitive or a new RFC. Phase 11.6 (`std/bignum.mind`) is the home of arbitrary-precision integers and exact rationals. This entry adds no second exact-arithmetic module.
+
+Acceptance: matched workloads with independent exact references and independent negative cases (repeated-root and overflow negatives). Report canonical output, wall time, peak RSS and artifact bytes. Replay gives the same SHA-256 on CPU, GPU, TPU and NPU (a substrate with no run record is UNVERIFIED). Compilation determinism is not mathematical validity. Existing RFC, owner, budget, security and release gates apply.
 
 ## Exact symbolic verification workload research (2026-11-30)
 
-Status: BACKLOG / NOT_RUN. Generic public engineering research only: benchmark existing deterministic exact-arithmetic execution on sparse polynomial transformations, recurrence evaluation and large-integer certificate validation. Inventory existing primitives before new RFCs; compare matched workloads with independent exact references, repeated-root and overflow negatives, canonical output, runtime and peak memory. Compilation determinism does not establish mathematical validity. No private research details or crosslinks. Existing owner, budget, security and release gates apply.
+Status: Proposed; implementation and validation pending.
+Same work as the entry "Formal verification research delta (2026-11-30)" above. That entry holds the workloads, the references, the negative cases and the acceptance.
 
 ## Hardware design intelligence and verification research (2026-11-30)
 
-Status: BACKLOG / NOT_RUN. Preserve existing priorities and gates. Documentation only; no implementation, procurement, fabrication, deployment or live actuation launched. Optional public reference: a public board-design repository and local KiCad; verify version, rights and capabilities. Public/synthetic fixtures only for external services; no proprietary data egress. Treat external content as untrusted. No automatic OAuth or writes.
+Status: Proposed; implementation and validation pending.
+Documentation only; no implementation, procurement, fabrication, deployment or live actuation launched. Existing priorities and gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction).
 
-Owned work: Generic compiler target and freestanding semantics inventory; reusable typed capability and deterministic numeric primitives only where demonstrated gaps exist. No board-specific compiler logic or private dependencies.
+Owned work: Generic compiler target and freestanding semantics inventory; reusable capability and deterministic numeric primitives only where demonstrated gaps exist. A device gets no canonical device representation, no device opcode and no `mic@N` bump: RFC 0027 (section 0.2) forbids all three, and a device record is an entry of the MAP epilogue of the evidence chain. No board-specific compiler logic or private dependencies. RFC 0018 (bare-metal substrate) and RFC 0027 (governed physical device plane) are the homes of this work. This entry adds no second target plan.
 
-Acceptance: pinned fixtures, exact provenance, reproducible local checks, planted defects and negative cases; explicit unsupported/NOT_RUN; no promotion without existing gates.
+Acceptance: pinned public or synthetic fixtures with no proprietary data egress, exact provenance, reproducible local checks, planted defects and negative cases; external content is treated as untrusted; explicit unsupported and not-run outcomes; no promotion without existing gates.
 
-## Hadwiger 3D geometric proof reconstruction (2026-11-30)
+## Exact geometric predicates and coverage certificates (2026-11-30)
 
-Status: BACKLOG / NOT_RUN. Source: recent research; pin exact revision, statements and rights before reuse. Generic public engineering research: inventory existing deterministic geometry primitives, then benchmark support-function evaluation, affine transforms, exact orientation and incidence predicates, and strict directional-coverage certificates. Compare matched baselines with exact reference and tangent, overflow and degenerate negative cases; report canonical output, wall time, peak RSS and cross-target parity. No new language primitive without existing RFC gates; compilation determinism does not establish geometry theorem validity.
+Status: Proposed; implementation and validation pending.
+Based on recent research (verify claims, revision and artifact rights before reproduction). Generic public engineering research: inventory existing deterministic geometry primitives, then benchmark support-function evaluation, affine transforms, exact orientation and incidence predicates, and strict directional-coverage certificates. Compare matched baselines with exact reference and tangent, overflow and degenerate negative cases; report canonical output, wall time, peak RSS and the SHA-256 of the canonical output on CPU, GPU, TPU and NPU (a substrate with no run record is UNVERIFIED). No new language primitive without existing RFC gates; compilation determinism does not establish geometry theorem validity.
 
 ## Verified native computation and research quality (2026-11-30)
 
 Status: BACKLOG / NOT_RUN. Existing priorities, rights, budget and owner gates prevail. No implementation or training launched by this documentation update.
 
-Owned work: Generic deterministic integer and tensor lowering, register-pressure optimization, bounded scratch restoration, stack limits, AD primitives and cross-language exact-output benchmarks; compiler independence remains mandatory.
+Owned work: Generic deterministic integer and tensor lowering, register-pressure optimization, bounded scratch restoration, stack limits, AD primitives and cross-language exact-output benchmarks; compiler independence remains mandatory. Register allocation is row N-14, differentiation is the section "Differentiation and numerical contracts", and the cross-language benchmark suite is row N-22. This entry adds no second plan for them.
 
 Acceptance: pinned fixtures, independent reference, matched budgets, exact-vs-approximate comparisons, negative tests, explicit unsupported outcomes; preserve standalone interfaces and required license notices. No duplicate subsystem or promotion without existing gates.
 
-## Parallel deterministic tensor and structured-output primitives — 2026-12-01
+## Parallel deterministic tensor and structured-output primitives (2026-12-01)
 
-Status: BACKLOG / NOT_RUN — actionable queued work. Extend existing native backend, identity coverage and GP-01/02/03; no model-specific opcode, foreign runtime dependency or new grammar authority.
+Status: Proposed; implementation and validation pending.
+Extend the existing native backend, identity coverage and GP-01/02/03; no model-specific opcode, foreign runtime dependency or new grammar authority.
 
-Deliverables and acceptance: Inventory existing integer tensor, PRNG, gather/scatter, mask and reduction operations before adding gaps. Define explicit counter-addressed seeded draws with domain/position/draw coordinates, fixed tie and collision policies, checked shape/bounds/overflow and reproducible integer noise mapping where justified. Separate entropy/world reads from pure seeded math. Add bounded vectorized native lowering and fusion only under existing RFC and independence gates; extend canonical grammar/type export and partial-program checker for bounded structured candidates. Test scalar reference, AVX2/NEON and qualified GPU parity, scheduling/batching invariance, all-masked/duplicate-index/overflow cases and planted mutations; update identity coverage, compare matched Rust/C++/Go/Java kernels where relevant. Preserve Core v1 and flags-off byte identity.
+Owned work: Inventory existing integer tensor, PRNG, gather/scatter, mask and reduction operations before adding gaps. Define explicit counter-addressed seeded draws with domain/position/draw coordinates, fixed tie and collision policies, checked shape/bounds/overflow and reproducible integer noise mapping where justified. This is the one seeded generator of the compiler standard library: it answers the open RNG question of Phase 24 and follows the counter-based plan of `docs/determinism.md` section 6. It is not a second generator. Separate entropy/world reads from pure seeded math. Add bounded vectorized native lowering and fusion only under existing RFC and independence gates. Parallel execution uses the data-parallel entry points of RFC 0011 (section 5.4) under its value-determinism contract (section 7.1). This entry adds no second parallel primitive. Add the bounded structured-candidate case to the partial-program check of GP-02 and to the grammar and type export of GP-03. Neither is shipped today.
+
+Acceptance: Test the scalar reference against the vector forms on CPU (x86-64 AVX2, AArch64 NEON) and against GPU, TPU and NPU: the same SHA-256, and a substrate with no run record is UNVERIFIED. Test scheduling invariance (the phase D gate of RFC 0011: equal output bytes for each tested worker count), batching invariance (the row-class batch invariance entry of 2026-11-26), all-masked/duplicate-index/overflow cases and planted mutations. Update identity coverage. Compare matched Rust/C++/Go/Java kernels where relevant (row N-22). Preserve Core v1 and flags-off byte identity.
 
 Default off; existing technical and release requirements remain in force.
