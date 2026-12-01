@@ -42,3 +42,4 @@ THEOREM_AUTHORITY=NONE
 
 A failed check exits with a nonzero status instead: 10 to 15 for the three
 positive cases, 20 to 25 for the six negative controls.
+It exits 2 if an allocation fails and 90 if the result write is short.
