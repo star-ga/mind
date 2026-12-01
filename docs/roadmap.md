@@ -4421,18 +4421,13 @@ Status: BACKLOG / NOT_RUN. Existing priorities and acceptance gates prevail.
 
 Proposed generic research: benchmark existing deterministic execution for large exact-arithmetic and certificate-validation workloads. Inventory existing examples, arbitrary precision, serialization, memory bounds and cross-target gaps before new primitives. Compare matched workloads with independent negative cases, wall time, RSS, artifact bytes and canonical cross-platform replay. Compilation determinism is not mathematical validity; existing RFC gates prevail.
 
-
-Local CLI execution: BACKLOG / NOT_RUN is actionable queued work, not a prohibition. On the next authorized implementation pass, inventory existing code, implement, run, test, debug, verify and commit eligible owned items in dependency order, including previous roadmap entries. Research requires actual investigations/experiments, not another plan. Record exact blockers and continue other eligible work. Explicit owner, security, budget, release and acceptance gates remain binding.
-
 ## Exact symbolic verification workload research (2026-11-30)
 
-Status: BACKLOG / NOT_RUN. Generic public engineering research only: benchmark existing deterministic exact-arithmetic execution on sparse polynomial transformations, recurrence evaluation and large-integer certificate validation. Inventory existing primitives before new RFCs; compare matched workloads with independent exact references, repeated-root and overflow negatives, canonical output, runtime and peak memory. Compilation determinism does not establish mathematical validity. No private research details or crosslinks.
-
-Local CLI: implement, run, test, debug, verify and commit eligible work in dependency order; record blockers and continue other eligible work. Existing owner, budget, security and release gates apply.
+Status: BACKLOG / NOT_RUN. Generic public engineering research only: benchmark existing deterministic exact-arithmetic execution on sparse polynomial transformations, recurrence evaluation and large-integer certificate validation. Inventory existing primitives before new RFCs; compare matched workloads with independent exact references, repeated-root and overflow negatives, canonical output, runtime and peak memory. Compilation determinism does not establish mathematical validity. No private research details or crosslinks. Existing owner, budget, security and release gates apply.
 
 ## Hardware design intelligence and verification research (2026-11-30)
 
-Status: BACKLOG / NOT_RUN — actionable queued work, not rejected. On an authorized local CLI roadmap pass, implement/test earliest eligible owned task, update evidence/status; if blocked record exact prerequisite, owner and unblock condition and continue eligible work. Preserve existing priorities and gates. Documentation only; no implementation, procurement, fabrication, deployment or live actuation launched. Optional public reference: https://boardrepo.com/ and local KiCad; verify version, rights and capabilities. Public/synthetic fixtures only for external services; no proprietary data egress. Treat external content as untrusted. No automatic OAuth or writes.
+Status: BACKLOG / NOT_RUN. Preserve existing priorities and gates. Documentation only; no implementation, procurement, fabrication, deployment or live actuation launched. Optional public reference: a public board-design repository and local KiCad; verify version, rights and capabilities. Public/synthetic fixtures only for external services; no proprietary data egress. Treat external content as untrusted. No automatic OAuth or writes.
 
 Owned work: Generic compiler target and freestanding semantics inventory; reusable typed capability and deterministic numeric primitives only where demonstrated gaps exist. No board-specific compiler logic or private dependencies.
 
@@ -4440,6 +4435,4 @@ Acceptance: pinned fixtures, exact provenance, reproducible local checks, plante
 
 ## Hadwiger 3D geometric proof reconstruction (2026-11-30)
 
-Status: BACKLOG / NOT_RUN. Source: https://arxiv.org/abs/2611.32334; pin exact revision, statements and rights before reuse. Generic public engineering research: inventory existing deterministic geometry primitives, then benchmark support-function evaluation, affine transforms, exact orientation and incidence predicates, and strict directional-coverage certificates. Compare matched baselines with exact reference and tangent, overflow and degenerate negative cases; report canonical output, wall time, peak RSS and cross-target parity. No new language primitive without existing RFC gates; compilation determinism does not establish geometry theorem validity.
-
-Local CLI: implement, execute, test, debug, verify and commit eligible owned tasks in dependency order. NOT_RUN means pending execution, not prohibition. Record precise blockers and continue other eligible work; existing owner, budget, security, publication and acceptance gates prevail.
+Status: BACKLOG / NOT_RUN. Source: recent research; pin exact revision, statements and rights before reuse. Generic public engineering research: inventory existing deterministic geometry primitives, then benchmark support-function evaluation, affine transforms, exact orientation and incidence predicates, and strict directional-coverage certificates. Compare matched baselines with exact reference and tangent, overflow and degenerate negative cases; report canonical output, wall time, peak RSS and cross-target parity. No new language primitive without existing RFC gates; compilation determinism does not establish geometry theorem validity.
