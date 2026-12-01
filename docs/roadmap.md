@@ -184,6 +184,8 @@ This roadmap outlines upcoming milestones for the MIND language, runtime, and to
   seeded start, fixed batch order, integer centroid sums. Ordered after the
   compiler-first work; see the proposal below.
 
+- **Compact layout, scope allocation and checked claims (2026-12-01)** – Proposed entries in [`roadmap/2026-12-01-compact-layout.md`](roadmap/2026-12-01-compact-layout.md).
+
 - **Formal Verification** – Proof-carrying IR passes for safety-critical deployments.
   The first concrete instance is **RFC 0028 (Deterministic Field Calculus)**, below.
 - **Ecosystem Integrations** – Official bindings for Python, Swift, and WebAssembly targets.
