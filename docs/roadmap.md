@@ -4436,3 +4436,11 @@ Acceptance: pinned fixtures, exact provenance, reproducible local checks, plante
 ## Hadwiger 3D geometric proof reconstruction (2026-11-30)
 
 Status: BACKLOG / NOT_RUN. Source: recent research; pin exact revision, statements and rights before reuse. Generic public engineering research: inventory existing deterministic geometry primitives, then benchmark support-function evaluation, affine transforms, exact orientation and incidence predicates, and strict directional-coverage certificates. Compare matched baselines with exact reference and tangent, overflow and degenerate negative cases; report canonical output, wall time, peak RSS and cross-target parity. No new language primitive without existing RFC gates; compilation determinism does not establish geometry theorem validity.
+
+## Verified native computation and research quality (2026-11-30)
+
+Status: BACKLOG / NOT_RUN — actionable queued work. On an authorized local CLI roadmap pass, inspect HEAD, implement/test earliest eligible owned tasks, record evidence and commit; NOT_RUN alone never blocks work. Record exact prerequisites and continue eligible independent tasks. Existing priorities, rights, budget and owner gates prevail. No implementation or training launched by this documentation update.
+
+Owned work: Generic deterministic integer and tensor lowering, register-pressure optimization, bounded scratch restoration, stack limits, AD primitives and cross-language exact-output benchmarks; compiler independence remains mandatory.
+
+Acceptance: pinned fixtures, independent reference, matched budgets, exact-vs-approximate comparisons, negative tests, explicit unsupported outcomes; preserve standalone interfaces and required license notices. No duplicate subsystem or promotion without existing gates.
