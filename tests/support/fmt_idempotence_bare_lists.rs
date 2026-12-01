@@ -99,6 +99,7 @@ pub const BARE_LEGACY_PARSE_SKIPS: &[&str] = &[
     "examples/formal_verification/implication_truth_table.mind",
     "examples/formal_verification/mobius_finite.mind",
     "examples/formal_verification/prime_counting.mind",
+    "examples/formal_verification/willans_wilson.mind",
     "examples/galperin_pi.mind",
     "examples/halbach_q16/main.mind",
     "examples/halbach_q16.mind",
