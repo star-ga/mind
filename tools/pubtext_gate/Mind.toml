@@ -1,0 +1,10 @@
+[package]
+name = "pubtext_gate"
+version = "0.1.0"
+authors = ["STARGA Inc."]
+license = "Apache-2.0"
+description = "Public-text gate: refuses outside-source URLs, ids, attribution forms, agent text and private names in docs and roadmaps"
+
+[build]
+target = "cpu"
+entry = "main.mind"

@@ -1,0 +1,84 @@
+// tools/pubtext_gate/ptg_scan.mind — scan the scope: lines of each file through the rules.
+//
+// A file is read whole (8 MiB cap; a larger file is a usage error, never cut).
+// A line ends at LF; a trailing CR is not part of the line. Line numbers count from 1.
+// Part of the public-text gate; main.mind is the entry.
+
+import std.fs;
+import ptg_mem;
+import ptg_url;
+import ptg_ids;
+import ptg_attr;
+import ptg_phr;
+import ptg_walk;
+
+pub fn ptg_scan_line(ctx: i64, a: i64, n: i64) -> i64 {
+    ptg_cs(ctx, 20, a);
+    ptg_cs(ctx, 21, n);
+    ptg_cs(ctx, 30, 0);
+    ptg_scan_urls(ctx, a, n);
+    ptg_scan_ids(ctx, a, n);
+    ptg_scan_etal(ctx, a, n);
+    ptg_scan_source(ctx, a, n);
+    ptg_scan_byname(ctx, a, n);
+    ptg_scan_phrases(ctx, a, n);
+    ptg_scan_private(ctx, a, n);
+    return 0;
+}
+
+// Scan root/rel. Returns 0, or 2 when the file cannot be read in full.
+pub fn ptg_scan_file(ctx: i64, rel_a: i64, rel_n: i64) -> i64 {
+    let buf: i64 = ptg_cg(ctx, 26);
+    let cap: i64 = ptg_cg(ctx, 27);
+    let n: i64 = read_file_native(ptg_full(ctx, rel_a, rel_n), buf, cap + 1);
+    if n < 0 {
+        ptg_err("pubtext_gate: cannot read a scope file\n");
+        return 2;
+    }
+    if n > cap {
+        ptg_err("pubtext_gate: a scope file is larger than 8 MiB\n");
+        return 2;
+    }
+    ptg_cs(ctx, 18, rel_a);
+    ptg_cs(ctx, 19, rel_n);
+    let mut i: i64 = 0;
+    let mut ln: i64 = 1;
+    while i < n {
+        let e: i64 = ptg_find_byte(buf, i, n, 10);
+        let mut le: i64 = e;
+        if le > i {
+            if ptg_b(buf, le - 1) == 13 {
+                le = le - 1;
+            }
+        }
+        ptg_cs(ctx, 22, ln);
+        ptg_scan_line(ctx, buf + i, le - i);
+        i = e + 1;
+        ln = ln + 1;
+    }
+    ptg_cs(ctx, 24, ptg_cg(ctx, 24) + 1);
+    return 0;
+}
+
+// Walk, sort and scan the whole scope of the root. Returns 0 or 2.
+pub fn ptg_scan_tree(ctx: i64) -> i64 {
+    ptg_cs(ctx, 32, 0);
+    ptg_cs(ctx, 36, 0);
+    ptg_walk(ctx, 0, 0, 0);
+    if ptg_cg(ctx, 36) == 1 {
+        ptg_err("pubtext_gate: more than 4096 files in scope\n");
+        return 2;
+    }
+    ptg_list_sort(ctx);
+    let base: i64 = ptg_cg(ctx, 31);
+    let cnt: i64 = ptg_cg(ctx, 32);
+    let mut i: i64 = 0;
+    while i < cnt {
+        let rc: i64 = ptg_scan_file(ctx, __mind_load_i64(base + 16 * i), __mind_load_i64(base + 16 * i + 8));
+        if rc != 0 {
+            return rc;
+        }
+        i = i + 1;
+    }
+    return 0;
+}

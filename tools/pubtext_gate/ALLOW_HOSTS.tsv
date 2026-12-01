@@ -1,0 +1,40 @@
+# entry<TAB>kind<TAB>reason
+# One row per allowed place. An entry without a slash is a host: the host itself or any
+# subdomain. An entry with a slash is host plus path prefix, matched on a path-segment
+# edge (github.com/star-ga allows github.com/star-ga/mind, not github.com/star-gazer).
+# A leading "www." on the URL host is ignored. Lower case only. Kinds:
+#   owned        a place STARGA owns (site, organisation, owned package)
+#   placeholder  a reserved or example name that points nowhere real
+#   license      the license text URL of a license header
+#   convention   a format convention that docs cite by its address
+#   specification  a published standard, vendor manual or upstream source file that a doc cites as its reference
+#   quoted       a command or address of a compared tool, quoted as that tool documents it
+# arxiv.org and doi.org are never listed: rules 2 reports them first.
+# Anything else is an outside source and is a finding.
+star.ga	owned	STARGA site
+mindlang.dev	owned	MIND language site
+github.com/star-ga	owned	STARGA organisation on GitHub
+raw.githubusercontent.com/star-ga	owned	raw files of the STARGA organisation
+huggingface.co/star-ga	owned	STARGA organisation on the model hub
+pypi.org/project/mind-mem	owned	published package mind-mem
+pypi.org/project/mind-nerve	owned	published package mind-nerve
+crates.io/crates/libmind	owned	crate name libmind in Cargo.toml
+crates.io/crates/mind	owned	crate name mind in Cargo.toml
+codeberg.org/starga	owned	STARGA organisation on the mirror host
+example.com	placeholder	reserved example domain (RFC 2606)
+example.org	placeholder	reserved example domain (RFC 2606)
+example.net	placeholder	reserved example domain (RFC 2606)
+localhost	placeholder	loopback host
+127.0.0.1	placeholder	loopback address
+github.com/owner	placeholder	example organisation name in design text
+raw.githubusercontent.com/owner	placeholder	example organisation name in design text
+codeberg.org/owner	placeholder	example organisation name in design text
+www.apache.org/licenses	license	Apache License text address of a license header
+keepachangelog.com/en	convention	changelog format address
+semver.org/spec	convention	version format address
+gitlab.com/x86-psABIs	specification	x86-64 System V psABI specification repository (calling convention reference of the native emitter docs)
+cdrdv2-public.intel.com/868137	specification	Intel Software Developer Manual PDF (instruction reference of the variadic emit doc)
+intel.com/content/www/us/en/docs/dpcpp-cpp-compiler	specification	Intel oneAPI DPC++/C++ developer guide (FTZ/DAZ flag reference)
+raw.githubusercontent.com/bminor/glibc	specification	glibc 2.39 startup source files cited as the x86-64 ABI reference of the dynamic writer doc
+get.modular.com	quoted	install command of a compared tool, quoted as the vendor documents it (mojo_comparison.md)
+github.com/...	placeholder	elided repository address in the mindc build RFC manifest example

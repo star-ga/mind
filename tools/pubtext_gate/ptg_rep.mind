@@ -1,0 +1,163 @@
+// tools/pubtext_gate/ptg_rep.mind — findings: baseline lookup, formatting, output.
+//
+// A finding prints as "file:line:rule:excerpt". With a baseline, a finding whose
+// (file, rule, sha256 of the line) row is listed counts as known and prints
+// nothing. Mode 2 mints baseline rows instead of findings.
+// Part of the public-text gate; main.mind is the entry.
+
+import std.sha256;
+import ptg_mem;
+import ptg_data;
+
+fn ptg_hexd(v: i64) -> i64 {
+    if v < 10 {
+        return 48 + v;
+    }
+    return 87 + v;
+}
+
+// sha256 of the current line as 64 lower-case hex bytes in the hash scratch.
+fn ptg_line_hex(ctx: i64) -> i64 {
+    let dig: i64 = __mind_alloc(32);
+    sha256(ptg_cg(ctx, 20), ptg_cg(ctx, 21), dig);
+    let hex: i64 = ptg_cg(ctx, 35);
+    let mut i: i64 = 0;
+    while i < 32 {
+        let v: i64 = ptg_b(dig, i);
+        __mind_store_i8(hex + 2 * i, ptg_hexd(v >> 4));
+        __mind_store_i8(hex + 2 * i + 1, ptg_hexd(v & 15));
+        i = i + 1;
+    }
+    return hex;
+}
+
+// 1 when the baseline lists (current file, rule, hex).
+fn ptg_known(ctx: i64, ra: i64, rn: i64, hex: i64) -> i64 {
+    let b: i64 = ptg_cg(ctx, 10);
+    let n: i64 = ptg_cg(ctx, 11);
+    let mut rs: i64 = 0;
+    while rs < n {
+        let re: i64 = ptg_row_end(b, n, rs);
+        if ptg_row_live(b, rs, re) == 1 {
+            let t1: i64 = ptg_field_end(b, rs, re);
+            let t2: i64 = ptg_field_end(b, t1 + 1, re);
+            if ptg_range_eq(b + rs, t1 - rs, ptg_cg(ctx, 18), ptg_cg(ctx, 19)) == 1 {
+                if ptg_range_eq(b + t1 + 1, t2 - t1 - 1, ra, rn) == 1 {
+                    if ptg_range_eq(b + t2 + 1, re - t2 - 1, hex, 64) == 1 {
+                        return 1;
+                    }
+                }
+            }
+        }
+        rs = ptg_row_next(b, n, rs);
+    }
+    return 0;
+}
+
+// Append [a, a+n) to the line scratch at offset `at`; returns the new offset.
+fn ptg_put(ctx: i64, at: i64, a: i64, n: i64) -> i64 {
+    if at + n > 4090 {
+        return at;
+    }
+    ptg_copy(a, ptg_cg(ctx, 25) + at, n);
+    return at + n;
+}
+
+fn ptg_put_lit(ctx: i64, at: i64, lit: String) -> i64 {
+    return ptg_put(ctx, at, lit.addr, lit.len);
+}
+
+// The excerpt: up to 100 bytes of the line around the match, control bytes as spaces.
+fn ptg_put_excerpt(ctx: i64, at: i64, pos: i64, mlen: i64) -> i64 {
+    let a: i64 = ptg_cg(ctx, 20);
+    let n: i64 = ptg_cg(ctx, 21);
+    let mut s: i64 = pos - 24;
+    if s < 0 {
+        s = 0;
+    }
+    let mut e: i64 = s + 100;
+    if pos + mlen > e {
+        e = pos + mlen;
+    }
+    if e > n {
+        e = n;
+    }
+    let dst: i64 = ptg_cg(ctx, 25) + at;
+    let mut k: i64 = s;
+    let mut w: i64 = at;
+    while k < e {
+        if w < 4080 {
+            let c: i64 = ptg_b(a, k);
+            if c < 32 {
+                __mind_store_i8(dst + (k - s), 32)
+            } else {
+                __mind_store_i8(dst + (k - s), c)
+            }
+            w = w + 1;
+        }
+        k = k + 1;
+    }
+    return w;
+}
+
+// Append the finished line [0, len) of the scratch to the output.
+fn ptg_flush_line(ctx: i64, len: i64) -> i64 {
+    if ptg_cg(ctx, 12) == 1 {
+        let o: i64 = ptg_cg(ctx, 14);
+        if o + len > ptg_cg(ctx, 15) {
+            return 1;
+        }
+        ptg_copy(ptg_cg(ctx, 25), ptg_cg(ctx, 13) + o, len);
+        ptg_cs(ctx, 14, o + len);
+        return 0;
+    }
+    ptg_out_n(ptg_cg(ctx, 25), len);
+    return 0;
+}
+
+// Report one finding of `rule` at byte `pos` of the current line. A negative
+// `mlen` redacts the excerpt (the private-name rule never prints the match).
+pub fn ptg_report_n(ctx: i64, ra: i64, rn: i64, pos: i64, mlen: i64) -> i64 {
+    ptg_cs(ctx, 16, ptg_cg(ctx, 16) + 1);
+    let mode: i64 = ptg_cg(ctx, 12);
+    let mut hex: i64 = 0;
+    if ptg_cg(ctx, 23) == 1 {
+        hex = ptg_line_hex(ctx);
+    }
+    if mode == 2 {
+        // mint: "file<TAB>rule<TAB>sha256<LF>"
+        let mut m: i64 = ptg_put(ctx, 0, ptg_cg(ctx, 18), ptg_cg(ctx, 19));
+        m = ptg_put_lit(ctx, m, "\t");
+        m = ptg_put(ctx, m, ra, rn);
+        m = ptg_put_lit(ctx, m, "\t");
+        m = ptg_put(ctx, m, hex, 64);
+        m = ptg_put_lit(ctx, m, "\n");
+        return ptg_flush_line(ctx, m);
+    }
+    if ptg_cg(ctx, 23) == 1 {
+        if ptg_known(ctx, ra, rn, hex) == 1 {
+            ptg_cs(ctx, 17, ptg_cg(ctx, 17) + 1);
+            return 0;
+        }
+    }
+    let mut at: i64 = ptg_put(ctx, 0, ptg_cg(ctx, 18), ptg_cg(ctx, 19));
+    at = ptg_put_lit(ctx, at, ":");
+    let num: i64 = __mind_alloc(32);
+    let d: i64 = ptg_utoa(num, ptg_cg(ctx, 22));
+    at = ptg_put(ctx, at, num, d);
+    at = ptg_put_lit(ctx, at, ":");
+    at = ptg_put(ctx, at, ra, rn);
+    at = ptg_put_lit(ctx, at, ":");
+    if mlen < 0 {
+        at = ptg_put_lit(ctx, at, "<redacted>");
+    } else {
+        at = ptg_put_excerpt(ctx, at, pos, mlen);
+    }
+    at = ptg_put_lit(ctx, at, "\n");
+    return ptg_flush_line(ctx, at);
+}
+
+// The same, with the rule name as a literal.
+pub fn ptg_report(ctx: i64, rule: String, pos: i64, mlen: i64) -> i64 {
+    return ptg_report_n(ctx, rule.addr, rule.len, pos, mlen);
+}

@@ -1,0 +1,302 @@
+// tools/pubtext_gate/ptg_mem.mind — byte primitives, output and the context record.
+//
+// Native-lane dialect: i64 values only, `String` only as a parameter type (its
+// `.addr` and `.len` are plain i64), no std.string. Every function carries the
+// ptg_ prefix because the composed image has one flat namespace.
+// Part of the public-text gate; main.mind is the entry.
+
+// ---- bytes --------------------------------------------------------------------
+
+pub fn ptg_b(buf: i64, i: i64) -> i64 {
+    return __mind_load_i8(buf + i) & 255;
+}
+
+pub fn ptg_lower(c: i64) -> i64 {
+    if c >= 65 {
+        if c <= 90 {
+            return c + 32;
+        }
+    }
+    return c;
+}
+
+pub fn ptg_is_digit(c: i64) -> i64 {
+    if c >= 48 {
+        if c <= 57 {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+pub fn ptg_is_upper(c: i64) -> i64 {
+    if c >= 65 {
+        if c <= 90 {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+pub fn ptg_is_lowerc(c: i64) -> i64 {
+    if c >= 97 {
+        if c <= 122 {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+pub fn ptg_is_alpha(c: i64) -> i64 {
+    return ptg_is_upper(c) + ptg_is_lowerc(c);
+}
+
+pub fn ptg_is_alnum(c: i64) -> i64 {
+    return ptg_is_alpha(c) + ptg_is_digit(c);
+}
+
+pub fn ptg_is_space(c: i64) -> i64 {
+    if c == 32 {
+        return 1;
+    }
+    if c == 9 {
+        return 1;
+    }
+    if c == 13 {
+        return 1;
+    }
+    if c == 10 {
+        return 1;
+    }
+    return 0;
+}
+
+// A left word boundary at `i`: the line start or a non-alphanumeric byte before it.
+pub fn ptg_wl(buf: i64, i: i64) -> i64 {
+    if i <= 0 {
+        return 1;
+    }
+    if ptg_is_alnum(ptg_b(buf, i - 1)) == 1 {
+        return 0;
+    }
+    return 1;
+}
+
+// A right word boundary at `j`: the end or a non-alphanumeric byte at it.
+pub fn ptg_wr(buf: i64, j: i64, end: i64) -> i64 {
+    if j >= end {
+        return 1;
+    }
+    if ptg_is_alnum(ptg_b(buf, j)) == 1 {
+        return 0;
+    }
+    return 1;
+}
+
+// 1 when buf[i..] starts with the literal, byte for byte, inside [.., end).
+pub fn ptg_eq(buf: i64, i: i64, end: i64, lit: String) -> i64 {
+    if i + lit.len > end {
+        return 0;
+    }
+    let mut k: i64 = 0;
+    while k < lit.len {
+        if ptg_b(buf, i + k) != ptg_b(lit.addr, k) {
+            return 0;
+        }
+        k = k + 1;
+    }
+    return 1;
+}
+
+// Same, ASCII case-insensitive; the literal must be written in lower case.
+pub fn ptg_eqi(buf: i64, i: i64, end: i64, lit: String) -> i64 {
+    if i + lit.len > end {
+        return 0;
+    }
+    let mut k: i64 = 0;
+    while k < lit.len {
+        if ptg_lower(ptg_b(buf, i + k)) != ptg_b(lit.addr, k) {
+            return 0;
+        }
+        k = k + 1;
+    }
+    return 1;
+}
+
+// Equality of two byte ranges (case-sensitive).
+pub fn ptg_range_eq(a: i64, an: i64, b: i64, bn: i64) -> i64 {
+    if an != bn {
+        return 0;
+    }
+    let mut k: i64 = 0;
+    while k < an {
+        if ptg_b(a, k) != ptg_b(b, k) {
+            return 0;
+        }
+        k = k + 1;
+    }
+    return 1;
+}
+
+// Case-insensitive prefix: 1 when the lower-cased bytes at `a` start with the
+// lower-case range [p, p+pn).
+pub fn ptg_prefix_ci(a: i64, an: i64, p: i64, pn: i64) -> i64 {
+    if pn > an {
+        return 0;
+    }
+    let mut k: i64 = 0;
+    while k < pn {
+        if ptg_lower(ptg_b(a, k)) != ptg_lower(ptg_b(p, k)) {
+            return 0;
+        }
+        k = k + 1;
+    }
+    return 1;
+}
+
+pub fn ptg_copy(src: i64, dst: i64, n: i64) -> i64 {
+    let mut k: i64 = 0;
+    while k < n {
+        __mind_store_i8(dst + k, ptg_b(src, k));
+        k = k + 1;
+    }
+    return n;
+}
+
+// A NUL-terminated heap copy of [src, src+n).
+pub fn ptg_dup(src: i64, n: i64) -> i64 {
+    let p: i64 = __mind_alloc(n + 1);
+    ptg_copy(src, p, n);
+    __mind_store_i8(p + n, 0);
+    return p;
+}
+
+pub fn ptg_cstr_len(a: i64) -> i64 {
+    let mut n: i64 = 0;
+    while ptg_b(a, n) != 0 {
+        n = n + 1;
+    }
+    return n;
+}
+
+// 1 when the NUL-terminated string at `a` equals the literal.
+pub fn ptg_cstr_is(a: i64, lit: String) -> i64 {
+    return ptg_range_eq(a, ptg_cstr_len(a), lit.addr, lit.len);
+}
+
+// Index of the first byte `c` in [i, end), or `end`.
+pub fn ptg_find_byte(buf: i64, i: i64, end: i64, c: i64) -> i64 {
+    let mut k: i64 = i;
+    while k < end {
+        if ptg_b(buf, k) == c {
+            return k;
+        }
+        k = k + 1;
+    }
+    return end;
+}
+
+// ---- output -------------------------------------------------------------------
+
+pub fn ptg_out_n(a: i64, n: i64) -> i64 {
+    return __mind_write(1, a, n, 0 - 1);
+}
+
+pub fn ptg_err_n(a: i64, n: i64) -> i64 {
+    return __mind_write(2, a, n, 0 - 1);
+}
+
+pub fn ptg_out(s: String) -> i64 {
+    return __mind_write(1, s.addr, s.len, 0 - 1);
+}
+
+pub fn ptg_err(s: String) -> i64 {
+    return __mind_write(2, s.addr, s.len, 0 - 1);
+}
+
+// Decimal digits of n (n >= 0) at dst; returns the digit count.
+pub fn ptg_utoa(dst: i64, n: i64) -> i64 {
+    if n <= 0 {
+        __mind_store_i8(dst, 48);
+        return 1;
+    }
+    let mut digits: i64 = 0;
+    let mut t: i64 = n;
+    while t > 0 {
+        digits = digits + 1;
+        t = t / 10;
+    }
+    let mut r: i64 = n;
+    let mut k: i64 = digits;
+    while k > 0 {
+        k = k - 1;
+        __mind_store_i8(dst + k, 48 + r % 10);
+        r = r / 10;
+    }
+    return digits;
+}
+
+// "<label><number>\n" to stderr.
+pub fn ptg_err_num(label: String, n: i64) -> i64 {
+    let tmp: i64 = __mind_alloc(32);
+    let d: i64 = ptg_utoa(tmp, n);
+    ptg_err(label);
+    ptg_err_n(tmp, d);
+    ptg_err("\n");
+    return 0;
+}
+
+// ---- the context record: 64 i64 slots -------------------------------------------
+//
+//  0 hosts addr   1 hosts len     2 terms addr   3 terms len
+//  4 phrases addr 5 phrases len   6 private addr 7 private len
+//  8 extra addr   9 extra len    10 base addr   11 base len
+// 12 mode (0 print, 1 collect, 2 mint)           13 out buf  14 out len  15 out cap
+// 16 findings    17 known        18 file addr   19 file len  20 line addr 21 line len
+// 22 line number 23 baseline on  24 files seen  25 line scratch (4096 bytes)
+// 26 file buf    27 file cap     28 root addr   29 root len  30 cover end
+// 31 path list   32 path count   33 host scratch 34 path scratch 35 hash scratch
+// 36 file suffix mode (reserved)
+
+pub fn ptg_cg(ctx: i64, k: i64) -> i64 {
+    return __mind_load_i64(ctx + 8 * k);
+}
+
+pub fn ptg_cs(ctx: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(ctx + 8 * k, v);
+    return v;
+}
+
+pub fn ptg_ctx_new() -> i64 {
+    let ctx: i64 = __mind_alloc(512);
+    let mut k: i64 = 0;
+    while k < 64 {
+        __mind_store_i64(ctx + 8 * k, 0);
+        k = k + 1;
+    }
+    ptg_cs(ctx, 25, __mind_alloc(4096));
+    ptg_cs(ctx, 33, __mind_alloc(512));
+    ptg_cs(ctx, 34, __mind_alloc(1024));
+    ptg_cs(ctx, 35, __mind_alloc(256));
+    ptg_cs(ctx, 31, __mind_alloc(16 * 4096));
+    ptg_cs(ctx, 27, 8388608);
+    ptg_cs(ctx, 26, __mind_alloc(8388608 + 16));
+    ptg_cs(ctx, 15, 4194304);
+    ptg_cs(ctx, 13, __mind_alloc(4194304 + 16));
+    return ctx;
+}
+
+// A new NUL-terminated string: the C string at `a`, then the literal.
+pub fn ptg_cat(a: i64, lit: String) -> i64 {
+    let an: i64 = ptg_cstr_len(a);
+    let p: i64 = __mind_alloc(an + lit.len + 1);
+    ptg_copy(a, p, an);
+    ptg_copy(lit.addr, p + an, lit.len);
+    __mind_store_i8(p + an + lit.len, 0);
+    return p;
+}
+
+// A NUL-terminated heap copy of a literal.
+pub fn ptg_lit_copy(lit: String) -> i64 {
+    return ptg_dup(lit.addr, lit.len);
+}

@@ -1,0 +1,6 @@
+# file<TAB>line<TAB>rule: the findings that the baseline control must still print (fixtures/base with BASELINE.tsv).
+# Line 2 is known and prints nothing. Five findings in all, one known.
+docs/lines.md	3	R1-url-host
+docs/lines.md	4	R1-url-host
+docs/lines.md	5	R1-url-host
+docs/lines.md	6	R1-url-host

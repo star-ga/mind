@@ -1,0 +1,96 @@
+// tools/pubtext_gate/ptg_data.mind — TSV data files: loading and row walking.
+//
+// Rows are tab-separated, one per line; a line starting with '#' and an empty
+// line are comments. Part of the public-text gate; main.mind is the entry.
+
+import std.fs;
+import ptg_mem;
+
+// Read the file at the NUL-terminated `path` into a fresh buffer and store its
+// address and length in ctx slots `slot` and `slot + 1`. Returns 0, or 1 when the
+// file cannot be read or does not fit in `cap` bytes (a file is never cut).
+pub fn ptg_load(ctx: i64, path: i64, cap: i64, slot: i64) -> i64 {
+    let buf: i64 = __mind_alloc(cap + 16);
+    let n: i64 = read_file_native(path, buf, cap + 1);
+    if n < 0 {
+        return 1;
+    }
+    if n > cap {
+        return 1;
+    }
+    ptg_cs(ctx, slot, buf);
+    ptg_cs(ctx, slot + 1, n);
+    return 0;
+}
+
+// Index of the end of the line that starts at `i` (the newline, or `n`).
+pub fn ptg_line_end(buf: i64, n: i64, i: i64) -> i64 {
+    return ptg_find_byte(buf, i, n, 10);
+}
+
+// 1 when the row [rs, re) carries data (not empty, not a '#' comment).
+pub fn ptg_row_live(buf: i64, rs: i64, re: i64) -> i64 {
+    if re <= rs {
+        return 0;
+    }
+    if ptg_b(buf, rs) == 35 {
+        return 0;
+    }
+    return 1;
+}
+
+// End of the row, without a trailing carriage return.
+pub fn ptg_row_end(buf: i64, n: i64, rs: i64) -> i64 {
+    let e: i64 = ptg_line_end(buf, n, rs);
+    if e > rs {
+        if ptg_b(buf, e - 1) == 13 {
+            return e - 1;
+        }
+    }
+    return e;
+}
+
+// Next row start after the row that starts at `rs`.
+pub fn ptg_row_next(buf: i64, n: i64, rs: i64) -> i64 {
+    return ptg_line_end(buf, n, rs) + 1;
+}
+
+// End of the tab-separated field that starts at `fs` inside the row ending at `re`.
+pub fn ptg_field_end(buf: i64, fs: i64, re: i64) -> i64 {
+    return ptg_find_byte(buf, fs, re, 9);
+}
+
+// 1 when ASCII-lower(host) equals the lower-case range [e, e+en).
+pub fn ptg_host_eq(h: i64, hn: i64, e: i64, en: i64) -> i64 {
+    if hn != en {
+        return 0;
+    }
+    return ptg_prefix_ci(h, hn, e, en);
+}
+
+// 1 when the host is `entry` or a subdomain of it ("a.entry").
+pub fn ptg_host_under(h: i64, hn: i64, e: i64, en: i64) -> i64 {
+    if ptg_host_eq(h, hn, e, en) == 1 {
+        return 1;
+    }
+    if hn > en + 1 {
+        if ptg_b(h, hn - en - 1) == 46 {
+            return ptg_prefix_ci(h + hn - en, en, e, en);
+        }
+    }
+    return 0;
+}
+
+// Count of live rows in a data buffer (used by the usage checks).
+pub fn ptg_rows(buf: i64, n: i64) -> i64 {
+    let mut rs: i64 = 0;
+    let mut c: i64 = 0;
+    while rs < n {
+        let re: i64 = ptg_row_end(buf, n, rs);
+        if ptg_row_live(buf, rs, re) == 1 {
+            c = c + 1;
+        }
+        rs = ptg_row_next(buf, n, rs);
+    }
+    return c;
+}

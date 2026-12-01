@@ -1,0 +1,7 @@
+# file<TAB>rule<TAB>sha256 of the line: the baseline control of the self-test (fixtures/base).
+# Row 1 lists line 2 exactly (known). Line 3 is not listed. Row 2 lists the text of line 4 before its edit.
+# Row 3 lists line 5 under another rule. Row 4 lists line 6 under another file.
+docs/lines.md	R1-url-host	23b342387573d98cbd9a42560c95942c405c5770867e4a171cd66d2c3dae2805
+docs/lines.md	R1-url-host	ae2d962255ce44e487f23683d21a3e8b3a26e5c6496ed916a8350089d7fea6d6
+docs/lines.md	R2-arxiv	9f20e96e3d63d1c42e8e3e905970447280205f28af676a241fe4618e397e1052
+docs/other.md	R1-url-host	e7388681ec4458f3e4077cdcd6b5367c94066f2a15ab8a7bd6310e294b1c5616

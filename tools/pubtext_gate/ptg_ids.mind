@@ -1,0 +1,202 @@
+// tools/pubtext_gate/ptg_ids.mind — rule 2 (arXiv and DOI ids written without a URL)
+// and the "et al" form of rule 3.
+//
+// arXiv: "arxiv.org", "arXiv:<id>", "arXiv <NNNN.NNNN[N]>". DOI: "doi.org/",
+// "doi:10.", a bare "10.NNNN[...]/suffix". The bare word "arXiv" alone is not an id.
+// A match inside a URL that rule 1 or the URL arm of rule 2 already reported is skipped.
+// Part of the public-text gate; main.mind is the entry.
+
+import ptg_mem;
+import ptg_rep;
+
+fn ptg_skip_space(a: i64, k: i64, n: i64) -> i64 {
+    let mut j: i64 = k;
+    while j < n {
+        if ptg_b(a, j) != 32 {
+            return j;
+        }
+        j = j + 1;
+    }
+    return n;
+}
+
+// "NNNN.NNNN" or "NNNN.NNNNN" at k: 1 when the shape holds.
+fn ptg_new_id(a: i64, k: i64, n: i64) -> i64 {
+    if k + 9 > n {
+        return 0;
+    }
+    let mut d: i64 = 0;
+    while d < 4 {
+        if ptg_is_digit(ptg_b(a, k + d)) == 0 {
+            return 0;
+        }
+        d = d + 1;
+    }
+    if ptg_b(a, k + 4) != 46 {
+        return 0;
+    }
+    let mut e: i64 = 0;
+    while e < 4 {
+        if ptg_is_digit(ptg_b(a, k + 5 + e)) == 0 {
+            return 0;
+        }
+        e = e + 1;
+    }
+    return 1;
+}
+
+// End of an arXiv mention that starts at i ("arxiv" matched), or 0.
+fn ptg_arxiv_at(a: i64, i: i64, n: i64) -> i64 {
+    let j: i64 = i + 5;
+    if ptg_eqi(a, j, n, ".org") == 1 {
+        if ptg_wr(a, j + 4, n) == 1 {
+            return j + 4;
+        }
+    }
+    if j < n {
+        if ptg_b(a, j) == 58 {
+            let k: i64 = ptg_skip_space(a, j + 1, n);
+            if k < n {
+                if ptg_is_alnum(ptg_b(a, k)) == 1 {
+                    return k + 1;
+                }
+            }
+        }
+        if ptg_b(a, j) == 32 {
+            let k2: i64 = ptg_skip_space(a, j, n);
+            if ptg_new_id(a, k2, n) == 1 {
+                return k2 + 9;
+            }
+        }
+    }
+    return 0;
+}
+
+// End of the non-space token that holds k (stops at a space and at markdown closers).
+fn ptg_token_end(a: i64, k: i64, n: i64) -> i64 {
+    let mut j: i64 = k;
+    while j < n {
+        let c: i64 = ptg_b(a, j);
+        if ptg_is_space(c) == 1 {
+            return j;
+        }
+        if c == 41 {
+            return j;
+        }
+        if c == 93 {
+            return j;
+        }
+        if c == 62 {
+            return j;
+        }
+        if c == 34 {
+            return j;
+        }
+        j = j + 1;
+    }
+    return n;
+}
+
+// End of a DOI mention that starts at i, or 0.
+fn ptg_doi_at(a: i64, i: i64, n: i64) -> i64 {
+    if ptg_lower(ptg_b(a, i)) == 100 {
+        if ptg_wl(a, i) == 1 {
+            if ptg_eqi(a, i, n, "doi.org/") == 1 {
+                return ptg_token_end(a, i + 8, n);
+            }
+            if ptg_eqi(a, i, n, "doi:") == 1 {
+                let k: i64 = ptg_skip_space(a, i + 4, n);
+                if ptg_eq(a, k, n, "10.") == 1 {
+                    return ptg_token_end(a, k + 3, n);
+                }
+            }
+        }
+        return 0;
+    }
+    if ptg_b(a, i) == 49 {
+        if ptg_eq(a, i, n, "10.") == 1 {
+            if ptg_wl(a, i) == 1 {
+                if i > 0 {
+                    if ptg_b(a, i - 1) == 46 {
+                        return 0;
+                    }
+                }
+                let mut k: i64 = i + 3;
+                let mut cnt: i64 = 0;
+                while k < n {
+                    if ptg_is_digit(ptg_b(a, k)) == 0 {
+                        break
+                    }
+                    cnt = cnt + 1;
+                    k = k + 1;
+                }
+                if cnt >= 4 {
+                    if cnt <= 9 {
+                        if k + 1 < n {
+                            if ptg_b(a, k) == 47 {
+                                if ptg_is_space(ptg_b(a, k + 1)) == 0 {
+                                    return ptg_token_end(a, k + 1, n);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+pub fn ptg_scan_ids(ctx: i64, a: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        let mut adv: i64 = 0;
+        if i >= ptg_cg(ctx, 30) {
+            if ptg_lower(ptg_b(a, i)) == 97 {
+                if ptg_wl(a, i) == 1 {
+                    if ptg_eqi(a, i, n, "arxiv") == 1 {
+                        let e: i64 = ptg_arxiv_at(a, i, n);
+                        if e > 0 {
+                            ptg_report(ctx, "R2-arxiv", i, e - i);
+                            adv = e;
+                        }
+                    }
+                }
+            } else {
+                let e2: i64 = ptg_doi_at(a, i, n);
+                if e2 > 0 {
+                    ptg_report(ctx, "R2-doi", i, e2 - i);
+                    adv = e2;
+                }
+            }
+        }
+        if adv > i {
+            i = adv;
+        } else {
+            i = i + 1;
+        }
+    }
+    return 0;
+}
+
+// "et al" as a word (not "et alia" or "metal"): the attribution form of rule 3.
+pub fn ptg_scan_etal(ctx: i64, a: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        if ptg_lower(ptg_b(a, i)) == 101 {
+            if ptg_wl(a, i) == 1 {
+                if ptg_eqi(a, i, n, "et al") == 1 {
+                    if i + 5 >= n {
+                        ptg_report(ctx, "R3-et-al", i, 5)
+                    } else {
+                        if ptg_is_alpha(ptg_b(a, i + 5)) == 0 {
+                            ptg_report(ctx, "R3-et-al", i, 5)
+                        }
+                    }
+                }
+            }
+        }
+        i = i + 1;
+    }
+    return 0;
+}

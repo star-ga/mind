@@ -1,0 +1,12 @@
+# rule-id<TAB>phrase
+# Agent-instruction text must not appear in public documents. The phrase is lower case,
+# matched case-insensitively; a letter or digit at its edge must be a word edge.
+# "local cli" is refused in every form. The plain technical uses of a command line tool
+# are listed as scope `phrase` rows of ALLOW_TERMS.tsv ("local CLI use", "local CLI tool");
+# a hit that starts one of those forms is not a finding.
+R4-agent-text	local cli
+R4-agent-text	authorized implementation pass
+R4-agent-text	implement, run, test, debug, verify and commit
+R4-agent-text	implement, execute, test, debug, verify and commit
+R4-agent-text	not_run means pending execution, not prohibition
+R4-agent-text	actionable queued work

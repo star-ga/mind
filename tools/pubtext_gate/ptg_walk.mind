@@ -1,0 +1,207 @@
+// tools/pubtext_gate/ptg_walk.mind — the scan scope: which files are read.
+//
+// Scope: every Markdown file (name ending ".md", any case) under `docs/` of the
+// root, and the root files whose name starts with "roadmap" (any case) and ends
+// with ".md". Directories are read with raw getdents64; symbolic links are not
+// followed. The list is sorted by path bytes so the output order is stable.
+// Part of the public-text gate; main.mind is the entry.
+
+import ptg_mem;
+
+// root + "/" + rel as a NUL-terminated string; rel may be empty.
+pub fn ptg_full(ctx: i64, rel_a: i64, rel_n: i64) -> i64 {
+    let ra: i64 = ptg_cg(ctx, 28);
+    let rn: i64 = ptg_cg(ctx, 29);
+    let p: i64 = __mind_alloc(rn + rel_n + 4);
+    ptg_copy(ra, p, rn);
+    let mut at: i64 = rn;
+    if rel_n > 0 {
+        __mind_store_i8(p + at, 47);
+        at = at + 1;
+        ptg_copy(rel_a, p + at, rel_n);
+        at = at + rel_n;
+    }
+    __mind_store_i8(p + at, 0);
+    return p;
+}
+
+fn ptg_ends_md(name: i64, n: i64) -> i64 {
+    if n < 3 {
+        return 0;
+    }
+    return ptg_eqi(name, n - 3, n, ".md");
+}
+
+fn ptg_kind_stat(path: i64) -> i64 {
+    let st: i64 = __mind_alloc(160);
+    let r: i64 = __mind_sys_newfstatat(0 - 100, path, st, 256);
+    if r < 0 {
+        return 0;
+    }
+    let mode: i64 = __mind_load_i32(st + 24) & 61440;
+    if mode == 16384 {
+        return 4;
+    }
+    if mode == 32768 {
+        return 8;
+    }
+    return 0;
+}
+
+pub fn ptg_list_add(ctx: i64, a: i64, n: i64) -> i64 {
+    let c: i64 = ptg_cg(ctx, 32);
+    if c >= 4096 {
+        ptg_cs(ctx, 36, 1);
+        return 0;
+    }
+    let slot: i64 = ptg_cg(ctx, 31) + 16 * c;
+    __mind_store_i64(slot, ptg_dup(a, n));
+    __mind_store_i64(slot + 8, n);
+    ptg_cs(ctx, 32, c + 1);
+    return 1;
+}
+
+// rel = parent + "/" + name (or just name at the top).
+fn ptg_child(rel_a: i64, rel_n: i64, name: i64, nn: i64) -> i64 {
+    let p: i64 = __mind_alloc(rel_n + nn + 4);
+    let mut at: i64 = 0;
+    if rel_n > 0 {
+        ptg_copy(rel_a, p, rel_n);
+        __mind_store_i8(p + rel_n, 47);
+        at = rel_n + 1;
+    }
+    ptg_copy(name, p + at, nn);
+    __mind_store_i8(p + at + nn, 0);
+    return p;
+}
+
+fn ptg_entry(ctx: i64, rel_a: i64, rel_n: i64, ent: i64, depth: i64) -> i64 {
+    let name: i64 = ent + 19;
+    let nn: i64 = ptg_cstr_len(name);
+    if nn == 0 {
+        return 0;
+    }
+    if ptg_b(name, 0) == 46 {
+        if nn == 1 {
+            return 0;
+        }
+        if nn == 2 {
+            if ptg_b(name, 1) == 46 {
+                return 0;
+            }
+        }
+    }
+    let typ: i64 = ptg_b(ent, 18);
+    if typ == 10 {
+        return 0;
+    }
+    let child: i64 = ptg_child(rel_a, rel_n, name, nn);
+    let cn: i64 = ptg_cstr_len(child);
+    let mut kind: i64 = typ;
+    if typ == 0 {
+        kind = ptg_kind_stat(ptg_full(ctx, child, cn));
+    }
+    if rel_n == 0 {
+        if kind == 4 {
+            if nn == 4 {
+                if ptg_eq(name, 0, nn, "docs") == 1 {
+                    ptg_walk(ctx, child, cn, 1)
+                }
+            }
+        }
+        if kind == 8 {
+            if ptg_eqi(name, 0, nn, "roadmap") == 1 {
+                if ptg_ends_md(name, nn) == 1 {
+                    ptg_list_add(ctx, child, cn)
+                }
+            }
+        }
+        return 0;
+    }
+    if kind == 4 {
+        if depth < 24 {
+            ptg_walk(ctx, child, cn, depth + 1)
+        }
+    }
+    if kind == 8 {
+        if ptg_ends_md(name, nn) == 1 {
+            ptg_list_add(ctx, child, cn)
+        }
+    }
+    return 0;
+}
+
+// List the directory root/rel; the top call (rel empty) only enters `docs`.
+pub fn ptg_walk(ctx: i64, rel_a: i64, rel_n: i64, depth: i64) -> i64 {
+    let path: i64 = ptg_full(ctx, rel_a, rel_n);
+    let fd: i64 = __mind_sys_openat(0 - 100, path, 65536, 0);
+    if fd < 0 {
+        return 0;
+    }
+    let blk: i64 = __mind_alloc(16384);
+    let mut got: i64 = __mind_sys_getdents64(fd, blk, 16384);
+    while got > 0 {
+        let mut off: i64 = 0;
+        while off < got {
+            let ent: i64 = blk + off;
+            let reclen: i64 = ptg_b(ent, 16) + 256 * ptg_b(ent, 17);
+            if reclen < 20 {
+                off = got;
+            } else {
+                ptg_entry(ctx, rel_a, rel_n, ent, depth);
+                off = off + reclen;
+            }
+        }
+        got = __mind_sys_getdents64(fd, blk, 16384);
+    }
+    __mind_sys_close(fd);
+    return 0;
+}
+
+// Byte order of two (addr, len) strings: -1, 0, 1.
+fn ptg_cmp(a: i64, an: i64, b: i64, bn: i64) -> i64 {
+    let mut k: i64 = 0;
+    while k < an {
+        if k >= bn {
+            return 1;
+        }
+        let x: i64 = ptg_b(a, k);
+        let y: i64 = ptg_b(b, k);
+        if x < y {
+            return 0 - 1;
+        }
+        if x > y {
+            return 1;
+        }
+        k = k + 1;
+    }
+    if an < bn {
+        return 0 - 1;
+    }
+    return 0;
+}
+
+pub fn ptg_list_sort(ctx: i64) -> i64 {
+    let base: i64 = ptg_cg(ctx, 31);
+    let n: i64 = ptg_cg(ctx, 32);
+    let mut i: i64 = 1;
+    while i < n {
+        let ka: i64 = __mind_load_i64(base + 16 * i);
+        let kn: i64 = __mind_load_i64(base + 16 * i + 8);
+        let mut j: i64 = i;
+        while j > 0 {
+            let pa: i64 = __mind_load_i64(base + 16 * (j - 1));
+            let pn: i64 = __mind_load_i64(base + 16 * (j - 1) + 8);
+            if ptg_cmp(pa, pn, ka, kn) <= 0 {
+                break
+            }
+            __mind_store_i64(base + 16 * j, pa);
+            __mind_store_i64(base + 16 * j + 8, pn);
+            j = j - 1;
+        }
+        __mind_store_i64(base + 16 * j, ka);
+        __mind_store_i64(base + 16 * j + 8, kn);
+        i = i + 1;
+    }
+    return 0;
+}
