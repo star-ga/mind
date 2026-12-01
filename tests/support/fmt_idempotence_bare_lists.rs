@@ -84,6 +84,7 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
 
 pub const BARE_LEGACY_PARSE_SKIPS: &[&str] = &[
     "examples/anthropobrot.mind",
+    "examples/arithmetic_circuits/permanent_2x2.mind",
     "examples/collatz.mind",
     "examples/columnar/structural_scan_json.mind",
     "examples/columnar/tiled_fold.mind",
