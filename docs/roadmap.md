@@ -4417,6 +4417,6 @@ Acceptance: pinned versions and fixtures, independent held-out controls, paired 
 
 ## Blind structure discovery and model inference — research backlog (2026-11-30)
 
-Generic public capability research only: audit existing deterministic bitwise operators, bounded integer arithmetic, array indexing, popcount/Hamming counts and reproducible reduction support against small public or synthetic binary-grid examples. Add compiler or standard-library requirements only when a concrete missing primitive is demonstrated, with exact semantics, resource bounds, overflow controls, independent tests and cross-target reproducibility where qualified. No private research campaign, hardware performance claim or commercial architecture.
+Generic public capability research only: audit existing deterministic bitwise operators, bounded integer arithmetic, array indexing, popcount/Hamming counts and reproducible reduction support against small public or synthetic binary-grid examples. Add compiler or standard-library requirements only when a concrete missing primitive is demonstrated, with exact semantics, resource bounds, overflow controls, independent tests and the same SHA-256 on CPU, GPU, TPU and NPU (a substrate with no run record is UNVERIFIED).
 
-PROPOSED / NOT_RUN. Existing governance and release gates remain binding.
+Status: Proposed; implementation and validation pending. Existing governance and release gates remain binding.
