@@ -72,4 +72,4 @@ silent miscompiles above but also hides working capability.
 4. Escapes in literals, hex literals, whole-struct reassignment, branch-exit
    carries, the 16-struct table limit.
 
-Reported from the MIND-CI native-parity work (star-ga/mind-ci, docs/NATIVE_DIRECT.md).
+Reported from the native-parity CI work.

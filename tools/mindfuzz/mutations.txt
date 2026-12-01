@@ -1,4 +1,4 @@
-# MIND-Fuzz mutation instructions (adapted from arXiv:2501.00655 Table 1).
+# MIND-Fuzz mutation instructions (based on recent research).
 #
 # Each non-comment, non-blank line is ONE mutation instruction. The loop picks
 # one by COUNTER (iteration % N), not at random, so a run is replay-stable
@@ -14,7 +14,7 @@
 #               apply (these never depend on the computed value).
 #
 # Instructions are written to be MIND-VALID: MIND has no pointers, unions, or
-# C-style aggregates, so the paper's pointer/union/struct rows are replaced with
+# C-style aggregates, so the general pointer/union/struct rows are replaced with
 # MIND-idiomatic integer / control-flow / cast / let-binding transforms. Keep
 # edits small and local so the line-deletion minimizer stays effective.
 #

@@ -3,9 +3,8 @@
 An LLM-mutation differential-testing harness for the MIND compiler.
 
 MIND-Fuzz **drives** `mindc` (it never modifies any compiler source under
-`src/`). It implements the technique from recent research on LLM-assisted
-compiler testing (arXiv:2501.00655, *Finding Missed Code Size Optimizations in
-Compilers using LLMs*, §2): start from a small **seed** program, hand an
+`src/`). It implements a technique from recent research on LLM-assisted
+compiler testing: start from a small **seed** program, hand an
 off-the-shelf LLM a predetermined list of **mutation instructions**, let it
 incrementally rewrite the program, and run a **differential test at every
 mutation step**. Iterate until the program no longer compiles or an oracle
@@ -13,7 +12,7 @@ trips a violation; violations are saved and minimized.
 
 ## The MIND-native insight
 
-The paper's targets (C/Rust/Swift) use *code size* as the differential signal.
+The original targets of the method (C/Rust/Swift) use *code size* as the differential signal.
 MIND has a sharper oracle no other compiler has: **cross-substrate
 byte-identity**. The same source must compile to a byte-identical artifact on
 x86 (avx2) and ARM (neon). That is an exact, free, flake-proof differential
@@ -30,7 +29,7 @@ CI).
 | 2 | **reference oracle** | LIVE | For the Q16.16 `__mind_blas_*` dot kernels, call the compiled symbol via `ctypes` and compare to a scalar integer reference (the same LCG + scalar oracle as `tests/cross_substrate_identity.rs`). Mismatch = vector path diverged from scalar. |
 | 3 | **mindc verify** | LIVE | Emit a mic@3 evidence artifact, run `mindc verify` (RFC 0017 SSA + RFC 0021 trace_hash). Non-zero exit / `trace_hash_valid:false` = IR / evidence bug. |
 | 4 | **mic@3 round-trip** | LIVE | Emit mic@3 twice; require a byte fixed point. Divergence = codec / serialization bug. |
-| 5 | **compile-success** | LIVE | A program that should compile but errors or crashes `mindc` is a bug (and is the loop's stop condition per the paper). |
+| 5 | **compile-success** | LIVE | A program that should compile but errors or crashes `mindc` is a bug (and is the loop's stop condition per the method). |
 
 For a `[semantics]` mutation (one allowed to change what the program computes)
 the **reference** oracle is advisory and skipped; the determinism / verify /
@@ -44,8 +43,8 @@ reference oracle asserts in full.
 tools/mindfuzz/
   seeds/dot_q16.mind       Q16.16 dot/L1/gemv kernels (lifted from
                            tests/cross_substrate_identity.rs) -- reference-checkable
-  seeds/scalar_arith.mind  trivial integer fn (paper's Listing 1 shape) -- SSA stress
-  mutations.txt            predetermined mutation instructions (paper Table 1,
+  seeds/scalar_arith.mind  trivial integer fn (a minimal seed shape) -- SSA stress
+  mutations.txt            predetermined mutation instructions (the method's instruction list,
                            MIND-adapted: no pointers/unions/structs)
   mutate.py                LLM mutation engine (claude CLI) + deterministic
                            template fallback

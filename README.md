@@ -56,7 +56,7 @@ self-compile itself stays on the integer/control-flow subset). See
 
 ## Open-core vs proprietary runtime
 
-This repository contains the open-core stack: the MIND language, type system, compiler front-end, IR, and MLIR lowering passes. The open `src/exec/cpu.rs` ships a **reference CPU interpreter** — naive, unoptimized implementations that produce correct results for learning, prototyping, and small workloads (gated behind the `cpu-exec` feature). Production-grade runtime backends for CPU (SIMD, tiled matmul), GPU, and accelerators live in the private [`mind-runtime`](https://github.com/star-ga/mind-runtime) repository. A few operations the open interpreter does not cover (for example Conv2D in `src/exec/conv.rs`) return `ExecError::Unsupported`; these are architectural boundary markers that the proprietary backend fulfills.
+This repository contains the open-core stack: the MIND language, type system, compiler front-end, IR, and MLIR lowering passes. The open `src/exec/cpu.rs` ships a **reference CPU interpreter** — naive, unoptimized implementations that produce correct results for learning, prototyping, and small workloads (gated behind the `cpu-exec` feature). Production-grade runtime backends for CPU (SIMD, tiled matmul), GPU, and accelerators live in the proprietary `mind-runtime`. A few operations the open interpreter does not cover (for example Conv2D in `src/exec/conv.rs`) return `ExecError::Unsupported`; these are architectural boundary markers that the proprietary backend fulfills.
 
 ## System Requirements
 
@@ -591,4 +591,4 @@ For commercial licensing, OEM partnerships, or large-scale deployments, please c
 
 ---
 
-Looking for implementation details? Start in [`/docs`](docs/README.md) and join the conversation in [mind-runtime](https://github.com/star-ga/mind-runtime) and [mind-spec](https://github.com/star-ga/mind-spec).
+Looking for implementation details? Start in [`/docs`](docs/README.md) and join the conversation in [mind-spec](https://github.com/star-ga/mind-spec).

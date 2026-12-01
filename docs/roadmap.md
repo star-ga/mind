@@ -4392,22 +4392,23 @@ compile.
 
 ## Deferred research: bounded recurrent computation (2026-11-28)
 
-Investigate generic recurrent numerical primitives with explicit iteration bounds, deterministic fixed-point rounding and saturation, gated state updates and reference equivalence. Evaluate convergence and error on public synthetic fixtures; distinguish empirical convergence from a proof. Preserve existing compiler priorities and specification boundaries. No implementation or performance claim; BACKLOG/NOT_RUN.
+Investigate generic recurrent numerical primitives with explicit iteration bounds, deterministic fixed-point rounding and saturation, gated state updates and reference equivalence. Evaluate convergence and error on public synthetic fixtures; distinguish empirical convergence from a proof. Preserve existing compiler priorities and specification boundaries. No implementation or performance claim. Status: Proposed; implementation and validation pending.
 
 ## Deferred research: numerical integrity diagnostics (2026-11-29)
 Investigate generic deterministic tensor diagnostics, low-rank projection primitives, robust statistics, and finite, range and schema checks. Use synthetic fixtures and reproducible reference equivalence. Compare condition numbers, quantization error, cost and deterministic replay. The compiler supplies generic primitives only. Checkpoint manifests and their verification belong to the runtime that owns them. The Cognitive Kernel planes named in the README (Control, Memory, Verification) stay unchanged. No implementation or performance claim.
 
-BACKLOG/NOT_RUN. Existing priorities and owner gates unchanged; documentation only.
+Status: Proposed; implementation and validation pending. Existing priorities are unchanged; documentation only.
 
-## Research integration ownership — reuse before implementation (2026-11-29)
+## Scope boundary for numerical integrity research (2026-11-29)
 
-Own generic language and numeric primitives only. The Cognitive Kernel planes named in the README (Control, Memory, Verification) are the only authority planes. Numerical integrity diagnostics must be reusable standalone primitives; application orchestration, checkpoint storage, model-specific algorithms and policy are outside the compiler. Do not introduce a fourth independent authority plane or change normative semantics.
+Scope: the compiler provides generic language and numeric primitives only. The Cognitive Kernel planes named in the README (Control, Memory, Verification) are the only authority planes. Numerical integrity diagnostics must be reusable standalone primitives; application orchestration, checkpoint storage, model-specific algorithms and policy are outside the compiler. No fourth independent authority plane is introduced and normative semantics do not change.
 
-Inventory existing APIs and reuse qualified contracts before implementation; no parallel subsystem. BACKLOG/NOT_RUN; existing gates and priorities unchanged.
+Existing APIs are inventoried and qualified contracts reused before any implementation; no parallel subsystem.
+Status: Proposed; implementation and validation pending. Existing gates and priorities are unchanged.
 
 ## Deferred research: deterministic linear-algebra primitives (2026-11-29)
 
-Status: BACKLOG / NOT_RUN. Documentation only. No implementation, training, spend or deployment is authorized. Existing priorities and owner gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction). Not part of 0.10.5.
+Status: Proposed; implementation and validation pending. Documentation only; no implementation, training or deployment is scheduled. Existing priorities are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction). Not part of 0.10.5.
 
 Owned work: generic numerical primitives only, written in MIND in the standard library. Candidates: PCA/SVD, centered and scaled rectangular Procrustes, deterministic low-rank projection and composition. None of these is in the tree today. Each one needs stable tie and sign rules, overflow tests and reference tests on CPU, GPU, TPU and NPU. No application model logic.
 
@@ -4415,34 +4416,31 @@ Acceptance: pinned versions and fixtures, independent held-out controls, paired 
 
 ## Formal verification research delta (2026-11-30)
 
-Status: BACKLOG / NOT_RUN. Existing priorities and acceptance gates prevail.
+Status: Proposed; implementation and validation pending. Existing priorities and acceptance gates prevail.
 
 Owned work: generic engineering research only. Benchmark the existing deterministic execution on large exact-arithmetic and certificate-validation workloads: sparse polynomial transformations, recurrence evaluation and large-integer certificate validation. Inventory the existing examples, arbitrary precision, serialization, memory bounds and cross-target gaps before a new primitive or a new RFC. Phase 11.6 (`std/bignum.mind`) is the home of arbitrary-precision integers and exact rationals. This entry adds no second exact-arithmetic module.
 
-Acceptance: matched workloads with independent exact references and independent negative cases (repeated-root and overflow negatives). Report canonical output, wall time, peak RSS and artifact bytes. Replay gives the same SHA-256 on CPU, GPU, TPU and NPU (a substrate with no run record is UNVERIFIED). Compilation determinism is not mathematical validity. Existing RFC, owner, budget, security and release gates apply.
+Acceptance: matched workloads with independent exact references and independent negative cases (repeated-root and overflow negatives). Report canonical output, wall time, peak RSS and artifact bytes. Replay gives the same SHA-256 on CPU, GPU, TPU and NPU (a substrate with no run record is UNVERIFIED). Compilation determinism is not mathematical validity. Existing RFC, security and release gates apply.
 
 ## Exact symbolic verification workload research (2026-11-30)
 
-Status: Proposed; implementation and validation pending.
-Same work as the entry "Formal verification research delta (2026-11-30)" above. That entry holds the workloads, the references, the negative cases and the acceptance.
+Status: Proposed; implementation and validation pending. Same work as the entry "Formal verification research delta (2026-11-30)" above. That entry holds the workloads, the references, the negative cases and the acceptance.
 
 ## Hardware design intelligence and verification research (2026-11-30)
 
-Status: Proposed; implementation and validation pending.
-Documentation only; no implementation, procurement, fabrication, deployment or live actuation launched. Existing priorities and gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction).
+Status: Proposed; implementation and validation pending. Documentation only; no implementation, procurement, fabrication, deployment or live actuation launched. Existing priorities and gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction).
 
 Owned work: Generic compiler target and freestanding semantics inventory; reusable capability and deterministic numeric primitives only where demonstrated gaps exist. A device gets no canonical device representation, no device opcode and no `mic@N` bump: RFC 0027 (section 0.2) forbids all three, and a device record is an entry of the MAP epilogue of the evidence chain. No board-specific compiler logic or private dependencies. RFC 0018 (bare-metal substrate) and RFC 0027 (governed physical device plane) are the homes of this work. This entry adds no second target plan.
 
-Acceptance: pinned public or synthetic fixtures with no proprietary data egress, exact provenance, reproducible local checks, planted defects and negative cases; external content is treated as untrusted; explicit unsupported and not-run outcomes; no promotion without existing gates.
+Acceptance: pinned public or synthetic fixtures with no proprietary data egress, exact provenance, reproducible local checks, planted defects and negative cases; external content is treated as untrusted; no automatic writes to external services; explicit unsupported and not-run outcomes; no promotion without existing gates.
 
 ## Exact geometric predicates and coverage certificates (2026-11-30)
 
-Status: Proposed; implementation and validation pending.
-Based on recent research (verify claims, revision and artifact rights before reproduction). Generic public engineering research: inventory existing deterministic geometry primitives, then benchmark support-function evaluation, affine transforms, exact orientation and incidence predicates, and strict directional-coverage certificates. Compare matched baselines with exact reference and tangent, overflow and degenerate negative cases; report canonical output, wall time, peak RSS and the SHA-256 of the canonical output on CPU, GPU, TPU and NPU (a substrate with no run record is UNVERIFIED). No new language primitive without existing RFC gates; compilation determinism does not establish geometry theorem validity.
+Status: Proposed; implementation and validation pending. Based on recent research (verify claims, revision and artifact rights before reproduction). Generic public engineering research: inventory existing deterministic geometry primitives, then benchmark support-function evaluation, affine transforms, exact orientation and incidence predicates, and strict directional-coverage certificates. Compare matched baselines with exact reference and tangent, overflow and degenerate negative cases; report canonical output, wall time, peak RSS and the SHA-256 of the canonical output on CPU, GPU, TPU and NPU (a substrate with no run record is UNVERIFIED). No new language primitive without existing RFC gates; compilation determinism does not establish geometry theorem validity.
 
 ## Verified native computation and research quality (2026-11-30)
 
-Status: BACKLOG / NOT_RUN. Existing priorities, rights, budget and owner gates prevail. No implementation or training launched by this documentation update.
+Status: Proposed; implementation and validation pending. Existing priorities, rights and release gates prevail. Documentation only; no implementation or training is launched.
 
 Owned work: Generic deterministic integer and tensor lowering, register-pressure optimization, bounded scratch restoration, stack limits, AD primitives and cross-language exact-output benchmarks; compiler independence remains mandatory. Register allocation is row N-14, differentiation is the section "Differentiation and numerical contracts", and the cross-language benchmark suite is row N-22. This entry adds no second plan for them.
 
@@ -4450,8 +4448,7 @@ Acceptance: pinned fixtures, independent reference, matched budgets, exact-vs-ap
 
 ## Parallel deterministic tensor and structured-output primitives (2026-12-01)
 
-Status: Proposed; implementation and validation pending.
-Extend the existing native backend, identity coverage and GP-01/02/03; no model-specific opcode, foreign runtime dependency or new grammar authority.
+Status: Proposed; implementation and validation pending. Extend the existing native backend, identity coverage and GP-01/02/03; no model-specific opcode, foreign runtime dependency or new grammar authority.
 
 Owned work: Inventory existing integer tensor, PRNG, gather/scatter, mask and reduction operations before adding gaps. Define explicit counter-addressed seeded draws with domain/position/draw coordinates, fixed tie and collision policies, checked shape/bounds/overflow and reproducible integer noise mapping where justified. This is the one seeded generator of the compiler standard library: it answers the open RNG question of Phase 24 and follows the counter-based plan of `docs/determinism.md` section 6. It is not a second generator. Separate entropy/world reads from pure seeded math. Add bounded vectorized native lowering and fusion only under existing RFC and independence gates. Parallel execution uses the data-parallel entry points of RFC 0011 (section 5.4) under its value-determinism contract (section 7.1). This entry adds no second parallel primitive. Add the bounded structured-candidate case to the partial-program check of GP-02 and to the grammar and type export of GP-03. Neither is shipped today.
 

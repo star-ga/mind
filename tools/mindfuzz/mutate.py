@@ -1,6 +1,6 @@
 """MIND-Fuzz mutation engine.
 
-Implements the "mutate code using an LLM" half of arXiv:2501.00655 (Listing 2):
+Implements the "mutate code using an LLM" half of the method (based on recent research):
 build a prompt from (current program, one mutation instruction) and ask an
 off-the-shelf LLM to rewrite the program. The instruction is chosen by a COUNTER
 (iteration % N), never at random, so a run replays byte-for-byte.

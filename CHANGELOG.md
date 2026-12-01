@@ -5745,7 +5745,7 @@ sequential arm evaluation; &expr is a no-op metadata wrapper).
   type checked conservatively; identifier patterns introduce bindings;
   `&expr` / `&mut expr` accepted with `ScalarI32` placeholder type.
 - **Corpus watermark**: bumped from 14 to 21 (7 newly unblocked `.mind`
-  files in `rfn-mind/src`).
+  files in a downstream corpus).
 
 ## [0.2.10] — 2026-05-17
 

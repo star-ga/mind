@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """MIND-Fuzz loop -- LLM-mutation differential testing for the MIND compiler.
 
-Technique: arXiv:2501.00655 ("Finding Missed Code Size Optimizations in
-Compilers using LLMs"), §2. Seed program + a predetermined list of mutation
+Technique (based on recent research): seed program + a predetermined list of mutation
 instructions -> an off-the-shelf LLM incrementally mutates the program -> a
 differential test runs at EACH step -> iterate until it no longer compiles or an
 oracle triggers a violation. Violations are saved and minimized.
@@ -42,7 +41,7 @@ def apply_oracles(src: Path, work: Path) -> list[oracles.OracleVerdict]:
 
     Order matters: compile-success gates the rest (a program that does not
     compile yields a compile verdict only -- it is the loop's stop condition,
-    not necessarily a bug, per the paper).
+    not necessarily a bug, per the method).
     """
     verdicts: list[oracles.OracleVerdict] = []
 
@@ -238,7 +237,7 @@ def run(
             return 3  # violation found
 
         if not compile_v.ok:
-            # paper stop condition: mutation no longer compiles. This is EXPECTED
+            # method stop condition: mutation no longer compiles. This is EXPECTED
             # (the LLM accreted something invalid), not a bug -- restart/stop.
             print(f"  -- stop: mutated program no longer compiles ({compile_v.detail[:80]})")
             return 0
@@ -258,7 +257,7 @@ def run(
 
 def inject_fault() -> int:
     """SANITY: hand a deliberately-broken program to the oracles and prove one of
-    them catches it (the paper's 'does the harness actually detect bugs' check).
+    them catches it (the method's 'does the harness actually detect bugs' check).
 
     We forge a non-deterministic-LOOKING corruption that the COMPILE oracle and
     VERIFY oracle catch: a program with a malformed body the compiler rejects,
@@ -271,7 +270,7 @@ def inject_fault() -> int:
 
     # Fault A: a hand-corrupted mutation (a dangling `+` -> parse error). A program
     # that SHOULD compile but is corrupted -> the compile oracle must flag it. This
-    # is exactly the paper's "LLM corrupts the program" case the harness must catch.
+    # is exactly the method's "LLM corrupts the program" case the harness must catch.
     bad = work / "fault_compile.mind"
     bad.write_text(
         "pub fn f(a: i64) -> i64 {\n    let x: i64 = 5;\n    return a + ;\n}\n"
