@@ -1,6 +1,6 @@
 // MIND-Fuzz seed: scalar accumulator with a return-feeding literal.
 //
-// A second pure-integer seed (paper Listing 1 shape) whose body contains a
+// A second pure-integer seed (a minimal seed shape) whose body contains a
 // literal that DIRECTLY feeds the returned value, so the deterministic
 // integer-literal mutation actually changes what `f` computes. This makes the
 // staged cross-substrate batch span DISTINCT output hashes (not only

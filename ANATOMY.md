@@ -4988,7 +4988,7 @@
 - `fuzz_loop.py` (~3529 tok, huge) — MIND-Fuzz loop -- LLM-mutation differential testing for the MIND compiler.
 - `.gitignore` (~7 tok, tiny) — tools/mindfuzz/__pycache__/
 - `mutate.py` (~3631 tok, huge) — MIND-Fuzz mutation engine.
-- `mutations.txt` (~1765 tok, huge) — # MIND-Fuzz mutation instructions (adapted from arXiv:2501.00655 Table 1).
+- `mutations.txt` (~1765 tok, huge) — # MIND-Fuzz mutation instructions (based on recent research).
 - `oracles.py` (~4619 tok, huge) — MIND-Fuzz differential oracles.
 - `README.md` (~1730 tok, huge) — MIND-Fuzz
 ### `tools/mindfuzz/seeds/`
