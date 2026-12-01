@@ -1,8 +1,8 @@
 // Public MIND educational example: exact bounded Willans n-th prime.
-// Independent trial-division comparisons; no floating point or RH authority.
+// Independent trial-division comparisons; no floating point; a finite check only.
 // Author: STARGA Inc.
 // Exact bounded Wilson primality and Willans n-th prime identity.
-// Experimental finite arithmetic only; NOT a general proof kernel.
+// Experimental finite arithmetic only; NOT a general proof checker.
 // No floating-point cosine, no factorial-sized intermediates.
 // This module intentionally refuses unsupported domains.
 fn wilson_prime(n: i64) -> i64 {
@@ -52,7 +52,7 @@ fn willans_nth_prime(n: i64) -> i64 {
 
 // Pure-MIND self-test with independent trial-division prime oracle.
 // The generator (Wilson factorial mod n) and the reference (trial division)
-// share no primality algorithm. Both are FINITE diagnostics, never RH authority.
+// share no primality algorithm. Both are FINITE diagnostics, never a proof.
 fn ref_prime(n: i64) -> i64 {
     if n < 2 {
         return 0;
