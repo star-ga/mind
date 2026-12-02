@@ -215,11 +215,11 @@ GATED_EVENTS = ("push", "pull_request")
 # The controls run inside the gate on every run, not in a file of their own.
 # 329 -> 331 counts exactly two tracked files split out of
 # examples/mindc_mind/_selfhost_sources.py. The tree holds these counts:
-# _selfhost_identity.py is 657 lines (the identity tool, its partitions and the compiler-only mode dispatch; its
+# _selfhost_identity.py is 692 lines (the identity tool, its partitions and the compiler-only mode dispatch; its
 # self-tests are in _selfhost_identity_selftest.py).
 # _selfhost_string_rows.py is 721 lines (the string-rows runner).
-# _selfhost_sources.py is 726 lines (capture, the compile helpers, the one stdin start helper and the core limit of an image run; 327 at e52217f4).
-# native_lane_value_shapes_smoke.py is 800 lines (800 at e52217f4).
+# _selfhost_sources.py is 727 lines (capture, the compile helpers, the one stdin start helper and the core limit of an image run; 327 at e52217f4).
+# native_lane_value_shapes_smoke.py is 692 lines (800 at e52217f4; 690 after the headroom move below, 692 after the string rung 1 merge).
 # The bodies run only through that smoke.
 # 331 -> 332 adds examples/mindc_mind/_selfhost_alloc_rows.py, the rows of the allocator-class
 # smoke (its generated default-profile programs and its planted changes), moved unchanged out of the
@@ -250,8 +250,11 @@ GATED_EVENTS = ("push", "pull_request")
 # backend (image identity over clean builds, output identity over 16 runs, output equal to the committed
 # reference, the refused-set and source-note ratchets), and examples/mindc_mind/_native_canary_selftest.py, its
 # planted self-test, split out so that neither file is near the 800-line ceiling.
-# history-lines: examples/mindc_mind/_selfhost_identity.py=657 examples/mindc_mind/_selfhost_string_rows.py=721 examples/mindc_mind/_selfhost_sources.py=726 examples/mindc_mind/native_lane_value_shapes_smoke.py=800
-HARNESS_CEILING = 341  # Exact reviewed integration inventory; no spare allowance.
+# 341 -> 343 counts exactly two extractions for headroom, no behaviour change: examples/mindc_mind/_value_shape_data.py
+# (the exit rows and the AVX2 bank byte tables of native_lane_value_shapes_smoke.py, 800 -> 690 lines) and
+# examples/mindc_mind/_w8_group_rows.py (the group-sum rows of _w8_native.py, 781 -> 612 lines; it re-exports them).
+# history-lines: examples/mindc_mind/_selfhost_identity.py=692 examples/mindc_mind/_selfhost_string_rows.py=721 examples/mindc_mind/_selfhost_sources.py=727 examples/mindc_mind/native_lane_value_shapes_smoke.py=692
+HARNESS_CEILING = 343  # Exact reviewed integration inventory; no spare allowance.
 # Read as a git PATHSPEC against the index: the tree on disk carries untracked
 # scratch files whose count is nobody's contract, and a working-tree glob would
 # make this gate's verdict depend on what happens to be lying around.

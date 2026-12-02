@@ -210,7 +210,7 @@ with a fixed exit status. Where both backends (`--backend native` and
 
 | Exit | Event |
 |------|-------|
-| 70 | Native arena exhausted (native backend, explicit layout); the program writes `error: native arena exhausted` to stderr first. |
+| 70 | Native arena exhausted (native backend, explicit layout) at a library site or a literal site; the program writes `error: native arena exhausted` to stderr first. An allocation call written in user code returns 0 instead. |
 | 77 | Array index out of bounds (see [array semantics](ARRAY_SEMANTICS.md)). |
 | 78 | C call through a null address (`bind(.address)`, MLIR backend). The process exits at once and writes nothing. |
 | 79 | Integer division trap (below). |

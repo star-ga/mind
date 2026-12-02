@@ -9,6 +9,7 @@
 24 lane.source.method_call
 25 lane.type.named
 26 lane.source.binding_type
+27 lane.source.module_call
 32 lane.string.argument
 33 lane.string.result
 34 lane.string.binding

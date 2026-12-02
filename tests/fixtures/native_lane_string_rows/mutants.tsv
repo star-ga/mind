@@ -4,8 +4,8 @@ m_binding_resolution	S2/S3	binding resolution off (spelling only, or shadow igno
 m_receiver_check	S3/S5	receiver check off: .len/.addr accepted on any receiver	edge_31,s3_nonstring_addr,s3_shadow_addr,s3_call_receiver,s6_receiver,edge_30
 m_print_check	S5	print check off: print(String) accepted	s5_print,s6_print
 m_const_check	S5	const check off: const of type String accepted	s5_const,s5_const_used
-m_s5_result	S5	result arm off	result,str_refused_result,edge_05,seed_result,s5_result,s6_result,s6_dead_refused
-m_s5_binding	S5	let-String arm off	binding,str_refused_annotated_let,edge_06,seed_binding_std,s5_binding,s6_binding
+m_s5_result	S5	result value arm off: a returned value that is not a String value is accepted in a String result	seed_result,ret_trailing_comma,ret_head_comment,s2_return_i64_call,s2_if_value_tail,s2_concat_tail,s2_tail_i64,s2_dead_result_i64
+m_s5_binding	S5	let-String arm off	seed_binding_std,s1_annot_from_i64_call
 m_s5_assign_name	S5	assign-to-name arm off	assign,str_refused_assign,edge_02,s5_assign_name,s6_assign
 m_s5_assign_field	S5	assign-to-field arm off	edge_29,s5_assign_len,s5_assign_addr
 m_s5_equality	S5	equality arm off	equality,str_refused_equality,edge_07,edge_08,edge_09,s5_eq,s5_neq,s6_equality,tie_first_eq_then_cap,dead_user_eq
@@ -18,7 +18,7 @@ m_s5_cap	S5	.cap arm off	cap,str_refused_cap,edge_01,s5_cap,tie_first_cap_then_e
 m_s5_field	S5	unknown-field arm off	edge_32,s5_field_unknown
 m_s5_use_extern_arg	S5	String-as-extern-argument arm off	s5_extern_arg,s6_extern_arg
 m_s5_use_return	S5	String-as-return-value arm off	s5_return_value,s6_return_value,edge_17,return_paren
-m_s5_literal	S5	literal-elsewhere arm off (source.string)	str_refused_let_literal,str_refused_literal_to_i64_parameter,edge_10,edge_12,edge_13,s5_literal_return,lit_field,s5_literal_left_equality,tie_literal_neq_left,tie_literal_receiver_arg
+m_s5_literal	S5	literal-elsewhere arm off (source.string)	str_refused_literal_to_i64_parameter,edge_12,edge_13,s5_literal_return,lit_field,s5_literal_left_equality,tie_literal_neq_left,tie_literal_receiver_arg
 m_s6_std_walk	S6/dead_fn	std walk off: refused shapes in std functions the image emits are not judged (needs the std carriers)	s6_std_reached_cap,s6_std_reached_eq
 m_s3_bounds_proof_back	S3	a per-read bounds proof reintroduced (lane.string.read_unbounded): admitted reads turn into refusals	read_unbounded,str_refused_unbounded_read,str_refused_unbounded_index,str_refused_empty_text_read,oob_load_i64,put_loop,s3_addr_plus_i,s3_copy_to_buffer
 m_s3_addr_use_back	S3	lane.string.addr_use reintroduced: .addr outside a load/write operand refused	addr_use,str_refused_store_via_let,str_refused_store_via_call,s3_addr_return,s3_addr_let,s3_addr_call,s3_extern_cast,s3_addr_mem
@@ -33,10 +33,10 @@ m_cast_field_paren_last	S3/ptr_cast	a fixed count of parenthesis unwraps from 18
 m_s4_terminator	S4	hidden terminator reintroduced in the handle length or bytes	s4_nul_end,s4_empty,s4_each_escape,str_escape_lens,adm_3
 m_s4_literal_per_eval	S4/literal_once	literal handle built per evaluation again (arena stops)	lim_lit_over,loop_50m,loop_45000000
 m_r2_exact_name	exact_name	Named(_) typed as the word in place of the exact name String: string/Foo accepted	str_refused_lowercase_type,edge_15,edge_16
-m_uncalled_user_walked_off	S6/dead_fn	uncalled user function walked: arm off (a user function nothing calls is not judged)	s6_dead_refused,s6_dead_admitted_shape,dead_user_eq
+m_uncalled_user_walked_off	S6/dead_fn	uncalled user function walked: arm off (a user function nothing calls is not judged)	s2_dead_result_i64,s6_dead_admitted_shape,dead_user_eq
 m_std_unreached_judged	S6/dead_fn	walk extended to std functions the image does not emit (a new refusal for an unreached std function; needs the std carriers)	s6_std_unreached_module,s6_std_unreached_fn
 m_parens_transparent	parens	parentheses transparent arm off: (s) and ("hi") are opaque nodes in a String slot (and in return)	argument,edge_04,edge_11,s2_paren_name,paren_literal,paren_name_double,return_paren,cast_paren
-m_let_infer	let_infer	unannotated let of a String value accepted (or keyed lane.source.binding_type)	edge_14,s5_unannotated_let,let_infer_mut,let_infer_in_loop
+m_let_infer	let_infer	an unannotated let of a String value does not bind a String local (class 2 off): its name escapes the String boundaries	s1_print_local,s1_eq_local,s1_lt_local,s1_cap_local,s1_mismatch_local,s1_index_local,s1_return_local_i64
 m_intrinsic_arg	operand	String as intrinsic argument accepted	edge_21,str_to_free,intrinsic_store
 m_index_base	operand	String as index base accepted	str_index,index_var
 m_method_receiver	operand	String as method receiver accepted	method_len,method_addr
@@ -46,6 +46,17 @@ m_tie_first_position	tie	tie rule off: the walk reports by construct priority (o
 m_cast_key	ptr_cast/ops	cast of the String reported as lane.string.use (extern argument) instead of lane.source.cast	s5_cast_ptr,cast_paren
 m_s3_addr_cast_extern	S3/ptr_cast	.addr cast to an extern pointer refused	addr_cast_admit,s3_extern_cast
 m_std_const_region	S6	user-region test of the item walk off: a std const is judged, so one std const that holds a string refuses every program	std_const_lit_unread,std_const_string_unread
+m_s1_local_admit	S1	String local admission off: a let with a String value init is refused as before rung 1	binding,str_refused_annotated_let,str_refused_let_literal,edge_06,edge_10,edge_14,s5_binding,s6_binding,s5_unannotated_let,let_infer_mut,let_infer_in_loop,s1_local_annot_len,s1_local_from_param,s1_local_plain_from_param,s1_local_std_byte,s1_local_in_loop,s1_local_pass_on
+m_s1_local_annot_class	S1	an annotated String let does not bind a String local (class 2 off)	s1_cast_local,s1_assign_local
+m_s2_result_admit	S2	String result admission off: a String result is refused at the String word as before rung 1	result,str_refused_result,edge_05,s5_result,s6_result,s6_dead_refused,s2_result_param,s2_result_literal,s2_result_nested,s2_result_tail,s2_result_branch,s2_result_through_local,s2_result_recursion,s2_result_two_params,s2_canary
+m_s2_strval_call	S2	a String-result call is not a String value (String slot, String let, returned value)	s2_result_nested,s2_result_through_local,s2_result_recursion,s2_result_two_params,s2_canary
+m_s2_call_value	S2	a String-result call outside an admitted place is not noted	s2_print_call,s2_eq_call,s2_len_call,s2_cast_call,s2_mismatch_call,s2_return_call_i64,s2_i64_arg_call,s2_stmt_call
+m_s2_tail	S2	the last statement of a String-result body is not judged as a returned value	s2_result_tail,s2_if_value_tail,s2_concat_tail,s2_tail_i64
+m_s2_strval_args	S2	the arguments of a String-result call in an admitted String place (String slot, String let init, returned value) are not judged	s2_strval_let_cap,s2_strval_slot_cap,s2_strval_return_cap,s2_strval_tail_cap,s2_strval_let_eq,s2_strval_slot_mismatch
+m_s2_strval_annot_let	S2	the arguments of a String-result call that inits a local with a String annotation are not judged	s2_strval_annot_let_cap,s2_strval_annot_let_eq,s2_strval_annot_let_nested
+m_s2_empty_block	S2	the empty-body guard of a String-result body is off: a String result with no statement is not refused	s2_empty_body_let,s2_empty_body_param
+m_s2_tail_ctx	S2	the context test of the block tail is off: the last statement of a nested block (while body, if statement) in a String-result fn is judged as a returned value	s2_tail_ctx_while,s2_tail_ctx_if,s2_tail_ctx_return
+m_module_call	module_call	module-call rule off: a method call through a module name reaches the emitter, which refuses with no key	k_module_call,k_module_call_nested,k_module_call_string_arg
 # Exact source edit of an arm, so the mutant can be made again. old is replaced by new, once, in file.
 # m_binding_resolution: spelling only. In nbls_ident_is_str, drop the shadow test and resolve the name
 # against every kept fn, not only the current one: a name is a String parameter by its spelling.
@@ -69,3 +80,17 @@ m_std_const_region	S6	user-region test of the item walk off: a std const is judg
 # cast field parentheses: in the field arm of nb_ptrc_src_w64, strip_parens(ast_child0(node)) becomes ast_child0(node).
 # cast field one parenthesis: in that same arm, strip_parens(ast_child0(node)) becomes one ast_paren unwrap.
 # cast field two parentheses: in that same arm, strip_parens(ast_child0(node)) becomes two ast_paren unwraps.
+# m_s1_local_admit: in nbls_v_let, both tests `if nbls_is_strval(w, init, env) == 1 {` become `== 9 {`.
+# m_let_infer: in nbls_let_class, the unannotated test `if nbls_is_strval(w, ast_child2(st), env) == 1 {` becomes `== 9 {`.
+# m_s1_local_annot_class: in nbls_let_class, `if code == 1 {` becomes `if code == 9 {`.
+# m_s5_result: in nbls_ret_value, `let _n: i64 = nbls_note(w, 33, rp, 0);` becomes `let _n: i64 = 0;`.
+# m_uncalled_user_walked_off: in nbls_entry, the zone-0 fn arm `return nbls_fn(w, it);` becomes `return 0;` (no user fn is judged in zone 0, the uncalled ones among them).
+# m_s2_result_admit: in nbls_fn, `bc = 17;` becomes `bc = 17;` followed by `let _n: i64 = nbls_note(w, 33, rp, 0);`.
+# m_s2_strval_call: in nbls_is_strval, `if nbls_call_is_str(w, u) == 1 {` becomes `== 9 {`.
+# m_s2_call_value: in nbls_visit, the call arm test `if ctx != 16 {` becomes `if ctx == 99 {`.
+# m_s2_tail: in nbls_is_tail_stmt, the final `1` (after the return test) becomes `0`.
+# m_s2_strval_args: in nbls_push_strval, the call arm `if ast_kind(u) == ast_call() { return nbls_push(w, u, 16, env, depth); }` is deleted (the body is `0`).
+# m_s2_strval_annot_let: in nbls_v_let, the annotated-String branch `return nbls_push_strval(w, init, env, depth + 1);` after `if nbls_is_strval(w, init, env) == 1 {` becomes `return 0;` (the unannotated branch is not edited).
+# m_s2_empty_block: in nbls_v_block, the 3 lines `if n == 0 {` / `return nbls_note(w, 33, __mind_load_i64(w + 128), 0);` / `}` inside `if ctx == 17 {` are deleted (the enclosing `if ctx == 17 { }` stays, empty).
+# m_s2_tail_ctx: in nbls_is_tail_stmt, the first test, the 3 lines `if ctx != 17 {` / `return 0;` / `}`, is deleted.
+# m_module_call: in nbls_v_field, `if nbls_module_recv(w, recv, env) == 1 {` becomes `== 9 {`.

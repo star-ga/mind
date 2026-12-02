@@ -1,7 +1,9 @@
 """rt.bin -> MIND byte-emitter functions (nb_le 7-byte chunks; nb_i64le for
 the per-image constants). Each function takes the code String plus the six
 layout constants and returns the extended String; the chain is split into
-parts of at most PER lets so no single fn grows large."""
+parts of at most PER lets so no single fn grows large. A third argument `le8`
+writes the constants as nb_le(.., 8) (the same bytes) for a compiler part,
+which may call nb_emit_core only."""
 import sys
 
 PH = {1: "a", 2: "a8", 3: "st", 4: "ob", 5: "a16", 6: "ob8"}
@@ -30,7 +32,7 @@ def items(b: bytes):
     return out
 
 
-def main(path: str, prefix: str) -> None:
+def main(path: str, prefix: str, le8: bool = False) -> None:
     b = open(path, "rb").read()
     its = items(b)
     parts = [its[k:k + PER] for k in range(0, len(its), PER)]
@@ -43,7 +45,7 @@ def main(path: str, prefix: str) -> None:
             if it[0] == "le":
                 lines.append(f"    let {name}: String = nb_le({prev}, {it[1]}, {it[2]});")
             else:
-                lines.append(f"    let {name}: String = nb_i64le({prev}, {it[1]});")
+                lines.append(f"    let {name}: String = nb_le({prev}, {it[1]}, 8);" if le8 else f"    let {name}: String = nb_i64le({prev}, {it[1]});")
             prev = name
         if pi < len(parts):
             lines.append(f"    {prefix}{pi + 1}({prev}, {CALL})")
@@ -56,4 +58,4 @@ def main(path: str, prefix: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], sys.argv[3:] == ["le8"])

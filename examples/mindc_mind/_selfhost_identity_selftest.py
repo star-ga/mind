@@ -79,13 +79,19 @@ def _merged_selftest() -> bool:
     runs = {elf(b"a"): (0, b"x"), elf(b"b"): (0, b"x"), elf(b"c"): (0, b"y"), elf(b"d"): (-11, b""), pro: (33, b""),
             elf(b"e"): (33, b""), elf(b"L"): (33, b"x"), pro_eq: (0, b"x"), pro_b: (33, b""),
             note_a: (0, b"q"), note_b: (0, b"q"), elf(b"T"): None, elf(b"U"): None, elf(b"r1"): (1, b"\x01" + bytes(7)),
-            elf(b"c0"): (0, bytes(8)), elf(b"c2"): (2, bytes(8))}
+            elf(b"c0"): (0, bytes(8)), elf(b"c2"): (2, bytes(8)), elf(b"s70"): (70, b""), elf(b"z3"): (3, b""),
+            elf(b"t4"): (-4, b"ab"), elf(b"s7o"): (70, b"ab"), elf(b"c4"): (4, b"abX"), elf(b"c5"): (4, b"zz")}
     msg = b"error[native-lane]: the program is outside candidate native-lane-v1 ("
     keyed = lambda key, line: (3, b"", msg + key + b") in fn `f` at line " + line + b", column 1 of the composed user image.\n")
     at = lambda key, line, col: (3, b"", msg + key + b") at line " + line + b", column " + col + b" of the composed user image.\n")
     sres, ext = "fn f() -> String {\n    1\n}\n", keyed(b"lane.extern.type", b"1")
     std_site = lambda fn: (3, b"", msg + b"lane.string.result) in fn `" + fn + b"` in the std region. No artifact written.\n")
     std_g = "pub fn g(s: String) -> String {\n    1\n}\n"
+    std_key = lambda key, fn: (3, b"", msg + key + b") in fn `" + fn + b"` in the std region. No artifact written.\n")
+    std_b = "pub fn g(s: String) -> String {\n    let mut o: String = s;\n    o\n}\n"
+    std_h = "pub fn h() -> i64 {\n    let mut o: String = s;\n    1\n}\n"
+    std_c = "pub fn g(s: String) -> String {\n    // let mut o: String = s;\n    s\n}\n"
+    plain_generic = (3, b"", b"error[backend-native]: unsupported construct\n")
     std_sha = "pub fn sha(n: i64) -> i64 {\n    let z: i64 = __mind_free(n);\n    return z;\n}\n"
 
     def fake(image, args=(), env=None):
@@ -103,6 +109,9 @@ def _merged_selftest() -> bool:
     lit_loop = 'fn main() -> i64 {\n    while i < 2 {\n        let f: i64 = __mind_free(i);\n    }\n    print("z");\n    return 0;\n}\n'
     cond_free = "fn main() -> i64 {\n    while __mind_free(i) < 2 {\n        i = i + 1;\n    }\n    return i;\n}\n"
     via_g = "fn h() {\n    g()\n}\nfn main() {\n    h()\n}\n"
+    ua = "fn main() -> i64 {\n    let p: i64 = __mind_alloc(8);\n    return 0;\n}\n"  # an allocation call in user code
+    ua_note, ua_dir = "fn main() -> i64 {\n    // __mind_alloc(8)\n    return 0;\n}\n", "// mind: native_alloc = bump\n" + ua
+    ua_re = ua.replace("__mind_alloc(8)", "__mind_realloc(0, 8)")
     rows = lambda keys=None, libc=(), alloc=None, admit=None, pos=None, alloc_class=None, std="": {"libc": frozenset(libc), "keys": keys or {}, "alloc": alloc or {}, "admit": admit or {}, "pos": pos or {}, "alloc_class": alloc_class or {}, "std": std}
     arity = {"named": frozenset({"lane.extern.arity"})}
     exf = rows({"ex": frozenset({"lane.extern.unknown_symbol"})}, pos={"ex": {"lane.extern.unknown_symbol": frozenset({(1, 17)})}})
@@ -155,6 +164,26 @@ def _merged_selftest() -> bool:
         ("lf", lit_loop, ok(elf(b"a")), ok(pro_eq), rows(), 1),
         ("wc", cond_free, ok(elf(b"d")), ok(pro), rows(alloc={"wc": (33, ())}), 0),
         ("s", via_g, generic, std_site(b"g"), {**rows(), "std": std_g}, 2),
+        ("gt", plain, generic, plain_generic, rows(), 2), ("gt", plain, other, plain_generic, rows(), 1),
+        ("gt", plain, generic, (3, b"", plain_generic[2] + b"more\n"), rows(), 1),
+        ("gt", plain, generic, (1, b"", plain_generic[2]), rows(), 1),
+        ("s", via_g, generic, std_key(b"lane.string.binding", b"g"), {**rows(), "std": std_b}, 2),
+        ("s", via_g, generic, std_key(b"lane.string.binding", b"g"), {**rows(), "std": std_g}, 1),
+        ("s", via_g, generic, std_key(b"lane.string.binding", b"g"), {**rows(), "std": std_g + std_h}, 1),
+        ("s", via_g, generic, std_key(b"lane.string.binding", b"g"), {**rows(), "std": std_c}, 1),
+        # user allocation returns 0: runs equal, or the reference stops (70) or dies and the candidate exits as its row
+        ("ua", ua, ok(elf(b"a")), ok(elf(b"b")), rows(), 0), ("ua", ua_re, ok(elf(b"a")), ok(elf(b"b")), rows(), 0),
+        ("ua", ua_note, ok(elf(b"a")), ok(elf(b"b")), rows(), 1), ("ua", ua_dir, ok(elf(b"a")), ok(elf(b"b")), rows(), 1),
+        ("ua", ua, ok(elf(b"a")), ok(elf(b"c")), rows(), 1), ("ua", ua, ok(note_a), ok(note_b), rows(), 1),
+        ("ua", ua, ok(elf(b"s70")), ok(elf(b"z3")), rows(alloc={"ua": (3, ())}), 0),
+        ("ua", ua, ok(elf(b"s70")), ok(elf(b"z3")), rows(alloc={"ua": (4, ())}, alloc_class={"ua": "RECLAIM"}), 1),
+        ("ua", ua, ok(elf(b"s70")), ok(elf(b"z3")), rows(), 0), ("ua", ua, ok(elf(b"s7o")), ok(elf(b"c5")), rows(), 1),
+        ("ua", ua, ok(elf(b"d")), ok(elf(b"z3")), rows(alloc={"ua": (3, ())}), 0),
+        ("ua", ua, ok(elf(b"a")), ok(pro), rows(), 1),
+        # the reference stopped at the allocator (signal 4 / exit 70) and the candidate printed its bytes first: accepted
+        ("ua", ua, ok(elf(b"t4")), ok(elf(b"c4")), rows(), 0), ("ua", ua, ok(elf(b"t4")), ok(elf(b"c5")), rows(), 1),
+        ("ua", ua, ok(elf(b"d")), ok(elf(b"c4")), rows(), 1),
+        ("ua", ua, ok(elf(b"t4")), ok(elf(b"c4")), rows(alloc={"ua": (5, ())}, alloc_class={"ua": "BUMP"}), 1),
     ]
     return (good and _row_shape_ok() and all(v(*c[:5]) == c[5] for c in cases)
             and died({"al": (33, ())}) == 0 and died({"al": (2, ("a", "b"))}) == 0

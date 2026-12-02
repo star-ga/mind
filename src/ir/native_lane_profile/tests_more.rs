@@ -121,6 +121,33 @@ fn protection_attr_is_admitted_other_attrs_refuse() {
     }
 }
 
+// The raw_memory mark: `#[raw_memory]` passes the fence with any argument list, since
+// the native compiler judges the argument (E2502); a near name or another attribute
+// beside it keeps the contract refusal.
+#[test]
+fn raw_memory_attr_is_admitted_other_attrs_refuse() {
+    let tail = "fn f() -> i64 { return 1; }\nfn main() -> i64 { return f(); }";
+    for head in [
+        "#[raw_memory]",
+        "#[raw_memory(sealed)]",
+        "#[raw_memory(open)]",
+    ] {
+        assert_eq!(admits(&format!("{head}\n{tail}")), Ok(()), "{head}");
+    }
+    assert_eq!(
+        admits(&format!("#[protection]\n#[raw_memory]\npub {tail}")),
+        Ok(())
+    );
+    for head in [
+        "#[raw_memorx]",
+        "#[raw_memory]\n#[inline]",
+        "#[protection(x)]\n#[raw_memory]",
+    ] {
+        let err = admits(&format!("{head}\n{tail}")).unwrap_err();
+        assert_eq!(err.construct, "lane.source.function_contract", "{head}");
+    }
+}
+
 // NATTLS B3: the freeaddrinfo and uname declarations std.dns needs are typed.
 #[test]
 fn freeaddrinfo_and_uname_declarations_admit() {

@@ -1,0 +1,293 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Attribute and policy names of the parser (moved verbatim from main.mind):
+// the packed name words, the inert attribute names, the NERVE policy name
+// sets, and the raw_memory mark (DN-14): its capability mark, its two names
+// and the E2502 line. main.mind keeps the token walks and passes spans.
+// PART RULE: nb_emit_core and nbt_fvc_names only.
+
+import nb_emit_core;
+import nbt_fvc_names;
+
+// ===== Packed name words =====
+
+// Pack buf[0..len) little-endian into one word (caller guards len <= 8).
+pub fn tc_dn_pack8_loop(buf: i64, i: i64, len: i64, acc: i64) -> i64 {
+    if i >= len {
+        return acc;
+    }
+    tc_dn_pack8_loop(buf, i + 1, len, acc + (load_byte(buf, i) << (8 * i)))
+}
+
+pub fn tc_dn_pack8(buf: i64, len: i64) -> i64 {
+    tc_dn_pack8_loop(buf, 0, len, 0)
+}
+
+// Word k (k = 0/1/2/3) of name bytes src[lo..hi), packed little-endian and
+// zero-padded — the same encoding tc_shoc_eq / tc_is_std_surface_intrinsic
+// consume (ASCII identifier bytes < 128 keep every word non-negative).
+pub fn tc_fvc_word(src: i64, lo: i64, hi: i64, k: i64) -> i64 {
+    let s: i64 = lo + 8 * k;
+    if s >= hi {
+        return 0;
+    }
+    if hi - s >= 8 {
+        return tc_dn_pack8(src + s, 8);
+    }
+    tc_dn_pack8(src + s, hi - s)
+}
+
+// ===== Attribute names =====
+
+// 1 iff the item-level attribute named at `pos` is known to require neither
+// codegen changes nor semantic validation. The exact admitted spelling lives
+// below. Policy-bearing attributes stay poison until the self-host ports their
+// semantic checks: accepting a valid-looking spelling alone would fail open on
+// a body the oracle rejects (for example invariant(no_float_ops) around float
+// arithmetic).
+//
+// This is an ALLOWLIST, deliberately. The alternative -- denylisting the
+// codegen-driving names -- fails OPEN on the next one added to the oracle: the
+// attribute would be skipped and the functions it synthesises would be silently
+// missing, which is exactly the class of miscompile the B0 guard exists to stop.
+// the `bimap` attribute is the live example: it synthesises EIGHT accessor fns per annotated
+// struct, so skipping it would emit a program missing all of them. Unknown
+// attributes therefore fall through to the poison path and the whole compile
+// refuses, until the name is proven inert and added here.
+//
+// deferred: derive this set from the oracle's own attribute table rather than
+// restating it -- upgrade path: emit the inert-attribute list from
+// src/parser/mod.rs into a generated fixture both sides read.
+pub fn attr_span_is_inline(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo != 6 {
+        return 0;
+    }
+    if load_byte(buf, lo + 0) != 105 {
+        return 0;
+    }
+    if load_byte(buf, lo + 1) != 110 {
+        return 0;
+    }
+    if load_byte(buf, lo + 2) != 108 {
+        return 0;
+    }
+    if load_byte(buf, lo + 3) != 105 {
+        return 0;
+    }
+    if load_byte(buf, lo + 4) != 110 {
+        return 0;
+    }
+    if load_byte(buf, lo + 5) != 101 {
+        return 0;
+    }
+    1
+}
+
+pub fn attr_span_is_bimap(buf: i64, lo: i64, hi: i64) -> i64 {
+    if tc_fvc_eq2(tc_fvc_word(buf, lo, hi, 0), 0, hi - lo, 482670897506, 0, 5) == 1 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff buf[lo..lo+n) names `test`, `repr` or `protection`, the inert
+// attributes that attr_is_known_inert (main.mind) admits with any tail.
+pub fn attr_name_is_inert(buf: i64, lo: i64, n: i64) -> i64 {
+    if n == 4 {
+        // "test"
+        if load_byte(buf, lo) == 116 {
+            if load_byte(buf, lo + 1) == 101 {
+                if load_byte(buf, lo + 2) == 115 {
+                    if load_byte(buf, lo + 3) == 116 {
+                        return 1;
+                    }
+                }
+            }
+        }
+        // "repr"
+        if load_byte(buf, lo) == 114 {
+            if load_byte(buf, lo + 1) == 101 {
+                if load_byte(buf, lo + 2) == 112 {
+                    if load_byte(buf, lo + 3) == 114 {
+                        return 1;
+                    }
+                }
+            }
+        }
+    }
+    if n == 10 {
+        // "protection" -- ALL TEN bytes. The first version compared only the first
+        // five (p,r,o,t,e) plus the length, so every 10-byte attribute beginning
+        // "prote" was admitted as codegen-inert. An allowlist that matches a PREFIX
+        // is not an allowlist; the whole point of this arm is to fail CLOSED on an
+        // attribute nobody has proven inert.
+        if load_byte(buf, lo) == 112 {
+            if load_byte(buf, lo + 1) == 114 {
+                if load_byte(buf, lo + 2) == 111 {
+                    if load_byte(buf, lo + 3) == 116 {
+                        if load_byte(buf, lo + 4) == 101 {
+                            if load_byte(buf, lo + 5) == 99 {
+                                if load_byte(buf, lo + 6) == 116 {
+                                    if load_byte(buf, lo + 7) == 105 {
+                                        if load_byte(buf, lo + 8) == 111 {
+                                            if load_byte(buf, lo + 9) == 110 {
+                                                return 1;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+// ===== NERVE policy names =====
+
+pub fn policy_span_eq(buf: i64, lo: i64, hi: i64, w0: i64, w1: i64, n: i64) -> i64 {
+    tc_fvc_eq2(tc_fvc_word(buf, lo, hi, 0), tc_fvc_word(buf, lo, hi, 1), hi - lo, w0, w1, n)
+}
+
+// Closed name sets from nerve_lint.rs. A source-defined reduction remains
+// governed by its annotated body; float-math spellings are compiler-reserved
+// intrinsics and therefore stay forbidden under no_float_ops.
+pub fn policy_name_is_reduction(buf: i64, lo: i64, hi: i64) -> i64 {
+    if policy_span_eq(buf, lo, hi, 7016438222312203634, 27756, 10) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 7016438222312203634, 31086, 10) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 7881129350767338866, 30817, 10) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 7881129350767338866, 7233893, 11) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 7881129350767338866, 28265, 10) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 8097302132881122674, 6582130, 11) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 8313474914994906482, 28021, 10) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 8673762885184546162, 29295, 10) == 1 {
+        return 1;
+    }
+    0
+}
+
+pub fn policy_name_is_float_math(buf: i64, lo: i64, hi: i64) -> i64 {
+    if policy_span_eq(buf, lo, hi, 7565155, 0, 3) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 7370853, 0, 3) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 6778732, 0, 3) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 206987292524, 0, 5) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 845639532, 0, 4) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 8387513897336663916, 7889261, 11) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 7827312, 0, 3) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 500136244082, 0, 5) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 28263424968845683, 0, 7) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 7235955, 0, 3) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 33884119937478515, 0, 7) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 1953657203, 0, 4) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 7233908, 0, 3) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 1752064372, 0, 4) == 1 {
+        return 1;
+    }
+    if policy_span_eq(buf, lo, hi, 427054953076, 0, 5) == 1 {
+        return 1;
+    }
+    0
+}
+
+// ===== The raw_memory mark =====
+
+// Capability mark: RAW MEMORY MARK V1. Compiled natively this body is
+// `movabs rax, imm64` whose little-endian immediate spells "nbrawm01": this
+// compiler admits `#[raw_memory]` and `#[raw_memory(sealed)]` before a fn and
+// refuses every other use of the name (E2502); an earlier seed refuses both.
+pub fn nb_cap_rawmem_v1() -> i64 {
+    3544453266244002414
+}
+
+// The run mark after one more attribute of kind k (attr_raw_memory_kind): a
+// second raw_memory attribute in one run is a wrong use (3).
+pub fn nbam_mark_step(mark: i64, k: i64) -> i64 {
+    if k == 0 {
+        return mark;
+    }
+    if mark > 0 {
+        return 3;
+    }
+    k
+}
+
+// 1 iff buf[lo..hi) is the 10-byte name `raw_memory` (both words compared).
+pub fn nbam_is_raw_memory(buf: i64, lo: i64, hi: i64) -> i64 {
+    tc_fvc_eq2(tc_fvc_word(buf, lo, hi, 0), tc_fvc_word(buf, lo, hi, 1), hi - lo, 8029185231098962290, 31090, 10)
+}
+
+// 1 iff buf[lo..hi) is the 6-byte argument `sealed`.
+pub fn nbam_is_sealed(buf: i64, lo: i64, hi: i64) -> i64 {
+    tc_fvc_eq2(tc_fvc_word(buf, lo, hi, 0), 0, hi - lo, 110386772796787, 0, 6)
+}
+
+// The E2502 line on fd 2 (rawmem_report, main.mind); returns the status 3.
+pub fn nbam_report_e2502() -> i64 {
+    // "error[backend-native]: E2502 invalid `raw_memory` attribute: it stands before
+    // a fn, with no argument or `sealed`. No artifact written.\n" (135 bytes)
+    let d: i64 = __mind_alloc(136);
+    __mind_store_i64(d, 7017271716450824805);
+    __mind_store_i64(d + 8, 7020598778489301859);
+    __mind_store_i64(d + 16, 4981045360680397172);
+    __mind_store_i64(d + 24, 8533873930915558706);
+    __mind_store_i64(d + 32, 7021780461263875169);
+    __mind_store_i64(d + 40, 8751179541578080119);
+    __mind_store_i64(d + 48, 7091324932765851744);
+    __mind_store_i64(d + 56, 2338609693651727477);
+    __mind_store_i64(d + 64, 7070778290157483123);
+    __mind_store_i64(d + 72, 2333181702038316645);
+    __mind_store_i64(d + 80, 7526756837604748902);
+    __mind_store_i64(d + 88, 8459856186520333856);
+    __mind_store_i64(d + 96, 2338053341741737325);
+    __mind_store_i64(d + 104, 6945788041477059424);
+    __mind_store_i64(d + 112, 8390875847678894126);
+    __mind_store_i64(d + 120, 8248096926807975529);
+    __mind_store_i64(d + 128, 2865801450517609);
+    let _w: i64 = __mind_write(2, d, 135, 0 - 1);
+    3
+}

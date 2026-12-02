@@ -136,6 +136,10 @@ not have this allocator.
   (SIGILL). An exact fill of the 1 GiB arena followed by one more allocation dies
   on the guard gap (SIGSEGV). Every default-profile image of a program that has
   no free at a loop position is a BUMP image, byte for byte the same as before.
+  These stops hold for library bodies, struct and array literal sites and every
+  site of an image with the bump directive. An allocation call in user code
+  returns 0 for a request that does not fit, in both classes and both layouts,
+  and the cursor does not move.
 - RECLAIM: the free-list runtime that explicit-layout images carry (a shared
   blob at the entry of the image), on the default 1 GiB arena. Alloc, free and
   realloc call into it; a freed block is reused and neighbours merge. The arena

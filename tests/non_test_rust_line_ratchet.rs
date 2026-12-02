@@ -15,9 +15,11 @@ use std::path::Path;
 use std::process::Command;
 
 /// Measured non-test lines. Growth fails. A shrink stays green.
-const NON_TEST_RUST_LINE_MAX: usize = 150_927;
+/// 2026-11-27: +146 (150,927 -> 151,073) for the verifier defect fixes (strict
+/// evidence MAP read, refusal lines, report fields; text in a data file).
+const NON_TEST_RUST_LINE_MAX: usize = 151_073;
 /// Measured test lines, the second column.
-const TEST_RUST_LINES: usize = 34_085;
+const TEST_RUST_LINES: usize = 34_169;
 
 fn repo() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))

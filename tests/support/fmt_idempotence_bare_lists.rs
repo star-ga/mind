@@ -25,6 +25,7 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
     "examples/mindc_mind/nb_opt_level.mind",
     // Its directive masks (`& 4294967295`) reach the bare bitwise refusal before its `while` loops.
     "examples/mindc_mind/nb_alloc_select.mind",
+    "examples/mindc_mind/nb_attr_mark.mind",
     "examples/mindc_mind/nb_opt_licm_scan.mind",
     // Primitive descriptor table part: `&` / `<<` reach the bare refusal.
     "examples/mindc_mind/nb_prim_desc.mind",

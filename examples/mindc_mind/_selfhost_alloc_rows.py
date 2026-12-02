@@ -4,6 +4,7 @@ programs that have no fixture file (generated_row) and the planted changes of it
 """
 
 import pathlib
+import re
 
 # --- generated default-profile rows (no fixture file: a formatter would drop a CR, and a repeated literal is built here) ---
 
@@ -231,9 +232,90 @@ def generated_row(name: str, src_dir: pathlib.Path) -> bytes:
         # the 1 GiB arena less the 16-byte block header; one byte more does not fit
         size = (1 << 30) - 16 + (name == "bump_overshoot")
         more = "    let q: i64 = __mind_alloc(8);\n    if q == 0 {\n        return 2;\n    }\n" if name == "bump_exact_fill" else ""
-        return (f"fn main() -> i64 {{\n    let p: i64 = __mind_alloc({size});\n{more}"
+        # the directive keeps the stop of a user site (bit 5 of the flags word is off)
+        return (f"// mind: native_alloc = bump\nfn main() -> i64 {{\n    let p: i64 = __mind_alloc({size});\n{more}"
                 "    if p == 0 {\n        return 1;\n    }\n    return 33;\n}\n").encode()
+    if name in RET0_ROWS:
+        return _ret0_row(name)
+    if name in LITERAL_USER_ROWS:
+        # a user allocation call sets bit 5 of the flags word; the literal sites still stop (exit 70)
+        return generated_row(name[:-2], src_dir).replace(b"fn main() -> i64 {\n", b"fn main() -> i64 {\n    let u: i64 = __mind_alloc(8);\n", 1)
     raise KeyError(name)
+
+
+# --- a request that does not fit returns 0 at an allocation call in USER code (main.mind
+# nb_alloc_ret0_flag); a library body keeps its stop. name -> (class, exit status) ---
+RET0_ROWS = {
+    "ret0_big": ("BUMP", 3), "ret0_eleven": ("BUMP", 20), "ret0_realloc": ("BUMP", 3),
+    "ret0_cursor": ("BUMP", 3), "ret0_ends": ("BUMP", 3), "ret0_lib": ("BUMP", -4),
+    "ret0_big_r": ("RECLAIM", 3), "ret0_eleven_r": ("RECLAIM", 20), "ret0_realloc_r": ("RECLAIM", 3),
+    "ret0_cursor_r": ("RECLAIM", 3), "ret0_lib_r": ("RECLAIM", 70),
+    "ret0_reonly": ("BUMP", 3), "ret0_thenlib_r": ("RECLAIM", 70),
+    # the failed call is in a TAIL std module (ring, sha256), far above the first seed module: the user-offset test of
+    # the guard (nbas_user_site) is checked at a library body that sits near the end of the std blob
+    "ret0_ringlib": ("BUMP", -4), "ret0_ringlib_r": ("RECLAIM", 70),
+    "ret0_shalib": ("BUMP", -4), "ret0_shalib_r": ("RECLAIM", 70),
+}
+_RET0_BODY = {
+    # one block of 1.1e9 does not fit the 1 GiB arena
+    "big": "    let p: i64 = __mind_alloc(1100000000);\n    if p == 0 {\n        return 3;\n    }\n    return 1;\n",
+    # the 11th block of 100 MB returns 0: exit 10 + 10
+    "eleven": ("    let mut i: i64 = 0;\n    let mut bad: i64 = 0;\n    while i < 11 {\n        let p: i64 = __mind_alloc(100000000);\n"
+               "        if p == 0 {\n            if bad == 0 {\n                bad = 10 + i;\n            }\n        }\n"
+               "        if p != 0 {\n            __mind_store_i64(p + 99999992, i);\n        }\n        i = i + 1;\n    }\n    return bad;\n"),
+    # a growth that does not fit returns 0 before the copy: the old block still reads 41
+    "realloc": ("    let p: i64 = __mind_alloc(600000000);\n    __mind_store_i64(p, 41);\n    let q: i64 = __mind_realloc(p, 1200000000);\n"
+                "    if q == 0 {\n        return __mind_load_i64(p) - 38;\n    }\n    return 1;\n"),
+    # a failed request moves nothing: the next block is where it would have been, a later large block does not overlap it
+    "cursor": ("    let a: i64 = __mind_alloc(32);\n    if __mind_alloc(2000000000) != 0 {\n        return 11;\n    }\n"
+               "    let b: i64 = __mind_alloc(32);\n    if b != a + 40 {\n        return 12;\n    }\n    __mind_store_i64(b, 77);\n"
+               "    let big: i64 = __mind_alloc(900000000);\n    if big < b + 40 {\n        return 13;\n    }\n"
+               "    __mind_store_i64(big + 899999992, 2);\n    return __mind_load_i64(b) - 74;\n"),
+    # the boundary pair (the largest block fits, 8 bytes more do not), then a full arena gives 0, not a fault
+    "ends": ("    if __mind_alloc(1073741816) != 0 {\n        return 11;\n    }\n    let q: i64 = __mind_alloc(1073741808);\n"
+             "    if q == 0 {\n        return 12;\n    }\n    __mind_store_i64(q + 1073741800, 5);\n"
+             "    if __mind_alloc(8) != 0 {\n        return 13;\n    }\n    return __mind_load_i64(q + 1073741800) - 2;\n"),
+    # the failed call is in a library body (std arena_new tests for 0): it keeps its stop; the user call sets bit 5
+    "lib": "    let u: i64 = __mind_alloc(16);\n    let a: i64 = arena_new(1100000000 + u - u);\n    if a == 0 {\n        return 4;\n    }\n    return 1;\n",
+    # std ring_new(1 GiB) allocates the whole backing block and tests for 0; the user call sets bit 5
+    "ringlib": "    let u: i64 = __mind_alloc(16);\n    let r: i64 = ring_new(1073741824 + u - u);\n    if r == 0 {\n        return 4;\n    }\n    return 1;\n",
+    # a block fills the arena up to less than the 704-byte work block of std sha256_checked (it returns -2 on a failed allocation and
+    # keeps its stop); the fill size differs per class (measured: at the BUMP size the RECLAIM image still has room for the work block)
+    "shalib": ("    let out: i64 = __mind_alloc(32);\n    let fill: i64 = __mind_alloc(@FILL@);\n"
+               "    let rc: i64 = sha256_checked(out, 0, out);\n    if rc == 0 - 2 {\n        return 4;\n    }\n    return fill - fill + 1;\n"),
+    # the only allocation call of the image is a realloc: it alone selects the return-0 form
+    "reonly": "    let q: i64 = __mind_realloc(0, 1100000000);\n    if q == 0 {\n        return 3;\n    }\n    return 1;\n",
+    # a user call that returned 0 leaves the unwind word set: the library entry clears it and still stops
+    "thenlib": ("    let u: i64 = __mind_alloc(1100000000);\n    if u != 0 {\n        return 1;\n    }\n"
+                "    let a: i64 = arena_new(1100000000 + u);\n    if a == 0 {\n        return 4;\n    }\n    return 2;\n"),
+}
+
+
+# the three literal-exhaust rows with a user allocation call in main: a literal site never takes the return-0 form
+LITERAL_USER_ROWS = ("exhaust_struct_u", "exhaust_array_u", "exhaust_field_u")
+
+
+def _ret0_row(name: str) -> bytes:
+    key = name.split("_")[1]
+    head = {"lib": "arena", "thenlib": "arena", "ringlib": "ring", "shalib": "sha256"}.get(key)
+    head = f"import std.{head};\n\n" if head else ""
+    reclaim = name.endswith("_r")  # a free at a loop position selects RECLAIM
+    body = ("    let d: i64 = drop_loop(0);\n" if reclaim else "") + _RET0_BODY[key].replace("@FILL@", "1073737304" if reclaim else "1073741168")
+    tail = ("\nfn drop_loop(x: i64) -> i64 {\n    let mut i: i64 = 0;\n    while i < x {\n        let z: i64 = __mind_free(0);\n"
+            "        i = i + 1;\n    }\n    return 0;\n}\n") if reclaim else ""
+    return (head + "fn main() -> i64 {\n" + body + "}\n" + tail).encode()
+
+
+def user_alloc(src: bytes) -> bool:
+    """The image of `src` holds an allocation call in user code and no bump directive (flags bit 5):
+    it carries the return-0 blob, and its BUMP image differs from the base compiler's by design."""
+    lead = []
+    for line in src.split(b"\n"):  # the directive counts in the leading `//` block only (nbas_directive)
+        if not line.startswith(b"//"):
+            break
+        lead.append(line.rstrip(b"\r"))
+    code = re.sub(rb"//[^\n]*", b"", src)
+    return re.search(rb"\b__mind_(re)?alloc\b", code) is not None and b"// mind: native_alloc = bump" not in lead
 
 
 # --- planted changes of the allocator-class smoke (self_host_native_alloc_bounded_smoke.py --mutant) ---
@@ -258,13 +340,13 @@ MUTANTS = {
     "select_never": ("nb_alloc_select.mind", "    if nbas_walk(buf, ordered, n_fns) == 1 {", "    if nbas_walk(buf, ordered, n_fns) == 7 {"),
     "select_always": ("nb_alloc_select.mind", "    if ctx != 0 {\n        return 0;\n    }\n    if nbas_directive", "    if ctx != 0 {\n        return 0;\n    }\n    return nbas_flag_reclaim();\n    if nbas_directive"),
     # the alloc, realloc and free decisions and the runtime prefix ask for an explicit layout only
-    "alloc_dec": ("main.mind", "    if nb_alloc_freelist(am) == 1 {\n        return nb_emit_alloc_explicit(code, bytes_disp);",
-                  "    if nb_layout_explicit() == 1 {\n        return nb_emit_alloc_explicit(code, bytes_disp);"),
-    "realloc_dec": ("main.mind", "        if nb_alloc_freelist(am) == 1 {\n            let e1: String = nb_emit_realloc_explicit",
+    "alloc_dec": ("main.mind", "    if nb_alloc_freelist(am % 2) == 1 {\n        return nb_emit_alloc_explicit(",
+                  "    if nb_layout_explicit() == 1 {\n        return nb_emit_alloc_explicit("),
+    "realloc_dec": ("main.mind", "        if nb_alloc_freelist(am % 2) == 1 {\n            let e1: String = nb_emit_realloc_explicit",
                     "        if nb_layout_explicit() == 1 {\n            let e1: String = nb_emit_realloc_explicit"),
-    "free_dec": ("main.mind", "        if nb_alloc_freelist(am) == 1 {\n            let a0: i64 = __mind_load_i64(ids + 0 * 8);\n            let e1: String = nb_emit_free_explicit",
+    "free_dec": ("main.mind", "        if nb_alloc_freelist(am % 2) == 1 {\n            let a0: i64 = __mind_load_i64(ids + 0 * 8);\n            let e1: String = nb_emit_free_explicit",
                  "        if nb_layout_explicit() == 1 {\n            let a0: i64 = __mind_load_i64(ids + 0 * 8);\n            let e1: String = nb_emit_free_explicit"),
-    "rt_prefix": ("main.mind", "pub fn nb_rt_prefix(am: i64) -> String {\n    if nb_alloc_freelist(am) == 1 {",
+    "rt_prefix": ("main.mind", "pub fn nb_rt_prefix(am: i64) -> String {\n    if nb_alloc_freelist(am % 2) == 1 {",
                   "pub fn nb_rt_prefix(am: i64) -> String {\n    if nb_layout_explicit() == 1 {"),
     # the while body is walked at depth 0
     "body_depth0": ("nb_alloc_select.mind", "        return nbas_block(cell, ast_child1(node), 1);", "        return nbas_block(cell, ast_child1(node), 0);"),
@@ -298,12 +380,31 @@ MUTANTS = {
     "array_am0": ("main.mind",
                  "        let aal1: String = nb_emit_alloc_am(am3, nb_slot_disp(amul_id), __mind_load_i64(lcell + 120), __mind_load_i64(lcell + 136));\n",
                  "        let aal1: String = nb_emit_alloc_am(am3, nb_slot_disp(amul_id), __mind_load_i64(lcell + 120), 0);\n"),
+    # a literal site reads the user bit (nbas_site_am): in an image with a user call a literal that does not fit gets 0
+    "array_user": ("main.mind",
+                   "        let aal1: String = nb_emit_alloc_am(am3, nb_slot_disp(amul_id), __mind_load_i64(lcell + 120), __mind_load_i64(lcell + 136));\n",
+                   "        let aal1: String = nb_emit_alloc_am(am3, nb_slot_disp(amul_id), __mind_load_i64(lcell + 120), nbas_site_am(lcell));\n"),
+    "struct_user": ("main.mind",
+                    "        let al1: String = nb_emit_alloc_am(m3, nb_slot_disp(mul_id), __mind_load_i64(lcell + 120), __mind_load_i64(lcell + 136));\n",
+                    "        let al1: String = nb_emit_alloc_am(m3, nb_slot_disp(mul_id), __mind_load_i64(lcell + 120), nbas_site_am(lcell));\n"),
+    "field_user": ("main.mind",
+                   "            return nb_materialize_field_array_ctx(s_recv, ptr_id, off, n, rep, __mind_load_i64(lcell + 120), __mind_load_i64(lcell + 136));\n",
+                   "            return nb_materialize_field_array_ctx(s_recv, ptr_id, off, n, rep, __mind_load_i64(lcell + 120), nbas_site_am(lcell));\n"),
     "struct_am0": ("main.mind",
                   "        let al1: String = nb_emit_alloc_am(m3, nb_slot_disp(mul_id), __mind_load_i64(lcell + 120), __mind_load_i64(lcell + 136));\n",
                   "        let al1: String = nb_emit_alloc_am(m3, nb_slot_disp(mul_id), __mind_load_i64(lcell + 120), 0);\n"),
     # the walk does not zero its mark array
     "walk_unzeroed": ("nb_alloc_select.mind", "    let _zm: i64 = nbas_zero(mark, n_fns + 1);\n",
                      "    let _zm: i64 = mark - mark;\n"),
+    # a USER site keeps the trap / calls the stopping entry of the blob / its realloc copies before the test
+    "user_trap": ("main.mind", "    if user == 1 {\n        return nb_emit_alloc_core_ret0(", "    if user == 7 {\n        return nb_emit_alloc_core_ret0("),
+    "user_blob_stop": ("main.mind", "bytes_disp, 536 + (am / 2) * 40);", "bytes_disp, 536);"),
+    "user_realloc_copy": ("nb_alloc_ret0.mind", "        return nb_le(nb_le(code, 567199958344, 5), 0, 4);", "        return code;"),
+    # a LIBRARY site gets the return-0 form (every fn of the image counts as user code)
+    "lib_ret0": ("nb_alloc_select.mind", "    if ast_span_lo(ast_child0(node)) >= flags / 64 {", "    if ast_span_lo(ast_child0(node)) >= 0 {"),
+    # the threshold sits 300000 bytes below the user offset: a library body of a tail module returns 0 as user code does
+    "lib_tail_threshold": ("nb_alloc_select.mind", "    if ast_span_lo(ast_child0(node)) >= flags / 64 {",
+                           "    if ast_span_lo(ast_child0(node)) >= flags / 64 - 300000 {"),
 }
 
 
@@ -331,6 +432,9 @@ MUTANT_ROWS = {
     "field_am0": {"exhaust_field"},
     "array_am0": {"exhaust_array"},
     "struct_am0": {"exhaust_struct"},
+    "array_user": {"exhaust_array_u"},
+    "struct_user": {"exhaust_struct_u"},
+    "field_user": {"exhaust_field_u"},
     # the walk's mark array is left dirty: a word of 1 hides the callee that frees
     "walk_unzeroed": {"walk_mark"},
     "free_dec": {"arm_while_body", "arm_let"},
@@ -339,5 +443,11 @@ MUTANT_ROWS = {
     "enum_ctor_off": {"arm_enum_ctor"},
     "deref_off": {"arm_deref_assign", "arm_deref_assign_callee"},
     "zero136": {"cell_zero"},
+    "user_trap": {"ret0_big", "ret0_eleven", "ret0_realloc", "ret0_reonly"},
+    "user_blob_stop": {"ret0_big_r", "ret0_eleven_r", "ret0_cursor_r"},
+    "user_realloc_copy": {"ret0_realloc"},
+    "lib_ret0": {"ret0_lib", "ret0_lib_r", "ret0_thenlib_r"},
+    # the user offset the guard tests is moved down into the std blob: the tail modules (ring, sha256) count as user code
+    "lib_tail_threshold": {"ret0_ringlib", "ret0_ringlib_r", "ret0_shalib", "ret0_shalib_r"},
 }
 assert set(MUTANT_ROWS) == set(MUTANTS)

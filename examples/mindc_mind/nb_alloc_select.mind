@@ -36,6 +36,65 @@
 import nb_ast;
 import nb_lastdef;
 
+// Bit 5 of the per-compile flags word: an allocation call in USER code (a fn
+// whose name starts at/after user_lo, the prune-root test of nb_mark_roots)
+// returns 0 for a request that does not fit, in both layouts. Bits 6 and up
+// hold user_lo. A call in a library body, a compiler-made site (struct or
+// array literal) and every site of an image with the bump directive keep
+// their stop with today's bytes. Set by nb_alloc_ret0_flag (main.mind).
+pub fn nbas_flag_ret0() -> i64 {
+    32
+}
+
+pub fn nbas_ret0_word(user_lo: i64) -> i64 {
+    nbas_flag_ret0() + user_lo * 64
+}
+
+// 1 iff the return-0 form may be used: no emission context, no directive.
+pub fn nbas_ret0_ok(buf: i64, user_lo: i64, src_len: i64, ctx: i64) -> i64 {
+    if ctx + nbas_directive(buf, user_lo, src_len) != 0 {
+        return 0;
+    }
+    1
+}
+
+// 1 iff the fn `node` is USER code of an image whose flags word has bit 5.
+pub fn nbas_user_site(flags: i64, node: i64) -> i64 {
+    if (flags / 32) % 2 == 0 {
+        return 0;
+    }
+    if ast_span_lo(ast_child0(node)) >= flags / 64 {
+        return 1;
+    }
+    0
+}
+
+// The `am` word of an intrinsic site: bit 0 = class RECLAIM (lcell + 136),
+// bit 1 = a USER site (lcell + 144). Literal sites read lcell + 136 only.
+pub fn nbas_site_am(lcell: i64) -> i64 {
+    __mind_load_i64(lcell + 136) + 2 * __mind_load_i64(lcell + 144)
+}
+
+// 1 iff buf[lo, hi) spells `__mind_alloc` or `__mind_realloc` (the last load
+// may read past hi, as in nbas_dir_eq).
+pub fn nbas_is_alloc(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 12 {
+        if __mind_load_i64(buf + lo) == 7016437169844477791 {
+            if (__mind_load_i64(buf + lo + 8) & 4294967295) == 1668246636 {
+                return 1;
+            }
+        }
+    }
+    if hi - lo == 14 {
+        if __mind_load_i64(buf + lo) == 8241416268489252703 {
+            if (__mind_load_i64(buf + lo + 8) & 281474976710655) == 109330211561829 {
+                return 1;
+            }
+        }
+    }
+    0
+}
+
 // Bit 4 of the per-compile flags word: allocator class RECLAIM.
 pub fn nbas_flag_reclaim() -> i64 {
     16

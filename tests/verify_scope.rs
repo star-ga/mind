@@ -388,6 +388,8 @@ fn both_reports_carry_exactly_the_documented_keys() {
             "signature_mldsa87_pubkey",
             "signature_slhdsa_pubkey",
             "provenance_authenticated",
+            "application_keys",
+            "collapse_receipts",
             "scope",
         ]),
         "attested report"

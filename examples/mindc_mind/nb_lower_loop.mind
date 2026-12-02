@@ -34,6 +34,7 @@
 // The reclaim changes only where the running compiler allocates, never an
 // emitted byte: no output depends on an arena address.
 
+import std.string;
 import nb_strtab_index;
 
 // The mark to reclaim to, or 0 (keep everything). (a0, c0) are the address
@@ -51,6 +52,20 @@ pub fn nblr_ckpt(ckpt: i64, a0: i64, c0: i64, a1: i64, c1: i64, held: i64) -> i6
         return 0;
     }
     ckpt
+}
+
+// The mark to reclaim to after the item pushed onto the accumulator s. cell
+// is the parts record (addr, len, cap) that holds the header the accumulator
+// had BEFORE the push: the caller stores it ahead of the push, because under
+// an in-place push form the old name shows the new header and the veto would
+// never fire. Stores s into cell (rebuilt by nb_parts_string after the reclaim).
+pub fn nblr_ckpt_put(ckpt: i64, cell: i64, s: String, held: i64) -> i64 {
+    let a0: i64 = __mind_load_i64(cell);
+    let c0: i64 = __mind_load_i64(cell + 16);
+    __mind_store_i64(cell, string_addr(s));
+    __mind_store_i64(cell + 8, string_len(s));
+    __mind_store_i64(cell + 16, string_cap(s));
+    nblr_ckpt(ckpt, a0, c0, string_addr(s), string_cap(s), held)
 }
 
 // The word at t + off, or 0 when there is no table (t == 0).

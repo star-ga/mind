@@ -83,10 +83,10 @@ signature:  Ed25519 [OK] — key-id: <fingerprint>
 
 | Flag | Meaning |
 |---|---|
-| `--json` | Emit the report as a JSON object (incl. `trace_hash_valid`, `ssa_valid`, `signature`, `provenance_authenticated`, `scope`) instead of human-readable text |
+| `--json` | Emit the report as a JSON object (incl. `trace_hash_valid`, `ssa_valid`, `signature`, `provenance_authenticated`, `scope`) instead of human-readable text. `provenance_authenticated` is the signer trust verdict (§4.8), not the verdict of the run |
 | `--require-strict-fp` | Fail (exit 1) unless the FP-contract mode is `strict` (no FMA-contraction / f32-reassociation). Fail-closed on `relaxed` / `unknown` / unattested |
 | `--require-deterministic` | Fail (exit 1) unless the artifact is `deterministic`. The mode is RE-DERIVED from the hashed body (not the forgeable MAP field), so this is fail-closed against a tampered `determinism` label |
-| `--signer-pubkey <hex>` | Trust anchor: pin the expected signer key(s) (repeatable; also `MIND_EVIDENCE_VERIFY_PUBKEYS`). Pinning makes a valid signature REQUIRED — an unsigned / signature-stripped artifact fails closed. A trusted signature authenticates the provenance preimage (`substrate` / `toolchain` / `parent`) |
+| `--signer-pubkey <hex>` | Trust anchor: pin the expected signer key(s) (repeatable; also `MIND_EVIDENCE_VERIFY_PUBKEYS`). Pinning makes a valid signature REQUIRED — an unsigned / signature-stripped artifact fails closed. A trusted signature authenticates every MAP entry except `signature.*` |
 | `--require-signed` | Fail (exit 1) unless the artifact carries a VALID signature (any signer). Weaker than `--signer-pubkey`, which also requires the signer be pinned/trusted; use this for an "every artifact must be signed" policy without a specific key allowlist |
 
 **Not shipped** (documented in earlier drafts; superseded or deferred — see *Shipping status*):
@@ -197,7 +197,7 @@ and the result is embedded for downstream auditors.
 **Shipped** (`mindc verify --help` is authoritative):
 
 | `0` | All checks passed — attested → `trace_hash` valid; or unattested-but-SSA-valid with `attested: false` (attestation is opt-in). |
-| `1` | Verification failed: `trace_hash` mismatch (tampered body), malformed artifact, SSA fault, or a failed `--require-strict-fp` / `--require-deterministic` / pinned-signer gate. |
+| `1` | Verification failed: `trace_hash` mismatch (tampered body), malformed artifact, SSA fault, an unsupported `schema`, a missing or legacy (`mic1-text`) `trace_hash_kind`, a bad application key in an evidence artifact, or a failed `--require-strict-fp` / `--require-deterministic` / pinned-signer gate. |
 | `2` | I/O or CLI error (artifact not found, bad flag). |
 
 > Earlier drafts assigned distinct codes (`2` signature, `3` cross-substrate, `4` parse, `5` `--chain` walk). The shipped CLI collapses every verification failure into `1` and reserves `2` for I/O / CLI errors; the distinct codes are deferred together with their (not-yet-shipped) flags.
@@ -226,6 +226,12 @@ and the result is embedded for downstream auditors.
 
 On cross-substrate mode, `substrate_a`/`substrate_b` replace `substrate` and
 `trace_hash_equal` is added.
+
+Shipped additions to the attested report (before `scope`): `application_keys`, an
+object of the application keys and their string values, and `collapse_receipts`,
+the number of re-derived collapse receipts. The text report prints the same
+fields, and for an unsigned artifact a note list that names every field it does
+not authenticate.
 
 ### 4.7 The `scope` key
 
@@ -280,6 +286,36 @@ Where the value comes from:
   does not decode and for a body that decodes but fails the SSA or operand check. In
   the second case `verify` has computed the fact, and the report still omits it.
 - The human-readable report does not print `scope`.
+
+### 4.8 The `provenance_authenticated` key
+
+The attested JSON report prints `provenance_authenticated` (a boolean) and
+`signature` (a string). They answer two different questions:
+
+| Key | Question it answers |
+|---|---|
+| `signature` | Is the embedded signature cryptographically valid? The value names the scheme when it is valid, else the failure kind (`absent`, `invalid`, `malformed`, `unsupported`, `retired (<scheme>)`). It says nothing about who signed. |
+| `provenance_authenticated` | Is the signer trusted? It is `true` only when all of these hold: the signature is valid, the `trace_hash` matches the body, at least one signer key is pinned (`--signer-pubkey` or `MIND_EVIDENCE_VERIFY_PUBKEYS`), and every signer key of the artifact is in the pinned set. For the `pqc-hybrid-ml-dsa-87-slh-dsa-256s` scheme that means both keys, ML-DSA-87 and SLH-DSA. |
+
+Rules:
+
+- `run_verify` computes this verdict once, before it prints either report. The
+  pinned-signer refusal (exit 1, "signer key is NOT in the trusted allowlist") uses
+  the same value. So a wrong pin for one leg, or both pins of another key pair,
+  gives `false` and exit 1.
+- An unsigned artifact, or a signed artifact verified with no pin, gives `false`.
+  Its exit status can still be 0: the field is not the verdict of the run.
+- `true` is the condition under which the text report prints "verified: signature
+  is valid and signer key is trusted".
+- `true` does not mean that the run passed. Four checks can still fail and exit 1
+  when the verdict is `true`: the determinism-label check, `--require-strict-fp`,
+  `--require-deterministic`, and the loop-collapse receipt checks (forged constant,
+  constant not in the body, malformed blob, non-canonical blob, unparsable layer).
+  `--require-signed` cannot fail here: `true` already needs a valid signature. A
+  consumer requires exit status 0, the expected `signature` scheme and its own pins,
+  and uses `provenance_authenticated` only as the signer part of that verdict.
+- Up to 0.10.4 the field was `true` for a valid signature when any pin was set,
+  also when a signer key was not in the pinned set (that run exited 1).
 
 ## 5. Drawbacks
 
@@ -379,6 +415,10 @@ a build step; conflating them obscures the audit trail. The correct model is:
    unattested report: `whole_program` when every call of the decoded body resolves
    in the body or the intrinsic table, `partial` otherwise. The value is derived from
    the decoded body on every run, never read from the artifact.
+10. `provenance_authenticated` (§4.8) is `true` only when the signature is valid,
+   the `trace_hash` matches, a pin is set and every signer key is pinned. On each
+   row of `tests/verify_json_provenance.rs` a non-zero exit status comes with
+   `false`, and the text report and the JSON report give the same verdict.
 
 ### Shipping status (2026-06-06)
 
@@ -393,6 +433,12 @@ and `--cross-substrate` (criteria 3, 4) remain scoped but unimplemented in this 
 The `scope` key (criterion 9, §4.7) is implemented in `run_verify` in
 `src/bin/mindc.rs` and exercised by `tests/verify_scope.rs`. The CHANGELOG lists it
 under `[Unreleased]`.
+
+### Shipping status, `provenance_authenticated` (2026-11-28)
+
+Criterion 10 (§4.8) is implemented in `run_verify` in `src/bin/mindc.rs` and
+exercised by `tests/verify_json_provenance.rs` (six rows, post-quantum features).
+The CHANGELOG lists it under `[Unreleased]`.
 
 ## 11. References
 

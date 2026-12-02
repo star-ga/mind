@@ -55,6 +55,9 @@ SEMANTIC_EDIT_EXCLUSIONS = {
     "tests/sha256_legacy_kat.mind": ("new file from #289 8c94109e; no BASE bytes"),
     "tests/sha256_memory_kat.mind": ("new file from #289 8c94109e; no BASE bytes"),
     "tests/sha256_repeated_kat.mind": ("new file from #289 8c94109e; no BASE bytes"),
+    "examples/mindc_mind/testdata/native_alloc_bounded/oom_exit.mind": (
+        "allocator stage of 0.10.5: the user call returns 0 and the fixture takes its own branch (a semantic edit)"
+    ),
     "tests/open_error_kat.mind": (
         "new file from main #290 (fcb44b97), taken by the main merge; it has no "
         "BASE bytes, so there is no pre/post-format identity to measure"
@@ -127,7 +130,8 @@ SEMANTIC_EDIT_EXCLUSIONS = {
     ),
     "examples/mindc_mind/selfhost_driver.mind": (
         "3129845c: nb_report_unsupported reports the extern ABI refusal first, "
-        "+4 code lines (semantic edit)"
+        "+4 code lines (semantic edit); 7c08586c: nb_diag_generic drops the "
+        "back-end advice of the generic text, -20 code lines (semantic edit)"
     ),
     "std/net.mind": (
         "0.10.4: the integer literal arguments of the net extern calls are i32, "

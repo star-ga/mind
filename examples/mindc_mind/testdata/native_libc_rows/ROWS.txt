@@ -16,6 +16,11 @@
 # udp_rows: sendto passes rdi rsi rdx rcx r8 r9 as movsxd rdi, mov rsi, mov rdx, movsxd rcx, mov r8,
 # movsxd r9 (the i32 addrlen); recvfrom's last two are pointers (mov r8, mov r9); an i32 result
 # is movsxd rax,eax.
+# rawmem rows (mark nbrawm01, main.mind rawmem_run_mark; the committed seed carries the mark):
+# `#[raw_memory]` and `#[raw_memory(sealed)]` before a fn build and run; another argument (also one
+# of 6 bytes), a second mark or a mark before a const or struct is refused with E2502 and no second
+# line; a near name (also one of 10 bytes that ends in `ry`) and another attribute stay refused
+# (control). They run in the default run.
 [
  {"id": "libc3_readlink", "family": "libc_rows", "fixture": "testdata/native_libc_rows/readlink_probe.mind",
   "mark": "nblibc03", "direct_feed": True, "expect_exit": 42,
@@ -95,4 +100,33 @@
   "front_door": "mlir", "expect_exit": 42},
  {"id": "libc3_older_seven_mlir", "family": "libc_rows_mlir", "fixture": "testdata/native_libc_rows/older_seven.mind",
   "front_door": "mlir", "expect_exit": 42},
+ {"id": "rawmem_marked_load", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "front_door": True, "expect_exit": 7,
+  "fixture": "#[raw_memory]\nfn peek(a: i64) -> i64 {\n    return __mind_load_i64(a);\n}\nfn main() -> i64 {\n    let p: i64 = __mind_alloc(16);\n    __mind_store_i64(p, 7);\n    return peek(p);\n}"},
+ {"id": "rawmem_marked_pub", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "front_door": True, "expect_exit": 7,
+  "fixture": "#[raw_memory]\npub fn peek(a: i64) -> i64 {\n    return __mind_load_i64(a);\n}\nfn main() -> i64 {\n    let p: i64 = __mind_alloc(16);\n    __mind_store_i64(p, 7);\n    return peek(p);\n}"},
+ {"id": "rawmem_sealed_call", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "front_door": True, "expect_exit": 7,
+  "fixture": "#[raw_memory(sealed)]\nfn seven() -> i64 {\n    let p: i64 = __mind_alloc(16);\n    __mind_store_i64(p, 7);\n    return __mind_load_i64(p);\n}\nfn main() -> i64 {\n    return seven();\n}"},
+ {"id": "rawmem_reject_argument", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "refusal": "E2502", "stderr_forbidden": "unsupported construct", "front_door": True,
+  "stderr_required": "E2502", "fixture": "#[raw_memory(open)]\nfn seven() -> i64 {\n    return 7;\n}\nfn main() -> i64 {\n    return seven();\n}"},
+ {"id": "rawmem_reject_sealed_len", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "refusal": "E2502",
+  "stderr_forbidden": "unsupported construct", "front_door": True, "stderr_required": "E2502",
+  "fixture": "#[raw_memory(sealex)]\nfn seven() -> i64 {\n    return 7;\n}\nfn main() -> i64 {\n    return seven();\n}"},
+ {"id": "rawmem_reject_sealed_near", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "refusal": "E2502", "stderr_forbidden": "unsupported construct",
+  "fixture": "#[raw_memory(seale)]\nfn seven() -> i64 {\n    return 7;\n}\nfn main() -> i64 {\n    return seven();\n}"},
+ {"id": "rawmem_reject_two_args", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "refusal": "E2502", "stderr_forbidden": "unsupported construct",
+  "fixture": "#[raw_memory(sealed, open)]\nfn seven() -> i64 {\n    return 7;\n}\nfn main() -> i64 {\n    return seven();\n}"},
+ {"id": "rawmem_reject_twice", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "refusal": "E2502", "stderr_forbidden": "unsupported construct", "front_door": True,
+  "stderr_required": "E2502", "fixture": "#[raw_memory]\n#[raw_memory(sealed)]\nfn seven() -> i64 {\n    return 7;\n}\nfn main() -> i64 {\n    return seven();\n}"},
+ {"id": "rawmem_reject_const", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "refusal": "E2502", "stderr_forbidden": "unsupported construct",
+  "fixture": "#[raw_memory]\nconst K: i64 = 7;\nfn main() -> i64 {\n    return K;\n}"},
+ {"id": "rawmem_reject_struct", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "refusal": "E2502", "stderr_forbidden": "unsupported construct",
+  "fixture": "#[raw_memory]\nstruct P {\n    a: i64,\n}\nfn main() -> i64 {\n    return 7;\n}"},
+ {"id": "rawmem_control_near_name", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "refusal": "error[backend-native]: unsupported construct", "front_door": True,
+  "stderr_required": "lane.source.function_contract", "fixture": "#[raw_memorx]\nfn seven() -> i64 {\n    return 7;\n}\nfn main() -> i64 {\n    return seven();\n}"},
+ {"id": "rawmem_control_name_word0", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "refusal": "error[backend-native]: unsupported construct",
+  "front_door": True, "stderr_required": "lane.source.function_contract",
+  "fixture": "#[xaw_memory]\nfn seven() -> i64 {\n    return 7;\n}\nfn main() -> i64 {\n    return seven();\n}"},
+ {"id": "rawmem_control_unknown_beside", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "refusal": "error[backend-native]: unsupported construct",
+  "front_door": True, "stderr_required": "lane.source.function_contract",
+  "fixture": "#[raw_memory]\n#[frobnicate]\nfn seven() -> i64 {\n    return 7;\n}\nfn main() -> i64 {\n    return seven();\n}"},
 ]

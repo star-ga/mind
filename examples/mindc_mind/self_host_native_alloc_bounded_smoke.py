@@ -81,7 +81,8 @@ _HERE = pathlib.Path(__file__).parent.resolve()
 _REPO = _HERE.parents[1]
 sys.path.insert(0, str(_HERE))
 from self_host_loop_smoke import build_seed, is_static_elf  # noqa: E402
-from _selfhost_alloc_rows import MUTANT_ROWS, MUTANTS, generated_row  # noqa: E402
+from _selfhost_alloc_rows import LITERAL_USER_ROWS, MUTANT_ROWS, MUTANTS, RET0_ROWS, generated_row, user_alloc  # noqa: E402
+from _selfhost_alloc_rows import _extract_fns as extract_fns  # noqa: E402  (one copy of the extractor, shared with the generated rows)
 from _selfhost_sources import capture_bundle, self_mode_image, start_child  # noqa: E402
 
 AS_CAP = 2 * 1024**3
@@ -90,7 +91,7 @@ BOUNDED = (768 << 20, 384 << 20, 1 << 20)  # arena, stack, guard
 DEFAULT_SEED = _HERE / "testdata" / "selfhost_loop" / "stage1.elf"
 FIX = _HERE / "testdata" / "native_alloc_bounded"
 OOM_DIAG = b"error: native arena exhausted\n"
-REFUSED_DIAG = b"error[backend-native]: unsupported construct; use --backend=mlir\n"
+REFUSED_DIAG = b"error[backend-native]: unsupported construct\n"
 # A whole self-compile takes ~1 min on an idle machine but more than 15 min
 # on a heavily shared one; the derivation stages get an hour each so load
 # alone cannot kill them (rc -9) and turn the gate red.
@@ -102,7 +103,9 @@ CASES = {
     "grow_big": (30, b"big\n", True),
     "vec_grow": (7, b"vec\n", True),
     "vec_std": (9, b"std\n", True),
-    "oom_exit": (70, b"", False),
+    "oom_exit": (44, b"", False),
+    "ret0_b_big": (3, b"", False),
+    "ret0_b_fits": (3, b"", False),
     "afl_inc": (12, b"", True),
     "grow8": (11, b"", True),
     "big_increasing": (15, b"", True),
@@ -260,11 +263,11 @@ def rt_layout() -> dict[int, int]:
     return {1: ARENA_ADDR, 2: ARENA_ADDR + 8, 3: st, 4: ob, 5: ARENA_ADDR + 16, 6: ob + 8}
 
 
-def rt_assemble(td: pathlib.Path) -> bytes | None:
-    """Assemble alloc_rt.s with the system assembler; None when unavailable."""
-    obj, binf = td / "alloc_rt.o", td / "alloc_rt.bin"
+def rt_assemble(td: pathlib.Path, ret0: bool = False) -> bytes | None:
+    """Assemble alloc_rt.s (ret0: the return-0 blob) with the system assembler; None when unavailable."""
+    obj, binf = td / f"alloc_rt{int(ret0)}.o", td / f"alloc_rt{int(ret0)}.bin"
     try:
-        a = subprocess.run(["as", "--64", "-o", str(obj), str(RT / "alloc_rt.s")],
+        a = subprocess.run(["as", "--64", *(["--defsym", "RET0=1"] if ret0 else []), "-o", str(obj), str(RT / "alloc_rt.s")],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         if a.returncode != 0:
             report(False, "rt/assemble", a.stderr.decode(errors="replace")[-300:])
@@ -475,18 +478,6 @@ fn main() -> i64 {
 """
 
 
-def extract_fns(src: str, names) -> str:
-    """Top-level `pub fn NAME(` ... first column-0 `}` for each name."""
-    lines, out = src.splitlines(), []
-    for name in names:
-        hits = [i for i, row in enumerate(lines) if row.startswith(f"pub fn {name}(")]
-        if len(hits) != 1:
-            raise KeyError(f"{name}: {len(hits)} definitions")
-        end = next(j for j in range(hits[0], len(lines)) if lines[j] == "}")
-        out.append("\n".join(lines[hits[0]:end + 1]))
-    return "\n".join(out) + "\n"
-
-
 def reclaim_fixture() -> bytes:
     src = (_HERE / "main.mind").read_text()
     return (extract_fns(src, RECLAIM_FNS) + RECLAIM_DRIVER).encode()
@@ -509,9 +500,9 @@ DEFAULT_ROWS = {
     "align_zero": ("RECLAIM", 33, b"", (), False),
     "argv_free_loop": ("RECLAIM", 33, b"", ("a", "b"), False),
     "interleaved_free": ("RECLAIM", 235, b"", (), True),
-    "exhaust_live": ("RECLAIM", 70, b"", (), False),
+    "exhaust_live": ("RECLAIM", 44, b"", (), False),
     # a libc call that allocates (getaddrinfo) first: the arena still stops at the same count, one byte per block
-    "libc_first_exhaust": ("RECLAIM", 70, b"." * 1073, (), False),
+    "libc_first_exhaust": ("RECLAIM", 44, b"." * 1073, (), False),
     # RFC 7748 section 5.2: k after 1000 iterations (STD_UNIT_ROWS: std/x25519.mind in the user unit)
     "x25519_chain": ("RECLAIM", 0, bytes.fromhex("684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51"), (), False),
     **{name: ("BUMP", 33, b"", (), True) for name in (
@@ -536,12 +527,14 @@ DEFAULT_ROWS = {
     "bump_exact_fill": ("BUMP", -11, b"", (), False),
     # a free stored through a reference: the native lowering refuses the prefix `&`, so no image exists
     "ref_store_free": ("REFUSED", 3, b"", (), False),
+    **{n: (cls, rc, b"", (), False) for n, (cls, rc) in RET0_ROWS.items()},
+    **{n: ("RECLAIM", 70, b"", (), False) for n in LITERAL_USER_ROWS},
 }
 GENERATED_ROWS = (
     "cell_zero", "arm_deref_assign", "arm_deref_assign_callee", "realloc_blocked", "ctl_bumpy", "ctl_bumx", "ctl_after_code",
     "ctl_crlf", "mutrec_nofree", "exhaust_struct", "exhaust_array", "exhaust_field", "walk_mark",
     "bump_overshoot", "bump_exact_fill", "ref_store_free",
-)
+) + tuple(RET0_ROWS) + LITERAL_USER_ROWS
 RECLAIM_MAXRSS_KIB = 65536
 # row -> (std module, driver composed after it, bound of the image's VmHWM in KiB; x25519_chain measured 2080 to 2088)
 STD_UNIT_ROWS = {"x25519_chain": ("std/x25519.mind", "tests/native_alloc_std_drivers/x25519_chain_driver.mind", 4096)}
@@ -594,10 +587,10 @@ def default_rows(comp: pathlib.Path, base: pathlib.Path | None, td: pathlib.Path
         report((entry_bytes(elf, 10) == prologue) == (cls == "RECLAIM"), f"default/{name}/class",
                f"{cls}: entry bytes {entry_bytes(elf, 10).hex()} (the runtime prologue is {prologue.hex()})")
         if cls == "RECLAIM" and name == "arm_let":
-            check_blob("default-RECLAIM", elf, raw, rt_layout_default())
-        if cls == "BUMP" and base is None:
-            print(f"  NOTE  default/{name}/base-identity: no --base-compiler given; not asserted")
-        if cls == "BUMP" and base is not None:
+            check_blob("default-RECLAIM", elf, raw and raw[user_alloc(source)], rt_layout_default())
+        if cls == "BUMP" and (base is None or user_alloc(source)):
+            print(f"  NOTE  default/{name}/base-identity: no --base-compiler given, or a user allocation call (declared change); not asserted")
+        if cls == "BUMP" and base is not None and not user_alloc(source):
             b = run([str(base)], program_image(source), cap=False, timeout=900)
             report(b[1] == elf, f"default/{name}/base-identity",
                    f"{len(elf)} B, sha256={sha(elf)[:16]} vs base {len(b[1])} B sha256={sha(b[1])[:16]}")
@@ -607,11 +600,11 @@ def default_rows(comp: pathlib.Path, base: pathlib.Path | None, td: pathlib.Path
         ok = (r[0], r[1], r[2]) == (want_rc, want_out, want_err)
         if cls == "RECLAIM":
             # a child starts with the harness's own resident size; 1 MB blocks that stay live touch whole huge pages
-            if want_rc != 70:
+            if want_rc not in (70, 44):
                 ok = ok and r[5] < resource.getrusage(resource.RUSAGE_SELF).ru_maxrss + RECLAIM_MAXRSS_KIB * (4 if name == "dyn_free_loop" else 1)
             if name in STD_UNIT_ROWS:  # the image's own peak, sampled; 0 = the sampler never read it
                 ok = ok and 0 < r[6] < STD_UNIT_ROWS[name][2]
-            for _ in range(2 if want_rc == 70 else 1):  # a row that ends at the cap repeats its result in 3 of 3 runs
+            for _ in range(2 if want_rc in (70, 44) else 1):  # a row that ends at the cap repeats its result in 3 of 3 runs
                 r2 = run([str(exe), *args], b"", cap=False, timeout=900)
                 ok = ok and (r2[0], r2[1], r2[2]) == (r[0], r[1], r[2])
         report(ok, f"default/{name}/run", describe("run", r) + f" stdout={r[1]!r} stderr={r[2][-60:]!r} (want rc={want_rc})")
@@ -727,6 +720,7 @@ def main(argv: list[str]) -> int:
     with tempfile.TemporaryDirectory() as tdn:
         td = pathlib.Path(tdn)
         raw = rt_assemble(td)
+        raw1 = rt_assemble(td, True)
         run_rt_harness(td, raw)
         base = pathlib.Path(argv[argv.index("--base-compiler") + 1]).resolve() if "--base-compiler" in argv else None
         if "--compiler" in argv:
@@ -755,7 +749,7 @@ def main(argv: list[str]) -> int:
                 continue
             exe = write_exec(td, f"{name}.elf", c[1])
             if name == next(iter(CASES)):
-                check_blob(name, c[1], raw)
+                check_blob(name, c[1], (raw, raw1)[user_alloc(src.read_bytes())])
             r = run([str(exe)], b"")
             want_err = OOM_DIAG if want_rc == 70 else b""
             ok = (r[0], r[1], r[2]) == (want_rc, want_out, want_err)
@@ -783,7 +777,7 @@ def main(argv: list[str]) -> int:
             r = run([str(write_exec(td, "reclaim.elf", c[1]))], b"")
             report((r[0], r[1], r[2]) == (42, b"", b""), "reclaim",
                    describe("run", r) + " (want rc=42; 1..12 name the failed check)")
-        default_rows(comp, base, td, raw)
+        default_rows(comp, base, td, (raw, raw1))
         selfcompile_default(comp)
     if FAILS:
         print(f"FAIL ({len(FAILS)}): {', '.join(FAILS)}")

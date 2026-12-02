@@ -373,11 +373,11 @@ impl Admitted {
     }
 }
 
-/// `#[protection]` with no arguments is a plane marker: it changes no codegen
-/// and the native compiler skips it (main.mind attr_is_known_inert, all ten
-/// bytes). Every other attribute stays `lane.source.function_contract`.
+/// `#[protection]` with no arguments is a plane marker (main.mind attr_is_known_inert, all
+/// ten bytes); `#[raw_memory]` is the DN-14 mark, judged by the native compiler (main.mind
+/// rawmem_run_mark, E2502). Every other attribute stays `lane.source.function_contract`.
 fn codegen_inert_attr(a: &ast::Attribute) -> bool {
-    a.name == "protection" && a.args.is_empty()
+    (a.name == "protection" && a.args.is_empty()) || a.name == "raw_memory"
 }
 
 /// The lane signature of one function definition, user or reached seed.

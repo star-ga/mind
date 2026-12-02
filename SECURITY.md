@@ -87,7 +87,7 @@ vulnerability reports about:
 - **Evidence-chain integrity + opt-in authenticity.** The embedded evidence chain
   (RFC 0016) is **tamper-evident** by default: `trace_hash` is a SHA-256 over the
   canonical `mic@3` bytes, and `mindc verify <artifact>` recomputes and checks it.
-  `trace_hash` authenticates those **canonical (type-erased) IR bytes**: two source
+  `trace_hash` is computed over those **canonical (type-erased) IR bytes**: two source
   programs that differ *only* in a scalar type they never observe — e.g. a
   pass-through `fn f(x: i64) -> i64 { x }` vs `fn f(x: f64) -> f64 { x }`, whose
   bodies carry no type-dependent instruction — encode to identical `mic@3` and so
@@ -101,14 +101,38 @@ vulnerability reports about:
   non-minimally in place, a wire-version byte moved inside the accepted read window.
   The signature does not cover the literal bytes either — its RFC 0021 preimage is
   the `trace_hash` + scheme tag + **decoded** provenance entries. Literal-byte
-  integrity is instead enforced by a separate **canonical-form gate**: `mindc verify`
+  integrity is enforced by a separate **canonical-form gate**: `mindc verify`
   re-emits the artifact and byte-compares it against the input, and any difference is
-  a hard failure (exit 1). So a byte-altered artifact is rejected — but by that gate,
-  not by the hash, and a consumer that checks only a stored `trace_hash` (or only a
-  signature) without also enforcing canonical form does **not** get literal-byte
-  integrity. Binding the artifact's literal length/prefix into the signature preimage
-  is tracked as an RFC 0021 revision (it is a preimage change and needs a new scheme
-  tag), not a silent change.
+  a hard failure (exit 1). What `mindc verify` then rejects depends on the form of
+  the artifact:
+  - **Plain artifact** (no evidence chain): it rejects bytes that are not in
+    canonical form. A change that gives the canonical form of another program is
+    accepted, and verify reports it as `attested: no`. A plain artifact carries no
+    integrity data.
+  - **Unsigned evidence artifact**: it rejects every change of the body or of
+    `trace_hash` that leaves the other one as it was. It rejects a missing
+    required key (`schema`, `trace_hash_kind`, `substrate`, `toolchain`,
+    `determinism`, `trace_hash`), and a renamed or unknown `evidence_chain.*`
+    key. It does not authenticate `substrate`, `toolchain`, `parent`, application
+    keys or collapse-receipt parameters, and it does not detect the removal of
+    `parent`, of `collapse_receipts` or of an application key; `mindc verify`
+    lists these fields in its output. `trace_hash` has no key: whoever can rewrite
+    the body can also write a matching `trace_hash`. An unsigned chain detects a
+    change; it does not prove who made the artifact.
+  - **Signed artifact, verified with `--signer-pubkey` for both keys of the
+    post-quantum hybrid**: it rejects a change of any byte. The signature covers
+    `trace_hash` and every MAP entry except the `signature.*` entries; the
+    canonical-form gate covers the literal bytes. Measured on release 0.10.4: 0 of
+    900,690 one-byte changes of 12 signed artifacts, verified with both keys
+    pinned, were accepted.
+  - **Signed artifact without `--signer-pubkey`**: verify checks the signature
+    against the key that the artifact itself carries. Anyone can make such an
+    artifact with their own key, so this result is not authenticity.
+
+  A consumer that checks only a stored `trace_hash`, or only a signature, without
+  the canonical-form gate, does **not** get literal-byte integrity. Binding the
+  literal length or prefix into the signature preimage is tracked as an RFC 0021
+  revision (a preimage change that needs a new scheme tag), not a silent change.
   Authenticity is **opt-in** (RFC 0016 Phase C): an artifact may additionally carry
   a `signature.*` block over the canonical provenance preimage. The **recommended
   scheme is the post-quantum hybrid** `pqc-hybrid-ml-dsa-87-slh-dsa-256s`:

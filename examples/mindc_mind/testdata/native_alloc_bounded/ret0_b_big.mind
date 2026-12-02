@@ -1,0 +1,14 @@
+// A block above the 2 GiB address-space cap returns 0 at a user call (the bounded
+// layout maps its overflow region on demand); the next small block still works.
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(1500000000);
+    if p != 0 {
+        return 1;
+    }
+    let q: i64 = __mind_alloc(64);
+    if q == 0 {
+        return 2;
+    }
+    __mind_store_i64(q + 56, 3);
+    return __mind_load_i64(q + 56);
+}

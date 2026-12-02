@@ -82,7 +82,7 @@ How a bounded image fails:
 
 | Condition | Outcome |
 |-----------|---------|
-| allocation past the arena cap | `error: native arena exhausted` on stderr and exit status 70, including when the arena is full to its last 8 bytes: the bounded allocator checks that header and payload fit before it writes anything. A default image keeps its historical sequence (header written before the check), so it runs `ud2` (SIGILL) at the same point, or takes SIGSEGV in the guard gap when the cursor is already at the arena end. Either way it stops; it never returns a block. |
+| allocation past the arena cap | An allocation call written in user code (without the `// mind: native_alloc = bump` directive) returns 0 and the program goes on, so the program must test the result. At a library site or a literal site (struct or array literal) the bounded image writes `error: native arena exhausted` on stderr and exits with status 70, including when the arena is full to its last 8 bytes: the bounded allocator checks that header and payload fit before it writes anything. A default image keeps its historical sequence at those sites (header written before the check), so it runs `ud2` (SIGILL) at the same point, or takes SIGSEGV in the guard gap when the cursor is already at the arena end. At those sites it stops and never returns a block. |
 | stack overflow | SIGSEGV on the unmapped guard gap. A frame larger than the 1 MiB guard could step over it; the largest frame in the compiler seed is 15,216 B. |
 | malformed layout request (raw seed protocol) | `error[native-layout]: ...` on stderr, exit status 64 + reason, no image written |
 

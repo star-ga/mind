@@ -9,6 +9,14 @@
 #                            so the overflow mapping is refused and a full arena exits 70
 #   0x1111111111111105 A16  A + 16
 #   0x1111111111111106 OB8  OB + 8
+# Assembled with --defsym RET0=1 this is the RETURN-0 blob of an image that
+# holds an allocation call in USER code: two more entries u_alloc / u_realloc
+# ([ST+576] / [ST+584]) make a request that does not fit return 0 ([ST+592] is
+# their unwind point), and the transition out of the primary region maps the
+# overflow region before it changes any word. rt_alloc / rt_realloc (library
+# and literal sites) clear [ST+592] at entry and keep the stop; u_alloc /
+# u_realloc set it and jump into their bodies, so a user call costs two
+# instructions more than a library call. Without RET0 the bytes are today's.
 # State page words: [ST+8k] bin k head (k<64); [ST+512] overflow mapped end;
 # [ST+520] non-empty-bin bitmap; [ST+536/544/552] alloc/free/realloc entry;
 # [ST+560] P-region high water; [ST+568] O-region high water;
@@ -24,6 +32,12 @@ prefix:
     mov [r9 + 544], rax
     lea rax, [rip + rt_realloc]
     mov [r9 + 552], rax
+.ifdef RET0
+    lea rax, [rip + u_alloc]
+    mov [r9 + 576], rax
+    lea rax, [rip + u_realloc]
+    mov [r9 + 584], rax
+.endif
     xor eax, eax
     xor r9d, r9d
     jmp rt_end
@@ -39,6 +53,10 @@ rt_alloc:                       # rsi = n
     push r10
     push r11
     movabs r9, 0x1111111111111103
+.ifdef RET0
+    mov qword ptr [r9 + 592], 0 # a library call stops on out of memory
+ab_body:
+.endif
     xor eax, eax
     test rsi, rsi
     jle pub_out
@@ -74,6 +92,10 @@ rt_realloc:                     # rdi = p, rsi = n
     push r10
     push r11
     movabs r9, 0x1111111111111103
+.ifdef RET0
+    mov qword ptr [r9 + 592], 0
+rb_body:
+.endif
     test rdi, rdi
     jnz ra_have_p
     xor eax, eax
@@ -485,6 +507,9 @@ da_bump:
     ja da_in_o
     cmp rdx, r9
     jbe da_commit
+.ifdef RET0
+    call da_premap              # a refused map returns before the tail changes
+.endif
     mov rdi, r9                 # leaving the primary region: tile its tail
     sub rdi, rax
     jz da_to_o
@@ -608,6 +633,16 @@ df_out:
     ret
 
 oom:
+.ifdef RET0
+    movabs r9, 0x1111111111111103
+    mov rcx, [r9 + 592]
+    test rcx, rcx
+    jz oom_stop
+    mov rsp, rcx                # back to the frame of u_alloc / u_realloc
+    xor eax, eax
+    jmp pub_out                 # the word stays set: every library entry clears it
+oom_stop:
+.endif
     movabs rax, 11426315137909
     push rax
     movabs rax, 7018992394987204197
@@ -625,4 +660,50 @@ oom:
     mov edi, 70
     syscall
     ud2
+.ifdef RET0
+# ---- USER entries: as rt_alloc / rt_realloc, but out of memory returns 0 ----
+u_alloc:                        # rsi = n
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    movabs r9, 0x1111111111111103
+    mov [r9 + 592], rsp         # the unwind point of oom
+    jmp ab_body                 # the body of rt_alloc, past its pushes
+
+u_realloc:                      # rdi = p, rsi = n; on 0, p stays live
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    movabs r9, 0x1111111111111103
+    mov [r9 + 592], rsp
+    jmp rb_body
+
+da_premap:                      # rsi = r: map the overflow region for a block at OB; keeps rax rdx rsi
+    push rax
+    push rdx
+    movabs rax, 0x1111111111111104
+    mov rdi, [r9 + 512]
+    test rdi, rdi
+    jnz dp_have
+    mov rdi, rax                # first use: nothing mapped yet
+dp_have:
+    lea rdx, [rax + rsi + 8]
+    cmp rdx, rdi
+    jbe dp_out
+    call map_to
+dp_out:
+    pop rdx
+    pop rax
+    ret
+.endif
 rt_end:

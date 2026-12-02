@@ -219,7 +219,8 @@ def _alloc_row_exits(root: pathlib.Path) -> tuple[dict[str, tuple[int, tuple]], 
     """(exits, classes) from the smoke's assignments only. classes are RECLAIM or BUMP of DEFAULT_ROWS."""
     tree = ast.parse((root / "examples/mindc_mind/self_host_native_alloc_bounded_smoke.py").read_text())
     keep = [n for n in tree.body if isinstance(n, ast.Assign) and any(getattr(x, "id", "") in ("_R", "CASES", "DEFAULT_ROWS") for x in n.targets)]
-    space: dict = {}
+    import _selfhost_alloc_rows  # DEFAULT_ROWS reads the row tables that the smoke imports from it
+    space: dict = {k: v for k, v in vars(_selfhost_alloc_rows).items() if k.isupper()}
     exec(compile(ast.Module(body=keep, type_ignores=[]), "allocator rows", "exec"), space)
     bounded = {f"examples/mindc_mind/testdata/native_alloc_bounded/{n}.mind": (v[0], ()) for n, v in space["CASES"].items()}
     default = {f"examples/mindc_mind/testdata/native_alloc_default/{n}.mind": (v[1], v[3]) for n, v in space["DEFAULT_ROWS"].items()}
@@ -273,7 +274,11 @@ def _row_facts(root: pathlib.Path, source: dict[str, str]) -> dict:
 
 # The classes of the merged identity partition. Every program of a pair list is in exactly one.
 MERGED_CLASSES = ("identical", "literal handle", "alloc prologue", "named refusal", "refusal equal",
-                  "newly admitted", "refused by its row", "group kernel")
+                  "newly admitted", "refused by its row", "group kernel", "generic text",
+                  "user allocation returns 0")
+# The generic refusal text lost its back-end advice (native string rung 1); the rest of the report is unchanged.
+_GENERIC_OLD = b"error[backend-native]: unsupported construct; use --backend=mlir\n"
+_GENERIC_NEW = b"error[backend-native]: unsupported construct\n"
 # A string-family key needs no row when the line the report names holds the construct of that key.
 _STRING_CONSTRUCT = {"lane.string.result": re.compile(r"->\s*String\b"),
                      "lane.string.binding": re.compile(r"\blet\s+(?:mut\s+)?\w+\s*(?::\s*String\b|=\s*\")"),
@@ -413,14 +418,19 @@ def _accepts_key(name: str, cand_key: str, err: bytes, stated: frozenset, facts:
 
 
 def _construct_key(text: str, err: bytes, key: str, std: str = "") -> frozenset:
-    """{key} when the named line holds the string construct, and a std site only when that fn is reached."""
+    """{key} when the named line holds the string construct; a std site (no line) when that fn is reached
+    and a code line of its body, from its declaration to its closing brace at column 1, holds it."""
     at, fn, lines = _AT_LINE.search(err), _STD_FN.search(err), text.splitlines()
     if fn and not at:
         called = fn[1].decode()
         decl = re.compile(r"\s*(?:pub\s+)?fn\s+" + re.escape(called) + r"\s*\(")
-        lines, at = [ln for ln in std.splitlines() if decl.match(ln)][:1], [b"", b"1"]
-        if not lines or not _reaches(text, std, called):
+        std_lines = std.splitlines()
+        start = next((i for i, ln in enumerate(std_lines) if decl.match(ln)), None)
+        if start is None or not _reaches(text, std, called) or key not in _STRING_CONSTRUCT:
             return frozenset()
+        end = next((j for j in range(start + 1, len(std_lines)) if std_lines[j].startswith("}")), len(std_lines) - 1)
+        body = (ln.split("//", 1)[0] for ln in std_lines[start:end + 1])
+        return frozenset({key}) if any(_STRING_CONSTRUCT[key].search(ln) for ln in body) else frozenset()
     if key not in _STRING_CONSTRUCT or not at or not 0 < int(at[1]) <= len(lines):
         return frozenset()
     return frozenset({key}) if _STRING_CONSTRUCT[key].search(lines[int(at[1]) - 1]) else frozenset()
@@ -437,6 +447,9 @@ def _merged_class_of(name: str, text: str, ref: tuple, cand: tuple, facts: dict)
     if not is_image(ref) and not is_image(cand):
         if ref == cand:
             return "refusal equal", ""
+        if ref[0] == cand[0] == 3 and ref[1] == cand[1] == b"" and _GENERIC_OLD in ref[2] \
+                and ref[2].replace(_GENERIC_OLD, _GENERIC_NEW, 1) == cand[2]:
+            return "generic text", ""
         if ref[0] == cand[0] == 3 and ref[1] == cand[1] == b"" and cand_key:
             if _accepts_key(name, cand_key, cand[2], stated, facts):
                 return "named refusal", cand[2].decode(errors="replace").strip()
@@ -462,9 +475,24 @@ def _merged_class_of(name: str, text: str, ref: tuple, cand: tuple, facts: dict)
         return "alloc prologue", ""
     if not lits and cand_pro == ref_pro and group_kernel_change(text):
         return "group kernel", "kind 87 / 88 probe-skip contract"
+    if not lits and cand_pro == ref_pro and _user_alloc(text):
+        return "user allocation returns 0", "an allocation call in user code, no bump directive"
     if lits:
         return None, f"{lits} literal(s) AND a prologue change: in two classes"
     return None, f"image differs ({len(ref[1])} -> {len(cand[1])} B) and the candidate does not start with the runtime prologue"
+
+
+def _user_alloc(text: str) -> bool:
+    """The user text holds an allocation call outside a comment and no bump directive (flags bit 5)."""
+    from _selfhost_alloc_rows import user_alloc
+    return user_alloc(text.encode())
+
+
+def _ret0_stopped(name: str, ref_run: tuple, cand_run: tuple, facts: dict) -> bool:
+    """The reference stopped at the allocator (the ud2 stop, signal 4, or exit 70) and the candidate printed the same bytes
+    first. A program with a default-layout allocator row must end as that row states instead (row_exit)."""
+    return (ref_run[0] in (-4, 70) and cand_run[1].startswith(ref_run[1])
+            and name not in (facts.get("alloc_class") or {}))
 
 
 def _merged_partition(source: dict[str, str], pairs: list, facts: dict, jobs: int, min_images: int,
@@ -489,12 +517,13 @@ def _merged_partition(source: dict[str, str], pairs: list, facts: dict, jobs: in
             members[cls].append((name, why, ref, cand))
     diff = [("literal handle", *m) for m in members["literal handle"]] + [("alloc prologue", *m) for m in members["alloc prologue"]]
     diff += [("group kernel", *m) for m in members["group kernel"]]  # both images run; exit status equal, stdout may differ
+    diff += [("user allocation returns 0", *m) for m in members["user allocation returns 0"]]  # run equal, or its row
     with ThreadPoolExecutor(jobs) as pool:
         runs = list(pool.map(lambda m: (run(m[3][1]), run(m[4][1])), diff))
     equal = died = 0
     for (cls, name, _why, ref, cand), (ref_run, cand_run) in zip(diff, runs):
-        if cls == "literal handle" and elf_note(ref[1]) != elf_note(cand[1]):
-            bad.append(f"{name}: the PT_NOTE differs (the literal handle must not move the trace hash)")
+        if cls in ("literal handle", "user allocation returns 0") and elf_note(ref[1]) != elf_note(cand[1]):
+            bad.append(f"{name}: the PT_NOTE differs (the {cls} class must not move the trace hash)")
             verdict = "NOTE DIFFERS"
         elif ref_run is None or cand_run is None:
             bad.append(f"{name}: an image did not finish (ref {'timeout' if ref_run is None else ref_run[0]}, "
@@ -510,6 +539,12 @@ def _merged_partition(source: dict[str, str], pairs: list, facts: dict, jobs: in
         elif ref_run[0] < 0 and row_exit(name, cand[1], cand_run):
             died += 1
             verdict = f"reference died (signal {-ref_run[0]}), candidate exit = its row {facts['alloc'][name]}"
+        elif cls == "user allocation returns 0" and ref_run[0] == 70 and row_exit(name, cand[1], cand_run):
+            died += 1
+            verdict = f"reference stopped (exit 70), candidate exit = its row {facts['alloc'][name]}"
+        elif cls == "user allocation returns 0" and _ret0_stopped(name, ref_run, cand_run, facts):
+            died += 1
+            verdict = f"reference stopped at the allocator (rc {ref_run[0]}), the user call returned 0: candidate exit={cand_run[0]}"
         else:
             bad.append(f"{name}: ref run exit={ref_run[0]} stdout={len(ref_run[1])} B, cand run exit={cand_run[0]} stdout={len(cand_run[1])} B")
             verdict = "RUN DIFFERS"

@@ -1,0 +1,11 @@
+// A block above the 768 MiB primary region that fits under the 2 GiB cap: the overflow
+// region gives it (no regression of the large-block form of the bounded layout).
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(838860800);
+    if p == 0 {
+        return 4;
+    }
+    __mind_store_i64(p, 7);
+    __mind_store_i64(p + 838860792, 9);
+    return __mind_load_i64(p) + __mind_load_i64(p + 838860792) - 13;
+}

@@ -4,7 +4,7 @@
 |---|---|
 | RFC | 0016 |
 | Title | Compile-Time Evidence-Chain Emission |
-| Status | **Partial** — Phase A shipped (Rust-bootstrap emit) + Phase B verifier core (lib) + **Phase B-CLI shipped** (`mindc <file> --emit-evidence <path>` emits an embedded, **unsigned but well-formed** `evidence_chain` MAP on a mic@3 artifact, with a built-in verifier-core self-check; `mindc verify <artifact>` recomputes + reports); **Phase C SHIPPED** (crypto-agile Ed25519 / ML-DSA-65 / hybrid signing over the canonical provenance preimage — additive, optional, **opt-in via a key-seed env var, never signed-by-default**; unsigned artifacts stay byte-identical, `schema` stays Int 1, no `mic@N` bump); Phases A.5 (pure-MIND emit) / D (#289 determinism-default) / E (agent + governance links) pending. The chain is **no longer inert** — it is reachable from the CLI, round-trip-verifiable, and optionally signed; only wiring signing into the release CI runner is deferred (RFC 0020 §5.3 std-crypto). |
+| Status | **Partial** — Phase A shipped (Rust-bootstrap emit) + Phase B verifier core (lib) + **Phase B-CLI shipped** (`mindc <file> --emit-evidence <path>` emits an embedded, **unsigned but well-formed** `evidence_chain` MAP on a mic@3 artifact, with a built-in verifier-core self-check; `mindc verify <artifact>` recomputes + reports); **Phase C SHIPPED** (post-quantum hybrid ML-DSA-87 + SLH-DSA-SHAKE-256s signing over the canonical provenance preimage; Ed25519 and `hybrid-ed25519-ml-dsa-65` retired — additive, optional, **opt-in via a key-seed env var, never signed-by-default**; unsigned artifacts stay byte-identical, `schema` stays Int 1, no `mic@N` bump); Phases A.5 (pure-MIND emit) / D (#289 determinism-default) / E (agent + governance links) pending. The chain is **no longer inert** — it is reachable from the CLI, round-trip-verifiable, and optionally signed; only wiring signing into the release CI runner is deferred (RFC 0020 §5.3 std-crypto). |
 | Authors | STARGA Inc. |
 | Created | 2026-05-26 |
 | Task | #288 |
@@ -72,6 +72,10 @@ artifact. It records, for the graph it is attached to:
 | `evidence_chain.parent` | `bytes` (32) | The `trace_hash` of the predecessor artifact in the transformation chain (source-parse → typecheck → IR → lowered → binary), or absent for a root. Forms the DAG (§4). |
 | `evidence_chain.determinism` | `string` | `"deterministic"` (default) or `"nondeterministic"`. Set by the §5 emission rule from the graph's determinism attribute (RFC 0012 Phase C / #289). A `nondeterministic` link is a *refusal-to-attest-identity* marker, not a silent omission. |
 | `evidence_chain.toolchain` | `string` | `mindc` version that produced the link (e.g. `0.7.0`), so a verifier can re-derive with the same lowering pipeline (RFC 0015 reproducibility anchor). |
+| `evidence_chain.schema` | `int` (required) | MAP layout version. The emitter writes `1`; the reader refuses any other value and an absent key. |
+| `evidence_chain.trace_hash_kind` | `string` (required) | The anchor of `trace_hash`: `mic3-bytes`. The reader refuses an absent key and refuses `mic1-text` (recognised, never recomputed). |
+| `evidence_chain.collapse_receipts` | `bytes` (optional) | RFC 0024 loop-collapse receipts, re-derived and bound to a body constant at verify time. |
+| application keys (`org.example.*`) | `string` (optional) | Caller metadata from `--evidence-attr`: non-empty, dotted, not in a reserved namespace, string value. Not checked beyond that rule. |
 | `evidence_chain.identity_set` | `string` (optional) | Comma-sorted list of substrates this artifact claims byte-identity *across* (`avx2,neon`), when the producer asserts a cross-substrate set rather than a single member. Verified by RFC 0017 / RFC 0020. |
 
 ### 3.1 What a link attests (and what it does not)
@@ -153,6 +157,21 @@ executed trace-hash (`std.async.trace_hash`) is folded in:
 compile-time evidence meets runtime evidence — and where RFC 0019's `agent.*`
 links attach (§7).
 
+**What the anchor does and does not give (2026-11).** `trace_hash` covers the
+canonical mic@3 body and nothing else: no MAP entry is in its preimage. It is an
+unkeyed SHA-256, so it detects a change of the body only when the stored
+`trace_hash` was not rewritten as well; it is not authentication. The MAP entries
+are checked as follows: `schema` must be Int 1 and `trace_hash_kind` must be
+`mic3-bytes` (each present exactly once, else fail-closed); `determinism` and
+`fp_mode` are re-derived from the hashed body; collapse receipts are re-derived and
+bound to a body constant; an unknown `evidence_chain.*` or `signature.*` key fails
+closed; in an evidence artifact an application key must be a non-empty dotted
+string key with a string value. `substrate`, `toolchain`, `parent`, application
+keys and receipt parameters are not checked. The §6 signature, verified against
+pinned keys, is the only mechanism that authenticates the MAP: its preimage is
+`trace_hash`, the scheme tag and every MAP entry except `signature.*` and
+`trace_hash`.
+
 ## 4. The chain — a per-artifact Merkle DAG
 
 `parent` pointers link transformation steps into a directed acyclic graph rooted
@@ -228,10 +247,12 @@ language-native output (the 4/4 finding). Rules:
 
 ## 6. Signing
 
-Reuses mic@2.1 §6 verbatim: Ed25519 over the canonical binary with `signature.*`
-removed, primitive = `mind_mem.model_signing` (RFC 8032). The evidence chain adds
-no new signing surface — `evidence_chain.*` keys are ordinary MAP keys covered by
-the §6 signature. A signed artifact therefore commits, in one signature, to its
+The shipped scheme is the post-quantum hybrid `pqc-hybrid-ml-dsa-87-slh-dsa-256s`:
+ML-DSA-87 (FIPS 204) AND SLH-DSA-SHAKE-256s (FIPS 205); both legs must verify.
+Ed25519 and `hybrid-ed25519-ml-dsa-65` are retired from signing and from trust
+verification. The preimage is `trace_hash`, the scheme tag and every MAP entry
+except `signature.*` and `trace_hash` (RFC 0021 §6), so `evidence_chain.*` keys and
+application keys are covered by the signature. A signed artifact therefore commits, in one signature, to its
 graph **and** its provenance/determinism evidence. Key resolution
 (`signature.pubkey` inline or out-of-band registry) is mic@2.1 §6's concern.
 

@@ -114,6 +114,10 @@ pub fn nb_lane_key_name(key_id: i64, dst: i64) -> i64 {
         // "lane.source.binding_type"
         return nbk_name(dst, 8462108867959873900, 7236837521637073778, 7309475735946096233, 0, 24);
     }
+    if key_id == 27 {
+        // "lane.source.module_call"
+        return nbk_name(dst, 8462108867959873900, 8459008514829149042, 30518463019574636, 0, 23);
+    }
     if key_id == 32 {
         // "lane.string.argument"
         return nbk_name(dst, 8247343460729643372, 8459856186754690665, 1953391981, 0, 20);
@@ -177,19 +181,19 @@ pub fn nb_lane_key_name(key_id: i64, dst: i64) -> i64 {
     0
 }
 
-// The number of rows, and the id of row i (ids 16-26, 32-42, 64-67).
+// The number of rows, and the id of row i (ids 16-27, 32-42, 64-67).
 pub fn nb_lane_key_count() -> i64 {
-    26
+    27
 }
 
 pub fn nb_lane_key_at(i: i64) -> i64 {
-    if i < 11 {
+    if i < 12 {
         return 16 + i;
     }
-    if i < 22 {
-        return 21 + i;
+    if i < 23 {
+        return 20 + i;
     }
-    42 + i
+    41 + i
 }
 
 // The decimal digits of n (n >= 0) at dst; the count written.

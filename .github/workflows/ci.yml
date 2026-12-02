@@ -126,7 +126,9 @@ jobs:
         # an exact nonzero 2/2 result in the execution output. The tests use only
         # deterministic TEST seeds embedded in source; no live key is available
         # to this job.
-        run: python3 scripts/run_gate.py --min-asserted 2 scripts/pqc_hybrid_ci.sh
+        # The gate takes 13 to 14 minutes on the gate host, above the run_gate
+        # default of 900 s; 1500 s keeps it under the 35 minute job limit.
+        run: python3 scripts/run_gate.py --min-asserted 2 --timeout 1500 scripts/pqc_hybrid_ci.sh
 
   pqc_hybrid_cli:
     name: PQC hybrid signing CLI
@@ -193,6 +195,16 @@ jobs:
       - name: Canonical byte integrity under the supported signing profile
         shell: bash
         run: MIND_TEST_REQUIRE_PQC=1 cargo test --release --locked --features std-surface,evidence-mldsa,evidence-slhdsa --test verify_canonical_bytes
+      # Every one-byte change of a plain, an unsigned evidence and a pinned
+      # post-quantum signed artifact, judged against a pinned verdict table.
+      # The test proves in every run that it can fail (planted strict table,
+      # pin controls, run-count control). Linux only: it spawns ~100k verifies.
+      # The step also holds the trust-verdict rows (verify_json_provenance): they
+      # need both signing features, so the broad jobs run only their stub.
+      - name: Every-byte integrity sweep (evidence + pinned PQC)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: MIND_TEST_REQUIRE_PQC=1 cargo test --release --locked --features std-surface,evidence-mldsa,evidence-slhdsa --test verify_byte_sweep --test verify_strict_map --test verify_json_provenance -- --test-threads=1
 
   release_profile:
     # PRE-TAG dry run of release.yml's Linux legs. release.yml builds the shipped
@@ -1012,7 +1024,7 @@ jobs:
         # from the same "next free" number merge as CLEAN text and still collide
         # (it happened: two blocks both claimed 20 and 21). Pure text analysis with
         # an in-memory mutation self-test, so it runs early next to the other lints.
-        run: python3 scripts/run_gate.py --min-asserted 4 examples/mindc_mind/intrinsic_id_table_lint.py
+        run: python3 scripts/run_gate.py --min-asserted 5 examples/mindc_mind/intrinsic_id_table_lint.py
         working-directory: ${{ github.workspace }}
 
       - name: std manifest lint must judge the real manifest's count headers
@@ -1285,13 +1297,13 @@ jobs:
         # defined 0 on a dirtied stack, full-width i64<->f64 conversion edges,
         # diverging-branch merges and main(argc, argv) behind the explicit-layout
         # runtime prefix, each built natively AND with MLIR and checked against
-        # values computed independently of both backends. Floor 512 = the
-        # verdicts this exact command reports on the release head (measured);
+        # values computed independently of both backends. Floor 525 = the
+        # verdicts this exact command reports on this tree (measured);
         # a row that leaves the default run (pending_seed, compiler_driver)
         # drops the count below it and turns this step red.
         run: |
           MINDC_BIN=${{ github.workspace }}/target/release/mindc \
-            python3 scripts/run_gate.py --min-asserted 512 \
+            python3 scripts/run_gate.py --min-asserted 525 --timeout 3600 \
               examples/mindc_mind/native_lane_value_shapes_smoke.py \
               --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf
           # Fail-closed control: with no llvm-mc beside $MLIR_OPT, stage B must fail by name, never skip.
@@ -1309,7 +1321,7 @@ jobs:
           export MIND_BENCH_REQUIRE=1 MINDC_BIN=${{ github.workspace }}/target/release/mindc
           python3 scripts/run_gate.py --min-asserted 260 examples/mindc_mind/native_lane_value_shapes_smoke.py --only libc_rows --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf
           python3 scripts/run_gate.py --min-asserted 6 examples/mindc_mind/native_lane_value_shapes_smoke.py --only libc_rows_mlir --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf
-          python3 scripts/run_gate.py --min-asserted 1 examples/mindc_mind/native_lane_value_shapes_smoke.py --only parts --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf
+          python3 scripts/run_gate.py --min-asserted 2 examples/mindc_mind/native_lane_value_shapes_smoke.py --only parts --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf
         working-directory: ${{ github.workspace }}
 
       - name: Native libc rows 89..98 (stage1 minted from this tree's sources)
@@ -1324,7 +1336,7 @@ jobs:
           export MIND_BENCH_REQUIRE=1 MINDC_BIN=${{ github.workspace }}/target/release/mindc
           python3 scripts/run_gate.py --min-asserted 260 examples/mindc_mind/native_lane_value_shapes_smoke.py --only libc_rows --compiler /tmp/libc_rows_stage1.elf
           python3 scripts/run_gate.py --min-asserted 6 examples/mindc_mind/native_lane_value_shapes_smoke.py --only libc_rows_mlir --compiler /tmp/libc_rows_stage1.elf
-          python3 scripts/run_gate.py --min-asserted 1 examples/mindc_mind/native_lane_value_shapes_smoke.py --only parts --compiler /tmp/libc_rows_stage1.elf
+          python3 scripts/run_gate.py --min-asserted 2 examples/mindc_mind/native_lane_value_shapes_smoke.py --only parts --compiler /tmp/libc_rows_stage1.elf
         working-directory: ${{ github.workspace }}
 
       - name: String rows and identity (minted stage2)
@@ -1346,9 +1358,9 @@ jobs:
           chmod +x /tmp/seed_before_advance.elf
           # run_gate-exempt-line: examples/mindc_mind/native_lane_value_shapes_smoke.py - the stage2 mint writes an ELF and prints no verdict token; a fixed-point miss raises (stage2 != stage3) and set -e ends the step; the run_gate lines below assert the rows
           python3 examples/mindc_mind/native_lane_value_shapes_smoke.py --mint-stage2 /tmp/string_rows_stage2.elf --assert-fixed-point
-          python3 scripts/run_gate.py --min-asserted 499 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows /tmp/string_rows_stage2.elf --string-rows-mindc ${{ github.workspace }}/target/release/mindc
+          python3 scripts/run_gate.py --min-asserted 559 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows /tmp/string_rows_stage2.elf --string-rows-mindc ${{ github.workspace }}/target/release/mindc
           python3 scripts/run_gate.py --min-asserted 140 --timeout 1800 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows-selftest /tmp/seed_before_advance.elf
-          MIND_IDENTITY_PARTITION=merged python3 scripts/run_gate.py --min-asserted 615 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs /tmp/seed_before_advance.elf --compiler /tmp/string_rows_stage2.elf
+          MIND_IDENTITY_PARTITION=merged python3 scripts/run_gate.py --min-asserted 617 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs /tmp/seed_before_advance.elf --compiler /tmp/string_rows_stage2.elf
         working-directory: ${{ github.workspace }}
 
       - name: Native-lane operator differential (native_lane_op_differential_smoke.py)
@@ -1410,7 +1422,7 @@ jobs:
         # a loaded runner, hence the explicit 2400 s budget.
         run: |
           MINDC_BIN=${{ github.workspace }}/target/release/mindc \
-            python3 scripts/run_gate.py --min-asserted 208 --timeout 2400 examples/mindc_mind/self_host_native_alloc_bounded_smoke.py
+            python3 scripts/run_gate.py --min-asserted 250 --timeout 2400 examples/mindc_mind/self_host_native_alloc_bounded_smoke.py
         working-directory: ${{ github.workspace }}
 
       - name: Native-ELF scalar-f64 execution gate (self_host_native_fp_smoke.py)

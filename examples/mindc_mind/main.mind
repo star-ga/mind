@@ -53,6 +53,7 @@ import nbt_extern_scan;
 import nbt_extern_keys;
 import nb_lastdef;
 import nb_alloc_select;
+import nb_alloc_ret0;
 import nb_strtab_index;
 import nb_lower_loop;
 import nb_lex_scan;
@@ -65,9 +66,11 @@ import nb_exit_carry;
 import nb_value_if_memo;
 import nbt_jump_table;
 import nbt_fvc_names;
+import nb_attr_mark;
 import nb_lane_keys;
 import nb_lane_scan;
 import nb_lane_rules;
+import tc_types;
 
 // ===========================================================================
 // SECTION 1 — LEXER (Phase 6.1)
@@ -7035,50 +7038,6 @@ pub fn skip_unknown_depth_step(k: i64) -> i64 {
 
 // ===== Top-level item / program =====
 
-// 1 iff the item-level attribute named at `pos` is known to require neither
-// codegen changes nor semantic validation. The exact admitted spelling lives
-// below. Policy-bearing attributes stay poison until the self-host ports their
-// semantic checks: accepting a valid-looking spelling alone would fail open on
-// a body the oracle rejects (for example invariant(no_float_ops) around float
-// arithmetic).
-//
-// This is an ALLOWLIST, deliberately. The alternative -- denylisting the
-// codegen-driving names -- fails OPEN on the next one added to the oracle: the
-// attribute would be skipped and the functions it synthesises would be silently
-// missing, which is exactly the class of miscompile the B0 guard exists to stop.
-// the `bimap` attribute is the live example: it synthesises EIGHT accessor fns per annotated
-// struct, so skipping it would emit a program missing all of them. Unknown
-// attributes therefore fall through to the poison path and the whole compile
-// refuses, until the name is proven inert and added here.
-//
-// deferred: derive this set from the oracle's own attribute table rather than
-// restating it -- upgrade path: emit the inert-attribute list from
-// src/parser/mod.rs into a generated fixture both sides read.
-pub fn attr_span_is_inline(buf: i64, lo: i64, hi: i64) -> i64 {
-    if hi - lo != 6 {
-        return 0;
-    }
-    if load_byte(buf, lo + 0) != 105 {
-        return 0;
-    }
-    if load_byte(buf, lo + 1) != 110 {
-        return 0;
-    }
-    if load_byte(buf, lo + 2) != 108 {
-        return 0;
-    }
-    if load_byte(buf, lo + 3) != 105 {
-        return 0;
-    }
-    if load_byte(buf, lo + 4) != 110 {
-        return 0;
-    }
-    if load_byte(buf, lo + 5) != 101 {
-        return 0;
-    }
-    1
-}
-
 // Exact RFC-0012/NERVE attribute subset supported by the self-host front end:
 // 1=determinism(BitIdentical), 2=reduction_strategy(sequential),
 // 4=invariant(no_float_ops). Syntax and arguments are part of the match; an
@@ -7136,13 +7095,6 @@ pub fn attr_policy_kind(buf: i64, toks: Vec, pos: i64) -> i64 {
         if tc_fvc_eq2(aw0, aw1, ahi - alo, 8386106492505255790, 1936748383, 12) == 1 {
             return 4;
         }
-    }
-    0
-}
-
-pub fn attr_span_is_bimap(buf: i64, lo: i64, hi: i64) -> i64 {
-    if tc_fvc_eq2(tc_fvc_word(buf, lo, hi, 0), 0, hi - lo, 482670897506, 0, 5) == 1 {
-        return 1;
     }
     0
 }
@@ -7524,90 +7476,6 @@ pub fn policy_name_is_q16_mul(buf: i64, toks: Vec, fnpos: i64) -> i64 {
     let lo: i64 = tok_lo(toks, fnpos + 1);
     let hi: i64 = tok_hi(toks, fnpos + 1);
     if tc_fvc_eq2(tc_fvc_word(buf, lo, hi, 0), 0, hi - lo, 30528410094023025, 0, 7) == 1 {
-        return 1;
-    }
-    0
-}
-
-pub fn policy_span_eq(buf: i64, lo: i64, hi: i64, w0: i64, w1: i64, n: i64) -> i64 {
-    tc_fvc_eq2(tc_fvc_word(buf, lo, hi, 0), tc_fvc_word(buf, lo, hi, 1), hi - lo, w0, w1, n)
-}
-
-// Closed name sets from nerve_lint.rs. A source-defined reduction remains
-// governed by its annotated body; float-math spellings are compiler-reserved
-// intrinsics and therefore stay forbidden under no_float_ops.
-pub fn policy_name_is_reduction(buf: i64, lo: i64, hi: i64) -> i64 {
-    if policy_span_eq(buf, lo, hi, 7016438222312203634, 27756, 10) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 7016438222312203634, 31086, 10) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 7881129350767338866, 30817, 10) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 7881129350767338866, 7233893, 11) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 7881129350767338866, 28265, 10) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 8097302132881122674, 6582130, 11) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 8313474914994906482, 28021, 10) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 8673762885184546162, 29295, 10) == 1 {
-        return 1;
-    }
-    0
-}
-
-pub fn policy_name_is_float_math(buf: i64, lo: i64, hi: i64) -> i64 {
-    if policy_span_eq(buf, lo, hi, 7565155, 0, 3) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 7370853, 0, 3) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 6778732, 0, 3) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 206987292524, 0, 5) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 845639532, 0, 4) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 8387513897336663916, 7889261, 11) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 7827312, 0, 3) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 500136244082, 0, 5) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 28263424968845683, 0, 7) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 7235955, 0, 3) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 33884119937478515, 0, 7) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 1953657203, 0, 4) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 7233908, 0, 3) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 1752064372, 0, 4) == 1 {
-        return 1;
-    }
-    if policy_span_eq(buf, lo, hi, 427054953076, 0, 5) == 1 {
         return 1;
     }
     0
@@ -7999,57 +7867,7 @@ pub fn attr_is_known_inert(buf: i64, toks: Vec, pos: i64) -> i64 {
         }
         return 0;
     }
-    if n == 4 {
-        // "test"
-        if load_byte(buf, lo) == 116 {
-            if load_byte(buf, lo + 1) == 101 {
-                if load_byte(buf, lo + 2) == 115 {
-                    if load_byte(buf, lo + 3) == 116 {
-                        return 1;
-                    }
-                }
-            }
-        }
-        // "repr"
-        if load_byte(buf, lo) == 114 {
-            if load_byte(buf, lo + 1) == 101 {
-                if load_byte(buf, lo + 2) == 112 {
-                    if load_byte(buf, lo + 3) == 114 {
-                        return 1;
-                    }
-                }
-            }
-        }
-    }
-    if n == 10 {
-        // "protection" -- ALL TEN bytes. The first version compared only the first
-        // five (p,r,o,t,e) plus the length, so every 10-byte attribute beginning
-        // "prote" was admitted as codegen-inert. An allowlist that matches a PREFIX
-        // is not an allowlist; the whole point of this arm is to fail CLOSED on an
-        // attribute nobody has proven inert.
-        if load_byte(buf, lo) == 112 {
-            if load_byte(buf, lo + 1) == 114 {
-                if load_byte(buf, lo + 2) == 111 {
-                    if load_byte(buf, lo + 3) == 116 {
-                        if load_byte(buf, lo + 4) == 101 {
-                            if load_byte(buf, lo + 5) == 99 {
-                                if load_byte(buf, lo + 6) == 116 {
-                                    if load_byte(buf, lo + 7) == 105 {
-                                        if load_byte(buf, lo + 8) == 111 {
-                                            if load_byte(buf, lo + 9) == 110 {
-                                                return 1;
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    0
+    attr_name_is_inert(buf, lo, n)
 }
 
 pub fn parse_unknown_item(toks: Vec, pos: i64) -> ParseResult {
@@ -8092,8 +7910,109 @@ pub fn parse_bimap_attr(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     parse_unknown_item(toks, pos)
 }
 
+// The raw_memory attribute (DN-14) whose name token is at `pos`, after `#[`:
+// 0 another name, 1 `raw_memory]`, 2 `raw_memory(sealed)]`, 3 raw_memory with
+// any other argument list (E2502). The names are in nb_attr_mark.mind.
+pub fn attr_raw_memory_kind(buf: i64, toks: Vec, pos: i64) -> i64 {
+    if tok_kind(toks, pos) != tk_ident() {
+        return 0;
+    }
+    let lo: i64 = tok_lo(toks, pos);
+    let hi: i64 = tok_hi(toks, pos);
+    if nbam_is_raw_memory(buf, lo, hi) == 0 {
+        return 0;
+    }
+    if tok_kind(toks, pos + 1) == tk_rbracket() {
+        return 1;
+    }
+    if tok_kind(toks, pos + 1) == tk_lparen() {
+        if tok_kind(toks, pos + 2) == tk_ident() {
+            if tok_kind(toks, pos + 3) == tk_rparen() {
+                if tok_kind(toks, pos + 4) == tk_rbracket() {
+                    if nbam_is_sealed(buf, tok_lo(toks, pos + 2), tok_hi(toks, pos + 2)) == 1 {
+                        return 2;
+                    }
+                }
+            }
+        }
+    }
+    3
+}
+
+// 1 iff the token at `pos` opens an attribute: the byte `#`, then `[`.
+pub fn attr_opens_at(buf: i64, toks: Vec, pos: i64) -> i64 {
+    if at_eof(toks, pos) == 1 {
+        return 0;
+    }
+    if load_byte(buf, tok_lo(toks, pos)) != 35 {
+        return 0;
+    }
+    if tok_kind(toks, pos + 1) != tk_lbracket() {
+        return 0;
+    }
+    1
+}
+
+// The raw_memory mark that the attribute run from `pos` (a `#` token) records on
+// its item: 0 none, 1 `#[raw_memory]`, 2 `#[raw_memory(sealed)]`, 3 a wrong use
+// (E2502): another argument, a second raw_memory attribute in the run, or an item
+// that is not `fn` or `pub fn`.
+pub fn rawmem_run_mark(buf: i64, toks: Vec, pos: i64) -> i64 {
+    let mut p: i64 = pos;
+    let mut mark: i64 = 0;
+    while attr_opens_at(buf, toks, p) == 1 {
+        mark = nbam_mark_step(mark, attr_raw_memory_kind(buf, toks, p + 2));
+        p = skip_balanced_bracket(toks, p + 2, 1);
+    }
+    if mark == 0 {
+        return 0;
+    }
+    if tok_kind(toks, p) == tk_kw_fn() {
+        return mark;
+    }
+    if tok_kind(toks, p) == tk_kw_pub() {
+        if tok_kind(toks, p + 1) == tk_kw_fn() {
+            return mark;
+        }
+    }
+    3
+}
+
+// 1 iff token i of the user region opens a raw_memory attribute of a wrong use.
+pub fn rawmem_bad_at(src: i64, user_lo: i64, toks: Vec, i: i64) -> i64 {
+    if tok_lo(toks, i) < user_lo {
+        return 0;
+    }
+    if attr_opens_at(src, toks, i) == 0 {
+        return 0;
+    }
+    if attr_raw_memory_kind(src, toks, i + 2) == 0 {
+        return 0;
+    }
+    if rawmem_run_mark(src, toks, i) == 3 {
+        return 1;
+    }
+    0
+}
+
+// The E2502 refusal: when a raw_memory attribute of the user region is a wrong
+// use, one line on fd 2 and the status 3; else 0. Runs on the fail path only.
+pub fn rawmem_report(src: i64, user_lo: i64, toks: Vec) -> i64 {
+    let mut i: i64 = 0;
+    let mut bad: i64 = 0;
+    while bad + at_eof(toks, i) == 0 {
+        bad = rawmem_bad_at(src, user_lo, toks, i);
+        i = i + 1;
+    }
+    if bad == 0 {
+        return 0;
+    }
+    nbam_report_e2502()
+}
+
 // 1 iff the item at `pos` opens with an attribute that parse_item skips: a
-// known inert or a policy attribute. A bimap attribute is an item of its own.
+// known inert or a policy attribute, or a raw_memory mark that rawmem_run_mark
+// accepts (a wrong use stays poison). A bimap attribute is an item of its own.
 pub fn parse_item_attr_skips(toks: Vec, pos: i64, buf: i64) -> i64 {
     if load_byte(buf, tok_lo(toks, pos)) != 35 {
         return 0;
@@ -8105,6 +8024,12 @@ pub fn parse_item_attr_skips(toks: Vec, pos: i64, buf: i64) -> i64 {
         if attr_span_is_bimap(buf, tok_lo(toks, pos + 2), tok_hi(toks, pos + 2)) == 1 {
             return 0;
         }
+    }
+    if attr_raw_memory_kind(buf, toks, pos + 2) > 0 {
+        if rawmem_run_mark(buf, toks, pos) < 3 {
+            return 1;
+        }
+        return 0;
     }
     if attr_is_known_inert(buf, toks, pos + 2) == 1 {
         return 1;
@@ -8330,37 +8255,6 @@ pub fn parse(toks: Vec, buf: i64) -> i64 {
 //            (all already defined above)
 // Provides: typecheck(ast_root: i64, buf: i64) -> String
 // ===========================================================================
-
-// ===== Type tags =====
-
-pub fn ty_unknown() -> i64 {
-    0
-}
-pub fn ty_i64() -> i64 {
-    1
-}
-pub fn ty_f64() -> i64 {
-    2
-}
-pub fn ty_bool() -> i64 {
-    3
-}
-pub fn ty_vec() -> i64 {
-    4
-}
-pub fn ty_string() -> i64 {
-    5
-}
-pub fn ty_unit() -> i64 {
-    6
-}
-// Narrow signed-int scalar (i32). Ported to mirror the Rust type-checker's
-// ScalarI32 (src/type_checker/mod.rs int_scalar_bits: i32=32, i64=64). Distinct
-// tag so the E2004 implicit-narrowing rule (i64 -> i32) can be modelled in pure
-// MIND; main.mind's own source uses no i32 annotations, so this is additive.
-pub fn ty_i32() -> i64 {
-    7
-}
 
 // ===== Fn-def aux unpacking =====
 
@@ -9632,6 +9526,12 @@ pub fn type_of_expr(node: i64, env: Map, buf: i64) -> i64 {
         return ty_i64();
     }
 
+    // A string literal is a String, as in the Rust host checker: a `return "x"` in a
+    // `-> String` fn must match its declared result (tc_fn_decl_ret).
+    if k == ast_str_lit() {
+        return ty_string();
+    }
+
     if k == ast_ident() {
         let lo: i64 = ast_span_lo(node);
         let hi: i64 = ast_span_hi(node);
@@ -9650,7 +9550,7 @@ pub fn type_of_expr(node: i64, env: Map, buf: i64) -> i64 {
             return ty_bool();
         }
         let lhs: i64 = ast_child0(node);
-        return type_of_expr(lhs, env, buf);
+        return tc_arith_ty(op, type_of_expr(lhs, env, buf), type_of_expr(ast_child1(node), env, buf));
     }
 
     if k == ast_paren() {
@@ -9780,11 +9680,12 @@ pub fn tc_fn_def(node: i64, env: Map, buf: i64, report: String) -> TcResult {
     let fn_env: Map = env_new();
     let after_params: TcResult = tc_params_rest(params_addr, params_len, 0, fn_env, buf, report, n_lo, n_hi, 1);
 
+    let ret_ty: i64 = tc_fn_decl_ret(buf, ast_span_lo(body), fn_default_ret());
     let header1: String = push_arrow(tc_report(after_params));
-    let header2: String = push_type_name(header1, fn_default_ret());
+    let header2: String = push_type_name(header1, ret_ty);
     let header3: String = push_newline(header2);
 
-    let after_body: TcResult = tc_block(body, tc_env(after_params), buf, header3, fn_default_ret());
+    let after_body: TcResult = tc_block(body, tc_env(after_params), buf, header3, ret_ty);
 
     tc_new(env, tc_report(after_body))
 }
@@ -35185,58 +35086,16 @@ pub fn nb_emit_alloc_core(code: String) -> String {
 //   <nb_emit_arena_check> ; movabs rax,ARENA_DATA ; add rax,rcx ;
 //   mov [rax],rsi ; add rax,8 ; movabs r9,ARENA_ADDR ; mov [r9],rdx
 pub fn nb_emit_alloc_core_checked(code: String) -> String {
-    // mov rdi,rsi = 48 89 F7 ; add rdi,8 = 48 83 C7 08
-    let c1: String = nb_push(code, 72);
-    let c2: String = nb_push(c1, 137);
-    let c3: String = nb_push(c2, 247);
-    let c4: String = nb_push(c3, 72);
-    let c5: String = nb_push(c4, 131);
-    let c6: String = nb_push(c5, 199);
-    let c7: String = nb_push(c6, 8);
-    // movabs rax,ARENA_ADDR = 48 B8 <imm64> ; mov rcx,[rax] = 48 8B 08
-    let c8: String = nb_push(c7, 72);
-    let c9: String = nb_push(c8, 184);
-    let c10: String = nb_i64le(c9, nb_arena_addr());
-    let c11: String = nb_push(c10, 72);
-    let c12: String = nb_push(c11, 139);
-    let c13: String = nb_push(c12, 8);
-    // mov rdx,rcx = 48 89 CA ; add rdx,rdi = 48 01 FA
-    let c14: String = nb_push(c13, 72);
-    let c15: String = nb_push(c14, 137);
-    let c16: String = nb_push(c15, 202);
-    let c17: String = nb_push(c16, 72);
-    let c18: String = nb_push(c17, 1);
-    let c19: String = nb_push(c18, 250);
-    // movabs r8,ARENA_DATA_BYTES = 49 B8 <imm64> ; cmp r8,rdx = 49 39 D0
-    let c20: String = nb_push(c19, 73);
-    let c21: String = nb_push(c20, 184);
-    let c22: String = nb_i64le(c21, nb_arena_bytes() - 8);
-    let c23: String = nb_push(c22, 73);
-    let c24: String = nb_push(c23, 57);
-    let c25: String = nb_push(c24, 208);
-    let c26: String = nb_emit_arena_check(c25);
-    // movabs rax,ARENA_DATA = 48 B8 <imm64> ; add rax,rcx = 48 01 C8
-    let c27: String = nb_push(c26, 72);
-    let c28: String = nb_push(c27, 184);
-    let c29: String = nb_i64le(c28, nb_arena_addr() + 8);
-    let c30: String = nb_push(c29, 72);
-    let c31: String = nb_push(c30, 1);
-    let c32: String = nb_push(c31, 200);
-    // mov [rax],rsi = 48 89 30 ; add rax,8 = 48 83 C0 08
-    let c33: String = nb_push(c32, 72);
-    let c34: String = nb_push(c33, 137);
-    let c35: String = nb_push(c34, 48);
-    let c36: String = nb_push(c35, 72);
-    let c37: String = nb_push(c36, 131);
-    let c38: String = nb_push(c37, 192);
-    let c39: String = nb_push(c38, 8);
-    // movabs r9,ARENA_ADDR = 49 B9 <imm64> ; mov [r9],rdx = 49 89 11
-    let c40: String = nb_push(c39, 73);
-    let c41: String = nb_push(c40, 185);
-    let c42: String = nb_i64le(c41, nb_arena_addr());
-    let c43: String = nb_push(c42, 73);
-    let c44: String = nb_push(c43, 137);
-    nb_push(c44, 17)
+    let bound: String = nb_emit_alloc_bound(code, nb_arena_addr(), nb_arena_bytes());
+    nb_emit_alloc_commit(nb_emit_arena_check(bound), nb_arena_addr())
+}
+
+// The bump core of one site: the return-0 form for a USER site (user = 1).
+pub fn nb_emit_alloc_core_u(code: String, user: i64) -> String {
+    if user == 1 {
+        return nb_emit_alloc_core_ret0(code, nb_arena_addr(), nb_arena_bytes());
+    }
+    nb_emit_alloc_core(code)
 }
 
 // ---- bounded-profile (explicit layout) allocator runtime ----
@@ -35341,11 +35200,20 @@ pub fn nb_rt_blob(code: String) -> String {
     nb_rt_blob_p1(code, a, a + 8, st, ob, a + 16, ob + 8)
 }
 
+// The return-0 blob (alloc_rt.s with RET0=1) when ret0 = 1, else nb_rt_blob.
+pub fn nb_rt_blob_v(code: String, ret0: i64) -> String {
+    if ret0 == 1 {
+        return nb_rt_blob1(code, nb_arena_addr(), nb_alloc_state_addr(), nb_blob_ob());
+    }
+    nb_rt_blob(code)
+}
+
 // The code prefix of the image being emitted: the runtime blob for an explicit
 // layout or class RECLAIM, empty (no bytes, no shift) for class BUMP.
+// am (parts + 200): bit 0 = class RECLAIM, bit 1 = a user allocation call (return-0 blob).
 pub fn nb_rt_prefix(am: i64) -> String {
-    if nb_alloc_freelist(am) == 1 {
-        return nb_rt_blob(string_new());
+    if nb_alloc_freelist(am % 2) == 1 {
+        return nb_rt_blob_v(string_new(), am / 2);
     }
     string_new()
 }
@@ -35766,8 +35634,8 @@ pub fn nb_emit_alloc_am(code: String, bytes_disp: i64, ctx: i64, am: i64) -> Str
     if ctx != 0 {
         return nb_emit_alloc_at(code, bytes_disp, __mind_load_i64(ctx + 16));
     }
-    if nb_alloc_freelist(am) == 1 {
-        return nb_emit_alloc_explicit(code, bytes_disp);
+    if nb_alloc_freelist(am % 2) == 1 {
+        return nb_emit_alloc_explicit(code, bytes_disp, 536 + (am / 2) * 40);
     }
     let c1: String = nb_push(code, 72);
     let c2: String = nb_push(c1, 139);
@@ -35781,7 +35649,7 @@ pub fn nb_emit_alloc_am(code: String, bytes_disp: i64, ctx: i64, am: i64) -> Str
     let c10: String = nb_push(c9, 131);
     let c11: String = nb_push(c10, 230);
     let c12: String = nb_push(c11, 248);
-    nb_emit_alloc_core(c12)
+    nb_emit_alloc_core_u(c12, am / 2)
 }
 
 // Explicit-layout call into the runtime blob through its state-page slot:
@@ -35793,11 +35661,12 @@ pub fn nb_emit_rt_call(code: String, slot: i64) -> String {
 }
 
 // Explicit-layout __mind_alloc(n) -> addr:
-//   mov rsi,[rbp+bytes] = 48 8B B5 <disp32> ; call the alloc entry.
-pub fn nb_emit_alloc_explicit(code: String, bytes_disp: i64) -> String {
+//   mov rsi,[rbp+bytes] = 48 8B B5 <disp32> ; call the alloc entry: state-page
+//   slot 536, or 576 = the USER entry of the return-0 blob (returns 0).
+pub fn nb_emit_alloc_explicit(code: String, bytes_disp: i64, slot: i64) -> String {
     let c1: String = nb_le(code, 11897672, 3);
     let c2: String = nb_i32le_signed(c1, bytes_disp);
-    nb_emit_rt_call(c2, 536)
+    nb_emit_rt_call(c2, slot)
 }
 
 // Explicit-layout __mind_free(ptr) -> 0:
@@ -35810,13 +35679,13 @@ pub fn nb_emit_free_explicit(code: String, addr_disp: i64) -> String {
 
 // Explicit-layout __mind_realloc(addr, n) -> addr (C-runtime contract above):
 //   mov rdi,[rbp+addr] = 48 8B BD <disp32> ; mov rsi,[rbp+bytes] = 48 8B B5
-//   <disp32> ; call the realloc entry.
-pub fn nb_emit_realloc_explicit(code: String, addr_disp: i64, bytes_disp: i64) -> String {
+//   <disp32> ; call the realloc entry: slot 552, or 584 = the USER entry.
+pub fn nb_emit_realloc_explicit(code: String, addr_disp: i64, bytes_disp: i64, slot: i64) -> String {
     let c1: String = nb_le(code, 12421960, 3);
     let c2: String = nb_i32le_signed(c1, addr_disp);
     let c3: String = nb_le(c2, 11897672, 3);
     let c4: String = nb_i32le_signed(c3, bytes_disp);
-    nb_emit_rt_call(c4, 552)
+    nb_emit_rt_call(c4, slot)
 }
 
 // emit_store_i8(addr_disp, val_disp): write the LOW BYTE of val only (mirror
@@ -36199,7 +36068,9 @@ pub fn nb_emit_open(code: String, path_disp: i64) -> String {
 // within this emitted sequence; their rel32s are patched in-place after assembly
 // using the captured absolute offsets (same pattern as the If-arm jumps). All
 // emitted bytes are a pure function of the IR.
-pub fn nb_emit_realloc(code: String, addr_disp: i64, bytes_disp: i64) -> String {
+// user = 1 (a USER site): the return-0 core, then test rax,rax ; je done, so a
+// failed growth returns 0 before the copy and the old block stays live.
+pub fn nb_emit_realloc(code: String, addr_disp: i64, bytes_disp: i64, user: i64) -> String {
     // rsi = round_up([new_bytes],8)
     let c1: String = nb_push(code, 72);
     let c2: String = nb_push(c1, 139);
@@ -36214,7 +36085,9 @@ pub fn nb_emit_realloc(code: String, addr_disp: i64, bytes_disp: i64) -> String 
     let c11: String = nb_push(c10, 230);
     let c12: String = nb_push(c11, 248);
     // alloc the new block (header + data) -> rax
-    let c13: String = nb_emit_alloc_core(c12);
+    let c13a: String = nb_emit_alloc_core_u(c12, user);
+    let z_site: i64 = string_len(c13a) + 5;
+    let c13: String = nb_emit_realloc_ztest(c13a, user);
     // r8 = [addr]  (old data ptr)  = 4C 8B 85 <disp32>
     let c14: String = nb_push(c13, 76);
     let c15: String = nb_push(c14, 139);
@@ -36298,6 +36171,9 @@ pub fn nb_emit_realloc(code: String, addr_disp: i64, bytes_disp: i64) -> String 
     let _p1: i64 = nb_patch_rel32(addr, je_site, done_at - (je_site + 4));
     let _p2: i64 = nb_patch_rel32(addr, jge_site, after_loop - (jge_site + 4));
     let _p3: i64 = nb_patch_rel32(addr, jmp_site, loop_top - (jmp_site + 4));
+    if user == 1 {
+        let _p4: i64 = nb_patch_rel32(addr, z_site, done_at - (z_site + 4));
+    }
     c69
 }
 
@@ -37180,11 +37056,11 @@ pub fn nb_emit_intrinsic_ctx(code: String, kind: i64, ids: i64, dst_id: i64, ctx
             let ec: String = nb_emit_realloc_at(code, nb_slot_disp(a0), nb_slot_disp(a1), __mind_load_i64(ctx + 16));
             return nb_store_rax(ec, nb_slot_disp(dst_id));
         }
-        if nb_alloc_freelist(am) == 1 {
-            let e1: String = nb_emit_realloc_explicit(code, nb_slot_disp(a0), nb_slot_disp(a1));
+        if nb_alloc_freelist(am % 2) == 1 {
+            let e1: String = nb_emit_realloc_explicit(code, nb_slot_disp(a0), nb_slot_disp(a1), 552 + (am / 2) * 32);
             return nb_store_rax(e1, nb_slot_disp(dst_id));
         }
-        let c1: String = nb_emit_realloc(code, nb_slot_disp(a0), nb_slot_disp(a1));
+        let c1: String = nb_emit_realloc(code, nb_slot_disp(a0), nb_slot_disp(a1), am / 2);
         return nb_store_rax(c1, nb_slot_disp(dst_id));
     }
     if kind == 7 {
@@ -37194,7 +37070,7 @@ pub fn nb_emit_intrinsic_ctx(code: String, kind: i64, ids: i64, dst_id: i64, ctx
             let ec: String = nb_emit_free_at(code, nb_slot_disp(ac), __mind_load_i64(ctx + 16));
             return nb_store_rax(ec, nb_slot_disp(dst_id));
         }
-        if nb_alloc_freelist(am) == 1 {
+        if nb_alloc_freelist(am % 2) == 1 {
             let a0: i64 = __mind_load_i64(ids + 0 * 8);
             let e1: String = nb_emit_free_explicit(code, nb_slot_disp(a0));
             return nb_store_rax(e1, nb_slot_disp(dst_id));
@@ -39306,7 +39182,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
                 __mind_store_i64(lcell + 80, 1);
                 return sa;
             }
-            let c_intr: String = nb_emit_intrinsic_ctx(sa.code, site_kind, ids, id, __mind_load_i64(lcell + 120), __mind_load_i64(lcell + 136));
+            let c_intr: String = nb_emit_intrinsic_ctx(sa.code, site_kind, ids, id, __mind_load_i64(lcell + 120), nbas_site_am(lcell));
             if intr == 52 {
                 let _tb: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), id, nb_dtype_float());
             }
@@ -43318,7 +43194,7 @@ pub fn nb_store_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
         return sa;
     }
     let _op: i64 = nb_origin_scalar_args(lcell, ids, args_len, 0);
-    let c_intr: String = nb_emit_intrinsic_ctx(sa.code, intr, ids, id, __mind_load_i64(lcell + 120), __mind_load_i64(lcell + 136));
+    let c_intr: String = nb_emit_intrinsic_ctx(sa.code, intr, ids, id, __mind_load_i64(lcell + 120), nbas_site_am(lcell));
     NbState { code: c_intr, next_id: id + 1, last_id: id, ncalls: sa.ncalls }
 }
 
@@ -48238,6 +48114,7 @@ pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
     let lcell: i64 = nbwm_cell();
     __mind_store_i64(lcell + 120, ctx);
     __mind_store_i64(lcell + 136, (uses_argv / 16) % 2);
+    __mind_store_i64(lcell + 144, nbas_user_site(uses_argv, node));
     __mind_store_i64(lcell, 0);
     __mind_store_i64(lcell + 112, lcap + 1);
     __mind_store_i64(lcell + 104, rod);
@@ -48803,6 +48680,7 @@ pub fn nb_lower_fn_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
     let clcell0: i64 = nbwm_cell();
     __mind_store_i64(clcell0 + 120, ctx);
     __mind_store_i64(clcell0 + 136, (uses_argv / 16) % 2);
+    __mind_store_i64(clcell0 + 144, nbas_user_site(uses_argv, node));
     __mind_store_i64(clcell0, 0);
     __mind_store_i64(clcell0 + 112, 512);
     __mind_store_i64(clcell0 + 104, 0);
@@ -48921,6 +48799,7 @@ pub fn nb_lower_fn_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
     let lcell: i64 = nbwm_cell();
     __mind_store_i64(lcell + 120, ctx);
     __mind_store_i64(lcell + 136, (uses_argv / 16) % 2);
+    __mind_store_i64(lcell + 144, nbas_user_site(uses_argv, node));
     __mind_store_i64(lcell + 112, 512);
     __mind_store_i64(lcell + 128, __mind_load_i64(clcell0 + 128));
     __mind_store_i64(lcell, 0);
@@ -51577,6 +51456,24 @@ pub fn nb_user_float_tok(tokens: Vec, buf: i64, i: i64, user_lo: i64) -> i64 {
     }
     0
 }
+// The flags-word bit 5 (nb_alloc_select.mind): an identifier at/after user_lo
+// spells an allocation intrinsic and the return-0 form is allowed, so an image
+// with no user allocation call keeps its bytes. Reuses the lexed tokens: the
+// scan runs back from the last token and stops at the first one below user_lo.
+pub fn nb_alloc_ret0_flag(tokens: Vec, buf: i64, user_lo: i64, src_len: i64, ctx: i64) -> i64 {
+    if nbas_ret0_ok(buf, user_lo, src_len, ctx) == 0 {
+        return 0;
+    }
+    let mut k: i64 = tok_count(tokens) - 1;
+    let mut hit: i64 = 0;
+    while k >= 0 {
+        let t: i64 = nbar_user_alloc_tok(buf, tok_kind(tokens, k) - tk_ident(), tok_lo(tokens, k), tok_hi(tokens, k), user_lo);
+        hit = t % 2;
+        k = nbar_next_tok(k, t);
+    }
+    hit * nbas_ret0_word(user_lo)
+}
+
 // 1 iff ANY token at/after user_lo is a float-bearing candidate. One frame per
 // token — the same recursion depth as the lexer's own scan(), proven on both
 // substrates over the full self-host source.
@@ -52221,10 +52118,11 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     // Per-compile flags word, threaded to every fn lowering: bit 0 (RI-C) = a REACHABLE fn of the
     // emitted `ordered` set references argv (a seeded-but-pruned std.cli mention does not count, so
     // argv-free programs stay byte-identical); bits 1-2 = part entry guards; bit 3 = native_opt full;
-    // bit 4 = allocator class RECLAIM (nb_alloc_select.mind), stored in parts + 200.
-    let uses_argv: i64 = nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbo_opt_flags(src_addr, user_lo, src_len) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx);
+    // bit 4 = allocator class RECLAIM (nb_alloc_select.mind), stored in parts + 200; bit 5 = USER
+    // allocation calls return 0 (bits 6 and up = user_lo), stored in parts + 200 as bit 1.
+    let uses_argv: i64 = nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbo_opt_flags(src_addr, user_lo, src_len) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx) + nb_alloc_ret0_flag(tokens, src_addr, user_lo, src_len, ctx);
     if ctx == 0 {
-        __mind_store_i64(parts + 200, (uses_argv / 16) % 2)
+        __mind_store_i64(parts + 200, (uses_argv / 16) % 2 + ((uses_argv / 32) % 2) * 2)
     }
     let mut uses_stream: i64 = 0;
     if ctx != 0 {
@@ -52538,6 +52436,7 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
     }
     // Record owner for each newly-added call.
     let _o: i64 = nb_set_owners(call_owner, ncalls0, fr.ncalls, k);
+    let _ph: i64 = nb_parts_put_string(cell, image);
     let image2: String = string_push_str(image, fr.code);
     // FAIL-CLOSED propagation: a refused fn (nb_lower_fn's poison sentinel,
     // fr.next_id == -1) marks the WHOLE module refused. The sentinel is STICKY
@@ -52550,8 +52449,7 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
     let accn: i64 = acc.next_id;
     let pn: i64 = nb_poison_merge(frn, accn);
     let frc: i64 = fr.ncalls;
-    let _pc: i64 = nb_parts_put_string(cell, image2);
-    let _rc: i64 = nb_arena_reclaim(nblr_ckpt(fn_ckpt, string_addr(image), string_cap(image), string_addr(image2), string_cap(image2), nblr_cell(frt, (frt_u64_word() + 4) * 8)));
+    let _rc: i64 = nb_arena_reclaim(nblr_ckpt_put(fn_ckpt, cell, image2, nblr_cell(frt, (frt_u64_word() + 4) * 8)));
     let image3: String = nb_parts_string(cell);
     let acc2: NbState = NbState { code: image3, next_id: pn, last_id: 0, ncalls: frc };
     nb_lower_all_ctx(acc2, buf, ordered, n_fns, k + 1, calls, starts, call_owner, entry_idx, srt, frt, uses_argv, rod, route, obs, ctx)
@@ -59902,18 +59800,6 @@ pub fn tc_dn_is_type_kw(buf: i64, lo: i64, hi: i64) -> i64 {
     0
 }
 
-// Pack buf[0..len) little-endian into one word (caller guards len <= 8).
-pub fn tc_dn_pack8_loop(buf: i64, i: i64, len: i64, acc: i64) -> i64 {
-    if i >= len {
-        return acc;
-    }
-    tc_dn_pack8_loop(buf, i + 1, len, acc + (load_byte(buf, i) << (8 * i)))
-}
-
-pub fn tc_dn_pack8(buf: i64, len: i64) -> i64 {
-    tc_dn_pack8_loop(buf, 0, len, 0)
-}
-
 // The resolve.rs:344 prelude: Result / Option / Ok / Err / Some / None are
 // always resolvable (compiler-registered enums with no source-level EnumDef).
 // Packed-word constants regenerated + cross-checked by the smoke.
@@ -61205,20 +61091,6 @@ pub fn selftest_tc_scope_frame(src: i64, src_len: i64, pos: i64) -> i64 {
 // contain "::", so only the bare mode arises); tc_is_std_export lexes the
 // std buffer once. Additive: reached only through selftest_tc_fn_value_call,
 // never mindc_compile.
-
-// Word k (k = 0/1/2/3) of name bytes src[lo..hi), packed little-endian and
-// zero-padded — the same encoding tc_shoc_eq / tc_is_std_surface_intrinsic
-// consume (ASCII identifier bytes < 128 keep every word non-negative).
-pub fn tc_fvc_word(src: i64, lo: i64, hi: i64, k: i64) -> i64 {
-    let s: i64 = lo + 8 * k;
-    if s >= hi {
-        return 0;
-    }
-    if hi - s >= 8 {
-        return tc_dn_pack8(src + s, 8);
-    }
-    tc_dn_pack8(src + s, hi - s)
-}
 
 // The exclusion union — every FALSE arm of resolve.rs is_fn_value_call for a
 // bare (unqualified) callee whose D2 verdict is already 1. Returns 1 iff the
