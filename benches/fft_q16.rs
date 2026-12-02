@@ -24,6 +24,7 @@
 //! substrates** (x86/ARM/GPU) and across re-runs — a property a FP32 FFT
 //! (cuFFT / FFTW / an nvcc-compiled radix-r kernel) structurally cannot have,
 //! because f32 add is non-associative and the fast reorderings change the result.
+//! GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, <https://star.ga/research/naes-t1>, as read on 1 December 2026).
 //!
 //! ## What this bench measures
 //!

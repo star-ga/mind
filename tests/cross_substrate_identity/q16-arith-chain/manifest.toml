@@ -10,7 +10,7 @@
 # single deterministic truncating shift per product. There is no accumulation
 # order, no contraction and no reassociation to differ across substrates, so the
 # result is byte-identical on x86 avx2 and ARM neon by construction (RFC 0015
-# §3.1). This canary pins the SHIFT + integer-arith lowering specifically.
+# §3.1). This canary pins the SHIFT + integer-arith lowering specifically. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 
 version = "1"
 name = "q16-arith-chain"

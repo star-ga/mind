@@ -287,7 +287,7 @@ issued for an implementation that does not actually conserve.
 MIND's normative integer rule resolves this, and resolves it in the *stronger*
 direction than a saturating language could:
 
-> Integer overflow **wraps two's-complement** (defined; identical on x86 and ARM).
+> Integer overflow **wraps two's-complement** (defined; identical on x86 and ARM, CPU measured; GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026)).
 > — `docs/determinism.md` §1
 
 Wraparound is exactly the statement that MIND's `i32`/`i64` arithmetic **is** the ring

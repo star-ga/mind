@@ -192,7 +192,7 @@ pub fn struct_handle_roundtrip(a: i64, b: i64, c: i64, d: i64) -> i64 {
 // operation order is fully fixed by source precedence: `a + b - (c * d / a)`.
 // Scalar IEEE `+ − × ÷` are round-to-nearest-even with no contraction or
 // reassociation, so unlike a float REDUCTION (order-sensitive) the result is
-// byte-identical across x86 avx2 and ARM neon by construction (RFC 0015 §3.1).
+// byte-identical across x86 avx2 and ARM neon by construction (RFC 0015 §3.1). GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 pub fn scalar_f64_chain(a: f64, b: f64, c: f64, d: f64) -> f64 {
     a + b - c * d / a
 }

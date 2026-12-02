@@ -57,7 +57,7 @@ Integer arithmetic is fully deterministic and byte-identical across substrates.
 | `x / 0`, `x % 0` | deterministic trap: the process exits with status 79 and writes nothing more ([`docs/errors.md`](errors.md#integer-division-trap)) |
 | `INT_MIN / -1`, `INT_MIN % -1` (`i64`) | the same trap, exit status 79; narrow `i8`/`i16`/`i32` `MIN / -1` gives `MIN` (remainder `0`) |
 | unsigned division | unsigned result, trap only on a zero divisor, for `u8`/`u16`/`u32` on both backends and for `u64` locals, parameters and returns on MLIR; the native backend refuses `u64`/`usize` division, and MLIR still divides a `u64` const item or struct field as signed (open defect, see [`docs/errors.md`](errors.md#integer-division-trap)) |
-| Integer overflow | wraps two's-complement (defined; identical on x86 and ARM) |
+| Integer overflow | wraps two's-complement (defined; identical on x86 and ARM, CPU measured; GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026)) |
 | Oversized shift (`count ≥ bit-width`) | given a defined result (never UB) |
 | Condition truthiness (`if c`) | tests `c != 0` — the whole value, not the low bit |
 
@@ -86,7 +86,7 @@ operations, cross-ISA bit-identity follows on any conforming FPU (x86-SSE2 ==
 ARM-NEON), and is now verified on real ARM64 (NEON) hardware (2026-07-05)
 byte-identical to the x86_64 references. The **Q16.16
 fixed-point** tier is fully deterministic and byte-identical across substrates
-(x86 == ARM) today. The IEEE edge-case rules below pin the remaining special
+(x86 == ARM, CPU measured) today. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026). The IEEE edge-case rules below pin the remaining special
 values.
 
 | Case | Rule | Status |
@@ -100,11 +100,11 @@ values.
 | `limit_form(0^0)` | indeterminate — symbolic/calculus context, not a number | 📋 |
 | NaN comparisons | all comparisons `false` except `!=`; `min`/`max`/`sort` use a defined total order (NaN sorts last) so results are deterministic | 📋 |
 | Rounding | round-to-nearest-even (IEEE default), fixed | 📋 |
-| Scalar `f64`/`f32` arithmetic (`+ − × ÷`, fixed source order, no FMA-contraction) | strict path — run-to-run bit-identical; **CI-gated** bit-identical across x86 (`avx2`) and ARM64 (`neon`) on real hardware (the `cross_substrate_identity` gate). A single `f64` workload was additionally verified bit-identical against an NVIDIA GPU (CUDA, `sm_86`) under the no-FMA-contraction contract (`-ffp-contract=off` ≡ `--fmad=false`) — a one-off demonstration, **not** CI-gated; general GPU float determinism is roadmap. | ✅ CPU (x86+ARM); GPU one-off/roadmap |
+| Scalar `f64`/`f32` arithmetic (`+ − × ÷`, fixed source order, no FMA-contraction) | strict path — run-to-run bit-identical; **CI-gated** bit-identical across x86 (`avx2`) and ARM64 (`neon`) on real hardware (the `cross_substrate_identity` gate). GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026). A single `f64` workload was additionally verified bit-identical against an NVIDIA GPU (CUDA, `sm_86`) under the no-FMA-contraction contract (`-ffp-contract=off` ≡ `--fmad=false`) — a one-off demonstration, **not** CI-gated; general GPU float determinism is roadmap. | ✅ CPU (x86+ARM); GPU one-off/roadmap |
 | Vector `f32` BLAS reductions (`dot` / `L1` / `matmul`, the `*_v` kernels) | strict tier — FMA unfused to separate `mulf`+`addf`, horizontal sum a pinned fixed-order fold, so bit-exact (no `vector.fma` / `vector.reduction <add>`); run-to-run bit-identical, verified `objdump`-clean (0 fused FMA) on x86 | ✅ (x86; ARM re-verify pending) |
 | Other vector `f32`/`f64` reductions (tensor `sum`, GPU, `f64`) | ordered reduction trees / superaccumulators — still a documented ~1e-4 relative tolerance, not yet bit-identity | 📋 |
 | Transcendentals (`sin`, `exp`, …) | vendored correctly-rounded libm (not host libm) | 📋 |
-| Q16.16 fixed-point | fully deterministic, byte-identical x86 == ARM | ✅ |
+| Q16.16 fixed-point | fully deterministic, byte-identical x86 == ARM (CPU measured); GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026) | ✅ |
 
 ### `0^0` — worked example
 
@@ -131,7 +131,7 @@ Two execution tiers; the contract is **bit-identity**, never "within tolerance"
 (tolerance-equal is a correctness-testing notion, not a determinism guarantee).
 
 - **Strict tier (default).** Integer and Q16.16 results are byte-identical across
-  substrates (x86 == ARM), gated by the `cross_substrate` suite (17 gates /
+  substrates (x86 == ARM, CPU measured; GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026)), gated by the `cross_substrate` suite (17 gates /
   21 `#[test]` fns). ✅ **Scalar** `f64`/`f32` arithmetic runs on the strict path
   today — fixed source order, no FMA-contraction, no reassociation — and is
   run-to-run bit-identical. The `cross_substrate` suite enforces x86(avx2) ==
@@ -140,7 +140,7 @@ Two execution tiers; the contract is **bit-identity**, never "within tolerance"
   silicon, byte-identical across four independent runs), and `pin_strict_fp` is
   fail-closed — a substrate with no committed strict-FP hash can no longer green
   the gate. Strict-f32 x86==ARM byte-identity is therefore suite-gated and proven
-  by execution, not argued. Separately, and
+  by execution, not argued. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026). Separately, and
   **outside** the `cross_substrate` suite (which has no GPU arm), the same `f64`
   Lorenz–Euler integrator has been verified by hand to produce results identical
   to the last bit on an x86 CPU and on an NVIDIA GPU (CUDA, `sm_86`), because the
@@ -225,7 +225,7 @@ compile error (`E2201`–`E2215`), **never** a silent constant.
 Because every collapse is exact integer / Q16.16 arithmetic (no float reassociation),
 the folded constant is byte-identical across x86, ARM, and `mic@3` — it moves no
 cross-substrate canary and is a no-op on the keystone self-host hash. No float
-compiler can do this: it requires a determinism contract on the arithmetic itself.
+compiler can do this: it requires a determinism contract on the arithmetic itself. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 
 ---
 

@@ -25,7 +25,7 @@
 //! — a fixed structural function of the key bytes, textually pinned in the
 //! source. There is no seed, no search, no RNG, no clock, no hostname, no
 //! `HashMap` iteration, no pointer value and no `-march` dependence anywhere in
-//! it, so the same source selects the same statement parser on x86 and on ARM.
+//! it, so the same source selects the same statement parser on x86 and on ARM. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, <https://star.ga/research/naes-t1>, as read on 1 December 2026).
 //! `recognizer_selection_is_a_pure_function_of_the_key_set` asserts the
 //! observable consequence: repeated parses of the same source, and parses of the
 //! same statements in permuted textual order, produce the identical AST debug

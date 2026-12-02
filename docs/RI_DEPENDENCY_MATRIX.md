@@ -27,7 +27,7 @@ tracing + byte-diff + run-parity.
 | 12 | AGGREGATE_ENUM_COVERAGE | **PARTIAL** | native backend | aggregate ABI is intrinsic-call-shaped; array WRITE + enum values unported; whole-array binop over-admission closed (`binop.array_operand`) | fixed-array READ native OK; whole-array binary operators refused (element reads unaffected); struct/enum → FAIL-CLOSED (see row-12 measured map) | RI-F: native trait/enum-payload dispatch |
 | 13 | REGALLOC | **PARTIAL** | native emitter | production-grade allocation | DTK (Deterministic Top-K) first slice landed (#254) | RI-C-REGALLOC: production allocator |
 | 14 | STDLIB_LINKING | **PARTIAL** | native backend | std-blob linked via self-host image, not general std resolution; 19 of 42 `std/*.mind` resolve on NEITHER path | `stdlib_manifest_lint.py` (membership now a checked contract, both directions); scalar builds link the seeded std blob | RI-E stdlib native link |
-| 15 | CROSS_MACHINE_DETERMINISM | **PASS** | the wedge | — | `cross_substrate_identity` (avx2==neon canaries) + native build byte-identical across runs | done |
+| 15 | CROSS_MACHINE_DETERMINISM | **PASS** | the wedge | — | `cross_substrate_identity` (avx2==neon canaries) + native build byte-identical across runs (CPU measured). GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026) | done |
 
 ## RI-D0 — E2E GATE (LANDED, `main` 82cf8e87)
 

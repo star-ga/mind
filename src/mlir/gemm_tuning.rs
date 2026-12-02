@@ -116,7 +116,7 @@ pub const Q16_NR: usize = 8;
 // saturated inputs, far beyond realistic K). i64 add is associative + commutative
 // ⇒ any tiling / lane order gives the identical int32 result, and the SAME MLIR
 // lowers to `vpmaddwd` (x86 AVX2) or `SDOT`/`SMMLA` (aarch64) producing the same
-// exact int32 sum — cross-substrate bit-identity by construction.
+// exact int32 sum — cross-substrate bit-identity by construction (CPU measured; GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026)).
 
 /// int8 tier row block. Tuned to 1024: a rigorous pinned-core c3 sweep at KC=512/NC=768
 /// found MC is the DOMINANT blocking knob — the old MC=64 re-streamed the packed-B panel

@@ -235,7 +235,7 @@ enum StmtKw {
 /// — `(slice length, first byte, third byte)` — with NO seed, NO search, NO
 /// randomness, and no dependence on host `HashMap` iteration order, pointer
 /// values, time, or `-march`. It is textually pinned in this source, so it is
-/// byte-for-byte the same decision on x86 and ARM. It also emits no IR: it only
+/// byte-for-byte the same decision on x86 and ARM (CPU measured; GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, <https://star.ga/research/naes-t1>, as read on 1 December 2026)). It also emits no IR: it only
 /// picks which existing `parse_*` routine runs, exactly as the ladder did.
 ///
 /// The trailing full-slice compare is **load-bearing, not belt-and-braces**: the

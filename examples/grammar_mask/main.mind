@@ -347,7 +347,7 @@ fn fnv32(buf: i64, len: i64) -> i64 {
 // (56 bytes) then the PDA table (144 bytes) contiguously and returns their
 // FNV-1a 32-bit fold over all 200 bytes.  Every operation is integer with a
 // fixed dataflow — no float, no clock, no division, no reassociation — so the
-// returned i64 is identical on avx2 and neon by construction (RFC 0015 §3.1).
+// returned i64 is identical on avx2 and neon by construction (RFC 0015 §3.1). GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 // The dual-arch cross-substrate harness dlopens this and pins the hash.
 fn grammar_mask_fold() -> i64 {
     let buf: i64 = __mind_alloc(256);

@@ -418,7 +418,7 @@ pub(crate) fn expand_bimap(
     module.items.append(&mut synthesized);
 
     // Deterministic emission: all violations across the module sorted by span
-    // start offset (unique usize — no tie ambiguity), byte-identical x86/ARM.
+    // start offset (unique usize — no tie ambiguity), byte-identical x86/ARM (CPU measured; GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026)).
     diags.sort_by_key(|d| {
         d.span
             .as_ref()
@@ -1280,7 +1280,7 @@ fn make_from_str_phf(name: &str, base: &str, plan: &crate::phf::PhfPlan, span: S
 /// generated body runs a `while lo <= hi` binary search whose midpoint compare
 /// is a lexicographic byte compare through the unshadowable `__mind_load_i8`
 /// intrinsic (no `string_eq`, so #177 stays closed here too). Pure integer
-/// arithmetic over const tables — byte-identical x86/ARM. Miss returns `0 - 1`.
+/// arithmetic over const tables — byte-identical x86/ARM (CPU measured; GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, <https://star.ga/research/naes-t1>, as read on 1 December 2026)). Miss returns `0 - 1`.
 #[cfg(feature = "std-surface")]
 fn make_from_str_binsearch(name: &str, base: &str, pairs: &[(i64, String)], span: Span) -> Node {
     use crate::ast::BinOp::{Add, Div, Eq, Le, Lt, Mul, Sub};

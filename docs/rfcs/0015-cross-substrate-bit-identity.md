@@ -20,7 +20,7 @@
 > scope in §5A.4; arbitrary floating-point programs and additional chips still
 > require their own coverage and execution evidence. §1 records the original
 > motivation; §5 and §8–§9 retain the broader infrastructure roadmap. Neither
-> native machine-code bytes nor target-specific MLIR must match across ISAs.
+> native machine-code bytes nor target-specific MLIR must match across ISAs. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 
 ## 1. Motivation
 

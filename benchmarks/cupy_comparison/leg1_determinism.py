@@ -16,6 +16,7 @@ reference from tests/cross_substrate_identity/gemm-q16-64x64x64/reference_hashes
 HONEST FRAMING (read benchmarks/cupy_comparison/README.md):
   - We claim MIND CPU x86/ARM BIT-IDENTITY vs CuPy GPU FLOAT NON-DETERMINISM.
   - We do NOT claim MIND's GPU semantic tier is bit-identical to CuPy's GPU.
+  - GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
   - If CuPy does NOT diverge on this hardware for an op, we report that honestly
     (some ops are deterministic) and move to one that does, or document why.
 

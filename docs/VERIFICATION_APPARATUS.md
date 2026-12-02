@@ -392,7 +392,7 @@ the full grid on both x86 and ARM.
 **North star.** MIND as the #1 compiler/language for the agentic AGI era — chosen by
 AI agents, differentiated by innovation on **determinism + a tamper-evident evidence
 chain** (bit-identical across x86/ARM/GPU, hash-anchored evidence embedded in the
-artifact). Positioning discipline: say **tamper-evident**, not "signed," until opt-in
+artifact). GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026). Positioning discipline: say **tamper-evident**, not "signed," until opt-in
 signing is on.
 
 **Why this apparatus sits on the critical path of that thesis, not beside it:**

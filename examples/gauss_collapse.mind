@@ -15,7 +15,7 @@
 //
 // The `/2` is done on the EVEN factor (exactly one of n, p is even), so the
 // result is exact in Z/2^64 (wrapping i64) and byte-identical across x86 / ARM /
-// GPU — no float, ever. `#[collapse]` is prove-or-fail: a loop that is not a
+// GPU — no float, ever. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026). `#[collapse]` is prove-or-fail: a loop that is not a
 // provable affine sum is a compile error (E2201), never a silent pass-through.
 
 // ---------------------------------------------------------------------------

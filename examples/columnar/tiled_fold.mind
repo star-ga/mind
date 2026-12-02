@@ -24,7 +24,7 @@
 //      neon — the same property the shipped `emit_tensor_reduce_pinned` fold
 //      relies on (a fully-unrolled fixed L->R `arith.addf` chain, no fastmath).
 //   3. Fold the tile-partials, in document (tile) order, by the SAME fixed
-//      LEFT-TO-RIGHT rule (`partial_acc = partial_acc + tile_sum`).
+//      LEFT-TO-RIGHT rule (`partial_acc = partial_acc + tile_sum`). GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 //
 //   The whole tree shape is a PURE FUNCTION of N (tile boundaries derive from N
 //   only), never of the data, the substrate, or any thread count. It is

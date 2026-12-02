@@ -42,7 +42,7 @@
 // So: an unpredictable, chaotic, boundary-sensitive, order-sensitive histogram —
 // and the grid hash is bit-identical on x86 / ARM / GPU. The falsifier is
 // mechanical: compile, run, compare the hash. A different hash on your hardware
-// is a release-blocking determinism bug, not "GPU rendering variance."
+// is a release-blocking determinism bug, not "GPU rendering variance." GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 //
 // HONEST CAVEATS (stated, not buried):
 //   * The escape test is depth-capped at `maxit`. Points that survive `maxit`

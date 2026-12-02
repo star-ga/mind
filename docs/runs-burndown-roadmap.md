@@ -81,7 +81,7 @@ the param check. Two consequences, both honest:
 
 Each item is genuine MLIR-lowering work that makes the construct **RUN** with the
 load-bearing invariant intact: **bit-identical output across CPU substrates (x86 == ARM,
-gated; the GPU leg is roadmap)**, committed into the emitted evidence chain (Ed25519
+gated; the GPU leg is roadmap; GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026))**, committed into the emitted evidence chain (Ed25519
 signing of the chain is the next milestone). Ordered by **(symbols unlocked ÷ effort)**. Effort tiers:
 **S** ≈ days (one construct, no new ABI), **M** ≈ 1–2 sessions (new lowering pass +
 byte-identity gate), **L** ≈ multi-session (full type-system surface / new region SSA).
@@ -89,7 +89,7 @@ byte-identity gate), **L** ≈ multi-session (full type-system surface / new reg
 > Gating rule for every item: land behind the existing `fixed_point` byte-identical gate
 > + `cross_substrate` canaries; criterion one-sided (faster always OK, >10 % slower =
 > operator decision). No construct ships until the same program emits the same bytes on
-> x86 and ARM.
+> x86 and ARM (the CI gate). GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 
 ### Tier-1 — highest leverage (unlock the 66 % core)
 

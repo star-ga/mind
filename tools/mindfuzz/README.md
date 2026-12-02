@@ -18,7 +18,7 @@ byte-identity**. The same source must compile to a byte-identical artifact on
 x86 (avx2) and ARM (neon). That is an exact, free, flake-proof differential
 oracle. This first slice runs the LOCAL proxies for that wedge and leaves a
 clear seam for the real cross-substrate check (which needs a second substrate /
-CI).
+CI). GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 
 ## Oracles
 

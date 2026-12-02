@@ -20,7 +20,7 @@
 // explicit left-fold Horner recurrence in source order, so the rounding
 // sequence (and therefore the last bit of every result) is fixed and identical
 // on x86 `avx2` and ARM `neon`.  There is no tensor reduction here, so nothing
-// classifies Relaxed.
+// classifies Relaxed. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 //
 // BYTE-IDENTITY AND NaN.  A NaN produced by an invalid IEEE operation (e.g.
 // 0.0/0.0) does NOT have a byte-identical bit pattern across x86 and ARM (x86

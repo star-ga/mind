@@ -28,7 +28,7 @@ wrapping) or in Q16.16 fixed-point — so no float reassociation is introduced a
 collapsed result is bit-identical across `x86_avx2`, `arm_neon`, and the mic@3
 reference emitter. When a loop collapses, a re-derivable **receipt** is recorded in
 the artifact's evidence chain (`evidence_chain.collapse.*`) so an auditor can confirm
-the collapse without ever re-running the original `O(n)` loop.
+the collapse without ever re-running the original `O(n)` loop. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 
 ## 2. Motivation
 

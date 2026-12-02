@@ -35,7 +35,7 @@
 # integer clamp (arith.maxsi/minsi) and the wrapping fold (arith.muli/addi) —
 # none order- or target-sensitive — so both x86 and ARM compute the identical
 # i64 by construction (RFC 0015 §3.1). This is scoped to SCALAR conversion;
-# float REDUCTIONS remain out of scope.
+# float REDUCTIONS remain out of scope. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 
 version = "1"
 name = "scalar-cast-conv-narrow"
