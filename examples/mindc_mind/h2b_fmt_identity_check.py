@@ -189,6 +189,36 @@ SEMANTIC_EDIT_EXCLUSIONS.update(
     {p: "audit 1 Dec 2026: header comment only, not a format edit" for p in _AUDIT_20261201_COMMENT_EDITS}
 )
 
+# Public-text pass of 1 Dec 2026: comment edits only (an outside citation became
+# neutral wording, a determinism line names CPU, GPU, TPU and NPU). Not format
+# edits: the code tokens are unchanged, so there is no layout identity to measure.
+_PUBTEXT_20261201_COMMENT_EDITS = [
+    "examples/anthropobrot.mind",
+    "examples/collatz.mind",
+    "examples/columnar/tiled_fold.mind",
+    "examples/cos_dottie.mind",
+    "examples/distribution-crossisa/distribution_interp_f64.mind",
+    "examples/galperin_pi.mind",
+    "examples/gauss_collapse.mind",
+    "examples/grammar_mask/main.mind",
+    "examples/mandelbrot.mind",
+    "examples/mandelbrot_strict.mind",
+    "examples/quant/american_binomial/main.mind",
+    "examples/quant/barrier_analytic/main.mind",
+    "examples/quant/black_scholes/main.mind",
+    "examples/quant/bond_curve/main.mind",
+    "examples/quant/crr_binomial/main.mind",
+    "examples/quant/greeks_higher_order/main.mind",
+    "examples/quant/implied_vol/main.mind",
+    "examples/quant/implied_vol_surface/main.mind",
+    "examples/quant/monte_carlo_gbm/main.mind",
+    "examples/quant/portfolio_risk/main.mind",
+    "examples/remizov_solver.mind",
+]
+SEMANTIC_EDIT_EXCLUSIONS.update(
+    {p: "public-text pass 1 Dec 2026: comment text only, not a format edit" for p in _PUBTEXT_20261201_COMMENT_EDITS}
+)
+
 
 def mindc() -> str:
     bin_path = os.environ.get("MINDC_BIN") or os.environ.get("MINDC")

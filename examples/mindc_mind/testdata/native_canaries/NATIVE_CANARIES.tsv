@@ -12,7 +12,7 @@ dot-f32-v-4093	refused	tests/cross_substrate_identity.rs#SRC	dotf32	dot-f32-v-40
 dot-i16-4096	refused	tests/cross_substrate_identity.rs#SRC	doti16	dot-i16-4096.main.mind	lane.call.unknown	-	-
 dot-l1-q16	refused	tests/cross_substrate_identity.rs#SRC	dotl1q	dot-l1-q16.main.mind	lane.call.unknown	-	-
 dot-l2-q16	refused	tests/cross_substrate_identity.rs#SRC	dotq	dot-l2-q16.main.mind	lane.call.unknown	-	-
-galperin-pi	gated	examples/galperin_pi.mind	*	galperin-pi.main.mind	-	48a493677cf844b1cfa816c384b241b4693d67b122365522c75be30c8cb459c6	225ce53c7ccdcdc837124066c7e13e17a1d5d1e029217313436bddd3f8e01ac4
+galperin-pi	gated	examples/galperin_pi.mind	*	galperin-pi.main.mind	-	53bc8042e2fefb585e49e13e16f51174135e5c183d9f16d9e6ed39e8c70eff18	225ce53c7ccdcdc837124066c7e13e17a1d5d1e029217313436bddd3f8e01ac4
 gemm-i8-64x64x64	refused	tests/cross_substrate_identity.rs#SRC	gemmi8	gemm-i8-64x64x64.main.mind	lane.call.unknown	-	-
 gemm-i8-mt-64x64x64	refused	tests/cross_substrate_identity.rs#SRC	gemmi8mt	gemm-i8-mt-64x64x64.main.mind	lane.call.unknown	-	-
 gemm-i8-vnni-64x64x64	refused	tests/cross_substrate_identity.rs#SRC	gemmi8	gemm-i8-64x64x64.main.mind	lane.call.unknown	-	-
@@ -20,7 +20,7 @@ gemm-q16-64x64x64	refused	tests/cross_substrate_identity.rs#SRC	gemmq_row,gemmq	
 gemm-q16-fused-64x64x64	refused	tests/cross_substrate_identity.rs#SRC	gemmqmm	gemm-q16-fused-64x64x64.main.mind	lane.call.unknown	-	-
 gemv-i16-256x256	refused	tests/cross_substrate_identity.rs#SRC	mmi16	gemv-i16-256x256.main.mind	lane.call.unknown	-	-
 gemv-q16-256x256	refused	tests/cross_substrate_identity.rs#SRC	mmq	gemv-q16-256x256.main.mind	lane.call.unknown	-	-
-grammar-mask	gated	examples/grammar_mask/main.mind	*	grammar-mask.main.mind	-	35e07e039fa0bbc5eb506fb6d56307bc5f09a967cb027578e2a79bfd0a786c30	225ce53c7ccdcdc837124066c7e13e17a1d5d1e029217313436bddd3f8e01ac4
+grammar-mask	gated	examples/grammar_mask/main.mind	*	grammar-mask.main.mind	-	b455fb6e64e9049f4dce7268dd20869d4367f490225a9df95f52c004d52f8876	225ce53c7ccdcdc837124066c7e13e17a1d5d1e029217313436bddd3f8e01ac4
 json-canon-kat	refused	tests/common/json_canon_kat.rs#DRIVER_SRC	*	json-canon-kat.main.mind	error[backend-native]: `p.mind` imports `std.json_canon`, which ships with mindc	-	-
 lorenz-q16	gated	examples/lorenz_q16.mind	*	lorenz-q16.main.mind	-	60e6511f660702e630c49c79c364b501b02a48d2ce8cab8e9bc7dbdb7e27011a	225ce53c7ccdcdc837124066c7e13e17a1d5d1e029217313436bddd3f8e01ac4
 matmul-f32-v-64x64	refused	tests/cross_substrate_identity.rs#SRC	mmf32	matmul-f32-v-64x64.main.mind	lane.call.unknown	-	-
