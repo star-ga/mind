@@ -175,6 +175,20 @@ SEMANTIC_EDIT_EXCLUSIONS = {
     ),
 }
 
+# Audit of 1 Dec 2026 (dce53b07): header comments only; an outside source
+# reference became neutral wording. Not a format edit: no layout identity.
+_AUDIT_20261201_COMMENT_EDITS = [
+    "tools/mindfuzz/seeds/scalar_arith.mind",
+    "tools/mindfuzz/seeds/scalar_accum.mind",
+] + [
+    f"tests/mindfuzz_cross_substrate/staged/scalar_{k}_step00{i}.mind"
+    for k in ("arith", "accum")
+    for i in range(7)
+]
+SEMANTIC_EDIT_EXCLUSIONS.update(
+    {p: "audit 1 Dec 2026: header comment only, not a format edit" for p in _AUDIT_20261201_COMMENT_EDITS}
+)
+
 
 def mindc() -> str:
     bin_path = os.environ.get("MINDC_BIN") or os.environ.get("MINDC")
