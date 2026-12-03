@@ -2558,6 +2558,11 @@ the design decisions taken and the hazards each must not fall into:
 *"signed (opt-in)"* for the capability. Do **not** claim STARGA releases are signed.
 Order A → B → C; B blocks C's finalize gate.
 
+
+### Phase 19.1 — PQC migration regression and operational qualification delta (2026-12-03)
+
+Status: BACKLOG / NOT_RUN — actionable extension of Phase 19.1 and signed-only execution policy, not a new crypto implementation. Recent industry PQC migration guidance reinforces existing standards-based work; no demonstrated practical break of standardized lattice or hash primitives is asserted. Prioritize existing operational custody, independent release replay and signed manifests subject to explicit operator ceremony/release gates. Audit exact production ML-DSA-87 AND SLH-DSA-SHAKE-256s scheme, trusted keys/epochs, canonical provenance binding and fail-closed production consumer verification. Test missing/wrong leg, swapped public keys, scheme substitution including single-leg ML-DSA-65, retired Ed25519/hybrid tags, unknown or revoked trust anchors, malformed signatures, replay/context mismatch and unsigned downgrade. Preserve historical inspection without promotion. Measure verification costs and artifact sizes using existing tests and independent standardized vectors. Maintain existing SHA-256 identity and unsigned artifact bytes; evaluate explicitly versioned SHA-384/512 or SHA3 digest profiles only on a documented assurance requirement with RFC and migration review. No silent digest changes, bespoke cryptography, new dependencies without review, key ceremony, release or deployment authorization. Local CLI: inspect current implementation and tests, implement/reuse, execute, debug, independently verify and commit eligible owned tasks in dependency order; NOT_RUN is pending execution, not a blocker. Record precise blockers and continue independent eligible work.
+
 ## Phase 19.2 — Third-party verifier path (determinism an adversary can check)
 
 **Status: gap identified 2026-08-26, not scoped.**
