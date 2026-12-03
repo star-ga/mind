@@ -4457,3 +4457,11 @@ Owned work: Inventory existing integer tensor, PRNG, gather/scatter, mask and re
 Acceptance: Test the scalar reference against the vector forms on CPU (x86-64 AVX2, AArch64 NEON) and against GPU, TPU and NPU: the same SHA-256, and a substrate with no run record is UNVERIFIED. Test scheduling invariance (the phase D gate of RFC 0011: equal output bytes for each tested worker count), batching invariance (the row-class batch invariance entry of 2026-11-26), all-masked/duplicate-index/overflow cases and planted mutations. Update identity coverage. Compare matched Rust/C++/Go/Java kernels where relevant (row N-22). Preserve Core v1 and flags-off byte identity.
 
 Default off; existing technical and release requirements remain in force.
+
+## Hardware-aware dataflow and bounded shape lowering (2026-12-03)
+
+Status: Proposed; implementation and validation pending. Existing technical, native maturity and release gates remain in force.
+
+Extend existing device capability/effect classes and deterministic distributed primitives rather than add a second device IR. Lower matrix and tensor operations using target-declared tile dimensions, dataflow (weight/input/output stationary), layout/stride, memory-bank capacity, DMA dependencies, accumulation precision and supported operations. Compare bounded candidate plans using canonical cost units and stable tie-breaking; distinguish exact static specialization, guarded dynamic shapes and masked buckets. Define canonical codegen identity over semantic IR, toolchain/pass/backend versions, target ABI/capability digest, shape guards, numeric profile, optimization flags and baked constants; persistent artifact storage remains outside compiler. Native path preferred; optional MLIR interchange, no mandatory vendor dependency. Preserve frozen Core v1 and existing RFC gates.
+
+Acceptance: independent scalar reference and exact or declared-tolerance comparisons, zero/one/tile-edge/prime dimensions, irregular strides, padding masks, overflow and unsupported target refusal; prove fixed accumulation order or exact bounded widened arithmetic for strict profiles. Measure compile time, code size, variant count, traffic and useful utilization against existing lowering. Cache-key mutation tests; unrun substrates remain UNVERIFIED.
