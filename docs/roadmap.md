@@ -4508,3 +4508,13 @@ Extend the existing RISC-V minimal-backend and MOC-13/native independence work; 
 - [ ] Gate: scalar/interpreter/native/LLVM differential tests across VLENs, odd tails, masks, aliasing, ABI and negative cases; reproducible target-specific artifacts and identical admitted results where promised; emulator first, then real hardware. Bench against optimized LLVM/Clang and Rust under matched flags/semantics, report throughput, latency, code size and regressions. No universal speedup claim.
 
 Technical references: https://llvm.org/docs/RISCV/RISCVVectorExtension.html and https://docs.riscv.org/reference/isa/unpriv/v-st-ext.html .
+
+
+## SHA-512 qualification and hash agility (2026-12-04)
+
+Status: BACKLOG / NOT_RUN. Extend Phase 19.1 and existing cryptographic library, not a new implementation or a claim that full SHA-256 is broken. Pure MIND only for new implementation, tests and tooling; compiler gaps are prerequisites. Existing security and release gates prevail.
+
+- [ ] Qualify existing std/sha512.mind (full 80-round FIPS 180-4 SHA-512, 64-byte digest; separate SHA-384) on native and supported backends: NIST known-answer vectors, independent reference parity, empty/multi-block inputs, 111/112/127/128-byte padding boundaries, large length accounting, high-bit words, wrapping and logical shifts, malformed lengths/buffers, streaming equivalence if supported. Add streaming API only if absent and needed.
+- [ ] Own versioned algorithm identifiers and canonical digest-width rules through the existing evidence profile registry and RFC process. New profiles may prefer full SHA-512 after qualification; retain SHA-256 for existing standardized protocols and historical identities. No silent truncation, substitution, ambiguous encoding or fallback; distinguish SHA-512/256, SHA-384 and full SHA-512.
+- [ ] Gate: cross-backend determinism, independent review, downgrade/algorithm-confusion negatives, performance and memory on supported hardware; preserve existing signatures, PQC schemes, trace_hash and canonical wire contracts until separately versioned migration is approved. Monitor SHA-2 cryptanalysis; SHA-512 is not an independent hash family or a substitute for password KDFs.
+- [ ] Reference: https://csrc.nist.gov/pubs/fips/180-4/upd1/final . No spending, deployment or production migration authorized.
