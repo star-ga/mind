@@ -4499,7 +4499,9 @@ Acceptance: Pure MIND public/synthetic examples, independent reference observati
 
 ## Native RISC-V RV64/RVV qualification (2026-12-04)
 
-Status: BACKLOG / NOT_RUN. Extend existing work; existing priority, compiler-first and independent release gates prevail. All new implementation, tests and tooling in Pure MIND; missing primitives are explicit prerequisites. LLVM is a reference/optional existing path. No spending, training, deployment or hardware procurement authorized.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
+
+Extend existing work; existing priority, compiler-first and independent release gates prevail. All new implementation, tests and tooling in Pure MIND; missing primitives are explicit prerequisites. LLVM is a reference/optional existing path. No spending, training, deployment or hardware procurement authorized.
 
 Extend the existing RISC-V minimal-backend and MOC-13/native independence work; do not create a parallel compiler. 
 - [ ] Inventory existing RVV lowering and canonical IR support; qualify RV64 scalar ELF/ABI, relocations, calls, stack, atomics and native linker/runtime interfaces before RVV. Preserve the existing MLIR/LLVM lane as optional reference, not a native dependency.
@@ -4507,17 +4509,18 @@ Extend the existing RISC-V minimal-backend and MOC-13/native independence work; 
 - [ ] Qualify widening int8/int16 accumulation, wrapping/saturation/overflow semantics and independent strict FP16/BF16/FP32/FP64 profiles (rounding, NaNs, signed zero, FMA and reduction order); never infer float byte identity from integer parity. Feature-gate draft matrix/dot extensions until ratified or explicitly isolated as research.
 - [ ] Gate: scalar/interpreter/native/LLVM differential tests across VLENs, odd tails, masks, aliasing, ABI and negative cases; reproducible target-specific artifacts and identical admitted results where promised; emulator first, then real hardware. Bench against optimized LLVM/Clang and Rust under matched flags/semantics, report throughput, latency, code size and regressions. No universal speedup claim.
 
-Technical references: https://llvm.org/docs/RISCV/RISCVVectorExtension.html and https://docs.riscv.org/reference/isa/unpriv/v-st-ext.html .
 
 
 ## SHA-512 qualification and hash agility (2026-12-04)
 
-Status: BACKLOG / NOT_RUN. Extend Phase 19.1 and existing cryptographic library, not a new implementation or a claim that full SHA-256 is broken. Pure MIND only for new implementation, tests and tooling; compiler gaps are prerequisites. Existing security and release gates prevail.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
+
+Extend Phase 19.1 and existing cryptographic library, not a new implementation or a claim that full SHA-256 is broken. Pure MIND only for new implementation, tests and tooling; compiler gaps are prerequisites. Existing security and release gates prevail.
 
 - [ ] Qualify existing std/sha512.mind (full 80-round FIPS 180-4 SHA-512, 64-byte digest; separate SHA-384) on native and supported backends: NIST known-answer vectors, independent reference parity, empty/multi-block inputs, 111/112/127/128-byte padding boundaries, large length accounting, high-bit words, wrapping and logical shifts, malformed lengths/buffers, streaming equivalence if supported. Add streaming API only if absent and needed.
 - [ ] Own versioned algorithm identifiers and canonical digest-width rules through the existing evidence profile registry and RFC process. New profiles may prefer full SHA-512 after qualification; retain SHA-256 for existing standardized protocols and historical identities. No silent truncation, substitution, ambiguous encoding or fallback; distinguish SHA-512/256, SHA-384 and full SHA-512.
 - [ ] Gate: cross-backend determinism, independent review, downgrade/algorithm-confusion negatives, performance and memory on supported hardware; preserve existing signatures, PQC schemes, trace_hash and canonical wire contracts until separately versioned migration is approved. Monitor SHA-2 cryptanalysis; SHA-512 is not an independent hash family or a substitute for password KDFs.
-- [ ] Reference: https://csrc.nist.gov/pubs/fips/180-4/upd1/final . No spending, deployment or production migration authorized.
+- [ ] No spending, deployment or production migration authorized.
 
 ### Algorithm identifiers and SHA3-512 (2026-12-05)
 
@@ -4529,7 +4532,9 @@ Acceptance: Known-answer vectors give the same SHA-256 of the result record on C
 
 ## Pure-MIND native UI and deterministic rendering (2026-12-04)
 
-Status: BACKLOG / NOT_RUN. PNUI-1: Own shared Pure-MIND std rendering and UI primitives: typed display lists, fixed-point geometry, clipping, alpha/color, layout, glyph shaping/fallback, dirty tiles, bounded arenas/framebuffers, event invalidation, virtualized lists/tables and deterministic parallel raster kernels. Reuse existing numeric, memory and std/par facilities; inventory native ABI and SIMD gaps before implementation. Qualify headless scalar first, then supported accelerated targets. No duplicate product renderer. Gate exact pixel and scene digests, malformed geometry, overflow, allocation and tile ordering; separate visual tolerance profiles. Measure matched startup, RSS, allocations, dirty/full frame and input latency.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
+
+Own shared Pure-MIND std rendering and UI primitives: typed display lists, fixed-point geometry, clipping, alpha/color, layout, glyph shaping/fallback, dirty tiles, bounded arenas/framebuffers, event invalidation, virtualized lists/tables and deterministic parallel raster kernels. Reuse existing numeric, memory and std/par facilities; inventory native ABI and SIMD gaps before implementation. Qualify headless scalar first, then supported accelerated targets. No duplicate product renderer. Gate exact pixel and scene digests, malformed geometry, overflow, allocation and tile ordering; separate visual tolerance profiles. Measure matched startup, RSS, allocations, dirty/full frame and input latency.
 
 All new implementation, tests, verification and tooling, adapters and shims exclusively Pure MIND; missing native/compiler capabilities are prerequisites. Exact profiles require identical SHA-256 on CPU, GPU, TPU and NPU where applicable; unrun/unsupported targets UNVERIFIED. Existing priorities, owner, security and release gates prevail. No spending or deployment authorized.
 
@@ -4545,16 +4550,18 @@ Acceptance: malformed and unknown operations, resource overflow and unauthorized
 
 ## Exact polynomial and certified interval workload review (2026-12-05)
 
-Status: PROPOSED / NOT_RUN — owner-review intake. Public references: https://hexagonmath.org/2612.00486v1, https://hexagonmath.org/2612.00498v1, https://hexagonmath.org/2612.00439v1. Verify source, rights and exact scope; no external theorem claim admitted.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
 
-Generic public engineering only: extend existing exact arithmetic and certified numerical workload review, not a new compiler subsystem. Inventory CRX-30 arbitrary precision, canonical rationals, sparse polynomial operations, checked integer arithmetic, exact comparisons, allocation bounds and deterministic reduction before requesting new primitives for subresultants, rational interval subdivision, exact matrix congruence and certificate replay. Domain algorithms and theorem admission remain outside compiler. Add minimal public fixtures only for demonstrated compiler or stdlib gaps; charge coefficient bit growth, refusal and supported-backend parity. No private research or CLI details.
+Generic public engineering only: extend existing exact arithmetic and certified numerical workload review, not a new compiler subsystem. Inventory arbitrary precision, canonical rationals, sparse polynomial operations, checked integer arithmetic, exact comparisons, allocation bounds and deterministic reduction before requesting new primitives for subresultants, rational interval subdivision, exact matrix congruence and certificate replay. Domain algorithms and theorem admission remain outside compiler. Add minimal public fixtures only for demonstrated compiler or stdlib gaps; charge coefficient bit growth, refusal and supported-backend parity. No private research or CLI details.
 
 Review actual interfaces, record ADOPT / MERGE / DEFER / REJECT with evidence, rationale and concrete prerequisites; preserve current priorities and compiler-first, owner, security and release gates. Only eligible authorized native work Pure MIND. Independently test/debug/verify before promotion. Documentation only; no expenditure, deployment, training or publication authorized.
 
 
 ## Algebra-aware transformation legality research (2026-12-05)
 
-Status: PROPOSED / NOT_RUN — owner-review intake. Public research: https://arxiv.org/abs/2512.05421v3 (Aliaga-Rojas, Landero-Sepulveda, Inostroza-Ponta); verify exact revision, assumptions, rights and proof scope before reuse. No external theorem automatically admitted.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
+
+No external theorem automatically admitted.
 
 Generic public compiler scope only. Inventory current strict evaluation order, effect/trap ordering, numeric profiles and optimization equivalence gates. Explore checked operation-law contracts indexed by exact operation, type, representation, domain, bounds, rounding, overflow, effects and preconditions; UNKNOWN is not permission. Reassociation requires actual associativity or a certified local operand-domain proof, permutation requires appropriate commutativity and order/effect safety, distributive expansion and inverse/cancellation rewrites each need separate obligations. Preserve original tree for nonassociative operations; parallelize independent work without changing semantic fold; do not infer whole-tree safety from a single triple or ideal real law. Certificates or trusted verified builtin laws only; user annotations alone cannot authorize rewrites. Reuse existing IR/pass/evidence contracts and RFC gates; no separate compiler or algebra library. Positive examples exact bounded associative reductions; mutants three-sign cancellation, saturating/rounded arithmetic, noncommutative products, effect/trap reorder and invalid preconditions. Verify exact source/optimized parity on each admitted backend; unsupported paths refuse or retain original code.
 
@@ -4562,8 +4569,9 @@ Review actual HEAD and interfaces; record ADOPT / MERGE / DEFER / REJECT with ra
 
 ## MVEG — MIND Verified Engineering Gate (2026-12-05)
 
-Status: BACKLOG / NOT_RUN. Merge with existing verification and characterization work, not a new framework. Independent acceptance authority and frozen behavioral obligations; candidate agents cannot silently weaken tests, thresholds, exclusions or gate policy. All eligible new implementation/tests/tooling Pure MIND.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
+
+Merge with existing verification and characterization work, not a new framework. Independent acceptance authority and frozen behavioral obligations; candidate agents cannot silently weaken tests, thresholds, exclusions or gate policy. All eligible new implementation/tests/tooling Pure MIND.
 
 Native compiler-quality analysis: versioned canonical CFG cyclomatic complexity with defined short circuit, match, loops, exceptional paths and generated/lowered code; source mapping and executable coverage denominators, line/branch separately. Exact rational CRAP=C²(1−V)³+C using checked arithmetic; missing denominator/instrumentation N/A or BLOCKED. Pilot strict <10 on new/changed ordinary functions, not global release policy. Expose deterministic bounded typed AST/IR mutation and stable mutation IDs, validate well-formedness and independent differential/metamorphic oracles across qualified targets. Distinguish uncompilable from behavioral kills. Preserve compiler-first semantics, no duplicate test runner; critical compiler/unsafe changes retain independent review.
 
-Worker: inspect HEAD, reconcile current owners and contracts, record ADOPT/MERGE/DEFER/REJECT, exact blocker/owner/unblock condition; implement eligible authorized work, compile/test/debug/independently verify and commit. Existing compiler-first, security, proof and release gates prevail. No new spend, training, deployment, publication or public CLI instructions authorized.
