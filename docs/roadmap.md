@@ -4598,3 +4598,12 @@ Status: BACKLOG / NOT_RUN. Sources: https://doi.org/10.1126/science.aek6411 ; ht
 Generic complex/wave operators, time-ordered modulation schedules and explicit numerical semantics only where existing compiler primitives insufficient. Inventory CRX and DRFC work first; no second backend or physics-specific standard library. Preserve order/rounding and reject illegal reassociation. Qualify bounded digital reference before any analog lowering.
 
 Worker: inspect HEAD, reconcile contracts, record ADOPT/MERGE/DEFER/REJECT with evidence and prerequisites; freeze bounded fixtures, independently verify eligible authorized work, test/debug and commit. Record exact blockers and continue eligible independent work. Existing priorities and compiler, proof, security and release gates prevail. No training, spend, procurement, physical experiment, deployment or publication authorized.
+
+
+## Exact polynomial and certified interval workload review (2026-12-05)
+
+Status: PROPOSED / NOT_RUN — owner-review intake. Public references: https://hexagonmath.org/2612.00486v1, https://hexagonmath.org/2612.00498v1, https://hexagonmath.org/2612.00439v1. Verify source, rights and exact scope; no external theorem claim admitted.
+
+Generic public engineering only: extend existing exact arithmetic and certified numerical workload review, not a new compiler subsystem. Inventory CRX-30 arbitrary precision, canonical rationals, sparse polynomial operations, checked integer arithmetic, exact comparisons, allocation bounds and deterministic reduction before requesting new primitives for subresultants, rational interval subdivision, exact matrix congruence and certificate replay. Domain algorithms and theorem admission remain outside compiler. Add minimal public fixtures only for demonstrated compiler or stdlib gaps; charge coefficient bit growth, refusal and supported-backend parity. No private research or CLI details.
+
+Review actual interfaces, record ADOPT / MERGE / DEFER / REJECT with evidence, rationale and concrete prerequisites; preserve current priorities and compiler-first, owner, security and release gates. Only eligible authorized native work Pure MIND. Independently test/debug/verify before promotion. Documentation only; no expenditure, deployment, training or publication authorized.
