@@ -4540,3 +4540,12 @@ Status: PROPOSED / NOT_RUN — owner-review intake. Public reference: https://ww
 Generic public engineering intake: review existing checked integer, rational, sparse matrix and polynomial facilities against bounded chain-complex and integer normal-form workloads. Identify demonstrable compiler or standard-library gaps only; do not create a topology engine in the compiler. Require exact coefficient semantics, overflow handling, deterministic reduction/order, allocation bounds, positive and negative tests and target-specific qualification. Mathematical theorem authority stays with independent domain checkers.
 
 Worker: inspect HEAD, identify concrete gap, record ADOPT / MERGE / DEFER / REJECT with evidence, owner, prerequisites and rationale. Existing priorities, compiler-first, security, release and budget gates prevail. Implement only eligible authorized Pure-MIND work; independently test/debug/verify and commit. NOT_RUN alone is not a blocker. Documentation only; no training, spending, deployment or publication authorized.
+
+
+## Machine-native program synthesis and verified evolution (2026-12-05)
+
+Status: proposed / NOT_RUN. Research intake; no implementation or release claim.
+
+Own canonical MIC typed construction interface and incremental validation: grammar-constrained operation synthesis, typed operands/effects, canonical encoding and readable semantic diff/disassembly. Preserve source path and MAP contracts. Build a bounded integer/control-flow prototype; fuzz malformed/unknown ops, resource overflow and unauthorized effects; compare exact source-vs-IR bytes/semantics and native/reference execution. Minimize failures into candidate refinement/state constraints or runtime guards; reject regressions and false rejections; frozen core changes via RFC only. Fused kernel/intrinsic candidates require equivalence/bounded-error proof, ABI/version review and target qualification. Never execute unchecked generated machine bytes. Explicitly track float/tensor/stdlib/GPU and platform blockers; no cross-target claim absent evidence.
+
+Worker: inspect HEAD, reconcile existing work, record ADOPT / MERGE / DEFER / REJECT with rationale and prerequisites; preserve active priorities and existing approval gates. Eligible native work Pure MIND; independently verify before promotion. No training, spend, deployment or publication authorized.
