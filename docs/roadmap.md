@@ -4417,7 +4417,7 @@ Status: Proposed; implementation and validation pending. Existing gates and prio
 
 Status: Proposed; implementation and validation pending. Documentation only; no implementation, training or deployment is scheduled. Existing priorities are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction). Not part of 0.10.5.
 
-Owned work: generic numerical primitives only, written in MIND in the standard library. Candidates: PCA/SVD, centered and scaled rectangular Procrustes, deterministic low-rank projection and composition. None of these is in the tree today. Each one needs stable tie and sign rules, overflow tests and reference tests on CPU, GPU, TPU and NPU. No application model logic.
+Owned work: generic numerical primitives only, written in MIND in the standard library. Candidates: PCA/SVD, centered and scaled rectangular Procrustes, deterministic low-rank projection and composition, Cholesky factorization with triangular solves and log-determinant. None of these is in the tree today. Each one needs stable tie and sign rules, overflow tests and reference tests on CPU, GPU, TPU and NPU. No application model logic.
 
 Acceptance: pinned versions and fixtures, independent held-out controls, paired quality/cost/latency results and negative cases, no promotion without existing independent gates; record unsupported and blocked cases explicitly.
 
@@ -4519,6 +4519,14 @@ Status: BACKLOG / NOT_RUN. Extend Phase 19.1 and existing cryptographic library,
 - [ ] Gate: cross-backend determinism, independent review, downgrade/algorithm-confusion negatives, performance and memory on supported hardware; preserve existing signatures, PQC schemes, trace_hash and canonical wire contracts until separately versioned migration is approved. Monitor SHA-2 cryptanalysis; SHA-512 is not an independent hash family or a substitute for password KDFs.
 - [ ] Reference: https://csrc.nist.gov/pubs/fips/180-4/upd1/final . No spending, deployment or production migration authorized.
 
+### Algorithm identifiers and SHA3-512 (2026-12-05)
+
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
+
+Owned work: This entry extends the entry "SHA-512 qualification and hash agility (2026-12-04)". Qualify SHA3-512 as a second hash family beside SHA-512, on the existing Keccak module. SHA-256 stays where a protocol requires it. Inventory the existing ML-KEM-768 module and the dual-signature implementation before any extension. Define typed algorithm and parameter identifiers, canonical domain-separated bytes, an entropy effect for secret generation, and opaque key handles. Audit constant-time lowering and zeroization. No new scheme and no second identifier table.
+
+Acceptance: Known-answer vectors give the same SHA-256 of the result record on CPU, GPU, TPU and NPU; a substrate with no run record is UNVERIFIED. Public verification is deterministic. Secret generation is never deterministic. An unknown or retired identifier is refused. All new implementation, tests and tooling are exclusively Pure MIND. Existing compiler-first, RFC, conformance and release gates prevail.
+
 ## Pure-MIND native UI and deterministic rendering (2026-12-04)
 
 Status: BACKLOG / NOT_RUN. PNUI-1: Own shared Pure-MIND std rendering and UI primitives: typed display lists, fixed-point geometry, clipping, alpha/color, layout, glyph shaping/fallback, dirty tiles, bounded arenas/framebuffers, event invalidation, virtualized lists/tables and deterministic parallel raster kernels. Reuse existing numeric, memory and std/par facilities; inventory native ABI and SIMD gaps before implementation. Qualify headless scalar first, then supported accelerated targets. No duplicate product renderer. Gate exact pixel and scene digests, malformed geometry, overflow, allocation and tile ordering; separate visual tolerance profiles. Measure matched startup, RSS, allocations, dirty/full frame and input latency.
@@ -4526,78 +4534,13 @@ Status: BACKLOG / NOT_RUN. PNUI-1: Own shared Pure-MIND std rendering and UI pri
 All new implementation, tests, verification and tooling, adapters and shims exclusively Pure MIND; missing native/compiler capabilities are prerequisites. Exact profiles require identical SHA-256 on CPU, GPU, TPU and NPU where applicable; unrun/unsupported targets UNVERIFIED. Existing priorities, owner, security and release gates prevail. No spending or deployment authorized.
 
 
-## Cryptographic agility and evidence continuity (2026-12-05)
+## Typed construction of canonical IR for program generators (2026-12-05)
 
-Status: BACKLOG / NOT_RUN. Extend existing PQC, hash agility and security work; all new implementation and tests Pure MIND. Existing security review and release gates prevail. No production migration authorized.
+Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
 
-Own the shared native primitive/registry delta: qualify SHA3-512 as a distinct hash family alongside SHA-512, retain protocol-mandated SHA-256, inventory existing ML-KEM and approved dual-signature implementation before extending. Define typed algorithm/parameter identifiers, canonical domain-separated bytes, secure entropy effects and opaque key handles. Audit constant-time lowering, zeroization and cross-substrate known-answer vectors; public verification must be deterministic without deterministic secret generation. No new scheme or second registry.
+Owned work: This entry extends the entries "Structured / grammar-constrained decoding (guided generation)" and GP-02 above. It adds no second path. A typed construction interface for canonical mic@3 with incremental validation: typed operands and effects, canonical encoding, a readable disassembly and a semantic diff. The source path and the MAP contracts do not change. First step: a bounded prototype for integer and control-flow operations. A change of the frozen core goes through an RFC. Generated machine bytes that are not checked never run.
 
-
-## Exact algebra and topology primitives review (2026-12-05)
-
-Status: PROPOSED / NOT_RUN — owner-review intake. Public reference: https://www.alphaxiv.org/pdf/2612.exotic-four-spheres-khovanov-homology; verify revision, rights, claims and exact scope before use. External theorem claims not admitted.
-
-Generic public engineering intake: review existing checked integer, rational, sparse matrix and polynomial facilities against bounded chain-complex and integer normal-form workloads. Identify demonstrable compiler or standard-library gaps only; do not create a topology engine in the compiler. Require exact coefficient semantics, overflow handling, deterministic reduction/order, allocation bounds, positive and negative tests and target-specific qualification. Mathematical theorem authority stays with independent domain checkers.
-
-Worker: inspect HEAD, identify concrete gap, record ADOPT / MERGE / DEFER / REJECT with evidence, owner, prerequisites and rationale. Existing priorities, compiler-first, security, release and budget gates prevail. Implement only eligible authorized Pure-MIND work; independently test/debug/verify and commit. NOT_RUN alone is not a blocker. Documentation only; no training, spending, deployment or publication authorized.
-
-
-## Machine-native program synthesis and verified evolution (2026-12-05)
-
-Status: proposed / NOT_RUN. Research intake; no implementation or release claim.
-
-Own canonical MIC typed construction interface and incremental validation: grammar-constrained operation synthesis, typed operands/effects, canonical encoding and readable semantic diff/disassembly. Preserve source path and MAP contracts. Build a bounded integer/control-flow prototype; fuzz malformed/unknown ops, resource overflow and unauthorized effects; compare exact source-vs-IR bytes/semantics and native/reference execution. Minimize failures into candidate refinement/state constraints or runtime guards; reject regressions and false rejections; frozen core changes via RFC only. Fused kernel/intrinsic candidates require equivalence/bounded-error proof, ABI/version review and target qualification. Never execute unchecked generated machine bytes. Explicitly track float/tensor/stdlib/GPU and platform blockers; no cross-target claim absent evidence.
-
-Worker: inspect HEAD, reconcile existing work, record ADOPT / MERGE / DEFER / REJECT with rationale and prerequisites; preserve active priorities and existing approval gates. Eligible native work Pure MIND; independently verify before promotion. No training, spend, deployment or publication authorized.
-
-
-## Deterministic epistemic intelligence — EpICL research (2026-12-05)
-
-Status: PROPOSED / NOT_RUN. Reference: https://arxiv.org/abs/2612.04473 ; https://github.com/ElSacho/EpICL . Tabular findings do not establish generalization. Pin source/version and code/data/weight rights separately.
-
-Own generic numerical/compiler gaps only: stable factorization/triangular solves/logdet, distribution primitives and deterministic indexed sampling as demanded by qualified native users. Start bounded CPU fixtures; test invalid PSD, singularity, overflow, precision, finite moments and target parity only where qualified. Preserve compiler-first native float/tensor/stdlib/GPU/platform gates; no probabilistic model inside compiler.
-
-Worker: inspect HEAD, reconcile overlapping contracts, record ADOPT / MERGE / DEFER / REJECT with evidence and prerequisites; preserve existing priorities and compiler/security/release gates. Eligible native work Pure MIND; independently verify, test/debug and commit eligible authorized work only. No new training, spending, deployment or publication authorized.
-
-
-## Adaptive memory routing — Ark research extension (2026-12-05)
-
-Status: BACKLOG / NOT_RUN. Reference: https://arxiv.org/abs/2612.06276 ; https://github.com/goombalab/ark . Pin upstream revision and artifact rights before reuse; reported results are not native results.
-
-Own generic compiler primitives only as concrete native gaps arise: stable ordered sparse gather/scatter/compaction, bounded segmented prefix scans, masked logsumexp/normalization, recurrence and indexed sampling, safe fused lowering. Verify independent dense/stepwise oracle, empty segments, duplicate/tied indices, bounds/overflow, masks and numerical profiles; deterministic target parity only where qualified. Preserve compiler-first native float/tensor/stdlib/GPU/platform blockers and existing interfaces; no model architecture or routing policy in compiler.
-
-Worker: inspect HEAD, reconcile existing work, record ADOPT / MERGE / DEFER / REJECT with evidence and prerequisites; existing priorities and compiler/security/release gates prevail. Eligible native work Pure MIND; independent oracle and test/debug/verification before promotion. NOT_RUN alone is not a blocker for eligible authorized work. No training, spend, deployment or publication authorized.
-
-
-## Governed capability filesystem — MCPFS research extension (2026-12-05)
-
-Status: BACKLOG / NOT_RUN. Reference: https://github.com/openai/mcpfs . Pin revision, license and dependency rights; demonstration results are not native results.
-
-Own generic native primitives only for existing MCP and portable resource projection: bounded byte/path handling, stable ordering, checked JSON/schema support, IPC/socket/stdio/HTTP and generic filesystem/syscall gaps after inventory. Preserve compiler independence and existing native blockers; conformance on malformed/oversize input, partial reads, cancellation, path normalization and unsupported target. User-space before optional native Linux FUSE/VM ABI; no policy or tool routing in compiler, no foreign implementation shims.
-
-Worker: inspect HEAD, reconcile overlap, record ADOPT / MERGE / DEFER / REJECT with evidence, owner and prerequisites; existing compiler, security, release and budget gates prevail. All new implementation, tests, verification, tooling, adapters and shims Pure MIND; independent references only. NOT_RUN alone is not a blocker for eligible authorized work. No training, spend, deployment or publication authorized.
-
-## OMR-2/3/4/6 — generic compiler arithmetic and tensor gaps (2026-12-05)
-
-Status: PROPOSED / NOT_RUN. Public research source: https://github.com/openai/math/tree/231fff3d84657fd4e36282e32c099d048bbe6b68. Source claims only. Inventory CRX-30 and existing exact algebra/tensor lowering, shapes, deterministic profiles and native target support. Supply only concrete generic integer/rational, modular convolution, finite-field and bilinear lowering requirements identified by qualified MIND Math certificates; preserve compiler ownership and no symbolic solver in stdlib. Verify against independent exact oracle, reject overflow, shape/field mismatch and illegal reassociation; compare naive/Strassen/qualified constructive circuits, separate arithmetic counts from wall time and memory. No assumed 9/4 speedup.
-
-Review ADOPT / MERGE / DEFER / REJECT against existing contracts and concrete gaps; all eligible native implementation Pure MIND. Preserve existing priorities, compiler/proof gates, licensing and governance; no new spending, training, release or deployment authorized.
-
-## DRFC — Dendritic Resonance Field Computing (2026-12-05)
-
-Status: BACKLOG / NOT_RUN. Research source: https://doi.org/10.1038/s41467-026-77929-8 ; reference https://github.com/BICLab/Dendritic-Foundation-Model/tree/ff6d6a3feac0eafd3fb26441087c2e7db6724d8f . Audit rights, scope and dependencies; independent Pure-MIND implementation only.
-
-Own generic structured sparse IR and lowering: block-diagonal transition, canonical masks, stable segmented reductions/gather/scatter, halo exchange, active scheduling and explicit rounding/overflow semantics. Inventory existing primitives and CRX requests before proposing gaps; no model-specific standard library or kernel duplication. Compare dense/sparse all-active and degenerate shapes, tie/order/alias controls; prove legal transformations or refuse; no reassociation of nonlinear/rounded recurrence. CPU/ARM/GPU/RISC-V qualification conditional on existing gates.
-
-Worker: inventory HEAD and existing contracts, record ADOPT/MERGE/DEFER/REJECT with evidence and prerequisites; freeze fixtures and independently verify eligible authorized work, test/debug and commit. Existing priorities, compiler, security, architecture and release gates prevail. No training, spend, deployment or publication authorized; no claimed upstream performance transfer.
-
-## TPRC — Time-modulated photonic resonance computing (2026-12-05)
-
-Status: BACKLOG / NOT_RUN. Sources: https://doi.org/10.1126/science.aek6411 ; https://arxiv.org/abs/2605.15632v1 . Audit exact versions, rights, assumptions and evidence. Optical temporal reflection reverses spatial propagation, not time. Independent Pure-MIND work only; proposed extensions are hypotheses.
-
-Generic complex/wave operators, time-ordered modulation schedules and explicit numerical semantics only where existing compiler primitives insufficient. Inventory CRX and DRFC work first; no second backend or physics-specific standard library. Preserve order/rounding and reject illegal reassociation. Qualify bounded digital reference before any analog lowering.
-
-Worker: inspect HEAD, reconcile contracts, record ADOPT/MERGE/DEFER/REJECT with evidence and prerequisites; freeze bounded fixtures, independently verify eligible authorized work, test/debug and commit. Record exact blockers and continue eligible independent work. Existing priorities and compiler, proof, security and release gates prevail. No training, spend, procurement, physical experiment, deployment or publication authorized.
+Acceptance: malformed and unknown operations, resource overflow and unauthorized effects are refused. Source and constructed IR give the same canonical bytes and the same result on the reference path. Each failure is kept as a minimized reproducer. The count of valid programs that are refused is reported. Byte-exact results: the same SHA-256 on CPU, GPU, TPU and NPU; a substrate with no run record is UNVERIFIED.
 
 
 ## Exact polynomial and certified interval workload review (2026-12-05)
