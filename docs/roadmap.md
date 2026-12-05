@@ -4575,3 +4575,12 @@ Merge with existing verification and characterization work, not a new framework.
 
 Native compiler-quality analysis: versioned canonical CFG cyclomatic complexity with defined short circuit, match, loops, exceptional paths and generated/lowered code; source mapping and executable coverage denominators, line/branch separately. Exact rational CRAP=C²(1−V)³+C using checked arithmetic; missing denominator/instrumentation N/A or BLOCKED. Pilot strict <10 on new/changed ordinary functions, not global release policy. Expose deterministic bounded typed AST/IR mutation and stable mutation IDs, validate well-formedness and independent differential/metamorphic oracles across qualified targets. Distinguish uncompilable from behavioral kills. Preserve compiler-first semantics, no duplicate test runner; critical compiler/unsafe changes retain independent review.
 
+
+
+## APSC — Analytic products and scoped verification (2026-12-05)
+
+Status: PROPOSED / NOT_RUN. Owner-review roadmap intake; extend existing capabilities, not a parallel subsystem.
+
+Generic public compiler scope only: extend existing MAS law-aware transformations and checked-claim interfaces with explicit domain/refinement and scope obligations (real vs complex, nonzero, finite vs infinite, ordering/associativity, convergence or bound certificate). Prevent optimizer or lowering from converting conditional rewrites to unconditional or treating a finite reduction as a convergent analytic limit. Inventory existing proof-relevant typed IR, exact/widened arithmetic, directed rounding and deterministic reductions; add only genuinely missing general primitives under established compiler process. Negative controls: omitted domain guard, invalid reassociation, altered bound, wrong quantifier or unsupported representation; refusal or unoptimized fallback, not silent acceptance. No theorem-specific math or new proof authority in compiler; no public CLI instructions.
+
+Worker: inspect HEAD and current contracts, record ADOPT / MERGE / DEFER / REJECT with evidence, owner, prerequisite and unblock condition. Existing compiler-first, proof, security, confidentiality, rights and release gates prevail. Eligible authorized implementation/tests Pure MIND with independent verification. Exact canonical results: same SHA-256 on CPU, GPU, TPU and NPU where qualified; absent run record UNVERIFIED. Documentation only; no new implementation, proof admission, test execution, training, spending, deployment or publication authorized.
