@@ -4558,3 +4558,12 @@ Status: PROPOSED / NOT_RUN. Reference: https://arxiv.org/abs/2612.04473 ; https:
 Own generic numerical/compiler gaps only: stable factorization/triangular solves/logdet, distribution primitives and deterministic indexed sampling as demanded by qualified native users. Start bounded CPU fixtures; test invalid PSD, singularity, overflow, precision, finite moments and target parity only where qualified. Preserve compiler-first native float/tensor/stdlib/GPU/platform gates; no probabilistic model inside compiler.
 
 Worker: inspect HEAD, reconcile overlapping contracts, record ADOPT / MERGE / DEFER / REJECT with evidence and prerequisites; preserve existing priorities and compiler/security/release gates. Eligible native work Pure MIND; independently verify, test/debug and commit eligible authorized work only. No new training, spending, deployment or publication authorized.
+
+
+## Adaptive memory routing — Ark research extension (2026-12-05)
+
+Status: BACKLOG / NOT_RUN. Reference: https://arxiv.org/abs/2612.06276 ; https://github.com/goombalab/ark . Pin upstream revision and artifact rights before reuse; reported results are not native results.
+
+Own generic compiler primitives only as concrete native gaps arise: stable ordered sparse gather/scatter/compaction, bounded segmented prefix scans, masked logsumexp/normalization, recurrence and indexed sampling, safe fused lowering. Verify independent dense/stepwise oracle, empty segments, duplicate/tied indices, bounds/overflow, masks and numerical profiles; deterministic target parity only where qualified. Preserve compiler-first native float/tensor/stdlib/GPU/platform blockers and existing interfaces; no model architecture or routing policy in compiler.
+
+Worker: inspect HEAD, reconcile existing work, record ADOPT / MERGE / DEFER / REJECT with evidence and prerequisites; existing priorities and compiler/security/release gates prevail. Eligible native work Pure MIND; independent oracle and test/debug/verification before promotion. NOT_RUN alone is not a blocker for eligible authorized work. No training, spend, deployment or publication authorized.
