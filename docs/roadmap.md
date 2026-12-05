@@ -3495,12 +3495,19 @@ governance/evidence, P1 impact/repair/routing, P2 enterprise rollout.
 ### P2 research differentiators beyond a typical established language surface
 
 19. **MOC-19: Proof-carrying tensor/effect optimization.** Attach machine-
-    checkable shape, alias, bounds and effect preconditions to each
+    checkable shape, alias, bounds, effect and operation-law preconditions to each
     optimization; reject rewrites missing a valid proof or independent
-    equivalence test. Distinguish bit-exact semantics from explicitly
+    equivalence test. An operation-law precondition names the exact operation,
+    type, representation and domain. Regrouping needs a proved associativity.
+    Reordering needs a proved commutativity. Expansion and cancellation each need
+    their own law. An unknown law gives no permission, and a user annotation alone
+    gives none. Distinguish bit-exact semantics from explicitly
     approximate fast-math profiles. **Gates:** each optimization in the pinned
     schedule names its proof obligation; mutation control: a rewrite with its
-    precondition deleted is refused by the checker; an artifact built under a
+    precondition deleted is refused by the checker; a forced regrouping of a
+    saturating, rounded or nonassociative operation is refused; an admitted rewrite
+    gives the same SHA-256 on CPU, GPU, TPU and NPU (a substrate with no run record
+    is UNVERIFIED); an artifact built under a
     fast-math profile never verifies under `--require-strict-fp`.
 20. **MOC-20: Governed execution integration.** Typed capability manifests
     and audit receipts interoperate with the governance layer, workflow consumers,
@@ -4548,48 +4555,8 @@ Owned work: This entry extends the entries "Structured / grammar-constrained dec
 Acceptance: malformed and unknown operations, resource overflow and unauthorized effects are refused. Source and constructed IR give the same canonical bytes and the same result on the reference path. Each failure is kept as a minimized reproducer. The count of valid programs that are refused is reported. Byte-exact results: the same SHA-256 on CPU, GPU, TPU and NPU; a substrate with no run record is UNVERIFIED.
 
 
-## Exact polynomial and certified interval workload review (2026-12-05)
+## Native code-quality analysis: complexity, coverage and mutation (2026-12-05)
 
 Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
 
-Generic public engineering only: extend existing exact arithmetic and certified numerical workload review, not a new compiler subsystem. Inventory arbitrary precision, canonical rationals, sparse polynomial operations, checked integer arithmetic, exact comparisons, allocation bounds and deterministic reduction before requesting new primitives for subresultants, rational interval subdivision, exact matrix congruence and certificate replay. Domain algorithms and theorem admission remain outside compiler. Add minimal public fixtures only for demonstrated compiler or stdlib gaps; charge coefficient bit growth, refusal and supported-backend parity. No private research or CLI details.
-
-Review actual interfaces, record ADOPT / MERGE / DEFER / REJECT with evidence, rationale and concrete prerequisites; preserve current priorities and compiler-first, owner, security and release gates. Only eligible authorized native work Pure MIND. Independently test/debug/verify before promotion. Documentation only; no expenditure, deployment, training or publication authorized.
-
-
-## Algebra-aware transformation legality research (2026-12-05)
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
-
-No external theorem automatically admitted.
-
-Generic public compiler scope only. Inventory current strict evaluation order, effect/trap ordering, numeric profiles and optimization equivalence gates. Explore checked operation-law contracts indexed by exact operation, type, representation, domain, bounds, rounding, overflow, effects and preconditions; UNKNOWN is not permission. Reassociation requires actual associativity or a certified local operand-domain proof, permutation requires appropriate commutativity and order/effect safety, distributive expansion and inverse/cancellation rewrites each need separate obligations. Preserve original tree for nonassociative operations; parallelize independent work without changing semantic fold; do not infer whole-tree safety from a single triple or ideal real law. Certificates or trusted verified builtin laws only; user annotations alone cannot authorize rewrites. Reuse existing IR/pass/evidence contracts and RFC gates; no separate compiler or algebra library. Positive examples exact bounded associative reductions; mutants three-sign cancellation, saturating/rounded arithmetic, noncommutative products, effect/trap reorder and invalid preconditions. Verify exact source/optimized parity on each admitted backend; unsupported paths refuse or retain original code.
-
-Review actual HEAD and interfaces; record ADOPT / MERGE / DEFER / REJECT with rationale, evidence, concrete gap, owner and prerequisites. Existing compiler-first, scientific, rights, security, budget and release gates prevail. Eligible native implementation and tests Pure MIND, independent verification required. No training, spending, deployment or publication authorized. Documentation only.
-
-## MVEG — MIND Verified Engineering Gate (2026-12-05)
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
-
-Merge with existing verification and characterization work, not a new framework. Independent acceptance authority and frozen behavioral obligations; candidate agents cannot silently weaken tests, thresholds, exclusions or gate policy. All eligible new implementation/tests/tooling Pure MIND.
-
-Native compiler-quality analysis: versioned canonical CFG cyclomatic complexity with defined short circuit, match, loops, exceptional paths and generated/lowered code; source mapping and executable coverage denominators, line/branch separately. Exact rational CRAP=C²(1−V)³+C using checked arithmetic; missing denominator/instrumentation N/A or BLOCKED. Pilot strict <10 on new/changed ordinary functions, not global release policy. Expose deterministic bounded typed AST/IR mutation and stable mutation IDs, validate well-formedness and independent differential/metamorphic oracles across qualified targets. Distinguish uncompilable from behavioral kills. Preserve compiler-first semantics, no duplicate test runner; critical compiler/unsafe changes retain independent review.
-
-
-
-## APSC — Analytic products and scoped verification (2026-12-05)
-
-Status: PROPOSED / NOT_RUN. Owner-review roadmap intake; extend existing capabilities, not a parallel subsystem.
-
-Generic public compiler scope only: extend existing MAS law-aware transformations and checked-claim interfaces with explicit domain/refinement and scope obligations (real vs complex, nonzero, finite vs infinite, ordering/associativity, convergence or bound certificate). Prevent optimizer or lowering from converting conditional rewrites to unconditional or treating a finite reduction as a convergent analytic limit. Inventory existing proof-relevant typed IR, exact/widened arithmetic, directed rounding and deterministic reductions; add only genuinely missing general primitives under established compiler process. Negative controls: omitted domain guard, invalid reassociation, altered bound, wrong quantifier or unsupported representation; refusal or unoptimized fallback, not silent acceptance. No theorem-specific math or new proof authority in compiler; no public CLI instructions.
-
-Worker: inspect HEAD and current contracts, record ADOPT / MERGE / DEFER / REJECT with evidence, owner, prerequisite and unblock condition. Existing compiler-first, proof, security, confidentiality, rights and release gates prevail. Eligible authorized implementation/tests Pure MIND with independent verification. Exact canonical results: same SHA-256 on CPU, GPU, TPU and NPU where qualified; absent run record UNVERIFIED. Documentation only; no new implementation, proof admission, test execution, training, spending, deployment or publication authorized.
-
-
-## METS — Relational time and emergent spacetime research (2026-12-05)
-
-Status: PROPOSED / NOT_RUN. Conditional owner-review intake; merge with existing work, no duplicate subsystem.
-
-Generic capability gap review only: deterministic exact/interval arithmetic, reproducible seeded sampling and canonical event ordering, explicit clock/effect sources and controlled reductions. Preserve fixed reduction order, error/overflow/trap semantics and separation of host clocks from logical sequence identifiers. Negative tests: hidden clock read in pure computation, noncanonical event tie, unstable near-zero arithmetic, seed drift. Domain simulation and geometric physics library-owned; no new clock ontology, physics primitives or public CLI instructions.
-
-Worker: inspect HEAD, reconcile existing owners and contracts, record ADOPT / MERGE / DEFER / REJECT with concrete gap, evidence, prerequisite and unblock condition. Eligible authorized implementation and tests Pure MIND, independent verification required. Exact canonical outputs same SHA-256 on CPU, GPU, TPU and NPU where qualified; missing run record UNVERIFIED; stochastic/approximate results separately qualified. Existing compiler-first, scientific, security, rights, budget, branch and release gates prevail. Documentation only; no implementation, proof admission, experiments, training, spending, deployment or publication authorized.
+Native compiler-quality analysis: versioned canonical CFG cyclomatic complexity with defined short circuit, match, loops, exceptional paths and generated/lowered code; source mapping and executable coverage denominators, line/branch separately. Exact rational change-risk score C²(1−V)³+C (V is the covered fraction) using checked arithmetic; missing denominator/instrumentation N/A or BLOCKED. The compiler reports the numbers; it sets no threshold and gives no acceptance verdict. Expose bounded typed AST/IR mutation: the same source, seed and tool version give the same mutants and the same mutation IDs, validate well-formedness and independent differential/metamorphic oracles across qualified targets. Distinguish uncompilable from behavioral kills. Preserve compiler-first semantics, no duplicate test runner; critical compiler/unsafe changes retain independent review. New code is Pure MIND.
