@@ -4549,3 +4549,12 @@ Status: proposed / NOT_RUN. Research intake; no implementation or release claim.
 Own canonical MIC typed construction interface and incremental validation: grammar-constrained operation synthesis, typed operands/effects, canonical encoding and readable semantic diff/disassembly. Preserve source path and MAP contracts. Build a bounded integer/control-flow prototype; fuzz malformed/unknown ops, resource overflow and unauthorized effects; compare exact source-vs-IR bytes/semantics and native/reference execution. Minimize failures into candidate refinement/state constraints or runtime guards; reject regressions and false rejections; frozen core changes via RFC only. Fused kernel/intrinsic candidates require equivalence/bounded-error proof, ABI/version review and target qualification. Never execute unchecked generated machine bytes. Explicitly track float/tensor/stdlib/GPU and platform blockers; no cross-target claim absent evidence.
 
 Worker: inspect HEAD, reconcile existing work, record ADOPT / MERGE / DEFER / REJECT with rationale and prerequisites; preserve active priorities and existing approval gates. Eligible native work Pure MIND; independently verify before promotion. No training, spend, deployment or publication authorized.
+
+
+## Deterministic epistemic intelligence — EpICL research (2026-12-05)
+
+Status: PROPOSED / NOT_RUN. Reference: https://arxiv.org/abs/2612.04473 ; https://github.com/ElSacho/EpICL . Tabular findings do not establish generalization. Pin source/version and code/data/weight rights separately.
+
+Own generic numerical/compiler gaps only: stable factorization/triangular solves/logdet, distribution primitives and deterministic indexed sampling as demanded by qualified native users. Start bounded CPU fixtures; test invalid PSD, singularity, overflow, precision, finite moments and target parity only where qualified. Preserve compiler-first native float/tensor/stdlib/GPU/platform gates; no probabilistic model inside compiler.
+
+Worker: inspect HEAD, reconcile overlapping contracts, record ADOPT / MERGE / DEFER / REJECT with evidence and prerequisites; preserve existing priorities and compiler/security/release gates. Eligible native work Pure MIND; independently verify, test/debug and commit eligible authorized work only. No new training, spending, deployment or publication authorized.
