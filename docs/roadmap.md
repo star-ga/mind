@@ -4524,3 +4524,10 @@ Status: BACKLOG / NOT_RUN. Extend Phase 19.1 and existing cryptographic library,
 Status: BACKLOG / NOT_RUN. PNUI-1: Own shared Pure-MIND std rendering and UI primitives: typed display lists, fixed-point geometry, clipping, alpha/color, layout, glyph shaping/fallback, dirty tiles, bounded arenas/framebuffers, event invalidation, virtualized lists/tables and deterministic parallel raster kernels. Reuse existing numeric, memory and std/par facilities; inventory native ABI and SIMD gaps before implementation. Qualify headless scalar first, then supported accelerated targets. No duplicate product renderer. Gate exact pixel and scene digests, malformed geometry, overflow, allocation and tile ordering; separate visual tolerance profiles. Measure matched startup, RSS, allocations, dirty/full frame and input latency.
 
 All new implementation, tests, verification and tooling, adapters and shims exclusively Pure MIND; missing native/compiler capabilities are prerequisites. Exact profiles require identical SHA-256 on CPU, GPU, TPU and NPU where applicable; unrun/unsupported targets UNVERIFIED. Existing priorities, owner, security and release gates prevail. No spending or deployment authorized.
+
+
+## Cryptographic agility and evidence continuity (2026-12-05)
+
+Status: BACKLOG / NOT_RUN. Extend existing PQC, hash agility and security work; all new implementation and tests Pure MIND. Existing security review and release gates prevail. No production migration authorized.
+
+Own the shared native primitive/registry delta: qualify SHA3-512 as a distinct hash family alongside SHA-512, retain protocol-mandated SHA-256, inventory existing ML-KEM and approved dual-signature implementation before extending. Define typed algorithm/parameter identifiers, canonical domain-separated bytes, secure entropy effects and opaque key handles. Audit constant-time lowering, zeroization and cross-substrate known-answer vectors; public verification must be deterministic without deterministic secret generation. No new scheme or second registry.
