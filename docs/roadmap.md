@@ -4567,3 +4567,12 @@ Status: BACKLOG / NOT_RUN. Reference: https://arxiv.org/abs/2612.06276 ; https:/
 Own generic compiler primitives only as concrete native gaps arise: stable ordered sparse gather/scatter/compaction, bounded segmented prefix scans, masked logsumexp/normalization, recurrence and indexed sampling, safe fused lowering. Verify independent dense/stepwise oracle, empty segments, duplicate/tied indices, bounds/overflow, masks and numerical profiles; deterministic target parity only where qualified. Preserve compiler-first native float/tensor/stdlib/GPU/platform blockers and existing interfaces; no model architecture or routing policy in compiler.
 
 Worker: inspect HEAD, reconcile existing work, record ADOPT / MERGE / DEFER / REJECT with evidence and prerequisites; existing priorities and compiler/security/release gates prevail. Eligible native work Pure MIND; independent oracle and test/debug/verification before promotion. NOT_RUN alone is not a blocker for eligible authorized work. No training, spend, deployment or publication authorized.
+
+
+## Governed capability filesystem — MCPFS research extension (2026-12-05)
+
+Status: BACKLOG / NOT_RUN. Reference: https://github.com/openai/mcpfs . Pin revision, license and dependency rights; demonstration results are not native results.
+
+Own generic native primitives only for existing MCP and portable resource projection: bounded byte/path handling, stable ordering, checked JSON/schema support, IPC/socket/stdio/HTTP and generic filesystem/syscall gaps after inventory. Preserve compiler independence and existing native blockers; conformance on malformed/oversize input, partial reads, cancellation, path normalization and unsupported target. User-space before optional native Linux FUSE/VM ABI; no policy or tool routing in compiler, no foreign implementation shims.
+
+Worker: inspect HEAD, reconcile overlap, record ADOPT / MERGE / DEFER / REJECT with evidence, owner and prerequisites; existing compiler, security, release and budget gates prevail. All new implementation, tests, verification, tooling, adapters and shims Pure MIND; independent references only. NOT_RUN alone is not a blocker for eligible authorized work. No training, spend, deployment or publication authorized.
