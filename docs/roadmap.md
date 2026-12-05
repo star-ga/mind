@@ -4590,3 +4590,11 @@ Status: BACKLOG / NOT_RUN. Research source: https://doi.org/10.1038/s41467-026-7
 Own generic structured sparse IR and lowering: block-diagonal transition, canonical masks, stable segmented reductions/gather/scatter, halo exchange, active scheduling and explicit rounding/overflow semantics. Inventory existing primitives and CRX requests before proposing gaps; no model-specific standard library or kernel duplication. Compare dense/sparse all-active and degenerate shapes, tie/order/alias controls; prove legal transformations or refuse; no reassociation of nonlinear/rounded recurrence. CPU/ARM/GPU/RISC-V qualification conditional on existing gates.
 
 Worker: inventory HEAD and existing contracts, record ADOPT/MERGE/DEFER/REJECT with evidence and prerequisites; freeze fixtures and independently verify eligible authorized work, test/debug and commit. Existing priorities, compiler, security, architecture and release gates prevail. No training, spend, deployment or publication authorized; no claimed upstream performance transfer.
+
+## TPRC — Time-modulated photonic resonance computing (2026-12-05)
+
+Status: BACKLOG / NOT_RUN. Sources: https://doi.org/10.1126/science.aek6411 ; https://arxiv.org/abs/2605.15632v1 . Audit exact versions, rights, assumptions and evidence. Optical temporal reflection reverses spatial propagation, not time. Independent Pure-MIND work only; proposed extensions are hypotheses.
+
+Generic complex/wave operators, time-ordered modulation schedules and explicit numerical semantics only where existing compiler primitives insufficient. Inventory CRX and DRFC work first; no second backend or physics-specific standard library. Preserve order/rounding and reject illegal reassociation. Qualify bounded digital reference before any analog lowering.
+
+Worker: inspect HEAD, reconcile contracts, record ADOPT/MERGE/DEFER/REJECT with evidence and prerequisites; freeze bounded fixtures, independently verify eligible authorized work, test/debug and commit. Record exact blockers and continue eligible independent work. Existing priorities and compiler, proof, security and release gates prevail. No training, spend, procurement, physical experiment, deployment or publication authorized.
