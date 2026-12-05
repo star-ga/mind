@@ -4531,3 +4531,12 @@ All new implementation, tests, verification and tooling, adapters and shims excl
 Status: BACKLOG / NOT_RUN. Extend existing PQC, hash agility and security work; all new implementation and tests Pure MIND. Existing security review and release gates prevail. No production migration authorized.
 
 Own the shared native primitive/registry delta: qualify SHA3-512 as a distinct hash family alongside SHA-512, retain protocol-mandated SHA-256, inventory existing ML-KEM and approved dual-signature implementation before extending. Define typed algorithm/parameter identifiers, canonical domain-separated bytes, secure entropy effects and opaque key handles. Audit constant-time lowering, zeroization and cross-substrate known-answer vectors; public verification must be deterministic without deterministic secret generation. No new scheme or second registry.
+
+
+## Exact algebra and topology primitives review (2026-12-05)
+
+Status: PROPOSED / NOT_RUN — owner-review intake. Public reference: https://www.alphaxiv.org/pdf/2612.exotic-four-spheres-khovanov-homology; verify revision, rights, claims and exact scope before use. External theorem claims not admitted.
+
+Generic public engineering intake: review existing checked integer, rational, sparse matrix and polynomial facilities against bounded chain-complex and integer normal-form workloads. Identify demonstrable compiler or standard-library gaps only; do not create a topology engine in the compiler. Require exact coefficient semantics, overflow handling, deterministic reduction/order, allocation bounds, positive and negative tests and target-specific qualification. Mathematical theorem authority stays with independent domain checkers.
+
+Worker: inspect HEAD, identify concrete gap, record ADOPT / MERGE / DEFER / REJECT with evidence, owner, prerequisites and rationale. Existing priorities, compiler-first, security, release and budget gates prevail. Implement only eligible authorized Pure-MIND work; independently test/debug/verify and commit. NOT_RUN alone is not a blocker. Documentation only; no training, spending, deployment or publication authorized.
