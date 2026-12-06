@@ -4560,3 +4560,12 @@ Acceptance: malformed and unknown operations, resource overflow and unauthorized
 Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
 
 Native compiler-quality analysis: versioned canonical CFG cyclomatic complexity with defined short circuit, match, loops, exceptional paths and generated/lowered code; source mapping and executable coverage denominators, line/branch separately. Exact rational change-risk score C²(1−V)³+C (V is the covered fraction) using checked arithmetic; missing denominator/instrumentation N/A or BLOCKED. The compiler reports the numbers; it sets no threshold and gives no acceptance verdict. Expose bounded typed AST/IR mutation: the same source, seed and tool version give the same mutants and the same mutation IDs, validate well-formedness and independent differential/metamorphic oracles across qualified targets. Distinguish uncompilable from behavioral kills. Preserve compiler-first semantics, no duplicate test runner; critical compiler/unsafe changes retain independent review. New code is Pure MIND.
+
+
+## Qualified native heterogeneous execution (2026-12-06)
+
+Status: BACKLOG / NOT_RUN; planned under existing priorities and owner gates. Inventory and reuse current contracts before implementation. Pure MIND wherever supported; explicit minimal bootstrap boundary.
+
+Own native target lowering and legalization, typed address spaces and synchronization, feature detection, register allocation, instruction encoding and reproducible binaries; begin with tiny kernels on existing targets. Explore direct ISA backends only with documented rights and qualified support; retain current lowering paths. Differential interpreter/emulator and disassembly gates, reject unsupported instructions rather than guessing.
+
+Acceptance: pinned artifacts and independent CPU oracle, differential and negative tests, actual-device qualification where required, declared substrate tier, reproducible evidence and matched benchmarks; unsupported/NOT_RUN is not PASS. Documentation only; no hardware access, procurement or deployment initiated.
