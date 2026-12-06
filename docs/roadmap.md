@@ -4569,3 +4569,9 @@ Status: BACKLOG / NOT_RUN; planned under existing priorities and owner gates. In
 Own native target lowering and legalization, typed address spaces and synchronization, feature detection, register allocation, instruction encoding and reproducible binaries; begin with tiny kernels on existing targets. Explore direct ISA backends only with documented rights and qualified support; retain current lowering paths. Differential interpreter/emulator and disassembly gates, reject unsupported instructions rather than guessing.
 
 Acceptance: pinned artifacts and independent CPU oracle, differential and negative tests, actual-device qualification where required, declared substrate tier, reproducible evidence and matched benchmarks; unsupported/NOT_RUN is not PASS. Documentation only; no hardware access, procurement or deployment initiated.
+
+## Accelerator execution qualification (2026-12-06)
+
+Status: BACKLOG / NOT_RUN. Extend device lowering with target-feature legality, unsupported-operation diagnostics and reproducible artifact manifests. Compare tiny kernels to independent CPU references and disassembly; test integer, floating and synchronization semantics under declared numerical contracts.
+
+Acceptance: merge overlap with existing contracts; independent reference, negative controls, distinct offline/emulated/physical results, pinned configuration and reproducible output. Fail closed on unsupported capabilities or unsafe conditions. Pure MIND where supported, explicit platform/compiler blockers. No implementation, hardware access, spend or deployment authorized by this entry.
