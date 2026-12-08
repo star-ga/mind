@@ -4587,3 +4587,11 @@ Acceptance: pinned independent oracles, negative controls, strict-profile and cr
 - [ ] Qualify exact bilinear identities as compiler rewrites; introduce arithmetic-domain and FP-mode legality checks; compare classical/Strassen/packing lowering with deterministic fallback.
 - [ ] Review the constructive [9/4 upper bound](https://github.com/openai/math/tree/main/preprints/Matrix-Multiplication-Nine-Fourths-October-2-2026), [claimed matching lower bound](https://github.com/openai/math/tree/main/preprints/The-matrix-multiplication-exponent-is-nine-fourths-November-24-2026), and [polynomial-packing construction](https://arxiv.org/abs/2610.28627). Pin source revisions and distinguish independently checked lemmas from manuscript claims.
 - [ ] Gate adoption on exact-domain correctness, arithmetic model/field assumptions, numerical stability where applicable, measured resource costs and reproducible evidence. The claimed bound concerns formal exact dense square arithmetic circuits, not measured hardware time or all workloads. No production change or universal speedup is implied; retain baseline and reject regressions.
+
+## Symmetry-aware compiler optimizations (2026-12-08)
+
+Status: Proposed research for later review; implementation and validation pending. Default off; existing acceptance gates and roadmap priorities remain unchanged.
+
+Investigate proven group actions on typed IR and tensor axes, canonical forms and generator-based structured operators; start with finite permutation groups and signed permutations. Quotient only semantics-preserving equivalences including effects, layout, aliasing, numeric modes and observable ordering. Use translation validation and independent exact oracles; compare compile time, memory, generated code and execution against existing passes.
+
+Acceptance: bounded fixtures, independently checked correctness, deterministic canonical outputs on each actually tested supported backend, matched baselines and reported negative results; no performance or novelty claim without evidence. Review existing implementation and dependencies before assigning work.
