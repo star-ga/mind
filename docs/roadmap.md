@@ -4575,3 +4575,9 @@ Acceptance: pinned artifacts and independent CPU oracle, differential and negati
 Status: BACKLOG / NOT_RUN. Extend device lowering with target-feature legality, unsupported-operation diagnostics and reproducible artifact manifests. Compare tiny kernels to independent CPU references and disassembly; test integer, floating and synchronization semantics under declared numerical contracts.
 
 Acceptance: merge overlap with existing contracts; independent reference, negative controls, distinct offline/emulated/physical results, pinned configuration and reproducible output. Fail closed on unsupported capabilities or unsafe conditions. Pure MIND where supported, explicit platform/compiler blockers. No implementation, hardware access, spend or deployment authorized by this entry.
+
+## Distributed execution qualification gates (2026-12-07)
+
+Status: BACKLOG / NOT_RUN. Inventory existing pure MIND primitives for bounded process supervision, capability-scoped execution, canonical evidence and deterministic result validation; qualify missing primitives only through existing compiler, runtime and standard-library ownership gates. Keep external observations explicit world effects, never deterministic claims. Test refusal, replay, resource limits, artifact mismatch and unsupported isolation. No duplicate runtime or policy engine.
+
+Acceptance: pinned independent oracles, negative controls, strict-profile and cross-target conformance where applicable; preserve existing keystone gates and report unsupported substrate features explicitly. No implementation or deployment initiated by this documentation entry.
