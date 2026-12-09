@@ -4661,3 +4661,12 @@ Status: BACKLOG / NOT_RUN. Documentation-only proposal for later independent rev
 Extend the existing tensor/sparse-extension research only after an API inventory. Investigate typed sparse index domains, stable canonical coordinate ordering, checked integer coordinate transforms, bounded bitset rank/select, prefix scans, and explicit topology/value separation. Compare dense, COO/CSR and blocked sparse reference implementations; use existing compiler lowering and strict arithmetic contracts. No new opcode, frozen Core v1 change, or public GPU determinism claim without an accepted RFC and actual conformance evidence.
 
 Acceptance: pin exact source, numeric profile and inputs; use independent references and positive/negative controls; compare matched correctness, work, memory, end-to-end latency and failure/refusal behavior as applicable. Report actual measured substrates and scope, not projected parity or novelty; unrun targets UNVERIFIED.
+
+
+## Certificate primitives and cost-preserving lowering review (2026-12-09)
+
+Status: BACKLOG / NOT_RUN; deferred extension of existing mathematical verification and complexity research, not a new programme or proof admission. Existing roadmap-fit decisions, owner priority, release and verifier gates prevail.
+
+- Compiler-first applicability review only. Inventory exact arithmetic, symbolic and certificate primitives used by existing verified transformations; test preservation of declared cost and numeric semantics through lowering. Do not add a problem-specific compiler, special-purpose engine or new proof kernel. Promote concrete missing capabilities only through existing compiler request and independent qualification gates.
+- Acceptance: exact statement/domain and premise closure, independently checked reference and negative controls for missing boundary coverage, invalid quantifier exchange, nonfaithful encoding and hidden costs; report unsupported obligations and preserve failed attempts. An existence argument alone cannot give a computational bound without an explicit exhaustive construction faithful to the original budgets. Conditional theorem checking is not an unconditional proof of an open problem.
+- New implementation/tests exclusively Pure MIND where supported; missing compiler capabilities are prerequisites. No implementation, proof promotion, release change, hardware access, spend or deployment authorized by this entry.
