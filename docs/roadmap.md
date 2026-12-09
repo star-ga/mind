@@ -4653,3 +4653,11 @@ Status: Proposed research for later review; default off, implementation and vali
 Review existing native filesystem, asynchronous I/O and resource abstractions. Evaluate typed operation plans, bounded asynchronous execution, explicit durability and cancellation contracts, and stable result ordering independent of physical scheduling. Keep platform-specific APIs behind qualified adapters; no new language primitive until the existing surface is shown insufficient.
 
 Acceptance: independently checked bounded fixtures; matched baseline correctness, latency, throughput, memory, recovery and failure/refusal evidence as applicable; report actual tested platforms and negative results. Review existing implementation and dependencies before assignment; no performance or readiness claim from a proposal.
+
+## Deterministic sparse spatial primitives (2026-12-09)
+
+Status: BACKLOG / NOT_RUN. Documentation-only proposal for later independent review; default off. Existing ownership, holds, release gates and priorities prevail. Reuse qualified components before adding interfaces; no implementation authorized.
+
+Extend the existing tensor/sparse-extension research only after an API inventory. Investigate typed sparse index domains, stable canonical coordinate ordering, checked integer coordinate transforms, bounded bitset rank/select, prefix scans, and explicit topology/value separation. Compare dense, COO/CSR and blocked sparse reference implementations; use existing compiler lowering and strict arithmetic contracts. No new opcode, frozen Core v1 change, or public GPU determinism claim without an accepted RFC and actual conformance evidence.
+
+Acceptance: pin exact source, numeric profile and inputs; use independent references and positive/negative controls; compare matched correctness, work, memory, end-to-end latency and failure/refusal behavior as applicable. Report actual measured substrates and scope, not projected parity or novelty; unrun targets UNVERIFIED.
