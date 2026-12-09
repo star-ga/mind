@@ -30,15 +30,14 @@ pub mod call_bindings;
 #[cfg(feature = "cross-module-imports")]
 pub mod canonical_bridge;
 
-/// Cross-module import resolution (Phase 10.6 item 9 / Phase 15
-/// self-hosting prerequisite). Deliverable 1: the module table.
-/// Gated; not yet wired into the type-checker (mirrors RFC 0002's
+/// Cross-module import resolution (Phase 10.6 item 9 / Phase 15 self-hosting prerequisite).
+/// Deliverable 1: the module table. Gated; not yet wired into the type-checker (mirrors RFC 0002's
 /// land-the-field-first sequencing). Default build never compiles it.
 #[cfg(feature = "cross-module-imports")]
 pub mod module_table;
 
 pub(crate) mod build_input_snapshot;
-mod identity;
+pub(crate) mod identity;
 
 #[cfg(test)]
 use identity::canonicalize_dir_with_missing_fallback;
@@ -52,6 +51,7 @@ mod compiled_sources;
 mod embedded_entry;
 mod host_triple;
 pub(crate) mod link;
+mod link_binary;
 pub use link::LinkedUnitScope;
 #[cfg(feature = "mlir-build")]
 mod native_sources;
@@ -72,7 +72,10 @@ mod artifact;
 /// path bytes so the emitted artifact never depends on filesystem layout).
 mod sources;
 
-pub use artifact::{DEFAULT_TARGET_BLOCK, artifact_dir, artifact_stem, profile_name};
+pub use artifact::{
+    DEFAULT_TARGET_BLOCK, artifact_dir, artifact_stem, checked_artifact_stem, profile_name,
+};
+pub(crate) use sources::resolve_project_entry;
 pub use sources::{collect_sources, default_source_set, resolve_sources};
 
 /// RFC 0005 Phase C — std/*.mind sources baked into the binary at
@@ -735,19 +738,11 @@ pub struct BuildResult {
 }
 
 /// Find the project root by looking for Mind.toml
+///
+/// The scan stops at the home directory and at a mount point, and the manifest
+/// it finds must be trusted (`identity::require_trusted_project_dir`).
 pub fn find_project_root() -> Result<PathBuf> {
-    let mut current = std::env::current_dir()?;
-    loop {
-        let manifest_path = current.join("Mind.toml");
-        if manifest_path.exists() {
-            return Ok(current);
-        }
-        if !current.pop() {
-            return Err(anyhow!(
-                "Could not find Mind.toml in current directory or any parent"
-            ));
-        }
-    }
+    identity::scan_for_manifest()
 }
 
 /// Load project manifest from Mind.toml
@@ -894,9 +889,11 @@ fn build_project_locked_inner(
 
     // Name AND directory come from the single owner, so the path this function
     // WRITES is the path `build::run_build` REPORTS by construction.
-    let output_name = artifact_stem(&manifest, Some(&target_name)).to_string();
+    let output_name = checked_artifact_stem(&manifest, Some(&target_name))
+        .map_err(|msg| anyhow!(msg))?
+        .to_string();
     let target_dir = artifact_dir(&project_root, opts.release);
-    fs::create_dir_all(&target_dir)?;
+    let target_dir = crate::build::atomic_publish::confine_dir(&project_root, &target_dir, true)?;
     let output_path = target_dir.join(&output_name);
 
     // Collect sources. A target that DECLARES `sources = [...]` gets exactly
@@ -1046,7 +1043,7 @@ fn build_project_locked_inner(
     // failed to parse on a host with no runtime library reports a PURE capability
     // gap (the link refuses first, and the fallback facts below are never
     // reached), and a consumer grades a program that does not compile as a SKIP.
-    link_binary(
+    link_binary::link_binary(
         &compiled,
         &output_path,
         &project_root,
@@ -1468,7 +1465,7 @@ fn compile_sources(
     native_objects: &[PathBuf],
 ) -> Result<CompiledSources> {
     let obj_dir = project_root.join("target").join("obj");
-    fs::create_dir_all(&obj_dir)?;
+    let obj_dir = crate::build::atomic_publish::confine_dir(project_root, &obj_dir, true)?;
 
     let entry_canonical = entry_path
         .canonicalize()
@@ -2495,8 +2492,8 @@ const char* mind_module_{module}_get_source(void) {{
 
     // Write C file and compile with cc
     let c_path = output.with_extension("c");
-    fs::write(&c_path, &c_code)?;
-
+    crate::build::atomic_publish::publish_bytes(&c_path, c_code.as_bytes(), None)?;
+    crate::build::atomic_publish::clear_link(output)?;
     let status = Command::new("cc")
         .args(["-c", "-fPIC", "-O2"])
         .arg(&c_path)
@@ -2532,13 +2529,13 @@ const char* mind_module_{module}_get_source(void) {{
 /// "returns None if … lowering fails" contract. The real diagnostic was already
 /// surfaced to the user by `warn_embedded_fallback` before this call.
 fn try_emit_mic(source_code: &str) -> Option<String> {
-    use crate::eval;
     use crate::ir;
     use crate::parser;
 
     let module = parser::parse_with_diagnostics(source_code).ok()?;
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut ir_module = eval::lower_to_ir(&module).ok()?;
+        // A lowering refusal returns None before any IR is kept (see `embedded_entry`).
+        let mut ir_module = embedded_entry::lower_unless_refused(&module)?;
         ir::prepare_ir_for_backend(&mut ir_module).ok()?;
         Some(ir::compact::emit_mic(&ir_module))
     }))
@@ -2574,203 +2571,6 @@ fn outranked_by_compile(
             refusal.message()
         ),
     ))
-}
-
-/// Link object files into a native executable binary
-fn link_binary(
-    objects: &[PathBuf],
-    output: &Path,
-    project_root: &Path,
-    backend: &str,
-    opts: &BuildOptions,
-    build_target: &crate::target::Target,
-    compile_cause: Option<FallbackReason>,
-) -> Result<()> {
-    let runtime = runtime_link::resolve(backend)?;
-
-    // Shim-only CPU executables can be linked only from genuinely native
-    // objects. An embedded runtime-JIT wrapper has no installed runtime to
-    // execute it, so refuse before the linker can mint an unusable ELF.
-    if runtime.is_none() {
-        if let Some(cause) = compile_cause {
-            let _ = fs::remove_file(output);
-            let message = crate::diagnostics::toolchain::fallback_link_refusal(cause);
-            return Err(anyhow::Error::new(CodedRefusal::new(cause, message)));
-        }
-    }
-
-    if opts.verbose {
-        match &runtime {
-            Some(runtime) => println!(
-                "  Linking with runtime: {}",
-                runtime.dir.join(runtime.file_name).display()
-            ),
-            None => println!("  Linking CPU binary with bundled runtime support"),
-        }
-    }
-
-    let link_result = native_link(objects, output, runtime.as_ref(), opts, build_target);
-
-    if link_result.is_ok() {
-        return Ok(());
-    }
-
-    // The public CPU path has no installed runtime to launch. A failed native
-    // link (including an unresolved symbol) is the final result, and must not
-    // leave a shell script that could be mistaken for the requested binary.
-    let Some(runtime) = runtime else {
-        let _ = fs::remove_file(output);
-        return link_result;
-    };
-
-    runtime_link::warn_launcher(output, link_result);
-    write_launcher(output, backend, &runtime, project_root)
-}
-
-/// The launcher-script fallback of a failed native link. `project_root` is the root
-/// whose build lock the caller holds: a search from the current directory could read
-/// another standalone build's temporary manifest (`build_lock`).
-fn write_launcher(
-    output: &Path,
-    backend: &str,
-    runtime: &runtime_link::RuntimeLink,
-    project_root: &Path,
-) -> Result<()> {
-    let manifest = load_manifest(project_root)?;
-    let entry_path = project_root.join(&manifest.build.entry);
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-
-        let script = format!(
-            r#"#!/bin/bash
-# {name} v{version} - Built with MIND
-# Backend: {backend}
-# Runtime: {runtime}
-
-MIND_ROOT="{project_root}"
-MIND_ENTRY="{entry}"
-MIND_BACKEND="{backend}"
-MIND_LIB_DIR="{lib_dir}"
-
-export LD_LIBRARY_PATH="$MIND_LIB_DIR:$LD_LIBRARY_PATH"
-export MIND_SOURCE_ROOT="$MIND_ROOT/src"
-export MIND_BACKEND="$MIND_BACKEND"
-
-# Execute the runtime interpreter
-if [ -f "$MIND_LIB_DIR/mind-runtime" ]; then
-    exec "$MIND_LIB_DIR/mind-runtime" --backend "$MIND_BACKEND" --entry "$MIND_ENTRY" "$@"
-elif [ -f "$MIND_LIB_DIR/{runtime}" ]; then
-    # Direct library execution via ld.so
-    exec /lib64/ld-linux-x86-64.so.2 --library-path "$MIND_LIB_DIR" "$MIND_LIB_DIR/{runtime}" --entry "$MIND_ENTRY" "$@" 2>/dev/null || \
-    exec /lib/ld-linux-x86-64.so.2 --library-path "$MIND_LIB_DIR" "$MIND_LIB_DIR/{runtime}" --entry "$MIND_ENTRY" "$@" 2>/dev/null || \
-    {{
-        echo "Error: MIND runtime not executable"
-        echo "See https://mindlang.dev/enterprise for licensing."
-        exit 1
-    }}
-else
-    echo "Error: MIND runtime not found at $MIND_LIB_DIR/{runtime}"
-    echo "See https://mindlang.dev/enterprise for licensing."
-    exit 1
-fi
-"#,
-            name = manifest.package.name,
-            version = manifest.package.version,
-            backend = backend,
-            runtime = runtime.file_name,
-            project_root = project_root.display(),
-            entry = entry_path.display(),
-            lib_dir = runtime.dir.display(),
-        );
-
-        fs::write(output, script)?;
-
-        let mut perms = fs::metadata(output)?.permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(output, perms)?;
-    }
-
-    #[cfg(not(unix))]
-    {
-        let script = format!(
-            "@echo off\r\nrem {} v{} - Built with MIND\r\nset MIND_BACKEND={}\r\nset PATH=%PATH%;{}\r\n\"{}/mind-runtime.exe\" --backend {} --entry \"{}\" %*\r\n",
-            manifest.package.name,
-            manifest.package.version,
-            backend,
-            runtime.dir.display(),
-            runtime.dir.display(),
-            backend,
-            entry_path.display(),
-        );
-        fs::write(output, script)?;
-    }
-
-    Ok(())
-}
-
-/// Attempt native linking with clang/gcc
-fn native_link(
-    objects: &[PathBuf],
-    output: &Path,
-    runtime: Option<&runtime_link::RuntimeLink>,
-    opts: &BuildOptions,
-    build_target: &crate::target::Target,
-) -> Result<()> {
-    use crate::project::link::{LinkCtx, LinkDriver};
-
-    // C compiler / linker driver. The host build uses `$CC` (or `cc`); a cross
-    // target selects its own toolchain driver (`Target::cc_command`, e.g. the
-    // mingw-w64 cross gcc for windows-gnu) so the emitted container + CRT match the
-    // requested target, never the compile host.
-    let cc = match build_target.cc_command() {
-        Some(cross) => cross.to_string(),
-        None => std::env::var("CC").unwrap_or_else(|_| "cc".to_string()),
-    };
-
-    // Link runtime-support/mind_intrinsics.c so printI64 and the other shim
-    // exports resolve. Twins compile only when a linked object names one.
-    // Fixed basename, prefix map, no debug info: RFC 0015.
-    #[cfg(feature = "mlir-build")]
-    let runtime_shim_obj = {
-        use crate::eval::mlir_build;
-        let tools = mlir_build::resolve_tools()
-            .map_err(|e| anyhow!("runtime-support shim: MLIR build tools unavailable: {e}"))?;
-        let shim_target_triple = if build_target.is_host() {
-            None
-        } else {
-            Some(build_target.llvm_triple())
-        };
-        let sys_mlir = if objects.iter().any(mlir_build::linked_object_names_sys_twin) {
-            "__mind_sys_"
-        } else {
-            ""
-        };
-        mlir_build::compile_runtime_support_obj(&tools, shim_target_triple, sys_mlir)
-            .map_err(|e| anyhow!("runtime-support shim compile failed: {e}"))?
-    };
-    #[cfg(feature = "mlir-build")]
-    let runtime_shim: Option<&Path> = Some(runtime_shim_obj.path());
-    #[cfg(not(feature = "mlir-build"))]
-    let runtime_shim: Option<&Path> = None;
-
-    let ctx = LinkCtx {
-        cc: &cc,
-        objects,
-        output,
-        runtime,
-        opts,
-        runtime_shim,
-    };
-
-    // Dispatch on the requested target's object/link flavor: ELF for the Linux
-    // host, PE/COFF for a windows-gnu cross target, Mach-O for darwin. The host
-    // path (`LinkDriver::new(host)`) is the historical ELF link byte-for-byte
-    // (proven by the keystone byte-identity gate), so threading the target here
-    // does not perturb the host executable; it only routes a cross request to the
-    // matching container instead of the historical fail-loud at `build_project`.
-    LinkDriver::new(*build_target).link(&ctx)
 }
 
 /// Run a built project

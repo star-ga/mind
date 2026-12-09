@@ -10,7 +10,7 @@
 #   3. non-integer numbers refused
 # The polynomial hash is deterministic integer arithmetic (multiply + add),
 # so the result is byte-identical on x86 avx2 and ARM neon BY CONSTRUCTION
-# (RFC 0015 §3.1) — proving the canonical dump itself is substrate-independent.
+# (RFC 0015 §3.1) — proving the canonical dump itself is substrate-independent. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 
 version = "1"
 name = "json-canon-kat"

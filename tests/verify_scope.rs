@@ -553,6 +553,12 @@ fn an_edit_of_the_unhashed_map_does_not_move_the_scope() {
         "pristine artifact: {}",
         pristine.stderr
     );
+    assert_eq!(
+        pristine.json["toolchain"],
+        env!("CARGO_PKG_VERSION"),
+        "the written toolchain is the compiler version: {}",
+        pristine.json
+    );
 
     let bytes = std::fs::read(&art).expect("read artifact");
     let forged = dir.join("map_forged.ev");

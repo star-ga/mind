@@ -1,0 +1,186 @@
+// tools/pubtext_gate/ptg_attr.mind — rule 3: attribution forms ("Source: <x>" and
+// "by <Name>" next to "paper" or "preprint"; "et al" is in ptg_ids.mind).
+//
+// ALLOW_TERMS.tsv rows are "scope<TAB>term<TAB>reason". Scope `source` terms may
+// follow "Source:"; scope `name` terms may follow "by" near a paper; scope
+// `integration` terms (named integration targets) count for both.
+// Part of the public-text gate; main.mind is the entry.
+
+import ptg_mem;
+import ptg_data;
+import ptg_rep;
+
+fn ptg_field_is(b: i64, fs: i64, fe: i64, lit: String) -> i64 {
+    return ptg_range_eq(b + fs, fe - fs, lit.addr, lit.len);
+}
+
+// 1 when the text at [t, t+tn) starts with an allowed term of scope `want`
+// (or `integration`). A term that ends in a letter or digit must end on a word edge.
+fn ptg_term_ok(ctx: i64, t: i64, tn: i64, want: String) -> i64 {
+    let b: i64 = ptg_cg(ctx, 2);
+    let n: i64 = ptg_cg(ctx, 3);
+    let mut rs: i64 = 0;
+    while rs < n {
+        let re: i64 = ptg_row_end(b, n, rs);
+        if ptg_row_live(b, rs, re) == 1 {
+            let t1: i64 = ptg_field_end(b, rs, re);
+            let t2: i64 = ptg_field_end(b, t1 + 1, re);
+            let mut scope_ok: i64 = ptg_field_is(b, rs, t1, want);
+            if ptg_field_is(b, rs, t1, "integration") == 1 {
+                scope_ok = 1;
+            }
+            if scope_ok == 1 {
+                let tl: i64 = t2 - t1 - 1;
+                if tl > 0 {
+                    if ptg_prefix_ci(t, tn, b + t1 + 1, tl) == 1 {
+                        let last: i64 = ptg_b(b, t2 - 1);
+                        if ptg_is_alnum(last) == 0 {
+                            return 1;
+                        }
+                        if ptg_wr(t, tl, tn) == 1 {
+                            return 1;
+                        }
+                    }
+                }
+            }
+        }
+        rs = ptg_row_next(b, n, rs);
+    }
+    return 0;
+}
+
+// 1 when a hyphen touches the left side of i ("in-source:", "open-source:").
+fn ptg_hyphen_before(a: i64, i: i64) -> i64 {
+    if i > 0 {
+        if ptg_b(a, i - 1) == 45 {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// 1 when "source" at i is a label: nothing but spaces and emphasis marks before it on
+// the line, or a non-alphanumeric byte (a stop, a bar, a dash, a bracket) right before
+// those. A letter or digit before it makes it prose ("manual sources: browse").
+fn ptg_label_left(a: i64, i: i64) -> i64 {
+    let mut k: i64 = i - 1;
+    while k >= 0 {
+        let c: i64 = ptg_b(a, k);
+        if c != 32 {
+            if c != 42 {
+                if c != 95 {
+                    return 1 - ptg_is_alnum(c);
+                }
+            }
+        }
+        k = k - 1;
+    }
+    return 1;
+}
+
+// "Source:" or "Sources:" (any case) followed by text that no `source` term admits.
+pub fn ptg_scan_source(ctx: i64, a: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        if ptg_lower(ptg_b(a, i)) == 115 {
+            if ptg_eqi(a, i, n, "source") == 1 && ptg_hyphen_before(a, i) == 0 && ptg_label_left(a, i) == 1 {
+                let mut j: i64 = i + 6;
+                if j < n {
+                    if ptg_lower(ptg_b(a, j)) == 115 {
+                        j = j + 1;
+                    }
+                }
+                if j < n {
+                    if ptg_b(a, j) == 58 {
+                        let mut k: i64 = j + 1;
+                        while k < n {
+                            let c: i64 = ptg_b(a, k);
+                            if ptg_is_space(c) == 0 {
+                                if c != 42 {
+                                    if c != 95 {
+                                        break
+                                    }
+                                }
+                            }
+                            k = k + 1;
+                        }
+                        if k < n {
+                            if ptg_term_ok(ctx, a + k, n - k, "source") == 0 {
+                                ptg_report(ctx, "R3-source", i, k - i + 24)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        i = i + 1;
+    }
+    return 0;
+}
+
+// 1 when the line has the word paper, papers, preprint or preprints.
+fn ptg_has_paper(a: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        let c: i64 = ptg_lower(ptg_b(a, i));
+        if c == 112 {
+            if ptg_wl(a, i) == 1 {
+                if ptg_eqi(a, i, n, "paper") == 1 {
+                    let e: i64 = ptg_wr(a, i + 5, n);
+                    if e == 1 {
+                        return 1;
+                    }
+                    if ptg_eqi(a, i, n, "papers") == 1 {
+                        if ptg_wr(a, i + 6, n) == 1 {
+                            return 1;
+                        }
+                    }
+                }
+                if ptg_eqi(a, i, n, "preprint") == 1 {
+                    if ptg_wr(a, i + 8, n) == 1 {
+                        return 1;
+                    }
+                    if ptg_eqi(a, i, n, "preprints") == 1 {
+                        if ptg_wr(a, i + 9, n) == 1 {
+                            return 1;
+                        }
+                    }
+                }
+            }
+        }
+        i = i + 1;
+    }
+    return 0;
+}
+
+// " by <Capitalized>" on a line that names a paper or preprint, unless the name
+// is an allowed `name` term.
+pub fn ptg_scan_byname(ctx: i64, a: i64, n: i64) -> i64 {
+    if ptg_has_paper(a, n) == 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        if ptg_eq(a, i, n, " by ") == 1 {
+            let k: i64 = i + 4;
+            if k + 1 < n {
+                if ptg_is_upper(ptg_b(a, k)) == 1 {
+                    if ptg_is_lowerc(ptg_b(a, k + 1)) == 1 {
+                        let mut e: i64 = k;
+                        while e < n {
+                            if ptg_is_alpha(ptg_b(a, e)) == 0 {
+                                break
+                            }
+                            e = e + 1;
+                        }
+                        if ptg_term_ok(ctx, a + k, e - k, "name") == 0 {
+                            ptg_report(ctx, "R3-by-name", k, e - k)
+                        }
+                    }
+                }
+            }
+        }
+        i = i + 1;
+    }
+    return 0;
+}

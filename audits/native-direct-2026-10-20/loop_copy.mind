@@ -1,6 +1,7 @@
-// Loop-carried plain copy: the native emitter (examples/mindc_mind/main.mind,
-// 2026-10-20 main) returns 0; MLIR returns 7. `b = a + 0;` is correct.
-// This is the root cause of std/sha256.mind's wrong digest on the native route.
+// Historical 2026-10-20 repro: loop-carried plain copy (exits 7 on v0.10.4+)
+// On 2026-10-20 `main` (examples/mindc_mind/main.mind) the native emitter returned 0
+// for this program and MLIR returned 7; `b = a + 0;` was correct. Resolved: v0.10.4
+// builds it natively and exits 7, and std/sha256.mind matches the FIPS vectors.
 fn main() -> i64 {
     let a: i64 = 7;
     let mut b: i64 = 2;

@@ -34,7 +34,7 @@ rather than a test.
 of these: a chaotic integrator whose trajectory diverges exponentially, held
 bit-identical across x86 `avx2` and ARM `neon`. It is also inert as *evidence*,
 because no institution has ever had to defend a Lorenz attractor to an
-examiner.
+examiner. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 
 These examples change nothing about the compiler. They change who can read the
 result. The gap they close is legibility, not capability.

@@ -3,7 +3,8 @@
 The first case builds a gated row with the real compiler and must give the committed row; when it does not
 (no compiler, a file that is not the compiler), the self-test prints one FAIL line and asserts nothing more.
 The other cases prove each red verdict: a planted reference, a planted kernel constant, stand-in compilers,
-planted table cells, a planted table history, planted images with a source note, and child runs of the gate.
+planted table cells, a planted table history, planted images with a source note, a planted history of the
+closed String list, and child runs of the gate.
 """
 from __future__ import annotations
 
@@ -167,7 +168,7 @@ def _note_cases(ctx: g.Ctx, root: pathlib.Path, workers: int) -> list[tuple[bool
     two = dataclasses.replace(ctx, mindc=_standin(root, "note12", WRITE.replace("{image}", repr(note_elf(1, 2))))).mindc
     m2 = g.measure_notes(two, {"plant/y": prog}, workers)
     out.append((not all(ok for ok, _ in g.judge_notes(set(), m2)), "an image with two MIND notes is red"))
-    listed = g.load_notes(g.NOTES)
+    listed = g.load_notes(g.NOTES) | g.load_notes(g.STRING_NOTES)  # both lists, each row built by the real compiler
     progs = {p: g.CORPUS / f"{p}.mind" for p in sorted(listed | {PLAIN_PROGRAM})}
     real = g.measure_notes(ctx.mindc, progs, workers)
     lines = g.judge_notes(listed, real)
@@ -183,7 +184,22 @@ def _note_cases(ctx: g.Ctx, root: pathlib.Path, workers: int) -> list[tuple[bool
                         ("a program listed twice", f"{NOTE_PROGRAM}\t{g.NOTE_CLASS}\t{g.NOTE_KEY}\n" * 2)):
         path.write_text("id\tclass\tkey\n" + body.rstrip("\n") + "\n", encoding="utf-8")
         out.append((isinstance(_safe(g.load_notes, path), str), f"the source-note list is refused: {label}"))
-    return out + _ratchet_cases(root)
+    return out + _closed_cases(root / "closed") + _ratchet_cases(root)
+
+
+def _closed_cases(hist: pathlib.Path) -> list[tuple[bool, str]]:
+    """The closed String list on a planted history of two committed versions: rows a/x and a/y, then a/x only."""
+    hist.mkdir()
+    path, ok = hist / g.STRING_NOTES.name, _git(hist, "init", "-q")[0] == 0
+    for ids in (("a/x", "a/y"), ("a/x",)):
+        path.write_text("id\tclass\tkey\n" + "".join(f"{i}\t{g.NOTE_CLASS}\t{g.NOTE_KEY}\n" for i in ids), encoding="utf-8")
+        ok = ok and _commit(hist, f"plant {len(ids)}")
+    return [(ok and g.closed_list_error(path, {"a/x"}) == "" and g.closed_list_error(path, set()) == "",
+             "a closed list that only lost rows holds"),
+            (ok and g.closed_list_error(path, {"a/x", "a/y"}).startswith("a/y: not a row of every committed version"),
+             "a row that left the closed list and is back is red"),
+            (ok and g.closed_list_error(path, {"a/x", "a/z"}).startswith("a/z: not a row of every committed version"),
+             "a new row of the closed list is red")]
 
 
 def _exit_cases(ctx: g.Ctx, rows: dict, root: pathlib.Path) -> list[tuple[bool, str]]:
@@ -201,6 +217,8 @@ def _exit_cases(ctx: g.Ctx, rows: dict, root: pathlib.Path) -> list[tuple[bool, 
     note_row = f"{NOTE_PROGRAM}\t{g.NOTE_CLASS}\t{g.NOTE_KEY}"
     table.write_text(_table_text([rows[REAL_ROW]]), encoding="utf-8")
     notes.write_text(f"id\tclass\tkey\n{note_row}\n", encoding="utf-8")
+    strings = rep / g.STRING_NOTES.name  # the closed list of the planted tree: no row in its committed version
+    strings.write_text("id\tclass\tkey\n", encoding="utf-8")
     ok = _git(rep, "init", "-q")[0] == 0 and _commit(rep, "plant")
 
     def child(env_mindc: str = str(ctx.mindc)) -> tuple[int | str, str]:
@@ -231,6 +249,12 @@ def _exit_cases(ctx: g.Ctx, rows: dict, root: pathlib.Path) -> list[tuple[bool, 
     notes.write_text(f"id\tclass\tkey\n{note_row}\n{PLAIN_PROGRAM}\t{g.NOTE_CLASS}\t{g.NOTE_KEY}\n", encoding="utf-8")
     case("a source-note list longer than a committed one", 1, "the count may never grow")
     notes.write_text(f"id\tclass\tkey\n{note_row}\n", encoding="utf-8")
+    strings.write_text(f"id\tclass\tkey\n{note_row}\n", encoding="utf-8")
+    case("a program in both source-note lists", 1, f"is a row of {notes.name} too")
+    notes.write_text("id\tclass\tkey\n", encoding="utf-8")
+    case("a row moved to the closed String list", 1, "the list is closed")
+    notes.write_text(f"id\tclass\tkey\n{note_row}\n", encoding="utf-8")
+    strings.write_text("id\tclass\tkey\n", encoding="utf-8")
     table.write_text(_table_text([dict(rows[REAL_ROW], status="refused", key="lane.plant.key", image_sha256="-",
                                        seed_sha256="-")]), encoding="utf-8")
     case("a gated row edited to refused", 1, "gated in a committed version and not gated now")

@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """Regression test for scripts/check_gate_wiring.py.
 
-Guards the hole that made the attribution gates advisory-only: the gates that
-keep a named-model credit out of a PUBLIC repo (file contents AND commit
-messages) all live in .github/workflows/docs-claims.yml, and that workflow had
-no row in .github/required-ci-jobs.tsv.  The manifest mirrors ci.yml, so the
-release verifier only ever asked "is docs-claims not RED" -- and a workflow that
-never ran is not red.  Deleting the commit-message step, or the manifest row
-itself, therefore weakened the release contract while every gate stayed green.
+Guards the hole that made the attribution gates advisory-only: they live in
+.github/workflows/docs-claims.yml, which had no row in .github/required-ci-jobs.tsv,
+so the release verifier only asked "is docs-claims not RED" -- and a workflow that
+never ran is not red.  Deleting the commit-message step, or the manifest row,
+weakened the release contract while every gate stayed green.
 
 Each case below MUTATES a scratch copy of the wiring and asserts the lint goes
 RED.  A mutation that does not turn the lint red is a lint that is not gating
@@ -27,6 +25,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.dont_write_bytecode = True
+from test_release_limits import PIN_FILES, mutate_and_pin, release_cases, script_cases  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 LINT = ROOT / "scripts" / "check_gate_wiring.py"
 
@@ -38,10 +40,8 @@ def lint_constant(name: str) -> int:
     this repo keeps paying for, and importing the module would compile it into a
     __pycache__ the repo does not track.
     """
-    # Permit an accurate inline rationale while still requiring the executable
-    # assignment to remain a top-level decimal literal.  The gate's ceiling
-    # carries such a rationale; rejecting it here makes the mutation proof
-    # vacuous before any wiring case can run.
+    # The ceiling carries an inline rationale; the executable assignment must stay a
+    # top-level decimal literal, and rejecting the rationale would make every case vacuous.
     m = re.search(rf"^{name}\s*=\s*(\d+)(?:\s*#.*)?$",
                   LINT.read_text(encoding="utf-8"), re.MULTILINE)
     if not m:
@@ -58,6 +58,7 @@ COPIED = (
     ".github/required-ci-jobs.tsv",
     ".github/workflows/docs-claims.yml",
     ".github/workflows/ci.yml",
+    ".github/workflows/release.yml",
     ".githooks/pre-commit",
     ".githooks/commit-msg",
     ".githooks/post-commit",
@@ -69,6 +70,7 @@ COPIED = (
     "scripts/anatomy-hook.sh",
     "scripts/check_gate_wiring.py",
     "scripts/check_gate_wiring_preflight.py",
+    "scripts/check_gate_wiring_release.py", "scripts/release_pins.tsv", *PIN_FILES[1:],  # the 5 actions of the pin rows
     "scripts/preflight.sh",
     "scripts/workflow_scan.py",
     "examples/mindc_mind/_selfhost_identity.py",
@@ -88,6 +90,11 @@ def scratch(dst: Path) -> None:
         out = dst / rel
         out.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, out)
+    # The ratchet compares with `==`: fill the scratch up to the ceiling with plain files.
+    room = dst / "scratch_harness"
+    room.mkdir()
+    for i in range(HARNESS_CEILING - sum(1 for rel in COPIED if rel.endswith((".py", ".sh")))):
+        (room / f"h{i:04d}.py").write_text("# harness\n", encoding="utf-8")
     # `git ls-files` reads the INDEX, so staging is enough; no commit, no hooks.
     subprocess.run(["git", "add", "-A"], cwd=dst, check=True,
                    capture_output=True, text=True)
@@ -253,7 +260,7 @@ def main() -> int:
             d = Path(td)
             scratch(d)
             if mutate is not None:
-                mutate(d)
+                mutate_and_pin(d, mutate)  # the mutation, then the pin rows set (a `_raw` case keeps them)
             rc, out = run_lint(d)
             ok = (rc != 0) if expect_nonzero else (rc == 0)
             if ok and expect_in is not None and expect_in not in out:
@@ -296,15 +303,9 @@ def main() -> int:
             fake = d / "bin"
             fake.mkdir()
             cargo = fake / "cargo"
-            cargo.write_text(
-                f"#!{sys.executable}\n"
-                "import os, sys\n"
-                "mode = os.environ['PREFLIGHT_TEST_MODE']\n"
-                "args = sys.argv[1:]\n"
-                "if '--no-run' in args:\n"
-                "    sys.exit(130 if mode == 'build_incomplete' else 0)\n"
-                "print('test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out')\n"
-            )
+            cargo.write_text(f"#!{sys.executable}\nimport os, sys\nmode = os.environ['PREFLIGHT_TEST_MODE']\n"
+                             "if '--no-run' in sys.argv[1:]:\n    sys.exit(130 if mode == 'build_incomplete' else 0)\n"
+                             "print('test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out')\n")
             cargo.chmod(0o755)
             (d / "scripts/workflow_scan.py").write_text(
                 "print('cargo test matrix: rows=10 failed_rows=0')\n", encoding="utf-8"
@@ -646,11 +647,8 @@ def main() -> int:
                        cwd=d, check=True, capture_output=True)
     case("hook not executable in the index -> RED", unset_exec_bit, expect_nonzero=True)
 
-    # A hook may be a thin wrapper, but an older clone symlinks the PAYLOAD
-    # script straight into the hooks directory. git resolves the symlink and
-    # skips a target that is not executable, so the payload's index mode is as
-    # load-bearing as the wrapper's: 100644 there is a hook that looks installed
-    # and never runs.
+    # An older clone symlinks the PAYLOAD script into the hooks directory; git skips a
+    # target that is not executable, so its index mode is as load-bearing as the wrapper's.
     def unset_payload_exec_bit(d: Path) -> None:
         subprocess.run(["git", "update-index", "--chmod=-x", "scripts/commit-msg-hook.sh"],
                        cwd=d, check=True, capture_output=True)
@@ -662,30 +660,26 @@ def main() -> int:
         subprocess.run(["git", "add", "-A"], cwd=d, check=True, capture_output=True)
     case(".githooks/post-commit removed -> RED", del_posthooks, expect_nonzero=True)
 
-    # The harness ratchet. Every tracked .py/.sh here is harness -- a gate, a
-    # driver, or a mutation proof for one -- and it is the file class that grows
-    # without anyone deciding to grow it. The ceiling is only a ratchet if going
-    # over it is RED, and only a ratchet if an empty scan is RED too.
+    # The harness ratchet: every tracked .py/.sh is harness, the file class that grows
+    # unnoticed. It is a ratchet only if going over is RED and an empty scan is RED too.
     def overflow_harness(d: Path) -> None:
-        room = d / "scratch_harness"
+        room = d / "scratch_overflow"
         room.mkdir()
         for i in range(HARNESS_CEILING + 1):
             (room / f"h{i:04d}.py").write_text("# harness\n", encoding="utf-8")
         subprocess.run(["git", "add", "-A"], cwd=d, check=True, capture_output=True)
-    case(f"tracked .py/.sh over the ceiling ({HARNESS_CEILING}) -> RED",
-         overflow_harness, expect_nonzero=True,
-         expect_in="exceeds the recorded ceiling")
+    case(f"tracked .py/.sh over the ceiling ({HARNESS_CEILING}) -> RED", overflow_harness, True, "exceeds the recorded ceiling")
 
-    # `0 <= ceiling` is the shape of a vacuous pass: a broken pathspec would
-    # report a clean tree forever. The scratch keeps failing for its OTHER
-    # missing inputs here, which is why this case pins the REASON.
+    # `0 <= ceiling` is the shape of a vacuous pass (a broken pathspec reports a clean tree
+    # forever); the scratch fails for OTHER missing inputs here, so this case pins the REASON.
     def erase_harness(d: Path) -> None:
         for f in list(d.rglob("*.py")) + list(d.rglob("*.sh")):
             f.unlink()
         subprocess.run(["git", "add", "-A"], cwd=d, check=True, capture_output=True)
-    case("no tracked .py/.sh at all -> RED (not a vacuous pass)",
-         erase_harness, expect_nonzero=True,
-         expect_in="matched no .py/.sh at all")
+    case("no tracked .py/.sh at all -> RED (not a vacuous pass)", erase_harness, True, "matched no .py/.sh at all")
+
+    release_cases(case)  # the release limits of the close-out: scripts/test_release_limits.py
+    script_cases(failures)
 
     # preflight stops at the start, with ONE named failure, on a python3 older
     # than 3.12. The fake python3 reports a chosen version through the real

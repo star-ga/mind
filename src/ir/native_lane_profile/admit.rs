@@ -269,31 +269,13 @@ impl Source<'_> {
                 // operator or return accepts, so it reaches only an extern
                 // argument of that exact width or a further cast. See
                 // `conversion_type` for the IR side of the same pairs.
+                let int_like = matches!(from, Ty::I64 | Ty::I32 | Ty::U32 | Ty::Ptr | Ty::Never);
                 match ty {
-                    TypeAnn::ScalarI64
-                        if matches!(
-                            from,
-                            Ty::I64 | Ty::F64 | Ty::I32 | Ty::U32 | Ty::Ptr | Ty::Never
-                        ) =>
-                    {
-                        Ok(Ty::I64)
-                    }
+                    TypeAnn::ScalarI64 if int_like || from == Ty::F64 => Ok(Ty::I64),
                     TypeAnn::ScalarF64 if matches!(from, Ty::I64 | Ty::Never) => Ok(Ty::F64),
-                    TypeAnn::ScalarI32
-                        if matches!(from, Ty::I64 | Ty::I32 | Ty::U32 | Ty::Ptr | Ty::Never) =>
-                    {
-                        Ok(Ty::I32)
-                    }
-                    TypeAnn::ScalarU32
-                        if matches!(from, Ty::I64 | Ty::I32 | Ty::U32 | Ty::Ptr | Ty::Never) =>
-                    {
-                        Ok(Ty::U32)
-                    }
-                    TypeAnn::RawPtr { .. }
-                        if matches!(from, Ty::I64 | Ty::I32 | Ty::U32 | Ty::Ptr | Ty::Never) =>
-                    {
-                        Ok(Ty::Ptr)
-                    }
+                    TypeAnn::ScalarI32 if int_like => Ok(Ty::I32),
+                    TypeAnn::ScalarU32 if int_like => Ok(Ty::U32),
+                    TypeAnn::RawPtr { .. } if int_like => Ok(Ty::Ptr),
                     _ => reject("lane.source.cast"),
                 }
             }
@@ -374,7 +356,7 @@ impl Admitted {
 }
 
 /// `#[protection]` with no arguments is a plane marker (main.mind attr_is_known_inert, all
-/// ten bytes); `#[raw_memory]` is the DN-14 mark, judged by the native compiler (main.mind
+/// ten bytes); `#[raw_memory]` is the raw_memory capability mark, judged by the native compiler (main.mind
 /// rawmem_run_mark, E2502). Every other attribute stays `lane.source.function_contract`.
 fn codegen_inert_attr(a: &ast::Attribute) -> bool {
     (a.name == "protection" && a.args.is_empty()) || a.name == "raw_memory"
@@ -496,7 +478,7 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
         let checked: Check<()> = match node {
             Node::FnDef(fd, _) => walk_function(fd, &functions[&fd.name], &globals, callees, true)
                 .map_err(|r| r.in_function(&fd.name)),
-            Node::Const { .. } => Ok(()),
+            Node::Const { .. } | Node::ExternBlock { .. } => Ok(()),
             // A plain project import names a module the bridge's resolver
             // already linked into this image; it has no runtime meaning,
             // and the frozen parser skips the `;`-terminated item (the
@@ -508,7 +490,6 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
             Node::Export {
                 names, category, ..
             } if category.is_none() && names.iter().all(|n| callees.user.contains_key(n)) => Ok(()),
-            Node::ExternBlock { .. } => Ok(()),
             _ => reject("lane.source.top_level"),
         };
         checked.map_err(|r| r.located(node.span().start()))?;

@@ -120,18 +120,15 @@ struct Walk<'a> {
 pub(super) fn find(module: &Module) -> Vec<Shadow> {
     let mut module_frame = BTreeMap::new();
     for item in &module.items {
-        match item {
-            Node::ExternConst { name, span, .. } => {
-                module_frame.insert(
-                    name.as_str(),
-                    Binding {
-                        kind: "const",
-                        span: *span,
-                        scalar: false,
-                    },
-                );
-            }
-            _ => {}
+        if let Node::ExternConst { name, span, .. } = item {
+            module_frame.insert(
+                name.as_str(),
+                Binding {
+                    kind: "const",
+                    span: *span,
+                    scalar: false,
+                },
+            );
         }
     }
     let mut walk = Walk {

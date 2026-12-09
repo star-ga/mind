@@ -20,7 +20,7 @@
 
 #[cfg(feature = "cross-module-imports")]
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use super::ProjectManifest;
 
@@ -56,12 +56,57 @@ pub const DEFAULT_TARGET_BLOCK: &str = "cpu";
 /// `[build] output` silently did nothing, and every downstream reader had to
 /// pick one of two rules to hand-type.
 pub fn artifact_stem<'a>(manifest: &'a ProjectManifest, target_name: Option<&str>) -> &'a str {
-    manifest
+    select_stem(manifest, target_name).0
+}
+
+/// The stem [`artifact_stem`] selects and the manifest key it came from, so a
+/// refusal can name the key. The ONE place the precedence is written.
+fn select_stem<'a>(manifest: &'a ProjectManifest, target_name: Option<&str>) -> (&'a str, String) {
+    let block_name = target_name.unwrap_or(DEFAULT_TARGET_BLOCK);
+    if let Some(output) = manifest
         .targets
-        .get(target_name.unwrap_or(DEFAULT_TARGET_BLOCK))
+        .get(block_name)
         .and_then(|block| block.output.as_deref())
-        .or(manifest.build.output.as_deref())
-        .unwrap_or(&manifest.package.name)
+    {
+        return (output, format!("[targets.{block_name}] output"));
+    }
+    match manifest.build.output.as_deref() {
+        Some(output) => (output, "[build] output".to_string()),
+        None => (&manifest.package.name, "[package] name".to_string()),
+    }
+}
+
+/// True for exactly one normal path component: no separator, not `.` or `..`,
+/// not empty, no NUL, no drive or root prefix.
+fn is_one_path_component(name: &str) -> bool {
+    if name.is_empty() || name.contains(['/', '\\', '\0']) {
+        return false;
+    }
+    let mut components = Path::new(name).components();
+    matches!(components.next(), Some(Component::Normal(part)) if part == name)
+        && components.next().is_none()
+}
+
+/// [`artifact_stem`], refused unless it is ONE normal path component.
+///
+/// The stem is joined onto `target/<profile>/`; a stem that is a path (`..`,
+/// an absolute path, a separator) leaves that folder, so `mindc build` would
+/// overwrite or delete a file outside the project. Every route that derives an
+/// artifact path from the manifest calls this, the native one included. The
+/// error names the manifest key.
+pub fn checked_artifact_stem<'a>(
+    manifest: &'a ProjectManifest,
+    target_name: Option<&str>,
+) -> Result<&'a str, String> {
+    let (stem, key) = select_stem(manifest, target_name);
+    if is_one_path_component(stem) {
+        Ok(stem)
+    } else {
+        Err(format!(
+            "{key} {stem:?} must be one normal path component \
+             (no separator, not \".\" or \"..\", not empty)"
+        ))
+    }
 }
 
 /// The directory a build of this profile writes its artifact into —
@@ -152,5 +197,66 @@ pub(super) fn extend_public_import_targets(
                 queue.push(next);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod stem_tests {
+    use super::*;
+
+    fn manifest_with(
+        name: &str,
+        build_output: Option<&str>,
+        cpu_output: Option<&str>,
+    ) -> ProjectManifest {
+        let mut text = format!("[package]\nname = {name:?}\nversion = \"0.1.0\"\n\n[build]\n");
+        if let Some(output) = build_output {
+            text.push_str(&format!("output = {output:?}\n"));
+        }
+        if let Some(output) = cpu_output {
+            text.push_str(&format!(
+                "\n[targets.cpu]\nbackend = \"cpu\"\noutput = {output:?}\n"
+            ));
+        }
+        toml::from_str(&text).expect("manifest")
+    }
+
+    #[test]
+    fn a_stem_is_one_normal_path_component() {
+        for bad in ["", ".", "..", "a/b", "../x", "/abs/x", "a\\b", "./x", "x/"] {
+            let m = manifest_with("pkg", Some(bad), None);
+            let err = checked_artifact_stem(&m, None).expect_err(bad);
+            assert!(err.contains("[build] output"), "{bad:?}: {err}");
+        }
+        for good in ["app", "my-pkg", "a.b", ".hidden", "..."] {
+            let m = manifest_with("pkg", Some(good), None);
+            assert_eq!(checked_artifact_stem(&m, None), Ok(good));
+        }
+    }
+
+    #[test]
+    fn a_nul_byte_is_not_a_path_component() {
+        // TOML cannot spell it, but the resolver judges any string.
+        assert!(!is_one_path_component("x\0y"));
+        assert!(is_one_path_component("xy"));
+    }
+
+    #[test]
+    fn the_refusal_names_the_key_that_supplied_the_stem() {
+        let m = manifest_with("pkg", Some("fine"), Some("../x"));
+        let err = checked_artifact_stem(&m, None).unwrap_err();
+        assert!(err.contains("[targets.cpu] output"), "{err}");
+        let m = manifest_with("../evil", None, None);
+        let err = checked_artifact_stem(&m, None).unwrap_err();
+        assert!(err.contains("[package] name"), "{err}");
+        // A block that is not selected is not consulted: `gpu` is not `cpu`.
+        let m = manifest_with("pkg", None, Some("../x"));
+        assert_eq!(checked_artifact_stem(&m, Some("gpu")), Ok("pkg"));
+    }
+
+    #[test]
+    fn the_checked_stem_is_the_stem_when_it_is_valid() {
+        let m = manifest_with("pkg", Some("chosen"), Some("cpu_named"));
+        assert_eq!(checked_artifact_stem(&m, None), Ok(artifact_stem(&m, None)));
     }
 }

@@ -339,7 +339,7 @@ pub enum Instr {
     /// runtime ignores `SparseAttr` nodes unless the sparse execution path is
     /// explicitly requested.  Actual sparse autodiff lowering is a follow-up.
     ///
-    /// Reference: arXiv:2202.04305 (MLIR sparse_tensor dialect approach).
+    /// Based on recent research: MLIR sparse_tensor dialect approach.
     SparseAttr {
         /// The value being annotated.
         src: ValueId,

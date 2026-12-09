@@ -51,10 +51,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # rule; importing a sibling module would create one on every local run.
 sys.dont_write_bytecode = True
 
-from check_gate_wiring_preflight import (  # noqa: E402
-    check_ci_pipe_readers,
-    check_preflight_feature_parity,
-)
+from check_gate_wiring_preflight import check_ci_pipe_readers, check_preflight_feature_parity  # noqa: E402
+from check_gate_wiring_release import check_release_limits  # noqa: E402
 from workflow_scan import (  # noqa: E402
     blocks,
     job_display_name,
@@ -94,25 +92,7 @@ GATED_EVENTS = ("push", "pull_request")
 # ratchet is for. Folding a self-test into the gate it proves (the accepted
 # pattern: `<gate>.py --self-test`) LOWERS the count, and lowering the ceiling
 # to match is what makes the ratchet bite the next time.
-# 247 -> 249. Two mutation proofs that could not be folded joined the harness in
-# this integration: scripts/test_exec_semantics_gate.py (nine replayed tier logs
-# proving the executable-semantics gate attributes a failing target instead of
-# exiting 0) and scripts/test_smoke_wiring_lint.py (five fixture repos proving the
-# smoke-wiring lint reds a class=gate row that reaches no workflow, and reds an
-# "UNCONDITIONALLY" claim written from inside preflight's `--full` branch). Both
-# drive their gate through its REAL CLI as a subprocess, so neither can be folded
-# behind a `--self-test` flag without importing the gate it is meant to mutate.
-# 249 -> 250 for examples/mindc_mind/selfhost_so_provenance_smoke.py, which is not a
-# mutation proof at all but a GATE in its own right: it is the only thing asserting
-# that _selfhost_so.resolve_so() still refuses an oracle it cannot prove fresh, and
-# that no sibling smoke opts out of that contract unnamed.
-# 250 -> 251 -> 250: the exec_semantics_markers.sh extraction was reversed.
-# Historical rationale moved to docs/gates/exec-semantics-tiers.md; the shell
-# functions remain together in exec_semantics_gate.sh, below its source ceiling.
-# 252 -> 257 adds five advance/LOOP modules under the same source ceilings.
-# 257 -> 258 adds self_host_alias_controls_smoke.py for alias/scope/join controls.
-# 258 -> 259 adds the required, non-vacuous two-feature pqc_hybrid_ci.sh gate.
-# 259 -> 260 adds the required pure-MIND v04 prefix mirror gate driver.
+# 247 -> 260: these rows moved unchanged to docs/gates/harness-ceiling-history.md (file size limit).
 # The signing publication also adds pqc_hybrid_cli_ci.sh, the required three-OS
 # gate for actual-CLI signing controls. It pins the exact test names, requires
 # each to pass once, and requires the final tally, so cfg-out tests cannot report
@@ -219,7 +199,7 @@ GATED_EVENTS = ("push", "pull_request")
 # self-tests are in _selfhost_identity_selftest.py).
 # _selfhost_string_rows.py is 721 lines (the string-rows runner).
 # _selfhost_sources.py is 727 lines (capture, the compile helpers, the one stdin start helper and the core limit of an image run; 327 at e52217f4).
-# native_lane_value_shapes_smoke.py is 692 lines (800 at e52217f4; 690 after the headroom move below, 692 after the string rung 1 merge).
+# native_lane_value_shapes_smoke.py is 692 lines (800 at e52217f4; 690 after the headroom move below, 692 after the string rung 1 merge and the --shard flag).
 # The bodies run only through that smoke.
 # 331 -> 332 adds examples/mindc_mind/_selfhost_alloc_rows.py, the rows of the allocator-class
 # smoke (its generated default-profile programs and its planted changes), moved unchanged out of the
@@ -253,8 +233,14 @@ GATED_EVENTS = ("push", "pull_request")
 # 341 -> 343 counts exactly two extractions for headroom, no behaviour change: examples/mindc_mind/_value_shape_data.py
 # (the exit rows and the AVX2 bank byte tables of native_lane_value_shapes_smoke.py, 800 -> 690 lines) and
 # examples/mindc_mind/_w8_group_rows.py (the group-sum rows of _w8_native.py, 781 -> 612 lines; it re-exports them).
+# 2026-12-05, 343 -> 344: scripts/check_claims_rules.py, the part of check_claims.py (800 -> 791 lines) with the
+# Ed25519 phrases, the wrapped-phrase matcher, the code-surface, fixed-PASS-print and RFC 0017 label rules; a debt
+# that a later release removes. The planted cases of suite 6 (tests/check_claims_gate_tests.py,
+# 787 -> 774 lines) now live in tests/check_claims_plants.toml, a data file outside this pathspec: 344 stays.
+# +8, 345 -> 353 on the join (2026-12-05, the harness close-out; a later release removes it): six parts of three gates over 400 lines, moved unchanged
+# (five examples/mindc_mind/_lang_conformance_*.py, _native_canary_table.py), and scripts/check_gate_wiring_release.py, scripts/test_release_limits.py.
 # history-lines: examples/mindc_mind/_selfhost_identity.py=692 examples/mindc_mind/_selfhost_string_rows.py=721 examples/mindc_mind/_selfhost_sources.py=727 examples/mindc_mind/native_lane_value_shapes_smoke.py=692
-HARNESS_CEILING = 343  # Exact reviewed integration inventory; no spare allowance.
+HARNESS_CEILING = 353  # Exact inventory, no spare; the check compares with `==`. 2026-12-05, 344 -> 345: scripts/test_identity_exact.py (the identity gate); a debt that a later release removes.
 # Read as a git PATHSPEC against the index: the tree on disk carries untracked
 # scratch files whose count is nobody's contract, and a working-tree glob would
 # make this gate's verdict depend on what happens to be lying around.
@@ -283,17 +269,14 @@ def check_harness_ratchet(root: Path, failures: list[str]) -> None:
             "breach a ceiling, so this check must fail closed on it."
         )
         return
-    if n > HARNESS_CEILING:
-        failures.append(
-            f"harness ratchet: {n} tracked .py/.sh files exceeds the recorded "
-            f"ceiling of {HARNESS_CEILING} by {n - HARNESS_CEILING}. A gate's "
-            "mutation proof belongs INSIDE the gate it proves "
-            "(`python3 <gate>.py --self-test`), not in a new file. Fold it, or "
-            "raise HARNESS_CEILING in scripts/check_gate_wiring.py in the same "
-            "commit and say in the message what the new files buy."
-        )
+    if n != HARNESS_CEILING:
+        failures.append(f"harness ratchet: {n} tracked .py/.sh files " + (
+            f"exceeds the recorded ceiling of {HARNESS_CEILING} by {n - HARNESS_CEILING}. A gate's mutation proof belongs "
+            "INSIDE the gate it proves (`python3 <gate>.py --self-test`), not in a new file. Fold it, or raise HARNESS_CEILING "
+            "in scripts/check_gate_wiring.py in the same commit and say in the message what the new files buy."
+            if n > HARNESS_CEILING else f"is below the recorded ceiling of {HARNESS_CEILING}: lower it to {n} in the same commit."))
         return
-    print(f"[PASS] harness ratchet: {n} tracked .py/.sh <= ceiling {HARNESS_CEILING}")
+    print(f"[PASS] harness ratchet: {n} tracked .py/.sh == ceiling {HARNESS_CEILING}")
 
 
 # The history paragraph names these four files. A checkout that lacks one fails
@@ -737,6 +720,7 @@ def main() -> int:
     # (5) the harness surface may not grow past its recorded ceiling.
     check_harness_ratchet(root, failures)
     check_harness_history_lines(root, failures)
+    check_release_limits(root, failures)
 
     if failures:
         print("::error::gate wiring is broken - a whole-tree gate is not reachable:")

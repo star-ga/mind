@@ -23,8 +23,8 @@ const MIND_INTRINSICS_C: &str = include_str!("../../runtime-support/mind_intrins
 
 #[rustfmt::skip] // data table: every file mind_intrinsics.c includes by quoted name, with its text
 const QUOTED_INCLUDES: &[(&str, &str)] = &[
-    ("mind_growth.h", include_str!("../../runtime-support/mind_growth.h")),
-    ("mind_fs_read.h", include_str!("../../runtime-support/mind_fs_read.h")),
+    ("mind_growth.h", include_str!("../../runtime-support/mind_growth.h")), ("mind_fs_read.h", include_str!("../../runtime-support/mind_fs_read.h")),
+    ("mind_alloc_guard.h", include_str!("../../runtime-support/mind_alloc_guard.h")), ("mind_string_push.h", include_str!("../../runtime-support/mind_string_push.h")), ("mind_x86_intrin.h", include_str!("../../runtime-support/mind_x86_intrin.h")),
 ];
 
 /// The stub with each quoted include spliced in at its include line.
@@ -80,10 +80,15 @@ mod tests {
 
     #[test]
     fn every_quoted_include_of_the_stub_is_spliced() {
-        // Positive control: the file on disk does include its siblings, so the
-        // assertion below cannot pass because there was nothing to splice.
+        // Positive control: the file includes its siblings, so the check below is not vacuous.
         let lines = quoted_include_lines(MIND_INTRINSICS_C);
-        for name in ["mind_growth.h", "mind_fs_read.h"] {
+        for name in [
+            "mind_growth.h",
+            "mind_fs_read.h",
+            "mind_alloc_guard.h",
+            "mind_string_push.h",
+            "mind_x86_intrin.h",
+        ] {
             assert!(
                 lines.contains(&format!("#include \"{name}\"").as_str()),
                 "mind_intrinsics.c no longer includes {name}; update QUOTED_INCLUDES"

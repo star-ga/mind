@@ -37,6 +37,7 @@ MIND_EXPORT int64_t __mind_region_enter(void) {
     }
     MindRegionFrame *f = &mind_region_stack[mind_region_depth];
     f->ptrs = (int64_t *)malloc((size_t)MIND_REGION_FRAME_INIT_CAP * sizeof(int64_t));
+    if (!f->ptrs) __mind_alloc_trap();
     f->len  = 0;
     f->cap  = MIND_REGION_FRAME_INIT_CAP;
     mind_region_depth++;
@@ -56,8 +57,13 @@ MIND_EXPORT int64_t __mind_region_track(int64_t ptr) {
     if (mind_region_depth == 0 || ptr == 0) return ptr;
     MindRegionFrame *f = &mind_region_stack[mind_region_depth - 1];
     if (f->len >= f->cap) {
+        if (f->cap <= 0 || f->cap > INT64_MAX / (2 * (int64_t)sizeof(int64_t))) {
+            __mind_alloc_trap();
+        }
         int64_t new_cap = f->cap * 2;
-        f->ptrs = (int64_t *)realloc(f->ptrs, (size_t)new_cap * sizeof(int64_t));
+        int64_t *new_ptrs = (int64_t *)realloc(f->ptrs, (size_t)new_cap * sizeof(int64_t));
+        if (!new_ptrs) __mind_alloc_trap();
+        f->ptrs = new_ptrs;
         f->cap  = new_cap;
     }
     f->ptrs[f->len++] = ptr;

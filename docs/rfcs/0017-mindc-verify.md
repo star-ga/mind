@@ -16,8 +16,13 @@
 
 `mindc verify` is a first-party subcommand that validates a compiled MIND artifact's
 embedded evidence chain. It recomputes the `trace_hash` over the artifact's IR body,
-compares it to the value embedded in the MAP epilogue, and — on signed release
-artifacts — validates the Ed25519 signature. The subcommand is the human-facing and
+compares it to the value embedded in the MAP epilogue, and — on a signed (opt-in)
+artifact — verifies the opt-in `pqc-hybrid-ml-dsa-87-slh-dsa-256s` signature (Ed25519 is
+retired; an Ed25519-signed artifact reports `retired` and exits 1). A `mindc` built with
+`--no-default-features` reads only the low-level mic@3 subset. It refuses the committed
+artifacts in `tests/fixtures/evidence/` (the unsigned one and the two retired signed ones)
+with `not in canonical mic@3 form` and exit 1, before it reads the signature. That
+fail-closed refusal is the defined behavior of that build. The subcommand is the human-facing and
 CI-facing discharge surface for the RFC 0016 evidence-chain claim.
 
 ## 2. Motivation
@@ -26,7 +31,7 @@ RFC 0016 defines what a compile-time evidence chain *asserts* and RFC 0021 ships
 mic@3 container that carries it. Without a first-party verifier, the chain has no
 observable discharge surface: an auditor holding a `.mic` artifact cannot confirm that
 the embedded `trace_hash` is correct, that the substrate matches, or that the
-Ed25519 signature is valid. The claim stays internal.
+hybrid signature is valid. The claim stays internal.
 
 `mindc verify` closes that gap. It turns an embedded evidence chain into a
 verifiable, human- and CI-readable report — the same artifact that a downstream agent
@@ -48,34 +53,46 @@ mindc src/matmul.mind --emit-evidence out/matmul.mic3
 mindc verify out/matmul.mic3
 ```
 
-Expected output on a valid artifact:
+Expected output on a valid, unsigned artifact (the CLI prints these lines, then
+`verified:` and `note:` lines; `<...>` marks a value that changes per artifact):
 
 ```
-artifact:   out/matmul.mic3
-format:     mic@3 + evidence MAP
-trace_hash: <64 hex chars>  [OK — matches recomputed]
-substrate:  x86_avx2
-toolchain:  0.7.1
-determinism: deterministic
-parent:     <64 hex chars>  (IR compilation step)
-signature:  unsigned (local build)
-result:     PASS
+artifact:         out/matmul.mic3
+substrate:        cpu
+determinism:      deterministic
+toolchain:        <mindc version>
+parent:           (root)
+trace_hash:       <64 hex chars>
+trace_hash_kind:  mic3-bytes
+trace_hash_valid: yes
+fp_mode:          strict
+ssa_valid:        yes
+signature:        absent
 ```
 
-On a tampered artifact the `trace_hash` line reports `[MISMATCH]` and the exit
-code is nonzero.
+On a tampered artifact the `trace_hash_valid` line reads `NO`, stderr gets
+`error[verify]: trace_hash MISMATCH`, and the exit code is 1.
 
-On a signed release artifact:
-
-```
-mindc verify --check-sig out/matmul.mic3
-```
-
-The output additionally includes:
+On a signed (opt-in) artifact, require a valid signature with `--require-signed`, or
+pin both signer keys with `--signer-pubkey` (give the flag once per key):
 
 ```
-signature:  Ed25519 [OK] — key-id: <fingerprint>
+mindc verify --require-signed out/matmul.mic3
+mindc verify --signer-pubkey <ml-dsa-87 pubkey hex> --signer-pubkey <slh-dsa pubkey hex> out/matmul.mic3
 ```
+
+When the signature verifies, the `signature:` line names the scheme:
+
+```
+signature:        pqc-hybrid-ml-dsa-87-slh-dsa-256s
+```
+
+When the artifact has no signature, or its signature does not verify, the line shows
+one of these in its place: `absent`, `invalid`, `malformed`, `unsupported`,
+`retired (<scheme>)`.
+
+`absent` alone does not fail `verify`. With `--require-signed` or `--signer-pubkey`,
+`absent` fails with exit 1. The other four always give exit 1.
 
 ### Verification flags
 
@@ -87,7 +104,7 @@ signature:  Ed25519 [OK] — key-id: <fingerprint>
 | `--require-strict-fp` | Fail (exit 1) unless the FP-contract mode is `strict` (no FMA-contraction / f32-reassociation). Fail-closed on `relaxed` / `unknown` / unattested |
 | `--require-deterministic` | Fail (exit 1) unless the artifact is `deterministic`. The mode is RE-DERIVED from the hashed body (not the forgeable MAP field), so this is fail-closed against a tampered `determinism` label |
 | `--signer-pubkey <hex>` | Trust anchor: pin the expected signer key(s) (repeatable; also `MIND_EVIDENCE_VERIFY_PUBKEYS`). Pinning makes a valid signature REQUIRED — an unsigned / signature-stripped artifact fails closed. A trusted signature authenticates every MAP entry except `signature.*` |
-| `--require-signed` | Fail (exit 1) unless the artifact carries a VALID signature (any signer). Weaker than `--signer-pubkey`, which also requires the signer be pinned/trusted; use this for an "every artifact must be signed" policy without a specific key allowlist |
+| `--require-signed` | Fail (exit 1) unless the artifact carries a VALID signature in the supported profile, `pqc-hybrid-ml-dsa-87-slh-dsa-256s` (any signer). A valid signature outside that profile, such as standalone ML-DSA-65, fails with `verify.outside_signed_profile`, and so does a pinned `--signer-pubkey` that meets one. Weaker than `--signer-pubkey`, which also requires the signer be pinned/trusted; use this for an "every artifact must be signed" policy without a specific key allowlist |
 
 **Not shipped** (documented in earlier drafts; superseded or deferred — see *Shipping status*):
 
@@ -113,8 +130,9 @@ The verifier executes the RFC 0016 §3.2 self-reference rule:
    binary commits the full `IRModule`; supersedes the original RFC 0016 GAP-1
    mic@1-text rule).
 4. Compare the recomputed hash to the stored value byte-for-byte.
-5. Optionally: validate the Ed25519 signature over MAP-minus-`signature.*` (mic@2.1
-   §6 discipline, reused for mic@3).
+5. Optionally: verify the `pqc-hybrid-ml-dsa-87-slh-dsa-256s` signature over the
+   canonical provenance preimage (RFC 0016 §6; mic@2.1 §6 discipline). Ed25519 is
+   retired: an artifact carrying it reports `signature: retired (ed25519)` and exits 1.
 6. Report `substrate`, `determinism`, `toolchain`, `parent` from the MAP.
 7. Exit 0 on full pass; nonzero (with a diff line indicating first divergence) on
    any mismatch or signature failure.
@@ -184,7 +202,7 @@ receipt.
 | `verify.result` | `string` | `"pass"` or `"fail"`. |
 | `verify.timestamp` | `uint` | Unix seconds of the verification run (informational). |
 | `verify.substrate_a` / `verify.substrate_b` | `string` | Substrates compared (cross-substrate mode). |
-| `verify.signature` | `bytes` | Ed25519 signature over MAP-minus-`signature.*` (mic@2.1 §6). |
+| `verify.signature` | `bytes` | Hybrid signature (`pqc-hybrid-ml-dsa-87-slh-dsa-256s`) over the canonical provenance preimage (RFC 0016 §6); Ed25519 is retired. |
 
 The `verify.*` block is optional in the carrier; its presence signals that the
 artifact has been independently re-verified by a second tool invocation (or CI pass)
@@ -444,10 +462,10 @@ The CHANGELOG lists it under `[Unreleased]`.
 
 RFC 0015 §3.1 (cross-substrate bit-identity — the property this verifier discharges);
 RFC 0016 §3.2 (self-reference rule — hash computation the verifier replicates),
-§6 (Ed25519 reused), Phase B (verifier core now in `src/ir/compact/v2/evidence.rs`);
+§6 (its Ed25519 scheme is retired; discipline reused), Phase B (verifier core now in `src/ir/compact/v2/evidence.rs`);
 RFC 0020 §5 (per-version reference hash archive), §7 (receipt JSON schema, basis for
 `verify.*` block);
 RFC 0021 §4.4 (`mindc verify --evidence` CLI step, mind@7fc10d2 precedent),
 `src/ir/compact/v3/evidence.rs::mic3_evidence_report` (shipped library core),
 `src/ir/compact/v2/evidence.rs::verify_evidence_chain` (shipped verifier);
-mic@2.1 §6 (Ed25519 signing discipline reused for mic@3).
+mic@2.1 §6 (signing discipline reused for mic@3; its Ed25519 scheme is retired, RFC 0016 §6).

@@ -41,6 +41,22 @@ fn require_supported_on_host(
     Ok(())
 }
 
+/// Lower `module` for the best-effort MIC embed; `None` when lowering refuses.
+/// Pass 1 records a refusal (no panic text) and drops its IR; pass 2 is the
+/// unchanged lowering, so no emitted byte moves. The sink needs `std-surface`.
+pub(super) fn lower_unless_refused(module: &crate::ast::Module) -> Option<crate::ir::IRModule> {
+    #[cfg(feature = "std-surface")]
+    {
+        let probe = crate::type_checker::lowering_refusals::collect_with(|| {
+            let _ = crate::eval::lower_to_ir(module);
+        });
+        if !probe.is_empty() {
+            return None;
+        }
+    }
+    crate::eval::lower_to_ir(module).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

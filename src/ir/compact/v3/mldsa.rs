@@ -28,7 +28,7 @@
 //! by the vetted, pure-Rust `fips204` crate (integritychain/fips204), gated behind
 //! the OPTIONAL `evidence-mldsa` cargo feature. When the feature is off, this
 //! module compiles to fail-closed stubs so the evidence layer still builds with
-//! its minimal (Ed25519-only) dependency surface, and the determinism/keystone
+//! its minimal dependency surface (no PQC crate), and the determinism/keystone
 //! gate never compiles a PQC crate.
 //!
 //! # Determinism (the load-bearing MIND invariant)

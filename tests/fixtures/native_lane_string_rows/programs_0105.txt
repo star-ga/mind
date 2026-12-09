@@ -1,0 +1,620 @@
+=== lim_alloc_over | text
+// mind: native_alloc = bump
+fn len_of(s: String) -> i64 {
+    return s.len;
+}
+fn main() -> i64 {
+    let k: i64 = 0;
+    let t: i64 = 0;
+    while k < 33554432 {
+        let p: i64 = __mind_alloc(24); t = t + 1;
+        k = k + 1;
+    }
+    return (t / 1000) % 100;
+}
+=== s1_local_annot_len | text
+// s1_local_annot_len: a String local from a literal, read through .len (string rung 1, S1).
+fn main() -> i64 {
+    let s: String = "hello";
+    return s.len;
+}
+=== s1_local_from_param | text
+// s1_local_from_param: an annotated String local from a String param (S1).
+fn n(s: String) -> i64 {
+    let t: String = s;
+    return t.len;
+}
+fn main() -> i64 {
+    return n("abcde");
+}
+=== s1_local_plain_from_param | text
+// s1_local_plain_from_param: an unannotated String local from a String param (S1).
+fn n(s: String) -> i64 {
+    let t = s;
+    return t.len;
+}
+fn main() -> i64 {
+    return n("abcde");
+}
+=== s1_local_std_byte | text
+// s1_local_std_byte: a String local passed to a std read body (S1).
+use std.string;
+fn main() -> i64 {
+    let s: String = "hello";
+    return string_get_byte(s, 1);
+}
+=== s1_local_in_loop | text
+// s1_local_in_loop: a String local bound in a loop body (S1).
+use std.string;
+fn main() -> i64 {
+    let mut i: i64 = 0;
+    let mut acc: i64 = 0;
+    while i < 3 {
+        let s: String = "abcd";
+        acc = acc + string_len(s);
+        i = i + 1;
+    }
+    return acc;
+}
+=== s1_local_pass_on | text
+// s1_local_pass_on: String locals from a literal and from a local, passed to a String slot (S1).
+fn n(s: String) -> i64 {
+    return s.len;
+}
+fn main() -> i64 {
+    let a = "abc";
+    let b: String = a;
+    return n(b) * 10 + n(a);
+}
+=== s1_print_local | text
+fn main() -> i64 {
+    let s = "hi";
+    print(s);
+    return 0;
+}
+=== s1_eq_local | text
+fn main() -> i64 {
+    let a = "x";
+    let b = "y";
+    if a == b {
+        return 1;
+    }
+    return 0;
+}
+=== s1_lt_local | text
+fn main() -> i64 {
+    let a = "x";
+    let b: String = "y";
+    if a < b {
+        return 1;
+    }
+    return 0;
+}
+=== s1_cap_local | text
+fn main() -> i64 {
+    let t = "abc";
+    return t.cap;
+}
+=== s1_cast_local | text
+fn main() -> i64 {
+    let t: String = "abc";
+    return t as i64;
+}
+=== s1_mismatch_local | text
+fn main() -> i64 {
+    let t = "abc";
+    let x: i64 = t;
+    return x;
+}
+=== s1_index_local | text
+fn main() -> i64 {
+    let t = "abc";
+    return t[0];
+}
+=== s1_return_local_i64 | text
+fn f() -> i64 {
+    let t = "abc";
+    return t;
+}
+fn main() -> i64 {
+    return f();
+}
+=== s1_shadow_by_i64 | text
+fn main() -> i64 {
+    let t = "abc";
+    let t = 5;
+    return t.len;
+}
+=== s1_assign_local | text
+fn main() -> i64 {
+    let mut t: String = "ab";
+    t = "xyz";
+    return t.len;
+}
+=== s1_annot_from_i64_call | text
+fn g() -> i64 {
+    return 4;
+}
+fn main() -> i64 {
+    let t: String = g();
+    return 0;
+}
+=== s2_result_param | text
+// s2_result_param: a String result that returns a param, used as an argument (string rung 1, S2).
+fn id(s: String) -> String {
+    return s;
+}
+fn n(s: String) -> i64 {
+    return s.len;
+}
+fn main() -> i64 {
+    return n(id("abcd"));
+}
+=== s2_result_literal | text
+// s2_result_literal: a String result that returns a literal (string rung 1, S2).
+fn mk() -> String {
+    return "abc";
+}
+fn main() -> i64 {
+    return 0;
+}
+=== s2_result_nested | text
+// s2_result_nested: the result of a nested call as a String argument (string rung 1, S2).
+fn mk() -> String {
+    return "abc";
+}
+fn n(s: String) -> i64 {
+    return s.len;
+}
+fn main() -> i64 {
+    return n(mk());
+}
+=== s2_result_tail | text
+// s2_result_tail: a String result as the block tail (string rung 1, S2).
+fn id(s: String) -> String {
+    s
+}
+fn main() -> i64 {
+    return 3;
+}
+=== s2_result_branch | text
+// s2_result_branch: String results chosen by a branch (string rung 1, S2).
+fn pick(c: i64) -> String {
+    if c > 0 {
+        return "ab";
+    }
+    return "xyz";
+}
+fn n(s: String) -> i64 {
+    return s.len;
+}
+fn main() -> i64 {
+    return n(pick(1)) * 10 + n(pick(0));
+}
+=== s2_result_through_local | text
+// s2_result_through_local: a String local returned, the call in a String slot (string rung 1, S2).
+use std.string;
+fn mk() -> String {
+    let s: String = "hello";
+    return s;
+}
+fn main() -> i64 {
+    return string_len(mk());
+}
+=== s2_result_recursion | text
+// s2_result_recursion: a String result returned from a recursive call (string rung 1, S2).
+use std.string;
+fn pick(n: i64) -> String {
+    if n == 0 {
+        return "z";
+    }
+    return pick(n - 1);
+}
+fn main() -> i64 {
+    return string_len(pick(5));
+}
+=== s2_result_two_params | text
+// s2_result_two_params: a String result from two String params, bound to a String local (string rung 1, S2).
+fn longer(a: String, b: String) -> String {
+    if a.len > b.len {
+        return a;
+    }
+    return b;
+}
+fn main() -> i64 {
+    let w: String = longer("abc", "de");
+    return w.len;
+}
+=== s2_canary | text
+// s2_canary: String results by a branch, String locals from calls, results through locals, std read bodies (string rung 1, S2).
+use std.string;
+fn greet(c: i64) -> String {
+    if c > 0 {
+        return "hello";
+    }
+    return "bye";
+}
+fn first(s: String) -> String {
+    let t: String = s;
+    return t;
+}
+fn score(s: String) -> i64 {
+    return string_len(s) * 10 + string_get_byte(s, 0) % 10;
+}
+fn main() -> i64 {
+    let a: String = greet(1);
+    let b = first(greet(0));
+    let same: i64 = string_eq(a, first(a));
+    return score(a) + score(b) + same;
+}
+=== s2_print_call | text
+fn mk() -> String {
+    return "hi";
+}
+fn main() -> i64 {
+    print(mk());
+    return 0;
+}
+=== s2_eq_call | text
+fn mk() -> String {
+    return "hi";
+}
+fn main() -> i64 {
+    if mk() == mk() {
+        return 1;
+    }
+    return 0;
+}
+=== s2_len_call | text
+fn mk() -> String {
+    return "hi";
+}
+fn main() -> i64 {
+    return mk().len;
+}
+=== s2_cast_call | text
+fn mk() -> String {
+    return "hi";
+}
+fn main() -> i64 {
+    return mk() as i64;
+}
+=== s2_mismatch_call | text
+fn mk() -> String {
+    return "hi";
+}
+fn main() -> i64 {
+    let x: i64 = mk();
+    return x;
+}
+=== s2_return_call_i64 | text
+fn mk() -> String {
+    return "hi";
+}
+fn main() -> i64 {
+    return mk();
+}
+=== s2_i64_arg_call | text
+fn mk() -> String {
+    return "hi";
+}
+fn g(n: i64) -> i64 {
+    return n;
+}
+fn main() -> i64 {
+    return g(mk());
+}
+=== s2_stmt_call | text
+fn mk() -> String {
+    return "hi";
+}
+fn main() -> i64 {
+    mk();
+    return 0;
+}
+=== s2_if_value_tail | text
+fn pick(c: i64, s: String) -> String {
+    if c > 0 {
+        s
+    } else {
+        "x"
+    }
+}
+fn main() -> i64 {
+    return pick(1, "ab").len;
+}
+=== s2_return_i64_call | text
+fn g() -> i64 {
+    return 3;
+}
+fn mk() -> String {
+    return g();
+}
+fn main() -> i64 {
+    return 0;
+}
+=== s2_concat_tail | text
+fn mk(a: String, b: String) -> String {
+    a + b
+}
+fn main() -> i64 {
+    return 0;
+}
+=== s2_tail_i64 | text
+fn mk() -> String {
+    5
+}
+fn main() -> i64 {
+    return 0;
+}
+=== s2_dead_result_i64 | text
+fn dead(n: i64) -> String {
+    return n;
+}
+fn main() -> i64 {
+    return 0;
+}
+=== s2_strval_let_cap | text
+// s2_strval_let_cap: .cap in the argument of a String-result call that is the init of a String local (string rung 1, S2).
+fn f(n: i64) -> String {
+    if n == 3 {
+        return "abc";
+    }
+    "z"
+}
+fn h(s: String) -> i64 {
+    let t = f(s.cap);
+    return t.len;
+}
+fn main() -> i64 {
+    return h("abc");
+}
+=== s2_strval_slot_cap | text
+// s2_strval_slot_cap: .cap in the argument of a String-result call in a String slot (string rung 1, S2).
+fn f(n: i64) -> String {
+    if n == 3 {
+        return "abc";
+    }
+    "z"
+}
+fn g(t: String) -> i64 {
+    return t.len;
+}
+fn h(s: String) -> i64 {
+    return g(f(s.cap));
+}
+fn main() -> i64 {
+    return h("abc");
+}
+=== s2_strval_return_cap | text
+// s2_strval_return_cap: .cap in the argument of a String-result call that a String fn returns (string rung 1, S2).
+fn f(n: i64) -> String {
+    if n == 3 {
+        return "abc";
+    }
+    "z"
+}
+fn k(s: String) -> String {
+    return f(s.cap);
+}
+fn h(s: String) -> i64 {
+    let t = k(s);
+    return t.len;
+}
+fn main() -> i64 {
+    return h("abc");
+}
+=== s2_strval_tail_cap | text
+// s2_strval_tail_cap: .cap in the argument of a String-result call that is the tail of a String fn (string rung 1, S2).
+fn f(n: i64) -> String {
+    if n == 3 {
+        return "abc";
+    }
+    "z"
+}
+fn k(s: String) -> String {
+    f(s.cap)
+}
+fn h(s: String) -> i64 {
+    let t = k(s);
+    return t.len;
+}
+fn main() -> i64 {
+    return h("abc");
+}
+=== s2_strval_let_eq | text
+// s2_strval_let_eq: == of String names in the argument of a String-result call that is the init of a String local (string rung 1, S2).
+fn f(b: bool) -> String {
+    if b {
+        return "abc";
+    }
+    "z"
+}
+fn h(s: String) -> i64 {
+    let t = f(s == s);
+    return t.len;
+}
+fn main() -> i64 {
+    return h("abc");
+}
+=== s2_strval_slot_mismatch | text
+// s2_strval_slot_mismatch: a String name in the i64 slot of a String-result call in a String slot (string rung 1, S2).
+fn f(n: i64) -> String {
+    if n == 3 {
+        return "abc";
+    }
+    "z"
+}
+fn g(t: String) -> i64 {
+    return t.len;
+}
+fn h(s: String) -> i64 {
+    return g(f(s));
+}
+fn main() -> i64 {
+    return h("abc");
+}
+=== s2_strval_args_admit | text
+// s2_strval_args_admit: an i64 argument (.len) of a String-result call that is the init of a String local is admitted (string rung 1, S2).
+fn f(n: i64) -> String {
+    if n == 3 {
+        return "abc";
+    }
+    "z"
+}
+fn h(s: String) -> i64 {
+    let t = f(s.len);
+    return t.len;
+}
+fn main() -> i64 {
+    return h("abc");
+}
+=== s2_strval_annot_let_cap | text
+// s2_strval_annot_let_cap: .cap in the argument of a String-result call that is the init of a String local with a String annotation (string rung 1, S2).
+fn f(n: i64) -> String {
+    if n == 3 {
+        return "abc";
+    }
+    "z"
+}
+fn h(s: String) -> i64 {
+    let t: String = f(s.cap);
+    return t.len;
+}
+fn main() -> i64 {
+    return h("abc");
+}
+=== s2_strval_annot_let_eq | text
+// s2_strval_annot_let_eq: == of String names in the argument of a String-result call that is the init of a String local with a String annotation (string rung 1, S2).
+fn f(b: bool) -> String {
+    if b {
+        return "abc";
+    }
+    "z"
+}
+fn h(s: String) -> i64 {
+    let t: String = f(s == s);
+    return t.len;
+}
+fn main() -> i64 {
+    return h("abc");
+}
+=== s2_strval_annot_let_nested | text
+// s2_strval_annot_let_nested: .cap in a nested call in the argument of a String-result call that is the init of a String local with a String annotation (string rung 1, S2).
+fn f(n: i64) -> String {
+    if n == 3 {
+        return "abc";
+    }
+    "z"
+}
+fn g(n: i64) -> i64 {
+    return n;
+}
+fn h(s: String) -> i64 {
+    let t: String = f(g(s.cap));
+    return t.len;
+}
+fn main() -> i64 {
+    return h("abc");
+}
+=== s2_strval_annot_let_admit | text
+// s2_strval_annot_let_admit: an i64 argument (.len) of a String-result call that is the init of a String local with a String annotation is admitted (string rung 1, S2).
+fn f(n: i64) -> String {
+    if n == 3 {
+        return "abc";
+    }
+    "z"
+}
+fn h(s: String) -> i64 {
+    let t: String = f(s.len);
+    return t.len;
+}
+fn main() -> i64 {
+    return h("abc");
+}
+=== s2_empty_body_let | text
+// s2_empty_body_let: a String result with an empty body, called from main (string rung 1, S2).
+fn f() -> String {
+}
+fn main() -> i64 {
+    let s = f();
+    return s.len;
+}
+=== s2_empty_body_param | text
+// s2_empty_body_param: a String result with an empty body that takes a String parameter, called from main (string rung 1, S2).
+fn f(s: String) -> String {
+}
+fn main() -> i64 {
+    let t = f("abc");
+    return t.len;
+}
+=== s2_empty_body_admit | text
+// s2_empty_body_admit: a String result whose body holds one tail literal is admitted and runs (string rung 1, S2; control).
+fn f() -> String {
+    "abc"
+}
+fn main() -> i64 {
+    let s = f();
+    return s.len;
+}
+=== s2_tail_ctx_while | text
+// s2_tail_ctx_while: a while body inside a String-result fn; only the block of the fn has a tail (string rung 1, S2).
+fn f(s: String, n: i64) -> String {
+    let i: i64 = 0;
+    while i < n {
+        i = i + 1;
+    }
+    s
+}
+fn main() -> i64 {
+    let t: String = f("abc", 2);
+    return t.len;
+}
+=== s2_tail_ctx_if | text
+// s2_tail_ctx_if: a non-tail if statement inside a String-result fn; its block has no tail (string rung 1, S2).
+fn f(s: String, n: i64) -> String {
+    let k: i64 = 0;
+    if n > 1 {
+        k = 1;
+    }
+    s
+}
+fn main() -> i64 {
+    let t: String = f("abcd", 2);
+    return t.len;
+}
+=== s2_tail_ctx_return | text
+// s2_tail_ctx_return: a while body inside a String-result fn that ends with return (string rung 1, S2).
+fn f(s: String, n: i64) -> String {
+    let i: i64 = 0;
+    while i < n {
+        i = i + 1;
+    }
+    return s;
+}
+fn main() -> i64 {
+    let t: String = f("abcde", 2);
+    return t.len;
+}
+=== k_module_call | text
+fn main() -> i64 {
+    return util.twice(21);
+}
+=== k_module_call_nested | text
+fn main() -> i64 {
+    let x: i64 = a.b.f(1);
+    return x;
+}
+=== k_module_call_string_arg | text
+fn f(s: String) -> i64 {
+    return m.g(s);
+}
+fn main() -> i64 {
+    return f("ab");
+}
+=== k_bound_array_len | text
+// k_bound_array_len: a method call on a let-bound array is not a module call (control of the module-call rule).
+fn main() -> i64 {
+    let a = [1, 2, 3];
+    return a.len();
+}

@@ -1,57 +1,30 @@
 #!/usr/bin/env python3
-"""Gate tests for scripts/check_claims.py — its two DERIVED numbers must bite.
+"""Gate tests for scripts/check_claims.py: each case breaks one input and requires red.
 
-check_claims.py compares public surfaces against the tree. Computed comparisons
-can stop comparing and still exit 0, so each case here breaks one input and
-requires the gate to go red.
+All seven suites live in ONE file on purpose (scripts/check_gate_wiring.py holds the
+harness surface to a ceiling); suites 6 and 7 read tests/check_claims_plants.toml.
 
-All five suites live in ONE file on purpose: harness that grows by a file per
-gate is the surface nobody decided to grow, and scripts/check_gate_wiring.py
-holds the whole harness surface to a ceiling that this shape keeps affordable.
-
-SUITE 1 — THE COST CLAIM MUST BE DERIVED, NOT TYPED
----------------------------------------------------
-README.md published "MIC saves $6,780/year per million IR operations" while the
-methodology it cited (benchmarks/BENCHMARK_RESULTS.md) yielded $396: a 17.1x gap
-that back-solved to a $0.030/1K price stated in NO file. check_claims.py now
-recomputes the saving from config/token_pricing.toml and the benchmark's token
-counts and requires the sentence verbatim on every declared surface. Suite 1
-mutates each input in turn and requires the gate to go red.
-
-SUITE 2 — A COUNT PRINTED ON A SURFACE MUST EQUAL THE DERIVED COUNT
--------------------------------------------------------------------
-`[counts]` compared the MANIFEST's `declared` number against the tree and never
-read the number a reader sees: README typed "~1,390 tests across 174 test files"
-over 325 files while a manifest floor of 156 printed `[PASS]`. An entry may now
-declare `surface_regex`; the number it captures ON THE SURFACE is compared to the
-DERIVED count. Suite 2 mutates the number, the sentence and the surface file, and
-asserts the LIVE manifest wires that leg to the README claims.
-
-SUITE 3 — A FLOOR MUST KEEP RATCHETING
----------------------------------------
-A floor bounded the tree from below only: stdlib_modules declared 13 over 42
-files, so ~70% of std/ was deletable under [PASS]. Suite 3 reddens a lag past the
-declared maximum, and a floor that declares none.
-
-SUITE 4 — A DOCUMENTED INSTALLER PIPELINE MUST HAND ITS VARIABLE TO THE INSTALLER
----------------------------------------------------------------------------------
-docs/install.md showed `MIND_VERSION=v0.10.3 curl -sSL <url> | sh`. In
-`VAR=x A | B` the variable reaches A only, so the installer never saw the pin.
-check_claims.py now refuses a `MIND_*` assignment before a shell in a pipeline.
-Suite 4 runs the wrong form in every shape, and the right form next to it; a
-green case must prove the check examined a command.
-
-SUITE 5 — THE IDENTITY COVERAGE LIST MUST BE COMPLETE AND TRUE
---------------------------------------------------------------
-Suite 5 edits a copy of the live list and requires red for a removed row, a
-doubled row, an unknown name, a missing workload, a workload that does not pin
-its kernel, and a row with both workload and reason.
+SUITE 1 - the cost claim is DERIVED from config/token_pricing.toml and the benchmark
+  (README once printed $6,780/year over a $396 method); each input is mutated in turn.
+SUITE 2 - a count PRINTED on a surface equals the derived count (`surface_regex`):
+  the number, the sentence and the surface file are mutated; the live manifest is wired.
+SUITE 3 - a floor keeps ratcheting: a lag past the declared maximum, or none, is red.
+SUITE 4 - a documented installer pipeline hands its variable to the installer
+  (`MIND_VERSION=v curl URL | sh` gives it to curl only); the right form runs beside it.
+SUITE 5 - the identity coverage list is complete and true: removed, doubled, unknown,
+  missing-workload, non-pinning and both-workload-and-reason rows are red.
+SUITE 6 - the planted cases of scripts/check_claims_rules.py (test data, not in the file
+  under test): each phrase and Ed25519 sentence in ten shapes, code surfaces, fixed
+  verdict prints, mindc verify samples and labels; retirement and plain lines stay green.
+SUITE 7 - each sibling repo's declared checkout shape of this repo runs the whole gate;
+  a sparse shape without scripts/check_claims_rules.py fails closed and names it.
 
 Run:  python3 tests/check_claims_gate_tests.py
 Exit: 0 = all cases pass, 1 = a case failed (prints the offending case).
 """
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import re
@@ -67,10 +40,8 @@ CHECK = REPO / "scripts" / "check_claims.py"
 PRICING = REPO / "config" / "token_pricing.toml"
 CAPS = REPO / "config" / "capabilities.toml"
 
-# A minimal surface tree: check_claims also runs the forbidden-phrase and
-# canonical-IR checks, so the synthetic README must satisfy those to isolate
-# the cost assertion. MODE=phrases skips the [counts] gate, which derives from
-# a real source tree this fixture deliberately does not have.
+# A minimal surface tree: the synthetic README must pass the phrase and canonical-IR
+# checks to isolate the cost assertion; MODE=phrases skips [counts] (needs a real tree).
 COST_README_TEMPLATE = """# Fixture surface
 
 Canonical IR: mic@1 text, mic@3 binary.
@@ -84,11 +55,7 @@ Canonical IR: mic@1 text, mic@3 binary.
 
 
 def cost_table(pricing: dict, results: dict) -> str:
-    """The published cost TABLE, rendered from the benchmark output.
-
-    The headline sentence is only half the surface: the table under it carries
-    the same numbers and used to be hand-typed too.
-    """
+    """The published cost TABLE, rendered from the benchmark output (once hand-typed)."""
     cost = results["cost_model"]
     lines = []
     for display, label in pricing["claim"].get("table_labels", {}).items():
@@ -135,11 +102,7 @@ def build_fixture(tmp: Path, *, claim: str, pricing_text: str, results: dict,
 
 
 def expected_claim(pricing: dict, results: dict) -> str:
-    """Independent re-derivation of the sentence, written from the config spec.
-
-    Deliberately NOT imported from check_claims.py: a test that reuses the
-    implementation it checks proves only self-consistency.
-    """
+    """Independent re-derivation of the sentence (NOT imported from check_claims.py)."""
     m = pricing["measurement"]
     field = m["token_field"]
     rows = {r["label"]: r for r in results["measurements"]}
@@ -184,19 +147,13 @@ def cost_main() -> int:
                     f"{name}: expected {'PASS' if want_ok else 'FAIL'}, got rc={rc}\n{out}"
                 )
             elif not want_ok and "DRIFT [cost-claim]" not in out:
-                # The tag must be the ARITHMETIC check's, not the forbidden-phrase
-                # category's. capabilities.toml also lists the historical $6,780
-                # headline, so an overlapping tag would let this assertion pass on
-                # the phrase hit alone and the derived-figure check could be deleted
-                # without a single case going red.
+                # The ARITHMETIC tag, not the phrase category: capabilities.toml also lists
+                # the $6,780 headline, so the phrase hit alone would hide a deleted check.
                 failures.append(
                     f"{name}: failed for the wrong reason (no DRIFT [cost-claim])\n{out}"
                 )
-            # The shared verdict vocabulary (scripts/gate_assert.py counts a
-            # PASS/FAIL line as one reported assertion). Printed `ok `/`BAD`
-            # before, which counts as nothing: this file ran nine mutation
-            # cases and published `asserted=0`, so an emptied case list would
-            # still have exited 0 under the gate runner.
+            # scripts/gate_assert.py counts a PASS/FAIL line as one assertion (`ok `/`BAD`
+            # once counted as nothing: nine cases published `asserted=0`).
             print(f"  [{'PASS' if ok == want_ok else 'FAIL'}] {name} (rc={rc})")
 
     # 1. Agreement: the derived sentence on the surface passes.
@@ -248,10 +205,8 @@ def cost_main() -> int:
     case("stale_table_row", claim=good, results_mut=results, pricing_mut=pricing_text,
          want_ok=False, table=stale_table)
 
-    # 8. The ONE silent path, asserted so it stays narrow: a sibling repo with no
-    #    config/token_pricing.toml publishes no cost claim, so there is nothing to
-    #    verify and the gate must not invent a failure. Every other missing input
-    #    above fails closed.
+    # 8. The ONE silent path, kept narrow: a sibling repo with no token_pricing.toml
+    #    publishes no cost claim. Every other missing input above fails closed.
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         build_fixture(tmp, claim=good, pricing_text=pricing_text, results=results)
@@ -319,8 +274,8 @@ def write_tree(root: Path, sentence: str, n_files: int = FIXTURE_FILES) -> None:
     )
 
 
-def surface_run_gate(root: Path, caps: Path, surfaces: str = "README.md") -> tuple[int, str]:
-    env = dict(os.environ)
+def surface_run_gate(root: Path, caps: Path, surfaces: str = "README.md", mode: str = "full") -> tuple[int, str]:
+    env = dict(os.environ, CHECK_CLAIMS_MODE=mode)
     env["CHECK_CLAIMS_ROOT"] = str(root)
     env["CHECK_CLAIMS_CAPS"] = str(caps)
     env["CHECK_CLAIMS_SURFACES"] = surfaces
@@ -374,11 +329,7 @@ def surface_case(
 
 
 def live_wiring() -> bool:
-    """The LIVE manifest must wire the surface leg to the README test counts.
-
-    Without this, every case above could pass against a fixture while the real
-    README claim stayed unparsed — the exact hole the fixture cases describe.
-    """
+    """The LIVE manifest must wire the surface leg to the README test counts."""
     caps = tomllib.loads(CAPS.read_text(encoding="utf-8"))
     counts = caps.get("counts", {})
     ok = True
@@ -442,12 +393,8 @@ def surface_main() -> int:
         live_wiring(),
     ]
     failed = results.count(False)
-    # Deliberately NOT a `ran=<n> fail=<k>` marker: scripts/gate_assert.py reads
-    # that shape only from the sdlc/* family, and examples/mindc_mind/
-    # smoke_wiring_lint.py refuses a hand-made one precisely because a typed
-    # total is a number a gate claims rather than one it earned. Every case
-    # above prints its own [PASS]/[FAIL] verdict line, which is the evidence
-    # the shim counts; this summary is advisory.
+    # Advisory, NOT a `ran=<n> fail=<k>` marker (smoke_wiring_lint.py refuses a typed
+    # total): the per-case [PASS]/[FAIL] lines are the evidence the shim counts.
     print(f"check_claims surface-count gate: cases={len(results)} failed={failed}")
     if failed:
         print("FAILED — the surface-count comparison is not load-bearing")
@@ -459,20 +406,9 @@ def surface_main() -> int:
 # ==========================================================================
 # SUITE 3 — a floor that lags the tree has stopped being a ratchet
 # ==========================================================================
-#
-# `mode = "floor"` only forbids the tree from falling BELOW `declared`. Nothing
-# bounded how far the tree could rise above it, so a floor set once went stale
-# silently and the slack it accumulated became deletable corpus: measured on
-# this repo, counts[stdlib_modules] declared 13 against 42 files in std/, so
-# 29 stdlib modules (~70% of std/) could be deleted with the gate printing
-# `[PASS] floor 13+ <= 42` the whole way down. The same shape held the test
-# corpus at floor 156 against 325 files.
-#
-# The fix is a REQUIRED lag bound: a floor entry declares `floor_tolerance`,
-# the maximum distance it may sit below the tree, and exceeding it is DRIFT
-# that names the value to raise `declared` to. Fail-closed: a floor entry with
-# NO bound is itself DRIFT, because an unbounded floor is the defect above
-# wearing a passing verdict.
+# A floor entry declares `floor_tolerance`, its maximum lag below the tree; a lag past
+# it, or no bound, is DRIFT (FLOORS ARE RATCHETS in scripts/check_claims.py: floor 13
+# against 42 std/ files once let ~70% of std/ be deleted under a [PASS]).
 
 
 def floor_case(
@@ -510,13 +446,7 @@ def floor_case(
 
 
 def live_floors() -> bool:
-    """Every floor in the LIVE manifest must carry its ratchet bound.
-
-    Without this the fixture cases could all pass while the real manifest kept
-    an unbounded floor — the exact entry that let ~70% of std/ become
-    deletable. The lag itself is checked by running the gate on the real tree
-    (SUITE 1, case `repo_tree`); this asserts the bound EXISTS to be checked.
-    """
+    """Every floor in the LIVE manifest must carry its ratchet bound (the bound EXISTS)."""
     caps = tomllib.loads(CAPS.read_text(encoding="utf-8"))
     ok = True
     floors = [n for n, spec in caps.get("counts", {}).items()
@@ -772,8 +702,73 @@ def identity_main() -> int:
     return int(bool(failed))
 
 
+PLANTS = REPO / "tests" / "check_claims_plants.toml"
+PLANT_SURFACES = "README.md:docs/**/*.md:examples/compliance/*.mind"
+
+
+def plant_cases(d: dict, rule_phrases: list[str]) -> list[tuple[str, dict, bool, str, bool, tuple]]:
+    """(label, files, want_red, line starts the gate must print ('|'-separated), link the
+    verifier kit, (checkout of this repo the gate runs from: None = REPO, surfaces))."""
+    rd, own = (lambda text: {"README.md": f"mic@1 mic@3\n\n{text}\n"}), (None, PLANT_SURFACES)
+    shape = lambda t, s: (lambda b: b.upper() if s.get("upper") else b)(
+        s.get("prefix", "") + (t.replace(s["old"], s["new"], s.get("count", 1)) if "old" in s else t))
+    cases = []
+    for kit, lst in ((False, dict.fromkeys([*d["phrases"], *rule_phrases])), (True, d.get("sentences", []))):
+        for t, s in ((t, s) for t in lst for s in d["shape"]):
+            rel = s.get("file", "README.md")
+            files = rd(shape(t, s)) if rel == "README.md" else {**rd(""), rel: shape(t, s) + '\nfn main() { print("x"); }\n'}
+            cases.append((f"{t!r} {s['name']}", files, True, f"[FAIL] surface {rel}|DRIFT [ed25519-sentence] {rel}:", kit, own))
+    cases += [(f"green: {g!r}", rd(g), False, "[PASS] surface README.md", True, own) for g in d.get("green", [])]
+    cases += [(c["label"], {**rd(""), **c["files"]}, c["red"], c["must"], c.get("kit", False), own) for c in d.get("plant", [])]
+    for c in d.get("live", []):
+        live = (REPO / c["file"]).read_text(encoding="utf-8")
+        if c["old"] not in live:
+            raise ValueError(f"plant {c['label']}: {c['old']!r} is not in {c['file']}")
+        cases.append((c["label"], {**rd(""), c["file"]: live.replace(c["old"], c["new"], 1)}, True, c["must"], True, own))
+    for c in d.get("consumer", []):  # suite 7: the gate from each sibling's declared checkout shape
+        sparse = [f for f in c["files"] if not f.endswith("check_claims_rules.py")] or None
+        for name, plant, files, red, must in (
+                ("declared shape", "", c["files"], False, "check_claims: OK — 1 surfaces"),
+                ("declared shape, planted", c["plant"], c["files"], True, f"[FAIL] surface {c['surface']}"),
+                *([("without the rules file", "", sparse, True, "check_claims: MISSING scripts/check_claims_rules.py")]
+                  if c["files"] else [])):
+            cases.append((f"consumer {c['name']} {name} ({c['declared']})", {c["surface"]: f"mic@1 mic@3\n{plant}\n"},
+                          red, must, False, (files or None, c["surfaces"])))
+    return cases
+
+
+def phrase_main() -> int:
+    """Suites 6 and 7: each case of tests/check_claims_plants.toml on a fresh tree."""
+    sys.path.append(str(REPO / "scripts"))  # check_claims_rules.py by name; appended, so no stdlib name is shadowed
+    rules = importlib.import_module("check_claims_rules")
+    d = tomllib.loads(PLANTS.read_text(encoding="utf-8"))
+    cases = plant_cases(d, [ph for _, ph in rules.forbidden_phrases(tomllib.loads(CAPS.read_text(encoding="utf-8")))])
+    failed = 0
+    for label, files, red, must, kit, (checkout, surfaces) in cases:
+        with tempfile.TemporaryDirectory() as td:
+            root, mind = Path(td) / "tree", Path(td) / "mind"
+            for rel, src in [*((r, REPO / r) for r in (d.get("kit", []) if kit else ())), *((r, None) for r in files)]:
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).unlink(missing_ok=True)
+                (root / rel).symlink_to(src) if src else (root / rel).write_text(files[rel], encoding="utf-8")
+            for rel in checkout or ():  # a sparse checkout of this repo, as the sibling declares it
+                (mind / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(REPO / rel, mind / rel)
+            base = mind if checkout else REPO
+            env = dict(os.environ, CHECK_CLAIMS_ROOT=str(root), CHECK_CLAIMS_CAPS=str(base / "config" / "capabilities.toml"),
+                       CHECK_CLAIMS_SURFACES=surfaces, CHECK_CLAIMS_MODE="phrases")
+            proc = subprocess.run([sys.executable, str(base / "scripts" / "check_claims.py")], env=env,
+                                  capture_output=True, text=True, check=False)
+        rc, out = proc.returncode, proc.stdout + proc.stderr
+        ok = (rc != 0) == red and any(ln.startswith(tuple(must.split("|"))) for ln in out.splitlines())
+        failed += not ok
+        print(f"[{'PASS' if ok else 'FAIL'}] {label}: rc={rc}" + ("" if ok else f"\n{out}"))
+    print(f"check_claims phrase and consumer-shape gate: cases={len(cases)} failed={failed}")
+    return int(bool(failed))
+
+
 def main() -> int:
-    """All five suites, every verdict, run unconditionally: no short-circuit."""
+    """All suites, every verdict, run unconditionally: no short-circuit."""
     print("=== check_claims: the cost claim must be derived ===")
     cost_rc = cost_main()
     print("\n=== check_claims: a printed count must equal the derived count ===")
@@ -784,15 +779,18 @@ def main() -> int:
     install_rc = install_main()
     print("\n=== check_claims: an identity coverage row must be true and complete ===")
     identity_rc = identity_main()
-    if cost_rc or surface_rc or floor_rc or install_rc or identity_rc:
+    print("\n=== check_claims: a planted claim reddens the gate, in every shape and sibling checkout ===")
+    phrase_rc = phrase_main()
+    if cost_rc or surface_rc or floor_rc or install_rc or identity_rc or phrase_rc:
         print(f"\ncheck_claims gate tests: FAILED "
               f"(cost={'FAIL' if cost_rc else 'PASS'}, "
               f"surface={'FAIL' if surface_rc else 'PASS'}, "
               f"floor={'FAIL' if floor_rc else 'PASS'}, "
               f"install={'FAIL' if install_rc else 'PASS'}, "
-              f"identity={'FAIL' if identity_rc else 'PASS'})")
+              f"identity={'FAIL' if identity_rc else 'PASS'}, "
+              f"phrase={'FAIL' if phrase_rc else 'PASS'})")
         return 1
-    print("\ncheck_claims gate tests: OK — all five comparisons bite")
+    print("\ncheck_claims gate tests: OK — all seven comparisons bite")
     return 0
 
 

@@ -18,8 +18,8 @@
 #          divergence fails CI and blocks the release tag.
 #
 # Re-bless only on an intentional lowering change (RFC 0020 §13): run the gate
-# with MIND_BENCH_BLESS=1 and commit the new hash. Ed25519 signing of these
-# lines (RFC 0020 §5.3) lands with the pure-MIND CLI once std-crypto exists.
+# with MIND_BENCH_BLESS=1 and commit the new hash. These lines are not signed
+# (RFC 0020 §5.3 is deferred); Ed25519 is retired, signing is opt-in PQC hybrid.
 
 avx2 = "1d7f272b85e5f0fd7cf473086fb1da558a723134ff02ef30a4323eb757209823"
 neon = "1d7f272b85e5f0fd7cf473086fb1da558a723134ff02ef30a4323eb757209823"

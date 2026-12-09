@@ -23,6 +23,8 @@
 static GLOBAL_SMALL_HEAP: libmind::SmallHeapAlloc = libmind::SmallHeapAlloc;
 #[path = "mindc/mic3_output.rs"]
 mod mic3_output;
+#[path = "mindc/signed_profile.rs"]
+mod signed_profile;
 #[path = "mindc/verify_text.rs"]
 mod verify_text;
 use clap::{ArgAction, Parser, Subcommand};
@@ -92,13 +94,13 @@ enum Command {
         backend: Option<String>,
         /// Memory layout of a `--backend native` image: default | bounded.
         ///
-        /// `default` keeps the historical layout (1 GiB arena, 4 GiB stack) and
-        /// byte-identical artifacts. `bounded` emits a 768 MiB arena, 1 MiB
-        /// unmapped guard and 384 MiB stack, compiles with the committed bounded
-        /// seed (`MINDC_NATIVE_ELF` still overrides it), and verifies the
-        /// artifact's segments, so both the compiler and the program load under
-        /// `RLIMIT_AS` = 2 GiB. A bounded image returns 0 from an over-cap allocation call in
-        /// user code; at a library or literal site it exits 70 with "error: native arena exhausted".
+        /// `default` keeps the historical layout (1 GiB arena, 4 GiB stack) and byte-identical
+        /// artifacts. `bounded` emits a 768 MiB arena, 1 MiB unmapped guard and 384 MiB stack,
+        /// compiles with the committed bounded seed (`MINDC_NATIVE_ELF` still overrides it), and
+        /// verifies the artifact's segments, so both the compiler and the program load under
+        /// `RLIMIT_AS` = 2 GiB. An over-cap allocation in a bounded image exits 70 with "error:
+        /// native arena exhausted" instead of trapping. With the leading comment line `// mind:
+        /// native_alloc = ret0`, an over-cap allocation call in user code returns 0.
         #[arg(long, value_name = "PROFILE", default_value = "default",
               value_parser = ["default", "bounded"])]
         native_profile: String,
@@ -385,12 +387,12 @@ enum Command {
         /// reproducibility opts in.
         #[arg(long)]
         require_deterministic: bool,
-        /// Fail verification (exit 1) unless the artifact carries a VALID signature
-        /// (any signer). Weaker than `--signer-pubkey`, which additionally requires
-        /// the signer be in a pinned allowlist: use `--require-signed` for an "every
-        /// artifact must be signed" policy without pinning a specific key. Fail-closed:
-        /// an unsigned, signature-stripped, or malformed-signature artifact is rejected
-        /// even when its trace_hash is intact. Off by default (signing is opt-in).
+        /// Fail verification (exit 1) unless the artifact carries a VALID signature in
+        /// the supported profile, the ML-DSA-87 + SLH-DSA-SHAKE-256s hybrid (any signer;
+        /// a lone leg such as standalone ML-DSA-65 is refused). Weaker than `--signer-pubkey`,
+        /// which also pins the signer: use it for an "every artifact must be signed" policy.
+        /// Fail-closed: an unsigned, signature-stripped, or malformed-signature artifact is
+        /// rejected even when its trace_hash is intact. Off by default (signing is opt-in).
         #[arg(long)]
         require_signed: bool,
     },
@@ -423,7 +425,7 @@ enum Command {
 }
 #[derive(Parser, Debug, Default)]
 struct CompileArgs {
-    /// Print the compiler version and component stability versions.
+    /// Print the compiler version, its commit, the build configuration and the binary digest.
     #[arg(long, action = ArgAction::SetTrue)]
     version: bool,
     /// Print a short description of the public stability model.
@@ -528,25 +530,14 @@ struct CompileArgs {
     color: Option<String>,
 }
 fn main() {
-    #[cfg(windows)]
-    {
-        // The PE main thread has a smaller stack than Rust's ordinary worker
-        // threads. Run the compiler driver on the standard thread default.
-        match std::thread::Builder::new()
-            .name("mindc-driver".to_string())
-            .spawn(mindc_main)
-            .expect("failed to start mindc driver thread")
-            .join()
-        {
-            Ok(()) => {}
-            Err(payload) => std::panic::resume_unwind(payload),
-        }
-    }
-    #[cfg(not(windows))]
-    mindc_main();
+    libmind::parser::limits::on_compile_stack(mindc_main);
 }
 fn mindc_main() {
     let cli = Cli::parse();
+    if cli.compile.version {
+        print_version();
+        return;
+    }
     match &cli.command {
         Some(Command::Build {
             paths,
@@ -729,10 +720,6 @@ fn mindc_main() {
             process::exit(mic3_output::run_inspect(artifact, *json, diff.as_deref()));
         }
         None => {}
-    }
-    if cli.compile.version {
-        print_version();
-        return;
     }
     if cli.compile.stability {
         print_stability();
@@ -1434,27 +1421,7 @@ fn print_ops(command: &Option<Command>) {
 }
 
 fn print_version() {
-    println!("mind {}", env!("CARGO_PKG_VERSION"));
-
-    // Advertise ONLY the components actually compiled into this binary — a build
-    // without the `autodiff` / `mlir-lowering` features must not claim them, since
-    // `--autodiff` / `--emit-mlir` feature-error there (release-readiness: no false
-    // capability advertisement to installed users).
-    // `mut` is only exercised when a feature below pushes a component; in a
-    // build with neither `autodiff` nor `mlir-lowering` the vec is never mutated,
-    // so scope the `unused_mut` allowance to exactly that configuration (clippy
-    // `-D warnings` runs the no-default-features job).
-    #[cfg_attr(
-        not(any(feature = "autodiff", feature = "mlir-lowering")),
-        allow(unused_mut, clippy::useless_vec)
-    )]
-    let mut components = vec!["core-ir=1.0"];
-    #[cfg(feature = "autodiff")]
-    components.push("core-autodiff=1.0");
-    #[cfg(feature = "mlir-lowering")]
-    components.push("mlir-lowering=0.1");
-
-    println!("{}", components.join("  "));
+    println!("{}", libmind::version_id::version_text());
 }
 
 fn print_stability() {
@@ -2176,7 +2143,7 @@ fn run_verify(
     use libmind::ir::compact::{SignatureStatus, mic3_signature_status};
     // Fail-closed (MED #4): a malformed/type-confused signature field yields `Err`
     // from the signature layer. Coercing that to `Absent` would read as "unsigned
-    // but attested" (sig_ok = true) — a fail-OPEN. Map `Err` to a signature
+    // but attested" (not refused) — a fail-OPEN. Map `Err` to a signature
     // FAILURE instead; only a genuine `Ok(Absent)` is a true unsigned artifact.
     let sig_status = match mic3_signature_status(&bytes) {
         Ok(s) => s,
@@ -2207,14 +2174,6 @@ fn run_verify(
         // artifact carries, rather than a bare "invalid" that hides the reason.
         SignatureStatus::Retired(scheme) => (format!("retired ({scheme})"), None, None, None, None),
     };
-    // `Retired` is deliberately NOT in this set. An artifact signed under a
-    // retired scheme is not acceptable, and it is not the same as unsigned:
-    // treating it as `Absent` would silently demote a signed artifact and hand
-    // back a success, which is the quiet downgrade the retirement removes.
-    let sig_ok = matches!(
-        sig_status,
-        SignatureStatus::Absent | SignatureStatus::Valid(_)
-    );
 
     let scope = if body_calls_outside {
         "partial"
@@ -2255,12 +2214,12 @@ fn run_verify(
             let fp_mode = report.fp_mode.as_str();
             let extras = verify_text::map_extras(&bytes);
             // Signer trust verdict, computed ONCE before either report so the JSON
-            // field cannot disagree with the exit status. A valid signature only
-            // proves the EMBEDDED key signed: the verdict also needs a pinned
-            // allowlist holding EVERY signer key of the artifact (both pqc-hybrid
-            // legs). `all()` over an empty key set is vacuously true, so guard it.
+            // field cannot disagree with the exit status. Only a signature of the
+            // signed profile counts, and it proves the EMBEDDED key signed: the verdict
+            // also needs a pinned allowlist holding EVERY signer key (both legs).
+            // `all()` over an empty key set is vacuously true, so guard it.
             let signer_keys: Vec<&[u8]> = match &sig_status {
-                SignatureStatus::Valid(v) => [
+                SignatureStatus::Valid(v) if v.scheme == signed_profile::SIGNED_PROFILE => [
                     v.ed25519_pubkey.as_ref().map(|pk| pk.as_slice()),
                     v.mldsa_pubkey.as_deref(),
                     v.mldsa87_pubkey.as_deref(),
@@ -2281,22 +2240,15 @@ fn run_verify(
                 // and the output byte-stable for scripted consumers.  Free-form
                 // fields are json_escape'd; `determinism`/`trace_hash`/`parent`
                 // are charset-safe (enum / hex) by construction.
-                let parent_field = match &parent {
-                    Some(p) => format!("\"{p}\""),
-                    None => "null".to_string(),
-                };
+                let quoted =
+                    |o: &Option<String>| o.as_ref().map_or("null".into(), |v| format!("\"{v}\""));
+                let parent_field = quoted(&parent);
                 let ssa_reason_field = match &ssa_reason {
                     Some(r) => format!("\"{}\"", json_escape(r)),
                     None => "null".to_string(),
                 };
-                let sig_ed_pubkey_field = match &sig_ed_pubkey {
-                    Some(pk) => format!("\"{pk}\""),
-                    None => "null".to_string(),
-                };
-                let sig_mldsa_pubkey_field = match &sig_mldsa_pubkey {
-                    Some(pk) => format!("\"{pk}\""),
-                    None => "null".to_string(),
-                };
+                let sig_ed_pubkey_field = quoted(&sig_ed_pubkey);
+                let sig_mldsa_pubkey_field = quoted(&sig_mldsa_pubkey);
                 // Tier-2 provenance authentication for scripted consumers: the full signer
                 // trust verdict above, over an intact trace_hash (the signature preimage
                 // covers substrate/toolchain/parent). Unsigned, unpinned, or any signer key
@@ -2305,14 +2257,8 @@ fn run_verify(
                 // pqc-hybrid legs: surface both PQC pubkeys so scripted consumers
                 // can out-of-band-pin the hybrid key material from JSON (matching
                 // the ed25519 / ml-dsa-65 fields above).
-                let sig_mldsa87_pubkey_field = match &sig_mldsa87_pubkey {
-                    Some(pk) => format!("\"{pk}\""),
-                    None => "null".to_string(),
-                };
-                let sig_slhdsa_pubkey_field = match &sig_slhdsa_pubkey {
-                    Some(pk) => format!("\"{pk}\""),
-                    None => "null".to_string(),
-                };
+                let sig_mldsa87_pubkey_field = quoted(&sig_mldsa87_pubkey);
+                let sig_slhdsa_pubkey_field = quoted(&sig_slhdsa_pubkey);
                 println!(
                     "{{\"artifact\":\"{}\",\"substrate\":\"{}\",\"determinism\":\"{determinism}\",\"toolchain\":\"{}\",\"parent\":{parent_field},\"trace_hash\":\"{trace_hash}\",\"trace_hash_kind\":\"{trace_hash_kind}\",\"trace_hash_valid\":{},\"fp_mode\":\"{fp_mode}\",\"ssa_valid\":{ssa_valid},\"ssa_reason\":{ssa_reason_field},\"signature\":\"{sig_label}\",\"signature_ed25519_pubkey\":{sig_ed_pubkey_field},\"signature_mldsa_pubkey\":{sig_mldsa_pubkey_field},\"signature_mldsa87_pubkey\":{sig_mldsa87_pubkey_field},\"signature_slhdsa_pubkey\":{sig_slhdsa_pubkey_field},\"provenance_authenticated\":{provenance_authenticated}{},\"scope\":\"{scope}\"}}",
                     json_escape(artifact),
@@ -2354,7 +2300,6 @@ fn run_verify(
                 if let Some(pk) = &sig_slhdsa_pubkey {
                     println!("signature_slhdsa_pubkey:  {pk}");
                 }
-                extras.print_text();
             }
 
             // SSA is already established valid above (an SSA fault returns 1
@@ -2365,28 +2310,13 @@ fn run_verify(
                 // Signature layer fails closed: a present-but-bad signature is a
                 // verification failure even though the trace_hash matched (an
                 // attacker who re-hashed a tampered anchor cannot re-sign it).
-                if !sig_ok {
-                    // A retired scheme is not a failed signature, and saying so
-                    // would misdescribe the cause. Name the real reason.
-                    if let SignatureStatus::Retired(scheme) = &sig_status {
-                        eprintln!(
-                            "error[verify]: signature scheme `{scheme}` is PERMANENTLY RETIRED \
-                             from trust verification — the artifact is structurally intact and \
-                             remains inspectable, but a retired scheme can never verify as \
-                             trusted. Supported signing is the post-quantum hybrid \
-                             ML-DSA-87 + SLH-DSA-SHAKE-256s. (verify.retired_scheme)"
-                        );
-                    } else {
-                        eprintln!(
-                            "error[verify]: signature is {sig_label} — artifact signature does not verify over the trace_hash (fail-closed)"
-                        );
-                    }
+                if signed_profile::refused(&sig_status, &sig_label, require_signed, trusted) {
                     return 1;
                 }
                 // Trust anchor, part 1 — signature-stripping downgrade: pinning a
                 // signer key (--signer-pubkey / MIND_EVIDENCE_VERIFY_PUBKEYS) makes a
                 // signature REQUIRED. An `Absent` signature — stripped from a real
-                // artifact, or simply never signed — passes the `!sig_ok` gate above
+                // artifact, or simply never signed — passes `signed_profile::refused` above
                 // and would otherwise skip the key-allowlist check below and be
                 // reported valid. An attacker therefore emits their OWN body
                 // attested-but-UNSIGNED (no private key needed) and it satisfies the
@@ -2408,18 +2338,7 @@ fn run_verify(
                         eprintln!(
                             "error[verify]: signer key is NOT in the trusted allowlist (--signer-pubkey / MIND_EVIDENCE_VERIFY_PUBKEYS) — refusing to report valid"
                         );
-                        if let Some(pk) = v.ed25519_pubkey {
-                            eprintln!("  artifact ed25519 pubkey:   {}", hex_encode(&pk));
-                        }
-                        if let Some(pk) = &v.mldsa_pubkey {
-                            eprintln!("  artifact ml-dsa-65 pubkey: {}", hex_encode(pk));
-                        }
-                        if let Some(pk) = &v.mldsa87_pubkey {
-                            eprintln!("  artifact ml-dsa-87 pubkey: {}", hex_encode(pk));
-                        }
-                        if let Some(pk) = &v.slhdsa_pubkey {
-                            eprintln!("  artifact slh-dsa pubkey:   {}", hex_encode(pk));
-                        }
+                        signed_profile::print_signer_keys("artifact", v);
                         return 1;
                     }
                 }
@@ -2444,18 +2363,7 @@ fn run_verify(
                                     "verified: signature is internally consistent (scheme: {}) — verify the signer key out-of-band",
                                     v.scheme
                                 );
-                                if let Some(pk) = v.ed25519_pubkey {
-                                    eprintln!("  signer ed25519 pubkey:   {}", hex_encode(&pk));
-                                }
-                                if let Some(pk) = &v.mldsa_pubkey {
-                                    eprintln!("  signer ml-dsa-65 pubkey: {}", hex_encode(pk));
-                                }
-                                if let Some(pk) = &v.mldsa87_pubkey {
-                                    eprintln!("  signer ml-dsa-87 pubkey: {}", hex_encode(pk));
-                                }
-                                if let Some(pk) = &v.slhdsa_pubkey {
-                                    eprintln!("  signer slh-dsa pubkey:   {}", hex_encode(pk));
-                                }
+                                signed_profile::print_signer_keys("signer", v);
                                 eprintln!("{}", verify_text::line("note.signed_unpinned"));
                             } else {
                                 eprintln!(

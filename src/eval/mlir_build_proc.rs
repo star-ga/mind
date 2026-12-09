@@ -19,6 +19,7 @@ pub(super) fn spawn_tool(
     stdin: Stdio,
     label: &'static str,
 ) -> Result<Child, BuildError> {
+    crate::build::atomic_publish::clear_output_links(args)?;
     let mut cmd = Command::new(program);
     cmd.args(args.iter().map(|s| s.as_str()));
     cmd.stdin(stdin);

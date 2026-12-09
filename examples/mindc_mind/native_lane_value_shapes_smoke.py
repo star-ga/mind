@@ -38,7 +38,7 @@ program to a compiler ELF; `--identity-vs REF_ELF --compiler CAND_ELF [--self-mo
 program of the request corpus, of testdata/native_*/*.mind and of the exit rows here to both ELFs
 and requires the same image (or the same refusal) from each (`--self-mode`: MINDSLF to CAND only).
 `--string-rows ELF` (also `--string-rows-baseline`, `-mutant`, `-selftest`) runs the string-rule rows of
-tests/fixtures/native_lane_string_rows (README there); CI and preflight --full run it. `--only FAMILY` runs one row family. A `compiler_driver` row composes its fixture after main.mind + the parts (the minted
+tests/fixtures/native_lane_string_rows (README there); CI and preflight --full run it. `--only FAMILY` runs one row family; `--shard K/N` runs the K-th of N disjoint parts of the rows and cases. A `compiler_driver` row composes its fixture after main.mind + the parts (the minted
 unit) so it can call compiler fns; it compiles the whole compiler, so it runs only
 when `--only` names its family.
 
@@ -117,7 +117,7 @@ EXIT_CASES += [(n, (FIXTURES / f"{n}.mind").read_text(), 42) for n in ("loop_cop
 # readelf_forbidden (substrings of `objdump -D -b binary -m i386:x86-64` / `readelf -W -l -d` text),
 # runner_prefix (e.g. qemu-x86_64 -cpu Westmere), env, fake_driver (build the fake libcuda and export
 # LD_LIBRARY_PATH), timeout_s, stderr_required, stderr_forbidden (a direct refusal must not print it), refusal (named construct the compiler prints: rc 3, no
-# ELF), direct_feed, front_door (True: native front door; "mlir": `--backend mlir`), compiler_driver
+# ELF), direct_feed, front_door (True: native front door; "mlir": `--backend mlir`), front_rc (the exit status a refused front door must give), compiler_driver
 # (fixture is a driver for the composed compiler unit), mlir_expect, mark (a capability mark: a compiler
 # without it must refuse the fixture), pending_seed (no seed carries the mark yet: left out of the default
 # run), encoder_table + parts (the emitter's byte table, checked through the compiled parts; see below).
@@ -584,7 +584,7 @@ def run_native_only(rows: list[dict], compiler: str, mindc: str, env: dict, tmp:
             exe = case_dir / "front"
             rc, err = _build(mindc, source, exe, row["front_door"] != "mlir", env)
             if "stderr_required" in row and rc != 0:
-                ok = row["stderr_required"] in err and not exe.exists()
+                ok = row["stderr_required"] in err and not exe.exists() and rc == row.get("front_rc", rc)
                 seen.append("refused" if ok else f"front rc={rc}")
             else:
                 seen += [f"front: {b}" for b in (_check_elf(row, exe, tmp) if rc == 0 else [f"build={rc}: {err.strip()[-200:]}"])]
@@ -605,6 +605,7 @@ def main() -> int:
     ap.add_argument("--compiler", default=os.environ.get("MINDC_NATIVE_LANE_ELF"))
     ap.add_argument("--mint-stage1", metavar="OUT")
     ap.add_argument("--only", metavar="FAMILY")
+    ap.add_argument("--shard", metavar="K/N", help="the K-th of N disjoint parts of the rows and cases of this run")
     add_selfhost_args(ap)
     args = ap.parse_args()
     if args.mint_stage1:
@@ -612,11 +613,9 @@ def main() -> int:
     selfhost = selfhost_modes_main(args, [(c, s) for c, s, _ in EXIT_CASES] + [ARGV_CASE[:2]])
     if selfhost is not None:
         return selfhost
-    # Absolute before use: `_build` runs mindc with the case directory as cwd, so
-    # a relative MINDC_BIN or --compiler (the bridge reads MINDC_NATIVE_ELF from
-    # there) would name nothing and the native leg would be refused, not tested.
-    mindc = os.environ.get("MINDC_BIN", str(REPO / "target" / "release" / "mindc"))
-    mindc = str(pathlib.Path(mindc).resolve())
+    # Absolute before use: `_build` runs mindc with the case directory as cwd, so a relative MINDC_BIN or --compiler
+    # (the bridge reads MINDC_NATIVE_ELF from there) would name nothing and the native leg would be refused, not tested.
+    mindc = str(pathlib.Path(os.environ.get("MINDC_BIN", str(REPO / "target" / "release" / "mindc"))).resolve())
     if args.compiler:
         args.compiler = str(pathlib.Path(args.compiler).resolve())
     if not pathlib.Path(mindc).exists():
@@ -630,8 +629,7 @@ def main() -> int:
         print(f"BLOCKED: {args.compiler} does not carry the native-lane-v1 mark, so the bridge "
               "would apply the historical profile instead of the one under test")
         return 2
-    tools = {k: v for k, v in TOOLS.items()
-             if not os.environ.get(k) and os.path.isfile(v) and os.access(v, os.X_OK)}
+    tools = {k: v for k, v in TOOLS.items() if not os.environ.get(k) and os.path.isfile(v) and os.access(v, os.X_OK)}
     env = dict(os.environ, **tools,
                MINDC_NATIVE_ELF=args.compiler, MINDC_STD_DIR=str(REPO / "std"), LC_ALL="C")
     env.pop("MINDC_SO", None)
@@ -652,6 +650,8 @@ def main() -> int:
             or (args.only is None and not r.get("compiler_driver") and not r.get("pending_seed"))]
     if args.only not in (None, "values"):
         cases = []
+    k, n = map(int, (args.shard or "1/1").split("/"))  # every N-th row and case from the K-th: the N parts are the whole run
+    rows, cases = (rows[k - 1::n], cases[k - 1::n]) if 1 <= k <= n else ap.error(f"--shard {args.shard}: K is 1 to N")
     ran = fail = 0
     with tempfile.TemporaryDirectory() as td:
         tmp = pathlib.Path(td)

@@ -109,7 +109,8 @@ def _merged_selftest() -> bool:
     lit_loop = 'fn main() -> i64 {\n    while i < 2 {\n        let f: i64 = __mind_free(i);\n    }\n    print("z");\n    return 0;\n}\n'
     cond_free = "fn main() -> i64 {\n    while __mind_free(i) < 2 {\n        i = i + 1;\n    }\n    return i;\n}\n"
     via_g = "fn h() {\n    g()\n}\nfn main() {\n    h()\n}\n"
-    ua = "fn main() -> i64 {\n    let p: i64 = __mind_alloc(8);\n    return 0;\n}\n"  # an allocation call in user code
+    ua_nol = "fn main() -> i64 {\n    let p: i64 = __mind_alloc(8);\n    return 0;\n}\n"  # a user allocation call, no ret0 line: no class
+    ua = "// mind: native_alloc = ret0\n" + ua_nol  # the opt-in line: bit 5
     ua_note, ua_dir = "fn main() -> i64 {\n    // __mind_alloc(8)\n    return 0;\n}\n", "// mind: native_alloc = bump\n" + ua
     ua_re = ua.replace("__mind_alloc(8)", "__mind_realloc(0, 8)")
     rows = lambda keys=None, libc=(), alloc=None, admit=None, pos=None, alloc_class=None, std="": {"libc": frozenset(libc), "keys": keys or {}, "alloc": alloc or {}, "admit": admit or {}, "pos": pos or {}, "alloc_class": alloc_class or {}, "std": std}
@@ -174,6 +175,7 @@ def _merged_selftest() -> bool:
         # user allocation returns 0: runs equal, or the reference stops (70) or dies and the candidate exits as its row
         ("ua", ua, ok(elf(b"a")), ok(elf(b"b")), rows(), 0), ("ua", ua_re, ok(elf(b"a")), ok(elf(b"b")), rows(), 0),
         ("ua", ua_note, ok(elf(b"a")), ok(elf(b"b")), rows(), 1), ("ua", ua_dir, ok(elf(b"a")), ok(elf(b"b")), rows(), 1),
+        ("ua", ua_nol, ok(elf(b"a")), ok(elf(b"b")), rows(), 1),
         ("ua", ua, ok(elf(b"a")), ok(elf(b"c")), rows(), 1), ("ua", ua, ok(note_a), ok(note_b), rows(), 1),
         ("ua", ua, ok(elf(b"s70")), ok(elf(b"z3")), rows(alloc={"ua": (3, ())}), 0),
         ("ua", ua, ok(elf(b"s70")), ok(elf(b"z3")), rows(alloc={"ua": (4, ())}, alloc_class={"ua": "RECLAIM"}), 1),

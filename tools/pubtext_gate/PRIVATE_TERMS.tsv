@@ -1,0 +1,6 @@
+# length<TAB>sha256 of the lower-cased name<TAB>note
+# Digests only: no public file spells a private name. A token (letters, digits, - and _)
+# of the given length is lower-cased, hashed and compared. Mint a row with:
+#   printf %s <name> | sha256sum
+13	e1a4735b1486181a876ee22d91e2eb04547429ff2775c0b39b3d24f79aafb72c	private provenance repository
+13	8f86821dfa284886ec197a15d7e3915fca3b93ba06f8ba9d6c3efe7920930809	private provenance repository, underscore spelling

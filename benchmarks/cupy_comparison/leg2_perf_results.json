@@ -61,6 +61,6 @@
         "gflops": 9.1
       }
     ],
-    "note": "Different hardware than CuPy: MIND det-GEMM is a CPU integer kernel; CuPy is GPU float32 cuBLAS. GFLOP/s are NOT on the same substrate. The determinism property (byte-identical x86==ARM) is what MIND adds and CuPy lacks."
+    "note": "Different hardware than CuPy: MIND det-GEMM is a CPU integer kernel; CuPy is GPU float32 cuBLAS. GFLOP/s are NOT on the same substrate. The determinism property (byte-identical x86==ARM) is what MIND adds and CuPy lacks. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026)."
   }
 }

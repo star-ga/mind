@@ -46,8 +46,8 @@
 //! `trace_hash = SHA-256(canonical mic@3 bytes)`, computed through the same
 //! [`mini_sha256`](crate::deps) FIPS-180-4 seam as the rest of RFC 0016 — so it
 //! is bit-identical to a future pure-MIND `std.sha256` over the same canonical
-//! bytes (RFC 0016 §5.4). The mic@2.1 MAP remains the evidence *container*
-//! (it carries the `evidence_chain.*` keys and Ed25519 signing, §6); this module
+//! bytes (RFC 0016 §5.4). The mic@2.1 MAP remains the evidence *container* (it
+//! carries `evidence_chain.*` and the opt-in PQC `signature.*` keys, §6); this module
 //! supplies the value those keys must hold for a compiled artifact.
 use crate::deps::mini_sha256;
 use crate::ir::IRModule;

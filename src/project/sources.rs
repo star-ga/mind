@@ -545,7 +545,7 @@ mod tests {
 
         // Positive control: the walk sees the stray file.
         let walked = collect_sources(&root, "main.mind").expect("walk");
-        assert!(rel(&walked).contains(&"docs/stray.mind".to_string()));
+        assert!(rel(&walked).iter().any(|p| p == "docs/stray.mind"));
 
         let (set, explicit) = resolve_sources(&root, "main.mind", None, false).expect("closure");
         assert!(!explicit);

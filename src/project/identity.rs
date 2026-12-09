@@ -3,6 +3,7 @@
 
 //! Canonical directory identity and bounded explicit-file project discovery.
 
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -38,6 +39,195 @@ where
             "cannot canonicalize directory {}",
             absolute.display()
         ))),
+    }
+}
+
+/// Trusts ONE directory (container builds): an absolute canonical path, no
+/// wildcard, no prefix, no list.
+pub(crate) const TRUST_DIR_VAR: &str = "MINDC_TRUST_DIR";
+
+#[cfg(unix)]
+fn effective_uid() -> u32 {
+    unsafe extern "C" {
+        safe fn geteuid() -> u32;
+    }
+    geteuid()
+}
+
+/// True when `MINDC_TRUST_DIR` names exactly this directory.
+pub(crate) fn trust_dir_is(canonical: &Path) -> bool {
+    std::env::var_os(TRUST_DIR_VAR)
+        .is_some_and(|t| Path::new(&t).is_absolute() && Path::new(&t) == canonical)
+}
+
+/// Why `md` is not trusted, or `None`: another owner than the effective uid,
+/// writable by others, or writable by a group that is not private. A link
+/// (always mode 0777) is judged by its owner only.
+#[cfg(unix)]
+pub(crate) fn distrust(md: &fs::Metadata) -> Option<String> {
+    distrust_as(md, effective_uid())
+}
+
+/// [`distrust`] for the user `euid`, so a test can name a uid that is not the owner.
+#[cfg(unix)]
+fn distrust_as(md: &fs::Metadata, euid: u32) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let mode = md.mode();
+    if md.uid() != euid {
+        return Some(format!("is owned by uid {}, not {euid}", md.uid()));
+    }
+    let writable_by = |bits, who: &str| {
+        (!md.is_symlink() && mode & bits != 0).then(|| format!("is writable by {who}"))
+    };
+    writable_by(0o002, "others")
+        .or_else(|| writable_by(0o020, "its group").filter(|_| !private_group(md.gid(), euid)))
+}
+
+/// A group is private only if it is the primary group of the user, names no
+/// other member, and no other passwd entry that the host lists (`getpwent`; an
+/// account of a source it does not enumerate is not seen) has it. `others` counts
+/// those entries and the read errors.
+fn group_is_private(gid: u32, user: &str, primary: u32, members: &[String], others: u32) -> bool {
+    gid == primary && others == 0 && members.iter().all(|m| m == user)
+}
+
+/// [`group_is_private`] over libc lookups; a lookup that fails answers false, so
+/// the caller refuses (as on a unix system other than Linux).
+#[cfg(target_os = "linux")]
+fn private_group(gid: u32, euid: u32) -> bool {
+    static WALK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _walk = WALK.lock();
+    let text = |p: *const libc::c_char| {
+        unsafe { std::ffi::CStr::from_ptr(p) }
+            .to_string_lossy()
+            .into_owned()
+    };
+    unsafe {
+        let (pw, gr) = (libc::getpwuid(euid), libc::getgrgid(gid));
+        if pw.is_null() || gr.is_null() {
+            return false;
+        }
+        let (user, primary, mut members, mut others) =
+            (text((*pw).pw_name), (*pw).pw_gid, Vec::new(), 0);
+        while !(*(*gr).gr_mem.add(members.len())).is_null() {
+            members.push(text(*(*gr).gr_mem.add(members.len())));
+        }
+        libc::setpwent();
+        loop {
+            *libc::__errno_location() = 0;
+            let entry = libc::getpwent();
+            if entry.is_null() {
+                others += u32::from(!matches!(*libc::__errno_location(), 0 | libc::ENOENT));
+                break;
+            }
+            others += u32::from((*entry).pw_gid == gid && text((*entry).pw_name) != user);
+        }
+        libc::endpwent();
+        group_is_private(gid, &user, primary, &members, others)
+    }
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
+fn private_group(_gid: u32, _euid: u32) -> bool {
+    false
+}
+
+/// Refuse a directory that supplies a project boundary (`marker` = `Mind.toml`
+/// or `.git`) unless it is trusted: a manifest decides what a build writes and
+/// compiles, so one owned by another user, or in a directory they can write,
+/// must not govern a build (as `git` does with `safe.directory`).
+///
+/// Trusted: the marker (and what a link marker points at) and its directory
+/// pass [`distrust`]. `MINDC_TRUST_DIR=<canonical directory>` trusts exactly
+/// that directory.
+pub(crate) fn require_trusted_project_dir(dir: &Path, marker: &str) -> Result<()> {
+    #[cfg(not(unix))]
+    return {
+        let _ = (dir, marker);
+        Ok(())
+    };
+    #[cfg(unix)]
+    {
+        let canonical = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+        if trust_dir_is(&canonical) {
+            return Ok(());
+        }
+        let entry = dir.join(marker);
+        let probes = [
+            ("it", fs::symlink_metadata(&entry)),
+            ("it", fs::metadata(&entry)),
+            ("its directory", fs::metadata(dir)),
+        ];
+        for (what, probe) in probes {
+            let why = match &probe {
+                Ok(md) => distrust(md),
+                Err(_) => Some("cannot be inspected".to_string()),
+            };
+            if let Some(why) = why {
+                return Err(anyhow::anyhow!(
+                    "refusing {}: {what} {why}. A project boundary must belong to you: take over \
+                     the directory, or set {TRUST_DIR_VAR}={} to trust exactly that directory",
+                    entry.display(),
+                    canonical.display()
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// True when `dir` is a mounted filesystem's root: its device differs from its
+/// parent's.
+pub(crate) fn is_mount_root(dir: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        matches!((fs::metadata(dir), fs::metadata(dir.join(".."))), (Ok(a), Ok(b)) if a.dev() != b.dev())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = dir;
+        false
+    }
+}
+
+/// The bare project scan: upward from the current directory to the first
+/// `Mind.toml`, which must be trusted. It stops at the home directory and at a
+/// mount point, so a manifest in a shared parent (`/tmp`) cannot govern a build
+/// started below it.
+pub(crate) fn scan_for_manifest() -> Result<PathBuf> {
+    let home = std::env::var_os("HOME").and_then(|h| Path::new(&h).canonicalize().ok());
+    let mut current = std::env::current_dir()?;
+    loop {
+        if current.join("Mind.toml").exists() {
+            require_trusted_project_dir(&current, "Mind.toml")?;
+            return Ok(current);
+        }
+        if home.as_deref() == Some(current.as_path()) || is_mount_root(&current) || !current.pop() {
+            return Err(anyhow::Error::new(ManifestNotFound));
+        }
+    }
+}
+
+/// No `Mind.toml` found. A distinct error so a caller that reads "no project"
+/// as `None` still propagates a REFUSED manifest, which is not the same fact.
+#[derive(Debug)]
+pub(crate) struct ManifestNotFound;
+
+impl std::fmt::Display for ManifestNotFound {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Could not find Mind.toml in current directory or any parent")
+    }
+}
+
+impl std::error::Error for ManifestNotFound {}
+
+/// [`scan_for_manifest`] with "no manifest" as `None`; any other error stays.
+pub(crate) fn find_project_root_if_any() -> Result<Option<PathBuf>> {
+    match scan_for_manifest() {
+        Ok(root) => Ok(Some(root)),
+        Err(e) if e.downcast_ref::<ManifestNotFound>().is_some() => Ok(None),
+        Err(e) => Err(e),
     }
 }
 
@@ -95,11 +285,15 @@ pub(crate) fn find_project_root_for_file_checked_at(
         }
     }
 
+    if let Some(root) = &git_root {
+        require_trusted_project_dir(root, ".git")?;
+    }
     match git_root {
         Some(root) => {
             let mut current = entry_dir.clone();
             loop {
                 if current.join("Mind.toml").exists() {
+                    require_trusted_project_dir(&current, "Mind.toml")?;
                     return Ok(Some(current));
                 }
                 if current == root {
@@ -112,6 +306,7 @@ pub(crate) fn find_project_root_for_file_checked_at(
         }
         None => {
             if entry_dir.join("Mind.toml").exists() {
+                require_trusted_project_dir(&entry_dir, "Mind.toml")?;
                 Ok(Some(entry_dir))
             } else if let Some(invocation_root) = invocation_dir {
                 // The invocation root is the explicit trust boundary for an
@@ -124,6 +319,7 @@ pub(crate) fn find_project_root_for_file_checked_at(
                     .map(|path| path.starts_with(&invocation_root))
                     .unwrap_or(false);
                 if entry_dir.starts_with(&invocation_root) && manifest_inside {
+                    require_trusted_project_dir(&invocation_root, "Mind.toml")?;
                     Ok(Some(invocation_root))
                 } else {
                     Ok(None)
@@ -136,80 +332,4 @@ pub(crate) fn find_project_root_for_file_checked_at(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::find_project_root_for_file_checked_at;
-    use std::fs;
-    use tempfile::TempDir;
-
-    fn manifest(root: &std::path::Path) {
-        fs::write(
-            root.join("Mind.toml"),
-            "[package]\nname = \"archive\"\nversion = \"0.1.0\"\n",
-        )
-        .unwrap();
-    }
-
-    #[test]
-    fn archive_invocation_root_adopts_nested_entry_without_git() {
-        let td = TempDir::new().unwrap();
-        manifest(td.path());
-        let entry = td.path().join("docs").join("mindc-repros");
-        fs::create_dir_all(&entry).unwrap();
-
-        let got = find_project_root_for_file_checked_at(&entry, Some(td.path()))
-            .unwrap()
-            .expect("invocation-root manifest governs nested archive entry");
-        assert_eq!(got, fs::canonicalize(td.path()).unwrap());
-    }
-
-    #[test]
-    fn archive_invocation_root_does_not_adopt_entry_outside_boundary() {
-        let td = TempDir::new().unwrap();
-        manifest(td.path());
-        let outside = TempDir::new().unwrap();
-        let entry = outside.path().join("docs");
-        fs::create_dir_all(&entry).unwrap();
-
-        assert!(
-            find_project_root_for_file_checked_at(&entry, Some(td.path()))
-                .unwrap()
-                .is_none(),
-            "a manifest cannot govern an entry outside the invocation root"
-        );
-    }
-
-    #[test]
-    fn archive_invocation_does_not_adopt_unrelated_parent_manifest() {
-        let td = TempDir::new().unwrap();
-        manifest(td.path());
-        let invocation = td.path().join("project");
-        let entry = invocation.join("docs");
-        fs::create_dir_all(&entry).unwrap();
-
-        assert!(
-            find_project_root_for_file_checked_at(&entry, Some(&invocation))
-                .unwrap()
-                .is_none(),
-            "a parent manifest outside the invocation root must remain unrelated"
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn archive_invocation_rejects_entry_symlink_escape() {
-        use std::os::unix::fs::symlink;
-
-        let td = TempDir::new().unwrap();
-        manifest(td.path());
-        let outside = TempDir::new().unwrap();
-        fs::create_dir_all(outside.path().join("docs")).unwrap();
-        symlink(outside.path(), td.path().join("docs")).unwrap();
-
-        assert!(
-            find_project_root_for_file_checked_at(&td.path().join("docs"), Some(td.path()))
-                .unwrap()
-                .is_none(),
-            "a symlinked entry outside the invocation root must be refused"
-        );
-    }
-}
+mod tests;

@@ -17,7 +17,7 @@
 # different hardware hundreds of steps earlier. This is the wedge on its hardest
 # workload: reproducible chaos. (NOTE: this is *a* Q16.16 chaotic orbit, not a
 # bit-match of float64's Lorenz — the claim is cross-substrate reproducibility,
-# not IEEE-754 parity.)
+# not IEEE-754 parity.) GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 
 version = "1"
 name = "lorenz-q16"

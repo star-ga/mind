@@ -1,0 +1,46 @@
+# Rows of the nesting boundary (tests/diagnostics_parse/rows.rs, rule R-DEPTH in docs/errors.md).
+# name, w, at, head, open, inner, close, tail (tab separated, `\n` is a newline). The source for k
+# levels is head + open*k + inner + close*k + tail; w is the count of levels open around the
+# shape, so k_max = 256 - w and k_max + 1 is the first refusal. `at` is the byte offset of the
+# refused token from the start of repetition k_max + 1 of open (it runs on into inner for an
+# empty form): the token that opens level 257, or the first token in an operator form.
+paren	1	0	fn main() -> i64 {\n    return 	(	1	)	\n}\n
+block	1	10	fn main() -> i64 {\n	if 1 == 1 {\n	    return 1\n	}\n	    return 0\n}\n
+prefix	1	1	fn main() -> i64 {\n    return 	-	1		\n}\n
+call	1	1	fn f(x: i64) -> i64 { return x }\nfn main() -> i64 {\n    return 	f(	1	)	\n}\n
+index	1	2	fn main() -> i64 {\n    return 	x[	0	]	\n}\n
+tuple_type	1	0	fn main() -> i64 {\n    let x: 	(	i64	,)	 = 1\n    return 0\n}\n
+pattern	2	0	fn main() -> i64 {\n    match 1 {\n        	(	1	,)	 => 0,\n        _ => 1,\n    }\n}\n
+else_if	2	16	fn main() -> i64 {\n    if 0 == 1 { return 0 }	 else if 0 == 1 { return 0 }			\n    return 1\n}\n
+if_value	1	10	fn main() -> i64 {\n    let a = 	if 1 == 1 { 	1	 } else { 2 }	\n    return 0\n}\n
+if_in_return	1	10	fn main() -> i64 {\n    return 	if 1 == 1 { return 	1	 } else { 2 }	\n}\n
+closure	1	11	fn main() -> i64 {\n    let f = 	|;| -> i64 { 	1	 }	\n    return 0\n}\n
+const_paren	0	0	const X: i64 = 	(	1	)	\nfn main() -> i64 { return 0 }\n
+ref_param	0	1	fn g(x: 	&	i64		) -> i64 { return 0 }\nfn main() -> i64 { return 0 }\n
+ref_return	0	1	fn g() -> 	&	i64		 { return 0 }\nfn main() -> i64 { return 0 }\n
+tuple_param	0	0	fn g(x: 	(	i64	,)	) -> i64 { return 0 }\nfn main() -> i64 { return 0 }\n
+tuple_return	0	0	fn g() -> 	(	i64	,)	 { return 0 }\nfn main() -> i64 { return 0 }\n
+struct_field	0	1	struct S { a: 	&	i64		 }\nfn main() -> i64 { return 0 }\n
+tuple_field	0	0	struct S { a: 	(	i64	,)	 }\nfn main() -> i64 { return 0 }\n
+empty_unit	2	1	fn main() -> i64 {\n    let u = 	(	()	)	\n    return 0\n}\n
+empty_array	2	1	fn main() -> i64 {\n    let u = 	(	[]	)	\n    return 0\n}\n
+empty_struct	2	3	struct S { a: i64 }\nfn main() -> i64 {\n    let u = 	(	S {}	)	\n    return 0\n}\n
+empty_call	2	2	fn f() -> i64 { return 1 }\nfn main() -> i64 {\n    return 	(	f()	)	\n}\n
+empty_type	2	1	fn main() -> i64 {\n    let x: 	(	()	,)	 = 1\n    return 0\n}\n
+empty_pattern	3	1	fn main() -> i64 {\n    match 1 {\n        	(	()	,)	 => 0,\n        _ => 1,\n    }\n}\n
+empty_map	2	1	fn main() -> i64 {\n    let u = 	(	{}	)	\n    return 0\n}\n
+empty_arm	2	15	fn main() -> i64 {\n    return 	match 1 { _ => 	{}	 }	\n}\n
+empty_payload	3	2	fn main() -> i64 {\n    match 1 {\n        	(	V()	,)	 => 0,\n        _ => 1,\n    }\n}\n
+empty_variant_fields	3	3	fn main() -> i64 {\n    match 1 {\n        	(	V {}	,)	 => 0,\n        _ => 1,\n    }\n}\n
+empty_let_tuple	2	20	fn main() -> i64 {\n	if 1 == 1 {\n	    let () = 1\n	}\n	    return 0\n}\n
+if_empty	1	10	fn main() -> i64 {\n	if 1 == 1 {\n		}\n	    return 0\n}\n
+else_empty	1	10	fn main() -> i64 {\n	if 1 == 1 { return 0 } else {\n		}\n	    return 0\n}\n
+for_each_empty	1	11	fn main() -> i64 {\n	for x in 5 {\n		}\n	    return 0\n}\n
+for_range_empty	1	14	fn main() -> i64 {\n	for i in 0..1 {\n		}\n	    return 0\n}\n
+loop_break	1	5	fn main() -> i64 {\n	loop {\n	    break\n	}\n	    return 0\n}\n
+while_break	1	13	fn main() -> i64 {\n	while 1 == 1 {\n	    break\n	}\n	    return 0\n}\n
+region_empty	1	7	fn main() -> i64 {\n	region {\n		}\n	    return 0\n}\n
+region_value	1	7	fn main() -> i64 {\n    return 	region { return 	1	 }	\n}\n
+nested_fn	0	14		fn f() -> i64 {\n		}\n	fn main() -> i64 { return 0 }\n
+nested_impl	0	33		impl T for U {\n    fn m() -> i64 {\n		    }\n}\n	fn main() -> i64 { return 0 }\n
+nested_invariant	0	27		invariant A {\n    p(): i64 {\n		    }\n}\n	fn main() -> i64 { return 0 }\n

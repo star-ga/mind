@@ -1,0 +1,132 @@
+// Copyright 2025-2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//! The Windows branch of the allocation trap in `runtime-support/mind_alloc_guard.h`.
+//!
+//! On MSVC fd 2 is in text mode by default, so `_write` would turn the newline of
+//! the fixed line into CR LF (32 bytes). The trap therefore calls
+//! `_setmode(2, _O_BINARY)` before its one write. No Windows run exists in this
+//! repository (a later release adds one), so two tests guard the branch:
+//!  - a source-order check: the call stands alone in a `_WIN32` block inside
+//!    `__mind_alloc_trap`, before the write (4 mutants, each red);
+//!  - a `-fsyntax-only` compile of the `_WIN32` branch against stub `<io.h>` and
+//!    `<fcntl.h>`, with the runtime's own `MIND_WRITE` line (a misspelt flag is red).
+//!
+//! Gate: `cargo test --no-default-features --test alloc_trap_win`
+#![cfg(unix)]
+mod alloc_trap_support;
+use alloc_trap_support::{first_hit_is_code, read_runtime};
+use std::path::Path;
+use std::process::Command;
+const SETMODE: &str = "(void)_setmode(2, _O_BINARY);";
+const WRITE_CALL: &str = "MIND_WRITE(2, mind_alloc_trap_line";
+/// Why the header does not set binary mode on fd 2 before the write, or Ok.
+fn check_setmode_order(src: &str) -> Result<(), String> {
+    let set = first_hit_is_code(src, SETMODE)?;
+    let write = first_hit_is_code(src, WRITE_CALL)?;
+    if set >= write {
+        return Err(format!(
+            "setmode (line {set}) is not before the write (line {write})"
+        ));
+    }
+    let lines: Vec<&str> = src.lines().map(str::trim).collect();
+    let (open, close) = (lines[set - 2], lines[set]);
+    if (open, close) != ("#if defined(_WIN32)", "#endif") {
+        return Err(format!(
+            "setmode is not alone in a _WIN32 block: `{open}` / `{close}`"
+        ));
+    }
+    let trap = first_hit_is_code(src, "__mind_alloc_trap(void)\n")?;
+    (trap < set)
+        .then_some(())
+        .ok_or("setmode is outside __mind_alloc_trap".to_string())
+}
+#[test]
+fn the_windows_binary_mode_call_stands_before_the_write() {
+    let header = read_runtime("mind_alloc_guard.h");
+    assert_eq!(check_setmode_order(&header), Ok(()));
+    let swap = |from: &str, to: &str| header.replacen(from, to, 1);
+    let after_write = header.replacen(SETMODE, "", 1).replacen(
+        "(void)w;",
+        &format!("(void)w;\n    {SETMODE}"),
+        1,
+    );
+    let mutants = [
+        ("setmode removed", swap(SETMODE, "")),
+        ("setmode after the write", after_write),
+        (
+            "guard removed",
+            swap(
+                "#if defined(_WIN32)\n    (void)_setmode",
+                "    (void)_setmode",
+            ),
+        ),
+        (
+            "endif removed",
+            swap("#endif\n    long long", "    long long"),
+        ),
+    ];
+    for (what, text) in mutants {
+        assert_ne!(text, header, "mutant `{what}` changed nothing");
+        assert!(
+            check_setmode_order(&text).is_err(),
+            "mutant `{what}` survived"
+        );
+    }
+}
+/// The `MIND_WRITE` line of the `_WIN32` branch, read from the runtime source.
+fn win_write_define() -> String {
+    let src = read_runtime("mind_intrinsics.c");
+    let line = src
+        .lines()
+        .find(|l| l.contains("define MIND_WRITE("))
+        .expect("MIND_WRITE");
+    assert!(
+        line.contains("_write("),
+        "the first MIND_WRITE is not the _WIN32 one: {line}"
+    );
+    line.to_string()
+}
+/// Compile the `_WIN32` branch of the trap with clang `-fsyntax-only` against stub
+/// `<io.h>` and `<fcntl.h>`; the `MIND_WRITE` line is the runtime's own.
+fn compile_win_branch(dir: &Path, header: &str) -> Result<(), String> {
+    let stubs = dir.join("stubs");
+    std::fs::create_dir_all(&stubs).unwrap();
+    let io = "int _setmode(int, int);\nint _write(int, const void *, unsigned);\n";
+    std::fs::write(stubs.join("io.h"), io).unwrap();
+    std::fs::write(stubs.join("fcntl.h"), "#define _O_BINARY 0x8000\n").unwrap();
+    std::fs::write(dir.join("mind_alloc_guard.h"), header).unwrap();
+    let tu = format!(
+        "#include <stdint.h>\n#include <stdlib.h>\n#include <io.h>\n#include <fcntl.h>\n{}\n\
+         static int64_t __mind_alloc(int64_t b) {{ return b > 0; }}\n#include \"mind_alloc_guard.h\"\n",
+        win_write_define()
+    );
+    let src = dir.join("win.c");
+    std::fs::write(&src, tu).unwrap();
+    let out = Command::new(which::which("clang").expect("clang required on unix"))
+        .args([
+            "-fsyntax-only",
+            "-std=c11",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-Wno-unused-function",
+        ])
+        .args(["-D_WIN32", "-I"])
+        .arg(&stubs)
+        .arg(&src)
+        .output()
+        .expect("clang");
+    let log = String::from_utf8_lossy(&out.stderr).to_string();
+    out.status.success().then_some(()).ok_or(log)
+}
+#[test]
+fn the_windows_branch_of_the_trap_compiles() {
+    let header = read_runtime("mind_alloc_guard.h");
+    let tmp = tempfile::tempdir().expect("tempdir");
+    assert_eq!(compile_win_branch(&tmp.path().join("ok"), &header), Ok(()));
+    // Control: a misspelt flag is an error, so the compile can go red.
+    let typo = header.replacen(SETMODE, "(void)_setmode(2, _O_BINARX);", 1);
+    assert_ne!(typo, header, "the control changed nothing");
+    assert!(compile_win_branch(&tmp.path().join("typo"), &typo).is_err());
+}

@@ -56,11 +56,13 @@ module mind_root_rules {
     [arch_rule(evidence_chain_density, ge)]
     const EVIDENCE_FLOOR: i32 = 5
 
-    // tools/seed_ledger is a CI gate program (the seed drift ledger), not product
-    // code. Scope class `tooling` = build, gate and test code. The product metrics
-    // do not score it. A later release scores MIND tools as a unit of their own.
+    // tools/seed_ledger (the seed drift ledger) and tools/pubtext_gate (the
+    // public-text gate) are gate programs, not product code. Each is its own
+    // project with its own Mind.toml, and no product module imports it. Scope
+    // class `tooling` = build, gate and test code. The product metrics do not
+    // score it. A later release scores MIND tools as a unit of their own.
     [arch_scope(tooling)]
-    const GATE_TOOLS: str = "tools/seed_ledger"
+    const GATE_TOOLS: str = "tools/seed_ledger, tools/pubtext_gate"
 
     // std/procgroup_sys.mind only wraps OS calls. std/procgroup.mind holds
     // the loops and the slot records and calls these wrappers.

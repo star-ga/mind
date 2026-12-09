@@ -1,9 +1,9 @@
 """MIND-Fuzz differential oracles.
 
 Each oracle compiles / inspects a mutated MIND program and returns whether it
-holds. A FAILING oracle is a candidate compiler bug (a "violation" in the paper).
+holds. A FAILING oracle is a candidate compiler bug (a "violation" in the method).
 
-The whole point of MIND-Fuzz vs the paper's C/Rust/Swift target: MIND's
+The whole point of MIND-Fuzz vs the method's original C/Rust/Swift target: MIND's
 cross-substrate BYTE-IDENTITY gives a differential oracle no other compiler has
 -- exact, free, no float flakiness. The local proxies for that wedge are the
 determinism + reference oracles below; the real avx2==neon check needs neon

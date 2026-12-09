@@ -258,7 +258,7 @@ criterion's native number.
   is non-associative), so a head-to-head "MIND vs BLAS GFLOP/s" race would compare
   a deterministic integer kernel against a non-deterministic float one: not
   tier-matched, and not the claim. The roofline % gives an absolute "fraction of
-  the machine" read instead, with zero external code.
+  the machine" read instead, with zero external code. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 
 ---
 

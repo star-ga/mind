@@ -96,7 +96,7 @@ match is **bit-identity across substrates and runs**:
 
 - **Cross-substrate byte-identity (avx2 == neon), committed and inspectable.**
   The same MIND artifact produces the same output bytes on x86 AVX2 and ARM
-  NEON. The committed canaries:
+  NEON. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026). The committed canaries:
   - `gemm-i8-64x64x64`: `avx2 = neon = 917d353b18fd7f5ea4dab7dd02b786f5ccc4a2d954f695084ca0a88214d699c7`
   - `gemm-q16-64x64x64`: `avx2 = neon = 92e2cb75d74d83a4a398d78d9ac560f195279c31814972c892f856f675faea0f`
 

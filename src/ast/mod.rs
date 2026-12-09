@@ -24,7 +24,7 @@ pub use spelling::SourceSpelling;
 /// syntactically accepted and round-trip through the AST but the runtime
 /// resolves them to the appropriate storage format at load time.
 ///
-/// Reference: arXiv:2202.04305 (MLIR sparse_tensor dialect taxonomy).
+/// Based on recent research: MLIR sparse_tensor dialect taxonomy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SparseLayout {
     /// Compressed Sparse Row — row-major, two-array (indptr + indices).
@@ -212,7 +212,7 @@ pub enum TypeAnn {
     /// `valuetype_from_ann` intentionally returns `None` for this variant
     /// in v1 so callers fall through to the runtime resolver.
     ///
-    /// Reference: arXiv:2202.04305 (MLIR sparse_tensor dialect).
+    /// Reference: MLIR sparse_tensor dialect.
     SparseTensor {
         layout: SparseLayout,
         element: Box<TypeAnn>,
@@ -531,7 +531,7 @@ pub enum Node {
     /// Function definition: `fn name(params) -> ret_type { body }`
     ///
     /// `reap_threshold` carries the value from a preceding
-    /// `[reap_threshold(0.5)]` attribute (REAP MoE pruning, arXiv:2510.13999).
+    /// `[reap_threshold(0.5)]` attribute (REAP MoE pruning).
     /// `None` means the attribute was absent; `Some(t)` means the function is
     /// annotated for compile-time expert pruning with threshold `t ∈ [0.0, 1.0)`.
     ///

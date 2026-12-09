@@ -35,6 +35,7 @@ use crate::ast::{Module, Node};
 use crate::diagnostics::{
     ColorChoice, Diagnostic, DiagnosticEmitter, DiagnosticFormat, Severity, Span,
 };
+use crate::project::toolchain_pin::{MLIR_OR, MLIR_RERUN_SENTENCE};
 use crate::type_checker::resolve;
 
 /// What the entry `main`'s parameter list asks of the native compiler.
@@ -73,8 +74,8 @@ pub(super) fn refuse_entry_main_with_params(
             "`{path}`: the entry `fn main` declares parameter(s) {params:?}, but the native \
              backend binds only `fn main(argc: i64, argv: i64)` to the process arguments; \
              any other parameter list would run with garbage values (a silent miscompile). \
-             Declare `fn main()` or `fn main(argc: i64, argv: i64)`, or rerun with \
-             `--backend mlir`. No artifact written. (native.entry_main_has_params)"
+             Declare `fn main()` or `fn main(argc: i64, argv: i64)`{MLIR_OR}. No artifact \
+             written. (native.entry_main_has_params)"
         ));
     }
     Ok(MainParams::None)
@@ -163,10 +164,7 @@ pub(super) fn refuse_shadowing(
         let start = s.inner.start().saturating_sub(lo).min(file.len());
         let end = s.inner.end().saturating_sub(lo).min(file.len()).max(start);
         d.span = Some(Span::from_offsets(file, start, end, Some(path)));
-        d.help = Some(format!(
-            "rename the inner `{}`, or rerun with `--backend mlir`",
-            s.name
-        ));
+        d.help = Some(format!("rename the inner `{}`{MLIR_OR}", s.name));
         rendered.push(render(std::slice::from_ref(&d), file));
     }
     let names: BTreeSet<&str> = shadows.iter().map(|s| s.name.as_str()).collect();
@@ -179,8 +177,8 @@ pub(super) fn refuse_shadowing(
     }
     Err(format!(
         "{}\nbinding(s) {names:?} re-declare a name from an enclosing scope; the native \
-         backend would merge them with the outer binding. Rerun with `--backend mlir`. \
-         No artifact written. ({})",
+         backend would merge them with the outer binding.{MLIR_RERUN_SENTENCE} No artifact \
+         written. ({})",
         rendered.join("\n"),
         codes.join(", ")
     ))
@@ -287,10 +285,7 @@ pub(super) fn refuse_symbolic_dims_read_as_values(
                     ),
                 );
                 d.span = Some(Span::from_offsets(text, start, end, Some(path)));
-                d.help = Some(
-                    "pass the extent as an `i64` parameter, or rerun with `--backend mlir`"
-                        .to_string(),
-                );
+                d.help = Some(format!("pass the extent as an `i64` parameter{MLIR_OR}"));
                 found.push(d);
             }
         });
@@ -714,7 +709,7 @@ mod tests {
         assert!(err.contains("t.mind:4:"), "{err}");
         assert!(err.contains("at t.mind:2"), "{err}");
         assert!(
-            err.contains("`x`") && err.contains("--backend mlir"),
+            err.contains("`x`") && err.contains("--backend mlir") == cfg!(feature = "mlir-build"),
             "{err}"
         );
     }

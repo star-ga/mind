@@ -27,7 +27,7 @@
 mod common;
 use common::{require_mindc, scratch_dir};
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 // require_mindc() provided by tests/common (CARGO_BIN_EXE_mindc — staleness-free)
@@ -289,7 +289,7 @@ fn emit_trace_hash_matches_independent_sha256() {
     // MINDC_BIN may name a compiler of another feature set. The keystone leg
     // and its refusal control are cfg claims about this row's own mindc.
     let shared_bin = mindc_for_independent_hash();
-    let row_bin = PathBuf::from(require_mindc());
+    let row_bin = require_mindc();
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let dir = unique_dir("indep_hash");
     let tiny = dir.join("tiny.mind");
@@ -384,10 +384,10 @@ fn mindc_for_independent_hash() -> PathBuf {
         );
         return path;
     }
-    PathBuf::from(require_mindc())
+    require_mindc()
 }
 
-fn run_emit(bin: &PathBuf, src: &PathBuf, flag: &str, out: &PathBuf) -> std::process::Output {
+fn run_emit(bin: &PathBuf, src: &Path, flag: &str, out: &Path) -> std::process::Output {
     Command::new(bin)
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .args([src.as_os_str(), std::ffi::OsStr::new(flag), out.as_os_str()])
@@ -395,7 +395,7 @@ fn run_emit(bin: &PathBuf, src: &PathBuf, flag: &str, out: &PathBuf) -> std::pro
         .unwrap_or_else(|e| panic!("failed to spawn mindc {flag}: {e}"))
 }
 
-fn emit_artifact(bin: &PathBuf, src: &PathBuf, flag: &str, out: &PathBuf) {
+fn emit_artifact(bin: &PathBuf, src: &Path, flag: &str, out: &Path) {
     let run = run_emit(bin, src, flag, out);
     assert!(
         run.status.success(),
@@ -405,7 +405,7 @@ fn emit_artifact(bin: &PathBuf, src: &PathBuf, flag: &str, out: &PathBuf) {
     );
 }
 
-fn independent_sha256(path: &PathBuf) -> (String, String) {
+fn independent_sha256(path: &Path) -> (String, String) {
     let py = Command::new("python3")
         .args([
             "-c",

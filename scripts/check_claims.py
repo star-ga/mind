@@ -20,10 +20,13 @@ each was fixed, and this gate stops them from silently drifting back:
      comments of scripts/install.* must write MIND_* on the shell stage.
   6. identity coverage — docs/identity_coverage.toml lists each std/ module and each
      registry __mind_blas_* kernel once; a missing, doubled or unknown entry fails.
+  7. scripts/check_claims_rules.py (a part of this file): the active Ed25519 phrases
+     and the wrapped-phrase matcher, code surfaces, fixed PASS prints, RFC 0017 labels,
+     `mindc verify` sample lines, and the Ed25519 sentence rule.
 
 Run from the mind repo root (CI + pre-commit). Exit non-zero on drift.
-Low false-positive by design: it only flags exact known-bad phrases and counts that
-breach a declared floor/tolerance — never fuzzy matches.
+Low false-positive by design: it flags known-bad phrases (whitespace-tolerant) and
+counts that breach a declared floor/tolerance — never fuzzy matches.
 
 -----------------------------------------------------------------------------------
 REUSABLE CROSS-REPO GATE (mindlang.dev + mind-mem)
@@ -31,23 +34,11 @@ REUSABLE CROSS-REPO GATE (mindlang.dev + mind-mem)
 This script is repo-agnostic: it reads whatever `config/capabilities.toml` sits next
 to it and checks the surfaces that manifest declares. To run the SAME gate against the
 SAME shared manifest from a sibling repo (e.g. so mindlang.dev / mind-mem cannot claim
-a tool/test/IR-version count that contradicts the canonical mind manifest):
+a tool/test/IR-version count that contradicts the canonical mind manifest). A sibling
+checks out scripts/check_claims_rules.py too: without it this gate exits 2 and names it.
 
-  # Option A — vendor the manifest. Copy config/capabilities.toml into the sibling
-  # repo and point SURFACE_GLOBS (below) at that repo's docs, then run:
-  #     python3 scripts/check_claims.py
-
-  # Option B — check a sibling tree against the canonical mind manifest in place:
-  #     CHECK_CLAIMS_ROOT=/path/to/mindlang.dev \
-  #     CHECK_CLAIMS_CAPS=/path/to/mind/config/capabilities.toml \
-  #         python3 /path/to/mind/scripts/check_claims.py
-  #   CHECK_CLAIMS_ROOT  — tree whose surfaces + [counts] sources are checked.
-  #   CHECK_CLAIMS_CAPS  — manifest to check against (defaults to the sibling
-  #                        config/capabilities.toml). Use the mind manifest to make
-  #                        it the single cross-surface source of truth.
-  #   CHECK_CLAIMS_SURFACES — optional ':'-separated glob override for that repo's
-  #                        doc layout (e.g. "src/content/**/*.md:public/**/*.html").
-
+  # Env overrides: CHECK_CLAIMS_ROOT (tree), CHECK_CLAIMS_CAPS (manifest),
+  # CHECK_CLAIMS_SURFACES (':'-separated globs).
   # A sibling's CI step is then just:
   #     - run: python3 ../mind/scripts/check_claims.py
   #       env: { CHECK_CLAIMS_ROOT: ., CHECK_CLAIMS_CAPS: ../mind/config/capabilities.toml }
@@ -64,6 +55,7 @@ shared manifest can carry mind-specific [counts] without breaking other repos.
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
@@ -79,10 +71,18 @@ _CAPS_PATH = Path(
     os.environ.get("CHECK_CLAIMS_CAPS", ROOT / "config" / "capabilities.toml")
 ).resolve()
 CAPS = tomllib.loads(_CAPS_PATH.read_text())
+_RULES_PATH = Path(__file__).resolve().parent / "check_claims_rules.py"
+if not _RULES_PATH.is_file():  # fail closed: half of the rule set lives in that part file
+    print(f"check_claims: MISSING scripts/check_claims_rules.py — {_RULES_PATH} does not exist. Check it out "
+          f"beside scripts/check_claims.py (add it to a sparse-checkout list); this gate does not skip.")
+    sys.exit(2)
+_RULES_SPEC = importlib.util.spec_from_file_location("check_claims_rules", _RULES_PATH)
+RULES = importlib.util.module_from_spec(_RULES_SPEC)
+_RULES_SPEC.loader.exec_module(RULES)
 
 # Surfaces this repo is responsible for (globs relative to ROOT). Override per-repo
 # via CHECK_CLAIMS_SURFACES (':'-separated) for a different doc layout.
-_DEFAULT_SURFACES = ["README.md", "STATUS.md", "docs/**/*.md"]
+_DEFAULT_SURFACES = ["README.md", "STATUS.md", "SECURITY.md", "docs/**/*.md", "examples/**/*.md", "examples/compliance/*.mind"]
 SURFACE_GLOBS = (
     os.environ["CHECK_CLAIMS_SURFACES"].split(":")
     if os.environ.get("CHECK_CLAIMS_SURFACES")
@@ -104,18 +104,12 @@ def surfaces() -> list[Path]:
 
 
 def check_forbidden(files: list[Path]) -> list[tuple[Path, int, str, str]]:
-    forb = CAPS.get("forbidden_phrases", {})
-    phrases = [(cat, ph) for cat, lst in forb.items() for ph in lst]
+    phrases = RULES.forbidden_phrases(CAPS)
     violations: list[tuple[Path, int, str, str]] = []
     for f in files:
         text = f.read_text(encoding="utf-8", errors="replace")
-        low = text.lower()
-        hits: list[tuple[Path, int, str, str]] = []
-        for cat, ph in phrases:
-            idx = low.find(ph.lower())
-            if idx != -1:
-                line = text.count("\n", 0, idx) + 1
-                hits.append((f, line, cat, ph))
+        # Whitespace runs, emphasis, hyphens and wrapped `> ` / `// ` prefixes match a space.
+        hits = [(f, line, cat, ph) for line, cat, ph in RULES.phrase_hits(text, phrases)]
         # One verdict line per surface ACTUALLY read. scripts/gate_assert.py
         # derives this gate's assertion count from these lines, so a surface
         # glob that resolved to nothing now reports zero instead of a total
@@ -736,6 +730,10 @@ def main() -> int:
     ok = True
     for f, line, cat, ph in check_forbidden(files):
         print(f"DRIFT [{cat}] {f.relative_to(ROOT)}:{line}: forbidden phrase reappeared: {ph!r}")
+        ok = False
+
+    for line in RULES.check_all(ROOT, RULES.forbidden_phrases(CAPS), files):
+        print(line)
         ok = False
 
     missing = check_canonical(files)

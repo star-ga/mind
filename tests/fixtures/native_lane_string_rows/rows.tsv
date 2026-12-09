@@ -387,7 +387,7 @@ loop_44000000	admit				0	both	run	S4	44000000 % 256
 loop_45000000	admit				64	both	run	S4	45000000 % 256
 loop_50000000	admit				128	both	run	S4	50000000 % 256
 g0_lit_loop	admit				54	both	run	S4	same program as lim_lit_over
-g0_alloc_loop	admit				54	default	run	-	default profile only: a user allocation call that does not fit returns 0, so the loop counts on and ends with 54 (2^25 allocations of 24 bytes are 805306368 bytes, more than the arena)
+g0_alloc_loop	admit				132	default	run	-	default profile only, no opt-in line: a user allocation call that does not fit keeps the 0.10.4 stop, signal 4, read as exit 132 = 128 + 4 (2^25 allocations of 24 bytes are 805306368 bytes, more than the arena)
 raw_cr	admit				31	both	run	S2/S4	raw CR byte inside a literal: S2(a) admits a literal
 raw_tab	admit				31	both	run	S2/S4	raw TAB
 raw_ctl	admit				31	both	run	S2/S4	raw control byte 0x01

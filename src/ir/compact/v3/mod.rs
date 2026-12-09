@@ -139,11 +139,11 @@
 //! | 0x25 | ExternFnDecl (std-surface) |
 //! | 0x26 | Relu |
 //! | 0x27 | ReluGrad |
-
 mod boundary;
 mod canonical_boundary;
 pub mod collapse_receipt;
-pub mod ed25519;
+#[allow(dead_code)]
+mod ed25519;
 mod emit;
 mod error;
 pub mod evidence;

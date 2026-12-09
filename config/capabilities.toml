@@ -57,13 +57,35 @@ runtime     = ["Native CPU Execution"]
 # braces: the specific hand-typed headline that rode green for months, back-solved
 # to a $0.030/1K token price stated in no file while the cited methodology said $396.
 cost_headline = ["saves $6,780", "saves $396/year"]
-# Signing (RFC 0016 Phase C: Ed25519/ML-DSA) is SHIPPED but opt-in and off by
-# default — an unsigned evidence chain is tamper-evident, not signed (release-CI
-# auto-signing is the one remaining deferred leg). A 2026-07-09
-# doc fix saying so was reverted the same day and silently never re-landed for
-# 11 days (README claimed "signed" while SECURITY.md, two files away, correctly
-# said "tamper-evident... signing is never enabled by default"). Never again.
-evidence    = ["signed evidence chain"]
+# Signing (RFC 0016 Phase C: pqc-hybrid-ml-dsa-87-slh-dsa-256s; Ed25519 is
+# permanently retired) is SHIPPED, opt-in, and off by default — an unsigned
+# evidence chain is tamper-evident, not signed (release-CI auto-signing is the
+# one remaining deferred leg). A 2026-07-09 doc fix saying so was reverted the
+# same day and silently never re-landed for 11 days (README claimed "signed"
+# while SECURITY.md, two files away, correctly said "tamper-evident... signing
+# is never enabled by default"). Never again.
+evidence    = [
+    "signed evidence chain",
+    "Ed25519 digital signature on all attestations",
+    "Ed25519 signed, tamper-evident attestation",
+    "Ed25519 signing on release artifacts",
+    "Ed25519 signing of the chain is the next milestone",
+    # RFC 0016/0017/0021 text of 2026-11: active Ed25519 forms the 2026-11-30 review found.
+    "crypto-agile Ed25519",
+    "keys are now emitted and verified",
+    "one Ed25519 chain",
+    "one Ed25519 pubkey",
+    "validates the Ed25519 signature",
+    "validate the Ed25519 signature",
+    "Ed25519 signature is valid",
+    "Ed25519 signature over",
+    "signature: Ed25519 [OK]",
+    # A fixed PASS print for a signature the program never checks (examples/compliance).
+    "Attestation signature verified",
+    "Verification result: PASS",
+    "Signature: PASS",
+    "pipeline with signed builds",
+]
 # Mindcraft (RFC 0007) audit, 2026-07-21: README.md documented a standalone
 # `mindc lint` subcommand with worked example invocations that have never
 # existed — `mindc --help` lists no `lint` subcommand; lint only runs
@@ -111,7 +133,7 @@ mindcraft   = ["mindc lint src/", "mindc lint --rule"]
 # Keep this section conservative: only declare counts a maintainer is willing
 # to have block a commit. Floor + tolerance keep the false-positive rate low.
 [counts.rust_test_files]
-declared          = 492
+declared          = 522
 mode              = "floor"
 # Ratchet bound: `declared` may sit at most this far below the tree before the
 # gate demands it be raised. A floor that is never re-raised turns its slack
@@ -123,10 +145,10 @@ surface           = "README.md"
 surface_regex     = '([\d,]+)\+ test files'
 surface_mode      = "floor"
 surface_tolerance = 25
-note              = 'floor over tests/**/*.rs (492 at the main 40f8609c join); the README floor may lag the tree by at most 25 files before the gate demands a refresh.'
+note              = 'floor over tests/**/*.rs (522 when this floor was set for 0.10.5); the README floor may lag the tree by at most 25 files before the gate demands a refresh.'
 
 [counts.rust_test_fns]
-declared          = 4231
+declared          = 4439
 mode              = "floor"
 floor_tolerance   = 200
 kind              = "regex_count"
@@ -136,7 +158,7 @@ surface           = "README.md"
 surface_regex     = '([\d,]+)\+ tests\b'
 surface_mode      = "floor"
 surface_tolerance = 200
-note              = 'floor over #[test] / #[tokio::test] across src/ + tests/ (recounted at the 0.10.3 release tree: 4231, after the main 40f8609c join count of 4024); README prints "4,231+ tests" and may lag by at most 200.'
+note              = 'floor over #[test] / #[tokio::test] across src/ + tests/ (4439 at the 0.10.5 join of the --version change; 4231 at the 0.10.3 release tree); README prints "4,439+ tests" and may lag by at most 200.'
 
 [counts.pytorch_bridge_tests]
 declared          = 11

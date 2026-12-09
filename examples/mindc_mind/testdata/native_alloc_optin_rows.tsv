@@ -1,0 +1,20 @@
+# The rows of the ret0 opt-in (SEAT_RULING_CLOSE_ALL section 1): the return-0 form of a user allocation call is on only for a
+# source whose leading `//` block holds the line `// mind: native_alloc = ret0` (and no bump line). Every other image keeps the 0.10.4 stop.
+# macro NAME text | src NAME class exit source (a control of the line) | twin NAME class exit dots (a default fixture read without the line;
+# dots = bytes of stdout) | unit NAME class exit fns driver (fns of nb_alloc_select.mind in the planted copy, then a driver).
+# In a field \n \r \t \\ are escapes; @RET0@ and @BUMP@ are the two lines.
+macro	BIG	fn main() -> i64 {\n    let p: i64 = __mind_alloc(1100000000);\n    if p == 0 {\n        return 3;\n    }\n    return 1;\n}\n
+macro	HELPER	fn helper() -> i64 {\n    return 1;\n}\n
+src	ctl_ret0_near	BUMP	-4	// mind: native_alloc = ret1\n@BIG@
+src	ctl_ret0_long	BUMP	-4	// mind: native_alloc = ret0x\n@BIG@
+src	ctl_ret0_late	BUMP	-4	@HELPER@@RET0@@BIG@
+src	ctl_ret0_bump	BUMP	-4	@RET0@@BUMP@@BIG@
+src	ctl_bump_ret0	BUMP	-4	@BUMP@@RET0@@BIG@
+src	ctl_ret0_crlf	BUMP	3	// mind: native_alloc = ret0\r\n@BIG@
+src	ctl_ret0_block	BUMP	3	// a comment line\n@RET0@@BIG@
+twin	nol_exhaust_live	RECLAIM	70	0
+twin	nol_libc_first_exhaust	RECLAIM	70	1073
+# the guard of nbas_ret0_ok on its own: the line is in the buffer; ctx 0 gives 1 and ctx 1 gives 0, so the exit status is 10
+unit	ctx_guard	BUMP	10	nbas_dir_eq,nbas_eol,nbas_line_kind,nbas_next_line,nbas_directive,nbas_ret0_ok	fn main() -> i64 {\n    let s: String = "// mind: native_alloc = ret0\\nfn main() {}\\n";\n    let b: i64 = string_addr(s);\n    let n: i64 = string_len(s);\n    return nbas_ret0_ok(b, 0, n, 0) * 10 + nbas_ret0_ok(b, 0, n, 1);\n}\n
+# the program of the emission-context image rows (ctx_rows of the smoke): one user call that does not fit
+ctx	ctx_image	RECLAIM	70	@BIG@

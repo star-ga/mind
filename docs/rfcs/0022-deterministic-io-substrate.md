@@ -15,7 +15,7 @@ MIND's artifact layer is already the most efficient and the most auditable: a
 canonical binary IR with an embedded, tamper-evident evidence chain (RFC 0016;
 cryptographic signing is opt-in, Phase C) whose
 deterministic-integer / Q16.16 lowering is byte-identical across CPU substrates —
-x86-`avx2` and ARM-`neon` (RFC 0015; GPU float determinism is on the roadmap).
+x86-`avx2` and ARM-`neon` (RFC 0015; GPU float determinism is on the roadmap). GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 The remaining gap
 to *fastest-of-any-language* I/O is the **runtime** path: today `std.net` is
 synchronous, blocking libc syscalls with no async runtime.

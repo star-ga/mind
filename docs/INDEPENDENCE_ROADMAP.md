@@ -485,7 +485,7 @@ check still make sense if the compiler had only ONE emitter?**
   fall behind CI.
 
 **B. Cross-SUBSTRATE identity — the WEDGE. PERMANENT, never retires. (One-emitter test: YES.)**
-- x86 == aarch64 == GPU byte-identical output + the 15-canary run-to-run determinism gate.
+- x86 == aarch64 == GPU byte-identical output + the 15-canary run-to-run determinism gate. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
   This has nothing to do with the two-emitter split; it exists in a single-emitter world and
   is the product differentiator (bit-identical output across substrates + a tamper-evident
   evidence chain). **Do not conflate B with A.** When A retires at E1, B is exactly as

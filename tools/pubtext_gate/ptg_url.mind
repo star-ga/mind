@@ -1,0 +1,299 @@
+// tools/pubtext_gate/ptg_url.mind — rule 1 (URL host not on the allow list) and the
+// URL forms of rule 2 (arXiv and DOI hosts).
+//
+// A URL is "http://" or "https://" (any case), optional user information up to the
+// last '@' of the authority (never the host), a host, an optional port and an
+// optional path. A host that does not start with a letter or digit is a template
+// ("https://<host>", "https://...") and is not judged. ALLOW_HOSTS.tsv rows are
+// "entry<TAB>kind<TAB>reason"; an entry without '/' is a host (exact or any
+// subdomain), an entry with '/' is host plus path prefix, matched on a path
+// segment boundary. A leading "www." on the URL host is ignored.
+// Part of the public-text gate; main.mind is the entry.
+
+import ptg_mem;
+import ptg_data;
+import ptg_rep;
+
+fn ptg_host_char(c: i64) -> i64 {
+    if ptg_is_alnum(c) == 1 {
+        return 1;
+    }
+    if c == 46 {
+        return 1;
+    }
+    if c == 45 {
+        return 1;
+    }
+    if c == 95 {
+        return 1;
+    }
+    return 0;
+}
+
+// Bytes that end a URL path: whitespace and the closers of markdown and quotes.
+fn ptg_url_stop(c: i64) -> i64 {
+    if ptg_is_space(c) == 1 {
+        return 1;
+    }
+    if c == 41 {
+        return 1;
+    }
+    if c == 93 {
+        return 1;
+    }
+    if c == 62 {
+        return 1;
+    }
+    if c == 60 {
+        return 1;
+    }
+    if c == 34 {
+        return 1;
+    }
+    if c == 39 {
+        return 1;
+    }
+    if c == 96 {
+        return 1;
+    }
+    if c == 124 {
+        return 1;
+    }
+    return 0;
+}
+
+fn ptg_run_host(a: i64, i: i64, n: i64) -> i64 {
+    let mut k: i64 = i;
+    while k < n {
+        if ptg_host_char(ptg_b(a, k)) == 0 {
+            return k;
+        }
+        k = k + 1;
+    }
+    return n;
+}
+
+fn ptg_run_path(a: i64, i: i64, n: i64) -> i64 {
+    let mut k: i64 = i;
+    while k < n {
+        if ptg_url_stop(ptg_b(a, k)) == 1 {
+            return k;
+        }
+        k = k + 1;
+    }
+    return n;
+}
+
+// The authority of a URL ends at '/', '?', '#', a backslash (browsers read it as '/')
+// or a stop byte. Text up to the last '@' inside the authority is user information
+// ("https://star.ga@evil.example/x" has the host evil.example), so the host starts after
+// that '@'. Returns the start of the real host; `s` itself when there is no '@'.
+fn ptg_userinfo_skip(a: i64, s: i64, n: i64) -> i64 {
+    let mut k: i64 = s;
+    let mut at: i64 = 0 - 1;
+    while k < n {
+        let c: i64 = ptg_b(a, k);
+        if c == 47 {
+            break
+        }
+        if c == 63 {
+            break
+        }
+        if c == 35 {
+            break
+        }
+        if c == 92 {
+            break
+        }
+        if ptg_url_stop(c) == 1 {
+            break
+        }
+        if c == 64 {
+            at = k;
+        }
+        k = k + 1;
+    }
+    if at >= 0 {
+        return at + 1;
+    }
+    return s;
+}
+
+fn ptg_host_is(h: i64, hn: i64, lit: String) -> i64 {
+    return ptg_host_under(h, hn, lit.addr, lit.len);
+}
+
+// A path boundary after a matched prefix of length `pe` in a path of length `pn`.
+fn ptg_path_edge(p: i64, pn: i64, pe: i64) -> i64 {
+    if pn == pe {
+        return 1;
+    }
+    let c: i64 = ptg_b(p, pe);
+    if c == 47 {
+        return 1;
+    }
+    if c == 63 {
+        return 1;
+    }
+    if c == 35 {
+        return 1;
+    }
+    if c == 44 {
+        return 1;
+    }
+    if c == 59 {
+        return 1;
+    }
+    if c == 58 {
+        return 1;
+    }
+    if c == 46 {
+        if pn == pe + 1 {
+            return 1;
+        }
+        if ptg_is_alnum(ptg_b(p, pe + 1)) == 0 {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// 1 when some ALLOW_HOSTS.tsv row admits (host, path); the path is lower case and
+// starts at its '/', or is empty.
+fn ptg_host_ok_one(ctx: i64, h: i64, hn: i64, p: i64, pn: i64) -> i64 {
+    let hb: i64 = ptg_cg(ctx, 0);
+    let hl: i64 = ptg_cg(ctx, 1);
+    let mut rs: i64 = 0;
+    while rs < hl {
+        let re: i64 = ptg_row_end(hb, hl, rs);
+        if ptg_row_live(hb, rs, re) == 1 {
+            let t1: i64 = ptg_field_end(hb, rs, re);
+            let sl: i64 = ptg_find_byte(hb, rs, t1, 47);
+            if sl == t1 {
+                if ptg_host_under(h, hn, hb + rs, t1 - rs) == 1 {
+                    return 1;
+                }
+            } else {
+                if ptg_host_eq(h, hn, hb + rs, sl - rs) == 1 {
+                    let pe: i64 = t1 - sl;
+                    if pn >= pe {
+                        if ptg_prefix_ci(p, pn, hb + sl, pe) == 1 {
+                            if ptg_path_edge(p, pn, pe) == 1 {
+                                return 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rs = ptg_row_next(hb, hl, rs);
+    }
+    return 0;
+}
+
+fn ptg_host_ok(ctx: i64, h: i64, hn: i64, p: i64, pn: i64) -> i64 {
+    if ptg_host_ok_one(ctx, h, hn, p, pn) == 1 {
+        return 1;
+    }
+    if hn > 4 {
+        if ptg_eqi(h, 0, hn, "www.") == 1 {
+            return ptg_host_ok_one(ctx, h + 4, hn - 4, p, pn);
+        }
+    }
+    return 0;
+}
+
+// Judge every URL of the line [a, a+n).
+pub fn ptg_scan_urls(ctx: i64, a: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        let mut sl: i64 = 0;
+        if ptg_lower(ptg_b(a, i)) == 104 {
+            if ptg_eqi(a, i, n, "https://") == 1 {
+                sl = 8;
+            } else {
+                if ptg_eqi(a, i, n, "http://") == 1 {
+                    sl = 7;
+                }
+            }
+        }
+        if sl == 0 {
+            i = i + 1;
+        } else {
+            let hs: i64 = ptg_userinfo_skip(a, i + sl, n);
+            let he: i64 = ptg_run_host(a, hs, n);
+            let mut ps: i64 = he;
+            if ps < n {
+                if ptg_b(a, ps) == 58 {
+                    ps = ps + 1;
+                    while ps < n {
+                        if ptg_is_digit(ptg_b(a, ps)) == 0 {
+                            break
+                        }
+                        ps = ps + 1;
+                    }
+                }
+            }
+            let mut pe: i64 = ps;
+            if ps < n {
+                if ptg_b(a, ps) == 47 {
+                    pe = ptg_run_path(a, ps, n);
+                }
+            }
+            let mut hn: i64 = he - hs;
+            if hn > 0 {
+                if ptg_is_alnum(ptg_b(a, hs)) == 1 {
+                    if hn > 500 {
+                        hn = 500;
+                    }
+                    let hb: i64 = ptg_cg(ctx, 33);
+                    let mut k: i64 = 0;
+                    while k < hn {
+                        __mind_store_i8(hb + k, ptg_lower(ptg_b(a, hs + k)));
+                        k = k + 1;
+                    }
+                    while hn > 0 {
+                        if ptg_b(hb, hn - 1) != 46 {
+                            break
+                        }
+                        hn = hn - 1;
+                    }
+                    let mut pn: i64 = pe - ps;
+                    if pn > 1000 {
+                        pn = 1000;
+                    }
+                    let pb: i64 = ptg_cg(ctx, 34);
+                    let mut q: i64 = 0;
+                    while q < pn {
+                        __mind_store_i8(pb + q, ptg_lower(ptg_b(a, ps + q)));
+                        q = q + 1;
+                    }
+                    let mut hit: i64 = 0;
+                    if ptg_host_is(hb, hn, "arxiv.org") == 1 {
+                        hit = 1;
+                        ptg_report(ctx, "R2-arxiv", i, pe - i)
+                    } else {
+                        if ptg_host_is(hb, hn, "doi.org") == 1 {
+                            hit = 1;
+                            ptg_report(ctx, "R2-doi", i, pe - i)
+                        } else {
+                            if ptg_host_ok(ctx, hb, hn, pb, pn) == 0 {
+                                hit = 1;
+                                ptg_report(ctx, "R1-url-host", i, pe - i)
+                            }
+                        }
+                    }
+                    if hit == 1 {
+                        ptg_cs(ctx, 30, pe)
+                    }
+                }
+            }
+            if pe > i + sl {
+                i = pe;
+            } else {
+                i = i + sl;
+            }
+        }
+    }
+    return 0;
+}

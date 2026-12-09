@@ -5,7 +5,7 @@
 // arith.mulf/addf/subf with NO fmuladd, NO fastmath, NO reassociation, fixed
 // source order. z² + c uses only multiply/add/subtract and a magnitude compare
 // against the radius-2 bailout — no transcendental, so it lowers to the strict
-// FP tier and is BIT-IDENTICAL across x86 / ARM / GPU by construction.
+// FP tier and is BIT-IDENTICAL across x86 / ARM / GPU by construction. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 //
 // THE WEDGE (stated honestly): the Mandelbrot set is the classic "the picture is
 // knowable but membership is only semi-decidable" iteral — no closed form, you

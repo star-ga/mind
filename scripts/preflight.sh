@@ -663,7 +663,7 @@ python3 scripts/run_gate.py examples/mindc_mind/ri_d1_frozen_profile_gate.py || 
   { git show "e52217f407d793a9afc4f2be10ffbab46579f6fb:$sr_seed" > "$sr_ref" && chmod +x "$sr_ref"; } || bad "the seed before its advance is not in this checkout"
   python3 examples/mindc_mind/native_lane_value_shapes_smoke.py --mint-stage2 "$sr_elf" --assert-fixed-point || bad "stage2 mint FAILED"
   python3 scripts/run_gate.py --min-asserted 559 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows "$sr_elf" --string-rows-mindc "${MINDC_BIN:-}" || bad "string rows FAILED"
-  python3 scripts/run_gate.py --min-asserted 140 --timeout 1800 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows-selftest "$sr_ref" || bad "string rows self-test FAILED"
+  python3 scripts/run_gate.py --min-asserted 141 --timeout 1800 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows-selftest "$sr_ref" || bad "string rows self-test FAILED"
   MIND_IDENTITY_PARTITION=merged python3 scripts/run_gate.py --min-asserted 617 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs "$sr_ref" --compiler "$sr_elf" || bad "identity FAILED"
 
 fi

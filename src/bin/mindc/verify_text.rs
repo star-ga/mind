@@ -45,7 +45,7 @@ pub(super) fn print_unsigned_notes(n: usize) {
     }
 }
 
-/// Application entries and re-derived collapse receipts, shown in the report.
+/// Application entries and re-derived collapse receipts, shown in the JSON report.
 pub(super) struct MapExtras {
     pub app: Vec<(String, String)>,
     pub receipts: usize,
@@ -77,14 +77,6 @@ impl MapExtras {
             ",\"application_keys\":{{{}}},\"collapse_receipts\":{n}",
             app.join(",")
         )
-    }
-
-    /// Text report lines. Debug quoting keeps a value from forging a line.
-    pub(super) fn print_text(&self) {
-        for (k, v) in &self.app {
-            println!("application_key:  {k:?} = {v:?}");
-        }
-        println!("collapse_receipts: {}", self.receipts);
     }
 }
 

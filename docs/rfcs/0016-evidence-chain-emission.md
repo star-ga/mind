@@ -35,7 +35,7 @@ property into a portable, composable, signed artifact-level fact.
 `mindc` emits it at compile time, the parent-pointer DAG that links a compilation
 through its transformation steps, and how it unifies the compile / runtime /
 governance layers through a single carrier (mic@2.1 MAP) and a single signer
-(mind-mem Ed25519) — explicitly **without** inventing a fourth hash chain.
+(mind-mem; its Ed25519 signing is **retired**, see §6) — explicitly **without** inventing a fourth hash chain.
 
 **Failure mode if not shipped:** the bit-identity property stays whitepaper +
 test-harness only; "deterministic compute" never becomes "deterministic, *auditable*
@@ -48,7 +48,7 @@ for RFC 0019 to build on.
 
 - **Not a new wire format.** The carrier is the mic@3 MAP; its `evidence_chain.*` namespace was already specified for mic@2.1 MAP and is inherited unchanged. This
   RFC defines key *semantics*, not encoding.
-- **Not a new signer.** Signing is mic@2.1 §6 (Ed25519 via `mind_mem.model_signing`).
+- **Not a new signer.** Signing is mic@2.1 §6's discipline; the scheme is `pqc-hybrid-ml-dsa-87-slh-dsa-256s` (§6; Ed25519 via `mind_mem.model_signing` is **retired**).
   One primitive across mind-mem / mic@2.1 / evidence-chain (anti-fragmentation; §7).
 - **Not a new hash chain.** `evidence_chain` reuses the IR canonical hash
   (**canonical mic@3 bytes** since the 2026-05-31 re-anchor — see §3.3; originally
@@ -224,9 +224,9 @@ language-native output (the 4/4 finding). Rules:
    bootstrap `mindc`** emits the unsigned `evidence_chain` (the self-host MIND
    compiler emits MLIR-text today and has no mic backend; it gains mic-emit +
    evidence parity at Phase A.5 — §8). The RFC 0015 canonical CI runner (the same
-   one that produces RFC 0020's `wedge-reference-hashes`) signs at release-tag time
-   via mic@2.1 §6. Unsigned local artifacts carry evidence; signed release artifacts
-   carry evidence + `signature.*`.
+   one that produces RFC 0020's `wedge-reference-hashes`) is the planned release-tag
+   signer via mic@2.1 §6 (release-CI signing is deferred; releases are unsigned). Unsigned
+   artifacts carry evidence; a signed (opt-in) artifact carries evidence + `signature.*`.
    - **Codec-agnostic trace_hash (load-bearing — keeps the pure-MIND endpoint open).**
      `trace_hash` is computed over the **canonical mic@3 serialization bytes**
      (`emit_mic3` of the `IRModule`; the `evidence_chain.*` MAP epilogue is appended
@@ -268,7 +268,8 @@ makes them one chain with three consumers:
 | **Runtime / agent** | RFC 0019 `agent.*` (#294) | An agent step's `agent.trace` links to the `evidence_chain.trace_hash` of the IR that ran (the §3.3 fold). Agent cognition inherits compile-time evidence. |
 | **Governance** | MIND-Law DIFC `proof_chain` (Hash256/Hash512) | **Consumes** evidence-chain hashes as proof inputs; does NOT re-derive a parallel chain. A governed write records the `evidence_chain.trace_hash` it authorized. |
 
-Signer unification: **one** Ed25519 chain (mind-mem `model_signing`) signs mic@2.1
+Signer unification: **one** signing chain (the §6 scheme `pqc-hybrid-ml-dsa-87-slh-dsa-256s`; the
+Ed25519 of mind-mem `model_signing` is **retired**) signs mic@2.1
 artifacts, mind-mem manifests, RFC 0020 wedge-score receipts, and these evidence
 chains. MIND-Law's Hash256/512 are *content* hashes feeding its DIFC proofs, not a
 competing signature authority — they reference evidence_chain outputs. **No fourth
@@ -323,10 +324,13 @@ MAP and rooted in one signer.
   (following `parent` across sibling artifacts) and the §6 signature check, which
   land with the RFC 0017 `mindc verify` certificate surface (#290).
 - **Phase C — sign (release path). SHIPPED (additive, optional, opt-in).**
-  `signature.*` keys are now emitted and verified as an **additive, optional**
-  layer, selected per-artifact for crypto-agility: Ed25519 (RFC 8032), ML-DSA-65
-  (FIPS-204, behind the optional `evidence-mldsa` feature, fail-closed when off),
-  or the hybrid of both (both halves must verify). The signature covers the
+  The `signature.*` keys are emitted and verified as an **additive, optional**
+  layer with ONE production scheme, `pqc-hybrid-ml-dsa-87-slh-dsa-256s`: ML-DSA-87
+  (FIPS 204) AND SLH-DSA-SHAKE-256s (FIPS 205), both legs must verify (behind the
+  optional `evidence-mldsa` and `evidence-slhdsa` features, fail-closed when off).
+  **Retirement:** this phase first shipped with Ed25519 (RFC 8032) and the
+  `hybrid-ed25519-ml-dsa-65` scheme; both are **retired** from signing and from trust
+  verification (§6), and a historical artifact verifies as `retired`. The signature covers the
   **canonical provenance preimage** — the 32-byte mic@3 `trace_hash` plus a
   canonical, lexicographically-ordered serialization of every other
   `evidence_chain.*` key (substrate, toolchain, determinism, parent, schema,
@@ -334,7 +338,8 @@ MAP and rooted in one signer.
   §3.2 / §6.1's sign-omits-itself discipline — so editing any provenance field
   (including the `parent` chain link) fails `mindc verify` closed. **Opt-in
   only:** signing runs solely when an operator supplies a key seed out-of-band
-  (`MIND_EVIDENCE_ED25519_KEY` / `MIND_EVIDENCE_MLDSA_KEY`); there is **no
+  (`MIND_EVIDENCE_MLDSA87_KEY` and `MIND_EVIDENCE_SLHDSA_KEY`, both required; a legacy
+  Ed25519 seed is refused, `signing.retired_scheme`); there is **no
   "signed by default".** The wire is **additive** — `signature.*` keys sort after
   every `evidence_chain.*` key and are absent when no key is supplied, so an
   unsigned artifact is **byte-identical to the pre-signing encoder**, the evidence
@@ -372,7 +377,7 @@ MAP and rooted in one signer.
    on a release artifact; a single flipped byte anywhere fails verification.
 5. A `#[nondeterministic]` graph emits `determinism = "nondeterministic"` and omits
    `identity_set` — never a bare artifact.
-6. One Ed25519 pubkey verifies a mind-mem manifest, a mic@2.1 artifact, and an
+6. One pqc-hybrid key set (Ed25519 is retired, §6) verifies a mind-mem manifest, a mic@2.1 artifact, and an
    evidence chain (signer unification, §7).
 7. No new hash-chain type is added to the codebase (anti-fragmentation grep gate).
 
@@ -402,7 +407,7 @@ MAP and rooted in one signer.
 ## 11. References
 
 mic@2.1 spec §4 (reserved `evidence_chain.*`), §5 (canonicalisation byte-identity),
-§6 (Ed25519 signing — reused); RFC 0011 (ReplayScheduler `trace_hash`); RFC 0014
+§6 (signing discipline — reused; its Ed25519 scheme is retired, see this RFC's §6); RFC 0011 (ReplayScheduler `trace_hash`); RFC 0014
 (substrate tier ids); RFC 0015 (cross-substrate bit-identity — the attested
 property + the same-hash-across-substrates gate); RFC 0017 (`mindc verify` +
 `verify.*` certificates); RFC 0019 / #294 (`agent.*` links); RFC 0020 / #303

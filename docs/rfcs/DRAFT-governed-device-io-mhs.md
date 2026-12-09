@@ -96,7 +96,7 @@ MCP invocation MUST NOT be able to masquerade as an unclassified physical effect
 1. Give MIND programs one typed representation for discoverable devices, capabilities, state,
    physical actions, and action results.
 2. Preserve deterministic canonicalization and evidence linkage across x86/ARM and future
-   substrates.
+   substrates. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 3. Make physical side effects visible to the compiler and verifier.
 4. Keep authorization policy outside the public compiler while providing an explicit hook for a
    governance provider.
@@ -414,7 +414,7 @@ Planned public surfaces:
 
 ## Acceptance gates
 
-- Same mock manifest/action/state produces byte-identical canonical artifacts on x86_64 and ARM64.
+- Same mock manifest/action/state produces byte-identical canonical artifacts on x86_64 and ARM64. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 - Unknown operation/effect fails closed.
 - A direct bypass fixture is rejected by the architectural/conformance gate.
 - Replaying an evidence log cannot actuate a mock device.

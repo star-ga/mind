@@ -9,7 +9,7 @@
 > determinism scope is defined in [`docs/determinism.md`](determinism.md):
 > bit-identical integer/Q16.16 execution gated across x86 == ARM, with scalar
 > IEEE-754 f64/f32 on the strict path (run-to-run bit-identical, and verified
-> byte-identical across x86_64 and ARM64 on real hardware, 2026-07-05).
+> byte-identical across x86_64 and ARM64 on real hardware, 2026-07-05). GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 
 ## Overview
 

@@ -3,7 +3,7 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! Evidence decode + verify. The reader accepts what the emitter writes and
-//! refuses the rest; no written byte changes (RFC 0016 §3.3).
+//! refuses the rest (RFC 0016 §3.3).
 
 use super::{Determinism, EvidenceError, EvidenceReport, TraceHashKind};
 use super::{

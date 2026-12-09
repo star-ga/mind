@@ -1,3 +1,4 @@
+// mind: native_alloc = ret0
 // getaddrinfo (a libc call that allocates with malloc) runs first, then 1 MB blocks stay live in a linked list
 // until the arena (1 GiB) is full, then a free loop. One byte goes to stdout per block that the arena gave, so
 // the count at the stop is the length of stdout: the user call returns 0 there and the program frees the list

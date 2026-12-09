@@ -333,8 +333,8 @@ fn string_literal_and_field_read_are_the_i64_word() {
     let (ast, ir) = lower(source);
     assert_eq!(profile_lane_admits(&ast, &ir, true), Ok(()), "{source}");
     // Positive controls: the literal and the read are in the IR the walk typed.
-    assert!(calls(&ir, "main").contains(&"__mind_alloc".to_string()));
-    assert!(calls(&ir, "f").contains(&"__mind_load_i64".to_string()));
+    assert!(calls(&ir, "main").iter().any(|c| c == "__mind_alloc"));
+    assert!(calls(&ir, "f").iter().any(|c| c == "__mind_load_i64"));
 }
 
 /// What this check now passes and no longer decides. The compiler's own string

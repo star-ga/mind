@@ -130,7 +130,7 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
         "examples/mindc_mind/testdata/native_c_variadic_emit/capture.c",
         919,
     ),
-    ("runtime-support/mind_intrinsics.c", 2324),
+    ("runtime-support/mind_intrinsics.c", 2277),
     // Feature-boundary declarations grow existing AST visitors. The parser also
     // retains fail-closed escapes and adjacent-macro refusal; lowering retains
     // annotated-string environments, and the test runner retains root-cause
@@ -139,9 +139,9 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     // node fields (see `ast::SourceSpelling`); the side table lives in `ast/spelling.rs`.
     ("src/ast/mod.rs", 1168),
     ("src/bin/mind-ai.rs", 1101),
-    ("src/bin/mindc.rs", 2984),
-    ("src/build/mod.rs", 892),
-    ("src/deps/mod.rs", 1060),
+    ("src/bin/mindc.rs", 2892), // 2026-12-05: -15, the compile thread with a fixed stack; -56, the signing profile moved to mindc/signed_profile.rs; 2026-12-07: -20, the --version change
+    ("src/build/mod.rs", 847),
+    ("src/deps/mod.rs", 1051),
     ("src/doc/mod.rs", 888),
     ("src/eval/abi_gate.rs", 985),
     ("src/eval/autodiff.rs", 1643),
@@ -167,8 +167,8 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ("src/opt/native_opt.rs", 1137),
     ("src/opt/scev.rs", 871),
     ("src/parser/expand_bimap.rs", 1836),
-    ("src/parser/mod.rs", 5896),
-    ("src/project/mod.rs", 3378),
+    ("src/parser/mod.rs", 5866), // 2026-12-06: -30 on the base 5896, the E1108 limits live in src/parser/limits.rs
+    ("src/project/mod.rs", 3178),
     ("src/type_checker/mod.rs", 6535),
     ("src/type_checker/resolve.rs", 1277),
     ("tests/cross_substrate_identity.rs", 3287),

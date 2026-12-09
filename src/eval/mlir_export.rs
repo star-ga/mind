@@ -554,7 +554,7 @@ fn emit_tensor_reduce(
     // NO fastmath/reassoc flag. A fixed-order chain of scalar IEEE-754 adds is
     // round-to-nearest-even with no reassociation, so — exactly like the
     // `scalar_f64_chain` cross-substrate canary — the result is byte-identical
-    // across x86 avx2 and ARM neon AND run-to-run, moving float tensor
+    // across x86 avx2 and ARM neon (CPU measured; GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026)) AND run-to-run, moving float tensor
     // reductions off the tree-shaped (order-reordering, ~1e-4-tolerance) tier.
     //
     // Non-float dtypes stay on `tensor.reduce` (integer add is associative, so

@@ -278,6 +278,11 @@ Measurement notes for the current rows:
 * `std_procgroup_run` (19) is an `exec` row added with the gate: 4 surface tests, 2
   determinism-veto tests, and 13 run tests of the one `mindc build` program that
   spawns itself (`target_os = "linux"`, because it re-runs `/proc/self/exe`).
+* `std_surface_vec_zeroed` (9) is an `exec` row: 3 surface tests, the MLIR leg that
+  checks the six allocation-trap counts on both MLIR paths, and 5 runtime C probes (forged
+  records, their check mutants, the NULL-injection sweep and its caller mutants).
+  Measured 9 executed under this tier's feature set with `MIND_BENCH_REQUIRE=1`; the
+  two NULL-injection tests run on Linux only, so a non-Linux runner would see 7.
 
 ---
 

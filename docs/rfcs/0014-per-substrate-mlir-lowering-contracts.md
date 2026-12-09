@@ -179,8 +179,8 @@ toolchains**:
 - **Apple Neural Engine (ANE)**: no public MLIR dialect. The public path is
   CoreML/MIL, which silently rejects ops like `concat`. Practical access
   requires the private `_ANEClient` / `_ANECompiler` Obj-C frameworks
-  (Orion paper, arXiv 2603.06728). **There is no Apple-published lowering
-  path MIND can wire MLIR into.**
+  (the Orion system). **There is no Apple-published lowering
+  path MIND can wire MLIR into.** Based on recent research.
 - **Qualcomm Hexagon**: QNN SDK; no public MLIR dialect.
 - **Intel NPU**: OpenVINO IR; the OpenVINO MLIR translator is
   research-stage as of 2026.
@@ -215,8 +215,7 @@ engagement work outside the RFC corpus.
 
 Per §6, `BackendTarget::Dpu` is renamed to `BackendTarget::Pim` with
 vendor variant `Pim::Upmem`. UPMEM DRAM Processing Units have published
-ML-compiler targets via **TVM (IMTP, arXiv 2412.19630; DCC, arXiv
-2511.15503)** — but these are TVM-Relax-based, not MLIR-native.
+ML-compiler targets via **TVM (IMTP and DCC)** — but these are TVM-Relax-based, not MLIR-native.
 
 Key blocker: TVM and MLIR are independent compiler stacks. Targeting
 UPMEM requires either (a) emitting LLVM IR for the DPU RISC cores and
@@ -236,7 +235,7 @@ for FPGA has **multiple research-grade options with no canonical winner**:
 - **Vitis HLS**: closed-source, reached from MLIR via `emitc` → C++.
 - **MLIR-AIE** (Xilinx/mlir-aie): for AMD AI Engine arrays.
 - **Intel oneAPI for FPGA**: SYCL/HLS, not MLIR-native.
-- **Academic**: HIR (arXiv 2103.00194), POLSCA, Stencil-HMLS.
+- **Academic**: HIR, POLSCA, Stencil-HMLS.
 
 Key blocker: choice of HDL/HLS toolchain. CIRCT is the most ecosystem-
 aligned but the FPGA vendor's downstream synthesis (Xilinx Vivado, Intel

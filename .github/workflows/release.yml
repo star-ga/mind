@@ -208,8 +208,9 @@ jobs:
       # against the runner's newer glibc.
       - name: Install Rust
         if: runner.os != 'Linux'
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
+          toolchain: stable
           targets: ${{ matrix.target }}
 
       # No actions/cache here: a shipped binary is built from a clean target
@@ -222,14 +223,13 @@ jobs:
       # evidence-mldsa + evidence-slhdsa are enabled here DELIBERATELY. The chosen
       # signing scheme is the post-quantum hybrid `pqc-hybrid-ml-dsa-87-slh-dsa-256s`
       # (ML-DSA-87 FIPS-204 + SLH-DSA-SHAKE-256s FIPS-205, both legs required).
-      # Ed25519 is a dropped legacy tag, deliberately absent from that scheme. Without
-      # these two features a released binary can ONLY sign with the dropped algorithm
-      # and FAILS CLOSED on the scheme we actually chose — i.e. the shipped compiler
-      # could not do the thing the docs say it does. Both are pure-Rust crates
-      # (fips204, fips205) needing no extra build-time toolchain. They do NOT affect
-      # the determinism wedge: signatures are metadata after the MAP sentinel, an
-      # unsigned artifact stays byte-identical, and the keystone/byte-identity gate
-      # still builds WITHOUT them.
+      # Ed25519 and the earlier Ed25519+ML-DSA-65 hybrid are permanently retired and refused by the
+      # CLI. Without these two features a released binary cannot sign with
+      # `pqc-hybrid-ml-dsa-87-slh-dsa-256s` and fails closed on opt-in signing — i.e. the shipped
+      # compiler could not do the thing the docs say it does. Both are pure-Rust crates (fips204,
+      # fips205) needing no extra build-time toolchain. They do NOT affect the determinism wedge:
+      # signatures are metadata after the MAP sentinel, an unsigned artifact stays byte-identical,
+      # and the keystone/byte-identity gate still builds WITHOUT them.
       # These are pure-Rust additions
       # (the codegen emits MLIR text and shells out to mlir-opt/mlir-translate/clang
       # at RUNTIME), so no extra build-time toolchain is needed on the release

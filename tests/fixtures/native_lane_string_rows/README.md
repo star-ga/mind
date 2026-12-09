@@ -13,6 +13,7 @@ self-test feeds that seed; CI reads it from history as the seed file of commit e
 |------|---------|
 | `rows.tsv` | one row per program: `id verdict key line col exit profile status clause note` |
 | `programs.txt` | the programs, one record each (`=== <id> | text`, `hex` or `recipe`; `=== <id>@carrier | carrier` for a std module) |
+| `programs_0105.txt` | the programs of the 0.10.5 rows (string rung 1, the allocation rows), one record each, in the same form; the runner reads `programs.txt` and then this file, so an id is a record of one of them only |
 | `keys.tsv` | the refusal keys a row may name; a row with any other key is rejected |
 | `mutants.tsv` | rule arm -> the rows that must fail when the arm is off |
 | `baseline_frozen_seed.tsv` | what the frozen seed does with every row (recorded, nothing asserted) |

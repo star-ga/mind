@@ -1,0 +1,13 @@
+# String programs of the conformance corpus that the native lane builds since the 0.10.5 seed. The native image
+# of each carries a MIND note of n_type 2: the IR twin has no String function (native_canary_gate.py).
+# The list is closed: a row may only leave. The gate compares it with every committed version of this file.
+id	class	key
+expressions/str_esc_bs	source-note	n_type 2
+expressions/str_esc_n	source-note	n_type 2
+expressions/str_esc_quote	source-note	n_type 2
+expressions/str_esc_r	source-note	n_type 2
+expressions/str_esc_t	source-note	n_type 2
+expressions/str_rung_canary	source-note	n_type 2
+lexical/lex_string_basic	source-note	n_type 2
+lexical/lex_string_null	source-note	n_type 2
+lexical/lex_utf8_string	source-note	n_type 2

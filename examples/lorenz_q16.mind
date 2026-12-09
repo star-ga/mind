@@ -13,7 +13,7 @@
 // fused ops all diverge), so a float Lorenz — the textbook poster child for
 // sensitive dependence — drifts to a *different* trajectory on different
 // hardware after a few hundred steps. Q16.16 multiply-then-`>>16`-then-add is
-// exact integer arithmetic: same bytes, every substrate, every re-run.
+// exact integer arithmetic: same bytes, every substrate, every re-run. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 //
 // HONEST CAVEAT: this is *a* deterministic chaotic system in Q16.16, NOT a
 // bit-match of float64's Lorenz. Fixed-point has less dynamic range and a

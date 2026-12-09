@@ -233,9 +233,8 @@ pub struct ObjectMeta {
 // Manifest (source-path -> cache-key mapping)
 // ---------------------------------------------------------------------------
 
-/// The per-profile `manifest.json`: maps every source file path to its current
-/// cached object hash.  Used by `mindc clean --cache` and for cache-hit
-/// reporting.
+/// The per-profile `manifest.json`: maps every source file path to its current cached object hash.
+/// Used by `mindc clean --cache` and for cache-hit reporting.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct BuildManifest {
     /// Keys: source path relative to project root (POSIX slashes).
@@ -256,8 +255,7 @@ impl BuildManifest {
 
     pub fn save(&self, path: &Path) -> Result<()> {
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)
-                .with_context(|| format!("create dir {}", parent.display()))?;
+            super::atomic_publish::create_plain_dir(parent)?;
         }
         let json = serde_json::to_string_pretty(self).context("serialise manifest")?;
         atomic_write(path, json.as_bytes())
@@ -279,10 +277,9 @@ pub enum CacheProbe {
 
 /// Probe the object cache for a module.
 ///
-/// Returns `Hit` only after parsing the sidecar and verifying its key, input
-/// inventory against freshly derived `material`, artifact length, and artifact
-/// digest. The returned bytes are the bytes that were verified, closing a
-/// check-then-reopen race at restore time.
+/// Returns `Hit` only after parsing the sidecar and verifying its key, input inventory against
+/// freshly derived `material`, artifact length, and artifact digest. The returned bytes are the
+/// bytes that were verified, closing a check-then-reopen race at restore time.
 pub fn probe(cache_root: &Path, material: &CacheKeyMaterial) -> CacheProbe {
     let key = material.key();
     let miss = || CacheProbe::Miss {
@@ -328,8 +325,10 @@ pub fn write_object(
     // Ensure subdirectories exist.
     let obj_dir = cache_root.join("objects");
     let meta_dir = cache_root.join("meta");
-    fs::create_dir_all(&obj_dir).with_context(|| format!("create {}", obj_dir.display()))?;
-    fs::create_dir_all(&meta_dir).with_context(|| format!("create {}", meta_dir.display()))?;
+    // Plain folders only: a link at `objects/` or `meta/` (a cloned `target/`
+    // can carry one) would redirect every cache write below.
+    super::atomic_publish::create_plain_dir(&obj_dir)?;
+    super::atomic_publish::create_plain_dir(&meta_dir)?;
 
     // Write object via atomic rename.
     let obj_path = object_path(cache_root, key);

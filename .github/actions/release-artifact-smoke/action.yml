@@ -14,7 +14,7 @@ inputs:
     description: Path to the packaged archive (.tar.gz or .zip), with `<archive>.sha256` beside it.
     required: true
   version:
-    description: Version the first line of `mindc --version` must report, without a leading `v`.
+    description: Version the first line of `mindc --version` must report (`mind <version> (<40-hex commit>)`), without a leading `v`.
     required: true
 
 outputs:
@@ -93,11 +93,16 @@ runs:
         fi
         version_out=$($prefix "$bin" --version)
         first=$(head -n 1 <<<"$version_out" | tr -d '\r')
-        if [ "$first" != "mind $WANT_VERSION" ]; then
-          echo "FAIL: $name: '$bin --version' printed '$first', expected 'mind $WANT_VERSION'"
+        # Line 1 is `mind <version> (<40-hex commit>)`. A build that
+        # names `unknown` or `-dirty` is not a release binary and is refused here.
+        want_head="mind $WANT_VERSION ("
+        commit=${first#"$want_head"}
+        commit=${commit%)}
+        if [[ "$first" != "$want_head"* || "$first" != *")" || ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "FAIL: $name: '$bin --version' printed '$first', expected 'mind $WANT_VERSION (<40-hex commit>)' (no unknown, no -dirty)"
           exit 1
         fi
-        echo "PASS: $name: checksum verified, unpacked, '$first' == 'mind $WANT_VERSION'"
+        echo "PASS: $name: checksum verified, unpacked, '$first' names version $WANT_VERSION and a clean commit"
         echo "binary=$bin" >> "$GITHUB_OUTPUT"
 
     # The std members. `$BIN` is the binary unpacked from the archive, and the other

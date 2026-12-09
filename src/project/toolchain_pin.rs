@@ -128,10 +128,7 @@ fn parse_version(raw: &str) -> Option<Version> {
     let major = parts.next()?.trim().parse().ok()?;
     let minor = parts.next().unwrap_or("0").trim().parse().ok()?;
     let patch = parts.next().unwrap_or("0").trim().parse().ok()?;
-    if parts.next().is_some() {
-        return None;
-    }
-    Some(Version(major, minor, patch))
+    (parts.next().is_none()).then_some(Version(major, minor, patch))
 }
 
 /// Refuse when the running compiler falls outside the manifest's declared
@@ -248,10 +245,7 @@ pub fn report_unrecognized_keys(
     let reported = REPORTED.get_or_init(|| Mutex::new(BTreeSet::new()));
     // A poisoned lock must not swallow the diagnostic: recover the set rather
     // than returning, or a panic elsewhere would silently disable reporting.
-    let mut seen = match reported.lock() {
-        Ok(g) => g,
-        Err(poisoned) => poisoned.into_inner(),
-    };
+    let mut seen = reported.lock().unwrap_or_else(|e| e.into_inner());
     if seen.insert(manifest_path.to_path_buf()) {
         eprintln!("{note}");
     }
@@ -310,9 +304,20 @@ pub fn backend_line(backend: Backend, source: BackendSource) -> String {
     format!("backend: {} (from {from})", backend.as_str())
 }
 
-/// The sentence after each native refusal: how to select the MLIR backend.
+/// The sentence after each native refusal: how to select MLIR, or that this binary has none.
+#[cfg(feature = "mlir-build")]
 pub const MLIR_SELECTION_HINT: &str = "Select the MLIR backend with `--backend mlir` or \
      `[build] backend = \"mlir\"` (needs mlir-opt, mlir-translate, clang).";
+#[cfg(not(feature = "mlir-build"))]
+pub const MLIR_SELECTION_HINT: &str = "This binary has no MLIR backend (built without mlir-build).";
+/// `s` in a binary with the MLIR back end, `""` in one built without `mlir-build`.
+pub const fn mlir_only(s: &'static str) -> &'static str {
+    if cfg!(feature = "mlir-build") { s } else { "" }
+}
+pub const MLIR_OR: &str = mlir_only(", or rerun with `--backend mlir`");
+pub const MLIR_OR_NO_COMMA: &str = mlir_only(" or rerun with `--backend mlir`");
+pub const MLIR_RERUN_SENTENCE: &str = mlir_only(" Rerun with `--backend mlir`.");
+pub const MLIR_USE: &str = mlir_only(". Use `--backend mlir`, which links every bundled module");
 
 /// The host check as the bridge applies it. `MINDC_NATIVE_ELF` is a test-only
 /// substitution hook (it names another compiler, not the seed); with it unset
@@ -362,11 +367,10 @@ pub fn native_request_refusal(
         ));
     }
     if workspace_root {
-        return Some(
+        return Some(String::from(
             "this is a workspace root: the native backend does not build workspaces. \
-             (backend.native_workspace)"
-                .to_string(),
-        );
+             (backend.native_workspace)",
+        ));
     }
     match emit {
         None | Some("binary") => None,
@@ -401,10 +405,7 @@ impl Backend {
         match s.to_ascii_lowercase().as_str() {
             "mlir" => Ok(Backend::Mlir),
             "native" => Ok(Backend::Native),
-            other => Err(format!(
-                "unknown backend '{}' (expected mlir|native)",
-                other
-            )),
+            other => Err(format!("unknown backend '{other}' (expected mlir|native)")),
         }
     }
 }
@@ -480,7 +481,7 @@ pub fn governing_manifest(paths: &[String]) -> Result<Option<(PathBuf, super::Pr
         }
     };
     let root = super::build_lock::governing_root(|| match &entry_dir {
-        None => Ok(super::find_project_root().ok()),
+        None => super::identity::find_project_root_if_any(),
         Some(dir) => super::find_project_root_for_file_checked(dir),
     })?;
     let Some(root) = root else { return Ok(None) };
@@ -629,15 +630,12 @@ mod tests {
         }
     }
 
-    /// The refusal sentence is verbatim, and each native request
-    /// the backend cannot honor is refused by its own key.
+    /// The refusal sentence advises MLIR only in a binary that has it (text: tests/native_mlir_hint.rs),
+    /// and each native request the backend cannot honor is refused by its own key.
     #[test]
     fn native_request_refusals_are_named() {
-        assert_eq!(
-            MLIR_SELECTION_HINT,
-            "Select the MLIR backend with `--backend mlir` or `[build] backend = \"mlir\"` \
-             (needs mlir-opt, mlir-translate, clang)."
-        );
+        let mlir = cfg!(feature = "mlir-build");
+        assert_eq!(MLIR_SELECTION_HINT.contains("--backend"), mlir);
         let refuse = native_request_refusal;
         assert_eq!(refuse(Some("cpu"), None, false, Some("binary")), None);
         assert_eq!(refuse(None, None, false, None), None);

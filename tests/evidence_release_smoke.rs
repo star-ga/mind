@@ -166,12 +166,11 @@ fn the_reference_program_is_the_one_the_signing_suite_compiles() {
 
 #[test]
 fn the_binary_reports_this_package_version() {
-    let s = Scratch::new();
-    let out = s.mindc().arg("--version").output().expect("spawn mindc");
-    assert_eq!(out.status.code(), Some(0), "--version: {}", text(&out));
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let first = stdout.lines().next().unwrap_or("").trim_end();
-    assert_eq!(first, format!("mind {}", env!("CARGO_PKG_VERSION")));
+    let (code, v) = Scratch::new().cli(&["--version"], &[]);
+    assert_eq!(code, Some(0), "--version: {v}");
+    let pre = format!("mind {} (", env!("CARGO_PKG_VERSION"));
+    let l1 = v.lines().next().unwrap_or("");
+    assert!(l1.starts_with(&pre) && l1.ends_with(')'), "line 1: {l1:?}");
 }
 
 /// A build without both signing features must refuse the seeds, exit 1 and

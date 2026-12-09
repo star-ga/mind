@@ -39,7 +39,8 @@ compiler's image. Each image runs to its expected exit status and output; a RECL
 image holds its peak resident size under 64 MiB, ends a full arena with exit status
 70 and the line `error: native arena exhausted`, and repeats its result on a second
 run (a row that ends with 70 on a second and a third run, the count of blocks included). With MINDC_BIN set, the portable rows also run through the MLIR backend
-(a cross-check, not the reference). A REFUSED row is a program with a free in a loop that the
+(a cross-check, not the reference). Emission-context rows (ctx_rows): the NSI_STDIN_V1 adapter built from the tree makes an image with ctx != 0 of a source with and
+without the ret0 line; both stop at the user call (exit 70) and are equal but for the note digest. A REFUSED row is a program with a free in a loop that the
 native lowering refuses: exit status 3, no image, and exactly the generic refusal line. A row of STD_UNIT_ROWS is a std module's source with a driver after it
 (the module is no native seed module); its image's own peak resident size (VmHWM) stays under the row's bound.
 
@@ -55,10 +56,11 @@ printed for every compile and run.
 Flags:
   --compiler PATH  skip the derivation and use PATH as the bounded compiler
                    (e.g. the pinned testdata/selfhost_loop_bounded/stage1.elf)
-  --base-compiler PATH  a compiler minted from the base sources: the default-profile
-                   rows of class BUMP must give its image byte for byte
+  --base-compiler PATH|NAME  a compiler minted from the base sources, or the name of a planted change
+                   (optin_dead: bit 5 clear) that is minted here: the default-profile rows of class BUMP and
+                   the no-line twins must give its image byte for byte
   --mutant NAME    mint a compiler from a scratch copy of the sources with ONE planted change
-                   (MUTANTS in _selfhost_alloc_rows.py), run the default-profile rows with it and exit 0 only when
+                   (testdata/native_alloc_mutants.tsv), run the default-profile rows with it and exit 0 only when
                    a row named for that change in MUTANT_ROWS goes red (the mutant is killed)
   --keep DIR       copy the derived B1/B2/B3 compilers into DIR
 Exit 0 = ALL PASS, 1 = a FAIL, 2 = BLOCKED (missing fixture/seed).
@@ -81,9 +83,10 @@ _HERE = pathlib.Path(__file__).parent.resolve()
 _REPO = _HERE.parents[1]
 sys.path.insert(0, str(_HERE))
 from self_host_loop_smoke import build_seed, is_static_elf  # noqa: E402
-from _selfhost_alloc_rows import LITERAL_USER_ROWS, MUTANT_ROWS, MUTANTS, RET0_ROWS, generated_row, user_alloc  # noqa: E402
+from _selfhost_alloc_rows import (BASE_ROWS, CASES, CTX_PROGRAM, LINE_PREFIX, LITERAL_USER_ROWS, MUTANT_ROWS, MUTANTS,  # noqa: E402
+                                OPTIN_ROWS, RET0_LINE, RET0_ROWS, TWIN_STDOUT, generated_row, user_alloc)
 from _selfhost_alloc_rows import _extract_fns as extract_fns  # noqa: E402  (one copy of the extractor, shared with the generated rows)
-from _selfhost_sources import capture_bundle, self_mode_image, start_child  # noqa: E402
+from _selfhost_sources import COMPILER_COMPONENTS, capture_bundle, self_mode_image, start_child  # noqa: E402
 
 AS_CAP = 2 * 1024**3
 LAYOUT_MAGIC = int.from_bytes(b"MINDLAY\x01", "little")
@@ -96,25 +99,6 @@ REFUSED_DIAG = b"error[backend-native]: unsupported construct\n"
 # on a heavily shared one; the derivation stages get an hour each so load
 # alone cannot kill them (rc -9) and turn the gate red.
 DERIVE_TIMEOUT = 3600
-# name -> (exit, stdout, portable: also checked against the MLIR backend)
-CASES = {
-    "r18_free_loop": (33, b"", True),
-    "alloc_nonpos": (40, b"np\n", True),
-    "grow_big": (30, b"big\n", True),
-    "vec_grow": (7, b"vec\n", True),
-    "vec_std": (9, b"std\n", True),
-    "oom_exit": (44, b"", False),
-    "ret0_b_big": (3, b"", False),
-    "ret0_b_fits": (3, b"", False),
-    "afl_inc": (12, b"", True),
-    "grow8": (11, b"", True),
-    "big_increasing": (15, b"", True),
-    "realloc_null_zero": (104, b"", True),
-    "interleaved_growth": (21, b"", True),
-    "bin_fit_search": (23, b"", True),
-    "realloc_free_neighbour": (25, b"", True),
-    "dup_struct_name": (7, b"", False),
-}
 FAILS: list[str] = []
 
 
@@ -484,57 +468,18 @@ def reclaim_fixture() -> bytes:
 
 
 DEFAULT_FIX = FIX.parent / "native_alloc_default"
-# name -> (class, exit status, stdout, arguments, also checked through the MLIR backend).
-# 1,100 x 1 MB overflows a 1 GiB bump arena, so a RECLAIM row that runs is the proof.
-_R = ("RECLAIM", 33, b"", (), True)
+# name -> (class, exit status, stdout, arguments, also checked through the MLIR backend): BASE_ROWS
+# (testdata/native_alloc_default_rows.tsv), the ret0 rows and the literal rows with a user call.
 DEFAULT_ROWS = {
-    **{name: _R for name in (
-        "arm_let", "arm_expr_stmt", "arm_assign", "arm_binop", "arm_paren", "arm_call_arg", "arm_neg",
-        "arm_not", "arm_if_cond", "arm_if_then", "arm_if_else", "arm_value_if", "arm_return",
-        "arm_while_cond", "arm_while_cond_only", "arm_while_body", "arm_struct_lit", "arm_array_lit", "arm_index",
-        "arm_index_assign", "arm_field_assign", "arm_field", "arm_cast", "arm_for_body", "calls1",
-        "calls2", "calls3", "std_sha256_loop", "mutual_recursion", "both_ways", "after_early_return",
-        "realloc_free_loop", "realloc_growth", "arm_enum_ctor", "ctl_directive_late",
-        "dyn_free_loop")},
-    # C malloc does not hand out zeroed memory: the zero-read check has no MLIR leg
-    "align_zero": ("RECLAIM", 33, b"", (), False),
-    "argv_free_loop": ("RECLAIM", 33, b"", ("a", "b"), False),
-    "interleaved_free": ("RECLAIM", 235, b"", (), True),
-    "exhaust_live": ("RECLAIM", 44, b"", (), False),
-    # a libc call that allocates (getaddrinfo) first: the arena still stops at the same count, one byte per block
-    "libc_first_exhaust": ("RECLAIM", 44, b"." * 1073, (), False),
-    # RFC 7748 section 5.2: k after 1000 iterations (STD_UNIT_ROWS: std/x25519.mind in the user unit)
-    "x25519_chain": ("RECLAIM", 0, bytes.fromhex("684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51"), (), False),
-    **{name: ("BUMP", 33, b"", (), True) for name in (
-        "ctl_no_free", "ctl_free_outside", "ctl_for_end_bound", "ctl_directive", "ctl_both_directives",
-        "ctl_recursion_no_loop")},
-    # generated rows have no fixture file and no MLIR leg (portable is false: there is no file for the
-    # MLIR oracle to read). cell_zero dirties the bump and calls the tree's nbwm_cell. The two
-    # dereference-assignment rows store through an allocated pointer; the free is the stored value.
-    # The other generated rows name one allocator decision each: a blocked realloc, the directive's
-    # exact spelling, a full arena filled from a literal site, a mutual recursion with no free, and a
-    # walk over a pre-dirtied mark.
-    "cell_zero": ("BUMP", 33, b"", (), False),
-    **{name: ("RECLAIM", 33, b"", (), False) for name in (
-        "arm_deref_assign", "arm_deref_assign_callee",
-        "realloc_blocked", "ctl_bumpy", "ctl_bumx", "ctl_after_code")},
-    **{name: ("RECLAIM", 70, b"", (), False) for name in (
-        "exhaust_struct", "exhaust_array", "exhaust_field")},
-    **{name: ("BUMP", 33, b"", (), False) for name in (
-        "ctl_crlf", "mutrec_nofree", "walk_mark")},
-    # the two ends of a full bump arena; doc_bump_ends() holds the doc to the signal of each
-    "bump_overshoot": ("BUMP", -4, b"", (), False),
-    "bump_exact_fill": ("BUMP", -11, b"", (), False),
-    # a free stored through a reference: the native lowering refuses the prefix `&`, so no image exists
-    "ref_store_free": ("REFUSED", 3, b"", (), False),
-    **{n: (cls, rc, b"", (), False) for n, (cls, rc) in RET0_ROWS.items()},
+    **BASE_ROWS,
+    **{n: (cls, rc, TWIN_STDOUT.get(n, b""), (), False) for n, (cls, rc) in {**RET0_ROWS, **OPTIN_ROWS}.items()},
     **{n: ("RECLAIM", 70, b"", (), False) for n in LITERAL_USER_ROWS},
 }
 GENERATED_ROWS = (
     "cell_zero", "arm_deref_assign", "arm_deref_assign_callee", "realloc_blocked", "ctl_bumpy", "ctl_bumx", "ctl_after_code",
     "ctl_crlf", "mutrec_nofree", "exhaust_struct", "exhaust_array", "exhaust_field", "walk_mark",
     "bump_overshoot", "bump_exact_fill", "ref_store_free",
-) + tuple(RET0_ROWS) + LITERAL_USER_ROWS
+) + tuple(RET0_ROWS) + tuple(OPTIN_ROWS) + LITERAL_USER_ROWS
 RECLAIM_MAXRSS_KIB = 65536
 # row -> (std module, driver composed after it, bound of the image's VmHWM in KiB; x25519_chain measured 2080 to 2088)
 STD_UNIT_ROWS = {"x25519_chain": ("std/x25519.mind", "tests/native_alloc_std_drivers/x25519_chain_driver.mind", 4096)}
@@ -588,9 +533,9 @@ def default_rows(comp: pathlib.Path, base: pathlib.Path | None, td: pathlib.Path
                f"{cls}: entry bytes {entry_bytes(elf, 10).hex()} (the runtime prologue is {prologue.hex()})")
         if cls == "RECLAIM" and name == "arm_let":
             check_blob("default-RECLAIM", elf, raw and raw[user_alloc(source)], rt_layout_default())
-        if cls == "BUMP" and (base is None or user_alloc(source)):
+        if (cls == "BUMP" or name in OPTIN_ROWS) and (base is None or user_alloc(source)):
             print(f"  NOTE  default/{name}/base-identity: no --base-compiler given, or a user allocation call (declared change); not asserted")
-        if cls == "BUMP" and base is not None and not user_alloc(source):
+        if (cls == "BUMP" or name in OPTIN_ROWS) and base is not None and not user_alloc(source):
             b = run([str(base)], program_image(source), cap=False, timeout=900)
             report(b[1] == elf, f"default/{name}/base-identity",
                    f"{len(elf)} B, sha256={sha(elf)[:16]} vs base {len(b[1])} B sha256={sha(b[1])[:16]}")
@@ -632,31 +577,75 @@ def selfcompile_default(comp: pathlib.Path) -> None:
            f"the compiler's own image ({len(c[1])} B, sha256={sha(c[1])[:16]}) starts with {head.hex()}; no runtime prologue (49b9) expected")
 
 
+CTX_PARTS = tuple(f"examples/mindc_mind/{n}.mind" for n in (
+    "native_dynamic_layout", "native_emission_context", "native_dynamic", "native_dynamic_image", "native_dynamic_allocator",
+    "native_libc_startup", "native_libc_io", "native_source_image"))
+
+
+def note_masked(elf: bytes) -> bytes:
+    """`elf` with the 32-byte source digest of its note zeroed: a comment line changes nothing else in an image."""
+    phoff = struct.unpack_from("<Q", elf, 32)[0]
+    for i in range(struct.unpack_from("<H", elf, 56)[0]):
+        ptype, _, off = struct.unpack_from("<IIQ", elf, phoff + i * 56)
+        if ptype == 4:
+            return elf[:off + 20] + bytes(32) + elf[off + 52:]
+    return elf
+
+
+def ctx_rows(comp: pathlib.Path, td: pathlib.Path, src_dir: pathlib.Path = _HERE) -> None:
+    """Images of an emission context (ctx != 0). The adapter native_source_driver.mind (NSI_STDIN_V1) composed with the compiler
+    parts of `src_dir` is built by `comp` and fed CTX_PROGRAM without and with the ret0 line. Want: both images stop at the user
+    call (exit 70 and the exhaustion line) and equal each other except for the source digest of the note (base-identity)."""
+    b = capture_bundle(src_dir.parents[1], COMPILER_COMPONENTS + CTX_PARTS, driver="examples/mindc_mind/native_source_driver.mind")
+    unit = b.std_prefix + b.library_bytes + b"\n" + b.by_role("driver")[0].data
+    pk = struct.pack("<6q", LAYOUT_MAGIC, 805306368, 402653184, 1048576, len(b.std_prefix), len(unit)) + unit
+    a = run([str(comp)], self_mode_image(pk, comp), cap=False, timeout=DERIVE_TIMEOUT)
+    if a[0] != 0 or not a[1].startswith(b"\x7fELF"):
+        report(False, "default/ctx_image/adapter", describe("build", a) + f" err={a[2][-160:]!r}")
+        return
+    adapter, imgs = write_exec(td, "ctx_adapter.elf", a[1]), {}
+    for leg, src in (("noline", CTX_PROGRAM), ("line", RET0_LINE.encode() + CTX_PROGRAM)):
+        c = run([str(adapter)], b"MINDNSI1" + struct.pack("<5q", 32, 0, len(src) + 16, 0, len(src)) + src, cap=False, timeout=900)
+        imgs[leg] = c[1] if c[0] == 0 else b""
+        r = run([str(write_exec(td, f"ctx_{leg}.elf", imgs[leg]))], b"", cap=False, timeout=900) if imgs[leg][:4] == b"\x7fELF" else c
+        report((r[0], r[2]) == (70, OOM_DIAG), f"default/ctx_image/{leg}", describe("run", r) + f" stderr={r[2][-60:]!r} (want rc=70 and the exhaustion line)")
+    same = imgs["line"][:4] == b"\x7fELF" and note_masked(imgs["line"]) == note_masked(imgs["noline"])
+    report(same, "default/ctx_image/base-identity", f"{len(imgs['line'])} B with the line, {len(imgs['noline'])} B without it; equal but for the note digest")
+
+
+def mint_planted(name: str, td: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
+    """Mint a compiler from a scratch copy of the tree with the planted change `name`: (compiler, scratch repo)."""
+    import shutil
+    path, old, new = MUTANTS[name]
+    scratch = td / f"repo_{name}"
+    (scratch / "examples/mindc_mind/testdata/selfhost_loop").mkdir(parents=True)
+    shutil.copytree(_REPO / "std", scratch / "std")
+    shutil.copy2(_REPO / "Mind.toml", scratch / "Mind.toml")
+    for f in _HERE.glob("*.mind"):
+        shutil.copy2(f, scratch / "examples/mindc_mind" / f.name)
+    shutil.copy2(DEFAULT_SEED, scratch / "examples/mindc_mind/testdata/selfhost_loop/stage1.elf")
+    target = scratch / "examples/mindc_mind" / path
+    text = target.read_text()
+    if text.count(old) != 1:
+        print(f"BLOCKED  mutant {name}: the planted text matches {text.count(old)} times in {path}")
+        raise SystemExit(2)
+    target.write_text(text.replace(old, new))
+    from _selfhost_sources import mint_stage2
+    mint_stage2(td / f"{name}.elf", repo=scratch)
+    return td / f"{name}.elf", scratch
+
+
 def mutant_run(name: str) -> int:
     """Mint a compiler from a scratch copy of the tree with the planted change, run the default-profile rows
     (and the self-compile class check) with it. 0 = a row went red (killed), 1 = every row passed (survived)."""
-    import shutil
-    path, old, new = MUTANTS[name]
     with tempfile.TemporaryDirectory() as tdn:
         td = pathlib.Path(tdn)
-        scratch = td / "repo"
-        (scratch / "examples/mindc_mind/testdata/selfhost_loop").mkdir(parents=True)
-        shutil.copytree(_REPO / "std", scratch / "std")
-        shutil.copy2(_REPO / "Mind.toml", scratch / "Mind.toml")
-        for f in _HERE.glob("*.mind"):
-            shutil.copy2(f, scratch / "examples/mindc_mind" / f.name)
-        shutil.copy2(DEFAULT_SEED, scratch / "examples/mindc_mind/testdata/selfhost_loop/stage1.elf")
-        target = scratch / "examples/mindc_mind" / path
-        text = target.read_text()
-        if text.count(old) != 1:
-            print(f"BLOCKED  mutant {name}: the planted text matches {text.count(old)} times in {path}")
-            return 2
-        target.write_text(text.replace(old, new))
-        from _selfhost_sources import mint_stage2
-        mint_stage2(td / "mutant.elf", repo=scratch)
-        default_rows(td / "mutant.elf", None, td, None, scratch / "examples/mindc_mind")
+        comp, scratch = mint_planted(name, td)
+        default_rows(comp, None, td, None, scratch / "examples/mindc_mind")
         if name in ("directive_ignored", "select_always"):
-            selfcompile_default(td / "mutant.elf")
+            selfcompile_default(comp)
+        if name.startswith("ctx_"):
+            ctx_rows(comp, td, scratch / "examples/mindc_mind")
     red = [f for f in FAILS if f.startswith("default/")]
     hit = [f for f in red if f.split("/")[1] in MUTANT_ROWS[name]]
     print(f"MUTANT {name}: {'KILLED' if hit else 'SURVIVED'} (a row of {sorted(MUTANT_ROWS[name])} must go red; "
@@ -714,7 +703,7 @@ def main(argv: list[str]) -> int:
     print(f"native bounded allocator gate (arena={BOUNDED[0]} stack={BOUNDED[1]} "
           f"guard={BOUNDED[2]}, AS cap={AS_CAP})", flush=True)
     for name in CASES:
-        if not (FIX / f"{name}.mind").exists():
+        if not (FIX / f"{name.removeprefix(LINE_PREFIX)}.mind").exists():
             print(f"  BLOCKED  missing fixture {name}.mind")
             return 2
     with tempfile.TemporaryDirectory() as tdn:
@@ -722,7 +711,8 @@ def main(argv: list[str]) -> int:
         raw = rt_assemble(td)
         raw1 = rt_assemble(td, True)
         run_rt_harness(td, raw)
-        base = pathlib.Path(argv[argv.index("--base-compiler") + 1]).resolve() if "--base-compiler" in argv else None
+        base = argv[argv.index("--base-compiler") + 1] if "--base-compiler" in argv else None
+        base = mint_planted(base, td)[0] if base in MUTANTS else base and pathlib.Path(base).resolve()
         if "--compiler" in argv:
             comp = pathlib.Path(argv[argv.index("--compiler") + 1]).resolve()
             print(f"        compiler (given): {comp} sha256={sha(comp.read_bytes())[:16]}")
@@ -742,14 +732,15 @@ def main(argv: list[str]) -> int:
             # B2 was emitted by the tree's emitter: it starts with the blob.
             check_blob("B2", (td / "B2.elf").read_bytes(), raw)
         for name, (want_rc, want_out, portable) in CASES.items():
-            src = FIX / f"{name}.mind"
-            c = run([str(comp)], v2_image(src.read_bytes()))
+            src = FIX / f"{name.removeprefix(LINE_PREFIX)}.mind"
+            text = (RET0_LINE.encode() if name.startswith(LINE_PREFIX) else b"") + src.read_bytes()
+            c = run([str(comp)], v2_image(text))
             if c[0] != 0 or not c[1].startswith(b"\x7fELF"):
                 report(False, f"case/{name}", describe("compile", c) + f" err={c[2][-160:]!r}")
                 continue
             exe = write_exec(td, f"{name}.elf", c[1])
             if name == next(iter(CASES)):
-                check_blob(name, c[1], (raw, raw1)[user_alloc(src.read_bytes())])
+                check_blob(name, c[1], (raw, raw1)[user_alloc(text)])
             r = run([str(exe)], b"")
             want_err = OOM_DIAG if want_rc == 70 else b""
             ok = (r[0], r[1], r[2]) == (want_rc, want_out, want_err)
@@ -779,6 +770,7 @@ def main(argv: list[str]) -> int:
                    describe("run", r) + " (want rc=42; 1..12 name the failed check)")
         default_rows(comp, base, td, (raw, raw1))
         selfcompile_default(comp)
+        ctx_rows(comp, td)
     if FAILS:
         print(f"FAIL ({len(FAILS)}): {', '.join(FAILS)}")
         return 1

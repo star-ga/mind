@@ -1,0 +1,179 @@
+// tools/pubtext_gate/main.mind — the public-text gate (entry).
+//
+// Refuses, in the Markdown of a repository's `docs/` and its root roadmap files:
+//   R1  an http/https URL whose host is not on ALLOW_HOSTS.tsv
+//   R2  an arXiv id or a DOI
+//   R3  an attribution form: "et al", "Source: <not an allowed term>", "by <Name>"
+//       next to "paper" or "preprint"
+//   R4  agent-instruction phrases (RULE_PHRASES.tsv)
+//   R5  the private repository name (digests in PRIVATE_TERMS.tsv; never printed)
+//
+// One line per finding on stdout: file:line:rule:excerpt. Exit 0 clean, 1 on a finding,
+// 2 on a usage error (bad flag, unreadable or empty data file, no file in scope).
+//
+//   pubtext_gate [--root DIR] [--data DIR] [--baseline FILE] [--leak-terms FILE]
+//   pubtext_gate [--root DIR] [--data DIR] --mint-baseline
+//   pubtext_gate --selftest [--data DIR]
+//
+// --root     repository to scan (default ".")
+// --data     directory of ALLOW_HOSTS.tsv, ALLOW_TERMS.tsv, RULE_PHRASES.tsv,
+//            PRIVATE_TERMS.tsv and fixtures/ (default ROOT/tools/pubtext_gate)
+// --baseline findings listed there (file, rule, sha256 of the line) count as known
+//            and do not fail the run; the summary on stderr keeps the three counts
+// --leak-terms plain-text names (one per line) checked as rule 5, for a CI secret
+// --mint-baseline print baseline rows for every finding instead of the findings
+// --selftest run the planted fixtures (bad must be found exactly, good must be clean)
+//
+// Build (outside the repository tree, native back end):
+//   cp -r tools/pubtext_gate/. $D && cd $D && mindc build --backend native --release --emit=binary --out=<bin>
+// The tool is its own project (Mind.toml here). Native-lane dialect: text lives in byte
+// buffers; `String` appears only as a parameter type of a literal-taking helper.
+
+import ptg_mem;
+import ptg_data;
+import ptg_scan;
+import ptg_self;
+
+fn ptg_usage() -> i64 {
+    ptg_err("usage: pubtext_gate [--root DIR] [--data DIR] [--baseline FILE] [--leak-terms FILE] [--mint-baseline]\n");
+    ptg_err("       pubtext_gate --selftest [--data DIR]\n");
+    return 2;
+}
+
+// 1 when argv[i] is the flag.
+fn ptg_flag(i: i64, lit: String) -> i64 {
+    return ptg_cstr_is(__mind_argv(i), lit);
+}
+
+// Load one data file by name from the data directory into slots (slot, slot+1);
+// returns 0, or 2 after naming the file on stderr. An empty list is refused when `need`.
+fn ptg_need(ctx: i64, data: i64, name: String, slot: i64, need: i64) -> i64 {
+    let mut path: i64 = ptg_cat(data, "/");
+    path = ptg_cat(path, name);
+    if ptg_load(ctx, path, 1048576, slot) != 0 {
+        ptg_err("pubtext_gate: cannot read the data file ");
+        ptg_err(name);
+        ptg_err("\n");
+        return 2;
+    }
+    if need == 1 {
+        if ptg_rows(ptg_cg(ctx, slot), ptg_cg(ctx, slot + 1)) == 0 {
+            ptg_err("pubtext_gate: the data file has no rows (an empty list passes everything): ");
+            ptg_err(name);
+            ptg_err("\n");
+            return 2;
+        }
+    }
+    return 0;
+}
+
+// An optional file given by a path: loaded into (slot, slot+1) or a usage error.
+fn ptg_opt(ctx: i64, path: i64, slot: i64) -> i64 {
+    if path == 0 {
+        return 0;
+    }
+    if ptg_load(ctx, path, 4194304, slot) != 0 {
+        ptg_err("pubtext_gate: cannot read ");
+        ptg_err_n(path, ptg_cstr_len(path));
+        ptg_err("\n");
+        return 2;
+    }
+    return 0;
+}
+
+fn main() -> i64 {
+    let ctx: i64 = ptg_ctx_new();
+    let argc: i64 = __mind_argc();
+    let mut root: i64 = ptg_lit_copy(".");
+    let mut data: i64 = 0;
+    let mut base: i64 = 0;
+    let mut leak: i64 = 0;
+    let mut selftest: i64 = 0;
+    let mut mint: i64 = 0;
+    let mut i: i64 = 1;
+    while i < argc {
+        if ptg_flag(i, "--selftest") == 1 {
+            selftest = 1;
+        } else {
+            if ptg_flag(i, "--mint-baseline") == 1 {
+                mint = 1;
+            } else {
+                if i + 1 >= argc {
+                    return ptg_usage();
+                }
+                if ptg_flag(i, "--root") == 1 {
+                    root = __mind_argv(i + 1);
+                } else {
+                    if ptg_flag(i, "--data") == 1 {
+                        data = __mind_argv(i + 1);
+                    } else {
+                        if ptg_flag(i, "--baseline") == 1 {
+                            base = __mind_argv(i + 1);
+                        } else {
+                            if ptg_flag(i, "--leak-terms") == 1 {
+                                leak = __mind_argv(i + 1);
+                            } else {
+                                return ptg_usage();
+                            }
+                        }
+                    }
+                }
+                i = i + 1;
+            }
+        }
+        i = i + 1;
+    }
+    if data == 0 {
+        data = ptg_cat(root, "/tools/pubtext_gate");
+    }
+    ptg_cs(ctx, 28, root);
+    ptg_cs(ctx, 29, ptg_cstr_len(root));
+    if ptg_need(ctx, data, "ALLOW_HOSTS.tsv", 0, 1) != 0 {
+        return 2;
+    }
+    if ptg_need(ctx, data, "ALLOW_TERMS.tsv", 2, 1) != 0 {
+        return 2;
+    }
+    if ptg_need(ctx, data, "RULE_PHRASES.tsv", 4, 1) != 0 {
+        return 2;
+    }
+    if selftest == 1 {
+        return ptg_selftest(ctx, data);
+    }
+    if ptg_need(ctx, data, "PRIVATE_TERMS.tsv", 6, 1) != 0 {
+        return 2;
+    }
+    if ptg_opt(ctx, leak, 8) != 0 {
+        return 2;
+    }
+    if ptg_opt(ctx, base, 10) != 0 {
+        return 2;
+    }
+    if base != 0 {
+        ptg_cs(ctx, 23, 1)
+    }
+    if mint == 1 {
+        ptg_cs(ctx, 12, 2);
+        ptg_cs(ctx, 23, 1)
+    }
+    let rc: i64 = ptg_scan_tree(ctx);
+    if rc != 0 {
+        return 2;
+    }
+    if ptg_cg(ctx, 24) == 0 {
+        ptg_err("pubtext_gate: no Markdown file in scope under the root (docs/ or a root roadmap file)\n");
+        return 2;
+    }
+    let total: i64 = ptg_cg(ctx, 16);
+    let known: i64 = ptg_cg(ctx, 17);
+    ptg_err_num("pubtext_gate: files=", ptg_cg(ctx, 24));
+    ptg_err_num("pubtext_gate: findings=", total);
+    ptg_err_num("pubtext_gate: known=", known);
+    if mint == 1 {
+        return 0;
+    }
+    if total - known > 0 {
+        return 1;
+    }
+    return 0;
+}

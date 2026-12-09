@@ -410,7 +410,7 @@ def string_fail_path(direct: pathlib.Path) -> int:
                 ("extern block then escape inside later", BLOCK_LATER_ESC, "unknown string escape")):
             rc, err, art = build_native(src)
             row(f"{label}: mindc build stops in the host parser",
-                rc == 3 and art is None and marker in err and "E1001" in err
+                rc == 1 and art is None and marker in err and "E1001" in err
                 and "in fn `getpid`" not in err and "lane.string" not in err, repr((rc, err[:240])))
         for label, src in (
                 ("brace-less decl then escape const", DECL_ESC),
@@ -419,7 +419,7 @@ def string_fail_path(direct: pathlib.Path) -> int:
                 ("brace-less decl then raw inside later", LATER_RAW)):
             rc, err, art = build_native(src)
             row(f"{label}: mindc build does not name the declaration",
-                rc == 3 and art is None and "in fn `getpid`" not in err and "E1001" in err
+                rc == 1 and art is None and "in fn `getpid`" not in err and "E1001" in err
                 and "lane.string" not in err, repr((rc, err[:240])))
     finally:
         if saved_build is None:

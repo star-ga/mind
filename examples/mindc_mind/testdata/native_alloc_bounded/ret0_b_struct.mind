@@ -1,0 +1,31 @@
+// A struct literal that does not fit stops with the exhaustion line (exit 70), as written and with the ret0 line
+// (case line_ret0_b_struct): a compiler-made site keeps the stop.
+struct S {
+    f0: i64,
+    f1: i64,
+    f2: i64,
+    f3: i64,
+    f4: i64,
+    f5: i64,
+    f6: i64,
+    f7: i64,
+    f8: i64,
+    f9: i64,
+    f10: i64,
+    f11: i64,
+    f12: i64,
+    f13: i64,
+    f14: i64,
+    f15: i64,
+}
+fn main() -> i64 {
+    let u: i64 = __mind_alloc(8);
+    let mut i: i64 = 0;
+    let mut acc: i64 = 0;
+    while i < 40000000 {
+        let s: S = S { f0: 0, f1: 0, f2: 0, f3: 0, f4: 0, f5: 0, f6: 0, f7: 0, f8: 0, f9: 0, f10: 0, f11: 0, f12: 0, f13: 0, f14: 0, f15: 0 };
+        acc = acc + s.f0;
+        i = i + 1;
+    }
+    return acc + 33;
+}

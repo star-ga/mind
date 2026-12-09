@@ -226,7 +226,7 @@ mod tests {
             file_name: "libmind_cuda.so",
             link_name: "mind_cuda",
         };
-        super::super::write_launcher(&out, "cuda", &runtime, root.path()).unwrap();
+        super::super::link_binary::write_launcher(&out, "cuda", &runtime, root.path()).unwrap();
         let script = fs::read_to_string(&out).unwrap();
         let entry = root.path().join("src/main.mind");
         assert!(script.contains("# locked v0.1.0"), "{script}");
@@ -238,5 +238,28 @@ mod tests {
             script.contains(&format!("MIND_ENTRY=\"{}\"", entry.display())),
             "{script}"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_launcher_replaces_a_link_at_its_path() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let root = tempfile::tempdir().unwrap();
+        let manifest = super::super::build_lock::temporary_manifest("linked", "src/main.mind");
+        fs::write(root.path().join("Mind.toml"), manifest).unwrap();
+        let outside = root.path().join("outside");
+        fs::write(&outside, "ORIGINAL").unwrap();
+        let out = root.path().join("launcher");
+        symlink(&outside, &out).unwrap();
+        let runtime = RuntimeLink {
+            dir: root.path().to_path_buf(),
+            file_name: "libmind_cuda.so",
+            link_name: "mind_cuda",
+        };
+        super::super::link_binary::write_launcher(&out, "cuda", &runtime, root.path()).unwrap();
+        assert_eq!(fs::read_to_string(&outside).unwrap(), "ORIGINAL");
+        let meta = fs::symlink_metadata(&out).unwrap();
+        assert!(meta.file_type().is_file(), "the link was kept");
+        assert_eq!(meta.permissions().mode() & 0o777, 0o755);
     }
 }

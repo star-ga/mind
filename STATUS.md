@@ -1,7 +1,7 @@
 # MIND Compiler Status
 
-> **Last Updated:** 2026-07-21
-> **Version:** 0.10.1
+> **Last Updated:** 2026-12-01
+> **Version:** 0.10.5
 
 ## Overview
 
@@ -187,7 +187,7 @@ function-body semantics; mic@3 binary commits the full `IRModule`; supersedes RF
 | `mindc verify` CLI subcommand (RFC 0017) | pending | 🚧 In progress (RFC 0021 step 4) |
 | mic@2.x → `mind-model@2` demotion | cross-repo migration | 🚧 In progress (RFC 0021 step 5) |
 | Cross-substrate CI oracle gate | `tests/cross_substrate_identity/` + `oracle.rs` | 🚧 In progress (RFC 0021 step 6, #307) |
-| Ed25519 signing on release artifacts (RFC 0016 Phase C) | release CI runner | ⏳ Pending |
+| Post-quantum hybrid signing (`pqc-hybrid-ml-dsa-87-slh-dsa-256s`) on release artifacts (RFC 0016 Phase C; CLI opt-in shipped, Ed25519 retired) | release CI runner | ⏳ Pending |
 | RFC 0016 Phase D — determinism-default (#289) | pending `Tensor<f32>` gate | ⏳ Pending |
 | RFC 0016 Phase E — agent + governance links (RFC 0019) | pending scheduler integration | ⏳ Pending |
 | #306 std byte-store `__mind_store_i8` migration (string/sha256/toml) | `45049a9`; verified via SHA-256 FIPS 3/3 + std-surface string/toml suites (real `--emit-shared` ELF) | ✅ Landed |
@@ -213,7 +213,7 @@ from `mindc verify`; the `agent.*` MAP block (RFC 0019) links a runtime agent st
 
 ### mic@3 binary codec
 
-`mic@3` is the binary shipping format: the mic@2.1 MAP+Ed25519 container extended
+`mic@3` is the binary shipping format: the binary IR + MAP epilogue container (with opt-in `pqc-hybrid-ml-dsa-87-slh-dsa-256s` signing; Ed25519 retired) extended
 to carry the full `IRModule` data model. Key properties:
 - Canonical encoding: sorted map keys, fixed-width length prefixes, f64 via `to_bits`,
   deterministic depth-first pre-order traversal of control-flow regions.

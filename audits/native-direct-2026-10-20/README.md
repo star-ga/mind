@@ -1,4 +1,4 @@
-# Native backend, direct route: findings (2026-10-20)
+# Historical 2026-10-20 native-direct findings (miscompiles resolved in v0.10.4)
 
 Measured on the pure-MIND compiler at star-ga/mind `main` (examples/mindc_mind/main.mind,
 built as `target/release/libmind.so`), driven directly with the 21-module std seed
@@ -34,28 +34,25 @@ Porting the note-gate constructs alone moves `common/str`, `common/argv`, `commo
 `policy/policy`, `pipeline/syntax`, `common/rowtime`, `common/apiresp`, `policy/lane`
 and `policy/pin` (the last four as reachable subsets) to native with proven parity.
 
-## Silent wrong code (no refusal)
+## Silent wrong code (historical 2026-10-20 snapshot; resolved by v0.10.4)
 
-- **Loop-carried plain copy** (`repros/loop_copy.mind`): `b = a;` inside `while` emits
-  wrong code; `b = a + 0;` is correct. This is the root cause of `std/sha256.mind`
-  producing `9b33e8c3...` for `"abc"` instead of `ba7816bf...` on the native route;
-  the frozen `stage1.elf` behind the bridge has the same bug. With `+ 0` on the
-  carried copies in `compress_block` (scratch copy of the seed) the digest is correct.
-  `evidence/hmac` and `evidence/chain` are wrong on the native route for this reason.
-- **`extern "C" fn` before `main`** (`repros/extern_swallow.mind`): the declaration
-  swallows the next function; `main` returning 1 exits 0. The bridge hides this by
-  refusing the file as out of profile.
+> **Status on v0.10.4+:** Both defects below are resolved in the shipped compiler and
+> frozen seed: `loop_copy.mind` builds natively and exits `7` (`std/sha256.mind` matches
+> FIPS `ba7816bf...`), and `extern_swallow.mind` is refused cleanly with exit status `3`
+> (no binary written).
+
+- **Loop-carried plain copy** (`loop_copy.mind`, historical): `b = a;` inside `while`
+  emitted wrong code on 2026-10-20 `main` (`0` instead of `7`); resolved in `v0.10.4`.
+- **`extern "C" fn` before `main`** (`extern_swallow.mind`, historical): the bare
+  declaration swallowed the next function on 2026-10-20 `main`; refused with exit `3` in `v0.10.4`.
 
 ## Std seed bugs (a reseed event when fixed)
 
-- `std/json.mind:66` and `std/toml.mind:50` both declare `const MAX_DEPTH` (duplicate
-  across the seed) and both without a trailing `;` (`repros/const_no_semicolon.mind`,
-  `repros/duplicate_const.mind`). Every JSON and TOML parse is refused natively until
-  both are fixed; with a scratch fix, `evidence/canon`, `pipeline/config`,
-  `pipeline/dag`, `pipeline/schema` and `common/tomlkv` reach full parity.
-- Usable seed modules on the real route today: `arena`, `io`, `vec`; partial: `string`,
-  `map`, `regex`, `cli`, `io_canon`, `ring`; refused: `json`, `toml`, most of `blas`;
-  not lowerable: `time`; wrong: `sha256`.
+- Historical (2026-10-20): `std/json.mind:66` and `std/toml.mind:50` both declared
+  `const MAX_DEPTH` without `;`. On `v0.10.4`, `std/toml.mind` uses `TOML_MAX_DEPTH`,
+  `const_no_semicolon.mind` exits `0`, `sha256` matches FIPS vectors, and user-route
+  native refusal on `std.json` / `std.toml` comes from `lane.source.unbound` on seed
+  consts (`src/ir/native_lane_profile/seed.rs`).
 
 ## The bridge fence
 
@@ -72,4 +69,4 @@ silent miscompiles above but also hides working capability.
 4. Escapes in literals, hex literals, whole-struct reassignment, branch-exit
    carries, the 16-struct table limit.
 
-Reported from the MIND-CI native-parity work (star-ga/mind-ci, docs/NATIVE_DIRECT.md).
+Reported from the native-parity CI work.

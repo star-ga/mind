@@ -732,7 +732,7 @@ def main(argv: list[str] | None = None, env=None) -> int:
         # promise in the message rather than routing through the generic
         # unavailable path. Without the handle it is still not a pass: the
         # fall-through below announces a SKIP and exits non-zero. This smoke runs
-        # BARE in ci.yml (no surrounding "SKIPped with MINDC_SO set" backstop like
+        # BARE in ci.yml (no surrounding "SKIPped with the self-host library set" backstop like
         # the batch loops have), so run_gate.py's shared skip rule — which now
         # matches "SKIPPED" and mid-line reports too — is the whole backstop.
         if os.environ.get("MINDC_SO"):

@@ -22,7 +22,7 @@ mindc [OPTIONS] [FILE] [COMMAND]
 
 | Flag | Description |
 |------|-------------|
-| `--version` | Print compiler version and component stability versions |
+| `--version` | Print three lines: the compiler version with its commit, the build configuration and the sha256 digest of the binary |
 | `--stability` | Print short description of the public stability model |
 | `--emit-ir` | Emit a **lossy dataflow summary** of the IR (the text view drops control flow, calls, returns, and function bodies) — **not** the canonical artifact; use `--emit-mic3` for the canonical, exhaustive `mic@3` binary |
 | `--emit-grad-ir` | Emit gradient IR (requires `--autodiff`) |
@@ -82,7 +82,7 @@ How a bounded image fails:
 
 | Condition | Outcome |
 |-----------|---------|
-| allocation past the arena cap | An allocation call written in user code (without the `// mind: native_alloc = bump` directive) returns 0 and the program goes on, so the program must test the result. At a library site or a literal site (struct or array literal) the bounded image writes `error: native arena exhausted` on stderr and exits with status 70, including when the arena is full to its last 8 bytes: the bounded allocator checks that header and payload fit before it writes anything. A default image keeps its historical sequence at those sites (header written before the check), so it runs `ud2` (SIGILL) at the same point, or takes SIGSEGV in the guard gap when the cursor is already at the arena end. At those sites it stops and never returns a block. |
+| allocation past the arena cap | An allocation call written in user code returns 0 and the program goes on only when the leading comment block of the source holds the opt-in line `// mind: native_alloc = ret0` and no `// mind: native_alloc = bump` line (the bump line wins); the program must then test the result. Without the opt-in line every site stops, as described next. At a library site or a literal site (struct or array literal), with or without the opt-in line, the bounded image writes `error: native arena exhausted` on stderr and exits with status 70, including when the arena is full to its last 8 bytes: the bounded allocator checks that header and payload fit before it writes anything. A default image keeps its historical sequence at those sites (header written before the check), so it runs `ud2` (SIGILL) at the same point, or takes SIGSEGV in the guard gap when the cursor is already at the arena end. At those sites it stops and never returns a block. |
 | stack overflow | SIGSEGV on the unmapped guard gap. A frame larger than the 1 MiB guard could step over it; the largest frame in the compiler seed is 15,216 B. |
 | malformed layout request (raw seed protocol) | `error[native-layout]: ...` on stderr, exit status 64 + reason, no image written |
 

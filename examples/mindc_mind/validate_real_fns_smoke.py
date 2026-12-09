@@ -54,8 +54,10 @@ import sys
 import tempfile
 
 _HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE))
+from _selfhost_so import resolve_mindc  # noqa: E402
+
 _DEFAULT_SO = _HERE / "libmindc_mind.so"
-_MINDC = _HERE.parents[1] / "target" / "release" / "mindc"
 _Int64Ptr = ctypes.POINTER(ctypes.c_int64)
 
 
@@ -75,14 +77,14 @@ def read_string_handle(handle: int) -> bytes:
 
 
 def live_oracle(src_text: str):
-    if not _MINDC.exists():
-        return None
+    # The binary CI built ($MINDC_BIN, then $MINDC), else this tree's release build; a missing one exits FAIL.
+    mindc = resolve_mindc()
     with tempfile.TemporaryDirectory() as td:
         srcp = pathlib.Path(td) / "case.mind"
         outp = pathlib.Path(td) / "case.mic3"
         srcp.write_text(src_text)
         r = subprocess.run(
-            [str(_MINDC), "--emit-mic3", str(outp), str(srcp)],
+            [mindc, "--emit-mic3", str(outp), str(srcp)],
             capture_output=True,
         )
         if r.returncode != 0 or not outp.exists():
@@ -197,7 +199,7 @@ def main() -> int:
 
     print("self-host CUTOVER-READINESS — recursive N-fn emit vs --emit-mic3")
     print(f"  .so: {so}")
-    print(f"  oracle: {_MINDC} (--emit-mic3)\n")
+    print(f"  oracle: {resolve_mindc()} (--emit-mic3)\n")
 
     failures = 0
     green_exact = 0
@@ -210,7 +212,9 @@ def main() -> int:
             green_total += 1
             live = live_oracle(src)
             if live is None:
-                print(f"  [GREEN  ?] {label:<28} oracle unavailable (mindc absent)")
+                # A GREEN case with no oracle verified nothing: it is a FAIL, never left out of the count.
+                failures += 1
+                print(f"  [GREEN FAIL] {label:<28} oracle unavailable (--emit-mic3 failed)")
                 continue
             ok = got == live
             green_exact += ok
@@ -234,8 +238,8 @@ def main() -> int:
         print(f"\n{failures} FAILED")
         return 1
     # The per-case [GREEN PASS]/[WALL PASS] lines above ARE the count
-    # scripts/run_gate.py reads; a case whose oracle was unavailable prints no
-    # verdict and is correctly not counted, and an empty case list reports zero.
+    # scripts/run_gate.py reads; a GREEN case whose oracle was unavailable is a
+    # FAIL above, and an empty case list reports zero.
     print("\nALL cases behaved as classified (green byte-exact, walls fail-closed)")
     return 0
 

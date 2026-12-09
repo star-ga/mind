@@ -79,6 +79,20 @@ fn refused(p: &Path, want: &str) {
     );
 }
 
+/// The text report (stdout) of 0.10.4 has no `application_key:` and no
+/// `collapse_receipts:` line. Both stay in the `--json` report only.
+fn no_extras_in_text(p: &Path) {
+    let out = verify(p, &[]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(!stdout.is_empty(), "the text report is not empty");
+    for l in stdout.lines() {
+        assert!(
+            !l.starts_with("application_key:") && !l.starts_with("collapse_receipts:"),
+            "text report line `{l}` is not in the 0.10.4 report\n{stdout}"
+        );
+    }
+}
+
 fn accepted(p: &Path) -> String {
     let out = verify(p, &[]);
     let all = format!(
@@ -197,10 +211,8 @@ fn the_report_names_every_unauthenticated_field() {
     );
     let p = c.write("same.mic3", &c.map);
     let text = accepted(&p);
+    no_extras_in_text(&p);
     for want in [
-        "application_key:  \"org.example.a\" = \"1\"",
-        "application_key:  \"org.example.b\" = \"two\"",
-        "collapse_receipts: 0",
         "note: this artifact is unsigned, so no field in it is authenticated",
         "note: trace_hash has no key: it detects a body change only if trace_hash was not also rewritten",
         "note: checked against the hashed body: determinism, fp_mode",
@@ -227,6 +239,7 @@ fn receipts_are_counted_and_a_renamed_receipt_key_is_refused() {
     let receipts = verify(&g.write("r.mic3", &g.map), &["--json"]);
     let r: serde_json::Value = serde_json::from_slice(&receipts.stdout).expect("JSON");
     assert_eq!(r["collapse_receipts"], 1, "{r}");
+    no_extras_in_text(&g.write("r-text.mic3", &g.map));
     // One changed key byte keeps the Bytes value under an application key.
     let renamed = g.edited("receipt-renamed.mic3", |m| {
         for e in m

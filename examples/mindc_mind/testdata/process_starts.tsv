@@ -284,6 +284,7 @@ scripts/check_gate_wiring_preflight.py	check_ci_pipe_readers	git
 scripts/check_gate_wiring_preflight.py	_red_lines_shown	bash on the red_lines helper of scripts/preflight.sh
 scripts/check_release_gating.py	check_lockfile	git
 scripts/check_release_gating.py	tree_packages	cargo
+scripts/check_claims.py	<module>	the loader of scripts/check_claims_rules.py, a tracked file of this repository, by its path; it starts no process
 scripts/gate_assert.py	<module>	builtins under a local name, for the builtins of each gate that run_script runs; it starts no process
 scripts/gate_assert.py	run_script	compile and exec of a gate script (a tracked file; this rule judges its starts in that file) with assertion counting
 scripts/gate_runner_wiring_lint.py	_run_lint	a Python harness of this repository (its starts follow this rule)
@@ -306,6 +307,15 @@ scripts/test_gate_wiring.py	del_posthooks	git
 scripts/test_gate_wiring.py	overflow_harness	git
 scripts/test_gate_wiring.py	erase_harness	git
 scripts/test_gate_wiring.py	git	git
+scripts/test_identity_exact.py	git	git
+scripts/test_identity_exact.py	rulebook	bash or sh on a script
+scripts/test_identity_exact.py	commit_as	git
+scripts/test_identity_exact.py	scratch_run	bash or sh on a script
+scripts/test_identity_exact.py	case_real_history	bash or sh on a script; git
+scripts/test_release_limits.py	_drop_stub_file	git
+scripts/test_release_limits.py	_shard_run	bash on scripts/pqc_hybrid_ci.sh, with a stub cargo script first on PATH
+scripts/test_release_limits.py	script_cases	a Python harness of this repository (scripts/run_gate.py on a plain file)
+scripts/test_release_limits.py	hash_step_cases	install and bash on the run text of the hash step of the self-host job, in a scratch RUNNER_TEMP
 scripts/test_no_ai_attribution.py	rulebook	bash or sh on a script
 scripts/test_no_ai_attribution.py	git	git
 scripts/test_no_ai_attribution.py	run_gate	bash or sh on a script
@@ -343,6 +353,7 @@ tests/check_claims_gate_tests.py	cost_main	a Python harness of this repository (
 tests/check_claims_gate_tests.py	surface_run_gate	a Python harness of this repository (its starts follow this rule)
 tests/check_claims_gate_tests.py	live_install	a Python harness of this repository (its starts follow this rule)
 tests/check_claims_gate_tests.py	install_case	a Python harness of this repository (its starts follow this rule)
+tests/check_claims_gate_tests.py	phrase_main	scripts/check_claims.py as a Python harness of this repository (its starts follow this rule)
 tests/gate_assert_count_contract_test.py	_gap_kind_rows	getattr of gap_corpus_smoke by the table names that each caller gives, kept to restore them; it starts no process
 tests/gate_assert_count_contract_test.py	_run	a Python harness of this repository (its starts follow this rule)
 tests/gate_assert_count_contract_test.py	case_runner_ignores_a_forged_count	a Python harness of this repository (its starts follow this rule)

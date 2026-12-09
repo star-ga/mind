@@ -42,7 +42,7 @@ level. The `valuetype_from_ann` function returns `None` for sparse tensor
 annotations — the layout is resolved by the execution backend, not the type
 checker.
 
-This mirrors the approach of the MLIR `sparse_tensor` dialect (arXiv:2202.04305),
+This mirrors the approach of the MLIR `sparse_tensor` dialect,
 where layout descriptors are carried through the IR without requiring the front
 end to know the physical memory representation.
 
@@ -60,8 +60,8 @@ the dataflow graph and emit backend hints that select the appropriate sparse
 kernel at the call site.
 
 This type surface is the scaffold for that propagation. Full sparse autodiff
-lowering (CGO 2024, DOI:10.1109/CGO57630.2024.10444787) is deferred to a
-follow-on pass.
+lowering is deferred to a
+follow-on pass. Based on recent research.
 
 ## Shape Dimensions
 

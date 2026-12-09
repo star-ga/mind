@@ -138,7 +138,7 @@ fn e2017_duplicate_key_rejected_via_dup_variant_guard() {
 fn e2018_duplicate_value_rejected() {
     let src = "#[bimap]\nenum E { A = \"X\", B = \"X\" }\n";
     assert!(
-        reject_codes(src).contains(&"E2018".to_string()),
+        reject_codes(src).iter().any(|i| i == "E2018"),
         "expected E2018"
     );
 }
@@ -147,7 +147,7 @@ fn e2018_duplicate_value_rejected() {
 fn e2019_non_total_payload_variant_rejected() {
     let src = "#[bimap]\nenum E { A, B(i64) }\n";
     assert!(
-        reject_codes(src).contains(&"E2019".to_string()),
+        reject_codes(src).iter().any(|i| i == "E2019"),
         "expected E2019"
     );
 }
@@ -156,7 +156,7 @@ fn e2019_non_total_payload_variant_rejected() {
 fn e2019_empty_enum_rejected() {
     let src = "#[bimap]\nenum E {}\n";
     assert!(
-        reject_codes(src).contains(&"E2019".to_string()),
+        reject_codes(src).iter().any(|i| i == "E2019"),
         "expected E2019"
     );
 }
@@ -165,7 +165,7 @@ fn e2019_empty_enum_rejected() {
 fn e2020_non_string_discriminant_rejected() {
     let src = "#[bimap]\nenum E { A = 5, B }\n";
     assert!(
-        reject_codes(src).contains(&"E2020".to_string()),
+        reject_codes(src).iter().any(|i| i == "E2020"),
         "expected E2020"
     );
 }
@@ -177,7 +177,7 @@ fn e2021_generated_name_collision_rejected() {
                enum Currency { AUD, JPY, USD }\n\
                fn currency_to_str(k: i64) -> String { return \"nope\"; }\n";
     assert!(
-        reject_codes(src).contains(&"E2021".to_string()),
+        reject_codes(src).iter().any(|i| i == "E2021"),
         "expected E2021"
     );
 }
@@ -191,7 +191,7 @@ fn escape_collision_is_a_duplicate_value() {
     // decoded `Literal::Str` bytes, not raw source text.
     let src = "#[bimap]\nenum E { A = \"a\tb\", B = \"a\\tb\" }\n";
     assert!(
-        reject_codes(src).contains(&"E2018".to_string()),
+        reject_codes(src).iter().any(|i| i == "E2018"),
         "expected E2018 on decoded-byte collision"
     );
 }
@@ -208,7 +208,7 @@ fn e2022_forged_marker_does_not_suppress_derive() {
                #[__bimap_generated]\n\
                fn currency_count() -> i64 { return 999; }\n";
     assert!(
-        reject_codes(src).contains(&"E2022".to_string()),
+        reject_codes(src).iter().any(|i| i == "E2022"),
         "forged marker must be rejected E2022; got: {:?}",
         reject_codes(src)
     );
@@ -221,7 +221,7 @@ fn e2021_same_snake_base_second_enum_rejected() {
     // (E2021), NOT a silent skip that drops its derive.
     let src = "#[bimap]\nenum E { A, B }\n#[bimap]\nenum e { X, Y, Z }\n";
     assert!(
-        reject_codes(src).contains(&"E2021".to_string()),
+        reject_codes(src).iter().any(|i| i == "E2021"),
         "same-base second enum must be rejected E2021; got: {:?}",
         reject_codes(src)
     );
@@ -393,7 +393,7 @@ fn fmt_does_not_launder_invalid_bimap_table() {
         "fmt dropped the non-string discriminant:\n{out}"
     );
     assert!(
-        reject_codes(&out).contains(&"E2020".to_string()),
+        reject_codes(&out).iter().any(|i| i == "E2020"),
         "fmt laundered an E2020-invalid table into a valid one: {:?}",
         reject_codes(&out)
     );
@@ -481,7 +481,7 @@ fn const_form_generated_fns_are_pub() {
 fn ss_duplicate_key_rejected() {
     let src = "#[bimap]\nconst C = [(\"US\", \"a\"), (\"US\", \"b\")];\n";
     assert!(
-        reject_codes(src).contains(&"E2017".to_string()),
+        reject_codes(src).iter().any(|i| i == "E2017"),
         "string<->string dup key must be E2017; got: {:?}",
         reject_codes(src)
     );
@@ -491,7 +491,7 @@ fn ss_duplicate_key_rejected() {
 fn ss_duplicate_value_rejected() {
     let src = "#[bimap]\nconst C = [(\"US\", \"same\"), (\"GB\", \"same\")];\n";
     assert!(
-        reject_codes(src).contains(&"E2018".to_string()),
+        reject_codes(src).iter().any(|i| i == "E2018"),
         "string<->string dup value must be E2018; got: {:?}",
         reject_codes(src)
     );
@@ -501,7 +501,7 @@ fn ss_duplicate_value_rejected() {
 fn ns_duplicate_key_rejected() {
     let src = "#[bimap]\nconst H = [(404, \"a\"), (404, \"b\")];\n";
     assert!(
-        reject_codes(src).contains(&"E2017".to_string()),
+        reject_codes(src).iter().any(|i| i == "E2017"),
         "number<->string dup key must be E2017; got: {:?}",
         reject_codes(src)
     );
@@ -511,7 +511,7 @@ fn ns_duplicate_key_rejected() {
 fn ns_duplicate_value_rejected() {
     let src = "#[bimap]\nconst H = [(404, \"same\"), (410, \"same\")];\n";
     assert!(
-        reject_codes(src).contains(&"E2018".to_string()),
+        reject_codes(src).iter().any(|i| i == "E2018"),
         "number<->string dup value must be E2018; got: {:?}",
         reject_codes(src)
     );
@@ -523,7 +523,7 @@ fn const_mixed_keys_rejected() {
     // signature — reject E2020, do not silently pick one form.
     let src = "#[bimap]\nconst M = [(\"US\", \"a\"), (200, \"b\")];\n";
     assert!(
-        reject_codes(src).contains(&"E2020".to_string()),
+        reject_codes(src).iter().any(|i| i == "E2020"),
         "mixed-key table must be E2020; got: {:?}",
         reject_codes(src)
     );
@@ -544,7 +544,7 @@ fn const_negative_number_key_rejected() {
 fn const_non_string_value_rejected() {
     let src = "#[bimap]\nconst C = [(\"US\", 5)];\n";
     assert!(
-        reject_codes(src).contains(&"E2020".to_string()),
+        reject_codes(src).iter().any(|i| i == "E2020"),
         "non-string value column must be E2020; got: {:?}",
         reject_codes(src)
     );
@@ -554,7 +554,7 @@ fn const_non_string_value_rejected() {
 fn const_empty_table_rejected() {
     let src = "#[bimap]\nconst C = [];\n";
     assert!(
-        reject_codes(src).contains(&"E2019".to_string()),
+        reject_codes(src).iter().any(|i| i == "E2019"),
         "empty const table must be E2019; got: {:?}",
         reject_codes(src)
     );
@@ -566,7 +566,7 @@ fn const_and_enum_same_base_collides() {
     // `<base>_count`; the second is an E2021 collision, not a silent drop.
     let src = "#[bimap]\nenum Country { US, JP }\n#[bimap]\nconst COUNTRY = [(\"US\", \"a\")];\n";
     assert!(
-        reject_codes(src).contains(&"E2021".to_string()),
+        reject_codes(src).iter().any(|i| i == "E2021"),
         "enum+const same-base must be E2021; got: {:?}",
         reject_codes(src)
     );

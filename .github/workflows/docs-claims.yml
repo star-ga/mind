@@ -117,6 +117,7 @@ jobs:
         # without a new row (verify: python3 scripts/check_release_gating.py).
         run: |
           python3 scripts/run_gate.py scripts/test_no_ai_attribution.py
+          python3 scripts/run_gate.py scripts/test_identity_exact.py
           python3 scripts/run_gate.py scripts/test_smoke_wiring_lint.py --anatomy
 
       - name: JSON is never an evidence-hash preimage (wedge integrity)

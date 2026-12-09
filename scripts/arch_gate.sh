@@ -10,7 +10,17 @@
 #   4. check-rules reports 0 rules, or
 #   5. any rule regresses against origin/main in its rule direction (merge-
 #      procedure interim rule: no rule may get worse than origin/main, while
-#      not demanding absolute floors main has never met).
+#      not demanding absolute floors main has never met),
+#   6. ARCH_BASE_REF is set and is not a proper ancestor of HEAD, or
+#   7. the run is a GitHub Actions run and ARCH_BASE_REF is not set.
+# Base (ARCH_BASE_REF; .github/workflows/ci.yml names it for each event): the
+# main tip that this change lands on, never a later main, never a commit from
+# inside the change. pull_request: HEAD^1, the base parent of the merge commit.
+# push: the tip before the push, so a push of several commits is one unit (for
+# a fast-forward of one pull request: the two trees of its pull request run).
+# workflow_dispatch: HEAD^1, the tip commit only. A base that is not a proper
+# ancestor of HEAD (forced push, new branch, no `before`) fails the job, with
+# no fallback. MIND-CI (mindci.toml) names origin/main.
 # Prints asserted=<rules enforced>.
 set -uo pipefail
 
@@ -85,6 +95,11 @@ n=$(sed -n '/^rules: \([0-9][0-9]*\).*/{s//\1/p;q;}' <<<"$out")
 
 BASE_REF="${ARCH_BASE_REF:-}"
 if [ -z "$BASE_REF" ]; then
+  # On a push to main the default base (origin/main) is HEAD: a pass would assert nothing.
+  if [ -n "${GITHUB_ACTIONS:-}" ]; then
+    echo "::error::ARCH_BASE_REF is not set in CI; the workflow must name the base"
+    exit 1
+  fi
   if git rev-parse --verify "origin/main^{commit}" >/dev/null 2>&1; then
     BASE_REF="origin/main"
   elif git rev-parse --verify "main^{commit}" >/dev/null 2>&1; then
@@ -94,10 +109,19 @@ if [ -z "$BASE_REF" ]; then
     exit 1
   fi
 else
-  git rev-parse --verify "${BASE_REF}^{commit}" >/dev/null 2>&1 || {
-    echo "::error::ARCH_BASE_REF '$BASE_REF' does not resolve to a commit"
+  HEAD_SHA="$(git rev-parse --verify "HEAD^{commit}" 2>/dev/null)" || {
+    echo "::error::HEAD does not resolve to a commit"
     exit 1
   }
+  # A named base is the tree that HEAD landed on. A base equal to HEAD asserts
+  # nothing. A base outside the history of HEAD (forced push) is another line.
+  # A base that is no commit here (new branch: 40 zeros) gets the same refusal.
+  BASE_SHA="$(git rev-parse --verify "${BASE_REF}^{commit}" 2>/dev/null)" || BASE_SHA="no such commit"
+  if [ "$BASE_SHA" = "no such commit" ] || [ "$BASE_SHA" = "$HEAD_SHA" ] || ! git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"; then
+    echo "::error::ARCH_BASE_REF '$BASE_REF' ($BASE_SHA) is not a proper ancestor of HEAD ($HEAD_SHA)"
+    exit 1
+  fi
+  echo "arch-mind base: $BASE_REF = $BASE_SHA, a proper ancestor of HEAD $HEAD_SHA"
 fi
 
 BASE_DIR="$WORK/base"

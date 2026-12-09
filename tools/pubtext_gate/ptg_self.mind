@@ -1,0 +1,304 @@
+// tools/pubtext_gate/ptg_self.mind — the self-test over the planted fixtures.
+//
+// <data>/fixtures/bad holds planted defects, <data>/fixtures/good holds allowed text
+// and near misses. <data>/fixtures/EXPECT.tsv lists one row per planted finding:
+// "file<TAB>line<TAB>rule". The test passes only when the scan of `bad` reports exactly
+// those rows (none missing, none extra), every rule id has at least one row, and the
+// scan of `good` reports nothing. The private-name arm reads fixtures/PRIVATE_TERMS.tsv
+// (a made-up name), not the committed list. The baseline arm scans fixtures/base with
+// fixtures/BASELINE.tsv: one listed line is known and prints nothing; an unlisted line,
+// an edited line, a line listed under another rule and a line listed under another file
+// still print (fixtures/EXPECT_BASE.tsv). A baseline that admits everything fails here.
+// Part of the public-text gate; main.mind is the entry.
+
+import ptg_mem;
+import ptg_data;
+import ptg_scan;
+
+// 1 when the output line [la, la+ln) starts with "file:line:rule:" of the row [rs, re).
+fn ptg_row_is_line(eb: i64, rs: i64, re: i64, la: i64, ln: i64) -> i64 {
+    let t1: i64 = ptg_field_end(eb, rs, re);
+    let t2: i64 = ptg_field_end(eb, t1 + 1, re);
+    let fl: i64 = t1 - rs;
+    let ll: i64 = t2 - t1 - 1;
+    let rl: i64 = re - t2 - 1;
+    if fl + ll + rl + 3 > ln {
+        return 0;
+    }
+    if ptg_range_eq(la, fl, eb + rs, fl) == 0 {
+        return 0;
+    }
+    if ptg_b(la, fl) != 58 {
+        return 0;
+    }
+    if ptg_range_eq(la + fl + 1, ll, eb + t1 + 1, ll) == 0 {
+        return 0;
+    }
+    if ptg_b(la, fl + 1 + ll) != 58 {
+        return 0;
+    }
+    if ptg_range_eq(la + fl + ll + 2, rl, eb + t2 + 1, rl) == 0 {
+        return 0;
+    }
+    if ptg_b(la, fl + ll + rl + 2) != 58 {
+        return 0;
+    }
+    return 1;
+}
+
+// Number of output lines that row `rs` matches.
+fn ptg_row_hits(ctx: i64, eb: i64, rs: i64, re: i64) -> i64 {
+    let o: i64 = ptg_cg(ctx, 13);
+    let on: i64 = ptg_cg(ctx, 14);
+    let mut hits: i64 = 0;
+    let mut ls: i64 = 0;
+    while ls < on {
+        let le: i64 = ptg_find_byte(o, ls, on, 10);
+        hits = hits + ptg_row_is_line(eb, rs, re, o + ls, le - ls);
+        ls = le + 1;
+    }
+    return hits;
+}
+
+// Number of expected rows that no output line matches exactly once; printed.
+fn ptg_missing(ctx: i64, eb: i64, en: i64) -> i64 {
+    let mut bad: i64 = 0;
+    let mut rs: i64 = 0;
+    while rs < en {
+        let re: i64 = ptg_row_end(eb, en, rs);
+        if ptg_row_live(eb, rs, re) == 1 {
+            if ptg_row_hits(ctx, eb, rs, re) != 1 {
+                bad = bad + 1;
+                ptg_out("selftest MISSING ");
+                ptg_out_n(eb + rs, re - rs);
+                ptg_out("\n")
+            }
+        }
+        rs = ptg_row_next(eb, en, rs);
+    }
+    return bad;
+}
+
+// Number of output lines that no expected row matches; printed.
+fn ptg_unexpected(ctx: i64, eb: i64, en: i64) -> i64 {
+    let o: i64 = ptg_cg(ctx, 13);
+    let on: i64 = ptg_cg(ctx, 14);
+    let mut bad: i64 = 0;
+    let mut ls: i64 = 0;
+    while ls < on {
+        let le: i64 = ptg_find_byte(o, ls, on, 10);
+        let mut seen: i64 = 0;
+        let mut rs: i64 = 0;
+        while rs < en {
+            let re: i64 = ptg_row_end(eb, en, rs);
+            if ptg_row_live(eb, rs, re) == 1 {
+                seen = seen + ptg_row_is_line(eb, rs, re, o + ls, le - ls);
+            }
+            rs = ptg_row_next(eb, en, rs);
+        }
+        if seen == 0 {
+            bad = bad + 1;
+            ptg_out("selftest UNEXPECTED ");
+            ptg_out_n(o + ls, le - ls);
+            ptg_out("\n")
+        }
+        ls = le + 1;
+    }
+    return bad;
+}
+
+// Number of rule 5 output lines that do not end in the redaction mark; printed.
+fn ptg_unredacted(ctx: i64) -> i64 {
+    let o: i64 = ptg_cg(ctx, 13);
+    let on: i64 = ptg_cg(ctx, 14);
+    let mut bad: i64 = 0;
+    let mut ls: i64 = 0;
+    while ls < on {
+        let le: i64 = ptg_find_byte(o, ls, on, 10);
+        let mut k: i64 = ls;
+        let mut is5: i64 = 0;
+        while k < le {
+            if ptg_eq(o, k, le, ":R5-private-name:") == 1 {
+                is5 = 1;
+            }
+            k = k + 1;
+        }
+        if is5 == 1 {
+            if ptg_eq(o, le - 10, le, "<redacted>") == 0 {
+                bad = bad + 1;
+                ptg_out("selftest UNREDACTED a rule 5 line shows its match\n")
+            }
+        }
+        ls = le + 1;
+    }
+    return bad;
+}
+
+// 1 when some expected row carries the rule id.
+fn ptg_covers(eb: i64, en: i64, id: String) -> i64 {
+    let mut rs: i64 = 0;
+    while rs < en {
+        let re: i64 = ptg_row_end(eb, en, rs);
+        if ptg_row_live(eb, rs, re) == 1 {
+            let t1: i64 = ptg_field_end(eb, rs, re);
+            let t2: i64 = ptg_field_end(eb, t1 + 1, re);
+            if ptg_range_eq(eb + t2 + 1, re - t2 - 1, id.addr, id.len) == 1 {
+                return 1;
+            }
+        }
+        rs = ptg_row_next(eb, en, rs);
+    }
+    ptg_out("selftest NO_FIXTURE_FOR ");
+    ptg_out(id);
+    ptg_out("\n");
+    return 0;
+}
+
+fn ptg_uncovered(eb: i64, en: i64) -> i64 {
+    let mut m: i64 = 0;
+    m = m + 1 - ptg_covers(eb, en, "R1-url-host");
+    m = m + 1 - ptg_covers(eb, en, "R2-arxiv");
+    m = m + 1 - ptg_covers(eb, en, "R2-doi");
+    m = m + 1 - ptg_covers(eb, en, "R3-et-al");
+    m = m + 1 - ptg_covers(eb, en, "R3-source");
+    m = m + 1 - ptg_covers(eb, en, "R3-by-name");
+    m = m + 1 - ptg_covers(eb, en, "R4-agent-text");
+    m = m + 1 - ptg_covers(eb, en, "R5-private-name");
+    return m;
+}
+
+fn ptg_reset(ctx: i64, root: i64) -> i64 {
+    ptg_cs(ctx, 28, root);
+    ptg_cs(ctx, 29, ptg_cstr_len(root));
+    ptg_cs(ctx, 14, 0);
+    ptg_cs(ctx, 16, 0);
+    ptg_cs(ctx, 17, 0);
+    ptg_cs(ctx, 24, 0);
+    return 0;
+}
+
+// The baseline arm: loads the baseline and its expected rows into slots 10 and 42, scans
+// fixtures/base with the baseline on. Returns 0, or 2 when a fixture file cannot be read.
+fn ptg_base_scan(ctx: i64, data: i64) -> i64 {
+    if ptg_load(ctx, ptg_cat(data, "/fixtures/BASELINE.tsv"), 1048576, 10) != 0 {
+        ptg_err("pubtext_gate: cannot read fixtures/BASELINE.tsv\n");
+        return 2;
+    }
+    if ptg_load(ctx, ptg_cat(data, "/fixtures/EXPECT_BASE.tsv"), 1048576, 42) != 0 {
+        ptg_err("pubtext_gate: cannot read fixtures/EXPECT_BASE.tsv\n");
+        return 2;
+    }
+    ptg_cs(ctx, 23, 1);
+    ptg_reset(ctx, ptg_cat(data, "/fixtures/base"));
+    let rc: i64 = ptg_scan_tree(ctx);
+    ptg_cs(ctx, 23, 0);
+    return rc;
+}
+
+// Run the self-test with the data directory `data`. Returns 0 (pass), 1 (fail) or 2 (usage).
+pub fn ptg_selftest(ctx: i64, data: i64) -> i64 {
+    ptg_cs(ctx, 12, 1);
+    ptg_cs(ctx, 23, 0);
+    ptg_cs(ctx, 7, 0);
+    ptg_cs(ctx, 9, 0);
+    if ptg_load(ctx, ptg_cat(data, "/fixtures/PRIVATE_TERMS.tsv"), 1048576, 6) != 0 {
+        ptg_err("pubtext_gate: cannot read fixtures/PRIVATE_TERMS.tsv\n");
+        return 2;
+    }
+    if ptg_load(ctx, ptg_cat(data, "/fixtures/EXPECT.tsv"), 1048576, 40) != 0 {
+        ptg_err("pubtext_gate: cannot read fixtures/EXPECT.tsv\n");
+        return 2;
+    }
+    let eb: i64 = ptg_cg(ctx, 40);
+    let en: i64 = ptg_cg(ctx, 41);
+    let want: i64 = ptg_rows(eb, en);
+    ptg_reset(ctx, ptg_cat(data, "/fixtures/bad"));
+    let rc: i64 = ptg_scan_tree(ctx);
+    if rc != 0 {
+        return 2;
+    }
+    let bad_files: i64 = ptg_cg(ctx, 24);
+    let found: i64 = ptg_cg(ctx, 16);
+    let missing: i64 = ptg_missing(ctx, eb, en);
+    let extra: i64 = ptg_unexpected(ctx, eb, en);
+    let uncovered: i64 = ptg_uncovered(eb, en);
+    let unredacted: i64 = ptg_unredacted(ctx);
+    ptg_reset(ctx, ptg_cat(data, "/fixtures/good"));
+    let rc2: i64 = ptg_scan_tree(ctx);
+    if rc2 != 0 {
+        return 2;
+    }
+    let good_files: i64 = ptg_cg(ctx, 24);
+    let good_found: i64 = ptg_cg(ctx, 16);
+    if good_found > 0 {
+        ptg_out_n(ptg_cg(ctx, 13), ptg_cg(ctx, 14))
+    }
+    let rc3: i64 = ptg_base_scan(ctx, data);
+    if rc3 != 0 {
+        return 2;
+    }
+    let bb: i64 = ptg_cg(ctx, 42);
+    let bn: i64 = ptg_cg(ctx, 43);
+    let base_want: i64 = ptg_rows(bb, bn);
+    let base_files: i64 = ptg_cg(ctx, 24);
+    let base_found: i64 = ptg_cg(ctx, 16);
+    let base_known: i64 = ptg_cg(ctx, 17);
+    let base_missing: i64 = ptg_missing(ctx, bb, bn);
+    let base_extra: i64 = ptg_unexpected(ctx, bb, bn);
+    ptg_err_num("selftest bad files: ", bad_files);
+    ptg_err_num("selftest bad rows expected: ", want);
+    ptg_err_num("selftest bad findings: ", found);
+    ptg_err_num("selftest missing: ", missing);
+    ptg_err_num("selftest unexpected: ", extra);
+    ptg_err_num("selftest rules without a fixture: ", uncovered);
+    ptg_err_num("selftest unredacted rule 5 lines: ", unredacted);
+    ptg_err_num("selftest good files: ", good_files);
+    ptg_err_num("selftest good findings: ", good_found);
+    ptg_err_num("selftest baseline rows expected: ", base_want);
+    ptg_err_num("selftest baseline findings: ", base_found);
+    ptg_err_num("selftest baseline known: ", base_known);
+    ptg_err_num("selftest baseline missing: ", base_missing);
+    ptg_err_num("selftest baseline unexpected: ", base_extra);
+    if want == 0 {
+        ptg_out("pubtext_gate selftest FAIL: EXPECT.tsv has no rows\n");
+        return 1;
+    }
+    if bad_files == 0 {
+        ptg_out("pubtext_gate selftest FAIL: no bad fixture file in scope\n");
+        return 1;
+    }
+    if good_files == 0 {
+        ptg_out("pubtext_gate selftest FAIL: no good fixture file in scope\n");
+        return 1;
+    }
+    if base_want == 0 {
+        ptg_out("pubtext_gate selftest FAIL: EXPECT_BASE.tsv has no rows\n");
+        return 1;
+    }
+    if base_files == 0 {
+        ptg_out("pubtext_gate selftest FAIL: no baseline fixture file in scope\n");
+        return 1;
+    }
+    if base_known != 1 {
+        ptg_out("pubtext_gate selftest FAIL: the baseline must admit exactly one listed line\n");
+        return 1;
+    }
+    if base_found != base_want + base_known {
+        ptg_out("pubtext_gate selftest FAIL: baseline finding count differs from the rows\n");
+        return 1;
+    }
+    if base_missing + base_extra != 0 {
+        ptg_out("pubtext_gate selftest FAIL: baseline arm prints wrong findings\n");
+        return 1;
+    }
+    if missing + extra + uncovered + unredacted + good_found != 0 {
+        ptg_out("pubtext_gate selftest FAIL\n");
+        return 1;
+    }
+    if found != want {
+        ptg_out("pubtext_gate selftest FAIL: finding count differs from the rows\n");
+        return 1;
+    }
+    ptg_out("pubtext_gate selftest PASS\n");
+    return 0;
+}

@@ -33,8 +33,8 @@
 #
 # Re-bless only on an intentional #[bimap]/phf-v1 lowering change (RFC 0020 §13):
 # run the gate with MIND_BENCH_BLESS=1 and commit the new trace_hash. The
-# artifact is attested but UNSIGNED (Ed25519 signing is RFC 0016 Phase C,
-# pending — `signature: absent` today).
+# artifact is attested but UNSIGNED (signing is opt-in and off by default, and
+# Ed25519 is retired — `signature: absent` today).
 #
 # Re-bless 2026-07-29 (audit #4 / #5i — range-`for` hygiene gate): the `#[bimap]`
 # from_str CONSTRUCTION body is unchanged; the drift is entirely in main()'s

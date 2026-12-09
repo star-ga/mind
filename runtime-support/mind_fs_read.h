@@ -81,7 +81,7 @@ MIND_EXPORT int64_t is_dir_fd(int64_t fd) {
 // std/fs object overrides this fallback; without that object this is the
 // definition that links.
 MIND_EXPORT_WEAK int64_t read_to_string(int64_t path_addr) {
-    int64_t rec = __mind_alloc(24);
+    int64_t rec = mind_alloc_checked(24);
     __mind_store_i64(rec,      0);
     __mind_store_i64(rec + 8,  0);
     __mind_store_i64(rec + 16, 0);

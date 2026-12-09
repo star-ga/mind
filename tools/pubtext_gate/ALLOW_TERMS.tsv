@@ -1,0 +1,19 @@
+# scope<TAB>term<TAB>reason
+# scope source: text that may follow "Source:" (matched as a prefix, case-insensitive,
+#   ending on a word edge). Everything else after "Source:" is a finding (rule 3).
+# scope name: a capitalised name that may follow "by" on a line that says paper or
+#   preprint (whole word, case-insensitive).
+# scope phrase: a plain technical form that starts with a short rule 4 phrase ("local CLI"
+#   alone is refused; these forms are not). Matched as a prefix, case-insensitive, ending on a
+#   word edge.
+# scope integration: a named integration target; counts for source and name.
+source	recent research	the only form that names borrowed ideas
+source	MIND	house reference
+source	STARGA	house reference
+source	`	a code reference such as a source path in this repository
+source	this repository	house reference
+name	STARGA	house name
+name	MIND	house name
+integration	KiCad	named integration target, optional, rights verified before use
+phrase	local cli use	plain technical text about a command line tool
+phrase	local cli tool	plain technical text about a command line tool

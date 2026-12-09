@@ -57,7 +57,7 @@ When using MIND in production (as a dependency in your own applications):
 
 - `cargo deny check` runs on all PRs for license and advisory checks
 - Clippy with `-D warnings` enforces safe Rust patterns
-- No `unsafe` code in core compiler paths
+- Rust `unsafe` in `src/` has 53 non-test keyword sites across 4 files (`src/eval/lower.rs`: 34 in `SmallHeapAlloc`, `src/ffi/mod.rs`: 11, `src/ffi/sys.rs`: 7, `src/eval/mlir_jit.rs`: 1) and 22 test-only sites across 5 files (`src/project/build_input_snapshot.rs`: 9, `src/build/source_snapshot_tests.rs`: 7, `src/project/stdlib.rs`: 3, `src/ffi/sys.rs`: 2, `src/ffi/mod.rs`: 1) — 75 total across 7 files, with 0 in the parser, type-checker, IR, `mic@3`, or evidence verifier
 
 ## Scope
 
@@ -154,7 +154,9 @@ vulnerability reports about:
   `trace_hash` still decode — because reading bytes is not the same as trusting
   them. They are retained as rejection fixtures.
   ML-DSA-65 on its own remains decodable and is **outside** the supported
-  production profile, which requires the exact ML-DSA-87 + SLH-DSA pair. It is
+  production profile, which requires the exact ML-DSA-87 + SLH-DSA pair:
+  `mindc verify --require-signed` and a pinned signer refuse it with exit 1
+  (`verify.outside_signed_profile`), and a plain `verify` still reports it. It is
   not retired by association with Ed25519; unrelated key-agreement and transport
   primitives are untouched by this change.
   Signing is **never enabled by

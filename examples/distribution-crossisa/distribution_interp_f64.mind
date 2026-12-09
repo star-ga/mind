@@ -22,7 +22,7 @@
 // arith.addf with NO fmuladd, NO fastmath, NO reassociation, and fixed source
 // order. There is no contraction knob to get wrong: every substrate rounds the
 // two multiplies and the add the same way. Byte-identical across x86 and aarch64
-// with no flag — that is the MIND wedge on real external code.
+// with no flag — that is the MIND wedge on real external code. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 //
 // HONEST CAVEAT
 // This is the interpolation KERNEL shape, not a full re-port of distribution.cpp's

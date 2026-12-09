@@ -32,8 +32,10 @@ import sys
 import tempfile
 
 _HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE))
+from _selfhost_so import resolve_mindc  # noqa: E402
+
 _DEFAULT_SO = _HERE / "libmindc_mind.so"
-_MINDC = _HERE.parents[1] / "target" / "release" / "mindc"
 _Int64Ptr = ctypes.POINTER(ctypes.c_int64)
 
 
@@ -53,14 +55,14 @@ def read_string_handle(handle: int) -> bytes:
 
 
 def live_oracle(src_text: str):
-    if not _MINDC.exists():
-        return None
+    # The binary CI built ($MINDC_BIN, then $MINDC), else this tree's release build; a missing one exits FAIL.
+    mindc = resolve_mindc()
     with tempfile.TemporaryDirectory() as td:
         srcp = pathlib.Path(td) / "case.mind"
         outp = pathlib.Path(td) / "case.mic3"
         srcp.write_text(src_text)
         r = subprocess.run(
-            [str(_MINDC), "--emit-mic3", str(outp), str(srcp)],
+            [mindc, "--emit-mic3", str(outp), str(srcp)],
             capture_output=True,
         )
         if r.returncode != 0 or not outp.exists():
@@ -120,7 +122,7 @@ def main() -> int:
 
     print("self-host MULTI-LET — recursive emit vs hard-coded + live --emit-mic3")
     print(f"  .so: {so}")
-    print(f"  oracle: {_MINDC} (--emit-mic3)\n")
+    print(f"  oracle: {resolve_mindc()} (--emit-mic3)\n")
 
     failures = 0
     for label, src, golden_hex in CASES:
@@ -130,9 +132,12 @@ def main() -> int:
         live = live_oracle(src)
         stale = live is not None and live != golden
         ok_golden = got == golden
-        ok = ok_golden and not stale
+        # No live oracle is no staleness check: a PASS here would claim `== oracle` unchecked.
+        ok = ok_golden and live is not None and not stale
         failures += not ok
-        if stale:
+        if live is None:
+            tag = "ORACLE UNAVAILABLE (--emit-mic3 failed)"
+        elif stale:
             tag = (f"GOLDEN STALE vs live oracle "
                    f"(golden {len(golden)}B != live {len(live)}B)")
         elif ok_golden:

@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 3870 | **Est. tokens:** ~6,293,908
-**Generated:** 2026-11-27 01:35 UTC
+**Files:** 3994 | **Est. tokens:** ~6,500,361
+**Generated:** 2026-12-09 05:27 UTC
 
 ## Token Budget Guide
 
@@ -22,61 +22,64 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 35 | ~42,434 |
+| `./` | 35 | ~43,812 |
 | `agents/` | 1 | ~436 |
 | `.agents/skills/mindc-development/` | 1 | ~235 |
-| `.arch-mind/` | 2 | ~898 |
+| `.arch-mind/` | 2 | ~937 |
 | `assets/logo/` | 1 | ~453 |
 | `audits/` | 6 | ~607 |
-| `audits/native-direct-2026-10-20/` | 5 | ~1,394 |
+| `audits/native-direct-2026-10-20/` | 5 | ~1,449 |
 | `bench/` | 5 | ~7,576 |
-| `benches/` | 28 | ~88,231 |
+| `benches/` | 28 | ~88,272 |
 | `benches/common/` | 2 | ~3,025 |
 | `benches/e2e/` | 1 | ~3,053 |
 | `bench/fft/` | 8 | ~8,060 |
-| `benchmarks/` | 13 | ~28,163 |
+| `benchmarks/` | 13 | ~28,162 |
 | `benchmarks/autograd_comparison/` | 8 | ~9,411 |
-| `benchmarks/cupy_comparison/` | 6 | ~7,733 |
+| `benchmarks/cupy_comparison/` | 6 | ~7,981 |
 | `benchmarks/determinism/` | 3 | ~4,601 |
 | `benchmarks/inference/` | 4 | ~4,049 |
 | `benchmarks/jax_comparison/` | 5 | ~4,689 |
 | `benchmarks/mojo/` | 8 | ~4,276 |
 | `benchmarks/pytorch_comparison/` | 5 | ~4,880 |
+| `build_support/` | 1 | ~391 |
 | `.cargo/` | 1 | ~130 |
-| `config/` | 2 | ~3,628 |
-| `docs/` | 48 | ~147,978 |
+| `config/` | 2 | ~3,845 |
+| `docs/` | 49 | ~151,756 |
 | `docs/backends/` | 1 | ~1,482 |
-| `docs/benchmarks/` | 3 | ~9,044 |
+| `docs/benchmarks/` | 3 | ~9,085 |
 | `docs/compiler/` | 11 | ~30,424 |
 | `docs/design/` | 5 | ~12,746 |
-| `docs/gates/` | 1 | ~4,181 |
+| `docs/gates/` | 3 | ~5,861 |
 | `docs/mindcraft/` | 3 | ~7,086 |
-| `docs/rfcs/` | 35 | ~175,464 |
+| `docs/rfcs/` | 35 | ~178,761 |
+| `docs/roadmap/` | 1 | ~5,188 |
 | `docs/specs/` | 2 | ~2,205 |
-| `examples/` | 28 | ~50,137 |
+| `examples/` | 28 | ~50,522 |
+| `examples/arithmetic_circuits/` | 2 | ~1,837 |
 | `examples/bimap_currency/` | 3 | ~780 |
 | `examples/bimap_pairs/` | 3 | ~853 |
 | `examples/c/` | 2 | ~400 |
-| `examples/columnar/` | 4 | ~7,585 |
-| `examples/compliance/` | 3 | ~5,289 |
+| `examples/columnar/` | 4 | ~7,626 |
+| `examples/compliance/` | 3 | ~5,481 |
 | `examples/detmath_kat/` | 2 | ~1,981 |
-| `examples/distribution-crossisa/` | 6 | ~6,336 |
+| `examples/distribution-crossisa/` | 6 | ~6,419 |
 | `examples/emit_ir/` | 5 | ~13,648 |
-| `examples/formal_verification/` | 9 | ~4,735 |
-| `examples/grammar_mask/` | 2 | ~4,636 |
+| `examples/formal_verification/` | 10 | ~5,720 |
+| `examples/grammar_mask/` | 2 | ~4,677 |
 | `examples/halbach_q16/` | 2 | ~7,856 |
 | `examples/lexer/` | 6 | ~8,888 |
-| `examples/mindc_mind/` | 366 | ~1,114,107 |
-| `examples/mindc_mind/testdata/` | 8 | ~26,031 |
+| `examples/mindc_mind/` | 378 | ~1,134,925 |
+| `examples/mindc_mind/testdata/` | 12 | ~30,547 |
 | `examples/mindc_mind/testdata/backend_native_bridge/` | 9 | ~1,078 |
 | `examples/mindc_mind/testdata/compiler_parts/` | 2 | ~4,469 |
 | `examples/mindc_mind/testdata/mindfuzz_regress/` | 74 | ~9,283 |
 | `examples/mindc_mind/testdata/mindfuzz_regress_failclosed/` | 14 | ~2,935 |
-| `examples/mindc_mind/testdata/native_alloc_bounded/` | 14 | ~3,315 |
-| `examples/mindc_mind/testdata/native_alloc_bounded/rt/` | 3 | ~7,461 |
-| `examples/mindc_mind/testdata/native_alloc_default/` | 47 | ~6,236 |
+| `examples/mindc_mind/testdata/native_alloc_bounded/` | 19 | ~10,126 |
+| `examples/mindc_mind/testdata/native_alloc_bounded/rt/` | 3 | ~8,113 |
+| `examples/mindc_mind/testdata/native_alloc_default/` | 47 | ~6,324 |
 | `examples/mindc_mind/testdata/native_avx2/` | 124 | ~88,992 |
-| `examples/mindc_mind/testdata/native_canaries/` | 2 | ~1,480 |
+| `examples/mindc_mind/testdata/native_canaries/` | 3 | ~1,666 |
 | `examples/mindc_mind/testdata/native_cf/` | 24 | ~6,169 |
 | `examples/mindc_mind/testdata/native_c_variadic_emit/` | 150 | ~278,450 |
 | `examples/mindc_mind/testdata/native_c_variadic_plan/` | 147 | ~89,227 |
@@ -85,7 +88,7 @@
 | `examples/mindc_mind/testdata/native_lane_values/` | 32 | ~6,430 |
 | `examples/mindc_mind/testdata/native_libc_binding/` | 11 | ~2,804 |
 | `examples/mindc_mind/testdata/native_libc_io/` | 8 | ~15,321 |
-| `examples/mindc_mind/testdata/native_libc_rows/` | 20 | ~7,680 |
+| `examples/mindc_mind/testdata/native_libc_rows/` | 20 | ~11,788 |
 | `examples/mindc_mind/testdata/native_libc_startup/` | 3 | ~1,539 |
 | `examples/mindc_mind/testdata/native_measure/` | 5 | ~1,521 |
 | `examples/mindc_mind/testdata/native_misc/` | 47 | ~6,151 |
@@ -98,8 +101,8 @@
 | `examples/mindc_mind/testdata/native_source_driver/` | 4 | ~3,237 |
 | `examples/mindc_mind/testdata/native_string_handle/` | 16 | ~4,157 |
 | `examples/mindc_mind/testdata/native_trap/` | 6 | ~960 |
-| `examples/mindc_mind/testdata/seed_ledger/` | 2 | ~4,928 |
-| `examples/mindc_mind/testdata/selfhost_loop/` | 2 | ~2,414 |
+| `examples/mindc_mind/testdata/seed_ledger/` | 2 | ~5,121 |
+| `examples/mindc_mind/testdata/selfhost_loop/` | 2 | ~2,488 |
 | `examples/mindc_mind/testdata/selfhost_loop_bounded/` | 1 | ~269 |
 | `examples/mindc_mind/testdata/string_borrowed/` | 1 | ~869 |
 | `examples/mindc_mind/testdata/string_handle_limits/` | 8 | ~385 |
@@ -107,17 +110,17 @@
 | `examples/mind_mirror_v04/testdata/` | 2 | ~3,862 |
 | `examples/native/` | 4 | ~1,445 |
 | `examples/parser/` | 5 | ~17,923 |
-| `examples/quant/` | 1 | ~3,302 |
-| `examples/quant/american_binomial/` | 2 | ~17,234 |
-| `examples/quant/barrier_analytic/` | 2 | ~17,440 |
-| `examples/quant/black_scholes/` | 2 | ~6,320 |
-| `examples/quant/bond_curve/` | 2 | ~18,347 |
-| `examples/quant/crr_binomial/` | 2 | ~4,881 |
-| `examples/quant/greeks_higher_order/` | 2 | ~12,094 |
-| `examples/quant/implied_vol/` | 2 | ~10,987 |
-| `examples/quant/implied_vol_surface/` | 2 | ~17,191 |
-| `examples/quant/monte_carlo_gbm/` | 2 | ~13,954 |
-| `examples/quant/portfolio_risk/` | 2 | ~19,841 |
+| `examples/quant/` | 1 | ~3,343 |
+| `examples/quant/american_binomial/` | 2 | ~17,316 |
+| `examples/quant/barrier_analytic/` | 2 | ~17,481 |
+| `examples/quant/black_scholes/` | 2 | ~6,443 |
+| `examples/quant/bond_curve/` | 2 | ~18,388 |
+| `examples/quant/crr_binomial/` | 2 | ~4,923 |
+| `examples/quant/greeks_higher_order/` | 2 | ~12,176 |
+| `examples/quant/implied_vol/` | 2 | ~11,028 |
+| `examples/quant/implied_vol_surface/` | 2 | ~17,274 |
+| `examples/quant/monte_carlo_gbm/` | 2 | ~13,995 |
+| `examples/quant/portfolio_risk/` | 2 | ~19,924 |
 | `examples/research/` | 2 | ~518 |
 | `examples/typecheck/` | 5 | ~14,553 |
 | `examples/zoo/` | 6 | ~12,518 |
@@ -131,17 +134,18 @@
 | `.github/actions/nonempty-artifact/` | 1 | ~152 |
 | `.github/actions/package-release/` | 1 | ~1,257 |
 | `.github/actions/qemu-user/` | 1 | ~278 |
-| `.github/actions/release-artifact-smoke/` | 1 | ~3,736 |
-| `.github/actions/seed-ledger/` | 1 | ~249 |
+| `.github/actions/release-artifact-smoke/` | 1 | ~3,838 |
+| `.github/actions/seed-ledger/` | 1 | ~252 |
 | `.github/actions/std-evidence-checks/` | 1 | ~779 |
 | `.github/actions/std-example-programs/` | 1 | ~566 |
 | `.github/actions/std-fs-checked/` | 1 | ~1,148 |
+| `.github/actions/verify-toolchain/` | 1 | ~409 |
 | `.github/ISSUE_TEMPLATE/` | 3 | ~440 |
 | `.github/scripts/` | 1 | ~1,297 |
-| `.github/workflows/` | 10 | ~23,560 |
+| `.github/workflows/` | 10 | ~23,647 |
 | `mind/std/cognitive/` | 4 | ~3,529 |
-| `runtime-support/` | 3 | ~25,978 |
-| `scripts/` | 36 | ~170,409 |
+| `runtime-support/` | 6 | ~28,067 |
+| `scripts/` | 42 | ~192,301 |
 | `scripts/mind-vs-rust/` | 3 | ~933 |
 | `scripts/mind-vs-rust/src/` | 1 | ~2,372 |
 | `scripts/sdlc/` | 2 | ~2,845 |
@@ -152,47 +156,51 @@
 | `sdk/ts/mic-map/test/` | 4 | ~7,843 |
 | `sdk/ts/mic-map/test/fixtures/` | 2 | ~96 |
 | `skills/write-mind/` | 1 | ~6,002 |
-| `src/` | 13 | ~65,786 |
-| `src/ast/` | 2 | ~12,334 |
+| `src/` | 14 | ~67,011 |
+| `src/ast/` | 2 | ~12,324 |
 | `src/autodiff/` | 3 | ~6,624 |
 | `src/bin/` | 1 | ~9,878 |
-| `src/bin/mindc/` | 1 | ~3,438 |
-| `src/build/` | 14 | ~57,788 |
+| `src/bin/mindc/` | 4 | ~5,750 |
+| `src/build/` | 14 | ~61,514 |
 | `src/build/cache/` | 3 | ~3,150 |
-| `src/build/native_bridge/` | 10 | ~42,630 |
+| `src/build/native_bridge/` | 10 | ~43,293 |
 | `src/cache/` | 4 | ~3,682 |
 | `src/check/` | 5 | ~13,127 |
-| `src/deps/` | 1 | ~9,388 |
+| `src/deps/` | 2 | ~10,389 |
 | `src/diagnostics/` | 4 | ~17,991 |
 | `src/distributed/` | 6 | ~7,725 |
 | `src/doc/` | 3 | ~11,002 |
-| `src/eval/` | 57 | ~194,792 |
+| `src/eval/` | 57 | ~195,014 |
 | `src/eval/stdlib/` | 2 | ~8,577 |
-| `src/eval/string_equality/` | 12 | ~48,169 |
+| `src/eval/string_equality/` | 12 | ~48,161 |
 | `src/eval/string_equality/facts/` | 1 | ~1,401 |
 | `src/eval/struct_resolver/` | 1 | ~2,555 |
 | `src/exec/` | 3 | ~5,522 |
 | `src/ffi/` | 3 | ~5,541 |
-| `src/fmt/` | 3 | ~27,552 |
+| `src/fmt/` | 3 | ~27,565 |
 | `src/fmt/printer/` | 1 | ~1,912 |
-| `src/intrinsics/` | 1 | ~4,027 |
-| `src/ir/` | 16 | ~109,313 |
+| `src/intrinsics/` | 1 | ~4,055 |
+| `src/ir/` | 16 | ~109,315 |
 | `src/ir/compact/` | 3 | ~15,303 |
-| `src/ir/compact/v2/` | 9 | ~45,363 |
-| `src/ir/compact/v3/` | 15 | ~78,258 |
+| `src/ir/compact/v2/` | 10 | ~42,090 |
+| `src/ir/compact/v2/evidence_tests/` | 2 | ~3,028 |
+| `src/ir/compact/v3/` | 15 | ~78,262 |
+| `src/ir/compact/v3/evidence/` | 1 | ~1,243 |
 | `src/ir/compact/v3/v04/` | 3 | ~13,793 |
 | `src/ir/evidence/` | 1 | ~3,500 |
 | `src/ir/native_c_abi/` | 1 | ~3,811 |
-| `src/ir/native_lane_profile/` | 14 | ~46,223 |
+| `src/ir/native_lane_profile/` | 14 | ~46,569 |
 | `src/lint/` | 2 | ~4,001 |
 | `src/lint/rules/` | 6 | ~10,333 |
-| `src/mlir/` | 10 | ~28,705 |
+| `src/mlir/` | 10 | ~28,750 |
 | `src/ops/` | 3 | ~4,764 |
-| `src/opt/` | 9 | ~55,444 |
+| `src/opt/` | 9 | ~55,439 |
 | `src/package/` | 2 | ~1,877 |
-| `src/parser/` | 9 | ~31,177 |
+| `src/parser/` | 10 | ~32,624 |
 | `src/phf/` | 1 | ~4,955 |
-| `src/project/` | 25 | ~97,973 |
+| `src/project/` | 26 | ~101,852 |
+| `src/project/build_lock/` | 1 | ~1,362 |
+| `src/project/identity/` | 1 | ~1,755 |
 | `src/project/single_file_scope/` | 2 | ~4,104 |
 | `src/project/stdlib/` | 1 | ~4,725 |
 | `src/qualified_enums/` | 2 | ~3,391 |
@@ -200,13 +208,14 @@
 | `src/shapes/` | 2 | ~6,052 |
 | `src/stdlib/` | 2 | ~560 |
 | `src/test/` | 6 | ~26,480 |
-| `src/type_checker/` | 21 | ~71,991 |
+| `src/type_checker/` | 21 | ~71,994 |
 | `src/type_checker/resolve/` | 2 | ~3,526 |
 | `src/type_checker/slice_abi/` | 4 | ~17,202 |
 | `src/types/` | 10 | ~23,602 |
 | `src/workspace/` | 1 | ~4,906 |
-| `std/` | 78 | ~323,396 |
-| `tests/` | 500 | ~1,235,964 |
+| `std/` | 78 | ~323,437 |
+| `tests/` | 520 | ~1,287,281 |
+| `tests/alloc_trap_support/` | 1 | ~371 |
 | `tests/autodiff/` | 2 | ~247 |
 | `tests/backend/` | 2 | ~125 |
 | `tests/common/` | 7 | ~18,102 |
@@ -215,13 +224,13 @@
 | `tests/cross_substrate_identity/` | 2 | ~4,706 |
 | `tests/cross_substrate_identity/array-store-branch/` | 2 | ~974 |
 | `tests/cross_substrate_identity/array-store-loop/` | 2 | ~1,081 |
-| `tests/cross_substrate_identity/bimap-phf/` | 2 | ~1,675 |
+| `tests/cross_substrate_identity/bimap-phf/` | 2 | ~1,679 |
 | `tests/cross_substrate_identity/collatz/` | 2 | ~962 |
 | `tests/cross_substrate_identity/dot-f32-v-4093/` | 2 | ~1,222 |
 | `tests/cross_substrate_identity/dot-i16-4096/` | 2 | ~648 |
 | `tests/cross_substrate_identity/dot-l1-q16/` | 2 | ~363 |
-| `tests/cross_substrate_identity/dot-l2-q16/` | 2 | ~813 |
-| `tests/cross_substrate_identity/galperin-pi/` | 2 | ~1,004 |
+| `tests/cross_substrate_identity/dot-l2-q16/` | 2 | ~815 |
+| `tests/cross_substrate_identity/galperin-pi/` | 2 | ~1,045 |
 | `tests/cross_substrate_identity/gemm-i8-64x64x64/` | 2 | ~707 |
 | `tests/cross_substrate_identity/gemm-i8-mt-64x64x64/` | 2 | ~872 |
 | `tests/cross_substrate_identity/gemm-i8-vnni-64x64x64/` | 2 | ~943 |
@@ -230,10 +239,10 @@
 | `tests/cross_substrate_identity/gemv-i16-256x256/` | 2 | ~594 |
 | `tests/cross_substrate_identity/gemv-q16-256x256/` | 2 | ~519 |
 | `tests/cross_substrate_identity/grammar-mask/` | 2 | ~916 |
-| `tests/cross_substrate_identity/json-canon-kat/` | 2 | ~610 |
-| `tests/cross_substrate_identity/lorenz-q16/` | 2 | ~1,243 |
+| `tests/cross_substrate_identity/json-canon-kat/` | 2 | ~652 |
+| `tests/cross_substrate_identity/lorenz-q16/` | 2 | ~1,284 |
 | `tests/cross_substrate_identity/matmul-f32-v-64x64/` | 2 | ~1,115 |
-| `tests/cross_substrate_identity/q16-arith-chain/` | 2 | ~788 |
+| `tests/cross_substrate_identity/q16-arith-chain/` | 2 | ~829 |
 | `tests/cross_substrate_identity/quant-american-binomial/` | 2 | ~957 |
 | `tests/cross_substrate_identity/quant-barrier-analytic/` | 2 | ~865 |
 | `tests/cross_substrate_identity/quant-black-scholes/` | 2 | ~944 |
@@ -245,11 +254,12 @@
 | `tests/cross_substrate_identity/quant-monte-carlo-gbm/` | 2 | ~1,083 |
 | `tests/cross_substrate_identity/quant-portfolio-risk/` | 2 | ~600 |
 | `tests/cross_substrate_identity/scalar-cast-conv/` | 2 | ~1,644 |
-| `tests/cross_substrate_identity/scalar-cast-conv-narrow/` | 2 | ~1,790 |
+| `tests/cross_substrate_identity/scalar-cast-conv-narrow/` | 2 | ~1,831 |
 | `tests/cross_substrate_identity/scalar-float-f64/` | 2 | ~1,310 |
 | `tests/cross_substrate_identity/struct-handle-roundtrip/` | 2 | ~746 |
 | `tests/cross_substrate_identity/u64-ops/` | 2 | ~1,054 |
-| `tests/fixtures/` | 7 | ~5,820 |
+| `tests/diagnostics_parse/` | 2 | ~4,990 |
+| `tests/fixtures/` | 8 | ~6,802 |
 | `tests/fixtures/evidence/` | 2 | ~181 |
 | `tests/fixtures/f64_abi_negative/` | 3 | ~192 |
 | `tests/fixtures/native_lane/` | 1 | ~15,287 |
@@ -257,7 +267,7 @@
 | `tests/fixtures/native_lane_gpu/` | 12 | ~11,218 |
 | `tests/fixtures/native_lane_refusals/` | 63 | ~1,967 |
 | `tests/fixtures/native_lane_std/` | 22 | ~7,252 |
-| `tests/fixtures/native_lane_string_rows/` | 7 | ~34,863 |
+| `tests/fixtures/native_lane_string_rows/` | 8 | ~41,144 |
 | `tests/fixtures/nerve_numerics/` | 11 | ~968 |
 | `tests/fixtures/selfhost_policy/` | 13 | ~315 |
 | `tests/fixtures/selfhost_policy/reject/` | 58 | ~616 |
@@ -267,13 +277,14 @@
 | `tests/fs_checked_listing/` | 13 | ~14,043 |
 | `tests/https_loopback/` | 22 | ~24,750 |
 | `tests/ir_verification/` | 2 | ~108 |
-| `tests/lang_conformance/` | 3 | ~14,616 |
+| `tests/lang_conformance/` | 3 | ~14,496 |
 | `tests/lang_conformance/control/` | 38 | ~971 |
-| `tests/lang_conformance/expressions/` | 67 | ~1,386 |
+| `tests/lang_conformance/expressions/` | 68 | ~1,531 |
 | `tests/lang_conformance/items/` | 49 | ~785 |
 | `tests/lang_conformance/lexical/` | 79 | ~1,258 |
 | `tests/lang_conformance/types/` | 63 | ~1,392 |
 | `tests/lexical/` | 3 | ~191 |
+| `tests/mindc_build_path_confinement/` | 1 | ~2,193 |
 | `tests/mindc_build_phase_a/` | 1 | ~1,173 |
 | `tests/mindcraft/` | 1 | ~408 |
 | `tests/mindcraft/check/` | 4 | ~48 |
@@ -287,12 +298,14 @@
 | `tests/mindfuzz_corpus_floor/` | 1 | ~855 |
 | `tests/mindfuzz_cross_substrate/known_environmental/` | 2 | ~556 |
 | `tests/mindfuzz_cross_substrate/reproducers/` | 2 | ~375 |
-| `tests/mindfuzz_cross_substrate/staged/` | 15 | ~2,832 |
+| `tests/mindfuzz_cross_substrate/staged/` | 15 | ~2,802 |
 | `tests/native_alloc_std_drivers/` | 1 | ~315 |
 | `tests/native_bridge_support/` | 2 | ~2,987 |
 | `tests/native_canaries/` | 25 | ~2,151 |
+| `tests/native_lane_bridge_controls/` | 1 | ~907 |
 | `tests/native_lane_extern_support/` | 1 | ~7,775 |
 | `tests/runtime/` | 2 | ~135 |
+| `tests/runtime_growth_buffer_run/` | 1 | ~1,563 |
 | `tests/selfhost_gaps/` | 163 | ~10,627 |
 | `tests/selfhost_gaps/never_wrong/` | 18 | ~338 |
 | `tests/sha256_lifetime/` | 8 | ~11,467 |
@@ -304,16 +317,27 @@
 | `tests/std_evidence_load/` | 2 | ~1,905 |
 | `tests/std_evidence_wrappers/` | 2 | ~3,421 |
 | `tests/std_process_wait/` | 5 | ~7,294 |
-| `tests/support/` | 16 | ~45,962 |
+| `tests/std_surface_vec_zeroed/` | 4 | ~7,271 |
+| `tests/support/` | 19 | ~48,016 |
 | `tests/type_checker/` | 2 | ~140 |
+| `tests/verify_byte_sweep/` | 2 | ~3,715 |
+| `tests/verify_canonical_bytes/` | 1 | ~567 |
 | `tests/x509/` | 4 | ~4,407 |
 | `tests/x509/testdata/` | 86 | ~13,454 |
 | `tests/x509/testdata/adv/` | 26 | ~5,523 |
 | `tests/xsi_quant/` | 3 | ~11,922 |
 | `tools/` | 5 | ~30,162 |
-| `tools/mindfuzz/` | 7 | ~16,763 |
-| `tools/mindfuzz/seeds/` | 6 | ~1,330 |
+| `tools/mindfuzz/` | 7 | ~16,775 |
+| `tools/mindfuzz/seeds/` | 6 | ~1,326 |
 | `tools/mindfuzz/violations/` | 1 | ~0 |
+| `tools/pubtext_gate/` | 17 | ~20,445 |
+| `tools/pubtext_gate/fixtures/` | 4 | ~569 |
+| `tools/pubtext_gate/fixtures/bad/` | 3 | ~194 |
+| `tools/pubtext_gate/fixtures/bad/docs/` | 3 | ~397 |
+| `tools/pubtext_gate/fixtures/bad/docs/sub/deep/` | 1 | ~15 |
+| `tools/pubtext_gate/fixtures/base/docs/` | 1 | ~65 |
+| `tools/pubtext_gate/fixtures/good/` | 1 | ~281 |
+| `tools/pubtext_gate/fixtures/good/docs/` | 2 | ~368 |
 | `tools/pytorch_bridge/` | 6 | ~4,673 |
 | `tools/pytorch_bridge/tests/` | 2 | ~1,244 |
 | `tools/seed_ledger/` | 6 | ~7,118 |
@@ -333,8 +357,8 @@
 - `.bench-baseline-2026-10-28-e2e.txt` (~1220 tok, large) — === End-to-end floor (T2 warm/cold + T2-native), recorded 2026-10-28 ===
 - `.bench-pre-pratt.txt` (~32 tok, tiny) — === captured pre-Pratt baseline (Phase 10.5 in main) ===
 - `bounties.md` (~888 tok, large) — MIND Bounty Board
-- `build.rs` (~1738 tok, huge) — Copyright 2025 STARGA Inc.
-- `Cargo.toml` (~4208 tok, huge) — [package]
+- `build.rs` (~2469 tok, huge) — Copyright 2025 STARGA Inc.
+- `Cargo.toml` (~4213 tok, huge) — [package]
 - `clippy.toml` (~25 tok, tiny)
 - `CODE_OF_CONDUCT.md` (~29 tok, tiny) — Code of Conduct
 - `COMPLETE_FILE_STRUCTURE.md` (~26 tok, tiny) — Repository Structure (Snapshot)
@@ -347,15 +371,15 @@
 - `incompatible` (~0 tok, tiny)
 - `LICENSE` (~2573 tok, huge) —                                  Apache License
 - `LICENSE-COMMERCIAL` (~399 tok, medium) — COMMERCIAL LICENSE NOTICE – MIND (Enterprise & SaaS)
-- `mindci.toml` (~245 tok, medium) — [pipeline]
+- `mindci.toml` (~255 tok, medium) — [pipeline]
 - `Mind.toml` (~108 tok, small) — [package]
 - `plugin.json` (~62 tok, small) — Keys: name, description, version, skills, agents
-- `README.md` (~7826 tok, huge) — MIND — Machine Intelligence Native Design
-- `RELEASING.md` (~171 tok, small) — Release checklist (as of v0.2.1)
+- `README.md` (~7850 tok, huge) — MIND — Machine Intelligence Native Design
+- `RELEASING.md` (~183 tok, small) — Release checklist (as of v0.2.1)
 - `rustfmt.toml` (~23 tok, tiny) — max_width = 100
-- `SECURITY.md` (~1903 tok, huge) — Security Policy
+- `SECURITY.md` (~2458 tok, huge) — Security Policy
 - `.sembleignore` (~72 tok, small) — # semble code-search ignore list
-- `STATUS.md` (~4457 tok, huge) — MIND Compiler Status
+- `STATUS.md` (~4498 tok, huge) — MIND Compiler Status
 - `test_real_compile_time.py` (~265 tok, medium) — Quick test of real MIND compilation time using Python bindings."""
 ### `agents/`
 
@@ -365,7 +389,7 @@
 - `SKILL.md` (~235 tok, medium) — MIND Compiler (mindc) Development
 ### `.arch-mind/`
 
-- `rules.mind` (~811 tok, large) — mind (language compiler / runtime root) architectural-governance rules
+- `rules.mind` (~850 tok, large) — mind (language compiler / runtime root) architectural-governance rules
 - `scan.json` (~87 tok, small) — Keys: _fixture, acyclicity_q16, depth_q16, equality_q16, evidence_chain_density
 ### `assets/logo/`
 
@@ -380,11 +404,11 @@
 - `arch-mind-v0.4.4.json` (~88 tok, small) — Keys: _fixture, acyclicity_q16, depth_q16, equality_q16, evidence_chain_density
 ### `audits/native-direct-2026-10-20/`
 
-- `const_no_semicolon.mind` (~90 tok, small) — A const declared without a trailing `;` is refused by the native emitter
-- `duplicate_const.mind` (~47 tok, tiny) — A duplicate const declaration refuses every read of it on the native route.
-- `extern_swallow.mind` (~74 tok, small) — An `extern "C" fn` declaration placed before `main` makes the native emitter
-- `loop_copy.mind` (~99 tok, small) — Loop-carried plain copy: the native emitter (examples/mindc_mind/main.mind,
-- `README.md` (~1084 tok, large) — Native backend, direct route: findings (2026-10-20)
+- `const_no_semicolon.mind` (~117 tok, small) — Historical 2026-10-20 repro: const without trailing `;` (exits 0 on v0.10.4+)
+- `duplicate_const.mind` (~73 tok, small) — Historical 2026-10-20 repro: duplicate const declaration refusal on native route
+- `extern_swallow.mind` (~123 tok, small) — Historical 2026-10-20 repro: bare `extern "C" fn` before `main` (refused rc 3 on v0.10.4+)
+- `loop_copy.mind` (~123 tok, small) — Historical 2026-10-20 repro: loop-carried plain copy (exits 7 on v0.10.4+)
+- `README.md` (~1013 tok, large) — Historical 2026-10-20 native-direct findings (miscompiles resolved in v0.10.4)
 ### `bench/`
 
 - `beat_clang_igemm_driver.c` (~494 tok, medium)
@@ -422,7 +446,7 @@
 - `paired.rs` (~3053 tok, huge) — Same-run paired A/B of two `mindc` binaries: the end-to-end gate's measurement.
 ### `benches/`
 
-- `fft_q16.rs` (~5359 tok, huge) — Copyright 2025-2026 STARGA Inc.
+- `fft_q16.rs` (~5400 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `mindcraft_fmt.rs` (~1079 tok, large) — File readers
 - `operations.rs` (~1200 tok, large) — Element-wise operations
 - `parser_throughput.rs` (~916 tok, large) — Copyright 2025 STARGA Inc.
@@ -455,11 +479,11 @@
 - `criterion_ci_sweep.txt` (~4095 tok, huge) — CRITERION CI-EQUIVALENT SWEEP — recorded output
 ### `benchmarks/cupy_comparison/`
 
-- `leg1_determinism.py` (~2586 tok, huge)
+- `leg1_determinism.py` (~2628 tok, huge)
 - `leg1_determinism_results.json` (~1451 tok, large) — Keys: leg, host, mind, cupy
 - `leg2_perf.py` (~1510 tok, huge)
-- `leg2_perf_results.json` (~473 tok, medium) — Keys: leg, host, config, mind, status
-- `README.md` (~1619 tok, huge) — CuPy Comparison Benchmark
+- `leg2_perf_results.json` (~514 tok, large) — Keys: leg, host, config, mind, status
+- `README.md` (~1784 tok, huge) — CuPy Comparison Benchmark
 - `requirements.txt` (~94 tok, small) — # Leg 1 (determinism) + Leg 2 (perf) foil dependencies.
 ### `benchmarks/determinism/`
 
@@ -507,7 +531,7 @@
 - `requirements.txt` (~4 tok, tiny) — torch>=2.13.0
 ### `benchmarks/`
 
-- `README.md` (~1168 tok, large) — MIND Performance Benchmarks
+- `README.md` (~1167 tok, large) — MIND Performance Benchmarks
 - `resnet.md` (~74 tok, small) — ResNet Benchmarks (Preliminary)
 - `run_all_benchmarks.sh` (~824 tok, large) — Master script to run all MIND patent benchmarks
 - `RUN_GUIDE.md` (~1563 tok, huge) — MIND Patent Benchmarks - Environment Guide
@@ -519,24 +543,27 @@
 - `RESULTS-beat-clang-igemm-2026-08-21.md` (~841 tok, large) — MIND vs clang -O3 — int8 GEMM head-to-head (2026-08-21)
 - `RESULTS-int8-2026-06-08.md` (~693 tok, large) — MIND int8 VNNI GEMM — single-core vs OpenBLAS f32 (2026-06-08)
 - `turboquant.mind` (~4469 tok, huge) — bench/turboquant.mind — KV-cache quantization pipeline in pure MIND.
+### `build_support/`
+
+- `vid_source.rs` (~391 tok, medium) — Copyright 2026 STARGA Inc.
 ### `.cargo/`
 
 - `config.toml` (~130 tok, small) — [registries]
 ### `config/`
 
-- `capabilities.toml` (~2656 tok, huge) — [ir]
+- `capabilities.toml` (~2873 tok, huge) — [ir]
 - `token_pricing.toml` (~972 tok, large) — [pricing]
 ### `docs/`
 
 - `architecture.md` (~965 tok, large) — Architecture
-- `ARRAY_SEMANTICS.md` (~8545 tok, huge) — MIND array semantics — normative architecture record
+- `ARRAY_SEMANTICS.md` (~8565 tok, huge) — MIND array semantics — normative architecture record
 - `autodiff.md` (~595 tok, large) — Static autodiff (public)
 ### `docs/backends/`
 
 - `cerebras-stencil.md` (~1482 tok, large) — `mind.cerebras.stencil_tile` — Op Surface and Lowering Contract
 ### `docs/`
 
-- `benchmarking.md` (~4285 tok, huge) — Benchmarking methodology — tiers and comparable metrics
+- `benchmarking.md` (~4327 tok, huge) — Benchmarking methodology — tiers and comparable metrics
 ### `docs/benchmarks/`
 
 - `compiler_performance.md` (~4363 tok, huge) — MIND Compiler Performance Benchmarks
@@ -546,11 +573,11 @@
 ### `docs/benchmarks/`
 
 - `mojo_comparison.md` (~2505 tok, huge) — MIND vs Mojo: Compilation Performance Comparison
-- `RESULTS-mind-vs-rust-2026-06-09.md` (~2176 tok, huge) — MIND vs Rust — integer-GEMM, apples-to-apples (2026-06-09)
+- `RESULTS-mind-vs-rust-2026-06-09.md` (~2217 tok, huge) — MIND vs Rust — integer-GEMM, apples-to-apples (2026-06-09)
 ### `docs/`
 
 - `byte-store-migration.md` (~3357 tok, huge) — Byte-Store Migration — closing `#306`
-- `cli.md` (~1310 tok, large) — MIND CLI Reference
+- `cli.md` (~1447 tok, large) — MIND CLI Reference
 ### `docs/compiler/`
 
 - `NATIVE_C_ABI_CONTRACT.md` (~1832 tok, huge) — Source-derived native C ABI declaration contract
@@ -573,25 +600,28 @@
 - `v0.3.md` (~110 tok, small) — MIND Design v0.3 (Draft)
 ### `docs/`
 
-- `determinism.md` (~4871 tok, huge) — The Determinism Contract
+- `determinism.md` (~5174 tok, huge) — The Determinism Contract
 - `ENGINE_CONSUMER_LIST.md` (~9563 tok, huge) — Engine consumer list — the evidence pack for every hand-written semantics engine
-- `errors.md` (~5262 tok, huge) — MIND Core Error Model
+- `errors.md` (~6153 tok, huge) — MIND Core Error Model
 - `ffi-runtime.md` (~529 tok, large) — FFI & Runtime Integration
 ### `docs/gates/`
 
-- `exec-semantics-tiers.md` (~4181 tok, huge) — Executable-semantics tier gate — doctrine and measurement history
+- `exec-semantics-tiers.md` (~4286 tok, huge) — Executable-semantics tier gate — doctrine and measurement history
+- `harness-ceiling-history.md` (~439 tok, medium) — Harness ceiling history, rows 247 -> 260
+- `preflight-rationale.md` (~1136 tok, large) — Preflight rationale
 ### `docs/`
 
 - `gpu.md` (~387 tok, medium) — GPU backend profile
-- `independence-audit-plan-20260925.md` (~4759 tok, huge) — Independence audit and plan — 2026-09-25
-- `INDEPENDENCE_ROADMAP.md` (~23200 tok, huge) — MIND Rust-Independence Roadmap
+- `identity_coverage.toml` (~2127 tok, huge) — [[module]]
+- `independence-audit-plan-20260925.md` (~4804 tok, huge) — Independence audit and plan — 2026-09-25
+- `INDEPENDENCE_ROADMAP.md` (~23241 tok, huge) — MIND Rust-Independence Roadmap
 - `install.md` (~2940 tok, huge) — Installing mindc
 - `ir.md` (~451 tok, medium) — MIND IR core
 - `ir-mlir.md` (~480 tok, medium) — IR & MLIR Integration
-- `ir-stability.md` (~1946 tok, huge) — IR stability contract
+- `ir-stability.md` (~1964 tok, huge) — IR stability contract
 - `lang-conformance-cd-status.md` (~2325 tok, huge) — Language conformance status: the pure-MIND check driver
 - `lang-conformance.md` (~5197 tok, huge) — Language conformance corpus
-- `lang-conformance-status.md` (~5618 tok, huge) — Language conformance status
+- `lang-conformance-status.md` (~5379 tok, huge) — Language conformance status
 - `MHS_ROADMAP.md` (~2657 tok, huge) — MHS / Governed Device I/O Roadmap — SUPERSEDED
 - `mic3-v04-draft.md` (~1928 tok, huge) — MIC3 `0x04` core codec — implementation draft
 - `migration-roadmap.md` (~1896 tok, huge) — MIND Migration Roadmap — Any Language → Pure Executing MIND
@@ -603,18 +633,18 @@
 ### `docs/`
 
 - `mlir-lowering.md` (~286 tok, medium) — MLIR lowering pipeline (public)
-- `native-closure-lane.md` (~3627 tok, huge) — Candidate native closure and namespace admission
+- `native-closure-lane.md` (~3739 tok, huge) — Candidate native closure and namespace admission
 - `ops.md` (~604 tok, large) — Core v1 operator coverage
-- `optimization-frontier.md` (~11775 tok, huge) — MIND Optimization Frontier
+- `optimization-frontier.md` (~11836 tok, huge) — MIND Optimization Frontier
 - `performance.md` (~880 tok, large) — Performance Guide
 - `README.md` (~199 tok, small) — MIND Documentation
-- `reap-pruning.md` (~901 tok, large) — REAP Expert Pruning
+- `reap-pruning.md` (~892 tok, large) — REAP Expert Pruning
 - `release-evidence-anchor.md` (~1279 tok, large) — Evidence anchor of a native release ELF
 - `RESEARCH_ECOSYSTEM_OFFLINE_HYPOTHESES_20261029.md` (~318 tok, medium) — Compiler research consumer of an offline hypothesis service
 ### `docs/rfcs/`
 
 - `0000-template.md` (~627 tok, large) — RFC 0000: [Title]
-- `0001-bitnet-native-support.md` (~3254 tok, huge) — RFC 0001: Native BitNet Support — `tri` and `q16_16` Types
+- `0001-bitnet-native-support.md` (~3310 tok, huge) — RFC 0001: Native BitNet Support — `tri` and `q16_16` Types
 - `0002-pub-fn-c-exports.md` (~2084 tok, huge) — RFC 0002: `pub fn` → C ABI Symbol Export
 - `0003-cdylib-aot-emit.md` (~3195 tok, huge) — RFC 0003: cdylib AOT emit + symbol versioning
 - `0004-evidence-token-types.md` (~1912 tok, huge) — RFC 0004: Compile-Time Evidence Token Types
@@ -629,36 +659,41 @@
 - `0010-memory-safety-and-c-abi.md` (~8319 tok, huge) — RFC 0010: Memory Safety Model + C ABI in Pure MIND
 - `0011-async-and-structured-concurrency.md` (~6670 tok, huge) — RFC 0011: Async + Structured Concurrency Model
 - `0012-tensor-native-syntax.md` (~12947 tok, huge) — RFC 0012: Tensor-Native Surface Syntax — the Differentiation Layer
-- `0013-cli-agent-harness-stack.md` (~6776 tok, huge) — RFC 0013: CLI Agent Harness Stack
-- `0014-per-substrate-mlir-lowering-contracts.md` (~5605 tok, huge) — RFC 0014: Per-Substrate MLIR Lowering Pipeline Contracts
-- `0015-cross-substrate-bit-identity.md` (~5971 tok, huge) — RFC 0015: Cross-Substrate Bit-Identity Proof Obligation
-- `0016-evidence-chain-emission.md` (~6998 tok, huge) — RFC 0016: Compile-Time Evidence-Chain Emission
-- `0017-mindc-verify.md` (~5379 tok, huge) — RFC 0017: `mindc verify` — Artifact Verification Surface
+- `0013-cli-agent-harness-stack.md` (~6817 tok, huge) — RFC 0013: CLI Agent Harness Stack
+- `0014-per-substrate-mlir-lowering-contracts.md` (~5595 tok, huge) — RFC 0014: Per-Substrate MLIR Lowering Pipeline Contracts
+- `0015-cross-substrate-bit-identity.md` (~6000 tok, huge) — RFC 0015: Cross-Substrate Bit-Identity Proof Obligation
+- `0016-evidence-chain-emission.md` (~7665 tok, huge) — RFC 0016: Compile-Time Evidence-Chain Emission
+- `0017-mindc-verify.md` (~6633 tok, huge) — RFC 0017: `mindc verify` — Artifact Verification Surface
 - `0018-bare-metal-substrate.md` (~3799 tok, huge) — RFC 0018: Bare-Metal Substrate Lowering Tier
-- `0019-deterministic-agent-substrate.md` (~4131 tok, huge) — RFC 0019: Deterministic Agent Substrate
+- `0019-deterministic-agent-substrate.md` (~4158 tok, huge) — RFC 0019: Deterministic Agent Substrate
 - `0020-mind-bench-reproducibility-harness.md` (~5774 tok, huge) — RFC 0020: mind-bench Public Reproducibility Harness
-- `0021-canonical-ir-unification.md` (~4997 tok, huge) — RFC 0021: Canonical IR Unification — one IR, provenance as a versioned epilogue
-- `0022-deterministic-io-substrate.md` (~2120 tok, huge) — RFC 0022: Deterministic I/O Substrate — fastest async I/O with bit-identical replay
-- `0024-loop-collapse.md` (~7579 tok, huge) — RFC 0024: Loop Collapse — prove-or-fail closed-form replacement of counted loops (`#[collapse]`)
+- `0021-canonical-ir-unification.md` (~5129 tok, huge) — RFC 0021: Canonical IR Unification — one IR, provenance as a versioned epilogue
+- `0022-deterministic-io-substrate.md` (~2162 tok, huge) — RFC 0022: Deterministic I/O Substrate — fastest async I/O with bit-identical replay
+- `0024-loop-collapse.md` (~7958 tok, huge) — RFC 0024: Loop Collapse — prove-or-fail closed-form replacement of counted loops (`#[collapse]`)
 - `0025-mind-intent-contracts.md` (~3605 tok, huge) — RFC 0025: MIND Intent — Intent Contracts (goal + constraints → verifiable Contract IR)
 - `0027-governed-physical-device-plane.md` (~2790 tok, huge) — RFC 0027: Governed Physical-Device Plane — evidence-bound actuation (`device_receipts`)
-- `0028-deterministic-field-calculus.md` (~10288 tok, huge) — RFC 0028: Deterministic Field Calculus
-- `DRAFT-deterministic-format-frontend.md` (~10522 tok, huge) — RFC DRAFT: Deterministic Multi-Format Ingest Front-End (JSON / TOON / CSV / TSV / NDJSON / TOML)
-- `DRAFT-deterministic-json-frontend.md` (~5177 tok, huge) — RFC DRAFT: Deterministic Streaming SIMD JSON Structural Front-End
-- `DRAFT-governed-device-io-mhs.md` (~5629 tok, huge) — Draft RFC: Governed Device I/O and MHS Compatibility — SUPERSEDED
+- `0028-deterministic-field-calculus.md` (~10332 tok, huge) — RFC 0028: Deterministic Field Calculus
+- `DRAFT-deterministic-format-frontend.md` (~10868 tok, huge) — RFC DRAFT: Deterministic Multi-Format Ingest Front-End (JSON / TOON / CSV / TSV / NDJSON / TOML)
+- `DRAFT-deterministic-json-frontend.md` (~5384 tok, huge) — RFC DRAFT: Deterministic Streaming SIMD JSON Structural Front-End
+- `DRAFT-governed-device-io-mhs.md` (~5712 tok, huge) — Draft RFC: Governed Device I/O and MHS Compatibility — SUPERSEDED
 - `odc-language-primitives.md` (~418 tok, medium) — RFC: Observer-Dependent Cognition — Language Primitives
 - `README.md` (~31 tok, tiny) — RFCs
 ### `docs/`
 
-- `RI_DEPENDENCY_MATRIX.md` (~7291 tok, huge) — Rust-Independence (RI) Dependency Matrix
-- `runs-burndown-roadmap.md` (~3203 tok, huge) — MIND RUNS Burndown Roadmap
+- `RI_DEPENDENCY_MATRIX.md` (~7336 tok, huge) — Rust-Independence (RI) Dependency Matrix
+### `docs/roadmap/`
+
+- `2026-12-01-compact-layout.md` (~5188 tok, huge) — Roadmap entries of 2026-12-01: layout, numbers and checked claims
+### `docs/`
+
+- `runs-burndown-roadmap.md` (~3299 tok, huge) — MIND RUNS Burndown Roadmap
 - `runtime-open-errors.md` (~831 tok, large) — Runtime file-open errors
-- `security.md` (~1619 tok, huge) — Security Guide
+- `security.md` (~1660 tok, huge) — Security Guide
 - `seed-lineage-ordering-validation.md` (~729 tok, large) — Seed lineage before advancement execution
 - `self-host-trace-hash-port.md` (~1406 tok, large) — #17 — Self-compute the native PT_NOTE (pure-MIND trace-hash port)
 - `sha256-memory-contract.md` (~1808 tok, huge) — SHA-256 memory and failure contract
 - `shapes.md` (~478 tok, medium) — Tensor shape semantics
-- `sparse-tensor-types.md` (~740 tok, large) — Sparse Tensor Types
+- `sparse-tensor-types.md` (~730 tok, large) — Sparse Tensor Types
 ### `docs/specs/`
 
 - `README.md` (~23 tok, tiny) — Specifications
@@ -667,13 +702,19 @@
 
 - `std-procgroup.md` (~1788 tok, huge) — `std.procgroup`: run many child processes and wait for all of them
 - `type-system.md` (~1836 tok, huge) — Type System
-- `VERIFICATION_APPARATUS.md` (~7783 tok, huge) — Self-Host Port Verification Apparatus & SOTA Roadmap
-- `versioning.md` (~1018 tok, large) — MIND Core Stability & Versioning
+- `VERIFICATION_APPARATUS.md` (~7824 tok, huge) — Self-Host Port Verification Apparatus & SOTA Roadmap
+- `versioning.md` (~1034 tok, large) — MIND Core Stability & Versioning
 - `version-matrix.md` (~783 tok, large) — MIND Ecosystem — Version Matrix
 - `whitepaper.md` (~2834 tok, huge) — MIND: The Native Language for Intelligent Systems
 ### `examples/`
 
-- `anthropobrot.mind` (~3257 tok, huge) — Anthropobrot: depth-selected orbit-density multisets of the Fatou-Julia iteral.
+- `anthropobrot.mind` (~3299 tok, huge) — Anthropobrot: depth-selected orbit-density multisets of the Fatou-Julia iteral.
+### `examples/arithmetic_circuits/`
+
+- `permanent_2x2.mind` (~1365 tok, large) — STARGA Pure MIND: small arithmetic-circuit DAG for 2x2 permanent.
+- `README.md` (~472 tok, medium) — Finite arithmetic circuits — Pure MIND example
+### `examples/`
+
 - `autodiff_demo.mind` (~1715 tok, huge) — Autodiff Demonstration
 ### `examples/bimap_currency/`
 
@@ -692,21 +733,21 @@
 ### `examples/`
 
 - `cnn_classifier.mind` (~1060 tok, large) — CNN Classifier Example
-- `collatz.mind` (~495 tok, medium) — Deterministic integer Collatz (3n+1) iterator — the integer sibling of the
+- `collatz.mind` (~536 tok, large) — Deterministic integer Collatz (3n+1) iterator — the integer sibling of the
 ### `examples/columnar/`
 
 - `structural_scan_json.mind` (~1703 tok, huge) — examples/columnar/structural_scan_json.mind
 - `structural_scan_test.py` (~1541 tok, huge) — Runnable verification for examples/columnar/structural_scan_json.mind.
-- `tiled_fold.mind` (~1784 tok, huge) — examples/columnar/tiled_fold.mind
+- `tiled_fold.mind` (~1825 tok, huge) — examples/columnar/tiled_fold.mind
 - `tiled_fold_test.py` (~2557 tok, huge) — Runnable verification for examples/columnar/tiled_fold.mind.
 ### `examples/compliance/`
 
 - `auditable_model.mind` (~1932 tok, huge) — auditable_model.mind -- Compliance-Ready MLP with Provenance Metadata
-- `audit_report.mind` (~2284 tok, huge) — audit_report.mind -- Compliance Artifact Generation
-- `README.md` (~1073 tok, large) — Compliance Example
+- `audit_report.mind` (~2430 tok, huge) — audit_report.mind -- Compliance Artifact Generation
+- `README.md` (~1119 tok, large) — Compliance Example
 ### `examples/`
 
-- `cos_dottie.mind` (~781 tok, large) — Cosine-map iteration toward the Dottie fixed point (x* ≈ 0.7390851332151607),
+- `cos_dottie.mind` (~822 tok, large) — Cosine-map iteration toward the Dottie fixed point (x* ≈ 0.7390851332151607),
 ### `examples/detmath_kat/`
 
 - `main.mind` (~1961 tok, huge) — examples/detmath_kat — value-oracle known-answer tests for std.detmath.
@@ -717,8 +758,8 @@
 - `data1.txt` (~212 tok, medium) — 45.96
 - `data2.txt` (~223 tok, medium) — 107.50
 - `distribution.cpp` (~1217 tok, large)
-- `distribution_interp_f64.mind` (~1231 tok, large) — Deterministic IEEE-754 float64 piecewise-LINEAR density interpolation kernel,
-- `README.md` (~1175 tok, large) — Cross-ISA determinism: a piecewise-linear density kernel
+- `distribution_interp_f64.mind` (~1273 tok, large) — Deterministic IEEE-754 float64 piecewise-LINEAR density interpolation kernel,
+- `README.md` (~1216 tok, large) — Cross-ISA determinism: a piecewise-linear density kernel
 ### `examples/`
 
 - `dottie_collapse.mind` (~1144 tok, large) — Salov loop-collapse — Q16.16 fixed-point ITERATION collapse (Slice S3).
@@ -742,16 +783,17 @@
 - `implication_truth_table.mind` (~293 tok, medium) — Finite propositional truth-table check over two Boolean variables; a teaching example.
 - `mobius_finite.mind` (~499 tok, medium) — Pure MIND Mobius mu(n) on integers 1..10000 and finite Mertens sums.
 - `prime_counting.mind` (~485 tok, medium) — Pure MIND exact prime counts and the next prime in a FINITE range.
-- `README.md` (~857 tok, large) — Bounded formal-mathematics examples
-- `run_all.sh` (~618 tok, large) — Builds and runs the seven bounded examples of this directory with the native
+- `README.md` (~963 tok, large) — Bounded formal-mathematics examples
+- `run_all.sh` (~622 tok, large) — Builds and runs the eight bounded examples of this directory with the native
+- `willans_wilson.mind` (~875 tok, large) — Public MIND educational example: exact bounded Willans n-th prime.
 ### `examples/`
 
-- `galperin_pi.mind` (~1486 tok, large) — Galperin's billiard-π: count elastic collisions of two balls + a wall to
-- `gauss_collapse.mind` (~672 tok, large) — Salov loop-collapse — closed-form affine sums (Slice S1).
+- `galperin_pi.mind` (~1528 tok, huge) — Galperin's billiard-π: count elastic collisions of two balls + a wall to
+- `gauss_collapse.mind` (~713 tok, large) — Salov loop-collapse — closed-form affine sums (Slice S1).
 - `geometric_collapse.mind` (~807 tok, large) — Salov loop-collapse — geometric powering closed forms (Slice S2).
 ### `examples/grammar_mask/`
 
-- `main.mind` (~4577 tok, huge) — examples/grammar_mask/main.mind — structured / grammar-constrained decoding,
+- `main.mind` (~4618 tok, huge) — examples/grammar_mask/main.mind — structured / grammar-constrained decoding,
 - `Mind.toml` (~59 tok, small) — [package]
 ### `examples/halbach_q16/`
 
@@ -777,9 +819,9 @@
 ### `examples/`
 
 - `lorenz_f64.mind` (~230 tok, medium) — Deterministic IEEE-754 float64 Lorenz-attractor integrator (forward Euler).
-- `lorenz_q16.mind` (~1091 tok, large) — Deterministic Q16.16 fixed-point Lorenz-attractor integrator (forward Euler).
-- `mandelbrot.mind` (~1019 tok, large) — Deterministic IEEE-754 float64 Mandelbrot escape-count renderer.
-- `mandelbrot_strict.mind` (~982 tok, large) — Strict-f64 Mandelbrot escape-count checksum — a determinism-wedge demo.
+- `lorenz_q16.mind` (~1132 tok, large) — Deterministic Q16.16 fixed-point Lorenz-attractor integrator (forward Euler).
+- `mandelbrot.mind` (~1060 tok, large) — Deterministic IEEE-754 float64 Mandelbrot escape-count renderer.
+- `mandelbrot_strict.mind` (~1023 tok, large) — Strict-f64 Mandelbrot escape-count checksum — a determinism-wedge demo.
 ### `examples/mindc_mind/`
 
 - `backend_native_bridge_smoke.py` (~4013 tok, huge) — RI-D slice 1 gate (task #110): `mindc build --backend native` is a byte-faithful
@@ -793,13 +835,13 @@
 - `check_rules.mind` (~2380 tok, huge) — ===========================================================================
 - `closure_netverify.py` (~1442 tok, large) — # Canonical independent net-verify harness for CLOSURES / FN-VALUES / UNRESOLVED
 - `collect_field_strings_smoke.py` (~1215 tok, large)
-- `cutover_coverage_measure.py` (~3255 tok, huge)
+- `cutover_coverage_measure.py` (~3286 tok, huge)
 - `_diagnostic_project.py` (~376 tok, medium) — Owned CLI projects for diagnostic smoke fixtures."""
 - `div_shift_cmp_edge_smoke.py` (~2126 tok, huge)
 - `enum_netverify.py` (~1977 tok, huge) — # Canonical independent net-verify harness for C-LIKE ENUMS in the native-ELF backend.
 - `_exec_retry.py` (~1169 tok, large) — Retry of a busy exec (ETXTBSY) for a smoke that writes a program file and runs
 - `EXPECTED.md` (~773 tok, large) — Phase 6.5 Stage 5 — Expected IR Text (APEX)
-- `fast_keystone.sh` (~3913 tok, huge) — fast_keystone.sh — fast LOCAL front-end keystone gate for the pure-MIND self-host
+- `fast_keystone.sh` (~3916 tok, huge) — fast_keystone.sh — fast LOCAL front-end keystone gate for the pure-MIND self-host
 - `field_store_netverify.py` (~1433 tok, large) — # Canonical independent value harness for struct field STORES (`p.x = v`) in the
 - `FIXED_POINT_REPORT.md` (~1770 tok, huge) — Phase 6.5 — Bootstrap Fixed-Point Report
 - `fixed_point_smoke.py` (~3337 tok, huge)
@@ -810,11 +852,16 @@
 - `general_float_netverify.py` (~2020 tok, huge) — general_float_netverify.py — GENERAL-path f64 value battery (B0 gate lift).
 - `.gitignore` (~5 tok, tiny) — __pycache__/
 - `h2b_exclusion_controls_check.py` (~4235 tok, huge) — H2b exclusion positive controls.
-- `h2b_fmt_identity_check.py` (~3936 tok, huge) — H2b layout-only format identity: --emit-ir and --emit-mic3 byte-identity.
+- `h2b_fmt_identity_check.py` (~4609 tok, huge) — H2b layout-only format identity: --emit-ir and --emit-mic3 byte-identity.
 - `intrinsic_id_table_lint.py` (~1760 tok, huge) — Native intrinsic id table contract for main.mind (pure text analysis).
-- `lang_conformance_cd_gate.py` (~8669 tok, huge) — Language conformance gate, check-driver column: the measured verdict of the pure-MIND check driver.
-- `lang_conformance_gate.py` (~11962 tok, huge) — Language conformance gate: the measured language status of this compiler.
-- `lockstep_lint.py` (~4258 tok, huge) — lockstep_lint.py -- native-ELF walker lockstep linter for the pure-MIND self-host compiler.
+- `_lang_conformance_aux.py` (~2949 tok, huge) — Planted stand-ins and the two longest case groups of the self-test of lang_conformance_gate.py (the ratchet cases and
+- `lang_conformance_cd_gate.py` (~3809 tok, huge) — Language conformance gate, check-driver column: the measured verdict of the pure-MIND check driver.
+- `_lang_conformance_cd_selftest.py` (~5201 tok, huge) — The self-test of lang_conformance_cd_gate.py (`--self-test`): the stand-in drivers, the planted corpora and the cases
+- `_lang_conformance_corpus.py` (~1157 tok, large) — The corpus side of the language conformance gate: the constants, the loaders of ROWS.tsv and KNOWN_GAPS.tsv and the
+- `lang_conformance_gate.py` (~1684 tok, huge) — Language conformance gate: the measured language status of this compiler.
+- `_lang_conformance_judge.py` (~3235 tok, huge) — The measuring and judging side of the language conformance gate: the git ratchet, the three stages of a row, the
+- `_lang_conformance_selftest.py` (~4366 tok, huge) — The self-test of lang_conformance_gate.py (`--self-test`): the planted corpora, stand-in compilers and the cases that
+- `lockstep_lint.py` (~5144 tok, huge) — lockstep_lint.py -- native-ELF walker lockstep linter for the pure-MIND self-host compiler.
 - `match_struct_smoke.py` (~1350 tok, large)
 - `method_callee_smoke.py` (~1390 tok, large)
 - `method_calls_smoke.py` (~1334 tok, large)
@@ -824,12 +871,13 @@
 - `mindfuzz_self_host.py` (~11993 tok, huge)
 - `_mindfuzz_twin_emit.py` (~4717 tok, huge) — Twin-emitter half of the self-host differential fuzzer.
 - `mod_operator_smoke.py` (~2894 tok, huge)
-- `multi_let_smoke.py` (~1539 tok, huge)
+- `multi_let_smoke.py` (~1619 tok, huge)
 - `native_cabi_driver.mind` (~308 tok, medium) — Author: STARGA Inc. Diagnostic stdin wrapper; no C imports or lane admission.
 - `native_cabi_registry.md` (~1708 tok, huge) — Typed native C ABI registry (candidate metadata slice)
 - `native_cabi_registry_smoke.py` (~1987 tok, huge) — Author: STARGA Inc. Diagnostic host orchestration for the MIND MCABI001 registry.
-- `native_canary_gate.py` (~6061 tok, huge) — Native canary gate: the cross-substrate canaries built by the pure-MIND native backend.
-- `_native_canary_selftest.py` (~4336 tok, huge) — Planted self-test of native_canary_gate.py, imported by its --self-test; not a gate by itself.
+- `native_canary_gate.py` (~4727 tok, huge) — Native canary gate: the cross-substrate canaries built by the pure-MIND native backend.
+- `_native_canary_selftest.py` (~4780 tok, huge) — Planted self-test of native_canary_gate.py, imported by its --self-test; not a gate by itself.
+- `_native_canary_table.py` (~1923 tok, huge) — The table side of the native canary gate: the constants, the loader of NATIVE_CANARIES.tsv, the fixture inventory, the
 - `native_c_call_emit_check.py` (~3683 tok, huge) — Fixed scalar call emission: frozen metadata refusals and real ABI execution.
 - `native_c_call_emit_driver.mind` (~618 tok, large) — Copyright 2026 STARGA Inc.
 - `native_c_call_emit.mind` (~1514 tok, huge) — Copyright 2026 STARGA Inc.
@@ -875,7 +923,7 @@
 - `native_fixed_scope_manifest.mind` (~4926 tok, huge) — Copyright 2026 STARGA Inc.
 - `native_io_parity.md` (~1400 tok, large) — Four-argument native I/O parity
 - `native_lane_op_differential_smoke.py` (~7769 tok, huge) — Seeded three-path differential for the admitted native-lane scalar operators.
-- `native_lane_value_shapes_smoke.py` (~14771 tok, huge) — native-lane-v1 value shapes: the bridge path, a marked compiler, and MLIR.
+- `native_lane_value_shapes_smoke.py` (~12793 tok, huge) — native-lane-v1 value shapes: the bridge path, a marked compiler, and MLIR.
 - `native_libc_abi_rows.tsv` (~644 tok, large) — # selfhost column: the native self-host route verdict, the seed's own. accept = 
 - `native_libc_binding_check.py` (~7867 tok, huge) — Source-bound libc declaration diagnostics; no call/production authority."""
 - `native_libc_binding_contracts.tsv` (~853 tok, large) — id	name	result	params	library_keys	actions	roles	version	kind	fixed_prefix	noret
@@ -912,10 +960,13 @@
 - `native_stream_io.md` (~2162 tok, huge) — Source-lowered stream I/O candidate
 - `native_stream_io_mutation_observations.json` (~2000 tok, huge) — Keys: candidate_main_sha256, recipe_sha256, results, limitations
 - `native_stream_io_mutations.json` (~459 tok, medium)
-- `nb_alloc_select.mind` (~3425 tok, huge) — Copyright 2026 STARGA Inc.
+- `nb_alloc_ret0.mind` (~1308 tok, large) — Copyright 2026 STARGA Inc.
+- `nb_alloc_ret0_rows.mind` (~4486 tok, huge) — Copyright 2026 STARGA Inc.
+- `nb_alloc_select.mind` (~3978 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_arr_fold.mind` (~1181 tok, large) — Copyright 2026 STARGA Inc.
 - `nb_ast.mind` (~2689 tok, huge) — Copyright 2026 STARGA Inc.
-- `nb_branch_memo.mind` (~3097 tok, huge) — Copyright 2026 STARGA Inc.
+- `nb_attr_mark.mind` (~2692 tok, huge) — Copyright 2026 STARGA Inc.
+- `nb_branch_memo.mind` (~3105 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_cpu_features.mind` (~1788 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_emit_core.mind` (~3065 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_exit_carry.mind` (~696 tok, large) — Copyright 2026 STARGA Inc.
@@ -937,15 +988,15 @@
 - `nb_group_walk.mind` (~2510 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_intern_names2.mind` (~1569 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_intern_names.mind` (~2059 tok, huge) — Copyright 2026 STARGA Inc.
-- `nb_lane_keys.mind` (~2754 tok, huge) — Copyright 2026 STARGA Inc.
+- `nb_lane_keys.mind` (~2795 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_lane_report.mind` (~2446 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_lane_rules.mind` (~684 tok, large) — Copyright 2026 STARGA Inc.
 - `nb_lane_scan.mind` (~3280 tok, huge) — Copyright 2026 STARGA Inc.
-- `nb_lane_str2.mind` (~3898 tok, huge) — Copyright 2026 STARGA Inc.
-- `nb_lane_str.mind` (~2861 tok, huge) — Copyright 2026 STARGA Inc.
+- `nb_lane_str2.mind` (~4666 tok, huge) — Copyright 2026 STARGA Inc.
+- `nb_lane_str.mind` (~3500 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_lastdef.mind` (~2516 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_lex_scan.mind` (~1989 tok, huge) — Copyright 2026 STARGA Inc.
-- `nb_lower_loop.mind` (~934 tok, large) — Copyright 2026 STARGA Inc.
+- `nb_lower_loop.mind` (~1129 tok, large) — Copyright 2026 STARGA Inc.
 - `nb_measure.mind` (~2774 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_narrow_rebind.mind` (~3320 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_opt_level.mind` (~681 tok, large) — Copyright 2026 STARGA Inc.
@@ -978,11 +1029,11 @@
 - `option_netverify.py` (~2340 tok, huge) — # Canonical independent net-verify harness for SINGLE-PAYLOAD ENUMS (the
 - `oracle_parity_lint.py` (~4516 tok, huge)
 - `param_types_smoke.py` (~1273 tok, large)
-- `PARTS.md` (~6464 tok, huge) — Compiler part files
+- `PARTS.md` (~7209 tok, huge) — Compiler part files
 - `_process_starts.py` (~9904 tok, huge) — The start rule of the harness, the static half of the one stdin start helper (start_child in _selfhost_sources.py).
 - `_ref_add.note` (~16 tok, tiny) — 5de995a99c75ea86bf680d8369bf903c8ced86c144b92eeae4664078225b98e1
 - `_ref_if_ret.note` (~16 tok, tiny) — 37fdad11eeb3d8763df53419f13dd9031ada3df2308374e1b62ee547685c74ce
-- `_ref_main.note` (~16 tok, tiny) — 9b0cb46e1365e85979120f49caf6fdf5cadcd29a8a7a29f8859e94cc4024e2cc
+- `_ref_main.note` (~16 tok, tiny) — b1eb4a4715679b0a3d082cc391c3de61f1e6eedf8b2b10bfb027f923bea1d12e
 - `ref_netverify.py` (~1493 tok, large) — # Canonical independent net-verify harness for i64 references in the native-ELF backend.
 - `_ref_recursion.note` (~16 tok, tiny) — a7fc331ef6d24dd69ff9c0aa2720e3dbfe1d7f472ef3872ba0d22f9b2fa53f20
 - `_ref_struct_field.note` (~16 tok, tiny) — d73ada9d0a64d7fe0b2e8f2ec58bbe469a0a9a94ec493b2ac45b6933e6e03162
@@ -990,7 +1041,7 @@
 - `rh_f64_aggregate_canary_smoke.py` (~1622 tok, huge) — RH f64-aggregate surface canary (RH_REQUIRED_F64_AGGREGATE_SURFACE).
 - `ri_d1_frozen_profile_gate.py` (~4909 tok, huge) — RI-D1 readiness gate (task #313): prove `mindc build --backend native` is READY to be
 - `self_host_alias_controls_smoke.py` (~1478 tok, large) — Focused native alias-environment controls.
-- `_selfhost_alloc_rows.py` (~5636 tok, huge) — Rows of the allocator-class smoke (self_host_native_alloc_bounded_smoke.py): the default-profile
+- `_selfhost_alloc_rows.py` (~6450 tok, huge) — Rows of the allocator-class smoke (self_host_native_alloc_bounded_smoke.py): the default-profile programs that have no
 - `self_host_andor_precedence_smoke.py` (~1709 tok, huge) — Front-end PARITY battery for `&&` / `||` precedence + short-circuit.
 - `self_host_andor_smoke.py` (~2161 tok, huge) — Permanent battery for the self-host `&&` / `||` short-circuit operators.
 - `self_host_arena_growth_smoke.py` (~1413 tok, large)
@@ -1003,37 +1054,37 @@
 - `self_host_bounded_profile_smoke.py` (~7768 tok, huge) — Bounded native memory profile gate: the compiler seed AND its programs load
 - `self_host_carry_cap_smoke.py` (~1226 tok, large) — Cap-guard smoke for the self-host loop-carry / loop-frame scratch tables.
 - `self_host_cast_mic3_smoke.py` (~4759 tok, huge)
-- `self_host_check_driver_smoke.py` (~2935 tok, huge)
+- `self_host_check_driver_smoke.py` (~3401 tok, huge)
 - `self_host_continue_smoke.py` (~4707 tok, huge) — Regression gate for #308 (closes #286's break/continue fixtures): the pure-MIND
-- `selfhost_driver.mind` (~7395 tok, huge) — ===========================================================================
+- `selfhost_driver.mind` (~7274 tok, huge) — ===========================================================================
 - `self_host_dtype_tag_smoke.py` (~780 tok, large) — RI-B1 per-SSA dtype-tag gate (parser <-> nb_fp_* encoder connecting construct).
 - `self_host_else_if_smoke.py` (~1735 tok, huge)
 - `self_host_failclosed_smoke.py` (~9999 tok, huge) — self_host_failclosed_smoke.py — the fail-closed boundary of the pure-MIND
 - `self_host_float_lit_exact_smoke.py` (~1368 tok, large) — CPU-as-oracle smoke for the C1 float-literal exactness guard.
 - `self_host_for_smoke.py` (~11141 tok, huge) — Permanent battery for the self-host range-`for` loop.
-- `_selfhost_identity.py` (~9099 tok, huge) — Two-compiler identity of the native-lane smokes (`--identity-vs`), its partitions and their self-tests,
-- `_selfhost_identity_selftest.py` (~2926 tok, huge) — Self-tests of the identity partition rules (`--identity-vs`): the merged partition and the allocator
+- `_selfhost_identity.py` (~9759 tok, huge) — Two-compiler identity of the native-lane smokes (`--identity-vs`), its partitions and their self-tests,
+- `_selfhost_identity_selftest.py` (~3697 tok, huge) — Self-tests of the identity partition rules (`--identity-vs`): the merged partition and the allocator
 - `self_host_if_region_carry_smoke.py` (~5284 tok, huge) — Native-ELF smoke: i64 loop-carry through BRANCHED regions (Sub-step C).
 - `self_host_ifret_chain_mic3_smoke.py` (~1749 tok, huge)
 - `self_host_letpath_failclose_smoke.py` (~2243 tok, huge) — Self-host LET-PATH fail-closed smoke — pins the S1-collapse fail-open wall.
 - `self_host_lockstep_smoke.py` (~2260 tok, huge) — SUB-STEP A lockstep smoke: the loop-carry frame COUNT and the loop-carry EMIT are
 - `_selfhost_loop_reseed.py` (~4296 tok, huge) — Seed-provenance support for the LOOP harness: the legacy Rust-seeded
 - `self_host_loop_smoke.md` (~2809 tok, huge) — Self-host LOOP gate contract
-- `self_host_loop_smoke.py` (~9669 tok, huge) — Self-host LOOP reproduction and advancement gate.
+- `self_host_loop_smoke.py` (~9672 tok, huge) — Self-host LOOP reproduction and advancement gate.
 - `self_host_matchscalar_mic3_smoke.py` (~1744 tok, huge)
 - `self_host_match_smoke.py` (~1912 tok, huge)
 - `self_host_mic3_float_valueif_smoke.py` (~1822 tok, huge)
 - `self_host_mlir_smoke.py` (~1954 tok, huge)
 - `self_host_narrow_let_mic3_smoke.py` (~1631 tok, huge)
 - `self_host_narrow_param_smoke.py` (~12063 tok, huge) — Native-ELF smoke for narrow-width (i8/i16/i32) function PARAMETERS carried by a loop.
-- `self_host_native_alloc_bounded_smoke.py` (~9548 tok, huge) — Bounded-profile allocator gate (W11c): grow-on-demand arena, C-runtime
+- `self_host_native_alloc_bounded_smoke.py` (~9648 tok, huge) — Bounded-profile allocator gate (W11c): grow-on-demand arena, C-runtime
 - `self_host_native_autowrap_smoke.py` (~2461 tok, huge) — Roadmap C2 declared-width AUTO-WRAP driver — narrow-int (i8/i16/i32) `let` and
 - `self_host_native_avx2_dot_f32_smoke.py` (~1682 tok, huge) — RI-B2-S13 (#108) — native-ELF PACKED-f32 SIMD via 256-bit AVX2 (VEX/YMM) STRICT-FP DOT.
 - `self_host_native_blas_dot_i16_smoke.py` (~2899 tok, huge)
 - `self_host_native_blas_dot_q16_smoke.py` (~1793 tok, huge)
 - `self_host_native_cast_conv_smoke.py` (~1392 tok, large) — RI-B2 scalar-cast-conv rung (#108) — native-ELF int<->float `as`-cast chain.
 - `self_host_native_cf_smoke.py` (~8299 tok, huge) — Native stage1: general control flow (HOME lowering) — three-way behavioural gate.
-- `self_host_native_diag_smoke.py` (~7870 tok, huge) — RI-D1a gate (task #313): `mindc build --backend=native` must FAIL-CLOSED with an
+- `self_host_native_diag_smoke.py` (~7872 tok, huge) — RI-D1a gate (task #313): `mindc build --backend=native` must FAIL-CLOSED with an
 - `self_host_native_div_trap_smoke.py` (~10002 tok, huge)
 - `self_host_native_dot_f32_smoke.py` (~1455 tok, large) — RI-B2-S8 STEP C (#108) — native-ELF scalar STRICT-FP f32 DOT-PRODUCT.
 - `self_host_native_dot_l1_q16_smoke.py` (~1207 tok, large) — RI-B2 L1-Q16 rung (#108) — native-ELF Q16.16 L1 distance.
@@ -1079,7 +1130,7 @@
 - `self_host_native_simd_dot_q16_smoke.py` (~1506 tok, huge) — RI-B2-S10 (#108) — native-ELF PACKED-SIMD Q16.16 DOT-PRODUCT, byte-identity rung.
 - `self_host_native_string_escape_smoke.py` (~3318 tok, huge) — Source-bound native/MLIR string values and bounded decoder diagnostics.
 - `self_host_native_string_smoke.py` (~7073 tok, huge)
-- `self_host_native_sys_smoke.py` (~4900 tok, huge) — Linux x86-64 filesystem parity: current-source stage1 versus Rust/MLIR.
+- `self_host_native_sys_smoke.py` (~4961 tok, huge) — Linux x86-64 filesystem parity: current-source stage1 versus Rust/MLIR.
 - `self_host_native_tensor_batchsum_smoke.py` (~2391 tok, huge) — C4-T6 — native-ELF 3-D BATCHED SUM (i64), zero MLIR/LLVM. The FIRST N-D
 - `self_host_native_tensor_bcastadd_smoke.py` (~1720 tok, huge) — C4-T5 — native-ELF tensor ROW-VECTOR BROADCAST ADD (i64), zero MLIR/LLVM.
 - `self_host_native_tensor_colsum_smoke.py` (~2114 tok, huge) — C4-T5 — native-ELF tensor COLUMN REDUCTION (i64), zero MLIR/LLVM.
@@ -1105,9 +1156,9 @@
 - `selfhost_source_bundle_check.py` (~4228 tok, huge) — Captured compiler-source regression gate. Bootstrap orchestration only.
 - `selfhost_source_bundle.md` (~1570 tok, huge) — Captured compiler source bundles
 - `self_host_source_note_smoke.py` (~3307 tok, huge) — Native MIND regression for PT_NOTE tagging with trailing string rodata.
-- `_selfhost_sources.py` (~10775 tok, huge) — Immutable source views for internal compiler bootstrap orchestration.
+- `_selfhost_sources.py` (~10798 tok, huge) — Immutable source views for internal compiler bootstrap orchestration.
 - `self_host_standalone_driver_smoke.py` (~3328 tok, huge)
-- `_selfhost_string_rows.py` (~12355 tok, huge) — Runner of the string-rule acceptance rows (tests/fixtures/native_lane_string_rows, README.md there):
+- `_selfhost_string_rows.py` (~12372 tok, huge) — Runner of the string-rule acceptance rows (tests/fixtures/native_lane_string_rows, README.md there):
 - `self_host_struct_return_smoke.py` (~4142 tok, huge) — self_host_struct_return_smoke.py — regression lock for STRUCT-BY-VALUE
 - `self_host_tc_classify_error_code_smoke.py` (~2486 tok, huge) — CPU-as-oracle smoke for the pure-MIND classify_error_code router.
 - `self_host_tc_class_mismatch_smoke.py` (~1167 tok, large) — CPU-as-oracle smoke for the pure-MIND E2015 int<->float class-mismatch rule.
@@ -1132,7 +1183,7 @@
 - `sha256_hash_smoke.py` (~1290 tok, large) — # Copyright 2025 STARGA Inc.
 - `_shadow_scope_lang.py` (~3624 tok, huge) — Mini-language of the nested-binding scoping smoke (self_host_native_shadow_scope_smoke.py).
 - `smoke_wiring_lint.py` (~9182 tok, huge) — smoke_wiring_lint.py — machine-checked contract for WHERE each
-- `SMOKE_WIRING.tsv` (~7877 tok, huge) — # SMOKE_WIRING.tsv — the CHECKED contract for where each examples/mindc_mind smo
+- `SMOKE_WIRING.tsv` (~8381 tok, huge) — # SMOKE_WIRING.tsv — the CHECKED contract for where each examples/mindc_mind smo
 - `source_note_driver.mind` (~349 tok, medium) — Diagnostic entry point, composed with the real compiler and stdlib by the
 - `stdlib_manifest_lint.py` (~9497 tok, huge) — stdlib_manifest_lint.py — machine-checked contract for WHICH std/*.mind
 - `_stdlib_manifest.py` (~2226 tok, huge) — Shared reader for the committed std/*.mind manifest.
@@ -1140,9 +1191,10 @@
 - `string_borrowed_check.py` (~2794 tok, huge) — Source-bound borrowed String gate. MIND body and C shim are separate legs."""
 - `string_escape_driver.mind` (~531 tok, large)
 - `struct_fields_smoke.py` (~1076 tok, large)
-- `struct_lit_smoke.py` (~2240 tok, huge)
+- `struct_lit_smoke.py` (~2264 tok, huge)
 - `tc_differential_fuzz.py` (~13353 tok, huge) — tcdiff — differential fuzzer for the self-host source-position tc-rule ports.
 - `tc_std_surface_table.mind` (~4017 tok, huge) — Copyright 2026 STARGA Inc.
+- `tc_types.mind` (~946 tok, large) — Copyright 2026 STARGA Inc.
 ### `examples/mindc_mind/testdata/backend_native_bridge/`
 
 - `add.elf` (binary, 492 bytes)
@@ -1163,7 +1215,7 @@
 - `dtk_plan_parity_smoke.py` (~2452 tok, huge)
 - `h2b_exclusion_pins.json` (~2404 tok, huge) — Keys: comment, entries
 - `h2b_fmt_identity_files.txt` (~237 tok, medium) — examples/mindc_mind/native_fixed_scope_manifest.mind
-- `lane_keys.txt` (~156 tok, small) — 16 lane.source.string
+- `lane_keys.txt` (~163 tok, small) — 16 lane.source.string
 ### `examples/mindc_mind/testdata/mindfuzz_regress/`
 
 - `alias_break.mind` (~364 tok, medium) — Regression fixture: loop-carried ALIAS-BREAK (src/eval/lower.rs While arm).
@@ -1264,19 +1316,29 @@
 - `alloc_nonpos.mind` (~327 tok, medium) — alloc/realloc/free parity with the C runtime (runtime-support/mind_intrinsics.c):
 - `big_increasing.mind` (~159 tok, small) — A 300..319 MB scratch buffer allocated, touched at its last word and freed,
 - `bin_fit_search.mind` (~338 tok, medium) — A free block that fits must be found even when it is not the head of its
+### `examples/mindc_mind/testdata/`
+
+- `native_alloc_bounded_cases.tsv` (~197 tok, small) — # Bounded-profile cases of self_host_native_alloc_bounded_smoke.py: name, exit s
+### `examples/mindc_mind/testdata/native_alloc_bounded/`
+
 - `dup_struct_name.mind` (~186 tok, small) — Two struct declarations with the same name (W11c). The emitter visits the
 - `grow8.mind` (~173 tok, small) — Naive append (verifier repro, W11c round 2): one buffer grown by 8 bytes per
 - `grow_big.mind` (~283 tok, medium) — measured-report's synthesize-path footprint: 256+512+4+6+8 MiB = 786 MiB of
 - `interleaved_growth.mind` (~306 tok, medium) — Two buffers grown alternately by __mind_realloc, 8 and 16 bytes per step for
-- `oom_exit.mind` (~111 tok, small) — Allocation without free past the address-space limit: the native image must
+- `oom_exit.mind` (~138 tok, small) — Allocation without free past the address-space limit. As written the user call stops the program
 - `r18_free_loop.mind` (~77 tok, small) — fn main() -> i64 {
 - `realloc_free_neighbour.mind` (~299 tok, medium) — realloc grows a block in place into its free successor (W11c round 3).
 - `realloc_null_zero.mind` (~199 tok, small) — realloc(NULL, 0) (verifier repro edge/e04, W11c round 2). The C runtime's
+- `ret0_b_array.mind` (~3176 tok, huge) — An array literal that does not fit stops with the exhaustion line (exit 70), as written and with the ret0 line
+- `ret0_b_big.mind` (~123 tok, small) — A block above the 2 GiB address-space cap. As written the user call stops (exit 70). With the ret0 line
+- `ret0_b_field.mind` (~3193 tok, huge) — A field-array copy that does not fit stops with the exhaustion line (exit 70), as written and with the ret0 line
+- `ret0_b_fits.mind` (~103 tok, small) — A block above the 768 MiB primary region that fits under the 2 GiB cap: the overflow
+- `ret0_b_struct.mind` (~189 tok, small) — A struct literal that does not fit stops with the exhaustion line (exit 70), as written and with the ret0 line
 ### `examples/mindc_mind/testdata/native_alloc_bounded/rt/`
 
 - `alloc_rt_harness.c` (~3526 tok, huge) — Standalone stress harness for the bounded-profile allocator blob (rt.bin).
-- `alloc_rt.s` (~3446 tok, huge) — .intel_syntax noprefix
-- `gen_mind.py` (~489 tok, medium) — rt.bin -> MIND byte-emitter functions (nb_le 7-byte chunks; nb_i64le for
+- `alloc_rt.s` (~4037 tok, huge) — .intel_syntax noprefix
+- `gen_mind.py` (~550 tok, large) — rt.bin -> MIND byte-emitter functions (nb_le 7-byte chunks; nb_i64le for
 ### `examples/mindc_mind/testdata/native_alloc_bounded/`
 
 - `vec_grow.mind` (~326 tok, medium) — std vec_push shape: a buffer grown by doubling __mind_realloc, filled,
@@ -1323,13 +1385,22 @@
 - `ctl_no_free.mind` (~52 tok, small) — A program with no free. BUMP: the image equals the base compiler's. Exit status 33.
 - `ctl_recursion_no_loop.mind` (~84 tok, small) — Recursion without a loop frees on every level. Not counted: BUMP, and the image equals the base compiler's. Exit status 
 - `dyn_free_loop.mind` (~165 tok, small) — A loop that calls an extern fn, allocates 1 MB and frees it, 2,000 times: 2 GB of
-- `exhaust_live.mind` (~143 tok, small) — 1,100 live blocks of 1 MB (1.1 GB) in a linked list, then a free loop: the arena (1 GiB) is full before the loop. The im
+- `exhaust_live.mind` (~184 tok, small) — mind: native_alloc = ret0
 - `interleaved_free.mind` (~260 tok, medium) — Four blocks of different sizes per iteration, freed in an order that is not the reverse of the allocation order, 2,000 t
-- `libc_first_exhaust.mind` (~331 tok, medium) — getaddrinfo (a libc call that allocates with malloc) runs first, then 1 MB blocks stay live in a linked list
+- `libc_first_exhaust.mind` (~378 tok, medium) — mind: native_alloc = ret0
 - `mutual_recursion.mind` (~150 tok, small) — Two functions that call each other, called from a loop; the free is at the bottom of the recursion. 1,100 x 1 MB. Exit s
 - `realloc_free_loop.mind` (~111 tok, small) — realloc from 4 KB to 1 MB, then free, 1,100 times: a bump arena (1 GiB) overflows. Exit status 33.
 - `realloc_growth.mind` (~478 tok, medium) — Part 1: a block grows from 64 B to 1 MB with two other blocks live, 1,100 times. Every word of every block is checked af
+### `examples/mindc_mind/testdata/`
+
+- `native_alloc_default_rows.tsv` (~818 tok, large) — # Default-profile rows of self_host_native_alloc_bounded_smoke.py (the fixtures 
+### `examples/mindc_mind/testdata/native_alloc_default/`
+
 - `std_sha256_loop.mind` (~133 tok, small) — std.sha256's sha256 frees its scratch. 1,600,000 calls x 712 B (more than 1 GiB) from a user loop: the image must reclai
+### `examples/mindc_mind/testdata/`
+
+- `native_alloc_mutants.tsv` (~2779 tok, huge) — # Planted changes of the allocator smoke (self_host_native_alloc_bounded_smoke.p
+- `native_alloc_optin_rows.tsv` (~464 tok, medium) — # The rows of the ret0 opt-in (SEAT_RULING_CLOSE_ALL section 1): the return-0 fo
 ### `examples/mindc_mind/testdata/native_avx2/`
 
 - `avx2_semantics.mind` (~1559 tok, huge) — Copyright 2026 STARGA Inc.
@@ -1459,6 +1530,7 @@
 ### `examples/mindc_mind/testdata/native_canaries/`
 
 - `NATIVE_CANARIES.tsv` (~1363 tok, large) — # One row per fixture folder of tests/cross_substrate_identity/ (examples/mindc_
+- `SOURCE_NOTES_STRING.tsv` (~186 tok, small) — # String programs of the conformance corpus that the native lane builds since th
 - `SOURCE_NOTES.tsv` (~117 tok, small) — # Conformance programs whose native image carries a MIND note of n_type 2 (nativ
 ### `examples/mindc_mind/testdata/native_cf/`
 
@@ -1871,7 +1943,7 @@
 - `refused_listen_i64_fd.mind` (~76 tok, small) — fn main() -> i64 {
 - `refused_sendto_i32_len.mind` (~106 tok, small) — fn main() -> i64 {
 - `refused_unknown_accept.mind` (~87 tok, small) — fn main() -> i64 {
-- `ROWS.txt` (~2033 tok, huge) — # Rows 89..98 of the native extern table (nbx_libc_rows.mind, mark nblibc03), on
+- `ROWS.txt` (~6141 tok, huge) — # Rows 89..98 of the native extern table (nbx_libc_rows.mind, mark nblibc03), on
 - `tcp_rows.mind` (~1022 tok, large) — TCP over loopback on the C ABI path: socket, bind to 127.0.0.1 port 0, listen,
 - `twin_bind_two_args.mind` (~86 tok, small) — fn main() -> i64 {
 - `twin_close_const_result.mind` (~71 tok, small) — fn main() -> i64 {
@@ -2107,18 +2179,18 @@
 ### `examples/mindc_mind/testdata/`
 
 - `process_start_plants.tsv` (~8639 tok, huge) — name	flagged	row	form	code
-- `process_starts.tsv` (~10198 tok, huge) — file	function	reason
+- `process_starts.tsv` (~10449 tok, huge) — file	function	reason
 - `rh_f64_aggregate_canary.mind` (~876 tok, large) — RH f64-aggregate self-host/native canary (RH_REQUIRED_F64_AGGREGATE_SURFACE).
 ### `examples/mindc_mind/testdata/seed_ledger/`
 
 - `SEED_DRIFT.txt` (~77 tok, small) — # Seed drift: seed-bound files that differ from their SEED_LEDGER.tsv row.
-- `SEED_LEDGER.tsv` (~4851 tok, huge) — # Seed drift ledger: one sha256 row per seed-bound file, as of the last re-pin.
+- `SEED_LEDGER.tsv` (~5044 tok, huge) — # Seed drift ledger: one sha256 row per seed-bound file, as of the last re-pin.
 ### `examples/mindc_mind/testdata/selfhost_loop_bounded/`
 
 - `MANIFEST.txt` (~269 tok, medium) — # Frozen BOUNDED-profile self-host compiler seed: the pure-MIND compiler
 ### `examples/mindc_mind/testdata/selfhost_loop/`
 
-- `MANIFEST.txt` (~588 tok, large) — # Frozen self-host bootstrap ELF (A6/RI-E1): the checked-in pure-MIND stage0
+- `MANIFEST.txt` (~662 tok, large) — # Frozen self-host bootstrap ELF (A6/RI-E1): the checked-in pure-MIND stage0
 - `PROVENANCE_298_f64_selfhost_mlir.md` (~1826 tok, huge) — #298 self-host f64 MLIR emit — self-host loop seed refreeze provenance
 ### `examples/mindc_mind/testdata/`
 
@@ -2138,10 +2210,12 @@
 - `store_handle_faults.mind` (~32 tok, tiny) — fn poke(s: String) -> i64 {
 ### `examples/mindc_mind/`
 
-- `unified_dispatch_smoke.py` (~1598 tok, huge)
-- `validate_real_fns_smoke.py` (~2734 tok, huge)
+- `unified_dispatch_smoke.py` (~1664 tok, huge)
+- `validate_real_fns_smoke.py` (~2794 tok, huge)
+- `_value_shape_data.py` (~2335 tok, huge) — # Copyright 2025 STARGA Inc.
 - `VERDICT_SHAPE_RESIDUAL.txt` (~1052 tok, large) — # VERDICT_SHAPE_RESIDUAL.txt — the DECLARED, shrink-only residual of the
-- `_w8_native.py` (~13038 tok, huge) — Shared harness for the W8 float smokes (self_host_native_f64_*_smoke.py).
+- `_w8_group_rows.py` (~3360 tok, huge) — Group-sum rows (kinds 87-89) and the identity admissions built from them.
+- `_w8_native.py` (~9832 tok, huge) — Shared harness for the W8 float smokes (self_host_native_f64_*_smoke.py).
 - `while_struct_smoke.py` (~1031 tok, large)
 ### `examples/mind_mirror_v04/`
 
@@ -2172,55 +2246,55 @@
 - `policy.mind` (~1301 tok, large) — policy.mind — v0.1 Execution Boundary Kernel
 ### `examples/quant/american_binomial/`
 
-- `main.mind` (~17213 tok, huge) — examples/quant/american_binomial — deterministic American option pricing:
+- `main.mind` (~17295 tok, huge) — examples/quant/american_binomial — deterministic American option pricing:
 - `Mind.toml` (~21 tok, tiny) — [package]
 ### `examples/quant/barrier_analytic/`
 
-- `main.mind` (~17419 tok, huge) — examples/quant/barrier_analytic — deterministic closed-form barrier option
+- `main.mind` (~17460 tok, huge) — examples/quant/barrier_analytic — deterministic closed-form barrier option
 - `Mind.toml` (~21 tok, tiny) — [package]
 ### `examples/quant/black_scholes/`
 
-- `main.mind` (~6300 tok, huge) — examples/quant/black_scholes — deterministic European option pricing.
+- `main.mind` (~6423 tok, huge) — examples/quant/black_scholes — deterministic European option pricing.
 - `Mind.toml` (~20 tok, tiny) — [package]
 ### `examples/quant/bond_curve/`
 
-- `main.mind` (~18327 tok, huge) — examples/quant/bond_curve — deterministic fixed-income analytics.
+- `main.mind` (~18368 tok, huge) — examples/quant/bond_curve — deterministic fixed-income analytics.
 - `Mind.toml` (~20 tok, tiny) — [package]
 ### `examples/quant/crr_binomial/`
 
-- `main.mind` (~4861 tok, huge) — examples/quant/crr_binomial — deterministic Cox-Ross-Rubinstein lattice.
+- `main.mind` (~4903 tok, huge) — examples/quant/crr_binomial — deterministic Cox-Ross-Rubinstein lattice.
 - `Mind.toml` (~20 tok, tiny) — [package]
 ### `examples/quant/greeks_higher_order/`
 
-- `main.mind` (~12072 tok, huge) — examples/quant/greeks_higher_order — deterministic second- and third-order
+- `main.mind` (~12154 tok, huge) — examples/quant/greeks_higher_order — deterministic second- and third-order
 - `Mind.toml` (~22 tok, tiny) — [package]
 ### `examples/quant/implied_vol/`
 
-- `main.mind` (~10967 tok, huge) — examples/quant/implied_vol — deterministic implied volatility by a bracketed
+- `main.mind` (~11008 tok, huge) — examples/quant/implied_vol — deterministic implied volatility by a bracketed
 - `Mind.toml` (~20 tok, tiny) — [package]
 ### `examples/quant/implied_vol_surface/`
 
-- `main.mind` (~17169 tok, huge) — examples/quant/implied_vol_surface — the raw SVI volatility surface and the
+- `main.mind` (~17252 tok, huge) — examples/quant/implied_vol_surface — the raw SVI volatility surface and the
 - `Mind.toml` (~22 tok, tiny) — [package]
 ### `examples/quant/monte_carlo_gbm/`
 
-- `main.mind` (~13933 tok, huge) — examples/quant/monte_carlo_gbm — reproducible Monte-Carlo option pricing.
+- `main.mind` (~13974 tok, huge) — examples/quant/monte_carlo_gbm — reproducible Monte-Carlo option pricing.
 - `Mind.toml` (~21 tok, tiny) — [package]
 ### `examples/quant/portfolio_risk/`
 
-- `main.mind` (~19820 tok, huge) — examples/quant/portfolio_risk — deterministic Value-at-Risk, Expected
+- `main.mind` (~19903 tok, huge) — examples/quant/portfolio_risk — deterministic Value-at-Risk, Expected
 - `Mind.toml` (~21 tok, tiny) — [package]
 ### `examples/quant/`
 
-- `README.md` (~3302 tok, huge) — examples/quant — deterministic derivative pricing
+- `README.md` (~3343 tok, huge) — examples/quant — deterministic derivative pricing
 ### `examples/`
 
-- `README.md` (~2308 tok, huge) — MIND Examples
+- `README.md` (~2371 tok, huge) — MIND Examples
 - `remizov_benchmark.mind` (~6400 tok, huge) — ASPIRATIONAL DEMO — not yet buildable with the open mindc.
 - `remizov_feynman.mind` (~2894 tok, huge) — ASPIRATIONAL DEMO — not yet buildable with the open mindc.
 - `remizov_gpu.mind` (~2662 tok, huge) — ASPIRATIONAL DEMO — not yet buildable with the open mindc.
 - `remizov_inverse.mind` (~2614 tok, huge) — ASPIRATIONAL DEMO — not yet buildable with the open mindc.
-- `remizov_solver.mind` (~3802 tok, huge) — ASPIRATIONAL DEMO — not yet buildable with the open mindc.
+- `remizov_solver.mind` (~3794 tok, huge) — ASPIRATIONAL DEMO — not yet buildable with the open mindc.
 - `remizov_verify.mind` (~3721 tok, huge) — ASPIRATIONAL DEMO — not yet buildable with the open mindc.
 ### `examples/research/`
 
@@ -2282,10 +2356,10 @@
 - `action.yml` (~278 tok, medium) — name: qemu-user
 ### `.github/actions/release-artifact-smoke/`
 
-- `action.yml` (~3736 tok, huge) — name: Release artifact smoke
+- `action.yml` (~3838 tok, huge) — name: Release artifact smoke
 ### `.github/actions/seed-ledger/`
 
-- `action.yml` (~249 tok, medium) — name: seed-ledger
+- `action.yml` (~252 tok, medium) — name: seed-ledger
 ### `.github/actions/std-evidence-checks/`
 
 - `action.yml` (~779 tok, large) — name: std-evidence-checks
@@ -2295,6 +2369,9 @@
 ### `.github/actions/std-fs-checked/`
 
 - `action.yml` (~1148 tok, large) — name: std-fs-checked
+### `.github/actions/verify-toolchain/`
+
+- `action.yml` (~409 tok, medium) — name: Verify toolchain on PATH
 ### `.github/`
 
 - `CODEOWNERS` (~9 tok, tiny) — *       @star-ga
@@ -2316,13 +2393,13 @@
 - `bench-gate.yml` (~5476 tok, huge) — name: Bench gate
 - `cargo-deny.yml` (~333 tok, medium) — name: Cargo Deny
 - `crypto-vectors.yml` (~1616 tok, huge) — name: Crypto Vectors
-- `docs-claims.yml` (~2937 tok, huge) — name: Docs Claims
-- `installers.yml` (~4370 tok, huge) — name: Installers
+- `docs-claims.yml` (~2954 tok, huge) — name: Docs Claims
+- `installers.yml` (~4418 tok, huge) — name: Installers
 - `link-check.yml` (~327 tok, medium) — name: Link Check
 - `mindcraft.yml` (~938 tok, large) — name: Mindcraft Check
 - `pr-review.yml` (~1482 tok, large) — name: pr-review
 - `release-drafter.yml` (~205 tok, medium) — name: Release Drafter
-- `release.yml` (~5876 tok, huge) — name: Release
+- `release.yml` (~5898 tok, huge) — name: Release
 ### `mind/std/cognitive/`
 
 - `batch_scheduler.mind` (~850 tok, large) — Batch scheduling for inference workloads
@@ -2331,26 +2408,31 @@
 - `verification.mind` (~948 tok, large) — Verification plane for inference consistency (LCU)
 ### `runtime-support/`
 
-- `mind_fs_read.h` (~1403 tok, large) — Copyright 2025-2026 STARGA Inc.
-- `mind_growth.h` (~874 tok, large) — Copyright 2025-2026 STARGA Inc.
-- `mind_intrinsics.c` (~23701 tok, huge) — Copyright 2025 STARGA Inc.
+- `mind_alloc_guard.h` (~768 tok, large) — Copyright 2025-2026 STARGA Inc.
+- `mind_fs_read.h` (~1405 tok, large) — Copyright 2025-2026 STARGA Inc.
+- `mind_growth.h` (~936 tok, large) — Copyright 2025-2026 STARGA Inc.
+- `mind_intrinsics.c` (~23309 tok, huge) — Copyright 2025 STARGA Inc.
+- `mind_string_push.h` (~1226 tok, large) — Copyright 2025-2026 STARGA Inc.
+- `mind_x86_intrin.h` (~423 tok, medium) — Copyright 2025-2026 STARGA Inc.
 ### `scripts/`
 
 - `ai_attribution_patterns.sh` (~1628 tok, huge) — shellcheck shell=bash
 - `anatomy-hook.sh` (~2508 tok, huge) — STARGA author guard (chained first: a wrong-identity commit must never be created).
 - `anatomy.sh` (~3505 tok, huge) — anatomy — Generate ANATOMY.md for any repo
-- `arch_gate.sh` (~2218 tok, huge) — arch_gate.sh - architectural-governance gate (arch-mind).
+- `arch_gate.sh` (~2627 tok, huge) — arch_gate.sh - architectural-governance gate (arch-mind).
 - `cfg_gate_wiring_lint.py` (~4265 tok, huge) — Fail closed when a feature-gated integration test is wired to no CI selector.
-- `check_claims.py` (~9033 tok, huge) — Docs-claim CI gate — fail if any public surface drifts from config/capabilities.toml.
-- `check_commit_messages.sh` (~1867 tok, huge) — check_commit_messages.sh <rev-range> — no model or tool credit in commit
-- `check_gate_wiring_preflight.py` (~7817 tok, huge) — Preflight cargo-test parity checks extracted from check_gate_wiring.
-- `check_gate_wiring.py` (~9869 tok, huge) — Wiring lint: a whole-tree gate's CI trigger must cover every path it scans.
+- `check_claims.py` (~9303 tok, huge) — Docs-claim CI gate — fail if any public surface drifts from config/capabilities.toml.
+- `check_claims_rules.py` (~4390 tok, huge) — Part of scripts/check_claims.py: the claim rules added after that file reached
+- `check_commit_messages.sh` (~2340 tok, huge) — check_commit_messages.sh <rev-range> — no model or tool credit in commit
+- `check_gate_wiring_preflight.py` (~7835 tok, huge) — Preflight cargo-test parity checks extracted from check_gate_wiring.
+- `check_gate_wiring.py` (~9886 tok, huge) — Wiring lint: a whole-tree gate's CI trigger must cover every path it scans.
+- `check_gate_wiring_release.py` (~5618 tok, huge) — Release limits of the 0.10.5 close-out, checked by scripts/check_gate_wiring.py (moved out of it: that file is at its li
 - `check_json_not_evidence.sh` (~813 tok, large) — Wedge-integrity gate: JSON is never an evidence-hash preimage.
 - `check_no_ai_attribution.sh` (~2217 tok, huge) — Public-artifact hygiene gate: no AI tool/model named as having AUTHORED or
 - `check_release_gating.py` (~9316 tok, huge) — check_release_gating.py — machine-checked supply-chain contract for the
 - `commit-msg-hook.sh` (~1066 tok, large) — commit-msg-hook.sh — local commit-msg hook: refuse a commit whose MESSAGE
 - `enumeration_drift_lint.py` (~2544 tok, huge) — Fail closed when a comment's ENUMERATION drifts from the code it describes.
-- `exec_semantics_gate.sh` (~10211 tok, huge) — exec_semantics_gate.sh — run the test tiers CI could not reach, and PROVE they ran.
+- `exec_semantics_gate.sh` (~10363 tok, huge) — exec_semantics_gate.sh — run the test tiers CI could not reach, and PROVE they ran.
 - `gate_assert.py` (~3627 tok, huge) — gate_assert.py — the ONE definition of "did this gate actually assert anything?"
 - `gate_runner_wiring_lint.py` (~7629 tok, huge) — Wiring lint: a workflow may reach a gate ONLY through scripts/run_gate.py.
 - `install.ps1` (~2625 tok, huge) — # install.ps1 - mindc one-line installer for Windows (PowerShell)
@@ -2367,14 +2449,16 @@
 
 - `open_error_regression.sh` (~546 tok, large) — Author: STARGA Inc. Build/transport only; executable assertions are MIND.
 - `operand_visitor_parity_lint.py` (~1198 tok, large) — Fail closed when the two IR operand visitors drift apart.
-- `pqc_hybrid_ci.sh` (~663 tok, large) — Required-CI execution gate for the existing MIC3 two-leg PQC-hybrid controls.
-- `pqc_hybrid_cli_ci.sh` (~1160 tok, large) — Required-CI execution gate for the actual-CLI PQC-hybrid signing controls.
+- `pqc_hybrid_ci.sh` (~861 tok, large) — Required-CI execution gate for the existing MIC3 two-leg PQC-hybrid controls.
+- `pqc_hybrid_cli_ci.sh` (~1198 tok, large) — Required-CI execution gate for the actual-CLI PQC-hybrid signing controls.
 - `preflight_bench_pairs.sh` (~1949 tok, huge) — Pair HEAD with the merge-base after the absolute bench floor misses.
-- `preflight.sh` (~11689 tok, huge) — preflight.sh — local CI-parity gate. Run before pushing to avoid red CI.
+- `preflight.sh` (~10775 tok, huge) — preflight.sh — local CI-parity gate. Run before pushing to avoid red CI.
 - `quick_perf.sh` (~734 tok, large) — quick_perf.sh — FAST one-sided compile-speed criterion gate.
+- `release_pins.tsv` (~570 tok, large) — # Pin and token rows of rule R-GUARD, read by scripts/check_gate_wiring_release.
+- `release_probes.tsv` (~2129 tok, huge) — # Probes of the pin test (scripts/test_release_limits.py): label, file, old text
 - `ri_d1_mlir_free_gate.sh` (~2224 tok, huge) — RI-D1 gate assertion #1 — MLIR is un-linkable on the native path (fail-closed
 - `run_crypto_vectors.sh` (~7635 tok, huge) — Build every pure-MIND crypto/TLS std module to a shared object and run its
-- `run_gate.py` (~9128 tok, huge) — run_gate.py — the shared gate runner that makes a VACUOUS PASS structurally fail.
+- `run_gate.py` (~9156 tok, huge) — run_gate.py — the shared gate runner that makes a VACUOUS PASS structurally fail.
 ### `scripts/sdlc/`
 
 - `enforcement_bijection.py` (~1504 tok, huge) — A test must never outlive the rule it asserts.
@@ -2383,8 +2467,10 @@
 
 - `sha256_memory_regression.sh` (~1431 tok, large) — Author: STARGA Inc. Build/transport harness; all executable checks are MIND.
 - `test_exec_semantics_gate.py` (~7922 tok, huge) — Regression test for scripts/exec_semantics_gate.sh: a FAILING test must red the tier.
-- `test_gate_wiring.py` (~10748 tok, huge) — Regression test for scripts/check_gate_wiring.py.
+- `test_gate_wiring.py` (~10775 tok, huge) — Regression test for scripts/check_gate_wiring.py.
+- `test_identity_exact.py` (~2618 tok, huge) — Self-test for the exact-SHA identity row of scripts/check_commit_messages.sh.
 - `test_no_ai_attribution.py` (~8877 tok, huge) — Self-test for the no-AI-attribution gate and for what feeds it.
+- `test_release_limits.py` (~5851 tok, huge) — Mutation cases of the close-out release limits, called by scripts/test_gate_wiring.py.
 - `test_smoke_wiring_lint.py` (~10111 tok, huge) — Regression test for the CI-coverage and branch-awareness contracts of
 - `verify_ci_green.py` (~3651 tok, huge) — verify_ci_green.py — refuse to release a commit that CI has not proven green.
 - `workflow_scan.py` (~6873 tok, huge) — workflow_scan.py — dependency-free structural reader for the GitHub Actions
@@ -2465,7 +2551,7 @@
 - `SKILL.md` (~6002 tok, huge) — Write MIND Code
 ### `src/ast/`
 
-- `mod.rs` (~11083 tok, huge) — Copyright 2025 STARGA Inc.
+- `mod.rs` (~11073 tok, huge) — Copyright 2025 STARGA Inc.
 - `spelling.rs` (~1251 tok, large) — Copyright 2025 STARGA Inc.
 ### `src/autodiff/`
 
@@ -2477,11 +2563,14 @@
 - `mind-ai.rs` (~9878 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/bin/mindc/`
 
-- `mic3_output.rs` (~3438 tok, huge) — Copyright 2025-2026 STARGA Inc.
+- `mic3_output.rs` (~3478 tok, huge) — Copyright 2025-2026 STARGA Inc.
+- `signed_profile.rs` (~687 tok, large) — Copyright 2026 STARGA Inc.
+- `verify_text.rs` (~1182 tok, large) — Copyright 2026 STARGA Inc.
+- `verify_text.txt` (~403 tok, medium) — err.missing	error[{tag}]: artifact carries no evidence_chain
 ### `src/build/`
 
-- `artifact.rs` (~1373 tok, large) — Copyright 2025 STARGA Inc.
-- `atomic_publish.rs` (~413 tok, medium) — Copyright 2026 STARGA Inc.
+- `artifact.rs` (~2115 tok, huge) — Copyright 2025 STARGA Inc.
+- `atomic_publish.rs` (~3577 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/build/cache/`
 
 - `cache_integrity.rs` (~1160 tok, large) — Copyright 2025-2026 STARGA Inc.
@@ -2489,31 +2578,31 @@
 - `compiler_identity.rs` (~317 tok, medium) — Copyright 2025-2026 STARGA Inc.
 ### `src/build/`
 
-- `cache.rs` (~6859 tok, huge) — Copyright 2025 STARGA Inc.
+- `cache.rs` (~6860 tok, huge) — Copyright 2025 STARGA Inc.
 - `driver_error.rs` (~699 tok, large) — Copyright 2025 STARGA Inc.
 - `error.rs` (~2022 tok, huge) — Copyright 2025 STARGA Inc.
-- `mod.rs` (~9306 tok, huge) — Copyright 2025 STARGA Inc.
+- `mod.rs` (~9075 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/build/native_bridge/`
 
-- `admission.rs` (~8804 tok, huge) — Copyright 2025 STARGA Inc.
+- `admission.rs` (~8785 tok, huge) — Copyright 2025 STARGA Inc.
 - `alloc_guard.rs` (~3656 tok, huge) — Copyright 2026 STARGA Inc.
 - `child.rs` (~4117 tok, huge) — Copyright 2025 STARGA Inc.
 - `child_tests.rs` (~1700 tok, huge) — Copyright 2025 STARGA Inc.
 - `entry.rs` (~5184 tok, huge) — Copyright 2025 STARGA Inc.
 - `namespace.rs` (~6810 tok, huge) — Copyright 2025 STARGA Inc.
 - `open_host.rs` (~1383 tok, large) — Copyright 2026 STARGA Inc.
-- `outcome.rs` (~1026 tok, large) — Copyright 2025 STARGA Inc.
+- `outcome.rs` (~1728 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/build/`
 
-- `native_bridge.rs` (~8499 tok, huge) — Copyright 2025 STARGA Inc.
+- `native_bridge.rs` (~8550 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/build/native_bridge/`
 
 - `seed.rs` (~6165 tok, huge) — Copyright 2025 STARGA Inc.
-- `shadow.rs` (~3785 tok, huge) — Copyright 2025 STARGA Inc.
+- `shadow.rs` (~3765 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/build/`
 
 - `native_image.rs` (~4296 tok, huge) — Copyright 2025 STARGA Inc.
-- `native_scope.rs` (~7541 tok, huge) — Copyright 2025 STARGA Inc.
+- `native_scope.rs` (~7540 tok, huge) — Copyright 2025 STARGA Inc.
 - `native_scope_tests.rs` (~5219 tok, huge) — Seam tests for the captured-source snapshot and its module identities.
 - `project_transaction.rs` (~2908 tok, huge) — Copyright 2026 STARGA Inc.
 - `source_key.rs` (~3219 tok, huge) — Copyright 2025 STARGA Inc.
@@ -2540,7 +2629,8 @@
 - `conformance.rs` (~8426 tok, huge) — Per-profile execution counts for one conformance run.
 ### `src/deps/`
 
-- `mod.rs` (~9388 tok, huge) — Copyright 2025 STARGA Inc.
+- `guard.rs` (~1016 tok, large) — Copyright 2026 STARGA Inc.
+- `mod.rs` (~9373 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/diagnostics/`
 
 - `capability.rs` (~9002 tok, huge) — Copyright 2025 STARGA Inc.
@@ -2595,11 +2685,11 @@
 - `mlir_build_overlap.rs` (~1173 tok, large) — Copyright 2026 STARGA Inc.
 - `mlir_build_overlap_tests.rs` (~1411 tok, large) — Copyright 2026 STARGA Inc.
 - `mlir_build_pipe.rs` (~2922 tok, huge) — Copyright 2025 STARGA Inc.
-- `mlir_build_proc.rs` (~608 tok, large) — Copyright 2026 STARGA Inc.
-- `mlir_build.rs` (~10088 tok, huge) — Copyright 2025 STARGA Inc.
-- `mlir_build_runtime_src.rs` (~1609 tok, huge) — Copyright 2025-2026 STARGA Inc.
+- `mlir_build_proc.rs` (~623 tok, large) — Copyright 2026 STARGA Inc.
+- `mlir_build.rs` (~10170 tok, huge) — Copyright 2025 STARGA Inc.
+- `mlir_build_runtime_src.rs` (~1689 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `mlir_build_tests.rs` (~4266 tok, huge) — Copyright 2025 STARGA Inc.
-- `mlir_export.rs` (~12272 tok, huge) — Copyright 2025 STARGA Inc.
+- `mlir_export.rs` (~12317 tok, huge) — Copyright 2025 STARGA Inc.
 - `mlir_gpu.rs` (~301 tok, medium) — Copyright 2025 STARGA Inc.
 - `mlir_jit.rs` (~501 tok, large) — Copyright 2025 STARGA Inc.
 - `mlir_opt.rs` (~995 tok, large) — Copyright 2025 STARGA Inc.
@@ -2624,7 +2714,7 @@
 - `payloads.rs` (~1401 tok, large) — Copyright 2026 STARGA Inc.
 ### `src/eval/string_equality/`
 
-- `facts.rs` (~7897 tok, huge) — Copyright 2026 STARGA Inc.
+- `facts.rs` (~7889 tok, huge) — Copyright 2026 STARGA Inc.
 - `flows.rs` (~4174 tok, huge) — Copyright 2026 STARGA Inc.
 - `flow_tests.rs` (~3654 tok, huge) — Copyright 2026 STARGA Inc.
 - `project.rs` (~5274 tok, huge) — Copyright 2026 STARGA Inc.
@@ -2666,7 +2756,7 @@
 ### `src/fmt/`
 
 - `cli.rs` (~5733 tok, huge) — Copyright 2025 STARGA Inc.
-- `mod.rs` (~4605 tok, huge) — Copyright 2025 STARGA Inc.
+- `mod.rs` (~4618 tok, huge) — Copyright 2025 STARGA Inc.
 - `printer.rs` (~17214 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/fmt/printer/`
 
@@ -2677,7 +2767,7 @@
 - `intrinsics.rs` (~11096 tok, huge) — The intrinsic registry: the ONE table naming every `__mind_*` primitive the
 ### `src/intrinsics/`
 
-- `tests.rs` (~4027 tok, huge) — Copyright 2026 STARGA Inc.
+- `tests.rs` (~4055 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/ir/`
 
 - `canonical_verify.rs` (~6429 tok, huge) — Copyright 2025 STARGA Inc.
@@ -2691,7 +2781,18 @@
 
 - `binary.rs` (~8844 tok, huge) — Copyright 2025 STARGA Inc.
 - `emit.rs` (~2445 tok, huge) — Copyright 2025 STARGA Inc.
-- `evidence.rs` (~10501 tok, huge) — Copyright 2025 STARGA Inc.
+- `evidence.rs` (~4902 tok, huge) — Copyright 2025 STARGA Inc.
+### `src/ir/compact/v2/evidence_tests/`
+
+- `chain_verify.rs` (~2242 tok, huge) — Copyright 2025 STARGA Inc.
+### `src/ir/compact/v2/`
+
+- `evidence_tests.rs` (~2326 tok, huge) — Copyright 2025 STARGA Inc.
+### `src/ir/compact/v2/evidence_tests/`
+
+- `shape.rs` (~786 tok, large) — Copyright 2025 STARGA Inc.
+### `src/ir/compact/v2/`
+
 - `map_limits.rs` (~1823 tok, huge) — Copyright 2025 STARGA Inc.
 - `map_tests.rs` (~8117 tok, huge) — Copyright 2025 STARGA Inc.
 - `mod.rs` (~1343 tok, large) — Copyright 2025 STARGA Inc.
@@ -2707,10 +2808,15 @@
 - `ed25519.rs` (~6051 tok, huge) — Copyright 2025 STARGA Inc.
 - `emit.rs` (~12325 tok, huge) — Copyright 2025 STARGA Inc.
 - `error.rs` (~989 tok, large) — Copyright 2025 STARGA Inc.
+### `src/ir/compact/v3/evidence/`
+
+- `decode.rs` (~1243 tok, large) — Copyright 2026 STARGA Inc.
+### `src/ir/compact/v3/`
+
 - `evidence_size.rs` (~443 tok, medium) — Copyright 2025-2026 STARGA Inc.
 - `format.rs` (~2787 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `mldsa.rs` (~2688 tok, huge) — Copyright 2025 STARGA Inc.
-- `mod.rs` (~20174 tok, huge) — Copyright 2025 STARGA Inc.
+- `mod.rs` (~20178 tok, huge) — Copyright 2025 STARGA Inc.
 - `parse.rs` (~12962 tok, huge) — Copyright 2025 STARGA Inc.
 - `slhdsa.rs` (~3201 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/ir/compact/v3/v04/`
@@ -2727,13 +2833,13 @@
 - `reach.rs` (~3500 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/ir/`
 
-- `evidence.rs` (~12583 tok, huge) — Copyright 2025 STARGA Inc.
+- `evidence.rs` (~12586 tok, huge) — Copyright 2025 STARGA Inc.
 - `fp_mode.rs` (~13714 tok, huge) — FP-contract mode — the strict-vs-relaxed floating-point determinism state of
 - `frozen_profile.rs` (~7312 tok, huge) — Copyright 2025 STARGA Inc.
 - `frozen_profile_tests.rs` (~5205 tok, huge) — Copyright 2025 STARGA Inc.
 - `global_enums.rs` (~789 tok, large) — Copyright 2025 STARGA Inc.
 - `mic_load.rs` (~996 tok, large) — Copyright 2025 STARGA Inc.
-- `mod.rs` (~16264 tok, huge) — Copyright 2025 STARGA Inc.
+- `mod.rs` (~16263 tok, huge) — Copyright 2025 STARGA Inc.
 - `native_c_abi.rs` (~3388 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/ir/native_c_abi/`
 
@@ -2745,7 +2851,7 @@
 
 - `admit_extern.rs` (~3137 tok, huge) — Copyright 2026 STARGA Inc.
 - `admit_ir.rs` (~3464 tok, huge) — Copyright 2026 STARGA Inc.
-- `admit.rs` (~5590 tok, huge) — Copyright 2026 STARGA Inc.
+- `admit.rs` (~5465 tok, huge) — Copyright 2026 STARGA Inc.
 - `alloc_size.rs` (~1558 tok, huge) — Copyright 2026 STARGA Inc.
 - `alloc_size_tests.rs` (~1105 tok, large) — Copyright 2026 STARGA Inc.
 - `arrays.rs` (~1016 tok, large) — Copyright 2026 STARGA Inc.
@@ -2753,8 +2859,8 @@
 - `mod.rs` (~425 tok, medium) — Copyright 2026 STARGA Inc.
 - `names.rs` (~1322 tok, large) — Copyright 2026 STARGA Inc.
 - `seed.rs` (~4477 tok, huge) — Copyright 2026 STARGA Inc.
-- `seed_tests.rs` (~3838 tok, huge) — Copyright 2026 STARGA Inc.
-- `tests_more.rs` (~5805 tok, huge) — Copyright 2026 STARGA Inc.
+- `seed_tests.rs` (~4074 tok, huge) — Copyright 2026 STARGA Inc.
+- `tests_more.rs` (~6040 tok, huge) — Copyright 2026 STARGA Inc.
 - `tests.rs` (~6433 tok, huge) — Copyright 2026 STARGA Inc.
 - `types.rs` (~6065 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/ir/`
@@ -2766,7 +2872,7 @@
 - `verify.rs` (~21228 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/`
 
-- `lib.rs` (~1133 tok, large) — Copyright 2025 STARGA Inc.
+- `lib.rs` (~1138 tok, large) — Copyright 2025 STARGA Inc.
 - `linalg.rs` (~2025 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/lint/`
 
@@ -2782,14 +2888,14 @@
 - `unused_import.rs` (~2004 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/`
 
-- `main.rs` (~6847 tok, huge) — Copyright 2025 STARGA Inc.
+- `main.rs` (~6879 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/mlir/`
 
 - `c_export.rs` (~3770 tok, huge) — Copyright 2025 STARGA Inc.
 - `const_globals.rs` (~4744 tok, huge) — Copyright 2025 STARGA Inc.
 - `div_trap.rs` (~1875 tok, huge) — Copyright 2025 STARGA Inc.
 - `extern_narrow_args.rs` (~1841 tok, huge) — Copyright 2026 STARGA Inc.
-- `gemm_tuning.rs` (~6147 tok, huge) — Copyright 2025-2026 STARGA Inc.
+- `gemm_tuning.rs` (~6192 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `id_subst.rs` (~747 tok, large) — Copyright 2025 STARGA Inc.
 - `memory_address.rs` (~1838 tok, huge) — Copyright 2026 STARGA Inc.
 - `mod.rs` (~619 tok, large) — Copyright 2025 STARGA Inc.
@@ -2805,7 +2911,7 @@
 - `collapse.rs` (~11454 tok, huge) — Copyright 2025 STARGA Inc.
 - `comptime.rs` (~5806 tok, huge) — Copyright 2025 STARGA Inc.
 - `fold.rs` (~3848 tok, huge) — Copyright 2025 STARGA Inc.
-- `ir_canonical.rs` (~5647 tok, huge) — Copyright 2025 STARGA Inc.
+- `ir_canonical.rs` (~5642 tok, huge) — Copyright 2025 STARGA Inc.
 - `memory_layout.rs` (~4119 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `mod.rs` (~544 tok, large) — Copyright 2025 STARGA Inc.
 - `native_opt.rs` (~11140 tok, huge) — Copyright 2025 STARGA Inc.
@@ -2820,9 +2926,10 @@
 - `assert.rs` (~844 tok, large) — Copyright 2026 STARGA Inc.
 - `dotted_field.rs` (~480 tok, medium) — Copyright 2026 STARGA Inc.
 - `eval_imports.rs` (~2137 tok, huge) — Copyright 2025-2026 STARGA Inc.
-- `expand_bimap.rs` (~16544 tok, huge) — An `#[bimap]` attribute on an `enum` declares a one-to-one correspondence
+- `expand_bimap.rs` (~16635 tok, huge) — An `#[bimap]` attribute on an `enum` declares a one-to-one correspondence
 - `import_list_tests.rs` (~2764 tok, huge) — Completeness of the parser-owned import list.
 - `lexeme.rs` (~1679 tok, huge) — Copyright 2025 STARGA Inc.
+- `limits.rs` (~1356 tok, large) — Parser limits that keep a later pass off the stack's edge (nesting depth and tree
 - `paths.rs` (~695 tok, large) — Copyright 2026 STARGA Inc.
 - `spelling.rs` (~1973 tok, huge) — Copyright 2025 STARGA Inc.
 - `trivia.rs` (~4061 tok, huge) — Copyright 2025 STARGA Inc.
@@ -2836,21 +2943,32 @@
 
 - `active_module_table_extern_abi_tests.rs` (~1945 tok, huge) — Copyright 2025 STARGA Inc.
 - `active_module_table.rs` (~7515 tok, huge) — Copyright 2025-2026 STARGA Inc.
-- `artifact.rs` (~1639 tok, huge) — Copyright 2025 STARGA Inc.
+- `artifact.rs` (~2673 tok, huge) — Copyright 2025 STARGA Inc.
 - `build_input_snapshot.rs` (~4689 tok, huge) — Copyright 2025 STARGA Inc.
-- `build_lock.rs` (~4456 tok, huge) — Copyright 2026 STARGA Inc.
+- `build_lock.rs` (~3260 tok, huge) — Copyright 2026 STARGA Inc.
+### `src/project/build_lock/`
+
+- `tests.rs` (~1362 tok, large) — Copyright 2026 STARGA Inc.
+### `src/project/`
+
 - `call_bindings.rs` (~5326 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `canonical_bridge.rs` (~5927 tok, huge) — Copyright 2026 STARGA Inc.
 - `compiled_sources.rs` (~530 tok, large) — Copyright 2025 STARGA Inc.
-- `embedded_entry.rs` (~670 tok, large) — Copyright 2025-2026 STARGA Inc.
+- `embedded_entry.rs` (~829 tok, large) — Copyright 2025-2026 STARGA Inc.
 - `exported_extern.rs` (~1250 tok, large) — Copyright 2025-2026 STARGA Inc.
 - `host_triple.rs` (~992 tok, large) — Copyright 2025-2026 STARGA Inc.
-- `identity.rs` (~1902 tok, huge) — Copyright 2026 STARGA Inc.
-- `link.rs` (~4438 tok, huge) — Copyright 2025-2026 STARGA Inc.
+- `identity.rs` (~3114 tok, huge) — Copyright 2026 STARGA Inc.
+### `src/project/identity/`
+
+- `tests.rs` (~1755 tok, huge) — Copyright 2026 STARGA Inc.
+### `src/project/`
+
+- `link_binary.rs` (~1879 tok, huge) — Copyright 2026 STARGA Inc.
+- `link.rs` (~4470 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `module_table.rs` (~8278 tok, huge) — Copyright 2025 STARGA Inc.
-- `native_sources.rs` (~718 tok, large) — Copyright 2026 STARGA Inc.
+- `native_sources.rs` (~749 tok, large) — Copyright 2026 STARGA Inc.
 - `private_linkage.rs` (~7899 tok, huge) — Copyright 2026 STARGA Inc.
-- `runtime_link.rs` (~2184 tok, huge) — Copyright 2025-2026 STARGA Inc.
+- `runtime_link.rs` (~2455 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `single_file_scope.rs` (~7131 tok, huge) — Copyright 2025-2026 STARGA Inc.
 ### `src/project/single_file_scope/`
 
@@ -2866,10 +2984,10 @@
 ### `src/project/`
 
 - `stdlib.rs` (~5368 tok, huge) — Copyright 2025 STARGA Inc.
-- `std_link_set.rs` (~2506 tok, huge) — Copyright 2025-2026 STARGA Inc.
+- `std_link_set.rs` (~2824 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `std_struct_schema.rs` (~840 tok, large) — Copyright 2026 STARGA Inc.
 - `substrate_link.rs` (~5202 tok, huge) — Copyright 2025 STARGA Inc.
-- `toolchain_pin.rs` (~7543 tok, huge) — route rule (see [`Backend`]).
+- `toolchain_pin.rs` (~7682 tok, huge) — route rule (see [`Backend`]).
 ### `src/`
 
 - `python.rs` (~1082 tok, large) — Copyright 2025 STARGA Inc.
@@ -2920,7 +3038,7 @@
 - `duplicate_structs.rs` (~424 tok, medium) — Copyright 2026 STARGA Inc.
 - `extern_declarations.rs` (~5745 tok, huge) — Copyright 2026 STARGA Inc.
 - `intrinsic_call_arity.rs` (~2798 tok, huge) — Copyright 2026 STARGA Inc.
-- `lowering_refusals.rs` (~7104 tok, huge) — Copyright 2026 STARGA Inc.
+- `lowering_refusals.rs` (~7107 tok, huge) — Copyright 2026 STARGA Inc.
 - `lowering_refusals_tests.rs` (~4372 tok, huge) — Copyright 2026 STARGA Inc.
 - `nerve_lint.rs` (~7669 tok, huge) — Copyright 2025 STARGA Inc.
 - `nerve_walk.rs` (~2232 tok, huge) — Copyright 2025 STARGA Inc.
@@ -2963,6 +3081,9 @@
 - `intern.rs` (~1554 tok, huge) — Copyright 2025 STARGA Inc.
 - `mod.rs` (~1151 tok, large) — Copyright 2025 STARGA Inc.
 - `value.rs` (~2993 tok, huge) — Copyright 2025 STARGA Inc.
+### `src/`
+
+- `version_id.rs` (~1188 tok, large) — Copyright 2026 STARGA Inc.
 ### `src/workspace/`
 
 - `mod.rs` (~4906 tok, huge) — Copyright 2025 STARGA Inc.
@@ -2976,7 +3097,7 @@
 - `cli.mind` (~3223 tok, huge) — std/cli.mind — RFC 0013 Tier 1 Phase 1: argv-parsing surface.
 - `cpu_affinity.mind` (~1234 tok, large) — std/cpu_affinity.mind — CPU affinity mask of CPU_SETSIZE 1024 bits.
 - `cpu_affinity_sys.mind` (~570 tok, large) — std.cpu_affinity_sys — the OS calls of std.cpu_affinity, one straight-line wrapper each.
-- `detmath.mind` (~4180 tok, huge) — std.detmath — deterministic transcendental tier (roadmap Phase 17.6).
+- `detmath.mind` (~4221 tok, huge) — std.detmath — deterministic transcendental tier (roadmap Phase 17.6).
 - `dns.mind` (~6150 tok, huge) — std/dns.mind — host name resolution, connect-by-name, and the stream options
 - `ecdsa_p256.mind` (~7346 tok, huge) — std/ecdsa_p256.mind — ECDSA signature VERIFICATION on NIST P-256
 - `entropy.mind` (~860 tok, large) — std/entropy.mind — operating-system randomness (keys, nonces, TLS randoms).
@@ -3051,6 +3172,13 @@
 - `aggregate_const_run.rs` (~1765 tok, huge) — Copyright 2026 STARGA Inc.
 - `aggshape_reject.rs` (~1842 tok, huge) — Copyright 2025 STARGA Inc.
 - `alias_miscompile_run.rs` (~1287 tok, large) — Copyright 2025 STARGA Inc.
+- `alloc_trap_line.rs` (~3181 tok, huge) — Copyright 2025-2026 STARGA Inc.
+### `tests/alloc_trap_support/`
+
+- `mod.rs` (~371 tok, medium) — Copyright 2025-2026 STARGA Inc.
+### `tests/`
+
+- `alloc_trap_win.rs` (~1364 tok, large) — Copyright 2025-2026 STARGA Inc.
 - `array_alias_push_run.rs` (~984 tok, large) — Copyright 2026 STARGA Inc.
 - `array_ctor_push_get_run.rs` (~861 tok, large) — Copyright 2025 STARGA Inc.
 - `array_load_bounds_and_dtype.rs` (~2116 tok, huge) — Copyright 2025 STARGA Inc.
@@ -3077,7 +3205,7 @@
 
 - `bare_variant_ambiguity_run.rs` (~2049 tok, huge) — Copyright 2025 STARGA Inc.
 - `bare_variant_ctor_run.rs` (~949 tok, large) — Copyright 2025 STARGA Inc.
-- `bimap_derive.rs` (~7107 tok, huge) — Copyright 2025 STARGA Inc.
+- `bimap_derive.rs` (~7098 tok, huge) — Copyright 2025 STARGA Inc.
 - `bitwise_no_panic_any_feature.rs` (~1848 tok, huge) — Copyright 2025 STARGA Inc.
 - `bitwise_subset_refusal.rs` (~303 tok, medium) — The low-level subset must refuse bitwise syntax at the parser boundary.
 - `blas_smoke.rs` (~6312 tok, huge) — Copyright 2025 STARGA Inc.
@@ -3096,7 +3224,8 @@
 - `cerebras_stencil_tile.rs` (~1929 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `chacha20_poly1305_smoke.rs` (~2259 tok, huge) — Copyright 2025 STARGA Inc.
 - `char_literal_run.rs` (~944 tok, large) — Copyright 2025 STARGA Inc.
-- `check_claims_gate_tests.py` (~9142 tok, huge) — Gate tests for scripts/check_claims.py — its two DERIVED numbers must bite.
+- `check_claims_gate_tests.py` (~9866 tok, huge) — Gate tests for scripts/check_claims.py: each case breaks one input and requires red.
+- `check_claims_plants.toml` (~4117 tok, huge) — phrases = [
 - `check_fmt_drift_reported.rs` (~880 tok, large) — Copyright 2026 STARGA Inc.
 - `check_reporter_early_failure.rs` (~1577 tok, huge) — Copyright 2025 STARGA Inc.
 - `cli_buffers.rs` (~422 tok, medium) — Copyright 2025 STARGA Inc.
@@ -3169,7 +3298,7 @@
 ### `tests/cross_substrate_identity/bimap-phf/`
 
 - `manifest.toml` (~790 tok, large) — version = "1"
-- `reference_hashes.toml` (~885 tok, large) — avx2 = "33483ee02a0b062becb8c8f7c1078e0bc17c543298971514e37e371b2b86bc01"
+- `reference_hashes.toml` (~889 tok, large) — avx2 = "33483ee02a0b062becb8c8f7c1078e0bc17c543298971514e37e371b2b86bc01"
 ### `tests/cross_substrate_identity/collatz/`
 
 - `manifest.toml` (~511 tok, large) — version = "1"
@@ -3189,10 +3318,10 @@
 ### `tests/cross_substrate_identity/dot-l2-q16/`
 
 - `manifest.toml` (~436 tok, medium) — version = "1"
-- `reference_hashes.toml` (~377 tok, medium) — avx2 = "1d7f272b85e5f0fd7cf473086fb1da558a723134ff02ef30a4323eb757209823"
+- `reference_hashes.toml` (~379 tok, medium) — avx2 = "1d7f272b85e5f0fd7cf473086fb1da558a723134ff02ef30a4323eb757209823"
 ### `tests/cross_substrate_identity/galperin-pi/`
 
-- `manifest.toml` (~516 tok, large) — version = "1"
+- `manifest.toml` (~557 tok, large) — version = "1"
 - `reference_hashes.toml` (~488 tok, medium) — avx2 = "59dfa3f2abe4d71fdc42a54b49da2526f002c8e84a777184fe6a08d25adeca04"
 ### `tests/cross_substrate_identity/gemm-i8-64x64x64/`
 
@@ -3228,11 +3357,11 @@
 - `reference_hashes.toml` (~341 tok, medium) — avx2 = "4d46a747338253886a91b02f4b832dc8675dd315b9500490493b0b977295627b"
 ### `tests/cross_substrate_identity/json-canon-kat/`
 
-- `manifest.toml` (~401 tok, medium) — version = "1"
+- `manifest.toml` (~443 tok, medium) — version = "1"
 - `reference_hashes.toml` (~209 tok, medium) — avx2 = "56757a5d72b626954435be6b7026bf11d26986c17413098d73502c3373a42114"
 ### `tests/cross_substrate_identity/lorenz-q16/`
 
-- `manifest.toml` (~681 tok, large) — version = "1"
+- `manifest.toml` (~722 tok, large) — version = "1"
 - `reference_hashes.toml` (~562 tok, large) — avx2 = "04da6abc69e63314331e88a7a9670ce5c9e90ddaa2bf5f5dc53526f56477de80"
 ### `tests/cross_substrate_identity/matmul-f32-v-64x64/`
 
@@ -3240,7 +3369,7 @@
 - `reference_hashes.toml` (~592 tok, large) — avx2 = "ec5adb991372fcfc16b964ba566f05fb44701fcf8bbde2a5453fed294e1d0175"
 ### `tests/cross_substrate_identity/q16-arith-chain/`
 
-- `manifest.toml` (~432 tok, medium) — version = "1"
+- `manifest.toml` (~473 tok, medium) — version = "1"
 - `reference_hashes.toml` (~356 tok, medium) — avx2 = "ce93cdeb0e650c1c8e0cd05687ed986bbdbac691b6a8742e155b8ffd65997d78"
 ### `tests/cross_substrate_identity/quant-american-binomial/`
 
@@ -3290,7 +3419,7 @@
 - `manifest.toml` (~1041 tok, large) — version = "1"
 ### `tests/cross_substrate_identity/scalar-cast-conv-narrow/`
 
-- `manifest.toml` (~1199 tok, large) — version = "1"
+- `manifest.toml` (~1240 tok, large) — version = "1"
 - `reference_hashes.toml` (~591 tok, large) — avx2 = "9e8e4278dbb52705a12c06c2e5ec59f8f994c7f0227617f5f0884cba0608976b"
 ### `tests/cross_substrate_identity/scalar-cast-conv/`
 
@@ -3320,7 +3449,13 @@
 - `determinism_veto_control.rs` (~7838 tok, huge) — Copyright 2025 STARGA Inc.
 - `determinism_veto_std_callers.rs` (~3263 tok, huge) — Copyright 2026 STARGA Inc.
 - `diagnostic_code_contract.rs` (~558 tok, large) — Copyright 2026 STARGA Inc.
-- `diagnostics_parse.rs` (~1112 tok, large) — Copyright 2025 STARGA Inc.
+### `tests/diagnostics_parse/`
+
+- `chains.rs` (~1456 tok, large) — Copyright 2025 STARGA Inc.
+- `rows.rs` (~3534 tok, huge) — Copyright 2025 STARGA Inc.
+### `tests/`
+
+- `diagnostics_parse.rs` (~3393 tok, huge) — Copyright 2025 STARGA Inc.
 - `diagnostics.rs` (~688 tok, large) — Copyright 2025 STARGA Inc.
 - `digit_separator_run.rs` (~606 tok, large) — Copyright 2025 STARGA Inc.
 - `dot_enum_variant_run.rs` (~756 tok, large) — Copyright 2025 STARGA Inc.
@@ -3334,7 +3469,7 @@
 - `enum_soundness.rs` (~1411 tok, large) — Copyright 2025 STARGA Inc.
 - `enum_struct_variant_run.rs` (~1280 tok, large) — Copyright 2025 STARGA Inc.
 - `evaluator_declared_width.rs` (~5277 tok, huge) — Copyright 2025 STARGA Inc.
-- `evidence_release_smoke.rs` (~5482 tok, huge) — Copyright 2026 STARGA Inc.
+- `evidence_release_smoke.rs` (~5464 tok, huge) — Copyright 2026 STARGA Inc.
 - `exec_basic.rs` (~785 tok, large) — Copyright 2025 STARGA Inc.
 - `expr_parser.rs` (~916 tok, large) — Copyright 2025 STARGA Inc.
 - `extern_c_phase_a.rs` (~2722 tok, huge) — Copyright 2025 STARGA Inc.
@@ -3354,6 +3489,7 @@
 - `fail_closed_capability_skip_stub_exec.rs` (~2022 tok, huge) — Copyright 2025 STARGA Inc.
 - `fail_closed_cli_run.rs` (~1585 tok, huge) — Regression tests for the two fail-closed CLI guards that shipped WITHOUT one.
 - `fail_open_skip_site_ratchet.rs` (~9057 tok, huge) — Copyright 2025 STARGA Inc.
+- `fallback_refusal_no_panic_text.rs` (~1244 tok, large) — Copyright 2026 STARGA Inc.
 - `ffi_header.rs` (~221 tok, medium) — Copyright 2025 STARGA Inc.
 - `file_read_under_test.rs` (~3659 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `fixed_array_binding_lengths.rs` (~462 tok, medium) — Copyright 2026 STARGA Inc.
@@ -3490,12 +3626,13 @@
 ### `tests/fixtures/native_lane_string_rows/`
 
 - `baseline_frozen_seed.tsv` (~8115 tok, huge) — # string-rule acceptance rows: what compiler examples/mindc_mind/testdata/selfho
-- `keys.tsv` (~237 tok, medium) — # The refusal keys the rows may name (verdict refuse, or a recorded key of a by_
-- `mutants.tsv` (~2347 tok, huge) — arm	clause	off	rows
-- `README.md` (~4867 tok, huge) — String-rule acceptance rows
-- `rows.tsv` (~17944 tok, huge) — id	verdict	key	line	col	exit	profile	status	clause	note
+- `keys.tsv` (~243 tok, medium) — # The refusal keys the rows may name (verdict refuse, or a recorded key of a by_
+- `mutants.tsv` (~3438 tok, huge) — arm	clause	off	rows
+- `programs_0105.txt` (~3351 tok, huge) — === lim_alloc_over | text
+- `README.md` (~4978 tok, huge) — String-rule acceptance rows
+- `rows.tsv` (~19619 tok, huge) — id	verdict	key	line	col	exit	profile	status	clause	note
 - `selftest_judge.tsv` (~606 tok, large) — # Cases of the runner self-test: a row (verdict exit key line col) and what a co
-- `selftest_plants.tsv` (~747 tok, large) — # Planted defects of the runner self-test: in a scratch copy of this directory, 
+- `selftest_plants.tsv` (~794 tok, large) — # Planted defects of the runner self-test: in a scratch copy of this directory, 
 ### `tests/fixtures/nerve_numerics/`
 
 - `e_nerve_001_bad.mind` (~89 tok, small) — NEGATIVE fixture for E_NERVE_001 (numerics.md@v1 §6 rule 1).
@@ -3509,6 +3646,9 @@
 - `e_nerve_005_bad.mind` (~109 tok, small) — NEGATIVE fixture for E_NERVE_005 (numerics.md@v1 §2, §6 rule 5).
 - `e_nerve_005_good.mind` (~104 tok, small) — POSITIVE fixture for E_NERVE_005: the fold is pinned in source, so its
 - `unarmed_all_violations.mind` (~175 tok, small) — INERTNESS fixture: every violation above, with the opt-in annotations
+### `tests/fixtures/`
+
+- `parse_depth_rows.tsv` (~982 tok, large) — # Rows of the nesting boundary (tests/diagnostics_parse/rows.rs, rule R-DEPTH in
 ### `tests/fixtures/selfhost_policy/`
 
 - `bimap_const_country_code.mind` (~18 tok, tiny)
@@ -3643,7 +3783,7 @@
 - `flat_string_field_schema.rs` (~4984 tok, huge) — Copyright 2026 STARGA Inc.
 - `fmt_bool_literal_roundtrip.rs` (~1958 tok, huge) — Copyright 2025 STARGA Inc.
 - `fmt_comment_placement.rs` (~2772 tok, huge) — Copyright 2025 STARGA Inc.
-- `fmt_idempotence.rs` (~4287 tok, huge) — Copyright 2025 STARGA Inc.
+- `fmt_idempotence.rs` (~4284 tok, huge) — Copyright 2025 STARGA Inc.
 - `fmt_ir_preservation.rs` (~3956 tok, huge) — Copyright 2025 STARGA Inc.
 - `fmt_module_block_item_preserved.rs` (~926 tok, large) — Regression: `mindc fmt` must not drop item declarations nested inside a
 - `fmt_stdlib_stability.rs` (~2756 tok, huge) — Copyright 2025 STARGA Inc.
@@ -3847,6 +3987,7 @@
 - `str_esc_quote.mind` (~14 tok, tiny) — fn main() -> i64 {
 - `str_esc_r.mind` (~14 tok, tiny) — fn main() -> i64 {
 - `str_esc_t.mind` (~14 tok, tiny) — fn main() -> i64 {
+- `str_rung_canary.mind` (~145 tok, small) — str_rung_canary: String results chosen by a branch, String locals from calls, results through locals, std read bodies (n
 - `tensor_ctor_dtype.mind` (~18 tok, tiny) — fn main() -> i64 {
 - `tensor_index.mind` (~23 tok, tiny) — fn f(t: Tensor<f64, [4]>) -> f64 {
 - `tensor_slice_colon.mind` (~26 tok, tiny) — fn f(t: Tensor<f64, [4]>) -> Tensor<f64, [2]> {
@@ -3907,7 +4048,7 @@
 - `use_no_semi.mind` (~10 tok, tiny) — fn main() -> i64 {
 ### `tests/lang_conformance/`
 
-- `KNOWN_GAPS.tsv` (~2512 tok, huge) — # Rows where the compiler of this tree differs from the expected verdict (see do
+- `KNOWN_GAPS.tsv` (~2355 tok, huge) — # Rows where the compiler of this tree differs from the expected verdict (see do
 ### `tests/lang_conformance/lexical/`
 
 - `err_E1001_utf8.mind` (binary, 54 bytes)
@@ -3991,7 +4132,7 @@
 - `std_vec.mind` (~13 tok, tiny) — fn main() -> i64 {
 ### `tests/lang_conformance/`
 
-- `ROWS.tsv` (~9817 tok, huge) — # One row per program; see docs/lang-conformance.md for the columns.
+- `ROWS.tsv` (~9854 tok, huge) — # One row per program; see docs/lang-conformance.md for the columns.
 ### `tests/lang_conformance/types/`
 
 - `array_f64.mind` (~29 tok, tiny) — fn main() -> i64 {
@@ -4067,7 +4208,7 @@
 - `libm_name_capture_run.rs` (~2977 tok, huge) — Copyright 2025 STARGA Inc.
 - `linalg_grad.rs` (~315 tok, medium) — Copyright 2025 STARGA Inc.
 - `linalg_preview.rs` (~291 tok, medium) — Copyright 2025 STARGA Inc.
-- `lint_infrastructure.rs` (~2540 tok, huge) — Copyright 2025 STARGA Inc.
+- `lint_infrastructure.rs` (~2539 tok, huge) — Copyright 2025 STARGA Inc.
 - `loop_run.rs` (~705 tok, large) — Copyright 2025 STARGA Inc.
 - `loud_fail_non_i64.rs` (~852 tok, large) — Release-readiness P1.1 — the runnable-artifact ABI gate.
 - `lowering_refusal_diagnostics_run.rs` (~6425 tok, huge) — Copyright 2026 STARGA Inc.
@@ -4082,20 +4223,29 @@
 - `method_call.rs` (~397 tok, medium) — Copyright 2025 STARGA Inc.
 - `mic3_array_store_roundtrip.rs` (~1061 tok, large) — Copyright 2026 STARGA Inc.
 - `mic3_break_continue_string_roundtrip.rs` (~1685 tok, huge) — Copyright 2026 STARGA Inc.
-- `mic3_cli_emit.rs` (~4682 tok, huge) — Copyright 2025 STARGA Inc.
+- `mic3_cli_emit.rs` (~4673 tok, huge) — Copyright 2025 STARGA Inc.
 - `mic3_const_dense_tensor_roundtrip.rs` (~2592 tok, huge) — Copyright 2026 STARGA Inc.
 - `mic3_parser_dos.rs` (~1891 tok, huge) — Copyright 2025 STARGA Inc.
 - `micb_dos_reject.rs` (~2341 tok, huge) — Copyright 2025 STARGA Inc.
 - `mindc_artifact_name.rs` (~4118 tok, huge) — Copyright 2025 STARGA Inc.
+- `mindc_build_folder_trust.rs` (~3740 tok, huge) — Copyright 2026 STARGA Inc.
+- `mindc_build_leaf_links.rs` (~3058 tok, huge) — Copyright 2026 STARGA Inc.
+- `mindc_build_path_confinement_mlir.rs` (~2392 tok, huge) — Copyright 2026 STARGA Inc.
+- `mindc_build_path_confinement.rs` (~3062 tok, huge) — Copyright 2026 STARGA Inc.
+### `tests/mindc_build_path_confinement/`
+
+- `rule2.rs` (~2193 tok, huge) — Copyright 2026 STARGA Inc.
 ### `tests/mindc_build_phase_a/`
 
 - `backend.rs` (~1173 tok, large) — Copyright 2025 STARGA Inc.
 ### `tests/`
 
 - `mindc_build_phase_a.rs` (~5935 tok, huge) — Copyright 2025 STARGA Inc.
+- `mindc_build_writer_paths.rs` (~1782 tok, huge) — Copyright 2026 STARGA Inc.
 - `mindc_cache_build_inputs.rs` (~2147 tok, huge) — Copyright 2025 STARGA Inc.
 - `mindc_cache_phase_f.rs` (~6289 tok, huge) — Copyright 2025 STARGA Inc.
 - `mindc_deps_phase_de.rs` (~6880 tok, huge) — Copyright 2025 STARGA Inc.
+- `mindc_deps_symlink_refusal.rs` (~2253 tok, huge) — Copyright 2026 STARGA Inc.
 - `mindc_doc_phase1.rs` (~3004 tok, huge) — Copyright 2025 STARGA Inc.
 - `mindc_inspect.rs` (~2191 tok, huge) — Integration test for `mindc inspect` — the mic@3 artifact decoder/differ.
 - `mindc_project_lock.rs` (~6202 tok, huge) — Copyright 2026 STARGA Inc.
@@ -4209,24 +4359,24 @@
 - `fuzz_oracle_failure_seed_deadbeef_prog006.mind` (~157 tok, small) — DIVERGENCE REPRODUCER (issue #72 fuzzer)
 ### `tests/`
 
-- `mindfuzz_cross_substrate.rs` (~16552 tok, huge) — Copyright 2025 STARGA Inc.
+- `mindfuzz_cross_substrate.rs` (~16677 tok, huge) — Copyright 2025 STARGA Inc.
 ### `tests/mindfuzz_cross_substrate/staged/`
 
 - `manifest.tsv` (~357 tok, medium) — scalar_arith_step000	f	3735928559	64	5e39820a2a8325417e39057f19ba9bceec01bd2068c
 - `scalar_accum_step000.mind` (~154 tok, small) — MIND-Fuzz seed: scalar accumulator with a return-feeding literal.
-- `scalar_accum_step001.mind` (~162 tok, small) — MIND-Fuzz seed: scalar accumulator with a return-feeding literal.
+- `scalar_accum_step001.mind` (~161 tok, small) — MIND-Fuzz seed: scalar accumulator with a return-feeding literal.
 - `scalar_accum_step002.mind` (~169 tok, small) — MIND-Fuzz seed: scalar accumulator with a return-feeding literal.
-- `scalar_accum_step003.mind` (~179 tok, small) — MIND-Fuzz seed: scalar accumulator with a return-feeding literal.
+- `scalar_accum_step003.mind` (~178 tok, small) — MIND-Fuzz seed: scalar accumulator with a return-feeding literal.
 - `scalar_accum_step004.mind` (~182 tok, small) — MIND-Fuzz seed: scalar accumulator with a return-feeding literal.
 - `scalar_accum_step005.mind` (~186 tok, small) — MIND-Fuzz seed: scalar accumulator with a return-feeding literal.
 - `scalar_accum_step006.mind` (~186 tok, small) — MIND-Fuzz seed: scalar accumulator with a return-feeding literal.
-- `scalar_arith_step000.mind` (~159 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
-- `scalar_arith_step001.mind` (~167 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
-- `scalar_arith_step002.mind` (~175 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
-- `scalar_arith_step003.mind` (~184 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
-- `scalar_arith_step004.mind` (~188 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
-- `scalar_arith_step005.mind` (~192 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
-- `scalar_arith_step006.mind` (~192 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
+- `scalar_arith_step000.mind` (~155 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
+- `scalar_arith_step001.mind` (~163 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
+- `scalar_arith_step002.mind` (~171 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
+- `scalar_arith_step003.mind` (~180 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
+- `scalar_arith_step004.mind` (~184 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
+- `scalar_arith_step005.mind` (~188 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
+- `scalar_arith_step006.mind` (~188 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
 ### `tests/`
 
 - `mlir_broadcast.rs` (~1479 tok, large) — Copyright 2025 STARGA Inc.
@@ -4251,7 +4401,8 @@
 - `module_enum_match_run.rs` (~984 tok, large) — Copyright 2025 STARGA Inc.
 - `module_non_fn_call_reject.rs` (~1215 tok, large) — Copyright 2025 STARGA Inc.
 - `module_path_reference.rs` (~619 tok, large) — Copyright 2026 STARGA Inc.
-- `module_size_ratchet.rs` (~4363 tok, huge) — Copyright 2025 STARGA Inc.
+- `module_size_ratchet.rs` (~4411 tok, huge) — Copyright 2025 STARGA Inc.
+- `module_split_guard.rs` (~1129 tok, large) — Copyright 2025 STARGA Inc.
 - `multimodule_determinism_run.rs` (~4292 tok, huge) — Copyright 2025 STARGA Inc.
 - `narrow_call_abi.rs` (~1344 tok, large) — Copyright 2025 STARGA Inc.
 - `narrowing_check.rs` (~438 tok, medium) — Regression test for the silent i64->i32 narrowing miscompile found by MIND-Fuzz
@@ -4271,7 +4422,7 @@
 
 - `native_array_binop_refusal.rs` (~1914 tok, huge) — Copyright 2025 STARGA Inc.
 - `native_bridge_child_status.rs` (~5926 tok, huge) — Copyright 2025 STARGA Inc.
-- `native_bridge_refusals.rs` (~6436 tok, huge) — Copyright 2025 STARGA Inc.
+- `native_bridge_refusals.rs` (~6509 tok, huge) — Copyright 2025 STARGA Inc.
 ### `tests/native_bridge_support/`
 
 - `draining_native_compiler.rs` (~391 tok, medium) — Host-native compiler fixture for admission-only controls.
@@ -4307,10 +4458,15 @@
 
 - `native_closure_admission.rs` (~4567 tok, huge) — Copyright 2025 STARGA Inc.
 - `native_default_profile_imports.rs` (~3723 tok, huge) — Default-feature-profile controls for the native backend's import admission.
-- `native_embedded_seed.rs` (~4634 tok, huge) — Copyright 2025 STARGA Inc.
+- `native_embedded_seed.rs` (~4625 tok, huge) — Copyright 2025 STARGA Inc.
 - `native_historical_intrinsic_refusal.rs` (~1463 tok, large) — Copyright 2025 STARGA Inc.
 - `native_import_terminator_controls.rs` (~1558 tok, huge) — Native bridge controls: an `import`/`use` item the frozen compiler would
-- `native_lane_bridge_controls.rs` (~2466 tok, huge) — Copyright 2025 STARGA Inc.
+### `tests/native_lane_bridge_controls/`
+
+- `mark_order.rs` (~907 tok, large) — Copyright 2025 STARGA Inc.
+### `tests/`
+
+- `native_lane_bridge_controls.rs` (~4094 tok, huge) — Copyright 2025 STARGA Inc.
 - `native_lane_extern_fixed.rs` (~7448 tok, huge) — Copyright 2026 STARGA Inc.
 - `native_lane_extern_parity.rs` (~8718 tok, huge) — Copyright 2026 STARGA Inc.
 ### `tests/native_lane_extern_support/`
@@ -4323,6 +4479,8 @@
 - `native_lane_refusal_keys.rs` (~5357 tok, huge) — Copyright 2026 STARGA Inc.
 - `native_lane_request_fixtures.rs` (~4516 tok, huge) — Copyright 2026 STARGA Inc.
 - `native_lane_std_seed_calls.rs` (~2236 tok, huge) — Copyright 2026 STARGA Inc.
+- `native_mlir_hint.rs` (~387 tok, medium) — Copyright 2025 STARGA Inc.
+- `native_mlir_hint_sites.rs` (~2145 tok, huge) — Copyright 2025 STARGA Inc.
 - `native_module_bridge_controls.rs` (~8507 tok, huge) — Native module-bridge controls: SOURCE RESOLUTION and ADMISSION.
 - `native_module_bridge_visibility_controls.rs` (~3913 tok, huge) — Native module-bridge controls: VISIBILITY, EMIT KIND, CROSS-INVOCATION
 - `native_opt_wiring.rs` (~1953 tok, huge) — Copyright 2025 STARGA Inc.
@@ -4334,7 +4492,8 @@
 - `nested_mut_thread_run.rs` (~1520 tok, huge) — Copyright 2025 STARGA Inc.
 - `nested_project_import_scope_run.rs` (~3562 tok, huge) — Copyright 2026 STARGA Inc.
 - `non_final_catch_all_match_run.rs` (~861 tok, large) — Copyright 2025 STARGA Inc. Licensed under the Apache License, Version 2.0.
-- `non_test_rust_line_ratchet.rs` (~5387 tok, huge) — Copyright 2026 STARGA Inc.
+- `non_test_rust_line_notes.tsv` (~1635 tok, huge) — date	delta	from	to	reason	replaced_by
+- `non_test_rust_line_ratchet.rs` (~5450 tok, huge) — Copyright 2026 STARGA Inc.
 - `open_error_kat.mind` (~344 tok, medium) — Author: STARGA Inc.
 - `open_error_kat.rs` (~1163 tok, large) — Copyright 2026 STARGA Inc.
 - `ops_registry.rs` (~114 tok, small)
@@ -4379,7 +4538,12 @@
 - `elementwise_add.mind` (~68 tok, small) — Runtime test: Element-wise addition execution
 ### `tests/`
 
-- `runtime_growth_buffer_run.rs` (~4423 tok, huge) — Copyright 2026 STARGA Inc.
+- `runtime_growth_buffer_run.rs` (~2888 tok, huge) — Copyright 2026 STARGA Inc.
+### `tests/runtime_growth_buffer_run/`
+
+- `strings.rs` (~1563 tok, huge) — The `content_hash` of the MIND source, for the expected values.
+### `tests/`
+
 - `runtime_obj_overlap.rs` (~1918 tok, huge) — Copyright 2026 STARGA Inc.
 ### `tests/runtime/`
 
@@ -4735,10 +4899,22 @@
 - `std_surface_use_import_phase_b.rs` (~2303 tok, huge) — Copyright 2025 STARGA Inc.
 - `std_surface_use_import.rs` (~1757 tok, huge) — Copyright 2025 STARGA Inc.
 - `std_surface_vec_module.rs` (~1809 tok, huge) — Copyright 2025 STARGA Inc.
-- `std_surface_vec_zeroed.rs` (~1097 tok, large) — Copyright 2025 STARGA Inc.
+### `tests/std_surface_vec_zeroed/`
+
+- `c_runtime_probe.rs` (~2454 tok, huge) — Copyright 2025-2026 STARGA Inc.
+- `harness_c.rs` (~1885 tok, huge) — Copyright 2025-2026 STARGA Inc.
+- `mlir_functional.rs` (~1793 tok, huge) — Copyright 2025-2026 STARGA Inc.
+### `tests/`
+
+- `std_surface_vec_zeroed.rs` (~1229 tok, large) — Copyright 2025-2026 STARGA Inc.
+### `tests/std_surface_vec_zeroed/`
+
+- `tables.rs` (~1139 tok, large) — Copyright 2025-2026 STARGA Inc.
+### `tests/`
+
 - `std_surface_while_statement.rs` (~3251 tok, huge) — Copyright 2025 STARGA Inc.
 - `std_tls_x509_import.rs` (~8225 tok, huge) — Copyright 2026 STARGA Inc.
-- `stmt_keyword_recognizer.rs` (~2527 tok, huge) — Copyright 2025 STARGA Inc.
+- `stmt_keyword_recognizer.rs` (~2569 tok, huge) — Copyright 2025 STARGA Inc.
 - `stride_gather_grad.rs` (~312 tok, medium) — Copyright 2025 STARGA Inc.
 - `stride_preview.rs` (~279 tok, medium) — Copyright 2025 STARGA Inc.
 - `stride_types.rs` (~244 tok, medium) — Copyright 2025 STARGA Inc.
@@ -4752,7 +4928,7 @@
 - `string_ops_backend_parity.rs` (~5537 tok, huge) — Copyright 2026 STARGA Inc.
 - `string_ops_native_r5.rs` (~3929 tok, huge) — Copyright 2026 STARGA Inc.
 - `string_pattern_escape_decode.rs` (~1069 tok, large) — Copyright 2025 STARGA Inc. Licensed under the Apache License, Version 2.0.
-- `string_runtime_shim_run.rs` (~1027 tok, large) — Copyright 2025 STARGA Inc.
+- `string_runtime_shim_run.rs` (~3406 tok, huge) — Copyright 2025 STARGA Inc.
 - `string_slots_backend_parity.rs` (~3295 tok, huge) — Copyright 2026 STARGA Inc.
 - `string_split_run.rs` (~1826 tok, huge) — Copyright 2025 STARGA Inc.
 - `struct_array_field_run.rs` (~802 tok, large) — Copyright 2025 STARGA Inc.
@@ -4764,14 +4940,17 @@
 ### `tests/support/`
 
 - `file_read_directory.rs` (~2522 tok, huge) — Copyright 2025-2026 STARGA Inc.
-- `fmt_idempotence_bare_lists.rs` (~8004 tok, huge) — Copyright 2026 STARGA Inc.
+- `fmt_idempotence_bare_legacy_parse_skips.tsv` (~6144 tok, huge) — examples/anthropobrot.mind
+- `fmt_idempotence_bare_lists.rs` (~1367 tok, large) — Copyright 2026 STARGA Inc.
 - `g2_capability_ratchet.rs` (~883 tok, large) — Copyright 2026 STARGA Inc.
 - `g2_compile_result.rs` (~364 tok, medium) — Copyright 2026 STARGA Inc.
 - `g2_policy_rejections.rs` (~755 tok, large) — Copyright 2026 STARGA Inc.
 - `https_loopback_harness.rs` (~2025 tok, huge) — Copyright 2026 STARGA Inc.
 - `https_openssl_harness.rs` (~5141 tok, huge) — Copyright 2026 STARGA Inc.
+- `mic3_map.rs` (~1463 tok, large) — Copyright 2026 STARGA Inc.
 - `mindc_test_bare_imports.rs` (~3717 tok, huge) — Copyright 2026 STARGA Inc.
-- `pqc_hybrid_cli_support.rs` (~1429 tok, large) — Copyright 2026 STARGA Inc.
+- `pqc_hybrid_cli_support.rs` (~1442 tok, large) — Copyright 2026 STARGA Inc.
+- `pqc_lone_leg_controls.rs` (~1071 tok, large) — Copyright 2026 STARGA Inc.
 - `tls13_leaf_key_program.rs` (~4103 tok, huge) — Copyright 2026 STARGA Inc.
 - `v04_mirror_body_vectors.rs` (~4124 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `v04_mirror_descriptor_vectors.rs` (~2649 tok, huge) — Copyright 2025-2026 STARGA Inc.
@@ -4829,13 +5008,30 @@
 - `value_if_f64_let.rs` (~1097 tok, large) — Copyright 2025 STARGA Inc.
 - `vars_assign.rs` (~260 tok, medium) — Copyright 2025 STARGA Inc.
 - `verify_audit.rs` (~2074 tok, huge) — Audit coverage tests for the IR verifier (C1: SSA verification, conv2d stride/axis validation).
-- `verify_canonical_bytes.rs` (~4034 tok, huge) — Copyright 2025 STARGA Inc.
+### `tests/verify_byte_sweep/`
+
+- `build_run.rs` (~2485 tok, huge) — The `--json` report. Application keys and receipt counts are printed only here.
+- `gate.rs` (~1230 tok, large)
+### `tests/`
+
+- `verify_byte_sweep.rs` (~2027 tok, huge) — Copyright 2026 STARGA Inc.
+- `verify_canonical_bytes.rs` (~3788 tok, huge) — Copyright 2025 STARGA Inc.
+### `tests/verify_canonical_bytes/`
+
+- `uleb_fixture.rs` (~567 tok, large) — Copyright 2026 STARGA Inc.
+### `tests/`
+
 - `verify_cli.rs` (~3865 tok, huge) — Copyright 2025 STARGA Inc.
 - `verify_holes.rs` (~3127 tok, huge) — Copyright 2025 STARGA Inc.
+- `verify_json_provenance.rs` (~2648 tok, huge) — Copyright 2026 STARGA Inc.
 - `verify_pinned_signer.rs` (~993 tok, large) — Copyright 2025 STARGA Inc.
 - `verify_require_signed.rs` (~1968 tok, huge) — Copyright 2025 STARGA Inc.
-- `verify_scope.rs` (~5566 tok, huge) — Copyright 2026 STARGA Inc.
+- `verify_scope.rs` (~5626 tok, huge) — Copyright 2026 STARGA Inc.
 - `verify_ssa.rs` (~7389 tok, huge) — Copyright 2025 STARGA Inc.
+- `verify_strict_map.rs` (~3262 tok, huge) — Copyright 2026 STARGA Inc.
+- `version_id_invariance.rs` (~3057 tok, huge) — Copyright 2026 STARGA Inc.
+- `version_id.rs` (~2317 tok, huge) — Copyright 2026 STARGA Inc.
+- `version_id_source.rs` (~792 tok, large) — Copyright 2026 STARGA Inc.
 - `vnni_resolved_toolchain.rs` (~2605 tok, huge) — Copyright 2026 STARGA Inc.
 - `wide_integer_types.rs` (~517 tok, large) — Copyright 2026 STARGA Inc.
 - `x25519mlkem768_driver.py` (~2378 tok, huge) — # Known-answer driver for std/x25519mlkem768.mind (pure-MIND X25519MLKEM768
@@ -4985,12 +5181,12 @@
 ### `tools/mindfuzz/`
 
 - `ci_batch.py` (~1482 tok, large) — MIND-Fuzz deterministic batch GENERATOR -> cross-substrate reference corpus.
-- `fuzz_loop.py` (~3529 tok, huge) — MIND-Fuzz loop -- LLM-mutation differential testing for the MIND compiler.
+- `fuzz_loop.py` (~3514 tok, huge) — MIND-Fuzz loop -- LLM-mutation differential testing for the MIND compiler.
 - `.gitignore` (~7 tok, tiny) — tools/mindfuzz/__pycache__/
-- `mutate.py` (~3631 tok, huge) — MIND-Fuzz mutation engine.
-- `mutations.txt` (~1765 tok, huge) — # MIND-Fuzz mutation instructions (adapted from arXiv:2501.00655 Table 1).
-- `oracles.py` (~4619 tok, huge) — MIND-Fuzz differential oracles.
-- `README.md` (~1730 tok, huge) — MIND-Fuzz
+- `mutate.py` (~3633 tok, huge) — MIND-Fuzz mutation engine.
+- `mutations.txt` (~1762 tok, huge) — # MIND-Fuzz mutation instructions (based on recent research).
+- `oracles.py` (~4622 tok, huge) — MIND-Fuzz differential oracles.
+- `README.md` (~1755 tok, huge) — MIND-Fuzz
 ### `tools/mindfuzz/seeds/`
 
 - `cast_edge.mind` (~241 tok, medium) — MIND-Fuzz seed: type-conversion + edge-value scalar entry (reference-checkable).
@@ -4998,10 +5194,64 @@
 - `dot_q16.mind` (~221 tok, medium) — MIND-Fuzz seed: Q16.16 dot / L1 / gemv kernels.
 - `multi_fn.mind` (~243 tok, medium) — MIND-Fuzz seed: multi-function program with a reference-checkable scalar entry.
 - `scalar_accum.mind` (~154 tok, small) — MIND-Fuzz seed: scalar accumulator with a return-feeding literal.
-- `scalar_arith.mind` (~159 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
+- `scalar_arith.mind` (~155 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
 ### `tools/mindfuzz/violations/`
 
 - `.gitkeep` (~0 tok, tiny)
+### `tools/pubtext_gate/`
+
+- `ALLOW_HOSTS.tsv` (~737 tok, large) — # entry<TAB>kind<TAB>reason
+- `ALLOW_TERMS.tsv` (~274 tok, medium) — # scope<TAB>term<TAB>reason
+- `DESIGN.md` (~2030 tok, huge) — pubtext_gate: the public-text gate
+### `tools/pubtext_gate/fixtures/bad/docs/`
+
+- `forms.md` (~355 tok, medium) — Planted forms
+- `notes.txt` (~24 tok, tiny) — # Text file, out of scope
+### `tools/pubtext_gate/fixtures/bad/docs/sub/deep/`
+
+- `nested.md` (~15 tok, tiny) — Nested directory
+### `tools/pubtext_gate/fixtures/bad/docs/`
+
+- `UPPER.MD` (~18 tok, tiny) — # Upper case extension
+### `tools/pubtext_gate/fixtures/bad/`
+
+- `README.md` (~24 tok, tiny) — Root readme, out of scope
+- `roadmap_extra.md` (~21 tok, tiny) — Lower case root roadmap file
+- `ROADMAP.md` (~149 tok, small) — Fixture roadmap with one planted defect per rule
+### `tools/pubtext_gate/fixtures/base/docs/`
+
+- `lines.md` (~65 tok, small) — Baseline control tree
+### `tools/pubtext_gate/fixtures/`
+
+- `BASELINE.tsv` (~161 tok, small) — # file<TAB>rule<TAB>sha256 of the line: the baseline control of the self-test (f
+- `EXPECT_BASE.tsv` (~75 tok, small) — # file<TAB>line<TAB>rule: the findings that the baseline control must still prin
+- `EXPECT.tsv` (~300 tok, medium) — # file<TAB>line<TAB>rule: one row per planted finding of fixtures/bad; nothing e
+### `tools/pubtext_gate/fixtures/good/docs/`
+
+- `near.md` (~350 tok, medium) — Near misses that must stay clean
+- `Sub.MD` (~18 tok, tiny) — # Upper case extension, clean
+### `tools/pubtext_gate/fixtures/good/`
+
+- `ROADMAP.md` (~281 tok, medium) — Fixture roadmap, allowed text only
+### `tools/pubtext_gate/fixtures/`
+
+- `PRIVATE_TERMS.tsv` (~33 tok, tiny) — # Fixture list: a made-up name, never a real one.
+### `tools/pubtext_gate/`
+
+- `main.mind` (~1551 tok, huge) — tools/pubtext_gate/main.mind — the public-text gate (entry).
+- `Mind.toml` (~70 tok, small) — [package]
+- `PRIVATE_TERMS.tsv` (~117 tok, small) — # length<TAB>sha256 of the lower-cased name<TAB>note
+- `ptg_attr.mind` (~1583 tok, huge) — tools/pubtext_gate/ptg_attr.mind — rule 3: attribution forms ("Source: <x>" and
+- `ptg_data.mind` (~694 tok, large) — tools/pubtext_gate/ptg_data.mind — TSV data files: loading and row walking.
+- `ptg_ids.mind` (~1405 tok, large) — tools/pubtext_gate/ptg_ids.mind — rule 2 (arXiv and DOI ids written without a URL)
+- `ptg_mem.mind` (~1866 tok, huge) — tools/pubtext_gate/ptg_mem.mind — byte primitives, output and the context record.
+- `ptg_phr.mind` (~1918 tok, huge) — tools/pubtext_gate/ptg_phr.mind — rule 4 (agent-instruction phrases) and rule 5
+- `ptg_rep.mind` (~1271 tok, large) — tools/pubtext_gate/ptg_rep.mind — findings: baseline lookup, formatting, output.
+- `ptg_scan.mind` (~612 tok, large) — tools/pubtext_gate/ptg_scan.mind — scan the scope: lines of each file through the rules.
+- `ptg_self.mind` (~2654 tok, huge) — tools/pubtext_gate/ptg_self.mind — the self-test over the planted fixtures.
+- `ptg_url.mind` (~2064 tok, huge) — tools/pubtext_gate/ptg_url.mind — rule 1 (URL host not on the allow list) and the
+- `ptg_walk.mind` (~1418 tok, large) — tools/pubtext_gate/ptg_walk.mind — the scan scope: which files are read.
+- `RULE_PHRASES.tsv` (~181 tok, small) — # rule-id<TAB>phrase
 ### `tools/pytorch_bridge/`
 
 - `ai_proof.py` (~640 tok, large) — # Copyright 2025-2026 STARGA Inc.

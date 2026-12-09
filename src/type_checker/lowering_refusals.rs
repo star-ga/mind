@@ -112,7 +112,7 @@ impl Drop for SinkGuard {
 }
 
 /// Run `f` with refusal collection armed and return everything it recorded.
-fn collect_with<R>(f: impl FnOnce() -> R) -> Vec<Refusal> {
+pub(crate) fn collect_with<R>(f: impl FnOnce() -> R) -> Vec<Refusal> {
     SINK.with(|s| *s.borrow_mut() = Some(Vec::new()));
     let _guard = SinkGuard;
     let _ = f();

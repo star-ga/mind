@@ -154,6 +154,11 @@ SEMANTIC_EDIT_EXCLUSIONS = {
     "examples/compliance/audit_report.mind": (
         "main #383 e3b01d11: unused std.tensor import dropped"
     ),
+    # 2026-11 historical-status header rewrite: comment lines, not a layout-only format.
+    "audits/native-direct-2026-10-20/const_no_semicolon.mind": ("header comment rewrite (comment edit)"),
+    "audits/native-direct-2026-10-20/duplicate_const.mind": ("header comment rewrite (comment edit)"),
+    "audits/native-direct-2026-10-20/extern_swallow.mind": ("header comment rewrite (comment edit)"),
+    "audits/native-direct-2026-10-20/loop_copy.mind": ("header comment rewrite (comment edit)"),
     "examples/fft_q16.mind": ("main #383 e3b01d11: snake_case loop bindings"),
     "examples/hello_stdlib.mind": ("main #383 e3b01d11: shadowed lets -> `let mut` + reassignment"),
     "examples/lorenz_q16.mind": ("main #383 e3b01d11: snake_case parameter bindings"),
@@ -178,6 +183,50 @@ SEMANTIC_EDIT_EXCLUSIONS = {
         "base emit refuses nsa_code_size at line 72"
     ),
 }
+
+# Audit of 1 Dec 2026 (dce53b07): header comments only; an outside source
+# reference became neutral wording. Not a format edit: no layout identity.
+_AUDIT_20261201_COMMENT_EDITS = [
+    "tools/mindfuzz/seeds/scalar_arith.mind",
+    "tools/mindfuzz/seeds/scalar_accum.mind",
+] + [
+    f"tests/mindfuzz_cross_substrate/staged/scalar_{k}_step00{i}.mind"
+    for k in ("arith", "accum")
+    for i in range(7)
+]
+SEMANTIC_EDIT_EXCLUSIONS.update(
+    {p: "audit 1 Dec 2026: header comment only, not a format edit" for p in _AUDIT_20261201_COMMENT_EDITS}
+)
+
+# Public-text pass of 1 Dec 2026: comment edits only (an outside citation became
+# neutral wording, a determinism line names CPU, GPU, TPU and NPU). Not format
+# edits: the code tokens are unchanged, so there is no layout identity to measure.
+_PUBTEXT_20261201_COMMENT_EDITS = [
+    "examples/anthropobrot.mind",
+    "examples/collatz.mind",
+    "examples/columnar/tiled_fold.mind",
+    "examples/cos_dottie.mind",
+    "examples/distribution-crossisa/distribution_interp_f64.mind",
+    "examples/galperin_pi.mind",
+    "examples/gauss_collapse.mind",
+    "examples/grammar_mask/main.mind",
+    "examples/mandelbrot.mind",
+    "examples/mandelbrot_strict.mind",
+    "examples/quant/american_binomial/main.mind",
+    "examples/quant/barrier_analytic/main.mind",
+    "examples/quant/black_scholes/main.mind",
+    "examples/quant/bond_curve/main.mind",
+    "examples/quant/crr_binomial/main.mind",
+    "examples/quant/greeks_higher_order/main.mind",
+    "examples/quant/implied_vol/main.mind",
+    "examples/quant/implied_vol_surface/main.mind",
+    "examples/quant/monte_carlo_gbm/main.mind",
+    "examples/quant/portfolio_risk/main.mind",
+    "examples/remizov_solver.mind",
+]
+SEMANTIC_EDIT_EXCLUSIONS.update(
+    {p: "public-text pass 1 Dec 2026: comment text only, not a format edit" for p in _PUBTEXT_20261201_COMMENT_EDITS}
+)
 
 
 def mindc() -> str:

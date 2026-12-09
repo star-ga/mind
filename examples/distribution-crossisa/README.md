@@ -36,7 +36,7 @@ numerator into MIND's strict f64 lowering path. It lowers to
 `arith.mulf` / `arith.mulf` / `arith.addf` with **no fmuladd, no fastmath, no
 reassociation, fixed source order**. There is no contraction knob to get wrong:
 every substrate rounds the two multiplies and the add the same way. Byte-identical
-across x86 and aarch64 **with no flag**.
+across x86 and aarch64 **with no flag**. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 
 ```bash
 # from the mind repo root

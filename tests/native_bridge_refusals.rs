@@ -168,7 +168,10 @@ fn in_tree_examples_that_panicked_are_refused_not_panics() {
         "examples/zoo/logistic_classifier.mind",
     ] {
         let src = std::fs::read_to_string(repo_path(rel)).expect("read example");
-        let stderr = assert_refused(rel, &src, "native.symbolic_dim_as_value");
+        // The label is the project's package name: one path component, so the
+        // path separators and the dot of the example path are spelled `_`.
+        let label = rel.replace(['/', '.'], "_");
+        let stderr = assert_refused(&label, &src, "native.symbolic_dim_as_value");
         assert!(
             stderr.contains("`batch`"),
             "{rel}: `batch` not named:\n{stderr}"
@@ -363,10 +366,8 @@ fn a_loop_body_binding_shadowing_an_enclosing_name_is_refused() {
             stderr.contains("main.mind:"),
             "{name}: no source location:\n{stderr}"
         );
-        assert!(
-            stderr.contains("--backend mlir"),
-            "{name}: hint missing:\n{stderr}"
-        );
+        let advice = stderr.contains("--backend mlir") == cfg!(feature = "mlir-build");
+        assert!(advice, "{name}: advice must follow the build:\n{stderr}");
     }
 }
 
@@ -564,10 +565,8 @@ fn a_block_binding_shadowing_an_enclosing_name_is_refused() {
             stderr.contains("main.mind:"),
             "{name}: no source location:\n{stderr}"
         );
-        assert!(
-            stderr.contains("--backend mlir"),
-            "{name}: hint missing:\n{stderr}"
-        );
+        let advice = stderr.contains("--backend mlir") == cfg!(feature = "mlir-build");
+        assert!(advice, "{name}: advice must follow the build:\n{stderr}");
     }
 }
 

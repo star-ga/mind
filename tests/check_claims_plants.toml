@@ -1,0 +1,366 @@
+# Test-only data of tests/check_claims_gate_tests.py: the planted cases of suite 6 and
+# the consumer checkout shapes of suite 7. The rules under test are in
+# scripts/check_claims_rules.py; an edit there cannot drop a case here.
+
+# Each phrase is planted in each [[shape]] on a fresh README.md (or a .mind
+# comment) and must turn the gate red. The rules file's own phrase list is
+# planted too; this list is the independent copy of it.
+phrases = [
+  "signing ships as an additive layer: crypto-agile Ed25519 / ML-DSA-65 / hybrid",
+  "`signature.*` keys are now emitted and verified as an additive layer: Ed25519 (RFC 8032)",
+  "one Ed25519 chain (mind-mem model_signing) signs these evidence chains",
+  "mindc verify, on signed release artifacts, validates the Ed25519 signature.",
+  "signature:  Ed25519 [OK] -- key-id: <fingerprint>",
+  "trace, not a cryptographically signed one — Ed25519/ML-DSA signing is RFC 0016 Phase C, pending.",
+  "and — on signed release artifacts — verifies the opt-in signature",
+  "signature:  unsigned (local build)",
+  "Ed25519 digital signature on all attestations",
+  "Ed25519 signed, tamper-evident attestation",
+  "Ed25519 signing on release artifacts",
+  "Ed25519 signing of the chain is the next milestone",
+  "crypto-agile Ed25519",
+  "keys are now emitted and verified",
+  "one Ed25519 chain",
+  "one Ed25519 pubkey",
+  "validates the Ed25519 signature",
+  "validate the Ed25519 signature",
+  "Ed25519 signature is valid",
+  "Ed25519 signature over",
+  "signature: Ed25519 [OK]",
+  "Ed25519 `signature.*`",
+  "`signature.*` Ed25519",
+  "(Ed25519 via",
+  "signing is RFC 0016 Phase C, pending",
+  "Ed25519 signing of these lines",
+  "keys and Ed25519 signing",
+  "(Ed25519-only)",
+  "signed release artifact",
+  "unsigned (local build)",
+  "mindc verify --check-sig",
+  "crypto-agility: Ed25519",
+  "MAP+Ed25519",
+  "Ed25519 signing of the embedded chain",
+  "(Ed25519 signing of the embedded chain is the next milestone)",
+  "the mic@2.1 MAP+Ed25519 container extended",
+  "[MISMATCH]",
+  "[OK —",
+  "[OK — matches recomputed]",
+  "[OK — proof re-derived]",
+  "On a tampered artifact the `trace_hash` line reports `[MISMATCH]` and the exit",
+  "trace_hash: <64 hex chars>  [OK — matches recomputed]",
+  "4. Report `collapse: <count> loop(s) collapsed — [class / ring] [OK — proof re-derived]`",
+  "4. Report `collapse: <count> loop(s) collapsed — [class / ring] [OK — proof",
+]
+
+# Each sentence names Ed25519 with no retirement word (the base
+# lines put back alone). They are planted with the verifier [kit] in each shape:
+# the sentence rule runs on the mind tree only.
+sentences = [
+  "layer, selected per-artifact for crypto-agility: Ed25519 (RFC 8032), ML-DSA-65",
+  "(`MIND_EVIDENCE_ED25519_KEY` / `MIND_EVIDENCE_MLDSA_KEY`); there is **no",
+  "(mind-mem Ed25519) — explicitly **without** inventing a fourth hash chain.",
+  "§6 (Ed25519 signing — reused); RFC 0011 (ReplayScheduler `trace_hash`); RFC 0014",
+  "evidence-chain machinery, and Ed25519 signing.",
+  "| **mic@2/2.1/MIC-B** (binary) | ✅ binary, compact, MAP epilogue, Ed25519 |",
+  "Ed25519). This is `mic@3` — strictly better than both existing formats: compact binary,",
+  "Ed25519 machinery in `v2/` is kept verbatim; only the **value/instruction section**",
+  "2. Attach the MAP/Ed25519 container to mic@3 + wire `mindc <file> --emit-evidence <path>`.",
+  "§6 (Ed25519 reused), Phase B (verifier core now in `src/ir/compact/v2/evidence.rs`);",
+  "mic@2.1 §6 (Ed25519 signing discipline reused for mic@3).",
+  "Ed25519&nbsp;signs the release.",
+  "[Ed25519](https://example.invalid) signs the release.",
+]
+
+# Lines that must stay green (with the [kit]).
+green = [
+  "Ed25519 is retired; the opt-in scheme is pqc-hybrid-ml-dsa-87-slh-dsa-256s.",
+  "MIND compiles.",
+  "Releases are unsigned release archives; a signature is opt-in.",
+  "A historical artifact signed with Ed25519 verifies as `retired (ed25519)`.",
+  "mindc refuses an Ed25519 seed.",
+  "Unset it first: `env -u MIND_EVIDENCE_ED25519_KEY mindc prog.mind`.",
+]
+
+# The verifier sources and RFC 0017, linked from the live tree, so that the
+# verify-labels, verify-samples and sentence rules run on a planted tree.
+kit = [
+  "src/bin/mindc.rs",
+  "src/bin/mindc/verify_text.rs",
+  "src/bin/mindc/verify_text.txt",
+  "src/ir/compact/v3/evidence.rs",
+  "docs/rfcs/0017-mindc-verify.md",
+]
+
+# A shape plants t as prefix + t.replace(old, new, count) (count -1: all), then
+# upper-cases it when upper = true. A .mind file gets a print so that only the
+# phrase can turn it red. A [[plant]] is a fixed file set (kit = true links the kit).
+[[shape]]
+name = "exact"
+[[shape]]
+name = "line break"
+old = " "
+new = "\n"
+[[shape]]
+name = "double space"
+old = " "
+new = "  "
+count = -1
+[[shape]]
+name = "upper case"
+upper = true
+[[shape]]
+name = "bold"
+prefix = "**"
+old = " "
+new = "** "
+[[shape]]
+name = "blockquote wrap"
+prefix = "> "
+old = " "
+new = "\n> "
+[[shape]]
+name = "hyphen"
+old = " "
+new = "-"
+[[shape]]
+name = "no-break space entity"
+old = " "
+new = "&nbsp;"
+[[shape]]
+name = "markdown link"
+prefix = "["
+old = " "
+new = "](https://example.invalid) "
+[[shape]]
+name = "// comment wrap"
+file = "examples/compliance/plant.mind"
+prefix = "// "
+old = " "
+new = "\n// "
+
+# Fixed file sets: label, red, the text the gate must print, and the files.
+[[plant]]
+label = "pass-print NOT CHECKED"
+red = false
+must = "[PASS] pass-print examples/compliance/audit_report.mind (1 prints)"
+files = { "examples/compliance/audit_report.mind" = "fn main() {\n    print(\"  11.50 Signature: NOT CHECKED\");\n}\n" }
+[[plant]]
+label = "pass-print with no print"
+red = true
+must = "DRIFT [pass-print]"
+files = { "examples/compliance/audit_report.mind" = "fn main() {}\n" }
+[[plant]]
+label = "pass-print comment mentions PASS"
+red = false
+must = "[PASS] pass-print examples/compliance/audit_report.mind (1 prints)"
+files = { "examples/compliance/audit_report.mind" = "// no fixed \"PASS\" print\nfn main() {\n    print(\"NOT RUN\");\n}\n" }
+[[plant]]
+label = "code surface src/ir/evidence.rs"
+red = true
+must = "DRIFT [evidence] src/ir/evidence.rs:"
+files = { "src/ir/evidence.rs" = "//! (it carries the `evidence_chain.*` keys and Ed25519 signing, §6); this module\n" }
+[[plant]]
+label = "code surface src/ir/compact/v3/mldsa.rs"
+red = true
+must = "DRIFT [evidence] src/ir/compact/v3/mldsa.rs:"
+files = { "src/ir/compact/v3/mldsa.rs" = "//! its minimal (Ed25519-only) dependency surface, and the keystone\n" }
+[[plant]]
+label = "code surface reference_hashes.toml, Ed25519 signing of these lines"
+red = true
+must = "DRIFT [evidence] tests/cross_substrate_identity/w/reference_hashes.toml:"
+files = { "tests/cross_substrate_identity/w/reference_hashes.toml" = "# with MIND_BENCH_BLESS=1 and commit the new hash. Ed25519 signing of these\n# lines (RFC 0020 §5.3) lands\n" }
+[[plant]]
+label = "code surface reference_hashes.toml, Phase C pending"
+red = true
+must = "DRIFT [evidence] tests/cross_substrate_identity/w/reference_hashes.toml:"
+files = { "tests/cross_substrate_identity/w/reference_hashes.toml" = "# artifact is attested but UNSIGNED (Ed25519 signing is RFC 0016 Phase C,\n# pending).\n" }
+
+# Fixed verdict prints of examples/compliance/audit_report.mind at 4a8a0d42, and the
+# print shapes found in review: each is line 2 of a planted program.
+[[plant]]
+label = "pass-print print(\"  [3] Attestation signature verified (opt-in pqc-hybrid-ml-dsa-87-slh-dsa-256s)\");"
+red = true
+must = "DRIFT [pass-print] examples/compliance/audit_report.mind:2:"
+files = { "examples/compliance/audit_report.mind" = "fn main() {\n    print(\"  [3] Attestation signature verified (opt-in pqc-hybrid-ml-dsa-87-slh-dsa-256s)\");\n}\n" }
+[[plant]]
+label = "pass-print print(\"  Verification result: PASS (all 4 checks)\");"
+red = true
+must = "DRIFT [pass-print] examples/compliance/audit_report.mind:2:"
+files = { "examples/compliance/audit_report.mind" = "fn main() {\n    print(\"  Verification result: PASS (all 4 checks)\");\n}\n" }
+[[plant]]
+label = "pass-print print(\"  11.10(a) Validation:        PASS (reproducible build verified)\");"
+red = true
+must = "DRIFT [pass-print] examples/compliance/audit_report.mind:2:"
+files = { "examples/compliance/audit_report.mind" = "fn main() {\n    print(\"  11.10(a) Validation:        PASS (reproducible build verified)\");\n}\n" }
+[[plant]]
+label = "pass-print print(\"  11.10(b) Copies:            PASS (source + binary + attestation archived)\");"
+red = true
+must = "DRIFT [pass-print] examples/compliance/audit_report.mind:2:"
+files = { "examples/compliance/audit_report.mind" = "fn main() {\n    print(\"  11.10(b) Copies:            PASS (source + binary + attestation archived)\");\n}\n" }
+[[plant]]
+label = "pass-print print(\"  11.10(c) Record protection:  PASS (tamper-evident trace_hash + opt-in PQC hybrid signature)\");"
+red = true
+must = "DRIFT [pass-print] examples/compliance/audit_report.mind:2:"
+files = { "examples/compliance/audit_report.mind" = "fn main() {\n    print(\"  11.10(c) Record protection:  PASS (tamper-evident trace_hash + opt-in PQC hybrid signature)\");\n}\n" }
+[[plant]]
+label = "pass-print print(\"  11.10(d) System access:      PASS (ephemeral build environment)\");"
+red = true
+must = "DRIFT [pass-print] examples/compliance/audit_report.mind:2:"
+files = { "examples/compliance/audit_report.mind" = "fn main() {\n    print(\"  11.10(d) System access:      PASS (ephemeral build environment)\");\n}\n" }
+[[plant]]
+label = "pass-print print(\"  11.10(e) Audit trail:        PASS (provenance chain complete)\");"
+red = true
+must = "DRIFT [pass-print] examples/compliance/audit_report.mind:2:"
+files = { "examples/compliance/audit_report.mind" = "fn main() {\n    print(\"  11.10(e) Audit trail:        PASS (provenance chain complete)\");\n}\n" }
+[[plant]]
+label = "pass-print print(\"  11.50    Signature:          PASS (opt-in pqc-hybrid-ml-dsa-87-slh-dsa-256s)\");"
+red = true
+must = "DRIFT [pass-print] examples/compliance/audit_report.mind:2:"
+files = { "examples/compliance/audit_report.mind" = "fn main() {\n    print(\"  11.50    Signature:          PASS (opt-in pqc-hybrid-ml-dsa-87-slh-dsa-256s)\");\n}\n" }
+[[plant]]
+label = "pass-print print(\"  Article 9  Risk management:     PASS\");"
+red = true
+must = "DRIFT [pass-print] examples/compliance/audit_report.mind:2:"
+files = { "examples/compliance/audit_report.mind" = "fn main() {\n    print(\"  Article 9  Risk management:     PASS\");\n}\n" }
+[[plant]]
+label = "pass-print print(\"Signature: OK\");"
+red = true
+must = "DRIFT [pass-print] examples/compliance/audit_report.mind:2:"
+files = { "examples/compliance/audit_report.mind" = "fn main() {\n    print(\"Signature: OK\");\n}\n" }
+[[plant]]
+label = "pass-print print(\"Result: \" + \"PASS\");"
+red = true
+must = "DRIFT [pass-print] examples/compliance/audit_report.mind:2:"
+files = { "examples/compliance/audit_report.mind" = "fn main() {\n    print(\"Result: \" + \"PASS\");\n}\n" }
+[[plant]]
+label = "pass-print let v = \"valid\"; print(v);"
+red = true
+must = "DRIFT [pass-print] examples/compliance/audit_report.mind:2:"
+files = { "examples/compliance/audit_report.mind" = "fn main() {\n    let v = \"valid\"; print(v);\n}\n" }
+
+# A `mindc verify` sample block on README.md with the verifier [kit]: the
+# good block is green, and each wrong line in place of its artifact line is red.
+[[plant]]
+label = "verify-sample good"
+red = false
+kit = true
+must = "[PASS] verify-samples"
+files = { "README.md" = "mic@1 mic@3\n\n```\n$ mindc verify out/gauss.mic3\nartifact:         out/gauss.mic3\nsignature:        absent\n```\n" }
+[[plant]]
+label = "verify-sample result:     PASS"
+red = true
+kit = true
+must = "DRIFT [verify-samples] README.md:"
+files = { "README.md" = "mic@1 mic@3\n\n```\n$ mindc verify out/gauss.mic3\nresult:     PASS\nsignature:        absent\n```\n" }
+[[plant]]
+label = "verify-sample format:     mic@3 + evidence MAP"
+red = true
+kit = true
+must = "DRIFT [verify-samples] README.md:"
+files = { "README.md" = "mic@1 mic@3\n\n```\n$ mindc verify out/gauss.mic3\nformat:     mic@3 + evidence MAP\nsignature:        absent\n```\n" }
+[[plant]]
+label = "verify-sample trace_hash: <64 hex chars>"
+red = true
+kit = true
+must = "DRIFT [verify-samples] README.md:"
+files = { "README.md" = "mic@1 mic@3\n\n```\n$ mindc verify out/gauss.mic3\ntrace_hash: <64 hex chars>\nsignature:        absent\n```\n" }
+[[plant]]
+label = "verify-sample trace_hash:       <64 hex chars>  [OK]"
+red = true
+kit = true
+must = "DRIFT [verify-samples] README.md:"
+files = { "README.md" = "mic@1 mic@3\n\n```\n$ mindc verify out/gauss.mic3\ntrace_hash:       <64 hex chars>  [OK]\nsignature:        absent\n```\n" }
+[[plant]]
+label = "verify-sample substrate:  x86_avx2"
+red = true
+kit = true
+must = "DRIFT [verify-samples] README.md:"
+files = { "README.md" = "mic@1 mic@3\n\n```\n$ mindc verify out/gauss.mic3\nsubstrate:  x86_avx2\nsignature:        absent\n```\n" }
+[[plant]]
+label = "verify-sample artifact:   out/gauss.mic3"
+red = true
+kit = true
+must = "DRIFT [verify-samples] README.md:"
+files = { "README.md" = "mic@1 mic@3\n\n```\n$ mindc verify out/gauss.mic3\nartifact:   out/gauss.mic3\nsignature:        absent\n```\n" }
+[[plant]]
+label = "verify-sample collapse:   1 loop collapsed — [affine_sum / z2_64]"
+red = true
+kit = true
+must = "DRIFT [verify-samples] README.md:"
+files = { "README.md" = "mic@1 mic@3\n\n```\n$ mindc verify out/gauss.mic3\ncollapse:   1 loop collapsed — [affine_sum / z2_64]\nsignature:        absent\n```\n" }
+[[plant]]
+label = "verify-sample signature:        Ed25519"
+red = true
+kit = true
+must = "DRIFT [verify-samples] README.md:"
+files = { "README.md" = "mic@1 mic@3\n\n```\n$ mindc verify out/gauss.mic3\nsignature:        Ed25519\nsignature:        absent\n```\n" }
+[[plant]]
+label = "verify-sample verified: everything"
+red = true
+kit = true
+must = "DRIFT [verify-samples] README.md:"
+files = { "README.md" = "mic@1 mic@3\n\n```\n$ mindc verify out/gauss.mic3\nverified: everything\nsignature:        absent\n```\n" }
+
+# One edit of a live file (the live file alone is green): the gate must print `must`.
+[[live]]
+label = "verify-labels label unsigned"
+file = "docs/rfcs/0017-mindc-verify.md"
+old = "signature:        absent"
+new = "signature:  unsigned (local build)"
+must = "DRIFT [verify-labels]"
+[[live]]
+label = "verify-labels label one space"
+file = "docs/rfcs/0017-mindc-verify.md"
+old = "signature:        absent"
+new = "signature: absent"
+must = "DRIFT [verify-labels]"
+[[live]]
+label = "verify-labels flag --check-sig"
+file = "docs/rfcs/0017-mindc-verify.md"
+old = "mindc verify --require-signed"
+new = "mindc verify --check-sig"
+must = "DRIFT [verify-labels]"
+[[live]]
+label = "verify-labels kind unsigned"
+file = "docs/rfcs/0017-mindc-verify.md"
+old = "`unsupported`"
+new = "`unsigned`"
+must = "DRIFT [verify-labels]"
+[[live]]
+label = "verify-labels kind list cut"
+file = "docs/rfcs/0017-mindc-verify.md"
+old = "in its place"
+new = "instead"
+must = "DRIFT [verify-labels]"
+[[live]]
+label = "verify-samples RFC 0017 result line"
+file = "docs/rfcs/0017-mindc-verify.md"
+old = "signature:        absent\n"
+new = "signature:        absent\nresult:     PASS\n"
+must = "DRIFT [verify-samples] docs/rfcs/0017-mindc-verify.md:"
+[[live]]
+label = "verify-samples RFC 0017 substrate padding"
+file = "docs/rfcs/0017-mindc-verify.md"
+old = "substrate:        cpu"
+new = "substrate:  x86_avx2"
+must = "DRIFT [verify-samples] docs/rfcs/0017-mindc-verify.md:"
+
+# Suite 7: each sibling repo runs scripts/check_claims.py in its own checkout of
+# this repo. `files` lists a sparse checkout (empty: the full checkout); the gate
+# runs from that shape on a small consumer tree and must be green, must catch a
+# phrase that only the rules file holds, and a sparse shape without
+# scripts/check_claims_rules.py must fail closed and name that file.
+[[consumer]]
+name = "mindlang.dev"
+declared = "mindlang.dev .github/workflows/deploy.yml lines 48-56 (sparse-checkout list; the scripts/check_claims_rules.py line lands there)"
+files = ["scripts/check_claims.py", "scripts/check_claims_rules.py", "config/capabilities.toml"]
+surfaces = "src/app/**/*.tsx:src/content/**/*.mdx:README.md"
+surface = "src/content/docs/page.mdx"
+plant = "(Ed25519-only)"
+[[consumer]]
+name = "mind-mem"
+declared = "mind-mem scripts/check_claims.sh (MIND_REPO is a full checkout of this repo)"
+files = []
+surfaces = "README.md:docs/**/*.md"
+surface = "docs/page.md"
+plant = "(Ed25519-only)"

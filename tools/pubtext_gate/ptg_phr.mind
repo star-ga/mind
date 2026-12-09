@@ -1,0 +1,253 @@
+// tools/pubtext_gate/ptg_phr.mind — rule 4 (agent-instruction phrases) and rule 5
+// (the private repository name).
+//
+// RULE_PHRASES.tsv rows are "rule-id<TAB>phrase", the phrase in lower case, matched
+// case-insensitively on word edges. PRIVATE_TERMS.tsv rows are
+// "length<TAB>sha256<TAB>note": the committed list holds only digests of the
+// lower-cased names, so no public file spells a private name. A token (a run of
+// letters, digits, '-' and '_') whose length matches a row is hashed and compared.
+// Extra names may come from a plain text file (--leak-terms), one name per line.
+// A rule 5 finding never prints the matched text.
+// Part of the public-text gate; main.mind is the entry.
+
+import std.sha256;
+import ptg_mem;
+import ptg_data;
+import ptg_rep;
+
+// Word edges for a phrase [p, p+pn) found at i: a letter or digit at the phrase
+// edge must not touch another letter or digit.
+fn ptg_edges(a: i64, i: i64, n: i64, p: i64, pn: i64) -> i64 {
+    if ptg_is_alnum(ptg_b(p, 0)) == 1 {
+        if ptg_wl(a, i) == 0 {
+            return 0;
+        }
+    }
+    if ptg_is_alnum(ptg_b(p, pn - 1)) == 1 {
+        if ptg_wr(a, i + pn, n) == 0 {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+// 1 when [p, p+pn) occurs in the line at i, case-insensitively, on word edges.
+fn ptg_phrase_at(a: i64, i: i64, n: i64, p: i64, pn: i64) -> i64 {
+    if i + pn > n {
+        return 0;
+    }
+    if ptg_prefix_ci(a + i, n - i, p, pn) == 0 {
+        return 0;
+    }
+    return ptg_edges(a, i, n, p, pn);
+}
+
+fn ptg_scope_is(b: i64, rs: i64, t1: i64, lit: String) -> i64 {
+    return ptg_range_eq(b + rs, t1 - rs, lit.addr, lit.len);
+}
+
+// 1 when a plain technical form of ALLOW_TERMS.tsv (scope `phrase`) starts at i: the
+// hit is a harmless use of a short phrase ("local CLI use"), not an agent instruction.
+// A form that ends in a letter or digit must end on a word edge.
+fn ptg_plain_form(ctx: i64, a: i64, i: i64, n: i64) -> i64 {
+    let b: i64 = ptg_cg(ctx, 2);
+    let bn: i64 = ptg_cg(ctx, 3);
+    let mut rs: i64 = 0;
+    while rs < bn {
+        let re: i64 = ptg_row_end(b, bn, rs);
+        if ptg_row_live(b, rs, re) == 1 {
+            let t1: i64 = ptg_field_end(b, rs, re);
+            if ptg_scope_is(b, rs, t1, "phrase") == 1 {
+                let t2: i64 = ptg_field_end(b, t1 + 1, re);
+                let tl: i64 = t2 - t1 - 1;
+                if tl > 0 {
+                    if ptg_prefix_ci(a + i, n - i, b + t1 + 1, tl) == 1 {
+                        if ptg_is_alnum(ptg_b(b, t2 - 1)) == 0 {
+                            return 1;
+                        }
+                        if ptg_wr(a, i + tl, n) == 1 {
+                            return 1;
+                        }
+                    }
+                }
+            }
+        }
+        rs = ptg_row_next(b, bn, rs);
+    }
+    return 0;
+}
+
+// Rule 4: every phrase row, every position.
+pub fn ptg_scan_phrases(ctx: i64, a: i64, n: i64) -> i64 {
+    let b: i64 = ptg_cg(ctx, 4);
+    let bn: i64 = ptg_cg(ctx, 5);
+    let mut rs: i64 = 0;
+    while rs < bn {
+        let re: i64 = ptg_row_end(b, bn, rs);
+        if ptg_row_live(b, rs, re) == 1 {
+            let t1: i64 = ptg_field_end(b, rs, re);
+            let pn: i64 = re - t1 - 1;
+            if pn > 0 {
+                let mut i: i64 = 0;
+                while i + pn <= n {
+                    if ptg_phrase_at(a, i, n, b + t1 + 1, pn) == 1 {
+                        if ptg_plain_form(ctx, a, i, n) == 0 {
+                            ptg_report_n(ctx, b + rs, t1 - rs, i, pn)
+                        }
+                    }
+                    i = i + 1;
+                }
+            }
+        }
+        rs = ptg_row_next(b, bn, rs);
+    }
+    return 0;
+}
+
+fn ptg_tok_char(c: i64) -> i64 {
+    if ptg_is_alnum(c) == 1 {
+        return 1;
+    }
+    if c == 45 {
+        return 1;
+    }
+    if c == 95 {
+        return 1;
+    }
+    return 0;
+}
+
+fn ptg_hexv(c: i64) -> i64 {
+    if c >= 97 {
+        return c - 87;
+    }
+    return c - 48;
+}
+
+// 1 when sha256(lower(token)) equals the 64 hex bytes at h.
+fn ptg_tok_hash_is(ctx: i64, a: i64, tn: i64, h: i64) -> i64 {
+    let low: i64 = ptg_cg(ctx, 33);
+    let mut k: i64 = 0;
+    while k < tn {
+        __mind_store_i8(low + k, ptg_lower(ptg_b(a, k)));
+        k = k + 1;
+    }
+    let dig: i64 = ptg_cg(ctx, 35);
+    sha256(low, tn, dig);
+    let mut j: i64 = 0;
+    while j < 32 {
+        let v: i64 = ptg_hexv(ptg_b(h, 2 * j)) * 16 + ptg_hexv(ptg_b(h, 2 * j + 1));
+        if ptg_b(dig, j) != v {
+            return 0;
+        }
+        j = j + 1;
+    }
+    return 1;
+}
+
+// 1 when a digest row of PRIVATE_TERMS.tsv matches the token [a, a+tn).
+fn ptg_tok_private(ctx: i64, a: i64, tn: i64) -> i64 {
+    let b: i64 = ptg_cg(ctx, 6);
+    let n: i64 = ptg_cg(ctx, 7);
+    let mut rs: i64 = 0;
+    while rs < n {
+        let re: i64 = ptg_row_end(b, n, rs);
+        if ptg_row_live(b, rs, re) == 1 {
+            let t1: i64 = ptg_field_end(b, rs, re);
+            let t2: i64 = ptg_field_end(b, t1 + 1, re);
+            if t2 - t1 - 1 == 64 {
+                let mut want: i64 = 0;
+                let mut q: i64 = rs;
+                while q < t1 {
+                    want = want * 10 + (ptg_b(b, q) - 48);
+                    q = q + 1;
+                }
+                if want == tn {
+                    if ptg_tok_hash_is(ctx, a, tn, b + t1 + 1) == 1 {
+                        return 1;
+                    }
+                }
+            }
+        }
+        rs = ptg_row_next(b, n, rs);
+    }
+    return 0;
+}
+
+// Rule 5, digest arm: every token of the line.
+fn ptg_scan_tokens(ctx: i64, a: i64, n: i64) -> i64 {
+    if ptg_cg(ctx, 7) == 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        if ptg_tok_char(ptg_b(a, i)) == 0 {
+            i = i + 1;
+        } else {
+            let mut e: i64 = i;
+            while e < n {
+                if ptg_tok_char(ptg_b(a, e)) == 0 {
+                    break
+                }
+                e = e + 1;
+            }
+            let mut s: i64 = i;
+            let mut f: i64 = e;
+            while s < f {
+                let c: i64 = ptg_b(a, s);
+                if c != 45 {
+                    if c != 95 {
+                        break
+                    }
+                }
+                s = s + 1;
+            }
+            while f > s {
+                let c2: i64 = ptg_b(a, f - 1);
+                if c2 != 45 {
+                    if c2 != 95 {
+                        break
+                    }
+                }
+                f = f - 1;
+            }
+            if f - s >= 3 {
+                if f - s <= 200 {
+                    if ptg_tok_private(ctx, a + s, f - s) == 1 {
+                        ptg_report(ctx, "R5-private-name", s, 0 - 1)
+                    }
+                }
+            }
+            i = e;
+        }
+    }
+    return 0;
+}
+
+// Rule 5, plain arm: names from --leak-terms, one per line, on word edges.
+fn ptg_scan_extra(ctx: i64, a: i64, n: i64) -> i64 {
+    let b: i64 = ptg_cg(ctx, 8);
+    let bn: i64 = ptg_cg(ctx, 9);
+    let mut rs: i64 = 0;
+    while rs < bn {
+        let re: i64 = ptg_row_end(b, bn, rs);
+        if ptg_row_live(b, rs, re) == 1 {
+            let pn: i64 = re - rs;
+            let mut i: i64 = 0;
+            while i + pn <= n {
+                if ptg_phrase_at(a, i, n, b + rs, pn) == 1 {
+                    ptg_report(ctx, "R5-private-name", i, 0 - 1)
+                }
+                i = i + 1;
+            }
+        }
+        rs = ptg_row_next(b, bn, rs);
+    }
+    return 0;
+}
+
+pub fn ptg_scan_private(ctx: i64, a: i64, n: i64) -> i64 {
+    ptg_scan_tokens(ctx, a, n);
+    ptg_scan_extra(ctx, a, n);
+    return 0;
+}

@@ -31,8 +31,10 @@ import sys
 import tempfile
 
 _HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE))
+from _selfhost_so import resolve_mindc  # noqa: E402
+
 _DEFAULT_SO = _HERE / "libmindc_mind.so"
-_MINDC = _HERE.parents[1] / "target" / "release" / "mindc"
 _Int64Ptr = ctypes.POINTER(ctypes.c_int64)
 
 
@@ -53,15 +55,17 @@ def read_string_handle(handle: int) -> bytes:
 
 
 def live_oracle(src_text: str):
-    """Regenerate the real mic@3 oracle via `mindc --emit-mic3`, or None."""
-    if not _MINDC.exists():
-        return None
+    """Regenerate the real mic@3 oracle via `mindc --emit-mic3`, or None.
+
+    The binary CI built ($MINDC_BIN, then $MINDC), else this tree's release build; a missing one exits FAIL.
+    """
+    mindc = resolve_mindc()
     with tempfile.TemporaryDirectory() as td:
         srcp = pathlib.Path(td) / "case.mind"
         outp = pathlib.Path(td) / "case.mic3"
         srcp.write_text(src_text)
         r = subprocess.run(
-            [str(_MINDC), "--emit-mic3", str(outp), str(srcp)],
+            [mindc, "--emit-mic3", str(outp), str(srcp)],
             capture_output=True,
         )
         if r.returncode != 0 or not outp.exists():
@@ -141,11 +145,12 @@ def main() -> int:
             raise SystemExit(
                 f"FAIL: unified golden stale vs live ({route})\n"
                 f"  golden {golden.hex()}\n  live   {live.hex()}")
-        want = live if live is not None else golden
-        ok = got == want
+        # No live oracle is no check against --emit-mic3: the golden alone must not grade PASS.
+        ok = live is not None and got == live
         failures += not ok
-        tag = (f"OK (routed -> {route}, byte-exact vs --emit-mic3, {len(got)}B)"
-               if ok else f"FAIL want {want.hex()}")
+        tag = (f"OK (routed -> {route}, byte-exact vs --emit-mic3, {len(got)}B)" if ok
+               else "FAIL oracle unavailable (--emit-mic3 failed)" if live is None
+               else f"FAIL want {live.hex()}")
         print(f"  [{'PASS' if ok else 'FAIL'}] {len(got):>3}B {got.hex()}  {tag}")
 
     if failures:

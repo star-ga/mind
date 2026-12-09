@@ -1,7 +1,8 @@
-// A const declared without a trailing `;` is refused by the native emitter
-// when a function reads it; with `;` it compiles. std/json.mind:66 and
-// std/toml.mind:50 are written this way (and both name the const MAX_DEPTH,
-// which is a duplicate declaration across the seed, refused as well).
+// Historical 2026-10-20 repro: const without trailing `;` (exits 0 on v0.10.4+)
+// On 2026-10-20 `main` a const declared without a trailing `;` was refused by the
+// native emitter when a function read it; with `;` it compiled. Resolved: v0.10.4
+// exits 0 on this program, and std/toml.mind now names its const TOML_MAX_DEPTH
+// (std/json.mind keeps MAX_DEPTH), so the seed no longer holds a duplicate.
 const KQ: i64 = 512
 fn main() -> i64 {
     return KQ - 512;

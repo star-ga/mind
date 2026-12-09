@@ -126,7 +126,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "mindc.exe --version exited with $LASTEXITCODE" }
           $first = ([string]$lines[0]).Trim()
           $want = $env:TAG.Substring(1)
-          if (-not ($first -match '^mind (?<version>\S+)$')) { throw "the version line '$first' does not start with 'mind '" }
+          if (-not ($first -match '^mind (?<version>\S+)( \(.*\))?$')) { throw "the version line '$first' does not start with 'mind '" }
           if ($Matches.version -ne $want) { throw "mindc.exe reports '$($Matches.version)', the release tag is '$env:TAG'" }
           Write-Host "PASS: '$first' matches the release tag $env:TAG"
 
@@ -232,7 +232,7 @@ jobs:
           $lines = @(& (Join-Path $dir 'mindc.exe') --version)
           if ($LASTEXITCODE -ne 0) { throw "the installed mindc.exe --version exited with $LASTEXITCODE" }
           $want = 'mind ' + $env:TAG.Substring(1)
-          if (([string]$lines[0]).Trim() -ne $want) { throw "mindc.exe printed '$($lines[0])', expected '$want'" }
+          if (([string]$lines[0]).Trim() -replace ' \(.*\)$', '' -ne $want) { throw "mindc.exe printed '$($lines[0])', expected '$want'" }
           Write-Host "PASS: install.ps1 installed only mindc.exe from the release layout; it printed '$want'"
 
   unix:
@@ -277,6 +277,7 @@ jobs:
           test -x "$bin" || { echo "FAIL: $bin was not installed"; exit 1; }
           version_out=$("$bin" --version)
           first=$(head -n 1 <<<"$version_out" | tr -d '\r')
+          first=${first% (*}  # drop ` (<commit>)`; an older release has none
           want="mind ${TAG#v}"
           if [ "$first" != "$want" ]; then
             echo "FAIL: '$bin --version' printed '$first', expected '$want' (release tag $TAG)"
@@ -337,6 +338,7 @@ jobs:
           test "$(ls -A "$dir")" = mindc || { echo "FAIL: the install directory holds '$(ls -A "$dir" | tr '\n' ' ')', expected only mindc"; exit 1; }
           version_out=$("$dir/mindc" --version)
           first=$(head -n 1 <<<"$version_out" | tr -d '\r')
+          first=${first% (*}  # drop ` (<commit>)`; an older release has none
           want="mind ${TAG#v}"
           test "$first" = "$want" || { echo "FAIL: the installed mindc printed '$first', expected '$want'"; exit 1; }
           echo "PASS: install.sh installed only mindc from the release layout; it printed '$first'"

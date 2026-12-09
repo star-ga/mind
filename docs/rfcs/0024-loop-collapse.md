@@ -28,7 +28,7 @@ wrapping) or in Q16.16 fixed-point — so no float reassociation is introduced a
 collapsed result is bit-identical across `x86_avx2`, `arm_neon`, and the mic@3
 reference emitter. When a loop collapses, a re-derivable **receipt** is recorded in
 the artifact's evidence chain (`evidence_chain.collapse.*`) so an auditor can confirm
-the collapse without ever re-running the original `O(n)` loop.
+the collapse without ever re-running the original `O(n)` loop. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 
 ## 2. Motivation
 
@@ -96,15 +96,35 @@ body is gone from the artifact; `gauss(1_000_000)` costs the same as `gauss(3)`.
 Nothing changes about the *result*. `gauss(n)` returns exactly the value the loop
 would have accumulated, including the two's-complement wraparound for large `n`. What
 changes is that the mic@3 body now contains the closed form, and the evidence chain
-gains a collapse receipt (§6):
+gains a collapse receipt (§6). A run of mindc 0.10.5 on `examples/gauss_collapse.mind`
+prints (stdout, then stderr; exit code 0):
 
 ```
-$ mindc gauss.mind --emit-evidence out/gauss.mic3
+$ mindc examples/gauss_collapse.mind --emit-evidence out/gauss.mic3
 $ mindc verify out/gauss.mic3
-artifact:   out/gauss.mic3
-trace_hash: <64 hex>  [OK — matches recomputed]
-collapse:   1 loop collapsed — [affine_sum / z2_64]  [OK — proof re-derived]
-result:     PASS
+artifact:         out/gauss.mic3
+substrate:        cpu
+determinism:      deterministic
+toolchain:        0.10.5
+parent:           (root)
+trace_hash:       9ca1c45a9eeab13b5a3766e7e2a9460b355bfe050e7b2e108c8bc607467b9687
+trace_hash_kind:  mic3-bytes
+trace_hash_valid: yes
+fp_mode:          strict
+ssa_valid:        yes
+signature:        absent
+verified: IR body attested (tamper-evident) — trace_hash matches the re-emitted canonical IR
+verified: IR body is SSA well-formed
+note: artifact carries no signature (unsigned but attested)
+note: this artifact is unsigned, so no field in it is authenticated
+note: trace_hash has no key: it detects a body change only if trace_hash was not also rewritten
+note: checked against the hashed body: determinism, fp_mode
+note: checked for the one accepted value: schema (1), trace_hash_kind (mic3-bytes)
+note: NOT checked: substrate, toolchain, parent, application keys (0), collapse-receipt loop parameters
+note: NOT detected: removal of parent, of collapse_receipts or of an application key
+note: to authenticate every field, sign the artifact and verify with --signer-pubkey for both keys
+verified: 1 loop-collapse receipt(s) re-derived (O(1) closed form, loop not re-run)
+verified: 1 loop-collapse receipt(s) re-derived (O(1) closed form, loop not re-run)
 ```
 
 ### 3.3 What you get when it fails
@@ -349,8 +369,9 @@ not a re-execution:
 2. Run the same deterministic closed-form builder (§5.2) on the witnessed recurrence.
 3. Hash the re-derived closed-form sub-IR and compare to the recorded
    `closed_form` hash, byte for byte.
-4. Report `collapse: <count> loop(s) collapsed — [class / ring] [OK — proof
-   re-derived]`; on mismatch, exit nonzero naming the offending site.
+4. Print `collapse_receipts: <count>` on stdout and `verified: <count> loop-collapse
+   receipt(s) re-derived (O(1) closed form, loop not re-run)` on stderr; on a mismatch,
+   print an `error[verify]: collapse-receipt ...` line that names the fault and exit 1.
 
 Crucially, the verifier evaluates the *proof* (an `O(1)` re-derivation of the closed
 form from its witness), **never the original `O(n) loop** — the loop is not even

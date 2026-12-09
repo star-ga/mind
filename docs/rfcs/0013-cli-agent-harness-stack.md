@@ -112,7 +112,7 @@ architecture stress-test (mind-architect) that confirmed the load-bearing
 premise: crypto primitives are **deterministic-by-standard** — `AES(k,p)`,
 `SHA256(m)`, `X25519(s,p)` produce byte-identical output on AVX2 / NEON / every
 conforming substrate *by definition of the cipher* (AES-NI vs bitsliced
-software differ in timing, not bytes). They therefore discharge the §8.4
+software differ in timing, not bytes). GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026). They therefore discharge the §8.4
 cross-substrate byte-identity proof obligation **trivially** (the NIST CAVP /
 RFC 8439 / RFC 7748 known-answer vectors already prove it), which is exactly
 what nondeterministic numeric FFI (NumPy f64, CUDA tensor cores, OpenBLAS

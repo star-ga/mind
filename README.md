@@ -20,7 +20,7 @@ See [`docs/install.md`](docs/install.md) for all install options including manua
 
 ## Overview
 
-**MIND** is a deterministic compiler: its deterministic-integer and Q16.16 fixed-point lowering produces output that is bit-identical across CPU substrates (x86-`avx2` == ARM-`neon`), with a tamper-evident evidence chain embedded in the artifact itself. The CLI's opt-in production signing profile uses the exact ML-DSA-87 + SLH-DSA-SHAKE-256s pair; Ed25519 and the earlier Ed25519/ML-DSA-65 hybrid are retired from signing and trust verification, and published releases remain unsigned until operational release custody, signed manifests, and independent release replay are established. Scalar IEEE-754 `float64` now compiles on the strict deterministic path — run-to-run bit-identical, and verified byte-identical across x86_64 (`avx2`) and ARM64 (`neon`) on real hardware (2026-07-05). Vector-reduction, transcendental, and GPU float determinism are on the roadmap. Artifacts are byte-identical for a given toolchain version across substrates, and the toolchain version is part of the reproducible build input.
+**MIND** is a deterministic compiler: its deterministic-integer and Q16.16 fixed-point lowering produces output that is bit-identical across CPU substrates (x86-`avx2` == ARM-`neon`), with a tamper-evident evidence chain embedded in the artifact itself. The CLI's opt-in production signing profile uses the exact ML-DSA-87 + SLH-DSA-SHAKE-256s pair; Ed25519 and the earlier Ed25519/ML-DSA-65 hybrid are retired from signing and trust verification, and published releases remain unsigned until operational release custody, signed manifests, and independent release replay are established. Scalar IEEE-754 `float64` now compiles on the strict deterministic path — run-to-run bit-identical, and verified byte-identical across x86_64 (`avx2`) and ARM64 (`neon`) on real hardware (2026-07-05). Vector-reduction, transcendental, and GPU float determinism are on the roadmap. Artifacts are byte-identical for a given toolchain version across substrates, and the toolchain version is part of the reproducible build input. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 
 MIND combines declarative tensor algebra, static shape inference, and automatic differentiation for building intelligent systems with auditable foundations. The compiler roadmap targets a fully Pure MIND implementation with its own native backends. The current release toolchain still includes Rust and MLIR/LLVM components while the native self-hosted path advances through verified capability gates.
 
@@ -43,9 +43,9 @@ exotic-chip-reach backend — demoted from the self-host path, still load-bearin
 "Target any chip" is implemented via a pluggable backend trait plus commercial backends in the private
 `mind-runtime`.
 
-What remains toward full Rust-independence: (1) **mic@3 canonicality** — the pure-MIND `emit_mic3`
-self-computed `trace_hash` still diverges from the Rust `--emit-mic3` oracle on the pruned-combined IR,
-so byte-parity is needed for a compiler-independent anchor; (2) the **full-surface native backend**
+What remains toward full Rust-independence: (1) **front-end replacement on live user commands** — pure-MIND
+`emit_mic3` `trace_hash` parity with the Rust `--emit-mic3` oracle is closed, while user CLI commands still
+parse, type-check, and lower through the Rust host before the pure-MIND compiler runs; (2) the **full-surface native backend**
 (floats/tensors/GPU) that would let MLIR/LLVM be dropped. That native backend is being extended
 incrementally on the pure-MIND emit path (Phase C): scalar `f32` arithmetic, narrow-int (i8/i16/i32)
 store/load, and the full div/shift/signed-compare set now emit directly, and the first pure-MIND
@@ -56,7 +56,7 @@ self-compile itself stays on the integer/control-flow subset). See
 
 ## Open-core vs proprietary runtime
 
-This repository contains the open-core stack: the MIND language, type system, compiler front-end, IR, and MLIR lowering passes. The open `src/exec/cpu.rs` ships a **reference CPU interpreter** — naive, unoptimized implementations that produce correct results for learning, prototyping, and small workloads (gated behind the `cpu-exec` feature). Production-grade runtime backends for CPU (SIMD, tiled matmul), GPU, and accelerators live in the private [`mind-runtime`](https://github.com/star-ga/mind-runtime) repository. A few operations the open interpreter does not cover (for example Conv2D in `src/exec/conv.rs`) return `ExecError::Unsupported`; these are architectural boundary markers that the proprietary backend fulfills.
+This repository contains the open-core stack: the MIND language, type system, compiler front-end, IR, and MLIR lowering passes. The open `src/exec/cpu.rs` ships a **reference CPU interpreter** — naive, unoptimized implementations that produce correct results for learning, prototyping, and small workloads (gated behind the `cpu-exec` feature). Production-grade runtime backends for CPU (SIMD, tiled matmul), GPU, and accelerators live in the proprietary `mind-runtime`. A few operations the open interpreter does not cover (for example Conv2D in `src/exec/conv.rs`) return `ExecError::Unsupported`; these are architectural boundary markers that the proprietary backend fulfills.
 
 ## System Requirements
 
@@ -375,8 +375,8 @@ lanes pending RFC 0021 step 5 demotion to `mind-model@2`. See
 
 ## Testing
 
-The MIND compiler includes a comprehensive test suite with 4,231+ tests
-(`#[test]` / `#[tokio::test]` across `src/` and `tests/`) in 492+ test files
+The MIND compiler includes a comprehensive test suite with 4,439+ tests
+(`#[test]` / `#[tokio::test]` across `src/` and `tests/`) in 522+ test files
 covering parsing, type checking, IR generation, MLIR lowering, and execution.
 Both figures are RE-DERIVED from the tree by `scripts/check_claims.py`
 (`[counts]` in `config/capabilities.toml`): the Docs Claims gate fails if the
@@ -591,4 +591,4 @@ For commercial licensing, OEM partnerships, or large-scale deployments, please c
 
 ---
 
-Looking for implementation details? Start in [`/docs`](docs/README.md) and join the conversation in [mind-runtime](https://github.com/star-ga/mind-runtime) and [mind-spec](https://github.com/star-ga/mind-spec).
+Looking for implementation details? Start in [`/docs`](docs/README.md) and join the conversation in [mind-spec](https://github.com/star-ga/mind-spec).

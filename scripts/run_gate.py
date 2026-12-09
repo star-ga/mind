@@ -108,6 +108,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import os
 import pathlib
 import re
@@ -197,9 +198,8 @@ def _has_skip(text: str) -> bool:
 def run_one(gate: str, args: list[str], *, min_asserted: int = 1,
             timeout: int = DEFAULT_TIMEOUT, env: dict[str, str] | None = None,
             echo: bool = True, root: pathlib.Path | None = None) -> Result:
-    # `root` lets a sweep run the SAME corpus against a scratch copy of this
-    # tree (see _scratch_tree): the unset-handle leg needs a tree with no
-    # target/release/mindc in it, which the runner cannot arrange in place.
+    # `root` lets a sweep run the SAME corpus against a scratch copy of this tree (see
+    # _scratch_tree): the unset-handle leg needs a tree with no target/release/mindc.
     base = root or ROOT
     shim = base / "scripts" / "gate_assert.py"
     p = pathlib.Path(gate)
@@ -216,6 +216,9 @@ def run_one(gate: str, args: list[str], *, min_asserted: int = 1,
     else:
         cmd = [str(p), *args]
 
+    for var in ("MINDC_BIN", "MINDC"):  # the compiler under test, named by its hash before the gate prints anything
+        if echo and os.path.isfile(path := (env if env is not None else os.environ).get(var, "")):
+            print(f"run_gate: {var}={path} sha256={hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()}", flush=True)
     proc = subprocess.Popen(
         cmd, cwd=str(base), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, env=env, start_new_session=True)
@@ -246,15 +249,12 @@ def run_one(gate: str, args: list[str], *, min_asserted: int = 1,
     if p.suffix == ".py":
         n = _parse_asserted(stdout)
     else:
-        # A non-Python gate is NOT executed through the shim, so nothing
-        # publishes the contract line on its behalf and nothing was stopping it
-        # from publishing its own: reading `asserted=<N>` out of ANY gate's
-        # output made `echo "asserted=42"; exit 0` grade PASS having checked
-        # nothing — the exact forgery the shim refuses for Python gates. The
-        # count is therefore derived HERE, from the same verdict-line rule, over
-        # the runner-owned stream (stdout — both routed `.sh` gates report their
-        # verdict there), and a printed contract line on EITHER stream is
-        # forgery. One rule for both kinds of gate, not a weaker second one.
+        # A non-Python gate does not run through the shim, so nothing stopped it from
+        # publishing its own `asserted=<N>`: `echo "asserted=42"; exit 0` graded PASS
+        # having checked nothing, the forgery the shim refuses for Python gates. The
+        # count is therefore derived HERE, by the same verdict-line rule, over the
+        # runner-owned stream (stdout: both routed `.sh` gates report there), and a
+        # printed contract line on EITHER stream is forgery: one rule for both kinds.
         forged = any(FORGED_RE.match(line) for line in out.splitlines())
         n = 0 if forged else sum(1 for line in stdout.splitlines()
                                  if VERDICT_RE.search(line))

@@ -43,7 +43,7 @@ workstream before the self-host gate is re-anchored.
 | RI-D1 readiness gate | exits 1 (3 of 5 in-profile programs fail) | runs in preflight only, not CI |
 | Native build of example programs | 10 of 111 programs with `fn main` build and run via `--backend native` | 85 refusals name an unresolved intrinsic, mostly `__mind_alloc` |
 | Pure-MIND front end vs Rust | 188/223 corpus files parse; 75/223 mic@3 byte-exact; 11 files emit wrong bytes | the pure-MIND parser has no syntax-error path |
-| Cross-substrate identity | 35/35 fixtures, x86 AVX2 == ARM NEON | MLIR path only; the native emitter has never run on ARM |
+| Cross-substrate identity | 35/35 fixtures, x86 AVX2 == ARM NEON (CPU measured); GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026) | MLIR path only; the native emitter has never run on ARM |
 | Downstream compile health | 82 of 534 `.mind` files in 12 downstream repositories pass `mindc check` (15%); 79/534 with `cross-module-imports` | first errors: parse 70%, unknown qualified type, unsupported call |
 | Type checker port | ported rules run only in self-test exports; 11 newer error codes (E2025–E2036) have no port | |
 | Optimizer | `optimize_mic3` is Rust-only, opt-in, and never reaches native output | the native bridge sends source, not optimized IR |

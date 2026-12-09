@@ -21,7 +21,7 @@ colored = "3"
 anyhow = "1.0"
 thiserror = "2"
 libloading = { version = "0.8", optional = true }
-libc = { version = "0.2", optional = true }
+libc = "0.2"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 which = { version = "8", optional = true }
@@ -408,7 +408,7 @@ mlir-exec = ["mlir-subprocess"]
 mlir-jit = ["libloading"]
 mlir-gpu = []
 mlir-build = ["mlir-subprocess"]
-ffi-c = ["libc"]
+ffi-c = []
 ffi-c-user = []  # RFC 0002 deliverable 2+: emit `mind_fn_<name>_invoke` C-ABI wrappers for IRModule.exports
 # `cross-module-imports` bundles the real std/*.mind sources (see
 # src/project/stdlib.rs) and parses them at resolve time. Those sources are
@@ -430,12 +430,12 @@ std-surface = ["sha2"]  # RFC 0005 Phase 0: generic Instr::Call -> MLIR func.cal
 # path is untouched.
 std-surface-experimental = ["std-surface"]
 ffi-examples = []
-# Post-quantum evidence-chain signing (RFC 0021 §6). Enables ML-DSA-65 (FIPS-204)
-# and the hybrid ed25519+ML-DSA scheme in `mindc build --emit-evidence` and
-# `mindc verify`. OFF by default: the classical ed25519 layer is always available
-# (hand-rolled, zero deps); ML-DSA pulls the optional `fips204` crate. The
-# determinism/keystone gate builds WITHOUT this feature, so the trace_hash anchor
-# is untouched (signatures are metadata after the MAP sentinel).
+# Post-quantum evidence-chain signing (RFC 0021 §6). Together with `evidence-slhdsa`,
+# enables the opt-in `pqc-hybrid-ml-dsa-87-slh-dsa-256s` scheme (ML-DSA-87 FIPS-204 +
+# SLH-DSA-SHAKE-256s FIPS-205) in `mindc --emit-evidence` and `mindc verify`. OFF by
+# default (Ed25519 and the earlier Ed25519+ML-DSA-65 hybrid are retired); pulls the
+# optional `fips204` crate. The determinism/keystone gate builds WITHOUT this feature,
+# so the trace_hash anchor is untouched (signatures are metadata after the MAP sentinel).
 evidence-mldsa = ["fips204"]
 # Bulletproof PQC-hybrid hash-based leg (SLH-DSA-SHAKE-256s, FIPS-205). OFF by
 # default like evidence-mldsa — the determinism/keystone gate never compiles it.

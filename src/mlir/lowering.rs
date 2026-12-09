@@ -3244,7 +3244,7 @@ impl LoweringContext {
                 //                       IEEE-defined so it is BYTE-IDENTICAL on
                 //                       x86 and ARM (a bare `fptosi`/`fptoui`
                 //                       would diverge on out-of-range/NaN — x86
-                //                       `INT_MIN`-indefinite vs ARM saturation).
+                //                       `INT_MIN`-indefinite vs ARM saturation). GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
                 //   integer/pointer  -> IDENTITY: same-type `arith.bitcast`,
                 //                       folded away by mlir-opt so the result is
                 //                       byte-identical to the historical `val`
@@ -4488,7 +4488,7 @@ impl LoweringContext {
             // (RFC 0012 tensor-RUNS track). Emits the PINNED canonical-order
             // scalar fold — a fixed left-to-right chain of `arith.addf` with NO
             // `tensor.reduce` / `vector.reduction` and NO fastmath — so the
-            // result is byte-identical across x86 avx2 / ARM neon and run-to-run
+            // result is byte-identical across x86 avx2 / ARM neon (CPU measured; GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026)) and run-to-run
             // (the strict cross-substrate tier). See `emit_tensor_reduce_pinned`.
             Instr::Sum {
                 dst,
@@ -4613,7 +4613,7 @@ impl LoweringContext {
                         // dependency + a side-effecting, possibly-non-returning
                         // call). No clamp / no saturation — a negative or `>= len`
                         // index TRAPS, never redirected to element 0 or len-1. This
-                        // is byte-identical across x86/ARM (a pure i64 compare +
+                        // is byte-identical across x86/ARM (CPU measured; GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026); a pure i64 compare +
                         // call, no float, no pointer bits).
                         self.extern_calls
                             .insert(("__mind_oob_check".to_string(), 2));

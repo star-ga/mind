@@ -9,7 +9,7 @@
 
 1. Ensure `main` is green on CI.
 2. Update `README.md` examples if needed.
-3. Create a tag: `git tag mind-vX.Y.Z && git push --tags`
+3. Push the release tag for the CI-green commit: `git tag -a vX.Y.Z <commit> && git push origin vX.Y.Z`
 4. Draft GitHub release (Release Drafter will prefill if configured).
 5. Note feature compatibility with `mind-runtime` in the release notes.
 6. For every published native ELF, run the evidence anchor step and its tamper test in

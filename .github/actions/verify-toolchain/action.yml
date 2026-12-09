@@ -1,0 +1,39 @@
+# Copyright 2026 STARGA Inc.
+# Licensed under the Apache License, Version 2.0.
+name: Verify toolchain on PATH
+description: >-
+  Fail unless mlir-opt, mlir-translate and clang are on PATH and each reports
+  the LLVM major version that the job asked for.
+
+inputs:
+  llvm:
+    description: LLVM major that every tool must report (20 or 23).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        LLVM_MAJOR: ${{ inputs.llvm }}
+      run: |
+        # `tool --version | head -1` is NOT a verification: without pipefail the
+        # pipeline's status is head's, so an ABSENT or broken tool exits 0 and
+        # this step -- whose entire job is catching a toolchain that never made
+        # it onto PATH -- passes. (The GitHub default shell is `bash -e {0}`;
+        # pipefail is only on when a step sets `shell: bash` or asks for it.)
+        # Run each tool WITHOUT a pipe so `-e` sees its real status, and check
+        # presence explicitly; head then reads a file and cannot mask anything.
+        # Not `set -o pipefail` on the original pipes: `head -1` closes early
+        # and would SIGPIPE the tool, trading a false pass for a false failure.
+        set -e
+        for t in mlir-opt mlir-translate clang; do
+          command -v "$t" >/dev/null || { echo "FAIL: $t is not on PATH"; exit 1; }
+          "$t" --version > /tmp/toolver.txt
+          head -1 /tmp/toolver.txt
+          if ! grep -Eq "(^|[^0-9])${LLVM_MAJOR}[.][0-9]" /tmp/toolver.txt; then
+            echo "FAIL: $t is not LLVM/MLIR ${LLVM_MAJOR}"
+            cat /tmp/toolver.txt
+            exit 1
+          fi
+        done

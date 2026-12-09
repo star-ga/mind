@@ -2,7 +2,7 @@
 // recover the digits of π — with ZERO floating-point in the loop. The sharpest
 // "deterministic != predictable" demo: π (unpredictable digit-to-digit) falls
 // out of counting integer collisions, so the trace is BIT-IDENTICAL across
-// x86 / ARM / GPU by construction, not by tuning.
+// x86 / ARM / GPU by construction, not by tuning. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 //
 // Mathematical background: billiard-π collision-count identity + the "iteral"
 //   iteration notation, from recent research. Provenance in internal research notes.

@@ -764,7 +764,7 @@ fn run_clang_codegen(
         // every substrate — so two builds stay byte-identical to each other
         // and x86/ARM stay byte-identical (keystone + cross-substrate gates
         // unaffected). Exported symbols remain in `.dynsym`, so direct
-        // `dlsym`/ctypes calls and native cross-module linking are unchanged.
+        // `dlsym`/ctypes calls and native cross-module linking are unchanged. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
         args.push("-Wl,-Bsymbolic-functions".into());
         // Emitted-artifact hardening — SAME byte-neutral class as the
         // `-Wl,-Bsymbolic-functions` directive above. These three linker
@@ -775,7 +775,7 @@ fn run_clang_codegen(
         // gates unaffected — proven via `objdump -d` .text identity before/after
         // adding these flags):
         //   -z relro       : make the GOT/relocated sections read-only after
-        //                    startup (Full RELRO when paired with -z now).
+        //                    startup (Full RELRO when paired with -z now). GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
         //   -z now         : resolve all dynamic relocations eagerly at load
         //                    time (BIND_NOW / DF_1_NOW), so the now-RELRO'd GOT
         //                    can be sealed read-only — closes the classic

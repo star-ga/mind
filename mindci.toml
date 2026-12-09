@@ -24,6 +24,7 @@ runs_on = "linux-x86_64"
 required = false
 inputs = ["**/*.mind", ".arch-mind/rules.mind", "scripts/arch_gate.sh"]
 toolchain = ["arch-mind"]
+env = { ARCH_BASE_REF = "origin/main" }
 steps = ["bash scripts/arch_gate.sh"]
 timeout_s = 900
 assert_required = true

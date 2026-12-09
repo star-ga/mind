@@ -47,7 +47,7 @@ and will not change in incompatible ways without a major-version bump:
   (`src/project/toolchain_pin.rs`): the compiler cannot produce the format that
   manifest claims compatibility with. Parsing stays supported.
 - `mic@2.1` adds a trailing canonical **MAP** epilogue (key/value metadata,
-  e.g. `evidence_chain.*` per RFC 0016, and Ed25519 `signature.*`) on top of
+  e.g. `evidence_chain.*` per RFC 0016, and the opt-in `signature.*` keys, scheme `pqc-hybrid-ml-dsa-87-slh-dsa-256s`; Ed25519 is retired) on top of
   `mic@2`/`MIC-B`. Back-compatible by omission: a `Graph` with an empty MAP
   serialises byte-identically to `mic@2`, so `MICB_VERSION` is unchanged. The
   MAP is a separable provenance section, not an IR-grammar change.
