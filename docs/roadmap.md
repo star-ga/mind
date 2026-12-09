@@ -4645,3 +4645,11 @@ Status: DISCOVERY / BACKLOG / NOT_RUN; deferred applicability review, not implem
 - Deferred review of existing language capabilities needed by exact algebraic arithmetic and typed proof certificates. Promote only demonstrated missing compiler primitives through existing compiler-first gates; no theorem-specific compiler or new checker.
 - Review [announced statements and overview](https://www.alphaxiv.org/abs/2612.abc-vojta-announced-results) and the [original statement archive](https://alpo.ge/statements_only.tar.gz) after pinning revision, digest, rights and dependencies. The December announcement is statements-only, not a verified proof. In the one-page overview, check the bounded-degree Vojta domain (X(k) versus algebraic points), height/discriminant normalization, exceptional-set scope and uniformity; do not silently amend imported statements. Keep exact original and proposed normalized statement separately.
 - Acceptance: scope-equivalence audit, independent references, explicit unresolved obligations, negative controls for changed quantifiers and missing proofs, deterministic evidence. Reuse existing interfaces; no duplicate engine or reactivation of parked tasks. Pure MIND where supported; missing capabilities recorded as prerequisites. No research-status promotion, spend, deployment or publication authorized.
+
+## Deterministic filesystem and artifact I/O (2026-12-08)
+
+Status: Proposed research for later review; default off, implementation and validation pending. Existing ownership, holds, release gates and priorities unchanged.
+
+Review existing native filesystem, asynchronous I/O and resource abstractions. Evaluate typed operation plans, bounded asynchronous execution, explicit durability and cancellation contracts, and stable result ordering independent of physical scheduling. Keep platform-specific APIs behind qualified adapters; no new language primitive until the existing surface is shown insufficient.
+
+Acceptance: independently checked bounded fixtures; matched baseline correctness, latency, throughput, memory, recovery and failure/refusal evidence as applicable; report actual tested platforms and negative results. Review existing implementation and dependencies before assignment; no performance or readiness claim from a proposal.
