@@ -4678,3 +4678,11 @@ Status: BACKLOG / NOT_RUN; independent applicability review only, default off. E
 Review existing deterministic checker and artifact interfaces for bounded parallel research results; only concrete missing language or compiler capabilities go through the existing request/RFC process. No orchestrator, proof kernel or model training in the compiler.
 
 Acceptance: compare against current implementation and matched-budget single/fixed/adaptive baselines as applicable, pin inputs and independent checkers, record duplicates, verified success, total compute/cost, failures, negative controls and interruption/replay. Distinguish novelty, evidence and proof. Unrun targets UNVERIFIED. New implementation/tests Pure MIND where supported; missing capabilities are prerequisites. No implementation, training, API spend, deployment, proof promotion or release change authorized.
+
+## Governed external knowledge and freshness (2026-12-09)
+
+Status: BACKLOG / NOT_RUN; independent applicability review only, default off. Existing ownership, priorities, holds and release gates prevail. Based on recent research.
+
+Review only demonstrated gaps in deterministic public-data parsing, canonical observation records and reproducible checked snapshot processing through existing compiler request gates. No external data ingestion engine.
+
+Acceptance: frozen rights-cleared public scientific/software or synthetic fixtures only; pin source/version and independent oracle, compare matched baseline, test stale/missing/conflicting/revised records, duplicate lineage, access denial and interruption as applicable. Record negative results, provenance, freshness correctness and full cost. No surveillance, operational intelligence or physical action. Unrun UNVERIFIED. Pure MIND for new implementation/tests where supported; missing capabilities are prerequisites. No implementation, external API use, spend, training, deployment or release change authorized.
