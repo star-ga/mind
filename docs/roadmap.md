@@ -4478,6 +4478,10 @@ Extend existing device capability/effect classes and deterministic distributed p
 
 Acceptance: independent scalar reference and exact or declared-tolerance comparisons, zero/one/tile-edge/prime dimensions, irregular strides, padding masks, overflow and unsupported target refusal; prove fixed accumulation order or exact bounded widened arithmetic for strict profiles. Measure compile time, code size, variant count, traffic and useful utilization against existing lowering. Cache-key mutation tests; unrun substrates remain UNVERIFIED.
 
+### Mixed-precision lowering and packed-weight specialization (2026-12-10)
+
+Status: Proposed; implementation and validation pending. Extension of hardware-aware dataflow and row-class invariance. Inventory existing packed loads, bit extraction, alignment, scaling, widening, fused dequantization and matrix/epilogue lowering; add only an independently demonstrated missing generic primitive through the existing request and RFC process. Candidate specialization uses declared target capabilities, explicit group sizes/scale layouts and bounds, stable arithmetic order, checked accumulation, masked tails, and a canonical codegen identity. Compare unfused and fused forms against the same independent reference; test odd group sizes, invalid encodings, extrema, misalignment, overflow, partial rows and unsupported targets. Approximate profiles require declared error bounds; exact profiles require byte identity on qualified targets. No new device representation, model format, decoder or placement policy. Existing compiler independence and release gates prevail; no speed claim.
+
 ## Immutable-weight tensor lowering (2026-12-03)
 
 Status: Proposed; implementation and validation pending. Existing technical and release gates remain in force.
