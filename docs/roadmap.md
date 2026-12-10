@@ -4670,3 +4670,11 @@ Status: BACKLOG / NOT_RUN; deferred extension of existing mathematical verificat
 - Compiler-first applicability review only. Inventory exact arithmetic, symbolic and certificate primitives used by existing verified transformations; test preservation of declared cost and numeric semantics through lowering. Do not add a problem-specific compiler, special-purpose engine or new proof kernel. Promote concrete missing capabilities only through existing compiler request and independent qualification gates.
 - Acceptance: exact statement/domain and premise closure, independently checked reference and negative controls for missing boundary coverage, invalid quantifier exchange, nonfaithful encoding and hidden costs; report unsupported obligations and preserve failed attempts. An existence argument alone cannot give a computational bound without an explicit exhaustive construction faithful to the original budgets. Conditional theorem checking is not an unconditional proof of an open problem.
 - New implementation/tests exclusively Pure MIND where supported; missing compiler capabilities are prerequisites. No implementation, proof promotion, release change, hardware access, spend or deployment authorized by this entry.
+
+## Evidence-governed adaptive exploration (2026-12-09)
+
+Status: BACKLOG / NOT_RUN; independent applicability review only, default off. Existing ownership, holds and release gates prevail. Based on recent research.
+
+Review existing deterministic checker and artifact interfaces for bounded parallel research results; only concrete missing language or compiler capabilities go through the existing request/RFC process. No orchestrator, proof kernel or model training in the compiler.
+
+Acceptance: compare against current implementation and matched-budget single/fixed/adaptive baselines as applicable, pin inputs and independent checkers, record duplicates, verified success, total compute/cost, failures, negative controls and interruption/replay. Distinguish novelty, evidence and proof. Unrun targets UNVERIFIED. New implementation/tests Pure MIND where supported; missing capabilities are prerequisites. No implementation, training, API spend, deployment, proof promotion or release change authorized.
