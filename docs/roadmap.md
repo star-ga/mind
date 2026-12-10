@@ -3381,6 +3381,25 @@ governance/evidence, P1 impact/repair/routing, P2 enterprise rollout.
    statement that lists each guarantee the region and generation-check model makes,
    the test that enforces it and the stated exclusions. A guarantee without an
    enforcing test is not published.
+   **MOC-09 / C-3 refinement (2026-12-10):** Specify distinct value copies,
+   shared identity records, non-owning views, region-owned storage and opt-in
+   affine resource handles before changing any existing semantics. Compare
+   explicit transfer and borrowing, conservative lifetime inference, and
+   generation-checked access; preserve the established Core v1 record identity
+   contract. Define exactly-once automatic cleanup for admitted owned resources
+   on normal scope exit and supported early-return/error paths, with explicit
+   rules for partial initialization, transfer, cancellation and foreign
+   boundaries; distinguish process abort and cleanup failure from guaranteed
+   finalization. Specify destruction order and effect visibility, not
+   deterministic external I/O outcomes. Extend the existing compile-fail and
+   conformance corpus with use-after-move, duplicate disposal, escaping views,
+   conflicting mutation, reallocation invalidation, partial moves and
+   branch/loop/module joins within the admitted profile. Independently check
+   legal aliasing, ownership-preserving optimizations, allocation/release
+   accounting and native/reference parity. Do not claim universal static
+   safety from generation checks, sanitizer coverage or successful compilation.
+   Normative changes require RFC approval; existing native gates prevail.
+
 10. **MOC-10: Deterministic multicore structured concurrency.** Define
     task scopes, cancellation propagation, channels, bounded queues,
     race-free ownership transfer, fair scheduling policy and replayable
