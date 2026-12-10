@@ -4686,3 +4686,11 @@ Status: BACKLOG / NOT_RUN; independent applicability review only, default off. E
 Review only demonstrated gaps in deterministic public-data parsing, canonical observation records and reproducible checked snapshot processing through existing compiler request gates. No external data ingestion engine.
 
 Acceptance: frozen rights-cleared public scientific/software or synthetic fixtures only; pin source/version and independent oracle, compare matched baseline, test stale/missing/conflicting/revised records, duplicate lineage, access denial and interruption as applicable. Record negative results, provenance, freshness correctness and full cost. No surveillance, operational intelligence or physical action. Unrun UNVERIFIED. Pure MIND for new implementation/tests where supported; missing capabilities are prerequisites. No implementation, external API use, spend, training, deployment or release change authorized.
+
+## Evidence-governed compositional retrieval (2026-12-09)
+
+Status: BACKLOG / NOT_RUN; independent applicability review only, default off. Existing ownership, priorities, holds and release gates prevail. Based on recent research.
+
+Review only demonstrated gaps in canonical ranking consumers, checked finite-set operations and deterministic scoring primitives through existing compiler requests. No new retrieval engine or comparator; preserve strict profile and existing gates.
+
+Acceptance: frozen rights-cleared fixtures, pinned corpus/query/numeric profile and independent truth oracle; matched total compute/index/storage costs and quality curves, candidate/final recall, canonical ties, hard negatives, stale/missing/unauthorized records, false completeness and interruption as applicable. Separate representation limits from approximation and generalization; completeness only for independently checked authorized finite scopes, otherwise UNKNOWN. Negative/null results preserved; unrun UNVERIFIED. Pure MIND for new implementation/tests where supported; missing capabilities are prerequisites. No implementation, training, spend, deployment, proof promotion or release change authorized.
