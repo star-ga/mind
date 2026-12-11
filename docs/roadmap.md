@@ -3272,6 +3272,10 @@ governance/evidence, P1 impact/repair/routing, P2 enterprise rollout.
 
 - The linkage is evidence, not a score: no requirement count or coverage number may
   relax an invariant or a gate.
+- The linkage is a record of declared inputs, not a check of them: it never states
+  that an input is true, and an equal replay is not a check of the result. Do not
+  infer a limit on what a program can compute from fixed parameters or from an
+  information bound alone.
 
 ### Open questions — answer before this gets a milestone
 
@@ -4584,6 +4588,8 @@ Status: Proposed; implementation and validation pending. Existing technical and 
 
 Native compiler-quality analysis: versioned canonical CFG cyclomatic complexity with defined short circuit, match, loops, exceptional paths and generated/lowered code; source mapping and executable coverage denominators, line/branch separately. Exact rational change-risk score C²(1−V)³+C (V is the covered fraction) using checked arithmetic; missing denominator/instrumentation N/A or BLOCKED. The compiler reports the numbers; it sets no threshold and gives no acceptance verdict. Expose bounded typed AST/IR mutation: the same source, seed and tool version give the same mutants and the same mutation IDs, validate well-formedness and independent differential/metamorphic oracles across qualified targets. Distinguish uncompilable from behavioral kills. Preserve compiler-first semantics, no duplicate test runner; critical compiler/unsafe changes retain independent review. New code is Pure MIND.
 
+A recurring defect class becomes a language restriction only through the existing RFC and qualification route. Each proposed restriction has accepted valid examples, rejected invalid examples and a mutation control. No blanket language or comment ban.
+
 
 ## Qualified native heterogeneous execution (2026-12-06)
 
@@ -4726,33 +4732,6 @@ Status: BACKLOG / NOT_RUN; deferred applicability review. Extend existing verifi
 - Extend existing MOC-19 proof-carrying tensor/effect optimization review: freeze input/output semantics, effects, arithmetic domains, approximation tolerance and resource objective outside proposer control. Independently check each lowering/rewrite certificate and actual target cost; charge preprocessing, representation, control flow, memory, precision and verification. Review reusable fixed-point approximation and reversible-computation semantics only when a concrete generic compiler gap is established; use existing request/RFC process. No new quantum backend or claim that quantum resource ratios apply to native execution.
 - Source: [Discovering formally verified quantum programs with AI, v3](https://arxiv.org/abs/2611.09822v3) (2026-11-16), [reference library](https://github.com/google-deepmind/formal-quantum-computation) and its discoveries branch. Pin revisions, rights, specifications and assumptions before reuse. The reported savings are logical quantum resource estimates in specific models, not measured hardware speedups or classical complexity results.
 - Acceptance: immutable statement and cost-model identity, independently checked semantics/error and cost, matched baselines, explicit construction and resource bounds, negative controls and failure retention. New owned implementations/tests Pure MIND where supported; identify compiler prerequisites. No implementation, native proof promotion, external execution, spending, deployment or release change authorized by this entry.
-
-
-## Evidence-first engineering and executable institutional learning (2026-12-10)
-
-Status: P0 research objective / NOT_RUN for new work. Extend existing delivery, verification and review lanes; existing owners, priorities, holds and release gates prevail. Prefer independently checkable evidence over repetitive manual review; no reduction of required human approval.
-
-Extend existing compiler-first checks, proof-carrying transformations and V.1/V.2 requirement linkage. Review recurring defect classes for expressible type/effect/ownership constraints, canonical static diagnostics, lint and mechanically checked obligations. Prefer existing semantics; only demonstrated gaps enter normal RFC and compiler qualification. For each proposed restriction prove applicability with accepted valid examples, rejected invalid examples and mutation controls; do not impose blanket language/comment bans. Preserve exact source/test/artifact linkage and strict execution profiles.
-
-Acceptance: frozen authorized requirements, independent positive/negative controls and mutation evidence, reproducible receipts tied to exact inputs, no self-approval or acceptance-policy weakening, and measured quality/throughput under matched scope. Pure MIND for new owned implementation/tests where supported; record prerequisites. Roadmap only; no implementation, spending, deployment or release change authorized.
-
-
-## Epistemic grounding and independently verified discovery (2026-12-10)
-
-Status: P0 research objective / NOT_RUN for new work. Extend existing evidence, memory and verification lanes; current ownership, priorities, holds and release gates prevail. Distinguish generated claims, observations, derivations and independently verified conclusions within declared scopes. Closed inference cannot acquire independent external information absent a relevant new input; this does not rule out novel computation or mathematical derivation. No claim of universal truth or intelligence follows.
-
-Review existing deterministic computation, proof-carrying transformations and requirement/evidence linkage for reproducible derivation from explicit premises, exact numeric profiles and independently checkable artifacts. Distinguish acquiring new external information from computing consequences of supplied information; do not infer limits on computational expressivity from frozen parameters or information bounds alone. Route only demonstrated missing language/compiler primitives through existing RFC and qualification gates; no new cognitive engine or proof kernel.
-
-Acceptance: frozen rights-cleared fixtures and independent truth/checking oracle; pinned inputs, source lineage, assumptions, model/toolchain and budgets; retain negative results, unknowns, limitations and actual costs. Separate derivation correctness from external factual validity; reject circular validation and unqualified evidence promotion. Pure MIND for new owned implementation/tests where supported; document prerequisites. Roadmap only; no implementation, training, spending, deployment, proof promotion or release change authorized.
-
-
-## Unified multimodal representation and latent interoperability (2026-12-10)
-
-Status: research applicability review / NOT_RUN; P0 feasibility for cognitive representation and memory owners, existing priorities and release gates prevail. Consolidate with existing latent communication, compositional retrieval and epistemic grounding work; no new programme. A shared encoder for heterogeneous observations motivates a hypothesis, not established artificial-agent interoperability.
-
-Compiler-first applicability review of existing tensor operations, typed adapters, masks, variable-length batching and deterministic numeric profiles required by independently developed multimodal encoders. Promote only demonstrated missing primitives through established RFC and qualification gates. Separate repeatable arithmetic/decoding from learned semantic validity; no new cognitive engine, model-specific compiler or claim of exact cross-hardware neural equivalence without evidence.
-
-Acceptance: frozen rights-cleared public machine-data or synthetic fixtures; independently verified train/dev/held-out separation, pinned adapter/encoder identities, comparable baselines and full resource accounting. Evaluate missing/noisy modalities, out-of-distribution inputs, representation collisions, provenance retention and false semantic equivalence. Retain negative results and explicit UNKNOWN; learned representations never substitute for source evidence or authorization. Independently qualify code, weights, dataset rights and commercial eligibility; no restricted-weight or human neural-data use authorized. Pure MIND for new owned implementation/tests where supported; document prerequisites. Roadmap only; no implementation, training, spending, deployment or release change authorized.
 
 
 ## Deterministic ultra-low-bit inference and accuracy-preserving model compression (2026-12-11)
