@@ -4382,6 +4382,45 @@ ranges above.
 | SF.2 | Scalar reference, then AVX2 and NEON kernels | Same output bytes from the scalar reference, x86-64 AVX2 and AArch64 NEON on every fixture shape; bit-exact parity with the staged reference: scalar code with dense unpacked loops computes y_ref = h ⊙ U(l ⊙ Vᵀ(g ⊙ x)) with the same Q16.16 rounding at each of the three stages (a materialised dense W rounds differently and is not the reference); with every scale set to 1.0 (no rounding), the materialised dense W gives the same output; mutation control: the fixture flips one sign bit in a column whose g ⊙ x entry and l entry are both nonzero, and the gate asserts that the pinned output hash changes |
 | SF.3 | Benchmarks | Criterion numbers on decode-shaped GEMV cases against the dense int8 GEMV on the same shapes, reported with the 7-field machine-state rule; the report gives the range of r where the rung beats dense int8 and says that the rung may lose outside that range |
 
+### Layout, stage widths and fixture shapes (added 2026-12-11)
+
+- SF.1 pins the packed layout completely: the bit order inside a word, the word size, the byte
+  order, the row or column order and the padding. Two artifacts with equal signs and equal scales
+  are then one byte sequence with one content hash. This is a property of the stored form, not of
+  execution on a target.
+- A layer with two scale vectors is this rung with l = 1. It gets no second kernel and no second
+  layout.
+- SF.1 gives the width of every stage as a function of d_in, r, the input range and the scale
+  range. When g ⊙ x is in the 32-bit range, the first sum needs at most 32 + ⌈log2 d_in⌉ bits, and
+  with l = 1 the second sum needs at most ⌈log2 r⌉ bits more. Example with full-range inputs:
+  d_in = 14336 and r = 2048 give 46 and 57 bits, so both sums fit a 64-bit accumulator. The
+  scaling stages are wider, because a Q16.16 multiply forms its product before the shift: in the
+  same example the h product with h = 1.0 needs 73 bits. So SF.1 declares an input range and a
+  scale range that keep every stage inside 64 bits, or it names a multi-word product for the
+  scaling stages. The guard refuses a value past a bound; it does not make the value fit.
+- SF.2 fixtures include one decode shape with d_in of 4096 or more and r of 2048 or more, one
+  shape whose rank is not a multiple of the pack width, and the worst-case input that reaches each
+  stage bound.
+- SF.1 lists each primitive that the rung needs and the standard surface lacks. The candidates are
+  a population count, a bit-field extraction and a packed sub-byte tensor load. Each one enters as
+  a numbered request through the RFC process, and only with the kernel that needs it.
+- The gate of SF.2 compares each qualified kernel with the staged reference of the stored signs
+  and scales. Equal bytes are claimed for CPU, GPU, TPU and NPU targets that have a run record; a
+  target with no run record is UNVERIFIED. The gate does not measure the distance between the
+  stored factors and the dense weights that they replace. The way the factors are made (training,
+  or a conversion with calibration data only) changes neither the kernel nor its gate.
+- A count of effective bits for a layer or a model includes every stored byte: signs, scale
+  vectors, padding and each tensor that stays uncompressed.
+- Acceptance of the intake of 2026-12-11, kept for this rung: pinned rights-cleared sources,
+  code/weight/data licences and IP review; frozen calibration/dev/held-out separation, independent
+  reference and negative controls, matched quality/resource baselines, actual end-to-end memory,
+  latency, energy and errors, retained negative results and explicit unsupported states. No
+  weakening of acceptance or independent verification; no unqualified commercial claims. Pure MIND
+  for new owned implementation/tests where supported; document prerequisites. Roadmap only; no
+  implementation, training, spending, deployment or release change authorized. The reference, the
+  controls and the measured kernel figures are the compiler's part; the data split and the quality
+  baselines are the model owner's part (firewall below).
+
 ### Firewall — do not cross it
 
 - The compiler owns the kernel and its determinism, not the factorization. Training and the
@@ -4631,15 +4670,6 @@ Status: BACKLOG / NOT_RUN; deferred applicability review. Extend existing verifi
 - Extend existing MOC-19 proof-carrying tensor/effect optimization review: freeze input/output semantics, effects, arithmetic domains, approximation tolerance and resource objective outside proposer control. Independently check each lowering/rewrite certificate and actual target cost; charge preprocessing, representation, control flow, memory, precision and verification. Review reusable fixed-point approximation and reversible-computation semantics only when a concrete generic compiler gap is established; use existing request/RFC process. No new quantum backend or claim that quantum resource ratios apply to native execution.
 - Source: [Discovering formally verified quantum programs with AI, v3](https://arxiv.org/abs/2611.09822v3) (2026-11-16), [reference library](https://github.com/google-deepmind/formal-quantum-computation) and its discoveries branch. Pin revisions, rights, specifications and assumptions before reuse. The reported savings are logical quantum resource estimates in specific models, not measured hardware speedups or classical complexity results.
 - Acceptance: immutable statement and cost-model identity, independently checked semantics/error and cost, matched baselines, explicit construction and resource bounds, negative controls and failure retention. New owned implementations/tests Pure MIND where supported; identify compiler prerequisites. No implementation, native proof promotion, external execution, spending, deployment or release change authorized by this entry.
-
-
-## Deterministic ultra-low-bit inference and accuracy-preserving model compression (2026-12-11)
-
-Status: P0 research feasibility / NOT_RUN for new work. Extend existing quantization, inference and verification tracks; current ownership, prerequisite gates, holds and release priorities prevail. Binary low-rank PTQ is a lossy candidate method; storage reduction alone does not establish quality, speed or cross-target equivalence.
-
-Extend existing packed tensor, low-rank projection and compiler-first numeric qualification. Inventory generic bit-packed sign factors, checked binary matrix products, diagonal scaling, accumulator bounds and stable reduction order against MindBLAS/Determinant and existing lowering. Only demonstrated missing primitives enter existing RFCs. Compare exact factored arithmetic against a materialized quantized reference; distinguish reproducibility from approximation of original weights. No model-specific compiler, duplicate BLAS owner or unconditional bit-identical neural inference claim.
-
-Acceptance: pinned rights-cleared sources, code/weight/data licences and IP review; frozen calibration/dev/held-out separation, independent reference and negative controls, matched quality/resource baselines, actual end-to-end memory, latency, energy and errors, retained negative results and explicit unsupported states. No weakening of acceptance or independent verification; no unqualified commercial claims. Pure MIND for new owned implementation/tests where supported; document prerequisites. Roadmap only; no implementation, training, spending, deployment or release change authorized.
 
 
 ## Mathematical technique distillation — expert commentary intake (2026-12-11)
