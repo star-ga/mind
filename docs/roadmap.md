@@ -2561,7 +2561,9 @@ Order A → B → C; B blocks C's finalize gate.
 
 ### Phase 19.1 — PQC migration regression and operational qualification delta (2026-12-03)
 
-Status: BACKLOG / NOT_RUN — actionable extension of Phase 19.1 and signed-only execution policy, not a new crypto implementation. Recent industry PQC migration guidance reinforces existing standards-based work; no demonstrated practical break of standardized lattice or hash primitives is asserted. Prioritize existing operational custody, independent release replay and signed manifests subject to explicit operator ceremony/release gates. Audit exact production ML-DSA-87 AND SLH-DSA-SHAKE-256s scheme, trusted keys/epochs, canonical provenance binding and fail-closed production consumer verification. Test missing/wrong leg, swapped public keys, scheme substitution including single-leg ML-DSA-65, retired Ed25519/hybrid tags, unknown or revoked trust anchors, malformed signatures, replay/context mismatch and unsigned downgrade. Preserve historical inspection without promotion. Measure verification costs and artifact sizes using existing tests and independent standardized vectors. Maintain existing SHA-256 identity and unsigned artifact bytes; evaluate explicitly versioned SHA-384/512 or SHA3 digest profiles only on a documented assurance requirement with RFC and migration review. No silent digest changes, bespoke cryptography, new dependencies without review, key ceremony, release or deployment authorization. Local CLI: inspect current implementation and tests, implement/reuse, execute, debug, independently verify and commit eligible owned tasks in dependency order; NOT_RUN is pending execution, not a blocker. Record precise blockers and continue independent eligible work.
+Status: Proposed; implementation and validation pending. It extends Phase 19.1 and the signed-only execution policy. It is no new cryptographic implementation, and it asserts no practical break of a standardized lattice or hash primitive.
+
+Owned work: audit the exact ML-DSA-87 AND SLH-DSA-SHAKE-256s scheme, the trusted keys and epochs, the canonical provenance binding and the fail-closed verification of each consumer. Test these cases; each must be refused, and one valid control must pass: a missing or wrong leg, swapped public keys, scheme substitution (including single-leg ML-DSA-65), retired Ed25519 and hybrid tags, unknown or revoked trust anchors, malformed signatures, replay and context mismatch, and unsigned downgrade. Historical artifacts stay inspectable and are never promoted. Measure verification cost and artifact size with the existing tests and independent standard vectors. The SHA-256 identity and the bytes of unsigned artifacts do not change. Digest agility is the entry "SHA-512 qualification and hash agility (2026-12-04)"; this entry changes no digest. No bespoke cryptography and no new dependency without review. Signing stays signed (opt-in); key custody and release steps keep the operator gates of Phase 19.1.
 
 ## Phase 19.2 — Third-party verifier path (determinism an adversary can check)
 
@@ -3463,6 +3465,12 @@ governance/evidence, P1 impact/repair/routing, P2 enterprise rollout.
     the editor grammar package and the code-graph index on one symbol identity.
     **Gates:** multilingual/editor fixture suite, rename across packages,
     no stale offsets, p95 interactive latency budgets.
+    The language server converts each byte span of a structured diagnostic
+    (entry "Trap site records and structured diagnostics (2026-12-01)") to the
+    range form of the editor protocol. Fixtures cover multi-byte characters, a
+    span at the end of a line and of the file, nested comments and incomplete
+    source. A span that splits one multi-byte character is refused. A diagnostic
+    with an unknown format version shows as unsupported.
 16. **MOC-16: Interactive REPL and debugger.** Native/interpretive parity,
     type/shape inspect, breakpoints, step/reverse via replay receipts,
     source maps, profiler, heap and effect trace, crash repro bundles.
@@ -4108,6 +4116,8 @@ Only promote to a standalone optional MIND geometry library after
 measurements and review; runtime specialization needs its own profiling
 and approval. Rendering experiments remain with the separate rendering project.
 
+Exact orientation and incidence predicates, support-function evaluation and directional-coverage certificates are further candidates of this watch, under the same qualification gates: an exact reference, tangent, overflow and degenerate negative cases, and the SHA-256 of the canonical output on CPU, GPU, TPU and NPU (a substrate with no run record is UNVERIFIED). Based on recent research.
+
 ## Research watch — programs compiled into fixed-weight integer circuits, a determinism showcase (proposed, 2026-10-31)
 
 **Goal.** A small `examples/` program that takes a program for a tiny, frozen 8-bit register
@@ -4432,59 +4442,27 @@ compile.
 
 ## Deferred research: bounded recurrent computation (2026-11-28)
 
-Investigate generic recurrent numerical primitives with explicit iteration bounds, deterministic fixed-point rounding and saturation, gated state updates and reference equivalence. Evaluate convergence and error on public synthetic fixtures; distinguish empirical convergence from a proof. Preserve existing compiler priorities and specification boundaries. No implementation or performance claim. Status: Proposed; implementation and validation pending.
+Status: Proposed; implementation and validation pending.
 
-## Deferred research: numerical integrity diagnostics (2026-11-29)
-Investigate generic deterministic tensor diagnostics, low-rank projection primitives, robust statistics, and finite, range and schema checks. Use synthetic fixtures and reproducible reference equivalence. Compare condition numbers, quantization error, cost and deterministic replay. The compiler supplies generic primitives only. Checkpoint manifests and their verification belong to the runtime that owns them. The Cognitive Kernel planes named in the README (Control, Memory, Verification) stay unchanged. No implementation or performance claim.
+Owned work: generic recurrent numerical primitives with explicit iteration bounds, deterministic fixed-point rounding and saturation, gated state updates and reference equivalence. Before a new primitive, inventory the bounded loops, masked tensor operations, indexed prefix and suffix access, deterministic reductions, effect isolation and state transaction primitives of today. Shared-weight recurrent execution and parallel verification of masked positions get explicit bounds, stable position identities and deterministic tie and rounding rules. Model architecture, sampling and acceptance policy, serving and caches stay outside the compiler. A new normative surface goes through the RFC and conformance gates.
 
-Status: Proposed; implementation and validation pending. Existing priorities are unchanged; documentation only.
-
-## Scope boundary for numerical integrity research (2026-11-29)
-
-Scope: the compiler provides generic language and numeric primitives only. The Cognitive Kernel planes named in the README (Control, Memory, Verification) are the only authority planes. Numerical integrity diagnostics must be reusable standalone primitives; application orchestration, checkpoint storage, model-specific algorithms and policy are outside the compiler. No fourth independent authority plane is introduced and normative semantics do not change.
-
-Existing APIs are inventoried and qualified contracts reused before any implementation; no parallel subsystem.
-Status: Proposed; implementation and validation pending. Existing gates and priorities are unchanged.
+Acceptance: minimal public or synthetic examples in MIND. Compiler correctness and mutation fixtures for bounds, masks, deterministic reduction, aliasing, invalid state and refusal of an unsupported lowering. Convergence on a fixture is reported as empirical and never as a proof. Exact profiles give the same SHA-256 on CPU, GPU, TPU and NPU; a substrate with no run record is UNVERIFIED. The report gives measured compile and run costs, resource bounds and failed cases. No performance claim.
 
 ## Deferred research: deterministic linear-algebra primitives (2026-11-29)
 
-Status: Proposed; implementation and validation pending. Documentation only; no implementation, training or deployment is scheduled. Existing priorities are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction). Not part of 0.10.5.
+Status: Proposed; implementation and validation pending. Not part of 0.10.5. Based on recent research (verify claims, revision and artifact rights before reproduction).
 
-Owned work: generic numerical primitives only, written in MIND in the standard library. Candidates: PCA/SVD, centered and scaled rectangular Procrustes, deterministic low-rank projection and composition, Cholesky factorization with triangular solves and log-determinant. None of these is in the tree today. Each one needs stable tie and sign rules, overflow tests and reference tests on CPU, GPU, TPU and NPU. No application model logic.
+Owned work: generic numerical primitives in MIND, as a rung of the deterministic kernel ladder. The surface is decided in [RFC 0006](rfcs/0006-mind-blas.md) before implementation. Candidates: PCA/SVD, centered and scaled rectangular Procrustes, deterministic low-rank projection and composition, Cholesky factorization with triangular solves and log-determinant. None of these is in the tree today. An independent mathematical reference with error bounds comes first. Each primitive needs stable tie and sign rules and overflow tests. No application model logic.
 
-Acceptance: pinned versions and fixtures, independent held-out controls, paired quality/cost/latency results and negative cases, no promotion without existing independent gates; record unsupported and blocked cases explicitly.
+Acceptance: pinned fixtures and an independent reference; negative cases; unsupported and blocked cases are recorded. Strict-profile results have the same SHA-256 on CPU, GPU, TPU and NPU; a substrate with no run record is UNVERIFIED.
 
-## Formal verification research delta (2026-11-30)
+## Exact-arithmetic and certificate-validation workloads (2026-11-30)
 
-Status: Proposed; implementation and validation pending. Existing priorities and acceptance gates prevail.
+Status: Proposed; implementation and validation pending.
 
-Owned work: generic engineering research only. Benchmark the existing deterministic execution on large exact-arithmetic and certificate-validation workloads: sparse polynomial transformations, recurrence evaluation and large-integer certificate validation. Inventory the existing examples, arbitrary precision, serialization, memory bounds and cross-target gaps before a new primitive or a new RFC. Phase 11.6 (`std/bignum.mind`) is the home of arbitrary-precision integers and exact rationals. This entry adds no second exact-arithmetic module.
+Owned work: engineering measurements only. Run the existing deterministic execution on large exact-arithmetic workloads: sparse polynomial transformations, recurrence evaluation and large-integer certificate validation. Inventory the existing examples, arbitrary precision, serialization, memory bounds and cross-target gaps before a new primitive or a new RFC. Phase 11.6 (`std/bignum.mind`) is the home of arbitrary-precision integers and exact rationals. This entry adds no second exact-arithmetic module.
 
-Acceptance: matched workloads with independent exact references and independent negative cases (repeated-root and overflow negatives). Report canonical output, wall time, peak RSS and artifact bytes. Replay gives the same SHA-256 on CPU, GPU, TPU and NPU (a substrate with no run record is UNVERIFIED). Compilation determinism is not mathematical validity. Existing RFC, security and release gates apply.
-
-## Exact symbolic verification workload research (2026-11-30)
-
-Status: Proposed; implementation and validation pending. Same work as the entry "Formal verification research delta (2026-11-30)" above. That entry holds the workloads, the references, the negative cases and the acceptance.
-
-## Hardware design intelligence and verification research (2026-11-30)
-
-Status: Proposed; implementation and validation pending. Documentation only; no implementation, procurement, fabrication, deployment or live actuation launched. Existing priorities and gates are unchanged. Based on recent research (verify claims, revision and artifact rights before reproduction).
-
-Owned work: Generic compiler target and freestanding semantics inventory; reusable capability and deterministic numeric primitives only where demonstrated gaps exist. A device gets no canonical device representation, no device opcode and no `mic@N` bump: RFC 0027 (section 0.2) forbids all three, and a device record is an entry of the MAP epilogue of the evidence chain. No board-specific compiler logic or private dependencies. RFC 0018 (bare-metal substrate) and RFC 0027 (governed physical device plane) are the homes of this work. This entry adds no second target plan.
-
-Acceptance: pinned public or synthetic fixtures with no proprietary data egress, exact provenance, reproducible local checks, planted defects and negative cases; external content is treated as untrusted; no automatic writes to external services; explicit unsupported and not-run outcomes; no promotion without existing gates.
-
-## Exact geometric predicates and coverage certificates (2026-11-30)
-
-Status: Proposed; implementation and validation pending. Based on recent research (verify claims, revision and artifact rights before reproduction). Generic public engineering research: inventory existing deterministic geometry primitives, then benchmark support-function evaluation, affine transforms, exact orientation and incidence predicates, and strict directional-coverage certificates. Compare matched baselines with exact reference and tangent, overflow and degenerate negative cases; report canonical output, wall time, peak RSS and the SHA-256 of the canonical output on CPU, GPU, TPU and NPU (a substrate with no run record is UNVERIFIED). No new language primitive without existing RFC gates; compilation determinism does not establish geometry theorem validity.
-
-## Verified native computation and research quality (2026-11-30)
-
-Status: Proposed; implementation and validation pending. Existing priorities, rights and release gates prevail. Documentation only; no implementation or training is launched.
-
-Owned work: Generic deterministic integer and tensor lowering, register-pressure optimization, bounded scratch restoration, stack limits, AD primitives and cross-language exact-output benchmarks; compiler independence remains mandatory. Register allocation is row N-14, differentiation is the section "Differentiation and numerical contracts", and the cross-language benchmark suite is row N-22. This entry adds no second plan for them.
-
-Acceptance: pinned fixtures, independent reference, matched budgets, exact-vs-approximate comparisons, negative tests, explicit unsupported outcomes; preserve standalone interfaces and required license notices. No duplicate subsystem or promotion without existing gates.
+Acceptance: matched workloads with independent exact references and independent negative cases (repeated-root and overflow negatives). Report canonical output, wall time, peak RSS and artifact bytes. Replay gives the same SHA-256 on CPU, GPU, TPU and NPU (a substrate with no run record is UNVERIFIED). Compilation determinism is not mathematical validity.
 
 ## Parallel deterministic tensor and structured-output primitives (2026-12-01)
 
@@ -4496,68 +4474,44 @@ Acceptance: Test the scalar reference against the vector forms on CPU (x86-64 AV
 
 Default off; existing technical and release requirements remain in force.
 
-## Hardware-aware dataflow and bounded shape lowering (2026-12-03)
+## Guarded shape lowering and canonical codegen identity (2026-12-03)
 
-Status: Proposed; implementation and validation pending. Existing technical, native maturity and release gates remain in force.
+Status: Proposed; implementation and validation pending.
 
-Extend existing device capability/effect classes and deterministic distributed primitives rather than add a second device IR. Lower matrix and tensor operations using target-declared tile dimensions, dataflow (weight/input/output stationary), layout/stride, memory-bank capacity, DMA dependencies, accumulation precision and supported operations. Compare bounded candidate plans using canonical cost units and stable tie-breaking; distinguish exact static specialization, guarded dynamic shapes and masked buckets. Define canonical codegen identity over semantic IR, toolchain/pass/backend versions, target ABI/capability digest, shape guards, numeric profile, optimization flags and baked constants; persistent artifact storage remains outside compiler. Native path preferred; optional MLIR interchange, no mandatory vendor dependency. Preserve frozen Core v1 and existing RFC gates.
+Owned work: the compiler distinguishes exact static specialization, guarded dynamic shapes and masked buckets when it lowers matrix and tensor operations. A backend declares its capabilities through the existing device capability and effect classes; this entry adds no device representation, no device opcode and no format bump (RFC 0027, section 0.2). A lowering is legal only for the features that its target declares. An operation that the target does not support is a refusal with a stable diagnostic: the compiler guesses no instruction and takes no other path silently. The canonical codegen identity covers the semantic IR, the toolchain, pass and backend versions, the target ABI and capability digest, the shape guards, the numeric profile, the optimization flags and the baked constants. Artifact storage stays outside the compiler. The native path comes first; the MLIR path is optional. Core v1 stays frozen.
 
-Acceptance: independent scalar reference and exact or declared-tolerance comparisons, zero/one/tile-edge/prime dimensions, irregular strides, padding masks, overflow and unsupported target refusal; prove fixed accumulation order or exact bounded widened arithmetic for strict profiles. Measure compile time, code size, variant count, traffic and useful utilization against existing lowering. Cache-key mutation tests; unrun substrates remain UNVERIFIED.
+Acceptance: an independent scalar reference with exact or declared-tolerance comparison; zero, one, tile-edge and prime dimensions, irregular strides, padding masks, overflow and refusal of an unsupported target. Small kernels on each native target of the compiler are compared with the independent scalar reference and with the disassembly of the emitted code, for integer, floating-point and synchronization semantics under the declared numeric profile. A result from an emulator and a result from a device are separate records. A strict profile proves a fixed accumulation order or exact bounded widened arithmetic. One changed input of the identity changes the identity (mutation test). Measured compile time, code size and variant count against the lowering of today. Strict-profile results have the same SHA-256 on CPU, GPU, TPU and NPU; a substrate with no run record is UNVERIFIED.
 
 ### Mixed-precision lowering and packed-weight specialization (2026-12-10)
 
 Status: Proposed; implementation and validation pending. Extension of hardware-aware dataflow and row-class invariance. Inventory existing packed loads, bit extraction, alignment, scaling, widening, fused dequantization and matrix/epilogue lowering; add only an independently demonstrated missing generic primitive through the existing request and RFC process. Candidate specialization uses declared target capabilities, explicit group sizes/scale layouts and bounds, stable arithmetic order, checked accumulation, masked tails, and a canonical codegen identity. Compare unfused and fused forms against the same independent reference; test odd group sizes, invalid encodings, extrema, misalignment, overflow, partial rows and unsupported targets. Approximate profiles require declared error bounds; exact profiles require byte identity on qualified targets. No new device representation, model format, decoder or placement policy. Existing compiler independence and release gates prevail; no speed claim.
 
-## Immutable-weight tensor lowering (2026-12-03)
+## Ternary constant lowering (2026-12-03)
 
-Status: Proposed; implementation and validation pending. Existing technical and release gates remain in force.
+Status: Proposed; implementation and validation pending. RFC 0001 (the native ternary type) is the home of the surface.
 
-Extend existing hardware-aware lowering and constant handling with target-declared immutable, write-once and programmable storage. Specialize ternary add/subtract/skip with checked widened accumulation, explicit scales and layout, stable grouping where exact and fixed order otherwise. Partition immutable constants versus mutable operands without new opcode or mandatory hardware dependency. Acceptance: scalar reference, signed minima, overflow, masks, tails, invalid ternary values, attempted writes and incompatible image refusal; compare packed and programmable baselines. No hardware performance claim without measurements.
+Owned work: specialize a product with a ternary constant to add, subtract or skip, with checked widened accumulation, explicit scales and layout, stable grouping where it is exact and a fixed order otherwise. Widen before the negation of a signed minimum. Keep immutable constants apart from mutable operands. No new opcode.
 
-Extend the same lowering with image/content identity, immutable address/layout, permitted operations, bank/port and read-direction or refresh capabilities where declared. Keep immutable constants, mutable adapter operands and transient state distinct; select placement from update frequency, area, precision, bandwidth and lifetime. Prove bounds for K products and local partials; widen before negating signed minima, preserve bias, scaling and residual semantics, and bind placement/image/profile to canonical codegen identity. Reject unsupported layouts or weights; any alternative execution path must be explicit. Compare packed two-bit, generic ROM mapping and programmable memory; physical density and energy require measurement.
-
-## Generic bounded recurrent execution and speculative verification primitives (2026-12-03)
-
-Status: BACKLOG / NOT_RUN — generic standalone compiler engineering scope. Extend the existing speculative decoding primitives and deterministic numeric semantics only where an independently demonstrated compiler gap exists. Inventory current bounded loops, masked tensor operations, indexed prefix/suffix access, adapter composition, deterministic reductions, effect isolation and state transaction primitives before proposing additions. Support shared-weight recurrent execution and parallel masked-position verification with explicit bounds, stable position identities, unchanged target semantics and deterministic tie/rounding behavior. Model architecture, sampling/acceptance policy, serving and cache ownership remain outside the compiler; no second decoder or private implementation disclosure. Any new normative surface follows existing RFC and conformance gates.
-
-Acceptance: Pure-MIND minimal public/synthetic examples; independent compiler correctness and mutation fixtures for bounds, masks, deterministic reduction, aliasing, invalid state, exact numerical equivalence where specified and rejection of unsupported lowering. Qualify CPU/GPU and other supported backends individually; untested paths UNVERIFIED. Report actual compile/run costs, resource bounds and failed cases. Local CLI: inspect HEAD, reuse existing interfaces, implement/test/debug/independently verify and commit earliest eligible owned work; NOT_RUN alone is not a blocker; record exact prerequisite, owner and unblock condition and continue independent tasks. Existing compiler-first, security, owner, budget and release gates prevail. Documentation only; no model training, spending or deployment authorized.
-
-## Encrypted computation lowering (2026-12-03)
-
-Status: Proposed; implementation and validation pending. Inventory existing integer, modular, polynomial, vector, masking and effect primitives before introducing new generic compiler capabilities. Research typed ciphertext operations, explicit cryptographic profile/parameter compatibility, packing, modulus/scale/level tracking, key/rotation requirements, multiplicative-depth and error budgets, scheduling of rescale, relinearization and bootstrapping, and bounded oblivious lowering. Preserve explicit unsupported-operation refusal and canonical public-plan identity. No secret-dependent control or memory behavior may be claimed private without a qualified leakage contract; secure randomized ciphertexts must not be made deterministic for replay. Cryptographic algorithms, key management and model execution policy remain outside compiler ownership. New normative interfaces require existing RFC and conformance gates.
-
-Acceptance: public synthetic circuits and independent arithmetic/decrypted-output oracles; verify exact integer and separately bounded approximate profiles, incompatible parameters, invalid levels, range/noise exhaustion, rotation requirements, overflow, secret-dependent lowering and unsupported targets. Record operation counts, compiler and runtime costs and actual target qualification; no security or performance claim without independent review and measurement.
-
-## Characterization-first native software migration (2026-12-03)
-
-Status: Proposed; implementation and validation pending. Extend existing generic compiler semantics, self-hosting, native optimization and differential conformance only where characterization of independently specified source behavior reveals a concrete capability gap. Inventory typed integer/float, string/encoding, collection, control-flow, error, ABI, evaluation-order, state/effect and resource semantics; require explicit refusal of unsupported behavior. Use approved observable contracts and independently frozen fixtures, including known-defect and authorized-deviation dispositions. Do not make source-language syntax or a generated candidate the semantic oracle. No second compiler or application-specific migration engine.
-
-Acceptance: Pure MIND public/synthetic examples, independent reference observations, exact or explicitly bounded numerical/behavioral parity, planted regression and unsupported-feature controls. Measure actual compile/runtime costs and qualify supported substrates separately. All new implementation, tooling, adapters, generated implementation code and test/verification logic exclusively Pure MIND from first change; existing foreign-language applications and tools are isolated input/reference subjects only, never new implementation dependencies. Missing capabilities require an explicit compiler prerequisite, not a host-language workaround. Existing compiler-first, RFC, conformance and release gates prevail; no implementation or deployment authorized by roadmap text.
+Acceptance: a scalar reference; signed minima, overflow, masks, tails and invalid ternary values; refusal of an unsupported layout. Results have the same SHA-256 on CPU, GPU, TPU and NPU; a substrate with no run record is UNVERIFIED. No performance claim without a measurement.
 
 ## Native RISC-V RV64/RVV qualification (2026-12-04)
 
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
+Status: Proposed; implementation and validation pending. No RISC-V target is in the tree today: the compiler refuses a `riscv64` target triple. This entry extends the RISC-V minimal backend deliverable of Phase 12 and the native independence work of MOC-13. It creates no second compiler. The existing priorities and release gates of the native backend prevail. New code, tests and tooling are MIND. The MLIR/LLVM path stays an optional reference and is no dependency of the native path.
 
-Extend existing work; existing priority, compiler-first and independent release gates prevail. All new implementation, tests and tooling in Pure MIND; missing primitives are explicit prerequisites. LLVM is a reference/optional existing path. No spending, training, deployment or hardware procurement authorized.
-
-Extend the existing RISC-V minimal-backend and MOC-13/native independence work; do not create a parallel compiler. 
-- [ ] Inventory existing RVV lowering and canonical IR support; qualify RV64 scalar ELF/ABI, relocations, calls, stack, atomics and native linker/runtime interfaces before RVV. Preserve the existing MLIR/LLVM lane as optional reference, not a native dependency.
-- [ ] Add Pure MIND RVV 1.0 instruction selection, scalable/vector-length-agnostic strip mining (vsetvl), SEW/LMUL-aware allocation, masks/tails, register groups, scheduling, spills and safe auto-vectorization with legality/cost checks. Preserve scalar fallback and canonical IR identity.
-- [ ] Qualify widening int8/int16 accumulation, wrapping/saturation/overflow semantics and independent strict FP16/BF16/FP32/FP64 profiles (rounding, NaNs, signed zero, FMA and reduction order); never infer float byte identity from integer parity. Feature-gate draft matrix/dot extensions until ratified or explicitly isolated as research.
-- [ ] Gate: scalar/interpreter/native/LLVM differential tests across VLENs, odd tails, masks, aliasing, ABI and negative cases; reproducible target-specific artifacts and identical admitted results where promised; emulator first, then real hardware. Bench against optimized LLVM/Clang and Rust under matched flags/semantics, report throughput, latency, code size and regressions. No universal speedup claim.
+- [ ] Inventory the canonical IR support that an RV64 target needs. Qualify RV64 scalar ELF and ABI, relocations, calls, stack, atomics and the native linker and runtime interfaces before RVV.
+- [ ] Add RVV 1.0 instruction selection in MIND: vector-length-agnostic strip mining (`vsetvl`), SEW and LMUL-aware allocation, masks and tails, register groups, scheduling, spills and auto-vectorization with legality and cost checks. Keep the scalar fallback and the canonical IR identity.
+- [ ] Qualify widening int8 and int16 accumulation, wrapping, saturation and overflow semantics, and separate strict FP16, BF16, FP32 and FP64 profiles (rounding, NaNs, signed zero, FMA, reduction order). Integer parity never implies float byte identity. Draft matrix and dot extensions stay behind a feature gate until ratified.
+- [ ] Gate: differential tests of scalar, interpreter, native and LLVM across vector lengths, odd tails, masks, aliasing, ABI and negative cases. Emulator first, then real hardware. Strict integer profiles give the same SHA-256 as on the other CPU targets and on GPU, TPU and NPU; a substrate with no run record is UNVERIFIED. Bench against optimized LLVM/Clang and Rust under matched flags and semantics; report throughput, latency, code size and regressions. No universal speed-up claim.
 
 
 
 ## SHA-512 qualification and hash agility (2026-12-04)
 
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
+Status: Proposed; implementation and validation pending. It extends Phase 19.1 and the existing cryptographic library. It is no new implementation and no claim that full SHA-256 is broken. New code, tests and tooling are MIND.
 
-Extend Phase 19.1 and existing cryptographic library, not a new implementation or a claim that full SHA-256 is broken. Pure MIND only for new implementation, tests and tooling; compiler gaps are prerequisites. Existing security and release gates prevail.
-
-- [ ] Qualify existing std/sha512.mind (full 80-round FIPS 180-4 SHA-512, 64-byte digest; separate SHA-384) on native and supported backends: NIST known-answer vectors, independent reference parity, empty/multi-block inputs, 111/112/127/128-byte padding boundaries, large length accounting, high-bit words, wrapping and logical shifts, malformed lengths/buffers, streaming equivalence if supported. Add streaming API only if absent and needed.
-- [ ] Own versioned algorithm identifiers and canonical digest-width rules through the existing evidence profile registry and RFC process. New profiles may prefer full SHA-512 after qualification; retain SHA-256 for existing standardized protocols and historical identities. No silent truncation, substitution, ambiguous encoding or fallback; distinguish SHA-512/256, SHA-384 and full SHA-512.
-- [ ] Gate: cross-backend determinism, independent review, downgrade/algorithm-confusion negatives, performance and memory on supported hardware; preserve existing signatures, PQC schemes, trace_hash and canonical wire contracts until separately versioned migration is approved. Monitor SHA-2 cryptanalysis; SHA-512 is not an independent hash family or a substitute for password KDFs.
-- [ ] No spending, deployment or production migration authorized.
+- [ ] Qualify the existing `std/sha512.mind` (full 80-round FIPS 180-4 SHA-512, 64-byte digest; SHA-384 separate) on the native path and each supported backend: NIST known-answer vectors, parity with an independent reference, empty and multi-block inputs, the 111/112/127/128-byte padding boundaries, large length accounting, high-bit words, wrapping and logical shifts, malformed lengths and buffers. Add a streaming API only if it is absent and needed.
+- [ ] Define versioned algorithm identifiers and canonical digest-width rules in the evidence chain (RFC 0016) through the RFC process. A new profile may prefer full SHA-512 after qualification. SHA-256 stays for existing standardized protocols and historical identities. No silent truncation, substitution, ambiguous encoding or fallback. SHA-512/256, SHA-384 and full SHA-512 are distinct.
+- [ ] Gate: the same digest bytes on CPU, GPU, TPU and NPU (a substrate with no run record is UNVERIFIED); independent review; downgrade and algorithm-confusion negatives; measured speed and memory on supported hardware. Existing signatures, PQC schemes, `trace_hash` and canonical wire contracts do not change until a separately versioned migration is approved. SHA-512 is no independent hash family and no substitute for a password KDF.
 
 ### Algorithm identifiers and SHA3-512 (2026-12-05)
 
@@ -4566,14 +4520,6 @@ Status: Proposed; implementation and validation pending. Existing technical and 
 Owned work: This entry extends the entry "SHA-512 qualification and hash agility (2026-12-04)". Qualify SHA3-512 as a second hash family beside SHA-512, on the existing Keccak module. SHA-256 stays where a protocol requires it. Inventory the existing ML-KEM-768 module and the dual-signature implementation before any extension. Define typed algorithm and parameter identifiers, canonical domain-separated bytes, an entropy effect for secret generation, and opaque key handles. Audit constant-time lowering and zeroization. No new scheme and no second identifier table.
 
 Acceptance: Known-answer vectors give the same SHA-256 of the result record on CPU, GPU, TPU and NPU; a substrate with no run record is UNVERIFIED. Public verification is deterministic. Secret generation is never deterministic. An unknown or retired identifier is refused. All new implementation, tests and tooling are exclusively Pure MIND. Existing compiler-first, RFC, conformance and release gates prevail.
-
-## Pure-MIND native UI and deterministic rendering (2026-12-04)
-
-Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
-
-Own shared Pure-MIND std rendering and UI primitives: typed display lists, fixed-point geometry, clipping, alpha/color, layout, glyph shaping/fallback, dirty tiles, bounded arenas/framebuffers, event invalidation, virtualized lists/tables and deterministic parallel raster kernels. Reuse existing numeric, memory and std/par facilities; inventory native ABI and SIMD gaps before implementation. Qualify headless scalar first, then supported accelerated targets. No duplicate product renderer. Gate exact pixel and scene digests, malformed geometry, overflow, allocation and tile ordering; separate visual tolerance profiles. Measure matched startup, RSS, allocations, dirty/full frame and input latency.
-
-All new implementation, tests, verification and tooling, adapters and shims exclusively Pure MIND; missing native/compiler capabilities are prerequisites. Exact profiles require identical SHA-256 on CPU, GPU, TPU and NPU where applicable; unrun/unsupported targets UNVERIFIED. Existing priorities, owner, security and release gates prevail. No spending or deployment authorized.
 
 
 ## Typed construction of canonical IR for program generators (2026-12-05)
@@ -4589,48 +4535,13 @@ Acceptance: malformed and unknown operations, resource overflow and unauthorized
 
 Status: Proposed; implementation and validation pending. Existing technical and release requirements remain in force. Default off.
 
-Native compiler-quality analysis: versioned canonical CFG cyclomatic complexity with defined short circuit, match, loops, exceptional paths and generated/lowered code; source mapping and executable coverage denominators, line/branch separately. Exact rational change-risk score C²(1−V)³+C (V is the covered fraction) using checked arithmetic; missing denominator/instrumentation N/A or BLOCKED. The compiler reports the numbers; it sets no threshold and gives no acceptance verdict. Expose bounded typed AST/IR mutation: the same source, seed and tool version give the same mutants and the same mutation IDs, validate well-formedness and independent differential/metamorphic oracles across qualified targets. Distinguish uncompilable from behavioral kills. Preserve compiler-first semantics, no duplicate test runner; critical compiler/unsafe changes retain independent review. New code is Pure MIND.
+Native compiler-quality analysis: versioned canonical CFG cyclomatic complexity with defined short circuit, match, loops, early-exit and error paths and generated/lowered code; source mapping and executable coverage denominators, line/branch separately. Exact rational change-risk score C²(1−V)³+C (V is the covered fraction) using checked arithmetic; missing denominator/instrumentation N/A or BLOCKED. The compiler reports the numbers; it sets no threshold and gives no acceptance verdict. Expose bounded typed AST/IR mutation on the syntax and IR mutation of MOC-17, with no second mutation engine: the same source, seed and tool version give the same mutants and the same mutation IDs, validate well-formedness and independent differential/metamorphic oracles across qualified targets (CPU, GPU, TPU and NPU; a substrate with no run record is UNVERIFIED). Distinguish uncompilable from behavioral kills. Preserve compiler-first semantics, no duplicate test runner; critical compiler/unsafe changes retain independent review. New code is Pure MIND.
 
 A recurring defect class becomes a language restriction only through the existing RFC and qualification route. Each proposed restriction has accepted valid examples, rejected invalid examples and a mutation control. No blanket language or comment ban.
 
-
-## Qualified native heterogeneous execution (2026-12-06)
-
-Status: BACKLOG / NOT_RUN; planned under existing priorities and owner gates. Inventory and reuse current contracts before implementation. Pure MIND wherever supported; explicit minimal bootstrap boundary.
-
-Own native target lowering and legalization, typed address spaces and synchronization, feature detection, register allocation, instruction encoding and reproducible binaries; begin with tiny kernels on existing targets. Explore direct ISA backends only with documented rights and qualified support; retain current lowering paths. Differential interpreter/emulator and disassembly gates, reject unsupported instructions rather than guessing.
-
-Acceptance: pinned artifacts and independent CPU oracle, differential and negative tests, actual-device qualification where required, declared substrate tier, reproducible evidence and matched benchmarks; unsupported/NOT_RUN is not PASS. Documentation only; no hardware access, procurement or deployment initiated.
-
-## Accelerator execution qualification (2026-12-06)
-
-Status: BACKLOG / NOT_RUN. Extend device lowering with target-feature legality, unsupported-operation diagnostics and reproducible artifact manifests. Compare tiny kernels to independent CPU references and disassembly; test integer, floating and synchronization semantics under declared numerical contracts.
-
-Acceptance: merge overlap with existing contracts; independent reference, negative controls, distinct offline/emulated/physical results, pinned configuration and reproducible output. Fail closed on unsupported capabilities or unsafe conditions. Pure MIND where supported, explicit platform/compiler blockers. No implementation, hardware access, spend or deployment authorized by this entry.
-
-## Distributed execution qualification gates (2026-12-07)
-
-Status: BACKLOG / NOT_RUN. Inventory existing pure MIND primitives for bounded process supervision, capability-scoped execution, canonical evidence and deterministic result validation; qualify missing primitives only through existing compiler, runtime and standard-library ownership gates. Keep external observations explicit world effects, never deterministic claims. Test refusal, replay, resource limits, artifact mismatch and unsupported isolation. No duplicate runtime or policy engine.
-
-Acceptance: pinned independent oracles, negative controls, strict-profile and cross-target conformance where applicable; preserve existing keystone gates and report unsupported substrate features explicitly. No implementation or deployment initiated by this documentation entry.
-
-## CCTG — Computational Complexity and Tensor Geometry (research review, 2026-12-08)
-
-- [ ] Qualify exact bilinear identities as compiler rewrites; introduce arithmetic-domain and FP-mode legality checks; compare classical/Strassen/packing lowering with deterministic fallback.
-- [ ] Review the constructive [9/4 upper bound](https://github.com/openai/math/tree/main/preprints/Matrix-Multiplication-Nine-Fourths-October-2-2026), [claimed matching lower bound](https://github.com/openai/math/tree/main/preprints/The-matrix-multiplication-exponent-is-nine-fourths-November-24-2026), and [polynomial-packing construction](https://arxiv.org/abs/2610.28627). Pin source revisions and distinguish independently checked lemmas from manuscript claims.
-- [ ] Gate adoption on exact-domain correctness, arithmetic model/field assumptions, numerical stability where applicable, measured resource costs and reproducible evidence. The claimed bound concerns formal exact dense square arithmetic circuits, not measured hardware time or all workloads. No production change or universal speedup is implied; retain baseline and reject regressions.
-
-## Symmetry-aware compiler optimizations (2026-12-08)
-
-Status: Proposed research for later review; implementation and validation pending. Default off; existing acceptance gates and roadmap priorities remain unchanged.
-
-Investigate proven group actions on typed IR and tensor axes, canonical forms and generator-based structured operators; start with finite permutation groups and signed permutations. Quotient only semantics-preserving equivalences including effects, layout, aliasing, numeric modes and observable ordering. Use translation validation and independent exact oracles; compare compile time, memory, generated code and execution against existing passes.
-
-Acceptance: bounded fixtures, independently checked correctness, deterministic canonical outputs on each actually tested supported backend, matched baselines and each result labelled by its evidence status; no performance or novelty claim without evidence. Review existing implementation and dependencies before assigning work.
-
 ## Borrowed callable references and bounded callback execution (2026-12-08)
 
-Status: PROPOSED / NOT_RUN. One workstream under GP-04, MOC-09, MOC-12, C-2 and RFC 0010, with no duplicate closure, borrow or ABI machinery; existing priorities, release gates and frozen Core v1 policy remain unchanged. No implementation or release claim. Current state: Phase-1 closure desugaring (#267, 041365647ff93f99278334371e6a3bbaa7d54dba) rewrites one explicitly by-value i64 capture and one parameter to a generated environment struct and direct call before IR; it is not a general function value. The environment is heap-allocated; a closure with zero captures, with two or more captures or with a non-i64 annotated capture is refused (E2600). RFC 0010 Phase B has TypeAnn::FnPtr for foreign signatures, not a qualified native callback system. E2033 is the slice code; callable references need new diagnostic codes. Every callable, record and enum row below is limited to the reference compiler and its MLIR path until the native lane admits it.
+Status: Proposed; implementation and validation pending. One workstream under GP-04, MOC-09, MOC-12, C-2 and RFC 0010, with no duplicate closure, borrow or ABI machinery; existing priorities, release gates and frozen Core v1 policy remain unchanged. No implementation or release claim. Current state: Phase-1 closure desugaring (#267, 041365647ff93f99278334371e6a3bbaa7d54dba) rewrites one explicitly by-value i64 capture and one parameter to a generated environment struct and direct call before IR; it is not a general function value. The environment is heap-allocated; a closure with zero captures, with two or more captures or with a non-i64 annotated capture is refused (E2600). RFC 0010 Phase B has TypeAnn::FnPtr for foreign signatures, not a qualified native callback system. E2033 is the slice code; callable references need new diagnostic codes. Every callable, record and enum row below is limited to the reference compiler and its MLIR path until the native lane admits it.
 
 Owned work:
 - CR-01: RFC for a non-owning, initially parameter-only callable reference (syntax TBD); typed exact argument/result signature, explicit immutable or exclusive mutable captures, non-null initialized value, synchronous call scope; no heap ownership, capture copy, return, aggregate/global storage, task transfer or foreign retention in initial subset. Exclusivity applies to scalar places only: records have identity semantics and are shared handles. Distinguish plain function, direct closure, borrowed closure, owning callable, raw foreign function pointer. Preserve direct dispatch for statically known targets; reject ambiguous overload/signature/unsupported target.
@@ -4641,11 +4552,11 @@ Owned work:
 - CR-06: matched baselines: direct call, C function pointer with context, and established non-owning callable forms in C++ and Rust, where available; pin toolchains/optimization/target, workloads and inputs. Each comparison states same device, same session; the device is not named. Report construction/call cycles, p50/p95/p99 and maximum observed latency (not WCET), code size, stack high-water, heap calls/bytes, compilation cost and specialization growth. Measure real embedded hardware only after target bring-up; separate emulation. Publish raw evidence, disassembly and exact commands for each qualified result; a result that does not pass its gate is not published and its row stays open. Require same-target artifact reproducibility, equal exact output across qualified CPU targets, unchanged existing mic@1/mic@3/native self-host and regression gates; no promotion with untested backends, unsupported paths or allocation/lifetime claims based only on source inspection.
 - CR-07: update public docs, spec conformance and SDK/driver examples after implementation gates; keep current unsupported behavior explicit. No universal performance advantage or blanket safety claim.
 
-Acceptance: RFC and threat/lifetime model independently reviewed; positive/negative tests, native/evaluator/self-host parity and ABI qualification on declared targets, no allocation in wrapper and separately verified transitive effects, no invalid escapes within admitted profile, reproducible evidence and bounded compiler/code-size cost. Unsupported/untested = NOT_RUN or UNVERIFIED. Old negative tests outside the admitted subset stay in force. Determinism scope: CPU targets only; GPU, TPU and NPU stay UNVERIFIED for this entry. Baselines: the MLIR function dialect and RFC 0010. No proprietary dependency or private project disclosure.
+Acceptance: RFC and threat/lifetime model independently reviewed; positive/negative tests, native/evaluator/self-host parity and ABI qualification on declared targets, no allocation in wrapper and separately verified transitive effects, no invalid escapes within admitted profile, reproducible evidence and bounded compiler/code-size cost. Unsupported or untested = UNVERIFIED. Old negative tests outside the admitted subset stay in force. Determinism scope: CPU targets only; GPU, TPU and NPU stay UNVERIFIED for this entry. Baselines: the MLIR function dialect and RFC 0010. No proprietary dependency or private project disclosure.
 
 ## Callable-reference ABI qualification addendum and compiler inspection tooling (2026-12-08)
 
-Status: PROPOSED / NOT_RUN. Extends CR-01..07, GP-04, C-2 and existing compiler inspection tooling; no priority change, feature claim or implementation authorization.
+Status: Proposed; implementation and validation pending. Extends CR-01..07, GP-04, C-2 and existing compiler inspection tooling; no priority change, feature claim or implementation authorization.
 
 Owned work (CR-05 addendum): a synthetic synchronous driver polling fixture with a single typed callback interface taking a borrowed Event record. Records have identity semantics; borrowed record arguments are read-only and non-escaping handles. Exercise (a) explicit mutable capture, (b) stateful callable struct with mutable receiver, (c) named free function, including repeated calls, mixed GPIO/UART/timer tags and exact ordered outputs. Use newly and independently authored fixtures. Adapt static traits/method resolution and the existing aggregate ABI to callable structs only where needed, with explicit signature and capability checks. Explicit enum discriminants are currently parsed and not honoured; an RFC decides honour or refuse. `#[repr(C)]` size and nesting rules are not yet honoured; no layout is labelled C-compatible until qualified.
 
@@ -4653,7 +4564,7 @@ Acceptance (CR-05 addendum): exact ordered outputs for the three callable forms;
 
 ### INS — MIND compiler inspection tooling (separate developer-tooling workstream)
 
-Status: PROPOSED / NOT_RUN. One inspection family with the existing mindc check/build/emit/inspect outputs and evidence verification; no priority change, feature claim or implementation authorization.
+Status: Proposed; implementation and validation pending. One inspection family with the existing mindc check/build/emit/inspect outputs and evidence verification; no priority change, feature claim or implementation authorization.
 
 Owned work: reuse compiler-owned structured diagnostics and artifact outputs; no second parser, layout calculator, IR or evidence format. Each output pins exact compiler revision, target triple, ABI, features, optimization/numeric settings and dependencies.
 - INS-01: versioned machine-readable compiler inspection output for type/enum layout (size, alignment, fields, offsets, padding, discriminants), function argument/return classification, register/stack locations where available, direct vs indirect calls and thunk/context layout. Explicit target and backend capability status; unknown/unsupported never fabricated. Check independent C/LLVM oracles on compatible ABI and golden tests; no layout is labelled C-compatible until qualified; no raw runtime addresses in canonical outputs.
@@ -4661,30 +4572,15 @@ Owned work: reuse compiler-owned structured diagnostics and artifact outputs; no
 - INS-03: reproducible export/import manifest for source, explicit flags, compiler/dependency digests, target, limits and output digests; versioned bounded decoding, deterministic canonical identity, portable local CLI replay, secret-free opt-in sharing. Do not equate identical manifest with universal cross-ISA native bytes.
 - INS-04: offline/precomputed examples with mindlang.dev first; any later remote build service requires separate architecture, independent security/privacy review and operator approval, strict isolation and bounded compute/storage, no user-code execution by default. No deployment or external spending authorized here.
 
-Acceptance (INS-05): CLI/UI fixtures, round-trip manifest, unsupported targets, malformed inputs, layout oracle, reproducibility, accessibility, claim accuracy, cost and latency qualified against pinned baselines. A path with no qualified result is labelled NOT_RUN or UNVERIFIED; no launch without existing gates. Determinism scope: CPU targets only; GPU, TPU and NPU stay UNVERIFIED for inspection outputs.
+Acceptance (INS-05): CLI/UI fixtures, round-trip manifest, unsupported targets, malformed inputs, layout oracle, reproducibility, accessibility, claim accuracy, cost and latency qualified against pinned baselines. A path with no qualified result is labelled UNVERIFIED; no launch without existing gates. Determinism scope: CPU targets only; GPU, TPU and NPU stay UNVERIFIED for inspection outputs.
 
-## Hardware-aware sparse execution and bounded context infrastructure (2026-12-08)
+## Durable file publication in the standard library (2026-12-08)
 
-Status: Proposed research / NOT_RUN. Existing priorities and acceptance gates remain unchanged. Inventory current implementation and related roadmap entries before assigning work; extend existing owners, not duplicate subsystems. Documentation only; no implementation, training, procurement, spend or deployment authorized.
+Status: Proposed; implementation and validation pending.
 
-Own generic typed block gather/scatter, stable bounded Top-K, masked reductions, segmented accumulation and sparse/dense lowering. Reuse existing numerical and selection work; inventory IR/effects and backend coverage before RFC. Cost model: tile alignment, arithmetic intensity, matrix/SFU utilization, memory traffic, register/shared-memory pressure, synchronization and transfer critical path. Separate logical selection blocks from physical tiles; prove transformations preserve masks, ordering, numeric profile and effects. Stable ties by canonical ID; define NaN, signed zero, infinities, duplicate IDs, k=0/out-of-range, integer packing width/overflow, threshold ties and fallback. Strict reduction schedule vs explicit approximate/fast profile; no silent float atomic nondeterminism. Compiler does not own model architecture/cache policy. Gate on independent dense/selection oracle, malformed inputs, output hashes on actually qualified backends, compile cost, code size and measured runtime; no new IR/wire format without RFC.
+Owned work: one publish function in the standard library, built on the file calls that the library has today (open relative to a directory, sync, rename, close). The function writes a new file under a unique temporary name in the destination directory, syncs it, renames it over the destination name and syncs the directory. Its typed result names the durability level that the call reached. A platform that cannot reach a requested level returns an unsupported result. Added with it: a data-only sync call, a directory sync helper and a create-only variant that refuses to replace an existing name.
 
-
-## AGENT — Arithmetic Geometry and Effective Number Theory (2026-12-08)
-
-Status: DISCOVERY / BACKLOG / NOT_RUN; deferred applicability review, not implementation approval. Existing roadmap-fit decisions, priority order and owner/verifier gates prevail.
-
-- Deferred review of existing language capabilities needed by exact algebraic arithmetic and typed proof certificates. Promote only demonstrated missing compiler primitives through existing compiler-first gates; no theorem-specific compiler or new checker.
-- Review [announced statements and overview](https://www.alphaxiv.org/abs/2612.abc-vojta-announced-results) and the [original statement archive](https://alpo.ge/statements_only.tar.gz) after pinning revision, digest, rights and dependencies. The December announcement is statements-only, not a verified proof. In the one-page overview, check the bounded-degree Vojta domain (X(k) versus algebraic points), height/discriminant normalization, exceptional-set scope and uniformity; do not silently amend imported statements. Keep exact original and proposed normalized statement separately.
-- Acceptance: scope-equivalence audit, independent references, explicit unresolved obligations, negative controls for changed quantifiers and missing proofs, deterministic evidence. Reuse existing interfaces; no duplicate engine or reactivation of parked tasks. Pure MIND where supported; missing capabilities recorded as prerequisites. No research-status promotion, spend, deployment or publication authorized.
-
-## Deterministic filesystem and artifact I/O (2026-12-08)
-
-Status: Proposed research for later review; default off, implementation and validation pending. Existing ownership, holds, release gates and priorities unchanged.
-
-Review existing native filesystem, asynchronous I/O and resource abstractions. Evaluate typed operation plans, bounded asynchronous execution, explicit durability and cancellation contracts, and stable result ordering independent of physical scheduling. Keep platform-specific APIs behind qualified adapters; no new language primitive until the existing surface is shown insufficient.
-
-Acceptance: independently checked bounded fixtures; matched baseline correctness, latency, throughput, memory, recovery and failure/refusal evidence as applicable; report actual tested platforms and negative results. Review existing implementation and dependencies before assignment; no performance or readiness claim from a proposal.
+Acceptance: a recorded call trace of the publish function is checked against a stated persistence model. At every interruption point the destination holds the complete old bytes or the complete new bytes. After a result that reports the directory level, every modeled crash state holds the new bytes. A variant with a missing sync step fails the check. Two concurrent publications to one name end with the complete bytes of one of them. No temporary file remains after a failure. A symbolic link at the destination name is replaced and never followed. The report names each tested platform. An untested platform is UNVERIFIED. No performance claim.
 
 ## Deterministic sparse spatial primitives (2026-12-09)
 

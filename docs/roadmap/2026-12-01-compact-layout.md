@@ -118,7 +118,7 @@ Status: Proposed; implementation and validation pending.
 
 Earliest release: 0.10.6 for the text and the test matrix.
 
-Owned work: an annex of RFC 0015 with one result for each cell. The cells cover each integer operator at each width, shift counts and division edges. They cover float to integer conversion with NaN and out-of-range inputs, and decimal literal rounding. They fix the evaluation order and one language size limit. Each build mode has the same semantics. The standard library gets Euclidean remainder and division functions.
+Owned work: one result per cell, in the language specification; RFC 0015 cites it and holds no copy. The cells cover each integer operator at each width, shift counts, division edges, float to integer conversion with NaN and out-of-range inputs, decimal literal rounding, the evaluation order and one language size limit. Each build mode has the same semantics. The standard library gets Euclidean remainder and division functions.
 
 Acceptance: a test matrix runs each cell on the interpreter, the MLIR path and the native path at each level, on x86-64 and AArch64. Zero cells disagree. Each row has the same SHA-256 on CPU, GPU, TPU and NPU.
 
@@ -158,7 +158,7 @@ Status: Proposed; implementation and validation pending.
 
 No compiler change.
 
-Owned work: rules for each performance number. Programs whose image bytes did not change give the noise band of a run. Each image runs in several placements with interleaved runs. Each row records the page mode and the start-address alignment of each array. The harness discards warm-up runs. Time is the best run and memory is the worst peak, with payload bytes beside it. One program gives both the speed and the memory of a row. The report shows wins and losses.
+Owned work: controls of the one measurement protocol. Programs with unchanged image bytes give the run noise band. Each image runs in several interleaved placements. Each row records the page mode and the start-address alignment of each array. The harness discards warm-up runs. Time is the best run and memory is the worst peak, with payload bytes beside it. One program gives both the speed and the memory of a row. The report shows wins and losses.
 
 Acceptance: a control of one image against itself gives an interval that contains 1.00. A planted slow-down fails the gate. No performance claim comes from a run with a failed control.
 
