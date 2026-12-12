@@ -4623,7 +4623,7 @@ Acceptance: a recorded call trace of the publish function is checked against a s
 
 ## Deterministic sparse spatial primitives (2026-12-09)
 
-Status: BACKLOG / NOT_RUN. Documentation-only proposal for later independent review; default off. Existing ownership, holds, release gates and priorities prevail. Reuse qualified components before adding interfaces; no implementation authorized.
+Status: Proposed; implementation and validation pending. Documentation-only proposal for later independent review; default off. Existing ownership, holds, release gates and priorities prevail. Reuse qualified components before adding interfaces; no implementation authorized.
 
 Extend the existing tensor/sparse-extension research only after an API inventory. Investigate typed sparse index domains, stable canonical coordinate ordering, checked integer coordinate transforms, bounded bitset rank/select, prefix scans, and explicit topology/value separation. Compare dense, COO/CSR and blocked sparse reference implementations; use existing compiler lowering and strict arithmetic contracts. No new opcode, frozen Core v1 change, or public GPU determinism claim without an accepted RFC and actual conformance evidence.
 
@@ -4632,7 +4632,7 @@ Acceptance: pin exact source, numeric profile and inputs; use independent refere
 
 ## Certificate primitives and cost-preserving lowering review (2026-12-09)
 
-Status: BACKLOG / NOT_RUN; deferred extension of existing mathematical verification and complexity research, not a new programme or proof admission. Existing roadmap-fit decisions, owner priority, release and verifier gates prevail.
+Status: Proposed; implementation and validation pending. Deferred extension of existing mathematical verification and complexity research, not a new programme or proof admission. Existing roadmap-fit decisions, owner priority, release and verifier gates prevail.
 
 - Compiler-first applicability review only. Inventory exact arithmetic, symbolic and certificate primitives used by existing verified transformations; test preservation of declared cost and numeric semantics through lowering. Do not add a problem-specific compiler, special-purpose engine or new proof kernel. Promote concrete missing capabilities only through existing compiler request and independent qualification gates.
 - Acceptance: exact statement/domain and premise closure, independently checked reference and negative controls for missing boundary coverage, invalid quantifier exchange, nonfaithful encoding and hidden costs; report unsupported obligations and preserve failed attempts. An existence argument alone cannot give a computational bound without an explicit exhaustive construction faithful to the original budgets. Conditional theorem checking is not an unconditional proof of an open problem.
@@ -4640,7 +4640,7 @@ Status: BACKLOG / NOT_RUN; deferred extension of existing mathematical verificat
 
 ## Evidence-governed adaptive exploration (2026-12-09)
 
-Status: BACKLOG / NOT_RUN; independent applicability review only, default off. Existing ownership, holds and release gates prevail. Based on recent research.
+Status: Proposed; implementation and validation pending. Independent applicability review only, default off. Existing ownership, holds and release gates prevail. Based on recent research.
 
 Review existing deterministic checker and artifact interfaces for bounded parallel research results; only concrete missing language or compiler capabilities go through the existing request/RFC process. No orchestrator, proof kernel or model training in the compiler.
 
@@ -4650,7 +4650,7 @@ Acceptance: compare against current implementation and matched-budget single/fix
 
 ## Governed external knowledge and freshness (2026-12-09)
 
-Status: BACKLOG / NOT_RUN; independent applicability review only, default off. Existing ownership, priorities, holds and release gates prevail. Based on recent research.
+Status: Proposed; implementation and validation pending. Independent applicability review only, default off. Existing ownership, priorities, holds and release gates prevail. Based on recent research.
 
 Review only demonstrated gaps in deterministic public-data parsing, canonical observation records and reproducible checked snapshot processing through existing compiler request gates. No external data ingestion engine.
 
@@ -4658,7 +4658,7 @@ Acceptance: frozen rights-cleared public scientific/software or synthetic fixtur
 
 ## Evidence-governed compositional retrieval (2026-12-09)
 
-Status: BACKLOG / NOT_RUN; independent applicability review only, default off. Existing ownership, priorities, holds and release gates prevail. Based on recent research.
+Status: Proposed; implementation and validation pending. Independent applicability review only, default off. Existing ownership, priorities, holds and release gates prevail. Based on recent research.
 
 Review only demonstrated gaps in canonical ranking consumers, checked finite-set operations and deterministic scoring primitives through existing compiler requests. No new retrieval engine or comparator; preserve strict profile and existing gates.
 
@@ -4667,7 +4667,7 @@ Acceptance: frozen rights-cleared fixtures, pinned corpus/query/numeric profile 
 
 ## Verified quantum program discovery — source qualification (2026-12-10)
 
-Status: BACKLOG / NOT_RUN; deferred applicability review. Extend existing verification and optimization lanes, not a separate programme. Existing owner, roadmap-fit, release and verifier gates prevail.
+Status: Proposed; implementation and validation pending. Deferred applicability review. Extend existing verification and optimization lanes, not a separate programme. Existing owner, roadmap-fit, release and verifier gates prevail.
 
 - Extend existing MOC-19 proof-carrying tensor/effect optimization review: freeze input/output semantics, effects, arithmetic domains, approximation tolerance and resource objective outside proposer control. Independently check each lowering/rewrite certificate and actual target cost; charge preprocessing, representation, control flow, memory, precision and verification. Review reusable fixed-point approximation and reversible-computation semantics only when a concrete generic compiler gap is established; use existing request/RFC process. No new quantum backend or claim that quantum resource ratios apply to native execution.
 - Based on recent research. Pin revisions, rights, specifications and assumptions before reuse. The reported savings are logical quantum resource estimates in specific models, not measured hardware speedups or classical complexity results.
@@ -4676,7 +4676,7 @@ Status: BACKLOG / NOT_RUN; deferred applicability review. Extend existing verifi
 
 ## Mathematical technique distillation — expert commentary intake (2026-12-11)
 
-Status: BACKLOG / NOT_RUN; deferred source and applicability review under existing ownership, fit decisions, owner priorities, proof-policy and release gates. Extend existing research infrastructure rather than a new programme.
+Status: Proposed; implementation and validation pending. Deferred source and applicability review under existing ownership, fit decisions, owner priorities, proof-policy and release gates. Extend existing research infrastructure rather than a new programme.
 
 - Review only demonstrated generic compiler prerequisites for independently justified bounded technique workloads: exact symbolic arithmetic, certified interval/error operations, typed numerical transformations and provenance-preserving lowering. Inventory existing CRX/MOC and standard modules; route concrete gaps through existing compiler request process rather than implementing mathematical libraries in compiler. Freeze semantics and measure full cost; no new theorem kernel, solver or proof admission.
 - Based on recent research. Informal expert interpretation and editorial summaries are not independent theorem admission; pin underlying manuscripts, revisions, rights and exact claims before reproduction.
