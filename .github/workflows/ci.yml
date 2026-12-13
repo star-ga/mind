@@ -931,7 +931,7 @@ jobs:
         # the lint refuses a gate source that prints those shapes by hand. Pure
         # Python, no build artifacts — runs beside the wiring lint, fails fast.
         # Measured floor.
-        run: python3 scripts/run_gate.py --min-asserted 94 tests/gate_assert_count_contract_test.py
+        run: python3 scripts/run_gate.py --min-asserted 97 tests/gate_assert_count_contract_test.py
         working-directory: ${{ github.workspace }}
 
       - name: Bootstrap advancement harness controls
@@ -1171,7 +1171,7 @@ jobs:
         run: |
           MINDC_SO=/tmp/libmindc_mind_self_host.so \
           MINDC=$MINDC_REL/mindc \
-            python3 scripts/run_gate.py --min-asserted 3 examples/mindc_mind/mic3_flip_smoke.py
+            python3 scripts/run_gate.py --min-asserted 4 examples/mindc_mind/mic3_flip_smoke.py
         working-directory: ${{ github.workspace }}
 
       - name: Self-host MLIR-text f64+i64 emit gate (self_host_mlir_smoke.py)
@@ -1275,20 +1275,20 @@ jobs:
         # runtime prefix, each built natively AND with MLIR and checked against
         # values computed independently of both backends. The default run is 3
         # disjoint shards (--shard K/N): 164 s, 169 s and 307 s on s1
-        # (runner times not measured), the default 900 s limit. Floors 187 + 187 + 186 = 560 = the verdicts
+        # (runner times not measured), the default 900 s limit. Floors 198 + 197 + 197 = 592 = the verdicts
         # of the whole run (measured); a row that leaves the default run (pending_seed, compiler_driver)
         # drops a count below its floor and turns this step red.
         run: |
           MINDC_BIN=$MINDC_REL/mindc \
-            python3 scripts/run_gate.py --min-asserted 187 \
+            python3 scripts/run_gate.py --min-asserted 198 \
               examples/mindc_mind/native_lane_value_shapes_smoke.py --shard 1/3 \
               --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf
           MINDC_BIN=$MINDC_REL/mindc \
-            python3 scripts/run_gate.py --min-asserted 187 \
+            python3 scripts/run_gate.py --min-asserted 197 \
               examples/mindc_mind/native_lane_value_shapes_smoke.py --shard 2/3 \
               --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf
           MINDC_BIN=$MINDC_REL/mindc \
-            python3 scripts/run_gate.py --min-asserted 186 \
+            python3 scripts/run_gate.py --min-asserted 197 \
               examples/mindc_mind/native_lane_value_shapes_smoke.py --shard 3/3 \
               --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf
           # Fail-closed control: with no llvm-mc beside $MLIR_OPT, stage B must fail by name, never skip.
@@ -1311,17 +1311,17 @@ jobs:
 
       - name: Native libc rows 89..98 (stage1 minted from this tree's sources)
         if: ${{ !cancelled() }}
-        # The step above tests the committed seed. This step mints a stage1 with the frozen seed from the sources of this tree and runs the same rows
-        # and the rawmem rows, so a change to an extern part, the row hook or the raw_memory scan turns it red.
+        # The step above tests the committed seed. This step mints a stage1 with the frozen seed from the sources of this tree and runs the same rows, the rawmem rows and the guard-run rows (pending_seed), so a change to an extern part, the row hook or the raw_memory scan turns it red.
         run: |
           set -eo pipefail
-          # run_gate-exempt-line: examples/mindc_mind/native_lane_value_shapes_smoke.py - the --mint-stage1 call builds the stage1 that the four routed run_gate calls below test; it prints no verdict token and a failed mint ends the step (set -e)
+          # run_gate-exempt-line: examples/mindc_mind/native_lane_value_shapes_smoke.py - the --mint-stage1 call builds the stage1 that the five routed run_gate calls below test; it prints no verdict token and a failed mint ends the step (set -e)
           python3 examples/mindc_mind/native_lane_value_shapes_smoke.py --mint-stage1 /tmp/libc_rows_stage1.elf
           export MIND_BENCH_REQUIRE=1 MINDC_BIN=$MINDC_REL/mindc
           python3 scripts/run_gate.py --min-asserted 260 examples/mindc_mind/native_lane_value_shapes_smoke.py --only libc_rows --compiler /tmp/libc_rows_stage1.elf
           python3 scripts/run_gate.py --min-asserted 6 examples/mindc_mind/native_lane_value_shapes_smoke.py --only libc_rows_mlir --compiler /tmp/libc_rows_stage1.elf
           python3 scripts/run_gate.py --min-asserted 2 examples/mindc_mind/native_lane_value_shapes_smoke.py --only parts --compiler /tmp/libc_rows_stage1.elf
           python3 scripts/run_gate.py --min-asserted 48 examples/mindc_mind/native_lane_value_shapes_smoke.py --only rawmem --compiler /tmp/libc_rows_stage1.elf
+          python3 scripts/run_gate.py --min-asserted 16 examples/mindc_mind/native_lane_value_shapes_smoke.py --only guard_run --compiler /tmp/libc_rows_stage1.elf
         working-directory: ${{ github.workspace }}
 
       - name: String rows and identity (minted stage2)
@@ -1552,37 +1552,30 @@ jobs:
 
       - name: Self-host ADDITIVE selftest gates (C4 tensor ops + type-checker rules + narrow/f32/div)
         if: ${{ !cancelled() }}
-        # These smokes exercise ADDITIVE selftest_* exports (the C4 native-ELF
-        # tensor ops ewadd/dot/matmul; the pure-MIND type-checker rule ports
+        # These smokes exercise ADDITIVE selftest_* exports (the C4 native-ELF tensor
+        # ops ewadd/dot/matmul; the pure-MIND type-checker rule ports
         # E2004/E2005/E2010/E2011/E2013/E2016/E2023/E2101/E2102/E2103; the E2008
         # unknown-variant + E2024 intrinsic-table advisory rules; and the B1
-        # scope-frame engine — D1 module decl-name set, D2 nested scope-frame
-        # walk, D3 std-surface export set, D4 assembled E2012 fn-value-call
-        # rule — whose THREE-WAY smokes ALSO run the
-        # live `mindc check` oracle leg ($MINDC_BIN below points them at the
-        # just-built mindc; without it their leg-3 subprocess would FileNotFound);
-        # narrow-int store/load + wrap + declared-width driver; scalar f32;
-        # div/shift/cmp edges; % operator; and the self-host arena-headroom
-        # canary). They are reached ONLY via the selftest_* exports, never
-        # through mindc_compile, so the self-host LOOP + native-ELF byte-identity
-        # gates above do NOT cover their correctness — a regression in an additive
-        # emitter/rule would otherwise land CI-green. The self-host library is set, so every
-        # smoke fails closed (never SKIPs).
+        # scope-frame engine — D1 module decl-name set, D2 nested scope-frame walk, D3
+        # std-surface export set, D4 assembled E2012 fn-value-call rule — whose
+        # THREE-WAY smokes ALSO run the live `mindc check` oracle leg ($MINDC_BIN below
+        # points them at the just-built mindc; without it their leg-3 subprocess would
+        # FileNotFound); narrow-int store/load + wrap + declared-width driver; scalar
+        # f32; div/shift/cmp edges; % operator; and the self-host arena-headroom
+        # canary). They are reached ONLY via the selftest_* exports, never through
+        # mindc_compile, so the self-host LOOP + native-ELF byte-identity gates above
+        # do NOT cover their correctness — a regression in an additive emitter/rule
+        # would otherwise land CI-green. The self-host library is set, so every smoke
+        # fails closed (never SKIPs).
         #
-        # WIRING CONTRACT: this comment used to claim "fast_keystone.sh runs the
-        # SAME set locally; when adding a new additive selftest smoke, wire it
-        # into BOTH." That was false in both directions — this loop was a strict
-        # SUBSET of fast_keystone.sh (46 of its 60), CI never invokes
-        # fast_keystone.sh at all, and dozens of smokes ran in neither. Prose
-        # cannot be executed, so it drifted silently.
-        #
-        # The contract is now a CHECKED artifact instead of a claim:
-        # examples/mindc_mind/SMOKE_WIRING.tsv declares, per smoke, which runners
-        # execute it and why, and examples/mindc_mind/smoke_wiring_lint.py
-        # (wired as the first step of this job) recomputes the real wiring from
-        # these workflow files + fast_keystone.sh + scripts/preflight.sh and
-        # fails on ANY divergence. Adding a smoke without classifying it is a
-        # build error, so a new gate can no longer go unwired unnoticed.
+        # WIRING CONTRACT: the claim that fast_keystone.sh runs the SAME set locally
+        # was false both ways (this loop was a strict SUBSET of its 60 smokes, CI never
+        # invokes it, dozens ran in neither). The contract is a CHECKED artifact:
+        # examples/mindc_mind/SMOKE_WIRING.tsv declares per smoke which runners execute
+        # it and why, and smoke_wiring_lint.py (first step of this job) recomputes the
+        # real wiring from these workflow files + fast_keystone.sh +
+        # scripts/preflight.sh and fails on ANY divergence, so a new gate cannot go
+        # unwired unnoticed.
         run: |
           fail=0
           for s in \
@@ -1634,20 +1627,27 @@ jobs:
             self_host_tc_unknown_call_smoke \
             self_host_tc_let_infer_smoke \
             self_host_source_note_smoke \
-            self_host_continue_smoke \
-            self_host_native_cf_smoke; do
+            self_host_continue_smoke; do
             echo "=== $s ==="
             gate_args=()
             if [ "$s" = self_host_source_note_smoke ]; then
-              # Current-source diagnostic compilation exceeds 120 CPU seconds.
-              # Only its two initial builds get this allowance; fixture builds
-              # and executions retain their original CPU120/wall150 limits.
+              # Current-source diagnostic compilation exceeds 120 CPU seconds: only its two
+              # initial builds get this allowance; fixtures keep their CPU120/wall150 limits.
               gate_args=(--build-cpu-seconds 300)
             fi
             MINDC_SO=/tmp/libmindc_mind_self_host.so \
             MINDC_BIN="$MINDC_REL/mindc" \
               python3 scripts/run_gate.py "examples/mindc_mind/$s.py" "${gate_args[@]}" || fail=1
           done
+          # self_host_native_cf_smoke: sections, each call its own 900 s (R-GATE-BUDGET); gate_runner_wiring_lint.py reads them.
+          export MINDC_SO=/tmp/libmindc_mind_self_host.so MINDC_BIN="$MINDC_REL/mindc" cf="$RUNNER_TEMP/cf-stage1"
+          export CF_STAGE1="$cf/stage1.elf" CF_STAGE1_BOUNDED="$cf/stage1_bounded.elf"
+          python3 scripts/run_gate.py --min-asserted 2 examples/mindc_mind/self_host_native_cf_smoke.py --derive-only "$cf" || fail=1
+          python3 scripts/run_gate.py --min-asserted 41 examples/mindc_mind/self_host_native_cf_smoke.py --harness-only --oracle-only --fixtures-only || fail=1
+          python3 scripts/run_gate.py --min-asserted 800 examples/mindc_mind/self_host_native_cf_smoke.py --corpus-only || fail=1
+          python3 scripts/run_gate.py --min-asserted 12 examples/mindc_mind/self_host_native_cf_smoke.py --default-only || fail=1
+          python3 scripts/run_gate.py --min-asserted 90 examples/mindc_mind/self_host_native_cf_smoke.py --bounded-only --deep-only --capacity-only || fail=1
+          python3 scripts/run_gate.py --min-asserted 31 examples/mindc_mind/self_host_native_cf_smoke.py --flat-only || fail=1
           exit $fail
         working-directory: ${{ github.workspace }}
 
@@ -1987,7 +1987,7 @@ jobs:
           cargo test --locked --release --no-default-features \
             --features "mlir-build std-surface cross-module-imports" \
             --test phase_g_keystone_bootstrap --test mic3_cli_emit \
-            --test diagnostics_parse -- --nocapture
+            --test mic3_unchanged_proofs --test diagnostics_parse -- --nocapture
 
       - name: Release mindc is the file that the build step copied
         if: ${{ !cancelled() }}

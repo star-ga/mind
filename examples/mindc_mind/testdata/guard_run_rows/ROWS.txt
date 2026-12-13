@@ -1,0 +1,51 @@
+# Rows of the guard-run class, one Python literal (ast.literal_eval) that
+# native_lane_value_shapes_smoke.py appends to NATIVE_ONLY_CASES: a list of row dicts with the keys that list documents.
+# Each program has the source value exit 0 (the header of each fixture says how the value is derived). Each has a statement `if`, then a
+# statement that starts with a unary minus (`-1`, `-a`, `-(b + 1)`). All but guard_run_empty_if have early-return guards `if C {return N;}`.
+# Before the fix the native self-host read that statement as the infix `(if ...) - 1`: an unwritten stack slot minus 1, so a guard
+# or a result changed with the stack contents. The MLIR back end and the source rules always agreed.
+# family `guard_run`: the native rows. Direct feed AND the native front door; `pending_seed`: the committed seed predates the
+# fix, so the rows run with `--only guard_run` against a stage1 minted from this tree (CI step "Native libc rows 89..98 (stage1 minted from this tree's sources)"). The seed
+# advance drops the key and the default run then includes them.
+# family `guard_run_mlir`: the same programs with `--backend mlir`; they run in the default run (the value the native rows must equal).
+# Fixtures: guard_run_reduced (15 lines of code: one guard, then `-1`), guard_run_empty_if (14: an empty `if` body, then `-1`), guard_run_full / _rm_start / _rm_mid / _rm_end
+# (a run of four guards: none removed, the first, a middle and the last removed), guard_run_neg_start / _neg_mid / _neg_end (the true
+# trigger: a statement `if` then a statement that starts with a unary minus, at the start, in the middle and at the end of a fn),
+# guard_run_order_d1 / _d2 / _d3 (byte_order with its second, third or fourth guard deleted) and guard_run_bind_d1 / _d2 (bind with its
+# first or its fourth guard deleted).
+# The two `semi` rows carry the source as text: `mindc fmt` removes the `;` after a closing brace, so a fixture file cannot keep it.
+# They cover `if C { return N; };`: the statement-if arm of parse_stmt consumes that `;`; a parser that does not refuses the program.
+[
+    {"id": "gr_reduced", "family": "guard_run", "fixture": "testdata/guard_run_rows/guard_run_reduced.mind", "direct_feed": True, "front_door": True, "expect_exit": 0},
+    {"id": "gr_empty_if", "family": "guard_run", "fixture": "testdata/guard_run_rows/guard_run_empty_if.mind", "direct_feed": True, "front_door": True, "expect_exit": 0},
+    {"id": "gr_full", "family": "guard_run", "fixture": "testdata/guard_run_rows/guard_run_full.mind", "direct_feed": True, "front_door": True, "expect_exit": 0},
+    {"id": "gr_rm_start", "family": "guard_run", "fixture": "testdata/guard_run_rows/guard_run_rm_start.mind", "direct_feed": True, "front_door": True, "expect_exit": 0},
+    {"id": "gr_rm_mid", "family": "guard_run", "fixture": "testdata/guard_run_rows/guard_run_rm_mid.mind", "direct_feed": True, "front_door": True, "expect_exit": 0},
+    {"id": "gr_rm_end", "family": "guard_run", "fixture": "testdata/guard_run_rows/guard_run_rm_end.mind", "direct_feed": True, "front_door": True, "expect_exit": 0},
+    {"id": "gr_order_d1", "family": "guard_run", "fixture": "testdata/guard_run_rows/guard_run_order_d1.mind", "direct_feed": True, "front_door": True, "expect_exit": 0},
+    {"id": "gr_order_d2", "family": "guard_run", "fixture": "testdata/guard_run_rows/guard_run_order_d2.mind", "direct_feed": True, "front_door": True, "expect_exit": 0},
+    {"id": "gr_order_d3", "family": "guard_run", "fixture": "testdata/guard_run_rows/guard_run_order_d3.mind", "direct_feed": True, "front_door": True, "expect_exit": 0},
+    {"id": "gr_bind_d1", "family": "guard_run", "fixture": "testdata/guard_run_rows/guard_run_bind_d1.mind", "direct_feed": True, "front_door": True, "expect_exit": 0},
+    {"id": "gr_bind_d2", "family": "guard_run", "fixture": "testdata/guard_run_rows/guard_run_bind_d2.mind", "direct_feed": True, "front_door": True, "expect_exit": 0},
+    {"id": "gr_neg_start", "family": "guard_run", "fixture": "testdata/guard_run_rows/guard_run_neg_start.mind", "direct_feed": True, "front_door": True, "expect_exit": 0},
+    {"id": "gr_neg_mid", "family": "guard_run", "fixture": "testdata/guard_run_rows/guard_run_neg_mid.mind", "direct_feed": True, "front_door": True, "expect_exit": 0},
+    {"id": "gr_neg_end", "family": "guard_run", "fixture": "testdata/guard_run_rows/guard_run_neg_end.mind", "direct_feed": True, "front_door": True, "expect_exit": 0},
+    {"id": "gr_semi", "family": "guard_run", "fixture": "fn dirty() -> i64 {\n    let b: i64 = 9;\n    let c: i64 = b + 9;\n    let d: i64 = c + 9;\n    b + c + d\n}\nfn f(x: i64) -> i64 {\n    if x <= 0 {\n        return 1;\n    };\n    -1\n}\nfn main() -> i64 {\n    f(dirty()) + 1\n}", "direct_feed": True, "front_door": True, "expect_exit": 0},
+    {"id": "gr_semi_run", "family": "guard_run", "fixture": "fn dirty() -> i64 {\n    let b: i64 = 9;\n    let c: i64 = b + 9;\n    let d: i64 = c + 9;\n    b + c + d\n}\nfn f(x: i64, y: i64) -> i64 {\n    if x <= 0 {\n        return 1;\n    };\n    if y <= 0 {\n        return 2;\n    };\n    if x > 1000 {\n        return 3;\n    };\n    -x - y\n}\nfn main() -> i64 {\n    let d: i64 = dirty();\n    f(d, 5) + d + 5\n}", "direct_feed": True, "front_door": True, "expect_exit": 0},
+    {"id": "gr_reduced_mlir", "family": "guard_run_mlir", "fixture": "testdata/guard_run_rows/guard_run_reduced.mind", "front_door": "mlir", "expect_exit": 0},
+    {"id": "gr_empty_if_mlir", "family": "guard_run_mlir", "fixture": "testdata/guard_run_rows/guard_run_empty_if.mind", "front_door": "mlir", "expect_exit": 0},
+    {"id": "gr_full_mlir", "family": "guard_run_mlir", "fixture": "testdata/guard_run_rows/guard_run_full.mind", "front_door": "mlir", "expect_exit": 0},
+    {"id": "gr_rm_start_mlir", "family": "guard_run_mlir", "fixture": "testdata/guard_run_rows/guard_run_rm_start.mind", "front_door": "mlir", "expect_exit": 0},
+    {"id": "gr_rm_mid_mlir", "family": "guard_run_mlir", "fixture": "testdata/guard_run_rows/guard_run_rm_mid.mind", "front_door": "mlir", "expect_exit": 0},
+    {"id": "gr_rm_end_mlir", "family": "guard_run_mlir", "fixture": "testdata/guard_run_rows/guard_run_rm_end.mind", "front_door": "mlir", "expect_exit": 0},
+    {"id": "gr_order_d1_mlir", "family": "guard_run_mlir", "fixture": "testdata/guard_run_rows/guard_run_order_d1.mind", "front_door": "mlir", "expect_exit": 0},
+    {"id": "gr_order_d2_mlir", "family": "guard_run_mlir", "fixture": "testdata/guard_run_rows/guard_run_order_d2.mind", "front_door": "mlir", "expect_exit": 0},
+    {"id": "gr_order_d3_mlir", "family": "guard_run_mlir", "fixture": "testdata/guard_run_rows/guard_run_order_d3.mind", "front_door": "mlir", "expect_exit": 0},
+    {"id": "gr_bind_d1_mlir", "family": "guard_run_mlir", "fixture": "testdata/guard_run_rows/guard_run_bind_d1.mind", "front_door": "mlir", "expect_exit": 0},
+    {"id": "gr_bind_d2_mlir", "family": "guard_run_mlir", "fixture": "testdata/guard_run_rows/guard_run_bind_d2.mind", "front_door": "mlir", "expect_exit": 0},
+    {"id": "gr_neg_start_mlir", "family": "guard_run_mlir", "fixture": "testdata/guard_run_rows/guard_run_neg_start.mind", "front_door": "mlir", "expect_exit": 0},
+    {"id": "gr_neg_mid_mlir", "family": "guard_run_mlir", "fixture": "testdata/guard_run_rows/guard_run_neg_mid.mind", "front_door": "mlir", "expect_exit": 0},
+    {"id": "gr_neg_end_mlir", "family": "guard_run_mlir", "fixture": "testdata/guard_run_rows/guard_run_neg_end.mind", "front_door": "mlir", "expect_exit": 0},
+    {"id": "gr_semi_mlir", "family": "guard_run_mlir", "fixture": "fn dirty() -> i64 {\n    let b: i64 = 9;\n    let c: i64 = b + 9;\n    let d: i64 = c + 9;\n    b + c + d\n}\nfn f(x: i64) -> i64 {\n    if x <= 0 {\n        return 1;\n    };\n    -1\n}\nfn main() -> i64 {\n    f(dirty()) + 1\n}", "front_door": "mlir", "expect_exit": 0},
+    {"id": "gr_semi_run_mlir", "family": "guard_run_mlir", "fixture": "fn dirty() -> i64 {\n    let b: i64 = 9;\n    let c: i64 = b + 9;\n    let d: i64 = c + 9;\n    b + c + d\n}\nfn f(x: i64, y: i64) -> i64 {\n    if x <= 0 {\n        return 1;\n    };\n    if y <= 0 {\n        return 2;\n    };\n    if x > 1000 {\n        return 3;\n    };\n    -x - y\n}\nfn main() -> i64 {\n    let d: i64 = dirty();\n    f(d, 5) + d + 5\n}", "front_door": "mlir", "expect_exit": 0},
+]

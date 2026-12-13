@@ -23,6 +23,10 @@ use crate::ir::compact::v3::emit::{
 };
 use crate::ir::compact::v3::{MAX_MIC3_INPUT, MIC3_MAGIC, MIC3_VERSION_V04, Mic3EncodeError};
 
+#[path = "encode_strings.rs"]
+mod strings;
+use strings::collect_strings;
+
 struct Encoder {
     bytes: Vec<u8>,
 }
@@ -311,6 +315,15 @@ fn classify_instrs(
             | Instr::Slice { .. }
             | Instr::Gather { .. }
             | Instr::SparseAttr { .. } => requirements.unsupported_core = true,
+            // STRLIT-RODATA: a String literal has no v0x04 row; typed refusal, never
+            // a silent drop. No production path builds `canonical_types` (only
+            // the v0x04 decoder and tests do), so no working literal build reaches it.
+            #[cfg(feature = "std-surface")]
+            Instr::ConstStr { .. } => {
+                return Err(Mic3EncodeError::UnsupportedV04Surface(
+                    "String literal (ConstStr) has no v0x04 row".to_string(),
+                ));
+            }
             // The extern binding record (`OP_EXTERN_BIND`) has no v0x04 row yet.
             #[cfg(feature = "std-surface")]
             Instr::ExternFnDecl { binding, .. } if *binding != Default::default() => {
@@ -335,55 +348,6 @@ fn classify_instrs(
             | Instr::Break { .. }
             | Instr::Continue { .. }
             | Instr::ExternFnDecl { .. } => requirements.bits |= REQUIRED_STD_SURFACE,
-        }
-    }
-    Ok(())
-}
-
-fn collect_strings(
-    module: &IRModule,
-    bundle: &CanonicalModuleTypes,
-) -> Result<BTreeSet<String>, Mic3EncodeError> {
-    let mut strings = BTreeSet::new();
-    strings.extend(module.exports.iter().cloned());
-    for schema in bundle.schema_registry().schemas() {
-        strings.insert(schema.identity().owner().to_string());
-        strings.insert(schema.identity().name().to_string());
-        for field in schema.fields() {
-            strings.insert(field.name().to_string());
-        }
-    }
-    for identity in bundle.functions().keys() {
-        strings.insert(identity.owner().to_string());
-        strings.insert(identity.name().to_string());
-    }
-    collect_instr_strings(&module.instrs, &mut strings, 0)?;
-    Ok(strings)
-}
-
-fn collect_instr_strings(
-    instructions: &[Instr],
-    strings: &mut BTreeSet<String>,
-    depth: usize,
-) -> Result<(), Mic3EncodeError> {
-    if depth >= MAX_INSTR_DEPTH && !instructions.is_empty() {
-        return Err(Mic3EncodeError::V04ResourceLimit(
-            "instruction nesting exceeds depth 256".to_string(),
-        ));
-    }
-    for instruction in instructions {
-        match instruction {
-            Instr::FnDef {
-                name, params, body, ..
-            } => {
-                strings.insert(name.clone());
-                strings.extend(params.iter().map(|(name, _)| name.clone()));
-                collect_instr_strings(body, strings, depth + 1)?;
-            }
-            Instr::Call { name, .. } | Instr::Param { name, .. } => {
-                strings.insert(name.clone());
-            }
-            _ => {}
         }
     }
     Ok(())

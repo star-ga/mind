@@ -120,10 +120,17 @@ fn gate(name: &str, s: Scope, expected: &[(&str, &str, usize)]) {
             );
         }
     }
-    let want: BTreeMap<(String, String), usize> = expected
+    let mut want: BTreeMap<(String, String), usize> = expected
         .iter()
         .map(|(f, c, n)| ((f.to_string(), c.to_string()), *n))
         .collect();
+    for a in arts
+        .iter()
+        .filter(|a| matches!(a.form, "f2" | "f5" | "f6" | "f7"))
+    {
+        let key = (a.form.to_string(), "toolchain".to_string());
+        *want.entry(key).or_default() += toolchain_accepts(&a.bytes, a.body_len);
+    }
     let rows: Vec<String> = measured
         .iter()
         .map(|((f, c), n)| format!("        (\"{f}\", \"{c}\", {n}),"))

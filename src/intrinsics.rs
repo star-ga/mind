@@ -68,13 +68,8 @@ pub(crate) const STD_SURFACE_INTRINSICS: &[IntrinsicSpec] = &[
     IntrinsicSpec::legacy("__mind_assert_fail", 1, Det::Pure), // Nonreturning runtime trap.
     IntrinsicSpec::frozen_value("__mind_argc", "argc", NO_I64, IntrinsicEffect::Argc, 10),
     IntrinsicSpec::frozen_value("__mind_argv", "argv", ONE_I64, IntrinsicEffect::Argv, 11),
-    IntrinsicSpec::frozen_value(
-        "__mind_alloc",
-        "alloc",
-        ONE_I64,
-        IntrinsicEffect::ArenaAlloc,
-        1,
-    ),
+    IntrinsicSpec::frozen_value("__mind_alloc", "alloc", ONE_I64, IntrinsicEffect::ArenaAlloc, 1),
+    IntrinsicSpec::legacy("__mind_alloc_checked", 1, Det::Pure), // Record allocator of the compiler: exit 70 on a 0 result.
     IntrinsicSpec::legacy("__mind_blas_dot_f32", 3, Det::Pure),
     IntrinsicSpec::legacy("__mind_blas_dot_f32_v", 3, Det::Pure),
     IntrinsicSpec::legacy("__mind_blas_dot_i16_v", 3, Det::Pure),

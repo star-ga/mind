@@ -112,7 +112,7 @@ fn vec_new_emits_alloc_and_three_stores() {
     let body = fn_body(&ir, "vec_new");
 
     assert_eq!(
-        count_calls(body, "__mind_alloc"),
+        count_calls(body, "__mind_alloc_checked"),
         1,
         "vec_new() body should allocate the heap record exactly once"
     );
@@ -212,7 +212,7 @@ fn vec_push_uses_every_primitive() {
     // common-subexpression behavior in the lowering.
     let loads = count_calls(body, "__mind_load_i64");
     let stores = count_calls(body, "__mind_store_i64");
-    let allocs = count_calls(body, "__mind_alloc");
+    let allocs = count_calls(body, "__mind_alloc_checked");
 
     assert!(
         loads >= 3,
@@ -224,6 +224,6 @@ fn vec_push_uses_every_primitive() {
     );
     assert!(
         allocs >= 1,
-        "vec_push must contain at least one __mind_alloc, got {allocs}"
+        "vec_push must contain at least one __mind_alloc_checked, got {allocs}"
     );
 }

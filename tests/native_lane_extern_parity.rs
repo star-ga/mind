@@ -17,14 +17,20 @@
     target_arch = "x86_64"
 ))]
 
+mod common;
+#[path = "native_lane_extern_support/literals.rs"]
+mod literals;
+#[path = "native_lane_extern_support/mlir_run.rs"]
+mod mlir_run;
 mod native_lane_extern_support;
 
 use libmind::ir::native_lane_profile::{
     LaneSeed, profile_lane_admits_seeded, profile_lane_admits_source,
 };
+use mlir_run::parity;
 use native_lane_extern_support::{
-    CLOSE_EXTERN, Case, FIXED_SIGNATURE_CORPUS, FSTAT_EXTERN, MINDC, NET_ROWS, U32_CLOSE_RANGE,
-    WIDE_ROWS, build_apart, builds_apart, compiler_library, decl_key_at, mint_library, repo, run,
+    CLOSE_EXTERN, Case, FIXED_SIGNATURE_CORPUS, FSTAT_EXTERN, NET_ROWS, U32_CLOSE_RANGE, WIDE_ROWS,
+    build_apart, builds_apart, compiler_library, decl_key_at, mint_library, repo, run,
     self_host_refusal,
 };
 use std::collections::BTreeSet;
@@ -67,41 +73,6 @@ fn fixed_probe_exit() -> i32 {
 
 /// The MLIR build of `source` in its own temporary directory: the MLIR build
 /// writes `target/` next to the source, never into the repository.
-fn mlir_run(label: &str, source: &str) -> (i32, Vec<u8>) {
-    let dir = tempfile::tempdir().unwrap();
-    let source_path = dir.path().join("main.mind");
-    let artifact = dir.path().join("program");
-    std::fs::write(&source_path, source).unwrap();
-    let built = Command::new(MINDC)
-        .args(["build", "--backend", "mlir"])
-        .arg(&source_path)
-        .arg("--emit=binary")
-        .arg(format!("--out={}", artifact.display()))
-        .env("MINDC_STD_DIR", repo().join("std"))
-        .env_remove("MINDC_NATIVE_ELF")
-        .env_remove("MINDC_SO")
-        .current_dir(repo())
-        .output()
-        .unwrap();
-    assert_eq!(
-        built.status.code(),
-        Some(0),
-        "{label}: the MLIR build failed:\n{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-    run(&artifact)
-}
-
-/// Native and MLIR agree, and both equal the pinned exit code.
-fn parity(label: &str, source: &str, exit: i32) {
-    let case = Case::new(true);
-    let native = run(&case.builds(source));
-    let mlir = mlir_run(label, source);
-    assert_eq!(native.0, exit, "{label}: native exit");
-    assert_eq!(mlir.0, exit, "{label}: MLIR exit");
-    assert_eq!(native, mlir, "{label}: native != MLIR");
-}
-
 fn fixture(name: &str) -> String {
     std::fs::read_to_string(repo().join("tests/fixtures/native_lane_extern").join(name)).unwrap()
 }

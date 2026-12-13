@@ -26,8 +26,13 @@
     feature = "cross-module-imports"
 ))]
 
+#[path = "common/blocker_support.rs"]
+mod blocker_support;
 mod common;
+use blocker_support::{build_project, manifest, output_text};
 use common::mindc_bin;
+#[path = "build_run_blocker_parts/literals.rs"]
+mod literals;
 
 use std::fs;
 use std::path::Path;
@@ -43,12 +48,6 @@ fn divide(a: i64, b: i64) -> i64 {
 fn main() -> i64 { return divide(4, 2); }
 "#;
 
-fn manifest(entry: &str) -> String {
-    format!(
-        "[package]\nname = \"blockerproj\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"{entry}\"\noutput = \"blockerproj\"\n"
-    )
-}
-
 fn linked_manifest(name: &str) -> String {
     format!(
         "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n\n\
@@ -63,14 +62,6 @@ fn write_linked_project(root: &Path, name: &str, main_source: &str, helper_sourc
     fs::write(src_dir.join("main.mind"), main_source).expect("write project entry");
     fs::write(src_dir.join("helper.mind"), helper_source).expect("write project helper");
     fs::write(root.join("Mind.toml"), linked_manifest(name)).expect("write project manifest");
-}
-
-fn output_text(output: &Output) -> String {
-    format!(
-        "stdout:\n{}\nstderr:\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    )
 }
 
 fn assert_project_fallback_refusal(output: &Output, operation: &str) {
@@ -465,24 +456,6 @@ fn a_native_only_call_in_a_sibling_module_is_refused_on_the_cdylib_routes() {
             "{route}: a refused build wrote {artifact:?}"
         );
     }
-}
-
-/// Build `source` as a one-file project with `mindc build`; the output and
-/// the artifact path.
-fn build_project(source: &str, name: &str) -> (Output, tempfile::TempDir, std::path::PathBuf) {
-    let td = tempfile::tempdir().expect("tempdir");
-    let src_dir = td.path().join("src");
-    fs::create_dir_all(&src_dir).expect("mkdir src");
-    fs::write(src_dir.join("main.mind"), source).expect("write src");
-    fs::write(td.path().join("Mind.toml"), manifest("src/main.mind")).expect("write manifest");
-    let artifact = td.path().join(name);
-    let build = Command::new(mindc_bin())
-        .args(["build", "--backend", "mlir", "--no-cache", "--out"])
-        .arg(&artifact)
-        .current_dir(td.path())
-        .output()
-        .expect("run mindc build");
-    (build, td, artifact)
 }
 
 /// `print` of a `String` value writes its bytes, never its record address.

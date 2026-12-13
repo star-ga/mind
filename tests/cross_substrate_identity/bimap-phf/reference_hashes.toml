@@ -50,5 +50,17 @@
 # stays STRICT + valid; the value remains substrate-independent (frontend/IR
 # emit, no SIMD) so avx2 == neon by construction.
 
-avx2 = "33483ee02a0b062becb8c8f7c1078e0bc17c543298971514e37e371b2b86bc01"
-neon = "33483ee02a0b062becb8c8f7c1078e0bc17c543298971514e37e371b2b86bc01"
+# Re-bless 2026-12-05 (STRLIT-RODATA, 0.10.6): examples/bimap_currency/main.mind
+# holds String literals (the `#[bimap]` from_str table). A String literal is now ONE
+# `ConstStr` instruction (mic@3 opcode 0x2D, wire version 0x05) instead of an
+# `__mind_alloc` + byte-store sequence, so the canonical mic@3 bytes and their
+# `trace_hash` move. The PHF table construction is unchanged; RUNTIME OUTPUT IS
+# UNCHANGED. Measured on x86_64 (avx2): `mindc --emit-evidence` + `mindc verify` on
+# the bdf1bea2 build prints the OLD value above (positive control: the pin reproduces),
+# on this build prints the NEW value, fp_mode strict, version byte 0x05. The value is
+# substrate-independent (frontend/IR emit, no SIMD), so the neon line carries the same
+# hash; it is NOT re-measured on real aarch64 here and the ubuntu-24.04-arm CI job
+# recomputes it. Row: tests/fixtures/identity_rebless_0106.tsv.
+
+avx2 = "9ecfbead59839ba437679e92f06e355df58be1c7b33f32a256552eef192caf4c"
+neon = "9ecfbead59839ba437679e92f06e355df58be1c7b33f32a256552eef192caf4c"

@@ -146,6 +146,7 @@ from _mindfuzz_twin_emit import (  # noqa: E402
     minimize,
     note_of_elf,
 )
+from _mindfuzz_strlit import run_literal_leg  # noqa: E402
 from _selfhost_so import resolve_so  # noqa: E402
 
 # Same 21 modules, SAME order as the smoke's _seeded_buffer() / Rust KEEP list
@@ -949,7 +950,6 @@ def main() -> int:
                     print(f"  [{i:4}] MISMATCH selfhost={sh_note.hex()[:12]}... "
                           f"rust={rust_note.hex()[:12]}...")
 
-
         # --- verdict ----------------------------------------------------------
         if failing:
             (i, fns, src, sh_note, rust_note) = failing[0]
@@ -1007,7 +1007,7 @@ def main() -> int:
               f"and {rt.runs} runtime exit codes equal (self-host ELF vs Rust/MLIR), "
               f"{skipped_sh} refused by the self-host (fail-closed), 0 rust-rejected, "
               f"compared floor {min_compared}  [seed={args.seed} count={count}]")
-        return 0
+        return run_literal_leg(so, rust.mindc, args.seed)
 
 
 def main_guarded() -> int:

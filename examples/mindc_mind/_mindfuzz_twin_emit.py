@@ -14,6 +14,7 @@ import pathlib
 import re
 import subprocess
 from _selfhost_sources import core_limit_argv  # noqa: E402
+from _mindfuzz_strlit import big_stack, oracle_end  # noqa: E402
 
 _RUST_REF_TEST = "_ref_mic3_dump"
 _RUST_REF_FEATURES = "std-surface cross-module-imports"
@@ -214,13 +215,12 @@ class RustRef:
         o = tmp / "u.mic3"
         p.write_text(prog_src)
         try:
-            subprocess.run(
-                [str(self.mindc), "--emit-mic3", str(o), str(p)],
-                capture_output=True, timeout=120,
-            )
-        except (subprocess.TimeoutExpired, OSError):
+            r = subprocess.run([str(self.mindc), "--emit-mic3", str(o), str(p)], capture_output=True, timeout=120, preexec_fn=big_stack)
+        except subprocess.TimeoutExpired as e:
+            oracle_end(e)
+        except OSError:
             return b""
-        return o.read_bytes() if o.exists() else b""
+        return o.read_bytes() if oracle_end(r, o) else b""
 
 
 # ---------------------------------------------------------------------------

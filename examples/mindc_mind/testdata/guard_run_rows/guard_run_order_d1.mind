@@ -1,0 +1,159 @@
+// Guard-run row: byte_order with its second guard (the magic-word test) deleted.
+// The earlier guards of the run stay. The tail `-1` is its own statement: before the fix the native image read it as
+// `(if ...) - 1` and returned an unwritten stack slot minus 1.
+// Every call follows a dirty() call. The want values come from the rules of the deleted-line source (generator model). Exit 0 = all equal.
+// dirty() writes 64 non-zero stack slots, so a slot that a callee reads before writing it holds a non-zero value.
+fn dirty(a: i64) -> i64 {
+    let v0: i64 = a + 9;
+    let v1: i64 = v0 + 9;
+    let v2: i64 = v1 + 9;
+    let v3: i64 = v2 + 9;
+    let v4: i64 = v3 + 9;
+    let v5: i64 = v4 + 9;
+    let v6: i64 = v5 + 9;
+    let v7: i64 = v6 + 9;
+    let v8: i64 = v7 + 9;
+    let v9: i64 = v8 + 9;
+    let v10: i64 = v9 + 9;
+    let v11: i64 = v10 + 9;
+    let v12: i64 = v11 + 9;
+    let v13: i64 = v12 + 9;
+    let v14: i64 = v13 + 9;
+    let v15: i64 = v14 + 9;
+    let v16: i64 = v15 + 9;
+    let v17: i64 = v16 + 9;
+    let v18: i64 = v17 + 9;
+    let v19: i64 = v18 + 9;
+    let v20: i64 = v19 + 9;
+    let v21: i64 = v20 + 9;
+    let v22: i64 = v21 + 9;
+    let v23: i64 = v22 + 9;
+    let v24: i64 = v23 + 9;
+    let v25: i64 = v24 + 9;
+    let v26: i64 = v25 + 9;
+    let v27: i64 = v26 + 9;
+    let v28: i64 = v27 + 9;
+    let v29: i64 = v28 + 9;
+    let v30: i64 = v29 + 9;
+    let v31: i64 = v30 + 9;
+    let v32: i64 = v31 + 9;
+    let v33: i64 = v32 + 9;
+    let v34: i64 = v33 + 9;
+    let v35: i64 = v34 + 9;
+    let v36: i64 = v35 + 9;
+    let v37: i64 = v36 + 9;
+    let v38: i64 = v37 + 9;
+    let v39: i64 = v38 + 9;
+    let v40: i64 = v39 + 9;
+    let v41: i64 = v40 + 9;
+    let v42: i64 = v41 + 9;
+    let v43: i64 = v42 + 9;
+    let v44: i64 = v43 + 9;
+    let v45: i64 = v44 + 9;
+    let v46: i64 = v45 + 9;
+    let v47: i64 = v46 + 9;
+    let v48: i64 = v47 + 9;
+    let v49: i64 = v48 + 9;
+    let v50: i64 = v49 + 9;
+    let v51: i64 = v50 + 9;
+    let v52: i64 = v51 + 9;
+    let v53: i64 = v52 + 9;
+    let v54: i64 = v53 + 9;
+    let v55: i64 = v54 + 9;
+    let v56: i64 = v55 + 9;
+    let v57: i64 = v56 + 9;
+    let v58: i64 = v57 + 9;
+    let v59: i64 = v58 + 9;
+    let v60: i64 = v59 + 9;
+    let v61: i64 = v60 + 9;
+    let v62: i64 = v61 + 9;
+    let v63: i64 = v62 + 9;
+    a + v0 + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 + v9 + v10 + v11 + v12 + v13 + v14 + v15 + v16 + v17 + v18 + v19 + v20 + v21 + v22 + v23 + v24 + v25 + v26 + v27 + v28 + v29 + v30 + v31 + v32 + v33 + v34 + v35 + v36 + v37 + v38 + v39 + v40 + v41 + v42 + v43 + v44 + v45 + v46 + v47 + v48 + v49 + v50 + v51 + v52 + v53 + v54 + v55 + v56 + v57 + v58 + v59 + v60 + v61 + v62 + v63
+}
+fn chk(got: i64, want: i64) -> i64 {
+    if got == want {
+        return 0;
+    }
+    1
+}
+fn load_word(addr: i64, order: i64) -> i64 {
+    let mut word: i64 = 0;
+    let mut j: i64 = 0;
+    while j < 8 {
+        let byte: i64 = __mind_load_i8(addr + j) & 255;
+        let place: i64 = if order == 1 {
+            7 - j
+        } else {
+            j
+        };
+        word = word | (byte << (8 * place));
+        j = j + 1;
+    }
+    word
+}
+fn byte_order(raw: i64, length: i64) -> i64 {
+    if raw <= 0 || length < 1024 {
+        return -1;
+    }
+    let format: i64 = load_word(raw + 88, 0);
+    if format == 291369654374568780 {
+        return 0;
+    }
+    if format == 6016010205170371394 {
+        return 1;
+    }
+    -1
+}
+fn put8(p: i64, off: i64, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64) -> i64 {
+    __mind_store_i8(p + off, a);
+    __mind_store_i8(p + off + 1, b);
+    __mind_store_i8(p + off + 2, c);
+    __mind_store_i8(p + off + 3, d);
+    __mind_store_i8(p + off + 4, e);
+    __mind_store_i8(p + off + 5, f);
+    __mind_store_i8(p + off + 6, g);
+    __mind_store_i8(p + off + 7, h);
+    0
+}
+fn mkbuf(magic0: i64, fmt0: i64) -> i64 {
+    let p: i64 = __mind_alloc(2048);
+    let mut i: i64 = 0;
+    while i < 2048 {
+        __mind_store_i8(p + i, 0);
+        i = i + 1;
+    }
+    let m: i64 = put8(p, 0, magic0, 123, 20, 101, 14, 120, 90, 19);
+    let f: i64 = put8(p, 88, fmt0, 19, 83, 43, 40, 39, 11, 4);
+    p + (m + f)
+}
+fn mkbig() -> i64 {
+    let p: i64 = mkbuf(68, 76);
+    let f: i64 = put8(p, 88, 66, 11, 78, 76, 104, 41, 125, 83);
+    p + f
+}
+fn main() -> i64 {
+    let mut bad: i64 = 0;
+    let good: i64 = mkbuf(68, 76);
+    let mtl: i64 = mkbuf(68, 77);
+    let big: i64 = mkbig();
+    let badmagic: i64 = mkbuf(88, 76);
+    let badmagic_big: i64 = mkbuf(88, 76);
+    let q: i64 = put8(badmagic_big, 88, 66, 11, 78, 76, 104, 41, 125, 83);
+    let z1: i64 = dirty(1);
+    bad = bad + chk(byte_order(good, 2048), 0) + (z1 - z1);
+    let z2: i64 = dirty(2);
+    bad = bad + chk(byte_order(big, 2048), 1) + (z2 - z2);
+    let z3: i64 = dirty(3);
+    bad = bad + chk(byte_order(mtl, 2048), (0 - 1)) + (z3 - z3);
+    let z4: i64 = dirty(4);
+    bad = bad + chk(byte_order(badmagic, 2048), 0) + (z4 - z4);
+    let z5: i64 = dirty(5);
+    bad = bad + chk(byte_order(badmagic_big, 2048), 1) + (z5 - z5);
+    let z6: i64 = dirty(6);
+    bad = bad + chk(byte_order(good, 100), (0 - 1)) + (z6 - z6);
+    let z7: i64 = dirty(7);
+    bad = bad + chk(byte_order(big, 1023), (0 - 1)) + (z7 - z7);
+    let z8: i64 = dirty(8);
+    bad = bad + chk(byte_order(0, 2048), (0 - 1)) + (z8 - z8);
+    bad + (q - q)
+}

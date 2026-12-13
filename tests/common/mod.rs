@@ -230,3 +230,34 @@ pub fn scratch_src_in(dir: &Path, name: &str, text: &str) -> PathBuf {
     std::fs::write(&p, text).unwrap_or_else(|e| panic!("write {}: {e}", p.display()));
     p
 }
+
+/// The `LOAD` segment flags of the segment holding `needle`, from `readelf -lW`.
+#[cfg(unix)]
+#[allow(dead_code)]
+pub fn load_flags_of(artifact: &std::path::Path, needle: &[u8]) -> (String, String) {
+    let bytes = std::fs::read(artifact).expect("read artifact");
+    let pos = bytes
+        .windows(needle.len())
+        .position(|w| w == needle)
+        .expect("literal bytes present in the artifact") as u64;
+    let out = std::process::Command::new("readelf")
+        .arg("-lW")
+        .arg(artifact)
+        .output()
+        .expect("run readelf");
+    assert!(out.status.success(), "readelf failed");
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    for line in text.lines() {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        if f.first() != Some(&"LOAD") || f.len() < 8 {
+            continue;
+        }
+        let hex = |s: &str| u64::from_str_radix(s.trim_start_matches("0x"), 16).unwrap_or(0);
+        let (off, filesz) = (hex(f[1]), hex(f[4]));
+        if pos >= off && pos < off + filesz {
+            let flags: String = f[6..f.len() - 1].concat();
+            return (flags, line.trim().to_string());
+        }
+    }
+    panic!("no LOAD segment holds the literal bytes:\n{text}");
+}

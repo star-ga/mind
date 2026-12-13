@@ -97,6 +97,7 @@ Usage:
 
 from __future__ import annotations
 
+import os
 import re
 import shlex
 import subprocess
@@ -142,6 +143,7 @@ SMOKE_ACTION = "./.github/actions/release-artifact-smoke"
 FLOOR_ACTION = "./.github/actions/glibc-floor-smoke"
 PACK_ACTION = "./.github/actions/package-release"
 INSTALLERS_YML = WORKFLOW_DIR / "installers.yml"
+RECORD_PINS = ROOT / "tests" / "fixtures" / "mic_record_sources_pinned.tsv"
 ARCHIVE_MEMBERS = ("std", "stdlib_manifest.txt", "SHA256SUMS")
 MEMBER_GATES = ("G-a", "G-b", "G-c", "G-d")
 # Per-target Linux build environment both matrices must carry, value for value.
@@ -174,25 +176,8 @@ TAG_MINTING_RE = re.compile(
 )
 
 
-# The rules this gate owns, and the one-line summary each prints when it has
-# ACTUALLY been evaluated. The summary used to be six unconditional `print`
-# calls at the end of main(): a hand-typed list that reported all six rules as
-# checked whether or not their code still existed, and published no assertion
-# count at all (`asserted=0` under scripts/run_gate.py — a gate that, by the
-# shared contract, checked nothing). Each rule now records that it ran, and a
-# rule that records nothing is a failure, so deleting a rule's body can no
-# longer leave its reassuring line behind.
-RULES: dict[str, str] = {
-    "R1": "release.yml mints no tags",
-    "R2": "publish + build gated on the CI-green verifier",
-    "R3": "tag push is the only trigger (no dispatch, no branch push)",
-    "R4": "contents:write scoped to the publishing job",
-    "R5": "required-ci-jobs.tsv == every workflow it names (both directions)",
-    "R6": "verify_ci_green.py present and reading that manifest",
-    "R7": "Cargo.lock committed; every resolving workflow/action cargo call is --locked",
-    "R8": "release_profile runs release.yml's Linux build verbatim + the signing smoke",
-    "R9": "every archive is packed by package-release and checked by the std member gates",
-}
+# The rules this gate owns and the summary each prints once it has ACTUALLY run (a data file; see its header).
+RULES: dict[str, str] = dict(r.split("\t", 1) for r in (ROOT / "scripts" / "check_release_gating_rules.tsv").read_text(encoding="utf-8").splitlines() if r and r[0] != "#")
 
 
 def _fail(errors: list[str], rule: str, msg: str) -> None:
@@ -471,6 +456,20 @@ def check_manifest_matches_workflows(
                 "required-ci-jobs.tsv; the static manifest and the runtime gate "
                 "would be two unrelated sources of truth.",
             )
+
+
+def check_record_sources(errors: list[str], ran: set[str], at_release: bool) -> None:
+    """R10 (STRLIT-RODATA C12): the mic_record codec sources stay as recorded. A release gate, not a unit
+    test: the table shape is always checked, the blobs only at a tag ref or with `--release`."""
+    _ran(ran, "R10")
+    rows = [r.split("\t") for r in RECORD_PINS.read_text(encoding="utf-8").splitlines() if r.strip() and r[0] != "#"]
+    bad = [r for r in rows if len(r) != 3 or not (ROOT / r[0]).is_file() or not all(re.fullmatch("[0-9a-f]{40}", c) for c in r[1:])]
+    if len(rows) < 4 or bad:
+        _fail(errors, "R10", f"{RECORD_PINS.name}: {len(rows)} rows (>= 4 expected); malformed or dangling: {bad!r}")
+    for r in [r for r in rows if at_release and r not in bad]:
+        now = subprocess.run(["git", "rev-parse", f"HEAD:{r[0]}"], cwd=ROOT, capture_output=True, text=True, check=False).stdout.strip()
+        if now != r[2]:
+            _fail(errors, "R10", f"{r[0]}: blob {now or '(unreadable)'} differs from the candidate column {r[2]} (bdf1bea2 had {r[1]}) - a question for the release record.")
 
 
 def check_lockfile(errors: list[str], ran: set[str]) -> None:
@@ -764,18 +763,13 @@ def main(argv: list[str]) -> int:
     check_lockfile(errors, ran)
     check_release_profile(errors, ran)
     check_archive_members(errors, ran)
+    check_record_sources(errors, ran, "--release" in argv or os.environ.get("GITHUB_REF", "").startswith("refs/tags/"))
 
     # A rule whose body was never reached asserted nothing, and a gate that
     # asserts nothing must not report a contract as upheld.
-    for rule in RULES:
-        if rule not in ran:
-            _fail(
-                errors,
-                rule,
-                "this rule's body was never evaluated — it was deleted, renamed "
-                "or short-circuited. A contract nobody checked is not a contract "
-                "that holds.",
-            )
+    for rule in sorted(set(RULES) ^ ran):  # a row with no body, and a body with no row
+        why = "this rule's body was never evaluated — it was deleted, renamed or short-circuited. A contract nobody checked is not a contract that holds."
+        _fail(errors, rule, why if rule in RULES else "this rule's body ran but scripts/check_release_gating_rules.tsv has no row for it.")
 
     if errors:
         print("release gating contract: FAIL", file=sys.stderr)

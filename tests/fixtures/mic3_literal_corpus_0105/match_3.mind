@@ -1,0 +1,12 @@
+import std.string;
+
+fn first(s: String) -> i64 {
+    return match s {
+        "" => 5,
+        _ => 6,
+    };
+}
+
+fn main() -> i64 {
+    return first("x");
+}

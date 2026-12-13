@@ -23,6 +23,8 @@ import subprocess
 import sys
 import tempfile
 
+from _mindfuzz_strlit import big_stack, oracle_end, twin_child
+
 _HERE = pathlib.Path(__file__).parent
 _DEFAULT_SO = _HERE / "libmindc_mind.so"
 SO = pathlib.Path(os.environ.get("MINDC_SO", str(_DEFAULT_SO)))
@@ -65,6 +67,19 @@ CASES = [
     ("f_two", "fn f(a: f64, b: f64) -> f64 {\n    return a + b;\n}\n"),
     ("f_let", "fn f(x: f64) -> f64 {\n    let t: f64 = x + 1.0;\n    return t * 2.0;\n}\n"),
     ("f_canon", "fn f() -> f64 {\n    return 2.50;\n}\n"),
+]
+
+# A module with a String-literal token (or an `assert` token, whose trap the twin has no arm for): the twin has no MLIR literal arm (row TWIN-MLIR-STRLIT), so
+# selftest_emit_mlir REFUSES it (0 B, child ends with no signal) instead of dying or emitting other text.
+_LIT = "tests/fixtures/mic3_literal_corpus_0105/"
+REFUSALS = [(n, (_REPO / (_LIT + n + ".mind")).read_bytes()) for n in ("empty_1", "let_1", "let_3", "print_1")] + [
+    ("strconst_unused", b'const S: String = "ab";\npub fn probe() -> i64 { return 0; }\n'),
+    ("assert_nomsg", b"pub fn probe(a: i64) -> i64 { assert(a > 0); return 0; }\n"),
+    ("bimap_const", (_REPO / "tests/fixtures/selfhost_policy/bimap_const_distinct_escaped.mind").read_bytes()),
+    # R9 item 9 a (R-SIZE): a literal module with a nesting, a run and an else chain above the limits of nb_strlit_pre.mind gives 0 B, no signal.
+    ("paren4100_lit", b'fn main() -> i64 { let s = "a"; return ' + b"(" * 4100 + b"0" + b")" * 4100 + b"; }\n"),
+    ("run4100_lit", b'fn main() -> i64 { let s = "a"; return 1' + b" + 1" * 2100 + b"; }\n"),
+    ("else8200_lit", b'fn main() -> i64 { let s = "a"; if 0 == 1 { return 1; }' + b" else if 0 == 1 { return 1; }" * 8200 + b" return 0; }\n"),
 ]
 
 # Hard-coded golden (verified vs `mindc --emit-mlir` 2026-06-24) for `add` — a
@@ -112,8 +127,10 @@ def oracle_mlir(src: str) -> bytes:
         out = subprocess.run(
             [str(MINDC), path, "--emit-mlir"],
             capture_output=True,
-            check=True,
+            preexec_fn=big_stack,
         )
+        oracle_end(out)
+        out.check_returncode()
         return out.stdout
     finally:
         os.unlink(path)
@@ -174,8 +191,12 @@ def main() -> int:
         if not ok:
             show_diff(want, got)
             failures += 1
+    for name, src in REFUSALS:
+        status, got = twin_child(str(SO), src, True)
+        print(f"  {'PASS' if status == 'ok' and not got else 'FAIL'}  refuse {name} (child {status}, {len(got)} B, want 0 B)")
+        failures += 0 if status == "ok" and not got else 1
     print(f"\n{'ALL PASS' if failures == 0 else f'{failures} FAILED'}  "
-          f"({len(CASES)} cases)")
+          f"({len(CASES) + len(REFUSALS)} cases)")
     return 1 if failures else 0
 
 

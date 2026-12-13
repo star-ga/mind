@@ -161,7 +161,6 @@ const SHARED_TEMP_BACKLOG: &[(&str, usize)] = &[
     ("struct_field_collection_run.rs", 1),
     ("struct_field_in_loop_run.rs", 1),
     ("struct_narrow_field.rs", 1),
-    ("substrate_nonentry_import_link.rs", 1),
     ("tensor_param_2d_run.rs", 1),
     ("tensor_param_fail_loud_run.rs", 1),
     ("trait_static_dispatch_run.rs", 2),

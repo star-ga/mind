@@ -37,11 +37,14 @@ pub(super) fn print_refusal(tag: &str, err: &EvidenceError) {
     }
 }
 
-/// The note list of an unsigned evidence artifact (`n` application keys).
-pub(super) fn print_unsigned_notes(n: usize) {
+/// The note list of an unsigned evidence artifact (`n` application keys). The
+/// schema that note 4 names is the one the `toolchain` string selects.
+pub(super) fn print_unsigned_notes(n: usize, toolchain: &str) {
     let n = n.to_string();
+    let schema = libmind::version_id::evidence_schema(toolchain).to_string();
     for i in 1..=7 {
-        eprintln!("{}", line(&format!("note.unsigned.{i}")).replace("{n}", &n));
+        let text = line(&format!("note.unsigned.{i}")).replace("{n}", &n);
+        eprintln!("{}", text.replace("{schema}", &schema));
     }
 }
 

@@ -42,6 +42,7 @@ has one strength and not two.
 
 USAGE
   python3 scripts/run_gate.py <gate> [args...]     # run one gate under contract
+      # before its verdict line: `run_gate: TIME <gate> secs=<n> limit=<n>` (R-GATE-BUDGET: secs <= limit/2)
   python3 scripts/run_gate.py --sweep-all          # every gate in the corpus
   python3 scripts/run_gate.py --vacuity-sweep      # THE PROOF, see below
 
@@ -116,6 +117,7 @@ import shlex
 import signal
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from gate_runner_wiring_lint import scan as scan_workflow  # noqa: E402
@@ -131,33 +133,27 @@ DEFAULT_TIMEOUT = int(os.environ.get("MIND_GATE_TIMEOUT", "900"))
 SWEEP_TIMEOUT = int(os.environ.get("MIND_GATE_SWEEP_TIMEOUT", "180"))
 
 # The handles the sweep actually removes. A gate whose CODE names one of them
-# must not be able to report success once they are gone. Matched against the
-# gate's code with docstrings and comments stripped, because prose routinely
-# names `mindc` in a gate that never invokes it ("Pure Python 3, stdlib only.
-# No mindc build.") and a raw substring match misclassifies exactly the static
-# lints it must leave alone. `'mindc'` is matched WITH its quotes so the
-# directory name `examples/mindc_mind` is not mistaken for the binary.
-#
-# The complement is not a loophole: a gate that runs only the COMMITTED frozen
-# stage1.elf (self_host_arena_growth_smoke, self_host_continue_smoke) genuinely
-# does not depend on the built toolchain and is correct to pass without it, and
-# so are the three pure-text lints. Naming them in a literal list here instead
-# would be a second scope to drift.
+# must not report success once they are gone. Matched against the code with
+# docstrings and comments stripped: prose routinely names `mindc` in a gate that
+# never invokes it ("Pure Python 3, stdlib only. No mindc build.") and a raw
+# substring match misclassifies the static lints it must leave alone. `'mindc'`
+# is matched WITH its quotes so the directory `examples/mindc_mind` is not the
+# binary. The complement is not a loophole: a gate that runs only the COMMITTED
+# frozen stage1.elf (self_host_arena_growth_smoke, self_host_continue_smoke)
+# does not depend on the built toolchain, and neither do the three pure-text
+# lints. Naming them in a literal list here would be a second scope to drift.
 TOOLCHAIN_HANDLES = ("MINDC_SO", "MINDC_BIN", "MINDC_NATIVE_ELF",
                      "'MINDC'", "'mindc'", "_selfhost_so", "resolve_so")
 
 # The narrower set for the UNSET-HANDLE leg. Each leg's expected-RED set is
-# derived from the handles THAT LEG actually removes — never hand-copied, so the
-# two cannot drift apart. The unset leg removes the compiler BINARY (env handles
-# plus every PATH entry holding a `mindc`); it does NOT remove the committed
-# frozen artifacts, and `resolve_so` with MINDC_SO unset is documented to fall
-# back to the in-tree `.so` rather than require a compiler. So a gate whose only
-# handle is `resolve_so` does not need a binary and is correctly exempt HERE,
-# while the env-pointed leg — which sets MINDC_SO to a path that is not there,
-# making a missing `.so` a broken wiring — still requires it to go red.
-# Measured: self_host_loop_smoke.py's PRIMARY leg runs the frozen stage1.elf and
-# asserts stage1==stage2==stage3 with zero compiler in the chain; calling that a
-# vacuous pass would be wrong.
+# derived from the handles THAT LEG removes, never hand-copied. The unset leg
+# removes the compiler BINARY (env handles plus every PATH entry holding a
+# `mindc`), not the committed frozen artifacts, and `resolve_so` with MINDC_SO
+# unset falls back to the in-tree `.so` rather than require a compiler. So a gate
+# whose only handle is `resolve_so` is correctly exempt HERE, while the
+# env-pointed leg (MINDC_SO set to a path that is not there) still requires it
+# RED. Measured: self_host_loop_smoke.py's PRIMARY leg runs the frozen stage1.elf
+# and asserts stage1==stage2==stage3 with no compiler in the chain.
 BINARY_HANDLES = ("MINDC_BIN", "MINDC_NATIVE_ELF", "'MINDC'", "'mindc'",
                   "resolve_mindc")
 
@@ -210,7 +206,7 @@ def run_one(gate: str, args: list[str], *, min_asserted: int = 1,
                       f"gate not found: {gate}", "")
 
     if p.suffix == ".py":
-        cmd = [sys.executable, str(shim), str(p), *args]
+        cmd = [sys.executable, "-u", str(shim), str(p), *args]  # -u: a kill at the limit keeps the case lines
     elif p.suffix == ".sh":
         cmd = ["bash", str(p), *args]
     else:
@@ -231,6 +227,9 @@ def run_one(gate: str, args: list[str], *, min_asserted: int = 1,
         except subprocess.TimeoutExpired:
             stdout, stderr = "", ""
         out = (stdout or "") + (stderr or "")
+        if echo:  # the output up to the limit shows where the gate stood
+            sys.stdout.write(out)
+            sys.stdout.flush()
         return Result(gate, 124, None, False, f"timed out after {timeout}s", out)
     reap_keystone_group(proc)
     stdout = stdout or ""
@@ -787,8 +786,9 @@ def main(argv: list[str]) -> int:
         ap.print_usage(sys.stderr)
         return 2
 
-    r = run_one(ns.gate, ns.args, min_asserted=ns.min_asserted,
-                timeout=ns.timeout or DEFAULT_TIMEOUT)
+    limit, t0 = ns.timeout or DEFAULT_TIMEOUT, time.monotonic()
+    r = run_one(ns.gate, ns.args, min_asserted=ns.min_asserted, timeout=limit)
+    print(f"run_gate: TIME {ns.gate} secs={time.monotonic() - t0:.0f} limit={limit}")
     if r.ok:
         print(f"run_gate: PASS {ns.gate} asserted={r.asserted}")
         return 0

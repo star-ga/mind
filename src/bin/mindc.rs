@@ -98,9 +98,9 @@ enum Command {
         /// artifacts. `bounded` emits a 768 MiB arena, 1 MiB unmapped guard and 384 MiB stack,
         /// compiles with the committed bounded seed (`MINDC_NATIVE_ELF` still overrides it), and
         /// verifies the artifact's segments, so both the compiler and the program load under
-        /// `RLIMIT_AS` = 2 GiB. An over-cap allocation in a bounded image exits 70 with "error:
-        /// native arena exhausted" instead of trapping. With the leading comment line `// mind:
-        /// native_alloc = ret0`, an over-cap allocation call in user code returns 0.
+        /// `RLIMIT_AS` = 2 GiB. A request above 2^46 bytes (or one the host cannot map) gets 0
+        /// in user code only with the leading comment line `// mind: native_alloc = ret0`; without
+        /// that line, and at an array literal site, the program exits 70 with "error: native arena exhausted".
         #[arg(long, value_name = "PROFILE", default_value = "default",
               value_parser = ["default", "bounded"])]
         native_profile: String,
@@ -1556,7 +1556,7 @@ fn emit_evidence_if_requested(
         None
     };
     let evidence_ir = stamped.as_ref().unwrap_or(&products.ir);
-    let toolchain = env!("CARGO_PKG_VERSION");
+    let toolchain = libmind::version_id::evidence_toolchain();
 
     // Optional crypto-agile signing (RFC 0021 §6), opt-in via env-supplied seeds
     // (never a hardcoded key). The supported signing profile is the exact
@@ -1674,7 +1674,7 @@ fn emit_evidence_if_requested(
         substrate,
         parent,
         determinism,
-        toolchain,
+        &toolchain,
         signing_key.as_ref(),
         &products.collapse_receipts,
         &app_entries,
@@ -2378,7 +2378,7 @@ fn run_verify(
                             );
                             // Tier 2: no MAP field is covered by trace_hash, so name every
                             // field an unsigned artifact leaves unauthenticated.
-                            verify_text::print_unsigned_notes(extras.app.len());
+                            verify_text::print_unsigned_notes(extras.app.len(), &report.toolchain);
                         }
                         _ => {}
                     }

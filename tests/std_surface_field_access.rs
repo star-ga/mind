@@ -120,7 +120,7 @@ fn field_access_emits_load_for_known_struct_var() {
     let ir = lower_to_ir(&module).expect("lowering");
 
     assert_eq!(
-        count_calls(&ir.instrs, "__mind_alloc"),
+        count_calls(&ir.instrs, "__mind_alloc_checked"),
         1,
         "only the StructLit alloc — FieldAccess must not re-allocate"
     );
@@ -150,10 +150,10 @@ fn field_access_first_field_uses_base_addr_directly() {
         .instrs
         .iter()
         .find_map(|i| match i {
-            Instr::Call { name, dst, .. } if name == "__mind_alloc" => Some(*dst),
+            Instr::Call { name, dst, .. } if name == "__mind_alloc_checked" => Some(*dst),
             _ => None,
         })
-        .expect("StructLit should emit __mind_alloc");
+        .expect("StructLit should emit __mind_alloc_checked");
 
     let load_arg = ir
         .instrs

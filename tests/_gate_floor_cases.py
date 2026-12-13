@@ -3,11 +3,15 @@
 A gate whose green run states its own verdict count (the legs of the mic@3 flip
 gate, the `VERDICTS` of a gate source) must be called with exactly that count as
 its runner floor. tests/gate_assert_count_contract_test.py runs both cases with
-its `check`; this module holds no runner.
+its `check`; the one runner it starts is the timeout case below.
 """
 from __future__ import annotations
 
 import ast
+import re
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 from typing import Callable
 
@@ -92,3 +96,26 @@ def case_declared_verdict_count_is_the_call_site_floor(check: Check) -> None:
     diag = "examples/mindc_mind/self_host_native_diag_smoke.py"
     check("diag smoke declares its verdict count", _declared_verdicts(REPO / diag) is not None, True)
     check("diag smoke call sites found", seen.get(diag, 0) >= 1, True)
+
+
+def case_runner_prints_what_a_gate_stopped_at_its_limit_had_written(check: Check) -> None:
+    """R-GATE-BUDGET: a gate that wrote 2 case lines (unflushed, so block-buffered in a pipe) and then outlives
+    --timeout 2 is killed. The runner prints both lines, then `run_gate: TIME <gate> secs=<n> limit=2`, then FAIL.
+    Before this the output of a timed-out gate was dropped (0 of 2 lines); the mutation that brings it back is
+    removing `-u` from the child command or the echo in the timeout branch of run_one."""
+    with tempfile.TemporaryDirectory() as td:
+        gate = Path(td) / "slow_gate.py"
+        gate.write_text('import time\nprint("[PASS] case one")\nprint("[PASS] case two")\ntime.sleep(60)\n', encoding="utf-8")
+        proc = subprocess.run([sys.executable, str(REPO / "scripts" / "run_gate.py"), "--timeout", "2", str(gate)],
+                              capture_output=True, text=True, cwd=str(REPO), timeout=120)
+    lines = (proc.stdout + proc.stderr).splitlines()
+    check("runner reports the timeout (rc)", proc.returncode, 124)
+    check("runner prints both case lines of the stopped gate", [ln for ln in lines if ln.startswith("[PASS] case")],
+          ["[PASS] case one", "[PASS] case two"])
+    times = [i for i, ln in enumerate(lines) if re.fullmatch(r"run_gate: TIME \S+ secs=\d+ limit=2", ln)]
+    fails = [i for i, ln in enumerate(lines) if ln.startswith("run_gate: FAIL") and "timed out after 2s" in ln]
+    check("one TIME line comes before the FAIL line", (len(times), len(fails), times < fails), (1, 1, True))
+
+
+CASES = (case_flip_gate_floor_counts_every_leg, case_declared_verdict_count_is_the_call_site_floor,
+         case_runner_prints_what_a_gate_stopped_at_its_limit_had_written)

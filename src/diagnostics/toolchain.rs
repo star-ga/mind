@@ -58,7 +58,7 @@ fn installed(tool: &str) -> Vec<(u32, PathBuf)> {
 }
 
 const SWITCH: &str = "put it first on PATH, or set MLIR_OPT, MLIR_TRANSLATE and CLANG";
-
+const NO_BACKEND: &str = "built without the `mlir-build` feature: no native backend";
 /// What to do about `tool` missing from `PATH`.
 pub fn missing_tool_hint(tool: &str) -> String {
     match installed(tool).into_iter().next() {
@@ -251,13 +251,14 @@ pub fn describe_toolchain(tools: &[(&str, &str)]) -> String {
 }
 
 /// The refusal for a CPU executable one of whose modules fell back to the
-/// runtime-JIT object, naming the missing tool when that was the `cause`.
+/// runtime-JIT object, naming the missing tool or feature when that was the `cause`.
 pub fn fallback_link_refusal(cause: FallbackReason) -> String {
     let message = "public CPU executable requires every source module to compile natively; \
                    refusing to link a runtime-JIT fallback object";
-    match missing_tool(cause) {
-        Some(tool) => format!("{message} ({})", missing_tool_hint(tool)),
-        None => message.to_string(),
+    match (cause, missing_tool(cause)) {
+        (_, Some(tool)) => format!("{message} ({})", missing_tool_hint(tool)),
+        (FallbackReason::NoNativeBackend, _) => format!("{message} ({NO_BACKEND})"),
+        _ => message.to_string(),
     }
 }
 

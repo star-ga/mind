@@ -419,16 +419,16 @@ def flat_matrix_cases():
     return out
 
 
-def bounded_cases():
-    """(label, (source, expected), may_refuse, seeded) for the bounded production compiler.
-    Each must compile and run to the Python value; a may_refuse case may instead
-    be refused cleanly (rc 3). A compiler killed by a signal is always a FAIL."""
+def dense_cases():
+    """(label, (source, expected), may_refuse, seeded): the dense if/else trees of the bounded production
+    compiler. With flat_cases, deep_cases and extreme_cases these are every bounded-profile case of the
+    smoke; each must compile and run to the Python value. A compiler killed by a signal is always a FAIL."""
     return [
         ("dense if/else tree, 2048 leaves (census X1 cs_ucd_mask shape at 7x)",
          dense_tree_program(11), False, True),
         ("dense if/else tree, 1024 leaves + 2600 comment lines in the body",
          dense_tree_program(10, pad=2600), False, True),
-    ] + flat_cases() + deep_cases() + extreme_cases()
+    ]
 
 
 def extreme_cases():

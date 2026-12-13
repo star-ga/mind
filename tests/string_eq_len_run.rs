@@ -322,3 +322,49 @@ pub fn direct_import() -> i64 { return string_eq("same", "same") }
     );
     assert!(!root.join("reserved.so").exists());
 }
+
+/// Reproducer 01 of a downstream audit.
+///
+/// A String literal is read-only data plus a non-owning header: it costs ZERO
+/// `__mind_alloc` calls. At the base commit each literal evaluation lowers to two
+/// unchecked allocation calls that are never freed. The MLIR text of a program
+/// with one literal must carry no allocation call; the control program with an
+/// explicit allocation shows the counter can see one.
+#[test]
+fn a_string_literal_costs_no_allocation_call() {
+    let emit = |name: &str, src: &str| {
+        let dir = common::scratch_dir("repro01");
+        let file = dir.join(name);
+        std::fs::write(&file, src).expect("write source");
+        let out = Command::new(mindc_bin())
+            .arg(&file)
+            .arg("--emit-mlir")
+            .output()
+            .expect("run mindc --emit-mlir");
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let count = |mlir: &str| mlir.matches("func.call @__mind_alloc(").count();
+    let control = emit(
+        "control.mind",
+        "fn main() -> i64 {\n    let p: i64 = __mind_alloc(8);\n    p\n}\n",
+    );
+    assert!(
+        count(&control) >= 1,
+        "control: an explicit allocation must be visible:\n{control}"
+    );
+    let lit = emit(
+        "lit.mind",
+        "fn main() -> i64 {\n    let s: String = \"audit.kind\";\n    0\n}\n",
+    );
+    assert_eq!(
+        count(&lit),
+        0,
+        "a String literal must not call the allocator:\n{lit}"
+    );
+}

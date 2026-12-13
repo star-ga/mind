@@ -133,7 +133,7 @@ The verifier executes the RFC 0016 §3.2 self-reference rule:
 5. Optionally: verify the `pqc-hybrid-ml-dsa-87-slh-dsa-256s` signature over the
    canonical provenance preimage (RFC 0016 §6; mic@2.1 §6 discipline). Ed25519 is
    retired: an artifact carrying it reports `signature: retired (ed25519)` and exits 1.
-6. Report `substrate`, `determinism`, `toolchain`, `parent` from the MAP.
+6. Report `substrate`, `determinism`, `toolchain`, `parent` from the MAP. Under `schema` 2 the `toolchain` is `<version>+<id>` (RFC 0016); the report prints it as stored, and an unsigned artifact leaves it unauthenticated.
 7. Exit 0 on full pass; nonzero (with a diff line indicating first divergence) on
    any mismatch or signature failure.
 

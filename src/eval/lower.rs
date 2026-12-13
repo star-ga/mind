@@ -5061,121 +5061,19 @@ pub(super) fn lower_expr_inner(
         }
         #[cfg(feature = "std-surface")]
         ast::Node::Lit(Literal::Str(s), _) => {
-            // Materialize the literal into a real `String { addr, len, cap }`
-            // value, reusing the StructLit machinery verbatim:
-            //
-            //   addr = __mind_alloc(n)               // n = UTF-8 byte length
-            //   __mind_store_i8(addr + i, byte_i)    // for each UTF-8 byte
-            //   rec  = __mind_alloc(24)              // 3-field i64 String record
-            //   __mind_store_i64(rec + 0,  addr)     // field 0: addr
-            //   __mind_store_i64(rec + 8,  n)        // field 1: len
-            //   __mind_store_i64(rec + 16, n)        // field 2: cap
-            //   rec                                  // ← the String value
-            //
-            // The literal then IS a normal String value that string_len /
-            // string_slice_from / string_eq operate on with zero further
-            // change. No new Instr / MLIR codegen / ABI surface — every
-            // intrinsic here is already used by std (the same __mind_store_i8
-            // that string_push_byte calls at std/string.mind:99).
-            let bytes = s.as_bytes();
-            let n = bytes.len() as i64;
-
-            // n_const = number of UTF-8 bytes
-            let n_const = ir.fresh();
-            ir.instrs.push(Instr::ConstI64(n_const, n));
-
-            // addr = __mind_alloc(n)  — backing buffer for the bytes
-            let addr = ir.fresh();
-            ir.instrs.push(Instr::legacy_call(
-                addr,
-                "__mind_alloc".to_string(),
-                vec![n_const],
-            ));
-
-            // __mind_store_i8(addr + i, byte_i) for each UTF-8 byte.
-            for (i, &b) in bytes.iter().enumerate() {
-                let byte_addr = if i == 0 {
-                    addr
-                } else {
-                    let offset = ir.fresh();
-                    ir.instrs.push(Instr::ConstI64(offset, i as i64));
-                    let sum = ir.fresh();
-                    ir.instrs.push(Instr::BinOp {
-                        dst: sum,
-                        op: BinOp::Add,
-                        lhs: addr,
-                        rhs: offset,
-                    });
-                    sum
-                };
-                let byte_val = ir.fresh();
-                ir.instrs.push(Instr::ConstI64(byte_val, b as i64));
-                let store_ret = ir.fresh();
-                ir.instrs.push(Instr::legacy_call(
-                    store_ret,
-                    "__mind_store_i8".to_string(),
-                    vec![byte_addr, byte_val],
-                ));
-            }
-
-            // Build the 3-field i64 String record (24 bytes), exactly as the
-            // StructLit arm does: rec = __mind_alloc(24); store addr/len/cap.
-            let rec_bytes = ir.fresh();
-            ir.instrs.push(Instr::ConstI64(rec_bytes, 24));
-            let rec = ir.fresh();
-            ir.instrs.push(Instr::legacy_call(
-                rec,
-                "__mind_alloc".to_string(),
-                vec![rec_bytes],
-            ));
-
-            // field 0 (addr) at offset 0
-            let store0 = ir.fresh();
-            ir.instrs.push(Instr::legacy_call(
-                store0,
-                "__mind_store_i64".to_string(),
-                vec![rec, addr],
-            ));
-
-            // field 1 (len) at offset 8
-            let off8 = ir.fresh();
-            ir.instrs.push(Instr::ConstI64(off8, 8));
-            let rec8 = ir.fresh();
-            ir.instrs.push(Instr::BinOp {
-                dst: rec8,
-                op: BinOp::Add,
-                lhs: rec,
-                rhs: off8,
+            // STRLIT-RODATA: a String literal is ONE instruction that yields the
+            // address of a static, read-only, non-owning `String` header
+            // `{addr, len, cap = 0}` (cap == 0 is the std.string "borrowed view"
+            // contract). No `__mind_alloc`, no byte stores, nothing to free, and no
+            // NULL write: the old alloc/store sequence is gone. The old wire form
+            // (a `Call __mind_alloc` sequence in a 0x02/0x03 artifact) is still
+            // read as the Calls it is; it is never rewritten to ConstStr.
+            let dst = ir.fresh();
+            ir.instrs.push(Instr::ConstStr {
+                dst,
+                value: s.clone(),
             });
-            let len_val = ir.fresh();
-            ir.instrs.push(Instr::ConstI64(len_val, n));
-            let store1 = ir.fresh();
-            ir.instrs.push(Instr::legacy_call(
-                store1,
-                "__mind_store_i64".to_string(),
-                vec![rec8, len_val],
-            ));
-
-            // field 2 (cap) at offset 16
-            let off16 = ir.fresh();
-            ir.instrs.push(Instr::ConstI64(off16, 16));
-            let rec16 = ir.fresh();
-            ir.instrs.push(Instr::BinOp {
-                dst: rec16,
-                op: BinOp::Add,
-                lhs: rec,
-                rhs: off16,
-            });
-            let cap_val = ir.fresh();
-            ir.instrs.push(Instr::ConstI64(cap_val, n));
-            let store2 = ir.fresh();
-            ir.instrs.push(Instr::legacy_call(
-                store2,
-                "__mind_store_i64".to_string(),
-                vec![rec16, cap_val],
-            ));
-
-            rec
+            dst
         }
         #[cfg(not(feature = "std-surface"))]
         ast::Node::Lit(Literal::Str(_), _) => {
@@ -5727,7 +5625,7 @@ pub(super) fn lower_expr_inner(
             let addr = ir.fresh();
             ir.instrs.push(Instr::legacy_call(
                 addr,
-                "__mind_alloc".to_string(),
+                "__mind_alloc_checked".to_string(),
                 vec![bytes],
             ));
             // Store each element at offset 8*i (lowered in source order, after
@@ -8872,7 +8770,7 @@ pub(super) fn lower_expr_inner(
                 let addr = ir.fresh();
                 ir.instrs.push(Instr::legacy_call(
                     addr,
-                    "__mind_alloc".to_string(),
+                    "__mind_alloc_checked".to_string(),
                     vec![bytes],
                 ));
 
@@ -8925,7 +8823,7 @@ pub(super) fn lower_expr_inner(
             let addr = ir.fresh();
             ir.instrs.push(Instr::legacy_call(
                 addr,
-                "__mind_alloc".to_string(),
+                "__mind_alloc_checked".to_string(),
                 vec![bytes],
             ));
             for (i, f) in order.iter().enumerate() {
@@ -10433,7 +10331,7 @@ pub(crate) fn describe_receiver(receiver: &ast::Node) -> String {
 fn collect_alloc_ids(instrs: &[Instr], out: &mut Vec<crate::ir::ValueId>) {
     for instr in instrs {
         if let Instr::Call { dst, name, .. } = instr {
-            if name == "__mind_alloc" && !out.contains(dst) {
+            if (name == "__mind_alloc" || name == "__mind_alloc_checked") && !out.contains(dst) {
                 out.push(*dst);
             }
         }
@@ -10558,7 +10456,7 @@ fn emit_boxed_enum_record(
     let addr = ir.fresh();
     ir.instrs.push(Instr::legacy_call(
         addr,
-        "__mind_alloc".to_string(),
+        "__mind_alloc_checked".to_string(),
         vec![bytes],
     ));
     // __mind_store_i64(addr + 0, tag)

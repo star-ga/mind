@@ -5,7 +5,7 @@
 //! Tuple construction + destructuring `let` RUNTIME gate.
 //!
 //! A tuple literal `(a, b, ...)` lowers to an anonymous all-i64 product type —
-//! the same `__mind_alloc(8*n)` + per-slot `__mind_store_i64` machinery as an
+//! the same `__mind_alloc_checked(8*n)` + per-slot `__mind_store_i64` machinery as an
 //! all-i64 struct / multi-payload enum variant — and a destructuring
 //! `let (x, y) = t` reads each slot back with `__mind_load_i64(t + 8*i)`. The old
 //! `Node::Tuple` lowering was a STUB that returned only the LAST element, so a
