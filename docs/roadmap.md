@@ -4699,3 +4699,12 @@ Status: P0 research/review candidate; NOT_RUN. Based on public engineering resea
 Owned work: Extend existing Tier 5 MCP and RFC 0013 harness dependencies: qualify typed tool bindings from versioned schemas, schema drift diagnostics, deterministic pure computation, explicit external effects and bounded compiled composition. Preserve Core v1 and existing TLS/async/transport gates; no new language syntax without demonstrated gap. Test malformed arguments, unknown tools, unsupported schemas, cancellation and recorded-response replay; live remote effects are not deterministic.
 
 Acceptance: reconcile existing owners; frozen rights-cleared offline fixtures, matched task success and full token/latency/resource accounting, independent positive/negative controls, explicit unknowns and denied/failed effects. Public documentation MCP remains read-only; any future execution surface separately authenticated and authorized. Pure MIND for eligible new owned implementation/tests, explicit prerequisites and isolated external adapters. Roadmap only: no implementation, live config changes, external calls, spend, deployment, release or freeze changes authorized. Existing gates prevail.
+
+
+## Compiled programmatic tool workflows and progressive discovery qualification (2026-12-14)
+
+Status: P0 research/review candidate; NOT_RUN. Based on public engineering prior art; verify exact claims and artifact rights before reuse.
+
+Owned work: Extend existing Tier 5 typed MCP client planning: schema discovery and version-pinned typed bindings, argument/result validation, explicit fallible external effects, bounded loops and structured result projection; compile-check generated workflows and return actionable diagnostics before execution. Prove supported compiler/runtime capabilities rather than invent syntax or claim native live-API determinism. Existing core and release gates prevail.
+
+Acceptance: fold into canonical owners; frozen rights-cleared fixtures, matched task/model/tool budgets, independent result/effect checks, latency/token/full-cost measurements, negative controls and explicit unknowns. Pure MIND for eligible new owned implementation/tests; identify missing prerequisites, isolate host adapters. Roadmap only: no implementation, external API invocation, spend, deployment, permission expansion, release or owner-freeze changes authorized; existing claims/security gates prevail.
