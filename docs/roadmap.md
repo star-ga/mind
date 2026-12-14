@@ -4690,21 +4690,3 @@ Status: P0 research/review candidate; NOT_RUN. Based on recent research; verify 
 Owned work: Review existing deterministic tensor/reduction and numerical contracts for independently designed bounded-state aggregation, stable merge order, explicit approximation error and exact fallback. Require cross-target qualification only for defined supported profiles, fixed inputs and independently checked outputs; no claim of exact compressed attention or deterministic model text. Existing compiler ownership and release gates prevail.
 
 Acceptance: reconcile with canonical existing owners; pin models/tokenizers/configs, rights-cleared frozen inputs, matched budgets and independent oracles; report per-task quality, uncertainty, negative results, full memory/storage/compute/IO costs and explicit unknowns. No conflation of bounded resident state with bounded total storage or benchmark non-significance with equivalence. Pure MIND for eligible new owned implementation/tests; identify missing prerequisites. Roadmap only: no implementation, external API invocation, spend, training, deployment, proof promotion or release change authorized; existing freezes and claims gates prevail.
-
-
-## Compiled MCP workflow execution and progressive tool discovery (2026-12-14)
-
-Status: P0 research/review candidate; NOT_RUN. Based on public engineering research; verify exact revisions, licenses and claims before reuse.
-
-Owned work: Extend existing Tier 5 MCP and RFC 0013 harness dependencies: qualify typed tool bindings from versioned schemas, schema drift diagnostics, deterministic pure computation, explicit external effects and bounded compiled composition. Preserve Core v1 and existing TLS/async/transport gates; no new language syntax without demonstrated gap. Test malformed arguments, unknown tools, unsupported schemas, cancellation and recorded-response replay; live remote effects are not deterministic.
-
-Acceptance: reconcile existing owners; frozen rights-cleared offline fixtures, matched task success and full token/latency/resource accounting, independent positive/negative controls, explicit unknowns and denied/failed effects. Public documentation MCP remains read-only; any future execution surface separately authenticated and authorized. Pure MIND for eligible new owned implementation/tests, explicit prerequisites and isolated external adapters. Roadmap only: no implementation, live config changes, external calls, spend, deployment, release or freeze changes authorized. Existing gates prevail.
-
-
-## Compiled programmatic tool workflows and progressive discovery qualification (2026-12-14)
-
-Status: P0 research/review candidate; NOT_RUN. Based on public engineering prior art; verify exact claims and artifact rights before reuse.
-
-Owned work: Extend existing Tier 5 typed MCP client planning: schema discovery and version-pinned typed bindings, argument/result validation, explicit fallible external effects, bounded loops and structured result projection; compile-check generated workflows and return actionable diagnostics before execution. Prove supported compiler/runtime capabilities rather than invent syntax or claim native live-API determinism. Existing core and release gates prevail.
-
-Acceptance: fold into canonical owners; frozen rights-cleared fixtures, matched task/model/tool budgets, independent result/effect checks, latency/token/full-cost measurements, negative controls and explicit unknowns. Pure MIND for eligible new owned implementation/tests; identify missing prerequisites, isolate host adapters. Roadmap only: no implementation, external API invocation, spend, deployment, permission expansion, release or owner-freeze changes authorized; existing claims/security gates prevail.
