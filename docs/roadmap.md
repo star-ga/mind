@@ -1951,6 +1951,7 @@ MCP impl are independent and parallelizable once those land.
 **Tier 5 — MCP protocol (~3–4 weeks, can start after Tier 1):**
 - `std.mcp.client` — JSON-RPC framing, capability negotiation, tool listing, tool invocation
 - `std.mcp.server` — same surface from the server side, for MIND programs that *expose* MCP tools (mind-mem / mind-nerve become candidates)
+- Typed tool bindings (2026-12-15) — `std.mcp.client` targets the current stateless protocol revision and keeps the earlier handshake as a compatibility mode. Each tool binding is generated from a schema that is pinned by version and digest, and a schema that changed after the pin is refused before the call. Arguments and results are checked against the pinned schema, and a tool error is a typed value. A tool call is an explicit external effect: a recorded response can be replayed, a live response is never claimed reproducible, and an effect that cannot be confirmed is reported as unknown. Acceptance of this bullet: a planted argument of the wrong type fails at compile time, a planted schema change after the pin is refused before the call, and a planted malformed result is refused; removing each check turns its test red. Based on recent research (verify claims, revision and artifact rights before reproduction).
 - Acceptance: a MIND CLI calls a stdio MCP server, invokes a tool, and parses results — round-trip in pure MIND
 
 **Tier 6 — Demo target: `mindcraft-agent`:**
