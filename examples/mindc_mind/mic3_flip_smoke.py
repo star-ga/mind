@@ -13,10 +13,11 @@ compare the emitted mic@3 bytes against mindc --emit-mic3 on the same input.
 Both legs get the same bytes. The Rust leg cannot take the unit with its part
 imports: standalone it refuses a local import (E2003), and as a Mind.toml project
 it adds the project struct registry (qualified std/crate structs) to the module.
-Forty-five additive record-binding regressions retain this original whole-module
-comparison and exercise descriptor-slot versus resolved-SSA-ID references.
-Seven refusal pins hold else forms that the reference accepts and this emitter
-refuses; a pin is red when the emitter admits its form.
+Additive record-binding regressions retain this original whole-module comparison
+and exercise descriptor-slot versus resolved-SSA-ID references; String-literal rows
+prove const.str (wire 0x05) byte equality in each admitted position.
+Refusal pins hold else forms and String-literal positions (nb_strlit.mind) that the
+reference accepts and this emitter refuses; a pin is red when the emitter admits its form.
 
 Verdicts:
   PASS  — nfn(main.mind) == mindc --emit-mic3 main.mind, byte-identical
@@ -41,6 +42,7 @@ _DEFAULT_SO = _HERE / "libmindc_mind.so"  # legacy in-tree path (fallback only)
 sys.path.insert(0, str(_HERE))
 from _selfhost_so import resolve_mindc, resolve_so  # noqa: E402
 from _selfhost_sources import compiler_library, single_unit  # noqa: E402
+from _mindfuzz_strlit import big_stack, expand_pin, oracle_end, twin_child  # noqa: E402
 
 SO = resolve_so()
 MINDC = pathlib.Path(resolve_mindc())
@@ -64,16 +66,21 @@ def _read_string_record(handle):
     return bytes(int(p[i]) & 0xFF for i in range(length))
 
 
-def oracle_mic3(src: str):
+def oracle_mic3(src: str, real=None, err=None):
+    """mindc --emit-mic3 of src (a temp file), or of the file `real` itself (a corpus program keeps its path); err (a list) gets its stderr."""
     with tempfile.TemporaryDirectory() as td:
-        sp = pathlib.Path(td) / "m.mind"
+        sp = real or pathlib.Path(td) / "m.mind"
         op = pathlib.Path(td) / "m.mic3"
-        sp.write_text(src)
+        if real is None:
+            sp.write_text(src)
         result = subprocess.run(
             [str(MINDC), "--emit-mic3", str(op), str(sp)],
             capture_output=True,
+            preexec_fn=big_stack,
         )
-        return op.read_bytes() if result.returncode == 0 and op.exists() else None
+        if err is not None:
+            err.append(result.stderr.decode(errors="replace"))
+        return op.read_bytes() if oracle_end(result, op) else None
 
 
 def nfn_mic3(src: str):
@@ -196,6 +203,11 @@ RECORD_BINDING_CASES = [
      'pub fn probe(w:i64,a:i64)->i64{let mut s:i64=a;if w!=0{let mut s:i64=99;s=s+1;return s;}s}\n'),
     ('returning-shadow-then-seg',
      'pub fn probe(w:i64,a:i64)->i64{let mut s:i64=a;if w!=0{let mut s:i64=99;if w==5{s=7;}return s;}s}\n'),
+    # String literals the twin admits (nb_strlit.mind): one const.str each, wire 0x05.
+    ('literal-call-arg', 'fn g(x: String) -> i64 { return 1; }\npub fn probe() -> i64 { return g("ab"); }\n'),
+    ('literal-return', 'fn h() -> String { return "x"; }\npub fn probe() -> i64 { let s: String = h(); return 0; }\n'),
+    ('literal-dup-print-empty', 'pub fn probe() -> i64 { let a: String = "k"; let b: String = "k"; print(""); return 1; }\n'),
+    ('literal-name-arg', 'fn g(x: String) -> i64 { return 2; }\npub fn probe() -> i64 { let s: String = "q"; return g(s); }\n'),
 ]
 
 # Else forms in or around a returning block: the reference accepts each one and the self-host emitter
@@ -216,6 +228,22 @@ RECORD_BINDING_REFUSED_CASES = [
      'pub fn probe(w:i64,a:i64)->i64{let mut s:i64=a;let mut t:i64=w;if w!=0{s=s+1;t=t+1;if w==5{t=7;}else{s=8;}return s+t;}s+t}\n'),
     ('falling-assign-if-then-else',
      'pub fn probe(w:i64,a:i64)->i64{let mut s:i64=a;if w!=0{s=s+1;if w==5{s=7;}}else{s=s+2;}s}\n'),
+    # String literals the twin refuses (nb_strlit.mind): Rust decodes an escape, rewrites `==` of two
+    # Strings to __mind_string_eq and prints a String's bytes; a struct field literal is never marked.
+    ('literal-escape', 'pub fn probe() -> i64 { print("a\\nb"); return 0; }\n'),
+    ('literal-name-eq', 'pub fn probe() -> i64 { let a: String = "k"; let b: String = "k"; if a == b { return 1; } return 0; }\n'),
+    ('literal-name-print', 'pub fn probe() -> i64 { let s: String = "ab"; print(s); return 0; }\n'),
+    ('literal-struct-field', 'struct P { s: String }\npub fn probe() -> i64 { let p: P = P { s: "x" }; return 0; }\n'),
+    # A String the twin cannot type next to a literal: a String param in ==, a call result in ==
+    # and in print, a String-annotated let and an untyped let of a call in print, an unknown kind.
+    ('literal-string-param-eq', 'fn g(x: String, y: String) -> i64 { if x == y { return 1; } return 0; }\npub fn probe() -> i64 { return g("a", "a"); }\n'),
+    ('literal-call-eq', 'fn h() -> String { return "x"; }\npub fn probe() -> i64 { if h() == h() { return 1; } return 0; }\n'),
+    ('literal-print-call', 'fn h() -> String { return "x"; }\npub fn probe() -> i64 { print(h()); return 0; }\n'),
+    ('literal-let-string-print', 'fn h(t: i64) -> String { return "x"; }\npub fn probe() -> i64 { let s: String = h(1); print(s); return 0; }\n'),
+    ('literal-let-untyped-print', 'fn h() -> String { return "x"; }\npub fn probe() -> i64 { let s = h(); print(s); return 0; }\n'),
+    ('literal-struct-lit', 'struct P { x: i64 }\npub fn probe() -> i64 { let p: P = P { x: 1 }; print("s"); return p.x; }\n'),
+    # More literal-bound names in one fn than the scan table holds (sl_names_cap).
+    ('literal-name-cap', 'pub fn probe() -> i64 { ' + ''.join('let s%d: String = "a"; ' % i for i in range(1025)) + 'return 0; }\n'),
 ]
 
 
@@ -263,6 +291,57 @@ def record_binding_refusal_pins():
     return 0
 
 
+def _tsv(name, cols):
+    """Rows of testdata/<name>, `cols` tab-separated fields (the last one may hold a tab)."""
+    return [ln.split("\t", cols - 1) for ln in (_HERE / "testdata" / name).read_bytes().decode().split("\n") if ln and ln[0] != "#"]
+
+
+def _strlit_row(label, cls, src, oracle, tail=b"", err=""):
+    """One pin: class byte (twin == oracle), refuse (oracle ok, twin 0 B), reject (oracle fails, twin 0 B), limit (oracle ok, twin bytes differ: a row),
+    emitrej (oracle fails, twin bytes: legal for a type error (row TWIN-TC-REJECT) or a source with no byte 34 (a NOLIT row) only),
+    bomb (a 100000-level source: the twin gives 0 B, no signal; the oracle is not asked, its outcome depends on its build and cost)."""
+    status, got = twin_child(str(SO), src, False, tail)
+    ok = {"byte": oracle is not None and got == oracle and got != b"", "refuse": oracle is not None and got == b"",
+          "reject": oracle is None and got == b"", "limit": oracle is not None and got != b"" and got != oracle,
+          "emitrej": oracle is None and got != b"" and (b'"' not in src or "error[type-check]" in err), "bomb": got == b""}.get(cls, False)
+    if status != "ok" or not ok:
+        print(f"FAIL: strlit {cls} {label}: twin {status} {len(got)} B oracle {len(oracle) if oracle is not None else 'rejects'}")
+        return 1
+    return 0
+
+
+def strlit_twin():
+    """STRLIT twin: pins (data) and the literal corpus; MLIR gives 0 B, no signal, for each literal program."""
+    bad, pins, corpus = 0, _tsv("strlit_twin_pins.tsv", 4) + _tsv("strlit_twin_pins2.tsv", 4), _tsv("strlit_twin_corpus.tsv", 3)
+    for name, cls, _row, text in pins:
+        src, e = expand_pin(text), []
+        bad += _strlit_row(name, cls, src, None if cls == "bomb" else oracle_mic3(src.decode(), None, e), b"", e[0] if e else "")
+        if b'"' in src:  # R9 item 9 b: MLIR of each pin with byte 34 gives 0 B, no signal
+            mst, mgot = twin_child(str(SO), src, True)
+            if mst != "ok" or mgot:
+                print(f"FAIL: strlit MLIR pin {name}: {mst}, {len(mgot)} B (want 0 B, no signal)")
+                bad += 1
+    for path, want, _row in corpus:
+        src, e = (_HERE.parents[1] / path).read_bytes(), []
+        bad += _strlit_row(path, want, src, oracle_mic3(src.decode(), _HERE.parents[1] / path, e), b"", e[0])
+        mstat, mgot = twin_child(str(SO), src, True)
+        if mstat != "ok" or mgot:
+            print(f"FAIL: strlit MLIR {path}: {mstat}, {len(mgot)} B (want 0 B, no signal)")
+            bad += 1
+    # A quote byte at offset len of the source buffer (after the last byte) must not change a verdict: the width-0 EOF token.
+    p03 = expand_pin(next(t for n, _c, _r, t in pins if n == "p03_empty_let"))
+    bad += _strlit_row("p03_empty_let@tail34", "byte", p03, oracle_mic3(p03.decode()), b'"')
+    mst, mgot = twin_child(str(SO), b"fn main() -> i64 { return 0; }\n", True, b'"')  # the width-0 test of slg_quote_tok, MLIR path
+    if mst != "ok" or not mgot:
+        print(f"FAIL: strlit MLIR of a module with no literal gave {mst}, {len(mgot)} B with a quote after the source (want bytes)")
+        bad += 1
+    if bad:
+        print(f"FAIL: strlit twin {bad} bad rows")
+        return 1
+    print(f"PASS: strlit twin pins {len(pins)}/{len(pins)}, corpus {len(corpus)}/{len(corpus)}, MLIR refused {len(corpus)}/{len(corpus)} with no signal")
+    return 0
+
+
 def main():
     if not SO.exists():
         if os.environ.get("MINDC_SO"):
@@ -274,6 +353,7 @@ def main():
         print(f"BLOCKED: oracle mindc not found at {MINDC}")
         return 1
 
+    strlit_rc = strlit_twin()  # first: its children fork from a process that made no call into the .so (R8 item 11 d)
     library = compiler_library()
     src = single_unit(library).decode()
     dropped = library.count(b"\n") - src.count("\n")
@@ -299,7 +379,7 @@ def main():
             f"PASS: whole-module mic@3 FLIP byte-identical "
             f"({len(nfn)} B) — nfn(main.mind) == mindc --emit-mic3"
         )
-        rows_rc = record_binding_regressions()
+        rows_rc = record_binding_regressions() | strlit_rc
         return record_binding_refusal_pins() or rows_rc
 
     n = min(len(nfn), len(oracle))

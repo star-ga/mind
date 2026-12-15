@@ -1,0 +1,995 @@
+# name	class	row	source (\n = newline), as strlit_twin_pins.tsv
+s01_const_ident_value	refuse	TWIN-STRLIT-TY	const N: i64 = 3;\nconst K: i64 = N;\nfn main() -> i64 { let s = "a"; return K; }\n
+s02_const_string_from_const	refuse	TWIN-STRLIT-TY	const A: String = "a";\nconst B: String = A;\nfn main() -> i64 { let t: String = B; return 0; }\n
+s03_let_u8_in_if	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "a"; if 1 == 1 { let x: u8 = 3; return x; } return 0; }\n
+s04_let_u8_in_else	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "a"; if 1 == 2 { return 1; } else { let x: u8 = 3; return x; } }\n
+s05_pub_struct_pub_fn	byte	BYTE	pub struct W { v: i64 }\npub fn main() -> i64 { let s = "a"; return 0; }\n
+s06_use_braces	reject	TWIN-TC-REJECT	use std.{vec, string};\nfn main() -> i64 { let s = "a"; return 0; }\n
+s07_import_twice	byte	BYTE	import std.vec;\nimport std.vec;\nfn main() -> i64 { let s = "a"; return 0; }\n
+s08_const_after_fn	byte	BYTE	fn main() -> i64 { let s = "a"; return K; }\nconst K: i64 = 5;\n
+s09_comment_after_arrow	reject	TWIN-TC-REJECT	fn f() -> /* c */ i64 { return 1; }\nfn main() -> i64 { let s = "a"; return f(); }\n
+s10_comment_before_brace	reject	TWIN-TC-REJECT	fn f() -> i64 /* c */ { return 1; }\nfn main() -> i64 { let s = "a"; return f(); }\n
+s11_param_type_comment	reject	TWIN-TC-REJECT	fn f(x: /* c */ String) -> i64 { return 1; }\nfn main() -> i64 { return f("a"); }\n
+s12_let_vec	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "a"; let v: Vec<i64> = 0; return 0; }\n
+s13_struct_const_struct	byte	BYTE	struct A { x: i64 }\nconst N: i64 = 3;\nstruct B { y: i64 }\nfn main() -> i64 { let s = "a"; return N; }\n
+s15_while_nested_let_i32	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "a"; let mut i: i64 = 0; while i < 2 { let t: i32 = 1; i = i + 1; } return i; }\n
+s16_fn_param_string_ref	refuse	TWIN-STRLIT-TY	fn f(x: &String) -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+s17_type_i64_spaced_lt	byte	BYTE	fn f(a:i64,b:   i64) -> i64 { return a + b; }\nfn main() -> i64 { let s = "a"; return f(1,2); }\n
+s18_const_f64	refuse	TWIN-STRLIT-TY	const F: f64 = 1.5;\nfn main() -> i64 { let s = "a"; return 0; }\n
+t01_trailing_comma	byte	BYTE	fn f(a: i64,) -> i64 { return a; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+t02_mut_param	reject	TWIN-TC-REJECT	fn f(mut a: i64) -> i64 { a = a + 1; return a; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+t03_param_default	reject	TWIN-TC-REJECT	fn f(a: i64 = 3) -> i64 { return a; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+t04_double_comma	reject	TWIN-TC-REJECT	fn f(a: i64,, b: i64) -> i64 { return a; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+t05_param_no_type	reject	TWIN-TC-REJECT	fn f(a) -> i64 { return a; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+t06_param_amp	reject	TWIN-TC-REJECT	fn f(&a: i64) -> i64 { return a; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+t07_ret_arrow_twice	reject	TWIN-TC-REJECT	fn f() -> -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+t08_ret_i64_tail_garbage	reject	TWIN-TC-REJECT	fn f(a: i64) -> i64 i64 { return a; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+t09_fn_name_kw	reject	TWIN-TC-REJECT	fn let(a: i64) -> i64 { return a; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+t10_param_type_extra	reject	TWIN-TC-REJECT	fn f(a: i64 i64) -> i64 { return a; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+t11_param_colon_twice	reject	TWIN-TC-REJECT	fn f(a:: i64) -> i64 { return a; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+t12_empty_param_type	reject	TWIN-TC-REJECT	fn f(a:) -> i64 { return a; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+t13_ret_missing_type	reject	TWIN-TC-REJECT	fn f(a: i64) -> { return a; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+t14_let_no_name	reject	TWIN-TC-REJECT	fn main() -> i64 { let = "a"; return 0; }\n
+t15_let_type_extra	reject	TWIN-TC-REJECT	fn main() -> i64 { let s: String String = "a"; return 0; }\n
+t16_let_colon_no_type	reject	TWIN-TC-REJECT	fn main() -> i64 { let s: = "a"; return 0; }\n
+u01_as	refuse	TWIN-STRLIT-ITEM	import std.vec as v;\nfn main() -> i64 { let s = "a"; return 0; }\n
+u02_colons	refuse	TWIN-STRLIT-ITEM	use std::math;\nfn main() -> i64 { let s = "a"; return 0; }\n
+u03_nosemi	refuse	TWIN-STRLIT-ITEM	use std.vec\nfn main() -> i64 { let s = "a"; return 0; }\n
+u04_brace1	reject	TWIN-TC-REJECT	use std.{vec};\nfn main() -> i64 { let s = "a"; return 0; }\n
+u05_deep	emitrej	TWIN-TC-REJECT	import std.vec.push;\nfn main() -> i64 { let s = "a"; return 0; }\n
+u06_crate	reject	TWIN-TC-REJECT	use crate::foo;\nfn main() -> i64 { let s = "a"; return 0; }\n
+u07_pubuse	refuse	TWIN-STRLIT-ITEM	pub use std.vec;\nfn main() -> i64 { let s = "a"; return 0; }\n
+u08_single	emitrej	TWIN-TC-REJECT	import std;\nfn main() -> i64 { let s = "a"; return 0; }\n
+u09_empty	reject	TWIN-TC-REJECT	use ;\nfn main() -> i64 { let s = "a"; return 0; }\n
+u10_strpath	reject	TWIN-TC-REJECT	import "a";\nfn main() -> i64 { let s = "a"; return 0; }\n
+u11_ident_semi	reject	TWIN-TC-REJECT	use a b;\nfn main() -> i64 { let s = "a"; return 0; }\n
+u12_star	reject	TWIN-TC-REJECT	use std.vec.*;\nfn main() -> i64 { let s = "a"; return 0; }\n
+u13_nolit_braces	emitrej	TWIN-TC-REJECT	use std.{vec, string};\nfn main() -> i64 { return 0; }\n
+u14_use_eq	reject	TWIN-TC-REJECT	use std.vec = 3;\nfn main() -> i64 { let s = "a"; return 0; }\n
+u15_use_paren	refuse	TWIN-STRLIT-ITEM	use std.vec(1);\nfn main() -> i64 { let s = "a"; return 0; }\n
+v01_cast_u8	byte	BYTE	fn main() -> i64 { let s = "a"; let a: i64 = 300; return a as u8; }\n
+v02_cast_i32	byte	BYTE	fn main() -> i64 { let s = "a"; let a: i64 = 4294967297; return a as i32; }\n
+v03_cast_f64	byte	BYTE	fn main() -> i64 { let s = "a"; let a: i64 = 3; let b = a as f64; return 0; }\n
+v04_cast_i64	byte	BYTE	fn main() -> i64 { let s = "a"; let a: i64 = 3; return a as i64; }\n
+v05_cast_print_u8	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "a"; let a: i64 = 300; print(a as u8); return 0; }\n
+v06_struct_u8_field	byte	BYTE	struct W { v: u8 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+v07_struct_string_field	byte	BYTE	struct W { v: i64, w: String }\nfn main() -> i64 { let s = "a"; return 0; }\n
+v08_unit_struct	reject	TWIN-TC-REJECT	struct E;\nfn main() -> i64 { let s = "a"; return 0; }\n
+v09_generic_struct	reject	TWIN-STRLIT-FORM	struct W<T> { v: T }\nfn main() -> i64 { let s = "a"; return 0; }\n
+v10_arr_field	refuse	TWIN-STRLIT-FORM	struct W { v: [i64; 2] }\nfn main() -> i64 { let s = "a"; return 0; }\n
+v11_pub_field	refuse	TWIN-STRLIT-FORM	struct W { pub v: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+v12_struct_lit_u8	refuse	TWIN-STRLIT-TY	struct W { v: u8 }\nfn main() -> i64 { let s = "a"; let w = W { v: 7 }; return w.v; }\n
+v13_turbofish	reject	TWIN-TC-REJECT	fn f() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return f::<u8>(); }\n
+v14_closure	reject	TWIN-TC-REJECT	fn main() -> i64 { let s = "a"; let f = |x: u8| x; return 0; }\n
+v15_tuple_ret	refuse	TWIN-STRLIT-FORM	fn f() -> (i64, i64) { return (1, 2); }\nfn main() -> i64 { let s = "a"; return 0; }\n
+v16_ret_string_ref	refuse	TWIN-STRLIT-TY	fn f() -> &String { return "a"; }\nfn main() -> i64 { return 0; }\n
+v17_cast_chain	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "a"; let a: i64 = 70000; return (a as u16) as i64; }\n
+v18_cast_neg	byte	BYTE	fn main() -> i64 { let s = "a"; let a: i64 = 0 - 1; return a as u8; }\n
+v19_cast_string	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let a = s as i64; return 0; }\n
+v20_struct_u8_in_main_print	refuse	TWIN-STRLIT-TY	struct W { v: u8 }\nfn f(w: W) -> i64 { return w.v; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+w01_const_str_len	byte	BYTE	const K: String = "a";\nfn main() -> i64 { return string_len(K); }\n
+w02_const_ident_value	byte	BYTE	const K: i64 = f;\nfn f() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+w03_const_hex	refuse	TWIN-STRLIT-TY	const K: i64 = 0x10;\nfn main() -> i64 { let s = "a"; return K; }\n
+w04_const_bool_val	refuse	TWIN-STRLIT-TY	const K: i64 = true;\nfn main() -> i64 { let s = "a"; return K; }\n
+w05_const_str_int	byte	BYTE	const K: String = 5;\nfn main() -> i64 { let s = "a"; return 0; }\n
+w06_const_float_val	reject	TWIN-TC-REJECT	const K: i64 = 1.5;\nfn main() -> i64 { let s = "a"; return 0; }\n
+w07_const_name_is_fn	byte	BYTE	const f: i64 = 1;\nfn f() -> i64 { return 2; }\nfn main() -> i64 { let s = "a"; return f(); }\n
+w08_dup_fn	byte	BYTE	fn f() -> i64 { return 1; }\nfn f() -> i64 { return 2; }\nfn main() -> i64 { let s = "a"; return f(); }\n
+w09_recursion	byte	BYTE	fn f(n: i64) -> i64 { if n < 1 { return 0; } return f(n - 1); }\nfn main() -> i64 { let s = "a"; return f(3); }\n
+w10_main_param	byte	BYTE	fn main(a: i64) -> i64 { let s = "a"; return a; }\n
+w11_two_main	byte	BYTE	fn main() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return 2; }\n
+w12_unit_fn_empty	refuse	TWIN-STRLIT-FORM	fn p() { }\nfn main() -> i64 { let s = "a"; p(); return 0; }\n
+w13_missing_return	refuse	TWIN-STRLIT-FORM	fn f() -> i64 { }\nfn main() -> i64 { let s = "a"; return 0; }\n
+w14_bare_return	refuse	TWIN-STRLIT-FORM	fn f() -> i64 { return; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+w15_fn_named_like_type	byte	BYTE	fn String() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return String(); }\n
+w16_param_named_string	byte	BYTE	fn f(String: i64) -> i64 { return String; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+w17_const_i64_used_in_fn_ret	byte	BYTE	const N: i64 = 7;\nfn f() -> i64 { return N; }\nfn main() -> i64 { let s = "a"; return f(); }\n
+w18_const_shadow_param	byte	BYTE	const N: i64 = 7;\nfn f(N: i64) -> i64 { return N; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+w19_struct_name_dup	emitrej	TWIN-TC-REJECT	struct W { v: i64 }\nstruct W { v: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+w20_const_dup	refuse	TWIN-STRLIT-TY	const N: i64 = 1;\nconst N: i64 = 2;\nfn main() -> i64 { let s = "a"; return N; }\n
+e01_eof_const_eq	reject	TWIN-TC-REJECT	fn main() -> i64 { let s = "a"; return 0; }\nconst K: i64 =
+e02_eof_const_name	reject	TWIN-TC-REJECT	fn main() -> i64 { let s = "a"; return 0; }\nconst K
+e03_eof_use_dot	reject	TWIN-TC-REJECT	fn main() -> i64 { let s = "a"; return 0; }\nuse std.
+e04_eof_use_path	reject	TWIN-TC-REJECT	fn main() -> i64 { let s = "a"; return 0; }\nuse std
+e05_eof_use_kw	reject	TWIN-TC-REJECT	fn main() -> i64 { let s = "a"; return 0; }\nuse
+e06_eof_const_colon	reject	TWIN-TC-REJECT	fn main() -> i64 { let s = "a"; return 0; }\nconst K:
+e07_eof_const_ty	reject	TWIN-TC-REJECT	fn main() -> i64 { let s = "a"; return 0; }\nconst K: i64
+e08_eof_const_val	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "a"; return 0; }\nconst K: i64 = 1
+e09_eof_fn_kw	reject	TWIN-TC-REJECT	fn main() -> i64 { let s = "a"; return 0; }\nfn
+e10_eof_fn_name	reject	TWIN-TC-REJECT	fn main() -> i64 { let s = "a"; return 0; }\nfn g
+e11_eof_fn_ret	reject	TWIN-TC-REJECT	fn main() -> i64 { let s = "a"; return 0; }\nfn g() ->
+e12_eof_struct	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 0; }\nstruct W
+e13_eof_let	reject	TWIN-TC-REJECT	fn main() -> i64 { let s = "a"; let
+e14_only_lit_tok	refuse	TWIN-STRLIT-FORM	"a"
+e15_use_then_lit_eof	refuse	TWIN-STRLIT-ITEM	use std.vec; "a"
+e16_ident_nl_const	reject	TWIN-STRLIT-FORM	const\nK: i64 = 1;\nfn main() -> i64 { let s = "a"; return K; }\n
+q01_struct_noclose	reject	TWIN-TC-REJECT	struct W { v: i64\nfn main() -> i64 { let s = "a"; return 0; }\n
+q02_struct_nocolon	reject	TWIN-STRLIT-FORM	struct W { v i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+q03_struct_notype	reject	TWIN-STRLIT-FORM	struct W { v: }\nfn main() -> i64 { let s = "a"; return 0; }\n
+q04_struct_comma	reject	TWIN-STRLIT-FORM	struct W { , }\nfn main() -> i64 { let s = "a"; return 0; }\n
+q05_struct_dupfield	byte	BYTE	struct W { v: i64, v: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+q06_struct_semi_in	reject	TWIN-STRLIT-FORM	struct W { v: i64 ; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+q07_struct_empty	byte	BYTE	struct W { }\nfn main() -> i64 { let s = "a"; return 0; }\n
+q08_struct_trailing_comma	byte	BYTE	struct W { v: i64, }\nfn main() -> i64 { let s = "a"; return 0; }\n
+q09_struct_nested_brace	reject	TWIN-TC-REJECT	struct W { v: { } }\nfn main() -> i64 { let s = "a"; return 0; }\n
+q10_struct_where	reject	TWIN-STRLIT-FORM	struct W where { v: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+q11_struct_kw_name	refuse	TWIN-STRLIT-FORM	struct fn { v: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+q12_struct_attr_field	reject	TWIN-STRLIT-FORM	struct W { #[x] v: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+k_fncall_struct	refuse	TWIN-STRLIT-FORM	fn struct() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return struct(); }\n
+k_fn_const	byte	BYTE	fn const() -> i64 { let s = "a"; return 1; }\nfn main() -> i64 { return 0; }\n
+k_fn_enum	byte	BYTE	fn enum() -> i64 { let s = "a"; return 1; }\nfn main() -> i64 { return 0; }\n
+k_fn_extern	byte	BYTE	fn extern() -> i64 { let s = "a"; return 1; }\nfn main() -> i64 { return 0; }\n
+k_fn_struct	refuse	TWIN-STRLIT-FORM	fn struct() -> i64 { let s = "a"; return 1; }\nfn main() -> i64 { return 0; }\n
+k_fn_type	byte	BYTE	fn type() -> i64 { let s = "a"; return 1; }\nfn main() -> i64 { return 0; }\n
+k_let_struct	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let struct = 2; return struct; }\n
+k_let_type	byte	BYTE	fn main() -> i64 { let s = "a"; let type = 2; return type; }\n
+k_lit_struct	byte	BYTE	fn main() -> i64 { let s = "struct"; return 0; }\n
+k_param_struct	refuse	TWIN-STRLIT-FORM	fn f(struct: i64) -> i64 { return struct; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+n_fn_bool	emitrej	TWIN-TC-REJECT	fn bool() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return bool(); }\n
+n_fn_f64	emitrej	TWIN-TC-REJECT	fn f64() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return f64(); }\n
+n_fn_i64	emitrej	TWIN-TC-REJECT	fn i64() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return i64(); }\n
+n_fn_print	refuse	TWIN-STRLIT-FORM	fn print() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return print(); }\n
+n_fn_sqrt	emitrej	TWIN-TC-REJECT	fn sqrt() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return sqrt(); }\n
+n_fn_string_len	refuse	TWIN-STRLIT-FORM	fn string_len() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return string_len(); }\n
+n_fn_u8	emitrej	TWIN-TC-REJECT	fn u8() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return u8(); }\n
+n_let_print	byte	BYTE	fn main() -> i64 { let s = "a"; let print = 2; return print; }\n
+n_lit_print	byte	BYTE	fn main() -> i64 { let s = "print"; print("print"); return 0; }\n
+n_param_print	byte	BYTE	fn f(print: i64) -> i64 { return print; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+d01_tail_name_semi	byte	BYTE	fn h(c: i64) -> String { let t: String = "a"; t; }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+d02_tail_name_semi_after_if	byte	BYTE	fn h(c: i64) -> String { if c > 0 { return "a"; } let t = "b"; t; }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+d03_tail_lit_after_if_nosemi	refuse	TWIN-STRLIT-FORM	fn h(c: i64) -> String { if c > 0 { return "a"; } "b" }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+d05_nolit_int_tail_semi	byte	BYTE	fn h(c: i64) -> i64 { if c > 0 { return 1; } 2; }\npub fn main() -> i64 { let s = "a"; return h(1); }\n
+d06_print_then_semi_lit	byte	BYTE	fn h(c: i64) -> String { print("x"); "b"; }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+d07_if_then_semi_lit_no_return_in_if	refuse	TWIN-STRLIT-FORM	fn h(c: i64) -> String { if c > 0 { print("a"); } "b"; }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+d08_lit_semi_first	refuse	TWIN-STRLIT-FORM	fn h(c: i64) -> String { "b"; "c"; }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+d09_i64_name_semi	byte	BYTE	fn h(c: i64) -> i64 { let t = 5; t; }\npub fn main() -> i64 { let s = "a"; return h(1); }\n
+d10_negneg_param	byte	BYTE	fn f(x: i64) -> i64 { return - -x; }\nfn main() -> i64 { let s = "a"; return f(2); }\n
+d11_neg_paren_neg	byte	BYTE	fn main() -> i64 { let s = "a"; let x = -(-1); return x; }\n
+d12_notnot	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let x = !!1; return x; }\n
+d13_neg3	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let x = - - -1; return x; }\n
+d14_sub_neg	byte	BYTE	fn main() -> i64 { let s = "a"; let x = 2 - -1; return x; }\n
+d16_negneg_nolit_param	byte	BYTE	fn f(x: i64) -> i64 { return - -x; }\nfn main() -> i64 { return f(2); }\n
+d17_not_neg	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let x = !-1; return x; }\n
+d18_neg_not	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let x = -!1; return x; }\n
+f01_let_then_tail_lit	byte	BYTE	fn h(c: i64) -> String { let t = c; "b" }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+f02_print_then_tail_lit	byte	BYTE	fn h(c: i64) -> String { print("a"); "b" }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+f03_if_noreturn_then_tail_lit	refuse	TWIN-STRLIT-FORM	fn h(c: i64) -> String { if c > 0 { print("a"); } "b" }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+f04_while_return_then_tail_lit	refuse	TWIN-STRLIT-FORM	fn h(c: i64) -> String { while c > 0 { return "a"; } "b" }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+f05_nolit_ifreturn_tail_int	byte	BYTE	fn h(c: i64) -> i64 { if c > 0 { return 1; } 2 }\npub fn main() -> i64 { let s = "a"; return h(1); }\n
+f06_name_tail_after_ifreturn	byte	BYTE	fn h(c: i64) -> String { let t: String = "b"; if c > 0 { return "a"; } t }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+f07_letname_tail_after_ifreturn	byte	BYTE	fn h(c: i64) -> String { if c > 0 { return "a"; } let t = "b"; t }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+f08_ifreturn_int_in_str_fn_tail_call	byte	BYTE	fn k() -> String { return "z"; }\nfn h(c: i64) -> String { if c > 0 { return "a"; } k() }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+f09_ifreturn_other_tail_lit	refuse	TWIN-STRLIT-FORM	fn h(c: i64) -> String { if c > 0 { return "a"; } "a" }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+f10_ifreturn_tail_lit_i64fn_unitresult	refuse	TWIN-STRLIT-FORM	fn h(c: i64) { if c > 0 { return; } print("b"); }\npub fn main() -> i64 { h(1); return 0; }\n
+f11_lit_tail_only_ret_before	refuse	TWIN-STRLIT-FORM	fn h(c: i64) -> String { return "a"; "b" }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+f12_nested_if_return_tail	refuse	TWIN-STRLIT-FORM	fn h(c: i64) -> String { if c > 0 { if c > 1 { return "a"; } } "b" }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+f13_tail_lit_in_if_else	refuse	TWIN-STRLIT-FORM	fn h(c: i64) -> String { if c > 0 { "a" } else { "b" } }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+f14_if_else_return_tail_lit	refuse	TWIN-STRLIT-FORM	fn h(c: i64) -> String { if c > 0 { return "a"; } else { print("x"); } "b" }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+c01_let_close_lit	reject	TWIN-TC-REJECT	pub fn probe() -> i64 { let s: String = "a"; return 0; let }\n
+c07_negneg_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let x = - -1; return x; }\n
+c08_negneg_nolit	limit	TWIN-UNARY-NOLIT	fn main() -> i64 { let x = - -1; return x; }\n
+c09_strstmt_lit	refuse	TWIN-STRLIT-FORM	fn h(c: i64) -> String { if c > 0 { return "a"; }  "b"; }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+c10_intstmt_nolit	byte	BYTE	fn h(c: i64) -> i64 { if c > 0 { return 1; }  2; }\npub fn main() -> i64 { let s: i64 = h(1); return 0; }\n
+c11_strstmt_notail	byte	BYTE	fn h() -> String { "b"; }\npub fn main() -> i64 { let s: String = h(); return 0; }\n
+g01	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; if x > 0 { print(!(x)); } return x; }\n
+g02	byte	BYTE	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; return (x) + string_len("x y"); }\n
+g03	byte	BYTE	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; print(!(x)); return 0; }\n
+g04	byte	BYTE	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; print(!x); return 0; }\n
+g05	byte	BYTE	fn main() -> i64 { let x: i64 = 3; print(!(x)); return 0; }\n
+g06	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; if x > 0 { print(x); } return (x) + string_len("x y"); }\n
+g07	byte	BYTE	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; return (x) + 1; }\n
+g08	byte	BYTE	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; return x + string_len("x y"); }\n
+g09	byte	BYTE	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; return x << x; }\n
+g10	byte	BYTE	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; return x << 1; }\n
+g11	byte	BYTE	fn f1(x: i64, s: String) -> i64 { print("fn"); x }\nfn main() -> i64 { let s0: String = "lit"; return 1; }\n
+g12	byte	BYTE	fn f1(x: i64, s: String) -> i64 { print("fn"); print("fn"); x }\nfn main() -> i64 { let s0: String = "lit"; return 1; }\n
+g13	byte	BYTE	fn f0() -> String { print((1)); 1; "é" }\nfn main() -> i64 { let s0: String = "lit"; return 1; }\n
+g14	byte	BYTE	fn f0() -> String { 1; "é" }\nfn main() -> i64 { let s0: String = "lit"; return 1; }\n
+g15	byte	BYTE	fn f0() -> String { print(1); "é" }\nfn main() -> i64 { let s0: String = "lit"; return 1; }\n
+g16	refuse	TWIN-STRLIT-FORM	fn f0() -> String { return "z"; }\nfn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; if (x) > 0 { print(x); } f0(); return (x); }\n
+g17	refuse	TWIN-STRLIT-FORM	fn f0() -> String { return "z"; }\nfn main() -> i64 { let x: i64 = 3; if (x) > 0 { print(x); } f0(); return 1; }\n
+g18	byte	BYTE	fn f0(x: i64, s: String) -> i64 { return 0; }\nfn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; f0(string_len("fn"), ""); return 1; }\n
+g19	byte	BYTE	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; return !x / string_len(""); }\n
+g20	byte	BYTE	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; return !x / 2; }\n
+g21	byte	BYTE	fn main() -> i64 { let x: i64 = 3; return !x / 2; }\n
+g22	byte	BYTE	fn main() -> i64 { let x: i64 = 3; return !x; }\n
+h01_if_print_int_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { print(x); } return 1; }\n
+h02_if_print_int_nolit	limit	TWIN-PRINT-NESTED-NOLIT	fn main() -> i64 { let x: i64 = 3; if x > 0 { print(x); } return 1; }\n
+h03_if_print_const_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; if 1 > 0 { print(5); } return 1; }\n
+h04_while_print_lit	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "a"; let mut i: i64 = 0; while i < 2 { print(i); i = i + 1; } return 1; }\n
+h05_if_else_print_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let x: i64 = 3; if x > 0 { print(x); } else { print(0); } return 1; }\n
+h06_if_print_str_lit_inside	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; if x > 0 { print("a"); } return 1; }\n
+h07_if_let_lit_inside	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; if x > 0 { let s = "a"; } return 1; }\n
+h08_if_call_lit	byte	BYTE	fn g(s: String) -> i64 { return 1; }\nfn main() -> i64 { let x: i64 = 3; let t = "a"; if x > 0 { g(t); } return 1; }\n
+h09_if_expr_stmt_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { x + 1; } return 1; }\n
+h10_if_return_lit	byte	BYTE	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { return 2; } return 1; }\n
+h11_if_empty_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { } return 1; }\n
+h12_if_assign_lit	byte	BYTE	fn main() -> i64 { let mut x: i64 = 3; let s = "a"; if x > 0 { x = 4; } return x; }\n
+h13_print_int_top_lit	byte	BYTE	fn main() -> i64 { let x: i64 = 3; let s = "a"; print(x); return 1; }\n
+h14_print_int_in_fn_if	refuse	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { if x > 0 { print(x); } return 1; }\nfn main() -> i64 { let s = "a"; return f(2); }\n
+i01_if_ident_stmt_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { x; } return x; }\n
+i02_if_ident_stmt_nolit	limit	TWIN-NEST-NOLIT	fn main() -> i64 { let x: i64 = 3; if x > 0 { x; } return x; }\n
+i03_if_int_stmt_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { 1; } return x; }\n
+i04_while_ident_stmt_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 0; let s = "a"; while x > 0 { x; } return x; }\n
+i05_top_ident_stmt_lit	byte	BYTE	fn main() -> i64 { let x: i64 = 3; let s = "a"; x; return x; }\n
+i06_if_binop_stmt_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { x + 1; } return x; }\n
+i07_if_two_stmts_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { x; x; } return x; }\n
+i08_if_ident_then_assign_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let mut x: i64 = 3; let s = "a"; if x > 0 { x; x = 1; } return x; }\n
+i09_fn_if_ident_lit	refuse	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { if x > 0 { x; } return x; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+i10_if_paren_ident_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { (x); } return x; }\n
+i11_if_call_stmt_lit	byte	BYTE	fn g() -> i64 { return 1; }\nfn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { g(); } return x; }\n
+i12_ident_tail_in_if_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { x } return x; }\n
+j01_neg_stmt	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { -x; } return x; }\n
+j02_not_stmt	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { !x; } return x; }\n
+j03_cast_stmt	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { x as i64; } return x; }\n
+j04_binop_cmp_stmt	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { x == 1; } return x; }\n
+j05_float_stmt	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { 1.5; } return x; }\n
+j06_ident_while	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let mut x: i64 = 2; let s = "a"; while x > 0 { x; x = x - 1; } return x; }\n
+j07_ident_else	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { x = 1; } else { x; } return x; }\n
+j08_ident_nested_if	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { if x > 1 { x; } } return x; }\n
+j09_ident_first_stmt_top	byte	BYTE	fn main() -> i64 { let x: i64 = 3; let s = "a"; x; x; return x; }\n
+j10_ident_in_if_in_fn_str	refuse	TWIN-STRLIT-FORM	fn f(c: i64) -> i64 { let t: String = "b"; if c > 0 { c; } return c; }\nfn main() -> i64 { return f(1); }\n
+j11_paren_binop_stmt	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { (x + 1); } return x; }\n
+j12_ident_in_if_cond_use	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { let y = x; y; } return x; }\n
+n01_ret_ref_i64	refuse	TWIN-STRLIT-TY	fn h(a: i64) -> &i64 { return a; }\nfn main() -> i64 { let s = "a"; return h(1); }\n
+n02_ret_paren_i64	refuse	TWIN-STRLIT-FORM	fn h() -> (i64) { return 1; }\nfn main() -> i64 { let s = "a"; return h() + 1; }\n
+n03_ret_ptr_i64	reject	TWIN-STRLIT-FORM	fn h() -> *i64 { return 1; }\nfn main() -> i64 { let s = "a"; return h(); }\n
+n04_ret_ref_string	refuse	TWIN-STRLIT-TY	fn h() -> &String { return "b"; }\nfn main() -> i64 { let s: String = h(); return 0; }\n
+n05_ret_mut_i64	reject	TWIN-STRLIT-FORM	fn h() -> mut i64 { return 1; }\nfn main() -> i64 { let s = "a"; return h(); }\n
+n06_ret_tuple_unit	refuse	TWIN-STRLIT-FORM	fn h() -> () { return; }\nfn main() -> i64 { let s = "a"; h(); return 0; }\n
+n07_ret_paren_string	refuse	TWIN-STRLIT-FORM	fn h() -> (String) { return "b"; }\nfn main() -> i64 { let s: String = h(); return 0; }\n
+n08_ret_comma_i64	reject	TWIN-STRLIT-FORM	fn h() -> i64, i64 { return 1; }\nfn main() -> i64 { let s = "a"; return h(); }\n
+n09_ret_string_ret_int	byte	BYTE	fn h() -> String { return 1; }\nfn main() -> i64 { let s: String = h(); return 0; }\n
+n100_user_string_len	refuse	TWIN-STRLIT-FORM	fn string_len(s: String) -> i64 { return 7; }\nfn main() -> i64 { return string_len("ab"); }\n
+n101_user_print	refuse	TWIN-STRLIT-FORM	fn print(x: i64) -> i64 { return x; }\nfn main() -> i64 { let s = "a"; return print(3); }\n
+n102_user_print_lit	refuse	TWIN-STRLIT-FORM	fn print(x: String) -> i64 { return 5; }\nfn main() -> i64 { return print("a"); }\n
+n103_user_print_bytes	refuse	TWIN-STRLIT-FORM	fn print_bytes(x: String) -> i64 { return 5; }\nfn main() -> i64 { return print_bytes("a"); }\n
+n105_fn_named_main_twice	byte	BYTE	fn main() -> i64 { let s = "a"; return 0; }\nfn main() -> i64 { return 1; }\n
+n106_string_len_int	byte	BYTE	fn main() -> i64 { let s = "a"; return string_len(5); }\n
+n107_string_len_two	byte	BYTE	fn main() -> i64 { return string_len("a", "b"); }\n
+n108_print_bytes_int	byte	BYTE	fn main() -> i64 { let s = "a"; print_bytes(5); return 0; }\n
+n109_param_shadow_fn	refuse	TWIN-STRLIT-FORM	fn g() -> i64 { return 1; }\nfn f(g: String) -> i64 { return g(); }\nfn main() -> i64 { return f("a"); }\n
+n10_ret_i64_ret_lit	byte	BYTE	fn h() -> i64 { return "b"; }\nfn main() -> i64 { let s = "a"; return h(); }\n
+n110_let_shadow_fn	refuse	TWIN-STRLIT-FORM	fn g() -> i64 { return 1; }\nfn main() -> i64 { let g: String = "a"; return g(); }\n
+n111_recursion	byte	BYTE	fn f(x: String) -> i64 { return f(x); }\nfn main() -> i64 { return 0; }\nfn k() -> i64 { return f("a"); }\n
+n112_string_len_call_ret	byte	BYTE	fn h() -> String { return "ab"; }\nfn main() -> i64 { return string_len(h()); }\n
+n113_string_len_param	byte	BYTE	fn f(x: String) -> i64 { return string_len(x); }\nfn main() -> i64 { return f("abc"); }\n
+n114_fn_ret_string_used_i64	refuse	TWIN-STRLIT-FORM	fn h() -> String { return "ab"; }\nfn main() -> i64 { return h() + 1; }\n
+n115_fn_ret_string_ret_i64	byte	BYTE	fn h() -> String { return "ab"; }\nfn main() -> i64 { return h(); }\n
+n11_main_ret_lit	byte	BYTE	fn main() -> i64 { return "a"; }\n
+n120_raw_str	reject	TWIN-TC-REJECT	fn main() -> i64 { let s = r"a"; return 0; }\n
+n121_adjacent	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a" "b"; return 0; }\n
+n122_quote_comment	byte	BYTE	fn main() -> i64 { let s = "a"; return 0; } // "x\n
+n123_block_comment_quote	reject	TWIN-STRLIT-FORM	/* " */\nfn main() -> i64 { let s = "a"; return 0; }\n
+n124_lit_slashes	byte	BYTE	fn main() -> i64 { let s = "a//b"; return 0; }\n
+n125_lit_blockc	byte	BYTE	fn main() -> i64 { let s = "/*"; return 0; }\n
+n126_lit_hash	byte	BYTE	fn main() -> i64 { let s = "#[x]"; return 0; }\n
+n127_lit_unterminated	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a; return 0; }\n
+n128_lit_tab	byte	BYTE	fn main() -> i64 { let s = "a\x09b"; return 0; }\n
+n129_lit_nul	byte	BYTE	fn main() -> i64 { let s = "a b"; return 0; }\n
+n12_unit_fn_lit	refuse	TWIN-STRLIT-FORM	fn h() { let s = "b"; }\nfn main() -> i64 { let s = "a"; h(); return 0; }\n
+n130_lit_long	byte	BYTE	fn main() -> i64 { let s = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"; return 0; }\n
+n131_many_lits	byte	BYTE	fn main() -> i64 { let s0 = "v0"; let s1 = "v1"; let s2 = "v2"; let s3 = "v3"; let s4 = "v4"; let s5 = "v5"; let s6 = "v6"; let s7 = "v7"; let s8 = "v8"; let s9 = "v9"; let s10 = "v10"; let s11 = "v11"; let s12 = "v12"; let s13 = "v13"; let s14 = "v14"; let s15 = "v15"; let s16 = "v16"; let s17 = "v17"; let s18 = "v18"; let s19 = "v19"; let s20 = "v20"; let s21 = "v21"; let s22 = "v22"; let s23 = "v23"; let s24 = "v24"; let s25 = "v25"; let s26 = "v26"; let s27 = "v27"; let s28 = "v28"; let s29 = "v29"; let s30 = "v30"; let s31 = "v31"; let s32 = "v32"; let s33 = "v33"; let s34 = "v34"; let s35 = "v35"; let s36 = "v36"; let s37 = "v37"; let s38 = "v38"; let s39 = "v39"; let s40 = "v40"; let s41 = "v41"; let s42 = "v42"; let s43 = "v43"; let s44 = "v44"; let s45 = "v45"; let s46 = "v46"; let s47 = "v47"; let s48 = "v48"; let s49 = "v49"; let s50 = "v50"; let s51 = "v51"; let s52 = "v52"; let s53 = "v53"; let s54 = "v54"; let s55 = "v55"; let s56 = "v56"; let s57 = "v57"; let s58 = "v58"; let s59 = "v59"; let s60 = "v60"; let s61 = "v61"; let s62 = "v62"; let s63 = "v63"; let s64 = "v64"; let s65 = "v65"; let s66 = "v66"; let s67 = "v67"; let s68 = "v68"; let s69 = "v69"; let s70 = "v70"; let s71 = "v71"; let s72 = "v72"; let s73 = "v73"; let s74 = "v74"; let s75 = "v75"; let s76 = "v76"; let s77 = "v77"; let s78 = "v78"; let s79 = "v79"; let s80 = "v80"; let s81 = "v81"; let s82 = "v82"; let s83 = "v83"; let s84 = "v84"; let s85 = "v85"; let s86 = "v86"; let s87 = "v87"; let s88 = "v88"; let s89 = "v89"; let s90 = "v90"; let s91 = "v91"; let s92 = "v92"; let s93 = "v93"; let s94 = "v94"; let s95 = "v95"; let s96 = "v96"; let s97 = "v97"; let s98 = "v98"; let s99 = "v99"; let s100 = "v100"; let s101 = "v101"; let s102 = "v102"; let s103 = "v103"; let s104 = "v104"; let s105 = "v105"; let s106 = "v106"; let s107 = "v107"; let s108 = "v108"; let s109 = "v109"; let s110 = "v110"; let s111 = "v111"; let s112 = "v112"; let s113 = "v113"; let s114 = "v114"; let s115 = "v115"; let s116 = "v116"; let s117 = "v117"; let s118 = "v118"; let s119 = "v119"; let s120 = "v120"; let s121 = "v121"; let s122 = "v122"; let s123 = "v123"; let s124 = "v124"; let s125 = "v125"; let s126 = "v126"; let s127 = "v127"; let s128 = "v128"; let s129 = "v129"; let s130 = "v130"; let s131 = "v131"; let s132 = "v132"; let s133 = "v133"; let s134 = "v134"; let s135 = "v135"; let s136 = "v136"; let s137 = "v137"; let s138 = "v138"; let s139 = "v139"; let s140 = "v140"; let s141 = "v141"; let s142 = "v142"; let s143 = "v143"; let s144 = "v144"; let s145 = "v145"; let s146 = "v146"; let s147 = "v147"; let s148 = "v148"; let s149 = "v149"; let s150 = "v150"; let s151 = "v151"; let s152 = "v152"; let s153 = "v153"; let s154 = "v154"; let s155 = "v155"; let s156 = "v156"; let s157 = "v157"; let s158 = "v158"; let s159 = "v159"; let s160 = "v160"; let s161 = "v161"; let s162 = "v162"; let s163 = "v163"; let s164 = "v164"; let s165 = "v165"; let s166 = "v166"; let s167 = "v167"; let s168 = "v168"; let s169 = "v169"; let s170 = "v170"; let s171 = "v171"; let s172 = "v172"; let s173 = "v173"; let s174 = "v174"; let s175 = "v175"; let s176 = "v176"; let s177 = "v177"; let s178 = "v178"; let s179 = "v179"; let s180 = "v180"; let s181 = "v181"; let s182 = "v182"; let s183 = "v183"; let s184 = "v184"; let s185 = "v185"; let s186 = "v186"; let s187 = "v187"; let s188 = "v188"; let s189 = "v189"; let s190 = "v190"; let s191 = "v191"; let s192 = "v192"; let s193 = "v193"; let s194 = "v194"; let s195 = "v195"; let s196 = "v196"; let s197 = "v197"; let s198 = "v198"; let s199 = "v199"; let s200 = "v200"; let s201 = "v201"; let s202 = "v202"; let s203 = "v203"; let s204 = "v204"; let s205 = "v205"; let s206 = "v206"; let s207 = "v207"; let s208 = "v208"; let s209 = "v209"; let s210 = "v210"; let s211 = "v211"; let s212 = "v212"; let s213 = "v213"; let s214 = "v214"; let s215 = "v215"; let s216 = "v216"; let s217 = "v217"; let s218 = "v218"; let s219 = "v219"; let s220 = "v220"; let s221 = "v221"; let s222 = "v222"; let s223 = "v223"; let s224 = "v224"; let s225 = "v225"; let s226 = "v226"; let s227 = "v227"; let s228 = "v228"; let s229 = "v229"; let s230 = "v230"; let s231 = "v231"; let s232 = "v232"; let s233 = "v233"; let s234 = "v234"; let s235 = "v235"; let s236 = "v236"; let s237 = "v237"; let s238 = "v238"; let s239 = "v239"; let s240 = "v240"; let s241 = "v241"; let s242 = "v242"; let s243 = "v243"; let s244 = "v244"; let s245 = "v245"; let s246 = "v246"; let s247 = "v247"; let s248 = "v248"; let s249 = "v249"; let s250 = "v250"; let s251 = "v251"; let s252 = "v252"; let s253 = "v253"; let s254 = "v254"; let s255 = "v255"; let s256 = "v256"; let s257 = "v257"; let s258 = "v258"; let s259 = "v259"; let s260 = "v260"; let s261 = "v261"; let s262 = "v262"; let s263 = "v263"; let s264 = "v264"; let s265 = "v265"; let s266 = "v266"; let s267 = "v267"; let s268 = "v268"; let s269 = "v269"; let s270 = "v270"; let s271 = "v271"; let s272 = "v272"; let s273 = "v273"; let s274 = "v274"; let s275 = "v275"; let s276 = "v276"; let s277 = "v277"; let s278 = "v278"; let s279 = "v279"; let s280 = "v280"; let s281 = "v281"; let s282 = "v282"; let s283 = "v283"; let s284 = "v284"; let s285 = "v285"; let s286 = "v286"; let s287 = "v287"; let s288 = "v288"; let s289 = "v289"; let s290 = "v290"; let s291 = "v291"; let s292 = "v292"; let s293 = "v293"; let s294 = "v294"; let s295 = "v295"; let s296 = "v296"; let s297 = "v297"; let s298 = "v298"; let s299 = "v299"; return 0; }\n
+n132_lit_method	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { return "ab".len(); }\n
+n133_lit_index	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "ab"; return s[0]; }\n
+n134_lit_if_cond	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { if "a" { return 1; } return 0; }\n
+n135_lit_cast	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a" as i64; return 0; }\n
+n136_lit_paren	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = ("a"); return 0; }\n
+n137_lit_neg	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = -"a"; return 0; }\n
+n138_lit_stmt	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { "a"; return 0; }\n
+n139_lit_ret_tail_unit	byte	BYTE	fn h() { "a" }\nfn main() -> i64 { h(); return 0; }\n
+n13_unit_fn_used_i64	refuse	TWIN-STRLIT-FORM	fn h() { let s = "b"; }\nfn main() -> i64 { let s = "a"; return h() + 1; }\n
+n140_lit_cmp_lt	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "a"; if s < "b" { return 1; } return 0; }\n
+n141_lit_and	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let b = "a" && "b"; return 0; }\n
+n142_lit_utf8	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "Ã©â¬"; print(s); return 0; }\n
+n143_print_lit_var	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "ab"; print(s); return 0; }\n
+n144_print_two_lit_args	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { print("a", "b"); return 0; }\n
+n145_print_nested_call	refuse	TWIN-STRLIT-FORM	fn h() -> String { return "a"; }\nfn main() -> i64 { print(h()); return 0; }\n
+n146_print_string_len	byte	BYTE	fn main() -> i64 { print(string_len("abc")); return 0; }\n
+n147_tail_lit_main	byte	BYTE	fn main() -> i64 { "a" }\n
+n148_tail_string_fn	byte	BYTE	fn h() -> String { let x: i64 = 1; "a" }\nfn main() -> i64 { let s: String = h(); return 0; }\n
+n149_tail_while_lit	refuse	TWIN-STRLIT-FORM	fn h() -> String { let mut x: i64 = 1; while x > 0 { x = x - 1; } "a" }\nfn main() -> i64 { let s: String = h(); return 0; }\n
+n150_impl	reject	TWIN-STRLIT-ITEM	struct P { x: i64 }\nimpl P { }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n151_trait	reject	TWIN-STRLIT-ITEM	trait T { fn f() -> i64; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n152_enum	refuse	TWIN-STRLIT-ITEM	enum E { A }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n153_mod	reject	TWIN-TC-REJECT	mod m { }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n154_static	reject	TWIN-STRLIT-FORM	static K: i64 = 1;\nfn main() -> i64 { let s = "a"; return K; }\n
+n155_let_top	reject	TWIN-TC-REJECT	let K: i64 = 1;\nfn main() -> i64 { let s = "a"; return K; }\n
+n156_fn_no_body	reject	TWIN-STRLIT-FORM	fn f() -> i64;\nfn main() -> i64 { let s = "a"; return 0; }\n
+n157_extern_fn	reject	TWIN-STRLIT-ITEM	extern fn f() -> i64;\nfn main() -> i64 { let s = "a"; return 0; }\n
+n158_unsafe_fn	reject	TWIN-TC-REJECT	unsafe fn f() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return f(); }\n
+n159_async_fn	reject	TWIN-TC-REJECT	async fn f() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n160_pub_crate_fn	reject	TWIN-TC-REJECT	pub(crate) fn f() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return f(); }\n
+n161_fn_generic	refuse	TWIN-STRLIT-TY	fn f<T>() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return f(); }\n
+n162_fn_where	reject	TWIN-STRLIT-FORM	fn f() -> i64 where { return 1; }\nfn main() -> i64 { let s = "a"; return f(); }\n
+n163_doc_comment	byte	BYTE	/// doc\nfn main() -> i64 { let s = "a"; return 0; }\n
+n164_inner_attr	reject	TWIN-STRLIT-FORM	#![allow(x)]\nfn main() -> i64 { let s = "a"; return 0; }\n
+n165_nested_fn	reject	TWIN-TC-REJECT	fn main() -> i64 { let s = "a"; fn g() -> i64 { return 1; } return g(); }\n
+n166_closure	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let f = |x| x; return 0; }\n
+n167_macro	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; println!("x"); return 0; }\n
+n168_struct_then_const	byte	BYTE	struct P { x: i64 }\nconst K: String = "k";\nfn main() -> i64 { let s: String = K; return 0; }\n
+n169_const_then_fn_noblank	byte	BYTE	const K: i64 = 3;fn main() -> i64 { let s = "a"; return K; }\n
+n170_param_default	reject	TWIN-STRLIT-FORM	fn f(x: i64 = 1) -> i64 { return x; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+n171_param_mut	reject	TWIN-STRLIT-FORM	fn f(mut x: i64) -> i64 { return x; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+n172_param_self	reject	TWIN-STRLIT-FORM	fn f(self) -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n173_param_notype	reject	TWIN-STRLIT-FORM	fn f(x) -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+n174_variadic	reject	TWIN-STRLIT-FORM	fn f(x: i64, ...) -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+n175_trailing_comma	refuse	TWIN-STRLIT-FORM	fn f(x: i64,) -> i64 { return x; }\nfn main() -> i64 { let s = "a"; return f(1,); }\n
+n176_let_no_init	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let x: i64; return 0; }\n
+n177_let_pattern	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let (a, b) = (1, 2); let s = "a"; return a; }\n
+n178_ret_bool_fn	refuse	TWIN-STRLIT-TY	fn h() -> bool { return true; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n179_ret_u8_fn_unused	refuse	TWIN-STRLIT-TY	fn h() -> u8 { return 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n20_param_i64_arr	reject	TWIN-STRLIT-FORM	fn f(x: i64[2]) -> i64 { return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n21_param_opt	reject	TWIN-STRLIT-FORM	fn f(x: i64?) -> i64 { return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n22_let_arr	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let a: i64[2] = 1; return 0; }\n
+n23_param_tab_type	byte	BYTE	fn f(x:\x09i64\x09) -> i64 { return x; }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+n24_param_string_lc	refuse	TWIN-STRLIT-TY	fn f(x: string) -> i64 { return 0; }\nfn main() -> i64 { return f("a"); }\n
+n25_param_ref_str	refuse	TWIN-STRLIT-TY	fn f(x: &str) -> i64 { return 0; }\nfn main() -> i64 { return f("a"); }\n
+n26_param_str	refuse	TWIN-STRLIT-TY	fn f(x: str) -> i64 { return 0; }\nfn main() -> i64 { return f("a"); }\n
+n28_let_string_int	byte	BYTE	fn main() -> i64 { let s: String = 5; return 0; }\nfn g() -> i64 { let t = "a"; return 0; }\n
+n29_let_i64_lit	byte	BYTE	fn main() -> i64 { let s: i64 = "a"; return s; }\n
+n30_arg_lit_to_i64	byte	BYTE	fn g(x: i64) -> i64 { return x; }\nfn main() -> i64 { return g("a"); }\n
+n31_arg_int_to_string	byte	BYTE	fn g(x: String) -> i64 { return 0; }\nfn main() -> i64 { let s = "a"; return g(5); }\n
+n32_arity_extra	emitrej	TWIN-TC-REJECT	fn g(x: String) -> i64 { return 0; }\nfn main() -> i64 { return g("a", "b"); }\n
+n33_arity_missing	emitrej	TWIN-TC-REJECT	fn g(x: String, y: String) -> i64 { return 0; }\nfn main() -> i64 { return g("a"); }\n
+n34_return_string_from_i64	byte	BYTE	fn main() -> i64 { let s: String = "a"; return s; }\n
+n35_lit_plus_int	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 1 + 2; }\nfn g() -> i64 { return "a" + 1; }\n
+n36_shadow_lit_int	byte	BYTE	fn main() -> i64 { let s = "a"; let s = 1; return s; }\n
+n37_assign_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let mut s: String = "a"; s = "b"; return 0; }\n
+n38_assign_int_to_string	byte	BYTE	fn main() -> i64 { let mut s: String = "a"; s = 3; return 0; }\n
+n39_mut_untyped	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let mut s = "a"; s = "bb"; return 0; }\n
+n40_struct_ref_field	refuse	TWIN-STRLIT-TY	struct P { x: &i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n41_struct_u8_field	byte	BYTE	struct P { x: u8 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n42_struct_f64_field	byte	BYTE	struct P { x: f64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n43_struct_bool_field	byte	BYTE	struct P { x: bool }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n44_struct_string_field	byte	BYTE	struct P { x: String }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n45_struct_vec_field	refuse	TWIN-STRLIT-TY	struct P { x: Vec<i64> }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n46_struct_empty	byte	BYTE	struct P { }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n47_struct_tuple	reject	TWIN-STRLIT-FORM	struct P(i64);\nfn main() -> i64 { let s = "a"; return 0; }\n
+n48_struct_unit	reject	TWIN-STRLIT-FORM	struct P;\nfn main() -> i64 { let s = "a"; return 0; }\n
+n49_struct_two	byte	BYTE	struct P { x: i64, y: u16 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n50_while_break	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let x: i64 = 3; let s: String = "a"; while x > 0 { break; } return 2; }\n
+n51_while_continue	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let mut x: i64 = 3; let s: String = "a"; while x > 0 { x = x - 1; continue; } return 2; }\n
+n52_loop_break	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let s: String = "a"; loop { break; } return 2; }\n
+n53_while_break_nolitlet	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let x: i64 = 3; print("0"); while x > 0 { break; } return 2; }\n
+n54_if_else_ret	byte	BYTE	fn main() -> i64 { let x: i64 = 3; let s = "a"; if x > 0 { return 1; } else { return 2; } }\n
+n55_while_ret	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; let s = "a"; while x > 0 { return 1; } return 2; }\n
+n56_for_range	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; for i in 0..3 { } return 0; }\n
+n57_while_dec	byte	BYTE	fn main() -> i64 { let mut x: i64 = 3; let s = "a"; while x > 0 { x = x - 1; } return x; }\n
+n60_trailing_pub	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 0; }\npub\n
+n61_pub_pub_fn	reject	TWIN-TC-REJECT	pub pub fn main() -> i64 { let s = "a"; return 0; }\n
+n62_semi_between	refuse	TWIN-STRLIT-ITEM	fn f() -> i64 { return 1; };\n;\nfn main() -> i64 { let s = "a"; return f(); }\n
+n63_leading_semi	reject	TWIN-STRLIT-ITEM	;\nfn main() -> i64 { let s = "a"; return 0; }\n
+n64_pub_semi	reject	TWIN-STRLIT-FORM	pub;\nfn main() -> i64 { let s = "a"; return 0; }\n
+n65_pub_struct	byte	BYTE	pub struct P { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n66_pub_use	refuse	TWIN-STRLIT-ITEM	pub use std.string;\nfn main() -> i64 { let s = "a"; return 0; }\n
+n67_pub_in_body	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; pub; return 0; }\n
+n68_semi_in_body	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a";;; return 0; }\n
+n70_const_neg	refuse	TWIN-STRLIT-TY	const K: i64 = -1;\nfn main() -> i64 { let s = "a"; return K; }\n
+n71_const_string	byte	BYTE	const K: String = "k";\nfn main() -> i64 { let s: String = K; return 0; }\n
+n72_const_i64_lit	refuse	TWIN-STRLIT-TY	const K: i64 = "a";\nfn main() -> i64 { return K; }\n
+n74_const_self	reject	TWIN-TC-REJECT	const K: i64 = K;\nfn main() -> i64 { let s = "a"; return K; }\n
+n75_const_fnname	byte	BYTE	const K: i64 = main;\nfn main() -> i64 { let s = "a"; return 0; }\n
+n76_const_dup	refuse	TWIN-STRLIT-TY	const K: i64 = 1;\nconst K: i64 = 2;\nfn main() -> i64 { let s = "a"; return K; }\n
+n77_const_name_lit	reject	TWIN-STRLIT-TY	const "k": i64 = 1;\nfn main() -> i64 { let s = "a"; return 0; }\n
+n79_const_char	byte	BYTE	const K: String = 'c';\nfn main() -> i64 { let s = "a"; return 0; }\n
+n80_const_name_i64	byte	BYTE	const i64: i64 = 1;\nfn main() -> i64 { let s = "a"; return 0; }\n
+n81_const_unused_string	byte	BYTE	const K: String = "k";\nfn main() -> i64 { return 0; }\n
+n82_const_string_print	byte	BYTE	const K: String = "k";\nfn main() -> i64 { print(K); return 0; }\n
+n83_const_kw_value	reject	TWIN-TC-REJECT	const K: i64 = fn;\nfn main() -> i64 { let s = "a"; return 0; }\n
+n84_const_semi_value	reject	TWIN-STRLIT-TY	const K: i64 = ;;\nfn main() -> i64 { let s = "a"; return 0; }\n
+n85_const_paren	reject	TWIN-STRLIT-TY	const K: i64 = (;\nfn main() -> i64 { let s = "a"; return 0; }\n
+n86_const_used_before	byte	BYTE	fn main() -> i64 { let s = "a"; return K; }\nconst K: i64 = 4;\n
+n87_const_string_return	byte	BYTE	const K: String = "k";\nfn h() -> String { return K; }\nfn main() -> i64 { let s: String = h(); return 0; }\n
+n90_use_unknown	emitrej	TWIN-TC-REJECT	use foo;\nfn main() -> i64 { let s = "a"; return 0; }\n
+n91_use_unknown_dot	emitrej	TWIN-TC-REJECT	use std.nope;\nfn main() -> i64 { let s = "a"; return 0; }\n
+n92_use_dup	byte	BYTE	import std.string;\nimport std.string;\nfn main() -> i64 { let s = "a"; return 0; }\n
+n93_import_string_len	byte	BYTE	import std.string;\nfn main() -> i64 { let s = "ab"; return string_len(s); }\n
+n94_use_math	byte	BYTE	use std.math;\nfn main() -> i64 { let s = "a"; return 0; }\n
+n95_use_in_middle	byte	BYTE	fn f() -> i64 { return 1; }\nuse std.string;\nfn main() -> i64 { let s = "a"; return f(); }\n
+a1_noarrow_i64	reject	TWIN-STRLIT-FORM	fn h() i64 { return 1; }\nfn main() -> i64 { let s = "a"; return h(); }\n
+a2_noarrow_String	reject	TWIN-STRLIT-FORM	fn h() String { return "b"; }\nfn main() -> i64 { let s: String = h(); return 0; }\n
+a3_noarrow_main	reject	TWIN-STRLIT-FORM	fn main() i64 { let s = "a"; return 0; }\n
+a4_colon_ret	reject	TWIN-STRLIT-FORM	fn h(): i64 { return 1; }\nfn main() -> i64 { let s = "a"; return h(); }\n
+a5_eq_ret	reject	TWIN-STRLIT-FORM	fn h() = i64 { return 1; }\nfn main() -> i64 { let s = "a"; return h(); }\n
+a6_arrow2	reject	TWIN-STRLIT-FORM	fn h() -> -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return h(); }\n
+b10	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 0; ]\n
+b11	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let y: i64 = (1 + 2; return y; }\n
+b12	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let y: i64 = 1 + 2); return y; }\n
+b13	reject	TWIN-STRLIT-FORM	fn g(a: String) -> i64 { return 1; }\nfn main() -> i64 { return g("a"; }\n
+b14	reject	TWIN-STRLIT-FORM	fn g(a: String) -> i64 { return 1; }\nfn main() -> i64 { return g(("a"); }\n
+b15	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; if (1 > 0 { return 1; } return 0; }\n
+b16	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; while (1 > 2 { return 1; } return 0; }\n
+b17	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 0; } fn g() -> i64 { return (1; }\n
+b2	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return [0; }\n
+b4	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 0; }\nfn g() -> i64 { return 1;\n
+b5	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return (0)); }\n
+b7	reject	TWIN-STRLIT-FORM	fn g(a: i64 -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+b8	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return g(1; }\nfn g(a: i64) -> i64 { return a; }\n
+c10_tab	byte	BYTE	const\x09K: i64 = 1;\nfn main() -> i64 { let s = "a"; return 0; }\n
+c1_nl_after_colon	reject	TWIN-STRLIT-TY	const K:\ni64 = 1;\nfn main() -> i64 { let s = "a"; return 0; }\n
+c2_nl_after_eq	refuse	TWIN-STRLIT-TY	const K: i64 =\n1;\nfn main() -> i64 { let s = "a"; return 0; }\n
+c3_nl_before_semi	refuse	TWIN-STRLIT-ITEM	const K: i64 = 1\n;\nfn main() -> i64 { let s = "a"; return 0; }\n
+c4_two_spaces	byte	BYTE	const  K: i64 = 1;\nfn main() -> i64 { let s = "a"; return 0; }\n
+c5_true	byte	BYTE	const K: i64 = true;\nfn main() -> i64 { let s = "a"; return 0; }\n
+c6_ident_nofn	emitrej	TWIN-TC-REJECT	const K: i64 = g;\nfn main() -> i64 { let s = "a"; return 0; }\n
+c7_blockcmt	reject	TWIN-STRLIT-TY	const /* c */ K: i64 = 1;\nfn main() -> i64 { let s = "a"; return 0; }\n
+c8_linecmt_after	byte	BYTE	const K: i64 = 1; // c\nfn main() -> i64 { let s = "a"; return 0; }\n
+c9_nl_after_name	reject	TWIN-STRLIT-TY	const K\n: i64 = 1;\nfn main() -> i64 { let s = "a"; return 0; }\n
+d10	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 0;\n
+d11	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = ; return 0; }\n
+d13	reject	TWIN-STRLIT-FORM	fn main() -> { let s = "a"; return 0; }\n
+d14	reject	TWIN-STRLIT-FORM	fn g(x i64) -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+d15	reject	TWIN-STRLIT-FORM	fn g(x: i64 y: i64) -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+d16	reject	TWIN-STRLIT-FORM	fn g(: i64) -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+d17	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return g(1 2); }\nfn g(a: i64, b: i64) -> i64 { return 1; }\n
+d18	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return (0; }\n
+d19	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 0); }\n
+d1	reject	TWIN-STRLIT-FORM	fn () -> i64 { let s = "a"; return 0; }\n
+d20	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 1 + ; }\n
+d21	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return + 1; }\n
+d22	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 0; } }\n
+d23	reject	TWIN-STRLIT-FORM	fn main() -> i64 { { let s = "a"; return 0; }\n
+d24	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let t: String s; return 0; }\n
+d25	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; print("a" ; return 0; }\n
+d26	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; print "a"); return 0; }\n
+d27	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; if 1 > 0 return 1; } return 0; }\n
+d28	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; if 1 > 0 { return 1; return 0; }\n
+d29	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; if { return 1; } return 0; }\n
+d2	reject	TWIN-STRLIT-FORM	fn main) -> i64 { let s = "a"; return 0; }\n
+d30	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; while { return 1; } return 0; }\n
+d31	byte	BYTE	fn g(x: String,) -> i64 { return 1; }\nfn main() -> i64 { return g("a"); }\n
+d32	refuse	TWIN-STRLIT-FORM	fn g(x: String) -> i64 { return 1; }\nfn main() -> i64 { return g("a",); }\n
+d33	reject	TWIN-STRLIT-FORM	fn g(,x: String) -> i64 { return 1; }\nfn main() -> i64 { return g("a"); }\n
+d34	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a";; return 0; }\n
+d35	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 0;; }\n
+d36	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; else { return 1; } return 0; }\n
+d37	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; if 1 > 0 { return 1; } else return 0; }\n
+d3	reject	TWIN-STRLIT-FORM	fn main( -> i64 { let s = "a"; return 0; }\n
+d4	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s "a"; return 0; }\n
+d6	byte	BYTE	fn main() -> i64 { let s = "a" return 0; }\n
+d7	byte	BYTE	fn main() -> i64 { let s = "a"; return 0 }\n
+d8	byte	BYTE	fn main() -> i64 { let s = "a"; 0; }\n
+d9	reject	TWIN-STRLIT-FORM	fn main() -> i64 let s = "a"; return 0; }\n
+e10	byte	BYTE	fn g(a: i64,\nb: i64) -> i64 { return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+e11	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s =\n"a"; return 0; }\n
+e12	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s\n= "a"; return 0; }\n
+e13	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s: String\n= "a"; return 0; }\n
+e14	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s:\nString = "a"; return 0; }\n
+e15	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; print\n("a"); return 0; }\n
+e16	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; while 1 > 2\n{ return 1; } return 0; }\n
+e17	refuse	TWIN-STRLIT-FORM	pub\nfn main() -> i64 { let s = "a"; return 0; }\n
+e18	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let mut y: i64 = 0; y\n= 1; return y; }\n
+e19	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let mut y: i64 = 0; y =\n1; return y; }\n
+e1	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let y: i64 = 1\n- 1; return y; }\n
+e20	refuse	TWIN-STRLIT-FORM	struct W\n{ v: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+e21	reject	TWIN-STRLIT-FORM	struct W { v\n: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+e22	reject	TWIN-STRLIT-FORM	struct W { v:\ni64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+e23	reject	TWIN-STRLIT-TY	const K: i64\n= 1;\nfn main() -> i64 { let s = "a"; return 0; }\n
+e24	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 1 +\n2; }\n
+e25	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 1\n+ 2; }\n
+e26	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return (1\n+ 2); }\n
+e27	reject	TWIN-STRLIT-ITEM	import\nstd.string;\nfn main() -> i64 { let s = "a"; return 0; }\n
+e28	reject	TWIN-STRLIT-ITEM	use std.\nvec;\nfn main() -> i64 { let s = "a"; return 0; }\n
+e29	refuse	TWIN-STRLIT-ITEM	fn main() -> i64 { let s = "a"; let y: i64 = 1 // c\n; return y; }\n
+e2	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let y: i64 = 1 -\n1; return y; }\n
+e30	byte	BYTE	fn main() -> i64 { let s = "a"; // c\n return 0; }\n
+e31	byte	BYTE	fn main() -> i64 { // c\n let s = "a"; return 0; }\n
+e32	byte	BYTE	fn main() -> i64 {\r\n let s = "a";\r\n return 0;\r\n}\r\n
+e33	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return\r\n0; }\n
+e34	refuse	TWIN-STRLIT-FORM	fn g(a: i64) -> i64 { return a; }\nfn main() -> i64 { let s = "a"; return g(1,\n); }\n
+e35	refuse	TWIN-STRLIT-FORM	fn g(a: i64, b: i64) -> i64 { return a; }\nfn main() -> i64 { let s = "a"; return g(1\n, 2); }\n
+e36	refuse	TWIN-STRLIT-ITEM	fn main() -> i64 { let s = "a"; let y: i64 = 1\n; return y; }\n
+e37	refuse	TWIN-STRLIT-ITEM	fn main() -> i64 { let s = "a"; return 0\n; }\n
+e38	byte	BYTE	fn main() -> i64 { let s = "a"; return 0;\n}\n
+e39	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 0\n}\n
+e3	reject	TWIN-TC-REJECT	fn g(a: i64) -> i64 { return a; }\nfn main() -> i64 { let s = "a"; return g\n(1); }\n
+e40	refuse	TWIN-STRLIT-FORM	fn main(\n) -> i64 { let s = "a"; return 0; }\n
+e41	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let y: i64 = 1\n* 2; return y; }\n
+e42	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let y: i64 = (1)\n(2); return y; }\n
+e4	refuse	TWIN-STRLIT-FORM	fn g(a: i64) -> i64 { return a; }\nfn main() -> i64 { let s = "a"; return g(\n1); }\n
+e5	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; if 1 > 0\n{ return 1; } return 0; }\n
+e6	byte	BYTE	fn main() -> i64 { let s = "a"; if 1 > 0 { return 1; }\nelse { return 0; } }\n
+e7	refuse	TWIN-STRLIT-FORM	fn main() -> i64\n{ let s = "a"; return 0; }\n
+e8	refuse	TWIN-STRLIT-FORM	fn main()\n-> i64 { let s = "a"; return 0; }\n
+e9	refuse	TWIN-STRLIT-FORM	fn main() ->\ni64 { let s = "a"; return 0; }\n
+k1_continue_lit	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let mut x: i64 = 3; print("0"); while x > 0 { x = x - 1; continue; } return 2; }\n
+k2_break_nolit	byte	BYTE	fn main() -> i64 { let x: i64 = 3; while x > 0 { break; } return 2; }\n
+k3_continue_nolit	byte	BYTE	fn main() -> i64 { let mut x: i64 = 3; while x > 0 { x = x - 1; continue; } return 2; }\n
+k4_break_in_if_lit	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let mut x: i64 = 3; let s = "a"; while x > 0 { if x > 1 { break; } x = x - 1; } return 2; }\n
+k5_continue_let_lit	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let mut x: i64 = 3; let s = "a"; while x > 0 { x = x - 1; continue; } return 2; }\n
+k6_break_let_lit	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let x: i64 = 3; let s = "a"; while x > 0 { break; } return 2; }\n
+l10_const_eof	reject	TWIN-STRLIT-TY	fn main() -> i64 { let s = "a"; return 0; }\nconst
+l13_struct_brace_eof	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 0; }\nstruct W {
+l14_eof	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let x: i64 =
+l15_eof	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let x: [
+l16_eof	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let mut x
+l17_eof	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; x =
+l18_eof	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 1 +
+l19_eof	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; if x {
+l1_eof	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let x
+l20_eof	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; while x > 0 {
+l21_nolit_let_eof	reject	TWIN-PARSE-NOLIT	fn main() -> i64 { let
+l22_nolit_letx_eof	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let x
+l23_nolit_return_eof	reject	TWIN-PARSE-NOLIT	fn main() -> i64 { return
+l2_eof	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let x =
+l3_eof	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let x: i64
+l4_eof	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return
+l5_eof	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; if
+l6_eof	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; while
+l7_eof	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; g(
+l8_fn_eof	reject	TWIN-STRLIT-FORM	fn main(
+l9_eof	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let mut
+n1_struct_nl	reject	TWIN-STRLIT-FORM	struct\nW { v: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n2_fn_nl	refuse	TWIN-STRLIT-FORM	fn\nmain() -> i64 { let s = "a"; return 0; }\n
+n3_let_nl	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let\ns = "a"; return 0; }\n
+n4_return_nl	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return\n0; }\n
+n5_struct_field_nl	refuse	TWIN-STRLIT-FORM	struct W {\n v: i64,\n w: i64\n}\nfn main() -> i64 { let s = "a"; return 0; }\n
+n6_use_nl	reject	TWIN-STRLIT-ITEM	use\nstd.vec;\nfn main() -> i64 { let s = "a"; return 0; }\n
+s10_i32	byte	BYTE	struct W { v: i32 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+s1_f64	byte	BYTE	struct W { v: f64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+s2_bool	byte	BYTE	struct W { v: bool }\nfn main() -> i64 { let s = "a"; return 0; }\n
+s3_unknown	byte	BYTE	struct W { v: Q }\nfn main() -> i64 { let s = "a"; return 0; }\n
+s4_nocomma	reject	TWIN-STRLIT-FORM	struct W { v: i64 w: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+s5_2comma	reject	TWIN-STRLIT-FORM	struct W { v: i64,, }\nfn main() -> i64 { let s = "a"; return 0; }\n
+s6_structty	byte	BYTE	struct Q { x: i64 }\nstruct W { v: Q }\nfn main() -> i64 { let s = "a"; return 0; }\n
+s7_semi_after	refuse	TWIN-STRLIT-FORM	struct W { v: i64 };\nfn main() -> i64 { let s = "a"; return 0; }\n
+s8_tuple	reject	TWIN-STRLIT-FORM	struct W(i64);\nfn main() -> i64 { let s = "a"; return 0; }\n
+s9_unit	reject	TWIN-STRLIT-FORM	struct W;\nfn main() -> i64 { let s = "a"; return 0; }\n
+w11_strlen_stmt_break	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let x: i64 = 3; let s = "a"; string_len(s); while x > 0 { break; } return 2; }\n
+w12_let_strlen_break	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let x: i64 = 3; let n: i64 = string_len("ab"); while x > 0 { break; } return 2; }\n
+w13_callstmt_break	refuse	TWIN-STRLIT-BREAK	fn g(a: String) -> i64 { return 1; }\nfn main() -> i64 { let x: i64 = 3; g("a"); while x > 0 { break; } return 2; }\n
+w14_letcall_break	refuse	TWIN-STRLIT-BREAK	fn g(a: String) -> i64 { return 1; }\nfn main() -> i64 { let x: i64 = 3; let y: i64 = g("a"); while x > 0 { break; } return 2; }\n
+w15_callstmt_break_nolit	byte	BYTE	fn g(a: i64) -> i64 { return 1; }\nfn main() -> i64 { let x: i64 = 3; g(1); while x > 0 { break; } return 2; }\n
+w16_print_empty_while	byte	BYTE	fn main() -> i64 { let x: i64 = 3; print("0"); while x > 0 { } return 2; }\n
+w17_print_while_assign_break	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let mut x: i64 = 3; print("0"); while x > 0 { x = x - 1; break; } return 2; }\n
+w1_print_while_nobreak	byte	BYTE	fn main() -> i64 { let mut x: i64 = 3; print("0"); while x > 0 { x = x - 1; } return 2; }\n
+w2_break_then_print	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let x: i64 = 3; while x > 0 { break; } print("0"); return 2; }\n
+w3_print_if	byte	BYTE	fn main() -> i64 { let x: i64 = 3; print("0"); if x > 0 { return 1; } return 2; }\n
+w4_print_while_return	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let x: i64 = 3; print("0"); while x > 0 { return 1; } return 2; }\n
+w5_print_other_fn	refuse	TWIN-STRLIT-BREAK	fn p() -> i64 { print("0"); return 0; }\nfn main() -> i64 { let x: i64 = 3; while x > 0 { break; } return p(); }\n
+w6_printint_break_nolit	byte	BYTE	fn main() -> i64 { let x: i64 = 3; print(x); while x > 0 { break; } return 2; }\n
+w7_printint_break_lit	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let x: i64 = 3; let s = "a"; print(x); while x > 0 { break; } return 2; }\n
+w9_print_while_if_break	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let x: i64 = 3; print("0"); while x > 0 { if x > 1 { break; } } return 2; }\n
+l01	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; while x > 0 { break; } return 2; }\n
+l02	byte	BYTE	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; print(!x); return 2; }\n
+l03	byte	BYTE	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; string_len("x y"); return 2; }\n
+l04	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; print("0"); while x > 0 { break; } print(!x); string_len("x y"); string_len("hello"); return 2; }\n
+l05	byte	BYTE	fn f1(x: String) -> String { print(1); let t1 = "struct"; "é" }\nfn main() -> i64 { let s0: String = "lit"; return 2; }\n
+l06	byte	BYTE	fn f0() -> String { string_len(""); return "z"; }\nfn main() -> i64 { let s0: String = "lit"; return 2; }\n
+l07	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; let v1: i64 = 1; while 7 > 0 { v1 = (v1); break; } return x; }\n
+l08	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; let v1: i64 = 1; while 7 > 0 { v1 = v1; break; } return x; }\n
+l09	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; while 7 > 0 { break; } return x; }\n
+l10	byte	BYTE	fn f2() -> i64 {  1 }\nfn main() -> i64 { let s0: String = "lit"; return 2; }\n
+l11	byte	BYTE	fn f0(x: String) -> i64 { 1; let t1 = "x y"; return 0; }\nfn main() -> i64 { let s0: String = "lit"; return 2; }\n
+l12	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; print("0"); while x > 0 { break; } return 2; }\n
+l13	refuse	TWIN-STRLIT-BREAK	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; while x > 0 { break; } print(!x); return 2; }\n
+l14	byte	BYTE	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; print("0"); print(!x); return 2; }\n
+l15	byte	BYTE	fn main() -> i64 { let x: i64 = 3; let s0: String = "lit"; string_len("x y"); string_len("hello"); return 2; }\n
+c02_let_close_nolit	reject	TWIN-PARSE-NOLIT	pub fn probe() -> i64 { let a: i64 = 1; return 0; let }\n
+c03_ret0let_lit	reject	TWIN-STRLIT-FORM	pub fn probe() -> i64 { let s: String = "é€"; return 0let }\n
+c04_ret0let_nolit	reject	TWIN-PARSE-NOLIT	pub fn probe() -> i64 { return 0let }\n
+c05_lt_type_lit	reject	TWIN-STRLIT-TY	fn string_concat(a: String, b: String< -> String { return a; }\nfn main() -> i64 { let s = string_concat("a", "b"); return 0; }\n
+c06_lt_type_nolit	emitrej	TWIN-PARSE-NOLIT	fn f(a: i64, b: i64< -> i64 { return a; }\nfn main() -> i64 { return f(1, 2); }\n
+cap_bal_63	byte	BYTE	fn main() -> i64 { let s = "a"; return %R<(>*63%0%R<)>*63%; }\n
+cap_bal_64	refuse	TWIN-STR-CAPS	fn main() -> i64 { let s = "a"; return %R<(>*64%0%R<)>*64%; }\n
+cap_names_1024	byte	BYTE	pub fn probe() -> i64 { %R<let s{i}: String = "a"; >*1024%return 0; }\n
+cap_names_1025	refuse	TWIN-STR-CAPS	pub fn probe() -> i64 { %R<let s{i}: String = "a"; >*1025%return 0; }\n
+cap_lits_4096	byte	BYTE	pub fn probe() -> i64 { %R<print("a"); >*4096%return 0; }\n
+r8_let_mut_typed_ok	byte	BYTE	fn main() -> i64 { let s = "a"; let mut x: i64 = 3; x = x + 1; return x; }\n
+r8_let_mut_untyped_ok	byte	BYTE	fn main() -> i64 { let s = "a"; let mut x = 3; x = x + 1; return x; }\n
+r8_let_noeq_int	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let x: i64  5; return x; }\n
+r8_let_noeq_mut_typed	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let mut x: i64 3; let s = "a"; return x; }\n
+r8_let_noeq_typed_call	reject	TWIN-STRLIT-FORM	fn h(c: i64) -> String { if c > 0 { return "a"; } return "b"; }\npub fn main() -> i64 { let s: String  h(1); return 0; }\n
+r8_let_noeq_untyped_call	reject	TWIN-STRLIT-FORM	fn h() -> String { return "a"; }\nfn main() -> i64 { let s h(); return 0; }\n
+r8_let_noeq_untyped_lit	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s "a"; return 0; }\n
+r8_st_comma_only	reject	TWIN-STRLIT-FORM	struct P { , }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r8_st_double_comma	reject	TWIN-STRLIT-FORM	struct P { x: i64,, y: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r8_st_junk_after	refuse	TWIN-STRLIT-FORM	struct P { x: i64 } 5\nfn main() -> i64 { let s = "a"; return 0; }\n
+r8_st_lead_comma	reject	TWIN-STRLIT-FORM	struct P { , x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r8_st_name_int	reject	TWIN-STRLIT-FORM	struct 5 { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r8_st_nobrace_open	reject	TWIN-STRLIT-FORM	struct P x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r8_st_nocomma	reject	TWIN-STRLIT-FORM	struct P { x: i64 y: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r8_st_ok_empty	byte	BYTE	struct P { }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r8_st_ok_identty	byte	BYTE	struct Q { a: i64 }\nstruct P { q: Q }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r8_st_ok_one	byte	BYTE	struct P { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r8_st_ok_trailing	byte	BYTE	struct P { x: i64, y: String, }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r8_st_ok_two	byte	BYTE	struct P { x: i64, y: String }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r8_st_paren_open	reject	TWIN-STRLIT-FORM	struct P ( x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r8_st_pub	byte	BYTE	pub struct P { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r8_st_semi_after	refuse	TWIN-STRLIT-FORM	struct P { x: i64 };\nfn main() -> i64 { let s = "a"; return 0; }\n
+r8_st_ty_int	reject	TWIN-STRLIT-FORM	struct P { x: 5 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r8_st_ty_str	reject	TWIN-STRLIT-FORM	struct P { x: "a" }\nfn main() -> i64 { let s = "a"; return 0; }\n
+m01_const_int_name	reject	TWIN-STRLIT-FORM	const 5: i64 = 1;\nfn main() -> i64 { let s = "a"; return 0; }\n
+m02_const_str_name	reject	TWIN-STRLIT-FORM	const "k": i64 = 1;\nfn main() -> i64 { let s = "a"; return 0; }\n
+m03_const_paren_name	reject	TWIN-STRLIT-FORM	const (: i64 = 1;\nfn main() -> i64 { let s = "a"; return 0; }\n
+r8_sw_assign_ok	byte	BYTE	fn main() -> i64 { let s = "a"; let mut x: i64 = 1; x = 2; return x; }\n
+r8_sw_noeq_prev	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let x: i64 = 1; x + 1 = 3; return 0; }\n
+r8_sw_p06_print_lit_int_ins14_eq	reject	TWIN-STRLIT-FORM	pub fn probe() -> i64 { print("a"); print = (5); return 0; }\n
+r8_sw_p70_print_call_ins27_eq	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; print = (f()); return 0; }\n
+r8_sw_p72_let_call_print_ins38_eq	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; let n: i64 = f() + 1; print = (n); return 0; }\n
+r8_sw_p77_print_len_ins16_eq	reject	TWIN-STRLIT-FORM	pub fn probe() -> i64 { let s: String = "a"; print = (string_len(s)); return 0; }\n
+r8_sw_p84_neg_call_ins28_eq	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; return 0 =  - f(); }\n
+r8_sw_p90_print_two_stmts_ins25_eq	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { print("a"); print = (f()); return 0; }\n
+r8_sw_p91_untyped_len_ins24_eq	reject	TWIN-STRLIT-FORM	pub fn probe() -> i64 { let s: String = "a"; let n = string_len(s); print = (n); return 0; }\n
+r8_sw_print_semi	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; print; return 0; }\n
+r8_sw_q18_mixprint_ins14_eq	reject	TWIN-STRLIT-FORM	pub fn main() -> i64 { print("a"); print = (5); print("b"); return 0; }\n
+r8_eq_as	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; let mut n: i64 = 0; n as  = f(); return n; }\n
+r8_eq_const	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; let mut n: i64 = 0; n const  = f(); return n; }\n
+r8_eq_dot	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; let mut n: i64 = 0; n.x = 3; return n; }\n
+r8_eq_eqeq_ok	byte	BYTE	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; let mut n: i64 = 0; if n == 1 { n = 1; } return n; }\n
+r8_eq_idx	refuse	TWIN-STRLIT-FORM	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; let mut n: i64 = 0; n[0] = 3; return n; }\n
+r8_eq_neg_assign	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; let mut n: i64 = 0; -  n = f(); return n; }\n
+r8_eq_not_assign	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; let mut n: i64 = 0; !  n = f(); return n; }\n
+r8_eq_ok_assign_in_if	byte	BYTE	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; let mut n: i64 = 0; if n == 0 { n = 2; } return n; }\n
+r8_eq_ok_assign	byte	BYTE	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; let mut n: i64 = 0; n = f(); return n; }\n
+r8_eq_semi_lhs	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; let mut n: i64 = 0; ; = 3; return n; }\n
+r8_pb_as_stmt	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; let mut n: i64 = 0; as = f(); return n; }\n
+r8_pb_const_stmt	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; let mut n: i64 = 0; const = f(); return n; }\n
+r8_pb_let_print_ok	byte	BYTE	fn main() -> i64 { let s = "a"; let print = 2; return print; }\n
+r8_pb_p83_fn_if_sub12_eq	reject	TWIN-STRLIT-FORM	fn f(c: i64) -> i64 { if c = 0 { return 1; } return 0; }\npub fn probe() -> i64 { let s: String = "a"; return f(1) + f(2); }\n
+r8_pb_p86_assign_call_sub34_const	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; let mut n: i64 = 0; const = f(); return n; }\n
+r8_pb_pub_struct_ok	byte	BYTE	pub struct P { x: i64 }\npub fn probe() -> i64 { let s: String = "a"; return 0; }\n
+r8_pb_pzero1_lit_eq_fnname_sub12_amp	reject	TWIN-STRLIT-FORM	fn foo() -> i64 { return 0; }\npub & probe() -> i64 { let s: String = "foo"; return foo(); }\n
+r8_pb_pzero1_lit_eq_fnname_sub12_as	reject	TWIN-STRLIT-FORM	fn foo() -> i64 { return 0; }\npub as probe() -> i64 { let s: String = "foo"; return foo(); }\n
+r8_pb_pzero1_lit_eq_fnname_sub12_comma	reject	TWIN-STRLIT-FORM	fn foo() -> i64 { return 0; }\npub , probe() -> i64 { let s: String = "foo"; return foo(); }\n
+r8_pb_pzero1_lit_eq_fnname_sub12_const	reject	TWIN-STRLIT-FORM	fn foo() -> i64 { return 0; }\npub const probe() -> i64 { let s: String = "foo"; return foo(); }\n
+r8_pb_pzero1_lit_eq_fnname_sub12_dot	reject	TWIN-STRLIT-FORM	fn foo() -> i64 { return 0; }\npub . probe() -> i64 { let s: String = "foo"; return foo(); }\n
+r8_pb_pzero1_lit_eq_fnname_sub12_eqeq	reject	TWIN-STRLIT-FORM	fn foo() -> i64 { return 0; }\npub == probe() -> i64 { let s: String = "foo"; return foo(); }\n
+r8_pb_pzero1_lit_eq_fnname_sub12_lt	reject	TWIN-STRLIT-FORM	fn foo() -> i64 { return 0; }\npub < probe() -> i64 { let s: String = "foo"; return foo(); }\n
+r8_pb_pzero1_lit_eq_fnname_sub12__	reject	TWIN-STRLIT-FORM	fn foo() -> i64 { return 0; }\npub : probe() -> i64 { let s: String = "foo"; return foo(); }\n
+r8_pb_pzero1_lit_eq_fnname_sub12_minus	reject	TWIN-STRLIT-FORM	fn foo() -> i64 { return 0; }\npub - probe() -> i64 { let s: String = "foo"; return foo(); }\n
+r8_pb_pzero1_lit_eq_fnname_sub12_not	reject	TWIN-STRLIT-FORM	fn foo() -> i64 { return 0; }\npub ! probe() -> i64 { let s: String = "foo"; return foo(); }\n
+r8_pb_pzero1_lit_eq_fnname_sub12_plus	reject	TWIN-STRLIT-FORM	fn foo() -> i64 { return 0; }\npub + probe() -> i64 { let s: String = "foo"; return foo(); }\n
+r8_pb_pzero1_lit_eq_fnname_sub12_return	reject	TWIN-STRLIT-FORM	fn foo() -> i64 { return 0; }\npub return probe() -> i64 { let s: String = "foo"; return foo(); }\n
+r8_pb_pzero1_lit_eq_fnname_sub12_semi	reject	TWIN-STRLIT-FORM	fn foo() -> i64 { return 0; }\npub ; probe() -> i64 { let s: String = "foo"; return foo(); }\n
+r8_pb_pzero1_lit_eq_fnname_sub12_x	reject	TWIN-STRLIT-FORM	fn foo() -> i64 { return 0; }\npub x probe() -> i64 { let s: String = "foo"; return foo(); }\n
+r8_pb_pzero1_lit_eq_fnname_sub12_zero	reject	TWIN-STRLIT-FORM	fn foo() -> i64 { return 0; }\npub 0 probe() -> i64 { let s: String = "foo"; return foo(); }\n
+r8_pb_q43_struct_only_decl_lit_sub5_const	reject	TWIN-STRLIT-FORM	struct P { x: const }\npub fn main() -> i64 { let s: String = "s"; return 0; }\n
+r8_pb_q43_struct_only_decl_lit_sub5_return	reject	TWIN-STRLIT-FORM	struct P { x: return }\npub fn main() -> i64 { let s: String = "s"; return 0; }\n
+r8_pb_q43_struct_only_decl_lit_sub8_amp	reject	TWIN-STRLIT-FORM	struct P { x: i64 }\npub & main() -> i64 { let s: String = "s"; return 0; }\n
+r8_pb_q43_struct_only_decl_lit_sub8_as	reject	TWIN-STRLIT-FORM	struct P { x: i64 }\npub as main() -> i64 { let s: String = "s"; return 0; }\n
+r8_pb_q43_struct_only_decl_lit_sub8_comma	reject	TWIN-STRLIT-FORM	struct P { x: i64 }\npub , main() -> i64 { let s: String = "s"; return 0; }\n
+r8_pb_q43_struct_only_decl_lit_sub8_const	reject	TWIN-STRLIT-FORM	struct P { x: i64 }\npub const main() -> i64 { let s: String = "s"; return 0; }\n
+r8_pb_q43_struct_only_decl_lit_sub8_dot	reject	TWIN-STRLIT-FORM	struct P { x: i64 }\npub . main() -> i64 { let s: String = "s"; return 0; }\n
+r8_pb_q43_struct_only_decl_lit_sub8_eqeq	reject	TWIN-STRLIT-FORM	struct P { x: i64 }\npub == main() -> i64 { let s: String = "s"; return 0; }\n
+r8_pb_q43_struct_only_decl_lit_sub8_lt	reject	TWIN-STRLIT-FORM	struct P { x: i64 }\npub < main() -> i64 { let s: String = "s"; return 0; }\n
+r8_pb_q43_struct_only_decl_lit_sub8__	reject	TWIN-STRLIT-FORM	struct P { x: i64 }\npub : main() -> i64 { let s: String = "s"; return 0; }\n
+r8_pb_q43_struct_only_decl_lit_sub8_minus	reject	TWIN-STRLIT-FORM	struct P { x: i64 }\npub - main() -> i64 { let s: String = "s"; return 0; }\n
+r8_pb_q43_struct_only_decl_lit_sub8_not	reject	TWIN-STRLIT-FORM	struct P { x: i64 }\npub ! main() -> i64 { let s: String = "s"; return 0; }\n
+r8_pb_q43_struct_only_decl_lit_sub8_plus	reject	TWIN-STRLIT-FORM	struct P { x: i64 }\npub + main() -> i64 { let s: String = "s"; return 0; }\n
+r8_pb_q43_struct_only_decl_lit_sub8_return	reject	TWIN-STRLIT-FORM	struct P { x: i64 }\npub return main() -> i64 { let s: String = "s"; return 0; }\n
+r8_pb_q43_struct_only_decl_lit_sub8_semi	reject	TWIN-STRLIT-FORM	struct P { x: i64 }\npub ; main() -> i64 { let s: String = "s"; return 0; }\n
+r8_pb_q43_struct_only_decl_lit_sub8_x	reject	TWIN-STRLIT-FORM	struct P { x: i64 }\npub x main() -> i64 { let s: String = "s"; return 0; }\n
+r8_pb_q43_struct_only_decl_lit_sub8_zero	reject	TWIN-STRLIT-FORM	struct P { x: i64 }\npub 0 main() -> i64 { let s: String = "s"; return 0; }\n
+r8_dot_int	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1; }\nfn k(a: i64) -> i64 { return a . 1; }\npub fn probe() -> i64 { let s: String = "a"; return k(f()); }\n
+r9_df_meq_503	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let a: i64 = 0; 5 = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_meq_504	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1;5 = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_meq_505	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let a: i64 = 0; 5 = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_meq_587	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let a: i64 = 0; true = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_meq_588	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1;true = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_meq_589	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let a: i64 = 0; true = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_meq_593	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let a: i64 = 0; 1.5 = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_meq_594	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1;1.5 = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_meq_595	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let a: i64 = 0; 1.5 = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_meq_a506	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { 5 = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_meq_a590	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { true = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_meq_a596	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { 1.5 = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_meq_b507	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1; 5 = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_meq_b591	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1; true = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_meq_b597	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1; 1.5 = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_meq_c508	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { if x == 0 { return 1; } 5 = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_meq_c592	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { if x == 0 { return 1; } true = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_meq_c598	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { if x == 0 { return 1; } 1.5 = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_as	refuse	TWIN-STRLIT-FORM	struct as { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_break	refuse	TWIN-STRLIT-FORM	struct break { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_const	refuse	TWIN-STRLIT-FORM	struct const { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_continue	refuse	TWIN-STRLIT-FORM	struct continue { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_enum	refuse	TWIN-STRLIT-FORM	struct enum { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_export	refuse	TWIN-STRLIT-FORM	struct export { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_extern	refuse	TWIN-STRLIT-FORM	struct extern { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_for	refuse	TWIN-STRLIT-FORM	struct for { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_impl	refuse	TWIN-STRLIT-FORM	struct impl { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_invariant	refuse	TWIN-STRLIT-FORM	struct invariant { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_loop	refuse	TWIN-STRLIT-FORM	struct loop { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_match	refuse	TWIN-STRLIT-FORM	struct match { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_module	refuse	TWIN-STRLIT-FORM	struct module { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_print	refuse	TWIN-STRLIT-FORM	struct print { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_region	refuse	TWIN-STRLIT-FORM	struct region { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_return	refuse	TWIN-STRLIT-FORM	struct return { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_trait	refuse	TWIN-STRLIT-FORM	struct trait { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_type	refuse	TWIN-STRLIT-FORM	struct type { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_df_ms6_name_while	refuse	TWIN-STRLIT-FORM	struct while { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_dup_ctl_distinct	byte	BYTE	fn f(x: i64, y: i64) -> i64 { return x + y; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_dup_ctl_let_shadow_param	byte	BYTE	fn f(x: i64) -> i64 { let x: i64 = 5; return x; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_dup_d15	refuse	TWIN-STRLIT-FORM	fn f(x: i64, x: i64, x: i64) -> i64 { return x; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_dup_d1	refuse	TWIN-STRLIT-FORM	fn f(x: i64, x: i64) -> i64 { return x; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_dup_d3	refuse	TWIN-STRLIT-FORM	fn f(a: i64, b: i64, a: i64) -> i64 { return a + b; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_dup_d5	refuse	TWIN-STRLIT-FORM	fn f(a: String, a: i64) -> i64 { return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_mr1_a	refuse	TWIN-STRLIT-FORM	fn h() -> Xi64 { return 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_mr1_c	refuse	TWIN-STRLIT-FORM	fn h() -> u8i64 { return 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_assign2_false	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1; false = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_assign2_true	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1; true = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_assign_false	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { false = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_assign_true	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { true = 3; return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_constval_match	reject	TWIN-STRLIT-FORM	const K: i64 = match;\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_constval_region	reject	TWIN-STRLIT-FORM	const K: i64 = region;\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_constvals_match	reject	TWIN-STRLIT-FORM	const K: String = match;\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_constvals_region	reject	TWIN-STRLIT-FORM	const K: String = region;\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_letmut_false	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let mut false: i64 = 1; false = 2; return false; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_letmut_true	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let mut true: i64 = 1; true = 2; return true; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_lettyped_region	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { let region: i64 = 1; return region; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_param2_region	reject	TWIN-STRLIT-FORM	fn f(x: i64, region: i64) -> i64 { return region; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_param2_x	refuse	TWIN-STRLIT-FORM	fn f(x: i64, x: i64) -> i64 { return x; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_stype2_diff	reject	TWIN-STRLIT-FORM	struct P { x: i64, y: diff }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_stype2_in	reject	TWIN-STRLIT-FORM	struct P { x: i64, y: in }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_stype2_tensor	reject	TWIN-STRLIT-FORM	struct P { x: i64, y: tensor }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_stype2_Tensor	reject	TWIN-STRLIT-FORM	struct P { x: i64, y: Tensor }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_stype_diff	reject	TWIN-STRLIT-FORM	struct P { x: diff }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_stype_in	reject	TWIN-STRLIT-FORM	struct P { x: in }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_stype_tensor	reject	TWIN-STRLIT-FORM	struct P { x: tensor }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r9_w_stype_Tensor	reject	TWIN-STRLIT-FORM	struct P { x: Tensor }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_add_060_ctl	byte	BYTE	fn f() -> i64 { return 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_add_064_edge	byte	BYTE	fn f() -> i64 { return 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_add_066_edge	refuse	TWIN-STRLIT-FORM	fn f() -> i64 { return 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_add_100	refuse	TWIN-STRLIT-FORM	fn f() -> i64 { return 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_chain_add_0200	refuse	TWIN-STRLIT-FORM	fn f() -> i64 { return 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_chain_add_0250	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_chain_add_0300	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_chain_not_0200	refuse	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { return ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! x; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_chain_not_0250	refuse	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { return ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! x; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_chain_not_0300	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { return ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! x; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_fields_002_ctl	byte	BYTE	struct S { f0: i64, f1: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_fields_020	refuse	TWIN-STRLIT-FORM	struct S { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64, f8: i64, f9: i64, f10: i64, f11: i64, f12: i64, f13: i64, f14: i64, f15: i64, f16: i64, f17: i64, f18: i64, f19: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_fields_024	refuse	TWIN-STRLIT-FORM	struct S { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64, f8: i64, f9: i64, f10: i64, f11: i64, f12: i64, f13: i64, f14: i64, f15: i64, f16: i64, f17: i64, f18: i64, f19: i64, f20: i64, f21: i64, f22: i64, f23: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_fields_032	refuse	TWIN-STRLIT-FORM	struct S { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64, f8: i64, f9: i64, f10: i64, f11: i64, f12: i64, f13: i64, f14: i64, f15: i64, f16: i64, f17: i64, f18: i64, f19: i64, f20: i64, f21: i64, f22: i64, f23: i64, f24: i64, f25: i64, f26: i64, f27: i64, f28: i64, f29: i64, f30: i64, f31: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_fields_040	refuse	TWIN-STRLIT-FORM	struct S { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64, f8: i64, f9: i64, f10: i64, f11: i64, f12: i64, f13: i64, f14: i64, f15: i64, f16: i64, f17: i64, f18: i64, f19: i64, f20: i64, f21: i64, f22: i64, f23: i64, f24: i64, f25: i64, f26: i64, f27: i64, f28: i64, f29: i64, f30: i64, f31: i64, f32: i64, f33: i64, f34: i64, f35: i64, f36: i64, f37: i64, f38: i64, f39: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_fl_016_ctl	byte	BYTE	struct S { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64, f8: i64, f9: i64, f10: i64, f11: i64, f12: i64, f13: i64, f14: i64, f15: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_fl_017	refuse	TWIN-STRLIT-FORM	struct S { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64, f8: i64, f9: i64, f10: i64, f11: i64, f12: i64, f13: i64, f14: i64, f15: i64, f16: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_fl_018	refuse	TWIN-STRLIT-FORM	struct S { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64, f8: i64, f9: i64, f10: i64, f11: i64, f12: i64, f13: i64, f14: i64, f15: i64, f16: i64, f17: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_fl_019	refuse	TWIN-STRLIT-FORM	struct S { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64, f8: i64, f9: i64, f10: i64, f11: i64, f12: i64, f13: i64, f14: i64, f15: i64, f16: i64, f17: i64, f18: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_fl_020	refuse	TWIN-STRLIT-FORM	struct S { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64, f8: i64, f9: i64, f10: i64, f11: i64, f12: i64, f13: i64, f14: i64, f15: i64, f16: i64, f17: i64, f18: i64, f19: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_fl_long_016_ctl	byte	BYTE	struct S { field_name_number_0: String, field_name_number_1: String, field_name_number_2: String, field_name_number_3: String, field_name_number_4: String, field_name_number_5: String, field_name_number_6: String, field_name_number_7: String, field_name_number_8: String, field_name_number_9: String, field_name_number_10: String, field_name_number_11: String, field_name_number_12: String, field_name_number_13: String, field_name_number_14: String, field_name_number_15: String }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_fl_long_017	refuse	TWIN-STRLIT-FORM	struct S { field_name_number_0: String, field_name_number_1: String, field_name_number_2: String, field_name_number_3: String, field_name_number_4: String, field_name_number_5: String, field_name_number_6: String, field_name_number_7: String, field_name_number_8: String, field_name_number_9: String, field_name_number_10: String, field_name_number_11: String, field_name_number_12: String, field_name_number_13: String, field_name_number_14: String, field_name_number_15: String, field_name_number_16: String }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_fl_long_018	refuse	TWIN-STRLIT-FORM	struct S { field_name_number_0: String, field_name_number_1: String, field_name_number_2: String, field_name_number_3: String, field_name_number_4: String, field_name_number_5: String, field_name_number_6: String, field_name_number_7: String, field_name_number_8: String, field_name_number_9: String, field_name_number_10: String, field_name_number_11: String, field_name_number_12: String, field_name_number_13: String, field_name_number_14: String, field_name_number_15: String, field_name_number_16: String, field_name_number_17: String }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_fl_long_019	refuse	TWIN-STRLIT-FORM	struct S { field_name_number_0: String, field_name_number_1: String, field_name_number_2: String, field_name_number_3: String, field_name_number_4: String, field_name_number_5: String, field_name_number_6: String, field_name_number_7: String, field_name_number_8: String, field_name_number_9: String, field_name_number_10: String, field_name_number_11: String, field_name_number_12: String, field_name_number_13: String, field_name_number_14: String, field_name_number_15: String, field_name_number_16: String, field_name_number_17: String, field_name_number_18: String }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_fl_long_020	refuse	TWIN-STRLIT-FORM	struct S { field_name_number_0: String, field_name_number_1: String, field_name_number_2: String, field_name_number_3: String, field_name_number_4: String, field_name_number_5: String, field_name_number_6: String, field_name_number_7: String, field_name_number_8: String, field_name_number_9: String, field_name_number_10: String, field_name_number_11: String, field_name_number_12: String, field_name_number_13: String, field_name_number_14: String, field_name_number_15: String, field_name_number_16: String, field_name_number_17: String, field_name_number_18: String, field_name_number_19: String }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_grid_s16_k2_ctl	byte	BYTE	struct S0 { f0: i64, f1: i64 }\nstruct S1 { f0: i64, f1: i64 }\nstruct S2 { f0: i64, f1: i64 }\nstruct S3 { f0: i64, f1: i64 }\nstruct S4 { f0: i64, f1: i64 }\nstruct S5 { f0: i64, f1: i64 }\nstruct S6 { f0: i64, f1: i64 }\nstruct S7 { f0: i64, f1: i64 }\nstruct S8 { f0: i64, f1: i64 }\nstruct S9 { f0: i64, f1: i64 }\nstruct S10 { f0: i64, f1: i64 }\nstruct S11 { f0: i64, f1: i64 }\nstruct S12 { f0: i64, f1: i64 }\nstruct S13 { f0: i64, f1: i64 }\nstruct S14 { f0: i64, f1: i64 }\nstruct S15 { f0: i64, f1: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_grid_s17_k1	refuse	TWIN-STRLIT-FORM	struct S0 { f0: i64 }\nstruct S1 { f0: i64 }\nstruct S2 { f0: i64 }\nstruct S3 { f0: i64 }\nstruct S4 { f0: i64 }\nstruct S5 { f0: i64 }\nstruct S6 { f0: i64 }\nstruct S7 { f0: i64 }\nstruct S8 { f0: i64 }\nstruct S9 { f0: i64 }\nstruct S10 { f0: i64 }\nstruct S11 { f0: i64 }\nstruct S12 { f0: i64 }\nstruct S13 { f0: i64 }\nstruct S14 { f0: i64 }\nstruct S15 { f0: i64 }\nstruct S16 { f0: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_grid_s4_k8_ctl	byte	BYTE	struct S0 { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64 }\nstruct S1 { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64 }\nstruct S2 { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64 }\nstruct S3 { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_i_bin_14	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { return x + 18446744073709551616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_i_call_14	reject	TWIN-STRLIT-FORM	fn g(y: i64) -> i64 { return y; }\nfn f() -> i64 { return g(18446744073709551616); }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_i_const_14	reject	TWIN-STRLIT-FORM	const K: i64 = 18446744073709551616;\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_i_let_13_ctl	byte	BYTE	fn f() -> i64 { let a: i64 = 18446744073709551615; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_i_let_14	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 18446744073709551616; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_i_ret_13_ctl	byte	BYTE	fn f() -> i64 { return 18446744073709551615; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_i_ret_14	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 18446744073709551616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_not_120_ctl	byte	BYTE	fn f(x: i64) -> i64 { return ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! x; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_not_150	refuse	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { return ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! x; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_016_ctl	byte	BYTE	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_017	refuse	TWIN-STRLIT-FORM	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_018	refuse	TWIN-STRLIT-FORM	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_019	refuse	TWIN-STRLIT-FORM	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_020	refuse	TWIN-STRLIT-FORM	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nstruct S19 { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_021	refuse	TWIN-STRLIT-FORM	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nstruct S19 { x: i64 }\nstruct S20 { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_022	refuse	TWIN-STRLIT-FORM	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nstruct S19 { x: i64 }\nstruct S20 { x: i64 }\nstruct S21 { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_023	refuse	TWIN-STRLIT-FORM	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nstruct S19 { x: i64 }\nstruct S20 { x: i64 }\nstruct S21 { x: i64 }\nstruct S22 { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_024	refuse	TWIN-STRLIT-FORM	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nstruct S19 { x: i64 }\nstruct S20 { x: i64 }\nstruct S21 { x: i64 }\nstruct S22 { x: i64 }\nstruct S23 { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_empty_016_ctl	byte	BYTE	struct S0 { }\nstruct S1 { }\nstruct S2 { }\nstruct S3 { }\nstruct S4 { }\nstruct S5 { }\nstruct S6 { }\nstruct S7 { }\nstruct S8 { }\nstruct S9 { }\nstruct S10 { }\nstruct S11 { }\nstruct S12 { }\nstruct S13 { }\nstruct S14 { }\nstruct S15 { }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_empty_017	refuse	TWIN-STRLIT-FORM	struct S0 { }\nstruct S1 { }\nstruct S2 { }\nstruct S3 { }\nstruct S4 { }\nstruct S5 { }\nstruct S6 { }\nstruct S7 { }\nstruct S8 { }\nstruct S9 { }\nstruct S10 { }\nstruct S11 { }\nstruct S12 { }\nstruct S13 { }\nstruct S14 { }\nstruct S15 { }\nstruct S16 { }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_empty_018	refuse	TWIN-STRLIT-FORM	struct S0 { }\nstruct S1 { }\nstruct S2 { }\nstruct S3 { }\nstruct S4 { }\nstruct S5 { }\nstruct S6 { }\nstruct S7 { }\nstruct S8 { }\nstruct S9 { }\nstruct S10 { }\nstruct S11 { }\nstruct S12 { }\nstruct S13 { }\nstruct S14 { }\nstruct S15 { }\nstruct S16 { }\nstruct S17 { }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_empty_019	refuse	TWIN-STRLIT-FORM	struct S0 { }\nstruct S1 { }\nstruct S2 { }\nstruct S3 { }\nstruct S4 { }\nstruct S5 { }\nstruct S6 { }\nstruct S7 { }\nstruct S8 { }\nstruct S9 { }\nstruct S10 { }\nstruct S11 { }\nstruct S12 { }\nstruct S13 { }\nstruct S14 { }\nstruct S15 { }\nstruct S16 { }\nstruct S17 { }\nstruct S18 { }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_empty_020	refuse	TWIN-STRLIT-FORM	struct S0 { }\nstruct S1 { }\nstruct S2 { }\nstruct S3 { }\nstruct S4 { }\nstruct S5 { }\nstruct S6 { }\nstruct S7 { }\nstruct S8 { }\nstruct S9 { }\nstruct S10 { }\nstruct S11 { }\nstruct S12 { }\nstruct S13 { }\nstruct S14 { }\nstruct S15 { }\nstruct S16 { }\nstruct S17 { }\nstruct S18 { }\nstruct S19 { }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_empty_021	refuse	TWIN-STRLIT-FORM	struct S0 { }\nstruct S1 { }\nstruct S2 { }\nstruct S3 { }\nstruct S4 { }\nstruct S5 { }\nstruct S6 { }\nstruct S7 { }\nstruct S8 { }\nstruct S9 { }\nstruct S10 { }\nstruct S11 { }\nstruct S12 { }\nstruct S13 { }\nstruct S14 { }\nstruct S15 { }\nstruct S16 { }\nstruct S17 { }\nstruct S18 { }\nstruct S19 { }\nstruct S20 { }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_empty_022	refuse	TWIN-STRLIT-FORM	struct S0 { }\nstruct S1 { }\nstruct S2 { }\nstruct S3 { }\nstruct S4 { }\nstruct S5 { }\nstruct S6 { }\nstruct S7 { }\nstruct S8 { }\nstruct S9 { }\nstruct S10 { }\nstruct S11 { }\nstruct S12 { }\nstruct S13 { }\nstruct S14 { }\nstruct S15 { }\nstruct S16 { }\nstruct S17 { }\nstruct S18 { }\nstruct S19 { }\nstruct S20 { }\nstruct S21 { }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_empty_023	refuse	TWIN-STRLIT-FORM	struct S0 { }\nstruct S1 { }\nstruct S2 { }\nstruct S3 { }\nstruct S4 { }\nstruct S5 { }\nstruct S6 { }\nstruct S7 { }\nstruct S8 { }\nstruct S9 { }\nstruct S10 { }\nstruct S11 { }\nstruct S12 { }\nstruct S13 { }\nstruct S14 { }\nstruct S15 { }\nstruct S16 { }\nstruct S17 { }\nstruct S18 { }\nstruct S19 { }\nstruct S20 { }\nstruct S21 { }\nstruct S22 { }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_empty_024	refuse	TWIN-STRLIT-FORM	struct S0 { }\nstruct S1 { }\nstruct S2 { }\nstruct S3 { }\nstruct S4 { }\nstruct S5 { }\nstruct S6 { }\nstruct S7 { }\nstruct S8 { }\nstruct S9 { }\nstruct S10 { }\nstruct S11 { }\nstruct S12 { }\nstruct S13 { }\nstruct S14 { }\nstruct S15 { }\nstruct S16 { }\nstruct S17 { }\nstruct S18 { }\nstruct S19 { }\nstruct S20 { }\nstruct S21 { }\nstruct S22 { }\nstruct S23 { }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_long_016_ctl	byte	BYTE	struct StructNameLong0 { x: i64, y: String }\nstruct StructNameLong1 { x: i64, y: String }\nstruct StructNameLong2 { x: i64, y: String }\nstruct StructNameLong3 { x: i64, y: String }\nstruct StructNameLong4 { x: i64, y: String }\nstruct StructNameLong5 { x: i64, y: String }\nstruct StructNameLong6 { x: i64, y: String }\nstruct StructNameLong7 { x: i64, y: String }\nstruct StructNameLong8 { x: i64, y: String }\nstruct StructNameLong9 { x: i64, y: String }\nstruct StructNameLong10 { x: i64, y: String }\nstruct StructNameLong11 { x: i64, y: String }\nstruct StructNameLong12 { x: i64, y: String }\nstruct StructNameLong13 { x: i64, y: String }\nstruct StructNameLong14 { x: i64, y: String }\nstruct StructNameLong15 { x: i64, y: String }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_long_017	refuse	TWIN-STRLIT-FORM	struct StructNameLong0 { x: i64, y: String }\nstruct StructNameLong1 { x: i64, y: String }\nstruct StructNameLong2 { x: i64, y: String }\nstruct StructNameLong3 { x: i64, y: String }\nstruct StructNameLong4 { x: i64, y: String }\nstruct StructNameLong5 { x: i64, y: String }\nstruct StructNameLong6 { x: i64, y: String }\nstruct StructNameLong7 { x: i64, y: String }\nstruct StructNameLong8 { x: i64, y: String }\nstruct StructNameLong9 { x: i64, y: String }\nstruct StructNameLong10 { x: i64, y: String }\nstruct StructNameLong11 { x: i64, y: String }\nstruct StructNameLong12 { x: i64, y: String }\nstruct StructNameLong13 { x: i64, y: String }\nstruct StructNameLong14 { x: i64, y: String }\nstruct StructNameLong15 { x: i64, y: String }\nstruct StructNameLong16 { x: i64, y: String }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_long_018	refuse	TWIN-STRLIT-FORM	struct StructNameLong0 { x: i64, y: String }\nstruct StructNameLong1 { x: i64, y: String }\nstruct StructNameLong2 { x: i64, y: String }\nstruct StructNameLong3 { x: i64, y: String }\nstruct StructNameLong4 { x: i64, y: String }\nstruct StructNameLong5 { x: i64, y: String }\nstruct StructNameLong6 { x: i64, y: String }\nstruct StructNameLong7 { x: i64, y: String }\nstruct StructNameLong8 { x: i64, y: String }\nstruct StructNameLong9 { x: i64, y: String }\nstruct StructNameLong10 { x: i64, y: String }\nstruct StructNameLong11 { x: i64, y: String }\nstruct StructNameLong12 { x: i64, y: String }\nstruct StructNameLong13 { x: i64, y: String }\nstruct StructNameLong14 { x: i64, y: String }\nstruct StructNameLong15 { x: i64, y: String }\nstruct StructNameLong16 { x: i64, y: String }\nstruct StructNameLong17 { x: i64, y: String }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_long_019	refuse	TWIN-STRLIT-FORM	struct StructNameLong0 { x: i64, y: String }\nstruct StructNameLong1 { x: i64, y: String }\nstruct StructNameLong2 { x: i64, y: String }\nstruct StructNameLong3 { x: i64, y: String }\nstruct StructNameLong4 { x: i64, y: String }\nstruct StructNameLong5 { x: i64, y: String }\nstruct StructNameLong6 { x: i64, y: String }\nstruct StructNameLong7 { x: i64, y: String }\nstruct StructNameLong8 { x: i64, y: String }\nstruct StructNameLong9 { x: i64, y: String }\nstruct StructNameLong10 { x: i64, y: String }\nstruct StructNameLong11 { x: i64, y: String }\nstruct StructNameLong12 { x: i64, y: String }\nstruct StructNameLong13 { x: i64, y: String }\nstruct StructNameLong14 { x: i64, y: String }\nstruct StructNameLong15 { x: i64, y: String }\nstruct StructNameLong16 { x: i64, y: String }\nstruct StructNameLong17 { x: i64, y: String }\nstruct StructNameLong18 { x: i64, y: String }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_long_020	refuse	TWIN-STRLIT-FORM	struct StructNameLong0 { x: i64, y: String }\nstruct StructNameLong1 { x: i64, y: String }\nstruct StructNameLong2 { x: i64, y: String }\nstruct StructNameLong3 { x: i64, y: String }\nstruct StructNameLong4 { x: i64, y: String }\nstruct StructNameLong5 { x: i64, y: String }\nstruct StructNameLong6 { x: i64, y: String }\nstruct StructNameLong7 { x: i64, y: String }\nstruct StructNameLong8 { x: i64, y: String }\nstruct StructNameLong9 { x: i64, y: String }\nstruct StructNameLong10 { x: i64, y: String }\nstruct StructNameLong11 { x: i64, y: String }\nstruct StructNameLong12 { x: i64, y: String }\nstruct StructNameLong13 { x: i64, y: String }\nstruct StructNameLong14 { x: i64, y: String }\nstruct StructNameLong15 { x: i64, y: String }\nstruct StructNameLong16 { x: i64, y: String }\nstruct StructNameLong17 { x: i64, y: String }\nstruct StructNameLong18 { x: i64, y: String }\nstruct StructNameLong19 { x: i64, y: String }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_long_021	refuse	TWIN-STRLIT-FORM	struct StructNameLong0 { x: i64, y: String }\nstruct StructNameLong1 { x: i64, y: String }\nstruct StructNameLong2 { x: i64, y: String }\nstruct StructNameLong3 { x: i64, y: String }\nstruct StructNameLong4 { x: i64, y: String }\nstruct StructNameLong5 { x: i64, y: String }\nstruct StructNameLong6 { x: i64, y: String }\nstruct StructNameLong7 { x: i64, y: String }\nstruct StructNameLong8 { x: i64, y: String }\nstruct StructNameLong9 { x: i64, y: String }\nstruct StructNameLong10 { x: i64, y: String }\nstruct StructNameLong11 { x: i64, y: String }\nstruct StructNameLong12 { x: i64, y: String }\nstruct StructNameLong13 { x: i64, y: String }\nstruct StructNameLong14 { x: i64, y: String }\nstruct StructNameLong15 { x: i64, y: String }\nstruct StructNameLong16 { x: i64, y: String }\nstruct StructNameLong17 { x: i64, y: String }\nstruct StructNameLong18 { x: i64, y: String }\nstruct StructNameLong19 { x: i64, y: String }\nstruct StructNameLong20 { x: i64, y: String }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_long_022	refuse	TWIN-STRLIT-FORM	struct StructNameLong0 { x: i64, y: String }\nstruct StructNameLong1 { x: i64, y: String }\nstruct StructNameLong2 { x: i64, y: String }\nstruct StructNameLong3 { x: i64, y: String }\nstruct StructNameLong4 { x: i64, y: String }\nstruct StructNameLong5 { x: i64, y: String }\nstruct StructNameLong6 { x: i64, y: String }\nstruct StructNameLong7 { x: i64, y: String }\nstruct StructNameLong8 { x: i64, y: String }\nstruct StructNameLong9 { x: i64, y: String }\nstruct StructNameLong10 { x: i64, y: String }\nstruct StructNameLong11 { x: i64, y: String }\nstruct StructNameLong12 { x: i64, y: String }\nstruct StructNameLong13 { x: i64, y: String }\nstruct StructNameLong14 { x: i64, y: String }\nstruct StructNameLong15 { x: i64, y: String }\nstruct StructNameLong16 { x: i64, y: String }\nstruct StructNameLong17 { x: i64, y: String }\nstruct StructNameLong18 { x: i64, y: String }\nstruct StructNameLong19 { x: i64, y: String }\nstruct StructNameLong20 { x: i64, y: String }\nstruct StructNameLong21 { x: i64, y: String }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_long_023	refuse	TWIN-STRLIT-FORM	struct StructNameLong0 { x: i64, y: String }\nstruct StructNameLong1 { x: i64, y: String }\nstruct StructNameLong2 { x: i64, y: String }\nstruct StructNameLong3 { x: i64, y: String }\nstruct StructNameLong4 { x: i64, y: String }\nstruct StructNameLong5 { x: i64, y: String }\nstruct StructNameLong6 { x: i64, y: String }\nstruct StructNameLong7 { x: i64, y: String }\nstruct StructNameLong8 { x: i64, y: String }\nstruct StructNameLong9 { x: i64, y: String }\nstruct StructNameLong10 { x: i64, y: String }\nstruct StructNameLong11 { x: i64, y: String }\nstruct StructNameLong12 { x: i64, y: String }\nstruct StructNameLong13 { x: i64, y: String }\nstruct StructNameLong14 { x: i64, y: String }\nstruct StructNameLong15 { x: i64, y: String }\nstruct StructNameLong16 { x: i64, y: String }\nstruct StructNameLong17 { x: i64, y: String }\nstruct StructNameLong18 { x: i64, y: String }\nstruct StructNameLong19 { x: i64, y: String }\nstruct StructNameLong20 { x: i64, y: String }\nstruct StructNameLong21 { x: i64, y: String }\nstruct StructNameLong22 { x: i64, y: String }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_sc_long_024	refuse	TWIN-STRLIT-FORM	struct StructNameLong0 { x: i64, y: String }\nstruct StructNameLong1 { x: i64, y: String }\nstruct StructNameLong2 { x: i64, y: String }\nstruct StructNameLong3 { x: i64, y: String }\nstruct StructNameLong4 { x: i64, y: String }\nstruct StructNameLong5 { x: i64, y: String }\nstruct StructNameLong6 { x: i64, y: String }\nstruct StructNameLong7 { x: i64, y: String }\nstruct StructNameLong8 { x: i64, y: String }\nstruct StructNameLong9 { x: i64, y: String }\nstruct StructNameLong10 { x: i64, y: String }\nstruct StructNameLong11 { x: i64, y: String }\nstruct StructNameLong12 { x: i64, y: String }\nstruct StructNameLong13 { x: i64, y: String }\nstruct StructNameLong14 { x: i64, y: String }\nstruct StructNameLong15 { x: i64, y: String }\nstruct StructNameLong16 { x: i64, y: String }\nstruct StructNameLong17 { x: i64, y: String }\nstruct StructNameLong18 { x: i64, y: String }\nstruct StructNameLong19 { x: i64, y: String }\nstruct StructNameLong20 { x: i64, y: String }\nstruct StructNameLong21 { x: i64, y: String }\nstruct StructNameLong22 { x: i64, y: String }\nstruct StructNameLong23 { x: i64, y: String }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_structs_0032	refuse	TWIN-STRLIT-FORM	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nstruct S19 { x: i64 }\nstruct S20 { x: i64 }\nstruct S21 { x: i64 }\nstruct S22 { x: i64 }\nstruct S23 { x: i64 }\nstruct S24 { x: i64 }\nstruct S25 { x: i64 }\nstruct S26 { x: i64 }\nstruct S27 { x: i64 }\nstruct S28 { x: i64 }\nstruct S29 { x: i64 }\nstruct S30 { x: i64 }\nstruct S31 { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_structs_0064	refuse	TWIN-STRLIT-FORM	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nstruct S19 { x: i64 }\nstruct S20 { x: i64 }\nstruct S21 { x: i64 }\nstruct S22 { x: i64 }\nstruct S23 { x: i64 }\nstruct S24 { x: i64 }\nstruct S25 { x: i64 }\nstruct S26 { x: i64 }\nstruct S27 { x: i64 }\nstruct S28 { x: i64 }\nstruct S29 { x: i64 }\nstruct S30 { x: i64 }\nstruct S31 { x: i64 }\nstruct S32 { x: i64 }\nstruct S33 { x: i64 }\nstruct S34 { x: i64 }\nstruct S35 { x: i64 }\nstruct S36 { x: i64 }\nstruct S37 { x: i64 }\nstruct S38 { x: i64 }\nstruct S39 { x: i64 }\nstruct S40 { x: i64 }\nstruct S41 { x: i64 }\nstruct S42 { x: i64 }\nstruct S43 { x: i64 }\nstruct S44 { x: i64 }\nstruct S45 { x: i64 }\nstruct S46 { x: i64 }\nstruct S47 { x: i64 }\nstruct S48 { x: i64 }\nstruct S49 { x: i64 }\nstruct S50 { x: i64 }\nstruct S51 { x: i64 }\nstruct S52 { x: i64 }\nstruct S53 { x: i64 }\nstruct S54 { x: i64 }\nstruct S55 { x: i64 }\nstruct S56 { x: i64 }\nstruct S57 { x: i64 }\nstruct S58 { x: i64 }\nstruct S59 { x: i64 }\nstruct S60 { x: i64 }\nstruct S61 { x: i64 }\nstruct S62 { x: i64 }\nstruct S63 { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_let_0	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 99999999999999999999; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_let_1	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 99999999999999999999999; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_let_2	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 18446744073709551616; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_let_22	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 184467440737095516160; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_let_23	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 9999999999999999999999999999999999999999; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_let_3	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 18446744073709551617; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_let_4	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 36893488147419103232; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_let_5	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 100000000000000000000; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_let_6	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 00018446744073709551616; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_let_7_ctl	byte	BYTE	fn f() -> i64 { let a: i64 = 00018446744073709551615; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_let_8	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 1_8446744073709551616; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_let_9	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 18446744073709551_616; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_neg_0	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return -99999999999999999999; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_neg_1	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return -99999999999999999999999; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_neg_2	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return -18446744073709551616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_neg_22	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return -184467440737095516160; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_neg_23	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return -9999999999999999999999999999999999999999; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_neg_3	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return -18446744073709551617; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_neg_4	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return -36893488147419103232; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_neg_5	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return -100000000000000000000; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_neg_6	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return -00018446744073709551616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_neg_8	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return -1_8446744073709551616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_neg_9	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return -18446744073709551_616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_ret_0	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 99999999999999999999; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_ret_1	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 99999999999999999999999; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_ret_2	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 18446744073709551616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_ret_22	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 184467440737095516160; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_ret_23	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 9999999999999999999999999999999999999999; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_ret_3	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 18446744073709551617; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_ret_4	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 36893488147419103232; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_ret_5	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 100000000000000000000; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_ret_6	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 00018446744073709551616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_ret_7_ctl	byte	BYTE	fn f() -> i64 { return 00018446744073709551615; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_ret_8	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1_8446744073709551616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_ret_9	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 18446744073709551_616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_crash_chain_add_1000	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return %R<1 + >*1000%1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_crash_chain_add_100000	bomb	TWIN-STRLIT-FORM	fn f() -> i64 { return %R<1 + >*100000%1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_crash_chain_mul_1000	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return %R<1 * >*1000%1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_crash_chain_mul_100000	bomb	TWIN-STRLIT-FORM	fn f() -> i64 { return %R<1 * >*100000%1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_crash_chain_sub_1000	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return %R<1 - >*1000%1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_crash_chain_sub_100000	bomb	TWIN-STRLIT-FORM	fn f() -> i64 { return %R<1 - >*100000%1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_crash_chain_and_1000	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { if %R<x == 1 && >*1000%x == 1 { return 1; } return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_crash_chain_and_100000	bomb	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { if %R<x == 1 && >*100000%x == 1 { return 1; } return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_crash_neg_1000	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return %R<- >*1000%1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_crash_neg_100000	bomb	TWIN-STRLIT-FORM	fn f() -> i64 { return %R<- >*100000%1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_crash_not_1000	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { return %R<! >*1000%x; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_crash_not_100000	bomb	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { return %R<! >*100000%x; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+n10_chain_add_0200	byte	BYTE	fn f() -> i64 { return 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_chain_add_0250	emitrej	TWIN-PARSE-DEPTH-NOLIT	fn f() -> i64 { return 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_chain_add_0300	emitrej	TWIN-PARSE-DEPTH-NOLIT	fn f() -> i64 { return 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_chain_not_0200	byte	BYTE	fn f(x: i64) -> i64 { return ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! x; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_chain_not_0250	byte	BYTE	fn f(x: i64) -> i64 { return ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! x; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_chain_not_0300	emitrej	TWIN-PARSE-DEPTH-NOLIT	fn f(x: i64) -> i64 { return ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! x; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_fields_020	limit	TWIN-STRUCT-CAP-NOLIT	struct S { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64, f8: i64, f9: i64, f10: i64, f11: i64, f12: i64, f13: i64, f14: i64, f15: i64, f16: i64, f17: i64, f18: i64, f19: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_fields_024	limit	TWIN-STRUCT-CAP-NOLIT	struct S { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64, f8: i64, f9: i64, f10: i64, f11: i64, f12: i64, f13: i64, f14: i64, f15: i64, f16: i64, f17: i64, f18: i64, f19: i64, f20: i64, f21: i64, f22: i64, f23: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_fields_032	limit	TWIN-STRUCT-CAP-NOLIT	struct S { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64, f8: i64, f9: i64, f10: i64, f11: i64, f12: i64, f13: i64, f14: i64, f15: i64, f16: i64, f17: i64, f18: i64, f19: i64, f20: i64, f21: i64, f22: i64, f23: i64, f24: i64, f25: i64, f26: i64, f27: i64, f28: i64, f29: i64, f30: i64, f31: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_fields_040	limit	TWIN-STRUCT-CAP-NOLIT	struct S { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64, f8: i64, f9: i64, f10: i64, f11: i64, f12: i64, f13: i64, f14: i64, f15: i64, f16: i64, f17: i64, f18: i64, f19: i64, f20: i64, f21: i64, f22: i64, f23: i64, f24: i64, f25: i64, f26: i64, f27: i64, f28: i64, f29: i64, f30: i64, f31: i64, f32: i64, f33: i64, f34: i64, f35: i64, f36: i64, f37: i64, f38: i64, f39: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_fl_017	limit	TWIN-STRUCT-CAP-NOLIT	struct S { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64, f8: i64, f9: i64, f10: i64, f11: i64, f12: i64, f13: i64, f14: i64, f15: i64, f16: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_fl_018	limit	TWIN-STRUCT-CAP-NOLIT	struct S { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64, f8: i64, f9: i64, f10: i64, f11: i64, f12: i64, f13: i64, f14: i64, f15: i64, f16: i64, f17: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_fl_019	limit	TWIN-STRUCT-CAP-NOLIT	struct S { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64, f8: i64, f9: i64, f10: i64, f11: i64, f12: i64, f13: i64, f14: i64, f15: i64, f16: i64, f17: i64, f18: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_fl_020	limit	TWIN-STRUCT-CAP-NOLIT	struct S { f0: i64, f1: i64, f2: i64, f3: i64, f4: i64, f5: i64, f6: i64, f7: i64, f8: i64, f9: i64, f10: i64, f11: i64, f12: i64, f13: i64, f14: i64, f15: i64, f16: i64, f17: i64, f18: i64, f19: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_fl_long_017	limit	TWIN-STRUCT-CAP-NOLIT	struct S { field_name_number_0: String, field_name_number_1: String, field_name_number_2: String, field_name_number_3: String, field_name_number_4: String, field_name_number_5: String, field_name_number_6: String, field_name_number_7: String, field_name_number_8: String, field_name_number_9: String, field_name_number_10: String, field_name_number_11: String, field_name_number_12: String, field_name_number_13: String, field_name_number_14: String, field_name_number_15: String, field_name_number_16: String }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_fl_long_018	limit	TWIN-STRUCT-CAP-NOLIT	struct S { field_name_number_0: String, field_name_number_1: String, field_name_number_2: String, field_name_number_3: String, field_name_number_4: String, field_name_number_5: String, field_name_number_6: String, field_name_number_7: String, field_name_number_8: String, field_name_number_9: String, field_name_number_10: String, field_name_number_11: String, field_name_number_12: String, field_name_number_13: String, field_name_number_14: String, field_name_number_15: String, field_name_number_16: String, field_name_number_17: String }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_fl_long_019	limit	TWIN-STRUCT-CAP-NOLIT	struct S { field_name_number_0: String, field_name_number_1: String, field_name_number_2: String, field_name_number_3: String, field_name_number_4: String, field_name_number_5: String, field_name_number_6: String, field_name_number_7: String, field_name_number_8: String, field_name_number_9: String, field_name_number_10: String, field_name_number_11: String, field_name_number_12: String, field_name_number_13: String, field_name_number_14: String, field_name_number_15: String, field_name_number_16: String, field_name_number_17: String, field_name_number_18: String }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_fl_long_020	limit	TWIN-STRUCT-CAP-NOLIT	struct S { field_name_number_0: String, field_name_number_1: String, field_name_number_2: String, field_name_number_3: String, field_name_number_4: String, field_name_number_5: String, field_name_number_6: String, field_name_number_7: String, field_name_number_8: String, field_name_number_9: String, field_name_number_10: String, field_name_number_11: String, field_name_number_12: String, field_name_number_13: String, field_name_number_14: String, field_name_number_15: String, field_name_number_16: String, field_name_number_17: String, field_name_number_18: String, field_name_number_19: String }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_grid_s17_k1	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { f0: i64 }\nstruct S1 { f0: i64 }\nstruct S2 { f0: i64 }\nstruct S3 { f0: i64 }\nstruct S4 { f0: i64 }\nstruct S5 { f0: i64 }\nstruct S6 { f0: i64 }\nstruct S7 { f0: i64 }\nstruct S8 { f0: i64 }\nstruct S9 { f0: i64 }\nstruct S10 { f0: i64 }\nstruct S11 { f0: i64 }\nstruct S12 { f0: i64 }\nstruct S13 { f0: i64 }\nstruct S14 { f0: i64 }\nstruct S15 { f0: i64 }\nstruct S16 { f0: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_i_bin_14	emitrej	TWIN-INT-OVF-NOLIT	fn f(x: i64) -> i64 { return x + 18446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_i_call_14	emitrej	TWIN-INT-OVF-NOLIT	fn g(y: i64) -> i64 { return y; }\nfn f() -> i64 { return g(18446744073709551616); }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_i_const_14	emitrej	TWIN-INT-OVF-NOLIT	const K: i64 = 18446744073709551616;\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_i_let_14	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 18446744073709551616; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_i_ret_14	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 18446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_017	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_018	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_019	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_020	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nstruct S19 { x: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_021	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nstruct S19 { x: i64 }\nstruct S20 { x: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_022	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nstruct S19 { x: i64 }\nstruct S20 { x: i64 }\nstruct S21 { x: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_023	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nstruct S19 { x: i64 }\nstruct S20 { x: i64 }\nstruct S21 { x: i64 }\nstruct S22 { x: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_024	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nstruct S19 { x: i64 }\nstruct S20 { x: i64 }\nstruct S21 { x: i64 }\nstruct S22 { x: i64 }\nstruct S23 { x: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_empty_017	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { }\nstruct S1 { }\nstruct S2 { }\nstruct S3 { }\nstruct S4 { }\nstruct S5 { }\nstruct S6 { }\nstruct S7 { }\nstruct S8 { }\nstruct S9 { }\nstruct S10 { }\nstruct S11 { }\nstruct S12 { }\nstruct S13 { }\nstruct S14 { }\nstruct S15 { }\nstruct S16 { }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_empty_018	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { }\nstruct S1 { }\nstruct S2 { }\nstruct S3 { }\nstruct S4 { }\nstruct S5 { }\nstruct S6 { }\nstruct S7 { }\nstruct S8 { }\nstruct S9 { }\nstruct S10 { }\nstruct S11 { }\nstruct S12 { }\nstruct S13 { }\nstruct S14 { }\nstruct S15 { }\nstruct S16 { }\nstruct S17 { }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_empty_019	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { }\nstruct S1 { }\nstruct S2 { }\nstruct S3 { }\nstruct S4 { }\nstruct S5 { }\nstruct S6 { }\nstruct S7 { }\nstruct S8 { }\nstruct S9 { }\nstruct S10 { }\nstruct S11 { }\nstruct S12 { }\nstruct S13 { }\nstruct S14 { }\nstruct S15 { }\nstruct S16 { }\nstruct S17 { }\nstruct S18 { }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_empty_020	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { }\nstruct S1 { }\nstruct S2 { }\nstruct S3 { }\nstruct S4 { }\nstruct S5 { }\nstruct S6 { }\nstruct S7 { }\nstruct S8 { }\nstruct S9 { }\nstruct S10 { }\nstruct S11 { }\nstruct S12 { }\nstruct S13 { }\nstruct S14 { }\nstruct S15 { }\nstruct S16 { }\nstruct S17 { }\nstruct S18 { }\nstruct S19 { }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_empty_021	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { }\nstruct S1 { }\nstruct S2 { }\nstruct S3 { }\nstruct S4 { }\nstruct S5 { }\nstruct S6 { }\nstruct S7 { }\nstruct S8 { }\nstruct S9 { }\nstruct S10 { }\nstruct S11 { }\nstruct S12 { }\nstruct S13 { }\nstruct S14 { }\nstruct S15 { }\nstruct S16 { }\nstruct S17 { }\nstruct S18 { }\nstruct S19 { }\nstruct S20 { }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_empty_022	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { }\nstruct S1 { }\nstruct S2 { }\nstruct S3 { }\nstruct S4 { }\nstruct S5 { }\nstruct S6 { }\nstruct S7 { }\nstruct S8 { }\nstruct S9 { }\nstruct S10 { }\nstruct S11 { }\nstruct S12 { }\nstruct S13 { }\nstruct S14 { }\nstruct S15 { }\nstruct S16 { }\nstruct S17 { }\nstruct S18 { }\nstruct S19 { }\nstruct S20 { }\nstruct S21 { }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_empty_023	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { }\nstruct S1 { }\nstruct S2 { }\nstruct S3 { }\nstruct S4 { }\nstruct S5 { }\nstruct S6 { }\nstruct S7 { }\nstruct S8 { }\nstruct S9 { }\nstruct S10 { }\nstruct S11 { }\nstruct S12 { }\nstruct S13 { }\nstruct S14 { }\nstruct S15 { }\nstruct S16 { }\nstruct S17 { }\nstruct S18 { }\nstruct S19 { }\nstruct S20 { }\nstruct S21 { }\nstruct S22 { }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_empty_024	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { }\nstruct S1 { }\nstruct S2 { }\nstruct S3 { }\nstruct S4 { }\nstruct S5 { }\nstruct S6 { }\nstruct S7 { }\nstruct S8 { }\nstruct S9 { }\nstruct S10 { }\nstruct S11 { }\nstruct S12 { }\nstruct S13 { }\nstruct S14 { }\nstruct S15 { }\nstruct S16 { }\nstruct S17 { }\nstruct S18 { }\nstruct S19 { }\nstruct S20 { }\nstruct S21 { }\nstruct S22 { }\nstruct S23 { }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_long_017	limit	TWIN-STRUCT-CAP-NOLIT	struct StructNameLong0 { x: i64, y: String }\nstruct StructNameLong1 { x: i64, y: String }\nstruct StructNameLong2 { x: i64, y: String }\nstruct StructNameLong3 { x: i64, y: String }\nstruct StructNameLong4 { x: i64, y: String }\nstruct StructNameLong5 { x: i64, y: String }\nstruct StructNameLong6 { x: i64, y: String }\nstruct StructNameLong7 { x: i64, y: String }\nstruct StructNameLong8 { x: i64, y: String }\nstruct StructNameLong9 { x: i64, y: String }\nstruct StructNameLong10 { x: i64, y: String }\nstruct StructNameLong11 { x: i64, y: String }\nstruct StructNameLong12 { x: i64, y: String }\nstruct StructNameLong13 { x: i64, y: String }\nstruct StructNameLong14 { x: i64, y: String }\nstruct StructNameLong15 { x: i64, y: String }\nstruct StructNameLong16 { x: i64, y: String }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_long_018	limit	TWIN-STRUCT-CAP-NOLIT	struct StructNameLong0 { x: i64, y: String }\nstruct StructNameLong1 { x: i64, y: String }\nstruct StructNameLong2 { x: i64, y: String }\nstruct StructNameLong3 { x: i64, y: String }\nstruct StructNameLong4 { x: i64, y: String }\nstruct StructNameLong5 { x: i64, y: String }\nstruct StructNameLong6 { x: i64, y: String }\nstruct StructNameLong7 { x: i64, y: String }\nstruct StructNameLong8 { x: i64, y: String }\nstruct StructNameLong9 { x: i64, y: String }\nstruct StructNameLong10 { x: i64, y: String }\nstruct StructNameLong11 { x: i64, y: String }\nstruct StructNameLong12 { x: i64, y: String }\nstruct StructNameLong13 { x: i64, y: String }\nstruct StructNameLong14 { x: i64, y: String }\nstruct StructNameLong15 { x: i64, y: String }\nstruct StructNameLong16 { x: i64, y: String }\nstruct StructNameLong17 { x: i64, y: String }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_long_019	limit	TWIN-STRUCT-CAP-NOLIT	struct StructNameLong0 { x: i64, y: String }\nstruct StructNameLong1 { x: i64, y: String }\nstruct StructNameLong2 { x: i64, y: String }\nstruct StructNameLong3 { x: i64, y: String }\nstruct StructNameLong4 { x: i64, y: String }\nstruct StructNameLong5 { x: i64, y: String }\nstruct StructNameLong6 { x: i64, y: String }\nstruct StructNameLong7 { x: i64, y: String }\nstruct StructNameLong8 { x: i64, y: String }\nstruct StructNameLong9 { x: i64, y: String }\nstruct StructNameLong10 { x: i64, y: String }\nstruct StructNameLong11 { x: i64, y: String }\nstruct StructNameLong12 { x: i64, y: String }\nstruct StructNameLong13 { x: i64, y: String }\nstruct StructNameLong14 { x: i64, y: String }\nstruct StructNameLong15 { x: i64, y: String }\nstruct StructNameLong16 { x: i64, y: String }\nstruct StructNameLong17 { x: i64, y: String }\nstruct StructNameLong18 { x: i64, y: String }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_long_020	limit	TWIN-STRUCT-CAP-NOLIT	struct StructNameLong0 { x: i64, y: String }\nstruct StructNameLong1 { x: i64, y: String }\nstruct StructNameLong2 { x: i64, y: String }\nstruct StructNameLong3 { x: i64, y: String }\nstruct StructNameLong4 { x: i64, y: String }\nstruct StructNameLong5 { x: i64, y: String }\nstruct StructNameLong6 { x: i64, y: String }\nstruct StructNameLong7 { x: i64, y: String }\nstruct StructNameLong8 { x: i64, y: String }\nstruct StructNameLong9 { x: i64, y: String }\nstruct StructNameLong10 { x: i64, y: String }\nstruct StructNameLong11 { x: i64, y: String }\nstruct StructNameLong12 { x: i64, y: String }\nstruct StructNameLong13 { x: i64, y: String }\nstruct StructNameLong14 { x: i64, y: String }\nstruct StructNameLong15 { x: i64, y: String }\nstruct StructNameLong16 { x: i64, y: String }\nstruct StructNameLong17 { x: i64, y: String }\nstruct StructNameLong18 { x: i64, y: String }\nstruct StructNameLong19 { x: i64, y: String }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_long_021	limit	TWIN-STRUCT-CAP-NOLIT	struct StructNameLong0 { x: i64, y: String }\nstruct StructNameLong1 { x: i64, y: String }\nstruct StructNameLong2 { x: i64, y: String }\nstruct StructNameLong3 { x: i64, y: String }\nstruct StructNameLong4 { x: i64, y: String }\nstruct StructNameLong5 { x: i64, y: String }\nstruct StructNameLong6 { x: i64, y: String }\nstruct StructNameLong7 { x: i64, y: String }\nstruct StructNameLong8 { x: i64, y: String }\nstruct StructNameLong9 { x: i64, y: String }\nstruct StructNameLong10 { x: i64, y: String }\nstruct StructNameLong11 { x: i64, y: String }\nstruct StructNameLong12 { x: i64, y: String }\nstruct StructNameLong13 { x: i64, y: String }\nstruct StructNameLong14 { x: i64, y: String }\nstruct StructNameLong15 { x: i64, y: String }\nstruct StructNameLong16 { x: i64, y: String }\nstruct StructNameLong17 { x: i64, y: String }\nstruct StructNameLong18 { x: i64, y: String }\nstruct StructNameLong19 { x: i64, y: String }\nstruct StructNameLong20 { x: i64, y: String }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_long_022	limit	TWIN-STRUCT-CAP-NOLIT	struct StructNameLong0 { x: i64, y: String }\nstruct StructNameLong1 { x: i64, y: String }\nstruct StructNameLong2 { x: i64, y: String }\nstruct StructNameLong3 { x: i64, y: String }\nstruct StructNameLong4 { x: i64, y: String }\nstruct StructNameLong5 { x: i64, y: String }\nstruct StructNameLong6 { x: i64, y: String }\nstruct StructNameLong7 { x: i64, y: String }\nstruct StructNameLong8 { x: i64, y: String }\nstruct StructNameLong9 { x: i64, y: String }\nstruct StructNameLong10 { x: i64, y: String }\nstruct StructNameLong11 { x: i64, y: String }\nstruct StructNameLong12 { x: i64, y: String }\nstruct StructNameLong13 { x: i64, y: String }\nstruct StructNameLong14 { x: i64, y: String }\nstruct StructNameLong15 { x: i64, y: String }\nstruct StructNameLong16 { x: i64, y: String }\nstruct StructNameLong17 { x: i64, y: String }\nstruct StructNameLong18 { x: i64, y: String }\nstruct StructNameLong19 { x: i64, y: String }\nstruct StructNameLong20 { x: i64, y: String }\nstruct StructNameLong21 { x: i64, y: String }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_long_023	limit	TWIN-STRUCT-CAP-NOLIT	struct StructNameLong0 { x: i64, y: String }\nstruct StructNameLong1 { x: i64, y: String }\nstruct StructNameLong2 { x: i64, y: String }\nstruct StructNameLong3 { x: i64, y: String }\nstruct StructNameLong4 { x: i64, y: String }\nstruct StructNameLong5 { x: i64, y: String }\nstruct StructNameLong6 { x: i64, y: String }\nstruct StructNameLong7 { x: i64, y: String }\nstruct StructNameLong8 { x: i64, y: String }\nstruct StructNameLong9 { x: i64, y: String }\nstruct StructNameLong10 { x: i64, y: String }\nstruct StructNameLong11 { x: i64, y: String }\nstruct StructNameLong12 { x: i64, y: String }\nstruct StructNameLong13 { x: i64, y: String }\nstruct StructNameLong14 { x: i64, y: String }\nstruct StructNameLong15 { x: i64, y: String }\nstruct StructNameLong16 { x: i64, y: String }\nstruct StructNameLong17 { x: i64, y: String }\nstruct StructNameLong18 { x: i64, y: String }\nstruct StructNameLong19 { x: i64, y: String }\nstruct StructNameLong20 { x: i64, y: String }\nstruct StructNameLong21 { x: i64, y: String }\nstruct StructNameLong22 { x: i64, y: String }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_sc_long_024	limit	TWIN-STRUCT-CAP-NOLIT	struct StructNameLong0 { x: i64, y: String }\nstruct StructNameLong1 { x: i64, y: String }\nstruct StructNameLong2 { x: i64, y: String }\nstruct StructNameLong3 { x: i64, y: String }\nstruct StructNameLong4 { x: i64, y: String }\nstruct StructNameLong5 { x: i64, y: String }\nstruct StructNameLong6 { x: i64, y: String }\nstruct StructNameLong7 { x: i64, y: String }\nstruct StructNameLong8 { x: i64, y: String }\nstruct StructNameLong9 { x: i64, y: String }\nstruct StructNameLong10 { x: i64, y: String }\nstruct StructNameLong11 { x: i64, y: String }\nstruct StructNameLong12 { x: i64, y: String }\nstruct StructNameLong13 { x: i64, y: String }\nstruct StructNameLong14 { x: i64, y: String }\nstruct StructNameLong15 { x: i64, y: String }\nstruct StructNameLong16 { x: i64, y: String }\nstruct StructNameLong17 { x: i64, y: String }\nstruct StructNameLong18 { x: i64, y: String }\nstruct StructNameLong19 { x: i64, y: String }\nstruct StructNameLong20 { x: i64, y: String }\nstruct StructNameLong21 { x: i64, y: String }\nstruct StructNameLong22 { x: i64, y: String }\nstruct StructNameLong23 { x: i64, y: String }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_structs_0032	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nstruct S19 { x: i64 }\nstruct S20 { x: i64 }\nstruct S21 { x: i64 }\nstruct S22 { x: i64 }\nstruct S23 { x: i64 }\nstruct S24 { x: i64 }\nstruct S25 { x: i64 }\nstruct S26 { x: i64 }\nstruct S27 { x: i64 }\nstruct S28 { x: i64 }\nstruct S29 { x: i64 }\nstruct S30 { x: i64 }\nstruct S31 { x: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_structs_0064	limit	TWIN-STRUCT-CAP-NOLIT	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nstruct S19 { x: i64 }\nstruct S20 { x: i64 }\nstruct S21 { x: i64 }\nstruct S22 { x: i64 }\nstruct S23 { x: i64 }\nstruct S24 { x: i64 }\nstruct S25 { x: i64 }\nstruct S26 { x: i64 }\nstruct S27 { x: i64 }\nstruct S28 { x: i64 }\nstruct S29 { x: i64 }\nstruct S30 { x: i64 }\nstruct S31 { x: i64 }\nstruct S32 { x: i64 }\nstruct S33 { x: i64 }\nstruct S34 { x: i64 }\nstruct S35 { x: i64 }\nstruct S36 { x: i64 }\nstruct S37 { x: i64 }\nstruct S38 { x: i64 }\nstruct S39 { x: i64 }\nstruct S40 { x: i64 }\nstruct S41 { x: i64 }\nstruct S42 { x: i64 }\nstruct S43 { x: i64 }\nstruct S44 { x: i64 }\nstruct S45 { x: i64 }\nstruct S46 { x: i64 }\nstruct S47 { x: i64 }\nstruct S48 { x: i64 }\nstruct S49 { x: i64 }\nstruct S50 { x: i64 }\nstruct S51 { x: i64 }\nstruct S52 { x: i64 }\nstruct S53 { x: i64 }\nstruct S54 { x: i64 }\nstruct S55 { x: i64 }\nstruct S56 { x: i64 }\nstruct S57 { x: i64 }\nstruct S58 { x: i64 }\nstruct S59 { x: i64 }\nstruct S60 { x: i64 }\nstruct S61 { x: i64 }\nstruct S62 { x: i64 }\nstruct S63 { x: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_0	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 99999999999999999999; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_1	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 99999999999999999999999; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_2	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 18446744073709551616; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_22	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 184467440737095516160; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_23	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 9999999999999999999999999999999999999999; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_3	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 18446744073709551617; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_4	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 36893488147419103232; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_5	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 100000000000000000000; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_6	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 00018446744073709551616; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_8	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 1_8446744073709551616; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_9	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 18446744073709551_616; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_0	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -99999999999999999999; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_1	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -99999999999999999999999; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_2	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -18446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_22	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -184467440737095516160; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_23	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -9999999999999999999999999999999999999999; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_3	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -18446744073709551617; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_4	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -36893488147419103232; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_5	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -100000000000000000000; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_6	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -00018446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_8	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -1_8446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_9	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -18446744073709551_616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_0	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 99999999999999999999; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_1	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 99999999999999999999999; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_2	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 18446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_22	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 184467440737095516160; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_23	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 9999999999999999999999999999999999999999; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_3	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 18446744073709551617; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_4	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 36893488147419103232; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_5	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 100000000000000000000; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_6	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 00018446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_8	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 1_8446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_9	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 18446744073709551_616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_503	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; 5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_504	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1;5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_505	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; 5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_587	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_588	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1;true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_589	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_593	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; 1.5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_594	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1;1.5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_595	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; 1.5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_a506	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { 5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_a590	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_a596	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { 1.5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_b507	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1; 5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_b591	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1; true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_b597	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1; 1.5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_c508	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { if x == 0 { return 1; } 5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_c592	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { if x == 0 { return 1; } true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_c598	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { if x == 0 { return 1; } 1.5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_dup_d1	limit	TWIN-PARAM-DUP-NOLIT	fn f(x: i64, x: i64) -> i64 { return x; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_dup_d15	limit	TWIN-PARAM-DUP-NOLIT	fn f(x: i64, x: i64, x: i64) -> i64 { return x; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_dup_d3	limit	TWIN-PARAM-DUP-NOLIT	fn f(a: i64, b: i64, a: i64) -> i64 { return a + b; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_dup_d5	limit	TWIN-PARAM-DUP-NOLIT	fn f(a: String, a: i64) -> i64 { return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_assign2_false	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1; false = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_assign2_true	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1; true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_assign_false	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { false = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_assign_true	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_constval_match	emitrej	TWIN-WORD-NOLIT	const K: i64 = match;\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_constval_region	emitrej	TWIN-WORD-NOLIT	const K: i64 = region;\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_constvals_match	emitrej	TWIN-WORD-NOLIT	const K: String = match;\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_constvals_region	emitrej	TWIN-WORD-NOLIT	const K: String = region;\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_letmut_false	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let mut false: i64 = 1; false = 2; return false; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_letmut_true	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let mut true: i64 = 1; true = 2; return true; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_lettyped_region	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let region: i64 = 1; return region; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_param2_region	emitrej	TWIN-WORD-NOLIT	fn f(x: i64, region: i64) -> i64 { return region; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_param2_x	limit	TWIN-WORD-NOLIT	fn f(x: i64, x: i64) -> i64 { return x; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_stype2_Tensor	emitrej	TWIN-WORD-NOLIT	struct P { x: i64, y: Tensor }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_stype2_diff	emitrej	TWIN-WORD-NOLIT	struct P { x: i64, y: diff }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_stype2_in	emitrej	TWIN-WORD-NOLIT	struct P { x: i64, y: in }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_stype2_tensor	emitrej	TWIN-WORD-NOLIT	struct P { x: i64, y: tensor }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_stype_Tensor	emitrej	TWIN-WORD-NOLIT	struct P { x: Tensor }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_stype_diff	emitrej	TWIN-WORD-NOLIT	struct P { x: diff }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_stype_in	emitrej	TWIN-WORD-NOLIT	struct P { x: in }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_w_stype_tensor	emitrej	TWIN-WORD-NOLIT	struct P { x: tensor }\nfn main() -> i64 { let s = 1; return 0; }\n
+r10_bomb_paren_100000	bomb	TWIN-STRLIT-FORM	fn f() -> i64 { return %R<(>*100000%1%R<)>*100000%; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_bomb_brace_100000	bomb	TWIN-STRLIT-FORM	fn f() -> i64 {%R< {>*100000% return 0;%R< }>*100000% }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_bomb_if_100000	bomb	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { %R<if x == 0 { >*100000% return 1; %R<} >*100000%}\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_bomb_elseif_100000	bomb	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { if x == 0 { return 0; }%R< else if x == 1 { return 1; }>*100000% return 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_bomb_call_100000	bomb	TWIN-STRLIT-FORM	fn g(y: i64) -> i64 { return y; }\nfn f() -> i64 { return %R<g(>*100000%1%R<)>*100000%; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_bomb_brk_100000	bomb	TWIN-STRLIT-FORM	fn f() -> i64 { return %R<[>*100000%1%R<]>*100000%; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_bomb_amp_100000	bomb	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { return %R<& >*100000%x; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+cap_bal_call_63	byte	BYTE	fn g(a: i64, b: i64) -> i64 { return a; }\nfn f() -> i64 { return %R<g(1, >*63%0%R<)>*63%; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+cap_bal_call_64	refuse	TWIN-STR-CAPS	fn g(a: i64, b: i64) -> i64 { return a; }\nfn f() -> i64 { return %R<g(1, >*64%0%R<)>*64%; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r11_run_4096	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 1%R< + 1>*2047%; }\n
+r11_run_4097	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return -1%R< + 1>*2047%; }\n
+r11_nest_dep_4096	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; %R<if 1 == 1 { >*4095%return 0; %R<} >*4095%return 1; }\n
+r11_nest_dep_4097	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; %R<if 1 == 1 { >*4096%return 0; %R<} >*4096%return 1; }\n
+r11_else_8192	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 0; }\nfn g0() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g1() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g2() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g3() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g4() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g5() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g6() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g7() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g8() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g9() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g10() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g11() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g12() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g13() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g14() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g15() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g16() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g17() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g18() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g19() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g20() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g21() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g22() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g23() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g24() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g25() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g26() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g27() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g28() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g29() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g30() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g31() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g32() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g33() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g34() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g35() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g36() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g37() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g38() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g39() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g40() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g41() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g42() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g43() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g44() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g45() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g46() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g47() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g48() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g49() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g50() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g51() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g52() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g53() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g54() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g55() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g56() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g57() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g58() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g59() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g60() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g61() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g62() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g63() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\n
+r11_else_8193	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 0; }\nfn g0() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*129% return 0; }\nfn g1() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g2() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g3() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g4() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g5() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g6() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g7() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g8() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g9() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g10() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g11() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g12() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g13() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g14() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g15() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g16() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g17() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g18() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g19() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g20() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g21() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g22() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g23() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g24() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g25() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g26() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g27() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g28() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g29() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g30() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g31() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g32() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g33() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g34() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g35() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g36() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g37() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g38() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g39() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g40() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g41() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g42() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g43() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g44() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g45() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g46() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g47() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g48() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g49() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g50() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g51() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g52() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g53() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g54() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g55() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g56() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g57() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g58() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g59() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g60() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g61() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g62() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\nfn g63() -> i64 { if 0 == 1 { return 1; }%R< else if 0 == 1 { return 1; }>*128% return 0; }\n
+r11_gt_65537	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 0; }\nfn g(%R<a{i}: i64<, >*65537%z: i64) -> i64 { return 0; }\n
+r11_gt_65536	reject	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return 0; }\nfn g(%R<a{i}: i64<, >*65536%z: i64) -> i64 { return 0; }\n
+ac01_tuple	refuse	ALLOC-CHECKED-MIND-3	fn main() -> i64 { let t = (3, 4); let (a, b) = t; return a + b; }\n
+ac02_struct	byte	BYTE	struct P { a: i64, b: i64 }\nfn main() -> i64 { let p: P = P { a: 3, b: 4 }; return p.a + p.b; }\n
+ac03_narrow_struct	refuse	ALLOC-CHECKED-MIND-3	struct Q { a: i32, b: i64 }\nfn main() -> i64 { let q: Q = Q { a: 3, b: 4 }; return q.b; }\n
+ac04_enum_record	byte	BYTE	enum O { Some(i64), None }\nfn main() -> i64 { let o: O = O::Some(3); return 0; }\n
+ac05_tuple_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s: String = "a"; let t = (3, 4); let (a, b) = t; return a + b; }\n
+ac06_struct_lit	refuse	TWIN-STRLIT-FORM	struct P { a: i64, b: i64 }\nfn main() -> i64 { let s: String = "a"; let p: P = P { a: 3, b: 4 }; return p.a + p.b; }\n
+ac07_narrow_struct_lit	refuse	TWIN-STRLIT-TY	struct Q { a: i32, b: i64 }\nfn main() -> i64 { let s: String = "a"; let q: Q = Q { a: 3, b: 4 }; return q.b; }\n
+ac08_enum_record_lit	refuse	TWIN-STRLIT-ITEM	enum O { Some(i64), None }\nfn main() -> i64 { let s: String = "a"; let o: O = O::Some(3); return 0; }\n

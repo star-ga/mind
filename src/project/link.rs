@@ -77,10 +77,10 @@ impl Drop for LinkedUnitScope {
 }
 
 /// Record the binding of one extern declaration (`called`: one call to it).
-#[cfg_attr(
-    not(any(feature = "mlir-lowering", feature = "mlir-build")),
-    allow(dead_code)
-)]
+#[cfg(all(
+    feature = "std-surface",
+    any(feature = "mlir-lowering", feature = "mlir-build")
+))]
 pub(crate) fn record_extern(name: &str, binding: &crate::ast::ExternBinding, called: bool) {
     UNIT.with(|u| {
         let mut unit = u.borrow_mut();

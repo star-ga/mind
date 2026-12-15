@@ -78,6 +78,12 @@ const MIND_INTRINSIC_PREFIX: &str = "__mind_";
 #[path = "div_trap.rs"]
 mod div_trap;
 
+#[cfg(feature = "std-surface")]
+#[path = "block_args.rs"]
+mod block_args;
+#[cfg(feature = "std-surface")]
+use block_args::{fmt_block_args, fmt_block_args_typed};
+
 /// The closed set of `__mind_*` intrinsics the `Instr::Call` arm lowers inline
 /// (as opposed to emitting a generic `func.call` / `llvm.call` to the
 /// runtime-support bridge).
@@ -1144,8 +1150,8 @@ impl LoweringContext {
     /// (which says i64) and cannot see the i1-ness, so without this a value-`if`
     /// yielding a bare comparison (`if c { x > 10 } else { y > 100 }`) emits
     /// `cf.br ^merge(%cmp : i64)` over an i1 value -> `'i64' vs 'i1'` mlir-opt
-    /// error. ADDITIVE: a non-i1 value is left unchanged (no extui, byte-identical
-    /// path), so a value-`if` over ordinary i64 values is untouched.
+    /// error. A `ScalarBool` kind becomes `ScalarI64` (a bool merges as i64). A value that is not
+    /// physically i1 gets no extui (byte-identical path), so ordinary i64 values are untouched.
     /// Gated on `std-surface` (its only caller is the std-surface value-`if` arm,
     /// and `i1_values` is itself std-surface-gated).
     #[cfg(feature = "std-surface")]
@@ -1158,16 +1164,14 @@ impl LoweringContext {
         tag: &str,
         branch_returns: bool,
     ) {
-        // A branch that ends in `return` (or any block terminator) emits no
-        // `cf.br ^if_after` edge, so its merge-column value is never read.
-        // Appending an `arith.extui` widening op into that branch's buffer
-        // would land AFTER the `return` terminator — an op after a block
-        // terminator is illegal MLIR ("'func.return' op must be the last
-        // operation in the parent block"). Same guard `unify_merge_kind`
-        // already applies via its `then_returns`/`else_returns` flags. Skip
-        // the widening entirely for a returning branch: the (unwidened) value
-        // is dead and the column type is decided by the live (non-returning)
-        // edge.
+        // A bool merges as i64: an i64-backed one already is, a physical `i1` is
+        // `extui`d below, and a returning arm (no `cf.br` edge) must not declare `i1`.
+        if matches!(*kind, ValueKind::ScalarBool) {
+            *kind = ValueKind::ScalarI64;
+        }
+        // A returning branch emits no `cf.br` edge; an `extui` appended after its
+        // `return` is illegal MLIR (same guard as `unify_merge_kind`), and its
+        // value is dead: the live edge decides the column type.
         if branch_returns {
             return;
         }
@@ -1507,6 +1511,8 @@ impl LoweringContext {
                 // to elide itself when the divisor is a proven constant != -1.
                 self.const_i64_map.insert(*id, *value);
             }
+            #[cfg(feature = "std-surface")]
+            Instr::ConstStr { dst, value } => self.lower_const_str(*dst, value),
             // RFC 0012 §5.1 — a scalar `f64` literal. Emit `arith.constant <v> : f64`
             // with a DETERMINISTIC, shortest-round-trip decimal (`format_number`):
             // the same `f64` always prints identical bytes, and the decimal
@@ -5416,17 +5422,17 @@ impl LoweringContext {
                 }
                 for (idx, bi) in body.iter().enumerate() {
                     body_sub.emit_instr(idx, bi)?;
-                    // After any `__mind_alloc` call, emit a track call.
-                    // The track-call dst uses a synthetic id derived from
-                    // the alloc dst + region enter_id to remain unique
-                    // across nested regions and multiple allocs.
+                    // After an alloc call (`__mind_alloc`, or the checked record
+                    // alloc), emit a track call whose dst is unique per region.
                     if let Instr::Call {
                         dst: alloc_dst,
                         name,
                         ..
                     } = bi
                     {
-                        if name == "__mind_alloc" && alloc_ids.contains(alloc_dst) {
+                        if (name == "__mind_alloc" || name == "__mind_alloc_checked")
+                            && alloc_ids.contains(alloc_dst)
+                        {
                             // Combine alloc_dst and enter_id to get a unique
                             // key that won't collide with other instructions
                             // or other region levels.
@@ -11362,6 +11368,8 @@ pub fn lower_ir_to_mlir_with_entry(
         let ret = sig.and_then(|(_, r)| r.as_deref()).unwrap_or("i64");
         out.push_str(&format!("  func.func private @{name}({params}) -> {ret}\n"));
     }
+    #[cfg(feature = "std-surface")]
+    crate::mlir::str_globals::emit_str_globals(module, &mut out)?;
     // RFC 0005 P0d: user-defined `func.func @name(...) -> i64 { ... }`
     // definitions, in source order. Emitted before `@main` so the
     // `func.call`s inside @main resolve. Gated; default build emits none.
@@ -12071,62 +12079,6 @@ fn format_number(n: f64) -> String {
         format!("{:.1}", n)
     } else {
         n.to_string()
-    }
-}
-
-/// Format a MLIR block-argument pass list for `cf.br` / `cf.cond_br`.
-///
-/// MLIR 18 (and later) requires a combined type annotation for the
-/// complete value list, NOT per-value annotations:
-///   n=0 → ``  (no parens)
-///   n=1 → `(%v0 : i64)`
-///   n>1 → `(%v0, %v1, ... : i64, i64, ...)`
-///
-/// The `values` slice is a list of `%name` strings (already percent-prefixed).
-#[cfg(feature = "std-surface")]
-fn fmt_block_args(values: &[String]) -> String {
-    match values.len() {
-        0 => String::new(),
-        1 => format!("({} : i64)", values[0]),
-        _ => {
-            let vals = values.join(", ");
-            let types = vec!["i64"; values.len()].join(", ");
-            format!("({vals} : {types})")
-        }
-    }
-}
-
-/// Typed variant of [`fmt_block_args`]: formats a `cf.br` / `cf.cond_br`
-/// block-argument pass list where each operand carries its own MLIR type.
-///
-/// NARROW-INT control flow: value-if and while-loop merges carry the REAL
-/// branch type (`i32`/`i1`/`i64`) instead of a hardcoded `i64`, so the join /
-/// header / body block-arg declarations match the operand types and mlir-opt
-/// accepts the edge.
-///
-/// BYTE-IDENTITY INVARIANT: for an all-`i64` list this is byte-for-byte
-/// identical to [`fmt_block_args`] — len 1 → `(%x : i64)`, len > 1 →
-/// `(%a, %b : i64, i64)`. An i64-only program therefore lowers unchanged.
-/// Gated on `std-surface`: only the narrow-int value-`if` merge path emits
-/// typed (non-i64) block args; the base lowering uses [`fmt_block_args`].
-#[cfg(feature = "std-surface")]
-fn fmt_block_args_typed(items: &[(String, String)]) -> String {
-    match items.len() {
-        0 => String::new(),
-        1 => format!("({} : {})", items[0].0, items[0].1),
-        _ => {
-            let vals = items
-                .iter()
-                .map(|(v, _)| v.clone())
-                .collect::<Vec<_>>()
-                .join(", ");
-            let types = items
-                .iter()
-                .map(|(_, t)| t.clone())
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!("({vals} : {types})")
-        }
     }
 }
 

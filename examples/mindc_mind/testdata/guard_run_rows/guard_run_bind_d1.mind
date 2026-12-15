@@ -1,0 +1,217 @@
+// Guard-run row: bind with its first guard (the raw and length test) deleted.
+// Guards that this file keeps: byte-order test, digest-stand-in test, pinned-digest test, then the context store. The earlier
+// guards of the run stay. byte_order ends in the tail `-1`; before the fix the native image read it as `(if ...) - 1`, so the byte-order
+// guard of bind saw a stack value and the run behaved as if a guard were absent. Each call follows a ones() call. Exit 0 = all equal.
+// ones() writes the value 1 into 64 stack slots: a slot that a callee reads before writing it then holds 1, the case of the upstream repro.
+fn ones(a: i64) -> i64 {
+    let u0: i64 = a + 1;
+    let u1: i64 = a + 1;
+    let u2: i64 = a + 1;
+    let u3: i64 = a + 1;
+    let u4: i64 = a + 1;
+    let u5: i64 = a + 1;
+    let u6: i64 = a + 1;
+    let u7: i64 = a + 1;
+    let u8: i64 = a + 1;
+    let u9: i64 = a + 1;
+    let u10: i64 = a + 1;
+    let u11: i64 = a + 1;
+    let u12: i64 = a + 1;
+    let u13: i64 = a + 1;
+    let u14: i64 = a + 1;
+    let u15: i64 = a + 1;
+    let u16: i64 = a + 1;
+    let u17: i64 = a + 1;
+    let u18: i64 = a + 1;
+    let u19: i64 = a + 1;
+    let u20: i64 = a + 1;
+    let u21: i64 = a + 1;
+    let u22: i64 = a + 1;
+    let u23: i64 = a + 1;
+    let u24: i64 = a + 1;
+    let u25: i64 = a + 1;
+    let u26: i64 = a + 1;
+    let u27: i64 = a + 1;
+    let u28: i64 = a + 1;
+    let u29: i64 = a + 1;
+    let u30: i64 = a + 1;
+    let u31: i64 = a + 1;
+    let u32: i64 = a + 1;
+    let u33: i64 = a + 1;
+    let u34: i64 = a + 1;
+    let u35: i64 = a + 1;
+    let u36: i64 = a + 1;
+    let u37: i64 = a + 1;
+    let u38: i64 = a + 1;
+    let u39: i64 = a + 1;
+    let u40: i64 = a + 1;
+    let u41: i64 = a + 1;
+    let u42: i64 = a + 1;
+    let u43: i64 = a + 1;
+    let u44: i64 = a + 1;
+    let u45: i64 = a + 1;
+    let u46: i64 = a + 1;
+    let u47: i64 = a + 1;
+    let u48: i64 = a + 1;
+    let u49: i64 = a + 1;
+    let u50: i64 = a + 1;
+    let u51: i64 = a + 1;
+    let u52: i64 = a + 1;
+    let u53: i64 = a + 1;
+    let u54: i64 = a + 1;
+    let u55: i64 = a + 1;
+    let u56: i64 = a + 1;
+    let u57: i64 = a + 1;
+    let u58: i64 = a + 1;
+    let u59: i64 = a + 1;
+    let u60: i64 = a + 1;
+    let u61: i64 = a + 1;
+    let u62: i64 = a + 1;
+    let u63: i64 = a + 1;
+    a + u0 + u1 + u2 + u3 + u4 + u5 + u6 + u7 + u8 + u9 + u10 + u11 + u12 + u13 + u14 + u15 + u16 + u17 + u18 + u19 + u20 + u21 + u22 + u23 + u24 + u25 + u26 + u27 + u28 + u29 + u30 + u31 + u32 + u33 + u34 + u35 + u36 + u37 + u38 + u39 + u40 + u41 + u42 + u43 + u44 + u45 + u46 + u47 + u48 + u49 + u50 + u51 + u52 + u53 + u54 + u55 + u56 + u57 + u58 + u59 + u60 + u61 + u62 + u63
+}
+fn chk(got: i64, want: i64) -> i64 {
+    if got == want {
+        return 0;
+    }
+    1
+}
+fn load_word(addr: i64, order: i64) -> i64 {
+    let mut word: i64 = 0;
+    let mut j: i64 = 0;
+    while j < 8 {
+        let byte: i64 = __mind_load_i8(addr + j) & 255;
+        let place: i64 = if order == 1 {
+            7 - j
+        } else {
+            j
+        };
+        word = word | (byte << (8 * place));
+        j = j + 1;
+    }
+    word
+}
+fn byte_order(raw: i64, length: i64) -> i64 {
+    if raw <= 0 || length < 1024 {
+        return -1;
+    }
+    if load_word(raw, 0) != 1394559037845306180 {
+        return -1;
+    }
+    let format: i64 = load_word(raw + 88, 0);
+    if format == 291369654374568780 {
+        return 0;
+    }
+    if format == 6016010205170371394 {
+        return 1;
+    }
+    -1
+}
+// Stand-in for sha256_checked: copies the 32 bytes at raw+200 to scratch; refuses (1) when byte 199 is set.
+fn hash_stub(raw: i64, length: i64, scratch: i64) -> i64 {
+    if __mind_load_i8(raw + 199) != 0 {
+        return 1;
+    }
+    let mut i: i64 = 0;
+    while i < 32 {
+        __mind_store_i8(scratch + i, __mind_load_i8(raw + 200 + i));
+        i = i + 1;
+    }
+    0
+}
+fn digest_is_pinned(digest: i64) -> i64 {
+    if digest <= 0 {
+        return 0;
+    }
+    if load_word(digest, 0) != (0 - 9062469636065712386) || load_word(digest + 8, 0) != (0 - 4812881109527808853) || load_word(digest + 16, 0) != (0 - 253663252509499807) || load_word(digest + 24, 0) != (0 - 4049399263839295676) {
+        return 0;
+    }
+    1
+}
+fn bind(raw: i64, length: i64, context: i64, scratch: i64) -> i64 {
+    __mind_store_i64(context, 0);
+    if byte_order(raw, length) != 0 {
+        return -1;
+    }
+    if hash_stub(raw, length, scratch) != 0 {
+        return 0;
+    }
+    if digest_is_pinned(scratch) != 1 {
+        return 0;
+    }
+    __mind_store_i64(context, raw);
+    1
+}
+fn put8(p: i64, off: i64, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64) -> i64 {
+    __mind_store_i8(p + off, a);
+    __mind_store_i8(p + off + 1, b);
+    __mind_store_i8(p + off + 2, c);
+    __mind_store_i8(p + off + 3, d);
+    __mind_store_i8(p + off + 4, e);
+    __mind_store_i8(p + off + 5, f);
+    __mind_store_i8(p + off + 6, g);
+    __mind_store_i8(p + off + 7, h);
+    0
+}
+fn mkbuf(magic0: i64, fmt0: i64) -> i64 {
+    let p: i64 = __mind_alloc(2048);
+    let mut i: i64 = 0;
+    while i < 2048 {
+        __mind_store_i8(p + i, 0);
+        i = i + 1;
+    }
+    let m: i64 = put8(p, 0, magic0, 123, 20, 101, 14, 120, 90, 19);
+    let f: i64 = put8(p, 88, fmt0, 19, 83, 43, 40, 39, 11, 4);
+    p + (m + f)
+}
+fn mkbig() -> i64 {
+    let p: i64 = mkbuf(68, 76);
+    let f: i64 = put8(p, 88, 66, 11, 78, 76, 104, 41, 125, 83);
+    p + f
+}
+fn setpin(p: i64) -> i64 {
+    let w0: i64 = put8(p, 200, 254, 38, 138, 138, 225, 163, 59, 130);
+    let w1: i64 = put8(p, 208, 171, 52, 104, 112, 33, 54, 53, 189);
+    let w2: i64 = put8(p, 216, 97, 222, 153, 165, 157, 206, 122, 252);
+    let w3: i64 = put8(p, 224, 68, 103, 33, 253, 210, 164, 205, 199);
+    w0 + w1 + w2 + w3
+}
+fn main() -> i64 {
+    let mut bad: i64 = 0;
+    let ctx: i64 = __mind_alloc(16);
+    let scratch: i64 = __mind_alloc(64);
+    let good: i64 = mkbuf(68, 76);
+    let a: i64 = setpin(good);
+    let mtl: i64 = mkbuf(68, 77);
+    let b: i64 = setpin(mtl);
+    let big: i64 = mkbig();
+    let c: i64 = setpin(big);
+    let hf: i64 = mkbuf(68, 76);
+    let d: i64 = setpin(hf);
+    __mind_store_i8(hf + 199, 1);
+    let np: i64 = mkbuf(68, 76);
+    let e: i64 = setpin(np);
+    __mind_store_i8(np + 205, 99);
+    let z1: i64 = ones(0);
+    let r1: i64 = bind(good, 2048, ctx, scratch);
+    bad = bad + chk(r1, 1) + chk(__mind_load_i64(ctx), good) + (z1 - z1);
+    let z2: i64 = ones(0);
+    let r2: i64 = bind(mtl, 2048, ctx, scratch);
+    bad = bad + chk(r2, (0 - 1)) + chk(__mind_load_i64(ctx), 0) + (z2 - z2);
+    let z3: i64 = ones(0);
+    let r3: i64 = bind(big, 2048, ctx, scratch);
+    bad = bad + chk(r3, (0 - 1)) + chk(__mind_load_i64(ctx), 0) + (z3 - z3);
+    let z4: i64 = ones(0);
+    let r4: i64 = bind(hf, 2048, ctx, scratch);
+    bad = bad + chk(r4, 0) + chk(__mind_load_i64(ctx), 0) + (z4 - z4);
+    let z5: i64 = ones(0);
+    let r5: i64 = bind(np, 2048, ctx, scratch);
+    bad = bad + chk(r5, 0) + chk(__mind_load_i64(ctx), 0) + (z5 - z5);
+    let z6: i64 = ones(0);
+    let r6: i64 = bind(good, 2047, ctx, scratch);
+    bad = bad + chk(r6, 1) + chk(__mind_load_i64(ctx), good) + (z6 - z6);
+    let z7: i64 = ones(0);
+    let r7: i64 = bind(mtl, 2047, ctx, scratch);
+    bad = bad + chk(r7, (0 - 1)) + chk(__mind_load_i64(ctx), 0) + (z7 - z7);
+    bad + (a - a) + (b - b) + (c - c) + (d - d) + (e - e)
+}

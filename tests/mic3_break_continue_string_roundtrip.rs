@@ -169,3 +169,153 @@ fn break_continue_module_is_mic3_fixed_point() {
          carrying strings[0] ('sentinel0') — that is the index-0 corruption"
     );
 }
+
+// ─── STRLIT-RODATA proof 1 — the committed mic@3 corpus decodes unchanged ─────
+//
+// Baselines are DATA committed BEFORE the String literal change (built at
+// 0105): `tests/fixtures/mic3_corpus_baseline.tsv` (every committed `*.mic3`)
+// and `tests/fixtures/mic3_literal_corpus_0105/` (literal-bearing modules,
+// the bytes themselves). Neither is pinned to HEAD: a baseline that follows HEAD
+// would measure itself.
+
+fn repo_path(rel: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(rel)
+}
+
+fn sha_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn collect_mic3(rel_dir: &str, out: &mut Vec<String>) {
+    let mut names: Vec<_> = std::fs::read_dir(repo_path(rel_dir))
+        .unwrap_or_else(|e| panic!("read_dir {rel_dir}: {e}"))
+        .map(|e| {
+            e.expect("dir entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    for name in names {
+        let rel = format!("{rel_dir}/{name}");
+        if repo_path(&rel).is_dir() {
+            collect_mic3(&rel, out);
+        } else if name.ends_with(".mic3") {
+            out.push(rel);
+        }
+    }
+}
+
+/// One TSV row: path, file sha256, version byte, verdict, detail, signature verdict.
+/// `detail` is the sha256 of `emit(parse(bytes))` for an accepted file, else the
+/// parser error text.
+fn corpus_row(rel: &str) -> String {
+    let bytes = std::fs::read(repo_path(rel)).expect("read corpus file");
+    let ver = bytes
+        .get(4)
+        .map_or_else(|| "--".to_string(), |v| format!("{v:02x}"));
+    let (verdict, detail) = match libmind::ir::compact::parse_mic3(&bytes) {
+        Ok(m) => match libmind::ir::compact::emit_mic3_checked(&m) {
+            Ok(re) => ("ok", sha_hex(&re)),
+            Err(e) => ("ok", format!("reemit-err:{e}")),
+        },
+        Err(e) => ("err", e.message.replace(['\t', '\n'], " ")),
+    };
+    let sig = if rel.starts_with("tests/fixtures/evidence/") {
+        format!("{:?}", libmind::ir::compact::mic3_signature_status(&bytes))
+    } else {
+        "-".to_string()
+    };
+    format!(
+        "{rel}\t{}\t{ver}\t{verdict}\t{detail}\t{sig}",
+        sha_hex(&bytes)
+    )
+}
+
+#[test]
+fn mic3_committed_corpus_decodes_unchanged() {
+    let mut files = Vec::new();
+    collect_mic3("examples/mind_mirror_v04/testdata", &mut files);
+    collect_mic3("tests/fixtures/evidence", &mut files);
+    // A hostile-depth artifact recurses deeply in a debug build: give the walk a
+    // large stack so the verdict is the parser's, not a test-thread overflow.
+    let rows: Vec<String> = std::thread::Builder::new()
+        .stack_size(512 << 20)
+        .spawn(move || files.iter().map(|f| corpus_row(f)).collect())
+        .expect("spawn")
+        .join()
+        .expect("corpus walk");
+    if let Ok(dst) = std::env::var("MIC3_CORPUS_BLESS") {
+        std::fs::write(dst, rows.join("\n") + "\n").expect("write baseline");
+    } else {
+        let want = std::fs::read_to_string(repo_path("tests/fixtures/mic3_corpus_baseline.tsv"))
+            .expect("baseline TSV");
+        let want: Vec<&str> = want.lines().collect();
+        // Controls: the corpus is not empty and holds both verdicts, so an empty
+        // directory walk or an all-error parser cannot pass.
+        assert!(rows.iter().any(|r| r.contains("\tok\t")), "no accepted row");
+        assert!(rows.iter().any(|r| r.contains("\terr\t")), "no refused row");
+        assert_eq!(
+            rows.len(),
+            want.len(),
+            "committed *.mic3 file count differs from the baseline row count"
+        );
+        for (got, want) in rows.iter().zip(&want) {
+            assert_eq!(got, want, "mic@3 corpus verdict moved");
+        }
+    }
+}
+
+#[test]
+fn mic3_literal_corpus_roundtrips_unchanged() {
+    let dir = "tests/fixtures/mic3_literal_corpus_0105";
+    let tsv = std::fs::read_to_string(repo_path(&format!("{dir}/corpus.tsv"))).expect("corpus TSV");
+    let rows: Vec<Vec<&str>> = tsv.lines().map(|l| l.split('\t').collect()).collect();
+    let mut files = Vec::new();
+    collect_mic3(dir, &mut files);
+    // Controls: at least 20 files, equal to the TSV rows, all 7 classes x 3.
+    assert!(
+        files.len() >= 20,
+        "literal corpus has {} files",
+        files.len()
+    );
+    assert_eq!(files.len(), rows.len(), "file count != TSV row count");
+    for class in ["print", "let", "eq", "match", "loop", "empty", "esc"] {
+        let n = rows
+            .iter()
+            .filter(|r| r[0].starts_with(&format!("{class}_")))
+            .count();
+        assert!(n >= 3, "class {class} has {n} modules");
+    }
+    for row in &rows {
+        let rel = format!("{dir}/{}.mic3", row[0]);
+        assert!(
+            repo_path(&format!("{dir}/{}.mind", row[0])).is_file(),
+            "{rel}: source missing"
+        );
+        let bytes = std::fs::read(repo_path(&rel)).expect("read");
+        assert_eq!(sha_hex(&bytes), row[1], "{rel}: file changed");
+        assert_eq!(&bytes[..4], b"MIC3", "{rel}: not a MIC3 artifact");
+        assert!(
+            matches!(bytes[4], 0x02 | 0x03),
+            "{rel}: version {:#04x}",
+            bytes[4]
+        );
+        assert_eq!(format!("{:02x}", bytes[4]), row[2], "{rel}: version column");
+        let m = libmind::ir::compact::parse_mic3(&bytes).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        let dump = format!("{:?}", m.instrs);
+        // The module IS literal-bearing (an old alloc/store sequence) and the
+        // parser never rewrites that sequence to a ConstStr.
+        assert!(dump.contains("\"__mind_alloc\""), "{rel}: no alloc call");
+        assert!(
+            !dump.contains("ConstStr"),
+            "{rel}: old sequence became ConstStr"
+        );
+        assert_eq!(emit_mic3(&m), bytes, "{rel}: emit(parse(x)) != x");
+    }
+}

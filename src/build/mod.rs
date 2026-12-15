@@ -313,7 +313,7 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
     let selected_block = legacy_target
         .as_deref()
         .unwrap_or(crate::project::DEFAULT_TARGET_BLOCK);
-    let (build_sources, _explicit_sources) = crate::project::resolve_sources(
+    let (build_sources, _explicit_sources) = crate::project::resolve_build_sources(
         &project_root,
         &entry_rel,
         manifest

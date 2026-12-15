@@ -1,0 +1,10 @@
+import std.string;
+
+fn main() -> i64 {
+    let a: String = "left";
+    let b: String = "right";
+    if a == b {
+        return 1;
+    }
+    return 2;
+}

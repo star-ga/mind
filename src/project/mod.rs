@@ -44,12 +44,13 @@ use identity::canonicalize_dir_with_missing_fallback;
 pub(crate) use identity::{canonical_dir, find_project_root_for_file_checked};
 pub use identity::{find_project_root_for_file, governing_project_root};
 
-/// Per-target executable link driver (ELF / PE-COFF / Mach-O dispatch). Only the
-/// host ELF arm is wired today; the others fail loud until their slice lands.
 pub(crate) mod build_lock;
+mod build_refusals;
 mod compiled_sources;
 mod embedded_entry;
 mod host_triple;
+/// Per-target executable link driver (ELF / PE-COFF / Mach-O dispatch). Only the
+/// host ELF arm is wired today; the others fail loud until their slice lands.
 pub(crate) mod link;
 mod link_binary;
 pub use link::LinkedUnitScope;
@@ -67,6 +68,7 @@ pub(crate) mod source_snapshot;
 /// target block, and the `target/<profile>/` directory both build paths write.
 mod artifact;
 
+pub(crate) mod path_deps;
 /// Project source-set resolution — the single owner of WHICH `.mind` files are
 /// translation units of a build and in what ORDER (the walked set is sorted on
 /// path bytes so the emitted artifact never depends on filesystem layout).
@@ -76,7 +78,7 @@ pub use artifact::{
     DEFAULT_TARGET_BLOCK, artifact_dir, artifact_stem, checked_artifact_stem, profile_name,
 };
 pub(crate) use sources::resolve_project_entry;
-pub use sources::{collect_sources, default_source_set, resolve_sources};
+pub use sources::{collect_sources, default_source_set, resolve_build_sources, resolve_sources};
 
 /// RFC 0005 Phase C — std/*.mind sources baked into the binary at
 /// compile time. The project loader prepends these to the module
@@ -758,6 +760,7 @@ pub fn load_manifest(project_root: &Path) -> Result<ProjectManifest> {
     // not recognise.
     let manifest: ProjectManifest = toml::from_str(&content)
         .map_err(|e| anyhow!("Failed to parse {}: {e}", manifest_path.display()))?;
+    build_refusals::check_build_keys(&content, &manifest_path)?;
 
     // Enforce the declared `[mind]` window HERE, at the single point every
     // build path loads a manifest through, rather than at each call site — a
@@ -913,7 +916,7 @@ fn build_project_locked_inner(
         None => target_config.and_then(|cfg| cfg.sources.as_deref()),
     };
     let (sources, explicit_sources) =
-        resolve_sources(&project_root, entry_rel, declared_sources, opts.single_file)?;
+        resolve_build_sources(&project_root, entry_rel, declared_sources, opts.single_file)?;
     let entry_path = project_root.join(entry_rel);
     let owned_snapshot;
     let snapshot = match supplied_snapshot {
@@ -1470,6 +1473,8 @@ fn compile_sources(
     let entry_canonical = entry_path
         .canonicalize()
         .unwrap_or_else(|_| entry_path.to_path_buf());
+    #[cfg(feature = "cross-module-imports")]
+    let dep_roots = path_deps::dep_roots(project_root).unwrap_or_default();
 
     // RFC 0002 D3: `build_project_locked_inner` captured Mind.toml [exports]
     // once and placed it in `opts`, including the meaningful empty-list case.
@@ -1520,6 +1525,7 @@ fn compile_sources(
         }
     }
 
+    build_refusals::reject_second_program_entry(snapshot.iter(), entry_path)?;
     // Cross-module imports D3: build the whole-project module table
     // once, before the per-file compile loop, and set it at project
     // scope so each file's existing single-file pipeline resolves
@@ -1551,10 +1557,7 @@ fn compile_sources(
         let mut own: Vec<(String, crate::ast::Module)> = Vec::new();
         for (source, text) in snapshot.iter() {
             if let Ok(m) = crate::parser::parse(text) {
-                own.push((
-                    crate::project::module_table::module_path_of(source, src_root),
-                    m,
-                ));
+                own.push((path_deps::module_key(source, src_root, &dep_roots), m));
             }
         }
         let mut parsed = stdlib::parsed_stdlib_modules_for(own.iter().map(|o| &o.1));
@@ -1613,7 +1616,7 @@ fn compile_sources(
         let mut closure = substrate_link::substrate_closure(snapshot.iter().map(|(_, t)| t));
         let own: Vec<String> = snapshot
             .iter()
-            .map(|(p, _)| crate::project::module_table::module_path_of(p, module_root))
+            .map(|(p, _)| path_deps::module_key(p, module_root, &dep_roots))
             .collect();
         substrate_link::drop_project_supplied(&mut closure, own.iter().map(String::as_str));
         closure
@@ -1693,7 +1696,7 @@ fn compile_sources(
 
         #[cfg(feature = "cross-module-imports")]
         let _module_path_guard = crate::qualified_enums::ModuleGuard::install(
-            crate::project::module_table::module_path_of(source, module_root),
+            path_deps::module_key(source, module_root, &dep_roots),
         );
 
         let _linkage_guard = private_linkage::install(linkage_plan.get(source));
@@ -2216,20 +2219,17 @@ fn compile_single_source(
                 // constructs (E2024 self-host-only, parse-only forms) still fall through
                 // to the JIT embed below — only a genuine undefined-reference is fatal,
                 // and so is a function name used as a value (FN_AS_VALUE_CODE): it has
-                // no value to lower and reaches the same panic.
-                if diags
-                    .iter()
-                    .any(|d| d.code == "E2002" || d.code == crate::type_checker::FN_AS_VALUE_CODE)
-                {
-                    use crate::diagnostics::{ColorChoice, DiagnosticEmitter, DiagnosticFormat};
-                    DiagnosticEmitter::new(DiagnosticFormat::Human, ColorChoice::Auto)
-                        .emit_all(&diags, Some(source_code));
+                // no value to lower and reaches the same panic (`build_refusals` lists both).
+                if build_refusals::cannot_survive_lowering(&diags) {
+                    build_refusals::print_all(&diags, source_code);
                     return Err(anyhow!(
-                        "{}: unresolved identifier(s) — refusing to embed a module that \
-                     would crash at lowering; fix the undefined reference(s) above",
+                        "{}: error(s) lowering cannot survive (unresolved name, function value): \
+                     refusing to embed a module that would crash",
                         source.display()
                     ));
                 }
+                // A gate-refused construct: print every diagnostic first, then take the fallback.
+                build_refusals::print_gate_refusals(&diags, source_code);
                 // Fall back to embedding source for runtime JIT. This is NOT silent:
                 // an embedded module is not natively compiled, so it sits outside the
                 // byte-identity guarantee — surfacing the real diagnostic keeps a

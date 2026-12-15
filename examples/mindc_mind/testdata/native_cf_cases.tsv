@@ -1,0 +1,161 @@
+# Every generated case of self_host_native_cf_smoke.py: <source>TAB<case>. The wiring lint (scripts/gate_split_wiring.py)
+# requires `self_host_native_cf_smoke.py --list-cases` to print exactly these rows: a case dropped from a source turns it red.
+# A case ADDED on purpose: regenerate with the command in the docstring of the gate, in the same commit.
+fixtures	a1_logic_in_cond.mind
+fixtures	a6_vif_in_loop.mind
+fixtures	a7_vif_nested_expr.mind
+fixtures	a9_read_then_branch_assign.mind
+fixtures	a9_vif_branch_effects.mind
+fixtures	deep_nesting.mind
+fixtures	f64_loop_vif_return.mind
+fixtures	l1_return_in_loop.mind
+fixtures	l2_loop_if_branches.mind
+fixtures	l3_break_continue_params.mind
+fixtures	mlir_break_in_cond_vif.mind
+fixtures	mlir_f64_loop_carry_continue.mind
+fixtures	mlir_f64_loop_carry_vif.mind
+fixtures	mlir_lost_branch_assign.mind
+fixtures	mlir_lost_cond_assign.mind
+fixtures	mlir_lost_loop_assign.mind
+fixtures	mlir_narrow_loop_carry.mind
+fixtures	mlir_shadow_exit_carry.mind
+fixtures	mlir_stale_read_after_vif.mind
+fixtures	narrow_wrap_loop.mind
+fixtures	note_kinds.mind
+fixtures	o_if_else_merges.mind
+fixtures	shadow_scopes.mind
+fixtures	shadow_scopes_ssa.mind
+corpus	cf_11 x160
+corpus	cf_12 x160
+corpus	cfshadow_13 x80
+capdefault	dense if/else tree, 65536 leaves (18.8 MB, past the bounded stack budget)
+capdefault	21 MB comment-padded program with an unsupported construct (must refuse)
+capdefault	21 MB comment-padded program with an unsupported construct, unseeded image (must refuse)
+capdefault	dense if/else tree, 8192 leaves (1.96 MB), unseeded image
+capdefault.programs	giant fn (2500-arm else-if chain in a loop)
+capdefault.programs	giant straight-line fn (200 x let/if-return/store = 800 statements)
+capdefault.programs	giant straight-line fn (700 x let/if-return/store = 2800 statements)
+capdefault.programs	let-env capacity (520 straight reassignments, past the SSA path's 512-entry let-env)
+capdefault.programs	let-env capacity (300 pairs reassignments, past the SSA path's 512-entry let-env)
+capdefault.programs	let-env capacity (600 loop reassignments, past the SSA path's 512-entry let-env)
+bounded	dense if/else tree, 2048 leaves (census X1 cs_ucd_mask shape at 7x)
+bounded	dense if/else tree, 1024 leaves + 2600 comment lines in the body
+bounded	dense if/else tree, 65536 leaves (18.8 MB, past the bounded stack budget)
+bounded	21 MB comment-padded program with an unsupported construct (must refuse)
+bounded	21 MB comment-padded program with an unsupported construct, unseeded image (must refuse)
+bounded	dense if/else tree, 8192 leaves (1.96 MB), unseeded image
+flat	40000 straight-line statements in one function (census X1 giant flat list)
+flat	20000 chained lets in one function
+flat	4000 chained lets in one function
+flat	40000 heavier straight-line statements (past the 4 MiB code window)
+flat	30000 statements in one while body
+flat.matrix	body: 40000 statements
+flat.matrix	body: 164762 statements (token-budget boundary)
+flat.matrix	then: 40000 statements
+flat.matrix	then: 164762 statements (token-budget boundary)
+flat.matrix	else: 40000 statements
+flat.matrix	else: 164762 statements (token-budget boundary)
+flat.matrix	while: 40000 statements
+flat.matrix	while: 164762 statements (token-budget boundary)
+flat.matrix	vif: 40000 statements
+flat.matrix	vif: 164762 statements (token-budget boundary)
+flat.matrix	calls: 40000 statements
+flat.matrix	calls: 141225 statements (token-budget boundary)
+flat.matrix	ifseq: 20000 statements
+flat.matrix	ifseq: 82381 statements (token-budget boundary)
+flat.matrix	lets: 20000 statements
+flat.matrix	lets: 109841 statements (token-budget boundary)
+flat.matrix	shadow: 40000 statements
+flat.matrix	shadow: 109841 statements (token-budget boundary)
+flat.matrix	mixed: 20000 statements
+flat.matrix	mixed: 123572 statements (token-budget boundary)
+flat.matrix	and3: 25000 statements
+flat.matrix	and3: 6000 statements (fits every budget)
+flat.matrix	and3: 49428 statements (token-budget boundary)
+flat.matrix	or3: 25000 statements
+flat.matrix	or3: 6000 statements (fits every budget)
+flat.matrix	or3: 49428 statements (token-budget boundary)
+deep	40000-term `+` chain in one expression
+deep	40000 nested parentheses
+deep	40000-deep nested calls g(g(...))
+deep	40000-deep `0 - (...)` chain
+deep	40000-term `&&` chain in an if condition
+deep	40000-deep `as i64` chain
+deep	40000-deep unary minus chain
+deep	40000 nested if statements
+deep	15 nested value-ifs (2^15 mic@3 twin probes)
+deep	15-arm else-if value chain
+deep	300 nested value-ifs
+deep	300 nested while loops
+deep	4000-term `+` chain (under the budget)
+deep	8000 nested parentheses (under the budget)
+deep	2000 nested if statements (under the budget)
+deep	10000 if expressions nested in parenthesised conditions
+deep	1000-term `+` chain in an if condition
+deep	300-term value-if branch value
+deep	300-term while condition
+deep	400-deep `!` chain in an if condition
+deep	600 nested while loops
+deep	1000 nested while loops
+deep	4000 nested while loops
+deep	600 nested for loops
+deep	1000-deep alternating while/if nest
+deep.v1	bounded compiler, default-layout image: 40000-term `+` chain
+deepdefault	300000-term `+` chain (past the default 4 GiB stack budget)
+deepdefault.capacity	10000 functions x 100 lets (27 MB): the lexer ran the arena out (SIGILL)
+deepdefault.capacity	1 MB string literal
+deepdefault.capacity	balanced 65536-leaf `+` tree in one expression
+deepdefault.capacity	40000 top-level const declarations
+deepdefault.capacity	40000 top-level const chain declarations
+deepdefault.capacity	40000 top-level extern blocks
+deepdefault.capacity	integer match 14 arms
+deepdefault.capacity	integer match 15 arms
+deepdefault.capacity	integer match 40 arms
+deepdefault.capacity	integer match 512 arms
+deepdefault.capacity	integer match 1024 arms
+deepdefault.capacity	integer match 4096 arms
+deepdefault.capacity	mixed GP-first register overflow
+deepdefault.capacity	mixed SSE-first register overflow
+deepdefault.capacity	mixed interleaved register overflow
+deepdefault.capacity	weighted mixed GP-first register overflow
+deepdefault.capacity	weighted mixed SSE-first register overflow
+deepdefault.capacity	weighted mixed interleaved register overflow
+deepdefault.capacity	exact mixed GP-first register overflow
+deepdefault.capacity	exact mixed SSE-first register overflow
+deepdefault.capacity	exact mixed interleaved register overflow
+deepdefault.capacity	128 function parameters and call arguments
+deepdefault.capacity	20000 unused function parameters
+deepdefault.capacity	20000 function parameters and call arguments
+capacity	8100 small functions (SSA tables, ~105 KB of arena each)
+capacity	10000 functions x 100 lets (27 MB)
+capacity	1 MB string literal
+capacity	1 MB string literal, unseeded image
+capacity	8 MB string literal
+capacity	4 MB identifier
+capacity	4 MB digit run
+capacity	4 MB comment line
+capacity	500 KB string literal (under the token-length budget)
+capacity	500 KB identifier (under the token-length budget)
+capacity	balanced 65536-leaf `+` tree in one expression
+capacity	balanced 1024-leaf `+` tree in one expression
+capacity	40000 top-level const declarations
+capacity	40000 top-level const chain declarations
+capacity	40000 top-level extern blocks
+capacity	integer match 14 arms
+capacity	integer match 15 arms
+capacity	integer match 40 arms
+capacity	integer match 512 arms
+capacity	integer match 1024 arms
+capacity	integer match 4096 arms
+capacity	mixed GP-first register overflow
+capacity	mixed SSE-first register overflow
+capacity	mixed interleaved register overflow
+capacity	weighted mixed GP-first register overflow
+capacity	weighted mixed SSE-first register overflow
+capacity	weighted mixed interleaved register overflow
+capacity	exact mixed GP-first register overflow
+capacity	exact mixed SSE-first register overflow
+capacity	exact mixed interleaved register overflow
+capacity	128 function parameters and call arguments
+capacity	20000 unused function parameters
+capacity	20000 function parameters and call arguments

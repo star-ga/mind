@@ -110,7 +110,7 @@ fn accepted(p: &Path) -> String {
 }
 
 #[test]
-fn schema_is_required_and_has_one_value() {
+fn schema_is_required_and_follows_the_toolchain() {
     let c = case("strict-schema", &[]);
     accepted(&c.write("same.mic3", &c.map));
     let k = "evidence_chain.schema";
@@ -120,8 +120,8 @@ fn schema_is_required_and_has_one_value() {
     );
     for (name, v) in [
         ("int0.mic3", Val::Int(0)),
-        ("int2.mic3", Val::Int(2)),
-        ("str1.mic3", Val::Str(b"1".to_vec())),
+        ("int1.mic3", Val::Int(1)),
+        ("int3.mic3", Val::Int(3)),
     ] {
         refused(
             &c.edited(name, |m| set(m, k, v)),
@@ -216,7 +216,7 @@ fn the_report_names_every_unauthenticated_field() {
         "note: this artifact is unsigned, so no field in it is authenticated",
         "note: trace_hash has no key: it detects a body change only if trace_hash was not also rewritten",
         "note: checked against the hashed body: determinism, fp_mode",
-        "note: checked for the one accepted value: schema (1), trace_hash_kind (mic3-bytes)",
+        "note: checked for the one accepted value: schema (2), trace_hash_kind (mic3-bytes)",
         "note: NOT checked: substrate, toolchain, parent, application keys (2), collapse-receipt loop parameters",
         "note: NOT detected: removal of parent, of collapse_receipts or of an application key",
         "note: to authenticate every field, sign the artifact and verify with --signer-pubkey for both keys",

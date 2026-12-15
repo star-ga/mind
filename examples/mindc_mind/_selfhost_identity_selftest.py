@@ -119,6 +119,13 @@ def _merged_selftest() -> bool:
     admit_ok, kb = rows(libc={"adm"}, admit={"adm": [(42, {"EXIT": "42"}, (), None)]}), "examples/mindc_mind/testdata/native_avx2/k3_bank.mind"
     k87, ref1, cand0 = "fn main() { __mind_group_bank_i64(0, 0, 0, 0, 35) }\n", ok(elf(b"r1")), ok(elf(b"c0"))
 
+    cr_hash = bytes(range(32))
+    cr_old, cr_new = _note_elf(bytes(32), 1), _note_elf(cr_hash, 1)
+    cr_code = bytes(b if i != 0x10 else 9 for i, b in enumerate(cr_new))  # a code byte before the descriptor
+    sn_old, sn_new = _note_elf(bytes(8), 1), _note_elf(b"\x01" * 8, 1)  # a PT_NOTE under 32 B has no descriptor: no class
+    rust = lambda note=cr_hash, mic3=b"..__mind_alloc_checked..", none=False, gap=None: {**rows(), "rust_ref": lambda _t: None if none else (note, mic3), "gap_rows": gap or {}}
+    other, row = bytes(range(1, 33)), {"cr": cr_hash.hex()}  # a reference hash that is not the candidate note; one row for the program "cr"
+
     def v(name, text, ref, cand, facts):
         return _merged_partition({name: text}, [(name, ref, cand)], facts, 1, 0, True, fake)
     clean = [("lit", lit, ok(elf(b"a")), ok(elf(b"b"))), ("same", plain, ok(elf(b"a")), ok(elf(b"a"))),
@@ -186,7 +193,80 @@ def _merged_selftest() -> bool:
         ("ua", ua, ok(elf(b"t4")), ok(elf(b"c4")), rows(), 0), ("ua", ua, ok(elf(b"t4")), ok(elf(b"c5")), rows(), 1),
         ("ua", ua, ok(elf(b"d")), ok(elf(b"c4")), rows(), 1),
         ("ua", ua, ok(elf(b"t4")), ok(elf(b"c4")), rows(alloc={"ua": (5, ())}, alloc_class={"ua": "BUMP"}), 1),
+        # checked record note: differs in the PT_NOTE descriptor only, equal to the Rust reference hash, reference names the callee
+        ("cr", plain, ok(cr_old), ok(cr_new), rust(), 2), ("cr", plain, ok(cr_old), ok(_note_elf(cr_hash, 2)), rust(), 1), ("cr", plain, ok(cr_old), ok(cr_code), rust(), 1),
+        ("cr", plain, ok(cr_old), ok(cr_new), rust(note=bytes(31) + b"\x01"), 1), ("cr", plain, ok(cr_old), ok(cr_new), rust(mic3=b"__mind_alloc"), 1),
+        ("cr", plain, ok(cr_old), ok(cr_new), rust(none=True), 1), ("cr", plain, ok(cr_old), ok(cr_new), rows(), 1),
+        ("cr", plain, ok(cr_old), ok(cr_new + b"\x00"), rust(), 1), ("cr", lit, ok(cr_old), ok(cr_new), rust(), 1),
+        ("cr", plain, ok(cr_old), ok(cr_new), rust(note=cr_hash[:31] + b"\xff"), 1), ("cr", plain, ok(sn_old), ok(sn_new), rust(note=sn_new[0x60:0x80]), 1),
+        ("cr", plain, ok(_note_elf(cr_hash[:4] + bytes(32), 1)), ok(_note_elf(cr_hash + bytes(4), 1)), rust(), 1),  # the hash is not the last 32 B of the PT_NOTE
+        # note gap by its row: the row note, a reference hash that differs, the callee; a changed digit, an equal reference, no callee,
+        # a changed code byte, a row of another program, or no row is red
+        ("cr", plain, ok(cr_old), ok(cr_new), rust(note=other, gap=row), 2), ("cr", plain, ok(cr_old), ok(cr_new), rust(gap=row), 1),
+        ("cr", plain, ok(cr_old), ok(cr_new), rust(note=other, gap={"cr": ("f" if cr_hash.hex()[0] != "f" else "e") + cr_hash.hex()[1:]}), 1),
+        ("cr", plain, ok(cr_old), ok(cr_new), rust(note=other, mic3=b"__mind_alloc", gap=row), 1), ("cr", plain, ok(cr_old), ok(cr_code), rust(note=other, gap=row), 1),
+        ("cr", plain, ok(cr_old), ok(cr_new), rust(note=other, gap={"cs": cr_hash.hex()}), 1), ("cr", plain, ok(cr_old), ok(cr_new), rust(note=other), 1),
     ]
     return (good and _row_shape_ok() and all(v(*c[:5]) == c[5] for c in cases)
             and died({"al": (33, ())}) == 0 and died({"al": (2, ("a", "b"))}) == 0
-            and died({"al": (34, ())}) == 1 and died({}) == 1)
+            and died({"al": (34, ())}) == 1 and died({}) == 1 and _literal_partition_selftest())
+
+
+def _partition_compare(source: dict[str, str], pairs: list, std_literals: int, jobs: int, min_images: int) -> int:
+    """String-literal identity. A literal-free program keeps the same image; a program with a literal
+    gets a different image that runs to the same exit and stdout. A refusal must repeat.
+    0 = all hold, 1 = a violation, 2 = nothing compared."""
+    from concurrent.futures import ThreadPoolExecutor
+    from _selfhost_identity import elf_note, run_image, string_literals
+    is_image = lambda r: r[0] == 0 and r[1][:4] == b"\x7fELF"
+    bad, same, changed, refused = [], [], [], 0
+    for name, ref, cand in pairs:
+        lits = string_literals(source[name])
+        if ref[0] < 0 or cand[0] < 0:
+            bad.append(f"{name}: crash ref={ref[0]} cand={cand[0]}")
+        elif not is_image(ref) and not is_image(cand):
+            refused += 1
+            if ref != cand:
+                bad.append(f"{name}: refusal differs: ref rc={ref[0]} cand rc={cand[0]}")
+        elif is_image(ref) != is_image(cand):
+            bad.append(f"{name}: ref {'image' if is_image(ref) else 'refusal'}, cand {'image' if is_image(cand) else 'refusal'}")
+        elif (ref[1] == cand[1]) == (lits == 0):
+            (same if lits == 0 else changed).append((name, lits, ref[1], cand[1]))
+        else:
+            bad.append(f"{name}: {lits} string literal(s) in the text, image {'unchanged' if lits else 'changed'}")
+    with ThreadPoolExecutor(jobs) as pool:
+        runs = list(pool.map(lambda c: (run_image(c[2]), run_image(c[3])), changed))
+    equal = unrun = 0
+    for (name, lits, ref_image, cand_image), (ref_run, cand_run) in zip(changed, runs):
+        if elf_note(ref_image) != elf_note(cand_image):
+            bad.append(f"{name}: the PT_NOTE differs (the literal handle must not move the trace hash)")
+            verdict = "NOTE DIFFERS"
+        elif ref_run is None and cand_run is None:
+            unrun += 1
+            verdict = "unrun (both time out)"
+        elif ref_run != cand_run:
+            bad.append(f"{name}: ref run {ref_run if ref_run is None else ref_run[0]} cand run {cand_run if cand_run is None else cand_run[0]}, output differs")
+            verdict = "RUN DIFFERS"
+        else:
+            equal += 1
+            verdict = f"run equal exit={ref_run[0]} stdout={len(ref_run[1])}B"
+        print(f"  DIFF  {name}: {lits} literal(s), image {len(ref_image)} -> {len(cand_image)} B, {verdict}")
+    for name, _, image, _ in same:
+        print(f"  SAME  {name}: no literal, image {len(image)} B")
+    for b in bad:
+        print("  FAIL  " + b)
+    print(f"PARTITION programs={len(pairs)} literal_free_same={len(same)} literal_bearing_changed={len(changed)} "
+          f"run_equal={equal} unrun={unrun} refusals_equal={refused} violations={len(bad)} std_blob_literals={std_literals}")
+    return 1 if bad else 2 if len(same) + len(changed) < min_images or not changed else 0
+
+
+def _literal_partition_selftest() -> bool:
+    """The string-literal partition runs: an unchanged image with no literal gives 2 (nothing compared), a changed one
+    gives 1, and an unchanged image of a text with a literal gives 1 (the literal counter is read)."""
+    import contextlib
+    import io
+    a, b = (0, b"\x7fELF" + bytes(60), b""), (0, b"\x7fELF" + bytes(59) + b"\x01", b"")
+    free, lit = {"p": "fn main() { 1 }\n"}, {"p": 'fn main() { print("a"); }\n'}
+    with contextlib.redirect_stdout(io.StringIO()):
+        return (_partition_compare(free, [("p", a, a)], 0, 1, 0) == 2 and _partition_compare(free, [("p", a, b)], 0, 1, 0) == 1
+                and _partition_compare(lit, [("p", a, a)], 0, 1, 0) == 1)

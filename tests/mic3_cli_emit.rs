@@ -115,10 +115,7 @@ fn emit_evidence_report_validates() {
         report.trace_hash_valid,
         "trace_hash_valid must be true for a freshly emitted artifact"
     );
-    assert!(
-        !report.toolchain.is_empty(),
-        "toolchain field must be non-empty"
-    );
+    assert_eq!(report.toolchain, libmind::version_id::evidence_toolchain());
     assert!(
         !report.substrate.is_empty(),
         "substrate field must be non-empty"

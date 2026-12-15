@@ -1,0 +1,7 @@
+import std.string;
+
+fn main() -> i64 {
+    let a: String = "";
+    let b: String = "x";
+    return string_len(a) + string_len(b);
+}

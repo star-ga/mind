@@ -74,6 +74,25 @@ fn the_windows_binary_mode_call_stands_before_the_write() {
         );
     }
 }
+const EXPORT_DEFINE: &str = "define MIND_EXPORT";
+const GUARD_INCLUDE: &str = "#include \"mind_alloc_guard.h\"";
+/// Why `MIND_EXPORT` is not defined before the header include, or Ok. The header is
+/// "a part of mind_intrinsics.c, not a standalone header" and uses the macro.
+fn check_export_before_include(src: &str) -> Result<(), String> {
+    let def = first_hit_is_code(src, EXPORT_DEFINE)?;
+    let inc = first_hit_is_code(src, GUARD_INCLUDE)?;
+    (def < inc).then_some(()).ok_or(format!(
+        "MIND_EXPORT is defined (line {def}) after the include (line {inc})"
+    ))
+}
+#[test]
+fn the_export_macro_is_defined_before_the_header_include() {
+    let src = read_runtime("mind_intrinsics.c");
+    assert_eq!(check_export_before_include(&src), Ok(()));
+    // Control: the include moved above the define is red.
+    let early = format!("{GUARD_INCLUDE}\n{src}");
+    assert!(check_export_before_include(&early).is_err());
+}
 /// The `MIND_WRITE` line of the `_WIN32` branch, read from the runtime source.
 fn win_write_define() -> String {
     let src = read_runtime("mind_intrinsics.c");
@@ -96,8 +115,10 @@ fn compile_win_branch(dir: &Path, header: &str) -> Result<(), String> {
     std::fs::write(stubs.join("io.h"), io).unwrap();
     std::fs::write(stubs.join("fcntl.h"), "#define _O_BINARY 0x8000\n").unwrap();
     std::fs::write(dir.join("mind_alloc_guard.h"), header).unwrap();
+    // MIND_EXPORT is empty: the host clang has no dllexport for an ELF target, and the export attribute is not the branch under test.
     let tu = format!(
         "#include <stdint.h>\n#include <stdlib.h>\n#include <io.h>\n#include <fcntl.h>\n{}\n\
+         #define MIND_EXPORT\n\
          static int64_t __mind_alloc(int64_t b) {{ return b > 0; }}\n#include \"mind_alloc_guard.h\"\n",
         win_write_define()
     );

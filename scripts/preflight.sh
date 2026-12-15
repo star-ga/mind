@@ -346,7 +346,7 @@ python3 scripts/run_gate.py --min-asserted 9 scripts/workflow_scan.py --self-tes
 # from an integer a gate printed. Measured before this test existed: a smoke whose
 # case loop was emptied still reported the length of its case list, and a gate
 # writing `asserted=99` to stderr outranked the shim's verdict. Text-only, seconds.
-python3 scripts/run_gate.py --min-asserted 94 tests/gate_assert_count_contract_test.py \
+python3 scripts/run_gate.py --min-asserted 97 tests/gate_assert_count_contract_test.py \
   || bad "gate-assert count contract FAILED"
 
 # The smoke-wiring lint's own mutation proof: fixture repos in which a class=gate
@@ -516,7 +516,7 @@ if [ "${1:-}" = "--full" ]; then
   # lower.rs / emit / mic@3 change. Keystone cargo-test + oracle-parity do NOT cover the
   # whole-module FLIP — this is the gate that reverted #287-F2 (#223 -> #224).
   if [ -f examples/mindc_mind/mic3_flip_smoke.py ]; then
-    if fl_out=$(python3 scripts/run_gate.py --min-asserted 3 examples/mindc_mind/mic3_flip_smoke.py 2>&1); then
+    if fl_out=$(python3 scripts/run_gate.py --min-asserted 4 examples/mindc_mind/mic3_flip_smoke.py 2>&1); then
       echo "ok (whole-module FLIP byte-identical)"
     else
       bad "mic@3 whole-module FLIP gate FAILED — this is the #287-F2 revert class:"; red_lines "$fl_out" '' '.' tail

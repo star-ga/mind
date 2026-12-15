@@ -1,0 +1,155 @@
+// Guard-run class row (middle guard removed): four early-return guards `if V<0 {return N;}` in a row, then a negative tail.
+// Guard #2 (c<0) is removed from the run.
+// Statement `if` ends at its closing brace, so the tail `-1` / `-a` / `-(b+1)` is its own statement. Before the fix the
+// native image read the tail as `(if ...) - 1`, an unwritten stack slot minus 1. Every call follows a dirty() call.
+// Each value below is derived from the source rules by the model of the fixture generator, then equal on mlir and native. Exit 0 = all equal.
+// dirty() writes 64 non-zero stack slots, so a slot that a callee reads before writing it holds a non-zero value.
+fn dirty(a: i64) -> i64 {
+    let v0: i64 = a + 9;
+    let v1: i64 = v0 + 9;
+    let v2: i64 = v1 + 9;
+    let v3: i64 = v2 + 9;
+    let v4: i64 = v3 + 9;
+    let v5: i64 = v4 + 9;
+    let v6: i64 = v5 + 9;
+    let v7: i64 = v6 + 9;
+    let v8: i64 = v7 + 9;
+    let v9: i64 = v8 + 9;
+    let v10: i64 = v9 + 9;
+    let v11: i64 = v10 + 9;
+    let v12: i64 = v11 + 9;
+    let v13: i64 = v12 + 9;
+    let v14: i64 = v13 + 9;
+    let v15: i64 = v14 + 9;
+    let v16: i64 = v15 + 9;
+    let v17: i64 = v16 + 9;
+    let v18: i64 = v17 + 9;
+    let v19: i64 = v18 + 9;
+    let v20: i64 = v19 + 9;
+    let v21: i64 = v20 + 9;
+    let v22: i64 = v21 + 9;
+    let v23: i64 = v22 + 9;
+    let v24: i64 = v23 + 9;
+    let v25: i64 = v24 + 9;
+    let v26: i64 = v25 + 9;
+    let v27: i64 = v26 + 9;
+    let v28: i64 = v27 + 9;
+    let v29: i64 = v28 + 9;
+    let v30: i64 = v29 + 9;
+    let v31: i64 = v30 + 9;
+    let v32: i64 = v31 + 9;
+    let v33: i64 = v32 + 9;
+    let v34: i64 = v33 + 9;
+    let v35: i64 = v34 + 9;
+    let v36: i64 = v35 + 9;
+    let v37: i64 = v36 + 9;
+    let v38: i64 = v37 + 9;
+    let v39: i64 = v38 + 9;
+    let v40: i64 = v39 + 9;
+    let v41: i64 = v40 + 9;
+    let v42: i64 = v41 + 9;
+    let v43: i64 = v42 + 9;
+    let v44: i64 = v43 + 9;
+    let v45: i64 = v44 + 9;
+    let v46: i64 = v45 + 9;
+    let v47: i64 = v46 + 9;
+    let v48: i64 = v47 + 9;
+    let v49: i64 = v48 + 9;
+    let v50: i64 = v49 + 9;
+    let v51: i64 = v50 + 9;
+    let v52: i64 = v51 + 9;
+    let v53: i64 = v52 + 9;
+    let v54: i64 = v53 + 9;
+    let v55: i64 = v54 + 9;
+    let v56: i64 = v55 + 9;
+    let v57: i64 = v56 + 9;
+    let v58: i64 = v57 + 9;
+    let v59: i64 = v58 + 9;
+    let v60: i64 = v59 + 9;
+    let v61: i64 = v60 + 9;
+    let v62: i64 = v61 + 9;
+    let v63: i64 = v62 + 9;
+    a + v0 + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 + v9 + v10 + v11 + v12 + v13 + v14 + v15 + v16 + v17 + v18 + v19 + v20 + v21 + v22 + v23 + v24 + v25 + v26 + v27 + v28 + v29 + v30 + v31 + v32 + v33 + v34 + v35 + v36 + v37 + v38 + v39 + v40 + v41 + v42 + v43 + v44 + v45 + v46 + v47 + v48 + v49 + v50 + v51 + v52 + v53 + v54 + v55 + v56 + v57 + v58 + v59 + v60 + v61 + v62 + v63
+}
+fn chk(got: i64, want: i64) -> i64 {
+    if got == want {
+        return 0;
+    }
+    1
+}
+fn chain_m1(a: i64, b: i64, c: i64, d: i64) -> i64 {
+    if a < 0 {
+        return 10;
+    }
+    if b < 0 {
+        return 11;
+    }
+    if d < 0 {
+        return 13;
+    }
+    -1
+}
+fn chain_nx(a: i64, b: i64, c: i64, d: i64) -> i64 {
+    if a < 0 {
+        return 10;
+    }
+    if b < 0 {
+        return 11;
+    }
+    if d < 0 {
+        return 13;
+    }
+    -a
+}
+fn chain_ne(a: i64, b: i64, c: i64, d: i64) -> i64 {
+    if a < 0 {
+        return 10;
+    }
+    if b < 0 {
+        return 11;
+    }
+    if d < 0 {
+        return 13;
+    }
+    -(b + 1)
+}
+fn main() -> i64 {
+    let mut bad: i64 = 0;
+    let z1: i64 = dirty(1);
+    bad = bad + chk(chain_m1(3, 4, 5, 6), (0 - 1)) + (z1 - z1);
+    let z2: i64 = dirty(2);
+    bad = bad + chk(chain_m1((0 - 3), 4, 5, 6), 10) + (z2 - z2);
+    let z3: i64 = dirty(3);
+    bad = bad + chk(chain_m1(3, (0 - 4), 5, 6), 11) + (z3 - z3);
+    let z4: i64 = dirty(4);
+    bad = bad + chk(chain_m1(3, 4, (0 - 5), 6), (0 - 1)) + (z4 - z4);
+    let z5: i64 = dirty(5);
+    bad = bad + chk(chain_m1(3, 4, 5, (0 - 6)), 13) + (z5 - z5);
+    let z6: i64 = dirty(6);
+    bad = bad + chk(chain_m1((0 - 3), (0 - 4), (0 - 5), (0 - 6)), 10) + (z6 - z6);
+    let z7: i64 = dirty(7);
+    bad = bad + chk(chain_nx(3, 4, 5, 6), (0 - 3)) + (z7 - z7);
+    let z8: i64 = dirty(8);
+    bad = bad + chk(chain_nx((0 - 3), 4, 5, 6), 10) + (z8 - z8);
+    let z9: i64 = dirty(9);
+    bad = bad + chk(chain_nx(3, (0 - 4), 5, 6), 11) + (z9 - z9);
+    let z10: i64 = dirty(10);
+    bad = bad + chk(chain_nx(3, 4, (0 - 5), 6), (0 - 3)) + (z10 - z10);
+    let z11: i64 = dirty(11);
+    bad = bad + chk(chain_nx(3, 4, 5, (0 - 6)), 13) + (z11 - z11);
+    let z12: i64 = dirty(12);
+    bad = bad + chk(chain_nx((0 - 3), (0 - 4), (0 - 5), (0 - 6)), 10) + (z12 - z12);
+    let z13: i64 = dirty(13);
+    bad = bad + chk(chain_ne(3, 4, 5, 6), (0 - 5)) + (z13 - z13);
+    let z14: i64 = dirty(14);
+    bad = bad + chk(chain_ne((0 - 3), 4, 5, 6), 10) + (z14 - z14);
+    let z15: i64 = dirty(15);
+    bad = bad + chk(chain_ne(3, (0 - 4), 5, 6), 11) + (z15 - z15);
+    let z16: i64 = dirty(16);
+    bad = bad + chk(chain_ne(3, 4, (0 - 5), 6), (0 - 5)) + (z16 - z16);
+    let z17: i64 = dirty(17);
+    bad = bad + chk(chain_ne(3, 4, 5, (0 - 6)), 13) + (z17 - z17);
+    let z18: i64 = dirty(18);
+    bad = bad + chk(chain_ne((0 - 3), (0 - 4), (0 - 5), (0 - 6)), 10) + (z18 - z18);
+    bad
+}

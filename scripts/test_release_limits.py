@@ -93,8 +93,7 @@ def release_cases(case) -> None:
     """`case(label, mutate, expect_nonzero, expect_in)` of test_gate_wiring.py."""
     for label, rel, edit, want in (
             ("ci.yml above its line limit", CI, lambda s: s + "#\n", "release limits: .github/workflows/ci.yml has"),
-            ("a conformance gate part above 400 lines", "examples/mindc_mind/_lang_conformance_x.py", lambda s: "#\n" * 401,
-             "split it into parts"),
+            ("a conformance gate part above 400 lines", "examples/mindc_mind/_lang_conformance_x.py", lambda s: "#\n" * 401, "split it into parts"),
             ("programs_0105.txt above its measured line limit", "tests/fixtures/native_lane_string_rows/programs_0105.txt", lambda s: "\n" * 621,
              "programs_0105.txt has"),
             ("scripts/check_gate_wiring.py above its measured line limit", "scripts/check_gate_wiring.py", lambda s: s + "#\n",
@@ -108,6 +107,7 @@ def release_cases(case) -> None:
             ("check_gate_wiring_release.py one line above its measured limit", "scripts/check_gate_wiring_release.py",
              lambda s: s + "#\n", "release limits: scripts/check_gate_wiring_release.py has"),
             ("a new gate call with a --timeout above 900 s", CI, lambda s: s + NEW_CALL, "run it as shards"),
+            ("MIND_GATE_TIMEOUT in ci.yml", CI, lambda s: s + "      run: MIND_GATE_TIMEOUT=1800 python3 scripts/run_gate.py x.py\n", "MIND_GATE_TIMEOUT"),
             ("the conformance job without its ran=2 pin", CI, _sub('ran=2 "*) ;;', 'ran= "*) ;;'), "pin ran=2"),
             ("the conformance ran=2 pin only in a comment", CI, _sub('            *"ran=2 "*) ;;', '            # *"ran=2 "*) ;;'),
              "pin ran=2"),
@@ -156,8 +156,8 @@ def shard_cases(case) -> None:
     """Shard floors and the shard set (the floors of the shards sum to the whole run), a compiler named in a YAML `env:` key,
     the read-only copy and its hash check, and the timings that ci.yml comments state (they come from the record)."""
     for label, edit, want in (
-            ("the 3 value-shape floors 187, 187, 186 -> 100 (sum 300 is below the 560 of the whole run)",
-             lambda s: _sub_all("--min-asserted 186", "--min-asserted 100")(_sub_all("--min-asserted 187", "--min-asserted 100")(s)), "shard floors sum to 300"),
+            ("the 3 value-shape floors 198, 197, 197 -> 100 (sum 300 is below the 592 of the whole run)",
+             lambda s: _sub_all("--min-asserted 197", "--min-asserted 100")(_sub_all("--min-asserted 198", "--min-asserted 100")(s)), "shard floors sum to 300"),
             ("the pqc shard floors 1 -> 0 (sum 0 is below the 2 of the whole run)", _sub_all("--min-asserted 1 scripts/pqc_hybrid_ci.sh",
                                                                                               "--min-asserted 0 scripts/pqc_hybrid_ci.sh"), "shard floors sum to 0"),
             ("value-shape shard 3/3 -> 1/3 (a third of the rows never runs)", _sub("--shard 3/3", "--shard 1/3"), "must run each shard"),

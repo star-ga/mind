@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/star-ga/mind/actions/workflows/ci.yml/badge.svg)](https://github.com/star-ga/mind/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.10.5-blue?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.10.6-blue?style=flat-square)](CHANGELOG.md)
 [![Cross-substrate](https://img.shields.io/badge/deterministic-byte--identical-brightgreen?style=flat-square)](docs/roadmap.md)
 
 ## Install
@@ -376,7 +376,7 @@ lanes pending RFC 0021 step 5 demotion to `mind-model@2`. See
 ## Testing
 
 The MIND compiler includes a comprehensive test suite with 4,439+ tests
-(`#[test]` / `#[tokio::test]` across `src/` and `tests/`) in 522+ test files
+(`#[test]` / `#[tokio::test]` across `src/` and `tests/`) in 552+ test files
 covering parsing, type checking, IR generation, MLIR lowering, and execution.
 Both figures are RE-DERIVED from the tree by `scripts/check_claims.py`
 (`[counts]` in `config/capabilities.toml`): the Docs Claims gate fails if the

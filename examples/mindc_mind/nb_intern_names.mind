@@ -130,25 +130,20 @@ pub fn intern_load_i64_name(strbuf: i64, offs: i64, ccell: i64) -> i64 {
     intern_load_i64_literal(strbuf, offs, ccell)
 }
 
-// Write the literal "__mind_alloc" (12 bytes) into `strbuf` at the current
-// interning cursor; register its offset/count; return the fresh string index.
+// Write the literal "__mind_alloc_checked" (20 bytes, the record allocator the host
+// names at each compiler-made record site) into `strbuf` at the current interning
+// cursor; register its offset/count; return the fresh string index.
 pub fn intern_alloc_literal(strbuf: i64, offs: i64, ccell: i64) -> i64 {
     let n: i64 = __mind_load_i64(ccell);
     let start: i64 = __mind_load_i64(offs + n * 8);
-    // "__mind_alloc" = 95 95 109 105 110 100 95 97 108 108 111 99.
-    __mind_store_i8(strbuf + start + 0, 95);
-    __mind_store_i8(strbuf + start + 1, 95);
-    __mind_store_i8(strbuf + start + 2, 109);
-    __mind_store_i8(strbuf + start + 3, 105);
-    __mind_store_i8(strbuf + start + 4, 110);
-    __mind_store_i8(strbuf + start + 5, 100);
-    __mind_store_i8(strbuf + start + 6, 95);
-    __mind_store_i8(strbuf + start + 7, 97);
-    __mind_store_i8(strbuf + start + 8, 108);
-    __mind_store_i8(strbuf + start + 9, 108);
-    __mind_store_i8(strbuf + start + 10, 111);
-    __mind_store_i8(strbuf + start + 11, 99);
-    __mind_store_i64(offs + (n + 1) * 8, start + 12);
+    // Little-endian words "__mind_a" and "lloc_che", then the tail "cked".
+    __mind_store_i64(strbuf + start, 7016437169844477791);
+    __mind_store_i64(strbuf + start + 8, 7307199656749919340);
+    __mind_store_i8(strbuf + start + 16, 99);
+    __mind_store_i8(strbuf + start + 17, 107);
+    __mind_store_i8(strbuf + start + 18, 101);
+    __mind_store_i8(strbuf + start + 19, 100);
+    __mind_store_i64(offs + (n + 1) * 8, start + 20);
     __mind_store_i64(ccell, n + 1);
     n
 }

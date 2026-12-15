@@ -15,8 +15,8 @@
 // A part of mind_intrinsics.c, not a standalone header: that file includes it
 // once, after the portability shim and the heap helpers this code calls
 // (MIND_EXPORT, MIND_OPEN_RDONLY, MIND_READ, __mind_alloc, __mind_store_i64).
-// mindc bundles it into the same single source (src/eval/mlir_build/
-// runtime_src.rs), so the shim still compiles as ONE object under the fixed
+// mindc bundles it into the same single source (the runtime_src splice of
+// the compiler), so the shim still compiles as ONE object under the fixed
 // `mind_intrinsics.c` basename.
 #ifndef MIND_FS_READ_H
 #define MIND_FS_READ_H

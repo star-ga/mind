@@ -1,0 +1,397 @@
+# name	class	row	source (\n = newline, %R<text>*n% = n copies)
+p01_lit_eq_fnname	byte	BYTE	fn foo() -> i64 { return 0; }\npub fn probe() -> i64 { let s: String = "foo"; return foo(); }\n
+p02_lit_eq_later_fn	byte	BYTE	pub fn probe() -> i64 { let s: String = "zzz"; return zzz(); }\nfn zzz() -> i64 { return 1; }\n
+p03_empty_let	byte	BYTE	pub fn probe() -> i64 { let s: String = ""; return 0; }\n
+p04_dup_let	byte	BYTE	pub fn probe() -> i64 { let a: String = "x"; let b: String = "x"; return 0; }\n
+p05_two_prints	byte	BYTE	pub fn probe() -> i64 { print("hi"); print("hi"); return 0; }\n
+p06_print_lit_int	byte	BYTE	pub fn probe() -> i64 { print("a"); print(5); return 0; }\n
+p07_arg_user	byte	BYTE	fn g(s: String) -> i64 { return 1; }\npub fn probe() -> i64 { return g("ab"); }\n
+p08_tail_lit	byte	BYTE	fn h() -> String { "ab" }\npub fn probe() -> i64 { return 0; }\n
+p09_return_lit	byte	BYTE	fn h() -> String { return "ab"; }\npub fn probe() -> i64 { return 0; }\n
+p10_struct_plus_lit	refuse	TWIN-STRLIT-AGG	struct P { x: i64 }\npub fn probe() -> i64 { let s: String = "ab"; let p: P = P { x: 1 }; return p.x; }\n
+p11_const_plus_lit	byte	BYTE	const N: i64 = 3;\npub fn probe() -> i64 { let s: String = "ab"; return N; }\n
+p12_print_in_if	refuse	TWIN-STRLIT-NESTED	pub fn probe(a: i64) -> i64 { if a > 0 { print("y"); } return 0; }\n
+p13_let_in_while	refuse	TWIN-STRLIT-NESTED	pub fn probe() -> i64 { let mut i: i64 = 0; while i < 3 { let s: String = "z"; i = i + 1; } return i; }\n
+p14_utf8	byte	BYTE	pub fn probe() -> i64 { let s: String = "é€"; return 0; }\n
+p15_print_empty	byte	BYTE	pub fn probe() -> i64 { print(""); return 0; }\n
+p16_string_len	byte	BYTE	pub fn probe() -> i64 { let n: i64 = string_len("abc"); return n; }\n
+p17_len_builtin	reject	TWIN-TC-REJECT	pub fn probe() -> i64 { let n: i64 = len("abc"); return n; }\n
+p18_print_bytes	byte	BYTE	pub fn probe() -> i64 { let s: String = "abc"; print_bytes(s, 3); return 0; }\n
+p19_nested_call	byte	BYTE	fn h(s: String) -> String { return s; }\nfn g(s: String) -> i64 { return 1; }\npub fn probe() -> i64 { return g(h("a")); }\n
+p20_comment_in_lit	byte	BYTE	pub fn probe() -> i64 { let s: String = "a // b /* c"; return 0; }\n
+p21_kw_lit	byte	BYTE	fn f2() -> i64 { return 3; }\npub fn probe() -> i64 { let s: String = "fn"; let t: String = "probe"; return f2(); }\n
+p22_lit_unused_fn	byte	BYTE	fn u() -> i64 { let s: String = "dead"; return 0; }\npub fn probe() -> i64 { return 4; }\n
+p23_untyped_let	byte	BYTE	pub fn probe() -> i64 { let s = "ab"; return 0; }\n
+p24_name_return	byte	BYTE	fn h() -> String { let s: String = "r"; return s; }\npub fn probe() -> i64 { return 0; }\n
+p25_name_to_name	byte	BYTE	fn g(x: String) -> i64 { return 2; }\npub fn probe() -> i64 { let s = "q"; let t = s; return g(t); }\n
+p26_print_lit_tail	byte	BYTE	pub fn probe() -> i64 { print("t"); 0 }\n
+p27_str_eq_fn	reject	TWIN-TC-REJECT	pub fn probe() -> i64 { let b: bool = str_eq("a", "b"); return 0; }\n
+p28_concat	reject	TWIN-TC-REJECT	pub fn probe() -> i64 { let s: String = string_concat("a", "b"); return 0; }\n
+p29_lit_idx_name	byte	BYTE	pub fn probe() -> i64 { let s: String = "s"; let t: String = "t"; return 0; }\n
+p30_ident_same_as_lit	byte	BYTE	pub fn probe() -> i64 { let ab: i64 = 5; let s: String = "ab"; return ab; }\n
+p31_lit_before_ident	byte	BYTE	pub fn probe() -> i64 { let s: String = "cd"; let cd: i64 = 5; return cd; }\n
+p32_printI64_int	reject	TWIN-TC-REJECT	pub fn probe() -> i64 { let s: String = "w"; printI64(7); return 0; }\n
+p33_two_fns_lits	byte	BYTE	fn a1() -> i64 { let s: String = "one"; return 1; }\nfn a2() -> i64 { let s: String = "two"; return 2; }\npub fn probe() -> i64 { return a1() + a2(); }\n
+p34_lit_in_else	refuse	TWIN-STRLIT-NESTED	pub fn probe(a: i64) -> i64 { if a > 0 { return 1; } else { let s: String = "e"; } return 0; }\n
+p35_arg_two_lits	byte	BYTE	fn g(x: String, y: String) -> i64 { return 3; }\npub fn probe() -> i64 { return g("a", "b"); }\n
+p36_lit_200	byte	BYTE	pub fn probe() -> i64 { let s: String = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; return 0; }\n
+p37_lit_64k	byte	BYTE	pub fn probe() -> i64 { let s: String = "%R<a>*65536%"; return 0; }\n
+p38_lit_1m	byte	BYTE	pub fn probe() -> i64 { let s: String = "%R<a>*1048576%"; return 0; }\n
+p39_strconst_unused	byte	BYTE	const S: String = "ab";\npub fn probe() -> i64 { return 0; }\n
+p40_strconst_let	byte	BYTE	const S: String = "ab";\npub fn probe() -> i64 { let t: String = S; return 0; }\n
+p41_impl_lit	reject	TWIN-TC-REJECT	struct P { x: i64 }\nimpl P { fn f(self) -> i64 { let s: String = "q"; return 1; } }\npub fn probe() -> i64 { return 0; }\n
+p42_strconst_print	byte	BYTE	const S: String = "ab";\npub fn probe() -> i64 { print(S); return 0; }\n
+p43_strconst_arg	byte	BYTE	const S: String = "cd";\nfn g(x: String) -> i64 { return 1; }\npub fn probe() -> i64 { return g(S); }\n
+p44_strconst_and_lit	byte	BYTE	const S: String = "ab";\npub fn probe() -> i64 { let t: String = S; let u: String = "ab"; return 0; }\n
+p45_strconst_esc	refuse	TWIN-STRLIT-ESC	const S: String = "a\\tb";\npub fn probe() -> i64 { let t: String = S; return 0; }\n
+p46_panic_lit	reject	TWIN-TC-REJECT	pub fn probe() -> i64 { panic("boom"); return 0; }\n
+p47_assert_lit	refuse	TWIN-STR-CALLEE	pub fn probe(a: i64) -> i64 { assert(a > 0, "neg"); return 0; }\n
+p48_assert_nomsg	refuse	TWIN-STR-ASSERT	pub fn probe(a: i64) -> i64 { assert(a > 0); return 0; }\n
+p49_assert_kw	refuse	TWIN-STR-CALLEE	pub fn probe(a: i64) -> i64 { assert a > 0, "neg"; return 0; }\n
+p50_invariant	reject	TWIN-STR-CALLEE	pub fn probe(a: i64) -> i64 { invariant(a > 0, "m"); return 0; }\n
+p51_region	refuse	TWIN-STRLIT-NESTED	pub fn probe() -> i64 { region { let s: String = "x"; } return 0; }\n
+p52_extern	refuse	TWIN-STRLIT-ITEM	extern "C" { fn puts(p: i64) -> i64; }\npub fn probe() -> i64 { return 0; }\n
+p53_assert_lit_only	refuse	TWIN-STR-CALLEE	pub fn probe() -> i64 { assert(1 > 0, "m"); return 0; }\n
+p54_print_two	refuse	TWIN-STR-TYPED	pub fn probe(a: i64) -> i64 { print("x=", a); return 0; }\n
+p55_assert_nomsg_lit	refuse	TWIN-STR-CALLEE	pub fn probe(a: i64) -> i64 { let s: String = "k"; assert(a > 0); return 0; }\n
+p56_assert_tail	reject	TWIN-STR-CALLEE	pub fn probe(a: i64) -> i64 { let s: String = "k"; assert(a > 0, s); return 0; }\n
+p57_alias_eq	refuse	TWIN-STR-ALIAS	type S = String;\nfn g(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\npub fn probe() -> i64 { return g("a", "a"); }\n
+p58_refstr_eq	reject	TWIN-STR-TYPED	fn g(x: &str, y: &str) -> i64 { if x == y { return 1; } return 0; }\npub fn probe() -> i64 { return g("a", "a"); }\n
+p60_alias_print	refuse	TWIN-STR-ALIAS	type S = String;\nfn g(x: S) -> i64 { print(x); return 0; }\npub fn probe() -> i64 { return g("a"); }\n
+p63_alias_let_print	refuse	TWIN-STR-ALIAS	type S = String;\nfn h() -> String { return "x"; }\npub fn probe() -> i64 { let a: S = h(); print(a); return 0; }\n
+p64_alias_noret_print	refuse	TWIN-STR-ALIAS	type S = String;\nfn g(x: S, y: i64) -> i64 { print(x); return y; }\npub fn probe() -> i64 { let s: String = "z"; return g(s, 1); }\n
+p65_qual_eq	reject	TWIN-STR-TYPED	fn g(x: std::string::String, y: std::string::String) -> i64 { if x == y { return 1; } return 0; }\npub fn probe() -> i64 { return g("a", "a"); }\n
+q01_print	byte	BYTE	pub fn main() -> i64 { print("hello"); return 0; }\n
+q02_let	byte	BYTE	pub fn main() -> i64 { let s: String = "abc"; return 7; }\n
+q03_print_empty	byte	BYTE	pub fn main() -> i64 { print(""); return 0; }\n
+q04_let_empty	byte	BYTE	pub fn main() -> i64 { let s: String = ""; return 3; }\n
+q05_dup	byte	BYTE	pub fn main() -> i64 { let a: String = "k"; let b: String = "k"; print("k"); return 1; }\n
+q06_fnname	byte	BYTE	pub fn main() -> i64 { let s: String = "main"; return 0; }\n
+q07_callarg	byte	BYTE	fn g(x: String) -> i64 { return 1; }\npub fn main() -> i64 { return g("ab"); }\n
+q08_retlit	byte	BYTE	fn h() -> String { return "x"; }\npub fn main() -> i64 { let s: String = h(); return 0; }\n
+q09_taillit	byte	BYTE	fn h() -> String { "x" }\npub fn main() -> i64 { return 0; }\n
+q10_param_eq	refuse	TWIN-STR-TYPED	fn g(x: String, y: String) -> i64 { if x == y { return 1; } return 0; }\npub fn main() -> i64 { return g("a", "a"); }\n
+q10b_param_eq_nolit	limit	TWIN-STR-NOLIT	fn g(x: String, y: String) -> i64 { if x == y { return 1; } return 0; }\npub fn main() -> i64 { return 0; }\n
+q11_call_eq	refuse	TWIN-STR-TYPED	fn h() -> String { return "x"; }\npub fn main() -> i64 { if h() == h() { return 1; } return 0; }\n
+q11b_call_eq_nolit	limit	TWIN-STR-NOLIT	fn h(s: String) -> String { return s; }\nfn k(s: String) -> i64 { if h(s) == h(s) { return 1; } return 0; }\npub fn main() -> i64 { return 0; }\n
+q12_iflet	refuse	TWIN-STRLIT-NESTED	pub fn main(c: i64) -> i64 { if c > 0 { let s: String = "a"; return 1; } return 0; }\n
+q13_whilelet	refuse	TWIN-STRLIT-NESTED	pub fn main(c: i64) -> i64 { let mut i: i64 = 0; while i < c { let s: String = "w"; i = i + 1; } return i; }\n
+q14_name_arg	byte	BYTE	fn g(x: String) -> i64 { return 2; }\npub fn main() -> i64 { let s: String = "q"; return g(s); }\n
+q15_alias	byte	BYTE	fn g(x: String) -> i64 { return 2; }\npub fn main() -> i64 { let s: String = "q"; let t: String = s; return g(t); }\n
+q16_builtin_name	byte	BYTE	pub fn main() -> i64 { let s: String = "print_bytes"; print("x"); return 0; }\n
+q17_utf8	byte	BYTE	pub fn main() -> i64 { print("é✓"); return 0; }\n
+q18_mixprint	byte	BYTE	pub fn main() -> i64 { print("a"); print(5); print("b"); return 0; }\n
+q19_twofns	byte	BYTE	fn a() -> i64 { print("two"); return 1; }\npub fn main() -> i64 { print("one"); return a(); }\n
+q20_esc_quote	refuse	TWIN-STRLIT-ESC	pub fn main() -> i64 { print("a\"b"); return 0; }\n
+q21_match	refuse	TWIN-STR-TYPED	pub fn main() -> i64 { let s: String = "a"; match s { "a" => 1, _ => 0 } }\n
+q22_neq	refuse	TWIN-STR-TYPED	pub fn main() -> i64 { let a: String = "a"; if a != "b" { return 1; } return 0; }\n
+q23_lit_eq_direct	refuse	TWIN-STR-TYPED	pub fn main() -> i64 { if "a" == "a" { return 1; } return 0; }\n
+q24_nested_call	byte	BYTE	fn g(x: i64) -> i64 { return x; }\nfn h(s: String) -> i64 { return 4; }\npub fn main() -> i64 { return g(h("zz")); }\n
+q25_long	byte	BYTE	pub fn main() -> i64 { print("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"); return 0; }\n
+q26_callee_after	byte	BYTE	pub fn main() -> i64 { let a: i64 = zed("zz"); return a; }\nfn zed(s: String) -> i64 { return 0; }\n
+q27_assign_name	refuse	TWIN-STRLIT-AGG	pub fn main() -> i64 { let mut s: String = "a"; s = "b"; return 0; }\n
+q28_ret_name	byte	BYTE	fn h() -> String { let s: String = "r"; s }\npub fn main() -> i64 { return 0; }\n
+q29_print_name	refuse	TWIN-STR-TYPED	pub fn main() -> i64 { let s: String = "ab"; print(s); return 0; }\n
+q30_printi64_lit	reject	TWIN-TC-REJECT	pub fn main() -> i64 { printI64("ab"); return 0; }\n
+q31_lit_plus	refuse	TWIN-STRLIT-AGG	pub fn main() -> i64 { let s: String = "ab"; let n: i64 = s + 1; return 0; }\n
+q32_struct_field	refuse	TWIN-STRLIT-AGG	struct P { s: String }\npub fn main() -> i64 { let p: P = P { s: "x" }; return 0; }\n
+q33_tab_byte	byte	BYTE	pub fn main() -> i64 { print("a	b"); return 0; }\n
+q34_ret_paren	refuse	TWIN-STRLIT-AGG	fn h() -> String { return ("x"); }\npub fn main() -> i64 { return 0; }\n
+q35_lit_cast	refuse	TWIN-STRLIT-AGG	pub fn main() -> i64 { let n: i64 = "ab" as i64; return 0; }\n
+q36_string_len	refuse	TWIN-STR-CALLEE	import std.string;\npub fn main() -> i64 { let s: String = "example.kind"; return string.string_len(s); }\n
+q37_assign_param	refuse	TWIN-STRLIT-AGG	fn f(t: String) -> i64 { let mut s: String = "a"; s = t; return 0; }\npub fn main() -> i64 { return 0; }\n
+q38_param_unused	byte	BYTE	fn f(t: String) -> i64 { let s: String = "a"; print("z"); return 0; }\npub fn main() -> i64 { return 0; }\n
+q39_ret_in_if	byte	BYTE	fn h(c: i64) -> String { if c > 0 { return "a"; } return "b"; }\npub fn main() -> i64 { let s: String = h(1); return 0; }\n
+q40_while_call	refuse	TWIN-STRLIT-NESTED	fn g(x: String) -> i64 { return 1; }\npub fn main(c: i64) -> i64 { let mut i: i64 = 0; while i < c { i = i + g("w"); } return i; }\n
+q41_cond_call	byte	BYTE	fn g(x: String) -> i64 { return 1; }\npub fn main() -> i64 { if g("a") == 1 { return 1; } return 0; }\n
+q42_struct_and_lit	refuse	TWIN-STRLIT-AGG	struct P { x: i64 }\npub fn main() -> i64 { let p: P = P { x: 1 }; print("s"); return p.x; }\n
+q43_struct_only_decl_lit	byte	BYTE	struct P { x: i64 }\npub fn main() -> i64 { let s: String = "s"; return 0; }\n
+q44_three_fns	byte	BYTE	fn a() -> String { return "aa"; }\nfn b(s: String) -> i64 { return 1; }\npub fn main() -> i64 { print("m"); return b(a()); }\n
+q45_lit_then_name_same	byte	BYTE	pub fn main() -> i64 { let main2: String = "main2"; print("main2"); return 0; }\n
+q46_empty_twice	byte	BYTE	pub fn main() -> i64 { print(""); let e: String = ""; print("x"); return 0; }\n
+q47_print_call	refuse	TWIN-STR-TYPED	fn h() -> String { return "x"; }\npub fn main() -> i64 { print(h()); return 0; }\n
+q48_let_string_print	refuse	TWIN-STR-TYPED	fn h(t: i64) -> String { return "x"; }\npub fn main() -> i64 { let s: String = h(1); print(s); return 0; }\n
+q49_let_untyped_print	refuse	TWIN-STR-TYPED	fn h() -> String { return "x"; }\npub fn main() -> i64 { let s = h(); print(s); return 0; }\n
+q50_field_eq	refuse	TWIN-STRLIT-AGG	struct P { s: String }\nfn f(t: String) -> i64 { let p: P = P { s: t }; if p.s == p.s { return 1; } return 0; }\npub fn main() -> i64 { return f("a"); }\n
+q51_print_call_nolit	limit	TWIN-STR-NOLIT	fn h(s: String) -> String { return s; }\nfn k(s: String) -> i64 { print(h(s)); return 0; }\npub fn main() -> i64 { return 0; }\n
+q52_loop_break	refuse	TWIN-STRLIT-NESTED	fn g(x: String) -> i64 { return 1; }\npub fn main(c: i64) -> i64 { let mut i: i64 = 0; while i < c { if i > 5 { break; } i = i + 1; } return g("z"); }\n
+cap_fns	refuse	TWIN-STR-CAPS	%R<fn k{i}() -> i64 { return 1; }\n>*2049%pub fn probe() -> i64 { let s: String = "a"; return k0(); }\n
+cap_lits	refuse	TWIN-STR-CAPS	pub fn probe() -> i64 { %R<print("a"); >*4097%return 0; }\n
+p70_print_call	byte	BYTE	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; print(f()); return 0; }\n
+p71_if_call_eq	byte	BYTE	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; if f() == 1 { return 1; } return 0; }\n
+p72_let_call_print	byte	BYTE	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; let n: i64 = f() + 1; print(n); return 0; }\n
+p73_call_mul_len	byte	BYTE	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; return f() * string_len(s); }\n
+p74_call_arg_call	byte	BYTE	fn f() -> i64 { return 1; }\nfn g(x: i64) -> i64 { return x; }\npub fn probe() -> i64 { let s: String = "a"; return g(f()); }\n
+p75_untyped_let_call	byte	BYTE	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; let n = f(); return n; }\n
+p76_len_cmp	byte	BYTE	pub fn probe() -> i64 { let s: String = "a"; if string_len(s) == 1 { return 1; } return 0; }\n
+p77_print_len	byte	BYTE	pub fn probe() -> i64 { let s: String = "a"; print(string_len(s)); return 0; }\n
+p78_len_lit	byte	BYTE	pub fn probe() -> i64 { return string_len("abc"); }\n
+p79_len_sum_lit	byte	BYTE	pub fn probe() -> i64 { let s: String = "a"; let t: i64 = string_len(s) + string_len("xy"); return t; }\n
+p80_len_in_fn	byte	BYTE	fn h(x: String) -> i64 { return string_len(x); }\npub fn probe() -> i64 { return h("a") + h("bc"); }\n
+p81_param_call	byte	BYTE	fn f() -> i64 { return 1; }\nfn k(a: i64) -> i64 { return a + 1; }\npub fn probe() -> i64 { let s: String = "a"; return k(f()); }\n
+p82_call_after	byte	BYTE	pub fn probe() -> i64 { let s: String = "a"; return f(); }\nfn f() -> i64 { return 1; }\n
+p83_fn_if	byte	BYTE	fn f(c: i64) -> i64 { if c > 0 { return 1; } return 0; }\npub fn probe() -> i64 { let s: String = "a"; return f(1) + f(2); }\n
+p84_neg_call	byte	BYTE	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; return 0 - f(); }\n
+p85_paren_call	byte	BYTE	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; return (f() + 1); }\n
+p86_assign_call	byte	BYTE	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; let mut n: i64 = 0; n = f(); return n; }\n
+p87_call_eq_call	byte	BYTE	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; if f() == f() { return 1; } return 0; }\n
+p88_len_eq_len	byte	BYTE	pub fn probe() -> i64 { let s: String = "a"; let t: String = "b"; if string_len(s) == string_len(t) { return 1; } return 0; }\n
+p89_len_of_call	byte	BYTE	fn h() -> String { return "x"; }\npub fn probe() -> i64 { return string_len(h()); }\n
+p90_print_two_stmts	byte	BYTE	fn f() -> i64 { return 1; }\npub fn probe() -> i64 { print("a"); print(f()); return 0; }\n
+p91_untyped_len	byte	BYTE	pub fn probe() -> i64 { let s: String = "a"; let n = string_len(s); print(n); return 0; }\n
+p92_ret_i64_noarrow_space	byte	BYTE	fn f()->i64{return 1;}\npub fn probe() -> i64 { let s: String = "a"; return f() + f(); }\n
+p93_ret_i32	refuse	TWIN-STR-TYPED	fn f() -> i32 { return 1; }\npub fn probe() -> i64 { let s: String = "a"; return f() + 1; }\n
+p94_ret_vec	refuse	TWIN-STR-TYPED	fn f() -> Vec<i64> { return 1; }\npub fn probe() -> i64 { let s: String = "a"; return f() + 1; }\n
+p95_ret_none	refuse	TWIN-STR-TYPED	fn f() { return; }\npub fn probe() -> i64 { let s: String = "a"; return 1 + f(); }\n
+cap_fns_const	refuse	TWIN-STR-CAPS	%R<fn k{i}() -> i64 { return 1; }\n>*2049%const S: String = "a";\npub fn probe() -> i64 { return k0(); }\n
+a02_export_lit	reject	TWIN-STRLIT-ITEM	export { "a" }\nfn main() -> i64 { return 0; }\n
+a03_export_fn_lit	refuse	TWIN-STRLIT-ITEM	export { f }\nfn f() -> i64 { let s = "a"; return 0; }\n
+a04_empty_trait_lit	refuse	TWIN-STRLIT-ITEM	trait T { }\nfn main() -> i64 { let s = "a"; return 0; }\n
+a05_use_lit	byte	BYTE	use std.vec;\nfn main() -> i64 { let s = "a"; return 0; }\n
+a06_import_lit	byte	BYTE	import std.vec;\nfn main() -> i64 { let s = "a"; return 0; }\n
+a07_pub_struct_lit	byte	BYTE	pub struct W { v: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+a09_inline_const	refuse	TWIN-STRLIT-ATTR	#[inline] const C: String = "a";\nfn main() -> i64 { let t = C; return 0; }\n
+a10_inline_fn_lit	refuse	TWIN-STRLIT-ATTR	#[inline]\nfn main() -> i64 { let s = "a"; return 0; }\n
+a11_test_fn_lit	refuse	TWIN-STRLIT-ATTR	#[test] fn t() -> i64 { let s = "a"; return 0; }\nfn main() -> i64 { return 0; }\n
+a13_alias_nosemi	refuse	TWIN-STR-ALIAS	type S = String\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+a14_inline_alias_i64	refuse	TWIN-STRLIT-ATTR	#[inline] type I = i64;\nfn main() -> i64 { let s = "a"; return 0; }\n
+a16_pubcrate_fn	reject	TWIN-STRLIT-ITEM	pub(crate) fn f(x: String, y: String) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+a17_attr_struct_s	refuse	TWIN-STRLIT-ATTR	#[allow(x)] struct W { s: String }\nfn f(a: W, b: W) -> i64 { if a == b { return 1; } return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+a18_struct_s_eq	refuse	TWIN-STRLIT-TY	struct W { s: String }\nfn f(a: W, b: W) -> i64 { if a == b { return 1; } return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+a19_print_f64	refuse	TWIN-STRLIT-TY	fn f(a: f64) -> i64 { print(a); return 0; }\nfn main() -> i64 { let s = "x"; return f(1.0); }\n
+a20_print_bool	refuse	TWIN-STRLIT-TY	fn f(a: bool) -> i64 { print(a); return 0; }\nfn main() -> i64 { let s = "x"; return f(true); }\n
+a21_print_struct	refuse	TWIN-STRLIT-TY	struct W { v: i64 }\nfn f(a: W) -> i64 { print(a); return 0; }\nfn main() -> i64 { let s = "x"; return 0; }\n
+a22_print_floatlit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "x"; print(1.5); return 0; }\n
+a23_let_f64_print	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "x"; let x: f64 = 1.5; print(x); return 0; }\n
+a24_print_cmp	byte	BYTE	fn main() -> i64 { let s = "x"; let a: i64 = 1; print(a == 1); return 0; }\n
+a25_print_u8	refuse	TWIN-STRLIT-TY	fn f(a: u8) -> i64 { print(a); return 0; }\nfn main() -> i64 { let s = "x"; return f(1); }\n
+a26_f64_add	refuse	TWIN-STRLIT-TY	fn f(a: f64, b: f64) -> f64 { return a + b; }\nfn main() -> i64 { let s = "x"; return 0; }\n
+a27_f64_lt	refuse	TWIN-STRLIT-TY	fn f(a: f64, b: f64) -> i64 { if a < b { return 1; } return 0; }\nfn main() -> i64 { let s = "x"; return 0; }\n
+a28_print_i32	refuse	TWIN-STRLIT-TY	fn f(a: i32) -> i64 { print(a); return 0; }\nfn main() -> i64 { let s = "x"; return f(1); }\n
+a29_print_untyped_f	byte	BYTE	fn main() -> i64 { let s = "x"; let x = 1.5; print(x); return 0; }\n
+a30_print_enum	refuse	TWIN-STRLIT-ITEM	enum E { A, B }\nfn f(a: E) -> i64 { print(a); return 0; }\nfn main() -> i64 { let s = "x"; return 0; }\n
+a31_ret_cmt_line	refuse	TWIN-STRLIT-FORM	fn h() -> String // -> i64\n{ return "a"; }\nfn main() -> i64 { if h() == h() { return 1; } return 0; }\n
+a32_ret_cmt_block	reject	TWIN-TC-REJECT	fn h() -> String /* -> i64 */ { return "a"; }\nfn main() -> i64 { if h() == h() { return 1; } return 0; }\n
+a33_ret_cmt_print	reject	TWIN-TC-REJECT	fn h() -> String /* -> i64*/{ return "a"; }\nfn main() -> i64 { print(h()); return 0; }\n
+a34_vec_print	refuse	TWIN-STRLIT-TY	fn f(a: Vec<u8>) -> i64 { print(a); return 0; }\nfn main() -> i64 { let s = "x"; return 0; }\n
+a35_T_eq_user	refuse	TWIN-STRLIT-TY	struct Str { v: i64 }\nfn f(x: Str, y: Str) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+a36_let_infer_call	refuse	TWIN-STRLIT-FORM	fn h() -> String { return "a"; }\nfn main() -> i64 { let a = h(); let b = h(); if a == b { return 1; } return 0; }\n
+a37_param_ref	refuse	TWIN-STRLIT-TY	fn f(x: &String, y: &String) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+a38_match_i64	refuse	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { match x { 1 => 2, _ => 0 } }\nfn main() -> i64 { let s = "a"; return f(1); }\n
+a39_bool_ret_print	refuse	TWIN-STRLIT-TY	fn b() -> bool { return true; }\nfn main() -> i64 { let s = "a"; print(b()); return 0; }\n
+a40_f64_ret_print	refuse	TWIN-STRLIT-TY	fn b() -> f64 { return 1.5; }\nfn main() -> i64 { let s = "a"; print(b()); return 0; }\n
+a41_f64_ret_let_print	refuse	TWIN-STRLIT-TY	fn b() -> f64 { return 1.5; }\nfn main() -> i64 { let s = "a"; let x = b(); print(x); return 0; }\n
+a42_tuple_param	refuse	TWIN-STRLIT-TY	fn f(a: (i64, i64)) -> i64 { return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+a43_arr_param_eq	refuse	TWIN-STRLIT-TY	fn f(a: [i64; 2], b: [i64; 2]) -> i64 { if a == b { return 1; } return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+a44_neg_f64	refuse	TWIN-STRLIT-TY	fn f(a: f64) -> f64 { return -a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+a45_f64_param_arg_lit	refuse	TWIN-STRLIT-TY	fn f(a: f64) -> i64 { return 0; }\nfn main() -> i64 { return f("a"); }\n
+b01_print_u16	refuse	TWIN-STRLIT-TY	fn f(a: u16) -> i64 { print(a); return 0; }\nfn main() -> i64 { let s = "x"; return f(1); }\n
+b02_print_u32	refuse	TWIN-STRLIT-TY	fn f(a: u32) -> i64 { print(a); return 0; }\nfn main() -> i64 { let s = "x"; return f(1); }\n
+b03_print_u64	refuse	TWIN-STRLIT-TY	fn f(a: u64) -> i64 { print(a); return 0; }\nfn main() -> i64 { let s = "x"; return f(1); }\n
+b04_print_i8	refuse	TWIN-STRLIT-TY	fn f(a: i8) -> i64 { print(a); return 0; }\nfn main() -> i64 { let s = "x"; return f(1); }\n
+b05_print_usize	refuse	TWIN-STRLIT-TY	fn f(a: usize) -> i64 { print(a); return 0; }\nfn main() -> i64 { let s = "x"; return f(1); }\n
+b06_print_char	refuse	TWIN-STRLIT-TY	fn f(a: char) -> i64 { print(a); return 0; }\nfn main() -> i64 { let s = "x"; return 0; }\n
+b07_let_u8_print	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "x"; let a: u8 = 7; print(a); return 0; }\n
+b08_const_u8_print	refuse	TWIN-STRLIT-TY	const K: u8 = 7;\nfn main() -> i64 { let s = "x"; print(K); return 0; }\n
+b09_const_i64_print	byte	BYTE	const K: i64 = 7;\nfn main() -> i64 { let s = "x"; print(K); return 0; }\n
+b10_let_true_print	byte	BYTE	fn main() -> i64 { let s = "x"; let b = true; print(b); return 0; }\n
+b11_print_true	byte	BYTE	fn main() -> i64 { let s = "x"; print(true); return 0; }\n
+b12_let_char_print	byte	BYTE	fn main() -> i64 { let s = "x"; let c = 'a'; print(c); return 0; }\n
+b13_u8_eq	refuse	TWIN-STRLIT-TY	fn f(a: u8, b: u8) -> i64 { if a == b { return 1; } return 0; }\nfn main() -> i64 { let s = "x"; return f(1, 2); }\n
+b14_u8_add	refuse	TWIN-STRLIT-TY	fn f(a: u8, b: u8) -> u8 { return a + b; }\nfn main() -> i64 { let s = "x"; return 0; }\n
+b15_u8_lt	refuse	TWIN-STRLIT-TY	fn f(a: u8, b: u8) -> i64 { if a < b { return 1; } return 0; }\nfn main() -> i64 { let s = "x"; return 0; }\n
+b16_u64_div	refuse	TWIN-STRLIT-TY	fn f(a: u64, b: u64) -> u64 { return a / b; }\nfn main() -> i64 { let s = "x"; return 0; }\n
+b17_u64_shr	refuse	TWIN-STRLIT-TY	fn f(a: u64) -> u64 { return a >> 1; }\nfn main() -> i64 { let s = "x"; return 0; }\n
+b18_u64_lt	refuse	TWIN-STRLIT-TY	fn f(a: u64, b: u64) -> i64 { if a < b { return 1; } return 0; }\nfn main() -> i64 { let s = "x"; return 0; }\n
+b19_i32_add	refuse	TWIN-STRLIT-TY	fn f(a: i32, b: i32) -> i32 { return a + b; }\nfn main() -> i64 { let s = "x"; return 0; }\n
+b20_shadow_i64_to_str	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let a: i64 = 1; let a = "x"; print(a); return 0; }\n
+b21_mut_str_assign	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let mut s: String = "a"; s = "b"; print(s); return 0; }\n
+b22_mut_untyped_assign	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let mut s = "a"; s = "b"; return string_len(s); }\n
+b23_i64_then_assign_lit	byte	BYTE	fn g(x: String) -> i64 { return 1; }\nfn main() -> i64 { let mut a: i64 = 1; a = g("x"); print(a); return a; }\n
+b24_ret_i64_nospace	byte	BYTE	fn h()->i64{ return 1; }\nfn main() -> i64 { let s = "a"; if h() == h() { return 1; } return 0; }\n
+b25_ret_cmt_i64_real	refuse	TWIN-STRLIT-FORM	fn h() -> i64 // -> String\n{ return 1; }\nfn main() -> i64 { let s = "a"; if h() == h() { return 1; } return 0; }\n
+b26_ret_u8_cmt	refuse	TWIN-STRLIT-TY	fn h() -> u8 // -> i64\n{ return 1; }\nfn main() -> i64 { let s = "a"; print(h()); return 0; }\n
+b27_param_cmt_type	refuse	TWIN-STRLIT-FORM	fn f(x: String, y: String // i64\n) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+b28_where_ret	refuse	TWIN-STRLIT-TY	fn h<T>() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return h(); }\n
+b29_pub_export_fn	limit	TWIN-EXPORT-NOLIT	export { f }\nfn f() -> i64 { return 0; }\n
+b30_export_fn_print	refuse	TWIN-STRLIT-ITEM	export { main }\nfn main() -> i64 { print("a"); return 0; }\n
+b31_trait_then_lit_eq	refuse	TWIN-STRLIT-ITEM	trait T { }\nfn f(x: String) -> i64 { return string_len(x); }\nfn main() -> i64 { return f("a"); }\n
+b32_use_fn_print	byte	BYTE	use std.vec;\nfn main() -> i64 { print("a"); return 0; }\n
+b33_struct_fn_print	byte	BYTE	struct P { x: i64 }\nfn main() -> i64 { print("a"); return 0; }\n
+b34_const_first_word	reject	TWIN-STRLIT-ITEM	const fn f() -> i64 { let s = "a"; return 0; }\n
+b35_enum_lit	refuse	TWIN-STRLIT-ITEM	enum E { A, B }\nfn main() -> i64 { print("a"); return 0; }\n
+b36_pub_fn_export_name	byte	BYTE	pub fn f() -> i64 { let s = "a"; return 0; }\npub fn g() -> i64 { return f(); }\n
+b37_print_neg	byte	BYTE	fn main() -> i64 { let s = "x"; let a: i64 = 1; print(-a); return 0; }\n
+b38_print_not	byte	BYTE	fn main() -> i64 { let s = "x"; let a: i64 = 1; print(!a); return 0; }\n
+b39_print_u8_arith	refuse	TWIN-STRLIT-TY	fn f(a: u8) -> i64 { print(a + 1); return 0; }\nfn main() -> i64 { let s = "x"; return 0; }\n
+b40_let_from_u8	refuse	TWIN-STRLIT-TY	fn f(a: u8) -> i64 { let b = a; print(b); return 0; }\nfn main() -> i64 { let s = "x"; return 0; }\n
+b41_nolit_print_u8	limit	TWIN-NARROW-NOLIT	fn f(a: u8) -> i64 { print(a); return 0; }\nfn main() -> i64 { return f(1); }\n
+b42_nolit_export	limit	TWIN-EXPORT-NOLIT	export { f }\nfn f() -> i64 { return 0; }\nfn main() -> i64 { return f(); }\n
+b43_u8_ret_class5_arg	refuse	TWIN-STRLIT-TY	fn g() -> u8 { return 1; }\nfn k(a: u8) -> i64 { return 0; }\nfn main() -> i64 { let s = "x"; return k(g()); }\n
+b44_param_u8_ret	refuse	TWIN-STRLIT-TY	fn f(a: u8) -> i64 { return a; }\nfn main() -> i64 { let s = "x"; return f(1); }\n
+b45_u8_as_i64_print	refuse	TWIN-STRLIT-TY	fn f(a: u8) -> i64 { print(a as i64); return 0; }\nfn main() -> i64 { let s = "x"; return 0; }\n
+c01_const_alias_i64	refuse	TWIN-STR-ALIAS	const N: i64 = 3;\ntype I = i64;\nfn main() -> i64 { let s = "a"; return 0; }\n
+c02_const_alias_eq	refuse	TWIN-STR-ALIAS	const N: i64 = 3;\ntype S = String;\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+c03_const_export	refuse	TWIN-STRLIT-ITEM	const N: i64 = 3;\nexport { main }\nfn main() -> i64 { let s = "a"; return 0; }\n
+c04_const_nosemi	refuse	TWIN-STRLIT-TY	const N: i64 = 3\nfn main() -> i64 { let s = "a"; return 0; }\n
+c06_nolit_const_alias	limit	TWIN-CONST-SPAN-NOLIT	const N: i64 = 3;\ntype I = i64;\nfn main() -> i64 { return 0; }\n
+c07_param_i16	refuse	TWIN-STRLIT-TY	fn f(a: i16) -> i64 { return a; }\nfn main() -> i64 { let s = "x"; return f(1); }\n
+c08_ret_u8	refuse	TWIN-STRLIT-TY	fn f(a: i64) -> u8 { return a; }\nfn main() -> i64 { let s = "x"; return 0; }\n
+c09_ret_i8	refuse	TWIN-STRLIT-TY	fn f(a: i64) -> i8 { return a; }\nfn main() -> i64 { let s = "x"; return 0; }\n
+c0_control_let	byte	BYTE	fn main() -> i64 { let s = "a"; return 0; }\n
+c10_let_u8_300	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "x"; let a: u8 = 300; return a; }\n
+c11_let_i8_add	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "x"; let a: i8 = 1; let b: i8 = a + a; return b; }\n
+c13_nested_fn	reject	TWIN-TC-REJECT	fn main() -> i64 { fn g() -> i64 { return 1; } let s = "a"; return g(); }\n
+c15_while_nolit_body	byte	BYTE	fn main() -> i64 { let s = "a"; let mut i: i64 = 0; while i < 3 { i = i + 1; } return i; }\n
+c16_if_expr	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let a: i64 = if 1 == 1 { 2 } else { 3 }; return a; }\n
+c17_bool_and	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "a"; let a: i64 = 1; if a == 1 && a < 2 { return 1; } return 0; }\n
+c19_let_opaque_len	byte	BYTE	fn f(s: String) -> String { return s; }\nfn main() -> i64 { let t = f("a"); return string_len(t); }\n
+c1_control_x03	refuse	TWIN-STRLIT-ATTR	#[allow(dead_code)] type S = String;\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+c20_const_struct_swallow	refuse	TWIN-STRLIT-ITEM	const N: i64 = 3;\ntrait T { }\nfn main() -> i64 { let s = "a"; return 0; }\n
+c21_use_then_const	byte	BYTE	use std.vec;\nconst N: i64 = 3;\nfn main() -> i64 { let s = "a"; return N; }\n
+c22_param_u32_ret	refuse	TWIN-STRLIT-TY	fn f(a: u32) -> i64 { return a; }\nfn main() -> i64 { let s = "x"; return f(1); }\n
+c23_param_i32_ret	refuse	TWIN-STRLIT-TY	fn f(a: i32) -> i64 { return a; }\nfn main() -> i64 { let s = "x"; return f(1); }\n
+c24_param_bool_ret	refuse	TWIN-STRLIT-TY	fn f(a: bool) -> i64 { return 0; }\nfn main() -> i64 { let s = "x"; return f(true); }\n
+c25_alias_unused	refuse	TWIN-STR-ALIAS	type S = String;\nfn main() -> i64 { let s = "a"; return 0; }\n
+c26_attr_alias_unused	refuse	TWIN-STRLIT-ATTR	#[allow(x)] type S = String;\nfn main() -> i64 { let s = "a"; return 0; }\n
+c27_enum_ctor_print	refuse	TWIN-STRLIT-ITEM	enum E { A, B }\nfn main() -> i64 { let s = "a"; let e = E::A; print(e); return 0; }\n
+d01_trailing_export	refuse	TWIN-STRLIT-ITEM	fn main() -> i64 { let s = "a"; return 0; }\nexport { main }\n
+d02_trailing_semi	refuse	TWIN-STRLIT-ITEM	fn main() -> i64 { let s = "a"; return 0; }\n;\n
+d03_const_neg	refuse	TWIN-STRLIT-TY	const N: i64 = -3;\nfn main() -> i64 { let s = "a"; return N; }\n
+d04_const_expr	refuse	TWIN-STRLIT-TY	const N: i64 = 1 + 2;\nfn main() -> i64 { let s = "a"; return N; }\n
+d05_trailing_trait	refuse	TWIN-STRLIT-ITEM	fn main() -> i64 { let s = "a"; return 0; }\ntrait T { }\n
+d06_noarrow_fn	byte	BYTE	fn p() { print("a"); }\nfn main() -> i64 { p(); return 0; }\n
+d07_const_two	byte	BYTE	const A: i64 = 1;\nconst B: String = "b";\nfn main() -> i64 { let t: String = B; return A; }\n
+d08_param_u8_unused	refuse	TWIN-STRLIT-TY	fn f(a: u8) -> i64 { return 0; }\nfn main() -> i64 { let s = "x"; return f(1); }\n
+d09_ret_unit_arrow	refuse	TWIN-STRLIT-FORM	fn p() -> () { print("a"); }\nfn main() -> i64 { p(); return 0; }\n
+d10_const_u8	refuse	TWIN-STRLIT-TY	const K: u8 = 7;\nfn main() -> i64 { let s = "x"; return 0; }\n
+d11_const_bool	reject	TWIN-STRLIT-TY	const K: bool = true;\nfn main() -> i64 { let s = "x"; return 0; }\n
+d12_ret_cmt_tail	refuse	TWIN-STRLIT-FORM	fn h() -> String // -> i64\n{ return "a"; }\nfn main() -> i64 { print(h()); return 0; }\n
+d13_struct_then_stray	byte	BYTE	struct P { x: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+d14_let_string_ty_ref	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s: &str = "a"; return 0; }\n
+e01_float_let_add_print	byte	BYTE	fn main() -> i64 { let s = "a"; let x = 1.5; let y = x + x; print(y); return 0; }\n
+e02_float_let_lt	byte	BYTE	fn main() -> i64 { let s = "a"; let x = 1.5; if x < 2.5 { return 1; } return 0; }\n
+e03_char_eq	byte	BYTE	fn main() -> i64 { let s = "a"; let c = 'a'; if c == 'a' { return 1; } return 0; }\n
+e04_bool_let_if	byte	BYTE	fn main() -> i64 { let s = "a"; let b = true; if b { return 1; } return 0; }\n
+e05_float_to_i64_fn	byte	BYTE	fn f(a: i64) -> i64 { return a; }\nfn main() -> i64 { let s = "a"; let x = 1.5; return f(x); }\n
+e06_div_mod_shl	byte	BYTE	fn main() -> i64 { let s = "a"; let x = 7 / 2; let y = 7 % 2; let z = 1 << 3; return x + y + z; }\n
+e07_hex_big	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let x = 0xff; let y = 1_000; return x + y; }\n
+e08_neg_lit	byte	BYTE	fn main() -> i64 { let s = "a"; let x = -1; return x; }\n
+e09_tuple_let	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let t = (1, 2); return 0; }\n
+e10_array_let	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "a"; let a = [1, 2]; return 0; }\n
+e11_method_len	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; return s.len(); }\n
+e12_float_mul_ret	byte	BYTE	fn g() -> i64 { let x = 2.5; let y = x * x; return 0; }\nfn main() -> i64 { let s = "a"; return g(); }\n
+e13_i64_param_float_arg	byte	BYTE	fn f(a: i64, b: i64) -> i64 { return a + b; }\nfn main() -> i64 { let s = "a"; return f(1, 2) / 3; }\n
+e14_let_i64_from_cmp	byte	BYTE	fn main() -> i64 { let s = "a"; let a: i64 = 3; let b = a < 4; print(b); return 0; }\n
+e15_str_param_i64_use	refuse	TWIN-STRLIT-FORM	fn f(x: String) -> i64 { return x + 1; }\nfn main() -> i64 { return f("a"); }\n
+e16_untyped_from_strfn_ret	byte	BYTE	fn h() -> String { return "a"; }\nfn k(x: String) -> i64 { return 1; }\nfn main() -> i64 { return k(h()); }\n
+e17_string_name_neg	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let t = -s; return 0; }\n
+e18_string_ret_tail_name	byte	BYTE	fn h(x: String) -> String { x }\nfn main() -> i64 { let t: String = h("a"); return string_len(t); }\n
+e19_u8_let_from_i64_param	refuse	TWIN-STRLIT-TY	fn f(a: i64) -> i64 { let b: u8 = a; return b; }\nfn main() -> i64 { let s = "x"; return f(300); }\n
+e20_let_i16_from_param	refuse	TWIN-STRLIT-TY	fn f(a: i64) -> i64 { let b: i16 = a; print(b); return 0; }\nfn main() -> i64 { let s = "x"; return f(3); }\n
+e21_mut_u8_assign	refuse	TWIN-STRLIT-TY	fn f(a: i64) -> i64 { let mut b: u8 = 1; b = a; return b; }\nfn main() -> i64 { let s = "x"; return f(300); }\n
+e22_while_u8	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "x"; let mut i: u8 = 0; while i < 3 { i = i + 1; } return i; }\n
+x01_pub_alias_eq	refuse	TWIN-STR-ALIAS	pub type S = String;\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+x02_pub_alias_print	refuse	TWIN-STR-ALIAS	pub type S = String;\nfn f(x: S) -> i64 { print(x); return 0; }\nfn main() -> i64 { return f("hi"); }\n
+x03_attr_alias_eq	refuse	TWIN-STRLIT-ATTR	#[allow(dead_code)] type S = String;\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+x04_generic_eq	reject	TWIN-STRLIT-TY	fn f<T>(x: T, y: T) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+x05_export_alias_eq	reject	TWIN-STRLIT-ITEM	export type S = String;\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+x06_user_len	byte	BYTE	fn len(s: String) -> i64 { return 7; }\nfn main() -> i64 { return len("abc"); }\n
+x07_user_panic	byte	BYTE	fn panic(s: String) -> i64 { return 1; }\nfn main() -> i64 { return panic("boom"); }\n
+x08_user_str_eq	byte	BYTE	fn str_eq(a: String, b: String) -> i64 { return 1; }\nfn main() -> i64 { return str_eq("a", "b"); }\n
+x09_user_printI64	byte	BYTE	fn printI64(s: String) -> i64 { return 1; }\nfn main() -> i64 { return printI64("a"); }\n
+x10_user_concat	byte	BYTE	fn string_concat(a: String, b: String) -> String { return a; }\nfn main() -> i64 { let s = string_concat("a", "b"); return 0; }\n
+x11_unit_tail_lit	byte	BYTE	fn f() { "abc" }\nfn main() -> i64 { f(); return 0; }\n
+x12_lit_after_return	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { return 0; let s = "dead"; }\n
+x13_cr_in_lit	byte	BYTE	fn main() -> i64 { let s = "ab"; return 0; }\n
+x14_multiline_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "line1\nline2"; return 0; }\n
+x15_char_quote	byte	BYTE	fn main() -> i64 { let c = '"'; let s = "abc"; return 0; }\n
+x16_block_comment_quote	reject	TWIN-TC-REJECT	fn main() -> i64 { /* " */ let s = "abc"; return 0; }\n
+x17_line_comment_quote	byte	BYTE	fn main() -> i64 {\n// he said "\nlet s = "abc"; return 0; }\n
+x18_doc_attr_fn	reject	TWIN-STRLIT-ATTR	#[doc = "x"]\nfn main() -> i64 { return 0; }\n
+x19_export_name_attr	reject	TWIN-STRLIT-ATTR	#[export_name = "zz"]\nfn g() -> i64 { return 1; }\nfn main() -> i64 { return g(); }\n
+x20_raw_str	reject	TWIN-TC-REJECT	fn main() -> i64 { let s = r"abc"; return 0; }\n
+x21_byte_str	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = b"abc"; return 0; }\n
+x22_ret_i64_comment	reject	TWIN-TC-REJECT	fn n(s: String) -> i64 /* c */ { return string_len(s); }\nfn main() -> i64 { return n("ab") + n("c"); }\n
+x23_ret_i64_sum	byte	BYTE	fn n(s: String) -> i64 { return string_len(s); }\nfn main() -> i64 { return n("abc") + n("de"); }\n
+x24_ret_i64_eq_name	byte	BYTE	fn n(s: String) -> i64 { return string_len(s); }\nfn main() -> i64 { let s = "abc"; if n(s) == 3 { return 1; } return 0; }\n
+x25_shadow_then_int	byte	BYTE	fn main() -> i64 { let s = 5; let t = "a"; if s == 5 { return 1; } return 0; }\n
+x26_str_to_i64_param	byte	BYTE	fn g(x: i64) -> i64 { return x + 1; }\nfn main() -> i64 { let s = "ab"; return g(s); }\n
+x27_vec_u8_eq	reject	TWIN-STRLIT-TY	fn f(a: Vec<u8>, b: Vec<u8>) -> i64 { if a == b { return 1; } return 0; }\nfn main() -> i64 { let s = "x"; return 0; }\n
+x28_f64_eq_lit	refuse	TWIN-STRLIT-TY	fn f(a: f64, b: f64) -> i64 { if a == b { return 1; } return 0; }\nfn main() -> i64 { let s = "x"; return f(1.0, 2.0); }\n
+x29_static_lit	reject	TWIN-STRLIT-ITEM	static S: String = "a";\nfn main() -> i64 { return 0; }\n
+x30_pub_const_lit	refuse	TWIN-STRLIT-ITEM	pub const S: String = "a";\nfn main() -> i64 { let t = S; return 0; }\n
+x31_strty_Str	reject	TWIN-STRLIT-TY	fn f(x: Str, y: Str) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+x32_opt_string	refuse	TWIN-STRLIT-TY	fn f(x: Option<String>) -> i64 { return 0; }\nfn main() -> i64 { return f("a"); }\n
+x33_print_ret_i64_call	byte	BYTE	fn n(s: String) -> i64 { return string_len(s); }\nfn main() -> i64 { print(n("abc")); return 0; }\n
+x34_fn_named_like_param	byte	BYTE	fn s(x: String) -> i64 { return 1; }\nfn main() -> i64 { let t = "a"; return s(t); }\n
+x35_lit_in_tail_binop_i64	byte	BYTE	fn n(s: String) -> i64 { return string_len(s); }\nfn main() -> i64 { n("a") * 2 }\n
+x36_neg_ret_i64_call	byte	BYTE	fn n(s: String) -> i64 { return string_len(s); }\nfn main() -> i64 { return -n("ab"); }\n
+x37_two_same_fn	byte	BYTE	fn n(s: String) -> i64 { return 1; }\nfn main() -> i64 { let a = "x"; let b = "x"; return n(a) + n(b); }\n
+x38_assign_from_call	byte	BYTE	fn n(s: String) -> i64 { return string_len(s); }\nfn main() -> i64 { let mut a: i64 = 0; a = n("q"); return a; }\n
+x39_ret_i64_where_body_string	byte	BYTE	fn n(s: String) -> i64 { return s; }\nfn main() -> i64 { return n("abc") + 1; }\n
+x40_mod_block	refuse	TWIN-STRLIT-ITEM	module m { fn f() -> i64 { return 1; } }\nfn main() -> i64 { let s = "a"; return 0; }\n
+x41_print_in_unit_fn	byte	BYTE	fn f() { print("hi"); }\nfn main() -> i64 { f(); return 0; }\n
+x42_nul_in_lit	byte	BYTE	fn main() -> i64 { let s = "ab"; return 0; }\n
+x43_tab_esc_free_utf8	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "héllo wörld ✓"; print(s == s); return 0; }\n
+x44_generic_print	refuse	TWIN-STRLIT-TY	fn f<T>(x: T) -> i64 { print(x); return 0; }\nfn main() -> i64 { return f("hi"); }\n
+x45_trait_lit	reject	TWIN-STRLIT-ITEM	trait T { fn f(self) -> i64; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+x46_enum_lit	refuse	TWIN-STRLIT-ITEM	enum E { A, B }\nfn main() -> i64 { let s = "a"; return 0; }\n
+x47_struct_param_eq	refuse	TWIN-STRLIT-TY	struct W { v: i64 }\nfn f(a: W, b: W) -> i64 { if a == b { return 1; } return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+x48_for_lit	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { for i in 0..3 { let s = "a"; } return 0; }\n
+x49_string_new_call	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = String::new(); let t = "a"; return 0; }\n
+x50_ret_alias_i64	refuse	TWIN-STR-ALIAS	type I = i64;\nfn main() -> i64 { let s = "a"; return 0; }\n
+y01_rawmem_alias_eq	refuse	TWIN-STRLIT-ATTR	#[raw_memory] type S = String;\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+y02_attr_alias_print	refuse	TWIN-STRLIT-ATTR	#[allow(x)]\ntype S = String;\nfn f(x: S) -> i64 { print(x); return 0; }\nfn main() -> i64 { return f("hi"); }\n
+y03_attr_pub_alias_eq	refuse	TWIN-STRLIT-ATTR	#[allow(x)] pub type S = String;\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+y04_litattr_alias_eq	reject	TWIN-STRLIT-ATTR	#[doc = "d"] type S = String;\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+y05_attr_alias_after_use	refuse	TWIN-STRLIT-ATTR	fn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n#[allow(x)] type S = String;\n
+y06_attr_alias_neq	refuse	TWIN-STRLIT-ATTR	#[allow(x)] type S = String;\nfn f(x: S, y: S) -> i64 { if x != y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+y07_attr_const_lit	refuse	TWIN-STRLIT-ATTR	#[allow(x)] const C: String = "a";\nfn main() -> i64 { let t = C; return 0; }\n
+y08_litattr_const	reject	TWIN-STRLIT-ATTR	#[doc = "x"] const N: i64 = 1;\nfn main() -> i64 { let s = "a"; return N; }\n
+y09_two_attrs_alias_eq	refuse	TWIN-STRLIT-ATTR	#[allow(a)] #[allow(b)] type S = String;\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+y10_attr_alias_ref_str	reject	TWIN-STRLIT-ATTR	#[allow(x)] type S = &str;\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+y11_litattr_fn	reject	TWIN-STRLIT-ATTR	#[allow(dead_code = "x")] fn g() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return g(); }\n
+y12_attr_fn_lit	refuse	TWIN-STRLIT-ATTR	#[allow(x)] fn main() -> i64 { let s = "a"; return 0; }\n
+y13_attr_alias_ret_eq	refuse	TWIN-STRLIT-ATTR	#[allow(x)] type S = String;\nfn h() -> S { return "a"; }\nfn main() -> i64 { if h() == h() { return 1; } return 0; }\n
+y14_attr_alias_let	refuse	TWIN-STRLIT-ATTR	#[allow(x)] type S = String;\nfn main() -> i64 { let a: S = "a"; let b: S = "b"; if a == b { return 1; } return 0; }\n
+y15_attr_alias_i64_only	refuse	TWIN-STRLIT-ATTR	#[allow(x)] type I = i64;\nfn main() -> i64 { let s = "a"; let a: I = 1; return a; }\n
+y16_attr_struct_lit	refuse	TWIN-STRLIT-ATTR	#[allow(x)] struct W { v: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+y17_attr_impl_lit	reject	TWIN-STRLIT-ATTR	struct W { v: i64 }\n#[allow(x)] impl W { fn g(self) -> i64 { let s = "a"; return 1; } }\nfn main() -> i64 { return 0; }\n
+y18_attr_alias_match	refuse	TWIN-STRLIT-ATTR	#[allow(x)] type S = String;\nfn f(x: S) -> i64 { match x { "a" => 1, _ => 0 } }\nfn main() -> i64 { return f("a"); }\n
+z01_doccomment_alias_eq	refuse	TWIN-STR-ALIAS	/// doc\ntype S = String;\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+z02_pubcrate_alias_eq	reject	TWIN-STRLIT-ITEM	pub(crate) type S = String;\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+z03_generic_alias_eq	reject	TWIN-STR-ALIAS	type S<T> = String;\nfn f(x: S<i64>, y: S<i64>) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+z04_lower_string_ty	refuse	TWIN-STRLIT-TY	fn f(x: string, y: string) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+z05_fn_no_body	reject	TWIN-TC-REJECT	fn g() -> i64;\nfn main() -> i64 { let s = "a"; return 0; }\n
+z06_mod_alias_eq	reject	TWIN-STRLIT-ITEM	module m { pub type S = String; }\nfn f(x: m::S, y: m::S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+z07_attr_alias_typed_print_arg	refuse	TWIN-STRLIT-ATTR	#[allow(x)] type S = String;\nfn f(x: S) -> i64 { return string_len(x) + 0; }\nfn main() -> i64 { return f("abc"); }\n
+z08_attr_alias_eq_lit_in_main_only	refuse	TWIN-STRLIT-ATTR	#[allow(x)] type S = String;\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { let a: String = "a"; return f(a, a); }\n
+z09_attr_alias_nolit	limit	TWIN-STR-NOLIT	#[allow(x)] type S = String;\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return 0; }\n
+z10_attr_newline_alias	refuse	TWIN-STRLIT-ATTR	#[allow(x)]\n\ntype S = String;\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+z11_inline_attr_alias	refuse	TWIN-STRLIT-ATTR	#[inline] type S = String;\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
+z12_attr_alias_i64_param_eq	refuse	TWIN-STRLIT-ATTR	#[allow(x)] type S = i64;\nfn f(x: S, y: S) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { let s = "a"; return f(1, 2); }\n
+r01_ret_ref_i64	refuse	TWIN-STRLIT-TY	fn h(a: i64) -> &i64 { return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r02_generic_fn	refuse	TWIN-STRLIT-TY	fn id<T>(x: T) -> T { return x; }\nfn main() -> i64 { let s = "a"; return id(0); }\n
+r03_const_i64_strval	byte	BYTE	const K: i64 = "a";\nfn main() -> i64 { return 0; }\n
+r04_const_negval	refuse	TWIN-STRLIT-TY	const K: i64 = -1;\nfn main() -> i64 { let s = "a"; return 0; }\n
+r05_const_nosemi_then_fn	refuse	TWIN-STRLIT-TY	const K: i64 = 1\nfn main() -> i64 { let s = "a"; return 0; }\n
+r06_const_u8	refuse	TWIN-STRLIT-TY	const K: u8 = 1;\nfn main() -> i64 { let s = "a"; return 0; }\n
+r07_struct_u8_field_print	refuse	TWIN-STRLIT-TY	struct W { v: u8 }\nfn f(w: W) -> i64 { print(w.v); return 0; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r08_pub_crate_struct	reject	TWIN-STRLIT-ITEM	pub(crate) struct W { v: i64 }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r09_stray_rbrace	reject	TWIN-STRLIT-ITEM	fn main() -> i64 { let s = "a"; return 0; }\n}\n
+r10_stray_rparen	reject	TWIN-STRLIT-ITEM	fn main() -> i64 { let s = "a"; return 0; }\n)\n
+r11_param_ws_type	byte	BYTE	fn f(x:   String  ) -> i64 { return 1; }\nfn main() -> i64 { return f("a"); }\n
+r12_let_i32	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "a"; let t: i32 = 5; return 0; }\n
+r13_ret_newline_brace	refuse	TWIN-STRLIT-FORM	fn f() -> i64\n{\n    return 1;\n}\nfn main() -> i64 { let s = "a"; return f(); }\n
+r14_ret_unit	refuse	TWIN-STRLIT-FORM	fn f() -> () { return; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r15_trailing_comment	byte	BYTE	fn main() -> i64 { let s = "a"; return 0; } // done\n
+r16_import_after_fn	byte	BYTE	fn main() -> i64 { let s = "a"; return 0; }\nimport std.vec;\n
+r17_const_str_i64type_use	byte	BYTE	const S: String = "ab";\nconst N: i64 = 5;\nfn main() -> i64 { let t: String = S; return N; }\n
+r18_let_string_ref	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s: &String = "a"; return 0; }\n
+r19_ret_string_name	refuse	TWIN-STRLIT-FORM	fn h() -> String { return "a"; }\nfn main() -> i64 { let s: String = h(); if h() == s { return 1; } return 0; }\n
+r20_enum_after_const	refuse	TWIN-STRLIT-ITEM	const K: i64 = 1;\nenum E { A }\nfn main() -> i64 { let s = "a"; return K; }\n
+r21_use_then_alias	refuse	TWIN-STR-ALIAS	use std.vec;\ntype I = i64;\nfn main() -> i64 { let s = "a"; return 0; }\n
+r22_two_stray_semis	refuse	TWIN-STRLIT-ITEM	fn main() -> i64 { let s = "a"; return 0; };;\n
+r23_mod_block	reject	TWIN-STRLIT-ITEM	mod m { fn f() -> i64 { return 1; } }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r24_attr_struct	refuse	TWIN-STRLIT-ATTR	struct W { v: i64 }\n#[derive(Debug)]\nfn main() -> i64 { let s = "a"; return 0; }\n

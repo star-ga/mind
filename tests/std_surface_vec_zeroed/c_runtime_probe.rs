@@ -238,7 +238,7 @@ fn call_sites(src: &str) -> Vec<usize> {
     at
 }
 
-/// M3b of the review: every caller NULL check removed one by one (the call
+/// Mutant: every caller NULL check removed one by one (the call
 /// goes back to the unchecked `__mind_alloc`), plus the checks of NULL_CHECKS.
 #[cfg(target_os = "linux")]
 #[test]

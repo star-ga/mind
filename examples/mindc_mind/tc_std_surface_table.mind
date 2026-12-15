@@ -6,19 +6,7 @@
 
 // One packed-name equality: 1 iff (w0..w3,len) == (e0..e3,elen).
 pub fn tc_shoc_eq(w0: i64, w1: i64, w2: i64, w3: i64, len: i64, e0: i64, e1: i64, e2: i64, e3: i64, elen: i64) -> i64 {
-    if len != elen {
-        return 0;
-    }
-    if w0 != e0 {
-        return 0;
-    }
-    if w1 != e1 {
-        return 0;
-    }
-    if w2 != e2 {
-        return 0;
-    }
-    if w3 != e3 {
+    if ((len ^ elen) | (w0 ^ e0) | (w1 ^ e1) | (w2 ^ e2) | (w3 ^ e3)) != 0 {
         return 0;
     }
     1
@@ -165,6 +153,10 @@ pub fn tc_is_std_surface_intrinsic(w0: i64, w1: i64, w2: i64, w3: i64, len: i64)
 
     // "__mind_alloc"
     if tc_shoc_eq(w0, w1, w2, w3, len, 7016437169844477791, 1668246636, 0, 0, 12) == 1 {
+        return 1;
+    }
+    // "__mind_alloc_checked"
+    if tc_shoc_eq(w0, w1, w2, w3, len, 7016437169844477791, 7307199656749919340, 1684368227, 0, 20) == 1 {
         return 1;
     }
     // "__mind_bits_to_f64"

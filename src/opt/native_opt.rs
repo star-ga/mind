@@ -44,6 +44,12 @@ use crate::ir::IRModule;
 #[cfg(feature = "std-surface")]
 use crate::ir::{Instr, ValueId};
 
+#[cfg(feature = "std-surface")]
+#[path = "native_opt_remap.rs"]
+mod remap;
+#[cfg(feature = "std-surface")]
+use remap::remap_operands;
+
 /// Native-optimizer level. `Off` (default) is a strict no-op — byte-identical output.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum OptLevel {
@@ -507,7 +513,8 @@ fn for_each_operand_mut(instr: &mut Instr, mut f: impl FnMut(&mut ValueId)) {
         I::ConstI64(_, _)
         | I::ConstF64(_, _)
         | I::ConstTensor(_, _, _, _)
-        | I::ConstDenseTensor { .. } => {}
+        | I::ConstDenseTensor { .. }
+        | I::ConstStr { .. } => {}
         I::BinOp { lhs, rhs, .. } => {
             f(lhs);
             f(rhs);
@@ -621,24 +628,6 @@ fn for_each_operand_mut(instr: &mut Instr, mut f: impl FnMut(&mut ValueId)) {
                 f(v);
             }
         }
-    }
-}
-
-/// Rename value id `from` -> `to` at every ENCLOSING-SCOPE USE in `instrs` (never at a
-/// definition — `dst` fields are not visited by [`for_each_operand_mut`]). Used to alias
-/// a pruned `If`'s `dst`/merge ids to the surviving branch's value without a copy or a
-/// type assumption. Deterministic: one forward pass, no hashmap iteration.
-#[cfg(feature = "std-surface")]
-fn remap_operands(instrs: &mut [Instr], from: ValueId, to: ValueId) {
-    if from == to {
-        return;
-    }
-    for ins in instrs.iter_mut() {
-        for_each_operand_mut(ins, |op| {
-            if *op == from {
-                *op = to;
-            }
-        });
     }
 }
 

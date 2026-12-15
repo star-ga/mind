@@ -24,6 +24,12 @@
 
 use crate::ir::{BinOp, IRModule, Instr, ValueId};
 
+#[cfg(feature = "std-surface")]
+#[path = "frozen_profile_aggregates.rs"]
+mod aggregates;
+#[cfg(feature = "std-surface")]
+use aggregates::{propagate_while, seed_fn_aggregates};
+
 /// The first construct that is NOT in the frozen native profile, named for a
 /// fail-loud diagnostic. `None`-free by construction: `Ok(())` means every
 /// construct in the module is on the allowlist.
@@ -261,31 +267,6 @@ fn type_is_aggregate(ty: &crate::ast::TypeAnn) -> bool {
     }
 }
 
-/// Seed the aggregate set for one function. ValueIds restart at each `FnDef`,
-/// so this must not inherit the caller's set. A parameter is an aggregate only
-/// when its declared type is an array or tensor. `bytes[N]` is `Named`, a
-/// slice is `Slice`, and neither is included: their index lowering is a
-/// pointer add of a scalar address.
-#[cfg(feature = "std-surface")]
-fn seed_fn_aggregates(
-    name: &str,
-    params: &[(String, ValueId)],
-    value_types: &std::collections::BTreeMap<ValueId, crate::ir::ArrayType>,
-    module: &IRModule,
-    aggs: &mut std::collections::BTreeSet<ValueId>,
-) {
-    if let Some((tys, _)) = module.fn_signatures.get(name) {
-        for ((_, vid), ty) in params.iter().zip(tys.iter()) {
-            if type_is_aggregate(ty) {
-                aggs.insert(*vid);
-            }
-        }
-    }
-    for vid in value_types.keys() {
-        aggs.insert(*vid);
-    }
-}
-
 #[cfg(feature = "std-surface")]
 fn note_aggregate_call(
     name: &str,
@@ -296,27 +277,6 @@ fn note_aggregate_call(
     if let Some((_, Some(ret))) = module.fn_signatures.get(name) {
         if type_is_aggregate(ret) {
             aggs.insert(dst);
-        }
-    }
-}
-
-/// A loop-carried aggregate is the same value under three ids (the pre-loop
-/// value, the back-edge value, and the value after the loop). If any one of
-/// them is an aggregate, the other two are too, including a use inside the body.
-#[cfg(feature = "std-surface")]
-fn propagate_while(
-    init_ids: &[ValueId],
-    live_vars: &[(String, ValueId)],
-    exit_ids: &[ValueId],
-    aggs: &mut std::collections::BTreeSet<ValueId>,
-) {
-    let n = init_ids.len().min(live_vars.len()).min(exit_ids.len());
-    for i in 0..n {
-        let carried = [init_ids[i], live_vars[i].1, exit_ids[i]];
-        if carried.iter().any(|id| aggs.contains(id)) {
-            for id in carried {
-                aggs.insert(id);
-            }
         }
     }
 }
@@ -504,6 +464,12 @@ fn admit_instrs_in(
             Instr::ConstTensor(..) => keep_refusal(array_operands_only, reject("const-tensor"))?,
             Instr::ConstDenseTensor { .. } => {
                 keep_refusal(array_operands_only, reject("const-dense-tensor"))?
+            }
+            // STRLIT-RODATA: the old literal lowered to `Call __mind_alloc`, which
+            // `admit_call` refuses as a builtin. A ConstStr keeps exactly that verdict.
+            #[cfg(feature = "std-surface")]
+            Instr::ConstStr { .. } => {
+                keep_refusal(array_operands_only, admit_call("__mind_alloc", defined))?
             }
             Instr::Sum { .. } => keep_refusal(array_operands_only, reject("tensor.sum"))?,
             Instr::Mean { .. } => keep_refusal(array_operands_only, reject("tensor.mean"))?,

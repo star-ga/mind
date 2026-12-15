@@ -82,12 +82,27 @@ How a bounded image fails:
 
 | Condition | Outcome |
 |-----------|---------|
-| allocation past the arena cap | An allocation call written in user code returns 0 and the program goes on only when the leading comment block of the source holds the opt-in line `// mind: native_alloc = ret0` and no `// mind: native_alloc = bump` line (the bump line wins); the program must then test the result. Without the opt-in line every site stops, as described next. At a library site or a literal site (struct or array literal), with or without the opt-in line, the bounded image writes `error: native arena exhausted` on stderr and exits with status 70, including when the arena is full to its last 8 bytes: the bounded allocator checks that header and payload fit before it writes anything. A default image keeps its historical sequence at those sites (header written before the check), so it runs `ud2` (SIGILL) at the same point, or takes SIGSEGV in the guard gap when the cursor is already at the arena end. At those sites it stops and never returns a block. |
+| allocation the image cannot satisfy | A bounded image keeps 768 MiB in its arena and maps more memory on demand in 1 MiB steps, so a request above 768 MiB can succeed (768 MiB + 8 bytes does, unless `RLIMIT_AS` forbids the mapping). A request above 2^46 bytes, or one the host cannot map, cannot be satisfied. An allocation call written in user code then returns 0 and the program goes on only when the leading comment block of the source holds the opt-in line `// mind: native_alloc = ret0` and no `// mind: native_alloc = bump` line (the bump line wins); the program must then test the result. Without the opt-in line every site stops, as described next. At a library site or a literal site (struct or array literal), with or without the opt-in line, the bounded image writes `error: native arena exhausted` on stderr and exits with status 70, including when the arena is full to its last 8 bytes: the bounded allocator checks that header and payload fit before it writes anything. A default image keeps its historical sequence at those sites (header written before the check), so it runs `ud2` (SIGILL) at the same point, or takes SIGSEGV in the guard gap when the cursor is already at the arena end. At those sites it stops and never returns a block. |
 | stack overflow | SIGSEGV on the unmapped guard gap. A frame larger than the 1 MiB guard could step over it; the largest frame in the compiler seed is 15,216 B. |
 | malformed layout request (raw seed protocol) | `error[native-layout]: ...` on stderr, exit status 64 + reason, no image written |
 
 `examples/mindc_mind/self_host_bounded_profile_smoke.py` gates the profile, and
 its `--bless` mode re-pins the bounded seed.
+
+### Project manifest and source files
+
+- A source file must resolve inside the project root. A symbolic link whose target is inside the root works. A link
+  whose target is outside the root is refused (`resolves outside project root`): copy the file into the package.
+- A package has one program entry (`[build] entry`). Every source file of the build links into one executable, so a
+  second `fn main` in the source set is refused before the link: the error says a package has one program entry
+  and names every file that defines `fn main`. For two executables, use a workspace with one package per
+  executable.
+- `[build]` reads these keys: `entry`, `output`, `optimization`, `target`, `emit`, `optimize`, `backend`.
+  Any other key is ignored with one warning on stderr for each key, in sorted order, once for each run
+  (`warning[build]: unknown key ... is ignored`); the build is the build with no such key. The two
+  spellings `native-profile` and `native_profile` are refused when the manifest loads, with the key name
+  and the list of valid keys. The memory profile is the flag `--native-profile`, never a manifest key.
+  Unknown keys become errors in 0.11.0.
 
 ### Examples
 

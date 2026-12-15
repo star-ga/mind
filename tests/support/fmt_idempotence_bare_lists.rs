@@ -3,7 +3,8 @@
 
 //! Allow-lists of the bare (no `std-surface`) formatter idempotence run:
 //! the example files that the bare parser refuses, by cause. Included by
-//! `tests/fmt_idempotence.rs`, whose `idempotence_examples` test reads them.
+//! `tests/fmt_idempotence.rs`, whose `idempotence_examples` test reads them in the
+//! bare build; under `std-surface` the test below formats the 10 rows of `STD_SURFACE_FORMATS`.
 
 // Measured at 68d8e172. These are an allow-list, not a skip target: any entry
 // may start passing, while a new skip or a changed cause fails at that fixture.
@@ -81,6 +82,8 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
     "examples/mindc_mind/testdata/native_avx2/t2_check.mind",
     "examples/mindc_mind/testdata/native_avx2/t2_rand.mind",
     "examples/mindc_mind/testdata/native_avx2/t3_trap_sweep.mind",
+    // The packed-name equality of `tc_shoc_eq` is one `^` and `|` test, which reaches the bare refusal.
+    "examples/mindc_mind/tc_std_surface_table.mind",
 ];
 
 /// The bare legacy-parse skips: one path per line of
@@ -91,4 +94,41 @@ pub fn bare_legacy_parse_skip(label: &str) -> bool {
         .lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .any(|path| path == label)
+}
+
+/// Files that the bare grammar refuses by design (a `while` loop or a bitwise operator,
+/// each a row above) and that the std-surface formatter must format and keep idempotent.
+#[cfg(feature = "std-surface")]
+const STD_SURFACE_FORMATS: [&str; 10] = [
+    "examples/mindc_mind/nb_strlit.mind",
+    "examples/mindc_mind/nb_strlit_cover.mind",
+    "examples/mindc_mind/nb_strlit_gate.mind",
+    "examples/mindc_mind/nb_strlit_pre.mind",
+    "examples/mindc_mind/tc_std_surface_table.mind",
+    "examples/mindc_mind/testdata/guard_run_rows/guard_run_bind_d1.mind",
+    "examples/mindc_mind/testdata/guard_run_rows/guard_run_bind_d2.mind",
+    "examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d1.mind",
+    "examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d2.mind",
+    "examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d3.mind",
+];
+
+/// Each of the 10 paths is a row of the bare lists, and the std-surface formatter
+/// formats it with pass 2 equal to pass 1. No test asserts that for the other rows of the lists.
+#[cfg(feature = "std-surface")]
+#[test]
+fn std_surface_formats_ten_rows_of_the_bare_lists() {
+    let cfg = super::default_cfg();
+    for path in STD_SURFACE_FORMATS {
+        assert!(
+            BARE_E1042_REFUSALS.contains(&path) || bare_legacy_parse_skip(path),
+            "{path} is no row of the bare lists"
+        );
+        let file = super::manifest_dir().join(path);
+        let src = std::fs::read_to_string(&file)
+            .unwrap_or_else(|e| panic!("cannot read {}: {e}", file.display()));
+        assert!(
+            super::check_idempotence(path, &src, &cfg),
+            "the std-surface formatter refuses {path}"
+        );
+    }
 }
