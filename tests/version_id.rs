@@ -21,6 +21,10 @@ use std::process::Command;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+#[allow(dead_code)]
+#[path = "../build_support/vid_source.rs"]
+mod vid_source;
+
 const MINDC: &str = env!("CARGO_BIN_EXE_mindc");
 const MIND: &str = env!("CARGO_BIN_EXE_mind");
 
@@ -186,7 +190,7 @@ fn commit_names_head_and_the_dirty_flag_follows_the_tree() {
         assert!(!l[0].ends_with("-dirty)"), "{l:?}");
         return;
     };
-    let dirty = git(&["status", "--porcelain"]).is_some_and(|s| !s.is_empty());
+    let dirty = vid_source::tracked_dirty(Path::new(env!("CARGO_MANIFEST_DIR")));
     let want = format!(
         "mind {} ({head}{})",
         env!("CARGO_PKG_VERSION"),

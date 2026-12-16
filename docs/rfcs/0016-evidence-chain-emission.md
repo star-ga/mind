@@ -4,7 +4,7 @@
 |---|---|
 | RFC | 0016 |
 | Title | Compile-Time Evidence-Chain Emission |
-| Status | **Partial** — Phase A shipped (Rust-bootstrap emit) + Phase B verifier core (lib) + **Phase B-CLI shipped** (`mindc <file> --emit-evidence <path>` emits an embedded, **unsigned but well-formed** `evidence_chain` MAP on a mic@3 artifact, with a built-in verifier-core self-check; `mindc verify <artifact>` recomputes + reports); **Phase C SHIPPED** (post-quantum hybrid ML-DSA-87 + SLH-DSA-SHAKE-256s signing over the canonical provenance preimage; Ed25519 and `hybrid-ed25519-ml-dsa-65` retired — additive, optional, **opt-in via a key-seed env var, never signed-by-default**; unsigned artifacts stay byte-identical, `schema` stays Int 1, no `mic@N` bump); Phases A.5 (pure-MIND emit) / D (#289 determinism-default) / E (agent + governance links) pending. The chain is **no longer inert** — it is reachable from the CLI, round-trip-verifiable, and optionally signed; only wiring signing into the release CI runner is deferred (RFC 0020 §5.3 std-crypto). |
+| Status | **Partial** — Phase A shipped (Rust-bootstrap emit) + Phase B verifier core (lib) + **Phase B-CLI shipped** (`mindc <file> --emit-evidence <path>` emits an embedded, **unsigned but well-formed** `evidence_chain` MAP on a mic@3 artifact, with a built-in verifier-core self-check; `mindc verify <artifact>` recomputes + reports); **Phase C SHIPPED** (post-quantum hybrid ML-DSA-87 + SLH-DSA-SHAKE-256s signing over the canonical provenance preimage; Ed25519 and `hybrid-ed25519-ml-dsa-65` retired — additive, optional, **opt-in via a key-seed env var, never signed-by-default**; an unsigned artifact carries no signature entry; `mindc` writes `schema` Int 2 with the `<version>+<id>` toolchain, and a library caller with another toolchain string keeps `schema` Int 1; no `mic@N` bump); Phases A.5 (pure-MIND emit) / D (#289 determinism-default) / E (agent + governance links) pending. The chain is **no longer inert** — it is reachable from the CLI, round-trip-verifiable, and optionally signed; only wiring signing into the release CI runner is deferred (RFC 0020 §5.3 std-crypto). |
 | Authors | STARGA Inc. |
 | Created | 2026-05-26 |
 | Task | #288 |
@@ -71,8 +71,8 @@ artifact. It records, for the graph it is attached to:
 | `evidence_chain.substrate` | `string` | The RFC 0014 canonical lowering-tier id this artifact was produced for/on (`x86_avx2`, `arm_neon`, `nvptx_sm80`, `portable_scalar`, …). The bit-identity claim is *per-substrate-set*; this names the member. |
 | `evidence_chain.parent` | `bytes` (32) | The `trace_hash` of the predecessor artifact in the transformation chain (source-parse → typecheck → IR → lowered → binary), or absent for a root. Forms the DAG (§4). |
 | `evidence_chain.determinism` | `string` | `"deterministic"` (default) or `"nondeterministic"`. Set by the §5 emission rule from the graph's determinism attribute (RFC 0012 Phase C / #289). A `nondeterministic` link is a *refusal-to-attest-identity* marker, not a silent omission. |
-| `evidence_chain.toolchain` | `string` | `mindc` version that produced the link (e.g. `0.7.0`), so a verifier can re-derive with the same lowering pipeline (RFC 0015 reproducibility anchor). |
-| `evidence_chain.schema` | `int` (required) | MAP layout version. The emitter writes `1`; the reader refuses any other value and an absent key. |
+| `evidence_chain.toolchain` | `string` | Under schema 1: the `mindc` version (e.g. `0.7.0`). Under schema 2: `<version>+<id>`, the version and the build id that line 1 of `mindc --version` prints (`mind <version> (<id>)`): `<version>` is 1 to 32 bytes of `[0-9A-Za-z.-]` that start with a digit, `<id>` is 40 lowercase hex digits, the same with `-dirty`, or the word `unknown`, and nothing follows. Config and digest are not in the artifact: it stays a function of source, flags and compiler commit. |
+| `evidence_chain.schema` | `int` (required) | MAP layout version, and it follows the `toolchain` value. The emitter writes `2` when `toolchain` has the `<version>+<id>` form and `1` for any other string (`mindc` always writes the first). The reader accepts `2` with that form and `1` with any other string; it refuses an absent key, any other value, `2` with another string (the `toolchain` key is malformed) and `1` with that form (the `schema` key is malformed). Schema-1 artifacts keep their bytes and verify as before. A reader of v0.10.4 does not check the pair; v0.10.5 refuses a schema-2 artifact (fail closed). |
 | `evidence_chain.trace_hash_kind` | `string` (required) | The anchor of `trace_hash`: `mic3-bytes`. The reader refuses an absent key and refuses `mic1-text` (recognised, never recomputed). |
 | `evidence_chain.collapse_receipts` | `bytes` (optional) | RFC 0024 loop-collapse receipts, re-derived and bound to a body constant at verify time. |
 | application keys (`org.example.*`) | `string` (optional) | Caller metadata from `--evidence-attr`: non-empty, dotted, not in a reserved namespace, string value. Not checked beyond that rule. |
@@ -161,7 +161,7 @@ links attach (§7).
 canonical mic@3 body and nothing else: no MAP entry is in its preimage. It is an
 unkeyed SHA-256, so it detects a change of the body only when the stored
 `trace_hash` was not rewritten as well; it is not authentication. The MAP entries
-are checked as follows: `schema` must be Int 1 and `trace_hash_kind` must be
+are checked as follows: `schema` must be Int 2 with a `<version>+<id>` toolchain, else Int 1, and `trace_hash_kind` must be
 `mic3-bytes` (each present exactly once, else fail-closed); `determinism` and
 `fp_mode` are re-derived from the hashed body; collapse receipts are re-derived and
 bound to a body constant; an unknown `evidence_chain.*` or `signature.*` key fails
@@ -342,8 +342,8 @@ MAP and rooted in one signer.
   Ed25519 seed is refused, `signing.retired_scheme`); there is **no
   "signed by default".** The wire is **additive** — `signature.*` keys sort after
   every `evidence_chain.*` key and are absent when no key is supplied, so an
-  unsigned artifact is **byte-identical to the pre-signing encoder**, the evidence
-  `schema` stays **Int 1**, and there is **no `mic@N` bump**. The signature never
+  unsigned artifact is **byte-identical to the pre-signing encoder** (its evidence `schema` was **Int 1** then; schema 2 names the build, see the `schema` row), and
+  there is **no `mic@N` bump**. The signature never
   feeds back into `trace_hash`, so the determinism/keystone gate is untouched.
   Still deferred on top: wiring signing into the RFC 0015 canonical CI runner for
   release artifacts, and the RFC 0020 wedge-score receipt as a sibling `verify.*`
@@ -398,8 +398,8 @@ MAP and rooted in one signer.
    Confirm this keeps every link within mic@2.1 §3.5.
 3. **Cross-toolchain-version verification.** A verifier on `mindc 0.8` re-deriving
    a `0.7`-produced `trace_hash` needs the 0.7 lowering pipeline. Resolution:
-   `toolchain` field + RFC 0015's "reference hash per mindc version" archive
-   (RFC 0020 §5) — verify against the recorded version, not the local one.
+   `toolchain` field (since schema 2 `<version>+<id>`, the build as well; the signature covers it) + RFC 0015's
+   "reference hash per mindc version" archive (RFC 0020 §5) — verify against the recorded version, not the local one.
 4. **Executed-artifact trace folding (§3.3) ordering.** Pin the fold as
    `H(canonical_binary_hash || replay_trace_hash)` (concatenation order normative)
    so it is itself reproducible; finalize when RFC 0019's agent-step profile lands.

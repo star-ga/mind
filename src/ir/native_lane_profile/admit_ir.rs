@@ -42,6 +42,9 @@ impl Ir<'_> {
             match instr {
                 Instr::ConstI64(id, _) => put(env, *id, Ty::I64)?,
                 Instr::ConstF64(id, _) => put(env, *id, Ty::F64)?,
+                // STRLIT-RODATA: the literal handle is an i64 address, as the old
+                // `__mind_alloc` result was.
+                Instr::ConstStr { dst, .. } => put(env, *dst, Ty::I64)?,
                 Instr::ConstArray { dst, .. } => {
                     self.arrays.insert(*dst);
                 }

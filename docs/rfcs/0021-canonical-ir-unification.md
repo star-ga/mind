@@ -244,7 +244,7 @@ today; convergence is a tracked deliverable**, not a shipped fact.
    `hybrid-ed25519-ml-dsa-65` are **retired**, RFC 0016 §6) over the
    canonical provenance preimage (trace_hash + all other `evidence_chain.*` keys);
    enabled only via an operator key-seed env var, **never signed-by-default**;
-   unsigned artifacts stay byte-identical, `schema` stays Int 1, **no `mic@N`
+   unsigned artifacts carry no signature entry; `mindc` writes `schema` Int 2 (a library caller with another string keeps Int 1), **no `mic@N`
    bump**. Only wiring it into the release-tag CI runner is still pending §3.4.)
 4. **`mindc verify <artifact>`** reads a mic@3 artifact, recomputes `trace_hash` over its
    IR body, compares, validates the signature (shares the RFC 0017 surface, #290).

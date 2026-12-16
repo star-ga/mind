@@ -17,10 +17,10 @@ use std::process::Command;
 /// Measured non-test lines. Growth fails. A shrink stays green. Notes of each rise:
 /// tests/non_test_rust_line_notes.tsv. 2026-11-27: +146 (150,927 -> 151,073) for the verifier
 /// defect fixes (strict evidence MAP read, refusal lines, report fields; text in a data file).
-const NON_TEST_RUST_LINE_MAX: usize = 151_753;
-/// Measured test lines, the second column. 2026-12-05: +17 (34,169 -> 34,186) for the
-/// pure-move split of evidence_tests.rs into three files (headers and mod lines).
-const TEST_RUST_LINES: usize = 34_724;
+const NON_TEST_RUST_LINE_MAX: usize = 152_434;
+/// Measured test lines, the second column. 2026-12-14: +52 (35,149 -> 35,201), refusal text tests
+/// of embedded_entry.rs. 2026-12-12: +1, std-surface cfg of if_chain. 2026-12-05: +17, a split.
+const TEST_RUST_LINES: usize = 35_201;
 
 fn repo() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))

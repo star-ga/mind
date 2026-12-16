@@ -14,7 +14,6 @@
 //! decoration and the option bridge, i.e. exactly the facts that belong to the
 //! `mindc build` driver and to nothing else.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::project::{
@@ -167,14 +166,14 @@ pub(super) fn ensure_executable_if_binary(path: &Path, emit: EmitKind) {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if let Ok(meta) = fs::metadata(path) {
+        if let Ok(meta) = std::fs::metadata(path) {
             let mut perms = meta.permissions();
             let mode = perms.mode();
             // Add execute wherever the matching read bit is set (0644 -> 0755).
             let new_mode = mode | ((mode & 0o444) >> 2);
             if new_mode != mode {
                 perms.set_mode(new_mode);
-                let _ = fs::set_permissions(path, perms);
+                let _ = std::fs::set_permissions(path, perms);
             }
         }
     }

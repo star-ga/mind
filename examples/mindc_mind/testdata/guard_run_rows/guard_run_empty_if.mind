@@ -1,0 +1,17 @@
+// A statement `if` with an empty body, then the tail `-1`. The program has no guard and no `return`: the trigger is the statement `if`.
+// Before the fix the tail was read as `(if ...) - 1`: an unwritten stack slot minus 1. dirty() leaves 9 in that slot.
+// Source value: f(9) = -1, so main returns 0. Base compiler exit 9, head compiler and MLIR exit 0. With one or two lets in dirty(): 0 on the base too.
+fn dirty() -> i64 {
+    let b: i64 = 9;
+    let c: i64 = 9;
+    let d: i64 = 9;
+    d
+}
+fn f(x: i64) -> i64 {
+    if x <= 0 {
+    }
+    -1
+}
+fn main() -> i64 {
+    f(dirty()) + 1
+}

@@ -3,7 +3,6 @@
 
 //! Canonical directory identity and bounded explicit-file project discovery.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -44,6 +43,7 @@ where
 
 /// Trusts ONE directory (container builds): an absolute canonical path, no
 /// wildcard, no prefix, no list.
+#[cfg(unix)]
 pub(crate) const TRUST_DIR_VAR: &str = "MINDC_TRUST_DIR";
 
 #[cfg(unix)]
@@ -55,6 +55,7 @@ fn effective_uid() -> u32 {
 }
 
 /// True when `MINDC_TRUST_DIR` names exactly this directory.
+#[cfg(unix)]
 pub(crate) fn trust_dir_is(canonical: &Path) -> bool {
     std::env::var_os(TRUST_DIR_VAR)
         .is_some_and(|t| Path::new(&t).is_absolute() && Path::new(&t) == canonical)
@@ -64,13 +65,13 @@ pub(crate) fn trust_dir_is(canonical: &Path) -> bool {
 /// writable by others, or writable by a group that is not private. A link
 /// (always mode 0777) is judged by its owner only.
 #[cfg(unix)]
-pub(crate) fn distrust(md: &fs::Metadata) -> Option<String> {
+pub(crate) fn distrust(md: &std::fs::Metadata) -> Option<String> {
     distrust_as(md, effective_uid())
 }
 
 /// [`distrust`] for the user `euid`, so a test can name a uid that is not the owner.
 #[cfg(unix)]
-fn distrust_as(md: &fs::Metadata, euid: u32) -> Option<String> {
+fn distrust_as(md: &std::fs::Metadata, euid: u32) -> Option<String> {
     use std::os::unix::fs::MetadataExt;
     let mode = md.mode();
     if md.uid() != euid {
@@ -87,6 +88,8 @@ fn distrust_as(md: &fs::Metadata, euid: u32) -> Option<String> {
 /// other member, and no other passwd entry that the host lists (`getpwent`; an
 /// account of a source it does not enumerate is not seen) has it. `others` counts
 /// those entries and the read errors.
+// Linux has the one caller. The unit test of the rule runs on each host.
+#[cfg(any(target_os = "linux", test))]
 fn group_is_private(gid: u32, user: &str, primary: u32, members: &[String], others: u32) -> bool {
     gid == primary && others == 0 && members.iter().all(|m| m == user)
 }
@@ -154,9 +157,9 @@ pub(crate) fn require_trusted_project_dir(dir: &Path, marker: &str) -> Result<()
         }
         let entry = dir.join(marker);
         let probes = [
-            ("it", fs::symlink_metadata(&entry)),
-            ("it", fs::metadata(&entry)),
-            ("its directory", fs::metadata(dir)),
+            ("it", std::fs::symlink_metadata(&entry)),
+            ("it", std::fs::metadata(&entry)),
+            ("its directory", std::fs::metadata(dir)),
         ];
         for (what, probe) in probes {
             let why = match &probe {
@@ -182,7 +185,7 @@ pub(crate) fn is_mount_root(dir: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        matches!((fs::metadata(dir), fs::metadata(dir.join(".."))), (Ok(a), Ok(b)) if a.dev() != b.dev())
+        matches!((std::fs::metadata(dir), std::fs::metadata(dir.join(".."))), (Ok(a), Ok(b)) if a.dev() != b.dev())
     }
     #[cfg(not(unix))]
     {

@@ -122,7 +122,7 @@ EXIT_CASES += [(n, (FIXTURES / f"{n}.mind").read_text(), 42) for n in ("loop_cop
 # without it must refuse the fixture), pending_seed (no seed carries the mark yet: left out of the default
 # run), encoder_table + parts (the emitter's byte table, checked through the compiled parts; see below).
 from _value_shape_data import BANK_ACC8, BANK_CANARY, BANK_FORMS, BANK_FORMS_ASM, EPI_FORMS, EPI_FORMS_ASM  # noqa: E402
-NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt").read_text()) + extern_key_rows(capture_bundle(REPO)) + [
+NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/guard_run_rows/ROWS.txt").read_text()) + extern_key_rows(capture_bundle(REPO)) + [
     {"id": "e1_direct_feed_control", "family": "control", "fixture": "fn main() -> i64 { 7 }",
      "direct_feed": True, "front_door": True, "expect_exit": 7,
      "objdump_required": ["syscall"], "readelf_required": ["LOAD"]},

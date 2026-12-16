@@ -1,7 +1,7 @@
 # MIND Compiler Status
 
 > **Last Updated:** 2026-12-01
-> **Version:** 0.10.5
+> **Version:** 0.10.6
 
 ## Overview
 

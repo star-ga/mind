@@ -1,0 +1,400 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// STRLIT-RODATA, the mic@3 twin: the token rules of a module with a String-literal token (the part under nb_strlit_cover.mind,
+// ruled by R8). Each rule only refuses (verdict 2, 0 B); each is described at its fn. R-LINE reads the gap between two tokens
+// (it can only refuse), each other rule reads the bytes of a token span.
+//   R-PAD, R-SIZE (before the parse); R-BAL, R-LINE, R-LET, R-EQ, R-PUB, R-DOT, R-PRINT, R-WORD, R-STRUCT, R-DUP (after it).
+// deferred: would index-test tok_kind, tok_lo and tok_hi of main.mind and end skip_generic_args at eof (row TWIN-PARSE-NOLIT: c02, c04, c06_lt_type and l23 read past the last token of a module with no literal; `i64<` ran on to a signal), stubbed because the parser serves each driver and this round changes no parser fn - upgrade path: an index test in the 3 token accessors and an eof test in skip_generic_args, then drop R-PAD.
+// deferred: would match the oracle bytes of a literal module with a while that holds break or continue (row TWIN-STRLIT-BREAK: l12, n53 give 20 bytes more), stubbed because the cause is not known - upgrade path: find the cause in the while lowering of the nfn driver, then admit the two kinds again.
+// deferred: would bound the nesting of the recursive parser of main.mind for a module with no literal (row TWIN-PARSE-DEPTH-NOLIT: 100000 nested `(` or `!` give a signal), stubbed because the parser serves each driver and this round changes no parser fn - upgrade path: a depth counter in the unary and paren arms of the expression parser.
+// deferred: would give the oracle result for a module with no literal in four more places (rows TWIN-WORD-NOLIT: true or false as an assignment name, match or region as a name, in diff tensor Tensor as a field type; TWIN-PARAM-DUP-NOLIT: two params of one name; TWIN-STRUCT-CAP-NOLIT: more than 16 fields or 16 structs; TWIN-INT-OVF-NOLIT: an integer above 2^64 - 1), stubbed because each is a parser or driver rule shared with every module and this round changes no parser fn - upgrade path: the same refusals in the driver for each module, with the oracle error text.
+// deferred: would give no MLIR signal for a module with no literal and `let b: bool = !true;` or `return --1;` (row TWIN-MLIR-NOLIT-SIGNAL: selftest_emit_mlir signals on both, the same on f3f168eb), stubbed because the cause is in the MLIR emit of main.mind and this round changes no emit fn - upgrade path: find the emit fn that signals, then give 0 B or the oracle text.
+// Each rule only refuses: it can turn a byte module into a refused one, never a refused one into bytes.
+// A part: it calls intrinsics, std and other parts only, never a main.mind fn.
+
+import std.vec;
+import nb_emit_core;
+import nb_ast;
+import nb_strtab_index;
+import nb_strlit_gate;
+
+// The number of > tokens that end the scan of an unterminated `T<` (skip_generic_args of main.mind has no eof
+// test, so it reads on past the last token until its depth is 0): the largest suffix sum of the steps, no cap (slp_pad appends at most 65536, R-SIZE refuses above).
+pub fn slp_gt_need(toks: Vec) -> i64 {
+    let mut i: i64 = slc_ntok(toks);
+    let mut s: i64 = 0;
+    let mut best: i64 = 0;
+    while i > 0 {
+        i = i - 1;
+        s = s + slp_depth_step(vec_get(toks, i * 3));
+        if s > best {
+            best = s;
+        }
+    }
+    best
+}
+
+// 1 when k is v.
+pub fn slp_is(k: i64, v: i64) -> i64 {
+    1 - slc_nz(k - v) - slc_nz(v - k)
+}
+
+// R-SIZE, before the parse: the index + 1 of the first String-literal token (kind 42) when the module has one and one of: a run of more than 4096 tokens with
+// no { } ; or , (kinds 5 to 8; a token of width 0 is none), a nesting of more than 4096 brackets (kinds 3 4 5 6 40 41), or more than
+// 8192 tokens of kind else (29), or an open-generic need (slp_gt_need) above 65536 (R10 item 2). The recursive parser of main.mind gave a signal at 25000 nested ifs, 50000 else if and 80000 nested
+// ( or !, and none at 10000; each level needs one token. main.mind has a run of 44, a nesting of 12 and 596 else.
+pub fn slp_big(toks: Vec) -> i64 {
+    let n: i64 = slc_ntok(toks);
+    let mut lit: i64 = 0;
+    let mut run: i64 = 0;
+    let mut dep: i64 = 0;
+    let mut els: i64 = 0;
+    let mut hit: i64 = 0;
+    let mut at: i64 = n;
+    let mut i: i64 = 0;
+    while i < n {
+        let k: i64 = vec_get(toks, i * 3);
+        lit = lit + slp_is(k, 42);
+        at = at + (i - at) * slp_is(k, 42) * slp_is(at, n);
+        run = (run + slc_nz(slc_tok_hi(toks, i) - slc_tok_lo(toks, i))) * (1 - slc_nz(k - 4) * slc_nz(9 - k));
+        dep = dep + slp_is(k, 3) + slp_is(k, 5) + slp_is(k, 40) - slp_is(k, 4) - slp_is(k, 6) - slp_is(k, 41);
+        els = els + slp_is(k, 29);
+        hit = hit + slc_nz(run - 4096) + slc_nz(dep - 4096);
+        i = i + 1;
+    }
+    slc_nz(lit) * slc_nz(hit + slc_nz(els - 8192) + slc_nz(slp_gt_need(toks) - 65536)) * (at + 1)
+}
+
+// R-PAD: the token Vec with n more tokens of kind eof at the source length, then one > token (kind gt) for each
+// generic level that the stream can leave open. R-SIZE (R9 item 4) gives ONE token, the first of kind 42 with its kind, lo and hi, then the pad.
+pub fn slp_pad(toks: Vec, len: i64, eof: i64, n: i64, gt: i64) -> Vec {
+    let mut v: Vec = toks;
+    let big: i64 = slp_big(toks);
+    if big > 0 {
+        v = vec_push(vec_push(vec_push(vec_new(), vec_get(toks, (big - 1) * 3)), slc_tok_lo(toks, big - 1)), slc_tok_hi(toks, big - 1));
+    }
+    let mut g: i64 = slp_gt_need(v);
+    if g > 65536 {
+        g = 65536;
+    }
+    let mut i: i64 = 0;
+    while i < n + g {
+        v = vec_push(v, eof + (gt - eof) * slc_nz(i - n + 1));
+        v = vec_push(v, len);
+        v = vec_push(v, len);
+        i = i + 1;
+    }
+    v
+}
+
+// The class of an open bracket byte: 1 for (, 2 for [, 3 for {, else 0.
+pub fn slp_open(b: i64) -> i64 {
+    if b == 40 {
+        return 1;
+    }
+    if b == 91 {
+        return 2;
+    }
+    if b == 123 {
+        return 3;
+    }
+    0
+}
+
+// The class of a close bracket byte: 1 for ), 2 for ], 3 for }, else 0.
+pub fn slp_close(b: i64) -> i64 {
+    if b == 41 {
+        return 1;
+    }
+    if b == 93 {
+        return 2;
+    }
+    if b == 125 {
+        return 3;
+    }
+    0
+}
+
+// R-BAL, one token of width 1. The stack st: [0] depth, [8] failure flag, then 64 slots from +16.
+pub fn slp_bal_tok(toks: Vec, src: i64, st: i64, i: i64) -> i64 {
+    let lo: i64 = slc_tok_lo(toks, i);
+    if slc_tok_hi(toks, i) - lo != 1 {
+        return 0;
+    }
+    let b: i64 = load_byte(src, lo);
+    let sp: i64 = __mind_load_i64(st);
+    let o: i64 = slp_open(b);
+    if o > 0 {
+        if sp >= 64 {
+            __mind_store_i64(st + 8, 1);
+            return 0;
+        }
+        __mind_store_i64(st + 16 + sp * 8, o);
+        __mind_store_i64(st, sp + 1);
+        return 0;
+    }
+    let c: i64 = slp_close(b);
+    if c == 0 {
+        return 0;
+    }
+    if sp == 0 {
+        __mind_store_i64(st + 8, 1);
+        return 0;
+    }
+    if __mind_load_i64(st + 16 + (sp - 1) * 8) != c {
+        __mind_store_i64(st + 8, 1)
+    }
+    __mind_store_i64(st, sp - 1);
+    0
+}
+
+// R-BAL over each token: 2 when a bracket closes with no match, closes the wrong class, nests past 64, or stays open.
+pub fn slp_bal(toks: Vec, src: i64) -> i64 {
+    let st: i64 = __mind_alloc(16 + 64 * 8);
+    __mind_store_i64(st, 0);
+    __mind_store_i64(st + 8, 0);
+    let n: i64 = slc_ntok(toks);
+    let mut i: i64 = 0;
+    while i < n {
+        slp_bal_tok(toks, src, st, i);
+        i = i + 1;
+    }
+    if __mind_load_i64(st) > 0 {
+        return 2;
+    }
+    if __mind_load_i64(st + 8) > 0 {
+        return 2;
+    }
+    0
+}
+
+// 1 when src[lo..hi) holds a byte 10 or 13.
+pub fn slp_has_nl(src: i64, lo: i64, hi: i64) -> i64 {
+    let mut hit: i64 = 0;
+    let mut p: i64 = lo;
+    while p < hi {
+        let b: i64 = load_byte(src, p);
+        if b == 10 {
+            hit = 1;
+        }
+        if b == 13 {
+            hit = 1;
+        }
+        p = p + 1;
+    }
+    hit
+}
+
+// 1 when token i spells { } ; or ,
+pub fn slp_stop(toks: Vec, src: i64, i: i64) -> i64 {
+    slc_tok_is(toks, src, i, 123, 1) + slc_tok_is(toks, src, i, 125, 1) + slc_tok_is(toks, src, i, 59, 1) + slc_tok_is(toks, src, i, 44, 1)
+}
+
+// R-LINE for the pair (i, i + 1): 1 when a line break lies in the gap and token i is no { } ; or ,.
+// A pair whose second token has a width of 0 is no pair.
+pub fn slp_line_tok(toks: Vec, src: i64, i: i64) -> i64 {
+    if i + 1 >= slc_ntok(toks) {
+        return 0;
+    }
+    if slc_tok_hi(toks, i + 1) <= slc_tok_lo(toks, i + 1) {
+        return 0;
+    }
+    if slp_has_nl(src, slc_tok_hi(toks, i), slc_tok_lo(toks, i + 1)) == 0 {
+        return 0;
+    }
+    1 - slp_stop(toks, src, i)
+}
+
+// R-LINE over each token: verdict 2 or 0.
+pub fn slp_line(toks: Vec, src: i64) -> i64 {
+    let n: i64 = slc_ntok(toks);
+    let mut bad: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        bad = bad + slp_line_tok(toks, src, i);
+        i = i + 1;
+    }
+    if bad > 0 {
+        return 2;
+    }
+    0
+}
+
+// R-LET for token i: 1 when it is the word let (kind 19, tk_kw_let) and the tokens after it are not [mut] NAME [: TYPE] =
+// (the twin parser takes `let s: String h(1);` without the `=`, the oracle gives error[parse]).
+pub fn slp_let_tok(toks: Vec, src: i64, tkid: i64, i: i64) -> i64 {
+    if slc_kind_is(toks, i, 19) == 0 {
+        return 0;
+    }
+    let mut p: i64 = i + 1 + slc_tok_is(toks, src, i + 1, 7632237, 3);
+    if slc_kind_is(toks, p, tkid) == 0 {
+        return 1;
+    }
+    p = p + 1;
+    if slc_tok_is(toks, src, p, 58, 1) == 1 {
+        if slc_tok_ty(toks, src, p + 1) == 0 {
+            return 1;
+        }
+        p = p + 2;
+    }
+    1 - slc_tok_is(toks, src, p, 61, 1)
+}
+
+// R-EQ for token i: 1 when it spells = and it is no assignment or binding. The token before it must have the kind
+// identifier (a name or a type word), and the token before that must be { } or ; (an assignment statement), : (a typed
+// let or const), the word let or the word mut. The name of an assignment statement is no statement keyword. The twin
+// takes `return 0 = - f();`, `! n = f();`, `n as = f();`, `n const = f();` and `const = f();` as bytes, the oracle
+// gives error[parse]; a let may bind a name such as print.
+pub fn slp_eq_tok(toks: Vec, src: i64, tkid: i64, i: i64) -> i64 {
+    if slc_tok_is(toks, src, i, 61, 1) == 0 {
+        return 0;
+    }
+    if slc_kind_is(toks, i - 1, tkid) == 0 {
+        return 1;
+    }
+    let s: i64 = slc_tok_is(toks, src, i - 2, 123, 1) + slc_tok_is(toks, src, i - 2, 125, 1) + slc_tok_is(toks, src, i - 2, 59, 1);
+    let c: i64 = s + slc_tok_is(toks, src, i - 2, 58, 1) + slc_kind_is(toks, i - 2, 19) + slc_tok_is(toks, src, i - 2, 7632237, 3);
+    if c == 0 {
+        return 1;
+    }
+    if s > 0 {
+        return slc_nz(slp_kw_tok(toks, src, i - 1) + slp_bool_tok(toks, src, i - 1));
+    }
+    0
+}
+
+// 1 when token i spells true or false (a literal of the oracle: `true = 3;` gave bytes, the oracle gives error[parse]).
+pub fn slp_bool_tok(toks: Vec, src: i64, i: i64) -> i64 {
+    slc_tok_is(toks, src, i, 1702195828, 4) + slc_tok_is(toks, src, i, 435728179558, 5)
+}
+
+// R-PUB for token i: 1 when it is the word pub (kind 21, tk_kw_pub) and the token after it is neither the word fn (kind 18)
+// nor the word struct (the item parser of main.mind takes any token after pub as the word fn: `pub ! probe() -> i64 {..}`
+// gave bytes, the oracle gives error[parse]).
+pub fn slp_pub_tok(toks: Vec, src: i64, i: i64) -> i64 {
+    if slc_kind_is(toks, i, 21) == 0 {
+        return 0;
+    }
+    1 - slc_nz(slc_kind_is(toks, i + 1, 18) + slc_tok_is(toks, src, i + 1, 127970521019507, 6))
+}
+
+// R-DOT for token i: 1 when it spells . and the token after it has no identifier kind (the twin takes `return a . 1;`
+// as bytes, the oracle gives error[parse]).
+pub fn slp_dot_tok(toks: Vec, src: i64, tkid: i64, i: i64) -> i64 {
+    if slc_tok_is(toks, src, i, 46, 1) == 0 {
+        return 0;
+    }
+    1 - slc_kind_is(toks, i + 1, tkid)
+}
+
+// R-PRINT for token i: 1 when it is the word print (kind identifier) at the start of a statement (the token before
+// it is { } or ;) and the token after it is no ( (the twin takes `print = (5);` as an assignment, the oracle gives
+// error[parse]; a name print in a let, a param or an expression stays admitted).
+pub fn slp_print_tok(toks: Vec, src: i64, tkid: i64, i: i64) -> i64 {
+    if slc_kind_is(toks, i, tkid) == 0 {
+        return 0;
+    }
+    if slc_tok_is(toks, src, i, 500068610672, 5) == 0 {
+        return 0;
+    }
+    if slc_tok_is(toks, src, i - 1, 123, 1) + slc_tok_is(toks, src, i - 1, 125, 1) + slc_tok_is(toks, src, i - 1, 59, 1) == 0 {
+        return 0;
+    }
+    1 - slc_tok_is(toks, src, i + 1, 40, 1)
+}
+
+// R-WORD for token i: 1 when it has the kind identifier and spells match or region.
+pub fn slp_word_tok(toks: Vec, src: i64, tkid: i64, i: i64) -> i64 {
+    if slc_kind_is(toks, i, tkid) == 0 {
+        return 0;
+    }
+    slc_tok_is(toks, src, i, 448345170285, 5) + slc_tok_is(toks, src, i, 121424788809074, 6)
+}
+
+// R-LET, R-EQ, R-PRINT, R-PUB, R-DOT and R-WORD over each token: verdict 2 or 0.
+pub fn slp_forms(toks: Vec, src: i64, tkid: i64) -> i64 {
+    let n: i64 = slc_ntok(toks);
+    let mut bad: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        bad = bad + slp_let_tok(toks, src, tkid, i) + slp_eq_tok(toks, src, tkid, i) + slp_print_tok(toks, src, tkid, i) + slp_pub_tok(toks, src, i) + slp_dot_tok(toks, src, tkid, i) + slp_word_tok(toks, src, tkid, i);
+        i = i + 1;
+    }
+    if bad > 0 {
+        return 2;
+    }
+    0
+}
+
+// 1 when token i exists and spells a statement keyword (slg_stmt_kw).
+pub fn slp_kw_tok(toks: Vec, src: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 0;
+    }
+    if i >= slc_ntok(toks) {
+        return 0;
+    }
+    slc_nz(slg_stmt_kw(src, slc_tok_lo(toks, i), slc_tok_hi(toks, i)))
+}
+
+// 1 when token i spells in, diff, tensor or Tensor (the oracle reads each as the start of another type form: `x: in` is
+// error[parse], `x: tensor` wants `<`, `x: Tensor` wants `[`, `x: diff` wants `tensor`).
+pub fn slp_tyword_tok(toks: Vec, src: i64, i: i64) -> i64 {
+    slc_tok_is(toks, src, i, 28265, 2) + slc_tok_is(toks, src, i, 1717987684, 4) + slc_tok_is(toks, src, i, 125823003551092, 6) + slc_tok_is(toks, src, i, 125823003551060, 6)
+}
+
+// 1 when the field that starts at token p is NAME : TYPE (TYPE one token: an identifier, i64 or String; no statement
+// keyword is a name or a type: `struct P { x: const }` gave bytes, the oracle gives error[parse]).
+pub fn slp_field_ok(toks: Vec, src: i64, tkid: i64, p: i64) -> i64 {
+    let t: i64 = slc_kind_is(toks, p, tkid) * slc_tok_is(toks, src, p + 1, 58, 1) * slc_nz(slc_kind_is(toks, p + 2, tkid) + slc_tok_ty(toks, src, p + 2));
+    t * (1 - slp_kw_tok(toks, src, p)) * (1 - slp_kw_tok(toks, src, p + 2)) * (1 - slp_tyword_tok(toks, src, p + 2))
+}
+
+// R-STRUCT: 1 when the struct item whose first token (the word struct) is t has the tokens
+// struct NAME { (NAME : TYPE [,])* } and the token after the brace starts outside the item span.
+pub fn slp_struct_ok(toks: Vec, src: i64, item: i64, t: i64, tkid: i64) -> i64 {
+    if slc_kind_is(toks, t + 1, tkid) == 0 {
+        return 0;
+    }
+    if slp_kw_tok(toks, src, t + 1) == 1 {
+        return 0;
+    }
+    if slc_tok_is(toks, src, t + 2, 123, 1) == 0 {
+        return 0;
+    }
+    let mut p: i64 = t + 3;
+    let mut ok: i64 = 1;
+    let mut nf: i64 = 0;
+    let mut go: i64 = 1 - slc_tok_is(toks, src, p, 125, 1);
+    while go == 1 {
+        nf = nf + 1;
+        ok = slp_field_ok(toks, src, tkid, p);
+        let c: i64 = slc_tok_is(toks, src, p + 3, 44, 1);
+        p = p + 3 + c;
+        let e: i64 = slc_tok_is(toks, src, p, 125, 1);
+        ok = ok * slc_nz(c + e);
+        go = ok * (1 - e);
+    }
+    ok * (1 - slc_before(toks, p + 1, ast_span_hi(item))) * (1 - slc_nz(nf - 16))
+}
+
+// R-DUP: 2 when two of the n params (the node array at params) have the same name.
+pub fn slp_param_dup(src: i64, params: i64, n: i64) -> i64 {
+    let mut bad: i64 = 0;
+    let mut i: i64 = 1;
+    while i < n {
+        let a: i64 = ast_child0(__mind_load_i64(params + i * 8));
+        let mut j: i64 = 0;
+        while j < i {
+            let b: i64 = ast_child0(__mind_load_i64(params + j * 8));
+            if span_bytes_equal2(src, ast_span_lo(a), ast_span_hi(a), src, ast_span_lo(b), ast_span_hi(b)) == 1 {
+                bad = 2;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    bad
+}

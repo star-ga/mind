@@ -14,6 +14,7 @@ examples/columnar/structural_scan_test.py	main	mindc (the Rust host compiler, no
 examples/columnar/tiled_fold_test.py	main	mindc (the Rust host compiler, not a seed or candidate)
 examples/mind_mirror_v04/mirror_gate.py	run_bounded	a mirror program the gate built, on its data file
 examples/mind_mirror_v04/mirror_gate.py	main	sed
+examples/mindc_mind/_cf_harness.py	_tree_id	git
 examples/mindc_mind/_cf_oracle.py	emit	getattr of the built oracle .so by the entry name that each caller gives as a literal (selftest_native_elf_stage, selftest_native_elf_u); it starts no process
 examples/mindc_mind/_cf_oracle.py	run_checked_child	a Python harness of this repository (its starts follow this rule)
 examples/mindc_mind/_diagnostic_project.py	assert_unscoped_import_refused	mindc (the Rust host compiler, not a seed or candidate)
@@ -50,6 +51,8 @@ examples/mindc_mind/h2b_exclusion_controls_check.py	main	git
 examples/mindc_mind/h2b_fmt_identity_check.py	walk_mind_files	git
 examples/mindc_mind/h2b_fmt_identity_check.py	emit_pair	mindc (the Rust host compiler, not a seed or candidate)
 examples/mindc_mind/h2b_fmt_identity_check.py	main	git
+examples/mindc_mind/_mindfuzz_strlit.py	oracle	mindc (the Rust host compiler, not a seed or candidate)
+examples/mindc_mind/_mindfuzz_strlit.py	twin_child	a forked child of this test (it calls the twin in the library under test)
 examples/mindc_mind/mic3_flip_smoke.py	oracle_mic3	mindc (the Rust host compiler, not a seed or candidate)
 examples/mindc_mind/mic3_oracle_smoke.py	emit_mic3	mindc (the Rust host compiler, not a seed or candidate)
 examples/mindc_mind/mic3_primitives_smoke.py	_live_oracle	mindc (the Rust host compiler, not a seed or candidate)
@@ -283,12 +286,19 @@ scripts/check_gate_wiring.py	index_mode	git
 scripts/check_gate_wiring_preflight.py	check_ci_pipe_readers	git
 scripts/check_gate_wiring_preflight.py	_red_lines_shown	bash on the red_lines helper of scripts/preflight.sh
 scripts/check_release_gating.py	check_lockfile	git
+scripts/check_release_gating.py	check_record_sources	git
 scripts/check_release_gating.py	tree_packages	cargo
 scripts/check_claims.py	<module>	the loader of scripts/check_claims_rules.py, a tracked file of this repository, by its path; it starts no process
 scripts/gate_assert.py	<module>	builtins under a local name, for the builtins of each gate that run_script runs; it starts no process
 scripts/gate_assert.py	run_script	compile and exec of a gate script (a tracked file; this rule judges its starts in that file) with assertion counting
 scripts/gate_runner_wiring_lint.py	_run_lint	a Python harness of this repository (its starts follow this rule)
 scripts/gate_runner_wiring_lint.py	self_test	the case_ fns of this file, read from globals() and run as self-test rows; it starts no process
+scripts/gate_split_wiring.py	_real_lint	scripts/gate_runner_wiring_lint.py, a Python harness of this repository (its starts follow this rule)
+scripts/gate_split_wiring.py	_smoke_cases	python3 on a line of Python that reads the case rows of the control-flow gate; it starts no compiler
+scripts/gate_split_wiring.py	case_derive_only_takes_no_section_flag	a Python harness of this repository (its starts follow this rule): the control-flow gate on an argument error
+scripts/gate_split_wiring.py	case_stage1_files_are_bound_to_the_tree	a Python harness of this repository (its starts follow this rule): the control-flow gate refusing a stale file, and python3 on a line of Python; it starts no compiler
+scripts/gate_split_wiring.py	problems	a Python harness of this repository (its starts follow this rule): the control-flow gate with --list-cases, which prints the case rows and starts no compiler
+scripts/gate_split_wiring.py	self_test	the case_ fns of this file, read from globals() and run as self-test rows; it starts no process
 scripts/run_gate.py	run_one	a gate of this repository: Python through the shim, bash, or the gate program
 scripts/run_gate.py	_scratch_tree	a host tool (objdump, readelf, cc, as, objcopy, llvm-mc, patch, tar, time, prlimit, strace); git
 scripts/sdlc/lost_by_merge.py	sh	git (each caller passes git and its arguments)
@@ -344,6 +354,7 @@ scripts/test_smoke_wiring_lint.py	case_committed_anatomy_matches_the_tracked_tre
 scripts/verify_ci_green.py	gh_api	gh, the GitHub CLI
 scripts/workflow_scan.py	run_cargo_test_matrix	cargo
 scripts/workflow_scan.py	_matrix_row_environment_probe	a fake cargo script
+tests/_gate_floor_cases.py	case_runner_prints_what_a_gate_stopped_at_its_limit_had_written	a gate of this repository through scripts/run_gate.py (a planted slow gate)
 tests/_self_host_loop_advance_support.py	patch	getattr of the loop module by the names of each patch call, kept to restore them; it starts no process
 tests/_tls13_client_modes.py	build	mindc (the Rust host compiler, not a seed or candidate)
 tests/_tls13_client_modes.py	call	getattr of the built .so by the literal export name of each caller (tls13ct_*); it starts no process

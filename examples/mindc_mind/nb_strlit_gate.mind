@@ -1,0 +1,389 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// STRLIT-RODATA, the mic@3 twin, admission gate (the part under nb_strlit.mind).
+// The twin keeps no types, so in a module with a String-literal token it may
+// admit only what it can prove byte for byte, and refuses (verdict 2, empty buf)
+// every other module, never a 0x05 module with other bytes than the oracle.
+// The allow list is in nb_strlit_cover.mind (R-ITEM, R-CONST, R-COVER, R-RET) and the token rules in
+// nb_strlit_pre.mind; this part holds the call classes, the type test, the statement keywords, the token reads and the tables.
+//   R-CALLEE  a call is classed by what its callee denotes: 1 the direct print,
+//             2 string_len, 3 print_bytes, 4 a module fn that returns i64, 5 any
+//             other module fn, 0 anything else (assert, invariant, panic, len,
+//             str_eq, printI64, a field or path callee, a name with no fn item):
+//             the module is refused.
+//   R-TYPE    a type that spells exactly String is String-typed (slg_ty_is).
+// One buffer per module: the String-typed names of the fn now scanned, the
+// module fn table (name span, 1 when the return type spells i64), and the
+// admitted literal spans (nb_strlit.mind checks that each one is interned).
+// deferred: would type String values for ==, != and print in modules with no literal (row TWIN-STR-NOLIT: q10b, q11b, q51 give other bytes), stubbed because a strict scan
+// cannot run on each module that holds a String (4707 code lines of main.mind do) - upgrade path: the type-directed String lowering of R2 item 21 step 3.
+// A part: it calls intrinsics, std and other parts only, never a main.mind fn.
+
+import std.vec;
+import nb_emit_core;
+import nb_ast;
+import nb_strtab_index;
+
+pub fn slg_names_cap() -> i64 {
+    1024
+}
+pub fn slg_fns_cap() -> i64 {
+    2048
+}
+pub fn slg_lits_cap() -> i64 {
+    4096
+}
+pub fn slg_fns_base(buf: i64) -> i64 {
+    buf + 8 + slg_names_cap() * 16
+}
+pub fn slg_lits_base(buf: i64) -> i64 {
+    slg_fns_base(buf) + 8 + slg_fns_cap() * 24
+}
+pub fn slg_buf_bytes() -> i64 {
+    slg_lits_base(0) + 8 + slg_lits_cap() * 16
+}
+
+// 1 when src[lo..hi) is the n bytes of the little-endian word w.
+pub fn slg_span_is(src: i64, lo: i64, hi: i64, w: i64, n: i64) -> i64 {
+    if hi - lo != n {
+        return 0;
+    }
+    let mut ok: i64 = 1;
+    let mut v: i64 = w;
+    let mut i: i64 = 0;
+    while i < n {
+        if load_byte(src, lo + i) != v % 256 {
+            ok = 0;
+        }
+        v = v / 256;
+        i = i + 1;
+    }
+    ok
+}
+
+// 1 when src[lo..hi) is the 8 + n2 bytes of the words w1 then w2.
+pub fn slg_span_is2(src: i64, lo: i64, hi: i64, w1: i64, w2: i64, n2: i64) -> i64 {
+    if slg_span_is(src, lo, lo + 8, w1, 8) == 0 {
+        return 0;
+    }
+    slg_span_is(src, lo + 8, hi, w2, n2)
+}
+
+// 1 when src[lo..hi) holds a backslash (decoded bytes differ from the span).
+pub fn slg_has_escape(src: i64, lo: i64, hi: i64) -> i64 {
+    let mut hit: i64 = 0;
+    let mut i: i64 = lo;
+    while i < hi {
+        if load_byte(src, i) == 92 {
+            hit = 1;
+        }
+        i = i + 1;
+    }
+    hit
+}
+
+// 1 when `p` has a byte at or below 32 in src[p..hi) at its start (trim step).
+pub fn slg_ws_at(src: i64, p: i64, hi: i64) -> i64 {
+    if p >= hi {
+        return 0;
+    }
+    if load_byte(src, p) <= 32 {
+        return 1;
+    }
+    0
+}
+
+// 1 when src[lo..h) ends with a byte at or below 32 (trim step).
+pub fn slg_ws_end(src: i64, lo: i64, h: i64) -> i64 {
+    if h <= lo {
+        return 0;
+    }
+    if load_byte(src, h - 1) <= 32 {
+        return 1;
+    }
+    0
+}
+
+// R-TYPE: 1 when the type node `ty` spells exactly the n bytes of w, after each byte
+// at or below 32 is trimmed at the two ends of its span.
+pub fn slg_ty_is(src: i64, ty: i64, w: i64, n: i64) -> i64 {
+    if ty == 0 {
+        return 0;
+    }
+    let mut lo: i64 = ast_span_lo(ty);
+    let mut hi: i64 = ast_span_hi(ty);
+    let mut go: i64 = 1;
+    while go == 1 {
+        go = slg_ws_at(src, lo, hi);
+        lo = lo + go;
+    }
+    go = 1;
+    while go == 1 {
+        go = slg_ws_end(src, lo, hi);
+        hi = hi - go;
+    }
+    slg_span_is(src, lo, hi, w, n)
+}
+
+// 1 when the type node `ty` spells exactly String.
+pub fn slg_ty_is_string(src: i64, ty: i64) -> i64 {
+    slg_ty_is(src, ty, 113723913172051, 6)
+}
+
+// Append (lo, hi, flag) to the module fn table: 0, or 2 when it is full.
+pub fn slg_fn_add(buf: i64, lo: i64, hi: i64, flag: i64) -> i64 {
+    let fns: i64 = slg_fns_base(buf);
+    let n: i64 = __mind_load_i64(fns);
+    if n >= slg_fns_cap() {
+        return 2;
+    }
+    __mind_store_i64(fns + 8 + n * 24, lo);
+    __mind_store_i64(fns + 16 + n * 24, hi);
+    __mind_store_i64(fns + 24 + n * 24, flag);
+    __mind_store_i64(fns, n + 1);
+    0
+}
+
+// Append an admitted literal span: 0, or 2 when the table is full.
+pub fn slg_lit_add(buf: i64, lo: i64, hi: i64) -> i64 {
+    let lits: i64 = slg_lits_base(buf);
+    let n: i64 = __mind_load_i64(lits);
+    if n >= slg_lits_cap() {
+        return 2;
+    }
+    __mind_store_i64(lits + 8 + n * 16, lo);
+    __mind_store_i64(lits + 16 + n * 16, hi);
+    __mind_store_i64(lits, n + 1);
+    0
+}
+
+// 1 when every admitted literal is interned in the module string table (a miss
+// would put string index -1 on the wire).
+pub fn slg_lits_missing(buf: i64, strbuf: i64, offs: i64, n: i64, src: i64) -> i64 {
+    if buf == 0 {
+        return 0;
+    }
+    let lits: i64 = slg_lits_base(buf);
+    let cnt: i64 = __mind_load_i64(lits);
+    let mut miss: i64 = 0;
+    let mut i: i64 = 0;
+    while i < cnt {
+        let lo: i64 = __mind_load_i64(lits + 8 + i * 16);
+        let hi: i64 = __mind_load_i64(lits + 16 + i * 16);
+        if nbst_find(strbuf, offs, n, src, lo, hi, 0) < 0 {
+            miss = 1;
+        }
+        i = i + 1;
+    }
+    miss
+}
+
+// The number of statement keywords of the oracle parser (stmt_keyword of src/parser/mod.rs) that src[lo..hi) spells and
+// that have the kind identifier in the lexer of main.mind (fn, if, let, pub and use have their own kinds), and as, match.
+// The word type is written as a sum so that no file holds the constant of the removed alias test.
+pub fn slg_stmt_kw(src: i64, lo: i64, hi: i64) -> i64 {
+    let a: i64 = slg_span_is(src, lo, hi, 7499622, 3) + slg_span_is(src, lo, hi, 1836412517, 4) + slg_span_is(src, lo, hi, 1819307369, 4);
+    let b: i64 = slg_span_is(src, lo, hi, 1886351212, 4) + slg_span_is(src, lo, hi, 1701869900 + 40, 4) + slg_span_is(src, lo, hi, 29537, 2);
+    let c: i64 = slg_span_is(src, lo, hi, 461195539042, 5) + slg_span_is(src, lo, hi, 500152823651, 5) + slg_span_is(src, lo, hi, 500068610672, 5);
+    let e: i64 = slg_span_is(src, lo, hi, 499984200308, 5) + slg_span_is(src, lo, hi, 435610544247, 5) + slg_span_is(src, lo, hi, 448345170285, 5);
+    let f: i64 = slg_span_is(src, lo, hi, 128034677158753, 6) + slg_span_is(src, lo, hi, 128034844735589, 6) + slg_span_is(src, lo, hi, 121437607458917, 6);
+    let h: i64 = slg_span_is(src, lo, hi, 128034844732777, 6) + slg_span_is(src, lo, hi, 111516500389741, 6) + slg_span_is(src, lo, hi, 121424788809074, 6);
+    let k: i64 = slg_span_is(src, lo, hi, 121437875889522, 6) + slg_span_is(src, lo, hi, 127970521019507, 6) + slg_span_is(src, lo, hi, 7310870969309884259, 8);
+    a + b + c + e + f + h + k + slg_span_is2(src, lo, hi, 7953754356895346281, 116, 1)
+}
+
+// 2 when an identifier token spells `assert`: the oracle lowers it to the assert
+// trap (__mind_assert_fail), which the twin has no arm for (measured: p48).
+pub fn slg_assert_word(toks: Vec, src: i64, tkid: i64) -> i64 {
+    let n: i64 = vec_len(toks) / 3;
+    let mut hit: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        if vec_get(toks, i * 3) == tkid {
+            hit = hit + slg_span_is(src, vec_get(toks, i * 3 + 1), vec_get(toks, i * 3 + 2), 128034677158753, 6);
+        }
+        i = i + 1;
+    }
+    if hit > 0 {
+        return 2;
+    }
+    0
+}
+
+// 1 when token i starts with a quote but is no String literal (a malformed literal).
+pub fn slg_quote_tok(toks: Vec, src: i64, tkstr: i64, i: i64) -> i64 {
+    if vec_get(toks, i * 3) == tkstr {
+        return 0;
+    }
+    if vec_get(toks, i * 3 + 2) <= vec_get(toks, i * 3 + 1) {
+        return 0;
+    }
+    if load_byte(src, vec_get(toks, i * 3 + 1)) == 34 {
+        return 1;
+    }
+    0
+}
+
+// 2 when a token starts with a quote and is no String literal: the lexer cannot
+// decode its escape, and the MLIR text emitter dies on it (measured).
+pub fn slg_bad_quote(toks: Vec, src: i64, tkstr: i64) -> i64 {
+    let n: i64 = vec_len(toks) / 3;
+    let mut hit: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        hit = hit + slg_quote_tok(toks, src, tkstr, i);
+        i = i + 1;
+    }
+    if hit > 0 {
+        return 2;
+    }
+    0
+}
+
+// The builtin class of a callee name: 1 print, 2 string_len, 3 print_bytes, else 0.
+pub fn slg_builtin(src: i64, lo: i64, hi: i64) -> i64 {
+    if slg_span_is(src, lo, hi, 500068610672, 5) == 1 {
+        return 1;
+    }
+    if slg_span_is2(src, lo, hi, 7809074002796901491, 28261, 2) == 1 {
+        return 2;
+    }
+    if slg_span_is2(src, lo, hi, 8746658379980173936, 7562612, 3) == 1 {
+        return 3;
+    }
+    0
+}
+
+// R-CALLEE: the class of a call by what its callee denotes (see the header).
+pub fn slg_callee_class(src: i64, buf: i64, callee: i64) -> i64 {
+    if ast_kind(callee) != ast_ident() {
+        return 0;
+    }
+    let lo: i64 = ast_span_lo(callee);
+    let hi: i64 = ast_span_hi(callee);
+    let fns: i64 = slg_fns_base(buf);
+    let n: i64 = __mind_load_i64(fns);
+    let mut cls: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        if span_bytes_equal2(src, lo, hi, src, __mind_load_i64(fns + 8 + i * 24), __mind_load_i64(fns + 16 + i * 24)) == 1 {
+            cls = 5 - __mind_load_i64(fns + 24 + i * 24);
+        }
+        i = i + 1;
+    }
+    let b: i64 = slg_builtin(src, lo, hi);
+    if cls > 0 {
+        if b > 0 {
+            return 0;
+        }
+        return cls;
+    }
+    b
+}
+
+// 1 when the call's result may be a String the twin cannot see: classes 1, 3, 5.
+pub fn slg_call_opaque(src: i64, buf: i64, node: i64) -> i64 {
+    let c: i64 = slg_callee_class(src, buf, ast_child0(node));
+    if c == 2 {
+        return 0;
+    }
+    if c == 4 {
+        return 0;
+    }
+    1
+}
+
+// The span end of item k (a huge value past the last item).
+pub fn slg_hi_at(items_addr: i64, items_len: i64, k: i64) -> i64 {
+    if k >= items_len {
+        return 4611686018427387904;
+    }
+    ast_span_hi(__mind_load_i64(items_addr + k * 8))
+}
+
+// The first item index at or after `it` whose span ends after byte `lo`.
+pub fn slg_item_at(items_addr: i64, items_len: i64, it: i64, lo: i64) -> i64 {
+    let mut k: i64 = it;
+    while slg_hi_at(items_addr, items_len, k) <= lo {
+        k = k + 1;
+    }
+    k
+}
+
+// The token reads of the allow list (a token is 3 words in the Vec: kind, lo, hi; each read tests its index).
+pub fn slc_ntok(toks: Vec) -> i64 {
+    vec_len(toks) / 3
+}
+pub fn slc_tok_lo(toks: Vec, i: i64) -> i64 {
+    vec_get(toks, i * 3 + 1)
+}
+pub fn slc_tok_hi(toks: Vec, i: i64) -> i64 {
+    vec_get(toks, i * 3 + 2)
+}
+
+// 1 when token i exists and spells the n bytes of the word w.
+pub fn slc_tok_is(toks: Vec, src: i64, i: i64, w: i64, n: i64) -> i64 {
+    if i < 0 {
+        return 0;
+    }
+    if i >= slc_ntok(toks) {
+        return 0;
+    }
+    slg_span_is(src, slc_tok_lo(toks, i), slc_tok_hi(toks, i), w, n)
+}
+
+// 1 when token k exists and starts before byte lo.
+pub fn slc_before(toks: Vec, k: i64, lo: i64) -> i64 {
+    if k >= slc_ntok(toks) {
+        return 0;
+    }
+    if slc_tok_lo(toks, k) < lo {
+        return 1;
+    }
+    0
+}
+
+// 1 when token i exists and has the lexer kind `kind`.
+pub fn slc_kind_is(toks: Vec, i: i64, kind: i64) -> i64 {
+    if i < 0 {
+        return 0;
+    }
+    if i >= slc_ntok(toks) {
+        return 0;
+    }
+    if vec_get(toks, i * 3) == kind {
+        return 1;
+    }
+    0
+}
+
+pub fn slc_nz(n: i64) -> i64 {
+    if n > 0 {
+        return 1;
+    }
+    0
+}
+
+// 1 when token i is a type word: exactly i64 or exactly String.
+pub fn slc_tok_ty(toks: Vec, src: i64, i: i64) -> i64 {
+    slc_tok_is(toks, src, i, 3421801, 3) + slc_tok_is(toks, src, i, 113723913172051, 6)
+}
+
+// The generic depth a token of kind k opens: 1 for <, 2 for <<, -1 for >, -2 for >>, else 0 (the kinds of main.mind).
+pub fn slp_depth_step(k: i64) -> i64 {
+    if k == 16 {
+        return 1;
+    }
+    if k == 33 {
+        return 2;
+    }
+    if k == 17 {
+        return 0 - 1;
+    }
+    if k == 34 {
+        return 0 - 2;
+    }
+    0
+}

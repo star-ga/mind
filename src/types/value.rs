@@ -215,6 +215,7 @@ mod table_tests {
     }
 
     /// Each `if <var> == K {` ... `return <expr>;` pair of a self-host if-chain.
+    #[cfg(feature = "std-surface")]
     fn if_chain(body: &str, var: &str) -> Vec<(usize, String)> {
         let head = format!("if {var} == ");
         let mut out = Vec::new();

@@ -315,3 +315,9 @@ fn checked_body_hash_and_evidence_seams_carry_v04_metadata() {
     crate::conformance::run_value_oracle("42", &module)
         .expect("conformance carries v0x04 metadata");
 }
+
+// ─── STRLIT-RODATA — ConstStr (opcode 0x2D, wire version 0x05) ─────────────────
+
+#[cfg(feature = "std-surface")]
+#[path = "const_str_tests.rs"]
+mod const_str;

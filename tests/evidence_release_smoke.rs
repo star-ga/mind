@@ -23,6 +23,8 @@
 //! the fixed, public TEST values the signing suite uses; no key is read.
 
 mod common;
+#[path = "support/mic3_map.rs"]
+mod mic3_map;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -144,11 +146,9 @@ fn unsigned_evidence_matches_the_committed_reference_with_or_without_signing() {
         cfg!(all(feature = "evidence-mldsa", feature = "evidence-slhdsa")),
         bytes.len()
     );
-    assert_eq!(
-        bytes, reference,
-        "unsigned evidence must be byte-identical to {FIXTURE} with and without the \
-         signing features compiled in"
-    );
+    // The reference is the schema-1 artifact of 0.10.5: the two entries of the identity form
+    // differ and nothing else does (compared by parsed entry, never by offset).
+    mic3_map::assert_identity_twin(&bytes, &reference, &mic3_map::identity_of(&mindc()));
 }
 
 /// Drift guard: the twin above compares against the fixture only while it

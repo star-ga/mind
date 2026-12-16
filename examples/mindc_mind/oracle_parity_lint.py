@@ -62,6 +62,7 @@ _HERE = pathlib.Path(__file__).resolve().parent
 _DEFAULT_SO = _HERE / "libmindc_mind.so"  # legacy in-tree path (fallback only)
 sys.path.insert(0, str(_HERE))
 from _selfhost_so import resolve_so  # noqa: E402
+from _mindfuzz_strlit import big_stack, oracle_end  # noqa: E402
 _DEFAULT_MINDC = _HERE.parents[1] / "target" / "release" / "mindc"
 _Int64Ptr = ctypes.POINTER(ctypes.c_int64)
 
@@ -220,6 +221,15 @@ ARMS = [
     ("h  struct-lit-fallback-ctor",
      "struct-literal construction, source-order fallback (no struct def, srt_count==0)",
      "pub fn f() -> i64 { P { a: 1, b: 2 } }"),
+    # STRLIT-RODATA: a String literal is ONE `const.str` (opcode 0x2D) under wire
+    # version 0x05 (the 0x03 layout: an empty value_types table after each FnDef
+    # body and after the registries) — nb_strlit.mind + the main.mind arms.
+    ("i  print-literal",
+     "print of a String literal (const.str, wire 0x05)",
+     'pub fn f() -> i64 { print("hi"); return 0; }'),
+    ("i  let-literal",
+     "let-bound String literal (const.str, wire 0x05)",
+     'pub fn f() -> i64 { let s: String = "abc"; return 7; }'),
 ]
 
 # i64-REFERENCES arms — NATIVE-ELF-ONLY constructs, parity-by-REFUSAL.
@@ -252,13 +262,8 @@ def oracle_mic3(mindc: pathlib.Path, src: str):
         srcp = pathlib.Path(td) / "arm.mind"
         outp = pathlib.Path(td) / "arm.mic3"
         srcp.write_text(src)
-        r = subprocess.run(
-            [str(mindc), "--emit-mic3", str(outp), str(srcp)],
-            capture_output=True,
-        )
-        if r.returncode != 0 or not outp.exists():
-            return None
-        return outp.read_bytes()
+        r = subprocess.run([str(mindc), "--emit-mic3", str(outp), str(srcp)], capture_output=True, preexec_fn=big_stack)
+        return outp.read_bytes() if oracle_end(r, outp) else None
 
 
 def mind_mic3(fn, src: str) -> bytes:

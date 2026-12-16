@@ -83,6 +83,7 @@ use crate::ir::compact::v3::collapse_receipt::{
 #[cfg(test)]
 use crate::ir::evidence::ir_trace_hash;
 use crate::ir::evidence::ir_trace_hash_checked;
+use crate::version_id::evidence_schema;
 
 // Re-export the canonical evidence vocabulary from v2 — one set of types for
 // the whole codebase (RFC 0021 §3.2: "reuse, don't rebuild").
@@ -106,8 +107,6 @@ const KEY_COLLAPSE_RECEIPTS: &str = "evidence_chain.collapse_receipts";
 const KEY_DETERMINISM: &str = "evidence_chain.determinism";
 const KEY_PARENT: &str = "evidence_chain.parent";
 const KEY_SCHEMA: &str = "evidence_chain.schema";
-/// The one `evidence_chain.schema` value the emitter writes and the reader accepts.
-const EVIDENCE_SCHEMA: i64 = 1;
 const KEY_SUBSTRATE: &str = "evidence_chain.substrate";
 const KEY_TOOLCHAIN: &str = "evidence_chain.toolchain";
 const KEY_TRACE_HASH: &str = "evidence_chain.trace_hash";
@@ -1335,7 +1334,7 @@ fn build_evidence_entries<'a>(
                 Determinism::Nondeterministic => "nondeterministic",
             }),
         ),
-        (KEY_SCHEMA, MapEntryValue::Int(EVIDENCE_SCHEMA)),
+        (KEY_SCHEMA, MapEntryValue::Int(evidence_schema(toolchain))),
         (KEY_SUBSTRATE, MapEntryValue::Str(substrate)),
         (KEY_TOOLCHAIN, MapEntryValue::Str(toolchain)),
         (KEY_TRACE_HASH, MapEntryValue::Bytes(trace_hash)),

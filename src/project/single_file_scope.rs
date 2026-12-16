@@ -19,7 +19,8 @@ use anyhow::{Context, Result};
 
 use crate::ast::Module;
 
-use super::sources::{canonical_project_root, resolve_project_entry};
+use super::path_deps::{SourceRoots, dep_roots};
+use super::sources::{canonical_project_root, common_ancestor_dir, resolve_project_entry};
 use super::{DEFAULT_TARGET_BLOCK, find_project_root_for_file_checked, load_manifest};
 
 /// The one refusal, `E2042`, for a file that imports a local module while no
@@ -484,13 +485,14 @@ fn discover_project(
     let entry = entry
         .canonicalize()
         .with_context(|| format!("cannot resolve single-file entry {}", entry.display()))?;
+    let deps = dep_roots(&project_root).unwrap_or_default();
     Ok(Some(capture_scope_from_paths(
         &entry,
         entry_source,
         entry_module,
         entry_imports,
         &candidates,
-        &source_root,
+        &SourceRoots::new(&source_root, &deps),
     )?))
 }
 
@@ -515,7 +517,7 @@ pub fn capture_project_scope(
         entry_module,
         entry_imports,
         candidates,
-        source_root,
+        &SourceRoots::new(source_root, &[]),
     )
 }
 
@@ -525,7 +527,7 @@ fn capture_scope_from_paths(
     entry_module: Module,
     entry_imports: Vec<String>,
     candidates: &[PathBuf],
-    source_root: &Path,
+    source_root: &SourceRoots<'_>,
 ) -> Result<ProjectScope> {
     let entry_canonical = entry.canonicalize().unwrap_or_else(|_| entry.to_path_buf());
     let mut captured = Vec::with_capacity(candidates.len());
@@ -565,7 +567,7 @@ pub(crate) fn capture_project_scope_from_texts<'a>(
         entry_module,
         entry_imports,
         candidates,
-        source_root,
+        &SourceRoots::new(source_root, &[]),
     )
 }
 
@@ -575,7 +577,7 @@ fn capture_scope<'a>(
     entry_module: Module,
     entry_imports: Vec<String>,
     candidates: impl IntoIterator<Item = (&'a Path, &'a str)>,
-    source_root: &Path,
+    source_root: &SourceRoots<'_>,
 ) -> Result<ProjectScope> {
     struct Candidate {
         path: PathBuf,
@@ -587,7 +589,7 @@ fn capture_scope<'a>(
         imports: Vec<String>,
     }
     let entry_canonical = entry.canonicalize().unwrap_or_else(|_| entry.to_path_buf());
-    let entry_module_path = super::module_table::module_path_of(entry, source_root);
+    let entry_module_path = source_root.key(entry);
     let mut by_path = BTreeMap::<String, Candidate>::new();
     let mut stems = BTreeMap::<String, Vec<String>>::new();
     for (path, source) in candidates {
@@ -595,7 +597,7 @@ fn capture_scope<'a>(
         if canonical == entry_canonical {
             continue;
         }
-        let module_path = super::module_table::module_path_of(path, source_root);
+        let module_path = source_root.key(path);
         if module_path == entry_module_path || by_path.contains_key(&module_path) {
             anyhow::bail!("multiple project sources resolve to module path {module_path}");
         }
@@ -768,22 +770,6 @@ fn local_import_segments(raw: &[String]) -> BTreeSet<Vec<String>> {
         })
         .filter(|segs| !matches!(segs.first().map(String::as_str), Some("std")))
         .collect()
-}
-
-fn common_ancestor_dir(files: &[PathBuf]) -> PathBuf {
-    let mut dirs = files.iter().filter_map(|file| file.parent());
-    let Some(first) = dirs.next() else {
-        return std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    };
-    let mut common = first.to_path_buf();
-    for dir in dirs {
-        while !dir.starts_with(&common) {
-            if !common.pop() {
-                return std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-            }
-        }
-    }
-    common
 }
 
 pub mod world_reach;

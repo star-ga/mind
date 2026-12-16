@@ -95,7 +95,7 @@ fn non_entry_substrate_import_links_and_runs() {
     }
 
     // Isolated project dir (unique per process to avoid cross-test races).
-    let proj = std::env::temp_dir().join(format!("mind_substrate_nonentry_{}", std::process::id()));
+    let proj = common::scratch_dir("substrate_nonentry");
     let src = proj.join("src");
     let _ = std::fs::remove_dir_all(&proj);
     std::fs::create_dir_all(&src).expect("mkdir src");
@@ -151,4 +151,74 @@ fn non_entry_substrate_import_links_and_runs() {
     );
 
     let _ = std::fs::remove_dir_all(&proj);
+}
+
+/// Reproducer 05 of a downstream audit.
+///
+/// `helper = { path = "../lib" }` in `[dependencies]` must add the modules of
+/// package `helper` to the build of `app`, so `import helper;` resolves. At the
+/// base commit the build reports `Sources: 1 files` and E2003 at the first use.
+/// The test is written against the fixed behaviour; the control below shows the
+/// harness works (the same module copied into `app/src` builds and exits 0).
+#[test]
+fn a_path_dependency_module_is_part_of_the_build() {
+    let root = common::scratch_dir("repro05");
+    let write = |rel: &str, body: &str| {
+        let path = root.join(rel);
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        std::fs::write(path, body).expect("write fixture");
+    };
+    let manifest = |name: &str, deps: &str| {
+        format!(
+            "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n\n{deps}[build]\nentry = \"src/main.mind\"\nbackend = \"mlir\"\n"
+        )
+    };
+    let app_main = "import helper;\n\nfn main() -> i64 {\n    helper.add_one(1) - 2\n}\n";
+    let helper = "pub fn add_one(x: i64) -> i64 {\n    x + 1\n}\n";
+    write(
+        "app/Mind.toml",
+        &manifest("app", "[dependencies]\nhelper = { path = \"../lib\" }\n\n"),
+    );
+    write("app/src/main.mind", app_main);
+    write("lib/Mind.toml", &manifest("helper", ""));
+    write("lib/src/helper.mind", helper);
+    write("lib/src/main.mind", "fn main() -> i64 {\n    0\n}\n");
+    write("ctl/Mind.toml", &manifest("app", ""));
+    write("ctl/src/main.mind", app_main);
+    write("ctl/src/helper.mind", helper);
+    let run = |dir: &str| {
+        let cwd = root.join(dir);
+        let lock = Command::new(mindc_bin())
+            .arg("lock")
+            .current_dir(&cwd)
+            .output()
+            .expect("lock");
+        assert!(
+            lock.status.success(),
+            "{}",
+            String::from_utf8_lossy(&lock.stderr)
+        );
+        let out = common::run_build_captured(&mindc_bin(), &cwd, &["--no-cache", "--out", "t"]);
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+            cwd.join("t"),
+        )
+    };
+    let (code, stderr, exe) = run("ctl");
+    assert_eq!(
+        code,
+        Some(0),
+        "control (module copied into src/) must build: {stderr}"
+    );
+    let ran = Command::new(&exe).output().expect("run control");
+    assert_eq!(ran.status.code(), Some(0), "control program must exit 0");
+    let (code, stderr, exe) = run("app");
+    assert_eq!(
+        code,
+        Some(0),
+        "the path dependency module must be built: {stderr}"
+    );
+    let ran = Command::new(&exe).output().expect("run app");
+    assert_eq!(ran.status.code(), Some(0), "app program must exit 0");
 }

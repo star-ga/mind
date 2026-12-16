@@ -22,8 +22,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use anyhow::{Context, Result, anyhow};
 use fs2::FileExt;
 
-use crate::project::identity;
-
 /// Write `data` to `dest` through a new exclusive temporary file and a rename;
 /// `mode` (unix permission bits) is applied to the new file when given.
 pub(crate) fn publish_bytes(dest: &Path, data: &[u8], mode: Option<u32>) -> Result<()> {
@@ -136,13 +134,13 @@ pub(crate) fn confine_dir(root: &Path, dir: &Path, create: bool) -> Result<PathB
     }
     let real = inside(existing)?;
     #[cfg(unix)]
-    if !identity::trust_dir_is(&canonical_root) {
+    if !crate::project::identity::trust_dir_is(&canonical_root) {
         for folder in real.ancestors().take_while(|f| *f != canonical_root) {
-            if let Some(why) = identity::distrust(&fs::symlink_metadata(folder)?) {
+            if let Some(why) = crate::project::identity::distrust(&fs::symlink_metadata(folder)?) {
                 return Err(anyhow!(
                     "refusing build folder {}: it {why}. Own it with mode 0755, or set {}={}",
                     folder.display(),
-                    identity::TRUST_DIR_VAR,
+                    crate::project::identity::TRUST_DIR_VAR,
                     canonical_root.display()
                 ));
             }

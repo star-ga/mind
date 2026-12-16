@@ -7,7 +7,7 @@ err.bad_application_key	error[{tag}]: {arg}; an evidence artifact carries only t
 note.unsigned.1	note: this artifact is unsigned, so no field in it is authenticated
 note.unsigned.2	note: trace_hash has no key: it detects a body change only if trace_hash was not also rewritten
 note.unsigned.3	note: checked against the hashed body: determinism, fp_mode
-note.unsigned.4	note: checked for the one accepted value: schema (1), trace_hash_kind (mic3-bytes)
+note.unsigned.4	note: checked for the one accepted value: schema ({schema}), trace_hash_kind (mic3-bytes)
 note.unsigned.5	note: NOT checked: substrate, toolchain, parent, application keys ({n}), collapse-receipt loop parameters
 note.unsigned.6	note: NOT detected: removal of parent, of collapse_receipts or of an application key
 note.unsigned.7	note: to authenticate every field, sign the artifact and verify with --signer-pubkey for both keys

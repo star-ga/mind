@@ -1,0 +1,19 @@
+# Release-gating rules: id <TAB> one-line summary. Read by scripts/check_release_gating.py (RULES).
+# The rules this gate owns, and the one-line summary each prints when it has
+# ACTUALLY been evaluated. The summary used to be six unconditional `print`
+# calls at the end of main(): a hand-typed list that reported all six rules as
+# checked whether or not their code still existed, and published no assertion
+# count at all (`asserted=0` under scripts/run_gate.py — a gate that, by the
+# shared contract, checked nothing). Each rule now records that it ran, and a
+# rule that records nothing is a failure, so deleting a rule's body can no
+# longer leave its reassuring line behind.
+R1	release.yml mints no tags
+R2	publish + build gated on the CI-green verifier
+R3	tag push is the only trigger (no dispatch, no branch push)
+R4	contents:write scoped to the publishing job
+R5	required-ci-jobs.tsv == every workflow it names (both directions)
+R6	verify_ci_green.py present and reading that manifest
+R7	Cargo.lock committed; every resolving workflow/action cargo call is --locked
+R8	release_profile runs release.yml's Linux build verbatim + the signing smoke
+R9	every archive is packed by package-release and checked by the std member gates
+R10	mic_record sources pinned (table well-formed; at a tag, blobs equal the candidate column)

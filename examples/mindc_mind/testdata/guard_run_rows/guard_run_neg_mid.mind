@@ -1,0 +1,29 @@
+// True-trigger row (pair in the middle of the fn): the statement `if` follows a `let`, then a statement that starts with a unary minus.
+// fa: the unary-minus statement is the tail. fb: it is `-a;`, a discarded statement, followed by more statements.
+// Source values at d = 54: fa(d) = -55, fb(d) = 107, main = -55 + 107 - 54 + 2 = 0.
+fn dirty() -> i64 {
+    let b: i64 = 9;
+    let c: i64 = b + 9;
+    let d: i64 = c + 9;
+    b + c + d
+}
+fn fa(x: i64) -> i64 {
+    let a: i64 = x + 1;
+    if a <= 0 {
+        return 1;
+    }
+    -a
+}
+fn fb(x: i64) -> i64 {
+    let a: i64 = x + 1;
+    if a <= 0 {
+        return 1;
+    }
+    -a;
+    let b: i64 = a * 2;
+    b - 3
+}
+fn main() -> i64 {
+    let d: i64 = dirty();
+    fa(d) + fb(d) - d + 2
+}

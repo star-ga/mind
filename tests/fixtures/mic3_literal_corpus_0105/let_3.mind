@@ -1,0 +1,9 @@
+import std.string;
+
+fn key_len(k: String) -> i64 {
+    return string_len(k);
+}
+
+fn main() -> i64 {
+    return key_len("abc");
+}
