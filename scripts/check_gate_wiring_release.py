@@ -50,7 +50,7 @@ FLOOR_PINS = {("lang_conformance_gate.py", ""): 297, ("lang_conformance_gate.py"
 
 # A sharded gate runs each shard 1/N to N/N once, and the floors of the shards sum to the count of the whole run (measured):
 # script -> (N, whole-run count). A floor that drops, or a shard that is dropped or run twice, shows as a refusal.
-SHARD_WHOLE = {"native_lane_value_shapes_smoke.py": (3, 560), "pqc_hybrid_ci.sh": (2, 2)}
+SHARD_WHOLE = {"native_lane_value_shapes_smoke.py": (3, 592), "pqc_hybrid_ci.sh": (2, 2)}
 _SHARD_CALL = re.compile(r"run_gate\.py((?:\s+--(?:min-asserted|timeout|jobs)\s+\d+)*)\s+(\S+)(?:\s+--shard)?\s+(\d+)/(\d+)(?!\d)")
 # The seconds that the ci.yml comments of a sharded gate may state: the measured shard times of the record (s1) and the run_gate
 # limit. A comment names no quiet host and no load figure: the record has none.
@@ -317,6 +317,7 @@ def check_release_limits(root: Path, failures: list[str]) -> None:
     for opts, script, flag in _GATE_CALL.findall(re.sub(r"\\\n\s*", " ", ci)):
         if int((re.search(r"--timeout\s+(\d+)", opts) or [0, 0])[1]) > 900 and (script.rsplit("/", 1)[-1], flag) not in LONG_TIMEOUT_CALLS:
             failures.append(f"release limits: {script} {flag} has a --timeout above 900 s; run it as shards under 600 s")
+    if "MIND_GATE_TIMEOUT" in _code(ci): failures.append("release limits: MIND_GATE_TIMEOUT in ci.yml raises the 900 s limit of every gate; split the gate")  # noqa: E701
     conf = _code(_job(ci, "conformance"))
     source = root / RELEASE  # the build of the release binary is the source of truth for the feature set
     released = {fs for fs in _feature_sets(_code(source.read_text(encoding="utf-8"))) if fs} if source.is_file() else set()
@@ -355,7 +356,6 @@ def check_release_limits(root: Path, failures: list[str]) -> None:
         failures.append(f"release limits: ci.yml has no gate call of {key[0]} {key[1]} (its floor is pinned at {FLOOR_PINS[key]})")
 
 
-if __name__ == "__main__":  # `--print-pins [date]`: the 6 pin rows of the head (paste them into the TSV)
-    if sys.argv[1:2] == ["--print-pins"]:
-        for f in PIN_FILES:
-            print("\t".join(("pin", f, "file", hashlib.sha256(Path(f).read_bytes()).hexdigest(), (sys.argv[2:3] or ["DATE"])[0], "ROW")))
+if __name__ == "__main__" and sys.argv[1:2] == ["--print-pins"]:  # `--print-pins [date]`: the 6 pin rows of the head (paste them into the TSV)
+    for f in PIN_FILES:
+        print("\t".join(("pin", f, "file", hashlib.sha256(Path(f).read_bytes()).hexdigest(), (sys.argv[2:3] or ["DATE"])[0], "ROW")))

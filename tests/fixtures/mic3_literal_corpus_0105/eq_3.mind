@@ -1,0 +1,12 @@
+import std.string;
+
+fn same(x: String) -> i64 {
+    if x == "needle" {
+        return 10;
+    }
+    return 20;
+}
+
+fn main() -> i64 {
+    return same("needle") + same("hay");
+}

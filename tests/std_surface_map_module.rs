@@ -139,7 +139,7 @@ fn map_new_emits_alloc_and_four_stores() {
     let body = fn_body(&ir, "map_new");
 
     assert_eq!(
-        count_calls(body, "__mind_alloc"),
+        count_calls(body, "__mind_alloc_checked"),
         1,
         "map_new() body should allocate the heap record exactly once"
     );

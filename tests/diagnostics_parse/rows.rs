@@ -314,8 +314,10 @@ fn mind_binary_has_the_same_limit() {
         // deferred: a closure value has no lowering (it panics in `mind eval`), so a limit row
         // only has to end in a status without E1108; the refusals below also never panic.
         assert!(!text.contains("E1108"), "{what}: {text}");
-        // An argument holds 128 KiB at most: only the bare expression goes to 20,000.
-        let deeper = if what == "bare" { 20_000 } else { k_max + 1 };
+        // Linux caps ONE argument at 128 KiB and Windows caps the whole command line at 32,767
+        // characters: only the bare expression goes deep, to 20,000, and to 15,000 on Windows.
+        let bare_deep = if cfg!(windows) { 15_000 } else { 20_000 };
+        let deeper = if what == "bare" { bare_deep } else { k_max + 1 };
         for k in [k_max + 1, deeper] {
             let (code, text) = eval(src(k));
             assert_eq!(code, unclosed, "{what} k={k}: {text}");

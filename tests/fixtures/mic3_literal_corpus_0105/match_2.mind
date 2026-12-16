@@ -1,0 +1,14 @@
+import std.string;
+
+fn code(s: String) -> i64 {
+    return match s {
+        "get" => 10,
+        "put" => 20,
+        "del" => 30,
+        _ => 99,
+    };
+}
+
+fn main() -> i64 {
+    return code("put") + code("zzz");
+}

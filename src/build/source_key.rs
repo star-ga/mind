@@ -136,6 +136,7 @@ pub fn compile_cache_material(
     let compiler_version = format!("{}+{}", env!("CARGO_PKG_VERSION"), identity);
     let mut deps = cache_dep_entries(flags.emit);
     deps.extend(source_set_dep_entries(project_root, sources)?);
+    deps.extend(path_dep_entries(project_root));
     if project_root.join("Mind.toml").exists() {
         let manifest = crate::project::load_manifest(project_root).ok()?;
         let inputs = BuildInputSnapshot::capture(
@@ -222,6 +223,7 @@ fn compile_snapshot_material(
     let compiler_version = format!("{}+{}", env!("CARGO_PKG_VERSION"), identity);
     let mut deps = cache_dep_entries(flags.emit);
     deps.extend(source_snapshot_dep_entries(project_root, snapshot));
+    deps.extend(path_dep_entries(project_root));
     if let Some(inputs) = build_inputs {
         deps.push(build_input_dep_entry(inputs));
     }
@@ -233,6 +235,17 @@ fn compile_snapshot_material(
         &compiler_version,
         flags.edition,
     ))
+}
+
+/// One entry per path dependency. Its sources are in the source set; its
+/// `Mind.toml` places its source root, so it fixes the module names. A
+/// dependency that does not resolve adds nothing: the build refuses it.
+fn path_dep_entries(project_root: &Path) -> Vec<String> {
+    let roots = crate::project::path_deps::dep_roots(project_root).unwrap_or_default();
+    let entry = |dep: &crate::project::path_deps::DepRoot| {
+        format!("pathdep={}|{}", dep.name, cache::sha256_hex(&dep.manifest))
+    };
+    roots.iter().map(entry).collect()
 }
 
 fn build_input_dep_entry(inputs: &BuildInputSnapshot) -> String {

@@ -71,6 +71,7 @@ import nb_lane_keys;
 import nb_lane_scan;
 import nb_lane_rules;
 import tc_types;
+import nb_strlit;
 
 // ===========================================================================
 // SECTION 1 — LEXER (Phase 6.1)
@@ -3366,19 +3367,10 @@ pub fn parse_stmt(toks: Vec, pos: i64, buf: i64) -> ParseResult {
         if tok_kind(toks, pos + 1) == tk_eq() {
             return parse_assign(toks, pos, buf);
         }
-        // Compound-assign `NAME OP= VALUE ;` (arithmetic `+= -= *= /= %=`): the
-        // lexer has NO compound token, so `+=` lexes as `tk_plus` then `tk_eq`
-        // (and `==`/`<=`/`!=` lex as ONE token) — so pos+1 being a single-char
-        // arith op AND pos+2 being a single `=` is an unambiguous compound-assign.
-        // Desugar `lhs OP= rhs` -> `lhs = (lhs OP rhs)` via the existing assign +
-        // binop builders (no new AST kind — the rewrite lowers through the proven
-        // assign/binop arms; mirrors the Rust parser's parse_stmt desugar). SCOPE:
-        // plain-ident LHS only (re-reading an ident is side-effect-free, so no
-        // double-eval hazard); an array/field/deref compound target keeps its
-        // pos+1 = `[`/`.`/prefix shape and falls through to fail-close downstream,
-        // never a double-evaluated miscompile. Bitwise/shift compound (`&=`,`<<=`)
-        // is out of subset (is_compound_assign_op = 0) and fails closed too.
-        // main.mind's own source uses no `OP=`, so its self-compile is byte-identical.
+        // Compound-assign `NAME OP= VALUE ;`: the lexer has no compound token (`+=` is tk_plus
+        // then tk_eq), so an arith op then a single `=` is unambiguous. It desugars to
+        // `lhs = (lhs OP rhs)` on a plain-ident LHS only (no double evaluation); every other
+        // target and the bitwise/shift forms fail closed downstream. main.mind uses no `OP=`.
         if is_compound_assign_op(tok_kind(toks, pos + 1)) == 1 {
             if tok_kind(toks, pos + 2) == tk_eq() {
                 return parse_compound_assign(toks, pos, buf, tk_to_op(tok_kind(toks, pos + 1)));
@@ -3409,6 +3401,15 @@ pub fn parse_stmt(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     // ordinary expression statement (mirrors the index-assign disambiguation).
     if k == tk_star() {
         return parse_deref_assign_or_expr(toks, pos, buf);
+    }
+    // A statement `if` ends at its closing brace, as in the Rust front end: a following
+    // `-1` or `*p = v;` starts the next statement, never the infix `if - 1`.
+    if k == tk_kw_if() {
+        let ife: ParseResult = parse_if(toks, pos, buf);
+        if tok_kind(toks, pr_pos(ife)) == tk_semi() {
+            return pr_new(pr_pos(ife) + 1, pr_node(ife));
+        }
+        return ife;
     }
     let e: ParseResult = parse_expr(toks, pos, buf);
     let after_e: i64 = pr_pos(e);
@@ -9943,11 +9944,21 @@ pub fn selftest_mic3_uleb(n: i64) -> EmitState {
 // is exactly what src/ir/compact/v3/emit.rs emit_mic3 writes first (MIC3_MAGIC
 // then MIC3_VERSION). Bytes: M=77 I=73 C=67 '3'=51, version=2.
 pub fn emit_mic3_header(s: EmitState) -> EmitState {
+    emit_mic3_header_v(s, 2)
+}
+// Version 5: the module holds a const.str (nb_strlit.mind); the 0x03 layout.
+pub fn emit_mic3_header_v(s: EmitState, ver: i64) -> EmitState {
     let s1: EmitState = es_push(s, 77);
     let s2: EmitState = es_push(s1, 73);
     let s3: EmitState = es_push(s2, 67);
     let s4: EmitState = es_push(s3, 51);
-    es_push(s4, 2)
+    es_push(s4, ver)
+}
+pub fn emit_mic3_v5_tail(s: EmitState, slv: i64) -> EmitState {
+    if slv == 1 {
+        return es_push(s, 0);
+    }
+    s
 }
 
 // One mic@3 string-table entry: uleb128(len) || the `len` raw bytes of buf[lo..hi].
@@ -9982,6 +9993,10 @@ pub fn emit_mic3_const_i64(s: EmitState, dst: i64, v: i64) -> EmitState {
     let s1: EmitState = es_push(s, 1);
     let s2: EmitState = emit_uleb128(s1, dst);
     emit_sleb_zigzag(s2, v)
+}
+// Instr::ConstStr(dst, s): OP_CONST_STR(0x2D) || vid(dst) || uleb(string-table index)
+pub fn emit_mic3_const_str(s: EmitState, dst: i64, str_idx: i64) -> EmitState {
+    emit_uleb128(emit_uleb128(es_push(s, 45), dst), str_idx)
 }
 
 // Push the low `n` bytes of `v` little-endian onto the EmitState buffer. Mirrors
@@ -10577,7 +10592,7 @@ pub fn selftest_mic3_module_field(buf: i64, offs: i64, load_idx: i64, foff: i64)
 //     CONST(idx*8) + BINOP Add(ptr, off)).
 // The FN_DEF returns the alloc ptr vid. Two synthetic call names are interned
 // FIRST-SEEN right after the fn name + its param (and before the struct type
-// name), matching emit.rs's instr-before-registry walk: `__mind_alloc` (12 bytes)
+// name), matching emit.rs's instr-before-registry walk: `__mind_alloc_checked` (20 B)
 // then `__mind_store_i64` (16 bytes). Each mirrors intern_load_i64_literal's
 // allocate tail exactly; the bytes + length are the only difference.
 
@@ -12654,6 +12669,9 @@ pub fn collect_expr_strings(strbuf: i64, offs: i64, ccell: i64, src: i64, node: 
     }
     if k == ast_let() {
         return collect_expr_strings(strbuf, offs, ccell, src, ast_child2(node), ebuf, en);
+    }
+    if k == ast_str_lit() {
+        return intern_span(strbuf, offs, ccell, src, ast_span_lo(node) + 1, ast_span_hi(node) - 1);
     }
     if k == ast_cast() {
         // A POINTER cast (`as *const T` / `as *mut T`) is mindc-Rust's verbatim
@@ -20046,51 +20064,46 @@ pub fn field_prefold_module(src: i64, src_len: i64, items_addr: i64, items_len: 
 // nfields); __mind_store_i64(__sl (+ idx*8), val) per field in DECLARED order; __sl`.
 // Run in the prefold pass BEFORE build_module_strtab so __mind_alloc / __mind_store_i64
 // intern in body order, and the resulting let-chain emits via the proven case (f).
-// Synthetic let names reuse the `__mind_alloc` (ptr) / `__mind_store_i64` (throwaway)
+// Synthetic let names reuse the `__mind_alloc_checked` (ptr) / `__mind_store_i64` (throwaway)
 // source spans — letenv resolves by source-byte span, and those literals are present
 // in the module (they are the call callees). NO threading; flatten_ast unchanged.
 // ===========================================================================
 
-// "__mind_alloc" (12 bytes) per-index byte source.
+// "__mind_alloc_checked" (20 bytes) per-index byte source: the record allocator
+// that the host names at each compiler-made record site (lower.rs tuple, struct,
+// narrow struct, boxed enum record). A `__mind_alloc` call that the source text
+// holds keeps its own span and name. Little-endian words: "__mind_a", "lloc_che",
+// "cked" (the same packing as tc_shoc_eq).
+//
+// Where the twin takes this name (each place names the callee that the host names):
+//   - find_alloc_name_span: the span of this literal in the source. The struct-literal
+//     desugar (slit_desugar_module), the struct annotation pass and the enum-ctor
+//     desugar (ect_desugar_module) use it as the synthetic alloc callee, and as the
+//     per-construction handle name of their let chains (a let name is never emitted).
+//   - build_src_intrinsics / build_src_intrinsics_print: a source that does not spell
+//     it gets it appended after src_len (51 intrinsic bytes: this name at +0..+20,
+//     __mind_store_i64 at +20..+36, __mind_load_i64 at +36..+51). Each driver that
+//     reads those spans uses the same offsets.
+//   - intern_alloc_literal (nb_intern_names.mind): the fixed-shape constructor
+//     emitters write the same 20 bytes.
+// main.mind spells the literal in a comment (the FN_DEF note above the non-const
+// array interns), so a self-compile keeps src_addr and its real spans and never
+// copies its source (no new arena allocation on the self-host path).
+// The twin lowers no tuple and no struct with a narrow field: such a module is
+// refused (0 B). Pins ac01 to ac08 of testdata/strlit_twin_pins2.tsv hold the 4
+// host sites, each with and without a String literal, against the live oracle.
 pub fn alloc_name_byte(j: i64) -> i64 {
-    if j == 0 {
-        return 95;
+    if j < 8 {
+        return (7016437169844477791 >> (j * 8)) & 255;
     }
-    if j == 1 {
-        return 95;
+    if j < 16 {
+        return (7307199656749919340 >> ((j - 8) * 8)) & 255;
     }
-    if j == 2 {
-        return 109;
-    }
-    if j == 3 {
-        return 105;
-    }
-    if j == 4 {
-        return 110;
-    }
-    if j == 5 {
-        return 100;
-    }
-    if j == 6 {
-        return 95;
-    }
-    if j == 7 {
-        return 97;
-    }
-    if j == 8 {
-        return 108;
-    }
-    if j == 9 {
-        return 108;
-    }
-    if j == 10 {
-        return 111;
-    }
-    99
+    (1684368227 >> ((j - 16) * 8)) & 255
 }
 
 pub fn alloc_name_matches_at(src: i64, at: i64, j: i64) -> i64 {
-    if j >= 12 {
+    if j >= 20 {
         return 1;
     }
     if load_byte(src, at + j) != alloc_name_byte(j) {
@@ -20099,16 +20112,16 @@ pub fn alloc_name_matches_at(src: i64, at: i64, j: i64) -> i64 {
     alloc_name_matches_at(src, at, j + 1)
 }
 
-// Census X1 capacity: a source without the `__mind_alloc` literal (an unseeded or
+// Census X1 capacity: a source without the `__mind_alloc_checked` literal (an unseeded or
 // giant program) was scanned one stack frame per byte, which overflowed the
 // native compiler's stack (SIGSEGV) on multi-MB sources. A range longer than
-// 4096 bytes is halved first; the left half also covers the 11 bytes past
+// 4096 bytes is halved first; the left half also covers the 19 bytes past
 // `mid`, so it finds exactly the matches that START before `mid` and the
 // FIRST occurrence is still the one returned. Depth: log2(len / 4096) + 4096.
 pub fn find_alloc_name_span(src: i64, len: i64, i: i64, cell: i64) -> i64 {
     if len - i > 4096 {
         let mid: i64 = i + (len - i) / 2;
-        if find_alloc_name_span(src, mid + 11, i, cell) == 1 {
+        if find_alloc_name_span(src, mid + 19, i, cell) == 1 {
             return 1;
         }
         return find_alloc_name_span(src, len, mid, cell);
@@ -20117,12 +20130,12 @@ pub fn find_alloc_name_span(src: i64, len: i64, i: i64, cell: i64) -> i64 {
 }
 
 pub fn find_alloc_name_walk(src: i64, len: i64, i: i64, cell: i64) -> i64 {
-    if i + 12 > len {
+    if i + 20 > len {
         return 0;
     }
     if alloc_name_matches_at(src, i, 0) == 1 {
         __mind_store_i64(cell + 0, i);
-        __mind_store_i64(cell + 8, i + 12);
+        __mind_store_i64(cell + 8, i + 20);
         return 1;
     }
     find_alloc_name_walk(src, len, i + 1, cell)
@@ -20236,10 +20249,10 @@ pub fn nfn_copy_src_walk(dst: i64, src: i64, n: i64, i: i64) -> i64 {
     nfn_copy_src_walk(dst, src, n, i + 1)
 }
 
-// Write the 12-byte `__mind_alloc` literal at dst[0..12) using alloc_name_byte.
+// Write the 20-byte `__mind_alloc_checked` literal at dst[0..20) using alloc_name_byte.
 pub fn nfn_fill_alloc_name(dst: i64, j: i64) -> i64 {
-    if j >= 12 {
-        return 12;
+    if j >= 20 {
+        return 20;
     }
     __mind_store_i8(dst + j, alloc_name_byte(j));
     nfn_fill_alloc_name(dst, j + 1)
@@ -20263,18 +20276,18 @@ pub fn nfn_fill_load_name(dst: i64, j: i64) -> i64 {
     nfn_fill_load_name(dst, j + 1)
 }
 
-// Build a copy of `src[0..src_len)` with the intrinsic literals appended: `__mind_alloc`
-// (12B) at [src_len, src_len+12), `__mind_store_i64` (16B) at [+12, +28), and
-// `__mind_load_i64` (15B) at [+28, +43). The lexer scans only [0, src_len), so the tail is
+// Build a copy of `src[0..src_len)` with the intrinsic literals appended: `__mind_alloc_checked`
+// (20B) at [src_len, src_len+20), `__mind_store_i64` (16B) at [+20, +36), and
+// `__mind_load_i64` (15B) at [+36, +51). The lexer scans only [0, src_len), so the tail is
 // invisible to parsing; the struct-lit desugar/annotation and the field-read prefold intern
 // their synthetic alloc/store/load names from those appended spans. Only built when the
 // source itself lacks the literals (so main.mind never uses it).
 pub fn build_src_intrinsics(src_addr: i64, src_len: i64) -> i64 {
-    let buf: i64 = __mind_alloc(src_len + 48);
+    let buf: i64 = __mind_alloc(src_len + 56);
     let _c: i64 = nfn_copy_src_bytes(buf, src_addr, src_len, 0);
     let _a: i64 = nfn_fill_alloc_name(buf + src_len, 0);
-    let _s: i64 = nfn_fill_store_name(buf + src_len + 12, 0);
-    let _l: i64 = nfn_fill_load_name(buf + src_len + 28, 0);
+    let _s: i64 = nfn_fill_store_name(buf + src_len + 20, 0);
+    let _l: i64 = nfn_fill_load_name(buf + src_len + 36, 0);
     buf
 }
 
@@ -21652,7 +21665,7 @@ pub fn emit_mic3_module_items_loop(s: EmitState, src: i64, items_addr: i64, item
     if __mind_load_i64(ok_cell) == 0 {
         return s1;
     }
-    let s2: EmitState = emit_mic3_scaffold(s1, k);
+    let s2: EmitState = emit_mic3_scaffold(emit_mic3_v5_tail(s1, __mind_load_i64(ok_cell + 8)), k);
     emit_mic3_module_items_loop(s2, src, items_addr, items_len, strbuf, offs, ncount, ok_cell, k + 1, item_i + 1)
 }
 
@@ -21662,10 +21675,15 @@ pub fn emit_mic3_module_items_loop(s: EmitState, src: i64, items_addr: i64, item
 // Fails closed (es_new(), empty buf) when fewer than 1 fn is present or any fn's
 // shape is unmatched.
 pub fn selftest_mic3_module_nfn(src_addr: i64, src_len: i64, strbuf: i64, offs: i64, ccell: i64) -> EmitState {
-    let tokens: Vec = lex(src_addr, src_len);
+    let tokens: Vec = sl_pad(lex(src_addr, src_len), src_len, tk_eof());
     let ast_root: i64 = parse(tokens, src_addr);
     let items_addr: i64 = ast_child0(ast_root);
     let items_len: i64 = ast_aux(ast_root);
+    let slr: i64 = sl_module_scan(tokens, src_addr, items_addr, items_len, tk_str(), tk_ident());
+    let slv: i64 = __mind_load_i64(slr);
+    if slv == 2 {
+        return es_new();
+    }
     let alias_fns: i64 = __mind_alloc((items_len + 1) * 8);
     let alias_n: i64 = nb_collect_fns(items_addr, items_len, 0, alias_fns, 0);
     let alias_frt: i64 = frt_build_from_tokens(tokens, src_addr);
@@ -21704,11 +21722,13 @@ pub fn selftest_mic3_module_nfn(src_addr: i64, src_len: i64, strbuf: i64, offs: 
     } else {
         0
     };
-    // A module that CONSTRUCTS a struct but never spells `__mind_alloc`/`__mind_store_i64`
+    // A module that CONSTRUCTS a record but never spells `__mind_alloc_checked`/`__mind_store_i64`
     // in source has no span to intern the desugar's synthetic alloc/store callee names from,
-    // so the desugar/annotation was skipped and every struct-lit fell closed. Append the two
-    // literals to a src copy and use appended-offset spans. main.mind itself contains both
-    // literals (have_spans==1), so it keeps src_addr + the real spans BYTE-FOR-BYTE.
+    // so the desugar/annotation was skipped and every struct-lit fell closed. Append the
+    // literals to a src copy and use appended-offset spans. A source that spells only a user
+    // `__mind_alloc` call takes the copy too: that call keeps its own span and name, and each
+    // synthetic record site names the checked allocator, as the host does. main.mind spells
+    // both literals (have_spans==1), so it keeps src_addr + the real spans BYTE-FOR-BYTE.
     // PRINT desugar (see print_desugar_module): when any fn body has a statement-level
     // numeric `print(x)`, the synthetic printI64/printNewline callee names need spans to
     // intern from — appended after the slit intrinsics (or alone when have_spans==1).
@@ -21728,12 +21748,12 @@ pub fn selftest_mic3_module_nfn(src_addr: i64, src_len: i64, strbuf: i64, offs: 
         }
     };
     // print helper name spans in src_use (only meaningful when have_print==1):
-    // slit-appended layout puts them after the 43 intrinsic bytes; the print-only
+    // slit-appended layout puts them after the 51 intrinsic bytes; the print-only
     // copy puts them at src_len.
     let p64lo: i64 = if have_spans == 1 {
         src_len
     } else {
-        src_len + 43
+        src_len + 51
     };
     let p64hi: i64 = p64lo + 8;
     let pnlo: i64 = p64lo + 8;
@@ -21746,17 +21766,17 @@ pub fn selftest_mic3_module_nfn(src_addr: i64, src_len: i64, strbuf: i64, offs: 
     let ahi: i64 = if have_spans == 1 {
         __mind_load_i64(slit_acell + 8)
     } else {
-        src_len + 12
+        src_len + 20
     };
     let slo: i64 = if have_spans == 1 {
         __mind_load_i64(slit_scell + 0)
     } else {
-        src_len + 12
+        src_len + 20
     };
     let shi: i64 = if have_spans == 1 {
         __mind_load_i64(slit_scell + 8)
     } else {
-        src_len + 28
+        src_len + 36
     };
     let _sl: i64 = slit_desugar_module(src_use, src_len, items_addr, items_len, srt, alo, ahi, slo, shi, 0);
     // ENUM-CTOR desugar (see ect_desugar_module): rewrite statement-level
@@ -21781,7 +21801,7 @@ pub fn selftest_mic3_module_nfn(src_addr: i64, src_len: i64, strbuf: i64, offs: 
     let prefold_len: i64 = if have_spans == 1 {
         src_len
     } else {
-        src_len + 43
+        src_len + 51
     };
     let _pf: i64 = field_prefold_module(src_use, prefold_len, items_addr, items_len, 0, srt);
     let _an: i64 = slit_annotate_module_mode(src_use, items_addr, items_len, srt, alo, ahi, slo, shi, 0, 1);
@@ -21791,11 +21811,11 @@ pub fn selftest_mic3_module_nfn(src_addr: i64, src_len: i64, strbuf: i64, offs: 
     // synthetic callee names intern first-seen in body order (the oracle's
     // collect order). have_print==0 modules skip the pass entirely
     // (byte-identical old path). The load-name span: the slit append holds it at
-    // src_len+28; the print-only copy at p64lo+46.
+    // src_len+36; the print-only copy at p64lo+46.
     let ldlo: i64 = if have_spans == 1 {
         p64lo + 46
     } else {
-        src_len + 28
+        src_len + 36
     };
     let psp: i64 = print_span_pack(alo, ahi, slo, shi, ldlo, ldlo + 15, p64lo, p64hi, pnlo, pnhi);
     let _pd: i64 = if have_print == 1 {
@@ -21812,6 +21832,9 @@ pub fn selftest_mic3_module_nfn(src_addr: i64, src_len: i64, strbuf: i64, offs: 
     // a struct/field name that already appeared as a fn/param name reuses its slot.
     let _sall: i64 = srt_intern_all_sorted(strbuf, offs, ccell, src_addr, srt, 0);
     let ncount: i64 = __mind_load_i64(ccell);
+    if sl_lits_missing(slr, strbuf, offs, ncount, src_use) == 1 {
+        return es_new();
+    }
     let n_fns: i64 = count_fn_defs(items_addr, items_len, 0, 0);
     if n_fns < 1 {
         return es_new();
@@ -21823,15 +21846,16 @@ pub fn selftest_mic3_module_nfn(src_addr: i64, src_len: i64, strbuf: i64, offs: 
     //   (e.g. extra struct decls beyond the lit registry), so count items_len directly
     //   rather than n_structs+n_fns, which undercounts those.
     let n_items: i64 = items_len;
-    let s1: EmitState = emit_mic3_header(es_new());
+    let s1: EmitState = emit_mic3_header_v(es_new(), 2 + slv * 3);
     let s2: EmitState = emit_mic3_strtab(s1, strbuf, offs, ncount);
     let s3: EmitState = emit_uleb128(s2, n_items);
     let s4: EmitState = emit_uleb128(s3, 0);
     let s5: EmitState = emit_uleb128(s4, items_len + items_len + n_fns);
     // Per-item placeholder + per-fn FN_DEF, in declaration order, threaded through
     // one ok_cell. The running vid counts both structs and fns (flat module space).
-    let ok_cell: i64 = __mind_alloc(8);
+    let ok_cell: i64 = __mind_alloc(16);
     __mind_store_i64(ok_cell, 1);
+    __mind_store_i64(ok_cell + 8, slv);
     let s6: EmitState = emit_mic3_module_items_loop(s5, src_use, items_addr, items_len, strbuf, offs, ncount, ok_cell, 0, 0);
     if __mind_load_i64(ok_cell) == 0 {
         return es_new();
@@ -21839,12 +21863,12 @@ pub fn selftest_mic3_module_nfn(src_addr: i64, src_len: i64, strbuf: i64, offs: 
     // Registries: populated struct_defs (BTreeMap-sorted, sorted-rank strbases)
     // when structs exist, else the empty triple. const_array_defs / repr_c = 0.
     if n_structs == 0 {
-        return emit_mic3_empty_registries(s6);
+        return emit_mic3_v5_tail(emit_mic3_empty_registries(s6), slv);
     }
     let s7: EmitState = emit_uleb128(s6, n_structs);
     let s8: EmitState = srt_emit_registry_sorted_interned(s7, strbuf, offs, ccell, src_addr, srt, 0);
     let s9: EmitState = emit_uleb128(s8, 0);
-    emit_uleb128(s9, 0)
+    emit_mic3_v5_tail(emit_uleb128(s9, 0), slv)
 }
 
 // DIAGNOSTIC (cutover tooling): walk every fn_def, emit_mic3_module_fndef each, and
@@ -22388,6 +22412,10 @@ pub fn emit_mic3_tree_run(s: EmitState, nodes: i64, n_nodes: i64, vidbuf: i64, s
         let sf: EmitState = emit_mic3_const_f64(s, dst, fbits);
         return emit_mic3_tree_run(sf, nodes, n_nodes, vidbuf, src, strbuf, offs, n_strings, i + 1, run_end);
     }
+    if kind == sl_desc_kind() {
+        let si: i64 = intern_find(strbuf, offs, n_strings, src, __mind_load_i64(nodes + i * 32 + 8), __mind_load_i64(nodes + i * 32 + 16), 0);
+        return emit_mic3_tree_run(emit_mic3_const_str(s, dst, si), nodes, n_nodes, vidbuf, src, strbuf, offs, n_strings, i + 1, run_end);
+    }
     if kind == 3 {
         // CALL: child0 = callee leaf slot (its span -> strtab index), child1 = first
         // arg-cons slot. nargs is the chain length; arg vids are each cons node's
@@ -22828,27 +22856,26 @@ pub fn build_src_print_only(src_addr: i64, src_len: i64) -> i64 {
     buf
 }
 
-// Source copy with the slit intrinsics (43 bytes) AND the print helper names
-// appended: printI64 = src_len+43..+51, printNewline = +51..+63,
-// __mind_store_i8 = +63..+78, print_bytes = +78..+89.
+// Source copy with the slit intrinsics (51 bytes) AND the print helper names
+// appended: printI64 = src_len+51..+59, printNewline = +59..+71,
+// __mind_store_i8 = +71..+86, print_bytes = +86..+97.
 pub fn build_src_intrinsics_print(src_addr: i64, src_len: i64) -> i64 {
-    let buf: i64 = __mind_alloc(src_len + 96);
+    let buf: i64 = __mind_alloc(src_len + 104);
     let _c: i64 = nfn_copy_src_bytes(buf, src_addr, src_len, 0);
     let _a: i64 = nfn_fill_alloc_name(buf + src_len, 0);
-    let _s: i64 = nfn_fill_store_name(buf + src_len + 12, 0);
-    let _l: i64 = nfn_fill_load_name(buf + src_len + 28, 0);
-    let _p: i64 = nfn_fill_printi64_name(buf + src_len + 43, 0);
-    let _q: i64 = nfn_fill_printnl_name(buf + src_len + 51, 0);
-    let _d: i64 = nfn_fill_store_i8_name(buf + src_len + 63, 0);
-    let _e: i64 = nfn_fill_print_bytes_name(buf + src_len + 78, 0);
+    let _s: i64 = nfn_fill_store_name(buf + src_len + 20, 0);
+    let _l: i64 = nfn_fill_load_name(buf + src_len + 36, 0);
+    let _p: i64 = nfn_fill_printi64_name(buf + src_len + 51, 0);
+    let _q: i64 = nfn_fill_printnl_name(buf + src_len + 59, 0);
+    let _d: i64 = nfn_fill_store_i8_name(buf + src_len + 71, 0);
+    let _e: i64 = nfn_fill_print_bytes_name(buf + src_len + 86, 0);
     buf
 }
 
 // If `stmt` is a desugarable statement-position `print(x)` — a call whose callee
 // spells the 5-byte builtin, with exactly ONE argument whose shape the flattener
-// already lowers byte-exactly — return the arg node; else 0. String-literal and
-// other unsupported args return 0 so the module keeps failing closed downstream
-// (the flatten guards), never emitting valid-but-wrong bytes.
+// already lowers byte-exactly — return the arg node; else 0. Unsupported args
+// return 0 so the module keeps failing closed downstream (the flatten guards).
 pub fn print_stmt_arg(stmt: i64, src: i64) -> i64 {
     if ast_kind(stmt) != ast_call() {
         return 0;
@@ -22884,13 +22911,8 @@ pub fn print_stmt_arg(stmt: i64, src: i64) -> i64 {
     if k == ast_call() {
         return arg;
     }
-    // String literal with at least one content byte (the empty string stays
-    // fail-closed — its oracle shape is unverified).
     if k == ast_str_lit() {
-        if ast_span_hi(arg) - ast_span_lo(arg) >= 3 {
-            return arg;
-        }
-        return 0;
+        return arg;
     }
     0
 }
@@ -22952,120 +22974,50 @@ pub fn print_expand_into(out: i64, arg: i64, p64lo: i64, p64hi: i64, pnlo: i64, 
     3
 }
 
-// Per-char store statements for the string content: `__mind_store_i8(<c> [+k],
-// byte_k)` — char 0 stores at the base (no Add), matching the oracle.
-pub fn print_expand_str_chars(out: i64, src: i64, cpos: i64, k: i64, n: i64, s8lo: i64, s8hi: i64) -> i64 {
-    if k >= n {
-        return 0;
-    }
-    let b: i64 = load_byte(src, cpos + k);
-    let callee: i64 = ast_new_leaf(ast_ident(), s8lo, s8hi);
-    let cref: i64 = ast_new_leaf(ast_ident(), cpos - 1, cpos + 1);
-    let addr: i64 = if k == 0 {
-        cref
-    } else {
-        ast_new_binop(0, 0, cref, mk_syn_intlit(k), op_add())
-    };
-    let args: i64 = __mind_alloc(16);
-    __mind_store_i64(args + 0, addr);
-    __mind_store_i64(args + 8, mk_syn_intlit(b));
-    let call: i64 = ast_new_call(0, 0, callee, args, 2);
-    __mind_store_i64(out + k * 8, call);
-    print_expand_str_chars(out, src, cpos, k + 1, n, s8lo, s8hi)
-}
-
 // Statement-count a desugarable print expands to: numeric arg -> 3; string
-// literal of n bytes -> 9 + n.
+// literal -> 5.
 pub fn print_stmt_slots(stmt: i64, src: i64) -> i64 {
     let arg: i64 = print_stmt_arg(stmt, src);
     if arg == 0 {
         return 1;
     }
     if ast_kind(arg) == ast_str_lit() {
-        return 9 + (ast_span_hi(arg) - ast_span_lo(arg) - 2);
+        return 5;
     }
     3
 }
 
-// Write the string-print expansion for `print("...")` with token span [lo, hi)
-// (content [lo+1, hi-1), n = hi-lo-2 bytes) at out[0..(9+n)*8). Mirrors the
-// oracle's Node::Print string arm exactly:
-//   let <c> = __mind_alloc(n); __mind_store_i8(<c>[+k], byte_k)*n;
-//   let <r> = __mind_alloc(24); __mind_store_i64(<r>, <c>);
-//   __mind_store_i64(<r>+8, n); __mind_store_i64(<r>+16, n);
-//   let <addr> = __mind_load_i64(<r>); let <len> = __mind_load_i64(<r>+8);
-//   print_bytes(<addr>, <len>); 0
-// SP span-pack slots (i64 each): 0/1 alloc, 2/3 store_i64, 4/5 load_i64,
-// 6/7 store_i8, 8/9 print_bytes, 10/11 printI64, 12/13 printNewline.
-// Handle spans start at the opening-quote byte (34), which no real identifier
-// contains, and use distinct lengths: c=(lo,lo+2) r=(lo,lo+3) addr=(lo,lo+4)
-// len=(lo,lo+5).
-pub fn print_expand_str_into(out: i64, src: i64, lo: i64, hi: i64, sp: i64) -> i64 {
-    let n: i64 = hi - lo - 2;
-    let alo: i64 = __mind_load_i64(sp + 0);
-    let ahi: i64 = __mind_load_i64(sp + 8);
-    let slo: i64 = __mind_load_i64(sp + 16);
-    let shi: i64 = __mind_load_i64(sp + 24);
+// Write the string-print expansion of the literal node `lit` (token span from
+// `lo`) at out[0..5). Mirrors the oracle's Node::Print string arm exactly:
+//   let <c> = const.str; let <addr> = __mind_load_i64(<c>);
+//   let <len> = __mind_load_i64(<c> + 8); print_bytes(<addr>, <len>); 0
+// SP span pack: 4/5 load_i64, 8/9 print_bytes (print_span_pack). Handle names
+// start at the opening quote (34), which no identifier holds: c=(lo,lo+2)
+// addr=(lo,lo+4) len=(lo,lo+5).
+pub fn print_expand_str_into(out: i64, lit: i64, lo: i64, sp: i64) -> i64 {
     let ldlo: i64 = __mind_load_i64(sp + 32);
     let ldhi: i64 = __mind_load_i64(sp + 40);
-    let s8lo: i64 = __mind_load_i64(sp + 48);
-    let s8hi: i64 = __mind_load_i64(sp + 56);
-    let pblo: i64 = __mind_load_i64(sp + 64);
-    let pbhi: i64 = __mind_load_i64(sp + 72);
-    // 0: let <c> = __mind_alloc(n)
-    let aname: i64 = ast_new_leaf(ast_ident(), lo, lo + 2);
-    let aargs: i64 = __mind_alloc(8);
-    __mind_store_i64(aargs + 0, mk_syn_intlit(n));
-    let acall: i64 = ast_new_call(0, 0, ast_new_leaf(ast_ident(), alo, ahi), aargs, 1);
-    __mind_store_i64(out + 0, ast_new_let(0, 0, aname, 0, acall));
-    // 1..n: char stores
-    let _ch: i64 = print_expand_str_chars(out + 8, src, lo + 1, 0, n, s8lo, s8hi);
-    // n+1: let <r> = __mind_alloc(24)
-    let rname: i64 = ast_new_leaf(ast_ident(), lo, lo + 3);
-    let rargs: i64 = __mind_alloc(8);
-    __mind_store_i64(rargs + 0, mk_syn_intlit(24));
-    let rcall: i64 = ast_new_call(0, 0, ast_new_leaf(ast_ident(), alo, ahi), rargs, 1);
-    __mind_store_i64(out + (n + 1) * 8, ast_new_let(0, 0, rname, 0, rcall));
-    // n+2: __mind_store_i64(<r>, <c>)
-    let s1args: i64 = __mind_alloc(16);
-    __mind_store_i64(s1args + 0, ast_new_leaf(ast_ident(), lo, lo + 3));
-    __mind_store_i64(s1args + 8, ast_new_leaf(ast_ident(), lo, lo + 2));
-    __mind_store_i64(out + (n + 2) * 8, ast_new_call(0, 0, ast_new_leaf(ast_ident(), slo, shi), s1args, 2));
-    // n+3: __mind_store_i64(<r> + 8, n)
-    let s2args: i64 = __mind_alloc(16);
-    __mind_store_i64(s2args + 0, ast_new_binop(0, 0, ast_new_leaf(ast_ident(), lo, lo + 3), mk_syn_intlit(8), op_add()));
-    __mind_store_i64(s2args + 8, mk_syn_intlit(n));
-    __mind_store_i64(out + (n + 3) * 8, ast_new_call(0, 0, ast_new_leaf(ast_ident(), slo, shi), s2args, 2));
-    // n+4: __mind_store_i64(<r> + 16, n)
-    let s3args: i64 = __mind_alloc(16);
-    __mind_store_i64(s3args + 0, ast_new_binop(0, 0, ast_new_leaf(ast_ident(), lo, lo + 3), mk_syn_intlit(16), op_add()));
-    __mind_store_i64(s3args + 8, mk_syn_intlit(n));
-    __mind_store_i64(out + (n + 4) * 8, ast_new_call(0, 0, ast_new_leaf(ast_ident(), slo, shi), s3args, 2));
-    // n+5: let <addr> = __mind_load_i64(<r>)
-    let adname: i64 = ast_new_leaf(ast_ident(), lo, lo + 4);
+    __mind_store_i64(out + 0, ast_new_let(0, 0, ast_new_leaf(ast_ident(), lo, lo + 2), 0, lit));
     let adargs: i64 = __mind_alloc(8);
-    __mind_store_i64(adargs + 0, ast_new_leaf(ast_ident(), lo, lo + 3));
+    __mind_store_i64(adargs + 0, ast_new_leaf(ast_ident(), lo, lo + 2));
     let adcall: i64 = ast_new_call(0, 0, ast_new_leaf(ast_ident(), ldlo, ldhi), adargs, 1);
-    __mind_store_i64(out + (n + 5) * 8, ast_new_let(0, 0, adname, 0, adcall));
-    // n+6: let <len> = __mind_load_i64(<r> + 8)
-    let lname: i64 = ast_new_leaf(ast_ident(), lo, lo + 5);
+    __mind_store_i64(out + 8, ast_new_let(0, 0, ast_new_leaf(ast_ident(), lo, lo + 4), 0, adcall));
     let largs: i64 = __mind_alloc(8);
-    __mind_store_i64(largs + 0, ast_new_binop(0, 0, ast_new_leaf(ast_ident(), lo, lo + 3), mk_syn_intlit(8), op_add()));
+    __mind_store_i64(largs + 0, ast_new_binop(0, 0, ast_new_leaf(ast_ident(), lo, lo + 2), mk_syn_intlit(8), op_add()));
     let lcall: i64 = ast_new_call(0, 0, ast_new_leaf(ast_ident(), ldlo, ldhi), largs, 1);
-    __mind_store_i64(out + (n + 6) * 8, ast_new_let(0, 0, lname, 0, lcall));
-    // n+7: print_bytes(<addr>, <len>)
+    __mind_store_i64(out + 16, ast_new_let(0, 0, ast_new_leaf(ast_ident(), lo, lo + 5), 0, lcall));
     let pbargs: i64 = __mind_alloc(16);
     __mind_store_i64(pbargs + 0, ast_new_leaf(ast_ident(), lo, lo + 4));
     __mind_store_i64(pbargs + 8, ast_new_leaf(ast_ident(), lo, lo + 5));
-    __mind_store_i64(out + (n + 7) * 8, ast_new_call(0, 0, ast_new_leaf(ast_ident(), pblo, pbhi), pbargs, 2));
-    // n+8: unit const (the print statement's value)
-    __mind_store_i64(out + (n + 8) * 8, mk_syn_intlit(0));
-    n + 9
+    let pbcallee: i64 = ast_new_leaf(ast_ident(), __mind_load_i64(sp + 64), __mind_load_i64(sp + 72));
+    __mind_store_i64(out + 24, ast_new_call(0, 0, pbcallee, pbargs, 2));
+    __mind_store_i64(out + 32, mk_syn_intlit(0));
+    5
 }
 
 // Copy the statement array, expanding each print statement in place order.
 // SP = span pack (see print_expand_str_into); per-statement expansion is 3
-// slots (numeric arg) or 9+n (string literal of n bytes). The guard chain is
+// slots (numeric arg) or 5 (string literal). The guard chain is
 // FLAT (no sibling early-return-if chains inside a shared inner if-block — the
 // #258 SSA over-allocation constraint).
 pub fn print_desugar_copy(stmts_addr: i64, stmts_len: i64, out: i64, src: i64, sp: i64, i: i64, o: i64) -> i64 {
@@ -23079,9 +23031,8 @@ pub fn print_desugar_copy(stmts_addr: i64, stmts_len: i64, out: i64, src: i64, s
         return print_desugar_copy(stmts_addr, stmts_len, out, src, sp, i + 1, o + 1);
     }
     if ast_kind(arg) == ast_str_lit() {
-        let n: i64 = ast_span_hi(arg) - ast_span_lo(arg) - 2;
-        let _e: i64 = print_expand_str_into(out + o * 8, src, ast_span_lo(arg), ast_span_hi(arg), sp);
-        return print_desugar_copy(stmts_addr, stmts_len, out, src, sp, i + 1, o + 9 + n);
+        let _e: i64 = print_expand_str_into(out + o * 8, arg, ast_span_lo(arg), sp);
+        return print_desugar_copy(stmts_addr, stmts_len, out, src, sp, i + 1, o + 5);
     }
     let _e: i64 = print_expand_into(out + o * 8, arg, __mind_load_i64(sp + 80), __mind_load_i64(sp + 88), __mind_load_i64(sp + 96), __mind_load_i64(sp + 104));
     print_desugar_copy(stmts_addr, stmts_len, out, src, sp, i + 1, o + 3)
@@ -24214,6 +24165,19 @@ pub fn flatten_expr_env(node: i64, src: i64, params_addr: i64, n_params: i64, no
         __mind_store_i64(nodes + slot * 32 + 24, 0);
         __mind_store_i64(cursor, slot + 1);
         return slot;
+    }
+    // A String literal the nfn driver admitted (nb_strlit.mind marks +56): content span.
+    if k == ast_str_lit() {
+        if __mind_load_i64(node + 56) != 1 {
+            return 0 - 1;
+        }
+        let sslot: i64 = nb_ntab_slot(nodes, cursor);
+        __mind_store_i64(nodes + sslot * 32 + 0, sl_desc_kind());
+        __mind_store_i64(nodes + sslot * 32 + 8, ast_span_lo(node) + 1);
+        __mind_store_i64(nodes + sslot * 32 + 16, ast_span_hi(node) - 1);
+        __mind_store_i64(nodes + sslot * 32 + 24, 0);
+        __mind_store_i64(cursor, sslot + 1);
+        return sslot;
     }
     if k == ast_float_lit() {
         // Float const leaf (descriptor kind=6): store the IEEE-754 f64 bit pattern
@@ -28200,7 +28164,10 @@ pub fn emit_mlir_module(ast_addr: i64, buf: i64) -> EmitState {
 // Selftest export: lex+parse `src`, then emit the full real-MLIR module text.
 // The Python gate decodes EmitState.buf and diffs it against `--emit-mlir`.
 pub fn selftest_emit_mlir(src_addr: i64, src_len: i64) -> EmitState {
-    let tokens: Vec = lex(src_addr, src_len);
+    let tokens: Vec = sl_pad(lex(src_addr, src_len), src_len, tk_eof());
+    if sl_mlir_refuse(tokens, src_addr, tk_str(), tk_ident()) == 1 {
+        return es_new();
+    }
     let ast_root: i64 = parse(tokens, src_addr);
     emit_mlir_module(ast_root, src_addr)
 }
@@ -50627,8 +50594,11 @@ pub fn nb_build_mic3_from_tokens_r(tokens: Vec, src_addr: i64, src_len: i64, use
     // No-op for a fn with no struct lit: the 4 struct-less fixtures are unaffected
     // because their kept mains carry no literal and every pruned stdlib body is
     // dropped to a placeholder pair (strtab collects + emit lowers KEPT fns only).
-    // The combined buffer always contains __mind_alloc/__mind_store_i64 (stdlib uses
-    // both), so have_spans==1, src_use==src_addr, and the real found spans are used.
+    // The combined buffer spells __mind_store_i64 (stdlib uses it) but not the checked
+    // record allocator name (no stdlib module spells it). So a combined buffer whose user
+    // part does not spell it takes the build_src_intrinsics copy (src_use, which each pass
+    // below reads). main.mind spells it, so a self-compile keeps src_use==src_addr and the
+    // real found spans.
     let slit_acell: i64 = __mind_alloc(16);
     let slit_scell: i64 = __mind_alloc(16);
     let alloc_found: i64 = find_alloc_name_span(src_addr, src_len, 0, slit_acell);
@@ -50651,23 +50621,23 @@ pub fn nb_build_mic3_from_tokens_r(tokens: Vec, src_addr: i64, src_len: i64, use
     let ahi: i64 = if have_spans == 1 {
         __mind_load_i64(slit_acell + 8)
     } else {
-        src_len + 12
+        src_len + 20
     };
     let slo: i64 = if have_spans == 1 {
         __mind_load_i64(slit_scell + 0)
     } else {
-        src_len + 12
+        src_len + 20
     };
     let shi: i64 = if have_spans == 1 {
         __mind_load_i64(slit_scell + 8)
     } else {
-        src_len + 28
+        src_len + 36
     };
     let _sl: i64 = slit_desugar_module(src_use, src_len, items_addr, items_len, srt, alo, ahi, slo, shi, 0);
     let prefold_len: i64 = if have_spans == 1 {
         src_len
     } else {
-        src_len + 43
+        src_len + 51
     };
     let _pf: i64 = field_prefold_module(src_use, prefold_len, items_addr, items_len, 0, srt);
     let _an: i64 = slit_annotate_module(src_use, items_addr, items_len, srt, alo, ahi, slo, shi, 0);
@@ -50687,15 +50657,15 @@ pub fn nb_build_mic3_from_tokens_r(tokens: Vec, src_addr: i64, src_len: i64, use
     __mind_store_i64(ccell, 0);
     __mind_store_i64(offs + 0, 0);
     // src_use, NOT src_addr. When the module source does not itself contain the
-    // literals `__mind_alloc` / `__mind_store_i64` / `__mind_load_i64`, the two
+    // literals `__mind_alloc_checked` / `__mind_store_i64` / `__mind_load_i64`, the two
     // preprocessing passes above rewrite against build_src_intrinsics' COPY,
     // which carries those names appended past src_len, and every callee they
     // synthesise spans that tail. Reading those spans out of src_addr walks past
     // the end of the caller's buffer: measured on this commit, a two-field record
     // program emitted a 151-byte module whose CONTENT differed on every call
     // inside one process — heap residue interned as a callee name. src_use IS
-    // src_addr whenever the names are present (every gated input, main.mind
-    // included), so this is inert there and byte-identity is unmoved.
+    // src_addr whenever the names are present (main.mind included; an input that
+    // does not spell the checked name reads the copy), so byte-identity is unmoved.
     let _sb: i64 = nb_strtab_build(strbuf, offs, ccell, src_use, tconst, items_addr, items_len, kept, n_kept, 0);
     let _si: i64 = srt_intern_all_sorted(strbuf, offs, ccell, src_addr, srt, 0);
     let ncount: i64 = __mind_load_i64(ccell);
@@ -50811,23 +50781,23 @@ pub fn selftest_nb_mic3_faildiag(src_addr: i64, src_len: i64, user_lo: i64, out:
     let ahi: i64 = if have_spans == 1 {
         __mind_load_i64(slit_acell + 8)
     } else {
-        src_len + 12
+        src_len + 20
     };
     let slo: i64 = if have_spans == 1 {
         __mind_load_i64(slit_scell + 0)
     } else {
-        src_len + 12
+        src_len + 20
     };
     let shi: i64 = if have_spans == 1 {
         __mind_load_i64(slit_scell + 8)
     } else {
-        src_len + 28
+        src_len + 36
     };
     let _sl: i64 = slit_desugar_module(src_use, src_len, items_addr, items_len, srt, alo, ahi, slo, shi, 0);
     let prefold_len: i64 = if have_spans == 1 {
         src_len
     } else {
-        src_len + 43
+        src_len + 51
     };
     let _pf: i64 = field_prefold_module(src_use, prefold_len, items_addr, items_len, 0, srt);
     let _an: i64 = slit_annotate_module(src_use, items_addr, items_len, srt, alo, ahi, slo, shi, 0);

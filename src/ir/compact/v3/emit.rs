@@ -20,8 +20,14 @@ use std::io::Write;
 use crate::ir::{BinOp, IRModule, Instr, ValueId};
 use crate::types::{ConvPadding, DType, ShapeDim};
 
-use super::{MIC3_MAGIC, MIC3_VERSION, MIC3_VERSION_BASE};
+use super::{MIC3_MAGIC, MIC3_VERSION, MIC3_VERSION_BASE, MIC3_VERSION_CONST_STR};
 use crate::ir::compact::v2::{uleb128_write, zigzag_encode};
+
+#[cfg(feature = "std-surface")]
+#[path = "emit_type_ann.rs"]
+mod type_ann;
+#[cfg(feature = "std-surface")]
+use type_ann::{collect_type_ann_strings, encode_type_ann};
 
 // ─── Opcode constants ────────────────────────────────────────────────────────
 
@@ -230,107 +236,6 @@ pub(super) fn byte_to_callconv(b: u8) -> Option<crate::ast::CallConv> {
 
 // ─── TypeAnn serialization (std-surface) ─────────────────────────────────────
 
-#[cfg(feature = "std-surface")]
-pub(super) fn encode_type_ann<W: Write>(
-    w: &mut W,
-    ann: &crate::ast::TypeAnn,
-    st: &StringTable,
-) -> std::io::Result<()> {
-    use crate::ast::TypeAnn;
-    let tag: u8 = match ann {
-        TypeAnn::ScalarI32 => 0x01,
-        TypeAnn::ScalarI64 => 0x02,
-        TypeAnn::ScalarF32 => 0x03,
-        TypeAnn::ScalarF64 => 0x04,
-        TypeAnn::ScalarBool => 0x05,
-        TypeAnn::ScalarU32 => 0x06,
-        TypeAnn::Tensor { .. } => 0x07,
-        TypeAnn::DiffTensor { .. } => 0x08,
-        TypeAnn::Named(_) => 0x09,
-        TypeAnn::Slice { .. } => 0x0A,
-        TypeAnn::Array { .. } => 0x0B,
-        TypeAnn::Ref { .. } => 0x0C,
-        TypeAnn::Generic { .. } => 0x0D,
-        TypeAnn::Tuple { .. } => 0x0E,
-        TypeAnn::SparseTensor { .. } => 0x0F,
-        TypeAnn::RawPtr { .. } => 0x10,
-        TypeAnn::FnPtr { .. } => 0x11,
-    };
-    w.write_all(&[tag])?;
-    match ann {
-        TypeAnn::ScalarI32
-        | TypeAnn::ScalarI64
-        | TypeAnn::ScalarF32
-        | TypeAnn::ScalarF64
-        | TypeAnn::ScalarBool
-        | TypeAnn::ScalarU32 => {}
-        TypeAnn::Tensor { dtype, dims, .. } | TypeAnn::DiffTensor { dtype, dims } => {
-            uleb128_write(w, st.get(dtype) as u64)?;
-            uleb128_write(w, dims.len() as u64)?;
-            for d in dims {
-                uleb128_write(w, st.get(d) as u64)?;
-            }
-        }
-        TypeAnn::Named(name) => {
-            uleb128_write(w, st.get(name) as u64)?;
-        }
-        TypeAnn::Slice { mutable, element } => {
-            w.write_all(&[*mutable as u8])?;
-            encode_type_ann(w, element, st)?;
-        }
-        TypeAnn::Array { element, length } => {
-            uleb128_write(w, *length as u64)?;
-            encode_type_ann(w, element, st)?;
-        }
-        TypeAnn::Ref { mutable, target } => {
-            w.write_all(&[*mutable as u8])?;
-            encode_type_ann(w, target, st)?;
-        }
-        TypeAnn::Generic { name, args } => {
-            uleb128_write(w, st.get(name) as u64)?;
-            uleb128_write(w, args.len() as u64)?;
-            for a in args {
-                encode_type_ann(w, a, st)?;
-            }
-        }
-        TypeAnn::Tuple { elements } => {
-            uleb128_write(w, elements.len() as u64)?;
-            for e in elements {
-                encode_type_ann(w, e, st)?;
-            }
-        }
-        TypeAnn::SparseTensor {
-            layout,
-            element,
-            shape,
-        } => {
-            w.write_all(&[sparse_layout_to_byte(*layout)])?;
-            encode_type_ann(w, element, st)?;
-            uleb128_write(w, shape.len() as u64)?;
-            for dim in shape {
-                encode_shape_dim(w, dim, st)?;
-            }
-        }
-        TypeAnn::RawPtr { mutable, pointee } => {
-            w.write_all(&[*mutable as u8])?;
-            encode_type_ann(w, pointee, st)?;
-        }
-        TypeAnn::FnPtr { params, ret } => {
-            uleb128_write(w, params.len() as u64)?;
-            for p in params {
-                encode_type_ann(w, p, st)?;
-            }
-            if let Some(r) = ret {
-                w.write_all(&[1u8])?;
-                encode_type_ann(w, r, st)?;
-            } else {
-                w.write_all(&[0u8])?;
-            }
-        }
-    }
-    Ok(())
-}
-
 // ─── String table ─────────────────────────────────────────────────────────────
 
 /// String table interned in first-seen order (deterministic across runs since
@@ -538,6 +443,12 @@ fn collect_instr_strings(instr: &Instr, st: &mut StringTable) {
         Instr::Call { name, .. } => {
             st.intern(name);
         }
+        // The literal bytes are an ordinary string-table entry, interned at the
+        // instruction's position (first-seen order, deduplicated).
+        #[cfg(feature = "std-surface")]
+        Instr::ConstStr { value, .. } => {
+            st.intern(value);
+        }
         Instr::Param { name, .. } => {
             st.intern(name);
         }
@@ -666,60 +577,6 @@ fn collect_repr_c_strings(
     }
 }
 
-#[cfg(feature = "std-surface")]
-fn collect_type_ann_strings(ann: &crate::ast::TypeAnn, st: &mut StringTable) {
-    use crate::ast::TypeAnn;
-    match ann {
-        TypeAnn::Tensor { dtype, dims, .. } | TypeAnn::DiffTensor { dtype, dims } => {
-            st.intern(dtype);
-            for d in dims {
-                st.intern(d);
-            }
-        }
-        TypeAnn::Named(name) => {
-            st.intern(name);
-        }
-        TypeAnn::Generic { name, args } => {
-            st.intern(name);
-            for a in args {
-                collect_type_ann_strings(a, st);
-            }
-        }
-        TypeAnn::Slice { element, .. }
-        | TypeAnn::Array { element, .. }
-        | TypeAnn::Ref {
-            target: element, ..
-        }
-        | TypeAnn::RawPtr {
-            pointee: element, ..
-        } => {
-            collect_type_ann_strings(element, st);
-        }
-        TypeAnn::Tuple { elements } => {
-            for e in elements {
-                collect_type_ann_strings(e, st);
-            }
-        }
-        TypeAnn::SparseTensor { element, shape, .. } => {
-            collect_type_ann_strings(element, st);
-            for dim in shape {
-                if let ShapeDim::Sym(s) = dim {
-                    st.intern(s);
-                }
-            }
-        }
-        TypeAnn::FnPtr { params, ret } => {
-            for p in params {
-                collect_type_ann_strings(p, st);
-            }
-            if let Some(r) = ret {
-                collect_type_ann_strings(r, st);
-            }
-        }
-        _ => {}
-    }
-}
-
 // ─── Main emitter ─────────────────────────────────────────────────────────────
 
 pub(super) fn emit_mic3_legacy(module: &IRModule) -> Vec<u8> {
@@ -744,7 +601,11 @@ pub(super) fn emit_mic3_legacy(module: &IRModule) -> Vec<u8> {
     // to the pre-Step-D bytes and confines the extension to modules that
     // actually use it. `ver` is threaded through `emit_instr` so the per-`FnDef`
     // sub-lists and the module tail are written iff `ver >= 0x03`.
-    let ver = if module.has_scoped_value_types() {
+    // STRLIT-RODATA: a module that holds a `ConstStr` writes 0x05 (the 0x03
+    // layout plus opcode 0x2D); the predicate looks inside every body.
+    let ver = if module.has_const_str() {
+        MIC3_VERSION_CONST_STR
+    } else if module.has_scoped_value_types() {
         MIC3_VERSION
     } else {
         MIC3_VERSION_BASE
@@ -881,6 +742,12 @@ fn emit_instr<W: Write>(w: &mut W, instr: &Instr, st: &StringTable, ver: u8) {
             w.write_all(&[OP_CONST_I64]).unwrap();
             write_vid(w, *dst).unwrap();
             write_i64(w, *v).unwrap();
+        }
+        #[cfg(feature = "std-surface")]
+        Instr::ConstStr { dst, value } => {
+            w.write_all(&[super::format::OP_CONST_STR]).unwrap();
+            write_vid(w, *dst).unwrap();
+            uleb128_write(w, st.get(value) as u64).unwrap();
         }
         Instr::ConstF64(dst, v) => {
             w.write_all(&[OP_CONST_F64]).unwrap();

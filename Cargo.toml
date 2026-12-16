@@ -1,6 +1,6 @@
 [package]
 name = "mind"
-version = "0.10.5"
+version = "0.10.6"
 edition = "2024"
 rust-version = "1.85"
 authors = ["STARGA Inc."]
@@ -42,7 +42,7 @@ pyo3 = { version = "0.29", optional = true, features = ["extension-module"] }
 # ml-dsa-65 = the shipped hybrid's lattice leg + historical-artifact verify.
 # ml-dsa-87 (cat-5) = the lattice leg of the bulletproof PQC-hybrid (RFC 0016
 # max-security profile). Both parameter sets from the same vetted crate.
-fips204 = { version = "0.4.6", default-features = false, features = ["ml-dsa-65", "ml-dsa-87"], optional = true }
+fips204 = { version = "0.5.1", default-features = false, features = ["ml-dsa-65", "ml-dsa-87"], optional = true }
 # SLH-DSA (SPHINCS+, FIPS-205) — the hash-based leg of the bulletproof PQC-hybrid.
 # Same vetted-crate policy as fips204: pure-Rust integritychain impl, we do NOT
 # reimplement the hash-tree math. default-features = false drops the OS-RNG path;

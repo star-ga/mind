@@ -1,0 +1,13 @@
+import std.string;
+
+fn pick(s: String) -> i64 {
+    return match s {
+        "a" => 1,
+        "b" => 2,
+        _ => 0,
+    };
+}
+
+fn main() -> i64 {
+    return pick("b");
+}

@@ -30,7 +30,7 @@ Steps
                descriptor on it (deterministic), and 600 pooled write+exec cases
                with forking siblings (the thread-pool race). Every exec goes
                through exec_run, which retries ETXTBSY for up to 5 s.
-               `--harness-only` runs just this step (no compiler needed).
+               `--harness-only` runs just this step.
   1. fixtures  testdata/native_cf/*.mind. Header keys:
                `// expect: exit=N`, `// stdout: TEXT` (hand-derived),
                `// note: 1|2` (required PT_NOTE n_type),
@@ -91,7 +91,15 @@ Usage:
   MINDC_BIN=target/release/mindc [MINDC_SO=/tmp/oracle.so] \\
     python3 self_host_native_cf_smoke.py [--stage1 PATH] [--stage1-bounded PATH] [--seeds 11,12]
 Without --stage1 / --stage1-bounded each compiler is derived from the frozen seed
-and this tree (two whole self-compiles).
+and this tree (two whole self-compiles, in parallel).
+Sections (R-GATE-BUDGET: each call of ci.yml uses at most half of its 900 s limit): --derive-only DIR makes
+both compilers once; each call of a section flag (FLAGS below) then takes them from --stage1 and
+--stage1-bounded. No section flag runs every group. Each group is in exactly one flag, and
+scripts/gate_split_wiring.py (run by the wiring lint) proves that the calls of ci.yml run each group once, each
+with --min-asserted = the sum of ASSERTED of its groups, and that --list-cases prints exactly the rows of
+testdata/native_cf_cases.tsv (regenerate it, with its 3 comment lines, in the commit that ADDS a case).
+--derive-only DIR also writes DIR/stage1.manifest (git tree id, sha256 of the compiled source and of both ELF
+files); a section call that takes --stage1 / --stage1-bounded exits 2 when its file does not match.
 Exit: 0 ALL PASS, 1 FAIL, 2 BLOCKED (no MLIR-capable mindc / no seed).
 """
 
@@ -105,6 +113,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 _HERE = pathlib.Path(__file__).resolve().parent
 _REPO = _HERE.parents[1]
@@ -115,36 +124,29 @@ from _selfhost_sources import compiler_library  # noqa: E402
 from _cf_giant import (  # noqa: E402
     FLAT_CPU,
     REFUSE_ADDR,
-    bounded_cases,
-    capacity_cases,
-    deep_cases,
-    deep_default_cases,
-    deep_v1_cases,
-    default_capacity_cases,
-    extreme_cases,
-    flat_cases,
-    flat_matrix_cases,
-    giant_program,
-    reassign_program,
     scaling_checks,
-    straight_line_program,
 )
 
 from _cf_harness import (  # noqa: E402
     BLOB,
     CAP_CPU,
+    CORPUS,
     FIXTURES,
     MLIR_LIMIT,
     SEED,
+    SOURCES,
     STD_MODULES,
     Report,
     _etxtbsy_retries,
     capped,
+    check_manifest,
     derive_stage1,
     derive_stage1_bounded,
+    elf_ok,
     exec_run,
     header,
     image,
+    case_rows,
     mlir,
     native,
     native_bounded,
@@ -152,6 +154,7 @@ from _cf_harness import (  # noqa: E402
     run_bin,
     std_blob,
     v2_header,
+    write_manifest,
 )
 
 
@@ -315,7 +318,7 @@ def parallel_bounded(rep: Report, stage1b: pathlib.Path, td: pathlib.Path, jobs:
 
 def flat_matrix_section(rep: Report, stage1b: pathlib.Path, td: pathlib.Path, jobs: int) -> None:
     """Giant flat statement lists in every statement position."""
-    cases = [(label, prog, may_refuse, True) for label, prog, may_refuse in flat_matrix_cases()]
+    cases = [(label, prog, may_refuse, True) for label, prog, may_refuse in SOURCES["flat.matrix"]()]
     parallel_bounded(rep, stage1b, td, jobs, cases, "flat", vacuous_on_budget=True)
 
 
@@ -375,14 +378,15 @@ def bounded_section(rep: Report, stage1b: pathlib.Path, td: pathlib.Path, cases)
 
 
 def deep_extra_sections(rep: Report, stage1b, stage1, td: pathlib.Path) -> None:
-    for label, (dsrc, dexp), seeded in deep_v1_cases():
+    """stage1 None: the bounded compiler fed a v1 image; else the default-profile compiler's deep cases."""
+    for label, (dsrc, dexp), seeded in (SOURCES["deep.v1"]() if stage1 is None else ()):
         t0 = time.time()
         got = native_bounded(stage1b, dsrc.encode(), td, seeded, v2=False)
         rep.check(got[:2] == dexp, f"{label} ({len(dsrc)} B): native={got[:2]} (must refuse, rc 3)"
                                    f" [{time.time() - t0:.0f} s]")
     if stage1 is None:
         return
-    for label, (dsrc, dexp), may_refuse, seeded in deep_default_cases() + default_capacity_cases():
+    for label, (dsrc, dexp), may_refuse, seeded in SOURCES["deepdefault"]() + SOURCES["deepdefault.capacity"]():
         t0 = time.time()
         try:
             got, _ = native(stage1, dsrc.encode(), td, seeded)
@@ -394,235 +398,208 @@ def deep_extra_sections(rep: Report, stage1b, stage1, td: pathlib.Path) -> None:
                       + f" [{time.time() - t0:.0f} s]")
 
 
+def g_harness(c) -> None:
+    harness_checks(c.rep, c.jobs, c.td)
+
+
+def g_oracle(c) -> None:
+    print("[cf] oracle .so heap (free contract, malloc-checked fixtures, self-emit == stage1)")
+    oracle_section(c.rep, c.so, c.stage1, c.td)
+
+
+def g_fixtures(c) -> None:
+    print("[cf] fixtures (hand-derived expectations, census rules A1 A6 A7 A9 L1 L2 L3 O1 O2 O3)")
+    for f in SOURCES["fixtures"]():
+        c.rep.check(*check_fixture(f, c.stage1, c.mindc, c.so))
+
+
+def g_corpus(c) -> None:
+    a, rep = c.a, c.rep
+    cases = [(n, s, e, ba, c.stage1, c.mindc) for n, s, e, ba in
+             SOURCES["corpus"](a.seeds, a.count, a.shadow_seeds, a.shadow_count)]
+    print(f"[cf] corpus: {len(cases)} generated programs (seeds {a.seeds} x {a.count}, shadow profile "
+          f"seeds {a.shadow_seeds} x {a.shadow_count}), native vs MLIR vs Python")
+    st = {"three_way": 0, "native_eq_python_mlir_limit": 0, "native_eq_python_mlir_defect": 0}
+    with ThreadPoolExecutor(a.jobs) as ex:
+        for name, src, exp, ba, got, mres in ex.map(corpus_case, cases):
+            if not rep.check(got == exp, f"corpus {name}: native={got} python={exp}"):
+                if len(rep.fails) <= 3:
+                    print(src)
+                continue
+            if mres[0] == "nobuild":
+                rep.check(MLIR_LIMIT in mres[1],
+                          f"corpus {name}: native == Python; MLIR build refused: {mres[1][-90:]!r}")
+                if MLIR_LIMIT in mres[1]:
+                    st["native_eq_python_mlir_limit"] += 1
+                continue
+            if mres != exp and ba:
+                # pinned MLIR defect families (see _cf_corpus.has_branch_assign
+                # and, for the shadow profile, _cf_corpus.has_loop_shadow)
+                why = ("MLIR loses a value-if branch assignment or carries a loop-body shadow"
+                       if name.startswith("cfshadow_") else "MLIR loses a value-if branch assignment")
+                rep.check(True, f"corpus {name}: native == Python {exp}; MLIR {mres} (pinned: {why})")
+                st["native_eq_python_mlir_defect"] += 1
+                continue
+            if not rep.check(mres == exp, f"corpus {name}: native == MLIR == Python {exp}"
+                             if mres == exp else
+                             f"corpus {name}: mlir={mres} python={exp} (native agrees with python)"):
+                if len(rep.fails) <= 3:
+                    print(src)
+                continue
+            st["three_way"] += 1
+    print(f"  corpus: {st['three_way']} three-way equal (native == MLIR == Python), "
+          f"{st['native_eq_python_mlir_limit']} native == Python where MLIR refuses "
+          f"'{MLIR_LIMIT}', {st['native_eq_python_mlir_defect']} native == Python where MLIR "
+          f"hits a pinned defect (value-if branch assignment / loop-body shadow), "
+          f"{len(cases) - sum(st.values())} divergent")
+
+
+def g_capdefault(c) -> None:
+    rep, stage1, td = c.rep, c.stage1, c.td
+    print("[cf] capacity (census X1: giant function)")
+    for label, (psrc, pexp) in SOURCES["capdefault.programs"]():
+        got, _ = native(stage1, psrc.encode(), td)
+        rep.check(got == pexp, f"{label}, {len(psrc)} B: native={got} Python={pexp}")
+    for ok, msg in scaling_checks(image, stage1):
+        rep.check(ok, msg)
+    for label, (xsrc, xexp), may_refuse, seeded in SOURCES["capdefault"]():
+        got, _ = native(stage1, xsrc.encode(), td, seeded)
+        if xexp[0] == "refused":
+            ok = got[:2] == xexp  # an expected clean refusal: rc 3, no ELF
+        else:
+            ok = got == xexp or (may_refuse and got[:2] == ("refused", 3) and "(lane." not in got[2])
+        rep.check(ok, f"default-profile {label} ({len(xsrc)} B): native={got[:3]} Python={xexp}"
+                      + (" (a clean rc-3 refusal is accepted)" if may_refuse else ""))
+
+
+def g_bounded(c) -> None:
+    print("[cf] capacity, bounded production profile (768 MiB arena / 384 MiB stack, RLIMIT_AS 2 GiB)")
+    bounded_section(c.rep, c.stage1b, c.td, SOURCES["bounded"]())
+
+
+def g_flat(c) -> None:
+    print(f"[cf] giant flat statement lists, bounded profile: stage1 (bounded) = {c.stage1b}")
+    bounded_section(c.rep, c.stage1b, c.td, SOURCES["flat"]())
+    flat_matrix_section(c.rep, c.stage1b, c.td, c.jobs)
+
+
+def g_deep(c) -> None:
+    print(f"[cf] deep trees, bounded profile: stage1 (bounded) = {c.stage1b}")
+    bounded_section(c.rep, c.stage1b, c.td, SOURCES["deep"]())
+    deep_extra_sections(c.rep, c.stage1b, None, c.td)
+
+
+def g_deepdefault(c) -> None:
+    deep_extra_sections(c.rep, c.stage1b, c.stage1, c.td)
+
+
+def g_capacity(c) -> None:
+    print(f"[cf] whole-program capacity, bounded profile: stage1 (bounded) = {c.stage1b}")
+    parallel_bounded(c.rep, c.stage1b, c.td, c.jobs, SOURCES["capacity"](), "capacity", cpu=CAP_CPU)
+
+
+def g_refusal(c) -> None:
+    print("[cf] clean refusal")
+    got, _ = native(c.stage1, REFUSE_ADDR.encode(), c.td)
+    c.rep.check(got[0] == "refused" and got[1] == 3,
+                f"address-taking HOME function: clean rc-3 refusal, no ELF (got {got[:2]})")
+
+
+# Every group of the full run, in run order, and the groups each section flag runs. No section flag runs
+# every group. scripts/gate_runner_wiring_lint.py reads these two literals and requires the calls of
+# ci.yml to run each group exactly once. A section call that needs a compiler takes it from --stage1 /
+# --stage1-bounded (made once by --derive-only DIR) or derives it from the frozen seed itself.
+GROUPS = ("harness", "oracle", "fixtures", "corpus", "capdefault", "bounded", "flat", "deep", "deepdefault",
+          "capacity", "refusal")
+FLAGS = {"harness-only": ("harness",), "oracle-only": ("oracle",), "fixtures-only": ("fixtures",),
+         "corpus-only": ("corpus",), "default-only": ("capdefault", "refusal"), "bounded-only": ("bounded",),
+         "flat-only": ("flat",), "deep-only": ("deep", "deepdefault"), "capacity-only": ("capacity",)}
+RUN = {"harness": g_harness, "oracle": g_oracle, "fixtures": g_fixtures, "corpus": g_corpus, "capdefault": g_capdefault,
+       "bounded": g_bounded, "flat": g_flat, "deep": g_deep, "deepdefault": g_deepdefault, "capacity": g_capacity,
+       "refusal": g_refusal}
+ASSERTED = {"derive": 2, "harness": 13, "oracle": 4, "fixtures": 24, "corpus": 800, "capdefault": 11, "bounded": 6,
+            "flat": 31, "deep": 26, "deepdefault": 25, "capacity": 33, "refusal": 1}  # verdicts of each group, measured
+NEED_S1 = {"oracle", "fixtures", "corpus", "capdefault", "deepdefault", "refusal"}
+NEED_SB = {"bounded", "flat", "deep", "deepdefault", "capacity"}
+
+
+def pick(given, fut):
+    """The compiler a section runs: the given file, else the one derived in the background."""
+    return pathlib.Path(given).resolve() if given else (fut.result() if fut else None)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--stage1", default=os.environ.get("CF_STAGE1"))
     ap.add_argument("--stage1-bounded", default=os.environ.get("CF_STAGE1_BOUNDED"))
-    ap.add_argument("--seeds", default="11,12")
-    ap.add_argument("--count", type=int, default=160)
-    ap.add_argument("--shadow-seeds", default="13")
-    ap.add_argument("--shadow-count", type=int, default=80)
+    ap.add_argument("--seeds", default=CORPUS[0])
+    ap.add_argument("--count", type=int, default=CORPUS[1])
+    ap.add_argument("--shadow-seeds", default=CORPUS[2])
+    ap.add_argument("--shadow-count", type=int, default=CORPUS[3])
     ap.add_argument("--jobs", type=int, default=4)
-    ap.add_argument("--capacity-only", action="store_true",
-                    help="run only the whole-program capacity cases (many functions, giant tokens, "
-                         "wide expressions) in the bounded profile")
-    ap.add_argument("--oracle-only", action="store_true",
-                    help="run only the oracle .so heap checks (needs MINDC_SO)")
-    ap.add_argument("--so-child", nargs=3, metavar=("MODE", "SO", "OUT"),
-                    help=argparse.SUPPRESS)
-    ap.add_argument("--harness-only", action="store_true",
-                    help="run only the harness self-checks (no compiler needed)")
-    ap.add_argument("--flat-only", action="store_true",
-                    help="run only the giant flat statement-list cases in the bounded profile")
-    ap.add_argument("--deep-only", action="store_true",
-                    help="run only the deep-tree cases (bounded, bounded fed a v1 image, and with "
-                         "--stage1 the default profile)")
+    ap.add_argument("--so-child", nargs=3, metavar=("MODE", "SO", "OUT"), help=argparse.SUPPRESS)
+    ap.add_argument("--derive-only", metavar="DIR", help="derive both compilers from the frozen seed into DIR "
+                    "(stage1.elf, stage1_bounded.elf, stage1.manifest) and stop")
+    ap.add_argument("--list-cases", action="store_true", help="print <source>TAB<case> of every generated case and stop")
+    for flag, groups in FLAGS.items():
+        ap.add_argument("--" + flag, dest="sections", action="append_const", const=flag, help="run only: " + ", ".join(groups))
     a = ap.parse_args()
     if a.so_child:
         return so_child(*a.so_child)
-    if a.capacity_only or a.oracle_only:
-        rep = Report()
-        with tempfile.TemporaryDirectory() as tdn:
-            td = pathlib.Path(tdn)
-            if not SEED.exists() and not (a.stage1_bounded and a.stage1):
-                print(f"BLOCKED: frozen seed {SEED} missing")
-                return 2
-            if a.oracle_only:
-                if not os.environ.get("MINDC_SO"):
-                    print("BLOCKED: --oracle-only needs MINDC_SO (the oracle .so)")
-                    return 2
-                from _selfhost_so import resolve_so
-                stage1 = pathlib.Path(a.stage1).resolve() if a.stage1 else derive_stage1(td)
-                print(f"[cf] oracle .so heap: stage1 = {stage1}")
-                oracle_section(rep, resolve_so(), stage1, td)
-            if a.capacity_only:
-                stage1b = (pathlib.Path(a.stage1_bounded).resolve() if a.stage1_bounded
-                           else derive_stage1_bounded(td))
-                print(f"[cf] whole-program capacity, bounded profile: stage1 (bounded) = {stage1b}")
-                parallel_bounded(rep, stage1b, td, a.jobs, capacity_cases(), "capacity", cpu=CAP_CPU)
-        print(f"\nSDLC-GATE self_host_native_cf ran={rep.passed + len(rep.fails)} fail={len(rep.fails)}")
-        print("FAIL" if rep.fails else "ALL PASS  (oracle .so heap / whole-program capacity)")
-        return 1 if rep.fails else 0
-    if a.deep_only:
-        rep = Report()
-        with tempfile.TemporaryDirectory() as tdn:
-            td = pathlib.Path(tdn)
-            if a.stage1_bounded:
-                stage1b = pathlib.Path(a.stage1_bounded).resolve()
-            elif SEED.exists():
-                stage1b = derive_stage1_bounded(td)
-            else:
-                print(f"BLOCKED: frozen seed {SEED} missing")
-                return 2
-            stage1 = pathlib.Path(a.stage1).resolve() if a.stage1 else None
-            print(f"[cf] deep trees: stage1 (bounded) = {stage1b}, stage1 (default) = {stage1}")
-            bounded_section(rep, stage1b, td, deep_cases())
-            deep_extra_sections(rep, stage1b, stage1, td)
-        print(f"\nSDLC-GATE self_host_native_cf ran={rep.passed + len(rep.fails)} fail={len(rep.fails)}")
-        print("FAIL" if rep.fails else "ALL PASS  (deep trees: success or a clean rc-3 refusal, never a signal)")
-        return 1 if rep.fails else 0
-    if a.flat_only:
-        rep = Report()
-        with tempfile.TemporaryDirectory() as tdn:
-            td = pathlib.Path(tdn)
-            if a.stage1_bounded:
-                stage1b = pathlib.Path(a.stage1_bounded).resolve()
-            elif SEED.exists():
-                stage1b = derive_stage1_bounded(td)
-            else:
-                print(f"BLOCKED: frozen seed {SEED} missing")
-                return 2
-            print(f"[cf] giant flat statement lists, bounded profile: stage1 (bounded) = {stage1b}")
-            bounded_section(rep, stage1b, td, flat_cases())
-            flat_matrix_section(rep, stage1b, td, a.jobs)
-        print(f"\nSDLC-GATE self_host_native_cf ran={rep.passed + len(rep.fails)} fail={len(rep.fails)}")
-        print("FAIL" if rep.fails else "ALL PASS  (giant flat statement lists, bounded profile)")
-        return 1 if rep.fails else 0
-    if a.harness_only:
-        rep = Report()
-        with tempfile.TemporaryDirectory() as tdn:
-            harness_checks(rep, a.jobs, pathlib.Path(tdn))
-        print(f"\nSDLC-GATE self_host_native_cf ran={rep.passed + len(rep.fails)} fail={len(rep.fails)}")
-        print("FAIL" if rep.fails else "ALL PASS  (harness self-checks)")
-        return 1 if rep.fails else 0
+    if a.list_cases:
+        print("\n".join(case_rows()))
+        return 0
+    if a.derive_only and a.sections:
+        ap.error("--derive-only runs no group: it cannot be combined with a section flag")
+    want = {g for flag in a.sections or () for g in FLAGS[flag]}
+    groups = [g for g in GROUPS if g in want or not want]
     mindc = os.environ.get("MINDC_BIN") or str(_REPO / "target" / "release" / "mindc")
-    if not pathlib.Path(mindc).exists():
+    need1 = a.derive_only or (not NEED_S1.isdisjoint(groups) and not a.stage1)
+    needb = a.derive_only or (not NEED_SB.isdisjoint(groups) and not a.stage1_bounded)
+    if not SEED.exists() and (need1 or needb):
+        print(f"BLOCKED: frozen seed {SEED} missing")
+        return 2
+    if not pathlib.Path(mindc).exists():  # every call needs it: a section that passed without one is a vacuous pass
         print(f"BLOCKED: MINDC_BIN (an MLIR-capable mindc) not found at {mindc}")
         return 2
-    so = so_path = None
-    if os.environ.get("MINDC_SO"):
+    if "oracle-only" in (a.sections or ()) and not os.environ.get("MINDC_SO"):
+        print("BLOCKED: --oracle-only needs MINDC_SO (the oracle .so)")
+        return 2
+    for given, used in ((a.stage1, NEED_S1), (a.stage1_bounded, NEED_SB)):  # a given compiler is the one --derive-only made
+        why = check_manifest(pathlib.Path(given).resolve()) if given and not a.derive_only and not used.isdisjoint(groups) else None
+        if why:
+            print(f"BLOCKED: {why}")
+            return 2
+    so = None
+    if os.environ.get("MINDC_SO") and {"oracle", "fixtures"} & set(groups):  # only these two groups read the oracle .so
         # Strict freshness (an oracle older than the sources is refused). The
         # twin leg is optional: without MINDC_SO it is skipped, never rebuilt.
         from _selfhost_so import resolve_so
-        so_path = resolve_so()
-        so = so_path
+        so = resolve_so()
     rep = Report()
-    with tempfile.TemporaryDirectory() as tdn, ThreadPoolExecutor(1) as bex:
-        td = pathlib.Path(tdn)
-        harness_checks(rep, a.jobs, td)
-        # The bounded compiler is a second whole self-compile: start it now so it
-        # overlaps the default derivation, the fixtures and the corpus (wall time
-        # ~ one derivation, inside run_gate's budget).
-        if not a.stage1_bounded and not SEED.exists():
-            print(f"BLOCKED: frozen seed {SEED} missing")
-            return 2
-        bfut = None if a.stage1_bounded else bex.submit(derive_stage1_bounded, td)
-        if a.stage1:
-            stage1 = pathlib.Path(a.stage1).resolve()
-            print(f"[cf] stage1 = {stage1} (given)")
-        else:
-            if not SEED.exists():
-                print(f"BLOCKED: frozen seed {SEED} missing")
-                return 2
-            stage1 = derive_stage1(td)
-            print(f"[cf] stage1 = frozen seed -> this tree's main.mind ({stage1.stat().st_size} B)")
-
-        print("[cf] oracle .so heap (free contract, malloc-checked fixtures, self-emit == stage1)")
-        oracle_section(rep, so_path, stage1, td)
-
-        print("[cf] fixtures (hand-derived expectations, census rules A1 A6 A7 A9 L1 L2 L3 O1 O2 O3)")
-        for f in sorted(FIXTURES.glob("*.mind")):
-            cond, msg = check_fixture(f, stage1, mindc, so)
-            rep.check(cond, msg)
-
-        seeds = [int(x) for x in a.seeds.split(",") if x]
-        cases = []
-        for sd in seeds:
-            cases += [(n, s, e, ba, stage1, mindc) for n, s, e, ba in C.corpus(sd, a.count)]
-        shadow_seeds = [int(x) for x in a.shadow_seeds.split(",") if x]
-        for sd in shadow_seeds:
-            cases += [(n, s, e, ba, stage1, mindc) for n, s, e, ba in C.corpus(sd, a.shadow_count, "shadow")]
-        print(f"[cf] corpus: {len(cases)} generated programs (seeds {seeds} x {a.count}, shadow profile "
-              f"seeds {shadow_seeds} x {a.shadow_count}), native vs MLIR vs Python")
-        st = {"three_way": 0, "native_eq_python_mlir_limit": 0, "native_eq_python_mlir_defect": 0}
-        with ThreadPoolExecutor(a.jobs) as ex:
-            for name, src, exp, ba, got, mres in ex.map(corpus_case, cases):
-                if not rep.check(got == exp, f"corpus {name}: native={got} python={exp}"):
-                    if len(rep.fails) <= 3:
-                        print(src)
-                    continue
-                if mres[0] == "nobuild":
-                    rep.check(MLIR_LIMIT in mres[1],
-                              f"corpus {name}: native == Python; MLIR build refused: {mres[1][-90:]!r}")
-                    if MLIR_LIMIT in mres[1]:
-                        st["native_eq_python_mlir_limit"] += 1
-                    continue
-                if mres != exp and ba:
-                    # pinned MLIR defect families (see _cf_corpus.has_branch_assign
-                    # and, for the shadow profile, _cf_corpus.has_loop_shadow)
-                    why = ("MLIR loses a value-if branch assignment or carries a loop-body shadow"
-                           if name.startswith("cfshadow_") else "MLIR loses a value-if branch assignment")
-                    rep.check(True, f"corpus {name}: native == Python {exp}; MLIR {mres} (pinned: {why})")
-                    st["native_eq_python_mlir_defect"] += 1
-                    continue
-                if not rep.check(mres == exp, f"corpus {name}: native == MLIR == Python {exp}"
-                                 if mres == exp else
-                                 f"corpus {name}: mlir={mres} python={exp} (native agrees with python)"):
-                    if len(rep.fails) <= 3:
-                        print(src)
-                    continue
-                st["three_way"] += 1
-        print(f"  corpus: {st['three_way']} three-way equal (native == MLIR == Python), "
-              f"{st['native_eq_python_mlir_limit']} native == Python where MLIR refuses "
-              f"'{MLIR_LIMIT}', {st['native_eq_python_mlir_defect']} native == Python where MLIR "
-              f"hits a pinned defect (value-if branch assignment / loop-body shadow), "
-              f"{len(cases) - sum(st.values())} divergent")
-
-        print("[cf] capacity (census X1: giant function)")
-        gsrc, gexp = giant_program(2500)
-        got, _ = native(stage1, gsrc.encode(), td)
-        rep.check(got == gexp, f"giant fn (2500-arm else-if chain in a loop, {len(gsrc)} B): "
-                               f"native={got} Python={gexp}")
-        for ok, msg in scaling_checks(image, stage1):
-            rep.check(ok, msg)
-
-        for blocks in (200, 700):
-            ssrc, sexp = straight_line_program(blocks)
-            got, _ = native(stage1, ssrc.encode(), td)
-            rep.check(got == sexp, f"giant straight-line fn ({blocks} x let/if-return/store = "
-                                   f"{4 * blocks} statements): native={got} Python={sexp}")
-
-        for n, shape in ((520, "straight"), (300, "pairs"), (600, "loop")):
-            rsrc, rexp = reassign_program(n, shape)
-            got, _ = native(stage1, rsrc.encode(), td)
-            rep.check(got == rexp, f"let-env capacity ({n} {shape} reassignments, past the SSA "
-                                   f"path's 512-entry let-env): native={got} Python={rexp}")
-
-        for label, (xsrc, xexp), may_refuse, seeded in extreme_cases():
-            got, _ = native(stage1, xsrc.encode(), td, seeded)
-            if xexp[0] == "refused":
-                ok = got[:2] == xexp  # an expected clean refusal: rc 3, no ELF
-            else:
-                ok = got == xexp or (may_refuse and got[:2] == ("refused", 3) and "(lane." not in got[2])
-            rep.check(ok, f"default-profile {label} ({len(xsrc)} B): native={got[:3]} Python={xexp}"
-                          + (" (a clean rc-3 refusal is accepted)" if may_refuse else ""))
-
-        print("[cf] capacity, bounded production profile (768 MiB arena / 384 MiB stack, "
-              "RLIMIT_AS 2 GiB)")
-        if a.stage1_bounded:
-            stage1b = pathlib.Path(a.stage1_bounded).resolve()
-            print(f"  stage1 (bounded) = {stage1b} (given)")
-        else:
-            stage1b = bfut.result()
-            print(f"  stage1 (bounded) = frozen seed + v2 header -> this tree ({stage1b.stat().st_size} B)")
-        bounded_section(rep, stage1b, td, bounded_cases())
-        flat_matrix_section(rep, stage1b, td, a.jobs)
-        parallel_bounded(rep, stage1b, td, a.jobs, capacity_cases(), "capacity", cpu=CAP_CPU)
-        deep_extra_sections(rep, stage1b, stage1, td)
-
-        print("[cf] clean refusal")
-        got, _ = native(stage1, REFUSE_ADDR.encode(), td)
-        rep.check(got[0] == "refused" and got[1] == 3,
-                  f"address-taking HOME function: clean rc-3 refusal, no ELF (got {got[:2]})")
-
+    with tempfile.TemporaryDirectory() as tdn, ThreadPoolExecutor(2) as ex:
+        td = pathlib.Path(a.derive_only or tdn)
+        td.mkdir(parents=True, exist_ok=True)
+        f1 = ex.submit(derive_stage1, td) if need1 else None
+        fb = ex.submit(derive_stage1_bounded, td) if needb else None
+        if a.derive_only:
+            made = (f1.result(), fb.result())  # both futures first: the manifest binds the files that they wrote
+            write_manifest(td)
+            for f in made:
+                rep.check(elf_ok(f) and check_manifest(f) is None, f"derived {f} ({f.stat().st_size} B): ELF, bound in {td}/stage1.manifest")
+            return 1 if rep.fails else 0
+        c = SimpleNamespace(a=a, rep=rep, td=td, jobs=a.jobs, mindc=mindc, so=so,
+                            stage1=pick(a.stage1, f1), stage1b=pick(a.stage1_bounded, fb))
+        for g in groups:
+            RUN[g](c)
     print(f"\n  ETXTBSY retries absorbed over the whole run: {_etxtbsy_retries[0]}")
     print(f"SDLC-GATE self_host_native_cf ran={rep.passed + len(rep.fails)} fail={len(rep.fails)}")
     if rep.fails:
         print(f"FAIL ({len(rep.fails)}): " + "; ".join(rep.fails[:6]))
         return 1
-    print("ALL PASS  (stage1 general control flow: fixtures == hand-derived == MLIR, "
-          "corpus native == MLIR == Python, giant fn compiles in the default and the "
-          "bounded profile, clean refusal)")
+    print("ALL PASS  (" + (", ".join(groups) if want else "stage1 general control flow: fixtures == hand-derived "
+          "== MLIR, corpus native == MLIR == Python, giant fn compiles in the default and the bounded profile, "
+          "clean refusal") + ")")
     return 0
 
 

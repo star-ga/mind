@@ -58,7 +58,7 @@ fn installed(tool: &str) -> Vec<(u32, PathBuf)> {
 }
 
 const SWITCH: &str = "put it first on PATH, or set MLIR_OPT, MLIR_TRANSLATE and CLANG";
-
+const NO_BACKEND: &str = "built without the `mlir-build` feature: no native backend";
 /// What to do about `tool` missing from `PATH`.
 pub fn missing_tool_hint(tool: &str) -> String {
     match installed(tool).into_iter().next() {
@@ -251,28 +251,29 @@ pub fn describe_toolchain(tools: &[(&str, &str)]) -> String {
 }
 
 /// The refusal for a CPU executable one of whose modules fell back to the
-/// runtime-JIT object, naming the missing tool when that was the `cause`.
+/// runtime-JIT object, naming the missing tool or feature when that was the `cause`.
 pub fn fallback_link_refusal(cause: FallbackReason) -> String {
     let message = "public CPU executable requires every source module to compile natively; \
                    refusing to link a runtime-JIT fallback object";
-    match missing_tool(cause) {
-        Some(tool) => format!("{message} ({})", missing_tool_hint(tool)),
-        None => message.to_string(),
-    }
+    with_cause(message, cause)
 }
 
-/// The tool a [`FallbackReason::NativeToolchainAbsent`] fallback is missing.
-fn missing_tool(cause: FallbackReason) -> Option<&'static str> {
+/// `message` with the cause sentence in parentheses: the tool a
+/// [`FallbackReason::NativeToolchainAbsent`] fallback is missing, or the missing
+/// feature of [`FallbackReason::NoNativeBackend`]. The one source of that sentence.
+pub fn with_cause(message: &str, cause: FallbackReason) -> String {
     #[cfg(feature = "mlir-build")]
     if cause == FallbackReason::NativeToolchainAbsent {
         if let Err(crate::eval::mlir_build::BuildError::ToolMissing(tool)) =
             crate::eval::mlir_build::resolve_tools()
         {
-            return Some(tool);
+            return format!("{message} ({})", missing_tool_hint(tool));
         }
     }
-    let _ = cause;
-    None
+    match cause {
+        FallbackReason::NoNativeBackend => format!("{message} ({NO_BACKEND})"),
+        _ => message.to_string(),
+    }
 }
 
 #[cfg(test)]

@@ -22,6 +22,10 @@ use crate::ir::Instr;
 use crate::ir::ValueId;
 use crate::types::ShapeDim;
 
+#[path = "ir_interp_tensor.rs"]
+mod tensor_ops;
+use tensor_ops::{tensor_scalar, tensor_tensor};
+
 pub fn eval_ir(ir: &IRModule) -> Value {
     let mut vals: HashMap<ValueId, Value> = HashMap::new();
     let mut last = Value::Int(0);
@@ -255,7 +259,12 @@ pub fn eval_ir(ir: &IRModule) -> Value {
             | Instr::VecReduceAdd { .. }
             | Instr::VecReduceAddI64 { .. }
             | Instr::Region { .. }
-            | Instr::ExternFnDecl { .. } => {}
+            | Instr::ExternFnDecl { .. }
+            // STRLIT-RODATA: the preview keeps no memory model (calls and stores are
+            // not run either), so a literal handle is not evaluated here.
+            // KL-INTERP-LITWRITE (docs/ir-stability.md): a store into a literal is not
+            // modelled; pinned by `kl_interp_litwrite_store_into_literal_is_not_modelled`.
+            | Instr::ConstStr { .. } => {}
         }
     }
 
@@ -301,147 +310,54 @@ fn eval_binop(op: BinOp, left: Value, right: Value) -> Value {
     }
 }
 
-fn tensor_scalar(op: BinOp, tensor: TensorVal, scalar: f64, tensor_left: bool) -> Value {
-    let dtype = tensor.dtype;
-    let shape = tensor.shape;
-    let fill = tensor.fill.map(|f| match op {
-        BinOp::Add => f + scalar,
-        BinOp::Sub => {
-            if tensor_left {
-                f - scalar
-            } else {
-                scalar - f
-            }
-        }
-        BinOp::Mul => f * scalar,
-        BinOp::Div => {
-            if tensor_left {
-                f / scalar
-            } else {
-                scalar / f
-            }
-        }
-        BinOp::Mod => {
-            if tensor_left {
-                f % scalar
-            } else {
-                scalar % f
-            }
-        }
-        BinOp::Lt => {
-            if (tensor_left && f < scalar) || (!tensor_left && scalar < f) {
-                1.0
-            } else {
-                0.0
-            }
-        }
-        BinOp::Le => {
-            if (tensor_left && f <= scalar) || (!tensor_left && scalar <= f) {
-                1.0
-            } else {
-                0.0
-            }
-        }
-        BinOp::Gt => {
-            if (tensor_left && f > scalar) || (!tensor_left && scalar > f) {
-                1.0
-            } else {
-                0.0
-            }
-        }
-        BinOp::Ge => {
-            if (tensor_left && f >= scalar) || (!tensor_left && scalar >= f) {
-                1.0
-            } else {
-                0.0
-            }
-        }
-        BinOp::Eq => {
-            if f == scalar {
-                1.0
-            } else {
-                0.0
-            }
-        }
-        BinOp::Ne => {
-            if f != scalar {
-                1.0
-            } else {
-                0.0
-            }
-        }
-        // Bitwise ops on tensors: fall through to 0.0 (not meaningful for
-        // floating-point data; gated so default build is byte-identical).
-        #[cfg(feature = "std-surface")]
-        BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr => 0.0,
-    });
-    Value::Tensor(TensorVal::new(dtype, shape, fill))
-}
-
-fn tensor_tensor(op: BinOp, a: TensorVal, b: TensorVal) -> Value {
-    let dtype = a.dtype;
-    let shape = a.shape;
-    let fill = match (a.fill, b.fill) {
-        (Some(x), Some(y)) => Some(match op {
-            BinOp::Add => x + y,
-            BinOp::Sub => x - y,
-            BinOp::Mul => x * y,
-            BinOp::Div => x / y,
-            BinOp::Mod => x % y,
-            BinOp::Lt => {
-                if x < y {
-                    1.0
-                } else {
-                    0.0
-                }
-            }
-            BinOp::Le => {
-                if x <= y {
-                    1.0
-                } else {
-                    0.0
-                }
-            }
-            BinOp::Gt => {
-                if x > y {
-                    1.0
-                } else {
-                    0.0
-                }
-            }
-            BinOp::Ge => {
-                if x >= y {
-                    1.0
-                } else {
-                    0.0
-                }
-            }
-            BinOp::Eq => {
-                if x == y {
-                    1.0
-                } else {
-                    0.0
-                }
-            }
-            BinOp::Ne => {
-                if x != y {
-                    1.0
-                } else {
-                    0.0
-                }
-            }
-            // Bitwise ops not meaningful on floating-point tensors.
-            #[cfg(feature = "std-surface")]
-            BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr => 0.0,
-        }),
-        _ => None,
-    };
-    Value::Tensor(TensorVal::new(dtype, shape, fill))
-}
-
 fn broadcast_matmul_shape(a: &[ShapeDim], b: &[ShapeDim]) -> Vec<ShapeDim> {
     let mut out = Vec::new();
     out.extend_from_slice(a);
     out.extend_from_slice(b);
     out
+}
+
+#[cfg(all(test, feature = "std-surface"))]
+mod tests {
+    use super::*;
+
+    /// Pins the named limit KL-INTERP-LITWRITE (docs/ir-stability.md): this
+    /// preview keeps no memory model, so a store into a String literal is NOT
+    /// modelled (it is neither refused nor applied). The result of a module that
+    /// "writes" into a literal equals the result of the same module without the
+    /// literal and the store. When the interpreter gains a memory model, this test
+    /// must turn into a refusal test (`lit_write_refused_interp`).
+    #[test]
+    fn kl_interp_litwrite_store_into_literal_is_not_modelled() {
+        let mut plain = IRModule::new();
+        plain.instrs.push(Instr::ConstI64(ValueId(0), 40));
+        plain.instrs.push(Instr::ConstI64(ValueId(1), 2));
+        plain.instrs.push(Instr::BinOp {
+            dst: ValueId(2),
+            op: BinOp::Add,
+            lhs: ValueId(0),
+            rhs: ValueId(1),
+        });
+        let mut with_lit = IRModule::new();
+        with_lit.instrs.push(Instr::ConstStr {
+            dst: ValueId(10),
+            value: "lit".to_string(),
+        });
+        with_lit.instrs.push(Instr::ConstI64(ValueId(11), 65));
+        with_lit.instrs.push(Instr::Call {
+            dst: ValueId(12),
+            name: "__mind_store_i8".to_string(),
+            args: vec![ValueId(10), ValueId(11)],
+            resolved_callee: None,
+        });
+        with_lit.instrs.extend(plain.instrs.iter().cloned());
+        assert!(with_lit.instrs.len() == plain.instrs.len() + 3);
+        match (eval_ir(&plain), eval_ir(&with_lit)) {
+            (Value::Int(a), Value::Int(b)) => {
+                assert_eq!(a, 42, "control: the plain module evaluates to 42");
+                assert_eq!(a, b, "a store into a literal must not change the result");
+            }
+            other => panic!("expected two Int results, got {other:?}"),
+        }
+    }
 }

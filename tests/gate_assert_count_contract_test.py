@@ -349,9 +349,9 @@ def case_loop_gate_is_wired_with_both_legs_required() -> None:
 
 
 def case_gate_floor_is_the_stated_verdict_count() -> None:
-    """The floor cases live in tests/_gate_floor_cases.py; each takes this `check`."""
-    _gate_floor_cases.case_flip_gate_floor_counts_every_leg(check)
-    _gate_floor_cases.case_declared_verdict_count_is_the_call_site_floor(check)
+    """The floor cases (and the timeout-output case of the runner) live in tests/_gate_floor_cases.py; each takes this `check`."""
+    for fn in _gate_floor_cases.CASES:
+        fn(check)
 
 
 def case_sweep_handle_is_a_whole_name() -> None:

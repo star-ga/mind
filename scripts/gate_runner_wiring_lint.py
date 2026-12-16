@@ -104,6 +104,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import gate_split_wiring as split  # the split-gate rules of R-GATE-BUDGET (a part of this lint)
+
 sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -132,8 +134,7 @@ DEFERRAL_MARKER = "deferred:"
 
 
 class Invocation:
-    def __init__(self, workflow: str, line: int, path: str, segment: str,
-                 offset: int) -> None:
+    def __init__(self, workflow: str, line: int, path: str, segment: str, offset: int) -> None:
         self.workflow = workflow
         self.line = line
         self.path = path
@@ -331,11 +332,11 @@ def lint_main(argv: list[str]) -> int:
 
     workflows = sorted(wf_dir.glob("*.yml"))
     if not workflows:
-        print(f"FAIL: no workflows under {wf_dir} — the scan found nothing "
-              "to check, which is a broken lint, not a clean tree.")
+        print(f"FAIL: no workflows under {wf_dir} — the scan found nothing to check, which is a broken lint, not a clean tree.")
         return 1
 
-    failures: list[str] = []
+    failures: list[str] = split.problems(workflows, argv, lambda wf: [(n, s) for n, c in join_continuations(
+        run_block_lines(wf.read_text(encoding="utf-8"))) for s in split_segments(strip_shell_comment(c))])
     checked = 0
     routed = 0
     declared = 0
@@ -482,11 +483,8 @@ def _check(name: str, got: object, want: object) -> None:
 
 def _run_lint(workflow_dir: Path) -> tuple[int, str]:
     """Drive THIS file as a subprocess, so the case exercises the real CLI."""
-    proc = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()),
-         "--workflow-dir", str(workflow_dir)],
-        capture_output=True, text=True,
-    )
+    proc = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--workflow-dir", str(workflow_dir)],
+                          capture_output=True, text=True)
     return proc.returncode, proc.stdout + proc.stderr
 
 
@@ -680,6 +678,7 @@ def self_test() -> int:
         key=lambda f: f.__name__,
     ):
         fn()
+    _FAILURES.extend(split.self_test())
     if _FAILURES:
         print(f"\n{len(_FAILURES)} FAILED: {', '.join(_FAILURES)}")
         return 1

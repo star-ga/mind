@@ -53,7 +53,7 @@ fn the_sweep_needs_both_signing_features() {
     feature = "evidence-slhdsa"
 ))]
 mod sweep {
-    use super::mic3_map::{Entry, emit, parse_map, scratch, verify, with_map};
+    use super::mic3_map::{Entry, emit, parse_map, scratch, toolchain_accepts, verify, with_map};
     use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -88,21 +88,18 @@ mod sweep {
         ("f7", &["substrate", "toolchain", "app"]),
     ];
 
-    /// Pinned verdict table of the per-pull-request set: (form, class, accepted).
+    /// Pinned verdict table of the per-pull-request set: (form, class, accepted). The
+    /// `toolchain` rows are not pinned: they follow the commit id, so `gate` derives them.
     /// Measured on the head of this change (2026-11-27); signed forms: 0 accepted.
     const EXPECTED_PR: &[(&str, &str, usize)] = &[
         ("f1", "plain", 146),
         ("f2", "substrate", 18),
-        ("f2", "toolchain", 36),
         ("f5", "parent", 384),
         ("f5", "substrate", 18),
-        ("f5", "toolchain", 36),
         ("f6", "receipt", 1),
         ("f6", "substrate", 6),
-        ("f6", "toolchain", 12),
         ("f7", "app", 176),
         ("f7", "substrate", 18),
-        ("f7", "toolchain", 36),
     ];
 
     /// Pinned verdict table of the release set (`byte_sweep_full`).
@@ -110,16 +107,12 @@ mod sweep {
     const EXPECTED_FULL: &[(&str, &str, usize)] = &[
         ("f1", "plain", 276),
         ("f2", "substrate", 36),
-        ("f2", "toolchain", 72),
         ("f5", "parent", 768),
         ("f5", "substrate", 36),
-        ("f5", "toolchain", 72),
         ("f6", "receipt", 1),
         ("f6", "substrate", 6),
-        ("f6", "toolchain", 12),
         ("f7", "app", 352),
         ("f7", "substrate", 36),
-        ("f7", "toolchain", 72),
     ];
 
     struct Scope {

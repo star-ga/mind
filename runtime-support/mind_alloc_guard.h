@@ -53,6 +53,20 @@ MIND_HOT_INLINE int64_t mind_alloc_checked(int64_t bytes) {
     return p;
 }
 
+// __mind_alloc_checked(bytes) — the allocator of the record sites that the
+// compiler makes (struct, tuple and enum constructor literals): 0 for bytes <=
+// 0 with no allocator call (an empty record is 0), and the exit-70 trap on a 0
+// result for a positive size. A call written in user code stays __mind_alloc.
+// The body does not call mind_alloc_checked: the NULL-injection probe of
+// tests/std_surface_vec_zeroed.rs cannot reach this export, so a call there
+// would be a site that no probe turns red (tests/alloc_checked_sites.rs does).
+MIND_EXPORT int64_t __mind_alloc_checked(int64_t bytes) {
+    if (bytes <= 0) return 0;
+    int64_t p = __mind_alloc(bytes);
+    if (p == 0) __mind_alloc_trap();
+    return p;
+}
+
 // mind_check_len_cap(len, cap) — traps on a vec or map record that cannot be
 // real: a negative len, or a len above its cap (a negative cap is a len above
 // its cap for every len >= 0).

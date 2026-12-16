@@ -7,11 +7,12 @@
 
 use super::{Determinism, EvidenceError, EvidenceReport, TraceHashKind};
 use super::{
-    EVIDENCE_SCHEMA, KEY_DETERMINISM, KEY_PARENT, KEY_SCHEMA, KEY_SUBSTRATE, KEY_TOOLCHAIN,
-    KEY_TRACE_HASH, KEY_TRACE_HASH_KIND, ParsedEntry, ParsedValue, RESERVED_KEY_PREFIXES,
-    find_bytes32, find_entry, find_str_opt, ir_trace_hash_checked, validate_app_entries,
+    KEY_DETERMINISM, KEY_PARENT, KEY_SCHEMA, KEY_SUBSTRATE, KEY_TOOLCHAIN, KEY_TRACE_HASH,
+    KEY_TRACE_HASH_KIND, ParsedEntry, ParsedValue, RESERVED_KEY_PREFIXES, find_bytes32, find_entry,
+    find_str_opt, ir_trace_hash_checked, validate_app_entries,
 };
 use crate::ir::IRModule;
+use crate::version_id::evidence_schema;
 
 /// Decode and verify an evidence report from parsed MAP entries against `ir`.
 ///
@@ -38,9 +39,11 @@ pub(super) fn decode_evidence_report(
         }
     };
 
-    // Required, one value: every evidence emitter (v0.7.1 on) writes Int 1.
+    // Required. The schema follows the toolchain: Int 2 with the `<version>+<id>`
+    // form, else Int 1 (every emitter from v0.7.1 on; RFC 0016 versioned semantics).
     match find_entry(entries, KEY_SCHEMA) {
-        Some(ParsedValue::Int(v)) if *v == EVIDENCE_SCHEMA => {}
+        Some(ParsedValue::Int(v)) if *v == evidence_schema(&toolchain) => {}
+        Some(ParsedValue::Int(2)) => return Err(EvidenceError::Malformed(KEY_TOOLCHAIN)),
         Some(_) => return Err(EvidenceError::Malformed(KEY_SCHEMA)),
         None => return Err(EvidenceError::MissingKey(KEY_SCHEMA)),
     }

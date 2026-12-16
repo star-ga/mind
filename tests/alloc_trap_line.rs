@@ -17,6 +17,10 @@
 //! Each mutant of the trap (the write dropped, one byte of the line changed, the
 //! line sent to stdout, the exit code changed) turns the sweep red on every case.
 //! The direct contract of `__mind_alloc` (0, no output) is checked beside it.
+//! A case that requests more than the address-space cap first proves the cap: a
+//! probe above it must fail. A host where the probe gets memory gives status
+//! `NO_CAP` with a proof and no request above the cap: a failure on Linux, a lost
+//! case elsewhere for the row `ABOVE_CAP` only (with no cap, it zero-fills 8 TiB).
 //! A mutant edit counts only when its first hit is code: `first_hit_is_code`
 //! refuses a hit in a comment (the Windows branch has its own file,
 //! `alloc_trap_win.rs`).
@@ -34,6 +38,13 @@ use std::process::{Command, Stdio};
 const LINE: &[u8] = b"error: runtime allocation trap\n";
 /// What the harness writes to stdout itself, before the trap fires.
 const MARKER: &[u8] = b"M\n";
+/// The harness status of a case above the address-space cap when a probe above the cap got
+/// memory: the host does not enforce the cap, and the harness made no request above it.
+const NO_CAP: i32 = 5;
+/// The stdout of `NO_CAP`: the marker, then the harness proof. A runtime exit 5 has no proof.
+const NO_CAP_OUT: &[u8] = b"M\nNO_CAP\n";
+/// The ONE row that may give `NO_CAP`: the 2^40 count asks 8 TiB, above the cap.
+const ABOVE_CAP: &[&str] = &["vec_zeroed", "1099511627776"];
 
 /// Harness for the runtime C: it `#include`s the runtime, so the static record
 /// helpers are in reach. Built with `-DNULLINJ` and the `--wrap` flags (Linux),
@@ -53,6 +64,8 @@ static int64_t r4(int64_t a, int64_t b, int64_t l, int64_t c) {
 }
 static int64_t B(void) { return __mind_calloc(64); }
 static void cap_as(rlim_t mb) { struct rlimit rl = { mb << 20, mb << 20 }; setrlimit(RLIMIT_AS, &rl); }
+/* 1 when the cap of mb MiB holds: a probe of twice the cap must fail. A probe that gets memory is freed. */
+static int cap_holds(rlim_t mb) { void *p = malloc((size_t)(mb << 21)); if (!p) return 1; free(p); return 0; }
 #ifdef NULLINJ
 void *__real_malloc(size_t); void *__real_realloc(void *, size_t); void *__real_calloc(size_t, size_t);
 static int armed = 0;
@@ -83,7 +96,14 @@ int main(int argc, char **argv) {
         return __mind_alloc(0) != 0 || __mind_calloc(-1) != 0 ? 21 : 0;
     }
     if (write(1, "M\n", 2) != 2) return 4;
-    if (IS("vec_zeroed")) { cap_as(256); r = __mind_vec_zeroed(strtoll(argv[2], NULL, 0)); return r == 0 ? 99 : 0; }
+    if (IS("vec_zeroed")) {
+        int64_t n = strtoll(argv[2], NULL, 0);
+        cap_as(256);
+        if (n <= INT64_MAX / 8 && n * 8 > ((int64_t)256 << 20) && !cap_holds(256))
+            return write(1, "NO_CAP\n", 7) == 7 ? 5 : 4;
+        r = __mind_vec_zeroed(n);
+        return r == 0 ? 99 : 0;
+    }
     if (IS("vp_len_gt_cap")) vec_push(r3(B(), 5, 4), 7);
     else if (IS("vp_len_neg")) vec_push(r3(B(), -1, 4), 7);
     else if (IS("mi_len_gt_cap")) map_insert(r4(B(), B(), 5, 4), 1, 2);
@@ -112,7 +132,7 @@ const PORTABLE: &[(&str, &[&str])] = &[
     ("grow sum overflow (string)", &["ps_sum_wrap"]),
     ("vec_zeroed size overflow 2^60+1", &["vec_zeroed", "0x1000000000000001"]),
     ("vec_zeroed size overflow 2^61+1", &["vec_zeroed", "0x2000000000000001"]),
-    ("vec_zeroed over the address cap", &["vec_zeroed", "1099511627776"]),
+    ("vec_zeroed over the address cap", ABOVE_CAP),
 ];
 
 /// The cases where the first allocator call returns NULL (Linux, `--wrap`).
@@ -146,20 +166,40 @@ fn once(bin: &Path, args: &[&str]) -> Seen {
     }
 }
 
-/// The first broken expectation of one trap case over three runs, or None.
-fn broken(bin: &Path, args: &[&str]) -> Option<String> {
+/// One trap case over three runs: `Ok(true)` the trap as wanted, `Ok(false)` a case this host
+/// cannot run (see `no_cap`), else the first broken expectation. `linux`: the host rule.
+fn verdict(bin: &Path, args: &[&str], linux: bool) -> Result<bool, String> {
     let runs: Vec<Seen> = (0..3).map(|_| once(bin, args)).collect();
     let first = &runs[0];
+    if first.code == Some(NO_CAP) {
+        return no_cap(&runs, args, linux);
+    }
     if first.code != Some(70) {
-        return Some(format!("status {:?}, want Some(70)", first.code));
+        return Err(format!("status {:?}, want Some(70)", first.code));
     }
     if first.err != LINE {
-        return Some(format!("stderr {:?}", String::from_utf8_lossy(&first.err)));
+        return Err(format!("stderr {:?}", String::from_utf8_lossy(&first.err)));
     }
     if first.out != MARKER {
-        return Some(format!("stdout {:?}", String::from_utf8_lossy(&first.out)));
+        return Err(format!("stdout {:?}", String::from_utf8_lossy(&first.out)));
     }
-    (runs[1] != runs[0] || runs[2] != runs[0]).then(|| "the three runs differ".to_string())
+    if runs[1] != runs[0] || runs[2] != runs[0] {
+        return Err("the three runs differ".to_string());
+    }
+    Ok(true)
+}
+
+/// `NO_CAP` is a lost case only off Linux, from the row `ABOVE_CAP`, with the proof in 3 runs.
+fn no_cap(runs: &[Seen], args: &[&str], linux: bool) -> Result<bool, String> {
+    let first = &runs[0];
+    let proof = first.out == NO_CAP_OUT && first.err.is_empty() && runs.iter().all(|r| r == first);
+    let why = match (args == ABOVE_CAP, proof, linux) {
+        (false, ..) => " from a row with no request above the cap",
+        (true, false, _) => " with no harness proof of the probe",
+        (true, true, true) => ": a probe above the address-space cap got memory",
+        (true, true, false) => return Ok(false),
+    };
+    Err(format!("status {NO_CAP}{why}"))
 }
 
 /// A private copy of `runtime-support/*.c|h` with `edit` applied to `file`.
@@ -205,11 +245,17 @@ fn build(dir: &Path, rt: &Path, name: &str) -> PathBuf {
     bin
 }
 
-/// Every broken case of the sweep as `cause: why`.
-fn sweep(bin: &Path) -> Vec<String> {
-    let all = PORTABLE.iter().chain(NULL_CASES);
-    all.filter_map(|&(cause, args)| broken(bin, args).map(|why| format!("{cause}: {why}")))
-        .collect()
+/// Every broken case of the sweep as `cause: why`, and the count of cases this host cannot run.
+fn sweep(bin: &Path, linux: bool) -> (Vec<String>, usize) {
+    let (mut red, mut lost) = (Vec::new(), 0);
+    for &(cause, args) in PORTABLE.iter().chain(NULL_CASES) {
+        match verdict(bin, args, linux) {
+            Ok(true) => {}
+            Ok(false) => lost += 1,
+            Err(why) => red.push(format!("{cause}: {why}")),
+        }
+    }
+    (red, lost)
 }
 
 fn case_count() -> usize {
@@ -227,7 +273,9 @@ fn the_trap_prints_one_fixed_line_and_exits_70_on_every_cause() {
         "ran={}: the sweep is too small",
         case_count()
     );
-    assert_eq!(sweep(&bin), Vec::<String>::new(), "ran={}", case_count());
+    let (red, lost) = sweep(&bin, cfg!(target_os = "linux"));
+    assert_eq!(red, Vec::<String>::new(), "ran={}", case_count() - lost);
+    assert!(lost <= 1, "only the case above the cap can be lost: {lost}");
 }
 
 #[test]
@@ -279,15 +327,50 @@ fn each_mutant_of_the_trap_turns_every_case_red() {
                     };
                     let rt = runtime_copy(dir, &format!("m{i}"), "mind_alloc_guard.h", &edit);
                     let bin = build(dir, &rt, &format!("m{i}b"));
-                    (what, sweep(&bin).len())
+                    let (red, lost) = sweep(&bin, cfg!(target_os = "linux"));
+                    (what, red.len(), lost)
                 })
             })
             .collect();
         for h in handles {
-            let (what, red) = h.join().expect("mutant thread");
-            assert_eq!(red, case_count(), "mutant `{what}`: every case must go red");
+            let (what, red, lost) = h.join().expect("mutant thread");
+            assert!(
+                lost <= 1,
+                "mutant `{what}`: only the case above the cap can be lost"
+            );
+            assert_eq!(
+                red + lost,
+                case_count(),
+                "mutant `{what}`: every case must go red"
+            );
         }
     });
+}
+
+#[test]
+fn status_no_cap_counts_only_from_the_row_above_the_cap_with_its_proof() {
+    let run = |out: &[u8], err: &[u8]| Seen {
+        code: Some(NO_CAP),
+        out: out.to_vec(),
+        err: err.to_vec(),
+    };
+    let three = |out: &[u8], err: &[u8]| [run(out, err), run(out, err), run(out, err)];
+    let proof = three(NO_CAP_OUT, b"");
+    // One point off each: no proof (a runtime `_Exit(5)`), a stderr line, a run that differs.
+    let differs = [run(NO_CAP_OUT, b""), run(NO_CAP_OUT, b""), run(MARKER, b"")];
+    let off = [three(MARKER, b""), three(NO_CAP_OUT, LINE), differs];
+    let rows: [&[&str]; 2] = [&["ps_sum_wrap"], &["vec_zeroed", "0x1000000000000001"]];
+    let cases = rows.map(|a| (&proof, a)).into_iter();
+    let cases = cases.chain(off.iter().map(|r| (r, ABOVE_CAP)));
+    for linux in [false, true] {
+        // Control: the row above the cap with the proof is lost off Linux, red on Linux.
+        let lost = no_cap(&proof, ABOVE_CAP, linux).is_ok();
+        assert_eq!(lost, !linux, "control, linux={linux}");
+        for (runs, args) in cases.clone() {
+            let red = no_cap(runs, args, linux).is_err();
+            assert!(red, "linux={linux} {args:?}: status {NO_CAP} accepted");
+        }
+    }
 }
 
 #[test]

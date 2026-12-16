@@ -180,3 +180,37 @@ fn an_old_mlir_opt_that_fails_carries_the_e5004_note() {
         "the explanation must name the tool in use and its version:\n{text}"
     );
 }
+
+/// Reproducer 03 of a downstream audit (E5003 on the smallest program). A binary
+/// that carries the MLIR backend builds `fn main() -> i64 { 0 }` on
+/// `backend = "mlir"`. The refusal seen on a binary built WITHOUT `mlir-build`
+/// was a capability gap, not a source regression; this test runs on the
+/// release feature set and fails if that refusal ever appears here.
+#[test]
+fn the_smallest_program_builds_on_the_mlir_backend() {
+    if let Err(err) = libmind::eval::resolve_mlir_build_tools() {
+        common::gate::skipped("mlir_toolchain_diagnostics", &format!("{err}"));
+        return;
+    }
+    let dir = common::scratch_dir("repro03");
+    std::fs::create_dir_all(dir.join("src")).expect("mkdir src");
+    std::fs::write(
+        dir.join("Mind.toml"),
+        "[package]\nname = \"repro-e5003\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"src/main.mind\"\nbackend = \"mlir\"\n",
+    )
+    .expect("write Mind.toml");
+    std::fs::write(dir.join("src/main.mind"), "fn main() -> i64 { 0 }\n").expect("write main");
+    let out = common::run_build_captured(
+        &common::mindc_bin(),
+        &dir,
+        &["-v", "--no-cache", "--out", "t"],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{stdout}{stderr}");
+    assert!(
+        stdout.contains("Sources: 1 files") && stdout.contains("Finished"),
+        "{stdout}"
+    );
+    assert!(!stderr.contains("E5003"), "{stderr}");
+}

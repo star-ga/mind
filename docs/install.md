@@ -25,7 +25,7 @@ the variable on `sh`, the process that runs the script. A variable set before
 `curl` goes to `curl`, and the script installs the latest release.
 
 ```sh
-curl -sSL https://mindlang.dev/install.sh | MIND_VERSION=v0.10.5 sh
+curl -sSL https://mindlang.dev/install.sh | MIND_VERSION=v0.10.6 sh
 ```
 
 Preview the download and the install path. The script writes nothing.
@@ -54,13 +54,13 @@ fetched with `irm` and run with `iex` does not receive arguments, so the pin
 form is a script block:
 
 ```powershell
-& ([scriptblock]::Create((irm https://mindlang.dev/install.ps1))) -Version v0.10.5
+& ([scriptblock]::Create((irm https://mindlang.dev/install.ps1))) -Version v0.10.6
 ```
 
 From a clone:
 
 ```powershell
-powershell -File scripts/install.ps1 -Version v0.10.5
+powershell -File scripts/install.ps1 -Version v0.10.6
 ```
 
 The script runs in Windows PowerShell 5.1 and in PowerShell 7. It downloads
@@ -229,10 +229,10 @@ Rust 1.85 or later (`rust-version` in `Cargo.toml`). This is the release
 feature set:
 
 ```sh
-cargo install --git https://github.com/star-ga/mind --tag v0.10.5 --locked --bin mindc --features "mlir-lowering mlir-build cross-module-imports autodiff evidence-mldsa evidence-slhdsa"
+cargo install --git https://github.com/star-ga/mind --tag v0.10.6 --locked --bin mindc --features "mlir-lowering mlir-build cross-module-imports autodiff evidence-mldsa evidence-slhdsa"
 ```
 
-From a local clone of tag `v0.10.5`:
+From a local clone of tag `v0.10.6`:
 
 ```sh
 cargo build --release --locked --bin mindc --features "mlir-lowering mlir-build cross-module-imports autodiff evidence-mldsa evidence-slhdsa"

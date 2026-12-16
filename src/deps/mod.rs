@@ -467,12 +467,12 @@ fn check_lockfile_staleness(
     for (name, kind) in relevant {
         if let Some(entry) = lock.dependencies.iter().find(|e| &e.name == name) {
             let expected = match kind {
-                DepKind::Path(_) => "path:",
-                DepKind::Git { .. } => "git+",
+                DepKind::Path(path) => format!("path:{path}"),
+                DepKind::Git { url, .. } => format!("git+{url}"),
             };
-            if !entry.source.starts_with(expected) {
+            if entry.source != expected {
                 return Err(DepError::LockStale(format!(
-                    "Mind.lock entry for '{}' has source '{}' but manifest expects a {} dep. \
+                    "Mind.lock entry for '{}' has source '{}' but Mind.toml names '{}'. \
                      Run 'mindc lock' to update.",
                     name, entry.source, expected
                 )));

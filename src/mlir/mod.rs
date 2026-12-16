@@ -28,6 +28,8 @@ mod lowering;
 pub mod nobuiltin;
 #[cfg(feature = "mlir-build")]
 pub mod staged_opt;
+#[cfg(feature = "std-surface")]
+pub(crate) mod str_globals;
 
 #[cfg(feature = "ffi-c-user")]
 pub mod c_export;

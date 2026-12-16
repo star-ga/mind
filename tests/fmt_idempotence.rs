@@ -213,7 +213,7 @@ const EXAMPLES_IDEMPOTENCE_FLOOR: usize = 50;
 const EXAMPLES_IDEMPOTENCE_FLOOR: usize = 25;
 
 // The allow-lists of the bare run live in a support module (file size ceiling).
-#[cfg(not(feature = "std-surface"))]
+// Both builds compile it: the bare run reads the lists, the std-surface run formats 10 named rows.
 #[path = "support/fmt_idempotence_bare_lists.rs"]
 mod bare_lists;
 #[cfg(not(feature = "std-surface"))]

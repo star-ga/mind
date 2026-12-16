@@ -75,13 +75,15 @@ fn sha256_hex(exe: &str) -> String {
 fn baseline(exe: &'static str) -> &'static str {
     static MINDC_BASE: OnceLock<String> = OnceLock::new();
     static MIND_BASE: OnceLock<String> = OnceLock::new();
-    let cell = if exe == MINDC {
-        &MINDC_BASE
+    // One folder for each binary: the two cells fill in parallel threads, and a folder that
+    // both used was removed by one thread while the other started its binary in it.
+    let (cell, tag) = if exe == MINDC {
+        (&MINDC_BASE, "baseline-mindc")
     } else {
-        &MIND_BASE
+        (&MIND_BASE, "baseline-mind")
     };
     cell.get_or_init(|| {
-        let r = run(exe, &folder("baseline", None), &["--version"], &[]);
+        let r = run(exe, &folder(tag, None), &["--version"], &[]);
         assert_eq!(r.code, Some(0), "{exe} --version: {}", r.stderr);
         assert!(r.stderr.is_empty(), "stderr: {}", r.stderr);
         let lines: Vec<&str> = r.stdout.lines().collect();

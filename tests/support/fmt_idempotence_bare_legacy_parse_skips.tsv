@@ -392,3 +392,13 @@ examples/mindc_mind/testdata/native_avx2/t2_e_shape.mind
 examples/mindc_mind/testdata/native_avx2/t2_perf.mind
 examples/mindc_mind/testdata/native_avx2/t2_perf32.mind
 examples/mindc_mind/testdata/native_avx2/t2_trap.mind
+# The 4 String-literal twin parts and the 5 guard-run rows below use `while` loops; the std-surface test `std_surface_formats_ten_rows_of_the_bare_lists` formats each of these 9 files.
+examples/mindc_mind/nb_strlit.mind
+examples/mindc_mind/nb_strlit_cover.mind
+examples/mindc_mind/nb_strlit_gate.mind
+examples/mindc_mind/nb_strlit_pre.mind
+examples/mindc_mind/testdata/guard_run_rows/guard_run_bind_d1.mind
+examples/mindc_mind/testdata/guard_run_rows/guard_run_bind_d2.mind
+examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d1.mind
+examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d2.mind
+examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d3.mind

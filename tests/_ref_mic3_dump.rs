@@ -267,6 +267,9 @@ fn dump_ref() {
     let (ir, kept) = ref_ir(&main_src);
     let bytes = libmind::ir::compact::emit_mic3(&ir);
     let note = note_of(&ir);
+    if let Ok(dir) = std::env::var("MIND_MIC3_BYTES_DIR") {
+        std::fs::write(format!("{dir}/rust_main.mic3"), &bytes).unwrap();
+    }
     std::fs::write(format!("{out_dir}/_ref_main.note"), &note).unwrap();
     eprintln!(
         "REF main: {} B  next_id={}  instrs={}  note={note}",

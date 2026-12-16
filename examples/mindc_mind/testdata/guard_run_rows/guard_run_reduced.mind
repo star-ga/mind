@@ -1,0 +1,19 @@
+// One early-return guard, then the tail `-1`. Before the fix the tail was read as `(if ...) - 1`: an unwritten stack slot minus 1.
+// dirty() leaves 9 in that slot. Source value: f(9) = -1, so main returns 0; base compiler exit 9, head compiler and MLIR exit 0.
+// Reduced program (15 lines of code, one guard, one parameter). guard_run_empty_if.mind has 14. Probed and equal on base and head: dirty() with one or two lets,
+// no dirty() call, f called twice, dirty() inside the guard condition. Three lets in dirty(), the last one returned, differs.
+fn dirty() -> i64 {
+    let b: i64 = 9;
+    let c: i64 = 9;
+    let d: i64 = 9;
+    d
+}
+fn f(x: i64) -> i64 {
+    if x <= 0 {
+        return 1;
+    }
+    -1
+}
+fn main() -> i64 {
+    f(dirty()) + 1
+}
