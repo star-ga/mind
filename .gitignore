@@ -26,6 +26,7 @@
 
 # Testing
 /coverage/
+/sdk/ts/mic-map/coverage/
 *.profraw
 *.profdata
 
