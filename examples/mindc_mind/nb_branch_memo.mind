@@ -16,9 +16,10 @@ import nb_ast;
 // word +128, 0 until the first query, and the allocator class word +136
 // (nb_alloc_select.mind), 0 unless a production route stores it.
 pub fn nbwm_cell() -> i64 {
-    let c: i64 = __mind_alloc(144);
+    let c: i64 = __mind_alloc(152);
     __mind_store_i64(c + 128, 0);
     __mind_store_i64(c + 136, 0);
+    __mind_store_i64(c + 144, 0);
     c
 }
 

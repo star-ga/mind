@@ -97,10 +97,10 @@ mind_audit full auditable_model.bin \
 
 - **11.10(a)** Validation -- reproducible builds verified via hash comparison
 - **11.10(b)** Copies -- source, binary, and attestation archived together
-- **11.10(c)** Record protection -- Ed25519 signed, tamper-evident attestation
+- **11.10(c)** Record protection -- tamper-evident attestation (`trace_hash`), with opt-in `pqc-hybrid-ml-dsa-87-slh-dsa-256s` signing
 - **11.10(d)** System access -- builds run in ephemeral, sandboxed environments
 - **11.10(e)** Audit trail -- full provenance chain from source to binary
-- **11.50** Signature -- Ed25519 digital signature on all attestations
+- **11.50** Signature -- opt-in post-quantum hybrid digital signature (`pqc-hybrid-ml-dsa-87-slh-dsa-256s`; Ed25519 is retired)
 
 ### EU AI Act
 
@@ -111,7 +111,7 @@ mind_audit full auditable_model.bin \
 - **Article 13** Transparency -- source code available for regulatory audit
 - **Article 14** Human oversight -- decision threshold documented in model
 - **Article 15** Accuracy and robustness -- test metrics in verification report
-- **Article 17** Quality management -- full CI/CD pipeline with signed builds
+- **Article 17** Quality management -- full CI/CD pipeline with reproducible, hash-anchored builds (release signing is opt-in and off by default)
 
 ### SLSA Level 3
 

@@ -372,9 +372,8 @@ fn an_explicit_missing_std_override_is_still_refused() {
 // Default backend = native (0.10.3): no flag, no `[build] backend` key.
 // ---------------------------------------------------------------------------
 
-/// The sentence after each native refusal, verbatim.
-const MLIR_SENTENCE: &str = "Select the MLIR backend with `--backend mlir` or \
-                             `[build] backend = \"mlir\"` (needs mlir-opt, mlir-translate, clang).";
+/// The sentence after each native refusal: the hint of this build (exact text: tests/native_mlir_hint.rs).
+const MLIR_SENTENCE: &str = libmind::project::toolchain_pin::MLIR_SELECTION_HINT;
 
 /// Run `mindc <args>` in `dir` with a clean environment (no MLIR tools on PATH).
 fn mindc_in(dir: &Path, args: &[&str]) -> (Option<i32>, String) {
@@ -413,7 +412,7 @@ fn a_build_with_no_backend_flag_uses_the_native_backend() {
 }
 
 /// m2: a native admission refusal exits 3 with no artifact, names its `lane.*`
-/// key, then the MLIR selection sentence. The same holds for the named request
+/// key, then the MLIR hint sentence of the binary. The same holds for the named request
 /// refusals and for `run` / `bench`. Mutant: drop the sentence from
 /// `refuse_native` and this test fails.
 #[test]

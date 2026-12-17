@@ -2,6 +2,9 @@
 // Licensed under the Apache License, Version 2.0.
 use super::*;
 
+#[path = "tests_string.rs"]
+mod tests_string;
+
 /// The refusal classes the downstream consumer lane-admission probe reported, as generic
 /// shapes. The scalar ones are admitted together; `print` and a C extern block,
 /// which no native-lane compiler implements, refuse at a located source site.
@@ -118,6 +121,33 @@ fn protection_attr_is_admitted_other_attrs_refuse() {
     ] {
         let err = admits(bad).unwrap_err();
         assert_eq!(err.construct, "lane.source.function_contract", "{bad}");
+    }
+}
+
+// The raw_memory mark: `#[raw_memory]` passes the fence with any argument list, since
+// the native compiler judges the argument (E2502); a near name or another attribute
+// beside it keeps the contract refusal.
+#[test]
+fn raw_memory_attr_is_admitted_other_attrs_refuse() {
+    let tail = "fn f() -> i64 { return 1; }\nfn main() -> i64 { return f(); }";
+    for head in [
+        "#[raw_memory]",
+        "#[raw_memory(sealed)]",
+        "#[raw_memory(open)]",
+    ] {
+        assert_eq!(admits(&format!("{head}\n{tail}")), Ok(()), "{head}");
+    }
+    assert_eq!(
+        admits(&format!("#[protection]\n#[raw_memory]\npub {tail}")),
+        Ok(())
+    );
+    for head in [
+        "#[raw_memorx]",
+        "#[raw_memory]\n#[inline]",
+        "#[protection(x)]\n#[raw_memory]",
+    ] {
+        let err = admits(&format!("{head}\n{tail}")).unwrap_err();
+        assert_eq!(err.construct, "lane.source.function_contract", "{head}");
     }
 }
 
@@ -278,36 +308,6 @@ fn print_needs_the_print_mark_and_its_argument_contract() {
     let own = "fn print_bytes(a: i64, n: i64) -> i64 { return a + n; } \
         fn main() -> i64 { return print_bytes(1, 2); }";
     assert!(!seeded(own, true).unwrap().print.contains_key("print_bytes"));
-}
-
-/// This check types `String` (by its exact name), a string literal and a
-/// field read as the existing i64 word, and decides nothing more about them: the
-/// compiler's own string rule does. The IR leg takes the same programs unchanged.
-#[test]
-fn string_literal_and_field_read_are_the_i64_word() {
-    let calls = |ir: &IRModule, func: &str| -> Vec<String> {
-        ir.instrs
-            .iter()
-            .find_map(|i| match i {
-                Instr::FnDef { name, body, .. } if name == func => Some(
-                    body.iter()
-                        .filter_map(|b| match b {
-                            Instr::Call { name, .. } => Some(name.clone()),
-                            _ => None,
-                        })
-                        .collect(),
-                ),
-                _ => None,
-            })
-            .expect("the function is lowered")
-    };
-    let source =
-        "fn f(s: String) -> i64 { return s.len; }\nfn main() -> i64 { return f(\"hi\"); }\n";
-    let (ast, ir) = lower(source);
-    assert_eq!(profile_lane_admits(&ast, &ir, true), Ok(()), "{source}");
-    // Positive controls: the literal and the read are in the IR the walk typed.
-    assert!(calls(&ir, "main").contains(&"__mind_alloc".to_string()));
-    assert!(calls(&ir, "f").contains(&"__mind_load_i64".to_string()));
 }
 
 /// What this check now passes and no longer decides. The compiler's own string

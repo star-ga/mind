@@ -12,21 +12,18 @@
 
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! Per-target executable link driver — the single place the final native binary
-//! is produced, dispatched on the target's `LinkFlavor`.
+//! Per-target executable link driver — the single place the final native binary is produced,
+//! dispatched on the target's `LinkFlavor`.
 //!
-//! MIND's deterministic *payload* (the emitted `.o` machine code) is held
-//! byte-identical across every supported target; only the *container* — ELF vs
-//! PE/COFF vs Mach-O — and the flavor-specific link flags differ. This driver is
-//! where that container split lives: `LinkDriver::link` matches on
-//! `Target::link_flavor` into one private linker invocation per flavor, so a
-//! new OS is one new arm, never a scattered `cfg!(target_os)` ladder at the call
-//! site.
+//! MIND's deterministic *payload* (the emitted `.o` machine code) is held byte-identical across
+//! every supported target; only the *container* — ELF vs PE/COFF vs Mach-O — and the
+//! flavor-specific link flags differ. This driver is where that container split lives:
+//! `LinkDriver::link` matches on `Target::link_flavor` into one private linker invocation per
+//! flavor, so a new OS is one new arm, never a scattered `cfg!(target_os)` ladder at the call site.
 //!
-//! Today only the host ELF arm is wired; the PE/COFF and Mach-O arms fail loud
-//! with an explicit "not yet wired" error (the same fail-closed discipline as the
-//! `[targets.*].target` seam in [`crate::project`]). Each is turned on behind its
-//! own byte-identity gate in a later slice.
+//! Today only the host ELF arm is wired; the PE/COFF and Mach-O arms fail loud with an explicit
+//! "not yet wired" error (the same fail-closed discipline as the `[targets.*].target` seam in
+//! [`crate::project`]). Each is turned on behind its own byte-identity gate in a later slice.
 
 use super::runtime_link::RuntimeLink;
 use super::{BuildOptions, EmitKind};
@@ -35,10 +32,10 @@ use anyhow::{Result, anyhow};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The base set of the ELF (x86_64-linux-gnu) target: the libraries an extern
-/// block with no `bind` clause resolves against, each with the flag that links
-/// it (`None`: the C driver links it by default). One table for the list and
-/// the flags; `bind` refuses a name in it (spec "Extern bindings", rule B4).
+/// The base set of the ELF (x86_64-linux-gnu) target: the libraries an extern block with no `bind`
+/// clause resolves against, each with the flag that links it (`None`: the C driver links it by
+/// default). One table for the list and the flags; `bind` refuses a name in it (spec "Extern
+/// bindings", rule B4).
 pub(crate) const BASE_LIBRARIES: &[(&str, Option<&str>)] = &[
     ("libdl.so.2", Some("-ldl")),
     ("libpthread.so.0", Some("-lpthread")),
@@ -49,9 +46,9 @@ pub(crate) const BASE_LIBRARIES: &[(&str, Option<&str>)] = &[
 /// An extern binding the compiler refuses (spec "Extern bindings").
 pub(crate) const EXTERN_BINDING_CODE: &str = "E2045";
 
-/// The `bind` clauses of one linked unit (spec "Extern bindings"), gathered by
-/// the MLIR lowering of each module the unit compiles: the declared library
-/// names, and the called extern names that have the base binding (for E6012).
+/// The `bind` clauses of one linked unit (spec "Extern bindings"), gathered by the MLIR lowering of
+/// each module the unit compiles: the declared library names, and the called extern names that have
+/// the base binding (for E6012).
 #[derive(Default)]
 struct LinkedUnit {
     libraries: std::collections::BTreeSet<String>,
@@ -62,9 +59,8 @@ thread_local! {
     static UNIT: std::cell::RefCell<Option<LinkedUnit>> = const { std::cell::RefCell::new(None) };
 }
 
-/// Scope of one linked unit on this thread: it opens empty and the previous
-/// unit comes back on drop. Outside a scope nothing is recorded, so state never
-/// leaks from one build into the next.
+/// Scope of one linked unit on this thread: it opens empty and the previous unit comes back on
+/// drop. Outside a scope nothing is recorded, so state never leaks from one build into the next.
 pub struct LinkedUnitScope(Option<LinkedUnit>);
 
 impl LinkedUnitScope {
@@ -81,10 +77,10 @@ impl Drop for LinkedUnitScope {
 }
 
 /// Record the binding of one extern declaration (`called`: one call to it).
-#[cfg_attr(
-    not(any(feature = "mlir-lowering", feature = "mlir-build")),
-    allow(dead_code)
-)]
+#[cfg(all(
+    feature = "std-surface",
+    any(feature = "mlir-lowering", feature = "mlir-build")
+))]
 pub(crate) fn record_extern(name: &str, binding: &crate::ast::ExternBinding, called: bool) {
     UNIT.with(|u| {
         let mut unit = u.borrow_mut();
@@ -101,10 +97,10 @@ pub(crate) fn record_extern(name: &str, binding: &crate::ast::ExternBinding, cal
     });
 }
 
-/// The link arguments of the declared libraries, directly after the base
-/// flags (rules B6, B7): libc first so it stays the first DT_NEEDED entry, then
-/// each library once by its exact loader name, in ascending byte order. A unit
-/// with no library binding gets no argument, so its link line is unchanged.
+/// The link arguments of the declared libraries, directly after the base flags (rules B6, B7): libc
+/// first so it stays the first DT_NEEDED entry, then each library once by its exact loader name, in
+/// ascending byte order. A unit with no library binding gets no argument, so its link line is
+/// unchanged.
 pub(crate) fn declared_library_args() -> Vec<String> {
     let libraries: Vec<String> = UNIT.with(|u| {
         u.borrow()
@@ -124,8 +120,8 @@ pub(crate) fn declared_library_args() -> Vec<String> {
     args
 }
 
-/// Refuse a declared library on a target with no link row for it (rule B10):
-/// `mindc` never drops the clause.
+/// Refuse a declared library on a target with no link row for it (rule B10): `mindc` never drops
+/// the clause.
 pub(crate) fn refuse_libraries_off_elf(target: &str) -> Result<()> {
     let libraries = declared_library_args();
     if libraries.is_empty() {
@@ -383,6 +379,7 @@ impl LinkDriver {
         if ctx.opts.verbose {
             println!("  Link command: {cmd:?}");
         }
+        crate::build::atomic_publish::clear_output_links(cmd.get_args())?;
         let out = cmd
             .output()
             .map_err(|e| anyhow!("failed to run linker `{}`: {e}", ctx.cc))?;
@@ -403,9 +400,8 @@ impl LinkDriver {
     }
 }
 
-/// Pack `ctx.objects` and the runtime-support shim into one relocatable object
-/// (`cc -r -nostdlib`). No startup files and no libc: the host program's own
-/// link supplies those.
+/// Pack `ctx.objects` and the runtime-support shim into one relocatable object (`cc -r -nostdlib`).
+/// No startup files and no libc: the host program's own link supplies those.
 fn link_relocatable(ctx: &LinkCtx) -> Result<()> {
     let mut cmd = Command::new(ctx.cc);
     cmd.args(["-r", "-nostdlib", "-o"])
@@ -417,6 +413,7 @@ fn link_relocatable(ctx: &LinkCtx) -> Result<()> {
     if ctx.opts.verbose {
         println!("  Relocatable link: {cmd:?}");
     }
+    crate::build::atomic_publish::clear_output_links(cmd.get_args())?;
     let out = cmd
         .output()
         .map_err(|e| anyhow!("spawn `{}` for the relocatable object link: {e}", ctx.cc))?;

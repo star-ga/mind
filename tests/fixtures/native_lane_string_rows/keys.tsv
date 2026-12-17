@@ -31,3 +31,4 @@ lower.materialization_refused	-
 lane.source.top_level	-
 scope.entry_does_not_parse	-
 scope.bounded_extern	-
+lane.source.module_call	27

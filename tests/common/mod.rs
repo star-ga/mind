@@ -185,6 +185,32 @@ pub fn run_build_captured_env(
     cmd.output().expect("failed to spawn mindc")
 }
 
+/// True on the one host where the native back end runs: x86-64 Linux.
+///
+/// `mindc` refuses a native build on each other host with status 3 and the key
+/// `backend.native_host`, and `README.md` says so. This is the ONE source of that
+/// rule for the tests that judge a native build with [`judge_native_build`].
+#[allow(dead_code)]
+pub fn native_backend_host() -> bool {
+    cfg!(all(target_os = "linux", target_arch = "x86_64"))
+}
+
+/// The verdict on a native build that a test wants to pass, on each host.
+///
+/// On the native host it asserts status 0. On each other host it asserts the
+/// documented refusal: status 3 and `(backend.native_host)` in stderr. So a
+/// refusal never passes on the native host, and a host with no native back end
+/// still gets a verdict. Returns whether an image exists: a caller checks the
+/// written image only then, and keeps each other assertion for each host.
+#[allow(dead_code)]
+pub fn judge_native_build(out: &Output) -> bool {
+    let err = String::from_utf8_lossy(&out.stderr);
+    let native = native_backend_host();
+    assert_eq!(out.status.code(), Some(if native { 0 } else { 3 }), "{err}");
+    assert!(native || err.contains("(backend.native_host)"), "{err}");
+    native
+}
+
 /// The artifact path the builder ITSELF reported for this run.
 ///
 /// `mindc build` prints `   Finished <target> [<emit>] <path>` naming the file
@@ -229,4 +255,35 @@ pub fn scratch_src_in(dir: &Path, name: &str, text: &str) -> PathBuf {
     let p = dir.join(name);
     std::fs::write(&p, text).unwrap_or_else(|e| panic!("write {}: {e}", p.display()));
     p
+}
+
+/// The `LOAD` segment flags of the segment holding `needle`, from `readelf -lW`.
+#[cfg(unix)]
+#[allow(dead_code)]
+pub fn load_flags_of(artifact: &std::path::Path, needle: &[u8]) -> (String, String) {
+    let bytes = std::fs::read(artifact).expect("read artifact");
+    let pos = bytes
+        .windows(needle.len())
+        .position(|w| w == needle)
+        .expect("literal bytes present in the artifact") as u64;
+    let out = std::process::Command::new("readelf")
+        .arg("-lW")
+        .arg(artifact)
+        .output()
+        .expect("run readelf");
+    assert!(out.status.success(), "readelf failed");
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    for line in text.lines() {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        if f.first() != Some(&"LOAD") || f.len() < 8 {
+            continue;
+        }
+        let hex = |s: &str| u64::from_str_radix(s.trim_start_matches("0x"), 16).unwrap_or(0);
+        let (off, filesz) = (hex(f[1]), hex(f[4]));
+        if pos >= off && pos < off + filesz {
+            let flags: String = f[6..f.len() - 1].concat();
+            return (flags, line.trim().to_string());
+        }
+    }
+    panic!("no LOAD segment holds the literal bytes:\n{text}");
 }

@@ -1,6 +1,8 @@
-// An `extern "C" fn` declaration placed before `main` makes the native emitter
-// drop the next function: this program exits 0 on the direct native route and
-// 1 under MLIR. The same declaration after `main` compiles correctly.
+// Historical 2026-10-20 repro: bare `extern "C" fn` before `main` (refused rc 3 on v0.10.4+)
+// On 2026-10-20 `main` an `extern "C" fn` declaration placed before `main` made the
+// native emitter drop the next function: this program exited 0 on the direct native
+// route and 1 under MLIR. Resolved: v0.10.4 refuses the bare declaration with exit
+// status 3 and writes no binary. The same declaration after `main` compiles.
 extern "C" fn getpid() -> i64;
 fn main() -> i64 {
     return 1;

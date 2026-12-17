@@ -139,8 +139,61 @@ fn verify_native_seeds() {
     std::fs::write(out.join("native_seed_marks.rs"), text).expect("write native_seed_marks.rs");
 }
 
+#[path = "build_support/vid_source.rs"]
+mod vid_source;
+
+/// Fix the identity `src/version_id.rs` prints, as `MIND_VID_*`
+/// compile-time values. The commit comes from git when the tree is the root of its
+/// own work tree (`vid_source::pick_commit`), else from `MIND_BUILD_COMMIT`, else
+/// it is `unknown`: a value that is not a full commit id is never printed.
+/// The dirty flag is `vid_source::tracked_dirty`: a tracked file or the index differs
+/// from the commit. A git call that fails gives `-dirty`, so an unreadable tree errs
+/// towards it; an untracked file and a mode bit do not set it (cargo watches no path
+/// for them). A tracked file that is removed is watched by its nearest folder that exists
+/// (`vid_source::tracked_rerun_paths`), and the crate is built on each call while an entry
+/// of the root is removed. Nothing here holds a time, a host name or a path, so two release
+/// builds of one commit give one binary. This script re-runs when HEAD, its ref, the index
+/// or any tracked file changes, so a stale commit or dirty flag is not carried into the
+/// next build.
+fn emit_version_id() {
+    println!("cargo:rerun-if-env-changed=MIND_BUILD_COMMIT");
+    let root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("manifest dir"));
+    let git = |args: &[&str]| vid_source::git_stdout(&root, args);
+    let (commit, from_git) = vid_source::pick_commit(
+        git(&["rev-parse", "--show-prefix"]).as_deref(),
+        git(&["rev-parse", "HEAD"]).as_deref(),
+        std::env::var("MIND_BUILD_COMMIT").ok().as_deref(),
+    );
+    let dirty = from_git && vid_source::tracked_dirty(&root);
+    if from_git {
+        for p in vid_source::git_rerun_paths(&root) {
+            println!("cargo:rerun-if-changed={p}");
+        }
+        for p in vid_source::tracked_rerun_paths(&root) {
+            println!("cargo:rerun-if-changed={p}");
+        }
+    }
+    // Cargo spells a feature `std-surface` as `CARGO_FEATURE_STD_SURFACE`; no
+    // feature of this crate has an underscore, so lowercasing and `_` -> `-` is exact.
+    let mut features: Vec<String> = std::env::vars()
+        .filter_map(|(k, _)| {
+            k.strip_prefix("CARGO_FEATURE_")
+                .map(|f| f.to_ascii_lowercase().replace('_', "-"))
+        })
+        .collect();
+    features.sort_unstable();
+    let profile = std::env::var("PROFILE").unwrap_or_else(|_| "unknown".to_string());
+    let target = std::env::var("TARGET").unwrap_or_else(|_| "unknown".to_string());
+    println!("cargo:rustc-env=MIND_VID_COMMIT={commit}");
+    println!("cargo:rustc-env=MIND_VID_DIRTY={}", u8::from(dirty));
+    println!("cargo:rustc-env=MIND_VID_PROFILE={profile}");
+    println!("cargo:rustc-env=MIND_VID_FEATURES={}", features.join(","));
+    println!("cargo:rustc-env=MIND_VID_TARGET={target}");
+}
+
 fn main() {
     generate_native_std_seed();
+    emit_version_id();
     verify_native_seeds();
     if std::env::var("CARGO_FEATURE_FFI_EXAMPLES").is_ok() {
         println!("cargo:rerun-if-changed=examples/c/min.c");

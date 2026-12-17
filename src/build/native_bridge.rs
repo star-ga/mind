@@ -4,20 +4,20 @@
 
 //! Builds native executables with the pure-MIND x86-64 compiler.
 //!
-//! The compiler runs only when its bytes carry the native-lane-v1 mark
-//! `nblane02`. A compiler with another mark, or with none, is refused before
-//! admission. Project sources are captured in resolver order and checked under
-//! their owning modules before composition. Admission examines the complete
-//! user image; reachability does not exempt a retained body. The single-source
-//! wire layout and pinned executable bytes are preserved.
+//! The compiler runs only when its bytes carry the native-lane-v1 mark `nblane02`. A compiler with
+//! another mark, or with none, is refused before admission. Project sources are captured in
+//! resolver order and checked under their owning modules before composition. Admission examines the
+//! complete user image; reachability does not exempt a retained body. The single-source wire layout
+//! and pinned executable bytes are preserved.
 
 #[cfg(feature = "std-surface")]
 use std::collections::BTreeSet;
-#[cfg(feature = "std-surface")]
-use std::env::consts::{ARCH, OS};
+use std::path::Path;
 use std::process;
 
 use crate::project::Backend;
+#[cfg(feature = "std-surface")]
+use crate::project::toolchain_pin::MLIR_OR;
 use crate::project::toolchain_pin::{
     MLIR_SELECTION_HINT, backend_line, governing_backend, governing_manifest,
     native_request_refusal, select_backend,
@@ -71,11 +71,24 @@ pub(crate) fn frozen_std_seed_modules() -> Vec<&'static str> {
         .collect()
 }
 
-/// Print a native refusal (its key included), then the MLIR selection sentence;
-/// exit 3 with no artifact. Never a fallback to the other backend.
+/// Print a native refusal (its key included), then `MLIR_SELECTION_HINT` (MLIR advice,
+/// or that this binary has no MLIR back end); exit 3, no artifact, no fallback.
 pub fn refuse_native(msg: &str) -> ! {
     eprintln!("error[backend-native]: {msg}\n  {MLIR_SELECTION_HINT}");
     process::exit(3);
+}
+
+/// Print a parse refusal and exit 1, with no MLIR hint: that backend parses it too.
+fn refuse_parse(diags: &[crate::diagnostics::Diagnostic], text: &str) -> ! {
+    use crate::diagnostics::{ColorChoice, DiagnosticEmitter, DiagnosticFormat};
+    let emitter = DiagnosticEmitter::new(DiagnosticFormat::Human, ColorChoice::Never);
+    for d in diags {
+        eprintln!(
+            "error[backend-native]: {}",
+            emitter.render_human(d, Some(text))
+        );
+    }
+    process::exit(1);
 }
 
 /// The backend of a `build` / `run` / `bench`, its `backend:` line printed first
@@ -121,10 +134,29 @@ pub fn run_native_build(req: &NativeRequest<'_>) {
     if let Some(msg) = native_request_refusal(target, req.package, req.workspace_root, emit) {
         refuse_native(&msg);
     }
-    let out = req.out.map_or_else(
+    if let Some((root, manifest)) = governed.as_ref() {
+        if let Err(refusal) =
+            super::artifact::refuse_unconfined_manifest(root, manifest, req.paths.is_empty())
+        {
+            eprintln!("{}", refusal.render());
+            process::exit(refusal.exit_code());
+        }
+    }
+    let mut out = req.out.map_or_else(
         || super::artifact::native_artifact_path(governed.as_ref(), req.optimize),
         str::to_string,
     );
+    // A derived artifact folder stays inside the project: a link in `target/` that leads
+    // outside is refused before the compiler runs. An explicit `--out` is the caller's own path.
+    if let (None, Some((root, _))) = (req.out, governed.as_ref()) {
+        if let Some((parent, name)) = Path::new(&out).parent().zip(Path::new(&out).file_name()) {
+            let real = super::atomic_publish::confine_dir(root, parent, true).unwrap_or_else(|e| {
+                eprintln!("error[build]: {e:#}");
+                process::exit(1)
+            });
+            out = real.join(name).display().to_string();
+        }
+    }
     // A bare build's entry is the one the governing manifest declares: the one
     // search the route and the artifact path came from, never a second one.
     let declared: Vec<String> = governed
@@ -136,7 +168,24 @@ pub fn run_native_build(req: &NativeRequest<'_>) {
     } else {
         req.paths
     };
+    refuse_unparsed(paths);
     run_native_backend_bridge_profile(paths, &out, req.profile);
+}
+
+/// The one place that refuses an unparsable source, before any native admission. In a build with
+/// the resolver a source with the word `raw_memory` meets the mark step first, then admission.
+fn refuse_unparsed(paths: &[String]) {
+    let [path] = paths else { return };
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return;
+    };
+    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+    if text.contains("raw_memory") {
+        return;
+    }
+    if let Err(d) = crate::parser::parse_with_diagnostics_in_file(&text, Some(path)) {
+        refuse_parse(&d, &text);
+    }
 }
 
 /// Refuse native requests when the build lacks the closure-admission surface.
@@ -304,25 +353,31 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     // Admission and the image both see a dynamic alloc or realloc size through its guard.
     let mut user_sources = alloc_guard::route_dynamic_sizes(user_sources, lane_v1);
 
-    // Admission and emission use the same captured, composed user region.
-    // The lane check walks every retained user body, including uncalled
-    // functions, and each reached seed body (`LaneSeed`). Seed-name collisions
-    // refuse (a user function that is an exact private copy of a private seed
-    // helper is not a collision; see `namespace::identical_private_seed_copies`).
-    // The compiler's own refusal is a second fence, with no backend fallback.
+    // Admission and emission use the same captured, composed user region. The lane check walks
+    // every retained user body, including uncalled functions, and each reached seed body
+    // (`LaneSeed`). Seed-name collisions refuse (a user function that is an exact private copy of a
+    // private seed helper is not a collision; see `namespace::identical_private_seed_copies`). The
+    // compiler's own refusal is a second fence, with no backend fallback.
     open_host::host_open_errors(&mut user_sources);
     let fence_source = crate::build::native_image::compose_user_region(&user_sources);
+    // MARK FIRST: the compiler judges a source with the word `raw_memory` before each check below.
+    if fence_source.windows(10).any(|w| w == b"raw_memory") {
+        let marked = crate::build::native_image::compose_image_with_layout(
+            &std_blob,
+            &user_sources,
+            layout.as_ref(),
+        );
+        outcome::mark_verdict(outcome::run_compiler(&marked.bytes, layout.is_some()).0);
+    }
 
-    // ADMISSION over the merged program. The fence must reason about the same
-    // text the ELF receives, so everything below parses THIS composition once --
-    // never each file separately, and never a splice of independently lowered IR
-    // modules (IRModule::default starts next_id at 0, so that would alias
-    // ValueIds and corrupt value_types).
+    // ADMISSION over the merged program. The fence must reason about the same text the ELF
+    // receives, so everything below parses THIS composition once -- never each file separately, and
+    // never a splice of independently lowered IR modules (IRModule::default starts next_id at 0, so
+    // that would alias ValueIds and corrupt value_types).
     //
-    // Reserved names come from the std blob TEXT rather than by parsing std: the
-    // backend must keep working on a build whose feature set the Rust parser
-    // would reject, and the scan over-approximates, which is the safe direction
-    // for a set whose only use is to refuse.
+    // Reserved names come from the std blob TEXT rather than by parsing std: the backend must keep
+    // working on a build whose feature set the Rust parser would reject, and the scan
+    // over-approximates, which is the safe direction for a set whose only use is to refuse.
     let reserved = crate::ir::native_closure::reserved_names_from_text(&String::from_utf8_lossy(
         std_blob.as_bytes(),
     ));
@@ -344,10 +399,9 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     let _scope_guard = resolved_scope.as_ref().map(|s| s.install());
     #[cfg(not(feature = "cross-module-imports"))]
     let _scope_guard = resolved_scope;
-    // Refuse BEFORE lowering a body under an owner that is not its own. One
-    // merged image means one ambient owner for the whole lowering, and this
-    // bridge does not splice per-body SSA fragments, so an owner-sensitive
-    // declaration in an imported body cannot be lowered correctly here.
+    // Refuse BEFORE lowering a body under an owner that is not its own. One merged image means one
+    // ambient owner for the whole lowering, and this bridge does not splice per-body SSA fragments,
+    // so an owner-sensitive declaration in an imported body cannot be lowered correctly here.
     //
     // Gated with the resolver: without `cross-module-imports` there is no
     // project resolution, `Project` is never constructed, and no imported body
@@ -357,12 +411,11 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
         let offenders = crate::build::native_scope::owner_sensitive_imported_bodies(sources);
         if !offenders.is_empty() {
             refuse_native(&format!(
-                "imported module(s) {offenders:?} carry an \
-                 owner-bearing declaration, whose meaning depends on which module \
-                 declares it. \
-                 The merged image is lowered under a single owner, so an imported body \
-                 would be lowered under an owner that is not its own. Refusing rather \
-                 than binding it to the wrong owner. (scope.owner_sensitive_imported_body)"
+                "imported module(s) {offenders:?} carry an owner-bearing declaration, whose \
+                 meaning depends on which module declares it. The merged image is lowered under a \
+                 single owner, so an imported body would be lowered under an owner that is not its \
+                 own. Refusing rather than binding it to the wrong owner. \
+                 (scope.owner_sensitive_imported_body)"
             ));
         }
     }
@@ -382,11 +435,10 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
             refuse_native(&msg);
         }
     };
-    // DIALECT FENCE: an import the frozen compiler would read as a DIFFERENT
-    // extent than the admission parser did. Admission above reasoned about the
-    // Rust parse; the ELF is built from the frozen parse of the same bytes, so
-    // where the two disagree on where an item ends they compile different
-    // programs. Refused before the frozen compiler ever sees the image.
+    // DIALECT FENCE: an import the frozen compiler would read as a DIFFERENT extent than the
+    // admission parser did. Admission above reasoned about the Rust parse; the ELF is built from
+    // the frozen parse of the same bytes, so where the two disagree on where an item ends they
+    // compile different programs. Refused before the frozen compiler ever sees the image.
     let unterminated = unterminated_imports(&merged_ast, &fence_source);
     if !unterminated.is_empty() {
         refuse_native(&unterminated_import_refusal(&paths[0], &unterminated));
@@ -429,46 +481,7 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     );
     let image = image.bytes;
 
-    // Resolve the pure-MIND compiler ELF (the RI-D shell-out target):
-    // `MINDC_NATIVE_ELF` when set, otherwise the embedded seed of the profile,
-    // verified against its MANIFEST pin when mindc is built (`build.rs`).
-    // The committed seed is an x86-64 Linux ELF: on any other host, refuse before
-    // it starts. `MINDC_NATIVE_ELF` is a test-only substitution hook (not the seed).
-    let substituted = std::env::var_os("MINDC_NATIVE_ELF").is_some();
-    if let Some(msg) = crate::project::toolchain_pin::native_host_gate(ARCH, OS, substituted) {
-        refuse_native(&msg);
-    }
-    let compiler = seed::compiler_elf(layout.is_some()).unwrap_or_else(|e| {
-        eprintln!("error[backend-native]: {e}");
-        process::exit(2);
-    });
-    let elf = compiler.path.display().to_string();
-
-    let child = match std::process::Command::new(&elf)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-    {
-        Ok(c) => c,
-        Err(e) => {
-            // execve failing before its point of no return (ENOMEM, EACCES,
-            // ENOEXEC, ...) surfaces here, not as a child status.
-            drop(compiler);
-            eprintln!(
-                "error[backend-native][{}]: failed to spawn compiler ELF '{elf}': {e}; no \
-                 artifact written (native backend is fail-closed — no MLIR fallback).",
-                child::CHILD_FAILURE_CODE
-            );
-            process::exit(2);
-        }
-    };
-    // Stream, drain and ALWAYS reap. A broken pipe is only a symptom of the
-    // child's fate (a loader ENOMEM under an address-space cap ends in SIGSEGV
-    // before stdin is read), so the report carries the reaped outcome.
-    let run = child::supervise(child, &image, child::REAP_GRACE);
-    // Remove an unpacked embedded seed now: every later exit skips destructors.
-    drop(compiler);
+    let (run, elf) = outcome::run_compiler(&image, layout.is_some());
     let elf_bytes = match outcome::finish_compiler_run(run) {
         Ok(bytes) => bytes,
         Err(code) => process::exit(code),
@@ -501,10 +514,9 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
         && let Err(why) = check_entry_binds_main_params(&elf_bytes, layout.as_ref())
     {
         refuse_native(&format!(
-            "`{}`: the entry `fn main` declares parameter(s) \
-             [\"argc\", \"argv\"], but {why} (a silent miscompile). Use a compiler seed \
-             that binds `main(argc, argv)`, declare `fn main()`, or rerun with \
-             `--backend mlir`. No artifact written. (native.entry_main_has_params)",
+            "`{}`: the entry `fn main` declares parameter(s) [\"argc\", \"argv\"], but {why} (a \
+             silent miscompile). Use a compiler seed that binds `main(argc, argv)`, declare \
+             `fn main()`{MLIR_OR}. No artifact written. (native.entry_main_has_params)",
             paths[0]
         ));
     }
@@ -531,18 +543,15 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     let _ = std::path::Path::new(out_path)
         .parent()
         .map(std::fs::create_dir_all);
-    if let Err(e) = std::fs::write(out_path, &elf_bytes) {
-        eprintln!("error[backend-native]: cannot write output '{out_path}': {e}");
+    // New exclusive file plus rename, mode 0755: a link at `out_path` is
+    // replaced, never written through.
+    if let Err(e) = super::atomic_publish::publish_bytes(
+        std::path::Path::new(out_path),
+        &elf_bytes,
+        Some(0o755),
+    ) {
+        eprintln!("error[backend-native]: cannot write output '{out_path}': {e:#}");
         process::exit(2);
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if let Ok(md) = std::fs::metadata(out_path) {
-            let mut perm = md.permissions();
-            perm.set_mode(perm.mode() | 0o755);
-            let _ = std::fs::set_permissions(out_path, perm);
-        }
     }
     eprintln!(
         "native: wrote {} ({} bytes) via the pure-MIND native-ELF backend \
@@ -555,16 +564,15 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
 #[cfg(feature = "std-surface")]
 /// The `import`/`use` items whose extent the frozen compiler reads differently.
 ///
-/// The Rust parser treats the `;` after an import path as optional; the frozen
-/// compiler's `parse_use` (`examples/mindc_mind/main.mind`, `skip_to_semi`) ends
-/// the item at the next `;` TOKEN, wherever that is. The two agree exactly when
-/// the first non-whitespace byte at or after the Rust item's end is that `;`.
-/// Anything else -- a newline then `fn main`, a comment, end of input -- makes the
-/// frozen parse swallow source the Rust parse admitted as separate items.
+/// The Rust parser treats the `;` after an import path as optional; the frozen compiler's
+/// `parse_use` (`examples/mindc_mind/main.mind`, `skip_to_semi`) ends the item at the next `;`
+/// TOKEN, wherever that is. The two agree exactly when the first non-whitespace byte at or after
+/// the Rust item's end is that `;`. Anything else -- a newline then `fn main`, a comment, end of
+/// input -- makes the frozen parse swallow source the Rust parse admitted as separate items.
 ///
-/// Every `Import` node is checked, at any depth (a statement-position import is
-/// consumed with the same scan). A comment between the path and its `;` is
-/// refused although harmless: over-refusal is the safe direction here.
+/// Every `Import` node is checked, at any depth (a statement-position import is consumed with the
+/// same scan). A comment between the path and its `;` is refused although harmless: over-refusal is
+/// the safe direction here.
 fn unterminated_imports(ast: &crate::ast::Module, text: &[u8]) -> Vec<String> {
     let mut out = Vec::new();
     for item in &ast.items {
@@ -593,18 +601,16 @@ fn unterminated_import_refusal(path: &str, items: &[String]) -> String {
         "`{path}`: import item(s) {items:?} are not `;`-terminated. The frozen native \
          compiler ends an `import`/`use` item at the next `;` token, so it would swallow \
          the items that follow (including `main`) and emit a different program than the \
-         one admitted. Write the `;` (e.g. `import helper;`), or rerun with `--backend mlir`. \
-         No artifact written. (native.import_not_semicolon_terminated)"
+         one admitted. Write the `;` (e.g. `import helper;`){MLIR_OR}. No artifact \
+         written. (native.import_not_semicolon_terminated)"
     )
 }
 
 #[cfg(feature = "std-surface")]
-/// Admit the merged program under the lane check: ambiguity first, then the
-/// entry-rooted closure.
+/// Admit the merged program under the lane check: ambiguity first, then the entry-rooted closure.
 ///
-/// Order is load-bearing. Reachability walks the FIRST definition of a
-/// duplicated name while the compiler executes the LAST, so ambiguity has
-/// to be refused before reachability is computed.
+/// Order is load-bearing. Reachability walks the FIRST definition of a duplicated name while the
+/// compiler executes the LAST, so ambiguity has to be refused before reachability is computed.
 fn admit_merged_program(
     path: &str,
     merged: &[u8],
@@ -626,13 +632,7 @@ fn admit_merged_program(
             let diagnostics = crate::parser::parse_with_diagnostics_in_file(text, Some(path))
                 .err()
                 .unwrap_or_default();
-            let rendered = admission::render(&diagnostics, text);
-            if rendered.is_empty() {
-                return Err(format!(
-                    "`{path}`: the merged module set does not parse as one translation unit"
-                ));
-            }
-            return Err(rendered);
+            refuse_parse(&diagnostics, text);
         }
     };
     admission::refuse_check_time_lowering(&ast, text, path)?;

@@ -4,6 +4,7 @@ verdict counter and the fixture header reader. Importing this module runs
 nothing; the gate script owns the sections and the rows."""
 
 import errno
+import hashlib
 import os
 import pathlib
 import re
@@ -18,7 +19,22 @@ _HERE = pathlib.Path(__file__).resolve().parent
 _REPO = _HERE.parents[1]
 sys.path.insert(0, str(_HERE))
 from _selfhost_sources import compiler_library, self_mode_image, start_child  # noqa: E402
-from _cf_giant import BOUNDED  # noqa: E402
+import _cf_corpus as C  # noqa: E402
+from _cf_giant import (  # noqa: E402
+    BOUNDED,
+    capacity_cases,
+    deep_cases,
+    deep_default_cases,
+    deep_v1_cases,
+    default_capacity_cases,
+    dense_cases,
+    extreme_cases,
+    flat_cases,
+    flat_matrix_cases,
+    giant_program,
+    reassign_program,
+    straight_line_program,
+)
 
 STD_MODULES = [
     "arena", "async", "blas", "cli", "fs", "io", "io_canon", "iouring",
@@ -74,8 +90,13 @@ def exec_run(argv, payload=None, **kw):
     return start_child(argv, payload, **kw)
 
 
+def compiler_source() -> bytes:
+    """The one source both derivations compile: the std blob, this tree's compiler library and the driver."""
+    return BLOB + compiler_library() + b"\n" + (_HERE / "selfhost_driver.mind").read_bytes()
+
+
 def derive_stage1(td: pathlib.Path) -> pathlib.Path:
-    comb = BLOB + compiler_library() + b"\n" + (_HERE / "selfhost_driver.mind").read_bytes()
+    comb = compiler_source()
     img = struct.pack("<qq", len(BLOB), len(comb)) + comb
     r = exec_run([str(SEED)], self_mode_image(img, SEED), capture_output=True, timeout=1800, preexec_fn=nice)
     if r.returncode != 0 or r.stdout[:4] != b"\x7fELF":
@@ -99,7 +120,7 @@ def v2_header() -> bytes:
 def derive_stage1_bounded(td: pathlib.Path) -> pathlib.Path:
     """The bounded production compiler: the frozen DEFAULT seed given the v2 header
     emits this tree's compiler with the bounded layout (768 MiB arena, 384 MiB stack)."""
-    comb = BLOB + compiler_library() + b"\n" + (_HERE / "selfhost_driver.mind").read_bytes()
+    comb = compiler_source()
     img = v2_header() + struct.pack("<qq", len(BLOB), len(comb)) + comb
     r = exec_run([str(SEED)], self_mode_image(img, SEED), capture_output=True, timeout=1800, preexec_fn=nice)
     if r.returncode != 0 or r.stdout[:4] != b"\x7fELF":
@@ -208,3 +229,93 @@ class Report:
             print(f"  FAIL  {msg}")
             self.fails.append(msg)
         return cond
+
+
+MANIFEST = "stage1.manifest"
+
+
+def _tree_id() -> str:
+    r = subprocess.run(["git", "-C", str(_REPO), "rev-parse", "HEAD^{tree}"], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else "none"
+
+
+def _sha(path: pathlib.Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def elf_ok(path: pathlib.Path) -> bool:
+    """A real property of a derived compiler: the file exists, holds bytes and starts with the ELF magic."""
+    return path.is_file() and path.stat().st_size > 0 and path.read_bytes()[:4] == b"\x7fELF"
+
+
+def write_manifest(td: pathlib.Path) -> None:
+    """Bind the two derived compilers to this tree (git tree id, sha256 of the compiled source) and to their bytes."""
+    rows = [("tree", _tree_id()), ("source", hashlib.sha256(compiler_source()).hexdigest())]
+    rows += [(f.name, _sha(f)) for f in (td / "stage1.elf", td / "stage1_bounded.elf")]
+    (td / MANIFEST).write_text("".join(f"{k} {v}\n" for k, v in rows), encoding="utf-8")
+
+
+def check_manifest(elf: pathlib.Path) -> str | None:
+    """None when `elf` is the file --derive-only wrote for THIS tree, else the reason it is not (the caller exits 2)."""
+    mf = elf.parent / MANIFEST
+    if not mf.is_file():
+        return f"{elf} has no {MANIFEST} beside it (--derive-only DIR writes it)"
+    rows = dict(ln.split(" ", 1) for ln in mf.read_text(encoding="utf-8").splitlines() if " " in ln)
+    if rows.get(elf.name) != _sha(elf):
+        return f"{elf} is not the file --derive-only wrote (sha256 differs from {mf})"
+    if rows.get("source") != hashlib.sha256(compiler_source()).hexdigest():
+        return f"{elf} was derived from another compiler source than this tree's"
+    here = _tree_id()
+    if "none" not in (here, rows.get("tree", "none")) and rows["tree"] != here:
+        return f"{elf} was derived on git tree {rows['tree']}, this tree is {here}"
+    return None
+
+
+CORPUS = ("11,12", 160, "13", 80)  # the corpus seeds, count, shadow seeds and shadow count of a default run
+
+
+def corpus_cases(seeds: str, count: int, shadow_seeds: str, shadow_count: int) -> list:
+    """(name, source, expected, mlir_pinned) of the mix profile for each seed, then of the shadow profile."""
+    out = [c for sd in seeds.split(",") if sd for c in C.corpus(int(sd), count)]
+    return out + [c for sd in shadow_seeds.split(",") if sd for c in C.corpus(int(sd), shadow_count, "shadow")]
+
+
+# Every generated case of every group, by source `<group>[.<part>]`. The gate runs the cases of a group ONLY
+# through these entries (scripts/gate_split_wiring.py reads the gate's AST for that), `--list-cases` prints them,
+# and testdata/native_cf_cases.tsv pins them: a case dropped here turns the wiring lint red.
+def default_programs() -> list:
+    """(label, (source, expected)) of the default-profile programs that have a size parameter, not a generator."""
+    return ([("giant fn (2500-arm else-if chain in a loop)", giant_program(2500))]
+            + [(f"giant straight-line fn ({b} x let/if-return/store = {4 * b} statements)", straight_line_program(b))
+               for b in (200, 700)]
+            + [(f"let-env capacity ({n} {shape} reassignments, past the SSA path's 512-entry let-env)",
+                reassign_program(n, shape)) for n, shape in ((520, "straight"), (300, "pairs"), (600, "loop"))])
+
+
+SOURCES = {
+    "fixtures": lambda: sorted(FIXTURES.glob("*.mind")),
+    "corpus": lambda *a: corpus_cases(*(a or CORPUS)),
+    "capdefault": extreme_cases,
+    "capdefault.programs": default_programs,
+    "bounded": lambda: dense_cases() + extreme_cases(),
+    "flat": flat_cases,
+    "flat.matrix": flat_matrix_cases,
+    "deep": deep_cases,
+    "deep.v1": deep_v1_cases,
+    "deepdefault": deep_default_cases,
+    "deepdefault.capacity": default_capacity_cases,
+    "capacity": capacity_cases,
+}
+
+
+def case_rows() -> list[str]:
+    """`<source>\t<case label>` for each case of each source; the label is element 0 of the case (a fixture: its name).
+    The corpus is one row for each seed and profile with its program count (`cf_11 x160`): its names are numbers."""
+    rows = []
+    for k, fn in SOURCES.items():
+        labels = [c.name if isinstance(c, pathlib.Path) else c[0] for c in fn()]
+        if k == "corpus":
+            labels = [f"{p} x{sum(1 for n in labels if n.rsplit('_', 1)[0] == p)}" for p in dict.fromkeys(n.rsplit("_", 1)[0] for n in labels)]
+        rows += [f"{k}\t{label}" for label in labels]
+    assert all(r.count("\t") == 1 and "\n" not in r for r in rows), "a case label holds a tab or a newline"
+    return rows

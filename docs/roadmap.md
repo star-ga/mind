@@ -211,7 +211,7 @@ This roadmap outlines upcoming milestones for the MIND language, runtime, and to
 - **Float corner-case fixtures** – the first slice of D-3 in the tracked items
   below. Today the cross-substrate gate pins three strict f32/f64 output
   fixtures, and RFC 0015 lists NaN payloads, subnormals and rounding modes as
-  out of scope. A proposed set of avx2-vs-neon byte-identity fixtures would pin
+  out of scope. A proposed set of cross-substrate byte-identity fixtures (CPU, GPU, TPU and NPU) would pin
   the subnormal boundaries (the smallest and largest subnormal, the smallest
   normal, and an operation that underflows from normal to subnormal), +0 and -0
   (for example `x - x` and `-0.0 + 0.0`), plus and minus infinity, and quiet-NaN
@@ -2410,7 +2410,7 @@ and every one of them answers it correctly and in isolation:
 | `mind-mem` | identity of a **belief over time** | governed blocks, provenance chain, contradiction scan |
 | Governance layer | identity of a **constraint** | I1–I9 invariants plus extensions E1–E6, SOP-5 `spec_hash` binding, witness chain |
 | `mind-nerve` | identity of an **intent→capability route** | governed route table, attestation envelope |
-| Architecture scanner | identity of **structural health** | HMAC-SHA256 / Ed25519 session evidence log |
+| Architecture scanner (arch-mind) | identity of **structural health** | HMAC-SHA256 / Ed25519 session evidence log (arch-mind's own log, not MIND signing) |
 
 Six chains, six roots, **zero cross-links**. No artifact today can prove the
 conjunction:
@@ -3102,7 +3102,7 @@ load-time policy on the device.
   features stay off by default; the keystone and cross-substrate gates never compile a
   PQC crate. The device policy is a runtime check, not a change to what the compiler
   emits.
-- **No Ed25519 in the flagship path.** The device policy accepts only the flagship hybrid
+- **No Ed25519 in the flagship path: Ed25519 is retired.** The device policy accepts only the flagship hybrid
   scheme. Legacy single-leg tags are rejected by policy, never accepted as a fallback, so
   there is no downgrade target.
 - **Fail closed.** A missing anchor, a missing signature, an unknown scheme or a verifier
@@ -4461,7 +4461,7 @@ compile.
   arithmetic parameters. A negative fixture whose batched launch declares its own reduction split
   fails with a stable diagnostic code.
 - For every row count up to the declared verify width, each row of the batched launch is
-  byte-identical to the one-row launch on x86 and ARM. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
+  byte-identical to the one-row launch, with the same SHA-256 on CPU, GPU, TPU and NPU (a substrate with no run record is UNVERIFIED). GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 - A change to a code-only parameter leaves the output bytes unchanged. In strict mode, a change to
   an arithmetic parameter of an `alike` pair on one side only is refused.
 - Mutation that must turn the gate red: the checker comparison of arithmetic parameter sets

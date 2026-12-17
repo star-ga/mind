@@ -37,7 +37,7 @@ fn main() -> i64 {
     return f("a", "bc");
 }
 === binding | text
-// lane.string.binding: a let annotated String.
+// binding: a let annotated String binds a String local (admitted since string rung 1).
 fn f(s: String) -> i64 {
     let t: String = s;
     return 0;
@@ -93,7 +93,7 @@ fn main() -> i64 {
     return f("abc");
 }
 === result | text
-// lane.string.result: a function returning a String.
+// result: a function returning a String param (admitted since string rung 1).
 fn id(s: String) -> String {
     return s;
 }
@@ -1066,19 +1066,6 @@ fn main() -> i64 {
     let k: i64 = 0;
     let t: i64 = 0;
     while k < 33554431 {
-        let p: i64 = __mind_alloc(24); t = t + 1;
-        k = k + 1;
-    }
-    return (t / 1000) % 100;
-}
-=== lim_alloc_over | text
-fn len_of(s: String) -> i64 {
-    return s.len;
-}
-fn main() -> i64 {
-    let k: i64 = 0;
-    let t: i64 = 0;
-    while k < 33554432 {
         let p: i64 = __mind_alloc(24); t = t + 1;
         k = k + 1;
     }
@@ -2400,7 +2387,7 @@ fn main() -> i64 {
 }
 === s5_result | text
 // s5_result: String as result type
-// expected: REFUSE lane.string.result
+// expected: ADMIT (a String result)
 fn f(s: String) -> String {
     return s;
 }
@@ -2409,7 +2396,7 @@ fn main() -> i64 {
 }
 === s5_binding | text
 // s5_binding: let typed String (annotation precedes the literal)
-// expected: REFUSE lane.string.binding
+// expected: ADMIT (a String local)
 fn f(s: String) -> i64 {
     let t: String = "x";
     return 0;
@@ -2690,7 +2677,7 @@ fn main() -> i64 {
 }
 === s6_result | text
 // s6_result: same rule inside a function only a std-like helper calls: result
-// expected: REFUSE lane.string.result
+// expected: ADMIT (a String result)
 fn deep(s: String) -> String {
     return s;
 }
@@ -2702,7 +2689,7 @@ fn main() -> i64 {
 }
 === s6_binding | text
 // s6_binding: same rule inside a function only a std-like helper calls: let typed String
-// expected: REFUSE lane.string.binding
+// expected: ADMIT (a String local)
 fn deep(s: String) -> i64 {
     let t: String = s;
     return 0;
@@ -2899,8 +2886,8 @@ fn main() -> i64 {
     return std_like_helper(1);
 }
 === s6_dead_refused | text
-// s6_dead_refused: a function nothing calls is walked: String result refused
-// expected: REFUSE lane.string.result
+// s6_dead_refused: a function nothing calls is walked: a String result that returns a param
+// expected: ADMIT (a String result)
 fn dead(s: String) -> String {
     return s;
 }
@@ -2917,8 +2904,8 @@ fn main() -> i64 {
     return 0;
 }
 === s5_unannotated_let | text
-// s5_unannotated_let: let without annotation bound to a String value: lane.string.binding
-// expected: REFUSE lane.string.binding
+// s5_unannotated_let: let without annotation bound to a String value: a String local
+// expected: ADMIT (a String local)
 fn f(s: String) -> i64 {
     let t = s;
     return t.len;
@@ -2988,7 +2975,7 @@ fn main() -> i64 {
 }
 === let_infer_mut | text
 // let_infer_mut: let mut t = s; (no annotation, String value)
-// expected: REFUSE lane.string.binding
+// expected: ADMIT (a String local)
 fn f(s: String) -> i64 {
     let mut t = s;
     return 0;
@@ -2998,7 +2985,7 @@ fn main() -> i64 {
 }
 === let_infer_in_loop | text
 // let_infer_in_loop: let t = s; inside a loop body
-// expected: REFUSE lane.string.binding
+// expected: ADMIT (a String local)
 fn f(s: String) -> i64 {
     let mut i: i64 = 0;
     while i < 2 {

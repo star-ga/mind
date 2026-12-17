@@ -29,3 +29,4 @@ README count of host rows	README.md	`host path, not run: 	`host path, not run: 9
 a row key moved, README unchanged	rows.tsv	<id>\trefuse\t<key>\t	<id>\trefuse\tlane.string.literal_capacity\t	README.md
 carrier record on a host row	programs.txt	=== s5_extern_arg_host_bounded | text	=== s5_extern_arg_host@carrier | carrier\nfn zz_c() -> i64 { return 0; }\n=== s5_extern_arg_host_bounded | text	@carrier record
 carrier record on an outside row	programs.txt	=== c5_sibling_scope | text	=== c4_const_read@carrier | carrier\nfn zz_c() -> i64 { return 0; }\n=== c5_sibling_scope | text	@carrier record
+record of the second file in the first	programs_0105.txt	=== s1_local_annot_len | text	=== binding | text\nfn main() -> i64 { return 0; }\n=== s1_local_annot_len | text	duplicate record

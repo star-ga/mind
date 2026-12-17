@@ -29,11 +29,16 @@
 //! their source set from it, so a build can never be keyed on one source set
 //! and compiled from another.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Result, anyhow};
+
+mod import_closure;
+use crate::project::path_deps::dep_roots_locked;
+use import_closure::import_closure;
+pub use import_closure::resolve_build_sources;
 
 pub(super) fn canonical_project_root(project_root: &Path) -> Result<PathBuf> {
     // Path::parent("main.mind") is empty; discovery uses it for a manifest in
@@ -288,110 +293,6 @@ pub fn module_path_of(file: &Path, src_root: &Path) -> String {
     }
 }
 
-/// A file's import paths as the parser records them, split into segments. A
-/// file that does not parse declares none here; its own compile or check
-/// reports the parse error.
-fn declared_imports(source: &str) -> Vec<Vec<String>> {
-    crate::parser::parse_with_imports(source)
-        .map(|(_, imports)| imports)
-        .unwrap_or_default()
-        .iter()
-        .map(String::as_str)
-        .map(segments)
-        .collect()
-}
-
-fn segments(dotted: &str) -> Vec<String> {
-    dotted.split('.').map(str::to_string).collect()
-}
-
-/// Walked files for one import. The shared resolver names the module. Stem
-/// lookup stays index-based. An ambiguous stem names nothing.
-fn walked_targets<'a>(
-    path: &[String],
-    by_key: &'a BTreeMap<String, Vec<usize>>,
-    by_stem: &'a BTreeMap<String, Vec<usize>>,
-) -> &'a [usize] {
-    let resolved =
-        super::artifact::resolve_import_module(path, |name| by_key.contains_key(name), |_| None);
-    if let Some(key) = resolved {
-        return by_key.get(&key).map(Vec::as_slice).unwrap_or(&[]);
-    }
-    let stem = path.first().and_then(|name| by_stem.get(name.as_str()));
-    match (path, stem) {
-        ([name], Some(found)) if name != "std" && found.len() == 1 => found,
-        _ => &[],
-    }
-}
-
-/// Source set with no declared list: the entry, top-level siblings, `roots`,
-/// and files reached through imports. An item path reaches the longest module
-/// prefix, so a nested file that item names is linked. A subdirectory file
-/// nothing imports stays out. Order is the walk's byte order.
-fn import_closure(
-    project_root: &Path,
-    entry: &str,
-    roots: &[(&Path, &[String])],
-) -> Result<Vec<PathBuf>> {
-    let walked = collect_sources(project_root, entry)?;
-    let entry_path = resolve_project_entry(project_root, entry)?;
-    let source_root = entry_path.parent().unwrap_or(project_root);
-    let canonical = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    let entry_source = fs::read_to_string(&entry_path)
-        .map_err(|e| anyhow!("cannot read entry {}: {e}", entry_path.display()))?;
-    let mut pending = declared_imports(&entry_source);
-    let mut members = BTreeSet::from([entry_path.clone()]);
-    for (root, imports) in roots {
-        members.insert(canonical(root));
-        pending.extend(imports.iter().map(String::as_str).map(segments));
-    }
-    let mut included = BTreeSet::new();
-    let mut top_level = Vec::new();
-    let mut by_key = BTreeMap::<String, Vec<usize>>::new();
-    let mut by_stem = BTreeMap::<String, Vec<usize>>::new();
-    for (index, path) in walked.iter().enumerate() {
-        by_key
-            .entry(module_path_of(path, source_root))
-            .or_default()
-            .push(index);
-        // A root, or a top-level module in the entry's own directory, is a
-        // member; leaving it out of the stem index keeps a bare import from
-        // turning ambiguous on a file that is already in the set.
-        if members.contains(&canonical(path)) {
-            included.insert(index);
-        } else if path.parent() == Some(source_root) {
-            top_level.push(index);
-        } else if let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) {
-            by_stem.entry(stem.to_string()).or_default().push(index);
-        }
-    }
-    let read_imports = |path: &Path| -> Result<Vec<Vec<String>>> {
-        let source = fs::read_to_string(path)
-            .map_err(|e| anyhow!("cannot read project source {}: {e}", path.display()))?;
-        Ok(declared_imports(&source))
-    };
-    // The entry directory's modules are members; their imports are followed.
-    for index in top_level {
-        included.insert(index);
-        pending.extend(read_imports(&walked[index])?);
-    }
-    while let Some(path) = pending.pop() {
-        if path.is_empty() {
-            continue;
-        }
-        for &index in walked_targets(&path, &by_key, &by_stem) {
-            if included.insert(index) {
-                pending.extend(read_imports(&walked[index])?);
-            }
-        }
-    }
-    Ok(walked
-        .into_iter()
-        .enumerate()
-        .filter_map(|(index, path)| included.contains(&index).then_some(path))
-        .collect())
-}
-
 /// Resolve a target's explicitly declared `sources = [...]` list against the
 /// project root, preserving DECLARED order (no sorting — the manifest order is
 /// the author's contract). Every declared path must exist: a missing declared
@@ -469,7 +370,7 @@ pub fn resolve_sources(
     }
     match declared {
         Some(list) => Ok((resolve_declared_sources(project_root, list, entry)?, true)),
-        None => Ok((import_closure(project_root, entry, &[])?, false)),
+        None => Ok((import_closure(project_root, entry, &[], &[])?, false)),
     }
 }
 
@@ -505,11 +406,30 @@ pub(crate) fn resolve_sources_for(
 ) -> Result<(Vec<PathBuf>, bool)> {
     match declared {
         Some(_) => resolve_sources(project_root, entry, declared, false),
-        None => Ok((
-            import_closure(project_root, entry, &[(root, root_imports)])?,
-            false,
-        )),
+        None => {
+            let deps = dep_roots_locked(project_root)?;
+            let roots = [(root, root_imports)];
+            Ok((import_closure(project_root, entry, &roots, &deps)?, false))
+        }
     }
+}
+
+/// The deepest directory that holds every file (the module root of an ad-hoc set).
+#[cfg(feature = "cross-module-imports")]
+pub(super) fn common_ancestor_dir(files: &[PathBuf]) -> PathBuf {
+    let mut dirs = files.iter().filter_map(|file| file.parent());
+    let Some(first) = dirs.next() else {
+        return std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    };
+    let mut common = first.to_path_buf();
+    for dir in dirs {
+        while !dir.starts_with(&common) {
+            if !common.pop() {
+                return std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            }
+        }
+    }
+    common
 }
 
 #[cfg(test)]
@@ -545,7 +465,7 @@ mod tests {
 
         // Positive control: the walk sees the stray file.
         let walked = collect_sources(&root, "main.mind").expect("walk");
-        assert!(rel(&walked).contains(&"docs/stray.mind".to_string()));
+        assert!(rel(&walked).iter().any(|p| p == "docs/stray.mind"));
 
         let (set, explicit) = resolve_sources(&root, "main.mind", None, false).expect("closure");
         assert!(!explicit);

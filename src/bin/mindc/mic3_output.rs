@@ -164,7 +164,10 @@ pub(super) fn run_inspect(artifact: &str, json: bool, diff: Option<&str>) -> i32
             return 1;
         }
     };
-    let evidence = mic3_evidence_report(&bytes).ok();
+    // A refused evidence MAP shows its refusal line; no evidence key: silent.
+    let evidence = mic3_evidence_report(&bytes)
+        .inspect_err(|e| super::verify_text::print_refusal("inspect", e))
+        .ok();
     let det_str = |d: &Determinism| {
         if matches!(d, Determinism::Deterministic) {
             "deterministic"

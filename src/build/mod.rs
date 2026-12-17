@@ -20,7 +20,7 @@
 /// decoration and the `[targets.*]` block name this build carries, kept out of
 /// the driver so the driver reads as one pass.
 mod artifact;
-mod atomic_publish;
+pub(crate) mod atomic_publish;
 pub mod cache;
 mod driver_error;
 mod error;
@@ -45,7 +45,10 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 
 pub use crate::project::build_lock::temporary_manifest;
-use artifact::{default_artifact_path, legacy_opts_from, legacy_target_name};
+use artifact::{
+    default_artifact_path, ensure_cdylib_extension, ensure_executable_if_binary,
+    ensure_object_extension, legacy_opts_from, legacy_target_name,
+};
 use driver_error::classify_driver_error;
 use project_transaction::{
     ManifestEdit, open_explicit, open_project, probe_root, resolve_explicit_entry,
@@ -195,6 +198,13 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
     // compile path honours.
     let legacy_target = legacy_target_name(eff_target, sel_block);
 
+    // The artifact name is ONE path component whatever `--out` says: a manifest
+    // key that is a path is a defect of the manifest, and the native route
+    // refuses the same key (`artifact::refuse_unconfined_manifest`).
+    let artifact_stem = crate::project::checked_artifact_stem(&manifest, legacy_target.as_deref())
+        .map_err(BuildError::Invalid)?
+        .to_string();
+
     // 3. Reject targets that have no backend implementation yet.
     validate_target(eff_target)?;
 
@@ -212,12 +222,7 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
     // 5. Build the output path.
     let artifact_path = match &opts.out {
         Some(p) => p.clone(),
-        None => default_artifact_path(
-            &project_root,
-            crate::project::artifact_stem(&manifest, legacy_target.as_deref()),
-            eff_emit,
-            eff_optimize,
-        ),
+        None => default_artifact_path(&project_root, &artifact_stem, eff_emit, eff_optimize),
     };
 
     // Normalise the cdylib extension up front so the value threaded into the
@@ -225,17 +230,23 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
     // same path reported back to the caller. Otherwise the link would write to
     // the un-suffixed path while the post-build `ensure_cdylib_extension`
     // returns the suffixed path, leaving the artifact at the wrong name.
-    let artifact_path = match eff_emit {
+    let mut artifact_path = match eff_emit {
         EmitKind::Cdylib => ensure_cdylib_extension(artifact_path),
         EmitKind::Object => ensure_object_extension(artifact_path),
         EmitKind::Binary => artifact_path,
     };
 
-    // Ensure the parent directory exists.
-    if let Some(parent) = artifact_path.parent() {
-        fs::create_dir_all(parent)
-            .with_context(|| format!("create output dir {}", parent.display()))
-            .map_err(|e| BuildError::failed(e.to_string()))?;
+    // Ensure the parent directory exists. A derived path is made inside the
+    // project and used canonical; an explicit `--out` is the caller's own path.
+    if let Some((parent, name)) = artifact_path.parent().zip(artifact_path.file_name()) {
+        let made = if opts.out.is_none() {
+            atomic_publish::confine_dir(&project_root, parent, true).map(|real| real.join(name))
+        } else {
+            fs::create_dir_all(parent)
+                .map(|()| artifact_path.clone())
+                .with_context(|| format!("create output dir {}", parent.display()))
+        };
+        artifact_path = made.map_err(|e| BuildError::failed(format!("{e:#}")))?;
     }
 
     if opts.verbose {
@@ -302,7 +313,7 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
     let selected_block = legacy_target
         .as_deref()
         .unwrap_or(crate::project::DEFAULT_TARGET_BLOCK);
-    let (build_sources, _explicit_sources) = crate::project::resolve_sources(
+    let (build_sources, _explicit_sources) = crate::project::resolve_build_sources(
         &project_root,
         &entry_rel,
         manifest
@@ -344,6 +355,9 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
     });
 
     let c_root = cache_root(&project_root, eff_target, eff_optimize);
+    // The cache folder is inside the project too (check only).
+    let c_root = atomic_publish::confine_dir(&project_root, &c_root, false)
+        .map_err(|e| BuildError::failed(format!("{e:#}")))?;
 
     // Probe the cache (skipped when --no-cache is set, or when the compiler's
     // own binary identity could not be probed — fail-closed: recompile rather
@@ -529,36 +543,6 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
 // Phase F helpers
 // ---------------------------------------------------------------------------
 
-/// Ensure a `binary` artifact carries the owner/group/other execute bits.
-///
-/// A `cdylib`/`object` is never executed directly, so this is a no-op for them;
-/// only a `binary` (a PIE executable) needs `+x`. This is idempotent and covers
-/// both the warm-cache restore (bytes copied out of the 0644 cache store) and a
-/// cross-filesystem move of the freshly linked artifact.
-fn ensure_executable_if_binary(path: &Path, emit: EmitKind) {
-    if emit != EmitKind::Binary {
-        return;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if let Ok(meta) = fs::metadata(path) {
-            let mut perms = meta.permissions();
-            let mode = perms.mode();
-            // Add execute wherever the matching read bit is set (0644 -> 0755).
-            let new_mode = mode | ((mode & 0o444) >> 2);
-            if new_mode != mode {
-                perms.set_mode(new_mode);
-                let _ = fs::set_permissions(path, perms);
-            }
-        }
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = path;
-    }
-}
-
 /// Update `manifest.json` to record `source_path -> cache_key`.
 fn update_manifest(c_root: &Path, entry_rel: &str, cache_key: &str, verbose: bool) {
     let mpath = cache::manifest_path(c_root);
@@ -591,7 +575,7 @@ fn entry_relative_to_root(entry_path: &Path, project_root: &Path) -> Result<Stri
 // Helpers
 // ---------------------------------------------------------------------------
 
-fn validate_package_name(name: &str) -> Result<(), BuildError> {
+pub(crate) fn validate_package_name(name: &str) -> Result<(), BuildError> {
     let valid = name.chars().enumerate().all(|(i, c)| {
         if i == 0 {
             c.is_ascii_alphabetic()
@@ -792,35 +776,6 @@ fn patch_manifest_entry(toml_text: &str, new_entry: &str) -> String {
     }
     // No [build] section at all; append one.
     format!("{}\n[build]\nentry = \"{}\"\n", toml_text, new_entry)
-}
-
-fn ensure_cdylib_extension(path: PathBuf) -> PathBuf {
-    #[cfg(target_os = "windows")]
-    let ext = "dll";
-    #[cfg(not(target_os = "windows"))]
-    let ext = "so";
-
-    if path.extension().map(|e| e == ext).unwrap_or(false) {
-        return path;
-    }
-    let stem = path.file_name().unwrap_or_default().to_string_lossy();
-    let parent = path.parent().unwrap_or(Path::new("."));
-    #[cfg(target_os = "windows")]
-    let new_name = format!("{}.{}", stem, ext);
-    #[cfg(not(target_os = "windows"))]
-    let new_name = if stem.starts_with("lib") {
-        format!("{}.{}", stem, ext)
-    } else {
-        format!("lib{}.{}", stem, ext)
-    };
-    parent.join(new_name)
-}
-
-fn ensure_object_extension(path: PathBuf) -> PathBuf {
-    if path.extension().map(|e| e == "o").unwrap_or(false) {
-        return path;
-    }
-    path.with_extension("o")
 }
 
 #[cfg(test)]

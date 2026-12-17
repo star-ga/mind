@@ -1,0 +1,2 @@
+# workload	source .mind	old sha256	new sha256	reason
+bimap-phf	examples/bimap_currency/main.mind	9da665b8d990b40ea7a85d995b33e7c3de37abfa8de979734a87919bf54e37a8	7b5a233926d8b9af083b792ca49965ffaf0f34c22db82d62aa7d623e6e462d75	String literals of the #[bimap] from_str table are now one ConstStr each; mic@3 version byte 0x05; trace_hash moved 33483ee0 -> 9ecfbead; runtime output unchanged

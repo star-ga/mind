@@ -2,10 +2,9 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! Unit tests for the intrinsic registry and the determinism classifier
-//! (`crate::intrinsics`). Every runtime-support export is classified, and the
-//! classifier reads the registry rows. This file keeps the registry under the
-//! 800-line ceiling `tests/module_size_ratchet.rs` pins.
+//! Unit tests for the intrinsic registry and the determinism classifier (`crate::intrinsics`).
+//! Every runtime-support export is classified, and the classifier reads the registry rows. This
+//! file keeps the registry under the 800-line ceiling `tests/module_size_ratchet.rs` pins.
 
 use super::*;
 
@@ -14,9 +13,11 @@ use super::*;
 /// the `__mind_region_*` frame functions), sorted.
 fn exported_runtime_support_intrinsics() -> Vec<String> {
     const C_SRC: &str = include_str!("../../runtime-support/mind_intrinsics.c");
-    const C_PARTS: [&str; 2] = [
+    const C_PARTS: [&str; 4] = [
         include_str!("../../runtime-support/mind_growth.h"),
         include_str!("../../runtime-support/mind_fs_read.h"),
+        include_str!("../../runtime-support/mind_alloc_guard.h"),
+        include_str!("../../runtime-support/mind_string_push.h"),
     ];
     let mut names = Vec::new();
     for line in C_SRC
@@ -91,10 +92,9 @@ fn classifier_agrees_with_every_registry_row() {
     }
 }
 
-/// The F5 regression: the registered mind-nerve host surface (clock, entropy,
-/// stdin, getenv) and the wall clock must all report non-deterministic. Each
-/// of these was attested `deterministic` — and passed `mindc verify
-/// --require-deterministic` — before the registry carried the verdict.
+/// The F5 regression: the registered mind-nerve host surface (clock, entropy, stdin, getenv) and
+/// the wall clock must all report non-deterministic. Each of these was attested `deterministic` —
+/// and passed `mindc verify --require-deterministic` — before the registry carried the verdict.
 #[test]
 fn world_reading_intrinsics_are_nondeterministic() {
     for name in [
@@ -245,10 +245,9 @@ fn callees(instrs: &[crate::ir::Instr], out: &mut std::collections::BTreeSet<Str
     }
 }
 
-/// `(reaches the world, does not)`: the `pub fn`s of `src`, split by whether
-/// their body reaches a World callee directly or through other functions of the
-/// module. Derived from the compiled IR, never from the rows under test: a
-/// callee of the module itself counts only through its own body.
+/// `(reaches the world, does not)`: the `pub fn`s of `src`, split by whether their body reaches a
+/// World callee directly or through other functions of the module. Derived from the compiled IR,
+/// never from the rows under test: a callee of the module itself counts only through its own body.
 #[cfg(feature = "std-surface")]
 fn public_world_reach(module: &str, src: &str) -> (Vec<String>, Vec<String>) {
     public_reach(module, src, &|c| {
@@ -324,12 +323,11 @@ fn public_reach(
     public.into_iter().partition(|f| world.contains(f))
 }
 
-/// A program reaches these modules by a qualified call or by a bare call of an
-/// imported name, so each public function whose body reads the world is a row
-/// of `std_qualified` and is NOT a bare nondeterministic name (a user function
-/// of that spelling is deterministic). No other public function is a row. Two-sided, so a row
-/// dropped and a row too many both fail, and a scan that found nothing on
-/// either side fails rather than passing vacuously.
+/// A program reaches these modules by a qualified call or by a bare call of an imported name, so
+/// each public function whose body reads the world is a row of `std_qualified` and is NOT a bare
+/// nondeterministic name (a user function of that spelling is deterministic). No other public
+/// function is a row. Two-sided, so a row dropped and a row too many both fail, and a scan that
+/// found nothing on either side fails rather than passing vacuously.
 #[cfg(feature = "std-surface")]
 #[test]
 fn public_world_reach_of_std_entropy_dns_and_https_is_named() {
@@ -373,13 +371,12 @@ fn public_world_reach_of_std_entropy_dns_and_https_is_named() {
     );
 }
 
-/// The four affinity names of `std.iouring` are its forwards into
-/// `std.cpu_affinity`. A public function of `std.iouring` whose body reaches a
-/// World function of `std.cpu_affinity` is a row, so a new forward without a
-/// row fails here, and no other public function of it is a row. The other
-/// World-reaching functions of `std.iouring` (a raw `syscall`) are NOT rows
-/// yet, so this scan follows `std.cpu_affinity` only. Two-sided, and a scan
-/// that found no forward fails rather than passing vacuously.
+/// The four affinity names of `std.iouring` are its forwards into `std.cpu_affinity`. A public
+/// function of `std.iouring` whose body reaches a World function of `std.cpu_affinity` is a row, so
+/// a new forward without a row fails here, and no other public function of it is a row. The other
+/// World-reaching functions of `std.iouring` (a raw `syscall`) are NOT rows yet, so this scan
+/// follows `std.cpu_affinity` only. Two-sided, and a scan that found no forward fails rather than
+/// passing vacuously.
 #[cfg(feature = "std-surface")]
 #[test]
 fn std_iouring_rows_are_its_forwards_into_std_cpu_affinity() {

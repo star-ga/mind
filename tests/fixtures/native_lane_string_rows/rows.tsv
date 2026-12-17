@@ -2,14 +2,14 @@ id	verdict	key	line	col	exit	profile	status	clause	note
 addr_use	admit					both	run	S3	.addr bound to a let and returned is a plain i64
 argument	admit				0	both	run	S2	parentheses are transparent: take((s)) / take(("hi")) are judged as take(s) / take("hi"), S2(b)/S2(a)
 assign	refuse	lane.string.assign	3			both	run	S5	assignment to a String name
-binding	refuse	lane.string.binding	3			both	run	S5	let annotated String
+binding	admit				0	both	run	S5	a let annotated String from a String param binds a String local (string rung 1)
 cap	refuse	lane.string.cap	3			both	run	S5	.cap refused by name
 equality	refuse	lane.string.equality	3			both	run	S5	== with String operand
 equality_host	refuse	lane.call.unknown				both	host	S5	== with String operand Host check names lane.call.unknown.
 literal_capacity	pending					default	capacity	-	
 raw_newline	refuse	lane.string.raw_newline				both	run	-	raw line feed inside a literal is refused with lane.string.raw_newline (lexical, before any walk)
 read_unbounded	admit					both	run	S3	no bounds proof under S3: load through .addr is a plain i64 load; reads 8 bytes of a 3-byte literal
-result	refuse	lane.string.result	2			both	run	S5	String as result type
+result	admit				0	both	run	S5	a String result that returns a String param (string rung 1)
 store	admit					both	run	S3/S4	no store key under S3; the store into a literal is a program error that faults at run (S4)
 str_forwarded	admit				32	both	run	S1/S2	admitted under S1-S4; exit value taken from an earlier run (native = MLIR)
 str_literal_args	admit				100	both	run	S1/S2	admitted under S1-S4; exit value taken from an earlier run (native = MLIR)
@@ -29,11 +29,11 @@ str_refused_store_via_call	admit					both	run	S3/S4	.addr as a call argument is 
 str_refused_cap	refuse	lane.string.cap	2			both	run	S5	.cap
 str_refused_equality	refuse	lane.string.equality	2			both	run	S5	== with String operands
 str_refused_equality_host	refuse	lane.call.unknown				both	host	S5	== with String operands Host check names lane.call.unknown.
-str_refused_result	refuse	lane.string.result	1			both	run	S5	String result
-str_refused_annotated_let	refuse	lane.string.binding	2			both	run	S5	annotated String let (annotation precedes the literal in source order)
+str_refused_result	admit				0	both	run	S5	String result that returns a param (string rung 1)
+str_refused_annotated_let	admit				2	both	run	S5	annotated String local from a literal (string rung 1)
 str_refused_assign	refuse	lane.string.assign	2			both	run	S5	assignment to a String name
 str_refused_computed_argument	refuse	lane.string.argument	6			both	run	S2	argument is an if-expression, neither literal nor name
-str_refused_let_literal	refuse	lane.source.string	2			both	run	S5	literal outside a String slot and print
+str_refused_let_literal	admit				0	both	run	S5	a literal in a String let init (string rung 1)
 str_refused_literal_to_i64_parameter	refuse	lane.source.string	6			both	run	S5	literal in an i64 slot is not S2(a)
 str_refused_lowercase_type	refuse	lane.type.named	1			both	host	exact_name	string stays Named
 str_refused_unbounded_read	admit					both	run	S3	no bounds proof: wide load through .addr is admitted; the value reads past the literal
@@ -56,18 +56,18 @@ edge_01	refuse	lane.string.cap	1			both	run	S5	.cap; no main
 edge_02	refuse	lane.string.assign	1			both	run	S5	assign to a String name; no main
 edge_03	refuse	lane.string.argument	1			both	run	S2	if-expression in the slot; no main
 edge_04	admit					both	run	S2	parentheses are transparent: take((s)) / take(("hi")) are judged as take(s) / take("hi"), S2(b)/S2(a)
-edge_05	refuse	lane.string.result	1			both	run	S5	result; no main
-edge_06	refuse	lane.string.binding	1			both	run	S5	annotated let; no main
+edge_05	admit					both	run	S5	String result; no main (string rung 1)
+edge_06	admit					both	run	S5	annotated String local; no main (string rung 1)
 edge_07	refuse	lane.string.equality	1			both	run	S5	==; no main
 edge_07_host	refuse	lane.call.unknown				both	host	S5	==; no main Host check names lane.call.unknown.
 edge_08	refuse	lane.string.equality	1			both	run	S5	!=; no main
 edge_08_host	refuse	lane.call.unknown				both	host	S5	!=; no main Host check names lane.call.unknown.
 edge_09	refuse	lane.string.equality	1			both	run	S5	== with a String operand and an i64 (equality arm wins over mix); no main
-edge_10	refuse	lane.source.string	1			both	run	S5	literal in a let; no main
+edge_10	admit					both	run	S5	literal in a let; no main (string rung 1)
 edge_11	admit					both	run	S2	parentheses are transparent: take((s)) / take(("hi")) are judged as take(s) / take("hi"), S2(b)/S2(a)
 edge_12	refuse	lane.source.string	1			both	run	S5	literal in an i64 slot; no main
 edge_13	refuse	lane.source.string	1			both	run	S5	literal as an intrinsic argument is not S2(a); no main
-edge_14	refuse	lane.string.binding				both	run	S5	let t = s; with no annotation and a String value -> lane.string.binding
+edge_14	admit					both	run	S5	let t = s; binds a String local (string rung 1)
 edge_15	refuse	lane.type.named	1			both	host	exact_name	no main
 edge_16	refuse	lane.type.named	1			both	host	exact_name	no main
 edge_17	refuse	lane.string.use	1			both	run	S5	return s; -> lane.string.use
@@ -315,7 +315,7 @@ cap_big_no_literal	admit				0	both	run	S1	a function over 49152 bytes without a 
 lim_lit_under	admit				54	both	run	S4	
 lim_lit_over	admit				54	both	run	S4	under S4 the handle is built once so the run ends with 54
 lim_alloc_under	admit				54	both	run	-	
-lim_alloc_over	admit				132	default	run	-	default profile only: exit 132 is the arena-guard trap (signal 4, read as 128 + signal); on the bounded layout the frozen seed ends with 54 (2^25 allocations of 24 bytes are 805306368 bytes)
+lim_alloc_over	admit				132	default	run	-	default profile only: the bump directive keeps the stop of its user call, so exit 132 is the arena-guard trap (signal 4, read as 128 + signal); on the bounded layout the frozen seed ends with 54 (2^25 allocations of 24 bytes are 805306368 bytes)
 nul_in_write	admit					both	run	S4	escape \0 inside literals
 partial_write	admit					both	run	S3	suffix write and load at s.addr+s.len-1 are plain i64
 value_if_len	admit				74	both	run	S3	if-expression over .len
@@ -387,7 +387,7 @@ loop_44000000	admit				0	both	run	S4	44000000 % 256
 loop_45000000	admit				64	both	run	S4	45000000 % 256
 loop_50000000	admit				128	both	run	S4	50000000 % 256
 g0_lit_loop	admit				54	both	run	S4	same program as lim_lit_over
-g0_alloc_loop	admit				132	default	run	-	arena guard on __mind_alloc: unchanged; default profile only: exit 132 is the arena-guard trap (signal 4, read as 128 + signal); on the bounded layout the frozen seed ends with 54 (2^25 allocations of 24 bytes are 805306368 bytes)
+g0_alloc_loop	admit				132	default	run	-	default profile only, no opt-in line: a user allocation call that does not fit keeps the 0.10.4 stop, signal 4, read as exit 132 = 128 + 4 (2^25 allocations of 24 bytes are 805306368 bytes, more than the arena)
 raw_cr	admit				31	both	run	S2/S4	raw CR byte inside a literal: S2(a) admits a literal
 raw_tab	admit				31	both	run	S2/S4	raw TAB
 raw_ctl	admit				31	both	run	S2/S4	raw control byte 0x01
@@ -428,8 +428,8 @@ s4_empty	admit				3	both	run	S4	the empty literal has len 0
 s4_each_escape	admit				7	both	run	S4	each escape of string_escape_value (n t r 0 backslash quote dquote) is one byte
 s4_store_literal	admit					both	run	S4	read-only bytes: compiled, faults at run
 s4_past_end	admit					both	run	S4	no hidden terminator: byte len is not defined (program error), compiler admits
-s5_result	refuse	lane.string.result	3			both	run	S5	String as result type
-s5_binding	refuse	lane.string.binding	4			both	run	S5	let typed String (annotation precedes the literal)
+s5_result	admit				0	both	run	S5	String as result type (string rung 1)
+s5_binding	admit				0	both	run	S5	let typed String from a literal (string rung 1)
 s5_const	refuse	lane.string.const	3			both	run	S5	const of type String
 s5_const_used	refuse	lane.string.const	3			both	run	S5	const of type String, also used as an argument: the declaration is first in source order
 s5_assign_name	refuse	lane.string.assign	4			both	run	S5	assignment to the name (target precedes the literal)
@@ -458,8 +458,8 @@ s5_return_value	refuse	lane.string.use	4	12		both	run	S5	return s; -> lane.strin
 s5_call_i64_slot	refuse	lane.type.mismatch	7	14		both	run	S5	String name into an i64 parameter slot -> lane.type.mismatch
 s5_literal_return	refuse	lane.source.string	4			both	run	S5	literal outside S2(a) and print
 s5_print_literal	admit					both	run	S5	a literal as a print argument is the S5 exception
-s6_result	refuse	lane.string.result	3			both	run	S6	same rule inside a helper-only function: result
-s6_binding	refuse	lane.string.binding	4			both	run	S6	
+s6_result	admit				1	both	run	S6	same rule inside a helper-only function: String result (string rung 1)
+s6_binding	admit				1	both	run	S6	same rule inside a helper-only function: String local (string rung 1)
 s6_assign	refuse	lane.string.assign	4			both	run	S6	same rule inside a helper-only function: assign
 s6_equality	refuse	lane.string.equality	4			both	run	S6	same rule inside a helper-only function: equality
 s6_equality_host	refuse	lane.call.unknown				both	host	S6	same rule inside a helper-only function: equality Host check names lane.call.unknown.
@@ -474,17 +474,17 @@ s6_argument	refuse	lane.string.argument	7			both	run	S6	same rule inside a helpe
 s6_receiver	refuse	lane.source.struct	4			both	run	S6	same rule inside a helper-only function: receiver check
 s6_receiver_host	refuse	lower.materialization_refused				both	host	S6	same rule inside a helper-only function: receiver check Host check names lower.materialization_refused.
 s6_admit_reads	admit				132	both	run	S3/S6	admitted shapes stay admitted in a helper-only function: 1 + 65 + 66
-s6_dead_refused	refuse	lane.string.result	3			both	run	S6	an uncalled USER function is walked: String result refused
+s6_dead_refused	admit				0	both	run	S6	an uncalled USER function is walked: its String result returns a param, admitted (string rung 1)
 s6_dead_admitted_shape	refuse	lane.string.cap	4			both	run	S6	the row was a user function
-s5_unannotated_let	refuse	lane.string.binding				both	run	S5	let t = s; with no annotation and a String value -> lane.string.binding
+s5_unannotated_let	admit				2	both	run	S5	let t = s; with no annotation binds a String local (string rung 1)
 s5_literal_left_equality	refuse	lane.source.string	4			both	run	S5	x == a: the literal is at the smaller position than the equality operator
 s5_literal_left_equality_host	refuse	lane.call.unknown				both	host	S5	x == a: the literal is at the smaller position than the equality operator Host check names lane.call.unknown.
 s2_paren_name	admit				2	both	run	S2	parentheses are transparent: take((s)) / take(("hi")) are judged as take(s) / take("hi"), S2(b)/S2(a)
 paren_literal	admit				2	both	run	parens	take(("hi")) is judged as take("hi")
 paren_name_double	admit				3	both	run	parens	take(((s))) is judged as take(s)
 paren_int_refused	refuse	lane.string.argument	7			both	run	parens	take((5)) is judged as take(5): parentheses do not hide a non-literal-non-name
-let_infer_mut	refuse	lane.string.binding	4			both	run	let_infer	let mut t = s; (no annotation, String value)
-let_infer_in_loop	refuse	lane.string.binding	6			both	run	let_infer	let t = s; inside a loop body
+let_infer_mut	admit				0	both	run	let_infer	let mut t = s; binds a String local (string rung 1)
+let_infer_in_loop	admit				0	both	run	let_infer	let t = s; inside a loop body binds a String local (string rung 1)
 return_paren	refuse	lane.string.use	4			both	run	return_slot	return (s); is judged as return s
 i64_slot_second	refuse	lane.type.mismatch	7			both	run	return_slot	String name in the second (i64) parameter slot
 intrinsic_store	refuse	lane.type.mismatch	4			both	run	operand	String value as the address argument of a store intrinsic
@@ -567,3 +567,63 @@ a8_str_const	refuse	lane.source.string	30	18		both	run	S5	a const of type str ho
 a8_str_i64type	refuse	lane.source.string	8	18		both	run	S5	a const of type i64 holds a string literal the body reads, at the opening quote
 std_const_lit_unread	admit				5	both	run	S6	a std const of type i64 holds a string literal and nothing reads it: the std region is not judged; the @carrier record is appended to the std blob
 std_const_string_unread	admit				5	both	run	S6	a std const of type String that nothing reads: the std region is not judged; the @carrier record is appended to the std blob
+s1_local_annot_len	admit				5	both	run	S1	String local from a literal, .len
+s1_local_from_param	admit				5	both	run	S1	annotated String local from a String param
+s1_local_plain_from_param	admit				5	both	run	S1	unannotated String local from a String param
+s1_local_std_byte	admit				101	both	run	S1	String local passed to string_get_byte
+s1_local_in_loop	admit				12	both	run	S1	String local bound in a loop body, string_len
+s1_local_pass_on	admit				33	both	run	S1	String locals from a literal and a local, passed to a String slot
+s1_print_local	refuse	lane.source.print_argument	3			both	run	S1	print of a String local stays refused (the emitter prints the handle)
+s1_eq_local	refuse	lane.string.equality	4			both	run	S1	== on String locals
+s1_lt_local	refuse	lane.binop.non_scalar	4			both	run	S1	< on String locals
+s1_cap_local	refuse	lane.string.cap	3			both	run	S1	.cap of a String local (a literal record has cap 0 on native)
+s1_cast_local	refuse	lane.source.cast	3			both	run	S1	cast of a String local
+s1_mismatch_local	refuse	lane.type.mismatch	3			both	run	S1	a String local as the init of an i64 let
+s1_index_local	refuse	lane.source.index	3			both	run	S1	a String local as an index base
+s1_return_local_i64	refuse	lane.string.use	3			both	run	S1	a String local returned from an i64 fn
+s1_shadow_by_i64	refuse	lane.source.struct	4			both	run	S1	an i64 let shadows a String local: .len on a scalar
+s1_assign_local	refuse	lane.string.assign	3			both	run	S1	assignment to a mut String local stays refused in S1/S2
+s1_annot_from_i64_call	refuse	lane.string.binding	5			both	run	S1	a let annotated String with an i64 call init
+s2_result_param	admit				4	both	run	S2	String result returning a param, used as an argument
+s2_result_literal	admit				0	both	run	S2	String result returning a literal
+s2_result_nested	admit				3	both	run	S2	result of a nested call as a String argument
+s2_result_tail	admit				3	both	run	S2	String result as the block tail
+s2_result_branch	admit				23	both	run	S2	String results chosen by a branch
+s2_result_through_local	admit				5	both	run	S2	a String local returned; the call in a std String slot
+s2_result_recursion	admit				1	both	run	S2	a String result returned from a recursive call
+s2_result_two_params	admit				3	both	run	S2	a String result from two String params, bound to an annotated String local
+s2_canary	admit				93	both	run	S2	the rung canary: results by a branch, locals from calls, results through locals, std read bodies
+s2_print_call	refuse	lane.source.print_argument	5			both	run	S2	print of a String-result call
+s2_eq_call	refuse	lane.string.equality	5			both	run	S2	== on two String-result calls
+s2_len_call	refuse	lane.string.use	5			both	run	S2	.len on a String-result call (a receiver that is not a name)
+s2_cast_call	refuse	lane.source.cast	5			both	run	S2	cast of a String-result call
+s2_mismatch_call	refuse	lane.type.mismatch	5			both	run	S2	a String-result call as the init of an i64 let
+s2_return_call_i64	refuse	lane.string.use	5			both	run	S2	a String-result call returned from an i64 fn
+s2_i64_arg_call	refuse	lane.type.mismatch	8			both	run	S2	a String-result call in an i64 slot
+s2_stmt_call	refuse	lane.string.use	5			both	run	S2	a String-result call as a statement
+s2_if_value_tail	refuse	lane.string.result	1			both	run	S2	a String-valued if-expression as the tail of a String result
+s2_return_i64_call	refuse	lane.string.result	4			both	run	S2	an i64 call returned from a String fn
+s2_concat_tail	refuse	lane.string.result	1			both	run	S2	a + b as the tail of a String result
+s2_tail_i64	refuse	lane.string.result	1			both	run	S2	an i64 literal as the tail of a String result
+s2_dead_result_i64	refuse	lane.string.result	1			both	run	S2	an uncalled user fn returns an i64 from a String result
+s2_strval_let_cap	refuse	lane.string.cap	9	15		both	run	S2	.cap in the argument of a String-result call that inits a String local
+s2_strval_slot_cap	refuse	lane.string.cap	12	16		both	run	S2	.cap in the argument of a String-result call in a String slot
+s2_strval_return_cap	refuse	lane.string.cap	9	14		both	run	S2	.cap in the argument of a String-result call returned from a String fn
+s2_strval_tail_cap	refuse	lane.string.cap	9	7		both	run	S2	.cap in the argument of a String-result call as the tail of a String fn
+s2_strval_let_eq	refuse	lane.string.equality	9			both	run	S2	== in the argument of a String-result call that inits a String local
+s2_strval_slot_mismatch	refuse	lane.type.mismatch	12			both	run	S2	a String name in the i64 slot of a String-result call in a String slot
+s2_strval_args_admit	admit				3	both	run	S2	an i64 argument of a String-result call in a String let init is admitted (control)
+s2_strval_annot_let_cap	refuse	lane.string.cap	9	23		both	run	S2	.cap in the argument of a String-result call that inits an annotated String local
+s2_strval_annot_let_eq	refuse	lane.string.equality	9			both	run	S2	== in the argument of a String-result call that inits an annotated String local
+s2_strval_annot_let_nested	refuse	lane.string.cap	12	25		both	run	S2	.cap in a nested call in the argument of a String-result call that inits an annotated String local
+s2_strval_annot_let_admit	admit				3	both	run	S2	an i64 argument of a String-result call that inits an annotated String local is admitted (control)
+s2_empty_body_let	refuse	lane.string.result	2	11		both	run	S2	a String result with an empty body called from main
+s2_empty_body_param	refuse	lane.string.result	2	20		both	run	S2	a String result with an empty body that takes a String parameter
+s2_empty_body_admit	admit				3	both	run	S2	a String result with a one-literal tail body is admitted (control)
+s2_tail_ctx_while	admit				3	both	run	S2	a while body inside a String-result fn: its last statement (an assignment) is not the tail of the fn
+s2_tail_ctx_if	admit				4	both	run	S2	a non-tail if statement inside a String-result fn: the last statement of its block is not the tail of the fn
+s2_tail_ctx_return	admit				5	both	run	S2	a while body inside a String-result fn that ends with return: the inner last statement is not the tail
+k_module_call	refuse	lane.source.module_call	2	12		both	run	module_call	m.f(..) through a module name: keyed refusal with its place (the emitter would refuse it with no key)
+k_module_call_nested	refuse	lane.source.module_call	2	18		both	run	module_call	a.b.f(..): the receiver chain is rooted in a module name
+k_module_call_string_arg	refuse	lane.source.module_call	2	12		both	run	module_call	m.g(s) with a String argument: the module-call key, not a string key
+k_bound_array_len	admit					both	run	module_call	a method call on a let-bound receiver is not a module call (control)

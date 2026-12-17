@@ -85,7 +85,7 @@ fn stream_handles_construct_a_single_field_struct() {
     for fn_name in ["stdin", "stdout", "stderr"] {
         let body = fn_body(&ir, fn_name);
         assert_eq!(
-            count_calls(body, "__mind_alloc"),
+            count_calls(body, "__mind_alloc_checked"),
             1,
             "{fn_name}: a stream-handle constructor must allocate one heap record"
         );

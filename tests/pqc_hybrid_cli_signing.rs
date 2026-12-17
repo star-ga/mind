@@ -10,6 +10,9 @@
 
 use std::process::Command;
 
+mod common;
+#[path = "support/mic3_map.rs"]
+mod mic3_map;
 #[path = "support/pqc_hybrid_cli_support.rs"]
 mod support;
 use support::*;
@@ -544,18 +547,12 @@ fn the_unsigned_path_is_unchanged_by_the_retirement() {
     let (code, err) = c.emit("plain.mic3", &[]);
     assert_eq!(code, 0, "the unsigned path must still work: {err}");
     let bytes = std::fs::read(c.path("plain.mic3")).expect("read artifact");
-    // BYTE IDENTITY, not size stability. A length check passes on any mutation
-    // that preserves length, which is most of them, so it would have been a
-    // weaker claim than the comment made. Compared against committed reference
-    // bytes instead.
+    // Byte identity of the body and of every entry but two, not a size check: the reference is
+    // the schema-1 artifact of 0.10.5; the candidate holds schema 2 and `<version>+<id>`.
     let reference = std::fs::read(repo_path("tests/fixtures/evidence/unsigned_reference.mic3"))
         .expect("committed unsigned reference must exist");
-    assert_eq!(
-        bytes, reference,
-        "unsigned evidence bytes must be BYTE-IDENTICAL to the committed \
-         reference: signing changes are metadata after the hashed body, so any \
-         difference here means the retirement disturbed the determinism wedge"
-    );
+    let exe = std::path::Path::new(env!("CARGO_BIN_EXE_mindc"));
+    mic3_map::assert_identity_twin(&bytes, &reference, &mic3_map::identity_of(exe));
 }
 
 /// HISTORICAL REJECTION FIXTURE — genuine pre-retirement bytes.

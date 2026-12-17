@@ -10,18 +10,18 @@ verdict that the specification demands.
 | family | rows | valid rows | reject rows | rows as expected | valid rows accepted end to end | share |
 |---|---|---|---|---|---|---|
 | control | 38 | 25 | 13 | 17 | 9 | 36.0 % |
-| expressions | 67 | 60 | 7 | 41 | 40 | 66.7 % |
+| expressions | 68 | 61 | 7 | 47 | 46 | 75.4 % |
 | items | 49 | 34 | 15 | 18 | 7 | 20.6 % |
-| lexical | 79 | 37 | 42 | 26 | 19 | 51.4 % |
+| lexical | 79 | 37 | 42 | 29 | 22 | 59.5 % |
 | types | 63 | 37 | 26 | 20 | 8 | 21.6 % |
-| all | 296 | 193 | 103 | 122 | 83 | 43.0 % |
+| all | 297 | 194 | 103 | 131 | 92 | 47.4 % |
 
 ## Gaps by class
 
 | class | rows |
 |---|---|
 | conformance-gap | 45 |
-| native-only-gap | 71 |
+| native-only-gap | 63 |
 | loose | 45 |
 | unkeyed-refusal | 13 |
 
@@ -94,11 +94,6 @@ verdict that the specification demands.
 | `expressions/field_access` | `lane.type.named` | grammar-syntax.ebnf:48-51 (StructDeclaration), 170 (FieldAccessOperator) |
 | `expressions/op_float_mod` | `lane.type.mismatch` | language.md:43 (multiplicative `%`) |
 | `expressions/slice_ref` | `lane.type.slice` | types.md:339-344 (`&[T]` slice parameter) |
-| `expressions/str_esc_bs` | `lane.source.string` | grammar-lexical.ebnf:75 (EscapeSequence backslash) |
-| `expressions/str_esc_n` | `lane.source.string` | grammar-lexical.ebnf:75 (EscapeSequence n) |
-| `expressions/str_esc_quote` | `lane.source.string` | grammar-lexical.ebnf:75 (EscapeSequence double quote) |
-| `expressions/str_esc_r` | `lane.source.string` | grammar-lexical.ebnf:75 (EscapeSequence r) |
-| `expressions/str_esc_t` | `lane.source.string` | grammar-lexical.ebnf:75 (EscapeSequence t) |
 | `expressions/tensor_index` | `lane.type.tensor` | grammar-syntax.ebnf:163 (IndexOperator); language.md:221 (index lowers to Index); ir.md:226-227 (scalar result, input dtype) |
 | `expressions/tuple_pair` | `lane.source.tuple` | grammar-syntax.ebnf:191 (TupleExpression) |
 | `expressions/tuple_single` | `lane.type.tuple` | grammar-syntax.ebnf:191 (TupleExpression comma required) |
@@ -117,9 +112,6 @@ verdict that the specification demands.
 | `items/trait_empty` | `lane.source.top_level` | grammar-syntax.ebnf:54 ({ TraitItem }) |
 | `items/type_alias` | `lane.source.top_level` | grammar-syntax.ebnf:39 (TypeDeclaration) |
 | `items/type_alias_tuple` | `lane.source.top_level` | grammar-syntax.ebnf:39,90 |
-| `lexical/lex_string_basic` | `lane.source.string` | grammar-lexical.ebnf:73 StringLiteral; lexical.md:69 |
-| `lexical/lex_string_null` | `lane.source.string` | grammar-lexical.ebnf:75 EscapeSequence (the zero escape) |
-| `lexical/lex_utf8_string` | `lane.source.string` | lexical.md:25 |
 | `lexical/std_core` | `lane.source.assert` | stdlib.md:23 (no import needed), 59 (assert) |
 | `lexical/std_math` | `lane.call.unknown` | stdlib.md:23 (no import needed), 136 (abs) |
 | `types/array_f64` | `lane.source.array_element` | types.md:29 (arrays [T; n]); grammar-syntax.ebnf:93 ArrayType, 194-195 ArrayExpression |
@@ -205,16 +197,16 @@ verdict that the specification demands.
 
 | row | measured key | specification reference |
 |---|---|---|
-| `control/return_bare` | `error[backend-native]: unsupported construct; use --backend=mlir` | grammar-syntax.ebnf:126 [Expression] optional |
+| `control/return_bare` | `error[backend-native]: unsupported construct` | grammar-syntax.ebnf:126 [Expression] optional |
 | `expressions/ew_add` | `error[backend-native]: `ew_add.mind` is not in the frozen native profile (out-of` | language.md:45 (`.+`), 214-218 (tensor arithmetic: operands share a dtype, broadcast shape) |
 | `expressions/ew_mul` | `error[backend-native]: `ew_mul.mind` is not in the frozen native profile (out-of` | language.md:43 (`.*`), 214-218 (tensor arithmetic: operands share a dtype, broadcast shape) |
 | `expressions/ew_sub` | `error[backend-native]: `ew_sub.mind` is not in the frozen native profile (out-of` | language.md:45 (`.-`), 214-218 (tensor arithmetic: operands share a dtype, broadcast shape) |
-| `items/const_expression` | `error[backend-native]: unsupported construct; use --backend=mlir` | grammar-syntax.ebnf:224 ("=" Expression) |
-| `items/const_untyped` | `error[backend-native]: unsupported construct; use --backend=mlir` | grammar-syntax.ebnf:224 ([ ":" Type ]) |
+| `items/const_expression` | `error[backend-native]: unsupported construct` | grammar-syntax.ebnf:224 ("=" Expression) |
+| `items/const_untyped` | `error[backend-native]: unsupported construct` | grammar-syntax.ebnf:224 ([ ":" Type ]) |
 | `items/type_alias_struct` | `error[backend-native]: `type_alias_struct.mind`: unsupported lowering operation` | grammar-syntax.ebnf:39,79 (IdentifierType) |
 | `items/use_no_semi` | `error[backend-native]: `use_no_semi.mind`: import item(s) ["use std.vec"] are no` | grammar-syntax.ebnf:236 ([ ";" ] optional) |
-| `lexical/lex_int_binary` | `error[backend-native]: unsupported construct; use --backend=mlir` | grammar-lexical.ebnf:58 BinaryInteger; lexical.md:66-67 |
-| `lexical/lex_int_binary_us` | `error[backend-native]: unsupported construct; use --backend=mlir` | grammar-lexical.ebnf:58 BinaryInteger (`_` allowed); lexical.md:66-67 |
-| `lexical/lex_int_hex` | `error[backend-native]: unsupported construct; use --backend=mlir` | grammar-lexical.ebnf:60 HexInteger; lexical.md:66-67 |
-| `lexical/lex_int_hex_lower` | `error[backend-native]: unsupported construct; use --backend=mlir` | grammar-lexical.ebnf:60,65 HexInteger, HexDigit; lexical.md:66-67 |
-| `lexical/lex_int_octal` | `error[backend-native]: unsupported construct; use --backend=mlir` | grammar-lexical.ebnf:59 OctalInteger; lexical.md:66-67 |
+| `lexical/lex_int_binary` | `error[backend-native]: unsupported construct` | grammar-lexical.ebnf:58 BinaryInteger; lexical.md:66-67 |
+| `lexical/lex_int_binary_us` | `error[backend-native]: unsupported construct` | grammar-lexical.ebnf:58 BinaryInteger (`_` allowed); lexical.md:66-67 |
+| `lexical/lex_int_hex` | `error[backend-native]: unsupported construct` | grammar-lexical.ebnf:60 HexInteger; lexical.md:66-67 |
+| `lexical/lex_int_hex_lower` | `error[backend-native]: unsupported construct` | grammar-lexical.ebnf:60,65 HexInteger, HexDigit; lexical.md:66-67 |
+| `lexical/lex_int_octal` | `error[backend-native]: unsupported construct` | grammar-lexical.ebnf:59 OctalInteger; lexical.md:66-67 |

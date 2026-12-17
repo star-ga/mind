@@ -16,6 +16,6 @@ runs:
       run: |
         D=$(mktemp -d)
         cp -r tools/seed_ledger/. "$D/"
-        (cd "$D" && "$GITHUB_WORKSPACE/target/release/mindc" build \
+        (cd "$D" && "${MINDC_REL:-$GITHUB_WORKSPACE/target/release}/mindc" build \
           --backend mlir --release --emit=binary --out=/tmp/seed_ledger)
         /tmp/seed_ledger </dev/null

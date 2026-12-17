@@ -15,8 +15,8 @@
 // A part of mind_intrinsics.c, not a standalone header: that file includes it
 // once, after the portability shim and the heap helpers this code calls
 // (MIND_EXPORT, MIND_OPEN_RDONLY, MIND_READ, __mind_alloc, __mind_store_i64).
-// mindc bundles it into the same single source (src/eval/mlir_build/
-// runtime_src.rs), so the shim still compiles as ONE object under the fixed
+// mindc bundles it into the same single source (the runtime_src splice of
+// the compiler), so the shim still compiles as ONE object under the fixed
 // `mind_intrinsics.c` basename.
 #ifndef MIND_FS_READ_H
 #define MIND_FS_READ_H
@@ -81,7 +81,7 @@ MIND_EXPORT int64_t is_dir_fd(int64_t fd) {
 // std/fs object overrides this fallback; without that object this is the
 // definition that links.
 MIND_EXPORT_WEAK int64_t read_to_string(int64_t path_addr) {
-    int64_t rec = __mind_alloc(24);
+    int64_t rec = mind_alloc_checked(24);
     __mind_store_i64(rec,      0);
     __mind_store_i64(rec + 8,  0);
     __mind_store_i64(rec + 16, 0);

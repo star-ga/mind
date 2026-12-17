@@ -1,0 +1,15 @@
+err.missing	error[{tag}]: artifact carries no evidence_chain
+err.missing_key	error[{tag}]: evidence chain is missing required key '{arg}'
+err.malformed	error[{tag}]: evidence chain key '{arg}' is malformed
+err.unknown_determinism	error[{tag}]: evidence chain has unknown determinism value '{arg}'
+err.unverifiable_anchor	error[{tag}]: trace_hash_kind is {arg}, a legacy anchor that this verifier does not recompute; re-emit the artifact with a current toolchain (fail-closed)
+err.bad_application_key	error[{tag}]: {arg}; an evidence artifact carries only the application entries that the emitter writes (fail-closed)
+note.unsigned.1	note: this artifact is unsigned, so no field in it is authenticated
+note.unsigned.2	note: trace_hash has no key: it detects a body change only if trace_hash was not also rewritten
+note.unsigned.3	note: checked against the hashed body: determinism, fp_mode
+note.unsigned.4	note: checked for the one accepted value: schema ({schema}), trace_hash_kind (mic3-bytes)
+note.unsigned.5	note: NOT checked: substrate, toolchain, parent, application keys ({n}), collapse-receipt loop parameters
+note.unsigned.6	note: NOT detected: removal of parent, of collapse_receipts or of an application key
+note.unsigned.7	note: to authenticate every field, sign the artifact and verify with --signer-pubkey for both keys
+note.signed_unpinned	note: the signature was checked against the key inside the artifact; without --signer-pubkey this says nothing about who signed it
+note.plain	note: {artifact} carries no evidence_chain: unattested artifact; trace_hash not checked, nothing in it is authenticated

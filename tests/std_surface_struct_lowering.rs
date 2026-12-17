@@ -15,7 +15,7 @@
 //! What we prove here:
 //! - `StructDef` populates `IRModule.struct_defs[name]` with the
 //!   declared field-name order.
-//! - `StructLit` emits one `Instr::Call("__mind_alloc", [bytes])`
+//! - `StructLit` emits one `Instr::Call("__mind_alloc_checked", [bytes])`
 //!   followed by exactly N `Instr::Call("__mind_store_i64", [addr,
 //!   value])` calls, in canonical (StructDef-declared) order — *even
 //!   when the literal lists fields out of order*.
@@ -139,10 +139,10 @@ fn struct_lit_emits_alloc_plus_n_stores() {
     let ir = lower_to_ir(&module).expect("lowering");
 
     assert_eq!(
-        count_calls(&ir.instrs, "__mind_alloc"),
+        count_calls(&ir.instrs, "__mind_alloc_checked"),
         1,
-        "one Call(\"__mind_alloc\") per StructLit, got {}",
-        count_calls(&ir.instrs, "__mind_alloc")
+        "one Call(\"__mind_alloc_checked\") per StructLit, got {}",
+        count_calls(&ir.instrs, "__mind_alloc_checked")
     );
     assert_eq!(
         count_calls(&ir.instrs, "__mind_store_i64"),
@@ -288,7 +288,7 @@ fn struct_lit_alloc_uses_8_times_field_count_bytes() {
 
     let ir = lower_to_ir(&module).expect("lowering");
 
-    let alloc_args = nth_call_args(&ir.instrs, "__mind_alloc", 0);
+    let alloc_args = nth_call_args(&ir.instrs, "__mind_alloc_checked", 0);
     assert_eq!(alloc_args.len(), 1, "alloc takes one arg (bytes)");
 
     let bytes_id = alloc_args[0];

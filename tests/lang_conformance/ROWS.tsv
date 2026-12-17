@@ -98,6 +98,7 @@ expressions/str_esc_n	accept	accept	1		-	grammar-lexical.ebnf:75 (EscapeSequence
 expressions/str_esc_quote	accept	accept	1		-	grammar-lexical.ebnf:75 (EscapeSequence double quote)	escape `\"`
 expressions/str_esc_r	accept	accept	1		-	grammar-lexical.ebnf:75 (EscapeSequence r)	escape `\r`
 expressions/str_esc_t	accept	accept	1		-	grammar-lexical.ebnf:75 (EscapeSequence t)	escape `\t`
+expressions/str_rung_canary	accept	accept	93		-	grammar-lexical.ebnf:73 StringLiteral	String results and String locals (native string rung 1 canary)
 expressions/tensor_ctor_dtype	accept	accept	1		-	grammar-syntax.ebnf:197 (TensorConstructor dtype argument); language.md:30 (dtype annotation, a scalar literal), 245-246 (ConstTensor with dtype and shape); types.md:243-244 (a scalar has the empty shape)	tensor constructor with dtype
 expressions/tensor_index	accept	accept	1		-	grammar-syntax.ebnf:163 (IndexOperator); language.md:221 (index lowers to Index); ir.md:226-227 (scalar result, input dtype)	tensor indexing `t[0]`
 expressions/tensor_slice_colon	accept	accept	1		-	grammar-syntax.ebnf:168 (SliceExpression `:`); language.md:221 (slice lowers to Slice); ir.md:237-238 (shape and dtype of Slice); stdlib.md:325-327 (default step one)	tensor slice `t[1:3]`

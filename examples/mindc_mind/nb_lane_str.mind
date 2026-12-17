@@ -19,12 +19,18 @@
 // 32 stack base, 40 stack capacity (items), 48 stack count, 56 kept fns,
 // 64 kept count, 72 table of kept fns with a String param, 80 table count,
 // 88 current fn, 96 user_lo, 104 current call table fn, 112 current call arg
-// context, 120 current call site.
+// context, 120 current call site, 128 site of the `String` result word of the
+// current fn (-1 when it has no String result).
 // Contexts (what a String value means where a parent put it): 0 plain,
 // 1 arg of a known fn, 2 arg of an extern, 3 arg of an intrinsic, 4 print arg,
 // 5 ==/!=, 6 other operator on two Strings, 7 other operator with an i64,
 // 8 unary minus, 9 !, 10 cast, 11 condition, 12 index base, 13 method
 // receiver, 14 unannotated let init, 15 init of a let with a non-String type.
+// 16 an admitted String value (a String slot, the init of a String local, a
+// value of a String result): a String-result call there is not noted, its
+// arguments are judged. 17 the body of a fn with a String result (its last
+// statement is a value of the result). A literal or a String name in an
+// admitted place is not pushed.
 
 import nb_ast;
 import nb_lane_scan;
@@ -108,7 +114,8 @@ pub fn nbls_pop(w: i64) -> i64 {
 // ---- binding rule ----
 // A shadow list is a chain of 4-word records (name lo, name hi, class, next
 // record): the lets of one fn that are in scope, newest first. The class is 1
-// when the let value is a scalar, else 0.
+// when the let value is a scalar, 2 when it is a String value (a String local),
+// else 0.
 
 // The class of the newest let named [lo, hi) in the list, or -1 when none.
 pub fn nbls_env_pick(src: i64, e: i64, lo: i64, hi: i64, r: i64) -> i64 {
@@ -140,6 +147,43 @@ pub fn nbls_param_step(src: i64, p: i64, lo: i64, hi: i64, r: i64) -> i64 {
     nbls_ty_code(src, ast_child1(p))
 }
 
+// 1 iff the current fn has a param named [lo, hi).
+pub fn nbls_param_named(w: i64, lo: i64, hi: i64) -> i64 {
+    let f: i64 = __mind_load_i64(w + 88);
+    let pa: i64 = ast_child1(f);
+    let n: i64 = ast_aux(f) / 2;
+    let mut i: i64 = 0;
+    let mut r: i64 = 0;
+    while i < n {
+        let nm: i64 = ast_child0(__mind_load_i64(pa + i * 8));
+        if span_bytes_equal(__mind_load_i64(w), lo, hi, ast_span_lo(nm), ast_span_hi(nm)) == 1 {
+            r = 1;
+        }
+        i = i + 1;
+    }
+    r
+}
+
+// 1 iff the receiver of a method call is rooted (through field reads) in a name
+// that no let and no param of the current fn binds: a module name, as in
+// `m.f(..)` after `import m;`.
+pub fn nbls_module_recv(w: i64, recv: i64, env: i64) -> i64 {
+    let mut x: i64 = nbls_unwrap(recv);
+    while ast_kind(x) == ast_field() {
+        x = nbls_unwrap(ast_child0(x));
+    }
+    if ast_kind(x) != ast_ident() {
+        return 0;
+    }
+    if nbls_env_class(__mind_load_i64(w), env, ast_span_lo(x), ast_span_hi(x)) >= 0 {
+        return 0;
+    }
+    if nbls_param_named(w, ast_span_lo(x), ast_span_hi(x)) == 1 {
+        return 0;
+    }
+    1
+}
+
 // The type code of the param named [lo, hi) of the current fn (the last one):
 // 1 String, 2 a scalar, 0 another type or no such param.
 pub fn nbls_param_ty(w: i64, lo: i64, hi: i64) -> i64 {
@@ -155,24 +199,29 @@ pub fn nbls_param_ty(w: i64, lo: i64, hi: i64) -> i64 {
     r
 }
 
-// 1 iff node is a name that resolves to a String param under shadow list env.
+// 1 iff node is a String name under shadow list env: its newest let is a
+// String local, or no let binds it and it is a String param.
 pub fn nbls_ident_is_str(w: i64, node: i64, env: i64) -> i64 {
     if ast_kind(node) != ast_ident() {
         return 0;
     }
     let lo: i64 = ast_span_lo(node);
     let hi: i64 = ast_span_hi(node);
-    if nbls_param_ty(w, lo, hi) != 1 {
+    let c: i64 = nbls_env_class(__mind_load_i64(w), env, lo, hi);
+    if c >= 0 {
+        if c == 2 {
+            return 1;
+        }
         return 0;
     }
-    if nbls_env_class(__mind_load_i64(w), env, lo, hi) >= 0 {
+    if nbls_param_ty(w, lo, hi) != 1 {
         return 0;
     }
     1
 }
 
-// 1 iff node is the name of a String param that a let of any type (a loop
-// binder too) shadows under env: the name is then not a String param.
+// 1 iff node is the name of a String param that a let of a non-String value (a
+// loop binder too) shadows under env: the name is then not a String name.
 pub fn nbls_ident_shadows_str(w: i64, node: i64, env: i64) -> i64 {
     if ast_kind(node) != ast_ident() {
         return 0;
@@ -180,7 +229,11 @@ pub fn nbls_ident_shadows_str(w: i64, node: i64, env: i64) -> i64 {
     if nbls_param_ty(w, ast_span_lo(node), ast_span_hi(node)) != 1 {
         return 0;
     }
-    if nbls_env_class(__mind_load_i64(w), env, ast_span_lo(node), ast_span_hi(node)) < 0 {
+    let c: i64 = nbls_env_class(__mind_load_i64(w), env, ast_span_lo(node), ast_span_hi(node));
+    if c < 0 {
+        return 0;
+    }
+    if c == 2 {
         return 0;
     }
     1
@@ -192,7 +245,10 @@ pub fn nbls_ident_scalar(w: i64, node: i64, env: i64) -> i64 {
     let hi: i64 = ast_span_hi(node);
     let c: i64 = nbls_env_class(__mind_load_i64(w), env, lo, hi);
     if c >= 0 {
-        return c;
+        if c == 1 {
+            return 1;
+        }
+        return 0;
     }
     if nbls_param_ty(w, lo, hi) == 2 {
         return 1;
@@ -252,10 +308,17 @@ pub fn nbls_expr_scalar(w: i64, e0: i64, env: i64) -> i64 {
 pub fn nbls_let_class(w: i64, st: i64, env: i64) -> i64 {
     let ty: i64 = ast_child1(st);
     if ty != 0 {
-        if nbls_ty_code(__mind_load_i64(w), ty) == 2 {
+        let code: i64 = nbls_ty_code(__mind_load_i64(w), ty);
+        if code == 2 {
             return 1;
         }
+        if code == 1 {
+            return 2;
+        }
         return 0;
+    }
+    if nbls_is_strval(w, ast_child2(st), env) == 1 {
+        return 2;
     }
     nbls_expr_scalar(w, ast_child2(st), env)
 }
@@ -282,13 +345,32 @@ pub fn nbls_unwrap(node: i64) -> i64 {
     x
 }
 
-// 1 iff node (under parentheses) is a string literal or a String name.
+// 1 iff node (under parentheses) is a String value: a string literal, a String
+// name or a call of a kept fn with a String result.
 pub fn nbls_is_strval(w: i64, node: i64, env: i64) -> i64 {
     let u: i64 = nbls_unwrap(node);
     if ast_kind(u) == ast_str_lit() {
         return 1;
     }
+    if nbls_call_is_str(w, u) == 1 {
+        return 1;
+    }
     nbls_ident_is_str(w, u, env)
+}
+
+// 1 iff node is a call of a kept fn with a String result.
+pub fn nbls_call_is_str(w: i64, node: i64) -> i64 {
+    if ast_kind(node) != ast_call() {
+        return 0;
+    }
+    let f: i64 = nbls_find(w, 56, ast_span_lo(ast_child0(node)), ast_span_hi(ast_child0(node)));
+    if f == 0 {
+        return 0;
+    }
+    if nbls_ret_pos(__mind_load_i64(w), f) < 0 {
+        return 0;
+    }
+    1
 }
 
 // ---- call table ----

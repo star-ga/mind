@@ -81,7 +81,7 @@ fn unknown_rules_reports_unregistered_id() {
 
     let unknown = registry.unknown_rules(&config);
     assert!(
-        unknown.contains(&"lint::does_not_exist".to_string()),
+        unknown.iter().any(|i| i == "lint::does_not_exist"),
         "expected 'lint::does_not_exist' in unknown list, got: {unknown:?}"
     );
 }

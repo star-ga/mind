@@ -13,6 +13,7 @@ self-test feeds that seed; CI reads it from history as the seed file of commit e
 |------|---------|
 | `rows.tsv` | one row per program: `id verdict key line col exit profile status clause note` |
 | `programs.txt` | the programs, one record each (`=== <id> | text`, `hex` or `recipe`; `=== <id>@carrier | carrier` for a std module) |
+| `programs_0105.txt` | the programs of the 0.10.5 rows (string rung 1, the allocation rows), one record each, in the same form; the runner reads `programs.txt` and then this file, so an id is a record of one of them only |
 | `keys.tsv` | the refusal keys a row may name; a row with any other key is rejected |
 | `mutants.tsv` | rule arm -> the rows that must fail when the arm is off |
 | `baseline_frozen_seed.tsv` | what the frozen seed does with every row (recorded, nothing asserted) |
@@ -90,22 +91,16 @@ lines, the program is the concatenation of each string repeated `count` times.
 
 | | rows |
 |---|---|
-| all | 568 |
-| `admit` | 358 (347 `run`, 9 `outside`, 2 `carrier`) |
-| `refuse` | 191 (152 `run`, 39 `host`) |
+| all | 628 |
+| `admit` | 397 (386 `run`, 9 `outside`, 2 `carrier`) |
+| `refuse` | 212 (173 `run`, 39 `host`) |
 | `by_run` | 14 |
 | `pending` (`capacity`) | 5 |
-| asserted directly (`run`) | 499 |
+| asserted directly (`run`) | 559 |
 | host path, not run without a mindc binary (`host`) | 39 |
 | skipped | 30: `by_run` 14, `outside` 9, `capacity` 5, `carrier` 2 |
 
-`refuse` rows by key: lane.source.struct 18, lane.type.mismatch 16, lane.source.string 14, lane.string.use 14,
-lane.string.equality 13, lower.materialization_refused 13, lane.call.unknown 12, lane.string.argument 12,
-lane.string.cap 12, lane.string.binding 10, lane.string.result 9, lane.string.assign 8,
-lane.binop.non_scalar 7, lane.source.cast 5, lane.string.escape 4, lane.string.raw_newline 4,
-lane.type.named 3, lane.source.index 2, lane.source.method_call 2, lane.source.neg_type 2,
-lane.source.print_argument 2, lane.source.top_level 2, lane.string.const 2, scope.bounded_extern 2,
-closure.std_symbol_collision 1, lane.extern.unknown_symbol 1, lane.source.binding_type 1.
+`refuse` rows by key: lane.type.mismatch 20, lane.source.struct 19, lane.string.cap 19, lane.string.use 18, lane.string.equality 17, lower.materialization_refused 13, lane.call.unknown 12, lane.source.string 12, lane.string.argument 12, lane.string.result 10, lane.string.assign 9, lane.binop.non_scalar 8, lane.source.cast 7, lane.source.print_argument 4, lane.string.escape 4, lane.string.raw_newline 4, lane.source.index 3, lane.source.module_call 3, lane.type.named 3, lane.source.method_call 2, lane.source.neg_type 2, lane.source.top_level 2, lane.string.binding 2, lane.string.const 2, scope.bounded_extern 2, closure.std_symbol_collision 1, lane.extern.unknown_symbol 1, lane.source.binding_type 1.
 
 The nine `outside` rows hold a construct that is not a string construct, and the frozen seed refuses
 each program (the baseline table shows exit status 3 and no key): four hold a unary `~`
@@ -161,10 +156,11 @@ any type, or a loop binder, that shadows a String parameter ends the String bind
 read of that name is `lane.source.struct` (`fcast_shadow_struct` in the pointer cast, `shadow_struct_read`
 as a plain read of another struct's field, `shadow_loop_read` on a loop binder).
 
-The two rows `lim_alloc_over` and `g0_alloc_loop` run on the default profile only: their exit status
-132 is the arena-guard trap (the image is killed by signal 4, which the runner reads as 128 plus the
-signal), and on the bounded layout the frozen seed ends them with 54 (2^25 allocations of 24 bytes are
-805306368 bytes).
+The two rows `lim_alloc_over` and `g0_alloc_loop` run on the default profile only. `lim_alloc_over`
+carries the bump directive, which keeps the stop of its user allocation call: its exit status 132 is the
+arena-guard trap (the image is killed by signal 4, which the runner reads as 128 plus the signal). In
+`g0_alloc_loop` the user call that does not fit returns 0, so the loop counts on and ends with 54 (2^25
+allocations of 24 bytes are 805306368 bytes); on the bounded layout the frozen seed ends both with 54.
 
 ## Baseline of the frozen seed
 

@@ -10,11 +10,11 @@ no compile path uses yet. A row is as expected when it is not in the gap list.
 | family | rows | valid rows | reject rows | expected check verdict | expected verdict and code |
 |---|---|---|---|---|---|
 | control | 38 | 25 | 13 | 18 | 18 |
-| expressions | 67 | 60 | 7 | 55 | 54 |
+| expressions | 68 | 61 | 7 | 56 | 55 |
 | items | 49 | 34 | 15 | 34 | 34 |
 | lexical | 79 | 37 | 42 | 40 | 36 |
 | types | 63 | 37 | 26 | 36 | 23 |
-| all | 296 | 193 | 103 | 183 | 165 |
+| all | 297 | 194 | 103 | 184 | 166 |
 
 ## Gaps by class
 

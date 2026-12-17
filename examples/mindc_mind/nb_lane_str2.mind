@@ -58,16 +58,26 @@ pub fn nbls_arg_ctx(w: i64, call: i64, tab: i64, env: i64) -> i64 {
     2
 }
 
-// One argument: a String slot takes a literal or a String name (nothing to
-// push) and notes lane.string.argument for anything else; another slot pushes
-// the argument with the call's context (a print literal needs no push).
+// An admitted String value: a call is pushed with context 16 (its arguments are
+// judged), a literal or a String name needs nothing.
+pub fn nbls_push_strval(w: i64, e: i64, env: i64, depth: i64) -> i64 {
+    let u: i64 = nbls_unwrap(e);
+    if ast_kind(u) == ast_call() {
+        return nbls_push(w, u, 16, env, depth);
+    }
+    0
+}
+
+// One argument: a String slot takes a String value (nbls_push_strval) and notes
+// lane.string.argument for anything else; another slot pushes the argument with
+// the call's context (a print literal needs no push).
 pub fn nbls_one_arg(w: i64, a: i64, i: i64, env: i64, depth: i64) -> i64 {
     let tab: i64 = __mind_load_i64(w + 104);
     let u: i64 = nbls_unwrap(a);
     if tab != 0 {
         if nbls_slot_is_str(__mind_load_i64(w), tab, i) == 1 {
             if nbls_is_strval(w, u, env) == 1 {
-                return 0;
+                return nbls_push_strval(w, u, env, depth);
             }
             let mut site: i64 = ast_span_lo(a);
             if site == 0 {
@@ -160,34 +170,96 @@ pub fn nbls_v_if(w: i64, node: i64, env: i64, depth: i64) -> i64 {
     nbls_push2(w, ast_child1(node), 0, ast_child2(node), 0, env, depth + 1)
 }
 
-pub fn nbls_v_block(w: i64, node: i64, env: i64, depth: i64) -> i64 {
+// A value that the current fn returns. With a String result it must be a String
+// value, else lane.string.result at the `String` word; without one it is a
+// plain value (context 0).
+pub fn nbls_ret_value(w: i64, e: i64, env: i64, depth: i64) -> i64 {
+    let rp: i64 = __mind_load_i64(w + 128);
+    if rp < 0 {
+        return nbls_push(w, e, 0, env, depth);
+    }
+    if e != 0 {
+        if nbls_is_strval(w, e, env) == 1 {
+            return nbls_push_strval(w, e, env, depth);
+        }
+    }
+    let _n: i64 = nbls_note(w, 33, rp, 0);
+    nbls_push(w, e, 0, env, depth)
+}
+
+// A block. In context 17 (the body of a fn with a String result) its last
+// statement, unless it is a return, is a value of the result, and an empty
+// body is lane.string.result.
+pub fn nbls_v_block(w: i64, node: i64, ctx: i64, env: i64, depth: i64) -> i64 {
     let sa: i64 = ast_child0(node);
+    let n: i64 = ast_aux(node);
     let mut i: i64 = 0;
     let mut e: i64 = env;
-    while i < ast_aux(node) {
+    if ctx == 17 {
+        if n == 0 {
+            return nbls_note(w, 33, __mind_load_i64(w + 128), 0);
+        }
+    }
+    while i < n {
         let st: i64 = __mind_load_i64(sa + i * 8);
-        let _p: i64 = nbls_push(w, st, 0, e, depth + 1);
+        let tail: i64 = nbls_is_tail_stmt(ctx, i, n, st);
+        let _p: i64 = nbls_block_stmt(w, st, tail, e, depth);
         e = nbls_env_after(w, st, e);
         i = i + 1;
     }
     0
 }
 
-// A let: a String annotation is lane.string.binding at the let; an unannotated
-// init gets context 14, an init under another type 15.
-pub fn nbls_v_let(w: i64, node: i64, env: i64, depth: i64) -> i64 {
-    let ty: i64 = ast_child1(node);
-    if nbls_ty_is_string(__mind_load_i64(w), ty) == 1 {
-        let _n: i64 = nbls_note(w, 34, ast_span_lo(node), depth);
-        return nbls_push(w, ast_child2(node), 0, env, depth + 1);
+// 1 iff statement st (index i of n) is the tail of a block in context 17 and
+// is not a return. Early returns keep the block loop in a form that the mic@3
+// emitter lowers (no nested if with an assignment inside the while body).
+pub fn nbls_is_tail_stmt(ctx: i64, i: i64, n: i64, st: i64) -> i64 {
+    if ctx != 17 {
+        return 0;
     }
-    if ty == 0 {
-        return nbls_push(w, ast_child2(node), 14, env, depth + 1);
+    if i != n - 1 {
+        return 0;
     }
-    nbls_push(w, ast_child2(node), 15, env, depth + 1)
+    if ast_kind(st) == ast_return() {
+        return 0;
+    }
+    1
 }
 
-// A field read or a method call. On a String name `.addr` and `.len` are plain
+// One statement of a block: the tail is a returned value, any other statement
+// is a plain push (context 0).
+pub fn nbls_block_stmt(w: i64, st: i64, tail: i64, e: i64, depth: i64) -> i64 {
+    if tail == 1 {
+        return nbls_ret_value(w, st, e, depth + 1);
+    }
+    nbls_push(w, st, 0, e, depth + 1)
+}
+
+// A let whose init is a String value binds a String local (class 2 of the
+// shadow list) when it has no annotation or a String one. A String annotation
+// with another init is lane.string.binding at the let; another unannotated init
+// gets context 14, an init under another type 15.
+pub fn nbls_v_let(w: i64, node: i64, env: i64, depth: i64) -> i64 {
+    let ty: i64 = ast_child1(node);
+    let init: i64 = ast_child2(node);
+    if nbls_ty_is_string(__mind_load_i64(w), ty) == 1 {
+        if nbls_is_strval(w, init, env) == 1 {
+            return nbls_push_strval(w, init, env, depth + 1);
+        }
+        let _n: i64 = nbls_note(w, 34, ast_span_lo(node), depth);
+        return nbls_push(w, init, 0, env, depth + 1);
+    }
+    if ty == 0 {
+        if nbls_is_strval(w, init, env) == 1 {
+            return nbls_push_strval(w, init, env, depth + 1);
+        }
+        return nbls_push(w, init, 14, env, depth + 1);
+    }
+    nbls_push(w, init, 15, env, depth + 1)
+}
+
+// A field read or a method call. A method call through a module name is
+// lane.source.module_call. On a String name `.addr` and `.len` are plain
 // values, `.cap` is lane.string.cap, a method call lane.source.method_call and
 // any other field lane.source.struct. A field read on a receiver that is known
 // to be a scalar, or on a String param's name that a let shadows, is
@@ -196,6 +268,11 @@ pub fn nbls_v_let(w: i64, node: i64, env: i64, depth: i64) -> i64 {
 pub fn nbls_v_field(w: i64, node: i64, env: i64, depth: i64) -> i64 {
     let recv: i64 = ast_child0(node);
     let mut key: i64 = 24;
+    if ast_kind(node) == ast_method() {
+        if nbls_module_recv(w, recv, env) == 1 {
+            return nbls_note(w, 27, ast_span_lo(node), depth);
+        }
+    }
     if ast_kind(node) == ast_field() {
         key = nbls_field_key(__mind_load_i64(w), ast_child1(node), ast_child2(node));
     }
@@ -257,13 +334,18 @@ pub fn nbls_visit(w: i64, node: i64, ctx: i64, env: i64, depth: i64) -> i64 {
         return nbls_v_binop(w, node, env, depth);
     }
     if k == ast_call() {
+        if ctx != 16 {
+            if nbls_call_is_str(w, node) == 1 {
+                let _n: i64 = nbls_note(w, nbls_ident_key(ctx), ast_span_lo(node), depth);
+            }
+        }
         return nbls_v_call(w, node, env, depth);
     }
     if k == ast_let() {
         return nbls_v_let(w, node, env, depth);
     }
     if k == ast_block() {
-        return nbls_v_block(w, node, env, depth);
+        return nbls_v_block(w, node, ctx, env, depth);
     }
     if k == ast_paren() {
         return nbls_push(w, ast_child0(node), ctx, env, d);
@@ -315,7 +397,7 @@ pub fn nbls_visit(w: i64, node: i64, ctx: i64, env: i64, depth: i64) -> i64 {
         return nbls_push(w, ast_child1(node), 0, env, d);
     }
     if k == ast_return() {
-        return nbls_push(w, ast_child0(node), 0, env, d);
+        return nbls_ret_value(w, ast_child0(node), env, d);
     }
     if k == ast_addr_of() {
         return nbls_push(w, ast_child0(node), 0, env, d);
@@ -363,14 +445,17 @@ pub fn nbls_const_lits(w: i64, it: i64) -> i64 {
     0
 }
 
-// Walk one fn: a String result, then its body.
+// Walk one fn: its body, in context 17 when the fn has a String result (each
+// returned value is then judged by nbls_ret_value).
 pub fn nbls_fn(w: i64, f: i64) -> i64 {
     __mind_store_i64(w + 88, f);
     let rp: i64 = nbls_ret_pos(__mind_load_i64(w), f);
+    __mind_store_i64(w + 128, rp);
+    let mut bc: i64 = 0;
     if rp >= 0 {
-        let _n: i64 = nbls_note(w, 33, rp, 0);
+        bc = 17;
     }
-    let _p: i64 = nbls_push(w, ast_child2(f), 0, 0, 1);
+    let _p: i64 = nbls_push(w, ast_child2(f), bc, 0, 1);
     nbls_drain(w)
 }
 
@@ -411,7 +496,7 @@ pub fn nbls_entries(w: i64, addr: i64, n: i64, zone: i64) -> i64 {
 }
 
 pub fn nbls_new(src: i64, user_lo: i64, fns: i64, n_fns: i64) -> i64 {
-    let w: i64 = __mind_alloc(128);
+    let w: i64 = __mind_alloc(136);
     let cap: i64 = 4096;
     __mind_store_i64(w, src);
     __mind_store_i64(w + 8, 4294967296);
@@ -429,6 +514,7 @@ pub fn nbls_new(src: i64, user_lo: i64, fns: i64, n_fns: i64) -> i64 {
     __mind_store_i64(w + 104, 0);
     __mind_store_i64(w + 112, 0);
     __mind_store_i64(w + 120, 0);
+    __mind_store_i64(w + 128, 0 - 1);
     w
 }
 

@@ -55,6 +55,9 @@ SEMANTIC_EDIT_EXCLUSIONS = {
     "tests/sha256_legacy_kat.mind": ("new file from #289 8c94109e; no BASE bytes"),
     "tests/sha256_memory_kat.mind": ("new file from #289 8c94109e; no BASE bytes"),
     "tests/sha256_repeated_kat.mind": ("new file from #289 8c94109e; no BASE bytes"),
+    "examples/mindc_mind/testdata/native_alloc_bounded/oom_exit.mind": (
+        "allocator stage of 0.10.5: the user call returns 0 and the fixture takes its own branch (a semantic edit)"
+    ),
     "tests/open_error_kat.mind": (
         "new file from main #290 (fcb44b97), taken by the main merge; it has no "
         "BASE bytes, so there is no pre/post-format identity to measure"
@@ -127,7 +130,8 @@ SEMANTIC_EDIT_EXCLUSIONS = {
     ),
     "examples/mindc_mind/selfhost_driver.mind": (
         "3129845c: nb_report_unsupported reports the extern ABI refusal first, "
-        "+4 code lines (semantic edit)"
+        "+4 code lines (semantic edit); 7c08586c: nb_diag_generic drops the "
+        "back-end advice of the generic text, -20 code lines (semantic edit)"
     ),
     "std/net.mind": (
         "0.10.4: the integer literal arguments of the net extern calls are i32, "
@@ -150,6 +154,11 @@ SEMANTIC_EDIT_EXCLUSIONS = {
     "examples/compliance/audit_report.mind": (
         "main #383 e3b01d11: unused std.tensor import dropped"
     ),
+    # 2026-11 historical-status header rewrite: comment lines, not a layout-only format.
+    "audits/native-direct-2026-10-20/const_no_semicolon.mind": ("header comment rewrite (comment edit)"),
+    "audits/native-direct-2026-10-20/duplicate_const.mind": ("header comment rewrite (comment edit)"),
+    "audits/native-direct-2026-10-20/extern_swallow.mind": ("header comment rewrite (comment edit)"),
+    "audits/native-direct-2026-10-20/loop_copy.mind": ("header comment rewrite (comment edit)"),
     "examples/fft_q16.mind": ("main #383 e3b01d11: snake_case loop bindings"),
     "examples/hello_stdlib.mind": ("main #383 e3b01d11: shadowed lets -> `let mut` + reassignment"),
     "examples/lorenz_q16.mind": ("main #383 e3b01d11: snake_case parameter bindings"),

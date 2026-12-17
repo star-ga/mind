@@ -37,6 +37,8 @@ expected_tests=(
   "a_wrong_length_slhdsa_seed_refuses_without_an_artifact_or_seed_leak"
   "an_invalid_ascii_slhdsa_seed_refuses_without_an_artifact_or_seed_leak"
   "a_non_ascii_slhdsa_seed_refuses_without_an_artifact_or_seed_leak"
+  "support::lone_leg::a_lone_ml_dsa_65_leg_is_refused_under_a_signed_demand"
+  "support::lone_leg::the_supported_hybrid_still_satisfies_a_signed_demand"
 )
 # The non-UTF-8 environment control uses OsStringExt and is available on Unix
 # runners. Windows still executes every portable malformed-seed control.

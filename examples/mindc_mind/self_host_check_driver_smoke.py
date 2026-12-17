@@ -99,6 +99,21 @@ CLEAN_SRC = "fn f() -> i64 {\n    let x: i64 = 5;\n    return 42;\n}\n"
 ERROR_SRC = "fn g() -> i64 {\n    return 1 < 2;\n}\n"
 
 
+# (label, source, expected exit): 0 = clean, 1 = a "return type mismatch" ERROR.
+RESULT_TYPE_ROWS = (
+    ("literal returned from a String fn", 'fn f() -> String {\n    return "x";\n}\n', 0),
+    ("literal as the tail of a String fn", 'fn f() -> String {\n    "x"\n}\n', 0),
+    ("literal returned from an i64 fn", 'fn f() -> i64 {\n    return "x";\n}\n', 1),
+    ("int literal returned from a String fn", 'fn f() -> String {\n    return 5;\n}\n', 1),
+    ("call times literal plus literal in an i64 fn",
+     'fn f() -> i64 {\n    return 1;\n}\nfn g() -> i64 {\n    return f() * 10 + 2;\n}\n', 0),
+    ("literal plus call in an i64 fn",
+     'fn f() -> i64 {\n    return 1;\n}\nfn g() -> i64 {\n    return 1 + f();\n}\n', 0),
+    ("call plus literal in a String fn",
+     'fn f() -> i64 {\n    return 1;\n}\nfn g() -> String {\n    return f() + 1;\n}\n', 1),
+)
+
+
 def main() -> int:
     if not SO.exists():
         print(f"SKIP: {SO} not built")
@@ -251,6 +266,22 @@ def main() -> int:
         print(f"  {'PASS' if good else 'FAIL'}  oversized source BY-PATH -> exit {code} (expected 1), "
               f"'source too large' note: {'source too large' in out}")
         print(f"          stdout: {out.strip()!r}")
+
+        # (9) Declared result type: a string literal returned from a `-> String` fn is
+        # accepted, as a tail expression too; the same literal returned from an i64 fn,
+        # and an int literal returned from a String fn, are refused (the rule reads the
+        # declared result type, it does not accept every literal). An arithmetic result
+        # beside an i64 operand is i64 even when the other operand is a call (a call
+        # result is untyped here), and is still refused where String is declared.
+        for label, src, want in RESULT_TYPE_ROWS:
+            row_f = pathlib.Path(td) / "string_ret.mind"
+            row_f.write_text(src)
+            code, out = run_check_path(p, row_f, [])
+            good = code == want and (want == 0 or "ERROR:" in out)
+            ok = ok and good
+            print(f"  {'PASS' if good else 'FAIL'}  result type: {label} -> exit {code} (expected {want})")
+            if not good:
+                print(f"          stdout: {out.strip()!r}")
 
     if ok:
         print("\nALL PASS  (by-path __mind_open read + stdin fallback; self-hosted lex+parse+TYPECHECK in native ELF)")

@@ -1,29 +1,58 @@
-// Copyright 2025 STARGA Inc.
+// Copyright 2025-2026 STARGA Inc.
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! `std/vec.mind` zeroed-allocation primitive tests (issue #204).
+//! `std/vec.mind` zeroed-allocation primitive tests (issue #204) and the
+//! allocation traps of `runtime-support/`.
 //!
 //! Verifies:
 //!  1. `std/vec.mind` parses and lowers to IR with `vec_zeroed` in the API.
 //!  2. MLIR functional (gated on `mlir-build` + Unix): compile to a `.so`
 //!     and exercise `vec_zeroed` through the real allocator — every slot of
 //!     a freshly-zeroed buffer reads back as 0, a written sentinel survives,
-//!     and a non-positive count returns the addr-0 (no-alloc) handle.
+//!     and a non-positive count returns the addr-0 (no-alloc) handle. The
+//!     six overflow and over-cap counts trap with exit 70 on both the
+//!     `--emit-shared` path and the MLIR build path.
+//!  3. The runtime C (Unix, no feature needed): forged records trap with
+//!     exit 70, and on Linux an allocator that returns NULL at each caller
+//!     site traps with exit 70. Each check has a mutant that turns a leg red.
 //!
 //! Gate: `cargo test --features "std-surface cross-module-imports mlir-build"
 //!                   --test std_surface_vec_zeroed`
-
-#![cfg(feature = "std-surface")]
+//! The C probes alone: `cargo test --no-default-features --test std_surface_vec_zeroed`
 
 mod common;
 
+use libmind::eval;
+#[cfg(feature = "std-surface")]
 use libmind::eval::lower::lower_to_ir;
+#[cfg(feature = "std-surface")]
 use libmind::ir::Instr;
 use libmind::parser;
 
+#[cfg(feature = "std-surface")]
 const VEC_SRC: &str = include_str!("../std/vec.mind");
 
+const TRAP_INPUTS: &[(i64, &str)] = &[
+    (0x1000_0000_0000_0001, "0x1000000000000001"),
+    (0x2000_0000_0000_0001, "0x2000000000000001"),
+    (0x4000_0000_0000_0001, "0x4000000000000001"),
+    (0x6000_0000_0000_0001, "0x6000000000000001"),
+    (0x0FFF_FFFF_FFFF_FFFF, "0x0FFFFFFFFFFFFFFF"),
+    // The 2^40 count needs the address-space cap that only Linux enforces; with
+    // no cap it would zero-fill 8 TiB.
+    #[cfg(target_os = "linux")]
+    (1i64 << 40, "2^40"),
+];
+
+const OVERFLOW_INPUTS: &[i64] = &[
+    0x1000_0000_0000_0001,
+    0x2000_0000_0000_0001,
+    0x4000_0000_0000_0001,
+    0x6000_0000_0000_0001,
+];
+
+#[cfg(feature = "std-surface")]
 fn fndef_names(instrs: &[Instr]) -> Vec<String> {
     let mut out = Vec::new();
     for instr in instrs {
@@ -34,6 +63,7 @@ fn fndef_names(instrs: &[Instr]) -> Vec<String> {
     out
 }
 
+#[cfg(feature = "std-surface")]
 #[test]
 fn vec_zeroed_parses_and_lowers() {
     let module = parser::parse(VEC_SRC).expect("std/vec.mind must parse cleanly");
@@ -45,78 +75,65 @@ fn vec_zeroed_parses_and_lowers() {
     );
 }
 
-#[cfg(all(unix, feature = "mlir-build", feature = "cross-module-imports"))]
-mod mlir_functional {
-    use super::common::mindc_bin;
-    use std::path::PathBuf;
-    use std::process::Command;
-
-    // mindc_bin() provided by tests/common (CARGO_BIN_EXE_mindc — staleness-free)
-
-    #[test]
-    fn vec_zeroed_zero_fill_via_compiled_so() {
-        let mindc = mindc_bin();
-        if !mindc.exists() {
-            crate::common::gate::skipped(
-                "std_surface_vec_zeroed",
-                "vec_zeroed: mindc not found; skipping",
-            );
-            return;
-        }
-
-        let out_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("target")
-            .join("std_surface_vec_zeroed");
-        std::fs::create_dir_all(&out_dir).expect("create output dir");
-
-        let so_path = out_dir.join("libvec.so");
-        let src_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("std")
-            .join("vec.mind");
-
-        let compile_out = Command::new(&mindc)
-            .args([
-                src_path.to_str().unwrap(),
-                "--emit-shared",
-                so_path.to_str().unwrap(),
-            ])
-            .output()
-            .expect("run mindc");
-        if !crate::common::gate::compiled("std_surface_vec_zeroed", &compile_out) {
-            return;
-        }
-
-        unsafe {
-            let lib = libloading::Library::new(&so_path).expect("dlopen libvec.so");
-            type I1 = unsafe extern "C" fn(i64) -> i64;
-            type Load = unsafe extern "C" fn(i64) -> i64;
-            type Store = unsafe extern "C" fn(i64, i64) -> i64;
-
-            let vec_zeroed = lib.get::<I1>(b"vec_zeroed\0").unwrap();
-            let load_i64 = lib.get::<Load>(b"__mind_load_i64\0").unwrap();
-            let store_i64 = lib.get::<Store>(b"__mind_store_i64\0").unwrap();
-
-            // A 4-element zeroed buffer: base is non-zero and every slot is 0.
-            let base = vec_zeroed(4);
-            assert!(base != 0, "vec_zeroed(4) must allocate");
-            for i in 0..4 {
-                assert_eq!(
-                    load_i64(base + i * 8),
-                    0,
-                    "slot {i} of a freshly-zeroed vec must read 0"
-                );
-            }
-
-            // A written sentinel survives; its neighbours stay zero.
-            store_i64(base + 8, 99);
-            assert_eq!(load_i64(base), 0, "slot 0 unchanged");
-            assert_eq!(load_i64(base + 8), 99, "sentinel written");
-            assert_eq!(load_i64(base + 2 * 8), 0, "slot 2 still zero");
-            assert_eq!(load_i64(base + 3 * 8), 0, "slot 3 still zero");
-
-            // Non-positive count is the addr-0 (no-alloc) handle.
-            assert_eq!(vec_zeroed(0), 0, "vec_zeroed(0) allocates nothing");
-            assert_eq!(vec_zeroed(-3), 0, "vec_zeroed(-3) allocates nothing");
-        }
+#[test]
+fn evaluator_vec_zeroed_reports_size_overflow_and_preserves_nonpositive_zero() {
+    eval::interp_mem::reset();
+    for &nonpos in &[0i64, -1i64] {
+        let m = parser::parse(&format!("__mind_vec_zeroed({nonpos})")).unwrap();
+        assert_eq!(eval::eval_module(&m).unwrap(), 0);
+    }
+    for &n in OVERFLOW_INPUTS {
+        let m = parser::parse(&format!("__mind_vec_zeroed({n})")).unwrap();
+        let err = eval::eval_module(&m).expect_err("overflow count must fail in evaluator");
+        let msg = format!("{err}");
+        assert!(
+            msg.contains("size overflow"),
+            "expected size overflow error for {n:#x}, got: {msg}"
+        );
     }
 }
+
+#[cfg(all(unix, feature = "std-surface"))]
+#[test]
+fn native_lane_refuses_vec_zeroed_with_lane_call_unknown() {
+    let mindc = common::mindc_bin();
+    assert!(mindc.exists(), "mindc binary must exist");
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let src = tmp.path().join("nat_vec_zeroed.mind");
+    let bin = tmp.path().join("nat_vec_zeroed.bin");
+    std::fs::write(
+        &src,
+        "import std.vec;\nfn main() -> i64 { return vec_zeroed(0x2000000000000001); }\n",
+    )
+    .expect("write src");
+    let out = std::process::Command::new(&mindc)
+        .args([
+            "build",
+            "--backend",
+            "native",
+            "--out",
+            bin.to_str().unwrap(),
+            src.to_str().unwrap(),
+        ])
+        .output()
+        .expect("run mindc build --backend native");
+    assert_eq!(
+        out.status.code(),
+        Some(3),
+        "native lane must refuse vec_zeroed with rc 3"
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("lane.call.unknown"),
+        "expected lane.call.unknown in stderr, got: {stderr}"
+    );
+    assert!(!bin.exists(), "refused native build must write no artifact");
+}
+
+#[cfg(unix)]
+#[path = "std_surface_vec_zeroed/c_runtime_probe.rs"]
+mod c_runtime_probe;
+
+#[cfg(all(unix, feature = "mlir-build", feature = "cross-module-imports"))]
+#[path = "std_surface_vec_zeroed/mlir_functional.rs"]
+mod mlir_functional;

@@ -2,11 +2,71 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! The verdict of one supervised compiler run: the artifact bytes, or the
-//! printed outcome and the exit code. Split out of `native_bridge.rs` so the
-//! bridge stays under the module-size ceiling; the wording is unchanged.
+//! One supervised run of the pure-MIND compiler and its verdict: the artifact bytes, or the
+//! printed outcome and the exit code. Split out of `native_bridge.rs` so the bridge stays
+//! under the module-size ceiling; the wording is unchanged.
 
-use super::child;
+use super::{child, refuse_native, seed};
+use std::env::consts::{ARCH, OS};
+
+/// Run the pure-MIND compiler ELF on `image`: the reaped run and the ELF path text.
+pub(super) fn run_compiler(image: &[u8], bounded: bool) -> (child::ChildRun, String) {
+    // Resolve the pure-MIND compiler ELF (the RI-D shell-out target):
+    // `MINDC_NATIVE_ELF` when set, otherwise the embedded seed of the profile,
+    // verified against its MANIFEST pin when mindc is built (`build.rs`).
+    // The committed seed is an x86-64 Linux ELF: on any other host, refuse before
+    // it starts. `MINDC_NATIVE_ELF` is a test-only substitution hook (not the seed).
+    let substituted = std::env::var_os("MINDC_NATIVE_ELF").is_some();
+    if let Some(msg) = crate::project::toolchain_pin::native_host_gate(ARCH, OS, substituted) {
+        refuse_native(&msg);
+    }
+    let compiler = seed::compiler_elf(bounded).unwrap_or_else(|e| {
+        eprintln!("error[backend-native]: {e}");
+        std::process::exit(2);
+    });
+    let elf = compiler.path.display().to_string();
+
+    let child = match std::process::Command::new(&elf)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            // execve failing before its point of no return (ENOMEM, EACCES,
+            // ENOEXEC, ...) surfaces here, not as a child status.
+            drop(compiler);
+            eprintln!(
+                "error[backend-native][{}]: failed to spawn compiler ELF '{elf}': {e}; no \
+                 artifact written (native backend is fail-closed — no MLIR fallback).",
+                child::CHILD_FAILURE_CODE
+            );
+            std::process::exit(2);
+        }
+    };
+    // Stream, drain and ALWAYS reap. A broken pipe is only a symptom of the
+    // child's fate (a loader ENOMEM under an address-space cap ends in SIGSEGV
+    // before stdin is read), so the report carries the reaped outcome.
+    let run = child::supervise(child, image, child::REAP_GRACE);
+    // Remove an unpacked embedded seed now: every later exit skips destructors.
+    drop(compiler);
+    (run, elf)
+}
+
+/// The mark step: the judge's `E2502` line ends the build, whatever its status. No line, no verdict.
+pub(super) fn mark_verdict(run: child::ChildRun) {
+    let held = |b: &[u8]| b.windows(28).any(|w| w == b"error[backend-native]: E2502");
+    let e2502 = run.stderr.iter().any(|c| held(&c.head) || held(&c.tail));
+    if e2502 {
+        match finish_compiler_run(run) {
+            Err(code) => std::process::exit(code),
+            Ok(_) => refuse_native(
+                "the native compiler reported E2502 with status 0. No artifact written. (native.mark_verdict)",
+            ),
+        }
+    }
+}
 
 /// Turn a supervised compiler run into the artifact bytes, or print the real
 /// outcome and return the exit code. Fail-closed: no artifact on any failure,

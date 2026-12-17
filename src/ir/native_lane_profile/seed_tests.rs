@@ -327,3 +327,26 @@ fn an_extern_named_like_a_reached_seed_helper_is_ambiguous_in_the_seed_body() {
     assert_eq!(got.seed.get("getuid"), Some(&0), "{got:?}");
     assert!(got.externs.is_empty());
 }
+
+/// A pointer result is a cast source for each integer and pointer target (source leg): the cast
+/// arm of `admit.rs` names that source set once (`int_like`), and no other test reads the pointer member.
+#[test]
+fn a_pointer_result_is_a_cast_source_for_every_integer_and_pointer_target() {
+    let decl = "extern \"C\" { fn getenv(name: *const u8) -> *const u8; }\n";
+    let call = "getenv(0 as *const u8)";
+    for value in [
+        format!("{call} as i64"),
+        format!("({call} as i32) as i64"),
+        format!("({call} as u32) as i64"),
+        format!("({call} as *const u8) as i64"),
+    ] {
+        let src = format!("{decl}fn main() -> i64 {{ return {value}; }}\n");
+        let ast = crate::parser::parse(&src).expect("fixture parses");
+        let seed = LaneSeed::new(&[], &[]);
+        assert_eq!(
+            profile_lane_admits_source_seeded(&ast, &seed, true),
+            Ok(()),
+            "{value}"
+        );
+    }
+}

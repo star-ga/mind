@@ -13,8 +13,9 @@
 
 use crate::diagnostics::capability::FallbackReason;
 use crate::diagnostics::refusal::CodedRefusal;
+use crate::diagnostics::toolchain::with_cause;
 
-/// Refuse before generating the Unix-only entry wrapper on Windows.
+/// Refuse before generating the Unix-only entry wrapper on Windows, naming the cause.
 ///
 /// `reason` is the cause already established by source/native compilation. It
 /// must cross this boundary unchanged: a source failure remains a real failure,
@@ -32,13 +33,27 @@ fn require_supported_on_host(
     windows_host: bool,
 ) -> Result<(), CodedRefusal> {
     if is_entry && windows_host {
-        return Err(CodedRefusal::new(
-            reason,
-            "runtime-JIT executable entry wrappers require Unix dynamic-loader APIs and are \
-             unavailable on Windows; refusing before C generation",
-        ));
+        let message = "runtime-JIT executable entry wrappers require Unix dynamic-loader APIs \
+                       and are unavailable on Windows; refusing before C generation";
+        return Err(CodedRefusal::new(reason, with_cause(message, reason)));
     }
     Ok(())
+}
+
+/// Lower `module` for the best-effort MIC embed; `None` when lowering refuses.
+/// Pass 1 records a refusal (no panic text) and drops its IR; pass 2 is the
+/// unchanged lowering, so no emitted byte moves. The sink needs `std-surface`.
+pub(super) fn lower_unless_refused(module: &crate::ast::Module) -> Option<crate::ir::IRModule> {
+    #[cfg(feature = "std-surface")]
+    {
+        let probe = crate::type_checker::lowering_refusals::collect_with(|| {
+            let _ = crate::eval::lower_to_ir(module);
+        });
+        if !probe.is_empty() {
+            return None;
+        }
+    }
+    crate::eval::lower_to_ir(module).ok()
 }
 
 #[cfg(test)]
@@ -69,5 +84,57 @@ mod tests {
     fn supported_entry_and_non_entry_paths_continue() {
         assert!(require_supported_on_host(true, FallbackReason::NoNativeBackend, false).is_ok());
         assert!(require_supported_on_host(false, FallbackReason::NoNativeBackend, true).is_ok());
+    }
+
+    /// The cause sentence each refusal must end with, in literal text: the missing
+    /// feature, the hint for a missing tool, or nothing for a source failure.
+    fn cause_of(reason: FallbackReason) -> String {
+        #[cfg(feature = "mlir-build")]
+        if reason == FallbackReason::NativeToolchainAbsent
+            && let Err(crate::eval::mlir_build::BuildError::ToolMissing(tool)) =
+                crate::eval::mlir_build::resolve_tools()
+        {
+            let hint = crate::diagnostics::toolchain::missing_tool_hint(tool);
+            return format!(" ({hint})");
+        }
+        match reason {
+            FallbackReason::NoNativeBackend => {
+                " (built without the `mlir-build` feature: no native backend)".to_string()
+            }
+            _ => String::new(),
+        }
+    }
+
+    #[test]
+    fn the_windows_entry_refusal_names_the_cause_of_its_reason() {
+        const WINDOWS: &str = "runtime-JIT executable entry wrappers require Unix \
+                               dynamic-loader APIs and are unavailable on Windows; \
+                               refusing before C generation";
+        for reason in FallbackReason::ALL {
+            let refusal = require_supported_on_host(true, reason, true).unwrap_err();
+            assert_eq!(refusal.message(), format!("{WINDOWS}{}", cause_of(reason)));
+            assert_eq!(refusal.reason(), reason);
+        }
+        let source =
+            require_supported_on_host(true, FallbackReason::SourceNotNativelyCompilable, true)
+                .unwrap_err();
+        assert!(
+            !source.message().contains("mlir-build"),
+            "{}",
+            source.message()
+        );
+    }
+
+    #[test]
+    fn the_link_refusal_keeps_its_bytes_for_each_reason() {
+        use crate::diagnostics::toolchain::fallback_link_refusal;
+        const LINK: &str = "public CPU executable requires every source module to compile \
+                            natively; refusing to link a runtime-JIT fallback object";
+        for reason in FallbackReason::ALL {
+            assert_eq!(
+                fallback_link_refusal(reason),
+                format!("{LINK}{}", cause_of(reason))
+            );
+        }
     }
 }

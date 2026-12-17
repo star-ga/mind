@@ -29,6 +29,9 @@ const OLD_MARK: &[u8] = b"\x48\xb8nblane01";
 
 const SEED: &str = "examples/mindc_mind/testdata/selfhost_loop/stage1.elf";
 
+#[path = "native_lane_bridge_controls/mark_order.rs"]
+mod mark_order;
+
 struct Case {
     dir: tempfile::TempDir,
     compiler: PathBuf,
@@ -41,9 +44,15 @@ impl Case {
     }
 
     fn with_mark(mark: Option<&[u8]>) -> Self {
+        Self::scripted(mark, "")
+    }
+
+    /// The shim adds one line to `runs.log` for each run. `extra` is shell text
+    /// that runs after the capture, before the real seed.
+    fn scripted(mark: Option<&[u8]>, extra: &str) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let compiler = dir.path().join("recording-compiler.sh");
-        let mut bytes = b"#!/bin/sh\nset -eu\ncat > \"$MIND_NATIVE_TEST_CAPTURE\"\nexec \"$MIND_NATIVE_TEST_SEED\" < \"$MIND_NATIVE_TEST_CAPTURE\"\n# ".to_vec();
+        let mut bytes = format!("#!/bin/sh\nset -eu\necho run >> \"$MIND_NATIVE_TEST_LOG\"\ncat > \"$MIND_NATIVE_TEST_CAPTURE\"\n{extra}\nexec \"$MIND_NATIVE_TEST_SEED\" < \"$MIND_NATIVE_TEST_CAPTURE\"\n# ").into_bytes();
         if let Some(mark) = mark {
             bytes.extend_from_slice(mark);
         }
@@ -80,10 +89,24 @@ impl Case {
     }
 
     fn build(&self, source: &str) -> (std::process::Output, PathBuf) {
+        self.build_within(source, None)
+    }
+
+    /// The compiler runs the shim has made: one line of `runs.log` each.
+    fn compiler_runs(&self) -> usize {
+        std::fs::read_to_string(self.dir.path().join("runs.log")).map_or(0, |t| t.lines().count())
+    }
+
+    /// With `limit` (seconds), the build runs under `timeout`: a hang is status 124.
+    fn build_within(&self, source: &str, limit: Option<&str>) -> (std::process::Output, PathBuf) {
         let source_path = self.dir.path().join("main.mind");
         let output_path = self.dir.path().join("program");
         std::fs::write(&source_path, source).unwrap();
-        let output = Command::new(MINDC)
+        let mut cmd = Command::new(limit.map_or(MINDC, |_| "timeout"));
+        if let Some(secs) = limit {
+            cmd.args(["-k", "5", secs, MINDC]);
+        }
+        let output = cmd
             .args(["build"])
             .arg(source_path)
             .args(["--backend", "native", "--emit", "binary", "--out"])
@@ -98,6 +121,7 @@ impl Case {
                 self.dir.path().join("image.bin"),
             )
             .env("MIND_NATIVE_TEST_SEED", &self.seed)
+            .env("MIND_NATIVE_TEST_LOG", self.dir.path().join("runs.log"))
             .env_remove("MINDC_SO")
             .current_dir(self.dir.path())
             .output()
@@ -241,4 +265,133 @@ fn a_compiler_without_the_current_mark_is_refused() {
         "the host must start the marked compiler: status={:?} {stderr}",
         build.status.code()
     );
+}
+
+const MARKED_FN: &str = "#[raw_memory]\nfn peek(a: i64) -> i64 { return __mind_load_i64(a); }\nfn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p, 7); return peek(p); }\n";
+const E2502_LINE: &str = "error[backend-native]: E2502 invalid raw_memory attribute\\n";
+
+/// The mark step runs the compiler once more, and only for a source that holds the word.
+#[test]
+fn the_mark_step_runs_the_compiler_only_for_a_source_with_the_word() {
+    let plain = Case::new(true);
+    plain.runs("fn main() -> i64 { return 7; }\n", 7);
+    assert_eq!(plain.compiler_runs(), 1, "no raw_memory bytes: one run");
+    let marked_fn = Case::new(true);
+    marked_fn.runs(MARKED_FN, 7);
+    assert_eq!(
+        marked_fn.compiler_runs(),
+        2,
+        "the mark step, then the build"
+    );
+    let comment = Case::new(true);
+    comment.runs(
+        "// raw_memory is a word here\nfn main() -> i64 { return 7; }\n",
+        7,
+    );
+    assert_eq!(comment.compiler_runs(), 2);
+}
+
+/// A mark that does not stand before a fn ends the build with the judge's E2502
+/// line, its status and no image, before any Rust check of the program text.
+#[test]
+fn a_marked_struct_ends_at_the_mark_step_with_e2502() {
+    let case = Case::new(true);
+    let source = "#[raw_memory]\nstruct P { a: i64 }\nfn main() -> i64 { let p: P = P { a: 7 }; return p.a; }\n";
+    let (build, binary) = case.build(source);
+    let stderr = String::from_utf8_lossy(&build.stderr);
+    assert_eq!(build.status.code(), Some(3), "{stderr}");
+    assert!(stderr.contains("error[backend-native]: E2502"), "{stderr}");
+    assert!(!stderr.contains("lane.source"), "{stderr}");
+    assert!(!binary.exists(), "a refusal must not emit an artifact");
+    assert_eq!(case.compiler_runs(), 1, "the build ends at the mark step");
+}
+
+/// The E2502 line wins over a status 0: the build ends, no image.
+#[test]
+fn an_e2502_line_with_status_0_is_a_refusal() {
+    let case = Case::scripted(Some(MARK), &format!("printf '{E2502_LINE}' >&2"));
+    let (build, binary) = case.build(MARKED_FN);
+    let stderr = String::from_utf8_lossy(&build.stderr);
+    assert_eq!(build.status.code(), Some(3), "{stderr}");
+    assert!(stderr.contains("native.mark_verdict"), "{stderr}");
+    assert!(!binary.exists(), "a refusal must not emit an artifact");
+    assert_eq!(case.compiler_runs(), 1);
+}
+
+/// A judge status other than 0 with no E2502 line gives no verdict: the Rust fences
+/// speak, and a program they admit builds.
+#[test]
+fn a_judge_refusal_with_another_key_leaves_the_decision_to_the_host_fences() {
+    let fail_first = "[ \"$(wc -l < \"$MIND_NATIVE_TEST_LOG\")\" -ne 1 ] || { echo 'error[backend-native]: unsupported construct' >&2; exit 1; }";
+    let case = Case::scripted(Some(MARK), fail_first);
+    case.runs(MARKED_FN, 7);
+    assert_eq!(case.compiler_runs(), 2);
+    let beside = Case::new(true);
+    let source = "struct P { a: i64 }\n#[raw_memory]\nfn seven() -> i64 { return 7; }\nfn main() -> i64 { return seven(); }\n";
+    beside.refuses(source, "lane.source.top_level");
+    let (build, _) = beside.build(source);
+    let stderr = String::from_utf8_lossy(&build.stderr);
+    assert!(
+        !stderr.contains("E2502") && !stderr.contains("rejected the program"),
+        "{stderr}"
+    );
+}
+
+/// Sources that the Rust fences refuse keep their key when the word `raw_memory`
+/// stands in a comment: the mark step gives no verdict and does not hang.
+#[test]
+fn ten_refused_sources_keep_their_key_when_the_word_stands_in_a_comment() {
+    let cases: [(&str, &str); 10] = [
+        (
+            "fn main() -> i64 { return __mind_forged(8); }\n",
+            "lane.call.unknown",
+        ),
+        (
+            "fn main() -> i64 { return __mind_alloc(); }\n",
+            "lane.call.arity",
+        ),
+        (
+            "fn main() -> i64 { let h = 1.5 as i32; return 7; }\n",
+            "lane.source.cast",
+        ),
+        (
+            "fn f(a: i64, a: i64) -> i64 { return 1; }\n",
+            "lane.source.duplicate_parameter",
+        ),
+        (
+            "#[inline]\nconst K: i64 = 7;\n",
+            "lane.source.const_attributes",
+        ),
+        ("struct P { a: i64 }\n", "lane.source.top_level"),
+        ("enum E { A }\n", "lane.source.top_level"),
+        (
+            "fn main() -> i64 { let f = |; x: i64| -> i64 { return x + 1; }; return 7; }\n",
+            "lane.source.closure",
+        ),
+        (
+            "extern \"C\" { fn nosuchsymbol(x: i32) -> i32; }\n",
+            "lane.extern.compiler_unmarked",
+        ),
+        (COLLIDING, "closure.std_symbol_collision"),
+    ];
+    for (body, key) in cases {
+        let body = if body == COLLIDING {
+            COLLIDING.replacen("fn sha_bsig0", "pub fn sha_bsig0", 1)
+        } else if body.contains("fn main") {
+            body.to_string()
+        } else {
+            format!("{body}fn main() -> i64 {{ return 7; }}\n")
+        };
+        let source = format!("// raw_memory is only a word in this comment\n{body}");
+        let case = Case::new(true);
+        let (build, binary) = case.build_within(&source, Some("120"));
+        let stderr = String::from_utf8_lossy(&build.stderr);
+        assert_eq!(build.status.code(), Some(3), "{key}: {stderr}");
+        assert!(stderr.contains(key), "{key}: {stderr}");
+        assert!(!stderr.contains("E2502"), "{key}: {stderr}");
+        assert!(
+            !binary.exists(),
+            "{key}: a refusal must not emit an artifact"
+        );
+    }
 }

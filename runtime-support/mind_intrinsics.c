@@ -292,6 +292,11 @@ MIND_EXPORT int64_t __mind_calloc(int64_t bytes) {
 }
 
 MIND_EXPORT int64_t __mind_realloc(int64_t addr, int64_t new_bytes) {
+    if (new_bytes <= 0) {
+        if (addr == 0 && new_bytes == 0) return __mind_alloc(24);
+        if (addr != 0 && new_bytes == 0) free((void *)(uintptr_t)addr);
+        return 0;
+    }
     void *p = realloc((void *)(uintptr_t)addr, (size_t)new_bytes);
     return (int64_t)(uintptr_t)p;
 }
@@ -300,6 +305,9 @@ MIND_EXPORT int64_t __mind_free(int64_t addr) {
     free((void *)(uintptr_t)addr);
     return 0;
 }
+
+// The allocation trap and the record checks of the callers below.
+#include "mind_alloc_guard.h"
 
 // __mind_now_ns — wall-clock nanoseconds since the Unix epoch (CLOCK_REALTIME).
 //
@@ -641,7 +649,7 @@ MIND_EXPORT void printNewline(void) {
 
 // Allocate a new Vec heap record with addr=0, len=0, cap=0.
 MIND_EXPORT_WEAK int64_t vec_new(void) {
-    int64_t rec = __mind_alloc(24); // 3 × i64
+    int64_t rec = mind_alloc_checked(24); // 3 × i64
     __mind_store_i64(rec,      0);  // addr
     __mind_store_i64(rec + 8,  0);  // len
     __mind_store_i64(rec + 16, 0);  // cap
@@ -686,10 +694,11 @@ MIND_EXPORT_WEAK int64_t vec_push(int64_t v, int64_t value) {
     int64_t len  = __mind_load_i64(v + 8);
     int64_t cap  = __mind_load_i64(v + 16);
     int64_t base = __mind_load_i64(v);
+    mind_check_len_cap(len, cap);
 
     if (len >= cap) {
-        int64_t new_cap = (cap == 0) ? 4 : cap * 2;
-        int64_t new_base = __mind_alloc(new_cap * 8);
+        int64_t new_cap = mind_grow_cap(cap);
+        int64_t new_base = mind_alloc_checked(new_cap * 8);
         if (cap > 0 && base != 0) {
             memcpy((void *)(uintptr_t)new_base,
                    (void *)(uintptr_t)base,
@@ -700,6 +709,8 @@ MIND_EXPORT_WEAK int64_t vec_push(int64_t v, int64_t value) {
         __mind_store_i64(v,      new_base);
         __mind_store_i64(v + 16, new_cap);
         base = new_base;
+    } else if (base == 0) {
+        __mind_alloc_trap();
     }
 
     __mind_store_i64(base + len * 8, value);
@@ -746,7 +757,9 @@ MIND_EXPORT_WEAK int64_t vec_remove(int64_t v, int64_t i) {
 // and returns 0 (the __mind_alloc contract). Read back with
 // __mind_load_i64(base + i * 8).
 MIND_EXPORT int64_t __mind_vec_zeroed(int64_t n) {
-    int64_t base = __mind_alloc(n * 8);
+    if (n <= 0) return 0;
+    if (n > INT64_MAX / 8) __mind_alloc_trap();
+    int64_t base = mind_alloc_checked(n * 8);
     for (int64_t i = 0; i < n; i++) {
         __mind_store_i64(base + i * 8, 0);
     }
@@ -767,7 +780,7 @@ MIND_EXPORT int64_t __mind_vec_zeroed(int64_t n) {
 
 // map_new — empty Map heap record, all fields zero.
 MIND_EXPORT_WEAK int64_t map_new(void) {
-    int64_t rec = __mind_alloc(32); // 4 × i64
+    int64_t rec = mind_alloc_checked(32); // 4 × i64
     __mind_store_i64(rec,      0);  // keys_addr
     __mind_store_i64(rec + 8,  0);  // vals_addr
     __mind_store_i64(rec + 16, 0);  // len
@@ -822,20 +835,23 @@ MIND_EXPORT_WEAK int64_t map_insert(int64_t m, int64_t key, int64_t value) {
     int64_t len       = __mind_load_i64(m + 16);
     int64_t cap       = __mind_load_i64(m + 24);
 
+    mind_check_len_cap(len, cap);
+
     int64_t new_cap;
     int64_t new_keys;
     int64_t new_vals;
 
     if (len < cap) {
         // Still room in the existing backing stores — reuse them.
+        if (keys_addr == 0 || vals_addr == 0) __mind_alloc_trap();
         new_cap  = cap;
         new_keys = keys_addr;
         new_vals = vals_addr;
     } else {
         // Grow: allocate fresh backing stores and copy existing entries.
-        new_cap  = (cap == 0) ? 4 : cap * 2;
-        new_keys = __mind_alloc(new_cap * 8);
-        new_vals = __mind_alloc(new_cap * 8);
+        new_cap  = mind_grow_cap(cap);
+        new_keys = mind_alloc_checked(new_cap * 8);
+        new_vals = mind_alloc_checked(new_cap * 8);
         if (len > 0 && keys_addr != 0) {
             memcpy((void *)(uintptr_t)new_keys,
                    (void *)(uintptr_t)keys_addr,
@@ -851,7 +867,7 @@ MIND_EXPORT_WEAK int64_t map_insert(int64_t m, int64_t key, int64_t value) {
     __mind_store_i64(new_vals + len * 8, value);
 
     // Allocate a fresh Map header and populate it.
-    int64_t rec = __mind_alloc(32);
+    int64_t rec = mind_alloc_checked(32);
     __mind_store_i64(rec,      new_keys);
     __mind_store_i64(rec + 8,  new_vals);
     __mind_store_i64(rec + 16, len + 1);
@@ -968,7 +984,7 @@ MIND_EXPORT_WEAK int64_t map_keys(int64_t m) {
 
 // string_new — empty String heap record, all fields zero.
 MIND_EXPORT_WEAK int64_t string_new(void) {
-    int64_t rec = __mind_alloc(24); // 3 × i64
+    int64_t rec = mind_alloc_checked(24); // 3 × i64
     __mind_store_i64(rec,      0);  // addr
     __mind_store_i64(rec + 8,  0);  // len
     __mind_store_i64(rec + 16, 0);  // cap
@@ -1010,70 +1026,8 @@ MIND_EXPORT_WEAK int64_t string_validate_utf8(int64_t s) {
     return 0;
 }
 
-// Reference shim for the checked std.string capacity policy. This is not
-// compiler/theorem authority; explicitly embedded MIND tests exercise the
-// actual standard-library body independently of these weak compatibility names.
-MIND_EXPORT_WEAK int64_t string_push_capacity(int64_t len, int64_t cap) {
-    if (len < 0 || cap < 0 || len == INT64_MAX) return 0;
-    if (cap > 0) {
-        if (len > cap) return 0;
-        if (len < cap) return cap;
-    }
-    int64_t needed = len + 1;
-    int64_t next = cap == 0 ? 16 : cap;
-    while (next < needed) {
-        next = next > INT64_MAX / 2 ? needed : next * 2;
-    }
-    return next;
-}
-
-// mind_string_cap_for(len, cap, n) — the capacity that n appends of one byte
-// each give under string_push_capacity (0 when the record is not valid).
-static int64_t mind_string_cap_for(int64_t len, int64_t cap, int64_t n) {
-    for (int64_t k = 0; k < n; k++) {
-        cap = string_push_capacity(len + k, cap);
-        if (cap == 0) return 0;
-    }
-    return cap;
-}
-
-// mind_string_append(s, src, n) — the header form of every string push: a
-// NEW header that holds the bytes of `s` and then the n bytes at `src`. Spare
-// capacity of an owned `s` is used in place. A growth takes a new buffer and
-// copies; it never frees or reallocs the buffer of `s`, because an older
-// header, or a region frame, can still reach it. That old buffer stays
-// allocated (a known limit until the container model changes). cap 0 is a
-// borrowed buffer: it is never written, an append always copies it.
-static int64_t mind_string_append(int64_t s, const unsigned char *src, int64_t n) {
-    int64_t base = __mind_load_i64(s);
-    int64_t len = __mind_load_i64(s + 8);
-    int64_t cap = __mind_load_i64(s + 16);
-    int64_t new_cap = mind_string_cap_for(len, cap, n);
-    int64_t new_base = base;
-    if (cap == 0 || new_cap != cap) {
-        new_base = __mind_alloc(new_cap);
-        if (len > 0) {
-            memcpy((void *)(uintptr_t)new_base,
-                   (const void *)(uintptr_t)base, (size_t)len);
-        }
-    }
-    if (n > 0) {
-        memcpy((void *)(uintptr_t)(new_base + len), src, (size_t)n);
-    }
-    int64_t rec = __mind_alloc(24);
-    __mind_store_i64(rec, new_base);
-    __mind_store_i64(rec + 8, len + n);
-    __mind_store_i64(rec + 16, new_cap);
-    return rec;
-}
-
-// Same valid-live-String/representable-append/allocation preconditions as the
-// MIND body. Returns a new header (mind_string_append): the old header keeps
-// reading its own bytes after a growth.
-MIND_EXPORT_WEAK int64_t string_push_byte(int64_t s, int64_t b) {
-    unsigned char byte = (unsigned char)b;
-    return mind_string_append(s, &byte, 1);
-}
+// The checked capacity policy and the one-byte push live in their own file.
+#include "mind_string_push.h"
 
 // read_to_string and is_dir_fd (the whole-file reader) live in their own file.
 #include "mind_fs_read.h"
@@ -1151,7 +1105,7 @@ MIND_EXPORT_WEAK int64_t string_slice(int64_t s, int64_t start, int64_t end) {
         return string_new();
     }
     int64_t base = __mind_load_i64(s);
-    int64_t rec = __mind_alloc(24);
+    int64_t rec = mind_alloc_checked(24);
     __mind_store_i64(rec, base + start);
     __mind_store_i64(rec + 8, end - start);
     __mind_store_i64(rec + 16, 0);
@@ -1165,7 +1119,7 @@ MIND_EXPORT_WEAK int64_t string_slice_from(int64_t s, int64_t start) {
         return string_new();
     }
     int64_t base = __mind_load_i64(s);
-    int64_t rec = __mind_alloc(24);
+    int64_t rec = mind_alloc_checked(24);
     if (start < 0) {
         __mind_store_i64(rec, base);
         __mind_store_i64(rec + 8, len);
@@ -1185,6 +1139,10 @@ MIND_EXPORT_WEAK int64_t string_push_str(int64_t dst, int64_t src) {
     int64_t dst_cap  = __mind_load_i64(dst + 16);
     int64_t src_addr = __mind_load_i64(src);
     int64_t src_len  = __mind_load_i64(src + 8);
+    if (dst_len < 0 || dst_cap < 0 || src_len < 0 || (dst_cap > 0 && dst_len > dst_cap)) {
+        __mind_alloc_trap();
+    }
+    if (src_len > INT64_MAX - 7 - dst_len) __mind_alloc_trap();
     int64_t needed = dst_len + src_len;
 
     int64_t new_cap;
@@ -1192,14 +1150,16 @@ MIND_EXPORT_WEAK int64_t string_push_str(int64_t dst, int64_t src) {
         new_cap = dst_cap;
     } else {
         new_cap = (dst_cap == 0) ? 16 : dst_cap;
-        while (new_cap < needed) new_cap *= 2;
+        while (new_cap < needed) {
+            new_cap = (new_cap > (INT64_MAX - 7) / 2) ? needed : new_cap * 2;
+        }
     }
 
     int64_t new_addr;
     if (new_cap == dst_cap) {
         new_addr = dst_addr;
     } else {
-        new_addr = __mind_alloc(new_cap + 7);
+        new_addr = mind_alloc_checked(new_cap + 7);
         if (dst_len > 0 && dst_addr != 0) {
             memcpy((void *)(uintptr_t)new_addr,
                    (const void *)(uintptr_t)dst_addr,
@@ -1207,12 +1167,13 @@ MIND_EXPORT_WEAK int64_t string_push_str(int64_t dst, int64_t src) {
         }
     }
     if (src_len > 0 && src_addr != 0) {
+        if (new_addr == 0) __mind_alloc_trap();
         memcpy((void *)(uintptr_t)(new_addr + dst_len),
                (const void *)(uintptr_t)src_addr,
                (size_t)src_len);
     }
 
-    int64_t rec = __mind_alloc(24);
+    int64_t rec = mind_alloc_checked(24);
     __mind_store_i64(rec, new_addr);
     __mind_store_i64(rec + 8, needed);
     __mind_store_i64(rec + 16, new_cap);
@@ -1248,14 +1209,15 @@ MIND_EXPORT_WEAK int64_t string_push_i64(int64_t s, int64_t n) {
 
 // string_from_range — a fresh String holding the bytes [src, src+n). Deterministic.
 static int64_t string_from_range(int64_t src, int64_t n) {
-    int64_t rec = __mind_alloc(24);
+    int64_t rec = mind_alloc_checked(24);
     if (n <= 0) {
         __mind_store_i64(rec, 0);
         __mind_store_i64(rec + 8, 0);
         __mind_store_i64(rec + 16, 0);
         return rec;
     }
-    int64_t buf = __mind_alloc(n + 7); // 7-byte pad: matches string_push_byte
+    if (n > INT64_MAX - 7) __mind_alloc_trap();
+    int64_t buf = mind_alloc_checked(n + 7); // 7-byte pad: matches string_push_byte
     memcpy((void *)(uintptr_t)buf, (void *)(uintptr_t)src, (size_t)n);
     __mind_store_i64(rec, buf);
     __mind_store_i64(rec + 8, n);
@@ -1319,11 +1281,11 @@ MIND_EXPORT_WEAK int64_t string_from_utf8_bytes(int64_t v) {
     }
     // One buffer of the capacity that n pushes onto string_new() give.
     int64_t cap = mind_string_cap_for(0, 0, n);
-    int64_t buf = __mind_alloc(cap);
+    int64_t buf = mind_alloc_checked(cap);
     for (int64_t i = 0; i < n; i++) {
         __mind_store_i8(buf + i, vec_get(v, i));
     }
-    int64_t rec = __mind_alloc(24);
+    int64_t rec = mind_alloc_checked(24);
     __mind_store_i64(rec, buf);
     __mind_store_i64(rec + 8, n);
     __mind_store_i64(rec + 16, cap);
@@ -1378,7 +1340,7 @@ MIND_EXPORT_WEAK int64_t string_to_utf8_bytes(int64_t s) {
 #include <stdint.h>
 
 #if defined(__x86_64__) || defined(_M_X64)
-#  include <immintrin.h>
+#include "mind_x86_intrin.h"
 #  define MIND_BLAS_X86_64 1
 #else
 #  define MIND_BLAS_X86_64 0

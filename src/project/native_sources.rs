@@ -15,7 +15,6 @@
 //! feed the internal-linkage plan (`private_linkage`), so a fn C calls keeps
 //! its global symbol.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, anyhow};
@@ -51,8 +50,9 @@ pub(super) fn compile(
     }
     let tools = mlir_build::resolve_tools()
         .map_err(|e| anyhow!("native_sources: MLIR build tools unavailable: {e}"))?;
+    // The folder passes the trust rule and the objects go to its canonical path.
     let obj_dir = project_root.join("target").join("obj");
-    fs::create_dir_all(&obj_dir)?;
+    let obj_dir = crate::build::atomic_publish::confine_dir(project_root, &obj_dir, true)?;
     for src in sources {
         if !src.exists() {
             return Err(anyhow!(

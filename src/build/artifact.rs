@@ -70,6 +70,27 @@ pub(crate) fn native_artifact_path(
     }
 }
 
+/// The manifest paths the native route would otherwise trust: the package name
+/// (the rule `run_build` applies), the artifact stem (one path component, so no
+/// manifest key leaves `target/<profile>/`), and, when the build starts from the
+/// manifest's own entry, that entry (project-root-relative, inside the root).
+///
+/// One owner for the native route: `run_build` makes the same name and stem
+/// checks on the MLIR route, so the two routes refuse the same manifest.
+pub(crate) fn refuse_unconfined_manifest(
+    root: &Path,
+    manifest: &crate::project::ProjectManifest,
+    uses_manifest_entry: bool,
+) -> Result<(), super::BuildError> {
+    super::validate_package_name(&manifest.package.name)?;
+    crate::project::checked_artifact_stem(manifest, None).map_err(super::BuildError::Invalid)?;
+    if uses_manifest_entry {
+        crate::project::resolve_project_entry(root, &manifest.build.entry)
+            .map_err(|e| super::BuildError::Invalid(format!("{e:#}")))?;
+    }
+    Ok(())
+}
+
 /// The `[targets.<name>]` block name `build_project` will select for this build.
 ///
 /// Prefer the explicitly-selected block so `build_project` picks THAT block (its
@@ -130,4 +151,63 @@ pub(super) fn legacy_opts_from(
         // unrelated sibling `.mind` files from a shared dir).
         single_file,
     }
+}
+
+/// Ensure a `binary` artifact carries the owner/group/other execute bits.
+///
+/// A `cdylib`/`object` is never executed directly, so this is a no-op for them;
+/// only a `binary` (a PIE executable) needs `+x`. This is idempotent and covers
+/// both the warm-cache restore (bytes copied out of the 0644 cache store) and a
+/// cross-filesystem move of the freshly linked artifact.
+pub(super) fn ensure_executable_if_binary(path: &Path, emit: EmitKind) {
+    if emit != EmitKind::Binary {
+        return;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = std::fs::metadata(path) {
+            let mut perms = meta.permissions();
+            let mode = perms.mode();
+            // Add execute wherever the matching read bit is set (0644 -> 0755).
+            let new_mode = mode | ((mode & 0o444) >> 2);
+            if new_mode != mode {
+                perms.set_mode(new_mode);
+                let _ = std::fs::set_permissions(path, perms);
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+    }
+}
+
+pub(super) fn ensure_cdylib_extension(path: PathBuf) -> PathBuf {
+    #[cfg(target_os = "windows")]
+    let ext = "dll";
+    #[cfg(not(target_os = "windows"))]
+    let ext = "so";
+
+    if path.extension().map(|e| e == ext).unwrap_or(false) {
+        return path;
+    }
+    let stem = path.file_name().unwrap_or_default().to_string_lossy();
+    let parent = path.parent().unwrap_or(Path::new("."));
+    #[cfg(target_os = "windows")]
+    let new_name = format!("{}.{}", stem, ext);
+    #[cfg(not(target_os = "windows"))]
+    let new_name = if stem.starts_with("lib") {
+        format!("{}.{}", stem, ext)
+    } else {
+        format!("lib{}.{}", stem, ext)
+    };
+    parent.join(new_name)
+}
+
+pub(super) fn ensure_object_extension(path: PathBuf) -> PathBuf {
+    if path.extension().map(|e| e == "o").unwrap_or(false) {
+        return path;
+    }
+    path.with_extension("o")
 }

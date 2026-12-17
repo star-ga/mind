@@ -1,0 +1,27 @@
+# Bounded-profile cases of self_host_native_alloc_bounded_smoke.py: name, exit status, stdout, 1 when the MLIR backend also runs it.
+# Name `line_<fixture>`: the fixture file with the ret0 line as its first line. No fixture file holds the line. 70 prints the exhaustion line.
+r18_free_loop	33		1
+alloc_nonpos	40	np\n	1
+grow_big	30	big\n	1
+vec_grow	7	vec\n	1
+vec_std	9	std\n	1
+oom_exit	70		0
+ret0_b_big	70		0
+ret0_b_fits	3		0
+afl_inc	12		1
+grow8	11		1
+big_increasing	15		1
+realloc_null_zero	104		1
+interleaved_growth	21		1
+bin_fit_search	23		1
+realloc_free_neighbour	25		1
+dup_struct_name	7		0
+ret0_b_struct	70		0
+ret0_b_array	70		0
+ret0_b_field	70		0
+line_oom_exit	44		0
+line_ret0_b_big	3		0
+line_ret0_b_fits	3		0
+line_ret0_b_struct	70		0
+line_ret0_b_array	70		0
+line_ret0_b_field	70		0

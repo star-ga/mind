@@ -61,6 +61,42 @@ Every diagnostic carries a stable code for the Core v1 pipeline phase:
 - MLIR lowering: `E5xxx`
 - Runtime and artifact production: `E6xxx`
 
+`E1108` ("Nesting too deep", in force in the spec catalog) refuses source that
+nests deeper than 256 levels (rule R-DEPTH). A level is one open form: the body
+block of an item, a `{ }` block, a parenthesis, a brace expression, the argument
+list of a call, an index, a prefix operator, a `&` of a type, a parenthesis type,
+a pattern parenthesis, an `else if` link. A name, a literal, a plain type name, a
+statement keyword and an item header are no level. In a function body, `return`
+with 255 nested parentheses is the deepest that parses (256 levels with the block);
+in a const initializer, a header type or a bare `mind eval` expression 256 pass.
+The token that opens level 257 gets `E1108` with `nesting is deeper than the
+parser limit of 256`: the brace of a block (a loop, a closure, a `region`, an `if`
+value and an `else if` too) or the opening token of an empty form (`()`, `[]`,
+`S {}`, `f()`). A prefix operator, a `&` or `*` of a type and an index are refused at
+the first token in the form. A block with no expression is a level too. The tests
+`nesting_limit_boundary_is_pinned` and `boundary_fixtures_t096_and_t097` pin it.
+
+`mindc` and `mind` compile on one thread with a fixed stack (16 MiB in release, 256
+MiB in debug), so no limit depends on the host stack (`host_stack_does_not_matter`
+runs under `ulimit -s 1024`). A `libmind` caller of the parser provides its own
+stack (a later release removes this need).
+
+`E1108` also refuses a tree that is too tall. A long run of binary operators, `as`
+casts or trailers (`.f()`, `.field`, `[i]`, `?`) nests nothing in the source, yet
+every later pass recurses once per link. The parser counts one unit per link on a
+path (two per `&&` or `||`; the first trailer of an atom is a level, not a link; an
+open level costs none) and refuses height 201 with `expression is taller than the
+parser limit of 200`. Links in sibling arguments do not add up. Arm `i` of a
+`match` counts `i` units: 201 arms pass (`chain_limit_boundary_is_pinned` pins each).
+
+Both refusals give exit status 1 and no artifact for `mindc check`, `mindc fmt`,
+`mindc FILE --emit-mic3` and `mindc build FILE` (the native backend prints no hint to
+select the MLIR backend). A module that FILE imports is read by the project resolver,
+which this rule does not cover yet. `mind_binary_has_the_same_limit` and
+`fmt_and_check_name_the_parse_code` assert `mind eval` (status 2) and the `[E1108]` text.
+For a source that holds the word `raw_memory`, the native compiler reads the mark first.
+A wrong mark gives `E2502` and exit status 3.
+
 Shape validation for Core v1 operators is also surfaced during type checking:
 
 - Broadcast compatibility: `E2101`
@@ -134,9 +170,8 @@ backend. The message is:
 
     E2043: `[build] backend = "<raw>"` names no code-generation backend (expected `mlir` or `native`); refusing rather than building with a default
 
-Set `<raw>` to `mlir` or `native`. The same code refuses
-`[build] backend = "native"` on a command that compiles only through the MLIR
-project pipeline:
+Set `<raw>` to `mlir` or `native`. The same code refuses `[build] backend = "native"` on
+a command that compiles only through the MLIR project pipeline:
 
     E2043: `[build] backend = "native"` selects the native bridge, but this command compiles through the MLIR project pipeline, which cannot honor it; refusing rather than building an MLIR artifact. Build the package with `mindc build` from its own root.
 
@@ -210,7 +245,7 @@ with a fixed exit status. Where both backends (`--backend native` and
 
 | Exit | Event |
 |------|-------|
-| 70 | Native arena exhausted (native backend, explicit layout); the program writes `error: native arena exhausted` to stderr first. |
+| 70 | Allocation trap. Native backend, explicit layout: arena exhausted at a library site or a literal site; the program writes `error: native arena exhausted` to stderr first. MLIR backend and `--emit-shared` library: the runtime gets 0 from the allocator in a vec, map, string, region or file-reader caller, a vec, map or string record cannot be real (negative length, length above capacity), or `__mind_vec_zeroed` gets a count whose byte size overflows; the process writes the fixed line `error: runtime allocation trap` and one newline (31 bytes) to stderr in one write call, then exits at once with status 70. The line is the same bytes on every run, and the trap writes nothing to stdout. An allocation call written in user code (`__mind_alloc`, `__mind_calloc`) returns 0 instead on the MLIR backend and in a shared library. On the native backend the allocation calls of user code are `__mind_alloc` and `__mind_realloc`: each returns 0 only in a source whose leading comment block holds the opt-in line `// mind: native_alloc = ret0` (and no `// mind: native_alloc = bump` line); without that line it stops like a library site. |
 | 77 | Array index out of bounds (see [array semantics](ARRAY_SEMANTICS.md)). |
 | 78 | C call through a null address (`bind(.address)`, MLIR backend). The process exits at once and writes nothing. |
 | 79 | Integer division trap (below). |
@@ -273,14 +308,13 @@ a wrong value. A top-level `let` declared `f32` converts the same way. `mindc
 test` rounds at a `let`, a parameter and a return. It does not round an
 assignment yet.
 
-An `i32`/`u32` result of `+`, `-`, `*` or `<<` is wrapped when it is bound (a
-`let`, an assignment, an argument, a return value or a struct field). Before it
-is bound the two backends do not yet agree on it: the MLIR backend evaluates it
-at 32 bits when its operands are parameters and at 64 bits when they are local
-variables (with `a: u32 = 0` and `b: u32 = 1` as locals,
-`let q: u32 = (a - b) / 2;` gives `0`; as parameters it gives `2147483647`).
-The same holds for an `i32` quotient: `MIN / -1` is `2147483648` at 64 bits and
-`MIN` at 32 bits. So the native backend refuses (builds nothing) a `/` or `%`
+An `i32`/`u32` result of `+`, `-`, `*` or `<<` is wrapped when it is bound (a `let`, an
+assignment, an argument, a return value or a struct field). Before it is bound the two
+backends do not yet agree on it: the MLIR backend evaluates it at 32 bits when its
+operands are parameters and at 64 bits when they are local variables (with `a: u32 = 0`
+and `b: u32 = 1` as locals, `let q: u32 = (a - b) / 2;` gives `0`; as parameters it gives
+`2147483647`). The same holds for an `i32` quotient: `MIN / -1` is `2147483648` at 64
+bits and `MIN` at 32 bits. So the native backend refuses (builds nothing) a `/` or `%`
 when:
 
 - an operand is an unbound `i32`/`u32` arithmetic result (`let d: u32 = a - b;

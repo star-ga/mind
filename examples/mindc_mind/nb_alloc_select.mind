@@ -36,16 +36,75 @@
 import nb_ast;
 import nb_lastdef;
 
+// Bit 5 of the per-compile flags word: an allocation call in USER code (a fn
+// whose name starts at/after user_lo, the prune-root test of nb_mark_roots)
+// returns 0 for a request that does not fit, in both layouts. Bits 6 and up
+// hold user_lo. OPT-IN: only a source line like the bump line below, with the last word
+// ret0 (nbas_ret0_ok), sets it; every other image, library site and compiler-made site
+// (struct or array literal) keeps its stop with today's bytes. Set by nb_alloc_ret0_flag.
+pub fn nbas_flag_ret0() -> i64 {
+    32
+}
+
+pub fn nbas_ret0_word(user_lo: i64) -> i64 {
+    nbas_flag_ret0() + user_lo * 64
+}
+
+// 1 iff the return-0 form may be used: the ret0 line (812934514), no bump line (bump wins), no emission context.
+pub fn nbas_ret0_ok(buf: i64, user_lo: i64, src_len: i64, ctx: i64) -> i64 {
+    if ctx + nbas_directive(buf, user_lo, src_len, 1886221666) != 0 {
+        return 0;
+    }
+    nbas_directive(buf, user_lo, src_len, 812934514)
+}
+
+// 1 iff the fn `node` is USER code of an image whose flags word has bit 5.
+pub fn nbas_user_site(flags: i64, node: i64) -> i64 {
+    if (flags / 32) % 2 == 0 {
+        return 0;
+    }
+    if ast_span_lo(ast_child0(node)) >= flags / 64 {
+        return 1;
+    }
+    0
+}
+
+// The `am` word of an intrinsic site: bit 0 = class RECLAIM (lcell + 136),
+// bit 1 = a USER site (lcell + 144). Literal sites read lcell + 136 only.
+pub fn nbas_site_am(lcell: i64) -> i64 {
+    __mind_load_i64(lcell + 136) + 2 * __mind_load_i64(lcell + 144)
+}
+
+// 1 iff buf[lo, hi) spells `__mind_alloc` or `__mind_realloc` (the last load
+// may read past hi, as in nbas_dir_eq).
+pub fn nbas_is_alloc(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 12 {
+        if __mind_load_i64(buf + lo) == 7016437169844477791 {
+            if (__mind_load_i64(buf + lo + 8) & 4294967295) == 1668246636 {
+                return 1;
+            }
+        }
+    }
+    if hi - lo == 14 {
+        if __mind_load_i64(buf + lo) == 8241416268489252703 {
+            if (__mind_load_i64(buf + lo + 8) & 281474976710655) == 109330211561829 {
+                return 1;
+            }
+        }
+    }
+    0
+}
+
 // Bit 4 of the per-compile flags word: allocator class RECLAIM.
 pub fn nbas_flag_reclaim() -> i64 {
     16
 }
 
 // 1 iff buf[lo, hi) is the 28-byte directive: three little-endian words
-// "// mind:", " native_", "alloc = ", then the 4 bytes "bump". Like
-// nbo_directive_full, the last load may read up to 4 bytes past hi (the
-// source buffer holds 16 bytes past its end).
-pub fn nbas_dir_eq(buf: i64, lo: i64, hi: i64) -> i64 {
+// "// mind:", " native_", "alloc = ", then the 4 bytes w ("bump" 1886221666,
+// "ret0" 812934514). Like nbo_directive_full, the last load may read up to 4
+// bytes past hi (the source buffer holds 16 bytes past its end).
+pub fn nbas_dir_eq(buf: i64, lo: i64, hi: i64, w: i64) -> i64 {
     if hi - lo != 28 {
         return 0;
     }
@@ -58,7 +117,7 @@ pub fn nbas_dir_eq(buf: i64, lo: i64, hi: i64) -> i64 {
     if __mind_load_i64(buf + lo + 16) != 2323048594236271713 {
         return 0;
     }
-    if (__mind_load_i64(buf + lo + 24) & 4294967295) != 1886221666 {
+    if (__mind_load_i64(buf + lo + 24) & 4294967295) != w {
         return 0;
     }
     1
@@ -81,7 +140,7 @@ pub fn nbas_eol(buf: i64, pos: i64, lim: i64) -> i64 {
 // 0 = the line [pos, eol) does not begin with `//` (the leading block ended),
 // 1 = a comment line, 2 = the directive (a carriage return before the newline
 // is not part of the line).
-pub fn nbas_line_kind(buf: i64, pos: i64, eol: i64) -> i64 {
+pub fn nbas_line_kind(buf: i64, pos: i64, eol: i64, w: i64) -> i64 {
     if eol - pos < 2 {
         return 0;
     }
@@ -95,7 +154,7 @@ pub fn nbas_line_kind(buf: i64, pos: i64, eol: i64) -> i64 {
     if __mind_load_i8(buf + eol - 1) == 13 {
         hi = eol - 1;
     }
-    if nbas_dir_eq(buf, pos, hi) == 1 {
+    if nbas_dir_eq(buf, pos, hi, w) == 1 {
         return 2;
     }
     1
@@ -110,13 +169,13 @@ pub fn nbas_next_line(kind: i64, eol: i64, lim: i64) -> i64 {
     eol + 1
 }
 
-// 1 iff the leading `//` block of buf[user_lo, src_len) holds the directive.
-pub fn nbas_directive(buf: i64, user_lo: i64, src_len: i64) -> i64 {
+// 1 iff the leading `//` block of buf[user_lo, src_len) holds the directive of last word w.
+pub fn nbas_directive(buf: i64, user_lo: i64, src_len: i64, w: i64) -> i64 {
     let mut pos: i64 = user_lo;
     let mut found: i64 = 0;
     while pos < src_len {
         let eol: i64 = nbas_eol(buf, pos, src_len);
-        let kind: i64 = nbas_line_kind(buf, pos, eol);
+        let kind: i64 = nbas_line_kind(buf, pos, eol, w);
         if kind == 2 {
             found = 1;
         }
@@ -425,7 +484,7 @@ pub fn nbas_alloc_flag(buf: i64, ordered: i64, n_fns: i64, user_lo: i64, src_len
     if ctx != 0 {
         return 0;
     }
-    if nbas_directive(buf, user_lo, src_len) == 1 {
+    if nbas_directive(buf, user_lo, src_len, 1886221666) == 1 {
         return 0;
     }
     if nbas_walk(buf, ordered, n_fns) == 1 {

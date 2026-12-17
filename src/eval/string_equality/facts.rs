@@ -620,16 +620,14 @@ impl Decls {
     /// exists only when cross-module imports are compiled in.
     fn owner_variant(name: &str) -> bool {
         crate::ir::with_global_enums(|g| {
-            if g.variant_tags.contains_key(name) {
-                return true;
-            }
+            let own = g.variant_tags.contains_key(name);
             #[cfg(feature = "cross-module-imports")]
             {
-                g.qualified.variant_tags.contains_key(name)
+                own || g.qualified.variant_tags.contains_key(name)
             }
             #[cfg(not(feature = "cross-module-imports"))]
             {
-                false
+                own
             }
         })
     }

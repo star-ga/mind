@@ -192,7 +192,8 @@ fn main() -> i64 {
 """
 # The pre-offset 3-argument spelling (no offset operand at all) is the legacy
 # stream call too: it must emit the frozen seed's bytes and write 8 bytes.
-LEGACY_THREE_ARG = """
+# The bump directive keeps the stop at the user allocation call, as the seed emits it.
+LEGACY_THREE_ARG = """// mind: native_alloc = bump
 fn main() -> i64 {
     let b: i64 = __mind_alloc(8);
     __mind_store_i64(b, 1234605616436508552);
@@ -256,7 +257,8 @@ def closure_program(source: str, roots: list[str]) -> tuple[str, list[str]]:
         calls.append(f"        let _r{k} = {root}({', '.join(args)});")
     main = ("fn main() -> i64 {\n    let z: i64 = __mind_argc();\n    if z == 99 {\n"
             + "\n".join(calls) + "\n    }\n    return 0;\n}\n")
-    return "\n\n".join(items[n] for n in order if n in need) + "\n\n" + main, missing
+    # The bump directive keeps the stop at the user allocation calls, as the seed emits it.
+    return "// mind: native_alloc = bump\n" + "\n\n".join(items[n] for n in order if n in need) + "\n\n" + main, missing
 
 
 def framed(user: str) -> bytes:

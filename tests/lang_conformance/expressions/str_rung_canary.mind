@@ -1,0 +1,21 @@
+// str_rung_canary: String results chosen by a branch, String locals from calls, results through locals, std read bodies (native string rung 1).
+use std.string;
+fn greet(c: i64) -> String {
+    if c > 0 {
+        return "hello";
+    }
+    return "bye";
+}
+fn first(s: String) -> String {
+    let t: String = s;
+    return t;
+}
+fn score(s: String) -> i64 {
+    return string_len(s) * 10 + string_get_byte(s, 0) % 10;
+}
+fn main() -> i64 {
+    let a: String = greet(1);
+    let b = first(greet(0));
+    let same: i64 = string_eq(a, first(a));
+    return score(a) + score(b) + same;
+}

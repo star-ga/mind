@@ -1,0 +1,398 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// STRLIT-RODATA, the mic@3 twin, admission by allow list (the part under
+// nb_strlit_gate.mind). Rule R-ALLOW: in a module with a String-literal token the
+// twin admits only what these rules name, and each other module gets verdict 2
+// (0 B). A rule reads the node kind and the bytes of a TOKEN span (`;`, `)`, `->`,
+// `pub`, a word), never a source byte outside a token span, and skips a token with
+// a width of 0.
+//   R-ITEM   admitted items: a fn, a use whose tokens spell `use|import NAME (. NAME)* ;`,
+//            a struct item that starts with `struct`, a const item that starts with
+//            `const`; each other item (kind 26, an alias, an enum, an
+//            extern block, a module block, a `pub const`, an attributed item) refuses
+//            the module.
+//   R-CONST  a const item has exactly 7 tokens: const NAME : TY = VALUE ; with NAME of kind
+//            identifier, TY spelling exactly i64 or exactly String, and VALUE of kind integer
+//            literal, String literal or identifier (the kinds tk_int 2 and tk_str 42 of main.mind).
+//   R-COVER  each token lies in the span of an admitted item (a stray token, an
+//            export block and an empty trait have no item); the tokens `pub` and `;`
+//            are free; a token spelled `struct` is only the first token of its item
+//            (the twin reads a name `struct` as a struct declaration: wrong bytes).
+//   R-TYPE   each param type and each let type spells exactly i64 or exactly String
+//            (an absent let type stays admitted).
+//   R-RET    the token before the body is `)` (no result type, class 5) or the word
+//            i64 (class 4) or String (class 5); each other fn refuses.
+//   R-TAIL, R-UNARY, R-CALL, R-NEST  the fn body forms below that gave other bytes than the oracle.
+//   R-BREAK  a break or a continue refuses the module (nb_strlit.mind sl_leaf, the mask of R-NEST): a literal
+//            print before a while that holds one gave 20 bytes more than the oracle, cause not known.
+//   R-INT, R-DEPTH, R-NSTRUCT  an integer above 2^64 - 1, a run of more than 128 tokens with no { } ; or , and more than 16 struct items refuse the module (slc_limits).
+//   The token rules (R-PAD, R-BAL, R-LINE, R-LET, R-EQ, R-PRINT, R-PUB, R-STRUCT) are in nb_strlit_pre.mind.
+// deferred: would match the oracle bytes of a module with NO String literal that holds an export block (row TWIN-EXPORT-NOLIT: b29, b42 give 1 byte less), stubbed because the scan runs only on a module with a literal - upgrade path: parse the export arm of parse_item with its names.
+// deferred: would match the oracle bytes of a const alias with no literal (row TWIN-CONST-SPAN-NOLIT: c06 gives 5 bytes less), stubbed because the scan runs only on a module with a literal - upgrade path: end the span of a const item at its semicolon.
+// deferred: would match the oracle bytes of a narrow integer type with no literal (row TWIN-NARROW-NOLIT: b41 gives 9 bytes less), stubbed because the scan runs only on a module with a literal - upgrade path: width-directed lowering of print for u8, u16, i8, i16.
+// deferred: would match the oracle bytes of a unary sign over a negative literal with no String literal (row TWIN-UNARY-NOLIT: c08 `- -1` gives 8 bytes less), stubbed because the scan runs only on a module with a literal - upgrade path: fold the sign in the lowering as the oracle does.
+// deferred: would match the oracle bytes of a print of an int inside an if or a while with no String literal (row TWIN-PRINT-NESTED-NOLIT: h02 gives 23 bytes less), stubbed because the scan runs only on a module with a literal - upgrade path: lower the print desugar inside a nested block.
+// deferred: would match the oracle bytes of a bare name as a statement inside an if with no String literal (row TWIN-NEST-NOLIT: i02 gives other bytes of the same length), stubbed because the scan runs only on a module with a literal - upgrade path: lower an expression statement in a nested block as the oracle does.
+// A part: it calls intrinsics, std and other parts only, never a main.mind fn.
+
+import std.vec;
+import nb_emit_core;
+import nb_ast;
+import nb_strlit_gate;
+import nb_strlit_pre;
+
+// The first token index at or after `from` that starts at or after byte lo.
+pub fn slc_tok_from(toks: Vec, from: i64, lo: i64) -> i64 {
+    let mut k: i64 = from;
+    while slc_before(toks, k, lo) == 1 {
+        k = k + 1;
+    }
+    k
+}
+
+// 1 when token t exists and starts exactly at byte lo.
+pub fn slc_exact(toks: Vec, t: i64, lo: i64) -> i64 {
+    if t >= slc_ntok(toks) {
+        return 0;
+    }
+    if slc_tok_lo(toks, t) == lo {
+        return 1;
+    }
+    0
+}
+
+// 1 when the type node `ty` spells exactly i64 or exactly String (R-TYPE).
+pub fn slc_ty_ok(src: i64, ty: i64) -> i64 {
+    slg_ty_is(src, ty, 3421801, 3) + slg_ty_is(src, ty, 113723913172051, 6)
+}
+
+// R-TYPE, a param: 2 unless its type spells exactly i64 or exactly String.
+pub fn slc_param_ty(src: i64, p: i64) -> i64 {
+    (1 - slc_ty_ok(src, ast_child1(p))) * 2
+}
+
+// R-TYPE, a let: 0 for an absent type, else 2 unless it spells exactly i64 or String.
+pub fn slc_let_ty(src: i64, ty: i64) -> i64 {
+    if ty == 0 {
+        return 0;
+    }
+    (1 - slc_ty_ok(src, ty)) * 2
+}
+
+// 1 when bit k of the mask is set: the mask is a set of node kinds (if 16, while 20, neg 14, not 15 ...).
+pub fn slc_in(mask: i64, k: i64) -> i64 {
+    if ((mask >> k) % 2) == 1 {
+        return 1;
+    }
+    0
+}
+
+// R-UNARY: 0 for a node that is no neg or not, 1 for a neg or a not, 3 for one whose operand is an int
+// literal: the twin folds a negative literal under a sign (- -1, !-1) to 42 bytes where the oracle gives 50.
+pub fn slc_unary(node: i64) -> i64 {
+    if slc_in(49152, ast_kind(node)) == 1 {
+        return 1 + 2 * slc_in(2, ast_kind(ast_child0(node)));
+    }
+    0
+}
+
+// R-NEST: 2 for an expression statement in a nested block whose kind is no call, let, assign, return, if or while
+// (a bare name or a float literal there gave other bytes than the oracle, with no String too; R-BREAK: break and
+// continue are no kinds of the mask, so they refuse).
+pub fn slc_nest(st: i64, top: i64) -> i64 {
+    if top == 1 {
+        return 0;
+    }
+    if slc_in(3211600, ast_kind(st)) == 1 {
+        return 0;
+    }
+    2
+}
+
+// R-CALL: 2 for a callee of class 0 (no module fn, string_len, print_bytes or print) and for a print in a
+// nested block (the twin gives 23 bytes less than the oracle for print(x) in an if or a while, with no String too).
+pub fn slc_call_ban(cls: i64, direct: i64) -> i64 {
+    if cls == 0 {
+        return 2;
+    }
+    if cls == 1 {
+        if direct == 0 {
+            return 2;
+        }
+    }
+    0
+}
+
+// R-TAIL: 2 when a fn body ends with a bare String literal and holds an if or a while before it. The twin
+// emits 123 bytes where the oracle gives 105 (if c > 0 { return "a"; } "b").
+pub fn slc_tail_lit(blk: i64) -> i64 {
+    if blk == 0 {
+        return 0;
+    }
+    let n: i64 = ast_aux(blk);
+    if n < 1 {
+        return 0;
+    }
+    let stmts: i64 = ast_child0(blk);
+    if ast_kind(__mind_load_i64(stmts + (n - 1) * 8)) != ast_str_lit() {
+        return 0;
+    }
+    let mut ctl: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n - 1 {
+        ctl = ctl + slc_in(1114112, ast_kind(__mind_load_i64(stmts + i * 8)));
+        i = i + 1;
+    }
+    slc_nz(ctl) * 2
+}
+
+// R-USE: 1 when the use item whose first token is t (use or import: the parser makes a use item from no other
+// word) spells that word, NAME (. NAME)* and a semicolon.
+pub fn slc_use_ok(toks: Vec, src: i64, item: i64, t: i64, tkid: i64) -> i64 {
+    if slc_exact(toks, t, ast_span_lo(item)) == 0 {
+        return 0;
+    }
+    let hi: i64 = ast_span_hi(item);
+    let mut ok: i64 = slc_kind_is(toks, t + 1, tkid);
+    let mut p: i64 = t + 2;
+    let mut go: i64 = slc_before(toks, p, hi);
+    while go == 1 {
+        ok = ok * slc_tok_is(toks, src, p, 46, 1) * slc_kind_is(toks, p + 1, tkid);
+        p = p + 2;
+        go = slc_before(toks, p, hi);
+    }
+    ok * slc_tok_is(toks, src, p, 59, 1)
+}
+
+// R-CONST: 1 when the const item whose first token is t0 has the 7 tokens
+// const NAME : TY = VALUE ; and the token after them starts outside the item span.
+pub fn slc_const_ok(toks: Vec, src: i64, item: i64, t0: i64, tkid: i64) -> i64 {
+    if slc_kind_is(toks, t0 + 1, tkid) == 0 {
+        return 0;
+    }
+    if slc_tok_is(toks, src, t0 + 2, 58, 1) == 0 {
+        return 0;
+    }
+    if slc_tok_ty(toks, src, t0 + 3) == 0 {
+        return 0;
+    }
+    if slc_tok_is(toks, src, t0 + 4, 61, 1) == 0 {
+        return 0;
+    }
+    if slc_kind_is(toks, t0 + 5, tkid) + slc_kind_is(toks, t0 + 5, 2) + slc_kind_is(toks, t0 + 5, 42) == 0 {
+        return 0;
+    }
+    if slc_tok_is(toks, src, t0 + 6, 59, 1) == 0 {
+        return 0;
+    }
+    if slc_before(toks, t0 + 7, ast_span_hi(item)) == 1 {
+        return 0;
+    }
+    1
+}
+
+// R-ITEM for a struct-kind item (a struct, a const, an enum and an alias share the
+// kind): 0 for a first token `struct`, the R-CONST verdict for `const`, else 2.
+pub fn slc_struct_item(toks: Vec, src: i64, item: i64, t: i64, tkid: i64) -> i64 {
+    if slc_exact(toks, t, ast_span_lo(item)) == 0 {
+        return 2;
+    }
+    if slc_tok_is(toks, src, t, 127970521019507, 6) == 1 {
+        return (1 - slp_struct_ok(toks, src, item, t, tkid)) * 2;
+    }
+    if slc_tok_is(toks, src, t, 500152823651, 5) == 1 {
+        return (1 - slc_const_ok(toks, src, item, t, tkid)) * 2;
+    }
+    2
+}
+
+// R-RET: the flag of the fn whose body token is t: 1 for `-> i64` (class 4), 0 for
+// no result type or `-> String` (class 5), -1 for each other form.
+pub fn slc_ret_flag(toks: Vec, src: i64, t: i64) -> i64 {
+    if slc_tok_is(toks, src, t - 1, 41, 1) == 1 {
+        return 0;
+    }
+    if slc_tok_is(toks, src, t - 1, 3421801, 3) == 1 {
+        return 1;
+    }
+    if slc_tok_is(toks, src, t - 1, 113723913172051, 6) == 1 {
+        return 0;
+    }
+    0 - 1
+}
+
+// A fn item: its body token (t) must start at the body span; it joins the fn table.
+pub fn slc_fn_item(toks: Vec, src: i64, buf: i64, item: i64, t: i64) -> i64 {
+    let body: i64 = ast_child2(item);
+    if body == 0 {
+        return 2;
+    }
+    if slc_exact(toks, t, ast_span_lo(body)) == 0 {
+        return 2;
+    }
+    let f: i64 = slc_ret_flag(toks, src, t);
+    if f < 0 {
+        return 2;
+    }
+    let nm: i64 = ast_child0(item);
+    slg_fn_add(buf, ast_span_lo(nm), ast_span_hi(nm), f)
+}
+
+// The key of an item for the token search: a fn is found by its body, other items by their start.
+pub fn slc_key(item: i64) -> i64 {
+    if ast_kind(item) == ast_fn_def() {
+        if ast_child2(item) != 0 {
+            return ast_span_lo(ast_child2(item));
+        }
+    }
+    ast_span_lo(item)
+}
+
+// R-ITEM: 0 for an admitted item, 2 for each other (the last arm).
+pub fn slc_item_verdict(toks: Vec, src: i64, buf: i64, item: i64, t: i64, tkid: i64) -> i64 {
+    let k: i64 = ast_kind(item);
+    if k == ast_fn_def() {
+        return slc_fn_item(toks, src, buf, item, t);
+    }
+    if k == ast_use() {
+        return (1 - slc_use_ok(toks, src, item, t, tkid)) * 2;
+    }
+    if k == ast_struct_def() {
+        return slc_struct_item(toks, src, item, t, tkid);
+    }
+    2
+}
+
+// R-ITEM, R-CONST and R-RET over the module items; the fn table is filled here. Verdict 0, or 2.
+pub fn slc_items(toks: Vec, src: i64, buf: i64, items_addr: i64, items_len: i64, tkid: i64) -> i64 {
+    let mut r: i64 = 0;
+    let mut t: i64 = 0;
+    let mut i: i64 = 0;
+    while i < items_len {
+        let item: i64 = __mind_load_i64(items_addr + i * 8);
+        t = slc_tok_from(toks, t, slc_key(item));
+        r = r + slc_item_verdict(toks, src, buf, item, t, tkid);
+        i = i + 1;
+    }
+    if r > 0 {
+        return 2;
+    }
+    0
+}
+
+// 1 when token i lies in no admitted item: R-COVER. `pub` and `;` are free, a token
+// of width 0 is skipped, and the item must start at or before the token and end at or after it.
+pub fn slc_tok_bad(toks: Vec, src: i64, items_addr: i64, items_len: i64, it: i64, i: i64) -> i64 {
+    let lo: i64 = slc_tok_lo(toks, i);
+    let hi: i64 = slc_tok_hi(toks, i);
+    if hi <= lo {
+        return 0;
+    }
+    if slg_span_is(src, lo, hi, 6452592, 3) == 1 {
+        return 0;
+    }
+    if slg_span_is(src, lo, hi, 59, 1) == 1 {
+        return 0;
+    }
+    if it >= items_len {
+        return 1;
+    }
+    let item: i64 = __mind_load_i64(items_addr + it * 8);
+    if ast_span_lo(item) > lo {
+        return 1;
+    }
+    if hi > ast_span_hi(item) {
+        return 1;
+    }
+    if slg_span_is(src, lo, hi, 127970521019507, 6) == 1 {
+        if ast_span_lo(item) != lo {
+            return 1;
+        }
+    }
+    0
+}
+
+// R-COVER over each token of the module. Verdict 0, or 2.
+pub fn slc_cover(toks: Vec, src: i64, items_addr: i64, items_len: i64) -> i64 {
+    let n: i64 = slc_ntok(toks);
+    let mut bad: i64 = 0;
+    let mut it: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        it = slg_item_at(items_addr, items_len, it, slc_tok_lo(toks, i));
+        bad = bad + slc_tok_bad(toks, src, items_addr, items_len, it, i);
+        i = i + 1;
+    }
+    if bad > 0 {
+        return 2;
+    }
+    0
+}
+
+// R-INT for token i: 1 when it has the kind integer literal, holds decimal digits and underscores only (bad counts the other bytes: the
+// self-host twin takes no return inside a while), and its value is above 2^64 - 1 (the oracle gives error[parse] integer overflow, the twin takes the low 64 bits as bytes). a and b: the first and the
+// second 10 significant digits, cnt: their number.
+pub fn slc_int_big(toks: Vec, src: i64, i: i64) -> i64 {
+    if slc_kind_is(toks, i, 2) == 0 {
+        return 0;
+    }
+    let mut a: i64 = 0;
+    let mut b: i64 = 0;
+    let mut cnt: i64 = 0;
+    let mut bad: i64 = 0;
+    let mut p: i64 = slc_tok_lo(toks, i);
+    while p < slc_tok_hi(toks, i) {
+        let c: i64 = load_byte(src, p);
+        let dig: i64 = slc_nz(c - 47) * slc_nz(58 - c);
+        bad = bad + slc_nz(c - 95) + slc_nz(95 - c) - dig;
+        let d: i64 = c - 48;
+        if dig * slc_nz(cnt + d) == 1 {
+            cnt = cnt + 1;
+            a = a * (1 + 9 * slc_nz(11 - cnt)) + d * slc_nz(11 - cnt);
+            b = b * (1 + 9 * slc_nz(cnt - 10) * slc_nz(21 - cnt)) + d * slc_nz(cnt - 10) * slc_nz(21 - cnt);
+        }
+        p = p + 1;
+    }
+    let hi: i64 = slc_nz(a - 1844674407) + (1 - slc_nz(a - 1844674407)) * (1 - slc_nz(1844674407 - a)) * slc_nz(b - 3709551615);
+    (1 - slc_nz(bad)) * (slc_nz(cnt - 20) + (1 - slc_nz(cnt - 20)) * slc_nz(cnt - 19) * hi)
+}
+
+// R-INT, R-DEPTH and R-NSTRUCT over each token: 2 for an integer above 2^64 - 1, a run of more than 128 tokens with no { } ; or ,
+// (the oracle aborts with a stack overflow at about 200 operators of one chain, the twin gives bytes or a signal), or more than 16
+// tokens spelling struct (the twin and the oracle differ above 16 struct items). A token of width 0 is no token.
+pub fn slc_limits(toks: Vec, src: i64) -> i64 {
+    let n: i64 = slc_ntok(toks);
+    let mut bad: i64 = 0;
+    let mut run: i64 = 0;
+    let mut nst: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        bad = bad + slc_int_big(toks, src, i);
+        run = (run + slc_nz(slc_tok_hi(toks, i) - slc_tok_lo(toks, i))) * (1 - slp_stop(toks, src, i));
+        bad = bad + slc_nz(run - 128);
+        nst = nst + slc_tok_is(toks, src, i, 127970521019507, 6);
+        i = i + 1;
+    }
+    if bad + slc_nz(nst - 16) > 0 {
+        return 2;
+    }
+    0
+}
+
+// The module gate of a String-literal module: R-BAL, R-LINE, R-LET, R-EQ, R-PRINT, R-PUB (nb_strlit_pre.mind), R-ITEM, R-CONST, R-RET, R-COVER. Verdict 0, or 2.
+pub fn slc_gate(toks: Vec, src: i64, buf: i64, items_addr: i64, items_len: i64, tkid: i64) -> i64 {
+    if slp_bal(toks, src) + slp_line(toks, src) + slp_forms(toks, src, tkid) > 0 {
+        return 2;
+    }
+    if slc_limits(toks, src) > 0 {
+        return 2;
+    }
+    let a: i64 = slc_items(toks, src, buf, items_addr, items_len, tkid);
+    let b: i64 = slc_cover(toks, src, items_addr, items_len);
+    if a + b > 0 {
+        return 2;
+    }
+    0
+}

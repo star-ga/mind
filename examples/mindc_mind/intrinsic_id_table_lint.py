@@ -32,7 +32,9 @@ id). A dispatch arm is a statement of that function's body (4-space indent); the
 nested `if ctx != 0` stream re-routes of ids 8 and 9 are not second arms.
 
 Every run first mutates the text in memory (a duplicate id, a dropped arm, an orphan
-arm) and requires each mutant to be rejected, so a lint that cannot fail is caught.
+arm, a duplicate id across two parts). Each mutant edits only the body of its own
+function and must be rejected with the problem text that names its defect, so a lint
+that cannot fail, or that rejects a mutant for another reason, is caught.
 """
 from __future__ import annotations
 
@@ -106,20 +108,50 @@ def problems(src: str) -> list[str]:
     return out
 
 
+def _edit_in_fn(src: str, fn: str, old: str, new: str) -> str:
+    """Replace the first `old` inside the body of the ONE function `fn` (the span fn_body returns), so a
+    mutant never lands in another function that happens to hold the same text."""
+    start = src.find(f"pub fn {fn}(")
+    body = fn_body(src, fn)
+    if old not in body:
+        raise SystemExit(f"FAIL  mutant anchor `{old.strip()}` not found in {fn}")
+    return src[:start] + body.replace(old, new, 1) + src[start + len(body):]
+
+
+def _names(found: list[str], expect: str) -> bool:
+    """The ONE expect check of the self-test: a mutant counts only by the text of its own defect."""
+    return any(expect in p for p in found)
+
+
 def selftest(src: str) -> int:
     first_id = int(re.search(r"\breturn (\d+);", fn_body(src, "nb_sys_intrinsic_id")).group(1))
-    mutants = {
-        "duplicate id": src.replace(f"return {first_id};", "return 1;", 1),
-        "dropped arm": src.replace(f"if kind == {first_id} {{", "if kind == 999 {", 1),
-        "orphan arm": src.replace(f"if kind == {first_id} {{", f"if kind == 777 {{\n        return code;\n    }}\n    if kind == {first_id} {{", 1),
-        # Two emitter lanes take the same next free part id: 60 in nb_x86_vex AND nb_shm.
-        "duplicate id across two parts": _claim(_claim(src, "nbv", True), "nbs", False),
-    }
+    emit_fn, _ = dispatch_fn(src)
+    arm = f"\n    if kind == {first_id} {{"
+    base = returned_ids(src, MAP_FNS) + returned_ids(src, PART_MAP.findall(src))
+    # (name, mutated text, the problem text that `problems` must return for it)
+    mutants = [
+        ("duplicate id", _edit_in_fn(src, "nb_sys_intrinsic_id", f"return {first_id};", "return 1;"),
+         f"id 1 is returned for {base.count(1) + 1} names"),
+        ("dropped arm", _edit_in_fn(src, emit_fn, arm, "\n    if kind == 999 {"),
+         f"id {first_id} has 0 emit arms"),
+        ("orphan arm", _edit_in_fn(src, emit_fn, arm, f"\n    if kind == 777 {{\n        return code;\n    }}{arm}"),
+         "emit arm `kind == 777` names no mapped id"),
+        # Two emitter lanes take the same next free part id: 60 in nb_x86_vex AND nb_shm (one more name each).
+        ("duplicate id across two parts", _claim(_claim(src, "nbv", True), "nbs", False),
+         f"id 60 is returned for {base.count(60) + 2} names"),
+    ]
     bad = 0
-    for name, text in mutants.items():
-        caught = bool(problems(text))
+    for name, text, expect in mutants:
+        found = problems(text)
+        caught = _names(found, expect)
         print(f"  {'PASS' if caught else 'FAIL'}  selftest mutant rejected: {name}")
+        if not caught:
+            print(f"        expected a problem with `{expect}`, got {found[:3]}")
         bad += not caught
+    # Control of the expect check: a text that `problems` did not return must not count as caught.
+    if _names(problems(mutants[0][1]), f"id 1 is returned for {base.count(1) + 2} names"):
+        print("  FAIL  selftest control: the expect check takes a text that `problems` did not return")
+        bad += 1
     return bad
 
 

@@ -1,0 +1,73 @@
+# Default-profile rows of self_host_native_alloc_bounded_smoke.py (the fixtures of testdata/native_alloc_default/ and the generated rows):
+# name, class, exit status, stdout (empty, `.*N` = N dots, `hex:` bytes), arguments (comma list), 1 when the MLIR backend also runs it.
+# 1,100 x 1 MB overflows a 1 GiB bump arena, so a RECLAIM row that runs is the proof. The ret0 rows are built from RET0_ROWS and the opt-in table.
+arm_let	RECLAIM	33			1
+arm_expr_stmt	RECLAIM	33			1
+arm_assign	RECLAIM	33			1
+arm_binop	RECLAIM	33			1
+arm_paren	RECLAIM	33			1
+arm_call_arg	RECLAIM	33			1
+arm_neg	RECLAIM	33			1
+arm_not	RECLAIM	33			1
+arm_if_cond	RECLAIM	33			1
+arm_if_then	RECLAIM	33			1
+arm_if_else	RECLAIM	33			1
+arm_value_if	RECLAIM	33			1
+arm_return	RECLAIM	33			1
+arm_while_cond	RECLAIM	33			1
+arm_while_cond_only	RECLAIM	33			1
+arm_while_body	RECLAIM	33			1
+arm_struct_lit	RECLAIM	33			1
+arm_array_lit	RECLAIM	33			1
+arm_index	RECLAIM	33			1
+arm_index_assign	RECLAIM	33			1
+arm_field_assign	RECLAIM	33			1
+arm_field	RECLAIM	33			1
+arm_cast	RECLAIM	33			1
+arm_for_body	RECLAIM	33			1
+calls1	RECLAIM	33			1
+calls2	RECLAIM	33			1
+calls3	RECLAIM	33			1
+std_sha256_loop	RECLAIM	33			1
+mutual_recursion	RECLAIM	33			1
+both_ways	RECLAIM	33			1
+after_early_return	RECLAIM	33			1
+realloc_free_loop	RECLAIM	33			1
+realloc_growth	RECLAIM	33			1
+arm_enum_ctor	RECLAIM	33			1
+ctl_directive_late	RECLAIM	33			1
+dyn_free_loop	RECLAIM	33			1
+# C malloc does not hand out zeroed memory: the zero-read check has no MLIR leg
+align_zero	RECLAIM	33			0
+argv_free_loop	RECLAIM	33		a,b	0
+interleaved_free	RECLAIM	235			1
+exhaust_live	RECLAIM	44			0
+# a libc call that allocates (getaddrinfo) first: the arena still stops at the same count, one byte per block
+libc_first_exhaust	RECLAIM	44	.*1073		0
+# RFC 7748 section 5.2: k after 1000 iterations (STD_UNIT_ROWS: std/x25519.mind in the user unit)
+x25519_chain	RECLAIM	0	hex:684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51		0
+ctl_no_free	BUMP	33			1
+ctl_free_outside	BUMP	33			1
+ctl_for_end_bound	BUMP	33			1
+ctl_directive	BUMP	33			1
+ctl_both_directives	BUMP	33			1
+ctl_recursion_no_loop	BUMP	33			1
+# generated rows have no fixture file and no MLIR leg (portable is false: there is no file for the MLIR oracle to read). cell_zero dirties the bump and calls the tree's nbwm_cell. The two dereference-assign rows store through an allocated pointer; the free is the stored value. The other generated rows name one allocator decision each: a blocked realloc, the directive's exact spelling, a full arena filled from a literal site, a mutual recursion with no free, and a walk over a pre-dirtied mark.
+cell_zero	BUMP	33			0
+arm_deref_assign	RECLAIM	33			0
+arm_deref_assign_callee	RECLAIM	33			0
+realloc_blocked	RECLAIM	33			0
+ctl_bumpy	RECLAIM	33			0
+ctl_bumx	RECLAIM	33			0
+ctl_after_code	RECLAIM	33			0
+exhaust_struct	RECLAIM	70			0
+exhaust_array	RECLAIM	70			0
+exhaust_field	RECLAIM	70			0
+ctl_crlf	BUMP	33			0
+mutrec_nofree	BUMP	33			0
+walk_mark	BUMP	33			0
+# the two ends of a full bump arena; doc_bump_ends() holds the doc to the signal of each
+bump_overshoot	BUMP	-4			0
+bump_exact_fill	BUMP	-11			0
+# a free stored through a reference: the native lowering refuses the prefix `&`, so no image exists
+ref_store_free	REFUSED	3			0

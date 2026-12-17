@@ -34,6 +34,9 @@
 
 use std::path::Path;
 
+#[cfg(feature = "std-surface")]
+use crate::project::toolchain_pin::{MLIR_OR_NO_COMMA, MLIR_USE};
+
 /// Why a native source set could not be resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScopeRefusal {
@@ -371,9 +374,7 @@ pub fn resolve_native_sources(
     // no-op, so nothing downstream recovers the fact this leg drops.
     let text = match std::str::from_utf8(entry_source) {
         Ok(t) => t,
-        Err(e) => {
-            return refuse("scope.entry_not_utf8", format!("{}: {e}", entry.display()));
-        }
+        Err(e) => return refuse("scope.entry_not_utf8", format!("{}: {e}", entry.display())),
     };
     // An entry this build cannot parse is refused rather than guessed at: its
     // imports are not enumerable, and the featured profile already refuses the
@@ -506,8 +507,7 @@ fn refuse_unknown_std_import(
                 "`{}` imports `{dotted}`, which ships with mindc but is not in the std seed \
                  the frozen native compiler was minted from (the `native_seed` column of \
                  examples/mindc_mind/testdata/stdlib_manifest.txt), so none of its \
-                 functions can be called from a native build. Use `--backend mlir`, which \
-                 links every bundled module",
+                 functions can be called from a native build{MLIR_USE}",
                 entry.display()
             ),
         );
@@ -588,8 +588,8 @@ pub(crate) fn refuse_non_seed_std_imports(
     Err(format!(
         "`{path}`: import(s) {} name std module(s) outside the native seed, so the native \
          lane has nothing to bind them to. Register the module as a `seed` row in \
-         examples/mindc_mind/testdata/stdlib_manifest.txt (a reseed event) or rerun with \
-         `--backend mlir`. No artifact written. (lane.import.not_seed)",
+         examples/mindc_mind/testdata/stdlib_manifest.txt (a reseed event)\
+         {MLIR_OR_NO_COMMA}. No artifact written. (lane.import.not_seed)",
         found.join(", ")
     ))
 }

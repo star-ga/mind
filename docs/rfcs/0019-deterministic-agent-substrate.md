@@ -131,7 +131,7 @@ entry in a session log), not a mutation of the compiled artifact.
 | `agent.session_id` | `bytes` (16) | Identifies the agent session (128-bit random, assigned at session start). Used to group step records into a DAG. |
 | `agent.determinism` | `string` | `"deterministic"` or `"nondeterministic"` (§3.3 rule). |
 | `agent.toolchain` | `string` | `mindc` version of the artifact that executed. |
-| `agent.signature` | `bytes` | Ed25519 signature over the step record's MAP-minus-`signature.*` (optional; required for governance-layer consumption). |
+| `agent.signature` | `bytes` | Signature over the step record's MAP-minus-`signature.*`, scheme `pqc-hybrid-ml-dsa-87-slh-dsa-256s` per RFC 0016 §6 (this draft first named Ed25519, which is **retired**) (optional; required for governance-layer consumption). |
 
 ### 4.2 The fold function (normative)
 

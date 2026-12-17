@@ -142,14 +142,14 @@ fn generate_provenance() {
 //   4 = Reproducibility check failed
 
 fn verify_build() {
-    print("=== Build Verification ===");
-    print("Checks performed:");
+    print("=== Build Verification (plan only: this demonstration program runs no check) ===");
+    print("Checks that mind_audit verify defines (NONE of them runs here):");
     print("  [1] Binary SHA256 matches attestation digest");
     print("  [2] Source SHA256 matches attestation source");
-    print("  [3] Attestation signature is valid (ed25519)");
+    print("  [3] Attestation signature, only when the attestation carries an opt-in pqc-hybrid-ml-dsa-87-slh-dsa-256s signature (signing is off by default)");
     print("  [4] Reproducible build check (rebuild + compare)");
     print("");
-    print("Verification result: PASS (all 4 checks)");
+    print("Verification result: NOT RUN (this demonstration program checks nothing)");
     print("Output: auditable_model.verify.json\n");
 }
 
@@ -168,10 +168,10 @@ fn verify_build() {
 // FDA 21 CFR Part 11 mapping:
 //   11.10(a) Validation       -> Reproducible build + test results
 //   11.10(b) Copies           -> Binary + source + attestation archive
-//   11.10(c) Record protection -> Signed attestation (tamper-evident)
+//   11.10(c) Record protection -> Hash-anchored attestation (tamper-evident; signature is opt-in)
 //   11.10(d) System access    -> Build isolation (ephemeral environment)
 //   11.10(e) Audit trail      -> Provenance chain: source -> IR -> binary
-//   11.50    Signature        -> Ed25519 signature on attestation
+//   11.50    Signature        -> Opt-in pqc-hybrid-ml-dsa-87-slh-dsa-256s signature on attestation
 //
 // EU AI Act mapping:
 //   Article 9  Risk management     -> Model architecture documented in source
@@ -181,29 +181,29 @@ fn verify_build() {
 //   Article 13 Transparency        -> Source code available for audit
 //   Article 14 Human oversight     -> Decision threshold documented
 //   Article 15 Accuracy/robustness -> Test metrics in verification report
-//   Article 17 Quality management  -> Full CI/CD pipeline with signed builds
+//   Article 17 Quality management  -> Full CI/CD pipeline with reproducible builds
 
 fn generate_compliance_report() {
-    print("=== Regulatory Compliance Report ===");
+    print("=== Regulatory Compliance Report (requirement mapping only: no check runs here) ===");
     print("Frameworks: FDA 21 CFR Part 11, EU AI Act");
     print("");
     print("FDA 21 CFR Part 11:");
-    print("  11.10(a) Validation:        PASS (reproducible build verified)");
-    print("  11.10(b) Copies:            PASS (source + binary + attestation archived)");
-    print("  11.10(c) Record protection:  PASS (ed25519 signed attestation)");
-    print("  11.10(d) System access:      PASS (ephemeral build environment)");
-    print("  11.10(e) Audit trail:        PASS (provenance chain complete)");
-    print("  11.50    Signature:          PASS (ed25519 on attestation)");
+    print("  11.10(a) Validation:        NOT CHECKED (maps to reproducible build + test results)");
+    print("  11.10(b) Copies:            NOT CHECKED (maps to source + binary + attestation archive)");
+    print("  11.10(c) Record protection:  NOT CHECKED (maps to tamper-evident trace_hash; opt-in PQC hybrid signature)");
+    print("  11.10(d) System access:      NOT CHECKED (maps to ephemeral build environment)");
+    print("  11.10(e) Audit trail:        NOT CHECKED (maps to provenance chain)");
+    print("  11.50    Signature:          NOT CHECKED (maps to an opt-in pqc-hybrid-ml-dsa-87-slh-dsa-256s signature)");
     print("");
     print("EU AI Act:");
-    print("  Article 9  Risk management:     PASS");
-    print("  Article 10 Data governance:     PASS");
-    print("  Article 11 Technical docs:      PASS");
-    print("  Article 12 Record-keeping:      PASS");
-    print("  Article 13 Transparency:        PASS");
-    print("  Article 14 Human oversight:     PASS");
-    print("  Article 15 Accuracy/robustness: PASS");
-    print("  Article 17 Quality management:  PASS");
+    print("  Article 9  Risk management:     NOT CHECKED");
+    print("  Article 10 Data governance:     NOT CHECKED");
+    print("  Article 11 Technical docs:      NOT CHECKED");
+    print("  Article 12 Record-keeping:      NOT CHECKED");
+    print("  Article 13 Transparency:        NOT CHECKED");
+    print("  Article 14 Human oversight:     NOT CHECKED");
+    print("  Article 15 Accuracy/robustness: NOT CHECKED");
+    print("  Article 17 Quality management:  NOT CHECKED");
     print("");
     print("Output: compliance_report.pdf\n");
 }
@@ -225,7 +225,7 @@ fn main() {
     generate_compliance_report();
 
     print("================================================================");
-    print("  Artifacts Generated:");
+    print("  Artifacts this plan names (this demonstration writes none):");
     print("    auditable_model.sbom.json        (SPDX 2.3 SBOM)");
     print("    auditable_model.provenance.json   (SLSA L3 attestation)");
     print("    auditable_model.verify.json       (build verification)");

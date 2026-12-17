@@ -213,11 +213,11 @@ const EXAMPLES_IDEMPOTENCE_FLOOR: usize = 50;
 const EXAMPLES_IDEMPOTENCE_FLOOR: usize = 25;
 
 // The allow-lists of the bare run live in a support module (file size ceiling).
-#[cfg(not(feature = "std-surface"))]
+// Both builds compile it: the bare run reads the lists, the std-surface run formats 10 named rows.
 #[path = "support/fmt_idempotence_bare_lists.rs"]
 mod bare_lists;
 #[cfg(not(feature = "std-surface"))]
-use bare_lists::{BARE_E1042_REFUSALS, BARE_LEGACY_PARSE_SKIPS};
+use bare_lists::{BARE_E1042_REFUSALS, bare_legacy_parse_skip};
 
 #[cfg(not(feature = "std-surface"))]
 fn expected_bare_skip_cause(label: &str) -> Option<&'static str> {
@@ -225,7 +225,7 @@ fn expected_bare_skip_cause(label: &str) -> Option<&'static str> {
     let label = normalized.as_str();
     if BARE_E1042_REFUSALS.contains(&label) {
         Some("E1042")
-    } else if BARE_LEGACY_PARSE_SKIPS.contains(&label) {
+    } else if bare_legacy_parse_skip(label) {
         Some("legacy-parse")
     } else {
         None

@@ -60,14 +60,20 @@ def string_literals(source: str) -> int:
     return count
 
 
-def elf_note(image: bytes) -> bytes:
-    """The bytes of the PT_NOTE segment (the 32-byte trace hash lives there); b"" when there is none."""
+def _note_seg(image: bytes) -> tuple[int, int]:
+    """(offset, size) of the PT_NOTE segment; (0, 0) when there is none."""
     phoff, phnum = struct.unpack_from("<Q", image, 0x20)[0], struct.unpack_from("<H", image, 0x38)[0]
     for i in range(phnum):
         p_type, _flags, p_off, _va, _pa, p_filesz = struct.unpack_from("<IIQQQQ", image, phoff + i * 56)
         if p_type == 4:
-            return image[p_off:p_off + p_filesz]
-    return b""
+            return p_off, p_filesz
+    return 0, 0
+
+
+def elf_note(image: bytes) -> bytes:
+    """The bytes of the PT_NOTE segment (the 32-byte trace hash lives there); b"" when there is none."""
+    off, size = _note_seg(image)
+    return image[off:off + size]
 
 
 def run_image(image: bytes, timeout: int = 20, args: tuple = (), env: dict | None = None) -> tuple[int, bytes] | None:
@@ -90,53 +96,6 @@ def run_image(image: bytes, timeout: int = 20, args: tuple = (), env: dict | Non
                     raise
                 time.sleep(0.2)
     return None
-
-
-def _partition_compare(source: dict[str, str], pairs: list, std_literals: int, jobs: int, min_images: int) -> int:
-    """String-literal identity. A literal-free program keeps the same image; a program with a literal
-    gets a different image that runs to the same exit and stdout. A refusal must repeat.
-    0 = all hold, 1 = a violation, 2 = nothing compared."""
-    from concurrent.futures import ThreadPoolExecutor
-    is_image = lambda r: r[0] == 0 and r[1][:4] == b"\x7fELF"
-    bad, same, changed, refused = [], [], [], 0
-    for name, ref, cand in pairs:
-        lits = string_literals(source[name])
-        if ref[0] < 0 or cand[0] < 0:
-            bad.append(f"{name}: crash ref={ref[0]} cand={cand[0]}")
-        elif not is_image(ref) and not is_image(cand):
-            refused += 1
-            if ref != cand:
-                bad.append(f"{name}: refusal differs: ref rc={ref[0]} cand rc={cand[0]}")
-        elif is_image(ref) != is_image(cand):
-            bad.append(f"{name}: ref {'image' if is_image(ref) else 'refusal'}, cand {'image' if is_image(cand) else 'refusal'}")
-        elif (ref[1] == cand[1]) == (lits == 0):
-            (same if lits == 0 else changed).append((name, lits, ref[1], cand[1]))
-        else:
-            bad.append(f"{name}: {lits} string literal(s) in the text, image {'unchanged' if lits else 'changed'}")
-    with ThreadPoolExecutor(jobs) as pool:
-        runs = list(pool.map(lambda c: (run_image(c[2]), run_image(c[3])), changed))
-    equal = unrun = 0
-    for (name, lits, ref_image, cand_image), (ref_run, cand_run) in zip(changed, runs):
-        if elf_note(ref_image) != elf_note(cand_image):
-            bad.append(f"{name}: the PT_NOTE differs (the literal handle must not move the trace hash)")
-            verdict = "NOTE DIFFERS"
-        elif ref_run is None and cand_run is None:
-            unrun += 1
-            verdict = "unrun (both time out)"
-        elif ref_run != cand_run:
-            bad.append(f"{name}: ref run {ref_run if ref_run is None else ref_run[0]} cand run {cand_run if cand_run is None else cand_run[0]}, output differs")
-            verdict = "RUN DIFFERS"
-        else:
-            equal += 1
-            verdict = f"run equal exit={ref_run[0]} stdout={len(ref_run[1])}B"
-        print(f"  DIFF  {name}: {lits} literal(s), image {len(ref_image)} -> {len(cand_image)} B, {verdict}")
-    for name, _, image, _ in same:
-        print(f"  SAME  {name}: no literal, image {len(image)} B")
-    for b in bad:
-        print("  FAIL  " + b)
-    print(f"PARTITION programs={len(pairs)} literal_free_same={len(same)} literal_bearing_changed={len(changed)} "
-          f"run_equal={equal} unrun={unrun} refusals_equal={refused} violations={len(bad)} std_blob_literals={std_literals}")
-    return 1 if bad else 2 if len(same) + len(changed) < min_images or not changed else 0
 
 
 def has_runtime_prologue(image: bytes) -> bool:
@@ -219,7 +178,8 @@ def _alloc_row_exits(root: pathlib.Path) -> tuple[dict[str, tuple[int, tuple]], 
     """(exits, classes) from the smoke's assignments only. classes are RECLAIM or BUMP of DEFAULT_ROWS."""
     tree = ast.parse((root / "examples/mindc_mind/self_host_native_alloc_bounded_smoke.py").read_text())
     keep = [n for n in tree.body if isinstance(n, ast.Assign) and any(getattr(x, "id", "") in ("_R", "CASES", "DEFAULT_ROWS") for x in n.targets)]
-    space: dict = {}
+    import _selfhost_alloc_rows  # DEFAULT_ROWS reads the row tables that the smoke imports from it
+    space: dict = {k: v for k, v in vars(_selfhost_alloc_rows).items() if k.isupper()}
     exec(compile(ast.Module(body=keep, type_ignores=[]), "allocator rows", "exec"), space)
     bounded = {f"examples/mindc_mind/testdata/native_alloc_bounded/{n}.mind": (v[0], ()) for n, v in space["CASES"].items()}
     default = {f"examples/mindc_mind/testdata/native_alloc_default/{n}.mind": (v[1], v[3]) for n, v in space["DEFAULT_ROWS"].items()}
@@ -268,12 +228,20 @@ def _row_facts(root: pathlib.Path, source: dict[str, str]) -> dict:
     frozen = {n: {k: frozenset(v) for k, v in d.items()} for n, d in pos.items()}
     return {"libc": libc, "admit": admit, "keys": {n: frozenset(k) for n, k in keys.items()}, "pos": frozen,
             "alloc": exits | alloc, "alloc_class": alloc_class,
-            "std": capture_bundle(root).std_prefix.decode(errors="replace")}
+            "std": capture_bundle(root).std_prefix.decode(errors="replace"), "rust_ref": _rust_ref_of(root), "gap_rows": _NOTE_GAP_ROWS}
 
 
 # The classes of the merged identity partition. Every program of a pair list is in exactly one.
 MERGED_CLASSES = ("identical", "literal handle", "alloc prologue", "named refusal", "refusal equal",
-                  "newly admitted", "refused by its row", "group kernel")
+                  "newly admitted", "refused by its row", "group kernel", "generic text",
+                  "user allocation returns 0", "checked record note", "note gap by its row")
+# Row TWIN-DUP-STRUCT-NOTE (0.10.7): a unit input with ONE struct name declared twice gets an image whose PT_NOTE is not the Rust
+# reference hash (the 0.10.5 seed too). These 2 rows are the whole table; a row whose note equals the reference is red.
+_NOTE_GAP_ROWS = {"corpus/sc_Value": "53dba9a0e45823ba9ff7113ca02391c95098615ee9fc8c57de5f1d457ffa36c3",
+                  "corpus/ds_used": "8bebec5e54aa4e6080eb844f02a9232e4571ace393c6a7669da5a29efa9edb34"}
+# The generic refusal text lost its back-end advice (native string rung 1); the rest of the report is unchanged.
+_GENERIC_OLD = b"error[backend-native]: unsupported construct; use --backend=mlir\n"
+_GENERIC_NEW = b"error[backend-native]: unsupported construct\n"
 # A string-family key needs no row when the line the report names holds the construct of that key.
 _STRING_CONSTRUCT = {"lane.string.result": re.compile(r"->\s*String\b"),
                      "lane.string.binding": re.compile(r"\blet\s+(?:mut\s+)?\w+\s*(?::\s*String\b|=\s*\")"),
@@ -413,14 +381,19 @@ def _accepts_key(name: str, cand_key: str, err: bytes, stated: frozenset, facts:
 
 
 def _construct_key(text: str, err: bytes, key: str, std: str = "") -> frozenset:
-    """{key} when the named line holds the string construct, and a std site only when that fn is reached."""
+    """{key} when the named line holds the string construct; a std site (no line) when that fn is reached
+    and a code line of its body, from its declaration to its closing brace at column 1, holds it."""
     at, fn, lines = _AT_LINE.search(err), _STD_FN.search(err), text.splitlines()
     if fn and not at:
         called = fn[1].decode()
         decl = re.compile(r"\s*(?:pub\s+)?fn\s+" + re.escape(called) + r"\s*\(")
-        lines, at = [ln for ln in std.splitlines() if decl.match(ln)][:1], [b"", b"1"]
-        if not lines or not _reaches(text, std, called):
+        std_lines = std.splitlines()
+        start = next((i for i, ln in enumerate(std_lines) if decl.match(ln)), None)
+        if start is None or not _reaches(text, std, called) or key not in _STRING_CONSTRUCT:
             return frozenset()
+        end = next((j for j in range(start + 1, len(std_lines)) if std_lines[j].startswith("}")), len(std_lines) - 1)
+        body = (ln.split("//", 1)[0] for ln in std_lines[start:end + 1])
+        return frozenset({key}) if any(_STRING_CONSTRUCT[key].search(ln) for ln in body) else frozenset()
     if key not in _STRING_CONSTRUCT or not at or not 0 < int(at[1]) <= len(lines):
         return frozenset()
     return frozenset({key}) if _STRING_CONSTRUCT[key].search(lines[int(at[1]) - 1]) else frozenset()
@@ -437,6 +410,9 @@ def _merged_class_of(name: str, text: str, ref: tuple, cand: tuple, facts: dict)
     if not is_image(ref) and not is_image(cand):
         if ref == cand:
             return "refusal equal", ""
+        if ref[0] == cand[0] == 3 and ref[1] == cand[1] == b"" and _GENERIC_OLD in ref[2] \
+                and ref[2].replace(_GENERIC_OLD, _GENERIC_NEW, 1) == cand[2]:
+            return "generic text", ""
         if ref[0] == cand[0] == 3 and ref[1] == cand[1] == b"" and cand_key:
             if _accepts_key(name, cand_key, cand[2], stated, facts):
                 return "named refusal", cand[2].decode(errors="replace").strip()
@@ -462,9 +438,58 @@ def _merged_class_of(name: str, text: str, ref: tuple, cand: tuple, facts: dict)
         return "alloc prologue", ""
     if not lits and cand_pro == ref_pro and group_kernel_change(text):
         return "group kernel", "kind 87 / 88 probe-skip contract"
+    if not lits and cand_pro == ref_pro and _user_alloc(text):
+        return "user allocation returns 0", "an allocation call in user code, no bump directive"
+    if not lits and (note_class := _checked_record_note(name, ref[1], cand[1], text, facts)):
+        return note_class, "the PT_NOTE is " + ("the Rust reference hash of this input" if note_class[0] == "c" else "the stored note of its row")
     if lits:
         return None, f"{lits} literal(s) AND a prologue change: in two classes"
     return None, f"image differs ({len(ref[1])} -> {len(cand[1])} B) and the candidate does not start with the runtime prologue"
+
+
+def _rust_ref_of(root: pathlib.Path):
+    """text -> (trace hash, mic@3 bytes) that the Rust reference generator (tests/_ref_mic3_dump.rs, the method of
+    derive_rust_ref_notes) gives for the same input now, or None when it gives none. Run only for a candidate class."""
+    from _mindfuzz_twin_emit import RustRef
+    reference = RustRef(root)
+
+    def of(text: str) -> tuple[bytes, bytes] | None:
+        with tempfile.TemporaryDirectory() as td:
+            note, mic3 = reference.seeded_note(text, pathlib.Path(td)), pathlib.Path(td, "ref", "rust_main.mic3")
+            return (note, mic3.read_bytes()) if note and mic3.is_file() else None
+    return of
+
+
+def _checked_record_note(name: str, ref: bytes, cand: bytes, text: str, facts: dict) -> str | None:
+    """Class `checked record note`, or `note gap by its row`, else None. (a) The PT_NOTE is at the same place, and the bytes outside
+    its 32-byte descriptor are equal. (b) The candidate descriptor is the trace hash that the Rust reference gives for this input
+    (measured now, never stored: that is the wedge). (c) The reference bytes hold the callee `__mind_alloc_checked`. A program with
+    a row (gap_rows) is in the second class only when its descriptor IS the row note and is NOT the reference hash."""
+    (off, size), rust_ref = _note_seg(cand), facts.get("rust_ref")
+    end = off + size
+    if (rust_ref is None or size < 32 or _note_seg(ref) != (off, size)
+            or ref[:end - 32] != cand[:end - 32] or ref[end:] != cand[end:]):
+        return None
+    rust, row = rust_ref(text), facts.get("gap_rows", {}).get(name)
+    if rust is None or b"__mind_alloc_checked" not in rust[1]:
+        return None
+    note = cand[end - 32:end]
+    if row is None:
+        return "checked record note" if note == rust[0] else None
+    return "note gap by its row" if note.hex() == row and note != rust[0] else None
+
+
+def _user_alloc(text: str) -> bool:
+    """The user text holds an allocation call outside a comment and no bump directive (flags bit 5)."""
+    from _selfhost_alloc_rows import user_alloc
+    return user_alloc(text.encode())
+
+
+def _ret0_stopped(name: str, ref_run: tuple, cand_run: tuple, facts: dict) -> bool:
+    """The reference stopped at the allocator (the ud2 stop, signal 4, or exit 70) and the candidate printed the same bytes
+    first. A program with a default-layout allocator row must end as that row states instead (row_exit)."""
+    return (ref_run[0] in (-4, 70) and cand_run[1].startswith(ref_run[1])
+            and name not in (facts.get("alloc_class") or {}))
 
 
 def _merged_partition(source: dict[str, str], pairs: list, facts: dict, jobs: int, min_images: int,
@@ -489,12 +514,13 @@ def _merged_partition(source: dict[str, str], pairs: list, facts: dict, jobs: in
             members[cls].append((name, why, ref, cand))
     diff = [("literal handle", *m) for m in members["literal handle"]] + [("alloc prologue", *m) for m in members["alloc prologue"]]
     diff += [("group kernel", *m) for m in members["group kernel"]]  # both images run; exit status equal, stdout may differ
+    diff += [("user allocation returns 0", *m) for m in members["user allocation returns 0"]]  # run equal, or its row
     with ThreadPoolExecutor(jobs) as pool:
         runs = list(pool.map(lambda m: (run(m[3][1]), run(m[4][1])), diff))
     equal = died = 0
     for (cls, name, _why, ref, cand), (ref_run, cand_run) in zip(diff, runs):
-        if cls == "literal handle" and elf_note(ref[1]) != elf_note(cand[1]):
-            bad.append(f"{name}: the PT_NOTE differs (the literal handle must not move the trace hash)")
+        if cls in ("literal handle", "user allocation returns 0") and elf_note(ref[1]) != elf_note(cand[1]):
+            bad.append(f"{name}: the PT_NOTE differs (the {cls} class must not move the trace hash)")
             verdict = "NOTE DIFFERS"
         elif ref_run is None or cand_run is None:
             bad.append(f"{name}: an image did not finish (ref {'timeout' if ref_run is None else ref_run[0]}, "
@@ -510,6 +536,12 @@ def _merged_partition(source: dict[str, str], pairs: list, facts: dict, jobs: in
         elif ref_run[0] < 0 and row_exit(name, cand[1], cand_run):
             died += 1
             verdict = f"reference died (signal {-ref_run[0]}), candidate exit = its row {facts['alloc'][name]}"
+        elif cls == "user allocation returns 0" and ref_run[0] == 70 and row_exit(name, cand[1], cand_run):
+            died += 1
+            verdict = f"reference stopped (exit 70), candidate exit = its row {facts['alloc'][name]}"
+        elif cls == "user allocation returns 0" and _ret0_stopped(name, ref_run, cand_run, facts):
+            died += 1
+            verdict = f"reference stopped at the allocator (rc {ref_run[0]}), the user call returned 0: candidate exit={cand_run[0]}"
         else:
             bad.append(f"{name}: ref run exit={ref_run[0]} stdout={len(ref_run[1])} B, cand run exit={cand_run[0]} stdout={len(cand_run[1])} B")
             verdict = "RUN DIFFERS"
@@ -534,6 +566,9 @@ def _merged_partition(source: dict[str, str], pairs: list, facts: dict, jobs: in
             print(f"  ADMIT {name}: {why}")
         for name, why, *_ in members["refused by its row"]:
             print(f"  ROWREF {name}: {why}")
+        for cls in ("checked record note", "note gap by its row"):
+            for name, why, _ref, cand in members[cls]:
+                print(f"  NOTE  [{cls}] {name}: {why}; note={elf_note(cand[1])[-32:].hex()[:16]}")
         for b in bad:
             print("  FAIL  " + b)
         bad_names = {b.split(": ", 1)[0] for b in bad}
@@ -654,4 +689,4 @@ def selfhost_modes_main(args, extra: list[tuple[str, str]]) -> int | None:
     return string_rows_main(args)
 
 
-from _selfhost_identity_selftest import _alloc_partition_selftest, _merged_selftest  # noqa: E402  (the plants import this module lazily)
+from _selfhost_identity_selftest import _alloc_partition_selftest, _merged_selftest, _partition_compare  # noqa: E402  (the plants import this module lazily)

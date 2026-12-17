@@ -40,32 +40,24 @@ use std::collections::{BTreeSet, HashSet};
 /// `string_push_byte` and no import line).
 pub(crate) const AMBIENT_STD: [&str; 3] = ["std.string", "std.vec", "std.map"];
 
-/// The runtime-support source every artifact links: the authority on which
-/// std names the compiled build can call without compiling their module.
-const MIND_RUNTIME_SUPPORT_C: &str = include_str!("../../runtime-support/mind_intrinsics.c");
+// The runtime-support source every artifact links, with each quoted include
+// spliced in: the authority on which std names the compiled build can call
+// without compiling their module. It is the build's own bundle. With
+// `mlir-build` this reads that module (a second `#[path]` mount would put the
+// text in the binary twice); without it the file is mounted here, because
+// `eval::mlir_build` is not compiled then.
+#[cfg(feature = "mlir-build")]
+use crate::eval::mlir_build::runtime_src;
+#[cfg(not(feature = "mlir-build"))]
+#[path = "../eval/mlir_build_runtime_src.rs"]
+mod runtime_src;
 
-/// The function names the runtime-support library exports (`MIND_EXPORT` /
-/// `MIND_EXPORT_WEAK` definitions in [`MIND_RUNTIME_SUPPORT_C`]).
+/// The function names the runtime-support library exports: each `MIND_EXPORT`
+/// / `MIND_EXPORT_WEAK` definition of the whole bundle, not of the main file
+/// alone (`string_push_byte` lives in an included part).
 pub(crate) fn runtime_support_exports() -> &'static HashSet<&'static str> {
     static EXPORTS: std::sync::OnceLock<HashSet<&'static str>> = std::sync::OnceLock::new();
-    EXPORTS.get_or_init(|| {
-        MIND_RUNTIME_SUPPORT_C
-            .lines()
-            .filter_map(|line| {
-                // `MIND_EXPORT int64_t name(...)` / `MIND_EXPORT_WEAK ... name(...)`.
-                // The `#  define MIND_EXPORT ...` macro lines start with `#`
-                // and never match.
-                let rest = line.trim_start().strip_prefix("MIND_EXPORT")?;
-                let rest = rest.strip_prefix("_WEAK").unwrap_or(rest);
-                let paren = rest.find('(')?;
-                rest[..paren]
-                    .trim()
-                    .rsplit(char::is_whitespace)
-                    .next()
-                    .filter(|name| !name.is_empty())
-            })
-            .collect()
-    })
+    EXPORTS.get_or_init(|| runtime_src::exported_names().collect())
 }
 
 /// What a native build of one program links from std.
@@ -177,6 +169,40 @@ mod tests {
         for name in ["vec_free", "vec_zeroed", "map_str_key_eq"] {
             assert!(!exports.contains(name), "{name} is not a shim export");
         }
+    }
+
+    /// The quoted includes of the runtime stub define exports of their own: the
+    /// whole-file reader (`mind_fs_read.h`) and the region calls
+    /// (`mind_growth.h`). A link set that read the stub text alone, as the
+    /// reader did before the bundle read, lacked all six, though every
+    /// artifact links them.
+    #[test]
+    fn runtime_support_exports_include_the_spliced_parts() {
+        let exports = runtime_support_exports();
+        for name in [
+            "__mind_open",
+            "is_dir_fd",
+            "read_to_string",
+            "__mind_region_enter",
+            "__mind_region_track",
+            "__mind_region_exit",
+        ] {
+            assert!(exports.contains(name), "{name} must be a bundle export");
+        }
+        assert!(StdLinkSet::of_program("", None).links("std.fs", "read_to_string"));
+    }
+
+    /// With the MLIR back end the runtime bundle this file reads is the
+    /// build's own module, not a second `#[path]` mount of the same file (the
+    /// bundle text would be in the binary twice, `clippy::duplicate_mod`).
+    #[cfg(feature = "mlir-build")]
+    #[test]
+    fn runtime_bundle_is_mounted_once() {
+        let read_here = std::any::type_name_of_val(&runtime_src::exported_names);
+        let built =
+            std::any::type_name_of_val(&crate::eval::mlir_build::runtime_src::exported_names);
+        assert!(built.contains("eval::mlir_build::runtime_src"), "{built}");
+        assert_eq!(read_here, built, "a second mount of the runtime bundle");
     }
 
     /// The set never links an ambient module, at any depth, and never a

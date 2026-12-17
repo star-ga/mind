@@ -47,7 +47,7 @@ and will not change in incompatible ways without a major-version bump:
   (`src/project/toolchain_pin.rs`): the compiler cannot produce the format that
   manifest claims compatibility with. Parsing stays supported.
 - `mic@2.1` adds a trailing canonical **MAP** epilogue (key/value metadata,
-  e.g. `evidence_chain.*` per RFC 0016, and Ed25519 `signature.*`) on top of
+  e.g. `evidence_chain.*` per RFC 0016, and the opt-in `signature.*` keys, scheme `pqc-hybrid-ml-dsa-87-slh-dsa-256s`; Ed25519 is retired) on top of
   `mic@2`/`MIC-B`. Back-compatible by omission: a `Graph` with an empty MAP
   serialises byte-identically to `mic@2`, so `MICB_VERSION` is unchanged. The
   MAP is a separable provenance section, not an IR-grammar change.
@@ -89,6 +89,30 @@ and will not change in incompatible ways without a major-version bump:
   the artifact. The parser refuses kind 0x00, an unknown kind, a record that is
   not directly after its base declaration, and a second record. The v0x04 draft
   writer refuses the record.
+
+- **mic@3 `OP_CONST_STR` (0x2D) and wire version `0x05`** — a String literal
+  (STRLIT-RODATA). Fields: `uleb dst`, `uleb string-table index` (the literal
+  bytes are an ordinary UTF-8 string-table entry, first-seen order, deduplicated).
+  The value is the address of a static, read-only, non-owning String header
+  `{addr, len, cap = 0}`; handle identity and the data address are not contract.
+  The version byte is content-derived: `0x05` iff the module holds at least one
+  `ConstStr` (at any depth), else the existing `0x02` / `0x03` rule. A `0x05`
+  stream uses the `0x03` layout plus opcode `0x2D`. `MIC3_VERSION` stays `0x03`;
+  `MIC3_MAX_READ_VERSION` is `0x05`. A module with no String literal keeps its
+  bytes and its `trace_hash`. A `0x02` / `0x03` artifact that carries the old
+  literal sequence (`Call __mind_alloc` plus byte stores) is read as the Calls it
+  holds and re-emitted unchanged; the parser never rewrites it to `ConstStr`.
+  Opcode `0x2D` in a `0x02` / `0x03` stream is a hard error. The v0x04 draft
+  writer refuses the instruction. A reader that does not know `0x05` refuses the
+  artifact.
+- **KL-INTERP-LITWRITE (known limit)** — the constant-fill preview interpreter
+  (`eval::ir_interp::eval_ir`) has no memory model. It does not run `Call` or
+  store instructions, so a store through a String literal is neither refused nor
+  applied there. Both real back ends fault on such a store (SIGSEGV: the literal
+  bytes and the header live in read-only memory; tests `lit_write_faults_mlir`,
+  `lit_header_write_faults_mlir`, `lit_write_faults_native`). The limit is pinned by
+  `kl_interp_litwrite_store_into_literal_is_not_modelled`; when the interpreter
+  gains a memory model it must refuse the store (`lit_write_refused_interp`).
 
 ## What is experimental
 

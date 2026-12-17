@@ -174,4 +174,22 @@ impl LoweringContext {
             ptr = next;
         }
     }
+
+    /// STRLIT-RODATA: a String literal is the address of a static, read-only,
+    /// non-owning `{addr, len, cap = 0}` header (see `emit_str_globals`). No
+    /// allocator call, no store. The handle is an ordinary i64 value; handle
+    /// identity (content dedup across literals) is an MLIR detail, not contract.
+    #[cfg(feature = "std-surface")]
+    pub(super) fn lower_const_str(&mut self, dst: ValueId, value: &str) {
+        let sym = super::super::str_globals::str_literal_symbol(value.as_bytes());
+        self.emit_line(&format!(
+            "    %strp{} = llvm.mlir.addressof @{sym} : !llvm.ptr",
+            dst.0
+        ));
+        self.emit_line(&format!(
+            "    %{0} = llvm.ptrtoint %strp{0} : !llvm.ptr to i64",
+            dst.0
+        ));
+        self.values.insert(dst, ValueKind::ScalarI64);
+    }
 }

@@ -41,6 +41,7 @@ import tempfile
 _HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 from _selfhost_so import resolve_so  # noqa: E402
+from _mindfuzz_strlit import big_stack, oracle_end  # noqa: E402
 
 _DEFAULT_MINDC = _HERE.parents[1] / "target" / "release" / "mindc"
 _Int64Ptr = ctypes.POINTER(ctypes.c_int64)
@@ -57,6 +58,8 @@ FAILCLOSE = [
     ("call", "pub fn f(a: i64) -> i64 { let x: i64 = g(a); x }"),
     ("const_index", "pub fn f(xs: i64) -> i64 { let x: i64 = xs[0]; x }"),
     ("index_expr", "pub fn f(xs: i64, a: i64) -> i64 { let x: i64 = xs[a] + 1; x }"),
+    # A String literal: only the nfn driver marks one (nb_strlit.mind), so flatten refuses it here.
+    ("str_lit", 'pub fn f(a: i64) -> i64 { let s: String = "ab"; a }'),
 ]
 # ORACLE_EXACT: a single-fn whose let_fn emission is byte-identical to the live
 # whole-module `mindc --emit-mic3` oracle — proves the guard did NOT over-refuse a
@@ -150,10 +153,8 @@ def oracle_mic3(mindc, src):
         outp = pathlib.Path(td) / "c.mic3"
         srcp.write_text(src)
         r = subprocess.run([str(mindc), "--emit-mic3", str(outp), str(srcp)],
-                           capture_output=True)
-        if r.returncode != 0 or not outp.exists():
-            return None
-        return outp.read_bytes()
+                           capture_output=True, preexec_fn=big_stack)
+        return outp.read_bytes() if oracle_end(r, outp) else None
 
 
 def main():

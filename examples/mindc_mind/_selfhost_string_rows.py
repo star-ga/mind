@@ -49,11 +49,11 @@ def _tsv_rows(path: pathlib.Path, columns: tuple[str, ...]) -> list[dict]:
     return out
 
 
-def _program_records(path: pathlib.Path) -> tuple[dict, dict, dict, dict]:
+def _program_records(base: pathlib.Path) -> tuple[dict, dict, dict, dict]:
     """({id: program bytes}, {id: carrier module text}, {id: program bytes of `<id>@beyond`}, {record: parts of a recipe
-    with a ceiling count}) of programs.txt; a record is `=== <id> | <form>`."""
+    with a ceiling count}) of the files programs*.txt of `base`, in name order; a record is `=== <id> | <form>`."""
     records: list[tuple[str, str, list[str]]] = []
-    for line in path.read_bytes().decode("utf-8").split("\n")[:-1]:
+    for line in "".join(f.read_bytes().decode("utf-8") for f in sorted(base.glob("programs*.txt"))).split("\n")[:-1]:
         if line.startswith("=== "):
             name, _, form = line[4:].partition(" | ")
             records.append((name, form, []))
@@ -124,7 +124,7 @@ def load_string_rows(root: pathlib.Path = _REPO, rows_dir: str = STRING_ROWS_DIR
             raise ValueError(f"keys.tsv: bad or duplicate row {r['key']}")
         keys[r["key"]] = r["id"]
     rows = _tsv_rows(base / "rows.tsv", ROW_COLUMNS)
-    programs, carriers, beyond, recipes = _program_records(base / "programs.txt")
+    programs, carriers, beyond, recipes = _program_records(base)
     seen = set()
     for r in rows:
         i = r["id"]

@@ -1,0 +1,7 @@
+import std.string;
+
+fn main() -> i64 {
+    let s: String = "label";
+    print("<", s, ">", 7);
+    return 0;
+}

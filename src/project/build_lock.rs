@@ -18,12 +18,14 @@ pub(crate) struct ProjectBuildLock {
 impl ProjectBuildLock {
     pub(crate) fn acquire(root: &Path) -> io::Result<Self> {
         fs::create_dir_all(root)?;
+        let path = root.join(".mind-build.lock");
+        crate::build::atomic_publish::clear_link(&path)?;
         let file = OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
-            .open(root.join(".mind-build.lock"))?;
+            .open(path)?;
         // Qualified trait call preserves the declared Rust 1.85 MSRV.
         fs2::FileExt::lock_exclusive(&file)?;
         Ok(Self {
@@ -138,6 +140,20 @@ fn lock_searched_project(
     }
 }
 
+/// A manifest that is a link stays a link: the edit and its restore publish at the
+/// canonical path, in a folder that passes the trust rule of the build folders.
+fn edit_path(path: &Path) -> io::Result<PathBuf> {
+    let real = path.canonicalize().or_else(|_| std::path::absolute(path))?;
+    #[cfg(unix)]
+    if let Some(dir) = real.parent().filter(|d| !super::identity::trust_dir_is(d)) {
+        if let Some(why) = super::identity::distrust(&fs::symlink_metadata(dir)?) {
+            let note = format!("refusing manifest folder {}: it {why}", dir.display());
+            return Err(io::Error::other(note));
+        }
+    }
+    Ok(real)
+}
+
 /// Restores an exact manifest snapshot on every normal or unwinding exit.
 ///
 /// Callers still invoke [`restore`](Self::restore) explicitly so an I/O failure
@@ -156,12 +172,17 @@ impl ManifestEdit {
         original: Option<Vec<u8>>,
         replacement: &[u8],
     ) -> io::Result<Self> {
+        if original.is_none() {
+            crate::build::atomic_publish::clear_link(path)?;
+        }
+        let path = edit_path(path)?;
         let mut edit = Self {
-            path: path.to_path_buf(),
+            path: path.clone(),
             original,
             restore_on_drop: true,
         };
-        if let Err(write_error) = fs::write(path, replacement) {
+        let published = crate::build::atomic_publish::publish_bytes(&path, replacement, None);
+        if let Err(write_error) = published.map_err(io::Error::other) {
             let restore_error = edit.restore_inner().err();
             if restore_error.is_none() {
                 edit.restore_on_drop = false;
@@ -188,7 +209,8 @@ impl ManifestEdit {
 
     fn restore_inner(&self) -> io::Result<()> {
         match &self.original {
-            Some(bytes) => fs::write(&self.path, bytes),
+            Some(bytes) => crate::build::atomic_publish::publish_bytes(&self.path, bytes, None)
+                .map_err(io::Error::other),
             None => match fs::remove_file(&self.path) {
                 Ok(()) => Ok(()),
                 Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -207,154 +229,7 @@ impl Drop for ManifestEdit {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{ManifestEdit, ProjectBuildLock};
-    use std::fs;
-    use std::io;
-    use std::path::Path;
-    use std::sync::mpsc;
-    use std::thread;
-    use std::time::Duration;
-
-    #[test]
-    fn same_project_waits_for_the_existing_transaction() {
-        let root = tempfile::tempdir().unwrap();
-        let first = ProjectBuildLock::acquire(root.path()).unwrap();
-        let path = root.path().to_path_buf();
-        let (tx, rx) = mpsc::channel();
-        let waiter = thread::spawn(move || {
-            let lock = ProjectBuildLock::acquire(&path).unwrap();
-            tx.send(()).unwrap();
-            drop(lock);
-        });
-
-        assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
-        drop(first);
-        rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        waiter.join().unwrap();
-    }
-
-    #[test]
-    fn different_projects_do_not_share_a_lock() {
-        let first_root = tempfile::tempdir().unwrap();
-        let second_root = tempfile::tempdir().unwrap();
-        let first = ProjectBuildLock::acquire(first_root.path()).unwrap();
-
-        let second = ProjectBuildLock::acquire(second_root.path()).unwrap();
-
-        drop(second);
-        drop(first);
-    }
-
-    #[test]
-    fn an_error_releases_the_transaction() {
-        fn fail_while_locked(root: &Path) -> io::Result<()> {
-            let _lock = ProjectBuildLock::acquire(root)?;
-            Err(io::Error::other("injected build failure"))
-        }
-
-        let root = tempfile::tempdir().unwrap();
-        assert!(fail_while_locked(root.path()).is_err());
-        let replacement = ProjectBuildLock::acquire(root.path()).unwrap();
-        drop(replacement);
-    }
-
-    #[test]
-    fn target_cleanup_cannot_replace_the_held_lock_inode() {
-        let root = tempfile::tempdir().unwrap();
-        fs::create_dir(root.path().join("target")).unwrap();
-        let first = ProjectBuildLock::acquire(root.path()).unwrap();
-        fs::remove_dir_all(root.path().join("target")).unwrap();
-        let path = root.path().to_path_buf();
-        let (tx, rx) = mpsc::channel();
-        let waiter = thread::spawn(move || {
-            let lock = ProjectBuildLock::acquire(&path).unwrap();
-            tx.send(()).unwrap();
-            drop(lock);
-        });
-
-        assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
-        drop(first);
-        rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        waiter.join().unwrap();
-    }
-
-    #[test]
-    fn manifest_edit_restores_exact_bytes_during_unwind() {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("Mind.toml");
-        let original = b"[build]\r\nentry='src/main.mind'\r\n";
-        fs::write(&path, original).unwrap();
-        let _lock = ProjectBuildLock::acquire(root.path()).unwrap();
-
-        let result = std::panic::catch_unwind(|| {
-            let _edit = ManifestEdit::replace(
-                &path,
-                Some(original.to_vec()),
-                b"[build]\nentry = \"tests/probe.mind\"\n",
-            )
-            .unwrap();
-            panic!("injected compiler panic");
-        });
-
-        assert!(result.is_err());
-        assert_eq!(fs::read(path).unwrap(), original);
-    }
-
-    /// The search of `lock_cwd_project` sees a temporary manifest below a real
-    /// project: a live standalone build's (its lock held, then the file
-    /// removed and the lock released) or a killed build's leftover. Either way
-    /// the root it locked is no project, so the search runs again and locks
-    /// the real project. Read as a project, the live build's root has no
-    /// manifest any more (`manifest error: Failed to read <dir>/Mind.toml`).
-    #[test]
-    fn a_temporary_manifest_seen_by_the_search_is_no_project() {
-        for live in [true, false] {
-            let dir = tempfile::tempdir().unwrap();
-            let above = dir.path().to_path_buf();
-            fs::write(
-                above.join("Mind.toml"),
-                "[package]\nname = \"real\"\nversion = \"0.1.0\"\n",
-            )
-            .unwrap();
-            let sub = above.join("sub");
-            fs::create_dir(&sub).unwrap();
-            let held = live.then(|| ProjectBuildLock::acquire(&sub).unwrap());
-            let manifest = sub.join("Mind.toml");
-            fs::write(&manifest, super::temporary_manifest("alpha", "alpha.mind")).unwrap();
-            let (seen_tx, seen_rx) = mpsc::channel();
-            let (tx, rx) = mpsc::channel();
-            let (probe, below, real) = (manifest.clone(), sub.clone(), above.clone());
-            let search = thread::spawn(move || {
-                let found = super::lock_searched_project(|| {
-                    let root = if probe.exists() { &below } else { &real };
-                    let _ = seen_tx.send(root.clone());
-                    Ok(root.clone())
-                });
-                let found = found.map(|lock| lock.root().to_path_buf());
-                tx.send(found.map_err(|e| e.to_string())).unwrap();
-            });
-            let seen = seen_rx.recv_timeout(Duration::from_secs(10)).unwrap();
-            assert_eq!(
-                seen, sub,
-                "live {live}: the search did not see the manifest"
-            );
-            if let Some(held) = held {
-                let early = rx.recv_timeout(Duration::from_millis(300)).ok();
-                assert_eq!(early, None, "the search did not wait on the live build");
-                fs::remove_file(&manifest).unwrap();
-                drop(held);
-            }
-            let found = rx.recv_timeout(Duration::from_secs(10)).unwrap();
-            search.join().unwrap();
-            assert_eq!(found, Ok(above), "live {live}");
-            assert!(
-                !manifest.exists(),
-                "live {live}: the manifest is still there"
-            );
-        }
-    }
-}
+mod tests;
 
 /// The route of a build is selected before that build takes its lock, so the
 /// search for the governing manifest follows the rule on its own.

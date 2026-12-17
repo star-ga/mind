@@ -1,0 +1,397 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// STRLIT-RODATA, the mic@3 twin: a String literal is ONE `const.str`
+// (opcode 0x2D, dst, string-table index of the decoded bytes) under wire
+// version 0x05 (src/ir/compact/v3: the 0x03 layout plus 0x2D, so an empty
+// value_types table follows every FnDef body and the module registries).
+// A part: it calls intrinsics, std and other parts only, never a main.mind fn.
+// The twin keeps no types, and Rust lowers a String by its type (`==`, `!=`,
+// `match` call __mind_string_eq; `print` writes the bytes). So a literal or a
+// String-typed name (a String param or let, or a let bound to a literal or such a
+// name) is admitted only where the bytes need no type: a let initializer, an
+// argument of a module fn, string_len or print_bytes, a return value, the fn-body
+// tail, a direct print(".."). The allow list of the module is nb_strlit_cover.mind
+// (R-ALLOW); a call is classed by its callee (nb_strlit_gate.mind, R-CALLEE). Each
+// other form refuses the module (empty buf), never a 0x02 module with a wrong byte.
+
+import std.vec;
+import nb_emit_core;
+import nb_ast;
+import nb_strtab_index;
+import nb_strlit_gate;
+import nb_strlit_cover;
+import nb_strlit_pre;
+
+// R-PAD: the lexer tokens, 16 padding tokens of kind eof and the closing > tokens (main.mind calls it for each module, see nb_strlit_pre.mind).
+pub fn sl_pad(toks: Vec, len: i64, eof: i64) -> Vec {
+    slp_pad(toks, len, eof, 16, 17)
+}
+
+// Descriptor kind of the literal leaf: record[1..3) = the content span.
+pub fn sl_desc_kind() -> i64 {
+    12
+}
+
+// Scan verdicts: 0 no literal, 1 a literal (wire 0x05), 2 refuse the module.
+pub fn sl_join(a: i64, b: i64) -> i64 {
+    if a == 2 {
+        return 2;
+    }
+    if b == 2 {
+        return 2;
+    }
+    if a + b > 0 {
+        return 1;
+    }
+    0
+}
+
+// 1 when the token stream (kind, lo, hi per token) holds a token of kind `kind`
+// (main.mind passes tk_str()). A module with none keeps the old path.
+pub fn sl_tokens_have_str(toks: Vec, kind: i64) -> i64 {
+    let n: i64 = vec_len(toks) / 3;
+    let mut hit: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        if vec_get(toks, i * 3) == kind {
+            hit = 1;
+        }
+        i = i + 1;
+    }
+    hit
+}
+
+// 1 when selftest_emit_mlir must refuse: a String-literal token (row TWIN-MLIR-STRLIT,
+// the twin has no MLIR literal arm), an `assert` token (the trap) or a malformed literal.
+pub fn sl_mlir_refuse(toks: Vec, src: i64, tkstr: i64, tkid: i64) -> i64 {
+    if sl_tokens_have_str(toks, tkstr) == 1 {
+        return 1;
+    }
+    if slg_assert_word(toks, src, tkid) == 2 {
+        return 1;
+    }
+    if slg_bad_quote(toks, src, tkstr) == 2 {
+        return 1;
+    }
+    0
+}
+
+// 1 for a call, field, index or cast whose result may be a String that the
+// twin cannot see (a call of string_len or of a module fn that returns i64 is not).
+pub fn sl_opaque(src: i64, names: i64, node: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_call() {
+        return slg_call_opaque(src, names, node);
+    }
+    if k == ast_field() {
+        return 1;
+    }
+    if k == ast_index() {
+        return 1;
+    }
+    if k == ast_cast() {
+        return 1;
+    }
+    0
+}
+
+// A leaf with no String value gives 0; any other kind refuses (fail closed), break and continue too (R-BREAK).
+pub fn sl_leaf(k: i64) -> i64 {
+    if k == ast_int_lit() {
+        return 0;
+    }
+    if k == ast_float_lit() {
+        return 0;
+    }
+    2
+}
+
+// String-typed names of one fn: [0] = count, then (lo, hi) pairs.
+pub fn sl_names_cap() -> i64 {
+    slg_names_cap()
+}
+pub fn sl_name_has(src: i64, names: i64, node: i64) -> i64 {
+    let n: i64 = __mind_load_i64(names);
+    let mut hit: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let lo: i64 = __mind_load_i64(names + 8 + i * 16);
+        let hi: i64 = __mind_load_i64(names + 16 + i * 16);
+        if span_bytes_equal2(src, ast_span_lo(node), ast_span_hi(node), src, lo, hi) == 1 {
+            hit = 1;
+        }
+        i = i + 1;
+    }
+    hit
+}
+pub fn sl_name_add(names: i64, name: i64) -> i64 {
+    let n: i64 = __mind_load_i64(names);
+    if n >= sl_names_cap() {
+        return 2;
+    }
+    __mind_store_i64(names + 8 + n * 16, ast_span_lo(name));
+    __mind_store_i64(names + 16 + n * 16, ast_span_hi(name));
+    __mind_store_i64(names, n + 1);
+    0
+}
+
+// An admitted literal: marked (+56) for the flatten arm; an escape refuses.
+pub fn sl_admit(src: i64, names: i64, node: i64) -> i64 {
+    if slg_has_escape(src, ast_span_lo(node) + 1, ast_span_hi(node) - 1) == 1 {
+        return 2;
+    }
+    if slg_lit_add(names, ast_span_lo(node) + 1, ast_span_hi(node) - 1) == 2 {
+        return 2;
+    }
+    __mind_store_i64(node + 56, 1);
+    1
+}
+
+// A value node in a position that admits a String value (allow = 1) or not.
+pub fn sl_value(src: i64, names: i64, node: i64, allow: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(node);
+    if k == ast_str_lit() {
+        if allow == 0 {
+            return 2;
+        }
+        return sl_admit(src, names, node);
+    }
+    if k == ast_ident() {
+        if allow == 1 {
+            return 0;
+        }
+        return sl_name_has(src, names, node) * 2;
+    }
+    if allow == 0 {
+        if sl_opaque(src, names, node) == 1 {
+            return 2;
+        }
+    }
+    sl_expr(src, names, node)
+}
+
+// The children of a node whose own result is never a String here. A kind
+// this walk does not know refuses the module (sl_leaf).
+pub fn sl_expr(src: i64, names: i64, node: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_call() {
+        return sl_call(src, names, node, 0);
+    }
+    if k == ast_binop() {
+        return sl_join(sl_value(src, names, ast_child0(node), 0), sl_value(src, names, ast_child1(node), 0));
+    }
+    if k == ast_paren() {
+        return sl_value(src, names, ast_child0(node), 0);
+    }
+    if k == ast_index() {
+        return sl_join(sl_value(src, names, ast_child0(node), 0), sl_value(src, names, ast_child1(node), 0));
+    }
+    if k == ast_cast() {
+        return sl_value(src, names, ast_child0(node), 0);
+    }
+    if k == ast_field() {
+        return sl_value(src, names, ast_child0(node), 0);
+    }
+    if slc_unary(node) > 0 {
+        return sl_join(sl_value(src, names, ast_child0(node), 0), slc_unary(node) - 1);
+    }
+    if k == ast_return() {
+        return sl_value(src, names, ast_child0(node), 1);
+    }
+    if k == ast_if() {
+        let c: i64 = sl_value(src, names, ast_child0(node), 0);
+        return sl_join(c, sl_join(sl_block(src, names, ast_child1(node), 0), sl_else(src, names, ast_child2(node))));
+    }
+    if k == ast_while() {
+        return sl_join(sl_value(src, names, ast_child0(node), 0), sl_block(src, names, ast_child1(node), 0));
+    }
+    if k == ast_let() {
+        return sl_let(src, names, node);
+    }
+    if k == ast_assign() {
+        return sl_value(src, names, ast_child2(node), 0);
+    }
+    sl_leaf(k)
+}
+
+pub fn sl_else(src: i64, names: i64, node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    if ast_kind(node) == ast_block() {
+        return sl_block(src, names, node, 0);
+    }
+    sl_value(src, names, node, 0)
+}
+
+// 1 when `let NAME: TY = INIT` makes NAME String-typed: TY spells String,
+// INIT is a literal or a String-typed name, or TY is absent and INIT opaque.
+pub fn sl_binds(src: i64, names: i64, ty: i64, init: i64) -> i64 {
+    if slg_ty_is_string(src, ty) == 1 {
+        return 1;
+    }
+    let k: i64 = ast_kind(init);
+    if k == ast_str_lit() {
+        return 1;
+    }
+    if k == ast_ident() {
+        return sl_name_has(src, names, init);
+    }
+    if ty == 0 {
+        return sl_opaque(src, names, init);
+    }
+    0
+}
+
+// `let NAME = INIT`.
+pub fn sl_let(src: i64, names: i64, node: i64) -> i64 {
+    let init: i64 = ast_child2(node);
+    let r: i64 = sl_join(slc_let_ty(src, ast_child1(node)), sl_value(src, names, init, 1));
+    if r == 2 {
+        return 2;
+    }
+    if sl_binds(src, names, ast_child1(node), init) == 1 {
+        return sl_join(r, sl_name_add(names, ast_child0(node)));
+    }
+    r
+}
+
+// A call argument admits a String unless the callee is the print; a direct
+// print("..") statement (`direct` = 1, one literal) is the desugar.
+pub fn sl_arg_allow(cls: i64, direct: i64, n: i64, a: i64) -> i64 {
+    if cls != 1 {
+        return 1;
+    }
+    if direct == 0 {
+        return 0;
+    }
+    if n != 1 {
+        return 0;
+    }
+    if ast_kind(a) == ast_str_lit() {
+        return 1;
+    }
+    0
+}
+
+pub fn sl_call(src: i64, names: i64, node: i64, direct: i64) -> i64 {
+    let cls: i64 = slg_callee_class(src, names, ast_child0(node));
+    if slc_call_ban(cls, direct) == 2 {
+        return 2;
+    }
+    let args: i64 = ast_child1(node);
+    let n: i64 = ast_aux(node);
+    let mut r: i64 = sl_value(src, names, ast_child0(node), 0);
+    let mut i: i64 = 0;
+    while i < n {
+        let a: i64 = __mind_load_i64(args + i * 8);
+        r = sl_join(r, sl_value(src, names, a, sl_arg_allow(cls, direct, n, a)));
+        i = i + 1;
+    }
+    r
+}
+
+// One statement; `top` = 1 in the fn body (direct print, tail value).
+pub fn sl_stmt(src: i64, names: i64, st: i64, top: i64, tail: i64) -> i64 {
+    if ast_kind(st) == ast_call() {
+        return sl_call(src, names, st, top);
+    }
+    sl_join(slc_nest(st, top), sl_value(src, names, st, top * tail))
+}
+
+pub fn sl_block(src: i64, names: i64, blk: i64, top: i64) -> i64 {
+    if blk == 0 {
+        return 0;
+    }
+    if ast_kind(blk) != ast_block() {
+        return 0;
+    }
+    let stmts: i64 = ast_child0(blk);
+    let n: i64 = ast_aux(blk);
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        r = sl_join(r, sl_stmt(src, names, __mind_load_i64(stmts + i * 8), top, sl_last(i, n)));
+        i = i + 1;
+    }
+    r
+}
+
+pub fn sl_last(i: i64, n: i64) -> i64 {
+    if i == n - 1 {
+        return 1;
+    }
+    0
+}
+
+// A String-typed param joins the name table (0, or 2 when the table is full).
+pub fn sl_param_add(src: i64, names: i64, p: i64) -> i64 {
+    if slc_param_ty(src, p) == 2 {
+        return 2;
+    }
+    if slg_ty_is_string(src, ast_child1(p)) == 1 {
+        return sl_name_add(names, ast_child0(p));
+    }
+    0
+}
+
+// One fn item: a fresh name table with its String params, then the body.
+pub fn sl_scan_item(src: i64, names: i64, item: i64) -> i64 {
+    if ast_kind(item) != ast_fn_def() {
+        return 0;
+    }
+    __mind_store_i64(names, 0);
+    let params: i64 = ast_child1(item);
+    let n: i64 = ast_aux(item) / 2;
+    let mut r: i64 = slp_param_dup(src, params, n);
+    let mut i: i64 = 0;
+    while i < n {
+        r = sl_join(r, sl_param_add(src, names, __mind_load_i64(params + i * 8)));
+        i = i + 1;
+    }
+    sl_join(r, sl_join(slc_tail_lit(ast_child2(item)), sl_block(src, names, ast_child2(item), 1)))
+}
+
+// Verdict over every fn body (0 none, 1 literal, 2 refuse).
+pub fn sl_scan_items(src: i64, names: i64, items_addr: i64, items_len: i64) -> i64 {
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < items_len {
+        r = sl_join(r, sl_scan_item(src, names, __mind_load_i64(items_addr + i * 8)));
+        i = i + 1;
+    }
+    r
+}
+
+// The module scan: a record (verdict, buffer). 0 no String-literal token, 1 a literal
+// (wire 0x05), 2 refuse (also any `assert` token). The buffer holds the admitted spans.
+pub fn sl_module_scan(toks: Vec, src: i64, items_addr: i64, items_len: i64, tkstr: i64, tkid: i64) -> i64 {
+    let rec: i64 = __mind_alloc(16);
+    __mind_store_i64(rec, slg_assert_word(toks, src, tkid));
+    __mind_store_i64(rec + 8, 0);
+    if sl_join(__mind_load_i64(rec), sl_tokens_have_str(toks, tkstr)) != 1 {
+        return rec;
+    }
+    let buf: i64 = __mind_alloc(slg_buf_bytes());
+    __mind_store_i64(buf, 0);
+    __mind_store_i64(slg_fns_base(buf), 0);
+    __mind_store_i64(slg_lits_base(buf), 0);
+    __mind_store_i64(rec + 8, buf);
+    let g: i64 = slc_gate(toks, src, buf, items_addr, items_len, tkid);
+    if g == 2 {
+        __mind_store_i64(rec, 2);
+        return rec;
+    }
+    __mind_store_i64(rec, sl_scan_items(src, buf, items_addr, items_len));
+    rec
+}
+
+// 1 when an admitted literal is not interned in the string table (no 0x2D index -1).
+pub fn sl_lits_missing(rec: i64, strbuf: i64, offs: i64, n: i64, src: i64) -> i64 {
+    slg_lits_missing(__mind_load_i64(rec + 8), strbuf, offs, n, src)
+}

@@ -1,11 +1,13 @@
-// Allocation without free past the address-space limit: the native image must
-// stop with the deterministic out-of-memory exit (70, "error: native arena
-// exhausted" on stderr), never a segfault. Native-only contract (the C runtime
-// returns 0 from malloc instead).
+// Allocation without free past the address-space limit. As written the user call stops the program
+// (exit 70, the exhaustion line). With the ret0 line (case line_oom_exit) it returns 0 (as malloc of the C
+// runtime does) and the program takes its own branch (exit 44), at the same block on every run, never a segfault.
 fn main() -> i64 {
     let mut i: i64 = 0;
     while i < 100 {
         let p: i64 = __mind_alloc(67108864);
+        if p == 0 {
+            return 44;
+        }
         __mind_store_i64(p, i);
         i = i + 1;
     }

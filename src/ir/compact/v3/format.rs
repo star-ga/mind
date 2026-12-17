@@ -36,6 +36,11 @@ pub const MIC3_MAGIC: [u8; 4] = *b"MIC3";
 ///   parser therefore normalizes an all-empty `0x03` stream back to `0x02` on
 ///   re-emit (WIRE_NON_CANONICAL_VERSION_NORMALIZES).
 ///
+/// * `0x05` — STRLIT-RODATA. Adds opcode `0x2D` (`ConstStr`) and uses the `0x03`
+///   layout otherwise. Content-derived: written iff the module holds a `ConstStr`.
+///   A module with no String literal keeps its `0x02`/`0x03` bytes and `trace_hash`.
+///   `0x04` stays the v04 draft. See [`MIC3_VERSION_CONST_STR`].
+///
 /// The parser ([`super::parse_mic3`]) accepts `0x01`, `0x02`, and `0x03` in a
 /// `std-surface` build: a `0x01` artifact is read with empty `exit_ids` /
 /// `merges` (the historical behaviour); a `0x02` artifact reads those but no
@@ -56,6 +61,28 @@ pub const MIC3_VERSION_V04: u8 = 0x04;
 /// byte-for-byte unchanged from before Step D. See [`MIC3_VERSION`] for the
 /// version-derivation contract.
 pub const MIC3_VERSION_BASE: u8 = 0x02;
+
+/// STRLIT-RODATA wire version. Content-derived: the emitter writes it iff the
+/// module holds at least one `ConstStr` (opcode `OP_CONST_STR`), at any depth.
+/// Its layout is the `0x03` layout (the `value_types` tables are always written)
+/// plus opcode `0x2D`. `MIC3_VERSION` is NOT raised: it stays `0x03` with its
+/// meaning, so the `>= MIC3_VERSION` layout checks read `0x05` as "0x03 or later".
+/// Why a new version byte: the old literal was a `Call __mind_alloc` + stores
+/// sequence (an allocation); the same literal now is a borrow. A reader can
+/// refuse before decoding, and evidence says which meaning applies.
+pub const MIC3_VERSION_CONST_STR: u8 = 0x05;
+
+/// Highest MIC@3 format version this build can *read* (the emitter still writes
+/// only `0x02`, `0x03` or [`MIC3_VERSION_CONST_STR`] per content). `0x04` is
+/// dispatched first, to the v04 draft decoder.
+pub const MIC3_MAX_READ_VERSION: u8 = MIC3_VERSION_CONST_STR;
+
+/// Opcode of the String literal (`ConstStr`): `0x2D | uleb dst | uleb string-table
+/// index`. Appended after `OP_EXTERN_BIND` (0x2C); `0x01..0x2C` stay frozen. The
+/// opcode is valid ONLY in a `0x05` stream; in a `0x02`/`0x03` stream it is a
+/// hard parse error.
+#[cfg_attr(not(feature = "std-surface"), allow(dead_code))]
+pub(super) const OP_CONST_STR: u8 = 0x2D;
 
 /// Lowest MIC@3 format version this build can *read*. The parser is
 /// backward-compatible down to this version; the emitter writes
@@ -142,6 +169,29 @@ pub(super) fn bind_last_decl(
         _ => Err(refuse(format!(
             "extern binding record for `{name}` is not directly after its base declaration"
         ))),
+    }
+}
+
+/// STRLIT-RODATA: does any instruction (at any depth) hold a String literal?
+/// The emitter derives wire version 0x05 from this (content-derived, like 0x03),
+/// so a module with no String literal keeps its bytes. Lives here, not in
+/// `ir/mod.rs`, to keep that file from growing.
+impl crate::ir::IRModule {
+    pub(crate) fn has_const_str(&self) -> bool {
+        #[cfg(feature = "std-surface")]
+        {
+            fn any(instrs: &[crate::ir::Instr]) -> bool {
+                instrs.iter().any(|i| {
+                    matches!(i, crate::ir::Instr::ConstStr { .. })
+                        || crate::ir::instr_bodies(i).iter().any(|b| any(b))
+                })
+            }
+            any(&self.instrs)
+        }
+        #[cfg(not(feature = "std-surface"))]
+        {
+            false
+        }
     }
 }
 

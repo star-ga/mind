@@ -103,6 +103,19 @@ anchors=""
 for a in "$IDENTITY_ANCHOR" "$IDENTITY_ANCHOR_DELIVERY"; do
   git cat-file -e "${a}^{commit}" 2>/dev/null && anchors="$anchors $a"
 done
+# Exact-SHA identity exemptions: ONE commit each, never its ancestors. A row is
+# "<40-hex sha>|<reason>". It lifts the AUTHOR identity check of that one commit
+# and drops exactly ONE message line, byte-equal to HOUSE_TRAILER_LINE, the trailer
+# that names the house identity itself (a squash merge adds it). The committer check, the attribution patterns, every
+# other co-author trailer and the "Generated with" rule all still apply to it.
+# A row is a public-history fact, not a standing permission: under --identity (the
+# whole-window audit) a row whose commit is not in the range fails the gate, so
+# a row cannot outlive the commit it excuses (a history rewrite removes it).
+IDENTITY_EXACT=(
+  "6192fa31edf478d0b14f6135db9df00f1a4ada25|squash merge of 2026-11-23, public"
+)
+HOUSE_TRAILER_LINE="Co-authored-by: STARGA Inc <noreply@star.ga>"
+exact_seen=""
 COMMITTER_REGEX="${EXPECTED_COMMITTER_IDENTITY_REGEX:-$EXPECTED_AUTHOR_IDENTITY_REGEX}"
 
 while read -r sha; do
@@ -113,6 +126,20 @@ while read -r sha; do
   # committer identities are appended as synthetic lines so a credit hidden in a
   # NAME rather than in the message text is caught by the same rules.
   text=$(git log -1 --format='%B%nAuthor: %an <%ae>%nCommitter: %cn <%ce>' "$sha")
+  exact_reason=""
+  for row in "${IDENTITY_EXACT[@]}"; do
+    if [ "${row%%|*}" = "$sha" ]; then
+      exact_reason="${row#*|}"
+      exact_seen="$exact_seen $sha"
+      # ONE line, the first byte-equal match: a second copy still hits rule 2.
+      text=$(printf '%s\n' "$text" |
+             HL="$HOUSE_TRAILER_LINE" awk '$0 == ENVIRON["HL"] && !d { d = 1; next } { print }') || {
+        echo "::error::could not filter the message of $sha - failing closed."
+        exit 1
+      }
+      echo "identity exemption (exact sha; author check and the one house co-author line): $sha - $exact_reason"
+    fi
+  done
   hits=$(printf '%s\n' "$text" |
          grep -inE -e "$PATTERN" -e "$PATTERN_CREDIT" \
                    -e "$PATTERN_COAUTHOR" -e "$PATTERN_GENERATED")
@@ -131,7 +158,7 @@ while read -r sha; do
   if [ "$check_id" -eq 1 ]; then
     author_ident=$(git log -1 --format='%an <%ae>' "$sha")
     committer_ident=$(git log -1 --format='%cn <%ce>' "$sha")
-    if ! grep -qE "$EXPECTED_AUTHOR_IDENTITY_REGEX" <<<"$author_ident"; then
+    if [ -z "$exact_reason" ] && ! grep -qE "$EXPECTED_AUTHOR_IDENTITY_REGEX" <<<"$author_ident"; then
       id_err="author '${author_ident}' does not match ${EXPECTED_AUTHOR_IDENTITY_REGEX}"
     elif ! grep -qE "$COMMITTER_REGEX" <<<"$committer_ident"; then
       id_err="committer '${committer_ident}' does not match ${COMMITTER_REGEX}"
@@ -153,6 +180,19 @@ if [ "$scanned" != "$count" ]; then
   echo "::error::enumerated $scanned commits but the range holds $count - the gate"
   echo "         did not see the whole range; failing closed."
   exit 1
+fi
+
+if [ "$FORCE_IDENTITY" -eq 1 ]; then
+  for row in "${IDENTITY_EXACT[@]}"; do
+    case " $exact_seen " in
+      *" ${row%%|*} "*) ;;
+      *)
+        offenders=$((offenders + 1))
+        echo "::error::stale identity row ${row%%|*} (${row#*|}) is not in '$RANGE';"
+        echo "         remove it from IDENTITY_EXACT (the commit is gone or the range is wrong)."
+        ;;
+    esac
+  done
 fi
 
 echo "commit-message gate: scanned $count commits in '$RANGE', $offenders offending"

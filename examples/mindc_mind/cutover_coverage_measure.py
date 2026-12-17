@@ -5,7 +5,7 @@ CUTOVER COVERAGE MEASUREMENT (analysis only — does NOT edit main.mind).
 For each of main.mind's top-level fns, feed a self-contained module (imports +
 struct defs + the single fn) to BOTH:
   (1) the pure-MIND N-fn driver `selftest_mic3_module_nfn` (via ctypes on the .so), and
-  (2) `target/release/mindc --emit-mic3`,
+  (2) the release `mindc --emit-mic3` ($MINDC_BIN, then $MINDC, else target/release/mindc),
 then byte-diff. Reports X/N byte-exact = coverage%.
 
 Because a fn that REFERENCES other fns/types fails-closed in the nfn driver
@@ -20,8 +20,9 @@ mindc built.
 import ctypes, os, pathlib, re, subprocess, sys, tempfile, collections
 
 HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from _selfhost_so import resolve_mindc  # noqa: E402
 SO = HERE / "libmindc_mind.so"
-MINDC = HERE.parents[1] / "target" / "release" / "mindc"
 MAIN = HERE / "main.mind"
 Int64Ptr = ctypes.POINTER(ctypes.c_int64)
 
@@ -145,11 +146,11 @@ def nfn_emit(fn, src):
     return data[1:]
 
 def oracle(src):
-    if not MINDC.exists(): return None, ""
+    mindc = resolve_mindc()  # a missing compiler exits FAIL, never counted as oracle refusals
     with tempfile.TemporaryDirectory() as td:
         sp = pathlib.Path(td) / "c.mind"; op = pathlib.Path(td) / "c.mic3"
         sp.write_text(src)
-        r = subprocess.run([str(MINDC), "--emit-mic3", str(op), str(sp)],
+        r = subprocess.run([mindc, "--emit-mic3", str(op), str(sp)],
                            capture_output=True, text=True)
         err = r.stderr + r.stdout
         if not op.exists(): return None, err

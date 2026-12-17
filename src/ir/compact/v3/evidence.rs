@@ -83,6 +83,7 @@ use crate::ir::compact::v3::collapse_receipt::{
 #[cfg(test)]
 use crate::ir::evidence::ir_trace_hash;
 use crate::ir::evidence::ir_trace_hash_checked;
+use crate::version_id::evidence_schema;
 
 // Re-export the canonical evidence vocabulary from v2 — one set of types for
 // the whole codebase (RFC 0021 §3.2: "reuse, don't rebuild").
@@ -678,8 +679,13 @@ impl std::fmt::Display for Mic3NonCanonical {
             Self::DuplicateKey(k) => write!(f, "MAP key `{k}` appears more than once"),
             Self::ReservedKey(k) => write!(
                 f,
-                "MAP key `{k}` is in the reserved `signature.` namespace but is not a \
-                 defined signature key; the signature preimage cannot cover it"
+                "MAP key `{k}` is in the reserved `{}` namespace but is not a defined key \
+                 of it; the reader does not know this key",
+                if k.starts_with("signature.") {
+                    "signature."
+                } else {
+                    "evidence_chain."
+                }
             ),
             Self::Map { offset } => write!(
                 f,
@@ -930,7 +936,7 @@ pub enum CollapseVerifyStatus {
 /// For each receipt this RE-DERIVES the folded constant from the recorded loop
 /// parameters in O(1) (NEVER re-running the loop, ring-exact `Z/2^64`), demands
 /// bitwise equality with the claimed constant, and confirms that constant is
-/// materialised as a `ConstI64` in the mic@3 body the `trace_hash` authenticates.
+/// materialised as a `ConstI64` in the mic@3 body that `trace_hash` is computed over.
 /// The blob is also re-encoded and byte-compared to reject a non-canonical form.
 ///
 /// This is orthogonal to [`mic3_evidence_report`]: a caller should first confirm
@@ -1328,7 +1334,7 @@ fn build_evidence_entries<'a>(
                 Determinism::Nondeterministic => "nondeterministic",
             }),
         ),
-        (KEY_SCHEMA, MapEntryValue::Int(1)),
+        (KEY_SCHEMA, MapEntryValue::Int(evidence_schema(toolchain))),
         (KEY_SUBSTRATE, MapEntryValue::Str(substrate)),
         (KEY_TOOLCHAIN, MapEntryValue::Str(toolchain)),
         (KEY_TRACE_HASH, MapEntryValue::Bytes(trace_hash)),
@@ -1579,7 +1585,6 @@ pub(crate) struct ParsedEntry {
 }
 
 #[derive(Debug)]
-#[allow(dead_code)] // Int is only consumed in tests; all variants needed for completeness.
 pub(crate) enum ParsedValue {
     Str(String),
     Int(i64),
@@ -1761,79 +1766,11 @@ pub(crate) enum ParseMapError {
 
 // ─── Evidence decode + verify ─────────────────────────────────────────────────
 
-/// Decode and verify an evidence report from parsed MAP entries against `ir`.
-///
-/// Recomputes `trace_hash = SHA-256(canonical mic@3 bytes)` and compares it to
-/// the stored value.  A single flipped byte in the IR body yields a mismatched
-/// hash and `trace_hash_valid = false`.
-fn decode_evidence_report(
-    ir: &IRModule,
-    entries: &[ParsedEntry],
-) -> Result<EvidenceReport, EvidenceError> {
-    let has_ec = entries.iter().any(|e| e.key.starts_with("evidence_chain."));
-    if !has_ec {
-        return Err(EvidenceError::Missing);
-    }
-
-    let substrate = find_str(entries, KEY_SUBSTRATE)?;
-    let toolchain = find_str(entries, KEY_TOOLCHAIN)?;
-    let determinism = {
-        let s = find_str(entries, KEY_DETERMINISM)?;
-        match s.as_str() {
-            "deterministic" => Determinism::Deterministic,
-            "nondeterministic" => Determinism::Nondeterministic,
-            other => return Err(EvidenceError::UnknownDeterminism(other.to_owned())),
-        }
-    };
-
-    let parent = find_bytes_opt(entries, KEY_PARENT)?;
-
-    let stored_hash = find_bytes32(entries, KEY_TRACE_HASH)?;
-
-    // `trace_hash_kind` is the in-band anchor descriptor. ABSENT (a legacy
-    // artifact that predates this field) ⇒ default to mic@3 bytes: every
-    // artifact emitted since the 2026-05-31 re-anchor uses mic@3, and the
-    // recomputation below (`ir_trace_hash`, mic@3 bytes) is what those artifacts
-    // actually stored, so the default keeps untampered legacy artifacts green.
-    let trace_hash_kind = match find_str_opt(entries, KEY_TRACE_HASH_KIND)? {
-        Some(s) => {
-            TraceHashKind::from_str(&s).ok_or(EvidenceError::Malformed(KEY_TRACE_HASH_KIND))?
-        }
-        None => TraceHashKind::default(),
-    };
-
-    // Recompute via the same FIPS-180-4 seam as ir_trace_hash.
-    let recomputed =
-        ir_trace_hash_checked(ir).map_err(|_| EvidenceError::Malformed(KEY_TRACE_HASH))?;
-    let trace_hash_valid = recomputed == stored_hash;
-
-    // Strict-FP mode re-derived from the SAME re-parsed body the hash attests:
-    // a hidden taint op can't sit in a "strict" body without breaking the hash,
-    // so this is as trustworthy as trace_hash_valid and needs no wire field.
-    let fp_mode = crate::ir::fp_contract_mode(ir);
-
-    Ok(EvidenceReport {
-        substrate,
-        determinism,
-        toolchain,
-        parent,
-        trace_hash: stored_hash,
-        trace_hash_kind,
-        trace_hash_valid,
-        fp_mode,
-    })
-}
+mod decode;
+use decode::decode_evidence_report;
 
 fn find_entry<'a>(entries: &'a [ParsedEntry], key: &str) -> Option<&'a ParsedValue> {
     entries.iter().find(|e| e.key == key).map(|e| &e.value)
-}
-
-fn find_str(entries: &[ParsedEntry], key: &'static str) -> Result<String, EvidenceError> {
-    match find_entry(entries, key) {
-        Some(ParsedValue::Str(s)) => Ok(s.clone()),
-        Some(_) => Err(EvidenceError::Malformed(key)),
-        None => Err(EvidenceError::MissingKey(key)),
-    }
 }
 
 /// Read an optional string-valued MAP entry. `None` if the key is absent;
@@ -1857,23 +1794,6 @@ fn find_bytes32(entries: &[ParsedEntry], key: &'static str) -> Result<[u8; 32], 
             .map_err(|_| EvidenceError::Malformed(key)),
         Some(_) => Err(EvidenceError::Malformed(key)),
         None => Err(EvidenceError::MissingKey(key)),
-    }
-}
-
-fn find_bytes_opt(
-    entries: &[ParsedEntry],
-    key: &'static str,
-) -> Result<Option<[u8; 32]>, EvidenceError> {
-    match find_entry(entries, key) {
-        Some(ParsedValue::Bytes(b)) => {
-            let arr: [u8; 32] = b
-                .as_slice()
-                .try_into()
-                .map_err(|_| EvidenceError::Malformed(key))?;
-            Ok(Some(arr))
-        }
-        Some(_) => Err(EvidenceError::Malformed(key)),
-        None => Ok(None),
     }
 }
 
@@ -2482,12 +2402,12 @@ mod tests {
     }
 
     // -------------------------------------------------------------------------
-    // (n) Back-compat: a legacy MAP with NO trace_hash_kind key decodes as
-    //     "mic3-bytes" (the default) and still verifies.
+    // (n) A MAP with NO trace_hash_kind key is refused: the key is required
+    //     (every release since v0.8.0 writes it; v0.7.1 wrote wire 0x01).
     // -------------------------------------------------------------------------
 
     #[test]
-    fn legacy_map_without_kind_defaults_to_mic3_bytes() {
+    fn map_without_kind_is_refused_as_missing_key() {
         // Synthesize a legacy artifact by emitting a current one, parsing the
         // MAP, dropping the trace_hash_kind entry, and re-encoding the MAP
         // epilogue with the remaining keys (sorted) onto the same body.
@@ -2542,17 +2462,14 @@ mod tests {
             "synthesized legacy MAP must NOT carry trace_hash_kind"
         );
 
-        // Decodes with the back-compat default and still verifies green.
-        let report = mic3_evidence_report(&legacy).unwrap();
+        // Refused by name; the unchanged artifact (positive control) verifies.
         assert_eq!(
-            report.trace_hash_kind,
-            TraceHashKind::Mic3Bytes,
-            "absent trace_hash_kind must default to mic3-bytes"
+            mic3_evidence_report(&legacy),
+            Err(EvidenceError::MissingKey(KEY_TRACE_HASH_KIND)),
+            "an absent trace_hash_kind must be refused, never defaulted"
         );
-        assert!(
-            report.trace_hash_valid,
-            "untampered legacy artifact must still verify under the default anchor"
-        );
+        assert!(mic3_evidence_report(&bytes).unwrap().trace_hash_valid);
+        assert_eq!(TraceHashKind::default(), TraceHashKind::Mic3Bytes);
     }
 
     // -------------------------------------------------------------------------

@@ -1,0 +1,148 @@
+// Copyright 2026 STARGA Inc.
+// Type tags of the pure-MIND type checker (moved out of main.mind unchanged) and the
+// two rules that read a type where the checker keeps none: the declared result of a fn
+// (the parser has no result-type node, so it is read back from the source bytes before
+// the body brace) and the type of an arithmetic result beside an i64 operand (the checker
+// types no call result).
+// A part calls std.* and other parts only (PARTS.md): the AST tags and operator tags come
+// from nb_ast, the byte read from nb_emit_core.
+
+import nb_ast;
+import nb_emit_core;
+
+// ===== Type tags =====
+
+pub fn ty_unknown() -> i64 {
+    0
+}
+pub fn ty_i64() -> i64 {
+    1
+}
+pub fn ty_f64() -> i64 {
+    2
+}
+pub fn ty_bool() -> i64 {
+    3
+}
+pub fn ty_vec() -> i64 {
+    4
+}
+pub fn ty_string() -> i64 {
+    5
+}
+pub fn ty_unit() -> i64 {
+    6
+}
+// Narrow signed-int scalar (i32). Ported to mirror the Rust type-checker's
+// ScalarI32 (src/type_checker/mod.rs int_scalar_bits: i32=32, i64=64). Distinct
+// tag so the E2004 implicit-narrowing rule (i64 -> i32) can be modelled in pure
+// MIND; main.mind's own source uses no i32 annotations, so this is additive.
+pub fn ty_i32() -> i64 {
+    7
+}
+
+
+// ===== Result-type rules =====
+
+pub fn tc_is_arith_op(op: i64) -> i64 {
+    if op == op_add() {
+        return 1;
+    }
+    if op == op_sub() {
+        return 1;
+    }
+    if op == op_mul() {
+        return 1;
+    }
+    if op == op_div() {
+        return 1;
+    }
+    if op == op_mod() {
+        return 1;
+    }
+    0
+}
+
+// Type of a binop whose operands have types lt and rt. A typed left side decides. The
+// driver types no call result, so an arithmetic operator beside an i64 operand gives i64
+// (`f(x) * 10`, `f(x) + n`); such a result is not left unknown and refused where an i64 is
+// declared. Anything else stays unknown.
+pub fn tc_arith_ty(op: i64, lt: i64, rt: i64) -> i64 {
+    if lt != ty_unknown() {
+        return lt;
+    }
+    if tc_is_arith_op(op) == 1 {
+        if rt == ty_i64() {
+            return ty_i64();
+        }
+    }
+    lt
+}
+
+// Index of the last non-blank byte at or before p (blank = space, tab, LF, CR), or -1.
+pub fn tc_last_nonblank(buf: i64, p: i64) -> i64 {
+    if p < 0 {
+        return 0 - 1;
+    }
+    let c: i64 = load_byte(buf, p);
+    if c == 32 {
+        return tc_last_nonblank(buf, p - 1);
+    }
+    if c == 9 {
+        return tc_last_nonblank(buf, p - 1);
+    }
+    if c == 10 {
+        return tc_last_nonblank(buf, p - 1);
+    }
+    if c == 13 {
+        return tc_last_nonblank(buf, p - 1);
+    }
+    p
+}
+
+// 1 when the six bytes ending at index e read `String`, else 0.
+pub fn tc_word_string_at(buf: i64, e: i64) -> i64 {
+    if load_byte(buf, e - 5) != 83 {
+        return 0;
+    }
+    if load_byte(buf, e - 4) != 116 {
+        return 0;
+    }
+    if load_byte(buf, e - 3) != 114 {
+        return 0;
+    }
+    if load_byte(buf, e - 2) != 105 {
+        return 0;
+    }
+    if load_byte(buf, e - 1) != 110 {
+        return 0;
+    }
+    if load_byte(buf, e) != 103 {
+        return 0;
+    }
+    1
+}
+
+// Declared result type of a fn, read from the source bytes in front of the body brace:
+// `-> String` gives String, any other text gives dflt (fail closed: a String result that is
+// not read here keeps the i64 default and is refused, never accepted as another type).
+pub fn tc_fn_decl_ret(buf: i64, body_lo: i64, dflt: i64) -> i64 {
+    let e: i64 = tc_last_nonblank(buf, body_lo - 1);
+    if e < 7 {
+        return dflt;
+    }
+    if tc_word_string_at(buf, e) == 0 {
+        return dflt;
+    }
+    let a: i64 = tc_last_nonblank(buf, e - 6);
+    if a < 1 {
+        return dflt;
+    }
+    if load_byte(buf, a) != 62 {
+        return dflt;
+    }
+    if load_byte(buf, a - 1) != 45 {
+        return dflt;
+    }
+    ty_string()
+}

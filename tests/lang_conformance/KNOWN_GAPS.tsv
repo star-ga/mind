@@ -21,7 +21,7 @@ control/match_tuple	native-only-gap	lane.source.tuple
 control/match_wildcard	native-only-gap	lane.source.match
 control/neg_expr_no_semi	loose	check accepts
 control/neg_match_missing_comma	loose	check accepts
-control/return_bare	unkeyed-refusal	error[backend-native]: unsupported construct; use --backend=mlir
+control/return_bare	unkeyed-refusal	error[backend-native]: unsupported construct
 expressions/array_empty	native-only-gap	lane.source.array_element
 expressions/array_slice_range	loose	check accepts
 expressions/array_slice_step	conformance-gap	E1001
@@ -36,11 +36,6 @@ expressions/int_suffix_i64	loose	check accepts
 expressions/lambda_expr	conformance-gap	E1001
 expressions/op_float_mod	native-only-gap	lane.type.mismatch
 expressions/slice_ref	native-only-gap	lane.type.slice
-expressions/str_esc_bs	native-only-gap	lane.source.string
-expressions/str_esc_n	native-only-gap	lane.source.string
-expressions/str_esc_quote	native-only-gap	lane.source.string
-expressions/str_esc_r	native-only-gap	lane.source.string
-expressions/str_esc_t	native-only-gap	lane.source.string
 expressions/tensor_ctor_dtype	conformance-gap	E1001
 expressions/tensor_index	native-only-gap	lane.type.tensor
 expressions/tensor_slice_colon	conformance-gap	E1001
@@ -48,8 +43,8 @@ expressions/try_op	loose	check accepts
 expressions/tuple_index	loose	check accepts
 expressions/tuple_pair	native-only-gap	lane.source.tuple
 expressions/tuple_single	native-only-gap	lane.type.tuple
-items/const_expression	unkeyed-refusal	error[backend-native]: unsupported construct; use --backend=mlir
-items/const_untyped	unkeyed-refusal	error[backend-native]: unsupported construct; use --backend=mlir
+items/const_expression	unkeyed-refusal	error[backend-native]: unsupported construct
+items/const_untyped	unkeyed-refusal	error[backend-native]: unsupported construct
 items/enum_empty	native-only-gap	lane.source.top_level
 items/enum_empty_payload	native-only-gap	lane.source.top_level
 items/enum_generic	conformance-gap	E1001
@@ -96,16 +91,16 @@ lexical/lex_id_start_digit	conformance-gap	E1001 for E1005
 lexical/lex_id_unicode_alpha	conformance-gap	E1001
 lexical/lex_id_unicode_continue	conformance-gap	E1001
 lexical/lex_int_bin_bad_digit	conformance-gap	E1001 for E1005
-lexical/lex_int_binary	unkeyed-refusal	error[backend-native]: unsupported construct; use --backend=mlir
-lexical/lex_int_binary_us	unkeyed-refusal	error[backend-native]: unsupported construct; use --backend=mlir
+lexical/lex_int_binary	unkeyed-refusal	error[backend-native]: unsupported construct
+lexical/lex_int_binary_us	unkeyed-refusal	error[backend-native]: unsupported construct
 lexical/lex_int_double_underscore	conformance-gap	E2002
 lexical/lex_int_empty_binary	conformance-gap	E1001 for E1005
-lexical/lex_int_hex	unkeyed-refusal	error[backend-native]: unsupported construct; use --backend=mlir
+lexical/lex_int_hex	unkeyed-refusal	error[backend-native]: unsupported construct
 lexical/lex_int_hex_bad_digit	conformance-gap	E1001 for E1005
-lexical/lex_int_hex_lower	unkeyed-refusal	error[backend-native]: unsupported construct; use --backend=mlir
+lexical/lex_int_hex_lower	unkeyed-refusal	error[backend-native]: unsupported construct
 lexical/lex_int_hex_upper_prefix	loose	check accepts
 lexical/lex_int_oct_bad_digit	conformance-gap	E1001 for E1005
-lexical/lex_int_octal	unkeyed-refusal	error[backend-native]: unsupported construct; use --backend=mlir
+lexical/lex_int_octal	unkeyed-refusal	error[backend-native]: unsupported construct
 lexical/lex_int_sign_pos	conformance-gap	E1001
 lexical/lex_kw_defer	loose	check accepts
 lexical/lex_kw_else	loose	check accepts
@@ -122,13 +117,10 @@ lexical/lex_kw_trait	loose	check accepts
 lexical/lex_kw_type	loose	check accepts
 lexical/lex_kw_where	loose	check accepts
 lexical/lex_kw_while	loose	check accepts
-lexical/lex_string_basic	native-only-gap	lane.source.string
 lexical/lex_string_invalid_escape	conformance-gap	E1001 for E1004
-lexical/lex_string_null	native-only-gap	lane.source.string
 lexical/lex_string_raw_newline	loose	check accepts
 lexical/lex_string_unicode_escape	conformance-gap	E1001
 lexical/lex_string_unterminated	conformance-gap	E1001 for E1003
-lexical/lex_utf8_string	native-only-gap	lane.source.string
 lexical/std_core	native-only-gap	lane.source.assert
 lexical/std_math	native-only-gap	lane.call.unknown
 lexical/std_tensor	conformance-gap	E2003

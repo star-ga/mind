@@ -30,6 +30,7 @@ mod assert;
 mod dotted_field;
 mod eval_imports;
 mod lexeme;
+pub mod limits;
 mod paths;
 pub(crate) use eval_imports::parse_with_imports;
 pub(crate) mod expand_bimap;
@@ -119,6 +120,12 @@ pub(crate) struct P<'a> {
     current_fn_ret: Option<TypeAnn>,
     /// `None` on the ordinary parser path; populated only for test evaluation.
     eval_import_refs: Option<Vec<EvalImportRef>>,
+    /// Open nesting levels, counted by `nest` against `MAX_PARSE_DEPTH`.
+    depth: usize,
+    /// Height bound of the subtree being parsed, counted by `bump`.
+    height: usize,
+    /// Offsets of `tensor.*` calls whose dedicated form failed to parse.
+    form_failed: std::collections::BTreeSet<usize>,
 }
 
 /// Operator-token kind used by the Pratt expression parser
@@ -310,6 +317,9 @@ impl<'a> P<'a> {
             enum_scope: crate::qualified_enums::ParseScope::capture(),
             current_fn_ret: None,
             eval_import_refs: None,
+            depth: 0,
+            height: 0,
+            form_failed: std::collections::BTreeSet::new(),
         }
     }
 
@@ -415,15 +425,11 @@ impl<'a> P<'a> {
     }
 
     fn expect(&mut self, ch: u8) -> Result<(), ParseError> {
-        if self.eat(ch) {
-            Ok(())
-        } else {
-            Err(self.err(format!(
-                "expected '{}', found {:?}",
-                ch as char,
-                self.peek().map(|c| c as char),
-            )))
-        }
+        self.opens(ch)?;
+        self.eat(ch).then_some(()).ok_or_else(|| {
+            let found = self.peek().map(|c| c as char);
+            self.err(format!("expected '{}', found {found:?}", ch as char))
+        })
     }
 
     fn err(&self, message: String) -> ParseError {
@@ -730,6 +736,10 @@ impl<'a> P<'a> {
     }
 
     fn type_ann(&mut self) -> Result<TypeAnn, ParseError> {
+        self.nest(Self::type_ann_inner)
+    }
+
+    fn type_ann_inner(&mut self) -> Result<TypeAnn, ParseError> {
         self.skip_ws();
         // RFC 0010 Phase B: callback function pointer type `extern "C" fn(T, U) -> R`.
         // Accepted in `extern "C"` block parameter/return positions.
@@ -857,7 +867,7 @@ impl<'a> P<'a> {
         // Phase 10.6: tuple type `(T, U, ...)`. Used for fns that
         // return multiple values, e.g. `fn defaults() -> (i32, u32)`.
         if self.at(b'(') {
-            self.pos += 1;
+            self.expect(b'(')?;
             self.skip_ws_and_newlines();
             let mut elements: Vec<TypeAnn> = Vec::new();
             if !self.at(b')') {
@@ -1200,6 +1210,10 @@ impl<'a> P<'a> {
     }
 
     fn parse_stmt(&mut self) -> Result<Node, ParseError> {
+        self.nest(Self::parse_stmt_inner)
+    }
+
+    fn parse_stmt_inner(&mut self) -> Result<Node, ParseError> {
         self.skip_ws_and_newlines();
         // Skip line comments
         while self.pos + 1 < self.b.len()
@@ -1901,7 +1915,7 @@ impl<'a> P<'a> {
                     None
                 };
                 self.skip_ws_and_newlines();
-                self.expect(b'{')?;
+                self.nest(|p| p.expect(b'{'))?;
                 let body = self.parse_fn_body_stmts()?;
                 self.skip_ws_and_newlines();
                 self.expect(b'}')?;
@@ -2475,7 +2489,7 @@ impl<'a> P<'a> {
         // family and reject `?` outside a Result/Option-returning fn; restore
         // the enclosing value afterwards (nested fns nest correctly).
         let prev_ret = std::mem::replace(&mut self.current_fn_ret, ret_type.clone());
-        self.expect(b'{')?;
+        self.nest(|p| p.expect(b'{'))?;
         let body = self.parse_fn_body_stmts();
         self.current_fn_ret = prev_ret;
         let body = body?;
@@ -2673,7 +2687,7 @@ impl<'a> P<'a> {
             };
             self.skip_ws_and_newlines();
             let prev_ret = std::mem::replace(&mut self.current_fn_ret, ret_type.clone());
-            self.expect(b'{')?;
+            self.nest(|p| p.expect(b'{'))?;
             let body = self.parse_fn_body_stmts();
             self.current_fn_ret = prev_ret;
             let body = body?;
@@ -2930,7 +2944,7 @@ impl<'a> P<'a> {
         };
         self.skip_ws_and_newlines();
         // Body block.
-        self.expect(b'{')?;
+        self.nest(|p| p.expect(b'{'))?;
         let body = self.parse_fn_body_stmts()?;
         self.skip_ws_and_newlines();
         self.expect(b'}')?;
@@ -2998,7 +3012,7 @@ impl<'a> P<'a> {
         // plain `Let` on `a` (grouping parens), mirroring the 1-tuple collapse in
         // expression and pattern position.
         if self.at(b'(') {
-            self.pos += 1;
+            self.nest(|p| p.expect(b'('))?;
             let mut names = Vec::new();
             self.skip_ws_and_newlines();
             while !self.at(b')') && !self.at_end() {
@@ -3084,7 +3098,7 @@ impl<'a> P<'a> {
             && self.b[self.pos + 1] == b'.')
         {
             self.skip_ws_and_newlines();
-            self.expect(b'{')?;
+            self.nest(|p| p.expect(b'{'))?;
             let body = self.parse_fn_body_stmts()?;
             self.skip_ws_and_newlines();
             self.expect(b'}')?;
@@ -3104,7 +3118,7 @@ impl<'a> P<'a> {
         self.skip_ws_and_newlines();
         let end_expr = self.parse_atom()?;
         self.skip_ws_and_newlines();
-        self.expect(b'{')?;
+        self.nest(|p| p.expect(b'{'))?;
         let body = self.parse_fn_body_stmts()?;
         self.skip_ws_and_newlines();
         self.expect(b'}')?;
@@ -3152,7 +3166,7 @@ impl<'a> P<'a> {
         self.skip_ws_and_newlines();
         let cond = self.parse_expr()?;
         self.skip_ws_and_newlines();
-        self.expect(b'{')?;
+        self.nest(|p| p.expect(b'{'))?;
         let then_branch = self.parse_fn_body_stmts()?;
         self.skip_ws_and_newlines();
         self.expect(b'}')?;
@@ -3160,7 +3174,7 @@ impl<'a> P<'a> {
         let else_branch = if self.eat_keyword("else") {
             self.skip_ws_and_newlines();
             if self.at_keyword(b"if") {
-                let nested = self.parse_if_expr()?;
+                let nested = self.nest(Self::parse_if_expr)?;
                 Some(vec![nested])
             } else {
                 self.expect(b'{')?;
@@ -3193,7 +3207,7 @@ impl<'a> P<'a> {
         self.skip_ws_and_newlines();
         let cond = self.parse_expr()?;
         self.skip_ws_and_newlines();
-        self.expect(b'{')?;
+        self.nest(|p| p.expect(b'{'))?;
         let body = self.parse_fn_body_stmts()?;
         self.skip_ws_and_newlines();
         self.expect(b'}')?;
@@ -3214,7 +3228,7 @@ impl<'a> P<'a> {
         let start = self.pos;
         self.pos += 4; // consume "loop"
         self.skip_ws_and_newlines();
-        self.expect(b'{')?;
+        self.nest(|p| p.expect(b'{'))?;
         let body = self.parse_fn_body_stmts()?;
         self.skip_ws_and_newlines();
         self.expect(b'}')?;
@@ -3236,7 +3250,7 @@ impl<'a> P<'a> {
         let start = self.pos;
         self.pos += 6; // consume "region"
         self.skip_ws_and_newlines();
-        self.expect(b'{')?;
+        self.nest(|p| p.expect(b'{'))?;
         let body = self.parse_fn_body_stmts()?;
         self.skip_ws_and_newlines();
         self.expect(b'}')?;
@@ -3269,7 +3283,7 @@ impl<'a> P<'a> {
     /// programs.
     #[inline]
     fn parse_expr(&mut self) -> Result<Node, ParseError> {
-        self.parse_pratt(0)
+        self.sub(|p| p.parse_pratt(0))
     }
 
     fn parse_pratt(&mut self, min_bp: u8) -> Result<Node, ParseError> {
@@ -3317,6 +3331,7 @@ impl<'a> P<'a> {
             if matches!(op, PrattOp::AsCast) {
                 self.skip_ws();
                 let ty = self.type_ann()?;
+                self.bump()?;
                 let span = Span::new(left.span_start(), self.pos);
                 left = Node::As {
                     expr: Box::new(left),
@@ -3326,7 +3341,13 @@ impl<'a> P<'a> {
                 continue;
             }
             self.skip_ws_and_newlines();
-            let right = self.parse_pratt(rbp)?;
+            let right = self.sub(|p| p.parse_pratt(rbp))?;
+            self.bump()?;
+            // Lowering a short-circuit link takes about twice the stack of an
+            // arithmetic link (a 1 MiB stack overflows near 131 of them).
+            if matches!(op, PrattOp::LogicalOr | PrattOp::LogicalAnd) {
+                self.bump()?;
+            }
             let span = Span::new(left.span_start(), right.span_end());
             left = match op {
                 PrattOp::LogicalOr => Node::Logical {
@@ -3729,8 +3750,19 @@ impl<'a> P<'a> {
     }
 
     fn parse_atom(&mut self) -> Result<Node, ParseError> {
+        self.nest(Self::parse_atom_inner)
+    }
+
+    fn parse_atom_inner(&mut self) -> Result<Node, ParseError> {
         let mut node = self.parse_primary()?;
+        let mut passes = 0;
         loop {
+            // The first trailer is a level of its own (its brackets), so only a chain of
+            // them has links: the pass after the second trailer grew the tree again.
+            if passes > 1 {
+                self.bump()?;
+            }
+            passes += 1;
             self.skip_ws();
             // #263 surface 3: a method/field chain may continue on the next line
             // with a leading `.` —
@@ -4137,7 +4169,7 @@ impl<'a> P<'a> {
         // after a left operand is already parsed — so a `|` here is
         // unambiguously the start of a closure.
         if self.at(b'|') {
-            return self.parse_closure();
+            return self.blocked(Self::parse_closure);
         }
         if self.at(b'(') {
             return self.parse_tuple_or_paren();
@@ -4240,7 +4272,7 @@ impl<'a> P<'a> {
         }
         // If expression in expression position
         if self.at_keyword(b"if") {
-            return self.parse_if_expr();
+            return self.blocked(Self::parse_if_expr);
         }
         // Phase 10.7: `match` expression. Fast-path: every primary parse pays
         // for the keyword check, so short-circuit on the leading byte first
@@ -4253,7 +4285,7 @@ impl<'a> P<'a> {
         // a `let` binding or as a bare expression statement.
         #[cfg(feature = "std-surface")]
         if self.at(b'r') && self.at_keyword(b"region") {
-            return self.parse_region();
+            return self.blocked(Self::parse_region);
         }
         let start = self.pos;
         let ident = self
@@ -4304,118 +4336,43 @@ impl<'a> P<'a> {
         match ident.as_str() {
             "grad" if self.at(b'(') => self.parse_grad_call(start),
             "tensor.sum" if self.at(b'(') => {
-                let saved = self.pos;
-                match self.parse_tensor_sum(start) {
-                    Ok(n) => Ok(n),
-                    Err(_) => {
-                        self.pos = saved;
-                        self.parse_generic_call("tensor.sum".into(), start)
-                    }
-                }
+                self.tensor_or_call("tensor.sum", start, Self::parse_tensor_sum)
             }
             "tensor.mean" if self.at(b'(') => {
-                let saved = self.pos;
-                match self.parse_tensor_mean(start) {
-                    Ok(n) => Ok(n),
-                    Err(_) => {
-                        self.pos = saved;
-                        self.parse_generic_call("tensor.mean".into(), start)
-                    }
-                }
+                self.tensor_or_call("tensor.mean", start, Self::parse_tensor_mean)
             }
             "tensor.reshape" if self.at(b'(') => {
-                let saved = self.pos;
-                match self.parse_tensor_reshape(start) {
-                    Ok(n) => Ok(n),
-                    Err(_) => {
-                        self.pos = saved;
-                        self.parse_generic_call("tensor.reshape".into(), start)
-                    }
-                }
+                self.tensor_or_call("tensor.reshape", start, Self::parse_tensor_reshape)
             }
             "tensor.expand_dims" if self.at(b'(') => {
-                let saved = self.pos;
-                match self.parse_tensor_expand_dims(start) {
-                    Ok(n) => Ok(n),
-                    Err(_) => {
-                        self.pos = saved;
-                        self.parse_generic_call("tensor.expand_dims".into(), start)
-                    }
-                }
+                self.tensor_or_call("tensor.expand_dims", start, Self::parse_tensor_expand_dims)
             }
             "tensor.squeeze" if self.at(b'(') => {
-                let saved = self.pos;
-                match self.parse_tensor_squeeze(start) {
-                    Ok(n) => Ok(n),
-                    Err(_) => {
-                        self.pos = saved;
-                        self.parse_generic_call("tensor.squeeze".into(), start)
-                    }
-                }
+                self.tensor_or_call("tensor.squeeze", start, Self::parse_tensor_squeeze)
             }
             "tensor.transpose" if self.at(b'(') => {
-                let saved = self.pos;
-                match self.parse_tensor_transpose(start) {
-                    Ok(n) => Ok(n),
-                    Err(_) => {
-                        self.pos = saved;
-                        self.parse_generic_call("tensor.transpose".into(), start)
-                    }
-                }
+                self.tensor_or_call("tensor.transpose", start, Self::parse_tensor_transpose)
             }
             "tensor.index" if self.at(b'(') => {
-                let saved = self.pos;
-                match self.parse_tensor_index(start) {
-                    Ok(n) => Ok(n),
-                    Err(_) => {
-                        self.pos = saved;
-                        self.parse_generic_call("tensor.index".into(), start)
-                    }
-                }
+                self.tensor_or_call("tensor.index", start, Self::parse_tensor_index)
             }
-            "tensor.slice_stride" if self.at(b'(') => {
-                let saved = self.pos;
-                match self.parse_tensor_slice_stride(start) {
-                    Ok(n) => Ok(n),
-                    Err(_) => {
-                        self.pos = saved;
-                        self.parse_generic_call("tensor.slice_stride".into(), start)
-                    }
-                }
-            }
+            "tensor.slice_stride" if self.at(b'(') => self.tensor_or_call(
+                "tensor.slice_stride",
+                start,
+                Self::parse_tensor_slice_stride,
+            ),
             "tensor.slice" if self.at(b'(') => {
-                let saved = self.pos;
-                match self.parse_tensor_slice(start) {
-                    Ok(n) => Ok(n),
-                    Err(_) => {
-                        self.pos = saved;
-                        self.parse_generic_call("tensor.slice".into(), start)
-                    }
-                }
+                self.tensor_or_call("tensor.slice", start, Self::parse_tensor_slice)
             }
             "tensor.gather" if self.at(b'(') => {
-                let saved = self.pos;
-                match self.parse_tensor_gather(start) {
-                    Ok(n) => Ok(n),
-                    Err(_) => {
-                        self.pos = saved;
-                        self.parse_generic_call("tensor.gather".into(), start)
-                    }
-                }
+                self.tensor_or_call("tensor.gather", start, Self::parse_tensor_gather)
             }
             "tensor.dot" if self.at(b'(') => self.parse_tensor_dot(start),
             "tensor.matmul" if self.at(b'(') => self.parse_tensor_matmul(start),
             "tensor.relu" if self.at(b'(') => self.parse_tensor_relu(start),
             "tensor.rand" if self.at(b'(') => self.parse_tensor_rand(start),
             "tensor.conv2d" if self.at(b'(') => {
-                let saved = self.pos;
-                match self.parse_tensor_conv2d(start) {
-                    Ok(n) => Ok(n),
-                    Err(_) => {
-                        self.pos = saved;
-                        self.parse_generic_call("tensor.conv2d".into(), start)
-                    }
-                }
+                self.tensor_or_call("tensor.conv2d", start, Self::parse_tensor_conv2d)
             }
             _ => {
                 // Bare boolean literals `true` / `false` in value position lower
@@ -5400,36 +5357,11 @@ impl<'a> P<'a> {
         let mut arms = Vec::new();
         self.skip_ws_and_newlines();
         while !self.at(b'}') && !self.at_end() {
-            let arm_start = self.pos;
-            let pattern = self.parse_pattern()?;
-            self.skip_ws_and_newlines();
-            // Optional pattern guard: `<pattern> if <bool-expr> => …`. The guard
-            // is a full boolean expression evaluated (with the pattern's bindings
-            // in scope) only when the pattern matches; a false guard falls through
-            // to the next arm. `if` here is unambiguous — a match arm never begins
-            // an `if` expression before `=>`.
-            let guard = if self.at_keyword(b"if") {
-                self.pos += 2; // "if"
-                self.skip_ws_and_newlines();
-                let g = self.parse_expr()?;
-                self.skip_ws_and_newlines();
-                Some(g)
-            } else {
-                None
-            };
-            if !self.starts_with(b"=>") {
-                return Err(self.err("expected `=>` after match pattern".into()));
-            }
-            self.pos += 2;
-            self.skip_ws_and_newlines();
-            let body = self.parse_match_arm_body(arm_start)?;
-            let arm_span = Span::new(arm_start, self.pos);
-            arms.push(MatchArm {
-                pattern,
-                guard,
-                body,
-                span: arm_span,
-            });
+            // Lowering nests the arms into an `else` chain: arm `i` sits `i` levels
+            // under the first, so its own height counts on top of its index.
+            let (arm, height) = self.measured(Self::parse_match_arm);
+            arms.push(arm?);
+            self.reach(arms.len() - 1 + height)?;
             self.skip_ws_and_newlines();
             if self.eat(b',') {
                 self.skip_ws_and_newlines();
@@ -5445,6 +5377,40 @@ impl<'a> P<'a> {
         })
     }
 
+    /// Parse one match arm: `<pattern> [if <guard>] => <body>`.
+    fn parse_match_arm(&mut self) -> Result<MatchArm, ParseError> {
+        let arm_start = self.pos;
+        let pattern = self.parse_pattern()?;
+        self.skip_ws_and_newlines();
+        // Optional pattern guard: `<pattern> if <bool-expr> => …`. The guard
+        // is a full boolean expression evaluated (with the pattern's bindings
+        // in scope) only when the pattern matches; a false guard falls through
+        // to the next arm. `if` here is unambiguous — a match arm never begins
+        // an `if` expression before `=>`.
+        let guard = if self.at_keyword(b"if") {
+            self.pos += 2; // "if"
+            self.skip_ws_and_newlines();
+            let g = self.parse_expr()?;
+            self.skip_ws_and_newlines();
+            Some(g)
+        } else {
+            None
+        };
+        if !self.starts_with(b"=>") {
+            return Err(self.err("expected `=>` after match pattern".into()));
+        }
+        self.pos += 2;
+        self.skip_ws_and_newlines();
+        let body = self.parse_match_arm_body(arm_start)?;
+        let arm_span = Span::new(arm_start, self.pos);
+        Ok(MatchArm {
+            pattern,
+            guard,
+            body,
+            span: arm_span,
+        })
+    }
+
     /// Parse a match-arm body: a `{ … }` block, a statement (`return` /
     /// `continue` / `break` / `lhs = rhs` assignment), or an expression. The
     /// statement forms matter for Rust-ish match arms that mutate (`Ok(p) =>
@@ -5454,7 +5420,7 @@ impl<'a> P<'a> {
     fn parse_match_arm_body(&mut self, arm_start: usize) -> Result<Node, ParseError> {
         if self.at(b'{') {
             let blk_start = self.pos;
-            self.pos += 1;
+            self.nest(|p| p.expect(b'{'))?;
             let stmts = self.parse_fn_body_stmts()?;
             self.skip_ws_and_newlines();
             self.expect(b'}')?;
@@ -5513,6 +5479,10 @@ impl<'a> P<'a> {
     /// - `Path::Variant[(sub_patterns)]` — enum variant
     /// - bare `ident`   — binding (matches anything)
     fn parse_pattern(&mut self) -> Result<Pattern, ParseError> {
+        self.nest(Self::parse_pattern_inner)
+    }
+
+    fn parse_pattern_inner(&mut self) -> Result<Pattern, ParseError> {
         self.skip_ws_and_newlines();
         if self.at_keyword(b"_") {
             self.pos += 1;
@@ -5599,7 +5569,7 @@ impl<'a> P<'a> {
         // (enum_match #9). A single `(p)` collapses to its inner pattern
         // (grouping parens), matching how a 1-element tuple is just the value.
         if self.at(b'(') {
-            self.pos += 1;
+            self.expect(b'(')?;
             let mut elems = Vec::new();
             self.skip_ws_and_newlines();
             while !self.at(b')') && !self.at_end() {
@@ -5646,7 +5616,7 @@ impl<'a> P<'a> {
         // arm parser then saw `(` instead of `=>`.
         self.skip_ws();
         if self.at(b'(') {
-            self.pos += 1;
+            self.expect(b'(')?;
             let mut sub = Vec::new();
             self.skip_ws_and_newlines();
             while !self.at(b')') && !self.at_end() {
@@ -5668,7 +5638,7 @@ impl<'a> P<'a> {
         // declared slots (resolved at lower time via the enum's field_names).
         // Shorthand `{ f }` binds `f`. (enum_match #9 struct variants.)
         if self.at(b'{') {
-            self.pos += 1;
+            self.expect(b'{')?;
             let mut fields = Vec::new();
             self.skip_ws_and_newlines();
             while !self.at(b'}') && !self.at_end() {

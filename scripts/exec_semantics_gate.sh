@@ -118,15 +118,15 @@ CRITICAL_exec=(
   "harness_portability 2"           # no test file may red a matrix row it cannot run on
   "mindc_artifact_name 7"           # measured 7 under this feature set; the artifact NAME's one owner
   "harness_scratch_isolation 3"     # scratch isolation for every wedge gate's artifacts
-  "module_size_ratchet 5"           # the 800-line ceiling and its budget table
-  "mindc_cache_build_inputs 3"      # explicit entry, manifest exports, native sources
+  "module_size_ratchet 5" "module_split_guard 2" "native_mlir_hint 1"  # the 800-line ceiling and its budget table; the split-part and public-row-id guards; the MLIR hint text
+  "mindc_cache_build_inputs 3" "mindc_build_folder_trust 11" "mindc_build_leaf_links 11" "mindc_build_path_confinement 18" "mindc_build_path_confinement_mlir 7" "mindc_build_writer_paths 3"  # explicit entry, manifest exports, native sources; the build-path targets (full counts: each is erased without its back end)
   "std_process_wait_surface 1" "const_table_build_determinism 8"  # std/process.mind checked wait (split out of std_surface_net_fs_process); 8 cases x 8 ASLR-on builds -> 1 hash each
   "open_error_kat 1" "mlir_exec 1"  # #290 file-open errors; --mlir-exec on the version-named runner
   "imported_extern_narrow_ret_run 10"  # narrow imported extern C arguments and returns
   "emit_object_relocatable 2"       # --emit object writes a linkable ET_REL object
   "intrinsic_call_arity 7" "intrinsic_call_arity_build 5"  # wrong-arity intrinsic calls refused at every depth, and through the mindc binary
   "std_procgroup_run 19"            # 25 children spawned, reaped, deadline-killed
-  "std_surface_mic_record 12" "std_surface_mic_record_refusals 6"  # mic@3 results records; each file holds one leak bound
+  "std_surface_mic_record 12" "std_surface_mic_record_refusals 6" "std_surface_vec_zeroed 9"  # mic@3 results records, one leak bound per file; the allocation traps (NULL injection, forged records, both MLIR paths)
 )
 # The two largest members of the std-surface+mlir-lowering group that no CI run
 # enabled BOTH features for; 26 of the group's 57 tests live in these two files.
@@ -142,7 +142,7 @@ CRITICAL_lowering=(
   "closed_declaration_wiring 4"
   "harness_portability 2"
   "harness_scratch_isolation 3"     # scratch isolation for every wedge gate's artifacts
-  "module_size_ratchet 5"           # the 800-line ceiling and its budget table
+  "module_size_ratchet 5" "module_split_guard 2" "native_mlir_hint 1"  # the 800-line ceiling and its budget table; the split-part and public-row-id guards; the MLIR hint text
 )
 # The entire reason the `pkg` tier exists: ci.yml only ever `cargo check`ed pkg.
 CRITICAL_pkg=(
@@ -156,7 +156,7 @@ CRITICAL_pkg=(
   "closed_declaration_wiring 4"
   "harness_portability 2"
   "harness_scratch_isolation 3"     # scratch isolation for every wedge gate's artifacts
-  "module_size_ratchet 5"           # the 800-line ceiling and its budget table
+  "module_size_ratchet 5" "module_split_guard 2" "native_mlir_hint 1"  # the 800-line ceiling and its budget table; the split-part and public-row-id guards; the MLIR hint text
 )
 
 QUARANTINE_exec=()

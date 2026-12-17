@@ -531,8 +531,8 @@ def check_ci_pipe_readers(root: Path, failures: list[str]) -> None:
         failures.append("WSP-PIPE: the gate scripts named by a run step are not read from code lines only")
     if gap := run_step_gaps({"x.yml": _GAP_ROW}):  # one-line, block and folded steps: the reader must see all three
         failures.append(f"WSP-PIPE: run_blocks reads a planted file wrong: {gap}")
-    tracked = subprocess.run(["git", "ls-files", "--", ".github"], cwd=root, capture_output=True, text=True,
-                             check=True).stdout.split()
+    tracked = [f for f in subprocess.run(["git", "ls-files", "--", ".github"], cwd=root, capture_output=True, text=True,
+                                         check=True).stdout.split() if (root / f).is_file()]  # absent: no run step
     listed = [f for f in tracked if _PIPE_SCOPE.fullmatch(f)]
     texts = {f: (root / f).read_text(encoding="utf-8", errors="replace") for f in tracked if f.endswith((".yml", ".yaml"))}
     for f in hidden_run_files(texts):  # the scope is read out of the tree, not copied: no run step may hide outside it

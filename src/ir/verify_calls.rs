@@ -172,4 +172,25 @@ mod tests {
             assert!(verify_module(&write_call(3, in_fn)).is_err());
         }
     }
+
+    /// The record allocator of the compiler (ALLOC-CHECKED) is a registered
+    /// one-argument intrinsic, so the verifier of `mindc verify` checks the
+    /// arity of every compiler-made record site like that of `__mind_alloc`.
+    #[test]
+    fn the_checked_record_allocator_has_its_arity_checked() {
+        assert_eq!(declared_intrinsic_arity("__mind_alloc_checked"), Some(1));
+        for in_fn in [false, true] {
+            verify_module(&intrinsic_call("__mind_alloc_checked", 1, in_fn))
+                .expect("a 1-argument __mind_alloc_checked verifies");
+            for n in [0, 2] {
+                let err = verify_module(&intrinsic_call("__mind_alloc_checked", n, in_fn))
+                    .expect_err("a wrong-arity __mind_alloc_checked must not verify");
+                assert!(
+                    err.to_string()
+                        .contains("intrinsic `__mind_alloc_checked` expects 1 i64 argument(s)"),
+                    "{err}"
+                );
+            }
+        }
+    }
 }

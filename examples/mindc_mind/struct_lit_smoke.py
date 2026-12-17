@@ -26,8 +26,10 @@ import sys
 import tempfile
 
 _HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE))
+from _selfhost_so import resolve_mindc  # noqa: E402
+
 _DEFAULT_SO = _HERE / "libmindc_mind.so"
-_MINDC = _HERE.parents[1] / "target" / "release" / "mindc"
 _Int64Ptr = ctypes.POINTER(ctypes.c_int64)
 
 
@@ -61,14 +63,14 @@ def _emit(fn, src: str) -> bytes:
 
 
 def _oracle(src: str):
-    if not _MINDC.exists():
-        return None
+    # The binary CI built ($MINDC_BIN, then $MINDC), else this tree's release build; a missing one exits FAIL.
+    mindc = resolve_mindc()
     with tempfile.TemporaryDirectory() as td:
         srcp = pathlib.Path(td) / "case.mind"
         outp = pathlib.Path(td) / "case.mic3"
         srcp.write_text(src)
         r = subprocess.run(
-            [str(_MINDC), "--emit-mic3", str(outp), str(srcp)],
+            [mindc, "--emit-mic3", str(outp), str(srcp)],
             capture_output=True)
         if r.returncode != 0 or not outp.exists():
             return None
@@ -173,7 +175,7 @@ def main() -> int:
             # leading SKIP, which `[?]` never matched, so an unavailable oracle was
             # invisible to the runner AND to the summary below.
             skipped += 1
-            print(f"  SKIP [?] {label:<32} oracle unavailable (mindc absent or --emit-mic3 failed)")
+            print(f"  SKIP [?] {label:<32} oracle unavailable (--emit-mic3 failed)")
             continue
         compared += 1
         ok = got == oracle
@@ -193,7 +195,7 @@ def main() -> int:
     # an oracle it never ran. The claim and the evidence had no connection.
     if compared == 0:
         print(f"\nFAILED: 0 of {len(CASES)} cases were compared — no oracle was available, "
-              f"so nothing was verified. Build target/release/mindc first.")
+              f"so nothing was verified (--emit-mic3 failed on every case).")
         return 1
     if skipped:
         print(f"\nFAILED: {skipped} of {len(CASES)} cases had no oracle. This gate claims "

@@ -21,31 +21,25 @@
 #[cfg(feature = "pkg")]
 use anyhow::{Context, Result, anyhow};
 
-use clap::Args;
-use clap::Parser;
-use clap::Subcommand;
+use clap::{Args, Parser, Subcommand};
 
 #[cfg(feature = "pkg")]
 use libmind::package::{
     MindManifest, build_package, default_install_dir, inspect_package, install_package,
 };
 
-use libmind::diagnostics;
-use libmind::eval;
-use libmind::parser;
+use libmind::{diagnostics, eval, parser};
 
 use std::collections::HashMap;
 use std::io;
 use std::io::Write;
 
-#[cfg(feature = "pkg")]
-use std::fs;
-#[cfg(feature = "pkg")]
-use std::path::Path;
 #[cfg(any(feature = "mlir-build", feature = "pkg"))]
 use std::path::PathBuf;
 #[cfg(feature = "mlir-exec")]
 use std::time::Duration;
+#[cfg(feature = "pkg")]
+use std::{fs, path::Path};
 
 struct EmitOpts {
     emit_mlir_stdout: bool,
@@ -167,8 +161,10 @@ impl EmitOpts {
 }
 
 #[derive(Parser)]
-#[command(author, version, about = None, long_about = None)]
+#[command(author, about = None, long_about = None, disable_version_flag = true)]
 struct Cli {
+    #[command(flatten)]
+    _version: libmind::version_id::HelpFlag,
     #[command(subcommand)]
     command: Commands,
 }
@@ -263,7 +259,11 @@ struct EvalArgs {
 }
 
 fn main() {
-    let cli = Cli::parse();
+    libmind::parser::limits::on_compile_stack(mind_main);
+}
+
+fn mind_main() {
+    let cli = libmind::version_id::parse_or_print(Cli::parse);
     match cli.command {
         Commands::Eval(args) => run_eval_command(args),
         Commands::Repl => run_repl(),

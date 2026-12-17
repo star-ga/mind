@@ -17,28 +17,7 @@
 # mlir-build compile). Set MIND_PREFLIGHT_SKIP_EXEC_SEMANTICS=1 to opt out explicitly;
 # it then prints "SKIPPED ... this gate did NOT run" rather than passing silently.
 #
-# GATE-EVIDENCE RULE: never accept `exit 0` as proof a gate ran. Every cargo-test
-# gate below asserts a POSITIVE test count. A correct `--test <target>` selector is
-# NOT sufficient — a test file that is `#![cfg]`d out by a missing feature compiles
-# to nothing and cargo still reports `ok. 0 passed` with exit 0 (measured
-# 2026-08-27 on cross_substrate_identity with `--features mlir-build` alone, which
-# leaves the file's required `cross-module-imports` off).
-#
-# Exits non-zero if any gate fails; prints exactly what to run to fix it.
-#
-# AGGREGATE, NEVER FAIL-FAST. Every gate runs; failures accumulate in `fail` via
-# `bad` and the script exits non-zero at the END with all of them reported. Four
-# gates used to `exit 1` inline instead, and the cost was measured: the RI-D1
-# readiness ratchet sits at line ~314 of ~376 and is RED on any branch lacking the
-# RI-D1 work (it is a ratchet for capability that lives on
-# feat/native-float-narrow-codegen). Its inline exit turned the remaining ~60% of
-# this script into dead code -- so the self-host LOOP gate and the criterion BENCH
-# gate never ran, and a genuinely broken bootstrap seed (stage1 != frozen seed,
-# main.mind changed in 6a59af63 with no --reseed) rode the branch invisibly.
-#
-# A known-red early gate must never be able to hide an unknown red later one. If a
-# gate has a REAL dependency on an earlier one, skip its dependents and SAY they
-# were skipped -- never exit silently.
+# Gate-evidence and aggregate-never-fail-fast rules: docs/gates/preflight-rationale.md, section 1.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -135,20 +114,7 @@ if cargo build --quiet 2>/tmp/preflight-build.err; then echo "ok"; else
 fi
 
 step "mindc check std/ examples/  [ci.yml mindcraft_check — error-severity incl. fmt::drift]"
-# ISOLATED TARGET DIR (2026-08-27). This step must build mindc the way CI does —
-# --no-default-features, i.e. WITHOUT mlir-build — but it used to write that binary
-# into the shared ./target, silently REPLACING the developer's working mindc. Two
-# false diagnoses in one session came from exactly that:
-#   * `mindc check std examples` then reports ~1294 E2003/E2007 "no std surface"
-#     errors where the CI-featured binary reports 0 — same tree, opposite verdict;
-#   * `mindc build --backend mlir` starts emitting a ~16KB LAUNCHER STUB that prints
-#     "[mind-runtime] Parsed ... evaluated ..." and EXITS 0 regardless of the
-#     program's return value, instead of a real ~37KB compiled binary — so every
-#     exit-code-based value check silently reads 0.
-# Detection if you ever suspect it: `strings target/release/mindc | grep -c mlir-opt`
-# is 4 on a full build and 2 on a --no-default-features one.
-# Building into target-preflight/ keeps this gate CI-faithful without corrupting the
-# tree the rest of the session measures against.
+# Isolated target dir ($PF_TARGET, never ./target): docs/gates/preflight-rationale.md, section 2.
 if CARGO_TARGET_DIR="$PF_TARGET" cargo build --release --no-default-features --features "std-surface cross-module-imports" --bin mindc --quiet 2>/dev/null; then
   errs=$("$PF_TARGET/release/mindc" check std/ examples/ 2>&1 | grep -E ': error:' || true)
   if [ -z "$errs" ]; then echo "ok (warnings allowed)"; else
@@ -178,18 +144,7 @@ done
 [ "$nf_ok" = 1 ] && echo "ok (all CI feature combos compile)"
 
 step "cfg-gate wiring contract  [ci.yml executable_semantics_tier first step]"
-# In the FAST path on purpose: pure text analysis, runs in well under a second, and
-# it is the cheapest possible catch for the most expensive failure shape in this
-# repo. A new `tests/*.rs` carrying a crate-level
-# `#![cfg(all(unix, feature = "..."))]` whose feature combo no CI run enables does
-# NOT fail visibly — cargo builds it as an EMPTY HARNESS, prints `ok. 0 passed` and
-# exits 0. Measured 2026-08-28 before this lint existed: 69 such files / 161 #[test]
-# fns, including tests/alias_miscompile_run.rs and tests/array_oob_trap_run.rs, the
-# dedicated regression gates for a real alias miscompile and for the deterministic
-# array-OOB trap. Both PASS when their features are enabled; neither had ever run.
-# The lint derives the required set from the test sources and the enabling set from
-# ci.yml + Cargo.toml's feature graph + the tier definitions in
-# scripts/exec_semantics_gate.sh, so there is no second hand-maintained list to drift.
+# Fast path on purpose (pure text analysis): docs/gates/preflight-rationale.md, section 3.
 if [ -f scripts/cfg_gate_wiring_lint.py ]; then
   if cw_out=$(python3 scripts/run_gate.py scripts/cfg_gate_wiring_lint.py 2>&1); then
     printf '%s\n' "$cw_out" | tail -1
@@ -202,13 +157,7 @@ else
 fi
 
 step "tier gate fails CLOSED on a failing test  [ci.yml executable_semantics_tier]"
-# The lint above proves a test FILE is reachable by some tier. This proves the tier
-# script GRADES what it runs: its triage matched only cargo's `--test <name>` rerun
-# hint, so a failing lib unit test, doctest or bin test (`--lib` / `--doc` /
-# `--bin <n>`) was attributed to nothing, cargo's exit status was printed and never
-# compared, and the aggregate `failed` count was printed and never asserted.
-# Synthetic tier logs replayed through --from-log, asserting the exit code — pure
-# text analysis, sub-second, so it belongs in the FAST path beside the lint above.
+# Proves the tier script grades what it runs: docs/gates/preflight-rationale.md, section 4.
 if [ -f scripts/test_exec_semantics_gate.py ]; then
   if tg_out=$(python3 scripts/run_gate.py --min-asserted 77 scripts/test_exec_semantics_gate.py 2>&1); then
     printf '%s\n' "$tg_out" | grep -E '^ran=' | sed 's/^/  /'
@@ -397,7 +346,7 @@ python3 scripts/run_gate.py --min-asserted 9 scripts/workflow_scan.py --self-tes
 # from an integer a gate printed. Measured before this test existed: a smoke whose
 # case loop was emptied still reported the length of its case list, and a gate
 # writing `asserted=99` to stderr outranked the shim's verdict. Text-only, seconds.
-python3 scripts/run_gate.py --min-asserted 94 tests/gate_assert_count_contract_test.py \
+python3 scripts/run_gate.py --min-asserted 97 tests/gate_assert_count_contract_test.py \
   || bad "gate-assert count contract FAILED"
 
 # The smoke-wiring lint's own mutation proof: fixture repos in which a class=gate
@@ -567,7 +516,7 @@ if [ "${1:-}" = "--full" ]; then
   # lower.rs / emit / mic@3 change. Keystone cargo-test + oracle-parity do NOT cover the
   # whole-module FLIP — this is the gate that reverted #287-F2 (#223 -> #224).
   if [ -f examples/mindc_mind/mic3_flip_smoke.py ]; then
-    if fl_out=$(python3 scripts/run_gate.py --min-asserted 3 examples/mindc_mind/mic3_flip_smoke.py 2>&1); then
+    if fl_out=$(python3 scripts/run_gate.py --min-asserted 4 examples/mindc_mind/mic3_flip_smoke.py 2>&1); then
       echo "ok (whole-module FLIP byte-identical)"
     else
       bad "mic@3 whole-module FLIP gate FAILED — this is the #287-F2 revert class:"; red_lines "$fl_out" '' '.' tail
@@ -713,9 +662,9 @@ python3 scripts/run_gate.py examples/mindc_mind/ri_d1_frozen_profile_gate.py || 
   sr_ref=/tmp/preflight-seed-before-advance.elf
   { git show "e52217f407d793a9afc4f2be10ffbab46579f6fb:$sr_seed" > "$sr_ref" && chmod +x "$sr_ref"; } || bad "the seed before its advance is not in this checkout"
   python3 examples/mindc_mind/native_lane_value_shapes_smoke.py --mint-stage2 "$sr_elf" --assert-fixed-point || bad "stage2 mint FAILED"
-  python3 scripts/run_gate.py --min-asserted 499 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows "$sr_elf" --string-rows-mindc "${MINDC_BIN:-}" || bad "string rows FAILED"
-  python3 scripts/run_gate.py --min-asserted 140 --timeout 1800 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows-selftest "$sr_ref" || bad "string rows self-test FAILED"
-  MIND_IDENTITY_PARTITION=merged python3 scripts/run_gate.py --min-asserted 615 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs "$sr_ref" --compiler "$sr_elf" || bad "identity FAILED"
+  python3 scripts/run_gate.py --min-asserted 559 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows "$sr_elf" --string-rows-mindc "${MINDC_BIN:-}" || bad "string rows FAILED"
+  python3 scripts/run_gate.py --min-asserted 141 --timeout 1800 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows-selftest "$sr_ref" || bad "string rows self-test FAILED"
+  MIND_IDENTITY_PARTITION=merged python3 scripts/run_gate.py --min-asserted 617 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs "$sr_ref" --compiler "$sr_elf" || bad "identity FAILED"
 
 fi
 

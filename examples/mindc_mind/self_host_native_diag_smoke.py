@@ -158,7 +158,7 @@ def frame_checks(direct: pathlib.Path) -> int:
         print(f"  {'PASS' if ok else 'FAIL'}  frame {label}{': ' + detail if detail and not ok else ''}")
 
     committed = (_HERE / "testdata" / "lane_keys.txt").read_bytes()
-    row("MINDKEY table == testdata/lane_keys.txt", lane_key_table(direct) == committed and committed.count(b"\n") == 26)
+    row("MINDKEY table == testdata/lane_keys.txt", lane_key_table(direct) == committed and committed.count(b"\n") == 27)
     for name, src, key, where in RENAMED:
         rc, out, err = feed(direct, src)
         want = HEAD + key + ")" + where + TAIL
@@ -169,7 +169,7 @@ def frame_checks(direct: pathlib.Path) -> int:
     def at(text: str, sub: str, extra: int = 0) -> int:
         return len(text[:text.index(sub)].encode()) + extra
 
-    names = {16: "lane.source.string", 17: "lane.type.mismatch", 64: "lane.extern.unknown_symbol", 27: "lane.key.27",
+    names = {16: "lane.source.string", 17: "lane.type.mismatch", 64: "lane.extern.unknown_symbol", 28: "lane.key.28",
              23: "lane.source.index", 39: "lane.string.use", 18: "lane.binop.non_scalar", 40: "lane.string.raw_newline",
              67: "lane.extern.callconv"}
     cases = [
@@ -177,7 +177,7 @@ def frame_checks(direct: pathlib.Path) -> int:
         ("in a fn", "", PROG, 17, at(PROG, "a + 1"), " in fn `helper` at line 2, column 12 of the composed user image."),
         ("second fn", "", PROG, 64, at(PROG, "helper(1)"),
          " in fn `main` at line 5, column 12 of the composed user image. Symbol `helper`."),
-        ("closing brace", "", PROG, 27, at(PROG, "}\nfn main"), " in fn `helper` at line 3, column 1 of the composed user image."),
+        ("closing brace", "", PROG, 28, at(PROG, "}\nfn main"), " in fn `helper` at line 3, column 1 of the composed user image."),
         ("after the fn", "", PROG, 23, at(PROG, "}\nfn main", 1), " at line 3, column 2 of the composed user image."),
         ("std region", STD, PROG, 39, at(STD, "a;"), " in fn `std_one` in the std region."),
         ("user after std", STD, PROG, 18, len(STD) + at(PROG, "helper(1)"),
@@ -245,7 +245,7 @@ ESC_LOOP = (
     "    return i;\n"
     "}\n"
 )
-GENERIC = "error[backend-native]: unsupported construct; use --backend=mlir\n"
+GENERIC = "error[backend-native]: unsupported construct\n"
 # A leading line feed is line 1. `s.cap` is line 3, column 12 (four spaces, then `return `).
 LEAD_CAP = (
     "\nfn take(s: String) -> i64 {\n"
@@ -335,7 +335,7 @@ def string_fail_path(direct: pathlib.Path) -> int:
                 and "in the std region" not in err, repr((rc, art is not None, err)))
         rc, err, art = build_native(TILDE)
         row("tilde: generic text, not a string key", rc == 3 and art is None and GENERIC in err
-            and "lane.string" not in err, repr((rc, err)))
+            and "lane.string" not in err and "--backend" not in err, repr((rc, err)))
         rc, err, art = build_native(LEAD_CAP)
         want = HEAD + "lane.string.cap)" + CAP_WHERE + TAIL
         row("leading newline: mindc build counts the blank line", rc == 3 and art is None and want in err,
@@ -410,7 +410,7 @@ def string_fail_path(direct: pathlib.Path) -> int:
                 ("extern block then escape inside later", BLOCK_LATER_ESC, "unknown string escape")):
             rc, err, art = build_native(src)
             row(f"{label}: mindc build stops in the host parser",
-                rc == 3 and art is None and marker in err and "E1001" in err
+                rc == 1 and art is None and marker in err and "E1001" in err
                 and "in fn `getpid`" not in err and "lane.string" not in err, repr((rc, err[:240])))
         for label, src in (
                 ("brace-less decl then escape const", DECL_ESC),
@@ -419,7 +419,7 @@ def string_fail_path(direct: pathlib.Path) -> int:
                 ("brace-less decl then raw inside later", LATER_RAW)):
             rc, err, art = build_native(src)
             row(f"{label}: mindc build does not name the declaration",
-                rc == 3 and art is None and "in fn `getpid`" not in err and "E1001" in err
+                rc == 1 and art is None and "in fn `getpid`" not in err and "E1001" in err
                 and "lane.string" not in err, repr((rc, err[:240])))
     finally:
         if saved_build is None:

@@ -34,16 +34,14 @@ use crate::project::MindcraftFormatConfig;
 pub enum FmtError {
     /// The source could not be parsed.
     ParseError(Vec<ParseError>),
-    /// Formatting would DESTROY source: identifiers present in the input are
-    /// absent from the output.  The formatter refuses to write rather than
-    /// emit a mangled file.
+    /// Formatting would DESTROY source: identifiers present in the input are absent from the
+    /// output. The formatter refuses to write rather than emit a mangled file.
     ///
-    /// Measured 2026-09-11 on a downstream module: `mindc fmt` reported success
-    /// and cut the file from 122 lines to 80, deleting its `module` declaration,
-    /// a `struct`, a `fn`, and four qualified call sites.  A layout formatter
-    /// must never change which identifiers a file mentions, so any loss is a
-    /// bug in the parser/printer pair and writing the result would lose the
-    /// user's code.
+    /// Measured 2026-09-11 on a downstream module: `mindc fmt` reported success and cut the file
+    /// from 122 lines to 80, deleting its `module` declaration, a `struct`, a `fn`, and four
+    /// qualified call sites. A layout formatter must never change which identifiers a file
+    /// mentions, so any loss is a bug in the parser/printer pair and writing the result would lose
+    /// the user's code.
     LossyFormat(Vec<(String, usize)>),
 }
 
@@ -68,6 +66,9 @@ impl std::fmt::Display for FmtError {
             FmtError::ParseError(errs) => {
                 write!(f, "parse error(s):")?;
                 for e in errs {
+                    if let Some(code) = e.cause_code {
+                        write!(f, " [{code}]")?;
+                    }
                     write!(f, " {e}")?;
                 }
                 Ok(())
@@ -120,24 +121,22 @@ pub fn format_source(src: &str, cfg: &MindcraftFormatConfig) -> Result<String, F
     Ok(out)
 }
 
-/// Canonicalisations the printer performs DELIBERATELY, as `(input, output)`
-/// keyword pairs.  Listed explicitly so an intentional rewrite is never
-/// mistaken for data loss — and so adding one is a decision someone records
-/// here rather than a silent widening of what counts as "not lost".
+/// Canonicalisations the printer performs DELIBERATELY, as `(input, output)` keyword pairs. Listed
+/// explicitly so an intentional rewrite is never mistaken for data loss — and so adding one is a
+/// decision someone records here rather than a silent widening of what counts as "not lost".
 const CANONICAL_KEYWORD_REWRITES: &[(&str, &str)] = &[("use", "import")];
 
-/// Identifiers and keywords the output drops relative to the input, or `None`
-/// when nothing is lost.
+/// Identifiers and keywords the output drops relative to the input, or `None` when nothing is lost.
 ///
-/// A layout formatter must not change WHICH identifiers a file mentions, so
-/// this is a whole-file invariant rather than a heuristic.  Comments and string
-/// literals are excluded: their contents are passed through bytewise and are
-/// not code, so a word appearing only inside them says nothing about the AST.
+/// A layout formatter must not change WHICH identifiers a file mentions, so this is a whole-file
+/// invariant rather than a heuristic. Comments and string literals are excluded: their contents are
+/// passed through bytewise and are not code, so a word appearing only inside them says nothing
+/// about the AST.
 ///
-/// Deliberately one-directional — it reports LOSSES, not gains.  A printer that
-/// inserts an identifier is suspect too, but this guard exists to stop the
-/// user's code disappearing, and a narrow check that always means what it says
-/// is worth more than a broad one that needs exceptions.
+/// Deliberately one-directional — it reports LOSSES, not gains. A printer that inserts an
+/// identifier is suspect too, but this guard exists to stop the user's code disappearing, and a
+/// narrow check that always means what it says is worth more than a broad one that needs
+/// exceptions.
 fn lost_identifiers(src: &str, out: &str) -> Option<Vec<(String, usize)>> {
     use std::collections::BTreeMap;
 
@@ -167,10 +166,9 @@ fn lost_identifiers(src: &str, out: &str) -> Option<Vec<(String, usize)>> {
     }
 }
 
-/// Multiset of identifier-shaped words, with comments and string literals
-/// removed.  Hand-scanned rather than lexed because the formatter must be able
-/// to run this check even on input whose finer structure the parser mishandled
-/// — which is exactly the situation the guard is for.
+/// Multiset of identifier-shaped words, with comments and string literals removed. Hand-scanned
+/// rather than lexed because the formatter must be able to run this check even on input whose finer
+/// structure the parser mishandled — which is exactly the situation the guard is for.
 fn identifier_counts(src: &str) -> std::collections::BTreeMap<String, usize> {
     let mut counts: std::collections::BTreeMap<String, usize> = Default::default();
     let bytes = src.as_bytes();
@@ -321,11 +319,10 @@ mod tests {
         );
     }
 
-    /// A keyword followed by a parenthesised unary `!` is ordinary MIND: `!`
-    /// binds at atom precedence, so negating a compound expression REQUIRES the
-    /// `!( … )` form. `return`/`if` are keywords, not callees, and the formatter
-    /// must accept every one of these in EVERY feature profile — they are part
-    /// of the frozen low-level grammar that `--no-default-features` builds.
+    /// A keyword followed by a parenthesised unary `!` is ordinary MIND: `!` binds at atom
+    /// precedence, so negating a compound expression REQUIRES the `!( … )` form. `return`/`if` are
+    /// keywords, not callees, and the formatter must accept every one of these in EVERY feature
+    /// profile — they are part of the frozen low-level grammar that `--no-default-features` builds.
     #[test]
     fn parenthesised_unary_not_after_keywords_formats() {
         expect_all_accepted(
@@ -339,10 +336,9 @@ mod tests {
         );
     }
 
-    /// `while` is a `std-surface` statement (`parse_while` is cfg-gated); the
-    /// bare grammar reads `while` as a plain identifier. The fixture is shared
-    /// by the std-surface acceptance test and the bare rejection pin below so
-    /// the two profiles are provably testing the same source.
+    /// `while` is a `std-surface` statement (`parse_while` is cfg-gated); the bare grammar reads
+    /// `while` as a plain identifier. The fixture is shared by the std-surface acceptance test and
+    /// the bare rejection pin below so the two profiles are provably testing the same source.
     const WHILE_UNARY_NOT_FIXTURE: &str =
         "fn f(a: bool, b: bool) -> i64 { while !(a && b) { return 1; } return 0; }\n";
 
@@ -361,11 +357,10 @@ mod tests {
         );
     }
 
-    /// Bare-build boundary pin: a `std-surface` program must not be silently
-    /// reconstructed by a formatter built without that feature. This fixture
-    /// fails to parse bare (`while` is an identifier there, and the shape does
-    /// not survive), so the formatter fails closed rather than rewriting it. If
-    /// `while` is ever admitted to the bare grammar, this test goes red on
+    /// Bare-build boundary pin: a `std-surface` program must not be silently reconstructed by a
+    /// formatter built without that feature. This fixture fails to parse bare (`while` is an
+    /// identifier there, and the shape does not survive), so the formatter fails closed rather than
+    /// rewriting it. If `while` is ever admitted to the bare grammar, this test goes red on
     /// purpose: move the fixture to the accepted set above, do not delete it.
     #[cfg(not(feature = "std-surface"))]
     #[test]
@@ -419,11 +414,10 @@ mod tests {
         );
     }
 
-    /// `assert` and `print` are STATEMENT KEYWORDS, so `assert!{ 1 == 1 }` is
-    /// `assert` applied to the unary-not of a block — grammar, not a macro. The
-    /// adjacency rule must not touch them, exactly as it must not touch
-    /// `return !(…)`. A source that meant Rust's `assert!` therefore still
-    /// formats; catching that needs the separator change noted in
+    /// `assert` and `print` are STATEMENT KEYWORDS, so `assert!{ 1 == 1 }` is `assert` applied to
+    /// the unary-not of a block — grammar, not a macro. The adjacency rule must not touch them,
+    /// exactly as it must not touch `return !(…)`. A source that meant Rust's `assert!` therefore
+    /// still formats; catching that needs the separator change noted in
     /// `separated_bang_is_a_statement_not_a_macro`, not a formatter guard.
     #[test]
     fn statement_keyword_followed_by_bang_is_not_a_macro() {
@@ -438,13 +432,12 @@ mod tests {
 
     /// The rule is ADJACENCY: `name!` is a macro, `name !expr` is two statements.
     ///
-    /// MIND statements need no separator (`let a = 1 let b = 2` parses), so a
-    /// bang divided from the preceding name by whitespace or a comment really is
-    /// a fresh unary-not statement, and printing it as one is faithful to the
-    /// grammar rather than a formatter rewrite. That permissiveness is a real
-    /// wart — it is what lets a mistyped macro survive at all — but narrowing it
-    /// is a grammar change affecting every `.mind` source, not a formatter fix.
-    /// This test pins the boundary so the distinction stays visible.
+    /// MIND statements need no separator (`let a = 1 let b = 2` parses), so a bang divided from the
+    /// preceding name by whitespace or a comment really is a fresh unary-not statement, and
+    /// printing it as one is faithful to the grammar rather than a formatter rewrite. That
+    /// permissiveness is a real wart — it is what lets a mistyped macro survive at all — but
+    /// narrowing it is a grammar change affecting every `.mind` source, not a formatter fix. This
+    /// test pins the boundary so the distinction stays visible.
     #[test]
     fn separated_bang_is_a_statement_not_a_macro() {
         expect_all_accepted(

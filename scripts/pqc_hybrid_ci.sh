@@ -15,6 +15,23 @@ readonly -a expected_tests=(
 )
 expected_listing="$(printf '%s\n' "${expected_tests[@]}" | LC_ALL=C sort)"
 
+# `K/N` (default 1/1) runs every N-th expected test from the K-th: the N shards together run the two tests once.
+shard="${1:-1/1}"
+if [[ ! "$shard" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] || (( BASH_REMATCH[1] > BASH_REMATCH[2] )); then
+  printf 'PQC-HYBRID-CONTROLS FAIL: the shard %s is not K/N with 1 <= K <= N\n' "$shard" >&2
+  exit 2
+fi
+shard_k="${BASH_REMATCH[1]}"
+shard_n="${BASH_REMATCH[2]}"
+selected=()
+for i in "${!expected_tests[@]}"; do
+  if (( i % shard_n == shard_k - 1 )); then selected+=("${expected_tests[$i]}"); fi
+done
+if (( ${#selected[@]} == 0 )); then
+  printf 'PQC-HYBRID-CONTROLS FAIL: the shard %s selects no test\n' "$shard" >&2
+  exit 2
+fi
+
 list_log="$(mktemp)"
 run_log="$(mktemp)"
 trap 'rm -f "$list_log" "$run_log"' EXIT
@@ -54,9 +71,9 @@ if [[ "$discovered_count" -ne "$expected_count" ]]; then
   exit 1
 fi
 
-"${cargo_test[@]}" "$test_prefix" -- --test-threads=1 | tee "$run_log"
+"${cargo_test[@]}" -- --exact --test-threads=1 "${selected[@]}" | tee "$run_log"  # the filters follow `--`: cargo takes one TESTNAME, libtest takes many
 
-for test_name in "${expected_tests[@]}"; do
+for test_name in "${selected[@]}"; do
   result_count="$(awk -v line="test $test_name ... ok" '$0 == line { n += 1 } END { print n + 0 }' "$run_log")"
   if [[ "$result_count" -ne 1 ]]; then
     printf 'PQC-HYBRID-CONTROLS FAIL: no unique passing result for %s\n' \
@@ -67,11 +84,11 @@ for test_name in "${expected_tests[@]}"; do
 done
 
 if ! grep -Eq \
-  '^test result: ok\. 2 passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out; finished in .+$' \
+  "^test result: ok\. ${#selected[@]} passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out; finished in .+$" \
   "$run_log"; then
-  printf 'PQC-HYBRID-CONTROLS FAIL: cargo did not report exactly 2 passing tests\n' >&2
+  printf 'PQC-HYBRID-CONTROLS FAIL: cargo did not report exactly %s passing tests\n' "${#selected[@]}" >&2
   exit 1
 fi
 
-printf 'PQC-HYBRID-CONTROLS complete discovered=%s executed=%s features=%s\n' \
-  "$discovered_count" "$expected_count" "$feature_set"
+printf 'PQC-HYBRID-CONTROLS complete discovered=%s executed=%s shard=%s features=%s\n' \
+  "$discovered_count" "${#selected[@]}" "$shard" "$feature_set"

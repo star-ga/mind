@@ -424,32 +424,5 @@ fn duplicate_map_key_is_rejected() {
     );
 }
 
-#[test]
-fn minimal_uleb_reader_rejects_zero_padding() {
-    // Guards the belt-and-braces half directly: `[0x89, 0x00]` and `[0x09]` must
-    // not both decode. Non-minimality is what let a length be re-encoded in place.
-    use libmind::ir::compact::v2::{uleb128_read, uleb128_read_minimal};
-    let padded: &[u8] = &[0x89, 0x00];
-    assert_eq!(
-        uleb128_read(&mut std::io::Cursor::new(padded)).unwrap(),
-        9,
-        "the lenient reader is what accepted the padding (documents the gap)"
-    );
-    assert!(
-        uleb128_read_minimal(&mut std::io::Cursor::new(padded)).is_err(),
-        "minimal reader must reject a zero-padded encoding"
-    );
-    // Canonical forms still read.
-    assert_eq!(
-        uleb128_read_minimal(&mut std::io::Cursor::new(&[0x09u8][..])).unwrap(),
-        9
-    );
-    assert_eq!(
-        uleb128_read_minimal(&mut std::io::Cursor::new(&[0x00u8][..])).unwrap(),
-        0
-    );
-    assert_eq!(
-        uleb128_read_minimal(&mut std::io::Cursor::new(&[0x80u8, 0x01][..])).unwrap(),
-        128
-    );
-}
+#[path = "verify_canonical_bytes/uleb_fixture.rs"]
+mod uleb_fixture;

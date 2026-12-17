@@ -328,8 +328,9 @@ pub fn nb_diag_impl(dst: i64) -> i64 {
     66
 }
 
-// RI-D1a diagnostic writer: fills `dst` with the generic message bytes,
-// returns its length. Byte-level (no string literals in the self-host dialect).
+// RI-D1a diagnostic writer: fills `dst` with the generic message bytes
+// ("error[backend-native]: unsupported construct" and a line feed), returns its
+// length. Byte-level (no string literals in the self-host dialect).
 pub fn nb_diag_generic(dst: i64) -> i64 {
     __mind_store_i8(dst + 0, 101);
     __mind_store_i8(dst + 1, 114);
@@ -375,28 +376,8 @@ pub fn nb_diag_generic(dst: i64) -> i64 {
     __mind_store_i8(dst + 41, 117);
     __mind_store_i8(dst + 42, 99);
     __mind_store_i8(dst + 43, 116);
-    __mind_store_i8(dst + 44, 59);
-    __mind_store_i8(dst + 45, 32);
-    __mind_store_i8(dst + 46, 117);
-    __mind_store_i8(dst + 47, 115);
-    __mind_store_i8(dst + 48, 101);
-    __mind_store_i8(dst + 49, 32);
-    __mind_store_i8(dst + 50, 45);
-    __mind_store_i8(dst + 51, 45);
-    __mind_store_i8(dst + 52, 98);
-    __mind_store_i8(dst + 53, 97);
-    __mind_store_i8(dst + 54, 99);
-    __mind_store_i8(dst + 55, 107);
-    __mind_store_i8(dst + 56, 101);
-    __mind_store_i8(dst + 57, 110);
-    __mind_store_i8(dst + 58, 100);
-    __mind_store_i8(dst + 59, 61);
-    __mind_store_i8(dst + 60, 109);
-    __mind_store_i8(dst + 61, 108);
-    __mind_store_i8(dst + 62, 105);
-    __mind_store_i8(dst + 63, 114);
-    __mind_store_i8(dst + 64, 10);
-    65
+    __mind_store_i8(dst + 44, 10);
+    45
 }
 
 
@@ -404,6 +385,11 @@ pub fn nb_diag_generic(dst: i64) -> i64 {
 // writes an EXACT diagnostic to fd 2, returns a NON-ZERO exit code (3). Called only
 // when selftest_native_elf_u fail-closed (0-byte ELF).
 pub fn nb_report_unsupported(src: i64, user_lo: i64, src_len: i64) -> i64 {
+    let rm_toks: Vec = lex_capped(src, src_len, nblr_cap());
+    let rm: i64 = rawmem_report(src, user_lo, rm_toks);
+    if rm > 0 {
+        return rm;
+    }
     let abi: i64 = nxa_user_refusal(src, user_lo, src_len);
     if abi > 0 {
         return nxa_report(abi);

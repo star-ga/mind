@@ -266,7 +266,7 @@ fn exported_functions_are_roots() {
 
     // executable_roots includes the export, and admission then refuses.
     let all = executable_roots(&ir, "main");
-    assert!(all.contains(&"exposed".to_string()));
+    assert!(all.iter().any(|r| r == "exposed"));
     let reach = reachable_from(&ir, &all).unwrap();
     assert!(reach.contains("exposed"));
     let verdict = profile_frozen_admits(&restrict_to_reachable(&ir, &reach));

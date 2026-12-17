@@ -388,6 +388,8 @@ fn both_reports_carry_exactly_the_documented_keys() {
             "signature_mldsa87_pubkey",
             "signature_slhdsa_pubkey",
             "provenance_authenticated",
+            "application_keys",
+            "collapse_receipts",
             "scope",
         ]),
         "attested report"
@@ -551,22 +553,19 @@ fn an_edit_of_the_unhashed_map_does_not_move_the_scope() {
         "pristine artifact: {}",
         pristine.stderr
     );
+    let written = libmind::version_id::evidence_toolchain();
+    assert_eq!(pristine.json["toolchain"], written.as_str());
 
     let bytes = std::fs::read(&art).expect("read artifact");
     let forged = dir.join("map_forged.ev");
-    std::fs::write(
-        &forged,
-        replace_string(&bytes, env!("CARGO_PKG_VERSION"), "forged-toolchain"),
-    )
-    .expect("write forged artifact");
+    let (version, _) = written.split_once('+').expect("a version and an id");
+    let other = ["0", "1"][usize::from(written.ends_with(&"0".repeat(40)))].repeat(40);
+    let forged_tc = format!("{version}+{other}");
+    std::fs::write(&forged, replace_string(&bytes, &written, &forged_tc)).expect("write forged");
 
     let v = verify_json(&forged);
     assert_eq!(v.code, Some(0), "the MAP is not hashed: {}", v.stderr);
-    assert_eq!(
-        v.json["toolchain"], "forged-toolchain",
-        "positive control: the edit landed: {}",
-        v.json
-    );
+    assert_eq!(v.json["toolchain"], forged_tc.as_str(), "edit: {}", v.json);
     assert_eq!(v.json["trace_hash_valid"], true, "report: {}", v.json);
     assert_eq!(scope(&v.json), "partial");
 }

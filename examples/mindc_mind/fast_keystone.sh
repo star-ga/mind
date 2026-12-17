@@ -37,7 +37,7 @@ t0=$(date +%s); pass=0; fail=0; skip=0
 # to the gitignored in-tree `.so` whenever `mindc build --emit=cdylib` fails, so ONE
 # broken self-host emit silently turns the WHOLE corpus green — the loudest possible
 # regression reported as a clean keystone. ci.yml already fails closed on exactly this
-# line for its smoke loops ("SKIPped with MINDC_SO set — vacuous green"); this is the
+# line for its smoke loops ("SKIPped with the self-host library set — vacuous green"); this is the
 # same rule for the local runner. It stays COLUMN-0 here on purpose: the tolerated
 # case is a deliberately-indented partial skip (mod_operator_smoke's documented
 # MIND_SMOKE_ALLOW_ENV_SKIP opt-in), which a local bare run may legitimately hit.

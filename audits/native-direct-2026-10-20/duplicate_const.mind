@@ -1,4 +1,5 @@
-// A duplicate const declaration refuses every read of it on the native route.
+// Historical 2026-10-20 repro: duplicate const declaration refusal on native route
+// On 2026-10-20 main a duplicate const declaration refused every read of it on the native route.
 const D: i64 = 5;
 fn a() -> i64 {
     return D;

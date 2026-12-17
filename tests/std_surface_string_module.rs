@@ -113,7 +113,7 @@ fn string_new_emits_alloc_and_three_stores() {
     let body = fn_body(&ir, "string_new");
 
     assert_eq!(
-        count_calls(body, "__mind_alloc"),
+        count_calls(body, "__mind_alloc_checked"),
         1,
         "string_new() body should allocate the heap record exactly once"
     );

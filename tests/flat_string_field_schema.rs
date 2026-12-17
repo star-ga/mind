@@ -368,7 +368,7 @@ fn literal_stores(body: &[Instr]) -> BTreeMap<i64, i64> {
     let base = body
         .iter()
         .find_map(|i| match i {
-            Instr::Call { dst, name, .. } if name == "__mind_alloc" => Some(*dst),
+            Instr::Call { dst, name, .. } if name == "__mind_alloc_checked" => Some(*dst),
             _ => None,
         })
         .expect("the literal allocates its record");

@@ -30,6 +30,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::project::ProjectManifest;
 
+mod guard;
+use guard::{copy_dir_all, refuse_dash_ref};
+
 // ---------------------------------------------------------------------------
 // Public option types
 // ---------------------------------------------------------------------------
@@ -464,12 +467,12 @@ fn check_lockfile_staleness(
     for (name, kind) in relevant {
         if let Some(entry) = lock.dependencies.iter().find(|e| &e.name == name) {
             let expected = match kind {
-                DepKind::Path(_) => "path:",
-                DepKind::Git { .. } => "git+",
+                DepKind::Path(path) => format!("path:{path}"),
+                DepKind::Git { url, .. } => format!("git+{url}"),
             };
-            if !entry.source.starts_with(expected) {
+            if entry.source != expected {
                 return Err(DepError::LockStale(format!(
-                    "Mind.lock entry for '{}' has source '{}' but manifest expects a {} dep. \
+                    "Mind.lock entry for '{}' has source '{}' but Mind.toml names '{}'. \
                      Run 'mindc lock' to update.",
                     name, entry.source, expected
                 )));
@@ -623,7 +626,11 @@ fn resolve_git_dep(
     let full_sha = git_rev_parse(&clone_dir, "HEAD")
         .map_err(|e| DepError::FetchFailed(format!("rev-parse HEAD for '{}': {e}", name)))?;
 
-    let tree_sha256 = compute_tree_sha256(&clone_dir)
+    // Stage a link-refusing copy first: a symlink is refused before the hash walk follows
+    // it and before any cache directory exists.
+    let staged = tmp.path().join("staged");
+    copy_dir_all(&clone_dir, &staged).map_err(|e| DepError::Io(format!("stage '{name}': {e}")))?;
+    let tree_sha256 = compute_tree_sha256(&staged)
         .map_err(|e| DepError::Io(format!("hash tree '{name}': {e}")))?;
 
     // Stage into permanent cache.
@@ -667,6 +674,10 @@ fn fetch_git_dep_into(entry: &LockEntry, cache_dir: &Path) -> Result<(), DepErro
             .map_err(|e| DepError::FetchFailed(format!("cannot fetch '{}': {e}", entry.name)))?;
     }
 
+    // Refuse a symlink before the old cache is removed or a new one is created.
+    let staged = tmp.path().join("staged");
+    copy_dir_all(&clone_dir, &staged)
+        .map_err(|e| DepError::Io(format!("stage '{}': {e}", entry.name)))?;
     if cache_dir.exists() {
         fs::remove_dir_all(cache_dir)
             .map_err(|e| DepError::Io(format!("remove old cache: {e}")))?;
@@ -679,6 +690,7 @@ fn fetch_git_dep_into(entry: &LockEntry, cache_dir: &Path) -> Result<(), DepErro
 }
 
 fn shallow_clone(url: &str, git_ref: &str, dest: &Path) -> Result<()> {
+    refuse_dash_ref(git_ref)?;
     let out = Command::new("git")
         .args([
             "clone",
@@ -701,6 +713,7 @@ fn shallow_clone(url: &str, git_ref: &str, dest: &Path) -> Result<()> {
 }
 
 fn full_clone_and_checkout(url: &str, sha: &str, dest: &Path) -> Result<()> {
+    refuse_dash_ref(sha)?;
     let out = Command::new("git")
         .args(["clone", "--", url, &dest.to_string_lossy()])
         .output()
@@ -976,28 +989,6 @@ pub(crate) fn mini_sha256(data: &[u8]) -> [u8; 32] {
         out[i * 4..i * 4 + 4].copy_from_slice(&word.to_be_bytes());
     }
     out
-}
-
-// ---------------------------------------------------------------------------
-// Utility: recursive directory copy (skipping .git)
-// ---------------------------------------------------------------------------
-
-fn copy_dir_all(src: &Path, dst: &Path) -> Result<()> {
-    fs::create_dir_all(dst)?;
-    for entry in fs::read_dir(src)?.flatten() {
-        let name = entry.file_name();
-        if name == ".git" {
-            continue;
-        }
-        let src_path = entry.path();
-        let dst_path = dst.join(&name);
-        if src_path.is_dir() {
-            copy_dir_all(&src_path, &dst_path)?;
-        } else {
-            fs::copy(&src_path, &dst_path)?;
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]

@@ -21,7 +21,7 @@ This directory contains benchmark results and performance analysis for the MIND 
 **Scope**: MIND measures **frontend only** (parse + typecheck + IR lowering). Does not include code generation.
 
 See **[BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md)** for detailed methodology and results.
-See **[FINAL_PATENT_RESULTS.md](FINAL_PATENT_RESULTS.md)** for patent benchmark documentation.
+See **[RUN_GUIDE.md](RUN_GUIDE.md)** for benchmark execution and methodology documentation.
 
 ## External comparison evidence
 

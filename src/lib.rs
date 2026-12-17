@@ -72,6 +72,7 @@ pub mod stdlib;
 pub mod target;
 pub mod type_checker;
 pub mod types;
+pub mod version_id;
 
 #[cfg(feature = "autodiff")]
 pub mod autodiff;

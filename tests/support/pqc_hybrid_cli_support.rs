@@ -174,3 +174,6 @@ pub(super) fn assert_bad_32_byte_seed(env_name: &str, seed: &str, label: &str, d
         "diagnostics must not echo the configured seed for {env_name}: {output}"
     );
 }
+
+#[path = "pqc_lone_leg_controls.rs"]
+mod lone_leg;

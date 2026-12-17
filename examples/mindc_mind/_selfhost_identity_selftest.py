@@ -79,13 +79,19 @@ def _merged_selftest() -> bool:
     runs = {elf(b"a"): (0, b"x"), elf(b"b"): (0, b"x"), elf(b"c"): (0, b"y"), elf(b"d"): (-11, b""), pro: (33, b""),
             elf(b"e"): (33, b""), elf(b"L"): (33, b"x"), pro_eq: (0, b"x"), pro_b: (33, b""),
             note_a: (0, b"q"), note_b: (0, b"q"), elf(b"T"): None, elf(b"U"): None, elf(b"r1"): (1, b"\x01" + bytes(7)),
-            elf(b"c0"): (0, bytes(8)), elf(b"c2"): (2, bytes(8))}
+            elf(b"c0"): (0, bytes(8)), elf(b"c2"): (2, bytes(8)), elf(b"s70"): (70, b""), elf(b"z3"): (3, b""),
+            elf(b"t4"): (-4, b"ab"), elf(b"s7o"): (70, b"ab"), elf(b"c4"): (4, b"abX"), elf(b"c5"): (4, b"zz")}
     msg = b"error[native-lane]: the program is outside candidate native-lane-v1 ("
     keyed = lambda key, line: (3, b"", msg + key + b") in fn `f` at line " + line + b", column 1 of the composed user image.\n")
     at = lambda key, line, col: (3, b"", msg + key + b") at line " + line + b", column " + col + b" of the composed user image.\n")
     sres, ext = "fn f() -> String {\n    1\n}\n", keyed(b"lane.extern.type", b"1")
     std_site = lambda fn: (3, b"", msg + b"lane.string.result) in fn `" + fn + b"` in the std region. No artifact written.\n")
     std_g = "pub fn g(s: String) -> String {\n    1\n}\n"
+    std_key = lambda key, fn: (3, b"", msg + key + b") in fn `" + fn + b"` in the std region. No artifact written.\n")
+    std_b = "pub fn g(s: String) -> String {\n    let mut o: String = s;\n    o\n}\n"
+    std_h = "pub fn h() -> i64 {\n    let mut o: String = s;\n    1\n}\n"
+    std_c = "pub fn g(s: String) -> String {\n    // let mut o: String = s;\n    s\n}\n"
+    plain_generic = (3, b"", b"error[backend-native]: unsupported construct\n")
     std_sha = "pub fn sha(n: i64) -> i64 {\n    let z: i64 = __mind_free(n);\n    return z;\n}\n"
 
     def fake(image, args=(), env=None):
@@ -103,11 +109,22 @@ def _merged_selftest() -> bool:
     lit_loop = 'fn main() -> i64 {\n    while i < 2 {\n        let f: i64 = __mind_free(i);\n    }\n    print("z");\n    return 0;\n}\n'
     cond_free = "fn main() -> i64 {\n    while __mind_free(i) < 2 {\n        i = i + 1;\n    }\n    return i;\n}\n"
     via_g = "fn h() {\n    g()\n}\nfn main() {\n    h()\n}\n"
+    ua_nol = "fn main() -> i64 {\n    let p: i64 = __mind_alloc(8);\n    return 0;\n}\n"  # a user allocation call, no ret0 line: no class
+    ua = "// mind: native_alloc = ret0\n" + ua_nol  # the opt-in line: bit 5
+    ua_note, ua_dir = "fn main() -> i64 {\n    // __mind_alloc(8)\n    return 0;\n}\n", "// mind: native_alloc = bump\n" + ua
+    ua_re = ua.replace("__mind_alloc(8)", "__mind_realloc(0, 8)")
     rows = lambda keys=None, libc=(), alloc=None, admit=None, pos=None, alloc_class=None, std="": {"libc": frozenset(libc), "keys": keys or {}, "alloc": alloc or {}, "admit": admit or {}, "pos": pos or {}, "alloc_class": alloc_class or {}, "std": std}
     arity = {"named": frozenset({"lane.extern.arity"})}
     exf = rows({"ex": frozenset({"lane.extern.unknown_symbol"})}, pos={"ex": {"lane.extern.unknown_symbol": frozenset({(1, 17)})}})
     admit_ok, kb = rows(libc={"adm"}, admit={"adm": [(42, {"EXIT": "42"}, (), None)]}), "examples/mindc_mind/testdata/native_avx2/k3_bank.mind"
     k87, ref1, cand0 = "fn main() { __mind_group_bank_i64(0, 0, 0, 0, 35) }\n", ok(elf(b"r1")), ok(elf(b"c0"))
+
+    cr_hash = bytes(range(32))
+    cr_old, cr_new = _note_elf(bytes(32), 1), _note_elf(cr_hash, 1)
+    cr_code = bytes(b if i != 0x10 else 9 for i, b in enumerate(cr_new))  # a code byte before the descriptor
+    sn_old, sn_new = _note_elf(bytes(8), 1), _note_elf(b"\x01" * 8, 1)  # a PT_NOTE under 32 B has no descriptor: no class
+    rust = lambda note=cr_hash, mic3=b"..__mind_alloc_checked..", none=False, gap=None: {**rows(), "rust_ref": lambda _t: None if none else (note, mic3), "gap_rows": gap or {}}
+    other, row = bytes(range(1, 33)), {"cr": cr_hash.hex()}  # a reference hash that is not the candidate note; one row for the program "cr"
 
     def v(name, text, ref, cand, facts):
         return _merged_partition({name: text}, [(name, ref, cand)], facts, 1, 0, True, fake)
@@ -155,7 +172,101 @@ def _merged_selftest() -> bool:
         ("lf", lit_loop, ok(elf(b"a")), ok(pro_eq), rows(), 1),
         ("wc", cond_free, ok(elf(b"d")), ok(pro), rows(alloc={"wc": (33, ())}), 0),
         ("s", via_g, generic, std_site(b"g"), {**rows(), "std": std_g}, 2),
+        ("gt", plain, generic, plain_generic, rows(), 2), ("gt", plain, other, plain_generic, rows(), 1),
+        ("gt", plain, generic, (3, b"", plain_generic[2] + b"more\n"), rows(), 1),
+        ("gt", plain, generic, (1, b"", plain_generic[2]), rows(), 1),
+        ("s", via_g, generic, std_key(b"lane.string.binding", b"g"), {**rows(), "std": std_b}, 2),
+        ("s", via_g, generic, std_key(b"lane.string.binding", b"g"), {**rows(), "std": std_g}, 1),
+        ("s", via_g, generic, std_key(b"lane.string.binding", b"g"), {**rows(), "std": std_g + std_h}, 1),
+        ("s", via_g, generic, std_key(b"lane.string.binding", b"g"), {**rows(), "std": std_c}, 1),
+        # user allocation returns 0: runs equal, or the reference stops (70) or dies and the candidate exits as its row
+        ("ua", ua, ok(elf(b"a")), ok(elf(b"b")), rows(), 0), ("ua", ua_re, ok(elf(b"a")), ok(elf(b"b")), rows(), 0),
+        ("ua", ua_note, ok(elf(b"a")), ok(elf(b"b")), rows(), 1), ("ua", ua_dir, ok(elf(b"a")), ok(elf(b"b")), rows(), 1),
+        ("ua", ua_nol, ok(elf(b"a")), ok(elf(b"b")), rows(), 1),
+        ("ua", ua, ok(elf(b"a")), ok(elf(b"c")), rows(), 1), ("ua", ua, ok(note_a), ok(note_b), rows(), 1),
+        ("ua", ua, ok(elf(b"s70")), ok(elf(b"z3")), rows(alloc={"ua": (3, ())}), 0),
+        ("ua", ua, ok(elf(b"s70")), ok(elf(b"z3")), rows(alloc={"ua": (4, ())}, alloc_class={"ua": "RECLAIM"}), 1),
+        ("ua", ua, ok(elf(b"s70")), ok(elf(b"z3")), rows(), 0), ("ua", ua, ok(elf(b"s7o")), ok(elf(b"c5")), rows(), 1),
+        ("ua", ua, ok(elf(b"d")), ok(elf(b"z3")), rows(alloc={"ua": (3, ())}), 0),
+        ("ua", ua, ok(elf(b"a")), ok(pro), rows(), 1),
+        # the reference stopped at the allocator (signal 4 / exit 70) and the candidate printed its bytes first: accepted
+        ("ua", ua, ok(elf(b"t4")), ok(elf(b"c4")), rows(), 0), ("ua", ua, ok(elf(b"t4")), ok(elf(b"c5")), rows(), 1),
+        ("ua", ua, ok(elf(b"d")), ok(elf(b"c4")), rows(), 1),
+        ("ua", ua, ok(elf(b"t4")), ok(elf(b"c4")), rows(alloc={"ua": (5, ())}, alloc_class={"ua": "BUMP"}), 1),
+        # checked record note: differs in the PT_NOTE descriptor only, equal to the Rust reference hash, reference names the callee
+        ("cr", plain, ok(cr_old), ok(cr_new), rust(), 2), ("cr", plain, ok(cr_old), ok(_note_elf(cr_hash, 2)), rust(), 1), ("cr", plain, ok(cr_old), ok(cr_code), rust(), 1),
+        ("cr", plain, ok(cr_old), ok(cr_new), rust(note=bytes(31) + b"\x01"), 1), ("cr", plain, ok(cr_old), ok(cr_new), rust(mic3=b"__mind_alloc"), 1),
+        ("cr", plain, ok(cr_old), ok(cr_new), rust(none=True), 1), ("cr", plain, ok(cr_old), ok(cr_new), rows(), 1),
+        ("cr", plain, ok(cr_old), ok(cr_new + b"\x00"), rust(), 1), ("cr", lit, ok(cr_old), ok(cr_new), rust(), 1),
+        ("cr", plain, ok(cr_old), ok(cr_new), rust(note=cr_hash[:31] + b"\xff"), 1), ("cr", plain, ok(sn_old), ok(sn_new), rust(note=sn_new[0x60:0x80]), 1),
+        ("cr", plain, ok(_note_elf(cr_hash[:4] + bytes(32), 1)), ok(_note_elf(cr_hash + bytes(4), 1)), rust(), 1),  # the hash is not the last 32 B of the PT_NOTE
+        # note gap by its row: the row note, a reference hash that differs, the callee; a changed digit, an equal reference, no callee,
+        # a changed code byte, a row of another program, or no row is red
+        ("cr", plain, ok(cr_old), ok(cr_new), rust(note=other, gap=row), 2), ("cr", plain, ok(cr_old), ok(cr_new), rust(gap=row), 1),
+        ("cr", plain, ok(cr_old), ok(cr_new), rust(note=other, gap={"cr": ("f" if cr_hash.hex()[0] != "f" else "e") + cr_hash.hex()[1:]}), 1),
+        ("cr", plain, ok(cr_old), ok(cr_new), rust(note=other, mic3=b"__mind_alloc", gap=row), 1), ("cr", plain, ok(cr_old), ok(cr_code), rust(note=other, gap=row), 1),
+        ("cr", plain, ok(cr_old), ok(cr_new), rust(note=other, gap={"cs": cr_hash.hex()}), 1), ("cr", plain, ok(cr_old), ok(cr_new), rust(note=other), 1),
     ]
     return (good and _row_shape_ok() and all(v(*c[:5]) == c[5] for c in cases)
             and died({"al": (33, ())}) == 0 and died({"al": (2, ("a", "b"))}) == 0
-            and died({"al": (34, ())}) == 1 and died({}) == 1)
+            and died({"al": (34, ())}) == 1 and died({}) == 1 and _literal_partition_selftest())
+
+
+def _partition_compare(source: dict[str, str], pairs: list, std_literals: int, jobs: int, min_images: int) -> int:
+    """String-literal identity. A literal-free program keeps the same image; a program with a literal
+    gets a different image that runs to the same exit and stdout. A refusal must repeat.
+    0 = all hold, 1 = a violation, 2 = nothing compared."""
+    from concurrent.futures import ThreadPoolExecutor
+    from _selfhost_identity import elf_note, run_image, string_literals
+    is_image = lambda r: r[0] == 0 and r[1][:4] == b"\x7fELF"
+    bad, same, changed, refused = [], [], [], 0
+    for name, ref, cand in pairs:
+        lits = string_literals(source[name])
+        if ref[0] < 0 or cand[0] < 0:
+            bad.append(f"{name}: crash ref={ref[0]} cand={cand[0]}")
+        elif not is_image(ref) and not is_image(cand):
+            refused += 1
+            if ref != cand:
+                bad.append(f"{name}: refusal differs: ref rc={ref[0]} cand rc={cand[0]}")
+        elif is_image(ref) != is_image(cand):
+            bad.append(f"{name}: ref {'image' if is_image(ref) else 'refusal'}, cand {'image' if is_image(cand) else 'refusal'}")
+        elif (ref[1] == cand[1]) == (lits == 0):
+            (same if lits == 0 else changed).append((name, lits, ref[1], cand[1]))
+        else:
+            bad.append(f"{name}: {lits} string literal(s) in the text, image {'unchanged' if lits else 'changed'}")
+    with ThreadPoolExecutor(jobs) as pool:
+        runs = list(pool.map(lambda c: (run_image(c[2]), run_image(c[3])), changed))
+    equal = unrun = 0
+    for (name, lits, ref_image, cand_image), (ref_run, cand_run) in zip(changed, runs):
+        if elf_note(ref_image) != elf_note(cand_image):
+            bad.append(f"{name}: the PT_NOTE differs (the literal handle must not move the trace hash)")
+            verdict = "NOTE DIFFERS"
+        elif ref_run is None and cand_run is None:
+            unrun += 1
+            verdict = "unrun (both time out)"
+        elif ref_run != cand_run:
+            bad.append(f"{name}: ref run {ref_run if ref_run is None else ref_run[0]} cand run {cand_run if cand_run is None else cand_run[0]}, output differs")
+            verdict = "RUN DIFFERS"
+        else:
+            equal += 1
+            verdict = f"run equal exit={ref_run[0]} stdout={len(ref_run[1])}B"
+        print(f"  DIFF  {name}: {lits} literal(s), image {len(ref_image)} -> {len(cand_image)} B, {verdict}")
+    for name, _, image, _ in same:
+        print(f"  SAME  {name}: no literal, image {len(image)} B")
+    for b in bad:
+        print("  FAIL  " + b)
+    print(f"PARTITION programs={len(pairs)} literal_free_same={len(same)} literal_bearing_changed={len(changed)} "
+          f"run_equal={equal} unrun={unrun} refusals_equal={refused} violations={len(bad)} std_blob_literals={std_literals}")
+    return 1 if bad else 2 if len(same) + len(changed) < min_images or not changed else 0
+
+
+def _literal_partition_selftest() -> bool:
+    """The string-literal partition runs: an unchanged image with no literal gives 2 (nothing compared), a changed one
+    gives 1, and an unchanged image of a text with a literal gives 1 (the literal counter is read)."""
+    import contextlib
+    import io
+    a, b = (0, b"\x7fELF" + bytes(60), b""), (0, b"\x7fELF" + bytes(59) + b"\x01", b"")
+    free, lit = {"p": "fn main() { 1 }\n"}, {"p": 'fn main() { print("a"); }\n'}
+    with contextlib.redirect_stdout(io.StringIO()):
+        return (_partition_compare(free, [("p", a, a)], 0, 1, 0) == 2 and _partition_compare(free, [("p", a, b)], 0, 1, 0) == 1
+                and _partition_compare(lit, [("p", a, a)], 0, 1, 0) == 1)

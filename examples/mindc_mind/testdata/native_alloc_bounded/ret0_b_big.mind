@@ -1,0 +1,15 @@
+// A block above the 2 GiB address-space cap. As written the user call stops (exit 70). With the ret0 line
+// (case line_ret0_b_big) it returns 0 (the bounded layout maps its overflow region on demand) and the next
+// small block still works.
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(1500000000);
+    if p != 0 {
+        return 1;
+    }
+    let q: i64 = __mind_alloc(64);
+    if q == 0 {
+        return 2;
+    }
+    __mind_store_i64(q + 56, 3);
+    return __mind_load_i64(q + 56);
+}

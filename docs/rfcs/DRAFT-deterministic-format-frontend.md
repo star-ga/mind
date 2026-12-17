@@ -581,8 +581,8 @@ runtime roadmap, `mind-runtime`). *DESIGN-ONLY.*
   bypassed, weakened, or redefined. `trace_hash`/mic@3 seam unchanged. This RFC
   does not touch the *definition* of any gate.
 - **NOT signed evidence.** The `map`/`mic@x` anchor is a **hash-anchored** mic@3
-  trace, not a cryptographically signed one — Ed25519/ML-DSA signing is RFC 0016
-  Phase C, pending. No "signed" language here.
+  trace, not a cryptographically signed one — signing is opt-in and off by default
+  (RFC 0016 Phase C, `pqc-hybrid-ml-dsa-87-slh-dsa-256s`; Ed25519 is retired). No "signed" language here.
 - **AOT vs runnable honesty.** Phase 0 is runnable on the shipped
   `mindc build --emit cdylib` path today. Phases 1+ are AOT-emitter work that
   does not exist yet and is marked DESIGN-ONLY throughout.

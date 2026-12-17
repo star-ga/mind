@@ -56,7 +56,8 @@ A 2026-05-26 architecture audit (mind-architect + mind-auditor) found MIND carri
 - **v2 `Graph`** (`src/ir/compact/v2/`) — a separate, weaker IR: ~19–22 pure-dataflow
   opcodes, **no control flow, no functions, no SIMD** (`types.rs:146`). Carries the
   mic@2 / mic@2.1 / MIC-B binary lineage, the MAP epilogue, **all** of the RFC 0016
-  evidence-chain machinery, and Ed25519 signing.
+  evidence-chain machinery, and signing (Ed25519 at that date, now **retired**: the
+  shipped opt-in scheme is `pqc-hybrid-ml-dsa-87-slh-dsa-256s`, RFC 0016 §6).
 
 The governance/provenance layer (RFC 0016 evidence chains, mic@2.1 MAP, signing) was
 built entirely on the v2 `Graph`. But the v2 `Graph` **cannot represent a real
@@ -109,7 +110,7 @@ Two independent properties, and neither existing format has both:
 | | data model | container |
 |---|---|---|
 | **mic@1** (text) | ✅ full `IRModule` (control flow, functions, SIMD) | ❌ text; **no metadata slot** (parser fails closed, `parse.rs:142-143`) |
-| **mic@2/2.1/MIC-B** (binary) | ❌ v2 `Graph` (≤22 dataflow opcodes; **cannot** encode `if`/`while`/`call`) | ✅ binary, compact, MAP epilogue, Ed25519 — already built |
+| **mic@2/2.1/MIC-B** (binary) | ❌ v2 `Graph` (≤22 dataflow opcodes; **cannot** encode `if`/`while`/`call`) | ✅ binary, compact, MAP epilogue, Ed25519 (since **retired**; see RFC 0016 §6) — already built |
 
 The v2 `Graph`'s **data model**, not its encoding, is what disqualified it — and is the
 root cause of the audit (evidence built on the good container, but it could only hold
@@ -132,12 +133,12 @@ retained only as the human-readable/`--emit-ir` view (§3.4), never as the hash 
 ### 3.2 Canonical container: **mic@3** — binary `IRModule` + embedded MAP
 Extend the binary mic@2/MIC-B encoding to carry the **full `IRModule`** instruction set
 (control flow, functions, SIMD) **plus** the mic@2.1 MAP epilogue (`evidence_chain.*` +
-Ed25519). This is `mic@3` — strictly better than both existing formats: compact binary,
+the signature keys; the Ed25519 of this 2026-05 design is **retired**, RFC 0016 §6). This is `mic@3` — strictly better than both existing formats: compact binary,
 **embedded** signed provenance (the mic@2.1 spec's stated stance — "embedded so verifiers
 need no separate sidecar"), *and* able to represent real programs.
 
 - **Reuse, don't rebuild, the container.** The MAP / canonical-sort / `emit_micb` /
-  Ed25519 machinery in `v2/` is kept verbatim; only the **value/instruction section**
+  Ed25519 machinery in `v2/` (Ed25519 is **retired** from signing; RFC 0016 §6) is kept verbatim; only the **value/instruction section**
   grows from the 22 dataflow opcodes to the full `IRModule` instruction set. The MAP is
   versioned independently (`evidence_chain.schema = 1`); the binary body is `mic@3`.
 - **mic@1 text is retained** as the human-readable/auditable view (a *feature* for an
@@ -238,10 +239,12 @@ today; convergence is a tracked deliverable**, not a shipped fact.
    trace_hash = `ir_trace_hash`). 6 CLI round-trip tests (emit → `mic3_evidence_report`
    verifies). Additive — default build + `--emit-mic`/`--emit-obj`/`--emit-shared`
    byte-unchanged; bootstrap 7/7. (Signing now SHIPS as an **additive, optional,
-   opt-in** layer — crypto-agile Ed25519 / ML-DSA-65 (FIPS-204) / hybrid over the
+   opt-in** layer — the post-quantum hybrid `pqc-hybrid-ml-dsa-87-slh-dsa-256s`
+   (ML-DSA-87 FIPS 204 + SLH-DSA-SHAKE-256s FIPS 205, both legs must verify; Ed25519 and
+   `hybrid-ed25519-ml-dsa-65` are **retired**, RFC 0016 §6) over the
    canonical provenance preimage (trace_hash + all other `evidence_chain.*` keys);
    enabled only via an operator key-seed env var, **never signed-by-default**;
-   unsigned artifacts stay byte-identical, `schema` stays Int 1, **no `mic@N`
+   unsigned artifacts carry no signature entry; `mindc` writes `schema` Int 2 (a library caller with another string keeps Int 1), **no `mic@N`
    bump**. Only wiring it into the release-tag CI runner is still pending §3.4.)
 4. **`mindc verify <artifact>`** reads a mic@3 artifact, recomputes `trace_hash` over its
    IR body, compares, validates the signature (shares the RFC 0017 surface, #290).
@@ -279,7 +282,7 @@ keystone bootstrap are never regressed (mic@3 is added alongside, not in place o
 1. Spec + implement the **mic@3** binary `IRModule` encoding (§4.1) with the
    `save→load→save` fixed-point test — the foundational, keystone-safe addition
    (a new emit target; mic@1 and the bootstrap are untouched).
-2. Attach the MAP/Ed25519 container to mic@3 + wire `mindc <file> --emit-evidence <path>` (§4.2–4.3).
+2. Attach the MAP/signature container (Ed25519 is **retired**; the shipped opt-in scheme is `pqc-hybrid-ml-dsa-87-slh-dsa-256s`) to mic@3 + wire `mindc <file> --emit-evidence <path>` (§4.2–4.3).
 3. `oracle.rs` + CI gate for bit-identity (§3.5 / #307).
 
 > Note: mic@3 is **added alongside** mic@1 — it does not modify the frozen mic@1 parser,
