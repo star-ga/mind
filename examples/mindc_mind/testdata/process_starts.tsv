@@ -322,6 +322,7 @@ scripts/test_identity_exact.py	rulebook	bash or sh on a script
 scripts/test_identity_exact.py	commit_as	git
 scripts/test_identity_exact.py	scratch_run	bash or sh on a script
 scripts/test_identity_exact.py	case_real_history	bash or sh on a script; git
+scripts/test_identity_exact.py	case_owner_pair_rulebook	git
 scripts/test_release_limits.py	_drop_stub_file	git
 scripts/test_release_limits.py	_shard_run	bash on scripts/pqc_hybrid_ci.sh, with a stub cargo script first on PATH
 scripts/test_release_limits.py	script_cases	a Python harness of this repository (scripts/run_gate.py on a plain file)
