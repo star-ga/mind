@@ -10,6 +10,11 @@ stale. A pass on today's history proves nothing about the guards, so every
 guard has a case that goes RED when the guard is cut (the scratch cases build a
 tiny repo and aim the row at one of its commits; the gate bytes are the same).
 
+It also pins the ONE second allowed pair (OWNER_IDENTITY_PAIR_REGEX): a commit
+passes with it only when the author AND the committer are both that pair. Each
+mixed form is red, the message rules still apply, and a rulebook without the
+variable makes the gate refuse to run (an empty regex would match anyone).
+
 Run: ``python3 scripts/test_identity_exact.py`` (no third-party deps).
 Companion of scripts/test_no_ai_attribution.py (the older identity cases).
 """
@@ -31,6 +36,8 @@ PATTERNS = ROOT / "scripts" / "ai_attribution_patterns.sh"
 HOUSE = ("STARGA Inc", "noreply@star.ga")
 PLATFORM = ("GitHub", "noreply@github.com")
 OTHER = ("Some Person", "person@example.com")
+OWNER = ("Nikolai Nedovodin", "info@star.ga")
+OWNER_RE = r"^Nikolai Nedovodin <info@star\.ga>$"
 HOUSE_TRAILER = "Co-authored-by: STARGA Inc <noreply@star.ga>"
 ROW = ("6192fa31edf478d0b14f6135db9df00f1a4ada25", "squash merge of 2026-11-23, public")
 LOG_FORM = "identity exemption (exact sha; author check and the one house co-author line): "
@@ -77,11 +84,12 @@ def commit_as(repo: Path, msg: str, author, committer) -> str:
     return git("rev-parse", "HEAD", cwd=repo).stdout.strip()
 
 
-def scratch_run(commits, listed: int, *args: str, rng: str = "BASE", row=None, env=None):
+def scratch_run(commits, listed: int, *args: str, rng: str = "BASE", row=None, env=None,
+                patterns: str | None = None):
     """Scratch repo: a house base commit, then `commits` (msg, author,
     committer). The gate copy has its one row re-aimed at commit `listed`
     (`row` maps that sha to the sha written in the row; `env` replaces the child
-    environment). Returns (result, shas)."""
+    environment; `patterns` replaces the rulebook text). Returns (result, shas)."""
     with tempfile.TemporaryDirectory() as td:
         repo = Path(td)
         git("init", "-q", cwd=repo)
@@ -92,7 +100,10 @@ def scratch_run(commits, listed: int, *args: str, rng: str = "BASE", row=None, e
                           CCM.read_text(), count=1)
         check("scratch gate copy re-aims exactly one exact-SHA row", n == 1, f"n={n}")
         (repo / "scripts").mkdir()
-        shutil.copy2(PATTERNS, repo / "scripts" / PATTERNS.name)
+        if patterns is None:
+            shutil.copy2(PATTERNS, repo / "scripts" / PATTERNS.name)
+        else:
+            (repo / "scripts" / PATTERNS.name).write_text(patterns)
         (repo / "scripts" / CCM.name).write_text(text)
         span = f"{base}..HEAD" if rng == "BASE" else "HEAD~1..HEAD"
         r = subprocess.run(["bash", "scripts/check_commit_messages.sh", *args, span],
@@ -125,6 +136,19 @@ def case_real_history() -> None:
         check("a planted commit with a personal author gives status 1",
               rp.returncode == 1 and "identity:" in rp.stdout,
               f"rc={rp.returncode} out={rp.stdout.strip()[-300:]!r}")
+    for name, author, committer, want in (
+            ("a planted commit with the owner pair in both fields gives status 0",
+             OWNER, OWNER, 0),
+            ("a planted commit with the owner author and the platform committer gives status 1",
+             OWNER, PLATFORM, 1)):
+        with tempfile.TemporaryDirectory() as td:
+            clone = Path(td) / "c"
+            git("clone", "-q", "--shared", str(ROOT), str(clone), cwd=Path(td))
+            commit_as(clone, "chore: planted", author, committer)
+            rp = subprocess.run(["bash", str(CCM), "--identity", "v0.10.4..HEAD"],
+                                cwd=clone, capture_output=True, text=True)
+            check(name, rp.returncode == want and (want == 0) == ("identity:" not in rp.stdout),
+                  f"rc={rp.returncode} out={rp.stdout.strip()[-300:]!r}")
 
 
 def case_listed_commit_scope() -> None:
@@ -200,11 +224,78 @@ def case_no_stale_row() -> None:
           f"rc={r.returncode} out={r.stdout.strip()[-300:]!r}")
 
 
+FILLER = ("chore: filler", HOUSE, HOUSE)  # the re-aimed row's target; house, so a no-op
+
+
+def owner_run(commit, patterns: str | None = None):
+    r, s = scratch_run([FILLER, commit], 0, "--identity", patterns=patterns)
+    return r, s[1]
+
+
+def case_owner_pair_rulebook() -> None:
+    check("OWNER_IDENTITY_PAIR_REGEX pins exactly the one owner pair",
+          rulebook("OWNER_IDENTITY_PAIR_REGEX") == OWNER_RE,
+          rulebook("OWNER_IDENTITY_PAIR_REGEX"))
+    r = subprocess.run(["git", "grep", "-l", "OWNER_IDENTITY_PAIR_REGEX"], cwd=ROOT,
+                       capture_output=True, text=True)
+    readers = sorted(r.stdout.split())
+    want = sorted(["scripts/ai_attribution_patterns.sh", "scripts/check_commit_messages.sh",
+                   "scripts/test_identity_exact.py"])
+    check("only the history gate reads the owner pair (the commit-msg hook stays house only)",
+          r.returncode == 0 and readers == want, f"rc={r.returncode} files={readers}")
+
+
+def case_owner_pair_whole_or_red() -> None:
+    r, sha = owner_run(("docs: owner", OWNER, OWNER))
+    check("the owner pair in author AND committer -> PASS",
+          r.returncode == 0 and "0 offending" in r.stdout,
+          f"rc={r.returncode} out={r.stdout.strip()[-300:]!r}")
+    mixed = [  # (name, author, committer)
+        ("owner author, platform committer", OWNER, PLATFORM),
+        ("owner author, house committer", OWNER, HOUSE),
+        ("house author, owner committer", HOUSE, OWNER),
+        ("owner name with another address in both fields",
+         (OWNER[0], "personal@example.com"), (OWNER[0], "personal@example.com")),
+        ("another name with the owner address in both fields",
+         ("Nikolai", OWNER[1]), ("Nikolai", OWNER[1])),
+        ("the owner address in another case in both fields",
+         (OWNER[0], OWNER[1].upper()), (OWNER[0], OWNER[1].upper())),
+        ("a personal identity in both fields", OTHER, OTHER),
+        ("house author, personal committer", HOUSE, OTHER),
+    ]
+    for name, author, committer in mixed:
+        r, sha = owner_run(("docs: mixed", author, committer))
+        check(f"{name} -> RED",
+              r.returncode == 1 and "identity:" in r.stdout and f"::error::{sha} " in r.stdout,
+              f"rc={r.returncode} out={r.stdout.strip()[-300:]!r}")
+
+
+def case_owner_pair_keeps_message_rules() -> None:
+    for name, msg in (("a credit line", f"docs: owner\n\n{CREDIT}"),
+                      ("a co-author trailer", f"docs: owner\n\n{HOUSE_TRAILER}")):
+        r, sha = owner_run((msg, OWNER, OWNER))
+        check(f"the owner pair keeps the message rules ({name}) -> RED",
+              r.returncode == 1 and "msg:" in r.stdout and "identity:" not in r.stdout,
+              f"rc={r.returncode} out={r.stdout.strip()[-300:]!r}")
+
+
+def case_owner_pair_missing_fails_closed() -> None:
+    text = PATTERNS.read_text()
+    cut, n = re.subn(r"^OWNER_IDENTITY_PAIR_REGEX=.*\n", "", text, flags=re.M)
+    check("the scratch rulebook drops exactly one owner-pair line", n == 1, f"n={n}")
+    r, _ = owner_run(("docs: personal", OTHER, OTHER), patterns=cut)
+    check("a rulebook with no owner pair makes the gate refuse to run",
+          r.returncode == 1 and "no usable pattern set" in r.stdout,
+          f"rc={r.returncode} out={r.stdout.strip()[-300:]!r}")
+
+
 def main() -> int:
     for case in (case_row_is_the_one_public_commit, case_real_history,
                  case_listed_commit_scope, case_filter_failure_fails_closed,
                  case_scope_stays_one_sha,
-                 case_no_stale_row):
+                 case_no_stale_row, case_owner_pair_rulebook,
+                 case_owner_pair_whole_or_red, case_owner_pair_keeps_message_rules,
+                 case_owner_pair_missing_fails_closed):
         case()
     # No `asserted=` line on purpose: scripts/run_gate.py counts the verdict
     # lines that check() prints and refuses a gate that publishes its own.

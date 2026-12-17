@@ -86,3 +86,11 @@ PATTERN_GENERATED="generated[[:space:]]+(with|by)[[:space:]].*(https?://|\\[[^]]
 EXPECTED_AUTHOR_IDENTITY='STARGA Inc <noreply@star.ga>'
 EXPECTED_AUTHOR_IDENTITY_REGEX='^STARGA Inc <noreply@star\.ga>$'
 EXPECTED_COMMITTER_IDENTITY_REGEX='^(STARGA Inc <noreply@star\.ga>|GitHub <noreply@github\.com>)$'
+
+# The ONE second allowed pair of the HISTORY gate (owner ruling 1B of
+# 2026-12-13, applied to this repository on 2026-12-16). A commit passes the
+# identity check with it only when its author AND its committer are both exactly
+# this pair; a mixed form (this author with any other committer, or another
+# author with this committer) stays red. Read by scripts/check_commit_messages.sh
+# only: scripts/commit-msg-hook.sh keeps the house identity for local commits.
+OWNER_IDENTITY_PAIR_REGEX='^Nikolai Nedovodin <info@star\.ga>$'

@@ -54,7 +54,8 @@ fi
 . "$PATTERNS_FILE"
 if [ -z "${PATTERN:-}" ] || [ -z "${PATTERN_CREDIT:-}" ] ||
    [ -z "${PATTERN_COAUTHOR:-}" ] || [ -z "${PATTERN_GENERATED:-}" ] ||
-   [ -z "${EXPECTED_AUTHOR_IDENTITY_REGEX:-}" ]; then
+   [ -z "${EXPECTED_AUTHOR_IDENTITY_REGEX:-}" ] ||
+   [ -z "${OWNER_IDENTITY_PAIR_REGEX:-}" ]; then
   echo "::error::$PATTERNS_FILE defined no usable pattern set - refusing to pass"
   echo "         on an empty pattern (that would scan every commit for nothing)."
   exit 1
@@ -158,7 +159,12 @@ while read -r sha; do
   if [ "$check_id" -eq 1 ]; then
     author_ident=$(git log -1 --format='%an <%ae>' "$sha")
     committer_ident=$(git log -1 --format='%cn <%ce>' "$sha")
-    if [ -z "$exact_reason" ] && ! grep -qE "$EXPECTED_AUTHOR_IDENTITY_REGEX" <<<"$author_ident"; then
+    # The owner pair passes whole or not at all: author AND committer both match
+    # it. Any other form falls through to the house checks below and stays red.
+    if grep -qE "$OWNER_IDENTITY_PAIR_REGEX" <<<"$author_ident" &&
+       grep -qE "$OWNER_IDENTITY_PAIR_REGEX" <<<"$committer_ident"; then
+      :
+    elif [ -z "$exact_reason" ] && ! grep -qE "$EXPECTED_AUTHOR_IDENTITY_REGEX" <<<"$author_ident"; then
       id_err="author '${author_ident}' does not match ${EXPECTED_AUTHOR_IDENTITY_REGEX}"
     elif ! grep -qE "$COMMITTER_REGEX" <<<"$committer_ident"; then
       id_err="committer '${committer_ident}' does not match ${COMMITTER_REGEX}"

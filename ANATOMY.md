@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4085 | **Est. tokens:** ~6,654,897
-**Generated:** 2026-12-15 14:42 UTC
+**Files:** 4085 | **Est. tokens:** ~6,657,058
+**Generated:** 2026-12-17 10:07 UTC
 
 ## Token Budget Guide
 
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 35 | ~43,790 |
+| `./` | 35 | ~43,778 |
 | `agents/` | 1 | ~436 |
 | `.agents/skills/mindc-development/` | 1 | ~235 |
 | `.arch-mind/` | 2 | ~937 |
@@ -53,7 +53,7 @@
 | `docs/gates/` | 3 | ~5,861 |
 | `docs/mindcraft/` | 3 | ~7,086 |
 | `docs/rfcs/` | 35 | ~179,087 |
-| `docs/roadmap/` | 1 | ~5,188 |
+| `docs/roadmap/` | 1 | ~5,187 |
 | `docs/specs/` | 2 | ~2,205 |
 | `examples/` | 28 | ~50,522 |
 | `examples/arithmetic_circuits/` | 2 | ~1,837 |
@@ -146,7 +146,7 @@
 | `.github/workflows/` | 10 | ~23,647 |
 | `mind/std/cognitive/` | 4 | ~3,529 |
 | `runtime-support/` | 6 | ~28,249 |
-| `scripts/` | 44 | ~197,132 |
+| `scripts/` | 44 | ~198,584 |
 | `scripts/mind-vs-rust/` | 3 | ~933 |
 | `scripts/mind-vs-rust/src/` | 1 | ~2,372 |
 | `scripts/sdlc/` | 2 | ~2,845 |
@@ -162,7 +162,7 @@
 | `src/autodiff/` | 3 | ~6,624 |
 | `src/bin/` | 1 | ~9,878 |
 | `src/bin/mindc/` | 4 | ~5,807 |
-| `src/build/` | 14 | ~61,678 |
+| `src/build/` | 14 | ~61,681 |
 | `src/build/cache/` | 3 | ~3,150 |
 | `src/build/native_bridge/` | 10 | ~43,293 |
 | `src/cache/` | 4 | ~3,682 |
@@ -200,7 +200,7 @@
 | `src/package/` | 2 | ~1,877 |
 | `src/parser/` | 10 | ~32,624 |
 | `src/phf/` | 1 | ~4,955 |
-| `src/project/` | 28 | ~105,351 |
+| `src/project/` | 28 | ~105,392 |
 | `src/project/build_lock/` | 1 | ~1,362 |
 | `src/project/identity/` | 1 | ~1,755 |
 | `src/project/single_file_scope/` | 2 | ~4,104 |
@@ -217,14 +217,14 @@
 | `src/types/` | 10 | ~23,611 |
 | `src/workspace/` | 1 | ~4,906 |
 | `std/` | 78 | ~323,437 |
-| `tests/` | 530 | ~1,327,296 |
+| `tests/` | 530 | ~1,327,642 |
 | `tests/alloc_checked_support/` | 1 | ~1,234 |
 | `tests/alloc_trap_support/` | 1 | ~371 |
 | `tests/audit_repro/` | 1 | ~1,436 |
 | `tests/autodiff/` | 2 | ~247 |
 | `tests/backend/` | 2 | ~125 |
 | `tests/build_run_blocker_parts/` | 1 | ~3,301 |
-| `tests/common/` | 8 | ~18,950 |
+| `tests/common/` | 8 | ~19,257 |
 | `tests/conformance/cpu_baseline/` | 12 | ~390 |
 | `tests/conformance/gpu_profile/` | 2 | ~11 |
 | `tests/cross_substrate_identity/` | 2 | ~4,706 |
@@ -264,7 +264,7 @@
 | `tests/cross_substrate_identity/scalar-float-f64/` | 2 | ~1,310 |
 | `tests/cross_substrate_identity/struct-handle-roundtrip/` | 2 | ~746 |
 | `tests/cross_substrate_identity/u64-ops/` | 2 | ~1,054 |
-| `tests/diagnostics_parse/` | 2 | ~4,990 |
+| `tests/diagnostics_parse/` | 2 | ~5,035 |
 | `tests/fixtures/` | 14 | ~27,841 |
 | `tests/fixtures/evidence/` | 2 | ~181 |
 | `tests/fixtures/f64_abi_negative/` | 3 | ~192 |
@@ -291,7 +291,7 @@
 | `tests/lang_conformance/lexical/` | 79 | ~1,258 |
 | `tests/lang_conformance/types/` | 63 | ~1,392 |
 | `tests/lexical/` | 3 | ~191 |
-| `tests/mindc_build_path_confinement/` | 1 | ~2,193 |
+| `tests/mindc_build_path_confinement/` | 1 | ~2,173 |
 | `tests/mindc_build_phase_a/` | 1 | ~1,173 |
 | `tests/mindcraft/` | 1 | ~408 |
 | `tests/mindcraft/check/` | 4 | ~48 |
@@ -382,7 +382,7 @@
 - `mindci.toml` (~255 tok, medium) — [pipeline]
 - `Mind.toml` (~108 tok, small) — [package]
 - `plugin.json` (~62 tok, small) — Keys: name, description, version, skills, agents
-- `README.md` (~7850 tok, huge) — MIND — Machine Intelligence Native Design
+- `README.md` (~7838 tok, huge) — MIND — Machine Intelligence Native Design
 - `RELEASING.md` (~183 tok, small) — Release checklist (as of v0.2.1)
 - `rustfmt.toml` (~23 tok, tiny) — max_width = 100
 - `SECURITY.md` (~2458 tok, huge) — Security Policy
@@ -691,7 +691,7 @@
 - `RI_DEPENDENCY_MATRIX.md` (~7336 tok, huge) — Rust-Independence (RI) Dependency Matrix
 ### `docs/roadmap/`
 
-- `2026-12-01-compact-layout.md` (~5188 tok, huge) — Roadmap entries of 2026-12-01: layout, numbers and checked claims
+- `2026-12-01-compact-layout.md` (~5187 tok, huge) — Roadmap entries of 2026-12-01: layout, numbers and checked claims
 ### `docs/`
 
 - `runs-burndown-roadmap.md` (~3299 tok, huge) — MIND RUNS Burndown Roadmap
@@ -2458,14 +2458,14 @@
 - `mind_x86_intrin.h` (~423 tok, medium) — Copyright 2025-2026 STARGA Inc.
 ### `scripts/`
 
-- `ai_attribution_patterns.sh` (~1628 tok, huge) — shellcheck shell=bash
+- `ai_attribution_patterns.sh` (~1761 tok, huge) — shellcheck shell=bash
 - `anatomy-hook.sh` (~2508 tok, huge) — STARGA author guard (chained first: a wrong-identity commit must never be created).
 - `anatomy.sh` (~3505 tok, huge) — anatomy — Generate ANATOMY.md for any repo
 - `arch_gate.sh` (~2627 tok, huge) — arch_gate.sh - architectural-governance gate (arch-mind).
 - `cfg_gate_wiring_lint.py` (~4265 tok, huge) — Fail closed when a feature-gated integration test is wired to no CI selector.
 - `check_claims.py` (~9303 tok, huge) — Docs-claim CI gate — fail if any public surface drifts from config/capabilities.toml.
 - `check_claims_rules.py` (~4390 tok, huge) — Part of scripts/check_claims.py: the claim rules added after that file reached
-- `check_commit_messages.sh` (~2340 tok, huge) — check_commit_messages.sh <rev-range> — no model or tool credit in commit
+- `check_commit_messages.sh` (~2429 tok, huge) — check_commit_messages.sh <rev-range> — no model or tool credit in commit
 - `check_gate_wiring_preflight.py` (~7835 tok, huge) — Preflight cargo-test parity checks extracted from check_gate_wiring.
 - `check_gate_wiring.py` (~9976 tok, huge) — Wiring lint: a whole-tree gate's CI trigger must cover every path it scans.
 - `check_gate_wiring_release.py` (~5658 tok, huge) — Release limits of the 0.10.5 close-out, checked by scripts/check_gate_wiring.py (moved out of it: that file is at its li
@@ -2512,7 +2512,7 @@
 - `sha256_memory_regression.sh` (~1431 tok, large) — Author: STARGA Inc. Build/transport harness; all executable checks are MIND.
 - `test_exec_semantics_gate.py` (~7922 tok, huge) — Regression test for scripts/exec_semantics_gate.sh: a FAILING test must red the tier.
 - `test_gate_wiring.py` (~10775 tok, huge) — Regression test for scripts/check_gate_wiring.py.
-- `test_identity_exact.py` (~2618 tok, huge) — Self-test for the exact-SHA identity row of scripts/check_commit_messages.sh.
+- `test_identity_exact.py` (~3848 tok, huge) — Self-test for the exact-SHA identity row of scripts/check_commit_messages.sh.
 - `test_no_ai_attribution.py` (~8877 tok, huge) — Self-test for the no-AI-attribution gate and for what feeds it.
 - `test_release_limits.py` (~5886 tok, huge) — Mutation cases of the close-out release limits, called by scripts/test_gate_wiring.py.
 - `test_smoke_wiring_lint.py` (~10111 tok, huge) — Regression test for the CI-coverage and branch-awareness contracts of
@@ -2613,8 +2613,8 @@
 - `verify_text.txt` (~404 tok, medium) — err.missing	error[{tag}]: artifact carries no evidence_chain
 ### `src/build/`
 
-- `artifact.rs` (~2115 tok, huge) — Copyright 2025 STARGA Inc.
-- `atomic_publish.rs` (~3577 tok, huge) — Copyright 2026 STARGA Inc.
+- `artifact.rs` (~2114 tok, huge) — Copyright 2025 STARGA Inc.
+- `atomic_publish.rs` (~3581 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/build/cache/`
 
 - `cache_integrity.rs` (~1160 tok, large) — Copyright 2025-2026 STARGA Inc.
@@ -3020,7 +3020,7 @@
 - `embedded_entry.rs` (~1402 tok, large) — Copyright 2025-2026 STARGA Inc.
 - `exported_extern.rs` (~1250 tok, large) — Copyright 2025-2026 STARGA Inc.
 - `host_triple.rs` (~992 tok, large) — Copyright 2025-2026 STARGA Inc.
-- `identity.rs` (~3114 tok, huge) — Copyright 2026 STARGA Inc.
+- `identity.rs` (~3155 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/project/identity/`
 
 - `tests.rs` (~1755 tok, huge) — Copyright 2026 STARGA Inc.
@@ -3266,7 +3266,7 @@
 ### `tests/`
 
 - `audit_repro_manifest_keys.rs` (~1907 tok, huge) — Copyright 2026 STARGA Inc.
-- `audit_repro_profiles.rs` (~3649 tok, huge) — Copyright 2026 STARGA Inc.
+- `audit_repro_profiles.rs` (~3949 tok, huge) — Copyright 2026 STARGA Inc.
 ### `tests/autodiff/`
 
 - `matmul_gradient.mind` (~167 tok, small) — Autodiff test: MatMul gradient computation
@@ -3330,7 +3330,7 @@
 - `gate.rs` (~4999 tok, huge) — Copyright 2025 STARGA Inc.
 - `json_canon_kat.rs` (~1057 tok, large) — Copyright 2025 STARGA Inc.
 - `mic_record.rs` (~2694 tok, huge) — Copyright 2026 STARGA Inc.
-- `mod.rs` (~3024 tok, huge) — Copyright 2025 STARGA Inc.
+- `mod.rs` (~3331 tok, huge) — Copyright 2025 STARGA Inc.
 - `x509_so.rs` (~1351 tok, large) — Copyright 2025-2026 STARGA Inc.
 - `xsi_gate.rs` (~4684 tok, huge) — Copyright 2025 STARGA Inc.
 - `xsi_workloads.rs` (~606 tok, large) — Copyright 2025 STARGA Inc.
@@ -3538,7 +3538,7 @@
 ### `tests/diagnostics_parse/`
 
 - `chains.rs` (~1456 tok, large) — Copyright 2025 STARGA Inc.
-- `rows.rs` (~3534 tok, huge) — Copyright 2025 STARGA Inc.
+- `rows.rs` (~3579 tok, huge) — Copyright 2025 STARGA Inc.
 ### `tests/`
 
 - `diagnostics_parse.rs` (~3393 tok, huge) — Copyright 2025 STARGA Inc.
@@ -4348,13 +4348,13 @@
 - `mic3_unchanged_proofs.rs` (~4147 tok, huge) — Copyright 2025 STARGA Inc.
 - `micb_dos_reject.rs` (~2341 tok, huge) — Copyright 2025 STARGA Inc.
 - `mindc_artifact_name.rs` (~4118 tok, huge) — Copyright 2025 STARGA Inc.
-- `mindc_build_folder_trust.rs` (~3740 tok, huge) — Copyright 2026 STARGA Inc.
+- `mindc_build_folder_trust.rs` (~3741 tok, huge) — Copyright 2026 STARGA Inc.
 - `mindc_build_leaf_links.rs` (~3058 tok, huge) — Copyright 2026 STARGA Inc.
 - `mindc_build_path_confinement_mlir.rs` (~2392 tok, huge) — Copyright 2026 STARGA Inc.
-- `mindc_build_path_confinement.rs` (~3062 tok, huge) — Copyright 2026 STARGA Inc.
+- `mindc_build_path_confinement.rs` (~3053 tok, huge) — Copyright 2026 STARGA Inc.
 ### `tests/mindc_build_path_confinement/`
 
-- `rule2.rs` (~2193 tok, huge) — Copyright 2026 STARGA Inc.
+- `rule2.rs` (~2173 tok, huge) — Copyright 2026 STARGA Inc.
 ### `tests/mindc_build_phase_a/`
 
 - `backend.rs` (~1173 tok, large) — Copyright 2025 STARGA Inc.
@@ -5164,7 +5164,7 @@
 - `verify_scope.rs` (~5636 tok, huge) — Copyright 2026 STARGA Inc.
 - `verify_ssa.rs` (~7389 tok, huge) — Copyright 2025 STARGA Inc.
 - `verify_strict_map.rs` (~3261 tok, huge) — Copyright 2026 STARGA Inc.
-- `version_id_invariance.rs` (~3057 tok, huge) — Copyright 2026 STARGA Inc.
+- `version_id_invariance.rs` (~3111 tok, huge) — Copyright 2026 STARGA Inc.
 - `version_id.rs` (~2338 tok, huge) — Copyright 2026 STARGA Inc.
 - `version_id_source.rs` (~4282 tok, huge) — Copyright 2026 STARGA Inc.
 - `vnni_resolved_toolchain.rs` (~2605 tok, huge) — Copyright 2026 STARGA Inc.
