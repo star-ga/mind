@@ -4690,3 +4690,9 @@ Status: Proposed; implementation and validation pending. Deferred source and app
 Extend MOC-19 translation validation with one exact, same-type equality substitution. Pin source and target IR, arithmetic profile, effects and trap behavior. Accept a rewrite only under the checked premises. Reuse the same certificate after dropping a required equality or changing the IR and require refusal. Exclude approximate equality and effectful substitutions. Record any unsupported obligation explicitly.
 
 Deferred review only. No implementation, proof promotion or release change authorized.
+
+## Bit-sliced Boolean inference (2026-12-18)
+
+Review optional lowering of a fixed three-input Boolean function to a target LUT immediate under MOC-19. Compare portable bitwise expansion and NVIDIA lop3.b32 against an independent scalar oracle for all 256 tables and eight input triples. Inspect emitted instructions, register pressure, spills and code growth. Retain portable execution on unsupported targets. Bind translation evidence to function, operand order and emitted artifact.
+
+Deferred review only. No implementation, proof promotion or release change authorized.
