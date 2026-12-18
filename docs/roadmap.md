@@ -4684,3 +4684,9 @@ Status: Proposed; implementation and validation pending. Deferred source and app
 - Review only demonstrated generic compiler prerequisites for independently justified bounded technique workloads: exact symbolic arithmetic, certified interval/error operations, typed numerical transformations and provenance-preserving lowering. Inventory existing CRX/MOC and standard modules; route concrete gaps through existing compiler request process rather than implementing mathematical libraries in compiler. Freeze semantics and measure full cost; no new theorem kernel, solver or proof admission.
 - Based on recent research. Informal expert interpretation and editorial summaries are not independent theorem admission; pin underlying manuscripts, revisions, rights and exact claims before reproduction.
 - Acceptance: exact statement and assumption scope, independent reference and negative controls for invalid generalization/transfer, source provenance, matched cost and explicit unresolved obligations. All eligible new owned implementation/tests Pure MIND; name missing prerequisites. No implementation, proof promotion, source/data transfer, research execution, spending, training, deployment or release change authorized by this entry.
+
+## Proof-carrying computation under changed assumptions (2026-12-18)
+
+Extend MOC-19 translation validation with one exact, same-type equality substitution. Pin source and target IR, arithmetic profile, effects and trap behavior. Accept a rewrite only under the checked premises. Reuse the same certificate after dropping a required equality or changing the IR and require refusal. Exclude approximate equality and effectful substitutions. Record any unsupported obligation explicitly.
+
+Deferred review only. No implementation, proof promotion or release change authorized.
