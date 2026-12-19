@@ -9,9 +9,11 @@ use super::types::{
     Callees, Check, Functions, LaneProfileRejection, Signature, Ty, ast_bin, binary, call_type,
     equal, reject, unify, value,
 };
-use super::{alloc_size, arrays, names};
+use super::{alloc_size, arrays, names, owner_types};
 use crate::ast::{self, Literal, Node, TypeAnn};
 use std::collections::{BTreeMap, BTreeSet};
+
+mod print;
 
 struct Source<'a> {
     callees: Callees<'a>,
@@ -25,43 +27,6 @@ struct Source<'a> {
     assigned: BTreeSet<String>,
 }
 impl Source<'_> {
-    /// `print(a, b, ..)`: each argument is a string literal, an i64 or a bool
-    /// (examples/mindc_mind/nb_print.mind writes the same bytes as the MLIR
-    /// runtime). The native code evaluates every argument before its first
-    /// write, MLIR prints each one after its own evaluation, so an argument
-    /// after the first must have no effect: a literal, a name, `-` of one.
-    /// The runtime helper names must not have a user or extern definition.
-    fn print_statement(&mut self, args: &[Node], env: &mut BTreeMap<String, Ty>) -> Check<Ty> {
-        if !self.callees.print {
-            return reject("lane.source.print");
-        }
-        let helpers = ["printI64", "printNewline", "print_bytes"];
-        if helpers
-            .iter()
-            .any(|n| self.callees.user.contains_key(*n) || self.callees.externs.contains_key(*n))
-        {
-            return reject("lane.source.print_collision");
-        }
-        fn effect_free(node: &Node) -> bool {
-            match node {
-                Node::Lit(Literal::Int(_) | Literal::Str(_) | Literal::Ident(_), _) => true,
-                Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => effect_free(inner),
-                _ => false,
-            }
-        }
-        for (i, arg) in args.iter().enumerate() {
-            let checked = if i > 0 && !effect_free(arg) {
-                reject("lane.source.print_order")
-            } else {
-                match self.node(arg, env)? {
-                    Ty::I64 | Ty::Bool => Ok(()),
-                    _ => reject("lane.source.print_argument"),
-                }
-            };
-            checked.map_err(|r| r.located(arg.span().start()))?;
-        }
-        Ok(Ty::Unit)
-    }
     fn block(&mut self, nodes: &[Node], env: &mut BTreeMap<String, Ty>) -> Check<Ty> {
         let mut result = Ty::Unit;
         for node in nodes {
@@ -86,6 +51,7 @@ impl Source<'_> {
             Node::Lit(Literal::Ident(name), _) => env
                 .get(name)
                 .copied()
+                .or_else(|| owner_types::variant_value(name))
                 .ok_or_else(|| arrays::not_scalar(name, env)),
             Node::Paren(inner, _) => self.node(inner, env),
             Node::Binary {
@@ -285,6 +251,10 @@ impl Source<'_> {
             // the refusal at the source site (`print_statement`).
             Node::Print { args, .. } => self.print_statement(args, env),
             Node::FieldAccess { receiver, .. } => self.node(receiver, env).map(|_| Ty::I64),
+            Node::Match {
+                scrutinee, arms, ..
+            } => owner_types::match_type(scrutinee, arms, &mut |n| self.node(n, &mut env.clone()))
+                .unwrap_or_else(|| Err(LaneProfileRejection::new(names::source(node)))),
             Node::ExternBlock { .. } => reject("lane.extern.nested"),
             Node::FnDef(..) => reject("lane.source.nested_function"),
             Node::Const { .. }
@@ -324,7 +294,6 @@ impl Source<'_> {
             | Node::SliceRange { .. }
             | Node::IndexAssign { .. }
             | Node::FieldAssign { .. }
-            | Node::Match { .. }
             | Node::Try { .. }
             | Node::Ref { .. }
             | Node::Region { .. }
@@ -490,7 +459,7 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
             Node::Export {
                 names, category, ..
             } if category.is_none() && names.iter().all(|n| callees.user.contains_key(n)) => Ok(()),
-            _ => reject("lane.source.top_level"),
+            _ => owner_types::declaration(node).unwrap_or_else(|| reject("lane.source.top_level")),
         };
         checked.map_err(|r| r.located(node.span().start()))?;
     }

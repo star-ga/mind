@@ -18,11 +18,13 @@ mod admit_ir;
 mod alloc_size;
 mod arrays;
 mod names;
+mod owner_types;
 mod seed;
 mod types;
 
 pub use admit::profile_lane_admits_source;
 pub use admit_ir::profile_lane_admits;
+pub use owner_types::{TypeNamesGuard, install_type_names};
 pub use seed::{
     LaneEdges, LaneSeed, profile_lane_admits_seeded, profile_lane_admits_source_seeded,
 };

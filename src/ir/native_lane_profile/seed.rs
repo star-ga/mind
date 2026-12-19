@@ -3,24 +3,21 @@
 
 //! Calls from a lane-checked user image into the std seed (the seed tier).
 //!
-//! The native image is `[std seed blob][user region]` and the native compiler
-//! compiles the whole blob, so a seed function needs admission, not a new
-//! lowering. A user call binds to a PUBLIC function of a seed module the image
-//! imports (`import std.<m>`: the MLIR build links only imported modules); a
-//! user function of the same name makes it `lane.call.ambiguous`. Every seed
-//! function that body calls is then reached too, whatever its visibility (the
-//! image is one flat namespace). Only reached functions are typed and walked, under the
-//! rules for user functions: source first, then their own lowering. Unreached
-//! seed bodies are neither admitted nor walked, and an image that calls no
-//! seed function never parses the seed. A refusal inside a reached function
-//! names `std/<m>.mind` and the function.
+//! The native image is `[std seed blob][user region]`; the native compiler compiles the
+//! whole blob, so a seed function needs admission, not a new lowering. A user call binds to
+//! a PUBLIC function of a seed module the image imports (`import std.<m>`: MLIR links only
+//! imported modules); a user function of the same name makes it `lane.call.ambiguous`.
+//! Every seed function that body calls is reached too, whatever its visibility (one flat
+//! namespace). Only reached functions are typed and walked, under the user rules: source
+//! first, then their own lowering. An image that calls no seed function and declares no
+//! owner-bearing name never parses the seed. A refusal in a reached function names
+//! `std/<m>.mind` and the function.
 //!
-//! Seed `extern "C"` declarations (one rule; `examples/mindc_mind/nbx_bind.mind`
-//! is its compiler twin). A reached seed body binds a seed declaration when it
-//! calls that name and the selected compiler carries the `nbsext01` mark. Each
-//! seed declaration of a called name is typed by `admit_extern`; whether its
-//! symbol has a row is the compiler's decision. A declaration no reached body
-//! calls is not read. A user body never binds one.
+//! Seed `extern "C"` declarations (one rule; `examples/mindc_mind/nbx_bind.mind` is its
+//! twin): a reached seed body binds one when it calls that name and the compiler carries
+//! `nbsext01`. Each is typed by `admit_extern`; whether its symbol has a row is the
+//! compiler's decision. A declaration no reached body calls is not read; a user body
+//! never binds one.
 
 use super::admit::{Admitted, extern_gate, signature, source_facts, walk_function};
 use super::admit_extern::admit_extern_fn;
@@ -39,9 +36,8 @@ pub struct LaneSeed<'a> {
     modules: &'a [&'a str],
     sources: &'a [Vec<u8>],
     parsed: OnceCell<Option<Vec<ast::Module>>>,
-    /// The selected compiler carries the `nbsext01` mark.
+    /// The compiler marks `nbsext01` and `nbprint1` (`with_print`).
     binds_externs: bool,
-    /// The selected compiler carries the `nbprint1` mark (`with_print`).
     print: bool,
 }
 
@@ -56,16 +52,14 @@ impl<'a> LaneSeed<'a> {
         }
     }
 
-    /// `marked` is the selected compiler's `nbsext01` mark: it binds the seed
-    /// `extern "C"` declarations that reached seed bodies call. Without it such
-    /// a call stays `lane.call.unknown` in its seed body.
+    /// `marked` is the compiler's `nbsext01` mark: it binds the seed `extern "C"` declarations
+    /// that reached seed bodies call (else `lane.call.unknown` in the seed body).
     pub fn binding_seed_externs(mut self, marked: bool) -> Self {
         self.binds_externs = marked;
         self
     }
 
-    /// Admit the builtin `print` statement: only for a selected compiler that
-    /// carries the `nbprint1` mark (src/build/native_bridge/seed.rs).
+    /// Admit `print`: only for a compiler with the `nbprint1` mark (native_bridge/seed.rs).
     pub fn with_print(mut self, print: bool) -> Self {
         self.print = print;
         self
@@ -84,6 +78,12 @@ impl<'a> LaneSeed<'a> {
         let name = seed_module.strip_prefix("std/")?.strip_suffix(".mind")?;
         let i = self.modules.iter().position(|m| *m == name)?;
         std::str::from_utf8(self.sources.get(i)?).ok()
+    }
+
+    /// Each seed module's name and parsed items (the owner-name proof of the bridge).
+    pub fn parsed_items(&self) -> Option<Vec<(&'a str, &[Node])>> {
+        let items = self.parsed().ok()?.iter().map(|m| &m.items[..]);
+        Some(self.modules.iter().copied().zip(items).collect())
     }
 
     fn parsed(&self) -> Check<&[ast::Module]> {
@@ -314,13 +314,11 @@ impl Shadow {
 }
 
 impl Reached<'_> {
-    /// The user functions and admitted externs a seed body's calls collide
-    /// with, and the seed declarations it binds. A seed body sees only these
-    /// of the user image, so a user function or extern named like a reached
-    /// seed function, or a function named like a bound seed declaration,
-    /// refuses as `lane.call.ambiguous`; any other user name stays unknown to
-    /// it. A user declaration of a bound seed declaration's name is the same
-    /// symbol, not an ambiguity; the compiler decides whether they agree.
+    /// The user functions and admitted externs a seed body's calls collide with, and the seed
+    /// declarations it binds. A seed body sees only these of the user image, so a user function
+    /// or extern named like a reached seed function, or a function named like a bound seed
+    /// declaration, refuses as `lane.call.ambiguous`; any other user name stays unknown to it.
+    /// A user declaration of a bound seed declaration's name is the same symbol.
     fn shadow(&self, facts: &Admitted) -> Shadow {
         let named = |table: &Functions| -> Functions {
             table

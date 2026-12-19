@@ -158,33 +158,29 @@ pub(super) struct CompilerElf {
 /// carries it; no earlier seed does, and those merge nested bindings by name.
 pub(super) const SCOPED_BINDINGS_MARK: &[u8] = b"\x48\xb8nbscope1";
 
-/// Versioned compiler compatibility marker for native-lane-v1 admission.
-/// Unlike `nbscope1`, it denotes the complete merged lane implementation.
-/// It is NOT a signature, a trusted compiler hash, or a qualified release pin.
-/// Explicit compiler overrides remain caller-supplied compiler executables;
-/// this marker only chooses which source/IR admission contract to apply.
+/// Versioned compatibility marker for native-lane-v1 admission: the complete merged lane
+/// implementation (unlike `nbscope1`). It only chooses which source/IR admission contract
+/// applies; it is NOT a signature, a trusted compiler hash, or a qualified release pin.
 pub(super) const NATIVE_LANE_V1_MARK: &[u8] = b"\x48\xb8nblane02";
 
-/// Compatibility marker for fixed-arity `extern "C"` lowering: `main.mind`'s
-/// `nb_cap_extern_fixed_v1` compiles to `movabs rax, imm64` spelling
-/// `nbextc01`. A compiler carrying it binds the `nbx_row` libc table through a
-/// static-layout dynamic image. Like `nblane02` it selects an admission
-/// contract; it is not a signature, a trusted hash, or a release pin.
+/// Fixed-arity `extern "C"` lowering: `main.mind`'s `nb_cap_extern_fixed_v1` compiles to
+/// `movabs rax, imm64` spelling `nbextc01`; its carrier binds the `nbx_row` libc table through
+/// a static-layout dynamic image. Like `nblane02` it selects an admission contract only.
 pub(super) const EXTERN_FIXED_MARK: &[u8] = b"\x48\xb8nbextc01";
 
-/// Compatibility marker for seed-region extern binding: `nbx_bind.mind`'s
-/// `nbs_cap_seed_extern_v1` compiles to `movabs rax, imm64` spelling
-/// `nbsext01`. A compiler carrying it binds the std seed declarations that
-/// kept seed functions call. It selects an admission contract; it is not a
-/// signature, a trusted hash, or a release pin.
+/// Seed-region extern binding: `nbx_bind.mind`'s `nbs_cap_seed_extern_v1` spells `nbsext01`;
+/// its carrier binds the std seed declarations that kept seed functions call. Like
+/// `nblane02` it selects an admission contract only.
 pub(super) const SEED_EXTERN_MARK: &[u8] = b"\x48\xb8nbsext01";
 
-/// Compatibility marker for the builtin `print` statement: `nb_print.mind`'s
-/// `nb_cap_native_print_v1` compiles to `movabs rax, imm64` spelling
-/// `nbprint1`. Only a compiler carrying it gets `print` admitted (the lane
-/// otherwise refuses it as `lane.source.print`). Like `nblane02` it selects an
-/// admission contract; it is not a signature, a trusted hash, or a release pin.
+/// The builtin `print` statement: `nb_print.mind`'s `nb_cap_native_print_v1` spells
+/// `nbprint1`. Only its carrier gets `print` admitted (else `lane.source.print`).
 pub(super) const NATIVE_PRINT_MARK: &[u8] = b"\x48\xb8nbprint1";
+
+/// Owner-bearing type names (seat ruling row 183): `nb_lane_types.mind`'s
+/// `nb_cap_type_names_v1` spells `nbtyen01`. Only its carrier gets an alias, a
+/// payload-free enum and a `match` on its variants, after the uniqueness proof.
+pub(super) const TYPE_NAMES_MARK: &[u8] = b"\x48\xb8nbtyen01";
 
 /// True when the compiler `compiler_elf(bounded)` would run carries
 /// [`SCOPED_BINDINGS_MARK`]: the `MINDC_NATIVE_ELF` override when set (an
@@ -199,6 +195,10 @@ pub(super) fn compiler_supports_native_lane_v1(bounded: bool) -> bool {
 
 pub(super) fn compiler_supports_native_print(bounded: bool) -> bool {
     compiler_has_mark(bounded, NATIVE_PRINT_MARK)
+}
+
+pub(super) fn compiler_admits_type_names(bounded: bool) -> bool {
+    compiler_has_mark(bounded, TYPE_NAMES_MARK)
 }
 
 pub(super) fn compiler_supports_extern_fixed(bounded: bool) -> bool {
@@ -216,20 +216,20 @@ fn has_mark(bytes: &[u8], mark: &[u8]) -> bool {
 }
 
 /// Every compatibility mark, in the bit order of [`marks_in`].
-const MARKS: [&[u8]; 5] = [
+const MARKS: [&[u8]; 6] = [
     SCOPED_BINDINGS_MARK,
     NATIVE_LANE_V1_MARK,
     EXTERN_FIXED_MARK,
     SEED_EXTERN_MARK,
     NATIVE_PRINT_MARK,
+    TYPE_NAMES_MARK,
 ];
 
 /// What every mark starts with: `movabs rax, imm64` and the `nb` of its name.
 const MARK_PREFIX: &[u8; 4] = b"\x48\xb8nb";
 
-/// Bit `i` is set when `bytes` carries `MARKS[i]`. One pass finds them all: a
-/// build asks for five marks, and one scan of the 3.4 MB seed per mark cost
-/// 10 ms.
+/// Bit `i` is set when `bytes` carries `MARKS[i]`. One pass finds them all: one scan
+/// of the 3.4 MB seed per mark cost 10 ms.
 fn marks_in(bytes: &[u8]) -> u8 {
     let mut found = 0;
     for w in bytes.windows(MARKS[0].len()) {
@@ -251,7 +251,7 @@ enum Seed {
 
 /// `(marks, [(size, marks) of the default seed, of the bounded seed])`, as
 /// `build.rs` scanned the seeds it verified.
-const BUILT_SEED_MARKS: ([&[u8]; 5], [(usize, u8); 2]) =
+const BUILT_SEED_MARKS: ([&[u8]; 6], [(usize, u8); 2]) =
     include!(concat!(env!("OUT_DIR"), "/native_seed_marks.rs"));
 
 /// The marks of an embedded seed: the ones `build.rs` found, while its mark list

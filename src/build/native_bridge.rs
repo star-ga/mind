@@ -399,31 +399,27 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     let _scope_guard = resolved_scope.as_ref().map(|s| s.install());
     #[cfg(not(feature = "cross-module-imports"))]
     let _scope_guard = resolved_scope;
-    // Refuse BEFORE lowering a body under an owner that is not its own. One merged image means one
-    // ambient owner for the whole lowering, and this bridge does not splice per-body SSA fragments,
-    // so an owner-sensitive declaration in an imported body cannot be lowered correctly here.
-    //
-    // Gated with the resolver: without `cross-module-imports` there is no
-    // project resolution, `Project` is never constructed, and no imported body
-    // can reach the merged image in the first place.
+    // Owner-bearing names: without the `nbtyen01` mark every imported alias, enum or struct refuses
+    // here, before lowering; with it `admit_merged_program` runs the uniqueness proof first.
+    let owners = crate::build::native_scope::owner_names::OwnerScope::new(
+        &source_set,
+        seed::compiler_admits_type_names(layout.is_some()),
+    );
     #[cfg(feature = "cross-module-imports")]
-    if let crate::build::native_scope::NativeSourceSet::Project { sources, .. } = &source_set {
-        let offenders = crate::build::native_scope::owner_sensitive_imported_bodies(sources);
+    if let (false, crate::build::native_scope::NativeSourceSet::Project { sources }) =
+        (owners.marked, &source_set)
+    {
+        use crate::build::native_scope::owner_names as names;
+        let offenders = names::owner_sensitive_imported_bodies(sources);
         if !offenders.is_empty() {
-            refuse_native(&format!(
-                "imported module(s) {offenders:?} carry an owner-bearing declaration, whose \
-                 meaning depends on which module declares it. The merged image is lowered under a \
-                 single owner, so an imported body would be lowered under an owner that is not its \
-                 own. Refusing rather than binding it to the wrong owner. \
-                 (scope.owner_sensitive_imported_body)"
-            ));
+            refuse_native(&names::imported_refusal(&offenders));
         }
     }
     let seed = crate::ir::native_lane_profile::LaneSeed::new(&std_modules, &std_sources)
         .binding_seed_externs(seed::compiler_binds_seed_externs(layout.is_some()))
         .with_print(print);
     let (merged_ast, omit_seed) = match admit_merged_program(
-        &paths[0],
+        (&paths[0], &owners),
         &fence_source,
         &reserved,
         &seed,
@@ -612,7 +608,7 @@ fn unterminated_import_refusal(path: &str, items: &[String]) -> String {
 /// Order is load-bearing. Reachability walks the FIRST definition of a duplicated name while the
 /// compiler executes the LAST, so ambiguity has to be refused before reachability is computed.
 fn admit_merged_program(
-    path: &str,
+    (path, owners): (&str, &crate::build::native_scope::owner_names::OwnerScope),
     merged: &[u8],
     reserved: &BTreeSet<String>,
     seed: &crate::ir::native_lane_profile::LaneSeed,
@@ -635,6 +631,8 @@ fn admit_merged_program(
             refuse_parse(&diagnostics, text);
         }
     };
+    owners.prove(&ast.items, || seed.parsed_items())?;
+    let _type_names = crate::ir::native_lane_profile::install_type_names(&ast.items, owners.marked);
     admission::refuse_check_time_lowering(&ast, text, path)?;
     // A lowering refusal propagates as an explicit refusal. It is never
     // unwrapped and never becomes an empty successful module.

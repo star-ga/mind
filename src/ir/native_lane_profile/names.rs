@@ -11,6 +11,10 @@ use crate::ir::Instr;
 
 /// [`scalar`], with its generic type refusal replaced by the annotation's name.
 pub(super) fn scalar_named(ann: &TypeAnn) -> Check<Ty> {
+    // An alias or enum of the image, under a marked compiler (`owner_types`).
+    if let Some(ty) = matches_named(ann).and_then(super::owner_types::named) {
+        return ty;
+    }
     scalar(ann).map_err(|r| match r.construct {
         "lane.type.unsupported" => LaneProfileRejection::new(type_ann(ann)),
         _ => r,
@@ -18,6 +22,13 @@ pub(super) fn scalar_named(ann: &TypeAnn) -> Check<Ty> {
 }
 
 /// Integer spellings other than `i64`: the lane computes in full-width i64 only.
+fn matches_named(ann: &TypeAnn) -> Option<&str> {
+    match ann {
+        TypeAnn::Named(name) => Some(name),
+        _ => None,
+    }
+}
+
 const INT_WIDTHS: &[&str] = &[
     "i8", "u8", "i16", "u16", "i32", "u32", "u64", "isize", "usize",
 ];

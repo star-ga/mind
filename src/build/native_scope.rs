@@ -34,6 +34,8 @@
 
 use std::path::Path;
 
+pub(crate) mod owner_names;
+
 #[cfg(feature = "std-surface")]
 use crate::project::toolchain_pin::{MLIR_OR_NO_COMMA, MLIR_USE};
 
@@ -419,49 +421,6 @@ pub fn resolve_native_sources(
         },
         None,
     ))
-}
-
-/// Find imported declarations that the current merged lowering cannot bind.
-///
-/// Lowering has one ambient owner and one local alias table. Qualified enums,
-/// record identities and alias-dependent return types therefore require this
-/// refusal until lowering can preserve each source owner's semantic context.
-/// This is a temporary whole-source capability restriction: even an unused or
-/// private imported alias, struct, or enum is refused. Transparent module blocks
-/// retain the same declaration ownership; reachability does not narrow the rule.
-#[cfg(feature = "cross-module-imports")]
-pub(crate) fn owner_sensitive_imported_bodies(sources: &[NativeSource]) -> Vec<String> {
-    // A later sibling's `Word = u8` can otherwise replace `Word = i16` in an
-    // imported function's return mask. Refuse before this becomes a wrong value
-    // (300 -> 44), independently of source ordering or downstream profile limits.
-    fn owner_bearing(items: &[crate::ast::Node]) -> Option<&'static str> {
-        for item in items {
-            let found = match item {
-                crate::ast::Node::EnumDef { .. } => Some("enum"),
-                crate::ast::Node::TypeAlias { .. } => Some("type alias"),
-                crate::ast::Node::StructDef { .. } => Some("struct"),
-                // Transparent blocks are `module NAME { ... }`; a declaration
-                // nested there is owner-bearing exactly as much as a top-level
-                // one, and is invisible to a direct-items scan.
-                crate::ast::Node::Block { stmts, .. } => owner_bearing(stmts),
-                _ => None,
-            };
-            if found.is_some() {
-                return found;
-            }
-        }
-        None
-    }
-    sources
-        .iter()
-        .filter(|src| !src.is_entry)
-        .filter_map(|src| {
-            let module = std::str::from_utf8(&src.source)
-                .ok()
-                .and_then(|text| crate::parser::parse(text).ok())?;
-            owner_bearing(&module.items).map(|kind| format!("{} ({kind})", src.module_path))
-        })
-        .collect()
 }
 
 /// Refuse, at the import, a `std` import the frozen compiler cannot satisfy.
