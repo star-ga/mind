@@ -96,6 +96,17 @@ impl Project {
         self.build_with(entry_rel, "binary", historical_compiler())
     }
 
+    /// Build through a compiler WITHOUT the `nbtyen01` mark: a shell shim that
+    /// carries every older mark in a comment (the bridge reads the marks off
+    /// the file bytes) and runs the committed compiler. Every refusal of an
+    /// unmarked compiler must stand (seat ruling row 183, section 2.4).
+    pub fn build_native_without_type_names(
+        &self,
+        entry_rel: &str,
+    ) -> (i32, String, Option<Vec<u8>>) {
+        self.build_with(entry_rel, "binary", without_type_names_compiler())
+    }
+
     /// Build through the native compiler of the hosts that cannot run the
     /// Linux x86-64 stage1, on every host, so Linux proves the host admits it.
     pub fn build_native_portable(&self, entry_rel: &str) -> (i32, String, Option<Vec<u8>>) {
@@ -165,6 +176,32 @@ fn portable_native_compiler() -> PathBuf {
     FIXTURE
         .get_or_init(|| drain_fixture(&["--cfg", "native_lane_mark"]))
         .clone()
+}
+
+/// The shim of `build_native_without_type_names`, written once per test binary.
+fn without_type_names_compiler() -> PathBuf {
+    static SHIM: OnceLock<PathBuf> = OnceLock::new();
+    SHIM.get_or_init(|| {
+        let root = tempfile::tempdir().expect("shim directory").keep();
+        let shim = root.join("compiler-without-type-names.sh");
+        let target = native_compiler();
+        let mut bytes = format!("#!/bin/sh\nexec '{}'\n# ", target.display()).into_bytes();
+        for mark in ["nbscope1", "nblane02", "nbextc01", "nbsext01", "nbprint1"] {
+            bytes.extend_from_slice(b"\x48\xb8");
+            bytes.extend_from_slice(mark.as_bytes());
+            bytes.push(b' ');
+        }
+        bytes.push(b'\n');
+        std::fs::write(&shim, bytes).expect("write shim");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(&shim, mode).expect("chmod shim");
+        }
+        shim
+    })
+    .clone()
 }
 
 /// The unmarked host-native drain fixture, built once per test binary.
