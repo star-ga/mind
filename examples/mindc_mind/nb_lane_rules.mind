@@ -26,12 +26,14 @@
 // A rule family is one function in its own part that takes what it needs from these
 // and returns 0 or a reason word built with nb_lane_pack; this function calls the
 // families in a fixed order and returns the first non-zero word. Wired: the string
-// walk (nb_lane_str2.mind). The extern keys are not a walk: nb_lane_extern_check takes
+// walk (nb_lane_str2.mind), then the type-name rule (nb_lane_types.mind, key 25).
+// The extern keys are not a walk: nb_lane_extern_check takes
 // the facts of one declaration and is called from nbx_check_row in main.mind. The
 // MINDHOOK test input (the test word) is returned first.
 // PART RULE: intrinsics and parts only.
 
 import nb_lane_str2;
+import nb_lane_types;
 
 pub fn nb_lane_rules_run(cell: i64, src_addr: i64, user_lo: i64, src_len: i64, items_addr: i64, items_len: i64, all_fns: i64, nb_all: i64, fns: i64, n_fns: i64, ctx: i64) -> i64 {
     if cell == 0 {
@@ -44,5 +46,9 @@ pub fn nb_lane_rules_run(cell: i64, src_addr: i64, user_lo: i64, src_len: i64, i
     if test_word != 0 {
         return test_word;
     }
-    nb_lane_str_walk(src_addr, src_len, items_addr, items_len, user_lo, fns, n_fns)
+    let strings: i64 = nb_lane_str_walk(src_addr, src_len, items_addr, items_len, user_lo, fns, n_fns);
+    if strings != 0 {
+        return strings;
+    }
+    nb_lane_types_walk(src_addr, user_lo, items_addr, items_len)
 }

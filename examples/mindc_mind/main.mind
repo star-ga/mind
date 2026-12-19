@@ -69,6 +69,7 @@ import nbt_fvc_names;
 import nb_attr_mark;
 import nb_lane_keys;
 import nb_lane_scan;
+import nb_enum_paths;
 import nb_lane_rules;
 import tc_types;
 import nb_strlit;
@@ -1071,7 +1072,7 @@ pub fn string_escape_leaf(buf: i64, lo: i64, hi: i64) -> i64 {
 
 pub fn lex(buf: i64, buf_len: i64) -> Vec {
     let empty: Vec = vec_new();
-    scan(buf, 0, buf_len, empty)
+    nbep_rewrite(scan(buf, 0, buf_len, empty), buf)
 }
 
 // ===========================================================================
@@ -6408,14 +6409,12 @@ pub fn parse_match_chain(toks: Vec, pat_pos: i64, buf: i64, scrut_start: i64, kw
     // enum, no final COVERING arm — terminated the chain. The desugared
     // if-chain would need a fall-through else VALUE that does not exist, so
     // emitting anything would be a wrong value. POISON leaf -> 0-byte
-    // refusal. (An all-variants-covered C-LIKE enum match without `_` also
-    // lands here — a sound refusal; ACCEPTING it needs scrutinee type
-    // knowledge and is the follow-up upgrade.)
+    // refusal; a C-LIKE match that names every variant of one enum ends in an empty else (nb_enum_paths.mind).
     if at_eof(toks, pat_pos) == 1 {
         return pr_new(pat_pos, ast_new_leaf(ast_unsupported(), pat_lo, pat_hi));
     }
     if tok_kind(toks, pat_pos) == tk_rbrace() {
-        return pr_new(pat_pos, ast_new_leaf(ast_unsupported(), pat_lo, pat_hi));
+        return pr_new(pat_pos, ast_new_leaf(nbep_end_kind(nbep_covered(toks, buf, scrut_start, pat_pos), ast_unsupported(), ast_block()), pat_lo, pat_hi));
     }
     // PATTERN-SHAPE GATE (fail-closed): int literal | `_` wildcard | enum
     // path (C-like scalar, payload-free, or payload-binding). ANY other
@@ -8074,13 +8073,13 @@ pub fn parse_item(toks: Vec, pos0: i64, buf: i64) -> ParseResult {
         return parse_use(toks, pos, buf);
     }
     if k == tk_kw_pub() {
-        // `pub struct T { .. }` is a struct def (skip `pub`, parse from `struct`);
+        // `pub struct T { .. }` / `pub enum E { .. }` is a struct def (skip `pub`, parse from the keyword);
         // anything else after `pub` is a pub fn. (main.mind's own structs are bare
         // `struct`, so this never perturbs the canary fixed point.)
         if tok_kind(toks, pos + 1) == tk_ident() {
             let pk_lo: i64 = tok_lo(toks, pos + 1);
             let pk_hi: i64 = tok_hi(toks, pos + 1);
-            if is_struct_kw(buf, pk_lo, pk_hi) == 1 {
+            if is_struct_kw(buf, pk_lo, pk_hi) + is_enum_kw(buf, pk_lo, pk_hi) >= 1 {
                 return parse_struct_def(toks, pos + 1, buf);
             }
             // `pub trait NAME { }` (EMPTY body): the oracle drops the item

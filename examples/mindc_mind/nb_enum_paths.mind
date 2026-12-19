@@ -1,0 +1,496 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Qualified variants of a payload-free (C-like) enum, seat ruling row 183:
+// the dot spelling `Enum.Variant` and an exhaustive `match` with no `_` arm.
+//
+// nbep_rewrite: `lex` (main.mind) hands it the token stream. When the stream
+// declares `enum NAME {`, each `NAME . IDENT` becomes `NAME : : IDENT`, the
+// enum path that ent_resolve reads, so both spellings are one path (the Rust
+// parser reads `E.V` as `E::V` for a declared enum). The two colons take the
+// span of the dot; no reader looks at their bytes. A stream with no enum
+// declaration comes back as it is: the compiler's own source has none, so its
+// self-compile does not move.
+//
+// nbep_covered: parse_match_chain asks it at the `}` of an arm list that has
+// no terminal arm. 1 when every arm is `E :: V => value` for ONE enum E that
+// has one declaration and no payload, and the arms name every variant of E.
+// The chain then ends in an empty else: the oracle's absent else
+// (ConstI64(0)), the same end the payload arm gives a covering match. The
+// scrutinee is a value of E (the lane profile and the checker require it), so
+// the last arm keeps its own test and the empty else is never taken. Else 0:
+// the poison leaf stays and a non-exhaustive match refuses.
+//
+// Token kinds are the tk_* values of main.mind (a part cannot call main.mind):
+// 1 ident, 2 int, 3 (, 4 ), 5 {, 6 }, 7 ',', 8 ;, 9 :, 11 =, 17 >, 22 ., 40 [, 41 ].
+// A token is three words (kind, lo, hi). Each loop body is straight-line calls
+// (closure row 197: the oracle drops a while that holds an if nested in an if).
+// PART RULE: intrinsics, std.vec and parts only.
+
+import std.vec;
+import nb_emit_core;
+import nb_lastdef;
+
+pub fn nbep_kind(base: i64, i: i64) -> i64 {
+    __mind_load_i64(base + i * 24)
+}
+
+pub fn nbep_lo(base: i64, i: i64) -> i64 {
+    __mind_load_i64(base + i * 24 + 8)
+}
+
+pub fn nbep_hi(base: i64, i: i64) -> i64 {
+    __mind_load_i64(base + i * 24 + 16)
+}
+
+// 1 when the four bytes at lo spell `enum`.
+pub fn nbep_enum_word(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo != 4 {
+        return 0;
+    }
+    let w: i64 = load_byte(buf, lo) + load_byte(buf, lo + 1) * 256 + load_byte(buf, lo + 2) * 65536;
+    if w + load_byte(buf, lo + 3) * 16777216 != 1836412517 {
+        return 0;
+    }
+    1
+}
+
+// 1 when token i opens `enum NAME {` (i + 2 < n).
+pub fn nbep_decl_at(base: i64, buf: i64, i: i64, n: i64) -> i64 {
+    if nbep_kind(base, i) != 1 {
+        return 0;
+    }
+    if i + 2 >= n {
+        return 0;
+    }
+    if nbep_kind(base, i + 1) != 1 {
+        return 0;
+    }
+    if nbep_kind(base, i + 2) != 5 {
+        return 0;
+    }
+    nbep_enum_word(buf, nbep_lo(base, i), nbep_hi(base, i))
+}
+
+// 1 when token i opens `enum NAME {` and NAME is [nlo, nhi).
+pub fn nbep_decl_named(base: i64, buf: i64, i: i64, n: i64, nlo: i64, nhi: i64) -> i64 {
+    if nbep_decl_at(base, buf, i, n) == 0 {
+        return 0;
+    }
+    span_bytes_equal(buf, nlo, nhi, nbep_lo(base, i + 1), nbep_hi(base, i + 1))
+}
+
+// The number of enum declarations in the stream.
+pub fn nbep_decl_count(base: i64, buf: i64, n: i64) -> i64 {
+    let mut found: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        found = found + nbep_decl_at(base, buf, i, n);
+        i = i + 1;
+    }
+    found
+}
+
+// The names of the enum declarations: a Vec of (lo, hi) pairs.
+pub fn nbep_names(base: i64, buf: i64, n: i64) -> Vec {
+    let mut out: Vec = vec_new();
+    let mut i: i64 = 0;
+    while i < n {
+        out = nbep_note_name(out, base, buf, i, n);
+        i = i + 1;
+    }
+    out
+}
+
+pub fn nbep_note_name(out: Vec, base: i64, buf: i64, i: i64, n: i64) -> Vec {
+    if nbep_decl_at(base, buf, i, n) == 0 {
+        return out;
+    }
+    let o1: Vec = vec_push(out, nbep_lo(base, i + 1));
+    vec_push(o1, nbep_hi(base, i + 1))
+}
+
+// 1 when token i is spelled like one of `names`.
+pub fn nbep_is_enum_name(base: i64, buf: i64, names: Vec, i: i64) -> i64 {
+    let lo: i64 = nbep_lo(base, i);
+    let hi: i64 = nbep_hi(base, i);
+    let mut hit: i64 = 0;
+    let mut j: i64 = 0;
+    while j < vec_len(names) {
+        hit = hit + span_bytes_equal(buf, vec_get(names, j), vec_get(names, j + 1), lo, hi);
+        j = j + 2;
+    }
+    if hit > 0 {
+        return 1;
+    }
+    0
+}
+
+// 1 when tokens i, i + 1, i + 2 are `NAME . IDENT` and NAME names an enum.
+pub fn nbep_dot_path(base: i64, buf: i64, names: Vec, n: i64, i: i64) -> i64 {
+    if nbep_kind(base, i) != 1 {
+        return 0;
+    }
+    if i + 2 >= n {
+        return 0;
+    }
+    if nbep_kind(base, i + 1) != 22 {
+        return 0;
+    }
+    if nbep_kind(base, i + 2) != 1 {
+        return 0;
+    }
+    nbep_is_enum_name(base, buf, names, i)
+}
+
+pub fn nbep_push3(out: Vec, k: i64, lo: i64, hi: i64) -> Vec {
+    let o1: Vec = vec_push(out, k);
+    let o2: Vec = vec_push(o1, lo);
+    vec_push(o2, hi)
+}
+
+// Copy token i; a dot after an enum name becomes two colons.
+pub fn nbep_copy(out: Vec, base: i64, prev_path: i64, i: i64) -> Vec {
+    let k: i64 = nbep_kind(base, i);
+    let lo: i64 = nbep_lo(base, i);
+    let hi: i64 = nbep_hi(base, i);
+    if prev_path == 0 {
+        return nbep_push3(out, k, lo, hi);
+    }
+    let o1: Vec = nbep_push3(out, 9, lo, hi);
+    nbep_push3(o1, 9, lo, hi)
+}
+
+// The stream with every `ENUM . IDENT` as `ENUM : : IDENT`; `toks` itself
+// when the stream declares no enum.
+pub fn nbep_rewrite(toks: Vec, buf: i64) -> Vec {
+    let base: i64 = vec_addr(toks);
+    let n: i64 = vec_len(toks) / 3;
+    if nbep_decl_count(base, buf, n) == 0 {
+        return toks;
+    }
+    let names: Vec = nbep_names(base, buf, n);
+    let mut out: Vec = vec_new();
+    let mut prev: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        out = nbep_copy(out, base, prev, i);
+        prev = nbep_dot_path(base, buf, names, n, i);
+        i = i + 1;
+    }
+    out
+}
+
+// ---- exhaustive match of a payload-free enum ----
+
+// The `{` of the arm list: the first `{` after the scrutinee at bracket depth
+// 0, or -1 when the scan reaches `close` first.
+pub fn nbep_arms_open(base: i64, from: i64, close: i64) -> i64 {
+    let mut at: i64 = 0 - 1;
+    let mut depth: i64 = 0;
+    let mut i: i64 = from;
+    while nbep_open_more(i, close, at) == 1 {
+        depth = depth + nbep_nest(nbep_kind(base, i));
+        at = nbep_open_here(base, i, depth, at);
+        i = i + 1;
+    }
+    at
+}
+
+pub fn nbep_open_more(i: i64, close: i64, at: i64) -> i64 {
+    if at >= 0 {
+        return 0;
+    }
+    if i >= close {
+        return 0;
+    }
+    1
+}
+
+// +1 for ( and [, -1 for ) and ], else 0.
+pub fn nbep_nest(k: i64) -> i64 {
+    if k == 3 {
+        return 1;
+    }
+    if k == 40 {
+        return 1;
+    }
+    if k == 4 {
+        return 0 - 1;
+    }
+    if k == 41 {
+        return 0 - 1;
+    }
+    0
+}
+
+pub fn nbep_open_here(base: i64, i: i64, depth: i64, at: i64) -> i64 {
+    if at >= 0 {
+        return at;
+    }
+    if depth != 0 {
+        return at;
+    }
+    if nbep_kind(base, i) == 5 {
+        return i;
+    }
+    at
+}
+
+// The `{` of the one declaration `enum NAME {`, or -1 when there is none or
+// more than one.
+pub fn nbep_enum_body(base: i64, buf: i64, n: i64, nlo: i64, nhi: i64) -> i64 {
+    let mut count: i64 = 0;
+    let mut body: i64 = 0 - 1;
+    let mut i: i64 = 0;
+    while i < n {
+        let hit: i64 = nbep_decl_named(base, buf, i, n, nlo, nhi);
+        count = count + hit;
+        body = body + hit * (i + 2 - body);
+        i = i + 1;
+    }
+    if count != 1 {
+        return 0 - 1;
+    }
+    body
+}
+
+// Variant walk record w: 0 position, 8 count (-1 when the list is not
+// payload-free), 16 index of the sought name (-1 none), 24 sought lo, 32 sought hi.
+pub fn nbep_variant_step(w: i64, base: i64, buf: i64) -> i64 {
+    let p: i64 = __mind_load_i64(w);
+    let count: i64 = __mind_load_i64(w + 8);
+    if nbep_kind(base, p) != 1 {
+        __mind_store_i64(w + 8, 0 - 1);
+        return 0;
+    }
+    if span_bytes_equal(buf, __mind_load_i64(w + 24), __mind_load_i64(w + 32), nbep_lo(base, p), nbep_hi(base, p)) == 1 {
+        __mind_store_i64(w + 16, count)
+    }
+    __mind_store_i64(w + 8, count + 1);
+    let q: i64 = p + 1 + nbep_explicit(base, p + 1) * 2;
+    let k: i64 = nbep_kind(base, q);
+    if k == 7 {
+        __mind_store_i64(w, q + 1);
+        return 0;
+    }
+    if k != 6 {
+        __mind_store_i64(w + 8, 0 - 1)
+    }
+    __mind_store_i64(w, q);
+    0
+}
+
+// 1 when tokens p, p + 1 are `= INT` (the value the compiler ignores).
+pub fn nbep_explicit(base: i64, p: i64) -> i64 {
+    if nbep_kind(base, p) != 11 {
+        return 0;
+    }
+    if nbep_kind(base, p + 1) != 2 {
+        return 0;
+    }
+    1
+}
+
+pub fn nbep_variant_more(w: i64, base: i64) -> i64 {
+    if __mind_load_i64(w + 8) < 0 {
+        return 0;
+    }
+    if nbep_kind(base, __mind_load_i64(w)) == 6 {
+        return 0;
+    }
+    1
+}
+
+// The variant walk of the list after `body` for the name [vlo, vhi): the record.
+pub fn nbep_variants(base: i64, buf: i64, body: i64, vlo: i64, vhi: i64) -> i64 {
+    let w: i64 = __mind_alloc(40);
+    __mind_store_i64(w, body + 1);
+    __mind_store_i64(w + 8, 0);
+    __mind_store_i64(w + 16, 0 - 1);
+    __mind_store_i64(w + 24, vlo);
+    __mind_store_i64(w + 32, vhi);
+    while nbep_variant_more(w, base) == 1 {
+        let _s: i64 = nbep_variant_step(w, base, buf);
+    }
+    w
+}
+
+// Skip one arm value from p: a `{ .. }` block, or tokens up to `,` or `;` at
+// depth 0 or the arm list's `}` (close); then one separator. -1 on no progress.
+pub fn nbep_skip_value(base: i64, p: i64, close: i64) -> i64 {
+    let mut depth: i64 = 0;
+    let mut i: i64 = p;
+    let mut done: i64 = 0;
+    while done == 0 {
+        depth = depth + nbep_nest(nbep_kind(base, i)) + nbep_brace(nbep_kind(base, i));
+        done = nbep_value_end(base, i, depth, close, p);
+        i = i + 1;
+    }
+    let end: i64 = i - 1 + nbep_block_tail(base, p);
+    if end > close {
+        return 0 - 1;
+    }
+    end + nbep_sep(base, end, close)
+}
+
+// +1 for {, -1 for }, else 0.
+pub fn nbep_brace(k: i64) -> i64 {
+    if k == 5 {
+        return 1;
+    }
+    if k == 6 {
+        return 0 - 1;
+    }
+    0
+}
+
+// 1 when the value ends at token i: the `}` closing a block value, a depth-0
+// separator of an expression value, or the arm list's `}`.
+pub fn nbep_value_end(base: i64, i: i64, depth: i64, close: i64, p: i64) -> i64 {
+    if i >= close {
+        return 1;
+    }
+    if nbep_kind(base, p) == 5 {
+        if depth == 0 {
+            return 1;
+        }
+        return 0;
+    }
+    if depth != 0 {
+        return 0;
+    }
+    let k: i64 = nbep_kind(base, i);
+    if k == 7 {
+        return 1;
+    }
+    if k == 8 {
+        return 1;
+    }
+    0
+}
+
+// A block value ends after its `}`; an expression value ends at its separator.
+pub fn nbep_block_tail(base: i64, p: i64) -> i64 {
+    if nbep_kind(base, p) == 5 {
+        return 1;
+    }
+    0
+}
+
+// 1 when token i is a `,` or `;` arm separator before the list's `}`.
+pub fn nbep_sep(base: i64, i: i64, close: i64) -> i64 {
+    if i >= close {
+        return 0;
+    }
+    let k: i64 = nbep_kind(base, i);
+    if k == 7 {
+        return 1;
+    }
+    if k == 8 {
+        return 1;
+    }
+    0
+}
+
+// Arm walk record a: 0 position, 8 seen mask (-1 refused), 16 enum lo, 24 enum
+// hi, 32 the enum's `{`. One arm: `E : : V = > value`.
+pub fn nbep_arm_step(a: i64, base: i64, buf: i64, close: i64) -> i64 {
+    let p: i64 = __mind_load_i64(a);
+    let shape: i64 = nbep_arm_shape(base, buf, p, __mind_load_i64(a + 16), __mind_load_i64(a + 24));
+    if shape == 0 {
+        __mind_store_i64(a + 8, 0 - 1);
+        return 0;
+    }
+    let w: i64 = nbep_variants(base, buf, __mind_load_i64(a + 32), nbep_lo(base, p + 3), nbep_hi(base, p + 3));
+    let idx: i64 = __mind_load_i64(w + 16);
+    let next: i64 = nbep_skip_value(base, p + 6, close);
+    if idx < 0 {
+        __mind_store_i64(a + 8, 0 - 1);
+        return 0;
+    }
+    if next <= p {
+        __mind_store_i64(a + 8, 0 - 1);
+        return 0;
+    }
+    __mind_store_i64(a + 8, __mind_load_i64(a + 8) | (1 << idx));
+    __mind_store_i64(a, next);
+    0
+}
+
+// 1 when tokens p .. p + 5 are `E : : V = >` with E spelled [elo, ehi).
+pub fn nbep_arm_shape(base: i64, buf: i64, p: i64, elo: i64, ehi: i64) -> i64 {
+    if nbep_kind(base, p) != 1 {
+        return 0;
+    }
+    if span_bytes_equal(buf, elo, ehi, nbep_lo(base, p), nbep_hi(base, p)) == 0 {
+        return 0;
+    }
+    let k: i64 = nbep_kind(base, p + 1) * 1000000 + nbep_kind(base, p + 2) * 10000 + nbep_kind(base, p + 3) * 100;
+    if k + nbep_kind(base, p + 4) != 9090111 {
+        return 0;
+    }
+    if nbep_kind(base, p + 5) != 17 {
+        return 0;
+    }
+    1
+}
+
+pub fn nbep_arm_more(a: i64, close: i64) -> i64 {
+    if __mind_load_i64(a + 8) < 0 {
+        return 0;
+    }
+    if __mind_load_i64(a) >= close {
+        return 0;
+    }
+    1
+}
+
+// 1 when the arm list that ends at `close` (its `}`) covers every variant of
+// one payload-free enum; `scrut` is the first scrutinee token.
+pub fn nbep_covered(toks: Vec, buf: i64, scrut: i64, close: i64) -> i64 {
+    let base: i64 = vec_addr(toks);
+    let n: i64 = vec_len(toks) / 3;
+    let lb: i64 = nbep_arms_open(base, scrut, close);
+    if lb < 0 {
+        return 0;
+    }
+    let first: i64 = lb + 1;
+    if first >= close {
+        return 0;
+    }
+    if nbep_kind(base, first) != 1 {
+        return 0;
+    }
+    let body: i64 = nbep_enum_body(base, buf, n, nbep_lo(base, first), nbep_hi(base, first));
+    if body < 0 {
+        return 0;
+    }
+    let count: i64 = __mind_load_i64(nbep_variants(base, buf, body, 0, 0) + 8);
+    if count <= 0 {
+        return 0;
+    }
+    if count > 62 {
+        return 0;
+    }
+    let a: i64 = __mind_alloc(40);
+    __mind_store_i64(a, first);
+    __mind_store_i64(a + 8, 0);
+    __mind_store_i64(a + 16, nbep_lo(base, first));
+    __mind_store_i64(a + 24, nbep_hi(base, first));
+    __mind_store_i64(a + 32, body);
+    while nbep_arm_more(a, close) == 1 {
+        let _s: i64 = nbep_arm_step(a, base, buf, close);
+    }
+    if __mind_load_i64(a + 8) != (1 << count) - 1 {
+        return 0;
+    }
+    1
+}
+
+// The node kind at a match end: `poison` unless covered, then `block` (an
+// empty block leaf: no statements).
+pub fn nbep_end_kind(covered: i64, poison: i64, block: i64) -> i64 {
+    poison + (block - poison) * covered
+}

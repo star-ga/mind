@@ -1,0 +1,357 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The type-name rule family of the native lane (seat ruling row 183, section
+// 4.1), key 25 lane.type.named. nb_lane_rules_run calls nb_lane_types_walk
+// after the string walk. It reads the top-level items of the user region:
+//   - `type NAME = TARGET`: TARGET, resolved through the alias items of the
+//     whole image (an alias of an alias is allowed, at most 16 links), must be
+//     i64 or bool. A float alias is refused (alias_resolve_idx marks it
+//     unsupported), a narrow, aggregate, struct, enum or unknown target too.
+//   - `enum NAME { .. }`: payload-free, with no explicit `= N` (the compiler
+//     numbers variants from 0) and no struct variant: no `(`, `=` or `{` in the
+//     body, `//` comments skipped.
+// The first refusal of the user region (the smallest site) wins; the site is
+// the alias target, or the `enum` word. The Rust lane profile mirrors these
+// rules (src/ir/native_lane_profile/owner_types.rs) and the bridge proves
+// first that each owner-bearing name has one declaration in the image, so the
+// one alias table of this compiler is exact. Byte loops are straight-line
+// while bodies (closure row 197).
+// PART RULE: intrinsics and parts only.
+
+import nb_ast;
+import nb_emit_core;
+import nb_lane_keys;
+import nb_lastdef;
+
+// Capability mark: OWNER-BEARING TYPE NAMES V1. Compiled natively this body is
+// `movabs rax, imm64` whose little-endian immediate spells "nbtyen01"; the
+// Rust bridge (src/build/native_bridge/seed.rs, TYPE_NAMES_MARK) admits an
+// alias, a payload-free enum and a match on its variants, after the
+// uniqueness proof, only for a compiler ELF that carries those bytes. A
+// compatibility mark, not a signature or a pin. Earlier seeds do not carry it.
+pub fn nb_cap_type_names_v1() -> i64 {
+    3544454288849003118
+}
+
+// 1 for an identifier byte: a letter, a digit or `_`.
+pub fn nblt_ident_byte(b: i64) -> i64 {
+    if b == 95 {
+        return 1;
+    }
+    if b >= 48 {
+        if b <= 57 {
+            return 1;
+        }
+    }
+    let l: i64 = b | 32;
+    if l >= 97 {
+        if l <= 122 {
+            return 1;
+        }
+    }
+    0
+}
+
+// 1 for a space, tab, line feed or carriage return.
+pub fn nblt_space(b: i64) -> i64 {
+    if b == 32 {
+        return 1;
+    }
+    if b == 9 {
+        return 1;
+    }
+    if b == 10 {
+        return 1;
+    }
+    if b == 13 {
+        return 1;
+    }
+    0
+}
+
+// The first offset in [at, hi) whose byte is not a space (hi when none).
+pub fn nblt_skip_space(src: i64, at: i64, hi: i64) -> i64 {
+    let mut i: i64 = at;
+    while nblt_space_at(src, i, hi) == 1 {
+        i = i + 1;
+    }
+    i
+}
+
+pub fn nblt_space_at(src: i64, i: i64, hi: i64) -> i64 {
+    if i >= hi {
+        return 0;
+    }
+    nblt_space(load_byte(src, i))
+}
+
+// The end of the identifier that starts at `at` (at when none).
+pub fn nblt_ident_end(src: i64, at: i64, hi: i64) -> i64 {
+    let mut i: i64 = at;
+    while nblt_ident_at(src, i, hi) == 1 {
+        i = i + 1;
+    }
+    i
+}
+
+pub fn nblt_ident_at(src: i64, i: i64, hi: i64) -> i64 {
+    if i >= hi {
+        return 0;
+    }
+    nblt_ident_byte(load_byte(src, i))
+}
+
+// 1 when [lo, lo + 4) spells the four bytes packed little-endian in `w`.
+pub fn nblt_word4(src: i64, lo: i64, hi: i64, w: i64) -> i64 {
+    if hi - lo < 5 {
+        return 0;
+    }
+    let v: i64 = load_byte(src, lo) + load_byte(src, lo + 1) * 256 + load_byte(src, lo + 2) * 65536;
+    if v + load_byte(src, lo + 3) * 16777216 != w {
+        return 0;
+    }
+    nblt_space(load_byte(src, lo + 4))
+}
+
+// `type` = 1701869940, `enum` = 1836412517 (little-endian).
+pub fn nblt_is_alias(src: i64, lo: i64, hi: i64) -> i64 {
+    nblt_word4(src, lo, hi, 1701869940)
+}
+
+// The alias item of `node` as a 4-word record (name lo, name hi, target lo,
+// target hi), or 0 when the node is no `type NAME = IDENT` item.
+pub fn nblt_alias_of(src: i64, node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    if ast_kind(node) != ast_struct_def() {
+        return 0;
+    }
+    let lo: i64 = ast_span_lo(node);
+    let hi: i64 = ast_span_hi(node);
+    if nblt_is_alias(src, lo, hi) == 0 {
+        return 0;
+    }
+    let n0: i64 = nblt_skip_space(src, lo + 4, hi);
+    let n1: i64 = nblt_ident_end(src, n0, hi);
+    let eq: i64 = nblt_skip_space(src, n1, hi);
+    if eq >= hi {
+        return 0;
+    }
+    if load_byte(src, eq) != 61 {
+        return 0;
+    }
+    let t0: i64 = nblt_skip_space(src, eq + 1, hi);
+    let r: i64 = __mind_alloc(32);
+    __mind_store_i64(r, n0);
+    __mind_store_i64(r + 8, n1);
+    __mind_store_i64(r + 16, t0);
+    __mind_store_i64(r + 24, nblt_ident_end(src, t0, hi));
+    r
+}
+
+// 1 when [lo, hi) is `i64` or `bool`.
+pub fn nblt_admitted(src: i64, lo: i64, hi: i64) -> i64 {
+    let v: i64 = load_byte(src, lo) + load_byte(src, lo + 1) * 256 + load_byte(src, lo + 2) * 65536;
+    if hi - lo == 3 {
+        return nblt_eq(v, 3421801);
+    }
+    if hi - lo == 4 {
+        return nblt_eq(v + load_byte(src, lo + 3) * 16777216, 1819242338);
+    }
+    0
+}
+
+pub fn nblt_eq(a: i64, b: i64) -> i64 {
+    if a == b {
+        return 1;
+    }
+    0
+}
+
+// The alias record whose name is [lo, hi), or 0 (the last such item: the one
+// table of this compiler; the bridge proved the name has one declaration).
+pub fn nblt_find_alias(src: i64, items: i64, n: i64, lo: i64, hi: i64) -> i64 {
+    let mut found: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        found = nblt_pick_alias(src, __mind_load_i64(items + i * 8), lo, hi, found);
+        i = i + 1;
+    }
+    found
+}
+
+pub fn nblt_pick_alias(src: i64, node: i64, lo: i64, hi: i64, found: i64) -> i64 {
+    let r: i64 = nblt_alias_of(src, node);
+    if r == 0 {
+        return found;
+    }
+    if span_bytes_equal(src, lo, hi, __mind_load_i64(r), __mind_load_i64(r + 8)) == 0 {
+        return found;
+    }
+    r
+}
+
+// 1 when the target [lo, hi) resolves to i64 or bool within `depth` links.
+pub fn nblt_resolves(src: i64, items: i64, n: i64, lo: i64, hi: i64, depth: i64) -> i64 {
+    if lo >= hi {
+        return 0;
+    }
+    if nblt_admitted(src, lo, hi) == 1 {
+        return 1;
+    }
+    if depth >= 16 {
+        return 0;
+    }
+    let r: i64 = nblt_find_alias(src, items, n, lo, hi);
+    if r == 0 {
+        return 0;
+    }
+    nblt_resolves(src, items, n, __mind_load_i64(r + 16), __mind_load_i64(r + 24), depth + 1)
+}
+
+// 1 when an enum body [at, hi) holds `(`, `=` or `{` outside a `//` comment.
+pub fn nblt_enum_bad(src: i64, at: i64, hi: i64) -> i64 {
+    let w: i64 = __mind_alloc(16);
+    __mind_store_i64(w, at);
+    __mind_store_i64(w + 8, 0);
+    while nblt_enum_more(w, hi) == 1 {
+        let _s: i64 = nblt_enum_step(w, src, hi);
+    }
+    __mind_load_i64(w + 8)
+}
+
+pub fn nblt_enum_more(w: i64, hi: i64) -> i64 {
+    if __mind_load_i64(w + 8) != 0 {
+        return 0;
+    }
+    if __mind_load_i64(w) >= hi {
+        return 0;
+    }
+    1
+}
+
+pub fn nblt_enum_step(w: i64, src: i64, hi: i64) -> i64 {
+    let i: i64 = __mind_load_i64(w);
+    let b: i64 = load_byte(src, i);
+    __mind_store_i64(w, i + 1);
+    if b == 47 {
+        if i + 1 < hi {
+            if load_byte(src, i + 1) == 47 {
+                __mind_store_i64(w, nblt_line_end(src, i, hi))
+            }
+        }
+        return 0;
+    }
+    if b == 40 {
+        __mind_store_i64(w + 8, 1)
+    }
+    if b == 61 {
+        __mind_store_i64(w + 8, 1)
+    }
+    if b == 123 {
+        __mind_store_i64(w + 8, 1)
+    }
+    0
+}
+
+pub fn nblt_line_end(src: i64, at: i64, hi: i64) -> i64 {
+    let mut i: i64 = at;
+    while nblt_not_newline(src, i, hi) == 1 {
+        i = i + 1;
+    }
+    i
+}
+
+pub fn nblt_not_newline(src: i64, i: i64, hi: i64) -> i64 {
+    if i >= hi {
+        return 0;
+    }
+    if load_byte(src, i) == 10 {
+        return 0;
+    }
+    1
+}
+
+// The first `{` in [at, hi), or hi.
+pub fn nblt_brace(src: i64, at: i64, hi: i64) -> i64 {
+    let mut i: i64 = at;
+    while nblt_not_brace(src, i, hi) == 1 {
+        i = i + 1;
+    }
+    i
+}
+
+pub fn nblt_not_brace(src: i64, i: i64, hi: i64) -> i64 {
+    if i >= hi {
+        return 0;
+    }
+    if load_byte(src, i) == 123 {
+        return 0;
+    }
+    1
+}
+
+// The target of an alias record when it does not resolve, else -1.
+pub fn nblt_alias_site(src: i64, items: i64, n: i64, r: i64) -> i64 {
+    let t0: i64 = __mind_load_i64(r + 16);
+    if nblt_resolves(src, items, n, t0, __mind_load_i64(r + 24), 0) == 1 {
+        return 0 - 1;
+    }
+    t0
+}
+
+// The refusal site of one user item, or -1 when it passes.
+pub fn nblt_item_site(src: i64, items: i64, n: i64, node: i64) -> i64 {
+    let lo: i64 = ast_span_lo(node);
+    let hi: i64 = ast_span_hi(node);
+    let r: i64 = nblt_alias_of(src, node);
+    if r != 0 {
+        return nblt_alias_site(src, items, n, r);
+    }
+    if nblt_word4(src, lo, hi, 1836412517) == 0 {
+        return 0 - 1;
+    }
+    if nblt_enum_bad(src, nblt_brace(src, lo, hi) + 1, hi) == 1 {
+        return lo;
+    }
+    0 - 1
+}
+
+// Fold one item into the smallest refusal site so far (best).
+pub fn nblt_fold(src: i64, user_lo: i64, items: i64, n: i64, node: i64, best: i64) -> i64 {
+    if node == 0 {
+        return best;
+    }
+    if ast_kind(node) != ast_struct_def() {
+        return best;
+    }
+    if ast_span_lo(node) < user_lo {
+        return best;
+    }
+    let site: i64 = nblt_item_site(src, items, n, node);
+    if site < 0 {
+        return best;
+    }
+    if site < best {
+        return site;
+    }
+    best
+}
+
+// The type-name rule: 0, or nb_lane_pack(25, site) of the first refused alias
+// or enum of the user region [user_lo, ..).
+pub fn nb_lane_types_walk(src: i64, user_lo: i64, items: i64, n: i64) -> i64 {
+    let mut best: i64 = 4294967296;
+    let mut i: i64 = 0;
+    while i < n {
+        best = nblt_fold(src, user_lo, items, n, __mind_load_i64(items + i * 8), best);
+        i = i + 1;
+    }
+    if best >= 4294967296 {
+        return 0;
+    }
+    nb_lane_pack(25, best)
+}

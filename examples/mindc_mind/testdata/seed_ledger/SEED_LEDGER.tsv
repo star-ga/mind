@@ -86,8 +86,10 @@ seed	7dfff22f63906642f8a12829ba0f7892fb759ecd7ff27bba96727914cec45caa	examples/m
 seed	81ac25168132878194a129c9d222cf5e2c66bf6626061ea7a8781d9b00dd66a6	examples/mindc_mind/nb_lane_keys.mind
 seed	fbc20453bde3ff8f158c9a243ab17215497c3661920651a7a8af5037818f0f27	examples/mindc_mind/nb_lane_report.mind
 seed	57dbbc7b9484841c9e777ecabb82b748d7ed8c3dee966d5b87b6a6bed1f052b1	examples/mindc_mind/nb_lane_scan.mind
+seed	-	examples/mindc_mind/nb_enum_paths.mind
 seed	325dfe0a69e451bd3435c045b8e1829f30c14a8e04ac731dada0a11ea6b4c5cb	examples/mindc_mind/nb_lane_str.mind
 seed	7fd3e692789325ac4e188559f78784b72324b7b992ce12e301dafe5546248d2c	examples/mindc_mind/nb_lane_str2.mind
+seed	-	examples/mindc_mind/nb_lane_types.mind
 seed	2883083d08e89cb31d669a588262c6a5c2c40eba193961cc0a2c573988693418	examples/mindc_mind/nb_lane_rules.mind
 seed	fce819494b11f2eed7e7b5b8b3766d8396fee3f7d6d72ae5bb48ceb6021e0dd5	examples/mindc_mind/nb_group_guard.mind
 seed	20675d2e9294af068265ba7c1b8a1a2296b17a171e068e62f63ffd9a545d5978	examples/mindc_mind/nb_group_walk.mind
@@ -180,8 +182,10 @@ g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_attr_mark.mi
 g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_lane_keys.mind
 g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_lane_report.mind
 g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_lane_scan.mind
+g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_enum_paths.mind
 g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_lane_str.mind
 g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_lane_str2.mind
+g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_lane_types.mind
 g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_lane_rules.mind
 g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_group_guard.mind
 g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_group_walk.mind
