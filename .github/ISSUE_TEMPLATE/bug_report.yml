@@ -1,0 +1,55 @@
+name: Problem report
+description: Something in MIND or mindc behaves wrongly. Describe the problem; the maintainers write the fix.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        We take problem reports, not code. A clear, minimal reproducer is the most useful thing you can send.
+  - type: input
+    id: commit
+    attributes:
+      label: Version or commit
+      description: The mindc version (`mindc --version`) or the exact commit you tested.
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What is wrong
+      description: What you observed, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproducer
+      description: A `.mind` file and the exact command, as short as possible (15 lines or fewer is ideal), plus the output you got.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it matters
+      description: Who or what this affects, and how badly (wrong result, crash, refusal, slow).
+    validations:
+      required: true
+  - type: textarea
+    id: fixed
+    attributes:
+      label: How we would know it is fixed
+      description: Checks a test could encode. Include what must NOT change.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, CPU or GPU, and how mindc was installed.
+  - type: textarea
+    id: assistance
+    attributes:
+      label: Tool assistance
+      description: If a code assistant helped you find or write this, say how. This is not a reason to decline a report; it helps us read it.

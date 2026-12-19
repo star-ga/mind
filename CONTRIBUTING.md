@@ -132,23 +132,60 @@ cargo test test_name
 
 ## Making Contributions
 
-### Issue Triage
+We take **problems and specifications, not code**. The maintainers write every
+fix and feature themselves, test first, under the repository's own gates and
+commit identity. Outside pull requests are closed with a pointer to the issue
+forms, unless a maintainer has invited one on a specific issue.
 
-Before starting work:
+There are no paid bounties (see [bounties.md](bounties.md)).
 
-1. **Check existing issues**: Search for related issues/PRs
-2. **Open a discussion**: For large changes, discuss first
-3. **Claim the issue**: Comment to indicate you're working on it
+### Report a problem
 
-Issue labels:
+Use the **Problem report** form. It asks for:
 
-- `good first issue`: Suitable for newcomers
-- `help wanted`: Open for contributions
-- `bug`: Something isn't working
-- `enhancement`: New feature or improvement
-- `documentation`: Documentation improvements
+1. The version or exact commit you tested.
+2. What is wrong: what you observed and what you expected.
+3. A minimal reproducer: a `.mind` file and the exact command, as short as
+   possible.
+4. Why it matters: who or what it affects, and how badly.
+5. How we would know it is fixed: checks a test could encode, including what
+   must not change.
 
-### Pull Request Process
+### Propose a change
+
+Use the **Change proposal** form. Write a specification, not a patch, and
+answer three questions in your own words:
+
+1. Why is this change necessary?
+2. Why this behavior and not another?
+3. What else could it change or break?
+
+Add acceptance checks: how we would know the change is done and correct.
+
+### Code assistants
+
+You may use a code assistant to investigate a problem or to draft a report.
+The form asks you to say how one helped. That is not a reason to decline a
+report; it helps us read it. You must be able to answer the three questions
+yourself.
+
+### What happens next, and how we thank you
+
+Each accepted report becomes a tracked item and a test-first fix. There is no
+payment. We thank reporters in three ways:
+
+1. **Named credit.** The release notes and the CHANGELOG entry of the release
+   that fixes your report name you, for example "Found by @handle (#419)".
+2. **Acknowledgments.** [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md) lists each
+   reporter with what they found and the change that fixed it.
+3. **Early access.** Reporters with repeated, high-quality finds get early
+   access to release candidates and tool previews, and a direct line to the
+   maintainers. For sustained, serious findings, STARGA writes a personal
+   recommendation on request.
+
+### Invited pull requests
+
+When a maintainer invites a pull request on a specific issue:
 
 1. **Fork and branch**: Create a feature branch from `main`
 2. **Make changes**: Keep commits small and focused

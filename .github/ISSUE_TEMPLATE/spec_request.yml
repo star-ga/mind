@@ -1,0 +1,55 @@
+name: Change proposal
+description: Propose new behavior or a change, as a specification. The maintainers write the code.
+title: "[Proposal]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        We take specifications, not patches. Please answer the three questions below in your own words.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What can a user not do today, or what goes wrong? Link related issues.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Proposed behavior
+      description: The exact behavior you propose, with input and expected output. A specification, not an implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: q-why
+    attributes:
+      label: Why is this change necessary?
+    validations:
+      required: true
+  - type: textarea
+    id: q-how
+    attributes:
+      label: Why this behavior and not another?
+      description: Name the alternatives you considered and why you rejected them.
+    validations:
+      required: true
+  - type: textarea
+    id: q-break
+    attributes:
+      label: What else could it change or break?
+      description: Existing programs, outputs that must stay byte-identical, performance, other targets.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance checks
+      description: How we would know the change is done and correct.
+    validations:
+      required: true
+  - type: textarea
+    id: assistance
+    attributes:
+      label: Tool assistance
+      description: If a code assistant helped you write this, say how. This is not a reason to decline a proposal.
