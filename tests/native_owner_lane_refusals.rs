@@ -48,7 +48,7 @@ fn an_alias_of_a_type_the_lane_refuses_keeps_that_refusal() {
         ("i16", "lane.type.int_width"),
         ("i32", "lane.type.int_width"),
         ("u8", "lane.type.int_width"),
-        ("&[i64]", "lane.type.reference"),
+        ("&[i64]", "lane.type.slice"),
         ("f64", "lane.type.named"),
     ] {
         let decls =
@@ -112,7 +112,6 @@ fn every_other_match_is_refused() {
     for (name, pat) in [
         ("match_guard", "Boundary::Zero if 1 == 1"),
         ("match_binding", "x"),
-        ("match_bare_variant", "Zero"),
     ] {
         refuses(
             name,
@@ -121,6 +120,13 @@ fn every_other_match_is_refused() {
             true,
         );
     }
+    // An unqualified variant parses as a binding; the checker refuses it first.
+    refuses(
+        "match_bare_variant",
+        &with_main(ENUM3, &arm("Zero")),
+        "E2301",
+        true,
+    );
 }
 
 /// A named type that is no alias and no admitted enum keeps `lane.type.named`.
