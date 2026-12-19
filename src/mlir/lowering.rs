@@ -5322,11 +5322,11 @@ impl LoweringContext {
                         .collect::<Result<_, MlirLowerError>>()?;
                     self.emit_line(&format!("  ^if_after_{lbl}({}):", decls.join(", ")));
                 }
-                // Register then_result/else_result, dst, and every merge id with
-                // their REAL resolved kind for downstream type lookups (the old
-                // code force-registered ScalarI64, discarding i32/u32/bool).
-                self.values.insert(*then_result, col_kind[0].clone());
-                self.values.insert(*else_result, col_kind[0].clone());
+                // Register dst and each merge id with its REAL resolved kind. A branch
+                // result keeps its own: `return k` of an i32 param still reads i32 later.
+                for id in [then_result, else_result] {
+                    self.values.entry(*id).or_insert(col_kind[0].clone());
+                }
                 self.values.insert(*dst, col_kind[0].clone());
                 for (ci, (merge_id, _t, _e)) in merges.iter().enumerate() {
                     self.values.insert(*merge_id, col_kind[ci + 1].clone());
