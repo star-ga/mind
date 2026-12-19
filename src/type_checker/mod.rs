@@ -35,6 +35,7 @@ mod qualified_enums;
 mod qualified_imports;
 mod return_checks;
 mod struct_bindings;
+mod symbolic_calls;
 use qualified_enums::variant_payload_of;
 use struct_bindings::{StructNamesGuard, struct_name_in_scope};
 pub(crate) mod resolve;
@@ -4706,6 +4707,11 @@ fn check_module_types_in_file_impl(
         (!struct_names.is_empty()).then(|| StructNamesGuard::install(struct_names));
 
     for item in &module.items {
+        // Function signatures are predeclared. Check each expression before
+        // its bindings enter tenv, so a later let cannot retype an earlier call.
+        if !fn_tensor_sigs.is_empty() {
+            symbolic_calls::check(item, &fn_tensor_sigs, &tenv, src, file, &mut errs);
+        }
         match item {
             Node::Let {
                 name,
@@ -5406,16 +5412,6 @@ fn check_module_types_in_file_impl(
         }
     }
 
-    // RFC 0012 Phase A — second pass: check call-site symbolic dim consistency.
-    // Walk all items in the module; any Node::Call whose callee is in fn_tensor_sigs
-    // gets the unification check.  This pass is O(items × depth) and runs after
-    // the main loop so that function definitions are fully registered in tenv first.
-    if !fn_tensor_sigs.is_empty() {
-        for item in &module.items {
-            walk_calls_for_symbolic_check(item, &fn_tensor_sigs, &tenv, src, file, &mut errs);
-        }
-    }
-
     // RFC 0012 Phase C.1 — function-annotation checks: `[deterministic]`,
     // `[target(...)]`, and `[q16]`, reading the attribute list recorded inert
     // by Phase C.0. Purely additive — only functions that opt in are checked;
@@ -5882,9 +5878,8 @@ fn check_call_symbolic_dims(
     let Some(tensor_params) = fn_sigs.get(callee) else {
         return;
     };
-    // Bind symbol names to concrete sizes by walking (arg_position, tensor_param) entries.
-    // sym_env: symbol_name → (bound_concrete_size, first_binding_param_name)
-    let mut sym_env: HashMap<String, (usize, String), FxBuild> = HashMap::default();
+    // Remember both axes to disambiguate repeated dimensions in one tensor.
+    let mut sym_env: HashMap<&str, (usize, &str, usize), FxBuild> = HashMap::default();
     for (arg_pos, param_name, dims, _dtype) in tensor_params {
         // Argument at the declared position — skip if out of range.
         let Some(arg) = args.get(*arg_pos) else {
@@ -5906,84 +5901,32 @@ fn check_call_symbolic_dims(
                 Some(ShapeDim::Known(n)) => *n,
                 _ => continue, // symbolic or out-of-bounds in inferred: skip
             };
-            match sym_env.get(dim_str) {
+            match sym_env.get(dim_str.as_str()) {
                 None => {
-                    sym_env.insert(dim_str.clone(), (concrete, param_name.clone()));
+                    sym_env.insert(dim_str, (concrete, param_name, pos));
                 }
-                Some((bound_size, bound_param)) if *bound_size != concrete => {
-                    errs.push(diag_from_span(
-                        src,
-                        file,
-                        format!(
-                            "symbolic dim `{sym}` conflict in call to `{callee}`: \
-                             bound to {bound} via param `{bp}` but {actual} via param `{pp}`",
-                            sym = dim_str,
-                            bound = bound_size,
-                            bp = bound_param,
-                            actual = concrete,
-                            pp = param_name,
-                        ),
-                        call_span,
-                        SHAPE_SYMBOLIC_CONFLICT,
-                    ));
+                Some(&(bound, first, axis)) if bound != concrete => {
+                    errs.push(
+                        diag_from_span(
+                            src,
+                            file,
+                            format!(
+                                "symbolic dim `{dim_str}` conflict in call to `{callee}`: \
+                                 `{first}` axis {axis} has size {bound}, \
+                                 but `{param_name}` axis {pos} has size {concrete}"
+                            ),
+                            call_span,
+                            SHAPE_SYMBOLIC_CONFLICT,
+                        )
+                        .with_help(format!(
+                            "Pass tensors with equal sizes for `{dim_str}` at these axes, \
+                             or use distinct dimension names if the sizes are independent."
+                        )),
+                    );
                 }
                 _ => {}
             }
         }
-    }
-}
-
-/// RFC 0012 Phase A — walk a node tree and run `check_call_symbolic_dims`
-/// on every `Node::Call` that matches a function in `fn_sigs`.
-fn walk_calls_for_symbolic_check(
-    node: &Node,
-    fn_sigs: &FnTensorSigs,
-    env: &TypeEnv,
-    src: &str,
-    file: Option<&str>,
-    errs: &mut Vec<Pretty>,
-) {
-    match node {
-        Node::Call { callee, args, span } => {
-            check_call_symbolic_dims(callee, args, *span, fn_sigs, env, src, file, errs);
-            for a in args {
-                walk_calls_for_symbolic_check(a, fn_sigs, env, src, file, errs);
-            }
-        }
-        Node::FnDef(fd, _) => {
-            let body = &fd.body;
-            for stmt in body {
-                walk_calls_for_symbolic_check(stmt, fn_sigs, env, src, file, errs);
-            }
-        }
-        Node::Let { value, .. } => {
-            walk_calls_for_symbolic_check(value, fn_sigs, env, src, file, errs);
-        }
-        Node::Return { value: Some(v), .. } => {
-            walk_calls_for_symbolic_check(v, fn_sigs, env, src, file, errs);
-        }
-        Node::If {
-            cond,
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            walk_calls_for_symbolic_check(cond, fn_sigs, env, src, file, errs);
-            for s in then_branch {
-                walk_calls_for_symbolic_check(s, fn_sigs, env, src, file, errs);
-            }
-            if let Some(eb) = else_branch {
-                for s in eb {
-                    walk_calls_for_symbolic_check(s, fn_sigs, env, src, file, errs);
-                }
-            }
-        }
-        Node::Block { stmts, .. } => {
-            for s in stmts {
-                walk_calls_for_symbolic_check(s, fn_sigs, env, src, file, errs);
-            }
-        }
-        _ => {}
     }
 }
 
@@ -6052,8 +5995,7 @@ fn fn_annot(attrs: &[crate::ast::Attribute]) -> FnAnnot {
 }
 
 /// Collect every `Call` callee name (with its span) reachable in `node`.
-/// Mirrors the arm coverage of `walk_calls_for_symbolic_check` plus the
-/// common expression positions. Under-collection is sound — it can only
+/// Under-collection is sound — it can only
 /// miss a violation, never invent one.
 /// Pre-order walk of a function body: invokes `f` on `node` and every node
 /// structurally reachable through the statement/expression positions a fn body
@@ -6423,7 +6365,7 @@ fn check_determinism_annotations(
 ///
 /// Phase A scope: purely annotation-level structural check. Call-site
 /// symbolic unification (`shape::symbolic_conflict` from concrete args)
-/// is handled via `check_call_symbolic_dims` + `walk_calls_for_symbolic_check`.
+/// is handled via `symbolic_calls::check` and `check_call_symbolic_dims`.
 fn check_fn_param_shape_conflicts(
     _params: &[crate::ast::Param],
     _fn_span: AstSpan,
