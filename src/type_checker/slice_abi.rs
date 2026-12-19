@@ -118,7 +118,7 @@ fn check_expr(
     match node {
         Node::Call { callee, args, span } => {
             check_call(callee, args, *span, env, src, file, errs);
-            for arg in args {
+            for arg in args.iter().map(|arg| provenance::unborrow(arg, env)) {
                 check_expr(arg, env, expected_return, src, file, errs);
             }
         }
@@ -382,6 +382,7 @@ fn check_expr(
                     SLICE_CAPABILITY_CODE,
                 );
             }
+            let value = provenance::unborrow(value, env);
             check_expr(value, env, expected_return, src, file, errs);
         }
         Node::Return { value: None, span } if expected_return.and_then(declared_kind).is_some() => {

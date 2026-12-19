@@ -61,6 +61,9 @@ through a slice. Inferred aliases preserve these capabilities, including
 across branches, loop iterations, `break`, and `continue`.
 
 The current implementation requires a proven compatible handle at each call.
+An explicit borrow `&xs` or `&mut xs` of a proven value passes to a slice
+parameter or a slice result like `xs` itself. A shared borrow never feeds a
+`&mut [T]` parameter, and `&mut xs` needs an `array<T>` or `&mut [T]` value.
 Element types are compared after type-alias resolution: with `type Q = i32`,
 an `array<Q>` value or literal (or an `array<defs.Q>` naming an alias exported
 by `defs`) passes to `&[i32]`, and an `array<i32>` passes to `&[Q]`. A type

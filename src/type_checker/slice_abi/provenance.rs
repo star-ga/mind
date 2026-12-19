@@ -11,6 +11,10 @@ use super::{
 };
 use crate::ast::{BinOp, Literal, Node, TypeAnn};
 
+mod explicit_borrow;
+pub(super) use explicit_borrow::unborrow;
+use explicit_borrow::{borrowed_handle, proven_handle};
+
 pub(super) fn expr_kind(node: &Node, env: &Env) -> Option<HandleKind> {
     match node {
         Node::ArrayLit { .. } => None,
@@ -410,17 +414,8 @@ pub(super) fn same_type(left: &TypeAnn, right: &TypeAnn) -> bool {
 
 pub(super) fn compatible_source(target: &HandleKind, value: &Node, env: &Env) -> bool {
     compatible_array_literal(value, target.element(), env)
-        || expr_kind(value, env).as_ref().is_some_and(|source| {
-            same_type(source.element(), target.element())
-                && match target {
-                    HandleKind::Array(_) => matches!(source, HandleKind::Array(_)),
-                    HandleKind::Slice { mutable: false, .. } => true,
-                    HandleKind::Slice { mutable: true, .. } => matches!(
-                        source,
-                        HandleKind::Array(_) | HandleKind::Slice { mutable: true, .. }
-                    ),
-                }
-        })
+        || proven_handle(target, value, env)
+        || borrowed_handle(target, value, env)
         // Existing public raw-handle interop explicitly retypes an opaque i64
         // identifier/call as an owned array. Borrow flow is checked first, so a
         // slice can never reach this compatibility lane by erasing its type.
