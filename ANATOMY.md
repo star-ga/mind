@@ -5,7 +5,7 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4085 | **Est. tokens:** ~6,657,058
+**Files:** 4086 | **Est. tokens:** ~6,657,058
 **Generated:** 2026-12-17 10:07 UTC
 
 ## Token Budget Guide
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 35 | ~43,778 |
+| `./` | 36 | ~43,778 |
 | `agents/` | 1 | ~436 |
 | `.agents/skills/mindc-development/` | 1 | ~235 |
 | `.arch-mind/` | 2 | ~937 |
@@ -141,7 +141,7 @@
 | `.github/actions/std-example-programs/` | 1 | ~566 |
 | `.github/actions/std-fs-checked/` | 1 | ~1,148 |
 | `.github/actions/verify-toolchain/` | 1 | ~409 |
-| `.github/ISSUE_TEMPLATE/` | 3 | ~440 |
+| `.github/ISSUE_TEMPLATE/` | 3 | ~910 |
 | `.github/scripts/` | 1 | ~1,297 |
 | `.github/workflows/` | 10 | ~23,647 |
 | `mind/std/cognitive/` | 4 | ~3,529 |
@@ -354,6 +354,7 @@
 
 ### `./`
 
+- `ACKNOWLEDGMENTS.md` (~330 tok, medium) — Acknowledgments
 - `ARCHITECTURE.md` (~300 tok, medium) — MIND Architecture (high level)
 - `AUDIT_REPORT.md` (~1151 tok, large) — Audit Report
 - `.bench-baseline-2026-04-27.txt` (~531 tok, large) —    Compiling mind v0.2.3 (.)
@@ -364,7 +365,7 @@
 - `.bench-baseline-2026-06-01-correctness.txt` (~844 tok, large) — === Correctness-milestone baseline (mindc 0.7.0, 2026-06-01) ===
 - `.bench-baseline-2026-10-28-e2e.txt` (~1220 tok, large) — === End-to-end floor (T2 warm/cold + T2-native), recorded 2026-10-28 ===
 - `.bench-pre-pratt.txt` (~32 tok, tiny) — === captured pre-Pratt baseline (Phase 10.5 in main) ===
-- `bounties.md` (~888 tok, large) — MIND Bounty Board
+- `bounties.md` (~90 tok, small) — Bounties (withdrawn)
 - `build.rs` (~2447 tok, huge) — Copyright 2025 STARGA Inc.
 - `Cargo.toml` (~4213 tok, huge) — [package]
 - `clippy.toml` (~25 tok, tiny)
@@ -2419,9 +2420,9 @@
 - `CODEOWNERS` (~9 tok, tiny) — *       @star-ga
 ### `.github/ISSUE_TEMPLATE/`
 
-- `bounty_claim.md` (~56 tok, small)
-- `bug_report.md` (~213 tok, medium) — Describe the bug
-- `feature_request.md` (~171 tok, small) — Problem Statement
+- `bug_report.yml` (~420 tok, medium) — Problem report form
+- `config.yml` (~60 tok, small) — Issue form settings
+- `spec_request.yml` (~430 tok, medium) — Change proposal form
 ### `.github/`
 
 - `PULL_REQUEST_TEMPLATE.md` (~55 tok, small) — Summary
