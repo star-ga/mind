@@ -106,7 +106,7 @@ impl OwnerScope {
         let mut structs = Vec::new();
         for (name, kind, at) in &found {
             let (module, entry) = self.owner(*at);
-            seen.entry(name).or_default().push(module.to_string());
+            seen.entry(*name).or_default().push(module.to_string());
             if *kind == "struct" && !entry {
                 structs.push(format!("{module} (struct)"));
             }

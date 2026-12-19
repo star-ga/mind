@@ -46,6 +46,50 @@ roots. Duplicate definitions and missing roots refuse. Closure validation
 establishes binding, not arithmetic correctness or feature support; it cannot
 replace the source/IR profile checks.
 
+## Owner-bearing type names
+
+Both compilers keep one bare-name table per image for type aliases and enums:
+`LocalTypeAliases` over the merged AST in Rust lowering, and `alias_find` and
+`ent_resolve` in the frozen compiler, where the last definition wins. That
+table is correct only when each owner-bearing name has one declaration in the
+image.
+
+- A compiler with the mark `nbtyen01` (`movabs rax` with immediate bytes
+  `nbtyen01`, `nb_cap_type_names_v1` in `examples/mindc_mind/nb_lane_types.mind`)
+  gets a uniqueness proof before any lowering. The universe is the entry, each
+  imported source and each std seed module. The proof collects every type
+  alias, enum and struct declaration of each source, at the top level and in
+  each transparent `module` block. The kind is not part of the key: an alias
+  and an enum of one name collide. A name with two or more declarations refuses
+  the build, also when the declarations are equal. The refusal lists the name
+  and the module paths sorted, so it does not depend on the order of the
+  sources: `scope.owner_bearing_name_collision`. No artifact is written.
+- An imported struct stays refused: `scope.owner_sensitive_imported_body`.
+- After the proof the lane admits an alias whose target, resolved through the
+  image table (an alias of an alias is allowed), is `i64` or `bool`. The alias
+  has exactly the type of its target. A float alias is refused as
+  `lane.type.named`, because the frozen compiler refuses it. A narrow or
+  aggregate target keeps its own key (`lane.type.int_width`, `lane.type.slice`,
+  `lane.type.reference`). An unresolved alias or a cycle refuses.
+- The lane admits a payload-free enum with no explicit discriminant and no
+  attribute. Its value is its tag word (variant number from 0). Each other enum
+  is `lane.source.enum`. A variant is named only in the qualified spelling
+  (`Enum.Variant` or `Enum::Variant`). A `match` is admitted when its scrutinee
+  is a value and each arm is a qualified variant of one enum or `_`, with no
+  guard and no binding. Each other `match` is `lane.source.match`.
+- A compiler without the mark keeps each earlier refusal: every imported
+  source that declares an alias, an enum or a struct refuses with
+  `scope.owner_sensitive_imported_body`, and a one-file alias or enum keeps its
+  lane key.
+- The frozen compiler applies the same rules as its key-25 rule family
+  (`nb_lane_types.mind`, `lane.type.named`). It reads `Enum.Variant` as the
+  `Enum::Variant` path, and it ends a match that names every variant of one
+  enum with an empty else (`nb_enum_paths.mind`).
+
+Not admitted in this lane: structs and enums with a payload across an import,
+equal duplicate declarations, module-qualified type spellings and narrow
+integer alias targets. Each needs its own row.
+
 ## Calls into the standard-library seed
 
 A call resolves through one chain: user function, admitted `extern "C"`

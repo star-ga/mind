@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Native lane: a type alias and a payload-free enum, in one file and across an import.** With a compiler that carries the mark `nbtyen01` (the committed seeds carry it), the bridge first proves that each type alias, enum and struct name has one declaration in the image: the entry, each imported source, each std seed module and each transparent `module` block. Each duplicate refuses with `scope.owner_bearing_name_collision`, also when the declarations are equal, and the refusal lists the module paths sorted. Then the lane admits an alias of `i64` or `bool` (an alias of an alias too), a payload-free enum as its tag word, the spellings `Enum.Variant` and `Enum::Variant`, and a `match` whose arms are variants of one enum or `_`. A float alias, an enum with a payload or an explicit discriminant, and every other `match` stay refused with `lane.type.named`, `lane.source.enum` and `lane.source.match`. An imported struct stays refused with `scope.owner_sensitive_imported_body`. A compiler without the mark keeps every earlier refusal.
+
 ## [0.10.6] - 2026-12-12
 
 ### Added
