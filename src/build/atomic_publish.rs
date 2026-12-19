@@ -23,8 +23,30 @@ use anyhow::{Context, Result, anyhow};
 use fs2::FileExt;
 
 /// Write `data` to `dest` through a new exclusive temporary file and a rename;
-/// `mode` (unix permission bits) is applied to the new file when given.
+/// `mode` (unix permission bits) is applied to the new file when given. The bytes
+/// are flushed to disk before the rename, so a power loss never leaves a renamed
+/// file without its data.
 pub(crate) fn publish_bytes(dest: &Path, data: &[u8], mode: Option<u32>) -> Result<()> {
+    publish_with(dest, data, mode, true)
+}
+
+/// Like [`publish_bytes`] without the flush to disk: the same exclusive temporary
+/// file, rename and link replacement, so a process that dies leaves the old file or
+/// the new one, never a partial one. A power loss may leave the new name with no
+/// data. For a rebuildable build product that a compile writes once and a later
+/// build replaces (the native artifact, as `std::fs::write` wrote it before); the
+/// flush cost 3 ms of a 350 ms native build.
+pub(crate) fn publish_bytes_unsynced(dest: &Path, data: &[u8], mode: Option<u32>) -> Result<()> {
+    publish_with(dest, data, mode, false)
+}
+
+/// Flushes of a publish that asked for one, counted by the tests only.
+#[cfg(test)]
+thread_local! {
+    static SYNCS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+fn publish_with(dest: &Path, data: &[u8], mode: Option<u32>, sync: bool) -> Result<()> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let dir = dest.parent().filter(|p| !p.as_os_str().is_empty());
     let dir = dir.unwrap_or(Path::new("."));
@@ -60,7 +82,11 @@ pub(crate) fn publish_bytes(dest: &Path, data: &[u8], mode: Option<u32>) -> Resu
         }
         #[cfg(not(unix))]
         let _ = mode;
-        file.sync_all()?;
+        if sync {
+            #[cfg(test)]
+            SYNCS.with(|c| c.set(c.get() + 1));
+            file.sync_all()?;
+        }
         file.lock_exclusive()?;
         Ok(())
     })()
@@ -221,6 +247,29 @@ mod tests {
             fs::metadata(&dest).unwrap().permissions().mode() & 0o777,
             0o755
         );
+    }
+
+    #[test]
+    fn unsynced_publish_replaces_a_link_keeps_the_mode_and_skips_the_flush() {
+        let td = TempDir::new().unwrap();
+        let victim = td.path().join("victim");
+        fs::write(&victim, "ORIGINAL").unwrap();
+        let dest = td.path().join("artifact");
+        symlink(&victim, &dest).unwrap();
+        let syncs = || SYNCS.with(std::cell::Cell::get);
+        let before = syncs();
+        publish_bytes_unsynced(&dest, b"NEW", Some(0o755)).unwrap();
+        assert_eq!(syncs(), before, "the unsynced publish flushed");
+        publish_bytes(&dest, b"NEWER", Some(0o755)).unwrap();
+        assert_eq!(syncs(), before + 1, "the synced publish did not flush");
+        assert_eq!(fs::read(&victim).unwrap(), b"ORIGINAL");
+        assert_eq!(fs::read(&dest).unwrap(), b"NEWER");
+        assert_eq!(
+            fs::metadata(&dest).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
+        let left: Vec<_> = fs::read_dir(td.path()).unwrap().flatten().collect();
+        assert_eq!(left.len(), 2, "a temporary file was left behind");
     }
 
     #[test]

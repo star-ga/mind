@@ -20265,9 +20265,16 @@ pub fn nfn_copy_src_bytes(dst: i64, src: i64, n: i64, i: i64) -> i64 {
     }
     nfn_copy_src_walk(dst, src, n, i)
 }
-// Eight bytes per step while a whole word is left, then the bytes that remain.
+// Thirty-two bytes a step while four whole words are left, then eight, then single bytes.
 pub fn nfn_copy_src_walk(dst: i64, src: i64, n: i64, i: i64) -> i64 {
     let mut p: i64 = i;
+    while p + 32 <= n {
+        __mind_store_i64(dst + p, __mind_load_i64(src + p));
+        __mind_store_i64(dst + p + 8, __mind_load_i64(src + p + 8));
+        __mind_store_i64(dst + p + 16, __mind_load_i64(src + p + 16));
+        __mind_store_i64(dst + p + 24, __mind_load_i64(src + p + 24));
+        p = p + 32;
+    }
     while p + 8 <= n {
         __mind_store_i64(dst + p, __mind_load_i64(src + p));
         p = p + 8;
@@ -50631,7 +50638,10 @@ pub fn nb_build_mic3_from_tokens_r(tokens: Vec, src_addr: i64, src_len: i64, use
     // real found spans.
     let slit_acell: i64 = __mind_alloc(16);
     let slit_scell: i64 = __mind_alloc(16);
-    let alloc_found: i64 = find_alloc_name_span(src_addr, src_len, 0, slit_acell);
+    // shortcut: no std seed module spells `__mind_alloc_checked` (grep of std/ on 2026-12-19), so the
+    // first match is in the user region: scan from user_lo, not the whole 418 KB image - upgrade
+    // path: scan from 0 again if a std seed module ever spells the name.
+    let alloc_found: i64 = find_alloc_name_span(src_addr, src_len, user_lo, slit_acell);
     let store_found: i64 = find_store_name_span(src_addr, src_len, 0, slit_scell);
     let have_spans: i64 = if alloc_found == 1 {
         store_found
@@ -50791,7 +50801,10 @@ pub fn selftest_nb_mic3_faildiag(src_addr: i64, src_len: i64, user_lo: i64, out:
     let n_structs: i64 = srt_count(srt);
     let slit_acell: i64 = __mind_alloc(16);
     let slit_scell: i64 = __mind_alloc(16);
-    let alloc_found: i64 = find_alloc_name_span(src_addr, src_len, 0, slit_acell);
+    // shortcut: no std seed module spells `__mind_alloc_checked` (grep of std/ on 2026-12-19), so the
+    // first match is in the user region: scan from user_lo, not the whole 418 KB image - upgrade
+    // path: scan from 0 again if a std seed module ever spells the name.
+    let alloc_found: i64 = find_alloc_name_span(src_addr, src_len, user_lo, slit_acell);
     let store_found: i64 = find_store_name_span(src_addr, src_len, 0, slit_scell);
     let have_spans: i64 = if alloc_found == 1 {
         store_found
