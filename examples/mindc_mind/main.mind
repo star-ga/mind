@@ -748,7 +748,7 @@ pub fn scan_drive(buf: i64, buf_len: i64, toks: Vec, cur: i64) -> Vec {
 pub fn lex_capped(buf: i64, buf_len: i64, cap: i64) -> Vec {
     let cur: i64 = __mind_alloc(8);
     __mind_store_i64(cur, 0);
-    scan_drive_capped(buf, buf_len, vec_new(), cur, cap)
+    nbep_rewrite(scan_drive_capped(buf, buf_len, vec_new(), cur, cap), buf)
 }
 pub fn scan_drive_capped(buf: i64, buf_len: i64, toks: Vec, cur: i64, cap: i64) -> Vec {
     let nx: i64 = __mind_load_i64(cur);
