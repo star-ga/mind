@@ -34,6 +34,7 @@
 
 use std::path::Path;
 
+#[cfg(feature = "std-surface")]
 pub(crate) mod owner_names;
 
 #[cfg(feature = "std-surface")]
