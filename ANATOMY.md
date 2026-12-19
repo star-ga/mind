@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4086 | **Est. tokens:** ~6,657,058
-**Generated:** 2026-12-17 10:07 UTC
+**Files:** 4091 | **Est. tokens:** ~6,663,968
+**Generated:** 2026-12-19 21:57 UTC
 
 ## Token Budget Guide
 
@@ -45,7 +45,7 @@
 | `build_support/` | 1 | ~1,197 |
 | `.cargo/` | 1 | ~130 |
 | `config/` | 2 | ~3,845 |
-| `docs/` | 49 | ~152,562 |
+| `docs/` | 49 | ~152,619 |
 | `docs/backends/` | 1 | ~1,482 |
 | `docs/benchmarks/` | 3 | ~9,085 |
 | `docs/compiler/` | 11 | ~30,424 |
@@ -211,13 +211,14 @@
 | `src/shapes/` | 2 | ~6,052 |
 | `src/stdlib/` | 2 | ~560 |
 | `src/test/` | 6 | ~26,480 |
-| `src/type_checker/` | 21 | ~71,994 |
+| `src/type_checker/` | 21 | ~72,021 |
 | `src/type_checker/resolve/` | 2 | ~3,526 |
-| `src/type_checker/slice_abi/` | 4 | ~17,202 |
+| `src/type_checker/slice_abi/` | 4 | ~17,116 |
+| `src/type_checker/slice_abi/provenance/` | 1 | ~552 |
 | `src/types/` | 10 | ~23,611 |
 | `src/workspace/` | 1 | ~4,906 |
 | `std/` | 78 | ~323,437 |
-| `tests/` | 530 | ~1,327,642 |
+| `tests/` | 533 | ~1,333,074 |
 | `tests/alloc_checked_support/` | 1 | ~1,234 |
 | `tests/alloc_trap_support/` | 1 | ~371 |
 | `tests/audit_repro/` | 1 | ~1,436 |
@@ -320,6 +321,7 @@
 | `tests/sha256_lifetime/mutants/` | 8 | ~241 |
 | `tests/shapes/` | 3 | ~260 |
 | `tests/skip_shape_scan/` | 2 | ~10,401 |
+| `tests/slice_borrow_support/` | 1 | ~928 |
 | `tests/std_entropy_dns_support/` | 1 | ~1,599 |
 | `tests/std_evidence_kat/` | 2 | ~2,553 |
 | `tests/std_evidence_load/` | 2 | ~1,905 |
@@ -710,7 +712,7 @@
 ### `docs/`
 
 - `std-procgroup.md` (~1788 tok, huge) — `std.procgroup`: run many child processes and wait for all of them
-- `type-system.md` (~1836 tok, huge) — Type System
+- `type-system.md` (~1893 tok, huge) — Type System
 - `VERIFICATION_APPARATUS.md` (~7824 tok, huge) — Self-Host Port Verification Apparatus & SOTA Roadmap
 - `versioning.md` (~1034 tok, large) — MIND Core Stability & Versioning
 - `version-matrix.md` (~783 tok, large) — MIND Ecosystem — Version Matrix
@@ -3129,10 +3131,15 @@
 - `aliases.rs` (~3970 tok, huge) — Copyright 2026 STARGA Inc.
 - `borrow_flow.rs` (~6717 tok, huge) — Copyright 2025 STARGA Inc.
 - `owner_assignment.rs` (~1145 tok, large) — Copyright 2026 STARGA Inc.
-- `provenance.rs` (~5370 tok, huge) — Copyright 2026 STARGA Inc.
+### `src/type_checker/slice_abi/provenance/`
+
+- `explicit_borrow.rs` (~552 tok, large) — Copyright 2026 STARGA Inc.
+### `src/type_checker/slice_abi/`
+
+- `provenance.rs` (~5284 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/type_checker/`
 
-- `slice_abi.rs` (~7581 tok, huge) — Copyright 2025 STARGA Inc.
+- `slice_abi.rs` (~7608 tok, huge) — Copyright 2025 STARGA Inc.
 - `std_imports.rs` (~632 tok, large) — Copyright 2026 STARGA Inc.
 - `stdlib_signatures.rs` (~782 tok, large) — Copyright 2025-2026 STARGA Inc.
 - `struct_bindings.rs` (~1070 tok, large) — Copyright 2026 STARGA Inc.
@@ -4509,6 +4516,7 @@
 - `widths.rs` (~1301 tok, large) — Copyright 2026 STARGA Inc.
 ### `tests/`
 
+- `mlir_branch_result_kind_run.rs` (~1066 tok, large) — Copyright 2026 STARGA Inc.
 - `mlir_broadcast.rs` (~1479 tok, large) — Copyright 2025 STARGA Inc.
 - `mlir_build.rs` (~2759 tok, huge) — Copyright 2025 STARGA Inc.
 - `mlir_exec.rs` (~862 tok, large) — Copyright 2025 STARGA Inc.
@@ -4624,7 +4632,7 @@
 - `nested_mut_thread_run.rs` (~1520 tok, huge) — Copyright 2025 STARGA Inc.
 - `nested_project_import_scope_run.rs` (~3562 tok, huge) — Copyright 2026 STARGA Inc.
 - `non_final_catch_all_match_run.rs` (~861 tok, large) — Copyright 2025 STARGA Inc. Licensed under the Apache License, Version 2.0.
-- `non_test_rust_line_notes.tsv` (~2982 tok, huge) — date	delta	from	to	reason	replaced_by
+- `non_test_rust_line_notes.tsv` (~3206 tok, huge) — date	delta	from	to	reason	replaced_by
 - `non_test_rust_line_ratchet.rs` (~5457 tok, huge) — Copyright 2026 STARGA Inc.
 - `open_error_kat.mind` (~344 tok, medium) — Author: STARGA Inc.
 - `open_error_kat.rs` (~1163 tok, large) — Copyright 2026 STARGA Inc.
@@ -4934,6 +4942,13 @@
 ### `tests/`
 
 - `slice_argument_admission_run.rs` (~5519 tok, huge) — Copyright 2026 STARGA Inc.
+- `slice_borrow_argument_run.rs` (~2266 tok, huge) — Copyright 2026 STARGA Inc.
+- `slice_borrow_refusal_run.rs` (~1876 tok, huge) — Copyright 2026 STARGA Inc.
+### `tests/slice_borrow_support/`
+
+- `mod.rs` (~928 tok, large) — Shared fixtures of the explicit-borrow slice tests: the stencil sources,
+### `tests/`
+
 - `slice_call_abi_run.rs` (~6870 tok, huge) — Copyright 2025 STARGA Inc.
 - `slice_literal_element_gaps_run.rs` (~3216 tok, huge) — Copyright 2026 STARGA Inc.
 - `smoke.rs` (~261 tok, medium) — Copyright 2025 STARGA Inc.
