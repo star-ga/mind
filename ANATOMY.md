@@ -5,7 +5,7 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4091 | **Est. tokens:** ~6,663,968
+**Files:** 4101 | **Est. tokens:** ~6,663,968
 **Generated:** 2026-12-19 21:57 UTC
 
 ## Token Budget Guide
@@ -981,6 +981,7 @@
 - `nb_branch_memo.mind` (~3105 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_cpu_features.mind` (~1788 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_emit_core.mind` (~3065 tok, huge) — Copyright 2026 STARGA Inc.
+- `nb_enum_paths.mind` (~3598 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_exit_carry.mind` (~696 tok, large) — Copyright 2026 STARGA Inc.
 - `nb_exit.mind` (~2007 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_extern_abi.mind` (~1119 tok, large) — Copyright 2026 STARGA Inc.
@@ -1002,10 +1003,11 @@
 - `nb_intern_names.mind` (~2021 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_lane_keys.mind` (~2795 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_lane_report.mind` (~2446 tok, huge) — Copyright 2026 STARGA Inc.
-- `nb_lane_rules.mind` (~684 tok, large) — Copyright 2026 STARGA Inc.
+- `nb_lane_rules.mind` (~738 tok, large) — Copyright 2026 STARGA Inc.
 - `nb_lane_scan.mind` (~3280 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_lane_str2.mind` (~4666 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_lane_str.mind` (~3500 tok, huge) — Copyright 2026 STARGA Inc.
+- `nb_lane_types.mind` (~2500 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_lastdef.mind` (~2516 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_lex_scan.mind` (~1989 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_lower_loop.mind` (~1129 tok, large) — Copyright 2026 STARGA Inc.
@@ -2641,15 +2643,21 @@
 - `outcome.rs` (~1728 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/build/`
 
-- `native_bridge.rs` (~8550 tok, huge) — Copyright 2025 STARGA Inc.
+- `native_bridge.rs` (~8485 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/build/native_bridge/`
 
-- `seed.rs` (~6165 tok, huge) — Copyright 2025 STARGA Inc.
+- `seed.rs` (~6131 tok, huge) — Copyright 2025 STARGA Inc.
 - `shadow.rs` (~3765 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/build/`
 
 - `native_image.rs` (~4296 tok, huge) — Copyright 2025 STARGA Inc.
-- `native_scope.rs` (~7540 tok, huge) — Copyright 2025 STARGA Inc.
+- `native_scope.rs` (~7022 tok, huge) — Copyright 2025 STARGA Inc.
+### `src/build/native_scope/`
+
+- `owner_names.rs` (~1978 tok, huge) — Copyright 2026 STARGA Inc.
+- `owner_names_tests.rs` (~824 tok, large) — Copyright 2026 STARGA Inc.
+### `src/build/`
+
 - `native_scope_tests.rs` (~5219 tok, huge) — Seam tests for the captured-source snapshot and its module identities.
 - `project_transaction.rs` (~2908 tok, huge) — Copyright 2026 STARGA Inc.
 - `source_key.rs` (~3382 tok, huge) — Copyright 2025 STARGA Inc.
@@ -2909,14 +2917,21 @@
 
 - `admit_extern.rs` (~3137 tok, huge) — Copyright 2026 STARGA Inc.
 - `admit_ir.rs` (~3515 tok, huge) — Copyright 2026 STARGA Inc.
-- `admit.rs` (~5465 tok, huge) — Copyright 2026 STARGA Inc.
+- `admit.rs` (~5125 tok, huge) — Copyright 2026 STARGA Inc.
+### `src/ir/native_lane_profile/admit/`
+
+- `print.rs` (~538 tok, large) — Copyright 2026 STARGA Inc.
+### `src/ir/native_lane_profile/`
+
 - `alloc_size.rs` (~1558 tok, huge) — Copyright 2026 STARGA Inc.
 - `alloc_size_tests.rs` (~1105 tok, large) — Copyright 2026 STARGA Inc.
 - `arrays.rs` (~1016 tok, large) — Copyright 2026 STARGA Inc.
 - `arrays_tests.rs` (~1988 tok, huge) — Copyright 2026 STARGA Inc.
-- `mod.rs` (~425 tok, medium) — Copyright 2026 STARGA Inc.
-- `names.rs` (~1322 tok, large) — Copyright 2026 STARGA Inc.
-- `seed.rs` (~4477 tok, huge) — Copyright 2026 STARGA Inc.
+- `mod.rs` (~444 tok, medium) — Copyright 2026 STARGA Inc.
+- `names.rs` (~1402 tok, large) — Copyright 2026 STARGA Inc.
+- `owner_types.rs` (~1788 tok, huge) — Copyright 2026 STARGA Inc.
+- `owner_types_tests.rs` (~551 tok, large) — Copyright 2026 STARGA Inc.
+- `seed.rs` (~4452 tok, huge) — Copyright 2026 STARGA Inc.
 - `seed_tests.rs` (~4074 tok, huge) — Copyright 2026 STARGA Inc.
 - `tests_more.rs` (~5720 tok, huge) — Copyright 2026 STARGA Inc.
 - `tests.rs` (~6433 tok, huge) — Copyright 2026 STARGA Inc.
@@ -4598,6 +4613,7 @@
 - `native_default_profile_imports.rs` (~3723 tok, huge) — Default-feature-profile controls for the native backend's import admission.
 - `native_embedded_seed.rs` (~4625 tok, huge) — Copyright 2025 STARGA Inc.
 - `native_historical_intrinsic_refusal.rs` (~1463 tok, large) — Copyright 2025 STARGA Inc.
+- `native_imported_alias_enum_run.rs` (~2628 tok, huge) — A type alias or an enum declared in an imported module, on the native backend.
 - `native_import_terminator_controls.rs` (~1558 tok, huge) — Native bridge controls: an `import`/`use` item the frozen compiler would
 ### `tests/native_lane_bridge_controls/`
 
@@ -4621,9 +4637,11 @@
 - `native_lane_std_seed_calls.rs` (~2236 tok, huge) — Copyright 2026 STARGA Inc.
 - `native_mlir_hint.rs` (~387 tok, medium) — Copyright 2025 STARGA Inc.
 - `native_mlir_hint_sites.rs` (~2145 tok, huge) — Copyright 2025 STARGA Inc.
-- `native_module_bridge_controls.rs` (~8507 tok, huge) — Native module-bridge controls: SOURCE RESOLUTION and ADMISSION.
+- `native_module_bridge_controls.rs` (~6923 tok, huge) — Native module-bridge controls: SOURCE RESOLUTION and ADMISSION.
 - `native_module_bridge_visibility_controls.rs` (~3913 tok, huge) — Native module-bridge controls: VISIBILITY, EMIT KIND, CROSS-INVOCATION
 - `native_opt_wiring.rs` (~1953 tok, huge) — Copyright 2025 STARGA Inc.
+- `native_owner_bearing_names.rs` (~2349 tok, huge) — Copyright 2026 STARGA Inc.
+- `native_owner_lane_refusals.rs` (~1422 tok, large) — Copyright 2026 STARGA Inc.
 - `native_seed_copy_admission_controls.rs` (~2081 tok, huge) — Historical native admission of user copies of private std seed helpers.
 - `nerve_numerics_lint.rs` (~4079 tok, huge) — Copyright 2025 STARGA Inc.
 - `nested_block_surface_run.rs` (~990 tok, large) — Copyright 2025 STARGA Inc.

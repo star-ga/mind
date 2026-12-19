@@ -88,7 +88,7 @@ fn an_enum_with_a_payload_or_a_discriminant_is_refused() {
         true,
     );
     let explicit = "enum Level {\n    Low = 5,\n    High,\n}\n\n";
-    let src = with_main(explicit, "    return Level::High;");
+    let src = with_main(explicit, "    return 0;");
     refuses("enum_discriminant", &src, "lane.source.enum", true);
 }
 
