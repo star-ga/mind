@@ -2,6 +2,40 @@
 
 MIND tracks tensor ranks and dimensions statically. Shapes are represented as ordered lists of dimensions, where a dimension is either a known integer or a symbolic placeholder.
 
+## Shared dimensions in function calls
+
+A repeated dimension name in a function signature requires equal axis sizes
+within **one call**. Each call starts with fresh bindings. The axes below are
+zero-based.
+
+```mind
+fn pair(a: Tensor<f32, [B,K]>, b: Tensor<f32, [B,M]>) -> i32 { return 0 }
+let x: Tensor<f32, [4,8]> = 0
+let y: Tensor<f32, [8,16]> = 0
+let z: Tensor<f32, [4,16]> = 0
+```
+
+- `pair(x,z)` binds `B` to 4. The trailing sizes can differ because `K` and
+  `M` are independent. A later `pair(y,y)` binds `B` to 8.
+- `(pair(x,y))` reports `shape::symbolic_conflict`. Axis 0 of `a` binds `B`
+  to 4 and axis 0 of `b` supplies 8. Pass `z` in place of `y` for matching
+  batches. If the inputs have independent batches by design, give their axes
+  distinct dimension names in the declaration.
+- `fn local(y: Tensor<f32, [4,5]>) -> i32 { return pair(x,y) }` uses the local
+  parameter. The outer `y` plays no part in this call.
+
+The compiler compares known sizes at the declared parameter positions,
+including repeated axes within a single tensor such as `[D,D]`. It leaves
+unknown sizes unresolved. A singleton cannot satisfy a shared name already
+bound to 4. Broadcasting has separate rules for elementwise operations.
+
+For developers, `type_checker/symbolic_calls.rs` tracks local bindings and
+visits nested expressions with `nerve_walk::for_each_child`. The call checker
+records the first concrete parameter and axis for each name and reports
+later disagreements at the call site. Run the focused regression tests with
+`cargo test --test shape_call_positions` and
+`cargo test --no-default-features --test shape_call_positions`.
+
 ## Broadcasting
 
 Elementwise operators follow NumPy-style broadcasting:
