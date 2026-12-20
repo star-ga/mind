@@ -112,13 +112,27 @@ pub fn run_driver(bin: &Path, backend: &str, work: &Path, src: &str, probes: &[i
     }
 }
 
-fn first_line(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes)
+/// The refusal or error text of a failed `mindc` run: the lines that name an
+/// error, else the first non-empty lines, at most 300 characters.
+fn reason(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    let named: Vec<&str> = text
         .lines()
-        .find(|l| !l.trim().is_empty())
-        .unwrap_or("")
+        .filter(|l| l.contains("error") || l.contains("refus") || l.contains("lane."))
+        .collect();
+    let picked: Vec<&str> = if named.is_empty() {
+        text.lines().filter(|l| !l.trim().is_empty()).collect()
+    } else {
+        named
+    };
+    picked
+        .iter()
+        .take(3)
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" | ")
         .chars()
-        .take(160)
+        .take(300)
         .collect()
 }
 
@@ -145,7 +159,7 @@ fn build_and_run(bin: &Path, backend: &str, work: &Path, src: &str, probes: &[i6
         .env_remove("MINDC_SO")
         .current_dir(repo);
     let built = run_deadline(&mut cmd, 180);
-    let why = first_line(&built.stderr);
+    let why = reason(&built.stderr);
     if built.timed_out {
         vec![Out::Err("build timed out after 180 s".into()); n]
     } else if built.code == Some(0) {
