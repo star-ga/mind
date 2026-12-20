@@ -2,60 +2,43 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! W2-trap for the interpreters: the integer division rule of
-//! docs/determinism.md section 1 and docs/errors.md "Integer division trap".
-//!
-//! `x / 0` and `x % 0` trap, and so do i64 `INT_MIN / -1` and `INT_MIN % -1`.
-//! A compiled build (MLIR or native) ends the process with exit status 79
-//! ([`DIV_TRAP_EXIT_CODE`]); an interpreter has no process to end, so its trap
-//! is the typed [`EvalError`] of the same event, and `mind eval` exits with
-//! the same status on it. Unsigned operands trap only on a zero divisor.
-//!
-//! The tree evaluator and the IR interpreter both divide through this module,
-//! so no engine keeps its own table of the edges. The narrow signed widths
-//! need no arm: the interpreters hold an `i8`/`i16`/`i32` value sign-extended
-//! in an `i64`, so `MIN / -1` of a narrow width is an ordinary `i64` division
-//! that the binding then wraps back to `MIN`, as the compiled builds do.
+//! The integer division trap of the interpreters (docs/errors.md "Integer
+//! division trap"): `x / 0`, `x % 0`, i64 `INT_MIN / -1` and `INT_MIN % -1`.
+//! A compiled build exits 79; an interpreter returns the typed error, and
+//! `mind eval` exits 79 on it. Unsigned operands trap only on a zero divisor.
+//! Narrow signed widths need no arm: they sit sign-extended in an `i64`.
 
 use super::EvalError;
 
-/// Process exit status of the division trap in a compiled build. Mirror of
-/// `MIND_DIV_TRAP_EXIT_CODE` in `src/mlir/div_trap.rs` and `nb_div_trap_code`
-/// in `examples/mindc_mind/main.mind`.
+/// Exit status of the trap (`MIND_DIV_TRAP_EXIT_CODE` in `src/mlir/div_trap.rs`).
 pub const DIV_TRAP_EXIT_CODE: i32 = 79;
 
 impl EvalError {
-    /// Whether this error is the integer division trap (zero divisor or
-    /// `INT_MIN / -1`), which ends a compiled program with
-    /// [`DIV_TRAP_EXIT_CODE`].
+    /// Whether this error is the integer division trap.
     pub fn is_div_trap(&self) -> bool {
         matches!(self, EvalError::DivZero | EvalError::DivOverflow)
     }
 }
 
-/// The trap an `i64` division by `b` of `a` raises, if any.
-fn signed_trap(a: i64, b: i64) -> Option<EvalError> {
-    if b == 0 {
-        Some(EvalError::DivZero)
-    } else if a == i64::MIN && b == -1 {
-        Some(EvalError::DivOverflow)
-    } else {
-        None
+fn signed_trap(a: i64, b: i64) -> Result<(), EvalError> {
+    match (a, b) {
+        (_, 0) => Err(EvalError::DivZero),
+        (i64::MIN, -1) => Err(EvalError::DivOverflow),
+        _ => Ok(()),
     }
 }
 
 /// Signed `a / b` under the trap rule.
 pub(crate) fn div(a: i64, b: i64) -> Result<i64, EvalError> {
-    signed_trap(a, b).map_or(Ok(a / b), Err)
+    signed_trap(a, b).map(|()| a / b)
 }
 
 /// Signed `a % b` under the trap rule.
 pub(crate) fn rem(a: i64, b: i64) -> Result<i64, EvalError> {
-    signed_trap(a, b).map_or(Ok(a % b), Err)
+    signed_trap(a, b).map(|()| a % b)
 }
 
-/// Unsigned `a / b`: traps only on a zero divisor. Operands are the raw i64
-/// bit patterns of the `u64` values.
+/// Unsigned `a / b` over the i64 bit patterns of `u64` values.
 pub(crate) fn udiv(a: i64, b: i64) -> Result<i64, EvalError> {
     (a as u64)
         .checked_div(b as u64)
@@ -63,7 +46,7 @@ pub(crate) fn udiv(a: i64, b: i64) -> Result<i64, EvalError> {
         .ok_or(EvalError::DivZero)
 }
 
-/// Unsigned `a % b`: traps only on a zero divisor.
+/// Unsigned `a % b` over the i64 bit patterns of `u64` values.
 pub(crate) fn urem(a: i64, b: i64) -> Result<i64, EvalError> {
     (a as u64)
         .checked_rem(b as u64)

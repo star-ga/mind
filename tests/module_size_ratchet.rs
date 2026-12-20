@@ -148,7 +148,7 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ("src/eval/lower.rs", 12351),
     ("src/eval/mlir_build.rs", 906),
     ("src/eval/mlir_export.rs", 1445),
-    ("src/eval/mod.rs", 3732),
+    ("src/eval/mod.rs", 3722),
     ("src/eval/stdlib/tensor.rs", 1097),
     ("src/fmt/printer.rs", 2199),
     ("src/ir/compact/parse.rs", 967),

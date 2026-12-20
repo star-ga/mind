@@ -384,9 +384,7 @@ pub enum EvalError {
     UnsupportedMsg(String),
     #[error("division by zero")]
     DivZero,
-    /// `INT_MIN / -1` or `INT_MIN % -1` on an `i64`: the same trap as a zero
-    /// divisor (docs/errors.md "Integer division trap", exit status 79 when
-    /// compiled).
+    /// `INT_MIN / -1` or `INT_MIN % -1` on an `i64`: a division trap, like `DivZero`.
     #[error("integer division overflow: INT_MIN / -1")]
     DivOverflow,
     #[error("unknown variable: {0}")]
