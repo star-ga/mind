@@ -5,7 +5,7 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4093 | **Est. tokens:** ~6,668,649
+**Files:** 4093 | **Est. tokens:** ~6,668,871
 **Generated:** 2026-12-19 21:57 UTC
 
 ## Token Budget Guide
@@ -218,7 +218,7 @@
 | `src/types/` | 10 | ~23,611 |
 | `src/workspace/` | 1 | ~4,906 |
 | `std/` | 78 | ~323,437 |
-| `tests/` | 534 | ~1,335,537 |
+| `tests/` | 534 | ~1,335,759 |
 | `tests/alloc_checked_support/` | 1 | ~1,234 |
 | `tests/alloc_trap_support/` | 1 | ~371 |
 | `tests/audit_repro/` | 1 | ~1,436 |
@@ -4470,7 +4470,7 @@
 - `mindc_test_eval_blockers_parity.rs` (~3025 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `mindc_test_eval_float_compare_parity.rs` (~2455 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `mindc_test_eval_parity.rs` (~3505 tok, huge) — Copyright 2025-2026 STARGA Inc.
-- `mindc_test_eval_sum_methods_parity.rs` (~2197 tok, huge) — Copyright 2026 STARGA Inc.
+- `mindc_test_eval_sum_methods_parity.rs` (~2419 tok, huge) — Copyright 2026 STARGA Inc.
 - `mindc_test_evaluator_issues.rs` (~6042 tok, huge) — Copyright 2025 STARGA Inc.
 - `mindc_test_imports.rs` (~6333 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `mindc_test_nested_modules.rs` (~1901 tok, huge) — Copyright 2025-2026 STARGA Inc.
