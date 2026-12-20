@@ -5,7 +5,7 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4091 | **Est. tokens:** ~6,663,968
+**Files:** 4094 | **Est. tokens:** ~6,663,968
 **Generated:** 2026-12-19 21:57 UTC
 
 ## Token Budget Guide
@@ -218,14 +218,14 @@
 | `src/types/` | 10 | ~23,611 |
 | `src/workspace/` | 1 | ~4,906 |
 | `std/` | 78 | ~323,437 |
-| `tests/` | 533 | ~1,333,074 |
+| `tests/` | 535 | ~1,337,148 |
 | `tests/alloc_checked_support/` | 1 | ~1,234 |
 | `tests/alloc_trap_support/` | 1 | ~371 |
 | `tests/audit_repro/` | 1 | ~1,436 |
 | `tests/autodiff/` | 2 | ~247 |
 | `tests/backend/` | 2 | ~125 |
 | `tests/build_run_blocker_parts/` | 1 | ~3,301 |
-| `tests/common/` | 8 | ~19,257 |
+| `tests/common/` | 9 | ~20,355 |
 | `tests/conformance/cpu_baseline/` | 12 | ~390 |
 | `tests/conformance/gpu_profile/` | 2 | ~11 |
 | `tests/cross_substrate_identity/` | 2 | ~4,706 |
@@ -3248,6 +3248,8 @@
 - `aggshape_reject.rs` (~1842 tok, huge) — Copyright 2025 STARGA Inc.
 - `alias_miscompile_run.rs` (~1287 tok, large) — Copyright 2025 STARGA Inc.
 - `alloc_checked_sites.rs` (~3800 tok, huge) — Copyright 2025-2026 STARGA Inc.
+- `range_bound_expr.rs` (~1897 tok, huge) — Copyright 2026 STARGA Inc.
+- `block_expr_value.rs` (~2177 tok, huge) — Copyright 2026 STARGA Inc.
 ### `tests/alloc_checked_support/`
 
 - `rows.rs` (~1234 tok, large) — Copyright 2025-2026 STARGA Inc.
@@ -3342,6 +3344,7 @@
 - `x509_so.rs` (~1351 tok, large) — Copyright 2025-2026 STARGA Inc.
 - `xsi_gate.rs` (~4684 tok, huge) — Copyright 2025 STARGA Inc.
 - `xsi_workloads.rs` (~606 tok, large) — Copyright 2025 STARGA Inc.
+- `legs.rs` (~1098 tok, large) — Copyright 2026 STARGA Inc.
 ### `tests/`
 
 - `compound_assign.rs` (~984 tok, large) — Copyright 2025 STARGA Inc.
