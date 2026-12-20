@@ -158,3 +158,20 @@ fn broadcast_accepts_compatible_shapes() {
         );
     }
 }
+#[test]
+fn broadcast_error_carries_axis_and_dims() {
+    let err = broadcast_shapes(&[s("B"), k(8), k(32)], &[k(7), k(1)]).unwrap_err();
+    match err {
+        ShapeError::BroadcastIncompatible {
+            axis,
+            lhs_dim,
+            rhs_dim,
+            ..
+        } => {
+            assert_eq!(axis, -2);
+            assert_eq!(lhs_dim, k(8));
+            assert_eq!(rhs_dim, k(7));
+        }
+        other => panic!("unexpected error {other:?}"),
+    }
+}

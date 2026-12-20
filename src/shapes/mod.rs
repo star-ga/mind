@@ -35,6 +35,12 @@ pub enum ShapeError {
     BroadcastIncompatible {
         lhs: Vec<ShapeDim>,
         rhs: Vec<ShapeDim>,
+        /// First conflicting axis, counted from the right as a negative index.
+        axis: i32,
+        /// Dimension of `lhs` on that axis.
+        lhs_dim: ShapeDim,
+        /// Dimension of `rhs` on that axis.
+        rhs_dim: ShapeDim,
     },
     SizeMismatch {
         expected: usize,
@@ -71,9 +77,21 @@ impl std::fmt::Display for ShapeError {
             ShapeError::DuplicateAxis { axis } => {
                 write!(f, "duplicate axis {axis}")
             }
-            ShapeError::BroadcastIncompatible { lhs, rhs } => {
-                write!(f, "cannot broadcast shapes {:?} and {:?}", lhs, rhs)
-            }
+            ShapeError::BroadcastIncompatible {
+                lhs,
+                rhs,
+                axis,
+                lhs_dim,
+                rhs_dim,
+            } => write!(
+                f,
+                "cannot broadcast shapes {} and {}: axis {axis} has {} vs {} \
+                 (dimensions must be equal or one of them 1)",
+                fmt_shape(lhs),
+                fmt_shape(rhs),
+                fmt_dim(lhs_dim),
+                fmt_dim(rhs_dim)
+            ),
             ShapeError::SizeMismatch { expected, found } => {
                 write!(f, "expected {expected} dimensions but found {found}")
             }
@@ -103,6 +121,24 @@ impl std::fmt::Display for ShapeError {
             ShapeError::ConvKernelEmpty => write!(f, "conv2d kernel dimensions must be positive"),
         }
     }
+}
+
+fn fmt_dim(d: &ShapeDim) -> String {
+    match d {
+        ShapeDim::Known(n) => n.to_string(),
+        ShapeDim::Sym(s) => format!("symbolic {s}"),
+    }
+}
+
+fn fmt_shape(shape: &[ShapeDim]) -> String {
+    let dims: Vec<String> = shape
+        .iter()
+        .map(|d| match d {
+            ShapeDim::Known(n) => n.to_string(),
+            ShapeDim::Sym(s) => (*s).to_string(),
+        })
+        .collect();
+    format!("[{}]", dims.join(", "))
 }
 
 fn fresh_symbol(prefix: &str) -> &'static str {
@@ -143,6 +179,25 @@ fn normalize_axes_list(axes: &[i32], rank: usize) -> Result<Vec<usize>, ShapeErr
     Ok(normalized)
 }
 
+/// Build the diagnostic for the conflict at index `i` of `lhs`.
+fn broadcast_conflict(
+    lhs: &[ShapeDim],
+    rhs: &[ShapeDim],
+    da: &ShapeDim,
+    db: &ShapeDim,
+    i: isize,
+) -> ShapeError {
+    // A padded 1 never conflicts, so both shapes have a real axis here; count from the right.
+    let axis = -((lhs.len() as isize - i) as i32);
+    ShapeError::BroadcastIncompatible {
+        lhs: lhs.to_vec(),
+        rhs: rhs.to_vec(),
+        axis,
+        lhs_dim: da.clone(),
+        rhs_dim: db.clone(),
+    }
+}
+
 pub fn broadcast_shapes(lhs: &[ShapeDim], rhs: &[ShapeDim]) -> Result<Vec<ShapeDim>, ShapeError> {
     let mut out = Vec::new();
     let mut i = lhs.len() as isize - 1;
@@ -160,7 +215,7 @@ pub fn broadcast_shapes(lhs: &[ShapeDim], rhs: &[ShapeDim]) -> Result<Vec<ShapeD
             ShapeDim::Known(1)
         };
 
-        let dim = match (da, db) {
+        let dim = match (da.clone(), db.clone()) {
             (ShapeDim::Known(x), ShapeDim::Known(y)) => {
                 if x == y {
                     ShapeDim::Known(x)
@@ -169,30 +224,21 @@ pub fn broadcast_shapes(lhs: &[ShapeDim], rhs: &[ShapeDim]) -> Result<Vec<ShapeD
                 } else if y == 1 {
                     ShapeDim::Known(x)
                 } else {
-                    return Err(ShapeError::BroadcastIncompatible {
-                        lhs: lhs.to_vec(),
-                        rhs: rhs.to_vec(),
-                    });
+                    return Err(broadcast_conflict(lhs, rhs, &da, &db, i));
                 }
             }
             (ShapeDim::Sym(s1), ShapeDim::Sym(s2)) => {
                 if s1 == s2 {
                     ShapeDim::Sym(s1)
                 } else {
-                    return Err(ShapeError::BroadcastIncompatible {
-                        lhs: lhs.to_vec(),
-                        rhs: rhs.to_vec(),
-                    });
+                    return Err(broadcast_conflict(lhs, rhs, &da, &db, i));
                 }
             }
             (ShapeDim::Sym(sym), ShapeDim::Known(n)) | (ShapeDim::Known(n), ShapeDim::Sym(sym)) => {
                 if n == 1 {
                     ShapeDim::Sym(sym)
                 } else {
-                    return Err(ShapeError::BroadcastIncompatible {
-                        lhs: lhs.to_vec(),
-                        rhs: rhs.to_vec(),
-                    });
+                    return Err(broadcast_conflict(lhs, rhs, &da, &db, i));
                 }
             }
         };
