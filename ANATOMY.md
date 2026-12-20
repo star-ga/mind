@@ -5,7 +5,7 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4093 | **Est. tokens:** ~6,668,871
+**Files:** 4093 | **Est. tokens:** ~6,669,325
 **Generated:** 2026-12-19 21:57 UTC
 
 ## Token Budget Guide
@@ -171,7 +171,7 @@
 | `src/diagnostics/` | 4 | ~18,062 |
 | `src/distributed/` | 6 | ~7,725 |
 | `src/doc/` | 3 | ~11,002 |
-| `src/eval/` | 59 | ~197,877 |
+| `src/eval/` | 59 | ~198,157 |
 | `src/eval/stdlib/` | 2 | ~8,577 |
 | `src/eval/string_equality/` | 12 | ~48,161 |
 | `src/eval/string_equality/facts/` | 1 | ~1,401 |
@@ -218,7 +218,7 @@
 | `src/types/` | 10 | ~23,611 |
 | `src/workspace/` | 1 | ~4,906 |
 | `std/` | 78 | ~323,437 |
-| `tests/` | 534 | ~1,335,759 |
+| `tests/` | 534 | ~1,335,933 |
 | `tests/alloc_checked_support/` | 1 | ~1,234 |
 | `tests/alloc_trap_support/` | 1 | ~371 |
 | `tests/audit_repro/` | 1 | ~1,436 |
@@ -2791,7 +2791,7 @@
 - `traits.rs` (~4150 tok, huge) — Copyright 2025 STARGA Inc.
 - `type_aliases.rs` (~2302 tok, huge) — Copyright 2025 STARGA Inc.
 - `value.rs` (~4181 tok, huge) — Copyright 2025 STARGA Inc.
-- `zeroed_array.rs` (~2912 tok, huge) — Copyright 2026 STARGA Inc.
+- `zeroed_array.rs` (~3192 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/exec/`
 
 - `conv.rs` (~435 tok, medium) — Copyright 2025 STARGA Inc.
@@ -4634,8 +4634,8 @@
 - `nested_mut_thread_run.rs` (~1520 tok, huge) — Copyright 2025 STARGA Inc.
 - `nested_project_import_scope_run.rs` (~3562 tok, huge) — Copyright 2026 STARGA Inc.
 - `non_final_catch_all_match_run.rs` (~861 tok, large) — Copyright 2025 STARGA Inc. Licensed under the Apache License, Version 2.0.
-- `non_test_rust_line_notes.tsv` (~3427 tok, huge) — date	delta	from	to	reason	replaced_by
-- `non_test_rust_line_ratchet.rs` (~5502 tok, huge) — Copyright 2026 STARGA Inc.
+- `non_test_rust_line_notes.tsv` (~3581 tok, huge) — date	delta	from	to	reason	replaced_by
+- `non_test_rust_line_ratchet.rs` (~5522 tok, huge) — Copyright 2026 STARGA Inc.
 - `open_error_kat.mind` (~344 tok, medium) — Author: STARGA Inc.
 - `open_error_kat.rs` (~1163 tok, large) — Copyright 2026 STARGA Inc.
 - `ops_registry.rs` (~114 tok, small)
