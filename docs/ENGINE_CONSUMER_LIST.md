@@ -652,6 +652,11 @@ them (engines 6 and 7) crash the **shipped compiler process** on an operation
 MIND defines as total; a third crash sits in the unwired folder and a fourth in
 the fuzzer's oracle, hidden only because its generator forces divisors non-zero.
 
+Update (closure row 215): engines 6 and 7 now follow the sanctioned pair through
+`src/eval/int_div.rs` (`DivZero` / `DivOverflow`, and exit 79 from `mind eval`);
+`tests/div_trap_engine_parity.rs` runs one table through every engine. The table
+above records the state when the audit was taken.
+
 That spread is not a set of bugs to be fixed one at a time — it is the predicted
 cost of nine hand-written tables, and it is what the two-engine rule exists to
 prevent. It is also the cheapest available proof that the rule is worth

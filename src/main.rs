@@ -533,10 +533,14 @@ fn run_eval_once(src: &str, emit_opts: EmitOpts, exec_mode: eval::ExecMode) {
                         return;
                     }
                     println!("--- Lowered IR ---\n{ir}");
-                    let value = eval::eval_ir(&ir);
-                    println!("--- Result ---\n{}", eval::format_value_human(&value));
+                    match eval::eval_ir(&ir) {
+                        Ok(value) => {
+                            println!("--- Result ---\n{}", eval::format_value_human(&value))
+                        }
+                        Err(e) => report_eval_failure(e, src, &module),
+                    }
                 }
-                Err(e) => report_eval_error(e, src, &module),
+                Err(e) => report_eval_failure(e, src, &module),
             }
         }
         Err(diags) => {
@@ -737,6 +741,16 @@ fn run_repl() {
                 }
             }
         }
+    }
+}
+
+/// A failed one-shot evaluation: the report, then, for an integer division
+/// trap, the exit status 79 of a compiled build (docs/errors.md).
+fn report_eval_failure(err: eval::EvalError, src: &str, module: &libmind::ast::Module) {
+    let trap = err.is_div_trap();
+    report_eval_error(err, src, module);
+    if trap {
+        std::process::exit(eval::int_div::DIV_TRAP_EXIT_CODE);
     }
 }
 
