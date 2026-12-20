@@ -6,6 +6,7 @@
 //! lives outside `target/`: cleanup removes that whole directory, and unlinking
 //! a held lock lets a later process lock a different inode.
 
+use crate::build::atomic_publish::publish_bytes;
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -181,7 +182,7 @@ impl ManifestEdit {
             original,
             restore_on_drop: true,
         };
-        let published = crate::build::atomic_publish::publish_bytes(&path, replacement, None);
+        let published = publish_bytes(&path, replacement, None, true);
         if let Err(write_error) = published.map_err(io::Error::other) {
             let restore_error = edit.restore_inner().err();
             if restore_error.is_none() {
@@ -209,8 +210,7 @@ impl ManifestEdit {
 
     fn restore_inner(&self) -> io::Result<()> {
         match &self.original {
-            Some(bytes) => crate::build::atomic_publish::publish_bytes(&self.path, bytes, None)
-                .map_err(io::Error::other),
+            Some(bytes) => publish_bytes(&self.path, bytes, None, true).map_err(io::Error::other),
             None => match fs::remove_file(&self.path) {
                 Ok(()) => Ok(()),
                 Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
