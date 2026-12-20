@@ -14,6 +14,8 @@
 
 use std::collections::HashMap;
 
+use crate::eval::EvalError;
+use crate::eval::int_div;
 use crate::eval::value::TensorVal;
 use crate::eval::value::Value;
 use crate::ir::BinOp;
@@ -26,7 +28,11 @@ use crate::types::ShapeDim;
 mod tensor_ops;
 use tensor_ops::{tensor_scalar, tensor_tensor};
 
-pub fn eval_ir(ir: &IRModule) -> Value {
+/// Evaluate the straight-line preview of `ir`. A division that traps under the
+/// integer division rule (`x / 0`, `x % 0`, `INT_MIN / -1`, `INT_MIN % -1`;
+/// docs/errors.md "Integer division trap") ends the evaluation with the typed
+/// trap, the in-process form of the exit status 79 of a compiled build.
+pub fn eval_ir(ir: &IRModule) -> Result<Value, EvalError> {
     let mut vals: HashMap<ValueId, Value> = HashMap::new();
     let mut last = Value::Int(0);
 
@@ -44,7 +50,7 @@ pub fn eval_ir(ir: &IRModule) -> Value {
             Instr::BinOp { dst, op, lhs, rhs } => {
                 let l = vals.get(lhs).cloned().unwrap_or(Value::Int(0));
                 let r = vals.get(rhs).cloned().unwrap_or(Value::Int(0));
-                let v = eval_binop(*op, l, r);
+                let v = eval_binop(*op, l, r)?;
                 vals.insert(*dst, v.clone());
                 last = v;
             }
@@ -268,23 +274,17 @@ pub fn eval_ir(ir: &IRModule) -> Value {
         }
     }
 
-    last
+    Ok(last)
 }
 
-fn eval_binop(op: BinOp, left: Value, right: Value) -> Value {
+fn eval_binop(op: BinOp, left: Value, right: Value) -> Result<Value, EvalError> {
     match (left, right) {
-        (Value::Int(a), Value::Int(b)) => Value::Int(match op {
+        (Value::Int(a), Value::Int(b)) => Ok(Value::Int(match op {
             BinOp::Add => a + b,
             BinOp::Sub => a - b,
             BinOp::Mul => a * b,
-            BinOp::Div => a / b,
-            BinOp::Mod => {
-                if b == 0 {
-                    0
-                } else {
-                    a % b
-                }
-            }
+            BinOp::Div => int_div::div(a, b)?,
+            BinOp::Mod => int_div::rem(a, b)?,
             BinOp::Lt => (a < b) as i64,
             BinOp::Le => (a <= b) as i64,
             BinOp::Gt => (a > b) as i64,
@@ -302,11 +302,11 @@ fn eval_binop(op: BinOp, left: Value, right: Value) -> Value {
             BinOp::Shl => a.wrapping_shl(b as u32),
             #[cfg(feature = "std-surface")]
             BinOp::Shr => a >> b,
-        }),
-        (Value::Tensor(t), Value::Int(s)) => tensor_scalar(op, t, s as f64, true),
-        (Value::Int(s), Value::Tensor(t)) => tensor_scalar(op, t, s as f64, false),
-        (Value::Tensor(a), Value::Tensor(b)) => tensor_tensor(op, a, b),
-        (other, _) => other,
+        })),
+        (Value::Tensor(t), Value::Int(s)) => Ok(tensor_scalar(op, t, s as f64, true)),
+        (Value::Int(s), Value::Tensor(t)) => Ok(tensor_scalar(op, t, s as f64, false)),
+        (Value::Tensor(a), Value::Tensor(b)) => Ok(tensor_tensor(op, a, b)),
+        (other, _) => Ok(other),
     }
 }
 
@@ -353,7 +353,7 @@ mod tests {
         with_lit.instrs.extend(plain.instrs.iter().cloned());
         assert!(with_lit.instrs.len() == plain.instrs.len() + 3);
         match (eval_ir(&plain), eval_ir(&with_lit)) {
-            (Value::Int(a), Value::Int(b)) => {
+            (Ok(Value::Int(a)), Ok(Value::Int(b))) => {
                 assert_eq!(a, 42, "control: the plain module evaluates to 42");
                 assert_eq!(a, b, "a store into a literal must not change the result");
             }

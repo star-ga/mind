@@ -260,6 +260,15 @@ writes nothing more to any file descriptor) and exits with status **79**. For
 `MIN / -1` pair does not trap and gives `MIN` (remainder `0`), the result of
 dividing the sign-extended values as `i64` and narrowing.
 
+The in-process engines hold the same rule. The tree evaluator (`mindc test`,
+`mind eval`) and the IR interpreter (`eval_ir`) have no process to end, so the
+trap is a typed evaluation error: `EvalError::DivZero` for a zero divisor and
+`EvalError::DivOverflow` for `INT_MIN / -1` and `INT_MIN % -1`. Under
+`mindc test` the test fails with that message. `mind eval` prints the message
+on stderr, prints nothing on stdout, and exits with status **79**.
+`tests/div_trap_engine_parity.rs` runs one table of cases through all of these
+engines and both compiled builds.
+
 Unsigned operands divide as unsigned values and trap only on a zero divisor:
 
 - MLIR backend: `u8`/`u16`/`u32`/`u64` locals, parameters, return values and

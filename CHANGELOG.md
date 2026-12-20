@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The interpreters follow the integer division trap.** `x / 0`, `x % 0`, `INT_MIN / -1` and `INT_MIN % -1` (`i64`) trap in the tree evaluator (`mindc test`, `mind eval`) and in the IR interpreter (`eval_ir`), as they do in the MLIR and native builds (exit status 79, docs/errors.md "Integer division trap"). Before, `INT_MIN / -1` and `INT_MIN % -1` stopped the process with a Rust panic in both, `x / 0` panicked in `eval_ir`, `x % 0` gave 0 in `eval_ir`, and `u64` `x / 0` and `x % 0` gave 0 in the tree evaluator. The trap is the typed error `EvalError::DivZero` or the new `EvalError::DivOverflow`, and `mind eval` exits with status 79 on it (it exited 0 on a zero divisor). `eval_ir` returns `Result<Value, EvalError>`. A narrow `i8`/`i16`/`i32` `MIN / -1` stays a wrap to `MIN`. One module, `src/eval/int_div.rs`, now holds the rule for both engines.
+
 ## [0.10.6] - 2026-12-12
 
 ### Added
