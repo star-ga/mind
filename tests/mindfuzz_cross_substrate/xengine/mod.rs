@@ -171,6 +171,13 @@ pub fn check_program(
     ];
     for (engine, outs) in &legs {
         t.record(*engine, outs);
+        if let Some(o) = outs.first().filter(|o| o.not_applicable()) {
+            println!(
+                "xengine:   PROG {idx:03} {} {}",
+                ENGINES[*engine],
+                o.detail()
+            );
+        }
         let found = first_divergence(outs, &want, probes);
         let repro = found.as_ref().map(|d| {
             crate::stage_reproducer(

@@ -83,6 +83,17 @@ fn observe(bin: &Path, dir: &Path, row: &Row) -> Vec<Out> {
     ]
 }
 
+/// The token as the divergence test sees it: a value stays itself, every failure
+/// (a trap, a panic, an error, a nonzero exit) is the one token `failure`, and an
+/// engine that did not apply (`na`, `refused`) takes no part.
+fn comparable(token: &str) -> Option<String> {
+    match token {
+        "na" | "refused" => None,
+        t if t.starts_with("v:") || t == "ok" => Some(t.to_string()),
+        _ => Some("failure".to_string()),
+    }
+}
+
 /// Check every row; returns the text the final report prints. Panics when a row
 /// drifted from its pins or no longer diverges. Rows run on x86_64 hosts only:
 /// the pinned traps are x86_64 behaviour (a divide by zero is not a trap on
@@ -149,7 +160,7 @@ fn check_callable_row(bin: &Path, dir: &Path, row: &Row) -> String {
         drift.join("; ")
     );
     let unpinned = row.pins.iter().any(|p| p == "?");
-    let distinct: BTreeSet<&String> = tokens.iter().filter(|t| *t != "na").collect();
+    let distinct: BTreeSet<String> = tokens.iter().filter_map(|t| comparable(t)).collect();
     assert!(
         unpinned || distinct.len() >= 2,
         "known divergence row {} ({}) is REPAIRED silently: every engine that ran now \
