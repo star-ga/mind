@@ -89,6 +89,23 @@ fn the_map_and_set_literals_are_unchanged() {
     assert_eq!(kind(&bound("{ s, }")), "set");
 }
 
+#[test]
+fn the_first_element_decides_not_a_later_token() {
+    // a comma or colon inside a group, a string or a comment is not the brace's own
+    assert_eq!(kind(&bound("{ f(1, 2) }")), "block");
+    assert_eq!(kind(&bound("{ [1, 2] }")), "block");
+    assert_eq!(kind(&bound("{ (1, 2) }")), "block");
+    assert_eq!(kind(&bound("{ \"a:b,c\" }")), "block");
+    assert_eq!(kind(&bound("{ // a, b: c\n 1 }")), "block");
+    assert_eq!(kind(&bound("{ s == 1 }")), "block");
+    assert_eq!(kind(&bound("{ s != 1 }")), "block");
+    assert_eq!(kind(&bound("{ s <= 1 }")), "block");
+    // a literal whose first element holds a group keeps its form
+    assert_eq!(kind(&bound("{ f(1, 2): 3 }")), "map");
+    assert_eq!(kind(&bound("{ f(1, 2), 3 }")), "set");
+    assert_eq!(kind(&bound("{ \"a\": 1 }")), "map");
+}
+
 fn main_src(body: &str) -> String {
     format!("{PRELUDE}fn main() -> i64 {{\n{body}}}\n")
 }
@@ -121,13 +138,11 @@ fn row(stem: &str, body: &str, want: i64, native: &str) {
         assert_eq!(i64::from(*code), want, "{stem}: native image value");
     }
     println!("NATIVE {stem} {verdict:?}");
-    if native != "?" {
-        assert_eq!(
-            native_word(&verdict),
-            native,
-            "{stem}: native route: {verdict:?}"
-        );
-    }
+    assert_eq!(
+        native_word(&verdict),
+        native,
+        "{stem}: native route: {verdict:?}"
+    );
 
     let (rc, out) = legs::eval_test(TARGET, stem, &test_src(body, want));
     assert_eq!(rc, 0, "{stem}: mindc test failed:\n{out}");
@@ -150,7 +165,7 @@ fn block_with_a_local_and_a_tail() {
         "local_tail",
         "    let v: i64 = {\n        let a: i64 = 3;\n        a + 1\n    };\n    return v;\n",
         4,
-        "?",
+        "failed",
     );
 }
 
@@ -160,7 +175,7 @@ fn block_of_one_expression() {
         "one_expr",
         "    let x: i64 = { 1 + 1 };\n    return x;\n",
         2,
-        "?",
+        "failed",
     );
 }
 
@@ -171,7 +186,7 @@ fn block_with_a_loop_and_an_accumulator() {
         "loop_acc",
         "    let c: i64 = 4;\n    let v: i64 = {\n        let mut t: i64 = 0;\n        for k in 0..c {\n            t = t + k;\n        }\n        t\n    };\n    return v;\n",
         6,
-        "?",
+        "failed",
     );
 }
 
@@ -183,7 +198,7 @@ fn block_that_fills_a_buffer_and_yields_it() {
         "buffer",
         "    let c: i64 = 4;\n    let p: i64 = {\n        let q: i64 = __mind_alloc(32);\n        for k in 0..c {\n            __mind_store_i64(q + k * 8, k * 3);\n        }\n        q\n    };\n    return __mind_load_i64(p + 16);\n",
         6,
-        "?",
+        "failed",
     );
 }
 
@@ -194,7 +209,7 @@ fn block_that_assigns_an_outer_variable() {
         "outer_assign",
         "    let mut count: i64 = 0;\n    let v: i64 = {\n        count = count + 5;\n        count * 2\n    };\n    return count + v;\n",
         15,
-        "?",
+        "failed",
     );
 }
 
@@ -205,7 +220,7 @@ fn block_local_does_not_shadow_after_the_block() {
         "shadow",
         "    let x: i64 = 1;\n    let y: i64 = {\n        let x: i64 = 10;\n        x + 1\n    };\n    return x + y;\n",
         12,
-        "?",
+        "failed",
     );
 }
 
@@ -215,7 +230,7 @@ fn block_as_a_call_argument() {
         "call_arg",
         "    let y: i64 = double({ 2 + 3 });\n    return y;\n",
         10,
-        "?",
+        "failed",
     );
 }
 
@@ -225,7 +240,7 @@ fn nested_blocks() {
         "nested",
         "    let v: i64 = {\n        let a: i64 = {\n            let b: i64 = 2;\n            b + 1\n        };\n        a * 2\n    };\n    return v;\n",
         6,
-        "?",
+        "failed",
     );
 }
 
@@ -235,7 +250,7 @@ fn block_as_the_value_of_an_assignment() {
         "assign_rhs",
         "    let mut r: i64 = 0;\n    r = {\n        let a: i64 = 4;\n        a + 1\n    };\n    return r;\n",
         5,
-        "?",
+        "failed",
     );
 }
 
@@ -245,7 +260,7 @@ fn block_that_returns_early() {
         "early_return",
         "    let c: i64 = 2;\n    let v: i64 = {\n        if c > 1 {\n            return 7;\n        }\n        3\n    };\n    return v + 100;\n",
         7,
-        "?",
+        "failed",
     );
 }
 
@@ -255,7 +270,7 @@ fn block_statement_that_assigns_an_outer_variable() {
         "stmt_assign",
         "    let mut s: i64 = 0;\n    {\n        s = s + 5;\n    }\n    return s;\n",
         5,
-        "?",
+        "failed",
     );
 }
 
@@ -265,8 +280,16 @@ fn block_as_the_tail_of_a_function() {
         "fn_tail",
         "    {\n        let a: i64 = 1;\n        a + 1\n    }\n",
         2,
-        "?",
+        "failed",
     );
+}
+
+#[test]
+fn nested_blocks_stop_at_the_depth_limit() {
+    let open = "{ ".repeat(300);
+    let close = " }".repeat(300);
+    let body = format!("    let y: i64 = {open}1{close};\n    return y;\n");
+    refused("too_deep", &body, "E1108");
 }
 
 #[test]

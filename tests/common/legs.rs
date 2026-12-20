@@ -23,7 +23,7 @@ pub enum Native {
     Ran(i32),
     /// The candidate native lane refused the program with this `lane.` key.
     Refused(String),
-    /// Any other end (a compile error, a crash): the first diagnostic line.
+    /// Any other end (a compile error, a crash): the first line that says `error`.
     Failed(String),
 }
 
@@ -104,7 +104,12 @@ pub fn native(target: &str, stem: &str, src: &str) -> Native {
         .and_then(|at| msg[at + 1..].split_once(')').map(|(k, _)| k.to_string()));
     match key {
         Some(k) => Native::Refused(k),
-        None => Native::Failed(msg.lines().next().unwrap_or("").to_string()),
+        None => Native::Failed(
+            msg.lines()
+                .find(|l| l.contains("error"))
+                .unwrap_or_else(|| msg.lines().next().unwrap_or(""))
+                .to_string(),
+        ),
     }
 }
 

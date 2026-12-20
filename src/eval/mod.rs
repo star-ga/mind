@@ -900,7 +900,7 @@ fn exec_threaded_stmt(
         Node::Let {
             name, ann, value, ..
         } => {
-            let v = eval_bound_value(value, env, tensor_env, mode.clone())?;
+            let v = loops::bound_value(value, env, tensor_env, mode.clone())?;
             // LOCAL mechanism (`lower.rs::mask_narrow_let`'s shift pair).
             let v = zeroed_array::bind_let(ann, name, v)?;
             // Record the pre-block value once in the CALLER-OWNED frame, so a
@@ -913,7 +913,7 @@ fn exec_threaded_stmt(
             Ok(v)
         }
         Node::Assign { name, value, .. } => {
-            let v = eval_bound_value(value, env, tensor_env, mode.clone())?;
+            let v = loops::bound_value(value, env, tensor_env, mode.clone())?;
             // A reassignment carries no annotation, but the binding's declared
             // width still applies (`lower.rs::mask_narrow_assign`).
             let v = declared_width::narrow_reassign(name, v)?;
@@ -992,21 +992,6 @@ fn exec_threaded_stmt(
         // Everything else (calls, bare expressions, `return`, …) is a pure
         // expression evaluation; `return` surfaces as `ReturnFlow` and unwinds.
         other => eval_value_expr_mode(other, env, tensor_env, mode.clone()),
-    }
-}
-
-/// The value a `let` or an assignment binds. A block runs over the threaded env, so its
-/// assignments to outer names survive, as in lowering (`value_region_outer_rebindings`);
-/// every other value is the pure expression evaluation.
-fn eval_bound_value(
-    value: &Node,
-    env: &mut HashMap<String, Value>,
-    tensor_env: &HashMap<String, TensorEnvEntry>,
-    mode: ExecMode,
-) -> Result<Value, EvalError> {
-    match value {
-        Node::Block { stmts, .. } => exec_block_scoped(stmts, env, tensor_env, mode),
-        _ => eval_value_expr_mode(value, env, tensor_env, mode),
     }
 }
 

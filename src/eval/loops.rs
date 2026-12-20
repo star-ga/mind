@@ -32,6 +32,21 @@ type TensorEnv = HashMap<String, TensorEnvEntry>;
 #[cfg(feature = "std-surface")]
 const MAX_WHILE_ITERS: u64 = 1_000_000;
 
+/// The value that a `let` or an assignment binds (row 193). A block runs over the threaded
+/// env, so its assignments to outer names survive, as in lowering
+/// (`value_region_outer_rebindings`); any other value is the pure expression evaluation.
+pub(super) fn bound_value(
+    value: &Node,
+    env: &mut Env,
+    tensor_env: &TensorEnv,
+    mode: ExecMode,
+) -> Result<Value, EvalError> {
+    match value {
+        Node::Block { stmts, .. } => exec_block_scoped(stmts, env, tensor_env, mode),
+        _ => eval_value_expr_mode(value, env, tensor_env, mode),
+    }
+}
+
 /// What one iteration of a loop body asks the loop to do next.
 enum Flow {
     Next(Value),

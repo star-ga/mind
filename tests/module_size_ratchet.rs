@@ -145,7 +145,7 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ("src/doc/mod.rs", 888),
     ("src/eval/abi_gate.rs", 985),
     ("src/eval/autodiff.rs", 1643),
-    ("src/eval/lower.rs", 12351),
+    ("src/eval/lower.rs", 12320),
     ("src/eval/mlir_build.rs", 906),
     ("src/eval/mlir_export.rs", 1445),
     ("src/eval/mod.rs", 3732),
@@ -167,7 +167,7 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ("src/opt/native_opt.rs", 1126),
     ("src/opt/scev.rs", 871),
     ("src/parser/expand_bimap.rs", 1836),
-    ("src/parser/mod.rs", 5866), // 2026-12-06: -30 on the base 5896, the E1108 limits live in src/parser/limits.rs
+    ("src/parser/mod.rs", 5820), // 2026-12-19: -46, the brace literal parser moved to src/parser/block_expr.rs; 2026-12-06: -30 on the base 5896, the E1108 limits live in src/parser/limits.rs
     ("src/project/mod.rs", 3178),
     ("src/type_checker/mod.rs", 6535),
     ("src/type_checker/resolve.rs", 1277),

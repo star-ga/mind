@@ -65,13 +65,11 @@ fn row(stem: &str, body: &str, want: i64, native: &str) {
         assert_eq!(i64::from(*code), want, "{stem}: native image value");
     }
     println!("NATIVE {stem} {verdict:?}");
-    if native != "?" {
-        assert_eq!(
-            native_word(&verdict),
-            native,
-            "{stem}: native route: {verdict:?}"
-        );
-    }
+    assert_eq!(
+        native_word(&verdict),
+        native,
+        "{stem}: native route: {verdict:?}"
+    );
 
     let (rc, out) = legs::eval_test(TARGET, stem, &test_src(body, want));
     assert_eq!(rc, 0, "{stem}: mindc test failed:\n{out}");
@@ -96,7 +94,7 @@ fn bound_minus_one() {
         "sub1",
         "    let h: i64 = 5;\n    let mut s: i64 = 0;\n    for y in 1..h-1 {\n        s = s + y;\n    }\n    return s;\n",
         6,
-        "?",
+        "ran",
     );
 }
 
@@ -107,7 +105,7 @@ fn bound_plus_one() {
         "add1",
         "    let n: i64 = 4;\n    let mut s: i64 = 0;\n    for x in 0..n+1 {\n        s = s + x;\n    }\n    return s;\n",
         10,
-        "?",
+        "ran",
     );
 }
 
@@ -118,7 +116,7 @@ fn bound_product() {
         "mul2",
         "    let a: i64 = 1;\n    let b: i64 = 3;\n    let mut s: i64 = 0;\n    for x in a..b*2 {\n        s = s + x;\n    }\n    return s;\n",
         15,
-        "?",
+        "ran",
     );
 }
 
@@ -129,7 +127,7 @@ fn parenthesised_bounds() {
         "paren",
         "    let a: i64 = 1;\n    let b: i64 = 3;\n    let n: i64 = 4;\n    let mut s: i64 = 0;\n    for x in 0..(n) {\n        s = s + x;\n    }\n    for x in (a+1)..(b+2) {\n        s = s + x;\n    }\n    return s;\n",
         15,
-        "?",
+        "ran",
     );
 }
 
@@ -140,7 +138,7 @@ fn start_is_an_expression() {
         "start_expr",
         "    let a: i64 = 1;\n    let b: i64 = 5;\n    let mut s: i64 = 0;\n    for x in a+1..b {\n        s = s + x;\n    }\n    return s;\n",
         9,
-        "?",
+        "ran",
     );
 }
 
@@ -151,7 +149,7 @@ fn bound_with_a_call() {
         "call_bound",
         "    let n: i64 = 3;\n    let mut s: i64 = 0;\n    for x in 0..double(n)-1 {\n        s = s + x;\n    }\n    return s;\n",
         10,
-        "?",
+        "ran",
     );
 }
 
@@ -162,7 +160,7 @@ fn negative_start() {
         "neg_start",
         "    let mut c: i64 = 0;\n    for x in -2..3 {\n        c = c + 1;\n    }\n    return c;\n",
         5,
-        "?",
+        "ran",
     );
 }
 
@@ -173,7 +171,7 @@ fn reversed_range_is_empty() {
         "reversed",
         "    let h: i64 = 3;\n    let mut c: i64 = 0;\n    for x in 5..h-1 {\n        c = c + 1;\n    }\n    return c + 7;\n",
         7,
-        "?",
+        "ran",
     );
 }
 
@@ -184,7 +182,7 @@ fn nested_interior_loops() {
         "interior",
         "    let h: i64 = 5;\n    let w: i64 = 4;\n    let mut c: i64 = 0;\n    for y in 1..h-1 {\n        for x in 1..w-1 {\n            c = c + 1;\n        }\n    }\n    return c;\n",
         6,
-        "?",
+        "ran",
     );
 }
 
@@ -195,7 +193,7 @@ fn bound_is_evaluated_once() {
         "once",
         "    let mut n: i64 = 3;\n    let mut c: i64 = 0;\n    for x in 0..n+1 {\n        n = n + 1;\n        c = c + 1;\n    }\n    return c;\n",
         4,
-        "?",
+        "ran",
     );
 }
 
@@ -206,7 +204,7 @@ fn a_name_before_the_block_is_not_a_record_literal() {
         "struct_ambiguity",
         "    let a: i64 = 1;\n    let b: i64 = 4;\n    let mut s: i64 = 0;\n    for x in a..b { }\n    for x in a..b {}\n    for x in 0..b {\n        s = s + 1;\n    }\n    return s + 10;\n",
         14,
-        "?",
+        "ran",
     );
 }
 
@@ -217,7 +215,7 @@ fn inclusive_range_with_a_literal_end() {
         "incl_literal",
         "    let mut s: i64 = 0;\n    for x in 0..=3 {\n        s = s + x;\n    }\n    return s;\n",
         6,
-        "?",
+        "failed",
     );
 }
 
@@ -227,6 +225,27 @@ fn inclusive_range_with_a_computed_end_is_refused_with_its_reason() {
     refused(
         "incl_computed",
         "    let b: i64 = 3;\n    let mut s: i64 = 0;\n    for x in 0..=b {\n        s = s + x;\n    }\n    return s;\n",
+        "inclusive",
+    );
+}
+
+#[test]
+fn the_bound_reads_the_variable_that_the_loop_shadows() {
+    // the end `i + 1` is read once, before the loop binds its own `i`: 4 iterations
+    row(
+        "shadowed_var",
+        "    let i: i64 = 3;\n    let mut c: i64 = 0;\n    for i in 0..i+1 {\n        c = c + 1;\n    }\n    return c;\n",
+        4,
+        "ran",
+    );
+}
+
+#[test]
+fn inclusive_range_at_the_largest_value_is_refused() {
+    // 9223372036854775807 + 1 wraps: a loop that would be empty must not be built
+    refused(
+        "incl_max",
+        "    let mut s: i64 = 0;\n    for x in 0..=9223372036854775807 {\n        s = s + 1;\n    }\n    return s;\n",
         "inclusive",
     );
 }

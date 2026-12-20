@@ -52,6 +52,70 @@ impl P<'_> {
         })
     }
 
+    /// Parse a brace literal: a MAP `{ key: value, … }` (colon-separated) or a
+    /// SET `{ a, b, c }` (comma-separated, no colons). Disambiguated by the
+    /// token after the first element: `:` → map, `,`/`}` → set. The empty `{}`
+    /// is a MapLit (both lower to `map_new`). Trailing comma allowed.
+    pub(super) fn parse_map_lit(&mut self) -> Result<Node, ParseError> {
+        let start = self.pos;
+        self.expect(b'{')?;
+        self.skip_ws_and_newlines();
+        if self.at(b'}') {
+            self.pos += 1;
+            return Ok(Node::MapLit {
+                entries: Vec::new(),
+                span: Span::new(start, self.pos),
+            });
+        }
+        // Parse the first element, then decide map vs set by the next token.
+        let first = self.parse_expr()?;
+        self.skip_ws();
+        if self.at(b':') {
+            // MAP: `{ k: v, … }`.
+            self.pos += 1; // ':'
+            self.skip_ws_and_newlines();
+            let first_val = self.parse_expr()?;
+            let mut entries: Vec<(Node, Node)> = vec![(first, first_val)];
+            self.skip_ws_and_newlines();
+            while self.eat(b',') {
+                self.skip_ws_and_newlines();
+                if self.at(b'}') {
+                    break;
+                }
+                let key = self.parse_expr()?;
+                self.skip_ws();
+                self.expect(b':')?;
+                self.skip_ws_and_newlines();
+                let value = self.parse_expr()?;
+                entries.push((key, value));
+                self.skip_ws_and_newlines();
+            }
+            self.skip_ws_and_newlines();
+            self.expect(b'}')?;
+            return Ok(Node::MapLit {
+                entries,
+                span: Span::new(start, self.pos),
+            });
+        }
+        // SET: `{ a, b, c }`.
+        let mut elements: Vec<Node> = vec![first];
+        self.skip_ws_and_newlines();
+        while self.eat(b',') {
+            self.skip_ws_and_newlines();
+            if self.at(b'}') {
+                break;
+            }
+            elements.push(self.parse_expr()?);
+            self.skip_ws_and_newlines();
+        }
+        self.skip_ws_and_newlines();
+        self.expect(b'}')?;
+        Ok(Node::SetLit {
+            elements,
+            span: Span::new(start, self.pos),
+        })
+    }
+
     /// Is the `{` at the cursor the start of `{}`, `{ k: v, .. }` or `{ a, .. }`?
     ///
     /// Reads the first element only: up to its `:` or `,` at the depth of the brace, which
