@@ -5,7 +5,7 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4091 | **Est. tokens:** ~6,663,968
+**Files:** 4092 | **Est. tokens:** ~6,663,968
 **Generated:** 2026-12-19 21:57 UTC
 
 ## Token Budget Guide
@@ -998,6 +998,7 @@
 - `nb_group_tail32.mind` (~2135 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_group_terms.mind` (~3299 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_group_walk.mind` (~2510 tok, huge) — Copyright 2026 STARGA Inc.
+- `nb_image_scan.mind` (~737 tok, large) — Copyright 2026 STARGA Inc.
 - `nb_intern_names2.mind` (~1569 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_intern_names.mind` (~2021 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_lane_keys.mind` (~2795 tok, huge) — Copyright 2026 STARGA Inc.

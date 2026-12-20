@@ -3,8 +3,32 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // The word walks of the native compile image (row 195): the scan for the
-// `__mind_alloc_checked` name and the byte copy of a source. Moved whole out of
-// main.mind, unchanged, so that main.mind keeps its exact line pin.
+// `__mind_alloc_checked` name (with its per-index byte source and its byte
+// match) and the byte copy of a source. Moved whole out of main.mind, unchanged,
+// so that main.mind keeps its exact line pin. The name and the twin sites that
+// take it are described above find_alloc_name_span in main.mind.
+
+import nb_emit_core;
+
+pub fn alloc_name_byte(j: i64) -> i64 {
+    if j < 8 {
+        return (7016437169844477791 >> (j * 8)) & 255;
+    }
+    if j < 16 {
+        return (7307199656749919340 >> ((j - 8) * 8)) & 255;
+    }
+    (1684368227 >> ((j - 16) * 8)) & 255
+}
+
+pub fn alloc_name_matches_at(src: i64, at: i64, j: i64) -> i64 {
+    if j >= 20 {
+        return 1;
+    }
+    if load_byte(src, at + j) != alloc_name_byte(j) {
+        return 0;
+    }
+    alloc_name_matches_at(src, at, j + 1)
+}
 
 // The scan walks to the next start position whose first two bytes are `__` (word & 0xFFFF
 // == 24415) in a loop, so a source costs one frame per `__` pair, not one per byte; the

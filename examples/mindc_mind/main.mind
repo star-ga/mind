@@ -20093,25 +20093,7 @@ pub fn field_prefold_module(src: i64, src_len: i64, items_addr: i64, items_len: 
 // The twin lowers no tuple and no struct with a narrow field: such a module is
 // refused (0 B). Pins ac01 to ac08 of testdata/strlit_twin_pins2.tsv hold the 4
 // host sites, each with and without a String literal, against the live oracle.
-pub fn alloc_name_byte(j: i64) -> i64 {
-    if j < 8 {
-        return (7016437169844477791 >> (j * 8)) & 255;
-    }
-    if j < 16 {
-        return (7307199656749919340 >> ((j - 8) * 8)) & 255;
-    }
-    (1684368227 >> ((j - 16) * 8)) & 255
-}
-
-pub fn alloc_name_matches_at(src: i64, at: i64, j: i64) -> i64 {
-    if j >= 20 {
-        return 1;
-    }
-    if load_byte(src, at + j) != alloc_name_byte(j) {
-        return 0;
-    }
-    alloc_name_matches_at(src, at, j + 1)
-}
+// alloc_name_byte, alloc_name_matches_at and their word walks live in nb_image_scan.mind.
 
 // Census X1 capacity: a source without the `__mind_alloc_checked` literal (an unseeded or
 // giant program) was scanned one stack frame per byte, which overflowed the
