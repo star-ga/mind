@@ -89,8 +89,8 @@ impl std::fmt::Display for ShapeError {
                  (dimensions must be equal or one of them 1)",
                 fmt_shape(lhs),
                 fmt_shape(rhs),
-                fmt_dim(lhs_dim),
-                fmt_dim(rhs_dim)
+                fmt_dim(lhs_dim, "symbolic "),
+                fmt_dim(rhs_dim, "symbolic ")
             ),
             ShapeError::SizeMismatch { expected, found } => {
                 write!(f, "expected {expected} dimensions but found {found}")
@@ -123,21 +123,15 @@ impl std::fmt::Display for ShapeError {
     }
 }
 
-fn fmt_dim(d: &ShapeDim) -> String {
+fn fmt_dim(d: &ShapeDim, sym_prefix: &str) -> String {
     match d {
         ShapeDim::Known(n) => n.to_string(),
-        ShapeDim::Sym(s) => format!("symbolic {s}"),
+        ShapeDim::Sym(s) => format!("{sym_prefix}{s}"),
     }
 }
 
 fn fmt_shape(shape: &[ShapeDim]) -> String {
-    let dims: Vec<String> = shape
-        .iter()
-        .map(|d| match d {
-            ShapeDim::Known(n) => n.to_string(),
-            ShapeDim::Sym(s) => (*s).to_string(),
-        })
-        .collect();
+    let dims: Vec<String> = shape.iter().map(|d| fmt_dim(d, "")).collect();
     format!("[{}]", dims.join(", "))
 }
 
