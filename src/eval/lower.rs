@@ -6440,6 +6440,19 @@ pub(super) fn lower_expr_inner(
             ir.instrs.push(Instr::ConstI64(id, 0));
             id
         }
+        // A block that assigns, loops, branches or exits is the then-branch of an
+        // always-taken `if` (row 193): the `if` lowering owns the exit-environment
+        // threading of outer assignments, the scope of the block locals and the early
+        // `return`, none of which the straight-line arm below carries.
+        ast::Node::Block { stmts, span } if block_needs_branch_form(stmts) => {
+            let taken = ast::Node::If {
+                cond: Box::new(ast::Node::Lit(Literal::Int(1), *span)),
+                then_branch: stmts.clone(),
+                else_branch: None,
+                span: *span,
+            };
+            lower_expr(&taken, ir, env, struct_env, receiver_types, context)
+        }
         ast::Node::Block { stmts, .. } => {
             // A `let` binding inside a block must be visible to the statements
             // that follow it in the SAME block — e.g. a block-valued `match` arm
@@ -11971,6 +11984,32 @@ fn value_region_outer_rebindings(
         }
     }
     out
+}
+
+/// Does a value-position block hold a statement that only the branch lowering carries?
+fn block_needs_branch_form(stmts: &[ast::Node]) -> bool {
+    use ast::Node as N;
+    stmts.iter().any(|stmt| {
+        matches!(
+            stmt,
+            N::Assign { .. }
+                | N::IndexAssign { .. }
+                | N::FieldAssign { .. }
+                | N::For { .. }
+                | N::ForEach { .. }
+                | N::If { .. }
+                | N::Return { .. }
+        ) || {
+            #[cfg(feature = "std-surface")]
+            {
+                matches!(stmt, N::While { .. } | N::Break { .. } | N::Continue { .. })
+            }
+            #[cfg(not(feature = "std-surface"))]
+            {
+                false
+            }
+        }
+    })
 }
 
 fn parse_tensor_ann(dtype: &str, dims: &[String]) -> Option<(DType, Vec<ShapeDim>)> {
