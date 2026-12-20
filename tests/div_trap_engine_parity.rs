@@ -284,10 +284,10 @@ fn compiled_leg(native: bool, op: char, a: i64, b: i64) -> Option<Out> {
         String::from_utf8_lossy(&built.stderr)
     );
     let ran = Command::new(&out).output().expect("run artifact");
-    Some(match ran.status.code() {
-        Some(79) if ran.stdout.is_empty() => Out::Trap,
-        Some(c) => Out::Val(c as i64),
-        None => Out::Other(format!("no exit status: {:?}", ran.status)),
+    Some(match (ran.status.code(), ran.stdout.as_slice()) {
+        (Some(79), []) => Out::Trap,
+        (Some(c), _) => Out::Val(c as i64),
+        (None, _) => Out::Other(format!("no exit status: {:?}", ran.status)),
     })
 }
 
