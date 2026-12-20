@@ -22,6 +22,7 @@ F14	f14_dirty_heap.mind	ok	V:41	V:41	R:?
 F15	f15_alias_sees_growth.mind	ok	V:38	V:38	R:?
 F16	f16_float_alias_zero.mind	ok	V:10	V:10	R:?
 F17	f17_vec_f64.mind	ok	V:12	V:12	R:?
+F18	f18_type_new.mind	ok	V:51	V:51	R:?
 B1	b01_read_at_len.mind	ok	T:bounds	T:bounds	R:?
 B2	b02_read_negative.mind	ok	T:bounds	T:bounds	R:?
 B3	b03_store_at_len.mind	ok	T:bounds	T:bounds	R:?

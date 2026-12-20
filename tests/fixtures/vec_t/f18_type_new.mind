@@ -1,0 +1,7 @@
+// F18: `Vec<T>::new()` is `vec_new()`, then pushes.
+fn score() -> i64 {
+    let mut v: Vec<i32> = Vec<i32>::new();
+    v.push(4);
+    v.push(5);
+    return (v[0] as i64) * 10 + (v[1] as i64) + (v.len() as i64) + vec_cap(v);
+}
