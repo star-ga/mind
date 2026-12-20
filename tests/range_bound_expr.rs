@@ -281,3 +281,21 @@ fn a_range_has_one_dot_pair() {
         "error",
     );
 }
+
+#[test]
+fn the_formatter_keeps_each_form_and_is_idempotent() {
+    let src = "fn main() -> i64 {\n    let h: i64 = 5;\n    let mut s: i64 = 0;\n    for y in 1..h-1 {\n        s = s + y;\n    }\n    for x in (0)..(h*2) {\n        s = s + x;\n    }\n    return s;\n}\n";
+    let (text, again) = legs::fmt_roundtrip(TARGET, "fmt_bounds", src);
+    assert!(
+        text.contains("for y in 1..h - 1 {"),
+        "bound kept as an expression:\n{text}"
+    );
+    assert_eq!(again, 0, "mindc fmt --check on the formatted text:\n{text}");
+    let (rc, out) = legs::check(TARGET, "fmt_bounds_check", &text);
+    assert_eq!(rc, 0, "the formatted text must check:\n{out}");
+    // the inclusive literal end is the exclusive loop one past it
+    let incl = "fn main() -> i64 {\n    let mut s: i64 = 0;\n    for x in 0..=3 {\n        s = s + x;\n    }\n    return s;\n}\n";
+    let (text, again) = legs::fmt_roundtrip(TARGET, "fmt_incl", incl);
+    assert!(text.contains("for x in 0..4 {"), "inclusive end:\n{text}");
+    assert_eq!(again, 0, "{text}");
+}

@@ -124,3 +124,27 @@ pub fn eval_test(target: &str, stem: &str, src: &str) -> (i32, String) {
         .expect("spawn mindc test");
     (out.status.code().unwrap_or(-1), text(&out))
 }
+
+/// `mindc fmt` on one source: the formatted text, and the status of `mindc fmt --check`
+/// on the result (0 when the formatter is idempotent on its own output).
+#[allow(dead_code)]
+pub fn fmt_roundtrip(target: &str, stem: &str, src: &str) -> (String, i32) {
+    let path = write_src(target, stem, src);
+    let run = |args: &[&str]| {
+        Command::new(mindc_bin())
+            .arg("fmt")
+            .args(args)
+            .arg(&path)
+            .output()
+            .expect("spawn mindc fmt")
+    };
+    let first = run(&[]);
+    assert!(
+        first.status.success(),
+        "{stem}: mindc fmt: {}",
+        text(&first)
+    );
+    let formatted = std::fs::read_to_string(&path).expect("read the formatted file");
+    let again = run(&["--check"]);
+    (formatted, again.status.code().unwrap_or(-1))
+}

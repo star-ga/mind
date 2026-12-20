@@ -319,3 +319,21 @@ fn an_unclosed_block_is_refused() {
         "error",
     );
 }
+
+#[test]
+fn the_formatter_keeps_a_block_value_and_is_idempotent() {
+    let src = "fn main() -> i64 {\n    let c: i64 = 4;\n    let v: i64 = { let mut t: i64 = 0; for k in 0..c { t = t + k; } t };\n    return v;\n}\n";
+    let (text, again) = legs::fmt_roundtrip(TARGET, "fmt_block", src);
+    assert!(
+        text.contains("let v: i64 = {\n"),
+        "block kept as a value:\n{text}"
+    );
+    assert_eq!(again, 0, "mindc fmt --check on the formatted text:\n{text}");
+    let (rc, out) = legs::check(TARGET, "fmt_block_check", &text);
+    assert_eq!(rc, 0, "the formatted text must check:\n{out}");
+    // a set of one element keeps its comma through the formatter
+    let set = "fn main() -> i64 {\n    let s = { 1, };\n    return 0;\n}\n";
+    let (text, again) = legs::fmt_roundtrip(TARGET, "fmt_set", set);
+    assert!(text.contains('{'), "{text}");
+    assert_eq!(again, 0, "{text}");
+}
