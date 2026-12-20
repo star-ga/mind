@@ -165,6 +165,8 @@ fn a_reached_seed_body_outside_the_lane_refuses_in_its_own_module() {
         "vec_zeroed",
         &["(lane.call.unknown) in std/vec.mind fn `vec_zeroed` at line 105"],
     );
+    // The raw buffer primitive the record form fills from is outside the lane too.
+    refuses("vec_zeroed_raw", &["(lane.call.unknown) in fn `main`"]);
 }
 
 #[test]

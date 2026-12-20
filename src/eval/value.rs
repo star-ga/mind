@@ -199,12 +199,26 @@ impl PartialEq for Record {
 /// and a slot declared `array<T>` that takes a `vec_zeroed` buffer
 /// (`zeroed_array`) are the producers; the interpreter keeps carrying every
 /// other array shape as a plain [`Value::Tuple`].
+/// The run also carries the std.vec capacity, so `vec_cap` reads what the
+/// compiled build reads.
 #[derive(Clone)]
-pub struct ArrayBuf(Rc<RefCell<Vec<Value>>>);
+pub struct ArrayBuf(Rc<RefCell<Vec<Value>>>, Rc<Cell<usize>>);
 
 impl ArrayBuf {
+    /// A run built as `vec_new()` and one push per item (an array literal).
     pub fn new(items: Vec<Value>) -> Self {
-        ArrayBuf(Rc::new(RefCell::new(items)))
+        let cap = (0..items.len()).fold(0, |cap, len| grown_cap(cap, len));
+        Self::with_cap(items, cap)
+    }
+
+    /// A run with capacity `cap` (`vec_zeroed(n)` and `.clone()` give `len`).
+    pub fn with_cap(items: Vec<Value>, cap: usize) -> Self {
+        ArrayBuf(Rc::new(RefCell::new(items)), Rc::new(Cell::new(cap)))
+    }
+
+    /// The std.vec capacity of the run.
+    pub fn cap(&self) -> usize {
+        self.1.get()
     }
 
     /// The current element at `idx`, if the run has it.
@@ -227,6 +241,7 @@ impl ArrayBuf {
 
     /// Append `value` to the run in place (a std.vec `vec_push`).
     pub fn push(&self, value: Value) {
+        self.1.set(grown_cap(self.cap(), self.len()));
         self.0.borrow_mut().push(value);
     }
 
@@ -244,6 +259,15 @@ impl ArrayBuf {
     /// interpreter uses for array copies.
     pub fn items(&self) -> Vec<Value> {
         self.0.borrow().clone()
+    }
+}
+
+/// The capacity after a push at length `len`: the shim's 0 -> 4, then doubled.
+fn grown_cap(cap: usize, len: usize) -> usize {
+    match (len < cap, cap) {
+        (true, _) => cap,
+        (false, 0) => 4,
+        (false, _) => cap.saturating_mul(2),
     }
 }
 

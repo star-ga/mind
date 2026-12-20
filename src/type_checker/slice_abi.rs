@@ -15,6 +15,7 @@ use std::rc::Rc;
 
 use crate::ast::{Node, Span, TypeAnn};
 use crate::diagnostics::Diagnostic;
+use crate::eval::slice_abi::dyn_array_element;
 
 use super::{
     ClassCtx, confident_scalar_class, diag_from_span, intra_lookup_fn, scalar_class_of_ann,
@@ -34,7 +35,7 @@ use borrow_flow::{
     reject_borrowed_control, remove_pattern_bindings, type_contains_slice, value_contains_borrow,
 };
 pub(super) use borrow_flow::{check_fn, check_struct_fields};
-pub(super) use owner_assignment::{StructFieldTypes, struct_field_types};
+pub(super) use owner_assignment::{StructFieldTypes, check_dyn_array_forms, struct_field_types};
 use provenance::{compatible_source, expr_kind, expr_type, same_type, stmt_guarantees_return};
 
 pub(super) const SLICE_ARG_ABI_CODE: &str = "E2032";
@@ -73,8 +74,19 @@ struct Env {
 
 fn declared_kind(ty: &TypeAnn) -> Option<HandleKind> {
     match ty {
-        TypeAnn::Generic { name, args } if name == "array" => {
-            Some(HandleKind::Array(args.first()?.clone()))
+        _ if dyn_array_element(ty).is_some() => {
+            Some(HandleKind::Array(dyn_array_element(ty)?.clone()))
+        }
+        // `&mut Vec<T>` stores and pushes; `&Vec<T>` is a read-only borrow.
+        TypeAnn::Ref { mutable, target } => {
+            let element = dyn_array_element(target)?.clone();
+            Some(match mutable {
+                true => HandleKind::Array(element),
+                false => HandleKind::Slice {
+                    mutable: false,
+                    element,
+                },
+            })
         }
         TypeAnn::Slice { mutable, element } => Some(HandleKind::Slice {
             mutable: *mutable,

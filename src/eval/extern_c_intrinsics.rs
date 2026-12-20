@@ -16,25 +16,19 @@ use super::interp_mem;
 pub(crate) fn is_extern_c_intrinsic(name: &str) -> bool {
     matches!(
         name,
-        "open"
-            | "lseek"
-            | "read"
-            | "close"
-            | "read_to_string"
-            | "string_push_byte"
-            | "vec_zeroed"
-            | "is_dir_fd"
+        "open" | "lseek" | "read" | "close" | "read_to_string" | "string_push_byte" | "is_dir_fd"
     )
 }
 
-/// Is `name` a runtime support library string function the evaluator runs
-/// itself, as the build links it? `string_trim` (std.string defines none)
-/// and `string_eq`, which compares like `__mind_string_eq`: bytes, with the
-/// null handle `0` equal only to itself. `mindc test` merges no std body of
-/// these names; a MIND definition of the module shadows them.
+/// Is `name` a runtime support library function the evaluator runs itself,
+/// as the build links it? `string_trim` (std.string defines none),
+/// `string_eq`, which compares like `__mind_string_eq`: bytes, with the null
+/// handle `0` equal only to itself, and `vec_zeroed`, which gives the array
+/// run at once. `mindc test` merges no std body of these names; a MIND
+/// definition of the module shadows them.
 #[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
 pub(crate) fn is_runtime_string_fn(name: &str) -> bool {
-    matches!(name, "string_eq" | "string_trim")
+    matches!(name, "string_eq" | "string_trim" | "vec_zeroed")
 }
 
 /// Evaluate one extern "C" libc call over the thread-local arena.
@@ -49,7 +43,6 @@ pub(crate) fn eval_extern_c_intrinsic(name: &str, args: &[i64]) -> Result<i64, S
         ("close", [fd]) => close_fake_fd(*fd),
         ("read_to_string", [path_addr]) => read_to_string(*path_addr),
         ("string_push_byte", [s, b]) => string_push_byte(*s, *b),
-        ("vec_zeroed", [n]) => interp_mem::eval_intrinsic("__mind_vec_zeroed", &[*n]),
         ("is_dir_fd", [fd]) => Ok(if fake_fd_is_dir(*fd) { 1 } else { 0 }),
         _ => Err(format!(
             "{name}: wrong argument count for runtime-support intrinsic"
@@ -434,6 +427,22 @@ pub(crate) fn dispatch(
     tensor_env: &std::collections::HashMap<String, super::TensorEnvEntry>,
     mode: super::ExecMode,
 ) -> Option<Result<super::Value, super::EvalError>> {
+    // `vec_zeroed(n)` is a NEW array run, and `Vec::new()` the empty one.
+    if let ("vec_zeroed", [n]) = (callee, args) {
+        return Some(
+            match super::eval_value_expr_mode(n, env, tensor_env, mode) {
+                Ok(super::Value::Int(n)) => super::zeroed_array::zeroed(n),
+                Ok(other) => Err(super::EvalError::UnsupportedMsg(format!(
+                    "vec_zeroed: expected an i64 length, got {other:?}"
+                ))),
+                Err(e) => Err(e),
+            },
+        );
+    }
+    #[cfg(feature = "std-surface")]
+    if args.is_empty() && super::slice_abi::is_vec_new_callee(callee) {
+        return Some(super::zeroed_array::zeroed(0));
+    }
     // Compiler-owned byte-wise `==` on strings: its operands are string values
     // in any interpreter form, not i64 scalars.
     if callee == "__mind_string_eq" {
@@ -729,14 +738,11 @@ mod tests {
     }
 
     #[test]
-    fn vec_zeroed_and_close_match_the_native_edges() {
+    fn close_matches_the_native_edge_and_vec_zeroed_is_no_raw_call() {
         interp_mem::reset();
-        assert_eq!(call("vec_zeroed", &[0]).unwrap(), 0);
-        assert_eq!(call("vec_zeroed", &[-4]).unwrap(), 0);
-        let base = call("vec_zeroed", &[2]).unwrap();
-        assert_ne!(base, 0);
-        assert_eq!(field(base, 0), 0);
-        assert_eq!(field(base, 8), 0);
+        // `vec_zeroed` gives the array run (`dispatch`), never a raw address.
+        assert!(!is_extern_c_intrinsic("vec_zeroed"));
+        assert!(call("vec_zeroed", &[2]).is_err());
         expect_neg1(call("close", &[3]));
     }
 }

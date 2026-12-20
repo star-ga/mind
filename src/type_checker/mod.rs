@@ -4617,6 +4617,8 @@ fn check_module_types_in_file_impl(
     let struct_fields_have_owner = struct_field_types
         .values()
         .any(slice_abi::type_contains_collection_owner);
+    #[cfg(feature = "std-surface")]
+    slice_abi::check_dyn_array_forms(&module.items, src, file, &mut errs);
 
     for item in &module.items {
         match item {

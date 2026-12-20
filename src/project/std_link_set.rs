@@ -161,12 +161,14 @@ mod tests {
             "vec_new",
             "vec_len",
             "vec_push",
+            "vec_zeroed",
+            "vec_clone",
             "string_push_byte",
             "map_insert",
         ] {
             assert!(exports.contains(name), "{name} must be a shim export");
         }
-        for name in ["vec_free", "vec_zeroed", "map_str_key_eq"] {
+        for name in ["vec_free", "map_str_key_eq"] {
             assert!(!exports.contains(name), "{name} is not a shim export");
         }
     }

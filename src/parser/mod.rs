@@ -4108,8 +4108,14 @@ impl<'a> P<'a> {
                 }
             }
         }
+        let generic_end = self.pos;
         self.skip_ws();
-        if !self.eat(b'.') {
+        // `Vec<T>::new()` keeps its source spelling as the callee (fmt prints it
+        // back); `slice_abi::is_vec_new_callee` reads it as `vec_new()`.
+        let vec_path = type_name == "Vec" && self.b[self.pos..].starts_with(b"::");
+        if vec_path {
+            self.pos += 2;
+        } else if !self.eat(b'.') {
             self.pos = saved;
             return Ok(None);
         }
@@ -4150,7 +4156,12 @@ impl<'a> P<'a> {
         } else {
             type_name
         };
-        let callee = if method == "new" && type_name == "set" {
+        let callee = if vec_path {
+            format!(
+                "Vec{}::{method}",
+                String::from_utf8_lossy(&self.b[saved..generic_end])
+            )
+        } else if method == "new" && type_name == "set" {
             "map_new".to_string()
         } else {
             format!("{prefix}_{method}")
@@ -4328,7 +4339,7 @@ impl<'a> P<'a> {
         // STATIC CONSTRUCTOR in expression position. Gated on the exact collection
         // type-name followed by `<` (so a real `map < x` comparison is untouched),
         // with full position restore if it isn't actually a `<…>.method(…)` form.
-        if matches!(ident.as_str(), "map" | "set" | "array") && self.at(b'<') {
+        if matches!(ident.as_str(), "map" | "set" | "array" | "Vec") && self.at(b'<') {
             if let Some(node) = self.try_parse_collection_ctor(&ident, start)? {
                 return Ok(node);
             }

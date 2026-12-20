@@ -766,6 +766,43 @@ MIND_EXPORT int64_t __mind_vec_zeroed(int64_t n) {
     return base;
 }
 
+// vec_zeroed — a NEW dynamic array record of `n` zero cells: len n, cap n
+// (`Vec<T>` / `array<T>`). n == 0 is vec_new() (no buffer); n < 0 and
+// n > INT64_MAX / 8 are the allocation trap (exit 70). The buffer comes first,
+// then the record. The raw buffer address alone is __mind_vec_zeroed.
+// deferred: std/vec.mind keeps the raw-address text, because its bytes are part
+// of the pinned native std seed blob (SEED_BLOB_SHA256) — upgrade path: the MIND
+// definition lands with the next std seed re-pin, and this body mirrors it.
+MIND_EXPORT_WEAK int64_t vec_zeroed(int64_t n) {
+    if (n == 0) return vec_new();
+    if (n < 0) __mind_alloc_trap();
+    int64_t addr = __mind_vec_zeroed(n);
+    int64_t rec = mind_alloc_checked(24);
+    __mind_store_i64(rec, addr);
+    __mind_store_i64(rec + 8, n);
+    __mind_store_i64(rec + 16, n);
+    return rec;
+}
+
+// vec_clone — a NEW record and a NEW buffer: len and cap are the source len,
+// cells copied in rising order; an empty source gives vec_new(). A store or a
+// push into one never shows in the other (`.clone()` of `Vec<T>` / `array<T>`).
+MIND_EXPORT_WEAK int64_t vec_clone(int64_t v) {
+    int64_t len = __mind_load_i64(v + 8);
+    mind_check_len_cap(len, __mind_load_i64(v + 16));
+    if (len == 0) return vec_new();
+    int64_t src = __mind_load_i64(v);
+    int64_t addr = __mind_vec_zeroed(len);
+    for (int64_t i = 0; i < len; i++) {
+        __mind_store_i64(addr + i * 8, __mind_load_i64(src + i * 8));
+    }
+    int64_t rec = mind_alloc_checked(24);
+    __mind_store_i64(rec, addr);
+    __mind_store_i64(rec + 8, len);
+    __mind_store_i64(rec + 16, len);
+    return rec;
+}
+
 // ---------------------------------------------------------------------------
 // std.map surface — RFC 0005 Option C heap-record layout.
 //

@@ -65,7 +65,8 @@ pub mod materialization;
 /// frozen profile's non-f64 float fence must refuse f32/f16/bf16 in every build.
 #[cfg_attr(not(feature = "std-surface"), allow(dead_code))]
 pub(crate) mod narrow_scan;
-#[cfg(feature = "std-surface")]
+/// The dynamic array alias authority; the checker reads it in every build.
+#[cfg_attr(not(feature = "std-surface"), allow(dead_code))]
 pub(crate) mod slice_abi;
 #[cfg(feature = "std-surface")]
 pub mod string_equality;
@@ -2353,7 +2354,11 @@ fn eval_method_call(receiver: Value, method: &str, args: &[Value]) -> Result<Val
                 other
             ))),
         },
-        "clone" => Ok(receiver),
+        // `.clone()` of an `array<T>` is a NEW run: cap = len, no shared cell.
+        "clone" => Ok(match &receiver {
+            Value::Array(run) => Value::Array(value::ArrayBuf::with_cap(run.items(), run.len())),
+            _ => receiver,
+        }),
         "item" => match &receiver {
             Value::Tensor(t) => {
                 let total = t.shape.iter().try_fold(1usize, |acc, d| match d {
@@ -2443,6 +2448,11 @@ fn eval_field_access(receiver: Value, field: &str) -> Result<Value, EvalError> {
                 "no field .len for {:?}",
                 receiver
             ))),
+        },
+        // `vec_cap(v)` on an `array<T>` run (the std.vec record's `cap`).
+        "cap" => match &receiver {
+            Value::Array(run) => Ok(Value::Int(run.cap() as i64)),
+            _ => Err(EvalError::UnsupportedMsg("unknown field .cap".into())),
         },
         _ => Err(EvalError::UnsupportedMsg(format!(
             "unknown field .{}",

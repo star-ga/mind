@@ -262,7 +262,7 @@ fn type_is_aggregate(ty: &crate::ast::TypeAnn) -> bool {
         | crate::ast::TypeAnn::Tensor { .. }
         | crate::ast::TypeAnn::DiffTensor { .. }
         | crate::ast::TypeAnn::SparseTensor { .. } => true,
-        crate::ast::TypeAnn::Generic { name, .. } if name == "array" => true,
+        _ if crate::eval::slice_abi::dyn_array_element(ty).is_some() => true,
         _ => false,
     }
 }

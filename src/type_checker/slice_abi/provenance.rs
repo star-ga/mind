@@ -10,6 +10,7 @@ use super::{
     scalar_class_of_ann, value_contains_borrow,
 };
 use crate::ast::{BinOp, Literal, Node, TypeAnn};
+use crate::eval::slice_abi::dyn_array_element;
 
 mod explicit_borrow;
 pub(super) use explicit_borrow::unborrow;
@@ -170,6 +171,7 @@ pub(super) fn expr_type(node: &Node, env: &Env) -> Option<TypeAnn> {
                 args.len(),
             ) {
                 (Some("array"), "push", 1)
+                | (Some("array"), "clone", 0)
                 | (Some("map"), "insert", 2)
                 | (Some("set"), "add" | "insert", 1) => Some(receiver_ty),
                 _ => None,
@@ -270,7 +272,7 @@ pub(super) fn indexed_type(receiver: &Node, env: &Env) -> Option<TypeAnn> {
 
 pub(super) fn indexed_type_from_ann(receiver: &TypeAnn) -> Option<TypeAnn> {
     match receiver {
-        TypeAnn::Generic { name, args } if name == "array" => args.first().cloned(),
+        _ if dyn_array_element(receiver).is_some() => dyn_array_element(receiver).cloned(),
         TypeAnn::Array { element, .. } | TypeAnn::Slice { element, .. } => {
             Some((**element).clone())
         }
@@ -280,9 +282,8 @@ pub(super) fn indexed_type_from_ann(receiver: &TypeAnn) -> Option<TypeAnn> {
 
 pub(super) fn collection_owner_name(ty: &TypeAnn) -> Option<&str> {
     match ty {
-        TypeAnn::Generic { name, .. } if matches!(name.as_str(), "array" | "map" | "set") => {
-            Some(name)
-        }
+        _ if dyn_array_element(ty).is_some() => Some("array"),
+        TypeAnn::Generic { name, .. } if matches!(name.as_str(), "map" | "set") => Some(name),
         _ => None,
     }
 }
@@ -312,12 +313,20 @@ pub(super) fn compatible_collection_owner_source(
         return compatible_collection_owner_source(target, inner, env);
     }
     match (target, value) {
-        (TypeAnn::Generic { name, args }, Node::ArrayLit { elements, .. })
-            if name == "array" && args.len() == 1 =>
+        // `vec_zeroed(n)` / `Vec::new()`: a new dynamic array of the slot's type.
+        (_, Node::Call { callee, .. })
+            if dyn_array_element(target).is_some()
+                && crate::eval::slice_abi::makes_dyn_array(callee, None) =>
         {
+            true
+        }
+        (TypeAnn::Generic { .. }, Node::ArrayLit { elements, .. })
+            if dyn_array_element(target).is_some() =>
+        {
+            let element_ty = dyn_array_element(target).expect("a dynamic array type");
             elements
                 .iter()
-                .all(|element| compatible_value(element, &args[0], env))
+                .all(|element| compatible_value(element, element_ty, env))
         }
         (TypeAnn::Generic { name, args }, Node::MapLit { entries, .. })
             if name == "map" && args.len() == 2 =>
@@ -342,6 +351,9 @@ pub(super) fn compatible_collection_owner_source(
 pub(super) fn same_type(left: &TypeAnn, right: &TypeAnn) -> bool {
     if left == right {
         return true;
+    }
+    if let (Some(l), Some(r)) = (dyn_array_element(left), dyn_array_element(right)) {
+        return same_type(l, r);
     }
     match (left, right) {
         (TypeAnn::Named(a), TypeAnn::Named(b)) => {

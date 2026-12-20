@@ -79,8 +79,8 @@ use crate::type_checker::lowering_refusals as refusals;
 
 #[cfg(feature = "std-surface")]
 use crate::eval::slice_abi::{
-    ARRAY_VEC_SENTINEL, MUT_SLICE_VEC_SENTINEL, SLICE_VEC_SENTINEL, is_mutable_vec_handle_sentinel,
-    is_vec_handle_sentinel, vec_param_sentinel,
+    ARRAY_VEC_SENTINEL, MUT_SLICE_VEC_SENTINEL, SLICE_VEC_SENTINEL, dyn_array_element,
+    is_mutable_vec_handle_sentinel, is_vec_handle_sentinel, vec_param_sentinel,
 };
 
 #[cfg(feature = "std-surface")]
@@ -3187,7 +3187,7 @@ fn is_growable_bytes_init(ann: &Option<TypeAnn>, value: &ast::Node) -> bool {
 /// a bare `TypeAnn` (not `Option<TypeAnn>`).
 #[cfg(feature = "std-surface")]
 fn is_array_surface_ty(ty: &TypeAnn) -> bool {
-    matches!(ty, TypeAnn::Generic { name, .. } if name == "array")
+    crate::eval::slice_abi::resolved_dyn_array(ty).is_some()
 }
 
 /// Lower a dynamic-array literal `[a, b, c]` onto the `std.vec` heap runtime:
@@ -3497,10 +3497,7 @@ fn index_element_narrow_ty(
                 .or_else(|| receiver_struct_type(base, ir, struct_env))?;
             let sname = struct_key_for(ir, &sname);
             let idx = ir.struct_defs.get(sname)?.iter().position(|f| f == field)?;
-            match ir.struct_field_types.get(sname)?.get(idx)? {
-                TypeAnn::Generic { name, args } if name == "array" => args.first()?.clone(),
-                _ => return None,
-            }
+            dyn_array_element(ir.struct_field_types.get(sname)?.get(idx)?)?.clone()
         }
         _ => return None,
     };
@@ -3589,10 +3586,7 @@ fn receiver_collection_sentinel(
                 let fields = ir.struct_defs.get(sname)?;
                 let idx = fields.iter().position(|f| f == field)?;
                 let field_ty = ir.struct_field_types.get(sname)?.get(idx)?;
-                let elem = match field_ty {
-                    TypeAnn::Generic { name, args } if name == "array" => args.first(),
-                    _ => None,
-                }?;
+                let elem = dyn_array_element(field_ty)?;
                 collection_sentinel_for_ty(elem)
             } else {
                 None
@@ -3629,8 +3623,9 @@ fn element_type_sentinel(ty: &TypeAnn) -> Option<String> {
 #[cfg(feature = "std-surface")]
 fn array_element_track(ty: &TypeAnn) -> Option<String> {
     match ty {
-        TypeAnn::Generic { name, args } if name == "array" => element_type_sentinel(args.first()?),
         TypeAnn::Slice { element, .. } => element_type_sentinel(element),
+        TypeAnn::Ref { target, .. } => element_type_sentinel(dyn_array_element(target)?),
+        _ if dyn_array_element(ty).is_some() => element_type_sentinel(dyn_array_element(ty)?),
         _ => None,
     }
 }
@@ -3676,10 +3671,8 @@ fn foreach_element_sentinel(
             .get(&sname)?
             .iter()
             .position(|f| f == field)?;
-        if let TypeAnn::Generic { name, args } = ir.struct_field_types.get(&sname)?.get(idx)? {
-            if name == "array" {
-                return element_type_sentinel(args.first()?);
-            }
+        if let Some(elem) = dyn_array_element(ir.struct_field_types.get(&sname)?.get(idx)?) {
+            return element_type_sentinel(elem);
         }
     }
     None
@@ -3785,12 +3778,7 @@ fn let_rhs_collection_track(
                 if name == "map" {
                     let v = args.get(1)?;
                     let sentinel = element_type_sentinel(v)?;
-                    let elem = match v {
-                        TypeAnn::Generic { name, args } if name == "array" => {
-                            args.first().and_then(element_type_sentinel)
-                        }
-                        _ => None,
-                    };
+                    let elem = dyn_array_element(v).and_then(element_type_sentinel);
                     return Some((sentinel, elem));
                 }
             }
@@ -3798,6 +3786,14 @@ fn let_rhs_collection_track(
         return None;
     }
     let ty: TypeAnn = match value {
+        ast::Node::Call { callee, .. }
+            if crate::eval::slice_abi::makes_dyn_array(
+                callee,
+                ir.fn_signatures.get(callee).map(|(_, r)| r),
+            ) =>
+        {
+            return Some((ARRAY_VEC_SENTINEL.to_string(), None));
+        }
         ast::Node::Call { callee, .. } => ir
             .fn_signatures
             .get(callee)
@@ -3822,12 +3818,7 @@ fn let_rhs_collection_track(
         _ => return None,
     };
     let sentinel = element_type_sentinel(&ty)?;
-    let elem = match &ty {
-        TypeAnn::Generic { name, args } if name == "array" => {
-            args.first().and_then(element_type_sentinel)
-        }
-        _ => None,
-    };
+    let elem = dyn_array_element(&ty).and_then(element_type_sentinel);
     Some((sentinel, elem))
 }
 
@@ -4866,17 +4857,12 @@ fn preprocess_collection_mutations_only(module: &ast::Module) -> Option<ast::Mod
                     struct_collection_fields.insert((name.clone(), f.name.clone()));
                 }
                 // `array<COLLECTION>` — the element is itself a collection.
-                if let TypeAnn::Generic { name: g, args } = &f.ty {
-                    if g == "array" {
-                        if let Some(elem) = args.first() {
-                            if is_array_surface_ty(elem)
-                                || is_map_surface_ty(elem)
-                                || is_set_surface_ty(elem)
-                            {
-                                struct_collection_element_fields
-                                    .insert((name.clone(), f.name.clone()));
-                            }
-                        }
+                if let Some(elem) = dyn_array_element(&f.ty) {
+                    if is_array_surface_ty(elem)
+                        || is_map_surface_ty(elem)
+                        || is_set_surface_ty(elem)
+                    {
+                        struct_collection_element_fields.insert((name.clone(), f.name.clone()));
                     }
                 }
             }
@@ -7775,6 +7761,13 @@ pub(super) fn lower_expr_inner(
         ast::Node::Call { callee, args, span } => {
             #[cfg(not(feature = "cross-module-imports"))]
             let _ = span;
+            #[cfg(feature = "std-surface")]
+            if args.is_empty() && crate::eval::slice_abi::is_vec_new_callee(callee) {
+                let dst = ir.fresh();
+                ir.instrs
+                    .push(Instr::legacy_call(dst, "vec_new", Vec::new()));
+                return dst;
+            }
             #[cfg(feature = "cross-module-imports")]
             let canonical_identity = context.canonical_call_identity(*span, callee);
             // "finish MIND" Step 5 — payload-carrying enum constructor.
@@ -9041,6 +9034,7 @@ pub(super) fn lower_expr_inner(
                 let elem_ty = index_element_narrow_ty(receiver, ir, struct_env, receiver_types);
                 let base = lower_expr(receiver, ir, env, struct_env, receiver_types, context);
                 let index_id = lower_expr(index, ir, env, struct_env, receiver_types, context);
+                let index_id = crate::eval::slice_abi::checked_vec_index(ir, base, index_id);
                 let dst = ir.fresh();
                 ir.instrs.push(Instr::legacy_call(
                     dst,
@@ -9138,6 +9132,7 @@ pub(super) fn lower_expr_inner(
                 let base = lower_expr(receiver, ir, env, struct_env, receiver_types, context);
                 let index_id = lower_expr(index, ir, env, struct_env, receiver_types, context);
                 let val_id = lower_expr(value, ir, env, struct_env, receiver_types, context);
+                let index_id = crate::eval::slice_abi::checked_vec_index(ir, base, index_id);
                 let dst = ir.fresh();
                 ir.instrs.push(Instr::legacy_call(
                     dst,
@@ -9770,7 +9765,10 @@ pub(super) fn lower_expr_inner(
                     // a guaranteed silent miscompile under the old const-0
                     // fallthrough. Fail LOUD — never emit a silent const-0 at a
                     // method-with-args call site (#306 fail-closed philosophy).
-                    if !args.is_empty() || super::sum_methods::is_sum_method(method) {
+                    if !args.is_empty()
+                        || super::sum_methods::is_sum_method(method)
+                        || matches!(method.as_str(), "len" | "length" | "clone")
+                    {
                         panic!(
                             "method call `{}.{}(...)` could not be resolved: the \
                              receiver's struct type is unknown, so it cannot desugar \

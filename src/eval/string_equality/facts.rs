@@ -510,7 +510,9 @@ impl Decls {
             TypeAnn::Named(n) if self.knows_struct(&n) => Fact::Record(n),
             TypeAnn::Named(_) => Fact::Unknown,
             TypeAnn::Generic { name, args } => match (name.as_str(), args.as_slice()) {
-                ("array" | "set", [element]) => elems(element),
+                (n, [element]) if n == "set" || crate::eval::slice_abi::is_dyn_array_name(n) => {
+                    elems(element)
+                }
                 ("map", [_, value]) => Fact::Map(Box::new(self.typed_fact(value))),
                 ("Option", [value]) => Fact::Sum(Box::new(self.typed_fact(value)), never()),
                 ("Result", [value, error]) => Fact::Sum(

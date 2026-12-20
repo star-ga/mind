@@ -10,6 +10,8 @@
 //! class; the native build gives the same value or a NAMED refusal (rc 3, no
 //! artifact). A refusal row is a `mindc check` diagnostic, and no build of any
 //! row may exit 101 (a lowering panic is never the final form of a refusal).
+//! `mindc test` runs no type check, so the evaluator column of a refusal row is
+//! `X`: any outcome but a panic.
 //!
 //! Each program has a `fn score() -> i64`. The evaluator leg runs it under
 //! `mindc test` with the expected score AND with a wrong one (which must fail);
@@ -187,6 +189,11 @@ fn judge_eval(row: &Row) -> Result<String, String> {
     let out = eval_run(row, 0);
     let log = text(&out);
     let rc = out.status.code();
+    // `X`: `mindc test` runs no type check, so a check refusal row may run
+    // there; it must still never panic.
+    if want == "X" && rc != Some(101) && !log.contains("panicked") {
+        return Ok(format!("X(rc={rc:?})"));
+    }
     if rc == Some(0) || rc == Some(101) || log.contains("panicked") {
         return Err(format!(
             "rc={rc:?} {}",
@@ -422,5 +429,58 @@ fn every_form_agrees_across_the_engines() {
         "{} of {} rows are red: {red:?}\n{report}",
         red.len(),
         rows.len()
+    );
+}
+
+/// One authority decides "dynamic array type": `src/eval/slice_abi.rs`
+/// (`dyn_array_element`, `is_dyn_array_name`). No other source tests the type
+/// head `"array"` by text, except the parser's `array<T>.new()` arm.
+#[test]
+fn only_the_alias_authority_tests_the_array_type_name() {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(dir).expect("read src dir") {
+            let p = entry.expect("dir entry").path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|e| e == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(&manifest().join("src"), &mut files);
+    let allowed = ["src/eval/slice_abi.rs", "src/parser/mod.rs"];
+    let mut found = Vec::new();
+    let mut authority = 0;
+    for f in &files {
+        let rel = f
+            .strip_prefix(manifest())
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        let text = fs::read_to_string(f).expect("read a source");
+        for (n, line) in text.lines().enumerate() {
+            let tests_name = ["== \"array\"", "\"array\" |", "| \"array\""]
+                .iter()
+                .any(|p| line.contains(p));
+            if !tests_name {
+                continue;
+            }
+            if allowed.contains(&rel.as_str()) {
+                authority += 1;
+            } else {
+                found.push(format!("{rel}:{}: {}", n + 1, line.trim()));
+            }
+        }
+    }
+    assert!(files.len() > 100, "the scan read {} files", files.len());
+    assert!(
+        authority >= 2,
+        "the authority and the parser arm hold the name"
+    );
+    assert!(
+        found.is_empty(),
+        "test the type through slice_abi:\n{}",
+        found.join("\n")
     );
 }

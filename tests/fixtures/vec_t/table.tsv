@@ -35,16 +35,16 @@ O2	o02_array_read_negative.mind	ok	T:bounds	T:bounds	R:?
 O3	o03_array_store_past.mind	ok	T:bounds	T:bounds	R:?
 A1	a01_zeroed_negative.mind	ok	T:alloc	T:alloc	R:?
 A2	a02_zeroed_too_large.mind	ok	T:alloc	T:alloc	R:?
-N1	n01_raw_slot.mind	E:?:__mind_vec_zeroed	E	E	E
+N1	n01_raw_slot.mind	E:E2047:__mind_vec_zeroed	X	E	E
 N1s	n01s_raw_buffer_ok.mind	ok	V:35	V:35	R:?
-N2	n02_untyped_unfixed.mind	E:?:annotate the binding	E	E	E
-N3a	n03a_two_args.mind	E:?:one type argument	E	E	E
-N3b	n03b_no_args.mind	E:?:type argument	E	E	E
-N4a	n04a_push_through_ref.mind	E:?:&mut	E	E	E
-N4b	n04b_store_through_ref.mind	E:?:&mut	E	E	E
+N2	n02_untyped_unfixed.mind	E:E2047:annotate the binding	X	E	E
+N3a	n03a_two_args.mind	E:E2046:one type argument	X	E	E
+N3b	n03b_no_args.mind	E:E2046:one type argument	X	E	E
+N4a	n04a_push_through_ref.mind	E:E2033:read-only	X	E	E
+N4b	n04b_store_through_ref.mind	E:E2033:read-only	X	E	E
 N4s	n04s_mut_ref_ok.mind	ok	V:45	V:45	R:?
-N5a	n05a_len_unresolved.mind	E:?:Foo	E	E	E
-N5b	n05b_clone_scalar.mind	E:?:clone	E	E	E
-N6	n06_own_vec_new.mind	E:?:Vec::new	E	E	E
+N5a	n05a_len_unresolved.mind	E:E2046:unknown generic type	X	E	E
+N5b	n05b_clone_scalar.mind	E:E2048:.clone()	X	E	E
+N6	n06_own_vec_new.mind	E:E2046:Vec::new()	X	E	E
 N6s	n06s_own_vec_ok.mind	ok	V:34	V:34	R:?
 C0	c01_native_control.mind	ok	V:23	V:23	V:23

@@ -389,9 +389,11 @@ fn ambient_admission_ignores_import_order_and_depth() {
     let (a, b) = (bare_fn_names(&deep_first), bare_fn_names(&deep_last));
     assert_eq!(a, b, "admission must not depend on import order");
     assert!(a.contains("vec_len") && a.contains("map_insert") && a.contains("sha_ch"));
-    for unlinkable in ["vec_free", "vec_zeroed", "map_str_key_eq"] {
+    for unlinkable in ["vec_free", "map_str_key_eq"] {
         assert!(!a.contains(unlinkable), "{unlinkable} is not linkable");
     }
+    // Linked, but the evaluator runs it itself: no std body is admitted.
+    assert!(!a.contains("vec_zeroed"), "vec_zeroed gives the array run");
 }
 
 /// A std module's own calls resolve inside it, and its calls into another

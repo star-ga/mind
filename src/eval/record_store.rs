@@ -88,11 +88,10 @@ pub(crate) fn install_dynamic_array_fields(items: &[Node]) -> DynamicArrayFields
     })
 }
 
-/// `array<T>` parses as `TypeAnn::Generic { name: "array", .. }` — the
-/// surface the lowering routes to the std.vec runtime (`lower.rs`); a fixed
-/// `[T; N]` (`TypeAnn::Array`) and a slice (`TypeAnn::Slice`) are not it.
+/// `array<T>` / `Vec<T>` — the surface the lowering routes to the std.vec
+/// runtime (`lower.rs`); a fixed `[T; N]` and a slice are not it.
 fn is_dynamic_array_ann(ty: &TypeAnn) -> bool {
-    matches!(ty, TypeAnn::Generic { name, .. } if name == "array")
+    super::slice_abi::dyn_array_element(ty).is_some()
 }
 
 /// Is `struct_name.field` declared `array<T>` in the active schema? `Some`
