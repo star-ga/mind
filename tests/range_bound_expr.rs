@@ -232,11 +232,12 @@ fn inclusive_range_with_a_computed_end_is_refused_with_its_reason() {
 #[test]
 fn the_bound_reads_the_variable_that_the_loop_shadows() {
     // the end `i + 1` is read once, before the loop binds its own `i`: 4 iterations
+    // (the native lane refuses the shadow: native.loop_body_shadow)
     row(
         "shadowed_var",
         "    let i: i64 = 3;\n    let mut c: i64 = 0;\n    for i in 0..i+1 {\n        c = c + 1;\n    }\n    return c;\n",
         4,
-        "ran",
+        "failed",
     );
 }
 
