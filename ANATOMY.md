@@ -5,7 +5,7 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4096 | **Est. tokens:** ~6,663,968
+**Files:** 4097 | **Est. tokens:** ~6,663,968
 **Generated:** 2026-12-19 21:57 UTC
 
 ## Token Budget Guide
@@ -171,7 +171,7 @@
 | `src/diagnostics/` | 4 | ~18,062 |
 | `src/distributed/` | 6 | ~7,725 |
 | `src/doc/` | 3 | ~11,002 |
-| `src/eval/` | 58 | ~195,659 |
+| `src/eval/` | 59 | ~196,575 |
 | `src/eval/stdlib/` | 2 | ~8,577 |
 | `src/eval/string_equality/` | 12 | ~48,161 |
 | `src/eval/string_equality/facts/` | 1 | ~1,401 |
@@ -2750,6 +2750,7 @@
 - `record_store.rs` (~2457 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `result_variants.rs` (~602 tok, large) — Copyright 2026 STARGA Inc.
 - `slice_abi.rs` (~325 tok, medium) — Copyright 2025 STARGA Inc.
+- `block_value.rs` (~916 tok, large) — Copyright 2026 STARGA Inc.
 ### `src/eval/stdlib/`
 
 - `mod.rs` (~169 tok, small) — Copyright 2025 STARGA Inc.
