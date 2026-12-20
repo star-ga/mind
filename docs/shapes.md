@@ -9,6 +9,11 @@ Elementwise operators follow NumPy-style broadcasting:
 - Dimensions are aligned from the trailing axis.
 - Two dimensions are compatible when they are equal or either side is `1`.
 - The result dimension is the non-`1` value when one side provides a singleton.
+- On a conflict the error names the first conflicting axis, counted from the right as a negative index, and both dimensions. A symbolic dimension is shown as `symbolic B`, so it stays distinct from a number:
+
+  ```
+  cannot broadcast shapes [B, 8, 32] and [7, 1]: axis -2 has 8 vs 7 (dimensions must be equal or one of them 1)
+  ```
 
 ## Reductions
 
