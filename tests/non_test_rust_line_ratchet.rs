@@ -18,10 +18,11 @@ use std::process::Command;
 /// tests/non_test_rust_line_notes.tsv. 2026-11-27: +146 (150,927 -> 151,073) for the verifier
 /// defect fixes (strict evidence MAP read, refusal lines, report fields; text in a data file).
 const NON_TEST_RUST_LINE_MAX: usize = 152_824;
-/// Measured test lines, the second column. 2026-12-19: +30 (35,201 -> 35,231), the flush-skip test and
+/// Measured test lines, the second column. 2026-12-19: +5 (35,231 -> 35,236), the bare-block import test of
+/// import_list_tests.rs. 2026-12-19: +30 (35,201 -> 35,231), the flush-skip test and
 /// flush counter of atomic_publish.rs. 2026-12-14: +52 (35,149 -> 35,201), refusal text tests
 /// of embedded_entry.rs. 2026-12-12: +1, std-surface cfg of if_chain. 2026-12-05: +17, a split.
-const TEST_RUST_LINES: usize = 35_231;
+const TEST_RUST_LINES: usize = 35_236;
 
 fn repo() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
