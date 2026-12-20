@@ -1,0 +1,121 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! One-source legs for the language-form tests (`range_bound_expr`, `block_expr_value`).
+//!
+//! A program takes the same four routes: `mindc check`, the MLIR executable
+//! (the exit status is the value that `main` returns), the native executable and
+//! the `mindc test` evaluator. Each route returns what it did, so a test pins
+//! every route by name. The native route reports a refusal with its `lane.` key
+//! instead of failing, because the pure-MIND native front end is a separate
+//! compiler that may refuse a form the Rust front end takes.
+
+use std::path::PathBuf;
+use std::process::Command;
+
+use super::{gate, mindc_bin, scratch_dir};
+
+/// What the native route did with one program.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Native {
+    /// An image was written and ran; the value is its exit status.
+    Ran(i32),
+    /// The candidate native lane refused the program with this `lane.` key.
+    Refused(String),
+    /// Any other end (a compile error, a crash): the first diagnostic line.
+    Failed(String),
+}
+
+fn write_src(target: &str, stem: &str, src: &str) -> PathBuf {
+    let path = scratch_dir(target).join(format!("{stem}.mind"));
+    std::fs::write(&path, src).unwrap_or_else(|e| panic!("write {}: {e}", path.display()));
+    path
+}
+
+fn text(out: &std::process::Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    )
+}
+
+/// `mindc check --no-fmt`: the exit status and the combined output.
+#[allow(dead_code)]
+pub fn check(target: &str, stem: &str, src: &str) -> (i32, String) {
+    let path = write_src(target, stem, src);
+    let out = Command::new(mindc_bin())
+        .args(["check", "--no-fmt"])
+        .arg(&path)
+        .output()
+        .expect("spawn mindc check");
+    (out.status.code().unwrap_or(-1), text(&out))
+}
+
+/// Build with the MLIR back end and run: the exit status, or `None` when the
+/// host has no MLIR toolchain and the capability gate routed the skip.
+#[allow(dead_code)]
+pub fn mlir_exit(target: &str, stem: &str, src: &str) -> Option<i32> {
+    let path = write_src(target, stem, src);
+    let exe = path.with_extension("mlir-bin");
+    let _ = std::fs::remove_file(&exe);
+    let out = Command::new(mindc_bin())
+        .args(["build", "--backend", "mlir", "--emit=binary", "--no-cache"])
+        .arg(format!("--out={}", exe.display()))
+        .arg(&path)
+        .output()
+        .expect("spawn mindc build --backend mlir");
+    if !gate::compiled(target, &out) {
+        return None;
+    }
+    assert!(exe.exists(), "{stem}: no executable at {}", exe.display());
+    let run = Command::new("timeout")
+        .arg("20")
+        .arg(&exe)
+        .output()
+        .expect("run the MLIR executable");
+    Some(run.status.code().expect("exit status"))
+}
+
+/// Build with the native back end and run.
+#[allow(dead_code)]
+pub fn native(target: &str, stem: &str, src: &str) -> Native {
+    let path = write_src(target, stem, src);
+    let exe = path.with_extension("native-bin");
+    let _ = std::fs::remove_file(&exe);
+    let out = Command::new(mindc_bin())
+        .args(["build", "--backend", "native", "--no-cache", "--out"])
+        .arg(&exe)
+        .arg(&path)
+        .output()
+        .expect("spawn mindc build --backend native");
+    let msg = text(&out);
+    if out.status.success() && exe.exists() {
+        let run = Command::new("timeout")
+            .arg("20")
+            .arg(&exe)
+            .output()
+            .expect("run the native image");
+        return Native::Ran(run.status.code().expect("exit status"));
+    }
+    let key = msg
+        .find("(lane.")
+        .and_then(|at| msg[at + 1..].split_once(')').map(|(k, _)| k.to_string()));
+    match key {
+        Some(k) => Native::Refused(k),
+        None => Native::Failed(msg.lines().next().unwrap_or("").to_string()),
+    }
+}
+
+/// `mindc test`: the exit status and the combined output.
+#[allow(dead_code)]
+pub fn eval_test(target: &str, stem: &str, src: &str) -> (i32, String) {
+    let path = write_src(target, stem, src);
+    let out = Command::new(mindc_bin())
+        .arg("test")
+        .arg(&path)
+        .output()
+        .expect("spawn mindc test");
+    (out.status.code().unwrap_or(-1), text(&out))
+}
