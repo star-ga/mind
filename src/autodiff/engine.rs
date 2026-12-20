@@ -18,7 +18,7 @@ use std::fmt;
 use crate::ir::{self, BinOp, IRModule, Instr, ValueId};
 use crate::types::{ConvPadding, ShapeDim};
 
-use super::rules;
+use super::{opaque, rules};
 
 /// Result of a differentiation run.
 #[derive(Debug, Clone)]
@@ -55,6 +55,13 @@ pub enum AutodiffError {
     /// Unsupported shape manipulation pattern.
     #[error("unsupported shape pattern for autodiff: {reason}")]
     UnsupportedShape { reason: String },
+    /// An instruction the reverse pass cannot differentiate (a `while`/`for`
+    /// loop, an `if`, a call) lies on the path from an input to the output.
+    /// Refused instead of returning an empty or partial gradient map.
+    #[error(
+        "autodiff cannot differentiate through {construct}: it lies on the path from an input to the output and the reverse pass has no rule for it (refusing instead of returning an empty or partial gradient map)"
+    )]
+    UnsupportedConstruct { construct: &'static str },
 }
 
 /// Entry point for generating gradient IR from a public MIND IR module.
@@ -194,6 +201,7 @@ impl<'a> GradientBuilder<'a> {
     fn propagate_gradients(&mut self) -> Result<(), AutodiffError> {
         for instr in self.primal.instrs.iter().rev() {
             let Some(dst) = instruction_dst(instr) else {
+                opaque::refuse_if_on_path(instr, &self.grads)?;
                 continue;
             };
             let Some(&upstream) = self.grads.get(&dst) else {
