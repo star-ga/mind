@@ -4696,3 +4696,11 @@ Deferred review only. No implementation, proof promotion or release change autho
 Review optional lowering of a fixed three-input Boolean function to a target LUT immediate under MOC-19. Compare portable bitwise expansion and NVIDIA lop3.b32 against an independent scalar oracle for all 256 tables and eight input triples. Inspect emitted instructions, register pressure, spills and code growth. Retain portable execution on unsupported targets. Bind translation evidence to function, operand order and emitted artifact.
 
 Deferred review only. No implementation, proof promotion or release change authorized.
+
+## Adaptive MIC/MAP serialization and compression qualification (2026-12-20)
+
+Status: Proposed; implementation and validation pending. Deferred qualification within existing ownership and release gates; no new protocol or priority override.
+
+Extend the existing MIC/MAP benchmark and RFC 0021 canonical IR work. Validate parsed semantic equivalence and exact supported round-trips before comparing representative dataflow graphs, full IRModule programs and MAP sessions; distinguish mic@1 text, mic@2/MIC-B model exchange and canonical mic@3 binary with optional evidence. Use the shipping compiler encoder as well as labelled reference fixtures. Evaluate reusable bounded lossless codec primitives only for demonstrated shared gaps: streaming, dictionary and delta/reference encoding at the appropriate transport owner; no alternate IR or wire-format fork. Keep canonical artifact bytes, trace_hash, signature preimage and compatibility independent of transport compression.
+
+Acceptance: raw and equivalently compressed optimized rival representations; actual model tokenizer counts separately from wire bytes; encode/decode latency, throughput, peak allocation and total cost; strict semantic checks, malformed input, decompression budget and mutated fixture controls. Report unsupported/unrun cases and negative results. No implementation, deployment, publication of performance claims or release change authorized by this entry. New owned code and tests in Pure MIND where supported; name missing compiler prerequisites.
