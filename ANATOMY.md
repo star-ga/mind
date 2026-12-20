@@ -5,7 +5,7 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4101 | **Est. tokens:** ~6,663,968
+**Files:** 4103 | **Est. tokens:** ~6,663,968
 **Generated:** 2026-12-19 21:57 UTC
 
 ## Token Budget Guide
@@ -309,7 +309,7 @@
 | `tests/mindfuzz_cross_substrate/staged/` | 15 | ~2,802 |
 | `tests/mlir_bool_merge_width_run/` | 2 | ~4,347 |
 | `tests/native_alloc_std_drivers/` | 1 | ~315 |
-| `tests/native_bridge_support/` | 2 | ~2,987 |
+| `tests/native_bridge_support/` | 3 | ~3,500 |
 | `tests/native_canaries/` | 25 | ~2,151 |
 | `tests/native_lane_bridge_controls/` | 1 | ~907 |
 | `tests/native_lane_extern_support/` | 3 | ~9,682 |
@@ -999,6 +999,7 @@
 - `nb_group_tail32.mind` (~2135 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_group_terms.mind` (~3299 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_group_walk.mind` (~2510 tok, huge) — Copyright 2026 STARGA Inc.
+- `nb_image_scan.mind` (~575 tok, large) — Copyright 2026 STARGA Inc.
 - `nb_intern_names2.mind` (~1569 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_intern_names.mind` (~2021 tok, huge) — Copyright 2026 STARGA Inc.
 - `nb_lane_keys.mind` (~2795 tok, huge) — Copyright 2026 STARGA Inc.
@@ -4580,6 +4581,7 @@
 
 - `draining_native_compiler.rs` (~391 tok, medium) — Host-native compiler fixture for admission-only controls.
 - `mod.rs` (~2596 tok, huge) — Shared harness for the native module-bridge integration controls.
+- `unmarked.rs` (~500 tok, large) — The compiler without the `nbtyen01` mark: a POSIX shell shim, so this part of
 ### `tests/native_canaries/`
 
 - `array-store-branch.main.mind` (~38 tok, tiny) — Native canary driver of fixture array-store-branch (see xsi_native_helpers.mind).

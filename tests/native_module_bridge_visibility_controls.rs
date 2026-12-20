@@ -285,8 +285,27 @@ fn retargeted_dependency_changes_the_verdict() {
     );
 }
 
+/// A cross-module ENUM builds and gives the MLIR value, never a process abort.
+///
+/// This is the gate for the captured scope's table being installed around the
+/// merged lowering. It is written as a regression control because the failure it
+/// covers was measured, not imagined: before the guard existed, `Color.Red`
+/// declared in a sibling and used from the entry reached the
+/// "refusing to emit const 0 (a silent miscompile)" panic in `lower.rs` and
+/// aborted the process with a Rust backtrace.
+///
+/// Under the `nbtyen01` mark the lane admits a payload-free enum after the
+/// uniqueness proof of seat ruling row 183 (section 2.2): `Color` has one
+/// declaration in the image, so the program builds. The doc of the refusal
+/// era asked for this switch: assert a successful run, never accept an abort.
+/// The value is 7 (`code(Color.Red)`), the value the MLIR backend gives the
+/// same project, which the MLIR leg below measures where it can build.
+///
+/// MUTATION (measured): deleting the `_scope_guard` binding in
+/// `native_bridge.rs` turns this test red -- lowering loses the enum table, the
+/// receiver goes unresolved, and the build no longer gives 7.
 #[test]
-fn a_cross_module_enum_refuses_cleanly_instead_of_aborting() {
+fn a_cross_module_enum_builds_and_gives_the_mlir_value() {
     let p = Project::new("xenum");
     p.write(
         "src/palette.mind",
@@ -299,49 +318,67 @@ fn a_cross_module_enum_refuses_cleanly_instead_of_aborting() {
         "import palette;\n\nfn main() -> i64 {\n    return code(Color.Red);\n}\n",
     );
     let (code, err, art) = p.build_native("src/main.mind");
-    assert_ne!(code, 0, "an out-of-profile construct must refuse: {err}");
     assert!(
         !err.contains("panicked") && !err.contains("RUST_BACKTRACE"),
-        "the refusal must be a diagnostic, not an abort: {err}"
+        "the build must never abort: {err}"
     );
-    assert!(
-        err.contains("error[backend-native]"),
-        "the refusal must be reported as a native-backend diagnostic: {err}"
-    );
-    assert!(
-        art.is_none(),
-        "a refused build writes no artifact (fail-closed)"
-    );
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        assert_eq!(code, 0, "an admitted payload-free enum must build: {err}");
+        let bytes = art.expect("an admitted build writes its artifact");
+        assert_native_result(&p, &bytes, ENUM_VALUE, "code(Color.Red) natively");
+        #[cfg(feature = "mlir-build")]
+        assert_eq!(
+            mlir_exit(&p),
+            ENUM_VALUE,
+            "the MLIR backend must give the value the native test pins"
+        );
+    }
+    // The drain fixture of the other hosts has no `nbtyen01` mark, so the old refusal stands.
+    #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+    {
+        assert_ne!(
+            code, 0,
+            "an unmarked compiler keeps the enum refusal: {err}"
+        );
+        assert!(err.contains("error[backend-native]"), "a diagnostic: {err}");
+        assert!(art.is_none(), "a refused build writes no artifact");
+    }
 }
 
-/// A cross-module ENUM must produce a DIAGNOSTIC, never a process abort.
-///
-/// This is the gate for the captured scope's table being installed around the
-/// merged lowering. It is written as a regression control because the failure it
-/// covers was measured, not imagined: before the guard existed, `Color.Red`
-/// declared in a sibling and used from the entry reached the
-/// "refusing to emit const 0 (a silent miscompile)" panic in `lower.rs` and
-/// aborted the process with a Rust backtrace. The SAME construct in ONE file
-/// refused cleanly through the frozen compiler, so the multi-module path was
-/// strictly worse than the single-file path it was modelled on.
-///
-/// MUTATION (measured): deleting the `_scope_guard` binding in
-/// `native_bridge.rs` turns this test red -- lowering loses the enum table, the
-/// receiver goes unresolved, and the panic returns. That is what makes
-/// `scope.install()` load bearing here rather than merely argued.
-///
-/// The enum itself is out of the native profile today, so the ASSERTION is on
-/// the SHAPE of the failure, not on a successful build: refuse, name the
-/// construct, write nothing, and stay a diagnostic. If the profile later admits
-/// enums this test should start asserting a successful run instead of a refusal
-/// -- but it must never accept an abort.
+/// The value of `code(Color.Red)` in the cross-module enum control.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const ENUM_VALUE: i32 = 7;
+
+/// Build the project on MLIR and run it: the exit code.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", feature = "mlir-build"))]
+fn mlir_exit(p: &Project) -> i32 {
+    let out = p.root().join("t-mlir");
+    let built = std::process::Command::new(native_bridge_support::MINDC)
+        .args(["build", "--backend", "mlir", "--no-cache", "--out"])
+        .arg(&out)
+        .current_dir(p.root())
+        .env("MINDC_STD_DIR", native_bridge_support::repo_path("std"))
+        .output()
+        .expect("spawn mindc");
+    assert!(
+        built.status.success(),
+        "the MLIR build must succeed: {}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let ran = std::process::Command::new(&out)
+        .status()
+        .expect("run artifact");
+    ran.code().unwrap_or(-1)
+}
+
 /// The `lower.materialization_refused` marker is REACHED and reported, not just
 /// written.
 ///
 /// Root's review found no control asserting this kind. The enum control above is
 /// principally a captured-scope-guard test: with the guard present the sibling
-/// receiver resolves, so it exercises a later generic refusal and never proves
-/// this branch ran. This one does, by making `lower_to_ir` actually return a
+/// receiver resolves and the program builds, so it never proves this branch
+/// ran. This one does, by making `lower_to_ir` actually return a
 /// `MaterializationRefusal`.
 ///
 /// Trigger, measured: a fixed-array struct field of 300_000 elements charges
