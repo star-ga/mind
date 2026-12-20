@@ -160,3 +160,16 @@ fn call_on_the_input_output_path_is_refused() {
         "error must name the call: {msg}"
     );
 }
+#[test]
+fn named_variant_carries_the_construct() {
+    let mut ir = IRModule::new();
+    let a = leaf(&mut ir);
+    let exit = one_var_loop(&mut ir, a);
+    sum_output(&mut ir, exit);
+    match refusal(&ir) {
+        AutodiffError::UnsupportedConstruct { construct } => {
+            assert_eq!(construct, "a while/for loop")
+        }
+        other => panic!("wrong error variant: {other:?}"),
+    }
+}
