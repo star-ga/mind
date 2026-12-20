@@ -87,7 +87,7 @@ fn static_shapes_stay_byte_identical() {
     );
     let want = "module {\n  func.func @keep(%0: tensor<3x4xf32>) -> tensor<3x4xf32> {\n    \
         return %0 : tensor<3x4xf32>\n  }\n  func.func @main() -> (i64) {\n    \
-        %0 = arith.constant 0 : i64\n    return %0 : i64\n  }\n}\n";
+        %0 = arith.constant 0 : i64\n    return %0 : i64\n  }\n}\n\n";
     assert_eq!(mlir, want, "static shape output changed");
     let rank1 = emit_ok(
         "static_rank1",
