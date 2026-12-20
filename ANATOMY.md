@@ -5,7 +5,7 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4097 | **Est. tokens:** ~6,663,968
+**Files:** 4098 | **Est. tokens:** ~6,663,968
 **Generated:** 2026-12-19 21:57 UTC
 
 ## Token Budget Guide
@@ -179,7 +179,7 @@
 | `src/exec/` | 3 | ~5,522 |
 | `src/ffi/` | 3 | ~5,541 |
 | `src/fmt/` | 3 | ~27,565 |
-| `src/fmt/printer/` | 1 | ~1,912 |
+| `src/fmt/printer/` | 2 | ~2,188 |
 | `src/intrinsics/` | 1 | ~4,055 |
 | `src/ir/` | 20 | ~109,438 |
 | `src/ir/compact/` | 3 | ~15,303 |
@@ -2811,6 +2811,7 @@
 ### `src/fmt/printer/`
 
 - `spelling.rs` (~1912 tok, huge) — Copyright 2025 STARGA Inc.
+- `brace_lit.rs` (~276 tok, medium) — Copyright 2026 STARGA Inc.
 ### `src/`
 
 - `intrinsic_contract.rs` (~4987 tok, huge) — Copyright 2025 STARGA Inc.

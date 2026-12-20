@@ -70,6 +70,7 @@ pub(super) fn source(node: &Node) -> &'static str {
         Node::IndexAssign { .. } => "lane.source.index_store",
         Node::MapLit { .. } => "lane.source.map",
         Node::SetLit { .. } => "lane.source.set",
+        Node::Block { .. } => "lane.source.block",
         Node::ForEach { .. } => "lane.source.for_each",
         Node::MethodCall { .. } => "lane.source.method_call",
         Node::StructDef { .. } | Node::StructLit { .. } | Node::FieldAssign { .. } => {
