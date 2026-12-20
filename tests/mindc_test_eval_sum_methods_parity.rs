@@ -252,12 +252,14 @@ fn unwrap_on_err_stops_both_legs() {
     let (code, out) = mindc_test("unwrap_err", UNWRAP_ON_ERR, 10);
     assert_ne!(code, 0, "unwrap() on Err must fail the test:\n{out}");
     assert!(
-        out.contains("test unwrap_err::parity ... FAILED") && out.contains("unwrap"),
-        "expected the failure to name unwrap:\n{out}"
+        out.contains("test unwrap_err::parity ... FAILED")
+            && out.contains("called `unwrap()` on a `Err` value"),
+        "expected the failure to name unwrap on Err:\n{out}"
     );
     if let Some(ran) = run_native("unwrap_err", UNWRAP_ON_ERR) {
+        // The assert trap ends in abort(): a signal, never an exit status.
         assert!(
-            !ran.status.success() && ran.status.code() != Some(10),
+            ran.status.code().is_none() && String::from_utf8_lossy(&ran.stderr).contains("unwrap"),
             "the compiled unwrap() on Err must trap, got {:?}:\n{}",
             ran.status,
             text(&ran)
