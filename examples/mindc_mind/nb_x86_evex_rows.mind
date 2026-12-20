@@ -1,0 +1,144 @@
+// Copyright 2026 STARGA Inc.
+// EVEX.512 integer rows: the mnemonic table over the encoder of nb_x86_evex.mind.
+// A row is a number 0..14; its encoding fields come from the fns below.
+//   0 vmovdqu32 load   1 vmovdqu32 store   2 vmovdqu64 load   3 vmovdqu64 store
+//   4 vmovdqu16 load   5 vmovdqu16 store   6 vpaddd  7 vpsubd  8 vpaddq  9 vpsubq
+//  10 vpaddb  11 vpshufb  12 vpaddw  13 vpsubw  14 vpsraw (8-bit count)
+// Rows 0..5 have no NDS operand (vvvv unused). Rows 6..13 are zmm_r = zmm_v op src.
+// Row 14 is zmm_r = src >> imm8 (arithmetic, per 16-bit lane). A store row has no
+// register form: the register-to-register move is the load row (opcode 6F).
+// Not wired: no kind id, no name matcher, no dispatch entry.
+// No bitwise operator here: the part stays parseable by the bare grammar.
+
+import std.string;
+import nb_x86_evex;
+
+pub fn nbe_row_count() -> i64 {
+    15
+}
+
+// Opcode map: 0F = 1, 0F38 = 2 (vpshufb only).
+pub fn nbe_row_map(row: i64) -> i64 {
+    if row == 11 {
+        return 2;
+    }
+    1
+}
+
+pub fn nbe_row_opcode(row: i64) -> i64 {
+    if row < 6 {
+        // 6F load, 7F store
+        if row % 2 == 0 {
+            return 111;
+        }
+        return 127;
+    }
+    if row == 6 {
+        return 254;
+    }
+    if row == 7 {
+        return 250;
+    }
+    if row == 8 {
+        return 212;
+    }
+    if row == 9 {
+        return 251;
+    }
+    if row == 10 {
+        return 252;
+    }
+    if row == 11 {
+        return 0;
+    }
+    if row == 12 {
+        return 253;
+    }
+    if row == 13 {
+        return 249;
+    }
+    113
+}
+
+// Mandatory prefix: F3 for the 32/64-bit moves, F2 for vmovdqu16, 66 for the rest.
+pub fn nbe_row_pp(row: i64) -> i64 {
+    if row < 4 {
+        return 2;
+    }
+    if row < 6 {
+        return 3;
+    }
+    1
+}
+
+// EVEX.W: 1 for vmovdqu64, vmovdqu16, vpaddq, vpsubq; the byte and word rows are WIG (0).
+pub fn nbe_row_w(row: i64) -> i64 {
+    if row == 2 {
+        return 1;
+    }
+    if row == 3 {
+        return 1;
+    }
+    if row == 4 {
+        return 1;
+    }
+    if row == 5 {
+        return 1;
+    }
+    if row == 8 {
+        return 1;
+    }
+    if row == 9 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff the row has a register-direct form (the stores do not).
+pub fn nbe_row_has_reg(row: i64) -> i64 {
+    if row == 1 {
+        return 0;
+    }
+    if row == 3 {
+        return 0;
+    }
+    if row == 5 {
+        return 0;
+    }
+    1
+}
+
+// Memory form [base+disp]. r = ModRM.reg zmm (the destination of a load or row 14, the
+// source of a store); v = the NDS zmm (rows 6..13); imm = the count (row 14).
+pub fn nbe_row_mem(code: String, row: i64, r: i64, v: i64, base: i64, disp: i64, imm: i64) -> String {
+    let mm: i64 = nbe_row_map(row);
+    let opc: i64 = nbe_row_opcode(row);
+    let pp: i64 = nbe_row_pp(row);
+    let w: i64 = nbe_row_w(row);
+    if row == 14 {
+        return nbe_op_mi(code, mm, opc, pp, w, 4, r, base, disp, imm);
+    }
+    if row < 6 {
+        return nbe_op_rm(code, mm, opc, pp, w, r, 0, base, disp);
+    }
+    nbe_op_rm(code, mm, opc, pp, w, r, v, base, disp)
+}
+
+// Register form zmm_r, zmm_v, zmm_b (rows 6..13), zmm_r, zmm_b (load rows 0, 2, 4) or
+// zmm_r, zmm_b, imm (row 14). A store row returns the code unchanged.
+pub fn nbe_row_reg(code: String, row: i64, r: i64, v: i64, b: i64, imm: i64) -> String {
+    if nbe_row_has_reg(row) == 0 {
+        return code;
+    }
+    let mm: i64 = nbe_row_map(row);
+    let opc: i64 = nbe_row_opcode(row);
+    let pp: i64 = nbe_row_pp(row);
+    let w: i64 = nbe_row_w(row);
+    if row == 14 {
+        return nbe_op_ri(code, mm, opc, pp, w, 4, r, b, imm);
+    }
+    if row < 6 {
+        return nbe_op_rrr(code, mm, opc, pp, w, r, 0, b);
+    }
+    nbe_op_rrr(code, mm, opc, pp, w, r, v, b)
+}

@@ -1,0 +1,199 @@
+// Copyright 2026 STARGA Inc.
+// EVEX encoder-table driver. The harness composes this file after nb_emit_core.mind,
+// nb_cpu_features.mind, nb_x86_vex.mind, nb_x86_evex.mind, nb_x86_evex_rows.mind and
+// nb_cpu_features_avx512.mind and compiles the unit with the compiler under test, so the
+// bytes below are produced by the compiler's own encoder code. It writes one record per
+// row of testdata/native_avx512/native_avx512_encoder_table.tsv, in file order:
+// [length byte][instruction bytes]. The last record is the count of the records before it
+// (4 bytes little endian), measured on the output and pinned by ev_rows().
+// Nothing here runs an EVEX instruction: the output is bytes.
+
+// Append piece from byte i.
+fn cat(out: String, piece: String, i: i64) -> String {
+    if i >= string_len(piece) {
+        return out;
+    }
+    cat(string_push_byte(out, string_get_byte(piece, i)), piece, i + 1)
+}
+
+fn rec(out: String, piece: String) -> String {
+    cat(string_push_byte(out, string_len(piece)), piece, 0)
+}
+
+// The pinned record count before the count record: 1200 + 48 + 320 + 40 + 108 + 960 + 108
+// lattice rows, the 3 lifting-step rows and the one feature sequence.
+fn ev_rows() -> i64 {
+    2788
+}
+
+// Entry i (0..7) of a list of bytes packed little endian into w.
+fn pick(w: i64, i: i64) -> i64 {
+    if i <= 0 {
+        return w % 256;
+    }
+    pick(w / 256, i - 1)
+}
+
+fn zr8(i: i64) -> i64 {
+    pick(2240566172355921664, i)
+}
+
+fn zv5(i: i64) -> i64 {
+    pick(133514135808, i)
+}
+
+fn zi5(i: i64) -> i64 {
+    pick(1095486079232, i)
+}
+
+fn zbase(i: i64) -> i64 {
+    pick(1084536313849577728, i)
+}
+
+fn zr6(i: i64) -> i64 {
+    pick(34188209096704, i)
+}
+
+fn zb6(i: i64) -> i64 {
+    pick(34183913670401, i)
+}
+
+fn zv4(i: i64) -> i64 {
+    pick(504432896, i)
+}
+
+fn zb5(i: i64) -> i64 {
+    pick(133530912769, i)
+}
+
+fn zi3(i: i64) -> i64 {
+    pick(16715521, i)
+}
+
+// Displacements: 0, a disp8*64 multiple, its negative, a non-multiple (disp32), the
+// two disp8 limits (127 * 64, -128 * 64), the two just past them, a plain disp32, and 32
+// (a multiple of 32 but not of 64: disp32).
+fn zdisp(i: i64) -> i64 {
+    if i == 1 {
+        return 64;
+    }
+    if i == 2 {
+        return 0 - 64;
+    }
+    if i == 3 {
+        return 8;
+    }
+    if i == 4 {
+        return 8128;
+    }
+    if i == 5 {
+        return 0 - 8192;
+    }
+    if i == 6 {
+        return 8192;
+    }
+    if i == 7 {
+        return 0 - 8256;
+    }
+    if i == 8 {
+        return 4660;
+    }
+    if i == 9 {
+        return 32;
+    }
+    0
+}
+
+// A: memory forms, row (0..14) -> base (8) -> disp (10); zmm25, NDS zmm6, count 3.
+fn sec_a(out: String, t: i64) -> String {
+    if t >= 1200 {
+        return out;
+    }
+    let p: String = nbe_row_mem(string_new(), t / 80, 25, 6, zbase((t / 10) % 8), zdisp(t % 10), 3);
+    sec_a(rec(out, p), t + 1)
+}
+
+// B1: memory forms of rows 0..5, row -> reg (8); base r9, disp -64.
+fn sec_b1(out: String, t: i64) -> String {
+    if t >= 48 {
+        return out;
+    }
+    let p: String = nbe_row_mem(string_new(), t / 8, zr8(t % 8), 0, 9, 0 - 64, 0);
+    sec_b1(rec(out, p), t + 1)
+}
+
+// B2: memory forms of rows 6..13, row -> reg (8) -> NDS reg (5); base rcx, disp 128.
+fn sec_b2(out: String, t: i64) -> String {
+    if t >= 320 {
+        return out;
+    }
+    let p: String = nbe_row_mem(string_new(), 6 + t / 40, zr8((t / 5) % 8), zv5(t % 5), 1, 128, 0);
+    sec_b2(rec(out, p), t + 1)
+}
+
+// B3: memory form of row 14, dst reg (8) -> count (5); base rbx, disp 192.
+fn sec_b3(out: String, t: i64) -> String {
+    if t >= 40 {
+        return out;
+    }
+    let p: String = nbe_row_mem(string_new(), 14, zr8(t / 5), 0, 3, 192, zi5(t % 5));
+    sec_b3(rec(out, p), t + 1)
+}
+
+// C1: register forms of the load rows 0, 2, 4: row -> dst (6) -> src (6).
+fn sec_c1(out: String, t: i64) -> String {
+    if t >= 108 {
+        return out;
+    }
+    let p: String = nbe_row_reg(string_new(), (t / 36) * 2, zr6((t / 6) % 6), 0, zb6(t % 6), 0);
+    sec_c1(rec(out, p), t + 1)
+}
+
+// C2: register forms of rows 6..13: row -> dst (6) -> NDS reg (4) -> src (5).
+fn sec_c2(out: String, t: i64) -> String {
+    if t >= 960 {
+        return out;
+    }
+    let p: String = nbe_row_reg(string_new(), 6 + t / 120, zr6((t / 20) % 6), zv4((t / 5) % 4), zb5(t % 5), 0);
+    sec_c2(rec(out, p), t + 1)
+}
+
+// C3: register form of row 14: dst (6) -> src (6) -> count (3).
+fn sec_c3(out: String, t: i64) -> String {
+    if t >= 108 {
+        return out;
+    }
+    let p: String = nbe_row_reg(string_new(), 14, zr6(t / 18), 0, zb6((t / 3) % 6), zi3(t % 3));
+    sec_c3(rec(out, p), t + 1)
+}
+
+// X: the three register ops of a 5/3 lifting step: vpaddw zmm3,zmm0,zmm1 ; vpsraw zmm3,zmm3,1 ;
+// vpsubw zmm2,zmm2,zmm3.
+fn sec_x(out: String) -> String {
+    let e: String = string_new();
+    let o1: String = rec(out, nbe_row_reg(e, 12, 3, 0, 1, 0));
+    let o2: String = rec(o1, nbe_row_reg(e, 14, 3, 0, 3, 1));
+    rec(o2, nbe_row_reg(e, 13, 2, 2, 3, 0))
+}
+
+// Records in out[i..): each starts with its length byte.
+fn count_recs(out: String, i: i64, n: i64) -> i64 {
+    if i >= string_len(out) {
+        return n;
+    }
+    count_recs(out, i + 1 + string_get_byte(out, i), n + 1)
+}
+
+fn main() -> i64 {
+    let a: String = sec_a(string_new(), 0);
+    let b: String = sec_b3(sec_b2(sec_b1(a, 0), 0), 0);
+    let c: String = sec_c3(sec_c2(sec_c1(b, 0), 0), 0);
+    let body: String = rec(sec_x(c), nbc5_emit_features(string_new(), 0 - 4664));
+    let n: i64 = count_recs(body, 0, 0);
+    let out: String = rec(body, nb_le(string_new(), n, 4));
+    __mind_write(1, string_addr(out), string_len(out), 0 - 1);
+    if n == ev_rows() {
+        return 0;
+    }
+    1
+}

@@ -242,6 +242,10 @@ NATIVE_ONLY_CASES += [
     {"id": "avx2_encoder_table", "family": "avx2", "fixture": AVX2 + "encoder_table_driver.mind",
      "encoder_table": AVX2 + "native_avx2_encoder_table.tsv",
      "parts": ["nb_emit_core.mind", "nb_cpu_features.mind", "nb_x86_vex.mind", "nb_x86_ymm_epi.mind"]},
+    {"id": "avx512_encoder_table", "family": "avx512", "fixture": "native_evex_table_driver.mind",
+     "encoder_table": "testdata/native_avx512/native_avx512_encoder_table.tsv",
+     "parts": ["nb_emit_core.mind", "nb_cpu_features.mind", "nb_x86_vex.mind", "nb_x86_evex.mind", "nb_x86_evex_rows.mind",
+               "nb_cpu_features_avx512.mind"]},
 ] + [
     {"id": f"avx2_repro_{name.split('_')[0]}", "family": "avx2", "fixture": f"{AVX2}{name}.mind",
      "mark": "nbymm001", "direct_feed": True, "front_door": True, **ISA_FAIL,
