@@ -200,7 +200,6 @@ impl Source<'_> {
                 equal(ty, self.result)?;
                 Ok(Ty::Never)
             }
-            Node::Block { stmts, .. } => self.block(stmts, &mut env.clone()),
             Node::If {
                 cond,
                 then_branch,
@@ -313,6 +312,7 @@ impl Source<'_> {
             | Node::ArrayLit { .. }
             | Node::MapLit { .. }
             | Node::SetLit { .. }
+            | Node::Block { .. }
             | Node::ForEach { .. }
             | Node::MethodCall { .. }
             | Node::ExternConst { .. }

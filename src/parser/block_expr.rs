@@ -124,13 +124,9 @@ impl P<'_> {
     fn brace_is_literal(&self) -> bool {
         let b = self.b;
         let mut i = self.pos + 1;
-        let skip_blank = |mut i: usize| {
-            while i < b.len() && (b[i].is_ascii_whitespace()) {
-                i += 1;
-            }
-            i
-        };
-        i = skip_blank(i);
+        while i < b.len() && b[i].is_ascii_whitespace() {
+            i += 1;
+        }
         if b.get(i) == Some(&b'}') {
             return true;
         }

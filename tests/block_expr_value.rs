@@ -15,7 +15,7 @@
 //! second half runs each program on four routes (`mindc check`, the MLIR
 //! executable, the native executable, the `mindc test` evaluator). The native
 //! route is pinned per row: it runs and agrees, or it names the `lane.` key that
-//! refuses the form (the pure-MIND native front end reads `{ e }` as a set).
+//! refuses the form (`lane.source.block`: the native lane has no block expression).
 
 #![cfg(all(
     unix,
@@ -165,7 +165,7 @@ fn block_with_a_local_and_a_tail() {
         "local_tail",
         "    let v: i64 = {\n        let a: i64 = 3;\n        a + 1\n    };\n    return v;\n",
         4,
-        "failed",
+        "refused:lane.source.block",
     );
 }
 
@@ -175,7 +175,7 @@ fn block_of_one_expression() {
         "one_expr",
         "    let x: i64 = { 1 + 1 };\n    return x;\n",
         2,
-        "failed",
+        "refused:lane.source.block",
     );
 }
 
@@ -186,7 +186,7 @@ fn block_with_a_loop_and_an_accumulator() {
         "loop_acc",
         "    let c: i64 = 4;\n    let v: i64 = {\n        let mut t: i64 = 0;\n        for k in 0..c {\n            t = t + k;\n        }\n        t\n    };\n    return v;\n",
         6,
-        "failed",
+        "refused:lane.source.block",
     );
 }
 
@@ -198,7 +198,7 @@ fn block_that_fills_a_buffer_and_yields_it() {
         "buffer",
         "    let c: i64 = 4;\n    let p: i64 = {\n        let q: i64 = __mind_alloc(32);\n        for k in 0..c {\n            __mind_store_i64(q + k * 8, k * 3);\n        }\n        q\n    };\n    return __mind_load_i64(p + 16);\n",
         6,
-        "failed",
+        "refused:lane.source.block",
     );
 }
 
@@ -209,7 +209,7 @@ fn block_that_assigns_an_outer_variable() {
         "outer_assign",
         "    let mut count: i64 = 0;\n    let v: i64 = {\n        count = count + 5;\n        count * 2\n    };\n    return count + v;\n",
         15,
-        "failed",
+        "refused:lane.source.block",
     );
 }
 
@@ -220,7 +220,7 @@ fn block_local_does_not_shadow_after_the_block() {
         "shadow",
         "    let x: i64 = 1;\n    let y: i64 = {\n        let x: i64 = 10;\n        x + 1\n    };\n    return x + y;\n",
         12,
-        "failed",
+        "refused:lane.source.block",
     );
 }
 
@@ -230,7 +230,7 @@ fn block_as_a_call_argument() {
         "call_arg",
         "    let y: i64 = double({ 2 + 3 });\n    return y;\n",
         10,
-        "failed",
+        "refused:lane.source.block",
     );
 }
 
@@ -240,7 +240,7 @@ fn nested_blocks() {
         "nested",
         "    let v: i64 = {\n        let a: i64 = {\n            let b: i64 = 2;\n            b + 1\n        };\n        a * 2\n    };\n    return v;\n",
         6,
-        "failed",
+        "refused:lane.source.block",
     );
 }
 
@@ -250,7 +250,7 @@ fn block_as_the_value_of_an_assignment() {
         "assign_rhs",
         "    let mut r: i64 = 0;\n    r = {\n        let a: i64 = 4;\n        a + 1\n    };\n    return r;\n",
         5,
-        "failed",
+        "refused:lane.source.block",
     );
 }
 
@@ -260,7 +260,7 @@ fn block_that_returns_early() {
         "early_return",
         "    let c: i64 = 2;\n    let v: i64 = {\n        if c > 1 {\n            return 7;\n        }\n        3\n    };\n    return v + 100;\n",
         7,
-        "failed",
+        "refused:lane.source.block",
     );
 }
 
@@ -270,7 +270,7 @@ fn block_statement_that_assigns_an_outer_variable() {
         "stmt_assign",
         "    let mut s: i64 = 0;\n    {\n        s = s + 5;\n    }\n    return s;\n",
         5,
-        "failed",
+        "refused:lane.source.block",
     );
 }
 
@@ -280,7 +280,7 @@ fn block_as_the_tail_of_a_function() {
         "fn_tail",
         "    {\n        let a: i64 = 1;\n        a + 1\n    }\n",
         2,
-        "failed",
+        "refused:lane.source.block",
     );
 }
 
@@ -297,7 +297,7 @@ fn a_block_local_does_not_leak() {
     refused(
         "leak",
         "    let y: i64 = {\n        let a: i64 = 1;\n        a\n    };\n    return a + y;\n",
-        "error",
+        "unknown identifier",
     );
 }
 
@@ -307,7 +307,7 @@ fn a_block_without_a_tail_is_not_an_integer() {
     refused(
         "unit_block",
         "    let y: i64 = {\n        let a: i64 = 1;\n    };\n    return y;\n",
-        "error",
+        "E2001",
     );
 }
 
@@ -316,7 +316,7 @@ fn an_unclosed_block_is_refused() {
     refused(
         "unclosed",
         "    let y: i64 = {\n        let a: i64 = 1;\n        a\n    return y;\n",
-        "error",
+        "expected '}'",
     );
 }
 

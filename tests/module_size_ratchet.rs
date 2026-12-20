@@ -150,7 +150,7 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ("src/eval/mlir_export.rs", 1445),
     ("src/eval/mod.rs", 3732),
     ("src/eval/stdlib/tensor.rs", 1097),
-    ("src/fmt/printer.rs", 2199),
+    ("src/fmt/printer.rs", 2180), // 2026-12-19: -19, the map and set literal printing moved to src/fmt/printer/brace_lit.rs
     ("src/ir/compact/parse.rs", 967),
     ("src/ir/compact/v2/binary.rs", 960),
     ("src/ir/compact/v2/map_tests.rs", 917),

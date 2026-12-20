@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A range bound of a counting `for` loop is a full expression.** `for y in 1..h-1 {`, `0..n+1`, `a..b*2` and `(a)..(b)` parse, as `ForExpression` of the specification has it; before, the parser read each bound as one atom and stopped with "expected '{'". The bounds keep their rule of one evaluation, before the first iteration. In the head of `for`, `if`, `while` and `match`, a name followed by an empty brace ends the head (`for x in a..b { }` is a loop with an empty body, not the record literal `b { }`). `a..=b` with an integer literal end is the exclusive loop one past it; another end is refused with the reason (`b + 1` wraps at the largest value). Test: `tests/range_bound_expr.rs`.
+- **A block is an expression, and its tail is its value.** `let v = { let t = 1; t + 1 };` binds 2, as `BlockExpression` of the specification has it; before, a `{` in expression position was only a map or set literal, so the form stopped with "expected '}'" or bound a set handle. A brace stays a map or a set only when its first element ends in `:` or `,`; a set of one element is written `{ a, }`, and `mindc fmt` prints it so. A block that assigns an outer variable, loops, branches or returns lowers as the branch of an always-taken `if`, so the outer assignment, the scope of the block locals and the early `return` follow the rules of `if`; `mindc test` runs it over the threaded environment. A block that ends in a statement, under a scalar annotation, is refused with E2001. The native lane refuses a block with the key `lane.source.block` (the native compiler has no block expression yet; a separate gap). Test: `tests/block_expr_value.rs`.
+
 ## [0.10.6] - 2026-12-12
 
 ### Added
