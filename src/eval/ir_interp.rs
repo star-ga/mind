@@ -28,10 +28,8 @@ use crate::types::ShapeDim;
 mod tensor_ops;
 use tensor_ops::{tensor_scalar, tensor_tensor};
 
-/// Evaluate the straight-line preview of `ir`. A division that traps under the
-/// integer division rule (`x / 0`, `x % 0`, `INT_MIN / -1`, `INT_MIN % -1`;
-/// docs/errors.md "Integer division trap") ends the evaluation with the typed
-/// trap, the in-process form of the exit status 79 of a compiled build.
+/// Evaluate the straight-line preview of `ir`; a division that traps
+/// (`eval::int_div`) ends it with the typed error.
 pub fn eval_ir(ir: &IRModule) -> Result<Value, EvalError> {
     let mut vals: HashMap<ValueId, Value> = HashMap::new();
     let mut last = Value::Int(0);
