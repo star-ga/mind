@@ -4,7 +4,8 @@
 
 //! `mindc test` and the compiled build agree on the `Result` / `Option`
 //! methods of the stdlib table (`is_ok`, `is_err`, `is_some`, `is_none`,
-//! `unwrap`, `unwrap_or`) and on `.push(x)` of an `array<T>` handle.
+//! `unwrap`, `unwrap_or`), on `.push(x)` of an `array<T>` handle, and on the
+//! stores a callee makes through `&mut [T]` into a caller's `array<T>` literal.
 //!
 //! **Sum methods.** Under `mindc test` each method stopped at
 //! `unknown method .is_err()`. The compiled build lowered a zero-arg method on
@@ -133,6 +134,32 @@ fn score() -> i64 {
     let c: array<i64> = a;
     a.push(9);
     return (a.len() as i64) * 10 + a[2] + c[3] * 2 + (c.len() as i64);
+}
+"#;
+
+/// Row 219: a callee's stores through a `&mut [T]` parameter reach the
+/// caller's `array<T>` literal (an explicit `&mut a` and a bare `c`), and a
+/// copy of the handle aliases it.
+const LITERAL_ARRAY_WRITE_BACK: &str = r#"
+fn fill(xs: &mut [i64]) -> i64 {
+    xs[0] = 5;
+    xs[1] = 6;
+    return xs.len() as i64;
+}
+
+fn bump(xs: &mut [i64]) -> i64 {
+    xs[1] = xs[1] + 4;
+    return 0;
+}
+
+fn score() -> i64 {
+    let mut a: array<i64> = [1, 2];
+    let n: i64 = fill(&mut a);
+    let mut c: array<i64> = [0, 0, 0];
+    let z: i64 = bump(c);
+    let d: array<i64> = a;
+    a[0] = 9;
+    return a[0] * 10 + a[1] + n * 3 + c[1] * 7 + d[0] + z;
 }
 "#;
 
@@ -270,4 +297,9 @@ fn unwrap_on_err_stops_both_legs() {
 #[test]
 fn array_push_grows_the_handle_in_place() {
     assert_parity("array_push", ARRAY_PUSH, 67);
+}
+
+#[test]
+fn literal_array_writes_through_mut_slice_reach_the_caller() {
+    assert_parity("literal_write_back", LITERAL_ARRAY_WRITE_BACK, 139);
 }
