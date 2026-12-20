@@ -50,6 +50,7 @@ mod module_bindings;
 mod module_globals;
 mod narrow_arith;
 mod result_variants;
+pub(crate) mod sum_methods;
 mod zeroed_array;
 use enum_payload::match_enum_payload;
 use module_bindings::symbol_owner;
@@ -2272,8 +2273,22 @@ pub(crate) fn eval_value_expr_mode(
     }
 }
 
-fn eval_method_call(receiver: Value, method: &str, _args: &[Value]) -> Result<Value, EvalError> {
+fn eval_method_call(receiver: Value, method: &str, args: &[Value]) -> Result<Value, EvalError> {
+    if sum_methods::is_sum_method(method) {
+        return sum_methods::eval(&receiver, method, args);
+    }
     match method {
+        // `array<T>` handle: grow the shared run in place (the std.vec runtime
+        // `vec_push`), so an alias taken before the push reads the new element.
+        "push" => match (&receiver, args) {
+            (Value::Array(run), [item]) => {
+                run.push(item.clone());
+                Ok(receiver)
+            }
+            _ => Err(EvalError::UnsupportedMsg(format!(
+                "no method .push() for {receiver:?}"
+            ))),
+        },
         "len" => match &receiver {
             Value::Tuple(items) => Ok(Value::Int(items.len() as i64)),
             Value::Array(run) => Ok(Value::Int(run.len() as i64)),
