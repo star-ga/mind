@@ -98,6 +98,7 @@ seed	13a20751ff3675abdd300fb03f2a92e6e7951191220c71f04b5079840da37365	examples/m
 seed	90c14abbfc63640137253d6d5e75dffcf4ff593e606dc4fe0f11ba81e0d8bd66	examples/mindc_mind/nb_strlit_gate.mind
 seed	1fd233c51309274ace93671035c72dd36cd17946895a6e24474bbbe849ba6567	examples/mindc_mind/nb_strlit_cover.mind
 seed	ec574c825e11d63860073dee9f4685b871df95953e5f813e41e4aeff239594a5	examples/mindc_mind/nb_strlit_pre.mind
+seed	-	examples/mindc_mind/nb_image_scan.mind
 seed	d93e0d2101269000d5b98cf84c3cccb60619890667403dc776f78cdfefa527ad	examples/mindc_mind/selfhost_driver.mind
 g2	a7836d5a13b0febaedd08a2d092e7e7714ed1b9afd8fc748810c0de1e024cd49	tests/fixtures/g2_expected_outcomes.tsv#std/arena.mind
 g2	a8f0b392561349744fa034663038693fe9f8f8a3bd02e9609d690887b4e37909	tests/fixtures/g2_expected_outcomes.tsv#std/async.mind
@@ -194,6 +195,7 @@ g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_strlit.mind
 g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_strlit_gate.mind
 g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_strlit_cover.mind
 g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_strlit_pre.mind
+g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_image_scan.mind
 g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/selfhost_driver.mind
 pin	fd2760ffef1f257f9869b30fe3a007cb724e22cb78fbc2cec4a15bfee562fee4	examples/mindc_mind/testdata/selfhost_loop/stage1.elf
 pin	e79df3aa5c72535a8992adcf8b0e5b1d43fe3c57040b2d3279d5a5e75eea924c	examples/mindc_mind/testdata/selfhost_loop/MANIFEST.txt
