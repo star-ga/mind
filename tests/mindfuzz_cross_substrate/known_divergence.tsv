@@ -1,0 +1,14 @@
+# Known cross-engine divergences (lane B1). One reproducer per row; the run asserts each
+# engine still returns the pinned token and that the engines still disagree.
+# Cells (tab separated): row, name, probe, reference, then the pinned token of native-elf,
+# mlir-build, mic3-vm, ir-interp, mindc-test, then source and closed (\n = line break;
+# closed is the top-level form for the IR interpreter, `-` = none).
+# Tokens: v:N value, ok assertion held, sig:N killed by signal N, exit:N, panic, err,
+# refused, na. `?` = observe only (refused by the table test), `-` = engine not callable.
+# Ledger rows: 197 MINDC-ORACLE-WHILE-NESTED-IF-EMPTY, 209 MINDC-TEST-RUNNER-VEC-ZEROED-INT,
+# 215 MINDC-EVAL-DIV-TRAP.
+215	div_zero	0	trap	?	?	?	?	?	pub fn f(a: i64) -> i64 {\n    return 7 / a;\n}\n	let a = 0;\n(7 / a) + 0
+215	mod_zero	0	trap	?	?	?	?	?	pub fn f(a: i64) -> i64 {\n    return 7 % a;\n}\n	let a = 0;\n(7 % a) + 0
+209	vec_zeroed_load	3	3	?	?	?	?	?	import std.vec;\npub fn f(a: i64) -> i64 {\n    let p: i64 = vec_zeroed(4);\n    return __mind_load_i64(p) + a;\n}\n	-
+209	vec_zeroed_len	3	11	?	?	?	?	?	import std.vec;\npub fn f(a: i64) -> i64 {\n    let v = vec_zeroed(8);\n    return v.len() + a;\n}\n	-
+197	while_nested_if	0	-	-	-	-	-	-	fn main() -> i64 {\n    let mut p: i64 = 0;\n    let mut hit: i64 = 0;\n    while p + 3 <= 10 {\n        if p == 4 {\n            if p + 1 == 5 {\n                hit = p;\n            }\n        }\n        p = p + 1;\n    }\n    hit\n}\n	-

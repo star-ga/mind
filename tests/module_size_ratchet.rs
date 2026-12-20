@@ -174,7 +174,7 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ("tests/cross_substrate_identity.rs", 3287),
     ("tests/g2_differential_mlir.rs", 1006),
     ("tests/mindc_deps_phase_de.rs", 848),
-    ("tests/mindfuzz_cross_substrate.rs", 1486),
+    ("tests/mindfuzz_cross_substrate.rs", 1228),
     ("tests/return_cond_type_reject.rs", 1007),
     ("tests/std_surface_net_fs_process.rs", 805),
 ];
