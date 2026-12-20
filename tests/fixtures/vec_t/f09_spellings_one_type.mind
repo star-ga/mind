@@ -1,0 +1,18 @@
+// F9: `Vec<i64>` and `array<i64>` are one type in both directions (the silent 0 case).
+fn n_vec(v: Vec<i64>) -> i64 {
+    return v.len() as i64;
+}
+
+fn n_arr(a: array<i64>) -> i64 {
+    return a.len() as i64;
+}
+
+fn third(v: Vec<i64>) -> i64 {
+    return v[2];
+}
+
+fn score() -> i64 {
+    let a: array<i64> = [1, 2, 9];
+    let v: Vec<i64> = [4, 5, 6, 7];
+    return n_vec(a) * 10 + n_arr(v) + third(a) * 2;
+}

@@ -1,0 +1,6 @@
+// A1: `vec_zeroed(0 - 1)` is the allocation trap, never an empty array.
+fn score() -> i64 {
+    let n: i64 = 0 - 1;
+    let v: Vec<i64> = vec_zeroed(n);
+    return v.len() as i64;
+}

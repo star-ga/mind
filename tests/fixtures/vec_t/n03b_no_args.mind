@@ -1,0 +1,5 @@
+// N3b: `Vec<>` with no type argument is a check error.
+fn score() -> i64 {
+    let v: Vec<> = vec_zeroed(2);
+    return v.len() as i64;
+}

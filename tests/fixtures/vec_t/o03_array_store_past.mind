@@ -1,0 +1,6 @@
+// O3 (row 122 probe): `array<i64>` `[1, 2, 3]`, store `a[5] = 9`.
+fn score() -> i64 {
+    let mut a: array<i64> = [1, 2, 3];
+    a[5] = 9;
+    return a[0];
+}

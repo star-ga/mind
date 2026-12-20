@@ -1,0 +1,6 @@
+// B4: after `vec_zeroed(3)` and one push (len 4, cap 6), `v[4]` traps: the check uses len.
+fn score() -> i64 {
+    let mut v: Vec<i64> = vec_zeroed(3);
+    v.push(2);
+    return v[4];
+}

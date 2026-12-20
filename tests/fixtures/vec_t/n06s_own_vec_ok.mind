@@ -1,0 +1,10 @@
+// N6 sibling: a module with its own `struct Vec` uses its own type.
+struct Vec {
+    a: i64,
+    b: i64,
+}
+
+fn score() -> i64 {
+    let v: Vec = Vec { a: 3, b: 4 };
+    return v.a * 10 + v.b;
+}

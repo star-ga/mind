@@ -1,0 +1,11 @@
+// F2: `Vec<u8>`, `Vec<u32>` and `Vec<i32>` from `vec_zeroed(n)`.
+fn score() -> i64 {
+    let mut a: Vec<u8> = vec_zeroed(3);
+    let mut b: Vec<u32> = vec_zeroed(2);
+    let mut c: Vec<i32> = vec_zeroed(2);
+    a[2] = 200;
+    b[1] = 9;
+    c[0] = 0 - 4;
+    let lens: i64 = (a.len() as i64) + (b.len() as i64) + (c.len() as i64);
+    return (a[2] as i64) / 10 + (b[1] as i64) * 5 + (c[0] as i64) + lens;
+}

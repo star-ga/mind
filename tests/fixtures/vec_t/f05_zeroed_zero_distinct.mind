@@ -1,0 +1,8 @@
+// F5: two `vec_zeroed(0)` values are two records: a push into one never shows in the other.
+fn score() -> i64 {
+    let mut a: Vec<i64> = vec_zeroed(0);
+    let mut b: Vec<i64> = vec_zeroed(0);
+    a.push(5);
+    a.push(6);
+    return (a.len() as i64) * 20 + (b.len() as i64) * 7 + a[1] + vec_cap(b) * 3;
+}

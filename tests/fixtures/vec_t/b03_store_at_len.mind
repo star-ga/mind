@@ -1,0 +1,7 @@
+// B3: a store at `v[len]` is the bounds trap.
+fn score() -> i64 {
+    let mut v: Vec<i64> = vec_zeroed(3);
+    let i: i64 = v.len() as i64;
+    v[i] = 9;
+    return 4;
+}

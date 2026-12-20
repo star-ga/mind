@@ -1,0 +1,7 @@
+// F17: `Vec<f64>` measured (V-3 rule 9): equal on both engines or a named refusal.
+fn score() -> i64 {
+    let mut v: Vec<f64> = vec_zeroed(3);
+    v[2] = 1.5;
+    let s: f64 = v[0] + v[2] * 6.0;
+    return (s as i64) + (v.len() as i64);
+}

@@ -1,0 +1,10 @@
+// B5b: a store past len through a `&mut [T]` parameter, and a read through `&[T]`.
+fn wr(xs: &mut [i64], i: i64) -> i64 {
+    xs[i] = 5;
+    return 0;
+}
+
+fn score() -> i64 {
+    let mut v: Vec<i64> = vec_zeroed(2);
+    return wr(&mut v, 2);
+}

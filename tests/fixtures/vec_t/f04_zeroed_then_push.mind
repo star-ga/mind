@@ -1,0 +1,6 @@
+// F4: `vec_zeroed(3)` then one push: len 4, cap 6, cells 0 to 2 stay 0.
+fn score() -> i64 {
+    let mut v: Vec<i64> = vec_zeroed(3);
+    v.push(9);
+    return (v.len() as i64) * 10 + vec_cap(v) + v[0] + v[1] + v[2] + v[3] * 3;
+}

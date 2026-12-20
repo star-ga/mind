@@ -1,0 +1,5 @@
+// N1: a dynamic array where an integer is declared is a check error.
+fn score() -> i64 {
+    let p: i64 = vec_zeroed(4);
+    return __mind_load_i64(p);
+}

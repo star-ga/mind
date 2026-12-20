@@ -1,0 +1,10 @@
+// F8: return type `Vec<i64>` with `vec_zeroed(n)` as the tail expression.
+fn make(n: i64) -> Vec<i64> {
+    vec_zeroed(n)
+}
+
+fn score() -> i64 {
+    let mut v: Vec<i64> = make(5);
+    v[4] = 11;
+    return v[4] * 3 + (v.len() as i64) + v[0];
+}

@@ -1,0 +1,9 @@
+// B5c: a read past len through a read-only `&[T]` parameter.
+fn rd(xs: &[i64], i: i64) -> i64 {
+    return xs[i];
+}
+
+fn score() -> i64 {
+    let v: Vec<i64> = vec_zeroed(2);
+    return rd(&v, 2);
+}

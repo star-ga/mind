@@ -1,0 +1,5 @@
+// B2: a read at `v[0 - 1]` is the bounds trap.
+fn score() -> i64 {
+    let v: Vec<i64> = vec_zeroed(3);
+    return v[0 - 1];
+}

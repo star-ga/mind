@@ -1,0 +1,10 @@
+// F10: a `&Vec<u8>` parameter: index read and `.len()`.
+fn peek(v: &Vec<u8>, i: i64) -> i64 {
+    return (v[i] as i64) + (v.len() as i64) * 100;
+}
+
+fn score() -> i64 {
+    let mut b: Vec<u8> = vec_zeroed(2);
+    b[1] = 7;
+    return peek(&b, 1) - 150;
+}

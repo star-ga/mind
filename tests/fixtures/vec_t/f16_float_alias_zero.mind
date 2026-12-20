@@ -1,0 +1,9 @@
+// F16: a float alias element (`type F = f64`) gets a float zero.
+type F = f64
+
+fn score() -> i64 {
+    let mut v: Vec<F> = vec_zeroed(2);
+    v[1] = 2.5;
+    let s: f64 = v[0] + v[1] * 4.0;
+    return s as i64;
+}

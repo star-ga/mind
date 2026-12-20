@@ -1,0 +1,5 @@
+// Control: a fixed `[1, 2, 3]` read that native admits today (the native leg is live).
+fn score() -> i64 {
+    let a: [i64; 3] = [1, 2, 3];
+    return a[1] * 10 + a[2];
+}

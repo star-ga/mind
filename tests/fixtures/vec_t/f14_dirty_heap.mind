@@ -1,0 +1,18 @@
+// F14: fill and free a buffer, then `vec_zeroed` of the same size reads 0 in each cell.
+fn score() -> i64 {
+    let p: i64 = __mind_alloc(64);
+    let mut i: i64 = 0;
+    while i < 8 {
+        __mind_store_i64(p + i * 8, 77);
+        i = i + 1;
+    }
+    __mind_free(p);
+    let v: Vec<i64> = vec_zeroed(8);
+    let mut s: i64 = 0;
+    let mut j: i64 = 0;
+    while j < 8 {
+        s = s + v[j];
+        j = j + 1;
+    }
+    return s + (v.len() as i64) * 5 + 1;
+}

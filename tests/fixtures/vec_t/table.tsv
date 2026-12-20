@@ -1,0 +1,50 @@
+# Vec<T> / array<T> / vec_zeroed form table (seat ruling V-6). One row per form.
+# Columns (tab-separated): id, file, check, evaluator, MLIR, native.
+# check: ok = `mindc check` passes; E:<code>:<hint> = refused with that code and hint text.
+# evaluator / MLIR / native: V:<n> = score n (exit status n); T:bounds = exit 77 (evaluator
+# "bounds trap"); T:alloc = exit 70 (evaluator "allocation trap"); R:<name> = native rc 3 naming
+# (<name>) and no artifact; E = refused before any run (never rc 101, never an artifact).
+F1	f01_zeroed_let.mind	ok	V:83	V:83	R:?
+F2	f02_narrow_elements.mind	ok	V:68	V:68	R:?
+F2m	f02m_module_alias	ok	V:45	V:45	R:?
+F3	f03_new_push_growth.mind	ok	V:64	V:64	R:?
+F4	f04_zeroed_then_push.mind	ok	V:73	V:73	R:?
+F5	f05_zeroed_zero_distinct.mind	ok	V:46	V:46	R:?
+F6	f06_struct_field_callee_store.mind	ok	V:86	V:86	R:?
+F7	f07_untyped_let_mut_slice.mind	ok	V:67	V:67	R:?
+F8	f08_return_tail.mind	ok	V:38	V:38	R:?
+F9	f09_spellings_one_type.mind	ok	V:52	V:52	R:?
+F10	f10_ref_param_read.mind	ok	V:57	V:57	R:?
+F11	f11_clone.mind	ok	V:52	V:52	R:?
+F12	f12_literal.mind	ok	V:73	V:73	R:?
+F13	f13_type_alias.mind	ok	V:47	V:47	R:?
+F14	f14_dirty_heap.mind	ok	V:41	V:41	R:?
+F15	f15_alias_sees_growth.mind	ok	V:38	V:38	R:?
+F16	f16_float_alias_zero.mind	ok	V:10	V:10	R:?
+F17	f17_vec_f64.mind	ok	V:12	V:12	R:?
+B1	b01_read_at_len.mind	ok	T:bounds	T:bounds	R:?
+B2	b02_read_negative.mind	ok	T:bounds	T:bounds	R:?
+B3	b03_store_at_len.mind	ok	T:bounds	T:bounds	R:?
+B4	b04_read_past_len_below_cap.mind	ok	T:bounds	T:bounds	R:?
+B4b	b04b_read_last_cap_cell.mind	ok	T:bounds	T:bounds	R:?
+B5	b05_mut_slice_param.mind	ok	T:bounds	T:bounds	R:?
+B5b	b05b_slice_param_store.mind	ok	T:bounds	T:bounds	R:?
+B5c	b05c_ro_slice_param.mind	ok	T:bounds	T:bounds	R:?
+O1	o01_array_read_past.mind	ok	T:bounds	T:bounds	R:?
+O2	o02_array_read_negative.mind	ok	T:bounds	T:bounds	R:?
+O3	o03_array_store_past.mind	ok	T:bounds	T:bounds	R:?
+A1	a01_zeroed_negative.mind	ok	T:alloc	T:alloc	R:?
+A2	a02_zeroed_too_large.mind	ok	T:alloc	T:alloc	R:?
+N1	n01_raw_slot.mind	E:?:__mind_vec_zeroed	E	E	E
+N1s	n01s_raw_buffer_ok.mind	ok	V:35	V:35	R:?
+N2	n02_untyped_unfixed.mind	E:?:annotate the binding	E	E	E
+N3a	n03a_two_args.mind	E:?:one type argument	E	E	E
+N3b	n03b_no_args.mind	E:?:type argument	E	E	E
+N4a	n04a_push_through_ref.mind	E:?:&mut	E	E	E
+N4b	n04b_store_through_ref.mind	E:?:&mut	E	E	E
+N4s	n04s_mut_ref_ok.mind	ok	V:45	V:45	R:?
+N5a	n05a_len_unresolved.mind	E:?:Foo	E	E	E
+N5b	n05b_clone_scalar.mind	E:?:clone	E	E	E
+N6	n06_own_vec_new.mind	E:?:Vec::new	E	E	E
+N6s	n06s_own_vec_ok.mind	ok	V:34	V:34	R:?
+C0	c01_native_control.mind	ok	V:23	V:23	V:23

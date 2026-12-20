@@ -1,0 +1,5 @@
+// N2: `let x = vec_zeroed(4)` with no use that fixes the element type.
+fn score() -> i64 {
+    let x = vec_zeroed(4);
+    return x.len() as i64;
+}

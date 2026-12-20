@@ -1,0 +1,18 @@
+// F6: a struct field `Vec<i64>` from `vec_zeroed(n)`; a callee stores through `&mut b.xs`.
+struct B {
+    xs: Vec<i64>,
+    k: i64,
+}
+
+fn fill(xs: &mut [i64]) -> i64 {
+    xs[2] = 8;
+    xs[0] = xs[0] + 1;
+    return xs.len() as i64;
+}
+
+fn score() -> i64 {
+    let mut b: B = B { xs: vec_zeroed(3), k: 2 };
+    b.xs[1] = 4;
+    let n: i64 = fill(&mut b.xs);
+    return b.xs[1] * 10 + b.xs[2] * 5 + b.xs[0] + n + b.k;
+}

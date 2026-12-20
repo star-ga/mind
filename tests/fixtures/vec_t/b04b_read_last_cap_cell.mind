@@ -1,0 +1,6 @@
+// B4b: the same record, `v[5]` (the last cell of the capacity) traps.
+fn score() -> i64 {
+    let mut v: Vec<i64> = vec_zeroed(3);
+    v.push(2);
+    return v[5];
+}

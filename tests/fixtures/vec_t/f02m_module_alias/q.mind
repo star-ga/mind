@@ -1,0 +1,2 @@
+// F2m: the element alias lives in another module.
+type Q = i32

@@ -1,0 +1,12 @@
+// F15: an alias taken before a growth reads the element pushed after it.
+fn score() -> i64 {
+    let mut a: Vec<i64> = Vec::new();
+    a.push(1);
+    let b: Vec<i64> = a;
+    let mut i: i64 = 0;
+    while i < 6 {
+        a.push(i + 10);
+        i = i + 1;
+    }
+    return b[6] * 2 + (b.len() as i64) + b[0];
+}

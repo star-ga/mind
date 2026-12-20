@@ -1,0 +1,7 @@
+// F1: `Vec<i64>` from `vec_zeroed(n)` in a typed `let`: store, read, `.len()`.
+fn score() -> i64 {
+    let mut v: Vec<i64> = vec_zeroed(4);
+    v[1] = 7;
+    v[3] = v[1] + 2;
+    return v[1] * 10 + v[3] + (v.len() as i64) + v[0];
+}

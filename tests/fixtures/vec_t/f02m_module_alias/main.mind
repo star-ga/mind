@@ -1,0 +1,8 @@
+// F2m: `Vec<q.Q>` where `Q` is an i32 alias declared in module `q`.
+import q;
+
+fn score() -> i64 {
+    let mut v: Vec<q.Q> = vec_zeroed(3);
+    v[2] = 6;
+    return (v[2] as i64) * 7 + (v.len() as i64) + (v[0] as i64);
+}

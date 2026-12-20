@@ -1,0 +1,13 @@
+// F13: a type alias `type Buf = Vec<u8>` in a let and a parameter.
+type Buf = Vec<u8>
+
+fn total(b: Buf) -> i64 {
+    return (b[0] as i64) + (b[1] as i64) * 2 + (b.len() as i64);
+}
+
+fn score() -> i64 {
+    let mut b: Buf = vec_zeroed(2);
+    b[0] = 5;
+    b[1] = 20;
+    return total(b);
+}

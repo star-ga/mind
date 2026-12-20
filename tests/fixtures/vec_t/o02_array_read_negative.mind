@@ -1,0 +1,5 @@
+// O2 (row 122 probe): `array<i64>` `[1, 2, 3]`, read `a[0 - 1]`.
+fn score() -> i64 {
+    let a: array<i64> = [1, 2, 3];
+    return a[0 - 1];
+}

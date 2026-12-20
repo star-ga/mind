@@ -1,0 +1,13 @@
+// F3: `Vec::new()` and five pushes; the capacity sequence is 0, 4, 4, 4, 4, 8.
+fn score() -> i64 {
+    let mut v: Vec<i64> = Vec::new();
+    let mut caps: i64 = vec_cap(v);
+    let mut i: i64 = 0;
+    while i < 5 {
+        v.push(i * 3 + 1);
+        caps = caps + vec_cap(v);
+        i = i + 1;
+    }
+    let cells: i64 = v[0] + v[1] + v[2] + v[3] + v[4];
+    return caps + cells + (v.len() as i64);
+}

@@ -1,0 +1,6 @@
+// N5b: `.clone()` on a receiver that is no dynamic array is a check error.
+fn score() -> i64 {
+    let x: i64 = 4;
+    let y: i64 = x.clone();
+    return y + 1;
+}

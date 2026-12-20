@@ -1,0 +1,8 @@
+// N5a: `.len()` on a receiver of an unknown generic type is a check error.
+fn n(v: Foo<i64>) -> i64 {
+    return v.len() as i64;
+}
+
+fn score() -> i64 {
+    return n(7);
+}

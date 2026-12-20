@@ -1,0 +1,6 @@
+// N1 sibling: `__mind_vec_zeroed(n)` gives the raw buffer address.
+fn score() -> i64 {
+    let p: i64 = __mind_vec_zeroed(4);
+    __mind_store_i64(p + 8, 5);
+    return __mind_load_i64(p + 8) + __mind_load_i64(p) + 30;
+}
