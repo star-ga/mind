@@ -2,7 +2,7 @@
 # Rows change only through the re-pin: printf write | seed_ledger (refused
 # unless the seed sources compose to the frozen seed). rows_sha256 makes a
 # hand edit red. Columns: role, sha256 (- = absent), path.
-# rows_sha256	073ae1c9873d76d8a0d8ff7c96744875c60ee5895f753982c7255309e854a4f4
+# rows_sha256	eaa6b25f955b96a2a44118c60d64b2e754e253c1f177a985d04f2a1ae68c412d
 seed	15bacf0d2f51064c90424261276ac417cea4b1886e8f25ec4e5bef576cac892d	std/arena.mind
 seed	89aeea3b3b6d7c96f56b980643a680a49e5225627a9f23d305ece3f5b4ffd262	std/async.mind
 seed	62009fe091e8aa2b7c3c1b06f7a3cffdbee54ad19861ac2ed137fce71d9c0f84	std/blas.mind
@@ -118,7 +118,7 @@ g2	-	tests/fixtures/g2_expected_outcomes.tsv#std/time.mind
 g2	b8dc16348501cee04dc5d4d5c8dca24232486caedfbdeaa3731457340f33d3ac	tests/fixtures/g2_expected_outcomes.tsv#std/toml.mind
 g2	5582224640c69e1c408edafb0b2ba6a723bba8ac947a6178e58fe3a131454f97	tests/fixtures/g2_expected_outcomes.tsv#std/tui.mind
 g2	428523fcafe21228e419e1daa3da20974e6d9476ed1405893fad28c300d6d537	tests/fixtures/g2_expected_outcomes.tsv#std/vec.mind
-g2	0987a7b0242e7732e78f5d8b02de9b71c0daace3f3f6b5319a75797b5edd63f4	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/main.mind
+g2	75fc61df872b775535acf283565540b822181eb8780a81662689422178e1cbe9	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/main.mind
 g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_emit_core.mind
 g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_part_dispatch.mind
 g2	-	tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_x86_vex.mind
