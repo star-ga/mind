@@ -111,6 +111,11 @@ fn broadcast_error_names_first_conflicting_axis() {
             vec![k(7), k(4)],
             msg("[B, 3]", "[7, 4]", -1, "3", "4"),
         ),
+        (
+            vec![k(5), k(4)],
+            vec![k(3), k(1), k(2)],
+            msg("[5, 4]", "[3, 1, 2]", -1, "4", "2"),
+        ),
         (vec![k(0)], vec![k(2)], msg("[0]", "[2]", -1, "0", "2")),
         (
             vec![k(2), k(0)],
