@@ -2452,6 +2452,8 @@ Proposed surface:
   on any mismatch. Re-deriving is the whole point; accepting a member hash on
   faith reduces this to a manifest.
 
+**Memory-constrained heterogeneous inference qualification (2026-12-21) — BACKLOG / NOT_RUN; review proposal only. Extend existing approved ownership, compiler-first and independent gates; no implementation, new seat, live run, model download, paid compute, deployment, release or claims authorized.** Conditional numbered request only when a generic compiler gap is reproduced: qualify fused integer/quantized dot products and row-class reuse against fixed arithmetic contract, scalar reference, carries, saturation/overflow, ties-even, FMA/reduction order, tail/alignment and shape/alias bounds. Check equivalence of admitted backend variants and graph replay's explicit dependencies/effects; target-specific tuning is not an unverified semantic change. No model-specific opcode or new optimization guarantee; runtime owns storage/placement.
+
 ### Firewall — do not cross it
 
 The governance layer's **E4** (non-causal separation) holds: structural admissibility must not enter the
