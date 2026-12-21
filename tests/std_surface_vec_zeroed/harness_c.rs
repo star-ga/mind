@@ -96,6 +96,8 @@ int main(int argc, char **argv) {
     else if (IS("vec_push_first")) { int64_t v = vec_new(); ARM(); U(vec_push(v, 5)); }
     else if (IS("vec_push_grow")) { int64_t v = vec_new(); for (int i = 0; i < 4; i++) vec_push(v, i); ARM(); U(vec_push(v, 5)); }
     else if (IS("vec_zeroed_n")) { ARM(); r = __mind_load_i64(__mind_vec_zeroed(4)); }
+    else if (IS("vec_zeroed_rec")) { ARM(); U(vec_zeroed(3)); }
+    else if (IS("vec_clone_rec")) { int64_t v = vec_zeroed(2); ARM(); U(vec_clone(v)); }
     else if (IS("map_new")) { ARM(); U(map_new()); }
     else if (IS("map_insert_first")) { int64_t mp = map_new(); ARM(); U(map_insert(mp, 1, 2)); }
     else if (IS("string_new")) { ARM(); U(string_new()); }

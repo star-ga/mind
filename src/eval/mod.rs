@@ -68,6 +68,7 @@ pub(crate) mod narrow_scan;
 /// The dynamic array alias authority; the checker reads it in every build.
 #[cfg_attr(not(feature = "std-surface"), allow(dead_code))]
 pub(crate) mod slice_abi;
+use slice_abi::is_vec_new_callee;
 #[cfg(feature = "std-surface")]
 pub mod string_equality;
 mod string_record;
@@ -1176,7 +1177,7 @@ pub(crate) fn eval_value_expr_mode(
             // Function lookup precedes enum construction because qualified
             // imported calls and enum constructors share the same AST shape.
             let user_fn = resolve_user_fn(callee, *span)?;
-            if user_fn.is_none() && is_enum_variant_ctor(callee) {
+            if user_fn.is_none() && is_enum_variant_ctor(callee) && !is_vec_new_callee(callee) {
                 let mut payload = Vec::with_capacity(args.len());
                 for arg in args {
                     payload.push(eval_value_expr_mode(arg, env, tensor_env, mode.clone())?);

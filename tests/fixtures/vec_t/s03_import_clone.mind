@@ -1,0 +1,10 @@
+import std.vec;
+// S3 (F11 with `import std.vec;`): `.clone()` is a new record and a new buffer (cap = source len).
+fn score() -> i64 {
+    let mut a: Vec<i64> = vec_zeroed(2);
+    a[0] = 3;
+    let mut c: Vec<i64> = a.clone();
+    a[0] = 9;
+    c.push(4);
+    return c[0] * 10 + a[0] + (a.len() as i64) * 3 + (c.len() as i64) + vec_cap(c);
+}

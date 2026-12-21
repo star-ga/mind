@@ -1,0 +1,94 @@
+// M1: the mirror row. `ref_new`, `ref_zeroed` and `ref_clone` are the reference
+// MIND text of the dynamic array record that the runtime support mirrors
+// (`vec_new`, `vec_zeroed`, `vec_clone`): a 24-byte record [addr | len | cap]
+// at offsets 0, 8 and 16. Row STD-VEC-TEXT: these bodies move into std/vec.mind
+// at the std seed re-pin. `n < 0` is the allocation trap (row A1); the
+// reference has no trap call for it. Each field that differs adds 1 to 61.
+
+fn ref_new() -> i64 {
+    let rec: i64 = __mind_alloc(24);
+    __mind_store_i64(rec, 0);
+    __mind_store_i64(rec + 8, 0);
+    __mind_store_i64(rec + 16, 0);
+    return rec;
+}
+
+fn ref_zeroed(n: i64) -> i64 {
+    if n == 0 {
+        return ref_new();
+    }
+    let addr: i64 = __mind_vec_zeroed(n);
+    let rec: i64 = __mind_alloc(24);
+    __mind_store_i64(rec, addr);
+    __mind_store_i64(rec + 8, n);
+    __mind_store_i64(rec + 16, n);
+    return rec;
+}
+
+fn ref_clone(v: i64) -> i64 {
+    let len: i64 = __mind_load_i64(v + 8);
+    if len == 0 {
+        return ref_new();
+    }
+    let src: i64 = __mind_load_i64(v);
+    let addr: i64 = __mind_vec_zeroed(len);
+    let mut i: i64 = 0;
+    while i < len {
+        __mind_store_i64(addr + i * 8, __mind_load_i64(src + i * 8));
+        i = i + 1;
+    }
+    let rec: i64 = __mind_alloc(24);
+    __mind_store_i64(rec, addr);
+    __mind_store_i64(rec + 8, len);
+    __mind_store_i64(rec + 16, len);
+    return rec;
+}
+
+fn differ(a: i64, b: i64) -> i64 {
+    if a == b {
+        return 0;
+    }
+    return 1;
+}
+
+fn zeroed_mismatches(n: i64) -> i64 {
+    let v: Vec<i64> = vec_zeroed(n);
+    let r: i64 = ref_zeroed(n);
+    let ra: i64 = __mind_load_i64(r);
+    let mut m: i64 = differ(vec_len(v), __mind_load_i64(r + 8));
+    m = m + differ(vec_cap(v), __mind_load_i64(r + 16));
+    m = m + differ(differ(vec_addr(v), 0), differ(ra, 0));
+    m = m + differ(differ(ra, 0), differ(n, 0));
+    let mut i: i64 = 0;
+    while i < n {
+        m = m + differ(v[i], 0) + differ(__mind_load_i64(ra + i * 8), 0);
+        i = i + 1;
+    }
+    return m;
+}
+
+fn clone_mismatches() -> i64 {
+    let mut a: Vec<i64> = vec_zeroed(3);
+    a[0] = 5;
+    a[2] = 7;
+    let c: Vec<i64> = a.clone();
+    let r: i64 = ref_zeroed(3);
+    __mind_store_i64(__mind_load_i64(r), 5);
+    __mind_store_i64(__mind_load_i64(r) + 16, 7);
+    let rc: i64 = ref_clone(r);
+    let rca: i64 = __mind_load_i64(rc);
+    let mut m: i64 = differ(vec_len(c), __mind_load_i64(rc + 8));
+    m = m + differ(vec_cap(c), __mind_load_i64(rc + 16));
+    m = m + differ(differ(vec_addr(c), vec_addr(a)), differ(rca, __mind_load_i64(r)));
+    let mut i: i64 = 0;
+    while i < 3 {
+        m = m + differ(c[i], __mind_load_i64(rca + i * 8));
+        i = i + 1;
+    }
+    return m;
+}
+
+fn score() -> i64 {
+    let z: i64 = zeroed_mismatches(0) + zeroed_mismatches(1) + zeroed_mismatches(4);
+    return 61 + z + zeroed_mismatches(5) + clone_mismatches();
+}

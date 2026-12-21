@@ -770,9 +770,11 @@ MIND_EXPORT int64_t __mind_vec_zeroed(int64_t n) {
 // (`Vec<T>` / `array<T>`). n == 0 is vec_new() (no buffer); n < 0 and
 // n > INT64_MAX / 8 are the allocation trap (exit 70). The buffer comes first,
 // then the record. The raw buffer address alone is __mind_vec_zeroed.
-// deferred: std/vec.mind keeps the raw-address text, because its bytes are part
-// of the pinned native std seed blob (SEED_BLOB_SHA256) — upgrade path: the MIND
-// definition lands with the next std seed re-pin, and this body mirrors it.
+// deferred (row STD-VEC-TEXT): std/vec.mind keeps the raw-address text, because
+// its bytes are part of the pinned native std seed blob (SEED_BLOB_SHA256) —
+// upgrade path: the MIND definition lands with the next std seed re-pin, and this
+// body mirrors it. Until then tests/fixtures/vec_t/m01_std_reference.mind holds
+// the reference MIND text (row M1 of the vec_t table compares the two).
 MIND_EXPORT_WEAK int64_t vec_zeroed(int64_t n) {
     if (n == 0) return vec_new();
     if (n < 0) __mind_alloc_trap();

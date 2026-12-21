@@ -8,8 +8,9 @@ use std::collections::BTreeMap;
 
 use crate::ast::{Node, Span, TypeAnn};
 use crate::diagnostics::Diagnostic;
+use crate::type_checker::nerve_walk::walk;
 
-use super::{COLLECTION_OWNER_ASSIGN_CODE, Env, provenance, report};
+use super::{COLLECTION_OWNER_ASSIGN_CODE, Env, HandleKind, provenance, report};
 
 pub(crate) type StructFieldTypes = BTreeMap<(String, String), TypeAnn>;
 
@@ -142,17 +143,11 @@ pub(super) fn check(
 
 // ── Dynamic array forms (`Vec<T>` = `array<T>`, `vec_zeroed`) ─────────────
 
-/// A type form: `Vec` / `array` take one type argument, and a generic type
-/// names a type this compiler knows.
+/// A type form: `Vec` / `array` take one type argument.
 pub(crate) const DYN_ARRAY_TYPE_CODE: &str = "E2046";
 /// `vec_zeroed(n)` / `Vec::new()` give a dynamic array: never an integer slot,
 /// and an unannotated binding needs a use that fixes its element type.
 pub(crate) const DYN_ARRAY_VALUE_CODE: &str = "E2047";
-/// `.len()`, `.length()` or `.clone()` on a scalar receiver, which the build
-/// would lower to a constant.
-pub(crate) const DYN_ARRAY_METHOD_CODE: &str = "E2048";
-
-const KNOWN_GENERICS: &[&str] = &["array", "Vec", "map", "set", "Option", "Result", "Tensor"];
 
 /// The module-wide dynamic array checks; `mindc check` and `mindc build` both run them.
 pub(crate) fn check_dyn_array_forms(
@@ -164,7 +159,7 @@ pub(crate) fn check_dyn_array_forms(
     let own_vec = crate::eval::slice_abi::owns_vec_type(items);
     let mut say = |msg: String, span, code| report(errs, src, file, msg, span, code);
     for item in items {
-        crate::type_checker::nerve_walk::walk(item, &mut |node| match node {
+        walk(item, &mut |node| match node {
             Node::FnDef(fd, span) => {
                 let mut tys: Vec<&TypeAnn> = fd.params.iter().map(|p| &p.ty).collect();
                 tys.extend(fd.ret_type.as_ref());
@@ -203,12 +198,6 @@ fn type_form(ty: &TypeAnn, span: Span, say: &mut impl FnMut(String, Span, &'stat
             if crate::eval::slice_abi::is_dyn_array_name(base) && args.len() != 1 {
                 let msg = format!("`{name}` takes one type argument, got {}", args.len());
                 say(msg, span, DYN_ARRAY_TYPE_CODE);
-            } else if !KNOWN_GENERICS.contains(&base) {
-                let msg = format!(
-                    "unknown generic type `{name}<..>`; the known generic types are {}",
-                    KNOWN_GENERICS.join(", ")
-                );
-                say(msg, span, DYN_ARRAY_TYPE_CODE);
             }
             args.iter().for_each(|a| type_form(a, span, say));
         }
@@ -220,32 +209,22 @@ fn type_form(ty: &TypeAnn, span: Span, say: &mut impl FnMut(String, Span, &'stat
     }
 }
 
-/// T-3 and T-2 for `vec_zeroed` / `Vec::new()` bindings, and the methods a
-/// scalar receiver has not, in one fn body.
+/// T-3 and T-2 for `vec_zeroed` / `Vec::new()` bindings in one fn body.
 fn fn_values(fd: &crate::ast::FnDefData, say: &mut impl FnMut(String, Span, &'static str)) {
     let makes = |v: &Node| matches!(v, Node::Call { callee, .. } if crate::eval::slice_abi::makes_dyn_array(callee, None));
-    let mut scalars: std::collections::BTreeSet<&str> = fd
-        .params
-        .iter()
-        .filter(|p| super::scalar_class_of_ann(&p.ty).is_some())
-        .map(|p| p.name.as_str())
-        .collect();
     for stmt in &fd.body {
-        crate::type_checker::nerve_walk::walk(stmt, &mut |node| match node {
+        walk(stmt, &mut |node| match node {
             Node::Let {
                 name,
                 ann: Some(ty),
                 value,
                 ..
-            } if super::scalar_class_of_ann(ty).is_some() => {
-                if makes(value.as_ref()) {
-                    let msg = format!(
-                        "`{name}` is declared `{}` but `vec_zeroed(n)` gives a dynamic array; `__mind_vec_zeroed(n)` gives the raw buffer address",
-                        display_type(ty)
-                    );
-                    say(msg, value.span(), DYN_ARRAY_VALUE_CODE);
-                }
-                scalars.insert(name.as_str());
+            } if super::scalar_class_of_ann(ty).is_some() && makes(value.as_ref()) => {
+                let msg = format!(
+                    "`{name}` is declared `{}` but `vec_zeroed(n)` gives a dynamic array; `__mind_vec_zeroed(n)` gives the raw buffer address",
+                    display_type(ty)
+                );
+                say(msg, value.span(), DYN_ARRAY_VALUE_CODE);
             }
             Node::Let {
                 name,
@@ -258,37 +237,55 @@ fn fn_values(fd: &crate::ast::FnDefData, say: &mut impl FnMut(String, Span, &'st
                 );
                 say(msg, value.span(), DYN_ARRAY_VALUE_CODE);
             }
-            Node::MethodCall {
-                receiver,
-                method,
-                args,
-                span,
-            } if args.is_empty() && matches!(method.as_str(), "len" | "length" | "clone") => {
-                if let Node::Lit(crate::ast::Literal::Ident(v), _) = receiver.as_ref() {
-                    if scalars.contains(v.as_str()) {
-                        say(
-                            format!("no method `.{method}()` on the scalar `{v}`"),
-                            *span,
-                            DYN_ARRAY_METHOD_CODE,
-                        );
-                    }
-                }
-            }
             _ => {}
         });
     }
 }
 
-/// A use of `name` that fixes its element type: a call argument (`x`, `&x`,
-/// `&mut x`), a `return x`, or the value of an annotated `let`.
-fn fixed_by_a_use(name: &str, body: &[Node]) -> bool {
-    let is_name = |n: &Node| match n {
-        Node::Ref { inner, .. } => {
-            matches!(inner.as_ref(), Node::Lit(crate::ast::Literal::Ident(v), _) if v == name)
+/// T-2 at a slice boundary: an unannotated `vec_zeroed(n)` / `Vec::new()` binding owns a
+/// dynamic array of the element that its first call use in `body` passes it as.
+pub(super) fn untyped(name: &str, value: &Node, body: &[Node], env: &Env) -> Option<HandleKind> {
+    if !matches!(value, Node::Call { callee, .. } if crate::eval::slice_abi::makes_dyn_array(callee, None))
+    {
+        return provenance::expr_kind(value, env);
+    }
+    let mut element = None;
+    let mut fix = |node: &Node| match node {
+        Node::Call { callee, args, span } if element.is_none() => {
+            let params = super::call_signature(callee, *span).map(|(params, _)| params);
+            let at = args.iter().position(|arg| names(arg, name));
+            element = at.and_then(|i| params?.get(i).and_then(element_of));
         }
+        _ => {}
+    };
+    body.iter().for_each(|stmt| walk(stmt, &mut fix));
+    element.map(HandleKind::Array)
+}
+
+/// The element of a slice or dynamic array parameter type.
+fn element_of(ty: &TypeAnn) -> Option<TypeAnn> {
+    match ty {
+        TypeAnn::Slice { element, .. } => Some((**element).clone()),
+        TypeAnn::Ref { target, .. } => crate::eval::slice_abi::dyn_array_element(target).cloned(),
+        _ => crate::eval::slice_abi::dyn_array_element(ty).cloned(),
+    }
+}
+
+/// `name`, `&name` or `&mut name`.
+fn names(node: &Node, name: &str) -> bool {
+    match node {
+        Node::Ref { inner, .. } => names(inner, name),
         Node::Lit(crate::ast::Literal::Ident(v), _) => v == name,
         _ => false,
-    };
+    }
+}
+
+/// A use of `name` that fixes its element type: a call argument (`x`, `&x`,
+/// `&mut x`), a `return x`, or the value of an annotated `let`.
+// shortcut: any call argument counts (no scope, no callee parameter type), so it can only
+// accept more, never refuse more; upgrade VEC-CHECK-MIND (exact T-2 in the self-hosted checker).
+fn fixed_by_a_use(name: &str, body: &[Node]) -> bool {
+    let is_name = |n: &Node| names(n, name);
     body.iter().any(|stmt| {
         crate::type_checker::nerve_walk::any(stmt, &|n| match n {
             Node::Call { args, .. } => args.iter().any(is_name),

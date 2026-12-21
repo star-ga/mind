@@ -1,4 +1,5 @@
-// N5a: `.len()` on a receiver of an unknown generic type is a check error.
+// N5a: `.len()` on a receiver of an unknown generic type passes `mindc check`
+// (row 226 is open) and the build stops at the lowering barrier (row 225).
 fn n(v: Foo<i64>) -> i64 {
     return v.len() as i64;
 }

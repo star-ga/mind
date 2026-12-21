@@ -161,9 +161,10 @@ fn a_reached_seed_body_outside_the_lane_refuses_in_its_own_module() {
         "cli_args_get",
         &["(lane.type.named) in std/cli.mind fn `args_get` at line 63, column 5 of std/cli.mind"],
     );
+    // The record form reaches `vec_len` of the seed (its `Vec` parameter) first.
     refuses(
         "vec_zeroed",
-        &["(lane.call.unknown) in std/vec.mind fn `vec_zeroed` at line 105"],
+        &["(lane.type.named) in std/vec.mind fn `vec_len` at line 28"],
     );
     // The raw buffer primitive the record form fills from is outside the lane too.
     refuses("vec_zeroed_raw", &["(lane.call.unknown) in fn `main`"]);

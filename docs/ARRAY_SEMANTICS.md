@@ -140,8 +140,9 @@ The checker rejects an explicit `[T; N]` binding whose array literal has a diffe
 ### Q4 — `array<T>` semantically
 - CURRENT_RUST_MLIR / CURRENT_SELFHOST / CURRENT_EVALUATOR = a dynamic growable sequence, physically `std.vec`.
 - CANONICAL_DECISION = dynamic growable sequence of `T`, `T` explicit in canonical IR.
+- ALIAS = `Vec<T>` (one type argument) and `array<T>` are two spellings of one type: the same `[addr | len | cap]` record, the same methods and the same ABI. The bare `Vec` stays the `std.vec` record with i64 cells. `vec_zeroed(n)` gives this record (length n, capacity n, zero cells); `__mind_vec_zeroed(n)` gives the raw buffer address.
 - GAP = `T` is not in canonical IR (§2.3).
-- EVIDENCE = `ARRAY_VEC_SENTINEL`, `lower.rs:1460,1490`.
+- EVIDENCE = `ARRAY_VEC_SENTINEL`, `lower.rs:1460,1490`; `tests/fixtures/vec_t/table.tsv`.
 
 ### Q5 — Where dynamic `T` is stored
 - CURRENT_RUST_MLIR = **nowhere canonical**; `vec_*` are all-i64.
@@ -181,6 +182,7 @@ The checker rejects an explicit `[T; N]` binding whose array literal has a diffe
 - CANONICAL_DECISION = descriptor handle carrying `len`; element dtype from the canonical type.
 - GAP = dtype absent; native `len` not call-stable.
 - GROWTH = `vec_push` grows the record in place and returns the same handle, so an alias taken before a push reads the grown array (`tests/array_alias_push_run.rs`); the old buffer is freed after the copy (`tests/runtime_growth_buffer_run.rs`). An address from `vec_addr`, or from any other function that gives the address of a buffer, is valid only until the next operation that can grow or free that buffer. No compiler check marks a kept raw address yet: this rule is the only guard. Ownership of a record: a record with a capacity above 0 owns a buffer of the runtime allocator (`__mind_alloc`), and its next growth frees that buffer. A record with a capacity of 0 owns no buffer: a growth copies no element from it, frees nothing and takes a new buffer of 4 slots; the length does not change (`vec_new` makes such a record, with a length of 0). A record that a program builds by hand over other memory (an interior address, a static or a generation-checked buffer) is raw memory code outside this contract. When a `region` block tracks the old buffer (a record built over a region allocation), a growth gives the new buffer to the region: the region frees the new buffer at the exit, and the old buffer is freed at the growth. The `vec_push` of `std/vec.mind` returns a new record that shares the buffer.
+- STD_TEXT = the text of `std/vec.mind` still shows the earlier raw-address body of `vec_zeroed` and the non-mutating `vec_push`. The build links the runtime forms. The std text follows at the next std seed update. `--emit-shared` of `std/vec.mind` itself gives the text forms. `.clone()` is a method of the dynamic array; `std.vec` has no free function `vec_clone` in this release.
 - STRINGS_AND_MAPS = `string_push_byte`, `string_push_str`, `string_push_i64` and `map_insert` return a new header for each call, and the old header stays a valid value. A growth takes a new buffer and copies; it never frees or reallocs the old buffer, so the old buffer and the old header stay allocated; only a buffer that a `region` block tracks is freed, at the region exit (known limit until the container model of the next release). Two pushes from one handle with spare capacity write the same slot.
 - EVIDENCE = §Q6; `e0a1dcc1`.
 
@@ -196,6 +198,7 @@ The checker rejects an explicit `[T; N]` binding whose array literal has a diffe
 - CURRENT_RUST_MLIR = **TRAP** `_exit(77)` — aligned with the native backend by `80cb1f73` ("array OOB is a deterministic bounds trap, not a clamp"), which removed the `arith.maxsi`/`minsi` clamp to `[0, len-1]`. Probe: `a[-1]`→77; `a[5]`→77; in-bounds unchanged. (Until 2026-09-01 this line still described the removed clamp, and `tests/array_load_bounds_and_dtype.rs` still asserted it — the test was quarantined and had never run.)
 - CURRENT_SELFHOST = **TRAP** `_exit(77)`. Probe: `a[-1]`→77; `a[5]`→77; `a[2]` in-bounds→30 (`e0a1dcc1`).
 - CURRENT_EVALUATOR = **HARD ERROR**: "unsupported: array index -1 out of bounds (len 3)".
+- DYNAMIC_INDEX = `a[i]` and `a[i] = v` on a dynamic array (`array<T>`, `Vec<T>`) or a slice parameter check `0 <= i < len` (`len`, never the capacity) before any address is formed; on the MLIR path an index outside it is the bounds trap, exit 77 (`tests/fixtures/vec_t/table.tsv`, rows B1-B5 and O1-O3).
 - CANONICAL_DECISION = **`ARRAY_OOB_CONTRACT=DETERMINISTIC_BOUNDS_TRAP`**. Remove the MLIR clamp; every runtime OOB is a deterministic trap. Compile-provable OOB may fail at compile time. `_exit(77)` is the current native *ABI* for the observable trap in differential tests — NOT the eternal language semantics (a future version may surface a typed panic/Result).
 - GAP = the evaluator still HARD ERRORs where both compiled backends trap; MLIR and native now agree (trap), so the three-way fork is down to a two-way one between the interpreter and the compiled substrates.
 - EVIDENCE = probes `oob_neg`/`oob_high`/`oob_inbounds`; clamp `lowering.rs:4534-4556`; native `e0a1dcc1`; evaluator error text.

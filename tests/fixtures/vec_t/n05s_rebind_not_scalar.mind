@@ -1,0 +1,8 @@
+// N5s: `x` is bound twice in one fn, once scalar and once a dynamic array;
+// `.len()` reads the array binding.
+fn score() -> i64 {
+    let x: i64 = 4;
+    let y: i64 = x + 1;
+    let x: Vec<i64> = vec_zeroed(3);
+    return y * 10 + (x.len() as i64);
+}

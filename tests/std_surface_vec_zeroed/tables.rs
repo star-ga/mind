@@ -53,6 +53,7 @@ pub(super) const REDUNDANT: &[(&str, &str, &str)] = &[("split_len", "mind_intrin
 #[rustfmt::skip]
 pub(super) const INJECT: &[(&str, usize)] = &[
     ("vec_new", 1), ("vec_push_first", 1), ("vec_push_grow", 1), ("vec_zeroed_n", 1),
+    ("vec_zeroed_rec", 2), ("vec_clone_rec", 2),
     ("map_new", 1), ("map_insert_first", 3), ("string_new", 1), ("string_push_byte_first", 2),
     ("string_push_str_grow", 2), ("string_slice", 1), ("string_slice_from", 1),
     ("string_trim", 2), ("string_from_utf8_bytes", 2), ("read_to_string", 1),

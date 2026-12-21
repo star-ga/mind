@@ -1,0 +1,13 @@
+import std.vec;
+// S2 (F7 with `import std.vec;`): an unannotated `let mut x = vec_zeroed(n)`; `&mut x` fixes the element type.
+fn put(xs: &mut [i32], i: i64, v: i32) -> i64 {
+    xs[i] = v;
+    return 0;
+}
+
+fn score() -> i64 {
+    let mut x = vec_zeroed(4);
+    let z: i64 = put(&mut x, 2, 6);
+    let w: i64 = put(&mut x, 0, 3);
+    return (x[2] as i64) * 10 + (x[0] as i64) + (x.len() as i64) + z + w;
+}

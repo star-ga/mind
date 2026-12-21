@@ -1,0 +1,12 @@
+// F7n: the F7 form with a NEGATIVE `i32` stored through `&mut [i32]` and read
+// in the caller (the untyped binding carries no element type in the lowering).
+fn put(xs: &mut [i32], i: i64, v: i32) -> i64 {
+    xs[i] = 0 - v;
+    return 0;
+}
+
+fn score() -> i64 {
+    let mut x = vec_zeroed(3);
+    let z: i64 = put(&mut x, 1, 6);
+    return (x[1] as i64) * 5 + 90 + (x.len() as i64) + z;
+}

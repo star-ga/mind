@@ -1661,16 +1661,20 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     // block captured no signature stays all-i64 and then hits a loud mlir-opt
     // reject on a real f64 arg or return. A genuinely undefined callee is
     // already a hard type-checker error before lowering.
+    // A runtime support name (`vec_zeroed`) keeps no std text signature; a local fn shadows it.
     #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
     for (name, param_types, ret_type) in crate::type_checker::cm_all_imported_fn_signatures(module)
+        .into_iter()
+        .filter(|(name, ..)| !super::extern_c_intrinsics::is_runtime_string_fn(name))
     {
         ir.fn_signatures
             .entry(name)
             .or_insert((param_types, ret_type));
     }
     #[cfg(all(feature = "std-surface", not(feature = "cross-module-imports")))]
-    for (name, param_types, ret_type) in
-        crate::type_checker::bundled_std_fn_signatures(module).cloned()
+    for (name, param_types, ret_type) in crate::type_checker::bundled_std_fn_signatures(module)
+        .filter(|(name, ..)| !super::extern_c_intrinsics::is_runtime_string_fn(name))
+        .cloned()
     {
         ir.fn_signatures
             .entry(name)

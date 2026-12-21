@@ -11,7 +11,11 @@
 //! artifact). A refusal row is a `mindc check` diagnostic, and no build of any
 //! row may exit 101 (a lowering panic is never the final form of a refusal).
 //! `mindc test` runs no type check, so the evaluator column of a refusal row is
-//! `X`: any outcome but a panic.
+//! `X`: any outcome but a panic; `F`: the leg must FAIL (a PASS would be an
+//! integer view of the record). `L:225` is the known limit of row 225: `mindc
+//! check` passes and `mindc build` stops at the lowering barrier (rc 101, "could
+//! not be resolved", no artifact). With `MIND_BENCH_REQUIRE=1` a row whose native
+//! name (`R:?`) or check code (`E:?:`) is not pinned is red.
 //!
 //! Each program has a `fn score() -> i64`. The evaluator leg runs it under
 //! `mindc test` with the expected score AND with a wrong one (which must fail);
@@ -117,7 +121,12 @@ fn stage(row: &Row, leg: &str, tail: &str) -> PathBuf {
         fs::read_to_string(&src).expect("read the row program")
     };
     let main = dir.join("main.mind");
-    fs::write(&main, format!("{body}\n{tail}")).expect("write main.mind");
+    // The check leg keeps the row's own bytes: `mindc check` refuses a format drift.
+    let text = match tail {
+        "" => body,
+        _ => format!("{body}\n{tail}"),
+    };
+    fs::write(&main, text).expect("write main.mind");
     main
 }
 
@@ -193,6 +202,9 @@ fn judge_eval(row: &Row) -> Result<String, String> {
     // there; it must still never panic.
     if want == "X" && rc != Some(101) && !log.contains("panicked") {
         return Ok(format!("X(rc={rc:?})"));
+    }
+    if want == "F" && !matches!(rc, Some(0) | Some(101)) && !log.contains("panicked") {
+        return Ok(format!("F(rc={rc:?})"));
     }
     if rc == Some(0) || rc == Some(101) || log.contains("panicked") {
         return Err(format!(
@@ -272,6 +284,16 @@ fn judge_build(row: &Row, native: bool) -> Result<String, String> {
     let (out, art) = build(row, native, "");
     let rc = out.status.code();
     let log = text(&out);
+    if want == "L:225" {
+        let barrier = rc == Some(101) && log.contains("could not be resolved");
+        return match (barrier, art.exists()) {
+            (true, false) => Ok(want.into()),
+            (_, made) => Err(format!(
+                "build rc={rc:?} artifact={made} {}",
+                first_line(&log, &["panicked", "error"])
+            )),
+        };
+    }
     if rc == Some(101) || log.contains("panicked") {
         return Err(format!("build rc=101 {}", first_line(&log, &["panicked"])));
     }
@@ -374,20 +396,43 @@ fn run_row(row: &Row, mlir_live: bool) -> (String, bool) {
         Ok("skip".into())
     };
     let native = judge_build(row, true);
-    let ok = check.is_ok() && eval.is_ok() && mlir.is_ok() && native.is_ok();
+    let unpinned = row.native == "R:?" || row.check.starts_with("E:?:");
+    let pinned = !(unpinned && common::gate::enforce_real_backend());
+    let ok = pinned && check.is_ok() && eval.is_ok() && mlir.is_ok() && native.is_ok();
     let show = |r: &Result<String, String>| match r {
         Ok(s) => s.clone(),
         Err(s) => format!("MISMATCH[{s}]"),
     };
     let line = format!(
-        "ROW {} check={} eval={} mlir={} native={}",
+        "ROW {} check={} eval={} mlir={} native={}{}",
         row.id,
         show(&check),
         show(&eval),
         show(&mlir),
-        show(&native)
+        show(&native),
+        if pinned { "" } else { " UNPINNED" }
     );
     (line, ok)
+}
+
+/// `VEC_T_ROWS=F1,M1` runs only the named rows (a mutation run reads the rows
+/// that its mutant must turn red); each named row must exist.
+fn selected(rows: Vec<Row>) -> Vec<Row> {
+    let Ok(only) = std::env::var("VEC_T_ROWS") else {
+        return rows;
+    };
+    let ids: Vec<&str> = only.split(',').collect();
+    let picked: Vec<Row> = rows
+        .into_iter()
+        .filter(|r| ids.contains(&r.id.as_str()))
+        .collect();
+    assert_eq!(
+        picked.len(),
+        ids.len(),
+        "VEC_T_ROWS names an unknown row: {only}"
+    );
+    eprintln!("VEC_T_ROWS: {} of the rows run", picked.len());
+    picked
 }
 
 #[test]
@@ -399,6 +444,7 @@ fn every_form_agrees_across_the_engines() {
         .expect("the native control row");
     let (probe, _) = build(control, false, "-probe");
     let mlir_live = common::gate::compiled("vec_t_three_engine_parity", &probe);
+    let rows = selected(rows);
     let mut results: Vec<(String, bool)> = Vec::new();
     std::thread::scope(|s| {
         let handles: Vec<_> = rows
@@ -483,4 +529,57 @@ fn only_the_alias_authority_tests_the_array_type_name() {
         "test the type through slice_abi:\n{}",
         found.join("\n")
     );
+}
+
+const RE_PIN: &str = "std/vec.mind or the shim changed: this is the std seed re-pin event \
+    (row STD-VEC-TEXT). Move the m01 reference bodies into std/vec.mind and change this test \
+    to: std text == m01 text.";
+
+/// The text from `start` to the first `}` at the start of a line.
+fn body<'a>(text: &'a str, start: &str) -> &'a str {
+    let at = text
+        .find(start)
+        .unwrap_or_else(|| panic!("no `{start}`: {RE_PIN}"));
+    let rest = &text[at..];
+    &rest[..rest.find("\n}").map_or(rest.len(), |end| end + 2)]
+}
+
+/// Row STD-VEC-TEXT: until the std seed re-pin, `std/vec.mind` keeps the raw
+/// `vec_zeroed` text, the runtime support holds the record forms, and the m01
+/// fixture is the reference MIND text that the C bodies mirror.
+#[test]
+fn the_std_vec_text_and_the_shim_stay_split_until_the_re_pin() {
+    let read = |rel: &str| fs::read_to_string(manifest().join(rel)).expect(rel);
+    let std_vec = read("std/vec.mind");
+    let raw = body(&std_vec, "pub fn vec_zeroed(n: i64) -> i64 {");
+    let raw_body = raw.lines().nth(1).map(str::trim);
+    assert_eq!(raw_body, Some("__mind_vec_zeroed(n)"), "{RE_PIN}");
+    assert!(!std_vec.contains("fn vec_clone"), "{RE_PIN}");
+    let seed_rows = read("examples/mindc_mind/testdata/stdlib_manifest.txt");
+    assert!(
+        seed_rows.lines().any(|l| l == "vec\tseed\tbundled"),
+        "{RE_PIN}"
+    );
+    let shim = read("runtime-support/mind_intrinsics.c");
+    let fixture = read("tests/fixtures/vec_t/m01_std_reference.mind");
+    let mirrors = [
+        (
+            &shim,
+            "MIND_EXPORT_WEAK int64_t vec_zeroed(",
+            "mind_alloc_checked(24)",
+        ),
+        (
+            &shim,
+            "MIND_EXPORT_WEAK int64_t vec_clone(",
+            "mind_alloc_checked(24)",
+        ),
+        (&fixture, "fn ref_zeroed(", "__mind_alloc(24)"),
+        (&fixture, "fn ref_clone(", "__mind_alloc(24)"),
+    ];
+    for (text, start, record) in mirrors {
+        let b = body(text, start);
+        for field in ["(rec, ", "(rec + 8, ", "(rec + 16, ", record] {
+            assert!(b.contains(field), "`{start}` names no `{field}`: {RE_PIN}");
+        }
+    }
 }

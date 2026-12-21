@@ -1,0 +1,7 @@
+// K1: an untyped `let mut x = vec_zeroed(2)` whose only call use is `vec_len(x)`:
+// no use fixes `T`, so the cells are i64 (the bare `Vec`) on both engines.
+fn score() -> i64 {
+    let mut x = vec_zeroed(2);
+    x[0] = 0 - 5;
+    return x[0] * 3 + 60 + vec_len(x);
+}

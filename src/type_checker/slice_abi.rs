@@ -525,7 +525,7 @@ fn check_stmts(
                         }
                         None
                     }
-                    None => expr_kind(value, env),
+                    None => owner_assignment::untyped(name, value, stmts, env),
                 };
                 if let Some(kind) = kind.clone() {
                     env.handles.insert(name.clone(), kind);

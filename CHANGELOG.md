@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`vec_zeroed(n)` returns the dynamic array record (`Vec<T>` / `array<T>`, length n, capacity n, zero cells) in `mindc build` and `mindc test`. The raw buffer address is `__mind_vec_zeroed(n)`.**
+
+### Known limits
+
+- **The text of `std/vec.mind` still shows the earlier raw-address body of `vec_zeroed` and the non-mutating `vec_push`. The build links the runtime forms. The std text follows at the next std seed update. `--emit-shared` of `std/vec.mind` itself gives the text forms.**
+
 ## [0.10.6] - 2026-12-12
 
 ### Added

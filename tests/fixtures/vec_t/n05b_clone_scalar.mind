@@ -1,4 +1,6 @@
-// N5b: `.clone()` on a receiver that is no dynamic array is a check error.
+// N5b: `.clone()` on a scalar receiver passes `mindc check` (the E2048 check
+// went to row 225 with the line budget) and the build stops at the lowering
+// barrier (row 225).
 fn score() -> i64 {
     let x: i64 = 4;
     let y: i64 = x.clone();

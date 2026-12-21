@@ -33,13 +33,14 @@ const GATE_CODES: [&str; 5] = {
 const GATE_CODES: [&str; 0] = [];
 
 /// Does one of `diags` name an error that lowering cannot survive? An undefined identifier
-/// (`E2002`) or a function name used as a value. A construct the lowering-refusal gate owns is not
+/// (`E2002`), a dynamic array form (`E2046`, `E2047`) or a function name used as a value. A construct the lowering-refusal gate owns is not
 /// listed: `try_emit_mic` probes the gate and embeds no IR for that module.
 /// Unsupported-but-valid constructs (`E2024`, parse-only forms) are not listed: they still embed.
 pub(super) fn cannot_survive_lowering(diags: &[Diagnostic]) -> bool {
-    diags
-        .iter()
-        .any(|d| d.code == "E2002" || d.code == crate::type_checker::FN_AS_VALUE_CODE)
+    diags.iter().any(|d| {
+        matches!(d.code, "E2002" | "E2046" | "E2047")
+            || d.code == crate::type_checker::FN_AS_VALUE_CODE
+    })
 }
 
 /// Does one of `diags` name a construct the lowering-refusal gate owns?

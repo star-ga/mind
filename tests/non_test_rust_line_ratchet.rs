@@ -17,7 +17,7 @@ use std::process::Command;
 /// Measured non-test lines. Growth fails. A shrink stays green. Notes of each rise:
 /// tests/non_test_rust_line_notes.tsv. 2026-11-27: +146 (150,927 -> 151,073) for the verifier
 /// defect fixes (strict evidence MAP read, refusal lines, report fields; text in a data file).
-const NON_TEST_RUST_LINE_MAX: usize = 152_985;
+const NON_TEST_RUST_LINE_MAX: usize = 152_988;
 /// Measured test lines, the second column. 2026-12-19: -58 (35,297 -> 35,239), the buffer
 /// registry tests of zeroed_array.rs go with the registry. 2026-12-19: +13 (35,284 -> 35,297), literal adoption
 /// test of zeroed_array.rs. 2026-12-19: +53 (35,231 -> 35,284), unit tests of

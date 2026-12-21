@@ -464,8 +464,9 @@ fn zeroed_buffer_taken_by_a_reassignment() {
 }
 
 /// A zeroed array is bounds-checked: an index past its length fails the test
-/// instead of reading a neighbouring cell, and a slot declared `i64` keeps the
-/// plain integer the arena routines address.
+/// instead of reading a neighbouring cell. A slot declared `i64` keeps the plain
+/// integer that `__mind_vec_zeroed(n)` gives; `vec_zeroed(n)` gives the array
+/// record, never an arena address (row N1 of `tests/fixtures/vec_t/table.tsv`).
 #[test]
 fn zeroed_buffer_bounds_and_integer_slot() {
     let past = "fn score() -> i64 {\n    let a: array<i32> = vec_zeroed(2);\n    \
@@ -476,10 +477,16 @@ fn zeroed_buffer_bounds_and_integer_slot() {
         out.contains("out of bounds"),
         "expected the bounds error:\n{out}"
     );
-    let raw = "fn score() -> i64 {\n    let z: i64 = vec_zeroed(2);\n    \
+    let raw = "fn score() -> i64 {\n    let z: i64 = __mind_vec_zeroed(2);\n    \
                __mind_store_i64(z + 8, 5);\n    return __mind_load_i64(z + 8) + __mind_load_i64(z);\n}\n";
     let (code, out) = mindc_test("zeroed_integer_slot", raw, 5);
-    assert_eq!(code, 0, "an i64 slot keeps the arena address:\n{out}");
+    assert_eq!(code, 0, "an i64 slot keeps the raw buffer address:\n{out}");
+    let record = raw.replace("__mind_vec_zeroed(2)", "vec_zeroed(2)");
+    let (code, out) = mindc_test("zeroed_record_in_integer_slot", &record, 5);
+    assert_ne!(
+        code, 0,
+        "vec_zeroed gives the array record, never an address:\n{out}"
+    );
 }
 
 /// A test fn that returns `Err(..)` fails with its payload; one that returns

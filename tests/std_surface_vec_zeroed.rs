@@ -17,6 +17,9 @@
 //!     exit 70, and on Linux an allocator that returns NULL at each caller
 //!     site traps with exit 70. Each check has a mutant that turns a leg red.
 //!
+//! This file tests the std TEXT of `vec_zeroed` (the raw address); the record
+//! form that `mindc build` and `mindc test` give is `tests/fixtures/vec_t/table.tsv`.
+//!
 //! Gate: `cargo test --features "std-surface cross-module-imports mlir-build"
 //!                   --test std_surface_vec_zeroed`
 //! The C probes alone: `cargo test --no-default-features --test std_surface_vec_zeroed`

@@ -1,5 +1,7 @@
-// O1 (row 122 probe): `array<i64>` `[1, 2, 3]`, read `a[5]`.
+// O1 (row 122 probe): `array<i64>` `[1, 2, 3]`, read `a[5]` (a runtime index;
+// a constant index past a literal length is the check error E2621).
 fn score() -> i64 {
     let a: array<i64> = [1, 2, 3];
-    return a[5];
+    let i: i64 = 5;
+    return a[i];
 }
