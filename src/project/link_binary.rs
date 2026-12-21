@@ -120,7 +120,7 @@ fi
         );
 
         // New exclusive file plus rename: a link at `output` is replaced.
-        crate::build::atomic_publish::publish_bytes(output, script.as_bytes(), Some(0o755))?;
+        crate::build::atomic_publish::publish_bytes(output, script.as_bytes(), Some(0o755), true)?;
     }
 
     #[cfg(not(unix))]

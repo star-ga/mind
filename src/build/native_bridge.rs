@@ -543,12 +543,12 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     let _ = std::path::Path::new(out_path)
         .parent()
         .map(std::fs::create_dir_all);
-    // New exclusive file plus rename, mode 0755: a link at `out_path` is
-    // replaced, never written through.
+    // New exclusive file plus rename, mode 0755, no flush: a link at `out_path` is replaced.
     if let Err(e) = super::atomic_publish::publish_bytes(
         std::path::Path::new(out_path),
         &elf_bytes,
         Some(0o755),
+        false,
     ) {
         eprintln!("error[backend-native]: cannot write output '{out_path}': {e:#}");
         process::exit(2);

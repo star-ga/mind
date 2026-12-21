@@ -2492,7 +2492,7 @@ const char* mind_module_{module}_get_source(void) {{
 
     // Write C file and compile with cc
     let c_path = output.with_extension("c");
-    crate::build::atomic_publish::publish_bytes(&c_path, c_code.as_bytes(), None)?;
+    crate::build::atomic_publish::publish_bytes(&c_path, c_code.as_bytes(), None, true)?;
     crate::build::atomic_publish::clear_link(output)?;
     let status = Command::new("cc")
         .args(["-c", "-fPIC", "-O2"])

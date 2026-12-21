@@ -9,10 +9,9 @@
 //! until that inherited descriptor closes. The exclusive lock taken on the
 //! writer is held by the inherited descriptor. The read-only lock waits for it.
 //!
-//! A publish never writes through a link: the bytes go to a NEW file made with
-//! `O_EXCL` next to the destination and a rename puts it in place, replacing any
-//! link there. [`confine_dir`] keeps the folder a build writes into inside the
-//! project.
+//! A publish never writes through a link: the bytes go to a NEW file made with `O_EXCL` next
+//! to the destination and a rename puts it in place, replacing any link there.
+//! [`confine_dir`] keeps the folder a build writes into inside the project.
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -22,9 +21,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use anyhow::{Context, Result, anyhow};
 use fs2::FileExt;
 
-/// Write `data` to `dest` through a new exclusive temporary file and a rename;
-/// `mode` (unix permission bits) is applied to the new file when given.
-pub(crate) fn publish_bytes(dest: &Path, data: &[u8], mode: Option<u32>) -> Result<()> {
+#[cfg(test)]
+thread_local! {
+    /// Flushes of a publish that asked for one, counted by the tests only.
+    static SYNCS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Write `data` to `dest` through a new exclusive temporary file and a rename; `mode` (unix
+/// permission bits) is applied when given. `sync` flushes first (the native artifact skips it).
+pub(crate) fn publish_bytes(dest: &Path, data: &[u8], mode: Option<u32>, sync: bool) -> Result<()> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let dir = dest.parent().filter(|p| !p.as_os_str().is_empty());
     let dir = dir.unwrap_or(Path::new("."));
@@ -60,7 +65,9 @@ pub(crate) fn publish_bytes(dest: &Path, data: &[u8], mode: Option<u32>) -> Resu
         }
         #[cfg(not(unix))]
         let _ = mode;
-        file.sync_all()?;
+        #[cfg(test)]
+        SYNCS.with(|c| c.set(c.get() + u64::from(sync)));
+        sync.then(|| file.sync_all()).transpose()?;
         file.lock_exclusive()?;
         Ok(())
     })()
@@ -85,7 +92,7 @@ pub(crate) fn publish_bytes(dest: &Path, data: &[u8], mode: Option<u32>) -> Resu
 }
 
 pub(crate) fn write_atomic(dest: &Path, data: &[u8]) -> Result<()> {
-    publish_bytes(dest, data, None)
+    publish_bytes(dest, data, None, true)
 }
 
 /// Make `dir` and its missing parents with mode 0755 (the umask only removes bits).
@@ -208,7 +215,7 @@ mod tests {
         fs::write(&victim, "ORIGINAL").unwrap();
         let dest = td.path().join("artifact");
         symlink(&victim, &dest).unwrap();
-        publish_bytes(&dest, b"NEW", Some(0o755)).unwrap();
+        publish_bytes(&dest, b"NEW", Some(0o755), true).unwrap();
         assert_eq!(fs::read(&victim).unwrap(), b"ORIGINAL");
         assert_eq!(fs::read(&dest).unwrap(), b"NEW");
         assert!(
@@ -224,12 +231,35 @@ mod tests {
     }
 
     #[test]
+    fn unsynced_publish_replaces_a_link_keeps_the_mode_and_skips_the_flush() {
+        let td = TempDir::new().unwrap();
+        let victim = td.path().join("victim");
+        fs::write(&victim, "ORIGINAL").unwrap();
+        let dest = td.path().join("artifact");
+        symlink(&victim, &dest).unwrap();
+        let syncs = || SYNCS.with(std::cell::Cell::get);
+        let before = syncs();
+        publish_bytes(&dest, b"NEW", Some(0o755), false).unwrap();
+        assert_eq!(syncs(), before, "the unsynced publish flushed");
+        publish_bytes(&dest, b"NEWER", Some(0o755), true).unwrap();
+        assert_eq!(syncs(), before + 1, "the synced publish did not flush");
+        assert_eq!(fs::read(&victim).unwrap(), b"ORIGINAL");
+        assert_eq!(fs::read(&dest).unwrap(), b"NEWER");
+        assert_eq!(
+            fs::metadata(&dest).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
+        let left: Vec<_> = fs::read_dir(td.path()).unwrap().flatten().collect();
+        assert_eq!(left.len(), 2, "a temporary file was left behind");
+    }
+
+    #[test]
     fn publish_keeps_the_mode_of_the_file_it_replaces() {
         let td = TempDir::new().unwrap();
         let dest = td.path().join("manifest");
         fs::write(&dest, "OLD").unwrap();
         fs::set_permissions(&dest, fs::Permissions::from_mode(0o640)).unwrap();
-        publish_bytes(&dest, b"NEW", None).unwrap();
+        publish_bytes(&dest, b"NEW", None, true).unwrap();
         let mode = fs::metadata(&dest).unwrap().permissions().mode() & 0o777;
         assert_eq!((fs::read(&dest).unwrap(), mode), (b"NEW".to_vec(), 0o640));
     }
@@ -252,7 +282,7 @@ mod tests {
         let td = TempDir::new().unwrap();
         let dest = td.path().join("dir_in_the_way");
         fs::create_dir(&dest).unwrap();
-        assert!(publish_bytes(&dest, b"x", None).is_err());
+        assert!(publish_bytes(&dest, b"x", None, true).is_err());
         let left: Vec<_> = fs::read_dir(td.path()).unwrap().flatten().collect();
         assert_eq!(left.len(), 1, "a temporary file was left behind");
     }
