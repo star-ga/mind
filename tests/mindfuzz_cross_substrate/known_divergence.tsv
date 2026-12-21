@@ -7,7 +7,8 @@
 # refused, na. `?` = observe only (refused by the table test), `-` = engine not callable.
 # Ledger rows: 197 MINDC-ORACLE-WHILE-NESTED-IF-EMPTY, 209 MINDC-TEST-RUNNER-VEC-ZEROED-INT,
 # 215 MINDC-EVAL-DIV-TRAP (agi3-gates/plans/closure_20261216/SEAT_CLOSURE_ALL_OPEN.md).
-215	mod_zero	0	trap	?	?	?	?	?	pub fn f(a: i64) -> i64 {\n    return 7 % a;\n}\n	let a = 0;\n(7 % a) + 0
-209	array_alias_push	5	551	?	?	?	?	?	pub fn f(a: i64) -> i64 {\n    let xs: array<i64> = [1, 2, 3, 4];\n    let view = xs;\n    xs.push(a);\n    return view.length * 100 + xs.length * 10 + view[0];\n}\n	-
-209	vec_zeroed_len	3	11	?	?	?	?	?	import std.vec;\npub fn f(a: i64) -> i64 {\n    let v = vec_zeroed(8);\n    return v.len() + a;\n}\n	-
+# Row 209 vec_zeroed(n) form is not listed: no engine returns a value for it here (MLIR link fails, row 204; mindc test errors), so it is not a cross-engine divergence.
+215	div_zero	0	trap	exit:79	exit:79	panic	panic	err	pub fn f(a: i64) -> i64 {\n    return 7 / a;\n}\n	let a = 0;\n(7 / a) + 0
+215	mod_zero	0	trap	exit:79	exit:79	panic	v:0	err	pub fn f(a: i64) -> i64 {\n    return 7 % a;\n}\n	let a = 0;\n(7 % a) + 0
+209	array_alias_push	5	551	refused	v:551	err	na	err	pub fn f(a: i64) -> i64 {\n    let xs: array<i64> = [1, 2, 3, 4];\n    let view = xs;\n    xs.push(a);\n    return view.length * 100 + xs.length * 10 + view[0];\n}\n	-
 197	while_nested_if	0	-	-	-	-	-	-	fn main() -> i64 {\n    let mut p: i64 = 0;\n    let mut hit: i64 = 0;\n    while p + 3 <= 10 {\n        if p == 4 {\n            if p + 1 == 5 {\n                hit = p;\n            }\n        }\n        p = p + 1;\n    }\n    hit\n}\n	-
