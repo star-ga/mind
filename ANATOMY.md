@@ -5,7 +5,7 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4092 | **Est. tokens:** ~6,663,968
+**Files:** 4094 | **Est. tokens:** ~6,663,968
 **Generated:** 2026-12-19 21:57 UTC
 
 ## Token Budget Guide
@@ -171,7 +171,7 @@
 | `src/diagnostics/` | 4 | ~18,062 |
 | `src/distributed/` | 6 | ~7,725 |
 | `src/doc/` | 3 | ~11,002 |
-| `src/eval/` | 58 | ~195,659 |
+| `src/eval/` | 59 | ~195,659 |
 | `src/eval/stdlib/` | 2 | ~8,577 |
 | `src/eval/string_equality/` | 12 | ~48,161 |
 | `src/eval/string_equality/facts/` | 1 | ~1,401 |
@@ -218,7 +218,7 @@
 | `src/types/` | 10 | ~23,611 |
 | `src/workspace/` | 1 | ~4,906 |
 | `std/` | 78 | ~323,437 |
-| `tests/` | 533 | ~1,333,074 |
+| `tests/` | 534 | ~1,333,074 |
 | `tests/alloc_checked_support/` | 1 | ~1,234 |
 | `tests/alloc_trap_support/` | 1 | ~371 |
 | `tests/audit_repro/` | 1 | ~1,436 |
@@ -2723,6 +2723,7 @@
 - `for_hygiene.rs` (~1119 tok, large) — Copyright 2026 STARGA Inc.
 - `import_collision_gate.rs` (~939 tok, large) — Copyright 2026 STARGA Inc.
 - `imported_extern_decls.rs` (~1178 tok, large) — Copyright 2025-2026 STARGA Inc.
+- `int_div.rs` (~760 tok, large) — Copyright 2025 STARGA Inc.
 - `interp_mem.rs` (~5911 tok, huge) — Copyright 2025 STARGA Inc.
 - `ir_interp.rs` (~3881 tok, huge) — Copyright 2025 STARGA Inc.
 - `ir_interp_tensor.rs` (~976 tok, large) — Tensor-with-scalar and tensor-with-tensor binary ops of the IR interpreter preview. Moved verbatim out of `ir_interp.rs`
@@ -3553,6 +3554,7 @@
 - `diagnostics_parse.rs` (~3393 tok, huge) — Copyright 2025 STARGA Inc.
 - `diagnostics.rs` (~688 tok, large) — Copyright 2025 STARGA Inc.
 - `digit_separator_run.rs` (~606 tok, large) — Copyright 2025 STARGA Inc.
+- `div_trap_engine_parity.rs` (~3706 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `dot_enum_variant_run.rs` (~756 tok, large) — Copyright 2025 STARGA Inc.
 - `dot_variants.rs` (~284 tok, medium) — Copyright 2025 STARGA Inc.
 - `duplicate_struct_declarations.rs` (~576 tok, large) — Copyright 2026 STARGA Inc.
