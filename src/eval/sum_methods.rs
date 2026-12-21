@@ -186,6 +186,42 @@ pub(crate) fn lower_desugar(
     })
 }
 
+/// `receiver.method(args)` as the `match` of a stdlib `Result` / `Option`
+/// method when the receiver's declared type is a prelude sum (the lowering of
+/// `lower.rs`): a call to a fn with a declared return type, a typed `let` or
+/// parameter (`NARROW_LOCALS`), or a constructor. `None` otherwise.
+#[cfg(feature = "std-surface")]
+pub(super) fn sum_method_desugar(
+    receiver: &crate::ast::Node,
+    method: &str,
+    args: &[crate::ast::Node],
+    span: crate::ast::Span,
+    ir: &crate::ir::IRModule,
+) -> Option<crate::ast::Node> {
+    use crate::ast::{Literal, Node};
+    if !is_sum_method(method) {
+        return None;
+    }
+    let declared = match receiver {
+        Node::Call { callee, .. } => ir
+            .fn_signatures
+            .get(callee)
+            .and_then(|(_, ret)| ret.clone())
+            .or_else(|| crate::ir::with_global_enums(|g| g.fn_returns.get(callee).cloned())),
+        Node::Lit(Literal::Ident(name), _) => {
+            super::lower::NARROW_LOCALS.with(|n| n.borrow().get(name).cloned())
+        }
+        _ => None,
+    };
+    let family = declared
+        .as_ref()
+        .and_then(family_of_ty)
+        .or_else(|| family_of_ctor(receiver))?;
+    lower_desugar(receiver, method, args, span, family, |msg| {
+        super::lower::assert_trap::trap_call(Some(msg), span)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

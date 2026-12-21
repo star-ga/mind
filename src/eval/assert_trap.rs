@@ -21,7 +21,7 @@ use crate::ast::{Literal, Node, Span};
 /// passing assert costs nothing extra. Every argument is a compile-time
 /// constant or the literal's bytes: no pointer bits reach the output and the
 /// diagnostic is identical across substrates.
-pub(super) fn trap_call(msg: Option<&str>, span: Span) -> Node {
+pub(in crate::eval) fn trap_call(msg: Option<&str>, span: Span) -> Node {
     let message = match msg {
         Some(text) => Node::Lit(Literal::Str(text.to_string()), span),
         None => Node::Lit(Literal::Int(0), span),

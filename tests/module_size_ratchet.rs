@@ -139,16 +139,16 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     // node fields (see `ast::SourceSpelling`); the side table lives in `ast/spelling.rs`.
     ("src/ast/mod.rs", 1168),
     ("src/bin/mind-ai.rs", 1101),
-    ("src/bin/mindc.rs", 2892), // 2026-12-05: -15, the compile thread with a fixed stack; -56, the signing profile moved to mindc/signed_profile.rs; 2026-12-07: -20, the --version change
+    ("src/bin/mindc.rs", 2891), // 2026-12-20: -1, row 235 blocker check; 2026-12-05: -15, the compile thread with a fixed stack; -56, the signing profile moved to mindc/signed_profile.rs; 2026-12-07: -20, the --version change
     ("src/build/mod.rs", 847),
     ("src/deps/mod.rs", 1051),
     ("src/doc/mod.rs", 888),
     ("src/eval/abi_gate.rs", 985),
     ("src/eval/autodiff.rs", 1643),
-    ("src/eval/lower.rs", 12320),
+    ("src/eval/lower.rs", 12326), // 2026-12-20: join of rows 192 (-31) and 209 (+6 call site; its desugar fn moved to src/eval/sum_methods.rs)
     ("src/eval/mlir_build.rs", 906),
     ("src/eval/mlir_export.rs", 1445),
-    ("src/eval/mod.rs", 3722),
+    ("src/eval/mod.rs", 3727), // 2026-12-20: join of rows 215 (-10) and 209 (+5; its array push moved to src/eval/zeroed_array.rs)
     ("src/eval/stdlib/tensor.rs", 1097),
     ("src/fmt/printer.rs", 2180), // 2026-12-19: -19, the map and set literal printing moved to src/fmt/printer/brace_lit.rs
     ("src/ir/compact/parse.rs", 967),
