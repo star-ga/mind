@@ -13,7 +13,7 @@
 
 //! STRLIT-RODATA proofs 2 and 4: a module with no String literal keeps its mic@3 bytes and its MLIR
 //! text, and identity hashes move only for literal modules. A literal-free path whose bytes differ
-//! from the baseline has ONE class row (`alloc_or_trap`, `source` or `new`), and its proof holds.
+//! from the baseline has ONE class row (`alloc_or_trap`, `source`, `new` or `form`), and its proof holds.
 //! Split out of `mic3_cli_emit.rs` (a test file above 400 lines does not grow). The CI keystone
 //! step runs this file beside `mic3_cli_emit`.
 
@@ -241,6 +241,9 @@ mod gated {
                 ("alloc_or_trap", Some(w), None) => *site && b == w,
                 ("source", Some(w), Some(d)) => d != w && b == d,
                 ("new", None, d) => !got.0.starts_with("err:") && d.as_ref().is_none_or(|d| b == d),
+                // A program form that 0105 read as another form (a brace as a set, or a refusal):
+                // the row pins the new bytes, and the proof is that they compile (row 193).
+                ("form", Some(w), None) => w != got && !got.0.starts_with("err:"),
                 _ => false,
             };
         let p = &r.0;

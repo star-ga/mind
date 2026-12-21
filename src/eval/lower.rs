@@ -24,9 +24,13 @@ type HashMap<K, V, S = crate::type_checker::FxBuild> = StdHashMap<K, V, S>;
 #[cfg(feature = "std-surface")]
 #[path = "assert_trap.rs"]
 mod assert_trap;
+#[path = "block_value.rs"]
+mod block_value;
 #[cfg(feature = "ffi-c-user")]
 #[path = "callable_exports.rs"]
 mod callable_exports;
+#[cfg(feature = "std-surface")]
+use block_value::value_region_outer_rebindings;
 #[cfg(feature = "std-surface")]
 #[path = "for_hygiene.rs"]
 mod for_hygiene;
@@ -6476,6 +6480,11 @@ pub(super) fn lower_expr_inner(
             ir.instrs.push(Instr::ConstI64(id, 0));
             id
         }
+        // A block that assigns, loops, branches or exits: the branch lowering (row 193).
+        ast::Node::Block { stmts, span } if block_value::needs_branch_form(stmts) => {
+            let taken = block_value::taken_if(stmts, *span);
+            lower_expr(&taken, ir, env, struct_env, receiver_types, context)
+        }
         ast::Node::Block { stmts, .. } => {
             // A `let` binding inside a block must be visible to the statements
             // that follow it in the SAME block — e.g. a block-valued `match` arm
@@ -11973,46 +11982,6 @@ fn stmt_exit_rebindings(
         }
     }
     Vec::new()
-}
-
-/// Bug #209 — value-position `if` outer-mutation propagation.
-///
-/// A statement-position `if` is threaded back into the enclosing scope by each
-/// body loop's `other =>` arm (via `last_region_exit_rebindings`). A
-/// VALUE-position `if` — the initializer of a `let x = if c { outer = outer +
-/// 1; a } else { b }` or the RHS of an `x = if …` — lowers through the same
-/// `lower_expr` If arm, so the outer mutation IS captured as a dominating
-/// merge id in `Instr::If.branch_bindings`; but the Let/Assign statement arms
-/// never read it back, so the mutation was silently dropped (surfaced via
-/// std/json `jv_parse_number`, where the negative-sign `pos = pos + 1` inside
-/// a value-position `if` was lost).
-///
-/// Scan the instructions this statement pushed (from `start`) and collect, in
-/// statement order, every region rebinding whose name ALREADY exists in the
-/// enclosing env — outer vars only: a branch-local `let` does not leak out of
-/// a value-position `if`. Later rebindings of the same name overwrite earlier
-/// ones. Emits no instructions, so code without this shape lowers
-/// byte-identically.
-#[cfg(feature = "std-surface")]
-fn value_region_outer_rebindings(
-    instrs: &[Instr],
-    start: usize,
-    env: &HashMap<String, ValueId>,
-) -> Vec<(String, ValueId)> {
-    let mut out: Vec<(String, ValueId)> = Vec::new();
-    for instr in &instrs[start..] {
-        for (nm, eid) in region_exit_rebindings(instr) {
-            if !env.contains_key(&nm) {
-                continue;
-            }
-            if let Some(slot) = out.iter_mut().find(|(n, _)| *n == nm) {
-                slot.1 = eid;
-            } else {
-                out.push((nm, eid));
-            }
-        }
-    }
-    out
 }
 
 fn parse_tensor_ann(dtype: &str, dims: &[String]) -> Option<(DType, Vec<ShapeDim>)> {

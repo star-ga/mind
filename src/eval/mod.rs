@@ -905,7 +905,7 @@ fn exec_threaded_stmt(
         Node::Let {
             name, ann, value, ..
         } => {
-            let v = eval_value_expr_mode(value, env, tensor_env, mode.clone())?;
+            let v = loops::bound_value(value, env, tensor_env, mode.clone())?;
             // LOCAL mechanism (`lower.rs::mask_narrow_let`'s shift pair).
             let v = zeroed_array::bind_let(ann, name, v)?;
             // Record the pre-block value once in the CALLER-OWNED frame, so a
@@ -918,7 +918,7 @@ fn exec_threaded_stmt(
             Ok(v)
         }
         Node::Assign { name, value, .. } => {
-            let v = eval_value_expr_mode(value, env, tensor_env, mode.clone())?;
+            let v = loops::bound_value(value, env, tensor_env, mode.clone())?;
             // A reassignment carries no annotation, but the binding's declared
             // width still applies (`lower.rs::mask_narrow_assign`).
             let v = declared_width::narrow_reassign(name, v)?;

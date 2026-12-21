@@ -80,6 +80,16 @@ fn an_import_in_an_if_branch_is_recorded() {
     );
 }
 
+/// A bare block is a block expression (row 193); its import is recorded like any other.
+#[test]
+fn an_import_in_a_bare_block_is_recorded() {
+    assert_records(
+        "bare block",
+        "fn main() -> i64 {\n    {\n        import absent_module;\n    }\n    return 1;\n}\n",
+        "absent_module",
+    );
+}
+
 #[test]
 fn an_import_in_an_else_branch_is_recorded() {
     assert_records(
@@ -274,21 +284,16 @@ fn an_import_in_a_let_bound_closure_body_is_recorded() {
 /// Measured rejections:
 /// * `take(import absent_module)` -- "expected ')'". `import` is a STATEMENT,
 ///   not an expression, so it cannot appear in argument position.
-/// * a bare `{ ... }` block inside a function body -- "expected '}'". Not an
-///   accepted statement form.
 ///
-/// If either later becomes accepted syntax, this test starts failing, which is
-/// the signal to add it to the recorded set above.
+/// If it later becomes accepted syntax, this test starts failing, which is
+/// the signal to add it to the recorded set above. (A bare `{ ... }` block in a
+/// function body was the second shape; it is a block expression now and its
+/// import is recorded: `an_import_in_a_bare_block_is_recorded`.)
 #[test]
 fn shapes_the_grammar_rejects_are_refused_at_parse_not_silently_collected() {
     let argument_position = "fn take(x: i64) -> i64 {\n    return x;\n}\n\nfn main() -> i64 {\n    \
          return take(import absent_module);\n}\n";
-    let bare_block = "fn main() -> i64 {\n    {\n        import absent_module;\n    }\n    \
-                      return 1;\n}\n";
-    for (label, src) in [
-        ("import in argument position", argument_position),
-        ("import in a bare block", bare_block),
-    ] {
+    for (label, src) in [("import in argument position", argument_position)] {
         assert!(
             parse_with_imports(src).is_err(),
             "{label}: the grammar rejected this when measured; if it now parses, \

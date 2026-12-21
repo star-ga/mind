@@ -100,6 +100,7 @@ const ROWS: &[Row] = &[
     row("lane.source.array_value", "return a;", "return a[0];"),
     row("lane.source.assert", "assert(x == 1); ", ""),
     row("lane.source.binding_type", "let y = h();", "h();"),
+    row("lane.source.block", "let b = { 1 + 1 }; ", ""),
     row("lane.source.cast", "1.5 as i32", "1"),
     row(
         "lane.source.closure",
