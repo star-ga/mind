@@ -5,7 +5,7 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4095 | **Est. tokens:** ~6,665,430
+**Files:** 4097 | **Est. tokens:** ~6,667,562
 **Generated:** 2026-12-19 21:57 UTC
 
 ## Token Budget Guide
@@ -159,7 +159,7 @@
 | `skills/write-mind/` | 1 | ~6,002 |
 | `src/` | 14 | ~67,958 |
 | `src/ast/` | 2 | ~12,324 |
-| `src/autodiff/` | 3 | ~6,624 |
+| `src/autodiff/` | 4 | ~7,558 |
 | `src/bin/` | 1 | ~9,878 |
 | `src/bin/mindc/` | 4 | ~5,807 |
 | `src/build/` | 14 | ~61,681 |
@@ -218,7 +218,7 @@
 | `src/types/` | 10 | ~23,611 |
 | `src/workspace/` | 1 | ~4,906 |
 | `std/` | 78 | ~323,437 |
-| `tests/` | 535 | ~1,334,488 |
+| `tests/` | 536 | ~1,335,788 |
 | `tests/alloc_checked_support/` | 1 | ~1,234 |
 | `tests/alloc_trap_support/` | 1 | ~371 |
 | `tests/audit_repro/` | 1 | ~1,436 |
@@ -2605,6 +2605,7 @@
 
 - `engine.rs` (~3890 tok, huge) — Copyright 2025 STARGA Inc.
 - `mod.rs` (~342 tok, medium) — Copyright 2025 STARGA Inc.
+- `opaque.rs` (~844 tok, large) — Copyright 2025 STARGA Inc.
 - `rules.rs` (~2392 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/bin/`
 
@@ -3284,6 +3285,7 @@
 
 - `autodiff_preview.rs` (~398 tok, medium) — Copyright 2025 STARGA Inc.
 - `autodiff.rs` (~2672 tok, huge) — Gradient for x*x accumulates two paths: d/dx (x*x) = x + x.
+- `autodiff_loop_refusal.rs` (~1300 tok, huge) — Copyright 2026 STARGA Inc. Licensed under the Apache License, Version 2.0.
 ### `tests/autodiff/`
 
 - `simple_gradient.mind` (~80 tok, small) — Autodiff test: Simple scalar gradient

@@ -46,6 +46,10 @@ and gradient modules.
   [`docs/shapes.md`](./shapes.md) for the exact dimension rules)
 - Reduction ops: mean (explicit axes) and sum (passthrough)
 
+A `while`/`for` loop, an `if`, or a call on the path from an input to the output is
+refused with `AutodiffError::UnsupportedConstruct` (never an empty or partial
+gradient map); loop differentiation itself is not implemented.
+
 Unsupported or ambiguous cases return `AutodiffError` with structured messages
 so callers can fall back or report the limitation directly to users — the
 engine fails loud rather than emit a silently-wrong (zero) gradient.

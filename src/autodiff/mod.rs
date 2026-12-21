@@ -25,6 +25,7 @@
 //! required.
 
 mod engine;
+mod opaque;
 mod rules;
 
 pub use engine::{
