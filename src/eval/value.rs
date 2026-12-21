@@ -225,6 +225,11 @@ impl ArrayBuf {
         }
     }
 
+    /// Append `value` to the run in place (a std.vec `vec_push`).
+    pub fn push(&self, value: Value) {
+        self.0.borrow_mut().push(value);
+    }
+
     /// The run's current length.
     pub fn len(&self) -> usize {
         self.0.borrow().len()
