@@ -4712,3 +4712,12 @@ Acceptance: raw and equivalently compressed optimized rival representations; act
 Status: Proposed; implementation and validation pending. Documentation only; no change to the current language, package surface, or release claims.
 
 Extend the existing bounded recurrent computation entry. Inventory generic bounded feedback loops, explicit prior-state versus next-state dependencies, deterministic norm/reduction and fixed-point rounding/overflow/zero cases, shape/mask contracts and effect isolation. Only a demonstrated client-independent compiler gap becomes a narrowly scoped proposal, with independent sequential reference, identity/gain-zero case, dependency-order and trap/overflow mutations. Preserve exact versus approximate profiles, canonical IR and artifact identity; no model-specific semantics, new state storage, inference mode, wire format or normative surface in this entry. Existing RFC/conformance and release gates prevail.
+
+
+## Review resource accounting across lowering (2026-12-21)
+
+P1 review proposal · BACKLOG / NOT_RUN. Existing priorities and approval gates remain in force.
+
+Deferred until a concrete compiler gap is reproduced. Trace one bounded computation before and after lowering. Compare logical messages, encoded bytes, scratch storage and preprocessing under a declared cost model. Preserve the input domain and error contract. A value-preserving rewrite can still change communication cost.
+
+Propose a negative fixture where a cached lookup moves work into initialization. Require the review to expose the omitted cost or leave the bound unverified. Reuse existing diagnostics and conformance tests. No new optimization, language guarantee or release gate.
