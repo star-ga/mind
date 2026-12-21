@@ -7,12 +7,12 @@
 # evaluator only: X = the leg ran, any outcome but a panic; F = the leg must FAIL.
 # F13: a collection through a type alias is the existing check refusal E2032 for both
 # spellings. F16, F17: a float element is a build error on MLIR (mlir-opt, rc 1), as for
-# `array<f64>`. Native names of rows F7n, N5s, M1, S1-S3, K1: first written before a log.
+# `array<f64>`. Every native name is the one the gate log reads (none renamed).
 # MLIR only: L:225 = the known limit of row 225 (check ok, build rc 101 "could not be
 # resolved", no artifact). Rows S1-S3 are F1, F7 and F11 with `import std.vec;`.
 F1	f01_zeroed_let.mind	ok	V:83	V:83	R:lane.call.unknown
 F2	f02_narrow_elements.mind	ok	V:68	V:68	R:lane.call.unknown
-F2m	f02m_module_alias	ok	V:45	V:45	R:lane.call.unknown
+F2m	f02m_module_alias	ok	V:45	V:45	R:scope.owner_sensitive_imported_body
 F3	f03_new_push_growth.mind	ok	V:64	V:64	R:lane.call.unknown
 F4	f04_zeroed_then_push.mind	ok	V:73	V:73	R:lane.call.unknown
 F5	f05_zeroed_zero_distinct.mind	ok	V:46	V:46	R:lane.call.unknown
@@ -59,6 +59,6 @@ N6s	n06s_own_vec_ok.mind	ok	V:34	V:34	R:lane.source.top_level
 M1	m01_std_reference.mind	ok	X	V:61	R:lane.call.unknown
 S1	s01_import_zeroed_let.mind	ok	V:83	V:83	R:lane.type.generic
 S2	s02_import_untyped_let_mut_slice.mind	ok	V:67	V:67	R:lane.type.slice
-S3	s03_import_clone.mind	ok	V:52	V:52	R:lane.type.generic
+S3	s03_import_clone.mind	ok	V:52	V:52	R:lane.type.named
 K1	k01_untyped_i64_default.mind	ok	V:47	V:47	R:lane.call.unknown
 C0	c01_native_control.mind	ok	V:23	V:23	V:23
