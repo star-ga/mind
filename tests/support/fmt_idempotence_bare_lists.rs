@@ -64,6 +64,8 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
     "examples/mindc_mind/nb_lane_str.mind",
     // Extern key part: the depth and owed fields of the scan state are `&` / `>>` masks.
     "examples/mindc_mind/nbt_extern_keys.mind",
+    // Image word walks part: the `>>` / `&` byte source and the `& 65535` pair test reach the bare refusal.
+    "examples/mindc_mind/nb_image_scan.mind",
     // Group family fixtures (kinds 87-89): `&` / `>>` / `<<` reach the bare refusal.
     "examples/mindc_mind/testdata/native_avx2/f_check.mind",
     "examples/mindc_mind/testdata/native_avx2/f_e_shape.mind",
