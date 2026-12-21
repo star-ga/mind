@@ -119,6 +119,12 @@ required-features = ["std-surface"]
 name = "g2_differential_mlir"
 required-features = ["mlir-build"]
 
+# Issue #419: symbolic dims print `?`. Tensor annotations in params and returns
+# lower only under `std-surface`, and `--emit-mlir` needs `mlir-lowering`.
+[[test]]
+name = "mlir_symbolic_dim_print"
+required-features = ["std-surface", "mlir-lowering"]
+
 # The static-shape tensor-parameter descriptor gate shells out to the MLIR
 # backend and calls the resulting ELF through ctypes.  Keep it structurally
 # absent from feature combinations that cannot produce that artifact; the

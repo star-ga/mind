@@ -5,7 +5,7 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4094 | **Est. tokens:** ~6,663,968
+**Files:** 4095 | **Est. tokens:** ~6,665,430
 **Generated:** 2026-12-19 21:57 UTC
 
 ## Token Budget Guide
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 36 | ~43,778 |
+| `./` | 36 | ~43,847 |
 | `agents/` | 1 | ~436 |
 | `.agents/skills/mindc-development/` | 1 | ~235 |
 | `.arch-mind/` | 2 | ~937 |
@@ -218,7 +218,7 @@
 | `src/types/` | 10 | ~23,611 |
 | `src/workspace/` | 1 | ~4,906 |
 | `std/` | 78 | ~323,437 |
-| `tests/` | 534 | ~1,333,074 |
+| `tests/` | 535 | ~1,334,488 |
 | `tests/alloc_checked_support/` | 1 | ~1,234 |
 | `tests/alloc_trap_support/` | 1 | ~371 |
 | `tests/audit_repro/` | 1 | ~1,436 |
@@ -4534,6 +4534,7 @@
 - `mlir_lowering.rs` (~1588 tok, huge)
 - `mlir_memory_addresses.rs` (~3673 tok, huge) — Copyright 2026 STARGA Inc.
 - `mlir_opt.rs` (~474 tok, medium) — Copyright 2025 STARGA Inc.
+- `mlir_symbolic_dim_print.rs` (~1399 tok, large) — Copyright 2026 STARGA Inc.
 - `mlir_terminator_last_op.rs` (~1397 tok, large) — Copyright 2026 STARGA Inc.
 - `mlir_toolchain_diagnostics.rs` (~2153 tok, huge) — Copyright 2026 STARGA Inc.
 - `mlkem768_driver.py` (~1699 tok, huge) — # Reference-vector driver for std/mlkem768.mind (pure-MIND ML-KEM-768,

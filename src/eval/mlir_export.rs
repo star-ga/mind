@@ -1259,7 +1259,7 @@ fn tensor_type(shape: &[ShapeDim], dtype: &str) -> String {
         .iter()
         .map(|d| match d {
             ShapeDim::Known(n) => n.to_string(),
-            ShapeDim::Sym(sym) => sym.to_string(),
+            ShapeDim::Sym(_) => "?".to_string(), // dynamic dim is `?` in the ranked tensor grammar
         })
         .collect::<Vec<_>>()
         .join("x");

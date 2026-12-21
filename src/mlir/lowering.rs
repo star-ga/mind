@@ -11880,7 +11880,7 @@ fn tensor_type(shape: &[ShapeDim], dtype: &str) -> String {
 fn shape_dim_to_string(dim: &ShapeDim) -> String {
     match dim {
         ShapeDim::Known(n) => n.to_string(),
-        ShapeDim::Sym(sym) => sym.to_string(),
+        ShapeDim::Sym(_) => "?".to_string(), // ranked tensor grammar: a dynamic dim is `?`, never its name
     }
 }
 
