@@ -2282,17 +2282,7 @@ fn eval_method_call(receiver: Value, method: &str, args: &[Value]) -> Result<Val
         return sum_methods::eval(&receiver, method, args);
     }
     match method {
-        // `array<T>` handle: grow the shared run in place (the std.vec runtime
-        // `vec_push`), so an alias taken before the push reads the new element.
-        "push" => match (&receiver, args) {
-            (Value::Array(run), [item]) => {
-                run.push(item.clone());
-                Ok(receiver)
-            }
-            _ => Err(EvalError::UnsupportedMsg(format!(
-                "no method .push() for {receiver:?}"
-            ))),
-        },
+        "push" => zeroed_array::push(receiver, args),
         "len" => match &receiver {
             Value::Tuple(items) => Ok(Value::Int(items.len() as i64)),
             Value::Array(run) => Ok(Value::Int(run.len() as i64)),

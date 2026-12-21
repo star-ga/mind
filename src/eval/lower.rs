@@ -23,7 +23,7 @@ type HashMap<K, V, S = crate::type_checker::FxBuild> = StdHashMap<K, V, S>;
 
 #[cfg(feature = "std-surface")]
 #[path = "assert_trap.rs"]
-mod assert_trap;
+pub(super) mod assert_trap;
 #[path = "block_value.rs"]
 mod block_value;
 #[cfg(feature = "ffi-c-user")]
@@ -584,42 +584,6 @@ fn seed_param_types(params: &[ast::Param]) -> ParamTypesGuard {
             }
         }
         ParamTypesGuard(Some(prev))
-    })
-}
-
-/// `receiver.method(args)` as the `match` of a stdlib `Result` / `Option`
-/// method (`sum_methods`) when the receiver's declared type is a prelude sum:
-/// a call to a fn with a declared return type, a typed `let` or parameter
-/// (`NARROW_LOCALS`), or a constructor. `None` otherwise.
-#[cfg(feature = "std-surface")]
-fn sum_method_desugar(
-    receiver: &ast::Node,
-    method: &str,
-    args: &[ast::Node],
-    span: ast::Span,
-    ir: &IRModule,
-) -> Option<ast::Node> {
-    use super::sum_methods as sm;
-    if !sm::is_sum_method(method) {
-        return None;
-    }
-    let declared = match receiver {
-        ast::Node::Call { callee, .. } => ir
-            .fn_signatures
-            .get(callee)
-            .and_then(|(_, ret)| ret.clone())
-            .or_else(|| crate::ir::with_global_enums(|g| g.fn_returns.get(callee).cloned())),
-        ast::Node::Lit(Literal::Ident(name), _) => {
-            NARROW_LOCALS.with(|n| n.borrow().get(name).cloned())
-        }
-        _ => None,
-    };
-    let family = declared
-        .as_ref()
-        .and_then(sm::family_of_ty)
-        .or_else(|| sm::family_of_ctor(receiver))?;
-    sm::lower_desugar(receiver, method, args, span, family, |msg| {
-        assert_trap::trap_call(Some(msg), span)
     })
 }
 
@@ -2411,7 +2375,7 @@ thread_local! {
     /// Scoped per fn body and restored on exit via `NarrowLocalsGuard`, so it
     /// never leaks across fns.
     #[cfg(feature = "std-surface")]
-    static NARROW_LOCALS: std::cell::RefCell<std::collections::HashMap<String, TypeAnn>> =
+    pub(super) static NARROW_LOCALS: std::cell::RefCell<std::collections::HashMap<String, TypeAnn>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
@@ -9733,10 +9697,10 @@ pub(super) fn lower_expr_inner(
                     dst
                 }
                 None => {
-                    // A stdlib `Result` / `Option` method on a receiver of a
-                    // declared prelude sum lowers as the `match` on its variants.
                     #[cfg(feature = "std-surface")]
-                    if let Some(node) = sum_method_desugar(receiver, method, args, *span, ir) {
+                    if let Some(node) =
+                        super::sum_methods::sum_method_desugar(receiver, method, args, *span, ir)
+                    {
                         return lower_expr(&node, ir, env, struct_env, receiver_types, context);
                     }
                     // Static/associated TYPE method: `Type.method(args…)` (or a

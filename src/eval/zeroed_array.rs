@@ -210,6 +210,17 @@ fn read_cells(base: i64, len: usize, float_elements: bool) -> Result<Vec<Value>,
         .collect()
 }
 
+/// `.push(item)` on an `array<T>` handle: grow the shared run in place (the std.vec
+/// runtime `vec_push`), so an alias taken before the push reads the new element.
+pub(super) fn push(receiver: Value, args: &[Value]) -> Result<Value, EvalError> {
+    if let (Value::Array(run), [item]) = (&receiver, args) {
+        run.push(item.clone());
+        return Ok(receiver);
+    }
+    let msg = format!("no method .push() for {receiver:?}");
+    Err(EvalError::UnsupportedMsg(msg))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
