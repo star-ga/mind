@@ -17,7 +17,8 @@
 //! buffer `vec_zeroed` returned becomes that run when an `array<T>` slot takes
 //! it. One buffer adopted twice yields the SAME run (one backing, as one
 //! handle), and a slot declared as anything else (`let z: i64 = vec_zeroed(2)`
-//! read through `__mind_load_i64`) keeps the plain integer.
+//! read through `__mind_load_i64`) keeps the plain integer. An `array<T>` slot
+//! given an array literal takes a fresh run the same way.
 //!
 //! Only a buffer `vec_zeroed` returned in THIS test is ever adopted (the
 //! registry below is empty otherwise), so a program that never calls it sees no
@@ -88,7 +89,14 @@ pub(super) fn adopt(ann: &TypeAnn, value: Value) -> Result<Value, EvalError> {
     let Some(elem) = element(ann) else {
         return Ok(value);
     };
-    adopt_field(value, is_float(elem))
+    match value {
+        // An `array<T>` literal is a fresh std.vec handle natively: one shared
+        // run, so a `&mut [T]` callee's stores and a handle copy reach it.
+        Value::Tuple(items) if matches!(ann, TypeAnn::Generic { .. }) => {
+            Ok(Value::Array(ArrayBuf::new(items)))
+        }
+        other => adopt_field(other, is_float(elem)),
+    }
 }
 
 /// A `let` binding: the declared type decides whether the slot adopts a
@@ -134,18 +142,20 @@ pub(super) fn reassign(
     name: &str,
     value: Value,
 ) -> Result<Value, EvalError> {
-    let Value::Int(base) = value else {
-        return Ok(value);
+    let base = match value {
+        // `a = [..]` on an array slot binds a fresh handle (a fresh run).
+        Value::Tuple(items) if matches!(env.get(name), Some(Value::Array(_))) => {
+            return Ok(Value::Array(ArrayBuf::new(items)));
+        }
+        Value::Int(base) if is_buffer(base) => base,
+        other => return Ok(other),
     };
-    if !is_buffer(base) {
-        return Ok(value);
-    }
     let first = match env.get(name) {
         Some(Value::Array(run)) => run.get(0),
         Some(Value::Tuple(items)) => items.first().cloned(),
-        _ => return Ok(value),
+        _ => return Ok(Value::Int(base)),
     };
-    adopt_field(value, matches!(first, Some(Value::Float(_))))
+    adopt_field(Value::Int(base), matches!(first, Some(Value::Float(_))))
 }
 
 /// A slot known to hold a collection (a struct field declared `array<T>`):
@@ -225,6 +235,19 @@ mod tests {
             panic!("expected a run, got {held:?}");
         };
         assert_eq!(run.items(), vec![Value::Int(0); 3]);
+    }
+
+    #[test]
+    fn an_array_slot_takes_a_literal_as_a_fresh_run() {
+        let lit = Value::Tuple(vec![Value::Int(1), Value::Int(2)]);
+        let held = adopt(&array_of(TypeAnn::ScalarI64), lit.clone()).unwrap();
+        assert!(
+            matches!(held, Value::Array(run) if run.items() == vec![Value::Int(1), Value::Int(2)])
+        );
+        assert!(matches!(
+            adopt(&TypeAnn::ScalarI64, lit).unwrap(),
+            Value::Tuple(_)
+        ));
     }
 
     #[test]

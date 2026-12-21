@@ -583,6 +583,42 @@ fn seed_param_types(params: &[ast::Param]) -> ParamTypesGuard {
     })
 }
 
+/// `receiver.method(args)` as the `match` of a stdlib `Result` / `Option`
+/// method (`sum_methods`) when the receiver's declared type is a prelude sum:
+/// a call to a fn with a declared return type, a typed `let` or parameter
+/// (`NARROW_LOCALS`), or a constructor. `None` otherwise.
+#[cfg(feature = "std-surface")]
+fn sum_method_desugar(
+    receiver: &ast::Node,
+    method: &str,
+    args: &[ast::Node],
+    span: ast::Span,
+    ir: &IRModule,
+) -> Option<ast::Node> {
+    use super::sum_methods as sm;
+    if !sm::is_sum_method(method) {
+        return None;
+    }
+    let declared = match receiver {
+        ast::Node::Call { callee, .. } => ir
+            .fn_signatures
+            .get(callee)
+            .and_then(|(_, ret)| ret.clone())
+            .or_else(|| crate::ir::with_global_enums(|g| g.fn_returns.get(callee).cloned())),
+        ast::Node::Lit(Literal::Ident(name), _) => {
+            NARROW_LOCALS.with(|n| n.borrow().get(name).cloned())
+        }
+        _ => None,
+    };
+    let family = declared
+        .as_ref()
+        .and_then(sm::family_of_ty)
+        .or_else(|| sm::family_of_ctor(receiver))?;
+    sm::lower_desugar(receiver, method, args, span, family, |msg| {
+        assert_trap::trap_call(Some(msg), span)
+    })
+}
+
 /// Short, deterministic mangle suffix for a concrete scalar type.
 /// Returns `None` for shapes outside the bounded slice (the call then lowers
 /// through the ordinary, non-monomorphized path — no behavior change).
@@ -9688,6 +9724,12 @@ pub(super) fn lower_expr_inner(
                     dst
                 }
                 None => {
+                    // A stdlib `Result` / `Option` method on a receiver of a
+                    // declared prelude sum lowers as the `match` on its variants.
+                    #[cfg(feature = "std-surface")]
+                    if let Some(node) = sum_method_desugar(receiver, method, args, *span, ir) {
+                        return lower_expr(&node, ir, env, struct_env, receiver_types, context);
+                    }
                     // Static/associated TYPE method: `Type.method(args…)` (or a
                     // module-qualified `mod.Type.method(args…)` chain) where the
                     // receiver names a registered struct/enum and is NOT a value
@@ -9728,7 +9770,7 @@ pub(super) fn lower_expr_inner(
                     // a guaranteed silent miscompile under the old const-0
                     // fallthrough. Fail LOUD — never emit a silent const-0 at a
                     // method-with-args call site (#306 fail-closed philosophy).
-                    if !args.is_empty() {
+                    if !args.is_empty() || super::sum_methods::is_sum_method(method) {
                         panic!(
                             "method call `{}.{}(...)` could not be resolved: the \
                              receiver's struct type is unknown, so it cannot desugar \
