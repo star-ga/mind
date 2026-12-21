@@ -48,6 +48,15 @@ column instead:
 | MIC v1 | 210 | 119 | 3.36x |
 | MIC v2 | 111 | 71 | 5.63x |
 
+## Fixture validity gate
+
+`mic_map_fixture_check.py` runs before any figure is written. It parses the MIC v2 sample
+with the mic@2 reference rules (implicit ids from 0 over `a`, `p` and node lines; a node
+input and the output id must name an existing value) and compares it with the reference
+IR. It also checks the id references of the MIC v1 sample, the MIC-B bytes and the module
+inside the MAP session. An invalid reference fails the run (exit 1). Run
+`python3 benchmarks/mic_map_fixture_check.py` to see the planted mutants turn it red.
+
 ## Cost model
 
 The script also derives the published dollar figure and writes it to the

@@ -33,6 +33,8 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+import mic_map_fixture_check as fixture_check
+
 try:
     import tiktoken
     HAS_TIKTOKEN = True
@@ -97,9 +99,9 @@ p input T0
 p weight T1
 p bias T2
 m 0 1
-+ 4 2
-r 5
-O 6
++ 3 2
+r 4
+O 5
 """
 
 
@@ -485,6 +487,15 @@ def main() -> int:
     mic_v1      = SAMPLE_MIC_V1_TEXT
     mic_v2      = SAMPLE_MIC_V2_TEXT
     mic_b_bytes = serialize_mic_b(SAMPLE_IR_DICT)
+
+    # Fixture validity gate: no figure is published for a payload its format's
+    # parser rules reject (the mic@2 sample once carried ids 4/5/6 for 3/4/5).
+    try:
+        fixture_check.check_all(ir=SAMPLE_IR_DICT, mic_v1=mic_v1, mic_v2=mic_v2,
+                                mic_b=mic_b_bytes, map_session=MAP_SESSION)
+    except fixture_check.FixtureError as err:
+        print(f"error: invalid benchmark fixture: {err}", file=sys.stderr)
+        return 1
 
     encoder = tiktoken.get_encoding("cl100k_base") if HAS_TIKTOKEN else None
 
