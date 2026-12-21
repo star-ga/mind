@@ -44,6 +44,18 @@ fn ref_clone(v: i64) -> i64 {
     return rec;
 }
 
+// A buffer of n cells filled with 77 and freed: the next buffer of that size
+// takes dirty memory, so a missing zero fill shows (as in row F14).
+fn dirty(n: i64) -> i64 {
+    let p: i64 = __mind_alloc(n * 8);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(p + i * 8, 77);
+        i = i + 1;
+    }
+    return __mind_free(p);
+}
+
 fn differ(a: i64, b: i64) -> i64 {
     if a == b {
         return 0;
@@ -52,10 +64,12 @@ fn differ(a: i64, b: i64) -> i64 {
 }
 
 fn zeroed_mismatches(n: i64) -> i64 {
+    let mut m: i64 = dirty(n);
     let v: Vec<i64> = vec_zeroed(n);
+    m = m + dirty(n);
     let r: i64 = ref_zeroed(n);
     let ra: i64 = __mind_load_i64(r);
-    let mut m: i64 = differ(vec_len(v), __mind_load_i64(r + 8));
+    m = m + differ(vec_len(v), __mind_load_i64(r + 8));
     m = m + differ(vec_cap(v), __mind_load_i64(r + 16));
     m = m + differ(differ(vec_addr(v), 0), differ(ra, 0));
     m = m + differ(differ(ra, 0), differ(n, 0));
