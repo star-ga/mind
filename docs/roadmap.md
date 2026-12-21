@@ -4721,3 +4721,9 @@ P1 review proposal · BACKLOG / NOT_RUN. Existing priorities and approval gates 
 Deferred until a concrete compiler gap is reproduced. Trace one bounded computation before and after lowering. Compare logical messages, encoded bytes, scratch storage and preprocessing under a declared cost model. Preserve the input domain and error contract. A value-preserving rewrite can still change communication cost.
 
 Propose a negative fixture where a cached lookup moves work into initialization. Require the review to expose the omitted cost or leave the bound unverified. Reuse existing diagnostics and conformance tests. No new optimization, language guarantee or release gate.
+
+## Verified algorithm selection and coding efficiency (2026-12-21)
+
+Extend existing GP-01 compiler-verified corpus and AI-era efficiency benchmark, CRX-06/55 and verified native optimization. Review only concrete gaps in generic bounded execution, deterministic bitwise/widened operations, source-to-IR equivalence, diagnostics and comparable compile/runtime cost tracking. Require invariants and independently checked reference outputs before optimizing. Compare alternative algorithms under equal semantics/target/flags with separate algorithmic work and machine-code performance; never attribute algorithm changes to compiler speed. Test word-boundary masks/carries, empty input, overflow, invalid shapes and bounded failure. Reuse current native fixture/checker; no new format, opcode or language/throughput claim.
+
+Status: PROPOSED / NOT_RUN. Roadmap review only; extend existing scopes and approved seats, not a new subsystem. Existing compiler-first, independent review, ownership, security, rights, budget, claims and release controls prevail. No implementation, model download, training, paid compute, live execution, deployment or proof promotion authorized.
