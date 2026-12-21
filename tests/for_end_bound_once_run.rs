@@ -15,8 +15,8 @@
 //! Each case runs on the evaluator and as an MLIR executable, and the two must
 //! both equal the hand-computed value (kept under 256, the exit status width).
 //! The executable runs under `timeout`, so a re-read bound that grows fails as
-//! rc 124 instead of stalling. The native back end compiles the same programs
-//! with the self-host lowering; `native_parity_where_admitted` records it.
+//! rc 124 instead of stalling. The native back end (the self-host lowering)
+//! refuses a struct by name, so it runs the raw-memory cases only.
 //!
 //! Gate: `MIND_BENCH_REQUIRE=1 cargo test --release --features "mlir-build
 //! std-surface cross-module-imports" --test for_end_bound_once_run`.
@@ -162,8 +162,47 @@ const CASES: &[(&str, i64)] = &[
     ("ident_bound", 3),
 ];
 
-fn eval_case(case: &str) -> i64 {
-    let src = format!("{SRC}\nlet __probe: i64 = {case}()\n");
+/// Raw-memory cases: the bound is a load from linear memory. The native lane
+/// admits this shape (it refuses a struct and an element store by name), so
+/// these three also run on the native back end.
+const SRC_RAW: &str = r#"
+fn raw_shrink() -> i64 {
+    let p: i64 = __mind_alloc(8)
+    __mind_store_i64(p, 3)
+    let mut c: i64 = 0
+    for i in 0..__mind_load_i64(p) {
+        __mind_store_i64(p, 1)
+        c = c + 1
+    }
+    return c
+}
+
+fn raw_grow() -> i64 {
+    let p: i64 = __mind_alloc(8)
+    __mind_store_i64(p, 3)
+    let mut c: i64 = 0
+    for i in 0..__mind_load_i64(p) {
+        __mind_store_i64(p, __mind_load_i64(p) + 1)
+        c = c + 1
+    }
+    return c
+}
+
+fn raw_unmodified() -> i64 {
+    let p: i64 = __mind_alloc(8)
+    __mind_store_i64(p, 3)
+    let mut c: i64 = 0
+    for i in 0..__mind_load_i64(p) {
+        c = c + 1
+    }
+    return c
+}
+"#;
+
+const RAW_CASES: &[(&str, i64)] = &[("raw_shrink", 3), ("raw_grow", 3), ("raw_unmodified", 3)];
+
+fn eval_case(src: &str, case: &str) -> i64 {
+    let src = format!("{src}\nlet __probe: i64 = {case}()\n");
     let module = parser::parse(&src).unwrap_or_else(|e| panic!("{case}: parse: {e:?}"));
     let mut env: HashMap<String, i64> = HashMap::new();
     match eval::eval_module_value_with_env(&module, &mut env, None) {
@@ -173,10 +212,10 @@ fn eval_case(case: &str) -> i64 {
 }
 
 /// Build `case` as an executable whose `main` returns it.
-fn build(case: &str, native: bool) -> (tempfile::TempDir, Output, PathBuf) {
+fn build(src: &str, case: &str, native: bool) -> (tempfile::TempDir, Output, PathBuf) {
     let dir = tempfile::tempdir().expect("tempdir");
     let source = dir.path().join("main.mind");
-    let main = format!("{SRC}\nfn main() -> i64 {{\n    return {case}()\n}}\n");
+    let main = format!("{src}\nfn main() -> i64 {{\n    return {case}()\n}}\n");
     std::fs::write(&source, main).expect("write main.mind");
     let artifact = dir.path().join("program");
     let mut cmd = Command::new(common::require_mindc());
@@ -211,10 +250,17 @@ fn run_artifact(artifact: &Path) -> i32 {
     run.status.code().expect("exit code")
 }
 
+/// Every (source, case, expected value) row.
+fn all_cases() -> Vec<(&'static str, &'static str, i64)> {
+    let mut rows: Vec<(&str, &str, i64)> = CASES.iter().map(|(c, w)| (SRC, *c, *w)).collect();
+    rows.extend(RAW_CASES.iter().map(|(c, w)| (SRC_RAW, *c, *w)));
+    rows
+}
+
 #[test]
 fn evaluator_reads_the_end_bound_once() {
-    for (case, want) in CASES {
-        assert_eq!(eval_case(case), *want, "{case}: evaluator");
+    for (src, case, want) in all_cases() {
+        assert_eq!(eval_case(src, case), want, "{case}: evaluator");
     }
 }
 
@@ -222,15 +268,15 @@ fn evaluator_reads_the_end_bound_once() {
 fn mlir_executable_matches_the_evaluator() {
     let mut ran = 0usize;
     let mut wrong: Vec<String> = Vec::new();
-    for (case, want) in CASES {
-        let (_dir, out, artifact) = build(case, false);
+    for (src, case, want) in all_cases() {
+        let (_dir, out, artifact) = build(src, case, false);
         if !common::gate::compiled(&format!("for_end_bound_once_run/{case}"), &out) {
             continue;
         }
         let got = run_artifact(&artifact);
         ran += 1;
-        let eval = eval_case(case);
-        if i64::from(got) != *want || eval != *want {
+        let eval = eval_case(src, case);
+        if i64::from(got) != want || eval != want {
             wrong.push(format!("{case}: mlir={got} evaluator={eval} want={want}"));
         }
     }
@@ -239,32 +285,28 @@ fn mlir_executable_matches_the_evaluator() {
 }
 
 #[test]
-fn native_parity_where_admitted() {
+fn native_runs_the_raw_cases_and_refuses_the_struct_source_by_name() {
     if !common::native_backend_host() {
         return;
     }
+    let (_dir, out, artifact) = build(SRC, "field_shrink", true);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(3), "struct source: {err}");
+    assert!(err.contains("lane.source.struct"), "struct source: {err}");
+    assert!(!artifact.exists(), "a refusal wrote an artifact");
     let mut ran = 0usize;
-    let mut refused: Vec<&str> = Vec::new();
     let mut wrong: Vec<String> = Vec::new();
-    for (case, want) in CASES {
-        let (_dir, out, artifact) = build(case, true);
-        match out.status.code() {
-            Some(0) => {}
-            Some(3) => {
-                refused.push(case);
-                continue;
-            }
-            other => panic!(
-                "{case}: native build rc={other:?}:\n{}",
-                String::from_utf8_lossy(&out.stderr)
-            ),
-        }
+    for (case, want) in RAW_CASES {
+        let (_dir, out, artifact) = build(SRC_RAW, case, true);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(0), "{case}: native build: {err}");
         let got = run_artifact(&artifact);
         ran += 1;
         if i64::from(got) != *want {
             wrong.push(format!("{case}: native={got} want={want}"));
         }
     }
-    println!("SDLC-GATE for_end_bound_once_run native ran={ran} refused={refused:?}");
+    println!("SDLC-GATE for_end_bound_once_run native ran={ran}");
+    assert_eq!(ran, RAW_CASES.len());
     assert!(wrong.is_empty(), "native end bound:\n{}", wrong.join("\n"));
 }
