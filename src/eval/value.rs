@@ -207,7 +207,7 @@ pub struct ArrayBuf(Rc<RefCell<Vec<Value>>>, Rc<Cell<usize>>);
 impl ArrayBuf {
     /// A run built as `vec_new()` and one push per item (an array literal).
     pub fn new(items: Vec<Value>) -> Self {
-        let cap = (0..items.len()).fold(0, |cap, len| grown_cap(cap, len));
+        let cap = (0..items.len()).fold(0, grown_cap);
         Self::with_cap(items, cap)
     }
 
