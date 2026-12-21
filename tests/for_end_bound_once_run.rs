@@ -16,7 +16,7 @@
 //! both equal the hand-computed value (kept under 256, the exit status width).
 //! The executable runs under `timeout`, so a re-read bound that grows fails as
 //! rc 124 instead of stalling. The native back end (the self-host lowering)
-//! refuses a struct by name, so it runs the raw-memory cases only.
+//! refuses a struct type by name, so it runs the raw-memory cases only.
 //!
 //! Gate: `MIND_BENCH_REQUIRE=1 cargo test --release --features "mlir-build
 //! std-surface cross-module-imports" --test for_end_bound_once_run`.
@@ -163,8 +163,8 @@ const CASES: &[(&str, i64)] = &[
 ];
 
 /// Raw-memory cases: the bound is a load from linear memory. The native lane
-/// admits this shape (it refuses a struct and an element store by name), so
-/// these three also run on the native back end.
+/// admits this shape (it refuses a struct type and an element store by name),
+/// so these three also run on the native back end.
 const SRC_RAW: &str = r#"
 fn raw_shrink() -> i64 {
     let p: i64 = __mind_alloc(8)
@@ -292,7 +292,7 @@ fn native_runs_the_raw_cases_and_refuses_the_struct_source_by_name() {
     let (_dir, out, artifact) = build(SRC, "field_shrink", true);
     let err = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(3), "struct source: {err}");
-    assert!(err.contains("lane.source.struct"), "struct source: {err}");
+    assert!(err.contains("(lane.type.named)"), "struct source: {err}");
     assert!(!artifact.exists(), "a refusal wrote an artifact");
     let mut ran = 0usize;
     let mut wrong: Vec<String> = Vec::new();
