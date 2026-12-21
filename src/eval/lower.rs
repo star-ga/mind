@@ -31,7 +31,7 @@ mod callable_exports;
 #[path = "for_hygiene.rs"]
 mod for_hygiene;
 #[cfg(feature = "std-surface")]
-use self::for_hygiene::{body_redeclares, expr_contains_call};
+use self::for_hygiene::{body_redeclares, end_is_scalar_pure, expr_contains_call};
 use crate::ast;
 use crate::ast::Literal;
 use crate::ast::TensorElemOp;
@@ -10001,7 +10001,7 @@ pub(super) fn lower_expr_inner(
             let mut body_assign_targets: Vec<String> = Vec::new();
             collect_assign_targets(body, &mut body_assign_targets);
             let body_assigns_var = body_assign_targets.iter().any(|t| t == var);
-            let end_has_call = expr_contains_call(end);
+            let end_reads_memory = !end_is_scalar_pure(end);
             let end_reads_body_assigned = {
                 let set: std::collections::HashSet<String> =
                     body_assign_targets.iter().cloned().collect();
@@ -10011,20 +10011,8 @@ pub(super) fn lower_expr_inner(
             let needs_hygiene = env.contains_key(var)
                 || body_assigns_var
                 || body_declares_var
-                || end_has_call
+                || end_reads_memory
                 || end_reads_body_assigned;
-            // deferred: `end_reads_body_assigned` uses `collect_assign_targets`,
-            // which tracks SCALAR `Assign { name }` reassignments only — not
-            // `IndexAssign`/`FieldAssign`. An END that reads MEMORY the body
-            // mutates through an index/field store (e.g. `for i in 0..arr[k]`
-            // with `arr[k] = …` in the body) therefore stays on the byte-neutral
-            // form and re-evaluates END per iteration. This is NOT a regression
-            // (that shape got the identical desugar before this gate existed);
-            // an END that is any std collection access already trips
-            // `end_has_call` (the `arr[k]` read lowers through a `vec_get` call
-            // reachable via the collection sentinel). upgrade path: extend
-            // `collect_assign_targets` to surface index/field store roots and
-            // gate on an aliased memory read once a real repro exists.
 
             if needs_hygiene {
                 // ---- Hygienic form (mirrors the `ForEach` template) -----------

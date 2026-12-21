@@ -8,26 +8,19 @@
 //! `for VAR in START..END { BODY }` keeps its byte-neutral desugar
 //! (`let VAR = START; while VAR < END { BODY; VAR = VAR + 1 }`) unless that
 //! form can diverge from the interpreter, which evaluates `END` once and binds
-//! `VAR` fresh each iteration. These are two of the divergence tests.
+//! `VAR` fresh each iteration. These are three of the divergence tests.
 
 use crate::ast;
 
 /// Does expression `node` contain a function/method call (or any tensor
 /// builtin call) anywhere?
 ///
-/// Used by the range-`for` hygiene gate: the interpreter oracle evaluates the
-/// loop's `END` bound EXACTLY ONCE (`eval` For arm, `src/eval/mod.rs`), while
-/// the byte-neutral desugar re-lowers `END` into the `while` condition
-/// submodule and therefore re-evaluates it EVERY iteration. When `END` is a
-/// pure arithmetic expression over consts/idents that are not written in the
-/// body, once-vs-per-iteration are observationally identical and the old
-/// desugar is kept verbatim. A CALL in `END` breaks that equivalence (a side
-/// effect, or a counter/observable that differs between evaluations), so the
-/// presence of a call forces the hygienic form that pre-lowers `END` once.
+/// Used by the `match` lowering to bind a scrutinee with a call once. The
+/// range-`for` gate uses the stricter `end_is_scalar_pure` below.
 ///
 /// The match mirrors `lower::ast_reads_ident`'s traversal so a call buried under any
 /// expression wrapper is still detected; only genuine leaves / declarations
-/// (which cannot host a range-endpoint call) fall through to `false`.
+/// (which cannot host a call in expression position) fall through to `false`.
 pub(super) fn expr_contains_call(node: &ast::Node) -> bool {
     use ast::Node as N;
     match node {
@@ -76,6 +69,25 @@ pub(super) fn expr_contains_call(node: &ast::Node) -> bool {
             .any(|(k, v)| expr_contains_call(k) || expr_contains_call(v)),
         // Leaves / declarations / statements that cannot appear as a range
         // endpoint expression carry no relevant call.
+        _ => false,
+    }
+}
+
+/// Is `END` only literals, names and pure operators (an allowlist)? A field,
+/// element or call can change with no scalar `Assign`: evaluate it once.
+pub(super) fn end_is_scalar_pure(node: &ast::Node) -> bool {
+    use ast::Node as N;
+    match node {
+        N::Lit(..) => true,
+        N::Binary { left, right, .. } | N::Logical { left, right, .. } => {
+            end_is_scalar_pure(left) && end_is_scalar_pure(right)
+        }
+        #[cfg(feature = "std-surface")]
+        N::Bitwise { left, right, .. } => end_is_scalar_pure(left) && end_is_scalar_pure(right),
+        N::Paren(inner, _)
+        | N::Neg { operand: inner, .. }
+        | N::Not { operand: inner, .. }
+        | N::As { expr: inner, .. } => end_is_scalar_pure(inner),
         _ => false,
     }
 }
