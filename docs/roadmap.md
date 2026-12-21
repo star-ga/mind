@@ -4721,3 +4721,9 @@ P1 review proposal · BACKLOG / NOT_RUN. Existing priorities and approval gates 
 Deferred until a concrete compiler gap is reproduced. Trace one bounded computation before and after lowering. Compare logical messages, encoded bytes, scratch storage and preprocessing under a declared cost model. Preserve the input domain and error contract. A value-preserving rewrite can still change communication cost.
 
 Propose a negative fixture where a cached lookup moves work into initialization. Require the review to expose the omitted cost or leave the bound unverified. Reuse existing diagnostics and conformance tests. No new optimization, language guarantee or release gate.
+
+## Positional arithmetic qualification (2026-12-21)
+
+Review existing tensor/numeric lowering and proof-checked optimization for pairwise planar rotations and bounded angle evaluation, only after a concrete compiler gap is reproduced. Reuse established IR, arithmetic/rounding policies and translation-validation facilities; no new public opcode or semantic guarantee. Preserve pairing, input domain, effects, overflow and declared precision across fusion and scalar/vector lowering. Independent fixtures: identity, inverse, norm and composition within stated tolerance; layout swap, rounding change and invalid dimension must be detected or refused. Distinguish strict same-profile identity from approximate numerical agreement. No application-specific backend ownership change.
+
+Status: BACKLOG / NOT_RUN. Review-only planning; preserve existing ownership, compiler-first prerequisites, independent evaluation, budget, claims and release gates. No implementation, training, paid compute, deployment, proof promotion or new guarantee authorized.
