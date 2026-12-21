@@ -23,7 +23,7 @@ with `& 63`.
 Division edges have per-path pins (expectation follows D1): compiled paths
 require trap 79, except narrow signed MIN / -1 and MIN % -1, which docs/errors.md
 ("Integer division trap") defines as MIN and 0 (no trap); the evaluator requires
-the measured named error, overflow panic, or value. Narrow native types may
+the same trap (exit 79, the named error on stderr) or a value. Narrow native types may
 refuse with lane.type.int_width. The imported division row builds a real
 helper module on compiled paths; the evaluator (no module loader) gets the
 helper text joined with the entry, import directive removed.
@@ -434,9 +434,9 @@ def build_corpus(seed: int = SEED) -> list[Case]:
         rhs = "zero" if b == 0 else "min"
         for direct in (False, True):
             form = "literal" if direct else "helper"
-            # Per-path pin (STEER R6): native/mlir trap 79; the evaluator's
-            # current defined outcome is a named error on x/0 and a panic on
-            # INT_MIN/-1. Measured 2026-10-21; expectation follows D1.
+            # Per-path pin (STEER R6): native/mlir trap 79; since row 215 (20 Dec)
+            # `mind eval` traps the same way (docs/errors.md): exit 79 with the named
+            # error on x/0 and on INT_MIN/-1. Expectation follows D1.
             eval_pin = "zero" if b == 0 else ("div_overflow" if op == "/" else "mod_overflow")
             cases.append(Case(
                 f"edge_i64_{tag}_{rhs}_{form}",
@@ -593,7 +593,7 @@ def _match(obs: Obs, case: Case, path: str) -> bool:
         if pin == "value2":
             return obs.kind == "ran" and obs.exit_code == 2
         if pin == "zero":
-            return (obs.kind == "eval_error" and obs.exit_code == 0
+            return (obs.kind == "abort" and obs.exit_code == TRAP_EXIT
                     and obs.note == "Evaluation error: division by zero")
         if pin in ("narrow_q", "narrow_z"):
             var = pin[-1]
@@ -604,13 +604,9 @@ def _match(obs: Obs, case: Case, path: str) -> bool:
                     and lines[:3] == ["Evaluation error: type error",
                          "[E2004] " + message, "error[type-check][E2004]: " + message])
         if pin in ("div_overflow", "mod_overflow"):
-            message = ("attempt to divide with overflow" if pin == "div_overflow"
-                       else "attempt to calculate the remainder with overflow")
-            return (obs.kind == "abort" and obs.exit_code == 101
-                    and message in obs.note.splitlines()
-                    and re.search(r"thread 'main'(?: \(\d+\))? panicked at "
-                                  r"(?:[^\n]*[/\\])?src/eval/mod.rs:\d+:\d+:",
-                                  obs.note) is not None)
+            # Row 215: INT_MIN / -1 and INT_MIN % -1 are one typed trap (DivOverflow), exit 79.
+            return (obs.kind == "abort" and obs.exit_code == TRAP_EXIT
+                    and obs.note == "Evaluation error: integer division overflow: INT_MIN / -1")
         return False
     if path == "native" and case.allow_native_refusal and obs.kind == "refused":
         return obs.note == "lane.type.int_width"
@@ -630,9 +626,10 @@ def self_test() -> int:
     from dataclasses import replace
     cases = {c.cid: c for c in build_corpus()}
     c = cases["edge_i64_div_min_helper"]
-    panic = "thread 'main' (123) panicked at src/eval/mod.rs:2759:13:\nattempt to divide with overflow"
-    good = Obs("abort", 101, b"", panic)
-    checks = [("named_overflow", _match(good, c, "eval"))]
+    old_panic = "thread 'main' (123) panicked at src/eval/mod.rs:2759:13:\nattempt to divide with overflow"
+    good = Obs("abort", TRAP_EXIT, b"", "Evaluation error: integer division overflow: INT_MIN / -1")
+    checks = [("named_overflow", _match(good, c, "eval")),
+              ("old_overflow_panic", not _match(Obs("abort", 101, b"", old_panic), c, "eval"))]
     for name, obs in [("segfault", Obs("abort", -11, b"", "segmentation fault")),
                       ("missing_library", Obs("abort", 127, b"", "missing library")),
                       ("unrelated_exit", Obs("ran", 79, b"", "")),
@@ -658,11 +655,13 @@ def self_test() -> int:
             checks.append((row.cid, pinned(row, NARROW_MIN_EXIT, TRAP_EXIT, 1)))
             checks.append((zrow.cid, pinned(zrow, TRAP_EXIT, NARROW_MIN_EXIT)))
     for cid, good_obs in [
-        ("edge_i64_div_zero_helper", Obs("eval_error", 0, b"", "Evaluation error: division by zero")),
+        ("edge_i64_div_zero_helper", Obs("abort", TRAP_EXIT, b"", "Evaluation error: division by zero")),
         ("edge_i8_div_min", Obs("ran", 2, b"", "")),
     ]:
         checks.append((cid + "_eval_pin", _match(good_obs, cases[cid], "eval")))
         checks.append((cid + "_wrong_eval", not _match(Obs("eval_error", 0, b"", "unrelated error"), cases[cid], "eval")))
+    old_zero = Obs("eval_error", 0, b"", "Evaluation error: division by zero")
+    checks.append(("old_zero_form", not _match(old_zero, cases["edge_i64_div_zero_helper"], "eval")))
     row = cases["edge_i32_div_min"]
     checks.append(("unrelated_type_error", not _match(Obs("eval_error", 0, b"", "Evaluation error: type error\n[E2003] unsupported call"), row, "eval")))
     row = cases["reachable_div_in_import"]
