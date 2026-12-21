@@ -1,9 +1,9 @@
-//! REAP dead-expert DCE of the IR canonicalizer. Moved verbatim out of `ir_canonical.rs`: a pure move, no change of behavior.
+//! REAP dead-expert DCE and dead-value pruning of the IR canonicalizer (from `ir_canonical.rs`).
 
 use super::*;
 
-/// Returns true iff any `FnDef` in the module's top-level instruction stream
-/// carries a `reap_threshold` attribute.  O(n) scan; result cached by caller.
+/// Returns true iff any `FnDef` in the module's top-level instruction stream carries a
+/// `reap_threshold` attribute.  O(n) scan; result cached by caller.
 pub(super) fn module_has_reap_threshold(module: &IRModule) -> bool {
     module.instrs.iter().any(|instr| {
         matches!(
@@ -19,30 +19,27 @@ pub(super) fn module_has_reap_threshold(module: &IRModule) -> bool {
 /// Dead-expert DCE pass (REAP-style).
 ///
 /// For each `FnDef` with `reap_threshold = Some(t)`:
-///  1. Collect all `Instr::Call` sites that reference the function anywhere in
-///     the module (top-level and nested inside other `FnDef` bodies).
-///  2. If the function has zero `Instr::Call` references AND there are no other
-///     `FnDef` nodes in the module that could act as implicit callers (e.g.
-///     through paths the lowerer has not yet emitted `Instr::Call` for), the
-///     expert is considered dead and its body is replaced with a
+///  1. Collect all `Instr::Call` sites that reference the function anywhere in the module
+///     (top-level and nested inside other `FnDef` bodies).
+///  2. If the function has zero `Instr::Call` references AND there are no other `FnDef` nodes in
+///     the module that could act as implicit callers (e.g. through paths the lowerer has not yet
+///     emitted `Instr::Call` for), the expert is considered dead and its body is replaced with a
 ///     `ConstI64(ret_id, 0)` tombstone to preserve SSA integrity.
 ///
-/// The conservative "no other FnDefs" guard prevents false positives when the
-/// IR lowering pass does not yet emit `Instr::Call` for all user-defined
-/// function invocations.  In that regime a router function is represented as a
-/// `FnDef` in the module but does not produce explicit `Instr::Call` entries
-/// for experts it dispatches to.
+/// The conservative "no other FnDefs" guard prevents false positives when the IR lowering pass
+/// does not yet emit `Instr::Call` for all user-defined function invocations.  In that regime a
+/// router function is represented as a `FnDef` in the module but does not produce explicit
+/// `Instr::Call` entries for experts it dispatches to.
 ///
-/// In production MoE routing, routing decisions gate expert reachability at
-/// compile time when the threshold is known statically.  This pass implements
-/// the conservative baseline; threshold-guided pruning (retaining top-k experts
-/// based on activation statistics) is a follow-up requiring routing-function
-/// analysis.
+/// In production MoE routing, routing decisions gate expert reachability at compile time when the
+/// threshold is known statically.  This pass implements the conservative baseline;
+/// threshold-guided pruning (retaining top-k experts based on activation statistics) is a
+/// follow-up requiring routing-function analysis.
 ///
 /// Reference (REAP pruning).
 ///
-/// The pass is idempotent and feature-gated (only runs when
-/// `module_has_reap_threshold` returns true).
+/// The pass is idempotent and feature-gated (only runs when `module_has_reap_threshold` returns
+/// true).
 pub(super) fn prune_dead_experts(module: &mut IRModule) {
     // Collect names of all functions that are explicitly called via Instr::Call
     // — both at top-level and inside any FnDef body.
@@ -100,41 +97,61 @@ pub(super) fn prune_dead_experts(module: &mut IRModule) {
 }
 
 pub(super) fn prune_dead(instrs: &mut Vec<Instr>, n: usize) {
-    // Flat bitset indexed by ValueId.0 — eliminates the BTreeSet red-black malloc
-    // + pointer-chasing for what is a dense integer key space. The lowerer mints
-    // every normal id in 0..n, so for in-range ids the marked set and visit order
-    // are byte-identical to the old BTreeSet. The lone out-of-range id is the REAP
-    // dead-expert tombstone `ValueId(usize::MAX)` (only when a fn carries
-    // `reap_threshold`); it is never read, so the bounds-checked `get`/`get_mut`
-    // treat it as unused — exactly as `BTreeSet::contains` would — instead of
-    // panicking. The checks are perfectly predicted for the common in-range path.
+    // Flat bitset keyed by ValueId.0 (ids are minted in 0..n); the bounds-checked
+    // `get`/`get_mut` read the REAP tombstone `ValueId(usize::MAX)` as unused.
     let mut used: Vec<bool> = vec![false; n];
     let is_used = |used: &[bool], id: ValueId| used.get(id.0).copied().unwrap_or(false);
-    let mark = |used: &mut [bool], id: ValueId| {
-        if let Some(slot) = used.get_mut(id.0) {
-            *slot = true;
-        }
-    };
+    let mark =
+        |used: &mut [bool], id: ValueId| used.get_mut(id.0).into_iter().for_each(|s| *s = true);
+    let mut consts: Option<Vec<Option<i64>>> = None; // built on the first dead div or rem
     for instr in instrs.iter().rev() {
-        match instr {
-            Instr::Output(id) => {
-                mark(&mut used, *id);
+        if let Some(dst) = instruction_dst(instr).filter(|d| !is_used(&used, *d)) {
+            if removable_when_dead(instr, |v| const_of(&mut consts, instrs, n, v)) {
+                continue;
             }
-            other => {
-                let dst = instruction_dst(other);
-                // Keep instructions whose destination is either unused (None) or present
-                // in the `used` set. Clippy prefers `is_none_or` over `map_or(true, ...)`.
-                if dst.is_none_or(|id| is_used(&used, id)) {
-                    for_each_operand(other, |operand| {
-                        mark(&mut used, operand);
-                    });
-                }
+            mark(&mut used, dst); // it may trap or has an effect: `retain` keeps it
+        }
+        for_each_operand(instr, |operand| mark(&mut used, operand));
+    }
+    instrs.retain(|instr| instruction_dst(instr).is_none_or(|dst| is_used(&used, dst)));
+}
+
+/// The `ConstI64` value of `v`; the table of the stream is built on the first call.
+fn const_of(t: &mut Option<Vec<Option<i64>>>, s: &[Instr], n: usize, v: ValueId) -> Option<i64> {
+    let table = t.get_or_insert_with(|| {
+        let mut t = vec![None; n];
+        for instr in s {
+            if let Instr::ConstI64(id, c) = instr
+                && let Some(slot) = t.get_mut(id.0)
+            {
+                *slot = Some(*c);
             }
         }
-    }
+        t
+    });
+    table.get(v.0).copied().flatten()
+}
 
-    // Retain in place — the predicate keeps exactly the same instructions, in the
-    // same order, as the old clone-into-a-new-Vec loop, so canonical output stays
-    // byte-identical while avoiding the per-instruction clone + the second Vec.
-    instrs.retain(|instr| instruction_dst(instr).is_none_or(|dst| is_used(&used, dst)));
+/// An instruction with an unread result is deleted only if it has no effect and cannot trap.
+#[rustfmt::skip] // data table: the variants with no effect and no trap, keyed on what each denotes
+fn removable_when_dead(instr: &Instr, k: impl FnOnce(ValueId) -> Option<i64>) -> bool {
+    use crate::ir::{BinOp as B, Instr as I};
+    match instr {
+        // Div and rem trap (exit 79) on a zero divisor and on MIN / -1; `k` reads a constant.
+        I::BinOp { op: B::Div | B::Mod, rhs, .. } => k(*rhs).is_some_and(|d| !matches!(d, -1 | 0)),
+        I::BinOp { op: B::Add | B::Sub | B::Mul, .. }
+        | I::BinOp { op: B::Lt | B::Le | B::Gt | B::Ge | B::Eq | B::Ne, .. } | I::ConstI64(..)
+        | I::ConstF64(..) | I::ConstTensor(..) | I::ConstDenseTensor { .. }
+        | I::Param { .. } | I::Sum { .. } | I::Mean { .. } | I::Relu { .. } | I::ReluGrad { .. }
+        | I::Reshape { .. } | I::ExpandDims { .. } | I::Squeeze { .. } | I::Transpose { .. }
+        | I::Dot { .. } | I::MatMul { .. } | I::Conv2d { .. } | I::Conv2dGradInput { .. }
+        | I::Conv2dGradFilter { .. } | I::Index { .. } | I::Slice { .. } | I::SparseAttr { .. }
+        => true,
+        #[cfg(feature = "std-surface")]
+        I::BinOp { op: B::BitAnd | B::BitOr | B::BitXor | B::Shl | B::Shr, .. } | I::ConstStr { .. }
+        | I::ConstArray { .. } | I::VecFma { .. } | I::VecMulAddQ16 { .. } | I::VecReduceAdd { .. }
+        | I::VecReduceAddI64 { .. } => true,
+        // Calls, array loads and stores, gathers, vector loads, `If` and `Region` stay.
+        _ => false,
+    }
 }
