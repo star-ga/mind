@@ -28,6 +28,7 @@
 //! `CARGO_BIN_EXE_mindc` is available to every integration test in this crate.
 
 pub mod gate;
+pub mod legs;
 pub mod mic_record;
 pub mod x509_so;
 pub mod xsi_gate;

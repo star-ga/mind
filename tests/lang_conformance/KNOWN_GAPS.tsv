@@ -1,12 +1,12 @@
 # Rows where the compiler of this tree differs from the expected verdict (see docs/lang-conformance.md).
 # The count may never grow: the gate compares it with every committed version of this file.
 id	class	key
-control/block_arg	native-only-gap	lane.source.set
-control/block_expr	native-only-gap	lane.source.set
-control/block_expr_stmts	conformance-gap	E1001
-control/block_tail	conformance-gap	E1001
+control/block_arg	native-only-gap	lane.source.block
+control/block_expr	native-only-gap	lane.source.block
+control/block_expr_stmts	native-only-gap	lane.source.block
+control/block_tail	native-only-gap	lane.source.block
 control/compound_mod	loose	check accepts
-control/defer_body	conformance-gap	E1001
+control/defer_body	conformance-gap	E2002
 control/let_tuple_typed	conformance-gap	E1001
 control/match_binding	native-only-gap	lane.source.match
 control/match_block_arm	native-only-gap	lane.source.match

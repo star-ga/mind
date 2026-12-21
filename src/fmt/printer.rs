@@ -24,6 +24,7 @@ use crate::ast::{
 use crate::parser::{TriviaKind, TriviaStream};
 use crate::project::MindcraftFormatConfig;
 
+mod brace_lit;
 mod spelling;
 
 // ---------------------------------------------------------------------------
@@ -1321,28 +1322,8 @@ fn emit_expr(p: &mut Printer, node: &Node) {
             }
             p.push("]");
         }
-        Node::MapLit { entries, .. } => {
-            p.push("{");
-            for (i, (k, v)) in entries.iter().enumerate() {
-                if i > 0 {
-                    p.push(", ");
-                }
-                emit_expr(p, k);
-                p.push(": ");
-                emit_expr(p, v);
-            }
-            p.push("}");
-        }
-        Node::SetLit { elements, .. } => {
-            p.push("{");
-            for (i, e) in elements.iter().enumerate() {
-                if i > 0 {
-                    p.push(", ");
-                }
-                emit_expr(p, e);
-            }
-            p.push("}");
-        }
+        Node::MapLit { entries, .. } => brace_lit::emit_map(p, entries),
+        Node::SetLit { elements, .. } => brace_lit::emit_set(p, elements),
         Node::As { expr, ty, .. } => {
             emit_expr(p, expr);
             p.push(" as ");

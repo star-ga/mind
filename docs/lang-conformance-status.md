@@ -20,8 +20,8 @@ verdict that the specification demands.
 
 | class | rows |
 |---|---|
-| conformance-gap | 45 |
-| native-only-gap | 63 |
+| conformance-gap | 43 |
+| native-only-gap | 65 |
 | loose | 45 |
 | unkeyed-refusal | 13 |
 
@@ -29,9 +29,7 @@ verdict that the specification demands.
 
 | row | measured key | specification reference |
 |---|---|---|
-| `control/block_expr_stmts` | `E1001` | grammar-syntax.ebnf:104 Block {Statement} [Expression] |
-| `control/block_tail` | `E1001` | grammar-syntax.ebnf:104 Block {Statement} [Expression] |
-| `control/defer_body` | `E1001` | grammar-syntax.ebnf:128 + 104 (Block may hold statements) |
+| `control/defer_body` | `E2002` | grammar-syntax.ebnf:128 + 104 (Block may hold statements) |
 | `control/let_tuple_typed` | `E1001` | grammar-syntax.ebnf:112 + 120 (Pattern [":" Type]) |
 | `expressions/array_slice_step` | `E1001` | grammar-syntax.ebnf:168 (SliceExpression step); language.md:221 (slice lowers to Slice); ir.md:237-238 (shape and dtype of Slice) |
 | `expressions/float_plus` | `E1001` | grammar-lexical.ebnf:68 (FloatingPointLiteral Sign `+`) |
@@ -79,8 +77,10 @@ verdict that the specification demands.
 
 | row | measured key | specification reference |
 |---|---|---|
-| `control/block_arg` | `lane.source.set` | grammar-syntax.ebnf:199 BlockExpression |
-| `control/block_expr` | `lane.source.set` | grammar-syntax.ebnf:199 BlockExpression = Block |
+| `control/block_arg` | `lane.source.block` | grammar-syntax.ebnf:199 BlockExpression |
+| `control/block_expr` | `lane.source.block` | grammar-syntax.ebnf:199 BlockExpression = Block |
+| `control/block_expr_stmts` | `lane.source.block` | grammar-syntax.ebnf:104 Block {Statement} [Expression] |
+| `control/block_tail` | `lane.source.block` | grammar-syntax.ebnf:104 Block {Statement} [Expression] |
 | `control/match_binding` | `lane.source.match` | grammar-syntax.ebnf:119 IdentifierPattern, 204 MatchArm; errors.md:276 (first-match semantics) |
 | `control/match_block_arm` | `lane.source.match` | grammar-syntax.ebnf:204 MatchArm (Pattern => Block) |
 | `control/match_enum_multi_payload` | `lane.source.top_level` | types.md:279-281 (variant pattern spellings); grammar-syntax.ebnf:229-230 |

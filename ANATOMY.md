@@ -5,7 +5,7 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4099 | **Est. tokens:** ~6,672,919
+**Files:** 4106 | **Est. tokens:** ~6,672,919
 **Generated:** 2026-12-19 21:57 UTC
 
 ## Token Budget Guide
@@ -171,7 +171,7 @@
 | `src/diagnostics/` | 4 | ~18,062 |
 | `src/distributed/` | 6 | ~7,725 |
 | `src/doc/` | 3 | ~11,002 |
-| `src/eval/` | 60 | ~198,157 |
+| `src/eval/` | 61 | ~199,073 |
 | `src/eval/stdlib/` | 2 | ~8,577 |
 | `src/eval/string_equality/` | 12 | ~48,161 |
 | `src/eval/string_equality/facts/` | 1 | ~1,401 |
@@ -179,7 +179,7 @@
 | `src/exec/` | 3 | ~5,522 |
 | `src/ffi/` | 3 | ~5,541 |
 | `src/fmt/` | 3 | ~27,565 |
-| `src/fmt/printer/` | 1 | ~1,912 |
+| `src/fmt/printer/` | 2 | ~2,188 |
 | `src/intrinsics/` | 1 | ~4,055 |
 | `src/ir/` | 20 | ~109,438 |
 | `src/ir/compact/` | 3 | ~15,303 |
@@ -198,7 +198,7 @@
 | `src/ops/` | 3 | ~4,764 |
 | `src/opt/` | 11 | ~55,616 |
 | `src/package/` | 2 | ~1,877 |
-| `src/parser/` | 10 | ~32,624 |
+| `src/parser/` | 12 | ~34,477 |
 | `src/phf/` | 1 | ~4,955 |
 | `src/project/` | 28 | ~105,392 |
 | `src/project/build_lock/` | 1 | ~1,362 |
@@ -218,14 +218,14 @@
 | `src/types/` | 10 | ~23,611 |
 | `src/workspace/` | 1 | ~4,906 |
 | `std/` | 78 | ~323,437 |
-| `tests/` | 537 | ~1,338,647 |
+| `tests/` | 539 | ~1,342,721 |
 | `tests/alloc_checked_support/` | 1 | ~1,234 |
 | `tests/alloc_trap_support/` | 1 | ~371 |
 | `tests/audit_repro/` | 1 | ~1,436 |
 | `tests/autodiff/` | 2 | ~247 |
 | `tests/backend/` | 2 | ~125 |
 | `tests/build_run_blocker_parts/` | 1 | ~3,301 |
-| `tests/common/` | 8 | ~19,257 |
+| `tests/common/` | 9 | ~20,355 |
 | `tests/conformance/cpu_baseline/` | 12 | ~390 |
 | `tests/conformance/gpu_profile/` | 2 | ~11 |
 | `tests/cross_substrate_identity/` | 2 | ~4,706 |
@@ -2753,6 +2753,7 @@
 - `record_store.rs` (~2457 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `result_variants.rs` (~602 tok, large) — Copyright 2026 STARGA Inc.
 - `slice_abi.rs` (~325 tok, medium) — Copyright 2025 STARGA Inc.
+- `block_value.rs` (~916 tok, large) — Copyright 2026 STARGA Inc.
 ### `src/eval/stdlib/`
 
 - `mod.rs` (~169 tok, small) — Copyright 2025 STARGA Inc.
@@ -2813,6 +2814,7 @@
 ### `src/fmt/printer/`
 
 - `spelling.rs` (~1912 tok, huge) — Copyright 2025 STARGA Inc.
+- `brace_lit.rs` (~276 tok, medium) — Copyright 2026 STARGA Inc.
 ### `src/`
 
 - `intrinsic_contract.rs` (~4987 tok, huge) — Copyright 2025 STARGA Inc.
@@ -3002,6 +3004,8 @@
 - `paths.rs` (~695 tok, large) — Copyright 2026 STARGA Inc.
 - `spelling.rs` (~1973 tok, huge) — Copyright 2025 STARGA Inc.
 - `trivia.rs` (~4061 tok, huge) — Copyright 2025 STARGA Inc.
+- `head.rs` (~729 tok, large) — Copyright 2026 STARGA Inc.
+- `block_expr.rs` (~1124 tok, large) — Copyright 2026 STARGA Inc.
 ### `src/phf/`
 
 - `mod.rs` (~4955 tok, huge) — Copyright 2025 STARGA Inc.
@@ -3252,6 +3256,8 @@
 - `aggshape_reject.rs` (~1842 tok, huge) — Copyright 2025 STARGA Inc.
 - `alias_miscompile_run.rs` (~1287 tok, large) — Copyright 2025 STARGA Inc.
 - `alloc_checked_sites.rs` (~3800 tok, huge) — Copyright 2025-2026 STARGA Inc.
+- `range_bound_expr.rs` (~1897 tok, huge) — Copyright 2026 STARGA Inc.
+- `block_expr_value.rs` (~2177 tok, huge) — Copyright 2026 STARGA Inc.
 ### `tests/alloc_checked_support/`
 
 - `rows.rs` (~1234 tok, large) — Copyright 2025-2026 STARGA Inc.
@@ -3347,6 +3353,7 @@
 - `x509_so.rs` (~1351 tok, large) — Copyright 2025-2026 STARGA Inc.
 - `xsi_gate.rs` (~4684 tok, huge) — Copyright 2025 STARGA Inc.
 - `xsi_workloads.rs` (~606 tok, large) — Copyright 2025 STARGA Inc.
+- `legs.rs` (~1098 tok, large) — Copyright 2026 STARGA Inc.
 ### `tests/`
 
 - `compound_assign.rs` (~984 tok, large) — Copyright 2025 STARGA Inc.

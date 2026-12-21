@@ -13,9 +13,9 @@
 use crate::ast::Node;
 
 use super::{
-    COND_TYPE_MISMATCH_CODE, Pretty, RETURN_TYPE_MISMATCH_CODE, TypeEnv, ValueType,
+    COND_TYPE_MISMATCH_CODE, Pretty, RETURN_TYPE_MISMATCH_CODE, TYPE_ERR_CODE, TypeEnv, ValueType,
     cond_is_boolean_intent, describe_value_type, diag_from_span, infer_expr, is_float_scalar,
-    is_int_scalar,
+    is_int_scalar, scalar_class_of_ann,
 };
 
 /// Early check-phase diagnostics that need the enclosing function's declared
@@ -50,6 +50,18 @@ fn denotes_truth_value(node: &Node) -> bool {
     match node {
         Node::Paren(inner, _) => denotes_truth_value(inner),
         other => cond_is_boolean_intent(other),
+    }
+}
+
+/// Does the last statement of a block bind, assign or loop (a unit statement, no tail value)?
+fn ends_in_statement(stmts: &[Node]) -> bool {
+    match stmts.last() {
+        Some(Node::Let { .. } | Node::LetTuple { .. } | Node::Assign { .. })
+        | Some(Node::IndexAssign { .. } | Node::FieldAssign { .. })
+        | Some(Node::For { .. } | Node::ForEach { .. }) => true,
+        #[cfg(feature = "std-surface")]
+        Some(Node::While { .. }) => true,
+        _ => false,
     }
 }
 
@@ -108,6 +120,27 @@ fn check_return_and_cond_node(
             }
             _ => {}
         },
+        // A block that ends in a statement has the type unit, so it cannot start a scalar
+        // (E2001, spec `Statement types`). A block that ends in `return` diverges: not here.
+        Node::Let {
+            ann: Some(ann),
+            value,
+            ..
+        } if scalar_class_of_ann(ann).is_some() => {
+            if let Node::Block { stmts, span } = value.as_ref() {
+                if ends_in_statement(stmts) {
+                    errs.push(diag_from_span(
+                        src,
+                        file,
+                        "type mismatch: this block ends in a statement, so its value is unit, \
+                         not the annotated type; end the block with an expression"
+                            .to_string(),
+                        *span,
+                        TYPE_ERR_CODE,
+                    ));
+                }
+            }
+        }
         Node::If {
             cond,
             then_branch,

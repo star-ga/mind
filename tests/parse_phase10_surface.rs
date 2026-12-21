@@ -482,17 +482,22 @@ fn float_tuple_return_fails_loud() {
 #[test]
 fn does_not_parse_struct_literal_for_arbitrary_block() {
     // Lookahead must reject `IDENT { stmt }` shape (no `field: value` pair).
-    // Even though this is invalid at expression position regardless, we
-    // want the parser to NOT misparse it as a struct literal first.
-    // Here `Pair { let x = 1 }` is not a valid struct literal because
-    // the body doesn't start with `field:`.
+    // `Pair { let x = 1 }` is not a struct literal because the body does not
+    // start with `field:`; the brace is a block of its own (row 193), so the
+    // name stays a plain identifier and no struct literal is built.
     let src = "module m {\n\
                  struct Pair { a: i32 }\n\
                  fn f() -> i32 { let p = Pair { let x = 1 }\n 0 }\n\
                }\n";
+    let module = parser::parse(src).expect("two statements: `let p = Pair` and a block");
+    let dump = format!("{module:?}");
     assert!(
-        !parses(src),
-        "non-`field:value` body must not be accepted as struct literal"
+        !dump.contains("StructLit"),
+        "non-`field:value` body must not be accepted as struct literal:\n{dump}"
+    );
+    assert!(
+        dump.contains("Block"),
+        "the brace must be a block of its own:\n{dump}"
     );
 }
 

@@ -27,8 +27,10 @@ use crate::diagnostics::{Diagnostic as PrettyDiagnostic, Span as DiagnosticSpan}
 use crate::types::ConvPadding;
 
 mod assert;
+mod block_expr;
 mod dotted_field;
 mod eval_imports;
+mod head;
 mod lexeme;
 pub mod limits;
 mod paths;
@@ -124,6 +126,8 @@ pub(crate) struct P<'a> {
     depth: usize,
     /// Height bound of the subtree being parsed, counted by `bump`.
     height: usize,
+    /// In the head of `for`, `if`, `while` or `match` (`head.rs`): a name before `{` opens the block.
+    head: bool,
     /// Offsets of `tensor.*` calls whose dedicated form failed to parse.
     form_failed: std::collections::BTreeSet<usize>,
 }
@@ -319,6 +323,7 @@ impl<'a> P<'a> {
             eval_import_refs: None,
             depth: 0,
             height: 0,
+            head: false,
             form_failed: std::collections::BTreeSet::new(),
         }
     }
@@ -1195,6 +1200,10 @@ impl<'a> P<'a> {
     }
 
     fn parse_fn_body_stmts(&mut self) -> Result<Vec<Node>, ParseError> {
+        self.ungrouped(Self::fn_body_stmts)
+    }
+
+    fn fn_body_stmts(&mut self) -> Result<Vec<Node>, ParseError> {
         let mut stmts = Vec::new();
         self.skip_ws_and_newlines();
         while !self.at_end() && !self.at(b'}') {
@@ -3088,15 +3097,12 @@ impl<'a> P<'a> {
             return Err(self.err("expected 'in' after loop variable".into()));
         }
         self.skip_ws_and_newlines();
-        let start_expr = self.parse_atom()?;
+        let start_expr = self.head_expr()?;
         self.skip_ws();
-        // No `..` → this is a FOR-EACH over a collection: `for x in coll { … }`.
+        // No `..` / `..=` → this is a FOR-EACH over a collection: `for x in coll { … }`.
         // `start_expr` is the collection expression. (A range `for i in a..b`
         // takes the branch below.)
-        if !(self.pos + 1 < self.b.len()
-            && self.b[self.pos] == b'.'
-            && self.b[self.pos + 1] == b'.')
-        {
+        let Some(inclusive) = self.range_dots() else {
             self.skip_ws_and_newlines();
             self.nest(|p| p.expect(b'{'))?;
             let body = self.parse_fn_body_stmts()?;
@@ -3113,10 +3119,14 @@ impl<'a> P<'a> {
                 body,
                 span,
             });
-        }
-        self.pos += 2;
+        };
         self.skip_ws_and_newlines();
-        let end_expr = self.parse_atom()?;
+        let end_expr = self.head_expr()?;
+        let end_expr = if inclusive {
+            self.exclusive_end(end_expr)?
+        } else {
+            end_expr
+        };
         self.skip_ws_and_newlines();
         self.nest(|p| p.expect(b'{'))?;
         let body = self.parse_fn_body_stmts()?;
@@ -3164,7 +3174,7 @@ impl<'a> P<'a> {
         let start = self.pos;
         self.pos += 2; // "if"
         self.skip_ws_and_newlines();
-        let cond = self.parse_expr()?;
+        let cond = self.head_expr()?;
         self.skip_ws_and_newlines();
         self.nest(|p| p.expect(b'{'))?;
         let then_branch = self.parse_fn_body_stmts()?;
@@ -3205,7 +3215,7 @@ impl<'a> P<'a> {
         let start = self.pos;
         self.pos += 5; // consume "while"
         self.skip_ws_and_newlines();
-        let cond = self.parse_expr()?;
+        let cond = self.head_expr()?;
         self.skip_ws_and_newlines();
         self.nest(|p| p.expect(b'{'))?;
         let body = self.parse_fn_body_stmts()?;
@@ -3685,70 +3695,6 @@ impl<'a> P<'a> {
         Ok(Node::ArrayLit { elements, span })
     }
 
-    /// Parse a brace literal: a MAP `{ key: value, … }` (colon-separated) or a
-    /// SET `{ a, b, c }` (comma-separated, no colons). Disambiguated by the
-    /// token after the first element: `:` → map, `,`/`}` → set. The empty `{}`
-    /// is a MapLit (both lower to `map_new`). Trailing comma allowed.
-    fn parse_map_lit(&mut self) -> Result<Node, ParseError> {
-        let start = self.pos;
-        self.expect(b'{')?;
-        self.skip_ws_and_newlines();
-        if self.at(b'}') {
-            self.pos += 1;
-            return Ok(Node::MapLit {
-                entries: Vec::new(),
-                span: Span::new(start, self.pos),
-            });
-        }
-        // Parse the first element, then decide map vs set by the next token.
-        let first = self.parse_expr()?;
-        self.skip_ws();
-        if self.at(b':') {
-            // MAP: `{ k: v, … }`.
-            self.pos += 1; // ':'
-            self.skip_ws_and_newlines();
-            let first_val = self.parse_expr()?;
-            let mut entries: Vec<(Node, Node)> = vec![(first, first_val)];
-            self.skip_ws_and_newlines();
-            while self.eat(b',') {
-                self.skip_ws_and_newlines();
-                if self.at(b'}') {
-                    break;
-                }
-                let key = self.parse_expr()?;
-                self.skip_ws();
-                self.expect(b':')?;
-                self.skip_ws_and_newlines();
-                let value = self.parse_expr()?;
-                entries.push((key, value));
-                self.skip_ws_and_newlines();
-            }
-            self.skip_ws_and_newlines();
-            self.expect(b'}')?;
-            return Ok(Node::MapLit {
-                entries,
-                span: Span::new(start, self.pos),
-            });
-        }
-        // SET: `{ a, b, c }`.
-        let mut elements: Vec<Node> = vec![first];
-        self.skip_ws_and_newlines();
-        while self.eat(b',') {
-            self.skip_ws_and_newlines();
-            if self.at(b'}') {
-                break;
-            }
-            elements.push(self.parse_expr()?);
-            self.skip_ws_and_newlines();
-        }
-        self.skip_ws_and_newlines();
-        self.expect(b'}')?;
-        Ok(Node::SetLit {
-            elements,
-            span: Span::new(start, self.pos),
-        })
-    }
-
     fn parse_atom(&mut self) -> Result<Node, ParseError> {
         self.nest(Self::parse_atom_inner)
     }
@@ -4177,13 +4123,12 @@ impl<'a> P<'a> {
         if self.at(b'[') {
             return self.parse_array_lit();
         }
-        // A bare `{` in expression position is a MAP literal (`{}` or
-        // `{ k: v, … }`). A named struct literal `Name { … }` is parsed in the
-        // identifier path (the name comes first), so a leading `{` here is never
-        // a struct literal; statement blocks are parsed by the statement layer,
-        // not parse_primary.
+        // A bare `{` in expression position is a block, or a MAP / SET literal (`{}`,
+        // `{ k: v, … }`, `{ a, b }`): `block_expr.rs` tells them apart. A named struct
+        // literal `Name { … }` is parsed in the identifier path (the name comes first),
+        // so a leading `{` here is never a struct literal.
         if self.at(b'{') {
-            return self.parse_map_lit();
+            return self.parse_brace_expr();
         }
         // Byte-string literal `b"..."` (#5): the `b` prefix marks a raw byte-slice
         // literal. The bytes are identical to a plain string literal, so consume the
@@ -4618,6 +4563,10 @@ impl<'a> P<'a> {
     }
 
     fn parse_tuple_or_paren(&mut self) -> Result<Node, ParseError> {
+        self.ungrouped(Self::tuple_or_paren)
+    }
+
+    fn tuple_or_paren(&mut self) -> Result<Node, ParseError> {
         let start = self.pos;
         self.expect(b'(')?;
         let mut items = Vec::new();
@@ -4669,9 +4618,10 @@ impl<'a> P<'a> {
         {
             i += 1;
         }
-        // Empty body `{ }` is a valid (zero-field) struct literal.
+        // Empty body `{ }` is a valid (zero-field) struct literal, except in a head,
+        // where the name before it is the end of the head and `{ }` is the block.
         if i < self.b.len() && self.b[i] == b'}' {
-            return true;
+            return !self.head;
         }
         // First non-whitespace token must be an identifier.
         let id_start = i;
@@ -4730,6 +4680,10 @@ impl<'a> P<'a> {
     }
 
     fn parse_generic_call(&mut self, callee: String, start: usize) -> Result<Node, ParseError> {
+        self.ungrouped(|p| p.generic_call(callee, start))
+    }
+
+    fn generic_call(&mut self, callee: String, start: usize) -> Result<Node, ParseError> {
         self.expect(b'(')?;
         let mut args = Vec::new();
         self.skip_ws_and_newlines();
@@ -5351,7 +5305,7 @@ impl<'a> P<'a> {
         let start = self.pos;
         self.pos += 5; // "match"
         self.skip_ws_and_newlines();
-        let scrutinee = self.parse_expr()?;
+        let scrutinee = self.head_expr()?;
         self.skip_ws_and_newlines();
         self.expect(b'{')?;
         let mut arms = Vec::new();
