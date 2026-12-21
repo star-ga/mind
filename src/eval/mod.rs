@@ -41,6 +41,7 @@ pub(crate) mod enum_cmp;
 mod enum_payload;
 pub(crate) mod extern_c_intrinsics;
 mod float_ops;
+pub mod int_div;
 pub mod interp_mem;
 pub mod ir_interp;
 mod loops;
@@ -383,6 +384,9 @@ pub enum EvalError {
     UnsupportedMsg(String),
     #[error("division by zero")]
     DivZero,
+    /// `INT_MIN / -1` or `INT_MIN % -1` on an `i64`: a division trap, like `DivZero`.
+    #[error("integer division overflow: INT_MIN / -1")]
+    DivOverflow,
     #[error("unknown variable: {0}")]
     UnknownVar(String),
     #[error("type error: {msg}")]
@@ -2559,18 +2563,8 @@ fn apply_int_op(op: BinOp, left: i64, right: i64) -> Result<i64, EvalError> {
         BinOp::Add => left.wrapping_add(right),
         BinOp::Sub => left.wrapping_sub(right),
         BinOp::Mul => left.wrapping_mul(right),
-        BinOp::Div => {
-            if right == 0 {
-                return Err(EvalError::DivZero);
-            }
-            left / right
-        }
-        BinOp::Mod => {
-            if right == 0 {
-                return Err(EvalError::DivZero);
-            }
-            left % right
-        }
+        BinOp::Div => int_div::div(left, right)?,
+        BinOp::Mod => int_div::rem(left, right)?,
         BinOp::Lt => (left < right) as i64,
         BinOp::Le => (left <= right) as i64,
         BinOp::Gt => (left > right) as i64,
@@ -2584,11 +2578,10 @@ fn apply_int_op(op: BinOp, left: i64, right: i64) -> Result<i64, EvalError> {
 /// compiled plain-i64 arm's `ScalarU64` path. Operands are the raw i64 bit
 /// patterns; they are reinterpreted as `u64` for the sign-sensitive ops
 /// (`/ % < <= > >=`), so a value with the high bit set behaves as an unsigned
-/// magnitude. Division / remainder by zero is the SAME deterministic total
-/// contract the codegen emits (`x/0 == 0`, `x%0 == 0`) rather than a trap — so
-/// interp == artifact. `+ − × == !=` are bit-identical to the signed path (they
-/// never inspect the operand as an ordered value), so they defer to
-/// `apply_int_op` for exact parity.
+/// magnitude. A zero divisor traps (`int_div::udiv`), as the compiled build
+/// does. `+ − × == !=` are bit-identical to the signed path (they never
+/// inspect the operand as an ordered value), so they defer to `apply_int_op`
+/// for exact parity.
 fn apply_int_op_u64(op: BinOp, left: i64, right: i64) -> Result<i64, EvalError> {
     // Marshalled-string-record class guard — see `guard_str_record_value_op`.
     // The unsigned dispatcher handles `< <= > >=` itself (never reaching
@@ -2597,11 +2590,8 @@ fn apply_int_op_u64(op: BinOp, left: i64, right: i64) -> Result<i64, EvalError> 
     let a = left as u64;
     let b = right as u64;
     Ok(match op {
-        // `x/0 == 0` / `x%0 == 0` — the deterministic total-division contract the
-        // codegen emits (no trap). `checked_div`/`checked_rem` yield `None` on a
-        // zero divisor, mapped to 0.
-        BinOp::Div => a.checked_div(b).unwrap_or(0) as i64,
-        BinOp::Mod => a.checked_rem(b).unwrap_or(0) as i64,
+        BinOp::Div => int_div::udiv(left, right)?,
+        BinOp::Mod => int_div::urem(left, right)?,
         BinOp::Lt => (a < b) as i64,
         BinOp::Le => (a <= b) as i64,
         BinOp::Gt => (a > b) as i64,
