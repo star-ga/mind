@@ -7,6 +7,7 @@
 #   and 7 are the bytes that the 0105 compiler builds from the CURRENT file; renamed back, the bytes of the compiler under test equal them.
 # new: the path is not in the baseline. Columns 6 and 7 are the bytes that the 0105 compiler builds from it; renamed back, the bytes of
 #   the compiler under test equal them.
+# form: a program form that the 0105 compiler read as another form (a brace as a set, or a refusal) and that the language defines as a block (row 193). The row pins the new bytes; the end-to-end run is tests/block_expr_value.rs. Columns 6 and 7 are `-`.
 # A path whose bytes differ and has no row, a row whose proof does not hold, and a row for a path whose bytes did not move are red.
 # The 0105 compiler is the 0.10.5 release compiler (the baseline rows were built by the 0105 line).
 examples/emit_ir/main.mind	sha256:b8c77c753e8e89a04114e4903fd1d75d72729b2ef2bd02587ea9cbb5222d7a40	sha256:b28d5f9bd98db5bde6387c33ee015ff357b27cd58d8f62aad81966164698b034	alloc_or_trap	a record site names __mind_alloc_checked: renamed back, its mic@3 bytes are the baseline bytes	-	-
