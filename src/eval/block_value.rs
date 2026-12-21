@@ -6,9 +6,9 @@
 //!
 //! `let v = { stmts; tail }` binds the tail of the block (`BlockExpression` of
 //! `spec/v1.0/grammar-syntax.ebnf`). The straight-line arm of `lower_expr` carries a block
-//! of `let`s and expressions. A block that assigns, loops, branches or returns is lowered
-//! as the then-branch of an always-taken `if`: that lowering owns the exit-environment
-//! threading of outer assignments, the scope of the block locals and the early `return`.
+//! of `let`s, loops, branches and expressions. A block that assigns an outer variable at its
+//! own level is lowered as the then-branch of an always-taken `if`: that lowering owns the
+//! exit-environment threading of the outer assignment.
 
 #[cfg(feature = "std-surface")]
 use super::HashMap;
@@ -17,30 +17,13 @@ use crate::ast::Literal;
 #[cfg(feature = "std-surface")]
 use crate::ir::{Instr, ValueId};
 
-/// Does a value-position block hold a statement that only the branch lowering carries?
+/// Does a value-position block assign an outer variable at its own level? Only the branch
+/// lowering threads that assignment out of the block. A block of `let`s and expressions (the
+/// shape that the `match` desugar builds) keeps the straight-line arm, so its bytes do not move.
 pub(super) fn needs_branch_form(stmts: &[ast::Node]) -> bool {
-    use ast::Node as N;
-    stmts.iter().any(|stmt| {
-        matches!(
-            stmt,
-            N::Assign { .. }
-                | N::IndexAssign { .. }
-                | N::FieldAssign { .. }
-                | N::For { .. }
-                | N::ForEach { .. }
-                | N::If { .. }
-                | N::Return { .. }
-        ) || {
-            #[cfg(feature = "std-surface")]
-            {
-                matches!(stmt, N::While { .. } | N::Break { .. } | N::Continue { .. })
-            }
-            #[cfg(not(feature = "std-surface"))]
-            {
-                false
-            }
-        }
-    })
+    stmts
+        .iter()
+        .any(|stmt| matches!(stmt, ast::Node::Assign { .. }))
 }
 
 /// The block as the branch of an `if` whose condition is the constant 1.
