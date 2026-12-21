@@ -452,3 +452,12 @@ gives the default the caller passes), and `tc_arith_ty` types an arithmetic resu
 beside an i64 operand as i64 (the checker types no call result). It imports `nb_ast`
 and `nb_emit_core` only; `main.mind` passes the types of the two operands and the
 default. `MAIN_MIND_LINE_PIN` went down to 67722.
+
+## The image word walks
+
+`nb_image_scan.mind` holds the scan for the `__mind_alloc_checked` name in the
+native compile image (`alloc_name_byte`, `alloc_name_matches_at`,
+`alloc_name_is_pair`, `find_alloc_name_pair`, `find_alloc_name_walk`) and the
+word copy of a source (`nfn_copy_src_walk`), moved out of `main.mind`
+unchanged. `find_alloc_name_span` and `nfn_copy_src_bytes`, which halve a long
+range before they call the walks, stay in `main.mind`.
