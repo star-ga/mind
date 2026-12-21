@@ -486,6 +486,18 @@ jobs:
           cargo test --locked --verbose --no-default-features --features autodiff
           cargo test --locked --verbose --no-default-features --features mlir-lowering
           cargo test --locked --verbose --no-default-features --features cpu-buffers
+          # tests/autodiff_loop_refusal.rs (row 200, public issue 412) is
+          # `#![cfg(all(feature = "autodiff", feature = "std-surface"))]`: the
+          # autodiff-only run above builds it as an EMPTY harness (`ok. 0 passed`).
+          # Run it with both features and assert its count, as for ffi_header below.
+          aout=$(cargo test --locked --no-default-features --features "autodiff std-surface" --test autodiff_loop_refusal)
+          echo "$aout"
+          an=$(sed -n '/^test result: ok\. \([0-9][0-9]*\) passed.*/{s//\1/p;q;}' <<<"$aout")
+          if [ "${an:-0}" -lt 6 ]; then
+            echo "FAIL: tests/autodiff_loop_refusal.rs executed ${an:-0} tests (6 expected) - cfg'd out (empty harness), not passing" >&2
+            exit 1
+          fi
+          echo "autodiff_loop_refusal tests executed: $an"
 
       - name: Install GNU timeout on macOS
         if: runner.os == 'macOS'
