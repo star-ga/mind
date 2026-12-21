@@ -17,7 +17,7 @@ use std::process::Command;
 /// Measured non-test lines. Growth fails. A shrink stays green. Notes of each rise:
 /// tests/non_test_rust_line_notes.tsv. 2026-11-27: +146 (150,927 -> 151,073) for the verifier
 /// defect fixes (strict evidence MAP read, refusal lines, report fields; text in a data file).
-const NON_TEST_RUST_LINE_MAX: usize = 152_824;
+const NON_TEST_RUST_LINE_MAX: usize = 152_807;
 /// Measured test lines, the second column. 2026-12-19: +5 (35,231 -> 35,236), the bare-block import test of
 /// import_list_tests.rs. 2026-12-19: +30 (35,201 -> 35,231), the flush-skip test and
 /// flush counter of atomic_publish.rs. 2026-12-14: +52 (35,149 -> 35,201), refusal text tests
