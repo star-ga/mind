@@ -872,6 +872,17 @@ fn mindc_main() {
         let mic = libmind::ir::compact::emit_mic(&products.ir);
         println!("{}", mic);
     }
+    // P1.1: a runnable artifact (`--emit-obj` / `--emit-shared`) must never be a
+    // silent miscompile. If the source uses a construct outside the i64-scalar
+    // ABI the backend lowers correctly, fail loud here with file:line + RC!=0.
+    // A refused build writes NO file: this precedes every file writer
+    // (`--emit-mic3`, `--emit-evidence`). Stdout inspections stay unaffected.
+    if (cli.compile.emit_obj.is_some() || cli.compile.emit_shared.is_some())
+        && !products.runnable_blockers.is_empty()
+    {
+        emitter.emit_all(&products.runnable_blockers, Some(&source));
+        process::exit(1);
+    }
     mic3_output::emit_mic3_if_requested(&cli.compile, &products);
     emit_evidence_if_requested(&cli.compile, &products, project_nondeterministic);
     #[cfg(feature = "autodiff")]
@@ -890,18 +901,6 @@ fn mindc_main() {
         process::exit(1);
     }
     emit_mlir_if_requested(&cli.compile, &products);
-    // P1.1: a runnable artifact (`--emit-obj` / `--emit-shared`) must never be a
-    // silent miscompile. If the source uses a construct outside the i64-scalar
-    // ABI the backend lowers correctly, fail loud here with file:line + RC!=0.
-    // Inspection emits above (`--emit-ir` / `--emit-mlir`) are intentionally
-    // unaffected — `i32`/`tensor` etc. are valid *types*, just not yet lowerable
-    // to a runnable artifact.
-    if (cli.compile.emit_obj.is_some() || cli.compile.emit_shared.is_some())
-        && !products.runnable_blockers.is_empty()
-    {
-        emitter.emit_all(&products.runnable_blockers, Some(&source));
-        process::exit(1);
-    }
     emit_obj_if_requested(&cli.compile, &products);
     #[cfg(feature = "cross-module-imports")]
     emit_shared_if_requested(&cli.compile, &products, &source, single_file_scope.as_ref());
