@@ -475,7 +475,7 @@ MIC      ████████████████                       
 - The JSON, TOML, TOON, `mic@1` and `mic@2` rows encode the same 6-node graph. The
   `mic@2` row is parsed with the mic@2 reference rules and compared with the
   reference graph before any figure is written
-  (`benchmarks/mic_map_fixture_check.py`); an invalid id reference fails the run.
+  (`benchmarks/mic_benchmark.py --check-fixtures`); an invalid id reference fails the run.
   `mic@2` and the MIC-B row carry no per-node result types, by format design.
   The MIC-B row is a reference-model encoding of that graph (not the shipping
   `emit_mic3` output), and the MAP row is an illustrative session whose embedded

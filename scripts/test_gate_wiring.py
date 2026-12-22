@@ -308,7 +308,7 @@ def main() -> int:
                              "print('test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out')\n")
             cargo.chmod(0o755)
             (d / "scripts/workflow_scan.py").write_text(
-                "print('cargo test matrix: rows=10 failed_rows=0')\n", encoding="utf-8"
+                "print('cargo test matrix: rows=11 failed_rows=0')\n", encoding="utf-8"
             )
             env = dict(os.environ, PATH=str(fake) + os.pathsep + os.environ["PATH"],
                        PREFLIGHT_TEST_MODE=mode)
@@ -329,7 +329,7 @@ def main() -> int:
                 failures.append(f"executed preflight {mode}: {output}")
 
     # Run the real scanner entry point against argv-recording fake cargo.  This
-    # pins the 10 semantic CI rows, positive-count contract, dynamic lock option,
+    # pins the 11 semantic CI rows, positive-count contract, dynamic lock option,
     # and the exact pre-`--` location of injected Cargo options.
     with tempfile.TemporaryDirectory() as td:
         d = Path(td)
@@ -366,16 +366,16 @@ def main() -> int:
         recorded = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
         control_seen = (d / "control.log.env").read_text(encoding="utf-8").splitlines()
         rows_seen = (d / "argv.log.env").read_text(encoding="utf-8").splitlines()
-        ok = control_seen == ["1 1"] and rows_seen == ["unset unset"] * 10
+        ok = control_seen == ["1 1"] and rows_seen == ["unset unset"] * 11
         print(f"  [{'ok' if ok else 'FAIL'}] matrix rows do not inherit MIND_BENCH_REQUIRE/MIND_INTDOT_VNNI_VERIFY")
         if not ok:
             failures.append(f"matrix env probe: control={control_seen}, rows={sorted(set(rows_seen))}")
         bare = ["test", "--verbose", "--no-default-features", "--no-fail-fast"]
-        ok = (exact.returncode == 0 and len(recorded) == 10 and bare in recorded
-              and any("ffi::sys" in argv for argv in recorded)
+        ok = (exact.returncode == 0 and len(recorded) == 11 and bare in recorded
+              and any("ffi::sys" in argv for argv in recorded) and any(argv[-2] == "autodiff_loop_refusal" for argv in recorded)
               and any("ffi_header" in argv for argv in recorded)
               and all("--locked" not in argv for argv in recorded))
-        print(f"  [{'ok' if ok else 'FAIL'}] typed executor preserves 10 unlocked CI argv: exit={exact.returncode}")
+        print(f"  [{'ok' if ok else 'FAIL'}] typed executor preserves 11 unlocked CI argv: exit={exact.returncode}")
         if not ok:
             failures.append(f"typed argv probe: exit={exact.returncode}, recorded={recorded}, output={exact.stdout + exact.stderr}")
 
@@ -384,7 +384,7 @@ def main() -> int:
         empty = subprocess.run([sys.executable, str(scanner), "run_cargo_test_matrix"],
                                cwd=d, env=empty_env, capture_output=True, text=True, timeout=15)
         empty_argv = log.read_text(encoding="utf-8").splitlines()
-        ok = empty.returncode != 0 and len(empty_argv) == 10 and "passed=0" in empty.stdout
+        ok = empty.returncode != 0 and len(empty_argv) == 11 and "passed=0" in empty.stdout
         print(f"  [{'ok' if ok else 'FAIL'}] zero-test matrix rows fail closed: exit={empty.returncode}")
         if not ok:
             failures.append(f"zero-test probe: exit={empty.returncode}, rows={len(empty_argv)}, output={empty.stdout + empty.stderr}")
@@ -394,7 +394,7 @@ def main() -> int:
         locked = subprocess.run([sys.executable, str(scanner), "run_cargo_test_matrix"],
                                 cwd=d, env=env, capture_output=True, text=True, timeout=15)
         locked_argv = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-        ok = (locked.returncode == 0 and len(locked_argv) == 10
+        ok = (locked.returncode == 0 and len(locked_argv) == 11
               and all("--locked" in argv[:argv.index("--") if "--" in argv else len(argv)]
                       for argv in locked_argv))
         print(f"  [{'ok' if ok else 'FAIL'}] typed executor preserves locked CI argv: exit={locked.returncode}")

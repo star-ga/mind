@@ -35,7 +35,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-import mic_map_fixture_check as fixture_check
+import mic_benchmark as fixture_check
 
 try:
     import tiktoken

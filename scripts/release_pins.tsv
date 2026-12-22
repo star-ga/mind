@@ -2,7 +2,7 @@
 # pin<TAB>file<TAB>file<TAB>sha256<TAB>date<TAB>row: the sha256 of the bytes of the file (nothing dropped, nothing stripped, no newline translated).
 # A pin row changes only in the commit that changes its file. `python3 scripts/check_gate_wiring_release.py --print-pins DATE` prints the 6 rows of the head.
 # token<TAB>name<TAB>regex<TAB>date<TAB>row: after the removal of each token (in this order) the self-host job outside its header, its build step and its last step holds no MINDC and no MIND_BIN.
-pin	.github/workflows/ci.yml	file	9c68eabb85809ec2de05c584f0359ae877008f2d4a388f001caea80aaeb386f1	2026-12-11	the workflow (the control-flow smoke in sections, each with its measured floor)
+pin	.github/workflows/ci.yml	file	956734f82b485cc40a626047e295daeba5a24b6175fb53339cfbe4b4a06aea34	2026-12-21	the workflow (the autodiff loop refusal test with both features and its floor)
 pin	.github/actions/install-mlir-toolchain/action.yml	file	bf0667b0bdb1f528c3190bfb0be57ffef1610f9058862f6968249364e61069e4	2026-12-07	local action of job mindcraft_self_host
 pin	.github/actions/nonempty-artifact/action.yml	file	daa6dea71706d9e1793e772aeb52b56b6f6b978c3f10bb5c6bc3164bee6f4eab	2026-12-07	local action of job mindcraft_self_host
 pin	.github/actions/qemu-user/action.yml	file	2e479ae219ed9644b8d2b44f233c284de5955dd6089542d48082ee42a3e8ce65	2026-12-07	local action of job mindcraft_self_host
