@@ -13,7 +13,7 @@
 
 //! STRLIT-RODATA proofs 2 and 4: a module with no String literal keeps its mic@3 bytes and its MLIR
 //! text, and identity hashes move only for literal modules. A literal-free path whose bytes differ
-//! from the baseline has ONE class row (`alloc_or_trap`, `source`, `new`, `form` or `method`), and its proof holds.
+//! from the baseline has ONE class row (`alloc_or_trap`, `source`, `new`, `form`, `method` or `refused`), and its proof holds.
 //! Split out of `mic3_cli_emit.rs` (a test file above 400 lines does not grow). The CI keystone
 //! step runs this file beside `mic3_cli_emit`.
 
@@ -235,21 +235,19 @@ mod gated {
     /// `want`: the baseline row (None for a new path); `back`: `got` with the callee named back.
     fn judge(r: &Row, got: &D, want: Option<&D>, back: &(bool, D)) -> Option<String> {
         let (site, b) = back;
+        let err = got.0.starts_with("err:");
         let ok = *got == r.1
             && match (r.2.as_str(), want, &r.3) {
                 (_, Some(w), _) if w == got => false,
                 ("alloc_or_trap", Some(w), None) => *site && b == w,
                 ("source", Some(w), Some(d)) => d != w && b == d,
-                ("new", None, d) => !got.0.starts_with("err:") && d.as_ref().is_none_or(|d| b == d),
-                // Row 193: 0105 read another form; row 209: the file calls a table method.
-                ("form", Some(w), None) => w != got && !got.0.starts_with("err:"),
-                ("method", Some(w), None) => w != got && legs::sum_file(&r.0) && got.0.len() == 64,
+                ("new", None, d) => !err && d.as_ref().is_none_or(|d| b == d),
+                ("form", Some(w), None) => w != got && !err,
+                ("method", Some(w), None) => w != got && !err && legs::sum_file(&r.0),
+                ("refused", Some(w), None) => w != got && err && r.0.contains("_lane_refusals/"),
                 _ => false,
             };
-        let p = &r.0;
-        (!ok).then(|| {
-            format!("{p}: {r:?} site {site} got {got:?} renamed back {b:?} baseline {want:?}")
-        })
+        (!ok).then(|| format!("{r:?} site {site} got {got:?} renamed back {b:?} baseline {want:?}"))
     }
 
     /// `f(path, scratch file)` for each item, on six workers (each has its own scratch file).

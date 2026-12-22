@@ -7462,12 +7462,18 @@ pub(super) fn lower_expr_inner(
             // synced past both branch IRs above) — NOT from `then_ir`/`else_ir`,
             // whose sequential id spaces overlap the merge block-arg ids and would
             // collide (exactly as the merge-phi placeholders below do).
-            if then_empty && !else_empty && branch_value_is_f64(&else_ir.instrs, else_result) {
+            if then_empty
+                && !else_empty
+                && branch_value_is_f64(&else_ir.instrs, else_result, &ir.fn_signatures)
+            {
                 let z = ir.fresh();
                 then_ir.instrs.push(Instr::ConstF64(z, 0.0));
                 then_result = z;
             }
-            if else_empty && !then_empty && branch_value_is_f64(&then_ir.instrs, then_result) {
+            if else_empty
+                && !then_empty
+                && branch_value_is_f64(&then_ir.instrs, then_result, &ir.fn_signatures)
+            {
                 let z = ir.fresh();
                 else_ir.instrs.push(Instr::ConstF64(z, 0.0));
                 else_result = z;
@@ -7547,8 +7553,12 @@ pub(super) fn lower_expr_inner(
                 // rather than clashing with the i64 default. i64 stays
                 // `ConstI64(0)` → every all-i64 program is byte-identical.
                 let placeholder_f64 = match (then_has, else_has) {
-                    (Some(tid), None) => branch_value_is_f64(&then_ir.instrs, tid),
-                    (None, Some(eid)) => branch_value_is_f64(&else_ir.instrs, eid),
+                    (Some(tid), None) => {
+                        branch_value_is_f64(&then_ir.instrs, tid, &ir.fn_signatures)
+                    }
+                    (None, Some(eid)) => {
+                        branch_value_is_f64(&else_ir.instrs, eid, &ir.fn_signatures)
+                    }
                     _ => false,
                 };
                 // then-edge value (only meaningful if then falls through).
@@ -11628,7 +11638,11 @@ fn extract_const_i64(node: &ast::Node) -> Option<i64> {
 /// SSA-safe for an i64 value; the only value it can mistype is a genuinely-f64
 /// one-sided binding, which is already broken (the bug this fixes).
 #[cfg(feature = "std-surface")]
-fn branch_value_is_f64(instrs: &[Instr], id: ValueId) -> bool {
+fn branch_value_is_f64(
+    instrs: &[Instr],
+    id: ValueId,
+    fn_signatures: &std::collections::BTreeMap<String, (Vec<ast::TypeAnn>, Option<ast::TypeAnn>)>,
+) -> bool {
     for instr in instrs.iter().rev() {
         match instr {
             Instr::ConstF64(d, _) if *d == id => return true,
@@ -11638,12 +11652,13 @@ fn branch_value_is_f64(instrs: &[Instr], id: ValueId) -> bool {
                     return true;
                 }
                 return matches!(
-                    super::callees::returns_of(name),
+                    fn_signatures.get(name).and_then(|(_, r)| r.as_ref()),
                     Some(ast::TypeAnn::ScalarF64) | Some(ast::TypeAnn::ScalarF32)
                 );
             }
             Instr::BinOp { dst, lhs, rhs, .. } if *dst == id => {
-                return branch_value_is_f64(instrs, *lhs) || branch_value_is_f64(instrs, *rhs);
+                return branch_value_is_f64(instrs, *lhs, fn_signatures)
+                    || branch_value_is_f64(instrs, *rhs, fn_signatures);
             }
             // A nested value-`if` produces its merge outputs (`dst` + each
             // `merge_id`) into THIS scope, but their defining values live in the
@@ -11661,12 +11676,12 @@ fn branch_value_is_f64(instrs: &[Instr], id: ValueId) -> bool {
                 ..
             } => {
                 if *dst == id {
-                    return branch_value_is_f64(then_instrs, *then_result)
-                        || branch_value_is_f64(else_instrs, *else_result);
+                    return branch_value_is_f64(then_instrs, *then_result, fn_signatures)
+                        || branch_value_is_f64(else_instrs, *else_result, fn_signatures);
                 }
                 if let Some((_, tv, ev)) = merges.iter().find(|(m, _, _)| *m == id) {
-                    return branch_value_is_f64(then_instrs, *tv)
-                        || branch_value_is_f64(else_instrs, *ev);
+                    return branch_value_is_f64(then_instrs, *tv, fn_signatures)
+                        || branch_value_is_f64(else_instrs, *ev, fn_signatures);
                 }
             }
             _ => {}
