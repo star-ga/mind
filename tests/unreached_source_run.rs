@@ -18,7 +18,7 @@
 
 mod common;
 
-use common::project_parity::assert_both;
+use common::project_parity::{assert_both, assert_build};
 
 #[test]
 fn an_unimported_module_with_the_same_name_is_not_part_of_the_program() {
@@ -57,4 +57,22 @@ fn a_module_that_an_import_reaches_stays_in() {
         ("lib_c", lib_c),
     ];
     assert_both("transitive", main, &modules, 7);
+}
+
+/// A file that no import reaches and that another file uses keeps its part, though it shares a
+/// name. (`mindc test` reads imported files only.)
+#[test]
+fn an_unimported_module_that_is_used_stays_in() {
+    let main = "import lib_a;\nfn score() -> i64 { return lib_a.v() + helper(); }";
+    let modules = [
+        (
+            "lib_a",
+            "pub const K: i64 = 3;\npub fn v() -> i64 { return K + 2; }",
+        ),
+        (
+            "lib_b",
+            "const K: i64 = 7;\npub fn helper() -> i64 { return 7; }",
+        ),
+    ];
+    assert_build("used", main, &modules, 12);
 }

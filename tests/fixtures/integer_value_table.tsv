@@ -1,0 +1,789 @@
+# The declared type of an integer value, in every form: one row is one program, 777 rows.
+# The values were computed by hand from the rules of the language, not by a compiler. Read by
+# tests/int_types_table_run/values.rs, on the MLIR build and on `mindc test`.
+# files, program: several files are separated by ` @@ `, in the order of the column `files`.
+# want: the i64 that `main` gives; REFUSED: the program is wrong; TRAP: it stops with status 79.
+# open: `ruled:N` - a program that the text of the language refuses in one place and gives the value
+#   N in another (two integer types in one operator, a wider value in a narrower place, a literal out
+#   of range in a `return`): a refusal or N. `gap:N` - a wrong program that a build still takes, with
+#   the value N. `neutral:N` - `&`, `|` and `^` give a value of no width (docs/errors.md), so `want`
+#   is the documented value; N is the value of an operator that keeps the type of its operands.
+# refuses: the engines that refuse a right program by name today. A row must not lose an engine.
+id	files	program	want	open	refuses
+lit-u8-cmp	main.mind	fn main() -> i64 { return if ((200 as u8) + (200 as u8)) > 150 { 30 } else if ((200 as u8) + (200 as u8)) > 100 { 20 } else { 10 }; }	20	-	-
+lit-u8-div	main.mind	fn main() -> i64 { return (((200 as u8) + (200 as u8)) / 3) as i64; }	48	-	-
+lit-u8-rem	main.mind	fn main() -> i64 { return 20 + (((200 as u8) + (200 as u8)) % 10) as i64; }	24	-	-
+lit-u8-shr	main.mind	fn main() -> i64 { return (((200 as u8) + (200 as u8)) >> 2) as i64; }	36	-	-
+lit-u8-nar	main.mind	fn main() -> i64 { return ((((200 as u8) + (200 as u8)) as i8) / 4) as i64; }	-28	-	-
+lit-u8-flt	main.mind	fn main() -> i64 { return (((200 as u8) + (200 as u8)) as f64 / 4.0) as i64; }	36	-	-
+lit-i8-cmp	main.mind	fn main() -> i64 { return if ((100 as i8) + (100 as i8)) > 50 { 30 } else if ((100 as i8) + (100 as i8)) > -100 { 20 } else { 10 }; }	20	-	-
+lit-i8-div	main.mind	fn main() -> i64 { return (((100 as i8) + (100 as i8)) / 8) as i64; }	-7	-	-
+lit-i8-rem	main.mind	fn main() -> i64 { return 20 + (((100 as i8) + (100 as i8)) % 7) as i64; }	20	-	-
+lit-i8-shr	main.mind	fn main() -> i64 { return (((100 as i8) + (100 as i8)) >> 2) as i64; }	-14	-	-
+lit-i8-nar	main.mind	fn main() -> i64 { return ((((100 as i8) + (100 as i8)) as u8) / 8) as i64; }	25	-	-
+lit-i8-flt	main.mind	fn main() -> i64 { return (((100 as i8) + (100 as i8)) as f64 / 4.0) as i64; }	-14	-	-
+lit-i32-cmp	main.mind	fn main() -> i64 { return if (-2000000000 as i32) > 1000000000 { 30 } else if (-2000000000 as i32) > -2100000000 { 20 } else { 10 }; }	20	-	-
+lit-i32-div	main.mind	fn main() -> i64 { return ((-2000000000 as i32) / 1000000000) as i64; }	-2	-	-
+lit-i32-rem	main.mind	fn main() -> i64 { return 20 + ((-2000000000 as i32) % 125) as i64; }	20	-	-
+lit-i32-shr	main.mind	fn main() -> i64 { return ((-2000000000 as i32) >> 28) as i64; }	-8	-	-
+lit-i32-nar	main.mind	fn main() -> i64 { return (((-2000000000 as i32) as i16) / 1024) as i64; }	27	-	-
+lit-i32-flt	main.mind	fn main() -> i64 { return ((-2000000000 as i32) as f64 / 1000000000.0) as i64; }	-2	-	-
+lit-u32-cmp	main.mind	fn main() -> i64 { return if (4000000000 as u32) > 4100000000 { 30 } else if (4000000000 as u32) > 1000000000 { 20 } else { 10 }; }	20	-	-
+lit-u32-div	main.mind	fn main() -> i64 { return ((4000000000 as u32) / 1000000000) as i64; }	4	-	-
+lit-u32-rem	main.mind	fn main() -> i64 { return 20 + ((4000000000 as u32) % 7) as i64; }	23	-	-
+lit-u32-shr	main.mind	fn main() -> i64 { return ((4000000000 as u32) >> 28) as i64; }	14	-	-
+lit-u32-nar	main.mind	fn main() -> i64 { return (((4000000000 as u32) as u16) / 1024) as i64; }	10	-	-
+lit-u32-flt	main.mind	fn main() -> i64 { return ((4000000000 as u32) as f64 / 1000000000.0) as i64; }	4	-	-
+lit-u64-cmp	main.mind	fn main() -> i64 { return if (-6 as u64) > 18446744073709551612 { 30 } else if (-6 as u64) > 1000 { 20 } else { 10 }; }	20	-	-
+lit-u64-div	main.mind	fn main() -> i64 { return ((-6 as u64) / 4611686018427387904) as i64; }	3	-	-
+lit-u64-rem	main.mind	fn main() -> i64 { return 20 + ((-6 as u64) % 7) as i64; }	23	-	-
+lit-u64-shr	main.mind	fn main() -> i64 { return ((-6 as u64) >> 60) as i64; }	15	-	-
+lit-u64-nar	main.mind	fn main() -> i64 { return (((-6 as u64) as u8) / 10) as i64; }	25	-	-
+lit-u64-flt	main.mind	fn main() -> i64 { return ((-6 as u64) as f64 / 4611686018427387904.0) as i64; }	4	-	-
+lit-i64-cmp	main.mind	fn main() -> i64 { return if (-5000000000 as i64) > 1000 { 30 } else if (-5000000000 as i64) > -6000000000 { 20 } else { 10 }; }	20	-	-
+lit-i64-div	main.mind	fn main() -> i64 { return ((-5000000000 as i64) / 1000000000) as i64; }	-5	-	-
+lit-i64-rem	main.mind	fn main() -> i64 { return 20 + ((-5000000000 as i64) % 125) as i64; }	20	-	-
+lit-i64-shr	main.mind	fn main() -> i64 { return ((-5000000000 as i64) >> 60) as i64; }	-1	-	-
+lit-i64-nar	main.mind	fn main() -> i64 { return (((-5000000000 as i64) as u32) / 1000000000) as i64; }	3	-	-
+lit-i64-flt	main.mind	fn main() -> i64 { return ((-5000000000 as i64) as f64 / 1000000000.0) as i64; }	-5	-	-
+let-u8-cmp	main.mind	fn main() -> i64 { let a: u8 = 200; return if 150 < (a + a) { 30 } else if 100 < (a + a) { 20 } else { 10 }; }	20	-	-
+let-u8-div	main.mind	fn main() -> i64 { let a: u8 = 200; return ((a + a) / 3) as i64; }	48	-	-
+let-u8-rem	main.mind	fn main() -> i64 { let a: u8 = 200; return 20 + ((a + a) % 10) as i64; }	24	-	-
+let-u8-shr	main.mind	fn main() -> i64 { let a: u8 = 200; return ((a + a) >> 2) as i64; }	36	-	-
+let-u8-nar	main.mind	fn main() -> i64 { let a: u8 = 200; return (((a + a) as i8) / 4) as i64; }	-28	-	-
+let-u8-flt	main.mind	fn main() -> i64 { let a: u8 = 200; return ((a + a) as f32 / 4.0) as i64; }	36	-	mlir
+let-i8-cmp	main.mind	fn main() -> i64 { let a: i8 = 100; return if 50 < (a + a) { 30 } else if -100 < (a + a) { 20 } else { 10 }; }	20	-	-
+let-i8-div	main.mind	fn main() -> i64 { let a: i8 = 100; return ((a + a) / 8) as i64; }	-7	-	-
+let-i8-rem	main.mind	fn main() -> i64 { let a: i8 = 100; return 20 + ((a + a) % 7) as i64; }	20	-	-
+let-i8-shr	main.mind	fn main() -> i64 { let a: i8 = 100; return ((a + a) >> 2) as i64; }	-14	-	-
+let-i8-nar	main.mind	fn main() -> i64 { let a: i8 = 100; return (((a + a) as u8) / 8) as i64; }	25	-	-
+let-i8-flt	main.mind	fn main() -> i64 { let a: i8 = 100; return ((a + a) as f32 / 4.0) as i64; }	-14	-	mlir
+let-i32-cmp	main.mind	fn main() -> i64 { let a: i32 = -2000000000; return if 1000000000 < a { 30 } else if -2100000000 < a { 20 } else { 10 }; }	20	-	-
+let-i32-div	main.mind	fn main() -> i64 { let a: i32 = -2000000000; return (a / 1000000000) as i64; }	-2	-	-
+let-i32-rem	main.mind	fn main() -> i64 { let a: i32 = -2000000000; return 20 + (a % 125) as i64; }	20	-	-
+let-i32-shr	main.mind	fn main() -> i64 { let a: i32 = -2000000000; return (a >> 28) as i64; }	-8	-	-
+let-i32-nar	main.mind	fn main() -> i64 { let a: i32 = -2000000000; return ((a as i16) / 1024) as i64; }	27	-	-
+let-i32-flt	main.mind	fn main() -> i64 { let a: i32 = -2000000000; return (a as f32 / 1000000000.0) as i64; }	-2	-	mlir
+let-u32-cmp	main.mind	fn main() -> i64 { let a: u32 = 4000000000; return if 4100000000 < a { 30 } else if 1000000000 < a { 20 } else { 10 }; }	20	-	-
+let-u32-div	main.mind	fn main() -> i64 { let a: u32 = 4000000000; return (a / 1000000000) as i64; }	4	-	-
+let-u32-rem	main.mind	fn main() -> i64 { let a: u32 = 4000000000; return 20 + (a % 7) as i64; }	23	-	-
+let-u32-shr	main.mind	fn main() -> i64 { let a: u32 = 4000000000; return (a >> 28) as i64; }	14	-	-
+let-u32-nar	main.mind	fn main() -> i64 { let a: u32 = 4000000000; return ((a as u16) / 1024) as i64; }	10	-	-
+let-u32-flt	main.mind	fn main() -> i64 { let a: u32 = 4000000000; return (a as f32 / 1000000000.0) as i64; }	4	-	mlir
+let-u64-cmp	main.mind	fn main() -> i64 { let a: u64 = 18446744073709551610; return if 18446744073709551612 < a { 30 } else if 1000 < a { 20 } else { 10 }; }	20	-	-
+let-u64-div	main.mind	fn main() -> i64 { let a: u64 = 18446744073709551610; return (a / 4611686018427387904) as i64; }	3	-	-
+let-u64-rem	main.mind	fn main() -> i64 { let a: u64 = 18446744073709551610; return 20 + (a % 7) as i64; }	23	-	-
+let-u64-shr	main.mind	fn main() -> i64 { let a: u64 = 18446744073709551610; return (a >> 60) as i64; }	15	-	-
+let-u64-nar	main.mind	fn main() -> i64 { let a: u64 = 18446744073709551610; return ((a as u8) / 10) as i64; }	25	-	-
+let-u64-flt	main.mind	fn main() -> i64 { let a: u64 = 18446744073709551610; return (a as f32 / 4611686018427387904.0) as i64; }	4	-	mlir
+let-i64-cmp	main.mind	fn main() -> i64 { let a: i64 = -5000000000; return if 1000 < a { 30 } else if -6000000000 < a { 20 } else { 10 }; }	20	-	-
+let-i64-div	main.mind	fn main() -> i64 { let a: i64 = -5000000000; return (a / 1000000000) as i64; }	-5	-	-
+let-i64-rem	main.mind	fn main() -> i64 { let a: i64 = -5000000000; return 20 + (a % 125) as i64; }	20	-	-
+let-i64-shr	main.mind	fn main() -> i64 { let a: i64 = -5000000000; return (a >> 60) as i64; }	-1	-	-
+let-i64-nar	main.mind	fn main() -> i64 { let a: i64 = -5000000000; return ((a as u32) / 1000000000) as i64; }	3	-	-
+let-i64-flt	main.mind	fn main() -> i64 { let a: i64 = -5000000000; return (a as f32 / 1000000000.0) as i64; }	-5	-	mlir
+const-u8-cmp	main.mind	const K: u8 = 200; fn main() -> i64 { return if (K + K) > 150 { 30 } else if (K + K) > 100 { 20 } else { 10 }; }	20	-	-
+const-u8-div	main.mind	const K: u8 = 200; fn main() -> i64 { return ((K + K) / 3) as i64; }	48	-	-
+const-u8-rem	main.mind	const K: u8 = 200; fn main() -> i64 { return 20 + ((K + K) % 10) as i64; }	24	-	-
+const-u8-shr	main.mind	const K: u8 = 200; fn main() -> i64 { return ((K + K) >> 2) as i64; }	36	-	-
+const-u8-nar	main.mind	const K: u8 = 200; fn main() -> i64 { return (((K + K) as i8) / 4) as i64; }	-28	-	-
+const-u8-flt	main.mind	const K: u8 = 200; fn main() -> i64 { return ((K + K) as f64 / 4.0) as i64; }	36	-	-
+const-i8-cmp	main.mind	const K: i8 = 100; fn main() -> i64 { return if (K + K) > 50 { 30 } else if (K + K) > -100 { 20 } else { 10 }; }	20	-	-
+const-i8-div	main.mind	const K: i8 = 100; fn main() -> i64 { return ((K + K) / 8) as i64; }	-7	-	-
+const-i8-rem	main.mind	const K: i8 = 100; fn main() -> i64 { return 20 + ((K + K) % 7) as i64; }	20	-	-
+const-i8-shr	main.mind	const K: i8 = 100; fn main() -> i64 { return ((K + K) >> 2) as i64; }	-14	-	-
+const-i8-nar	main.mind	const K: i8 = 100; fn main() -> i64 { return (((K + K) as u8) / 8) as i64; }	25	-	-
+const-i8-flt	main.mind	const K: i8 = 100; fn main() -> i64 { return ((K + K) as f64 / 4.0) as i64; }	-14	-	-
+const-i32-cmp	main.mind	const K: i32 = -2000000000; fn main() -> i64 { return if K > 1000000000 { 30 } else if K > -2100000000 { 20 } else { 10 }; }	20	-	-
+const-i32-div	main.mind	const K: i32 = -2000000000; fn main() -> i64 { return (K / 1000000000) as i64; }	-2	-	-
+const-i32-rem	main.mind	const K: i32 = -2000000000; fn main() -> i64 { return 20 + (K % 125) as i64; }	20	-	-
+const-i32-shr	main.mind	const K: i32 = -2000000000; fn main() -> i64 { return (K >> 28) as i64; }	-8	-	-
+const-i32-nar	main.mind	const K: i32 = -2000000000; fn main() -> i64 { return ((K as i16) / 1024) as i64; }	27	-	-
+const-i32-flt	main.mind	const K: i32 = -2000000000; fn main() -> i64 { return (K as f64 / 1000000000.0) as i64; }	-2	-	-
+const-u32-cmp	main.mind	const K: u32 = 4000000000; fn main() -> i64 { return if K > 4100000000 { 30 } else if K > 1000000000 { 20 } else { 10 }; }	20	-	-
+const-u32-div	main.mind	const K: u32 = 4000000000; fn main() -> i64 { return (K / 1000000000) as i64; }	4	-	-
+const-u32-rem	main.mind	const K: u32 = 4000000000; fn main() -> i64 { return 20 + (K % 7) as i64; }	23	-	-
+const-u32-shr	main.mind	const K: u32 = 4000000000; fn main() -> i64 { return (K >> 28) as i64; }	14	-	-
+const-u32-nar	main.mind	const K: u32 = 4000000000; fn main() -> i64 { return ((K as u16) / 1024) as i64; }	10	-	-
+const-u32-flt	main.mind	const K: u32 = 4000000000; fn main() -> i64 { return (K as f64 / 1000000000.0) as i64; }	4	-	-
+const-u64-cmp	main.mind	const K: u64 = 18446744073709551610; fn main() -> i64 { return if K > 18446744073709551612 { 30 } else if K > 1000 { 20 } else { 10 }; }	20	-	-
+const-u64-div	main.mind	const K: u64 = 18446744073709551610; fn main() -> i64 { return (K / 4611686018427387904) as i64; }	3	-	-
+const-u64-rem	main.mind	const K: u64 = 18446744073709551610; fn main() -> i64 { return 20 + (K % 7) as i64; }	23	-	-
+const-u64-shr	main.mind	const K: u64 = 18446744073709551610; fn main() -> i64 { return (K >> 60) as i64; }	15	-	-
+const-u64-nar	main.mind	const K: u64 = 18446744073709551610; fn main() -> i64 { return ((K as u8) / 10) as i64; }	25	-	-
+const-u64-flt	main.mind	const K: u64 = 18446744073709551610; fn main() -> i64 { return (K as f64 / 4611686018427387904.0) as i64; }	4	-	-
+const-i64-cmp	main.mind	const K: i64 = -5000000000; fn main() -> i64 { return if K > 1000 { 30 } else if K > -6000000000 { 20 } else { 10 }; }	20	-	-
+const-i64-div	main.mind	const K: i64 = -5000000000; fn main() -> i64 { return (K / 1000000000) as i64; }	-5	-	-
+const-i64-rem	main.mind	const K: i64 = -5000000000; fn main() -> i64 { return 20 + (K % 125) as i64; }	20	-	-
+const-i64-shr	main.mind	const K: i64 = -5000000000; fn main() -> i64 { return (K >> 60) as i64; }	-1	-	-
+const-i64-nar	main.mind	const K: i64 = -5000000000; fn main() -> i64 { return ((K as u32) / 1000000000) as i64; }	3	-	-
+const-i64-flt	main.mind	const K: i64 = -5000000000; fn main() -> i64 { return (K as f64 / 1000000000.0) as i64; }	-5	-	-
+param-u8-cmp	main.mind	fn f(a: u8) -> i64 { return if 150 < (a + a) { 30 } else if 100 < (a + a) { 20 } else { 10 }; } fn main() -> i64 { return f(200); }	20	-	-
+param-u8-div	main.mind	fn f(a: u8) -> i64 { return ((a + a) / 3) as i64; } fn main() -> i64 { return f(200); }	48	-	-
+param-u8-rem	main.mind	fn f(a: u8) -> i64 { return 20 + ((a + a) % 10) as i64; } fn main() -> i64 { return f(200); }	24	-	-
+param-u8-shr	main.mind	fn f(a: u8) -> i64 { return ((a + a) >> 2) as i64; } fn main() -> i64 { return f(200); }	36	-	-
+param-u8-nar	main.mind	fn f(a: u8) -> i64 { return (((a + a) as i8) / 4) as i64; } fn main() -> i64 { return f(200); }	-28	-	-
+param-u8-flt	main.mind	fn f(a: u8) -> i64 { return ((a + a) as f32 / 4.0) as i64; } fn main() -> i64 { return f(200); }	36	-	mlir
+param-i8-cmp	main.mind	fn f(a: i8) -> i64 { return if 50 < (a + a) { 30 } else if -100 < (a + a) { 20 } else { 10 }; } fn main() -> i64 { return f(100); }	20	-	-
+param-i8-div	main.mind	fn f(a: i8) -> i64 { return ((a + a) / 8) as i64; } fn main() -> i64 { return f(100); }	-7	-	-
+param-i8-rem	main.mind	fn f(a: i8) -> i64 { return 20 + ((a + a) % 7) as i64; } fn main() -> i64 { return f(100); }	20	-	-
+param-i8-shr	main.mind	fn f(a: i8) -> i64 { return ((a + a) >> 2) as i64; } fn main() -> i64 { return f(100); }	-14	-	-
+param-i8-nar	main.mind	fn f(a: i8) -> i64 { return (((a + a) as u8) / 8) as i64; } fn main() -> i64 { return f(100); }	25	-	-
+param-i8-flt	main.mind	fn f(a: i8) -> i64 { return ((a + a) as f32 / 4.0) as i64; } fn main() -> i64 { return f(100); }	-14	-	mlir
+param-i32-cmp	main.mind	fn f(a: i32) -> i64 { return if 1000000000 < a { 30 } else if -2100000000 < a { 20 } else { 10 }; } fn main() -> i64 { return f(-2000000000); }	20	-	-
+param-i32-div	main.mind	fn f(a: i32) -> i64 { return (a / 1000000000) as i64; } fn main() -> i64 { return f(-2000000000); }	-2	-	-
+param-i32-rem	main.mind	fn f(a: i32) -> i64 { return 20 + (a % 125) as i64; } fn main() -> i64 { return f(-2000000000); }	20	-	-
+param-i32-shr	main.mind	fn f(a: i32) -> i64 { return (a >> 28) as i64; } fn main() -> i64 { return f(-2000000000); }	-8	-	-
+param-i32-nar	main.mind	fn f(a: i32) -> i64 { return ((a as i16) / 1024) as i64; } fn main() -> i64 { return f(-2000000000); }	27	-	-
+param-i32-flt	main.mind	fn f(a: i32) -> i64 { return (a as f32 / 1000000000.0) as i64; } fn main() -> i64 { return f(-2000000000); }	-2	-	mlir
+param-u32-cmp	main.mind	fn f(a: u32) -> i64 { return if 4100000000 < a { 30 } else if 1000000000 < a { 20 } else { 10 }; } fn main() -> i64 { return f(4000000000); }	20	-	-
+param-u32-div	main.mind	fn f(a: u32) -> i64 { return (a / 1000000000) as i64; } fn main() -> i64 { return f(4000000000); }	4	-	-
+param-u32-rem	main.mind	fn f(a: u32) -> i64 { return 20 + (a % 7) as i64; } fn main() -> i64 { return f(4000000000); }	23	-	-
+param-u32-shr	main.mind	fn f(a: u32) -> i64 { return (a >> 28) as i64; } fn main() -> i64 { return f(4000000000); }	14	-	-
+param-u32-nar	main.mind	fn f(a: u32) -> i64 { return ((a as u16) / 1024) as i64; } fn main() -> i64 { return f(4000000000); }	10	-	-
+param-u32-flt	main.mind	fn f(a: u32) -> i64 { return (a as f32 / 1000000000.0) as i64; } fn main() -> i64 { return f(4000000000); }	4	-	mlir
+param-u64-cmp	main.mind	fn f(a: u64) -> i64 { return if 18446744073709551612 < a { 30 } else if 1000 < a { 20 } else { 10 }; } fn main() -> i64 { return f(18446744073709551610); }	20	-	-
+param-u64-div	main.mind	fn f(a: u64) -> i64 { return (a / 4611686018427387904) as i64; } fn main() -> i64 { return f(18446744073709551610); }	3	-	-
+param-u64-rem	main.mind	fn f(a: u64) -> i64 { return 20 + (a % 7) as i64; } fn main() -> i64 { return f(18446744073709551610); }	23	-	-
+param-u64-shr	main.mind	fn f(a: u64) -> i64 { return (a >> 60) as i64; } fn main() -> i64 { return f(18446744073709551610); }	15	-	-
+param-u64-nar	main.mind	fn f(a: u64) -> i64 { return ((a as u8) / 10) as i64; } fn main() -> i64 { return f(18446744073709551610); }	25	-	-
+param-u64-flt	main.mind	fn f(a: u64) -> i64 { return (a as f32 / 4611686018427387904.0) as i64; } fn main() -> i64 { return f(18446744073709551610); }	4	-	mlir
+param-i64-cmp	main.mind	fn f(a: i64) -> i64 { return if 1000 < a { 30 } else if -6000000000 < a { 20 } else { 10 }; } fn main() -> i64 { return f(-5000000000); }	20	-	-
+param-i64-div	main.mind	fn f(a: i64) -> i64 { return (a / 1000000000) as i64; } fn main() -> i64 { return f(-5000000000); }	-5	-	-
+param-i64-rem	main.mind	fn f(a: i64) -> i64 { return 20 + (a % 125) as i64; } fn main() -> i64 { return f(-5000000000); }	20	-	-
+param-i64-shr	main.mind	fn f(a: i64) -> i64 { return (a >> 60) as i64; } fn main() -> i64 { return f(-5000000000); }	-1	-	-
+param-i64-nar	main.mind	fn f(a: i64) -> i64 { return ((a as u32) / 1000000000) as i64; } fn main() -> i64 { return f(-5000000000); }	3	-	-
+param-i64-flt	main.mind	fn f(a: i64) -> i64 { return (a as f32 / 1000000000.0) as i64; } fn main() -> i64 { return f(-5000000000); }	-5	-	mlir
+field-u8-cmp	main.mind	struct S { pad: i64, x: u8, } fn main() -> i64 { let v: u8 = 200; let s = S { pad: 1, x: v }; return if (s.x + s.x) > 150 { 30 } else if (s.x + s.x) > 100 { 20 } else { 10 }; }	20	-	-
+field-u8-div	main.mind	struct S { pad: i64, x: u8, } fn main() -> i64 { let v: u8 = 200; let s = S { pad: 1, x: v }; return ((s.x + s.x) / 3) as i64; }	48	-	-
+field-u8-rem	main.mind	struct S { pad: i64, x: u8, } fn main() -> i64 { let v: u8 = 200; let s = S { pad: 1, x: v }; return 20 + ((s.x + s.x) % 10) as i64; }	24	-	-
+field-u8-shr	main.mind	struct S { pad: i64, x: u8, } fn main() -> i64 { let v: u8 = 200; let s = S { pad: 1, x: v }; return ((s.x + s.x) >> 2) as i64; }	36	-	-
+field-u8-nar	main.mind	struct S { pad: i64, x: u8, } fn main() -> i64 { let v: u8 = 200; let s = S { pad: 1, x: v }; return (((s.x + s.x) as i8) / 4) as i64; }	-28	-	-
+field-u8-flt	main.mind	struct S { pad: i64, x: u8, } fn main() -> i64 { let v: u8 = 200; let s = S { pad: 1, x: v }; return ((s.x + s.x) as f64 / 4.0) as i64; }	36	-	-
+field-i8-cmp	main.mind	struct S { pad: i64, x: i8, } fn main() -> i64 { let v: i8 = 100; let s = S { pad: 1, x: v }; return if (s.x + s.x) > 50 { 30 } else if (s.x + s.x) > -100 { 20 } else { 10 }; }	20	-	-
+field-i8-div	main.mind	struct S { pad: i64, x: i8, } fn main() -> i64 { let v: i8 = 100; let s = S { pad: 1, x: v }; return ((s.x + s.x) / 8) as i64; }	-7	-	-
+field-i8-rem	main.mind	struct S { pad: i64, x: i8, } fn main() -> i64 { let v: i8 = 100; let s = S { pad: 1, x: v }; return 20 + ((s.x + s.x) % 7) as i64; }	20	-	-
+field-i8-shr	main.mind	struct S { pad: i64, x: i8, } fn main() -> i64 { let v: i8 = 100; let s = S { pad: 1, x: v }; return ((s.x + s.x) >> 2) as i64; }	-14	-	-
+field-i8-nar	main.mind	struct S { pad: i64, x: i8, } fn main() -> i64 { let v: i8 = 100; let s = S { pad: 1, x: v }; return (((s.x + s.x) as u8) / 8) as i64; }	25	-	-
+field-i8-flt	main.mind	struct S { pad: i64, x: i8, } fn main() -> i64 { let v: i8 = 100; let s = S { pad: 1, x: v }; return ((s.x + s.x) as f64 / 4.0) as i64; }	-14	-	-
+field-i32-cmp	main.mind	struct S { pad: i64, x: i32, } fn main() -> i64 { let v: i32 = -2000000000; let s = S { pad: 1, x: v }; return if s.x > 1000000000 { 30 } else if s.x > -2100000000 { 20 } else { 10 }; }	20	-	-
+field-i32-div	main.mind	struct S { pad: i64, x: i32, } fn main() -> i64 { let v: i32 = -2000000000; let s = S { pad: 1, x: v }; return (s.x / 1000000000) as i64; }	-2	-	-
+field-i32-rem	main.mind	struct S { pad: i64, x: i32, } fn main() -> i64 { let v: i32 = -2000000000; let s = S { pad: 1, x: v }; return 20 + (s.x % 125) as i64; }	20	-	-
+field-i32-shr	main.mind	struct S { pad: i64, x: i32, } fn main() -> i64 { let v: i32 = -2000000000; let s = S { pad: 1, x: v }; return (s.x >> 28) as i64; }	-8	-	-
+field-i32-nar	main.mind	struct S { pad: i64, x: i32, } fn main() -> i64 { let v: i32 = -2000000000; let s = S { pad: 1, x: v }; return ((s.x as i16) / 1024) as i64; }	27	-	-
+field-i32-flt	main.mind	struct S { pad: i64, x: i32, } fn main() -> i64 { let v: i32 = -2000000000; let s = S { pad: 1, x: v }; return (s.x as f64 / 1000000000.0) as i64; }	-2	-	-
+field-u32-cmp	main.mind	struct S { pad: i64, x: u32, } fn main() -> i64 { let v: u32 = 4000000000; let s = S { pad: 1, x: v }; return if s.x > 4100000000 { 30 } else if s.x > 1000000000 { 20 } else { 10 }; }	20	-	-
+field-u32-div	main.mind	struct S { pad: i64, x: u32, } fn main() -> i64 { let v: u32 = 4000000000; let s = S { pad: 1, x: v }; return (s.x / 1000000000) as i64; }	4	-	-
+field-u32-rem	main.mind	struct S { pad: i64, x: u32, } fn main() -> i64 { let v: u32 = 4000000000; let s = S { pad: 1, x: v }; return 20 + (s.x % 7) as i64; }	23	-	-
+field-u32-shr	main.mind	struct S { pad: i64, x: u32, } fn main() -> i64 { let v: u32 = 4000000000; let s = S { pad: 1, x: v }; return (s.x >> 28) as i64; }	14	-	-
+field-u32-nar	main.mind	struct S { pad: i64, x: u32, } fn main() -> i64 { let v: u32 = 4000000000; let s = S { pad: 1, x: v }; return ((s.x as u16) / 1024) as i64; }	10	-	-
+field-u32-flt	main.mind	struct S { pad: i64, x: u32, } fn main() -> i64 { let v: u32 = 4000000000; let s = S { pad: 1, x: v }; return (s.x as f64 / 1000000000.0) as i64; }	4	-	-
+field-u64-cmp	main.mind	struct S { pad: i64, x: u64, } fn main() -> i64 { let v: u64 = 18446744073709551610; let s = S { pad: 1, x: v }; return if s.x > 18446744073709551612 { 30 } else if s.x > 1000 { 20 } else { 10 }; }	20	-	-
+field-u64-div	main.mind	struct S { pad: i64, x: u64, } fn main() -> i64 { let v: u64 = 18446744073709551610; let s = S { pad: 1, x: v }; return (s.x / 4611686018427387904) as i64; }	3	-	-
+field-u64-rem	main.mind	struct S { pad: i64, x: u64, } fn main() -> i64 { let v: u64 = 18446744073709551610; let s = S { pad: 1, x: v }; return 20 + (s.x % 7) as i64; }	23	-	-
+field-u64-shr	main.mind	struct S { pad: i64, x: u64, } fn main() -> i64 { let v: u64 = 18446744073709551610; let s = S { pad: 1, x: v }; return (s.x >> 60) as i64; }	15	-	-
+field-u64-nar	main.mind	struct S { pad: i64, x: u64, } fn main() -> i64 { let v: u64 = 18446744073709551610; let s = S { pad: 1, x: v }; return ((s.x as u8) / 10) as i64; }	25	-	-
+field-u64-flt	main.mind	struct S { pad: i64, x: u64, } fn main() -> i64 { let v: u64 = 18446744073709551610; let s = S { pad: 1, x: v }; return (s.x as f64 / 4611686018427387904.0) as i64; }	4	-	-
+field-i64-cmp	main.mind	struct S { pad: i64, x: i64, } fn main() -> i64 { let v: i64 = -5000000000; let s = S { pad: 1, x: v }; return if s.x > 1000 { 30 } else if s.x > -6000000000 { 20 } else { 10 }; }	20	-	-
+field-i64-div	main.mind	struct S { pad: i64, x: i64, } fn main() -> i64 { let v: i64 = -5000000000; let s = S { pad: 1, x: v }; return (s.x / 1000000000) as i64; }	-5	-	-
+field-i64-rem	main.mind	struct S { pad: i64, x: i64, } fn main() -> i64 { let v: i64 = -5000000000; let s = S { pad: 1, x: v }; return 20 + (s.x % 125) as i64; }	20	-	-
+field-i64-shr	main.mind	struct S { pad: i64, x: i64, } fn main() -> i64 { let v: i64 = -5000000000; let s = S { pad: 1, x: v }; return (s.x >> 60) as i64; }	-1	-	-
+field-i64-nar	main.mind	struct S { pad: i64, x: i64, } fn main() -> i64 { let v: i64 = -5000000000; let s = S { pad: 1, x: v }; return ((s.x as u32) / 1000000000) as i64; }	3	-	-
+field-i64-flt	main.mind	struct S { pad: i64, x: i64, } fn main() -> i64 { let v: i64 = -5000000000; let s = S { pad: 1, x: v }; return (s.x as f64 / 1000000000.0) as i64; }	-5	-	-
+array-u8-cmp	main.mind	fn main() -> i64 { let xs: [u8; 3] = [7, 200, 7]; return if 150 < (xs[1] + xs[1]) { 30 } else if 100 < (xs[1] + xs[1]) { 20 } else { 10 }; }	20	-	-
+array-u8-div	main.mind	fn main() -> i64 { let xs: [u8; 3] = [7, 200, 7]; return ((xs[1] + xs[1]) / 3) as i64; }	48	-	-
+array-u8-rem	main.mind	fn main() -> i64 { let xs: [u8; 3] = [7, 200, 7]; return 20 + ((xs[1] + xs[1]) % 10) as i64; }	24	-	-
+array-u8-shr	main.mind	fn main() -> i64 { let xs: [u8; 3] = [7, 200, 7]; return ((xs[1] + xs[1]) >> 2) as i64; }	36	-	-
+array-u8-nar	main.mind	fn main() -> i64 { let xs: [u8; 3] = [7, 200, 7]; return (((xs[1] + xs[1]) as i8) / 4) as i64; }	-28	-	-
+array-u8-flt	main.mind	fn main() -> i64 { let xs: [u8; 3] = [7, 200, 7]; return ((xs[1] + xs[1]) as f32 / 4.0) as i64; }	36	-	mlir
+array-i8-cmp	main.mind	fn main() -> i64 { let xs: [i8; 3] = [7, 100, 7]; return if 50 < (xs[1] + xs[1]) { 30 } else if -100 < (xs[1] + xs[1]) { 20 } else { 10 }; }	20	-	-
+array-i8-div	main.mind	fn main() -> i64 { let xs: [i8; 3] = [7, 100, 7]; return ((xs[1] + xs[1]) / 8) as i64; }	-7	-	-
+array-i8-rem	main.mind	fn main() -> i64 { let xs: [i8; 3] = [7, 100, 7]; return 20 + ((xs[1] + xs[1]) % 7) as i64; }	20	-	-
+array-i8-shr	main.mind	fn main() -> i64 { let xs: [i8; 3] = [7, 100, 7]; return ((xs[1] + xs[1]) >> 2) as i64; }	-14	-	-
+array-i8-nar	main.mind	fn main() -> i64 { let xs: [i8; 3] = [7, 100, 7]; return (((xs[1] + xs[1]) as u8) / 8) as i64; }	25	-	-
+array-i8-flt	main.mind	fn main() -> i64 { let xs: [i8; 3] = [7, 100, 7]; return ((xs[1] + xs[1]) as f32 / 4.0) as i64; }	-14	-	mlir
+array-i32-cmp	main.mind	fn main() -> i64 { let xs: [i32; 3] = [7, -2000000000, 7]; return if 1000000000 < xs[1] { 30 } else if -2100000000 < xs[1] { 20 } else { 10 }; }	20	-	-
+array-i32-div	main.mind	fn main() -> i64 { let xs: [i32; 3] = [7, -2000000000, 7]; return (xs[1] / 1000000000) as i64; }	-2	-	-
+array-i32-rem	main.mind	fn main() -> i64 { let xs: [i32; 3] = [7, -2000000000, 7]; return 20 + (xs[1] % 125) as i64; }	20	-	-
+array-i32-shr	main.mind	fn main() -> i64 { let xs: [i32; 3] = [7, -2000000000, 7]; return (xs[1] >> 28) as i64; }	-8	-	-
+array-i32-nar	main.mind	fn main() -> i64 { let xs: [i32; 3] = [7, -2000000000, 7]; return ((xs[1] as i16) / 1024) as i64; }	27	-	-
+array-i32-flt	main.mind	fn main() -> i64 { let xs: [i32; 3] = [7, -2000000000, 7]; return (xs[1] as f32 / 1000000000.0) as i64; }	-2	-	mlir
+array-u32-cmp	main.mind	fn main() -> i64 { let xs: [u32; 3] = [7, 4000000000, 7]; return if 4100000000 < xs[1] { 30 } else if 1000000000 < xs[1] { 20 } else { 10 }; }	20	-	-
+array-u32-div	main.mind	fn main() -> i64 { let xs: [u32; 3] = [7, 4000000000, 7]; return (xs[1] / 1000000000) as i64; }	4	-	-
+array-u32-rem	main.mind	fn main() -> i64 { let xs: [u32; 3] = [7, 4000000000, 7]; return 20 + (xs[1] % 7) as i64; }	23	-	-
+array-u32-shr	main.mind	fn main() -> i64 { let xs: [u32; 3] = [7, 4000000000, 7]; return (xs[1] >> 28) as i64; }	14	-	-
+array-u32-nar	main.mind	fn main() -> i64 { let xs: [u32; 3] = [7, 4000000000, 7]; return ((xs[1] as u16) / 1024) as i64; }	10	-	-
+array-u32-flt	main.mind	fn main() -> i64 { let xs: [u32; 3] = [7, 4000000000, 7]; return (xs[1] as f32 / 1000000000.0) as i64; }	4	-	mlir
+array-u64-cmp	main.mind	fn main() -> i64 { let xs: [u64; 3] = [7, 18446744073709551610, 7]; return if 18446744073709551612 < xs[1] { 30 } else if 1000 < xs[1] { 20 } else { 10 }; }	20	-	-
+array-u64-div	main.mind	fn main() -> i64 { let xs: [u64; 3] = [7, 18446744073709551610, 7]; return (xs[1] / 4611686018427387904) as i64; }	3	-	-
+array-u64-rem	main.mind	fn main() -> i64 { let xs: [u64; 3] = [7, 18446744073709551610, 7]; return 20 + (xs[1] % 7) as i64; }	23	-	-
+array-u64-shr	main.mind	fn main() -> i64 { let xs: [u64; 3] = [7, 18446744073709551610, 7]; return (xs[1] >> 60) as i64; }	15	-	-
+array-u64-nar	main.mind	fn main() -> i64 { let xs: [u64; 3] = [7, 18446744073709551610, 7]; return ((xs[1] as u8) / 10) as i64; }	25	-	-
+array-u64-flt	main.mind	fn main() -> i64 { let xs: [u64; 3] = [7, 18446744073709551610, 7]; return (xs[1] as f32 / 4611686018427387904.0) as i64; }	4	-	mlir
+array-i64-cmp	main.mind	fn main() -> i64 { let xs: [i64; 3] = [7, -5000000000, 7]; return if 1000 < xs[1] { 30 } else if -6000000000 < xs[1] { 20 } else { 10 }; }	20	-	-
+array-i64-div	main.mind	fn main() -> i64 { let xs: [i64; 3] = [7, -5000000000, 7]; return (xs[1] / 1000000000) as i64; }	-5	-	-
+array-i64-rem	main.mind	fn main() -> i64 { let xs: [i64; 3] = [7, -5000000000, 7]; return 20 + (xs[1] % 125) as i64; }	20	-	-
+array-i64-shr	main.mind	fn main() -> i64 { let xs: [i64; 3] = [7, -5000000000, 7]; return (xs[1] >> 60) as i64; }	-1	-	-
+array-i64-nar	main.mind	fn main() -> i64 { let xs: [i64; 3] = [7, -5000000000, 7]; return ((xs[1] as u32) / 1000000000) as i64; }	3	-	-
+array-i64-flt	main.mind	fn main() -> i64 { let xs: [i64; 3] = [7, -5000000000, 7]; return (xs[1] as f32 / 1000000000.0) as i64; }	-5	-	mlir
+option-u8-cmp	main.mind	fn main() -> i64 { let v: u8 = 200; let o: Option<u8> = Some(v); let r: i64 = match o { Some(a) => if (a + a) > 150 { 30 } else if (a + a) > 100 { 20 } else { 10 }, None => 99, }; return r; }	20	-	-
+option-u8-div	main.mind	fn main() -> i64 { let v: u8 = 200; let o: Option<u8> = Some(v); let r: i64 = match o { Some(a) => ((a + a) / 3) as i64, None => 99, }; return r; }	48	-	-
+option-u8-rem	main.mind	fn main() -> i64 { let v: u8 = 200; let o: Option<u8> = Some(v); let r: i64 = match o { Some(a) => 20 + ((a + a) % 10) as i64, None => 99, }; return r; }	24	-	-
+option-u8-shr	main.mind	fn main() -> i64 { let v: u8 = 200; let o: Option<u8> = Some(v); let r: i64 = match o { Some(a) => ((a + a) >> 2) as i64, None => 99, }; return r; }	36	-	-
+option-u8-nar	main.mind	fn main() -> i64 { let v: u8 = 200; let o: Option<u8> = Some(v); let r: i64 = match o { Some(a) => (((a + a) as i8) / 4) as i64, None => 99, }; return r; }	-28	-	-
+option-u8-flt	main.mind	fn main() -> i64 { let v: u8 = 200; let o: Option<u8> = Some(v); let r: i64 = match o { Some(a) => ((a + a) as f64 / 4.0) as i64, None => 99, }; return r; }	36	-	-
+option-i8-cmp	main.mind	fn main() -> i64 { let v: i8 = 100; let o: Option<i8> = Some(v); let r: i64 = match o { Some(a) => if (a + a) > 50 { 30 } else if (a + a) > -100 { 20 } else { 10 }, None => 99, }; return r; }	20	-	-
+option-i8-div	main.mind	fn main() -> i64 { let v: i8 = 100; let o: Option<i8> = Some(v); let r: i64 = match o { Some(a) => ((a + a) / 8) as i64, None => 99, }; return r; }	-7	-	-
+option-i8-rem	main.mind	fn main() -> i64 { let v: i8 = 100; let o: Option<i8> = Some(v); let r: i64 = match o { Some(a) => 20 + ((a + a) % 7) as i64, None => 99, }; return r; }	20	-	-
+option-i8-shr	main.mind	fn main() -> i64 { let v: i8 = 100; let o: Option<i8> = Some(v); let r: i64 = match o { Some(a) => ((a + a) >> 2) as i64, None => 99, }; return r; }	-14	-	-
+option-i8-nar	main.mind	fn main() -> i64 { let v: i8 = 100; let o: Option<i8> = Some(v); let r: i64 = match o { Some(a) => (((a + a) as u8) / 8) as i64, None => 99, }; return r; }	25	-	-
+option-i8-flt	main.mind	fn main() -> i64 { let v: i8 = 100; let o: Option<i8> = Some(v); let r: i64 = match o { Some(a) => ((a + a) as f64 / 4.0) as i64, None => 99, }; return r; }	-14	-	-
+option-i32-cmp	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let o: Option<i32> = Some(v); let r: i64 = match o { Some(a) => if a > 1000000000 { 30 } else if a > -2100000000 { 20 } else { 10 }, None => 99, }; return r; }	20	-	-
+option-i32-div	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let o: Option<i32> = Some(v); let r: i64 = match o { Some(a) => (a / 1000000000) as i64, None => 99, }; return r; }	-2	-	-
+option-i32-rem	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let o: Option<i32> = Some(v); let r: i64 = match o { Some(a) => 20 + (a % 125) as i64, None => 99, }; return r; }	20	-	-
+option-i32-shr	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let o: Option<i32> = Some(v); let r: i64 = match o { Some(a) => (a >> 28) as i64, None => 99, }; return r; }	-8	-	-
+option-i32-nar	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let o: Option<i32> = Some(v); let r: i64 = match o { Some(a) => ((a as i16) / 1024) as i64, None => 99, }; return r; }	27	-	-
+option-i32-flt	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let o: Option<i32> = Some(v); let r: i64 = match o { Some(a) => (a as f64 / 1000000000.0) as i64, None => 99, }; return r; }	-2	-	-
+option-u32-cmp	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let o: Option<u32> = Some(v); let r: i64 = match o { Some(a) => if a > 4100000000 { 30 } else if a > 1000000000 { 20 } else { 10 }, None => 99, }; return r; }	20	-	-
+option-u32-div	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let o: Option<u32> = Some(v); let r: i64 = match o { Some(a) => (a / 1000000000) as i64, None => 99, }; return r; }	4	-	-
+option-u32-rem	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let o: Option<u32> = Some(v); let r: i64 = match o { Some(a) => 20 + (a % 7) as i64, None => 99, }; return r; }	23	-	-
+option-u32-shr	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let o: Option<u32> = Some(v); let r: i64 = match o { Some(a) => (a >> 28) as i64, None => 99, }; return r; }	14	-	-
+option-u32-nar	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let o: Option<u32> = Some(v); let r: i64 = match o { Some(a) => ((a as u16) / 1024) as i64, None => 99, }; return r; }	10	-	-
+option-u32-flt	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let o: Option<u32> = Some(v); let r: i64 = match o { Some(a) => (a as f64 / 1000000000.0) as i64, None => 99, }; return r; }	4	-	-
+option-u64-cmp	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let o: Option<u64> = Some(v); let r: i64 = match o { Some(a) => if a > 18446744073709551612 { 30 } else if a > 1000 { 20 } else { 10 }, None => 99, }; return r; }	20	-	-
+option-u64-div	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let o: Option<u64> = Some(v); let r: i64 = match o { Some(a) => (a / 4611686018427387904) as i64, None => 99, }; return r; }	3	-	-
+option-u64-rem	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let o: Option<u64> = Some(v); let r: i64 = match o { Some(a) => 20 + (a % 7) as i64, None => 99, }; return r; }	23	-	-
+option-u64-shr	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let o: Option<u64> = Some(v); let r: i64 = match o { Some(a) => (a >> 60) as i64, None => 99, }; return r; }	15	-	-
+option-u64-nar	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let o: Option<u64> = Some(v); let r: i64 = match o { Some(a) => ((a as u8) / 10) as i64, None => 99, }; return r; }	25	-	-
+option-u64-flt	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let o: Option<u64> = Some(v); let r: i64 = match o { Some(a) => (a as f64 / 4611686018427387904.0) as i64, None => 99, }; return r; }	4	-	-
+option-i64-cmp	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let o: Option<i64> = Some(v); let r: i64 = match o { Some(a) => if a > 1000 { 30 } else if a > -6000000000 { 20 } else { 10 }, None => 99, }; return r; }	20	-	-
+option-i64-div	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let o: Option<i64> = Some(v); let r: i64 = match o { Some(a) => (a / 1000000000) as i64, None => 99, }; return r; }	-5	-	-
+option-i64-rem	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let o: Option<i64> = Some(v); let r: i64 = match o { Some(a) => 20 + (a % 125) as i64, None => 99, }; return r; }	20	-	-
+option-i64-shr	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let o: Option<i64> = Some(v); let r: i64 = match o { Some(a) => (a >> 60) as i64, None => 99, }; return r; }	-1	-	-
+option-i64-nar	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let o: Option<i64> = Some(v); let r: i64 = match o { Some(a) => ((a as u32) / 1000000000) as i64, None => 99, }; return r; }	3	-	-
+option-i64-flt	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let o: Option<i64> = Some(v); let r: i64 = match o { Some(a) => (a as f64 / 1000000000.0) as i64, None => 99, }; return r; }	-5	-	-
+result-u8-cmp	main.mind	fn main() -> i64 { let v: u8 = 200; let q: Result<u8, i64> = Ok(v); let r: i64 = match q { Ok(a) => if 150 < (a + a) { 30 } else if 100 < (a + a) { 20 } else { 10 }, Err(e) => e, }; return r; }	20	-	-
+result-u8-div	main.mind	fn main() -> i64 { let v: u8 = 200; let q: Result<u8, i64> = Ok(v); let r: i64 = match q { Ok(a) => ((a + a) / 3) as i64, Err(e) => e, }; return r; }	48	-	-
+result-u8-rem	main.mind	fn main() -> i64 { let v: u8 = 200; let q: Result<u8, i64> = Ok(v); let r: i64 = match q { Ok(a) => 20 + ((a + a) % 10) as i64, Err(e) => e, }; return r; }	24	-	-
+result-u8-shr	main.mind	fn main() -> i64 { let v: u8 = 200; let q: Result<u8, i64> = Ok(v); let r: i64 = match q { Ok(a) => ((a + a) >> 2) as i64, Err(e) => e, }; return r; }	36	-	-
+result-u8-nar	main.mind	fn main() -> i64 { let v: u8 = 200; let q: Result<u8, i64> = Ok(v); let r: i64 = match q { Ok(a) => (((a + a) as i8) / 4) as i64, Err(e) => e, }; return r; }	-28	-	-
+result-u8-flt	main.mind	fn main() -> i64 { let v: u8 = 200; let q: Result<u8, i64> = Ok(v); let r: i64 = match q { Ok(a) => ((a + a) as f32 / 4.0) as i64, Err(e) => e, }; return r; }	36	-	mlir
+result-i8-cmp	main.mind	fn main() -> i64 { let v: i8 = 100; let q: Result<i8, i64> = Ok(v); let r: i64 = match q { Ok(a) => if 50 < (a + a) { 30 } else if -100 < (a + a) { 20 } else { 10 }, Err(e) => e, }; return r; }	20	-	-
+result-i8-div	main.mind	fn main() -> i64 { let v: i8 = 100; let q: Result<i8, i64> = Ok(v); let r: i64 = match q { Ok(a) => ((a + a) / 8) as i64, Err(e) => e, }; return r; }	-7	-	-
+result-i8-rem	main.mind	fn main() -> i64 { let v: i8 = 100; let q: Result<i8, i64> = Ok(v); let r: i64 = match q { Ok(a) => 20 + ((a + a) % 7) as i64, Err(e) => e, }; return r; }	20	-	-
+result-i8-shr	main.mind	fn main() -> i64 { let v: i8 = 100; let q: Result<i8, i64> = Ok(v); let r: i64 = match q { Ok(a) => ((a + a) >> 2) as i64, Err(e) => e, }; return r; }	-14	-	-
+result-i8-nar	main.mind	fn main() -> i64 { let v: i8 = 100; let q: Result<i8, i64> = Ok(v); let r: i64 = match q { Ok(a) => (((a + a) as u8) / 8) as i64, Err(e) => e, }; return r; }	25	-	-
+result-i8-flt	main.mind	fn main() -> i64 { let v: i8 = 100; let q: Result<i8, i64> = Ok(v); let r: i64 = match q { Ok(a) => ((a + a) as f32 / 4.0) as i64, Err(e) => e, }; return r; }	-14	-	mlir
+result-i32-cmp	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let q: Result<i32, i64> = Ok(v); let r: i64 = match q { Ok(a) => if 1000000000 < a { 30 } else if -2100000000 < a { 20 } else { 10 }, Err(e) => e, }; return r; }	20	-	-
+result-i32-div	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let q: Result<i32, i64> = Ok(v); let r: i64 = match q { Ok(a) => (a / 1000000000) as i64, Err(e) => e, }; return r; }	-2	-	-
+result-i32-rem	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let q: Result<i32, i64> = Ok(v); let r: i64 = match q { Ok(a) => 20 + (a % 125) as i64, Err(e) => e, }; return r; }	20	-	-
+result-i32-shr	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let q: Result<i32, i64> = Ok(v); let r: i64 = match q { Ok(a) => (a >> 28) as i64, Err(e) => e, }; return r; }	-8	-	-
+result-i32-nar	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let q: Result<i32, i64> = Ok(v); let r: i64 = match q { Ok(a) => ((a as i16) / 1024) as i64, Err(e) => e, }; return r; }	27	-	-
+result-i32-flt	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let q: Result<i32, i64> = Ok(v); let r: i64 = match q { Ok(a) => (a as f32 / 1000000000.0) as i64, Err(e) => e, }; return r; }	-2	-	mlir
+result-u32-cmp	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let q: Result<u32, i64> = Ok(v); let r: i64 = match q { Ok(a) => if 4100000000 < a { 30 } else if 1000000000 < a { 20 } else { 10 }, Err(e) => e, }; return r; }	20	-	-
+result-u32-div	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let q: Result<u32, i64> = Ok(v); let r: i64 = match q { Ok(a) => (a / 1000000000) as i64, Err(e) => e, }; return r; }	4	-	-
+result-u32-rem	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let q: Result<u32, i64> = Ok(v); let r: i64 = match q { Ok(a) => 20 + (a % 7) as i64, Err(e) => e, }; return r; }	23	-	-
+result-u32-shr	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let q: Result<u32, i64> = Ok(v); let r: i64 = match q { Ok(a) => (a >> 28) as i64, Err(e) => e, }; return r; }	14	-	-
+result-u32-nar	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let q: Result<u32, i64> = Ok(v); let r: i64 = match q { Ok(a) => ((a as u16) / 1024) as i64, Err(e) => e, }; return r; }	10	-	-
+result-u32-flt	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let q: Result<u32, i64> = Ok(v); let r: i64 = match q { Ok(a) => (a as f32 / 1000000000.0) as i64, Err(e) => e, }; return r; }	4	-	mlir
+result-u64-cmp	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let q: Result<u64, i64> = Ok(v); let r: i64 = match q { Ok(a) => if 18446744073709551612 < a { 30 } else if 1000 < a { 20 } else { 10 }, Err(e) => e, }; return r; }	20	-	-
+result-u64-div	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let q: Result<u64, i64> = Ok(v); let r: i64 = match q { Ok(a) => (a / 4611686018427387904) as i64, Err(e) => e, }; return r; }	3	-	-
+result-u64-rem	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let q: Result<u64, i64> = Ok(v); let r: i64 = match q { Ok(a) => 20 + (a % 7) as i64, Err(e) => e, }; return r; }	23	-	-
+result-u64-shr	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let q: Result<u64, i64> = Ok(v); let r: i64 = match q { Ok(a) => (a >> 60) as i64, Err(e) => e, }; return r; }	15	-	-
+result-u64-nar	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let q: Result<u64, i64> = Ok(v); let r: i64 = match q { Ok(a) => ((a as u8) / 10) as i64, Err(e) => e, }; return r; }	25	-	-
+result-u64-flt	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let q: Result<u64, i64> = Ok(v); let r: i64 = match q { Ok(a) => (a as f32 / 4611686018427387904.0) as i64, Err(e) => e, }; return r; }	4	-	mlir
+result-i64-cmp	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let q: Result<i64, i64> = Ok(v); let r: i64 = match q { Ok(a) => if 1000 < a { 30 } else if -6000000000 < a { 20 } else { 10 }, Err(e) => e, }; return r; }	20	-	-
+result-i64-div	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let q: Result<i64, i64> = Ok(v); let r: i64 = match q { Ok(a) => (a / 1000000000) as i64, Err(e) => e, }; return r; }	-5	-	-
+result-i64-rem	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let q: Result<i64, i64> = Ok(v); let r: i64 = match q { Ok(a) => 20 + (a % 125) as i64, Err(e) => e, }; return r; }	20	-	-
+result-i64-shr	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let q: Result<i64, i64> = Ok(v); let r: i64 = match q { Ok(a) => (a >> 60) as i64, Err(e) => e, }; return r; }	-1	-	-
+result-i64-nar	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let q: Result<i64, i64> = Ok(v); let r: i64 = match q { Ok(a) => ((a as u32) / 1000000000) as i64, Err(e) => e, }; return r; }	3	-	-
+result-i64-flt	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let q: Result<i64, i64> = Ok(v); let r: i64 = match q { Ok(a) => (a as f32 / 1000000000.0) as i64, Err(e) => e, }; return r; }	-5	-	mlir
+block-u8-cmp	main.mind	fn main() -> i64 { let v: u8 = 200; let a = { v }; return if (a + a) > 150 { 30 } else if (a + a) > 100 { 20 } else { 10 }; }	20	-	-
+block-u8-div	main.mind	fn main() -> i64 { let v: u8 = 200; let a = { v }; return ((a + a) / 3) as i64; }	48	-	-
+block-u8-rem	main.mind	fn main() -> i64 { let v: u8 = 200; let a = { v }; return 20 + ((a + a) % 10) as i64; }	24	-	-
+block-u8-shr	main.mind	fn main() -> i64 { let v: u8 = 200; let a = { v }; return ((a + a) >> 2) as i64; }	36	-	-
+block-u8-nar	main.mind	fn main() -> i64 { let v: u8 = 200; let a = { v }; return (((a + a) as i8) / 4) as i64; }	-28	-	-
+block-u8-flt	main.mind	fn main() -> i64 { let v: u8 = 200; let a = { v }; return ((a + a) as f64 / 4.0) as i64; }	36	-	-
+block-i8-cmp	main.mind	fn main() -> i64 { let v: i8 = 100; let a = { v }; return if (a + a) > 50 { 30 } else if (a + a) > -100 { 20 } else { 10 }; }	20	-	-
+block-i8-div	main.mind	fn main() -> i64 { let v: i8 = 100; let a = { v }; return ((a + a) / 8) as i64; }	-7	-	-
+block-i8-rem	main.mind	fn main() -> i64 { let v: i8 = 100; let a = { v }; return 20 + ((a + a) % 7) as i64; }	20	-	-
+block-i8-shr	main.mind	fn main() -> i64 { let v: i8 = 100; let a = { v }; return ((a + a) >> 2) as i64; }	-14	-	-
+block-i8-nar	main.mind	fn main() -> i64 { let v: i8 = 100; let a = { v }; return (((a + a) as u8) / 8) as i64; }	25	-	-
+block-i8-flt	main.mind	fn main() -> i64 { let v: i8 = 100; let a = { v }; return ((a + a) as f64 / 4.0) as i64; }	-14	-	-
+block-i32-cmp	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let a = { v }; return if a > 1000000000 { 30 } else if a > -2100000000 { 20 } else { 10 }; }	20	-	-
+block-i32-div	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let a = { v }; return (a / 1000000000) as i64; }	-2	-	-
+block-i32-rem	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let a = { v }; return 20 + (a % 125) as i64; }	20	-	-
+block-i32-shr	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let a = { v }; return (a >> 28) as i64; }	-8	-	-
+block-i32-nar	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let a = { v }; return ((a as i16) / 1024) as i64; }	27	-	-
+block-i32-flt	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let a = { v }; return (a as f64 / 1000000000.0) as i64; }	-2	-	-
+block-u32-cmp	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let a = { v }; return if a > 4100000000 { 30 } else if a > 1000000000 { 20 } else { 10 }; }	20	-	-
+block-u32-div	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let a = { v }; return (a / 1000000000) as i64; }	4	-	-
+block-u32-rem	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let a = { v }; return 20 + (a % 7) as i64; }	23	-	-
+block-u32-shr	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let a = { v }; return (a >> 28) as i64; }	14	-	-
+block-u32-nar	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let a = { v }; return ((a as u16) / 1024) as i64; }	10	-	-
+block-u32-flt	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let a = { v }; return (a as f64 / 1000000000.0) as i64; }	4	-	-
+block-u64-cmp	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let a = { v }; return if a > 18446744073709551612 { 30 } else if a > 1000 { 20 } else { 10 }; }	20	-	-
+block-u64-div	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let a = { v }; return (a / 4611686018427387904) as i64; }	3	-	-
+block-u64-rem	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let a = { v }; return 20 + (a % 7) as i64; }	23	-	-
+block-u64-shr	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let a = { v }; return (a >> 60) as i64; }	15	-	-
+block-u64-nar	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let a = { v }; return ((a as u8) / 10) as i64; }	25	-	-
+block-u64-flt	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let a = { v }; return (a as f64 / 4611686018427387904.0) as i64; }	4	-	-
+block-i64-cmp	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let a = { v }; return if a > 1000 { 30 } else if a > -6000000000 { 20 } else { 10 }; }	20	-	-
+block-i64-div	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let a = { v }; return (a / 1000000000) as i64; }	-5	-	-
+block-i64-rem	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let a = { v }; return 20 + (a % 125) as i64; }	20	-	-
+block-i64-shr	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let a = { v }; return (a >> 60) as i64; }	-1	-	-
+block-i64-nar	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let a = { v }; return ((a as u32) / 1000000000) as i64; }	3	-	-
+block-i64-flt	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let a = { v }; return (a as f64 / 1000000000.0) as i64; }	-5	-	-
+if-u8-cmp	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let c = true; let a = if c { v } else { w }; return if 150 < (a + a) { 30 } else if 100 < (a + a) { 20 } else { 10 }; }	20	-	-
+if-u8-div	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let c = true; let a = if c { v } else { w }; return ((a + a) / 3) as i64; }	48	-	-
+if-u8-rem	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let c = true; let a = if c { v } else { w }; return 20 + ((a + a) % 10) as i64; }	24	-	-
+if-u8-shr	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let c = true; let a = if c { v } else { w }; return ((a + a) >> 2) as i64; }	36	-	-
+if-u8-nar	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let c = true; let a = if c { v } else { w }; return (((a + a) as i8) / 4) as i64; }	-28	-	-
+if-u8-flt	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let c = true; let a = if c { v } else { w }; return ((a + a) as f32 / 4.0) as i64; }	36	-	mlir
+if-i8-cmp	main.mind	fn main() -> i64 { let v: i8 = 100; let w: i8 = 7; let c = true; let a = if c { v } else { w }; return if 50 < (a + a) { 30 } else if -100 < (a + a) { 20 } else { 10 }; }	20	-	-
+if-i8-div	main.mind	fn main() -> i64 { let v: i8 = 100; let w: i8 = 7; let c = true; let a = if c { v } else { w }; return ((a + a) / 8) as i64; }	-7	-	-
+if-i8-rem	main.mind	fn main() -> i64 { let v: i8 = 100; let w: i8 = 7; let c = true; let a = if c { v } else { w }; return 20 + ((a + a) % 7) as i64; }	20	-	-
+if-i8-shr	main.mind	fn main() -> i64 { let v: i8 = 100; let w: i8 = 7; let c = true; let a = if c { v } else { w }; return ((a + a) >> 2) as i64; }	-14	-	-
+if-i8-nar	main.mind	fn main() -> i64 { let v: i8 = 100; let w: i8 = 7; let c = true; let a = if c { v } else { w }; return (((a + a) as u8) / 8) as i64; }	25	-	-
+if-i8-flt	main.mind	fn main() -> i64 { let v: i8 = 100; let w: i8 = 7; let c = true; let a = if c { v } else { w }; return ((a + a) as f32 / 4.0) as i64; }	-14	-	mlir
+if-i32-cmp	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let w: i32 = 7; let c = true; let a = if c { v } else { w }; return if 1000000000 < a { 30 } else if -2100000000 < a { 20 } else { 10 }; }	20	-	-
+if-i32-div	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let w: i32 = 7; let c = true; let a = if c { v } else { w }; return (a / 1000000000) as i64; }	-2	-	-
+if-i32-rem	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let w: i32 = 7; let c = true; let a = if c { v } else { w }; return 20 + (a % 125) as i64; }	20	-	-
+if-i32-shr	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let w: i32 = 7; let c = true; let a = if c { v } else { w }; return (a >> 28) as i64; }	-8	-	-
+if-i32-nar	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let w: i32 = 7; let c = true; let a = if c { v } else { w }; return ((a as i16) / 1024) as i64; }	27	-	-
+if-i32-flt	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let w: i32 = 7; let c = true; let a = if c { v } else { w }; return (a as f32 / 1000000000.0) as i64; }	-2	-	mlir
+if-u32-cmp	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let c = true; let a = if c { v } else { w }; return if 4100000000 < a { 30 } else if 1000000000 < a { 20 } else { 10 }; }	20	-	-
+if-u32-div	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let c = true; let a = if c { v } else { w }; return (a / 1000000000) as i64; }	4	-	-
+if-u32-rem	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let c = true; let a = if c { v } else { w }; return 20 + (a % 7) as i64; }	23	-	-
+if-u32-shr	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let c = true; let a = if c { v } else { w }; return (a >> 28) as i64; }	14	-	-
+if-u32-nar	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let c = true; let a = if c { v } else { w }; return ((a as u16) / 1024) as i64; }	10	-	-
+if-u32-flt	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let c = true; let a = if c { v } else { w }; return (a as f32 / 1000000000.0) as i64; }	4	-	mlir
+if-u64-cmp	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let c = true; let a = if c { v } else { w }; return if 18446744073709551612 < a { 30 } else if 1000 < a { 20 } else { 10 }; }	20	-	-
+if-u64-div	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let c = true; let a = if c { v } else { w }; return (a / 4611686018427387904) as i64; }	3	-	-
+if-u64-rem	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let c = true; let a = if c { v } else { w }; return 20 + (a % 7) as i64; }	23	-	-
+if-u64-shr	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let c = true; let a = if c { v } else { w }; return (a >> 60) as i64; }	15	-	-
+if-u64-nar	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let c = true; let a = if c { v } else { w }; return ((a as u8) / 10) as i64; }	25	-	-
+if-u64-flt	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let c = true; let a = if c { v } else { w }; return (a as f32 / 4611686018427387904.0) as i64; }	4	-	mlir
+if-i64-cmp	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let w: i64 = 7; let c = true; let a = if c { v } else { w }; return if 1000 < a { 30 } else if -6000000000 < a { 20 } else { 10 }; }	20	-	-
+if-i64-div	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let w: i64 = 7; let c = true; let a = if c { v } else { w }; return (a / 1000000000) as i64; }	-5	-	-
+if-i64-rem	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let w: i64 = 7; let c = true; let a = if c { v } else { w }; return 20 + (a % 125) as i64; }	20	-	-
+if-i64-shr	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let w: i64 = 7; let c = true; let a = if c { v } else { w }; return (a >> 60) as i64; }	-1	-	-
+if-i64-nar	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let w: i64 = 7; let c = true; let a = if c { v } else { w }; return ((a as u32) / 1000000000) as i64; }	3	-	-
+if-i64-flt	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let w: i64 = 7; let c = true; let a = if c { v } else { w }; return (a as f32 / 1000000000.0) as i64; }	-5	-	mlir
+match-u8-cmp	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return if (a + a) > 150 { 30 } else if (a + a) > 100 { 20 } else { 10 }; }	20	-	-
+match-u8-div	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return ((a + a) / 3) as i64; }	48	-	-
+match-u8-rem	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return 20 + ((a + a) % 10) as i64; }	24	-	-
+match-u8-shr	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return ((a + a) >> 2) as i64; }	36	-	-
+match-u8-nar	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return (((a + a) as i8) / 4) as i64; }	-28	-	-
+match-u8-flt	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return ((a + a) as f64 / 4.0) as i64; }	36	-	-
+match-i8-cmp	main.mind	fn main() -> i64 { let v: i8 = 100; let w: i8 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return if (a + a) > 50 { 30 } else if (a + a) > -100 { 20 } else { 10 }; }	20	-	-
+match-i8-div	main.mind	fn main() -> i64 { let v: i8 = 100; let w: i8 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return ((a + a) / 8) as i64; }	-7	-	-
+match-i8-rem	main.mind	fn main() -> i64 { let v: i8 = 100; let w: i8 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return 20 + ((a + a) % 7) as i64; }	20	-	-
+match-i8-shr	main.mind	fn main() -> i64 { let v: i8 = 100; let w: i8 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return ((a + a) >> 2) as i64; }	-14	-	-
+match-i8-nar	main.mind	fn main() -> i64 { let v: i8 = 100; let w: i8 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return (((a + a) as u8) / 8) as i64; }	25	-	-
+match-i8-flt	main.mind	fn main() -> i64 { let v: i8 = 100; let w: i8 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return ((a + a) as f64 / 4.0) as i64; }	-14	-	-
+match-i32-cmp	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let w: i32 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return if a > 1000000000 { 30 } else if a > -2100000000 { 20 } else { 10 }; }	20	-	-
+match-i32-div	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let w: i32 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return (a / 1000000000) as i64; }	-2	-	-
+match-i32-rem	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let w: i32 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return 20 + (a % 125) as i64; }	20	-	-
+match-i32-shr	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let w: i32 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return (a >> 28) as i64; }	-8	-	-
+match-i32-nar	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let w: i32 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return ((a as i16) / 1024) as i64; }	27	-	-
+match-i32-flt	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let w: i32 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return (a as f64 / 1000000000.0) as i64; }	-2	-	-
+match-u32-cmp	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return if a > 4100000000 { 30 } else if a > 1000000000 { 20 } else { 10 }; }	20	-	-
+match-u32-div	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return (a / 1000000000) as i64; }	4	-	-
+match-u32-rem	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return 20 + (a % 7) as i64; }	23	-	-
+match-u32-shr	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return (a >> 28) as i64; }	14	-	-
+match-u32-nar	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return ((a as u16) / 1024) as i64; }	10	-	-
+match-u32-flt	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return (a as f64 / 1000000000.0) as i64; }	4	-	-
+match-u64-cmp	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return if a > 18446744073709551612 { 30 } else if a > 1000 { 20 } else { 10 }; }	20	-	-
+match-u64-div	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return (a / 4611686018427387904) as i64; }	3	-	-
+match-u64-rem	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return 20 + (a % 7) as i64; }	23	-	-
+match-u64-shr	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return (a >> 60) as i64; }	15	-	-
+match-u64-nar	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return ((a as u8) / 10) as i64; }	25	-	-
+match-u64-flt	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return (a as f64 / 4611686018427387904.0) as i64; }	4	-	-
+match-i64-cmp	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let w: i64 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return if a > 1000 { 30 } else if a > -6000000000 { 20 } else { 10 }; }	20	-	-
+match-i64-div	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let w: i64 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return (a / 1000000000) as i64; }	-5	-	-
+match-i64-rem	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let w: i64 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return 20 + (a % 125) as i64; }	20	-	-
+match-i64-shr	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let w: i64 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return (a >> 60) as i64; }	-1	-	-
+match-i64-nar	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let w: i64 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return ((a as u32) / 1000000000) as i64; }	3	-	-
+match-i64-flt	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let w: i64 = 7; let n = 1; let a = match n { 1 => v, _ => w, }; return (a as f64 / 1000000000.0) as i64; }	-5	-	-
+call-u8-cmp	main.mind	fn src() -> u8 { return 200; } fn main() -> i64 { return if 150 < (src() + src()) { 30 } else if 100 < (src() + src()) { 20 } else { 10 }; }	20	-	-
+call-u8-div	main.mind	fn src() -> u8 { return 200; } fn main() -> i64 { return ((src() + src()) / 3) as i64; }	48	-	-
+call-u8-rem	main.mind	fn src() -> u8 { return 200; } fn main() -> i64 { return 20 + ((src() + src()) % 10) as i64; }	24	-	-
+call-u8-shr	main.mind	fn src() -> u8 { return 200; } fn main() -> i64 { return ((src() + src()) >> 2) as i64; }	36	-	-
+call-u8-nar	main.mind	fn src() -> u8 { return 200; } fn main() -> i64 { return (((src() + src()) as i8) / 4) as i64; }	-28	-	-
+call-u8-flt	main.mind	fn src() -> u8 { return 200; } fn main() -> i64 { return ((src() + src()) as f32 / 4.0) as i64; }	36	-	mlir
+call-i8-cmp	main.mind	fn src() -> i8 { return 100; } fn main() -> i64 { return if 50 < (src() + src()) { 30 } else if -100 < (src() + src()) { 20 } else { 10 }; }	20	-	-
+call-i8-div	main.mind	fn src() -> i8 { return 100; } fn main() -> i64 { return ((src() + src()) / 8) as i64; }	-7	-	-
+call-i8-rem	main.mind	fn src() -> i8 { return 100; } fn main() -> i64 { return 20 + ((src() + src()) % 7) as i64; }	20	-	-
+call-i8-shr	main.mind	fn src() -> i8 { return 100; } fn main() -> i64 { return ((src() + src()) >> 2) as i64; }	-14	-	-
+call-i8-nar	main.mind	fn src() -> i8 { return 100; } fn main() -> i64 { return (((src() + src()) as u8) / 8) as i64; }	25	-	-
+call-i8-flt	main.mind	fn src() -> i8 { return 100; } fn main() -> i64 { return ((src() + src()) as f32 / 4.0) as i64; }	-14	-	mlir
+call-i32-cmp	main.mind	fn src() -> i32 { return -2000000000; } fn main() -> i64 { return if 1000000000 < src() { 30 } else if -2100000000 < src() { 20 } else { 10 }; }	20	-	-
+call-i32-div	main.mind	fn src() -> i32 { return -2000000000; } fn main() -> i64 { return (src() / 1000000000) as i64; }	-2	-	-
+call-i32-rem	main.mind	fn src() -> i32 { return -2000000000; } fn main() -> i64 { return 20 + (src() % 125) as i64; }	20	-	-
+call-i32-shr	main.mind	fn src() -> i32 { return -2000000000; } fn main() -> i64 { return (src() >> 28) as i64; }	-8	-	-
+call-i32-nar	main.mind	fn src() -> i32 { return -2000000000; } fn main() -> i64 { return ((src() as i16) / 1024) as i64; }	27	-	-
+call-i32-flt	main.mind	fn src() -> i32 { return -2000000000; } fn main() -> i64 { return (src() as f32 / 1000000000.0) as i64; }	-2	-	mlir
+call-u32-cmp	main.mind	fn src() -> u32 { return 4000000000; } fn main() -> i64 { return if 4100000000 < src() { 30 } else if 1000000000 < src() { 20 } else { 10 }; }	20	-	-
+call-u32-div	main.mind	fn src() -> u32 { return 4000000000; } fn main() -> i64 { return (src() / 1000000000) as i64; }	4	-	-
+call-u32-rem	main.mind	fn src() -> u32 { return 4000000000; } fn main() -> i64 { return 20 + (src() % 7) as i64; }	23	-	-
+call-u32-shr	main.mind	fn src() -> u32 { return 4000000000; } fn main() -> i64 { return (src() >> 28) as i64; }	14	-	-
+call-u32-nar	main.mind	fn src() -> u32 { return 4000000000; } fn main() -> i64 { return ((src() as u16) / 1024) as i64; }	10	-	-
+call-u32-flt	main.mind	fn src() -> u32 { return 4000000000; } fn main() -> i64 { return (src() as f32 / 1000000000.0) as i64; }	4	-	mlir
+call-u64-cmp	main.mind	fn src() -> u64 { return 18446744073709551610; } fn main() -> i64 { return if 18446744073709551612 < src() { 30 } else if 1000 < src() { 20 } else { 10 }; }	20	-	-
+call-u64-div	main.mind	fn src() -> u64 { return 18446744073709551610; } fn main() -> i64 { return (src() / 4611686018427387904) as i64; }	3	-	-
+call-u64-rem	main.mind	fn src() -> u64 { return 18446744073709551610; } fn main() -> i64 { return 20 + (src() % 7) as i64; }	23	-	-
+call-u64-shr	main.mind	fn src() -> u64 { return 18446744073709551610; } fn main() -> i64 { return (src() >> 60) as i64; }	15	-	-
+call-u64-nar	main.mind	fn src() -> u64 { return 18446744073709551610; } fn main() -> i64 { return ((src() as u8) / 10) as i64; }	25	-	-
+call-u64-flt	main.mind	fn src() -> u64 { return 18446744073709551610; } fn main() -> i64 { return (src() as f32 / 4611686018427387904.0) as i64; }	4	-	mlir
+call-i64-cmp	main.mind	fn src() -> i64 { return -5000000000; } fn main() -> i64 { return if 1000 < src() { 30 } else if -6000000000 < src() { 20 } else { 10 }; }	20	-	-
+call-i64-div	main.mind	fn src() -> i64 { return -5000000000; } fn main() -> i64 { return (src() / 1000000000) as i64; }	-5	-	-
+call-i64-rem	main.mind	fn src() -> i64 { return -5000000000; } fn main() -> i64 { return 20 + (src() % 125) as i64; }	20	-	-
+call-i64-shr	main.mind	fn src() -> i64 { return -5000000000; } fn main() -> i64 { return (src() >> 60) as i64; }	-1	-	-
+call-i64-nar	main.mind	fn src() -> i64 { return -5000000000; } fn main() -> i64 { return ((src() as u32) / 1000000000) as i64; }	3	-	-
+call-i64-flt	main.mind	fn src() -> i64 { return -5000000000; } fn main() -> i64 { return (src() as f32 / 1000000000.0) as i64; }	-5	-	mlir
+import-u8-cmp	main.mind,vals.mind	import vals; fn main() -> i64 { return if (vals.src() + vals.src()) > 150 { 30 } else if (vals.src() + vals.src()) > 100 { 20 } else { 10 }; } @@ pub fn src() -> u8 { return 200; }	20	-	-
+import-u8-div	main.mind,vals.mind	import vals; fn main() -> i64 { return ((vals.src() + vals.src()) / 3) as i64; } @@ pub fn src() -> u8 { return 200; }	48	-	-
+import-u8-rem	main.mind,vals.mind	import vals; fn main() -> i64 { return 20 + ((vals.src() + vals.src()) % 10) as i64; } @@ pub fn src() -> u8 { return 200; }	24	-	-
+import-u8-shr	main.mind,vals.mind	import vals; fn main() -> i64 { return ((vals.src() + vals.src()) >> 2) as i64; } @@ pub fn src() -> u8 { return 200; }	36	-	-
+import-u8-nar	main.mind,vals.mind	import vals; fn main() -> i64 { return (((vals.src() + vals.src()) as i8) / 4) as i64; } @@ pub fn src() -> u8 { return 200; }	-28	-	-
+import-u8-flt	main.mind,vals.mind	import vals; fn main() -> i64 { return ((vals.src() + vals.src()) as f64 / 4.0) as i64; } @@ pub fn src() -> u8 { return 200; }	36	-	-
+import-i8-cmp	main.mind,vals.mind	import vals; fn main() -> i64 { return if (vals.src() + vals.src()) > 50 { 30 } else if (vals.src() + vals.src()) > -100 { 20 } else { 10 }; } @@ pub fn src() -> i8 { return 100; }	20	-	-
+import-i8-div	main.mind,vals.mind	import vals; fn main() -> i64 { return ((vals.src() + vals.src()) / 8) as i64; } @@ pub fn src() -> i8 { return 100; }	-7	-	-
+import-i8-rem	main.mind,vals.mind	import vals; fn main() -> i64 { return 20 + ((vals.src() + vals.src()) % 7) as i64; } @@ pub fn src() -> i8 { return 100; }	20	-	-
+import-i8-shr	main.mind,vals.mind	import vals; fn main() -> i64 { return ((vals.src() + vals.src()) >> 2) as i64; } @@ pub fn src() -> i8 { return 100; }	-14	-	-
+import-i8-nar	main.mind,vals.mind	import vals; fn main() -> i64 { return (((vals.src() + vals.src()) as u8) / 8) as i64; } @@ pub fn src() -> i8 { return 100; }	25	-	-
+import-i8-flt	main.mind,vals.mind	import vals; fn main() -> i64 { return ((vals.src() + vals.src()) as f64 / 4.0) as i64; } @@ pub fn src() -> i8 { return 100; }	-14	-	-
+import-i32-cmp	main.mind,vals.mind	import vals; fn main() -> i64 { return if vals.src() > 1000000000 { 30 } else if vals.src() > -2100000000 { 20 } else { 10 }; } @@ pub fn src() -> i32 { return -2000000000; }	20	-	-
+import-i32-div	main.mind,vals.mind	import vals; fn main() -> i64 { return (vals.src() / 1000000000) as i64; } @@ pub fn src() -> i32 { return -2000000000; }	-2	-	-
+import-i32-rem	main.mind,vals.mind	import vals; fn main() -> i64 { return 20 + (vals.src() % 125) as i64; } @@ pub fn src() -> i32 { return -2000000000; }	20	-	-
+import-i32-shr	main.mind,vals.mind	import vals; fn main() -> i64 { return (vals.src() >> 28) as i64; } @@ pub fn src() -> i32 { return -2000000000; }	-8	-	-
+import-i32-nar	main.mind,vals.mind	import vals; fn main() -> i64 { return ((vals.src() as i16) / 1024) as i64; } @@ pub fn src() -> i32 { return -2000000000; }	27	-	-
+import-i32-flt	main.mind,vals.mind	import vals; fn main() -> i64 { return (vals.src() as f64 / 1000000000.0) as i64; } @@ pub fn src() -> i32 { return -2000000000; }	-2	-	-
+import-u32-cmp	main.mind,vals.mind	import vals; fn main() -> i64 { return if vals.src() > 4100000000 { 30 } else if vals.src() > 1000000000 { 20 } else { 10 }; } @@ pub fn src() -> u32 { return 4000000000; }	20	-	-
+import-u32-div	main.mind,vals.mind	import vals; fn main() -> i64 { return (vals.src() / 1000000000) as i64; } @@ pub fn src() -> u32 { return 4000000000; }	4	-	-
+import-u32-rem	main.mind,vals.mind	import vals; fn main() -> i64 { return 20 + (vals.src() % 7) as i64; } @@ pub fn src() -> u32 { return 4000000000; }	23	-	-
+import-u32-shr	main.mind,vals.mind	import vals; fn main() -> i64 { return (vals.src() >> 28) as i64; } @@ pub fn src() -> u32 { return 4000000000; }	14	-	-
+import-u32-nar	main.mind,vals.mind	import vals; fn main() -> i64 { return ((vals.src() as u16) / 1024) as i64; } @@ pub fn src() -> u32 { return 4000000000; }	10	-	-
+import-u32-flt	main.mind,vals.mind	import vals; fn main() -> i64 { return (vals.src() as f64 / 1000000000.0) as i64; } @@ pub fn src() -> u32 { return 4000000000; }	4	-	-
+import-u64-cmp	main.mind,vals.mind	import vals; fn main() -> i64 { return if vals.src() > 18446744073709551612 { 30 } else if vals.src() > 1000 { 20 } else { 10 }; } @@ pub fn src() -> u64 { return 18446744073709551610; }	20	-	-
+import-u64-div	main.mind,vals.mind	import vals; fn main() -> i64 { return (vals.src() / 4611686018427387904) as i64; } @@ pub fn src() -> u64 { return 18446744073709551610; }	3	-	-
+import-u64-rem	main.mind,vals.mind	import vals; fn main() -> i64 { return 20 + (vals.src() % 7) as i64; } @@ pub fn src() -> u64 { return 18446744073709551610; }	23	-	-
+import-u64-shr	main.mind,vals.mind	import vals; fn main() -> i64 { return (vals.src() >> 60) as i64; } @@ pub fn src() -> u64 { return 18446744073709551610; }	15	-	-
+import-u64-nar	main.mind,vals.mind	import vals; fn main() -> i64 { return ((vals.src() as u8) / 10) as i64; } @@ pub fn src() -> u64 { return 18446744073709551610; }	25	-	-
+import-u64-flt	main.mind,vals.mind	import vals; fn main() -> i64 { return (vals.src() as f64 / 4611686018427387904.0) as i64; } @@ pub fn src() -> u64 { return 18446744073709551610; }	4	-	-
+import-i64-cmp	main.mind,vals.mind	import vals; fn main() -> i64 { return if vals.src() > 1000 { 30 } else if vals.src() > -6000000000 { 20 } else { 10 }; } @@ pub fn src() -> i64 { return -5000000000; }	20	-	-
+import-i64-div	main.mind,vals.mind	import vals; fn main() -> i64 { return (vals.src() / 1000000000) as i64; } @@ pub fn src() -> i64 { return -5000000000; }	-5	-	-
+import-i64-rem	main.mind,vals.mind	import vals; fn main() -> i64 { return 20 + (vals.src() % 125) as i64; } @@ pub fn src() -> i64 { return -5000000000; }	20	-	-
+import-i64-shr	main.mind,vals.mind	import vals; fn main() -> i64 { return (vals.src() >> 60) as i64; } @@ pub fn src() -> i64 { return -5000000000; }	-1	-	-
+import-i64-nar	main.mind,vals.mind	import vals; fn main() -> i64 { return ((vals.src() as u32) / 1000000000) as i64; } @@ pub fn src() -> i64 { return -5000000000; }	3	-	-
+import-i64-flt	main.mind,vals.mind	import vals; fn main() -> i64 { return (vals.src() as f64 / 1000000000.0) as i64; } @@ pub fn src() -> i64 { return -5000000000; }	-5	-	-
+method-u8-cmp	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let o: Option<u8> = Some(v); return if 150 < (o.unwrap_or(w) + o.unwrap_or(w)) { 30 } else if 100 < (o.unwrap_or(w) + o.unwrap_or(w)) { 20 } else { 10 }; }	20	-	-
+method-u8-div	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let o: Option<u8> = Some(v); return ((o.unwrap_or(w) + o.unwrap_or(w)) / 3) as i64; }	48	-	-
+method-u8-rem	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let o: Option<u8> = Some(v); return 20 + ((o.unwrap_or(w) + o.unwrap_or(w)) % 10) as i64; }	24	-	-
+method-u8-shr	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let o: Option<u8> = Some(v); return ((o.unwrap_or(w) + o.unwrap_or(w)) >> 2) as i64; }	36	-	-
+method-u8-nar	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let o: Option<u8> = Some(v); return (((o.unwrap_or(w) + o.unwrap_or(w)) as i8) / 4) as i64; }	-28	-	-
+method-u8-flt	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let o: Option<u8> = Some(v); return ((o.unwrap_or(w) + o.unwrap_or(w)) as f32 / 4.0) as i64; }	36	-	mlir
+method-i8-cmp	main.mind	fn main() -> i64 { let v: i8 = 100; let w: i8 = 7; let o: Option<i8> = Some(v); return if 50 < (o.unwrap_or(w) + o.unwrap_or(w)) { 30 } else if -100 < (o.unwrap_or(w) + o.unwrap_or(w)) { 20 } else { 10 }; }	20	-	-
+method-i8-div	main.mind	fn main() -> i64 { let v: i8 = 100; let w: i8 = 7; let o: Option<i8> = Some(v); return ((o.unwrap_or(w) + o.unwrap_or(w)) / 8) as i64; }	-7	-	-
+method-i8-rem	main.mind	fn main() -> i64 { let v: i8 = 100; let w: i8 = 7; let o: Option<i8> = Some(v); return 20 + ((o.unwrap_or(w) + o.unwrap_or(w)) % 7) as i64; }	20	-	-
+method-i8-shr	main.mind	fn main() -> i64 { let v: i8 = 100; let w: i8 = 7; let o: Option<i8> = Some(v); return ((o.unwrap_or(w) + o.unwrap_or(w)) >> 2) as i64; }	-14	-	-
+method-i8-nar	main.mind	fn main() -> i64 { let v: i8 = 100; let w: i8 = 7; let o: Option<i8> = Some(v); return (((o.unwrap_or(w) + o.unwrap_or(w)) as u8) / 8) as i64; }	25	-	-
+method-i8-flt	main.mind	fn main() -> i64 { let v: i8 = 100; let w: i8 = 7; let o: Option<i8> = Some(v); return ((o.unwrap_or(w) + o.unwrap_or(w)) as f32 / 4.0) as i64; }	-14	-	mlir
+method-i32-cmp	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let w: i32 = 7; let o: Option<i32> = Some(v); return if 1000000000 < o.unwrap_or(w) { 30 } else if -2100000000 < o.unwrap_or(w) { 20 } else { 10 }; }	20	-	-
+method-i32-div	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let w: i32 = 7; let o: Option<i32> = Some(v); return (o.unwrap_or(w) / 1000000000) as i64; }	-2	-	-
+method-i32-rem	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let w: i32 = 7; let o: Option<i32> = Some(v); return 20 + (o.unwrap_or(w) % 125) as i64; }	20	-	-
+method-i32-shr	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let w: i32 = 7; let o: Option<i32> = Some(v); return (o.unwrap_or(w) >> 28) as i64; }	-8	-	-
+method-i32-nar	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let w: i32 = 7; let o: Option<i32> = Some(v); return ((o.unwrap_or(w) as i16) / 1024) as i64; }	27	-	-
+method-i32-flt	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let w: i32 = 7; let o: Option<i32> = Some(v); return (o.unwrap_or(w) as f32 / 1000000000.0) as i64; }	-2	-	mlir
+method-u32-cmp	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let o: Option<u32> = Some(v); return if 4100000000 < o.unwrap_or(w) { 30 } else if 1000000000 < o.unwrap_or(w) { 20 } else { 10 }; }	20	-	-
+method-u32-div	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let o: Option<u32> = Some(v); return (o.unwrap_or(w) / 1000000000) as i64; }	4	-	-
+method-u32-rem	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let o: Option<u32> = Some(v); return 20 + (o.unwrap_or(w) % 7) as i64; }	23	-	-
+method-u32-shr	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let o: Option<u32> = Some(v); return (o.unwrap_or(w) >> 28) as i64; }	14	-	-
+method-u32-nar	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let o: Option<u32> = Some(v); return ((o.unwrap_or(w) as u16) / 1024) as i64; }	10	-	-
+method-u32-flt	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let o: Option<u32> = Some(v); return (o.unwrap_or(w) as f32 / 1000000000.0) as i64; }	4	-	mlir
+method-u64-cmp	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let o: Option<u64> = Some(v); return if 18446744073709551612 < o.unwrap_or(w) { 30 } else if 1000 < o.unwrap_or(w) { 20 } else { 10 }; }	20	-	-
+method-u64-div	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let o: Option<u64> = Some(v); return (o.unwrap_or(w) / 4611686018427387904) as i64; }	3	-	-
+method-u64-rem	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let o: Option<u64> = Some(v); return 20 + (o.unwrap_or(w) % 7) as i64; }	23	-	-
+method-u64-shr	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let o: Option<u64> = Some(v); return (o.unwrap_or(w) >> 60) as i64; }	15	-	-
+method-u64-nar	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let o: Option<u64> = Some(v); return ((o.unwrap_or(w) as u8) / 10) as i64; }	25	-	-
+method-u64-flt	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let o: Option<u64> = Some(v); return (o.unwrap_or(w) as f32 / 4611686018427387904.0) as i64; }	4	-	mlir
+method-i64-cmp	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let w: i64 = 7; let o: Option<i64> = Some(v); return if 1000 < o.unwrap_or(w) { 30 } else if -6000000000 < o.unwrap_or(w) { 20 } else { 10 }; }	20	-	-
+method-i64-div	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let w: i64 = 7; let o: Option<i64> = Some(v); return (o.unwrap_or(w) / 1000000000) as i64; }	-5	-	-
+method-i64-rem	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let w: i64 = 7; let o: Option<i64> = Some(v); return 20 + (o.unwrap_or(w) % 125) as i64; }	20	-	-
+method-i64-shr	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let w: i64 = 7; let o: Option<i64> = Some(v); return (o.unwrap_or(w) >> 60) as i64; }	-1	-	-
+method-i64-nar	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let w: i64 = 7; let o: Option<i64> = Some(v); return ((o.unwrap_or(w) as u32) / 1000000000) as i64; }	3	-	-
+method-i64-flt	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let w: i64 = 7; let o: Option<i64> = Some(v); return (o.unwrap_or(w) as f32 / 1000000000.0) as i64; }	-5	-	mlir
+alias-u8-cmp	main.mind	type A = u8; fn main() -> i64 { let a: A = 200; return if (a + a) > 150 { 30 } else if (a + a) > 100 { 20 } else { 10 }; }	20	-	-
+alias-u8-div	main.mind	type A = u8; fn main() -> i64 { let a: A = 200; return ((a + a) / 3) as i64; }	48	-	-
+alias-u8-rem	main.mind	type A = u8; fn main() -> i64 { let a: A = 200; return 20 + ((a + a) % 10) as i64; }	24	-	-
+alias-u8-shr	main.mind	type A = u8; fn main() -> i64 { let a: A = 200; return ((a + a) >> 2) as i64; }	36	-	-
+alias-u8-nar	main.mind	type A = u8; fn main() -> i64 { let a: A = 200; return (((a + a) as i8) / 4) as i64; }	-28	-	-
+alias-u8-flt	main.mind	type A = u8; fn main() -> i64 { let a: A = 200; return ((a + a) as f64 / 4.0) as i64; }	36	-	-
+alias-i8-cmp	main.mind	type A = i8; fn main() -> i64 { let a: A = 100; return if (a + a) > 50 { 30 } else if (a + a) > -100 { 20 } else { 10 }; }	20	-	-
+alias-i8-div	main.mind	type A = i8; fn main() -> i64 { let a: A = 100; return ((a + a) / 8) as i64; }	-7	-	-
+alias-i8-rem	main.mind	type A = i8; fn main() -> i64 { let a: A = 100; return 20 + ((a + a) % 7) as i64; }	20	-	-
+alias-i8-shr	main.mind	type A = i8; fn main() -> i64 { let a: A = 100; return ((a + a) >> 2) as i64; }	-14	-	-
+alias-i8-nar	main.mind	type A = i8; fn main() -> i64 { let a: A = 100; return (((a + a) as u8) / 8) as i64; }	25	-	-
+alias-i8-flt	main.mind	type A = i8; fn main() -> i64 { let a: A = 100; return ((a + a) as f64 / 4.0) as i64; }	-14	-	-
+alias-i32-cmp	main.mind	type A = i32; fn main() -> i64 { let a: A = -2000000000; return if a > 1000000000 { 30 } else if a > -2100000000 { 20 } else { 10 }; }	20	-	-
+alias-i32-div	main.mind	type A = i32; fn main() -> i64 { let a: A = -2000000000; return (a / 1000000000) as i64; }	-2	-	-
+alias-i32-rem	main.mind	type A = i32; fn main() -> i64 { let a: A = -2000000000; return 20 + (a % 125) as i64; }	20	-	-
+alias-i32-shr	main.mind	type A = i32; fn main() -> i64 { let a: A = -2000000000; return (a >> 28) as i64; }	-8	-	-
+alias-i32-nar	main.mind	type A = i32; fn main() -> i64 { let a: A = -2000000000; return ((a as i16) / 1024) as i64; }	27	-	-
+alias-i32-flt	main.mind	type A = i32; fn main() -> i64 { let a: A = -2000000000; return (a as f64 / 1000000000.0) as i64; }	-2	-	-
+alias-u32-cmp	main.mind	type A = u32; fn main() -> i64 { let a: A = 4000000000; return if a > 4100000000 { 30 } else if a > 1000000000 { 20 } else { 10 }; }	20	-	-
+alias-u32-div	main.mind	type A = u32; fn main() -> i64 { let a: A = 4000000000; return (a / 1000000000) as i64; }	4	-	-
+alias-u32-rem	main.mind	type A = u32; fn main() -> i64 { let a: A = 4000000000; return 20 + (a % 7) as i64; }	23	-	-
+alias-u32-shr	main.mind	type A = u32; fn main() -> i64 { let a: A = 4000000000; return (a >> 28) as i64; }	14	-	-
+alias-u32-nar	main.mind	type A = u32; fn main() -> i64 { let a: A = 4000000000; return ((a as u16) / 1024) as i64; }	10	-	-
+alias-u32-flt	main.mind	type A = u32; fn main() -> i64 { let a: A = 4000000000; return (a as f64 / 1000000000.0) as i64; }	4	-	-
+alias-u64-cmp	main.mind	type A = u64; fn main() -> i64 { let a: A = 18446744073709551610; return if a > 18446744073709551612 { 30 } else if a > 1000 { 20 } else { 10 }; }	20	-	-
+alias-u64-div	main.mind	type A = u64; fn main() -> i64 { let a: A = 18446744073709551610; return (a / 4611686018427387904) as i64; }	3	-	-
+alias-u64-rem	main.mind	type A = u64; fn main() -> i64 { let a: A = 18446744073709551610; return 20 + (a % 7) as i64; }	23	-	-
+alias-u64-shr	main.mind	type A = u64; fn main() -> i64 { let a: A = 18446744073709551610; return (a >> 60) as i64; }	15	-	-
+alias-u64-nar	main.mind	type A = u64; fn main() -> i64 { let a: A = 18446744073709551610; return ((a as u8) / 10) as i64; }	25	-	-
+alias-u64-flt	main.mind	type A = u64; fn main() -> i64 { let a: A = 18446744073709551610; return (a as f64 / 4611686018427387904.0) as i64; }	4	-	-
+alias-i64-cmp	main.mind	type A = i64; fn main() -> i64 { let a: A = -5000000000; return if a > 1000 { 30 } else if a > -6000000000 { 20 } else { 10 }; }	20	-	-
+alias-i64-div	main.mind	type A = i64; fn main() -> i64 { let a: A = -5000000000; return (a / 1000000000) as i64; }	-5	-	-
+alias-i64-rem	main.mind	type A = i64; fn main() -> i64 { let a: A = -5000000000; return 20 + (a % 125) as i64; }	20	-	-
+alias-i64-shr	main.mind	type A = i64; fn main() -> i64 { let a: A = -5000000000; return (a >> 60) as i64; }	-1	-	-
+alias-i64-nar	main.mind	type A = i64; fn main() -> i64 { let a: A = -5000000000; return ((a as u32) / 1000000000) as i64; }	3	-	-
+alias-i64-flt	main.mind	type A = i64; fn main() -> i64 { let a: A = -5000000000; return (a as f64 / 1000000000.0) as i64; }	-5	-	-
+tuple-u8-cmp	main.mind	fn main() -> i64 { let v: u8 = 200; let t = (1, v); return if 150 < (t.1 + t.1) { 30 } else if 100 < (t.1 + t.1) { 20 } else { 10 }; }	20	-	-
+tuple-u8-div	main.mind	fn main() -> i64 { let v: u8 = 200; let t = (1, v); return ((t.1 + t.1) / 3) as i64; }	48	-	-
+tuple-u8-rem	main.mind	fn main() -> i64 { let v: u8 = 200; let t = (1, v); return 20 + ((t.1 + t.1) % 10) as i64; }	24	-	-
+tuple-u8-shr	main.mind	fn main() -> i64 { let v: u8 = 200; let t = (1, v); return ((t.1 + t.1) >> 2) as i64; }	36	-	-
+tuple-u8-nar	main.mind	fn main() -> i64 { let v: u8 = 200; let t = (1, v); return (((t.1 + t.1) as i8) / 4) as i64; }	-28	-	-
+tuple-u8-flt	main.mind	fn main() -> i64 { let v: u8 = 200; let t = (1, v); return ((t.1 + t.1) as f32 / 4.0) as i64; }	36	-	mlir
+tuple-i8-cmp	main.mind	fn main() -> i64 { let v: i8 = 100; let t = (1, v); return if 50 < (t.1 + t.1) { 30 } else if -100 < (t.1 + t.1) { 20 } else { 10 }; }	20	-	-
+tuple-i8-div	main.mind	fn main() -> i64 { let v: i8 = 100; let t = (1, v); return ((t.1 + t.1) / 8) as i64; }	-7	-	-
+tuple-i8-rem	main.mind	fn main() -> i64 { let v: i8 = 100; let t = (1, v); return 20 + ((t.1 + t.1) % 7) as i64; }	20	-	-
+tuple-i8-shr	main.mind	fn main() -> i64 { let v: i8 = 100; let t = (1, v); return ((t.1 + t.1) >> 2) as i64; }	-14	-	-
+tuple-i8-nar	main.mind	fn main() -> i64 { let v: i8 = 100; let t = (1, v); return (((t.1 + t.1) as u8) / 8) as i64; }	25	-	-
+tuple-i8-flt	main.mind	fn main() -> i64 { let v: i8 = 100; let t = (1, v); return ((t.1 + t.1) as f32 / 4.0) as i64; }	-14	-	mlir
+tuple-i32-cmp	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let t = (1, v); return if 1000000000 < t.1 { 30 } else if -2100000000 < t.1 { 20 } else { 10 }; }	20	-	-
+tuple-i32-div	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let t = (1, v); return (t.1 / 1000000000) as i64; }	-2	-	-
+tuple-i32-rem	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let t = (1, v); return 20 + (t.1 % 125) as i64; }	20	-	-
+tuple-i32-shr	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let t = (1, v); return (t.1 >> 28) as i64; }	-8	-	-
+tuple-i32-nar	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let t = (1, v); return ((t.1 as i16) / 1024) as i64; }	27	-	-
+tuple-i32-flt	main.mind	fn main() -> i64 { let v: i32 = -2000000000; let t = (1, v); return (t.1 as f32 / 1000000000.0) as i64; }	-2	-	mlir
+tuple-u32-cmp	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let t = (1, v); return if 4100000000 < t.1 { 30 } else if 1000000000 < t.1 { 20 } else { 10 }; }	20	-	-
+tuple-u32-div	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let t = (1, v); return (t.1 / 1000000000) as i64; }	4	-	-
+tuple-u32-rem	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let t = (1, v); return 20 + (t.1 % 7) as i64; }	23	-	-
+tuple-u32-shr	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let t = (1, v); return (t.1 >> 28) as i64; }	14	-	-
+tuple-u32-nar	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let t = (1, v); return ((t.1 as u16) / 1024) as i64; }	10	-	-
+tuple-u32-flt	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let t = (1, v); return (t.1 as f32 / 1000000000.0) as i64; }	4	-	mlir
+tuple-u64-cmp	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let t = (1, v); return if 18446744073709551612 < t.1 { 30 } else if 1000 < t.1 { 20 } else { 10 }; }	20	-	-
+tuple-u64-div	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let t = (1, v); return (t.1 / 4611686018427387904) as i64; }	3	-	-
+tuple-u64-rem	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let t = (1, v); return 20 + (t.1 % 7) as i64; }	23	-	-
+tuple-u64-shr	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let t = (1, v); return (t.1 >> 60) as i64; }	15	-	-
+tuple-u64-nar	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let t = (1, v); return ((t.1 as u8) / 10) as i64; }	25	-	-
+tuple-u64-flt	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let t = (1, v); return (t.1 as f32 / 4611686018427387904.0) as i64; }	4	-	mlir
+tuple-i64-cmp	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let t = (1, v); return if 1000 < t.1 { 30 } else if -6000000000 < t.1 { 20 } else { 10 }; }	20	-	-
+tuple-i64-div	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let t = (1, v); return (t.1 / 1000000000) as i64; }	-5	-	-
+tuple-i64-rem	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let t = (1, v); return 20 + (t.1 % 125) as i64; }	20	-	-
+tuple-i64-shr	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let t = (1, v); return (t.1 >> 60) as i64; }	-1	-	-
+tuple-i64-nar	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let t = (1, v); return ((t.1 as u32) / 1000000000) as i64; }	3	-	-
+tuple-i64-flt	main.mind	fn main() -> i64 { let v: i64 = -5000000000; let t = (1, v); return (t.1 as f32 / 1000000000.0) as i64; }	-5	-	mlir
+relet-u8	main.mind	fn main() -> i64 { let a: u8 = 200; let b = a; return ((b + b) / 3) as i64; }	48	-	-
+relet-i8	main.mind	fn main() -> i64 { let a: i8 = 100; let b = a; return ((b + b) / 8) as i64; }	-7	-	-
+relet-u32	main.mind	fn main() -> i64 { let a: u32 = 4000000000; let b = a; return (b / 1000000000) as i64; }	4	-	-
+relet-i32	main.mind	fn main() -> i64 { let a: i32 = -2000000000; let b = a; return (b / 1000000000) as i64; }	-2	-	-
+relet-u64	main.mind	fn main() -> i64 { let a: u64 = 18446744073709551610; let b = a; return (b / 4611686018427387904) as i64; }	3	-	-
+relet-i64	main.mind	fn main() -> i64 { let a: i64 = -5000000000; let b = a; return (b / 1000000000) as i64; }	-5	-	-
+litctx-div-u64	main.mind	fn main() -> i64 { let k: u64 = 4611686018427387904; return (18446744073709551610 / k) as i64; }	3	-	-
+litctx-cmp-u32	main.mind	fn main() -> i64 { let k: u32 = 1000000000; return if 4000000000 > k { 20 } else { 10 }; }	20	-	-
+litctx-rem-u8	main.mind	fn main() -> i64 { let k: u8 = 200; return ((100 + k) % 10) as i64; }	4	-	-
+unwrap-opt-u64	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let o: Option<u64> = Some(v); return (o.unwrap() >> 60) as i64; }	15	-	-
+unwrap-res-u32	main.mind	fn main() -> i64 { let v: u32 = 4000000000; let q: Result<u32, i64> = Ok(v); return (q.unwrap() / 1000000000) as i64; }	4	-	-
+unwrapor-res-u8	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u8 = 7; let q: Result<u8, i64> = Ok(v); let a = q.unwrap_or(w); return ((a + a) / 3) as i64; }	48	-	-
+errpay-u64	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let q: Result<i64, u64> = Err(v); let r: i64 = match q { Ok(a) => a, Err(e) => (e / 4611686018427387904) as i64, }; return r; }	3	-	-
+nestfield-u32	main.mind	struct In { x: u32, } struct Out { a: i64, i: In, } fn main() -> i64 { let v: u32 = 4000000000; let o = Out { a: 1, i: In { x: v } }; return (o.i.x / 1000000000) as i64; }	4	-	-
+arrfield-u8	main.mind	struct S { xs: [u8; 2], } fn main() -> i64 { let s = S { xs: [200, 100] }; return ((s.xs[0] + s.xs[1]) / 4) as i64; }	11	-	-
+arrstruct-u64	main.mind	struct S { x: u64, } fn main() -> i64 { let v: u64 = 18446744073709551610; let ss = [S { x: v }, S { x: v }]; return (ss[1].x >> 60) as i64; }	15	-	mlir
+arrarr-u8	main.mind	fn main() -> i64 { let xs: [[u8; 2]; 2] = [[1, 2], [200, 100]]; return ((xs[1][0] + xs[1][1]) / 4) as i64; }	11	-	mlir
+tupfield-u32	main.mind	struct S { p: (i64, u32), } fn main() -> i64 { let v: u32 = 4000000000; let s = S { p: (1, v) }; return (s.p.1 / 1000000000) as i64; }	4	-	-
+opttuple-u64	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let o: Option<(i64, u64)> = Some((1, v)); let r: i64 = match o { Some((n, x)) => n + (x / 4611686018427387904) as i64, None => 99, }; return r; }	4	-	-
+blockstm-u8	main.mind	fn main() -> i64 { let a = { let t: u8 = 200; t + t }; return (a / 3) as i64; }	48	-	-
+ifnested-u64	main.mind	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: u64 = 7; let c = true; let a = if c { if c { v } else { w } } else { w }; return (a >> 60) as i64; }	15	-	-
+matcharg-u32	main.mind	fn top(a: u32) -> i64 { return (a / 1000000000) as i64; } fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let n = 1; return top(match n { 1 => v, _ => w, }); }	4	-	-
+callcall-u64	main.mind	fn one(a: u64) -> u64 { return a; } fn two(a: u64) -> u64 { return one(a); } fn main() -> i64 { return (two(18446744073709551610) / 4611686018427387904) as i64; }	3	-	-
+aliasalias-u8	main.mind	type A = u8; type B = A; fn main() -> i64 { let a: B = 200; return ((a + a) / 3) as i64; }	48	-	-
+aliasparam-u64	main.mind	type W = u64; fn f(a: W) -> W { return a / 4611686018427387904; } fn main() -> i64 { return f(18446744073709551610) as i64; }	3	-	-
+aliasfield-u32	main.mind	type W = u32; struct S { x: W, } fn main() -> i64 { let v: W = 4000000000; let s = S { x: v }; return (s.x >> 28) as i64; }	14	-	-
+aliascast-u8	main.mind	type W = u8; fn main() -> i64 { let n: i64 = 300; return ((n as W) / 4) as i64; }	11	-	-
+usermethod-u8	main.mind	struct P { x: u8, } trait Get { fn get(p: P) -> u8; } impl Get for P { fn get(p: P) -> u8 { return p.x; } } fn main() -> i64 { let v: u8 = 200; let s = P { x: v }; return ((s.get() + s.get()) / 3) as i64; }	48	-	mlir,test
+usermethod-i8	main.mind	struct P { x: i8, } trait Get { fn get(p: P) -> i8; } impl Get for P { fn get(p: P) -> i8 { return p.x; } } fn main() -> i64 { let v: i8 = 100; let s = P { x: v }; return ((s.get() + s.get()) / 8) as i64; }	-7	-	mlir,test
+usermethod-u32	main.mind	struct P { x: u32, } trait Get { fn get(p: P) -> u32; } impl Get for P { fn get(p: P) -> u32 { return p.x; } } fn main() -> i64 { let v: u32 = 4000000000; let s = P { x: v }; return (s.get() / 1000000000) as i64; }	4	-	mlir,test
+usermethod-i32	main.mind	struct P { x: i32, } trait Get { fn get(p: P) -> i32; } impl Get for P { fn get(p: P) -> i32 { return p.x; } } fn main() -> i64 { let v: i32 = -2000000000; let s = P { x: v }; return (s.get() / 1000000000) as i64; }	-2	-	mlir,test
+usermethod-u64	main.mind	struct P { x: u64, } trait Get { fn get(p: P) -> u64; } impl Get for P { fn get(p: P) -> u64 { return p.x; } } fn main() -> i64 { let v: u64 = 18446744073709551610; let s = P { x: v }; return (s.get() / 4611686018427387904) as i64; }	3	-	mlir,test
+usermethod-i64	main.mind	struct P { x: i64, } trait Get { fn get(p: P) -> i64; } impl Get for P { fn get(p: P) -> i64 { return p.x; } } fn main() -> i64 { let v: i64 = -5000000000; let s = P { x: v }; return (s.get() / 1000000000) as i64; }	-5	-	mlir,test
+storelet-u32	main.mind	fn main() -> i64 { let p: u32 = 4000000000; let v: u32 = p + p; return (v / 1000000000) as i64; }	3	-	-
+storeasg-u32	main.mind	fn main() -> i64 { let p: u32 = 4000000000; let mut v: u32 = 0; v = p + p; return (v / 1000000000) as i64; }	3	-	-
+storearg-u32	main.mind	fn f(v: u32) -> i64 { return (v / 1000000000) as i64; } fn main() -> i64 { let p: u32 = 4000000000; return f(p + p); }	3	-	-
+storeret-u32	main.mind	fn f(p: u32) -> u32 { return p + p; } fn main() -> i64 { return (f(4000000000) / 1000000000) as i64; }	3	-	-
+storefield-u32	main.mind	struct S { x: u32, } fn main() -> i64 { let p: u32 = 4000000000; let s = S { x: p + p }; return (s.x / 1000000000) as i64; }	3	-	-
+storearr-u32	main.mind	fn main() -> i64 { let p: u32 = 4000000000; let xs: [u32; 1] = [p + p]; return (xs[0] / 1000000000) as i64; }	3	-	mlir
+storetup-u32	main.mind	fn main() -> i64 { let p: u32 = 4000000000; let t = (1, p + p); return (t.1 / 1000000000) as i64; }	3	-	-
+storepay-u32	main.mind	fn main() -> i64 { let p: u32 = 4000000000; let o: Option<u32> = Some(p + p); let r: i64 = match o { Some(a) => (a / 1000000000) as i64, None => 99, }; return r; }	3	-	-
+storelet-i32	main.mind	fn main() -> i64 { let p: i32 = 50000; let v: i32 = p * p; return if v < 0 { 20 } else { 10 }; }	20	-	-
+storearg-i32	main.mind	fn f(v: i32) -> i64 { return if v < 0 { 20 } else { 10 }; } fn main() -> i64 { let p: i32 = 50000; return f(p * p); }	20	-	-
+storeret-i32	main.mind	fn f(p: i32) -> i32 { return p * p; } fn main() -> i64 { return if f(50000) < 0 { 20 } else { 10 }; }	20	-	-
+storelet-u16	main.mind	fn main() -> i64 { let p: u16 = 40000; let v: u16 = p + p; return (v / 1000) as i64; }	14	-	-
+mid-u16	main.mind	fn main() -> i64 { let p: u16 = 40000; return ((p + p) / 1000) as i64; }	14	-	-
+mid-i16	main.mind	fn main() -> i64 { let p: i16 = 20000; return ((p + p) / 192) as i64; }	-133	-	-
+mid-conf-u8	main.mind	fn main() -> i64 { let a: u8 = 250; return ((a + 10) / 2) as i64; }	2	-	-
+mid-add-u32	main.mind	fn main() -> i64 { let p: u32 = 4000000000; return ((p + p) / 1000000000) as i64; }	3	-	-
+mid-mul-i32	main.mind	fn main() -> i64 { let p: i32 = 50000; return if p * p < 0 { 20 } else { 10 }; }	20	-	-
+mid-wide-u8	main.mind	fn main() -> i64 { let a: u8 = 200; let b: i64 = 200; return (a as i64 + b) / 3; }	133	-	-
+wrap-add-u64	main.mind	fn main() -> i64 { let a: u64 = 18446744073709551610; return (a + 10) as i64; }	4	-	-
+wrap-mul-u64	main.mind	fn main() -> i64 { let a: u64 = 5368709120; return ((a * a) / 1152921504606846976) as i64; }	9	-	-
+asg-add-u8	main.mind	fn main() -> i64 { let mut x: u8 = 200; let y: u8 = 100; x += y; return (x / 4) as i64; }	11	-	-
+asg-div-u64	main.mind	fn main() -> i64 { let mut x: u64 = 18446744073709551610; x /= 4611686018427387904; return x as i64; }	3	-	-
+asg-rem-u32	main.mind	fn main() -> i64 { let mut x: u32 = 4000000000; x %= 7; return x as i64; }	3	-	-
+asg-shr-u64	main.mind	fn main() -> i64 { let mut x: u64 = 18446744073709551610; x >>= 60; return x as i64; }	15	-	-
+asg-shl-u8	main.mind	fn main() -> i64 { let mut x: u8 = 200; x <<= 1; return (x >> 2) as i64; }	36	-	-
+loop-while-u8	main.mind	fn main() -> i64 { let mut i: u8 = 250; let mut n = 0; while i > 5 && n < 50 { i = i + 1; n = n + 1; } return n; }	6	-	-
+loop-while-u64	main.mind	fn main() -> i64 { let mut x: u64 = 18446744073709551610; let mut n = 0; while x > 1000 && n < 90 { x = x / 1000; n = n + 1; } return n; }	6	-	-
+loop-range-u64	main.mind	fn main() -> i64 { let a: u64 = 18446744073709551610; let b: u64 = 18446744073709551615; let mut n = 0; for i in a..b { n = n + (i / 4611686018427387904) as i64; } return n; }	15	-	-
+loop-range-u8	main.mind	fn main() -> i64 { let a: u8 = 199; let b: u8 = 201; let mut n = 0; for i in a..b { n = n + ((i + i) / 3) as i64; } return n; }	95	-	-
+loop-vec-u32	main.mind	fn main() -> i64 { let xs: Vec<u32> = [4000000000, 3000000000]; let mut n = 0; for x in xs { n = n + (x / 1000000000) as i64; } return n; }	7	-	mlir
+neg-div-i8	main.mind	fn main() -> i64 { let a: i8 = -7; let b: i8 = 2; return (a / b) as i64; }	-3	-	-
+neg-rem-i32	main.mind	fn main() -> i64 { let a: i32 = -7; let b: i32 = 4; return 20 + (a % b) as i64; }	17	-	-
+neg-remdiv-i64	main.mind	fn main() -> i64 { let a: i64 = 7; let b: i64 = -4; return 20 + a % b; }	23	-	-
+neg-shr-i8	main.mind	fn main() -> i64 { let a: i8 = -7; return (a >> 1) as i64; }	-4	-	-
+min-div-i8	main.mind	fn main() -> i64 { let a: i8 = -128; let b: i8 = -1; let q: i8 = a / b; return (q / 2) as i64; }	-64	-	-
+min-div-i32	main.mind	fn main() -> i64 { let a: i32 = -2147483648; let b: i32 = -1; let q: i32 = a / b; return (q >> 28) as i64; }	-8	-	-
+min-div-i64	main.mind	fn main() -> i64 { let a: i64 = -9223372036854775808; let b: i64 = -1; return (a / b) >> 60; }	TRAP	-	-
+min-rem-i8	main.mind	fn main() -> i64 { let a: i8 = -128; let b: i8 = -1; return 20 + (a % b) as i64; }	20	-	-
+zero-div-u64	main.mind	fn main() -> i64 { let a: u64 = 18446744073709551610; let z: u64 = 0; return 20 + (a / z) as i64 + (a % z) as i64; }	TRAP	-	-
+zero-div-u8	main.mind	fn main() -> i64 { let a: u8 = 200; let z: u8 = 0; return 20 + (a / z) as i64 + (a % z) as i64; }	TRAP	-	-
+zerosub-u8	main.mind	fn main() -> i64 { let a: u8 = 200; return ((0 - a) / 7) as i64; }	8	-	-
+zerosub-u64	main.mind	fn main() -> i64 { let a: u64 = 6; return ((0 - a) / 4611686018427387904) as i64; }	3	-	-
+shl-count-u8	main.mind	fn main() -> i64 { let a: u8 = 1; let c: i64 = 9; return (a << c) as i64; }	2	-	-
+shl-count-u32	main.mind	fn main() -> i64 { let a: u32 = 3; let c: i64 = 34; return (a << c) as i64; }	12	-	-
+shr-count-u8	main.mind	fn main() -> i64 { let a: u8 = 200; let c: i64 = 11; return (a >> c) as i64; }	25	-	-
+shr-negcount-u32	main.mind	fn main() -> i64 { let a: u32 = 4000000000; let c: i32 = -4; return (a >> c) as i64; }	14	-	-
+shl-drop-u32	main.mind	fn main() -> i64 { let a: u32 = 4000000000; let b: u32 = a << 1; return (b >> 28) as i64; }	13	-	-
+not-u8	main.mind	fn main() -> i64 { let a: u8 = 15; return ((~a) / 10) as i64; }	24	-	-
+not-u32	main.mind	fn main() -> i64 { let a: u32 = 0; return ((~a) >> 28) as i64; }	15	-	-
+not-u64	main.mind	fn main() -> i64 { let a: u64 = 0; return ((~a) / 4611686018427387904) as i64; }	3	-	-
+and-shr-u64	main.mind	fn main() -> i64 { let a: u64 = 18446744073709551610; let k: u64 = 17293822569102704640; return ((a & k) >> 60) as i64; }	15	-	-
+xor-u8	main.mind	fn main() -> i64 { let a: u8 = 255; let b: u8 = 15; let x = a ^ b; return ((x + x) / 4) as i64; }	120	neutral:56	-
+widen-i8-i64	main.mind	fn main() -> i64 { let a: i8 = -56; return (a as i64) / 2; }	-28	-	-
+widen-u32-i64	main.mind	fn main() -> i64 { let a: u32 = 4000000000; return (a as i64) / 1000000000; }	4	-	-
+widen-i32-u64	main.mind	fn main() -> i64 { let a: i32 = -6; return ((a as u64) / 4611686018427387904) as i64; }	3	-	-
+widen-u32-u64	main.mind	fn main() -> i64 { let a: u32 = 4294967290; return ((a as u64) / 1000000000) as i64; }	4	-	-
+chain-i64	main.mind	fn main() -> i64 { let a: i64 = 456; return (a as u8 as i8 as i64) / 4; }	-14	-	-
+chain2-i64	main.mind	fn main() -> i64 { let a: i64 = 456; return (a as i8 as u8 as i64) / 4; }	50	-	-
+infer-cast-u8	main.mind	fn main() -> i64 { let n: i64 = 456; let a = n as u8; return ((a + a) / 3) as i64; }	48	-	-
+sat-f64-u8	main.mind	fn main() -> i64 { let f: f64 = 300.5; let a: u8 = f as u8; return (a / 5) as i64; }	51	-	-
+sat-f64-u32	main.mind	fn main() -> i64 { let f: f64 = -5.5; return 20 + (f as u32 / 1000000000) as i64; }	20	-	-
+sat-f64-u64	main.mind	fn main() -> i64 { let f: f64 = 1.0e30; return (f as u64 / 4611686018427387904) as i64; }	3	-	-
+sat-f32-i8	main.mind	fn main() -> i64 { let f: f32 = 200.0; return (f as i8 / 2) as i64; }	63	-	-
+round-f32-u32	main.mind	fn main() -> i64 { let a: u32 = 4294967295; let f: f32 = a as f32; return (f / 1073741824.0) as i64; }	4	-	mlir
+round-f64-u64	main.mind	fn main() -> i64 { let a: u64 = 9223372036854776833; let b = a as f64 as u64; let base: u64 = 9223372036854775808; return ((b - base) / 1024) as i64; }	2	-	-
+eq-u8	main.mind	fn main() -> i64 { let a: u8 = 200; let b: u8 = 100; return if a + b == 44 { 20 } else { 10 }; }	20	-	-
+minmax-u64	main.mind	fn main() -> i64 { let a: u64 = 18446744073709551610; let b: u64 = 9; let hi = if a > b { a } else { b }; return (hi % 100) as i64; }	10	-	-
+andor-u32	main.mind	fn main() -> i64 { let a: u32 = 4000000000; let lo: u32 = 5; let hi: u32 = 4100000000; return if a >= lo && a <= hi { 20 } else { 10 }; }	20	-	-
+pat-guard-u8	main.mind	fn main() -> i64 { let a: u8 = 200; return match a + a { n if n > 200 => 30, n if n > 100 => 20, _ => 10, }; }	20	-	-
+pat-lit-u8	main.mind	fn main() -> i64 { let a: u8 = 200; let b: u8 = 100; return match a + b { 44 => 20, _ => 10, }; }	20	-	-
+name-for-after	main.mind	fn main() -> i64 { let x: u8 = 200; let mut n = 0; for x in 0..3 { n = n + x; } return n + ((x + x) / 3) as i64; }	51	-	-
+name-for-inside	main.mind	fn main() -> i64 { let x: u8 = 200; let mut n = 0; for x in 298..301 { n = n + x / 100; } return n + (x / 100) as i64; }	9	-	-
+name-for-u64-outer-i64	main.mind	fn main() -> i64 { let i: i64 = 7; let a: u64 = 18446744073709551610; let b: u64 = 18446744073709551612; let mut n = 0; for i in a..b { n = n + (i >> 60) as i64; } return n + i; }	37	-	-
+name-for-let-inside	main.mind	fn main() -> i64 { let x: u64 = 18446744073709551610; let mut n = 0; for i in 0..2 { let x: i64 = -8; n = n + x / 4; } return n + (x / 4611686018427387904) as i64; }	-1	-	-
+name-for-relet-loopvar	main.mind	fn main() -> i64 { let mut n = 0; for v in 0..2 { let v = (v + 199) as u8; n = n + ((v + v) / 3) as i64; } return n; }	95	-	-
+name-for-vec	main.mind	fn main() -> i64 { let v: i64 = -1; let xs: Vec<u64> = [18446744073709551610, 9]; let mut n = 0; for v in xs { n = n + (v / 4611686018427387904) as i64; } return n + v; }	2	-	mlir
+name-for-nested	main.mind	fn main() -> i64 { let mut n = 0; let a: u8 = 199; let b: u8 = 201; for i in a..b { for i in 0..2 { n = n + i; } n = n + ((i + i) / 3) as i64; } return n; }	97	-	-
+name-match-some	main.mind	fn main() -> i64 { let x: i64 = 300; let v: u8 = 200; let o: Option<u8> = Some(v); let r: i64 = match o { Some(x) => ((x + x) / 3) as i64, None => 99, }; return r + x / 100; }	51	-	-
+name-match-ok-err	main.mind	fn f(q: Result<u8, u64>) -> i64 { return match q { Ok(x) => ((x + x) / 3) as i64, Err(x) => (x / 4611686018427387904) as i64, }; } fn main() -> i64 { let a: u8 = 200; let b: u64 = 18446744073709551610; return f(Ok(a)) + f(Err(b)); }	51	-	-
+name-match-namearm	main.mind	fn main() -> i64 { let n: i64 = 1000; let a: u8 = 200; let r: i64 = match a + a { n if n > 100 => (n / 3) as i64, _ => 99, }; return r + n / 500; }	50	-	-
+name-match-nested	main.mind	fn main() -> i64 { let v: u8 = 200; let w: u64 = 18446744073709551610; let o: Option<u8> = Some(v); let p: Option<u64> = Some(w); let r: i64 = match o { Some(x) => match p { Some(x) => (x >> 60) as i64, None => 99, } + ((x + x) / 3) as i64, None => 98, }; return r; }	63	-	-
+name-match-tuple	main.mind	fn main() -> i64 { let a: u64 = 18446744073709551610; let b: u8 = 200; let r: i64 = match (b, a) { (a, b) => ((a + a) / 3) as i64 + (b >> 60) as i64, }; return r; }	63	-	mlir
+name-match-after	main.mind	fn main() -> i64 { let x: u64 = 18446744073709551610; let o: Option<i64> = Some(5); let r: i64 = match o { Some(x) => x, None => 99, }; return r + (x / 4611686018427387904) as i64; }	8	-	-
+name-region-after	main.mind	#[raw_memory(sealed)] fn work() -> i64 { let x: u8 = 200; let mut n = 0; region { let x: i64 = 1000; n = x / 100; } return n + ((x + x) / 3) as i64; } fn main() -> i64 { return work(); }	58	-	-
+name-region-u64	main.mind	#[raw_memory(sealed)] fn work() -> i64 { let x: i64 = -6; let mut n = 0; region { let x: u64 = 18446744073709551610; n = (x >> 60) as i64; } return n + x; } fn main() -> i64 { return work(); }	9	-	-
+name-region-tuple	main.mind	#[raw_memory(sealed)] fn work() -> i64 { let a: u64 = 18446744073709551610; let b: u8 = 200; let mut n = 0; region { let (a, b) = (b, a); n = ((a + a) / 3) as i64 + (b >> 60) as i64; } return n + (a / 4611686018427387904) as i64; } fn main() -> i64 { return work(); }	66	-	-
+name-region-loop	main.mind	#[raw_memory(sealed)] fn work() -> i64 { let x: u32 = 4000000000; let mut n = 0; for i in 0..2 { region { let x: i64 = -4; n = n + x; } n = n + (x / 1000000000) as i64; } return n + 20; } fn main() -> i64 { return work(); }	20	-	-
+name-tuple-swap	main.mind	fn main() -> i64 { let a: u8 = 200; let b: u64 = 18446744073709551610; let (a, b) = (b, a); return (a >> 60) as i64 + ((b + b) / 3) as i64; }	63	-	-
+name-tuple-over	main.mind	fn main() -> i64 { let a: i64 = 1; let b: i64 = 2; let p: u8 = 200; let q: u32 = 4000000000; let (a, b) = (p, q); return ((a + a) / 3) as i64 + (b >> 28) as i64; }	62	-	-
+name-tuple-nest	main.mind	fn main() -> i64 { let a: i64 = 5; let p: u8 = 200; let q: u64 = 18446744073709551610; let ((a, b), c) = ((p, q), 3); return ((a + a) / 3) as i64 + (b / 4611686018427387904) as i64 + c; }	54	-	mlir,test
+name-tuple-if	main.mind	fn main() -> i64 { let x: u8 = 200; let p: i64 = -9; let q: u8 = 1; let mut n = 0; if x > 100 { let (x, y) = (p, q); n = x / 3 + y as i64; } return n + ((x + x) / 3) as i64; }	46	-	-
+name-tuple-field	main.mind	fn main() -> i64 { let t: (u8, u64) = (200, 18446744073709551610); let u = (t.1, t.0); return (u.0 >> 60) as i64 + ((u.1 + u.1) / 3) as i64; }	63	-	-
+name-let-again	main.mind	fn main() -> i64 { let x: u8 = 200; let y = ((x + x) / 3) as i64; let x: i64 = 1000; return y + x / 100; }	58	-	-
+name-let-widen	main.mind	fn main() -> i64 { let x: u8 = 200; let x = x as i64 + 200; return x / 3; }	133	-	-
+name-let-narrow	main.mind	fn main() -> i64 { let x: i64 = 456; let x = x as u8; return ((x + x) / 3) as i64; }	48	-	-
+name-block-inner	main.mind	fn main() -> i64 { let x: u64 = 18446744073709551610; let y = { let x: i64 = -8; x / 4 }; return y + (x >> 60) as i64; }	13	-	-
+name-if-inner	main.mind	fn main() -> i64 { let x: u32 = 4000000000; let mut n = 0; if x > 5 { let x: i32 = -2000000000; n = (x / 1000000000) as i64; } return n + (x / 1000000000) as i64; }	2	-	-
+name-while-inner	main.mind	fn main() -> i64 { let x: u8 = 250; let mut n = 0; while (x + 10) / 2 > n as u8 { let x: i64 = 700; n = n + x / 700; } return n; }	2	-	-
+name-param-let	main.mind	fn f(x: u64) -> i64 { let y = (x >> 60) as i64; let x: i64 = -8; return y + x / 4; } fn main() -> i64 { return f(18446744073709551610); }	13	-	-
+name-param-two-fns	main.mind	fn f(x: u8) -> i64 { return ((x + x) / 3) as i64; } fn g(x: u64) -> i64 { return (x >> 60) as i64; } fn main() -> i64 { return f(200) + g(18446744073709551610); }	63	-	-
+name-const-let	main.mind	const K: u8 = 200; fn f() -> i64 { return ((K + K) / 3) as i64; } fn main() -> i64 { let K: i64 = 1000; return K / 100 + f(); }	58	-	-
+name-field-two-structs	main.mind	struct A { x: u8, } struct B { x: u64, } fn main() -> i64 { let p: u8 = 200; let q: u64 = 18446744073709551610; let a = A { x: p }; let b = B { x: q }; return ((a.x + a.x) / 3) as i64 + (b.x >> 60) as i64; }	63	-	-
+name-alias-two-mods	main.mind,side.mind	import side; type W = i64; fn main() -> i64 { let n: W = 456; return n / 100 + ((side.top() + side.top()) / 3) as i64; } @@ type W = u8; pub fn top() -> W { return 200; }	52	-	-
+name-alias-arg-two-mods	main.mind,side.mind	import side; type W = u8; fn main() -> i64 { let n: W = 200; return ((n + n) / 3) as i64 + side.top(18446744073709551610); } @@ type W = u64; pub fn top(a: W) -> i64 { return (a >> 60) as i64; }	63	-	-
+name-struct-two-mods	main.mind,side.mind	import side; struct P { x: i64, } fn main() -> i64 { let p = P { x: 1000 }; let q = side.make(200); return p.x / 100 + ((q.x + q.x) / 3) as i64; } @@ pub struct P { x: u8, } pub fn make(v: u8) -> P { return P { x: v }; }	58	-	-
+name-struct-three-mods	main.mind,one.mind,two.mind	import one; import two; fn main() -> i64 { let p = one.small(200); let q = two.large(18446744073709551610); return ((p.x + p.x) / 3) as i64 + (q.x >> 60) as i64; } @@ pub struct P { x: u8, } pub fn small(v: u8) -> P { return P { x: v }; } @@ pub struct P { x: u64, } pub fn large(v: u64) -> P { return P { x: v }; }	63	-	-
+name-fn-two-mods	main.mind,one.mind,two.mind	import one; import two; fn main() -> i64 { return ((one.top() + one.top()) / 3) as i64 + (two.top() >> 60) as i64; } @@ pub fn top() -> u8 { return 200; } @@ pub fn top() -> u64 { return 18446744073709551610; }	63	-	mlir
+name-const-two-mods	main.mind,side.mind	import side; const K: i64 = 1000; fn main() -> i64 { return K / 100 + ((side.K + side.K) / 3) as i64; } @@ pub const K: u8 = 200;	58	-	-
+name-second-u32	main.mind,mid.mind,base.mind	import mid; fn main() -> i64 { let s = mid.get(); return (s.x / 1000000000) as i64; } @@ import base; pub fn get() -> base.S { return base.make(4000000000); } @@ pub struct S { pad: i64, x: u32, } pub fn make(v: u32) -> S { return S { pad: 1, x: v }; }	4	-	-
+name-second-u8-own-S	main.mind,mid.mind,base.mind	import mid; struct S { pad: i64, x: i64, } fn main() -> i64 { let t = S { pad: 1, x: 1000 }; let s = mid.get(); return t.x / 100 + ((s.x + s.x) / 3) as i64; } @@ import base; pub fn get() -> base.S { return base.make(200); } @@ pub struct S { pad: i64, x: u8, } pub fn make(v: u8) -> S { return S { pad: 1, x: v }; }	58	-	-
+name-second-alias-field	main.mind,mid.mind,base.mind	import mid; type W = i64; fn main() -> i64 { let n: W = 456; let s = mid.get(); return n / 100 + ((s.x + s.x) / 3) as i64; } @@ import base; type W = u64; pub fn get() -> base.S { let k: W = 200; return base.make(k as u8); } @@ type W = u8; pub struct S { pad: i64, x: W, } pub fn make(v: W) -> S { return S { pad: 1, x: v }; }	52	-	-
+name-second-arg-u64	main.mind,mid.mind,base.mind	import mid; import base; fn main() -> i64 { return mid.top(base.make(18446744073709551610)); } @@ import base; pub fn top(s: base.S) -> i64 { return (s.x >> 60) as i64; } @@ pub struct S { pad: i64, x: u64, } pub fn make(v: u64) -> S { return S { pad: 1, x: v }; }	15	-	-
+name-second-plain-u32	main.mind,mid.mind,base.mind	import mid; fn main() -> i64 { return (mid.top() / 1000000000) as i64; } @@ import base; pub fn top() -> u32 { let s = base.make(4000000000); return s.x; } @@ pub struct S { pad: i64, x: u32, } pub fn make(v: u32) -> S { return S { pad: 1, x: v }; }	4	-	-
+ctl-while	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let mut i = 0; let mut n = 0; while i < 3 { n = n + f(1, 2); i = i + 1; } return n; }	9	-	-
+ref-while-missing	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let mut i = 0; let mut n = 0; while i < 3 { n = n + f(1); i = i + 1; } return n; }	REFUSED	-	-
+ref-while-extra	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let mut i = 0; let mut n = 0; while i < 3 { n = n + f(1, 2, 3); i = i + 1; } return n; }	REFUSED	-	-
+ref-while-argtype	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let mut i = 0; let mut n = 0; while i < 3 { n = n + f(1, true); i = i + 1; } return n; }	REFUSED	gap:6	-
+ref-while-unknown	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let mut i = 0; let mut n = 0; while i < 3 { n = n + f(1, zz); i = i + 1; } return n; }	REFUSED	-	-
+ctl-for	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let mut n = 0; for i in 0..3 { n = n + f(1, 2); } return n; }	9	-	-
+ref-for-missing	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let mut n = 0; for i in 0..3 { n = n + f(1); } return n; }	REFUSED	-	-
+ref-for-extra	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let mut n = 0; for i in 0..3 { n = n + f(1, 2, 3); } return n; }	REFUSED	-	-
+ref-for-argtype	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let mut n = 0; for i in 0..3 { n = n + f(1, true); } return n; }	REFUSED	gap:6	-
+ref-for-unknown	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let mut n = 0; for i in 0..3 { n = n + f(1, zz); } return n; }	REFUSED	-	-
+ctl-if	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let c = false; let mut n = 5; if c { n = f(1, 2); } return n; }	5	-	-
+ref-if-missing	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let c = false; let mut n = 5; if c { n = f(1); } return n; }	REFUSED	gap:5	-
+ref-if-extra	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let c = false; let mut n = 5; if c { n = f(1, 2, 3); } return n; }	REFUSED	gap:5	-
+ref-if-argtype	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let c = false; let mut n = 5; if c { n = f(1, true); } return n; }	REFUSED	gap:5	-
+ref-if-unknown	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let c = false; let mut n = 5; if c { n = f(1, zz); } return n; }	REFUSED	gap:5	-
+ctl-match	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let k = 2; let n: i64 = match k { 1 => f(1, 2), _ => 6, }; return n; }	6	-	-
+ref-match-missing	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let k = 2; let n: i64 = match k { 1 => f(1), _ => 6, }; return n; }	REFUSED	gap:6	-
+ref-match-extra	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let k = 2; let n: i64 = match k { 1 => f(1, 2, 3), _ => 6, }; return n; }	REFUSED	gap:6	-
+ref-match-argtype	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let k = 2; let n: i64 = match k { 1 => f(1, true), _ => 6, }; return n; }	REFUSED	gap:6	-
+ref-match-unknown	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let k = 2; let n: i64 = match k { 1 => f(1, zz), _ => 6, }; return n; }	REFUSED	gap:6	-
+ctl-block	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let n = { f(1, 2) }; return n + 4; }	7	-	-
+ref-block-missing	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let n = { f(1) }; return n + 4; }	REFUSED	-	-
+ref-block-extra	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let n = { f(1, 2, 3) }; return n + 4; }	REFUSED	-	-
+ref-block-argtype	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let n = { f(1, true) }; return n + 4; }	REFUSED	gap:6	-
+ref-block-unknown	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { let n = { f(1, zz) }; return n + 4; }	REFUSED	-	-
+ctl-arg	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { return g(f(1, 2)); }	8	-	-
+ref-arg-missing	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { return g(f(1)); }	REFUSED	-	-
+ref-arg-extra	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { return g(f(1, 2, 3)); }	REFUSED	-	-
+ref-arg-argtype	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { return g(f(1, true)); }	REFUSED	gap:7	-
+ref-arg-unknown	main.mind	fn f(a: i64, b: i64) -> i64 { return a + b; } fn g(a: i64) -> i64 { return a + 5; } fn main() -> i64 { return g(f(1, zz)); }	REFUSED	-	-
+ref-unknownfn-while	main.mind	fn main() -> i64 { let mut i = 0; while i < 3 { i = i + step(i); } return i; }	REFUSED	-	-
+ref-unknownmember	main.mind,vals.mind	import vals; fn main() -> i64 { return vals.none(); } @@ pub fn src() -> i64 { return 1; }	REFUSED	-	-
+ref-notpub	main.mind,vals.mind	import vals; fn main() -> i64 { return vals.src() as i64; } @@ fn src() -> u8 { return 1; }	REFUSED	gap:1	-
+ref-lit-u8	main.mind	fn main() -> i64 { let a: u8 = 256; return a as i64; }	REFUSED	gap:0	-
+ref-lit-i8	main.mind	fn main() -> i64 { let a: i8 = -129; return a as i64; }	REFUSED	gap:127	-
+ref-lit-u32neg	main.mind	fn main() -> i64 { let a: u32 = -1; return a as i64; }	REFUSED	gap:4294967295	-
+ref-lit-u64top	main.mind	fn main() -> i64 { let a: u64 = 18446744073709551616; return (a >> 60) as i64; }	REFUSED	-	-
+ref-lit-cast	main.mind	fn main() -> i64 { return (18446744073709551615 as u64 >> 60) as i64; }	REFUSED	gap:15	-
+ref-lit-arg	main.mind	fn f(a: u8) -> i64 { return a as i64; } fn main() -> i64 { return f(300); }	REFUSED	gap:44	-
+ref-lit-ret	main.mind	fn f() -> u8 { return 300; } fn main() -> i64 { return f() as i64; }	REFUSED	ruled:44	-
+ref-lit-other	main.mind	fn main() -> i64 { let a: u8 = 200; return if a < 300 { 20 } else { 10 }; }	REFUSED	gap:20	-
+ref-neg-u8	main.mind	fn main() -> i64 { let a: u8 = 200; return -a as i64; }	REFUSED	gap:56	-
+ref-mix-add	main.mind	fn main() -> i64 { let a: u8 = 1; let b: i64 = 1000; return a + b; }	REFUSED	ruled:1001	-
+ref-mix-lt	main.mind	fn main() -> i64 { let a: u32 = 4000000000; let b: i32 = -1; return if a < b { 20 } else { 10 }; }	REFUSED	ruled:10	-
+ref-mix-eq	main.mind	fn main() -> i64 { let a: u64 = 18446744073709551615; let b: i64 = -1; return if a == b { 20 } else { 10 }; }	REFUSED	ruled:20	-
+ref-mix-and	main.mind	fn main() -> i64 { let a: u8 = 200; let b: i64 = 255; return (a & b) as i64; }	REFUSED	gap:200	-
+ref-nar-let	main.mind	fn main() -> i64 { let n: i64 = 456; let a: u8 = n; return a as i64; }	REFUSED	ruled:200	-
+ref-nar-arg	main.mind	fn f(a: u8) -> i64 { return a as i64; } fn main() -> i64 { let n: i64 = 456; return f(n); }	REFUSED	ruled:200	-
+ref-nar-ret	main.mind	fn f(n: i64) -> u8 { return n; } fn main() -> i64 { return f(456) as i64; }	REFUSED	ruled:200	-
+ref-nar-asg	main.mind	fn main() -> i64 { let mut a: u8 = 1; let n: i64 = 456; a = n; return a as i64; }	REFUSED	ruled:200	-
+ref-nar-field	main.mind	struct S { x: u8, } fn main() -> i64 { let n: i64 = 456; let s = S { x: n }; return s.x as i64; }	REFUSED	ruled:200	-
+ref-sign-arg	main.mind	fn f(a: i32) -> i64 { return a as i64; } fn main() -> i64 { let n: u32 = 4000000000; return f(n); }	REFUSED	ruled:-294967296	-
+ref-if-arms	main.mind	fn main() -> i64 { let a: u8 = 200; let b: i64 = 1; let c = true; let x = if c { a } else { b }; return x as i64; }	REFUSED	gap:200	-
+ref-tobool	main.mind	fn main() -> i64 { let a: u8 = 200; let c = a as bool; return if c { 20 } else { 10 }; }	REFUSED	gap:20	-
+ref-cond-u8	main.mind	fn main() -> i64 { let a: u8 = 200; if a { return 20; } return 10; }	REFUSED	gap:20	-

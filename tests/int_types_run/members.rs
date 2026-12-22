@@ -155,3 +155,36 @@ fn a_qualified_constant_is_that_of_its_module() {
     let why = ["E6009", "name that its module does not export"];
     assert_refused("qualified_absent", main, &other, &why);
 }
+
+/// Two modules declare a struct of one name: a field has the type of its own module.
+#[test]
+fn a_field_has_the_type_that_its_module_declares() {
+    let one = "pub struct S { x: u8, y: i64 }\npub fn mk() -> S { return S { x: 200, y: 3 }; }\n\
+               pub fn rd(s: S) -> i64 { return ((s.x + s.x) / 3) as i64; }";
+    let two = "pub struct S { y: i64, x: u64 }\n\
+               pub fn mk2() -> S { return S { y: 4, x: 18446744073709551610 }; }\n\
+               pub fn rd2(s: S) -> i64 { return (s.x >> 60) as i64; }";
+    let main = "import lib_a;\nimport lib_b;\n\
+                fn score() -> i64 { return lib_a.rd(lib_a.mk()) + lib_b.rd2(lib_b.mk2()); }";
+    assert_both("owner_two", main, &[("lib_a", one), ("lib_b", two)], 63);
+    let main = "import lib_a;\nstruct S { y: i64, x: i64 }\nfn score() -> i64 { \
+                let b = S { y: 1, x: 1000 }; return lib_a.rd(lib_a.mk()) + (b.x + b.x) / 100; }";
+    assert_both("owner_main", main, &[("lib_a", one)], 68);
+}
+
+/// The lowering refuses a wrong number of arguments itself, for a caller that runs no check.
+#[test]
+fn the_lowering_refuses_a_wrong_number_of_arguments() {
+    let lowered = |call: &str| {
+        let text = format!(
+            "fn f(a: i64, b: i64) -> i64 {{ return a + b; }}\nfn main() -> i64 {{ return {call}; }}"
+        );
+        libmind::eval::lower_to_ir(&libmind::parser::parse(&text).expect("a program"))
+    };
+    assert!(lowered("f(1, 2)").is_ok(), "the control");
+    for call in ["f(1)", "f(1, 2, 3)"] {
+        let error = lowered(call).expect_err("a refusal").to_string();
+        let why = "call with a wrong number of arguments";
+        assert!(error.contains(why), "{call}: {error}");
+    }
+}

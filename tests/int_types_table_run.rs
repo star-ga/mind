@@ -19,6 +19,8 @@
 ))]
 
 mod common;
+#[path = "int_types_table_run/values.rs"]
+mod values;
 use common::project_parity::{assert_both_true, assert_build, assert_native_equal_or_refused};
 
 /// A type and the numbers that its uses give, computed by hand.
