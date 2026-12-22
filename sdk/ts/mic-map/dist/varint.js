@@ -1,5 +1,5 @@
 // Copyright 2026 STARGA Inc.
-// Licensed under the Apache License, Version 2.0 (the "License").
+// Licensed under the STARGA MIC/MAP License, Version 1.0 (see LICENSE).
 // MIC/MAP TypeScript SDK — STARGA Inc.
 /** Maximum bytes for u64 ULEB128 encoding (ceil(64/7) = 10). */
 const MAX_ULEB128_BYTES = 10;

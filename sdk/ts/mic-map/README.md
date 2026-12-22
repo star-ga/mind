@@ -24,3 +24,7 @@ const frame = decodeMap(line);
 // Length-prefixed framing for stdio
 const framed = framePayload(line);
 ```
+
+## MIC/MAP License
+
+MIC/MAP releases from mic-map-v0.2.0 on are under the STARGA MIC/MAP License (see [LICENSE](./LICENSE)). No patent rights are given. Companies with yearly gross income above USD 262,380 (or the current USPTO micro-entity limit) must have a written license from STARGA, Inc. before any use: ceo@star.ga. Earlier releases stay under Apache 2.0 (see [LICENSE-APACHE-2.0](./LICENSE-APACHE-2.0)).

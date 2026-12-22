@@ -1,5 +1,5 @@
 // Copyright 2026 STARGA Inc.
-// Licensed under the Apache License, Version 2.0 (the "License").
+// Licensed under the STARGA MIC/MAP License, Version 1.0 (see LICENSE).
 // MIC/MAP TypeScript SDK — STARGA Inc.
 export { parseDType, dtypeToByte, dtypeFromByte, opcodeToken, opcodeToByte, opcodeArity, valueTag, modulesEqual, residualBlock, ALL_DTYPES, } from "./types.js";
 // Layer A: MIC v2 text codec

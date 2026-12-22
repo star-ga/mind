@@ -1,7 +1,7 @@
 COMMERCIAL LICENSE NOTICE – MIND (Enterprise & SaaS)
 
 The source code in this repository is the Community Edition of the MIND language and core compiler
-and is provided under the Apache License, Version 2.0 (see `LICENSE`).
+and is provided under the Apache License, Version 2.0 (see `LICENSE`), except the parts listed below.
 
 The following are NOT licensed under the Apache License, Version 2.0 and require a separate commercial agreement
 with STARGA Inc.:
@@ -21,6 +21,11 @@ with STARGA Inc.:
 4. Use of MIND trademarks, logos, and brand
    in any way that suggests partnership, endorsement, or official certification by STARGA Inc.,
    unless explicitly agreed in writing.
+
+5. MIC/MAP package releases from mic-map-v0.2.0 on (`sdk/ts/mic-map`)
+   These are under the STARGA MIC/MAP License (see `sdk/ts/mic-map/LICENSE`). No patent rights are given.
+   Companies with yearly gross income above USD 262,380 (or the current USPTO micro-entity limit) must have a
+   written license from STARGA, Inc. before any use. Earlier releases stay under the Apache License, Version 2.0.
 
 Commercial licensing, OEM deals, and large-scale enterprise usage:
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright 2026 STARGA Inc.
-# Licensed under the Apache License, Version 2.0 (the "License").
+# Licensed under the STARGA MIC/MAP License, Version 1.0 (see LICENSE).
 #
 # Regenerate MIC-B binary test fixtures from the Rust implementation.
 # Run from the mic-map package root:

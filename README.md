@@ -580,6 +580,9 @@ MIND follows an open-core dual licensing model maintained by STARGA Inc.
   The language, core compiler, and runtime found here are provided under the Apache License, Version 2.0.  \
   See [`LICENSE`](./LICENSE) for the full text.
 
+- **MIC/MAP package (`sdk/ts/mic-map`), releases from mic-map-v0.2.0 on**  \
+  These are under the [STARGA MIC/MAP License](./sdk/ts/mic-map/LICENSE). No patent rights are given. Companies with yearly gross income above USD 262,380 (or the current USPTO micro-entity limit) must have a written license from STARGA, Inc. before any use: `ceo@star.ga`. Earlier releases stay under Apache 2.0.
+
 - **Enterprise & SaaS Offerings**  \
   Enterprise-only features, hosted “MIND Cloud” services, and proprietary extensions are available under a separate commercial license from STARGA Inc. These components are not covered by the Apache License and are not present in this repository.  \
   Commercial and trademark terms are summarized in [`LICENSE-COMMERCIAL`](./LICENSE-COMMERCIAL) and governed by separate agreements with STARGA Inc.
