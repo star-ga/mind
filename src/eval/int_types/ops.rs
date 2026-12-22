@@ -85,7 +85,13 @@ impl Typer<'_> {
         };
         let op = *op;
         let (l, r) = (self.expr(left), self.expr(right));
-        let ty = arith(l.clone(), r.clone());
+        // A name of no known type is wide, as both engines have it.
+        let wide =
+            |ty: &Ty, node: &Node| *ty == Ty::No && matches!(node, Node::Lit(Literal::Ident(_), _));
+        let mut ty = arith(l.clone(), r.clone());
+        if ty.int() != Some(Int::U64) && (wide(&l, left) || wide(&r, right)) {
+            ty = Ty::No;
+        }
         let signed = !matches!(
             op,
             BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Eq | BinOp::Ne
@@ -217,6 +223,9 @@ impl Typer<'_> {
         let Some(found) = self.decls.callee(callee, *span) else {
             return self.decls.variant(callee, &types);
         };
+        if found.params.len() != args.len() {
+            self.decls.wrong_call(*span);
+        }
         let Some(ret) = &found.ret else {
             return Ty::No;
         };

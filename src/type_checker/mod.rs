@@ -16,6 +16,9 @@
 mod canonical_macro;
 #[cfg(feature = "std-surface")]
 mod array_lengths;
+#[cfg(feature = "std-surface")]
+#[cfg(feature = "std-surface")]
+mod call_arity;
 #[cfg(feature = "cross-module-imports")]
 pub(crate) mod canonical_facts;
 #[cfg(feature = "cross-module-imports")]
@@ -23,7 +26,6 @@ mod cross_module_types;
 mod duplicate_structs;
 #[cfg(feature = "std-surface")]
 pub(crate) mod extern_declarations;
-#[cfg(feature = "std-surface")]
 pub(crate) mod intrinsic_call_arity;
 #[cfg(feature = "std-surface")]
 use intrinsic_call_arity::std_surface_intrinsic_arity;
@@ -347,11 +349,8 @@ const INDEX_OOB_CODE: &str = "E2621";
 /// WITHOUT the std surface compiled in (neither `std-surface` nor
 /// `cross-module-imports`). Without that surface the bundled stdlib
 /// export set is empty, so every `map_new` / `jv_parse` / `vec_*` call
-/// resolves nowhere and the user otherwise gets a confusing storm of
-/// per-call `E2003 unsupported call` errors. We instead fail LOUD ONCE
-/// at the import span pointing at the real cause: the feature-stripped
-/// build. This code is only ever emitted on the featureless path, so a
-/// `std-surface`-enabled (default) build is byte-for-byte unchanged.
+/// resolves nowhere, with one `E2003 unsupported call` each. This names the
+/// real cause once, at the import. Only the featureless path emits it.
 #[cfg(not(any(feature = "std-surface", feature = "cross-module-imports")))]
 const STD_IMPORT_NO_SURFACE_CODE: &str = "E2007";
 

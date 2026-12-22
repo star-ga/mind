@@ -197,6 +197,11 @@ impl Callees {
         }
     }
 
+    /// The number of parameters that the callee of the call at `span` declares.
+    pub(crate) fn arity(&self, callee: &str, span: Span) -> Option<usize> {
+        Some(self.resolve(callee, span)?.params.len())
+    }
+
     pub(super) fn returns(&self, callee: &str, span: Span) -> Option<TypeAnn> {
         self.resolve(callee, span)?.ret
     }

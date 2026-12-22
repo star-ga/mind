@@ -148,3 +148,34 @@ pub fn assert_native_equal_or_refused(stem: &str, main: &str, modules: Modules) 
         assert!(!exe.exists(), "{stem}: a refusal writes no image");
     }
 }
+
+/// `mindc check` and the MLIR build refuse the program with `code`, `mindc test` and the native
+/// build refuse it too: no panic, no image.
+pub fn assert_wrong_program(stem: &str, main: &str, modules: Modules, code: &str) {
+    let dir = write(stem, main, modules, 0);
+    let check = Command::new(require_mindc())
+        .args(["check", "main.mind"])
+        .current_dir(&dir)
+        .output()
+        .expect("spawn mindc check");
+    let log = text(&check);
+    assert!(log.contains(code), "{stem}: check must give {code}\n{log}");
+    let (ok, log) = eval_passes(stem, main, modules, 0);
+    assert!(!ok, "{stem}: mindc test must refuse\n{log}");
+    for backend in ["mlir", "native"] {
+        let (out, exe) = build_with(backend, write(stem, main, modules, 0));
+        let log = text(&out);
+        assert!(
+            !out.status.success(),
+            "{stem}: {backend} must refuse\n{log}"
+        );
+        assert!(
+            !log.contains("panicked"),
+            "{stem}: {backend}: no panic\n{log}"
+        );
+        assert!(
+            !exe.exists(),
+            "{stem}: {backend}: a refusal writes no image"
+        );
+    }
+}

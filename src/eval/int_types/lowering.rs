@@ -4,6 +4,7 @@
 
 //! The declarations of a module that lowers, with the owner that the import resolver selects.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use super::decls::constant_type;
@@ -16,6 +17,8 @@ pub(in crate::eval) struct Table {
     /// The constants of the module; `None` for one without a declared type.
     constants: BTreeMap<String, Option<TypeAnn>>,
     numbers: BTreeMap<String, i64>,
+    /// A call with a wrong number of arguments: it must not lower, the missing one has no value.
+    pub(in crate::eval) wrong_call: Cell<Option<Span>>,
 }
 
 fn constants(items: &[Node], out: &mut Table) {
@@ -41,6 +44,7 @@ pub(in crate::eval) fn table(module: &Module) -> Table {
         schemas: Schemas::new(module),
         constants: BTreeMap::new(),
         numbers: BTreeMap::new(),
+        wrong_call: Cell::new(None),
     };
     constants(&module.items, &mut found);
     found
@@ -91,6 +95,10 @@ impl Decls for Table {
     fn constant(&self, name: &str, _span: Span) -> Option<TypeAnn> {
         let own = self.constants.get(name).cloned();
         own.unwrap_or_else(|| imported_constant(name))
+    }
+
+    fn wrong_call(&self, span: Span) {
+        self.wrong_call.set(Some(span));
     }
 
     fn number(&self, name: &str) -> Option<i64> {

@@ -32,7 +32,7 @@ const DECLS: &str = "struct S { a: u64, b: i64, n: u8 }\n\
     struct O { k: i64, s: S }\nstruct Q { v: array<u64> }\nstruct H { o: Option<u64> }\n\
     enum E { A(u64), B }\n\
     const K: u64 = 0 - 1;\nconst L: u64 = K / 2;\nconst T: [u64; 2] = [0 - 1, 3];\n\
-    const N: u8 = 255;\nconst W: [u8; 2] = [255, 3];\n\
+    const N: u8 = 255;\nconst C = 1000;\nconst W: [u8; 2] = [255, 3];\n\
     fn mo(x: i64) -> Option<u64> { if x > 0 { return Some(0 - 1); } return None; }\n\
     fn mn(x: i64) -> Option<u8> { if x > 0 { return Some(255); } return None; }\n\
     fn er(x: i64) -> Result<i64, u64> { if x > 0 { return Err(0 - 1); } return Ok(1); }\n\
@@ -244,6 +244,7 @@ fn a_wider_operand_of_any_form_leaves_the_result_unwrapped() {
         ("wide_call", u, "wide() + u == 1001"),
         ("wide_element", u, "a[0] + u == 1001"),
         ("wide_if", u, "(if u == 1 { a[0] } else { 1 }) + u == 1001"),
+        ("wide_constant", u, "u + C == 1001"),
         (
             "wide_variable",
             "let w: i64 = 11;",

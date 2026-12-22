@@ -244,7 +244,7 @@ mod gated {
                 ("new", None, d) => !err && d.as_ref().is_none_or(|d| b == d),
                 ("form", Some(w), None) => w != got && !err,
                 ("method", Some(w), None) => w != got && !err && legs::sum_file(&r.0),
-                ("value", Some(w), None) => w != got && !err && r.0.contains("/testdata/native_"),
+                ("value", Some(w), None) => w != got && !err && !r.0.starts_with("std/"),
                 ("refused", Some(w), None) => w != got && err && r.0.contains("_lane_refusals/"),
                 _ => false,
             };

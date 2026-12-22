@@ -1383,6 +1383,10 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     let (typed, narrow_types) = int_types.elaborate(module);
     #[cfg(feature = "std-surface")]
     let module = typed.as_ref().unwrap_or(module);
+    #[cfg(feature = "std-surface")]
+    if let Some(span) = int_types.wrong_call.get() {
+        return lower_entry::refuse(context, "call with a wrong number of arguments", span);
+    }
     // Install this module's top-level `const NAME = value` table so a reference
     // `Lit(Ident(NAME))` inlines the value at its use site (the read path in the
     // `Lit(Ident)` arm). Overwrites any prior pass's table — a const-free module
@@ -9211,13 +9215,8 @@ pub(super) fn lower_expr_inner(
                 id
             });
 
-            // Advance the parent IR's next_id past everything allocated in
-            // the body sub-module so all SSA ids remain globally unique.
+            // Every SSA id is unique in the module: the ids of the body, then enter and exit.
             ir.next_id = body_ir.next_id;
-
-            // Allocate unique SSA ids for the enter/exit call results.
-            // These must be globally unique (from the parent IR's counter)
-            // so that nested regions do not emit duplicate MLIR value names.
             let enter_id = ir.fresh();
             let exit_id = ir.fresh();
 

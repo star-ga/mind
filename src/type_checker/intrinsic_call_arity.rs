@@ -91,6 +91,8 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errs: &mut V
     for item in &module.items {
         check_node(item, src, file, errs);
     }
+    #[cfg(feature = "std-surface")]
+    super::call_arity::check(module, src, file, errs);
 }
 
 fn check_node(node: &Node, src: &str, file: Option<&str>, errs: &mut Vec<Pretty>) {

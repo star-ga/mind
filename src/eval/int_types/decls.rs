@@ -15,7 +15,10 @@ use crate::eval::type_aliases::resolve_active;
 /// The declared type of a constant. A literal that its narrow type cannot hold stays the plain
 /// number that both back ends read: the program is wrong, and a wrap would give it a new value.
 pub(super) fn constant_type(ty: &Option<TypeAnn>, value: &Node) -> Option<TypeAnn> {
-    let declared = resolve_active(ty.as_ref()?);
+    let Some(ty) = ty else {
+        return matches!(value, Node::Lit(Literal::Int(_), _)).then_some(TypeAnn::ScalarI64);
+    };
+    let declared = resolve_active(ty);
     let holds = match (narrow_scalar_kind(&declared), value) {
         (Some(kind), Node::Lit(Literal::Int(n), _)) => apply_narrow_kind(*n, kind) == *n,
         _ => true,
@@ -58,6 +61,8 @@ pub(in crate::eval) trait Decls {
     fn number(&self, _name: &str) -> Option<i64> {
         None
     }
+    /// The call at `span` has another number of arguments than its callee declares.
+    fn wrong_call(&self, _span: Span) {}
     /// The function that a generic callee is at arguments of `types`, in an engine that does not
     /// make one itself.
     fn instance(&self, _callee: &str, _span: Span, _types: &[Ty]) -> Option<String> {
