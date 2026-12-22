@@ -1535,28 +1535,9 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     // src/eval/struct_resolver.rs; in non-feature builds the table is
     // empty and never queried.
     //
-    // PROFILED HOT PATH: `build_field_access_types` walks the ENTIRE module AST
-    // on every compile, yet every one of its `types.insert` sites is gated by
-    // `struct_defs.iter().any(...)`, and `struct_defs` is collected EXCLUSIVELY
-    // from top-level `Node::StructDef` items (struct_resolver.rs). A module with
-    // no `StructDef` therefore PROVABLY yields an empty map. Guard the call on a
-    // cheap O(items) shallow scan so struct-free modules (scalar_math, the
-    // keystone, every canary) skip the whole-AST walk entirely. When skipped the
-    // FieldAccess / MethodCall / FieldAssign arms simply query an empty table and
-    // resolve to `None` exactly as they would against the empty map the walk
-    // would have returned — so emitted mic@1/mic@3 bytes and cross-substrate
-    // identity are byte-for-byte unchanged.
-    //
-    // CONSUMER-MODULE WIDENING: the shallow `any(StructDef)` scan is sufficient
-    // ONLY for a self-contained module. A pure consumer module (no local
-    // `StructDef`) that reads a SIBLING-module struct field still needs the
-    // resolver to run — the cross-module struct names/field-types now live in
-    // the global registry (and were merged into `ir.struct_defs` above). So also
-    // run the resolver when that registry holds any struct. When the registry is
-    // empty (the keystone, scalar_math, every single-file compile, every canary)
-    // BOTH disjuncts are false for a struct-less module and the walk is skipped
-    // exactly as before, so emitted mic@1/mic@3 bytes + cross-substrate identity
-    // are byte-for-byte unchanged.
+    // Profiled hot path: the builder walks the whole AST, and every entry it makes names a
+    // struct of this module or of the project registry. With neither the table is empty, so
+    // the walk is skipped; a consumer module that reads a sibling's struct still needs it.
     // The callees of this module: registered before any body lowers, so a call above its
     // callee's definition resolves too. Metadata only.
     #[cfg(feature = "std-surface")]
@@ -11723,19 +11704,8 @@ fn sub_ir_from(parent: &IRModule) -> IRModule {
 /// parent scope).
 #[cfg(feature = "std-surface")]
 fn sub_ir_from_after(prev: &IRModule, meta_src: &IRModule) -> IRModule {
-    let mut m = IRModule::new();
+    let mut m = sub_ir_from(meta_src);
     m.next_id = prev.next_id;
-    m.struct_defs = meta_src.struct_defs.clone();
-    m.const_array_defs = meta_src.const_array_defs.clone();
-    m.const_dense_defs = meta_src.const_dense_defs.clone();
-    m.enum_variant_tags = meta_src.enum_variant_tags.clone();
-    // Inherit the boxed-enum metadata for variants constructed in this scope —
-    // see the note in `sub_ir_from`.
-    m.boxed_enums = meta_src.boxed_enums.clone();
-    m.enum_payload_slots = meta_src.enum_payload_slots.clone();
-    m.enum_payload_types = meta_src.enum_payload_types.clone();
-    m.enum_struct_field_names = meta_src.enum_struct_field_names.clone();
-    m.struct_field_types = meta_src.struct_field_types.clone();
     m
 }
 
