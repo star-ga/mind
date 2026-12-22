@@ -30,7 +30,7 @@ mod block_value;
 #[path = "callable_exports.rs"]
 mod callable_exports;
 #[cfg(feature = "std-surface")]
-use block_value::value_region_outer_rebindings;
+use block_value::{carry_value_region, record_loop_mut, value_region_outer_rebindings};
 #[cfg(feature = "std-surface")]
 #[path = "for_hygiene.rs"]
 mod for_hygiene;
@@ -4044,8 +4044,13 @@ fn collect_assign_targets(stmts: &[ast::Node], out: &mut Vec<String>) {
     use ast::Node as N;
     for stmt in stmts {
         match stmt {
-            N::Assign { name, .. } if !out.contains(name) => {
-                out.push(name.clone());
+            // The value of an assignment or a `let` may be a branch that assigns too.
+            N::Assign { .. } | N::Let { .. } | N::LetTuple { .. } => {
+                for name in super::operand_order::effects(stmt) {
+                    if !out.contains(&name) {
+                        out.push(name);
+                    }
+                }
             }
             N::If {
                 then_branch,
@@ -8245,24 +8250,6 @@ pub(super) fn lower_expr_inner(
             // emitter can produce `cf.br ^while_header(init_0, init_1, ...)`.
             let mut init_ids: Vec<ValueId> = Vec::new();
 
-            // Record that `name` is loop-carried with post-body value `new_id`.
-            // The first time the loop sees a variable mutated, capture its
-            // pre-loop init id from `body_env` (parallel to `mutated`).
-            fn record_loop_mut(
-                name: &str,
-                new_id: ValueId,
-                mutated: &mut Vec<(String, ValueId)>,
-                init_ids: &mut Vec<ValueId>,
-                pre_init: Option<ValueId>,
-            ) {
-                if let Some(pos) = mutated.iter().position(|(n, _)| n == name) {
-                    mutated[pos].1 = new_id;
-                } else {
-                    init_ids.push(pre_init.unwrap_or(ValueId(usize::MAX)));
-                    mutated.push((name.to_owned(), new_id));
-                }
-            }
-
             // The loop body gets its OWN mutable struct-type env clone so a
             // collection/string-typed `let` inside the body is tracked for later
             // methods in the same body (`let raw = f(); for p in raw.split(…)`).
@@ -8300,22 +8287,16 @@ pub(super) fn lower_expr_inner(
                         // Narrow-typed loop-body local: mask/sign-adjust to width.
                         #[cfg(feature = "std-surface")]
                         let new_id = mask_narrow_let(&mut body_ir, ann, new_id);
-                        // Bug #209: a value-position `if` in this initializer may
-                        // mutate a var visible in the body scope. Thread the merge
-                        // id into body_env, and record genuine outer vars as
-                        // loop-carried so the back-edge passes the dominating
-                        // value — mirroring the nested-region (`other =>`) arm.
-                        // Applied BEFORE binding `name` (a shadowing rebind of
-                        // `name` is overwritten just below).
-                        for (nm, eid) in
-                            value_region_outer_rebindings(&body_ir.instrs, value_start, &body_env)
-                        {
-                            let pre_init = body_env.get(nm.as_str()).copied();
-                            body_env.insert(nm.clone(), eid);
-                            if env.contains_key(&nm) && !body_local_decls.iter().any(|n| n == &nm) {
-                                record_loop_mut(&nm, eid, &mut mutated, &mut init_ids, pre_init);
-                            }
-                        }
+                        // Bug #209: a branch in this value may assign an outer variable.
+                        // Applied BEFORE binding `name`, whose own binding wins below.
+                        #[cfg(feature = "std-surface")]
+                        carry_value_region(
+                            &body_ir.instrs[value_start..],
+                            env,
+                            &body_local_decls,
+                            &mut body_env,
+                            (&mut mutated, &mut init_ids),
+                        );
                         body_env.insert(name.clone(), new_id);
                         #[cfg(feature = "std-surface")]
                         record_narrow_let(name, ann);
@@ -8334,6 +8315,7 @@ pub(super) fn lower_expr_inner(
                     }
                     ast::Node::Assign { name, value, .. } => {
                         let pre_init = body_env.get(name.as_str()).copied();
+                        let value_start = body_ir.instrs.len();
                         let new_id = lower_expr(
                             value,
                             &mut body_ir,
@@ -8341,6 +8323,14 @@ pub(super) fn lower_expr_inner(
                             &body_struct_env,
                             receiver_types,
                             context,
+                        );
+                        #[cfg(feature = "std-surface")]
+                        carry_value_region(
+                            &body_ir.instrs[value_start..],
+                            env,
+                            &body_local_decls,
+                            &mut body_env,
+                            (&mut mutated, &mut init_ids),
                         );
                         // Re-mask a narrow loop-carried local to its declared width;
                         // the masked id is what gets recorded as the carried value.

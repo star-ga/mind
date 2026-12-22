@@ -1009,9 +1009,9 @@ fn exec_threaded_stmt(
         Node::Match {
             scrutinee, arms, ..
         } => match_stmt::exec_match(scrutinee, arms, env, tensor_env, mode.clone()),
-        // Everything else (calls, bare expressions, `return`, …) is a pure
-        // expression evaluation; `return` surfaces as `ReturnFlow` and unwinds.
-        other => eval_value_expr_mode(other, env, tensor_env, mode.clone()),
+        // Everything else is a pure expression evaluation (`return` surfaces as `ReturnFlow` and
+        // unwinds), but a branch in parentheses is the branch: its assignments survive.
+        other => loops::bound_value(other, env, tensor_env, mode.clone()),
     }
 }
 

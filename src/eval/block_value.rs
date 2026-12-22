@@ -75,3 +75,40 @@ pub(super) fn value_region_outer_rebindings(
     }
     out
 }
+
+/// Record that `name` is loop-carried with the post-body value `new_id`. The first time that a
+/// loop sees a variable assigned, its value before the loop is kept too (parallel to `mutated`).
+#[cfg(feature = "std-surface")]
+pub(super) fn record_loop_mut(
+    name: &str,
+    new_id: ValueId,
+    mutated: &mut Vec<(String, ValueId)>,
+    init_ids: &mut Vec<ValueId>,
+    pre_init: Option<ValueId>,
+) {
+    if let Some(pos) = mutated.iter().position(|(n, _)| n == name) {
+        mutated[pos].1 = new_id;
+    } else {
+        init_ids.push(pre_init.unwrap_or(ValueId(usize::MAX)));
+        mutated.push((name.to_owned(), new_id));
+    }
+}
+
+/// The same rule for a value that a `let` or an assignment of a loop body binds: each variable
+/// that a branch of the value assigns has its exit value in `body_env`, and one that lives
+/// outside the loop (`outer`) crosses the back edge. `instrs` are those of the value.
+#[cfg(feature = "std-surface")]
+pub(super) fn carry_value_region(
+    instrs: &[Instr],
+    outer: &HashMap<String, ValueId>,
+    locals: &[String],
+    body_env: &mut HashMap<String, ValueId>,
+    (mutated, init_ids): (&mut Vec<(String, ValueId)>, &mut Vec<ValueId>),
+) {
+    for (name, id) in value_region_outer_rebindings(instrs, 0, body_env) {
+        let pre_init = body_env.insert(name.clone(), id);
+        if outer.contains_key(&name) && !locals.contains(&name) {
+            record_loop_mut(&name, id, mutated, init_ids, pre_init);
+        }
+    }
+}

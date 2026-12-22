@@ -96,6 +96,59 @@ fn an_assignment_in_an_operand_reaches_the_operands_after_it() {
     }
 }
 
+/// A value that assigns a variable, bound by an assignment in a loop, or one branch deeper. The
+/// score is `a * 10 + b` of `while c < 3 { c = c + 1; BODY }` with `a = 2` and `b = 1`.
+#[test]
+fn an_assignment_in_the_value_of_an_assignment_reaches_the_next_iteration() {
+    let nested = "(if a <= a { (if c != a { a = 17; 4 } else { 9 }) } else { c })";
+    let rows = [
+        ("if", "b = if c != a { a = 17; 4 } else { 9 };", 174),
+        (
+            "if_continue",
+            "b = if c != a { a = 17; 4 } else { 9 }; continue;",
+            174,
+        ),
+        ("block", "b = { a = 17; 4 };", 174),
+        ("match", "b = match c { 1 => { a = 17; 4 }, _ => a, };", 187),
+        ("nested", &format!("b = {nested};"), 174),
+        ("nested_let", &format!("let v = {nested}; b = v;"), 174),
+        ("operand", "b = { a = a + 5; 1 } + a - 14;", 174),
+        ("itself", "a = if c > 2 { a = 12; 5 + a } else { a };", 171),
+        (
+            "inner_loop",
+            "let mut i: i64 = 0; while i < 1 { i = i + 1; b = if c != a { a = 17; 4 } else { 9 }; }",
+            174,
+        ),
+        (
+            "in_branch",
+            "if c > 0 { b = if c != a { a = 17; 4 } else { 9 }; }",
+            174,
+        ),
+        (
+            "range",
+            "for i in 0..2 { b = if c != a { a = 17; 4 } else { 9 }; }",
+            174,
+        ),
+        // `d` starts as `a`: the carried variable must not share the value of its source.
+        (
+            "alias",
+            "b = if c == 1 { d = 9; d - a } else { d - a - 3 };",
+            24,
+        ),
+    ];
+    for (name, body, want) in rows {
+        let main = format!(
+            "fn score() -> i64 {{ let mut a: i64 = 2; let mut b: i64 = 1; let mut c: i64 = 0; \
+             let mut d: i64 = a; while c < 3 {{ c = c + 1; {body} }} return a * 10 + b; }}"
+        );
+        assert_both(&format!("carried_{name}"), &main, &[], want);
+    }
+    let main = format!(
+        "fn score() -> i64 {{ let mut a: i64 = 2; let c: i64 = 1; let b: i64 = {nested}; return a * 10 + b; }}"
+    );
+    assert_both("carried_no_loop", &main, &[], 174);
+}
+
 /// A `region` block carries an assignment to one outer variable out, on both engines. Before,
 /// the variable kept its old value. A region that assigns two is a refusal in the build.
 #[test]
