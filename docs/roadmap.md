@@ -1252,8 +1252,8 @@ commitment. Nothing here is planned work yet.
   cross-substrate canary). A *deterministic* KAN — bit-identical across
   x86/ARM with a hash-anchored (tamper-evident) trace — is something no incumbent
   ships. Splines
-  also sit inside the compiler-integrated-autodiff surface (US Provisional
-  63/947,737): `d/dx` and `d/dcoeff` of the basis are the same division-free
+  also sit inside the compiler-integrated-autodiff surface (patent
+  pending): `d/dx` and `d/dcoeff` of the basis are the same division-free
   primitives, so the backward pass stays in-family. GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026).
 - **Wedge-safe SCOPE (load-bearing — outside this it fights the wedge):**
   - *Inference on a FIXED / UNIFORM grid only.* Grid adaptivity during training
@@ -2321,7 +2321,7 @@ stays a *certification* story rather than an ML-framework story.
 - Which buyer, concretely? Without one named, this stays a proposal.
 - Does the locality taint analysis survive lowering, or only hold at IR level? The claim is
   worth nothing if it is proved before the pass that could violate it.
-- Relationship to the compiler-integrated-autodiff surface in US Provisional 63/947,737 —
+- Relationship to the patent-pending compiler-integrated-autodiff surface —
   this reads as a continuation rather than net-new, and that should be confirmed before any
   public description.
 

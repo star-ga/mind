@@ -2,10 +2,8 @@
 MIC/MAP Patent Reference Benchmark — Reproduces Paper's Canonical Numbers
 ==========================================================================
 
-Reproduces the measurement numbers recited in the provisional patent
-application "BPE-Optimized Serialization Formats and Secure Interaction
-Protocol for Generative AI Compiler Integration" (STARGA Inc.,
-STARGA Inc.).
+Reproduces the MIC/MAP reference measurements. MIC/MAP is patent pending
+(STARGA, Inc.).
 
 Uses the ORIGINAL methodology documented in mind/benchmarks/mic_benchmark.py:
   * 6-node MLP reference IR (4 symbols, 4 types, 6 nodes, 1 output)
@@ -17,7 +15,7 @@ Reproduces the paper's Table I.3 / APPENDIX C numbers:
   * MIC v1: 209 bytes, 52 tokens  (5.3x token reduction, 81%)
 
 Also reports REAL cl100k_base tiktoken results as a secondary view for
-cross-verification at non-provisional conversion.
+cross-verification.
 
 Usage:
     pip install tiktoken>=0.7.0
@@ -330,7 +328,7 @@ OPCODE_BYTE = {
 
 
 def serialize_mic_b(ir: dict[str, Any]) -> bytes:
-    """MIC-B binary encoding per patent APPENDIX I §I.5."""
+    """MIC-B binary encoding, reference layout."""
     strs: list[str] = []
     idx: dict[str, int] = {}
 
@@ -619,7 +617,7 @@ def main() -> int:
         "metadata": {
             "script":            "mic_map_benchmark.py",
             "version":           "2.0",
-            "patent_reference":  "STARGA Inc., BPE-Optimized Serialization Formats and Secure Interaction Protocol",
+            "patent_reference":  "STARGA, Inc., patent pending",
             "reference_ir":      "6-node MLP layer (param, matmul, add, relu)",
             "methodology_1":     "JSON indent=2 baseline + len(text)//4 token approximation (paper original)",
             "methodology_2":     "Real cl100k_base tokenization (cross-verification)",

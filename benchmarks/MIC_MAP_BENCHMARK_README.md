@@ -1,9 +1,7 @@
 # MIC/MAP Patent Reference Benchmark
 
-Executable verification of the quantitative claims in the provisional
-patent application "BPE-Optimized Serialization Formats and Secure
-Interaction Protocol for Generative AI Compiler Integration" (STARGA
-Inc., STARGA Inc.).
+Executable verification of the MIC/MAP reference measurements. MIC/MAP is
+patent pending (STARGA, Inc.).
 
 ## Usage
 
@@ -35,7 +33,7 @@ Under the original methodology:
 | MIC v2 | 111 | 27 | 10.33x |
 | MIC-B binary | 90 | (binary) | 12.41x bytes |
 
-All patent claim thresholds pass under this methodology.
+All reference thresholds pass under this methodology.
 
 ## Real-tokenizer view — the one the public figures use
 

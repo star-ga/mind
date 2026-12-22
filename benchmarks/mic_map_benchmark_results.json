@@ -2,7 +2,7 @@
   "metadata": {
     "script": "mic_map_benchmark.py",
     "version": "2.0",
-    "patent_reference": "STARGA Inc., BPE-Optimized Serialization Formats and Secure Interaction Protocol",
+    "patent_reference": "STARGA, Inc., patent pending",
     "reference_ir": "6-node MLP layer (param, matmul, add, relu)",
     "methodology_1": "JSON indent=2 baseline + len(text)//4 token approximation (paper original)",
     "methodology_2": "Real cl100k_base tokenization (cross-verification)",
