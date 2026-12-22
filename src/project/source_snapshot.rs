@@ -78,6 +78,18 @@ impl SourceSnapshot {
             .ok_or_else(|| anyhow!("source {} is absent from build snapshot", path.display()))
     }
 
+    /// The capture without the files at `paths`.
+    pub(super) fn without(&self, paths: &std::collections::BTreeSet<PathBuf>) -> Self {
+        let kept = self.files.iter().filter(|file| !paths.contains(&file.path));
+        let files = kept.map(|file| CapturedFile {
+            path: file.path.clone(),
+            source: file.source.clone(),
+        });
+        Self {
+            files: files.collect(),
+        }
+    }
+
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&Path, &str)> {
         self.files
             .iter()

@@ -318,7 +318,9 @@ impl ProjectTableGuard {
 /// on the shared-library route. A unique file stem resolves when one module owns it.
 /// Item paths use the shared module resolver. `pub import` targets are added
 /// only to this collision map.
-fn link_import_map(parsed: &[(String, Module)]) -> BTreeMap<(String, Vec<String>), String> {
+pub(super) fn link_import_map(
+    parsed: &[(String, Module)],
+) -> BTreeMap<(String, Vec<String>), String> {
     let mut modules = BTreeSet::new();
     let mut stems: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut public_imports: BTreeMap<String, Vec<Vec<String>>> = BTreeMap::new();

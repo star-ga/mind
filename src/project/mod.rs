@@ -102,6 +102,8 @@ pub mod substrate_link;
 /// RFC-era `[mind]` toolchain pin — the declared cross-repo compatibility
 /// window. See `toolchain_pin` for why enforcement lives in one place.
 pub mod toolchain_pin;
+#[cfg(feature = "cross-module-imports")]
+mod unreached;
 pub use toolchain_pin::{Backend, governing_backend, select_backend};
 
 /// RFC 0008 §3 — `[test]` table in `Mind.toml`.
@@ -1479,20 +1481,9 @@ fn compile_sources(
     // RFC 0002 D3: `build_project_locked_inner` captured Mind.toml [exports]
     // once and placed it in `opts`, including the meaningful empty-list case.
 
-    // Phase 17.8 — diagnose the reserved crate-root-name collision BY NAME.
-    // A non-entry source whose stem is `lib`/`main`/`mod` and which sits at the
-    // source root collapses to the crate root (`module_path_of` -> "crate"), so
-    // it is unreachable under its own name: `use lib;` silently fails to resolve
-    // (previously surfacing only as a cryptic downstream `E2003`). Fail loud with
-    // a clear, named message instead. A file legitimately named `lib.mind` that
-    // IS the crate entry is exempt (it is the entry, not a shadowed sibling); a
-    // `mod.mind` inside a subdirectory is exempt too (it resolves to its parent
-    // directory's module, the Rust-style `mod.rs` layout).
-    //
-    // Gated on `cross-module-imports`: `module_table` (which owns the reserved-stem
-    // helpers) is only compiled under that feature, and a multi-source project that
-    // could hit this collision only exists there — the default / no-features build is
-    // single-source, so the diagnostic is both unavailable and moot.
+    // Phase 17.8 — a non-entry source named `lib`, `main` or `mod` at the source root is the
+    // crate root itself, so `use lib;` cannot reach it: name the collision. The entry is exempt,
+    // and so is a `mod.mind` in a subdirectory, which is the module of that directory.
     #[cfg(feature = "cross-module-imports")]
     {
         let src_root: &Path = if explicit_sources {
@@ -1526,6 +1517,14 @@ fn compile_sources(
     }
 
     build_refusals::reject_second_program_entry(snapshot.iter(), entry_path)?;
+    // A declared source list is the program; a file that only lies beside the entry may not be.
+    #[cfg(feature = "cross-module-imports")]
+    let source_root = entry_path.parent().filter(|_| !explicit_sources);
+    #[cfg(feature = "cross-module-imports")]
+    let kept =
+        source_root.and_then(|root| unreached::leave_out(snapshot, entry_path, root, &dep_roots));
+    #[cfg(feature = "cross-module-imports")]
+    let snapshot = kept.as_ref().unwrap_or(snapshot);
     // Cross-module imports D3: build the whole-project module table
     // once, before the per-file compile loop, and set it at project
     // scope so each file's existing single-file pipeline resolves
