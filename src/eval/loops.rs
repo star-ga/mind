@@ -22,7 +22,9 @@ use crate::ast::{Literal, Node};
 
 use super::autodiff::TensorEnvEntry;
 use super::closures::node_children_ref;
-use super::{EvalError, ExecMode, Value, eval_value_expr_mode, exec_block_scoped};
+use super::{
+    EvalError, ExecMode, Value, eval_value_expr_mode, exec_block_scoped, exec_threaded_stmt,
+};
 
 type Env = HashMap<String, Value>;
 type TensorEnv = HashMap<String, TensorEnvEntry>;
@@ -32,8 +34,8 @@ type TensorEnv = HashMap<String, TensorEnvEntry>;
 #[cfg(feature = "std-surface")]
 const MAX_WHILE_ITERS: u64 = 1_000_000;
 
-/// The value that a `let` or an assignment binds (row 193). A block runs over the threaded
-/// env, so its assignments to outer names survive, as in lowering
+/// The value that a `let` or an assignment binds (row 193). A block, an `if` and a `match` run
+/// over the threaded env, so their assignments to outer names survive, as in lowering
 /// (`value_region_outer_rebindings`); any other value is the pure expression evaluation.
 pub(super) fn bound_value(
     value: &Node,
@@ -42,7 +44,11 @@ pub(super) fn bound_value(
     mode: ExecMode,
 ) -> Result<Value, EvalError> {
     match value {
-        Node::Block { stmts, .. } => exec_block_scoped(stmts, env, tensor_env, mode),
+        Node::Paren(inner, _) => bound_value(inner, env, tensor_env, mode),
+        Node::Block { .. } | Node::If { .. } | Node::Match { .. } => {
+            let (mut saves, mut names) = (Vec::new(), std::collections::HashSet::new());
+            exec_threaded_stmt(value, env, tensor_env, mode, &mut saves, &mut names)
+        }
         _ => eval_value_expr_mode(value, env, tensor_env, mode),
     }
 }

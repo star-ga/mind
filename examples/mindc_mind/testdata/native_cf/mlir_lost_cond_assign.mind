@@ -1,11 +1,9 @@
-// Known MLIR-backend defect, pinned: an assignment inside a value-if branch in
-// a `while` CONDITION is lost after the loop on MLIR (x stays 14, exit 14).
-// MIND keeps the store: the condition ran once and set x to 0, so the native
-// backend and the interpreter exit 0.
+// An assignment inside a value-if branch in a `while` CONDITION holds after the
+// loop on every engine: the condition ran once and set x to 0, so the exit is 0.
+// The MLIR backend lost it (x stayed 14) until its operands ran in written order.
 // expect: exit=0
 // stdout:
 // note: 2
-// mlir: exit=14
 fn main() -> i64 {
     let mut x: i64 = 14;
     let mut c: i64 = 0;

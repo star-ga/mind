@@ -22,8 +22,11 @@ struct Table {
 }
 
 /// Register the functions of `module`, then the functions with their integer types written
-/// out: the pass reads the signatures that the first step registers.
+/// out: the pass reads the signatures that the first step registers. The module that runs has
+/// its operands in order too (`operand_order`).
 pub(in crate::eval) fn install_fns(module: &Module) -> Option<Module> {
+    let ordered = crate::eval::operand_order::normalize(module);
+    let module = ordered.as_ref().unwrap_or(module);
     fn_table_install(module);
     let constants = module.items.iter().filter_map(|item| match item {
         Node::Const {
@@ -39,7 +42,7 @@ pub(in crate::eval) fn install_fns(module: &Module) -> Option<Module> {
     if let Some(typed) = &typed {
         fn_table_install(typed);
     }
-    typed
+    typed.or(ordered)
 }
 
 fn declared(found: UserFn) -> Declared {

@@ -52,6 +52,8 @@ mod match_stmt;
 mod module_bindings;
 mod module_globals;
 mod narrow_arith;
+#[cfg(feature = "std-surface")]
+mod operand_order;
 mod result_variants;
 pub(crate) mod sum_methods;
 mod unsigned;

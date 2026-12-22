@@ -588,14 +588,14 @@ def _stmts_branch_assign(stmts) -> bool:
 def has_branch_assign(prog) -> bool:
     """True when a value-if branch assigns an enclosing variable anywhere.
 
-    The MLIR backend loses such assignments in several positions, all pinned by
-    fixtures: a value-if inside a discarded call statement
-    (mlir_lost_branch_assign.mind, first seen in corpus program cf_3_168), in a
-    `while` condition (mlir_lost_cond_assign.mind, cf_4_55), and in a loop body
-    where the store must be loop-carried (mlir_lost_loop_assign.mind, cf_11_36).
-    MIND keeps every such store: the interpreter and the native backend agree.
-    The smoke therefore gates these programs on native == Python and reports
-    the MLIR result separately; every other program must agree three ways."""
+    The MLIR backend lost such assignments in operand position; it writes the
+    operands out in order now, and four fixtures hold the cases: a value-if in a
+    discarded call statement (mlir_lost_branch_assign.mind, first seen in corpus
+    program cf_3_168), in a `while` condition (mlir_lost_cond_assign.mind,
+    cf_4_55), in a loop body where the store must be loop-carried
+    (mlir_lost_loop_assign.mind, cf_11_36), and a read after the branch
+    (mlir_stale_read_after_vif.mind). The smoke still reports the MLIR result of
+    these programs separately; every other program must agree three ways."""
     return any(_stmts_branch_assign(body) for _, _, body in prog[0])
 
 

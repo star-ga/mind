@@ -1,0 +1,97 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! An operand that assigns an outer variable, in the MLIR executable and in `mindc test`.
+//!
+//! The operands of an expression run from left to right (language.md, "Evaluation order"), so
+//! `{ s = 5; 2 } + s` is 7. Before, the build read the old `s` in the right operand and gave 3,
+//! and `mindc test` lost the assignment.
+//!
+//! Gate: `cargo test --no-default-features --features
+//!        "mlir-build std-surface cross-module-imports" --test operand_order_run`
+
+#![cfg(all(
+    feature = "mlir-build",
+    feature = "std-surface",
+    feature = "cross-module-imports"
+))]
+
+mod common;
+
+use common::project_parity::assert_both;
+
+#[test]
+fn an_assignment_in_an_operand_reaches_the_operands_after_it() {
+    let rows = [
+        ("binary", "let r = { s = 5; 2 } + s; return s * 10 + r;", 57),
+        ("before", "let r = s + { s = 5; 2 }; return s * 10 + r;", 53),
+        (
+            "argument",
+            "let r = g({ s = 5; s + 1 }); return s * 10 + r;",
+            56,
+        ),
+        ("arguments", "return g3(s, { s = 5; 2 }, s);", 125),
+        (
+            "if_value",
+            "let r = if s > 0 { s = 5; 2 } else { 3 }; return s * 10 + r;",
+            52,
+        ),
+        (
+            "match_value",
+            "let r = match s { 1 => { s = 5; 2 }, _ => 3, }; return s * 10 + r;",
+            52,
+        ),
+        (
+            "if_operand",
+            "let r = (if s > 0 { s = 5; 2 } else { 3 }) + s; return s * 10 + r;",
+            57,
+        ),
+        ("return", "return { s = 5; 2 } * s;", 10),
+        (
+            "condition",
+            "if { s = 5; 2 } + s == 7 { return s; } return 0;",
+            5,
+        ),
+        ("assign", "s = { s = 5; 2 } + s; return s;", 7),
+        (
+            "index",
+            "let a: [i64; 3] = [4, 5, 6]; return a[{ s = 2; 1 }] * 10 + a[s];",
+            56,
+        ),
+        (
+            "and",
+            "if s > 0 && { s = 5; 2 } + s == 7 { return s; } return 0;",
+            5,
+        ),
+        (
+            "and_skips",
+            "if s > 9 && { s = 5; 2 } + s == 7 { return 0; } return s;",
+            1,
+        ),
+        (
+            "or_skips",
+            "if s > 0 || { s = 5; 2 } + s == 7 { return s; } return 0;",
+            1,
+        ),
+        (
+            "while",
+            "while { s = s + 1; s } < 4 { let q: i64 = s; } return s;",
+            4,
+        ),
+        (
+            "struct",
+            "let p = P { a: { s = 5; 2 }, b: s }; return p.a * 10 + p.b;",
+            25,
+        ),
+        ("local", "return g3({ let s: i64 = 2; s }, s, 2);", 212),
+    ];
+    for (name, body, want) in rows {
+        let main = format!(
+            "struct P {{ a: i64, b: i64 }}\nfn g(x: i64) -> i64 {{ return x; }}\n\
+             fn g3(a: i64, b: i64, c: i64) -> i64 {{ return a * 100 + b * 10 + c; }}\n\
+             fn score() -> i64 {{ let mut s: i64 = 1; {body} }}"
+        );
+        assert_both(name, &main, &[], want);
+    }
+}

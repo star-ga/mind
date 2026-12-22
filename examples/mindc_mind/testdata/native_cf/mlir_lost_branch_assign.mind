@@ -1,11 +1,9 @@
-// Known MLIR-backend defect, pinned: a value-if passed to a call that is used
-// as an expression statement loses its branch's assignment on MLIR
-// (`out(if x > 0 { x = 8; x } else { 0 }); x` exits 1 there). MIND keeps the
-// store: the native backend and the interpreter both exit 8.
+// A value-if passed to a call that is used as an expression statement keeps its
+// branch's assignment on every engine: `out(if x > 0 { x = 8; x } else { 0 }); x`
+// is 8. The MLIR backend lost it (exit 1) until its operands ran in written order.
 // expect: exit=8
 // stdout:
 // note: 2
-// mlir: exit=1
 fn out(v: i64) -> i64 {
     v
 }

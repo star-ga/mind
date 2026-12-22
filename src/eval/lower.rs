@@ -1350,6 +1350,10 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     #[cfg(feature = "std-surface")]
     let module = preprocessed.as_ref().unwrap_or(module);
     #[cfg(feature = "std-surface")]
+    let ordered = super::operand_order::normalize(module);
+    #[cfg(feature = "std-surface")]
+    let module = ordered.as_ref().unwrap_or(module);
+    #[cfg(feature = "std-surface")]
     let local_type_aliases = super::type_aliases::LocalTypeAliases::new(&module.items);
     #[cfg(feature = "std-surface")]
     let _active_type_aliases = local_type_aliases.install();
