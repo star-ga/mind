@@ -2429,13 +2429,13 @@ fn eval_field_access(receiver: Value, field: &str) -> Result<Value, EvalError> {
         )));
     }
     match field {
-        "len" => match &receiver {
-            Value::Tuple(items) => Ok(Value::Int(items.len() as i64)),
+        // `.length` is the `array<T>` spelling that the compiled build lowers to `vec_len`.
+        "len" | "length" => match &receiver {
+            Value::Tuple(items) if field == "len" => Ok(Value::Int(items.len() as i64)),
             Value::Array(run) => Ok(Value::Int(run.len() as i64)),
-            Value::Str(s) => Ok(Value::Int(s.len() as i64)),
+            Value::Str(s) if field == "len" => Ok(Value::Int(s.len() as i64)),
             _ => Err(EvalError::UnsupportedMsg(format!(
-                "no field .len for {:?}",
-                receiver
+                "no field .{field} for {receiver:?}"
             ))),
         },
         _ => Err(EvalError::UnsupportedMsg(format!(
