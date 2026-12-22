@@ -17,6 +17,8 @@ examples/formal_verification/mobius_finite.mind
 examples/formal_verification/prime_counting.mind
 examples/formal_verification/willans_wilson.mind
 examples/galperin_pi.mind
+# The body of its first `while` is a block, which the bare parser refuses by name before the first bitwise operator.
+examples/grammar_mask/main.mind
 examples/halbach_q16/main.mind
 examples/halbach_q16.mind
 examples/lorenz_f64.mind

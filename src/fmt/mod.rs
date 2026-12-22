@@ -421,13 +421,13 @@ mod tests {
     /// `separated_bang_is_a_statement_not_a_macro`, not a formatter guard.
     #[test]
     fn statement_keyword_followed_by_bang_is_not_a_macro() {
-        expect_all_accepted(
-            "statement keyword before bang",
-            &[
-                "fn f(a: bool) { assert!(a); }\n",
-                "fn f(a: bool) { assert!{ a }; }\n",
-            ],
-        );
+        expect_all_accepted("keyword, bang", &["fn f(a: bool) { assert!(a); }\n"]);
+        // `!{ a }` negates a block, a `std-surface` form: the bare parser refuses it by name.
+        let block = format_source("fn f(a: bool) { assert!{ a }; }\n", &Default::default());
+        let refusal = block.err().map(|e| e.to_string());
+        let named = |e: &String| e.contains("needs the `std-surface` feature");
+        let want = cfg!(not(feature = "std-surface")).then_some(true);
+        assert_eq!(refusal.as_ref().map(named), want, "{refusal:?}");
     }
 
     /// The rule is ADJACENCY: `name!` is a macro, `name !expr` is two statements.

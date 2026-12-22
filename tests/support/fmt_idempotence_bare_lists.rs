@@ -11,7 +11,6 @@
 pub const BARE_E1042_REFUSALS: &[&str] = &[
     "examples/dottie_collapse.mind",
     "examples/emit_ir/main.mind",
-    "examples/grammar_mask/main.mind",
     "examples/lexer/main.mind",
     // load_byte and the other `& 255` emitter helpers live in this part, so the
     // bare bitwise refusal lands here and main.mind is a legacy-parse skip.
