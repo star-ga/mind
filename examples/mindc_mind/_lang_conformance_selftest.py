@@ -51,19 +51,26 @@ def self_test(mindc: pathlib.Path, workers: int) -> int:
             lines = _safe(lambda: judge(load_rows(c), load_gaps(c)[0], measured)[0])  # a refusal is a string too
             return lines if isinstance(lines, str) else all(ok for ok, _ in lines)
 
-        def staged(fake: str) -> dict:
-            """The measure of the planted reject program when the compiler is the stand-in `fake`."""
+        def stand_in(fake: str) -> None:
+            """Write the stand-in compiler `fake`."""
             body = FAKES[fake] if fake in FAKES else IMAGE.format(image=f"#!{sys.executable} -I\n{IMAGES.get(fake, '')}")
             tool = root / f"fake-{fake}"
             # image3 writes an image and exits with the refusal status 3
             tool.write_text(f"#!{sys.executable} -I\n{body}" + ("    raise SystemExit(3)\n" * (fake == "image3")),
                             encoding="utf-8")
             tool.chmod(0o755)
-            limits = dict(zip(TIMEOUTS, LIMITS.get(fake, (WORK,) * 3)))
-            return _safe(measure, tool, root / "plant" / "reject.mind", root / "crash" / f"w-{fake}", limits)
 
+        def staged(fake: str) -> dict:
+            """The measure of the planted reject program when the compiler is the stand-in `fake`."""
+            limits = dict(zip(TIMEOUTS, LIMITS.get(fake, (WORK,) * 3)))
+            return _safe(measure, root / f"fake-{fake}", root / "plant" / "reject.mind", root / "crash" / f"w-{fake}", limits)
+
+        fakes = [*FAKES, *IMAGES, "image3"]
+        # every stand-in is closed before the first one starts: a child that another thread starts during a write
+        # holds the open file, and the start of that stand-in then fails with "Text file busy"
+        for fake in fakes:
+            stand_in(fake)
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-            fakes = [*FAKES, *IMAGES, "image3"]
             got_m = dict(zip(fakes, pool.map(staged, fakes)))
         rej, acc = by_id["plant/reject"], by_id["plant/accept"]
         run_row = dict(acc, exit="-", stdout="-")  # an accept row that pins no value
