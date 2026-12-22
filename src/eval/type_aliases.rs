@@ -138,6 +138,37 @@ pub(super) fn collect_local_fn_signatures(
     collect_signatures(items, aliases, ir);
 }
 
+/// RFC 0012 §5.1 — register every imported `pub fn` signature (declared
+/// param + return ABI) from the active whole-project module table, plus the
+/// bundled std-surface signatures on a single translation unit. This lets
+/// a `func.call @callee` use the callee's DECLARED scalar/record return
+/// metadata instead of the legacy all-i64 default. Without this a caller
+/// of an f64-returning sibling emitted `(i64) -> i64` over an f64 constant
+/// argument (`mlir-opt`: "expects different type ... i64 vs f64").
+/// Locally-defined fns were inserted before (`collect_local_fn_signatures`) and win (a local
+/// definition shadows an import), so this only fills in genuinely-external
+/// callees. The single-file std-surface path contributes bundled metadata;
+/// `--no-default-features` has neither source. No guessed names are involved.
+/// `func.call` typing, the callee return-kind and the narrow-int param-kind
+/// seeding come from `fn_signatures` in `lower_ir_to_mlir_with_entry`.
+/// An imported callee that the type-checker resolved is present here.
+/// A callee with a captured signature is typed from it; one whose export
+/// block captured no signature stays all-i64 and then hits a loud mlir-opt
+/// reject on a real f64 arg or return. A genuinely undefined callee is
+/// already a hard type-checker error before lowering.
+#[cfg(feature = "std-surface")]
+pub(super) fn register_external_fn_signatures(module: &crate::ast::Module, ir: &mut IRModule) {
+    #[cfg(feature = "cross-module-imports")]
+    let external = crate::type_checker::cm_all_imported_fn_signatures(module);
+    #[cfg(not(feature = "cross-module-imports"))]
+    let external = crate::type_checker::bundled_std_fn_signatures(module).cloned();
+    for (name, param_types, ret_type) in external {
+        ir.fn_signatures
+            .entry(name)
+            .or_insert((param_types, ret_type));
+    }
+}
+
 fn collect_local_type_aliases(items: &[Node], aliases: &mut BTreeMap<String, TypeAnn>) {
     for item in items {
         match item {

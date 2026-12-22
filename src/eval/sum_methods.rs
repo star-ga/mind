@@ -21,6 +21,26 @@
 
 use super::{EvalError, Value};
 
+thread_local! {
+    /// The declared `Result` / `Option` return of each fn of the module being lowered. The
+    /// body of an `if`, a loop or a match arm lowers into a scratch sub-module that copies no
+    /// `fn_signatures` (`lower.rs::sub_ir_from`), so the desugar reads the type here there.
+    /// Set once per module by [`record_sum_returns`], like `NARROW_LOCALS`.
+    #[cfg(feature = "std-surface")]
+    static SUM_RETURNS: std::cell::RefCell<std::collections::BTreeMap<String, crate::ast::TypeAnn>> =
+        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+/// Record the fns of `ir`, the module being lowered, whose declared return is a prelude sum.
+#[cfg(feature = "std-surface")]
+pub(super) fn record_sum_returns(ir: &crate::ir::IRModule) {
+    let sums = ir.fn_signatures.iter().filter_map(|(name, (_, ret))| {
+        let ret = ret.as_ref().filter(|t| family_of_ty(t).is_some())?;
+        Some((name.clone(), ret.clone()))
+    });
+    SUM_RETURNS.with(|s| *s.borrow_mut() = sums.collect());
+}
+
 /// The prelude sum a method belongs to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Family {
@@ -188,8 +208,9 @@ pub(crate) fn lower_desugar(
 
 /// `receiver.method(args)` as the `match` of a stdlib `Result` / `Option`
 /// method when the receiver's declared type is a prelude sum (the lowering of
-/// `lower.rs`): a call to a fn with a declared return type, a typed `let` or
-/// parameter (`NARROW_LOCALS`), or a constructor. `None` otherwise.
+/// `lower.rs`): a call to a fn with a declared return type (`fn_signatures`, or
+/// `SUM_RETURNS` in a sub-module body), a typed `let` or parameter
+/// (`NARROW_LOCALS`), or a constructor. `None` otherwise.
 #[cfg(feature = "std-surface")]
 pub(super) fn sum_method_desugar(
     receiver: &crate::ast::Node,
@@ -207,6 +228,7 @@ pub(super) fn sum_method_desugar(
             .fn_signatures
             .get(callee)
             .and_then(|(_, ret)| ret.clone())
+            .or_else(|| SUM_RETURNS.with(|s| s.borrow().get(callee).cloned()))
             .or_else(|| crate::ir::with_global_enums(|g| g.fn_returns.get(callee).cloned())),
         Node::Lit(Literal::Ident(name), _) => {
             super::lower::NARROW_LOCALS.with(|n| n.borrow().get(name).cloned())
