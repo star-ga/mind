@@ -470,34 +470,22 @@ jobs:
           cargo test --locked --verbose --no-default-features --features std-surface,cross-module-imports
 
       - name: Run gated tests — autodiff + mlir-lowering + cpu-buffers
-        # Five tests live behind these three feature flags and were never
-        # executed in any CI matrix row before the 2026-05-19 stale-test
-        # sweep:
+        # Five tests live behind these three feature flags and were never executed
+        # in any CI matrix row before the 2026-05-19 stale-test sweep:
         #   - tests/pipeline.rs::compile_source_runs_autodiff       (autodiff)
         #   - tests/pipeline.rs::pipeline_emits_grad_ir             (autodiff)
         #   - tests/pipeline.rs::lower_to_mlir_produces_stable_text (mlir-lowering)
         #   - tests/tensor_buffers.rs::* (2 tests)                  (cpu-buffers)
-        # The default-build job above did `cargo check --features cpu-exec`
-        # without running tests, so cpu-buffers / autodiff regressions
-        # would have shipped silently.
+        # The default-build job above did `cargo check --features cpu-exec` without
+        # running tests, so cpu-buffers / autodiff regressions would have shipped silently.
         shell: bash
         run: |
           set -e
           cargo test --locked --verbose --no-default-features --features autodiff
           cargo test --locked --verbose --no-default-features --features mlir-lowering
           cargo test --locked --verbose --no-default-features --features cpu-buffers
-          # tests/autodiff_loop_refusal.rs (row 200, public issue 412) is
-          # `#![cfg(all(feature = "autodiff", feature = "std-surface"))]`: the
-          # autodiff-only run above builds it as an EMPTY harness (`ok. 0 passed`).
-          # Run it with both features and assert its count, as for ffi_header below.
           aout=$(cargo test --locked --no-default-features --features "autodiff std-surface" --test autodiff_loop_refusal)
-          echo "$aout"
-          an=$(sed -n '/^test result: ok\. \([0-9][0-9]*\) passed.*/{s//\1/p;q;}' <<<"$aout")
-          if [ "${an:-0}" -lt 6 ]; then
-            echo "FAIL: tests/autodiff_loop_refusal.rs executed ${an:-0} tests (6 expected) - cfg'd out (empty harness), not passing" >&2
-            exit 1
-          fi
-          echo "autodiff_loop_refusal tests executed: $an"
+          echo "$aout"; grep -E '^test result: ok\. ([6-9]|[1-9][0-9]+) passed' <<<"$aout"  # row 200: an empty harness fails the floor of 6
 
       - name: Install GNU timeout on macOS
         if: runner.os == 'macOS'
