@@ -1802,7 +1802,7 @@ pub(crate) fn eval_value_expr_mode(
             Ok(Value::Int(0))
         }
         Node::Neg { operand, .. } => match eval_value_expr_mode(operand, env, tensor_env, mode)? {
-            Value::Int(n) => Ok(Value::Int(-n)),
+            Value::Int(n) => Ok(Value::Int(n.wrapping_neg())),
             Value::Float(f) => Ok(Value::Float(-f)),
             other => Err(EvalError::UnsupportedMsg(format!(
                 "cannot negate {:?}",

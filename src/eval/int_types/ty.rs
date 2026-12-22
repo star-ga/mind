@@ -32,7 +32,9 @@ pub(super) enum Int {
 }
 
 /// The part of a type that no declaration gives (the error of `Ok(1)`).
-const HOLE: &str = "?";
+pub(super) const HOLE: &str = "?";
+/// The part of a type that is a literal so far (the `5` of `Some(5)`): see [`Ty::Lit`].
+pub(super) const OPEN: &str = "?i";
 
 pub(super) fn int_of(ty: &TypeAnn) -> Option<Int> {
     match (narrow_scalar_kind(ty), ty) {
@@ -73,6 +75,10 @@ impl Ty {
     pub(super) fn or_i64(self) -> Ty {
         match self {
             Ty::Lit => Ty::Is(TypeAnn::ScalarI64),
+            Ty::Is(mut ty) => {
+                settle(&mut ty);
+                Ty::Is(ty)
+            }
             other => other,
         }
     }
@@ -80,13 +86,15 @@ impl Ty {
     pub(super) fn ann(self) -> TypeAnn {
         match self {
             Ty::Is(ty) => ty,
+            Ty::Lit => TypeAnn::Named(OPEN.to_string()),
             _ => TypeAnn::Named(HOLE.to_string()),
         }
     }
 
-    fn of(ty: &TypeAnn) -> Ty {
+    pub(super) fn of(ty: &TypeAnn) -> Ty {
         match ty {
             TypeAnn::Named(name) if name == HOLE => Ty::No,
+            TypeAnn::Named(name) if name == OPEN => Ty::Lit,
             ty => Ty::Is(ty.clone()),
         }
     }
@@ -111,6 +119,17 @@ impl Ty {
     }
 }
 
+/// Give each literal part of `ty` the type of a literal without a context.
+fn settle(ty: &mut TypeAnn) {
+    match ty {
+        TypeAnn::Named(name) if name == OPEN => *ty = TypeAnn::ScalarI64,
+        TypeAnn::Generic { args: parts, .. } | TypeAnn::Tuple { elements: parts } => {
+            parts.iter_mut().for_each(settle);
+        }
+        _ => {}
+    }
+}
+
 pub(super) fn generic(name: &str, args: Vec<TypeAnn>) -> Ty {
     Ty::Is(TypeAnn::Generic {
         name: name.to_string(),
@@ -132,7 +151,7 @@ pub(super) fn element(of: Ty) -> Ty {
         Ty::Is(TypeAnn::Array { element, .. } | TypeAnn::Slice { element, .. }) => Ty::of(&element),
         Ty::Is(TypeAnn::Ref { target, .. }) => element(Ty::Is(*target)),
         Ty::Is(TypeAnn::Generic { name, args }) => match name.as_str() {
-            "array" | "set" => args.first().map_or(Ty::No, Ty::of),
+            "array" | "set" | "Vec" => args.first().map_or(Ty::No, Ty::of),
             "map" => args.get(1).map_or(Ty::No, Ty::of),
             _ => Ty::No,
         },
@@ -176,6 +195,12 @@ pub(super) fn merge(a: Ty, b: Ty) -> Ty {
                 args: others,
             }),
         ) if name == other => generic(&name, args.iter().zip(&others).map(part).collect()),
+        (Ty::Is(TypeAnn::Tuple { elements }), Ty::Is(TypeAnn::Tuple { elements: others }))
+            if elements.len() == others.len() =>
+        {
+            let elements = elements.iter().zip(&others).map(part).collect();
+            Ty::Is(TypeAnn::Tuple { elements })
+        }
         (a, b) => arith(a, b),
     }
 }

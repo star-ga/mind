@@ -42,6 +42,18 @@ fn of_type(ty: &TypeAnn, otherwise: Lat) -> Lat {
 }
 
 impl Typer<'_> {
+    /// Write `node as ty`.
+    pub(super) fn cast(&mut self, node: &mut Node, ty: &TypeAnn) {
+        let span = node.span();
+        let inner = std::mem::replace(node, Node::Lit(Literal::Int(0), span));
+        *node = Node::As {
+            expr: Box::new(inner),
+            ty: ty.clone(),
+            span,
+        };
+        self.changed = true;
+    }
+
     /// The width that the engine finds for `node`, after the pass typed its parts.
     pub(super) fn lattice(&self, node: &Node) -> Lat {
         match node {

@@ -9,7 +9,8 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::decls::constant_type;
-use super::ty::Ty;
+use super::generics::{self, Given};
+use super::ty::{Ty, int_of};
 use super::{Declared, Decls, Engine, Schemas, Typer, elaborate};
 use crate::ast::{FnDefData, Module, Node, Param, Span, TypeAnn};
 use crate::eval::{
@@ -87,7 +88,7 @@ fn declared(found: UserFn) -> Declared {
 }
 
 /// The function `found` with each type parameter replaced by its type in `at`.
-fn instantiate(name: &str, found: &UserFn, at: &[(&String, TypeAnn)]) -> Node {
+fn instantiate(name: &str, found: &UserFn, at: &Given) -> Node {
     let span = Span::new(0, 0);
     let params = found.params.iter().zip(&found.param_types);
     let params = params.map(|(name, ty)| Param {
@@ -107,11 +108,8 @@ fn instantiate(name: &str, found: &UserFn, at: &[(&String, TypeAnn)]) -> Node {
         attrs: Vec::new(),
     };
     let mut item = Node::FnDef(Box::new(data), span);
-    crate::eval::type_names::each_type(&mut item, &|ty| {
-        let is = |name: &String| matches!(ty, TypeAnn::Named(n) if n == name);
-        let given = at.iter().find(|(name, _)| is(name));
-        given.map_or_else(|| ty.clone(), |(_, given)| given.clone())
-    });
+    let names: Vec<String> = at.iter().map(|(name, _)| (*name).clone()).collect();
+    crate::eval::type_names::each_type(&mut item, &|ty| generics::replace(ty, &names, at));
     item
 }
 
@@ -135,20 +133,12 @@ impl Decls for Table {
 
     fn instance(&self, callee: &str, span: Span, types: &[Ty]) -> Option<String> {
         let found = resolve_user_fn(callee, span).ok().flatten()?;
-        let mut suffix = String::new();
-        let mut at: Vec<(&String, TypeAnn)> = Vec::new();
-        for (ty, given) in found.param_types.iter().zip(types) {
-            let given = given.clone().or_i64();
-            let is = |param: &&String| matches!(ty, TypeAnn::Named(name) if name == *param);
-            if let Some(param) = found.type_params.iter().find(is)
-                && at.iter().all(|(known, _)| *known != param)
-                && given.int().is_some()
-            {
-                let given = given.ann();
-                suffix += &format!("${given:?}");
-                at.push((param, given));
-            }
-        }
+        let mut at = generics::given(&found.type_params, &found.param_types, types);
+        at.retain(|(_, ty)| int_of(ty).is_some());
+        let suffix: String = at
+            .iter()
+            .map(|(name, ty)| format!("${name}{ty:?}"))
+            .collect();
         if at.is_empty() {
             return None;
         }

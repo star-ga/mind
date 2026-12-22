@@ -22,6 +22,7 @@ use crate::ast::{Literal, Node};
 
 use super::autodiff::TensorEnvEntry;
 use super::closures::node_children_ref;
+use super::unsigned::is_u64;
 use super::{
     EvalError, ExecMode, Value, eval_value_expr_mode, exec_block_scoped, exec_threaded_stmt,
 };
@@ -138,10 +139,16 @@ pub(super) fn run_range_for(
 ) -> Result<Value, EvalError> {
     let s = int_bound(start, "start", env, tensor_env, mode.clone())?;
     let e = int_bound(end, "end", env, tensor_env, mode.clone())?;
+    // Bounds of type `u64` count unsigned; shifted by 2^63, they keep their order as `i64`.
+    let shift = if is_u64(start) || is_u64(end) {
+        i64::MIN
+    } else {
+        0
+    };
     with_loop_var(var, env, |env| {
         let mut result = Value::Int(0);
-        for i in s..e {
-            env.insert(var.to_string(), Value::Int(i));
+        for i in (s ^ shift)..(e ^ shift) {
+            env.insert(var.to_string(), Value::Int(i ^ shift));
             match iteration(body, env, tensor_env, mode.clone())? {
                 Flow::Next(value) => result = value,
                 Flow::Continue => {}

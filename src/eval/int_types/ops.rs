@@ -9,6 +9,7 @@ use super::ty::{Int, Ty, arith, element, int_of, payload};
 use super::{Engine, Typer};
 use crate::ast::{BinOp, BitOp, Literal, Node, Span, TypeAnn};
 use crate::eval::declared_width::apply_narrow_kind;
+use crate::eval::operand_order::is_operand;
 
 impl Typer<'_> {
     pub(super) fn let_stmt(&mut self, node: &mut Node) -> Ty {
@@ -48,7 +49,6 @@ impl Typer<'_> {
                 *ann = Some(ty.clone().ann());
                 self.changed = true;
             }
-            ty = ty.or_i64();
         }
         let half = ann.is_none() && matches!(ty.int(), Some(Int::Half(_))) && self.is_half(value);
         self.bind(name, ty, true);
@@ -86,8 +86,8 @@ impl Typer<'_> {
         let op = *op;
         let (l, r) = (self.expr(left), self.expr(right));
         // A name of no known type is wide, as both engines have it.
-        let wide =
-            |ty: &Ty, node: &Node| *ty == Ty::No && matches!(node, Node::Lit(Literal::Ident(_), _));
+        let name = |node: &Node| matches!(node, Node::Lit(Literal::Ident(n), _) if !is_operand(n));
+        let wide = |ty: &Ty, node: &Node| *ty == Ty::No && name(node);
         let mut ty = arith(l.clone(), r.clone());
         if ty.int() != Some(Int::U64) && (wide(&l, left) || wide(&r, right)) {
             ty = Ty::No;
@@ -268,13 +268,19 @@ impl Typer<'_> {
             return match method.as_str() {
                 "unwrap" | "expect" | "unwrap_or" => payload(&owner, 0),
                 "unwrap_err" => payload(&owner, 1),
-                "get" => element(owner),
+                "get" | "last" => element(owner),
+                "clone" => owner,
                 "len" | "length" => Ty::Is(TypeAnn::ScalarI64),
                 _ => Ty::No,
             };
         }
         let Some(name) = owner.name() else {
-            return Ty::No;
+            // A fixed array, a slice or a borrow of a collection.
+            return match method.as_str() {
+                "get" | "last" => element(owner),
+                _ if args.is_empty() => self.field(&owner, method),
+                _ => Ty::No,
+            };
         };
         let bare = name.rsplit('.').next().unwrap_or(name).to_lowercase();
         let function = format!("{bare}_{method}");

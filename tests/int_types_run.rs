@@ -26,6 +26,8 @@
 mod common;
 #[path = "int_types_run/scopes.rs"]
 mod scopes;
+#[path = "int_types_run/widths.rs"]
+mod widths;
 
 use common::project_parity::{assert_both, assert_native_refused};
 

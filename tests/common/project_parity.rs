@@ -179,3 +179,59 @@ pub fn assert_wrong_program(stem: &str, main: &str, modules: Modules, code: &str
         );
     }
 }
+
+/// What an engine does with a program whose `score()` is 1 when its value is right.
+pub enum Outcome {
+    /// `score()`, or the exit status of the executable.
+    Score(i32),
+    /// An error with a name, and no image.
+    Refused(String),
+    Crash(String),
+}
+
+fn refusal(out: &Output, named: &str) -> Outcome {
+    let log = text(out);
+    let clean = out.status.code() == Some(1) && !log.contains("panicked");
+    if clean && log.contains(named) {
+        Outcome::Refused(log)
+    } else {
+        Outcome::Crash(log)
+    }
+}
+
+/// Has this host the MLIR tools? A build that fails for another reason panics here.
+pub fn can_build() -> bool {
+    let (out, _) = build("can_build", "fn score() -> i64 { return 1; }", &[], 1);
+    gate::compiled("project_parity::can_build", &out)
+}
+
+/// The MLIR executable of the program.
+pub fn build_outcome(stem: &str, main: &str, modules: Modules) -> Outcome {
+    let (out, exe) = build(stem, main, modules, 1);
+    if !out.status.success() {
+        return refusal(&out, "error[");
+    }
+    let ran = Command::new(&exe).output().expect("run the executable");
+    let status = ran.status.code();
+    status.map_or_else(|| Outcome::Crash(text(&ran)), Outcome::Score)
+}
+
+/// `mindc test` of the program.
+pub fn eval_outcome(stem: &str, main: &str, modules: Modules) -> Outcome {
+    let run = |expected: i64| {
+        let dir = write(stem, main, modules, expected);
+        let test = Command::new(require_mindc())
+            .args(["test", "main.mind"])
+            .current_dir(&dir)
+            .output();
+        test.expect("spawn mindc test")
+    };
+    if run(1).status.success() {
+        return Outcome::Score(1);
+    }
+    let zero = run(0);
+    if zero.status.success() {
+        return Outcome::Score(0);
+    }
+    refusal(&zero, "")
+}

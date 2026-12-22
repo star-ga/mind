@@ -7,6 +7,7 @@
 use std::any::Any;
 use std::collections::BTreeMap;
 
+use super::generics;
 use super::ty::{Ty, generic};
 use crate::ast::{Literal, Module, Node, Span, TypeAnn};
 use crate::eval::declared_width::{apply_narrow_kind, narrow_scalar_kind};
@@ -35,15 +36,13 @@ pub(in crate::eval) struct Declared {
 }
 
 impl Declared {
-    /// The result of a call with arguments of `types`: a type parameter is the type of the
-    /// first argument that has it.
+    /// The result of a call with arguments of `types`.
     pub(super) fn at(&self, types: &[Ty]) -> Ty {
         match &self.ret {
-            Some(TypeAnn::Named(name)) if self.type_params.contains(name) => {
-                let is = |ty: &TypeAnn| matches!(ty, TypeAnn::Named(n) if n == name);
-                let at = self.params.iter().position(is);
-                let found = at.and_then(|i| types.get(i)).cloned();
-                found.unwrap_or(Ty::No).or_i64()
+            Some(ret) if !self.type_params.is_empty() => {
+                let given = generics::given(&self.type_params, &self.params, types);
+                let ret = generics::replace(&resolve_active(ret), &self.type_params, &given);
+                Ty::of(&ret)
             }
             Some(ret) => Ty::Is(resolve_active(ret)),
             None => Ty::No,
@@ -102,7 +101,7 @@ pub(in crate::eval) trait Decls {
 
     /// The type of `path(args)` when `path` is the constructor of a variant.
     fn variant(&self, path: &str, types: &[Ty]) -> Ty {
-        let first = || types.first().map_or(Ty::No, |ty| ty.clone().or_i64()).ann();
+        let first = || types.first().cloned().unwrap_or(Ty::No).ann();
         match path.rsplit("::").next() {
             Some("Some") => generic("Option", vec![first()]),
             Some("Ok") => generic("Result", vec![first(), Ty::No.ann()]),

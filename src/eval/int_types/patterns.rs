@@ -2,13 +2,25 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! The names that a loop, a field and a pattern give a type, in the typed pass.
+//! The type of a name, a literal, a field, a loop variable and a part of a pattern.
 
 use super::Typer;
 use super::ty::{Ty, merge, payload};
-use crate::ast::{Node, Pattern, TypeAnn};
+use crate::ast::{Literal, Node, Pattern, Span, TypeAnn};
 
 impl Typer<'_> {
+    pub(super) fn literal(&self, literal: &Literal, span: Span) -> Ty {
+        match literal {
+            Literal::Int(_) => Ty::Lit,
+            Literal::Float(_) => Ty::Is(TypeAnn::ScalarF64),
+            Literal::Str(_) => Ty::Is(TypeAnn::Named("String".to_string())),
+            Literal::Ident(name) => match self.bound(name) {
+                Some(bound) => bound.ty.clone(),
+                None => self.decls.constant(name, span).map_or(Ty::No, Ty::Is),
+            },
+        }
+    }
+
     pub(super) fn loop_body(&mut self, var: &str, ty: Ty, body: &mut [Node]) -> Ty {
         let mark = self.order.len();
         self.bind(var, ty, false);
@@ -19,10 +31,17 @@ impl Typer<'_> {
 
     pub(super) fn field(&self, owner: &Ty, field: &str) -> Ty {
         if let (Ty::Is(TypeAnn::Tuple { elements }), Ok(at)) = (owner, field.parse::<usize>()) {
-            return elements.get(at).map_or(Ty::No, |t| Ty::Is(t.clone()));
+            return elements.get(at).map_or(Ty::No, Ty::of);
         }
         let found = owner.name().and_then(|name| self.decls.field(name, field));
-        found.map_or(Ty::No, |ty| Ty::Is(self.decls.resolve(&ty)))
+        match found {
+            Some(ty) => Ty::Is(self.decls.resolve(&ty)),
+            // The length of a collection or a string.
+            None if matches!(field, "len" | "length") && *owner != Ty::No => {
+                Ty::Is(TypeAnn::ScalarI64)
+            }
+            None => Ty::No,
+        }
     }
 
     pub(super) fn match_expr(&mut self, node: &mut Node) -> Ty {
@@ -56,7 +75,7 @@ impl Typer<'_> {
                     _ => Vec::new(),
                 };
                 for (i, part) in parts.iter().enumerate() {
-                    let ty = types.get(i).map_or(Ty::No, |t| Ty::Is(t.clone()));
+                    let ty = types.get(i).map_or(Ty::No, Ty::of);
                     self.pattern(part, ty);
                 }
             }

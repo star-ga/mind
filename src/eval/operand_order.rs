@@ -25,6 +25,11 @@ pub(super) type Names = BTreeSet<String>;
 /// The start of the name that this pass gives an operand.
 const HIDDEN: &str = "__mind_operand_";
 
+/// Is `name` the name of an operand? The operand keeps its own type, that of a literal too.
+pub(super) fn is_operand(name: &str) -> bool {
+    name.starts_with(HIDDEN)
+}
+
 /// The names from outside `node` that it assigns, directly or as an indexed store.
 pub(super) fn effects(node: &Node) -> Names {
     assigned::in_node(node, Of::VariableOrElement)

@@ -16,15 +16,15 @@
 //! 8- and 16-bit operands wraps at the widest of them, and a wider operand leaves it unwrapped; a
 //! `let` without an annotation has the type of its value; an integer literal has the type that
 //! its context gives.
-//!
-//! Not covered: 32-bit intermediates keep the width that each engine gives them.
 
 use std::collections::{HashMap, HashSet};
 
-use crate::ast::{FnDefData, Literal, Module, Node, Span, TypeAnn};
+use crate::ast::{FnDefData, Module, Node, Span, TypeAnn};
+use crate::eval::operand_order::is_operand;
 
 mod decls;
 mod evaluator;
+mod generics;
 mod lowering;
 mod ops;
 mod patterns;
@@ -115,11 +115,13 @@ impl<'d> Typer<'d> {
     fn item(&mut self, item: &Node) -> Option<Node> {
         let before = std::mem::replace(&mut self.changed, false);
         let mut typed = item.clone();
+        let name = match item {
+            Node::FnDef(fd, _) => Some(&fd.name),
+            _ => None,
+        };
+        let _scope = name.and_then(|name| self.decls.enter(name));
         match &mut typed {
-            Node::FnDef(fd, _) => {
-                let _scope = self.decls.enter(&fd.name);
-                self.function(fd);
-            }
+            Node::FnDef(fd, _) => self.function(fd),
             Node::Block { stmts, .. } => {
                 for stmt in stmts {
                     if let Some(typed) = self.item(stmt) {
@@ -160,6 +162,8 @@ impl<'d> Typer<'d> {
     }
 
     fn bind(&mut self, name: &str, ty: Ty, seen: bool) {
+        // A literal keeps its open type under the name of an operand only.
+        let ty = if is_operand(name) { ty } else { ty.or_i64() };
         self.note(&ty);
         let bound = Bound {
             ty,
@@ -191,18 +195,6 @@ impl<'d> Typer<'d> {
 
     fn note(&mut self, ty: &Ty) {
         self.narrow |= matches!(ty.int(), Some(Int::Narrow(_)));
-    }
-
-    /// Write `node as ty`.
-    fn cast(&mut self, node: &mut Node, ty: &TypeAnn) {
-        let span = node.span();
-        let inner = std::mem::replace(node, Node::Lit(Literal::Int(0), span));
-        *node = Node::As {
-            expr: Box::new(inner),
-            ty: ty.clone(),
-            span,
-        };
-        self.changed = true;
     }
 
     /// The type of the value of a statement list.
@@ -241,6 +233,11 @@ impl<'d> Typer<'d> {
             Node::As { expr, ty, .. } => {
                 let from = self.expr(expr);
                 let to = self.decls.resolve(ty);
+                // The evaluator reads no alias.
+                if self.engine == Engine::Evaluator && *ty != to {
+                    *ty = to.clone();
+                    self.changed = true;
+                }
                 if from.int() == Some(Int::U64) && ty::is_float(&to) {
                     self.show_unsigned(expr);
                 }
@@ -268,6 +265,9 @@ impl<'d> Typer<'d> {
                 ..
             } => {
                 let ty = arith(self.expr(start), self.expr(end)).or_i64();
+                if self.engine == Engine::Evaluator && ty.int() == Some(Int::U64) {
+                    self.show_unsigned(start);
+                }
                 self.loop_body(var, ty, body)
             }
             Node::ForEach {
@@ -295,7 +295,7 @@ impl<'d> Typer<'d> {
                     _ => Vec::new(),
                 };
                 for (i, name) in names.iter().enumerate() {
-                    let ty = parts.get(i).map_or(Ty::No, |t| Ty::Is(t.clone()));
+                    let ty = parts.get(i).map_or(Ty::No, Ty::of);
                     self.bind(name, ty, false);
                 }
                 Ty::No
@@ -358,7 +358,7 @@ impl<'d> Typer<'d> {
                 Ty::Is(self.decls.resolve(&TypeAnn::Named(name.clone())))
             }
             Node::Tuple { elements, .. } => {
-                let parts = elements.iter_mut().map(|e| self.expr(e).or_i64().ann());
+                let parts = elements.iter_mut().map(|e| self.expr(e).ann());
                 Ty::Is(TypeAnn::Tuple {
                     elements: parts.collect(),
                 })
@@ -366,7 +366,7 @@ impl<'d> Typer<'d> {
             Node::ArrayLit { elements, .. } => {
                 let types: Vec<Ty> = elements.iter_mut().map(|e| self.expr(e)).collect();
                 match types.into_iter().reduce(merge) {
-                    Some(ty) => generic("array", vec![ty.or_i64().ann()]),
+                    Some(ty) => generic("array", vec![ty.ann()]),
                     None => Ty::No,
                 }
             }
@@ -376,18 +376,6 @@ impl<'d> Typer<'d> {
                 }
                 Ty::No
             }
-        }
-    }
-
-    fn literal(&self, literal: &Literal, span: Span) -> Ty {
-        match literal {
-            Literal::Int(_) => Ty::Lit,
-            Literal::Float(_) => Ty::Is(TypeAnn::ScalarF64),
-            Literal::Str(_) => Ty::Is(TypeAnn::Named("String".to_string())),
-            Literal::Ident(name) => match self.bound(name) {
-                Some(bound) => bound.ty.clone(),
-                None => self.decls.constant(name, span).map_or(Ty::No, Ty::Is),
-            },
         }
     }
 }
