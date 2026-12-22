@@ -69,8 +69,9 @@ impl fmt::Display for ShapeError {
             }
             ShapeErrorKind::BroadcastError { lhs, rhs } => write!(
                 f,
-                "cannot broadcast shapes {:?} and {:?} for op `{}`",
-                lhs, rhs, self.op
+                "{} for op `{}`",
+                super::broadcast_conflict_text(lhs, rhs),
+                self.op
             ),
         }
     }

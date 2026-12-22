@@ -42,67 +42,9 @@ fn dims_equal(a: &ShapeDim, b: &ShapeDim) -> bool {
     }
 }
 
-fn merge_dims(a: ShapeDim, b: ShapeDim) -> Result<ShapeDim, String> {
-    match (a, b) {
-        (ShapeDim::Known(x), ShapeDim::Known(y)) => {
-            if x == y {
-                Ok(ShapeDim::Known(x))
-            } else if x == 1 {
-                Ok(ShapeDim::Known(y))
-            } else if y == 1 {
-                Ok(ShapeDim::Known(x))
-            } else {
-                Err(format!("cannot broadcast dimensions {x} and {y}"))
-            }
-        }
-        (ShapeDim::Sym(sa), ShapeDim::Sym(sb)) => {
-            if sa == sb {
-                Ok(ShapeDim::Sym(sa))
-            } else {
-                Err(format!(
-                    "cannot broadcast symbolic dimensions {sa} and {sb}"
-                ))
-            }
-        }
-        (ShapeDim::Sym(sym), ShapeDim::Known(1)) | (ShapeDim::Known(1), ShapeDim::Sym(sym)) => {
-            Ok(ShapeDim::Sym(sym))
-        }
-        (ShapeDim::Sym(sym), ShapeDim::Known(other))
-        | (ShapeDim::Known(other), ShapeDim::Sym(sym)) => {
-            if other == 1 {
-                Ok(ShapeDim::Sym(sym))
-            } else {
-                Err(format!(
-                    "cannot broadcast dimension {} with symbolic {}",
-                    other, sym
-                ))
-            }
-        }
-    }
-}
-
 pub fn broadcast_leading(lhs: &[ShapeDim], rhs: &[ShapeDim]) -> Result<Vec<ShapeDim>, String> {
-    let mut result = Vec::new();
-    let mut i = lhs.len() as isize - 1;
-    let mut j = rhs.len() as isize - 1;
-    while i >= 0 || j >= 0 {
-        let ld = if i >= 0 {
-            lhs[i as usize].clone()
-        } else {
-            ShapeDim::Known(1)
-        };
-        let rd = if j >= 0 {
-            rhs[j as usize].clone()
-        } else {
-            ShapeDim::Known(1)
-        };
-        let dim = merge_dims(ld, rd)?;
-        result.push(dim);
-        i -= 1;
-        j -= 1;
-    }
-    result.reverse();
-    Ok(result)
+    crate::shapes::broadcast_shapes(lhs, rhs)
+        .map_err(|conflict| format!("batch dimensions: {conflict}"))
 }
 
 pub fn normalize_axis(axis: i32, rank: usize) -> Result<usize, String> {

@@ -42,7 +42,7 @@ mod type_display;
 #[cfg(feature = "cross-module-imports")]
 use cross_module_types::{cm_arg_compatible, cm_typeann_to_valuetype, describe_param_type};
 use type_display::{
-    binop_display, describe_tensor, describe_value_type, dim_display, dtype_name, format_shape,
+    binop_display, describe_tensor, describe_value_type, dim_display, dtype_name,
     format_usize_shape,
 };
 #[cfg(feature = "std-surface")]
@@ -503,9 +503,8 @@ fn shape_engine_error(op_display: &str, err: engine::ShapeError, span: AstSpan) 
         }
         engine::ShapeErrorKind::BroadcastError { lhs, rhs } => TypeErrSpan {
             msg: format!(
-                "cannot broadcast shapes {} and {} for `{op_display}`",
-                format_usize_shape(&lhs),
-                format_usize_shape(&rhs)
+                "{} for `{op_display}`",
+                crate::shapes::broadcast_conflict_text(&lhs, &rhs)
             ),
             span,
         },
@@ -810,60 +809,6 @@ fn compute_squeeze_axes(
         }
     }
     Ok(normalized)
-}
-
-fn broadcast_shapes(a: &[ShapeDim], b: &[ShapeDim]) -> Option<Vec<ShapeDim>> {
-    let mut out = Vec::new();
-    let mut i = a.len() as isize - 1;
-    let mut j = b.len() as isize - 1;
-
-    while i >= 0 || j >= 0 {
-        let da = if i >= 0 {
-            a[i as usize].clone()
-        } else {
-            ShapeDim::Known(1)
-        };
-        let db = if j >= 0 {
-            b[j as usize].clone()
-        } else {
-            ShapeDim::Known(1)
-        };
-
-        let dim = match (da, db) {
-            (ShapeDim::Known(x), ShapeDim::Known(y)) => {
-                if x == y {
-                    ShapeDim::Known(x)
-                } else if x == 1 {
-                    ShapeDim::Known(y)
-                } else if y == 1 {
-                    ShapeDim::Known(x)
-                } else {
-                    return None;
-                }
-            }
-            (ShapeDim::Sym(s1), ShapeDim::Sym(s2)) => {
-                if s1 == s2 {
-                    ShapeDim::Sym(s1)
-                } else {
-                    return None;
-                }
-            }
-            (ShapeDim::Sym(sym), ShapeDim::Known(n)) | (ShapeDim::Known(n), ShapeDim::Sym(sym)) => {
-                if n == 1 {
-                    ShapeDim::Sym(sym)
-                } else {
-                    return None;
-                }
-            }
-        };
-
-        out.push(dim);
-        i -= 1;
-        j -= 1;
-    }
-
-    out.reverse();
-    Some(out)
 }
 
 /// Levenshtein edit distance between two identifiers (for "did you mean" hints).
@@ -1485,21 +1430,15 @@ fn infer_expr_inner(node: &Node, env: &TypeEnv) -> Result<(ValueType, AstSpan), 
                             span: *span,
                         });
                     }
-                    if let Some(shape) = broadcast_shapes(&tl.shape, &tr.shape) {
-                        Ok((
+                    match crate::shapes::broadcast_shapes(&tl.shape, &tr.shape) {
+                        Ok(shape) => Ok((
                             ValueType::Tensor(TensorType::new(tl.dtype.clone(), shape)),
                             *span,
-                        ))
-                    } else {
-                        Err(TypeErrSpan {
-                            msg: format!(
-                                "elementwise operator shape mismatch: \
-                                 cannot broadcast {} and {}",
-                                format_shape(&tl.shape),
-                                format_shape(&tr.shape),
-                            ),
+                        )),
+                        Err(conflict) => Err(TypeErrSpan {
+                            msg: format!("elementwise operator shape mismatch: {conflict}"),
                             span: *span,
-                        })
+                        }),
                     }
                 }
                 // Scalar broadcast: tensor .op scalar or scalar .op tensor.
@@ -1721,18 +1660,14 @@ fn infer_expr_inner(node: &Node, env: &TypeEnv) -> Result<(ValueType, AstSpan), 
                             }
                         }
 
-                        if let Some(shape) = broadcast_shapes(&tl.shape, &tr.shape) {
-                            Ok((ValueType::Tensor(TensorType::new(dtype, shape)), *span))
-                        } else {
-                            Err(TypeErrSpan {
-                                msg: format!(
-                                    "cannot broadcast shapes {} and {} for `{}`",
-                                    format_shape(&tl.shape),
-                                    format_shape(&tr.shape),
-                                    binop_display(op)
-                                ),
+                        match crate::shapes::broadcast_shapes(&tl.shape, &tr.shape) {
+                            Ok(shape) => {
+                                Ok((ValueType::Tensor(TensorType::new(dtype, shape)), *span))
+                            }
+                            Err(conflict) => Err(TypeErrSpan {
+                                msg: format!("{conflict} for `{}`", binop_display(op)),
                                 span: *span,
-                            })
+                            }),
                         }
                     } else {
                         Err(TypeErrSpan {

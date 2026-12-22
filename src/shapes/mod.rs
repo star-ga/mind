@@ -192,6 +192,16 @@ fn broadcast_conflict(
     }
 }
 
+/// The diagnostic of [`broadcast_shapes`] for two known shapes that conflict.
+pub(crate) fn broadcast_conflict_text(lhs: &[usize], rhs: &[usize]) -> String {
+    let dims =
+        |shape: &[usize]| -> Vec<ShapeDim> { shape.iter().map(|n| ShapeDim::Known(*n)).collect() };
+    match broadcast_shapes(&dims(lhs), &dims(rhs)) {
+        Err(conflict) => conflict.to_string(),
+        Ok(_) => format!("cannot broadcast shapes {lhs:?} and {rhs:?}"),
+    }
+}
+
 pub fn broadcast_shapes(lhs: &[ShapeDim], rhs: &[ShapeDim]) -> Result<Vec<ShapeDim>, ShapeError> {
     let mut out = Vec::new();
     let mut i = lhs.len() as isize - 1;

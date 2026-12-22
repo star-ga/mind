@@ -175,3 +175,74 @@ fn broadcast_error_carries_axis_and_dims() {
         other => panic!("unexpected error {other:?}"),
     }
 }
+
+/// Every place that broadcasts gives the axis and the two sizes: the `mindc` error of `+`, `.+`
+/// and a batch `tensor.matmul`, on known and on symbolic shapes, and the shape engine.
+#[test]
+fn every_broadcast_error_of_the_compiler_names_the_axis() {
+    let rows = [
+        (
+            "tensor<f32[4,3]>",
+            "a + b",
+            "tensor<f32[5,3]>",
+            "[4, 3]",
+            "[5, 3]",
+            -2,
+            "4",
+            "5",
+        ),
+        (
+            "tensor<f32[4,3]>",
+            "a .+ b",
+            "tensor<f32[5,3]>",
+            "[4, 3]",
+            "[5, 3]",
+            -2,
+            "4",
+            "5",
+        ),
+        (
+            "tensor<f32[B,8,32]>",
+            "a * b",
+            "tensor<f32[7,1]>",
+            "[B, 8, 32]",
+            "[7, 1]",
+            -2,
+            "8",
+            "7",
+        ),
+        (
+            "tensor<f32[B,3]>",
+            "a .* b",
+            "tensor<f32[7,3]>",
+            "[B, 3]",
+            "[7, 3]",
+            -2,
+            "symbolic B",
+            "7",
+        ),
+        (
+            "tensor<f32[B,4,3]>",
+            "tensor.matmul(a, b)",
+            "tensor<f32[7,3,4]>",
+            "[B]",
+            "[7]",
+            -1,
+            "symbolic B",
+            "7",
+        ),
+    ];
+    for (lhs, op, rhs, l, r, axis, x, y) in rows {
+        let src = format!("fn f(a: {lhs}, b: {rhs}) -> i64 {{ let c = {op}; return 0; }}\n");
+        let module = libmind::parser::parse(&src).expect("parse");
+        let errors = libmind::type_checker::check_module_types(&module, &src, &Default::default());
+        let said = format!("{errors:?}");
+        assert!(said.contains(&msg(l, r, axis, x, y)), "{op}: {said}");
+    }
+    let engine = engine::infer_output_shape("tensor.add", &[&[2, 3], &[5, 4]]);
+    let said = engine.expect_err("a conflict").to_string();
+    assert!(
+        said.contains(&msg("[2, 3]", "[5, 4]", -1, "3", "4")),
+        "{said}"
+    );
+}

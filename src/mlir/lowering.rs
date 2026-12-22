@@ -11780,9 +11780,8 @@ fn broadcast_binop_maps(
         } else if b == 1 {
             a
         } else {
-            return Err(MlirLowerError::ShapeError(format!(
-                "cannot broadcast tensor shapes {lhs_d:?} and {rhs_d:?}"
-            )));
+            let conflict = crate::shapes::broadcast_conflict_text(&lhs_d, &rhs_d);
+            return Err(MlirLowerError::ShapeError(conflict));
         };
         result[rank - 1 - i] = dim;
     }

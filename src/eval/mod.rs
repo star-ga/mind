@@ -3067,36 +3067,7 @@ fn apply_tensor_tensor(
 }
 
 pub(crate) fn broadcast_shapes(a: &[ShapeDim], b: &[ShapeDim]) -> Option<Vec<ShapeDim>> {
-    let mut result = Vec::new();
-    let mut i = a.len() as isize - 1;
-    let mut j = b.len() as isize - 1;
-    while i >= 0 || j >= 0 {
-        let da = if i >= 0 {
-            &a[i as usize]
-        } else {
-            &ShapeDim::Known(1)
-        };
-        let db = if j >= 0 {
-            &b[j as usize]
-        } else {
-            &ShapeDim::Known(1)
-        };
-        let dim = match (da, db) {
-            (ShapeDim::Known(x), ShapeDim::Known(y)) if x == y => ShapeDim::Known(*x),
-            (ShapeDim::Known(1), ShapeDim::Known(y)) => ShapeDim::Known(*y),
-            (ShapeDim::Known(x), ShapeDim::Known(1)) => ShapeDim::Known(*x),
-            (ShapeDim::Sym(s1), ShapeDim::Sym(s2)) if s1 == s2 => ShapeDim::Sym(s1),
-            (ShapeDim::Sym(sym), ShapeDim::Known(1)) | (ShapeDim::Known(1), ShapeDim::Sym(sym)) => {
-                ShapeDim::Sym(sym)
-            }
-            _ => return None,
-        };
-        result.push(dim);
-        i -= 1;
-        j -= 1;
-    }
-    result.reverse();
-    Some(result)
+    crate::shapes::broadcast_shapes(a, b).ok()
 }
 
 fn parse_tensor_ann(dtype: &str, dims: &[String]) -> Result<(DType, Vec<ShapeDim>), EvalError> {
