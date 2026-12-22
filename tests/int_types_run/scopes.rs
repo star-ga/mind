@@ -4,7 +4,6 @@
 
 //! The type of a name follows its scope and its module. A submodule of `int_types_run`.
 
-use super::{DECLS, both};
 use crate::common::project_parity::assert_both;
 
 /// The type of a name follows its scope: a loop variable, a pattern or a region binding that has

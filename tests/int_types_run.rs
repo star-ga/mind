@@ -228,11 +228,6 @@ fn a_narrow_result_wraps_in_every_form() {
             "((if z > 0 { u } else { 1 }) + 11) / 2 == 5",
         ),
         ("narrow_group", "let u: u8 = 255;", "(u + (5 + 6)) / 2 == 5"),
-        (
-            "narrow_xor",
-            "let a: u8 = 240; let b: u8 = 15;",
-            "((a ^ b) + 11) / 2 == 5",
-        ),
         ("narrow_not", "let a: u8 = 0;", "~a == 255"),
     ]);
 }
@@ -251,6 +246,38 @@ fn a_wider_operand_of_any_form_leaves_the_result_unwrapped() {
             "wide_variable",
             "let w: i64 = 11;",
             "(gu8() + w) / 2 == 133",
+        ),
+    ]);
+}
+
+/// `&`, `|` and `^` of 8- or 16-bit operands give a value of no width: arithmetic over it and a
+/// literal has 64 bits, and a narrow variable beside it gives its own width again.
+#[test]
+fn a_bitwise_result_of_narrow_operands_has_no_width() {
+    both(&[
+        ("and_wide", "let a: u8 = 4;", "((a & 15) - 7) % 11 == 0 - 3"),
+        (
+            "or_wide",
+            "let a: u16 = 300; let b: u16 = 500;",
+            "((a | 1) * (b | 1)) / 7 == 21543",
+        ),
+        ("xor_wide", "let a: u8 = 200;", "(a ^ 0) + 100 == 300"),
+        (
+            "xor_variables",
+            "let a: u8 = 240; let b: u8 = 15;",
+            "((a ^ b) + 11) / 2 == 133",
+        ),
+        ("field_wide", "let s: S = mk();", "(s.n & 255) + 10 == 265"),
+        (
+            "beside_narrow",
+            "let a: u8 = 15; let b: u8 = 250;",
+            "((a & 15) + b) / 2 == 4",
+        ),
+        ("u64_stays", "let k: u64 = 0 - 1;", "(k & k) > 5"),
+        (
+            "u32_stays",
+            "let k: u32 = 4294967295;",
+            "((k & k) + 11) / 2 == 5",
         ),
     ]);
 }

@@ -176,7 +176,11 @@ impl Typer<'_> {
         };
         let (l, r) = (self.expr(left), self.expr(right));
         if !matches!(op, BitOp::Shl | BitOp::Shr) {
-            return arith(l, r);
+            // Of 8 or 16 bits the result fits and asks for no width, like a literal (docs/errors.md).
+            return match arith(l, r) {
+                ty if matches!(ty.int(), Some(Int::Narrow(_))) => Ty::Lit,
+                ty => ty,
+            };
         }
         // The left operand alone gives the type of a shift, and its width the count.
         let (op, wraps) = (
