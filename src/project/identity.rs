@@ -179,6 +179,34 @@ pub(crate) fn require_trusted_project_dir(dir: &Path, marker: &str) -> Result<()
     }
 }
 
+/// Whether the `Mind.toml` of `dir` governs a build: `false` for none, `true`
+/// for a trusted one, an error for a refused one.
+///
+/// A standalone build removes its temporary manifest when it returns, so the
+/// file can vanish between the two looks. A manifest that is gone after a
+/// failed trust check is no project; anything still there, a dangling link
+/// included, keeps the refusal.
+fn manifest_governs(dir: &Path) -> Result<bool> {
+    manifest_governs_with(dir, || {})
+}
+
+/// [`manifest_governs`] with a step between the two looks, so a test can play
+/// the other build.
+fn manifest_governs_with(dir: &Path, between: impl FnOnce()) -> Result<bool> {
+    let manifest = dir.join("Mind.toml");
+    if !manifest.exists() {
+        return Ok(false);
+    }
+    between();
+    let Err(refusal) = require_trusted_project_dir(dir, "Mind.toml") else {
+        return Ok(true);
+    };
+    match std::fs::symlink_metadata(&manifest) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        _ => Err(refusal),
+    }
+}
+
 /// True when `dir` is a mounted filesystem's root: its device differs from its
 /// parent's.
 pub(crate) fn is_mount_root(dir: &Path) -> bool {
@@ -199,11 +227,17 @@ pub(crate) fn is_mount_root(dir: &Path) -> bool {
 /// mount point, so a manifest in a shared parent (`/tmp`) cannot govern a build
 /// started below it.
 pub(crate) fn scan_for_manifest() -> Result<PathBuf> {
+    scan_for_manifest_from(std::env::current_dir()?, manifest_governs)
+}
+
+/// [`scan_for_manifest`] from `current`, with the manifest rule given.
+fn scan_for_manifest_from(
+    mut current: PathBuf,
+    mut governs: impl FnMut(&Path) -> Result<bool>,
+) -> Result<PathBuf> {
     let home = std::env::var_os("HOME").and_then(|h| Path::new(&h).canonicalize().ok());
-    let mut current = std::env::current_dir()?;
     loop {
-        if current.join("Mind.toml").exists() {
-            require_trusted_project_dir(&current, "Mind.toml")?;
+        if governs(&current)? {
             return Ok(current);
         }
         if home.as_deref() == Some(current.as_path()) || is_mount_root(&current) || !current.pop() {
@@ -270,6 +304,15 @@ pub(crate) fn find_project_root_for_file_checked_at(
     entry_dir: &Path,
     invocation_dir: Option<&Path>,
 ) -> Result<Option<PathBuf>> {
+    find_project_root_governed(entry_dir, invocation_dir, manifest_governs)
+}
+
+/// [`find_project_root_for_file_checked_at`] with the manifest rule given.
+fn find_project_root_governed(
+    entry_dir: &Path,
+    invocation_dir: Option<&Path>,
+    mut governs: impl FnMut(&Path) -> Result<bool>,
+) -> Result<Option<PathBuf>> {
     let Some(entry_dir) = canonical_dir(entry_dir)? else {
         return Ok(None);
     };
@@ -295,8 +338,7 @@ pub(crate) fn find_project_root_for_file_checked_at(
         Some(root) => {
             let mut current = entry_dir.clone();
             loop {
-                if current.join("Mind.toml").exists() {
-                    require_trusted_project_dir(&current, "Mind.toml")?;
+                if governs(&current)? {
                     return Ok(Some(current));
                 }
                 if current == root {
@@ -308,8 +350,7 @@ pub(crate) fn find_project_root_for_file_checked_at(
             }
         }
         None => {
-            if entry_dir.join("Mind.toml").exists() {
-                require_trusted_project_dir(&entry_dir, "Mind.toml")?;
+            if governs(&entry_dir)? {
                 Ok(Some(entry_dir))
             } else if let Some(invocation_root) = invocation_dir {
                 // The invocation root is the explicit trust boundary for an
@@ -321,8 +362,10 @@ pub(crate) fn find_project_root_for_file_checked_at(
                     .canonicalize()
                     .map(|path| path.starts_with(&invocation_root))
                     .unwrap_or(false);
-                if entry_dir.starts_with(&invocation_root) && manifest_inside {
-                    require_trusted_project_dir(&invocation_root, "Mind.toml")?;
+                if entry_dir.starts_with(&invocation_root)
+                    && manifest_inside
+                    && governs(&invocation_root)?
+                {
                     Ok(Some(invocation_root))
                 } else {
                     Ok(None)

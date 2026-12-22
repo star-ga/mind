@@ -198,3 +198,158 @@ fn archive_invocation_rejects_entry_symlink_escape() {
         "a symlinked entry outside the invocation root must be refused"
     );
 }
+
+/// A manifest that another build removes during the search. Unix only: no other
+/// system has a trust check that can fail on the removed file.
+#[cfg(unix)]
+mod vanished {
+    use super::super::{find_project_root_governed, manifest_governs_with, scan_for_manifest_from};
+    use super::manifest;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use tempfile::TempDir;
+
+    /// `manifest_governs` while another build removes the manifest of `gone`
+    /// between the two looks.
+    fn vanishing_in(gone: PathBuf) -> impl FnMut(&Path) -> anyhow::Result<bool> {
+        move |dir: &Path| {
+            manifest_governs_with(dir, || {
+                if dir == gone {
+                    fs::remove_file(dir.join("Mind.toml")).unwrap();
+                }
+            })
+        }
+    }
+
+    /// A canonical folder with a manifest, and `sub` below it with its own.
+    fn nested() -> (TempDir, PathBuf, PathBuf) {
+        let td = TempDir::new().unwrap();
+        let above = td.path().canonicalize().unwrap();
+        let sub = above.join("sub");
+        fs::create_dir(&sub).unwrap();
+        manifest(&above);
+        manifest(&sub);
+        (td, above, sub)
+    }
+
+    #[test]
+    fn a_manifest_that_vanishes_before_the_trust_check_is_no_project() {
+        let td = TempDir::new().unwrap();
+        assert!(!manifest_governs_with(td.path(), || {}).unwrap(), "none");
+        manifest(td.path());
+        assert!(manifest_governs_with(td.path(), || {}).unwrap(), "trusted");
+        let file = td.path().join("Mind.toml");
+        let got = manifest_governs_with(td.path(), || fs::remove_file(&file).unwrap());
+        assert!(!got.expect("a vanished manifest is not refused"));
+        assert!(!file.exists(), "the step between the looks did not run");
+    }
+
+    #[test]
+    fn the_current_directory_scan_passes_a_vanished_manifest() {
+        let (_td, above, sub) = nested();
+        let got = scan_for_manifest_from(sub.clone(), vanishing_in(sub.clone()));
+        assert_eq!(got.unwrap(), above);
+        assert!(!sub.join("Mind.toml").exists());
+    }
+
+    #[test]
+    fn the_search_below_a_git_root_passes_a_vanished_manifest() {
+        let (_td, above, sub) = nested();
+        fs::create_dir(above.join(".git")).unwrap();
+        let got = find_project_root_governed(&sub, None, vanishing_in(sub.clone()));
+        assert_eq!(got.unwrap(), Some(above));
+        assert!(!sub.join("Mind.toml").exists());
+    }
+
+    #[test]
+    fn a_vanished_entry_manifest_leaves_the_invocation_root() {
+        let (_td, above, sub) = nested();
+        let got = find_project_root_governed(&sub, Some(&above), vanishing_in(sub.clone()));
+        assert_eq!(got.unwrap(), Some(above));
+        assert!(!sub.join("Mind.toml").exists());
+    }
+
+    #[test]
+    fn a_vanished_invocation_manifest_is_no_project() {
+        let (_td, above, sub) = nested();
+        fs::remove_file(sub.join("Mind.toml")).unwrap();
+        let got = find_project_root_governed(&sub, Some(&above), vanishing_in(above.clone()));
+        assert_eq!(got.unwrap(), None);
+        assert!(!above.join("Mind.toml").exists());
+    }
+
+    #[test]
+    fn a_manifest_that_is_still_there_keeps_the_refusal() {
+        use super::super::{effective_uid, private_group};
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+        let td = TempDir::new().unwrap();
+        manifest(td.path());
+        let file = td.path().join("Mind.toml");
+        let mode = |m| fs::set_permissions(&file, fs::Permissions::from_mode(m)).unwrap();
+        mode(0o666);
+        let err = manifest_governs_with(td.path(), || {}).unwrap_err();
+        assert!(format!("{err:#}").contains("it is writable by others"));
+        mode(0o660);
+        let gid = fs::metadata(&file).unwrap().gid();
+        let verdict = manifest_governs_with(td.path(), || {});
+        assert_eq!(verdict.is_ok(), private_group(gid, effective_uid()));
+
+        // Gone and back, this time open to others.
+        mode(0o644);
+        let err = manifest_governs_with(td.path(), || {
+            fs::remove_file(&file).unwrap();
+            manifest(td.path());
+            mode(0o666);
+        })
+        .unwrap_err();
+        assert!(format!("{err:#}").contains("it is writable by others"));
+    }
+
+    #[test]
+    fn a_link_that_dangles_at_the_trust_check_keeps_the_refusal() {
+        use std::os::unix::fs::symlink;
+
+        let (td, elsewhere) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+        manifest(elsewhere.path());
+        let target = elsewhere.path().join("Mind.toml");
+        symlink(&target, td.path().join("Mind.toml")).unwrap();
+        let err =
+            manifest_governs_with(td.path(), || fs::remove_file(&target).unwrap()).unwrap_err();
+        assert!(format!("{err:#}").contains("it cannot be inspected"));
+    }
+
+    /// The second look fails for another reason than absence: the folder became a
+    /// file. It holds for root too, unlike the permission case below.
+    #[test]
+    fn a_second_look_that_fails_keeps_the_refusal() {
+        let td = TempDir::new().unwrap();
+        let dir = td.path().join("project");
+        fs::create_dir(&dir).unwrap();
+        manifest(&dir);
+        let err = manifest_governs_with(&dir, || {
+            fs::remove_dir_all(&dir).unwrap();
+            fs::write(&dir, "").unwrap();
+        })
+        .unwrap_err();
+        assert!(format!("{err:#}").contains("cannot be inspected"));
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_read_keeps_the_refusal() {
+        use super::super::effective_uid;
+        use std::os::unix::fs::PermissionsExt;
+
+        if effective_uid() == 0 {
+            eprintln!("skipped: root reads a folder of any mode");
+            return;
+        }
+        let td = TempDir::new().unwrap();
+        manifest(td.path());
+        let mode = |m| fs::set_permissions(td.path(), fs::Permissions::from_mode(m)).unwrap();
+        let got = manifest_governs_with(td.path(), || mode(0o000));
+        mode(0o700);
+        let err = got.unwrap_err();
+        assert!(format!("{err:#}").contains("it cannot be inspected"));
+    }
+}
