@@ -16,47 +16,20 @@ use std::collections::BTreeSet;
 use crate::ast::{BinOp, Literal, LogicalOp, MatchArm, Module, Node, Span};
 use crate::eval::closures::{node_children_mut, node_children_ref};
 
+pub(super) mod assigned;
+mod guards;
+use assigned::Of;
+
 pub(super) type Names = BTreeSet<String>;
 
-/// The names that evaluating `node` assigns, directly or as an indexed store.
-fn assigned(node: &Node, out: &mut Names) {
-    match node {
-        Node::Assign { name, .. } => {
-            out.insert(name.clone());
-        }
-        Node::IndexAssign { receiver, .. } => {
-            if let Node::Lit(Literal::Ident(name), _) = &**receiver {
-                out.insert(name.clone());
-            }
-        }
-        _ => {}
-    }
-    for child in node_children_ref(node) {
-        assigned(child, out);
-    }
-}
+/// The start of the name that this pass gives an operand.
+const HIDDEN: &str = "__mind_operand_";
 
-fn bind(node: &Node, out: &mut Names) {
-    match node {
-        Node::Let { name, .. } => {
-            out.insert(name.clone());
-        }
-        Node::LetTuple { names, .. } => out.extend(names.iter().cloned()),
-        _ => {}
-    }
-    for child in node_children_ref(node) {
-        bind(child, out);
-    }
-}
-
-/// The names that `node` assigns and that a `let` inside it does not bind.
+/// The names from outside `node` that it assigns, directly or as an indexed store.
 pub(super) fn effects(node: &Node) -> Names {
-    let (mut names, mut locals) = (Names::new(), Names::new());
-    assigned(node, &mut names);
-    if !names.is_empty() {
-        bind(node, &mut locals);
-    }
-    names.difference(&locals).cloned().collect()
+    assigned::in_node(node, Of::VariableOrElement)
+        .into_iter()
+        .collect()
 }
 
 fn is_region(node: &Node) -> bool {
@@ -96,7 +69,12 @@ fn needs(node: &Node) -> bool {
     }
     let head = match node {
         Node::If { cond, .. } | Node::While { cond, .. } => !effects(cond).is_empty(),
-        Node::Match { scrutinee, .. } => !effects(scrutinee).is_empty(),
+        Node::Match {
+            scrutinee, arms, ..
+        } => {
+            let assigns = |arm| !assigned::in_guard(arm, Of::VariableOrElement).is_empty();
+            !effects(scrutinee).is_empty() || arms.iter().any(assigns)
+        }
         Node::ForEach { collection, .. } => !effects(collection).is_empty(),
         Node::For { start, end, .. } => !effects(start).is_empty() || !effects(end).is_empty(),
         _ => false,
@@ -205,6 +183,7 @@ impl Order {
             Node::Match {
                 scrutinee, arms, ..
             } => {
+                self.guards(scrutinee, arms, out);
                 self.lift(scrutinee, out);
                 for arm in arms {
                     self.arm(arm);
@@ -266,6 +245,7 @@ impl Order {
     fn inside(&mut self, node: &mut Node) {
         match node {
             Node::Block { stmts, .. } | Node::Region { body: stmts, .. } => self.list(stmts),
+            // Its condition, its scrutinee and its guards assign nothing outside it.
             Node::If { .. } | Node::Match { .. } => self.root(node, &mut Vec::new()),
             _ => {
                 for child in node_children_mut(node) {
@@ -278,7 +258,7 @@ impl Order {
     /// `let name = node;` in `out`, and the name in place of `node`.
     fn name(&mut self, node: &mut Node, out: &mut Vec<Node>) {
         let span = node.span();
-        let name = format!("__mind_operand_{}", self.next);
+        let name = format!("{HIDDEN}{}", self.next);
         self.next += 1;
         let read = Node::Lit(Literal::Ident(name.clone()), span);
         let value = Box::new(std::mem::replace(node, read));
@@ -289,6 +269,16 @@ impl Order {
             value,
             span,
         });
+    }
+}
+
+/// `value == 1`: a truth value, true for 1 and false for 0.
+fn truth(value: i64, span: Span) -> Node {
+    Node::Binary {
+        op: BinOp::Eq,
+        left: Box::new(Node::Lit(Literal::Int(value), span)),
+        right: Box::new(Node::Lit(Literal::Int(1), span)),
+        span,
     }
 }
 
@@ -303,12 +293,6 @@ fn branches(node: &mut Node) {
     else {
         *node = old;
         return;
-    };
-    let truth = |value: i64, span: Span| Node::Binary {
-        op: BinOp::Eq,
-        left: Box::new(Node::Lit(Literal::Int(value), span)),
-        right: Box::new(Node::Lit(Literal::Int(1), span)),
-        span,
     };
     let (then, other) = match op {
         LogicalOp::And => (*right, truth(0, span)),

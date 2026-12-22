@@ -74,7 +74,7 @@ pub fn f(n: i64) -> i64 {
 // [D] NESTED-loop shape: `j` aliases `start`, `j` is assigned only in the INNER
 // loop (so it is loop-carried by the OUTER loop), and the OUTER body reads the
 // alias source `start`. The outer alias-break must see `j` as a candidate —
-// which requires collect_assign_targets to descend into the nested loop.
+// which requires the scan of assigned names to descend into the nested loop.
 pub fn nested(start: i64, len: i64) -> i64 {
     let mut j: i64 = start
     let mut total: i64 = 0

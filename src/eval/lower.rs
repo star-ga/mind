@@ -59,6 +59,8 @@ mod imported_extern_decls;
 mod lower_entry;
 #[path = "lower_import_consts.rs"]
 mod lower_import_consts;
+#[cfg(feature = "std-surface")]
+use super::operand_order::assigned::{self, Of};
 use crate::ir::BinOp;
 use crate::ir::IRModule;
 use crate::ir::IndexSpec;
@@ -4031,64 +4033,6 @@ fn ast_reads_ident(node: &ast::Node, targets: &std::collections::HashSet<String>
     }
 }
 
-/// Collect the names of variables ASSIGNED (`x = ...`) anywhere in `stmts`
-/// that are visible in the outer loop iteration — descending through the
-/// nested control flow that executes within a single iteration (`if`/`block`/
-/// `match`/`region`) but NOT into nested `while`/`for`/`for-each` loops, which
-/// manage their own loop-carried scope (and get their own alias-break when
-/// lowered). Used by the `While` arm to find loop-carried candidates whose
-/// alias source may be clobbered — including assignments buried in a branch
-/// (e.g. `cur = new_tbl` inside `if b == 91 { .. }`, std/toml.mind:1185).
-#[cfg(feature = "std-surface")]
-fn collect_assign_targets(stmts: &[ast::Node], out: &mut Vec<String>) {
-    use ast::Node as N;
-    for stmt in stmts {
-        match stmt {
-            // The value of an assignment or a `let` may be a branch that assigns too.
-            N::Assign { .. } | N::Let { .. } | N::LetTuple { .. } => {
-                for name in super::operand_order::effects(stmt) {
-                    if !out.contains(&name) {
-                        out.push(name);
-                    }
-                }
-            }
-            N::If {
-                then_branch,
-                else_branch,
-                ..
-            } => {
-                collect_assign_targets(then_branch, out);
-                if let Some(eb) = else_branch {
-                    collect_assign_targets(eb, out);
-                }
-            }
-            N::Block { stmts, .. } | N::Region { body: stmts, .. } => {
-                collect_assign_targets(stmts, out);
-            }
-            N::Match { arms, .. } => {
-                for arm in arms {
-                    collect_assign_targets(std::slice::from_ref(&arm.body), out);
-                }
-            }
-            // Descend into nested loops: a variable assigned inside an inner
-            // loop is still loop-carried by THIS (outer) loop, so the outer
-            // alias-break must see it as a candidate — otherwise the outer
-            // substitute_ids pass clobbers an outer read of a shared-id source
-            // (the nested-loop shape of the alias-clobber miscompile). The
-            // `ast_reads_ident` guard at the call site still means a fresh copy
-            // is only minted when a shared-id source is actually read, so this
-            // stays byte-identical for programs that were already correct.
-            N::While { body, .. } => {
-                collect_assign_targets(body, out);
-            }
-            N::For { body, .. } | N::ForEach { body, .. } => {
-                collect_assign_targets(body, out);
-            }
-            _ => {}
-        }
-    }
-}
-
 /// Does `let <name>: <ann> = <value>` introduce a TRACKED collection local?
 ///
 /// One definition, read by the statement-rebind pass below AND by the
@@ -7895,7 +7839,16 @@ pub(super) fn lower_expr_inner(
                         lower_expr(scrutinee, ir, env, struct_env, receiver_types, context);
                     let mut last_id = ir.fresh();
                     ir.instrs.push(Instr::ConstI64(last_id, 0));
-                    for arm in arms {
+                    // A first arm that always matches is the only one that runs.
+                    let always = arms.first().filter(|arm| arm.guard.is_none());
+                    let always = always.is_some_and(|arm| match &arm.pattern {
+                        ast::Pattern::Wildcard => true,
+                        ast::Pattern::Ident(n) => {
+                            refusals::ident_is_catch_all(n, &ir.enum_variant_tags)
+                        }
+                        _ => false,
+                    });
+                    for arm in arms.iter().take(if always { 1 } else { arms.len() }) {
                         let mut binds: Vec<String> = Vec::new();
                         collect_pattern_bindings(&arm.pattern, &mut binds);
                         if binds.is_empty() {
@@ -8144,8 +8097,7 @@ pub(super) fn lower_expr_inner(
             // this out of the per-variable alias-break below to avoid O(n^2)
             // repeated scans of the body (a 600-line body with 30 assignments
             // was 18,000 AST nodes scanned 30 times, 540,000 nodes total).
-            let mut assigned: Vec<String> = Vec::new();
-            collect_assign_targets(body, &mut assigned);
+            let assigned = assigned::in_list(body, Of::VariableOrLocal);
             let candidates: Vec<String> = assigned
                 .into_iter()
                 .filter(|name| env.contains_key(name.as_str()))
@@ -9096,16 +9048,10 @@ pub(super) fn lower_expr_inner(
             // lost (verified: a loop-body `a[k]=..` without the F2 region rebind
             // reads back the pre-loop value). Fail CLOSED instead. F2-region-threaded
             // loop/branch support is the tracked follow-on; docs/ARRAY_SEMANTICS.md Q19.
-            panic!(
-                "index assignment `{}[..] = ..` on a fixed-size array / \
-                 const-initialized tensor is only supported as a top-level \
-                 statement in a function body; inside a loop / branch body or in \
-                 expression position it is not yet supported (fail-closed to avoid \
-                 silently dropping the write). Hoist it to a straight-line \
-                 statement, or use a growable `array<T>` / `bytes[N]` buffer. \
-                 (docs/ARRAY_SEMANTICS.md Q19.)",
-                describe_receiver(receiver),
-            )
+            let operation = "store in a fixed array inside a loop, a branch, a region or an \
+                             expression (move it out, or use `array<T>`)";
+            lower_entry::refuse(context, operation, node.span());
+            ir.fresh()
         }
         // RFC 0010 — `extern "C" [bind(..)] { fn decls }`: one `Instr::ExternFnDecl`
         // per symbol, with the block's binding, so MLIR lowering uses `llvm.call`.
@@ -9899,8 +9845,7 @@ pub(super) fn lower_expr_inner(
             // is kept BYTE-FOR-BYTE (the keystone + cross-substrate canaries prove
             // zero drift). Only when one of the divergence preconditions holds do
             // we emit the hygienic form.
-            let mut body_assign_targets: Vec<String> = Vec::new();
-            collect_assign_targets(body, &mut body_assign_targets);
+            let body_assign_targets = assigned::in_list(body, Of::VariableOrLocal);
             let body_assigns_var = body_assign_targets.iter().any(|t| t == var);
             let end_has_call = expr_contains_call(end);
             let end_reads_body_assigned = {
@@ -9914,7 +9859,7 @@ pub(super) fn lower_expr_inner(
                 || body_declares_var
                 || end_has_call
                 || end_reads_body_assigned;
-            // deferred: `end_reads_body_assigned` uses `collect_assign_targets`,
+            // deferred: `end_reads_body_assigned` uses `Of::VariableOrLocal`,
             // which tracks SCALAR `Assign { name }` reassignments only — not
             // `IndexAssign`/`FieldAssign`. An END that reads MEMORY the body
             // mutates through an index/field store (e.g. `for i in 0..arr[k]`
@@ -9923,8 +9868,8 @@ pub(super) fn lower_expr_inner(
             // (that shape got the identical desugar before this gate existed);
             // an END that is any std collection access already trips
             // `end_has_call` (the `arr[k]` read lowers through a `vec_get` call
-            // reachable via the collection sentinel). upgrade path: extend
-            // `collect_assign_targets` to surface index/field store roots and
+            // reachable via the collection sentinel). upgrade path: read
+            // `Of::VariableOrElement` too, surface field store roots and
             // gate on an aliased memory read once a real repro exists.
 
             if needs_hygiene {

@@ -11,7 +11,7 @@
 
 use crate::ast::{Literal, Module, Node, Span};
 use crate::eval::closures::node_children_mut;
-use crate::eval::operand_order::effects;
+use crate::eval::operand_order::assigned::{self, Of};
 
 /// The module with these exits written out, or the span of a region that has too many.
 pub(super) fn normalize(module: &Module) -> Result<Option<Module>, Span> {
@@ -27,6 +27,12 @@ pub(super) fn normalize(module: &Module) -> Result<Option<Module>, Span> {
         walk(item)?;
     }
     Ok(Some(out))
+}
+
+/// The outer variables that `region` assigns. A store in an element goes through the handle of
+/// the array, so the code after the region reads it.
+fn exits(region: &Node) -> Vec<String> {
+    assigned::in_node(region, Of::Variable)
 }
 
 fn walk(node: &mut Node) -> Result<(), Span> {
@@ -53,7 +59,7 @@ fn walk(node: &mut Node) -> Result<(), Span> {
         _ => {}
     }
     for child in node_children_mut(node) {
-        if matches!(child, Node::Region { .. }) && !effects(child).is_empty() {
+        if matches!(child, Node::Region { .. }) && !exits(child).is_empty() {
             return Err(child.span());
         }
         walk(child)?;
@@ -75,7 +81,7 @@ fn list(stmts: &mut [Node], function: bool) -> Result<(), Span> {
             body.last(),
             Some(Node::Assign { .. } | Node::Let { .. } | Node::While { .. } | Node::For { .. })
         );
-        let names = effects(stmt);
+        let names = exits(stmt);
         if names.is_empty() || (at == last && function) {
             continue;
         }
@@ -87,10 +93,35 @@ fn list(stmts: &mut [Node], function: bool) -> Result<(), Span> {
             return Err(span);
         }
         if let Node::Region { body, .. } = stmt {
-            body.push(Node::Lit(Literal::Ident(name.clone()), span));
+            give(body, &name, span);
         }
         let value = Box::new(std::mem::replace(stmt, Node::Lit(Literal::Int(0), span)));
         *stmt = Node::Assign { name, value, span };
     }
     Ok(())
+}
+
+/// End the region `body` with the value that the outer variable `name` has in it. A `let` of
+/// the same name hides that variable, so its value is read before the `let`.
+fn give(body: &mut Vec<Node>, name: &str, span: Span) {
+    let read = |name: &str| Node::Lit(Literal::Ident(name.to_string()), span);
+    let hides = |stmt: &Node| match stmt {
+        Node::Let { name: own, .. } => own == name,
+        Node::LetTuple { names, .. } => names.iter().any(|own| own == name),
+        _ => false,
+    };
+    let Some(at) = body.iter().position(hides) else {
+        body.push(read(name));
+        return;
+    };
+    let exit = format!("__mind_exit_{name}");
+    let kept = Node::Let {
+        name: exit.clone(),
+        mutable: false,
+        ann: None,
+        value: Box::new(read(name)),
+        span,
+    };
+    body.insert(at, kept);
+    body.push(read(&exit));
 }

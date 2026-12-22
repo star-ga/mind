@@ -18,6 +18,8 @@
 ))]
 
 mod common;
+#[path = "operand_order_run/scopes.rs"]
+mod scopes;
 
 use common::project_parity::{assert_both, assert_refused};
 
