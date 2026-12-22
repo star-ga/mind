@@ -413,8 +413,7 @@ pub(crate) fn enter_block_scope() -> ScopeGuard {
 
 /// Record (or clear) the declared narrow width of `name`.
 pub(crate) fn record(name: &str, ty: Option<&TypeAnn>) {
-    // With the std surface, `int_types` types each name in its scope and writes the width of an
-    // assignment as a cast. A mark on a bare name would outlive a loop variable that shadows it.
+    // `int_types` types each name in its scope: a mark on a bare name outlives a shadow.
     if cfg!(feature = "std-surface") {
         return;
     }
@@ -734,6 +733,7 @@ mod tests {
         assert!(err.to_string().contains("parameter `x`"), "{err}");
     }
 
+    #[cfg(not(feature = "std-surface"))]
     #[test]
     fn reassignment_reapplies_the_declared_width() {
         let _scope = enter_function_scope();
@@ -753,6 +753,7 @@ mod tests {
         );
     }
 
+    #[cfg(not(feature = "std-surface"))]
     #[test]
     fn block_scope_does_not_leak_a_narrow_declaration() {
         let _scope = enter_function_scope();
@@ -775,6 +776,7 @@ mod tests {
         );
     }
 
+    #[cfg(not(feature = "std-surface"))]
     #[test]
     fn function_scope_does_not_inherit_caller_declarations() {
         let _scope = enter_function_scope();

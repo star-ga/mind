@@ -3449,11 +3449,11 @@ mod tests {
 // GPU runtime dispatch — set by the runtime before eval
 use std::cell::RefCell;
 
-// User functions execute dynamically over concrete `Value`s; generic type
-// parameters therefore require no evaluator monomorphization.
+// A generic function runs at the integer types of its call (`int_types`).
 #[derive(Clone)]
 struct UserFn {
     owner: Option<String>,
+    #[cfg_attr(not(feature = "std-surface"), allow(dead_code))]
     type_params: Vec<String>,
     params: Vec<String>,
     /// Each parameter's DECLARED type, for the PARAM mechanism.

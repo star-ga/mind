@@ -79,6 +79,7 @@ impl SourceSnapshot {
     }
 
     /// The capture without the files at `paths`.
+    #[cfg(feature = "cross-module-imports")]
     pub(super) fn without(&self, paths: &std::collections::BTreeSet<PathBuf>) -> Self {
         let kept = self.files.iter().filter(|file| !paths.contains(&file.path));
         let files = kept.map(|file| CapturedFile {

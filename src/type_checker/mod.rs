@@ -17,7 +17,6 @@ mod canonical_macro;
 #[cfg(feature = "std-surface")]
 mod array_lengths;
 #[cfg(feature = "std-surface")]
-#[cfg(feature = "std-surface")]
 mod call_arity;
 #[cfg(feature = "cross-module-imports")]
 pub(crate) mod canonical_facts;
@@ -26,6 +25,7 @@ mod cross_module_types;
 mod duplicate_structs;
 #[cfg(feature = "std-surface")]
 pub(crate) mod extern_declarations;
+#[cfg(feature = "std-surface")]
 pub(crate) mod intrinsic_call_arity;
 #[cfg(feature = "std-surface")]
 use intrinsic_call_arity::std_surface_intrinsic_arity;
