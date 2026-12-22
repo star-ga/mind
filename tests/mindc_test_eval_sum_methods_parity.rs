@@ -288,6 +288,37 @@ fn option_methods_agree_with_the_compiled_build() {
     assert_parity("option_methods", OPTION_METHODS, 50);
 }
 
+/// The four conformance programs whose bytes row 209 moved (class `method` of
+/// `tests/fixtures/strlit_unchanged_rebless.tsv`) return the value that the language
+/// gives. Before, `is_some()` and `is_ok()` were the constant 0 in the build, so the
+/// first two returned 0, and the build refused the other two.
+#[test]
+fn the_programs_with_moved_bytes_return_the_value_of_the_language() {
+    for (name, want) in [
+        ("option_some", 3),
+        ("result_ok", 3),
+        ("option_none", 7),
+        ("result_err", 7),
+    ] {
+        let path = format!(
+            "{}/tests/lang_conformance/types/{name}.mind",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let src = fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {path}: {e}"));
+        assert!(
+            common::legs::calls_sum_method(&src),
+            "{name}: no table method"
+        );
+        let ran = common::legs::mlir_exit("mindc_test_eval_sum_methods_parity", name, &src);
+        if let Some(code) = ran {
+            assert_eq!(code, want, "{name}: the value of the compiled program");
+        }
+    }
+    assert!(!common::legs::calls_sum_method(
+        "fn main() -> i64 { return 0; }"
+    ));
+}
+
 #[test]
 fn unwrap_on_err_stops_both_legs() {
     let (code, out) = mindc_test("unwrap_err", UNWRAP_ON_ERR, 10);
