@@ -403,13 +403,11 @@ fn a_dns_outage_between_two_requests_is_reported_before_send_and_recovers() {
 fn refused_and_unanswered_connections_are_named_and_before_send() {
     let Some(env) = env() else { return };
     let mut st = Steps::start(env, &flag(env, "refused"));
-    // A port with no listener.
-    let closed = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = closed.local_addr().expect("address").port();
-    drop(closed);
-    let url = format!("https://localhost:{port}/");
-    assert_eq!(st.probe(&url, 2000), PROBE_REFUSED, "a closed port");
-    refused("closed port", st.get(&url), E_CONNECT, BEFORE_SEND);
+    // A port that never had a listener. A port freed here can still accept: a server that a
+    // sibling test spawns holds a copy of the listener until its exec.
+    let url = "https://localhost:1/";
+    assert_eq!(st.probe(url, 2000), PROBE_REFUSED, "a closed port");
+    refused("closed port", st.get(url), E_CONNECT, BEFORE_SEND);
     // A listener whose accept queue is full never completes the connect.
     assert_eq!(
         st.probe_full_backlog(300),
