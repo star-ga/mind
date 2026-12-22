@@ -194,12 +194,8 @@ pub(crate) fn apply_narrow_kind(n: i64, kind: NarrowScalar) -> i64 {
             (n << shift) >> shift
         }
         NarrowScalar::Unsigned(width) => {
-            let mask: i64 = if width == 32 {
-                0xFFFF_FFFF
-            } else {
-                (1i64 << width) - 1
-            };
-            n & mask
+            // A full width (`unsigned::U64`) is a signedness mark, not a mask.
+            n & 1i64.checked_shl(width).map_or(-1, |bit| bit - 1)
         }
     }
 }
@@ -420,7 +416,7 @@ pub(crate) fn enter_block_scope() -> ScopeGuard {
 
 /// Record (or clear) the declared narrow width of `name`.
 pub(crate) fn record(name: &str, ty: Option<&TypeAnn>) {
-    let declared = ty.and_then(narrow_kind);
+    let declared = ty.and_then(|ty| narrow_kind(ty).or_else(|| super::unsigned::kind(ty)));
     NARROW_LOCALS.with(|m| {
         let mut map = m.borrow_mut();
         match declared {
@@ -451,8 +447,8 @@ pub(crate) fn narrow_reassign(name: &str, value: Value) -> Result<Value, EvalErr
         }
     });
     match declared {
-        Some(kind) => narrow_with(kind, value, What::Binding, name),
-        None => Ok(value),
+        Some(kind) if kind != super::unsigned::U64 => narrow_with(kind, value, What::Binding, name),
+        _ => Ok(value),
     }
 }
 

@@ -52,6 +52,7 @@ mod module_globals;
 mod narrow_arith;
 mod result_variants;
 pub(crate) mod sum_methods;
+mod unsigned;
 mod zeroed_array;
 use enum_payload::match_enum_payload;
 use module_bindings::symbol_owner;
@@ -511,9 +512,6 @@ pub fn eval_module_value_with_env_mode(
     // call a const-evaluable fn); called fn bodies resolve them through the
     // Ident arm's CONST_TABLE fallback.
     let _const_prev = const_table_install(m, mode.clone())?;
-    // issue #99: start with a clean u64-var set (restored below) so a nested
-    // module eval neither sees nor leaks the caller's u64 declarations.
-    let _u64_prev = u64_vars_take();
 
     let mut last = Value::Int(0_i64);
     for item in &m.items {
@@ -557,11 +555,7 @@ pub fn eval_module_value_with_env_mode(
                     | None => rhs,
                 };
                 // LOCAL mechanism at module scope.
-                let stored = zeroed_array::bind_let(ann, name, stored)?;
-                // issue #99: track (or clear, on a non-u64 shadow) the binding's
-                // declared u64-ness so a later `b > c` / `b >> n` on this name
-                // picks the UNSIGNED interpreter path (matching the artifact).
-                u64_vars_set(name, matches!(ann, Some(TypeAnn::Named(n)) if n == "u64"));
+                let stored = zeroed_array::bind_let(&unsigned::let_type(ann, value), name, stored)?;
                 if let Value::Int(n) = stored {
                     env.insert(name.clone(), n);
                     venv.insert(name.clone(), Value::Int(n));
@@ -907,7 +901,7 @@ fn exec_threaded_stmt(
         } => {
             let v = loops::bound_value(value, env, tensor_env, mode.clone())?;
             // LOCAL mechanism (`lower.rs::mask_narrow_let`'s shift pair).
-            let v = zeroed_array::bind_let(ann, name, v)?;
+            let v = zeroed_array::bind_let(&unsigned::let_type(ann, value), name, v)?;
             // Record the pre-block value once in the CALLER-OWNED frame, so a
             // shadowing block-`let` is restored when that frame's owner (the
             // enclosing `exec_block_scoped` / fn body) exits.
@@ -1649,7 +1643,7 @@ pub(crate) fn eval_value_expr_mode(
             // issue #99: a `u64` operand selects UNSIGNED scalar semantics so the
             // interpreter matches the compiled artifact (`ult`/`divui`/…).
             if let (Value::Int(a), Value::Int(b)) = (&lv, &rv) {
-                if interp_expr_is_u64(left) || interp_expr_is_u64(right) {
+                if unsigned::is_u64(left) || unsigned::is_u64(right) {
                     return apply_int_op_u64(*op, *a, *b).map(Value::Int);
                 }
             }
@@ -1660,7 +1654,7 @@ pub(crate) fn eval_value_expr_mode(
             name, ann, value, ..
         } => {
             let v = eval_value_expr_mode(value, env, tensor_env, mode.clone())?;
-            zeroed_array::bind_let(ann, name, v)
+            zeroed_array::bind_let(&unsigned::let_type(ann, value), name, v)
         }
         Node::Assign { name, value, .. } => {
             let v = eval_value_expr_mode(value, env, tensor_env, mode.clone())?;
@@ -1875,11 +1869,11 @@ pub(crate) fn eval_value_expr_mode(
                     // would give the wrong sign for a u64 ≥ 2^63 (`1u64<<63` →
                     // −9.22e18 in the interpreter vs +9.22e18 in the artifact) — an
                     // interp-vs-artifact divergence. Non-u64 ints stay signed.
-                    Some(32) if interp_expr_is_u64(expr) => {
+                    Some(32) if unsigned::is_u64(expr) => {
                         Ok(Value::Float((n as u64) as f32 as f64))
                     }
                     Some(32) => Ok(Value::Float(n as f32 as f64)),
-                    Some(_) if interp_expr_is_u64(expr) => Ok(Value::Float((n as u64) as f64)),
+                    Some(_) if unsigned::is_u64(expr) => Ok(Value::Float((n as u64) as f64)),
                     Some(_) => Ok(Value::Float(n as f64)),
                     // int → int: existing narrowing (or i64 identity).
                     None => Ok(Value::Int(declared_width::apply_scalar_cast(n, ty))),
@@ -1936,7 +1930,7 @@ pub(crate) fn eval_value_expr_mode(
                     // zero-fill) to match the compiled `arith.shrui`; a signed i64
                     // `>>` stays ARITHMETIC. `<< & | ^` are sign-agnostic.
                     let u64_shr = matches!(op, crate::ast::BitOp::Shr)
-                        && (interp_expr_is_u64(left) || interp_expr_is_u64(right));
+                        && (unsigned::is_u64(left) || unsigned::is_u64(right));
                     let b = narrow_arith::narrow_shift_count(*op, left, b, env);
                     let result = match op {
                         crate::ast::BitOp::Or => a | b,
@@ -2238,7 +2232,8 @@ pub(crate) fn eval_value_expr_mode(
                     } => {
                         let val =
                             eval_value_expr_mode(value, &region_env, tensor_env, mode.clone())?;
-                        let val = zeroed_array::bind_let(ann, name, val)?;
+                        let val =
+                            zeroed_array::bind_let(&unsigned::let_type(ann, value), name, val)?;
                         region_env.insert(name.clone(), val.clone());
                         result = val;
                     }
@@ -2283,6 +2278,7 @@ fn eval_method_call(receiver: Value, method: &str, args: &[Value]) -> Result<Val
     }
     match method {
         "push" => zeroed_array::push(receiver, args),
+        "length" if args.is_empty() => eval_field_access(receiver, method),
         "len" => match &receiver {
             Value::Tuple(items) => Ok(Value::Int(items.len() as i64)),
             Value::Array(run) => Ok(Value::Int(run.len() as i64)),
@@ -3642,60 +3638,6 @@ fn const_table_lookup(name: &str, span: Span) -> Result<Option<Value>, EvalError
         return Err(err);
     }
     Ok(None)
-}
-
-// issue #99: names of top-level bindings declared `u64`. The const-fold
-// interpreter carries scalars as untyped `Value::Int(i64)`, so signedness is
-// not on the value — it is recovered here from the DECLARED binding type (the
-// same source the type checker uses). Consulted by the `Binary`/`Bitwise` arms
-// to pick UNSIGNED semantics (`>`/`>=`/`<`/`<=`/`/`/`%`/`>>`) for u64 operands,
-// so the tree-walking evaluator agrees bit-for-bit with the compiled artifact.
-// Populated by the top-level eval loop's `Let` arm; snapshotted/restored per
-// module eval so nested evals do not leak. Empty for any u64-free program, so
-// its results are unchanged.
-thread_local! {
-    static U64_VARS: RefCell<std::collections::HashSet<String>> =
-        RefCell::new(std::collections::HashSet::new());
-}
-
-/// Record (or, for a shadowing non-u64 rebind, clear) a top-level binding's
-/// u64-ness by declared annotation.
-fn u64_vars_set(name: &str, is_u64: bool) {
-    U64_VARS.with(|s| {
-        if is_u64 {
-            s.borrow_mut().insert(name.to_string());
-        } else {
-            s.borrow_mut().remove(name);
-        }
-    });
-}
-
-/// Snapshot + clear the u64-var set (paired with `u64_vars_restore`) so a
-/// nested module eval starts clean and cannot leak into the caller.
-fn u64_vars_take() -> std::collections::HashSet<String> {
-    U64_VARS.with(|s| std::mem::take(&mut *s.borrow_mut()))
-}
-
-// Paired with `u64_vars_take`. Mirrors `fn_table_restore`: the install site
-// discards its snapshot (each module eval starts from a `take`-cleared slate,
-// which is the actual correctness property), so this restore half is kept for
-// the scoped-nested-eval slice without being wired yet.
-#[allow(dead_code)]
-fn u64_vars_restore(prev: std::collections::HashSet<String>) {
-    U64_VARS.with(|s| *s.borrow_mut() = prev);
-}
-
-/// Whether an expression is a declared-`u64` value in the interpreter: a
-/// `u64`-tracked ident, a `… as u64` cast, or either wrapped in parentheses.
-/// Mirror of `type_checker::expr_is_u64` — declaration/cast-driven only, so the
-/// unsigned-op selection it feeds never over-fires onto a genuine i64.
-fn interp_expr_is_u64(node: &Node) -> bool {
-    match node {
-        Node::Lit(Literal::Ident(name), _) => U64_VARS.with(|s| s.borrow().contains(name)),
-        Node::As { ty, .. } => matches!(ty, TypeAnn::Named(n) if n == "u64"),
-        Node::Paren(inner, _) => interp_expr_is_u64(inner),
-        _ => false,
-    }
 }
 
 pub(crate) use assert_check::{enter as assert_check_guard, take_failure as take_assert_failure};
