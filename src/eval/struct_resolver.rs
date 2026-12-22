@@ -29,15 +29,14 @@
 //! `src/eval/mod.rs` — non-feature builds construct
 //! the empty map for free and never enter this module.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
-use crate::ast::{Module, Node, Span, TypeAnn};
+use crate::ast::{Module, Node, Span};
 
 mod inference;
-use inference::{
-    declared_array_element_named, infer_struct, insert_unique_array_return, unwrap_to_named,
-    update_binding,
-};
+use super::callees::Callees;
+pub(super) use inference::pattern_names;
+use inference::{infer_struct, unwrap_to_named, update_binding};
 
 /// Maps `(struct_name, field_name)` → the **struct-type name of that
 /// field**, for every struct field whose declared type names a known
@@ -51,14 +50,6 @@ use inference::{
 /// deterministic for byte-identity (the map is lookup-only at
 /// resolution time, but we keep the deterministic container regardless).
 type FieldTypes = BTreeMap<(String, String), String>;
-
-/// Direct struct returns and full array returns have distinct meanings. Keep
-/// the array schema separate so a physical i64/tensor carrier is never used
-/// to infer a record element.
-struct ResolverReturns<'a> {
-    direct: &'a HashMap<String, String>,
-    array_elements: &'a HashMap<String, TypeAnn>,
-}
 
 /// The side-table produced by [`build_field_access_types`]. Maps each
 /// `FieldAccess` node's span to the **struct-type name of its receiver**
@@ -74,14 +65,11 @@ pub type FieldAccessTypes = HashMap<Span, String>;
 /// - (1) **Chained access** `a.b.c`: `a`'s struct gives `b`'s type; that
 ///   type gives `c`'s offset. Implemented as recursive descent — every
 ///   level of nesting records its own entry in the table.
-/// - (2) **Function return** `foo().x`: a first sub-pass collects
-///   `fn name → return-type-struct-name` from `FnDef.ret_type`
-///   annotations that name a known `StructDef`. Resolution looks up
-///   the callee and uses that.
-/// - (3) **Returned fixed-array element** `foo()[i].x`: a separate first-pass
-///   map records only an exact declared `TypeAnn::Array` whose element is a
-///   known struct. Scalar, unknown, and ambiguous return schemas stay absent,
-///   so the physical i64/tensor carrier cannot authorize a field read.
+/// - (2) **Function return** `foo().x`: the declared return type of the callee
+///   in the module's one table ([`Callees`]).
+/// - (3) **Returned fixed-array element** `foo()[i].x`: only an exact declared
+///   `TypeAnn::Array` whose element is a known struct, so the physical
+///   i64/tensor carrier cannot authorize a field read.
 /// - (4) **Struct parameter** `fn read(c: Cfg) { c.max }`: when we
 ///   descend into a fn body, the per-fn binding map seeds with the
 ///   parameter list (any `Param` whose `ty` is `Named(T)` for a known
@@ -101,16 +89,12 @@ pub type FieldAccessTypes = HashMap<Span, String>;
 pub fn build_field_access_types(module: &Module) -> FieldAccessTypes {
     let mut types = FieldAccessTypes::new();
 
-    // First pass — collect known struct names + fn-return mappings +
-    // per-field struct types (for nested-access chaining).
+    // First pass — collect known struct names and per-field struct types
+    // (for nested-access chaining).
     let mut struct_defs: Vec<String> = Vec::new();
     let mut field_types: FieldTypes = FieldTypes::new();
-    let mut fn_returns: HashMap<String, String> = HashMap::new();
-    let mut fn_array_returns: HashMap<String, TypeAnn> = HashMap::new();
-    let mut ambiguous_array_returns: HashSet<String> = HashSet::new();
-    let mut local_fn_names: HashSet<String> = HashSet::new();
-    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
-    let mut imported_return_schemas: HashMap<String, Option<TypeAnn>> = HashMap::new();
+    let aliases = super::type_aliases::LocalTypeAliases::new(&module.items);
+    let returns = Callees::of_module(module, &aliases);
     for item in &module.items {
         match item {
             Node::StructDef { name, fields, .. } => {
@@ -127,35 +111,10 @@ pub fn build_field_access_types(module: &Module) -> FieldAccessTypes {
                     }
                 }
             }
-            Node::FnDef(fd, _) if fd.ret_type.is_some() => {
-                let name = &fd.name;
-                local_fn_names.insert(name.clone());
-                let ret = fd.ret_type.as_ref().unwrap();
-                // Peel `&T` / `&mut T` / `[T]` / `&[T]` to the inner
-                // `Named(T)` so a `-> &Cfg` return type resolves its
-                // struct just like a `-> Cfg` one. Defer the "is this t
-                // a struct?" check to the second pass, since StructDef
-                // may appear textually below the FnDef.
-                if let Some(t) = unwrap_to_named(ret) {
-                    fn_returns.insert(name.clone(), t.to_string());
-                }
-                let resolved_ret = crate::eval::type_aliases::resolve_active(ret);
-                if declared_array_element_named(&resolved_ret).is_some() {
-                    insert_unique_array_return(
-                        &mut fn_array_returns,
-                        &mut ambiguous_array_returns,
-                        name,
-                        resolved_ret,
-                    );
-                }
-            }
-            Node::FnDef(fd, _) => {
-                local_fn_names.insert(fd.name.clone());
-            }
             _ => {}
         }
     }
-    // Cross-module struct names + field types + fn returns. A pure CONSUMER
+    // Cross-module struct names + field types. A pure CONSUMER
     // module (no local `StructDef`, e.g. mind-flow's compile.mind reading a
     // sibling module's `AnalyzedFlow`) declares none of these locally, so
     // without this the span->struct-name resolver below has nothing to anchor
@@ -213,77 +172,9 @@ pub fn build_field_access_types(module: &Module) -> FieldAccessTypes {
                 }
             }
         }
-        // Cross-module fn returns, for `let x = sibling_fn(); x.field`.
-        for (fname, rt) in &g.fn_returns {
-            if let Some(t) = unwrap_to_named(rt) {
-                fn_returns
-                    .entry(fname.clone())
-                    .or_insert_with(|| t.to_string());
-            }
-            if !local_fn_names.contains(fname) {
-                // Global return metadata was resolved in the defining module
-                // by `build_global_enums`; applying the consumer aliases here
-                // would reinterpret a defining `Item` as the consumer's
-                // same-named scalar alias.
-                if declared_array_element_named(rt).is_some() {
-                    insert_unique_array_return(
-                        &mut fn_array_returns,
-                        &mut ambiguous_array_returns,
-                        fname,
-                        rt.clone(),
-                    );
-                }
-            }
-        }
     });
 
-    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
-    for (fname, _params, ret) in crate::type_checker::cm_all_imported_fn_signatures(module) {
-        if local_fn_names.contains(&fname) {
-            continue;
-        }
-        // `cm_all_imported_fn_signatures` publishes owner-resolved types from
-        // the module table. Keep them in that owner scope; resolving again
-        // under the consumer aliases can turn `[Item; N]` into `[i64; N]`.
-        // Record every return shape, including scalar/no-return shapes, so a
-        // duplicate imported bare name cannot silently select its array
-        // declaration when another owner publishes a conflicting scalar.
-        if let Some(previous) = imported_return_schemas.get(&fname) {
-            if previous != &ret {
-                fn_array_returns.remove(&fname);
-                ambiguous_array_returns.insert(fname.clone());
-            }
-        } else {
-            imported_return_schemas.insert(fname.clone(), ret.clone());
-        }
-        if !ambiguous_array_returns.contains(&fname) {
-            if let Some(rt) = ret {
-                if declared_array_element_named(&rt).is_some() {
-                    insert_unique_array_return(
-                        &mut fn_array_returns,
-                        &mut ambiguous_array_returns,
-                        &fname,
-                        rt,
-                    );
-                }
-            }
-        }
-    }
-
-    // Filter fn_returns to only those whose return-type is a real struct.
-    fn_returns.retain(|_, t| struct_defs.iter().any(|s| s == t));
-    for name in ambiguous_array_returns {
-        fn_array_returns.remove(&name);
-    }
-    fn_array_returns.retain(|_, t| {
-        declared_array_element_named(t)
-            .is_some_and(|name| struct_defs.iter().any(|known| known == name))
-    });
-    let returns = ResolverReturns {
-        direct: &fn_returns,
-        array_elements: &fn_array_returns,
-    };
-    // Likewise keep only field types that name a real struct — scalar
+    // Keep only field types that name a real struct — scalar
     // fields and slices-of-scalar drop out, so `infer_struct`'s
     // FieldAccess arm only ever returns a known struct name.
     field_types.retain(|_, t| struct_defs.iter().any(|s| s == t));
@@ -381,7 +272,7 @@ pub fn build_field_access_types(module: &Module) -> FieldAccessTypes {
 fn walk_stmt(
     stmt: &Node,
     fn_vars: &mut HashMap<String, String>,
-    returns: &ResolverReturns,
+    returns: &Callees,
     struct_defs: &[String],
     field_types: &FieldTypes,
     types: &mut FieldAccessTypes,
@@ -425,7 +316,7 @@ fn walk_stmt(
 fn walk_expr(
     expr: &Node,
     vars: &HashMap<String, String>,
-    returns: &ResolverReturns,
+    returns: &Callees,
     struct_defs: &[String],
     field_types: &FieldTypes,
     types: &mut FieldAccessTypes,
@@ -439,38 +330,6 @@ fn walk_expr(
                 if struct_defs.iter().any(|s| s == &t) {
                     types.insert(*span, t);
                 }
-            }
-        }
-        Node::Binary { left, right, .. } => {
-            walk_expr(left, vars, returns, struct_defs, field_types, types);
-            walk_expr(right, vars, returns, struct_defs, field_types, types);
-        }
-        Node::Logical { left, right, .. } => {
-            walk_expr(left, vars, returns, struct_defs, field_types, types);
-            walk_expr(right, vars, returns, struct_defs, field_types, types);
-        }
-        Node::Neg { operand, .. } | Node::Not { operand, .. } | Node::BitNot { operand, .. } => {
-            walk_expr(operand, vars, returns, struct_defs, field_types, types)
-        }
-        Node::Paren(inner, _) => walk_expr(inner, vars, returns, struct_defs, field_types, types),
-        Node::Ref { inner, .. } => walk_expr(inner, vars, returns, struct_defs, field_types, types),
-        // A cast `<expr> as <ty>` is transparent to field-access resolution:
-        // walk the operand so any FieldAccess nested under the cast (e.g. the
-        // `jv_n_int(f.h) as u64` tail of std/json's `get_u64`) records its
-        // span. Without this arm the catch-all skipped the whole subtree, the
-        // lowering's Step-2 side-table lookup missed, and the read fell to the
-        // `ConstI64(0)` placeholder — a NULL receiver address whose field load
-        // SEGFAULTs at runtime (`__mind_load_i64(0 + off)`). The cast target
-        // type is scalar-only surface and never a struct value, so only the
-        // operand is walked; `infer_struct` correctly keeps returning `None`
-        // for the cast expression itself.
-        Node::As { expr, .. } => walk_expr(expr, vars, returns, struct_defs, field_types, types),
-        Node::Assert { cond, .. } => {
-            walk_expr(cond, vars, returns, struct_defs, field_types, types)
-        }
-        Node::Call { args, .. } => {
-            for a in args {
-                walk_expr(a, vars, returns, struct_defs, field_types, types);
             }
         }
         Node::MethodCall {
@@ -521,32 +380,6 @@ fn walk_expr(
                     walk_stmt(stmt, &mut local, returns, struct_defs, field_types, types);
                 }
             }
-        }
-        Node::StructLit { fields, .. } => {
-            for f in fields {
-                walk_expr(&f.value, vars, returns, struct_defs, field_types, types);
-            }
-        }
-        Node::ArrayLit { elements, .. } => {
-            for element in elements {
-                walk_expr(element, vars, returns, struct_defs, field_types, types);
-            }
-        }
-        Node::IndexAccess {
-            receiver, index, ..
-        } => {
-            walk_expr(receiver, vars, returns, struct_defs, field_types, types);
-            walk_expr(index, vars, returns, struct_defs, field_types, types);
-        }
-        Node::IndexAssign {
-            receiver,
-            index,
-            value,
-            ..
-        } => {
-            walk_expr(receiver, vars, returns, struct_defs, field_types, types);
-            walk_expr(index, vars, returns, struct_defs, field_types, types);
-            walk_expr(value, vars, returns, struct_defs, field_types, types);
         }
         // RFC 0005 P0g — `receiver.field = value`. Two records are needed
         // for a nested write (`o.inner.v = x`):
@@ -623,8 +456,36 @@ fn walk_expr(
                 walk_stmt(stmt, &mut local, returns, struct_defs, field_types, types);
             }
         }
-        // Other nodes either don't contain expressions or are
-        // declaration-shaped (StructDef, EnumDef, …) — nothing to walk.
-        _ => {}
+        // Each arm is a scope: its pattern names shadow the outer ones, and
+        // the type of a payload is not tracked here.
+        Node::Match {
+            scrutinee, arms, ..
+        } => {
+            walk_expr(scrutinee, vars, returns, struct_defs, field_types, types);
+            for arm in arms {
+                let mut local = vars.clone();
+                for name in pattern_names(&arm.pattern) {
+                    update_binding(
+                        name,
+                        None,
+                        None,
+                        struct_defs,
+                        returns,
+                        field_types,
+                        &mut local,
+                    );
+                }
+                for node in arm.guard.iter().chain([&arm.body]) {
+                    walk_stmt(node, &mut local, returns, struct_defs, field_types, types);
+                }
+            }
+        }
+        // Every other node is no scope: its children are walked in place, so an
+        // operand of a new node kind cannot be skipped.
+        other => {
+            for child in super::closures::node_children_ref(other) {
+                walk_expr(child, vars, returns, struct_defs, field_types, types);
+            }
+        }
     }
 }

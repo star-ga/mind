@@ -520,6 +520,26 @@ pub(super) fn param_owner(ty: &TypeAnn) -> Option<&str> {
     }
 }
 
+/// The declared type of `base.field`, the field access at `span`: the owner is the
+/// `receiver_types` entry of the struct resolver, else the struct type of `base`.
+#[cfg(feature = "std-surface")]
+pub(super) fn declared_field_type<'i>(
+    base: &ast::Node,
+    field: &str,
+    span: &ast::Span,
+    ir: &'i IRModule,
+    struct_env: &HashMap<String, String>,
+    receiver_types: &HashMap<ast::Span, String>,
+) -> Option<&'i TypeAnn> {
+    let owner = receiver_types
+        .get(span)
+        .cloned()
+        .or_else(|| receiver_struct_type(base, ir, struct_env))?;
+    let owner = struct_key_for(ir, &owner);
+    let idx = ir.struct_defs.get(owner)?.iter().position(|f| f == field)?;
+    ir.struct_field_types.get(owner)?.get(idx)
+}
+
 /// Resolve the STRUCT-TYPE NAME a receiver evaluates to: an Ident via
 /// `struct_env` (struct-typed param/let), or a nested `s.field` whose declared
 /// field type is itself a struct. None when not a known struct.
@@ -592,23 +612,9 @@ pub(super) fn receiver_is_string(
             receiver: base,
             field,
             span,
-        } => {
-            let sname = receiver_types
-                .get(span)
-                .cloned()
-                .or_else(|| receiver_struct_type(base, ir, struct_env));
-            sname
-                .and_then(|sn| {
-                    let idx = ir.struct_defs.get(&sn)?.iter().position(|f| f == field)?;
-                    ir.struct_field_types.get(&sn)?.get(idx).cloned()
-                })
-                .is_some_and(|ty| string_type_name(&ty).is_some())
-        }
-        ast::Node::Call { callee, .. } => ir
-            .fn_signatures
-            .get(callee)
-            .and_then(|(_, ret)| ret.clone())
-            .or_else(|| crate::ir::with_global_enums(|g| g.fn_returns.get(callee).cloned()))
+        } => declared_field_type(base, field, span, ir, struct_env, receiver_types)
+            .is_some_and(|ty| string_type_name(ty).is_some()),
+        ast::Node::Call { callee, span, .. } => crate::eval::callees::returns(callee, *span)
             .is_some_and(|ty| string_type_name(&ty).is_some()),
         _ => false,
     }

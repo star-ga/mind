@@ -12,11 +12,11 @@
 
 //! Declaration-driven record inference used by the field-access AST walk.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use crate::ast::{Literal, Node, TypeAnn};
+use crate::ast::{Literal, Node, Pattern, TypeAnn};
 
-use super::{FieldTypes, ResolverReturns};
+use super::{Callees, FieldTypes};
 
 /// Peel borrow / slice wrappers off a type annotation and return the
 /// inner `Named` type name, if any. `&Cfg` / `&mut Cfg` / `[Cfg]` /
@@ -47,35 +47,17 @@ fn array_element_struct(ty: &TypeAnn, struct_defs: &[String]) -> Option<String> 
         .then(|| name.to_string())
 }
 
-/// Return the element name only for an exact declared fixed-array return.
-pub(super) fn declared_array_element_named(ty: &TypeAnn) -> Option<&str> {
-    let TypeAnn::Array { element, .. } = ty else {
-        return None;
-    };
-    match element.as_ref() {
-        TypeAnn::Named(name) => Some(name.as_str()),
-        _ => None,
-    }
-}
-
-pub(super) fn insert_unique_array_return(
-    returns: &mut HashMap<String, TypeAnn>,
-    ambiguous: &mut HashSet<String>,
-    name: &str,
-    schema: TypeAnn,
-) {
-    if ambiguous.contains(name) {
-        return;
-    }
-    match returns.get(name) {
-        Some(previous) if previous != &schema => {
-            returns.remove(name);
-            ambiguous.insert(name.to_string());
+/// Every name that `pattern` binds.
+pub(in crate::eval) fn pattern_names(pattern: &Pattern) -> Vec<&str> {
+    match pattern {
+        Pattern::Ident(name) => vec![name],
+        Pattern::EnumVariant { args, .. } | Pattern::Tuple(args) => {
+            args.iter().flat_map(pattern_names).collect()
         }
-        Some(_) => {}
-        None => {
-            returns.insert(name.to_string(), schema);
+        Pattern::EnumStruct { fields, .. } => {
+            fields.iter().flat_map(|(_, p)| pattern_names(p)).collect()
         }
+        Pattern::Literal(_) | Pattern::Wildcard => Vec::new(),
     }
 }
 
@@ -95,7 +77,7 @@ pub(super) fn update_binding(
     ann: Option<&TypeAnn>,
     value: Option<&Node>,
     struct_defs: &[String],
-    returns: &ResolverReturns,
+    returns: &Callees,
     field_types: &FieldTypes,
     out: &mut HashMap<String, String>,
 ) {
@@ -138,7 +120,7 @@ pub(super) fn update_binding(
 fn infer_array_element_struct(
     expr: &Node,
     vars: &HashMap<String, String>,
-    returns: &ResolverReturns,
+    returns: &Callees,
     field_types: &FieldTypes,
 ) -> Option<String> {
     match expr {
@@ -160,10 +142,13 @@ fn infer_array_element_struct(
                 })
                 .then_some(first)
         }
-        Node::Call { callee, .. } => returns
-            .array_elements
-            .get(callee)
-            .and_then(|schema| declared_array_element_named(schema).map(str::to_owned)),
+        Node::Call { callee, span, .. } => match returns.returns(callee, *span)? {
+            TypeAnn::Array { element, .. } => match *element {
+                TypeAnn::Named(name) => Some(name),
+                _ => None,
+            },
+            _ => None,
+        },
         Node::Paren(inner, _) | Node::Ref { inner, .. } => {
             infer_array_element_struct(inner, vars, returns, field_types)
         }
@@ -176,7 +161,7 @@ fn infer_array_element_struct(
 pub(super) fn infer_struct(
     expr: &Node,
     vars: &HashMap<String, String>,
-    returns: &ResolverReturns,
+    returns: &Callees,
     field_types: &FieldTypes,
 ) -> Option<String> {
     match expr {
@@ -185,7 +170,9 @@ pub(super) fn infer_struct(
         Node::Lit(Literal::Ident(v), _) => vars.get(v).cloned().or_else(|| {
             crate::ir::module_const_type(v).and_then(|ty| unwrap_to_named(&ty).map(str::to_string))
         }),
-        Node::Call { callee, .. } => returns.direct.get(callee).cloned(),
+        Node::Call { callee, span, .. } => {
+            unwrap_to_named(&returns.returns(callee, *span)?).map(str::to_owned)
+        }
         Node::Paren(inner, _) => infer_struct(inner, vars, returns, field_types),
         Node::Ref { inner, .. } => infer_struct(inner, vars, returns, field_types),
         Node::IndexAccess { receiver, .. } => {
@@ -215,7 +202,7 @@ pub(super) fn infer_struct(
         // (`let s2 = buf_grow(s, b)`) already resolves through the `Node::Call`
         // arm above. We resolve the receiver's struct `T`, form the same
         // `{T.to_lowercase()}_{method}` name the lowering arm emits, and look
-        // up its return type in the direct-return map. A zero-arg accessor that names a
+        // up its declared return type. A zero-arg accessor that names a
         // field of `T` (`s.len()`) is a scalar field read, not a struct value,
         // so it correctly returns `None` (the UFCS target `{t}_len` will not be
         // a registered struct-returning free function).
@@ -224,7 +211,7 @@ pub(super) fn infer_struct(
         } => {
             let recv_struct = infer_struct(receiver, vars, returns, field_types)?;
             let fn_name = format!("{}_{}", recv_struct.to_lowercase(), method);
-            returns.direct.get(&fn_name).cloned()
+            unwrap_to_named(returns.returns_of(&fn_name)?).map(str::to_owned)
         }
         _ => None,
     }
@@ -234,21 +221,13 @@ pub(super) fn infer_struct(
 mod tests {
     use super::*;
 
-    fn array_schema(length: u32) -> TypeAnn {
-        TypeAnn::Array {
-            element: Box::new(TypeAnn::Named("Item".to_string())),
-            length,
-        }
-    }
-
     #[test]
-    fn array_return_schema_rejects_same_element_with_different_length() {
-        let mut returns = HashMap::new();
-        let mut ambiguous = HashSet::new();
-        insert_unique_array_return(&mut returns, &mut ambiguous, "make_items", array_schema(1));
-        insert_unique_array_return(&mut returns, &mut ambiguous, "make_items", array_schema(2));
-        assert!(returns.is_empty());
-        assert!(ambiguous.contains("make_items"));
-        assert!(declared_array_element_named(&TypeAnn::ScalarI64).is_none());
+    fn a_pattern_names_every_binding_once() {
+        let names = Pattern::Tuple(vec![Pattern::Ident("a".into()), Pattern::Wildcard]);
+        let whole = Pattern::EnumVariant {
+            path: "E::V".into(),
+            args: vec![names, Pattern::Ident("b".into())],
+        };
+        assert_eq!(pattern_names(&whole), ["a", "b"]);
     }
 }

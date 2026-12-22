@@ -95,6 +95,9 @@ mod fixed_array;
 #[path = "field_access.rs"]
 mod field_access;
 #[cfg(feature = "std-surface")]
+#[path = "sum_types.rs"]
+mod sum_types;
+#[cfg(feature = "std-surface")]
 use field_access::receiver_struct_type;
 #[cfg(feature = "std-surface")]
 #[path = "fixed_array_struct.rs"]
@@ -1311,7 +1314,6 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
                     && g.struct_field_names.is_empty()
                     && g.structs.is_empty()
                     && g.qualified_structs.is_empty()
-                    && g.fn_returns.is_empty()
             })
         {
             let mut ir = IRModule::new();
@@ -1555,6 +1557,11 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     // BOTH disjuncts are false for a struct-less module and the walk is skipped
     // exactly as before, so emitted mic@1/mic@3 bytes + cross-substrate identity
     // are byte-for-byte unchanged.
+    // The callees of this module: registered before any body lowers, so a call above its
+    // callee's definition resolves too. Metadata only.
+    #[cfg(feature = "std-surface")]
+    super::callees::install(module, &local_type_aliases, &mut ir);
+
     #[cfg(feature = "std-surface")]
     let receiver_types_owned: HashMap<crate::ast::Span, String> = if module
         .items
@@ -1601,22 +1608,6 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
             }
         }
     }
-
-    // Finding 2 — pre-register every non-generic fn's ABI signature (param types +
-    // declared return) so a narrow (8/16-bit) RETURN type is resolvable from a
-    // CALL operand during body lowering REGARDLESS of definition order (a caller
-    // defined before its callee). The per-FnDef insert (RFC 0012 §5.1) still runs
-    // during the loop below; this pre-pass only widens visibility. Metadata only —
-    // an all-i64 module records all-`ScalarI64` and lowers byte-identically.
-    #[cfg(feature = "std-surface")]
-    super::type_aliases::collect_local_fn_signatures(&module.items, &local_type_aliases, &mut ir);
-
-    // RFC 0012 §5.1: the imported and the bundled std signatures (`type_aliases.rs`).
-    #[cfg(feature = "std-surface")]
-    super::type_aliases::register_external_fn_signatures(module, &mut ir);
-    // Row 209: the declared Result / Option returns, for the desugar in a sub-module body.
-    #[cfg(feature = "std-surface")]
-    super::sum_methods::record_sum_returns(&ir);
 
     for item in &module.items {
         // A materialisation refusal is terminal for this invocation.  Do not
@@ -2886,12 +2877,9 @@ fn infer_narrow_arith_ty(
         // element) ⇒ `Narrow`; a non-narrow/unknown one keeps the historical
         // non-forcing `Neutral` (bounds this change's blast radius to the var /
         // cast leaves that caused the divergence).
-        ast::Node::Call { callee, .. } => classify(
-            ir.fn_signatures
-                .get(callee)
-                .and_then(|(_, ret)| ret.clone()),
-            NarrowLat::Neutral,
-        ),
+        ast::Node::Call { callee, span, .. } => {
+            classify(super::callees::returns(callee, *span), NarrowLat::Neutral)
+        }
         ast::Node::FieldAccess { .. } => classify(
             field_access_scalar_ty(node, ir, struct_env, receiver_types),
             NarrowLat::Neutral,
@@ -3485,32 +3473,11 @@ fn receiver_collection_sentinel(
             receiver: base,
             field,
             span,
-        } => {
-            // The base struct type: the `receiver_types` side-table when the
-            // struct_resolver populated it, else struct_env recursion (covers a
-            // method-receiver field access the resolver skips, and struct params).
-            let sname = receiver_types
-                .get(span)
-                .cloned()
-                .or_else(|| receiver_struct_type(base, ir, struct_env))?;
-            let sname = struct_key_for(ir, &sname);
-            let fields = ir.struct_defs.get(sname)?;
-            let idx = fields.iter().position(|f| f == field)?;
-            let field_ty = ir.struct_field_types.get(sname)?.get(idx)?;
-            collection_sentinel_for_ty(field_ty)
-        }
-        ast::Node::Call { callee, .. } => ir
-            .fn_signatures
-            .get(callee)
-            .and_then(|(_, ret)| ret.as_ref())
-            .and_then(collection_sentinel_for_ty)
-            .or_else(|| {
-                crate::ir::with_global_enums(|g| {
-                    g.fn_returns
-                        .get(callee)
-                        .and_then(collection_sentinel_for_ty)
-                })
-            }),
+        } => field_access::declared_field_type(base, field, span, ir, struct_env, receiver_types)
+            .and_then(collection_sentinel_for_ty),
+        ast::Node::Call { callee, span, .. } => super::callees::returns(callee, *span)
+            .as_ref()
+            .and_then(collection_sentinel_for_ty),
         // `coll[i]` — the sentinel of the ELEMENT type of `coll`. Resolves a
         // struct array FIELD indexed to a nested collection element
         // (`next.scopes[i]` where `scopes: array<map<K,V>>` → the map sentinel),
@@ -3522,14 +3489,14 @@ fn receiver_collection_sentinel(
                 span,
             } = base.as_ref()
             {
-                let sname = receiver_types
-                    .get(span)
-                    .cloned()
-                    .or_else(|| receiver_struct_type(obj, ir, struct_env))?;
-                let sname = struct_key_for(ir, &sname);
-                let fields = ir.struct_defs.get(sname)?;
-                let idx = fields.iter().position(|f| f == field)?;
-                let field_ty = ir.struct_field_types.get(sname)?.get(idx)?;
+                let field_ty = field_access::declared_field_type(
+                    obj,
+                    field,
+                    span,
+                    ir,
+                    struct_env,
+                    receiver_types,
+                )?;
                 let elem = match field_ty {
                     TypeAnn::Generic { name, args } if name == "array" => args.first(),
                     _ => None,
@@ -3707,18 +3674,15 @@ fn let_rhs_collection_track(
                     receiver: obj,
                     field,
                     span,
-                } => receiver_types
-                    .get(span)
-                    .cloned()
-                    .or_else(|| receiver_struct_type(obj, ir, struct_env))
-                    .and_then(|sname| {
-                        let idx = ir
-                            .struct_defs
-                            .get(&sname)?
-                            .iter()
-                            .position(|f| f == field)?;
-                        ir.struct_field_types.get(&sname)?.get(idx).cloned()
-                    }),
+                } => field_access::declared_field_type(
+                    obj,
+                    field,
+                    span,
+                    ir,
+                    struct_env,
+                    receiver_types,
+                )
+                .cloned(),
                 ast::Node::Lit(Literal::Ident(v), _) => crate::ir::module_const_type(v),
                 _ => None,
             };
@@ -3739,27 +3703,13 @@ fn let_rhs_collection_track(
         return None;
     }
     let ty: TypeAnn = match value {
-        ast::Node::Call { callee, .. } => ir
-            .fn_signatures
-            .get(callee)
-            .and_then(|(_, ret)| ret.clone())
-            .or_else(|| crate::ir::with_global_enums(|g| g.fn_returns.get(callee).cloned()))?,
+        ast::Node::Call { callee, span, .. } => super::callees::returns(callee, *span)?,
         ast::Node::FieldAccess {
             receiver: base,
             field,
             span,
-        } => {
-            let sname = receiver_types
-                .get(span)
-                .cloned()
-                .or_else(|| receiver_struct_type(base, ir, struct_env))?;
-            let idx = ir
-                .struct_defs
-                .get(&sname)?
-                .iter()
-                .position(|f| f == field)?;
-            ir.struct_field_types.get(&sname)?.get(idx)?.clone()
-        }
+        } => field_access::declared_field_type(base, field, span, ir, struct_env, receiver_types)?
+            .clone(),
         _ => return None,
     };
     let sentinel = element_type_sentinel(&ty)?;
@@ -3787,7 +3737,7 @@ fn resolve_let_struct_binding(
     ir: &IRModule,
     struct_env: &HashMap<String, String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
-) -> (Option<(String, Option<String>)>, Option<String>) {
+) -> LetTypes {
     let elem_key = format!("__elem__{name}");
     let declared = if is_array_surface_type(ann) || is_growable_bytes_init(ann, value) {
         Some((
@@ -3828,20 +3778,34 @@ fn resolve_let_struct_binding(
             .map(|owner| (owner, struct_env.get(&elem_key).cloned())),
         _ => None,
     };
-    (
-        declared
+    LetTypes {
+        owner: declared
             .or(literal)
             .or(alias)
             .or_else(|| let_rhs_collection_track(ann, value, ir, struct_env, receiver_types)),
-        let_binding_enum(ann, value, &ir.enum_variant_tags),
-    )
+        enum_owner: let_binding_enum(ann, value, &ir.enum_variant_tags),
+        sum: match ann {
+            Some(ty) => sum_types::of_type(ty),
+            None => sum_types::of_value(value, ir, struct_env, receiver_types),
+        },
+    }
+}
+
+/// What a `let` proves about the type of its name.
+#[cfg(feature = "std-surface")]
+#[derive(Default)]
+struct LetTypes {
+    /// The struct or collection sentinel, with the element track of a collection.
+    owner: Option<(String, Option<String>)>,
+    enum_owner: Option<String>,
+    /// The `Result` / `Option` code of `sum_types.rs`.
+    sum: Option<String>,
 }
 
 #[cfg(feature = "std-surface")]
 fn install_let_struct_binding(
     name: &str,
-    binding: Option<(String, Option<String>)>,
-    enum_owner: Option<String>,
+    types: LetTypes,
     struct_env: &mut HashMap<String, String>,
 ) {
     let elem_key = format!("__elem__{name}");
@@ -3849,13 +3813,14 @@ fn install_let_struct_binding(
     struct_env.remove(name);
     struct_env.remove(&elem_key);
     struct_env.remove(&enum_key);
-    if let Some((owner, elem)) = binding {
+    sum_types::bind(name, types.sum, struct_env);
+    if let Some((owner, elem)) = types.owner {
         struct_env.insert(name.to_string(), owner);
         if let Some(elem) = elem {
             struct_env.insert(elem_key, elem);
         }
     }
-    if let Some(owner) = enum_owner {
+    if let Some(owner) = types.enum_owner {
         struct_env.insert(enum_key, owner);
     }
 }
@@ -3869,9 +3834,8 @@ fn update_let_struct_binding(
     struct_env: &mut HashMap<String, String>,
     receiver_types: &HashMap<crate::ast::Span, String>,
 ) {
-    let (binding, enum_owner) =
-        resolve_let_struct_binding(name, ann, value, ir, struct_env, receiver_types);
-    install_let_struct_binding(name, binding, enum_owner, struct_env);
+    let types = resolve_let_struct_binding(name, ann, value, ir, struct_env, receiver_types);
+    install_let_struct_binding(name, types, struct_env);
 }
 
 #[cfg(feature = "std-surface")]
@@ -3896,13 +3860,13 @@ fn update_lettuple_struct_bindings(
         .map(|(i, name)| {
             elements
                 .and_then(|items| items.get(i))
-                .map_or((None, None), |item| {
+                .map_or_else(LetTypes::default, |item| {
                     resolve_let_struct_binding(name, &None, item, ir, struct_env, receiver_types)
                 })
         })
         .collect();
-    for (name, (binding, enum_owner)) in names.iter().zip(resolved) {
-        install_let_struct_binding(name, binding, enum_owner, struct_env);
+    for (name, types) in names.iter().zip(resolved) {
+        install_let_struct_binding(name, types, struct_env);
     }
 }
 
@@ -5811,6 +5775,12 @@ pub(super) fn lower_expr_inner(
                 // cross-module (merged into struct_defs from the global
                 // registry), so no struct_defs check here.
                 #[cfg(feature = "std-surface")]
+                sum_types::bind(
+                    &param.name,
+                    sum_types::of_type(&param.ty),
+                    &mut fn_struct_env,
+                );
+                #[cfg(feature = "std-surface")]
                 if let Some(n) = field_access::param_owner(&param.ty) {
                     fn_struct_env
                         .entry(param.name.clone())
@@ -7511,18 +7481,12 @@ pub(super) fn lower_expr_inner(
             // synced past both branch IRs above) — NOT from `then_ir`/`else_ir`,
             // whose sequential id spaces overlap the merge block-arg ids and would
             // collide (exactly as the merge-phi placeholders below do).
-            if then_empty
-                && !else_empty
-                && branch_value_is_f64(&else_ir.instrs, else_result, &ir.fn_signatures)
-            {
+            if then_empty && !else_empty && branch_value_is_f64(&else_ir.instrs, else_result) {
                 let z = ir.fresh();
                 then_ir.instrs.push(Instr::ConstF64(z, 0.0));
                 then_result = z;
             }
-            if else_empty
-                && !then_empty
-                && branch_value_is_f64(&then_ir.instrs, then_result, &ir.fn_signatures)
-            {
+            if else_empty && !then_empty && branch_value_is_f64(&then_ir.instrs, then_result) {
                 let z = ir.fresh();
                 else_ir.instrs.push(Instr::ConstF64(z, 0.0));
                 else_result = z;
@@ -7602,12 +7566,8 @@ pub(super) fn lower_expr_inner(
                 // rather than clashing with the i64 default. i64 stays
                 // `ConstI64(0)` → every all-i64 program is byte-identical.
                 let placeholder_f64 = match (then_has, else_has) {
-                    (Some(tid), None) => {
-                        branch_value_is_f64(&then_ir.instrs, tid, &ir.fn_signatures)
-                    }
-                    (None, Some(eid)) => {
-                        branch_value_is_f64(&else_ir.instrs, eid, &ir.fn_signatures)
-                    }
+                    (Some(tid), None) => branch_value_is_f64(&then_ir.instrs, tid),
+                    (None, Some(eid)) => branch_value_is_f64(&else_ir.instrs, eid),
                     _ => false,
                 };
                 // then-edge value (only meaningful if then falls through).
@@ -7802,11 +7762,7 @@ pub(super) fn lower_expr_inner(
             // byte-identically through `lower_expr` as before; the default
             // (non-std-surface) build is cfg'd to the exact prior code.
             #[cfg(feature = "std-surface")]
-            let fixed_param_types = ir
-                .fn_signatures
-                .get(callee)
-                .map(|(params, _)| params.clone())
-                .unwrap_or_default();
+            let fixed_param_types = super::callees::params_of(callee);
             #[cfg(feature = "std-surface")]
             let arg_ids: Vec<ValueId> = args
                 .iter()
@@ -9534,6 +9490,15 @@ pub(super) fn lower_expr_inner(
                 }
             }
             #[cfg(feature = "std-surface")]
+            if let Some(node) = sum_types::method_desugar(
+                (receiver, method, args, *span),
+                ir,
+                struct_env,
+                receiver_types,
+            ) {
+                return lower_expr(&node, ir, env, struct_env, receiver_types, context);
+            }
+            #[cfg(feature = "std-surface")]
             if field_access::receiver_is_string(receiver, ir, struct_env, receiver_types) {
                 let recv_id = lower_expr(receiver, ir, env, struct_env, receiver_types, context);
                 let mut call_args = vec![recv_id];
@@ -9670,12 +9635,6 @@ pub(super) fn lower_expr_inner(
                     dst
                 }
                 None => {
-                    #[cfg(feature = "std-surface")]
-                    if let Some(node) =
-                        super::sum_methods::sum_method_desugar(receiver, method, args, *span, ir)
-                    {
-                        return lower_expr(&node, ir, env, struct_env, receiver_types, context);
-                    }
                     // Static/associated TYPE method: `Type.method(args…)` (or a
                     // module-qualified `mod.Type.method(args…)` chain) where the
                     // receiver names a registered struct/enum and is NOT a value
@@ -9711,29 +9670,9 @@ pub(super) fn lower_expr_inner(
                             return dst;
                         }
                     }
-                    // Receiver type unresolved. A zero-arg unresolved call could
-                    // be a never-defined accessor; a with-args unresolved call is
-                    // a guaranteed silent miscompile under the old const-0
-                    // fallthrough. Fail LOUD — never emit a silent const-0 at a
-                    // method-with-args call site (#306 fail-closed philosophy).
-                    if !args.is_empty() || super::sum_methods::is_sum_method(method) {
-                        panic!(
-                            "method call `{}.{}(...)` could not be resolved: the \
-                             receiver's struct type is unknown, so it cannot desugar \
-                             to a `<type>_{}` free function. Annotate the receiver's \
-                             type or use the free-function form directly. (Emitting a \
-                             const-0 placeholder here would be a silent miscompile.)",
-                            describe_receiver(receiver),
-                            method,
-                            method,
-                        );
-                    }
-                    // Zero-arg, unresolved type, not a known field — preserve the
-                    // historical const-0 placeholder (it returns the receiver's
-                    // identity for opaque accessors; unchanged behaviour).
-                    let id = ir.fresh();
-                    ir.instrs.push(Instr::ConstI64(id, 0));
-                    id
+                    // Receiver type unresolved: refuse, with the same text in every body. A
+                    // constant 0 here is a silent wrong value.
+                    fixed_array_struct::refuse_unresolved_method(ir, context, method, span)
                 }
             }
         }),
@@ -10295,10 +10234,7 @@ pub(super) fn lower_expr_inner(
     }
 }
 
-/// Best-effort textual description of a method-call receiver, used only to
-/// build a clear diagnostic when a `recv.method(args)` call cannot resolve its
-/// receiver's struct type (so it cannot UFCS-desugar to a `<type>_method` free
-/// function). Falls back to a generic placeholder for non-Ident receivers.
+/// The name of a method-call receiver for a diagnostic, a placeholder when it has none.
 #[cfg(feature = "std-surface")]
 pub(crate) fn describe_receiver(receiver: &ast::Node) -> String {
     match receiver {
@@ -10724,13 +10660,10 @@ fn let_binding_enum(
             return Some(t.clone());
         }
     }
-    if let ast::Node::Call { callee, .. } = value {
-        if let Some(TypeAnn::Named(t)) =
-            crate::ir::with_global_enums(|g| g.fn_returns.get(callee).cloned())
-        {
-            if enum_type_is_known(&t, tags) {
-                return Some(t);
-            }
+    if let ast::Node::Call { callee, span, .. } = value {
+        let declared = super::callees::returned_enum(callee, *span);
+        if let Some(t) = declared.filter(|t| enum_type_is_known(t, tags)) {
+            return Some(t);
         }
     }
     constructor_enum_of(value, tags)
@@ -11714,11 +11647,7 @@ fn extract_const_i64(node: &ast::Node) -> Option<i64> {
 /// SSA-safe for an i64 value; the only value it can mistype is a genuinely-f64
 /// one-sided binding, which is already broken (the bug this fixes).
 #[cfg(feature = "std-surface")]
-fn branch_value_is_f64(
-    instrs: &[Instr],
-    id: ValueId,
-    fn_signatures: &std::collections::BTreeMap<String, (Vec<ast::TypeAnn>, Option<ast::TypeAnn>)>,
-) -> bool {
+fn branch_value_is_f64(instrs: &[Instr], id: ValueId) -> bool {
     for instr in instrs.iter().rev() {
         match instr {
             Instr::ConstF64(d, _) if *d == id => return true,
@@ -11728,13 +11657,12 @@ fn branch_value_is_f64(
                     return true;
                 }
                 return matches!(
-                    fn_signatures.get(name).and_then(|(_, r)| r.as_ref()),
+                    super::callees::returns_of(name),
                     Some(ast::TypeAnn::ScalarF64) | Some(ast::TypeAnn::ScalarF32)
                 );
             }
             Instr::BinOp { dst, lhs, rhs, .. } if *dst == id => {
-                return branch_value_is_f64(instrs, *lhs, fn_signatures)
-                    || branch_value_is_f64(instrs, *rhs, fn_signatures);
+                return branch_value_is_f64(instrs, *lhs) || branch_value_is_f64(instrs, *rhs);
             }
             // A nested value-`if` produces its merge outputs (`dst` + each
             // `merge_id`) into THIS scope, but their defining values live in the
@@ -11752,12 +11680,12 @@ fn branch_value_is_f64(
                 ..
             } => {
                 if *dst == id {
-                    return branch_value_is_f64(then_instrs, *then_result, fn_signatures)
-                        || branch_value_is_f64(else_instrs, *else_result, fn_signatures);
+                    return branch_value_is_f64(then_instrs, *then_result)
+                        || branch_value_is_f64(else_instrs, *else_result);
                 }
                 if let Some((_, tv, ev)) = merges.iter().find(|(m, _, _)| *m == id) {
-                    return branch_value_is_f64(then_instrs, *tv, fn_signatures)
-                        || branch_value_is_f64(else_instrs, *ev, fn_signatures);
+                    return branch_value_is_f64(then_instrs, *tv)
+                        || branch_value_is_f64(else_instrs, *ev);
                 }
             }
             _ => {}

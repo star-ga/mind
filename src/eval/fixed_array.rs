@@ -207,7 +207,7 @@ fn is_f64(ir: &IRModule, id: ValueId) -> bool {
         Some(Instr::ConstF64(..)) => true,
         Some(Instr::Call { name, .. }) => {
             name == "__mind_conv_f64"
-                || declared_f64(ir.fn_signatures.get(name).and_then(|(_, r)| r.as_ref()))
+                || declared_f64(crate::eval::callees::returns_of(name).as_ref())
         }
         // Params are recorded by name at fn entry (`enter_narrow_scope`); a
         // shadowing `let` replaces or removes it, so a stale id is never proven.

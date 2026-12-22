@@ -4264,28 +4264,32 @@ pub fn cm_imported_fn_param_types(name: &str) -> Option<Vec<crate::ast::TypeAnn>
 /// `program` loads from the same parsed-declaration metadata route. The
 /// `--no-default-features` build has neither path.
 #[cfg(feature = "cross-module-imports")]
-pub fn cm_all_imported_fn_signatures(
-    program: &crate::ast::Module,
-) -> Vec<(
+pub fn cm_all_imported_fn_signatures(program: &crate::ast::Module) -> Vec<FnSignature> {
+    let owned = cm_owned_fn_signatures(program).into_iter();
+    owned.map(|(_, signature)| signature).collect()
+}
+
+/// A function's name, declared parameter types and declared return type.
+pub type FnSignature = (
     String,
     Vec<crate::ast::TypeAnn>,
     Option<crate::ast::TypeAnn>,
-)> {
-    let (active_present, mut signatures) =
-        crate::project::active_module_table::with(|active| (active.is_some(), Vec::new()));
-    if active_present {
-        signatures.extend(
-            crate::project::active_module_table::visible_fns(
-                crate::qualified_enums::current_module_path().as_deref(),
-            )
-            .into_iter()
-            .map(|f| (f.name, f.param_types, f.ret_type)),
-        );
+);
+
+/// [`cm_all_imported_fn_signatures`] with the module that defines each function.
+#[cfg(feature = "cross-module-imports")]
+pub(crate) fn cm_owned_fn_signatures(
+    program: &crate::ast::Module,
+) -> Vec<(Option<String>, FnSignature)> {
+    use crate::project::active_module_table as table;
+    if !table::with(|active| active.is_some()) {
+        let bundled = bundled_std_fn_signatures(program).cloned();
+        return bundled.map(|signature| (None, signature)).collect();
     }
-    if !active_present {
-        signatures.extend(bundled_std_fn_signatures(program).cloned());
-    }
-    signatures
+    table::visible_fns(crate::qualified_enums::current_module_path().as_deref())
+        .into_iter()
+        .map(|(owner, f)| (Some(owner), (f.name, f.param_types, f.ret_type)))
+        .collect()
 }
 
 /// RFC 0005 Phase B — validate a call against an imported fn's

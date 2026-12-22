@@ -43,11 +43,10 @@ pub struct GlobalEnums {
     #[cfg(feature = "std-surface")]
     pub qualified_structs:
         std::collections::BTreeMap<String, (Vec<String>, Vec<crate::ast::TypeAnn>)>,
-    /// Every FUNCTION declared across the project → its declared return type.
-    /// Lets a `let x = f(...)` infer `x`'s type (string / collection / struct)
-    /// for method-call resolution — `let raw = decorator_arg_string(d); raw.split(…)`.
+    /// The `qualified_structs` keys whose bare name has several layouts in the project: a type
+    /// that names such a struct carries its owner (`std_struct_schema::own_layouts`).
     #[cfg(feature = "std-surface")]
-    pub fn_returns: std::collections::BTreeMap<String, crate::ast::TypeAnn>,
+    pub(crate) owned_layouts: std::collections::BTreeSet<String>,
     #[cfg(feature = "cross-module-imports")]
     pub(crate) qualified: crate::qualified_enums::Registry,
     /// The project's modules for the cross-module string slots; `None` below two.

@@ -383,10 +383,10 @@ pub(crate) fn lookup_visible_fn_owned(
         .map(|(module, unique, function)| (unique.then_some(module), function))
 }
 
-/// Return all typed function signatures visible to the current module. This
+/// Return all typed function signatures visible to the current module, each with its owner. This
 /// applies the same owner selection as [`lookup_visible_fn`], omitting
 /// ambiguous names so lowering cannot register an arbitrary ABI.
-pub(crate) fn visible_fns(owner: Option<&str>) -> Vec<super::module_table::ExportedFn> {
+pub(crate) fn visible_fns(owner: Option<&str>) -> Vec<(String, super::module_table::ExportedFn)> {
     ACTIVE_RESOLVED_IMPORTS.with(|resolved| {
         let captured = captured_import_targets_from_map(resolved.borrow().as_ref(), owner);
         ACTIVE.with(|active| {
@@ -409,23 +409,20 @@ pub(crate) fn visible_fns(owner: Option<&str>) -> Vec<super::module_table::Expor
                 .into_values()
                 .filter_map(|candidates| {
                     if let Some(owner) = owner {
-                        if let Some((_, function)) =
+                        if let Some((module, function)) =
                             candidates.iter().find(|(module, _)| *module == owner)
                         {
-                            return Some((*function).clone());
+                            return Some(((*module).to_string(), (*function).clone()));
                         }
                     }
                     let mut selected = candidates
                         .iter()
                         .filter(|(module, _)| bare_module_visible(module, owner, &captured));
                     let first = selected.next()?;
-                    if selected.next().is_some() {
-                        (captured.is_none()
-                            && candidates.iter().all(|(_, function)| *function == first.1))
-                        .then(|| (*first.1).clone())
-                    } else {
-                        Some(first.1.clone())
-                    }
+                    let unique = selected.next().is_none()
+                        || (captured.is_none()
+                            && candidates.iter().all(|(_, function)| *function == first.1));
+                    unique.then(|| (first.0.to_string(), first.1.clone()))
                 })
                 .collect()
         })

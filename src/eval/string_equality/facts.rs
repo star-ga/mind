@@ -552,8 +552,8 @@ impl Decls {
         }
     }
 
-    /// A callee's declared result. A module-local declaration wins over the
-    /// project registry; an ambiguous local name proves nothing.
+    /// A callee's declared result. A module-local declaration wins over an
+    /// imported one; an ambiguous or invisible name proves nothing.
     pub(super) fn call_ret(&self, callee: &str) -> Option<Ret> {
         // This also covers a function of another module of the project that
         // returns a string through its result: the project summary records
@@ -562,12 +562,7 @@ impl Decls {
         if self.contradicted.returns.contains(callee) {
             return Some(Ret::Stored);
         }
-        match self.returns.get(callee) {
-            Some(local) => local.clone(),
-            None => {
-                crate::ir::with_global_enums(|g| g.fn_returns.get(callee).cloned()).map(Ret::Ty)
-            }
-        }
+        self.returns.get(callee).cloned().flatten()
     }
 
     /// The name of the project function another module declares that

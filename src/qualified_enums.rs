@@ -552,17 +552,18 @@ pub(crate) fn current_module_path() -> Option<String> {
     CURRENT_MODULE.with(|cell| cell.borrow().clone())
 }
 
+/// The registry key of enum `name` of module `owner`; `None` when `owner` declares no such enum.
+#[cfg(all(feature = "cross-module-imports", feature = "std-surface"))]
+pub(crate) fn enum_key(owner: &str, name: &str) -> Option<String> {
+    let source = format!("{owner}.{name}");
+    crate::ir::with_global_enums(|g| g.qualified.type_keys.get(&source).cloned())
+}
+
 #[cfg(all(feature = "cross-module-imports", feature = "std-surface"))]
 pub(crate) fn current_enum_key(name: &str) -> String {
-    let Some(module) = current_module_path() else {
-        return name.to_string();
-    };
-    crate::ir::with_global_enums(|g| {
-        if let Some(key) = g.qualified.type_keys.get(&format!("{module}.{name}")) {
-            return key.clone();
-        }
-        name.to_string()
-    })
+    current_module_path()
+        .and_then(|module| enum_key(&module, name))
+        .unwrap_or_else(|| name.to_string())
 }
 
 #[cfg(feature = "std-surface")]
@@ -659,7 +660,6 @@ pub(crate) fn rebuild(parsed: &[(String, crate::ast::Module)], enums: &mut crate
     enums.slots.clear();
     enums.boxed.clear();
     enums.struct_field_names.clear();
-    enums.fn_returns.clear();
     enums.qualified = Registry::default();
     enums.qualified.declared_types = declared;
     enums.qualified.exported_types = exported;
@@ -722,29 +722,4 @@ pub(crate) fn rebuild(parsed: &[(String, crate::ast::Module)], enums: &mut crate
     }
     enums.names.sort();
     enums.names.dedup();
-
-    for (module_path, module) in parsed {
-        let mut stack: Vec<&crate::ast::Node> = module.items.iter().collect();
-        while let Some(item) = stack.pop() {
-            match item {
-                crate::ast::Node::FnDef(fd, _) => {
-                    if let Some(ret) = &fd.ret_type {
-                        let ret = match ret {
-                            TypeAnn::Named(name) => enums
-                                .qualified
-                                .type_keys
-                                .get(&format!("{module_path}.{name}"))
-                                .cloned()
-                                .map(TypeAnn::Named)
-                                .unwrap_or_else(|| ret.clone()),
-                            _ => ret.clone(),
-                        };
-                        enums.fn_returns.insert(fd.name.clone(), ret);
-                    }
-                }
-                crate::ast::Node::Block { stmts, .. } => stack.extend(stmts),
-                _ => {}
-            }
-        }
-    }
 }

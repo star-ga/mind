@@ -31,6 +31,8 @@ pub mod abi_gate;
 mod abi_gate_struct_ops;
 mod assert_check;
 pub mod autodiff;
+#[cfg(feature = "std-surface")]
+pub(crate) mod callees;
 pub mod closures;
 pub mod conv2d_grad;
 /// Declared-width materialisation for the tree evaluator (the `mindc test`

@@ -30,6 +30,7 @@
 pub mod gate;
 pub mod legs;
 pub mod mic_record;
+pub mod project_parity;
 pub mod x509_so;
 pub mod xsi_gate;
 

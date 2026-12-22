@@ -28,6 +28,76 @@ pub(crate) fn struct_schema(fields: &[Field], aliases: &LocalTypeAliases) -> Str
     )
 }
 
+/// Find the structs whose bare name has several layouts in the project, and write the owner
+/// into every struct field that names one, so a chained read uses the layout of its owner.
+#[cfg(feature = "cross-module-imports")]
+pub(crate) fn own_layouts(enums: &mut crate::ir::GlobalEnums) {
+    let bare = |key: &str| {
+        key.rsplit_once('.')
+            .map_or(key, |(_, tail)| tail)
+            .to_string()
+    };
+    let user = |key: &&String| !key.starts_with("std.");
+    let several: std::collections::BTreeSet<String> = enums
+        .qualified_structs
+        .iter()
+        .filter(|(key, schema)| enums.structs.get(&bare(key)) != Some(*schema))
+        .map(|(key, _)| bare(key))
+        .collect();
+    let keys = enums.qualified_structs.keys().filter(user);
+    let owned = keys.filter(|key| several.contains(&bare(key))).cloned();
+    enums.owned_layouts = owned.collect();
+    if enums.owned_layouts.is_empty() {
+        return;
+    }
+    for (key, schema) in &mut enums.qualified_structs {
+        let module = key.rsplit_once('.').map_or("", |(module, _)| module);
+        let types = schema.1.iter();
+        let types = types.map(|ty| own_type(&enums.owned_layouts, module, ty));
+        let owned = (schema.0.clone(), types.collect());
+        if let Some(last) = enums.structs.get_mut(&bare(key)).filter(|s| *s == schema) {
+            *last = owned.clone();
+        }
+        *schema = owned;
+    }
+}
+
+/// `ty`, written in `module`, with the owner of each struct of `layouts` that it names.
+pub(crate) fn own_type(
+    layouts: &std::collections::BTreeSet<String>,
+    module: &str,
+    ty: &TypeAnn,
+) -> TypeAnn {
+    let own = |ty: &TypeAnn| own_type(layouts, module, ty);
+    match ty {
+        TypeAnn::Named(name) => {
+            let key = format!("{module}.{name}");
+            TypeAnn::Named(if layouts.contains(&key) {
+                key
+            } else {
+                name.clone()
+            })
+        }
+        TypeAnn::Ref { mutable, target } => TypeAnn::Ref {
+            mutable: *mutable,
+            target: Box::new(own(target)),
+        },
+        TypeAnn::Slice { mutable, element } => TypeAnn::Slice {
+            mutable: *mutable,
+            element: Box::new(own(element)),
+        },
+        TypeAnn::Array { element, length } => TypeAnn::Array {
+            element: Box::new(own(element)),
+            length: *length,
+        },
+        TypeAnn::Generic { name, args } => TypeAnn::Generic {
+            name: name.clone(),
+            args: args.iter().map(own).collect(),
+        },
+        other => other.clone(),
+    }
+}
+
 /// The schema of the bundled std struct `name`, as the whole-project registry
 /// records it: every std module, `module { … }` blocks transparent, the last
 /// declaration of a name wins. Built once per process, like

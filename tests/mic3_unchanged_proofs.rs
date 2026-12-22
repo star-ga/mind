@@ -14,7 +14,8 @@
 //! STRLIT-RODATA proofs 2 and 4: a module with no String literal keeps its mic@3 bytes and its MLIR
 //! text, and identity hashes move only for literal modules. A literal-free path whose bytes differ
 //! from the baseline has ONE class row (`alloc_or_trap`, `source`, `new`, `form` or `method`), and its proof holds.
-//! Split out of `mic3_cli_emit.rs`, which the CI keystone step runs beside this file.
+//! Split out of `mic3_cli_emit.rs` (a test file above 400 lines does not grow). The CI keystone
+//! step runs this file beside `mic3_cli_emit`.
 
 // The baselines are DATA built at 0105 (tests/fixtures/*.tsv), committed before the change; they
 // are not pinned to HEAD. The literal-free MLIR/mic@3 baseline was built with mlir-build +
@@ -240,12 +241,9 @@ mod gated {
                 ("alloc_or_trap", Some(w), None) => *site && b == w,
                 ("source", Some(w), Some(d)) => d != w && b == d,
                 ("new", None, d) => !got.0.starts_with("err:") && d.as_ref().is_none_or(|d| b == d),
-                // `form` (row 193): 0105 read another form. `method` (row 209): a table method.
-                ("form" | "method", Some(w), None) => {
-                    w != got
-                        && !got.0.starts_with("err:")
-                        && (r.2 == "form" || legs::sum_file(&r.0))
-                }
+                // Row 193: 0105 read another form; row 209: the file calls a table method.
+                ("form", Some(w), None) => w != got && !got.0.starts_with("err:"),
+                ("method", Some(w), None) => w != got && legs::sum_file(&r.0) && got.0.len() == 64,
                 _ => false,
             };
         let p = &r.0;

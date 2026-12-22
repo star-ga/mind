@@ -1,0 +1,105 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! One project with a `fn score() -> i64`, run by `mindc test` and by the MLIR executable.
+#![allow(dead_code)]
+
+use std::path::PathBuf;
+use std::process::{Command, Output};
+
+use super::{gate, require_mindc, scratch_dir};
+
+/// The programs of one test: `main.mind` without its `main`, then `(module, source)`.
+pub type Modules<'a> = &'a [(&'a str, &'a str)];
+
+fn text(out: &Output) -> String {
+    let (stdout, stderr) = (&out.stdout, &out.stderr);
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(stdout),
+        String::from_utf8_lossy(stderr)
+    )
+}
+
+fn write(stem: &str, main: &str, modules: Modules, expected: i64) -> PathBuf {
+    let dir = scratch_dir("project_parity").join(format!("{stem}-{expected}"));
+    std::fs::create_dir_all(dir.join(".git")).expect("project boundary");
+    let put = |name: &str, text: &str| std::fs::write(dir.join(name), text).expect("write project");
+    put(
+        "Mind.toml",
+        "[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"main.mind\"\n",
+    );
+    put(
+        "main.mind",
+        &format!(
+            "{main}\nfn main() -> i64 {{\n    return score();\n}}\n#[test]\nfn parity() {{\n    \
+             let got: i64 = score();\n    assert got == {expected}, \"score\";\n}}\n"
+        ),
+    );
+    for (module, source) in modules {
+        put(&format!("{module}.mind"), source);
+    }
+    dir
+}
+
+/// `mindc test` of the project: does `score() == expected` hold there?
+pub fn eval_passes(stem: &str, main: &str, modules: Modules, expected: i64) -> (bool, String) {
+    let dir = write(stem, main, modules, expected);
+    let out = Command::new(require_mindc())
+        .args(["test", "main.mind"])
+        .current_dir(&dir)
+        .output()
+        .expect("spawn mindc test");
+    (out.status.success(), text(&out))
+}
+
+fn build(stem: &str, main: &str, modules: Modules, expected: i64) -> (Output, PathBuf) {
+    let dir = write(stem, main, modules, expected);
+    let exe = dir.join("p.bin");
+    let _ = std::fs::remove_file(&exe);
+    let out = Command::new(require_mindc())
+        .args(["build", "--backend", "mlir", "--emit=binary", "--no-cache"])
+        .arg(format!("--out={}", exe.display()))
+        .current_dir(&dir)
+        .output()
+        .expect("spawn mindc build");
+    (out, exe)
+}
+
+/// `score()` is `expected` on both engines; a wrong score fails under `mindc test`.
+pub fn assert_both(stem: &str, main: &str, modules: Modules, expected: i64) {
+    let (ok, log) = eval_passes(stem, main, modules, expected);
+    assert!(ok, "{stem}: mindc test must give {expected}:\n{log}");
+    let (ok, log) = eval_passes(stem, main, modules, expected + 1);
+    assert!(!ok, "{stem}: a wrong score must fail:\n{log}");
+    assert_build(stem, main, modules, expected);
+}
+
+/// The executable exits with `expected`.
+pub fn assert_build(stem: &str, main: &str, modules: Modules, expected: i64) {
+    let (out, exe) = build(stem, main, modules, expected);
+    if !gate::compiled(&format!("project_parity::{stem}"), &out) {
+        return;
+    }
+    let ran = Command::new(&exe).output().expect("run the executable");
+    let code = i32::try_from(expected).expect("an exit status");
+    assert_eq!(
+        ran.status.code(),
+        Some(code),
+        "{stem}: exit status\n{}",
+        text(&ran)
+    );
+}
+
+/// The build refuses the program with every text of `needles`: status 1, no panic, no image.
+pub fn assert_refused(stem: &str, main: &str, modules: Modules, needles: &[&str]) {
+    let (out, exe) = build(stem, main, modules, 0);
+    let log = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{stem}: a typed refusal\n{log}");
+    assert!(!log.contains("panicked"), "{stem}: no panic\n{log}");
+    assert!(!exe.exists(), "{stem}: a refusal writes no image");
+    for needle in needles {
+        assert!(log.contains(needle), "{stem}: {needle:?} is absent\n{log}");
+    }
+}

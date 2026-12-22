@@ -145,10 +145,10 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ("src/doc/mod.rs", 888),
     ("src/eval/abi_gate.rs", 985),
     ("src/eval/autodiff.rs", 1643),
-    ("src/eval/lower.rs", 12299), // 2026-12-21: -27, the imported and bundled fn signature registration moved to src/eval/type_aliases.rs (row 209 adds its 2-line record call); 2026-12-20: join of rows 192 (-31) and 209 (+6 call site; its desugar fn moved to src/eval/sum_methods.rs)
+    ("src/eval/lower.rs", 12227), // 2026-12-21: -27, the imported and bundled fn signature registration moved to src/eval/type_aliases.rs (row 209 adds its 2-line record call); 2026-12-20: join of rows 192 (-31) and 209 (+6 call site; its desugar fn moved to src/eval/sum_methods.rs)
     ("src/eval/mlir_build.rs", 906),
-    ("src/eval/mlir_export.rs", 1445),
-    ("src/eval/mod.rs", 3727), // 2026-12-20: join of rows 215 (-10) and 209 (+5; its array push moved to src/eval/zeroed_array.rs)
+    ("src/eval/mlir_export.rs", 1392),
+    ("src/eval/mod.rs", 3643), // 2026-12-20: join of rows 215 (-10) and 209 (+5; its array push moved to src/eval/zeroed_array.rs)
     ("src/eval/stdlib/tensor.rs", 1097),
     ("src/fmt/printer.rs", 2180), // 2026-12-19: -19, the map and set literal printing moved to src/fmt/printer/brace_lit.rs
     ("src/ir/compact/parse.rs", 967),
@@ -162,14 +162,14 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ("src/ir/fp_mode.rs", 1207),
     ("src/ir/mod.rs", 1318),
     ("src/ir/verify.rs", 1813),
-    ("src/mlir/lowering.rs", 12090),
+    ("src/mlir/lowering.rs", 12089),
     ("src/opt/collapse.rs", 1222),
     ("src/opt/native_opt.rs", 1126),
     ("src/opt/scev.rs", 871),
     ("src/parser/expand_bimap.rs", 1836),
     ("src/parser/mod.rs", 5820), // 2026-12-19: -46, the brace literal parser moved to src/parser/block_expr.rs; 2026-12-06: -30 on the base 5896, the E1108 limits live in src/parser/limits.rs
-    ("src/project/mod.rs", 3178),
-    ("src/type_checker/mod.rs", 6535),
+    ("src/project/mod.rs", 3170),
+    ("src/type_checker/mod.rs", 6474),
     ("src/type_checker/resolve.rs", 1277),
     ("tests/cross_substrate_identity.rs", 3287),
     ("tests/g2_differential_mlir.rs", 1006),

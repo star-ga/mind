@@ -54,6 +54,14 @@ pub enum MaterializationRefusal {
         end: usize,
     },
     #[error(
+        "the call of `{method}` at source span {start}..{end} could not be resolved: the type of the receiver is unknown. Annotate the type of the receiver, or call the function by its name"
+    )]
+    UnresolvedMethodReceiver {
+        method: &'static str,
+        start: usize,
+        end: usize,
+    },
+    #[error(
         "NonConstantElement: `{operation}` at source span {start}..{end}: an array literal element is not a constant (spec 3.2 fold)"
     )]
     NonConstantElement {

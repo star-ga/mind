@@ -15,7 +15,7 @@ pub(super) fn cm_inject_visible_symbols(tenv: &mut super::TypeEnv) {
     for sym in crate::project::active_module_table::visible_symbols(owner.as_deref()) {
         tenv.entry(sym).or_insert(ValueType::ScalarI64);
     }
-    for function in crate::project::active_module_table::visible_fns(owner.as_deref()) {
+    for (_, function) in crate::project::active_module_table::visible_fns(owner.as_deref()) {
         tenv.entry(function.name).or_insert(ValueType::ScalarI64);
     }
 }

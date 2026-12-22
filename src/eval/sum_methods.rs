@@ -13,33 +13,12 @@
 //! or `None` stops the program on both engines: the build reaches the assert
 //! trap, the evaluator fails the test.
 //!
-//! shortcut: the build desugars only when the receiver's declared type is known
-//! (a call to a fn with a declared return type, a typed `let` or parameter, or
-//! a constructor); any other receiver keeps the loud refusal of an unresolved
-//! method. Upgrade path: read the receiver type from the type checker.
+//! shortcut: the build desugars only when `sum_types.rs` knows the type of the receiver;
+//! any other receiver is the refusal E6009 of an unresolved method. Upgrade path: read the
+//! receiver type from the type checker.
 //! The MIND replacement: the self-hosted lowering desugars the same six names.
 
 use super::{EvalError, Value};
-
-thread_local! {
-    /// The declared `Result` / `Option` return of each fn of the module being lowered. The
-    /// body of an `if`, a loop or a match arm lowers into a scratch sub-module that copies no
-    /// `fn_signatures` (`lower.rs::sub_ir_from`), so the desugar reads the type here there.
-    /// Set once per module by [`record_sum_returns`], like `NARROW_LOCALS`.
-    #[cfg(feature = "std-surface")]
-    static SUM_RETURNS: std::cell::RefCell<std::collections::BTreeMap<String, crate::ast::TypeAnn>> =
-        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
-}
-
-/// Record the fns of `ir`, the module being lowered, whose declared return is a prelude sum.
-#[cfg(feature = "std-surface")]
-pub(super) fn record_sum_returns(ir: &crate::ir::IRModule) {
-    let sums = ir.fn_signatures.iter().filter_map(|(name, (_, ret))| {
-        let ret = ret.as_ref().filter(|t| family_of_ty(t).is_some())?;
-        Some((name.clone(), ret.clone()))
-    });
-    SUM_RETURNS.with(|s| *s.borrow_mut() = sums.collect());
-}
 
 /// The prelude sum a method belongs to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -64,9 +43,23 @@ pub(crate) fn is_sum_method(method: &str) -> bool {
     method_families(method).is_some()
 }
 
+/// The name of a table method, for a diagnostic with a static name.
+#[cfg(feature = "std-surface")]
+pub(super) fn table_name(method: &str) -> Option<&'static str> {
+    let names = [
+        "is_ok",
+        "is_err",
+        "is_some",
+        "is_none",
+        "unwrap",
+        "unwrap_or",
+    ];
+    names.into_iter().find(|name| *name == method)
+}
+
 /// `(family, is the success variant)` of a prelude variant spelling, bare or
 /// qualified; `None` for any other variant (a user enum is never one).
-fn prelude_variant(variant: &str) -> Option<(Family, bool)> {
+pub(super) fn prelude_variant(variant: &str) -> Option<(Family, bool)> {
     match variant {
         "Ok" | "Result::Ok" => Some((Family::Result, true)),
         "Err" | "Result::Err" => Some((Family::Result, false)),
@@ -113,40 +106,30 @@ pub(crate) fn eval(receiver: &Value, method: &str, args: &[Value]) -> Result<Val
     }
 }
 
-/// The family of a declared type: `Result<..>` or `Option<..>`.
+/// Can `node` neither trap nor observe or cause an effect? Then a `match` arm may evaluate it.
 #[cfg(feature = "std-surface")]
-pub(crate) fn family_of_ty(ty: &crate::ast::TypeAnn) -> Option<Family> {
-    match ty {
-        crate::ast::TypeAnn::Generic { name, .. } if name == "Result" => Some(Family::Result),
-        crate::ast::TypeAnn::Generic { name, .. } if name == "Option" => Some(Family::Option),
-        _ => None,
+fn is_pure_leaf(node: &crate::ast::Node) -> bool {
+    use crate::ast::Node;
+    match node {
+        Node::Lit(..) => true,
+        Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => {
+            matches!(**inner, Node::Lit(..))
+        }
+        _ => false,
     }
 }
 
-/// The family of a constructor receiver (`Ok(..)`, `None`, ...).
+/// The compiled form of `receiver.method(args)` for a receiver of `family`: a `match` over
+/// the prelude variants. The receiver and then the argument are evaluated once, in the caller,
+/// before the match (docs/lang-conformance.md, call semantics). `None` when `method` is not a
+/// table method of `family` or the arity is wrong, so the caller keeps its refusal.
 #[cfg(feature = "std-surface")]
-pub(crate) fn family_of_ctor(receiver: &crate::ast::Node) -> Option<Family> {
-    use crate::ast::{Literal, Node};
-    match receiver {
-        Node::Call { callee, .. } => prelude_variant(callee).map(|(f, _)| f),
-        Node::Lit(Literal::Ident(name), _) => prelude_variant(name).map(|(f, _)| f),
-        _ => None,
-    }
-}
-
-/// The compiled form of `receiver.method(args)` for a receiver of `family`: a
-/// `match` over the prelude variants that evaluates `receiver` once. `None`
-/// when `method` is not a table method of `family` or the arity is wrong, so
-/// the caller keeps its refusal. `trap` builds the assert trap call for a
-/// message (`unwrap` on the failure variant).
-#[cfg(feature = "std-surface")]
-pub(crate) fn lower_desugar(
+pub(super) fn lower_desugar(
     receiver: &crate::ast::Node,
     method: &str,
     args: &[crate::ast::Node],
     span: crate::ast::Span,
     family: Family,
-    trap: impl FnOnce(&str) -> crate::ast::Node,
 ) -> Option<crate::ast::Node> {
     use crate::ast::{Literal, MatchArm, Node, Pattern};
     if !method_families(method)?.contains(&family) {
@@ -154,6 +137,22 @@ pub(crate) fn lower_desugar(
     }
     if args.len() != usize::from(method == "unwrap_or") {
         return None;
+    }
+    if let Some(arg) = args.first().filter(|arg| !is_pure_leaf(arg)) {
+        let name = |role: &str| format!("__sum_{role}_{}_{}", span.start(), span.end());
+        let ident = |role: &str| Node::Lit(Literal::Ident(name(role)), span);
+        let bind = |role: &str, value: &Node| Node::Let {
+            name: name(role),
+            mutable: false,
+            ann: None,
+            value: Box::new(value.clone()),
+            span,
+        };
+        let call = lower_desugar(&ident("recv"), method, &[ident("arg")], span, family)?;
+        return Some(Node::Block {
+            stmts: vec![bind("recv", receiver), bind("arg", arg), call],
+            span,
+        });
     }
     let (ok_path, fail_path, fail_has_payload) = match family {
         Family::Result => ("Result::Ok", "Result::Err", true),
@@ -167,7 +166,10 @@ pub(crate) fn lower_desugar(
         "unwrap" => {
             let msg = format!("called `unwrap()` on a `{fail_path}` value");
             let fail = Node::Block {
-                stmts: vec![trap(&msg), int(0)],
+                stmts: vec![
+                    super::lower::assert_trap::trap_call(Some(&msg), span),
+                    int(0),
+                ],
                 span,
             };
             (
@@ -203,44 +205,6 @@ pub(crate) fn lower_desugar(
             arm(fail_path, fail_args, fail_body),
         ],
         span,
-    })
-}
-
-/// `receiver.method(args)` as the `match` of a stdlib `Result` / `Option`
-/// method when the receiver's declared type is a prelude sum (the lowering of
-/// `lower.rs`): a call to a fn with a declared return type (`fn_signatures`, or
-/// `SUM_RETURNS` in a sub-module body), a typed `let` or parameter
-/// (`NARROW_LOCALS`), or a constructor. `None` otherwise.
-#[cfg(feature = "std-surface")]
-pub(super) fn sum_method_desugar(
-    receiver: &crate::ast::Node,
-    method: &str,
-    args: &[crate::ast::Node],
-    span: crate::ast::Span,
-    ir: &crate::ir::IRModule,
-) -> Option<crate::ast::Node> {
-    use crate::ast::{Literal, Node};
-    if !is_sum_method(method) {
-        return None;
-    }
-    let declared = match receiver {
-        Node::Call { callee, .. } => ir
-            .fn_signatures
-            .get(callee)
-            .and_then(|(_, ret)| ret.clone())
-            .or_else(|| SUM_RETURNS.with(|s| s.borrow().get(callee).cloned()))
-            .or_else(|| crate::ir::with_global_enums(|g| g.fn_returns.get(callee).cloned())),
-        Node::Lit(Literal::Ident(name), _) => {
-            super::lower::NARROW_LOCALS.with(|n| n.borrow().get(name).cloned())
-        }
-        _ => None,
-    };
-    let family = declared
-        .as_ref()
-        .and_then(family_of_ty)
-        .or_else(|| family_of_ctor(receiver))?;
-    lower_desugar(receiver, method, args, span, family, |msg| {
-        super::lower::assert_trap::trap_call(Some(msg), span)
     })
 }
 
