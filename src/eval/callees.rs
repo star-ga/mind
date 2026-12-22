@@ -15,6 +15,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use super::int_types::Declared;
 use super::type_aliases::LocalTypeAliases;
 use crate::ast::{Module, Node, Span, TypeAnn};
 use crate::ir::IRModule;
@@ -25,7 +26,7 @@ struct Callee {
     #[cfg_attr(not(feature = "cross-module-imports"), allow(dead_code))]
     owner: Option<String>,
     /// A generic function is a template: it has no signature in the IR.
-    generic: bool,
+    type_params: Vec<String>,
     params: Vec<TypeAnn>,
     ret: Option<TypeAnn>,
 }
@@ -40,16 +41,41 @@ thread_local! {
     static ACTIVE: RefCell<Rc<Callees>> = RefCell::default();
 }
 
-/// Build the table of `module`, install it for the lookups below and register the
-/// signatures in `ir` (RFC 0012 §5.1): a `func.call` uses the declared scalar and record
-/// types of its callee, not the all-i64 default.
-pub(super) fn install(module: &Module, aliases: &LocalTypeAliases, ir: &mut IRModule) {
+/// Build the table of `module` and install it for the lookups below.
+pub(super) fn install(module: &Module, aliases: &LocalTypeAliases) {
     let table = Callees::of_module(module, aliases);
-    for (name, callee) in table.functions.iter().filter(|(_, callee)| !callee.generic) {
+    ACTIVE.with(|active| active.replace(Rc::new(table)));
+}
+
+/// Register the installed signatures in `ir` (RFC 0012 §5.1): a `func.call` uses the declared
+/// scalar and record types of its callee, not the all-i64 default.
+pub(super) fn register(ir: &mut IRModule) {
+    let table = ACTIVE.with(|active| active.borrow().clone());
+    let concrete = |(_, callee): &(&String, &Callee)| callee.type_params.is_empty();
+    for (name, callee) in table.functions.iter().filter(concrete) {
         let signature = (callee.params.clone(), callee.ret.clone());
         ir.fn_signatures.insert(name.clone(), signature);
     }
-    ACTIVE.with(|active| active.replace(Rc::new(table)));
+}
+
+fn declared(callee: Callee) -> Declared {
+    Declared {
+        type_params: callee.type_params,
+        params: callee.params,
+        ret: callee.ret,
+    }
+}
+
+/// The declared signature of the callee of the call at `span`.
+pub(super) fn signature(callee: &str, span: Span) -> Option<Declared> {
+    let found = ACTIVE.with(|active| active.borrow().resolve(callee, span));
+    found.map(declared)
+}
+
+/// The declared signature of the function `name`.
+pub(super) fn signature_of(name: &str) -> Option<Declared> {
+    let found = ACTIVE.with(|active| active.borrow().functions.get(name).cloned());
+    found.map(declared)
 }
 
 /// The declared return type of the callee of the call at `span`.
@@ -117,7 +143,7 @@ impl Callees {
                 Node::FnDef(fd, _) => {
                     let callee = Callee {
                         owner: self.owner.clone(),
-                        generic: !fd.type_params.is_empty(),
+                        type_params: fd.type_params.clone(),
                         params: fd.params.iter().map(|p| aliases.resolve(&p.ty)).collect(),
                         ret: fd.ret_type.as_ref().map(|ret| aliases.resolve(ret)),
                     };
@@ -163,7 +189,7 @@ impl Callees {
         };
         Callee {
             owner,
-            generic: false,
+            type_params: Vec::new(),
             params,
             ret,
         }

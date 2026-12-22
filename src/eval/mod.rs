@@ -12,9 +12,7 @@
 
 // Part of the MIND project (Machine Intelligence Native Design).
 
-use std::collections::BTreeMap;
-use std::collections::BTreeSet;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::ast::{BinOp, Literal, Module, Node, Span, TensorElemOp, TypeAnn};
 use crate::eval::autodiff::TensorEnvEntry;
@@ -44,6 +42,8 @@ mod enum_payload;
 pub(crate) mod extern_c_intrinsics;
 mod float_ops;
 pub mod int_div;
+#[cfg(feature = "std-surface")]
+mod int_types;
 pub mod interp_mem;
 pub mod ir_interp;
 mod loops;
@@ -493,27 +493,26 @@ pub fn eval_module_value_with_env_mode(
     let _module_globals =
         module_globals::install(current_eval_owner().as_deref(), &venv, &tensor_env);
 
-    // Register all top-level functions so calls can dispatch to them (generic or
-    // not). Restored after the module finishes so nested module evals don't leak.
-    // A declared width may be spelled through a `type` alias, so this module's
-    // alias table must be active for the whole evaluation, and the narrow-locals
-    // registry must start fresh (`declared_width`, which documents both).
+    // A declared width may be spelled through a `type` alias, so this module's alias table is
+    // active for the whole evaluation, and the narrow-locals registry starts fresh.
     #[cfg(feature = "std-surface")]
     let _aliases = type_aliases::LocalTypeAliases::new(&m.items).install();
     let _narrow_scope = declared_width::enter_function_scope();
-    // Fourth declared-width mechanism (struct fields): build the per-struct
-    // narrow-field schema from this module's `StructDef`s so `Node::StructLit`
-    // materialises a `u8` / `[u8; N]` field. Restored on drop (no leak).
+    // The narrow fields of each struct, so `Node::StructLit` materialises a `u8` field.
     let _struct_defs = declared_width::install_struct_defs(&m.items);
     // Dynamic-array fields (`array<T>`): the same `StructDef`s decide which
     // fields hold a shared element run (`record_store`), so an element store
     // is seen through every alias of the field, like the vec handle the
     // compiled build stores there. Restored on drop (no leak).
     let _dynamic_array_fields = record_store::install_dynamic_array_fields(&m.items);
+    // Every function, generic or not; with the std surface, its lost integer types written out.
+    #[cfg(not(feature = "std-surface"))]
     let _fn_prev = fn_table_install(m);
-    // Register module-level `const`s AFTER the fn table (an initializer may
-    // call a const-evaluable fn); called fn bodies resolve them through the
-    // Ident arm's CONST_TABLE fallback.
+    #[cfg(feature = "std-surface")]
+    let typed = int_types::install_fns(m);
+    #[cfg(feature = "std-surface")]
+    let m = typed.as_ref().unwrap_or(m);
+    // Module-level `const`s come AFTER the fn table: an initializer may call a function.
     let _const_prev = const_table_install(m, mode.clone())?;
 
     let mut last = Value::Int(0_i64);
@@ -1212,7 +1211,7 @@ pub(crate) fn eval_value_expr_mode(
                     // declared width before it reaches the body.
                     let v = declared_width::narrow(pty, v, declared_width::What::Parameter, p)?;
                     let v = zeroed_array::adopt(pty, v)?;
-                    bound_params.push((p, v, pty));
+                    bound_params.push((p, v, unsigned::param_type(&func.type_params, pty, a)));
                 }
                 // Arguments were evaluated above in the caller. The body uses
                 // the callee's lexical module without consumer/sibling capture.
@@ -1651,7 +1650,7 @@ pub(crate) fn eval_value_expr_mode(
                 }
             }
             let result = apply_binary(*op, lv, rv, mode.clone())?;
-            narrow_arith::narrow_binary_result(*op, left, right, result, env)
+            narrow_arith::narrow_binary_result(*op, left, right, result)
         }
         Node::Let {
             name, ann, value, ..
@@ -1934,7 +1933,7 @@ pub(crate) fn eval_value_expr_mode(
                     // `>>` stays ARITHMETIC. `<< & | ^` are sign-agnostic.
                     let u64_shr = matches!(op, crate::ast::BitOp::Shr)
                         && (unsigned::is_u64(left) || unsigned::is_u64(right));
-                    let b = narrow_arith::narrow_shift_count(*op, left, b, env);
+                    let b = narrow_arith::narrow_shift_count(*op, left, b);
                     let result = match op {
                         crate::ast::BitOp::Or => a | b,
                         crate::ast::BitOp::And => a & b,
@@ -1945,7 +1944,7 @@ pub(crate) fn eval_value_expr_mode(
                         }
                         crate::ast::BitOp::Shr => a.wrapping_shr(b as u32),
                     };
-                    narrow_arith::narrow_shift_result(*op, left, Value::Int(result), env)
+                    narrow_arith::narrow_shift_result(*op, left, Value::Int(result))
                 }
                 _ => Ok(Value::Int(0)),
             }
@@ -3479,6 +3478,7 @@ use std::cell::RefCell;
 #[derive(Clone)]
 struct UserFn {
     owner: Option<String>,
+    type_params: Vec<String>,
     params: Vec<String>,
     /// Each parameter's DECLARED type, for the PARAM mechanism.
     param_types: Vec<TypeAnn>,
@@ -3509,6 +3509,7 @@ fn fn_table_install(m: &Module) -> HashMap<String, UserFn> {
                 name.clone(),
                 UserFn {
                     owner: symbol_owner(name).map(str::to_string),
+                    type_params: fd.type_params.clone(),
                     params: params.iter().map(|p| p.name.clone()).collect(),
                     param_types: params.iter().map(|p| p.ty.clone()).collect(),
                     ret_type: fd.ret_type.clone(),
@@ -3520,11 +3521,8 @@ fn fn_table_install(m: &Module) -> HashMap<String, UserFn> {
     FN_TABLE.with(|t| std::mem::replace(&mut *t.borrow_mut(), table))
 }
 
-/// Restore a previously-saved function table (paired with
-/// `fn_table_install`).
-// Wired up when generic-call execution gains scoped fn-tables (the install
-// site at `fn_table_install` currently discards `_fn_prev`); kept to land that
-// slice without re-deriving the restore half.
+/// Restore a previously-saved function table (paired with `fn_table_install`), for scoped
+/// fn-tables in generic-call execution: the install site discards the previous table today.
 #[allow(dead_code)]
 fn fn_table_restore(prev: HashMap<String, UserFn>) {
     FN_TABLE.with(|t| *t.borrow_mut() = prev);

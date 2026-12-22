@@ -13,7 +13,7 @@
 
 //! STRLIT-RODATA proofs 2 and 4: a module with no String literal keeps its mic@3 bytes and its MLIR
 //! text, and identity hashes move only for literal modules. A literal-free path whose bytes differ
-//! from the baseline has ONE class row (`alloc_or_trap`, `source`, `new`, `form`, `method` or `refused`), and its proof holds.
+//! from the baseline has ONE class row (`alloc_or_trap`, `source`, `new`, `form`, `method`, `value` or `refused`), and its proof holds.
 //! Split out of `mic3_cli_emit.rs` (a test file above 400 lines does not grow). The CI keystone
 //! step runs this file beside `mic3_cli_emit`.
 
@@ -244,6 +244,7 @@ mod gated {
                 ("new", None, d) => !err && d.as_ref().is_none_or(|d| b == d),
                 ("form", Some(w), None) => w != got && !err,
                 ("method", Some(w), None) => w != got && !err && legs::sum_file(&r.0),
+                ("value", Some(w), None) => w != got && !err && r.0.contains("/testdata/native_"),
                 ("refused", Some(w), None) => w != got && err && r.0.contains("_lane_refusals/"),
                 _ => false,
             };

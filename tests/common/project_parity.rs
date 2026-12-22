@@ -55,11 +55,14 @@ pub fn eval_passes(stem: &str, main: &str, modules: Modules, expected: i64) -> (
 }
 
 fn build(stem: &str, main: &str, modules: Modules, expected: i64) -> (Output, PathBuf) {
-    let dir = write(stem, main, modules, expected);
+    build_with("mlir", write(stem, main, modules, expected))
+}
+
+fn build_with(backend: &str, dir: PathBuf) -> (Output, PathBuf) {
     let exe = dir.join("p.bin");
     let _ = std::fs::remove_file(&exe);
     let out = Command::new(require_mindc())
-        .args(["build", "--backend", "mlir", "--emit=binary", "--no-cache"])
+        .args(["build", "--backend", backend, "--emit=binary", "--no-cache"])
         .arg(format!("--out={}", exe.display()))
         .current_dir(&dir)
         .output()
@@ -102,4 +105,18 @@ pub fn assert_refused(stem: &str, main: &str, modules: Modules, needles: &[&str]
     for needle in needles {
         assert!(log.contains(needle), "{stem}: {needle:?} is absent\n{log}");
     }
+}
+
+/// The native back end refuses the program and names `key`: no image, no panic.
+pub fn assert_native_refused(stem: &str, main: &str, key: &str) {
+    let dir = write(stem, main, &[], 0);
+    // The lane reads one program: a test function is not part of it.
+    let source = format!("{main}\nfn main() -> i64 {{\n    return score();\n}}\n");
+    std::fs::write(dir.join("main.mind"), source).expect("write project");
+    let (out, exe) = build_with("native", dir);
+    let log = text(&out);
+    assert!(!out.status.success(), "{stem}: a refusal\n{log}");
+    assert!(!log.contains("panicked"), "{stem}: no panic\n{log}");
+    assert!(!exe.exists(), "{stem}: a refusal writes no image");
+    assert!(log.contains(key), "{stem}: {key:?} is absent\n{log}");
 }

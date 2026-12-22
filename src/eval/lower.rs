@@ -602,6 +602,10 @@ pub(crate) fn mangle_suffix(ty: &TypeAnn) -> Option<&'static str> {
         TypeAnn::ScalarF64 => Some("f64"),
         TypeAnn::ScalarF32 => Some("f32"),
         TypeAnn::ScalarBool => Some("bool"),
+        TypeAnn::ScalarU32 => Some("u32"),
+        TypeAnn::Named(name) => ["u64", "i16", "u16", "i8", "u8"]
+            .into_iter()
+            .find(|n| n == name),
         _ => None,
     }
 }
@@ -702,13 +706,15 @@ pub(crate) fn bind_let(
         name, ann, value, ..
     } = let_node
     {
+        // A declared type that is not scalar is no reason to read the type of the value.
         let ty = match ann {
-            Some(a) if mangle_suffix(a).is_some() => Some(a.clone()),
-            _ => infer_concrete_arg_type(value, bindings, fn_returns),
+            Some(a) => Some(a.clone()).filter(|a| mangle_suffix(a).is_some()),
+            None => infer_concrete_arg_type(value, bindings, fn_returns),
         };
-        if let Some(t) = ty {
-            bindings.insert(name.clone(), t);
-        }
+        match ty {
+            Some(t) => bindings.insert(name.clone(), t),
+            None => bindings.remove(name),
+        };
     }
 }
 
@@ -1347,6 +1353,15 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     let local_type_aliases = super::type_aliases::LocalTypeAliases::new(&module.items);
     #[cfg(feature = "std-surface")]
     let _active_type_aliases = local_type_aliases.install();
+    // Before any body lowers: a call above the definition of its callee resolves too.
+    #[cfg(feature = "std-surface")]
+    super::callees::install(module, &local_type_aliases);
+    #[cfg(feature = "std-surface")]
+    let int_types = super::int_types::lowering_table(module);
+    #[cfg(feature = "std-surface")]
+    let (typed, narrow_types) = int_types.elaborate(module);
+    #[cfg(feature = "std-surface")]
+    let module = typed.as_ref().unwrap_or(module);
     // Install this module's top-level `const NAME = value` table so a reference
     // `Lit(Ident(NAME))` inlines the value at its use site (the read path in the
     // `Lit(Ident)` arm). Overwrites any prior pass's table — a const-free module
@@ -1493,26 +1508,15 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
             }
         }
     });
-    // Task #270 / IR-audit #2 — reset the NARROW_LOCALS registry at entry.
-    // Module-level narrow `let`s (the top-level item loop below) record into this
-    // thread-local BEFORE any fn body runs, and a fn body's `enter_narrow_scope`
-    // only take/restores around its OWN body — so a prior module's top-level
-    // `let c: u8 = 200` entry would survive on a shared thread (project build /
-    // LSP) and silently re-mask a later module's i64 `let c` via
-    // `mask_narrow_assign`. Clearing at entry (mirrors the MONO / ARRAY_PARAM_FNS
-    // / FN_RETURNS resets above) makes each lowering start clean. Empty for a
-    // narrow-free module (the keystone), so the clear is a no-op and emitted
-    // mic@1/mic@3 bytes + cross-substrate identity are byte-for-byte unchanged.
+    // Reset the NARROW_LOCALS registry: a module-level narrow `let` records here before any fn
+    // body runs, and an entry of a prior module on this thread would re-mask a later binding.
     #[cfg(feature = "std-surface")]
     NARROW_LOCALS.with(|n| n.borrow_mut().clear());
-    // Compile-speed early-skip (perf): one O(n) AST prescan decides whether this
-    // module can EVER produce a narrow arithmetic type; `false` lets
-    // `infer_narrow_arith_ty` return `None` without walking operand subtrees
-    // (the per-binop re-walk is O(n²) on nested narrow-free arithmetic). The
-    // skip is provably byte-identical — see src/eval/narrow_scan.rs.
+    // Compile-speed early-skip: with no narrow type in the module or in what it imports,
+    // `infer_narrow_arith_ty` walks no operand (see src/eval/narrow_scan.rs).
     #[cfg(feature = "std-surface")]
     MODULE_HAS_NARROW_SURFACE
-        .with(|f| f.set(crate::eval::narrow_scan::module_mentions_narrow(module)));
+        .with(|f| f.set(narrow_types || crate::eval::narrow_scan::module_mentions_narrow(module)));
     let mut env: HashMap<String, ValueId> = crate::type_checker::name_map(module.items.len());
     // RFC 0005 P0f Step 1 — track `let x = Foo { ... }` so a later
     // `x.field` can resolve `Foo`'s canonical field-name order from
@@ -1524,24 +1528,14 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     // the binding under a second cfg.
     #[allow(unused_mut)]
     let mut struct_env: HashMap<String, String> = HashMap::default();
-    // RFC 0005 P0f Step 2 — module-wide side-table that maps every
-    // `FieldAccess` span to its receiver's struct-type name. Built by
-    // a single AST pre-pass so the FieldAccess arm in `lower_expr` can
-    // resolve chained access (`a.b.c`), function-return receivers
-    // (`foo().x`), and struct-typed parameters even when struct_env
-    // doesn't have a direct Ident binding for the receiver. Internal
-    // review (2026-05-18) picked this "type-checker annotation" approach
-    // over a post-lowering IR rewrite. The builder lives in
-    // src/eval/struct_resolver.rs; in non-feature builds the table is
-    // empty and never queried.
+    // RFC 0005 P0f Step 2 — side-table from each `FieldAccess` span to the struct type of its
+    // receiver, for a receiver that `struct_env` does not name (see src/eval/struct_resolver.rs).
     //
     // Profiled hot path: the builder walks the whole AST, and every entry it makes names a
     // struct of this module or of the project registry. With neither the table is empty, so
     // the walk is skipped; a consumer module that reads a sibling's struct still needs it.
-    // The callees of this module: registered before any body lowers, so a call above its
-    // callee's definition resolves too. Metadata only.
     #[cfg(feature = "std-surface")]
-    super::callees::install(module, &local_type_aliases, &mut ir);
+    super::callees::register(&mut ir);
 
     #[cfg(feature = "std-surface")]
     let receiver_types_owned: HashMap<crate::ast::Span, String> = if module
@@ -1930,6 +1924,8 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
         // Lower the concrete instance through the ordinary FnDef path: it records
         // the instance signature and pushes an `Instr::FnDef` carrying a real
         // body (the empty `type_params` skips the template short-circuit).
+        #[cfg(feature = "std-surface")]
+        let instance = super::int_types::elaborate_instance(instance, &int_types);
         let _ = lower_expr(
             &instance,
             &mut ir,

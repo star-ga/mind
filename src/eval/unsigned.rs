@@ -33,6 +33,15 @@ pub(crate) fn let_type<'a>(ann: &'a Option<TypeAnn>, value: &Node) -> Cow<'a, Op
     Cow::Borrowed(ann)
 }
 
+/// The type under which the evaluator records a parameter: a type parameter of a generic
+/// function has the type that the argument is written with (`id(x as u64)`).
+pub(crate) fn param_type<'a>(generics: &[String], ty: &'a TypeAnn, arg: &'a Node) -> &'a TypeAnn {
+    match (ty, arg) {
+        (TypeAnn::Named(name), Node::As { ty: given, .. }) if generics.contains(name) => given,
+        _ => ty,
+    }
+}
+
 pub(crate) fn is_u64(node: &Node) -> bool {
     match node {
         Node::Lit(Literal::Ident(name), _) => {

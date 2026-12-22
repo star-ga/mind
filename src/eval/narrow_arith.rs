@@ -43,21 +43,11 @@
 //!   (`lower.rs` Finding 3: `1u8 << 8` == `1 << (8 & 7)` == 1), then re-masks
 //!   the result to that width.
 //!
-//! # Leaves classified from the runtime `env`
+//! # Leaves
 //!
-//! `lower.rs` classifies Call / FieldAccess / IndexAccess leaves from static IR
-//! context (`ir.fn_signatures`, `struct_field_types`, receiver types). The tree
-//! evaluator has no such static context, but it DOES have the runtime `env` and
-//! the sibling `declared_width` registries: a Call's return type from the
-//! `FN_TABLE`, a `p.f` from the receiver's `Value::Struct` name in `env` plus
-//! `declared_width`'s narrow-field schema, an `a[i]` element from — nothing,
-//! since `Value::Tuple` carries no element type. Every unresolved leaf (a
-//! non-ident receiver, an unannotated array element, an aggregate param) is
-//! width-NEUTRAL. Neutral never OVER-narrows: it can only miss a
-//! both-narrow-non-local case, the direction the evaluator already erred, so it
-//! strictly reduces divergence. See `declared_width`'s "Not covered" section.
-
-use std::collections::HashMap;
+//! The registry gives the width of a declared local, and a cast gives its own. `int_types` writes
+//! the type of every other operand (a call, a field, an element, a payload, a constant) as a cast
+//! before the evaluator runs, so no such leaf is read here.
 
 use super::{EvalError, Value};
 use crate::ast::{BinOp, Node};
@@ -77,11 +67,10 @@ pub(crate) fn narrow_binary_result(
     left: &Node,
     right: &Node,
     value: Value,
-    env: &HashMap<String, Value>,
 ) -> Result<Value, EvalError> {
     let lat = match op {
         BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod => {
-            join(infer(left, env), infer(right, env))
+            join(infer(left), infer(right))
         }
         // Comparisons produce bool; never truncate them.
         _ => NarrowLat::Neutral,
@@ -98,7 +87,6 @@ pub(crate) fn narrow_binary_result(
     _left: &Node,
     _right: &Node,
     value: Value,
-    _env: &HashMap<String, Value>,
 ) -> Result<Value, EvalError> {
     Ok(value)
 }
@@ -110,14 +98,9 @@ pub(crate) fn narrow_binary_result(
 /// left, or a non-shift op, returns `count` unchanged. Only reachable in
 /// `std-surface` (the `Node::Bitwise` variant is itself `std-surface`-gated).
 #[cfg(feature = "std-surface")]
-pub(crate) fn narrow_shift_count(
-    op: ast::BitOp,
-    left: &Node,
-    count: i64,
-    env: &HashMap<String, Value>,
-) -> i64 {
+pub(crate) fn narrow_shift_count(op: ast::BitOp, left: &Node, count: i64) -> i64 {
     match op {
-        ast::BitOp::Shl | ast::BitOp::Shr => match infer(left, env) {
+        ast::BitOp::Shl | ast::BitOp::Shr => match infer(left) {
             NarrowLat::Narrow(kind) => count & ((width_of(kind) as i64) - 1),
             NarrowLat::Wide | NarrowLat::Neutral => count,
         },
@@ -135,10 +118,9 @@ pub(crate) fn narrow_shift_result(
     op: ast::BitOp,
     left: &Node,
     value: Value,
-    env: &HashMap<String, Value>,
 ) -> Result<Value, EvalError> {
     let lat = match op {
-        ast::BitOp::Shl | ast::BitOp::Shr => infer(left, env),
+        ast::BitOp::Shl | ast::BitOp::Shr => infer(left),
         ast::BitOp::And | ast::BitOp::Or | ast::BitOp::Xor => NarrowLat::Neutral,
     };
     apply_lat(lat, value)
@@ -179,52 +161,35 @@ fn join(l: NarrowLat, r: NarrowLat) -> NarrowLat {
 /// LOCAL ⇒ `Narrow`; any other variable ⇒ `Wide` (a wide var widens the
 /// arithmetic — the #329 fix). An integer literal is `Neutral`. A narrow `as`
 /// cast ⇒ `Narrow`; a wide cast ⇒ `Wide`. Nested arithmetic joins; a shift
-/// carries the LEFT width. A Call / FieldAccess leaf is `Narrow` when it
-/// resolves to an 8/16-bit type, else the historical `Neutral` (the `lower.rs`
-/// classify with `nonnarrow = Neutral`). Every other leaf is `Neutral`.
+/// carries the LEFT width. Every other leaf is `Neutral`.
 #[cfg(feature = "std-surface")]
-fn infer(node: &Node, env: &HashMap<String, Value>) -> NarrowLat {
+fn infer(node: &Node) -> NarrowLat {
     match node {
         Node::Lit(Literal::Ident(name), _) => match local_kind(name) {
             Some(kind) => NarrowLat::Narrow(kind),
             None => NarrowLat::Wide,
         },
         Node::Lit(Literal::Int(_), _) => NarrowLat::Neutral,
-        Node::Paren(inner, _) => infer(inner, env),
+        Node::Paren(inner, _) => infer(inner),
         Node::Binary {
             op: BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod,
             left,
             right,
             ..
-        } => join(infer(left, env), infer(right, env)),
+        } => join(infer(left), infer(right)),
         Node::Bitwise {
             op: ast::BitOp::Shl | ast::BitOp::Shr,
             left,
             ..
-        } => infer(left, env),
+        } => infer(left),
         // A narrow `as u8`/`as u16` cast ⇒ `Narrow`; ANY other cast target (a
         // wide `i64`/`i32`/`u32`, an unresolved type) ⇒ `Wide` — the explicit
         // widen forces the whole arithmetic wide (#329). Mirrors `lower.rs`
         // `classify(Some(ty), Wide)`; the Neutral fallback here silently
         // OVER-narrowed `a_u8 + (10 as i64)` to 4 instead of widening to 260.
         Node::As { ty, .. } => classify_wide(cast_kind(ty)),
-        // Finding 2 leaves: `Narrow` when resolved to an 8/16-bit type, else the
-        // historical non-forcing `Neutral`.
-        Node::Call { callee, .. } => classify_neutral(call_ret_kind(callee)),
-        Node::FieldAccess {
-            receiver, field, ..
-        } => classify_neutral(field_access_kind(receiver, field, env)),
+        // The width of every other operand is written as a cast (`int_types`).
         _ => NarrowLat::Neutral,
-    }
-}
-
-/// The `lower.rs` `classify(t, Neutral)` arm: a resolved narrow (8/16-bit) kind
-/// ⇒ `Narrow`; an unresolved / non-narrow leaf keeps the historical `Neutral`.
-#[cfg(feature = "std-surface")]
-fn classify_neutral(kind: Option<NarrowScalar>) -> NarrowLat {
-    match kind {
-        Some(kind) => NarrowLat::Narrow(kind),
-        None => NarrowLat::Neutral,
     }
 }
 
@@ -329,46 +294,4 @@ fn local_kind(name: &str) -> Option<NarrowScalar> {
 fn cast_kind(ty: &TypeAnn) -> Option<NarrowScalar> {
     let resolved = super::type_aliases::resolve_active(ty);
     arith_admitted(declared_width::narrow_scalar_kind(&resolved))
-}
-
-/// The narrow kind of a Call leaf's declared return type, read from the
-/// evaluator's `FN_TABLE` (the artifact reads `ir.fn_signatures`). `None` for a
-/// wide/unknown return.
-#[cfg(feature = "std-surface")]
-fn call_ret_kind(callee: &str) -> Option<NarrowScalar> {
-    let ret = super::FN_TABLE.with(|t| t.borrow().get(callee).and_then(|f| f.ret_type.clone()))?;
-    let resolved = super::type_aliases::resolve_active(&ret);
-    arith_admitted(declared_width::narrow_scalar_kind(&resolved))
-}
-
-/// The narrow kind of a `receiver.field` leaf, resolved only for an ident
-/// receiver whose runtime `env` value is a `Value::Struct`: the struct name
-/// comes from that value (the evaluator's stand-in for the artifact's static
-/// receiver type), and the field's declared type from `declared_width`'s
-/// narrow-field schema. A non-ident receiver, an unbound receiver, or a
-/// non-struct value is unresolved ⇒ `None` ⇒ Neutral.
-#[cfg(feature = "std-surface")]
-fn field_access_kind(
-    receiver: &Node,
-    field: &str,
-    env: &HashMap<String, Value>,
-) -> Option<NarrowScalar> {
-    let Node::Lit(Literal::Ident(name), _) = receiver else {
-        return None;
-    };
-    let Some(Value::Struct {
-        name: struct_name, ..
-    }) = env.get(name)
-    else {
-        return None;
-    };
-    let field_ty = declared_width::STRUCT_FIELD_TYPES.with(|m| {
-        let schema = m.borrow();
-        if schema.is_empty() {
-            None
-        } else {
-            schema.get(struct_name).and_then(|f| f.get(field)).cloned()
-        }
-    })?;
-    arith_admitted(declared_width::narrow_kind(&field_ty))
 }
