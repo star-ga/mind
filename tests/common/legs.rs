@@ -41,6 +41,32 @@ fn text(out: &std::process::Output) -> String {
     )
 }
 
+/// Does the program call a `Result` or `Option` method of the stdlib table (row 209)?
+#[allow(dead_code)]
+pub fn calls_sum_method(src: &str) -> bool {
+    let Ok(module) = libmind::parser::parse(src) else {
+        return false;
+    };
+    let dump = format!("{module:?}");
+    [
+        "is_ok",
+        "is_err",
+        "is_some",
+        "is_none",
+        "unwrap",
+        "unwrap_or",
+    ]
+    .iter()
+    .any(|m| dump.contains(&format!("method: \"{m}\"")))
+}
+
+/// [`calls_sum_method`] for a file of the repository.
+#[allow(dead_code)]
+pub fn sum_file(rel: &str) -> bool {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel);
+    std::fs::read_to_string(path).is_ok_and(|src| calls_sum_method(&src))
+}
+
 /// `mindc check --no-fmt`: the exit status and the combined output.
 #[allow(dead_code)]
 pub fn check(target: &str, stem: &str, src: &str) -> (i32, String) {
