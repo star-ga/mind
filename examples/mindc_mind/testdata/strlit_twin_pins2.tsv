@@ -246,8 +246,8 @@ n102_user_print_lit	refuse	TWIN-STRLIT-FORM	fn print(x: String) -> i64 { return 
 n103_user_print_bytes	refuse	TWIN-STRLIT-FORM	fn print_bytes(x: String) -> i64 { return 5; }\nfn main() -> i64 { return print_bytes("a"); }\n
 n105_fn_named_main_twice	byte	BYTE	fn main() -> i64 { let s = "a"; return 0; }\nfn main() -> i64 { return 1; }\n
 n106_string_len_int	byte	BYTE	fn main() -> i64 { let s = "a"; return string_len(5); }\n
-n107_string_len_two	byte	BYTE	fn main() -> i64 { return string_len("a", "b"); }\n
-n108_print_bytes_int	byte	BYTE	fn main() -> i64 { let s = "a"; print_bytes(5); return 0; }\n
+n107_string_len_two	emitrej	TWIN-TC-REJECT	fn main() -> i64 { return string_len("a", "b"); }\n
+n108_print_bytes_int	emitrej	TWIN-TC-REJECT	fn main() -> i64 { let s = "a"; print_bytes(5); return 0; }\n
 n109_param_shadow_fn	refuse	TWIN-STRLIT-FORM	fn g() -> i64 { return 1; }\nfn f(g: String) -> i64 { return g(); }\nfn main() -> i64 { return f("a"); }\n
 n10_ret_i64_ret_lit	byte	BYTE	fn h() -> i64 { return "b"; }\nfn main() -> i64 { let s = "a"; return h(); }\n
 n110_let_shadow_fn	refuse	TWIN-STRLIT-FORM	fn g() -> i64 { return 1; }\nfn main() -> i64 { let g: String = "a"; return g(); }\n

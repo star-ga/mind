@@ -291,10 +291,10 @@ fn fixed_array_struct_fields_run_native_artifact() {
         // scan=510, copy=255, update=1155; the sibling remains untouched.
         assert_eq!(narrow_u8_run(), 1920);
         assert_eq!(narrow_i8_run(), -2);
-        // u16 high-bit values remain zero-extended; the update includes the
-        // untouched sibling. i16 loads sign-extend, including 65535 -> -1.
+        // u16 loads zero-extend and i16 loads sign-extend (65535 is -1). The sum of two i16
+        // elements has 16 bits: -2 + -1 + ((-32768 + -1 = 32767) + 900).
         assert_eq!(narrow_u16_run(), 263_040);
-        assert_eq!(narrow_i16_run(), -31_872);
+        assert_eq!(narrow_i16_run(), 33_664);
         // Decimal event digits detect duplicated, omitted or reordered receiver,
         // index and RHS evaluation. The write also preserves the sibling field.
         assert_eq!(narrow_read_once(), 12_128);
