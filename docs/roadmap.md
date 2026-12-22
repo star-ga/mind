@@ -4721,3 +4721,9 @@ P1 review proposal · BACKLOG / NOT_RUN. Existing priorities and approval gates 
 Deferred until a concrete compiler gap is reproduced. Trace one bounded computation before and after lowering. Compare logical messages, encoded bytes, scratch storage and preprocessing under a declared cost model. Preserve the input domain and error contract. A value-preserving rewrite can still change communication cost.
 
 Propose a negative fixture where a cached lookup moves work into initialization. Require the review to expose the omitted cost or leave the bound unverified. Reuse existing diagnostics and conformance tests. No new optimization, language guarantee or release gate.
+
+## Execution continuity across interruptions (2026-12-21)
+
+Status: BACKLOG / NOT_RUN. Proposed P0 research only. Existing priorities and release gates remain unchanged.
+
+Review explicit suspension points in existing IR. Separate logical execution IDs from process IDs, addresses and per-attempt handles. Inventory live values across suspension and diagnose borrowed host resources, open sockets and device pointers that lack a safe reconstruction rule. Compare uninterrupted and restored observable traces on a bounded deterministic fixture. Require rejection before effects for an incompatible state layout. Propose syntax only after demonstrating a gap.
