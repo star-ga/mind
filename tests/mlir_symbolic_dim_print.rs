@@ -153,3 +153,136 @@ fn mlir_opt_accepts_the_emitted_text_and_refuses_the_old_text() {
         "unexpected refusal: {err}"
     );
 }
+
+/// Each op that allocates its result prints the size operand of a symbolic dimension: mlir-opt
+/// refuses `tensor.empty() : tensor<?xf32>` ("incorrect number of dynamic sizes").
+#[test]
+fn mlir_opt_accepts_every_op_on_a_symbolic_shape() {
+    let rows = [
+        (
+            "relu",
+            "(t: tensor<f32[B]>) -> tensor<f32[B]> { return tensor.relu(t) }",
+            1,
+        ),
+        (
+            "relu2",
+            "(t: tensor<f32[B,4]>) -> tensor<f32[B,4]> { return tensor.relu(t) }",
+            1,
+        ),
+        (
+            "matmul",
+            "(a: tensor<f32[B,4]>, b: tensor<f32[4,N]>) -> tensor<f32[B,N]> { return tensor.matmul(a, b) }",
+            2,
+        ),
+        (
+            "rows",
+            "(a: tensor<f32[B,4]>, b: tensor<f32[4,2]>) -> tensor<f32[B,2]> { return a @ b }",
+            1,
+        ),
+        (
+            "cols",
+            "(a: tensor<f32[3,4]>, b: tensor<f32[4,N]>) -> tensor<f32[3,N]> { return a @ b }",
+            1,
+        ),
+        (
+            "add",
+            "(a: tensor<f32[B,4]>, b: tensor<f32[B,4]>) -> tensor<f32[B,4]> { return a + b }",
+            0,
+        ),
+    ];
+    let opt = mlir_opt();
+    if opt.is_none() {
+        common::gate::skipped("mlir_symbolic_dim_print", "mlir-opt not on PATH");
+    }
+    let dir = scratch_dir("mlir_symbolic_dim_ops");
+    for (name, body, sizes) in rows {
+        let mlir = emit_ok(name, &format!("pub fn f{body}\n"));
+        assert_eq!(
+            mlir.matches("= tensor.dim %").count(),
+            sizes,
+            "{name}:\n{mlir}"
+        );
+        if let Some(Err(e)) = opt.map(|opt| parses(opt, &dir, &format!("{name}.mlir"), &mlir)) {
+            panic!("{name}: mlir-opt refused the text: {e}\n{mlir}");
+        }
+    }
+    // The columns of `a @ b` come from `b`, also when both sides have a symbolic dimension.
+    let mlir = emit_ok("both", &format!("pub fn f{}\n", rows[2].1));
+    assert!(mlir.contains("= tensor.dim %0, %tmp2_d0_axis"), "{mlir}");
+    assert!(mlir.contains("= tensor.dim %1, %tmp2_d1_axis"), "{mlir}");
+}
+
+/// The exporter of the evaluator (`eval::to_mlir`): it printed the symbol name as a size and as
+/// the bound of the gather loop.
+#[test]
+fn the_exporter_prints_sizes_for_slice_gather_and_relu() {
+    use libmind::ir::{IRModule, Instr, SliceSpec, ValueId};
+    use libmind::types::{DType, ShapeDim};
+    let slice = |axis, start, end, stride| {
+        let dims = vec![SliceSpec {
+            axis,
+            start,
+            end,
+            stride,
+        }];
+        Instr::Slice {
+            dst: ValueId(2),
+            src: ValueId(0),
+            dims,
+        }
+    };
+    let gather = |axis| Instr::Gather {
+        dst: ValueId(2),
+        src: ValueId(0),
+        indices: ValueId(1),
+        axis,
+    };
+    let rows = [
+        ("slice_other_axis", slice(1, 0, Some(2), 1)),
+        ("slice_known_end", slice(0, 1, Some(3), 1)),
+        ("slice_to_the_end", slice(0, 1, None, 2)),
+        ("slice_strided", slice(1, 0, Some(4), 3)),
+        ("slice_from", slice(1, 1, None, 1)),
+        ("gather_rows", gather(0)),
+        ("gather_columns", gather(1)),
+        (
+            "relu",
+            Instr::Relu {
+                dst: ValueId(2),
+                src: ValueId(0),
+            },
+        ),
+    ];
+    let opt = mlir_opt();
+    let dir = scratch_dir("mlir_symbolic_dim_exporter");
+    for (name, op) in rows {
+        for (kind, dim) in [("sym", ShapeDim::Sym("B")), ("static", ShapeDim::Known(5))] {
+            let mut ir = IRModule::new();
+            let shape = vec![dim.clone(), ShapeDim::Known(4)];
+            let fill = Some(0.0);
+            ir.instrs
+                .push(Instr::ConstTensor(ValueId(0), DType::F32, shape, fill));
+            ir.instrs
+                .push(Instr::ConstTensor(ValueId(1), DType::I32, vec![dim], fill));
+            ir.instrs.push(op.clone());
+            let text = libmind::eval::to_mlir(&ir, "main");
+            // A constant of a symbolic shape has no operand with its size: the test gives one.
+            let text = text
+                .replace("tensor.empty() : tensor<?", "tensor.empty(%n) : tensor<?")
+                .replacen(
+                    "() -> () {\n",
+                    "() -> () {\n    %n = arith.constant 5 : index\n",
+                    1,
+                );
+            assert!(
+                !text.contains("[B") && !text.contains(" B"),
+                "{name}: {text}"
+            );
+            if let Some(Err(e)) =
+                opt.map(|opt| parses(opt, &dir, &format!("{name}_{kind}.mlir"), &text))
+            {
+                panic!("{name} {kind}: mlir-opt refused the text: {e}\n{text}");
+            }
+        }
+    }
+}

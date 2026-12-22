@@ -82,6 +82,7 @@ pub(crate) mod type_aliases;
 mod field_assign_refusal_tests;
 #[cfg(feature = "mlir-build")]
 pub mod mlir_build;
+pub(crate) mod mlir_dynamic;
 pub mod mlir_export;
 #[cfg(feature = "mlir-gpu")]
 pub mod mlir_gpu;

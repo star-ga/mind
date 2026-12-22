@@ -15,6 +15,7 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 
+use super::mlir_dynamic::{self, SizeOf};
 use crate::ir::BinOp;
 
 use crate::ir::IRModule;
@@ -422,13 +423,7 @@ fn emit_tensor_relu(emitter: &mut MlirEmitter, dst: ValueId, src: ValueId) {
     let dtype = src_info.dtype.clone();
     let dtype_str = dtype_to_mlir(&dtype);
     let ty = tensor_type(&src_info.shape, dtype_str);
-    let rank = src_info.shape.len();
-    let dims = (0..rank)
-        .map(|d| format!("d{d}"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let iters = vec!["\"parallel\""; rank].join(", ");
-    let id_map = format!("affine_map<({dims}) -> ({dims})>");
+    let (iters, id_map) = mlir_dynamic::parallel(src_info.shape.len());
     let (zero, max_op) = match dtype {
         DType::F32 | DType::F16 | DType::BF16 => ("0.0", "arith.maximumf"),
         _ => ("0", "arith.maxsi"),
@@ -442,7 +437,10 @@ fn emit_tensor_relu(emitter: &mut MlirEmitter, dst: ValueId, src: ValueId) {
         "    {} = arith.constant {} : {}\n",
         zname, zero, dtype_str
     ));
-    emitter.write_fmt(format_args!("    {} = tensor.empty() : {}\n", empty, ty));
+    mlir_dynamic::empty(&mut emitter.out, &empty, &src_info.shape, &ty, |axis| {
+        let (value, ty) = (src, ty.as_str());
+        SizeOf(value, ty, axis)
+    });
     emitter.write_fmt(format_args!(
         "    %{} = linalg.generic {{indexing_maps = [{id_map}, {id_map}], \
          iterator_types = [{iters}]}} ins(%{} : {ty}) outs({} : {ty}) {{\n",
@@ -475,13 +473,7 @@ fn emit_tensor_relu_grad(emitter: &mut MlirEmitter, dst: ValueId, grad: ValueId,
     let dtype = src_info.dtype.clone();
     let dtype_str = dtype_to_mlir(&dtype);
     let ty = tensor_type(&src_info.shape, dtype_str);
-    let rank = src_info.shape.len();
-    let dims = (0..rank)
-        .map(|d| format!("d{d}"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let iters = vec!["\"parallel\""; rank].join(", ");
-    let id_map = format!("affine_map<({dims}) -> ({dims})>");
+    let (iters, id_map) = mlir_dynamic::parallel(src_info.shape.len());
     let (zero, cmp_op) = match dtype {
         DType::F32 | DType::F16 | DType::BF16 => ("0.0", "arith.cmpf \"ogt\","),
         _ => ("0", "arith.cmpi \"sgt\","),
@@ -497,7 +489,10 @@ fn emit_tensor_relu_grad(emitter: &mut MlirEmitter, dst: ValueId, grad: ValueId,
         "    {} = arith.constant {} : {}\n",
         zname, zero, dtype_str
     ));
-    emitter.write_fmt(format_args!("    {} = tensor.empty() : {}\n", empty, ty));
+    mlir_dynamic::empty(&mut emitter.out, &empty, &src_info.shape, &ty, |axis| {
+        let (value, ty) = (src, ty.as_str());
+        SizeOf(value, ty, axis)
+    });
     emitter.write_fmt(format_args!(
         "    %{} = linalg.generic {{indexing_maps = [{id_map}, {id_map}, {id_map}], \
          iterator_types = [{iters}]}} ins(%{}, %{} : {ty}, {ty}) outs({} : {ty}) {{\n",
@@ -1078,161 +1073,113 @@ fn emit_slice(emitter: &mut MlirEmitter, dst: ValueId, src: ValueId, dims: &[Sli
     let dtype_str = dtype_to_mlir(&src_info.dtype);
     let src_ty = tensor_type(&src_info.shape, dtype_str);
     let rank = src_info.shape.len();
-    let mut offsets = if rank == 0 {
-        Vec::new()
-    } else {
-        vec!["0".to_string(); rank]
-    };
-    let mut sizes = Vec::new();
-    let mut strides = if rank == 0 {
-        Vec::new()
-    } else {
-        vec!["1".to_string(); rank]
-    };
-    for spec in dims {
-        if rank == 0 {
-            continue;
-        }
-        let axis = spec.axis.clamp(0, rank as i64 - 1) as usize;
-        offsets[axis] = spec.start.to_string();
-        if let Some(end) = spec.end {
-            let size = if let Some(ShapeDim::Known(_dim)) = src_info.shape.get(axis) {
-                let start = spec.start.max(0) as usize;
-                let end = end.max(spec.start) as usize;
-                (end - start).max(1)
-            } else {
-                1
-            };
-            sizes.push((axis, size.to_string()));
-        }
-        strides[axis] = spec.stride.max(1).to_string();
-    }
-    sizes.sort_by_key(|(axis, _)| *axis);
-    let mut final_sizes = vec![];
-    for i in 0..rank {
-        if let Some((_, size)) = sizes.iter().find(|(axis, _)| *axis == i) {
-            final_sizes.push(size.clone());
-        } else if let Some(dim) = src_info.shape.get(i) {
-            match dim {
-                ShapeDim::Known(n) => final_sizes.push(n.to_string()),
-                ShapeDim::Sym(sym) => final_sizes.push(sym.to_string()),
-            }
-        } else {
-            final_sizes.push("1".to_string());
-        }
-    }
-    let dst_shape = dims.iter().fold(src_info.shape.clone(), |mut acc, spec| {
-        if acc.is_empty() {
-            return acc;
-        }
-        let axis = spec.axis.clamp(0, acc.len() as i64 - 1) as usize;
-        if let Some(end) = spec.end {
-            let start = spec.start.max(0) as usize;
-            let end = end.max(spec.start) as usize;
-            let stride = spec.stride.max(1) as usize;
-            let len = (end - start).div_ceil(stride);
-            acc[axis] = ShapeDim::Known(len);
-        }
-        acc
+    let name = emitter.tmp();
+    let mut offsets = vec!["0".to_string(); rank];
+    let mut strides = vec!["1".to_string(); rank];
+    let mut dst_shape = src_info.shape.clone();
+    let mut sizes = mlir_dynamic::sizes(&mut emitter.out, &name, &src_info.shape, |axis| {
+        SizeOf(src, &src_ty, axis)
     });
+    for spec in dims.iter().filter(|_| rank > 0) {
+        let axis = spec.axis.clamp(0, rank as i64 - 1) as usize;
+        let (start, stride) = (spec.start.max(0), spec.stride.max(1));
+        offsets[axis] = start.to_string();
+        strides[axis] = stride.to_string();
+        let end = match (spec.end, &src_info.shape[axis]) {
+            (Some(end), _) => Some(end),
+            (None, ShapeDim::Known(n)) => Some(*n as i64),
+            (None, ShapeDim::Sym(_)) => None,
+        };
+        if let Some(end) = end {
+            let len = (end.max(start) - start) as usize;
+            let len = len.div_ceil(stride as usize);
+            dst_shape[axis] = ShapeDim::Known(len);
+            sizes[axis] = len.to_string();
+        } else if start > 0 || stride > 1 {
+            let (whole, size) = (sizes[axis].clone(), format!("{name}_s{axis}"));
+            emitter.write_fmt(format_args!(
+                "    {size} = affine.apply affine_map<(d0) -> ((d0 - {start}) ceildiv {stride})>({whole})\n"
+            ));
+            sizes[axis] = size;
+        }
+    }
     let dst_ty = tensor_type(&dst_shape, dtype_str);
-    let offsets_str = if offsets.is_empty() {
-        String::new()
-    } else {
-        offsets.join(", ")
-    };
-    let sizes_str = if final_sizes.is_empty() {
-        String::new()
-    } else {
-        final_sizes.join(", ")
-    };
-    let strides_str = if strides.is_empty() {
-        String::new()
-    } else {
-        strides.join(", ")
-    };
     emitter.write_fmt(format_args!(
         "    %{} = tensor.extract_slice %{}[{}] [{}] [{}] : {} to {}\n",
-        dst.0, src.0, offsets_str, sizes_str, strides_str, src_ty, dst_ty
+        dst.0,
+        src.0,
+        offsets.join(", "),
+        sizes.join(", "),
+        strides.join(", "),
+        src_ty,
+        dst_ty
     ));
     emitter.record_tensor(dst, src_info.dtype, dst_shape);
 }
 
+/// `dst[.., i, ..] = src[.., indices[i], ..]` on `axis`, one slice for each index.
 fn emit_gather(emitter: &mut MlirEmitter, dst: ValueId, src: ValueId, indices: ValueId, axis: i64) {
-    let src_info = emitter
-        .tensor_info(&src)
-        .cloned()
-        .unwrap_or_else(|| TensorInfo {
-            dtype: DType::F32,
-            shape: vec![],
-        });
-    let idx_info = emitter
-        .tensor_info(&indices)
-        .cloned()
-        .unwrap_or_else(|| TensorInfo {
-            dtype: DType::I32,
-            shape: vec![],
-        });
-    let dtype_str = dtype_to_mlir(&src_info.dtype);
+    let missing = |dtype| TensorInfo {
+        dtype,
+        shape: vec![],
+    };
+    let src_info = emitter.tensor_info(&src).cloned();
+    let src_info = src_info.unwrap_or_else(|| missing(DType::F32));
+    let idx_info = emitter.tensor_info(&indices).cloned();
+    let idx_info = idx_info.unwrap_or_else(|| missing(DType::I32));
+    let (dtype_str, idx_str) = (
+        dtype_to_mlir(&src_info.dtype),
+        dtype_to_mlir(&idx_info.dtype),
+    );
     let src_ty = tensor_type(&src_info.shape, dtype_str);
-    let idx_ty = tensor_type(&idx_info.shape, "i32");
-    let axis = axis.clamp(0, src_info.shape.len() as i64 - 1) as usize;
-    let mut result_shape = src_info.shape.clone();
-    if let Some(dim) = idx_info.shape.first() {
-        result_shape[axis] = dim.clone();
-    }
+    let idx_ty = tensor_type(&idx_info.shape, idx_str);
+    let rank = src_info.shape.len();
+    let axis = axis.clamp(0, (rank as i64 - 1).max(0)) as usize;
+    let count = idx_info.shape.first().cloned();
+    let count = count.unwrap_or(ShapeDim::Known(0));
+    let with_axis = |dim: &ShapeDim| {
+        let mut shape = src_info.shape.clone();
+        if let Some(slot) = shape.get_mut(axis) {
+            *slot = dim.clone();
+        }
+        shape
+    };
+    let (row_shape, result_shape) = (with_axis(&ShapeDim::Known(1)), with_axis(&count));
+    let row_ty = tensor_type(&row_shape, dtype_str);
     let result_ty = tensor_type(&result_shape, dtype_str);
-    let empty_name = emitter.tmp();
+    let source = |dim: usize| match dim == axis {
+        true => SizeOf(indices, &idx_ty, 0),
+        false => SizeOf(src, &src_ty, dim),
+    };
+    let t = emitter.tmp();
+    let out = &mut emitter.out;
+    mlir_dynamic::empty(out, &t, &result_shape, &result_ty, source);
+    match &count {
+        ShapeDim::Known(n) => writeln!(out, "    {t}_n = arith.constant {n} : index").unwrap(),
+        ShapeDim::Sym(_) => mlir_dynamic::dim(out, &format!("{t}_n"), &source(axis)),
+    }
+    let row = mlir_dynamic::sizes(out, &format!("{t}_row"), &row_shape, source).join(", ");
+    let at = |index: &str| {
+        let mut offsets = vec!["0"; rank];
+        if let Some(slot) = offsets.get_mut(axis) {
+            *slot = index;
+        }
+        offsets.join(", ")
+    };
+    let ones = vec!["1"; rank].join(", ");
+    let (from, to) = (at(&format!("{t}_k")), at("%i0"));
+    let dst = dst.0;
+    let (src_id, idx_id) = (src.0, indices.0);
     emitter.write_fmt(format_args!(
-        "    {empty} = tensor.empty() : {result_ty}\n",
-        empty = empty_name,
-        result_ty = result_ty
+        "    {t}_0 = arith.constant 0 : index\n    {t}_1 = arith.constant 1 : index\n    \
+         %{dst} = scf.for %i0 = {t}_0 to {t}_n step {t}_1 iter_args(%acc = {t}) -> ({result_ty}) {{\n      \
+         {t}_i = tensor.extract %{idx_id}[%i0] : {idx_ty}\n      \
+         {t}_k = arith.index_cast {t}_i : {idx_str} to index\n      \
+         {t}_r = tensor.extract_slice %{src_id}[{from}] [{row}] [{ones}] : {src_ty} to {row_ty}\n      \
+         {t}_u = tensor.insert_slice {t}_r into %acc[{to}] [{row}] [{ones}] : {row_ty} into {result_ty}\n      \
+         scf.yield {t}_u : {result_ty}\n    }}\n"
     ));
-    let upper_bound = idx_info
-        .shape
-        .first()
-        .map(|d| match d {
-            ShapeDim::Known(n) => n.to_string(),
-            ShapeDim::Sym(s) => s.to_string(),
-        })
-        .unwrap_or_else(|| "0".to_string());
-    let loop_result = format!("%{}", dst.0);
-    emitter.write_fmt(format_args!(
-        "    {loop_result} = scf.for %i0 = 0 to {upper} step 1 iter_args(%acc = {empty}) -> {result_ty} {{\n",
-        loop_result = loop_result,
-        upper = upper_bound,
-        empty = empty_name,
-        result_ty = result_ty
-    ));
-    let idx_name = emitter.tmp();
-    emitter.write_fmt(format_args!(
-        "      {idx_name} = tensor.extract %{}[%i0] : {}\n",
-        indices.0,
-        idx_ty,
-        idx_name = idx_name
-    ));
-    let val_name = emitter.tmp();
-    emitter.write_fmt(format_args!(
-        "      {val_name} = tensor.extract %{}[{idx_name}] : {}\n",
-        src.0,
-        src_ty,
-        val_name = val_name,
-        idx_name = idx_name
-    ));
-    let updated_name = emitter.tmp();
-    emitter.write_fmt(format_args!(
-        "      {updated} = tensor.insert {val_name} into %acc[%i0] : {result_ty}\n",
-        updated = updated_name,
-        val_name = val_name,
-        result_ty = result_ty
-    ));
-    emitter.write_fmt(format_args!(
-        "      scf.yield {updated} : {result_ty}\n",
-        updated = updated_name,
-        result_ty = result_ty
-    ));
-    emitter.write_line("    }");
-    emitter.record_tensor(dst, src_info.dtype, result_shape);
+    emitter.record_tensor(ValueId(dst), src_info.dtype, result_shape);
 }
 
 fn dtype_to_mlir(dtype: &DType) -> &str {

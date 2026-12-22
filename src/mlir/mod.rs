@@ -43,11 +43,14 @@ pub use lowering::{
 ///
 /// `linalg.matmul` and `linalg.conv_2d_nhwc_hwcf` add each product into the output
 /// element. `tensor.empty` does not write 0, so the caller passes the filled name as `outs`.
-fn zeroed_empty(
+///
+/// The size of a symbolic dimension is the one of the operand dimension that `of` gives.
+fn zeroed_empty<'a>(
     body: &mut String,
     id: usize,
-    dtype: &crate::types::DType,
+    (dtype, shape): (&crate::types::DType, &[crate::types::ShapeDim]),
     tensor_ty: &str,
+    of: impl Fn(usize) -> crate::eval::mlir_dynamic::SizeOf<'a>,
 ) -> String {
     use crate::types::DType;
     use std::fmt::Write;
@@ -56,16 +59,14 @@ fn zeroed_empty(
         DType::F64 | DType::F32 | DType::F16 | DType::BF16 => "0.0",
         _ => "0",
     };
-    let lines = [
-        format!("    %z{id} = arith.constant {zero_lit} : {elem}"),
-        format!("    %tmp{id} = tensor.empty() : {tensor_ty}"),
-        format!(
-            "    %acc{id} = linalg.fill ins(%z{id} : {elem}) \
-             outs(%tmp{id} : {tensor_ty}) -> {tensor_ty}"
-        ),
-    ];
-    for line in lines {
-        writeln!(body, "{line}").expect("write to string cannot fail");
-    }
+    writeln!(body, "    %z{id} = arith.constant {zero_lit} : {elem}")
+        .expect("write to string cannot fail");
+    crate::eval::mlir_dynamic::empty(body, &format!("%tmp{id}"), shape, tensor_ty, of);
+    writeln!(
+        body,
+        "    %acc{id} = linalg.fill ins(%z{id} : {elem}) \
+         outs(%tmp{id} : {tensor_ty}) -> {tensor_ty}"
+    )
+    .expect("write to string cannot fail");
     format!("%acc{id}")
 }

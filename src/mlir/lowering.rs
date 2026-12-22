@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use super::zeroed_empty;
+use crate::eval::mlir_dynamic::{self, SizeOf};
 use crate::ir::{BinOp, IRModule, Instr, ValueId};
 #[cfg(feature = "std-surface")]
 use crate::mlir::gemm_tuning::*;
@@ -617,6 +618,12 @@ impl LoweringContext {
             #[cfg(feature = "std-surface")]
             fn_ret_abi: None,
         }
+    }
+
+    /// `%tmp<dst> = tensor.empty` of the shape of the operand `src`.
+    fn emit_empty_like(&mut self, dst: ValueId, src: ValueId, shape: &[ShapeDim], ty: &str) {
+        let of = |axis| SizeOf(src, ty, axis);
+        mlir_dynamic::empty(&mut self.body, &format!("%tmp{}", dst.0), shape, ty, of);
     }
 
     fn emit_line(&mut self, line: &str) {
@@ -1530,6 +1537,11 @@ impl LoweringContext {
                 self.values.insert(*id, ValueKind::ScalarF64);
             }
             Instr::ConstTensor(id, dtype, shape, fill) => {
+                if let Some(ShapeDim::Sym(name)) = shape.iter().find(|d| known_dim(d).is_none()) {
+                    return Err(MlirLowerError::ShapeError(format!(
+                        "a constant tensor has no operand that gives the size of the symbolic dimension `{name}`"
+                    )));
+                }
                 let dtype_str = dtype.as_str();
                 let tensor_ty = tensor_type(shape, dtype_str);
                 let fill_value = format_fill(*fill, dtype)
@@ -2520,7 +2532,13 @@ impl LoweringContext {
                 let b_info = self.tensor_info(b, "matmul rhs")?;
                 let (out_shape, m_ty, n_ty, result_ty) =
                     matmul_shapes(&a_info.shape, &b_info.shape, a_info.dtype.as_str())?;
-                let zero_ref = zeroed_empty(&mut self.body, dst.0, &a_info.dtype, &result_ty);
+                // `[m, k] @ [k, n]`: the rows of the left operand, the columns of the right one.
+                let source = |axis| match axis {
+                    0 => SizeOf(*a, &m_ty, axis),
+                    _ => SizeOf(*b, &n_ty, axis),
+                };
+                let result = (&a_info.dtype, out_shape.as_slice());
+                let zero_ref = zeroed_empty(&mut self.body, dst.0, result, &result_ty, source);
                 // Grouped `ins(%a, %b : ta, tb)` form — the only one mlir-opt's
                 // linalg named-op parser accepts (a per-operand `ins(%a : ta, %b : tb)`
                 // is rejected as "expected non-function type").
@@ -2548,7 +2566,13 @@ impl LoweringContext {
                 let filter_info = self.tensor_info(filter, "conv2d filter")?;
                 let (out_shape, input_ty, filter_ty, result_ty) =
                     conv2d_shapes(&input_info, &filter_info, *stride_h, *stride_w, *padding)?;
-                let zero_ref = zeroed_empty(&mut self.body, dst.0, &input_info.dtype, &result_ty);
+                // The batch is the one of the input, the channels are the last of the filter.
+                let source = |axis| match axis {
+                    3 => SizeOf(*filter, &filter_ty, axis),
+                    _ => SizeOf(*input, &input_ty, axis),
+                };
+                let result = (&input_info.dtype, out_shape.as_slice());
+                let zero_ref = zeroed_empty(&mut self.body, dst.0, result, &result_ty, source);
                 // Grouped `ins(%a, %b : ta, tb)` form (see MatMul above).
                 self.emit_line(&format!(
                     "    %{} = linalg.conv_2d_nhwc_hwcf ins(%{}, %{} : {}, {}) outs({} : {}) -> {}",
@@ -2563,38 +2587,24 @@ impl LoweringContext {
                 );
             }
             Instr::Relu { dst, src } => {
-                // RFC 0012 elementwise activation: relu(x) = max(x, 0). Emitted
-                // as a shape-preserving `linalg.generic` whose body does a single
-                // `arith.maximumf` against a captured `0.0` constant — a pure
-                // elementwise map (no reassociation), so Q16.16 bit-identity holds.
+                // RFC 0012 elementwise activation: relu(x) = max(x, 0), a pure elementwise
+                // `linalg.generic` (no reassociation: Q16.16 bit-identity holds).
                 let info = self.tensor_info(src, "relu")?;
                 let elem = info.dtype.as_str();
-                // relu(x) = max(x, 0); the max op + zero literal are dtype-
-                // dependent: float uses `arith.maximumf` vs `0.0`, integer/
-                // Q16.16 uses `arith.maxsi` vs `0` (a float op/literal on an
-                // integer type is invalid MLIR). Pure elementwise either way.
+                // Float dtypes, `F64` included (RFC 0012 §5.1), use `arith.maximumf` vs
+                // `0.0`; integer and Q16.16 ones `arith.maxsi` vs `0`: the other pair is
+                // invalid MLIR on the element type.
                 let (zero_lit, max_op) = match &info.dtype {
-                    // RFC 0012 §5.1: `F64` is a float tensor too — it must use the
-                    // float `arith.maximumf` vs `0.0`, NOT fall through to the
-                    // integer `_` arm (`arith.maxsi` / int `0` on an `f64` element
-                    // is invalid MLIR — mlir-opt rejects it). Same class as the
-                    // already-fixed `select_arith_op` F64 omission.
                     DType::F64 | DType::F32 | DType::F16 | DType::BF16 => ("0.0", "arith.maximumf"),
                     _ => ("0", "arith.maxsi"),
                 };
                 let ty = tensor_type(&info.shape, elem);
-                let rank = info.shape.len();
-                let dims = (0..rank)
-                    .map(|d| format!("d{d}"))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                let iters = vec!["\"parallel\""; rank].join(", ");
-                let id_map = format!("affine_map<({dims}) -> ({dims})>");
+                let (iters, id_map) = mlir_dynamic::parallel(info.shape.len());
                 self.emit_line(&format!(
                     "    %zero{} = arith.constant {zero_lit} : {elem}",
                     dst.0
                 ));
-                self.emit_line(&format!("    %tmp{} = tensor.empty() : {ty}", dst.0));
+                self.emit_empty_like(*dst, *src, &info.shape, &ty);
                 self.emit_line(&format!(
                     "    %{} = linalg.generic {{indexing_maps = [{id_map}, {id_map}], \
                      iterator_types = [{iters}]}} ins(%{} : {ty}) outs(%tmp{} : {ty}) {{",
@@ -2619,41 +2629,26 @@ impl LoweringContext {
                 );
             }
             Instr::ReluGrad { dst, grad, src } => {
-                // RFC 0012 backward activation: dx = select(src > 0, grad, 0).
-                // Emitted as a two-input shape-preserving `linalg.generic` whose
-                // body does `arith.cmpf "ogt"` against a captured `0.0` then
-                // `arith.select` — a pure elementwise map (no reassociation), so
-                // cross-substrate Q16.16 bit-identity holds. `grad` (upstream)
-                // and `src` (the ReLU input) share the same shape.
+                // RFC 0012 backward activation: dx = select(src > 0, grad, 0), a pure
+                // elementwise `linalg.generic` (no reassociation: Q16.16 bit-identity
+                // holds). `grad` and `src` (the ReLU input) share the same shape.
                 let info = self.tensor_info(src, "relu_grad")?;
                 let elem = info.dtype.as_str();
-                // ReLU-backward gate is dtype-dependent: float tensors compare
-                // with `cmpf "ogt"` vs a `0.0` constant; integer/Q16.16 tensors
-                // must use `cmpi "sgt"` vs `0` (a float literal or `cmpf` on an
-                // integer type is invalid MLIR). Pure elementwise either way.
+                // The dtype rule of `Relu` above: `cmpf "ogt"` vs `0.0` for each float
+                // dtype, `cmpi "sgt"` vs `0` for an integer one.
                 let (zero_lit, cmp_op) = match &info.dtype {
-                    // RFC 0012 §5.1: `F64` float tensors gate with `cmpf "ogt"` vs
-                    // `0.0`, NOT the integer `cmpi "sgt"` / int `0` (`cmpi` on an
-                    // `f64` element is invalid MLIR). Same F64-into-integer-arm
-                    // class as `Relu` above and the fixed `select_arith_op`.
                     DType::F64 | DType::F32 | DType::F16 | DType::BF16 => {
                         ("0.0", "arith.cmpf \"ogt\"")
                     }
                     _ => ("0", "arith.cmpi \"sgt\""),
                 };
                 let ty = tensor_type(&info.shape, elem);
-                let rank = info.shape.len();
-                let dims = (0..rank)
-                    .map(|d| format!("d{d}"))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                let iters = vec!["\"parallel\""; rank].join(", ");
-                let id_map = format!("affine_map<({dims}) -> ({dims})>");
+                let (iters, id_map) = mlir_dynamic::parallel(info.shape.len());
                 self.emit_line(&format!(
                     "    %zero{} = arith.constant {zero_lit} : {elem}",
                     dst.0
                 ));
-                self.emit_line(&format!("    %tmp{} = tensor.empty() : {ty}", dst.0));
+                self.emit_empty_like(*dst, *src, &info.shape, &ty);
                 self.emit_line(&format!(
                     "    %{} = linalg.generic {{indexing_maps = [{id_map}, {id_map}, {id_map}], \
                      iterator_types = [{iters}]}} ins(%{}, %{} : {ty}, {ty}) outs(%tmp{} : {ty}) {{",
@@ -12027,10 +12022,15 @@ fn conv_output_dim(
         ConvPadding::Same => crate::linalg::conv_output_dim_same(input_known, stride)
             .map_err(MlirLowerError::ShapeError)?,
     };
-    Ok(match result {
-        Some(n) => ShapeDim::Known(n),
-        None => input.clone(),
-    })
+    // A symbolic extent stays only when the convolution keeps its size.
+    let kept = stride == 1 && (matches!(padding, ConvPadding::Same) || kernel_known == Some(1));
+    match result {
+        Some(n) => Ok(ShapeDim::Known(n)),
+        None if kept => Ok(input.clone()),
+        None => Err(MlirLowerError::ShapeError(
+            "conv2d changes the size of a symbolic height or width".into(),
+        )),
+    }
 }
 
 fn known_dim(dim: &ShapeDim) -> Option<usize> {
