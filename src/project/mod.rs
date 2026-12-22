@@ -1980,11 +1980,11 @@ fn build_project_consts(
             }
         }
     }
-    let mut out = std::collections::BTreeMap::new();
-    let mut poisoned = std::collections::BTreeSet::new();
+    let (mut out, mut poisoned) = Default::default();
     for (_path, module) in parsed {
         walk(&module.items, &mut out, &mut poisoned);
     }
+    active_module_table::owned_consts::add(parsed, &mut out);
     (out, poisoned)
 }
 

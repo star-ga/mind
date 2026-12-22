@@ -5,7 +5,7 @@
 //! The type of a tuple element, of a constant of another module and of a field, and the number of
 //! arguments of a call. A submodule of `int_types_run`.
 
-use crate::common::project_parity::assert_refused;
+use crate::common::project_parity::{assert_both, assert_refused};
 use crate::widths::both;
 
 /// Before, the build stopped with a panic at `t.1` when `t` had no annotation.
@@ -97,4 +97,61 @@ fn a_tuple_index_reads_the_type_of_its_element() {
         let main = format!("fn score() -> i64 {{ {body} }}");
         assert_refused(&format!("width_{name}"), &main, &[], &["E6009", why]);
     }
+}
+
+/// `lib_a.K` is the constant of `lib_a`. Before, the build read the `K` of the reading module.
+#[test]
+fn a_qualified_constant_is_that_of_its_module() {
+    let k = "pub const K: u8 = 200;";
+    let wide = "pub const K: u64 = 0 - 1;\npub const L: u64 = K / 2;";
+    for (name, main, lib_a, want) in [
+        (
+            "constant",
+            "const K: i64 = 1000;\nfn score() -> i64 { return K / 100 + ((lib_a.K + lib_a.K) / 3) as i64; }",
+            k,
+            58,
+        ),
+        (
+            "local",
+            "fn score() -> i64 { let K: i64 = 7; return lib_a.K as i64 + K; }",
+            k,
+            207,
+        ),
+        (
+            "parameter",
+            "fn g(K: i64) -> i64 { return lib_a.K as i64 + K; }\nfn score() -> i64 { return g(7); }",
+            k,
+            207,
+        ),
+        (
+            "loop",
+            "fn score() -> i64 { let mut n: i64 = 0; for K in 0..3 { n = n + lib_a.K as i64; } return n - 500; }",
+            k,
+            100,
+        ),
+        (
+            "expression",
+            "const K: i64 = 2;\nfn score() -> i64 { if lib_a.L == 9223372036854775807 { return K; } return 0; }",
+            wide,
+            2,
+        ),
+        (
+            "bare_expression",
+            "fn score() -> i64 { if L == 9223372036854775807 { return 1; } return 0; }",
+            wide,
+            1,
+        ),
+    ] {
+        let main = format!("import lib_a;\n{main}");
+        assert_both(
+            &format!("qualified_{name}"),
+            &main,
+            &[("lib_a", lib_a)],
+            want,
+        );
+    }
+    let main = "import lib_a;\nconst K: i64 = 9;\nfn score() -> i64 { return lib_a.K; }";
+    let other = [("lib_a", "pub const M: i64 = 1;")];
+    let why = ["E6009", "name that its module does not export"];
+    assert_refused("qualified_absent", main, &other, &why);
 }

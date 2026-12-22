@@ -59,6 +59,9 @@ mod imported_extern_decls;
 mod lower_entry;
 #[path = "lower_import_consts.rs"]
 mod lower_import_consts;
+#[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+#[path = "qualified_consts.rs"]
+mod qualified_consts;
 #[cfg(feature = "std-surface")]
 #[path = "tuple_index.rs"]
 mod tuple_index;
@@ -1356,6 +1359,15 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     let preprocessed = preprocess_collection_mutations(module);
     #[cfg(feature = "std-surface")]
     let module = preprocessed.as_ref().unwrap_or(module);
+    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+    let qualified = match qualified_consts::normalize(module) {
+        Ok(qualified) => qualified,
+        Err(span) => {
+            return lower_entry::refuse(context, "name that its module does not export", span);
+        }
+    };
+    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+    let module = qualified.as_ref().unwrap_or(module);
     #[cfg(feature = "std-surface")]
     let ordered = super::operand_order::normalize(module);
     #[cfg(feature = "std-surface")]
@@ -1386,6 +1398,8 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     super::callees::install(module, &local_type_aliases);
     #[cfg(feature = "std-surface")]
     let int_types = super::int_types::lowering_table(module);
+    #[cfg(feature = "std-surface")]
+    int_types.type_project_consts();
     #[cfg(feature = "std-surface")]
     let (typed, narrow_types) = int_types.elaborate(module);
     #[cfg(feature = "std-surface")]

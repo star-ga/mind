@@ -71,6 +71,19 @@ pub fn set_project_consts(consts: std::collections::BTreeMap<String, crate::ast:
     PROJECT_CONSTS.with(|c| *c.borrow_mut() = consts);
 }
 
+/// Replace each constant expression of the cross-module table for which `typed` gives a new one.
+pub fn map_project_consts(typed: &dyn Fn(&crate::ast::Node) -> Option<crate::ast::Node>) {
+    let mut consts = PROJECT_CONSTS.with(|c| std::mem::take(&mut *c.borrow_mut()));
+    for value in consts.values_mut() {
+        if !matches!(value, crate::ast::Node::Lit(..))
+            && let Some(new) = typed(value)
+        {
+            *value = new;
+        }
+    }
+    PROJECT_CONSTS.with(|c| *c.borrow_mut() = consts);
+}
+
 /// Reset the cross-module const table after the per-file compile loop so a
 /// subsequent single-file compile sees an empty table and stays byte-identical.
 pub fn clear_project_consts() {

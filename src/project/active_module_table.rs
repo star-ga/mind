@@ -20,6 +20,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::module_table::ModuleTable;
 
+pub(crate) mod owned_consts;
+mod qualified;
+pub(crate) use qualified::{QualifiedFn, exports, lookup_qualified_fn, qualified_owner};
+
 pub(super) type ResolvedImportMap = BTreeMap<(String, Vec<String>), String>;
 type QualifiedImportMap = BTreeMap<(String, usize, usize, String, bool), String>;
 
@@ -252,52 +256,6 @@ impl Drop for FileScopeGuard {
         QUALIFIED_CALL_IMPORTS.with(|cell| {
             *cell.borrow_mut() = std::mem::take(&mut self.previous_calls);
         });
-    }
-}
-
-/// A module-qualified call after the parser folds it to the bare member.
-pub(crate) enum QualifiedFn {
-    /// This span has no recorded qualifier.
-    Bare,
-    /// The qualifier does not name one imported module, or that module does
-    /// not export `name`.
-    Missing,
-    /// Defining module and exported signature.
-    Found(String, super::module_table::ExportedFn),
-}
-
-/// Signature of a desugared `qualifier.name` call. A bare call stays
-/// [`QualifiedFn::Bare`] so the caller can use the ordinary name lookup.
-pub(crate) fn lookup_qualified_fn(span: crate::ast::Span, name: &str) -> QualifiedFn {
-    let key = (span.start(), span.end());
-    let slot = QUALIFIED_CALL_IMPORTS.with(|cell| cell.borrow().get(&key).cloned());
-    let Some(import) = slot else {
-        return QualifiedFn::Bare;
-    };
-    let Some(dotted) = import else {
-        return QualifiedFn::Missing;
-    };
-    let path: Vec<String> = dotted.split('.').map(str::to_string).collect();
-    let Some(owner) = resolve_import(
-        crate::qualified_enums::current_module_path().as_deref(),
-        &path,
-    ) else {
-        return QualifiedFn::Missing;
-    };
-    let found = ACTIVE.with(|active| {
-        active.borrow().as_ref().and_then(|table| {
-            table.get(&owner).and_then(|module| {
-                module
-                    .exported_fns
-                    .iter()
-                    .find(|function| function.name == name)
-                    .cloned()
-            })
-        })
-    });
-    match found {
-        Some(signature) => QualifiedFn::Found(owner, signature),
-        None => QualifiedFn::Missing,
     }
 }
 

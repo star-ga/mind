@@ -8,7 +8,7 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use super::decls::constant_type;
-use super::{Declared, Decls, Engine, Schemas, elaborate};
+use super::{Declared, Decls, Engine, Schemas, Typer, elaborate};
 use crate::ast::{Literal, Module, Node, Span, TypeAnn};
 use crate::eval::callees;
 
@@ -55,13 +55,24 @@ impl Table {
     pub(in crate::eval) fn elaborate(&self, module: &Module) -> (Option<Module>, bool) {
         elaborate(module, self, Engine::Lowering)
     }
+
+    /// Write the types in the constant expressions of the project: a reader lowers the value of
+    /// an imported constant in its own code.
+    pub(in crate::eval) fn type_project_consts(&self) {
+        crate::ir::map_project_consts(&|value| Typer::new(self, Engine::Lowering).item(value));
+    }
 }
 
 /// The type of the constant `name` that the module imports: an inlined constant has a bare
 /// name, so several modules may declare it, and then only an imported one counts.
 #[cfg(feature = "cross-module-imports")]
 fn imported_constant(name: &str) -> Option<TypeAnn> {
-    let found = crate::qualified_enums::imported_const_declared_types(name);
+    // A complete name (`qualified_consts`) has one owner.
+    let (module, bare) = name
+        .rsplit_once('.')
+        .map_or((None, name), |(module, bare)| (Some(module), bare));
+    let mut found = crate::qualified_enums::imported_const_declared_types(bare);
+    found.retain(|(owner, _)| module.is_none_or(|module| module == owner));
     let imports = crate::ir::with_global_enums(|g| {
         let owner = crate::qualified_enums::current_module_path()?;
         g.qualified.module_imports.get(&owner).cloned()

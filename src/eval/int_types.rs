@@ -117,6 +117,7 @@ impl<'d> Typer<'d> {
         let mut typed = item.clone();
         let name = match item {
             Node::FnDef(fd, _) => Some(&fd.name),
+            Node::Const { name, .. } => Some(name),
             _ => None,
         };
         let _scope = name.and_then(|name| self.decls.enter(name));
