@@ -7,12 +7,14 @@ to MIND's Rust compiler, avoiding subprocess overhead.
 
 Usage:
     python benchmark_python_bindings.py
+    python benchmark_python_bindings.py --compile-only   # one program, no torch needed
 """
 
-import mind  # Python bindings to MIND Rust compiler
-import torch
-import time
 import statistics
+import sys
+import time
+
+import mind  # Python bindings to MIND Rust compiler
 from typing import Dict, List
 
 WARMUP_RUNS = 10
@@ -209,5 +211,31 @@ def main():
     print()
 
 
+def compile_only() -> None:
+    """Compile time of one matmul program through the Python bindings (no subprocess)."""
+    program = """
+    let x: Tensor[f32,(100,100)] = 0;
+    let y: Tensor[f32,(100,100)] = 1;
+    tensor.matmul(x, y)
+"""
+    print(f"MIND compile time via Python bindings (warmup {WARMUP_RUNS}, samples {SAMPLE_SIZE})")
+    for _ in range(WARMUP_RUNS):
+        mind.compile(program)
+    times = []
+    for _ in range(SAMPLE_SIZE):
+        start = time.perf_counter()
+        mind.compile(program)
+        times.append((time.perf_counter() - start) * 1_000_000)  # Convert to µs
+    print(f"  Mean:   {statistics.mean(times):.1f} µs")
+    print(f"  StdDev: {statistics.stdev(times):.1f} µs")
+    print(f"  Min:    {min(times):.1f} µs")
+    print(f"  Max:    {max(times):.1f} µs")
+
+
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--compile-only"]:
+        compile_only()
+    else:
+        import torch  # the comparison needs it, the compile timing does not
+
+        main()

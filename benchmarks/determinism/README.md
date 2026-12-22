@@ -1,6 +1,6 @@
 # MIND Determinism Proof Benchmark
 
-This benchmark **proves bit-level reproducibility** of MIND compilation for patent **Claims 16-20**.
+This benchmark **proves bit-level reproducibility** of MIND compilation (patent pending).
 
 ## What We Prove
 
@@ -53,18 +53,14 @@ SUMMARY: 4/4 tests DETERMINISTIC
 ✅ DETERMINISM VERIFIED: All outputs are bit-identical across runs
 
 This proves:
-  - Compilation is deterministic (Claims 16-20)
+  - Compilation is deterministic
   - Output is reproducible across runs
   - No non-deterministic factors
 ```
 
-## Patent Claims Supported
+## What it shows
 
-### Claims 16-20: Deterministic Compilation
-
-**Claim 16**: "A method for deterministic compilation..."
-
-**Proof**: This benchmark demonstrates that:
+This benchmark demonstrates that:
 1. Compilation produces identical output across multiple runs
 2. No randomness or non-deterministic factors
 3. Reproducibility is verifiable via cryptographic hashing
@@ -81,7 +77,7 @@ This proves:
 - Predictable performance
 - Verifiable builds
 
-### For Patents
+### As a guarantee
 - Strong, explicitly specified determinism guarantee for ML compilation
 - Many ML frameworks offer *configurable* determinism; guarantees often depend on flags, operator coverage, and hardware
 - MIND aims to provide determinism by default at the compilation level
@@ -165,8 +161,6 @@ After running, results are saved to:
 
 ## Context
 
-This benchmark is **critical** for patent Claims 16-20:
-
-> "A system for deterministic tensor program compilation, wherein the same source code produces bit-identical compiled output across multiple compilation runs."
+The same source code gives bit-identical compiled output across compilation runs (patent pending).
 
 This proof demonstrates that MIND achieves true deterministic compilation.

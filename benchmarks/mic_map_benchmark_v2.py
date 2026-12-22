@@ -1,6 +1,6 @@
 """
-MIC/MAP Patent Reference Benchmark — Reproduces Paper's Canonical Numbers
-==========================================================================
+MIC/MAP Reference Benchmark (patent pending) — the canonical numbers of the formats
+=================================================================================
 
 Reproduces the MIC/MAP reference measurements. MIC/MAP is patent pending
 (STARGA, Inc.).
@@ -10,7 +10,7 @@ Uses the ORIGINAL methodology documented in mind/benchmarks/mic_benchmark.py:
   * JSON baseline = json.dumps(..., indent=2) (pretty-printed, verbose keys)
   * Token count = len(text) // 4 (standard GPT-style heuristic)
 
-Reproduces the paper's Table I.3 / APPENDIX C numbers:
+Reproduces the canonical numbers:
   * JSON:  1133 bytes, 278 tokens
   * MIC v1: 209 bytes, 52 tokens  (5.3x token reduction, 81%)
 
@@ -33,7 +33,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-import mic_benchmark as fixture_check
+import mic_map_fixture_check as fixture_check
 
 try:
     import tiktoken
@@ -479,7 +479,7 @@ def build_cost_model(pricing: dict[str, Any], rows: list[dict[str, Any]]) -> dic
 
 
 def main() -> int:
-    print("MIC/MAP Patent Benchmark — reproducing paper's canonical numbers\n")
+    print("MIC/MAP Benchmark (patent pending) — the canonical numbers\n")
 
     # Paper's baseline: JSON with indent=2 (pretty-printed)
     json_pretty = json.dumps(SAMPLE_IR_DICT, indent=2)
@@ -578,16 +578,16 @@ def main() -> int:
         ("Paper FIG 1 claim: MIC v1 achieves ~5.3x token reduction",
          abs(ratio_mic1_paper - 5.3) <= 0.5,
          f"measured: {ratio_mic1_paper:.2f}x"),
-        ("Claim 25: ≥80% token reduction (MIC v1 vs JSON)",
+        ("≥80% token reduction (MIC v1 vs JSON)",
          (1 - mic1["tokens_approx"] / j["tokens_approx"]) >= 0.80,
          f"measured: {(1 - mic1['tokens_approx']/j['tokens_approx'])*100:.1f}%"),
-        ("Claim 1B: MIC v1 ≥4.0x fewer tokens than JSON",
+        ("MIC v1 ≥4.0x fewer tokens than JSON",
          ratio_mic1_paper >= 4.0,
          f"measured: {ratio_mic1_paper:.2f}x"),
-        ("Claim 66A: MIC v2 ≥4.0x fewer tokens than JSON",
+        ("MIC v2 ≥4.0x fewer tokens than JSON",
          ratio_mic2_paper >= 4.0,
          f"measured: {ratio_mic2_paper:.2f}x"),
-        ("Claim 87: MIC-B ≥5.0x fewer bytes than JSON",
+        ("MIC-B ≥5.0x fewer bytes than JSON",
          ratio_micb_bytes >= 5.0,
          f"measured: {ratio_micb_bytes:.2f}x"),
     ]

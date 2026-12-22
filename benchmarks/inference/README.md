@@ -140,7 +140,7 @@ This benchmark complements the compilation benchmarks:
 **Overall**: Total workflow savings require measured, tier-matched compile and
 inference results for the same workload.
 
-## Patent Relevance
+## Relevance
 
 This benchmark supports the **overall value proposition** of MIND:
 - Fast compilation enables interactive development

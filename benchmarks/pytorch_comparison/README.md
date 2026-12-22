@@ -101,9 +101,7 @@ After running, results are saved to:
 
 ## Context
 
-This benchmark supports MIND patent claims about compilation speed advantages:
-- **Claims 1-5**: Core compilation system
-- **Claims 11-15**: Fast compilation compared to prior art
+This benchmark is about compilation speed (patent pending).
 
 **Goal**: Record reproducible, explicitly scoped comparisons. A GPU frontend
 speedup claim requires a committed GPU artifact with matched timing scope.

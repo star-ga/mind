@@ -34,25 +34,25 @@ observations rather than a current speedup claim. `mojo/mojo_results.json`
 contains raw timings, but lacks the complete matched provenance needed for a
 current ratio.
 
-## Patent Benchmarks
+## Comparison benchmarks (patent pending)
 
 ### Quick Start - Run All Benchmarks
 
 ```bash
-# Run all patent benchmarks
+# Run all benchmarks
 ./run_all_benchmarks.sh
 ```
 
 ### Available Benchmarks
 
-| Benchmark | Status | Patent Claims | Description |
-|-----------|--------|---------------|-------------|
-| **[PyTorch Comparison](pytorch_comparison/)** | ⚠️ CPU artifact | Claims 1-5, 11-15 | Recorded cross-harness comparison |
-| **[Determinism Proof](determinism/)** | ✅ Ready | Claims 16-20 | Bit-level reproducibility verification |
-| **[Autograd Comparison](autograd_comparison/)** | ✅ Ready | Claims 6-10 | Gradient computation speed & memory |
-| **[JAX Comparison](jax_comparison/)** | ⚠️ Raw records | Claims 1-5 | No tier-matched ratio published |
-| **[Inference Speed](inference/)** | ✅ Ready | Supporting | Runtime execution comparison |
-| **[Mojo Comparison](mojo/)** | ⚠️ Raw artifact | Claims 1-5 | No matched ratio published |
+| Benchmark | Status | Description |
+|-----------|--------|-------------|
+| **[PyTorch Comparison](pytorch_comparison/)** | ⚠️ CPU artifact | Recorded cross-harness comparison |
+| **[Determinism Proof](determinism/)** | ✅ Ready | Bit-level reproducibility verification |
+| **[Autograd Comparison](autograd_comparison/)** | ✅ Ready | Gradient computation speed & memory |
+| **[JAX Comparison](jax_comparison/)** | ⚠️ Raw records | No tier-matched ratio published |
+| **[Inference Speed](inference/)** | ✅ Ready | Runtime execution comparison |
+| **[Mojo Comparison](mojo/)** | ⚠️ Raw artifact | No matched ratio published |
 
 ### Individual Benchmark Commands
 

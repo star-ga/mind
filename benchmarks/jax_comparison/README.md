@@ -131,7 +131,7 @@ After running, results are saved to:
 
 ## Context
 
-This benchmark supports MIND patent claims about compilation speed:
+This benchmark is about compilation speed (patent pending):
 
 **Comparison with JAX**:
 - JAX is Google's high-performance ML framework and uses XLA for compilation.

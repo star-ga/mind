@@ -1,4 +1,4 @@
-# MIND Patent Benchmarks - Environment Guide
+# MIND Benchmarks - Environment Guide
 
 ## ✅ What Works in THIS Environment (Linux CPU-only)
 
@@ -128,7 +128,7 @@ observed_ratio = pytorch_time / mind_time  # label the timing scopes
 1. **MIND compilation is fast**: 1.8-15.5 µs regardless of machine (proven by Criterion benchmarks)
 2. **PyTorch/JAX varies**: We measure on your machine
 3. **Direct comparison**: Same machine, same conditions
-4. **Patent-ready**: Real empirical data
+4. **Real empirical data**
 
 ---
 
@@ -150,7 +150,7 @@ benchmark_results_20251223_HHMMSS/
 - PyTorch: the committed record is CPU-only (`cuda_available:false`) and records 30.8–52.6× cross-harness wall-clock ratios; it is not a GPU or tier-matched claim.
 - JAX: raw process and cold-start records are retained, but no tier-matched speedup is published.
 - Mojo: no committed like-for-like result artifact is available.
-- Any patent or product claim requires a committed artifact with the timing scope and environment stated.
+- Any product claim requires a committed artifact with the timing scope and environment stated.
 - Autograd memory reduction: **~2-5×** (actual measurement)
 - Determinism: **10/10 identical hashes** (if CLI built)
 
@@ -164,8 +164,8 @@ benchmark_results_20251223_HHMMSS/
 ### Q: Do I need the private runtime repo?
 **A**: No! Benchmarks use baseline MIND values from existing public benchmarks.
 
-### Q: Will CPU-only results be valid for the patent?
-**A**: Yes! Compilation time is independent of CUDA. Patent claims are about **compilation speed**, not execution.
+### Q: Will CPU-only results be valid?
+**A**: Yes! Compilation time is independent of CUDA. The benchmarks are about **compilation speed**, not execution.
 
 ### Q: Can I run on Windows?
 **A**: Yes! Just install Python, pip, and run the same commands. Results will be similar.
@@ -174,7 +174,7 @@ benchmark_results_20251223_HHMMSS/
 **A**: It's downloading ~800MB. Use `pip install torch --index-url https://download.pytorch.org/whl/cpu` for CPU-only version (smaller).
 
 ### Q: What if I don't build MIND CLI?
-**A**: 4 out of 5 benchmarks still work! Determinism proof is optional (though valuable for Claims 16-20).
+**A**: 4 out of 5 benchmarks still work! Determinism proof is optional.
 
 ---
 
@@ -190,7 +190,7 @@ cd /home/user/mind/benchmarks
 Then:
 1. Wait ~30 minutes
 2. Collect JSON results
-3. Update patent with real numbers
+3. Update the published figures with real numbers
 4. (Optional) Build MIND CLI later for determinism proof
 
 **No Windows, no CUDA, no private repo needed!** ✅

@@ -114,22 +114,22 @@
       "detail": "measured: 5.37x"
     },
     {
-      "claim": "Claim 25: ≥80% token reduction (MIC v1 vs JSON)",
+      "claim": "≥80% token reduction (MIC v1 vs JSON)",
       "pass": true,
       "detail": "measured: 81.4%"
     },
     {
-      "claim": "Claim 1B: MIC v1 ≥4.0x fewer tokens than JSON",
+      "claim": "MIC v1 ≥4.0x fewer tokens than JSON",
       "pass": true,
       "detail": "measured: 5.37x"
     },
     {
-      "claim": "Claim 66A: MIC v2 ≥4.0x fewer tokens than JSON",
+      "claim": "MIC v2 ≥4.0x fewer tokens than JSON",
       "pass": true,
       "detail": "measured: 10.33x"
     },
     {
-      "claim": "Claim 87: MIC-B ≥5.0x fewer bytes than JSON",
+      "claim": "MIC-B ≥5.0x fewer bytes than JSON",
       "pass": true,
       "detail": "measured: 12.41x"
     }

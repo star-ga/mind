@@ -100,13 +100,9 @@ Forward Pass → Build autograd graph
 Gradients computed
 ```
 
-## Patent Claims Supported
+## What it shows (patent pending)
 
-### Claims 6-10: Compile-Time Automatic Differentiation
-
-**Claim 6**: "A method for automatic differentiation at compile time..."
-
-**Evidence**: This benchmark shows MIND generates gradient IR at compile-time, while PyTorch computes gradients at runtime.
+This benchmark shows MIND generates gradient IR at compile-time, while PyTorch computes gradients at runtime.
 
 ## Fair Comparison Notes
 

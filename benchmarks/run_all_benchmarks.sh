@@ -1,11 +1,11 @@
 #!/bin/bash
-# Master script to run all MIND patent benchmarks
+# Master script to run all MIND comparison benchmarks
 # Usage: ./run_all_benchmarks.sh
 
 set -e  # Exit on error
 
 echo "========================================================================"
-echo "MIND Patent Benchmarks - Running All Comparisons"
+echo "MIND Benchmarks - Running All Comparisons"
 echo "========================================================================"
 echo ""
 
@@ -107,7 +107,7 @@ ls -lh "$RESULTS_DIR"/*.json 2>/dev/null || echo "No results found"
 echo ""
 echo "Next steps:"
 echo "  1. Review results in $RESULTS_DIR"
-echo "  2. Update patent application with real numbers"
+echo "  2. Update the published figures with real numbers"
 echo "  3. Run determinism benchmark manually if needed"
 echo ""
 echo "For determinism proof:"

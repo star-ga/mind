@@ -77,13 +77,9 @@ conv2d               2.9 MB          XXX MB          XX.X×
 - Dead gradient elimination
 - Fusion of gradient operations
 
-## Patent Claims Supported
+## What it shows (patent pending)
 
-### Claims 6-10: Automatic Differentiation
-
-**Claim 6**: "A method for automatic differentiation at compile time..."
-
-**Proof**: This benchmark demonstrates:
+This benchmark demonstrates:
 1. MIND generates gradient code at compile time
 2. Faster backward pass than runtime autodiff
 3. Lower memory usage (no tape/graph storage)
@@ -139,8 +135,6 @@ After running, results are saved to:
 
 ## Context
 
-This benchmark supports patent Claims 6-10 about compile-time automatic differentiation:
-
-> "A system for compile-time automatic differentiation, wherein gradient computation is determined during compilation rather than at runtime."
+This benchmark measures compile-time automatic differentiation (patent pending): the gradient computation is determined during compilation, not at run time.
 
 MIND's compile-time autodiff is a key differentiator from PyTorch, TensorFlow, and JAX (which use runtime or JIT-based autodiff).

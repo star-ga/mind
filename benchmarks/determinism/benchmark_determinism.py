@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 MIND Determinism Proof Benchmark
-Proves bit-level reproducibility for patent Claims 16-20
+Proves bit-level reproducibility (patent pending)
 
 Usage:
     python benchmark_determinism.py
@@ -159,7 +159,7 @@ def test_determinism(name: str, source_code: str, num_runs: int = NUM_RUNS) -> D
 
 
 def print_determinism_proof(results: List[Dict]):
-    """Print determinism proof in patent-ready format."""
+    """Print determinism proof as a table."""
     print("\n" + "="*80)
     print("DETERMINISM VERIFICATION PROOF")
     print("="*80)
@@ -204,7 +204,7 @@ def print_determinism_proof(results: List[Dict]):
     if passed_tests == total_tests:
         print("✅ DETERMINISM VERIFIED: All outputs are bit-identical across runs")
         print("\nThis proves:")
-        print("  - Compilation is deterministic (Claims 16-20)")
+        print("  - Compilation is deterministic")
         print("  - Output is reproducible across runs")
         print("  - No non-deterministic factors (timestamps, random seeds, etc.)")
     else:
@@ -227,7 +227,7 @@ def get_system_info():
 def main():
     print("MIND Determinism Proof Benchmark")
     print("="*80)
-    print("Testing bit-level reproducibility for patent Claims 16-20")
+    print("Testing bit-level reproducibility")
     print()
 
     # System info
