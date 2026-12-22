@@ -10,8 +10,8 @@
 //! A MIND parser replaces this file with the rest of the parser.
 //!
 //! Each rule here is a `std-surface` form, like `while`: the low-level-only subset
-//! (`--no-default-features`) reads a head as a plain expression and a bound as one atom, and
-//! has no `..=`, so a program of the full surface fails closed there.
+//! (`--no-default-features`) refuses `..=`, a bound of more than one atom and a name before
+//! `{ }` in a head, so no text has two meanings in two profiles.
 
 use super::{P, ParseError};
 use crate::ast::{Literal, Node};
@@ -19,13 +19,7 @@ use crate::ast::{Literal, Node};
 impl P<'_> {
     /// Parse an expression of a head. A name followed by `{ }` there is not a record literal.
     pub(super) fn head_expr(&mut self) -> Result<Node, ParseError> {
-        if !cfg!(feature = "std-surface") {
-            return self.parse_expr();
-        }
-        let outer = std::mem::replace(&mut self.head, true);
-        let parsed = self.parse_expr();
-        self.head = outer;
-        parsed
+        self.in_head(Self::parse_expr)
     }
 
     /// A bound of a counting `for`, or its collection: a head expression (row 192), one atom
@@ -34,8 +28,35 @@ impl P<'_> {
         if cfg!(feature = "std-surface") {
             self.head_expr()
         } else {
-            self.parse_atom()
+            self.in_head(Self::parse_atom)
         }
+    }
+
+    fn in_head(
+        &mut self,
+        parse: impl FnOnce(&mut Self) -> Result<Node, ParseError>,
+    ) -> Result<Node, ParseError> {
+        let outer = std::mem::replace(&mut self.head, true);
+        let parsed = parse(self);
+        self.head = outer;
+        parsed
+    }
+
+    /// Is the empty `{ }` after a name a record literal? In a head it is the block.
+    pub(super) fn empty_brace_is_record(&self) -> bool {
+        !self.head || !cfg!(feature = "std-surface")
+    }
+
+    /// The low-level-only subset has no head rule: it refuses `Name { }` in a head.
+    pub(super) fn refuse_record_in_head(&self) -> Result<(), ParseError> {
+        if cfg!(feature = "std-surface") || !self.head || !self.at(b'}') {
+            return Ok(());
+        }
+        Err(self.err(
+            "a name before `{ }` in the head of `if`, `for` or `match` needs the `std-surface` \
+             feature (a record there is `(Name { })`)"
+                .into(),
+        ))
     }
 
     /// Run `f` outside any head: inside `( )` and a block, `Name { }` is a record literal again.
@@ -47,17 +68,21 @@ impl P<'_> {
     }
 
     /// Consume `..` or `..=` at the cursor; `Some(true)` for the inclusive form.
-    pub(super) fn range_dots(&mut self) -> Option<bool> {
-        let rest = self.b.get(self.pos..)?;
-        let (inclusive, width) = if cfg!(feature = "std-surface") && rest.starts_with(b"..=") {
+    pub(super) fn range_dots(&mut self) -> Result<Option<bool>, ParseError> {
+        let rest = self.b.get(self.pos..).unwrap_or_default();
+        let (inclusive, width) = if rest.starts_with(b"..=") {
+            if !cfg!(feature = "std-surface") {
+                let message = "the inclusive range `..=` needs the `std-surface` feature";
+                return Err(self.err(message.into()));
+            }
             (true, 3)
         } else if rest.starts_with(b"..") {
             (false, 2)
         } else {
-            return None;
+            return Ok(None);
         };
         self.pos += width;
-        Some(inclusive)
+        Ok(Some(inclusive))
     }
 
     /// The exclusive end of `a..=end`. Exact only for an integer literal end: `a..=b` is

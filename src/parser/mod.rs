@@ -3102,7 +3102,7 @@ impl<'a> P<'a> {
         // No `..` / `..=` → this is a FOR-EACH over a collection: `for x in coll { … }`.
         // `start_expr` is the collection expression. (A range `for i in a..b`
         // takes the branch below.)
-        let Some(inclusive) = self.range_dots() else {
+        let Some(inclusive) = self.range_dots()? else {
             self.skip_ws_and_newlines();
             self.nest(|p| p.expect(b'{'))?;
             let body = self.parse_fn_body_stmts()?;
@@ -4618,10 +4618,9 @@ impl<'a> P<'a> {
         {
             i += 1;
         }
-        // Empty body `{ }` is a valid (zero-field) struct literal, except in a head,
-        // where the name before it is the end of the head and `{ }` is the block.
+        // Empty body `{ }` is a valid (zero-field) struct literal, except in a head.
         if i < self.b.len() && self.b[i] == b'}' {
-            return !self.head;
+            return self.empty_brace_is_record();
         }
         // First non-whitespace token must be an identifier.
         let id_start = i;
@@ -4646,6 +4645,7 @@ impl<'a> P<'a> {
         self.expect(b'{')?;
         let mut fields: Vec<crate::ast::StructLitField> = Vec::new();
         self.skip_ws_and_newlines();
+        self.refuse_record_in_head()?;
         while !self.at(b'}') && !self.at_end() {
             let f_start = self.pos;
             let f_name = self

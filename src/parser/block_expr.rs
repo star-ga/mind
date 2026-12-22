@@ -13,8 +13,7 @@
 //! per level and never twice. A MIND parser replaces this file with the rest of the parser.
 //!
 //! The block is a `std-surface` form, like `while`: the low-level-only subset
-//! (`--no-default-features`) reads every brace as a map or set literal, so a program of the full
-//! surface fails closed there and is never read as another program.
+//! (`--no-default-features`) refuses it by name, so no text has two meanings in two profiles.
 
 use super::{P, ParseError, StmtKw, stmt_keyword};
 use crate::ast::{Node, Span};
@@ -42,8 +41,15 @@ fn opens_block(word: &[u8]) -> bool {
 impl P<'_> {
     /// Parse the `{` at the cursor in expression position.
     pub(super) fn parse_brace_expr(&mut self) -> Result<Node, ParseError> {
-        if !cfg!(feature = "std-surface") || self.brace_is_literal() {
+        if self.brace_is_literal() {
             return self.parse_map_lit();
+        }
+        if !cfg!(feature = "std-surface") {
+            return Err(self.err(
+                "a block in expression position needs the `std-surface` feature \
+                 (a set of one element is `{ a, }`)"
+                    .into(),
+            ));
         }
         let start = self.pos;
         self.nest(|p| p.expect(b'{'))?;

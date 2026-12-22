@@ -480,23 +480,15 @@ fn float_tuple_return_fails_loud() {
 }
 
 #[test]
+#[cfg(feature = "std-surface")] // the low profile: tests/surface_profile_refusals.rs
 fn does_not_parse_struct_literal_for_arbitrary_block() {
-    // Lookahead must reject `IDENT { stmt }` shape (no `field: value` pair).
-    // `Pair { let x = 1 }` is not a struct literal because the body does not
-    // start with `field:`; the brace is a block of its own (row 193), so the
-    // name stays a plain identifier and no struct literal is built. The block
-    // is a `std-surface` form: the low-level-only parser refuses the source.
+    // Lookahead must reject `IDENT { stmt }`: the body does not start with `field:`,
+    // so the brace is a block of its own (row 193), the name stays a plain
+    // identifier and no struct literal is built.
     let src = "module m {\n\
                  struct Pair { a: i32 }\n\
                  fn f() -> i32 { let p = Pair { let x = 1 }\n 0 }\n\
                }\n";
-    if !cfg!(feature = "std-surface") {
-        assert!(
-            !parses(src),
-            "the low-level-only parser has no block expression"
-        );
-        return;
-    }
     let module = parser::parse(src).expect("two statements: `let p = Pair` and a block");
     let dump = format!("{module:?}");
     assert!(
