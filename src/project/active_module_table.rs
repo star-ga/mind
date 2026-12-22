@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::module_table::ModuleTable;
 
-type ResolvedImportMap = BTreeMap<(String, Vec<String>), String>;
+pub(super) type ResolvedImportMap = BTreeMap<(String, Vec<String>), String>;
 type QualifiedImportMap = BTreeMap<(String, usize, usize, String, bool), String>;
 
 thread_local! {

@@ -13,7 +13,8 @@
 
 //! Traversal of transparent blocks at module-item scope.
 
-use crate::ast::Node;
+use crate::ast::{Module, Node};
+use crate::eval::eval_owned_symbol;
 
 /// Return module items in source order, recursively flattening only blocks
 /// encountered at module-item scope. Function bodies are opaque because a
@@ -34,4 +35,28 @@ pub(super) fn refs(items: &[Node]) -> Vec<&Node> {
 
 pub(super) fn cloned(items: &[Node]) -> Vec<Node> {
     refs(items).into_iter().cloned().collect()
+}
+
+/// Give the declarations of an imported module their owned names.
+pub(super) fn qualify_module_declarations(module: &mut Module, owner: &str, globals: bool) {
+    fn qualify(items: &mut [Node], owner: &str, globals: bool) {
+        for item in items {
+            match item {
+                Node::FnDef(function, _) => {
+                    function.name = eval_owned_symbol(owner, &function.name);
+                }
+                Node::Const { name, .. } => {
+                    *name = eval_owned_symbol(owner, name);
+                }
+                Node::Let { name, .. } if globals => {
+                    *name = eval_owned_symbol(owner, name);
+                }
+                Node::Block { stmts, .. } => qualify(stmts, owner, globals),
+                _ => {}
+            }
+        }
+    }
+    qualify(&mut module.items, owner, globals);
+    #[cfg(feature = "std-surface")]
+    crate::eval::type_names::resolve_aliases(module);
 }

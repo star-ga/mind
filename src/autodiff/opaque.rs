@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 
 use crate::ir::{self, Instr, ValueId};
 
-use super::engine::AutodiffError;
+use super::error::AutodiffError;
 
 /// Refuse when `instr` is one the engine cannot differentiate AND a gradient
 /// already reached a value it defines (it lies on the path from an input to the

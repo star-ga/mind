@@ -30,6 +30,9 @@ use libmind::package::{
 
 use libmind::{diagnostics, eval, parser};
 
+mod eval_report;
+use eval_report::{report_eval_error, report_eval_failure};
+
 use std::collections::HashMap;
 use std::io;
 use std::io::Write;
@@ -740,31 +743,6 @@ fn run_repl() {
                     eprintln!("{msg}");
                 }
             }
-        }
-    }
-}
-
-/// A failed one-shot evaluation: the report, then, for an integer division
-/// trap, the exit status 79 of a compiled build (docs/errors.md).
-fn report_eval_failure(err: eval::EvalError, src: &str, module: &libmind::ast::Module) {
-    let trap = err.is_div_trap();
-    report_eval_error(err, src, module);
-    if trap {
-        std::process::exit(eval::int_div::DIV_TRAP_EXIT_CODE);
-    }
-}
-
-fn report_eval_error(err: eval::EvalError, src: &str, _module: &libmind::ast::Module) {
-    match err {
-        eval::EvalError::TypeError { msg, diagnostics } => {
-            eprintln!("Evaluation error: type error");
-            eprintln!("{msg}");
-            for d in &diagnostics {
-                eprintln!("{}", libmind::diagnostics::render(src, d));
-            }
-        }
-        other => {
-            eprintln!("Evaluation error: {other}");
         }
     }
 }

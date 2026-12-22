@@ -141,6 +141,18 @@ def check_map_session(session: str) -> None:
     check_mic1_refs(m.group(1) + "\n", "map_session module")
 
 
+def uleb128(v: int) -> bytes:
+    out = bytearray()
+    while True:
+        b = v & 0x7F
+        v >>= 7
+        if v:
+            out.append(b | 0x80)
+        else:
+            out.append(b)
+            return bytes(out)
+
+
 def _uleb(buf: bytes, pos: int) -> tuple[int, int]:
     val = shift = 0
     while True:

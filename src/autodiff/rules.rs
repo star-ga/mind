@@ -15,7 +15,8 @@
 use crate::ir::{BinOp, Instr, ValueId};
 
 use super::engine::GradientOps;
-use super::engine::{AutodiffError, as_invalid};
+use super::engine::as_invalid;
+use super::error::AutodiffError;
 
 pub(super) fn apply_rule(
     ops: &mut impl GradientOps,

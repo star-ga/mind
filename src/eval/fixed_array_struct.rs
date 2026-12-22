@@ -161,25 +161,6 @@ pub(super) fn refuse_invalid_field_receiver(
     ir.fresh()
 }
 
-/// Refuse `receiver.method(..)` when no declaration gives the type of the receiver.
-#[cfg(feature = "std-surface")]
-pub(super) fn refuse_unresolved_method(
-    ir: &mut IRModule,
-    context: &mut super::LoweringContext,
-    method: &str,
-    span: &ast::Span,
-) -> ValueId {
-    use crate::eval::{materialization::MaterializationRefusal, sum_methods};
-    context
-        .refusal
-        .get_or_insert(MaterializationRefusal::UnresolvedMethodReceiver {
-            method: sum_methods::table_name(method).unwrap_or("method"),
-            start: span.start(),
-            end: span.end(),
-        });
-    ir.fresh()
-}
-
 #[cfg(feature = "std-surface")]
 pub(super) fn struct_field_alignment(ty: &TypeAnn) -> i64 {
     if matches!(ty, TypeAnn::Array { .. }) {

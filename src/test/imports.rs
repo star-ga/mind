@@ -15,10 +15,14 @@
 
 use std::path::Path;
 
-use crate::ast::{Module, Node};
+#[cfg(feature = "cross-module-imports")]
+use super::top_level::qualify_module_declarations;
+#[cfg(feature = "cross-module-imports")]
+use crate::ast::Module;
+use crate::ast::Node;
 #[cfg(feature = "cross-module-imports")]
 use crate::eval::EvalBindingKind;
-use crate::eval::{EvalBindings, eval_owned_symbol};
+use crate::eval::EvalBindings;
 
 #[derive(Default)]
 pub(super) struct EvalSupport {
@@ -36,29 +40,6 @@ pub(super) struct EvalSupport {
     /// "use std.<name> resolution", rule 2); their imports are not unknown.
     #[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
     pub(super) project_std: std::collections::BTreeSet<String>,
-}
-
-pub(super) fn qualify_module_declarations(module: &mut Module, owner: &str, globals: bool) {
-    fn qualify(items: &mut [Node], owner: &str, globals: bool) {
-        for item in items {
-            match item {
-                Node::FnDef(function, _) => {
-                    function.name = eval_owned_symbol(owner, &function.name);
-                }
-                Node::Const { name, .. } => {
-                    *name = eval_owned_symbol(owner, name);
-                }
-                Node::Let { name, .. } if globals => {
-                    *name = eval_owned_symbol(owner, name);
-                }
-                Node::Block { stmts, .. } => qualify(stmts, owner, globals),
-                _ => {}
-            }
-        }
-    }
-    qualify(&mut module.items, owner, globals);
-    #[cfg(feature = "std-surface")]
-    crate::eval::type_names::resolve_aliases(module);
 }
 
 #[cfg(feature = "cross-module-imports")]

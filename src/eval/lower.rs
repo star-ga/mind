@@ -3475,7 +3475,7 @@ fn receiver_collection_sentinel(
             receiver: base,
             field,
             span,
-        } => field_access::declared_field_type(base, field, span, ir, struct_env, receiver_types)
+        } => sum_types::declared_field_type(base, field, span, ir, struct_env, receiver_types)
             .and_then(collection_sentinel_for_ty),
         ast::Node::Call { callee, span, .. } => super::callees::returns(callee, *span)
             .as_ref()
@@ -3491,7 +3491,7 @@ fn receiver_collection_sentinel(
                 span,
             } = base.as_ref()
             {
-                let field_ty = field_access::declared_field_type(
+                let field_ty = sum_types::declared_field_type(
                     obj,
                     field,
                     span,
@@ -3676,15 +3676,10 @@ fn let_rhs_collection_track(
                     receiver: obj,
                     field,
                     span,
-                } => field_access::declared_field_type(
-                    obj,
-                    field,
-                    span,
-                    ir,
-                    struct_env,
-                    receiver_types,
-                )
-                .cloned(),
+                } => {
+                    sum_types::declared_field_type(obj, field, span, ir, struct_env, receiver_types)
+                        .cloned()
+                }
                 ast::Node::Lit(Literal::Ident(v), _) => crate::ir::module_const_type(v),
                 _ => None,
             };
@@ -3710,7 +3705,7 @@ fn let_rhs_collection_track(
             receiver: base,
             field,
             span,
-        } => field_access::declared_field_type(base, field, span, ir, struct_env, receiver_types)?
+        } => sum_types::declared_field_type(base, field, span, ir, struct_env, receiver_types)?
             .clone(),
         _ => return None,
     };
@@ -9661,7 +9656,7 @@ pub(super) fn lower_expr_inner(
                     }
                     // Receiver type unresolved: refuse, with the same text in every body. A
                     // constant 0 here is a silent wrong value.
-                    fixed_array_struct::refuse_unresolved_method(ir, context, method, span)
+                    sum_types::refuse_unresolved_method(ir, context, method, span)
                 }
             }
         }),

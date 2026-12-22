@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 import mic_map_fixture_check as fixture_check
+from mic_map_fixture_check import uleb128 as _uleb128
 
 try:
     import tiktoken
@@ -305,18 +306,6 @@ def tokens_tiktoken(text: str, encoder) -> int:
 # upgrade path: compile a fixed .mind fixture with `mindc <fixture> --emit-mic3 out.mic3`,
 # publish `wc -c out.mic3` as the canonical number, and keep this model encoder only
 # as the like-for-like counterpart to the JSON row of the SAME sample IR.
-
-def _uleb128(v: int) -> bytes:
-    out = bytearray()
-    while True:
-        b = v & 0x7F
-        v >>= 7
-        if v:
-            out.append(b | 0x80)
-        else:
-            out.append(b)
-            return bytes(out)
-
 
 DTYPE_BYTE = {
     "f16": 0, "f32": 1, "f64": 2, "bf16": 3, "i8": 4, "i16": 5,

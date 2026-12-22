@@ -505,7 +505,7 @@ fn eval_test_fn(entry: &TestEntry, support: Option<&EvalSupport>) -> Result<(), 
     let (ret_type, span) = (ret_type.clone(), *span);
 
     let eval_fn_name = if let Some(owner) = support.and_then(|value| value.entry_owner.as_deref()) {
-        imports::qualify_module_declarations(&mut module, owner, false);
+        top_level::qualify_module_declarations(&mut module, owner, false);
         eval::eval_owned_symbol(owner, fn_name)
     } else {
         fn_name.to_string()

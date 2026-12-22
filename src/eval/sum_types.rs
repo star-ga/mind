@@ -6,14 +6,17 @@
 //!
 //! The answer is a code: `R` or `O` for the type, followed by the code of the success payload
 //! when that is a sum too (`OR` for `Option<Result<..>>`). `struct_env` holds the code of a
-//! name under a key of its own, so it follows the lexical scope of the name.
+//! name under a key of its own, so it follows the lexical scope of the name. The declared type of
+//! a field and the refusal of a receiver with no known type are here too.
 
-use super::HashMap;
+use super::field_access::receiver_struct_type;
+use super::{HashMap, LoweringContext, struct_key_for};
 use crate::ast::{Literal, Node, Span, TypeAnn};
 use crate::eval::callees;
+use crate::eval::materialization::MaterializationRefusal;
 use crate::eval::struct_resolver::pattern_names;
 use crate::eval::sum_methods::{self, Family, prelude_variant};
-use crate::ir::IRModule;
+use crate::ir::{IRModule, ValueId};
 
 fn key(name: &str) -> String {
     format!("__sum__{name}")
@@ -103,7 +106,6 @@ pub(super) fn of_value(
             field,
             span,
         } => {
-            use super::field_access::declared_field_type;
             let ty = declared_field_type(receiver, field, span, ir, struct_env, receiver_types)?;
             of_type(ty)
         }
@@ -159,4 +161,40 @@ pub(super) fn method_desugar(
     }
     let code = of_value(receiver, ir, struct_env, receiver_types)?;
     sum_methods::lower_desugar(receiver, method, args, span, family(&code))
+}
+
+/// The declared type of `base.field`, the field access at `span`: the owner is the
+/// `receiver_types` entry of the struct resolver, else the struct type of `base`.
+pub(super) fn declared_field_type<'i>(
+    base: &Node,
+    field: &str,
+    span: &Span,
+    ir: &'i IRModule,
+    struct_env: &HashMap<String, String>,
+    receiver_types: &HashMap<Span, String>,
+) -> Option<&'i TypeAnn> {
+    let owner = receiver_types
+        .get(span)
+        .cloned()
+        .or_else(|| receiver_struct_type(base, ir, struct_env))?;
+    let owner = struct_key_for(ir, &owner);
+    let idx = ir.struct_defs.get(owner)?.iter().position(|f| f == field)?;
+    ir.struct_field_types.get(owner)?.get(idx)
+}
+
+/// Refuse `receiver.method(..)` when no declaration gives the type of the receiver.
+pub(super) fn refuse_unresolved_method(
+    ir: &mut IRModule,
+    context: &mut LoweringContext,
+    method: &str,
+    span: &Span,
+) -> ValueId {
+    context
+        .refusal
+        .get_or_insert(MaterializationRefusal::UnresolvedMethodReceiver {
+            method: sum_methods::table_name(method).unwrap_or("method"),
+            start: span.start(),
+            end: span.end(),
+        });
+    ir.fresh()
 }

@@ -38,6 +38,9 @@ use crate::diagnostics::{
 use crate::project::toolchain_pin::{MLIR_OR, MLIR_RERUN_SENTENCE};
 use crate::type_checker::resolve;
 
+mod lower_guard;
+use lower_guard::lower_without_panicking;
+
 /// What the entry `main`'s parameter list asks of the native compiler.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum MainParams {
@@ -440,41 +443,6 @@ pub(super) fn lane_guards_before_fence(
         ));
     }
     Ok(LaneLowering::Ready(Box::new(ir)))
-}
-
-/// Lower behind a panic boundary: a lowering `panic!` becomes a refusal.
-pub(super) fn lower_without_panicking(
-    ast: &Module,
-    path: &str,
-) -> Result<crate::ir::IRModule, String> {
-    use crate::eval::materialization::MaterializationRefusal;
-    let previous = std::panic::take_hook();
-    std::panic::set_hook(Box::new(|_| {}));
-    let lowered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        crate::eval::lower_to_ir(ast)
-    }));
-    std::panic::set_hook(previous);
-    match lowered {
-        Ok(Ok(ir)) => Ok(ir),
-        // The source fence of the lane names a method call by its own key.
-        Ok(Err(refusal @ MaterializationRefusal::UnresolvedMethodReceiver { .. })) => {
-            Err(format!("`{path}`: {refusal}"))
-        }
-        Ok(Err(refusal)) => Err(format!(
-            "`{path}`: {refusal} (lower.materialization_refused)"
-        )),
-        Err(payload) => {
-            let why = payload
-                .downcast_ref::<String>()
-                .map(String::as_str)
-                .or_else(|| payload.downcast_ref::<&str>().copied())
-                .unwrap_or("(no message)");
-            Err(format!(
-                "`{path}`: lowering refused the program: {why} No artifact written. \
-                 (lower.refused_construct)"
-            ))
-        }
-    }
 }
 
 #[cfg(test)]

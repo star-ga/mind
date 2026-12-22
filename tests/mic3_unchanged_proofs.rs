@@ -12,10 +12,8 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! STRLIT-RODATA proofs 2 and 4: a module with no String literal keeps its mic@3 bytes and its MLIR
-//! text, and identity hashes move only for literal modules. A literal-free path whose bytes differ
-//! from the baseline has ONE class row (`alloc_or_trap`, `source`, `new`, `form`, `method`, `value` or `refused`), and its proof holds.
-//! Split out of `mic3_cli_emit.rs` (a test file above 400 lines does not grow). The CI keystone
-//! step runs this file beside `mic3_cli_emit`.
+//! text. A literal-free path whose bytes differ has ONE class row (see the notes file), and it holds.
+//! The CI keystone step runs this file beside `mic3_cli_emit`, which it was split from.
 
 // The baselines are DATA built at 0105 (tests/fixtures/*.tsv), committed before the change; they
 // are not pinned to HEAD. The literal-free MLIR/mic@3 baseline was built with mlir-build +

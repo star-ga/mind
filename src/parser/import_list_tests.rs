@@ -307,11 +307,9 @@ fn an_import_in_a_let_bound_closure_body_is_recorded() {
 fn shapes_the_grammar_rejects_are_refused_at_parse_not_silently_collected() {
     let argument_position = "fn take(x: i64) -> i64 {\n    return x;\n}\n\nfn main() -> i64 {\n    \
          return take(import absent_module);\n}\n";
-    for (label, src) in [("import in argument position", argument_position)] {
-        assert!(
-            parse_with_imports(src).is_err(),
-            "{label}: the grammar rejected this when measured; if it now parses, \
-             add it to the recorded-shape tests above rather than leaving it untested"
-        );
-    }
+    assert!(
+        parse_with_imports(argument_position).is_err(),
+        "import in argument position: the grammar rejected this when measured; if it now \
+         parses, add it to the recorded-shape tests above rather than leaving it untested"
+    );
 }

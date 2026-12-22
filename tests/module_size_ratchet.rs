@@ -145,7 +145,7 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ("src/doc/mod.rs", 888),
     ("src/eval/abi_gate.rs", 985),
     ("src/eval/autodiff.rs", 1643),
-    ("src/eval/lower.rs", 12211), // 2026-12-21: -27, the imported and bundled fn signature registration moved to src/eval/type_aliases.rs (row 209 adds its 2-line record call); 2026-12-20: join of rows 192 (-31) and 209 (+6 call site; its desugar fn moved to src/eval/sum_methods.rs)
+    ("src/eval/lower.rs", 12205), // 2026-12-22: the type of a field and the refusal of an unknown receiver are read in src/eval/sum_types.rs; 2026-12-21: -27, the imported and bundled fn signature registration moved to src/eval/type_aliases.rs (row 209 adds its 2-line record call); 2026-12-20: join of rows 192 (-31) and 209 (+6 call site; its desugar fn moved to src/eval/sum_methods.rs)
     ("src/eval/mlir_build.rs", 906),
     ("src/eval/mlir_export.rs", 1392),
     ("src/eval/mod.rs", 3617), // 2026-12-22: the statement arms of a region moved to one call; 2026-12-20: join of rows 215 (-10) and 209 (+5; its array push moved to src/eval/zeroed_array.rs)

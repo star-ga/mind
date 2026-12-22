@@ -19,6 +19,7 @@ use anyhow::{Context, Result};
 
 use crate::ast::Module;
 
+use super::active_module_table::{ResolvedImportMap, ResolvedImportsGuard};
 use super::path_deps::{SourceRoots, dep_roots};
 use super::sources::{canonical_project_root, common_ancestor_dir, resolve_project_entry};
 use super::{DEFAULT_TARGET_BLOCK, find_project_root_for_file_checked, load_manifest};
@@ -76,7 +77,7 @@ pub struct ProjectScope {
     /// Exact project-discovery result for each importing module and written
     /// import path. This retains the unique-stem resolution performed during
     /// discovery so later consumers never have to reconstruct it by name.
-    resolved_imports: BTreeMap<(String, Vec<String>), String>,
+    resolved_imports: ResolvedImportMap,
     table: super::module_table::ModuleTable,
     enums: Box<crate::ir::GlobalEnums>,
     /// Every module-level `const` of the project, by name, for inlining a
@@ -298,15 +299,13 @@ impl ProjectTableGuard {
     fn install_with_scope(
         table: super::module_table::ModuleTable,
         enums: crate::ir::GlobalEnums,
-        resolved_imports: BTreeMap<(String, Vec<String>), String>,
+        resolved_imports: ResolvedImportMap,
         module_path: String,
     ) -> Self {
         Self {
             _guard: super::active_module_table::Guard::install(table),
             _enums: Some(crate::qualified_enums::GlobalGuard::install(enums)),
-            _resolved_imports: Some(super::active_module_table::ResolvedImportsGuard::install(
-                resolved_imports,
-            )),
+            _resolved_imports: Some(ResolvedImportsGuard::install(resolved_imports)),
             _collision_imports: None,
             _module_path: Some(crate::qualified_enums::ModuleGuard::install(module_path)),
             _consts: None,
@@ -318,9 +317,7 @@ impl ProjectTableGuard {
 /// on the shared-library route. A unique file stem resolves when one module owns it.
 /// Item paths use the shared module resolver. `pub import` targets are added
 /// only to this collision map.
-pub(super) fn link_import_map(
-    parsed: &[(String, Module)],
-) -> BTreeMap<(String, Vec<String>), String> {
+pub(super) fn link_import_map(parsed: &[(String, Module)]) -> ResolvedImportMap {
     let mut modules = BTreeSet::new();
     let mut stems: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut public_imports: BTreeMap<String, Vec<Vec<String>>> = BTreeMap::new();

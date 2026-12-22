@@ -89,7 +89,6 @@ from _selfhost_alloc_rows import _extract_fns as extract_fns  # noqa: E402  (one
 from _selfhost_sources import COMPILER_COMPONENTS, capture_bundle, self_mode_image, start_child  # noqa: E402
 
 AS_CAP = 2 * 1024**3
-SMALL_IMAGE_KIB = 8192  # below this peak the sampler reads the exact Rss too (it holds the 4096 KiB bound of the std rows)
 LAYOUT_MAGIC = int.from_bytes(b"MINDLAY\x01", "little")
 BOUNDED = (768 << 20, 384 << 20, 1 << 20)  # arena, stack, guard
 DEFAULT_SEED = _HERE / "testdata" / "selfhost_loop" / "stage1.elf"
@@ -130,13 +129,10 @@ def run(argv, stdin: bytes, *, cap=True, timeout=900):
         status = pathlib.Path(f"/proc/{p.pid}/status")
         while not stop.is_set():
             try:
-                for row in status.read_text().splitlines():
-                    for i, key in enumerate(("VmPeak:", "VmHWM:")):
-                        if row.startswith(key):
-                            peak[i] = max(peak[i], int(row.split()[1]))
-                if peak[1] < SMALL_IMAGE_KIB:  # the kernel batches VmHWM per CPU and a small image can read 0: Rss here is exact
-                    rss = re.search(r"^Rss:\s+(\d+)", status.with_name("smaps_rollup").read_text(), re.M)
-                    peak[1] = max(peak[1], int(rss[1]) if rss else 0)
+                # Below 8192 KiB the exact Rss too: the kernel batches VmHWM per CPU, and a small image can read 0.
+                text = status.read_text() + (status.with_name("smaps_rollup").read_text() if peak[1] < 8192 else "")
+                for i, key in enumerate(("VmPeak", "VmHWM|Rss")):
+                    peak[i] = max([peak[i], *map(int, re.findall(rf"^(?:{key}):\s+(\d+)", text, re.M))])
             except (OSError, ValueError):
                 pass
             stop.wait(0.02)

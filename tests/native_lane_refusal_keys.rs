@@ -8,8 +8,7 @@
 //! (the key with dots as underscores) and a positive control: the one edit that
 //! removes the refused construct. The fixture must refuse with exactly
 //! `outside candidate native-lane-v1 (<key>)` and write no artifact; the control
-//! must build. A fixture that refuses for any other reason, or a control that
-//! does not build, fails its row.
+//! must build. Any other refusal, or a control that does not build, fails its row.
 //!
 //! The ratchet reads every `"lane.<...>"` literal in the lane profile and the
 //! native bridge sources. A key with no row and no `UNREACHABLE` entry fails, and

@@ -11,10 +11,8 @@
 //! (rc=0) and ran WRONG via the primary commands. The fix consults
 //! `runnable_blockers` in the build/run compile path and fails non-zero.
 //!
-//! This test uses the enum-handle-in-scalar-return blocker (`divide(_,0)` returns
-//! `Res::Err(0)` where `-> i64` is declared — a leaked heap-record pointer),
-//! confirms `--emit-shared` rejects it, then asserts `mindc build` AND `mindc run`
-//! now exit NON-ZERO (they returned rc=0 before).
+//! The blocker is an enum handle in a scalar return (`Res::Err(0)` where `-> i64` is declared):
+//! `--emit-shared` rejects it, and `mindc build` and `mindc run` exit non-zero.
 //!
 //! Gate: `cargo test --features "std-surface mlir-build cross-module-imports"
 //!                   --test build_run_runnable_blocker_gate`
@@ -31,6 +29,8 @@ mod blocker_support;
 mod common;
 use blocker_support::{build_project, manifest, output_text};
 use common::mindc_bin;
+#[path = "build_run_blocker_parts/evidence.rs"]
+mod evidence;
 #[path = "build_run_blocker_parts/literals.rs"]
 mod literals;
 
@@ -156,67 +156,6 @@ fn build_and_run_reject_runnable_blocker() {
         String::from_utf8_lossy(&run.stdout),
         String::from_utf8_lossy(&run.stderr),
     );
-}
-
-/// A refused runnable build (rc 1) writes NO artifact. `--emit-evidence` used
-/// to run before the runnable-blocker check, so `--emit-evidence ev --emit-shared
-/// so` (and `--emit-obj`) exited 1 yet left `ev` on disk. `--emit-evidence` ALONE
-/// stays a success: it is backend-neutral and not a runnable artifact.
-#[test]
-fn a_refused_runnable_build_writes_no_evidence_file() {
-    let mindc = mindc_bin();
-    let td = tempfile::tempdir().expect("tempdir");
-    let src = td.path().join("blocker.mind");
-    fs::write(&src, BLOCKER_MIND).expect("write source");
-
-    // Positive control: evidence alone succeeds and DOES write the file, so the
-    // "no file" assertions below cannot pass because nothing is ever produced.
-    let alone = td.path().join("alone.mic3");
-    let ok = Command::new(&mindc)
-        .arg(&src)
-        .arg("--emit-evidence")
-        .arg(&alone)
-        .output()
-        .expect("run mindc --emit-evidence");
-    assert!(
-        ok.status.success() && alone.is_file(),
-        "evidence alone must succeed and write its file: {}",
-        output_text(&ok)
-    );
-
-    for (flag, ext) in [("--emit-shared", "so"), ("--emit-obj", "o")] {
-        // Both flag orders: the gate must not depend on argv order.
-        for evidence_first in [true, false] {
-            let ev = td.path().join(format!("ev{ext}{evidence_first}.mic3"));
-            let out = td.path().join(format!("out{evidence_first}.{ext}"));
-            let mut cmd = Command::new(&mindc);
-            cmd.arg(&src);
-            if evidence_first {
-                cmd.arg("--emit-evidence").arg(&ev).arg(flag).arg(&out);
-            } else {
-                cmd.arg(flag).arg(&out).arg("--emit-evidence").arg(&ev);
-            }
-            let built = cmd.output().expect("run mindc");
-            let text = output_text(&built);
-            if crate::common::gate::is_capability_gap(&text) {
-                crate::common::gate::skipped(
-                    "build_run_runnable_blocker_gate",
-                    "refused-build evidence: needs mlir-build",
-                );
-                return;
-            }
-            assert_eq!(built.status.code(), Some(1), "{flag}: {text}");
-            assert!(
-                text.contains("enum_handle_in_scalar_return"),
-                "{flag}: the refusal must name the blocker: {text}"
-            );
-            assert!(
-                !ev.exists(),
-                "{flag}: a refused build wrote evidence {ev:?}"
-            );
-            assert!(!out.exists(), "{flag}: a refused build wrote {out:?}");
-        }
-    }
 }
 
 /// #244 project coverage: a warning-only, type-check-clean self-host intrinsic

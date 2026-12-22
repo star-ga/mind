@@ -386,8 +386,7 @@ fn intermediate_arith_does_not_over_narrow() {
         260,
         "a wide `as i32` cast joined with a u8 local widens (260), not re-masks (4)"
     );
-    //   * an i32 result has 32 bits, as it has for a parameter in the build: before, a `let`
-    //     and a parameter of one type gave two values;
+    //   * an i32 result has 32 bits, for a `let` and for a parameter, in every engine;
     assert_eq!(
         eval_call("adv_i32_intermediate"),
         1_410_065_408,

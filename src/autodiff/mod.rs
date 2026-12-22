@@ -25,10 +25,11 @@
 //! required.
 
 mod engine;
+mod error;
 mod opaque;
 mod rules;
 
 pub use engine::{
-    AutodiffError, GradientOptions, GradientResult, differentiate_function,
-    differentiate_with_options,
+    GradientOptions, GradientResult, differentiate_function, differentiate_with_options,
 };
+pub use error::AutodiffError;
