@@ -11,6 +11,10 @@
 //! one element, with or without statements, is a block: a one-element set is `{ a, }`.
 //! The choice is made by a lookahead that reads no node, so a nest of braces is read once
 //! per level and never twice. A MIND parser replaces this file with the rest of the parser.
+//!
+//! The block is a `std-surface` form, like `while`: the low-level-only subset
+//! (`--no-default-features`) reads every brace as a map or set literal, so a program of the full
+//! surface fails closed there and is never read as another program.
 
 use super::{P, ParseError, StmtKw, stmt_keyword};
 use crate::ast::{Node, Span};
@@ -38,7 +42,7 @@ fn opens_block(word: &[u8]) -> bool {
 impl P<'_> {
     /// Parse the `{` at the cursor in expression position.
     pub(super) fn parse_brace_expr(&mut self) -> Result<Node, ParseError> {
-        if self.brace_is_literal() {
+        if !cfg!(feature = "std-surface") || self.brace_is_literal() {
             return self.parse_map_lit();
         }
         let start = self.pos;
