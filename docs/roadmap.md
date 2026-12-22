@@ -4721,3 +4721,11 @@ P1 review proposal · BACKLOG / NOT_RUN. Existing priorities and approval gates 
 Deferred until a concrete compiler gap is reproduced. Trace one bounded computation before and after lowering. Compare logical messages, encoded bytes, scratch storage and preprocessing under a declared cost model. Preserve the input domain and error contract. A value-preserving rewrite can still change communication cost.
 
 Propose a negative fixture where a cached lookup moves work into initialization. Require the review to expose the omitted cost or leave the bound unverified. Reuse existing diagnostics and conformance tests. No new optimization, language guarantee or release gate.
+
+## Subnormal arithmetic and operand-dependent latency (2026-12-22)
+
+Proposed P0 research · NOT_RUN. Existing release gates and priorities remain unchanged.
+
+Extend the planned strict C ABI environment checks and existing floating-point corner cases. Separate subnormal input with a normal result, normal inputs with exact or inexact tiny results, and mixed vector lanes. Compare constant folding with opaque runtime operands at each optimization level. Record the emitted instructions, contraction policy, raw result bits and active controls. Include an incorrect host mode as a negative control. No implicit flush or default change.
+
+Evaluate range analysis for underflow-prone loops. Require a checked range or error bound before rescaling or changing representation. Flag possible operand-sensitive latency independently of numerical equivalence.
