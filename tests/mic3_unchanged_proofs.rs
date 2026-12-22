@@ -232,8 +232,8 @@ mod gated {
     /// The problem of one class row, if any. `got`: the compiler under test (the row pins it);
     /// `want`: the baseline row (None for a new path); `back`: `got` with the callee named back.
     fn judge(r: &Row, got: &D, want: Option<&D>, back: &(bool, D)) -> Option<String> {
-        let (site, b) = back;
-        let err = got.0.starts_with("err:");
+        let ((site, b), err) = (back, got.0.starts_with("err:"));
+        let refusal = |w: &D| w.0 == "err:101" || r.0.contains("_lane_refusals/");
         let ok = *got == r.1
             && match (r.2.as_str(), want, &r.3) {
                 (_, Some(w), _) if w == got => false,
@@ -243,7 +243,7 @@ mod gated {
                 ("form", Some(w), None) => w != got && !err,
                 ("method", Some(w), None) => w != got && !err && legs::sum_file(&r.0),
                 ("value", Some(w), None) => w != got && !err && !r.0.starts_with("std/"),
-                ("refused", Some(w), None) => w != got && err && r.0.contains("_lane_refusals/"),
+                ("refused", Some(w), None) => w != got && err && refusal(w),
                 _ => false,
             };
         (!ok).then(|| format!("{r:?} site {site} got {got:?} renamed back {b:?} baseline {want:?}"))

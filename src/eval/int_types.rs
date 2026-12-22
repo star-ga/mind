@@ -331,7 +331,14 @@ impl<'d> Typer<'d> {
                 receiver, field, ..
             } => {
                 let owner = self.expr(receiver);
-                self.field(&owner, field)
+                let ty = self.field(&owner, field);
+                if let (Engine::Lowering, Ty::Is(tuple @ TypeAnn::Tuple { .. })) =
+                    (self.engine, owner.or_i64())
+                    && ty != Ty::No
+                {
+                    self.cast(receiver, &tuple);
+                }
+                ty
             }
             Node::IndexAccess {
                 receiver, index, ..

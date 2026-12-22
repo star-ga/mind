@@ -13,8 +13,7 @@ use super::fixed_array_struct::{
 };
 use super::{
     HashMap, LoweringContext, MAP_SENTINEL, MAP_STR_SENTINEL, SET_SENTINEL, SET_STR_SENTINEL,
-    lower_expr, mask_narrow_let, receiver_collection_sentinel, resolve_numeric_field_receiver_ty,
-    struct_key_for,
+    lower_expr, mask_narrow_let, receiver_collection_sentinel, struct_key_for, tuple_index,
 };
 use crate::ast::{self, Literal, TypeAnn};
 use crate::eval::slice_abi::is_vec_handle_sentinel;
@@ -34,70 +33,9 @@ pub(super) fn lower_field_access(
     receiver_types: &HashMap<ast::Span, String>,
     context: &mut LoweringContext,
 ) -> ValueId {
-    // Finding 6: numeric TUPLE index `t.N` (parser now emits it as a
-    // FieldAccess whose `field` is an all-digit string). Resolve the
-    // receiver's DECLARED `(T, U, …)` tuple annotation from
-    // `NARROW_LOCALS`, bounds-check N, and emit the same
-    // `__mind_load_i64(base + 8*N)` shape LetTuple destructuring uses —
-    // then re-materialise the element at its declared type
-    // (`mask_narrow_let`), so a `u64` element compares UNSIGNED and a
-    // narrow element keeps its width. Any MISS — non-ident receiver,
-    // unannotated/non-tuple binding, out-of-range N — FAILS LOUDLY:
-    // falling through to struct resolution would reach the const-0 /
-    // ArrayLoad placeholder paths, a guaranteed silent miscompile.
     if !field.is_empty() && field.bytes().all(|b| b.is_ascii_digit()) {
-        let idx: usize = field
-            .parse()
-            .unwrap_or_else(|_| panic!("tuple index `.{field}` is out of range for a tuple type"));
-        // Resolve the receiver's tuple element types RECURSIVELY, so a
-        // chained numeric index (`t.0.1` on a nested-tuple-typed `t`)
-        // resolves the inner tuple's element type — not only a plain
-        // `Ident` receiver. The address chain for the outer `.N` is built
-        // by `lower_expr(receiver, …)` below, which recurses through this
-        // same arm for the inner `.M`.
-        let elements: Vec<TypeAnn> = resolve_numeric_field_receiver_ty(receiver)
-            .and_then(|t| match t {
-                TypeAnn::Tuple { elements } => Some(elements),
-                _ => None,
-            })
-            .unwrap_or_else(|| {
-                panic!(
-                    "tuple index `.{field}` requires a receiver with a declared \
-                     tuple annotation — either a local `let t: (T, U) = …`, or a \
-                     nested tuple element such as `t.0` where element 0 is itself \
-                     a tuple; annotate the receiver's tuple type. (Falling through \
-                     to struct-field resolution here would be a silent miscompile.)"
-                )
-            });
-        if idx >= elements.len() {
-            panic!(
-                "tuple index `.{field}` is out of bounds for a {}-element \
-                 tuple",
-                elements.len()
-            );
-        }
-        let addr = lower_expr(receiver, ir, env, struct_env, receiver_types, context);
-        let elem_addr = if idx == 0 {
-            addr
-        } else {
-            let offset = ir.fresh();
-            ir.instrs.push(Instr::ConstI64(offset, (idx as i64) * 8));
-            let sum = ir.fresh();
-            ir.instrs.push(Instr::BinOp {
-                dst: sum,
-                op: BinOp::Add,
-                lhs: addr,
-                rhs: offset,
-            });
-            sum
-        };
-        let loaded = ir.fresh();
-        ir.instrs.push(Instr::legacy_call(
-            loaded,
-            "__mind_load_i64".to_string(),
-            vec![elem_addr],
-        ));
-        return mask_narrow_let(ir, &Some(elements[idx].clone()), loaded);
+        let place = (receiver, field, span);
+        return tuple_index::lower_tuple_index(place, ir, env, struct_env, receiver_types, context);
     }
     // `array<T>` length: `arr.len` / `arr.length` (no parens) on a
     // vec-sentinel receiver lowers to the std.vec `vec_len` free

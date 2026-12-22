@@ -60,6 +60,9 @@ mod lower_entry;
 #[path = "lower_import_consts.rs"]
 mod lower_import_consts;
 #[cfg(feature = "std-surface")]
+#[path = "tuple_index.rs"]
+mod tuple_index;
+#[cfg(feature = "std-surface")]
 use super::operand_order::assigned::{self, Of};
 use crate::ir::BinOp;
 use crate::ir::IRModule;
@@ -72,6 +75,8 @@ use crate::types::ShapeDim;
 #[cfg(feature = "cross-module-imports")]
 pub use canonical_lowering::lower_to_ir_with_canonical_plan;
 use lower_entry::lower_expr;
+#[cfg(feature = "std-surface")]
+use tuple_index::resolve_numeric_field_receiver_ty;
 
 /// The shared refusal rules for the two constructs lowering must not emit —
 /// a collection mutator whose realloc'd handle cannot be rebound, and a
@@ -2564,48 +2569,6 @@ fn mask_narrow_assign(ir: &mut IRModule, name: &str, val: ValueId) -> ValueId {
     match ann {
         Some(ty) => mask_narrow_let(ir, &Some(ty), val),
         None => val,
-    }
-}
-
-/// PR #216 review finding 2 — resolve the DECLARED `TypeAnn` of a numeric
-/// tuple-index receiver expression, recursively, so a CHAINED index `t.0.1`
-/// resolves its element type.
-///
-/// A tuple `(a, b, …)` is lowered as an all-i64 heap record (`__mind_alloc(8*n)`,
-/// element `i` at offset `8*i`, the tuple VALUE being the base pointer). A NESTED
-/// element is stored as ITS base pointer at the parent's slot, so `t.0` on a
-/// nested-tuple-typed `t` loads the inner tuple's pointer and `t.0.1` loads at
-/// `+8` from there. The address chain is produced automatically by
-/// `lower_expr(receiver, …)` recursing through this same FieldAccess arm; this
-/// helper only recovers the element TYPE list at each level.
-///
-/// Resolution:
-/// - `Ident(nm)` — the receiver's own declared annotation from `NARROW_LOCALS`
-///   (a `let t: (…, …) = …` records a `TypeAnn::Tuple`).
-/// - numeric `FieldAccess { receiver, field }` — resolve `receiver`'s type, and
-///   if it is a `Tuple`, index `field` into its elements (the inner element type).
-/// - `Paren(inner)` — transparent.
-///
-/// Returns `None` for any receiver whose tuple type cannot be established, so the
-/// caller FAILS LOUDLY (never falls through to a silent-miscompile placeholder).
-#[cfg(feature = "std-surface")]
-fn resolve_numeric_field_receiver_ty(node: &ast::Node) -> Option<TypeAnn> {
-    match node {
-        ast::Node::Lit(Literal::Ident(nm), _) => {
-            NARROW_LOCALS.with(|n| n.borrow().get(nm).cloned())
-        }
-        ast::Node::Paren(inner, _) => resolve_numeric_field_receiver_ty(inner),
-        ast::Node::FieldAccess {
-            receiver, field, ..
-        } if !field.is_empty() && field.bytes().all(|b| b.is_ascii_digit()) => {
-            let elements = match resolve_numeric_field_receiver_ty(receiver)? {
-                TypeAnn::Tuple { elements } => elements,
-                _ => return None,
-            };
-            let idx: usize = field.parse().ok()?;
-            elements.get(idx).cloned()
-        }
-        _ => None,
     }
 }
 
