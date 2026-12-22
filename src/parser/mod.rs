@@ -3097,7 +3097,7 @@ impl<'a> P<'a> {
             return Err(self.err("expected 'in' after loop variable".into()));
         }
         self.skip_ws_and_newlines();
-        let start_expr = self.head_expr()?;
+        let start_expr = self.bound_expr()?;
         self.skip_ws();
         // No `..` / `..=` → this is a FOR-EACH over a collection: `for x in coll { … }`.
         // `start_expr` is the collection expression. (A range `for i in a..b`
@@ -3121,7 +3121,7 @@ impl<'a> P<'a> {
             });
         };
         self.skip_ws_and_newlines();
-        let end_expr = self.head_expr()?;
+        let end_expr = self.bound_expr()?;
         let end_expr = if inclusive {
             self.exclusive_end(end_expr)?
         } else {

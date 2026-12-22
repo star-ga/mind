@@ -80,13 +80,26 @@ fn an_import_in_an_if_branch_is_recorded() {
     );
 }
 
+/// A bare block in a function body, the shape of the two tests below.
+const BARE_BLOCK_IMPORT: &str =
+    "fn main() -> i64 {\n    {\n        import absent_module;\n    }\n    return 1;\n}\n";
+
 /// A bare block is a block expression (row 193); its import is recorded like any other.
 #[test]
+#[cfg(feature = "std-surface")]
 fn an_import_in_a_bare_block_is_recorded() {
-    assert_records(
-        "bare block",
-        "fn main() -> i64 {\n    {\n        import absent_module;\n    }\n    return 1;\n}\n",
-        "absent_module",
+    assert_records("bare block", BARE_BLOCK_IMPORT, "absent_module");
+}
+
+/// The block expression is a `std-surface` form, like `while`: the low-level-only parser
+/// refuses the bare block ("expected '}'"), so there is no program whose import it could miss.
+#[test]
+#[cfg(not(feature = "std-surface"))]
+fn a_bare_block_is_refused_without_std_surface() {
+    assert!(
+        parse_with_imports(BARE_BLOCK_IMPORT).is_err(),
+        "the low-level-only parser has no block expression; if it now parses, the block \
+         left the std-surface profile"
     );
 }
 
@@ -287,8 +300,9 @@ fn an_import_in_a_let_bound_closure_body_is_recorded() {
 ///
 /// If it later becomes accepted syntax, this test starts failing, which is
 /// the signal to add it to the recorded set above. (A bare `{ ... }` block in a
-/// function body was the second shape; it is a block expression now and its
-/// import is recorded: `an_import_in_a_bare_block_is_recorded`.)
+/// function body was the second shape; with `std-surface` it is a block expression
+/// and its import is recorded: `an_import_in_a_bare_block_is_recorded`, and
+/// without it the parser refuses it: `a_bare_block_is_refused_without_std_surface`.)
 #[test]
 fn shapes_the_grammar_rejects_are_refused_at_parse_not_silently_collected() {
     let argument_position = "fn take(x: i64) -> i64 {\n    return x;\n}\n\nfn main() -> i64 {\n    \

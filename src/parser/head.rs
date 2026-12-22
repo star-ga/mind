@@ -8,6 +8,10 @@
 //! loop two bounds that are each a full expression, and says that in the head of `if`,
 //! `while`, `for` and `match` a name before `{` ends the head: the `{` opens the block.
 //! A MIND parser replaces this file with the rest of the parser.
+//!
+//! Each rule here is a `std-surface` form, like `while`: the low-level-only subset
+//! (`--no-default-features`) reads a head as a plain expression and a bound as one atom, and
+//! has no `..=`, so a program of the full surface fails closed there.
 
 use super::{P, ParseError};
 use crate::ast::{Literal, Node};
@@ -15,10 +19,23 @@ use crate::ast::{Literal, Node};
 impl P<'_> {
     /// Parse an expression of a head. A name followed by `{ }` there is not a record literal.
     pub(super) fn head_expr(&mut self) -> Result<Node, ParseError> {
+        if !cfg!(feature = "std-surface") {
+            return self.parse_expr();
+        }
         let outer = std::mem::replace(&mut self.head, true);
         let parsed = self.parse_expr();
         self.head = outer;
         parsed
+    }
+
+    /// A bound of a counting `for`, or its collection: a head expression (row 192), one atom
+    /// in the low-level-only subset.
+    pub(super) fn bound_expr(&mut self) -> Result<Node, ParseError> {
+        if cfg!(feature = "std-surface") {
+            self.head_expr()
+        } else {
+            self.parse_atom()
+        }
     }
 
     /// Run `f` outside any head: inside `( )` and a block, `Name { }` is a record literal again.
@@ -32,7 +49,7 @@ impl P<'_> {
     /// Consume `..` or `..=` at the cursor; `Some(true)` for the inclusive form.
     pub(super) fn range_dots(&mut self) -> Option<bool> {
         let rest = self.b.get(self.pos..)?;
-        let (inclusive, width) = if rest.starts_with(b"..=") {
+        let (inclusive, width) = if cfg!(feature = "std-surface") && rest.starts_with(b"..=") {
             (true, 3)
         } else if rest.starts_with(b"..") {
             (false, 2)
