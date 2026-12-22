@@ -15,9 +15,9 @@ use std::path::Path;
 use std::process::Command;
 
 /// Measured non-test lines. Growth fails. A shrink stays green. Notes of each rise:
-/// tests/non_test_rust_line_notes.tsv. 2026-12-21: +21 (153,245 -> 153,266), rows 192 and 193 std-surface gate. 2026-12-19: +40 (152,620 -> 152,660), row 201 broadcast axis text. 2026-11-27: +146 (150,927 -> 151,073) for the verifier
+/// tests/non_test_rust_line_notes.tsv. 2026-12-21: +26 (153,266 -> 153,292), row 209 declared sum returns; +21 (153,245 -> 153,266), rows 192 and 193 std-surface gate. 2026-12-19: +40 (152,620 -> 152,660), row 201 broadcast axis text. 2026-11-27: +146 (150,927 -> 151,073) for the verifier
 /// defect fixes (strict evidence MAP read, refusal lines, report fields; text in a data file).
-const NON_TEST_RUST_LINE_MAX: usize = 153_266;
+const NON_TEST_RUST_LINE_MAX: usize = 153_292;
 /// Measured test lines, the second column. 2026-12-21: +14 (35,331 -> 35,345), the bare-block import test
 /// split by profile. 2026-12-19: +5 (35,326 -> 35,331), the bare-block import test of
 /// import_list_tests.rs. 2026-12-19: +13 (35,313 -> 35,326), literal adoption
