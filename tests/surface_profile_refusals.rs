@@ -13,7 +13,10 @@
 use libmind::ast::{Module, Node};
 use libmind::parser::parse;
 
-const LOW: bool = !cfg!(feature = "std-surface");
+/// Is this the low-level-only profile?
+fn low() -> bool {
+    !cfg!(feature = "std-surface")
+}
 
 fn body(text: &str) -> String {
     format!("fn f(a: i64, b: i64) -> i64 {{ {text} }}\n")
@@ -30,7 +33,7 @@ fn stmts(module: &Module) -> &[Node] {
 fn surface_only(text: &str, needle: &str) -> Option<Module> {
     match parse(&body(text)) {
         Err(errors) => {
-            assert!(LOW, "{text}: std-surface has this form: {errors:?}");
+            assert!(low(), "{text}: std-surface has this form: {errors:?}");
             let said = format!("{errors:?}");
             assert!(
                 said.contains(needle),
@@ -39,7 +42,7 @@ fn surface_only(text: &str, needle: &str) -> Option<Module> {
             None
         }
         Ok(module) => {
-            assert!(!LOW, "{text}: the low profile must refuse it: {module:?}");
+            assert!(!low(), "{text}: the low profile must refuse it: {module:?}");
             Some(module)
         }
     }
@@ -69,7 +72,7 @@ fn a_name_before_an_empty_block_ends_the_head() {
         "if a { } else { b; } return 1;",
         "match a { } { 1 }",
     ] {
-        if !LOW && text.starts_with("match") {
+        if !low() && text.starts_with("match") {
             continue; // an empty `match` is no program in either profile
         }
         if let Some(module) = surface_only(text, "`std-surface`") {

@@ -22,6 +22,7 @@ use crate::ir::IRModule;
 #[derive(Clone, Default)]
 struct Callee {
     /// The defining module; `None` outside a project.
+    #[cfg_attr(not(feature = "cross-module-imports"), allow(dead_code))]
     owner: Option<String>,
     /// A generic function is a template: it has no signature in the IR.
     generic: bool,

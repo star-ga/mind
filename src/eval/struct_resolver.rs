@@ -96,22 +96,19 @@ pub fn build_field_access_types(module: &Module) -> FieldAccessTypes {
     let aliases = super::type_aliases::LocalTypeAliases::new(&module.items);
     let returns = Callees::of_module(module, &aliases);
     for item in &module.items {
-        match item {
-            Node::StructDef { name, fields, .. } => {
-                struct_defs.push(name.clone());
-                // Record `(struct, field) → inner-struct-name` for every
-                // field whose declared type names a struct (peeling
-                // `&T` / `&mut T` / `[T]` / `&[T]`). The "is this a real
-                // struct?" filter runs in the second pass below, after
-                // all struct names are known, since a field's struct may
-                // be declared textually later.
-                for f in fields {
-                    if let Some(t) = unwrap_to_named(&f.ty) {
-                        field_types.insert((name.clone(), f.name.clone()), t.to_string());
-                    }
+        if let Node::StructDef { name, fields, .. } = item {
+            struct_defs.push(name.clone());
+            // Record `(struct, field) → inner-struct-name` for every
+            // field whose declared type names a struct (peeling
+            // `&T` / `&mut T` / `[T]` / `&[T]`). The "is this a real
+            // struct?" filter runs in the second pass below, after
+            // all struct names are known, since a field's struct may
+            // be declared textually later.
+            for f in fields {
+                if let Some(t) = unwrap_to_named(&f.ty) {
+                    field_types.insert((name.clone(), f.name.clone()), t.to_string());
                 }
             }
-            _ => {}
         }
     }
     // Cross-module struct names and field types: a consumer module that declares no struct

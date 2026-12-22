@@ -45,7 +45,7 @@ pub struct GlobalEnums {
         std::collections::BTreeMap<String, (Vec<String>, Vec<crate::ast::TypeAnn>)>,
     /// The `qualified_structs` keys whose bare name has several layouts in the project: a type
     /// that names such a struct carries its owner (`std_struct_schema::own_layouts`).
-    #[cfg(feature = "std-surface")]
+    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
     pub(crate) owned_layouts: std::collections::BTreeSet<String>,
     #[cfg(feature = "cross-module-imports")]
     pub(crate) qualified: crate::qualified_enums::Registry,

@@ -63,6 +63,7 @@ pub(crate) fn own_layouts(enums: &mut crate::ir::GlobalEnums) {
 }
 
 /// `ty`, written in `module`, with the owner of each struct of `layouts` that it names.
+#[cfg(feature = "cross-module-imports")]
 pub(crate) fn own_type(
     layouts: &std::collections::BTreeSet<String>,
     module: &str,

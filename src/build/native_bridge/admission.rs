@@ -447,6 +447,7 @@ pub(super) fn lower_without_panicking(
     ast: &Module,
     path: &str,
 ) -> Result<crate::ir::IRModule, String> {
+    use crate::eval::materialization::MaterializationRefusal;
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
     let lowered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -455,6 +456,10 @@ pub(super) fn lower_without_panicking(
     std::panic::set_hook(previous);
     match lowered {
         Ok(Ok(ir)) => Ok(ir),
+        // The source fence of the lane names a method call by its own key.
+        Ok(Err(refusal @ MaterializationRefusal::UnresolvedMethodReceiver { .. })) => {
+            Err(format!("`{path}`: {refusal}"))
+        }
         Ok(Err(refusal)) => Err(format!(
             "`{path}`: {refusal} (lower.materialization_refused)"
         )),
