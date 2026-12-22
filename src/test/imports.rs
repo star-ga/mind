@@ -57,6 +57,8 @@ pub(super) fn qualify_module_declarations(module: &mut Module, owner: &str, glob
         }
     }
     qualify(&mut module.items, owner, globals);
+    #[cfg(feature = "std-surface")]
+    crate::eval::type_names::resolve_aliases(module);
 }
 
 #[cfg(feature = "cross-module-imports")]

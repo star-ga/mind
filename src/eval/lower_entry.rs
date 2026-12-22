@@ -26,6 +26,22 @@ pub(super) fn lower_module(module: &ast::Module, context: &mut LoweringContext) 
     super::lower_to_ir_inner(module, context)
 }
 
+/// Refuse the module for `operation` at `span`: the caller discards the empty IR.
+#[cfg(feature = "std-surface")]
+pub(super) fn refuse(
+    context: &mut LoweringContext,
+    operation: &'static str,
+    span: ast::Span,
+) -> IRModule {
+    use crate::eval::materialization::MaterializationRefusal::UnsupportedLoweringOperation;
+    context.refusal.get_or_insert(UnsupportedLoweringOperation {
+        operation,
+        start: span.start(),
+        end: span.end(),
+    });
+    IRModule::new()
+}
+
 impl IRModule {
     /// Push a function definition, renaming a `std.posix` function to its link name.
     pub(super) fn push_fn_def(&mut self, def: Instr) {

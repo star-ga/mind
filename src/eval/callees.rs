@@ -182,7 +182,9 @@ impl Callees {
             (Some(module), Some(ty)) if owner != self.owner => {
                 use crate::project::std_struct_schema::own_type;
                 Some(crate::ir::with_global_enums(|g| {
-                    own_type(&g.owned_layouts, module, &ty)
+                    let imports = g.qualified.module_imports.get(module);
+                    let imports = imports.map_or(&[][..], Vec::as_slice);
+                    own_type(&g.owned_layouts, module, imports, &ty)
                 }))
             }
             (_, ret) => ret,

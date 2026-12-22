@@ -58,6 +58,11 @@ pub(in crate::eval) trait Decls {
     fn number(&self, _name: &str) -> Option<i64> {
         None
     }
+    /// The function that a generic callee is at arguments of `types`, in an engine that does not
+    /// make one itself.
+    fn instance(&self, _callee: &str, _span: Span, _types: &[Ty]) -> Option<String> {
+        None
+    }
     /// The module of the code that is typed now.
     fn owner(&self) -> Option<String>;
     fn schemas(&self) -> &Schemas;

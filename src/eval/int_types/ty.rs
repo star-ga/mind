@@ -25,7 +25,9 @@ pub(super) enum Int {
     U64,
     /// 8 or 16 bits.
     Narrow(NarrowScalar),
-    /// 32 bits, or a signed 64-bit integer.
+    /// 32 bits.
+    Half(NarrowScalar),
+    /// A signed 64-bit integer.
     Wide,
 }
 
@@ -35,7 +37,8 @@ const HOLE: &str = "?";
 pub(super) fn int_of(ty: &TypeAnn) -> Option<Int> {
     match (narrow_scalar_kind(ty), ty) {
         (Some(kind), _) if width(kind) < 32 => Some(Int::Narrow(kind)),
-        (Some(_), _) | (None, TypeAnn::ScalarI64) => Some(Int::Wide),
+        (Some(kind), _) => Some(Int::Half(kind)),
+        (None, TypeAnn::ScalarI64) => Some(Int::Wide),
         (None, TypeAnn::Named(name)) => match name.as_str() {
             "u64" => Some(Int::U64),
             "i64" | "usize" | "isize" => Some(Int::Wide),
@@ -137,18 +140,25 @@ pub(super) fn element(of: Ty) -> Ty {
     }
 }
 
-/// The type of an arithmetic result: an unsigned 64-bit operand wins, then a wide one, then
-/// the widest narrow one, the left of two that are equally wide.
+/// The type of an arithmetic result: an unsigned 64-bit operand wins, then the widest one, the left of two that are equally wide.
 pub(super) fn arith(left: Ty, right: Ty) -> Ty {
     match (left, right) {
         (Ty::Never | Ty::Lit, other) | (other, Ty::Never | Ty::Lit) => other,
-        (Ty::No, other) | (other, Ty::No) if other.int() == Some(Int::Wide) => Ty::No,
+        (Ty::No, other) | (other, Ty::No)
+            if matches!(other.int(), Some(Int::Wide | Int::Half(_))) =>
+        {
+            Ty::No
+        }
         (Ty::No, other) | (other, Ty::No) => other,
         (l, r) => match (l.int(), r.int()) {
             (Some(Int::U64), _) => l,
             (_, Some(Int::U64)) => r,
             (Some(Int::Wide), Some(_)) => l,
             (Some(_), Some(Int::Wide)) => r,
+            // The signs differ: 64 bits hold both.
+            (Some(Int::Half(a)), Some(Int::Half(b))) if a != b => Ty::Is(TypeAnn::ScalarI64),
+            (Some(Int::Half(_)), Some(_)) => l,
+            (Some(_), Some(Int::Half(_))) => r,
             (Some(Int::Narrow(a)), Some(Int::Narrow(b))) if width(b) > width(a) => r,
             _ => l,
         },

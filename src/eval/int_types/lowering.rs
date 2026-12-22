@@ -68,7 +68,10 @@ fn imported_constant(name: &str) -> Option<TypeAnn> {
     };
     let mut types = found.iter().filter(|(owner, _)| imported(owner));
     let first = types.next().or_else(|| found.first())?;
-    types.all(|(_, ty)| *ty == first.1).then(|| first.1.clone())
+    let read =
+        |(owner, ty): &(String, TypeAnn)| crate::qualified_enums::canonical_type_from(ty, owner);
+    let ty = read(first);
+    types.all(|other| read(other) == ty).then_some(ty)
 }
 
 #[cfg(not(feature = "cross-module-imports"))]

@@ -46,7 +46,7 @@ impl Typer<'_> {
     pub(super) fn lattice(&self, node: &Node) -> Lat {
         match node {
             Node::Lit(Literal::Ident(name), _) => match self.bound(name) {
-                Some(bound) if bound.seen => match &bound.ty {
+                Some(bound) if bound.seen && self.engine == Engine::Lowering => match &bound.ty {
                     Ty::Is(ty) => of_type(ty, Lat::Wide),
                     _ => Lat::Wide,
                 },
@@ -81,6 +81,7 @@ impl Typer<'_> {
         match node {
             Node::Lit(Literal::Ident(name), _) => self
                 .bound(name)
+                .filter(|_| self.engine == Engine::Lowering)
                 .is_some_and(|b| b.seen && b.ty.int() == Some(Int::U64)),
             Node::Paren(inner, _) => self.reads_unsigned(inner),
             Node::Binary {
@@ -98,6 +99,28 @@ impl Typer<'_> {
             Node::As { ty, .. } => is_u64(&self.decls.resolve(ty)),
             Node::Call { .. } | Node::IndexAccess { .. } => {
                 self.declared_leaf(node).is_some_and(|ty| is_u64(&ty))
+            }
+            _ => false,
+        }
+    }
+
+    /// Is `node` a 32-bit value of the back end, whose arithmetic wraps at 32 bits by itself?
+    /// Only a parameter, a call and arithmetic on these are: any other 32-bit value lives in 64
+    /// bits. The evaluator has 64-bit values only.
+    pub(super) fn is_half(&self, node: &Node) -> bool {
+        if self.engine == Engine::Evaluator {
+            return false;
+        }
+        match node {
+            Node::Lit(Literal::Int(_), _) => true,
+            Node::Lit(Literal::Ident(name), _) => self.bound(name).is_some_and(|b| b.half),
+            Node::Paren(inner, _) => self.is_half(inner),
+            Node::Binary { left, right, .. } | Node::Bitwise { left, right, .. } => {
+                self.is_half(left) && self.is_half(right)
+            }
+            Node::Call { .. } => {
+                let ty = self.declared_leaf(node);
+                ty.is_some_and(|ty| matches!(super::int_of(&ty), Some(Int::Half(_))))
             }
             _ => false,
         }

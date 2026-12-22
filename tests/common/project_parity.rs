@@ -120,3 +120,31 @@ pub fn assert_native_refused(stem: &str, main: &str, key: &str) {
     assert!(!exe.exists(), "{stem}: a refusal writes no image");
     assert!(log.contains(key), "{stem}: {key:?} is absent\n{log}");
 }
+
+/// `score()` is 1 on both engines. The control of the harness is `assert_both`: this short form
+/// runs `mindc test` once.
+pub fn assert_both_true(stem: &str, main: &str, modules: Modules) {
+    let (ok, log) = eval_passes(stem, main, modules, 1);
+    assert!(ok, "{stem}: mindc test must give 1:\n{main}\n{log}");
+    assert_build(stem, main, modules, 1);
+}
+
+/// The native back end gives a program whose `score()` is 1, or refuses it and says why.
+pub fn assert_native_equal_or_refused(stem: &str, main: &str, modules: Modules) {
+    let dir = write(stem, main, modules, 1);
+    let source = format!("{main}\nfn main() -> i64 {{\n    return score();\n}}\n");
+    std::fs::write(dir.join("main.mind"), source).expect("write project");
+    let (out, exe) = build_with("native", dir);
+    let log = text(&out);
+    if out.status.success() {
+        let ran = Command::new(&exe).output().expect("run the executable");
+        assert_eq!(ran.status.code(), Some(1), "{stem}: native value\n{main}");
+    } else {
+        assert!(!log.contains("panicked"), "{stem}: no panic\n{log}");
+        assert!(
+            log.contains("error[backend-native]"),
+            "{stem}: a reason\n{log}"
+        );
+        assert!(!exe.exists(), "{stem}: a refusal writes no image");
+    }
+}

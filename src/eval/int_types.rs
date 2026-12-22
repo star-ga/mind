@@ -48,6 +48,8 @@ struct Bound {
     ty: Ty,
     /// The engine records the type under the name.
     seen: bool,
+    /// A 32-bit value of the back end (`Typer::is_half`).
+    half: bool,
     /// The `let` with an untyped literal: an assignment may still give the type.
     open: Option<Span>,
 }
@@ -141,7 +143,9 @@ impl<'d> Typer<'d> {
             let mark = self.order.len();
             for param in &fd.params {
                 let ty = Ty::Is(self.decls.resolve(&param.ty));
+                let half = matches!(ty.int(), Some(Int::Half(_)));
                 self.bind(&param.name, ty, true);
+                self.mark(&param.name, |bound| bound.half = half);
             }
             self.stmts(&mut body);
             self.close(mark);
@@ -159,10 +163,17 @@ impl<'d> Typer<'d> {
         let bound = Bound {
             ty,
             seen,
+            half: false,
             open: None,
         };
         self.names.entry(name.to_string()).or_default().push(bound);
         self.order.push(name.to_string());
+    }
+
+    fn mark(&mut self, name: &str, set: impl FnOnce(&mut Bound)) {
+        if let Some(bound) = self.names.get_mut(name).and_then(|stack| stack.last_mut()) {
+            set(bound);
+        }
     }
 
     fn close(&mut self, mark: usize) {
@@ -290,11 +301,21 @@ impl<'d> Typer<'d> {
             }
             Node::Assign { name, value, .. } => {
                 let ty = self.expr(value);
-                if ty.int() == Some(Int::U64) {
-                    let target = self.bound(name).cloned();
-                    if let Some(span) = target.and_then(|b| b.open) {
-                        self.found.insert(span);
+                let Some(target) = self.bound(name).cloned() else {
+                    return Ty::No;
+                };
+                match (target.ty.int(), ty.int(), &target.ty) {
+                    (_, Some(Int::U64), _) if target.open.is_some() => {
+                        self.found.extend(target.open);
                     }
+                    // The evaluator keeps no width with a name.
+                    (Some(Int::Narrow(_) | Int::Half(_)), _, Ty::Is(ann))
+                        if self.engine == Engine::Evaluator && target.ty != ty =>
+                    {
+                        self.cast(value, ann);
+                    }
+                    (Some(Int::Wide), Some(Int::U64), Ty::Is(ann)) => self.cast(value, ann),
+                    _ => {}
                 }
                 Ty::No
             }

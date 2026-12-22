@@ -45,11 +45,25 @@ pub(super) fn bound_value(
 ) -> Result<Value, EvalError> {
     match value {
         Node::Paren(inner, _) => bound_value(inner, env, tensor_env, mode),
+        #[cfg(feature = "std-surface")]
+        Node::Region { body, .. } => exec_block_scoped(body, env, tensor_env, mode),
         Node::Block { .. } | Node::If { .. } | Node::Match { .. } => {
             let (mut saves, mut names) = (Vec::new(), std::collections::HashSet::new());
             exec_threaded_stmt(value, env, tensor_env, mode, &mut saves, &mut names)
         }
         _ => eval_value_expr_mode(value, env, tensor_env, mode),
+    }
+}
+
+/// The parts of the value that `let (a, b) = value;` binds.
+pub(super) fn tuple_parts(names: &[String], value: Value) -> Result<Vec<Value>, EvalError> {
+    match value {
+        Value::Tuple(parts) if parts.len() == names.len() => Ok(parts),
+        _ => Err(EvalError::UnsupportedMsg(format!(
+            "`let ({})` needs a tuple of {} values",
+            names.join(", "),
+            names.len()
+        ))),
     }
 }
 

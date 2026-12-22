@@ -1354,6 +1354,23 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     #[cfg(feature = "std-surface")]
     let module = ordered.as_ref().unwrap_or(module);
     #[cfg(feature = "std-surface")]
+    let exits = match super::region_exit::normalize(module) {
+        Ok(exits) => exits,
+        Err(span) => {
+            return lower_entry::refuse(
+                context,
+                "region that assigns several outer variables",
+                span,
+            );
+        }
+    };
+    #[cfg(feature = "std-surface")]
+    let module = exits.as_ref().unwrap_or(module);
+    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+    let owned = super::type_names::own_structs(module);
+    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+    let module = owned.as_ref().unwrap_or(module);
+    #[cfg(feature = "std-surface")]
     let local_type_aliases = super::type_aliases::LocalTypeAliases::new(&module.items);
     #[cfg(feature = "std-surface")]
     let _active_type_aliases = local_type_aliases.install();
@@ -9172,23 +9189,11 @@ pub(super) fn lower_expr_inner(
             let mut body_struct_env = struct_env.clone();
             let mut alloc_ids: Vec<crate::ir::ValueId> = Vec::new();
 
-            // PR #216 review broader sweep — snapshot/restore NARROW_LOCALS across
-            // the region body, mirroring the `Node::Block`/`Node::While` guards.
-            // `lower_stmt_seq` calls `record_narrow_let` for a body-local narrow
-            // `let` (and its shadow-clear arm for a wide re-let shadowing an outer
-            // narrow local); without this guard those mutations leak past the
-            // `region { … }` scope, so a later assignment to an outer narrow var
-            // would be re-masked to a body-local width or emitted unmasked — a
-            // silent miscompile. Empty for a narrow-free region, so it is a no-op
-            // and emitted bytes are byte-for-byte unchanged.
+            // A narrow `let` of the body ends with it: restore NARROW_LOCALS on the way out.
             let _narrow_region_scope =
                 NarrowLocalsGuard(NARROW_LOCALS.with(|n| n.borrow().clone()));
 
-            // Lower the body using the shared statement-sequence helper.
-            // It handles Let / Assign / expression statements and appends
-            // every __mind_alloc call id to `alloc_ids` so the runtime
-            // track-calls and the type-checker escape check can both act on
-            // the same information.
+            // Every __mind_alloc call id goes to `alloc_ids`: the runtime track-calls read it.
             let last_id = lower_stmt_seq(
                 body,
                 &mut body_ir,
@@ -9205,12 +9210,6 @@ pub(super) fn lower_expr_inner(
                 body_ir.instrs.push(Instr::ConstI64(id, 0));
                 id
             });
-
-            // The escape check (safety::region_escape) is now performed at
-            // the type-checker level (Node::Region arm in
-            // check_module_types_in_file) so that it flows through the
-            // structured diagnostic surface (--reporter json / lsp) and is
-            // consistent with the Phase A/B pattern.  No eprintln here.
 
             // Advance the parent IR's next_id past everything allocated in
             // the body sub-module so all SSA ids remain globally unique.

@@ -1,0 +1,76 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! Type names read in the module that writes them.
+//!
+//! A bare type name has a meaning only in its own module: `type W = i64` in one file and
+//! `type W = u64` in another, or a struct `A` that two modules declare with other field orders.
+//! These walks replace such a name by what it means there, before the name leaves its module.
+
+use crate::ast::{Module, Node, TypeAnn};
+use crate::eval::closures::node_children_mut;
+
+/// Replace each type written in `node` by `f` of it, and so the name of each struct literal.
+pub(crate) fn each_type(node: &mut Node, f: &dyn Fn(&TypeAnn) -> TypeAnn) {
+    let one = |ty: &mut TypeAnn| *ty = f(ty);
+    match node {
+        Node::Let { ann: Some(ty), .. }
+        | Node::Const { ty: Some(ty), .. }
+        | Node::ExternConst { ty, .. }
+        | Node::As { ty, .. } => one(ty),
+        Node::StructLit { name, .. } => {
+            if let TypeAnn::Named(new) = f(&TypeAnn::Named(name.clone())) {
+                *name = new;
+            }
+        }
+        Node::StructDef { fields, .. } => fields.iter_mut().for_each(|field| one(&mut field.ty)),
+        Node::EnumDef { variants, .. } => {
+            let payloads = variants.iter_mut().flat_map(|v| v.payload.iter_mut());
+            payloads.for_each(one);
+        }
+        Node::FnDef(fd, _) => {
+            fd.params.iter_mut().for_each(|param| one(&mut param.ty));
+            fd.ret_type.iter_mut().for_each(one);
+            fd.body.iter_mut().for_each(|stmt| each_type(stmt, f));
+        }
+        _ => {}
+    }
+    for child in node_children_mut(node) {
+        each_type(child, f);
+    }
+}
+
+/// Replace the aliases of `module` by their targets, so its items keep their types in a module
+/// that merges several files.
+pub(crate) fn resolve_aliases(module: &mut Module) {
+    let has_alias = |item: &Node| matches!(item, Node::TypeAlias { .. } | Node::Import { .. });
+    if !module.items.iter().any(has_alias) {
+        return;
+    }
+    let _aliases = super::type_aliases::LocalTypeAliases::new(&module.items).install();
+    for item in &mut module.items {
+        each_type(item, &|ty| super::type_aliases::resolve_active(ty));
+    }
+}
+
+/// `module` with the owner written on each struct name that several modules declare and that
+/// this one imports; `None` when it has no such name.
+#[cfg(feature = "cross-module-imports")]
+pub(crate) fn own_structs(module: &Module) -> Option<Module> {
+    let path = crate::qualified_enums::current_module_path()?;
+    crate::ir::with_global_enums(|g| {
+        if g.owned_layouts.is_empty() {
+            return None;
+        }
+        let imports = g.qualified.module_imports.get(&path)?;
+        let own = |ty: &TypeAnn| {
+            crate::project::std_struct_schema::own_type(&g.owned_layouts, &path, imports, ty)
+        };
+        let mut out = module.clone();
+        for item in &mut out.items {
+            each_type(item, &own);
+        }
+        Some(out)
+    })
+}

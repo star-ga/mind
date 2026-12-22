@@ -53,7 +53,9 @@ pub(crate) fn own_layouts(enums: &mut crate::ir::GlobalEnums) {
     for (key, schema) in &mut enums.qualified_structs {
         let module = key.rsplit_once('.').map_or("", |(module, _)| module);
         let types = schema.1.iter();
-        let types = types.map(|ty| own_type(&enums.owned_layouts, module, ty));
+        let imports = enums.qualified.module_imports.get(module);
+        let imports = imports.map_or(&[][..], Vec::as_slice);
+        let types = types.map(|ty| own_type(&enums.owned_layouts, module, imports, ty));
         let owned = (schema.0.clone(), types.collect());
         if let Some(last) = enums.structs.get_mut(&bare(key)).filter(|s| *s == schema) {
             *last = owned.clone();
@@ -62,22 +64,32 @@ pub(crate) fn own_layouts(enums: &mut crate::ir::GlobalEnums) {
     }
 }
 
-/// `ty`, written in `module`, with the owner of each struct of `layouts` that it names.
+/// `ty`, written in `module`, with the owner of each struct of `layouts` that it names: the
+/// module itself, else the one import that declares the struct.
 #[cfg(feature = "cross-module-imports")]
 pub(crate) fn own_type(
     layouts: &std::collections::BTreeSet<String>,
     module: &str,
+    imports: &[String],
     ty: &TypeAnn,
 ) -> TypeAnn {
-    let own = |ty: &TypeAnn| own_type(layouts, module, ty);
+    let own = |ty: &TypeAnn| own_type(layouts, module, imports, ty);
     match ty {
         TypeAnn::Named(name) => {
-            let key = format!("{module}.{name}");
-            TypeAnn::Named(if layouts.contains(&key) {
-                key
-            } else {
-                name.clone()
-            })
+            let of = |owner: &String| {
+                let key = format!("{owner}.{name}");
+                [format!("crate.{key}"), key]
+                    .into_iter()
+                    .find(|key| layouts.contains(key))
+            };
+            let own = Some(format!("{module}.{name}")).filter(|key| layouts.contains(key));
+            let key = own.or_else(|| {
+                let mut found = imports.iter().filter_map(of);
+                found
+                    .next()
+                    .filter(|first| found.all(|other| other == *first))
+            });
+            TypeAnn::Named(key.unwrap_or_else(|| name.clone()))
         }
         TypeAnn::Ref { mutable, target } => TypeAnn::Ref {
             mutable: *mutable,
@@ -94,6 +106,9 @@ pub(crate) fn own_type(
         TypeAnn::Generic { name, args } => TypeAnn::Generic {
             name: name.clone(),
             args: args.iter().map(own).collect(),
+        },
+        TypeAnn::Tuple { elements } => TypeAnn::Tuple {
+            elements: elements.iter().map(own).collect(),
         },
         other => other.clone(),
     }

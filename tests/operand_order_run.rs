@@ -19,7 +19,7 @@
 
 mod common;
 
-use common::project_parity::assert_both;
+use common::project_parity::{assert_both, assert_refused};
 
 #[test]
 fn an_assignment_in_an_operand_reaches_the_operands_after_it() {
@@ -94,4 +94,38 @@ fn an_assignment_in_an_operand_reaches_the_operands_after_it() {
         );
         assert_both(name, &main, &[], want);
     }
+}
+
+/// A `region` block carries an assignment to one outer variable out, on both engines. Before,
+/// the variable kept its old value. A region that assigns two is a refusal in the build.
+#[test]
+fn an_assignment_in_a_region_reaches_the_code_after_it() {
+    let rows = [
+        (
+            "region_one",
+            "let mut r: i64 = 0; region { r = 7; } return r;",
+            7,
+        ),
+        (
+            "region_if",
+            "let mut r: i64 = 0; region { if r == 0 { r = 4; } } return r;",
+            4,
+        ),
+        (
+            "region_value",
+            "let v: i64 = region { let a: i64 = 3; a + 1 }; return v;",
+            4,
+        ),
+        (
+            "region_loop",
+            "let mut r: i64 = 0; let mut i: i64 = 0; while i < 3 { region { r = r + i; } i = i + 1; } return r;",
+            3,
+        ),
+    ];
+    for (name, body, want) in rows {
+        assert_both(name, &format!("fn score() -> i64 {{ {body} }}"), &[], want);
+    }
+    let two = "fn score() -> i64 { let mut r: i64 = 0; let mut q: i64 = 1; region { r = 7; q = 8; } return r + q; }";
+    let why = ["E6009", "region that assigns several outer variables"];
+    assert_refused("region_two", two, &[], &why);
 }

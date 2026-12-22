@@ -193,10 +193,7 @@ pub(crate) fn apply_narrow_kind(n: i64, kind: NarrowScalar) -> i64 {
             let shift = 64 - width as i64;
             (n << shift) >> shift
         }
-        NarrowScalar::Unsigned(width) => {
-            // A full width (`unsigned::U64`) is a signedness mark, not a mask.
-            n & 1i64.checked_shl(width).map_or(-1, |bit| bit - 1)
-        }
+        NarrowScalar::Unsigned(width) => n & ((1i64 << width) - 1),
     }
 }
 
@@ -416,7 +413,12 @@ pub(crate) fn enter_block_scope() -> ScopeGuard {
 
 /// Record (or clear) the declared narrow width of `name`.
 pub(crate) fn record(name: &str, ty: Option<&TypeAnn>) {
-    let declared = ty.and_then(|ty| narrow_kind(ty).or_else(|| super::unsigned::kind(ty)));
+    // With the std surface, `int_types` types each name in its scope and writes the width of an
+    // assignment as a cast. A mark on a bare name would outlive a loop variable that shadows it.
+    if cfg!(feature = "std-surface") {
+        return;
+    }
+    let declared = ty.and_then(narrow_kind);
     NARROW_LOCALS.with(|m| {
         let mut map = m.borrow_mut();
         match declared {
@@ -447,7 +449,7 @@ pub(crate) fn narrow_reassign(name: &str, value: Value) -> Result<Value, EvalErr
         }
     });
     match declared {
-        Some(kind) if kind != super::unsigned::U64 => narrow_with(kind, value, What::Binding, name),
+        Some(kind) => narrow_with(kind, value, What::Binding, name),
         _ => Ok(value),
     }
 }

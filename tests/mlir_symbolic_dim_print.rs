@@ -286,3 +286,19 @@ fn the_exporter_prints_sizes_for_slice_gather_and_relu() {
         }
     }
 }
+
+/// The size operand of a symbolic dimension reads that dimension and no other: 0, then 1.
+#[test]
+fn a_size_operand_reads_its_own_axis() {
+    let mlir = emit_ok(
+        "sym_axis",
+        "fn f(a: tensor<f32[N,M]>) -> tensor<f32[N,M]> { return tensor.relu(a) }\n",
+    );
+    for axis in 0..2 {
+        let constant = format!("_d{axis}_axis = arith.constant {axis} : index");
+        assert!(mlir.contains(&constant), "{constant}\n{mlir}");
+        let read = format!("_d{axis} = tensor.dim %0, %");
+        assert!(mlir.contains(&read), "{read}\n{mlir}");
+    }
+    assert!(!mlir.contains("arith.constant 2 : index"), "{mlir}");
+}

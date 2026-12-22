@@ -72,6 +72,8 @@ pub mod materialization;
 #[cfg_attr(not(feature = "std-surface"), allow(dead_code))]
 pub(crate) mod narrow_scan;
 #[cfg(feature = "std-surface")]
+mod region_exit;
+#[cfg(feature = "std-surface")]
 pub(crate) mod slice_abi;
 #[cfg(feature = "std-surface")]
 pub mod string_equality;
@@ -79,6 +81,8 @@ mod string_record;
 pub mod traits;
 #[cfg(feature = "std-surface")]
 pub(crate) mod type_aliases;
+#[cfg(feature = "std-surface")]
+pub(crate) mod type_names;
 // RFC 0005 P0f Step 2 — pre-pass that builds a span-keyed side-table
 // of `FieldAccess` receiver struct types so lowering can resolve
 // chained access, fn returns, and struct-typed parameters.
@@ -559,7 +563,7 @@ pub fn eval_module_value_with_env_mode(
                     | None => rhs,
                 };
                 // LOCAL mechanism at module scope.
-                let stored = zeroed_array::bind_let(&unsigned::let_type(ann, value), name, stored)?;
+                let stored = zeroed_array::bind_let(ann, name, stored)?;
                 if let Value::Int(n) = stored {
                     env.insert(name.clone(), n);
                     venv.insert(name.clone(), Value::Int(n));
@@ -905,7 +909,7 @@ fn exec_threaded_stmt(
         } => {
             let v = loops::bound_value(value, env, tensor_env, mode.clone())?;
             // LOCAL mechanism (`lower.rs::mask_narrow_let`'s shift pair).
-            let v = zeroed_array::bind_let(&unsigned::let_type(ann, value), name, v)?;
+            let v = zeroed_array::bind_let(ann, name, v)?;
             // Record the pre-block value once in the CALLER-OWNED frame, so a
             // shadowing block-`let` is restored when that frame's owner (the
             // enclosing `exec_block_scoped` / fn body) exits.
@@ -971,6 +975,19 @@ fn exec_threaded_stmt(
         // were lost to later block statements and outer assigns were
         // silently discarded.
         Node::Block { stmts, .. } => exec_block_scoped(stmts, env, tensor_env, mode.clone()),
+        #[cfg(feature = "std-surface")]
+        Node::Region { body, .. } => exec_block_scoped(body, env, tensor_env, mode.clone()),
+        // `let (a, b) = e;`: each name is a binding of this block.
+        Node::LetTuple { names, value, .. } => {
+            let bound = loops::bound_value(value, env, tensor_env, mode.clone())?;
+            for (name, part) in names.iter().zip(loops::tuple_parts(names, bound)?) {
+                if local_names.insert(name.clone()) {
+                    local_saves.push((name.clone(), env.get(name).cloned()));
+                }
+                env.insert(name.clone(), part);
+            }
+            Ok(Value::Int(0))
+        }
         // `for v in start..end` / `for v in coll`: the loop gets its OWN scope
         // and each iteration is a block scope (`loops` module docs); the loop
         // VAR's shadowed binding is restored the moment the loop exits.
@@ -1213,7 +1230,7 @@ pub(crate) fn eval_value_expr_mode(
                     // declared width before it reaches the body.
                     let v = declared_width::narrow(pty, v, declared_width::What::Parameter, p)?;
                     let v = zeroed_array::adopt(pty, v)?;
-                    bound_params.push((p, v, unsigned::param_type(&func.type_params, pty, a)));
+                    bound_params.push((p, v, pty));
                 }
                 // Arguments were evaluated above in the caller. The body uses
                 // the callee's lexical module without consumer/sibling capture.
@@ -1658,7 +1675,7 @@ pub(crate) fn eval_value_expr_mode(
             name, ann, value, ..
         } => {
             let v = eval_value_expr_mode(value, env, tensor_env, mode.clone())?;
-            zeroed_array::bind_let(&unsigned::let_type(ann, value), name, v)
+            zeroed_array::bind_let(ann, name, v)
         }
         Node::Assign { name, value, .. } => {
             let v = eval_value_expr_mode(value, env, tensor_env, mode.clone())?;
@@ -2226,53 +2243,7 @@ pub(crate) fn eval_value_expr_mode(
                 .into(),
         )),
         #[cfg(feature = "std-surface")]
-        Node::Region { body, .. } => {
-            let mut region_env = env.clone();
-            let mut result = Value::Int(0);
-            for stmt in body {
-                match stmt {
-                    Node::Let {
-                        name, ann, value, ..
-                    } => {
-                        let val =
-                            eval_value_expr_mode(value, &region_env, tensor_env, mode.clone())?;
-                        let val =
-                            zeroed_array::bind_let(&unsigned::let_type(ann, value), name, val)?;
-                        region_env.insert(name.clone(), val.clone());
-                        result = val;
-                    }
-                    Node::Assign { name, value, .. } => {
-                        let val =
-                            eval_value_expr_mode(value, &region_env, tensor_env, mode.clone())?;
-                        let val = declared_width::narrow_reassign(name, val)?;
-                        region_env.insert(name.clone(), val.clone());
-                        result = val;
-                    }
-                    // `arr[i] = v` inside a region block: rebuild + rebind the array
-                    // tuple in the region scope (same as for / while / module level).
-                    Node::IndexAssign {
-                        receiver,
-                        index,
-                        value,
-                        ..
-                    } => {
-                        let val = eval_index_assign_threaded(
-                            receiver,
-                            index,
-                            value,
-                            &mut region_env,
-                            tensor_env,
-                            mode.clone(),
-                        )?;
-                        result = val;
-                    }
-                    _ => {
-                        result = eval_value_expr_mode(stmt, &region_env, tensor_env, mode.clone())?;
-                    }
-                }
-            }
-            Ok(result)
-        }
+        Node::Region { body, .. } => exec_block_scoped(body, &mut env.clone(), tensor_env, mode),
     }
 }
 
@@ -2416,6 +2387,9 @@ fn eval_field_access(receiver: Value, field: &str) -> Result<Value, EvalError> {
                  fields via __mind_load_i64(rec + 0/8/16)"
             )));
         }
+    }
+    if let (Value::Tuple(parts), Ok(at)) = (&receiver, field.parse::<usize>()) {
+        return parts.get(at).cloned().ok_or(EvalError::OutOfBounds);
     }
     // A struct value resolves its OWN fields by name first (a struct may
     // legitimately declare a field named `len`); a missing field is a loud

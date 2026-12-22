@@ -7,7 +7,7 @@
 use super::shown::Lat;
 use super::ty::{Int, Ty, arith, element, int_of, payload};
 use super::{Engine, Typer};
-use crate::ast::{BinOp, BitOp, Literal, Node, TypeAnn};
+use crate::ast::{BinOp, BitOp, Literal, Node, Span, TypeAnn};
 use crate::eval::declared_width::apply_narrow_kind;
 
 impl Typer<'_> {
@@ -41,6 +41,7 @@ impl Typer<'_> {
             let write = match ty.int() {
                 Some(Int::Narrow(_)) => true,
                 Some(Int::U64) => self.engine == Engine::Evaluator || !self.reads_unsigned(value),
+                Some(Int::Half(_)) => self.engine == Engine::Evaluator,
                 _ => false,
             };
             if write {
@@ -49,7 +50,9 @@ impl Typer<'_> {
             }
             ty = ty.or_i64();
         }
+        let half = ann.is_none() && matches!(ty.int(), Some(Int::Half(_))) && self.is_half(value);
         self.bind(name, ty, true);
+        self.mark(name, |bound| bound.half = half);
         if let Some(bound) = self.names.get_mut(name.as_str()).and_then(|s| s.last_mut()) {
             bound.open = open;
         }
@@ -62,7 +65,12 @@ impl Typer<'_> {
         };
         let ty = self.expr(operand);
         // `~a` of a `u8` has 8 bits, and `-a` of an `i8` wraps at 8 bits.
-        if let (Some(Int::Narrow(_)), Ty::Is(ann)) = (ty.int(), &ty) {
+        let wraps = match ty.int() {
+            Some(Int::Narrow(_)) => true,
+            Some(Int::Half(_)) => !self.is_half(operand),
+            _ => false,
+        };
+        if let (true, Ty::Is(ann)) = (wraps, &ty) {
             self.cast(node, ann);
         }
         ty
@@ -114,8 +122,12 @@ impl Typer<'_> {
             }
         }
         let read = Lat::join(self.lattice(left), self.lattice(right));
-        if let (Int::Narrow(width), Ty::Is(ann)) = (int, &ty)
-            && read != Lat::Narrow(width)
+        let lost = match int {
+            Int::Narrow(width) => (read != Lat::Narrow(width)).then_some(width),
+            Int::Half(width) => (!self.is_half(left) || !self.is_half(right)).then_some(width),
+            Int::U64 | Int::Wide => None,
+        };
+        if let (Some(width), Ty::Is(ann)) = (lost, &ty)
             && self
                 .number(node)
                 .is_none_or(|n| apply_narrow_kind(n, width) != n)
@@ -152,7 +164,7 @@ impl Typer<'_> {
     pub(super) fn bitwise(&mut self, node: &mut Node) -> Ty {
         let Node::Bitwise {
             op, left, right, ..
-        } = node
+        } = &mut *node
         else {
             return Ty::No;
         };
@@ -160,18 +172,36 @@ impl Typer<'_> {
         if !matches!(op, BitOp::Shl | BitOp::Shr) {
             return arith(l, r);
         }
-        // The left operand alone gives the type of a shift.
+        // The left operand alone gives the type of a shift, and its width the count.
+        let (op, wraps) = (
+            *op,
+            matches!(l.int(), Some(Int::Half(_))) && !self.is_half(left),
+        );
+        if wraps && !matches!(self.number(right), Some(0..32)) {
+            let span = right.span();
+            let count = std::mem::replace(&mut **right, Node::Lit(Literal::Int(31), span));
+            **right = Node::Bitwise {
+                op: BitOp::And,
+                left: Box::new(Node::Paren(Box::new(count), span)),
+                right: Box::new(Node::Lit(Literal::Int(31), span)),
+                span,
+            };
+            self.changed = true;
+        }
         match (l.int(), &l) {
             (Some(Int::Narrow(width)), Ty::Is(ann)) if self.lattice(left) != Lat::Narrow(width) => {
                 self.cast(left, ann);
             }
-            (Some(Int::U64), _) if *op == BitOp::Shr && !self.reads_unsigned(left) => {
+            (Some(Int::U64), _) if op == BitOp::Shr && !self.reads_unsigned(left) => {
                 self.show_unsigned(left);
             }
-            (Some(Int::Wide | Int::Narrow(_)), _) if self.reads_unsigned(right) => {
+            (Some(Int::Wide | Int::Half(_) | Int::Narrow(_)), _) if self.reads_unsigned(right) => {
                 self.cast(right, &TypeAnn::ScalarI64);
             }
             _ => {}
+        }
+        if let (true, BitOp::Shl, Ty::Is(ann)) = (wraps, op, &l) {
+            self.cast(node, ann);
         }
         l
     }
@@ -195,11 +225,16 @@ impl Typer<'_> {
         }
         // A generic function runs at the type of its arguments.
         for (arg, ty) in args.iter_mut().zip(&types) {
-            if let (Some(Int::U64 | Int::Narrow(_)), Ty::Is(ann)) = (ty.int(), ty)
+            if let (Some(Int::U64 | Int::Half(_) | Int::Narrow(_)), Ty::Is(ann)) = (ty.int(), ty)
                 && !matches!(arg, Node::As { .. })
             {
                 self.cast(arg, ann);
             }
+        }
+        if let Some(name) = self.decls.instance(callee, *span, &types) {
+            // The name of an instance is complete: no import binding of the call applies.
+            (*callee, *span) = (name, Span::new(0, 0));
+            self.changed = true;
         }
         found.at(&types)
     }

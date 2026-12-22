@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 use crate::ast::{BinOp, Literal, LogicalOp, MatchArm, Module, Node, Span};
 use crate::eval::closures::{node_children_mut, node_children_ref};
 
-type Names = BTreeSet<String>;
+pub(super) type Names = BTreeSet<String>;
 
 /// The names that evaluating `node` assigns, directly or as an indexed store.
 fn assigned(node: &Node, out: &mut Names) {
@@ -50,7 +50,7 @@ fn bind(node: &Node, out: &mut Names) {
 }
 
 /// The names that `node` assigns and that a `let` inside it does not bind.
-fn effects(node: &Node) -> Names {
+pub(super) fn effects(node: &Node) -> Names {
     let (mut names, mut locals) = (Names::new(), Names::new());
     assigned(node, &mut names);
     if !names.is_empty() {
