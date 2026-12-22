@@ -4,8 +4,9 @@
 
 //! `mindc test` and the compiled build agree on the `Result` / `Option`
 //! methods of the stdlib table (`is_ok`, `is_err`, `is_some`, `is_none`,
-//! `unwrap`, `unwrap_or`), on `.push(x)` of an `array<T>` handle, and on the
-//! stores a callee makes through `&mut [T]` into a caller's `array<T>` literal.
+//! `unwrap`, `unwrap_or`), on `.push(x)` and `.length` of an `array<T>` handle,
+//! and on the stores a callee makes through `&mut [T]` into a caller's
+//! `array<T>` literal.
 //!
 //! **Sum methods.** Under `mindc test` each method stopped at
 //! `unknown method .is_err()`. The compiled build lowered a zero-arg method on
@@ -134,6 +135,19 @@ fn score() -> i64 {
     let c: array<i64> = a;
     a.push(9);
     return (a.len() as i64) * 10 + a[2] + c[3] * 2 + (c.len() as i64);
+}
+"#;
+
+/// Row 209: `.length` is the field form of an `array<T>` length, which the
+/// compiled build lowers to `vec_len`. An alias taken before the push reads the
+/// grown run (the reproducer of the cross-engine fuzz row 209, scaled to an
+/// exit status). Under `mindc test` it stopped at `unknown field .length`.
+const ARRAY_LENGTH_FIELD: &str = r#"
+fn score() -> i64 {
+    let xs: array<i64> = [1, 2, 3, 4];
+    let view = xs;
+    xs.push(6);
+    return view.length * 20 + xs.length * 10 + view[0] + view[4];
 }
 "#;
 
@@ -297,6 +311,11 @@ fn unwrap_on_err_stops_both_legs() {
 #[test]
 fn array_push_grows_the_handle_in_place() {
     assert_parity("array_push", ARRAY_PUSH, 67);
+}
+
+#[test]
+fn array_length_field_agrees_with_the_compiled_build() {
+    assert_parity("length_field", ARRAY_LENGTH_FIELD, 157);
 }
 
 #[test]

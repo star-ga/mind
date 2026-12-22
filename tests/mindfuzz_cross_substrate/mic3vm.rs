@@ -31,6 +31,48 @@ enum Flow {
     Break(Vec<(String, i64)>),
 }
 
+/// The `std.vec` calls that an `array<i64>` literal, `.push(x)`, `.length` and `a[i]` lower to.
+const VEC_CALLS: [&str; 4] = ["vec_new", "vec_push", "vec_len", "vec_get"];
+
+/// The first `std.vec` handle, far from a program value: a plain integer is never a handle.
+const FIRST_HANDLE: i64 = 1 << 40;
+
+/// The `std.vec` runs of one evaluation. A handle names one run for the whole evaluation:
+/// `vec_push` grows that run in place and returns the same handle, as the compiled runtime
+/// does (`tests/array_alias_push_run.rs`), so an alias taken before the push reads the
+/// grown run.
+#[derive(Default)]
+struct Runs(Vec<Vec<i64>>);
+
+impl Runs {
+    /// Run one of [`VEC_CALLS`]. A wrong arity, a value that is no handle and an index
+    /// outside the run are errors.
+    fn call(&mut self, name: &str, args: &[i64]) -> Result<i64, String> {
+        let bad = || format!("mic@3-VM: bad std.vec call {name}{args:?}");
+        if name == "vec_new" && args.is_empty() {
+            self.0.push(Vec::new());
+            return Ok(FIRST_HANDLE + self.0.len() as i64 - 1);
+        }
+        let (&handle, rest) = args.split_first().ok_or_else(bad)?;
+        let run = usize::try_from(handle.wrapping_sub(FIRST_HANDLE))
+            .ok()
+            .and_then(|k| self.0.get_mut(k))
+            .ok_or_else(bad)?;
+        match (name, rest) {
+            ("vec_push", &[value]) => {
+                run.push(value);
+                Ok(handle)
+            }
+            ("vec_len", &[]) => Ok(run.len() as i64),
+            ("vec_get", &[i]) => usize::try_from(i)
+                .ok()
+                .and_then(|i| run.get(i).copied())
+                .ok_or_else(bad),
+            _ => Err(bad()),
+        }
+    }
+}
+
 /// Look up `fname` in the parsed module and evaluate it at `arg`.
 pub fn eval_fn(module: &IRModule, fname: &str, arg: i64) -> Result<i64, String> {
     for instr in &module.instrs {
@@ -40,7 +82,7 @@ pub fn eval_fn(module: &IRModule, fname: &str, arg: i64) -> Result<i64, String> 
         {
             if name == fname {
                 let mut env: HashMap<usize, i64> = HashMap::new();
-                match exec_seq(body, &mut env, &[arg])? {
+                match exec_seq(body, &mut env, &[arg], &mut Runs::default())? {
                     Flow::Return(v) => return Ok(v),
                     Flow::Fall => {
                         // No explicit `Return` hit — fall back to ret_id.
@@ -93,7 +135,12 @@ fn from_snapshot(snap: &[(String, i64)], name: &str) -> Result<i64, String> {
 
 /// Execute a straight-line instruction sequence, threading the SSA env.
 /// Returns the control-flow `Flow` that terminated the sequence.
-fn exec_seq(instrs: &[Instr], env: &mut HashMap<usize, i64>, args: &[i64]) -> Result<Flow, String> {
+fn exec_seq(
+    instrs: &[Instr],
+    env: &mut HashMap<usize, i64>,
+    args: &[i64],
+    runs: &mut Runs,
+) -> Result<Flow, String> {
     for instr in instrs {
         match instr {
             Instr::Param { dst, index, .. } => {
@@ -109,6 +156,18 @@ fn exec_seq(instrs: &[Instr], env: &mut HashMap<usize, i64>, args: &[i64]) -> Re
                 let l = get(env, *lhs)?;
                 let r = get(env, *rhs)?;
                 env.insert(dst.0, apply(*op, l, r)?);
+            }
+            Instr::Call {
+                dst,
+                name,
+                args: operands,
+                ..
+            } if VEC_CALLS.contains(&name.as_str()) => {
+                let operands = operands
+                    .iter()
+                    .map(|v| get(env, *v))
+                    .collect::<Result<Vec<_>, _>>()?;
+                env.insert(dst.0, runs.call(name, &operands)?);
             }
             Instr::Return { value } => {
                 return Ok(Flow::Return(match value {
@@ -160,14 +219,14 @@ fn exec_seq(instrs: &[Instr], env: &mut HashMap<usize, i64>, args: &[i64]) -> Re
                     for (k, id) in init_ids.iter().enumerate() {
                         env.insert(id.0, carried[k]);
                     }
-                    match exec_seq(cond_instrs, env, args)? {
+                    match exec_seq(cond_instrs, env, args, runs)? {
                         Flow::Fall => {}
                         other => return Ok(other),
                     }
                     if get(env, *cond_id)? == 0 {
                         break;
                     }
-                    match exec_seq(body, env, args)? {
+                    match exec_seq(body, env, args, runs)? {
                         Flow::Fall => {
                             for (k, (_, post)) in live_vars.iter().enumerate() {
                                 carried[k] = get(env, *post)?;
@@ -201,7 +260,7 @@ fn exec_seq(instrs: &[Instr], env: &mut HashMap<usize, i64>, args: &[i64]) -> Re
             // the last body value (already bound). A `continue`/`break`/
             // `return` inside it must propagate OUT — that is precisely the
             // `descend_for_continue` `Region` arm this fuzzer now exercises.
-            Instr::Region { body, .. } => match exec_seq(body, env, args)? {
+            Instr::Region { body, .. } => match exec_seq(body, env, args, runs)? {
                 Flow::Fall => {}
                 other => return Ok(other),
             },
@@ -216,7 +275,7 @@ fn exec_seq(instrs: &[Instr], env: &mut HashMap<usize, i64>, args: &[i64]) -> Re
                 merges,
                 ..
             } => {
-                match exec_seq(cond_instrs, env, args)? {
+                match exec_seq(cond_instrs, env, args, runs)? {
                     Flow::Fall => {}
                     other => return Ok(other),
                 }
@@ -231,7 +290,7 @@ fn exec_seq(instrs: &[Instr], env: &mut HashMap<usize, i64>, args: &[i64]) -> Re
                 } else {
                     (else_instrs, else_result)
                 };
-                match exec_seq(branch, env, args)? {
+                match exec_seq(branch, env, args, runs)? {
                     Flow::Fall => {
                         let r = get(env, *result)?;
                         env.insert(dst.0, r);
@@ -279,4 +338,30 @@ fn apply(op: BinOp, l: i64, r: i64) -> Result<i64, String> {
         BinOp::Shl => l.wrapping_shl((r as u64 & 63) as u32),
         BinOp::Shr => l.wrapping_shr((r as u64 & 63) as u32),
     })
+}
+
+#[test]
+fn a_vec_handle_names_one_run_and_a_bad_call_is_an_error() {
+    let mut runs = Runs::default();
+    let a = runs.call("vec_new", &[]).unwrap();
+    let other = runs.call("vec_new", &[]).unwrap();
+    assert_ne!(a, other, "each vec_new is a run of its own");
+    assert_eq!(
+        runs.call("vec_push", &[a, 7]),
+        Ok(a),
+        "push keeps the handle"
+    );
+    assert_eq!(runs.call("vec_len", &[a]), Ok(1));
+    assert_eq!(runs.call("vec_len", &[other]), Ok(0));
+    assert_eq!(runs.call("vec_get", &[a, 0]), Ok(7));
+    let bad: [(&str, &[i64]); 5] = [
+        ("vec_get", &[a, 1]),
+        ("vec_get", &[a, -1]),
+        ("vec_len", &[5]),
+        ("vec_push", &[a]),
+        ("vec_new", &[1]),
+    ];
+    for (name, args) in bad {
+        assert!(runs.call(name, args).is_err(), "{name}{args:?} must fail");
+    }
 }
