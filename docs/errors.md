@@ -271,12 +271,10 @@ engines and both compiled builds.
 
 Unsigned operands divide as unsigned values and trap only on a zero divisor:
 
-- MLIR backend: `u8`/`u16`/`u32`/`u64` locals, parameters, return values and
-  `u8`/`u16`/`u32` const items and struct fields use unsigned division (`divui`/`remui`), and a
-  zero divisor traps with status 79. **Open defect:** a `u64` `const` item and
-  a `u64` struct field lose their unsigned type on this path and are divided
-  as signed (`const BIG: u64 = 18446744073709551615;` then `BIG / 2` gives
-  `-1 / 2 == 0`); `tests/u64_tag_survival_run.rs` tracks the struct-field case.
+- MLIR backend: `u8`/`u16`/`u32`/`u64` locals, parameters, return values,
+  const items, struct fields, elements and payloads use unsigned division (`divui`/`remui`), and a
+  zero divisor traps with status 79 (`const BIG: u64 = 18446744073709551615;` then `BIG / 2` gives
+  `9223372036854775807`; `tests/int_types_run.rs`).
 - Native backend: `u8`/`u16`/`u32` values are kept zero-extended to their
   declared width. A `let`, an assignment and a parameter of such a type
   truncate the value they receive, a function returning one truncates its
@@ -317,13 +315,11 @@ a wrong value. A top-level `let` declared `f32` converts the same way. `mindc
 test` rounds at a `let`, a parameter and a return. It does not round an
 assignment yet.
 
-An `i32`/`u32` result of `+`, `-`, `*` or `<<` is wrapped when it is bound (a `let`, an
-assignment, an argument, a return value or a struct field). Before it is bound the two
-backends do not yet agree on it: the MLIR backend evaluates it at 32 bits when its
-operands are parameters and at 64 bits when they are local variables (with `a: u32 = 0`
-and `b: u32 = 1` as locals, `let q: u32 = (a - b) / 2;` gives `0`; as parameters it gives
-`2147483647`). The same holds for an `i32` quotient: `MIN / -1` is `2147483648` at 64
-bits and `MIN` at 32 bits. So the native backend refuses (builds nothing) a `/` or `%`
+On the MLIR backend and in `mindc test` an `i32`/`u32` result of `+`, `-`, `*`, `/` or `<<`
+wraps at 32 bits, for a parameter and for a local variable (with `a: u32 = 0` and `b: u32 = 1`,
+`let q: u32 = (a - b) / 2;` gives `2147483647`, and an `i32` `MIN / -1` is `MIN`). The native
+backend wraps such a result only when it is bound (a `let`, an assignment, an argument, a
+return value or a struct field). So the native backend refuses (builds nothing) a `/` or `%`
 when:
 
 - an operand is an unbound `i32`/`u32` arithmetic result (`let d: u32 = a - b;
@@ -331,8 +327,7 @@ when:
   an `i32`/`u32` value through `&`, `|`, `^`, `<<` or `>>` (with `b: u32`,
   `((b >> 1) - 7) % 11` is refused like `(b - 7) % 11`);
 - an operand contains an `i32`/`u32` `>>` whose count is not a decimal
-  literal from 0 to 31 (MLIR takes that count modulo 32 when the operands are
-  parameters and modulo 64 when they are local variables);
+  literal from 0 to 31 (MLIR takes that count modulo 32);
 - an operand's unbound arithmetic involves a call to a function returning
   `i32`/`u32`, a struct field whose name any struct declares with a narrow
   integer type, a `u8` array element of a struct field, or a method returning a
@@ -363,8 +358,7 @@ when its lattice types the left operand (a variable, parameter, cast, call or
 arithmetic result), so a shift of an 8- or 16-bit struct field or array
 element still uses `n & 63` there (with `v: u8 = 200`, `let x: u8 = s.v << 9;`
 is `0` natively and `144` on MLIR); and an `i32`/`u32` count of 32 or more
-differs inside the MLIR backend itself (modulo 32 for parameters, modulo 64 for
-local variables), where the native backend always uses modulo 64. A `/` or `%`
+is taken modulo 32 by the MLIR backend and `mindc test`, and modulo 64 by the native backend. A `/` or `%`
 whose operand contains either shape is refused natively, as listed above.
 
 The program does not need to do anything to get this behaviour. The MLIR
