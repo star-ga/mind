@@ -232,9 +232,12 @@ pub fn parse(toks: Vec, buf: i64) -> i64 {
         return ast_new_program(0, 0, vec_addr(one), vec_len(one));
     }
     let acc: Vec = vec_new();
-    let res: ParseResult = parse_items_rest(cn_attach(toks, buf), 0, buf, acc);
+    let named: Vec = cn_attach(toks, buf);
+    let res: ParseResult = parse_items_rest(named, 0, buf, acc);
     let s: i64 = pr_node(res);
     let items_addr: i64 = ast_child0(s);
     let items_len: i64 = ast_aux(s);
-    ast_new_program(0, 0, items_addr, items_len)
+    // The span of a program is the place of a value that nobody takes, or 0.
+    let untaken: i64 = cn_untaken(named);
+    ast_new_program(untaken, untaken, items_addr, items_len)
 }

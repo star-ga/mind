@@ -139,3 +139,5 @@ tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_twin_refuse.mind	
 examples/mindc_mind/nb_arr_fold.mind	7278a9080	the value of a const or a variant is no constant cell
 examples/mindc_mind/nb_const_names.mind	fbe65c262	new part, not in the seed yet
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_const_names.mind	fbe65c262	new part, no G2 row (as for the other parts)
+examples/mindc_mind/nb_parse_form.mind	fbe65c262	new part, not in the seed yet
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_parse_form.mind	fbe65c262	new part, no G2 row (as for the other parts)

@@ -13,6 +13,7 @@ import nb_parse_result;
 import nb_parse_words;
 import nb_parse_for_step;
 import nb_parse_expr;
+import nb_parse_form;
 import nb_parse_stmt;
 import nb_parse_let;
 import nb_parse_loop;
@@ -106,7 +107,7 @@ pub fn parse_block_one(toks: Vec, pos: i64, buf: i64, acc: Vec, is_fn_body: i64,
             let fa1: Vec = for_push_if_nonzero(acc, __mind_load_i64(fout + 0));
             let fa2: Vec = for_push_if_nonzero(fa1, __mind_load_i64(fout + 8));
             let fa3: Vec = for_push_if_nonzero(fa2, __mind_load_i64(fout + 16));
-            __mind_store_i64(next, fnp);
+            __mind_store_i64(next, form_semi_skip(toks, fnp));
             return fa3;
         }
     }
@@ -214,7 +215,7 @@ pub fn parse_block_one(toks: Vec, pos: i64, buf: i64, acc: Vec, is_fn_body: i64,
                 let mscrut: ParseResult = parse_expr_ns(toks, pos + 1, buf, 1);
                 if ast_kind(pr_node(mscrut)) == ast_call() {
                     let mout: i64 = __mind_alloc(8);
-                    let mres: ParseResult = parse_match_stmt(toks, pos, buf, mout);
+                    let mres: ParseResult = form_taken(toks, buf, pos, parse_match_stmt(toks, pos, buf, mout));
                     let macc: Vec = for_push_if_nonzero(acc, __mind_load_i64(mout + 0));
                     let macc2: Vec = vec_push(macc, pr_node(mres));
                     __mind_store_i64(next, pr_pos(mres));

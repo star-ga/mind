@@ -440,7 +440,7 @@ pub fn nb_report_lane(word: i64, src: i64, user_lo: i64, src_len: i64) -> i64 {
     let p2: i64 = p1 + nb_lane_frag(buf + p1, 1);
     let p3: i64 = p2 + nblr_put_fn(buf + p2, src, name_lo, name_len);
     let p4: i64 = p3 + nblr_put_pos(buf + p3, src, user_lo, src_len, site);
-    let p5: i64 = p4 + nblr_put_tail(buf + p4, src, src_len, key, site);
+    let p5: i64 = p4 + form_tail(buf + p4, src, src_len, toks, key, site);
     let _w: i64 = __mind_write(2, buf, p5, 0 - 1);
     return 3;
 }

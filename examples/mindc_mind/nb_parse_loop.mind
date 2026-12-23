@@ -31,6 +31,9 @@ pub fn parse_while(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     let body_blk: i64 = pr_node(body_res);
     let body_hi: i64 = ast_span_hi(body_blk);
     let w: i64 = ast_new_while(kw_lo, body_hi, pr_node(cond), body_blk);
+    if tok_kind(toks, after_body) == tk_semi() {
+        return pr_new(after_body + 1, w);
+    }
     pr_new(after_body, w)
 }
 

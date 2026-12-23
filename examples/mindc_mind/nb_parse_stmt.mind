@@ -17,6 +17,7 @@ import nb_parse_expr;
 import nb_parse_let;
 import nb_parse_loop;
 import nb_parse_block;
+import nb_parse_form;
 
 // ===== Statements =====
 
@@ -40,6 +41,9 @@ pub fn parse_stmt(toks: Vec, pos: i64, buf: i64) -> ParseResult {
         }
         if is_ident_continue(buf, lo, hi) == 1 {
             return parse_break_continue(toks, pos, buf, ast_continue());
+        }
+        if is_ident_match(buf, lo, hi) == 1 {
+            return parse_match_form(toks, pos, buf);
         }
         // `NAME = VALUE` assignment statement: an ident immediately followed by a
         // single `=` (NOT `==`, which is a comparison expr). Mirrors the Rust
@@ -88,11 +92,7 @@ pub fn parse_stmt(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     // A statement `if` ends at its closing brace, as in the Rust front end: a following
     // `-1` or `*p = v;` starts the next statement, never the infix `if - 1`.
     if k == tk_kw_if() {
-        let ife: ParseResult = parse_if(toks, pos, buf);
-        if tok_kind(toks, pr_pos(ife)) == tk_semi() {
-            return pr_new(pr_pos(ife) + 1, pr_node(ife));
-        }
-        return ife;
+        return form_end(toks, buf, pos, parse_if(toks, pos, buf));
     }
     let e: ParseResult = parse_expr(toks, pos, buf);
     let after_e: i64 = pr_pos(e);

@@ -130,6 +130,8 @@ RENAMED = [
      " at line 1, column 16 of the composed user image."),
     ("reserved_name", "fn helper() -> i64 { return 1; }\nfn main() -> i64 {\n    let None: i64 = 4;\n    return 1;\n}\n",
      "lane.source.reserved_name", " in fn `main` at line 3, column 9 of the composed user image."),
+    ("untaken_value", "fn f(c: bool) -> i64 { if c { 1 } else { 2 } - 3 }\nfn main() -> i64 { return f(true); }\n", "lane.type.mismatch",
+     " in fn `f` at line 1, column 24 of the composed user image. Write `(if c { 1 } else { 2 }) - 3` to use its value."),
 ]
 
 
@@ -145,7 +147,7 @@ def window_program(n: int, size: int) -> str:
 
 
 # The rows of frame_checks. The last row counts them, so a row skipped without a line turns it red.
-FRAME_ROWS = 38
+FRAME_ROWS = 40
 
 
 def frame_checks(direct: pathlib.Path) -> int:

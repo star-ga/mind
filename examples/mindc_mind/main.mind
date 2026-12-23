@@ -42063,17 +42063,17 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
         return nb_lane_reason_put(nb_lane_pack(80, taken));
     }
     let ast_root: i64 = parse_native(tokens, src_addr);
+    if ast_span_hi(ast_root) > 0 {
+        return nb_lane_reason_put(nb_lane_pack(17, ast_span_hi(ast_root)));
+    }
     let items_addr: i64 = ast_child0(ast_root);
     let items_len: i64 = ast_aux(ast_root);
-
-    // B0 fail-closed: a top-level item that the parser poisoned (its first token
-    // starts no item) refuses the WHOLE compile, never a marker dropped in silence.
+    // Fail-closed: a top-level item that the parser poisoned refuses the whole compile.
     if nb_items_any_unsupported(items_addr, items_len, 0) == 1 {
         return 0;
     }
 
-    // Collect ALL fn_def items in combined source order (std bricks first, then
-    // the user file). nb_all = the pre-prune set.
+    // ALL fn_def items in combined source order (std, then the user file): the pre-prune set.
     let all_fns: i64 = __mind_alloc((items_len + 1) * 8);
     let nb_all: i64 = nb_last_def_attach(src_addr, all_fns, nb_collect_fns(items_addr, items_len, 0, all_fns, 0));
 

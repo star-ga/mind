@@ -1,0 +1,323 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// An `if` or `match` at the start of a statement: where it ends, and the refusal of one
+// whose value nobody takes.
+
+import std.vec;
+import nb_ast;
+import nb_const_names;
+import nb_emit_core;
+import nb_lane_report;
+import nb_lex_kinds;
+import nb_parse_node;
+import nb_parse_result;
+import nb_parse_words;
+import nb_parse_skip;
+import nb_parse_for_names;
+import nb_parse_type_end;
+import nb_parse_ops;
+import nb_parse_expr;
+import nb_parse_match;
+
+// A `match` at the start of a statement. On a later line an operator still goes on with it.
+pub fn parse_match_form(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let m: ParseResult = parse_match(toks, pos, buf);
+    if form_operator_at(toks, buf, pr_pos(m)) == 1 {
+        return form_taken(toks, buf, pos, m);
+    }
+    let p: ParseResult = parse_postfix_rest(toks, pr_pos(m), buf, pr_node(m));
+    let e: ParseResult = parse_pratt(toks, pr_pos(p), buf, pr_node(p), 1);
+    if tok_kind(toks, pr_pos(e)) == tk_semi() {
+        return pr_new(pr_pos(e) + 1, pr_node(e));
+    }
+    e
+}
+
+// The token behind a `;` at `at`, else `at`: a block-like statement may end with one.
+pub fn form_semi_skip(toks: Vec, at: i64) -> i64 {
+    if tok_kind(toks, at) == tk_semi() {
+        return at + 1;
+    }
+    at
+}
+
+// The end of an `if` that starts a statement at token `pos`.
+pub fn form_end(toks: Vec, buf: i64, pos: i64, form: ParseResult) -> ParseResult {
+    if tok_kind(toks, pr_pos(form)) == tk_semi() {
+        return pr_new(pr_pos(form) + 1, pr_node(form));
+    }
+    form_taken(toks, buf, pos, form)
+}
+
+// An operator on the line of the closing brace does not go on with an `if` or `match` that
+// starts a statement at token `pos`, so nobody takes a value of the form: it is refused
+// with its place. A form that gives no value ends at its brace.
+pub fn form_taken(toks: Vec, buf: i64, pos: i64, form: ParseResult) -> ParseResult {
+    let at: i64 = pr_pos(form);
+    if form_operator_at(toks, buf, at) == 0 {
+        return form;
+    }
+    if form_gives(toks, at, pr_node(form)) == 0 {
+        return form;
+    }
+    let _p: i64 = cn_untaken_put(toks, tok_lo(toks, pos));
+    pr_new(at, ast_new_leaf(ast_unsupported(), tok_lo(toks, pos), tok_hi(toks, at)))
+}
+
+// 1 when token `at` stands on the line of a closing brace in front of it and is an infix
+// operator, `(`, `[`, `.` or `as`.
+pub fn form_operator_at(toks: Vec, buf: i64, at: i64) -> i64 {
+    if at_eof(toks, at) == 1 {
+        return 0;
+    }
+    if tok_kind(toks, at - 1) != tk_rbrace() {
+        return 0;
+    }
+    let k: i64 = tok_kind(toks, at);
+    if k == tk_rbrace() {
+        return 0;
+    }
+    if tok_gap_blank(toks, buf, at - 1) == 0 {
+        return 0;
+    }
+    if k == tk_ident() {
+        return is_ident_as(buf, tok_lo(toks, at), tok_hi(toks, at));
+    }
+    if k == tk_lparen() {
+        return 1;
+    }
+    if k == tk_lbracket() {
+        return 1;
+    }
+    if k == tk_dot() {
+        return 1;
+    }
+    if infix_prec(k) == 0 {
+        return 0;
+    }
+    1
+}
+
+// 1 when a branch of the `if` chain `node`, which ends in front of token `q`, ends with a
+// value. The empty else of a match that runs its scrutinee one time (mt_once) is the
+// number 0 at the place of the form: no value of the program.
+pub fn form_gives(toks: Vec, q: i64, node: i64) -> i64 {
+    if ast_kind(node) != ast_if() {
+        return 1;
+    }
+    if form_branch_gives(toks, q, ast_child1(node), ast_span_lo(node)) == 1 {
+        return 1;
+    }
+    if ast_child2(node) == 0 {
+        return 0;
+    }
+    form_branch_gives(toks, q, ast_child2(node), ast_span_lo(node))
+}
+
+pub fn form_branch_gives(toks: Vec, q: i64, blk: i64, lo: i64) -> i64 {
+    let n: i64 = ast_aux(blk);
+    if n == 0 {
+        return 0;
+    }
+    let s: i64 = __mind_load_i64(ast_child0(blk) + (n - 1) * 8);
+    let k: i64 = ast_kind(s);
+    if form_kind_stores(k) == 1 {
+        return 0;
+    }
+    if form_semi_after(toks, q, ast_span_hi(s)) == 1 {
+        return 0;
+    }
+    if k == ast_if() {
+        return form_gives(toks, q, s);
+    }
+    if k == ast_int_lit() {
+        if ast_span_lo(s) == lo {
+            return 0;
+        }
+    }
+    1
+}
+
+// 1 for the kind of a statement that has no value.
+pub fn form_kind_stores(k: i64) -> i64 {
+    if k == ast_let() {
+        return 1;
+    }
+    if k == ast_return() {
+        return 1;
+    }
+    if k == ast_while() {
+        return 1;
+    }
+    if k == ast_assign() {
+        return 1;
+    }
+    if k == ast_break() {
+        return 1;
+    }
+    if k == ast_continue() {
+        return 1;
+    }
+    if k == ast_index_assign() {
+        return 1;
+    }
+    if k == ast_deref_assign() {
+        return 1;
+    }
+    if k == ast_field_assign() {
+        return 1;
+    }
+    0
+}
+
+// 1 when a `;` follows the expression that ends at byte `hi`, in front of token `q`.
+pub fn form_semi_after(toks: Vec, q: i64, hi: i64) -> i64 {
+    let mut j: i64 = q - 1;
+    while tok_lo(toks, j) >= hi {
+        j = j - 1;
+    }
+    j = j + 1;
+    while tok_kind(toks, j) == tk_rparen() {
+        j = j + 1;
+    }
+    if tok_kind(toks, j) == tk_semi() {
+        return 1;
+    }
+    0
+}
+
+// The token behind the last brace of the `if` or `match` at token `pos`.
+pub fn form_after(toks: Vec, buf: i64, pos: i64) -> i64 {
+    let open: i64 = for_body_at(toks, buf, pos + 1);
+    if open < 0 {
+        return pos;
+    }
+    let q: i64 = skip_balanced_brace(toks, open + 1, 1);
+    if tok_kind(toks, q) != tk_kw_else() {
+        return q;
+    }
+    if tok_kind(toks, q + 1) == tk_kw_if() {
+        return form_after(toks, buf, q + 1);
+    }
+    skip_balanced_brace(toks, q + 2, 1)
+}
+
+// 1 when token `pos` is an `if` or `match` that starts a statement with an operator behind
+// its last brace: the shape that form_taken refuses. The report asks it (nb_report_lane).
+pub fn form_refused_at(toks: Vec, buf: i64, pos: i64) -> i64 {
+    if pos < 1 {
+        return 0;
+    }
+    if for_owes_block(toks, buf, pos) == 0 {
+        return 0;
+    }
+    let k: i64 = tok_kind(toks, pos - 1);
+    let free: i64 = tok_gap_blank(toks, buf, pos - 1);
+    if k != tk_semi() {
+        if k != tk_lbrace() {
+            if k != tk_rbrace() {
+                if free == 1 {
+                    return 0;
+                }
+            }
+        }
+    }
+    form_operator_at(toks, buf, form_after(toks, buf, pos))
+}
+
+// The end of the statement that goes on at token `at`: the byte behind its last token.
+pub fn form_rest_hi(toks: Vec, at: i64) -> i64 {
+    let mut p: i64 = at;
+    let mut d: i64 = 0;
+    while form_rest_more(toks, p, d) == 1 {
+        d = d + form_nest(tok_kind(toks, p));
+        p = p + 1;
+    }
+    tok_hi(toks, p - 1)
+}
+
+pub fn form_rest_more(toks: Vec, p: i64, d: i64) -> i64 {
+    if at_eof(toks, p) == 1 {
+        return 0;
+    }
+    if d > 0 {
+        return 1;
+    }
+    if tok_kind(toks, p) == tk_semi() {
+        return 0;
+    }
+    if form_nest(tok_kind(toks, p)) < 0 {
+        return 0;
+    }
+    1
+}
+
+pub fn form_nest(k: i64) -> i64 {
+    if k == tk_lparen() {
+        return 1;
+    }
+    if k == tk_lbracket() {
+        return 1;
+    }
+    if k == tk_lbrace() {
+        return 1;
+    }
+    if k == tk_rparen() {
+        return 0 - 1;
+    }
+    if k == tk_rbracket() {
+        return 0 - 1;
+    }
+    if k == tk_rbrace() {
+        return 0 - 1;
+    }
+    0
+}
+
+// The bytes buf[lo..hi) at dst on one line; the count.
+pub fn form_copy_line(dst: i64, buf: i64, lo: i64, hi: i64) -> i64 {
+    let mut i: i64 = lo;
+    while i < hi {
+        let b: i64 = load_byte(buf, i);
+        __mind_store_i8(dst + i - lo, nblr_pick(nblr_nl(b), 32, b));
+        i = i + 1;
+    }
+    hi - lo
+}
+
+// " Write `(FORM) REST` to use its value." at dst for the refusal at byte `site`: the form in
+// parentheses, as the language text names it. Nothing for a refusal of another shape.
+pub fn form_report(dst: i64, buf: i64, toks: Vec, site: i64) -> i64 {
+    let mut p: i64 = tok_count(toks) - 1;
+    while tok_lo(toks, p) > site {
+        p = p - 1;
+    }
+    if form_refused_at(toks, buf, p) == 0 {
+        return 0;
+    }
+    let at: i64 = form_after(toks, buf, p);
+    let end: i64 = tok_hi(toks, at - 1);
+    // " Write `("
+    __mind_store_i64(dst, 6926647777555535648);
+    __mind_store_i8(dst + 8, 40);
+    let a: i64 = 9 + form_copy_line(dst + 9, buf, site, end);
+    __mind_store_i8(dst + a, 41);
+    let b: i64 = a + 1 + form_copy_line(dst + a + 1, buf, end, form_rest_hi(toks, at));
+    // "` to use its value."
+    __mind_store_i64(dst + b, 7310315402321731680);
+    __mind_store_i64(dst + b + 8, 7809653110585190688);
+    __mind_store_i64(dst + b + 16, 3040629);
+    b + 19
+}
+
+// The end of a lane report: the form in parentheses for a value that nobody takes (key 17,
+// lane.type.mismatch), then the tail of each report.
+pub fn form_tail(dst: i64, buf: i64, len: i64, toks: Vec, key: i64, site: i64) -> i64 {
+    if key != 17 {
+        return nblr_put_tail(dst, buf, len, key, site);
+    }
+    let n: i64 = form_report(dst, buf, toks, site);
+    n + nblr_put_tail(dst + n, buf, len, key, site)
+}
