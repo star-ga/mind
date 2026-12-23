@@ -4,6 +4,10 @@
 # driver: a file of tests/native_canaries/ (after the helpers), or - (the source has its own main).
 # gated: image_sha256 is the native image for the seed seed_sha256; the output reference is reference_hashes.toml.
 # refused: key is the measured refusal key; the row leaves the refused set only by becoming gated.
+# Limit of the 8 gated rows of tests/cross_substrate_identity/ on the MLIR route: in the library that their own suite builds,
+# the optimizer places 18 of their 26 kernel functions into the callers (helpers of galperin-pi, grammar-mask, q16-arith-chain
+# and quant-bond-curve), so no run enters these 18 by a call. On the native route each of the 26 is entered by a call. The 15
+# gated native-only fixtures have no such function on the MLIR route; the six refused ones have some.
 id	status	source	fns	driver	key	image_sha256	seed_sha256
 array-store-branch	refused	tests/cross_substrate_identity.rs#ARRAY_STORE_BRANCH_SRC	*	array-store-branch.main.mind	lane.source.index_store in fn array_store_branch	-	-
 array-store-loop	refused	tests/cross_substrate_identity.rs#ARRAY_STORE_SRC	*	array-store-loop.main.mind	lane.source.index_store in fn array_store_loop	-	-
