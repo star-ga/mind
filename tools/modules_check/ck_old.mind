@@ -173,5 +173,17 @@ fn ck_old_other(t: i64) -> i64 {
     ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
     ck_file(t, "src/src/a.mind", "pub fn g() -> i64 { 1 }\n");
     ck_load(t, 1, "src/main.mind", "", "result 0\nnote import::old_name src/main.mind:1:1\nbuild crate crate.src.a\nalso crate.a");
-    ck_says(t, 0, "/src/a.mind`, which is now `a`")
+    ck_says(t, 0, "/src/a.mind`, which is now `crate.a`");
+    // A key goes before a stem, and `tests` was no key.
+    ck_old_app(t, "old-stem", "import tests;\nimport x;\n");
+    ck_old_list(t, "\"src/tests/mod.mind\", \"src/tests/tests.mind\", \"src/core/x.mind\", \"lib/mod.mind\", \"src/core/lib.mind\"");
+    ck_file(t, "src/tests/mod.mind", "import tests;\nimport lib;\npub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/tests/tests.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_file(t, "src/core/lib.mind", "pub fn k() -> i64 { 1 }\n");
+    ck_file(t, "lib/mod.mind", "pub fn l() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 1\nnote import::old_name src/main.mind:1:1\nnote import::old_name src/tests/mod.mind:1:1\nerror import::self src/tests/mod.mind:1:1\nbuild crate.tests crate.tests.tests crate.core.x crate.lib crate.core crate");
+    ck_says(t, 0, "/src/tests/tests.mind`, which is now `crate.tests.tests`");
+    ck_old_version(t, "0.12.0");
+    ck_load(t, 2, "", "", "result 1\nerror import::self src/tests/mod.mind:1:1\nbuild crate.tests crate.tests.tests crate.core.x crate.lib crate.core crate");
+    mo_set_version(ck_system(t), 0)
 }

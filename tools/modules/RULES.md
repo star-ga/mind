@@ -77,6 +77,9 @@ sentences of it meet, and what a corner gives. The cases stand in `tools/modules
   a module only as a whole: `import std.vec.vec_new;` is E2002.
 - An old name (INTERFACE.md, section 5) counts after all that the path can name today. It begins like a
   key: `src.core.x`, `crate.src.core.x`, and with words behind it `src.core.x.f`. The stem is none.
+- A path can name another file than before, because a key goes before a stem: with `src/a/mod.mind` and
+  `src/a/a.mind` in a declared list, `import a;` was the second one and is the first one now. While old
+  names are taken, the note `import::old_name` has both paths.
 - `import std.x;` finds a file `std/x.mind` of the project only when another import brings it into the
   set.
 - A file that does not parse knows each word: `import a.f;` names `a`, and the error of `a` stands alone.

@@ -288,7 +288,7 @@ for a file with `mo_parsed` not 0, at the first error of the front.
 | `type_check::E2002` | 1 | each route: an import that names nothing, used or not; a `std` import in a body. For a set without a project see the next row | |
 | `import::not_in_set` | 0 | route 0, a set without a project (section 2): a local import that names nothing in the set | |
 | `import::not_checked` | 0 | the module that the import names has a `pub import` of a standard module, and nobody can tell whether the word is there: `mo_set_std` was not called, or the module has no source | |
-| `import::old_name` | 0 | the import has the old name of a module (section 5). Or it names a module whose name was the old one of another file: the text has both paths | |
+| `import::old_name` | 0 | the import has the old name of a module (section 5). Or it names one file now and named another one before: the text has both paths | |
 | `type_check::E2042` | 1 | routes 0 to 2: the file has a local import and no project holds it | host |
 | `import::self` | 1 | a module imports itself | |
 | `import::cycle` | 0 | a cycle of two or more modules, once, at the first import that closes it | |

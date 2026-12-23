@@ -61,6 +61,16 @@ pub fn mo_by_stem(mo: i64, path: i64) -> i64 {
     1
 }
 
+// The only file with the stem that a path of one word is, or 0.
+fn mo_file_of_stem(mo: i64, path: i64) -> i64 {
+    let s: i64 = mo_map(mo, path);
+    let len: i64 = mo_name_len(mo, path);
+    if find_byte(mo_name_addr(mo, path), 0, len, 46) < len || mo_get(s, 16) != 1 {
+        return 0;
+    }
+    mo_get(s, 24)
+}
+
 fn mo_file_by(mo: i64, path: i64, words: i64, cell: i64) -> i64 {
     let a: i64 = mo_name_addr(mo, path);
     let len: i64 = mo_name_len(mo, path);
@@ -69,9 +79,8 @@ fn mo_file_by(mo: i64, path: i64, words: i64, cell: i64) -> i64 {
         return f;
     }
     if find_byte(a, 0, len, 46) - len == 0 {
-        let s: i64 = mo_map(mo, path);
-        if cell == 8 && mo_get(s, 16) == 1 {
-            return mo_get(s, 24);
+        if cell == 8 {
+            return mo_file_of_stem(mo, path);
         }
         return 0;
     }
@@ -127,6 +136,20 @@ pub fn mo_file_of_path(mo: i64, path: i64, words: i64) -> i64 {
     old
 }
 
+// The file for the note of an import that names `t`: the path is its old name, or it named another
+// file before. Else 0. The key of a file in the source root is new, and a key goes before a stem.
+fn mo_before(mo: i64, path: i64, t: i64) -> i64 {
+    let used: i64 = mo_get(mo, 376);
+    let mut old: i64 = mo_file_of_old(mo, path);
+    if old == 0 && t != 0 && mo_get(t, 232) != 0 {
+        old = mo_file_of_stem(mo, path);
+    }
+    if used == 0 && old - t == 0 {
+        return 0;
+    }
+    old
+}
+
 // Resolve each import of a file.
 fn mo_resolve(mo: i64, f: i64) -> i64 {
     let l: i64 = mo_f_imports(f);
@@ -142,10 +165,7 @@ fn mo_resolve(mo: i64, f: i64) -> i64 {
         mo_put(im, 88, 0);
         mo_put(im, 96, 0);
         if mo_get(mo, 368) == 1 {
-            let old: i64 = mo_file_of_old(mo, mo_get(im, 0));
-            if mo_get(mo, 376) == 1 || old - t != 0 {
-                mo_put(im, 96, old)
-            }
+            mo_put(im, 96, mo_before(mo, mo_get(im, 0), t))
         }
         if t != 0 {
             if mo_get(t, 208) - turn == 0 {

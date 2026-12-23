@@ -9,7 +9,7 @@
 //     [64] with `pub`: the file of the module that the path begins with  [72] 1 = the path is that
 //     module and no word in it  [80] 1 = nobody can tell whether the last words are there
 //     [88] 1 = an import before it in the file names the same module
-//     [96] the file that has the path as its old name, when the import needs a note, or 0
+//     [96] for a note: the file that the path named before (mo_imports.mind), or 0
 // declaration: [0] kind  [8] name  [16] offset  [24] node or 0  [32] 1 = `pub`  [40] 1 = test
 //     [48] 1 = another module can name it  [56] its file  [64] next one with the same name
 

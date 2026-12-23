@@ -44,15 +44,15 @@ fn mo_push_now(mo: i64, b: i64, f: i64, path: i64) -> i64 {
     buf_push_str(b, "`")
 }
 
-// The note of an import whose path is an old name: of the module that it names, or of another one.
+// The note of an import that has the old name of its module, or that named another file before.
 fn mo_say_old(mo: i64, f: i64, im: i64) -> i64 {
     let old: i64 = mo_get(im, 96);
     let t: i64 = mo_get(im, 48);
     let b: i64 = mo_say_import(mo, 0, "import::old_name", f, im);
     if t - old != 0 {
-        mo_push_quoted(mo, b, " names `", mo_f_path(t), "`. It was the name of ");
+        mo_push_quoted(mo, b, " names `", mo_f_path(t), "`. Before, it named ");
         mo_push_quoted(mo, b, "`", mo_f_path(old), "`, which is now ");
-        return mo_push_now(mo, b, old, mo_get(im, 0));
+        return mo_push_quoted(mo, b, "`", mo_f_key(old), "`");
     }
     buf_push_str(b, " has the old name of the module: write ");
     mo_push_now(mo, b, old, mo_get(im, 0));
@@ -104,12 +104,12 @@ fn mo_check_import(mo: i64, f: i64, im: i64) -> i64 {
         }
         mo_why_missing(mo, mo_say_import(mo, 0, "import::not_in_set", f, im), path)
     }
+    if mo_get(im, 96) != 0 {
+        mo_say_old(mo, f, im)
+    }
     if mo_get(im, 48) - f == 0 {
         let b: i64 = mo_say_import(mo, 1, "import::self", f, im);
         return mo_push_quoted(mo, b, " names the module itself, `", mo_f_key(f), "`");
-    }
-    if mo_get(im, 96) != 0 {
-        mo_say_old(mo, f, im)
     }
     if mo_get(im, 80) == 1 {
         let b: i64 = mo_say_import(mo, 0, "import::not_checked", f, im);
