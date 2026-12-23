@@ -527,6 +527,7 @@ jobs:
           cargo test --locked --verbose --no-default-features --features autodiff
           cargo test --locked --verbose --no-default-features --features mlir-lowering
           cargo test --locked --verbose --no-default-features --features cpu-buffers
+          cargo test --locked --verbose --no-default-features --features cpu-exec --test order_of_sum_interp
           aout=$(cargo test --locked --no-default-features --features "autodiff std-surface" --test autodiff_loop_refusal)
           echo "$aout"; grep -E '^test result: ok\. ([6-9]|[1-9][0-9]+) passed' <<<"$aout"  # row 200: an empty harness fails the floor of 6
 

@@ -130,7 +130,7 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
         "examples/mindc_mind/testdata/native_c_variadic_emit/capture.c",
         919,
     ),
-    ("runtime-support/mind_intrinsics.c", 2277),
+    ("runtime-support/mind_intrinsics.c", 2153),
     // Feature-boundary declarations grow existing AST visitors. The parser also
     // retains fail-closed escapes and adjacent-macro refusal; lowering retains
     // annotated-string environments, and the test runner retains root-cause
@@ -147,7 +147,7 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ("src/eval/autodiff.rs", 1597),
     ("src/eval/lower.rs", 12095), // 2026-12-23: -21, a function takes no value id of the module; 2026-12-22: the scan of the loop targets moved to src/eval/operand_order/assigned.rs and the tuple index to src/eval/tuple_index.rs; the loop-carry rule moved to src/eval/block_value.rs; the type of a field and the refusal of an unknown receiver are read in src/eval/sum_types.rs; 2026-12-21: -27, the imported and bundled fn signature registration moved to src/eval/type_aliases.rs (row 209 adds its 2-line record call); 2026-12-20: join of rows 192 (-31) and 209 (+6 call site; its desugar fn moved to src/eval/sum_methods.rs)
     ("src/eval/mlir_build.rs", 906),
-    ("src/eval/mlir_export.rs", 1392),
+    ("src/eval/mlir_export.rs", 1391),
     ("src/eval/mod.rs", 3603), // 2026-12-23: -12, the bindings of the tensor names moved to src/eval/grad_env.rs; 2026-12-22: the statement arms of a region moved to one call; 2026-12-20: join of rows 215 (-10) and 209 (+5; its array push moved to src/eval/zeroed_array.rs)
     ("src/eval/stdlib/tensor.rs", 1097),
     ("src/fmt/printer.rs", 2180), // 2026-12-19: -19, the map and set literal printing moved to src/fmt/printer/brace_lit.rs
@@ -162,7 +162,7 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ("src/ir/fp_mode.rs", 1207),
     ("src/ir/mod.rs", 1318),
     ("src/ir/verify.rs", 1813),
-    ("src/mlir/lowering.rs", 12019),
+    ("src/mlir/lowering.rs", 11693),
     ("src/opt/collapse.rs", 1222),
     ("src/opt/native_opt.rs", 1126),
     ("src/opt/scev.rs", 871),

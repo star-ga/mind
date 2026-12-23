@@ -8,7 +8,8 @@
 //! place that adds floats is compared with one reference, bit for bit.
 //!
 //! - `order_of_sum/reference.rs`: the reference, written as the recursion of the text;
-//! - `order_of_sum/kernels.rs`: the f32 kernels of `std.blas`, C and MLIR form.
+//! - `order_of_sum/kernels.rs`: the f32 kernels of `std.blas`, C and MLIR form;
+//! - `order_of_sum/tensors.rs`: `sum` and `mean` of tensors in f32 and f64.
 //!
 //! Gate: `cargo test --features "mlir-build std-surface cross-module-imports"
 //!                   --test order_of_sum`
@@ -25,6 +26,8 @@ mod common;
 mod kernels;
 #[path = "order_of_sum/reference.rs"]
 mod reference;
+#[path = "order_of_sum/tensors.rs"]
+mod tensors;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

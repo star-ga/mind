@@ -19,6 +19,7 @@ use std::rc::Rc;
 
 use super::zeroed_empty;
 use crate::eval::mlir_dynamic::{self, SizeOf};
+use crate::eval::sum_order::{Term, sum_in_order};
 use crate::ir::{BinOp, IRModule, Instr, ValueId};
 #[cfg(feature = "std-surface")]
 use crate::mlir::gemm_tuning::*;
@@ -877,10 +878,11 @@ impl LoweringContext {
     /// the strict, cross-substrate-bit-identical reduction tier (the shipped
     /// analogue of `emit_tensor_reduce_pinned` in `src/eval/mlir_export.rs`).
     ///
-    /// Fully unrolls the reduction into a fixed left-to-right chain of scalar
-    /// `arith.addf` (never a `tensor.reduce` / `vector.reduction`, so no pass
-    /// can reassociate or width-tile it), with NO fastmath/contract flag. A
-    /// fixed-order chain of IEEE-754 round-to-nearest-even adds has no
+    /// Fully unrolls the reduction into scalar `arith.addf` in the order of the
+    /// language (`sum_in_order`: 8 lanes, their fold, the rest; below 8 elements
+    /// a chain from left to right), never a `tensor.reduce` / `vector.reduction`,
+    /// so no pass can reassociate or width-tile it, with NO fastmath/contract
+    /// flag. A fixed order of IEEE-754 round-to-nearest-even adds has no
     /// reassociation freedom, so — exactly like the `scalar_f64_chain`
     /// cross-substrate canary — the result is byte-identical across x86 avx2
     /// and ARM neon AND run-to-run. Output elements are produced in row-major
@@ -1015,37 +1017,42 @@ impl LoweringContext {
         let mut n: usize = 0;
         let mut elements: Vec<String> = Vec::with_capacity(out_elems);
         let mut out_coord = vec![0usize; keep.len()];
-        for e in 0..out_elems {
-            let is_last_elem = e + 1 == out_elems;
-            let mut acc = format!("%rd{}_{}", dst.0, n);
+        for _ in 0..out_elems {
+            let zero = format!("%rd{}_{}", dst.0, n);
             n += 1;
-            self.emit_line(&format!("    {acc} = arith.constant 0.0 : {dtype_str}"));
+            self.emit_line(&format!("    {zero} = arith.constant 0.0 : {dtype_str}"));
+            // One addition for each element, and 7 for the fold of the lanes.
+            let mut additions = reduce_count + if reduce_count < 8 { 0 } else { 7 };
             let mut red_coord = vec![0usize; reduced.len()];
-            for r in 0..reduce_count {
-                let is_last_reduce = r + 1 == reduce_count;
-                let mut full = vec![0usize; rank];
-                for (k, &ax) in keep.iter().enumerate() {
-                    full[ax] = out_coord[k];
-                }
-                for (ri, &ax) in reduced.iter().enumerate() {
-                    full[ax] = red_coord[ri];
-                }
-                let idx = full
-                    .iter()
-                    .map(|&v| idx_name(self, v))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                let ext = format!("%rd{}_{}", dst.0, n);
-                n += 1;
-                self.emit_line(&format!(
-                    "    {ext} = tensor.extract %{}[{idx}] : {src_ty}",
-                    src.0
-                ));
-                // The very last add of the very last output element is the
-                // terminal op for a scalar (rank-0) `sum` — write it directly
-                // into `%dst` so `Return` uses the scalar f32/f64 ABI.
-                let terminal = scalar_result && is_last_elem && is_last_reduce && !is_mean;
-                let next = if terminal {
+            let mut acc = sum_in_order(zero, reduce_count, |left, term| {
+                let right = match term {
+                    Term::Sum(sum) => sum,
+                    Term::Element(_) => {
+                        let mut full = vec![0usize; rank];
+                        let kept = keep.iter().zip(&out_coord);
+                        for (&ax, &at) in kept.chain(reduced.iter().zip(&red_coord)) {
+                            full[ax] = at;
+                        }
+                        increment_odometer(&mut red_coord, &reduced_sizes);
+                        let idx = full
+                            .iter()
+                            .map(|&v| idx_name(self, v))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        let ext = format!("%rd{}_{}", dst.0, n);
+                        n += 1;
+                        self.emit_line(&format!(
+                            "    {ext} = tensor.extract %{}[{idx}] : {src_ty}",
+                            src.0
+                        ));
+                        ext
+                    }
+                };
+                // The very last add is the terminal op for a scalar (rank-0)
+                // `sum` — write it directly into `%dst` so `Return` uses the
+                // scalar f32/f64 ABI.
+                additions -= 1;
+                let next = if scalar_result && additions == 0 && !is_mean {
                     format!("%{}", dst.0)
                 } else {
                     let s = format!("%rd{}_{}", dst.0, n);
@@ -1053,19 +1060,17 @@ impl LoweringContext {
                     s
                 };
                 self.emit_line(&format!(
-                    "    {next} = arith.addf {acc}, {ext} : {dtype_str}"
+                    "    {next} = arith.addf {left}, {right} : {dtype_str}"
                 ));
-                acc = next;
-                increment_odometer(&mut red_coord, &reduced_sizes);
-            }
+                next
+            });
             if is_mean {
                 let divisor = format!("%rd{}_{}", dst.0, n);
                 n += 1;
                 self.emit_line(&format!(
                     "    {divisor} = arith.constant {count_literal} : {dtype_str}"
                 ));
-                let terminal = scalar_result && is_last_elem;
-                let div = if terminal {
+                let div = if scalar_result {
                     format!("%{}", dst.0)
                 } else {
                     let s = format!("%rd{}_{}", dst.0, n);
@@ -4502,7 +4507,7 @@ impl LoweringContext {
             }
             // Tensor `sum` / `mean` reduction over a fully-static f32/f64 source
             // (RFC 0012 tensor-RUNS track). Emits the PINNED canonical-order
-            // scalar fold — a fixed left-to-right chain of `arith.addf` with NO
+            // scalar fold — `arith.addf` in the order of the language, with NO
             // `tensor.reduce` / `vector.reduction` and NO fastmath — so the
             // result is byte-identical across x86 avx2 / ARM neon (CPU measured; GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026)) and run-to-run
             // (the strict cross-substrate tier). See `emit_tensor_reduce_pinned`.
