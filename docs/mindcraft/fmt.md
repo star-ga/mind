@@ -14,7 +14,8 @@ if any file deviates from the canonical form, zero writes.
 On x86-64 Linux, `mindc fmt` runs the formatter written in MIND (`tools/fmt`, on the parser in `tools/front`). Its
 native image is part of `mindc` (`docs/mind-tools.md`). On the other systems it runs the formatter in Rust, which reads
 the source with the parser that `mindc build` and `mindc check` use. `MINDC_MIND_TOOLS=compare` runs both and gives an
-error when they differ. `mindc check` uses the formatter in Rust on each system. **Note:** this is *not* the
+error when they differ. `mindc check` uses the formatter in Rust on each system; on x86-64 Linux it
+also asks the one in MIND about a file that the first would change, so that it names no `mindc fmt` that would refuse it. **Note:** this is *not* the
 same thing as RFC 0007 §7's separately-tracked "self-hosted pure-MIND
 front-end" claim (`examples/mindc_mind/main.mind`) — that is a distinct,
 independently-gated bootstrap proof that `mindc fmt` does not route through;

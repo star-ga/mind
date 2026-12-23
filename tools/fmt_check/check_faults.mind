@@ -78,7 +78,7 @@ fn end_of(m: i64, child: i64) -> i64 {
 }
 
 fn temporary_in(m: i64, dir: i64) -> i64 {
-    path_in(m, dir, ".mind-publish.0.tmp")
+    path_in(m, dir, ".mind-fmt.0.tmp")
 }
 
 // `status|text of the file|state of the temporary file`: -2 when there is none.

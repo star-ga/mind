@@ -57,9 +57,9 @@ fn cannot_read(c: i64, path: i64, len: i64, r: i64) -> i64 {
 }
 
 fn say_kept(c: i64, m: i64, path: i64, len: i64, kept: i64) -> i64 {
-    let b: i64 = say_file_error(c, path, len, ": a write of this file did not end. The complete new text is in ");
+    let b: i64 = say_file_error(c, path, len, ": a write of this file did not end. Compare the file with ");
     buf_push_bytes(b, kept, text_len(kept));
-    buf_push_str(b, "; move it over the file or remove it");
+    buf_push_str(b, ": one of them has the text in full. Move it over the file or remove it");
     end_error(c, b)
 }
 

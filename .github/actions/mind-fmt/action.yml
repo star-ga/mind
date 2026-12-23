@@ -131,7 +131,7 @@ runs:
         alone() { # name, words of the message: the MIND formatter in ., with its own answer and the source as it was
           name="$1"; words="$2"; shift 2; cases=$((cases + 1)); cp -p a.mind "$D/before"; r=0
           "$@" > "$D/out" 2> "$D/err" || r=$?
-          [ "$r" = 1 ] && grep -qF "$words" "$D/err" && cmp a.mind "$D/before" && [ -z "$(find . -name '.mind-publish*')" ] || { cat "$D/err"; fail "$name: exit $r"; }
+          [ "$r" = 1 ] && grep -qF "$words" "$D/err" && cmp a.mind "$D/before" && [ -z "$(find . -name '.mind-fmt.*')" ] || { cat "$D/err"; fail "$name: exit $r"; }
         }
         mkdir "$D/own"; cd "$D/own"; big > a.mind; printf "[mindcraft.format]\nindent_width = 2\n" > Mind.toml; chmod 0 Mind.toml
         alone "a Mind.toml that is closed" "cannot read ./Mind.toml: Permission denied" "$F" a.mind; rm -f Mind.toml
@@ -152,15 +152,21 @@ runs:
         kept() { # name: after a format the group, the file number, the mode, the second name and the text are right
           cases=$((cases + 1)); ln a.mind second; chgrp "$other" a.mind; was=$(stat -c '%i %g %a' a.mind); cp a.mind "$D/before"
           "$F" a.mind > "$D/out" 2> "$D/err" || { cat "$D/err"; fail "$1: exit $?"; }
-          [ "$(stat -c '%i %g %a' a.mind)" = "$was" ] && cmp a.mind second && ! cmp -s a.mind "$D/before" && "$F" --check a.mind && [ -z "$(find . -name '.mind-publish*' -o -name '*.fmt-keep')" ] || fail "$1"
+          [ "$(stat -c '%i %g %a' a.mind)" = "$was" ] && cmp a.mind second && ! cmp -s a.mind "$D/before" && "$F" --check a.mind && [ -z "$(find . -name '.mind-fmt.*' -o -name '*.fmt-keep')" ] || fail "$1"
           rm -f -- second
         }
         big > a.mind; chmod 640 a.mind; kept "a file of another group"
         { echo "fn  f( ){ g( 1 ) }"; printf '\n\n\n\n'; } > a.mind; kept "a shorter text in a file of another group"
+        # A new file that a killed run left goes with the next run; one of another name stays.
+        cases=$((cases + 1)); big > a.mind; echo left > .mind-fmt.0.tmp; echo user > .mind-publish.0.tmp; "$F" a.mind > "$D/out" 2> "$D/err" || fail "a left file"
+        [ ! -e .mind-fmt.0.tmp ] && [ "$(cat .mind-publish.0.tmp)" = user ] || fail "a left file stays"; rm -f -- .mind-publish.0.tmp
+        # A long name: the kept file is found by the next run.
+        cases=$((cases + 1)); long=$(printf 'n%.0s' $(seq 250)).mind; big > "$long"; chgrp "$other" "$long"; "$F" "$long" > "$D/out" 2> "$D/err" || { cat "$D/err"; fail "a long name"; }
+        "$F" --check "$long" || fail "a long name is not formatted"; rm -f -- "$long"
         # A file that a write left: the run names it and changes nothing.
         big > a.mind; echo "fn f() {}" > .a.mind.fmt-keep
         cases=$((cases + 1)); cp -p a.mind "$D/before"; r=0; "$F" a.mind > "$D/out" 2> "$D/err" || r=$?
-        [ "$r" = 1 ] && grep -qF "The complete new text is in .a.mind.fmt-keep" "$D/err" && cmp a.mind "$D/before" || { cat "$D/err"; fail "a kept file: exit $r"; }
+        [ "$r" = 1 ] && grep -qF "Compare the file with .a.mind.fmt-keep" "$D/err" && cmp a.mind "$D/before" || { cat "$D/err"; fail "a kept file: exit $r"; }
         # A kept file that is equal to the source is left from a write that ended: it goes.
         cases=$((cases + 1)); cp a.mind .a.mind.fmt-keep; "$F" a.mind > "$D/out" 2> "$D/err" || fail "an equal kept file"
         [ ! -e .a.mind.fmt-keep ] || fail "an equal kept file stays"

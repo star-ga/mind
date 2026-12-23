@@ -99,14 +99,17 @@ The formatter in Rust runs on the other systems, in a `mindc` with no `std-surfa
 
 ## A write of a file
 
-The formatter writes the complete new text to a new file beside the old one. A rename puts it in place when
+The formatter writes the complete new text to a new file beside the old one, `.mind-fmt.<number>.tmp`, and holds a lock on
+it. The next run that writes in the folder removes such a file of yours when no run holds it: a killed run left it. A rename puts it in place when
 that file has the owner and group of the old one. When it cannot (root on the file of another user, a file whose group
 would change), the formatter writes into the old file instead, after it synced the file beside it. Its owner, group, mode, second names (hard links) and
 extended attributes stay. The file beside it is then `.NAME.fmt-keep` and is removed at the end.
 
-A run that is killed during such a write leaves the complete new text in `.NAME.fmt-keep`, and the source can be cut.
-The next run does not format that file. It names the kept file and exits with status 1. A write that fails puts the old
-text back. When the old file is not open for writing to you, the rename is used, and the file gets your owner and group.
+A run that is killed during such a write leaves `.NAME.fmt-keep`. Either it or the source has the text in full: the
+source when the run ended before it opened the source, the kept file later. The next run does not format that file. It
+names both and exits with status 1. A write that fails puts the old text back. When the old file is not open for writing
+to you, the rename is used, and the file gets your owner and group. A file name of more than 245 bytes is cut in the
+name of the kept file, with a number of the whole name behind it.
 
 ## Where an image starts
 
@@ -141,7 +144,8 @@ These hold for a tool with a request, and for the formatter in the compare mode.
 
 `MINDC_MIND_TOOLS=compare` makes `mindc check` run the tool beside the Rust rule, unless `--no-lint` is given. The
 output is the output of the Rust rule. A difference, a tool that fails, and a host that cannot run the image are errors
-with exit status 1. Without the variable no tool starts.
+with exit status 1. Without the variable no lint tool starts. On x86-64 Linux `check` still gives a file that it would
+report as not formatted to the formatter written in MIND, to know if `mindc fmt` refuses it.
 
 For `mindc check`, any other value of the variable is an error with exit status 1, also with `--no-lint` and in a folder
 with no source. No file is checked or changed then.

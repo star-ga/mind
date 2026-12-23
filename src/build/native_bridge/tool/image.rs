@@ -6,7 +6,8 @@
 //!
 //! On Linux an ELF image goes into a sealed file in memory, so no folder is necessary. When the
 //! system refuses that, or has no `/proc`, the image goes into the temporary folder under the
-//! rules of the compiler seeds. No other bytes than the pinned image are ever started.
+//! rules of the compiler seeds. The memory file is sealed before it starts, so no write can change it;
+//! its bytes are not read back. A file in the folder is read back and compared with its pin.
 
 use crate::build::native_bridge::seed;
 use std::path::{Path, PathBuf};

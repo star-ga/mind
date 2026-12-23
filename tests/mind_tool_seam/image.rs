@@ -118,35 +118,63 @@ const STREAMS: &[u16] = &[0, 1, 17, 18, 60, 231];
 /// The one call that the bounded allocator adds: madvise, which gives arena pages back.
 const ARENA: &[u16] = &[28];
 
-/// The calls of the bounded runtime that are allowed byte for byte: the reservation of the arena,
-/// and the two ends when it is full, `write(2, rsp, 30)` and `exit_group(70)`.
+/// The end of the reservation of the arena: `r8 = -1`, `r9 = 0`, then `mmap`. A call of the
+/// intrinsic loads its arguments in another way.
+const ARENA_TAIL: &[u8] = &[
+    0x49, 0xc7, 0xc0, 0xff, 0xff, 0xff, 0xff, 0x45, 0x31, 0xc9, 0xb8, 9, 0, 0, 0,
+];
+
+/// What stands before it: `edx = 3` (read and write), `r10d = 0x100022` (private memory).
+const ARENA_PROTECTION: &[u8] = &[0xba, 3, 0, 0, 0, 0x41, 0xba, 0x22, 0, 0x10, 0];
+
+/// The two ends of the bounded runtime when the arena is full, byte for byte: `write(2, rsp, 30)`
+/// and `exit_group(70)`.
 const ARENA_FULL: &[&[u8]] = &[
-    // The reservation of the arena: `r8 = -1`, `r9 = 0`, then `mmap`. A call of the intrinsic
-    // loads its arguments in another way.
-    &[
-        0x49, 0xc7, 0xc0, 0xff, 0xff, 0xff, 0xff, 0x45, 0x31, 0xc9, 0xb8, 9, 0, 0, 0,
-    ],
     &[
         0xb8, 1, 0, 0, 0, 0xbf, 2, 0, 0, 0, 0x48, 0x89, 0xe6, 0xba, 30, 0, 0, 0,
     ],
     &[0xb8, 231, 0, 0, 0, 0xbf, 70, 0, 0, 0],
 ];
 
-/// The system calls of the formatter besides those: close, fstat, mmap, munmap, fsync, umask,
-/// getuid, getdents64, openat, newfstatat, unlinkat, renameat. None starts a process, runs
+/// The system calls of the formatter besides those: close, fstat, mmap, munmap, flock, fsync,
+/// umask, getuid, getdents64, openat, newfstatat, unlinkat, renameat. None starts a process, runs
 /// another file or opens a connection.
-const FILES: &[u16] = &[3, 5, 9, 11, 74, 95, 102, 217, 257, 262, 263, 264];
+const FILES: &[u16] = &[3, 5, 9, 11, 73, 74, 95, 102, 217, 257, 262, 263, 264];
 
-/// Are the bytes `0f 05` at `at` in the middle of the distance of a `call`, and no instruction?
-/// The call is `e8` two bytes before, and its target must be in the image and begin a function
-/// (`push rbp; mov rbp, rsp`).
-fn in_a_call(image: &[u8], at: usize) -> bool {
-    let Some(&[0xe8, a, b, c, d]) = at.checked_sub(2).and_then(|i| image.get(i..i + 5)) else {
+/// `test r10, r10; js +5`: the one jump over the load of a number that the runtime has, in its
+/// read and write. It passes by the second number, so the first one is checked too.
+const OFFSET_JUMP: &[u8] = &[0x4d, 0x85, 0xd2, 0x78, 0x05];
+
+/// The number that the load at the end of `code` puts in `eax` or `rax`, and the code before it.
+fn loaded(code: &[u8]) -> Option<(u16, &[u8])> {
+    let loads: [(usize, &[u8]); 2] = [(5, &[0xb8]), (7, &[0x48, 0xc7, 0xc0])];
+    loads.iter().find_map(|&(len, op)| {
+        let (before, load) = code.split_at_checked(code.len().checked_sub(len)?)?;
+        let (number, high) = load.strip_prefix(op)?.split_first_chunk::<2>()?;
+        (high == [0, 0]).then(|| (u16::from_le_bytes(*number), before))
+    })
+}
+
+/// May the `syscall` behind `code` be made with the numbers of `list`?
+fn allowed(code: &[u8], list: &[u16]) -> bool {
+    // The arena: its `mmap` passes only as the whole sequence, with protection read and write.
+    if code.ends_with(ARENA_TAIL) {
+        return code.ends_with(&[ARENA_PROTECTION, ARENA_TAIL].concat());
+    }
+    if ARENA_FULL.iter().any(|stub| code.ends_with(stub)) {
+        return true;
+    }
+    let Some((number, before)) = loaded(code) else {
         return false;
     };
-    let target = (at + 3).checked_add_signed(i32::from_le_bytes([a, b, c, d]) as isize);
-    let begins = |t: usize| image.get(t..t + 4) == Some(&[0x55, 0x48, 0x89, 0xe5]);
-    target.is_some_and(begins)
+    let load = code.len() - before.len();
+    let jumped =
+        matches!(before, [.., 0x70..=0x7f | 0xe0..=0xe3 | 0xeb, n] if usize::from(*n) == load);
+    if !jumped {
+        return list.contains(&number);
+    }
+    let first = before.strip_suffix(OFFSET_JUMP).and_then(loaded);
+    list.contains(&number) && first.is_some_and(|(first, _)| list.contains(&first))
 }
 
 /// `Err` when `image` could do more than read, write and exit. Such a tool cannot start a
@@ -168,15 +196,8 @@ fn calls_only(image: &[u8], list: &[u16]) -> Result<(), String> {
     }
     let mut found = 0;
     for (at, pair) in image.windows(2).enumerate() {
-        let numbered = |nr: &u16| {
-            let [low, high] = nr.to_le_bytes();
-            image[..at].ends_with(&[0xb8, low, high, 0, 0])
-                || image[..at].ends_with(&[0x48, 0xc7, 0xc0, low, high, 0, 0])
-        };
-        let full = || ARENA_FULL.iter().any(|stub| image[..at].ends_with(stub));
-        let known = pair == [0x0f, 0x05] && (list.iter().any(numbered) || full());
-        let inside = pair == [0x0f, 0x05] && in_a_call(image, at);
-        if !known && !inside && matches!(pair, [0x0f, 0x05 | 0x34] | [0xcd, 0x80]) {
+        let known = pair == [0x0f, 0x05] && allowed(&image[..at], list);
+        if !known && matches!(pair, [0x0f, 0x05 | 0x34] | [0xcd, 0x80]) {
             return Err(format!(
                 "a system call at byte {at} that is not in the list"
             ));
@@ -186,6 +207,40 @@ fn calls_only(image: &[u8], list: &[u16]) -> Result<(), String> {
     (found > 0)
         .then_some(())
         .ok_or("no system call".to_string())
+}
+
+/// Faults planted into the stored images, each at every place of its kind: `execve` (59) as the
+/// number that the jump of read and write keeps, a writable and executable arena, and a system
+/// call that looks like the distance of a `call`.
+fn planted_faults_are_refused() {
+    for file in [FMT.file, "trailing_whitespace.elf"] {
+        let image = std::fs::read(Path::new(ROOT).join("tools/mind").join(file)).expect(file);
+        let list = [STREAMS, ARENA, FILES].concat();
+        calls_only(&image, &list).expect(file);
+        let places = |bytes: &[u8]| -> Vec<usize> {
+            let found = image.windows(bytes.len()).enumerate();
+            found
+                .filter(|(_, w)| *w == bytes)
+                .map(|(at, _)| at)
+                .collect()
+        };
+        let refused = |at: usize, bytes: &[u8]| {
+            let mut fault = image.clone();
+            fault[at..at + bytes.len()].copy_from_slice(bytes);
+            let err = calls_only(&fault, &list).expect_err("a planted fault");
+            assert!(err.contains("not in the list"), "{file} at {at}: {err}");
+        };
+        let jumps = places(OFFSET_JUMP);
+        assert!(!jumps.is_empty(), "{file}");
+        for at in jumps {
+            refused(at - 4, &[59]);
+        }
+        let arena = places(&[ARENA_PROTECTION, ARENA_TAIL].concat());
+        assert_eq!(arena.len(), 1, "{file}");
+        refused(arena[0] + 1, &[7]);
+        // `call` over a system call: the bytes `0f 05` at the place of its distance.
+        refused(arena[0], &[0xe8, 0, 0x0f, 0x05, 0, 0]);
+    }
 }
 
 #[test]
@@ -209,6 +264,7 @@ fn a_tool_image_cannot_start_a_process() {
         }
         only_reads_and_writes(&image).expect(file);
     }
+    planted_faults_are_refused();
     // A division by zero ends an image with `exit_group` (231), which only exits too.
     let divides =
         "fn half(a: i64, b: i64) -> i64 {\n    a / b\n}\n\nfn main() -> i64 {\n    half(8, 4)\n}\n";

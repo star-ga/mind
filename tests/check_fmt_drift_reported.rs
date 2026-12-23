@@ -95,8 +95,10 @@ fn a_file_the_formatter_refuses_is_reported_not_passed_silently() {
         let root = project("check_fmt_mind_refuses", &[("lost.mind", lost)]);
         let (ok, text) = run(&root, &["fmt", "lost.mind"]);
         assert!(!ok, "{text}");
-        let (_, text) = run(&root, &["check", "lost.mind"]);
+        // A warning only: the status of `check` is that of a file with no other finding.
+        let (ok, text) = run(&root, &["check", "lost.mind"]);
         assert!(text.contains("fmt::unformattable"), "{text}");
         assert!(!text.contains("fmt::drift"), "{text}");
+        assert_eq!(ok, !text.contains("error["), "{text}");
     }
 }
