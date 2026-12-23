@@ -2261,23 +2261,23 @@ fn compile_single_source(
                 // fused GEMM intrinsics lower for real, instead of the legacy
                 // Graph emitter that only handled tensor/graph ops and dropped
                 // the rest. A NON-entry object suppresses the synthetic
-                // module-level `@main` (`suppress_module_entry = !is_entry`) so it
-                // links as a pure library object with no duplicate `main`.
+                // module-level `@main` so it links as a pure library object with no
+                // duplicate `main`. Only an executable has no host behind it.
                 //
                 // A lowering failure is a HARD error here — it must never fall
                 // through to the launcher-stub, which would mask a real codegen
                 // gap as a false "build succeeded".
+                let unit = crate::mlir::Unit::of(is_entry, opts.emit == EmitKind::Binary);
                 #[cfg(feature = "autodiff")]
                 let mlir_products = crate::pipeline::lower_to_mlir_with_entry(
                     &products.ir,
                     products.grad.as_ref(),
-                    !is_entry,
+                    unit,
                 )
                 .map_err(|e| anyhow!("MLIR lowering failed: {e}"))?;
                 #[cfg(not(feature = "autodiff"))]
-                let mlir_products =
-                    crate::pipeline::lower_to_mlir_with_entry(&products.ir, !is_entry)
-                        .map_err(|e| anyhow!("MLIR lowering failed: {e}"))?;
+                let mlir_products = crate::pipeline::lower_to_mlir_with_entry(&products.ir, unit)
+                    .map_err(|e| anyhow!("MLIR lowering failed: {e}"))?;
                 let mlir = private_linkage::apply(&mlir_products.primal_mlir);
 
                 let build_opts = mlir_build::BuildOptions {

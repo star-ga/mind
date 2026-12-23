@@ -17,7 +17,7 @@ use std::fmt::Write;
 #[cfg(feature = "std-surface")]
 use std::rc::Rc;
 
-use super::zeroed_empty;
+use super::{Unit, zeroed_empty};
 use crate::eval::mlir_dynamic::{self, SizeOf};
 use crate::ir::{BinOp, IRModule, Instr, ValueId};
 #[cfg(feature = "std-surface")]
@@ -83,6 +83,8 @@ const MIND_INTRINSIC_PREFIX: &str = "__mind_";
 #[cfg_attr(not(feature = "std-surface"), allow(dead_code))]
 #[path = "canonical_nan.rs"]
 mod canonical_nan;
+#[path = "host_results.rs"]
+mod host_results;
 // W2-trap integer-division trap: exit status, guard emission, trampoline.
 #[path = "div_trap.rs"]
 mod div_trap;
@@ -11173,22 +11175,21 @@ impl LoweringContext {
 /// The lowering does not mutate the input module and is deterministic:
 /// the same IR produces identical MLIR text.
 pub fn lower_ir_to_mlir(module: &IRModule) -> Result<MlirModule, MlirLowerError> {
-    lower_ir_to_mlir_with_entry(module, false)
+    lower_ir_to_mlir_with_entry(module, Unit::Entry)
 }
 
-/// Like [`lower_ir_to_mlir`], but with an explicit `suppress_module_entry`
-/// control. When `suppress_module_entry` is `true`, the synthetic
-/// module-level `func.func @main` is NOT emitted even when the module has no
-/// user `fn main` — the module lowers to a pure LIBRARY object (its `pub fn`
-/// symbols stay global; no `@main`). This lets a non-entry substrate module
-/// (e.g. `std.sha256`) link alongside an entry object without a duplicate
-/// `main` collision. Every existing caller passes `false` via the
-/// [`lower_ir_to_mlir`] facade, so the default build stays byte-identical
-/// (the guard reduces to `!has_user_main`, exactly as before).
+/// Like [`lower_ir_to_mlir`], for a named kind of [`Unit`]. For `Unit::Library`
+/// the synthetic module-level `func.func @main` is NOT emitted even when the
+/// module has no user `fn main` — the module lowers to a pure LIBRARY object
+/// (its `pub fn` symbols stay global; no `@main`). This lets a non-entry
+/// substrate module (e.g. `std.sha256`) link alongside an entry object without
+/// a duplicate `main` collision. `true` means `Unit::Library`, `false` means
+/// `Unit::Entry`.
 pub fn lower_ir_to_mlir_with_entry(
     module: &IRModule,
-    suppress_module_entry: bool,
+    unit: impl Into<Unit>,
 ) -> Result<MlirModule, MlirLowerError> {
+    let unit = unit.into();
     let mut ctx = LoweringContext::new();
 
     // RFC 0012 §5.1 — pre-resolve every fn's ABI signature (declared param /
@@ -11285,7 +11286,9 @@ pub fn lower_ir_to_mlir_with_entry(
     // definitions, in source order. Emitted before `@main` so the
     // `func.call`s inside @main resolve. Gated; default build emits none.
     #[cfg(feature = "std-surface")]
-    out.push_str(&ctx.user_fns);
+    out.push_str(&host_results::canonical(&ctx.user_fns, |name| {
+        unit != Unit::Executable || module.exports.contains(name)
+    }));
 
     // Multithreaded GEMM / GEMV: emit the dispatcher / sysconf externs once and
     // the per-call worker `llvm.func` bodies, all before `@main`. The
@@ -11415,7 +11418,7 @@ pub fn lower_ir_to_mlir_with_entry(
     let has_user_main = ctx.defined_fns.contains("main");
     #[cfg(not(feature = "std-surface"))]
     let has_user_main = false;
-    if !has_user_main && !suppress_module_entry {
+    if !has_user_main && unit != Unit::Library {
         if ret_types.is_empty() {
             out.push_str("  func.func @main() -> () {\n");
         } else {
@@ -11424,7 +11427,11 @@ pub fn lower_ir_to_mlir_with_entry(
                 ret_types.join(", ")
             ));
         }
-        out.push_str(&ctx.body);
+        if unit == Unit::Executable {
+            out.push_str(&ctx.body);
+        } else {
+            out.push_str(&host_results::canonical(&ctx.body, |_| true));
+        }
         out.push_str("  }\n");
     }
 

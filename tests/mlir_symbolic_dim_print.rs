@@ -57,7 +57,8 @@ fn symbolic_param_result_and_return_print_question_mark() {
         "param and result must print `?` for the symbolic dim:\n{mlir}"
     );
     assert!(
-        mlir.contains("return %0 : tensor<?x4xf32>"),
+        mlir.lines()
+            .any(|l| l.trim().starts_with("return %") && l.ends_with(" : tensor<?x4xf32>")),
         "return operand type must print `?`:\n{mlir}"
     );
     assert!(
@@ -81,14 +82,23 @@ fn every_symbolic_position_prints_question_mark() {
 
 #[test]
 fn static_shapes_stay_byte_identical() {
+    // Integers: a result of floats takes the NaN step, one line for each operation.
     let mlir = emit_ok(
         "static_keep",
-        "pub fn keep(t: tensor<f32[3,4]>) -> tensor<f32[3,4]> { return t }\n",
+        "pub fn keep(t: tensor<i32[3,4]>) -> tensor<i32[3,4]> { return t }\n",
     );
-    let want = "module {\n  func.func @keep(%0: tensor<3x4xf32>) -> tensor<3x4xf32> {\n    \
-        return %0 : tensor<3x4xf32>\n  }\n  func.func @main() -> (i64) {\n    \
+    let want = "module {\n  func.func @keep(%0: tensor<3x4xi32>) -> tensor<3x4xi32> {\n    \
+        return %0 : tensor<3x4xi32>\n  }\n  func.func @main() -> (i64) {\n    \
         %0 = arith.constant 0 : i64\n    return %0 : i64\n  }\n}\n\n";
     assert_eq!(mlir, want, "static shape output changed");
+    let float = emit_ok(
+        "static_float",
+        "pub fn keep(t: tensor<f32[3,4]>) -> tensor<f32[3,4]> { return t }\n",
+    );
+    assert!(
+        float.contains("@keep(%0: tensor<3x4xf32>) -> tensor<3x4xf32> {") && !float.contains('?'),
+        "{float}"
+    );
     let rank1 = emit_ok(
         "static_rank1",
         "pub fn keep(t: tensor<i32[8]>) -> tensor<i32[8]> { return t }\n",
@@ -197,11 +207,11 @@ fn mlir_opt_accepts_every_op_on_a_symbolic_shape() {
     let dir = scratch_dir("mlir_symbolic_dim_ops");
     for (name, body, sizes) in rows {
         let mlir = emit_ok(name, &format!("pub fn f{body}\n"));
-        assert_eq!(
-            mlir.matches("= tensor.dim %").count(),
-            sizes,
-            "{name}:\n{mlir}"
-        );
+        // The sizes that the operation needs; the NaN step (`%nan..`) reads its own.
+        let dims = mlir.lines().filter(|l| l.contains("= tensor.dim %"));
+        let (step, op): (Vec<_>, Vec<_>) = dims.partition(|l| l.trim().starts_with("%nan"));
+        assert_eq!(op.len(), sizes, "{name}:\n{mlir}");
+        assert!(!step.is_empty(), "{name}:\n{mlir}");
         if let Some(Err(e)) = opt.map(|opt| parses(opt, &dir, &format!("{name}.mlir"), &mlir)) {
             panic!("{name}: mlir-opt refused the text: {e}\n{mlir}");
         }

@@ -34,6 +34,39 @@ pub(crate) mod str_globals;
 #[cfg(feature = "ffi-c-user")]
 pub mod c_export;
 
+/// What a lowered module becomes. It decides whether `@main` is emitted, and
+/// whether a host can call the functions and see the bits of their results.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unit {
+    /// A module with its entry: a shared library, an object, or text.
+    Entry,
+    /// A module that is linked beside an entry: it has no `@main`.
+    Library,
+    /// The entry module of an executable: nothing outside calls its functions.
+    Executable,
+}
+
+impl Unit {
+    /// The kind of a module that is the entry or not, of an executable or not.
+    pub fn of(entry: bool, executable: bool) -> Self {
+        match (entry, executable) {
+            (false, _) => Unit::Library,
+            (true, true) => Unit::Executable,
+            (true, false) => Unit::Entry,
+        }
+    }
+}
+
+impl From<bool> for Unit {
+    /// `true` leaves the module entry out.
+    fn from(suppress_module_entry: bool) -> Self {
+        match suppress_module_entry {
+            true => Unit::Library,
+            false => Unit::Entry,
+        }
+    }
+}
+
 pub use lowering::{
     MlirLowerError, MlirModule, compile_ir_to_mlir_text, lower_ir_to_mlir,
     lower_ir_to_mlir_with_entry,

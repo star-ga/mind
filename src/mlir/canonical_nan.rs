@@ -29,6 +29,8 @@ pub(super) enum Place {
     ExternArg,
     /// The result of an `extern "C"` call.
     ExternResult,
+    /// The result of a function that a host can call: a float, or each element of an array.
+    HostResult,
     /// A float edge of a merge column that carries integers.
     MergeColumn,
     /// The store of one float element into an array.
@@ -50,6 +52,7 @@ impl Place {
             Place::Cast => "cast",
             Place::ExternArg => "extarg",
             Place::ExternResult => "extret",
+            Place::HostResult => "hostret",
             Place::MergeColumn => "merge",
             Place::ArrayStore => "store",
             Place::TensorStore => "tensor",
