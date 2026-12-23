@@ -11,6 +11,7 @@ import nb_parse_node;
 import nb_parse_result;
 import nb_parse_words;
 import nb_parse_type_end;
+import nb_line_end;
 import nb_parse_ops;
 import nb_parse_primary;
 
@@ -235,8 +236,7 @@ pub fn parse_postfix_one(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResul
     // RESET — bracket interior is unambiguous expression position). Chains
     // left-associatively (`a[i][j]` = index(index(a,i),j)) by continuing the
     // postfix loop from the new node. A missing `]` fail-closes (poison node).
-    // A `[` at the start of a line begins a new statement (tok_follows).
-    if tok_follows(toks, buf, pos - 1, tk_lbracket()) == 1 {
+    if tok_joins(toks, buf, pos - 1, tk_lbracket()) == 1 {
         let idx_res: ParseResult = parse_expr(toks, pos + 1, buf);
         let after_idx: i64 = pr_pos(idx_res);
         if tok_kind(toks, after_idx) != tk_rbracket() {
@@ -249,9 +249,9 @@ pub fn parse_postfix_one(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResul
     if tok_kind(toks, pos) != tk_dot() {
         return pr_new(pos, recv);
     }
-    // Only `.name` goes on over a line end; `.N` does not.
+    // `.name` goes on over each line end, `.N` as a bracket does (nb_line_end.mind).
     if tok_kind(toks, pos + 1) != tk_ident() {
-        if tok_gap_blank(toks, buf, pos - 1) == 0 {
+        if line_joins(toks, buf, pos - 1) == 0 {
             return pr_new(pos, recv);
         }
     }
@@ -295,7 +295,7 @@ pub fn parse_postfix_one(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResul
     // source has ZERO `recv.method(...)` token sequences (every `.ident` is a
     // struct-field read not followed by `(`), so this branch never fires during
     // self-parse and every self-compile byte is unchanged.
-    if tok_follows(toks, buf, pos + 1, tk_lparen()) == 1 {
+    if tok_joins(toks, buf, pos + 1, tk_lparen()) == 1 {
         let m_lo: i64 = tok_lo(toks, pos + 1);
         let m_hi: i64 = tok_hi(toks, pos + 1);
         let mrecv_lo: i64 = ast_span_lo(recv);

@@ -148,6 +148,8 @@ writes that leave a region, and the writes and exits that leave an expression.
 - `nb_table.mind`: The growing table: a handle that never moves and a block that doubles.
 - `nb_parse_form.mind`: The end of an `if` or `match` that starts a statement: an operator on
   the line of its closing brace does not go on with it, and a value nobody takes is refused.
+- `nb_line_end.mind`: A line end inside of a statement: what stands behind it goes on with the
+  statement when a `;` ends it, and starts a new one when it does not.
 - `nb_const_names.mind`: The table of the names of the constants of a parse: a range `for`
   over such a name takes the hidden-counter form.
 - `nb_struct_reg.mind`: The struct registry: a growing table of structs and one of their fields.

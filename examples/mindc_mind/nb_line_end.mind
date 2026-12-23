@@ -1,0 +1,131 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A line end inside of a statement.
+//
+// The language text takes a line end for a blank and ends each statement with a `;`:
+// `return` with its value on the next line has one reading. The reference parser also takes
+// a source with no `;` and ends a statement there at the line end, in front of the value of
+// a `return`, a `(`, `[` or `{`, and the `=` of an assignment. The native parse has both:
+// such a token goes on with the statement when a `;` ends it, and starts a new one when it
+// does not. The parse for the trace keeps the reading of the reference; a program with two
+// readings gets no trace of the reference (cn_other_put).
+// PART RULE: intrinsics and other parts only.
+
+import std.vec;
+import nb_const_names;
+import nb_lex_kinds;
+import nb_paren;
+import nb_parse_words;
+import nb_parse_type_end;
+import nb_parse_for_names;
+import nb_parse_form;
+import nb_parse_ops;
+
+// 1 when token i + 1 goes on with the statement of token i: it stands on the same line, or
+// the native parse goes over the line end.
+pub fn line_joins(toks: Vec, buf: i64, i: i64) -> i64 {
+    if tok_gap_blank(toks, buf, i) == 1 {
+        return 1;
+    }
+    if line_goes_on(toks, buf, i + 1) == 0 {
+        return 0;
+    }
+    if paren_free(toks) == 1 {
+        return 1;
+    }
+    cn_other_put(toks)
+}
+
+// line_joins for a token i + 1 of the kind `kind`; 0 for each other one.
+pub fn tok_joins(toks: Vec, buf: i64, i: i64, kind: i64) -> i64 {
+    if tok_kind(toks, i + 1) != kind {
+        return 0;
+    }
+    line_joins(toks, buf, i)
+}
+
+// tok_joins for the `(` of a call of the name at token i. A local name is no function, so a
+// `(` on a later line starts a new statement behind it.
+pub fn call_joins(toks: Vec, buf: i64, i: i64) -> i64 {
+    if tok_kind(toks, i + 1) != tk_lparen() {
+        return 0;
+    }
+    if tok_gap_blank(toks, buf, i) == 1 {
+        return 1;
+    }
+    if for_var_visible(toks, buf, i - 1, 0, tok_lo(toks, i), tok_hi(toks, i)) == 1 {
+        return 0;
+    }
+    line_joins(toks, buf, i)
+}
+
+// 1 when a `;` ends the statement that holds token `at`, the first one of its line.
+pub fn line_goes_on(toks: Vec, buf: i64, at: i64) -> i64 {
+    let mut p: i64 = at;
+    let mut depth: i64 = 0;
+    let mut end: i64 = 0;
+    while end == 0 {
+        end = line_end_at(toks, buf, at, p, depth);
+        depth = depth + form_nest(tok_kind(toks, p));
+        p = p + 1;
+    }
+    end & 1
+}
+
+// 1 when token p is the `;` behind the statement, 2 when the statement ended in front of p,
+// else 0. `depth` counts the brackets that opened since `at`; it is negative behind a bracket
+// that was open there.
+pub fn line_end_at(toks: Vec, buf: i64, at: i64, p: i64, depth: i64) -> i64 {
+    if at_eof(toks, p) == 1 {
+        return 2;
+    }
+    if depth > 0 {
+        return 0;
+    }
+    if tok_kind(toks, p) == tk_semi() {
+        return 1;
+    }
+    if tok_kind(toks, p) == tk_rbrace() {
+        return 2;
+    }
+    if p == at {
+        return 0;
+    }
+    if tok_gap_blank(toks, buf, p - 1) == 1 {
+        return 0;
+    }
+    if form_nest(tok_kind(toks, p)) != 0 {
+        return 0;
+    }
+    if line_links(toks, buf, p - 1) + line_links(toks, buf, p) == 0 {
+        return 2;
+    }
+    0
+}
+
+// 1 for a token that stands between two parts of one statement: an infix operator, `=`, `.`,
+// `,`, `else` or `as`.
+pub fn line_links(toks: Vec, buf: i64, p: i64) -> i64 {
+    let k: i64 = tok_kind(toks, p);
+    if infix_prec(k) > 0 {
+        return 1;
+    }
+    if k == tk_eq() {
+        return 1;
+    }
+    if k == tk_dot() {
+        return 1;
+    }
+    if k == tk_comma() {
+        return 1;
+    }
+    if k == tk_kw_else() {
+        return 1;
+    }
+    if k == tk_ident() {
+        return is_ident_as(buf, tok_lo(toks, p), tok_hi(toks, p));
+    }
+    0
+}

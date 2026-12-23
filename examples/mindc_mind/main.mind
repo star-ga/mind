@@ -40653,10 +40653,7 @@ pub fn nb_build_mic3(src_addr: i64, src_len: i64, user_lo: i64) -> EmitState {
 // (once here, once inside srt_build) into the fixed 1 GiB native bump arena. Each such
 // full-source lex permanently occupies ~46 MB (Vec doubling, no free); on the whole-
 // compiler self-compile the two redundant lexes here cost ~92 MB of arena that the
-// nb_trace_hash mic@3 build (~600 MB, half the arena) did not need. Byte-identical to
-// nb_build_mic3: the same (src_addr, src_len) tokens yield an identical parse/registry/
-// emit, so the mic@3 bytes (and thus the SHA-256 note) are unchanged. Mirrors
-// selftest_native_elf_hb_from_tokens' proven parse(tokens)+srt_build_from_tokens reuse.
+// nb_trace_hash mic@3 build (~600 MB, half the arena) did not need.
 pub fn nb_build_mic3_from_tokens(tokens: Vec, src_addr: i64, src_len: i64, user_lo: i64) -> EmitState {
     nb_build_mic3_from_tokens_r(tokens, src_addr, src_len, user_lo, 0)
 }
@@ -40668,7 +40665,7 @@ pub fn nb_build_mic3_from_tokens_r(tokens: Vec, src_addr: i64, src_len: i64, use
     let ast_root: i64 = parse(tokens, src_addr);
     let items_addr: i64 = ast_child0(ast_root);
     let items_len: i64 = ast_aux(ast_root);
-    if nrb_twin_prepare(tokens, src_addr, items_addr, items_len) < 0 {
+    if nrb_twin_prepare(tokens, src_addr, ast_root, items_addr, items_len) < 0 {
         return es_new();
     }
     let srt: i64 = srt_build_from_tokens(tokens, src_addr);
@@ -40783,7 +40780,10 @@ pub fn nb_build_mic3_from_tokens_r(tokens: Vec, src_addr: i64, src_len: i64, use
 // N2: cache each name's declared narrow code (before the struct-literal passes, whose +56
 // records the annotation clears), then add the parameter/assignment/u64 rebinds. The
 // annotation only writes existing nodes: its tables and frames are reclaimed (arena budget).
-pub fn nrb_twin_prepare(tokens: Vec, src: i64, items_addr: i64, items_len: i64) -> i64 {
+pub fn nrb_twin_prepare(tokens: Vec, src: i64, root: i64, items_addr: i64, items_len: i64) -> i64 {
+    if ast_span_lo(root) != 0 {
+        return 0 - 1;
+    }
     let ck: i64 = nb_arena_mark();
     let rc: i64 = nrb_twin_annotate(tokens, src, items_addr, items_len);
     let _rk: i64 = nb_arena_reclaim(ck);

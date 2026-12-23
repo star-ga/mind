@@ -183,3 +183,6 @@ enum_shr	none	enum C { A, B } fn main() -> i64 { let a: u16 = 9; return (a >> C:
 ref_neg32	none	const K: i32 = 4; fn main() -> i64 { return -(K) as i64; }
 neg_grp_sum	none	const K: u8 = 4; fn main() -> i64 { let a: u8 = 9; return (a + -(K)) as i64; }
 neg_grp64	207071dd2947cdd91dd2017a9ec8aa6eb4d541dc7a079dbeab315593796ee69b	const K: i64 = 4; fn main() -> i64 { return 3 + -(K); }
+nl_ret	none	fn main() -> i64 { return\n7; }
+nl_index	none	fn main() -> i64 { let k: i64 = 4; let a: [i64; 2] = [5, 7]; let y = a\n[1]; return y; }
+nl_assign	none	fn main() -> i64 { let mut y: i64 = 3; y\n= 4; return y; }

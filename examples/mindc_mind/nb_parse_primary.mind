@@ -13,7 +13,7 @@ import nb_parse_node;
 import nb_paren;
 import nb_parse_result;
 import nb_parse_words;
-import nb_parse_type_end;
+import nb_line_end;
 import nb_parse_enum;
 import nb_parse_payload;
 import nb_parse_const;
@@ -190,7 +190,7 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
             return parse_builtin_ctor(toks, pos, buf, lo, hi, bic);
         }
         if at_eof(toks, pos + 1) == 0 {
-            if tok_follows(toks, buf, pos, tk_lparen()) == 1 {
+            if call_joins(toks, buf, pos) == 1 {
                 return parse_call(toks, pos, buf);
             }
         }
@@ -214,7 +214,7 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
                     if tok_kind(toks, pos + 3) == tk_ident() {
                         let vhi: i64 = tok_hi(toks, pos + 3);
                         if at_eof(toks, pos + 4) == 0 {
-                            if tok_follows(toks, buf, pos + 3, tk_lparen()) == 1 {
+                            if tok_joins(toks, buf, pos + 3, tk_lparen()) == 1 {
                                 return parse_epath_ctor(toks, pos, buf, lo, hi, vhi);
                             }
                         }
@@ -232,7 +232,7 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
         // block opener (byte-identical to the pre-existing parse).
         if no_struct == 0 {
             if at_eof(toks, pos + 1) == 0 {
-                if tok_follows(toks, buf, pos, tk_lbrace()) == 1 {
+                if tok_joins(toks, buf, pos, tk_lbrace()) == 1 {
                     return parse_struct_lit(toks, pos, buf);
                 }
             }

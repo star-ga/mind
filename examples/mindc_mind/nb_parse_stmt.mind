@@ -10,7 +10,7 @@ import nb_lex_kinds;
 import nb_parse_node;
 import nb_parse_result;
 import nb_parse_words;
-import nb_parse_type_end;
+import nb_line_end;
 import nb_parse_ops;
 import nb_parse_const;
 import nb_parse_expr;
@@ -48,16 +48,18 @@ pub fn parse_stmt(toks: Vec, pos: i64, buf: i64) -> ParseResult {
         // `NAME = VALUE` assignment statement: an ident immediately followed by a
         // single `=` (NOT `==`, which is a comparison expr). Mirrors the Rust
         // parser's bare-ident `x = expr` -> Node::Assign disambiguation.
-        if tok_follows(toks, buf, pos, tk_eq()) == 1 {
+        if tok_joins(toks, buf, pos, tk_eq()) == 1 {
             return parse_assign(toks, pos, buf);
         }
         // Compound-assign `NAME OP= VALUE ;`: the lexer has no compound token (`+=` is tk_plus
         // then tk_eq), so an arith op then a single `=` is unambiguous. It desugars to
         // `lhs = (lhs OP rhs)` on a plain-ident LHS only (no double evaluation); every other
         // target and the bitwise/shift forms fail closed downstream. main.mind uses no `OP=`.
-        if tok_gap_blank(toks, buf, pos) * is_compound_assign_op(tok_kind(toks, pos + 1)) == 1 {
+        if is_compound_assign_op(tok_kind(toks, pos + 1)) == 1 {
             if tok_kind(toks, pos + 2) == tk_eq() {
-                return parse_compound_assign(toks, pos, buf, tk_to_op(tok_kind(toks, pos + 1)));
+                if line_joins(toks, buf, pos) == 1 {
+                    return parse_compound_assign(toks, pos, buf, tk_to_op(tok_kind(toks, pos + 1)));
+                }
             }
         }
         // `NAME[IDX] = VALUE ;` index-WRITE statement (fixed i64 arrays): an
@@ -128,7 +130,7 @@ pub fn parse_field_assign_or_expr(toks: Vec, pos: i64, buf: i64) -> ParseResult 
     // defined; parsing it as an equality expression would silently drop the
     // write and produce a successful wrong-value ELF.
     if ast_kind(target) == ast_index() {
-        if tok_follows(toks, buf, after_pf - 1, tk_eq()) == 1 {
+        if tok_joins(toks, buf, after_pf - 1, tk_eq()) == 1 {
             let irhs: ParseResult = parse_expr(toks, after_pf + 1, buf);
             let after_irhs: i64 = pr_pos(irhs);
             let ia: i64 = ast_new_index_assign(ast_span_lo(target), ast_span_hi(pr_node(irhs)), ast_child0(target), ast_child1(target), pr_node(irhs));
@@ -139,7 +141,7 @@ pub fn parse_field_assign_or_expr(toks: Vec, pos: i64, buf: i64) -> ParseResult 
         }
     }
     if ast_kind(target) == ast_field() {
-        if tok_follows(toks, buf, after_pf - 1, tk_eq()) == 1 {
+        if tok_joins(toks, buf, after_pf - 1, tk_eq()) == 1 {
             let frhs: ParseResult = parse_expr(toks, after_pf + 1, buf);
             let after_frhs: i64 = pr_pos(frhs);
             let fp: i64 = ast_new_field_assign(ast_span_lo(target), ast_span_hi(pr_node(frhs)), target, pr_node(frhs));
@@ -179,7 +181,7 @@ pub fn parse_deref_assign_or_expr(toks: Vec, pos: i64, buf: i64) -> ParseResult 
     let target: i64 = pr_node(pf);
     let after_pf: i64 = pr_pos(pf);
     if ast_kind(target) == ast_deref() {
-        if tok_follows(toks, buf, after_pf - 1, tk_eq()) == 1 {
+        if tok_joins(toks, buf, after_pf - 1, tk_eq()) == 1 {
             let rhs: ParseResult = parse_expr(toks, after_pf + 1, buf);
             let after_rhs: i64 = pr_pos(rhs);
             let da: i64 = ast_new_deref_assign(ast_span_lo(target), ast_span_hi(pr_node(rhs)), ast_child0(target), pr_node(rhs));
@@ -209,7 +211,7 @@ pub fn parse_index_assign_or_expr(toks: Vec, pos: i64, buf: i64) -> ParseResult 
     let target: i64 = pr_node(pf);
     let after_pf: i64 = pr_pos(pf);
     if ast_kind(target) == ast_index() {
-        if tok_follows(toks, buf, after_pf - 1, tk_eq()) == 1 {
+        if tok_joins(toks, buf, after_pf - 1, tk_eq()) == 1 {
             let rhs: ParseResult = parse_expr(toks, after_pf + 1, buf);
             let after_rhs: i64 = pr_pos(rhs);
             let ia: i64 = ast_new_index_assign(ast_span_lo(target), ast_span_hi(pr_node(rhs)), ast_child0(target), ast_child1(target), pr_node(rhs));
@@ -296,9 +298,8 @@ pub fn parse_break_continue(toks: Vec, pos: i64, buf: i64, kind: i64) -> ParseRe
 
 pub fn parse_return(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     let kw_lo: i64 = tok_lo(toks, pos);
-    // A value stands on the line of `return`. A line end there is a return with no value,
-    // which has no lowering here: the poison leaf refuses it.
-    if tok_gap_blank(toks, buf, pos) == 0 {
+    // A return with no value has no lowering here: the poison leaf refuses it.
+    if line_joins(toks, buf, pos) == 0 {
         return pr_new(pos + 1, ast_new_leaf(ast_unsupported(), kw_lo, tok_hi(toks, pos)));
     }
     let value: ParseResult = parse_expr(toks, pos + 1, buf);

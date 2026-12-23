@@ -12,7 +12,7 @@ import nb_parse_node;
 import nb_parse_result;
 import nb_parse_enum;
 import nb_parse_payload;
-import nb_parse_type_end;
+import nb_line_end;
 import nb_parse_pattern;
 import nb_seen_tags;
 import nb_parse_expr;
@@ -50,7 +50,7 @@ pub fn parse_builtin_ctor(toks: Vec, pos: i64, buf: i64, lo: i64, hi: i64, kind:
     if has_pay == 0 {
         // None: a `(` after it is `None(args)` — refuse (never call a nopay ctor).
         if at_eof(toks, pos + 1) == 0 {
-            if tok_follows(toks, buf, pos, tk_lparen()) == 1 {
+            if tok_joins(toks, buf, pos, tk_lparen()) == 1 {
                 return pr_new(pos + 1, ast_new_leaf(ast_unsupported(), lo, hi));
             }
         }
@@ -60,7 +60,7 @@ pub fn parse_builtin_ctor(toks: Vec, pos: i64, buf: i64, lo: i64, hi: i64, kind:
     if at_eof(toks, pos + 1) == 1 {
         return pr_new(pos + 1, ast_new_leaf(ast_unsupported(), lo, hi));
     }
-    if tok_follows(toks, buf, pos, tk_lparen()) == 0 {
+    if tok_joins(toks, buf, pos, tk_lparen()) == 0 {
         return pr_new(pos + 1, ast_new_leaf(ast_unsupported(), lo, hi));
     }
     let pay: ParseResult = parse_expr(toks, pos + 2, buf);
