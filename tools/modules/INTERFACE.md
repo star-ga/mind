@@ -1,15 +1,13 @@
 # The module system in MIND: interface
 
-Version 2.7. `mo_interface()` gives 2. The check command, the type check, the driver and the lint
+Version 2.8. `mo_interface()` gives 2. The check command, the type check, the driver and the lint
 tool build on it. A later change of a function, of a cell or of the meaning of a code is version 3.
-A new function, a new code or a better text is 2.8 and so on. Each one is named here.
+A new function, a new code or a better text is 2.9 and so on. Each one is named here.
 
-**New in 2.7.** No function changes. One code is new: `import::old_name`.
+**New in 2.8.** No function and no code is new.
 
-- A module has one name, its path from the source root, with and without `sources` in `[targets.*]`:
-  `src/core/x.mind` is `core.x`. With a list it was `src.core.x`. The old name is taken up to version
-  0.11.0 of the compiler, with a note that has the right one, and is E2002 after it (section 5).
-- `mo_source_root` is the folder of the entry with a list too, and `mo_key` follows.
+- A path that begins with `std` names the standard library and never a file of the project, with and
+  without a declared list. `src/std/vec.mind` is `crate.std.vec`, `src/std.mind` is `crate.std`.
 
 Older changes stand in CHANGES.md. RULES.md has the exact rules. ANSWERS.md answers the questions of the users one by one.
 
@@ -89,7 +87,7 @@ One call reads one path. A command that takes several paths makes its own set.
   files, or with a key that the caller gives, follows route 0 and reads nothing.
 - `mo_add` after `mo_load` adds to the set that was read, at its end. Key 0 is then made from the
   source root. On an empty system without `mo_begin_set` it begins a set.
-- The key `std.x` is allowed: `import std.x` then names this module, as when a project supplies it.
+- The key `std.x` is allowed: `import std.x` then names this module. No file of a project has such a key.
 
 ### What a route reads
 
@@ -161,7 +159,7 @@ Imports of a module, `k` from 0 to `mo_import_count(mo, m) - 1`, in the order of
 | `mo_im_pub(im)` | 1 for `pub import` |
 | `mo_im_inside(im)` | 1 when it stands in a body and not between the items |
 | `mo_im_target(im)` | the module that it names, or -1 |
-| `mo_im_std(im)` | 0 not a `std` path, 1 a module of the standard library, 2 a `std` path that names nothing. A `std` module that the project supplies has a target and the value 0 |
+| `mo_im_std(im)` | 0 not a `std` path, 1 a module of the standard library, 2 a `std` path that names nothing. A module of the caller with the key `std.x` has a target and the value 0 |
 
 Declarations of a module, `k` from 0 to `mo_decl_count(mo, m) - 1`, in the order of the text. Items
 in a `module { }` block and in a bare `{ }` block between the items are items of the file. An
@@ -211,7 +209,7 @@ folder that holds all files.
 may still say so when the path names nothing else, up to the version that `mo_old_until` of
 `mo_window.mind` gives, and when `mo_set_version` was not called.
 
-**Import path to module.** The key as it is, then `crate.` and a path that does not begin so. A path of one word then
+**Import path to module.** The key as it is, then `crate.` and a path that begins with neither `crate` nor `std`. A path of one word then
 names the only file with that stem. Two files with the stem: the import names nothing. The file of
 the entry has no stem here: only its key names it.
 

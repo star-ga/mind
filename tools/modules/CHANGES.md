@@ -2,8 +2,15 @@
 
 The newest ones stand in full at the top of INTERFACE.md. Section numbers are those of INTERFACE.md.
 
-**New in 2.7.** A module has one name, its path from the source root, with and without a declared list;
-the code `import::old_name` is new. The details stand at the top of INTERFACE.md.
+**New in 2.8.** `std` at the head of an import is always the standard library. The details stand at the
+top of INTERFACE.md.
+
+**New in 2.7.** No function changes. One code is new: `import::old_name`.
+
+- A module has one name, its path from the source root, with and without `sources` in `[targets.*]`:
+  `src/core/x.mind` is `core.x`. With a list it was `src.core.x`. The old name is taken up to version
+  0.11.0 of the compiler, with a note that has the right one, and is E2002 after it (section 5).
+- `mo_source_root` is the folder of the entry with a list too, and `mo_key` follows.
 
 **New in 2.6.** No function changes. Two codes are new: `import::not_checked` and `source::link_limit`.
 

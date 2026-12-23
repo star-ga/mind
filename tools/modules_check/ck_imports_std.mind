@@ -90,7 +90,8 @@ fn ck_imp_std_own(t: i64) -> i64 {
     ck_file(t, "src/main.mind", "import crate.std.foo;\nfn main() -> i64 { foo.f() }\n");
     ck_names_four(t, "src/main.mind", "result 0\nbuild crate crate.std.foo", "result 0\nbuild crate crate.std.foo");
     ck_file(t, "src/main.mind", "import crate.std.foo;\nimport std.foo;\nfn main() -> i64 { foo.f() }\n");
-    ck_names_four(t, "src/main.mind", "result 0\nbuild crate crate.std.foo", "result 0\nbuild crate crate.std.foo");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate crate.std.foo", "result 1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate crate.std.foo");
+    ck_says(t, 0, "`import std.foo` names no module of the standard library: the file of the project is `crate.std.foo`");
 
     // The path with `std` alone brings no file of the project into the set.
     ck_case(t, "imp-std-own-only");
@@ -103,5 +104,7 @@ fn ck_imp_std_own(t: i64) -> i64 {
     ck_toml(t, "[build]\nentry = \"src/main.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/main.mind\", \"std/foo.mind\"]\n");
     ck_file(t, "std/foo.mind", "pub fn f() -> i64 { 42 }\n");
     ck_file(t, "src/main.mind", "import std.foo;\nfn main() -> i64 { foo.f() }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate crate.std.foo", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.std.foo");
+    ck_file(t, "src/main.mind", "import crate.std.foo;\nfn main() -> i64 { foo.f() }\n");
     ck_names_four(t, "src/main.mind", "result 0\nbuild crate crate.std.foo", "result 0\nbuild crate crate.std.foo")
 }

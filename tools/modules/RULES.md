@@ -73,15 +73,18 @@ sentences of it meet, and what a corner gives. The cases stand in `tools/modules
 
 - `use a::b;` is an import. Its path is `a.b`. `mo_im_at` is the word `import` or `use`, also after
   `pub`.
-- A path of two or more words begins with a key, never with a stem. A path that begins with `std` names
-  a module only as a whole: `import std.vec.vec_new;` is E2002.
+- A path of two or more words begins with a key, never with a stem.
+- A path that begins with `std` names the standard library, and a module of it only as a whole:
+  `import std.vec.vec_new;` is E2002. It never names a file of the project, with and without a declared
+  list, so `std/vec.mind` can itself `import std.vec;`. That file is `crate.std.vec`, and `std.mind` is
+  `crate.std`. In front of a name `std.vec` is the standard module too.
+- No other first word is special but `crate`, which is the entry: `import core.std.x;` names the file
+  `core/std/x.mind`.
 - An old name (INTERFACE.md, section 5) counts after all that the path can name today. It begins like a
   key: `src.core.x`, `crate.src.core.x`, and with words behind it `src.core.x.f`. The stem is none.
 - A path can name another file than before, because a key goes before a stem: with `src/a/mod.mind` and
   `src/a/a.mind` in a declared list, `import a;` was the second one and is the first one now. While old
   names are taken, the note `import::old_name` has both paths.
-- `import std.x;` finds a file `std/x.mind` of the project only when another import brings it into the
-  set.
 - A file that does not parse knows each word: `import a.f;` names `a`, and the error of `a` stands alone.
 - `mo_owner` knows more words than the host accepts in front of a name: with `import a;` it answers for
   `crate.a` too, and with `import a.mod;` for `a`. The host refuses `crate.a.f` and `a.f` there.

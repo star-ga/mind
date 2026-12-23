@@ -10,6 +10,7 @@ import front_mem;
 import mo_imports;
 import mo_items;
 import mo_state;
+import mo_std;
 
 pub fn mo_find_key(mo: i64, key: i64) -> i64 {
     mo_number(mo_get(mo_map(mo, key), 8))
@@ -24,13 +25,13 @@ pub fn mo_find_import(mo: i64, m: i64, path: i64) -> i64 {
     mo_number(mo_file_of_path(mo, path, 1))
 }
 
-// 1 when `q` is the key `k`, as it is or without `crate.`.
+// 1 when `q` is the key `k`, as it is or without `crate.`. `std.x` is never short for `crate.std.x`.
 fn mo_is_key(mo: i64, k: i64, q: i64) -> i64 {
     if k - q == 0 {
         return 1;
     }
     let len: i64 = mo_name_len(mo, q);
-    if mo_starts(mo, k, "crate.") == 0 || mo_name_len(mo, k) - len != 6 {
+    if mo_starts(mo, k, "crate.") == 0 || mo_name_len(mo, k) - len != 6 || mo_is_std(mo, q) == 1 {
         return 0;
     }
     bytes_eq(mo_name_addr(mo, k) + 6, len, mo_name_addr(mo, q), len)

@@ -63,16 +63,20 @@ fn sha_std_beside(t: i64) -> i64 {
     out_uses(t, "crate", "")
 }
 
-// A file `std/vec.mind` of the project takes the path `std.vec`.
+// A file `std/vec.mind` of the project is `crate.std.vec`, and `std.vec` stays the library.
 fn sha_std_folder(t: i64) -> i64 {
     let state: String = "result 0\nbuild crate crate.std.vec";
     ck_case(t, "sha-std-folder");
     out_project(t, "import std.vec;\nimport crate.std.vec;\nfn main() -> i64 { vec.h() }\n");
     ck_file(t, "src/std/vec.mind", "pub fn h() -> i64 { 1 }\n");
     out_routes(t, state, state);
-    out_imports(t, "crate", "std.vec crate.std.vec std 0 pub 0\ncrate.std.vec crate.std.vec std 0 pub 0");
-    out_owners(t, "crate", "vec std.vec crate.std.vec crate.vec", "vec=crate.std.vec std.vec=crate.std.vec crate.std.vec=crate.std.vec crate.vec=-");
-    out_names(t, "crate.std.vec", "h vec_new", "h=1/0 vec_new=0/0")
+    out_imports(t, "crate", "std.vec - std 1 pub 0\ncrate.std.vec crate.std.vec std 0 pub 0");
+    out_owners(t, "crate", "vec std.vec crate.std.vec crate.vec", "vec=two std.vec=std crate.std.vec=crate.std.vec crate.vec=-");
+    out_names(t, "crate.std.vec", "h vec_new", "h=1/0 vec_new=0/0");
+    // Without an import of the library the qualifier `std.vec` has no owner.
+    ck_file(t, "src/main.mind", "import crate.std.vec;\nfn main() -> i64 { vec.h() }\n");
+    out_routes(t, state, state);
+    out_owners(t, "crate", "vec std.vec crate.std.vec", "vec=crate.std.vec std.vec=- crate.std.vec=crate.std.vec")
 }
 
 // `Option` and `Result` need no import, and there is no module for them.
