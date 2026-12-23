@@ -53,3 +53,8 @@ i64-nested-param-beside-u64	7	fn f(a: [[i64; 2]; 2], u: u64) -> f64 { return a[1
 i32-untyped-by-a-literal-of-ten-digits	254	fn main() -> i64 { let a: i32 = -2000000000; let b = a; return (b / 1000000000) as i64; }
 u32-value-if-by-a-literal-of-ten-digits	4	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let c = true; let a = if c { v } else { w }; return (a / 1000000000) as i64; }
 i32-typed-by-the-largest-literal	1	fn main() -> i64 { let a: i32 = 2147483647; return (a / 2147483647) as i64; }
+nan-bits-of-zero-by-zero	7	fn main() -> i64 { let z: f64 = 0.0; let n: f64 = z / z; if __mind_f64_to_bits(n) == 9221120237041090560 { return 7; } return 1; }
+nan-bits-through-a-function	7	fn d(a: f64, b: f64) -> f64 { return a / b; } fn main() -> i64 { if __mind_f64_to_bits(d(0.0, 0.0)) == 9221120237041090560 { return 7; } return 1; }
+nan-bits-through-a-store	7	fn main() -> i64 { let z: f64 = 0.0; let p: i64 = __mind_alloc(8); __mind_store_i64(p, z / z); if __mind_load_i64(p) == 9221120237041090560 { return 7; } return 1; }
+nan-bits-in-a-comparison	1	fn main() -> i64 { let z: f64 = 0.0; if __mind_f64_to_bits(z / z) == 9221120237041090560 { return 1; } return 0; }
+nan-bits-of-inf-minus-inf	1	fn main() -> i64 { let z: f64 = 0.0; let o: f64 = 1.0; let i: f64 = o / z; if __mind_f64_to_bits(i - i) == 9221120237041090560 { return 1; } return 0; }
