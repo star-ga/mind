@@ -1751,9 +1751,9 @@ impl<'a> P<'a> {
             // must too, or it falsely rejects files that `mindc build` compiles
             // fine. Treat it as a no-op transparent marker. (The keystone uses no
             // file-level module decls, so this branch never fires there → the
-            // bootstrap fixed point is byte-identical.)
+            // bootstrap fixed point is byte-identical.) It has an empty span: no `{`.
             let span = Span::new(start, self.pos);
-            self.record_module_header(span, path, attrs);
+            self.record_module_header(Span::new(start, start), path, attrs);
             return Ok(Node::Block {
                 stmts: Vec::new(),
                 span,

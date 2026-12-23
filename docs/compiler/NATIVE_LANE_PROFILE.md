@@ -74,13 +74,12 @@ not apply the historical frozen profile to that compiler.
 
 A type declaration has no code. A `struct` and an `enum` that is not `pub` are
 admitted as declarations when each field or payload type is a type of this
-profile, and the name is new and is not `String`, `unit`, `i64`, `f64` or `bool`. A `module` block
-is admitted when it holds one or more plain imports and nothing else. Each use of
-the declared type refuses: a type position (`lane.type.named`), a struct literal
+profile, and the name is new and is not `String`, `unit`, `i64`, `f64` or `bool`. A `trait`
+with no method and a new name is admitted. A `module` block is admitted when it holds
+plain imports or nothing. Each use of the declared type refuses: a type position (`lane.type.named`), a struct literal
 (`lane.source.struct`), a variant (`lane.source.unbound`, `lane.call.unknown`) and
-a `match` (`lane.source.match`). `module m { }` stays refused
-(`lane.source.top_level`): it has the same syntax tree as the file header
-`module m`, and the compiler reads the item after a header as part of it.
+a `match` (`lane.source.match`). The file header `module m` stays refused
+(`lane.source.top_level`): the compiler reads the item after it as part of it.
 
 `unit` is the type of a function with no result. It is admitted as a result and as
 a parameter. A `unit` value can only be a statement, a `unit` argument, an

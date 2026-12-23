@@ -52,10 +52,8 @@ items/fn_function_type_param	conformance-gap	E1001
 items/fn_function_type_return	conformance-gap	E1001
 items/fn_keyword_ident	loose	check accepts
 items/module_block	native-only-gap	lane.source.top_level
-items/module_empty	native-only-gap	lane.source.top_level
 items/struct_basic	native-only-gap	lane.type.named
 items/struct_generic	conformance-gap	E1001
-items/trait_empty	native-only-gap	lane.source.top_level
 items/trait_generic	conformance-gap	E1001
 items/trait_signature	conformance-gap	E1001
 items/trait_signature_no_semi	loose	check accepts

@@ -11,17 +11,17 @@ verdict that the specification demands.
 |---|---|---|---|---|---|---|
 | control | 38 | 25 | 13 | 17 | 9 | 36.0 % |
 | expressions | 68 | 61 | 7 | 47 | 46 | 75.4 % |
-| items | 49 | 34 | 15 | 26 | 15 | 44.1 % |
+| items | 49 | 34 | 15 | 28 | 17 | 50.0 % |
 | lexical | 79 | 37 | 42 | 29 | 22 | 59.5 % |
 | types | 63 | 37 | 26 | 22 | 10 | 27.0 % |
-| all | 297 | 194 | 103 | 141 | 102 | 52.6 % |
+| all | 297 | 194 | 103 | 143 | 104 | 53.6 % |
 
 ## Gaps by class
 
 | class | rows |
 |---|---|
 | conformance-gap | 43 |
-| native-only-gap | 55 |
+| native-only-gap | 53 |
 | loose | 45 |
 | unkeyed-refusal | 13 |
 
@@ -99,9 +99,7 @@ verdict that the specification demands.
 | `expressions/tuple_single` | `lane.type.tuple` | grammar-syntax.ebnf:191 (TupleExpression comma required) |
 | `items/export_struct` | `lane.source.top_level` | grammar-syntax.ebnf:61 (Identifier) |
 | `items/module_block` | `lane.source.top_level` | grammar-syntax.ebnf:233 ModuleBlock; types.md:318-322 (transparent inline module blocks) |
-| `items/module_empty` | `lane.source.top_level` | grammar-syntax.ebnf:233 ({ ModuleItem }) |
 | `items/struct_basic` | `lane.type.named` | grammar-syntax.ebnf:48-51 (StructDeclaration, FieldList, Field) |
-| `items/trait_empty` | `lane.source.top_level` | grammar-syntax.ebnf:54 ({ TraitItem }) |
 | `items/type_alias` | `lane.source.top_level` | grammar-syntax.ebnf:39 (TypeDeclaration) |
 | `items/type_alias_tuple` | `lane.source.top_level` | grammar-syntax.ebnf:39,90 |
 | `lexical/std_core` | `lane.source.assert` | stdlib.md:23 (no import needed), 59 (assert) |
