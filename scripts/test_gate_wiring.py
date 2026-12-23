@@ -583,36 +583,26 @@ def main() -> int:
     case("CI keystone feature set drifted -> RED", remove_ci_keystone_feature,
          expect_nonzero=True, expect_in="keystone CI feature set differs")
 
-    # THE mutation named by the finding: remove the commit-message gate step.
-    # A commit message is the one artifact a later commit cannot correct, and
-    # until this lint existed nothing noticed the step's absence.
-    def del_msg_step(d: Path) -> None:
-        p = d / ".github/workflows/docs-claims.yml"
-        p.write_text(drop_step(p.read_text(encoding="utf-8"),
-                               "scripts/check_commit_messages.sh"), encoding="utf-8")
-    case("commit-message gate step deleted -> RED", del_msg_step, expect_nonzero=True)
+    # THE mutation named by the finding: remove a gate step. A commit message is the one artifact a
+    # later commit cannot correct, and until this lint existed nothing noticed that step's absence.
+    def edit_wiring(rel: str, change, needle: str):
+        def mutate(d: Path) -> None:
+            p = d / ".github" / rel
+            p.write_text(change(p.read_text(encoding="utf-8"), needle), encoding="utf-8")
+        return mutate
+    for label, workflow, script in (
+            ("commit-message", "docs-claims.yml", "scripts/check_commit_messages.sh"),
+            ("file attribution", "docs-claims.yml", "scripts/check_no_ai_attribution.sh"),
+            ("arch-mind", "ci.yml", "scripts/arch_gate.sh")):
+        case(f"{label} gate step deleted -> RED", edit_wiring(f"workflows/{workflow}", drop_step, script), expect_nonzero=True)
 
-    def del_file_gate_step(d: Path) -> None:
-        p = d / ".github/workflows/docs-claims.yml"
-        p.write_text(drop_step(p.read_text(encoding="utf-8"),
-                               "scripts/check_no_ai_attribution.sh"), encoding="utf-8")
-    case("file attribution gate step deleted -> RED", del_file_gate_step, expect_nonzero=True)
-
-    def del_arch_gate_step(d: Path) -> None:
-        p = d / ".github/workflows/ci.yml"
-        p.write_text(drop_step(p.read_text(encoding="utf-8"),
-                               "scripts/arch_gate.sh"), encoding="utf-8")
-    case("arch-mind gate step deleted -> RED", del_arch_gate_step, expect_nonzero=True)
-
-    # The finding itself: the workflow carrying those gates must be in the
-    # release-required manifest, or a release can be cut from a commit where it
-    # never ran.
-    def del_manifest_row(d: Path) -> None:
-        p = d / ".github/required-ci-jobs.tsv"
-        p.write_text(drop_manifest_row(p.read_text(encoding="utf-8"), "docs-claims"),
-                     encoding="utf-8")
-    case("docs-claims row removed from the manifest -> RED", del_manifest_row,
-         expect_nonzero=True)
+    # The finding itself: each workflow that carries a gate must be in the release-required
+    # manifest and run on both events, or a release can be cut from a commit where it never ran.
+    for wf in ("docs-claims", "map-sdk"):
+        case(f"{wf} row removed from the manifest -> RED", edit_wiring("required-ci-jobs.tsv", drop_manifest_row, wf + ".yml:"),
+             True, f"has no row for {wf}.yml")
+        case(f"{wf} pull_request trigger removed -> RED", edit_wiring(f"workflows/{wf}.yml", drop_manifest_row, "  pull_request:"),
+             True, f"{wf}.yml: `on.pull_request` is absent")
 
     # A row whose job does not exist is a gate the release verifier will look
     # for and never find.

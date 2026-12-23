@@ -424,7 +424,7 @@ def parse_on_block(workflow_text: str) -> dict[str, dict[str, list[str]]]:
     lines = workflow_text.splitlines()
     start = next((i for i, ln in enumerate(lines) if re.match(r"^on:\s*$", ln)), None)
     if start is None:
-        sys.exit(f"check_gate_wiring: FAIL - no top-level `on:` block in {WORKFLOW}")
+        sys.exit("check_gate_wiring: FAIL - no top-level `on:` block in a workflow with a required step")
 
     end = len(lines)
     for i in range(start + 1, len(lines)):
@@ -558,17 +558,15 @@ def check_manifest(root: Path, failures: list[str]) -> None:
     """Every required row must resolve to a real, non-empty job."""
     rows = parse_manifest(root, failures)
 
-    # The whole point of the finding: the workflow that owns the attribution
-    # gates must itself be in the release-required set. Without a row, a release
-    # is verified only against "docs-claims is not RED", which a workflow that
-    # never ran satisfies trivially.
-    if rows and not any(wf == GATE_WORKFLOW for wf, _, _ in rows):
-        failures.append(
-            f"{MANIFEST} has no row for {GATE_WORKFLOW} - the public-artifact "
-            "hygiene gates (file contents AND commit messages) sit OUTSIDE the "
-            "release-required set, so a release can be cut from a commit where "
-            "they never ran"
-        )
+    # The whole point of the finding: a job that carries a required gate must
+    # itself be in the release-required set. Without a row, a release is verified
+    # only against "the job is not RED", which a job that never ran satisfies.
+    have = {(wf, jid) for wf, jid, _ in rows}
+    failures.extend(
+        f"{MANIFEST} has no row for {wf} job {jid!r} - its gates sit OUTSIDE the release-"
+        "required set, so a release can be cut from a commit where they never ran"
+        for wf, jid in REQUIRED_STEPS if rows and (wf, jid) not in have
+    )
 
     for workflow, jid, prefix in rows:
         wf_path = root / WORKFLOW_DIR / workflow
@@ -598,12 +596,15 @@ def check_manifest(root: Path, failures: list[str]) -> None:
 
 
 def check_required_steps(root: Path, failures: list[str]) -> None:
-    """Each named gate must be invoked by a step of its job, as code."""
+    """Each named gate must be invoked by a step of its job, as code, on both events."""
     for (workflow, jid), scripts in REQUIRED_STEPS.items():
         wf_path = root / WORKFLOW_DIR / workflow
         if not wf_path.is_file():
             failures.append(f"missing {WORKFLOW_DIR}/{workflow}")
             continue
+        events = parse_on_block(wf_path.read_text(encoding="utf-8"))
+        failures.extend(f"{workflow}: `on.{event}` is absent - the gate cannot run for it"
+                        for event in GATED_EVENTS if event not in events)
         jobs = workflow_jobs(wf_path)
         if jid not in jobs:
             failures.append(f"{workflow} has no job {jid!r} to carry its gate steps")
@@ -685,8 +686,7 @@ def main() -> int:
     events = parse_on_block(wf_text)
     for event in GATED_EVENTS:
         if event not in events:
-            failures.append(f"{WORKFLOW}: `on.{event}` is absent - the gate cannot run for it")
-            continue
+            continue  # (1) has reported it
         filt = events[event]
         for gate in GATES:
             gate_path = root / gate
