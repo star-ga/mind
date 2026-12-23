@@ -133,10 +133,10 @@ fn write_synced(fd: i64, a: i64, len: i64) -> i64 {
 }
 
 // Write the text into the file that is there, with no new file number. The flags are those of
-// Linux on x86-64: 655361 opens to write and follows no link at the last part of the path,
-// 655873 cuts the file first, for a text that is shorter.
-fn put_into(path: i64, flags: i64, a: i64, len: i64) -> i64 {
-    let fd: i64 = __mind_sys_openat(0 - 100, path, flags, 0);
+// Linux on x86-64: 655873 opens to write, cuts the file and follows no link at the last part of
+// the path. The file is always cut, so no end of a text that another program saved stays.
+fn put_into(path: i64, a: i64, len: i64) -> i64 {
+    let fd: i64 = __mind_sys_openat(0 - 100, path, 655873, 0);
     if fd < 0 {
         return fd;
     }
@@ -262,16 +262,18 @@ fn replace_in_place(m: i64, path: i64, path_len: i64, s: i64, old: i64, old_len:
         }
     }
     if e == 0 && by_name == 0 {
-        let mut flags: i64 = 655361;
-        if len < old_len {
-            flags = 655873;
-        }
-        e = put_into(path, flags, a, len);
+        e = put_into(path, a, len);
         if e < 0 {
-            if put_into(path, 655873, old, old_len) < 0 {
+            if put_into(path, old, old_len) < 0 {
                 __mind_sys_close(__mind_load_i64(pin));
                 return err_kept();
             }
+        }
+        // Another program can write between the cut and the end of the write. Then the file does
+        // not hold the new text, and the file beside it stays.
+        if e == 0 && is_still(m, path, a, len, a, len) != 0 {
+            __mind_sys_close(__mind_load_i64(pin));
+            return err_kept();
         }
     }
     remove_ours(m, kept, __mind_load_i64(pin));

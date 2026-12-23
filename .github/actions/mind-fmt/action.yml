@@ -188,6 +188,15 @@ runs:
           rm -f -- .mind-fmt.0.tmp; : > .mind-fmt.0.tmp; r=0; wait "$a" || r=$?
           [ "$r" = 1 ] && cmp x.mind x.before && grep -qF "removed or replaced the new file" x.err || { cat x.err; fail "a replaced new file: exit $r"; }; cd ..; rm -rf two
         fi
+        # An editor saves a longer text after the last read, before the file is opened: no end of it stays.
+        if command -v strace > /dev/null; then
+          cases=$((cases + 1)); echo 'fn  f( ){ g( 1 ) }' > a.mind; chgrp "$other" a.mind; "$F" --stdin < a.mind > "$D/want"
+          cp -p a.mind "$D/keep"; strace -qq -o "$D/trace" -e trace=openat "$F" a.mind || fail "the trace of a write"
+          n=$(grep -n 'O_TRUNC\|O_WRONLY|O_NOFOLLOW' "$D/trace" | grep '"a.mind"' | tail -1 | cut -d: -f1); [ -n "$n" ] || fail "no open of the source in the trace"
+          cat "$D/keep" > a.mind; strace -qq -o /dev/null -e trace=openat -e inject=openat:delay_enter=1500000:when="$n" "$F" a.mind 2> "$D/err" & a=$!; sleep 0.7
+          printf '// a save by an editor that is much longer than the formatted text of this file is\n' > a.mind; wait "$a" || { cat "$D/err"; fail "a save before the open: status"; }
+          cmp a.mind "$D/want" || { cat a.mind; fail "a save before the open: the file is a mix"; }
+        fi
         # A long name has no room for the name of a kept file, so no write in place is made.
         cases=$((cases + 1)); long=$(printf 'n%.0s' $(seq 244)).mind; big > "$long"; chgrp "$other" "$long"; cp "$long" "$D/before"; r=0; "$F" "$long" > "$D/out" 2> "$D/err" || r=$?
         [ "$r" = 1 ] && grep -qF "a name of at most 245 bytes" "$D/err" && cmp "$long" "$D/before" && [ -z "$(find . -name '.mind-fmt.*' -o -name '*.fmt-keep')" ] || { cat "$D/err"; fail "a long name: exit $r"; }; rm -f -- "$long"
@@ -195,13 +204,10 @@ runs:
         big > a.mind; echo "fn f() {}" > .a.mind.fmt-keep
         cases=$((cases + 1)); cp -p a.mind "$D/before"; r=0; "$F" a.mind > "$D/out" 2> "$D/err" || r=$?
         [ "$r" = 1 ] && grep -qF "Compare the file with .a.mind.fmt-keep" "$D/err" && cmp a.mind "$D/before" || { cat "$D/err"; fail "a kept file: exit $r"; }
-        # Equal to a source that is not formatted: a run can be making it now, so it stays.
-        cases=$((cases + 1)); cp a.mind .a.mind.fmt-keep; r=0; "$F" a.mind > "$D/out" 2> "$D/err" || r=$?
-        [ "$r" = 1 ] && [ -e .a.mind.fmt-keep ] && cmp a.mind .a.mind.fmt-keep || fail "an equal kept file of an unformatted source: exit $r"
-        # A kept file that is equal to a formatted source is left from a write that ended: it goes.
+        # A kept file that is equal to the source stays too: its run can still need it.
         rm -f -- .a.mind.fmt-keep; "$F" a.mind > "$D/out" 2> "$D/err" || fail "format before the equal kept file"
-        cases=$((cases + 1)); cp a.mind .a.mind.fmt-keep; "$F" a.mind > "$D/out" 2> "$D/err" || fail "an equal kept file"
-        [ ! -e .a.mind.fmt-keep ] || fail "an equal kept file stays"
+        cases=$((cases + 1)); cp a.mind .a.mind.fmt-keep; r=0; "$F" a.mind > "$D/out" 2> "$D/err" || r=$?
+        [ "$r" = 1 ] && [ -e .a.mind.fmt-keep ] && grep -qF "Compare the file with .a.mind.fmt-keep" "$D/err" || fail "an equal kept file: exit $r"; rm -f -- .a.mind.fmt-keep
         # The link check gives no answer: the link stays a link and its file stays as it is.
         mkdir "$D/unsure"; cd "$D/unsure"; big > real.txt; ln -s real.txt a.mind
         alone "a link whose state is not known" "a.mind: cannot write: Input/output error (os error 5)" "$W/fmt_check.native" denied "$F" --indent_width=4 a.mind

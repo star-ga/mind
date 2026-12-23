@@ -179,12 +179,6 @@ fn push_error_words(b: i64, n: i64) -> i64 {
     if n == 19 {
         return buf_push_str(b, "No such device");
     }
-    if n == 116 {
-        return buf_push_str(b, "Stale file handle");
-    }
-    if n == 39 {
-        return buf_push_str(b, "Directory not empty");
-    }
     buf_push_str(b, "The system refused")
 }
 

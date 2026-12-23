@@ -110,8 +110,8 @@ A run that is killed during such a write leaves `.NAME.fmt-keep`. Either it or t
 source when the run ended before it opened the source, the kept file later. The next run does not format that file. It
 names both and exits with status 1. A write that fails puts the old text back. When the old file is not open for writing
 to you, the rename is used, and the file gets your owner and group. A file that would be written in place and has a name of more than 245 bytes is not written: there is no room for the
-name of the kept file, so the command says so and exits with status 1. When the kept file is equal to the source and the
-source is formatted, the next run removes it.
+name of the kept file, so the command says so and exits with status 1. No run removes a kept file that it did not make,
+also when it is equal to the source: move it or delete it.
 
 ## Where an image starts
 
