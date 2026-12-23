@@ -176,9 +176,6 @@ fn push_error_words(b: i64, n: i64) -> i64 {
     if n == 12 {
         return buf_push_str(b, "Cannot allocate memory");
     }
-    if n == 19 {
-        return buf_push_str(b, "No such device");
-    }
     buf_push_str(b, "The system refused")
 }
 
