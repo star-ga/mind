@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A large module compiles faster.** The compiler shares the function tables between the blocks of a module and no longer copies them. The output does not change.
 - **An `i32` or `u32` result wraps at 32 bits for every operand, in every engine. This changes the value of some programs.** Before, the MLIR build wrapped it for parameters and computed it at 64 bits for `let` variables, and `mindc test` always computed it at 64 bits. For a `let`: `a * b` with two `i32` of 100000 was 10000000000 and is 1410065408; `(x + 11) / 2` with a `u32` of 4294967295 was 2147483653 and is 5; `(a - b) / 2` with `u32` 0 and 1 was 0 and is 2147483647; an `i32` `MIN / -1` was 2147483648 and is -2147483648. An `i32` or `u32` shift takes its count modulo 32: `a << 32` with a `u32` of 5 is 5 for a `let` too. To keep 64 bits, write the cast: `(a as i64) * (b as i64)`. The native back end refuses these types by name. Tests: `tests/int_types_table_run.rs`, `tests/evaluator_declared_width.rs`.
 
 ### Fixed
