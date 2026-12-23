@@ -609,8 +609,9 @@ def main() -> int:
     for wf in ("docs-claims", "map-sdk"):
         case(f"{wf} row removed from the manifest -> RED", edit_wiring("required-ci-jobs.tsv", drop_manifest_row, wf + ".yml:"),
              True, f"has no row for {wf}.yml")
-        case(f"{wf} pull_request trigger removed -> RED", edit_wiring(f"workflows/{wf}.yml", drop_manifest_row, "  pull_request:"),
-             True, f"{wf}.yml: `on.pull_request` is absent")
+    for wf, event in (*((w, e) for w in ("docs-claims", "map-sdk") for e in ("push", "pull_request")), ("release", "push")):
+        case(f"{wf} {event} trigger removed -> RED", edit_wiring(f"workflows/{wf}.yml", drop_manifest_row, f"  {event}:"),
+             True, f"{wf}.yml: `on.{event}` is absent")
 
     # A row whose job does not exist is a gate the release verifier will look
     # for and never find.

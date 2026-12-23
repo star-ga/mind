@@ -74,6 +74,7 @@ GATES = (
 )
 # Events whose trigger must cover the whole tree. workflow_dispatch is manual.
 GATED_EVENTS = ("push", "pull_request")
+RELEASE_WORKFLOW = "release.yml"  # the reader of the manifest, started for a tag: it needs no row of its own and no pull request
 
 # --------------------------------------------------------------------------
 # HARNESS SURFACE RATCHET
@@ -351,10 +352,9 @@ REQUIRED_STEPS: dict[tuple[str, str], tuple[str, ...]] = {
         "scripts/check_claims.py",
         # The mutation proofs for check_claims.py's three derived comparisons
         # (cost, printed counts, and the floor ratchet), in one file with one
-        # step. The gate above only
-        # reports that the docs currently agree with the tree; these prove the
-        # comparisons BITE. A silently deleted mutation proof leaves a check
-        # that can stop comparing and still ride green.
+        # step. The gate above only reports that the docs currently agree with
+        # the tree; these prove the comparisons BITE. A silently deleted mutation
+        # proof leaves a check that can stop comparing and still ride green.
         "tests/check_claims_gate_tests.py",
         "scripts/check_no_ai_attribution.sh",
         "scripts/check_json_not_evidence.sh",
@@ -362,9 +362,8 @@ REQUIRED_STEPS: dict[tuple[str, str], tuple[str, ...]] = {
         # a message cannot be corrected without rewriting every descendant, so
         # its step is the one whose deletion costs the most and shows the least.
         "scripts/check_commit_messages.sh",
-        "scripts/check_release_gating.py", "scripts/check_no_binaries.py --tree", "scripts/check_no_binaries.py --self-test",
-        "scripts/check_version_alignment.py --self-test\n", "scripts/check_version_alignment.py --local\n",
-    ), ("ci.yml", "arch_mind"): ("scripts/arch_gate.sh",), ("release.yml", "gate"): ("scripts/check_version_alignment.py\n",),  # "\n": the line ends there, so no --local
+        "scripts/check_release_gating.py", "scripts/check_no_binaries.py --tree", "scripts/check_no_binaries.py --self-test", "scripts/check_version_alignment.py --self-test\n", "scripts/check_version_alignment.py --local\n",
+    ), ("ci.yml", "arch_mind"): ("scripts/arch_gate.sh",), (RELEASE_WORKFLOW, "gate"): ("scripts/check_version_alignment.py\n",),  # "\n": the line ends there, so no --local
     ("map-sdk.yml", "map_sdk"): ("npm run typecheck", "check_package.mjs --self-test", "check_package.mjs --check"),
 }
 
@@ -566,7 +565,7 @@ def check_manifest(root: Path, failures: list[str]) -> None:
     failures.extend(
         f"{MANIFEST} has no row for {wf} job {jid!r} - its gates sit OUTSIDE the release-"
         "required set, so a release can be cut from a commit where they never ran"
-        for wf, jid in REQUIRED_STEPS if rows and (wf, jid) not in have
+        for wf, jid in REQUIRED_STEPS if rows and (wf, jid) not in have and wf != RELEASE_WORKFLOW
     )
 
     for workflow, jid, prefix in rows:
@@ -605,7 +604,7 @@ def check_required_steps(root: Path, failures: list[str]) -> None:
             continue
         events = parse_on_block(wf_path.read_text(encoding="utf-8"))
         failures.extend(f"{workflow}: `on.{event}` is absent - the gate cannot run for it"
-                        for event in GATED_EVENTS if event not in events)
+                        for event in GATED_EVENTS if event not in events and (workflow, event) != (RELEASE_WORKFLOW, "pull_request"))
         jobs = workflow_jobs(wf_path)
         if jid not in jobs:
             failures.append(f"{workflow} has no job {jid!r} to carry its gate steps")
