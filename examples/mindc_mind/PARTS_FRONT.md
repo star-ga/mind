@@ -48,7 +48,11 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
 - `nb_width_env.mind`: The bindings in scope for the pass that gives each value its integer
   type: name, type and struct of each one, the innermost first.
 - `nb_value_width.mind`: The integer type of a value (width and sign) as one code on its node.
-  The pass writes it once; the emitter wraps, masks and divides by it and asks no name again.
+  The pass writes it once; the emitter asks no name again.
+- `nb_value_sign.mind`: What the emitter asks about that code: the wrap of a result, the mask
+  of a shift count and the sign of a comparison.
+- `nb_value_elem.mind`: The integer type of an element of an array or a tuple, from the literal
+  that the binding holds.
 - `nb_parse_ops.mind`: Operator tables of the expression parser: precedence, the operator of
   a token, and the `&&` and `||` desugar.
 - `nb_parse_for_step.mind`: The step of the range `for` desugar: the increment, its copy

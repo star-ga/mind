@@ -93,6 +93,8 @@ import nb_type_alias;
 import nb_narrow_code;
 import nb_width_env;
 import nb_value_width;
+import nb_value_sign;
+import nb_value_elem;
 import nb_parse_payload;
 import nb_parse_primary;
 import nb_parse_expr;
@@ -25388,29 +25390,18 @@ pub fn nb_val_arith_node_rax(plan: i64, id: i64, code: String, node: i64, op: i6
     nb_val_arith_shift_rax(plan, id, code, op, lcell, vw_count_width(node, op))
 }
 
-// W2-trap unsigned fence (fail-closed). nb_div_emit is the SIGNED
-// idiv sequence. It is exact for i64/i32/i16/i8 and for u32/u16/u8 values: those
-// are kept zero-extended to their declared width (nb_width_of_ann's -8/-16/-32
-// codes truncate every let, assign, param and return; vw_wrap_code
-// truncates every narrow `+ - * <<` result), so idiv equals div on them, -1 and
-// INT_MIN never occur, and the only trap left is a zero divisor. A u64/usize operand with the
-// top bit set would instead divide wrongly, and the
-// native width lattice does not tell u64 from i64. So a `/` or `%` at byte
-// offset `pos` inside a fn that can hold a u64 value (u64x_prepare: the fn spells
-// `u64`/`usize` or names a u64-returning fn, a u64 field/variant/alias/const)
-// POISONS the fn (the whole module refuses, 0 bytes) instead of emitting signed
-// idiv. An overflowed or unbalanced scan, or a synthetic node with no source
-// position, fences every division of a module that spells the type. main.mind
-// spells neither, so self-compile is unaffected. A null frt (only the
-// float-only fp selftest drivers) is never fenced.
-// deferred: would emit `xor edx,edx ; div` with a zero-only trap for proven-u64
-// operands, refused because the width lattice has no u64 code — upgrade path:
-// give alias_annotate_call_expr a distinct u64 code and route it here.
-pub fn nb_div_unsigned_fenced(op: i64, lcell: i64, pos: i64) -> i64 {
-    if op != op_div() {
-        if op != op_mod() {
-            return 0;
-        }
+// The unsigned fence (fail-closed). 1 iff the operation at byte offset `pos` depends on a
+// sign that is not known here (`open`, vw_sign_open) and stands in a fn that can hold a
+// u64 value (u64x_prepare: the fn spells `u64` or `usize`, or names a fn, field, variant,
+// alias or const of that type). The caller then refuses the module. nb_div_emit is the
+// signed idiv: right for i64 and for every narrow value, which its declared width keeps in
+// range. A scan that ran over, or a node without a source position, fences each such
+// operation of a module that spells the type. A null frt (float selftests) fences none.
+// deferred: would emit `xor edx,edx ; div` for a u64 operand, refused because no row needs
+// it yet; upgrade path: the type code vw_u64() of both operands selects it here.
+pub fn nb_div_unsigned_fenced(open: i64, lcell: i64, pos: i64) -> i64 {
+    if open == 0 {
+        return 0;
     }
     let frt: i64 = __mind_load_i64(lcell + 16);
     if frt == 0 {
@@ -25452,7 +25443,7 @@ pub fn nb_div_site_pos(node: i64) -> i64 {
 // nb_val_arith_rax, except that a shift with a nonzero count width `cw`
 // (vw_count_width) masks its count to cw-1 first:
 //   mov rcx,[rbp+disp32] = 48 8B 8D <disp32> ; and ecx,imm8 = 83 E1 <cw-1> ;
-//   shl rax,cl = 48 D3 E0 | sar rax,cl = 48 D3 F8
+//   shl rax,cl = 48 D3 E0 | sar rax,cl = 48 D3 F8 | shr rax,cl = 48 D3 E8 (u64)
 // The result of an 8/16-bit `>>` then stays in range; a `<<` result is wrapped by
 // vw_wrap_code. A shift count is never register-homed (the DTK
 // whitelist refuses shifts); if one ever were, the fn is refused (fail-closed).
@@ -25475,6 +25466,9 @@ pub fn nb_val_arith_shift_rax(plan: i64, id: i64, code: String, op: i64, lcell: 
     let s6: String = nb_push(s5, 211);
     if op == op_shl() {
         return nb_push(s6, 224);
+    }
+    if cw == 64 {
+        return nb_push(s6, 232);
     }
     nb_push(s6, 248)
 }
@@ -30669,7 +30663,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // cmp+setcc+movzx (-> 0/1); Add/Sub/Mul through the in-place arith form.
         // W2-trap unsigned fence: a `/` or `%` inside a fn that can hold a u64
         // value poisons the module (fail-closed) instead of emitting signed idiv.
-        if nb_div_unsigned_fenced(op, lcell, nb_div_site_pos(node)) == 1 {
+        if nb_div_unsigned_fenced(vw_sign_open(node, op), lcell, nb_div_site_pos(node)) == 1 {
             __mind_store_i64(lcell + 80, 1)
         }
         if nb_div_unsafe(op, node, buf, lets, lcell) == 1 {
@@ -30677,7 +30671,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         }
         let dplan: i64 = __mind_load_i64(lcell + 96);
         let c1: String = nb_val_load_rax(dplan, lhs_id, s2.code);
-        let setcc: i64 = nb_setcc_opcode(op);
+        let setcc: i64 = vw_setcc(nb_setcc_opcode(op), node, op);
         let c2: String = if setcc >= 0 {
             nb_val_cmp_rax(dplan, rhs_id, c1, setcc)
         } else {
@@ -44528,6 +44522,9 @@ pub fn alias_type_code(src: i64, aliases: i64, ty: i64) -> i64 {
     }
     let lo: i64 = ast_span_lo(ty);
     let hi: i64 = ast_span_hi(ty);
+    if alias_srt(aliases) != 0 {
+        return vw_span_code(src, aliases, lo, hi);
+    }
     let ak: i64 = alias_find_latest(aliases, src, lo, hi);
     if ak >= 0 {
         let aw: i64 = alias_resolve_idx(aliases, src, ak);
@@ -44607,7 +44604,7 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         if inner == alias_env_refusal() {
             return alias_env_refusal();
         }
-        let w: i64 = vw_cast_code(src, node);
+        let w: i64 = vw_cast_code(src, aliases, node);
         __mind_store_i64(node + 56, w);
         return w;
     }
@@ -44642,7 +44639,7 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         if idx == alias_env_refusal() {
             return alias_env_refusal();
         }
-        return vw_put(aliases, node, vw_elem_code(src, aliases, frt, env, ast_child0(node)));
+        return vw_put(aliases, node, vw_elem_code(src, aliases, frt, env, ast_child0(node), ast_child1(node)));
     }
     if k == ast_array_lit() {
         let elems: i64 = alias_annotate_call_args(src, aliases, frt, env, ast_child1(node), ast_aux(node), 0);
@@ -44793,8 +44790,8 @@ pub fn vw_field_code(src: i64, aliases: i64, frt: i64, env: i64, node: i64) -> i
     vw_unknown()
 }
 
-// The type of an element of `base`: known for an array that a struct field holds.
-pub fn vw_elem_code(src: i64, aliases: i64, frt: i64, env: i64, base: i64) -> i64 {
+// The type of an element of `base`: an array in a struct field or in a binding.
+pub fn vw_elem_code(src: i64, aliases: i64, frt: i64, env: i64, base: i64, idx: i64) -> i64 {
     if alias_srt(aliases) == 0 {
         return 0;
     }
@@ -44808,7 +44805,7 @@ pub fn vw_elem_code(src: i64, aliases: i64, frt: i64, env: i64, base: i64) -> i6
             }
         }
     }
-    vw_unknown()
+    vw_lit_elem(src, vw_array_lit(src, env, base), idx)
 }
 
 pub fn alias_annotate_call_args(src: i64, aliases: i64, frt: i64, env: i64, args: i64, n: i64, i: i64) -> i64 {
@@ -44858,7 +44855,7 @@ pub fn alias_annotate_call_stmt(src: i64, aliases: i64, frt: i64, env: i64, stmt
         // The type of the binding goes on its type leaf before native counting and
         // lowering: each reader of its width finds it there (nb_width_of_ann).
         let _lp: i64 = vw_let_put(aliases, stmt, ty, code);
-        let next_env: i64 = alias_env_bind(env, src, name, code, vw_let_struct(src, aliases, frt, env, stmt));
+        let next_env: i64 = alias_env_bind(env, src, name, code, vw_let_struct(src, aliases, frt, env, stmt), vw_array_lit(src, env, ast_child2(stmt)));
         return next_env;
     }
     if k == ast_return() {
@@ -44952,7 +44949,7 @@ pub fn alias_annotate_fn_param_env(src: i64, aliases: i64, fn_node: i64, i: i64,
     } else {
         vw_struct_named(src, aliases, ast_span_lo(ty), ast_span_hi(ty))
     };
-    let next: i64 = alias_env_bind(env, src, name, code, st);
+    let next: i64 = alias_env_bind(env, src, name, code, st, 0);
     alias_annotate_fn_param_env(src, aliases, fn_node, i + 1, next)
 }
 

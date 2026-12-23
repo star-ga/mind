@@ -16,7 +16,7 @@ import nb_lastdef;
 // thing as an integer literal.
 //
 // This environment is deliberately ALIAS-ONLY. It is an immutable linked list
-// of five scalar words per frame: [parent, name_lo, name_hi, type_code, struct_row].
+// of six words per frame: [parent, name_lo, name_hi, type_code, struct_row, literal].
 // The zero handle is the empty environment. A bind allocates a new frame and never
 // mutates its parent, so branch snapshots cannot share realloc-backed Map
 // storage or leak bindings into a sibling. Lookup walks newest-first and uses
@@ -37,18 +37,11 @@ pub fn alias_env_width(env: i64) -> i64 {
     __mind_load_i64(env + 24)
 }
 
-// The width code of the newest binding named src[lo..hi), or 0. A loop, so the
-// length of the list costs no stack and has no limit.
+// The width code of the newest binding named src[lo..hi), or 0.
 pub fn alias_env_lookup(env: i64, src: i64, lo: i64, hi: i64) -> i64 {
-    let mut e: i64 = env;
-    let mut w: i64 = 0;
-    while e != 0 {
-        if span_bytes_equal(src, lo, hi, alias_env_name_lo(e), alias_env_name_hi(e)) == 1 {
-            w = alias_env_width(e);
-            e = 0;
-        } else {
-            e = alias_env_parent(e);
-        }
+    let w: i64 = alias_env_word(env, src, lo, hi, 24);
+    if w == 0 - 1 {
+        return 0;
     }
     w
 }
@@ -59,28 +52,35 @@ pub fn alias_env_refusal() -> i64 {
     0 - 64
 }
 
-// `st` = the row of the binding's struct type in the struct table, or -1.
-pub fn alias_env_bind(env: i64, src: i64, name: i64, code: i64, st: i64) -> i64 {
-    let frame: i64 = __mind_alloc(5 * 8);
+// `st` = the row of the binding's struct type in the struct table, or -1. `lit` = the
+// array or tuple literal that the binding holds, or 0.
+pub fn alias_env_bind(env: i64, src: i64, name: i64, code: i64, st: i64, lit: i64) -> i64 {
+    let frame: i64 = __mind_alloc(6 * 8);
     __mind_store_i64(frame, env);
     __mind_store_i64(frame + 8, ast_span_lo(name));
     __mind_store_i64(frame + 16, ast_span_hi(name));
     __mind_store_i64(frame + 24, code);
     __mind_store_i64(frame + 32, st);
+    __mind_store_i64(frame + 40, lit);
     frame
 }
 
 // The struct row of the innermost binding of the name src[lo..hi), or -1.
 pub fn alias_env_struct(env: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    alias_env_word(env, src, lo, hi, 32)
+}
+
+// The word at byte `at` of the innermost binding of the name src[lo..hi), or -1.
+pub fn alias_env_word(env: i64, src: i64, lo: i64, hi: i64, at: i64) -> i64 {
     let mut f: i64 = env;
-    let mut st: i64 = 0 - 1;
+    let mut w: i64 = 0 - 1;
     while f != 0 {
         if span_bytes_equal(src, lo, hi, alias_env_name_lo(f), alias_env_name_hi(f)) == 1 {
-            st = __mind_load_i64(f + 32);
+            w = __mind_load_i64(f + at);
             f = 0;
         } else {
             f = alias_env_parent(f);
         }
     }
-    st
+    w
 }

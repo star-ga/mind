@@ -1,0 +1,85 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The integer type of an element of an array or a tuple: read from the literal that the
+// binding holds (nb_width_env.mind), with the codes of nb_value_width.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_emit_core;
+import nb_value_width;
+import nb_width_env;
+
+// The literal of the array or tuple that `node` is or names, or 0.
+pub fn vw_array_lit(src: i64, env: i64, node: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_paren() {
+        return vw_array_lit(src, env, ast_child0(node));
+    }
+    if k == ast_array_lit() {
+        return node;
+    }
+    if k == ast_ident() {
+        let l: i64 = alias_env_word(env, src, ast_span_lo(node), ast_span_hi(node), 40);
+        if l > 0 {
+            return l;
+        }
+    }
+    0
+}
+
+// The type of element `idx` of the literal `lit`. The elements of an array have one type
+// (integer literals alone are i64).
+pub fn vw_lit_elem(src: i64, lit: i64, idx: i64) -> i64 {
+    if lit == 0 {
+        return vw_unknown();
+    }
+    if ast_child0(lit) == 1 {
+        return vw_part_code(src, lit, idx);
+    }
+    let elems: i64 = ast_child1(lit);
+    let n: i64 = ast_aux(lit);
+    let mut i: i64 = 0;
+    let mut c: i64 = 0;
+    while i < n {
+        c = vw_join(c, vw_code_of(__mind_load_i64(elems + i * 8)));
+        i = i + 1;
+    }
+    vw_or_i64(c)
+}
+
+// The type of part `idx` of a tuple literal (child0 = 1). Each part has its own, and the
+// index is always a literal.
+pub fn vw_part_code(src: i64, lit: i64, idx: i64) -> i64 {
+    if ast_kind(idx) != ast_int_lit() {
+        return vw_unknown();
+    }
+    let i: i64 = vw_lit_value(src, idx);
+    if i >= ast_aux(lit) {
+        return vw_unknown();
+    }
+    vw_or_i64(vw_code_of(__mind_load_i64(ast_child1(lit) + i * 8)))
+}
+
+// A value of integer literals alone (code 0) is an i64.
+pub fn vw_or_i64(c: i64) -> i64 {
+    if c == 0 {
+        return 64;
+    }
+    c
+}
+
+// The value of an integer literal: child1 = 1 holds it in child0, else its digits do.
+pub fn vw_lit_value(src: i64, node: i64) -> i64 {
+    if ast_child1(node) == 1 {
+        return ast_child0(node);
+    }
+    let mut v: i64 = 0;
+    let mut p: i64 = ast_span_lo(node);
+    while p < ast_span_hi(node) {
+        v = v * 10 + load_byte(src, p) - 48;
+        p = p + 1;
+    }
+    v
+}

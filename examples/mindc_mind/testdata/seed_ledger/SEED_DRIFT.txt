@@ -130,3 +130,7 @@ examples/mindc_mind/nb_value_width.mind	7278a9080	new part, not in the seed yet
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_value_width.mind	7278a9080	new part, no G2 row (as for the other parts)
 examples/mindc_mind/nb_width_env.mind	7278a9080	new part, not in the seed yet
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_width_env.mind	7278a9080	new part, no G2 row (as for the other parts)
+examples/mindc_mind/nb_value_sign.mind	7278a9080	new part, not in the seed yet
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_value_sign.mind	7278a9080	new part, no G2 row (as for the other parts)
+examples/mindc_mind/nb_value_elem.mind	7278a9080	new part, not in the seed yet
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_value_elem.mind	7278a9080	new part, no G2 row (as for the other parts)

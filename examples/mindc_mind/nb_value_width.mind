@@ -5,6 +5,7 @@
 // The integer type of a value, as one code:
 //   8, 16, 32     a signed narrow integer; -8, -16, -32 an unsigned one
 //   64            every other value with a known type
+//   vw_u64()      u64 or usize
 //   vw_unknown()  a value whose type the pass does not know
 //   0             a literal or a truth value: it takes the type of the other side
 // The pass alias_annotate_call_module writes the code of an expression in word 7 of
@@ -24,6 +25,10 @@ import nb_type_alias;
 
 pub fn vw_unknown() -> i64 {
     1
+}
+
+pub fn vw_u64() -> i64 {
+    164
 }
 
 // The type of an operation on two values of the types l and r. A literal takes the
@@ -49,6 +54,9 @@ pub fn vw_join(l: i64, r: i64) -> i64 {
 }
 
 pub fn vw_bits(code: i64) -> i64 {
+    if code == vw_u64() {
+        return 64;
+    }
     if code < 0 {
         return 0 - code;
     }
@@ -217,18 +225,39 @@ pub fn vw_span_code(src: i64, aliases: i64, lo: i64, hi: i64) -> i64 {
 }
 
 pub fn vw_prim_code(src: i64, lo: i64, hi: i64) -> i64 {
-    let w: i64 = prim_code_width(prim_code_of(src, lo, hi));
+    let c: i64 = prim_code_of(src, lo, hi);
+    let w: i64 = prim_code_width(c);
     if alias_is_narrow_code(w) == 1 {
         return w;
+    }
+    if vw_is_u64(c, w) == 1 {
+        return vw_u64();
     }
     64
 }
 
+// 1 when the primitive c of width w is an unsigned integer of 64 bits.
+pub fn vw_is_u64(c: i64, w: i64) -> i64 {
+    if w != 64 {
+        return 0;
+    }
+    if c < 0 {
+        return 0;
+    }
+    if prim_code_is_float(c) + prim_code_is_bool(c) + prim_code_signed(c) == 0 {
+        return 1;
+    }
+    0
+}
+
 // The code of a cast: ast_aux is the width that the parser read from its target.
-pub fn vw_cast_code(src: i64, node: i64) -> i64 {
+pub fn vw_cast_code(src: i64, aliases: i64, node: i64) -> i64 {
     let w: i64 = ast_aux(node);
     if alias_is_positive_narrow_code(w) == 0 {
-        return 64;
+        if alias_srt(aliases) == 0 {
+            return 64;
+        }
+        return vw_span_code(src, aliases, ast_child1(node), ast_child2(node));
     }
     if ast_cast_is_unsigned(src, node) == 1 {
         return 0 - w;
@@ -309,36 +338,8 @@ pub fn vw_name_code(code: i64) -> i64 {
     if code == vw_unknown() {
         return code;
     }
-    64
-}
-
-// ---- What the emitter asks ----
-
-// The wrap of the result of a binop: its type when it is narrow, else 0. A comparison
-// and `& | ^ >>` of values in range stay in range.
-pub fn vw_wrap_code(node: i64, op: i64) -> i64 {
-    if op != op_shl() {
-        if alias_is_arith_op(op) == 0 {
-            return 0;
-        }
-    }
-    vw_narrow_or_0(__mind_load_i64(node + 56))
-}
-
-pub fn vw_narrow_or_0(code: i64) -> i64 {
-    if alias_is_narrow_code(code) == 1 {
+    if code == vw_u64() {
         return code;
     }
-    0
-}
-
-// The width (8, 16, 32) whose mask the count of a `<<` or `>>` uses, or 0 for the rule
-// of a 64-bit value.
-pub fn vw_count_width(node: i64, op: i64) -> i64 {
-    if op != op_shl() {
-        if op != op_shr() {
-            return 0;
-        }
-    }
-    vw_bits(vw_narrow_or_0(__mind_load_i64(node + 56)))
+    64
 }

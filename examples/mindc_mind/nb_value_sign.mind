@@ -1,0 +1,121 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What the emitter asks about the integer type of a value: the wrap of a result, the
+// mask of a shift count and the sign of a comparison. The answers are the codes that the
+// pass wrote on the nodes (nb_value_width.mind).
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_narrow_code;
+import nb_value_width;
+
+// The wrap of the result of a binop: its type when it is narrow, else 0. A comparison
+// and `& | ^ >>` of values in range stay in range.
+pub fn vw_wrap_code(node: i64, op: i64) -> i64 {
+    if op != op_shl() {
+        if alias_is_arith_op(op) == 0 {
+            return 0;
+        }
+    }
+    vw_narrow_or_0(__mind_load_i64(node + 56))
+}
+
+pub fn vw_narrow_or_0(code: i64) -> i64 {
+    if alias_is_narrow_code(code) == 1 {
+        return code;
+    }
+    0
+}
+
+// The type that gives `< <= > >=` and `>>` their sign: that of both operands, or that of
+// the shifted value. 0 for every other operation.
+pub fn vw_sign_code(node: i64, op: i64) -> i64 {
+    if op == op_shr() {
+        return __mind_load_i64(node + 56);
+    }
+    if vw_is_order(op) == 1 {
+        return vw_join(vw_code_of(ast_child0(node)), vw_code_of(ast_child1(node)));
+    }
+    0
+}
+
+pub fn vw_is_order(op: i64) -> i64 {
+    if op == op_lt() {
+        return 1;
+    }
+    if op == op_le() {
+        return 1;
+    }
+    if op == op_gt() {
+        return 1;
+    }
+    if op == op_ge() {
+        return 1;
+    }
+    0
+}
+
+// 1 when the machine form depends on a sign that the pass does not know: a `/` or `%`,
+// and an order or `>>` of a value with an unknown type.
+pub fn vw_sign_open(node: i64, op: i64) -> i64 {
+    if op == op_div() {
+        return 1;
+    }
+    if op == op_mod() {
+        return 1;
+    }
+    if vw_sign_code(node, op) == vw_unknown() {
+        return 1;
+    }
+    0
+}
+
+// 1 when the conversion of an integer to f64 needs a sign that is not the usual one or is
+// not known: the machine converts a signed value.
+pub fn vw_cast_open(node: i64) -> i64 {
+    let c: i64 = vw_code_of(ast_child0(node));
+    if c == vw_u64() {
+        return 1;
+    }
+    if c == vw_unknown() {
+        return 1;
+    }
+    0
+}
+
+// The setcc byte of a comparison: `setcc` is the signed one. On u64 `< <= > >=` are
+// setb 0x92, setbe 0x96, seta 0x97 and setae 0x93.
+pub fn vw_setcc(setcc: i64, node: i64, op: i64) -> i64 {
+    if vw_sign_code(node, op) != vw_u64() {
+        return setcc;
+    }
+    if op == op_lt() {
+        return 146;
+    }
+    if op == op_le() {
+        return 150;
+    }
+    if op == op_gt() {
+        return 151;
+    }
+    if op == op_ge() {
+        return 147;
+    }
+    setcc
+}
+
+// The width (8, 16, 32) whose mask the count of a `<<` or `>>` uses, 64 for the `>>` of a
+// u64 (the shift that brings zeros in), or 0 for the rule of a signed 64-bit value.
+pub fn vw_count_width(node: i64, op: i64) -> i64 {
+    if op != op_shl() {
+        if op != op_shr() {
+            return 0;
+        }
+    }
+    if vw_sign_code(node, op) == vw_u64() {
+        return 64;
+    }
+    vw_bits(vw_narrow_or_0(__mind_load_i64(node + 56)))
+}

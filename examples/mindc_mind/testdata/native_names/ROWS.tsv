@@ -302,3 +302,53 @@ width_i32_loop	10	fn main() -> i64 { let n: i32 = 5; let mut s: i32 = 0; for i i
 width_i32_loop_wide	10	fn main() -> i64 { let n: i32 = 5; let mut s: i64 = 0; for i in 0..n { s = s + (i as i64); } return s; }
 width_i32_div	4	fn main() -> i64 { let a: i32 = 17; let b: i32 = 4; let c: i32 = a / b; return c as i64; }
 width_i32_loop_div	2	fn main() -> i64 { let n: i32 = 5; let mut s: i64 = 0; for i in 0..n { s = (i / 2) as i64; } return s; }
+u64_n113	1	fn main() -> i64 { let a: u64 = 18446744073709551610; let b: u64 = 5; return if a > b { 1 } else { 2 }; }
+u64_u64_shr	15	fn main() -> i64 { let a: u64 = 18446744073709551608; return (a >> 60) as i64; }
+u64_u64_lt	1	fn main() -> i64 { let a: u64 = 18446744073709551608; if a < 5 { return 2; } return 1; }
+u64_u64_lit_left	1	fn main() -> i64 { let a: u64 = 18446744073709551608; if 5 < a { return 1; } return 2; }
+u64_u64_sum	1	fn main() -> i64 { let a: u64 = 9223372036854775807; if a + 1 > 5 { return 1; } return 2; }
+u64_u64_call	1	fn g() -> u64 { return 18446744073709551608; } fn main() -> i64 { if g() > 5 { return 1; } return 2; }
+u64_u64_param	1	fn g(a: u64, b: u64) -> i64 { if a > b { return 1; } return 2; } fn main() -> i64 { return g(18446744073709551608, 7); }
+u64_u64_cast	REFUSED	fn main() -> i64 { let k: i64 = -8; if (k as u64) > 5 { return 1; } return 2; }
+u64_u64_field	1	struct S { x: u64, y: i64 } fn main() -> i64 { let s: S = S { x: 18446744073709551608, y: 1 }; if s.x > 5 { return 1; } return 2; }
+u64_u64_let	1	fn main() -> i64 { let a: u64 = 18446744073709551608; let b = a; if b > 5 { return 1; } return 2; }
+u64_u64_loop	3	fn main() -> i64 { let a: u64 = 3; let mut r: i64 = 0; for i in 0..a { r = r + 1; } return r; }
+u64_u64_while	3	fn main() -> i64 { let a: u64 = 9223372036854775809; let mut i: u64 = 9223372036854775806; let mut r: i64 = 0; while i < a { i = i + 1; r = r + 1; } return r; }
+u64_usize_lt	REFUSED	fn main() -> i64 { let k: i64 = -8; let a: usize = k as usize; if a > 5 { return 1; } return 2; }
+u64_i64_in_u64_fn	1	fn main() -> i64 { let a: u64 = 5; let k: i64 = -3; if k < 2 { return a as i64 - 4; } return 9; }
+u64_le	1	fn main() -> i64 { let a: u64 = 18446744073709551608; let b: u64 = 8; if a <= b { return 2; } return 1; }
+u64_ge	1	fn main() -> i64 { let a: u64 = 18446744073709551608; let b: u64 = 8; if a >= b { return 1; } return 2; }
+u64_eq	1	fn main() -> i64 { let a: u64 = 18446744073709551608; let b = a; if a == b { return 1; } return 2; }
+u64_shr_let	1	fn main() -> i64 { let a: u64 = 9223372036854775808; let b = a >> 63; return b as i64; }
+u64_shl	16	fn main() -> i64 { let a: u64 = 1; return (a << 4) as i64; }
+u64_shr_count	4	fn main() -> i64 { let a: u64 = 8; let n: u64 = 65; return (a >> n) as i64; }
+u64_vif	1	fn main() -> i64 { let a: u64 = 18446744073709551608; let c: i64 = 1; let b = if c == 1 { a } else { 0 }; if b > 5 { return 1; } return 2; }
+u64_i64_shr	7	fn main() -> i64 { let u: u64 = 1; let a: i64 = -8; if u == 1 { return (a >> 2) + 9; } return 0; }
+u64_i64_call	1	fn g() -> i64 { return -8; } fn main() -> i64 { let u: u64 = 1; if g() < 5 { return u as i64; } return 0; }
+u64_alias	1	type W = u64; fn main() -> i64 { let a: W = 18446744073709551608; if a > 5 { return 1; } return 2; }
+u64_param_ret	1	fn g(a: u64) -> u64 { return a + 1; } fn main() -> i64 { if g(9223372036854775807) > 5 { return 1; } return 2; }
+u64_to_f64	REFUSED	fn main() -> i64 { let a: u64 = 18446744073709551615; let f: f64 = a as f64; return (f / 1000000000000000000.0) as i64; }
+u64_i32_shr	3	fn main() -> i64 { let a: i32 = -8; return ((a >> 2) + 5) as i64; }
+u64_struct_two	1	struct S { x: u64 } struct T { x: i64 } fn main() -> i64 { let s: S = S { x: 18446744073709551608 }; let t: T = T { x: -8 }; if s.x > 5 { if t.x < 5 { return 1; } } return 2; }
+u64_while_cond	2	fn main() -> i64 { let mut a: u64 = 9223372036854775810; let mut n: i64 = 0; while a > 9223372036854775808 { a = a - 1; n = n + 1; } return n; }
+u64_and	1	fn main() -> i64 { let a: u64 = 18446744073709551608; let m: u64 = 9223372036854775808; if (a & m) > 5 { return 1; } return 2; }
+u64_index	REFUSED	fn main() -> i64 { let a: [u64; 2] = [18446744073709551608, 1]; if a[0] > 5 { return 1; } return 2; }
+u64_mix_index	1	fn main() -> i64 { let u: u64 = 1; let a: [i64; 2] = [-8, 1]; if a[0] < 5 { return u as i64; } return 2; }
+u64_arr_untyped	1	fn main() -> i64 { let u: u64 = 18446744073709551608; let a = [u, 1]; if a[0] > 5 { return 1; } return 2; }
+u64_arr_i64	1	fn main() -> i64 { let u: u64 = 1; let a: [i64; 2] = [-8, 1]; if a[0] < 5 { return u as i64; } return 2; }
+u64_arr_i64_untyped	1	fn main() -> i64 { let u: u64 = 1; let a = [-8, 1]; if a[0] < 5 { return u as i64; } return 2; }
+u64_arr_u8_untyped	11	fn main() -> i64 { let b: u8 = 200; let a = [b, 1]; return ((a[0] + 100) / 4) as i64; }
+u64_arr_param	1	fn g(a: [i64; 2]) -> i64 { let u: u64 = 1; if a[0] < 5 { return u as i64; } return 2; } fn main() -> i64 { let a: [i64; 2] = [-8, 1]; return g(a); }
+u64_f64_to_u64	REFUSED	fn main() -> i64 { let f: f64 = 10000000000000000000.0; let a: u64 = f as u64; if a > 5 { return 1; } return 2; }
+u64_u32_to_f64	4	fn main() -> i64 { let a: u32 = 4000000000; let f: f64 = a as f64; return (f / 1000000000.0) as i64; }
+u64_i64_to_f64	9	fn main() -> i64 { let u: u64 = 1; let a: i64 = -8; let f: f64 = a as f64; if u == 1 { return (f + 17.0) as i64; } return 0; }
+part_mix	1	fn main() -> i64 { let u: u64 = 18446744073709551608; let (b, c) = (u, -8); if c < 5 { return 1; } return 2; }
+part_mix_b	1	fn main() -> i64 { let u: u64 = 18446744073709551608; let (b, c) = (u, -8); if b > 5 { return 1; } return 2; }
+part_mix_c	1	fn main() -> i64 { let u: u64 = 18446744073709551608; let k: i64 = -8; let (b, c) = (k, u); if b < 5 { if c > 5 { return 1; } } return 2; }
+part_dot	1	fn main() -> i64 { let u: u64 = 18446744073709551608; let t = (u, -8); if t.1 < 5 { return 1; } return 2; }
+part_dot_b	1	fn main() -> i64 { let u: u64 = 18446744073709551608; let t = (u, -8); if t.0 > 5 { return 1; } return 2; }
+part_u8	11	fn main() -> i64 { let a: u8 = 200; let k: i64 = 1000; let (b, c) = (a, k); if c + 100 == 1100 { return ((b + 100) / 4) as i64; } return 1; }
+part_u8_c	25	fn main() -> i64 { let a: u8 = 200; let k: i64 = 1000; let (b, c) = (k, a); if ((c + 100) / 4) as i64 == 11 { return (b + 0) / 40; } return 1; }
+part_i64	9	fn main() -> i64 { let (b, c) = (4, 5); return b + c; }
+part_fn	REFUSED	fn g() -> (i64, i64) { return (4, 5); } fn main() -> i64 { let (b, c) = g(); return b + c; }
+part_arr_store	2	fn main() -> i64 { let mut a = [1, 2]; let i: i64 = 1; a[0] = -8; if a[0] < 5 { return a[i]; } return 7; }
