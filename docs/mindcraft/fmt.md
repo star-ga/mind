@@ -57,6 +57,9 @@ these files, which the formatter in Rust takes, and each file stays as it was:
   (`mindc check` reports such a file as `fmt::unformattable`, not as `fmt::drift`)
 - a file that another program changed after it was read
 
+On x86-64 Linux the folder part of a path can have at most 4,076 bytes: the new file beside a source would pass the
+limit of the system for a path.
+
 Up to 0.10.6 the command did not keep rule 1: `x *= 3 + 4;` became `x = x * 3 + 4;`, with exit
 status 0. The changelog lists the forms.
 
