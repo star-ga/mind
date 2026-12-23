@@ -176,3 +176,6 @@ typed.f64	5	fn main() -> f64 { return 5.5; }	-
 typed.call_tail	10	fn f(x: i64) -> i64 { return x + 1; }\nfn main() -> i64 { f(9) }	-
 typed.if	6	fn main() -> i64 { let x: i64 = 5; if x > 1 { 6 } else { 7 } }	-
 other.main1	4	fn main1(x: i64) -> i64 { return x; }\nfn mai() { let x: i64 = 3; }\nfn main() -> i64 { mai(); return main1(4); }	-
+other.four_letters	5	fn keep(p: i64) { __mind_store_i64(p, 5); }\nfn main() -> i64 { let p: i64 = __mind_alloc(8); keep(p); return __mind_load_i64(p); }	fn keeper(p: i64) { __mind_store_i64(p, 5); }\nfn main() -> i64 { let p: i64 = __mind_alloc(8); keeper(p); return __mind_load_i64(p); }
+other.longer_name	5	fn mains(p: i64) { __mind_store_i64(p, 5); }\nfn main() -> i64 { let p: i64 = __mind_alloc(8); mains(p); return __mind_load_i64(p); }	fn keeper(p: i64) { __mind_store_i64(p, 5); }\nfn main() -> i64 { let p: i64 = __mind_alloc(8); keeper(p); return __mind_load_i64(p); }
+match.group_open	REFUSED	fn f(x: i64) -> i64 { return x + 1; }\nfn main() -> i64 { let y: i64 = (match f(1) { 1 => 5, 2 => 7, _ => 6 } 5; return y; }	-

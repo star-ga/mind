@@ -6,10 +6,9 @@
 //
 // The tree has no node for a parenthesis: `( e )` IS the node of `e`, so no test of a
 // node kind can meet one. One reader wants to know of it: the mic@3 trace, because the
-// reference gives `-(5)`, `(a < b) && c` and `let y: f64 = (x);` other instructions than
-// the forms without it. The parse for the trace keeps the node round a name, a number
-// and a comparison, and nowhere else. `parse_native` keeps none: it marks the stream
-// (the end token is one byte wide).
+// reference gives `-(5)` and `(a < b) && c` other instructions than the forms without it.
+// The parse for the trace keeps one node round a number and a comparison, and nowhere
+// else. `parse_native` keeps none: it marks the stream (the end token is one byte wide).
 
 import std.vec;
 import nb_ast;
@@ -41,16 +40,10 @@ pub fn paren_free_mark(toks: Vec, on: i64) -> i64 {
 // 1 for a node that the trace lowers in another way inside a parenthesis.
 pub fn paren_traced(node: i64) -> i64 {
     let k: i64 = ast_kind(node);
-    if k == ast_ident() {
-        return 1;
-    }
     if k == ast_int_lit() {
         return 1;
     }
     if k == ast_float_lit() {
-        return 1;
-    }
-    if k == ast_paren() {
         return 1;
     }
     if k != ast_binop() {
@@ -84,13 +77,13 @@ pub fn paren_minus(lo: i64, lit: i64) -> i64 {
     n
 }
 
-// The expression inside the parentheses that the source put round `node`.
+// The expression inside the parentheses that the source put round `node`: paren_group
+// makes one node for any count of them.
 pub fn paren_inner(node: i64) -> i64 {
-    let mut x: i64 = node;
-    while ast_kind(x) == ast_paren() {
-        x = ast_child0(x);
+    if ast_kind(node) == ast_paren() {
+        return ast_child0(node);
     }
-    x
+    node
 }
 
 // The count of tokens of kind `k` that stand one after the other from `pos` on.
