@@ -459,17 +459,5 @@ range before they call the walks, stay in `main.mind`.
 
 ## The lexer and the parser
 
-Their parts, with `nb_lex_scan.mind`, are in [PARTS_FRONT.md](PARTS_FRONT.md).
-
-A native compile gets the whole std text in front of the user file. Two parts keep the cost
-of that text small:
-
-- `nb_std_trim.mind`: Before the first pass after the lexer, a std fn that no kept token names
-  is reduced to `fn NAME ( ) { }`. The note and the image do not change: a pruned fn gives
-  them one placeholder row.
-- `nb_std_trim_scan.mind`: The token scans of the trim: the name key, the end of a body or a
-  parameter list, and the tests that say whether a fn may be reduced.
-
-`nb_lastdef.mind` also holds the name index of the emitted fns (the call check and the call
-patch) and the cursor search of the kept list. The string walk of `nb_lane_str.mind` reads the
-last-definition table. None of them scans all fns for each call.
+Their parts, with `nb_lex_scan.mind`, and the trim of the std text are in
+[PARTS_FRONT.md](PARTS_FRONT.md).

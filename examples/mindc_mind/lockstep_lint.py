@@ -46,9 +46,8 @@ USAGE:
                                            # the kind tags are read from nb_ast.mind in X's directory
   python3 lockstep_lint.py --all-walkers   # also list dispatch-walkers outside scope (dtype/etc)
 
-Every run also checks two rules, each with its planted controls: no String header
-read after a push from the same name, and a right row in the table of the shared walk
-(nb_walk.mind) for each node kind of nb_ast.mind (walk_table_rc of intrinsic_id_table_lint.py).
+Every run also checks two rules, each with its planted controls: no String header read after a push from the
+same name, and a right row in nb_walk.mind for each node kind (walk_table_rc of intrinsic_id_table_lint.py).
 Exit code 0 = every family in lockstep; 1 = at least one desync-risk gap flagged,
 a hit of one of those rules, or a failed planted control.
 Pure Python 3, stdlib only. No mindc build.

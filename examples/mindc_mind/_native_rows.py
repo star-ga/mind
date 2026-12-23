@@ -3,10 +3,11 @@
 # Licensed under the Apache License, Version 2.0.
 """Rows of programs with their exit status (testdata/<table>.tsv: name, exit, program), run on the native image.
 Holds exec_run too, the start that waits for a busy program file, with its three controls.
-A helper of self_host_native_shadow_scope_smoke."""
+A helper of self_host_native_shadow_scope_smoke; check_forms is a part of self_host_native_record_trace_smoke."""
 from __future__ import annotations
 
 import errno
+import hashlib
 import os
 import pathlib
 import struct
@@ -130,10 +131,10 @@ _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # the operand of a unary `-` or `!`;
 # the end of an `if` or `match` that starts a statement;
 # std fns that a program does not name, replaces, or finds in one slot of the table of names.
-VALUE_TABLES = {"native_names/ROWS": 426, "native_names/TYPES": 276, "native_match_head/ROWS": 22, "native_u64_f64/ROWS": 30,
-                "native_crossed/ROWS": 59, "native_div/ROWS": 400,
-                "native_loop_const/ROWS": 422, "native_unary/ROWS": 58, "native_form_end/ROWS": 61,
-                "native_std_trim/ROWS": 10}
+VALUE_TABLES = {"native_names/ROWS": 260, "native_names/WIDTHS": 166, "native_names/TYPES": 276,
+                "native_match_head/ROWS": 22, "native_u64_f64/ROWS": 30, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204,
+                "native_loop_const/ROWS": 168, "native_loop_const/MODULES": 124, "native_loop_const/PAIRS": 130,
+                "native_unary/ROWS": 58, "native_form_end/ROWS": 61, "native_std_trim/ROWS": 10}
 
 
 def rows_of(table: str) -> list[list[str]]:
@@ -220,3 +221,68 @@ def code_bytes(elf: pathlib.Path) -> bytes:
     notes = [struct.unpack_from("<Q", o, phoff + 56 * i + 8)[0] for i in range(phnum)
              if struct.unpack_from("<I", o, phoff + 56 * i)[0] == 4]
     return o[:min(notes)]
+
+
+# ===== The form of a loop (run by self_host_native_record_trace_smoke) =====
+# The exit of a program does not show the FORM of a lowering: a loop over the name of a constant gives the same value with and
+# without the made name of its counter. So the programs of FORM_TABLES are built with their trace note, and the hash in the note is
+# compared with the hash of `mindc --emit-mic3`. The programs that are equal stand by name in SAME_TRACE.txt. That list only grows:
+# a name of it that is not equal is red, and an equal program that is not in it is red too until it is added.
+FORM_TABLES = tuple(t for t in VALUE_TABLES if t.startswith("native_loop_const/"))
+_SAME_TRACE = _DATA / "native_loop_const" / "SAME_TRACE.txt"
+
+
+def _note_holds(elf: bytes, digest: bytes) -> bool:
+    """True when the trace note (type 1) of the image holds `digest`."""
+    if elf[:4] != b"\x7fELF":
+        return False
+    table, count = struct.unpack_from("<Q", elf, 32)[0], struct.unpack_from("<H", elf, 56)[0]
+    for i in range(count):
+        kind, _flags, at = struct.unpack_from("<IIQ", elf, table + 56 * i)
+        if kind == 4:  # PT_NOTE
+            name, size, note = struct.unpack_from("<III", elf, at)
+            start = at + 12 + (name + 3 & ~3)
+            return note == 1 and digest in elf[start:start + size]
+    return False
+
+
+def _list_problems(floor: list[str], known: set[str], equal: set[str]) -> list[str]:
+    """The list `floor` against the programs that are equal now."""
+    out = [f"{n}: twice in the list" for n in sorted({n for n in floor if floor.count(n) > 1})]
+    out += [f"{n}: in the list, but no program has this name" for n in sorted(set(floor) - known)]
+    out += [f"{n}: the hash in the trace note is not the hash of the reference any more" for n in sorted((set(floor) & known) - equal)]
+    return out + [f"{n}: equal to the reference now, add it to {_SAME_TRACE.name}" for n in sorted(equal - set(floor))]
+
+
+def check_forms(image_of, trace_of) -> None:
+    """Each program of FORM_TABLES: the hash in its trace note against the reference; the equal ones are the list. `image_of`
+    gives the native image of a source, `trace_of` the bytes of `mindc --emit-mic3` (AssertionError when it has none)."""
+    lines = [row for table in FORM_TABLES for row in rows_of(table)]
+    programs = {name: src.replace("\\n", "\n").encode() + b"\n" for name, _exit, src in lines}
+    floor = [ln for ln in _SAME_TRACE.read_text(encoding="utf-8").splitlines() if ln and ln[0] != "#"]
+    images, wanted = {}, {}
+    for name, source in programs.items():
+        images[name] = image_of(source)
+        try:
+            wanted[name] = hashlib.sha256(trace_of(source)).digest()
+        except AssertionError:  # the reference has no trace for a program that needs a module beside it
+            continue
+    equal = {name for name, digest in wanted.items() if _note_holds(images[name], digest)}
+    # Controls: the hash of another program is not in a note, and a list with a fault is red.
+    first = min(equal, default=None)
+    if first is None:
+        raise AssertionError("forms: no program is equal to the reference")
+    if _note_holds(images[first], hashlib.sha256(trace_of(programs[first] + b"fn other_program() -> i64 { return 1; }\n")).digest()):
+        raise AssertionError("forms: the control took the hash of another program")
+    for fault in (sorted(equal - {first}), [*sorted(equal), "no.such.row"], [*sorted(equal), first]):
+        if len(_list_problems(fault, set(programs), equal)) != 1:
+            raise AssertionError("forms: a planted fault of the list was not found")
+    if len(_list_problems(sorted(equal), set(programs), equal - {first})) != 1:
+        raise AssertionError("forms: a planted lost row was not found")
+    problems = _list_problems(floor, set(programs), equal)
+    for p in problems:
+        print(f"  FAIL form {p}")
+    if problems:
+        raise AssertionError(f"forms: {len(problems)} rows are not as in {_SAME_TRACE.name}")
+    print(f"  PASS forms: {len(equal)} of {len(programs)} programs have the trace hash of the reference, as in the list "
+          f"({len(programs) - len(wanted)} have no reference)")

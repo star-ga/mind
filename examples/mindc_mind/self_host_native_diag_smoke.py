@@ -64,6 +64,7 @@ import tempfile
 _HERE = pathlib.Path(__file__).resolve().parent
 _REPO = _HERE.parents[1]
 sys.path.insert(0, str(_HERE))
+from _native_rows import rows_of  # noqa: E402
 from _selfhost_sources import HOOK_MAGIC, SELF_MAGIC, capture_bundle, core_limit_argv, lane_key_table, start_child  # noqa: E402
 MINDC = pathlib.Path(os.environ.get("MINDC_BIN", str(_REPO / "target" / "release" / "mindc")))
 STAGE1 = _HERE / "testdata" / "selfhost_loop" / "stage1.elf"
@@ -120,19 +121,8 @@ TAIL = " No artifact written.\n"
 PROG = "fn helper(a: i64) -> i64 {\n    return a + 1;\n}\nfn main() -> i64 {\n    return helper(1);\n}\n"
 STD = "fn std_one(a: i64) -> i64 {\n    return a;\n}\n"
 UTF = "fn main() -> i64 {\n    print(\"\u00e9\"); return 0;\n}\n"
-# The three renamed refusals and the reserved name, fed directly: (source, key, text after the key; the sites are by hand).
-RENAMED = [
-    ("raw_newline", "fn main() -> i64 {\n    print(\"ab\ncd\");\n    return 0;\n}\n", "lane.string.raw_newline",
-     " in fn `main` at line 2, column 11 of the composed user image."),
-    ("escape", "fn helper() -> i64 { return 1; }\nfn main() -> i64 {\n    print(\"a\\qb\");\n    return 0;\n}\n",
-     "lane.string.escape", " in fn `main` at line 3, column 11 of the composed user image."),
-    ("escape_toplevel", "const T: i64 = \"a\\x41\";\nfn main() -> i64 { return T; }\n", "lane.string.escape",
-     " at line 1, column 16 of the composed user image."),
-    ("reserved_name", "fn helper() -> i64 { return 1; }\nfn main() -> i64 {\n    let None: i64 = 4;\n    return 1;\n}\n",
-     "lane.source.reserved_name", " in fn `main` at line 3, column 9 of the composed user image."),
-    ("untaken_value", "fn f(c: bool) -> i64 { if c { 1 } else { 2 } - 3 }\nfn main() -> i64 { return f(true); }\n", "lane.type.mismatch",
-     " in fn `f` at line 1, column 24 of the composed user image. Write `(if c { 1 } else { 2 }) - 3` to use its value."),
-]
+# Refusals that are fed directly: (name, source, key, text after the key), from testdata/native_diag/RENAMED.tsv.
+RENAMED = [(name, src.replace("\\n", "\n"), key, where) for name, key, where, src in rows_of("native_diag/RENAMED")]
 
 
 def window_program(n: int, size: int) -> str:

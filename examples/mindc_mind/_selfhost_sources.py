@@ -36,22 +36,19 @@ DRIVER = "examples/mindc_mind/selfhost_driver.mind"
 # captured CPU build, the Rust oracle input). main.mind imports the parts, so a
 # Mind.toml build of the checkout links them; a composed unit holds them inline.
 COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for name in (
-    "nb_emit_core.mind", "nb_part_dispatch.mind", "nb_x86_vex.mind", "nb_x86_ymm_bank.mind", "nb_cpu_features.mind", "nb_measure.mind", "nb_shm.mind", "nbx_cuda_rows2.mind", "nbx_libc_rows.mind",
-    "nb_exit.mind", "tc_std_surface_table.mind", "nb_x86_ymm_bank_checks.mind", "nb_x86_ymm_bank_walk.mind", "nb_x86_ymm_epi.mind", "nb_ast.mind", "nb_group_sum_enc.mind", "nb_group_bankw.mind",
-    "nb_group_tail32.mind", "nb_group_fuse.mind", "nb_group_fuse32.mind", "nb_group_i32w.mind", "nb_group_terms.mind", "nb_group_epi.mind", "nb_group_sum_bank.mind", "nb_group_sum_acc.mind",
-    "nb_opt_level.mind", "nb_opt_licm_facts.mind", "nb_prim_desc.mind", "nb_narrow_rebind.mind", "nb_opt_licm_scan.mind", "nb_opt_licm_check.mind", "nb_opt_licm.mind", "nb_intern_names.mind",
-    "nb_intern_names2.mind", "nb_synth_sha.mind", "nb_synth_sha2.mind", "nb_float_lit.mind", "nb_float_lit2.mind", "nb_extern_abi.mind", "nbt_extern_scan.mind", "nbt_extern_keys.mind",
-    "nb_lastdef.mind", "nb_alloc_select.mind", "nb_alloc_ret0_rows.mind", "nb_alloc_ret0.mind", "nb_strtab_index.mind", "nb_lower_loop.mind", "nb_lex_scan.mind", "nb_stack_budget.mind",
-    "nbx_bind.mind", "nb_print.mind", "nb_arr_fold.mind", "nb_branch_memo.mind", "nb_exit_carry.mind", "nb_value_if_memo.mind", "nbt_jump_table.mind", "nbt_fvc_names.mind", "nb_attr_mark.mind",
-    "nb_lane_keys.mind", "nb_lane_report.mind", "nb_lane_scan.mind", "nb_lane_str.mind", "nb_lane_str2.mind", "nb_lane_rules.mind", "nb_group_guard.mind", "nb_group_walk.mind", "tc_types.mind",
-    "nb_strlit.mind", "nb_strlit_gate.mind", "nb_strlit_cover.mind", "nb_strlit_pre.mind", "nb_image_scan.mind", "nb_lex_kinds.mind", "nb_lex_words.mind", "nb_lex_str.mind", "nb_lex_main.mind",
-    "nb_parse_node.mind", "nb_parse_result.mind", "nb_parse_words.mind", "nb_parse_skip.mind", "nb_parse_type_end.mind", "nb_type_alias.mind", "nb_narrow_code.mind", "nb_parse_ops.mind",
-    "nb_walk.mind", "nb_walk_ask.mind", "nb_walk_writes.mind", "nb_parse_for_step.mind", "nb_parse_for_names.mind", "nb_parse_enum.mind", "nb_parse_payload.mind", "nb_parse_pattern.mind",
-    "nb_parse_const.mind", "nb_parse_primary.mind", "nb_parse_expr.mind", "nb_parse_stmt.mind", "nb_parse_let.mind", "nb_parse_loop.mind", "nb_parse_block.mind", "nb_parse_match.mind",
-    "nb_enum_ctor.mind", "nb_f64_bits.mind", "nb_parse_bimap.mind", "nb_parse_policy_body.mind", "nb_parse_policy.mind", "nb_parse_item.mind", "nb_parse_attr.mind", "nb_parse_top.mind",
-    "nb_names.mind", "nb_type_tag.mind", "nb_value_type.mind", "nb_div.mind", "nbt_extern_decl.mind", "nb_entry_stub.mind", "nb_paren.mind", "nb_table.mind", "nb_struct_reg.mind",
-    "nb_name_tables.mind", "nb_route.mind", "nb_struct_order.mind", "nb_twin_binds.mind", "nb_region_tables.mind", "nb_seen_tags.mind", "nb_code_window.mind",
-    "nb_width_env.mind", "nb_value_width.mind", "nb_value_sign.mind", "nb_value_elem.mind", "nb_twin_refuse.mind", "nb_const_names.mind", "nb_parse_form.mind", "nb_std_trim_scan.mind", "nb_std_trim.mind"))
+    "nb_emit_core.mind", "nb_part_dispatch.mind", "nb_x86_vex.mind", "nb_x86_ymm_bank.mind", "nb_cpu_features.mind", "nb_measure.mind", "nb_shm.mind", "nbx_cuda_rows2.mind", "nbx_libc_rows.mind", "nb_exit.mind", "tc_std_surface_table.mind",
+    "nb_x86_ymm_bank_checks.mind", "nb_x86_ymm_bank_walk.mind", "nb_x86_ymm_epi.mind", "nb_ast.mind", "nb_group_sum_enc.mind", "nb_group_bankw.mind", "nb_group_tail32.mind", "nb_group_fuse.mind", "nb_group_fuse32.mind", "nb_group_i32w.mind",
+    "nb_group_terms.mind", "nb_group_epi.mind", "nb_group_sum_bank.mind", "nb_group_sum_acc.mind", "nb_opt_level.mind", "nb_opt_licm_facts.mind", "nb_prim_desc.mind", "nb_narrow_rebind.mind", "nb_opt_licm_scan.mind", "nb_opt_licm_check.mind",
+    "nb_opt_licm.mind", "nb_intern_names.mind", "nb_intern_names2.mind", "nb_synth_sha.mind", "nb_synth_sha2.mind", "nb_float_lit.mind", "nb_float_lit2.mind", "nb_extern_abi.mind", "nbt_extern_scan.mind", "nbt_extern_keys.mind", "nb_lastdef.mind",
+    "nb_alloc_select.mind", "nb_alloc_ret0_rows.mind", "nb_alloc_ret0.mind", "nb_strtab_index.mind", "nb_lower_loop.mind", "nb_lex_scan.mind", "nb_stack_budget.mind", "nbx_bind.mind", "nb_print.mind", "nb_arr_fold.mind", "nb_branch_memo.mind",
+    "nb_exit_carry.mind", "nb_value_if_memo.mind", "nbt_jump_table.mind", "nbt_fvc_names.mind", "nb_attr_mark.mind", "nb_lane_keys.mind", "nb_lane_report.mind", "nb_lane_scan.mind", "nb_lane_str.mind", "nb_lane_str2.mind", "nb_lane_rules.mind",
+    "nb_group_guard.mind", "nb_group_walk.mind", "tc_types.mind", "nb_strlit.mind", "nb_strlit_gate.mind", "nb_strlit_cover.mind", "nb_strlit_pre.mind", "nb_image_scan.mind", "nb_lex_kinds.mind", "nb_lex_words.mind", "nb_lex_str.mind", "nb_lex_main.mind",
+    "nb_parse_node.mind", "nb_parse_result.mind", "nb_parse_words.mind", "nb_parse_skip.mind", "nb_parse_type_end.mind", "nb_type_alias.mind", "nb_narrow_code.mind", "nb_parse_ops.mind", "nb_walk.mind", "nb_walk_ask.mind", "nb_walk_writes.mind",
+    "nb_parse_for_step.mind", "nb_parse_for_names.mind", "nb_parse_enum.mind", "nb_parse_payload.mind", "nb_parse_pattern.mind", "nb_parse_const.mind", "nb_parse_primary.mind", "nb_parse_expr.mind", "nb_parse_stmt.mind", "nb_parse_let.mind",
+    "nb_parse_loop.mind", "nb_parse_block.mind", "nb_parse_match.mind", "nb_enum_ctor.mind", "nb_f64_bits.mind", "nb_parse_bimap.mind", "nb_parse_policy_body.mind", "nb_parse_policy.mind", "nb_parse_item.mind", "nb_parse_attr.mind", "nb_parse_top.mind",
+    "nb_names.mind", "nb_type_tag.mind", "nb_value_type.mind", "nb_div.mind", "nbt_extern_decl.mind", "nb_entry_stub.mind", "nb_paren.mind", "nb_table.mind", "nb_struct_reg.mind", "nb_name_tables.mind", "nb_route.mind", "nb_struct_order.mind",
+    "nb_twin_binds.mind", "nb_region_tables.mind", "nb_seen_tags.mind", "nb_code_window.mind", "nb_width_env.mind", "nb_value_width.mind", "nb_value_sign.mind", "nb_value_elem.mind", "nb_twin_refuse.mind", "nb_const_names.mind", "nb_parse_form.mind",
+    "nb_std_trim_scan.mind", "nb_std_trim.mind"))
 FROZEN_SEED = "examples/mindc_mind/testdata/selfhost_loop/stage1.elf"
 LAYOUT_MAGIC = int.from_bytes(b"MINDLAY\x01", "little")
 # Input magics of the stage driver (nb_lane_keys.mind): the 8 bytes before the v1 or v2 header. The host

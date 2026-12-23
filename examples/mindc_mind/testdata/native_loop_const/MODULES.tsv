@@ -1,0 +1,127 @@
+# A name that is a constant or an enum variant and also a local, native back end: the constant in a module in front of the program or
+# behind it (`mod.`), the local in another place than a loop (`place.`), a variant (`var.`), the value of a constant computed among the
+# names of its module (`scope.`) and its type (`type.`). The columns are those of ROWS.tsv. Read by self_host_native_shadow_scope_smoke.py.
+mod.module.plain.after	7	import lib_a;\nfn main() -> i64 { for K in 0..3 {} return K; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.module.plain.before	7	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\nimport lib_a;\nfn main() -> i64 { for K in 0..3 {} return K; }
+mod.module.end.after	77	import lib_a;\nfn main() -> i64 { let mut s: i64 = 0; for K in 0..K { s = s + 1; } return K * 10 + s; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.module.end.before	77	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\nimport lib_a;\nfn main() -> i64 { let mut s: i64 = 0; for K in 0..K { s = s + 1; } return K * 10 + s; }
+mod.module.body.after	17	import lib_a;\nfn main() -> i64 { let mut s: i64 = 0; for K in 0..5 { s = s + K; } return s + K; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.module.body.before	17	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\nimport lib_a;\nfn main() -> i64 { let mut s: i64 = 0; for K in 0..5 { s = s + K; } return s + K; }
+mod.module.module.fn.after	7	import lib_a;\nfn main() -> i64 { for K in 0..3 {} return mf(); }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.module.module.fn.before	7	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\nimport lib_a;\nfn main() -> i64 { for K in 0..3 {} return mf(); }
+mod.module.if.not.after	7	import lib_a;\nfn main() -> i64 { if false { for K in 0..3 {} } return K; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.module.if.not.before	7	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\nimport lib_a;\nfn main() -> i64 { if false { for K in 0..3 {} } return K; }
+mod.module.twin.after	7	import lib_a;\nfn main() -> i64 { for i in 0..3 {} return K; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.module.twin.before	7	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\nimport lib_a;\nfn main() -> i64 { for i in 0..3 {} return K; }
+mod.module.loop.in.module.after	73	import lib_a;\nfn main() -> i64 { return mg(); }\nconst K: i64 = 7;\npub fn mg() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + 1; } return K * 10 + s; }
+mod.module.loop.in.module.before	73	const K: i64 = 7;\npub fn mg() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + 1; } return K * 10 + s; }\nimport lib_a;\nfn main() -> i64 { return mg(); }
+mod.module.both.loops.after	80	import lib_a;\nfn main() -> i64 { for K in 0..5 {} return mg() + K; }\nconst K: i64 = 7;\npub fn mg() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + 1; } return K * 10 + s; }
+mod.module.both.loops.before	80	const K: i64 = 7;\npub fn mg() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + 1; } return K * 10 + s; }\nimport lib_a;\nfn main() -> i64 { for K in 0..5 {} return mg() + K; }
+mod.use.plain.after	7	use lib_a;\nfn main() -> i64 { for K in 0..3 {} return K; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.use.plain.before	7	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\nuse lib_a;\nfn main() -> i64 { for K in 0..3 {} return K; }
+mod.use.end.after	77	use lib_a;\nfn main() -> i64 { let mut s: i64 = 0; for K in 0..K { s = s + 1; } return K * 10 + s; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.use.end.before	77	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\nuse lib_a;\nfn main() -> i64 { let mut s: i64 = 0; for K in 0..K { s = s + 1; } return K * 10 + s; }
+mod.use.body.after	17	use lib_a;\nfn main() -> i64 { let mut s: i64 = 0; for K in 0..5 { s = s + K; } return s + K; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.use.body.before	17	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\nuse lib_a;\nfn main() -> i64 { let mut s: i64 = 0; for K in 0..5 { s = s + K; } return s + K; }
+mod.use.module.fn.after	7	use lib_a;\nfn main() -> i64 { for K in 0..3 {} return mf(); }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.use.module.fn.before	7	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\nuse lib_a;\nfn main() -> i64 { for K in 0..3 {} return mf(); }
+mod.use.if.not.after	7	use lib_a;\nfn main() -> i64 { if false { for K in 0..3 {} } return K; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.use.if.not.before	7	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\nuse lib_a;\nfn main() -> i64 { if false { for K in 0..3 {} } return K; }
+mod.use.twin.after	7	use lib_a;\nfn main() -> i64 { for i in 0..3 {} return K; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.use.twin.before	7	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\nuse lib_a;\nfn main() -> i64 { for i in 0..3 {} return K; }
+mod.use.loop.in.module.after	73	use lib_a;\nfn main() -> i64 { return mg(); }\nconst K: i64 = 7;\npub fn mg() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + 1; } return K * 10 + s; }
+mod.use.loop.in.module.before	73	const K: i64 = 7;\npub fn mg() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + 1; } return K * 10 + s; }\nuse lib_a;\nfn main() -> i64 { return mg(); }
+mod.use.both.loops.after	80	use lib_a;\nfn main() -> i64 { for K in 0..5 {} return mg() + K; }\nconst K: i64 = 7;\npub fn mg() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + 1; } return K * 10 + s; }
+mod.use.both.loops.before	80	const K: i64 = 7;\npub fn mg() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + 1; } return K * 10 + s; }\nuse lib_a;\nfn main() -> i64 { for K in 0..5 {} return mg() + K; }
+mod.named.plain.after	7	use lib_a.K;\nfn main() -> i64 { for K in 0..3 {} return K; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.named.plain.before	7	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\nuse lib_a.K;\nfn main() -> i64 { for K in 0..3 {} return K; }
+mod.named.end.after	77	use lib_a.K;\nfn main() -> i64 { let mut s: i64 = 0; for K in 0..K { s = s + 1; } return K * 10 + s; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.named.end.before	77	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\nuse lib_a.K;\nfn main() -> i64 { let mut s: i64 = 0; for K in 0..K { s = s + 1; } return K * 10 + s; }
+mod.named.body.after	17	use lib_a.K;\nfn main() -> i64 { let mut s: i64 = 0; for K in 0..5 { s = s + K; } return s + K; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.named.body.before	17	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\nuse lib_a.K;\nfn main() -> i64 { let mut s: i64 = 0; for K in 0..5 { s = s + K; } return s + K; }
+mod.named.module.fn.after	7	use lib_a.K;\nfn main() -> i64 { for K in 0..3 {} return mf(); }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.named.module.fn.before	7	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\nuse lib_a.K;\nfn main() -> i64 { for K in 0..3 {} return mf(); }
+mod.named.if.not.after	7	use lib_a.K;\nfn main() -> i64 { if false { for K in 0..3 {} } return K; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.named.if.not.before	7	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\nuse lib_a.K;\nfn main() -> i64 { if false { for K in 0..3 {} } return K; }
+mod.named.twin.after	7	use lib_a.K;\nfn main() -> i64 { for i in 0..3 {} return K; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.named.twin.before	7	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\nuse lib_a.K;\nfn main() -> i64 { for i in 0..3 {} return K; }
+mod.named.loop.in.module.after	73	use lib_a.K;\nfn main() -> i64 { return mg(); }\nconst K: i64 = 7;\npub fn mg() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + 1; } return K * 10 + s; }
+mod.named.loop.in.module.before	73	const K: i64 = 7;\npub fn mg() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + 1; } return K * 10 + s; }\nuse lib_a.K;\nfn main() -> i64 { return mg(); }
+mod.named.both.loops.after	80	use lib_a.K;\nfn main() -> i64 { for K in 0..5 {} return mg() + K; }\nconst K: i64 = 7;\npub fn mg() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + 1; } return K * 10 + s; }
+mod.named.both.loops.before	80	const K: i64 = 7;\npub fn mg() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + 1; } return K * 10 + s; }\nuse lib_a.K;\nfn main() -> i64 { for K in 0..5 {} return mg() + K; }
+mod.none.plain.after	7	// no import\nfn main() -> i64 { for K in 0..3 {} return K; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.none.plain.before	7	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\n// no import\nfn main() -> i64 { for K in 0..3 {} return K; }
+mod.none.end.after	77	// no import\nfn main() -> i64 { let mut s: i64 = 0; for K in 0..K { s = s + 1; } return K * 10 + s; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.none.end.before	77	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\n// no import\nfn main() -> i64 { let mut s: i64 = 0; for K in 0..K { s = s + 1; } return K * 10 + s; }
+mod.none.body.after	17	// no import\nfn main() -> i64 { let mut s: i64 = 0; for K in 0..5 { s = s + K; } return s + K; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.none.body.before	17	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\n// no import\nfn main() -> i64 { let mut s: i64 = 0; for K in 0..5 { s = s + K; } return s + K; }
+mod.none.module.fn.after	7	// no import\nfn main() -> i64 { for K in 0..3 {} return mf(); }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.none.module.fn.before	7	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\n// no import\nfn main() -> i64 { for K in 0..3 {} return mf(); }
+mod.none.if.not.after	7	// no import\nfn main() -> i64 { if false { for K in 0..3 {} } return K; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.none.if.not.before	7	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\n// no import\nfn main() -> i64 { if false { for K in 0..3 {} } return K; }
+mod.none.twin.after	7	// no import\nfn main() -> i64 { for i in 0..3 {} return K; }\nconst K: i64 = 7;\npub fn mf() -> i64 { return K; }
+mod.none.twin.before	7	const K: i64 = 7;\npub fn mf() -> i64 { return K; }\n// no import\nfn main() -> i64 { for i in 0..3 {} return K; }
+mod.none.loop.in.module.after	73	// no import\nfn main() -> i64 { return mg(); }\nconst K: i64 = 7;\npub fn mg() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + 1; } return K * 10 + s; }
+mod.none.loop.in.module.before	73	const K: i64 = 7;\npub fn mg() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + 1; } return K * 10 + s; }\n// no import\nfn main() -> i64 { return mg(); }
+mod.none.both.loops.after	80	// no import\nfn main() -> i64 { for K in 0..5 {} return mg() + K; }\nconst K: i64 = 7;\npub fn mg() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + 1; } return K * 10 + s; }
+mod.none.both.loops.before	80	const K: i64 = 7;\npub fn mg() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + 1; } return K * 10 + s; }\n// no import\nfn main() -> i64 { for K in 0..5 {} return mg() + K; }
+place.let.other.fn.before	15	const K: i64 = 7; fn g() -> i64 { let K: i64 = 8; return K; } fn main() -> i64 { return K + g(); }
+place.let.other.fn.after	15	const K: i64 = 7; fn main() -> i64 { return K + g(); } fn g() -> i64 { let K: i64 = 8; return K; }
+place.param.other.fn.before	15	const K: i64 = 7; fn g(K: i64) -> i64 { return K; } fn main() -> i64 { return K + g(8); }
+place.param.other.fn.after	15	const K: i64 = 7; fn main() -> i64 { return K + g(8); } fn g(K: i64) -> i64 { return K; }
+place.param.next.fn	87	const K: i64 = 7; fn g(K: i64) -> i64 { return K * 10; } fn h() -> i64 { return K; } fn main() -> i64 { return g(8) + h(); }
+place.param.array.type	8	const K: i64 = 7; fn g(K: i64, a: [i64; 3]) -> i64 { return K; } fn main() -> i64 { let a: [i64; 3] = [1, 2, 3]; return g(8, a); }
+place.param.after.array	8	const K: i64 = 7; fn g(a: [i64; 3], K: i64) -> i64 { return K; } fn main() -> i64 { let a: [i64; 3] = [1, 2, 3]; return g(a, 8); }
+place.param.loop.next	15	const K: i64 = 7; fn g(K: i64) -> i64 { return K; } fn h() -> i64 { for K in 0..3 {} return K; } fn main() -> i64 { return g(8) + h(); }
+place.loop.fn.before	10	const K: i64 = 7; fn g() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + K; } return s; } fn main() -> i64 { return K + g(); }
+place.loop.fn.after	10	const K: i64 = 7; fn main() -> i64 { return K + g(); } fn g() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + K; } return s; }
+place.two.loops	10	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + K; } for K in 0..1 { s = s + K; } return K + s; }
+place.let.after.read	16	const K: i64 = 7; fn main() -> i64 { let a: i64 = K; let K: i64 = 9; return a + K; }
+place.let.after.read.while	14	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; let mut j: i64 = 0; while j < 2 { s = s + K; let K: i64 = 1; j = j + K; } return s; }
+place.let.block	16	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; if true { let K: i64 = 9; s = K; } return s + K; }
+place.let.block.outer	12	const K: i64 = 7; fn main() -> i64 { let K: i64 = 9; let mut s: i64 = 0; if true { let K: i64 = 3; s = K; } return s + K; }
+place.let.else	16	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; if s > 0 { let K: i64 = 1; s = K; } else { s = K; } return s + 9; }
+place.let.mut	11	const K: i64 = 7; fn main() -> i64 { let mut K: i64 = 9; K = K + 2; return K; }
+place.match.bind	5	const K: i64 = 7; enum E { A(i64), B } fn main() -> i64 { let e: E = E::A(5); return match e { E::A(K) => K, E::B => 0 }; }
+place.match.after	12	const K: i64 = 7; enum E { A(i64), B } fn main() -> i64 { let e: E = E::A(5); let v: i64 = match e { E::A(K) => K, E::B => 0 }; return v + K; }
+place.end.block.read	10	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..if s == 0 { 3 } else { 4 } { s = s + K; } return s + K; }
+place.if.after.loop	14	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 {} if s == 0 { s = K; } return s + K; }
+place.assign.body	10	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { K = 5; s = s + 1; } return K + s; }
+place.struct.lit	9	const K: i64 = 7; struct P { a: i64 } fn main() -> i64 { let K: i64 = 9; let p: P = P { a: K }; return p.a; }
+place.many	0	const K: i64 = 7; fn f0() -> i64 { let K: i64 = 0; return K; } fn f1() -> i64 { let K: i64 = 1; return K; } fn f2() -> i64 { let K: i64 = 2; return K; } fn f3() -> i64 { let K: i64 = 3; return K; } fn f4() -> i64 { let K: i64 = 4; return K; } fn f5() -> i64 { let K: i64 = 5; return K; } fn f6() -> i64 { let K: i64 = 6; return K; } fn f7() -> i64 { let K: i64 = 7; return K; } fn f8() -> i64 { let K: i64 = 8; return K; } fn f9() -> i64 { let K: i64 = 9; return K; } fn f10() -> i64 { let K: i64 = 10; return K; } fn f11() -> i64 { let K: i64 = 11; return K; } fn f12() -> i64 { let K: i64 = 12; return K; } fn f13() -> i64 { let K: i64 = 13; return K; } fn f14() -> i64 { let K: i64 = 14; return K; } fn f15() -> i64 { let K: i64 = 15; return K; } fn f16() -> i64 { let K: i64 = 16; return K; } fn f17() -> i64 { let K: i64 = 17; return K; } fn f18() -> i64 { let K: i64 = 18; return K; } fn f19() -> i64 { let K: i64 = 19; return K; } fn f20() -> i64 { let K: i64 = 20; return K; } fn f21() -> i64 { let K: i64 = 21; return K; } fn f22() -> i64 { let K: i64 = 22; return K; } fn f23() -> i64 { let K: i64 = 23; return K; } fn f24() -> i64 { let K: i64 = 24; return K; } fn f25() -> i64 { let K: i64 = 25; return K; } fn f26() -> i64 { let K: i64 = 26; return K; } fn f27() -> i64 { let K: i64 = 27; return K; } fn f28() -> i64 { let K: i64 = 28; return K; } fn f29() -> i64 { let K: i64 = 29; return K; } fn main() -> i64 { return f3() + f4() - K; }
+var.body	3	enum E { X, A, B } fn main() -> i64 { let mut s: i64 = 0; for A in 0..3 { s = s + A; } return s; }
+var.after.path	1	enum E { X, A, B } fn main() -> i64 { for A in 0..3 {} return E::A; }
+var.after.path.sum	13	enum E { X, A, B } fn main() -> i64 { let mut s: i64 = 0; for A in 0..4 { s = s + 3; } return s + E::A; }
+var.after.bare	REFUSED	enum E { X, A, B } fn main() -> i64 { for A in 0..3 {} return A; }
+var.after.bare.first	REFUSED	enum E { X, A, B } fn main() -> i64 { for X in 0..3 {} return X; }
+var.after.bare.last	REFUSED	enum E { X, A, B } fn main() -> i64 { for B in 0..7 {} return B; }
+var.if.not.bare	REFUSED	enum E { X, A, B } fn main() -> i64 { if false { for A in 0..3 {} } return A; }
+var.after.match	5	enum E { X, A, B } fn main() -> i64 { let e: i64 = E::A; for A in 0..3 {} return match e { E::A => 5, _ => 6 }; }
+var.payload.after	9	enum O { N, V(i64) } fn main() -> i64 { let o: O = O::V(9); for V in 0..3 {} return match o { O::V(x) => x, O::N => 0 }; }
+var.payload.bare	REFUSED	enum O { N, V(i64) } fn main() -> i64 { for V in 0..3 {} return V; }
+var.payload.none.bare	REFUSED	enum O { N, V(i64) } fn main() -> i64 { for N in 0..3 {} return N; }
+var.below.body	3	fn main() -> i64 { let mut s: i64 = 0; for A in 0..3 { s = s + A; } return s; } enum E { X, A, B }
+var.below.bare	REFUSED	fn main() -> i64 { for A in 0..3 {} return A; } enum E { X, A, B }
+var.nested	6	enum E { X, A, B } fn main() -> i64 { let mut s: i64 = 0; for A in 0..2 { for A in 0..3 { s = s + 1; } } return s; }
+var.and.const	8	enum E { X, A, B } const K: i64 = 7; fn main() -> i64 { for A in 0..3 {} for K in 0..2 {} return K + E::A; }
+var.of.type.name	7	enum K { P, Q } const J: i64 = 7; fn main() -> i64 { for K in 0..3 {} return J; }
+var.empty	3	enum Z { } fn main() -> i64 { let mut s: i64 = 0; for A in 0..3 { s = s + A; } return s; }
+var.value.given	REFUSED	enum E { X = 0, A = 1 } fn main() -> i64 { for A in 0..3 {} return A; }
+scope.param	REFUSED	const N: i64 = 3; const M: i64 = N * N; fn w(N: i64) -> i64 { return M; } fn main() -> i64 { return w(5); }
+scope.no.param	REFUSED	const N: i64 = 3; const M: i64 = N * N; fn w() -> i64 { return M; } fn main() -> i64 { return w(); }
+scope.let	REFUSED	const N: i64 = 3; const M: i64 = N * N; fn main() -> i64 { let N: i64 = 5; return M; }
+scope.loop	REFUSED	const N: i64 = 3; const M: i64 = N * N; fn main() -> i64 { let mut r: i64 = 0; for N in 5..6 { r = M; } return r; }
+scope.loop.after	REFUSED	const N: i64 = 3; const M: i64 = N * N; fn main() -> i64 { for N in 5..6 {} return M; }
+scope.name	REFUSED	const N: i64 = 3; const M: i64 = N; fn w(N: i64) -> i64 { return M; } fn main() -> i64 { return w(5); }
+scope.name.let	REFUSED	const N: i64 = 3; const M: i64 = N; fn main() -> i64 { let N: i64 = 5; return M; }
+scope.plain	3	const N: i64 = 3; const M: i64 = 4; fn w(M: i64) -> i64 { return N; } fn main() -> i64 { return w(5); }
+scope.match	REFUSED	const N: i64 = 3; const M: i64 = N * N; enum O { N, V(i64) } fn main() -> i64 { let o: O = O::V(5); return match o { O::V(N) => M, O::N => 0 }; }
+type.let	58	const K: u8 = 200; fn f() -> i64 { return ((K + K) / 3) as i64; } fn main() -> i64 { let K: i64 = 1000; return K / 100 + f(); }
+type.loop.before	48	const K: u8 = 200; fn f() -> i64 { return ((K + K) / 3) as i64; } fn main() -> i64 { for K in 0..3 {} return f(); }
+type.loop.after	48	fn main() -> i64 { for K in 0..3 {} return f(); } const K: u8 = 200; fn f() -> i64 { return ((K + K) / 3) as i64; }
+type.loop.same.fn	48	const K: u8 = 200; fn main() -> i64 { for K in 0..3 {} return ((K + K) / 3) as i64; }
+type.param	49	const K: u8 = 200; fn f() -> i64 { return ((K + K) / 3) as i64; } fn g(K: i64) -> i64 { return K; } fn main() -> i64 { return g(1) + f(); }
+type.i8	242	const K: i8 = 100; fn main() -> i64 { for K in 0..3 {} return ((K + K) / 4) as i64; }
+type.i32	1	const K: i32 = 2000000000; fn main() -> i64 { for K in 0..3 {} if K + K < 0 { return 1; } return 2; }
+type.u64	1	const K: u64 = 3; fn main() -> i64 { for K in 0..3 {} if K - 5 > 5 { return 1; } return 2; }
+type.i64	133	const K: i64 = 200; fn main() -> i64 { for K in 0..3 {} return (K + K) / 3; }

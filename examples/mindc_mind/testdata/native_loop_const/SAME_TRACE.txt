@@ -1,4 +1,4 @@
-# The programs of ROWS.tsv whose native image has the trace hash that `mindc --emit-mic3` gives, one name on a line.
+# The programs of ROWS.tsv, MODULES.tsv and PAIRS.tsv whose native image has the trace hash that `mindc --emit-mic3` gives, one name on a line.
 # This list only grows. Read by self_host_native_record_trace_smoke.py.
 a.let.if
 a.let.while

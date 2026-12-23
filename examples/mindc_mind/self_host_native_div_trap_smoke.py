@@ -7,7 +7,7 @@ Language rule (docs/errors.md, "Integer division trap"):
   * every other `/` truncates toward zero and every other `%` takes the sign
     of the dividend, at every signed width. The division by -1 is the negation,
     which wraps: MIN / -1 is MIN and MIN % -1 is 0, and neither ends the process.
-    testdata/native_div/ROWS.tsv has these pairs (self_host_native_shadow_scope_smoke
+    testdata/native_div (ROWS.tsv, NARROW.tsv) has these pairs (self_host_native_shadow_scope_smoke
     runs them, native only: the MLIR build still ends on MIN / -1).
   * `<<` and `>>` (arithmetic for i64) use the count modulo 64 (`count & 63`),
     for every count including >= 64 and negative counts.

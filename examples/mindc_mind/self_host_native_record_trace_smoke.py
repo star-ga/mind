@@ -65,14 +65,6 @@ emitting, this gate will go red, and the fixtures get re-derived as `trace`
 positives — which is the point. A gap recorded as a checked artifact cannot be
 mistaken for a gap that was handled.
 
-THE FORM OF A LOOP
-------------------
-The exit of a program does not show the FORM of a lowering: a loop over the name of a constant gives the same
-value with and without the made name of its counter. So the programs of `native_loop_const/ROWS.tsv` are built
-with their trace note, and the hash in the note is compared with the hash of `mindc --emit-mic3`. The programs
-that are equal stand by name in `native_loop_const/SAME_TRACE.txt`. That list only grows: a name of it that is
-not equal is red, and an equal program that is not in it is red too until it is added.
-
 Re-deriving the manifest after an intentional change:
     python3 examples/mindc_mind/self_host_native_record_trace_smoke.py --bless
 and REVIEW the resulting diff — it rewrites the recorded evidence.
@@ -85,7 +77,6 @@ import hashlib
 import os
 import pathlib
 import stat
-import struct
 import subprocess
 import sys
 import tempfile
@@ -96,6 +87,7 @@ _DATA = _HERE / "testdata" / "native_record_trace"
 _MANIFEST = _DATA / "MANIFEST.txt"
 
 sys.path.insert(0, str(_HERE))
+from _native_rows import check_forms  # noqa: E402
 from _selfhost_so import resolve_so  # noqa: E402
 from _selfhost_sources import core_limit_argv  # noqa: E402
 
@@ -118,65 +110,6 @@ _MUTATION = ("scalar_owner", b"mid: 22", b"mid: 23", 30)
 
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
-
-
-_FORMS = _HERE / "testdata" / "native_loop_const"
-_SAME_TRACE = _FORMS / "SAME_TRACE.txt"
-
-
-def _note_holds(elf: bytes, digest: bytes) -> bool:
-    """True when the trace note (type 1) of the image holds `digest`."""
-    if elf[:4] != b"\x7fELF":
-        return False
-    table, count = struct.unpack_from("<Q", elf, 32)[0], struct.unpack_from("<H", elf, 56)[0]
-    for i in range(count):
-        kind, _flags, at = struct.unpack_from("<IIQ", elf, table + 56 * i)
-        if kind == 4:  # PT_NOTE
-            name, size, note = struct.unpack_from("<III", elf, at)
-            start = at + 12 + (name + 3 & ~3)
-            return note == 1 and digest in elf[start:start + size]
-    return False
-
-
-def _list_problems(floor: list[str], known: set[str], equal: set[str]) -> list[str]:
-    """The list `floor` against the programs that are equal now."""
-    out = [f"{n}: twice in the list" for n in sorted({n for n in floor if floor.count(n) > 1})]
-    out += [f"{n}: in the list, but no program has this name" for n in sorted(set(floor) - known)]
-    out += [f"{n}: the hash in the trace note is not the hash of the reference any more" for n in sorted((set(floor) & known) - equal)]
-    return out + [f"{n}: equal to the reference now, add it to {_SAME_TRACE.name}" for n in sorted(equal - set(floor))]
-
-
-def _check_forms(lib: ctypes.CDLL, mindc: pathlib.Path, scratch: pathlib.Path) -> None:
-    """Each program of ROWS.tsv: the hash in its trace note against the reference; the equal ones are the list."""
-    lines = [ln.split("\t") for ln in (_FORMS / "ROWS.tsv").read_text(encoding="utf-8").splitlines() if ln and ln[0] != "#"]
-    programs = {name: src.replace("\\n", "\n").encode() + b"\n" for name, _exit, src in lines}
-    floor = [ln for ln in _SAME_TRACE.read_text(encoding="utf-8").splitlines() if ln and ln[0] != "#"]
-    images, wanted = {}, {}
-    for name, source in programs.items():
-        images[name] = _mind_elf(lib, source)
-        try:
-            wanted[name] = hashlib.sha256(_rust_mic3(mindc, source, scratch)).digest()
-        except AssertionError:  # the reference has no trace for a program that needs a module beside it
-            continue
-    equal = {name for name, digest in wanted.items() if _note_holds(images[name], digest)}
-    # Controls: the hash of another program is not in a note, and a list with a fault is red.
-    first = min(equal, default=None)
-    if first is None:
-        raise AssertionError("forms: no program is equal to the reference")
-    if _note_holds(images[first], hashlib.sha256(_rust_mic3(mindc, programs[first] + b"fn other_program() -> i64 { return 1; }\n", scratch)).digest()):
-        raise AssertionError("forms: the control took the hash of another program")
-    for fault in (sorted(equal - {first}), [*sorted(equal), "no.such.row"], [*sorted(equal), first]):
-        if len(_list_problems(fault, set(programs), equal)) != 1:
-            raise AssertionError("forms: a planted fault of the list was not found")
-    if len(_list_problems(sorted(equal), set(programs), equal - {first})) != 1:
-        raise AssertionError("forms: a planted lost row was not found")
-    problems = _list_problems(floor, set(programs), equal)
-    for p in problems:
-        print(f"  FAIL form {p}")
-    if problems:
-        raise AssertionError(f"forms: {len(problems)} rows are not as in {_SAME_TRACE.name}")
-    print(f"  PASS forms: {len(equal)} of {len(programs)} programs have the trace hash of the reference, as in the list "
-          f"({len(programs) - len(wanted)} have no reference)")
 
 
 class Row:
@@ -340,9 +273,7 @@ def _evaluator(mindc: pathlib.Path, name: str, expected: int) -> None:
     )
     transcript = proc.stdout + proc.stderr
     if proc.returncode != 0 or f"{expected} passed; 0 failed" not in transcript:
-        raise AssertionError(
-            f"evaluator {name} failed rc={proc.returncode}: {transcript[-800:]}"
-        )
+        raise AssertionError(f"evaluator {name} failed rc={proc.returncode}: {transcript[-800:]}")
     print(f"  PASS evaluator {name} {expected}/{expected}")
 
 
@@ -454,7 +385,7 @@ def main(argv: list[str]) -> int:
             print(f"  PASS executed {name} exit={rc} elf={len(elf)}B")
             seen[name] = mine
 
-        _check_forms(lib, mindc, scratch)
+        check_forms(lambda s: _mind_elf(lib, s), lambda s: _rust_mic3(mindc, s, scratch))
 
         base, needle, replacement, mutated_exit = _MUTATION
         if rows[base].role != _TRACE:
@@ -476,9 +407,7 @@ def main(argv: list[str]) -> int:
             raise AssertionError("element mutation produced no executable")
         rc = _run(mutated_elf, scratch / "mutated.elf")
         if rc != mutated_exit:
-            raise AssertionError(
-                f"element mutation executed exit {rc}, expected {mutated_exit}"
-            )
+            raise AssertionError(f"element mutation executed exit {rc}, expected {mutated_exit}")
         print(
             f"  PASS mutation {needle.decode()} -> {replacement.decode()} "
             f"changes the canonical bytes and executes {rc}"

@@ -29,10 +29,7 @@
 // USER region [user_lo, src_len) for the unsupported construct, writes an EXACT
 // diagnostic to stderr (fd 2), and exits NON-ZERO, so the Rust bridge
 // (run_native_backend_bridge path #1) surfaces the construct instead of a generic
-// "0 bytes" message. The scan runs ONLY on the fail path, so the self-host success
-// path (and closure) is byte-identical. deferred: line/column not emitted (no
-// int->decimal helper in the self-host dialect yet) — upgrade path: add nb_itoa
-// and prefix the message with the newline count of [user_lo, match).
+// "0 bytes" message. The scan runs ONLY on the fail path. A lane refusal gives line and column.
 // ===========================================================================
 
 // Read exactly `want` bytes from `fd` into `buf` (a pipe read may return short).

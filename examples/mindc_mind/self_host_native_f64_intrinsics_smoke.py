@@ -39,6 +39,7 @@ from gate_assert import check  # noqa: E402
 
 DETMATH = HERE.parents[1] / "std" / "detmath.mind"
 I64_MIN, I64_MAX = -(1 << 63), (1 << 63) - 1
+CANONICAL_NAN = 0x7FF8000000000000
 
 
 def f_of(bits: int) -> float:
@@ -51,14 +52,6 @@ def B(x: float) -> int:
 
 def bits_from_u(u: int) -> int:
     return u - (1 << 64) if u >= (1 << 63) else u
-
-
-CANONICAL_NAN = 0x7FF8000000000000
-
-
-def seen(b: int) -> int:
-    """The bits that a program sees of the f64 with the bits b."""
-    return CANONICAL_NAN if b & I64_MAX > 0x7FF0000000000000 else b
 
 
 # ---- program builder: every case stores one word at p + 8*i --------------------
@@ -91,9 +84,9 @@ SPECIAL_U = [0x7FF8000000000000, 0xFFF8000000000000, 0x7FF0000000000001,
 def bits_cases(rng: random.Random):
     pats = [bits_from_u(u) for u in SPECIAL_U] + [bits_from_u(rng.getrandbits(64)) for _ in range(30)]
     cases = []
-    for b in pats:
-        cases.append((f"roundtrip {w.u64(b):016x}",
-                      f"__mind_f64_to_bits({fx(b)})", seen(b), "exact"))
+    for b in pats:  # a program sees each NaN as the canonical one
+        seen = CANONICAL_NAN if b & I64_MAX > 0x7FF0000000000000 else b
+        cases.append((f"roundtrip {w.u64(b):016x}", f"__mind_f64_to_bits({fx(b)})", seen, "exact"))
     for b in pats:
         x = f_of(b)
         if math.isfinite(x) and abs(x) < 1e300:
@@ -263,27 +256,6 @@ def shadow_case(stage1, tdp: pathlib.Path) -> int:
         ok = st != "ok" and b"may not be named `sqrt`" in mout
         fails += not ok
         check(ok, f"sqrt_shadow MLIR front end rejects a user `fn sqrt` ({st} rc={mrc})")
-    return fails
-
-
-LOOP_ARRAY = """fn main() -> i64 {
-    let mut a: [f64; 2] = [1.5, 2.5];
-    let b: [f64; 2] = [3.5, 4.5];
-    let mut i: i64 = 0;
-    while i < 2 { a = %s; i = i + 1; }
-    return (a[0] + a[1]) as i64;
-}
-"""
-
-
-def loop_array_case(stage1, tdp: pathlib.Path) -> int:
-    """A whole f64 array assigned in a loop holds the last value after the loop."""
-    fails = 0
-    for i, (value, want) in enumerate((("b", 8), ("[a[0] + 1.0, a[1] + 1.5]", 9))):
-        _, elf, _ = w.native_compile(stage1, LOOP_ARRAY % value)
-        got = w.run_elf_bytes(elf, tdp, f"loop{i}.elf")[0] if elf else "refused"
-        fails += got != want
-        check(got == want, f"f64 array `a = {value}` in a loop: exit {got} want {want}")
     return fails
 
 
@@ -464,7 +436,6 @@ def main() -> int:
         fails += run_family("bits", bits_cases(rng), stage1, tdp)
         fails += run_family("sqrt", sqrt_cases(rng), stage1, tdp)
         fails += shadow_case(stage1, tdp)
-        fails += loop_array_case(stage1, tdp)
         fails += run_family("conv", conv_cases(rng), stage1, tdp)
         fails += run_family("detmath", detmath_cases(rng), stage1, tdp, detmath_prelude())
         fails += refuse_family(stage1, tdp)

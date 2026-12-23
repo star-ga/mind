@@ -52,8 +52,7 @@ import tempfile
 
 _HERE = pathlib.Path(__file__).parent.resolve()
 _DEFAULT_SO = _HERE / "libmindc_mind.so"  # legacy in-tree path (fallback only)
-# MINDC_SO (CI) verbatim; else build the self-host .so FRESH — never trust a
-# stale in-tree libmindc_mind.so (a cargo build does not regenerate it).
+# MINDC_SO (CI) verbatim; else build the self-host .so FRESH: a cargo build does not regenerate a stale in-tree one.
 sys.path.insert(0, str(_HERE))
 from _selfhost_so import resolve_so  # noqa: E402
 from _selfhost_sources import COMPILER_COMPONENTS  # noqa: E402

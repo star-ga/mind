@@ -1,0 +1,7 @@
+# Refusals that are fed directly to the compiler image. One row: name, key, the text after the key (the sites are by hand), program
+# (`\n` is a line end). Read by self_host_native_diag_smoke.py; FRAME_ROWS counts two rows of that gate for each.
+raw_newline	lane.string.raw_newline	 in fn `main` at line 2, column 11 of the composed user image.	fn main() -> i64 {\n    print("ab\ncd");\n    return 0;\n}\n
+escape	lane.string.escape	 in fn `main` at line 3, column 11 of the composed user image.	fn helper() -> i64 { return 1; }\nfn main() -> i64 {\n    print("a\qb");\n    return 0;\n}\n
+escape_toplevel	lane.string.escape	 at line 1, column 16 of the composed user image.	const T: i64 = "a\x41";\nfn main() -> i64 { return T; }\n
+reserved_name	lane.source.reserved_name	 in fn `main` at line 3, column 9 of the composed user image.	fn helper() -> i64 { return 1; }\nfn main() -> i64 {\n    let None: i64 = 4;\n    return 1;\n}\n
+untaken_value	lane.type.mismatch	 in fn `f` at line 1, column 24 of the composed user image. Write `(if c { 1 } else { 2 }) - 3` to use its value.	fn f(c: bool) -> i64 { if c { 1 } else { 2 } - 3 }\nfn main() -> i64 { return f(true); }\n

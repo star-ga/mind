@@ -158,3 +158,18 @@ writes that leave a region, and the writes and exits that leave an expression.
 - `nb_region_tables.mind`: The name, carry, merge and break tables of the SSA path, sized from their function.
 - `nb_seen_tags.mind`: The variants that the arms of a `match` named: a list with no last variant.
 - `nb_code_window.mind`: The window of the code segment, and the refusal of code past its end.
+
+## The std text in front of a program
+
+A native compile gets the whole std text in front of the user file. Two parts keep the cost
+of that text small:
+
+- `nb_std_trim.mind`: Before the first pass after the lexer, a std fn that no kept token names
+  is reduced to `fn NAME ( ) { }`. The note and the image do not change: a pruned fn gives
+  them one placeholder row.
+- `nb_std_trim_scan.mind`: The token scans of the trim: the name key, the end of a body or a
+  parameter list, and the tests that say whether a fn may be reduced.
+
+`nb_lastdef.mind` also holds the name index of the emitted fns (the call check and the call
+patch) and the cursor search of the kept list. The string walk of `nb_lane_str.mind` reads the
+last-definition table. None of them scans all fns for each call.
