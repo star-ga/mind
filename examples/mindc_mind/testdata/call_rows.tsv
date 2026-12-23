@@ -204,7 +204,7 @@ stray.f2	77	fn main() -> i64 {\n    let mut a: i64 = 4;\n    a\n    = 9;\n    re
 stray.f3	6	fn main() -> i64 {\n    let mut a: i64 = 4;\n    a\n    = 9;\n    a = 6;\n    return a\n}
 stray.f4	0B	fn main() -> i64 {\n    let mut a: i64 = 4;\n    a\n    = return 5;\n    return a\n}
 stray.f5	0B	fn main() -> i64 {\n    let mut a: i64 = 4;\n    a + 1\n    = 9;\n    return a\n}
-stray.f6	4	fn main() -> i64 {\n    let mut a: i64 = 4;\n    let b: i64 = 3;\n    b\n    = 9;\n    return a\n}
+stray.f6	4	fn main() -> i64 {\n    let mut a: i64 = 4;\n    let mut b: i64 = 3;\n    b\n    = 9;\n    return a\n}
 stray.f7	0B	fn main() -> i64 {\n    let mut a: i64 = 4;\n    4\n    = 9;\n    return a\n}
 stray.stray_paren	0B	fn main() -> i64 { let a: i64 = 4; ) return a; }
 stray.stray_eq	0B	fn main() -> i64 { let a: i64 = 4; = return a; }
