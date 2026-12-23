@@ -1,0 +1,55 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! Which loops get a made name for their counter.
+
+use crate::ir::{Instr, module_const_value};
+
+/// The names that the first loop of `main` carries.
+fn carried(source: &str) -> Vec<String> {
+    fn first(instrs: &[Instr]) -> Option<Vec<String>> {
+        instrs.iter().find_map(|instr| match instr {
+            Instr::While { live_vars, .. } => {
+                Some(live_vars.iter().map(|(name, _)| name.clone()).collect())
+            }
+            Instr::FnDef { body, .. } => first(body),
+            Instr::If { then_instrs, .. } => first(then_instrs),
+            _ => None,
+        })
+    }
+    let module = crate::parser::parse(source).expect("parse");
+    let ir = crate::eval::lower_to_ir(&module).expect("lower");
+    first(&ir.instrs).expect("a loop")
+}
+
+fn is_made(source: &str) -> bool {
+    let names = carried(source);
+    assert_eq!(names.len(), 1, "{names:?}");
+    names[0].starts_with("__for_i_")
+}
+
+#[test]
+fn a_loop_over_the_name_of_a_constant_has_a_made_name() {
+    let main = "fn main() -> i64 { for K in 0..3 { } return 0; }\n";
+    assert!(is_made(&format!("const K: i64 = 7;\n{main}")));
+    assert!(is_made(&format!("{main}const K: i64 = 7;\n")), "below");
+    assert!(is_made(&format!("const K: [i64; 2] = [1, 2];\n{main}")));
+    assert!(!is_made(&format!("const L: i64 = 7;\n{main}")));
+    assert!(!is_made(main));
+}
+
+/// A name that only the project table knows is not seen by the file; the end of the range that
+/// reads the name of the loop is a reason of its own.
+#[test]
+fn the_project_table_alone_gives_no_made_name() {
+    let seven = crate::ast::Node::Lit(crate::ast::Literal::Int(7), crate::ast::Span::new(0, 1));
+    crate::ir::set_project_consts([("K".to_string(), seven)].into());
+    let unseen = is_made("fn main() -> i64 { for K in 0..3 { } return 0; }");
+    let known = module_const_value("K").is_some();
+    let end = is_made("fn main() -> i64 { for K in 0..(K + 1) { } return 0; }");
+    crate::ir::clear_project_consts();
+    assert!(known, "the control: the table holds K");
+    assert!(!unseen);
+    assert!(end);
+}

@@ -8,9 +8,24 @@
 //! `for VAR in START..END { BODY }` keeps its byte-neutral desugar
 //! (`let VAR = START; while VAR < END { BODY; VAR = VAR + 1 }`) unless that
 //! form can diverge from the interpreter, which evaluates `END` once and binds
-//! `VAR` fresh each iteration. These are two of the divergence tests.
+//! `VAR` fresh each iteration. These are three of the divergence tests.
 
 use crate::ast;
+
+/// Does the loop variable `var` hide a constant that the file sees, or does `end` read `var`?
+///
+/// The lowering looks for a name among the variables first and among the constants after that. A
+/// counter under the written name leaves the loop with the exit values of an enclosing branch, so
+/// each later read of the constant would find it; and `end` is lowered again in the condition,
+/// where the name is the counter. The hygienic form keeps the counter under a made name.
+pub(super) fn hides_constant(var: &str, end: &ast::Node) -> bool {
+    #[cfg(feature = "cross-module-imports")]
+    let imported = crate::project::active_module_table::owned_consts::imported(var);
+    #[cfg(not(feature = "cross-module-imports"))]
+    let imported = false;
+    let reads = |node: &ast::Node| matches!(node, ast::Node::Lit(ast::Literal::Ident(name), _) if name == var);
+    crate::ir::is_own_const(var) || imported || crate::type_checker::nerve_walk::any(end, &reads)
+}
 
 /// Does expression `node` contain a function/method call (or any tensor
 /// builtin call) anywhere?
@@ -95,3 +110,7 @@ pub(super) fn body_redeclares(body: &[ast::Node], var: &str) -> bool {
         _ => false,
     })
 }
+
+#[cfg(all(test, feature = "std-surface"))]
+#[path = "for_hygiene_tests.rs"]
+mod tests;

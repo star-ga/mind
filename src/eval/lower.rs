@@ -35,7 +35,7 @@ use block_value::{carry_value_region, record_loop_mut, value_region_outer_rebind
 #[path = "for_hygiene.rs"]
 mod for_hygiene;
 #[cfg(feature = "std-surface")]
-use self::for_hygiene::{body_redeclares, expr_contains_call};
+use self::for_hygiene::{body_redeclares, expr_contains_call, hides_constant};
 use crate::ast;
 use crate::ast::Literal;
 use crate::ast::TensorElemOp;
@@ -9813,11 +9813,11 @@ pub(super) fn lower_expr_inner(
             //     scoped to that iteration and the counter is untouched.
             //  3. A top-level body `let VAR` shadows the counter, so the step
             //     advances the shadow and the loop never ends (`body_redeclares`).
-            //
+            //  4. `VAR` is the name of a constant, or `END` reads that name: later
+            //     reads, and `END`, would find the counter (`hides_constant`).
             // For the overwhelmingly common case — `END` is a pure expression over
-            // consts/idents unwritten in the body, `VAR` is a fresh name, and the
-            // body neither assigns nor re-declares `VAR` — once-vs-per-iteration are observationally
-            // identical and `VAR` never escapes observably. There the OLD desugar
+            // consts/idents unwritten in the body, `VAR` is a fresh name, and the body
+            // neither assigns nor re-declares `VAR` — both are identical. There the OLD desugar
             // is kept BYTE-FOR-BYTE (the keystone + cross-substrate canaries prove
             // zero drift). Only when one of the divergence preconditions holds do
             // we emit the hygienic form.
@@ -9831,6 +9831,7 @@ pub(super) fn lower_expr_inner(
             };
             let body_declares_var = body_redeclares(body, var);
             let needs_hygiene = env.contains_key(var)
+                || hides_constant(var, end)
                 || body_assigns_var
                 || body_declares_var
                 || end_has_call

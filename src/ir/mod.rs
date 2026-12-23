@@ -78,8 +78,8 @@ mod module_consts;
 use module_consts::PROJECT_CONSTS;
 pub use module_consts::{
     begin_resolving_const, clear_module_consts, clear_project_consts, end_resolving_const,
-    map_project_consts, module_const_type, module_const_value, set_module_const_types,
-    set_module_consts, set_project_consts,
+    is_own_const, map_project_consts, module_const_type, module_const_value,
+    set_module_const_types, set_module_consts, set_project_consts,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
