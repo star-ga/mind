@@ -33,6 +33,7 @@
 // admitted place is not pushed.
 
 import nb_ast;
+import nb_paren;
 import nb_lane_scan;
 import nb_lastdef;
 
@@ -168,9 +169,9 @@ pub fn nbls_param_named(w: i64, lo: i64, hi: i64) -> i64 {
 // that no let and no param of the current fn binds: a module name, as in
 // `m.f(..)` after `import m;`.
 pub fn nbls_module_recv(w: i64, recv: i64, env: i64) -> i64 {
-    let mut x: i64 = nbls_unwrap(recv);
+    let mut x: i64 = paren_inner(recv);
     while ast_kind(x) == ast_field() {
-        x = nbls_unwrap(ast_child0(x));
+        x = paren_inner(ast_child0(x));
     }
     if ast_kind(x) != ast_ident() {
         return 0;
@@ -272,7 +273,7 @@ pub fn nbls_call_scalar(w: i64, call: i64) -> i64 {
 // scalar name, a call with a scalar result. A field, an index or any other
 // expression is not known to be one.
 pub fn nbls_expr_scalar(w: i64, e0: i64, env: i64) -> i64 {
-    let e: i64 = nbls_unwrap(e0);
+    let e: i64 = paren_inner(e0);
     let k: i64 = ast_kind(e);
     if k == ast_int_lit() {
         return 1;
@@ -336,19 +337,10 @@ pub fn nbls_env_after(w: i64, st: i64, env: i64) -> i64 {
     rec
 }
 
-// The node under any parentheses.
-pub fn nbls_unwrap(node: i64) -> i64 {
-    let mut x: i64 = node;
-    while ast_kind(x) == ast_paren() {
-        x = ast_child0(x);
-    }
-    x
-}
-
 // 1 iff node (under parentheses) is a String value: a string literal, a String
 // name or a call of a kept fn with a String result.
 pub fn nbls_is_strval(w: i64, node: i64, env: i64) -> i64 {
-    let u: i64 = nbls_unwrap(node);
+    let u: i64 = paren_inner(node);
     if ast_kind(u) == ast_str_lit() {
         return 1;
     }

@@ -86,6 +86,7 @@ import nb_lex_words;
 import nb_lex_str;
 import nb_lex_main;
 import nb_parse_node;
+import nb_paren;
 import nb_parse_result;
 import nb_parse_words;
 import nb_parse_skip;
@@ -11313,7 +11314,7 @@ pub fn field_access_ty(fn_node: i64, src: i64, srt: i64, node: i64) -> i64 {
     if ast_kind(node) != ast_field() {
         return 0;
     }
-    let recv: i64 = strip_parens(ast_child0(node));
+    let recv: i64 = paren_inner(ast_child0(node));
     let rty: i64 = if ast_kind(recv) == ast_ident() {
         field_recv_ty(fn_node, src, ast_span_lo(recv), ast_span_hi(recv))
     } else {
@@ -11386,14 +11387,6 @@ pub fn is_resolved_field_load_call(node: i64, src: i64) -> i64 {
 // ast_field with an ast_ident receiver that resolves -> the load call; otherwise
 // the node is returned unchanged (fail-closed). Recurses through paren / binop /
 // neg / not / call args, storing rewritten children back into their slots.
-// Unwrap nested parentheses around an expression, returning the bare inner node.
-pub fn strip_parens(node: i64) -> i64 {
-    if ast_kind(node) == ast_paren() {
-        return strip_parens(ast_child0(node));
-    }
-    node
-}
-
 // Find the initializer of the same local binding selected by field_recv_ty.
 // This deliberately mirrors find_let_ty_in_stmts' traversal.  It is used
 // only by the fixed-array field-index admission below, where a declared owner
@@ -11572,7 +11565,7 @@ pub fn fixed_field_array_key(fn_node: i64, src: i64, srt: i64, field: i64) -> i6
     if ast_kind(field) != ast_field() {
         return 0 - 1;
     }
-    let recv: i64 = strip_parens(ast_child0(field));
+    let recv: i64 = paren_inner(ast_child0(field));
     if ast_kind(recv) != ast_ident() {
         return 0 - 1;
     }
@@ -11604,7 +11597,7 @@ pub fn fixed_field_array_key(fn_node: i64, src: i64, srt: i64, field: i64) -> i6
 // Dynamic indices retain the reference ArrayLoad contract; the native executable
 // path applies its separate runtime guard.
 pub fn fixed_field_index_literal_ok(src: i64, idx: i64, extent: i64) -> i64 {
-    let bare: i64 = strip_parens(idx);
+    let bare: i64 = paren_inner(idx);
     if ast_kind(bare) != ast_int_lit() {
         return 1;
     }
@@ -11646,7 +11639,7 @@ pub fn field_rewrite_expr(node: i64, src: i64, srt: i64, fn_node: i64, load_lo: 
         // `__mind_load_i64(recv + field_index*8)` pointer, and leave the outer
         // index for flatten_expr_env's ordinary ArrayLoad descriptor. This
         // closes the trace path without changing the MIC3 byte grammar.
-        let field: i64 = strip_parens(ast_child0(node));
+        let field: i64 = paren_inner(ast_child0(node));
         if ast_kind(field) == ast_field() {
             let key: i64 = fixed_field_array_key(fn_node, src, srt, field);
             if key < 0 {
@@ -11673,7 +11666,7 @@ pub fn field_rewrite_expr(node: i64, src: i64, srt: i64, fn_node: i64, load_lo: 
         let recv: i64 = field_rewrite_expr(orig, src, srt, fn_node, load_lo, load_hi);
         __mind_store_i64(node + 24, recv);
         // Strip parens around the receiver so `(s).a` resolves like `s.a`.
-        let bare: i64 = strip_parens(recv);
+        let bare: i64 = paren_inner(recv);
         if ast_kind(bare) != ast_ident() {
             // CHAINED field-read (`p.q.z`): the inner access folded to a load
             // call. Resolve the chain's type from the ORIGINAL receiver (still
@@ -30216,7 +30209,7 @@ pub fn nb_ptrc_src_w64(buf: i64, node: i64, params_addr: i64, n_params: i64, let
     if k == ast_field() {
         // Invariant: lane mode walked strings first (a String let, .cap refused), so a name bound to a String here is a String param; self mode has no `as *`. Unproven -> refuse.
         // Parentheses are transparent, the same way the walk unwraps a receiver.
-        let r: i64 = strip_parens(ast_child0(node));
+        let r: i64 = paren_inner(ast_child0(node));
         let ty: i64 = nb_ptrc_param_ty(buf, params_addr, n_params, ast_span_lo(r), ast_span_hi(r), 0);
         let sk: i64 = nb_expr_struct_owner(r, buf, lets, lcell);
         if nbls_field_key(buf, ast_child1(node), ast_child2(node)) != 0 {
@@ -30938,10 +30931,10 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
     // nb_index_len test the bounds guard uses) poisons. Poison only, no slot
     // consumed, so nb_count_expr's binop arm is unchanged.
     if k == ast_binop() {
-        if nb_index_len(strip_parens(ast_child0(node)), buf, lets, lcell) >= 0 {
+        if nb_index_len(paren_inner(ast_child0(node)), buf, lets, lcell) >= 0 {
             __mind_store_i64(lcell + 80, 1)
         }
-        if nb_index_len(strip_parens(ast_child1(node)), buf, lets, lcell) >= 0 {
+        if nb_index_len(paren_inner(ast_child1(node)), buf, lets, lcell) >= 0 {
             __mind_store_i64(lcell + 80, 1)
         }
         let s1: NbState = nb_expr(st, buf, ast_child0(node), params_addr, n_params, calls, lets, lcell);
@@ -31308,7 +31301,7 @@ pub fn nb_struct_desc_from_call(init: i64, buf: i64, srt: i64, frt: i64) -> i64 
 }
 
 pub fn nb_let_descriptor(init0: i64, ty_node: i64, buf: i64, srt: i64, frt: i64, lets: i64, lcell: i64) -> i64 {
-    let init: i64 = strip_parens(init0);
+    let init: i64 = paren_inner(init0);
     if ast_kind(init) == ast_struct_lit() {
         return init;
     }
@@ -31512,7 +31505,7 @@ pub fn nb_field_type_desc(field_node: i64, buf: i64, lets: i64, lcell: i64) -> i
 pub fn nb_field_recv_desc_r(recv: i64, buf: i64, lets: i64, lcell: i64) -> i64 {
     // Parentheses around the receiver are transparent (a parenthesised String
     // parameter reads .len and .addr the same way the bare name does).
-    let bare: i64 = strip_parens(recv);
+    let bare: i64 = paren_inner(recv);
     if ast_kind(bare) == ast_ident() {
         return nb_lets_lookup_slit(lets, lcell, buf, ast_span_lo(bare), ast_span_hi(bare));
     }
@@ -37326,7 +37319,7 @@ pub fn nb_at_native_current(at: i64) -> i64 {
 // 1 iff `node` is a name, with or without parentheses around it. nb_expr passes
 // parentheses through, so `(a)` hands out the slot of `a` as `a` does.
 pub fn nb_is_name(node: i64) -> i64 {
-    if ast_kind(strip_parens(node)) == ast_ident() {
+    if ast_kind(paren_inner(node)) == ast_ident() {
         return 1;
     }
     0
@@ -37350,7 +37343,7 @@ pub fn nb_bind_mints_slot(w: i64, rhs_node: i64, buf: i64, cell: i64) -> i64 {
         return 1;
     }
     if nb_is_name(rhs_node) == 1 {
-        return nb_let_ident_copies(__mind_load_i64(cell + 88), buf, strip_parens(rhs_node));
+        return nb_let_ident_copies(__mind_load_i64(cell + 88), buf, paren_inner(rhs_node));
     }
     0
 }
@@ -37945,7 +37938,7 @@ pub fn nb_dtk_scan_stmt(dsc: i64, node: i64, is_last: i64) -> i64 {
         // its stale stack slot (measured: helper `let q = p; let e = q; q = 5;
         // return e` exited 0, Rust 3). Refuse the plan; the stack scheme is exact.
         if nb_is_name(ast_child2(node)) == 1 {
-            if nb_let_ident_copies(__mind_load_i64(dsc + 80), buf, strip_parens(ast_child2(node))) == 1 {
+            if nb_let_ident_copies(__mind_load_i64(dsc + 80), buf, paren_inner(ast_child2(node))) == 1 {
                 return nb_dtk_fail(dsc);
             }
         }
@@ -40587,7 +40580,7 @@ pub fn selftest_native_elf_h(src_addr: i64, src_len: i64, hash_addr: i64) -> Emi
 // entry-specific notion. srt=0 is sound: an eligible fn reads no struct fields.
 pub fn selftest_dtk_plan(src_addr: i64, src_len: i64, out_addr: i64) -> i64 {
     let tokens: Vec = lex(src_addr, src_len);
-    let ast_root: i64 = parse(tokens, src_addr);
+    let ast_root: i64 = parse_native(tokens, src_addr);
     let items_addr: i64 = ast_child0(ast_root);
     let items_len: i64 = ast_aux(ast_root);
     let all_fns: i64 = __mind_alloc((items_len + 1) * 8);
@@ -42559,7 +42552,7 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
             return 0;
         }
     }
-    let ast_root: i64 = parse(tokens, src_addr);
+    let ast_root: i64 = parse_native(tokens, src_addr);
     let items_addr: i64 = ast_child0(ast_root);
     let items_len: i64 = ast_aux(ast_root);
 
@@ -44146,7 +44139,7 @@ pub fn nb_fp_param_stage(code: String, buf: i64, params_addr: i64, n_params: i64
 // faults or returns the wrong integer, so a correct exit is non-fakeable.
 pub fn selftest_native_elf_fp_param(src_addr: i64, src_len: i64) -> EmitState {
     let toks: Vec = lex(src_addr, src_len);
-    let ast_root: i64 = parse(toks, src_addr);
+    let ast_root: i64 = parse_native(toks, src_addr);
     let items_addr: i64 = ast_child0(ast_root);
     let fndef: i64 = __mind_load_i64(items_addr);
     let params_addr: i64 = ast_child1(fndef);
@@ -45472,7 +45465,7 @@ pub fn frt_lookup_width(t: i64, src: i64, lo: i64, hi: i64) -> i64 {
 // deleted Rust native backend rejected ConstF64 — so the CPU exit code is the oracle.
 pub fn selftest_native_elf_fp_call(src_addr: i64, src_len: i64) -> EmitState {
     let tokens: Vec = lex(src_addr, src_len);
-    let ast_root: i64 = parse(tokens, src_addr);
+    let ast_root: i64 = parse_native(tokens, src_addr);
     let items_addr: i64 = ast_child0(ast_root);
     let items_len: i64 = ast_aux(ast_root);
 

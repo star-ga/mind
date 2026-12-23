@@ -17,6 +17,8 @@ What runs:
      shadows) and a seeded generated corpus mixing shadowing with
      while/if/else/break/continue/return at block depths 1-4, plus a helper fn whose
      parameters are shadowed.
+     The rows of testdata/native_parens/ROWS.tsv put parentheses round expressions and
+     end a `main` with no result type in each way.
   3. Each program is fed to stage1 (stdin protocol [user_lo][src_len][std blob +
      user source]); the emitted ELF is run and its exit code compared with a Python
      model that interprets the generated program with lexical scopes (an oracle
@@ -115,9 +117,9 @@ def build_stage1(cache: pathlib.Path) -> pathlib.Path:
     return out
 
 
-def native_exit(stage1: pathlib.Path, src: str, wd: pathlib.Path, name: str):
-    """('ok', exit) | ('refused', rc) | ('crash', detail)."""
-    blob = seed_blob()
+def native_exit(stage1: pathlib.Path, src: str, wd: pathlib.Path, name: str, std: bool = True):
+    """('ok', exit) | ('refused', rc) | ('crash', detail). std=False: no std modules in front of the program."""
+    blob = seed_blob() if std else b""
     combined = blob + src.encode()
     img = struct.pack("<qq", len(blob), len(combined)) + combined
     r = exec_run([str(stage1)], img, capture_output=True, timeout=600)
@@ -546,6 +548,35 @@ def check_name_rows(st, wd):
     return len(bad) + (len(rows) < 100)
 
 
+def check_paren_rows(st, wd):
+    """testdata/native_parens/ROWS.tsv: each program has the status of its row, and a redundant parenthesis
+    changes no byte in front of the evidence note (whose hash follows the reference, which tells `-(5)` from `-5`)."""
+    rows = [ln.split("\t") for ln in (HERE / "testdata" / "native_parens" / "ROWS.tsv").read_text().splitlines()
+            if ln and not ln.startswith("#")]
+    bad = 0
+    for k, want, src, bare in rows:
+        got = native_exit(st, src.replace("\\n", "\n") + "\n", wd, f"pr_{k}", std=False)
+        ok = got[0] == "refused" if want == "REFUSED" else got == ("ok", int(want))
+        if ok and bare != "-":
+            twin = native_exit(st, bare.replace("\\n", "\n") + "\n", wd, f"pb_{k}", std=False)
+            ok = twin == got and code_bytes(wd / f"pr_{k}.nat") == code_bytes(wd / f"pb_{k}.nat")
+            got = got + ("" if ok else f"without parentheses: {twin}",)
+        bad += not ok
+        if not ok:
+            print(f"  FAIL  paren row {k}: native={got} want={want}")
+    print(f"  {'FAIL' if bad or len(rows) < 160 else 'PASS'}  paren rows: {len(rows) - bad} of {len(rows)} right")
+    return bad + (len(rows) < 160)
+
+
+def code_bytes(elf: pathlib.Path) -> bytes:
+    """The image up to its PT_NOTE segment."""
+    o = elf.read_bytes()
+    phoff, phnum = struct.unpack_from("<Q", o, 32)[0], struct.unpack_from("<H", o, 56)[0]
+    notes = [struct.unpack_from("<Q", o, phoff + 56 * i + 8)[0] for i in range(phnum)
+             if struct.unpack_from("<I", o, phoff + 56 * i)[0] == 4]
+    return o[:min(notes)]
+
+
 def check_fixtures(st, wd, lib):
     fails = 0
     for k, (src, want) in FIXTURES.items():
@@ -594,6 +625,7 @@ def main(argv=None) -> int:
     print(f"stage1: {st.name}")
     lib = so_lib()
     fails = check_exec_retry(td)  # the busy-exec retry of every exec below works
+    fails += check_paren_rows(st, td)
     fails += check_fixtures(st, td, lib)
     fails += check_name_rows(st, td)
     has_mark = MARK in st.read_bytes()

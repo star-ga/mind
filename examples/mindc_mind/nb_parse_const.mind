@@ -14,6 +14,7 @@ import nb_lastdef;
 import nb_lex_kinds;
 import nb_lex_words;
 import nb_parse_node;
+import nb_paren;
 import nb_parse_words;
 import nb_parse_skip;
 import nb_parse_for_names;
@@ -119,12 +120,13 @@ pub fn const_read_init(toks: Vec, buf: i64, np: i64) -> i64 {
     if tok_kind(toks, np + 1) == tk_colon() {
         if tok_kind(toks, np + 2) == tk_ident() {
             if tok_kind(toks, np + 3) == tk_eq() {
-                if tok_kind(toks, np + 4) == tk_int() {
+                let v: i64 = paren_atom(toks, np + 4, tk_int());
+                if v >= 0 {
                     if const_type_is_int(buf, tok_lo(toks, np + 2), tok_hi(toks, np + 2)) == 0 {
                         return 0 - 1;
                     }
-                    if const_init_ends(toks, buf, np + 5) == 1 {
-                        return parse_int_span(buf, tok_lo(toks, np + 4), tok_hi(toks, np + 4), 0);
+                    if const_init_ends(toks, buf, paren_atom_end(np + 4, v)) == 1 {
+                        return parse_int_span(buf, tok_lo(toks, v), tok_hi(toks, v), 0);
                     }
                 }
             }
@@ -201,13 +203,14 @@ pub fn const_string_token(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
     if tok_kind(toks, np + 3) != tk_eq() {
         return 0 - 1;
     }
-    if tok_kind(toks, np + 4) != tk_str() {
+    let s: i64 = paren_atom(toks, np + 4, tk_str());
+    if s < 0 {
         return 0 - 1;
     }
-    if const_init_ends(toks, buf, np + 5) == 0 {
+    if const_init_ends(toks, buf, paren_atom_end(np + 4, s)) == 0 {
         return 0 - 1;
     }
-    np + 4
+    s
 }
 
 // 1 iff the token at `pos` terminates a single-int const initializer: a `;`,

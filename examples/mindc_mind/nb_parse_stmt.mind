@@ -82,6 +82,9 @@ pub fn parse_stmt(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     if k == tk_star() {
         return parse_deref_assign_or_expr(toks, pos, buf);
     }
+    if k == tk_lparen() {
+        return parse_group_stmt(toks, pos, buf);
+    }
     // A statement `if` ends at its closing brace, as in the Rust front end: a following
     // `-1` or `*p = v;` starts the next statement, never the infix `if - 1`.
     if k == tk_kw_if() {
@@ -152,6 +155,19 @@ pub fn parse_field_assign_or_expr(toks: Vec, pos: i64, buf: i64) -> ParseResult 
         return pr_new(after_e + 1, pr_node(e));
     }
     e
+}
+
+// A statement that opens with `(`. `(r).f = v;` and `(a)[i] = v;` store like the forms
+// without the parenthesis. A target that ends in `)` is a value and no place: the
+// reference has no such statement, so it is refused and its store is never dropped.
+pub fn parse_group_stmt(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let at: i64 = pr_pos(parse_postfix(toks, pos, buf));
+    if tok_kind(toks, at) == tk_eq() {
+        if tok_kind(toks, at - 1) == tk_rparen() {
+            return pr_new(at, ast_new_leaf(ast_unsupported(), tok_lo(toks, pos), tok_hi(toks, at)));
+        }
+    }
+    parse_field_assign_or_expr(toks, pos, buf)
 }
 
 // Statement starting `*` — either a deref-assign `*TARGET = RHS ;` (prefix

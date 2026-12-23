@@ -10,6 +10,7 @@ import nb_ast;
 import nb_float_lit;
 import nb_lex_kinds;
 import nb_parse_node;
+import nb_paren;
 import nb_parse_result;
 import nb_parse_words;
 import nb_parse_type_end;
@@ -56,6 +57,12 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
             if ast_child1(opnode) == 0 {
                 let v: i64 = parse_int_span(buf, ast_span_lo(opnode), ast_span_hi(opnode), 0);
                 return pr_new(pr_pos(operand), mk_syn_intlit(0 - v));
+            }
+        }
+        // The trace of `-(5)` is `0 - 5`: the reference folds only the literal itself.
+        if ast_kind(opnode) == ast_paren() {
+            if ast_kind(paren_inner(opnode)) == ast_int_lit() {
+                return pr_new(pr_pos(operand), ast_new_binop(lo, ast_span_hi(opnode), mk_syn_intlit(0), opnode, op_sub()));
             }
         }
         let neg: i64 = ast_new_neg(lo, ast_span_hi(opnode), opnode);
@@ -141,7 +148,7 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
         } else {
             after_inner
         };
-        let paren: i64 = ast_new_paren(lo, close_hi, pr_node(inner));
+        let paren: i64 = paren_group(toks, lo, close_hi, pr_node(inner));
         return pr_new(after_close, paren);
     }
 

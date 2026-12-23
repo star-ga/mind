@@ -9,6 +9,7 @@ import nb_ast;
 import nb_lastdef;
 import nb_lex_kinds;
 import nb_parse_node;
+import nb_paren;
 import nb_parse_result;
 import nb_parse_for_step;
 import nb_parse_for_names;
@@ -58,8 +59,9 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
     let has_cont: i64 = nw_continues(sa, sl);
     let lo_lo: i64 = ast_span_lo(pr_node(lo_res));
     let lo_hi: i64 = ast_span_hi(pr_node(lo_res));
-    let hi_lo: i64 = ast_span_lo(pr_node(hi_res));
-    let hi_hi: i64 = ast_span_hi(pr_node(hi_res));
+    let hi_in: i64 = paren_inner(pr_node(hi_res));
+    let hi_lo: i64 = ast_span_lo(hi_in);
+    let hi_hi: i64 = ast_span_hi(hi_in);
     // Shared i64 type classifier (VAR's span "i" -> width-64 INT / no struct, exactly
     // like an explicit `: i64`; nb_width_of_ann / nb_let_descriptor read the span only
     // to CLASSIFY, never emit it — proven byte-neutral).
@@ -80,13 +82,13 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
     // Every other shape falls through to the hidden-counter form below, which the
     // nfn driver refuses (fail-CLOSED — never wrong bytes vs the oracle's
     // hygienic emit, which the self-host cannot yet reproduce byte-for-byte).
-    let end_is_lit: i64 = if ast_kind(pr_node(hi_res)) == ast_int_lit() {
+    let end_is_lit: i64 = if ast_kind(hi_in) == ast_int_lit() {
         1
     } else {
         0
     };
     let body_writes: i64 = for_body_assigns_var(sa, sl, buf, var_lo, var_hi);
-    let end_is_stable_ident: i64 = if ast_kind(pr_node(hi_res)) == ast_ident() {
+    let end_is_stable_ident: i64 = if ast_kind(hi_in) == ast_ident() {
         if span_bytes_equal(buf, var_lo, var_hi, hi_lo, hi_hi) == 0 {
             if for_body_assigns_var(sa, sl, buf, hi_lo, hi_hi) == 0 {
                 1

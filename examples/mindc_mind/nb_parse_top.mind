@@ -11,6 +11,7 @@ import nb_attr_mark;
 import nb_lex_kinds;
 import nb_lex_words;
 import nb_parse_node;
+import nb_paren;
 import nb_parse_result;
 import nb_parse_words;
 import nb_parse_skip;
@@ -204,7 +205,16 @@ pub fn is_bare_expr_program(toks: Vec) -> i64 {
     0
 }
 
-// ===== Public entry: parse =====
+// ===== Public entries: parse_native, parse =====
+
+// The tree for the native lowering: no node for a parenthesis (paren_group). The mark is
+// off again when the tree is there, so a later parse of the same tokens is `parse`.
+pub fn parse_native(toks: Vec, buf: i64) -> i64 {
+    let _on: i64 = paren_free_mark(toks, 1);
+    let root: i64 = parse(toks, buf);
+    let _off: i64 = paren_free_mark(toks, 0);
+    root
+}
 
 pub fn parse(toks: Vec, buf: i64) -> i64 {
     if policy_contracts_valid(buf, toks) == 0 {

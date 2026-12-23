@@ -572,3 +572,6 @@ writes that leave a region, and the writes and exits that leave an expression.
   header clauses, each name, parameter and result type, and the record count of the mic@3 note.
 - `nb_entry_stub.mind`: The program start of an image whose program calls `main`: the test for
   such a call and the stub that calls `main` once and ends the process with its result.
+- `nb_parse_top.mind`: The item chain and the public entries `parse` and `parse_native`.
+- `nb_paren.mind`: Parentheses round an expression: which of them the tree of the mic@3
+  trace keeps, the mark that the native parse sets, and the value inside a parenthesis.

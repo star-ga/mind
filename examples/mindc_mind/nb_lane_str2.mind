@@ -3,13 +3,13 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // The string rule of the native lane, part 3 of 3: the call handlers, the node
-// handlers and the entry nb_lane_str_walk. The rule and the walk record are in
-// nb_lane_str.mind, the byte scans in nb_lane_scan.mind. A handler is one flat
-// step: it notes its own refusals and pushes its children with the context it
-// gives them; no handler recurses into the tree. A call finds its callee among the kept fns that have a String
-// param (the table); only a String NAME argument needs the wider lookup.
+// handlers and the entry nb_lane_str_walk (the rule: nb_lane_str.mind). A handler
+// is one flat step: it notes its own refusals and pushes its children with the
+// context it gives them. A call finds its callee among the kept fns that have a
+// String param (the table); only a String NAME argument needs the wider lookup.
 
 import nb_ast;
+import nb_paren;
 import nb_lastdef;
 import nb_lane_keys;
 import nb_lane_scan;
@@ -23,7 +23,7 @@ pub fn nbls_any_str_arg(w: i64, call: i64, env: i64) -> i64 {
     let mut i: i64 = 0;
     let mut r: i64 = 0;
     while i < ast_aux(call) {
-        r = r | nbls_ident_is_str(w, nbls_unwrap(__mind_load_i64(args + i * 8)), env);
+        r = r | nbls_ident_is_str(w, paren_inner(__mind_load_i64(args + i * 8)), env);
         i = i + 1;
     }
     r
@@ -61,7 +61,7 @@ pub fn nbls_arg_ctx(w: i64, call: i64, tab: i64, env: i64) -> i64 {
 // An admitted String value: a call is pushed with context 16 (its arguments are
 // judged), a literal or a String name needs nothing.
 pub fn nbls_push_strval(w: i64, e: i64, env: i64, depth: i64) -> i64 {
-    let u: i64 = nbls_unwrap(e);
+    let u: i64 = paren_inner(e);
     if ast_kind(u) == ast_call() {
         return nbls_push(w, u, 16, env, depth);
     }
@@ -73,7 +73,7 @@ pub fn nbls_push_strval(w: i64, e: i64, env: i64, depth: i64) -> i64 {
 // the call's context (a print literal needs no push).
 pub fn nbls_one_arg(w: i64, a: i64, i: i64, env: i64, depth: i64) -> i64 {
     let tab: i64 = __mind_load_i64(w + 104);
-    let u: i64 = nbls_unwrap(a);
+    let u: i64 = paren_inner(a);
     if tab != 0 {
         if nbls_slot_is_str(__mind_load_i64(w), tab, i) == 1 {
             if nbls_is_strval(w, u, env) == 1 {
@@ -276,14 +276,14 @@ pub fn nbls_v_field(w: i64, node: i64, env: i64, depth: i64) -> i64 {
     if ast_kind(node) == ast_field() {
         key = nbls_field_key(__mind_load_i64(w), ast_child1(node), ast_child2(node));
     }
-    if nbls_ident_is_str(w, nbls_unwrap(recv), env) == 1 {
+    if nbls_ident_is_str(w, paren_inner(recv), env) == 1 {
         if key == 0 {
             return 0;
         }
         return nbls_note(w, key, ast_span_lo(node), depth);
     }
     if ast_kind(node) == ast_field() {
-        if nbls_expr_scalar(w, recv, env) + nbls_ident_shadows_str(w, nbls_unwrap(recv), env) > 0 {
+        if nbls_expr_scalar(w, recv, env) + nbls_ident_shadows_str(w, paren_inner(recv), env) > 0 {
             let _n: i64 = nbls_note(w, 22, ast_span_lo(node), depth);
         }
     }
@@ -302,7 +302,7 @@ pub fn nbls_v_assign(w: i64, node: i64, env: i64, depth: i64) -> i64 {
 // other target is walked as a field read.
 pub fn nbls_v_fassign(w: i64, node: i64, env: i64, depth: i64) -> i64 {
     let tgt: i64 = ast_child0(node);
-    if nbls_ident_is_str(w, nbls_unwrap(ast_child0(tgt)), env) == 1 {
+    if nbls_ident_is_str(w, paren_inner(ast_child0(tgt)), env) == 1 {
         let _n: i64 = nbls_note(w, 36, ast_span_lo(node), depth);
         return nbls_push(w, ast_child2(node), 0, env, depth + 1);
     }

@@ -29,6 +29,7 @@
 
 import std.string;
 import nb_ast;
+import nb_paren;
 import nb_emit_core;
 import nb_parse_words;
 
@@ -82,34 +83,25 @@ pub fn nbn_neg(code: String, from: i64, to: i64) -> String {
 // an f64 takes the step in the cast), a call of __mind_bits_to_f64 (it takes the step).
 // A name, a load, an operation or a call can give any NaN.
 pub fn nbn_known(buf: i64, node: i64) -> i64 {
-    let k: i64 = ast_kind(node);
-    if k == ast_paren() {
-        return nbn_known(buf, ast_child0(node));
-    }
+    let v: i64 = paren_inner(node);
+    let k: i64 = ast_kind(v);
     if k == ast_float_lit() {
         return 1;
     }
     if k == ast_neg() {
-        return nbn_is_lit(ast_child0(node));
+        if ast_kind(paren_inner(ast_child0(v))) == ast_float_lit() {
+            return 1;
+        }
+        return 0;
     }
     if k == ast_cast() {
-        if ast_aux(node) == nb_castw_f64() {
+        if ast_aux(v) == nb_castw_f64() {
             return 1;
         }
         return 0;
     }
     if k == ast_call() {
-        return nbn_is_from_bits(buf, ast_span_lo(ast_child0(node)), ast_span_hi(ast_child0(node)));
-    }
-    0
-}
-
-pub fn nbn_is_lit(node: i64) -> i64 {
-    if ast_kind(node) == ast_paren() {
-        return nbn_is_lit(ast_child0(node));
-    }
-    if ast_kind(node) == ast_float_lit() {
-        return 1;
+        return nbn_is_from_bits(buf, ast_span_lo(ast_child0(v)), ast_span_hi(ast_child0(v)));
     }
     0
 }

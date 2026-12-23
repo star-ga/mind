@@ -1,0 +1,112 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Parentheses round an expression.
+//
+// The tree has no node for a parenthesis: `( e )` IS the node of `e`, so no test of a
+// node kind can meet one. One reader wants to know of it: the mic@3 trace, because the
+// reference gives `-(5)`, `(a < b) && c` and `let y: f64 = (x);` other instructions than
+// the forms without it. The parse for the trace keeps the node round a name, a number
+// and a comparison, and nowhere else. `parse_native` keeps none: it marks the stream
+// (the end token is one byte wide).
+
+import std.vec;
+import nb_ast;
+import nb_lex_kinds;
+import nb_parse_node;
+
+// 1 when the stream has the mark of parse_native.
+pub fn paren_free(toks: Vec) -> i64 {
+    let e: i64 = tok_count(toks) - 1;
+    if tok_kind(toks, e) != tk_eof() {
+        return 0;
+    }
+    tok_hi(toks, e) - tok_lo(toks, e)
+}
+
+// Set (1) or clear (0) the mark on the end token of a stream that has one.
+pub fn paren_free_mark(toks: Vec, on: i64) -> i64 {
+    let e: i64 = tok_count(toks) - 1;
+    if e < 0 {
+        return 0;
+    }
+    if tok_kind(toks, e) != tk_eof() {
+        return 0;
+    }
+    vec_set(toks, e * 3 + 2, tok_lo(toks, e) + on)
+}
+
+// 1 for a node that the trace lowers in another way inside a parenthesis.
+pub fn paren_traced(node: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_ident() {
+        return 1;
+    }
+    if k == ast_int_lit() {
+        return 1;
+    }
+    if k == ast_float_lit() {
+        return 1;
+    }
+    if k == ast_paren() {
+        return 1;
+    }
+    if k != ast_binop() {
+        return 0;
+    }
+    if ast_aux(node) < op_lt() {
+        return 0;
+    }
+    if ast_aux(node) > op_ne() {
+        return 0;
+    }
+    1
+}
+
+// The node of `( inner )`.
+pub fn paren_group(toks: Vec, lo: i64, hi: i64, inner: i64) -> i64 {
+    if paren_free(toks) == 1 {
+        return inner;
+    }
+    if paren_traced(inner) == 0 {
+        return inner;
+    }
+    ast_new_paren(lo, hi, inner)
+}
+
+// The expression inside the parentheses that the source put round `node`.
+pub fn paren_inner(node: i64) -> i64 {
+    let mut x: i64 = node;
+    while ast_kind(x) == ast_paren() {
+        x = ast_child0(x);
+    }
+    x
+}
+
+// The count of tokens of kind `k` that stand one after the other from `pos` on.
+pub fn paren_run(toks: Vec, pos: i64, k: i64) -> i64 {
+    let mut n: i64 = 0;
+    while tok_kind(toks, pos + n) == k {
+        n = n + 1;
+    }
+    n
+}
+
+// The token of kind `k` that is the whole value at `pos`, inside any count of
+// parentheses, or -1. The value ends at paren_atom_end.
+pub fn paren_atom(toks: Vec, pos: i64, k: i64) -> i64 {
+    let n: i64 = paren_run(toks, pos, tk_lparen());
+    if tok_kind(toks, pos + n) != k {
+        return 0 - 1;
+    }
+    if paren_run(toks, pos + n + 1, tk_rparen()) != n {
+        return 0 - 1;
+    }
+    pos + n
+}
+
+// The position after the value at `pos` whose token is `atom`.
+pub fn paren_atom_end(pos: i64, atom: i64) -> i64 {
+    atom + 1 + atom - pos
+}

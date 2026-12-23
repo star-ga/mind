@@ -3,6 +3,8 @@
 # when a drifted file has no line, or a line names a file that does not drift.
 # Empty on main and on a tag commit: the land step refuses a non-empty list.
 examples/mindc_mind/main.mind	7278a9080	the lexer and the parser move into part files; the seed advance comes once, at the end
+examples/mindc_mind/nb_lane_str.mind	fbe65c262	one function looks through parentheses
+examples/mindc_mind/nb_lane_str2.mind	fbe65c262	one function looks through parentheses
 examples/mindc_mind/nb_lex_kinds.mind	7278a9080	new part, not in the seed yet
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_lex_kinds.mind	7278a9080	new part, no G2 row (as for the other parts)
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/main.mind	7278a9080	source hash of the shorter main.mind
@@ -96,3 +98,5 @@ tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nbt_extern_decl.mind
 examples/mindc_mind/nbt_extern_scan.mind	fbe65c262	the varargs scan of the raw bytes is gone; the seed advance comes once, at the end
 examples/mindc_mind/nb_entry_stub.mind	fbe65c262	new part, not in the seed yet
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_entry_stub.mind	fbe65c262	new part, no G2 row (as for the other parts)
+examples/mindc_mind/nb_paren.mind	fbe65c262	new part, not in the seed yet
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_paren.mind	fbe65c262	new part, no G2 row (as for the other parts)
