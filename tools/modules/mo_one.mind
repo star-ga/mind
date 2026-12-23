@@ -52,27 +52,41 @@ pub fn mo_be_alone(mo: i64, f: i64) -> i64 {
     0
 }
 
-// The error for local imports without a project: the names of all of them.
+// The error for local imports without a project. It names each one once: a build in the order of the
+// file, the others by their bytes.
 pub fn mo_say_no_project(mo: i64, f: i64) -> i64 {
     let l: i64 = mo_f_imports(f);
+    let once: i64 = mo_list(mo);
     let mut b: i64 = 0;
     let names: i64 = mo_text(mo);
     let mut at: i64 = 0 - 1;
     let mut i: i64 = 0;
+    mo_maps_clear(mo);
     while i < grow_len(l) {
-        let im: i64 = grow_get(l, i);
-        if mo_is_std(mo, mo_get(im, 0)) == 0 {
+        let path: i64 = mo_get(grow_get(l, i), 0);
+        if mo_is_std(mo, path) == 0 && mo_get(mo_map(mo, path), 88) == 0 {
+            mo_put(mo_map(mo, path), 88, 1);
             if at < 0 {
-                at = mo_get(im, 24);
-            } else {
-                if mo_route(mo) == 3 {
-                    buf_push_str(names, "\", \"")
-                } else {
-                    buf_push_str(names, ", ")
-                }
+                at = mo_get(grow_get(l, i), 24);
             }
-            mo_push_name(mo, names, mo_get(im, 0))
+            grow_push(once, path)
         }
+        i = i + 1;
+    }
+    mo_maps_clear(mo);
+    if mo_route(mo) != 2 {
+        mo_sort(mo, once, mo_by_bytes())
+    }
+    i = 0;
+    while i < grow_len(once) {
+        if i > 0 {
+            if mo_route(mo) == 3 {
+                buf_push_str(names, "\", \"")
+            } else {
+                buf_push_str(names, ", ")
+            }
+        }
+        mo_push_name(mo, names, grow_get(once, i));
         i = i + 1;
     }
     if mo_route(mo) == 3 {

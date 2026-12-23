@@ -259,8 +259,19 @@ fn mo_check_more(t: i64, path: i64, root: i64) -> i64 {
     mo_unused(t, path, root, "package,build,features,targets,dependencies,profile,exports,mindcraft,test,workspace,mind")
 }
 
-// Read `Mind.toml` of a folder. Returns the manifest, or 0 and an error.
+// The manifest of a folder, or 0 and an error. That of the project is read once, so its notes stand
+// once: a native build without a path asks for it two times.
 pub fn mo_manifest_read(mo: i64, folder: i64) -> i64 {
+    if folder - mo_get(mo, 64) != 0 {
+        return mo_manifest_of(mo, folder);
+    }
+    if mo_get(mo, 144) == 0 {
+        mo_put(mo, 144, mo_manifest_of(mo, folder))
+    }
+    mo_get(mo, 144)
+}
+
+fn mo_manifest_of(mo: i64, folder: i64) -> i64 {
     let path: i64 = mo_join_text(mo, folder, "Mind.toml");
     let b: i64 = mo_text(mo);
     let r: i64 = mo_read_path(mo_name_addr(mo, path), b, mo_stat2(mo));
