@@ -43,6 +43,7 @@ receipts define the complete inventory and supported/deferred coverage.
 | `gemv-i16-256x256` | int16 matrix×vector, 256×256 | `__mind_blas_matmul_rmajor_i16_v` | 256-vector |
 | `scalar-float-f64` | scalar IEEE chain | `scalar_f64_chain` (`a+b-c*d/a`) | scalar f64 |
 | `dot-f32-v-4093` | strict f32 dot, len 4093 | `__mind_blas_dot_f32_v` | f32 bits packed into i64 |
+| `dot-f32-v-{4096,4097,8192,10007,12289}` | strict f32 dot above one block of 4096 and at its edge | `__mind_blas_dot_f32_v` | f32 bits packed into i64 |
 | `matmul-f32-v-64x64` | strict f32 matrix×vector, 64×64 | `__mind_blas_matmul_rmajor_f32_v` | 64 f32 bit patterns |
 | `dot-i16-4096` | int16 dot, len 4096 | `__mind_blas_dot_i16_v` | scalar i64 |
 | `gemm-q16-fused-64x64x64` | fused matrix×matrix, 64×64×64 | `__mind_blas_matmul_mm_q16_v` | 64×64 matrix |

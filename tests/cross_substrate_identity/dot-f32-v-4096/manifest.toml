@@ -1,0 +1,24 @@
+# mind-bench workload manifest — RFC 0020 §4.3. See dot-l2-q16/manifest.toml
+# for the full format notes and dot-f32-v-4093/manifest.toml for the strict tier.
+#
+# Strict f32 vector dot in the order of the language ("Order of a sum"): blocks
+# of 4096 elements, 8 lanes in a block, a fixed tree that joins the blocks.
+# Length 4096: one full block.
+
+version = "1"
+name = "dot-f32-v-4096"
+description = "Strict f32 vector dot a.b, len 4096 (dot_f32_v): one full block, in the order of the language."
+weight = 1.0
+substrates = ["avx2", "neon"]
+
+[input]
+generator = "lcg"          # a (len f32) generated before b (len f32); sample = (u32/u32::MAX)*2-1 in [-1,1)
+seed = 3735928559          # 0xDEADBEEF
+length = 4096
+dtype = "f32"
+
+[kernel]
+symbol = "dotf32"          # direct: one call to __mind_blas_dot_f32_v (a, b, n)
+fp_mode = "strict"
+returns = "i64"            # f32 bits packed into the low 32 bits of an i64 (Option-C ABI)
+output_encoding = "f32_bits_i64_le"  # f32::to_bits() as i64, 8 LE bytes, then sha256
