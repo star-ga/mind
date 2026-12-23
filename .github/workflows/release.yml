@@ -8,8 +8,9 @@ name: Release
 # completed `ci.yml` run has proven green on every gate named in
 # .github/required-ci-jobs.tsv.
 #
-# This workflow deliberately owns no gates of its own, except the version check
-# that reads the other repositories, and creates no refs of its own. It used to
+# This workflow deliberately owns two gates only: the version check that reads
+# the other repositories, and the stop while a native canary reference is not
+# approved. It creates no refs of its own. It used to
 # do the opposite: `release` gated on `needs: build` alone, and the build job's
 # whole step list was Checkout / Install Rust / Cache / Install cross / Build /
 # Package / Upload — no test, no keystone, no cross-substrate identity. Because

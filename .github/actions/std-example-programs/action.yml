@@ -44,12 +44,12 @@ runs:
           red() { echo "::error file=$f::$f: $1"; exit 1; }
           case "$(grep -c "$MARK" "$f")" in 0) ;; 1) [ -n "$said" ] || red "the line '$MARK' is not line 1, or it has not the form 'Today: <command>. Missing: <feature>.'" ;; *) red "the line '$MARK' stands more than once" ;; esac
           if [ -f "$dir/Mind.toml" ]; then cp -r "$dir/." "$d/src"; entry=(); else cp "$f" "$d/src/"; fi
-          if ( cd "$d/src" && "$M" build "${entry[@]}" --backend mlir --target cpu --emit binary --optimize debug --no-cache --out "$d/program" ) > "$d/log" 2>&1 && [ -s "$d/program" ]; then
+          if ( cd "$d/src" && timeout 300 "$M" build "${entry[@]}" --backend mlir --target cpu --emit binary --optimize debug --no-cache --out "$d/program" ) > "$d/log" 2>&1 && [ -s "$d/program" ]; then
             [ -z "$said" ] || red "it builds now: remove its first line"
             echo "builds $f"; return; fi
           [ -n "$said" ] || { tail -n 20 "$d/log"; red "it does not build, and its first line does not say so"; }
           today='no command'
-          if "$M" check "$f" > "$d/log" 2>&1; then today='`mindc check`'; elif "$M" fmt --check "$f" > "$d/log" 2>&1; then today='`mindc fmt --check`'; fi
+          if timeout 120 "$M" check "$f" > "$d/log" 2>&1; then today='`mindc check`'; elif timeout 60 "$M" fmt --check "$f" > "$d/log" 2>&1; then today='`mindc fmt --check`'; fi
           [ "$said" = "$today" ] || red "its first line says that $said works today, but the command that works is: $today"
           echo "$today $f"; }
         export -f one

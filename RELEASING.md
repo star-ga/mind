@@ -15,6 +15,6 @@
 3. Commit these changes and ensure `main` is green on CI for that commit. When the run on `main` skipped the long jobs, start one full run by hand (`gh workflow run ci.yml --ref main`) and wait for green: a tag needs it.
 4. Push the release tag for the CI-green commit: `git tag -a vX.Y.Z <commit> && git push origin vX.Y.Z`
 5. Draft GitHub release (Release Drafter will prefill if configured).
-6. Note feature compatibility with `mind-runtime` in the release notes.
+6. Note in the release notes which runtime features the release works with.
 7. For every published native ELF, run the evidence anchor step and its tamper test in
    [`docs/release-evidence-anchor.md`](docs/release-evidence-anchor.md).

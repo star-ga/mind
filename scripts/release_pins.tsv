@@ -8,7 +8,7 @@ pin	.github/actions/nonempty-artifact/action.yml	file	daa6dea71706d9e1793e772aeb
 pin	.github/actions/qemu-user/action.yml	file	2e479ae219ed9644b8d2b44f233c284de5955dd6089542d48082ee42a3e8ce65	2026-12-07	local action of job mindcraft_self_host
 pin	.github/actions/seed-ledger/action.yml	file	8b4bf9b6845d0affff6c88b686955f071bed855413f6be03fcd22ad47808837a	2026-12-07	local action of job mindcraft_self_host (runs mindc from MINDC_REL)
 pin	.github/actions/verify-toolchain/action.yml	file	1ca5395d6175e3c031eb7bbe0c0a9e4cc2efd3d4f57e16b04149fad3aca51fe7	2026-12-07	local action of job mindcraft_self_host
-pin	.github/actions/std-example-programs/action.yml	file	69040acddbebfadf047bc2818c8e8ad4b10b725289b6eb3ff091cd33a80b70ae	2026-12-23	runs the actions of the tools written in MIND
+pin	.github/actions/std-example-programs/action.yml	file	2c7d58485d0b04ace596fa88b363449cf52792589810ae1f9145e2646ce76bea	2026-12-23	runs the actions of the tools written in MIND
 pin	.github/actions/mind-loops/action.yml	file	9e3ec90bd29fb085a8550f645fea345ab2629d6b0fc95eec595bb2e7e06d296b	2026-12-23	the closed forms of marked loops: cases, values, comparison with mindc
 pin	.github/actions/mind-modules/action.yml	file	96508bbc7694ae463733ef48951c00e193d23625a14e6a30fe73412f242f6b52	2026-12-23	the module system: all answers of its test program on both back ends
 token	name-equals-reference	(?:MINDC_BIN|MINDC|MIND_BIN)=(?:"\$MINDC_REL/(?:mindc|mind)"(?=[\s\\]|$)|\$MINDC_REL/(?:mindc|mind)(?=[\s"\\]|$))	2026-12-06	a name directly before = and a reference
