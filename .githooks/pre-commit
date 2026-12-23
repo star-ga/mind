@@ -55,4 +55,12 @@ for gate in scripts/check_no_ai_attribution.sh scripts/check_json_not_evidence.s
   fi
 done
 
+# Source only: a compiled file or an archive enters the tree through one list.
+if [ -n "$PY" ] && [ -f scripts/check_no_binaries.py ]; then
+  if ! "$PY" -B scripts/check_no_binaries.py; then
+    echo "pre-commit: compiled file or archive off the list - commit blocked." >&2
+    exit 1
+  fi
+fi
+
 exit 0

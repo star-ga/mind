@@ -18,6 +18,17 @@ pub(crate) fn key(owner: &str, name: &str) -> String {
     format!("{owner}.{name}")
 }
 
+/// Does a module that the lowered one imports declare the constant `name`? The bare names of
+/// the project table are no answer: they hold the constants of every module.
+pub(crate) fn imported(name: &str) -> bool {
+    let current = crate::qualified_enums::current_module_path();
+    super::collision_targets(current.as_deref()).is_some_and(|targets| {
+        targets.iter().any(|owner| {
+            crate::ir::project_consts::project_const_value(&key(owner, name)).is_some()
+        })
+    })
+}
+
 fn declared<'a>(items: &'a [Node], out: &mut Vec<(&'a str, &'a Node)>) {
     for item in items {
         match item {

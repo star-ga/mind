@@ -1,0 +1,68 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Can the parser read the new text? A closed form is higher and deeper than its loop, and the parser
+// has limits. The parser itself answers, so there is no second copy of its limits here.
+
+import front_buf;
+import front_nodes;
+import front_state;
+import front_stmt;
+import loop_shape;
+import loop_state;
+import loop_text;
+
+// shortcut: one refusal for each parse, at most this many for a file; the next run gives the rest.
+fn loop_most_tries() -> i64 {
+    64
+}
+
+// The change at the offset of an error: the last one that begins before it, else the first one.
+fn loop_change_at(p: i64, at: i64) -> i64 {
+    let places: i64 = loop_get(p, 248);
+    let changes: i64 = loop_get(p, 40);
+    let mut found: i64 = 0 - 1;
+    let mut i: i64 = 0;
+    while i < grow_len(places) {
+        if grow_get(changes, i * 3 + 2) != 2 && (found < 0 || grow_get(places, i) <= at) {
+            found = i;
+        }
+        i = i + 1;
+    }
+    found
+}
+
+// Refuse each loop whose closed form the parser does not read.
+pub fn loop_fit(p: i64) -> i64 {
+    let changes: i64 = loop_get(p, 40);
+    if loop_get(p, 240) == 0 {
+        loop_put(p, 240, st_new())
+    }
+    let again: i64 = loop_get(p, 240);
+    let mut tries: i64 = 0;
+    while tries < loop_most_tries() {
+        let b: i64 = buf_new(st_mem(loop_st(p)));
+        loop_push_source(p, b);
+        buf_reserve(b, buf_len(b) + 16);
+        st_open(again, buf_addr(b), buf_len(b));
+        parse_source(again);
+        if st_err(again) == 0 {
+            return 0;
+        }
+        let k: i64 = loop_change_at(p, st_err_pos(again));
+        if k < 0 {
+            return 0;
+        }
+        let id: i64 = grow_get(changes, k * 3);
+        let mut code: i64 = 2202;
+        if loop_is_sum(p, id) == 0 {
+            code = 2201;
+        }
+        loop_no(p, "the closed form is higher or deeper than the parser reads (a shorter bound, factor or term can close)");
+        loop_refuse(p, id, code);
+        grow_set(changes, k * 3 + 2, 2);
+        tries = tries + 1;
+    }
+    0
+}

@@ -1,0 +1,381 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Statements that steer the program: return, let, if, for, while, loop, region, assert.
+
+import front_names;
+import front_kinds;
+import front_words;
+import front_state;
+import front_nodes;
+import front_scan;
+import front_lex;
+import front_type;
+import front_expr;
+import front_call;
+import front_stmt;
+import front_buf;
+
+pub fn flow_statement(st: i64, w: i64) -> i64 {
+    if w - w_let() == 0 {
+        return parse_let(st);
+    }
+    if w - w_return() == 0 {
+        return parse_return(st);
+    }
+    if w - w_if() == 0 {
+        return parse_if(st, 0);
+    }
+    if w - w_while() == 0 || w - w_loop() == 0 {
+        return parse_while(st, w);
+    }
+    if w - w_for() == 0 {
+        return parse_for(st, 0);
+    }
+    if w - w_assert() == 0 {
+        return parse_assert(st);
+    }
+    if w - w_print() == 0 {
+        return parse_print(st);
+    }
+    if w - w_region() == 0 {
+        return parse_region(st);
+    }
+    parse_jump(st)
+}
+
+// `break` or `continue`
+pub fn parse_jump(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    let w: i64 = take_word(st);
+    let mut kind: i64 = nk_break();
+    if w - w_continue() == 0 {
+        kind = nk_continue();
+    }
+    node_to(st, kind, start, 0, 0, 0)
+}
+
+pub fn parse_return(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_blanks(st);
+    let c: i64 = peek(st);
+    let mut v: i64 = 0;
+    if at_end(st) == 0 && c != 125 && c != 59 && c != 10 {
+        v = parse_expr(st);
+        if v < 0 {
+            return 0 - 1;
+        }
+    }
+    node_to(st, nk_return(), start, v, 0, 0)
+}
+
+// `(a, b)` of a let. Returns the list of the names or -1.
+fn tuple_names(st: i64) -> i64 {
+    if expect_nested(st, 40) < 0 {
+        return 0 - 1;
+    }
+    let from: i64 = list_begin(st);
+    let mut more: i64 = 1;
+    skip_lines(st);
+    while more == 1 && peek(st) != 41 && at_end(st) == 0 {
+        let name: i64 = take_word(st);
+        if name == 0 {
+            return st_fail(st, "expected variable name in tuple binding");
+        }
+        list_push(st, name);
+        skip_lines(st);
+        more = eat(st, 44);
+        if more == 1 {
+            skip_lines(st)
+        }
+    }
+    let l: i64 = list_end(st, from);
+    if expect(st, 41) < 0 {
+        return 0 - 1;
+    }
+    l
+}
+
+// `= value` of a let.
+fn let_value(st: i64) -> i64 {
+    skip_lines(st);
+    if expect(st, 61) < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    parse_expr(st)
+}
+
+fn parse_let(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_lines(st);
+    let writes: i64 = eat_word(st, w_mut());
+    if writes == 1 {
+        skip_lines(st)
+    }
+    if peek(st) == 40 {
+        let names: i64 = tuple_names(st);
+        if names < 0 {
+            return 0 - 1;
+        }
+        let v: i64 = let_value(st);
+        if v < 0 {
+            return 0 - 1;
+        }
+        if ivec_len(names) == 1 {
+            let one: i64 = node_to(st, nk_let(), start, ivec_get(names, 0), writes, 0);
+            return node_more(st, one, v, 1, 0, 0);
+        }
+        return node_to(st, nk_let_tuple(), start, names, writes, v);
+    }
+    let name: i64 = take_word(st);
+    if name == 0 {
+        return st_fail(st, "expected variable name");
+    }
+    skip_lines(st);
+    let mut ty: i64 = 0;
+    if eat(st, 58) == 1 {
+        skip_lines(st);
+        ty = parse_type(st);
+        if ty < 0 {
+            return 0 - 1;
+        }
+    }
+    let v: i64 = let_value(st);
+    if v < 0 {
+        return 0 - 1;
+    }
+    node_more(st, node_to(st, nk_let(), start, name, writes, ty), v, 0, 0, 0)
+}
+
+// `chained`: this `if` is written after `else`. Each such link is one nesting level.
+pub fn parse_if(st: i64, chained: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_lines(st);
+    let cond: i64 = parse_head(st);
+    if cond < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    let then: i64 = parse_body(st);
+    if then < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    let has: i64 = eat_word(st, w_else());
+    let mut other: i64 = 0;
+    if has == 1 {
+        skip_lines(st);
+        if at_word(st, w_if()) == 1 {
+            let outer: i64 = nest_in(st);
+            if outer < 0 {
+                return 0 - 1;
+            }
+            let n: i64 = parse_if(st, 1);
+            nest_out(st, outer);
+            if n < 0 {
+                return 0 - 1;
+            }
+            let from: i64 = list_begin(st);
+            list_push(st, n);
+            other = list_end(st, from);
+        } else {
+            if expect(st, 123) < 0 {
+                return 0 - 1;
+            }
+            other = body_rest(st);
+            if other < 0 {
+                return 0 - 1;
+            }
+        }
+    }
+    node_more(st, node_to(st, nk_if(), start, cond, then, has), other, chained, 0, 0)
+}
+
+// The end of `a..=b` as the end of `a..c`: an integer literal, also with a sign.
+fn exclusive_end(st: i64, end: i64) -> i64 {
+    let k: i64 = node_kind(st, end);
+    let mut value: i64 = 0;
+    let mut good: i64 = 0;
+    if k - nk_lit_int() == 0 || k - nk_lit_bool() == 0 {
+        value = node_a(st, end);
+        if value != 9223372036854775807 {
+            good = 1;
+        }
+    }
+    if k - nk_neg() == 0 {
+        let n: i64 = node_a(st, end);
+        if node_is(st, n, nk_lit_int()) == 1 || node_is(st, n, nk_lit_bool()) == 1 {
+            value = 0 - node_a(st, n);
+            // 1 - n does not fit in an i64 when n is below -(2^63 - 2).
+            if node_a(st, n) >= 0 - 9223372036854775806 {
+                good = 1;
+            }
+        }
+    }
+    if good == 0 {
+        return st_fail(st, "inclusive range `a..=b` needs an integer literal end here; write `a..b + 1` for another end (`b + 1` is the same loop unless b is the largest value)");
+    }
+    let next: i64 = value + 1;
+    let start: i64 = node_start(st, end);
+    let stop: i64 = node_end(st, end);
+    if next < 0 && next != 0 - 9223372036854775807 - 1 {
+        let size: i64 = node_new(st, nk_lit_int(), start, stop, 0 - next, 5, 0);
+        return node_new(st, nk_neg(), start, stop, size, 0, 0);
+    }
+    node_new(st, nk_lit_int(), start, stop, next, 5, 0)
+}
+
+pub fn parse_for(st: i64, attrs: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_lines(st);
+    let name: i64 = take_word(st);
+    if name == 0 {
+        return st_fail(st, "expected loop variable name");
+    }
+    skip_lines(st);
+    if eat_word(st, w_in()) == 0 {
+        return st_fail(st, "expected 'in' after loop variable");
+    }
+    skip_lines(st);
+    let first: i64 = parse_head(st);
+    if first < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    let inclusive: i64 = eat3(st, 46, 46, 61);
+    // A second `..` after `..=` is an error, so `eat2` runs only when there was no `..=`.
+    let mut range: i64 = inclusive;
+    if inclusive == 0 {
+        range = eat2(st, 46, 46);
+    }
+    let mut end: i64 = 0;
+    let mut written: i64 = 0;
+    if range == 1 {
+        skip_lines(st);
+        written = parse_head(st);
+        if written < 0 {
+            return 0 - 1;
+        }
+        end = written;
+        if inclusive == 1 {
+            end = exclusive_end(st, written);
+            if end < 0 {
+                return 0 - 1;
+            }
+        }
+    }
+    skip_lines(st);
+    let body: i64 = parse_body(st);
+    if body < 0 {
+        return 0 - 1;
+    }
+    if range == 0 {
+        return node_more(st, node_to(st, nk_foreach(), start, name, first, body), 0, attrs, 0, 0);
+    }
+    node_more(st, node_to(st, nk_for(), start, name, first, end), body, attrs, inclusive, written)
+}
+
+// `while c { }` and `loop { }`, which is `while 1 { }` in the tree.
+fn parse_while(st: i64, w: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_lines(st);
+    let mut cond: i64 = 0;
+    if w - w_while() == 0 {
+        cond = parse_head(st);
+        if cond < 0 {
+            return 0 - 1;
+        }
+        skip_lines(st)
+    }
+    let body: i64 = parse_body(st);
+    if body < 0 {
+        return 0 - 1;
+    }
+    if w - w_while() == 0 {
+        return node_to(st, nk_while(), start, cond, body, 0);
+    }
+    cond = node_to(st, nk_lit_int(), start, 1, 5, 0);
+    node_to(st, nk_while(), start, cond, body, 1)
+}
+
+pub fn parse_region(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_lines(st);
+    let body: i64 = parse_body(st);
+    if body < 0 {
+        return 0 - 1;
+    }
+    node_to(st, nk_region(), start, body, 0, 0)
+}
+
+// The text of a message between its quotes, with its escapes.
+fn message_text(st: i64) -> i64 {
+    let text: i64 = st_text(st);
+    let start: i64 = st_pos(st);
+    let mut p: i64 = start;
+    while p < st_len(st) && byte_at(st, p) != 34 {
+        if byte_at(st, p) == 92 && p + 1 < st_len(st) {
+            p = p + 1;
+        }
+        p = p + 1;
+    }
+    st_set_pos(st, p);
+    if eat(st, 34) == 0 {
+        return st_fail(st, "unterminated assert message string");
+    }
+    stab_add(st_stab(st), text + start, p - start)
+}
+
+fn parse_assert(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_blanks(st);
+    let mut cond: i64 = parse_expr(st);
+    if cond < 0 {
+        return 0 - 1;
+    }
+    let mut message: i64 = 0;
+    let mut brackets: i64 = 0;
+    let mut bytes: i64 = 0;
+    if node_is(st, cond, nk_tuple()) == 1 {
+        let l: i64 = node_a(st, cond);
+        if ivec_len(l) != 2 {
+            return st_fail(st, "an assert condition must be one expression, not a tuple");
+        }
+        let second: i64 = ivec_get(l, 1);
+        if node_is(st, second, nk_lit_str()) == 0 {
+            return st_fail(st, "an assert's second operand must be a string message: `assert(cond, \"message\")`; a failed assert always aborts");
+        }
+        // The node of `b"x"` starts at the quote too.
+        bytes = node_b(st, second);
+        let from: i64 = node_start(st, second) + 1;
+        message = stab_add(st_stab(st), st_text(st) + from, node_end(st, second) - 1 - from);
+        cond = ivec_get(l, 0);
+        brackets = 1;
+    }
+    skip_blanks(st);
+    if brackets == 0 && eat(st, 44) == 1 {
+        skip_lines(st);
+        if eat(st, 34) == 1 {
+            message = message_text(st);
+            if message < 0 {
+                return 0 - 1;
+            }
+        }
+    }
+    skip_blanks(st);
+    eat(st, 59);
+    let mut has: i64 = 0;
+    if message > 0 {
+        has = 1;
+    }
+    node_more(st, node_to(st, nk_assert(), start, cond, message, has), brackets, bytes, 0, 0)
+}

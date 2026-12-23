@@ -1,0 +1,88 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The test program of the closed forms of loops. It prints the count of cases and of failures.
+// Exit: 0 all good, 1 a case failed, 2 a wrong expectation is not counted.
+
+import front_buf;
+import front_mem;
+import loop_t_case;
+import loop_t_line_sum;
+import loop_t_line_power;
+import loop_t_line_map;
+import loop_t_line_where;
+import loop_t_line_refused;
+import loop_t_line_run;
+import loop_t_guard;
+import loop_t_width;
+import loop_t_place;
+import loop_t_file;
+import loop_t_kind;
+import loop_t_long;
+import loop_t_line_form;
+import loop_t_line_value;
+import loop_t_many;
+import loop_t_map;
+import loop_t_names;
+import loop_t_power;
+import loop_t_receipt;
+import loop_t_refused;
+import loop_t_sum;
+
+// Each wrong expectation must fail, or a program that compares nothing is green.
+fn control() -> i64 {
+    let t: i64 = loop_t_new(1);
+    loop_t_gives(t, "text", "let a = 1;", "let a = 2;");
+    loop_t_gives(t, "no program", "let a = ;", "let a = ;");
+    loop_t_refuses(t, "refusal", "let a = 1;", "1:1 2201 reason\n");
+    loop_t_receipts(t, "receipt", "let a = 1;", "00");
+    loop_t_helps(t, "help", "help");
+    loop_t_set_gives(t, "set", "let a = 1;", "let a = 1;", "let a = 2;");
+    loop_t_set_refuses(t, "set refusal", "let a = 1;", "let a = 1;", "1:1 2201 reason\n");
+    loop_t_long(t, "long", 2, "let a = 1", " + 1", ";", "", "", "1:1 2201 reason\n");
+    if loop_t_count(t) == 8 && loop_t_failed(t) == 8 {
+        return 0;
+    }
+    1
+}
+
+pub fn main() -> i64 {
+    if control() == 1 {
+        return 2;
+    }
+    let t: i64 = loop_t_new(0);
+    loop_t_sum_cases(t);
+    loop_t_names_cases(t);
+    loop_t_power_cases(t);
+    loop_t_map_cases(t);
+    loop_t_many_cases(t);
+    loop_t_refused_cases(t);
+    loop_t_receipt_cases(t);
+    loop_t_line_value_cases(t);
+    loop_t_line_form_cases(t);
+    loop_t_long_cases(t);
+    loop_t_file_cases(t);
+    loop_t_place_cases(t);
+    loop_t_width_cases(t);
+    loop_t_kind_cases(t);
+    loop_t_guard_cases(t);
+    loop_t_line_run_cases(t);
+    loop_t_line_refused_cases(t);
+    loop_t_line_where_cases(t);
+    loop_t_line_map_cases(t);
+    loop_t_line_power_cases(t);
+    loop_t_line_sum_cases(t);
+    loop_t_helps(t, "refused.help", "`#[collapse]` requires `for i in LO..HI { acc = acc + (A*i + B) }` (affine sum), `for i in LO..HI { acc = acc * R }` (geometric), or `for i in LO..HI { x = f(x) }` where f is a Q16.16 contraction over qmul/qadd/qsub/qdiv/cos_q16 with const bounds and a const seed (fixed-point iteration)");
+    let b: i64 = buf_new(mem_new());
+    buf_push_str(b, "cases: ");
+    buf_push_i64(b, loop_t_count(t));
+    buf_push_str(b, "\nfailed: ");
+    buf_push_i64(b, loop_t_failed(t));
+    buf_push_str(b, "\n");
+    loop_t_print(b);
+    if loop_t_failed(t) > 0 {
+        return 1;
+    }
+    0
+}

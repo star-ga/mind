@@ -26,6 +26,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import ci_parts  # the parts of a job and the shards of a test tier
+
 ROOT = Path(__file__).resolve().parents[1]
 GATE = "self_host_native_cf_smoke"
 SMOKE = ROOT / "examples" / "mindc_mind" / f"{GATE}.py"
@@ -102,9 +104,9 @@ def _arg(argv: list[str], name: str, default: Path) -> Path:
 def problems(workflows: list[Path], argv: list[str], segments) -> list[str]:
     """The lint entry. `segments(workflow)` yields (line, shell segment) of its run blocks; options of the lint
     --smoke, --cases-actual and --cases-want replace the real files (the self-test drives them)."""
-    calls = _calls(workflows, segments)
+    calls, parts = _calls(workflows, segments), ci_parts.problems(workflows)
     if not calls:
-        return []  # not wired in these workflows: SMOKE_WIRING.tsv and smoke_wiring_lint.py govern that
+        return parts  # not wired in these workflows: SMOKE_WIRING.tsv and smoke_wiring_lint.py govern that
     smoke = _arg(argv, "--smoke", SMOKE)
     if "--cases-actual" in argv:
         actual = _rows(_arg(argv, "--cases-actual", SMOKE).read_text(encoding="utf-8"))
@@ -118,7 +120,7 @@ def problems(workflows: list[Path], argv: list[str], segments) -> list[str]:
     if not out:
         print(f"[PASS] {GATE}: {len(calls)} call(s) run each group once, each floor is its measured count, "
               f"{len(actual)} cases pinned")
-    return out
+    return out + parts
 
 
 # ---- self-test: every rule has a red control; the real tree is the green one ----
@@ -290,4 +292,5 @@ def case_stage1_files_are_bound_to_the_tree() -> None:
 def self_test() -> list[str]:
     for fn in sorted((v for k, v in globals().items() if k.startswith("case_") and callable(v)), key=lambda f: f.__name__):
         fn()
+    ci_parts.self_test(_check)
     return _FAILURES

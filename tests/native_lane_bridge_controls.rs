@@ -327,7 +327,7 @@ fn a_judge_refusal_with_another_key_leaves_the_decision_to_the_host_fences() {
     case.runs(MARKED_FN, 7);
     assert_eq!(case.compiler_runs(), 2);
     let beside = Case::new(true);
-    let source = "struct P { a: i64 }\n#[raw_memory]\nfn seven() -> i64 { return 7; }\nfn main() -> i64 { return seven(); }\n";
+    let source = "type P = i64;\n#[raw_memory]\nfn seven() -> i64 { return 7; }\nfn main() -> i64 { return seven(); }\n";
     beside.refuses(source, "lane.source.top_level");
     let (build, _) = beside.build(source);
     let stderr = String::from_utf8_lossy(&build.stderr);
@@ -362,8 +362,8 @@ fn ten_refused_sources_keep_their_key_when_the_word_stands_in_a_comment() {
             "#[inline]\nconst K: i64 = 7;\n",
             "lane.source.const_attributes",
         ),
-        ("struct P { a: i64 }\n", "lane.source.top_level"),
-        ("enum E { A }\n", "lane.source.top_level"),
+        ("type P = i64;\n", "lane.source.top_level"),
+        ("trait T { fn f(self) -> i64 }\n", "lane.source.top_level"),
         (
             "fn main() -> i64 { let f = |; x: i64| -> i64 { return x + 1; }; return 7; }\n",
             "lane.source.closure",

@@ -83,12 +83,9 @@ examples/**/*.html
 /examples/remizov_benchmark.mind
 /examples/remizov_feynman.mind
 /examples/remizov_gpu.mind
-/examples/remizov_inverse.mind
 /examples/remizov_solver.mind
-/examples/remizov_verify.mind
 /examples/fft_signal.mind
 /examples/policy.mind
-/examples/compliance/auditable_model.mind
 /examples/zoo/
 
 # build artifacts must not be committed (unprotected .so)

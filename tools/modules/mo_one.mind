@@ -1,0 +1,216 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The set of one file: the file alone, or the file with its project around it. The functions fill
+// the modules of the system in their order and return 0, or -1 and an error.
+
+import front_buf;
+import mo_error;
+import mo_full;
+import mo_manifest;
+import mo_path;
+import mo_read;
+import mo_set;
+import mo_sort;
+import mo_sources;
+import mo_state;
+import mo_std;
+import mo_sys;
+
+pub fn mo_has_local(mo: i64, f: i64) -> i64 {
+    let l: i64 = mo_f_imports(f);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        if mo_is_std(mo, mo_get(grow_get(l, i), 0)) == 0 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+fn mo_has_strange_std(mo: i64, f: i64) -> i64 {
+    let l: i64 = mo_f_imports(f);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let path: i64 = mo_get(grow_get(l, i), 0);
+        if mo_is_std(mo, path) == 1 && mo_std_kind(mo, path) == 0 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+pub fn mo_be_alone(mo: i64, f: i64) -> i64 {
+    grow_cut(mo_modules(mo), 0);
+    mo_put(mo, 232, 1);
+    mo_put(mo, 72, mo_get(f, 120));
+    mo_put(mo, 208, 0);
+    mo_put(f, 8, mo_name_of(mo, "crate"));
+    grow_push(mo_modules(mo), f);
+    0
+}
+
+// The error for local imports without a project. It names each one once: a build in the order of the
+// file, the others by their bytes.
+pub fn mo_say_no_project(mo: i64, f: i64) -> i64 {
+    let l: i64 = mo_f_imports(f);
+    let once: i64 = mo_list(mo);
+    let mut b: i64 = 0;
+    let names: i64 = mo_text(mo);
+    let mut at: i64 = 0 - 1;
+    let mut i: i64 = 0;
+    mo_maps_clear(mo);
+    while i < grow_len(l) {
+        let path: i64 = mo_get(grow_get(l, i), 0);
+        if mo_is_std(mo, path) == 0 && mo_get(mo_map(mo, path), 88) == 0 {
+            mo_put(mo_map(mo, path), 88, 1);
+            if at < 0 {
+                at = mo_get(grow_get(l, i), 24);
+            }
+            grow_push(once, path)
+        }
+        i = i + 1;
+    }
+    mo_maps_clear(mo);
+    if mo_route(mo) != 2 {
+        mo_sort(mo, once, mo_by_bytes())
+    }
+    i = 0;
+    while i < grow_len(once) {
+        if i > 0 {
+            if mo_route(mo) == 3 {
+                buf_push_str(names, "\", \"")
+            } else {
+                buf_push_str(names, ", ")
+            }
+        }
+        mo_push_name(mo, names, grow_get(once, i));
+        i = i + 1;
+    }
+    if mo_route(mo) == 3 {
+        b = mo_say(mo, 1, "scope.missing_project", f, at);
+        mo_push_quoted(mo, b, "`", mo_f_path(f), "` imports [\"");
+        buf_push_bytes(b, buf_addr(names), buf_len(names));
+        buf_push_str(b, "\"] but no project manifest governs it; the native backend needs a resolved project to know which siblings belong in the image");
+        return 0 - 1;
+    }
+    b = mo_say(mo, 1, "type_check::E2042", f, at);
+    buf_push_str(b, "local import(s) ");
+    buf_push_bytes(b, buf_addr(names), buf_len(names));
+    if mo_route(mo) == 2 {
+        mo_push_quoted(mo, b, " in ", mo_f_path(f), " require an enclosing Mind.toml project, and no Mind.toml governs ");
+        mo_push_quoted(mo, b, "", mo_parent(mo, mo_f_path(f)), ": add a Mind.toml there (or in a parent directory) so the build compiles the imported module(s) with the entry");
+        return 0 - 1;
+    }
+    buf_push_str(b, " require an enclosing Mind.toml project that declares the source set; add a Mind.toml in the file's directory or a parent");
+    0 - 1
+}
+
+// The other files of the project of `f`, sorted by key behind it.
+fn mo_around(mo: i64, f: i64, project: i64) -> i64 {
+    let mf: i64 = mo_manifest_read(mo, project);
+    if mf == 0 {
+        return 0 - 1;
+    }
+    let entry: i64 = mo_inside(mo, project, mo_get(mf, 24), "manifest entry");
+    let l: i64 = mo_list(mo);
+    if entry < 0 || mo_project_files(mo, mf, entry, f, 0, 0, l) < 0 {
+        return 0 - 1;
+    }
+    let others: i64 = mo_list(mo);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        if grow_get(l, i) - f != 0 {
+            grow_push(others, grow_get(l, i))
+        }
+        i = i + 1;
+    }
+    mo_sort(mo, others, mo_by_key());
+    grow_push(mo_modules(mo), f);
+    mo_take_files(mo, others)
+}
+
+// A file that is read already, with its folder. Only an import of the project, or a `std` import
+// that no shipped module has, leads to the project.
+pub fn mo_one_file(mo: i64, f: i64, folder: i64, path: i64) -> i64 {
+    mo_put(mo, 80, f);
+    let local: i64 = mo_has_local(mo, f);
+    if local == 0 && mo_has_strange_std(mo, f) == 0 {
+        return mo_be_alone(mo, f);
+    }
+    let before: i64 = grow_len(mo_errors(mo));
+    let mut project: i64 = 0;
+    if folder > 0 {
+        project = mo_project_for(mo, folder, path);
+    }
+    if project > 0 && mo_around(mo, f, project) == 0 {
+        return 0;
+    }
+    if local == 0 {
+        grow_cut(mo_errors(mo), before);
+        return mo_be_alone(mo, f);
+    }
+    if project == 0 {
+        return mo_say_no_project(mo, f);
+    }
+    0 - 1
+}
+
+fn mo_say_named(mo: i64, path: i64, why: String) -> i64 {
+    let b: i64 = mo_say_at(mo, 1, "source::unreadable", path);
+    mo_push_quoted(mo, b, "cannot read `", path, "`: ");
+    buf_push_str(b, why);
+    0 - 1
+}
+
+// The record of the file that the command names, read. Returns 0 and an error when it is no file.
+pub fn mo_named(mo: i64, path: i64) -> i64 {
+    let full: i64 = mo_absolute(mo, mo_name_addr(mo, path), mo_name_len(mo, path));
+    let folder: i64 = mo_folder_of(mo, path);
+    let kind: i64 = mo_kind(mo, mo_name_addr(mo, full), 1);
+    if mo_get(mo, 256) == 0 {
+        if kind == 2 {
+            mo_say_named(mo, path, "it is a folder");
+            return 0;
+        }
+        if kind == 0 {
+            mo_say_named(mo, path, "it is no regular file");
+            return 0;
+        }
+        if kind != 1 {
+            let b: i64 = mo_say_at(mo, 1, "source::unreadable", path);
+            mo_push_quoted(mo, b, "cannot read `", path, "`: ");
+            mo_push_errno(b, kind);
+            return 0;
+        }
+    }
+    let mut real: i64 = 0;
+    if folder > 0 {
+        real = mo_full(mo, folder, mo_name_addr(mo, path) + mo_base(mo, path), mo_name_len(mo, path) - mo_base(mo, path));
+        if real < 0 {
+            real = mo_join(mo, folder, mo_name_addr(mo, path) + mo_base(mo, path), mo_name_len(mo, path) - mo_base(mo, path));
+        }
+    } else {
+        real = full;
+    }
+    let f: i64 = mo_file_add(mo, real, mo_parent(mo, real));
+    if mo_get(mo, 256) != 0 {
+        mo_file_text(mo, f, mo_get(mo, 264), mo_get(mo, 272))
+    } else {
+        mo_file_read(mo, f)
+    }
+    if mo_f_parsed(f) == 4 {
+        return 0;
+    }
+    f
+}
+
+pub fn mo_set_of_file(mo: i64, path: i64) -> i64 {
+    let f: i64 = mo_named(mo, path);
+    if f == 0 {
+        return 0 - 1;
+    }
+    mo_one_file(mo, f, mo_folder_of(mo, path), path)
+}

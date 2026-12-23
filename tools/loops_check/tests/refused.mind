@@ -1,0 +1,227 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Marked loops with no closed form. The lines with a code from E2201 on are those of `mindc check`.
+
+const LAST: i64 = 9
+
+fn f0() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..5 {
+        s = s + i * i;
+    }
+    s
+}
+
+fn f1() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..5 {
+        s = s + i;
+        s = s + 1;
+    }
+    s
+}
+
+fn f2() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..5 {
+        print(i);
+    }
+    s
+}
+
+fn f3() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..5 {
+        s = s - i;
+    }
+    s
+}
+
+fn f4() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..5 {
+        s = s + s * i;
+    }
+    s
+}
+
+fn f5() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..s {
+        s = s + i;
+    }
+    s
+}
+
+fn f6(i: i64) -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..i {
+        s = s + 1;
+    }
+    s
+}
+
+fn half7(x: i64) -> i64 {
+    x / 2 + 1
+}
+fn f7() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..half7(9) {
+        s = s + i;
+    }
+    s
+}
+
+fn f8() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..5 {
+        s = s * i;
+    }
+    s
+}
+
+fn f9() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..5 {
+        s = s * (s + i);
+    }
+    s
+}
+
+fn half10(x: i64) -> i64 {
+    x / 2 + 1
+}
+fn f10() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..5 {
+        s = s * half10(i);
+    }
+    s
+}
+
+fn f11() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..5 {
+        s = 2 * i;
+    }
+    s
+}
+
+fn f12() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 9223372036854775804..9223372036854775807 {
+        s = s + i;
+    }
+    s
+}
+
+fn f13() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in -4611686018427387905..4611686018427387904 {
+        s = s * 3;
+    }
+    s
+}
+
+fn half14(x: i64) -> i64 {
+    x / 2 + 1
+}
+fn f14() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..5 {
+        s = half14(i);
+    }
+    s
+}
+
+fn two15(a: i64, b: i64) -> i64 {
+    a + b
+}
+fn f15() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..5 {
+        s = -(two15(s, i));
+    }
+    s
+}
+
+fn half16(x: i64) -> i64 {
+    x / 2 + 1
+}
+fn f16(n: i64) -> i64 {
+    let mut s: i64 = n;
+    #[collapse]
+    for i in 0..5 {
+        s = half16(s);
+    }
+    s
+}
+
+fn f17() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..9 {
+        s = 1 - s;
+    }
+    s
+}
+
+fn f18() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..90 {
+        s = s * 3 + 1;
+    }
+    s
+}
+
+fn half19(x: i64) -> i64 {
+    x / 2 + 1
+}
+fn f19() -> i64 {
+    let mut s: i64 = 4000;
+    #[collapse]
+    for i in 0..3 {
+        s = half19(s);
+    }
+    s
+}
+
+fn half20(x: i64) -> i64 {
+    x / 2 + 1
+}
+fn f20() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..70000 {
+        s = s / 1 + half20(0);
+    }
+    s
+}
+
+fn f21() -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..5 {
+        s = 10 / s;
+    }
+    s
+}

@@ -59,6 +59,7 @@ const ROWS: &[Row] = &[
         "-> f64 { return 1.0; }",
         "-> i64 { return 1; }",
     ),
+    row("lane.entry.no_result", "let x = 7; ", ""),
     row(
         "lane.extern.arity",
         "extern \"C\" { fn close() -> i32; }",
@@ -142,7 +143,7 @@ const ROWS: &[Row] = &[
     row("lane.source.set", "let s = {1, 2}; ", ""),
     row("lane.source.struct", "struct Q { h: i64 } ", ""),
     row("lane.source.tensor", "let g = grad(1); ", ""),
-    row("lane.source.top_level", "struct P { x: i64 }", ""),
+    row("lane.source.top_level", "trait T { fn f(self) -> i64 }", ""),
     row("lane.source.trait", "trait T { fn f(self) -> i64 } ", ""),
     row("lane.source.tuple", "let t = (1, 2); ", ""),
     row("lane.source.type_alias", "type T = i64; ", ""),

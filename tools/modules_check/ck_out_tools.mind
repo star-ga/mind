@@ -1,0 +1,179 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What the cases on names between modules ask, each answer as one text.
+
+import ck_case;
+import front_buf;
+import mo_find;
+import mo_state;
+import mo_table;
+
+// A project whose entry is `src/main.mind` with this text.
+pub fn out_project(t: i64, main: String) -> i64 {
+    ck_toml(t, "[build]\nentry = \"src/main.mind\"\n");
+    ck_file(t, "src/main.mind", main)
+}
+
+// The four routes of a project where 0 and 2 give one state and 1 and 3 give the other.
+pub fn out_routes(t: i64, all: String, reached: String) -> i64 {
+    ck_load(t, 0, "", "", all);
+    ck_load(t, 1, "src/main.mind", "", reached);
+    ck_load(t, 2, "", "", all);
+    ck_load(t, 3, "", "", reached)
+}
+
+pub fn out_module(t: i64, key: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let m: i64 = mo_find_key(mo, mo_name_of(mo, key));
+    if m < 0 {
+        ck_number(t, m, 0)
+    }
+    m
+}
+
+// `-` for no name.
+pub fn out_push(t: i64, b: i64, n: i64) -> i64 {
+    if n == 0 {
+        return buf_push_byte(b, 45);
+    }
+    buf_push_bytes(b, mo_name_addr(ck_system(t), n), mo_name_len(ck_system(t), n))
+}
+pub fn out_push_key(t: i64, b: i64, m: i64) -> i64 {
+    if m < 0 {
+        return buf_push_byte(b, 45);
+    }
+    out_push(t, b, mo_key(ck_system(t), m))
+}
+fn out_put(b: i64, word: String, n: i64) -> i64 {
+    buf_push_str(b, word);
+    buf_push_byte(b, 32);
+    buf_push_i64(b, n)
+}
+
+// The kind of the declaration that `mo_out` gives, 0 for none.
+fn out_found(t: i64, m: i64, name: i64, kind: i64) -> i64 {
+    let d: i64 = mo_out(ck_system(t), m, name, kind);
+    if d == 0 {
+        return 0;
+    }
+    if mo_de_name(d) - name != 0 {
+        return 0 - 1;
+    }
+    mo_de_kind(d)
+}
+
+// Each declaration in a line: kind, name, `mo_de_out`, what `mo_out` finds with this kind and with
+// kind 0, and `mo_out_name`.
+pub fn out_table(t: i64, key: String, want: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let m: i64 = out_module(t, key);
+    let b: i64 = buf_new(ck_memory(t));
+    let mut k: i64 = 0;
+    while k < mo_decl_count(mo, m) {
+        let d: i64 = mo_decl(mo, m, k);
+        let n: i64 = mo_de_name(d);
+        if k > 0 {
+            buf_push_byte(b, 10)
+        }
+        buf_push_i64(b, mo_de_kind(d));
+        buf_push_byte(b, 32);
+        out_push(t, b, n);
+        out_put(b, " out", mo_de_out(d));
+        out_put(b, " kind", out_found(t, m, n, mo_de_kind(d)));
+        out_put(b, " any", out_found(t, m, n, 0));
+        out_put(b, " list", mo_out_name(mo, m, n));
+        k = k + 1;
+    }
+    ck_same(t, b, want)
+}
+
+// The answer for one word. `what` 0: the owner of a qualifier. 1: the module of an import path.
+// 2: the kind that `mo_out` finds and `mo_out_name`.
+fn out_answer(t: i64, b: i64, what: i64, m: i64, n: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    if what == 2 {
+        buf_push_i64(b, out_found(t, m, n, 0));
+        buf_push_byte(b, 47);
+        return buf_push_i64(b, mo_out_name(mo, m, n));
+    }
+    if what == 1 {
+        return out_push_key(t, b, mo_find_import(mo, m, n));
+    }
+    let r: i64 = mo_owner(mo, m, n);
+    if r == 0 - 2 {
+        return buf_push_str(b, "std");
+    }
+    if r == 0 - 3 {
+        return buf_push_str(b, "two");
+    }
+    out_push_key(t, b, r)
+}
+
+// `<word>=<answer>` for each word of a list with one blank between two words.
+fn out_answers(t: i64, what: i64, key: String, words: String, want: String) -> i64 {
+    let m: i64 = out_module(t, key);
+    let b: i64 = buf_new(ck_memory(t));
+    let mut p: i64 = 0;
+    while p < words.len {
+        let mut e: i64 = p;
+        while e < words.len && __mind_load_i8(words.addr + e) != 32 {
+            e = e + 1;
+        }
+        if p > 0 {
+            buf_push_byte(b, 32)
+        }
+        buf_push_bytes(b, words.addr + p, e - p);
+        buf_push_byte(b, 61);
+        out_answer(t, b, what, m, mo_name(ck_system(t), words.addr + p, e - p));
+        p = e + 1;
+    }
+    ck_same(t, b, want)
+}
+pub fn out_owners(t: i64, key: String, words: String, want: String) -> i64 {
+    out_answers(t, 0, key, words, want)
+}
+pub fn out_finds(t: i64, key: String, words: String, want: String) -> i64 {
+    out_answers(t, 1, key, words, want)
+}
+pub fn out_names(t: i64, key: String, words: String, want: String) -> i64 {
+    out_answers(t, 2, key, words, want)
+}
+
+// Each import in a line: path, module that it names, `mo_im_std`, `mo_im_pub`.
+pub fn out_imports(t: i64, key: String, want: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let m: i64 = out_module(t, key);
+    let b: i64 = buf_new(ck_memory(t));
+    let mut k: i64 = 0;
+    while k < mo_import_count(mo, m) {
+        let im: i64 = mo_import(mo, m, k);
+        if k > 0 {
+            buf_push_byte(b, 10)
+        }
+        out_push(t, b, mo_im_path(im));
+        buf_push_byte(b, 32);
+        out_push_key(t, b, mo_im_target(im));
+        out_put(b, " std", mo_im_std(im));
+        out_put(b, " pub", mo_im_pub(im));
+        k = k + 1;
+    }
+    ck_same(t, b, want)
+}
+
+// The keys of the modules that `mo_imports` tells, each with a blank before it.
+pub fn out_uses(t: i64, key: String, want: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let m: i64 = out_module(t, key);
+    let b: i64 = buf_new(ck_memory(t));
+    let mut i: i64 = 0;
+    while i < mo_count(mo) {
+        if mo_imports(mo, m, i) == 1 {
+            buf_push_byte(b, 32);
+            out_push_key(t, b, i)
+        }
+        i = i + 1;
+    }
+    ck_same(t, b, want)
+}

@@ -1,0 +1,377 @@
+# Answers of mindc 0.10.6 (676fc904). Rows: see diag_replay.mind.
+case	special/colour:139_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--color=ALWAYS
+arg	--env=MINDC_COLOR=Never
+arg	--env=CLICOLOR_FORCE=1
+arg	--env=NO_COLOR=
+arg	--terminal=err
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	\x1b[1;31merror[parse][E1001]\x1b[0m: expected parameter name (p.mind:1:10)
+end	1
+case	special/colour:163_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--color=always
+arg	--env=MINDC_COLOR=bogus
+arg	--env=CLICOLOR_FORCE=
+arg	--env=CLICOLOR=0
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	\x1b[1;31merror[parse][E1001]\x1b[0m: expected parameter name (p.mind:1:10)
+end	1
+case	special/colour:18_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--color=always
+arg	--env=CLICOLOR_FORCE=1
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	\x1b[1;31merror[parse][E1001]\x1b[0m: expected parameter name
+err	  --> p.mind:1:10
+err	   | fn main( -> i64 {
+err	   |          ^
+end	1
+case	special/colour:19_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--env=CLICOLOR_FORCE=
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected parameter name (p.mind:1:10)
+end	1
+case	special/colour:211_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--color=never
+arg	--env=CLICOLOR_FORCE=1
+arg	--env=CLICOLOR=0
+arg	--terminal=err
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected parameter name (p.mind:1:10)
+end	1
+case	special/colour:259_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--color=ALWAYS
+arg	--env=MINDC_COLOR=Never
+arg	--env=CLICOLOR_FORCE=0
+arg	--terminal=out
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	\x1b[1;31merror[parse][E1001]\x1b[0m: expected parameter name (p.mind:1:10)
+end	1
+case	special/colour:30_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--color=always
+arg	--env=CLICOLOR=1
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected parameter name
+err	  --> p.mind:1:10
+err	   | fn main( -> i64 {
+err	   |          ^
+end	1
+case	special/colour:307_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--color=always
+arg	--env=MINDC_COLOR=bogus
+arg	--env=NO_COLOR=1
+arg	--env=CLICOLOR=0
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected parameter name (p.mind:1:10)
+end	1
+case	special/colour:31_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--env=CLICOLOR=
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected parameter name (p.mind:1:10)
+end	1
+case	special/colour:331_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--color=always
+arg	--env=MINDC_COLOR=\xff
+arg	--env=NO_COLOR=1
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected parameter name (p.mind:1:10)
+end	1
+case	special/colour:343_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--color=always
+arg	--env=NO_COLOR=0
+arg	--terminal=out
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected parameter name (p.mind:1:10)
+end	1
+case	special/colour:367_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--color=ALWAYS
+arg	--env=CLICOLOR_FORCE=0
+arg	--env=NO_COLOR=
+arg	--terminal=out
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected parameter name (p.mind:1:10)
+end	1
+case	special/colour:451_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--color=bogus
+arg	--env=MINDC_COLOR=bogus
+arg	--env=CLICOLOR_FORCE=1
+arg	--terminal=err
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	\x1b[1;31merror[parse][E1001]\x1b[0m: expected parameter name (p.mind:1:10)
+end	1
+case	special/colour:487_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--color=
+arg	--env=MINDC_COLOR=\xff
+arg	--env=CLICOLOR_FORCE=
+arg	--env=NO_COLOR=1
+arg	--env=CLICOLOR=1
+arg	--terminal=err
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	\x1b[1;31merror[parse][E1001]\x1b[0m: expected parameter name (p.mind:1:10)
+end	1
+case	special/colour:535_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--color=ALWAYS
+arg	--env=MINDC_COLOR=\xff
+arg	--env=CLICOLOR_FORCE=1
+arg	--env=NO_COLOR=0
+arg	--env=CLICOLOR=
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	\x1b[1;31merror[parse][E1001]\x1b[0m: expected parameter name (p.mind:1:10)
+end	1
+case	special/colour:559_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--color=auto
+arg	--env=MINDC_COLOR=always
+arg	--env=CLICOLOR_FORCE=
+arg	--terminal=err
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	\x1b[1;31merror[parse][E1001]\x1b[0m: expected parameter name (p.mind:1:10)
+end	1
+case	special/colour:595_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--color=bogus
+arg	--env=MINDC_COLOR=Never
+arg	--env=NO_COLOR=1
+arg	--terminal=err
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected parameter name (p.mind:1:10)
+end	1
+case	special/colour:6_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--color=
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected parameter name
+err	  --> p.mind:1:10
+err	   | fn main( -> i64 {
+err	   |          ^
+end	1

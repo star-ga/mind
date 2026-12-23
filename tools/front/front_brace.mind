@@ -1,0 +1,182 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// `{ .. }` as a value: a map, a set or a block.
+
+import front_kinds;
+import front_words;
+import front_state;
+import front_nodes;
+import front_scan;
+import front_lex;
+import front_expr;
+import front_stmt;
+
+// Skip a quoted part from its open quote. Returns the offset of the closing quote.
+fn quoted_end(st: i64, from: i64) -> i64 {
+    let q: i64 = byte_at(st, from);
+    let len: i64 = st_len(st);
+    let mut p: i64 = from + 1;
+    while p < len && byte_at(st, p) - q != 0 {
+        if byte_at(st, p) == 92 {
+            p = p + 1;
+        }
+        p = p + 1;
+    }
+    p
+}
+
+// An `=` that is not part of `==`, `!=`, `<=`, `>=` or `=>` is an assignment.
+fn assigns(st: i64, p: i64) -> i64 {
+    let before: i64 = byte_at(st, p - 1);
+    let after: i64 = byte_at(st, p + 1);
+    if before == 61 || before == 33 || before == 60 || before == 62 || after == 61 || after == 62 {
+        return 0;
+    }
+    1
+}
+
+// The first `,` or `:` outside of brackets makes a literal, `;` or `=` makes a block.
+fn is_literal(st: i64) -> i64 {
+    let len: i64 = st_len(st);
+    let back: i64 = st_pos(st);
+    let mut p: i64 = back + 1;
+    while byte_at(st, p) == 10 || byte_at(st, p) == 12 || (class_of(st, byte_at(st, p)) & 4) == 4 {
+        p = p + 1;
+    }
+    if byte_at(st, p) == 125 {
+        return 1;
+    }
+    st_set_pos(st, p);
+    let word: i64 = cur_word(st);
+    st_set_pos(st, back);
+    if w_opens_block(word) == 1 {
+        return 0;
+    }
+    let mut depth: i64 = 0;
+    while p < len {
+        let c: i64 = byte_at(st, p);
+        if c == 40 || c == 91 || c == 123 {
+            depth = depth + 1;
+        }
+        if c == 41 || c == 93 || c == 125 {
+            if depth == 0 {
+                return 0;
+            }
+            depth = depth - 1;
+        }
+        if c == 34 || c == 39 {
+            p = quoted_end(st, p);
+        }
+        if c == 47 && byte_at(st, p + 1) == 47 {
+            while p < len && byte_at(st, p) != 10 {
+                p = p + 1;
+            }
+        }
+        if depth == 0 {
+            if c == 58 {
+                if byte_at(st, p + 1) != 58 {
+                    return 1;
+                }
+                p = p + 1;
+            }
+            if c == 44 {
+                return 1;
+            }
+            if c == 59 {
+                return 0;
+            }
+            if c == 61 {
+                if assigns(st, p) == 1 {
+                    return 0;
+                }
+            }
+        }
+        p = p + 1;
+    }
+    0
+}
+
+fn map_rest(st: i64, start: i64, first: i64) -> i64 {
+    let from: i64 = list_begin(st);
+    let mut key: i64 = first;
+    while key > 0 {
+        st_skip(st, 1);
+        skip_lines(st);
+        let v: i64 = parse_expr(st);
+        if v < 0 {
+            return 0 - 1;
+        }
+        list_push(st, node_to(st, part_entry(), node_start(st, key), key, v, 0));
+        key = 0;
+        skip_lines(st);
+        if eat(st, 44) == 1 {
+            skip_lines(st);
+            if peek(st) != 125 {
+                key = parse_expr(st);
+                if key < 0 {
+                    return 0 - 1;
+                }
+                skip_blanks(st);
+                if peek(st) != 58 {
+                    return expect(st, 58);
+                }
+            }
+        }
+    }
+    let entries: i64 = list_end(st, from);
+    if expect(st, 125) < 0 {
+        return 0 - 1;
+    }
+    node_to(st, nk_map_lit(), start, entries, 0, 0)
+}
+
+fn map_or_set(st: i64, start: i64) -> i64 {
+    if expect(st, 123) < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    if eat(st, 125) == 1 {
+        return node_to(st, nk_map_lit(), start, 0, 0, 0);
+    }
+    let first: i64 = parse_expr(st);
+    if first < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    if peek(st) == 58 {
+        return map_rest(st, start, first);
+    }
+    let from: i64 = list_begin(st);
+    list_push(st, first);
+    skip_lines(st);
+    while eat(st, 44) == 1 {
+        skip_lines(st);
+        if peek(st) != 125 {
+            let n: i64 = parse_expr(st);
+            if n < 0 {
+                return 0 - 1;
+            }
+            list_push(st, n);
+            skip_lines(st)
+        }
+    }
+    let l: i64 = list_end(st, from);
+    if expect(st, 125) < 0 {
+        return 0 - 1;
+    }
+    node_to(st, nk_set_lit(), start, l, 0, 0)
+}
+
+pub fn parse_braces(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    if is_literal(st) == 1 {
+        return map_or_set(st, start);
+    }
+    let body: i64 = parse_body(st);
+    if body < 0 {
+        return 0 - 1;
+    }
+    node_to(st, nk_block(), start, body, 0, 0)
+}

@@ -1,0 +1,13 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The diagnostics of `mindc` as a library: one set of findings and the report of it. It has
+// no program, opens no file, starts no process and reads no argument. A program imports the
+// modules by a path dependency; README.md names the functions that a caller uses. This file
+// is the entry of the package and holds only its version.
+
+// The version of the interface: the records of the set and the names of the functions.
+pub fn diag_interface() -> i64 {
+    1
+}

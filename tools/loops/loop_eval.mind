@@ -1,0 +1,286 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The value of an expression at compile time, with the functions of the file.
+//
+// It runs the body of each function as the program does: a new `let` in a branch ends with the
+// branch, each value has the width and the sign of its type. A form that it does not know, a
+// loop, an effect or a division by zero has no value (`loop_stop`). Then the loop stays.
+
+import front_buf;
+import front_kinds;
+import front_nodes;
+import front_ops;
+import front_state;
+import loop_files;
+import loop_ops;
+import loop_scope;
+import loop_state;
+import loop_type;
+
+// Calls in calls are bounded, and so are the steps of all loops of a file together.
+fn loop_most_calls() -> i64 {
+    256
+}
+pub fn loop_most_steps() -> i64 {
+    20000000
+}
+
+// The place of the last variable with a name in the function that runs, or -1. The table of names
+// holds it, so a read costs the same with one variable and with many.
+fn loop_find(p: i64, name: i64) -> i64 {
+    let at: i64 = loop_item(p, name, 40) - 1;
+    if at < loop_get(p, 160) {
+        return 0 - 1;
+    }
+    at
+}
+
+// A new variable. A name that the pass made is not in the table, and it stands beside a loop, so
+// its function has no value here.
+pub fn loop_bind(p: i64, name: i64, ty: i64, v: i64) -> i64 {
+    if name >= loop_get(p, 64) {
+        return loop_stop(p);
+    }
+    let l: i64 = loop_get(p, 152);
+    let at: i64 = grow_len(l);
+    grow_push(l, name);
+    grow_push(l, ty);
+    grow_push(l, v);
+    grow_push(l, loop_item(p, name, 40));
+    __mind_store_i64(loop_cell(p, name, 40), at + 1);
+    0
+}
+
+// Drop the variables from the place `n` on. What they hid is seen again.
+pub fn loop_unbind(p: i64, n: i64) -> i64 {
+    let l: i64 = loop_get(p, 152);
+    let mut at: i64 = grow_len(l) - 4;
+    while at >= n {
+        __mind_store_i64(loop_cell(p, grow_get(l, at), 40), grow_get(l, at + 3));
+        at = at - 4;
+    }
+    grow_cut(l, n)
+}
+
+fn loop_read(p: i64, name: i64) -> i64 {
+    let at: i64 = loop_find(p, name);
+    if at < 0 {
+        return loop_stop(p);
+    }
+    let l: i64 = loop_get(p, 152);
+    loop_value(p, grow_get(l, at + 2), grow_get(l, at + 1))
+}
+
+// The values of the arguments as variables with no name: they are read in the function of the caller,
+// and get their names in the file of the function that is called.
+fn loop_arguments(p: i64, l: i64, depth: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < ivec_len(l) && loop_stopped(p) == 0 {
+        let v: i64 = loop_eval(p, ivec_get(l, i), depth);
+        loop_bind(p, 0, loop_value_type(p), v);
+        i = i + 1;
+    }
+    0
+}
+
+// The variable at a place with no name becomes the parameter `one`.
+fn loop_name_argument(p: i64, at: i64, one: i64) -> i64 {
+    let vars: i64 = loop_get(p, 152);
+    let name: i64 = node_a(loop_st(p), one);
+    let ty: i64 = loop_type(p, node_b(loop_st(p), one));
+    let kept: i64 = loop_convert(p, grow_get(vars, at + 2), grow_get(vars, at + 1), ty);
+    grow_set(vars, at, name);
+    grow_set(vars, at + 1, ty);
+    grow_set(vars, at + 2, kept);
+    grow_set(vars, at + 3, loop_item(p, name, 40));
+    __mind_store_i64(loop_cell(p, name, 40), at + 1);
+    0
+}
+
+// Run the function `f` of the file of now with the arguments from the place `from` on.
+fn loop_run_function(p: i64, f: i64, from: i64, depth: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let params: i64 = node_c(st, f);
+    let mut i: i64 = 0;
+    while i < ivec_len(params) && loop_stopped(p) == 0 {
+        loop_name_argument(p, from + i * 4, ivec_get(params, i));
+        i = i + 1;
+    }
+    if loop_stopped(p) == 1 {
+        return 0;
+    }
+    let how: i64 = loop_run(p, node_e(st, f), depth);
+    if how == 0 || loop_stopped(p) == 1 {
+        // A body that ends with no value has no result that a program can use.
+        return loop_stop(p);
+    }
+    loop_convert(p, loop_get(p, 168), loop_value_type(p), loop_type(p, node_d(st, f)))
+}
+
+fn loop_call(p: i64, id: i64, depth: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let f: i64 = loop_function(p, id);
+    let file: i64 = loop_get(p, 232);
+    if depth >= loop_most_calls() || f == 0 {
+        return loop_stop(p);
+    }
+    if node_e(st, id) != 0 || loop_find(p, node_a(st, id)) >= 0 {
+        return loop_stop(p);
+    }
+    if depth == 0 && loop_scope_find(p, node_a(st, id)) >= 0 {
+        return loop_stop(p);
+    }
+    let args: i64 = node_b(st, id);
+    let from: i64 = grow_len(loop_get(p, 152));
+    loop_arguments(p, args, depth + 1);
+    let back: i64 = loop_enter(p, file);
+    if node_g(loop_st(p), f) != 0 || ivec_len(node_c(loop_st(p), f)) - ivec_len(args) != 0 {
+        loop_stop(p)
+    }
+    let first: i64 = loop_get(p, 160);
+    loop_put(p, 160, from);
+    let mut v: i64 = 0;
+    if loop_stopped(p) == 0 {
+        v = loop_run_function(p, f, from, depth + 1);
+    }
+    loop_unbind(p, from);
+    loop_put(p, 160, first);
+    loop_enter(p, back);
+    v
+}
+
+pub fn loop_eval(p: i64, id: i64, depth: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let kind: i64 = node_kind(st, id);
+    let left: i64 = loop_get(p, 144);
+    if loop_stopped(p) == 1 || left <= 0 {
+        return loop_stop(p);
+    }
+    loop_put(p, 144, left - 1);
+    if kind - nk_lit_int() == 0 {
+        return loop_value(p, node_a(st, id), 1);
+    }
+    if kind - nk_lit_bool() == 0 {
+        return loop_value(p, node_a(st, id), 2);
+    }
+    if kind - nk_lit_ident() == 0 && node_b(st, id) == 0 {
+        return loop_read(p, node_a(st, id));
+    }
+    if kind - nk_paren() == 0 {
+        return loop_eval(p, node_a(st, id), depth);
+    }
+    if kind - nk_neg() == 0 {
+        let v: i64 = loop_eval(p, node_a(st, id), depth);
+        return loop_apply(p, 10, 0, 1, v, loop_value_type(p));
+    }
+    if kind - nk_binary() == 0 && op_is_tensor(node_a(st, id)) == 0 {
+        let a: i64 = loop_eval(p, node_b(st, id), depth);
+        let ta: i64 = loop_value_type(p);
+        let b: i64 = loop_eval(p, node_c(st, id), depth);
+        if loop_stopped(p) == 1 {
+            return 0;
+        }
+        return loop_apply(p, node_a(st, id), a, ta, b, loop_value_type(p));
+    }
+    if kind - nk_call() == 0 {
+        return loop_call(p, id, depth);
+    }
+    loop_stop(p)
+}
+
+// A new variable. With no type in the `let` it has that of its value.
+fn loop_run_let(p: i64, id: i64, depth: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let v: i64 = loop_eval(p, node_d(st, id), depth);
+    let mut ty: i64 = loop_value_type(p);
+    if ty == 1 {
+        ty = 64;
+    }
+    if node_c(st, id) != 0 {
+        ty = loop_type(p, node_c(st, id));
+    }
+    let kept: i64 = loop_convert(p, v, loop_value_type(p), ty);
+    loop_bind(p, node_a(st, id), ty, kept)
+}
+
+fn loop_run_assign(p: i64, id: i64, depth: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let v: i64 = loop_eval(p, node_b(st, id), depth);
+    let at: i64 = loop_find(p, node_a(st, id));
+    if at < 0 || node_b(st, node_d(st, id)) != 0 || loop_stopped(p) == 1 {
+        return loop_stop(p);
+    }
+    let vars: i64 = loop_get(p, 152);
+    grow_set(vars, at + 2, loop_convert(p, v, loop_value_type(p), grow_get(vars, at + 1)))
+}
+
+fn loop_keep(p: i64, v: i64) -> i64 {
+    loop_put(p, 168, v)
+}
+
+// Run one branch. Only an `if` with an `else` has a value.
+fn loop_run_if(p: i64, id: i64, depth: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let test: i64 = loop_eval(p, node_a(st, id), depth);
+    let from: i64 = grow_len(loop_get(p, 152));
+    if loop_stopped(p) == 1 || loop_value_type(p) == 0 {
+        return loop_stop(p);
+    }
+    let mut list: i64 = node_b(st, id);
+    if test == 0 {
+        list = 0;
+        if node_c(st, id) == 1 {
+            list = node_d(st, id);
+        }
+    }
+    let how: i64 = loop_run(p, list, depth);
+    loop_unbind(p, from);
+    if how == 2 && node_c(st, id) == 0 {
+        return 0;
+    }
+    how
+}
+
+// Run one statement: 0 it has no value, 1 a `return`, 2 a value. The value is kept in the state,
+// with its type.
+fn loop_run_one(p: i64, id: i64, depth: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let kind: i64 = node_kind(st, id);
+    if kind - nk_let() == 0 {
+        return loop_run_let(p, id, depth);
+    }
+    if kind - nk_assign() == 0 {
+        return loop_run_assign(p, id, depth);
+    }
+    if kind - nk_if() == 0 {
+        return loop_run_if(p, id, depth);
+    }
+    if kind - nk_return() == 0 {
+        if node_a(st, id) == 0 {
+            return loop_stop(p);
+        }
+        loop_keep(p, loop_eval(p, node_a(st, id), depth));
+        return 1;
+    }
+    loop_keep(p, loop_eval(p, id, depth));
+    2
+}
+
+// Run the statements. The answer is that of the last one, or 1 after a `return`.
+pub fn loop_run(p: i64, l: i64, depth: i64) -> i64 {
+    let mut how: i64 = 0;
+    let mut i: i64 = 0;
+    while i < ivec_len(l) {
+        how = loop_run_one(p, ivec_get(l, i), depth);
+        if loop_stopped(p) == 1 {
+            return 0;
+        }
+        if how == 1 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    how
+}

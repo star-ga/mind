@@ -1,0 +1,369 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// `grad(..)` and the `tensor.*` calls with a form of their own.
+//
+// Slots: a the form, b the operand, c the second operand (dot, matmul, gather, conv2d),
+// d a list, e 1 = written as a method (`x.sum()`, `x.T`), f a flag.
+// The list d: numbers for sum, mean, squeeze, transpose (f 1 = axes are given),
+// expand_dims, index, slice, slice_stride, gather (axis first) and conv2d (stride_h,
+// stride_w, 1 = "same"); names for grad, reshape and rand. f of sum and mean: keepdims.
+
+import front_mem;
+import front_kinds;
+import front_words;
+import front_state;
+import front_nodes;
+import front_scan;
+import front_lex;
+import front_numbers;
+import front_tensor_type;
+import front_expr;
+import front_call;
+import front_conv;
+
+// `, name =` where the first comma is read by `comma`.
+fn key(st: i64, w: i64, message: String) -> i64 {
+    skip_lines(st);
+    if expect(st, 44) < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    if eat_word(st, w) == 0 {
+        return st_fail(st, message);
+    }
+    skip_blanks(st);
+    expect(st, 61)
+}
+
+fn push_int(st: i64) -> i64 {
+    let out: i64 = mem_alloc(st_mem(st), 8);
+    if take_i32(st, out) < 0 {
+        return 0 - 1;
+    }
+    list_push(st, __mind_load_i64(out));
+    0
+}
+
+// `[0, -1]`
+fn axes_list(st: i64) -> i64 {
+    skip_blanks(st);
+    if expect(st, 91) < 0 {
+        return 0 - 1;
+    }
+    let from: i64 = list_begin(st);
+    let mut more: i64 = 1;
+    skip_blanks(st);
+    while more == 1 && peek(st) != 93 {
+        if push_int(st) < 0 {
+            return 0 - 1;
+        }
+        skip_blanks(st);
+        more = eat(st, 44);
+        skip_blanks(st)
+    }
+    let l: i64 = list_end(st, from);
+    if expect(st, 93) < 0 {
+        return 0 - 1;
+    }
+    l
+}
+
+// `= [..]` after the word `axes`.
+fn axes_value(st: i64) -> i64 {
+    skip_blanks(st);
+    if expect(st, 61) < 0 {
+        return 0 - 1;
+    }
+    axes_list(st)
+}
+
+pub fn close_form(st: i64) -> i64 {
+    skip_lines(st);
+    expect(st, 41)
+}
+
+// `(x`: the first operand, with the lines after it.
+fn operand(st: i64) -> i64 {
+    if expect(st, 40) < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    let x: i64 = parse_expr(st);
+    skip_lines(st);
+    x
+}
+
+// `, y)`: the second operand of dot and matmul.
+fn second_operand(st: i64) -> i64 {
+    if expect(st, 44) < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    let y: i64 = parse_expr(st);
+    if y < 0 || close_form(st) < 0 {
+        return 0 - 1;
+    }
+    y
+}
+
+// The node of a form that ends at the cursor.
+pub fn form_node(st: i64, start: i64, form: i64, x: i64, y: i64, list: i64, flag: i64) -> i64 {
+    node_more(st, node_to(st, nk_tensor_call(), start, form, x, y), list, 0, flag, 0)
+}
+
+fn reduce(st: i64, start: i64, form: i64, x: i64) -> i64 {
+    let mut axes: i64 = 0;
+    let mut keep: i64 = 0;
+    let mut more: i64 = eat(st, 44);
+    while more == 1 {
+        skip_lines(st);
+        more = 0;
+        if eat_word(st, w_axes()) == 1 {
+            axes = axes_value(st);
+            if axes < 0 {
+                return 0 - 1;
+            }
+            more = 1;
+        } else {
+            if eat_word(st, w_keepdims()) == 1 {
+                skip_blanks(st);
+                if expect(st, 61) < 0 {
+                    return 0 - 1;
+                }
+                skip_blanks(st);
+                keep = eat_word(st, w_true());
+                if keep == 0 && eat_word(st, w_false()) == 0 {
+                    return st_fail(st, "expected 'true' or 'false'");
+                }
+                more = 1;
+            }
+        }
+        skip_lines(st);
+        if more == 1 {
+            more = eat(st, 44);
+        }
+    }
+    if close_form(st) < 0 {
+        return 0 - 1;
+    }
+    form_node(st, start, form, x, 0, axes, keep)
+}
+
+// squeeze and transpose: `, axes = [..]` or nothing.
+fn optional_axes(st: i64, start: i64, form: i64, x: i64) -> i64 {
+    let mut axes: i64 = 0;
+    let mut given: i64 = 0;
+    if eat(st, 44) == 1 {
+        skip_lines(st);
+        given = eat_word(st, w_axes());
+        if given == 1 {
+            axes = axes_value(st);
+        }
+    }
+    if axes < 0 || close_form(st) < 0 {
+        return 0 - 1;
+    }
+    form_node(st, start, form, x, 0, axes, given)
+}
+
+fn key_int(st: i64, w: i64, message: String) -> i64 {
+    if key(st, w, message) < 0 {
+        return 0 - 1;
+    }
+    push_int(st)
+}
+
+// expand_dims, index, slice, slice_stride and gather begin with `, axis = n`.
+fn by_axis(st: i64, start: i64, form: i64, x: i64) -> i64 {
+    let from: i64 = list_begin(st);
+    if key_int(st, w_axis(), "expected 'axis='") < 0 {
+        return 0 - 1;
+    }
+    if form - tc_index() == 0 {
+        if key_int(st, w_i(), "expected 'i='") < 0 {
+            return 0 - 1;
+        }
+    }
+    if form - tc_slice() == 0 || form - tc_slice_stride() == 0 {
+        if key_int(st, w_start(), "expected 'start='") < 0 || key_int(st, w_end(), "expected 'end='") < 0 {
+            return 0 - 1;
+        }
+    }
+    if form - tc_slice_stride() == 0 {
+        if key_int(st, w_step(), "expected 'step='") < 0 {
+            return 0 - 1;
+        }
+    }
+    let mut y: i64 = 0;
+    if form - tc_gather() == 0 {
+        skip_lines(st);
+        if expect(st, 44) < 0 {
+            return 0 - 1;
+        }
+        skip_lines(st);
+        let back: i64 = st_pos(st);
+        if eat_word(st, w_idx()) == 1 {
+            skip_blanks(st);
+            if eat(st, 61) == 1 {
+                skip_lines(st)
+            } else {
+                st_set_pos(st, back)
+            }
+        }
+        y = parse_expr(st);
+        if y < 0 {
+            return 0 - 1;
+        }
+    }
+    let l: i64 = list_end(st, from);
+    if close_form(st) < 0 {
+        return 0 - 1;
+    }
+    form_node(st, start, form, x, y, l, 0)
+}
+
+fn reshape(st: i64, start: i64, x: i64) -> i64 {
+    if expect(st, 44) < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    let dims: i64 = parse_sizes_in_parens(st);
+    if dims < 0 || close_form(st) < 0 {
+        return 0 - 1;
+    }
+    form_node(st, start, tc_reshape(), x, 0, dims, 0)
+}
+
+fn random(st: i64, start: i64) -> i64 {
+    if expect(st, 40) < 0 {
+        return 0 - 1;
+    }
+    let from: i64 = list_begin(st);
+    let out: i64 = mem_alloc(st_mem(st), 8);
+    let mut more: i64 = 1;
+    while more == 1 {
+        skip_lines(st);
+        let p: i64 = st_pos(st);
+        let d: i64 = take_size(st);
+        if d == 0 {
+            return st_fail(st, "expected dimension");
+        }
+        if u64_of(st_text(st) + p, st_pos(st) - p, 10, out) == 0 {
+            return st_fail(st, "invalid dimension");
+        }
+        list_push(st, d);
+        skip_lines(st);
+        more = eat(st, 44);
+    }
+    let l: i64 = list_end(st, from);
+    if expect(st, 41) < 0 {
+        return 0 - 1;
+    }
+    form_node(st, start, tc_rand(), 0, 0, l, 0)
+}
+
+fn tensor_form(st: i64, start: i64, form: i64) -> i64 {
+    if form - tc_rand() == 0 {
+        return random(st, start);
+    }
+    let x: i64 = operand(st);
+    if x < 0 {
+        return 0 - 1;
+    }
+    if form - tc_sum() == 0 || form - tc_mean() == 0 {
+        return reduce(st, start, form, x);
+    }
+    if form - tc_reshape() == 0 {
+        return reshape(st, start, x);
+    }
+    if form - tc_squeeze() == 0 || form - tc_transpose() == 0 {
+        return optional_axes(st, start, form, x);
+    }
+    if form - tc_conv2d() == 0 {
+        return conv2d(st, start, x);
+    }
+    if form - tc_dot() == 0 || form - tc_matmul() == 0 {
+        let y: i64 = second_operand(st);
+        if y < 0 {
+            return 0 - 1;
+        }
+        return form_node(st, start, form, x, y, 0, 0);
+    }
+    if form - tc_relu() == 0 {
+        if close_form(st) < 0 {
+            return 0 - 1;
+        }
+        return form_node(st, start, form, x, 0, 0, 0);
+    }
+    by_axis(st, start, form, x)
+}
+
+// The cursor is at `(` after the name `whole`. When its form does not fit, the call is
+// read as a plain call. The offset is then marked, so a form is tried once only: calls
+// inside calls cost no more than one try each.
+pub fn tensor_call(st: i64, whole: i64, start: i64) -> i64 {
+    let form: i64 = whole - w_tensor_call() + 1;
+    if form >= tc_dot() && form <= tc_rand() {
+        return tensor_form(st, start, form);
+    }
+    let back: i64 = st_pos(st);
+    if st_form_failed(st, start) == 0 {
+        let before: i64 = st_snapshot(st);
+        let n: i64 = tensor_form(st, start, form);
+        if n > 0 || st_err(st) == 2 {
+            return n;
+        }
+        st_rollback(st, before);
+        st_mark_failed(st, start)
+    }
+    st_set_pos(st, back);
+    parse_call(st, whole, start)
+}
+
+// `grad(loss, wrt = [x, y])`
+pub fn parse_grad(st: i64, start: i64) -> i64 {
+    let loss: i64 = operand(st);
+    if loss < 0 {
+        return 0 - 1;
+    }
+    let from: i64 = list_begin(st);
+    if eat(st, 44) == 1 {
+        skip_lines(st);
+        if eat_word(st, w_wrt()) == 1 {
+            if grad_names(st) < 0 {
+                return 0 - 1;
+            }
+        }
+    }
+    let names: i64 = list_end(st, from);
+    if close_form(st) < 0 {
+        return 0 - 1;
+    }
+    form_node(st, start, tc_grad(), loss, 0, names, 0)
+}
+
+fn grad_names(st: i64) -> i64 {
+    skip_blanks(st);
+    if expect(st, 61) < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    if expect(st, 91) < 0 {
+        return 0 - 1;
+    }
+    let mut more: i64 = 1;
+    skip_blanks(st);
+    while more == 1 && peek(st) != 93 {
+        let name: i64 = take_word(st);
+        if name == 0 {
+            return st_fail(st, "expected variable name");
+        }
+        list_push(st, name);
+        skip_blanks(st);
+        more = eat(st, 44);
+        skip_blanks(st)
+    }
+    expect(st, 93)
+}

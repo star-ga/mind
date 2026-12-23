@@ -1,0 +1,280 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Expressions: operators, and what can follow an operand.
+
+import front_buf;
+import front_names;
+import front_kinds;
+import front_words;
+import front_state;
+import front_nodes;
+import front_scan;
+import front_lex;
+import front_ops;
+import front_type;
+import front_call;
+import front_primary;
+
+pub fn parse_expr(st: i64) -> i64 {
+    let outer: i64 = sub_in(st);
+    let n: i64 = operators(st, 0);
+    sub_out(st, outer);
+    n
+}
+
+// The expression after `if`, `while`, `match` or `in`: a name before `{` opens the body.
+pub fn parse_head(st: i64) -> i64 {
+    let old: i64 = st_swap_head(st, 1);
+    let n: i64 = parse_expr(st);
+    st_swap_head(st, old);
+    n
+}
+
+// The operator at the cursor or on the next line. The cursor stays when there is none.
+fn next_operator(st: i64) -> i64 {
+    skip_blanks(st);
+    let here: i64 = operator_at(st);
+    if here != 0 || peek(st) != 10 {
+        return here;
+    }
+    let back: i64 = st_pos(st);
+    skip_lines(st);
+    let there: i64 = operator_at(st);
+    if there == 0 {
+        st_set_pos(st, back)
+    }
+    there
+}
+
+// Operands and operators that bind at least as tight as `tight`.
+fn operators(st: i64, tight: i64) -> i64 {
+    let mut left: i64 = parse_atom(st);
+    if left < 0 {
+        return 0 - 1;
+    }
+    let mut found: i64 = next_operator(st);
+    while found != 0 && op_level(found >> 2) >= tight {
+        let op: i64 = found >> 2;
+        st_skip(st, found & 3);
+        if op - op_as() == 0 {
+            skip_blanks(st);
+            let ty: i64 = parse_type(st);
+            if ty < 0 || st_bump(st) < 0 {
+                return 0 - 1;
+            }
+            left = node_to(st, nk_as(), node_start(st, left), left, ty, 0);
+        } else {
+            skip_lines(st);
+            let outer: i64 = sub_in(st);
+            let right: i64 = operators(st, op_level(op) + 1);
+            sub_out(st, outer);
+            if right < 0 || st_bump(st) < 0 {
+                return 0 - 1;
+            }
+            if op < 3 {
+                if st_bump(st) < 0 {
+                    return 0 - 1;
+                }
+            }
+            left = node_new(st, nk_binary(), node_start(st, left), node_end(st, right), op, left, right);
+        }
+        found = next_operator(st);
+    }
+    left
+}
+
+pub fn parse_atom(st: i64) -> i64 {
+    let outer: i64 = nest_in(st);
+    if outer < 0 {
+        return 0 - 1;
+    }
+    let n: i64 = postfix(st, parse_primary(st));
+    nest_out(st, outer);
+    n
+}
+
+// A line that begins with `.name` goes on with the chain.
+fn continue_chain(st: i64) -> i64 {
+    skip_blanks(st);
+    if peek(st) != 10 {
+        return 0;
+    }
+    let back: i64 = st_pos(st);
+    skip_lines(st);
+    if peek(st) != 46 || (class_of(st, peek2(st)) & 1) == 0 {
+        st_set_pos(st, back)
+    }
+    0
+}
+
+fn postfix(st: i64, first: i64) -> i64 {
+    let mut n: i64 = first;
+    let mut passes: i64 = 0;
+    let mut last: i64 = 0;
+    while n > 0 && n - last != 0 {
+        if passes > 1 {
+            if st_bump(st) < 0 {
+                return 0 - 1;
+            }
+        }
+        passes = passes + 1;
+        last = n;
+        continue_chain(st);
+        let c: i64 = peek(st);
+        if c == 46 {
+            n = after_dot(st, n);
+        }
+        if c == 91 {
+            n = after_bracket(st, n);
+        }
+        if c == 63 {
+            if st_ret(st) == 0 {
+                return st_fail(st, "the `?` operator can only be used inside a function whose return type is `Result<T, E>` or `Option<T>`");
+            }
+            st_skip(st, 1);
+            n = node_to(st, nk_try(), node_start(st, n), n, st_ret(st) - 1, 0);
+        }
+    }
+    n
+}
+
+// The number of a plain name, or 0 for each other node.
+fn plain_name(st: i64, n: i64) -> i64 {
+    if node_is(st, n, nk_lit_ident()) == 1 {
+        return node_a(st, n);
+    }
+    0
+}
+
+fn after_dot(st: i64, left: i64) -> i64 {
+    let start: i64 = node_start(st, left);
+    let c: i64 = class_of(st, peek2(st));
+    if (c & 8) == 8 {
+        st_skip(st, 1);
+        let digits: i64 = take_digits(st);
+        return node_to(st, nk_field_access(), start, left, digits, 0);
+    }
+    if (c & 1) == 0 {
+        return left;
+    }
+    st_skip(st, 1);
+    let word: i64 = take_word(st);
+    skip_blanks(st);
+    if peek(st) == 40 {
+        return method_call(st, left, word);
+    }
+    if word - w_cap_t() == 0 {
+        return node_more(st, node_to(st, nk_tensor_call(), start, tc_transpose(), left, 0), 0, 1, 0, 0);
+    }
+    let from: i64 = plain_name(st, left);
+    if (stab_marks(st_stab(st), from) & 1) == 1 {
+        let n: i64 = node_to(st, nk_lit_ident(), start, word, from, 0);
+        return node_more(st, n, left, 0, 0, 0);
+    }
+    node_to(st, nk_field_access(), start, left, word, 0)
+}
+
+// The number of the text `a.b.c` of a chain of fields on a name, or 0.
+fn chain_name(st: i64, n: i64) -> i64 {
+    let b: i64 = buf_new(st_mem(st));
+    if push_chain(st, n, b) == 0 {
+        return 0;
+    }
+    stab_sym(st_stab(st), buf_addr(b), buf_len(b))
+}
+
+fn push_chain(st: i64, n: i64, b: i64) -> i64 {
+    let tab: i64 = st_stab(st);
+    let k: i64 = node_kind(st, n);
+    if k - nk_lit_ident() == 0 {
+        buf_push_bytes(b, stab_addr(tab, node_a(st, n)), stab_len(tab, node_a(st, n)));
+        return 1;
+    }
+    if k - nk_field_access() != 0 {
+        return 0;
+    }
+    if push_chain(st, node_a(st, n), b) == 0 {
+        return 0;
+    }
+    buf_push_byte(b, 46);
+    buf_push_bytes(b, stab_addr(tab, node_b(st, n)), stab_len(tab, node_b(st, n)));
+    1
+}
+
+fn method_call(st: i64, left: i64, method: i64) -> i64 {
+    let start: i64 = node_start(st, left);
+    let tab: i64 = st_stab(st);
+    let args: i64 = parse_args(st);
+    if args < 0 {
+        return 0 - 1;
+    }
+    let names: i64 = args_names(st);
+    let from: i64 = plain_name(st, left);
+    let marks: i64 = stab_marks(tab, from);
+    if (marks & 1) == 0 && args == 0 && (method - w_sum() == 0 || method - w_mean() == 0) {
+        let form: i64 = tc_sum() + method - w_sum();
+        return node_more(st, node_to(st, nk_tensor_call(), start, form, left, 0), 0, 1, 0, 0);
+    }
+    if (marks & 1) == 1 {
+        let n: i64 = node_to(st, nk_call(), start, method, args, from);
+        return node_more(st, n, 0, names, 3, left);
+    }
+    if (marks & 8) == 8 {
+        return invariant_call(st, left, method, args, names);
+    }
+    if node_is(st, left, nk_field_access()) == 1 {
+        let path: i64 = chain_name(st, left);
+        if (stab_marks(tab, path) & 2) == 2 {
+            let n: i64 = node_to(st, nk_call(), start, method, args, path);
+            return node_more(st, n, 0, names, 3, left);
+        }
+    }
+    let n: i64 = node_to(st, nk_method_call(), start, left, method, args);
+    node_more(st, n, names, 0, 0, 0)
+}
+
+// `NAME.pred(x)` calls the function `NAME_pred` of the invariant block.
+fn invariant_call(st: i64, left: i64, method: i64, args: i64, names: i64) -> i64 {
+    let callee: i64 = joined_name(st, node_a(st, left), method);
+    let n: i64 = node_to(st, nk_call(), node_start(st, left), callee, args, 0);
+    node_more(st, n, 0, names, 1, left)
+}
+
+// `a_b` of the names a and b.
+pub fn joined_name(st: i64, a: i64, b: i64) -> i64 {
+    let tab: i64 = st_stab(st);
+    let t: i64 = buf_new(st_mem(st));
+    buf_push_bytes(t, stab_addr(tab, a), stab_len(tab, a));
+    buf_push_byte(t, 95);
+    buf_push_bytes(t, stab_addr(tab, b), stab_len(tab, b));
+    stab_sym(tab, buf_addr(t), buf_len(t))
+}
+
+fn after_bracket(st: i64, left: i64) -> i64 {
+    let start: i64 = node_start(st, left);
+    st_skip(st, 1);
+    skip_blanks(st);
+    let index: i64 = parse_expr(st);
+    if index < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    if eat2(st, 46, 46) == 1 {
+        skip_blanks(st);
+        let end: i64 = parse_expr(st);
+        if end < 0 {
+            return 0 - 1;
+        }
+        skip_blanks(st);
+        if eat(st, 93) == 0 {
+            return st_fail(st, "expected `]` to close range-slice `[start..end]`");
+        }
+        return node_to(st, nk_slice_range(), start, left, index, end);
+    }
+    if eat(st, 93) == 0 {
+        return st_fail(st, "expected `]` to close index expression");
+    }
+    node_to(st, nk_index_access(), start, left, index, 0)
+}

@@ -1,0 +1,285 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// One run of a built program as a process, with raw Linux x86-64 system calls: the request
+// goes to its standard input, all bytes of its standard output and error output come back,
+// with the way it ended and the memory it held. It is a part of the end-to-end check, not of
+// the tool, and it moves its bytes with its own loops so that a fault of diag_wire cannot
+// change what the check sends.
+//
+// result: [0] exit code, or 256 + the signal  [8] standard output  [16] error output
+//         [24] the most memory in KiB  [32] write calls seen at the last stop
+
+// `std.posix_sys` wraps the same calls, but the native compiler has no code of it yet.
+import diag_buf;
+import diag_table;
+
+// The limits of the program: CPU seconds, so that a loop with no end ends, and bytes of
+// address space, above the 5 GiB that a native program reserves. A limit is only lowered.
+fn rn_seconds() -> i64 {
+    5
+}
+
+fn rn_space() -> i64 {
+    6442450944
+}
+
+fn rn_cstr(at: i64, n: i64) -> i64 {
+    let b: i64 = dg_from(at, n);
+    dg_byte(b, 0);
+    dg_addr(b)
+}
+
+fn rn_text(s: String) -> i64 {
+    rn_cstr(s.addr, s.len)
+}
+
+// All bytes up to the end of `fd`, at most `step` at a time. 0 when a read fails.
+pub fn rn_read(fd: i64, b: i64, step: i64) -> i64 {
+    let to: i64 = dg_reserve(b, step);
+    let n: i64 = __mind_read(fd, to, step, 0 - 1);
+    if n > 0 {
+        dg_grew(b, n)
+    }
+    n
+}
+
+pub fn rn_drain(fd: i64, b: i64) -> i64 {
+    let mut n: i64 = 1;
+    while n > 0 {
+        n = rn_read(fd, b, 8192);
+    }
+    n
+}
+
+pub fn rn_write(fd: i64, b: i64) -> i64 {
+    let mut done: i64 = 0;
+    while done < dg_len(b) {
+        let at: i64 = dg_addr(b) + done;
+        let left: i64 = dg_len(b) - done;
+        let n: i64 = __mind_write(fd, at, left, 0 - 1);
+        if n <= 0 {
+            return 0 - 1;
+        }
+        done = done + n;
+    }
+    0
+}
+
+// A file in memory that holds `b` (nothing when `b` is 0), read from its start.
+fn rn_memory(b: i64) -> i64 {
+    let fd: i64 = __mind_sys_memfd_create(rn_text("diag"), 1);
+    if fd >= 0 && b != 0 {
+        rn_write(fd, b);
+        __mind_sys_lseek(fd, 0, 0)
+    }
+    fd
+}
+
+fn rn_null(flags: i64) -> i64 {
+    __mind_sys_openat(0 - 100, rn_text("/dev/null"), flags, 0)
+}
+
+fn rn_limit(resource: i64, most: i64) -> i64 {
+    let limits: i64 = __mind_alloc(16);
+    __mind_sys_getrlimit(resource, limits);
+    let hard: i64 = __mind_load_i64(limits + 8);
+    if hard < 0 || hard > most {
+        __mind_store_i64(limits, most);
+        __mind_store_i64(limits + 8, most);
+        __mind_sys_setrlimit(resource, limits)
+    }
+    0
+}
+
+// In the new process. `fds`: standard input, output and error output.
+fn rn_child(prog: i64, fds: i64) -> i64 {
+    __mind_sys_dup2(dg_at(fds, 0), 0);
+    __mind_sys_dup2(dg_at(fds, 1), 1);
+    __mind_sys_dup2(dg_at(fds, 2), 2);
+    rn_limit(0, rn_seconds());
+    rn_limit(9, rn_space());
+    let argv: i64 = dg_new();
+    dg_push(argv, prog);
+    dg_push(argv, 0);
+    // The allocator of glibc fills each new block with this byte, so a word that the program
+    // did not set is not zero by luck.
+    let envp: i64 = dg_new();
+    dg_push(envp, rn_text("MALLOC_PERTURB_=165"));
+    dg_push(envp, 0);
+    __mind_sys_execveat(0 - 100, prog, dg_addr(argv), dg_addr(envp), 0);
+    __mind_sys_exit_group(127)
+}
+
+fn rn_proc(pid: i64, name: String) -> i64 {
+    let path: i64 = dg_new();
+    dg_text(path, "/proc/");
+    dg_num(path, pid);
+    dg_text(path, name);
+    let b: i64 = dg_new();
+    let fd: i64 = __mind_sys_openat(0 - 100, rn_cstr(dg_addr(path), dg_len(path)), 0, 0);
+    if fd >= 0 {
+        rn_drain(fd, b);
+        __mind_sys_close(fd)
+    }
+    b
+}
+
+// The state letter of the process: the byte after the last `) ` of its stat line.
+fn rn_state(pid: i64) -> i64 {
+    let b: i64 = rn_proc(pid, "/stat");
+    let mut i: i64 = dg_len(b) - 1;
+    while i > 0 {
+        if __mind_load_i8(dg_addr(b) + i) == 41 {
+            return __mind_load_i8(dg_addr(b) + i + 2);
+        }
+        i = i - 1;
+    }
+    0
+}
+
+// The count of write calls of the process, or -1.
+fn rn_writes(pid: i64) -> i64 {
+    let b: i64 = rn_proc(pid, "/io");
+    let from: i64 = dg_find(dg_addr(b), dg_len(b), 0, "syscw: ");
+    if from < 0 {
+        return 0 - 1;
+    }
+    let mut i: i64 = from + 7;
+    let mut v: i64 = 0;
+    while i < dg_len(b) && __mind_load_i8(dg_addr(b) + i) != 10 {
+        v = v * 10 + __mind_load_i8(dg_addr(b) + i) - 48;
+        i = i + 1;
+    }
+    v
+}
+
+// 1 when the process sleeps (it waits for room in the pipe), 0 when it ended or did not
+// sleep in 5000 looks, one each millisecond.
+fn rn_sleeps(pid: i64) -> i64 {
+    let pause: i64 = __mind_alloc(16);
+    __mind_store_i64(pause, 0);
+    __mind_store_i64(pause + 8, 1000000);
+    let mut looks: i64 = 0;
+    while looks < 5000 {
+        let state: i64 = rn_state(pid);
+        if state == 83 {
+            return 1;
+        }
+        if state == 90 || state == 0 {
+            return 0;
+        }
+        __mind_sys_nanosleep(pause, 0);
+        looks = looks + 1;
+    }
+    0
+}
+
+// Stop the process in its write and let it go on, three times, and take 4096 bytes after
+// each time. A write that a stop interrupts returns the bytes that it put in the pipe, so
+// the program has to write the rest. The result is the count of write calls at the last stop.
+fn rn_break(pid: i64, fd: i64, out: i64) -> i64 {
+    let status: i64 = __mind_alloc(8);
+    let mut calls: i64 = 0;
+    let mut round: i64 = 0;
+    while round < 3 && rn_sleeps(pid) == 1 {
+        __mind_sys_kill(pid, 19);
+        __mind_store_i64(status, 0);
+        __mind_sys_wait4(pid, status, 2, 0);
+        calls = rn_writes(pid);
+        __mind_sys_kill(pid, 18);
+        rn_read(fd, out, 4096);
+        round = round + 1;
+    }
+    calls
+}
+
+fn rn_ended(status: i64) -> i64 {
+    if status & 127 == 0 {
+        return (status >> 8) & 255;
+    }
+    256 + (status & 127)
+}
+
+fn rn_reap(pid: i64, r: i64) -> i64 {
+    let status: i64 = __mind_alloc(8);
+    let usage: i64 = __mind_alloc(160);
+    __mind_store_i64(status, 0);
+    __mind_store_i64(usage + 32, 0);
+    if __mind_sys_wait4(pid, status, 0, usage) != pid {
+        __mind_store_i64(r, 0 - 1);
+        return 0 - 1;
+    }
+    __mind_store_i64(r, rn_ended(__mind_load_i64(status)));
+    __mind_store_i64(r + 24, __mind_load_i64(usage + 32));
+    0
+}
+
+fn rn_result() -> i64 {
+    let r: i64 = __mind_alloc(40);
+    __mind_store_i64(r, 0 - 1);
+    __mind_store_i64(r + 8, dg_new());
+    __mind_store_i64(r + 16, dg_new());
+    __mind_store_i64(r + 24, 0);
+    __mind_store_i64(r + 32, 0);
+    r
+}
+
+// The three files of the new process for `mode` (diag_table) and the read end of its pipe.
+fn rn_files(req: i64, mode: i64, fds: i64) -> i64 {
+    let pipe: i64 = __mind_alloc(8);
+    if __mind_sys_pipe2(pipe, 524288) != 0 {
+        return 0 - 1;
+    }
+    let from: i64 = __mind_load_i32(pipe);
+    let mut out: i64 = __mind_load_i32(pipe + 4);
+    let mut input: i64 = 0 - 1;
+    if mode == tb_deaf() {
+        input = rn_null(524289);
+    } else {
+        input = rn_memory(req);
+    }
+    if mode == tb_closed() {
+        __mind_sys_close(out);
+        out = rn_null(524288);
+    }
+    if mode == tb_parts() && __mind_sys_fcntl(out, 1031, 4096) != 4096 {
+        return 0 - 1;
+    }
+    dg_push(fds, input);
+    dg_push(fds, out);
+    dg_push(fds, rn_memory(0));
+    from
+}
+
+// Run `prog` with the request `req`. 0 when the process could not be started.
+pub fn rn_run(prog: i64, req: i64, mode: i64) -> i64 {
+    let fds: i64 = dg_new();
+    let from: i64 = rn_files(req, mode, fds);
+    if from < 0 {
+        return 0;
+    }
+    let r: i64 = rn_result();
+    let pid: i64 = __mind_sys_fork();
+    if pid == 0 {
+        rn_child(prog, fds)
+    }
+    __mind_sys_close(dg_at(fds, 0));
+    __mind_sys_close(dg_at(fds, 1));
+    if pid > 0 {
+        if mode == tb_parts() {
+            __mind_store_i64(r + 32, rn_break(pid, from, __mind_load_i64(r + 8)))
+        }
+        rn_drain(from, __mind_load_i64(r + 8));
+        rn_reap(pid, r)
+    }
+    __mind_sys_lseek(dg_at(fds, 2), 0, 0);
+    rn_drain(dg_at(fds, 2), __mind_load_i64(r + 16));
+    __mind_sys_close(dg_at(fds, 2));
+    __mind_sys_close(from);
+    if pid <= 0 {
+        return 0;
+    }
+    r
+}

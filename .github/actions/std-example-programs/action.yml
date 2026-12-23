@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA Inc.
 # Licensed under the Apache License, Version 2.0.
 name: std-example-programs
-description: "Run the std example programs halbach_q16, bimap_pairs and detmath_kat."
+description: "Run the std example programs halbach_q16, bimap_pairs and detmath_kat, check that every example builds or says that it does not, then the checks of the tools written in MIND."
 # Moved verbatim from the ci.yml step "std example programs (halbach_q16, bimap_pairs, detmath_kat)" (no-god-files order: the workflow file must not grow).
 runs:
   using: composite
@@ -30,3 +30,46 @@ runs:
         pass=$((pass + 1)); echo "ok detmath_kat"
         [ "$pass" = 3 ] || { echo "::error::std examples: $pass programs passed, want 3"; exit 1; }
         echo "std examples: 3 programs passed (halbach_q16 4 checks, bimap_pairs 6 lines, detmath_kat 44 checks)"
+    # Every example builds, or the first line of its file says that it does not and names the command that works today.
+    # The step runs these commands for each file, so a line that is no longer true is red. Three planted files are the red
+    # controls. examples/mindc_mind is the source of the compiler and has its own gates.
+    - shell: bash -e {0}
+      working-directory: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        export M="$PWD/target/release/mindc" W="$RUNNER_TEMP/example-lines" MARK='not yet buildable with the open mindc'
+        rm -rf "${W:?}"; mkdir -p "$W/planted"
+        one() { f="$1"; d="$W/${f//\//_}"; mkdir -p "$d/src"; dir="$(dirname "$f")"; entry=("$(basename "$f")")
+          said="$(sed -n "1s/^\/\/ ASPIRATIONAL DEMO — $MARK\. Today: \(.*\)\. Missing: ..*\.\$/\1/p" "$f")"
+          red() { echo "::error file=$f::$f: $1"; exit 1; }
+          case "$(grep -c "$MARK" "$f")" in 0) ;; 1) [ -n "$said" ] || red "the line '$MARK' is not line 1, or it has not the form 'Today: <command>. Missing: <feature>.'" ;; *) red "the line '$MARK' stands more than once" ;; esac
+          if [ -f "$dir/Mind.toml" ]; then cp -r "$dir/." "$d/src"; entry=(); else cp "$f" "$d/src/"; fi
+          if ( cd "$d/src" && timeout 300 "$M" build "${entry[@]}" --backend mlir --target cpu --emit binary --optimize debug --no-cache --out "$d/program" ) > "$d/log" 2>&1 && [ -s "$d/program" ]; then
+            [ -z "$said" ] || red "it builds now: remove its first line"
+            echo "builds $f"; return; fi
+          [ -n "$said" ] || { tail -n 20 "$d/log"; red "it does not build, and its first line does not say so"; }
+          today='no command'
+          if timeout 120 "$M" check "$f" > "$d/log" 2>&1; then today='`mindc check`'; elif timeout 60 "$M" fmt --check "$f" > "$d/log" 2>&1; then today='`mindc fmt --check`'; fi
+          [ "$said" = "$today" ] || red "its first line says that $said works today, but the command that works is: $today"
+          echo "$today $f"; }
+        export -f one
+        planted() { f="$W/planted/$1.mind"; printf "$3" > "$f"; r=0; out="$(bash -c 'one "$1"' _ "$f")" || r=$?
+          [ "$r" = 1 ] && [[ "$out" == *"$2"* ]] || { echo "::error::planted file $1: exit $r, want 1 with '$2': $out"; exit 1; }; echo "ok planted $1"; }
+        line="// ASPIRATIONAL DEMO — $MARK. Today: \`mindc check\`. Missing: a feature."
+        planted line_on_a_file_that_builds 'it builds now' "$line"'\n\nfn main() -> i64 {\n    return 0;\n}\n'
+        planted no_line_on_a_file_that_does_not_build 'does not say so' 'fn main() -> i64 {\n    return missing();\n}\n'
+        planted line_with_a_command_that_does_not_work 'the command that works is: `mindc fmt --check`' "$line"'\n\nfn main() -> i64 {\n    return missing();\n}\n'
+        git ls-files 'examples/*.mind' | grep -v '^examples/mindc_mind/' > "$W/files"
+        r=0; xargs -a "$W/files" -P "$(nproc)" -I{} bash -c 'one "$1"' _ {} > "$W/out" || r=$?
+        grep -v '^builds ' "$W/out" | sort || true
+        n="$(wc -l < "$W/files")"; b="$(grep -c '^builds ' "$W/out" || true)"; t="$(grep -c '^[`n].* examples/' "$W/out" || true)"
+        [ "$r" = 0 ] || { echo "::error::the first line of an example is not true (see above)"; exit 1; }
+        [ "$n" -ge 74 ] && [ "$((b + t))" = "$n" ] || { echo "::error::examples: $b build and $t have a true line, want $n files, at least 74"; exit 1; }
+        echo "examples: $n files, $b build, $t do not build and say so in their first line"
+    # The tools written in MIND run here, in the job that has the release mindc and the MLIR tools: the workflow file is at
+    # its line limit and its text is pinned.
+    - uses: ./.github/actions/mind-front
+    - uses: ./.github/actions/mic3-reader
+    - uses: ./.github/actions/mind-modules
+    - uses: ./.github/actions/mind-diag
+    - uses: ./.github/actions/mind-loops

@@ -1,0 +1,238 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The start of each use: find the project, read a set by its route, or take the set of the caller.
+// INTERFACE.md, section 2.
+
+import front_buf;
+import mo_build;
+import mo_check_files;
+import mo_check_imports;
+import mo_check_set;
+import mo_error;
+import mo_full;
+import mo_imports;
+import mo_one;
+import mo_path;
+import mo_read;
+import mo_set;
+import mo_state;
+import mo_sys;
+import mo_unreached;
+
+// The answer to a call that found no set.
+fn mo_no_set(mo: i64) -> i64 {
+    grow_cut(mo_modules(mo), 0);
+    mo_put(mo, 80, 0);
+    mo_put(mo, 184, 1);
+    mo_errors_done(mo);
+    2
+}
+
+// Find the project of a file or of a folder, or with length 0 of the current folder: 0 found, 1 no
+// project, 2 refused.
+pub fn mo_open(mo: i64, path: i64, path_len: i64) -> i64 {
+    if mo_get(mo, 280) > 1 {
+        return 0 - 1;
+    }
+    let p: i64 = mo_name(mo, path, path_len);
+    let mut folder: i64 = 0;
+    let mut r: i64 = 0;
+    grow_cut(mo_errors(mo), 0);
+    mo_put(mo, 240, 0);
+    mo_put(mo, 280, 1);
+    if p != 0 {
+        if mo_kind(mo, mo_name_addr(mo, p), 1) == 2 {
+            folder = mo_full_folder(mo, mo_name_addr(mo, p), mo_name_len(mo, p));
+        } else {
+            folder = mo_folder_of(mo, p);
+        }
+    }
+    if folder >= 0 {
+        r = mo_project_for(mo, folder, p);
+    }
+    mo_put(mo, 248, p);
+    mo_errors_done(mo);
+    if r < 0 {
+        mo_put(mo, 240, 3);
+        return 2;
+    }
+    if r == 0 {
+        mo_put(mo, 240, 2);
+        return 1;
+    }
+    mo_put(mo, 240, 1);
+    0
+}
+
+// The text of the file that `mo_load` is going to name.
+pub fn mo_set_text(mo: i64, path: i64, addr: i64, len: i64) -> i64 {
+    mo_put(mo, 256, path);
+    mo_put(mo, 264, addr);
+    mo_put(mo, 272, len)
+}
+
+pub fn mo_load(mo: i64, route: i64, path: i64, path_len: i64, target: i64, target_len: i64) -> i64 {
+    if mo_get(mo, 280) > 1 || route < 0 || route > 3 {
+        return 0 - 1;
+    }
+    let p: i64 = mo_name(mo, path, path_len);
+    mo_put(mo, 280, 3);
+    mo_put(mo, 56, route);
+    mo_put(mo, 176, 1);
+    grow_cut(mo_errors(mo), 0);
+    if mo_get(mo, 256) != 0 && mo_get(mo, 256) - p != 0 {
+        let b: i64 = mo_say_at(mo, 1, "source::other_text", mo_get(mo, 256));
+        mo_push_quoted(mo, b, "the text is for `", mo_get(mo, 256), "`, and the command names ");
+        mo_push_quoted(mo, b, "`", p, "`");
+        return mo_no_set(mo);
+    }
+    let mut r: i64 = 0;
+    if route == 0 {
+        r = mo_set_of_check(mo, p);
+    }
+    if route == 1 || route == 3 && p != 0 {
+        r = mo_set_of_file(mo, p);
+    }
+    if route == 2 {
+        r = mo_set_of_build(mo, p, target, target_len);
+    }
+    if route == 3 && p == 0 {
+        r = mo_set_of_image(mo);
+    }
+    if r < 0 {
+        return mo_no_set(mo);
+    }
+    mo_put(mo, 200, grow_len(mo_errors(mo)));
+    mo_resolve_set(mo)
+}
+
+// ---------------------------------------------------------------------------
+// The set of the caller
+// ---------------------------------------------------------------------------
+
+pub fn mo_begin_set(mo: i64) -> i64 {
+    if mo_get(mo, 280) > 1 {
+        return 0 - 1;
+    }
+    mo_put(mo, 280, 2);
+    mo_put(mo, 56, 0);
+    mo_put(mo, 176, 1);
+    grow_cut(mo_errors(mo), 0);
+    0
+}
+
+// Add one text. `path` and `key` are names; key 0 leaves the key to the package.
+pub fn mo_add(mo: i64, path: i64, key: i64, addr: i64, len: i64, flags: i64) -> i64 {
+    if flags != 0 || path == 0 || mo_get(mo, 160) != 0 || mo_get(mo, 184) == 1 {
+        return 0 - 1;
+    }
+    if mo_get(mo, 280) < 2 {
+        mo_begin_set(mo)
+    }
+    let mut folder: i64 = mo_folder_of(mo, path);
+    let at: i64 = mo_base(mo, path);
+    if folder < 0 {
+        // The folder is not on the disk: the path as it is written.
+        folder = mo_parent(mo, mo_absolute(mo, mo_name_addr(mo, path), mo_name_len(mo, path)));
+    }
+    let f: i64 = mo_file_add(mo, mo_join(mo, folder, mo_name_addr(mo, path) + at, mo_name_len(mo, path) - at), folder);
+    mo_put(f, 200, path);
+    mo_put(f, 8, key);
+    if key == 0 {
+        mo_put(f, 192, 1)
+    }
+    mo_file_text(mo, f, addr, len);
+    mo_put(f, 112, grow_len(mo_modules(mo)));
+    grow_push(mo_modules(mo), f);
+    mo_get(f, 112)
+}
+
+fn mo_make_keys(mo: i64) -> i64 {
+    let l: i64 = mo_modules(mo);
+    let mut root: i64 = mo_get(mo, 72);
+    let mut i: i64 = 0;
+    if mo_get(mo, 280) == 2 {
+        let names: i64 = mo_list(mo);
+        while i < grow_len(l) {
+            if mo_get(grow_get(l, i), 192) == 1 {
+                grow_push(names, mo_f_path(grow_get(l, i)))
+            }
+            i = i + 1;
+        }
+        root = mo_common(mo, names);
+        mo_put(mo, 72, root);
+        mo_put(mo, 296, 1)
+    }
+    i = 0;
+    while i < grow_len(l) {
+        let f: i64 = grow_get(l, i);
+        if mo_get(f, 192) == 1 {
+            mo_put(f, 8, mo_key_from(mo, mo_f_path(f), root))
+        }
+        i = i + 1;
+    }
+    0
+}
+
+pub fn mo_link(mo: i64) -> i64 {
+    let l: i64 = mo_modules(mo);
+    if mo_get(mo, 280) < 2 || mo_get(mo, 184) == 1 || mo_get(mo, 160) != 0 {
+        return 2;
+    }
+    grow_cut(mo_errors(mo), mo_get(mo, 200));
+    if mo_get(mo, 280) == 2 && grow_len(l) == 1 && mo_get(grow_get(l, 0), 192) == 1 {
+        let f: i64 = grow_get(l, 0);
+        mo_put(mo, 280, 3);
+        mo_put(mo, 56, 1);
+        mo_put(f, 192, 0);
+        grow_cut(l, 0);
+        if mo_one_file(mo, f, mo_folder_of(mo, mo_f_shown(f)), mo_f_shown(f)) < 0 {
+            return mo_no_set(mo);
+        }
+        mo_put(mo, 200, grow_len(mo_errors(mo)));
+        return mo_resolve_set(mo);
+    }
+    if mo_get(mo, 232) == 1 && grow_len(l) > 1 {
+        mo_put(mo, 232, 0)
+    }
+    mo_make_keys(mo);
+    mo_resolve_set(mo)
+}
+
+// ---------------------------------------------------------------------------
+// The answers on a set
+// ---------------------------------------------------------------------------
+
+// Number the modules, resolve the imports, take out what is not a part, and test the set.
+fn mo_resolve_set(mo: i64) -> i64 {
+    let l: i64 = mo_modules(mo);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        mo_put(grow_get(l, i), 112, i);
+        mo_put(grow_get(l, i), 40, 1);
+        mo_put(grow_get(l, i), 48, 0);
+        i = i + 1;
+    }
+    mo_maps_of(mo, l);
+    mo_resolve_all(mo, l);
+    if mo_entry_file(mo) != 0 {
+        mo_reach(mo, mo_entry_file(mo))
+    }
+    if mo_route(mo) == 1 || mo_route(mo) == 3 {
+        i = 0;
+        while i < grow_len(l) {
+            mo_put(grow_get(l, i), 40, mo_get(grow_get(l, i), 48));
+            i = i + 1;
+        }
+    }
+    mo_check_files(mo);
+    if mo_route(mo) == 2 && mo_get(mo, 208) == 0 && grow_len(l) > 1 {
+        mo_leave_out(mo)
+    }
+    mo_check_imports(mo);
+    mo_check_cycles(mo);
+    mo_errors_done(mo);
+    mo_has_error(mo)
+}

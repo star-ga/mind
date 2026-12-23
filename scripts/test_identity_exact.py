@@ -117,19 +117,33 @@ def case_row_is_the_one_public_commit() -> None:
           rows == [ROW], f"rows={rows}")
 
 
+def judged_tip() -> str:
+    """The commit whose history is judged: HEAD, or on a pull request the head of the branch. HEAD is there the
+    merge commit that the platform makes for the run. The name in PR_HEAD_SHA counts only when it is the second
+    parent of HEAD, so it can not leave a commit of the branch out."""
+    want = os.environ.get("PR_HEAD_SHA", "")
+    if not want:
+        return git("rev-parse", "HEAD", cwd=ROOT).stdout.strip()
+    parents = git("rev-list", "--parents", "-n", "1", "HEAD", cwd=ROOT).stdout.split()[1:]
+    check("PR_HEAD_SHA is the second parent of the checkout", parents[1:] == [want], f"parents={parents} want={want!r}")
+    return want
+
+
 def case_real_history() -> None:
     has_tag = subprocess.run(["git", "cat-file", "-e", "v0.10.4^{commit}"], cwd=ROOT,
                              capture_output=True).returncode == 0
     check("tag v0.10.4 is in this checkout (fetch tags: fetch-depth 0)", has_tag)
     if not has_tag:
         return
-    r = subprocess.run(["bash", str(CCM), "--identity", "v0.10.4..HEAD"], cwd=ROOT,
+    tip = judged_tip()
+    r = subprocess.run(["bash", str(CCM), "--identity", f"v0.10.4..{tip}"], cwd=ROOT,
                        capture_output=True, text=True)
     check("--identity v0.10.4..HEAD gives status 0",
           r.returncode == 0, f"rc={r.returncode} out={r.stdout.strip()[-300:]!r}")
     with tempfile.TemporaryDirectory() as td:
         clone = Path(td) / "c"
         git("clone", "-q", "--shared", str(ROOT), str(clone), cwd=Path(td))
+        git("checkout", "-q", "--detach", tip, cwd=clone)
         commit_as(clone, "chore: planted", OTHER, HOUSE)
         rp = subprocess.run(["bash", str(CCM), "--identity", "v0.10.4..HEAD"],
                             cwd=clone, capture_output=True, text=True)
@@ -144,6 +158,7 @@ def case_real_history() -> None:
         with tempfile.TemporaryDirectory() as td:
             clone = Path(td) / "c"
             git("clone", "-q", "--shared", str(ROOT), str(clone), cwd=Path(td))
+            git("checkout", "-q", "--detach", tip, cwd=clone)
             commit_as(clone, "chore: planted", author, committer)
             rp = subprocess.run(["bash", str(CCM), "--identity", "v0.10.4..HEAD"],
                                 cwd=clone, capture_output=True, text=True)

@@ -1,0 +1,255 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Nodes for the statement in the place of a loop, and questions on expressions.
+//
+// A new node has the span of its loop, so a later error in it has a place in the source. No node
+// has two parents: a part that is used twice is copied.
+
+import front_buf;
+import front_kinds;
+import front_names;
+import front_nodes;
+import front_state;
+import loop_num;
+import loop_state;
+
+pub fn loop_node(p: i64, kind: i64, a: i64, b: i64, c: i64) -> i64 {
+    node_new(loop_st(p), kind, loop_get(p, 72), loop_get(p, 80), a, b, c)
+}
+pub fn loop_int(p: i64, v: i64) -> i64 {
+    loop_node(p, nk_lit_int(), v, 5, 0)
+}
+pub fn loop_name(p: i64, name: i64) -> i64 {
+    loop_node(p, nk_lit_ident(), name, 0, 0)
+}
+pub fn loop_two(p: i64, op: i64, left: i64, right: i64) -> i64 {
+    loop_node(p, nk_binary(), op, left, right)
+}
+
+pub fn loop_assign(p: i64, name: i64, value: i64) -> i64 {
+    let place: i64 = loop_name(p, name);
+    node_more(loop_st(p), loop_node(p, nk_assign(), name, value, 0), place, 0, 0, 0)
+}
+
+// `value as i64`
+pub fn loop_widen(p: i64, value: i64) -> i64 {
+    loop_node(p, nk_as(), value, loop_node(p, tk_named(), loop_word(p, "i64", 0 - 1), 0, 0), 0)
+}
+
+// `name = name op value`
+pub fn loop_update(p: i64, name: i64, op: i64, value: i64) -> i64 {
+    loop_assign(p, name, loop_two(p, op, loop_name(p, name), value))
+}
+
+// `let mut name: i64 = value`
+pub fn loop_let(p: i64, name: i64, value: i64) -> i64 {
+    let ty: i64 = loop_node(p, tk_named(), loop_word(p, "i64", 0 - 1), 0, 0);
+    node_more(loop_st(p), loop_node(p, nk_let(), name, 1, ty), value, 0, 0, 0)
+}
+
+// `if start < end { list }`: a loop with no turn changes nothing.
+pub fn loop_guard(p: i64, list: i64) -> i64 {
+    let test: i64 = loop_two(p, 5, loop_copy(p, loop_part(p, 3)), loop_copy(p, loop_part(p, 4)));
+    loop_node(p, nk_if(), test, list, 0)
+}
+
+// The name `text`, with the number `n` behind it when it is not negative.
+pub fn loop_word(p: i64, text: String, n: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let b: i64 = buf_new(st_mem(st));
+    buf_push_str(b, text);
+    if n >= 0 {
+        buf_push_i64(b, n)
+    }
+    let a: i64 = buf_reserve(b, buf_len(b) + 8);
+    stab_sym(st_stab(st), a, buf_len(b))
+}
+
+// A name that the file does not have: `text` and the number `n`, and one more number as long as the
+// file has that name. The names of the file have the numbers below the size of its table.
+pub fn loop_fresh(p: i64, text: String, n: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let mut name: i64 = loop_word(p, text, n);
+    let mut k: i64 = 1;
+    while name < loop_get(p, 64) {
+        let b: i64 = buf_new(st_mem(st));
+        buf_push_str(b, text);
+        buf_push_i64(b, n);
+        buf_push_str(b, "_");
+        buf_push_i64(b, k);
+        let a: i64 = buf_reserve(b, buf_len(b) + 8);
+        name = stab_sym(st_stab(st), a, buf_len(b));
+        k = k + 1;
+    }
+    name
+}
+
+// Put `v` in a slot of a node; slot 0 is a. The front has no function for slot b, so this writes
+// the word of the record (front_nodes).
+pub fn loop_put_slot(st: i64, id: i64, slot: i64, v: i64) -> i64 {
+    __mind_store_i64(__mind_load_i64(st + 40) + id * 88 - 64 + slot * 8, v);
+    0
+}
+
+// Put the node `id` in the place `i` of a list. The list stays the same block, so each node that
+// holds it sees the change.
+pub fn loop_put_item(l: i64, i: i64, id: i64) -> i64 {
+    __mind_store_i64(l + 8 + i * 8, id);
+    0
+}
+
+// An integer in the source. `true` and `false` are 1 and 0, as in the parser of the compiler.
+pub fn loop_is_int(st: i64, id: i64) -> i64 {
+    if node_is(st, id, nk_lit_int()) == 1 || node_is(st, id, nk_lit_bool()) == 1 {
+        return 1;
+    }
+    0
+}
+
+// Is the node the name `name`, with no module before it?
+pub fn loop_is_name(st: i64, id: i64, name: i64) -> i64 {
+    if node_is(st, id, nk_lit_ident()) == 0 || node_b(st, id) != 0 {
+        return 0;
+    }
+    if node_a(st, id) - name == 0 {
+        return 1;
+    }
+    0
+}
+
+fn loop_is_sum_op(op: i64) -> i64 {
+    if op == 9 || op == 10 || op >= 19 && op <= 21 {
+        return 1;
+    }
+    0
+}
+
+// An expression with no effect that can be written twice: numbers, names, brackets, `-` and the
+// five operators.
+pub fn loop_is_pure(st: i64, id: i64) -> i64 {
+    let kind: i64 = node_kind(st, id);
+    if loop_is_int(st, id) == 1 || kind - nk_lit_ident() == 0 {
+        return 1;
+    }
+    if kind - nk_paren() == 0 || kind - nk_neg() == 0 {
+        return loop_is_pure(st, node_a(st, id));
+    }
+    if kind - nk_binary() == 0 && loop_is_sum_op(node_a(st, id)) == 1 {
+        return loop_is_pure(st, node_b(st, id)) * loop_is_pure(st, node_c(st, id));
+    }
+    0
+}
+
+// Does the scalar expression read the name? Operators and the arguments of calls count.
+pub fn loop_reads(st: i64, id: i64, name: i64) -> i64 {
+    let kind: i64 = node_kind(st, id);
+    if kind - nk_lit_ident() == 0 {
+        return loop_is_name(st, id, name);
+    }
+    if kind - nk_paren() == 0 || kind - nk_neg() == 0 {
+        return loop_reads(st, node_a(st, id), name);
+    }
+    if kind - nk_binary() == 0 {
+        if op_is_scalar(node_a(st, id)) == 0 {
+            return 0;
+        }
+        return loop_reads(st, node_b(st, id), name) | loop_reads(st, node_c(st, id), name);
+    }
+    if kind - nk_call() == 0 {
+        let l: i64 = node_b(st, id);
+        let mut i: i64 = 0;
+        while i < ivec_len(l) {
+            if loop_reads(st, ivec_get(l, i), name) == 1 {
+                return 1;
+            }
+            i = i + 1;
+        }
+    }
+    0
+}
+
+fn op_is_scalar(op: i64) -> i64 {
+    if op < 11 || op >= 13 && op != 18 && op < 22 {
+        return 1;
+    }
+    0
+}
+
+// A copy of a pure expression with nodes of its own.
+pub fn loop_copy(p: i64, id: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let kind: i64 = node_kind(st, id);
+    let mut a: i64 = node_a(st, id);
+    let mut b: i64 = node_b(st, id);
+    let mut c: i64 = node_c(st, id);
+    if kind - nk_paren() == 0 || kind - nk_neg() == 0 {
+        a = loop_copy(p, a);
+    }
+    if kind - nk_as() == 0 {
+        return loop_widen(p, loop_copy(p, a));
+    }
+    if kind - nk_binary() == 0 {
+        b = loop_copy(p, b);
+        c = loop_copy(p, c);
+    }
+    let d: i64 = node_d(st, id);
+    node_more(st, node_new(st, kind, node_start(st, id), node_end(st, id), a, b, c), d, 0, 0, 0)
+}
+
+fn loop_fold_two(p: i64, op: i64, a: i64, b: i64) -> i64 {
+    if op == 9 {
+        return a + b;
+    }
+    if op == 10 {
+        return a - b;
+    }
+    if op == 19 {
+        return a * b;
+    }
+    if op != 20 && op != 21 || loop_no_quotient(a, b) == 1 {
+        loop_put(p, 112, 1);
+        return 0;
+    }
+    if op == 20 {
+        return a / b;
+    }
+    a % b
+}
+
+fn loop_fold_in(p: i64, id: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let kind: i64 = node_kind(st, id);
+    if loop_is_int(st, id) == 1 {
+        return node_a(st, id);
+    }
+    if kind - nk_paren() == 0 {
+        return loop_fold_in(p, node_a(st, id));
+    }
+    if kind - nk_neg() == 0 {
+        return 0 - loop_fold_in(p, node_a(st, id));
+    }
+    if kind - nk_binary() == 0 {
+        let a: i64 = loop_fold_in(p, node_b(st, id));
+        let b: i64 = loop_fold_in(p, node_c(st, id));
+        if loop_get(p, 112) == 0 {
+            return loop_fold_two(p, node_a(st, id), a, b);
+        }
+    }
+    loop_put(p, 112, 1);
+    0
+}
+
+// The value of an expression with numbers only. `loop_folded` tells if there is one.
+pub fn loop_fold(p: i64, id: i64) -> i64 {
+    loop_put(p, 112, 0);
+    loop_fold_in(p, id)
+}
+pub fn loop_folded(p: i64) -> i64 {
+    1 - loop_get(p, 112)
+}
+pub fn loop_is_const(p: i64, id: i64) -> i64 {
+    loop_fold(p, id);
+    loop_folded(p)
+}

@@ -1,0 +1,19 @@
+// Native canary driver of fixture native-unit-return (see xsi_native_helpers.mind).
+// A zero that the build cannot calculate: the runtime call receives the address before the read.
+// The driver gives it to each kernel function, so the trip counts and the edge values are not
+// constants when the program is built.
+fn xs_zero() -> i64 {
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, 0);
+    print_bytes(cell, 0);
+    __mind_load_i64(cell)
+}
+
+fn main() -> i64 {
+    let z: i64 = xs_zero();
+    xsi_out_i64(ur_effects(30 + z));
+    xsi_out_i64(ur_params(30 + z));
+    xsi_out_i64(ur_blocks(30 + z));
+    xsi_out_i64(ur_shapes(30 + z, z));
+    0
+}

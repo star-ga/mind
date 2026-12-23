@@ -248,6 +248,9 @@ MIND. Items that edit `main.mind` and the frozen seed run one at a time.
   every unknown form refused with a position and a code, and refusals of the native path keyed. *Gate:*
   the pure-MIND check driver accepts no program that the Rust check rejects (probe set and conformance
   rows). *Unblock:* B5.
+  **State on 2026-12-23:** the record, the reporters of `mindc check` and of the compiler, the order and the
+  exit status are in `tools/diag`, in MIND. CI compares it with stored answers of `mindc`. No command uses it
+  yet, and the errors are still found by the Rust code.
 - [ ] **B7** One pure-MIND check pass that runs the type rules: it calls the existing `tc_*` decision cores
   and the shape core (B1) and reports a code and a position. *Gate:* `tc_differential_fuzz.py` stays at 0
   divergences, and the count of conformance rows where the pure-MIND check driver differs from the
@@ -284,6 +287,9 @@ MIND. Items that edit `main.mind` and the frozen seed run one at a time.
 - [ ] **B16** mic@3 reader and IR verify in pure MIND: parse of the mic@3 body and the SSA and operand
   rules, as a library module. *Gate:* `parse(emit(x))` is a fixed point and equal to the Rust reader on
   the corpus; one flipped byte is refused. *Unblock:* none for the reader; the round trip needs B17.
+  **State on 2026-12-23:** a reader and IR verify in MIND is in `tools/mic3_reader`, and CI compares its
+  verdict and reason with `mindc verify` over artifacts of `tests/lang_conformance`. It is a tool of its own,
+  not yet a library that the compiler imports, and `mindc verify` still runs the Rust reader.
 - [ ] **B17** mic@3 emit mode and evidence epilogue in pure MIND: a mic@3 emit mode of the pure-MIND
   compiler, the emit arm of each construct, the evidence epilogue through `std/mic_record.mind`, and an
   end to the fallback that puts the SHA-256 of the source into the note when the pure-MIND mic@3 hash is

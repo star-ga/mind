@@ -1,0 +1,178 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// One operation on two values, with the width and the sign of its type.
+//
+// The operation has no value at compile time (`loop_stop`) when the program would stop there,
+// when a shift is as wide as the type, or when the two types are not one type.
+
+import loop_num;
+import loop_state;
+import loop_type;
+
+pub fn loop_stop(p: i64) -> i64 {
+    loop_put(p, 128, 1)
+}
+pub fn loop_stopped(p: i64) -> i64 {
+    __mind_load_i64(p + 128)
+}
+
+// A value and its type.
+pub fn loop_value(p: i64, v: i64, ty: i64) -> i64 {
+    loop_put(p, 136, ty);
+    v
+}
+pub fn loop_value_type(p: i64) -> i64 {
+    __mind_load_i64(p + 136)
+}
+
+// The value `v` of the type `from` as a value of the type `to`: a parameter, a variable with a
+// type, a result. A number of the source must fit.
+pub fn loop_convert(p: i64, v: i64, from: i64, to: i64) -> i64 {
+    if from == 0 || from == 3 || to < 2 || to == 3 || to == 2 && from != 2 {
+        return loop_stop(p);
+    }
+    if from == 1 && loop_fits(v, to) == 0 {
+        return loop_stop(p);
+    }
+    loop_value(p, loop_cut(v, to), to)
+}
+
+fn loop_order(op: i64, a: i64, b: i64, ty: i64) -> i64 {
+    let mut less: i64 = 0;
+    if a < b {
+        less = 1;
+    }
+    if ty == 65 {
+        less = loop_wide_below(a, b);
+    }
+    let mut same: i64 = 0;
+    if a - b == 0 {
+        same = 1;
+    }
+    if op == 3 {
+        return same;
+    }
+    if op == 4 {
+        return 1 - same;
+    }
+    if op == 5 {
+        return less;
+    }
+    if op == 6 {
+        return less | same;
+    }
+    if op == 7 {
+        return 1 - (less | same);
+    }
+    1 - less
+}
+
+fn loop_quotient(p: i64, op: i64, a: i64, b: i64, ty: i64) -> i64 {
+    if ty == 65 {
+        if b == 0 {
+            return loop_stop(p);
+        }
+        let q: i64 = loop_wide_div(a, b);
+        if op == 20 {
+            return q;
+        }
+        return a - q * b;
+    }
+    if loop_no_quotient(a, b) == 1 {
+        return loop_stop(p);
+    }
+    let q: i64 = a / b;
+    // The smallest number of a narrow type divided by -1 leaves the type.
+    if loop_fits(q, ty) == 0 {
+        return loop_stop(p);
+    }
+    if op == 20 {
+        return q;
+    }
+    a % b
+}
+
+fn loop_shift(p: i64, op: i64, a: i64, ta: i64, b: i64, tb: i64) -> i64 {
+    let mut ty: i64 = ta;
+    if ta == 1 {
+        ty = 64;
+    }
+    let mut width: i64 = ty / 8 * 8;
+    if ty == 65 {
+        width = 64;
+    }
+    if ta == 0 || ta == 2 || tb != 1 && tb - ty != 0 || b < 0 || b >= width {
+        return loop_stop(p);
+    }
+    if op == 16 {
+        return loop_value(p, loop_cut(a << b, ty), ta);
+    }
+    if ty == 65 {
+        return loop_value(p, loop_wide_right(a, b), ta);
+    }
+    loop_value(p, a >> b, ta)
+}
+
+fn loop_bits(op: i64, a: i64, b: i64) -> i64 {
+    if op == 13 {
+        return a | b;
+    }
+    if op == 14 {
+        return a & b;
+    }
+    a ^ b
+}
+
+// 1 when a number of the source does not fit in the type of the other side. The bits that `+`,
+// `-`, `*`, `&`, `|` and `^` keep do not depend on the bits that are lost.
+fn loop_lost(op: i64, a: i64, ta: i64, b: i64, tb: i64, ty: i64) -> i64 {
+    if op == 9 || op == 10 || op == 19 || op >= 13 && op <= 15 {
+        return 0;
+    }
+    if ta == 1 && loop_fits(a, ty) == 0 || tb == 1 && loop_fits(b, ty) == 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn loop_apply(p: i64, op: i64, a: i64, ta: i64, b: i64, tb: i64) -> i64 {
+    if ta == 0 || tb == 0 || ta == 3 || tb == 3 {
+        return loop_stop(p);
+    }
+    if op < 3 {
+        let mut both: i64 = 0;
+        if op == 1 && (a != 0 || b != 0) || a != 0 && b != 0 {
+            both = 1;
+        }
+        return loop_value(p, both, 2);
+    }
+    if op == 16 || op == 17 {
+        return loop_shift(p, op, a, ta, b, tb);
+    }
+    let mut ty: i64 = loop_join(ta, tb);
+    if ty == 0 || loop_lost(op, a, ta, b, tb, ty) == 1 {
+        return loop_stop(p);
+    }
+    if op < 9 {
+        return loop_value(p, loop_order(op, a, b, ty), 2);
+    }
+    if op >= 13 && op <= 15 {
+        return loop_value(p, loop_cut(loop_bits(op, a, b), ty), ty);
+    }
+    if ty == 2 {
+        ty = 64;
+    }
+    let mut v: i64 = a * b;
+    if op == 9 {
+        v = a + b;
+    }
+    if op == 10 {
+        v = a - b;
+    }
+    if op == 20 || op == 21 {
+        v = loop_quotient(p, op, a, b, ty);
+    }
+    loop_value(p, loop_cut(v, ty), ty)
+}

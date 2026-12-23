@@ -1,0 +1,192 @@
+// tools/mic3_reader/m3r_scope.mind — the set of defined value ids, with scopes.
+//
+// One table maps an id to the log position of its last definition. The host
+// copies an ordered set for each branch and each loop. Here nothing is copied
+// and nothing is undone at a branch: the else side of an If hides the log range
+// of the then side, and a definition is visible when its position is in no
+// hidden range. The ranges ascend and there are at most 256 (the nesting
+// limit), so one question costs at most 9 steps, at any depth.
+//
+// Bound of the whole reader for n input bytes: n log n steps, from the sort of
+// the string table and of the sparse ids. No part repeats per nesting level.
+//
+// The last definition is enough. An id is defined again only where its earlier
+// definitions are hidden, and each If that hides the last one hides those too.
+//
+// The scope record (`v`, 24 cells):
+//   0 module   1 slot -> log position (0: absent)   2 log [slot | before]
+//   3 log length   4 base: entries at or below it belong to an outer function
+//   5 slot -> loop stamp   6 last stamp   7 sparse ids (ascending)   8 their count
+//   9 error code   10 value id   11 record index   12 second value
+//  13 slot -> dense constant record (value_types rules)
+//  14 element count of the last shape   15 record that conflicts with a row,
+//                                      or the declared argument count
+//  16 hidden ranges [low | high]        17 their count
+
+import m3r_mem;
+import m3r_wire;
+
+pub fn m3r_scope_new(c: i64) -> i64 {
+    let v: i64 = m3r_cells(c, 24);
+    let mut i: i64 = 0;
+    while i < 24 {
+        m3r_s(v, i, 0);
+        i = i + 1;
+    }
+    let sparse: i64 = m3r_cells(c, m3r_g(c, 34) + 1);
+    let mut e: i64 = m3r_g(c, 33);
+    let mut n: i64 = 0;
+    while e != 0 {
+        m3r_s(sparse, n, m3r_g(e, 0));
+        n = n + 1;
+        e = m3r_g(e, 1);
+    }
+    m3r_sort(sparse, n);
+    m3r_s(v, 0, c);
+    m3r_s(v, 7, sparse);
+    m3r_s(v, 8, m3r_unique(sparse, n));
+    m3r_s(v, 1, m3r_slots(c, v));
+    m3r_s(v, 5, m3r_slots(c, v));
+    m3r_s(v, 2, m3r_cells(c, 2 * m3r_g(c, 21) + 2));
+    m3r_s(v, 16, m3r_cells(c, 2 * m3r_max_depth() + 2));
+    return v;
+}
+
+// A zeroed table with one cell per slot.
+pub fn m3r_slots(c: i64, v: i64) -> i64 {
+    let n: i64 = m3r_g(c, 35) + m3r_g(v, 8);
+    let p: i64 = m3r_cells(c, n + 1);
+    let mut i: i64 = 0;
+    while i < n {
+        m3r_s(p, i, 0);
+        i = i + 1;
+    }
+    return p;
+}
+
+// The slot of an id the reader has seen: the id itself below the dense bound,
+// else its place in the ascending sparse list.
+pub fn m3r_slot(v: i64, id: i64) -> i64 {
+    let dense: i64 = m3r_g(m3r_g(v, 0), 35);
+    if m3r_ult(id, dense) == 1 {
+        return id;
+    }
+    let ids: i64 = m3r_g(v, 7);
+    let mut lo: i64 = 0;
+    let mut hi: i64 = m3r_g(v, 8);
+    while hi - lo > 1 {
+        let mid: i64 = lo + (hi - lo) / 2;
+        if m3r_ult(id, m3r_g(ids, mid)) == 1 {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    return dense + lo;
+}
+
+// 1 when log position `at` is in a hidden range.
+fn m3r_hidden(v: i64, at: i64) -> i64 {
+    let ranges: i64 = m3r_g(v, 16);
+    let mut lo: i64 = 0;
+    let mut hi: i64 = m3r_g(v, 17);
+    // The ranges below `lo` start under `at`, those from `hi` on do not.
+    while lo < hi {
+        let mid: i64 = lo + (hi - lo) / 2;
+        if m3r_g(ranges, 2 * mid) < at {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if lo == 0 {
+        return 0;
+    }
+    if at <= m3r_g(ranges, 2 * lo - 1) {
+        return 1;
+    }
+    return 0;
+}
+
+// Hide the definitions of log positions above `low` up to `high`.
+pub fn m3r_hide(v: i64, low: i64, high: i64) -> i64 {
+    let n: i64 = m3r_g(v, 17);
+    m3r_s(m3r_g(v, 16), 2 * n, low);
+    m3r_s(m3r_g(v, 16), 2 * n + 1, high);
+    return m3r_s(v, 17, n + 1);
+}
+
+// Show the range that was hidden last.
+pub fn m3r_show(v: i64) -> i64 {
+    return m3r_s(v, 17, m3r_g(v, 17) - 1);
+}
+
+pub fn m3r_has(v: i64, id: i64) -> i64 {
+    let at: i64 = m3r_g(m3r_g(v, 1), m3r_slot(v, id));
+    if at <= m3r_g(v, 4) {
+        return 0;
+    }
+    return 1 - m3r_hidden(v, at);
+}
+
+// 1 when the id was defined before the log reached `mark`.
+pub fn m3r_had(v: i64, id: i64, mark: i64) -> i64 {
+    if m3r_g(m3r_g(v, 1), m3r_slot(v, id)) > mark {
+        return 0;
+    }
+    return m3r_has(v, id);
+}
+
+// Define an id. 1 when it was absent.
+pub fn m3r_add(v: i64, id: i64) -> i64 {
+    if m3r_has(v, id) == 1 {
+        return 0;
+    }
+    let slot: i64 = m3r_slot(v, id);
+    let n: i64 = m3r_g(v, 3);
+    m3r_s(m3r_g(v, 2), 2 * n, slot);
+    m3r_s(m3r_g(v, 2), 2 * n + 1, m3r_g(m3r_g(v, 1), slot));
+    m3r_s(v, 3, n + 1);
+    m3r_s(m3r_g(v, 1), slot, n + 1);
+    return 1;
+}
+
+pub fn m3r_mark(v: i64) -> i64 {
+    return m3r_g(v, 3);
+}
+
+// Leave a function or a top-level region: undo every entry above the mark,
+// newest first, and cut the log there. Each entry is undone once.
+pub fn m3r_leave(v: i64, mark: i64) -> i64 {
+    let mut i: i64 = m3r_g(v, 3);
+    while i > mark {
+        i = i - 1;
+        m3r_s(m3r_g(v, 1), m3r_g(m3r_g(v, 2), 2 * i), m3r_g(m3r_g(v, 2), 2 * i + 1))
+    }
+    return m3r_s(v, 3, mark);
+}
+
+// Record the first violation. Returns the code.
+pub fn m3r_bad(v: i64, code: i64, value: i64, idx: i64, extra: i64) -> i64 {
+    m3r_s(v, 9, code);
+    m3r_s(v, 10, value);
+    m3r_s(v, 11, idx);
+    m3r_s(v, 12, extra);
+    return code;
+}
+
+// Loop stamps: a second, resettable mark on an id.
+pub fn m3r_stamp_next(v: i64) -> i64 {
+    return m3r_s(v, 6, m3r_g(v, 6) + 1);
+}
+
+pub fn m3r_stamp(v: i64, id: i64, s: i64) -> i64 {
+    return m3r_s(m3r_g(v, 5), m3r_slot(v, id), s);
+}
+
+pub fn m3r_stamped(v: i64, id: i64, s: i64) -> i64 {
+    if m3r_g(m3r_g(v, 5), m3r_slot(v, id)) == s {
+        return 1;
+    }
+    return 0;
+}

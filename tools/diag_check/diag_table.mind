@@ -1,0 +1,340 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The table of cases that the replay and the end-to-end check read. A row is a kind, a tab
+// and a value. An empty row and a row that starts with `#` are skipped.
+//   case NAME     starts a case
+//   arg TEXT      an argument of the request (diag_answer)
+//   rec TEXT      a record of the request (diag_request)
+//   num N N ..    a record of words
+//   raw TEXT      the whole request, byte for byte, in the place of the records
+//   out TEXT      one line that `mindc` gave on the standard output, err TEXT on the error output
+//   run WORD      how the end-to-end check runs the program (diag_e2e): parts, closed, deaf
+//   end STATUS    the exit status of the report, -1 for a request that is refused. Ends the case.
+// In a TEXT `\n` is a line feed, `\t` a tab, `\\` a backslash, `\xHH` the byte HH and
+// `\+N;` the byte before it N more times.
+
+import diag_buf;
+import diag_wire;
+import diag_lines;
+
+// state: [0] count of arguments  [8] records, 0 when no case is open  [16] name
+//        [24] standard output  [32] error output  [40] 1 after the first record
+//        [48] read position  [56] row number  [64] status  [72] run mode  [80] raw request or 0
+
+pub fn tb_new() -> i64 {
+    let s: i64 = __mind_alloc(88);
+    tb_open(s, 0);
+    __mind_store_i64(s + 8, 0);
+    __mind_store_i64(s + 48, 0);
+    __mind_store_i64(s + 56, 0);
+    s
+}
+
+fn tb_open(s: i64, name: i64) -> i64 {
+    __mind_store_i64(s, 0);
+    __mind_store_i64(s + 8, dg_new());
+    __mind_store_i64(s + 16, name);
+    __mind_store_i64(s + 24, dg_new());
+    __mind_store_i64(s + 32, dg_new());
+    __mind_store_i64(s + 40, 0);
+    __mind_store_i64(s + 64, 0);
+    __mind_store_i64(s + 72, 0);
+    __mind_store_i64(s + 80, 0);
+    0
+}
+
+pub fn tb_name(s: i64) -> i64 {
+    __mind_load_i64(s + 16)
+}
+
+pub fn tb_out(s: i64) -> i64 {
+    __mind_load_i64(s + 24)
+}
+
+pub fn tb_err(s: i64) -> i64 {
+    __mind_load_i64(s + 32)
+}
+
+pub fn tb_status(s: i64) -> i64 {
+    __mind_load_i64(s + 64)
+}
+
+pub fn tb_row(s: i64) -> i64 {
+    __mind_load_i64(s + 56)
+}
+
+pub fn tb_plain() -> i64 {
+    0
+}
+
+pub fn tb_parts() -> i64 {
+    1
+}
+
+pub fn tb_closed() -> i64 {
+    2
+}
+
+pub fn tb_deaf() -> i64 {
+    3
+}
+
+pub fn tb_mode(s: i64) -> i64 {
+    __mind_load_i64(s + 72)
+}
+
+// The request of the case that is ready.
+pub fn tb_request(s: i64) -> i64 {
+    if __mind_load_i64(s + 80) != 0 {
+        return __mind_load_i64(s + 80);
+    }
+    let records: i64 = __mind_load_i64(s + 8);
+    let b: i64 = dg_new();
+    dg_text(b, "MINDREQ1");
+    dw_word(b, dg_len(records));
+    dw_word(b, __mind_load_i64(s));
+    dg_join(b, records);
+    b
+}
+
+fn tb_digit(b: i64) -> i64 {
+    if b >= 48 && b <= 57 {
+        return b - 48;
+    }
+    if b >= 97 && b <= 102 {
+        return b - 87;
+    }
+    0 - 1
+}
+
+// `\xHH` from `i`, the first digit. The result is the place after it, or -1.
+fn tb_hex(o: i64, at: i64, n: i64, i: i64) -> i64 {
+    if i + 2 > n {
+        return 0 - 1;
+    }
+    let high: i64 = tb_digit(__mind_load_i8(at + i));
+    let low: i64 = tb_digit(__mind_load_i8(at + i + 1));
+    if high < 0 || low < 0 {
+        return 0 - 1;
+    }
+    dg_byte(o, high * 16 + low);
+    i + 2
+}
+
+// `\+N;` from `i`, the first digit. The result is the place after it, or -1.
+fn tb_again(o: i64, at: i64, n: i64, i: i64) -> i64 {
+    let mut end: i64 = i;
+    while end < n && __mind_load_i8(at + end) != 59 {
+        end = end + 1;
+    }
+    let count: i64 = dw_decimal(at + i, end - i);
+    if end >= n || count < 1 || dg_len(o) == 0 {
+        return 0 - 1;
+    }
+    dg_fill(o, __mind_load_i8(dg_addr(o) + dg_len(o) - 1), count);
+    end + 1
+}
+
+// The escape whose letter is at `i`. The result is the place after it, or -1.
+fn tb_escape(o: i64, at: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0 - 1;
+    }
+    let e: i64 = __mind_load_i8(at + i);
+    if e == 120 {
+        return tb_hex(o, at, n, i + 1);
+    }
+    if e == 43 {
+        return tb_again(o, at, n, i + 1);
+    }
+    if e == 110 {
+        dg_byte(o, 10)
+    } else {
+        if e == 116 {
+            dg_byte(o, 9)
+        } else {
+            if e != 92 {
+                return 0 - 1;
+            }
+            dg_byte(o, 92)
+        }
+    }
+    i + 1
+}
+
+// Append the text with its escapes resolved. The result is 0, or -1 for a wrong escape.
+fn tb_text(o: i64, at: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        let b: i64 = __mind_load_i8(at + i);
+        i = i + 1;
+        if b != 92 {
+            dg_byte(o, b)
+        } else {
+            i = tb_escape(o, at, n, i);
+            if i < 0 {
+                return 0 - 1;
+            }
+        }
+    }
+    0
+}
+
+// Append the numbers of the text, one blank between two of them, as words.
+fn tb_words(o: i64, at: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        let mut end: i64 = i;
+        while end < n && __mind_load_i8(at + end) != 32 {
+            end = end + 1;
+        }
+        let mut sign: i64 = 1;
+        if __mind_load_i8(at + i) == 45 {
+            sign = 0 - 1;
+            i = i + 1;
+        }
+        let v: i64 = dw_decimal(at + i, end - i);
+        if v < 0 {
+            return 0 - 1;
+        }
+        dw_word(o, v * sign);
+        i = end + 1;
+    }
+    0
+}
+
+// The row `end`. The result is 1: the case is ready.
+fn tb_end(s: i64, at: i64, n: i64) -> i64 {
+    let word: i64 = dg_new();
+    if tb_words(word, at, n) < 0 || dg_len(word) != 8 {
+        return 0 - 1;
+    }
+    __mind_store_i64(s + 64, __mind_load_i64(dg_addr(word)));
+    1
+}
+
+fn tb_run(s: i64, at: i64, n: i64) -> i64 {
+    if dg_is(at, n, "parts") == 1 {
+        __mind_store_i64(s + 72, tb_parts());
+        return 0;
+    }
+    if dg_is(at, n, "closed") == 1 {
+        __mind_store_i64(s + 72, tb_closed());
+        return 0;
+    }
+    if dg_is(at, n, "deaf") == 1 {
+        __mind_store_i64(s + 72, tb_deaf());
+        return 0;
+    }
+    0 - 1
+}
+
+// A row with a text of the open case.
+fn tb_value(s: i64, at: i64, k: i64, v: i64, n: i64) -> i64 {
+    let value: i64 = dg_new();
+    let records: i64 = __mind_load_i64(s + 8);
+    if tb_text(value, v, n) < 0 {
+        return 0 - 1;
+    }
+    if dg_is(at, k, "arg") == 1 && __mind_load_i64(s + 40) == 0 {
+        __mind_store_i64(s, __mind_load_i64(s) + 1);
+        dw_record(records, value);
+        return 0;
+    }
+    if dg_is(at, k, "rec") == 1 {
+        __mind_store_i64(s + 40, 1);
+        dw_record(records, value);
+        return 0;
+    }
+    if dg_is(at, k, "raw") == 1 {
+        __mind_store_i64(s + 80, value);
+        return 0;
+    }
+    dg_byte(value, 10);
+    if dg_is(at, k, "out") == 1 {
+        dg_join(tb_out(s), value);
+        return 0;
+    }
+    if dg_is(at, k, "err") == 1 {
+        dg_join(tb_err(s), value);
+        return 0;
+    }
+    0 - 1
+}
+
+// One row with the kind [at, at + k) and the value [v, v + n). -1 = it is wrong.
+fn tb_field(s: i64, at: i64, k: i64, v: i64, n: i64) -> i64 {
+    let value: i64 = dg_new();
+    let records: i64 = __mind_load_i64(s + 8);
+    if dg_is(at, k, "case") == 1 {
+        if records != 0 || tb_text(value, v, n) < 0 {
+            return 0 - 1;
+        }
+        return tb_open(s, value);
+    }
+    if records == 0 {
+        return 0 - 1;
+    }
+    if dg_is(at, k, "end") == 1 {
+        return tb_end(s, v, n);
+    }
+    if dg_is(at, k, "run") == 1 {
+        return tb_run(s, v, n);
+    }
+    if dg_is(at, k, "num") == 1 {
+        if tb_words(value, v, n) < 0 {
+            return 0 - 1;
+        }
+        __mind_store_i64(s + 40, 1);
+        dw_record(records, value);
+        return 0;
+    }
+    tb_value(s, at, k, v, n)
+}
+
+fn tb_line(s: i64, at: i64, n: i64) -> i64 {
+    if n == 0 {
+        return 0;
+    }
+    if __mind_load_i8(at) == 35 {
+        return 0;
+    }
+    let mut k: i64 = 0;
+    while k < n && __mind_load_i8(at + k) != 9 {
+        k = k + 1;
+    }
+    if k == n {
+        return 0 - 1;
+    }
+    tb_field(s, at, k, at + k + 1, n - k - 1)
+}
+
+// Read rows of the table `b` up to the next `end`. 1 = a case is ready, 0 = the table is
+// at its end, -1 = the row `tb_row` is wrong or the last case has no `end`.
+pub fn tb_next(s: i64, b: i64) -> i64 {
+    if __mind_load_i64(s + 56) != 0 {
+        __mind_store_i64(s + 8, 0)
+    }
+    let n: i64 = dg_len(b);
+    let mut i: i64 = __mind_load_i64(s + 48);
+    while i < n {
+        let next: i64 = dn_after(dg_addr(b), n, i);
+        let mut end: i64 = next;
+        if __mind_load_i8(dg_addr(b) + next - 1) == 10 {
+            end = next - 1;
+        }
+        __mind_store_i64(s + 56, __mind_load_i64(s + 56) + 1);
+        let r: i64 = tb_line(s, dg_addr(b) + i, end - i);
+        __mind_store_i64(s + 48, next);
+        if r != 0 {
+            return r;
+        }
+        i = next;
+    }
+    if __mind_load_i64(s + 8) != 0 {
+        return 0 - 1;
+    }
+    0
+}

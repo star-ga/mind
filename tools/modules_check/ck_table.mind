@@ -1,0 +1,159 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What a user reads: modules, imports, declarations, owners, trees, standard modules.
+
+import ck_api_tools;
+import ck_case;
+import ck_table_decl;
+import ck_table_error;
+import ck_table_find;
+import ck_table_std;
+import ck_table_tree;
+import front_buf;
+import mo_load;
+import mo_state;
+import mo_table;
+
+pub fn ck_table_cases(t: i64) -> i64 {
+    tab_build(t);
+    tab_routes(t);
+    tab_paths(t);
+    tab_dependency(t);
+    tab_import_cases(t);
+    tab_decl_cases(t);
+    tab_find_cases(t);
+    tab_tree_cases(t);
+    tab_error_cases(t);
+    tab_std_cases(t)
+}
+
+// Each module in a line: key, stem, path, and the three marks.
+fn tab_modules_are(t: i64, want: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let b: i64 = buf_new(ck_memory(t));
+    let mut m: i64 = 0;
+    while m < mo_count(mo) {
+        if m > 0 {
+            buf_push_byte(b, 10)
+        }
+        api_push(t, b, mo_key(mo, m));
+        buf_push_byte(b, 32);
+        api_push(t, b, mo_stem(mo, m));
+        buf_push_byte(b, 32);
+        api_push(t, b, mo_path(mo, m));
+        api_put(b, " in", mo_in_build(mo, m));
+        api_put(b, " linked", mo_linked(mo, m));
+        buf_push_str(b, " dep ");
+        api_push(t, b, mo_dep(mo, m));
+        m = m + 1;
+    }
+    ck_same(t, b, want)
+}
+
+fn tab_build(t: i64) -> i64 {
+    // Nothing reaches `old`, and it declares what `a` declares.
+    ck_case(t, "tab-build");
+    ck_toml(t, "[build]\nentry = \"src/main.mind\"\n");
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/old.mind", "pub fn f() -> i64 { 5 }\n");
+    ck_load(t, 2, "", "", "result 0\nnote build::not_reached src/old.mind:1:1\nbuild crate.a crate\nalso crate.old");
+    api_set_is(t, "count 3 entry 1 alone 0");
+    api_roots_are(t, "root . source src");
+    tab_modules_are(t, "crate.a a src/a.mind in 1 linked 1 dep -\ncrate main src/main.mind in 1 linked 1 dep -\ncrate.old old src/old.mind in 0 linked 0 dep -");
+
+    // A file that nothing reaches is a part of the build when it shares no name.
+    ck_case(t, "tab-build-part");
+    api_project(t);
+    ck_file(t, "src/b.mind", "pub fn g() -> i64 { 2 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate.b crate");
+    tab_modules_are(t, "crate.a a src/a.mind in 1 linked 1 dep -\ncrate.b b src/b.mind in 1 linked 0 dep -\ncrate main src/main.mind in 1 linked 1 dep -")
+}
+
+fn tab_routes(t: i64) -> i64 {
+    ck_case(t, "tab-check");
+    api_project(t);
+    ck_file(t, "src/b.mind", "pub fn f() -> i64 { 2 }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate.b crate");
+    api_set_is(t, "count 3 entry -1 alone 0");
+    tab_modules_are(t, "crate.a a src/a.mind in 1 linked 0 dep -\ncrate.b b src/b.mind in 1 linked 0 dep -\ncrate main src/main.mind in 1 linked 0 dep -");
+
+    ck_case(t, "tab-one-file");
+    api_project(t);
+    ck_file(t, "src/b.mind", "pub fn f() -> i64 { 2 }\n");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.a\nalso crate.b");
+    api_set_is(t, "count 3 entry 0 alone 0");
+    tab_modules_are(t, "crate main src/main.mind in 1 linked 1 dep -\ncrate.a a src/a.mind in 1 linked 1 dep -\ncrate.b b src/b.mind in 0 linked 0 dep -");
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.a\nalso crate.b");
+    api_set_is(t, "count 3 entry 0 alone 0");
+
+    // One file with no local import is alone on the routes 0, 1 and 3. A build reads its project.
+    ck_case(t, "tab-alone");
+    api_project(t);
+    ck_file(t, "x.mind", "import std.vec;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 0, "x.mind", "", "result 0\nbuild crate");
+    api_set_is(t, "count 1 entry 0 alone 1");
+    ck_load(t, 1, "x.mind", "", "result 0\nbuild crate");
+    api_set_is(t, "count 1 entry 0 alone 1");
+    ck_load(t, 3, "x.mind", "", "result 0\nbuild crate");
+    api_set_is(t, "count 1 entry 0 alone 1");
+    tab_modules_are(t, "crate x x.mind in 1 linked 1 dep -")
+}
+
+fn tab_paths(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "tab-alone-build");
+    ck_file(t, "x.mind", "fn main() -> i64 { 0 }\n");
+    api_empty(t);
+    api_is(t, api_load(t, 2, "x.mind"), "result 0\nbuild crate");
+    api_set_is(t, "count 1 entry 0 alone 1");
+
+    ck_case(t, "tab-path-link");
+    ck_file(t, "real/x.mind", "fn main() -> i64 { 0 }\n");
+    ck_link(t, "real", "way");
+    ck_load(t, 1, "way/x.mind", "", "result 0\nbuild crate");
+    tab_modules_are(t, "crate x real/x.mind in 1 linked 1 dep -");
+
+    ck_case(t, "tab-stem");
+    api_empty(t);
+    api_add(t, "x/a.b.mind", "crate.z", "fn f() -> i64 { 1 }\n");
+    api_is(t, mo_link(mo), "result 0\nbuild crate.z");
+    tab_modules_are(t, "crate.z a.b x/a.b.mind in 1 linked 0 dep -");
+
+    // Only `mo_parsed` tells of a file that the entry does not reach.
+    ck_case(t, "tab-parsed-other");
+    api_project(t);
+    ck_file(t, "src/b.mind", "fn g() -> i64 { 1 }\n)\n");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.a\nalso crate.b");
+    ck_number(t, mo_parsed(mo, 1), 0);
+    ck_number(t, mo_parsed(mo, 2), 1);
+
+    ck_case(t, "tab-source");
+    let text: String = "fn main() -> i64 { 0 }";
+    ck_file(t, "x.mind", text);
+    ck_load(t, 1, "x.mind", "", "result 0\nbuild crate");
+    ck_number(t, mo_src_len(mo, 0), text.len);
+    let b: i64 = buf_new(ck_memory(t));
+    buf_push_bytes(b, mo_src(mo, 0), mo_src_len(mo, 0));
+    ck_same(t, b, text);
+    // 8 more bytes belong to the text: another name does not write there.
+    let more: i64 = __mind_load_i64(mo_src(mo, 0) + mo_src_len(mo, 0));
+    mo_name_of(mo, "zzzzzzzzzzzzzzzz");
+    ck_number(t, __mind_load_i64(mo_src(mo, 0) + mo_src_len(mo, 0)) - more, 0)
+}
+
+// The hash is the one that `mindc lock` writes for these two files.
+fn tab_dependency(t: i64) -> i64 {
+    ck_case(t, "tab-dep");
+    ck_toml(t, "[build]\nentry = \"src/main.mind\"\n[dependencies]\nd = { path = \"d\" }\n");
+    ck_file(t, "Mind.lock", "schema_version = 1\n\n[[dependencies]]\nname = \"d\"\nsource = \"path:d\"\nrev = \"\"\ntree_sha256 = \"b933425bcd494aec42898cc83da114950641756af689391dde626e1116fd7a50\"\n");
+    ck_file(t, "d/Mind.toml", "[package]\nname = \"d\"\nversion = \"0.1.0\"\n[build]\nentry = \"dx.mind\"\n");
+    ck_file(t, "d/dx.mind", "pub fn dep_f() -> i64 { 1 }\n");
+    ck_file(t, "src/main.mind", "import a;\nimport dx;\nfn main() -> i64 { a.f() + dx.dep_f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate crate.dx");
+    tab_modules_are(t, "crate.a a src/a.mind in 1 linked 1 dep -\ncrate main src/main.mind in 1 linked 1 dep -\ncrate.dx dx d/dx.mind in 1 linked 1 dep d");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate crate.dx")
+}

@@ -1,0 +1,11 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The front of the tools that are written in MIND: lexer, names, tree and parser.
+// A tool imports these modules by a path dependency. This file is the entry of the package and holds only its version.
+
+// The version of the interface: slots of the nodes and names of the functions.
+pub fn front_interface() -> i64 {
+    2
+}

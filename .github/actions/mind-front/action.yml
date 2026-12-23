@@ -1,0 +1,29 @@
+# Copyright 2026 STARGA Inc.
+# Licensed under the Apache License, Version 2.0.
+name: mind-front
+description: "Build the shared parser written in MIND and run its cases on both back ends."
+# tools/front_check is a project of its own (tools/front_check/Mind.toml), built in a copy outside the repository so the
+# root Mind.toml cannot govern it. Mind.lock pins the hash of the parser: a changed file with no new lock is red. FRONT is
+# the exact count of the cases, so a lost case is red, and the program exits 2 when its own wrong expectations are not counted.
+runs:
+  using: composite
+  steps:
+    - shell: bash -e {0}
+      working-directory: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        FRONT=397
+        M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/mind-front"
+        rm -rf "$W"; mkdir -p "$W"; cp -r tools/front tools/front_check "$W/"
+        fail() { echo "::error::mind-front: $1"; exit 1; }
+        "$M" fmt --check tools/front tools/front_check || fail "a source of the parser is not formatted"
+        "$M" check --no-fmt tools/front tools/front_check > "$W/check.log" 2>&1 || { grep error "$W/check.log"; fail "mindc check found an error"; }
+        for b in native mlir; do
+          ( cd "$W/front_check" && timeout 600 "$M" build --backend "$b" --release --emit=binary --out="$W/front_check.$b" ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "front_check does not build with --backend $b"; }
+          [ "$(printf 'fn f() -> i64 {\n    1\n}\n' | "$W/front_check.$b")" = 'ok 1' ] || fail "$b refused a program"
+          r=0; printf 'let x = ;' | "$W/front_check.$b" > "$W/refused.out" || r=$?
+          [ "$r" = 1 ] || fail "$b gave exit $r for a text that is no program, want 1"
+          timeout 60 "$W/front_check.$b" cases < tools/front_check/programs.tsv > "$W/front.out" || { cat "$W/front.out"; fail "a case failed on $b"; }
+          grep -qx "cases: $FRONT" "$W/front.out" && grep -qx "failed: 0" "$W/front.out" || { cat "$W/front.out"; fail "$b did not run exactly $FRONT cases"; }
+        done
+        echo "mind-front: $FRONT cases on native and MLIR"

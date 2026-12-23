@@ -1,0 +1,55 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Refusals of loops in one line.
+
+import loop_t_case;
+
+fn loop_t_line_refused_0(t: i64) -> i64 {
+    loop_t_refuses(t, "line_refused.square_of_i", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..n { s = s + i * i }\n0\n}\n", "3:13 2201 added expression is not affine in the loop variable\n");
+    loop_t_refuses(t, "line_refused.i_divided", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..9 { s = s + i / 2 }\n0\n}\n", "3:13 2201 added expression is not affine in the loop variable\n");
+    loop_t_refuses(t, "line_refused.call_with_i", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..9 { s = s + g(i) }\n0\n}\n", "3:13 2201 added expression is not affine in the loop variable\n");
+    loop_t_refuses(t, "line_refused.factor_is_the_sum", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..5 { s = s + s * i }\n0\n}\n", "3:13 2201 affine coefficient references the accumulator (loop-carried, not a closed-form affine sum)\n");
+    loop_t_refuses(t, "line_refused.constant_part_has_the_sum", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..5 { s = s + (i + s) }\n0\n}\n", "3:13 2201 affine coefficient references the accumulator (loop-carried, not a closed-form affine sum)\n");
+    loop_t_refuses(t, "line_refused.the_sum_times_0", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..5 { s = s + (i + s * 0) }\n0\n}\n", "3:13 2201 affine coefficient references the accumulator (loop-carried, not a closed-form affine sum)\n");
+    loop_t_refuses(t, "line_refused.end_is_the_sum", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..s { s = s + i }\n0\n}\n", "3:13 2201 loop bound references the accumulator or induction variable (not loop-invariant)\n");
+    loop_t_refuses(t, "line_refused.start_is_the_sum", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in -(s)..9 { s = s + i }\n0\n}\n", "3:13 2201 loop bound references the accumulator or induction variable (not loop-invariant)\n");
+    loop_t_refuses(t, "line_refused.end_has_the_name_of_the_variable", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..i { s = s + i }\n0\n}\n", "3:13 2201 loop bound references the accumulator or induction variable (not loop-invariant)\n");
+    loop_t_refuses(t, "line_refused.end_is_a_call", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..g(3) { s = s + i }\n0\n}\n", "3:13 2201 loop bounds are not a pure, duplicable expression\n");
+    loop_t_refuses(t, "line_refused.start_is_a_bit_operation", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in (1 << 2)..9 { s = s + i }\n0\n}\n", "3:13 2201 loop bounds are not a pure, duplicable expression\n");
+    loop_t_refuses(t, "line_refused.i_alone", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..9 { s = i }\n0\n}\n", "3:13 2201 accumulator update is not `acc = acc + <expr>`\n");
+    loop_t_refuses(t, "line_refused.minus_i", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..9 { s = s - i }\n0\n}\n", "3:13 2201 accumulator update is not `acc = acc + <expr>`\n");
+    loop_t_refuses(t, "line_refused.the_sum_is_two_levels_down", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..9 { s = s + 1 + i }\n0\n}\n", "3:13 2201 accumulator update is not `acc = acc + <expr>`\n");
+    loop_t_refuses(t, "line_refused.the_sum_is_in_brackets", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..9 { s = (s) + i }\n0\n}\n", "3:13 2201 accumulator update is not `acc = acc + <expr>`\n");
+    loop_t_refuses(t, "line_refused.the_whole_value_is_in_brackets", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..9 { s = (s + i) }\n0\n}\n", "3:13 2201 accumulator update is not `acc = acc + <expr>`\n");
+    loop_t_refuses(t, "line_refused.other_name", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..9 { s = q + i }\n0\n}\n", "3:13 2201 accumulator update is not `acc = acc + <expr>`\n");
+    loop_t_refuses(t, "line_refused.a_cast", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..9 { s = s as i64 }\n0\n}\n", "3:13 2201 accumulator update is not `acc = acc + <expr>`\n");
+    loop_t_refuses(t, "line_refused.empty_body", "fn t(n: i64, k: i64) -> i64 {\n#[collapse] for i in 0..2 { }\n0\n}\n", "2:13 2201 loop body is not a single accumulator assignment\n");
+    loop_t_refuses(t, "line_refused.two_statements", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..2 { s = s + i; q = q + i }\n0\n}\n", "3:13 2201 loop body is not a single accumulator assignment\n");
+    loop_t_refuses(t, "line_refused.a_let", "fn t(n: i64, k: i64) -> i64 {\n#[collapse] for i in 0..2 { let s: i64 = i; }\n0\n}\n", "2:13 2201 loop body is not an assignment\n");
+    loop_t_refuses(t, "line_refused.a_value", "fn t(n: i64, k: i64) -> i64 {\n#[collapse] for i in 0..2 { g(i) }\n0\n}\n", "2:13 2201 loop body is not an assignment\n");
+    loop_t_refuses(t, "line_refused.a_place_with_an_index", "fn t(n: i64, k: i64) -> i64 {\n#[collapse] for i in 0..2 { a[0] = a[0] + i }\n0\n}\n", "2:13 2201 loop body is not an assignment\n");
+    loop_t_refuses(t, "line_refused.a_loop_in_the_loop", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..2 { for j in 0..2 { s = s + 1 } }\n0\n}\n", "3:13 2201 loop body is not an assignment\n");
+    loop_t_refuses(t, "line_refused.bad_end_and_bad_body", "fn t(n: i64, k: i64) -> i64 {\n#[collapse] for i in 0..g(1) { }\n0\n}\n", "2:13 2201 loop bounds are not a pure, duplicable expression\n");
+    loop_t_refuses(t, "line_refused.factor_i", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 1..5 { s = s * i }\n0\n}\n", "3:13 2202 multiplier references the induction variable (not a constant ratio)\n");
+    loop_t_refuses(t, "line_refused.factor_has_i", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 1..5 { s = (2 + i) * s }\n0\n}\n", "3:13 2202 multiplier references the induction variable (not a constant ratio)\n");
+    loop_t_refuses(t, "line_refused.factor_has_the_product_and_i", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 1..5 { s = s * (s + i) }\n0\n}\n", "3:13 2202 multiplier references the accumulator (double-exponential recurrence, not a constant-ratio geometric)\n");
+    loop_t_refuses(t, "line_refused.factor_is_a_call_with_i", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 1..5 { s = s * g(i) }\n0\n}\n", "3:13 2202 multiplier R is not a pure expression\n");
+    loop_t_refuses(t, "line_refused.product_without_the_name", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 1..5 { s = 2 * i }\n0\n}\n", "3:13 2202 accumulator update is not `acc = acc * R`\n");
+    loop_t_refuses(t, "line_refused.end_is_a_call", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 1..g(5) { s = s * i }\n0\n}\n", "3:13 2202 loop bounds are not a pure, duplicable expression\n");
+    loop_t_refuses(t, "line_refused.end_has_the_name_of_both", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for s in 1..s { s = s * 2 }\n0\n}\n", "3:13 2202 loop bound references the accumulator or induction variable (not loop-invariant)\n");
+    loop_t_refuses(t, "line_refused.the_product_is_in_brackets", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 1..5 { s = (s * i) }\n0\n}\n", "3:13 2201 accumulator update is not `acc = acc + <expr>`\n");
+    loop_t_refuses(t, "line_refused.call_without_the_name", "fn t(n: i64, k: i64) -> i64 {\nlet mut x: i64 = n;\n#[collapse] for i in 0..9 { x = g(4) }\n0\n}\n", "3:13 2214 map does not reference the accumulator (not an `x = f(x)` iteration)\n");
+    loop_t_refuses(t, "line_refused.call_without_the_name_in_brackets_with_a_sign", "fn t(n: i64, k: i64) -> i64 {\nlet mut x: i64 = n;\n#[collapse] for i in 0..9 { x = -(g(4)) }\n0\n}\n", "3:13 2214 map does not reference the accumulator (not an `x = f(x)` iteration)\n");
+    loop_t_refuses(t, "line_refused.call_with_i", "fn t(n: i64, k: i64) -> i64 {\nlet mut x: i64 = n;\n#[collapse] for i in 0..9 { x = g(x, i) }\n0\n}\n", "3:13 2214 map references the loop variable (the fixed point would depend on i)\n");
+    loop_t_refuses(t, "line_refused.i_deep_in_a_call", "fn t(n: i64, k: i64) -> i64 {\nlet mut x: i64 = n;\n#[collapse] for i in 0..9 { x = g(h(x, 1), 2 - (h(i, 1))) }\n0\n}\n", "3:13 2214 map references the loop variable (the fixed point would depend on i)\n");
+    loop_t_refuses(t, "line_refused.i_in_a_bit_operation", "fn t(n: i64, k: i64) -> i64 {\nlet mut x: i64 = n;\n#[collapse] for i in 0..9 { x = g(x | i) }\n0\n}\n", "3:13 2214 map references the loop variable (the fixed point would depend on i)\n");
+    loop_t_refuses(t, "line_refused.a_method_is_no_call", "fn t(n: i64, k: i64) -> i64 {\nlet mut x: i64 = n;\n#[collapse] for i in 0..9 { x = x.half() }\n0\n}\n", "3:13 2201 accumulator update is not `acc = acc + <expr>`\n");
+    0
+}
+
+pub fn loop_t_line_refused_cases(t: i64) -> i64 {
+    loop_t_line_refused_0(t);
+    0
+}

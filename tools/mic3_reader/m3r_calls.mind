@@ -1,0 +1,209 @@
+// tools/mic3_reader/m3r_calls.mind — a call to a registered `__mind_*`
+// intrinsic has the declared number of arguments, at any depth.
+//
+// The names and counts are those of the compiler's intrinsic table
+// (src/intrinsics.rs). A name that the table does not hold is not checked. A
+// new row there needs its name here; until then this check passes the call.
+
+import m3r_mem;
+import m3r_wire;
+import m3r_text;
+import m3r_shape;
+import m3r_scope;
+
+// 1 when the n bytes at p are one of the names in `names` (one space between).
+fn m3r_listed(p: i64, n: i64, names: String) -> i64 {
+    let mut at: i64 = 0;
+    while at < names.len {
+        let mut end: i64 = at;
+        while end < names.len && m3r_b(names.addr, end) != 32 {
+            end = end + 1;
+        }
+        if end - at == n {
+            if m3r_cmp(p, n, names.addr + at, n) == 0 {
+                return 1;
+            }
+        }
+        at = end + 1;
+    }
+    return 0;
+}
+
+// Declared argument count of `__mind_<name>`, or -1.
+fn m3r_declared(p: i64, n: i64) -> i64 {
+    if m3r_listed(p, n, "argc cpu_features_v1 cpu_relax lfence_v1 nerve_lut_exp_h nerve_lut_recip_h") == 1 {
+        return 0;
+    }
+    if m3r_listed(p, n, "nerve_lut_rsqrt_h nerve_lut_tanh_h nerve_rt_monotonic_ns rdtscp_v1 sys_fork") == 1 {
+        return 0;
+    }
+    if m3r_listed(p, n, "sys_getuid") == 1 {
+        return 0;
+    }
+    if m3r_listed(p, n, "alloc alloc_checked argv assert_fail atomic_load_acquire_i64 bits_to_f64 conv_f64") == 1 {
+        return 1;
+    }
+    if m3r_listed(p, n, "f64_to_bits free group_accrows_i64 load_i16 load_i32 load_i64 load_i8 nerve_rt_exit") == 1 {
+        return 1;
+    }
+    if m3r_listed(p, n, "open sys_close sys_exit_group sys_fchdir sys_fsync sys_getpgid sys_umask vec_zeroed") == 1 {
+        return 1;
+    }
+    if m3r_listed(p, n, "atomic_store_release_i64 nerve_rt_file_size nerve_rt_os_entropy nerve_rt_read_stdin") == 1 {
+        return 2;
+    }
+    if m3r_listed(p, n, "nerve_rt_write_stderr nerve_rt_write_stdout realloc store_i16 store_i32 store_i64") == 1 {
+        return 2;
+    }
+    if m3r_listed(p, n, "store_i8 string_eq sys_clock_gettime sys_dup2 sys_flock sys_fstat sys_getrlimit") == 1 {
+        return 2;
+    }
+    if m3r_listed(p, n, "sys_kill sys_memfd_create sys_munmap sys_nanosleep sys_pipe2 sys_setpgid") == 1 {
+        return 2;
+    }
+    if m3r_listed(p, n, "sys_setrlimit vmovdqu_i32x8 vpaddb_i8x32 vpaddd_i32x8 vpaddq_i64x4 vpsubd_i32x8") == 1 {
+        return 2;
+    }
+    if m3r_listed(p, n, "vpsubq_i64x4") == 1 {
+        return 2;
+    }
+    if m3r_listed(p, n, "blas_dot_f32 blas_dot_f32_v blas_dot_i16_v blas_dot_l1_f32 blas_dot_l1_f32_v") == 1 {
+        return 3;
+    }
+    if m3r_listed(p, n, "blas_dot_l1_q16 blas_dot_l1_q16_v blas_dot_linf_f32 blas_dot_linf_f32_v blas_dot_q16") == 1 {
+        return 3;
+    }
+    if m3r_listed(p, n, "blas_dot_q16_v nerve_blas_dot_q16_i64 sys_close_range sys_fcntl sys_getdents64") == 1 {
+        return 3;
+    }
+    if m3r_listed(p, n, "sys_lseek sys_sched_setaffinity sys_unlinkat vpshufb_i8x32 ymm_vmovdqu_ld") == 1 {
+        return 3;
+    }
+    if m3r_listed(p, n, "ymm_vmovdqu_st ymm_vpaddb_i8x32_m ymm_vpaddb_i8x32_r ymm_vpaddd_i32x8_m") == 1 {
+        return 3;
+    }
+    if m3r_listed(p, n, "ymm_vpaddd_i32x8_r ymm_vpaddq_i64x4_m ymm_vpaddq_i64x4_r ymm_vpand_i64x4_r") == 1 {
+        return 3;
+    }
+    if m3r_listed(p, n, "ymm_vpcmpgtq_i64x4_r ymm_vpmuludq_i64x4_r ymm_vpor_i64x4_r ymm_vpshufb_i8x32_r") == 1 {
+        return 3;
+    }
+    if m3r_listed(p, n, "ymm_vpsllq_i64x4_r ymm_vpsrlq_i64x4_r ymm_vpsubd_i32x8_m ymm_vpsubd_i32x8_r") == 1 {
+        return 3;
+    }
+    if m3r_listed(p, n, "ymm_vpsubq_i64x4_m ymm_vpsubq_i64x4_r") == 1 {
+        return 3;
+    }
+    if m3r_listed(p, n, "nerve_rt_getenv nerve_rt_read_file read sys_newfstatat sys_openat sys_renameat") == 1 {
+        return 4;
+    }
+    if m3r_listed(p, n, "sys_rt_sigaction sys_wait4 write ymm_vpshufb_i8x32_m") == 1 {
+        return 4;
+    }
+    if m3r_listed(p, n, "blas_gemv_q16_mt blas_matmul_rmajor_f32 blas_matmul_rmajor_f32_v") == 1 {
+        return 5;
+    }
+    if m3r_listed(p, n, "blas_matmul_rmajor_i16_v blas_matmul_rmajor_q16_v group_bank_i64") == 1 {
+        return 5;
+    }
+    if m3r_listed(p, n, "nerve_blas_matmul_score_q16_i64 sys_execveat sys_perf_event_open sys_prctl") == 1 {
+        return 5;
+    }
+    if m3r_listed(p, n, "sys_waitid") == 1 {
+        return 5;
+    }
+    if m3r_listed(p, n, "blas_matmul_mm_i8_mt_v blas_matmul_mm_i8_v blas_matmul_mm_q16_mt_v") == 1 {
+        return 6;
+    }
+    if m3r_listed(p, n, "blas_matmul_mm_q16_v group_acc32_i64 nerve_blas_attnv_q16_i64") == 1 {
+        return 6;
+    }
+    if m3r_listed(p, n, "nerve_blas_matmul_q16_i64 nerve_blas_qkt_q16_i64 sys_mmap") == 1 {
+        return 6;
+    }
+    return 0 - 1;
+}
+
+fn m3r_prefixed(p: i64, n: i64, lit: String) -> i64 {
+    if n < lit.len {
+        return 0;
+    }
+    if m3r_cmp(p, lit.len, lit.addr, lit.len) == 0 {
+        return 1;
+    }
+    return 0;
+}
+
+// The declared count for a string rank, or -1. `memo` keeps the answer + 2, so
+// a name that many calls share is looked up once.
+fn m3r_rank_arity(c: i64, memo: i64, rank: i64) -> i64 {
+    if m3r_g(memo, rank) == 0 {
+        let p: i64 = m3r_rank_addr(c, rank);
+        let n: i64 = m3r_rank_len(c, rank);
+        let mut arity: i64 = 0 - 1;
+        if m3r_prefixed(p, n, "__mind_") == 1 {
+            arity = m3r_declared(p + 7, n - 7);
+        }
+        m3r_s(memo, rank, arity + 2)
+    }
+    return m3r_g(memo, rank) - 2;
+}
+
+fn m3r_call_ok(v: i64, memo: i64, node: i64, idx: i64) -> i64 {
+    let c: i64 = m3r_g(v, 0);
+    let rank: i64 = m3r_fa(node, 1);
+    let arity: i64 = m3r_rank_arity(c, memo, rank);
+    let got: i64 = m3r_fb(node, 2);
+    if arity < 0 || got == arity {
+        return 0;
+    }
+    // The assert trap has a second form: message, span start, span end.
+    if got == 3 {
+        if m3r_prefixed(m3r_rank_addr(c, rank), m3r_rank_len(c, rank), "__mind_assert_fail") == 1 {
+            return 0;
+        }
+    }
+    m3r_s(v, 15, arity);
+    return m3r_bad(v, 121, rank, idx, got);
+}
+
+// Every call of the stream and of the streams inside it, in program order.
+pub fn m3r_calls(v: i64, memo: i64, stream: i64) -> i64 {
+    let c: i64 = m3r_g(v, 0);
+    let mut node: i64 = m3r_g(stream, 0);
+    let mut idx: i64 = 0;
+    while node != 0 {
+        let op: i64 = m3r_op(node);
+        if op == 22 {
+            if m3r_call_ok(v, memo, node, idx) != 0 {
+                return m3r_g(v, 9);
+            }
+        }
+        if m3r_is_region(op) == 1 {
+            let mut i: i64 = 0;
+            while m3r_kind(c, op, i) != 0 {
+                if m3r_kind(c, op, i) == 66 {
+                    if m3r_calls(v, memo, m3r_fa(node, i)) != 0 {
+                        return m3r_g(v, 9);
+                    }
+                }
+                i = i + 1;
+            }
+        }
+        node = m3r_next(node);
+        idx = idx + 1;
+    }
+    return 0;
+}
+
+// One zeroed cell per string.
+pub fn m3r_memo(c: i64) -> i64 {
+    let n: i64 = m3r_g(c, 15);
+    let memo: i64 = m3r_cells(c, n + 1);
+    let mut i: i64 = 0;
+    while i < n {
+        m3r_s(memo, i, 0);
+        i = i + 1;
+    }
+    return memo;
+}

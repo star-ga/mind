@@ -74,6 +74,7 @@ GATES = (
 )
 # Events whose trigger must cover the whole tree. workflow_dispatch is manual.
 GATED_EVENTS = ("push", "pull_request")
+RELEASE_WORKFLOW = "release.yml"  # the reader of the manifest, started for a tag: it needs no row of its own and no pull request
 
 # --------------------------------------------------------------------------
 # HARNESS SURFACE RATCHET
@@ -240,7 +241,7 @@ GATED_EVENTS = ("push", "pull_request")
 # +8, 345 -> 353 on the join (2026-12-05, the harness close-out; a later release removes it): six parts of three gates over 400 lines, moved unchanged
 # (five examples/mindc_mind/_lang_conformance_*.py, _native_canary_table.py), and scripts/check_gate_wiring_release.py, scripts/test_release_limits.py.
 # history-lines: examples/mindc_mind/_selfhost_identity.py=692 examples/mindc_mind/_selfhost_string_rows.py=721 examples/mindc_mind/_selfhost_sources.py=727 examples/mindc_mind/native_lane_value_shapes_smoke.py=692
-HARNESS_CEILING = 355  # Exact inventory, no spare; the check compares with `==`. 2026-12-05, 344 -> 345: scripts/test_identity_exact.py (the identity gate); a debt that a later release removes. 2026-12-08, 353 -> 354: examples/mindc_mind/_mindfuzz_strlit.py (the String-literal leg of mindfuzz_self_host); a debt that a later release removes. 2026-12-11, 354 -> 355: scripts/gate_split_wiring.py, the split-gate rules of R-GATE-BUDGET, moved out of scripts/gate_runner_wiring_lint.py (stays at 699 lines or fewer); a debt that a later release removes.
+HARNESS_CEILING = 360  # Exact inventory, no spare; the check compares with `==`. 2026-12-05, 344 -> 345: scripts/test_identity_exact.py (the identity gate); a debt that a later release removes. 2026-12-08, 353 -> 354: examples/mindc_mind/_mindfuzz_strlit.py (the String-literal leg of mindfuzz_self_host); a debt that a later release removes. 2026-12-11, 354 -> 355: scripts/gate_split_wiring.py, the split-gate rules of R-GATE-BUDGET, moved out of scripts/gate_runner_wiring_lint.py (stays at 699 lines or fewer); a debt that a later release removes. 2026-12-23, 355 -> 356: scripts/ci_parts.py, the parts of the long ci.yml jobs and the shards of the exec tier with their self-test (in scripts/gate_split_wiring.py they would end near 590 lines, over the 400-line rule); glue of the CI, its replacement in MIND is mind-ci (mindgate). 2026-12-23, 356 -> 357: scripts/ci_prior_run.py, the proof that a commit on main has a green run of the same tree, with its self-test (scripts/ci_parts.py would end over 400 lines); glue of the CI, its replacement in MIND is mind-ci (mindgate). 357 -> 359: scripts/check_no_binaries.py (the tree holds source only, self-test inside) and scripts/native_code.py, its one rule for a compiled file or an archive. 359 -> 360: scripts/check_version_alignment.py, the version check across the repositories, its self-test inside.
 # Read as a git PATHSPEC against the index: the tree on disk carries untracked
 # scratch files whose count is nobody's contract, and a working-tree glob would
 # make this gate's verdict depend on what happens to be lying around.
@@ -351,10 +352,9 @@ REQUIRED_STEPS: dict[tuple[str, str], tuple[str, ...]] = {
         "scripts/check_claims.py",
         # The mutation proofs for check_claims.py's three derived comparisons
         # (cost, printed counts, and the floor ratchet), in one file with one
-        # step. The gate above only
-        # reports that the docs currently agree with the tree; these prove the
-        # comparisons BITE. A silently deleted mutation proof leaves a check
-        # that can stop comparing and still ride green.
+        # step. The gate above only reports that the docs currently agree with
+        # the tree; these prove the comparisons BITE. A silently deleted mutation
+        # proof leaves a check that can stop comparing and still ride green.
         "tests/check_claims_gate_tests.py",
         "scripts/check_no_ai_attribution.sh",
         "scripts/check_json_not_evidence.sh",
@@ -362,8 +362,9 @@ REQUIRED_STEPS: dict[tuple[str, str], tuple[str, ...]] = {
         # a message cannot be corrected without rewriting every descendant, so
         # its step is the one whose deletion costs the most and shows the least.
         "scripts/check_commit_messages.sh",
-        "scripts/check_release_gating.py",
-    ), ("ci.yml", "arch_mind"): ("scripts/arch_gate.sh",),
+        "scripts/check_release_gating.py", "scripts/check_no_binaries.py --tree", "scripts/check_no_binaries.py --self-test", "scripts/check_version_alignment.py --self-test\n", "scripts/check_version_alignment.py --local\n",
+    ), ("ci.yml", "arch_mind"): ("scripts/arch_gate.sh",), (RELEASE_WORKFLOW, "gate"): ("scripts/check_version_alignment.py\n",),  # "\n": the line ends there, so no --local
+    ("map-sdk.yml", "map_sdk"): ("npm run typecheck", "check_package.mjs --self-test", "check_package.mjs --check"),
 }
 
 # core.hooksPath points at exactly ONE directory, and git reports nothing when a
@@ -371,7 +372,7 @@ REQUIRED_STEPS: dict[tuple[str, str], tuple[str, ...]] = {
 # to one that ran clean. Every hook the documented install promises must exist
 # here, and each must reach the script that holds the rules.
 REQUIRED_HOOKS: dict[str, tuple[str, ...]] = {
-    ".githooks/pre-commit": GATES + ("scripts/anatomy-hook.sh",),
+    ".githooks/pre-commit": GATES + ("scripts/anatomy-hook.sh", "-B scripts/check_no_binaries.py"),
     ".githooks/commit-msg": ("scripts/commit-msg-hook.sh",),
     ".githooks/post-commit": ("hooks.local",),
     ".githooks/post-merge": ("hooks.local",),
@@ -423,7 +424,7 @@ def parse_on_block(workflow_text: str) -> dict[str, dict[str, list[str]]]:
     lines = workflow_text.splitlines()
     start = next((i for i, ln in enumerate(lines) if re.match(r"^on:\s*$", ln)), None)
     if start is None:
-        sys.exit(f"check_gate_wiring: FAIL - no top-level `on:` block in {WORKFLOW}")
+        sys.exit("check_gate_wiring: FAIL - no top-level `on:` block in a workflow with a required step")
 
     end = len(lines)
     for i in range(start + 1, len(lines)):
@@ -502,7 +503,6 @@ def triggers(path: str, filt: dict[str, list[str]]) -> bool:
     return True  # no filter -> always runs
 
 
-
 def code(text: str) -> str:
     """`text` with comment lines dropped.
 
@@ -558,17 +558,15 @@ def check_manifest(root: Path, failures: list[str]) -> None:
     """Every required row must resolve to a real, non-empty job."""
     rows = parse_manifest(root, failures)
 
-    # The whole point of the finding: the workflow that owns the attribution
-    # gates must itself be in the release-required set. Without a row, a release
-    # is verified only against "docs-claims is not RED", which a workflow that
-    # never ran satisfies trivially.
-    if rows and not any(wf == GATE_WORKFLOW for wf, _, _ in rows):
-        failures.append(
-            f"{MANIFEST} has no row for {GATE_WORKFLOW} - the public-artifact "
-            "hygiene gates (file contents AND commit messages) sit OUTSIDE the "
-            "release-required set, so a release can be cut from a commit where "
-            "they never ran"
-        )
+    # The whole point of the finding: a job that carries a required gate must
+    # itself be in the release-required set. Without a row, a release is verified
+    # only against "the job is not RED", which a job that never ran satisfies.
+    have = {(wf, jid) for wf, jid, _ in rows}
+    failures.extend(
+        f"{MANIFEST} has no row for {wf} job {jid!r} - its gates sit OUTSIDE the release-"
+        "required set, so a release can be cut from a commit where they never ran"
+        for wf, jid in REQUIRED_STEPS if rows and (wf, jid) not in have and wf != RELEASE_WORKFLOW
+    )
 
     for workflow, jid, prefix in rows:
         wf_path = root / WORKFLOW_DIR / workflow
@@ -598,21 +596,24 @@ def check_manifest(root: Path, failures: list[str]) -> None:
 
 
 def check_required_steps(root: Path, failures: list[str]) -> None:
-    """Each named gate must be invoked by a step of its job, as code."""
+    """Each named gate must be invoked by a step of its job, as code, on both events."""
     for (workflow, jid), scripts in REQUIRED_STEPS.items():
         wf_path = root / WORKFLOW_DIR / workflow
         if not wf_path.is_file():
             failures.append(f"missing {WORKFLOW_DIR}/{workflow}")
             continue
+        events = parse_on_block(wf_path.read_text(encoding="utf-8"))
+        failures.extend(f"{workflow}: `on.{event}` is absent - the gate cannot run for it"
+                        for event in GATED_EVENTS if event not in events and (workflow, event) != (RELEASE_WORKFLOW, "pull_request"))
         jobs = workflow_jobs(wf_path)
         if jid not in jobs:
             failures.append(f"{workflow} has no job {jid!r} to carry its gate steps")
             continue
         bodies = [code(s) for s in steps_of(jobs[jid])]
         for script in scripts:
-            if not any(script in s for s in bodies):
+            if not any(script in s + "\n" for s in bodies):
                 failures.append(
-                    f"{workflow} job {jid!r} no longer runs {script} in any step "
+                    f"{workflow} job {jid!r} no longer runs {script.strip()} in any step "
                     "(a comment naming it does not count)"
                 )
 
@@ -685,8 +686,7 @@ def main() -> int:
     events = parse_on_block(wf_text)
     for event in GATED_EVENTS:
         if event not in events:
-            failures.append(f"{WORKFLOW}: `on.{event}` is absent - the gate cannot run for it")
-            continue
+            continue  # (1) has reported it
         filt = events[event]
         for gate in GATES:
             gate_path = root / gate

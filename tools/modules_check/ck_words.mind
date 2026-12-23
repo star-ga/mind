@@ -1,0 +1,140 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Which words a module knows, for the part of an import path behind the key of that module, and the
+// one note of a circle.
+
+import ck_api_tools;
+import ck_case;
+import ck_imports_tools;
+import mo_state;
+import mo_table;
+
+pub fn ck_word_cases(t: i64) -> i64 {
+    ck_word_given(t);
+    ck_word_chain(t);
+    ck_word_alias(t);
+    ck_word_item(t);
+    ck_word_std(t);
+    ck_word_circle(t)
+}
+
+// A `pub import` does not make each word right.
+fn ck_word_given(t: i64) -> i64 {
+    ck_case(t, "wrd-entry");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "pub import a;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "import crate.missing.thing;\nimport crate.x;\nimport crate.x.y;\npub fn f() -> i64 { 1 }\n");
+    let bad: String = "result 1\nerror type_check::E2002 src/a.mind:1:1\nerror type_check::E2002 src/a.mind:2:1\nerror type_check::E2002 src/a.mind:3:1\nbuild crate.a crate";
+    ck_names_four(t, "src/main.mind", bad, "result 1\nerror type_check::E2002 src/a.mind:1:1\nerror type_check::E2002 src/a.mind:2:1\nerror type_check::E2002 src/a.mind:3:1\nbuild crate crate.a");
+    ck_says(t, 0, "the module `crate` does not declare the next word");
+    ck_case(t, "wrd-module");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a.nosuch;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "pub import b;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate.b crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a crate.b");
+    // Without a project the file can stand outside of the set, but its words are known.
+    ck_case(t, "wrd-loose");
+    ck_file(t, "main.mind", "pub import a;\nimport crate.x;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 0, "", "", "result 0\nnote import::not_in_set main.mind:2:1\nbuild crate.a crate")
+}
+
+// `a` gives on `b` as a whole, `b` a word of `c`, and `c` all of `a`.
+fn ck_word_circle_files(t: i64) -> i64 {
+    ck_names_main(t);
+    ck_file(t, "src/a.mind", "pub import b;\npub fn fa() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "pub import c.fc;\npub fn fb() -> i64 { 1 }\n");
+    ck_file(t, "src/c.mind", "pub import a;\npub fn fc() -> i64 { 1 }\n")
+}
+
+fn ck_word_chain(t: i64) -> i64 {
+    ck_case(t, "wrd-chain");
+    ck_word_circle_files(t);
+    ck_file(t, "src/main.mind", "import a.fa;\nimport a.fb;\nimport a.fc;\nimport a.b;\nimport a.b.fc;\nimport c.fb;\nimport b.a.b.fa;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nnote import::cycle src/c.mind:1:5\nbuild crate.a crate.b crate.c crate", "result 0\nnote import::cycle src/c.mind:1:5\nbuild crate crate.a crate.b crate.c");
+    // `c` is no word that `b` gives: it gives `fc`. A word that no file of the circle has ends too.
+    ck_file(t, "src/main.mind", "import b.c;\nimport a.b.no;\nimport a.no.fa;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 1\nnote import::cycle src/c.mind:1:5\nerror type_check::E2002 src/main.mind:1:1\nerror type_check::E2002 src/main.mind:2:1\nerror type_check::E2002 src/main.mind:3:1\nbuild crate.a crate.b crate.c crate");
+    // What a file gives that does not parse is not known.
+    ck_file(t, "src/c.mind", "pub fn (\n");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E1001 src/c.mind:1:8\nbuild crate.a crate.b crate.c crate")
+}
+
+fn ck_word_alias(t: i64) -> i64 {
+    ck_case(t, "wrd-alias");
+    ck_names_main(t);
+    ck_file(t, "src/a.mind", "pub import b as k;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/main.mind", "import a.k;\nimport a.k.g;\nimport a.b.g;\nimport a.k.no;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:4:1\nbuild crate.a crate.b crate")
+}
+
+// A `pub import` of an item: its alias is a word, and so is each word of the module there.
+fn ck_word_item(t: i64) -> i64 {
+    ck_case(t, "wrd-item");
+    ck_names_main(t);
+    ck_file(t, "src/a.mind", "pub import b.fb;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "pub fn fb() -> i64 { 1 }\npub fn other() -> i64 { 1 }\n");
+    ck_file(t, "src/main.mind", "import a.fb;\nimport a.other;\nimport a.f;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a crate.b crate", "result 0\nbuild crate crate.a crate.b");
+    ck_file(t, "src/main.mind", "import a.no;\nimport a.b;\nimport a.gg;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nerror type_check::E2002 src/main.mind:2:1\nerror type_check::E2002 src/main.mind:3:1\nbuild crate.a crate.b crate");
+    ck_case(t, "wrd-item-alias");
+    ck_names_main(t);
+    ck_file(t, "src/a.mind", "pub import b.fb as gg;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "pub import d.fd as hh;\npub fn fb() -> i64 { 1 }\n");
+    ck_file(t, "src/d.mind", "pub fn fd() -> i64 { 1 }\n");
+    ck_file(t, "src/main.mind", "import a.gg;\nimport crate.a.gg;\nimport a.fb;\nimport a.hh;\nimport b.hh;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a crate.b crate.d crate", "result 0\nbuild crate crate.a crate.b crate.d");
+    ck_number(t, mo_im_target(mo_import(ck_system(t), 0, 0)), 1);
+    ck_file(t, "src/main.mind", "import a.no;\nimport b.gg;\nimport a.b;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nerror type_check::E2002 src/main.mind:2:1\nerror type_check::E2002 src/main.mind:3:1\nbuild crate.a crate.b crate.d crate");
+    // What stands behind an item is not looked up, with its own name and with the alias.
+    ck_file(t, "src/main.mind", "import a.fb.no;\nimport a.gg.no;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate.b crate.d crate");
+    // An item that is not there is no word either.
+    ck_file(t, "src/a.mind", "pub import b.nosuch;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/main.mind", "import a.nosuch;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/a.mind:1:5\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate.b crate.d crate");
+    // Without `pub` the alias stays inside.
+    ck_file(t, "src/a.mind", "import b.fb as gg;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/main.mind", "import a.gg;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate.b crate.d crate")
+}
+
+fn ck_word_std_load(t: i64, folder: i64, lines: String, want: String) -> i64 {
+    ck_file(t, "src/main.mind", lines);
+    api_empty(t);
+    mo_set_std(ck_system(t), folder);
+    api_is(t, api_load(t, 2, ""), want)
+}
+
+// The words of a standard module are known when somebody gave the folder of the sources.
+fn ck_word_std(t: i64) -> i64 {
+    ck_case(t, "wrd-std");
+    ck_names_main(t);
+    ck_file(t, "src/a.mind", "pub import std.vec;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "lib/vec.mind", "pub fn vec_f() -> i64 { 1 }\n");
+    let lib: i64 = api_at(t, "lib");
+    ck_word_std_load(t, lib, "import a.vec;\nimport a.vec_f;\nimport a.vec.vec_f;\nfn main() -> i64 { 0 }\n", "result 0\nbuild crate.a crate");
+    ck_word_std_load(t, lib, "import a.nosuch;\nimport a.vec.nosuch;\nfn main() -> i64 { 0 }\n", "result 1\nerror type_check::E2002 src/main.mind:1:1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate.a crate");
+    // Nobody can look into it: a note, and the name of the module itself is right.
+    ck_word_std_load(t, 0, "import a.vec;\nimport a.nosuch;\nimport a.vec.nosuch;\nfn main() -> i64 { 0 }\n", "result 0\nnote import::not_checked src/main.mind:2:1\nnote import::not_checked src/main.mind:3:1\nbuild crate.a crate");
+    ck_word_std_load(t, api_at(t, "none"), "import a.nosuch;\nfn main() -> i64 { 0 }\n", "result 0\nnote import::not_checked src/main.mind:1:1\nbuild crate.a crate");
+    // A name that the standard library does not have gives nothing.
+    ck_file(t, "src/a.mind", "pub import std.nosuch;\npub fn f() -> i64 { 1 }\n");
+    ck_word_std_load(t, lib, "import a.nosuch;\nfn main() -> i64 { 0 }\n", "result 1\nerror type_check::E2002 src/a.mind:1:5\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate")
+}
+
+// One note for a circle, at the first import that closes it.
+fn ck_word_circle(t: i64) -> i64 {
+    ck_case(t, "wrd-circle");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nimport a.f;\nimport a;\nfn main() -> i64 { 0 }\npub fn h() -> i64 { 1 }\n");
+    ck_file(t, "src/a.mind", "import crate;\nimport crate.h;\nimport b;\nimport crate;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "import crate;\npub fn g() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nnote import::cycle src/main.mind:1:1\nbuild crate.a crate.b crate", "result 0\nnote import::cycle src/a.mind:1:1\nnote import::cycle src/b.mind:1:1\nbuild crate crate.a crate.b")
+}

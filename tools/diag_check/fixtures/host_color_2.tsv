@@ -1,0 +1,37 @@
+# Answers of mindc 0.10.6 (676fc904). Rows: see diag_replay.mind.
+case	special/colour:655_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--color=auto
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected parameter name (p.mind:1:10)
+end	1
+case	special/colour:7_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--env=MINDC_COLOR=always
+arg	--files=1
+rec	=p.mind
+rec	=fn main( -> i64 {\n}\n
+num	0
+num	3
+num	9 10
+rec	parse
+rec	E1001
+rec	expected parameter name
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected parameter name (p.mind:1:10)
+end	1

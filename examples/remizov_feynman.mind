@@ -1,8 +1,4 @@
-// ASPIRATIONAL DEMO — not yet buildable with the open mindc.
-// Uses surface syntax pending in the strict build/lowering parser (roadmap Phase 10.6):
-// tuple-destructuring `let (a, b) = f()`, `as` casts, tensor indexing, `for i in 0..n`.
-// `mindc check` parses it (recovery parser); `mindc build` reports the exact unimplemented
-// construct + line until those land. Tracking: docs/roadmap.md Phase 10.6.
+// ASPIRATIONAL DEMO — not yet buildable with the open mindc. Today: no command. Missing: function types, device blocks (`on(gpu0) { }`), `parallel for`.
 
 // Copyright 2025-2026 STARGA Inc.
 // Licensed under the Apache License, Version 2.0
@@ -203,7 +199,7 @@ fn remizov_feynman(
 
     let (nodes, weights) = gauss_laguerre_nodes_16();
     let f_solution: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
-    let n_eff = if n_quad > 16 { 16 } else { n_quad };
+    let n_eff: i32 = if n_quad > 16 { 16 } else { n_quad };
 
     for i in 0..n_grid {
         let xi = x_grid[i];
@@ -257,7 +253,7 @@ fn remizov_feynman_gpu(
 
     let (nodes, weights) = gauss_laguerre_nodes_16();
     let f_solution: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
-    let n_eff = if n_quad > 16 { 16 } else { n_quad };
+    let n_eff: i32 = if n_quad > 16 { 16 } else { n_quad };
 
     for k in 0..n_eff {
         let w_k = weights[k];
@@ -324,7 +320,7 @@ fn main() {
 
     // Compare with different sample counts to show convergence
     print("\n--- Monte Carlo Convergence ---");
-    let sample_counts = [100, 500, 1000, 5000];
+    let sample_counts: [i32; 4] = [100, 500, 1000, 5000];
 
     for ns in sample_counts {
         seed_rng(42);  // Reset seed for reproducibility

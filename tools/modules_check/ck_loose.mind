@@ -1,0 +1,81 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// An import that names nothing: a note in a set that no project describes, an error in a project.
+// And a source that nobody can read is one error, however often a route meets it.
+
+import ck_case;
+import mo_load;
+import mo_state;
+
+// The state of a set of the caller with two files, the first with this text.
+fn ck_loose_set(t: i64, text: String, want: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let b: String = "pub fn g() -> i64 { 2 }\n        ";
+    mo_reset(mo);
+    mo_begin_set(mo);
+    mo_add(mo, mo_name_of(mo, "n/a.mind"), 0, text.addr, text.len - 8, 0);
+    mo_add(mo, mo_name_of(mo, "n/b.mind"), 0, b.addr, b.len - 8, 0);
+    ck_same(t, ck_state(t, mo_link(mo)), want)
+}
+
+fn ck_loose_imports(t: i64) -> i64 {
+    let far: String = "result 0\nnote import::not_in_set n/a.mind:1:1\nbuild crate.a crate.b";
+    ck_case(t, "loo-folder");
+    ck_file(t, "n/a.mind", "import far;\npub fn f() -> i64 { far.x() }\n");
+    ck_file(t, "n/b.mind", "pub fn g() -> i64 { 2 }\n");
+    ck_load(t, 0, "n", "", far);
+    ck_says(t, 0, "`import far` is not in this set");
+    ck_load(t, 0, "", "", far);
+    // With a project around it the check of the project refuses, and the folder alone cannot know.
+    ck_toml(t, "[build]\nentry = \"n/b.mind\"\n");
+    ck_load(t, 0, "", "", "result 1\nerror type_check::E2002 n/a.mind:1:1\nbuild crate.a crate.b");
+    ck_load(t, 0, "n", "", far);
+    // A project that cannot be used is a project all the same.
+    ck_toml(t, "[build]\nentry = \"n/c.mind\"\n");
+    ck_load(t, 0, "", "", "result 1\nnote manifest::path Mind.toml\nerror type_check::E2002 n/a.mind:1:1\nbuild crate.a crate.b");
+    ck_case(t, "loo-part");
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "import n.a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/util.mind", "pub fn u() -> i64 { 3 }\n");
+    ck_file(t, "src/n/a.mind", "import util;\npub fn f() -> i64 { util.u() }\n");
+    ck_file(t, "src/n/b.mind", "pub fn g() -> i64 { 2 }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate crate.n.a crate.util");
+    ck_load(t, 0, "src/n", "", "result 0\nnote import::not_in_set src/n/a.mind:1:1\nbuild crate.a crate.b");
+    // The standard library is the same everywhere.
+    ck_case(t, "loo-std");
+    ck_file(t, "n/a.mind", "import std.nosuch;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "n/b.mind", "pub fn g() -> i64 { 2 }\n");
+    ck_load(t, 0, "n", "", "result 1\nerror type_check::E2002 n/a.mind:1:1\nbuild crate.a crate.b")
+}
+
+fn ck_loose_sets(t: i64) -> i64 {
+    ck_case(t, "loo-set");
+    ck_loose_set(t, "import far;\nfn f() -> i64 { 1 }\n        ", "result 0\nnote import::not_in_set n/a.mind:1:1\nbuild crate.a crate.b");
+    ck_loose_set(t, "import b.far;\nfn f() -> i64 { 1 }\n        ", "result 0\nnote import::not_in_set n/a.mind:1:1\nbuild crate.a crate.b");
+    ck_says(t, 0, "`import b.far` names nothing: the module `crate.b` does not declare the next word");
+    ck_loose_set(t, "import b.g;\nfn f() -> i64 { 1 }\n        ", "result 0\nbuild crate.a crate.b");
+    ck_loose_set(t, "import a;\nfn f() -> i64 { 1 }\n        ", "result 0\nnote import::self n/a.mind:1:1\nbuild crate.a crate.b");
+    // The next load is one of a project again.
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "import far;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate")
+}
+
+fn ck_loose_once(t: i64) -> i64 {
+    ck_case(t, "loo-dead-link");
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_link(t, "nowhere", "src/b.mind");
+    ck_load(t, 0, "", "", "result 1\nerror source::unreadable src/b.mind:1:1\nbuild crate.a crate.b crate");
+    ck_load(t, 0, "src", "", "result 1\nerror source::unreadable src/b.mind:1:1\nbuild crate.a crate.b crate");
+    ck_load(t, 2, "", "", "result 2\nerror source::unreadable src/b.mind")
+}
+
+pub fn ck_loose_cases(t: i64) -> i64 {
+    ck_loose_imports(t);
+    ck_loose_sets(t);
+    ck_loose_once(t)
+}

@@ -12,10 +12,10 @@
 
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! Mind AI Protocol (MAP) Server
+//! Mind Agent Protocol (MAP) Server
 //!
 //! A compiler-in-the-loop server for AI agents to interact with the MIND compiler.
-//! Implements RFC-0002: Mind AI Protocol.
+//! Implements RFC-0002: Mind Agent Protocol (MAP).
 
 // Deliberately NOT registering `libmind::SmallHeapAlloc` here: MAP is a
 // long-running server, and that allocator never returns memory to the OS and
@@ -222,6 +222,19 @@ impl Session {
 /// still receiving a human-readable reason. Never panics.
 fn budget_error(seq: u64, code: &str, msg: String) -> String {
     format!("={} err code={} msg=\"{}\"", seq, code, msg)
+}
+
+/// True when `name` is the whole first word of a MIC line: `N1` is not `N10`.
+fn defines(line: &str, name: &str) -> bool {
+    line.split_whitespace().next() == Some(name)
+}
+
+/// The refusal of a target that is not given (`E006`) or that no line defines.
+fn target_error(seq: u64, node_id: &str) -> String {
+    if node_id.is_empty() {
+        return format!("={} err code=E006 msg=\"missing node id\"", seq);
+    }
+    format!("={} err msg=\"node {} not found\"", seq, node_id)
 }
 
 /// Protocol handler
@@ -599,25 +612,20 @@ impl MapServer {
         match &session.module {
             Some(mic) => {
                 let node_id = args.trim();
+                let (found, rest): (Vec<&str>, Vec<&str>) =
+                    mic.lines().partition(|line| defines(line, node_id));
 
                 // Check if node has dependents
-                let has_deps = mic.lines().any(|line| {
-                    let line = line.trim();
-                    !line.starts_with(node_id) && line.contains(node_id)
-                });
-
-                if has_deps {
+                let mut words = rest.iter().flat_map(|line| line.split_whitespace());
+                if words.any(|word| word == node_id) {
                     return Some(format!("={} err msg=\"{} has dependents\"", seq, node_id));
+                }
+                if found.is_empty() {
+                    return Some(target_error(seq, node_id));
                 }
 
                 // Remove the node line
-                let new_mic: String = mic
-                    .lines()
-                    .filter(|line| !line.trim().starts_with(node_id))
-                    .collect::<Vec<_>>()
-                    .join("\n");
-
-                session.module = Some(new_mic);
+                session.module = Some(rest.join("\n"));
                 let mic_ref = session.module.as_ref().unwrap().clone();
                 session.count_entries(&mic_ref);
 
@@ -637,24 +645,20 @@ impl MapServer {
         match &session.module {
             Some(mic) => {
                 // Parse node ID and new content
-                let parts: Vec<&str> = args.splitn(2, ' ').collect();
-                if parts.is_empty() {
-                    return Some(format!("={} err msg=\"missing node id\"", seq));
+                let args = args.trim();
+                let (node_id, new) = args.split_once(char::is_whitespace).unwrap_or((args, ""));
+                let new = new.trim();
+                if !mic.lines().any(|line| defines(line, node_id)) {
+                    return Some(target_error(seq, node_id));
                 }
-
-                let node_id = parts[0];
-                let new_content = parts.get(1).unwrap_or(&"");
+                if !new.lines().any(|line| defines(line, node_id)) {
+                    return Some(format!("={} err msg=\"missing node content\"", seq));
+                }
 
                 // Replace the node line
                 let new_mic: String = mic
                     .lines()
-                    .map(|line| {
-                        if line.trim().starts_with(node_id) {
-                            new_content.trim()
-                        } else {
-                            line
-                        }
-                    })
+                    .map(|line| if defines(line, node_id) { new } else { line })
                     .collect::<Vec<_>>()
                     .join("\n");
 
@@ -680,32 +684,28 @@ impl MapServer {
             Some(mic) => {
                 let node_id = args.trim();
 
-                for line in mic.lines() {
-                    let line = line.trim();
-                    if line.starts_with(node_id) {
-                        let parts: Vec<&str> = line.split_whitespace().collect();
-                        if parts.len() >= 2 {
-                            let kind = parts[1];
-                            let inputs: Vec<&str> = parts[2..]
-                                .iter()
-                                .filter(|s| s.starts_with('N'))
-                                .copied()
-                                .collect();
-                            let type_ref =
-                                parts.iter().find(|s| s.starts_with('T')).unwrap_or(&"T?");
+                for line in mic.lines().filter(|line| defines(line, node_id)) {
+                    let parts: Vec<&str> = line.split_whitespace().collect();
+                    if parts.len() >= 2 {
+                        let kind = parts[1];
+                        let inputs: Vec<&str> = parts[2..]
+                            .iter()
+                            .filter(|s| s.starts_with('N'))
+                            .copied()
+                            .collect();
+                        let type_ref = parts.iter().find(|s| s.starts_with('T')).unwrap_or(&"T?");
 
-                            return Some(format!(
-                                "={} ok kind={} inputs=[{}] type={}",
-                                seq,
-                                kind,
-                                inputs.join(","),
-                                type_ref
-                            ));
-                        }
+                        return Some(format!(
+                            "={} ok kind={} inputs=[{}] type={}",
+                            seq,
+                            kind,
+                            inputs.join(","),
+                            type_ref
+                        ));
                     }
                 }
 
-                Some(format!("={} err msg=\"node {} not found\"", seq, node_id))
+                Some(target_error(seq, node_id))
             }
             None => Some(format!("={} err msg=\"no module loaded\"", seq)),
         }
@@ -743,7 +743,7 @@ fn main() {
                 i += 2;
             }
             "--help" | "-h" => {
-                println!("Mind AI Protocol Server v{}", SERVER_VERSION);
+                println!("Mind Agent Protocol (MAP) Server v{}", SERVER_VERSION);
                 println!();
                 println!("Usage: mind-ai [OPTIONS]");
                 println!();
@@ -770,7 +770,7 @@ fn main() {
 
     // Stdio mode
     eprintln!(
-        "Mind AI Protocol Server v{} ready (MIC v{}, MAP v{})",
+        "Mind Agent Protocol (MAP) Server v{} ready (MIC v{}, MAP v{})",
         SERVER_VERSION, MIC_VERSION, MAP_VERSION
     );
 

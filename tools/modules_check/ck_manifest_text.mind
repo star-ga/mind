@@ -1,0 +1,134 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The bytes of a manifest: comments, texts, line ends, UTF-8.
+
+import ck_case;
+import ck_manifest_case;
+
+pub fn ck_man_text_cases(t: i64) -> i64 {
+    ck_man_comments(t);
+    ck_man_quotes(t);
+    ck_man_long_quotes(t);
+    ck_man_escapes(t);
+    ck_man_bad_escapes(t);
+    ck_man_line_ends(t);
+    ck_man_utf8(t)
+}
+
+fn ck_man_comments(t: i64) -> i64 {
+    ck_man_text(t, "man-comment", "# c [build] \"\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n  # indented\n[build] # after a header\nentry = \"src/app.mind\" # after a value \"\n");
+    ck_man_good(t);
+    ck_case(t, "man-comment-in-text");
+    ck_toml(t, "[build]\nentry = \"src/a#b.mind\"\n");
+    ck_file(t, "src/a#b.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a#b");
+    ck_man_text(t, "man-comment-control", "");
+    ck_man_bytes(t, "Mind.toml", "# a%01b\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_man_bad(t, "line 1, column 4");
+    ck_man_text(t, "man-comment-delete", "");
+    ck_man_bytes(t, "Mind.toml", "# a%7fb\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_man_bad(t, "line 1, column 4");
+    ck_man_text(t, "man-comment-zero", "");
+    ck_man_bytes(t, "Mind.toml", "# a%00b\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_man_bad(t, "line 1, column 4")
+}
+
+fn ck_man_quotes(t: i64) -> i64 {
+    ck_man_lines(t, "man-quote-one", "\n[build]\nentry = 'src/app.mind'\n");
+    ck_man_good(t);
+    ck_man_lines(t, "man-quote-tab", "description = \"a\tb\"\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_good(t);
+    ck_man_lines(t, "man-quote-control", "");
+    ck_man_bytes(t, "Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\ndescription = \"a%01b\"\n");
+    ck_man_bad(t, "line 4, column 17");
+    ck_man_lines(t, "man-quote-line-end", "\n[build]\nentry = \"src/\napp.mind\"\n");
+    ck_man_bad(t, "line 6, column 14");
+    ck_man_lines(t, "man-quote-open", "\n[build]\nentry = \"src/app.mind\n");
+    ck_man_bad(t, "line 6, column 22");
+    ck_man_lines(t, "man-quote-none", "\n[build]\nentry = src/app.mind\n");
+    ck_man_bad(t, "line 6, column 9")
+}
+
+fn ck_man_long_quotes(t: i64) -> i64 {
+    ck_man_lines(t, "man-long", "\n[build]\nentry = \"\"\"src/app.mind\"\"\"\n");
+    ck_man_good(t);
+    ck_man_lines(t, "man-long-one", "\n[build]\nentry = '''src/app.mind'''\n");
+    ck_man_good(t);
+    ck_man_lines(t, "man-long-first-line", "\n[build]\nentry = \"\"\"\nsrc/app.mind\"\"\"\n");
+    ck_man_good(t);
+    ck_man_lines(t, "man-long-fold", "\n[build]\nentry = \"\"\"src/\\\n\n    app.mind\"\"\"\n");
+    ck_man_good(t);
+    ck_man_lines(t, "man-long-open", "\n[build]\nentry = \"\"\"src/app.mind\"\n");
+    ck_man_bad(t, "line 7, column 1: a text without its closing quote");
+    ck_man_lines(t, "man-long-quotes", "description = \"\"\"\"a\"\" b\"\"\"\"\"\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_good(t);
+    ck_man_lines(t, "man-long-six-quotes", "description = \"\"\"a\"\"\"\"\"\"\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 4, column 24");
+    ck_case(t, "man-long-line-end");
+    ck_toml(t, "[build]\nentry = \"\"\"a\nb/main.mind\"\"\"\n");
+    ck_file(t, "a\nb/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate")
+}
+
+fn ck_man_escapes(t: i64) -> i64 {
+    ck_man_lines(t, "man-escape-four", "\n[build]\nentry = \"src/\\u0061pp.mind\"\n");
+    ck_man_good(t);
+    ck_man_lines(t, "man-escape-eight", "\n[build]\nentry = \"src/\\U00000061pp.mind\"\n");
+    ck_man_good(t);
+    ck_case(t, "man-escape-letters");
+    ck_toml(t, "description = \"\\b\\f\\r\"\n[build]\nentry = \"a\\\"\\\\\\t\\n/main.mind\"\n");
+    ck_file(t, "a\"\\\t\n/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate");
+    ck_case(t, "man-escape-letter-wide");
+    ck_toml(t, "[build]\nentry = \"\\u00e9\\u20ac\\U0001f600/main.mind\"\n");
+    ck_file(t, "é€😀/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate");
+    ck_case(t, "man-escape-in-one-quote");
+    ck_toml(t, "[build]\nentry = 'a\\u0062/main.mind'\n");
+    ck_file(t, "a\\u0062/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate")
+}
+
+fn ck_man_bad_escapes(t: i64) -> i64 {
+    ck_man_lines(t, "man-escape-unknown", "description = \"a\\q\"\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 4, column");
+    ck_man_lines(t, "man-escape-x", "description = \"a\\x61\"\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 4, column");
+    ck_man_lines(t, "man-escape-short", "description = \"a\\u61\"\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 4, column");
+    ck_man_lines(t, "man-escape-surrogate", "description = \"a\\ud800\"\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 4, column");
+    ck_man_lines(t, "man-escape-too-high", "description = \"a\\U00110000\"\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 4, column")
+}
+
+fn ck_man_line_ends(t: i64) -> i64 {
+    ck_man_text(t, "man-two-byte-line-end", "");
+    ck_man_bytes(t, "Mind.toml", "[package]%0d\nname = \"p\"%0d\nversion = \"0.1.0\"%0d\n%0d\n[build]%0d\nentry = \"src/app.mind\"%0d\n");
+    ck_man_good(t);
+    ck_man_text(t, "man-return-alone", "");
+    ck_man_bytes(t, "Mind.toml", "[package]%0dname = \"p\"%0dversion = \"0.1.0\"%0d");
+    ck_man_bad(t, "line 1, column 10");
+    ck_man_lines(t, "man-no-line-end", "[build]\nentry = \"src/app.mind\"");
+    ck_man_good(t);
+    ck_case(t, "man-header-is-last");
+    ck_toml(t, "\n[build]");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate")
+}
+
+fn ck_man_utf8(t: i64) -> i64 {
+    ck_man_text(t, "man-utf8", "# é\n[package]\nname = \"p\"\nversion = \"0.1.0\"\ndescription = \"é\"\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_good(t);
+    ck_man_text(t, "man-no-utf8", "");
+    ck_man_bytes(t, "Mind.toml", "# caf%e9\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_man_bad(t, "line 1, column 6");
+    ck_man_text(t, "man-mark", "");
+    ck_man_bytes(t, "Mind.toml", "%ef%bb%bf[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_good(t);
+    ck_man_text(t, "man-mark-twice", "");
+    ck_man_bytes(t, "Mind.toml", "%ef%bb%bf%ef%bb%bf[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_man_bad(t, "line 1, column 4")
+}

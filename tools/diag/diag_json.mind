@@ -1,0 +1,86 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// JSON text of the diagnostics: a string with its escapes, and fields.
+
+import diag_buf;
+
+// The letter after the backslash for the byte `b`, or 0 when it has no short escape.
+fn dj_short(b: i64) -> i64 {
+    if b == 34 || b == 92 {
+        return b;
+    }
+    if b == 8 {
+        return 98;
+    }
+    if b == 9 {
+        return 116;
+    }
+    if b == 10 {
+        return 110;
+    }
+    if b == 12 {
+        return 102;
+    }
+    if b == 13 {
+        return 114;
+    }
+    0
+}
+
+fn dj_hex(v: i64) -> i64 {
+    if v < 10 {
+        return 48 + v;
+    }
+    87 + v
+}
+
+fn dj_escape(o: i64, b: i64) -> i64 {
+    dg_byte(o, 92);
+    let short: i64 = dj_short(b);
+    if short != 0 {
+        return dg_byte(o, short);
+    }
+    dg_text(o, "u00");
+    dg_byte(o, dj_hex(b / 16));
+    dg_byte(o, dj_hex(b % 16))
+}
+
+// The bytes inside a string, with no quotes around them.
+pub fn dj_inner(o: i64, at: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut from: i64 = 0;
+    while i < n {
+        let b: i64 = __mind_load_i8(at + i);
+        if b < 32 || b == 34 || b == 92 {
+            dg_bytes(o, at + from, i - from);
+            dj_escape(o, b);
+            from = i + 1;
+        }
+        i = i + 1;
+    }
+    dg_bytes(o, at + from, n - from)
+}
+
+fn dj_string(o: i64, at: i64, n: i64) -> i64 {
+    dg_byte(o, 34);
+    dj_inner(o, at, n);
+    dg_byte(o, 34)
+}
+
+// `name` is the text before the value, with the comma, the blanks and the colon.
+pub fn dj_text(o: i64, name: String, v: String) -> i64 {
+    dg_text(o, name);
+    dj_string(o, v.addr, v.len)
+}
+
+pub fn dj_buf(o: i64, name: String, b: i64) -> i64 {
+    dg_text(o, name);
+    dj_string(o, dg_addr(b), dg_len(b))
+}
+
+pub fn dj_num(o: i64, name: String, v: i64) -> i64 {
+    dg_text(o, name);
+    dg_num(o, v)
+}

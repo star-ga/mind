@@ -646,12 +646,12 @@ def case_direct_call_beside_the_real_mint_step_fails() -> None:
     d = Path(tempfile.mkdtemp(prefix="run_gate_wiring_")) / "workflows"
     shutil.copytree(WORKFLOW_DIR, d)
     ci = d / "ci.yml"
-    mint = "--mint-stage2 /tmp/string_rows_stage2.elf --assert-fixed-point\n"
+    mint = '--mint-stage2 "$TMPDIR/string_rows_stage2.elf" --assert-fixed-point\n'
     text = ci.read_text(encoding="utf-8")
     at = text.index(mint) + len(mint)
     indent = text[text.rindex("\n", 0, at - len(mint)) + 1:].split("python3")[0]
     planted = (f"{indent}python3 examples/mindc_mind/native_lane_value_shapes_smoke.py "
-               "--string-rows /tmp/string_rows_stage2.elf\n")
+               "--string-rows \"$TMPDIR/string_rows_stage2.elf\"\n")
     ci.write_text(text[:at] + planted + text[at:], encoding="utf-8")
     rc, out = _run_lint(d)
     _check("a direct gate call beside the real mint step fails", rc, 1)

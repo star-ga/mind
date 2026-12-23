@@ -1,0 +1,104 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The receipts of the loops that became one constant, in the bytes of the evidence key
+// `evidence_chain.collapse_receipts`:
+//
+//   count (4 bytes), then each receipt, sorted by form and then by each field as a number:
+//     0 | a | b | lo | hi | constant      sum
+//     1 | r | lo | hi | constant          power
+//
+// Each field has 8 bytes, the highest first. A loop with names, and a map, has no receipt.
+
+import front_buf;
+import loop_state;
+
+pub fn loop_receipt_count(p: i64) -> i64 {
+    grow_len(loop_get(p, 32)) / 6
+}
+
+// The field `k` of the receipt `i`: 0 is the form.
+pub fn loop_receipt_field(p: i64, i: i64, k: i64) -> i64 {
+    grow_get(loop_get(p, 32), i * 6 + k)
+}
+
+fn loop_receipt_before(p: i64, i: i64, k: i64) -> i64 {
+    let mut f: i64 = 0;
+    while f < 6 {
+        let a: i64 = loop_receipt_field(p, i, f);
+        let b: i64 = loop_receipt_field(p, k, f);
+        if a - b != 0 {
+            if a < b {
+                return 1;
+            }
+            return 0;
+        }
+        f = f + 1;
+    }
+    0
+}
+
+fn loop_push_high(b: i64, v: i64, bytes: i64) -> i64 {
+    let mut i: i64 = bytes - 1;
+    while i >= 0 {
+        buf_push_byte(b, (v >> (8 * i)) & 255);
+        i = i - 1;
+    }
+    0
+}
+
+fn loop_push_receipt(p: i64, b: i64, i: i64) -> i64 {
+    let form: i64 = loop_receipt_field(p, i, 0);
+    buf_push_byte(b, form);
+    let mut k: i64 = 1;
+    while k < 6 - form {
+        loop_push_high(b, loop_receipt_field(p, i, k), 8);
+        k = k + 1;
+    }
+    0
+}
+
+// The place of `v` in the sorted part of `l`, from `from` to `to`: after each receipt that is not
+// behind it.
+fn loop_receipt_place(p: i64, l: i64, from: i64, to: i64, v: i64) -> i64 {
+    let mut a: i64 = from;
+    let mut b: i64 = to;
+    while a < b {
+        let mid: i64 = (a + b) / 2;
+        if loop_receipt_before(p, v, grow_get(l, mid)) == 1 {
+            b = mid;
+        } else {
+            a = mid + 1;
+        }
+    }
+    a
+}
+
+// Write the receipts into the buffer `b`. With no receipt there is no byte.
+pub fn loop_push_receipts(p: i64, b: i64) -> i64 {
+    let n: i64 = loop_receipt_count(p);
+    if n == 0 {
+        return 0;
+    }
+    let l: i64 = grow_new(loop_get(p, 0));
+    let mut i: i64 = 0;
+    while i < n {
+        let at: i64 = loop_receipt_place(p, l, 0, i, i);
+        grow_push(l, i);
+        let mut k: i64 = i;
+        while k > at {
+            grow_set(l, k, grow_get(l, k - 1));
+            k = k - 1;
+        }
+        grow_set(l, at, i);
+        i = i + 1;
+    }
+    loop_push_high(b, n, 4);
+    i = 0;
+    while i < n {
+        loop_push_receipt(p, b, grow_get(l, i));
+        i = i + 1;
+    }
+    n
+}

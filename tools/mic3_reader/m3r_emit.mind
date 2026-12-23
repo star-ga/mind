@@ -1,0 +1,267 @@
+// tools/mic3_reader/m3r_emit.mind — canonical re-emission of a decoded module
+// and the byte comparison with the bytes it came from.
+//
+// The writer rebuilds the string table from the strings the module uses, in
+// the order of first use, and derives the version byte from the content: 0x05
+// with a string literal, 0x03 with a value_types table, else 0x02. A body is
+// canonical when its re-emission is the same bytes.
+
+import m3r_mem;
+import m3r_wire;
+import m3r_shape;
+import m3r_list;
+import m3r_sink;
+import m3r_type;
+
+fn m3r_record_strings(k: i64, node: i64) -> i64 {
+    let c: i64 = m3r_g(k, 0);
+    let op: i64 = m3r_op(node);
+    let mut i: i64 = 0;
+    while m3r_kind(c, op, i) != 0 {
+        let kind: i64 = m3r_kind(c, op, i);
+        let f: i64 = node + 16 + 16 * i;
+        if kind == 115 {
+            m3r_intern(k, m3r_g(f, 0))
+        }
+        if kind == 113 && m3r_g(f, 0) == 1 {
+            m3r_intern(k, m3r_g(f, 1))
+        }
+        if kind == 66 {
+            m3r_stream_strings(k, m3r_g(f, 0))
+        }
+        m3r_list_strings(k, kind, f);
+        // The library of an extern binding comes directly after the name.
+        if op == 37 && i == 0 && m3r_g(node, 14) == 1 {
+            m3r_intern(k, m3r_g(node, 15))
+        }
+        i = i + 1;
+    }
+    return 0;
+}
+
+fn m3r_stream_strings(k: i64, stream: i64) -> i64 {
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        m3r_record_strings(k, node);
+        node = m3r_next(node);
+    }
+    return 0;
+}
+
+fn m3r_module_strings(k: i64) -> i64 {
+    let c: i64 = m3r_g(k, 0);
+    m3r_stream_strings(k, m3r_g(c, 20));
+    let mut i: i64 = 0;
+    while i < m3r_g(c, 19) {
+        m3r_intern(k, m3r_g(m3r_g(c, 18), i));
+        i = i + 1;
+    }
+    let mut which: i64 = 0;
+    while which < 3 {
+        i = 0;
+        while i < m3r_g(c, 25 + 2 * which) {
+            let e: i64 = m3r_g(m3r_g(c, 24 + 2 * which), i);
+            m3r_intern(k, m3r_g(e, 0));
+            if which == 0 {
+                m3r_list_strings(k, 81, e + 8)
+            }
+            if which == 2 {
+                let mut t: i64 = m3r_g(e, 1);
+                while t != 0 {
+                    m3r_type_strings(k, t);
+                    t = m3r_g(t, 1);
+                }
+            }
+            i = i + 1;
+        }
+        which = which + 1;
+    }
+    return 0;
+}
+
+fn m3r_put_field(k: i64, kind: i64, f: i64) -> i64 {
+    let a: i64 = m3r_g(f, 0);
+    if kind == 100 || kind == 118 || kind == 105 || kind == 117 {
+        return m3r_put_uleb(k, a);
+    }
+    if kind == 122 {
+        return m3r_put_zig(k, a);
+    }
+    if kind == 102 {
+        return m3r_put_u64(k, a);
+    }
+    if kind == 115 {
+        return m3r_put_str(k, a);
+    }
+    if kind == 116 || kind == 111 || kind == 121 || kind == 112 || kind == 98 || kind == 99 {
+        return m3r_put(k, a);
+    }
+    if kind == 82 || kind == 114 || kind == 70 || kind == 113 {
+        m3r_put(k, a);
+        if a == 0 {
+            return 0;
+        }
+        if kind == 70 {
+            return m3r_put_u64(k, m3r_g(f, 1));
+        }
+        if kind == 113 {
+            return m3r_put_str(k, m3r_g(f, 1));
+        }
+        return m3r_put_uleb(k, m3r_g(f, 1));
+    }
+    if kind == 66 {
+        return m3r_put_stream(k, a);
+    }
+    if kind == 84 && m3r_g(k, 12) < 3 {
+        return 0;
+    }
+    return m3r_put_list(k, kind, f);
+}
+
+fn m3r_put_record(k: i64, node: i64) -> i64 {
+    let c: i64 = m3r_g(k, 0);
+    let op: i64 = m3r_op(node);
+    m3r_put(k, op);
+    let mut i: i64 = 0;
+    while m3r_kind(c, op, i) != 0 {
+        m3r_put_field(k, m3r_kind(c, op, i), node + 16 + 16 * i);
+        i = i + 1;
+    }
+    if op == 37 {
+        if m3r_g(node, 14) != 0 {
+            m3r_put(k, m3r_op_bind());
+            m3r_put_str(k, m3r_fa(node, 0));
+            m3r_put(k, m3r_g(node, 14));
+            if m3r_g(node, 14) == 1 {
+                m3r_put_str(k, m3r_g(node, 15))
+            }
+        }
+    }
+    return 0;
+}
+
+fn m3r_put_stream(k: i64, stream: i64) -> i64 {
+    m3r_put_uleb(k, m3r_g(stream, 2) + m3r_g(stream, 3));
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        m3r_put_record(k, node);
+        node = m3r_next(node);
+    }
+    return 0;
+}
+
+fn m3r_put_registry(k: i64, which: i64) -> i64 {
+    let c: i64 = m3r_g(k, 0);
+    let n: i64 = m3r_g(c, 25 + 2 * which);
+    m3r_put_uleb(k, n);
+    let mut i: i64 = 0;
+    while i < n {
+        let e: i64 = m3r_g(m3r_g(c, 24 + 2 * which), i);
+        m3r_put_str(k, m3r_g(e, 0));
+        if which == 0 {
+            m3r_put_list(k, 81, e + 8)
+        }
+        if which == 1 {
+            m3r_put_list(k, 90, e + 8)
+        }
+        if which == 2 {
+            m3r_put_uleb(k, m3r_g(e, 2));
+            let mut t: i64 = m3r_g(e, 1);
+            while t != 0 {
+                m3r_put_type(k, t);
+                t = m3r_g(t, 1);
+            }
+        }
+        i = i + 1;
+    }
+    return n;
+}
+
+fn m3r_put_bytes(k: i64, p: i64, n: i64) -> i64 {
+    m3r_put_uleb(k, n);
+    let mut i: i64 = 0;
+    while i < n {
+        m3r_put(k, m3r_b(p, i));
+        i = i + 1;
+    }
+    return n;
+}
+
+// Write the canonical body of the module of `k` into the sink. Returns its
+// length in bytes.
+pub fn m3r_emit(k: i64) -> i64 {
+    let c: i64 = m3r_g(k, 0);
+    m3r_module_strings(k);
+    let mut version: i64 = 2;
+    if m3r_g(c, 23) == 1 {
+        version = 3;
+    }
+    if m3r_g(c, 22) == 1 {
+        version = 5;
+    }
+    m3r_s(k, 12, version);
+    m3r_put(k, 77);
+    m3r_put(k, 73);
+    m3r_put(k, 67);
+    m3r_put(k, 51);
+    m3r_put(k, version);
+    m3r_put_uleb(k, m3r_g(k, 11));
+    let mut i: i64 = 0;
+    while i < m3r_g(k, 11) {
+        let rank: i64 = m3r_g(m3r_g(k, 10), i);
+        m3r_put_bytes(k, m3r_rank_addr(c, rank), m3r_rank_len(c, rank));
+        i = i + 1;
+    }
+    m3r_put_uleb(k, m3r_g(c, 17));
+    m3r_put_uleb(k, m3r_g(c, 19));
+    i = 0;
+    while i < m3r_g(c, 19) {
+        m3r_put_str(k, m3r_g(m3r_g(c, 18), i));
+        i = i + 1;
+    }
+    m3r_put_stream(k, m3r_g(c, 20));
+    m3r_put_registry(k, 0);
+    m3r_put_registry(k, 1);
+    m3r_put_registry(k, 2);
+    if version >= 3 {
+        m3r_put_list(k, 84, m3r_g(c, 30))
+    }
+    return m3r_g(k, 1);
+}
+
+// -1 when the body is canonical, else the offset the host reports: the shorter
+// length when the lengths differ, or the first byte that differs.
+pub fn m3r_canonical(c: i64) -> i64 {
+    let k: i64 = m3r_sink_new(c);
+    m3r_s(k, 2, m3r_g(c, 0));
+    m3r_s(k, 3, m3r_g(c, 32));
+    let n: i64 = m3r_emit(k);
+    if n != m3r_g(c, 32) {
+        return m3r_min(n, m3r_g(c, 32));
+    }
+    return m3r_g(k, 4);
+}
+
+// Write the canonical body to a descriptor. Returns its length, or -1.
+pub fn m3r_dump(c: i64, fd: i64) -> i64 {
+    let k: i64 = m3r_sink_new(c);
+    m3r_s(k, 5, m3r_cells(c, 8192));
+    m3r_s(k, 6, 65536);
+    m3r_s(k, 8, fd);
+    let n: i64 = m3r_emit(k);
+    if m3r_flush(k) != 0 {
+        return 0 - 1;
+    }
+    return n;
+}
+
+// Store the canonical body at `out` (at most `cap` bytes). Returns its full
+// length, so a caller can size the buffer with cap 0 first.
+pub fn m3r_store(c: i64, out: i64, cap: i64) -> i64 {
+    let k: i64 = m3r_sink_new(c);
+    if cap > 0 {
+        m3r_s(k, 5, out);
+        m3r_s(k, 6, cap)
+    }
+    return m3r_emit(k);
+}

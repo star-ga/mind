@@ -1,0 +1,85 @@
+// tools/mic3_reader/m3r_judge.mind — every check over one decoded module, in
+// the order of the host, and the text of the verdict. The result is the exit
+// status of the command:
+//   0  valid: every check passed and the artifact makes no claim that was not
+//      checked
+//   1  refused
+//   3  the structure is valid, but the artifact carries evidence (trace_hash,
+//      signature) that this tool does not verify
+//   4  the layout (0x04) is not supported: neither valid nor refused
+
+import m3r_mem;
+import m3r_map;
+import m3r_emit;
+import m3r_scope;
+import m3r_verify;
+import m3r_say;
+
+fn m3r_refuse(fd: i64, stage: String) -> i64 {
+    m3r_t(fd, "verdict: refused\nstage: ");
+    m3r_t(fd, stage);
+    return m3r_t(fd, "\nreason: ");
+}
+
+pub fn m3r_line_of(fd: i64, label: String, n: i64) -> i64 {
+    m3r_t(fd, label);
+    m3r_dec(fd, n);
+    return m3r_t(fd, "\n");
+}
+
+// Every check over the module `c`; writes the verdict to `fd`.
+pub fn m3r_judge(c: i64, fd: i64) -> i64 {
+    if m3r_err(c) == 33 {
+        m3r_t(fd, "verdict: layout not supported\nreason: ");
+        m3r_say_parse(c, fd);
+        m3r_t(fd, "\n");
+        return 4;
+    }
+    if m3r_err(c) != 0 {
+        m3r_refuse(fd, "parse");
+        m3r_say_parse(c, fd);
+        m3r_t(fd, "\n");
+        return 1;
+    }
+    let tail: i64 = m3r_tail(c);
+    let off: i64 = m3r_canonical(c);
+    if tail != 0 && (tail != 38 || off < 0) {
+        m3r_refuse(fd, "canonical");
+        m3r_say_tail(c, fd);
+        m3r_t(fd, "\n");
+        return 1;
+    }
+    if off >= 0 {
+        m3r_refuse(fd, "canonical");
+        m3r_t(fd, "body byte ");
+        m3r_dec(fd, off);
+        m3r_t(fd, " differs from the canonical re-emission of the IR it decodes to\n");
+        return 1;
+    }
+    let v: i64 = m3r_scope_new(c);
+    let mut rc: i64 = m3r_check_ssa(v);
+    if rc == 0 {
+        rc = m3r_verify(v);
+    }
+    // A module of functions only has no Output; the host accepts it here too.
+    if rc != 0 && rc != 114 {
+        m3r_refuse(fd, "verify");
+        m3r_say_verify(v, fd);
+        m3r_t(fd, "\n");
+        return 1;
+    }
+    if m3r_g(c, 38) == 1 {
+        m3r_t(fd, "verdict: structure valid, evidence NOT VERIFIED\n")
+    } else {
+        m3r_t(fd, "verdict: valid\n")
+    }
+    m3r_line_of(fd, "bytes: ", m3r_g(c, 1));
+    m3r_line_of(fd, "body_bytes: ", m3r_g(c, 32));
+    m3r_line_of(fd, "instrs: ", m3r_g(m3r_g(c, 20), 2));
+    m3r_line_of(fd, "ssa_next_id: ", m3r_g(c, 17));
+    m3r_line_of(fd, "exports: ", m3r_g(c, 19));
+    if m3r_g(c, 36) >= 0 {
+        m3r_line_of(fd, "map_entries (not checked): ", m3r_g(c, 36))
+    }
+    return 3 * m3r_g(c, 38);
+}

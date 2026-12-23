@@ -1,0 +1,91 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Colours on or off. A variable is a buffer, or 0 when it is not set.
+
+import diag_buf;
+import diag_utf8;
+
+fn dk_lower(b: i64) -> i64 {
+    if b >= 65 && b <= 90 {
+        return b + 32;
+    }
+    b
+}
+
+// 1 when the buffer is the text `s` in any mix of upper and lower case (ASCII).
+pub fn dk_word(b: i64, s: String) -> i64 {
+    if dg_len(b) - s.len != 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < s.len {
+        if dk_lower(__mind_load_i8(dg_addr(b) + i)) - __mind_load_i8(s.addr + i) != 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// 0 = only on a terminal, 1 = always, 2 = never. A word that is none of these is 0.
+fn dk_choice(b: i64) -> i64 {
+    if dk_word(b, "always") == 1 {
+        return 1;
+    }
+    if dk_word(b, "never") == 1 {
+        return 2;
+    }
+    0
+}
+
+// A variable that is not valid UTF-8 counts as not set.
+fn dk_set(v: i64) -> i64 {
+    if v == 0 {
+        return 0;
+    }
+    dx_valid(dg_addr(v), dg_len(v))
+}
+
+// 1 when the variable is set and is not `0`. An empty value is not `0`.
+fn dk_on(v: i64) -> i64 {
+    if dk_set(v) == 0 || dg_is(dg_addr(v), dg_len(v), "0") == 1 {
+        return 0;
+    }
+    1
+}
+
+// The flag, else the variable MINDC_COLOR, against the terminal on the error output.
+pub fn dk_wanted(flag: i64, variable: i64, err_terminal: i64) -> i64 {
+    let mut choice: i64 = 0;
+    if flag != 0 {
+        choice = dk_choice(flag);
+    } else {
+        if dk_set(variable) == 1 {
+            choice = dk_choice(variable);
+        }
+    }
+    if choice == 1 {
+        return 1;
+    }
+    if choice == 2 {
+        return 0;
+    }
+    err_terminal
+}
+
+// The common variables: CLICOLOR_FORCE, then NO_COLOR, then CLICOLOR with a terminal on
+// the standard output. The host asks them also when the flag says `always`.
+pub fn dk_allowed(force: i64, no_color: i64, clicolor: i64, out_terminal: i64) -> i64 {
+    if dk_on(force) == 1 {
+        return 1;
+    }
+    if dk_set(no_color) == 1 {
+        return 0;
+    }
+    if dk_set(clicolor) == 1 && dk_on(clicolor) == 0 {
+        return 0;
+    }
+    out_terminal
+}

@@ -329,7 +329,7 @@ fn a_field_has_the_type_of_the_struct_of_its_owner() {
 fn the_native_back_end_refuses_these_types_by_name() {
     let field = "struct S { a: u64 }\nfn score() -> i64 { let s = S { a: 1 }; \
         if s.a > 5 { return 1; } return 0; }";
-    assert_native_refused("native_field", field, "lane.source.top_level");
+    assert_native_refused("native_field", field, "lane.type.int_width");
     let constant = "const K: u64 = 9;\nfn score() -> i64 { if K > 5 { return 1; } return 0; }";
     assert_native_refused("native_const", constant, "lane.type.int_width");
     let narrow = "fn g() -> u8 { return 255; }\nfn score() -> i64 { return (g() + 11) / 2; }";

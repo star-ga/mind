@@ -1,0 +1,19 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The plain case of each route.
+
+import ck_case;
+
+pub fn ck_first_cases(t: i64) -> i64 {
+    ck_case(t, "plain");
+    ck_toml(t, "[build]\nentry = \"src/main.mind\"\n");
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 42 }\n");
+    ck_file(t, "src/b.mind", "import a;\npub fn g() -> i64 { a.f() }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate.b crate");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.a\nalso crate.b");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate.b crate");
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.a\nalso crate.b")
+}

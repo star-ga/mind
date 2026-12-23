@@ -1,0 +1,186 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What a build leaves out, a second `main`, a name that is reserved, and an entry without `main`.
+
+import ck_case;
+import ck_imports_tools;
+
+pub fn ck_order_left_cases(t: i64) -> i64 {
+    ck_ord_left(t);
+    ck_ord_left_more(t);
+    ck_ord_stays(t);
+    ck_ord_stays_more(t);
+    ck_ord_second_main(t);
+    ck_ord_reserved(t);
+    ck_ord_no_main(t)
+}
+
+// `a.mind` with a public `f`, and an entry that calls it.
+fn ck_ord_two_files(t: i64) -> i64 {
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n")
+}
+
+fn ck_ord_left(t: i64) -> i64 {
+    ck_case(t, "ord-left");
+    ck_ord_two_files(t);
+    ck_file(t, "src/old.mind", "pub fn f() -> i64 { 5 }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate crate.old");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.a\nalso crate.old");
+    ck_load(t, 2, "", "", "result 0\nnote build::not_reached src/old.mind:1:1\nbuild crate.a crate\nalso crate.old");
+    ck_says(t, 0, "crate.old");
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.a\nalso crate.old");
+
+    ck_case(t, "ord-left-const");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub const K: i64 = 1;\npub fn f() -> i64 { K }\n");
+    ck_file(t, "src/old.mind", "pub const K: i64 = 5;\n");
+    ck_load(t, 2, "", "", "result 0\nnote build::not_reached src/old.mind:1:1\nbuild crate.a crate\nalso crate.old");
+
+    // The other declaration can stand in the entry.
+    ck_case(t, "ord-left-entry");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "pub fn f() -> i64 { 1 }\nfn main() -> i64 { f() }\n");
+    ck_file(t, "src/old.mind", "pub fn f() -> i64 { 5 }\n");
+    ck_load(t, 2, "", "", "result 0\nnote build::not_reached src/old.mind:1:1\nbuild crate\nalso crate.old")
+}
+
+fn ck_ord_left_more(t: i64) -> i64 {
+    // Two files that nothing imports share a name with each other only.
+    ck_case(t, "ord-left-both");
+    ck_ord_two_files(t);
+    ck_file(t, "src/old.mind", "pub fn g() -> i64 { 5 }\n");
+    ck_file(t, "src/x.mind", "pub fn g() -> i64 { 6 }\n");
+    ck_load(t, 2, "", "", "result 0\nnote build::not_reached src/old.mind:1:1\nnote build::not_reached src/x.mind:1:1\nbuild crate.a crate\nalso crate.old crate.x");
+
+    // A second name of its own that no other file writes does not keep the file.
+    ck_case(t, "ord-left-own");
+    ck_ord_two_files(t);
+    ck_file(t, "src/old.mind", "pub fn f() -> i64 { 5 }\npub fn own() -> i64 { 6 }\n");
+    ck_load(t, 2, "", "", "result 0\nnote build::not_reached src/old.mind:1:1\nbuild crate.a crate\nalso crate.old")
+}
+
+fn ck_ord_stays(t: i64) -> i64 {
+    ck_case(t, "ord-stays-reached");
+    ck_ord_two_files(t);
+    ck_file(t, "src/a.mind", "import old;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/old.mind", "pub fn f() -> i64 { 5 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a crate crate.old", "result 0\nbuild crate crate.a crate.old");
+
+    // Another file writes the second name.
+    ck_case(t, "ord-stays-word");
+    ck_ord_two_files(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { let own: i64 = 1; a.f() + own }\n");
+    ck_file(t, "src/old.mind", "pub fn f() -> i64 { 5 }\npub fn own() -> i64 { 6 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate crate.old");
+
+    ck_case(t, "ord-stays-private");
+    ck_ord_two_files(t);
+    ck_file(t, "src/old.mind", "fn f() -> i64 { 5 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate crate.old");
+
+    ck_case(t, "ord-stays-struct");
+    ck_ord_two_files(t);
+    ck_file(t, "src/a.mind", "pub struct S { x: i64 }\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/old.mind", "pub struct S { y: i64 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate crate.old")
+}
+
+fn ck_ord_stays_more(t: i64) -> i64 {
+    // No name is shared.
+    ck_case(t, "ord-stays-other");
+    ck_ord_two_files(t);
+    ck_file(t, "src/old.mind", "pub fn g() -> i64 { 5 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate crate.old");
+
+    // The manifest names the file.
+    ck_case(t, "ord-stays-list");
+    ck_ord_two_files(t);
+    ck_toml(t, "[build]\nentry = \"src/main.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/a.mind\", \"src/old.mind\", \"src/main.mind\"]\n");
+    ck_file(t, "src/old.mind", "pub fn f() -> i64 { 5 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate.old crate")
+}
+
+fn ck_ord_second_main(t: i64) -> i64 {
+    ck_case(t, "ord-main-two");
+    ck_ord_two_files(t);
+    ck_file(t, "src/x.mind", "fn main() -> i64 { 1 }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate crate.x");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.a\nalso crate.x");
+    ck_load(t, 2, "", "", "result 1\nerror build::duplicate_main src/x.mind:1:1\nbuild crate.a crate crate.x");
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.a\nalso crate.x");
+
+    ck_case(t, "ord-main-two-reached");
+    ck_ord_two_files(t);
+    ck_file(t, "src/main.mind", "import x;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/x.mind", "fn main() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 1\nerror build::duplicate_main src/x.mind:1:1\nbuild crate.a crate crate.x");
+
+    // In a folder that no import reaches the file is not in the set.
+    ck_case(t, "ord-main-nested");
+    ck_ord_two_files(t);
+    ck_file(t, "src/n/x.mind", "fn main() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a crate", "result 0\nbuild crate crate.a")
+}
+
+fn ck_ord_reserved(t: i64) -> i64 {
+    ck_case(t, "ord-reserved-lib");
+    ck_names_app(t);
+    ck_file(t, "src/app.mind", "import lib;\nfn main() -> i64 { lib.f() }\n");
+    ck_file(t, "src/lib.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.app crate");
+    ck_load(t, 1, "src/app.mind", "", "result 0\nbuild crate.app crate");
+    ck_load(t, 2, "", "", "result 1\nerror build::reserved_root_stem src/lib.mind:1:1\nbuild crate.app crate");
+    ck_load(t, 3, "", "", "result 0\nbuild crate.app crate");
+
+    // Also when nothing imports the file.
+    ck_case(t, "ord-reserved-main");
+    ck_names_app(t);
+    ck_file(t, "src/app.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "src/main.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 1\nerror build::reserved_root_stem src/main.mind:1:1\nbuild crate.app crate");
+
+    ck_case(t, "ord-reserved-mod");
+    ck_names_app(t);
+    ck_file(t, "src/app.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "src/mod.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 1\nerror build::reserved_root_stem src/mod.mind:1:1\nbuild crate.app crate");
+
+    // The entry itself can have such a name, and a file in a folder too.
+    ck_case(t, "ord-reserved-not");
+    ck_toml(t, "[build]\nentry = \"src/lib.mind\"\n");
+    ck_file(t, "src/lib.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a/mod.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_names_four(t, "src/lib.mind", "result 0\nbuild crate.a crate", "result 0\nbuild crate crate.a")
+}
+
+fn ck_ord_no_main(t: i64) -> i64 {
+    ck_case(t, "ord-no-main");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "fn start() -> i64 { 0 }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate");
+    ck_load(t, 2, "", "", "result 0\nbuild crate");
+    ck_load(t, 3, "", "", "result 1\nerror scope.entry_module_has_no_main src/main.mind:1:1\nbuild crate");
+
+    // The `main` of another module does not count.
+    ck_case(t, "ord-no-main-other");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn start() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 3, "", "", "result 1\nerror scope.entry_module_has_no_main src/main.mind:1:1\nbuild crate crate.a");
+
+    // Nor one in a `module` block.
+    ck_case(t, "ord-no-main-block");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nmodule k {\n    fn main() -> i64 { a.f() }\n}\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.a");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate");
+    ck_load(t, 3, "", "", "result 1\nerror scope.entry_module_has_no_main src/main.mind:1:1\nbuild crate crate.a")
+}

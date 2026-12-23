@@ -1,0 +1,229 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// One report: what goes to the standard output, what goes to the error output, and the
+// exit status of the command.
+//
+// report: [0] standard output  [8] error output  [16] exit status
+
+import diag_buf;
+import diag_set;
+import diag_order;
+import diag_check;
+import diag_compile;
+import diag_early;
+import diag_color;
+import diag_texts;
+import diag_cause;
+
+// The forms of a report. The first three are the reporters of `check`, the others are the
+// formats of the compiler.
+pub fn de_check_human() -> i64 {
+    0
+}
+
+pub fn de_check_json() -> i64 {
+    1
+}
+
+pub fn de_check_lsp() -> i64 {
+    2
+}
+
+pub fn de_compile_human() -> i64 {
+    3
+}
+
+pub fn de_compile_short() -> i64 {
+    4
+}
+
+pub fn de_compile_json() -> i64 {
+    5
+}
+
+// The format that the option `--diagnostic-format` names, in any case. The compiler takes
+// an unknown word as the human format.
+pub fn de_compile_form(word: i64) -> i64 {
+    if dk_word(word, "short") == 1 {
+        return de_compile_short();
+    }
+    if dk_word(word, "json") == 1 {
+        return de_compile_json();
+    }
+    de_compile_human()
+}
+
+// The exit statuses: 1 = an error was found or a build failed, 2 = the request itself is
+// wrong, 3 = the native back end refuses a program that is correct.
+pub fn de_failed() -> i64 {
+    1
+}
+
+pub fn de_usage() -> i64 {
+    2
+}
+
+pub fn de_refused() -> i64 {
+    3
+}
+
+fn de_new(status: i64) -> i64 {
+    let r: i64 = __mind_alloc(24);
+    __mind_store_i64(r, dg_new());
+    __mind_store_i64(r + 8, dg_new());
+    __mind_store_i64(r + 16, status);
+    r
+}
+
+pub fn de_out(r: i64) -> i64 {
+    __mind_load_i64(r)
+}
+
+pub fn de_err(r: i64) -> i64 {
+    __mind_load_i64(r + 8)
+}
+
+pub fn de_status(r: i64) -> i64 {
+    __mind_load_i64(r + 16)
+}
+
+// The status of `check`: 1 when a finding is an error, else 0. A warning does not fail it.
+fn de_verdict(s: i64) -> i64 {
+    if ds_count(s, ds_error()) > 0 {
+        return de_failed();
+    }
+    0
+}
+
+fn de_no_path(r: i64, name: String) -> i64 {
+    dg_text(de_err(r), "error[check]: ");
+    dg_text(de_err(r), name);
+    dg_text(de_err(r), " serialisation failed: path contains invalid UTF-8 characters\n");
+    __mind_store_i64(r + 16, de_failed());
+    r
+}
+
+// The report of `mindc check` for all findings of the set.
+pub fn de_check(s: i64, form: i64) -> i64 {
+    let r: i64 = de_new(de_verdict(s));
+    let order: i64 = dp_order(s);
+    if form == de_check_human() {
+        let mut i: i64 = 0;
+        while i < dg_len(order) {
+            dc_human(de_out(r), s, dg_at(order, i));
+            i = i + 1;
+        }
+        return r;
+    }
+    if form == de_check_json() && dc_broken_path(s, order) == 1 {
+        return de_no_path(r, "JSON");
+    }
+    dc_array(de_out(r), s, order, form - 1);
+    r
+}
+
+// The report of a run of `mindc check` that stops before it reads a file. The set holds
+// one record, the refusal. The human reporter prints it as a text on the error output. The
+// other two make a finding from that text (diag_early), not from the fields of the record.
+pub fn de_early(s: i64, form: i64) -> i64 {
+    let r: i64 = de_new(de_failed());
+    let d: i64 = dg_at(ds_records(s), 0);
+    let text: i64 = dg_new();
+    dm_human(text, s, d, 0);
+    if form != de_check_human() {
+        let t: i64 = dz_set(s, d, text);
+        let list: i64 = ds_records(t);
+        if form == de_check_lsp() || dc_broken_path(t, list) == 0 {
+            dc_array(de_out(r), t, list, form - 1);
+            return r;
+        }
+    }
+    dg_join(de_err(r), text);
+    dg_byte(de_err(r), 10);
+    if form == de_check_json() {
+        return de_no_path(r, "diagnostic");
+    }
+    r
+}
+
+// The report of the compiler: the findings in the order of the set, on the error output.
+// It gives no program when it prints a finding, so a warning alone also fails the run.
+pub fn de_compile(s: i64, form: i64, color: i64) -> i64 {
+    let r: i64 = de_new(0);
+    if dg_len(ds_records(s)) > 0 {
+        __mind_store_i64(r + 16, de_failed())
+    }
+    let o: i64 = de_err(r);
+    let mut i: i64 = 0;
+    while i < dg_len(ds_records(s)) {
+        let d: i64 = dg_at(ds_records(s), i);
+        if form == de_compile_json() {
+            dm_json(o, s, d)
+        } else {
+            if form == de_compile_short() {
+                dm_short(o, s, d, color)
+            } else {
+                dm_human(o, s, d, color)
+            }
+        }
+        dg_byte(o, 10);
+        i = i + 1;
+    }
+    r
+}
+
+// A refusal of the driver or of a back end: the lines of the set on the error output, no
+// colour, and the exit status that the caller names.
+pub fn de_refusal(s: i64, status: i64) -> i64 {
+    let r: i64 = de_compile(s, de_compile_human(), 0);
+    __mind_store_i64(r + 16, status);
+    r
+}
+
+// The answer to a request that the command line of the host refuses: no standard output,
+// and the text that the caller appends to the error output.
+pub fn de_usage_answer() -> i64 {
+    de_new(de_usage())
+}
+
+// 1 when `--fix` leaves the finding for a person: it has no fix and is not one of the layout.
+fn de_is_left(d: i64) -> i64 {
+    let phase: i64 = dd_phase(d);
+    if dd_fix(d) != 0 || dg_is(dg_addr(phase), dg_len(phase), "fmt") == 1 {
+        return 0;
+    }
+    1
+}
+
+// The report of `mindc check --fix`, which has only this one form. The set holds the lines of
+// the command itself (phase `check`) and the findings of the last pass. `fixed` files changed.
+pub fn de_fix(s: i64, fixed: i64) -> i64 {
+    let r: i64 = de_new(0);
+    let mut left: i64 = 0;
+    let mut i: i64 = 0;
+    while i < dg_len(ds_records(s)) {
+        let d: i64 = dg_at(ds_records(s), i);
+        if dg_is(dg_addr(dd_phase(d)), dg_len(dd_phase(d)), "check") == 1 {
+            dm_human(de_err(r), s, d, 0);
+            dg_byte(de_err(r), 10)
+        } else {
+            left = left + de_is_left(d);
+        }
+        i = i + 1;
+    }
+    dt_fixed(de_out(r), fixed, left);
+    if left > 0 {
+        __mind_store_i64(r + 16, de_failed())
+    }
+    r
+}
+
+// The codes of the causes in the error output [at, at + n) of a build, one on each line. The
+// status is 1 when only the host keeps the build from native code, else 0.
+pub fn de_cause(at: i64, n: i64) -> i64 {
+    let r: i64 = de_new(0);
+    __mind_store_i64(r + 16, dr_read(de_out(r), at, n));
+    r
+}

@@ -35,7 +35,7 @@ use block_value::{carry_value_region, record_loop_mut, value_region_outer_rebind
 #[path = "for_hygiene.rs"]
 mod for_hygiene;
 #[cfg(feature = "std-surface")]
-use self::for_hygiene::{body_redeclares, expr_contains_call};
+use self::for_hygiene::{body_redeclares, expr_contains_call, hides_constant};
 use crate::ast;
 use crate::ast::Literal;
 use crate::ast::TensorElemOp;
@@ -1454,6 +1454,7 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
         collect_local_consts(&module.items, &mut consts, &mut const_types);
         crate::ir::set_module_consts(consts);
         crate::ir::set_module_const_types(const_types);
+        for_hygiene::set_own_variants(&module.items);
     }
     let mut ir = IRModule::new();
     // Built-in Result/Option PRELUDE. MIND has no source-level prelude, but
@@ -4994,9 +4995,8 @@ pub(super) fn lower_expr_inner(
             // Module-level `const NAME = value` (scalar / string / collection):
             // inline the value expression in the current SSA namespace. `env` is
             // checked first above, so a local of the same name shadows the const.
-            // `const A = B` (const-references-const) resolves by re-entering this
-            // arm for `B`; a self-cycle is caught by the resolving guard and
-            // fails loud rather than recursing forever.
+            // `const A = B` re-enters this arm for `B`, in the scope of the module;
+            // a cycle is caught by the resolving guard and fails loud.
             #[cfg(feature = "std-surface")]
             if let Some(cval) = crate::ir::module_const_value(name) {
                 if !crate::ir::begin_resolving_const(name) {
@@ -5005,8 +5005,8 @@ pub(super) fn lower_expr_inner(
                          const reference) — refusing to inline (that would loop)."
                     );
                 }
-                let declared = crate::ir::module_const_type(name);
-                let id = match declared {
+                let (env, struct_env) = &lower_import_consts::module_scope(&cval, env, struct_env);
+                let id = match crate::ir::module_const_type(name) {
                     Some(TypeAnn::Array { element, length }) => {
                         fixed_array::lower_runtime_construction(
                             &element,
@@ -5103,9 +5103,9 @@ pub(super) fn lower_expr_inner(
             // Imported constant of the current module's imports (or a
             // whole-project sibling const): inline its value so the fail-closed
             // panic below stays unreachable for every name the type checker
-            // accepted — never `const 0` (lower_import_consts is the home for
-            // this lookup; lower.rs is over its size ceiling).
+            // accepted — never `const 0` (the lookup is in lower_import_consts).
             if let Some(id) = lower_import_consts::lower_imported_const(name, |cval| {
+                let (env, struct_env) = &lower_import_consts::module_scope(cval, env, struct_env);
                 lower_expr(cval, ir, env, struct_env, receiver_types, context)
             }) {
                 return id;
@@ -9814,11 +9814,10 @@ pub(super) fn lower_expr_inner(
             //     scoped to that iteration and the counter is untouched.
             //  3. A top-level body `let VAR` shadows the counter, so the step
             //     advances the shadow and the loop never ends (`body_redeclares`).
-            //
+            //  4. `VAR` names a constant or a variant, or `END` reads it (`hides_constant`).
             // For the overwhelmingly common case — `END` is a pure expression over
-            // consts/idents unwritten in the body, `VAR` is a fresh name, and the
-            // body neither assigns nor re-declares `VAR` — once-vs-per-iteration are observationally
-            // identical and `VAR` never escapes observably. There the OLD desugar
+            // consts/idents unwritten in the body, `VAR` is a fresh name, and the body
+            // neither assigns nor re-declares `VAR` — both are identical. There the OLD desugar
             // is kept BYTE-FOR-BYTE (the keystone + cross-substrate canaries prove
             // zero drift). Only when one of the divergence preconditions holds do
             // we emit the hygienic form.
@@ -9832,6 +9831,7 @@ pub(super) fn lower_expr_inner(
             };
             let body_declares_var = body_redeclares(body, var);
             let needs_hygiene = env.contains_key(var)
+                || hides_constant(var, end, ir)
                 || body_assigns_var
                 || body_declares_var
                 || end_has_call

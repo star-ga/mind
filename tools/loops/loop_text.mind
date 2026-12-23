@@ -1,0 +1,186 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The changed tree as source text: the source, with the text of the new statement in the place of
+// each loop and its marks. The text has the tree of the pass again, but for the brackets that the
+// order of the operators needs, and `-5` for the number that the pass writes as one node.
+
+import front_buf;
+import front_kinds;
+import front_names;
+import front_nodes;
+import front_ops;
+import front_state;
+import loop_state;
+import loop_tree;
+
+fn loop_push_name(st: i64, b: i64, name: i64) -> i64 {
+    buf_push_bytes(b, stab_addr(st_stab(st), name), stab_len(st_stab(st), name))
+}
+
+// How tight the text of an operand holds: an operator by its level, all others most. An operand
+// with an operator on bits, and a cast, always gets brackets, which a reader needs.
+fn loop_level(st: i64, id: i64) -> i64 {
+    if node_is(st, id, nk_as()) == 1 {
+        return 0;
+    }
+    if node_is(st, id, nk_binary()) == 0 {
+        return 99;
+    }
+    let level: i64 = op_level(node_a(st, id));
+    if level == 11 {
+        return 0;
+    }
+    level
+}
+
+// The operand of an operator that needs the level `least`.
+fn loop_push_operand(st: i64, b: i64, id: i64, least: i64) -> i64 {
+    if loop_level(st, id) >= least {
+        return loop_push_expr(st, b, id);
+    }
+    buf_push_str(b, "(");
+    loop_push_expr(st, b, id);
+    buf_push_str(b, ")")
+}
+
+fn loop_push_minus(st: i64, b: i64, id: i64) -> i64 {
+    buf_push_str(b, "-");
+    let kind: i64 = node_kind(st, id);
+    if kind - nk_neg() == 0 || kind - nk_binary() == 0 || kind - nk_as() == 0 || loop_is_int(st, id) == 1 && node_a(st, id) < 0 {
+        buf_push_str(b, "(");
+        loop_push_expr(st, b, id);
+        return buf_push_str(b, ")");
+    }
+    loop_push_expr(st, b, id)
+}
+
+fn loop_push_expr(st: i64, b: i64, id: i64) -> i64 {
+    let kind: i64 = node_kind(st, id);
+    if loop_is_int(st, id) == 1 {
+        return buf_push_i64(b, node_a(st, id));
+    }
+    if kind - nk_lit_ident() == 0 {
+        if node_b(st, id) == 0 {
+            return loop_push_name(st, b, node_a(st, id));
+        }
+        // A name with a module or an enum before it is only in the source.
+        return buf_push_bytes(b, st_text(st) + node_start(st, id), node_end(st, id) - node_start(st, id));
+    }
+    if kind - nk_paren() == 0 {
+        buf_push_str(b, "(");
+        loop_push_expr(st, b, node_a(st, id));
+        return buf_push_str(b, ")");
+    }
+    if kind - nk_neg() == 0 {
+        return loop_push_minus(st, b, node_a(st, id));
+    }
+    if kind - nk_as() == 0 {
+        // The pass makes only the cast to 64 bits.
+        loop_push_operand(st, b, node_a(st, id), 99);
+        return buf_push_str(b, " as i64");
+    }
+    let level: i64 = op_level(node_a(st, id));
+    loop_push_operand(st, b, node_b(st, id), level);
+    buf_push_str(b, " ");
+    push_op(b, node_a(st, id));
+    buf_push_str(b, " ");
+    // Operators of one level go from left to right.
+    loop_push_operand(st, b, node_c(st, id), level + 1)
+}
+
+fn loop_push_list(st: i64, b: i64, l: i64, indent: i64) -> i64 {
+    buf_push_str(b, " {\n");
+    let mut i: i64 = 0;
+    while i < ivec_len(l) {
+        buf_push_spaces(b, indent + 4);
+        loop_push_statement(st, b, ivec_get(l, i), indent + 4);
+        buf_push_str(b, "\n");
+        i = i + 1;
+    }
+    buf_push_spaces(b, indent);
+    buf_push_str(b, "}")
+}
+
+// The four statements that the pass makes.
+fn loop_push_statement(st: i64, b: i64, id: i64, indent: i64) -> i64 {
+    let kind: i64 = node_kind(st, id);
+    if kind - nk_if() == 0 {
+        buf_push_str(b, "if ");
+        loop_push_expr(st, b, node_a(st, id));
+        return loop_push_list(st, b, node_b(st, id), indent);
+    }
+    if kind - nk_for() == 0 {
+        buf_push_str(b, "for ");
+        loop_push_name(st, b, node_a(st, id));
+        buf_push_str(b, " in ");
+        loop_push_expr(st, b, node_b(st, id));
+        buf_push_str(b, "..");
+        loop_push_expr(st, b, node_c(st, id));
+        return loop_push_list(st, b, node_d(st, id), indent);
+    }
+    let mut value: i64 = node_b(st, id);
+    if kind - nk_let() == 0 {
+        value = node_d(st, id);
+        buf_push_str(b, "let mut ")
+    }
+    loop_push_name(st, b, node_a(st, id));
+    if kind - nk_let() == 0 {
+        buf_push_str(b, ": i64")
+    }
+    buf_push_str(b, " = ");
+    loop_push_expr(st, b, value);
+    buf_push_str(b, ";")
+}
+
+// The blanks before the offset, when only blanks stand before it in its line.
+fn loop_indent(st: i64, at: i64) -> i64 {
+    let mut i: i64 = at;
+    while i > 0 && __mind_load_i8(st_src(st) + i - 1) == 32 {
+        i = i - 1;
+    }
+    if i > 0 && __mind_load_i8(st_src(st) + i - 1) != 10 {
+        return 0;
+    }
+    at - i
+}
+
+// The offset of `#[` before the name of the first mark.
+fn loop_mark(st: i64, name: i64) -> i64 {
+    let mut i: i64 = name;
+    while __mind_load_i8(st_text(st) + i) != 91 {
+        i = i - 1;
+    }
+    i - 1
+}
+
+// Write the source of the changed tree into `b`, and keep the offset of each change in it. Only
+// after a pass with no refusal.
+pub fn loop_push_source(p: i64, b: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let l: i64 = loop_get(p, 40);
+    let mut from: i64 = 0;
+    let mut i: i64 = 0;
+    let places: i64 = loop_get(p, 248);
+    grow_cut(places, 0);
+    while i < grow_len(l) {
+        let old: i64 = grow_get(l, i);
+        let mark: i64 = loop_mark(st, node_start(st, ivec_get(node_e(st, old), 0)));
+        buf_push_bytes(b, st_src(st) + from, mark - from);
+        grow_push(places, buf_len(b));
+        from = node_end(st, old);
+        if grow_get(l, i + 2) == 2 {
+            buf_push_bytes(b, st_src(st) + mark, from - mark)
+        } else {
+            loop_push_statement(st, b, grow_get(l, i + 1), loop_indent(st, mark))
+        }
+        if grow_get(l, i + 2) == 1 {
+            buf_push_str(b, "\n");
+            buf_push_spaces(b, loop_indent(st, mark));
+            buf_push_str(b, "0")
+        }
+        i = i + 3;
+    }
+    buf_push_bytes(b, st_src(st) + from, st_len(st) - from)
+}

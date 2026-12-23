@@ -1,0 +1,284 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What a parsed file imports, exports and declares.
+//
+// import: [0] path  [8] alias or 0  [16] last word  [24] offset  [32] 1 = `pub`
+//     [40] 1 = in a body  [48] file that it names or 0  [56] std: 0, 1 or 2 (mo_im_std)
+//     [64] with `pub`: the file of the module that the path begins with  [72] 1 = the path is that
+//     module and no word in it  [80] 1 = nobody can tell whether the last words are there
+//     [88] 1 = an import before it in the file names the same module
+//     [96] for a note: the file that the path named before (mo_imports.mind), or 0
+// declaration: [0] kind  [8] name  [16] offset  [24] node or 0  [32] 1 = `pub`  [40] 1 = test
+//     [48] 1 = another module can name it  [56] its file  [64] next one with the same name
+
+import front_buf;
+import front_kinds;
+import front_mem;
+import front_names;
+import front_nodes;
+import front_state;
+import mo_state;
+
+// Add the import of a node. An import that the parser read twice counts once.
+fn mo_take_import(mo: i64, f: i64, st: i64, n: i64, inside: i64) -> i64 {
+    let l: i64 = mo_f_imports(f);
+    let words: i64 = node_a(st, n);
+    let im: i64 = mem_zeroed(mo_mem(mo), 104);
+    let b: i64 = mo_text(mo);
+    let mut i: i64 = 0;
+    while i < ivec_len(words) {
+        if i > 0 {
+            buf_push_byte(b, 46)
+        }
+        let w: i64 = ivec_get(words, i);
+        buf_push_bytes(b, stab_addr(st_stab(st), w), stab_len(st_stab(st), w));
+        mo_put(im, 16, mo_name_in(mo, st, w));
+        i = i + 1;
+    }
+    mo_put(im, 0, mo_name_buf(mo, b));
+    mo_put(im, 8, mo_name_in(mo, st, node_b(st, n)));
+    mo_put(im, 24, node_start(st, n));
+    mo_put(im, 32, node_c(st, n));
+    mo_put(im, 40, inside);
+    grow_push(l, im)
+}
+
+fn mo_take_decl(mo: i64, f: i64, kind: i64, name: i64, at: i64, node: i64, public: i64) -> i64 {
+    let d: i64 = mem_zeroed(mo_mem(mo), 72);
+    mo_put(d, 0, kind);
+    mo_put(d, 8, name);
+    mo_put(d, 16, at);
+    mo_put(d, 24, node);
+    mo_put(d, 32, public);
+    mo_put(d, 56, f);
+    grow_push(mo_f_decls(f), d);
+    d
+}
+
+fn mo_has_attr(mo: i64, st: i64, attrs: i64, word: String) -> i64 {
+    let mut i: i64 = 0;
+    while i < ivec_len(attrs) {
+        if mo_name_is(mo, mo_name_in(mo, st, node_a(st, ivec_get(attrs, i))), word) == 1 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The first part of the names that `#[bimap]` makes. An enum gets a `_` before each capital
+// letter but the first letter, a constant only after a small letter.
+fn mo_bimap_base(mo: i64, name: i64, constant: i64) -> i64 {
+    let a: i64 = mo_name_addr(mo, name);
+    let b: i64 = mo_text(mo);
+    let mut i: i64 = 0;
+    let mut small: i64 = 0;
+    while i < mo_name_len(mo, name) {
+        let c: i64 = __mind_load_i8(a + i);
+        if c >= 65 && c <= 90 {
+            if i > 0 && (constant == 0 || small == 1) {
+                buf_push_byte(b, 95)
+            }
+            buf_push_byte(b, c + 32);
+            small = 0;
+        } else {
+            buf_push_byte(b, c);
+            small = 0;
+            if c >= 97 && c <= 122 {
+                small = 1;
+            }
+        }
+        i = i + 1;
+    }
+    mo_name_buf(mo, b)
+}
+
+fn mo_take_made(mo: i64, f: i64, base: i64, tail: String, at: i64) -> i64 {
+    let b: i64 = mo_text(mo);
+    mo_push_name(mo, b, base);
+    buf_push_str(b, tail);
+    mo_take_decl(mo, f, 1, mo_name_buf(mo, b), at, 0, 1);
+    0
+}
+
+// The functions of `#[bimap]`. Returns 1 when the item itself does not stay: a table.
+fn mo_take_bimap(mo: i64, f: i64, st: i64, n: i64, name: i64) -> i64 {
+    let at: i64 = node_start(st, n);
+    if node_is(st, n, nk_enum_def()) == 1 {
+        let base: i64 = mo_bimap_base(mo, name, 0);
+        mo_take_made(mo, f, base, "_count", at);
+        mo_take_made(mo, f, base, "_to_str", at);
+        mo_take_made(mo, f, base, "_from_str", at);
+        return 0;
+    }
+    let v: i64 = node_c(st, n);
+    if node_is(st, v, nk_array_lit()) == 0 || ivec_len(node_a(st, v)) == 0 {
+        return 0;
+    }
+    let row: i64 = ivec_get(node_a(st, v), 0);
+    if node_is(st, row, nk_tuple()) == 0 || ivec_len(node_a(st, row)) == 0 {
+        return 0;
+    }
+    let base: i64 = mo_bimap_base(mo, name, 1);
+    mo_take_made(mo, f, base, "_count", at);
+    if node_is(st, ivec_get(node_a(st, row), 0), nk_lit_str()) == 1 {
+        mo_take_made(mo, f, base, "_value", at);
+        mo_take_made(mo, f, base, "_key", at);
+        return 1;
+    }
+    mo_take_made(mo, f, base, "_to_str", at);
+    mo_take_made(mo, f, base, "_from_str", at);
+    1
+}
+
+fn mo_take_named(mo: i64, f: i64, st: i64, n: i64, kind: i64, deep: i64) -> i64 {
+    let name: i64 = mo_name_in(mo, st, node_a(st, n));
+    let mut public: i64 = 0;
+    let mut attrs: i64 = 0;
+    if kind == 1 {
+        public = node_b(st, n);
+        attrs = node_f(st, n);
+    }
+    if kind == 2 || kind == 3 {
+        public = node_b(st, n);
+        attrs = node_d(st, n);
+    }
+    if kind == 4 || kind == 5 {
+        public = node_e(st, n);
+        attrs = node_d(st, n);
+    }
+    if deep == 0 && (kind == 3 || kind == 5) && mo_has_attr(mo, st, attrs, "bimap") == 1 {
+        if mo_take_bimap(mo, f, st, n, name) == 1 {
+            return 0;
+        }
+    }
+    let d: i64 = mo_take_decl(mo, f, kind, name, node_start(st, n), n, public);
+    if kind == 1 && mo_has_attr(mo, st, attrs, "test") == 1 {
+        mo_put(d, 40, 1)
+    }
+    if kind == 1 && deep == 0 && mo_get(d, 40) == 0 && mo_name_is(mo, name, "main") == 1 {
+        mo_put(f, 152, 1)
+    }
+    0
+}
+
+// The number of a kind of declaration for a kind of node, or 0.
+fn mo_decl_kind(k: i64) -> i64 {
+    if k - nk_fn_def() == 0 {
+        return 1;
+    }
+    if k - nk_struct_def() == 0 {
+        return 2;
+    }
+    if k - nk_enum_def() == 0 {
+        return 3;
+    }
+    if k - nk_type_alias() == 0 {
+        return 4;
+    }
+    if k - nk_const() == 0 {
+        return 5;
+    }
+    if k - nk_extern_const() == 0 {
+        return 6;
+    }
+    if k - nk_let() == 0 {
+        return 8;
+    }
+    0
+}
+
+// Walk the items. A `module { }` block and a bare block are open: their items are items of the
+// file. The nodes of the imports between the items go to `seen`.
+fn mo_take_items(mo: i64, f: i64, st: i64, items: i64, deep: i64, seen: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < ivec_len(items) {
+        let n: i64 = ivec_get(items, i);
+        let k: i64 = node_kind(st, n);
+        i = i + 1;
+        if k - nk_import() == 0 {
+            grow_push(seen, n)
+        }
+        if k - nk_module_block() == 0 {
+            mo_take_items(mo, f, st, node_b(st, n), deep + 1, seen)
+        }
+        if k - nk_block() == 0 {
+            mo_take_items(mo, f, st, node_a(st, n), deep + 1, seen)
+        }
+        if k - nk_export() == 0 {
+            if mo_get(f, 104) == 0 {
+                mo_put(f, 104, mo_list(mo))
+            }
+            let mut j: i64 = 0;
+            while j < ivec_len(node_a(st, n)) {
+                grow_push(mo_get(f, 104), mo_name_in(mo, st, ivec_get(node_a(st, n), j)));
+                j = j + 1;
+            }
+        }
+        if k - nk_extern_block() == 0 {
+            let mut j: i64 = 0;
+            while j < ivec_len(node_d(st, n)) {
+                let x: i64 = ivec_get(node_d(st, n), j);
+                mo_take_decl(mo, f, 7, mo_name_in(mo, st, node_a(st, x)), node_start(st, x), x, 0);
+                j = j + 1;
+            }
+        }
+        if mo_decl_kind(k) != 0 {
+            mo_take_named(mo, f, st, n, mo_decl_kind(k), deep)
+        }
+    }
+    0
+}
+
+pub fn mo_exports(f: i64, name: i64) -> i64 {
+    let l: i64 = mo_get(f, 104);
+    let mut i: i64 = 0;
+    while l != 0 && i < grow_len(l) {
+        if grow_get(l, i) - name == 0 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// Fill the imports and the declarations of a file from its tree.
+pub fn mo_take_tree(mo: i64, f: i64, st: i64, items: i64) -> i64 {
+    let seen: i64 = mo_list(mo);
+    mo_take_items(mo, f, st, items, 0, seen);
+    // The nodes have numbers in the order of the text, so this order is the one of the imports.
+    let mut n: i64 = 1;
+    let mut s: i64 = 0;
+    let mut last: i64 = 0 - 1;
+    while n <= st_nodes(st) {
+        if node_is(st, n, nk_import()) == 1 && node_start(st, n) > last {
+            let mut inside: i64 = 1;
+            if s < grow_len(seen) && node_start(st, grow_get(seen, s)) - node_start(st, n) == 0 {
+                inside = 0;
+                s = s + 1;
+            }
+            last = node_start(st, n);
+            mo_take_import(mo, f, st, n, inside)
+        }
+        n = n + 1;
+    }
+    let l: i64 = mo_f_decls(f);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let d: i64 = grow_get(l, i);
+        let kind: i64 = mo_get(d, 0);
+        let mut out: i64 = 0;
+        if mo_get(f, 104) != 0 {
+            out = mo_exports(f, mo_get(d, 8));
+        } else {
+            if kind == 1 || kind == 2 || kind == 5 || kind == 7 {
+                out = 1;
+            }
+        }
+        mo_put(d, 48, out);
+        i = i + 1;
+    }
+    0
+}

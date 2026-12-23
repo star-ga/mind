@@ -1,0 +1,110 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Is an expression `a * i + b` in the loop variable `i`?
+//
+// A part with no `i` in a type with fewer bits than the accumulator is one term: the loop computes
+// it in its own type, so it stays whole and only its value gets 64 bits.
+
+import front_kinds;
+import front_nodes;
+import loop_state;
+import loop_tree;
+import loop_type;
+
+fn loop_pair(p: i64, a: i64, b: i64) -> i64 {
+    loop_put(p, 104, b);
+    a
+}
+
+// `(a * i + b) * (c * i + d)` needs one side with no `i`: its factor folds to 0.
+fn loop_affine_product(p: i64, al: i64, bl: i64, ar: i64, br: i64) -> i64 {
+    if loop_fold(p, al) == 0 && loop_folded(p) == 1 {
+        return loop_pair(p, loop_two(p, 19, bl, ar), loop_two(p, 19, bl, br));
+    }
+    if loop_fold(p, ar) == 0 && loop_folded(p) == 1 {
+        return loop_pair(p, loop_two(p, 19, br, al), loop_two(p, 19, br, bl));
+    }
+    0 - 1
+}
+
+// Names and numbers with brackets and the operators `+`, `-` and `*`.
+fn loop_is_ring(st: i64, id: i64) -> i64 {
+    let kind: i64 = node_kind(st, id);
+    if loop_is_int(st, id) == 1 || kind - nk_lit_ident() == 0 {
+        return 1;
+    }
+    if kind - nk_paren() == 0 || kind - nk_neg() == 0 {
+        return loop_is_ring(st, node_a(st, id));
+    }
+    let op: i64 = node_a(st, id);
+    if kind - nk_binary() == 0 && (op == 9 || op == 10 || op == 19) {
+        return loop_is_ring(st, node_b(st, id)) * loop_is_ring(st, node_c(st, id));
+    }
+    0
+}
+
+fn loop_is_narrow_term(p: i64, id: i64, name: i64) -> i64 {
+    let ty: i64 = loop_type_of(p, id);
+    if ty < 8 || loop_bits_of(ty) >= loop_get(p, 256) || loop_reads(loop_st(p), id, name) == 1 {
+        return 0;
+    }
+    loop_is_ring(loop_st(p), id)
+}
+
+// The factor of `name` in the expression `id`, or -1. The constant term is in `loop_term`.
+// Both can use one node twice, so a user copies them.
+pub fn loop_affine(p: i64, id: i64, name: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let kind: i64 = node_kind(st, id);
+    if loop_is_int(st, id) == 1 {
+        return loop_pair(p, loop_int(p, 0), id);
+    }
+    if loop_is_narrow_term(p, id, name) == 1 {
+        return loop_pair(p, loop_int(p, 0), loop_widen(p, id));
+    }
+    if kind - nk_lit_ident() == 0 {
+        if loop_is_name(st, id, name) == 1 {
+            return loop_pair(p, loop_int(p, 1), loop_int(p, 0));
+        }
+        return loop_pair(p, loop_int(p, 0), id);
+    }
+    if kind - nk_paren() == 0 {
+        return loop_affine(p, node_a(st, id), name);
+    }
+    if kind - nk_neg() == 0 {
+        let a: i64 = loop_affine(p, node_a(st, id), name);
+        if a < 0 {
+            return a;
+        }
+        let b: i64 = loop_node(p, nk_neg(), loop_term(p), 0, 0);
+        return loop_pair(p, loop_node(p, nk_neg(), a, 0, 0), b);
+    }
+    if kind - nk_binary() != 0 {
+        return 0 - 1;
+    }
+    let op: i64 = node_a(st, id);
+    if op != 9 && op != 10 && op != 19 {
+        return 0 - 1;
+    }
+    let al: i64 = loop_affine(p, node_b(st, id), name);
+    let bl: i64 = loop_term(p);
+    if al < 0 {
+        return al;
+    }
+    let ar: i64 = loop_affine(p, node_c(st, id), name);
+    let br: i64 = loop_term(p);
+    if ar < 0 {
+        return ar;
+    }
+    if op == 19 {
+        return loop_affine_product(p, al, bl, ar, br);
+    }
+    let a: i64 = loop_two(p, op, al, ar);
+    loop_pair(p, a, loop_two(p, op, bl, br))
+}
+
+pub fn loop_term(p: i64) -> i64 {
+    loop_get(p, 104)
+}

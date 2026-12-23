@@ -1,0 +1,36 @@
+# Answers of mindc 0.10.6 (676fc904). Rows: see diag_replay.mind.
+case	tests/t5116.mind_check-lsp
+arg	--report=check
+arg	--format=lsp
+arg	--files=1
+rec	=t5116.mind
+rec	=fn main() -> i64 {\n    let a = "X\\u{1f}Y"\n    return 0\n}\n
+num	0
+num	3
+num	33 34
+rec	type-check
+rec	E1001
+rec	unknown string escape `\\u` — MIND supports \\n \\t \\r \\0 \\\\ \\' \\" only. `\\u{..}` and `\\x..` are not supported; refusing to drop the backslash and silently store a different string.
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "type_check::E1001",
+out	    "message": "unknown string escape `\\\\u` — MIND supports \\\\n \\\\t \\\\r \\\\0 \\\\\\\\ \\\\' \\\\\\" only. `\\\\u{..}` and `\\\\x..` are not supported; refusing to drop the backslash and silently store a different string.",
+out	    "range": {
+out	      "end": {
+out	        "character": 14,
+out	        "line": 1
+out	      },
+out	      "start": {
+out	        "character": 14,
+out	        "line": 1
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://t5116.mind"
+out	  }
+out	]
+end	1

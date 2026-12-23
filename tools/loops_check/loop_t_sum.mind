@@ -1,0 +1,45 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Sums with numbers only: the constant is the sum in whole numbers, cut to 64 bits.
+
+import loop_t_case;
+
+pub fn loop_t_sum_cases(t: i64) -> i64 {
+    loop_t_closes(t, "sum.gauss", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 0..100 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + 4950;");
+    loop_t_closes(t, "sum.one_turn", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 0..1 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + 0;");
+    loop_t_closes(t, "sum.one_turn_at_7", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 7..8 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + 7;");
+    loop_t_closes(t, "sum.no_turn", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 5..5 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + 0;");
+    loop_t_closes(t, "sum.start_above_end", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 9..2 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + 0;");
+    loop_t_closes(t, "sum.factor_and_term", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 2..11 {\n        s = s + (3 * i + 5);\n    }", "\n    s\n}\n", "s = s + 207;");
+    loop_t_closes(t, "sum.term_only", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 0..10 {\n        s = s + 7;\n    }", "\n    s\n}\n", "s = s + 70;");
+    loop_t_closes(t, "sum.minus", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in -5..6 {\n        s = s + -i;\n    }", "\n    s\n}\n", "s = s + 0;");
+    loop_t_closes(t, "sum.below_zero", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in -5..-2 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + -12;");
+    loop_t_closes(t, "sum.accumulator_right", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 0..9 {\n        s = (i - 3 + i) + s;\n    }", "\n    s\n}\n", "s = s + 45;");
+    loop_t_closes(t, "sum.short_form", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 0..10 {\n        s += i;\n    }", "\n    s\n}\n", "s = s + 45;");
+    loop_t_closes(t, "sum.product_right", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 1..4 {\n        s = s + (2 * i + 1) * 2;\n    }", "\n    s\n}\n", "s = s + 30;");
+    loop_t_closes(t, "sum.product_left", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 0..5 {\n        s = s + 2 * (i - 1) * 3;\n    }", "\n    s\n}\n", "s = s + 30;");
+    loop_t_closes(t, "sum.end_2_62", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 0..4611686018427387904 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + -2305843009213693952;");
+    loop_t_closes(t, "sum.across_2_62", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 4611686018427387903..4611686018427387905 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + 9223372036854775807;");
+    loop_t_closes(t, "sum.span_2_63_less_1", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in -4611686018427387904..4611686018427387903 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + -9223372036854775807;");
+    loop_t_closes(t, "sum.end_largest", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 0..9223372036854775807 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + 4611686018427387905;");
+    loop_t_closes(t, "sum.factor_wraps", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 1..6 {\n        s = s + 9223372036854775807 * i;\n    }", "\n    s\n}\n", "s = s + 9223372036854775793;");
+    loop_t_closes(t, "sum.i32", "fn f() -> i32 {\n    let mut s: i32 = 0;\n    ", "#[collapse]\n    for i in 0..10 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + 45;");
+    loop_t_closes(t, "sum.i8", "fn f() -> i8 {\n    let mut s: i8 = 0;\n    ", "#[collapse]\n    for i in 0..10 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + 45;");
+    loop_t_closes(t, "sum.u8", "fn f() -> u8 {\n    let mut s: u8 = 0;\n    ", "#[collapse]\n    for i in 0..10 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + 45;");
+    loop_t_closes(t, "sum.u64", "fn f() -> u64 {\n    let mut s: u64 = 0;\n    ", "#[collapse]\n    for i in 0..10 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + 45;");
+    loop_t_closes(t, "sum.true_is_one", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 0..10 {\n        s = s + true;\n    }", "\n    s\n}\n", "s = s + 10;");
+    loop_t_closes(t, "sum.character", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 0..3 {\n        s = s + 'a';\n    }", "\n    s\n}\n", "s = s + 291;");
+    loop_t_closes(t, "sum.hex", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 0..4 {\n        s = s + 0x10 * i;\n    }", "\n    s\n}\n", "s = s + 96;");
+    loop_t_closes(t, "sum.inclusive", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 1..=10 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + 55;");
+    loop_t_closes(t, "sum.inclusive_below_zero", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in -9..=-4 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + -39;");
+    loop_t_closes(t, "sum.bounds_fold", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in (2 * 3 - 7)..((40 - 5) / 3 % 7) {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + 5;");
+    loop_t_closes(t, "sum.zero_term_folds", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in 0..4 {\n        s = s + (i - i) * i ;\n    }", "\n    s\n}\n", "s = s + 0;");
+    loop_t_closes(t, "sum.other_marks", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[inline] #[collapse]\n    for i in 0..4 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + 6;");
+    loop_t_closes(t, "sum.alias", "type Tiny = i16;\ntype Small = Tiny;\nfn f() -> Small {\n    let mut s: Small = 0;\n    ", "#[collapse]\n    for i in 0..4 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + 6;");
+    loop_t_closes(t, "sum.parameter", "fn f(s: i64) -> i64 {\n    ", "#[collapse]\n    for i in 0..4 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + 6;");
+    loop_t_closes(t, "sum.value_tells_type", "fn g() -> u32 {\n    7\n}\nfn f() -> i64 {\n    let mut s = g();\n    ", "#[collapse]\n    for i in 0..4 {\n        s = s + i;\n    }", "\n    0\n}\n", "s = s + 6;");
+    loop_t_closes(t, "sum.start_folds", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    ", "#[collapse]\n    for i in (5 + 0)..10 {\n        s = s + i;\n    }", "\n    s\n}\n", "s = s + 35;");
+    0
+}

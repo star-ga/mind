@@ -1,0 +1,7 @@
+# PROPOSED reference, not yet approved.
+# Origin: an independent model in Python integers and IEEE binary64, written from the language rules.
+# Both mindc routes on x86_64 avx2 (native and MLIR) print bytes with this sha256.
+# neon: NOT measured on aarch64. The line states the same value. It stays proposed until the
+# `--route mlir` step of the neon CI job prints the same sha256 on real aarch64.
+avx2 = "c31e429af070e0dfa1249668f1bbda9ed79ab94187900f8b350abcb900590767"
+neon = "c31e429af070e0dfa1249668f1bbda9ed79ab94187900f8b350abcb900590767"

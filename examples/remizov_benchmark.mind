@@ -1,8 +1,4 @@
-// ASPIRATIONAL DEMO — not yet buildable with the open mindc.
-// Uses surface syntax pending in the strict build/lowering parser (roadmap Phase 10.6):
-// tuple-destructuring `let (a, b) = f()`, `as` casts, tensor indexing, `for i in 0..n`.
-// `mindc check` parses it (recovery parser); `mindc build` reports the exact unimplemented
-// construct + line until those land. Tracking: docs/roadmap.md Phase 10.6.
+// ASPIRATIONAL DEMO — not yet buildable with the open mindc. Today: no command. Missing: device blocks (`on(gpu0) { }`), `parallel for`, tensor parameters with a named size.
 
 // Copyright 2025-2026 STARGA Inc.
 // Licensed under the Apache License, Version 2.0
@@ -25,6 +21,7 @@
 
 import std.math;
 import std.tensor;
+import std.time;
 
 // ============================================================================
 // Shared infrastructure
@@ -32,7 +29,7 @@ import std.tensor;
 
 fn linspace(start: f64, end: f64, n: i32) -> tensor<f64[N]> {
     let step = (end - start) / (n - 1) as f64;
-    let grid: tensor<f64[N]> = tensor.zeros[f64, (n,)];
+    let grid: tensor<f64[N]> = tensor.zeros(f64, [n]);
     for i in 0..n {
         grid[i] = start + (i as f64) * step;
     }
@@ -82,7 +79,7 @@ fn apply_shift_operator(
     a_vals: tensor<f64[N]>, b_vals: tensor<f64[N]>, c_vals: tensor<f64[N]>,
     dt: f64
 ) -> tensor<f64[N]> {
-    let h_new: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
+    let h_new: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
     for i in 0..n_grid {
         let xi = x_grid[i];
         let shift_diff = 2.0 * sqrt(a_vals[i] * dt);
@@ -100,7 +97,7 @@ fn apply_shift_operator_gpu(
     a_vals: tensor<f64[N]>, b_vals: tensor<f64[N]>, c_vals: tensor<f64[N]>,
     dt: f64
 ) -> tensor<f64[N]> {
-    let h_new: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
+    let h_new: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
     on(gpu0) {
         parallel for i in 0..n_grid {
             let xi = x_grid[i];
@@ -122,8 +119,8 @@ fn solve_internal(
     lambda: f64, n_grid: i32, n_iter: i32, n_quad: i32, use_gpu: bool
 ) -> tensor<f64[N]> {
     let (nodes, weights) = gauss_laguerre_nodes_32();
-    let f_sol: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
-    let n_eff = if n_quad > 32 { 32 } else { n_quad };
+    let f_sol: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
+    let n_eff: i32 = if n_quad > 32 { 32 } else { n_quad };
 
     for k in 0..n_eff {
         let w_k = weights[k];
@@ -157,10 +154,10 @@ fn solve_internal(
 
 fn analytical_solution(x_grid: tensor<f64[N]>, n_grid: i32, lambda: f64) -> tensor<f64[N]> {
     let mu = sqrt(lambda);
-    let f_exact: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
+    let f_exact: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
 
     // High-resolution numerical integration of Green's function
-    let n_int = 4000;
+    let n_int: i32 = 4000;
     let y_grid = linspace(-10.0, 10.0, n_int);
     let dy = 20.0 / (n_int - 1) as f64;
 
@@ -201,7 +198,7 @@ fn solve_finite_difference(
     let off_val = 1.0 / h2;
 
     // Right-hand side
-    let rhs: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
+    let rhs: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
     for i in 0..n_grid {
         rhs[i] = -g_vals[i];
     }
@@ -212,8 +209,8 @@ fn solve_finite_difference(
 
     // Thomas algorithm for tridiagonal system
     // a_i x_{i-1} + b_i x_i + c_i x_{i+1} = d_i
-    let b: tensor<f64[N]> = tensor.zeros[f64, (n_int,)];  // diagonal
-    let d: tensor<f64[N]> = tensor.zeros[f64, (n_int,)];  // rhs
+    let b: tensor<f64[N]> = tensor.zeros(f64, [n_int]);  // diagonal
+    let d: tensor<f64[N]> = tensor.zeros(f64, [n_int]);  // rhs
 
     // Initialize
     for i in 0..n_int {
@@ -229,14 +226,15 @@ fn solve_finite_difference(
     }
 
     // Back substitution
-    let x_sol: tensor<f64[N]> = tensor.zeros[f64, (n_int,)];
+    let x_sol: tensor<f64[N]> = tensor.zeros(f64, [n_int]);
     x_sol[n_int - 1] = d[n_int - 1] / b[n_int - 1];
-    for i in (0..(n_int - 1)).rev() {
+    for j in 0..(n_int - 1) {
+        let i = n_int - 2 - j;
         x_sol[i] = (d[i] - off_val * x_sol[i + 1]) / b[i];
     }
 
     // Assemble full solution with boundary zeros
-    let f_fd: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
+    let f_fd: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
     for i in 0..n_int {
         f_fd[i + 1] = x_sol[i];
     }
@@ -285,10 +283,10 @@ fn relative_error(a: tensor<f64[N]>, b: tensor<f64[N]>, n: i32) -> f64 {
 fn setup_test_problem(n_grid: i32, lambda: f64)
     -> (tensor<f64[N]>, tensor<f64[N]>, tensor<f64[N]>, tensor<f64[N]>, tensor<f64[N]>) {
     let x_grid = linspace(-5.0, 5.0, n_grid);
-    let a_vals: tensor<f64[N]> = tensor.ones[f64, (n_grid,)];
-    let b_vals: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
-    let c_vals: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
-    let g_vals: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
+    let a_vals: tensor<f64[N]> = tensor.ones(f64, [n_grid]);
+    let b_vals: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
+    let c_vals: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
+    let g_vals: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
     for i in 0..n_grid {
         g_vals[i] = exp(-x_grid[i] * x_grid[i]);
     }
@@ -306,16 +304,16 @@ fn bench_convergence() {
     print("Test: f''(x) - 4*f(x) = -exp(-x^2) on [-5, 5]");
     print("");
 
-    let n_grid = 200;
+    let n_grid: i32 = 200;
     let lambda = 4.0;
-    let n_quad = 24;
+    let n_quad: i32 = 24;
     let (x_grid, a_vals, b_vals, c_vals, g_vals) = setup_test_problem(n_grid, lambda);
     let f_exact = analytical_solution(x_grid, n_grid, lambda);
 
     print("n_iter  | Plain Error (L_inf) | Richardson Error    | Speedup Factor");
     print("--------|---------------------|---------------------|---------------");
 
-    let n_values = [25, 50, 100, 200, 400, 800];
+    let n_values: [i32; 6] = [25, 50, 100, 200, 400, 800];
 
     for n in n_values {
         // Plain Chernoff
@@ -326,7 +324,7 @@ fn bench_convergence() {
         // Richardson: solve at n and 2n, extrapolate
         let f_2n = solve_internal(a_vals, b_vals, c_vals, g_vals, x_grid,
                                   lambda, n_grid, n * 2, n_quad, false);
-        let f_rich: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
+        let f_rich: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
         for i in 0..n_grid {
             f_rich[i] = 2.0 * f_2n[i] - f_plain[i];
         }
@@ -355,9 +353,9 @@ fn bench_accuracy_vs_compute() {
     print("================================================================");
     print("");
 
-    let n_grid = 200;
+    let n_grid: i32 = 200;
     let lambda = 4.0;
-    let n_quad = 24;
+    let n_quad: i32 = 24;
     let (x_grid, a_vals, b_vals, c_vals, g_vals) = setup_test_problem(n_grid, lambda);
     let f_exact = analytical_solution(x_grid, n_grid, lambda);
 
@@ -365,7 +363,7 @@ fn bench_accuracy_vs_compute() {
     print("----------|-------------|--------------|--------------|---------------");
 
     // Plain Chernoff: total_ops = n_iter * n_quad_eff
-    let n_iters_plain = [50, 100, 200, 500, 1000, 2000];
+    let n_iters_plain: [i32; 6] = [50, 100, 200, 500, 1000, 2000];
     for n in n_iters_plain {
         let f_sol = solve_internal(a_vals, b_vals, c_vals, g_vals, x_grid,
                                    lambda, n_grid, n, n_quad, false);
@@ -379,13 +377,13 @@ fn bench_accuracy_vs_compute() {
     print("----------|-------------|--------------|--------------|---------------");
 
     // Richardson: total_ops = 3 * n_iter * n_quad_eff
-    let n_iters_rich = [25, 50, 100, 200, 400];
+    let n_iters_rich: [i32; 5] = [25, 50, 100, 200, 400];
     for n in n_iters_rich {
         let f_n = solve_internal(a_vals, b_vals, c_vals, g_vals, x_grid,
                                  lambda, n_grid, n, n_quad, false);
         let f_2n = solve_internal(a_vals, b_vals, c_vals, g_vals, x_grid,
                                   lambda, n_grid, n * 2, n_quad, false);
-        let f_rich: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
+        let f_rich: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
         for i in 0..n_grid {
             f_rich[i] = 2.0 * f_2n[i] - f_n[i];
         }
@@ -410,30 +408,30 @@ fn bench_grid_scaling() {
     print("");
 
     let lambda = 4.0;
-    let n_iter = 200;
-    let n_quad = 20;
+    let n_iter: i32 = 200;
+    let n_quad: i32 = 20;
 
     print("n_grid  | CPU time (ms) | GPU time (ms) | Speedup");
     print("--------|---------------|---------------|--------");
 
-    let grid_sizes = [100, 200, 500, 1000, 2000, 5000, 10000];
+    let grid_sizes: [i32; 7] = [100, 200, 500, 1000, 2000, 5000, 10000];
 
     for n_grid in grid_sizes {
         let (x_grid, a_vals, b_vals, c_vals, g_vals) = setup_test_problem(n_grid, lambda);
 
         // CPU solve (timed)
-        let t0_cpu = clock();
+        let t0_cpu = now_ns();
         let f_cpu = solve_internal(a_vals, b_vals, c_vals, g_vals, x_grid,
                                    lambda, n_grid, n_iter, n_quad, false);
-        let t1_cpu = clock();
-        let cpu_ms = (t1_cpu - t0_cpu) * 1000.0;
+        let t1_cpu = now_ns();
+        let cpu_ms = ((t1_cpu - t0_cpu) as f64) / 1000000.0;
 
         // GPU solve (timed)
-        let t0_gpu = clock();
+        let t0_gpu = now_ns();
         let f_gpu = solve_internal(a_vals, b_vals, c_vals, g_vals, x_grid,
                                    lambda, n_grid, n_iter, n_quad, true);
-        let t1_gpu = clock();
-        let gpu_ms = (t1_gpu - t0_gpu) * 1000.0;
+        let t1_gpu = now_ns();
+        let gpu_ms = ((t1_gpu - t0_gpu) as f64) / 1000000.0;
 
         let speedup = if gpu_ms > 0.0 { cpu_ms / gpu_ms } else { 0.0 };
 
@@ -457,16 +455,16 @@ fn bench_quadrature() {
     print("Fixed: n_grid=200, n_iter=500, lambda=4.0");
     print("");
 
-    let n_grid = 200;
+    let n_grid: i32 = 200;
     let lambda = 4.0;
-    let n_iter = 500;
+    let n_iter: i32 = 500;
     let (x_grid, a_vals, b_vals, c_vals, g_vals) = setup_test_problem(n_grid, lambda);
     let f_exact = analytical_solution(x_grid, n_grid, lambda);
 
     print("n_quad | L_inf Error    | Rel Error      | Notes");
     print("-------|----------------|----------------|------");
 
-    let quad_sizes = [4, 8, 12, 16, 20, 24, 28, 32];
+    let quad_sizes: [i32; 8] = [4, 8, 12, 16, 20, 24, 28, 32];
 
     for nq in quad_sizes {
         let f_sol = solve_internal(a_vals, b_vals, c_vals, g_vals, x_grid,
@@ -504,7 +502,7 @@ fn bench_vs_finite_difference() {
     print("n_grid | FD Error (L_inf) | Remizov Error    | Remizov+Rich     | FD Order | Rem Order");
     print("-------|------------------|------------------|------------------|----------|----------");
 
-    let grid_sizes = [50, 100, 200, 400, 800];
+    let grid_sizes: [i32; 5] = [50, 100, 200, 400, 800];
     let prev_fd_err = 0.0;
     let prev_rem_err = 0.0;
 
@@ -524,7 +522,7 @@ fn bench_vs_finite_difference() {
         // Remizov + Richardson
         let f_rem2 = solve_internal(a_vals, b_vals, c_vals, g_vals, x_grid,
                                     lambda, n_grid, 600, 20, false);
-        let f_rich: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
+        let f_rich: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
         for i in 0..n_grid {
             f_rich[i] = 2.0 * f_rem2[i] - f_rem[i];
         }
@@ -559,9 +557,9 @@ fn bench_lambda() {
     print("Fixed: n_grid=200, n_iter=500, n_quad=24");
     print("");
 
-    let n_grid = 200;
-    let n_iter = 500;
-    let n_quad = 24;
+    let n_grid: i32 = 200;
+    let n_iter: i32 = 500;
+    let n_quad: i32 = 24;
 
     print("lambda | L_inf Error    | Rel Error      | ||f||_inf      | Notes");
     print("-------|----------------|----------------|----------------|------");

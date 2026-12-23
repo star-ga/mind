@@ -1,0 +1,123 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The nodes of the tree. The slots of each kind are in the table of `front_shape`.
+
+import front_mem;
+import front_state;
+
+// `node_new` and `at` have the number itself: a call there is 2 % of the time of the formatter.
+fn record_bytes() -> i64 {
+    88
+}
+
+// A node with the slots a, b and c. The other slots are 0 until `node_set`.
+pub fn node_new(st: i64, kind: i64, start: i64, end: i64, a: i64, b: i64, c: i64) -> i64 {
+    let n: i64 = __mind_load_i64(st + 48);
+    let cap: i64 = __mind_load_i64(st + 56);
+    if n >= cap {
+        let more: i64 = mem_alloc(st_mem(st), cap * 2 * record_bytes());
+        bytes_copy(more, __mind_load_i64(st + 40), n * record_bytes());
+        __mind_store_i64(st + 40, more);
+        __mind_store_i64(st + 56, cap * 2)
+    }
+    let at: i64 = __mind_load_i64(st + 40) + n * 88;
+    __mind_store_i64(at, kind);
+    __mind_store_i64(at + 8, start);
+    __mind_store_i64(at + 16, end);
+    __mind_store_i64(at + 24, a);
+    __mind_store_i64(at + 32, b);
+    __mind_store_i64(at + 40, c);
+    __mind_store_i64(at + 48, 0);
+    __mind_store_i64(at + 56, 0);
+    __mind_store_i64(at + 64, 0);
+    __mind_store_i64(at + 72, 0);
+    __mind_store_i64(at + 80, 0);
+    __mind_store_i64(st + 48, n + 1);
+    n + 1
+}
+
+// A node that ends at the cursor.
+pub fn node_to(st: i64, kind: i64, start: i64, a: i64, b: i64, c: i64) -> i64 {
+    node_new(st, kind, start, st_pos(st), a, b, c)
+}
+
+fn at(st: i64, id: i64) -> i64 {
+    __mind_load_i64(st + 40) + id * 88 - 88
+}
+
+pub fn node_kind(st: i64, id: i64) -> i64 {
+    __mind_load_i64(at(st, id))
+}
+// The count of the nodes, so the number of the last one.
+pub fn st_nodes(st: i64) -> i64 {
+    __mind_load_i64(st + 48)
+}
+// 1 when the node has this kind.
+pub fn node_is(st: i64, id: i64, kind: i64) -> i64 {
+    let k: i64 = node_kind(st, id);
+    if k - kind == 0 {
+        return 1;
+    }
+    0
+}
+pub fn node_start(st: i64, id: i64) -> i64 {
+    __mind_load_i64(at(st, id) + 8)
+}
+pub fn node_end(st: i64, id: i64) -> i64 {
+    __mind_load_i64(at(st, id) + 16)
+}
+pub fn node_a(st: i64, id: i64) -> i64 {
+    __mind_load_i64(at(st, id) + 24)
+}
+pub fn node_b(st: i64, id: i64) -> i64 {
+    __mind_load_i64(at(st, id) + 32)
+}
+pub fn node_c(st: i64, id: i64) -> i64 {
+    __mind_load_i64(at(st, id) + 40)
+}
+pub fn node_d(st: i64, id: i64) -> i64 {
+    __mind_load_i64(at(st, id) + 48)
+}
+pub fn node_e(st: i64, id: i64) -> i64 {
+    __mind_load_i64(at(st, id) + 56)
+}
+pub fn node_f(st: i64, id: i64) -> i64 {
+    __mind_load_i64(at(st, id) + 64)
+}
+pub fn node_g(st: i64, id: i64) -> i64 {
+    __mind_load_i64(at(st, id) + 72)
+}
+
+// 1 when the word `pub` stands before this statement, for each kind of statement.
+pub fn node_pub(st: i64, id: i64) -> i64 {
+    __mind_load_i64(at(st, id) + 80)
+}
+pub fn node_set_pub(st: i64, id: i64) -> i64 {
+    __mind_store_i64(at(st, id) + 80, 1);
+    id
+}
+
+// Slot 0 is a, slot 6 is g.
+pub fn node_slot(st: i64, id: i64, slot: i64) -> i64 {
+    __mind_load_i64(at(st, id) + 24 + slot * 8)
+}
+pub fn node_set_a(st: i64, id: i64, v: i64) -> i64 {
+    __mind_store_i64(at(st, id) + 24, v);
+    0
+}
+pub fn node_set_c(st: i64, id: i64, v: i64) -> i64 {
+    __mind_store_i64(at(st, id) + 40, v);
+    0
+}
+
+// The slots d, e, f and g. Returns the node.
+pub fn node_more(st: i64, id: i64, d: i64, e: i64, f: i64, g: i64) -> i64 {
+    let p: i64 = at(st, id);
+    __mind_store_i64(p + 48, d);
+    __mind_store_i64(p + 56, e);
+    __mind_store_i64(p + 64, f);
+    __mind_store_i64(p + 72, g);
+    id
+}

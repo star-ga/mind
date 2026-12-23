@@ -1,0 +1,330 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Words, dotted names, digits, strings and characters at the cursor.
+
+import front_buf;
+import front_names;
+import front_state;
+import front_scan;
+
+// The number of the word at the cursor, 0 when there is none. The cursor stays.
+pub fn cur_word(st: i64) -> i64 {
+    let p: i64 = __mind_load_i64(st + 24);
+    if __mind_load_i64(st + 160) - p == 0 {
+        return __mind_load_i64(st + 168);
+    }
+    let cls: i64 = __mind_load_i64(st + 144);
+    let text: i64 = __mind_load_i64(st + 16);
+    let mut id: i64 = 0;
+    let mut e: i64 = p;
+    if (__mind_load_i8(cls + byte_at(st, p)) & 1) == 1 {
+        while (__mind_load_i8(cls + __mind_load_i8(text + e)) & 2) == 2 {
+            e = e + 1;
+        }
+        id = stab_sym(__mind_load_i64(st + 32), text + p, e - p);
+    }
+    __mind_store_i64(st + 160, p);
+    __mind_store_i64(st + 168, id);
+    __mind_store_i64(st + 176, e);
+    id
+}
+
+// 1 when the word at the cursor is `w`. The cursor stays.
+pub fn at_word(st: i64, w: i64) -> i64 {
+    let id: i64 = cur_word(st);
+    if id - w == 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn take_word(st: i64) -> i64 {
+    let id: i64 = cur_word(st);
+    if id != 0 {
+        __mind_store_i64(st + 24, __mind_load_i64(st + 176))
+    }
+    id
+}
+
+pub fn eat_word(st: i64, w: i64) -> i64 {
+    if cur_word(st) - w == 0 {
+        __mind_store_i64(st + 24, __mind_load_i64(st + 176));
+        return 1;
+    }
+    0
+}
+
+// `a.b::c`. The offsets of the first `.` and of the last `::` in the name go to the
+// state (-1 = none). Returns the number of the whole name or 0.
+pub fn take_dotted(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    __mind_store_i64(st + 216, 0 - 1);
+    __mind_store_i64(st + 224, 0 - 1);
+    let first: i64 = take_word(st);
+    if first == 0 {
+        return 0;
+    }
+    let mut more: i64 = 1;
+    let mut joined: i64 = 0;
+    while more == 1 {
+        let p: i64 = st_pos(st);
+        more = 0;
+        if peek(st) == 46 {
+            st_skip(st, 1);
+            if take_word(st) != 0 {
+                more = 1;
+                if __mind_load_i64(st + 216) < 0 {
+                    __mind_store_i64(st + 216, p - start)
+                }
+            }
+        } else {
+            if eat2(st, 58, 58) == 1 {
+                if take_word(st) != 0 {
+                    more = 1;
+                    __mind_store_i64(st + 224, p - start)
+                }
+            }
+        }
+        if more == 0 {
+            st_set_pos(st, p)
+        } else {
+            joined = 1;
+        }
+    }
+    if joined == 0 {
+        return first;
+    }
+    stab_sym(st_stab(st), st_text(st) + start, st_pos(st) - start)
+}
+
+pub fn name_dot(st: i64) -> i64 {
+    __mind_load_i64(st + 216)
+}
+pub fn name_colons(st: i64) -> i64 {
+    __mind_load_i64(st + 224)
+}
+
+// Skip digits. Returns how many.
+pub fn skip_digits(st: i64) -> i64 {
+    let cls: i64 = __mind_load_i64(st + 144);
+    let text: i64 = __mind_load_i64(st + 16);
+    let p: i64 = __mind_load_i64(st + 24);
+    let mut e: i64 = p;
+    while (__mind_load_i8(cls + __mind_load_i8(text + e)) & 8) == 8 {
+        e = e + 1;
+    }
+    __mind_store_i64(st + 24, e);
+    e - p
+}
+
+pub fn at_digit(st: i64) -> i64 {
+    (class_of(st, peek(st)) & 8) >> 3
+}
+
+// The name of the digits at the cursor, 0 when there is none.
+pub fn take_digits(st: i64) -> i64 {
+    let p: i64 = st_pos(st);
+    let n: i64 = skip_digits(st);
+    if n == 0 {
+        return 0;
+    }
+    stab_sym(st_stab(st), st_text(st) + p, n)
+}
+
+// The name of the number at the cursor, 0 when there is none: `007` and `7` have one name.
+pub fn take_size(st: i64) -> i64 {
+    let mut p: i64 = st_pos(st);
+    let mut n: i64 = skip_digits(st);
+    if n == 0 {
+        return 0;
+    }
+    while n > 1 && byte_at(st, p) == 48 {
+        p = p + 1;
+        n = n - 1;
+    }
+    stab_sym(st_stab(st), st_text(st) + p, n)
+}
+
+// The byte of the escape letter `c`, or -1.
+fn escape_of(c: i64) -> i64 {
+    if c == 110 {
+        return 10;
+    }
+    if c == 116 {
+        return 9;
+    }
+    if c == 114 {
+        return 13;
+    }
+    if c == 48 {
+        return 0;
+    }
+    if c == 92 || c == 39 || c == 34 {
+        return c;
+    }
+    0 - 1
+}
+
+fn bad_escape(st: i64, what: String, c: i64, rest: String) -> i64 {
+    let b: i64 = err_begin(st, 1);
+    buf_push_str(b, what);
+    buf_push_latin1(b, c);
+    buf_push_str(b, rest);
+    0 - 1
+}
+
+// The text of a string up to its closing quote. Returns its number or -1.
+pub fn take_string_body(st: i64) -> i64 {
+    let text: i64 = st_text(st);
+    let len: i64 = st_len(st);
+    let start: i64 = st_pos(st);
+    let mut p: i64 = start;
+    let mut out: i64 = 0;
+    while p < len && __mind_load_i8(text + p) != 34 {
+        let c: i64 = __mind_load_i8(text + p);
+        if c == 92 && p + 1 < len {
+            if out == 0 {
+                out = buf_new(st_mem(st));
+                buf_push_bytes(out, text + start, p - start)
+            }
+            let letter: i64 = __mind_load_i8(text + p + 1);
+            let v: i64 = escape_of(letter);
+            if v < 0 {
+                st_set_pos(st, p);
+                return bad_escape(st, "unknown string escape `\\", letter, "` — MIND supports \\n \\t \\r \\0 \\\\ \\' \\\" only. `\\u{..}` and `\\x..` are not supported; refusing to drop the backslash and silently store a different string.");
+            }
+            buf_push_byte(out, v);
+            p = p + 2;
+        } else {
+            if out != 0 {
+                buf_push_byte(out, c)
+            }
+            p = p + 1;
+        }
+    }
+    st_set_pos(st, p);
+    if out == 0 {
+        return stab_add(st_stab(st), text + start, p - start);
+    }
+    stab_add(st_stab(st), buf_addr(out), buf_len(out))
+}
+
+// A string with its two quotes. Returns the number of its text or -1.
+pub fn take_string(st: i64) -> i64 {
+    if expect(st, 34) < 0 {
+        return 0 - 1;
+    }
+    let id: i64 = take_string_body(st);
+    if id < 0 || expect(st, 34) < 0 {
+        return 0 - 1;
+    }
+    id
+}
+
+// The scalar value of a character literal at its open quote, or -1.
+pub fn take_char(st: i64) -> i64 {
+    st_skip(st, 1);
+    let mut v: i64 = 0;
+    if eat(st, 92) == 1 {
+        if at_end(st) == 1 {
+            return st_fail(st, "unterminated character escape");
+        }
+        let c: i64 = peek(st);
+        st_skip(st, 1);
+        v = escape_of(c);
+        if v < 0 {
+            return bad_escape(st, "unknown character escape `\\", c, "` — MIND supports \\n \\t \\r \\0 \\\\ \\' \\\" only.");
+        }
+    } else {
+        if at_end(st) == 1 {
+            return st_fail(st, "empty character literal");
+        }
+        let b: i64 = peek(st);
+        let mut more: i64 = 0;
+        v = b;
+        if b >= 240 {
+            more = 3;
+            v = b & 7;
+        } else {
+            if b >= 224 {
+                more = 2;
+                v = b & 15;
+            } else {
+                if b >= 192 {
+                    more = 1;
+                    v = b & 31;
+                }
+            }
+        }
+        st_skip(st, 1);
+        while more > 0 {
+            v = v * 64 + (peek(st) & 63);
+            st_skip(st, 1);
+            more = more - 1;
+        }
+    }
+    if eat(st, 39) == 0 {
+        return st_fail(st, "expected `'` to close character literal");
+    }
+    v
+}
+
+// The offset of the first byte that is not UTF-8, or -1.
+pub fn utf8_error(a: i64, len: i64) -> i64 {
+    let tops: i64 = 0 - 9187201950435737472;
+    let mut i: i64 = 0;
+    while i < len {
+        // Most text has eight bytes below 128 at one time.
+        while i + 8 <= len && __mind_load_i64(a + i) & tops == 0 {
+            i = i + 8;
+        }
+        if i >= len {
+            return 0 - 1;
+        }
+        let b: i64 = __mind_load_i8(a + i);
+        let mut more: i64 = 0;
+        let mut low: i64 = 128;
+        let mut high: i64 = 191;
+        if b >= 128 {
+            if b < 194 || b > 244 {
+                return i;
+            }
+            more = 1;
+            if b >= 224 {
+                more = 2;
+            }
+            if b >= 240 {
+                more = 3;
+            }
+            if b == 224 {
+                low = 160;
+            }
+            if b == 237 {
+                high = 159;
+            }
+            if b == 240 {
+                low = 144;
+            }
+            if b == 244 {
+                high = 143;
+            }
+            if i + more >= len {
+                return i;
+            }
+        }
+        let mut k: i64 = 1;
+        while k <= more {
+            let c: i64 = __mind_load_i8(a + i + k);
+            if c < low || c > high {
+                return i;
+            }
+            low = 128;
+            high = 191;
+            k = k + 1;
+        }
+        i = i + more + 1;
+    }
+    0 - 1
+}

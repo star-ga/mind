@@ -1,0 +1,195 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The words that a module knows, for the part of an import path behind the key of that module.
+//
+// A module knows what it declares, and through each `pub import` the name of that import and what
+// the module there knows. A word of a standard module can be looked up only when that module has a
+// source and somebody gave the folder of it.
+//
+// What a file gives is made once for each time that the imports are resolved: [0] number of that
+// time  [8] the file and what its `pub import`s lead to  [16] paths of standard modules there
+// [24] 1 = one of the files has no items to look at. A name that such an import has holds a chain in
+// its `mo_map`: [0] next  [8] who gives it  [16] the import.
+
+import front_buf;
+import front_mem;
+import mo_state;
+import mo_std;
+
+// 1 when the file declares the word, or for `all` = 1 when a file does that carries the mark `mark`.
+fn mo_declares(mo: i64, f: i64, word: i64, all: i64, mark: i64) -> i64 {
+    let mut d: i64 = mo_get(mo_map(mo, word), 96);
+    while d != 0 {
+        if mo_get(d, 56) - f == 0 || all == 1 && mo_get(mo_get(d, 56), 216) - mark == 0 {
+            return 1;
+        }
+        d = mo_get(d, 64);
+    }
+    0
+}
+
+fn mo_give_name(mo: i64, g: i64, im: i64, word: i64) -> i64 {
+    let e: i64 = mo_map(mo, word);
+    let last: i64 = mo_get(e, 112);
+    if last != 0 && mo_get(last, 8) - g == 0 && mo_get(mo_get(last, 16), 0) - mo_get(im, 0) == 0 {
+        return 0;
+    }
+    let r: i64 = mem_alloc(mo_mem(mo), 24);
+    mo_put(r, 0, last);
+    mo_put(r, 8, g);
+    mo_put(r, 16, im);
+    mo_put(e, 112, r)
+}
+
+fn mo_give(mo: i64, g: i64, im: i64) -> i64 {
+    let t: i64 = mo_get(im, 64);
+    let path: i64 = mo_get(im, 0);
+    if t != 0 && mo_get(t, 216) - g != 0 {
+        mo_put(t, 216, g);
+        grow_push(mo_get(g, 8), t)
+    }
+    if t == 0 {
+        if mo_is_std(mo, path) == 0 || mo_std_kind(mo, path) == 0 {
+            return 0;
+        }
+        let l: i64 = mo_get(g, 16);
+        let mut i: i64 = 0;
+        while i < grow_len(l) && grow_get(l, i) - path != 0 {
+            i = i + 1;
+        }
+        if i == grow_len(l) {
+            grow_push(l, path)
+        }
+    }
+    if mo_get(im, 8) != 0 {
+        mo_give_name(mo, g, im, mo_get(im, 8))
+    }
+    // The last word of an item is one that the module there declares.
+    if t == 0 || mo_get(im, 72) == 1 {
+        mo_give_name(mo, g, im, mo_get(im, 16))
+    }
+    0
+}
+
+// What the file gives. Each file comes once, so a circle ends. All its files carry its mark after
+// this call.
+fn mo_given(mo: i64, f: i64) -> i64 {
+    let mut g: i64 = mo_get(f, 224);
+    let mut k: i64 = 0;
+    if g != 0 && mo_get(g, 0) - mo_get(mo, 312) == 0 {
+        while mo_get(mo, 320) - g != 0 && k < grow_len(mo_get(g, 8)) {
+            mo_put(grow_get(mo_get(g, 8), k), 216, g);
+            k = k + 1;
+        }
+        mo_put(mo, 320, g);
+        return g;
+    }
+    g = mem_zeroed(mo_mem(mo), 32);
+    mo_put(g, 0, mo_get(mo, 312));
+    mo_put(g, 8, mo_list(mo));
+    mo_put(g, 16, mo_list(mo));
+    mo_put(f, 224, g);
+    mo_put(mo, 320, g);
+    mo_put(f, 216, g);
+    grow_push(mo_get(g, 8), f);
+    while k < grow_len(mo_get(g, 8)) {
+        let h: i64 = grow_get(mo_get(g, 8), k);
+        let l: i64 = mo_f_imports(h);
+        let mut i: i64 = 0;
+        if mo_f_parsed(h) != 0 {
+            mo_put(g, 24, 1)
+        }
+        while i < grow_len(l) {
+            if mo_get(grow_get(l, i), 32) == 1 {
+                mo_give(mo, g, grow_get(l, i))
+            }
+            i = i + 1;
+        }
+        k = k + 1;
+    }
+    g
+}
+
+// What a file and all that it gives say to a word: 0 no, 1 yes, 2 nobody can tell, else the module
+// that has this name. `more` = 1: words follow. A file that does not parse knows each word: its own
+// error stands.
+fn mo_chain_word(mo: i64, f: i64, word: i64, more: i64) -> i64 {
+    let g: i64 = mo_given(mo, f);
+    let l: i64 = mo_get(g, 16);
+    let mut out: i64 = 0;
+    if mo_get(g, 24) == 1 || mo_declares(mo, f, word, 1, g) == 1 {
+        return 1;
+    }
+    let mut e: i64 = mo_get(mo_map(mo, word), 112);
+    while e != 0 {
+        if mo_get(e, 8) - g == 0 {
+            let t: i64 = mo_get(mo_get(e, 16), 64);
+            if t != 0 && mo_get(mo_get(e, 16), 72) == 0 {
+                return 1;
+            }
+            if t != 0 {
+                return t;
+            }
+            if more == 0 {
+                return 1;
+            }
+            if mo_std_source(mo, mo_get(mo_get(e, 16), 0)) != 0 {
+                return mo_std_source(mo, mo_get(mo_get(e, 16), 0));
+            }
+        }
+        e = mo_get(e, 0);
+    }
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let s: i64 = mo_std_source(mo, grow_get(l, i));
+        if s == 0 {
+            out = 2;
+        } else {
+            if mo_std_declares(s, word) == 1 {
+                return 1;
+            }
+        }
+        i = i + 1;
+    }
+    out
+}
+
+// What a file says to the words that follow its key in a path: 1 it knows them, 0 it does not,
+// 2 nobody can tell. `a.mod` is the file `a/mod.mind`, whose key is that of `a`, so in `a.mod.f`
+// the word is `f`.
+pub fn mo_knows(mo: i64, file: i64, addr: i64, size: i64) -> i64 {
+    let mut f: i64 = file;
+    let mut a: i64 = addr;
+    let mut len: i64 = size;
+    let mut own: i64 = 1;
+    while 1 == 1 {
+        let end: i64 = find_byte(a, 0, len, 46);
+        let word: i64 = mo_name(mo, a, end);
+        let mut more: i64 = 1;
+        if end - len == 0 {
+            more = 0;
+        }
+        let mut r: i64 = 0;
+        if mo_get(f, 136) == 1 {
+            return mo_std_declares(f, word);
+        }
+        if own == 1 && word - mo_f_stem(f) == 0 && mo_declares(mo, f, word, 0, 0) == 0 && (mo_name_is(mo, word, "main") == 1 || mo_name_is(mo, word, "lib") == 1 || mo_name_is(mo, word, "mod") == 1) {
+            r = f;
+        } else {
+            r = mo_chain_word(mo, f, word, more);
+        }
+        if r <= 2 {
+            return r;
+        }
+        if more == 0 {
+            return 1;
+        }
+        own = 0;
+        f = r;
+        a = a + end + 1;
+        len = len - end - 1;
+    }
+    0
+}

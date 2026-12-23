@@ -1,0 +1,13 @@
+# Native-only canary. examples/mindc_mind/native_canary_gate.py builds it with the native backend.
+# The MLIR identity suite (tests/cross_substrate_identity.rs) does not run it. The `--route mlir` step of the
+# cross_substrate_identity CI job builds it with the MLIR backend on the avx2 and neon runners.
+version = "1"
+name = "native-forms"
+description = "print of i64, String and bool, a function with no result, a discarded value, a name bound again, unary minus, an array and an i64 with no written type, casts to u32 and i32, export, the argument count, and a raw write."
+substrates = ["avx2", "neon"]
+
+[kernel]
+source = "tests/native_canaries/fixtures/native-forms/kernel.mind"
+driver = "tests/native_canaries/native-forms.main.mind"
+symbols = "fm_print, fm_unary, fm_casts, fm_process"
+output_encoding = "bytes_list" # the text of print, 2 i64 values, the 8 bytes of the raw write, 1 i64 value, then sha256

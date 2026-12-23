@@ -1,0 +1,231 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The statement in the place of a sum or a power.
+//
+// With numbers only it is one statement with one constant. With names it is
+//     if LO < HI { .. }
+// so a loop with no turn changes nothing. Both are exact modulo 2^64.
+
+import front_buf;
+import front_kinds;
+import front_nodes;
+import front_state;
+import loop_num;
+import loop_shape;
+import loop_state;
+import loop_tree;
+import loop_type;
+
+fn loop_ends_const(p: i64) -> i64 {
+    loop_is_const(p, loop_part(p, 3)) * loop_is_const(p, loop_part(p, 4))
+}
+
+fn loop_receipt(p: i64, form: i64, a: i64, b: i64, c: i64, d: i64, e: i64) -> i64 {
+    let l: i64 = loop_get(p, 32);
+    grow_push(l, form);
+    grow_push(l, a);
+    grow_push(l, b);
+    grow_push(l, c);
+    grow_push(l, d);
+    grow_push(l, e)
+}
+
+// Every part has a type that the closed form is right for, or the loop stays. Sums and products of
+// 64 bits have the same bits with a sign and without one, so a factor and a term can have both.
+// The order of the ends is not the same, so the names in the two ends have one type. A narrow
+// type cuts `HI - LO`, so the ends are wide.
+//
+// The low bits of a sum and of a product come from the low bits of their parts, so the statement
+// computes in 64 bits and assigns to the accumulator. A part with fewer bits than the accumulator
+// has its 64 bits from `loop_affine`, and the factor of a power gets them in `loop_close_power`.
+//
+// An accumulator of i8, i16 or i32 takes no u64 name in a bound, in the term or in the factor: the
+// two do not have one kind of number type, and the loop stays. An accumulator of u8, u16, u32, i64
+// or u64 takes such a name.
+
+// 1 when the accumulator has a sign and fewer than 64 bits, and a name in the loop is a u64.
+fn loop_two_kinds(p: i64) -> i64 {
+    let acc: i64 = loop_type_name(p, loop_part(p, 0));
+    if acc != 8 && acc != 16 && acc != 32 {
+        return 0;
+    }
+    let mut found: i64 = loop_names_any(p, loop_part(p, 1), 65);
+    if loop_part(p, 2) != 0 {
+        found = found | loop_names_any(p, loop_part(p, 2), 65);
+    }
+    let ends: i64 = loop_names_any(p, loop_part(p, 3), 65) | loop_names_any(p, loop_part(p, 4), 65);
+    found | ends
+}
+
+fn loop_wide_names(p: i64) -> i64 {
+    if loop_two_kinds(p) == 1 {
+        return loop_no(p, "the accumulator is an i8, i16 or i32 and a name in the loop is a u64: the accumulator and that name do not have one kind of number type");
+    }
+    let mut good: i64 = 0;
+    if loop_type_name(p, loop_part(p, 0)) >= 8 {
+        good = loop_names_hold(p, loop_part(p, 1));
+    }
+    if loop_part(p, 2) != 0 {
+        good = good * loop_names_hold(p, loop_part(p, 2));
+    }
+    let from: i64 = loop_part(p, 3);
+    let to: i64 = loop_part(p, 4);
+    let signed: i64 = loop_names_are(p, from, 64) * loop_names_are(p, to, 64);
+    let plain: i64 = loop_names_are(p, from, 65) * loop_names_are(p, to, 65);
+    if good == 1 && signed + plain > 0 {
+        return 0;
+    }
+    loop_unknown_name(p)
+}
+
+fn loop_unknown_name(p: i64) -> i64 {
+    loop_no(p, "a name in the loop is not known to be an i64 or a u64, or the two bounds do not have one type")
+}
+
+// A loop with numbers only needs an integer accumulator.
+fn loop_whole_acc(p: i64) -> i64 {
+    if loop_type_name(p, loop_part(p, 0)) >= 8 {
+        return 0;
+    }
+    loop_no(p, "the accumulator is not known to be an integer")
+}
+
+fn loop_too_large(p: i64) -> i64 {
+    loop_no(p, "loop bound span overflows i64 (range too large to prove an exact closed form)")
+}
+
+// HI - LO with nodes of its own.
+fn loop_count(p: i64) -> i64 {
+    loop_two(p, 10, loop_copy(p, loop_part(p, 4)), loop_copy(p, loop_part(p, 3)))
+}
+
+// The upper bits of an expression: `(x >> 1) & 9223372036854775807` is its half with no sign.
+fn loop_half(p: i64, x: i64) -> i64 {
+    loop_two(p, 14, loop_two(p, 17, x, loop_int(p, 1)), loop_int(p, 9223372036854775807))
+}
+
+// The sum of the turns, the steps of `loop_sum`:
+//     LO * n + ((n >> 1) & 9223372036854775807) * (n - 1 + (n & 1))
+fn loop_turn_sum(p: i64) -> i64 {
+    let first: i64 = loop_two(p, 19, loop_copy(p, loop_part(p, 3)), loop_count(p));
+    let less: i64 = loop_two(p, 10, loop_count(p), loop_int(p, 1));
+    let odd: i64 = loop_two(p, 14, loop_count(p), loop_int(p, 1));
+    let below: i64 = loop_two(p, 19, loop_half(p, loop_count(p)), loop_two(p, 9, less, odd));
+    loop_two(p, 9, first, below)
+}
+
+fn loop_one(p: i64, id: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let from: i64 = list_begin(st);
+    list_push(st, id);
+    list_end(st, from)
+}
+
+fn loop_sum_const(p: i64, id: i64) -> i64 {
+    let a: i64 = loop_fold(p, loop_part(p, 1));
+    let b: i64 = loop_fold(p, loop_part(p, 2));
+    let from: i64 = loop_fold(p, loop_part(p, 3));
+    let to: i64 = loop_fold(p, loop_part(p, 4));
+    if to > from {
+        if loop_sub_over(to, from) == 1 || loop_add_over(from, to - 1) == 1 {
+            return loop_too_large(p);
+        }
+    }
+    if loop_own_acc(p, id) < 0 || loop_whole_acc(p) < 0 {
+        return 0 - 1;
+    }
+    let all: i64 = loop_sum(a, b, from, to);
+    loop_receipt(p, 0, a, b, from, to, all);
+    loop_update(p, loop_part(p, 0), 9, loop_int(p, all))
+}
+
+// A sum or a product of floats is not the sum or the product of its count: each turn rounds. The
+// closed form would mix the integer count with a float, which the type check refuses.
+pub fn loop_is_float(p: i64) -> i64 {
+    if loop_type_name(p, loop_part(p, 0)) != 3 {
+        return 0;
+    }
+    loop_no(p, "no implicit int↔float conversion (RFC 0011): this operator mixes an integer and a float operand; convert one side with an explicit `as` cast");
+    1
+}
+
+// The statement for the sum of the shape, or -1 and a reason.
+pub fn loop_close_sum(p: i64, id: i64) -> i64 {
+    if loop_is_const(p, loop_part(p, 1)) * loop_is_const(p, loop_part(p, 2)) * loop_ends_const(p) == 1 {
+        return loop_sum_const(p, id);
+    }
+    if loop_own_acc(p, id) < 0 || loop_wide_names(p) < 0 {
+        return 0 - 1;
+    }
+    let first: i64 = loop_two(p, 19, loop_copy(p, loop_part(p, 1)), loop_turn_sum(p));
+    let second: i64 = loop_two(p, 19, loop_copy(p, loop_part(p, 2)), loop_count(p));
+    let step: i64 = loop_update(p, loop_part(p, 0), 9, loop_two(p, 9, first, second));
+    loop_guard(p, loop_one(p, step))
+}
+
+fn loop_power_const(p: i64, id: i64) -> i64 {
+    let r: i64 = loop_fold(p, loop_part(p, 1));
+    let from: i64 = loop_fold(p, loop_part(p, 3));
+    let to: i64 = loop_fold(p, loop_part(p, 4));
+    if to > from && loop_sub_over(to, from) == 1 {
+        return loop_too_large(p);
+    }
+    if loop_own_acc(p, id) < 0 || loop_whole_acc(p) < 0 {
+        return 0 - 1;
+    }
+    let all: i64 = loop_power(r, from, to);
+    loop_receipt(p, 1, r, from, to, all, 0);
+    loop_update(p, loop_part(p, 0), 19, loop_int(p, all))
+}
+
+// 64 steps of squares, with no branch on a value:
+//     pow = pow * (1 + (exp & 1) * (base - 1)); base = base * base;
+//     exp = (exp >> 1) & 9223372036854775807
+fn loop_ladder(p: i64, base: i64, exp: i64, pow: i64, step: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let bit: i64 = loop_two(p, 14, loop_name(p, exp), loop_int(p, 1));
+    let less: i64 = loop_two(p, 10, loop_name(p, base), loop_int(p, 1));
+    let factor: i64 = loop_two(p, 9, loop_int(p, 1), loop_two(p, 19, bit, less));
+    let from: i64 = list_begin(st);
+    list_push(st, loop_update(p, pow, 19, factor));
+    list_push(st, loop_update(p, base, 19, loop_name(p, base)));
+    list_push(st, loop_assign(p, exp, loop_half(p, loop_name(p, exp))));
+    let body: i64 = list_end(st, from);
+    let end: i64 = loop_int(p, 64);
+    node_more(st, loop_node(p, nk_for(), step, loop_int(p, 0), end), body, 0, 0, end)
+}
+
+// The statement for the power of the shape, or -1 and a reason. The offset of the loop is in
+// the names of the four variables, so two loops never share one.
+// No name of the file is one of them.
+pub fn loop_close_power(p: i64, id: i64) -> i64 {
+    if loop_is_const(p, loop_part(p, 1)) * loop_ends_const(p) == 1 {
+        return loop_power_const(p, id);
+    }
+    if loop_own_acc(p, id) < 0 || loop_wide_names(p) < 0 {
+        return 0 - 1;
+    }
+    let ty: i64 = loop_type_of(p, loop_part(p, 1));
+    if ty == 0 {
+        return loop_unknown_name(p);
+    }
+    let mut factor: i64 = loop_copy(p, loop_part(p, 1));
+    if ty >= 8 && ty < 64 {
+        factor = loop_widen(p, factor);
+    }
+    let st: i64 = loop_st(p);
+    let at: i64 = node_start(st, id);
+    let base: i64 = loop_fresh(p, "__mind_collapse_base_", at);
+    let exp: i64 = loop_fresh(p, "__mind_collapse_exp_", at);
+    let pow: i64 = loop_fresh(p, "__mind_collapse_pow_", at);
+    let step: i64 = loop_fresh(p, "__mind_collapse_k_", at);
+    let from: i64 = list_begin(st);
+    list_push(st, loop_let(p, base, factor));
+    list_push(st, loop_let(p, exp, loop_count(p)));
+    list_push(st, loop_let(p, pow, loop_int(p, 1)));
+    list_push(st, loop_ladder(p, base, exp, pow, step));
+    list_push(st, loop_update(p, loop_part(p, 0), 19, loop_name(p, pow)));
+    loop_guard(p, list_end(st, from))
+}

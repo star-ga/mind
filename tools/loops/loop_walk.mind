@@ -1,0 +1,222 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The walk over the tree of a file, with the names that each marked loop sees. It looks at each slot
+// of each node, so no marked loop is passed over.
+
+import front_buf;
+import front_kinds;
+import front_nodes;
+import front_shape;
+import front_state;
+import loop_close;
+import loop_find;
+import loop_scope;
+import loop_state;
+import loop_tree;
+import loop_type;
+
+// The list with a `0` behind it, for a loop that was the last statement of a function or of a
+// branch that gives its value. A loop has the value 0, and an assignment has its own.
+fn loop_with_zero(p: i64, l: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let from: i64 = list_begin(st);
+    let mut i: i64 = 0;
+    while i < ivec_len(l) {
+        list_push(st, ivec_get(l, i));
+        i = i + 1;
+    }
+    list_push(st, loop_int(p, 0));
+    let changes: i64 = loop_get(p, 40);
+    grow_set(changes, grow_len(changes) - 1, 1);
+    list_end(st, from)
+}
+
+fn loop_params(p: i64, l: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let mut i: i64 = 0;
+    while i < ivec_len(l) {
+        let one: i64 = ivec_get(l, i);
+        loop_scope_add(p, node_a(st, one), loop_type(p, node_b(st, one)), 0, 0);
+        i = i + 1;
+    }
+    0
+}
+
+// The variable of a loop has the type of its bounds.
+fn loop_turn_name(p: i64, id: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let mut ty: i64 = 0;
+    if node_is(st, id, nk_for()) == 1 {
+        ty = loop_join(loop_type_of(p, node_b(st, id)), loop_type_of(p, node_c(st, id)));
+        if ty == 1 {
+            ty = 64;
+        }
+    }
+    loop_scope_add(p, node_a(st, id), ty, 0, 0)
+}
+
+// Forget what the parts of a statement can write that run before its lists of statements.
+fn loop_forget_parts(p: i64, id: i64, kind: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    if kind - nk_if() == 0 || kind - nk_while() == 0 {
+        return loop_forget(p, node_a(st, id));
+    }
+    if kind - nk_for() == 0 {
+        loop_forget(p, node_c(st, id));
+        return loop_forget(p, node_b(st, id));
+    }
+    if kind - nk_foreach() == 0 {
+        return loop_forget(p, node_b(st, id));
+    }
+    if loop_is_body(kind, 0) == 1 || kind - nk_fn_def() == 0 || kind - nk_module_block() == 0 {
+        return 0;
+    }
+    loop_forget(p, id)
+}
+
+fn loop_is_pattern(kind: i64) -> i64 {
+    if kind >= pk_wildcard() && kind <= pk_lit_bool() || kind - part_init() == 0 {
+        return 1;
+    }
+    0
+}
+
+// Walk each slot of a node. `last` = 1: its value is used, so a loop at its end keeps the value 0.
+fn loop_node_walk(p: i64, id: i64, last: i64) -> i64 {
+    let seen: i64 = loop_get(p, 200) + id;
+    // A place stands two times in `a[i] += e`, and the end of a `for` too.
+    if id <= 0 || __mind_load_i8(seen) == 1 {
+        return 0;
+    }
+    __mind_store_i8(seen, 1);
+    let st: i64 = loop_st(p);
+    let kind: i64 = node_kind(st, id);
+    let from: i64 = loop_scope_len(p);
+    let mut old: i64 = 0 - 1;
+    if kind - nk_fn_def() == 0 {
+        old = loop_scope_begin(p, from);
+        loop_params(p, node_c(st, id))
+    }
+    if kind - nk_closure() == 0 {
+        loop_params(p, node_b(st, id))
+    }
+    if kind - pk_ident() == 0 {
+        loop_scope_add(p, node_a(st, id), 0, 0, 0)
+    }
+    let mut shape: i64 = shape_of(st, kind);
+    let mut slot: i64 = 0;
+    while shape != 0 {
+        loop_slot_walk(p, id, slot, shape & 15, last);
+        shape = shape >> 4;
+        slot = slot + 1;
+    }
+    // The names of a pattern are seen in the guard and in the body of its arm.
+    if loop_is_pattern(kind) == 0 {
+        loop_scope_cut(p, from)
+    }
+    if old >= 0 {
+        loop_scope_begin(p, old)
+    }
+    0
+}
+
+fn loop_slot_walk(p: i64, id: i64, slot: i64, what: i64, last: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let kind: i64 = node_kind(st, id);
+    let part: i64 = node_slot(st, id, slot);
+    if what == 3 {
+        let mut own: i64 = 1;
+        if kind - part_arm() == 0 && slot == 2 {
+            own = last;
+        }
+        return loop_node_walk(p, part, own);
+    }
+    if what != 4 {
+        return 0;
+    }
+    if loop_is_body(kind, slot) == 0 {
+        let mut own: i64 = 1;
+        if kind - nk_match() == 0 {
+            own = last;
+        }
+        return loop_rest_walk(p, part, own);
+    }
+    let mut own: i64 = last;
+    if kind - nk_fn_def() == 0 || kind - nk_closure() == 0 {
+        own = 1;
+    }
+    if loop_is_repeated(kind) == 1 {
+        own = 0;
+    }
+    let from: i64 = loop_scope_len(p);
+    if kind - nk_for() == 0 || kind - nk_foreach() == 0 {
+        loop_turn_name(p, id)
+    }
+    loop_put_slot(st, id, slot, loop_list_walk(p, part, own));
+    loop_scope_cut(p, from)
+}
+
+// A list that holds no statements of a function: items, arguments, arms.
+pub fn loop_rest_walk(p: i64, l: i64, last: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < ivec_len(l) {
+        let id: i64 = ivec_get(l, i);
+        if loop_marked(p, id) == 1 {
+            loop_no(p, "the loop stands between the items of the file and not in a function");
+            loop_refuse(p, id, 2201)
+        } else {
+            loop_node_walk(p, id, last)
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The names that a statement brings into the rest of its list, and the values that it gives.
+fn loop_after(p: i64, id: i64, l: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    if node_is(st, id, nk_let()) == 1 {
+        return loop_scope_add(p, node_a(st, id), loop_type_let(p, id), node_d(st, id), l);
+    }
+    if node_is(st, id, nk_assign()) == 1 && node_b(st, node_d(st, id)) == 0 {
+        return loop_scope_set(p, node_a(st, id), node_b(st, id), l);
+    }
+    if node_is(st, id, nk_let_tuple()) == 1 {
+        let names: i64 = node_a(st, id);
+        let mut i: i64 = 0;
+        while i < ivec_len(names) {
+            loop_scope_add(p, ivec_get(names, i), 0, 0, 0);
+            i = i + 1;
+        }
+    }
+    0
+}
+
+// Walk a list of statements. The answer is the list, or a longer one.
+fn loop_list_walk(p: i64, l: i64, last: i64) -> i64 {
+    let count: i64 = ivec_len(l);
+    let mut closed: i64 = 0;
+    let mut i: i64 = 0;
+    while i < count {
+        let id: i64 = ivec_get(l, i);
+        closed = 0;
+        if loop_marked(p, id) == 1 {
+            closed = loop_close(p, l, i);
+        } else {
+            let mut own: i64 = 0;
+            if i + 1 == count {
+                own = last;
+            }
+            loop_forget_parts(p, id, node_kind(loop_st(p), id));
+            loop_node_walk(p, id, own);
+            loop_after(p, id, l)
+        }
+        i = i + 1;
+    }
+    if closed == 1 && last == 1 {
+        return loop_with_zero(p, l);
+    }
+    l
+}

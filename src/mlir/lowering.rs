@@ -14,6 +14,8 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
+#[cfg(feature = "std-surface")]
+use std::rc::Rc;
 
 use super::zeroed_empty;
 use crate::eval::mlir_dynamic::{self, SizeOf};
@@ -23,6 +25,9 @@ use crate::mlir::gemm_tuning::*;
 use crate::opt::ir_canonical::canonicalize_module;
 use crate::types::{ConvPadding, DType, ShapeDim};
 
+#[cfg(all(test, feature = "std-surface"))]
+#[path = "fn_table_sharing_tests.rs"]
+mod fn_table_sharing_tests;
 #[cfg(feature = "std-surface")]
 #[path = "memory_address.rs"]
 mod memory_address;
@@ -363,6 +368,10 @@ enum ValueKind {
     },
 }
 
+/// `(param_mlir_types, ret_mlir_type)`, MLIR type strings (`"f64"` / `"i64"` / …).
+#[cfg(feature = "std-surface")]
+type AbiSignature = (Vec<String>, Option<String>);
+
 /// `extern "C"` fn signature stored in `LoweringContext::extern_c_fns`:
 /// (param_types, ret_type, is_varargs, vararg_hints, callconv, binding).
 #[cfg(feature = "std-surface")]
@@ -463,12 +472,12 @@ struct LoweringContext {
     /// bodies emitted by the multithreaded Q16.16 GEMM intrinsic. The module
     /// assembler concatenates these before `@main` (alongside `user_fns`). The
     /// worker runs the fused row-band kernel and is referenced by
-    /// `llvm.mlir.addressof` as the `pthread_create` start routine.
+    /// `llvm.mlir.addressof` as the worker of `__mind_blas_mt_dispatch`.
     #[cfg(feature = "std-surface")]
     mt_workers: String,
     /// Set when any multithreaded intrinsic was lowered, so the module
-    /// assembler emits the `pthread_create` / `pthread_join` / `sysconf`
-    /// `llvm.func` externs exactly once.
+    /// assembler emits the `__mind_blas_mt_dispatch` / `sysconf` `llvm.func`
+    /// externs exactly once.
     #[cfg(feature = "std-surface")]
     needs_pthread: bool,
     /// Set when a BLIS macro-kernel that heap-allocates its scratch was lowered
@@ -482,29 +491,22 @@ struct LoweringContext {
     /// is the same computation in a different location — byte-identical.
     #[cfg(feature = "std-surface")]
     needs_malloc: bool,
-    /// RFC 0012 §5.1 — function-ABI signature table, threaded in from
-    /// `IRModule::fn_signatures` at the top of `lower_ir_to_mlir`.
-    ///
-    /// name → `(param_mlir_types, ret_mlir_type)`, each pre-resolved to an MLIR
-    /// type string (`"f64"` / `"f32"` / `"i64"`). The `Instr::FnDef` arm reads
-    /// it to emit each `func.func` parameter and the `-> T` return slot with the
-    /// declared float type instead of the default i64 ABI, and to seed each
-    /// f64/f32 param's `ValueKind` so the scalar BinOp dispatch and the return
-    /// see them as floats. Shared by value into each FnDef sub-context (like
-    /// `extern_c_fns`) so nested definitions resolve too. Empty for i64-only
-    /// modules → byte-identical lowering. Gated.
+    /// RFC 0012 §5.1 — ABI signature by function name, from `IRModule::fn_signatures`.
+    /// The `Instr::FnDef` arm emits each `func.func` parameter and return slot with the
+    /// declared type and seeds each param's `ValueKind`. Every sub-context shares the
+    /// table; a write (`Rc::make_mut`) stays in the context that writes.
+    /// Empty for an IR built without signatures. Gated.
     #[cfg(feature = "std-surface")]
-    fn_signatures: std::collections::BTreeMap<String, (Vec<String>, Option<String>)>,
+    fn_signatures: Rc<BTreeMap<String, AbiSignature>>,
     /// NARROW-INT ABI — per-fn parameter `ValueKind`s derived from the ORIGINAL
     /// `TypeAnn` list (not the ABI string table above, which is signedness-lossy:
     /// both `i32` and `u32` stringify to `"i32"`). Keyed by fn name, parallel to
     /// `fn_signatures`. The `Instr::FnDef` arm reads it to seed each param's
     /// `ValueKind` so the scalar BinOp dispatch picks signed vs unsigned ops
-    /// (`divsi`/`divui`, `shrsi`/`shrui`, `slt`/`ult`…). Shared by value into
-    /// each FnDef sub-context (like `fn_signatures`). Empty for modules with no
-    /// narrow-int / bool params → byte-identical lowering. Gated.
+    /// (`divsi`/`divui`, `shrsi`/`shrui`, `slt`/`ult`…). Shared like
+    /// `fn_signatures`. Empty for modules with no narrow-int / bool params. Gated.
     #[cfg(feature = "std-surface")]
-    fn_param_kinds: std::collections::BTreeMap<String, Vec<ValueKind>>,
+    fn_param_kinds: Rc<BTreeMap<String, Vec<ValueKind>>>,
     /// NARROW-INT CALL ABI — each user fn's declared RETURN `ValueKind`
     /// (signedness-preserving, from its return `TypeAnn`), so a `func.call`
     /// site can type its result at the callee's real return width and track
@@ -513,7 +515,7 @@ struct LoweringContext {
     /// record `ScalarI64` everywhere → call results tracked identically to
     /// before (byte-identical).
     #[cfg(feature = "std-surface")]
-    fn_ret_kind: std::collections::BTreeMap<String, ValueKind>,
+    fn_ret_kind: Rc<BTreeMap<String, ValueKind>>,
     /// NARROW-INT ABI — the declared MLIR return type of the `func.func`
     /// currently being lowered (`"i32"`/`"i64"`/`"f64"`/…), set by the
     /// `Instr::FnDef` arm on each body sub-context before it walks the body.
@@ -526,7 +528,7 @@ struct LoweringContext {
     /// i64-only modules → the reconcile is a no-op and lowering stays
     /// byte-identical. Gated.
     #[cfg(feature = "std-surface")]
-    fn_ret_abi: Option<String>,
+    fn_ret_abi: Option<Rc<str>>,
 }
 
 /// One enclosing `while` loop, for break/continue codegen.
@@ -610,11 +612,11 @@ impl LoweringContext {
             #[cfg(feature = "std-surface")]
             needs_malloc: false,
             #[cfg(feature = "std-surface")]
-            fn_signatures: std::collections::BTreeMap::new(),
+            fn_signatures: Rc::default(),
             #[cfg(feature = "std-surface")]
-            fn_param_kinds: std::collections::BTreeMap::new(),
+            fn_param_kinds: Rc::default(),
             #[cfg(feature = "std-surface")]
-            fn_ret_kind: std::collections::BTreeMap::new(),
+            fn_ret_kind: Rc::default(),
             #[cfg(feature = "std-surface")]
             fn_ret_abi: None,
         }
@@ -628,6 +630,33 @@ impl LoweringContext {
 
     fn emit_line(&mut self, line: &str) {
         writeln!(&mut self.body, "{line}").expect("write to string cannot fail");
+    }
+
+    /// `%{out}` = the i32 bits of the f32 `%{v}`, with one NaN: 0x7fc00000. The
+    /// payload of a computed NaN depends on the ISA and the operand order.
+    #[cfg(feature = "std-surface")]
+    fn emit_canonical_f32_bits(&mut self, out: &str, v: &str) {
+        self.emit_line(&format!("    %{out}_u = arith.cmpf uno, %{v}, %{v} : f32"));
+        self.emit_line(&format!("    %{out}_n = arith.constant 2143289344 : i32"));
+        self.emit_line(&format!("    %{out}_r = arith.bitcast %{v} : f32 to i32"));
+        self.emit_line(&format!(
+            "    %{out} = arith.select %{out}_u, %{out}_n, %{out}_r : i32"
+        ));
+    }
+
+    /// `%{out}` = the i64 length or extent `v` as an index. A negative one is an
+    /// empty range, as in the runtime kernels: without the bound the remainder
+    /// loop runs from a negative start and reads before the buffer.
+    #[cfg(feature = "std-surface")]
+    fn emit_extent(&mut self, out: &str, v: ValueId) {
+        self.emit_line(&format!("    %{out}_z = arith.constant 0 : i64"));
+        self.emit_line(&format!(
+            "    %{out}_p = arith.maxsi %{}, %{out}_z : i64",
+            v.0
+        ));
+        self.emit_line(&format!(
+            "    %{out} = arith.index_cast %{out}_p : i64 to index"
+        ));
     }
 
     /// Register the result `ValueKind` of an intrinsic/extern `Instr::Call`,
@@ -1108,9 +1137,9 @@ impl LoweringContext {
     /// propagation is byte-identical for them.
     #[cfg(feature = "std-surface")]
     fn inherit_fn_abi(&self, sub: &mut LoweringContext) {
-        sub.fn_signatures = self.fn_signatures.clone();
-        sub.fn_param_kinds = self.fn_param_kinds.clone();
-        sub.fn_ret_kind = self.fn_ret_kind.clone();
+        sub.fn_signatures = Rc::clone(&self.fn_signatures);
+        sub.fn_param_kinds = Rc::clone(&self.fn_param_kinds);
+        sub.fn_ret_kind = Rc::clone(&self.fn_ret_kind);
         sub.fn_ret_abi = self.fn_ret_abi.clone();
         // BOOL-ABI i1 TRACKING: seed the sub-context with the enclosing
         // context's physically-i1 set. The sub-contexts inherit `values`
@@ -3695,15 +3724,12 @@ impl LoweringContext {
                 // `llvm.call` emitted inside a user fn body resolves
                 // correctly against the module-level extern declarations.
                 sub.extern_c_fns = self.extern_c_fns.clone();
-                // RFC 0012 §5.1: inherit the fn-signature table so the param /
-                // return ABI types resolve here and inside nested definitions.
-                sub.fn_signatures = self.fn_signatures.clone();
-                // NARROW-INT ABI: inherit the signedness-preserving param kinds
-                // so nested definitions seed u32/i32/bool params correctly too.
-                sub.fn_param_kinds = self.fn_param_kinds.clone();
-                // NARROW-INT CALL ABI: inherit callee return kinds so a
-                // `func.call` inside this body types its result correctly.
-                sub.fn_ret_kind = self.fn_ret_kind.clone();
+                // RFC 0012 §5.1 + NARROW-INT ABI: share the signatures, the
+                // signedness-preserving param kinds and the callee return kinds,
+                // so calls and nested definitions in this body keep their types.
+                sub.fn_signatures = Rc::clone(&self.fn_signatures);
+                sub.fn_param_kinds = Rc::clone(&self.fn_param_kinds);
+                sub.fn_ret_kind = Rc::clone(&self.fn_ret_kind);
                 // RFC 0012 §5.1 — recover this fn's declared param / return ABI
                 // types. Default to all-i64 (legacy ABI) when no signature was
                 // recorded (e.g. an IR built directly, not via `lower_to_ir`),
@@ -3723,7 +3749,7 @@ impl LoweringContext {
                 // real SSA width with it (trunci an i64 into an `-> i32` result,
                 // extsi/extui a narrow value into an `-> i64` result). No-op for
                 // i64-only fns (`ret_abi == "i64"`), so lowering stays identical.
-                sub.fn_ret_abi = Some(ret_abi.to_string());
+                sub.fn_ret_abi = Some(ret_abi.into());
                 // Seed each parameter's `ValueKind`. Prefer the signedness-
                 // preserving `fn_param_kinds` table (so `u32` seeds `ScalarU32`,
                 // distinct from `i32`/`ScalarI32`, and `bool` seeds `ScalarBool`);
@@ -5540,10 +5566,7 @@ impl LoweringContext {
         self.emit_line(&format!(
             "    %vd_eb_{d} = arith.constant {elem_bytes} : i64"
         ));
-        self.emit_line(&format!(
-            "    %vd_len_{d} = arith.index_cast %{} : i64 to index",
-            len.0
-        ));
+        self.emit_extent(&format!("vd_len_{d}"), len);
         self.emit_line(&format!(
             "    %vd_nv_{d} = arith.divui %vd_len_{d}, %vd_cl_{d} : index"
         ));
@@ -5663,9 +5686,7 @@ impl LoweringContext {
         self.emit_line("    }");
         // Pack the f32 result into the low 32 bits of an i64 (Option-C ABI,
         // identical contract to Track A's `__mind_blas_dot_f32`).
-        self.emit_line(&format!(
-            "    %vd_bits_{d} = arith.bitcast %vd_ts_{d} : f32 to i32"
-        ));
+        self.emit_canonical_f32_bits(&format!("vd_bits_{d}"), &format!("vd_ts_{d}"));
         self.emit_line(&format!("    %{d} = arith.extui %vd_bits_{d} : i32 to i64"));
     }
 
@@ -5711,10 +5732,7 @@ impl LoweringContext {
         self.emit_line(&format!(
             "    %vq_s16v_{d} = arith.constant dense<16> : vector<{l}xi64>"
         ));
-        self.emit_line(&format!(
-            "    %vq_len_{d} = arith.index_cast %{} : i64 to index",
-            len.0
-        ));
+        self.emit_extent(&format!("vq_len_{d}"), len);
         self.emit_line(&format!(
             "    %vq_nv_{d} = arith.divui %vq_len_{d}, %vq_cl_{d} : index"
         ));
@@ -5873,10 +5891,7 @@ impl LoweringContext {
         self.emit_line(&format!(
             "    %vi_eb_{d} = arith.constant {elem_bytes} : i64"
         ));
-        self.emit_line(&format!(
-            "    %vi_len_{d} = arith.index_cast %{} : i64 to index",
-            len.0
-        ));
+        self.emit_extent(&format!("vi_len_{d}"), len);
         self.emit_line(&format!(
             "    %vi_nv_{d} = arith.divui %vi_len_{d}, %vi_cl_{d} : index"
         ));
@@ -6079,10 +6094,7 @@ impl LoweringContext {
         self.emit_line(&format!(
             "    %vl_zv_{d} = arith.constant dense<0> : vector<{l}xi64>"
         ));
-        self.emit_line(&format!(
-            "    %vl_len_{d} = arith.index_cast %{} : i64 to index",
-            len.0
-        ));
+        self.emit_extent(&format!("vl_len_{d}"), len);
         self.emit_line(&format!(
             "    %vl_nv_{d} = arith.divui %vl_len_{d}, %vl_cl_{d} : index"
         ));
@@ -6242,10 +6254,7 @@ impl LoweringContext {
         self.emit_line(&format!(
             "    %vm_eb_{d} = arith.constant {elem_bytes} : i64"
         ));
-        self.emit_line(&format!(
-            "    %vm_len_{d} = arith.index_cast %{} : i64 to index",
-            len.0
-        ));
+        self.emit_extent(&format!("vm_len_{d}"), len);
         self.emit_line(&format!(
             "    %vm_nv_{d} = arith.divui %vm_len_{d}, %vm_cl_{d} : index"
         ));
@@ -6405,9 +6414,7 @@ impl LoweringContext {
         ));
         self.emit_line(&format!("      scf.yield %vm_ns_{d} : f32"));
         self.emit_line("    }");
-        self.emit_line(&format!(
-            "    %vm_bits_{d} = arith.bitcast %vm_ts_{d} : f32 to i32"
-        ));
+        self.emit_canonical_f32_bits(&format!("vm_bits_{d}"), &format!("vm_ts_{d}"));
         self.emit_line(&format!("    %{d} = arith.extui %vm_bits_{d} : i32 to i64"));
     }
 
@@ -6479,20 +6486,14 @@ impl LoweringContext {
 
         // ── loop bounds ───────────────────────────────────────────────────────
         // rows as index for the outer loop bound
-        self.emit_line(&format!(
-            "    %vmm_rows_{d} = arith.index_cast %{} : i64 to index",
-            rows.0
-        ));
+        self.emit_extent(&format!("vmm_rows_{d}"), rows);
         // byte stride per W row = cols * sizeof(f32)
         self.emit_line(&format!(
             "    %vmm_colsb_{d} = arith.muli %{}, %vmm_eb_{d} : i64",
             cols.0
         ));
         // inner loop vector-end and length (same for every row — cols is loop-invariant)
-        self.emit_line(&format!(
-            "    %vmm_len_{d} = arith.index_cast %{} : i64 to index",
-            cols.0
-        ));
+        self.emit_extent(&format!("vmm_len_{d}"), cols);
         self.emit_line(&format!(
             "    %vmm_nv_{d} = arith.divui %vmm_len_{d}, %vmm_cl_{d} : index"
         ));
@@ -6635,8 +6636,9 @@ impl LoweringContext {
             "      %vmm_yel_{d} = llvm.getelementptr %vmm_yp_{d}[%vmm_yoff_{d}] : \
              (!llvm.ptr, i64) -> !llvm.ptr, i8"
         ));
+        self.emit_canonical_f32_bits(&format!("vmm_bits_{d}"), &format!("vmm_ts_{d}"));
         self.emit_line(&format!(
-            "      llvm.store %vmm_ts_{d}, %vmm_yel_{d} : f32, !llvm.ptr"
+            "      llvm.store %vmm_bits_{d}, %vmm_yel_{d} : i32, !llvm.ptr"
         ));
 
         self.emit_line("    }"); // end outer scf.for
@@ -6728,10 +6730,7 @@ impl LoweringContext {
 
         // ── loop bounds (cols-derived, invariant across rows) ─────────────────
         // rows as index for the outer loop bound
-        self.emit_line(&format!(
-            "    %vmmq_rows_{d} = arith.index_cast %{} : i64 to index",
-            rows.0
-        ));
+        self.emit_extent(&format!("vmmq_rows_{d}"), rows);
         // rows_main = (rows / RB) * RB — the register-blocked iteration count.
         self.emit_line(&format!(
             "    %vmmq_rnb_{d} = arith.divui %vmmq_rows_{d}, %vmmq_rb_{d} : index"
@@ -6745,10 +6744,7 @@ impl LoweringContext {
             cols.0
         ));
         // inner loop bounds — same for every row (cols is loop-invariant)
-        self.emit_line(&format!(
-            "    %vmmq_len_{d} = arith.index_cast %{} : i64 to index",
-            cols.0
-        ));
+        self.emit_extent(&format!("vmmq_len_{d}"), cols);
         self.emit_line(&format!(
             "    %vmmq_nv_{d} = arith.divui %vmmq_len_{d}, %vmmq_cl_{d} : index"
         ));
@@ -7754,18 +7750,9 @@ impl LoweringContext {
             "    %imm_cp_{d} = llvm.inttoptr %{} : i64 to !llvm.ptr",
             c_addr.0
         ));
-        self.emit_line(&format!(
-            "    %imm_mi_{d} = arith.index_cast %{} : i64 to index",
-            m.0
-        ));
-        self.emit_line(&format!(
-            "    %imm_ki_{d} = arith.index_cast %{} : i64 to index",
-            k.0
-        ));
-        self.emit_line(&format!(
-            "    %imm_ni_{d} = arith.index_cast %{} : i64 to index",
-            n.0
-        ));
+        self.emit_extent(&format!("imm_mi_{d}"), m);
+        self.emit_extent(&format!("imm_ki_{d}"), k);
+        self.emit_extent(&format!("imm_ni_{d}"), n);
         self.emit_line(&format!(
             "    %imm_k64_{d} = arith.addi %{}, %imm_z0_{d} : i64",
             k.0
@@ -9383,18 +9370,9 @@ impl LoweringContext {
             "    %vmm_cp_{d} = llvm.inttoptr %{} : i64 to !llvm.ptr",
             c_addr.0
         ));
-        self.emit_line(&format!(
-            "    %vmm_mi_{d} = arith.index_cast %{} : i64 to index",
-            m.0
-        ));
-        self.emit_line(&format!(
-            "    %vmm_ki_{d} = arith.index_cast %{} : i64 to index",
-            k.0
-        ));
-        self.emit_line(&format!(
-            "    %vmm_ni_{d} = arith.index_cast %{} : i64 to index",
-            n.0
-        ));
+        self.emit_extent(&format!("vmm_mi_{d}"), m);
+        self.emit_extent(&format!("vmm_ki_{d}"), k);
+        self.emit_extent(&format!("vmm_ni_{d}"), n);
         self.emit_line(&format!(
             "    %vmm_k64_{d} = arith.addi %{}, %vmm_z0_{d} : i64",
             k.0
@@ -10237,7 +10215,7 @@ impl LoweringContext {
         ));
         // m as a named i64 SSA value (trivial copy of the i64 ABI arg).
         self.emit_line(&format!(
-            "    %mt{d}_m64 = arith.addi %{}, %mt{d}_zc : i64",
+            "    %mt{d}_m64 = arith.maxsi %{}, %mt{d}_zc : i64",
             m.0
         ));
         // Clamp T into [1, min(M, MAX_THREADS)].
@@ -10345,7 +10323,7 @@ impl LoweringContext {
             c_addr.0
         ));
         self.emit_line(&format!(
-            "    %mt{d}_k64 = arith.addi %{}, %mt{d}_zc : i64",
+            "    %mt{d}_k64 = arith.maxsi %{}, %mt{d}_zc : i64",
             k.0
         ));
         // GEMM: copy the caller's `n`. GEMV: pin N=1 (the `%mt{d}_one64` constant
@@ -10356,7 +10334,7 @@ impl LoweringContext {
             None => format!("%mt{d}_one64"),
         };
         self.emit_line(&format!(
-            "    %mt{d}_n64 = arith.addi {n_src}, %mt{d}_zc : i64"
+            "    %mt{d}_n64 = arith.maxsi {n_src}, %mt{d}_zc : i64"
         ));
 
         // Spawn loop: for t in 0..T.
@@ -10441,8 +10419,8 @@ impl LoweringContext {
     /// (`__mind_blas_matmul_mm_i8_mt_v`).
     ///
     /// Structurally identical to `emit_vec_matmul_mm_q16_mt`: the output rows
-    /// `[0, M)` are partitioned into `T` contiguous owner-computes bands, one
-    /// per raw POSIX thread, and each worker runs the BLIS-blocked int8
+    /// `[0, M)` are partitioned into `T` contiguous owner-computes bands for
+    /// the same thread pool, and each worker runs the BLIS-blocked int8
     /// macro-kernel (`emit_mm_i8_blocked`) over its `[row_start, row_end)` —
     /// the SAME emitter the single-thread int8 kernel delegates to over
     /// `[0, M)`. There is no cross-thread reduction, no atomic, no shared
@@ -10457,9 +10435,9 @@ impl LoweringContext {
     /// The thread-arg struct is `{a:i64, b:i64, c:i64, k:i64, n:i64,
     /// row_start:i64, row_end:i64}` (the worker re-derives `!llvm.ptr`s and
     /// `index` bounds from these i64 fields). `@main` stack-allocates `T` arg
-    /// structs and `T` `pthread_t` (i64) handles, spawns, then joins. The
-    /// `pthread_create` / `pthread_join` / `sysconf` externs are shared with the
-    /// Q16 MT kernel (declared once via `self.needs_pthread`).
+    /// structs and gives them to `__mind_blas_mt_dispatch`, which returns after
+    /// the last band. That extern and `sysconf` are shared with the Q16 MT
+    /// kernel (declared once via `self.needs_pthread`).
     #[cfg(feature = "std-surface")]
     #[allow(clippy::too_many_arguments)]
     fn emit_vec_matmul_mm_i8_mt(
@@ -10575,7 +10553,7 @@ impl LoweringContext {
         writeln!(&mut w, "  }}").unwrap();
         self.mt_workers.push_str(&w);
 
-        // ── entry (inside @main): spawn + join T threads ─────────────────────
+        // ── entry (inside @main): pack T bands, dispatch ─────────────────────
         // Thread count T = clamp(sysconf(_SC_NPROCESSORS_ONLN), 1, M). Owner-
         // computes => output is T-invariant.
         const SC_NPROCESSORS_ONLN: i64 = 84;
@@ -10596,7 +10574,7 @@ impl LoweringContext {
         ));
         // m as a named i64 SSA value (trivial copy of the i64 ABI arg).
         self.emit_line(&format!(
-            "    %mi{d}_m64 = arith.addi %{}, %mi{d}_zc : i64",
+            "    %mi{d}_m64 = arith.maxsi %{}, %mi{d}_zc : i64",
             m.0
         ));
         // Clamp T into [1, min(M, MAX_THREADS)].
@@ -10651,23 +10629,13 @@ impl LoweringContext {
         self.emit_line(&format!(
             "    %mi{d}_argbuf = llvm.alloca %mi{d}_abnum x i8 : (i64) -> !llvm.ptr"
         ));
-        self.emit_line(&format!(
-            "    %mi{d}_hnum = llvm.mlir.constant({MAX_THREADS} : i64) : i64"
-        ));
-        self.emit_line(&format!(
-            "    %mi{d}_handles = llvm.alloca %mi{d}_hnum x i64 : (i64) -> !llvm.ptr"
-        ));
         // Worker function pointer.
         self.emit_line(&format!(
             "    %mi{d}_wfp = llvm.mlir.addressof @{wname} : !llvm.ptr"
         ));
-        self.emit_line(&format!("    %mi{d}_pnull = llvm.mlir.zero : !llvm.ptr"));
-        // Common constants for the spawn/join loops.
+        // Common constants for the pack loop.
         self.emit_line(&format!(
             "    %mi{d}_sb = llvm.mlir.constant({struct_bytes} : i64) : i64"
-        ));
-        self.emit_line(&format!(
-            "    %mi{d}_hsz = llvm.mlir.constant(8 : i64) : i64"
         ));
         self.emit_line(&format!("    %mi{d}_c0idx = arith.constant 0 : index"));
         self.emit_line(&format!("    %mi{d}_c1idx = arith.constant 1 : index"));
@@ -10688,15 +10656,15 @@ impl LoweringContext {
             c_addr.0
         ));
         self.emit_line(&format!(
-            "    %mi{d}_k64 = arith.addi %{}, %mi{d}_zc : i64",
+            "    %mi{d}_k64 = arith.maxsi %{}, %mi{d}_zc : i64",
             k.0
         ));
         self.emit_line(&format!(
-            "    %mi{d}_n64 = arith.addi %{}, %mi{d}_zc : i64",
+            "    %mi{d}_n64 = arith.maxsi %{}, %mi{d}_zc : i64",
             n.0
         ));
 
-        // Spawn loop: for t in 0..T.
+        // Pack loop: for t in 0..T.
         self.emit_line(&format!(
             "    scf.for %mi{d}_t = %mi{d}_c0idx to %mi{d}_Ti step %mi{d}_c1idx {{"
         ));
@@ -10752,42 +10720,14 @@ impl LoweringContext {
                 "      llvm.store {val}, %mi{d}_sp{idx} : i64, !llvm.ptr"
             ));
         }
-        // handle slot = handles + t*8.
-        self.emit_line(&format!(
-            "      %mi{d}_hoff = arith.muli %mi{d}_ti, %mi{d}_hsz : i64"
-        ));
-        self.emit_line(&format!(
-            "      %mi{d}_hp = llvm.getelementptr %mi{d}_handles[%mi{d}_hoff] : \
-             (!llvm.ptr, i64) -> !llvm.ptr, i8"
-        ));
-        self.emit_line(&format!(
-            "      %mi{d}_crc = llvm.call @pthread_create(%mi{d}_hp, %mi{d}_pnull, %mi{d}_wfp, %mi{d}_argp) : \
-             (!llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr) -> i32"
-        ));
         self.emit_line("    }");
 
-        // Join loop: for t in 0..T.
+        // The pool of the Q16.16 sibling runs the T bands and joins them. A band
+        // whose thread cannot start is run there too, so no row is left out.
         self.emit_line(&format!(
-            "    scf.for %mi{d}_jt = %mi{d}_c0idx to %mi{d}_Ti step %mi{d}_c1idx {{"
+            "    llvm.call @__mind_blas_mt_dispatch(%mi{d}_wfp, %mi{d}_argbuf, %mi{d}_sb, %mi{d}_T) : \
+             (!llvm.ptr, !llvm.ptr, i64, i64) -> ()"
         ));
-        self.emit_line(&format!(
-            "      %mi{d}_jti = arith.index_cast %mi{d}_jt : index to i64"
-        ));
-        self.emit_line(&format!(
-            "      %mi{d}_jhoff = arith.muli %mi{d}_jti, %mi{d}_hsz : i64"
-        ));
-        self.emit_line(&format!(
-            "      %mi{d}_jhp = llvm.getelementptr %mi{d}_handles[%mi{d}_jhoff] : \
-             (!llvm.ptr, i64) -> !llvm.ptr, i8"
-        ));
-        self.emit_line(&format!(
-            "      %mi{d}_tid = llvm.load %mi{d}_jhp : !llvm.ptr -> i64"
-        ));
-        self.emit_line(&format!(
-            "      %mi{d}_jrc = llvm.call @pthread_join(%mi{d}_tid, %mi{d}_pnull) : \
-             (i64, !llvm.ptr) -> i32"
-        ));
-        self.emit_line("    }");
 
         // The intrinsic returns 0 (i64) — matches the single-thread sibling.
         self.emit_line(&format!("    %{d} = arith.constant 0 : i64"));
@@ -10882,10 +10822,7 @@ impl LoweringContext {
         ));
 
         // ── loop bounds (cols-derived, invariant across rows) ─────────────────
-        self.emit_line(&format!(
-            "    %vmmi_rows_{d} = arith.index_cast %{} : i64 to index",
-            rows.0
-        ));
+        self.emit_extent(&format!("vmmi_rows_{d}"), rows);
         self.emit_line(&format!(
             "    %vmmi_rnb_{d} = arith.divui %vmmi_rows_{d}, %vmmi_rb_{d} : index"
         ));
@@ -10898,10 +10835,7 @@ impl LoweringContext {
             cols.0
         ));
         // inner loop bounds — same for every row (cols is loop-invariant)
-        self.emit_line(&format!(
-            "    %vmmi_len_{d} = arith.index_cast %{} : i64 to index",
-            cols.0
-        ));
+        self.emit_extent(&format!("vmmi_len_{d}"), cols);
         self.emit_line(&format!(
             "    %vmmi_nv_{d} = arith.divui %vmmi_len_{d}, %vmmi_cl_{d} : index"
         ));
@@ -11283,13 +11217,13 @@ pub fn lower_ir_to_mlir_with_entry(
     for (name, (param_types, ret_type)) in &module.fn_signatures {
         let params: Vec<String> = param_types.iter().map(type_ann_to_abi_mlir).collect();
         let ret = ret_type.as_ref().map(type_ann_to_abi_mlir);
-        ctx.fn_signatures.insert(name.clone(), (params, ret));
+        Rc::make_mut(&mut ctx.fn_signatures).insert(name.clone(), (params, ret));
         // NARROW-INT ABI: also record the signedness-preserving param kinds so
         // the FnDef arm can seed `u32` distinctly from `i32` (the ABI string
         // table above collapses both to "i32"). i64-only modules record all
         // `ScalarI64` here → identical seeding to before.
         let param_kinds: Vec<ValueKind> = param_types.iter().map(type_ann_to_value_kind).collect();
-        ctx.fn_param_kinds.insert(name.clone(), param_kinds);
+        Rc::make_mut(&mut ctx.fn_param_kinds).insert(name.clone(), param_kinds);
         // NARROW-INT CALL ABI: the callee's signedness-preserving RETURN kind.
         // `bool` (and a unit/no return) collapse to `ScalarI64` because the ABI
         // return slot is i64 (see `type_ann_to_abi_mlir`), so the call result is
@@ -11299,7 +11233,7 @@ pub fn lower_ir_to_mlir_with_entry(
             Some(ValueKind::ScalarBool) | None => ValueKind::ScalarI64,
             Some(k) => k,
         };
-        ctx.fn_ret_kind.insert(name.clone(), ret_kind);
+        Rc::make_mut(&mut ctx.fn_ret_kind).insert(name.clone(), ret_kind);
     }
 
     for (idx, instr) in module.instrs.iter().enumerate() {
@@ -11371,22 +11305,17 @@ pub fn lower_ir_to_mlir_with_entry(
     #[cfg(feature = "std-surface")]
     out.push_str(&ctx.user_fns);
 
-    // Multithreaded Q16.16 GEMM: emit the pthread / sysconf externs once and
-    // the per-call worker `llvm.func` bodies, all before `@main`. The pthread
-    // ABI here is the linux-x86_64 / aarch64 one (`pthread_t` is `i64`); the
+    // Multithreaded GEMM / GEMV: emit the dispatcher / sysconf externs once and
+    // the per-call worker `llvm.func` bodies, all before `@main`. The
     // worker runs the fused owner-computes row-band kernel. Output is
     // byte-identical to the single-thread kernel regardless of thread count, so
     // none of this perturbs the cross-substrate trace_hash of programs that do
     // not call the MT intrinsic (the whole block is empty for them).
     #[cfg(feature = "std-surface")]
     if ctx.needs_pthread {
-        out.push_str(
-            "  llvm.func @pthread_create(!llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr) -> i32\n",
-        );
-        out.push_str("  llvm.func @pthread_join(i64, !llvm.ptr) -> i32\n");
         out.push_str("  llvm.func @sysconf(i32) -> i64\n");
-        // Persistent-pool dispatcher (runtime-support shim): the Q16.16 MT kernel
-        // hands its T packed band-args to this instead of spawning a pthread per
+        // Persistent-pool dispatcher (runtime-support shim): the MT kernels hand
+        // their T packed band-args to this instead of spawning a pthread per
         // call. `(worker_fp, argbuf, struct_bytes, n_bands) -> void`.
         out.push_str("  llvm.func @__mind_blas_mt_dispatch(!llvm.ptr, !llvm.ptr, i64, i64)\n");
     }

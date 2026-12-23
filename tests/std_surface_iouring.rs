@@ -386,6 +386,19 @@ for n in ['io_uring_nop', 'io_uring_socketpair_echo', 'io_uring_fixed_buffer_ech
         'io_uring_echo_bench': 3}[n]
 addr = lambda b: ctypes.cast(b, ctypes.c_void_p).value
 skips = []
+import mmap, struct
+def ring_errno(reserved):
+    """0, or the errno of the kernel for IORING_REGISTER_PBUF_RING with this value in the reserved field, asked without std."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.syscall.restype = ctypes.c_long
+    page = mmap.mmap(-1, mmap.PAGESIZE)
+    fd = libc.syscall(ctypes.c_long(425), ctypes.c_long(4), ctypes.create_string_buffer(120))
+    assert fd >= 0, f'io_uring_setup: {os.strerror(ctypes.get_errno())}'
+    ring = struct.pack('<QIHHQQQ', ctypes.addressof(ctypes.c_char.from_buffer(page)), 4, 0, 0, reserved, 0, 0)
+    r = libc.syscall(ctypes.c_long(427), ctypes.c_long(fd), ctypes.c_long(22), ctypes.create_string_buffer(ring), ctypes.c_long(1))
+    err = ctypes.get_errno() if r < 0 else 0
+    os.close(fd)
+    return err
 # These older demos still mix -errno with demo-local negative codes (-1, -10..-30)
 # that collide with errno numbers, so their skips are reported as raw values;
 # only the typed TIMEOUT is decoded, and it always fails.
@@ -411,7 +424,12 @@ mbuf = ctypes.create_string_buffer(b'MIND-multishot-recv-zerocopy')
 mr = lib.io_uring_multishot_recv_demo(addr(mbuf), 28, 3)
 # Multishot recv exists since Linux 6.0: there it MUST deliver all three.
 # Before 6.0 the kernel's own -EINVAL is the precise reason.
-if kver() >= (6, 0):
+# Ubuntu 6.8.0-149 has the check of the reserved field inverted (Launchpad #2162843): the right registration of a buffer
+# ring gets EINVAL and the wrong one works. Only on such a kernel both ring demos must give back exactly -EINVAL.
+if ring_errno(0) == errno.EINVAL and ring_errno(1) == 0:
+    assert pv == mr == -errno.EINVAL, f'inverted check of the kernel {REL}: {reason(pv)}, {reason(mr)}'
+    skips.append(f'multishot_recv: {reason(mr)}, the kernel refuses each right buffer ring')
+elif kver() >= (6, 0):
     assert mr == 3, f'multishot recv on kernel {REL} (>= 6.0) returned {reason(mr)}'
 else:
     assert mr == 3 or mr == -errno.EINVAL, f'multishot recv on kernel {REL}: {reason(mr)}'

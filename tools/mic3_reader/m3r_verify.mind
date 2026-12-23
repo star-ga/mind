@@ -1,0 +1,142 @@
+// tools/mic3_reader/m3r_verify.mind — the two verify passes of the host over a
+// decoded module: check_ssa_well_formed, then verify_module.
+//
+// Two rules are stricter than the host of this release, on purpose:
+//   * the rules on dense constants and value_types rows also hold for a module
+//     with no Output and no export (the host stops before them);
+//   * the axis and stride rules also hold inside nested streams
+//     (m3r_strict.mind).
+//
+//   let v: i64 = m3r_scope_new(c);
+//   m3r_check_ssa(v)       // 0, or 101 / 102
+//   m3r_verify(v)          // 0, or 111 .. 121 (named in m3r_say.mind)
+//
+// Cells 9 .. 12 of `v` hold the code, the value id, the record index and a
+// second value.
+
+import m3r_mem;
+import m3r_shape;
+import m3r_list;
+import m3r_bound;
+import m3r_scope;
+import m3r_ssa;
+import m3r_array;
+import m3r_calls;
+import m3r_strict;
+
+pub fn m3r_check_ssa(v: i64) -> i64 {
+    let c: i64 = m3r_g(v, 0);
+    let rc: i64 = m3r_walk(v, m3r_g(c, 20), 0);
+    if rc == 0 {
+        m3r_leave(v, 0)
+    }
+    return rc;
+}
+
+// Define the exit and merge ids of a top-level While or If. Each must be new;
+// the lowest id that is not is reported. One id twice in the list is one id.
+fn m3r_expose(v: i64, node: i64) -> i64 {
+    let op: i64 = m3r_op(node);
+    let mut field: i64 = 5;
+    let mut w: i64 = 1;
+    if op == 28 {
+        field = 8;
+        w = 4;
+    }
+    let mark: i64 = m3r_mark(v);
+    let ids: i64 = m3r_fa(node, field);
+    let mut found: i64 = 0;
+    let mut low: i64 = 0;
+    let mut i: i64 = 0;
+    while i < m3r_fb(node, field) {
+        let id: i64 = m3r_g(ids, w * i);
+        if op == 27 || id != m3r_fa(node, 6) {
+            if m3r_had(v, id, mark) == 1 {
+                if found == 0 || m3r_ult(id, low) == 1 {
+                    low = id;
+                }
+                found = 1;
+            } else {
+                m3r_add(v, id)
+            }
+        }
+        i = i + 1;
+    }
+    if found == 1 {
+        return m3r_bad(v, 111, low, 0, 0);
+    }
+    return 0;
+}
+
+fn m3r_top_record(v: i64, node: i64, idx: i64) -> i64 {
+    let c: i64 = m3r_g(v, 0);
+    let op: i64 = m3r_op(node);
+    if m3r_is_region(op) == 1 {
+        // What a region defines inside stays inside.
+        let mark: i64 = m3r_mark(v);
+        if m3r_node(v, node, 0, 1) != 0 {
+            return m3r_g(v, 9);
+        }
+        m3r_leave(v, mark)
+    } else {
+        if m3r_reads(v, node, idx, 1) != 0 {
+            return m3r_g(v, 9);
+        }
+        if m3r_operand_rules(v, node, idx) != 0 {
+            return m3r_g(v, 9);
+        }
+    }
+    let d: i64 = m3r_dst_field(c, op);
+    if d >= 0 {
+        if m3r_add(v, m3r_fa(node, d)) == 0 {
+            return m3r_bad(v, 111, m3r_fa(node, d), idx, 0);
+        }
+    }
+    if op == 27 || op == 28 {
+        return m3r_expose(v, node);
+    }
+    return 0;
+}
+
+pub fn m3r_verify(v: i64) -> i64 {
+    let c: i64 = m3r_g(v, 0);
+    if m3r_calls(v, m3r_memo(c), m3r_g(c, 20)) != 0 {
+        return m3r_g(v, 9);
+    }
+    let mut node: i64 = m3r_g(m3r_g(c, 20), 0);
+    let mut idx: i64 = 0;
+    let mut outputs: i64 = 0;
+    while node != 0 {
+        if m3r_top_record(v, node, idx) != 0 {
+            return m3r_g(v, 9);
+        }
+        if m3r_op(node) == 19 {
+            outputs = outputs + 1;
+        }
+        node = m3r_next(node);
+        idx = idx + 1;
+    }
+    m3r_leave(v, 0);
+    let bound: i64 = m3r_stream_bound(c, m3r_g(c, 20));
+    if m3r_ult(m3r_g(c, 17), bound) == 1 {
+        return m3r_bad(v, 115, m3r_g(c, 17), 0, bound);
+    }
+    if m3r_dense_ok(v, m3r_g(c, 20)) != 0 {
+        return m3r_g(v, 9);
+    }
+    if m3r_g(c, 23) == 1 {
+        m3r_s(v, 13, m3r_slots(c, v));
+        if m3r_scope_types(v, m3r_g(c, 20), m3r_g(c, 30), 0) != 0 {
+            return m3r_g(v, 9);
+        }
+    }
+    if m3r_strict(v, m3r_g(c, 20), 0) != 0 {
+        return m3r_g(v, 9);
+    }
+    // Last, so that a missing Output hides no other fault. The caller decides
+    // if it is one: a module of functions only has none.
+    if outputs == 0 && m3r_g(c, 19) == 0 {
+        return m3r_bad(v, 114, 0, 0, 0);
+    }
+    return 0;
+}

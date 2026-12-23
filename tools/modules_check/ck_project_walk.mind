@@ -1,0 +1,257 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Which files a project has, which a folder has, links, and the ignore file.
+
+import ck_case;
+import ck_tree;
+
+pub fn ck_pro_walk_cases(t: i64) -> i64 {
+    ck_pro_walk_below(t);
+    ck_pro_walk_left_out(t);
+    ck_pro_walk_tests(t);
+    ck_pro_walk_names(t);
+    ck_pro_walk_folder(t);
+    ck_pro_link_inside(t);
+    ck_pro_link_left_out(t);
+    ck_pro_link_outside(t);
+    ck_pro_link_to_nothing(t);
+    ck_pro_ignore(t);
+    ck_pro_ignore_here(t);
+    ck_pro_ignore_project(t)
+}
+
+// `import b;` and a file `b.mind` in one folder below the source root.
+fn ck_pro_walk(t: i64, name: String, path: String) -> i64 {
+    ck_case(t, name);
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "import b;\nfn main() -> i64 { b.f() }\n");
+    ck_file(t, path, "pub fn f() -> i64 { 1 }\n")
+}
+
+// The file is not in the set, so its name names nothing.
+fn ck_pro_walk_nothing(t: i64) -> i64 {
+    let want: String = "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate";
+    ck_load(t, 0, "", "", want);
+    ck_load(t, 1, "src/main.mind", "", want);
+    ck_load(t, 2, "", "", want);
+    ck_load(t, 3, "", "", want)
+}
+
+fn ck_pro_walk_below(t: i64) -> i64 {
+    ck_pro_walk(t, "pro-walk-below", "src/targets/h/b.mind");
+    ck_load(t, 0, "", "", "result 0\nbuild crate crate.targets.h.b");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.targets.h.b");
+    ck_load(t, 2, "", "", "result 0\nbuild crate crate.targets.h.b");
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.targets.h.b")
+}
+
+fn ck_pro_walk_left_out(t: i64) -> i64 {
+    ck_pro_walk(t, "pro-walk-target", "src/target/b.mind");
+    ck_pro_walk_nothing(t);
+    ck_pro_walk(t, "pro-walk-target-deep", "src/n/target/b.mind");
+    ck_pro_walk_nothing(t);
+    ck_pro_walk(t, "pro-walk-hidden", "src/.h/b.mind");
+    ck_pro_walk_nothing(t);
+    ck_pro_walk(t, "pro-walk-folder-ending-only", "src/.mind/b.mind");
+    ck_pro_walk_nothing(t);
+    ck_pro_walk(t, "pro-walk-other-ending", "src/b.MIND");
+    ck_pro_walk_nothing(t)
+}
+
+// Only the folder `tests` of the project itself is left out.
+fn ck_pro_walk_tests(t: i64) -> i64 {
+    ck_case(t, "pro-walk-tests");
+    ck_toml(t, "[build]\nentry = \"main.mind\"\n");
+    ck_file(t, "main.mind", "import b;\nfn main() -> i64 { b.f() }\n");
+    ck_file(t, "tests/b.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 main.mind:1:1\nbuild crate");
+    ck_case(t, "pro-walk-tests-deep");
+    ck_toml(t, "[build]\nentry = \"main.mind\"\n");
+    ck_file(t, "main.mind", "import b;\nfn main() -> i64 { b.f() }\n");
+    ck_file(t, "n/tests/b.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate crate.n.tests.b");
+    ck_case(t, "pro-walk-tests-entry");
+    ck_toml(t, "[build]\nentry = \"tests/main.mind\"\n");
+    ck_file(t, "tests/main.mind", "import b;\nfn main() -> i64 { b.f() }\n");
+    ck_file(t, "tests/b.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.b crate");
+    ck_case(t, "pro-walk-target-entry");
+    ck_toml(t, "[build]\nentry = \"target/main.mind\"\n");
+    ck_file(t, "target/main.mind", "import b;\nfn main() -> i64 { b.f() }\n");
+    ck_file(t, "target/b.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.b crate")
+}
+
+fn ck_pro_walk_names(t: i64) -> i64 {
+    ck_case(t, "pro-walk-ending-only");
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "src/.mind", "fn (\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate");
+    ck_load(t, 2, "", "", "result 0\nbuild crate");
+    ck_case(t, "pro-walk-hidden-file");
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "src/.a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate..a crate");
+    ck_case(t, "pro-walk-folder-ending");
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "import x.b;\nfn main() -> i64 { b.f() }\n");
+    ck_file(t, "src/x.mind/b.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate crate.x.b")
+}
+
+// A named folder is no project: each file below it is in the set.
+fn ck_pro_walk_folder(t: i64) -> i64 {
+    ck_case(t, "pro-folder");
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "src/n/.h/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/n/target/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/n/tests/c.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate");
+    ck_load(t, 0, "src/n", "", "result 0\nbuild crate..h.a crate.target.b crate.tests.c");
+    ck_load(t, 1, "src/n", "", "result 2\nerror source::unreadable src/n");
+    ck_load(t, 2, "src/n", "", "result 2\nerror source::unreadable src/n");
+    ck_load(t, 3, "src/n", "", "result 2\nerror source::unreadable src/n")
+}
+
+// The path behind a link counts, and each file is in the set once.
+fn ck_pro_link_inside(t: i64) -> i64 {
+    ck_case(t, "pro-link-folder");
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "import n.a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/n/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_link(t, "n", "src/m");
+    ck_link(t, "..", "src/n/back");
+    ck_load(t, 0, "", "", "result 0\nbuild crate crate.n.a");
+    ck_load(t, 2, "", "", "result 0\nbuild crate crate.n.a");
+    ck_file(t, "src/main.mind", "import m.a;\nfn main() -> i64 { a.f() }\n");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate");
+    ck_case(t, "pro-link-file");
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "import n.a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/n/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_link(t, "n/a.mind", "src/z.mind");
+    ck_load(t, 2, "", "", "result 0\nbuild crate crate.n.a");
+    ck_file(t, "src/main.mind", "import z;\nfn main() -> i64 { z.f() }\n");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate")
+}
+
+// The name of the link tells whether the walk goes on, and not the name of the folder behind it.
+fn ck_pro_link_left_out(t: i64) -> i64 {
+    ck_pro_walk(t, "pro-link-to-target", "src/target/b.mind");
+    ck_link(t, "target", "src/n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate crate.target.b");
+    ck_pro_walk(t, "pro-link-with-name-target", "lib/b.mind");
+    ck_link(t, "../lib", "src/target");
+    ck_pro_walk_nothing(t);
+    // The target of a link is found by its identity, and this file has two names.
+    ck_pro_walk(t, "pro-link-two-names", "src/n/b.mind");
+    ck_number(t, ck_run(ck_memory(t), "/bin/ln", ck_join(ck_memory(t), ck_here(t), "src/n/b.mind"), ck_join(ck_memory(t), ck_here(t), "src/n/c.mind"), 0), 0);
+    ck_link(t, "n/b.mind", "src/z.mind");
+    ck_load(t, 2, "", "", "result 2\nerror source::unreadable src/z.mind")
+}
+
+// `p` is the project, and the file `o/x.mind` stands beside it.
+fn ck_pro_outside(t: i64, name: String, target: String, path: String) -> i64 {
+    ck_case(t, name);
+    ck_file(t, "p/Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_file(t, "p/src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "o/x.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_link(t, target, path);
+    ck_number(t, ck_enter(ck_join(ck_memory(t), ck_here(t), "p")), 0)
+}
+
+fn ck_pro_link_outside(t: i64) -> i64 {
+    ck_pro_outside(t, "pro-link-folder-outside", "../../o", "p/src/o");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::path p/src/o");
+    ck_load(t, 0, "", "", "result 0\nnote manifest::path p/src/o\nbuild crate crate.o.x");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate");
+    // A folder whose path begins with the letters of the project is outside too.
+    ck_pro_outside(t, "pro-link-outside-prefix", "../../p2", "p/src/q");
+    ck_file(t, "p2/x.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::path p/src/q");
+    ck_pro_outside(t, "pro-link-file-outside", "../../o/x.mind", "p/src/x.mind");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::path p/src/x.mind");
+    ck_load(t, 0, "", "", "result 0\nnote manifest::path p/src/x.mind\nbuild crate crate.x");
+    ck_pro_outside(t, "pro-link-text-outside", "../../o/y.txt", "p/src/y.txt");
+    ck_file(t, "o/y.txt", "");
+    ck_load(t, 2, "", "", "result 0\nnote source::link_outside p/src/y.txt\nbuild crate");
+    ck_pro_outside(t, "pro-link-hidden-outside", "../../o", "p/src/.o");
+    ck_load(t, 2, "", "", "result 0\nbuild crate")
+}
+
+fn ck_pro_link_to_nothing(t: i64) -> i64 {
+    ck_case(t, "pro-link-to-nothing");
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_link(t, "nothing", "src/x.txt");
+    ck_load(t, 2, "", "", "result 0\nbuild crate");
+    ck_link(t, "nothing", "src/x.mind");
+    ck_load(t, 2, "", "", "result 2\nerror source::unreadable src/x.mind");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate")
+}
+
+// The rules of the ignore file of a repository. The last one that fits decides.
+fn ck_pro_rules(t: i64, rules: String, want: String) -> i64 {
+    ck_file(t, ".gitignore", rules);
+    ck_load(t, 0, "", "", want)
+}
+
+fn ck_pro_ignore(t: i64) -> i64 {
+    ck_case(t, "pro-ignore");
+    ck_file(t, ".git/HEAD", "");
+    ck_file(t, "a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "n/a.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_file(t, "n/c.mind", "pub fn i() -> i64 { 1 }\n");
+    ck_pro_rules(t, "", "result 0\nbuild crate.a crate.b crate.n.a crate.n.c");
+    ck_pro_rules(t, "# a.mind\n\na.mind\n", "result 0\nbuild crate.b crate.n.c");
+    ck_pro_rules(t, "/a.mind\n", "result 0\nbuild crate.b crate.n.a crate.n.c");
+    ck_pro_rules(t, "n/\n", "result 0\nbuild crate.a crate.b");
+    ck_pro_rules(t, "*.mind\n!a.mind\n", "result 0\nbuild crate.a crate.n.a");
+    ck_pro_rules(t, "!a.mind\na.mind\n", "result 0\nbuild crate.b crate.n.c");
+    ck_pro_rules(t, "n/?.mind\n", "result 0\nbuild crate.a crate.b");
+    ck_file(t, ".git/info/exclude", "c.mind\n");
+    ck_pro_rules(t, "/a.mind\n", "result 0\nbuild crate.b crate.n.a");
+    // `*` ends at a `/`, `**` goes on behind it.
+    ck_case(t, "pro-ignore-stars");
+    ck_file(t, ".git/HEAD", "");
+    ck_file(t, "a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "ax/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "n/z.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_file(t, "n/k/m/z.mind", "pub fn i() -> i64 { 1 }\n");
+    ck_pro_rules(t, "/a*.mind\n", "result 0\nbuild crate.ax.b crate.n.k.m.z crate.n.z");
+    ck_pro_rules(t, "/*/z.mind\n", "result 0\nbuild crate.a crate.ax.b crate.n.k.m.z");
+    ck_pro_rules(t, "/n/**/z.mind\n", "result 0\nbuild crate.a crate.ax.b");
+    ck_pro_rules(t, "/n/**/m/*.mind\n", "result 0\nbuild crate.a crate.ax.b crate.n.z");
+    ck_pro_rules(t, "/**b.mind\n", "result 0\nbuild crate.a crate.n.k.m.z crate.n.z")
+}
+
+// Without a repository the ignore file of the current folder counts.
+fn ck_pro_ignore_here(t: i64) -> i64 {
+    ck_case(t, "pro-ignore-no-repository");
+    ck_file(t, "a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "n/c.mind", "pub fn i() -> i64 { 1 }\n");
+    ck_pro_rules(t, "b.mind\n", "result 0\nbuild crate.a crate.n.c")
+}
+
+// A project does not read the ignore file, and a manifest can switch it off for a folder.
+fn ck_pro_ignore_project(t: i64) -> i64 {
+    ck_case(t, "pro-ignore-project");
+    ck_toml(t, "");
+    ck_file(t, ".git/HEAD", "");
+    ck_file(t, ".gitignore", "a.mind\n");
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate.b crate");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate.b crate");
+    ck_load(t, 0, "src", "", "result 0\nnote import::not_in_set src/main.mind:1:1\nbuild crate.b crate");
+    ck_toml(t, "[mindcraft.vcs]\nuse_ignore_file = false\n");
+    ck_load(t, 0, "src", "", "result 0\nbuild crate.a crate.b crate")
+}

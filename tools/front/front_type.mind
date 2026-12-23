@@ -1,0 +1,353 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Types.
+
+import front_buf;
+import front_names;
+import front_kinds;
+import front_words;
+import front_state;
+import front_nodes;
+import front_scan;
+import front_lex;
+import front_numbers;
+import front_tensor_type;
+
+fn fn_pointer(st: i64, start: i64) -> i64 {
+    skip_blanks(st);
+    if expect(st, 40) < 0 {
+        return 0 - 1;
+    }
+    let from: i64 = list_begin(st);
+    let mut varargs: i64 = 0;
+    let mut more: i64 = 1;
+    skip_lines(st);
+    while more == 1 && peek(st) != 41 {
+        if eat3(st, 46, 46, 46) == 1 {
+            varargs = 1;
+            more = 0;
+        } else {
+            let t: i64 = parse_type(st);
+            if t < 0 {
+                return 0 - 1;
+            }
+            list_push(st, t);
+            skip_lines(st);
+            more = eat(st, 44);
+        }
+        skip_lines(st)
+    }
+    let params: i64 = list_end(st, from);
+    if expect(st, 41) < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    let end: i64 = st_pos(st);
+    let mut result: i64 = 0;
+    if eat2(st, 45, 62) == 1 {
+        skip_blanks(st);
+        result = parse_type(st);
+        if result < 0 {
+            return 0 - 1;
+        }
+        return node_to(st, tk_fn_ptr(), start, params, result, varargs);
+    }
+    node_new(st, tk_fn_ptr(), start, end, params, 0, varargs)
+}
+
+// `extern "C" fn(..)`. Returns 0 when the words are not there; the cursor is then back.
+fn extern_type(st: i64, start: i64) -> i64 {
+    take_word(st);
+    skip_blanks(st);
+    if eat3(st, 34, 67, 34) == 1 {
+        skip_blanks(st);
+        if eat_word(st, w_fn()) == 1 {
+            return fn_pointer(st, start);
+        }
+    }
+    st_set_pos(st, start);
+    0
+}
+
+fn raw_pointer(st: i64, start: i64) -> i64 {
+    st_skip(st, 1);
+    skip_blanks(st);
+    let mut writes: i64 = 1;
+    if eat_word(st, w_mut()) == 0 {
+        writes = 0;
+        if eat_word(st, w_const()) == 0 {
+            return st_fail(st, "expected `const` or `mut` after `*` in raw pointer type");
+        }
+    }
+    skip_blanks(st);
+    let t: i64 = parse_type(st);
+    if t < 0 {
+        return 0 - 1;
+    }
+    node_to(st, tk_raw_ptr(), start, writes, t, 0)
+}
+
+fn reference(st: i64, start: i64) -> i64 {
+    st_skip(st, 1);
+    skip_blanks(st);
+    let writes: i64 = eat_word(st, w_mut());
+    if writes == 1 {
+        skip_blanks(st)
+    }
+    let slice: i64 = eat(st, 91);
+    if slice == 1 {
+        skip_blanks(st)
+    }
+    let t: i64 = parse_type(st);
+    if t < 0 {
+        return 0 - 1;
+    }
+    if slice == 0 {
+        return node_to(st, tk_ref(), start, writes, t, 0);
+    }
+    skip_blanks(st);
+    if eat(st, 93) == 0 {
+        return st_fail(st, "expected `]` to close slice type");
+    }
+    node_to(st, tk_slice(), start, writes, t, 0)
+}
+
+// Types with commas between them, up to the byte `close`, which stays. Returns -1 when
+// a type is refused.
+fn type_list(st: i64, close: i64) -> i64 {
+    let from: i64 = list_begin(st);
+    let mut more: i64 = 1;
+    skip_lines(st);
+    while more == 1 && peek(st) - close != 0 {
+        let t: i64 = parse_type(st);
+        if t < 0 {
+            return 0 - 1;
+        }
+        list_push(st, t);
+        skip_lines(st);
+        more = eat(st, 44);
+        skip_lines(st)
+    }
+    // The slot at 240 keeps if the last type had a comma after it.
+    __mind_store_i64(st + 240, more);
+    list_end(st, from)
+}
+
+fn tuple_type(st: i64, start: i64) -> i64 {
+    if expect(st, 40) < 0 {
+        return 0 - 1;
+    }
+    let l: i64 = type_list(st, 41);
+    if l < 0 {
+        return 0 - 1;
+    }
+    if eat(st, 41) == 0 {
+        return st_fail(st, "expected `)` to close tuple type");
+    }
+    let mut comma: i64 = 0;
+    if ivec_len(l) == 1 {
+        comma = __mind_load_i64(st + 240);
+    }
+    node_to(st, tk_tuple(), start, l, comma, 0)
+}
+
+// `[T]` is a slice with slot c = 1, `[T; 4]` is an array.
+fn array_type(st: i64, start: i64) -> i64 {
+    st_skip(st, 1);
+    skip_blanks(st);
+    let t: i64 = parse_type(st);
+    if t < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    if eat(st, 93) == 1 {
+        return node_to(st, tk_slice(), start, 0, t, 1);
+    }
+    if eat(st, 59) == 0 {
+        return st_fail(st, "expected `;` before the length in `[T; N]`, or `]` to close a dynamic slice `[T]`");
+    }
+    skip_blanks(st);
+    let from: i64 = st_pos(st);
+    if skip_digits(st) == 0 {
+        return st_fail(st, "expected array length (positive integer)");
+    }
+    let n: i64 = small_of(st, from, 4294967295);
+    if n < 0 {
+        return st_fail(st, "array length out of u32 range");
+    }
+    skip_blanks(st);
+    if eat(st, 93) == 0 {
+        return st_fail(st, "expected `]` to close array type");
+    }
+    node_to(st, tk_array(), start, t, n, 0)
+}
+
+// `[8]` after a name. Returns 0 and leaves the cursor when it is something else.
+fn size_suffix(st: i64) -> i64 {
+    let back: i64 = st_pos(st);
+    st_skip(st, 1);
+    skip_blanks(st);
+    if skip_digits(st) > 0 {
+        skip_blanks(st);
+        if eat(st, 93) == 1 {
+            return 1;
+        }
+    }
+    st_set_pos(st, back);
+    0
+}
+
+// The number for the text of a name without blanks: `bytes[ 8 ]` is `bytes[8]`.
+fn solid_name(st: i64, from: i64, to: i64) -> i64 {
+    let b: i64 = buf_new(st_mem(st));
+    let mut p: i64 = from;
+    while p < to {
+        let c: i64 = byte_at(st, p);
+        if (class_of(st, c) & 4) == 0 {
+            buf_push_byte(b, c)
+        }
+        p = p + 1;
+    }
+    stab_sym(st_stab(st), buf_addr(b), buf_len(b))
+}
+
+fn named_type(st: i64, start: i64) -> i64 {
+    let first: i64 = cur_word(st);
+    if first == 0 {
+        return st_fail(st, "expected type annotation");
+    }
+    if w_not_a_type(first) == 1 {
+        return st_fail_name(st, "expected type annotation, found keyword `", first, "`");
+    }
+    take_word(st);
+    // The builtin scalar types take no `.` and no `<`.
+    if first >= w_i32() && first <= w_f64() || first - w_u32() == 0 || first - w_f32() == 0 || first - w_bool() == 0 {
+        return node_to(st, tk_named(), start, first, 0, 0);
+    }
+    let mut name: i64 = first;
+    let mut more: i64 = 1;
+    while more == 1 && peek(st) == 46 {
+        let dot: i64 = st_pos(st);
+        st_skip(st, 1);
+        if take_word(st) == 0 {
+            st_set_pos(st, dot);
+            more = 0;
+        } else {
+            name = 0;
+        }
+    }
+    if name == 0 {
+        name = stab_sym(st_stab(st), st_text(st) + start, st_pos(st) - start);
+    }
+    if eat(st, 60) == 1 {
+        skip_lines(st);
+        if at_end(st) == 1 {
+            return st_fail(st, "expected `>` to close generic type arguments");
+        }
+        let args: i64 = type_list(st, 62);
+        if args < 0 {
+            return 0 - 1;
+        }
+        if eat(st, 62) == 0 {
+            return st_fail(st, "expected `>` to close generic type arguments");
+        }
+        return node_to(st, tk_generic(), start, name, args, 0);
+    }
+    if peek(st) == 91 {
+        if size_suffix(st) == 1 {
+            name = solid_name(st, start, st_pos(st));
+        }
+    }
+    node_to(st, tk_named(), start, name, 0, 0)
+}
+
+fn type_inner(st: i64) -> i64 {
+    skip_blanks(st);
+    let start: i64 = st_pos(st);
+    let w: i64 = cur_word(st);
+    if w == 0 {
+        let c: i64 = peek(st);
+        if c == 42 {
+            return raw_pointer(st, start);
+        }
+        if c == 38 {
+            return reference(st, start);
+        }
+        if c == 40 {
+            return tuple_type(st, start);
+        }
+        if c == 91 {
+            return array_type(st, start);
+        }
+    }
+    if w - w_extern() == 0 {
+        let t: i64 = extern_type(st, start);
+        if t != 0 {
+            return t;
+        }
+    }
+    if w - w_cap_tensor() == 0 || w - w_tensor() == 0 || w - w_diff() == 0 {
+        take_word(st);
+        return tensor_type(st, start, w);
+    }
+    named_type(st, start)
+}
+
+pub fn parse_type(st: i64) -> i64 {
+    let outer: i64 = nest_in(st);
+    if outer < 0 {
+        return 0 - 1;
+    }
+    let t: i64 = type_inner(st);
+    nest_out(st, outer);
+    t
+}
+
+// `name: T`, a part_param.
+pub fn parse_param(st: i64) -> i64 {
+    skip_lines(st);
+    let start: i64 = st_pos(st);
+    let name: i64 = take_word(st);
+    if name == 0 {
+        return st_fail(st, "expected parameter name");
+    }
+    skip_blanks(st);
+    if expect(st, 58) < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    let t: i64 = parse_type(st);
+    if t < 0 {
+        return 0 - 1;
+    }
+    node_to(st, part_param(), start, name, t, 0)
+}
+
+// Parameters up to the byte `close`, which stays.
+pub fn parse_params(st: i64, close: i64) -> i64 {
+    let from: i64 = list_begin(st);
+    let mut more: i64 = 1;
+    skip_lines(st);
+    while more == 1 && peek(st) - close != 0 {
+        let p: i64 = parse_param(st);
+        if p < 0 {
+            return 0 - 1;
+        }
+        list_push(st, p);
+        skip_lines(st);
+        more = eat(st, 44);
+        skip_lines(st)
+    }
+    list_end(st, from)
+}
+
+// `-> T`: the type, 0 when there is no arrow, or -1.
+pub fn parse_result(st: i64) -> i64 {
+    if eat2(st, 45, 62) == 0 {
+        return 0;
+    }
+    skip_lines(st);
+    parse_type(st)
+}

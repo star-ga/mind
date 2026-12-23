@@ -19,6 +19,8 @@
 
 #[path = "operand_order_run/blocks.rs"]
 mod blocks;
+#[path = "operand_order_run/build_once.rs"]
+mod build_once;
 mod common;
 #[path = "operand_order_run/random.rs"]
 mod random;

@@ -1,0 +1,150 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The entry of a project: missing, outside, or written in an unusual way.
+
+import ck_case;
+import ck_manifest_case;
+import ck_tree;
+
+pub fn ck_pro_entry_cases(t: i64) -> i64 {
+    ck_pro_entry_missing(t);
+    ck_pro_entry_instead(t);
+    ck_pro_entry_bad(t);
+    ck_pro_entry_link(t);
+    ck_pro_entry_place(t);
+    ck_pro_entry_named(t)
+}
+
+// A check walks the folder when the project cannot be used.
+fn ck_pro_entry_refused(t: i64) -> i64 {
+    ck_load(t, 0, "", "", "result 0\nnote manifest::path Mind.toml\nbuild crate");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::path Mind.toml");
+    ck_load(t, 3, "", "", "result 2\nerror manifest::path Mind.toml")
+}
+
+fn ck_pro_entry_missing(t: i64) -> i64 {
+    ck_case(t, "pro-entry-missing");
+    ck_toml(t, "[build]\nentry = \"src/no.mind\"\n");
+    ck_file(t, "src/x.mind", "fn main() -> i64 { 0 }\n");
+    ck_pro_entry_refused(t);
+    ck_says(t, 0, "manifest entry \"src/no.mind\" cannot be resolved inside project root: No such file or directory (os error 2)");
+    ck_case(t, "pro-entry-default-missing");
+    ck_toml(t, "");
+    ck_file(t, "src/x.mind", "fn main() -> i64 { 0 }\n");
+    ck_pro_entry_refused(t)
+}
+
+// Only a build takes another file as the entry.
+fn ck_pro_entry_instead(t: i64) -> i64 {
+    ck_case(t, "pro-entry-instead");
+    ck_toml(t, "[build]\nentry = \"src/no.mind\"\n");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 0\nnote manifest::entry_fallback Mind.toml\nbuild crate");
+    ck_load(t, 3, "", "", "result 2\nerror manifest::path Mind.toml");
+    ck_load(t, 0, "", "", "result 0\nnote manifest::path Mind.toml\nbuild crate");
+    ck_case(t, "pro-entry-instead-library");
+    ck_toml(t, "[build]\nentry = \"src/no.mind\"\nemit = \"cdylib\"\n");
+    ck_file(t, "src/lib.mind", "pub fn f() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 0\nnote manifest::entry_fallback Mind.toml\nbuild crate")
+}
+
+fn ck_pro_entry_bad(t: i64) -> i64 {
+    ck_case(t, "pro-entry-dots");
+    ck_toml(t, "[build]\nentry = \"src/../src/main.mind\"\n");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_pro_entry_refused(t);
+    ck_says(t, 0, "manifest entry \"src/../src/main.mind\" must be project-root-relative (no absolute or \"..\")");
+    ck_case(t, "pro-entry-absolute");
+    ck_man_bytes(t, "Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\nentry = \"@/src/main.mind\"\n");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 0, "", "", "result 0\nnote manifest::path Mind.toml\nbuild crate");
+    ck_load(t, 2, "", "", "result 0\nbuild crate");
+    ck_load(t, 3, "", "", "result 2\nerror manifest::path Mind.toml");
+    ck_case(t, "pro-entry-full-other");
+    ck_man_bytes(t, "Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\nentry = \"@/src/x.mind\"\n");
+    ck_file(t, "src/x.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate.x");
+    ck_man_bytes(t, "Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\nentry = \"@/src/../src/x.mind\"\n");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::path Mind.toml");
+    ck_man_bytes(t, "Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\nentry = \"/bin/sh\"\n");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::path Mind.toml");
+    // On route 2 an entry that is not there gives way before its form is asked.
+    ck_case(t, "pro-entry-form-gone");
+    ck_toml(t, "[build]\nentry = \"/none/x.mind\"\n");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 0\nnote manifest::entry_fallback Mind.toml\nbuild crate");
+    ck_load(t, 3, "", "", "result 2\nerror manifest::path Mind.toml");
+    ck_toml(t, "[build]\nentry = \"src/../src/no.mind\"\n");
+    ck_load(t, 2, "", "", "result 0\nnote manifest::entry_fallback Mind.toml\nbuild crate");
+    ck_load(t, 3, "", "", "result 2\nerror manifest::path Mind.toml");
+    ck_case(t, "pro-entry-library-no-shared");
+    ck_toml(t, "[build]\nentry = \"src/no.mind\"\n");
+    ck_file(t, "src/lib.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::path Mind.toml");
+    ck_case(t, "pro-entry-folder");
+    ck_toml(t, "[build]\nentry = \"src\"\n");
+    ck_file(t, "src/x.mind", "fn main() -> i64 { 0 }\n");
+    ck_pro_entry_refused(t);
+    ck_says(t, 0, "Entry file not found: ");
+    ck_case(t, "pro-entry-empty");
+    ck_toml(t, "[build]\nentry = \"\"\n");
+    ck_file(t, "src/x.mind", "fn main() -> i64 { 0 }\n");
+    ck_pro_entry_refused(t);
+    ck_says(t, 0, "Entry file not found: ")
+}
+
+fn ck_pro_entry_link(t: i64) -> i64 {
+    ck_case(t, "pro-entry-link-outside");
+    ck_file(t, "p/Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_file(t, "p/src/a.mind", "pub fn f() -> i64 { 0 }\n");
+    ck_file(t, "o/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_link(t, "../../o/main.mind", "p/src/main.mind");
+    ck_number(t, ck_enter(ck_join(ck_memory(t), ck_here(t), "p")), 0);
+    ck_load(t, 2, "", "", "result 2\nerror manifest::path p/Mind.toml");
+    ck_load(t, 3, "", "", "result 2\nerror manifest::path p/Mind.toml");
+    ck_says(t, 0, "manifest entry \"src/main.mind\" resolves outside project root ");
+    ck_case(t, "pro-entry-link-inside");
+    ck_toml(t, "");
+    ck_file(t, "src/n/app.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/n/a.mind", "pub fn f() -> i64 { 0 }\n");
+    ck_file(t, "src/b.mind", "pub fn g() -> i64 { 0 }\n");
+    ck_link(t, "n/app.mind", "src/main.mind");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate.app");
+    ck_load(t, 3, "", "", "result 0\nbuild crate.app crate.a")
+}
+
+// The folder of the entry is where the keys and the walk begin.
+fn ck_pro_entry_place(t: i64) -> i64 {
+    ck_case(t, "pro-entry-deep");
+    ck_toml(t, "[build]\nentry = \"./src//app/start.mind\"\n");
+    ck_file(t, "src/app/start.mind", "import n.a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/app/n/a.mind", "pub fn f() -> i64 { 0 }\n");
+    ck_file(t, "src/z.mind", "pub fn g() -> i64 { 0 }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.n.a crate.start");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.n.a crate.start");
+    ck_load(t, 3, "", "", "result 0\nbuild crate.start crate.n.a");
+    ck_case(t, "pro-entry-no-ending");
+    ck_toml(t, "[build]\nentry = \"src/start\"\n");
+    ck_file(t, "src/start", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 0 }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate.start");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate.start");
+    ck_load(t, 3, "", "", "result 0\nbuild crate.start crate.a")
+}
+
+// The command names another file than the manifest. The source root stays that of the project, and
+// the entry of the manifest is a file of the set.
+fn ck_pro_entry_named(t: i64) -> i64 {
+    ck_case(t, "pro-entry-named");
+    ck_toml(t, "[build]\nentry = \"src/app.mind\"\n");
+    ck_file(t, "src/app.mind", "pub fn h() -> i64 { 0 }\n");
+    ck_file(t, "src/n/b.mind", "import n.c;\nfn main() -> i64 { c.f() }\n");
+    ck_file(t, "src/n/c.mind", "pub fn f() -> i64 { 0 }\n");
+    ck_load(t, 1, "src/n/b.mind", "", "result 0\nbuild crate.n.b crate.n.c\nalso crate.app");
+    ck_load(t, 3, "src/n/b.mind", "", "result 0\nbuild crate.n.b crate.n.c\nalso crate.app");
+    ck_load(t, 2, "src/no.mind", "", "result 2\nerror source::unreadable src/no.mind")
+}

@@ -1,0 +1,17 @@
+// Native canary driver of fixture native-control-flow (see xsi_native_helpers.mind).
+// A zero that the build cannot calculate: the runtime call receives the address before the read.
+fn xs_zero() -> i64 {
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, 0);
+    print_bytes(cell, 0);
+    __mind_load_i64(cell)
+}
+
+fn main() -> i64 {
+    let zero: i64 = xs_zero();
+    xsi_out_i64(cf_break_continue(250 + zero));
+    xsi_out_i64(cf_for(60 + zero));
+    xsi_out_i64(cf_early_return(300 + zero));
+    xsi_out_i64(cf_short_circuit(200 + zero));
+    0
+}

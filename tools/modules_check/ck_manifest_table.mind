@@ -1,0 +1,167 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Keys, tables and lists of a manifest.
+
+import ck_case;
+import ck_manifest_case;
+
+pub fn ck_man_table_cases(t: i64) -> i64 {
+    ck_man_keys(t);
+    ck_man_headers(t);
+    ck_man_pairs(t);
+    ck_man_dots(t);
+    ck_man_inline(t);
+    ck_man_arrays(t);
+    ck_man_bad_arrays(t);
+    ck_man_many_tables(t);
+    ck_man_twice(t);
+    ck_man_depth(t)
+}
+
+fn ck_man_keys(t: i64) -> i64 {
+    ck_man_lines(t, "man-key-quoted", "\n[build]\n\"entry\" = \"src/app.mind\"\n");
+    ck_man_good(t);
+    ck_load(t, 3, "", "", "result 0\nbuild crate");
+    ck_man_text(t, "man-key-empty-quoted", "\"\" = 1\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_noted(t);
+    ck_man_text(t, "man-key-empty", "= 1\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_man_bad(t, "line 1, column 1");
+    ck_man_text(t, "man-key-digits", "1234 = 1\na-b_c = 2\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\nentry = \"src/app.mind\"\n");
+    ck_load(t, 2, "", "", "result 0\nnote manifest::unused_key Mind.toml\nnote manifest::unused_key Mind.toml\nbuild crate.app");
+    ck_man_text(t, "man-key-sign", "a+b = 1\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_man_bad(t, "line 1, column 2");
+    ck_man_text(t, "man-key-wide", "é = 1\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_man_bad(t, "line 1, column 1");
+    ck_man_text(t, "man-key-wide-quoted", "\"é\" = 1\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_noted(t)
+}
+
+fn ck_man_headers(t: i64) -> i64 {
+    ck_man_lines(t, "man-header-quoted", "\n[\"build\"]\nentry = \"src/app.mind\"\n");
+    ck_man_good(t);
+    ck_man_lines(t, "man-header-spaces", "\n[ build ]\nentry = \"src/app.mind\"\n");
+    ck_man_good(t);
+    ck_man_lines(t, "man-header-open", "\n[build\nentry = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 5, column 7");
+    ck_man_lines(t, "man-header-empty", "\n[]\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 5, column 2");
+    ck_man_lines(t, "man-header-rest", "\n[build] entry = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 5, column 9");
+    ck_man_lines(t, "man-header-after-child", "\n[targets.cpu]\nbackend = \"cpu\"\n[targets]\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_good(t)
+}
+
+fn ck_man_pairs(t: i64) -> i64 {
+    ck_man_lines(t, "man-pair-no-equals", "\n[build]\nentry \"src/app.mind\"\n");
+    ck_man_bad(t, "line 6, column 7");
+    ck_man_lines(t, "man-pair-no-value", "\n[build]\nentry =\n");
+    ck_man_bad(t, "line 6, column 8");
+    ck_man_text(t, "man-pair-two", "[package]\nname = \"p\" version = \"0.1.0\"\n");
+    ck_man_bad(t, "line 2, column 12")
+}
+
+fn ck_man_dots(t: i64) -> i64 {
+    ck_man_text(t, "man-dot-build", "build.entry = \"src/app.mind\"\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_man_good(t);
+    ck_load(t, 3, "", "", "result 0\nbuild crate");
+    ck_man_text(t, "man-dot-package", "package.name = \"p\"\npackage . version = \"0.1.0\"\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_good(t);
+    ck_man_text(t, "man-dot-quoted", "build.\"entry\" = \"src/app.mind\"\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_man_good(t);
+    ck_man_text(t, "man-dot-two", "a..b = 1\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_man_bad(t, "line 1, column");
+    ck_man_text(t, "man-dot-last", "a. = 1\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_man_bad(t, "line 1, column");
+    ck_man_tool(t, "man-dot-through-value", "a = 1\na.b = 2\n");
+    ck_man_bad(t, "line 9, column 1")
+}
+
+fn ck_man_inline(t: i64) -> i64 {
+    ck_man_text(t, "man-inline-build", "build = { entry = \"src/app.mind\" }\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_man_good(t);
+    ck_load(t, 3, "", "", "result 0\nbuild crate");
+    ck_man_text(t, "man-inline-package", "package = { name = \"p\", version = \"0.1.0\" }\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_good(t);
+    ck_man_text(t, "man-inline-comma", "package = { name = \"p\", version = \"0.1.0\", }\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 1, column");
+    ck_man_text(t, "man-inline-line-end", "package = { name = \"p\",\n version = \"0.1.0\" }\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 1, column");
+    ck_man_tool(t, "man-inline-dots", "x = { a.b = 1, a.c = 2 }\ny = {}\n");
+    ck_man_noted(t);
+    ck_man_text(t, "man-inline-closed", "tool = { a = 1 }\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\nentry = \"src/app.mind\"\n\n[tool.b]\nc = 1\n");
+    ck_man_bad(t, "line 8, column 1");
+    ck_man_tool(t, "man-inline-closed-dot", "x = { a = 1 }\nx.b = 2\n");
+    ck_man_bad(t, "line 9, column 1")
+}
+
+// With a list the keys begin at the project folder, and the order is that of the list.
+fn ck_man_arrays(t: i64) -> i64 {
+    ck_man_lines(t, "man-array-lines", "[build]\nentry = \"src/app.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [ # c\n  \"src/app.mind\", # d\n\n  \"src/a.mind\",\n]\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.app crate.a");
+    ck_man_tool(t, "man-array-mixed", "a = [1, \"b\", [true], { c = 1 }]\n");
+    ck_man_noted(t);
+    ck_man_tool(t, "man-array-empty", "a = [ ]\n");
+    ck_man_noted(t)
+}
+
+fn ck_man_bad_arrays(t: i64) -> i64 {
+    ck_man_lines(t, "man-array-commas", "[build]\nentry = \"src/app.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/app.mind\",, \"src/a.mind\"]\n");
+    ck_man_bad(t, "line 9, column 27");
+    ck_man_lines(t, "man-array-no-comma", "[build]\nentry = \"src/app.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/app.mind\" \"src/a.mind\"]\n");
+    ck_man_bad(t, "line 9, column 27");
+    ck_man_lines(t, "man-array-open", "[build]\nentry = \"src/app.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/app.mind\", \"src/a.mind\"\n");
+    ck_man_bad(t, "line 10, column 1: `,` or `]` is expected here");
+    ck_man_tool(t, "man-array-comma-first", "a = [,]\n");
+    ck_man_bad(t, "line 8, column 6")
+}
+
+fn ck_man_many_tables(t: i64) -> i64 {
+    ck_man_lines(t, "man-tables", "[build]\nentry = \"src/app.mind\"\n\n[[tool]]\na = 1\n[tool.b]\nc = 1\n[[tool]]\na = 2\n[tool.b]\nc = 1\n");
+    ck_man_noted(t);
+    ck_man_tool(t, "man-tables-after-table", "a = 1\n[[tool]]\na = 2\n");
+    ck_man_bad(t, "line 9, column 1");
+    ck_man_tool(t, "man-tables-after-list", "a = [1]\n[[tool.a]]\nb = 2\n");
+    ck_man_bad(t, "line 9, column 1");
+    ck_man_lines(t, "man-tables-space", "[build]\nentry = \"src/app.mind\"\n\n[ [tool] ]\na = 1\n");
+    ck_man_bad(t, "line 7, column 3");
+    ck_man_lines(t, "man-tables-build", "\n[[build]]\nentry = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 5, column 1")
+}
+
+fn ck_man_twice(t: i64) -> i64 {
+    ck_man_lines(t, "man-twice-key", "[build]\nentry = \"src/app.mind\"\nentry = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 6, column 1");
+    ck_man_lines(t, "man-twice-key-quoted", "[build]\nentry = \"src/app.mind\"\n\"entry\" = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 6, column 1");
+    ck_man_tool(t, "man-twice-unknown-key", "a = 1\na = 1\n");
+    ck_man_bad(t, "line 9, column 1");
+    ck_man_lines(t, "man-twice-table", "[build]\nentry = \"src/app.mind\"\n\n[build]\noptimize = \"debug\"\n");
+    ck_man_bad(t, "line 7, column 1");
+    ck_man_lines(t, "man-twice-child-table", "[build]\nentry = \"src/app.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\n[targets.cpu]\nsources = []\n");
+    ck_man_bad(t, "line 9, column 1");
+    ck_man_text(t, "man-twice-dot-and-table", "build.entry = \"src/app.mind\"\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\noptimize = \"debug\"\n");
+    ck_man_bad(t, "line 6, column 1");
+    ck_man_tool(t, "man-twice-dot-and-child", "a.b = 1\n[tool.a]\nc = 1\n");
+    ck_man_bad(t, "line 9, column 1");
+    ck_man_text(t, "man-twice-inline-key", "package = { name = \"p\", name = \"q\", version = \"0.1.0\" }\n");
+    ck_man_bad(t, "line 1, column")
+}
+
+// 79 levels are read and 80 are not, as in the host.
+fn ck_man_depth(t: i64) -> i64 {
+    ck_man_deep(t, "man-deep-array", "a = ", "[", "", "]", 79);
+    ck_man_noted(t);
+    ck_man_deep(t, "man-too-deep-array", "a = ", "[", "", "]", 80);
+    ck_man_bad(t, "line 8, column");
+    ck_man_deep(t, "man-deep-inline", "a = ", "{ a = ", "1", " }", 79);
+    ck_man_noted(t);
+    ck_man_deep(t, "man-too-deep-inline", "a = ", "{ a = ", "1", " }", 80);
+    ck_man_bad(t, "line 8, column");
+    ck_man_deep(t, "man-deep-dots", "a", ".a", " = 1", "", 78);
+    ck_man_noted(t);
+    ck_man_deep(t, "man-too-deep-dots", "a", ".a", " = 1", "", 79);
+    ck_man_bad(t, "line 8, column")
+}

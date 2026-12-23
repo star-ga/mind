@@ -1,0 +1,142 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Files of a build that are no part of it: no import reaches them, they share a public function or
+// a constant with another file, and no other file writes a name that only they declare.
+
+import front_buf;
+import front_names;
+import mo_error;
+import mo_state;
+
+// 1 for a byte of a word: a letter, a digit, `_`, and each byte of a letter that is not ASCII.
+// shortcut: signs like the long dash or an arrow count as letters here, so a word beside such a
+// sign is not seen. The host splits there; it needs the Unicode table of letters.
+fn mo_in_word(c: i64) -> i64 {
+    if c >= 97 && c <= 122 || c >= 65 && c <= 90 || c >= 48 && c <= 57 || c == 95 || c >= 128 || c < 0 {
+        return 1;
+    }
+    0
+}
+
+// Count in slot 64 of each written name the files that write it. Slot 72 is the last of them.
+fn mo_count_words(mo: i64, f: i64) -> i64 {
+    let a: i64 = mo_get(f, 24);
+    let len: i64 = mo_get(f, 32);
+    let t: i64 = mo_names(mo);
+    let mut p: i64 = 0;
+    while p < len {
+        while p < len && mo_in_word(__mind_load_i8(a + p)) == 0 {
+            p = p + 1;
+        }
+        let from: i64 = p;
+        while p < len && mo_in_word(__mind_load_i8(a + p)) == 1 {
+            p = p + 1;
+        }
+        if p > from {
+            let e: i64 = mo_map(mo, stab_sym(t, a + from, p - from));
+            if mo_get(e, 72) - f != 0 {
+                mo_put(e, 72, f);
+                mo_put(e, 64, mo_get(e, 64) + 1)
+            }
+        }
+    }
+    0
+}
+
+// Count the files that declare a name (32, 40) and those that share it: a public function or a
+// constant (48, 56).
+fn mo_count_decls(mo: i64, f: i64) -> i64 {
+    let l: i64 = mo_f_decls(f);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let d: i64 = grow_get(l, i);
+        let e: i64 = mo_map(mo, mo_get(d, 8));
+        let kind: i64 = mo_get(d, 0);
+        if kind <= 5 && mo_get(e, 40) - f != 0 {
+            mo_put(e, 40, f);
+            mo_put(e, 32, mo_get(e, 32) + 1)
+        }
+        if (kind == 5 || kind == 1 && mo_get(d, 32) == 1) && mo_get(e, 56) - f != 0 {
+            mo_put(e, 56, f);
+            mo_put(e, 48, mo_get(e, 48) + 1)
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The first name that the file shares with another file, or 0.
+fn mo_shared_name(mo: i64, f: i64) -> i64 {
+    let l: i64 = mo_f_decls(f);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let d: i64 = grow_get(l, i);
+        let kind: i64 = mo_get(d, 0);
+        if kind == 5 || kind == 1 && mo_get(d, 32) == 1 {
+            if mo_get(mo_map(mo, mo_get(d, 8)), 48) > 1 {
+                return mo_get(d, 8);
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// 1 when another file writes a name that only this file declares.
+fn mo_is_used(mo: i64, f: i64) -> i64 {
+    let l: i64 = mo_f_decls(f);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let d: i64 = grow_get(l, i);
+        let e: i64 = mo_map(mo, mo_get(d, 8));
+        if mo_get(d, 0) <= 5 && mo_get(e, 32) == 1 && mo_get(e, 64) > 1 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// Take those files out of the build, with a note. The marks of `mo_reach` must be there.
+pub fn mo_leave_out(mo: i64) -> i64 {
+    let l: i64 = mo_modules(mo);
+    let mut i: i64 = 0;
+    let mut some: i64 = 0;
+    while i < grow_len(l) {
+        if mo_f_parsed(grow_get(l, i)) != 0 {
+            return 0;
+        }
+        mo_count_decls(mo, grow_get(l, i));
+        i = i + 1;
+    }
+    i = 0;
+    while i < grow_len(l) {
+        if mo_get(grow_get(l, i), 48) == 0 && mo_shared_name(mo, grow_get(l, i)) != 0 {
+            some = 1;
+        }
+        i = i + 1;
+    }
+    if some == 0 {
+        return 0;
+    }
+    i = 0;
+    while i < grow_len(l) {
+        mo_count_words(mo, grow_get(l, i));
+        i = i + 1;
+    }
+    i = 0;
+    while i < grow_len(l) {
+        let f: i64 = grow_get(l, i);
+        let name: i64 = mo_shared_name(mo, f);
+        if mo_get(f, 48) == 0 && name != 0 && mo_is_used(mo, f) == 0 {
+            mo_put(f, 40, 0);
+            let b: i64 = mo_say(mo, 0, "build::not_reached", f, 0);
+            mo_push_quoted(mo, b, "no import names the module `", mo_f_key(f), "`, and it declares ");
+            mo_push_quoted(mo, b, "`", name, "` as another module does: it is not a part of this build")
+        }
+        i = i + 1;
+    }
+    0
+}

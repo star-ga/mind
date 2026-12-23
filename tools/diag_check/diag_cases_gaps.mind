@@ -1,0 +1,210 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The part of the self-check for the rules that the sweep of small faults found with no
+// check and that no answer of `mindc` can hold: a request with a wrong path record, a
+// descriptor that is not open, a byte that starts no character, a cause text with no
+// bracket, and the findings that only a caller of the set makes.
+
+import diag_buf;
+import diag_wire;
+import diag_utf8;
+import diag_lines;
+import diag_order;
+import diag_set;
+import diag_cause;
+import diag_texts;
+import diag_llvm;
+import diag_answer;
+import diag_report;
+import diag_case;
+
+fn cg_buffer(s: String) -> i64 {
+    dg_from(s.addr, s.len)
+}
+
+// The report of a request with one file and no finding, or 0.
+fn cg_request(path: String, text: String) -> i64 {
+    let body: i64 = dg_new();
+    dw_record(body, cg_buffer("--report=check"));
+    dw_record(body, cg_buffer("--files=1"));
+    dw_record(body, cg_buffer(path));
+    dw_record(body, cg_buffer(text));
+    let b: i64 = cg_buffer("MINDREQ1");
+    dw_word(b, dg_len(body));
+    dw_word(b, 2);
+    dg_join(b, body);
+    da_report(b)
+}
+
+fn cg_answered(path: String, text: String) -> i64 {
+    if cg_request(path, text) == 0 {
+        return 0;
+    }
+    1
+}
+
+// A word that is no number gives a count below 0. The arguments at its end then have the
+// form of a finding, so only the test of the count refuses the request.
+fn cg_count(c: i64) -> i64 {
+    let file: i64 = dg_new();
+    dw_word(file, 0 - 1);
+    let severity: i64 = dg_new();
+    dw_word(severity, 3);
+    let body: i64 = dg_new();
+    dw_record(body, cg_buffer("--report=check"));
+    dw_record(body, cg_buffer("--files=x"));
+    dw_record(body, file);
+    dw_record(body, severity);
+    let mut i: i64 = 0;
+    while i < 7 {
+        dw_record(body, dg_new());
+        i = i + 1;
+    }
+    let b: i64 = cg_buffer("MINDREQ1");
+    dw_word(b, dg_len(body));
+    dw_word(b, 4);
+    dg_join(b, body);
+    cs_is(c, "a count of files that is no number", da_report(b), 0)
+}
+
+fn cg_files(c: i64) -> i64 {
+    cs_is(c, "a file with a path and a text", cg_answered("=a.mind", "=x"), 1);
+    cs_is(c, "a path record that does not start with =", cg_answered("a.mind", "=x"), 0);
+    cs_is(c, "a text record that does not start with =", cg_answered("=a.mind", "x"), 0)
+}
+
+// Descriptor 999 is not open.
+fn cg_descriptor(c: i64) -> i64 {
+    cs_is(c, "a read that fails gives no buffer", dw_read(999), 0);
+    cs_is(c, "a write that fails says so", dw_write(999, cg_buffer("x")), 0 - 1)
+}
+
+fn cg_bytes(c: i64) -> i64 {
+    let b: i64 = dg_new();
+    dg_byte(b, 192);
+    cs_is(c, "byte 0xC0 counts as one character", dx_count(dg_addr(b), 0, 1), 1);
+    cs_is(c, "byte 0xC0 starts a character", dx_starts(dg_addr(b), 1, 0), 1)
+}
+
+// The CR of an empty CR LF line is no part of the line.
+fn cg_empty_line(c: i64) -> i64 {
+    let text: String = "a\r\n\r\n";
+    cs_is(c, "an empty line that ends with CR LF", dn_end(text.addr, text.len, 3), 3)
+}
+
+fn cg_cause(c: i64) -> i64 {
+    let text: String = "error: a text with no bracket";
+    let o: i64 = dg_new();
+    cs_is(c, "a head with no bracket gives no cause", dr_read(o, text.addr, text.len), 0);
+    cs_is(c, "and it gives no code", dg_len(o), 0)
+}
+
+fn cg_no_file(c: i64, name: String, d: i64) -> i64 {
+    cs_is(c, name, dd_file(d), 0 - 1)
+}
+
+// Each finding that only a caller of the set makes names no file.
+fn cg_callers(c: i64) -> i64 {
+    let s: i64 = ds_new();
+    let path: String = "a.mind";
+    let why: i64 = cg_buffer("r");
+    cg_no_file(c, "outside: no file", dt_outside(s, 2, path.addr, path.len));
+    cg_no_file(c, "no directory: no file", dt_no_directory(s, why));
+    cg_no_file(c, "a failed step: no file", dt_failed(s, path.addr, path.len, "cannot write", why));
+    cg_no_file(c, "a fix range: no file", dt_fix_range(s, path.addr, path.len, 1, 2, 0));
+    cg_no_file(c, "not settled: no file", dt_unsettled(s, path.addr, path.len));
+    cg_no_file(c, "a run not settled: no file", dt_unsettled_run(s));
+    cg_no_file(c, "an old release: no file", dl_warning(s, cg_buffer("p"), 18));
+    cg_no_file(c, "no link: no file", dl_no_link(s, 0, 0, 0, cg_buffer("p")))
+}
+
+fn cg_finding(s: i64, file: i64, message: String, line: i64) -> i64 {
+    let d: i64 = ds_add(s, file, ds_error(), "p", "");
+    ds_message_text(d, message);
+    ds_place(d, line, 1, 1);
+    d
+}
+
+// 1 when the human report of the set names `first` before `second`.
+fn cg_before(s: i64, first: String, second: String) -> i64 {
+    let o: i64 = de_out(de_check(s, de_check_human()));
+    let a: i64 = dg_find(dg_addr(o), dg_len(o), 0, first);
+    let b: i64 = dg_find(dg_addr(o), dg_len(o), 0, second);
+    if a < 0 || b < 0 || a >= b {
+        return 0;
+    }
+    1
+}
+
+// A file with no path is before a file with a path. Two files with no path count as one.
+fn cg_order(c: i64) -> i64 {
+    let name: String = "b.mind";
+    let one: i64 = ds_new();
+    ds_file(one, name.addr, name.len, name.addr, name.len);
+    ds_file(one, 0, 0 - 1, name.addr, name.len);
+    cg_finding(one, 0, "named", 1);
+    cg_finding(one, 1, "unnamed", 2);
+    cs_is(c, "a file with no path is first", cg_before(one, "unnamed", "named"), 1);
+    let other: i64 = ds_new();
+    ds_file(other, 0, 0 - 1, name.addr, name.len);
+    ds_file(other, name.addr, name.len, name.addr, name.len);
+    cg_finding(other, 1, "named", 1);
+    cg_finding(other, 0, "unnamed", 2);
+    cs_is(c, "a file with no path is first, in the other order", cg_before(other, "unnamed", "named"), 1);
+    let two: i64 = ds_new();
+    ds_file(two, 0, 0 - 1, name.addr, name.len);
+    ds_file(two, 0, 0 - 1, name.addr, name.len);
+    cg_finding(two, 0, "later", 2);
+    cg_finding(two, 1, "sooner", 1);
+    cs_is(c, "two files with no path are in line order", cg_before(two, "sooner", "later"), 1);
+    let back: i64 = ds_new();
+    ds_file(back, 0, 0 - 1, name.addr, name.len);
+    ds_file(back, 0, 0 - 1, name.addr, name.len);
+    cg_finding(back, 0, "sooner", 1);
+    cg_finding(back, 1, "later", 2);
+    cs_is(c, "the file number does not order two files with no path", cg_before(back, "sooner", "later"), 1);
+    let none: i64 = ds_new();
+    cg_finding(none, 0 - 1, "later", 2);
+    cg_finding(none, 0 - 1, "sooner", 1);
+    cs_is(c, "findings with no file at all are in line order", cg_before(none, "sooner", "later"), 1)
+}
+
+// A report made after a large block: an address that is stored one byte off then points
+// out of the memory of the program, not at unused memory.
+fn cg_far(c: i64) -> i64 {
+    __mind_alloc(67108864);
+    let s: i64 = ds_new();
+    let d: i64 = cg_finding(s, 0 - 1, "far", 1);
+    let note: String = "a note";
+    ds_note(d, note.addr, note.len);
+    let r: i64 = de_compile(s, de_compile_form(cg_buffer("human")), 0);
+    let e: i64 = de_err(r);
+    cs_is(c, "a note after a large block", dg_find(dg_addr(e), dg_len(e), 0, "note: a note"), dg_len(e) - 13);
+    cs_is(c, "no output on the other channel", dg_len(de_out(r)), 0)
+}
+
+// A buffer that keeps no room takes a new block at each append, so its memory grows with
+// the square of its appends. And two loops of the order of paths that only some bytes end.
+fn cg_room(c: i64) -> i64 {
+    let h: i64 = dg_new();
+    dg_byte(h, 65);
+    cs_is(c, "a buffer keeps the room that it got", __mind_load_i64(h + 16), 32);
+    let dotted: i64 = cg_buffer("a.");
+    let under: i64 = cg_buffer("a/b");
+    cs_is(c, "a path that a dot follows in its memory", dp_compare(dg_addr(dotted), 1, dg_addr(under), 3), 0 - 1)
+}
+
+pub fn cg_all(c: i64) -> i64 {
+    cg_files(c);
+    cg_count(c);
+    cg_order(c);
+    cg_descriptor(c);
+    cg_bytes(c);
+    cg_empty_line(c);
+    cg_cause(c);
+    cg_callers(c);
+    cg_far(c);
+    cg_room(c)
+}

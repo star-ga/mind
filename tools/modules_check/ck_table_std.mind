@@ -1,0 +1,182 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The standard library: what a path names, and the modules that `mo_std_open` adds. The folder
+// with the sources is one of the case, with small files.
+
+import ck_api_tools;
+import ck_case;
+import ck_tree;
+import front_buf;
+import front_state;
+import mo_find;
+import mo_state;
+import mo_std;
+import mo_table;
+
+fn tab_kind(t: i64, path: String) -> i64 {
+    mo_std_kind(ck_system(t), api_name(t, path))
+}
+
+pub fn tab_std_cases(t: i64) -> i64 {
+    tab_std_kinds(t);
+    tab_std_loads(t);
+    tab_std_sibling(t);
+    tab_std_own(t);
+    tab_std_fails(t)
+}
+
+fn tab_std_kinds(t: i64) -> i64 {
+    ck_case(t, "tab-std-kind");
+    api_empty(t);
+    // Shipped, loaded without an import, in the seed. Then without the seed, and with an import.
+    ck_number(t, tab_kind(t, "std.vec"), 13);
+    ck_number(t, tab_kind(t, "std.tui"), 13);
+    ck_number(t, tab_kind(t, "std.sha512"), 5);
+    ck_number(t, tab_kind(t, "std.entropy"), 1);
+    ck_number(t, tab_kind(t, "std.x509_sig"), 1);
+    ck_number(t, tab_kind(t, "std.math"), 3);
+    ck_number(t, tab_kind(t, "std.tensor"), 3);
+    ck_number(t, tab_kind(t, "std.io"), 15);
+    ck_number(t, tab_kind(t, "std.nosuch"), 0);
+    ck_number(t, tab_kind(t, "std.ve"), 0);
+    ck_number(t, tab_kind(t, "vec"), 0);
+    ck_number(t, tab_kind(t, "crate.vec"), 0)
+}
+
+// The modules that need no import, each with a blank after it.
+fn tab_free_names() -> String {
+    "arena async blas cli cpu_affinity cpu_affinity_sys fs http io io_canon iouring json json_canon map net process reactor regex ring sha256 sha512 string time toml tui vec "
+}
+
+// Write `lib/<name>.mind` for each of them. Returns their count.
+fn tab_std_files(t: i64) -> i64 {
+    let names: String = tab_free_names();
+    let mut n: i64 = 0;
+    let mut p: i64 = 0;
+    while p < names.len {
+        let mut e: i64 = p;
+        while __mind_load_i8(names.addr + e) != 32 {
+            e = e + 1;
+        }
+        let b: i64 = buf_new(ck_memory(t));
+        let folder: String = "lib/";
+        let tail: String = ".mind";
+        buf_push_bytes(b, api_at(t, ""), ck_len(api_at(t, "")));
+        buf_push_byte(b, 47);
+        buf_push_str(b, folder);
+        buf_push_bytes(b, names.addr + p, e - p);
+        buf_push_str(b, tail);
+        buf_push_byte(b, 0);
+        ck_number(t, ck_write(ck_memory(t), buf_addr(b), "pub fn f() -> i64 { 7 }\n"), 0);
+        n = n + 1;
+        p = e + 1;
+    }
+    n
+}
+
+fn tab_std_project(t: i64) -> i64 {
+    api_project(t);
+    ck_file(t, "src/main.mind", "import a;\nimport std.entropy;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "lib/entropy.mind", "import std.dns;\nimport std.vec;\npub fn g() -> i64 { 1 }\n");
+    ck_file(t, "lib/dns.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_file(t, "lib/hkdf.mind", "pub fn i() -> i64 { 1 }\n");
+    api_empty(t);
+    mo_set_std(ck_system(t), api_at(t, "lib"));
+    api_is(t, api_load(t, 2, ""), "result 0\nbuild crate.a crate")
+}
+
+fn tab_std_loads(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "tab-std-open");
+    let free: i64 = tab_std_files(t);
+    tab_std_project(t);
+    ck_number(t, mo_find_key(mo, api_name(t, "std.vec")), 0 - 1);
+    // The module that the project imports, and the one that this one imports. Nobody asks for hkdf.
+    let n: i64 = mo_std_open(mo);
+    ck_number(t, n, free + 2);
+    ck_number(t, mo_count(mo), 2);
+    let mut i: i64 = 0;
+    let mut std: i64 = 0;
+    while i < n {
+        std = std + mo_starts(mo, mo_key(mo, 2 + i), "std.");
+        i = i + 1;
+    }
+    ck_number(t, std, n);
+    ck_number(t, mo_find_key(mo, api_name(t, "std.hkdf")), 0 - 1);
+    tab_std_module(t, n, "std.entropy", 56);
+    tab_std_module(t, n, "std.dns", 24);
+    tab_std_module(t, n, "std.vec", 24);
+    // No text can be added now.
+    ck_number(t, api_add(t, "src/x.mind", "", "fn x() -> i64 { 1 }\n"), 0 - 1);
+    ck_number(t, mo_count(mo), 2)
+}
+
+// The module has a number after the set, the text of the folder and a tree.
+fn tab_std_module(t: i64, n: i64, key: String, len: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    let m: i64 = mo_find_key(mo, api_name(t, key));
+    if m < 2 || m >= 2 + n {
+        return ck_number(t, m, 2);
+    }
+    ck_number(t, mo_src_len(mo, m), len);
+    ck_number(t, mo_out(mo, m, mo_de_name(mo_decl(mo, m, 0)), 1) - mo_decl(mo, m, 0), 0);
+    ck_number(t, st_len(mo_tree(mo, m)), len);
+    mo_tree_drop(mo, m)
+}
+
+// A module that only another file of the set imports.
+fn tab_std_sibling(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "tab-std-sibling");
+    let free: i64 = tab_std_files(t);
+    api_project(t);
+    ck_file(t, "src/a.mind", "import std.dns;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "lib/dns.mind", "pub fn h() -> i64 { 1 }\n");
+    api_empty(t);
+    mo_set_std(mo, api_at(t, "lib"));
+    api_is(t, api_load(t, 2, ""), "result 0\nbuild crate.a crate");
+    ck_number(t, mo_std_open(mo), free + 1);
+    tab_std_module(t, free + 1, "std.dns", 24)
+}
+
+// A file `std/dns.mind` of the project never takes the place of the standard module, neither for a
+// module of the project nor for another standard module.
+fn tab_std_own(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "tab-std-own");
+    let free: i64 = tab_std_files(t);
+    tab_std_project(t);
+    ck_file(t, "src/main.mind", "import std.entropy;\nimport std.dns;\nimport crate.std.dns;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/std/dns.mind", "pub fn mine() -> i64 { 1 }\n");
+    api_empty(t);
+    mo_set_std(mo, api_at(t, "lib"));
+    api_is(t, api_load(t, 2, ""), "result 0\nbuild crate.a crate crate.std.dns");
+    ck_number(t, mo_im_std(mo_import(mo, 1, 1)), 1);
+    ck_number(t, mo_std_open(mo), free + 2);
+    let far: i64 = mo_find_key(mo, api_name(t, "std.dns"));
+    ck_number(t, mo_src_len(mo, far), 24);
+    ck_number(t, mo_find_import(mo, mo_find_key(mo, api_name(t, "std.entropy")), api_name(t, "std.dns")), far);
+    ck_number(t, mo_find_import(mo, 1, api_name(t, "std.dns")), far);
+    ck_number(t, mo_find_import(mo, 1, api_name(t, "crate.std.dns")), 2)
+}
+
+fn tab_std_fails(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "tab-std-no-folder");
+    api_project(t);
+    api_empty(t);
+    mo_set_std(mo, 0);
+    ck_number(t, api_load(t, 2, ""), 0);
+    ck_number(t, mo_std_open(mo), 0 - 1);
+    api_empty(t);
+    mo_set_std(mo, api_at(t, "gone"));
+    ck_number(t, api_load(t, 2, ""), 0);
+    ck_number(t, mo_std_open(mo), 0 - 1);
+    api_empty(t);
+    mo_set_std(mo, api_at(t, "src"));
+    ck_number(t, api_load(t, 2, ""), 0);
+    ck_number(t, mo_std_open(mo), 0 - 1);
+    mo_set_std(mo, 0)
+}

@@ -1,0 +1,68 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Sources that nobody can read as text: bytes that are not UTF-8, pipes, devices, links to them.
+
+import ck_case;
+import ck_tree;
+
+// A file with one byte that is no text, in a comment before the rest.
+fn ck_odd_file(t: i64, path: String, text: String) -> i64 {
+    let m: i64 = ck_memory(t);
+    ck_file(t, path, "// @\n");
+    let fd: i64 = __mind_sys_openat(0 - 100, ck_join(m, ck_here(t), path), 1025, 420);
+    let a: i64 = ck_text(m, text);
+    __mind_store_i8(a + 3, 255);
+    __mind_write(fd, a, text.len, 0 - 1);
+    __mind_sys_close(fd)
+}
+
+fn ck_pipe(t: i64, path: String) -> i64 {
+    let m: i64 = ck_memory(t);
+    ck_number(t, ck_run(m, "/usr/bin/mkfifo", ck_join(m, ck_here(t), path), 0, 0), 0)
+}
+
+fn ck_two_files(t: i64, name: String) -> i64 {
+    ck_case(t, name);
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 42 }\n")
+}
+
+pub fn ck_byte_cases(t: i64) -> i64 {
+    // The project is refused also when the entry does not reach the file.
+    ck_two_files(t, "byt-far");
+    ck_odd_file(t, "src/z.mind", "// @\npub fn z() -> i64 { 1 }\n");
+    let far: String = "result 1\nerror source::unreadable src/z.mind:2:4\nbuild crate crate.a\nalso crate.z";
+    ck_load(t, 1, "src/main.mind", "", far);
+    ck_says(t, 0, "cannot read project source ");
+    ck_says(t, 0, ": stream did not contain valid UTF-8");
+    ck_load(t, 3, "", "", far);
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E1001 src/z.mind:2:4\nbuild crate.a crate crate.z");
+    ck_load(t, 0, "", "", "result 1\nerror type_check::E1001 src/z.mind:2:4\nbuild crate.a crate crate.z");
+    ck_load(t, 1, "src/a.mind", "", "result 0\nbuild crate");
+    ck_load(t, 1, "src/z.mind", "", "result 1\nerror type_check::E1001 src/z.mind:2:4\nbuild crate");
+    ck_two_files(t, "byt-near");
+    ck_odd_file(t, "src/a.mind", "// @\npub fn f() -> i64 { 1 }\n");
+    ck_load(t, 1, "src/main.mind", "", "result 1\nerror source::unreadable src/a.mind:2:4\nbuild crate crate.a");
+    // A pipe would hold the program for ever.
+    ck_two_files(t, "byt-pipe");
+    ck_pipe(t, "src/p.mind");
+    ck_pipe(t, "src/p.txt");
+    ck_pipe(t, "pipe");
+    ck_link(t, "../pipe", "src/q.mind");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nnote source::unreadable src/p.mind\nnote source::unreadable src/q.mind\nbuild crate crate.a");
+    ck_load(t, 1, "src/p.mind", "", "result 2\nerror source::unreadable src/p.mind");
+    ck_two_files(t, "byt-device");
+    ck_link(t, "/dev/null", "src/d.txt");
+    let out: String = "result 2\nerror manifest::path src/d.txt";
+    ck_load(t, 1, "src/main.mind", "", out);
+    ck_says(t, 0, " resolves outside project root ");
+    ck_load(t, 2, "", "", out);
+    ck_load(t, 3, "", "", out);
+    // No item at all: a module like each other one.
+    ck_two_files(t, "byt-empty");
+    ck_file(t, "src/a.mind", "");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate")
+}

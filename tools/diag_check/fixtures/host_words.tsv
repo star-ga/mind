@@ -1,0 +1,203 @@
+# Answers of mindc 0.10.6 (676fc904) to a reporter word that it does not know, on a file with no
+# finding: `mindc check --reporter WORD a.mind`. Rows: see diag_table.mind. The host refuses the
+# word before it reads a file, so an early stop and a layout get the same answer.
+
+case	reporter_word:_HUMAN_check
+arg	--report=check
+arg	--format=HUMAN
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    0\n}\n
+err	error: invalid value 'HUMAN' for '--reporter <REPORTER>'
+err	  [possible values: human, json, lsp]
+err	
+err	For more information, try '--help'.
+end	2
+
+case	reporter_word:_Short_check
+arg	--report=check
+arg	--format=Short
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    0\n}\n
+err	error: invalid value 'Short' for '--reporter <REPORTER>'
+err	  [possible values: human, json, lsp]
+err	
+err	For more information, try '--help'.
+end	2
+
+case	reporter_word:_JSON_check
+arg	--report=check
+arg	--format=JSON
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    0\n}\n
+err	error: invalid value 'JSON' for '--reporter <REPORTER>'
+err	  [possible values: human, json, lsp]
+err	
+err	For more information, try '--help'.
+end	2
+
+case	reporter_word:_bogus_check
+arg	--report=check
+arg	--format=bogus
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    0\n}\n
+err	error: invalid value 'bogus' for '--reporter <REPORTER>'
+err	  [possible values: human, json, lsp]
+err	
+err	For more information, try '--help'.
+end	2
+
+case	reporter_word:_the_empty_word_check
+arg	--report=check
+arg	--format=
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    0\n}\n
+err	error: a value is required for '--reporter <REPORTER>' but none was supplied
+err	  [possible values: human, json, lsp]
+err	
+err	For more information, try '--help'.
+end	2
+
+case	reporter_word:_jsn_with_a_tip_check
+arg	--report=check
+arg	--format=jsn
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    0\n}\n
+err	error: invalid value 'jsn' for '--reporter <REPORTER>'
+err	  [possible values: human, json, lsp]
+err	
+err	  tip: a similar value exists: 'json'
+err	
+err	For more information, try '--help'.
+end	2
+
+case	reporter_word:_Lsp_with_a_tip_check
+arg	--report=check
+arg	--format=Lsp
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    0\n}\n
+err	error: invalid value 'Lsp' for '--reporter <REPORTER>'
+err	  [possible values: human, json, lsp]
+err	
+err	  tip: a similar value exists: 'lsp'
+err	
+err	For more information, try '--help'.
+end	2
+
+case	reporter_word:_humans_with_a_tip_check
+arg	--report=check
+arg	--format=humans
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    0\n}\n
+err	error: invalid value 'humans' for '--reporter <REPORTER>'
+err	  [possible values: human, json, lsp]
+err	
+err	  tip: a similar value exists: 'human'
+err	
+err	For more information, try '--help'.
+end	2
+
+case	reporter_word:_sj_with_no_tip_check
+arg	--report=check
+arg	--format=sj
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    0\n}\n
+err	error: invalid value 'sj' for '--reporter <REPORTER>'
+err	  [possible values: human, json, lsp]
+err	
+err	For more information, try '--help'.
+end	2
+
+case	reporter_word:_two_words_in_one_check
+arg	--report=check
+arg	--format=a b
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    0\n}\n
+err	error: invalid value 'a b' for '--reporter <REPORTER>'
+err	  [possible values: human, json, lsp]
+err	
+err	For more information, try '--help'.
+end	2
+
+case	reporter_word:_a_character_of_two_bytes_check
+arg	--report=check
+arg	--format=js\xc3\xa9n
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    0\n}\n
+err	error: invalid value 'js\xc3\xa9n' for '--reporter <REPORTER>'
+err	  [possible values: human, json, lsp]
+err	
+err	  tip: a similar value exists: 'json'
+err	
+err	For more information, try '--help'.
+end	2
+
+case	reporter_word:_a_word_that_is_not_UTF-8_check
+arg	--report=check
+arg	--format=js\xffn
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    0\n}\n
+err	error: invalid UTF-8 was detected in one or more arguments
+err	
+err	Usage: mindc check [OPTIONS] [PATHS]...
+err	
+err	For more information, try '--help'.
+end	2
+
+case	reporter_word:_bogus_at_an_early_stop_early
+arg	--report=early
+arg	--format=bogus
+arg	--files=0
+num	-1
+num	3
+rec	
+rec	parse
+rec	
+rec	error[parse][E1001]: a text
+rec	
+rec	
+rec	
+err	error: invalid value 'bogus' for '--reporter <REPORTER>'
+err	  [possible values: human, json, lsp]
+err	
+err	For more information, try '--help'.
+end	2
+
+case	reporter_word:_bogus_for_a_layout_layout
+arg	--report=layout
+arg	--format=bogus
+arg	--files=2
+rec	=a.mind
+rec	=fn f() -> i64 {\n    0\n}\n
+rec	=a.mind
+rec	=fn f() -> i64 {\n    0\n}\n
+err	error: invalid value 'bogus' for '--reporter <REPORTER>'
+err	  [possible values: human, json, lsp]
+err	
+err	For more information, try '--help'.
+end	2
+
+case	reporter_word:_similar_by_exactly_seven_tenths_check
+arg	--report=check
+arg	--format=uhhna
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    0\n}\n
+err	error: invalid value 'uhhna' for '--reporter <REPORTER>'
+err	  [possible values: human, json, lsp]
+err	
+err	  tip: a similar value exists: 'human'
+err	
+err	For more information, try '--help'.
+end	2

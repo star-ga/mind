@@ -12,7 +12,9 @@
 // named stderr line instead of the count path. On an admitting host a group_fd of
 // 999 (never open here) must give -EBADF (-9): with cpu and group_fd swapped the
 // kernel sees cpu 999 and gives -EINVAL instead, so this pins arg 3 to rdx and arg
-// 4 to r10. Exit 0 on either path; 1..6 name the failed step.
+// 4 to r10. A seccomp filter answers before the kernel reads the flags, so -EPERM
+// at the first call is the same refusal; every other answer there is step 1.
+// Exit 0 on either path; 1..6 name the failed step.
 fn spin(n: i64, acc: i64) -> i64 {
     if n <= 0 {
         return acc;
@@ -52,6 +54,9 @@ fn count(fd: i64) -> i64 {
 
 fn main() -> i64 {
     let bad: i64 = __mind_sys_perf_event_open(0, 0, 0 - 1, 0 - 1, 2147483648);
+    if bad == 0 - 1 {
+        return refused();
+    }
     if bad != 0 - 22 {
         return 1;
     }

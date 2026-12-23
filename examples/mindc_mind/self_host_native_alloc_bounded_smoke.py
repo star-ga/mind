@@ -56,7 +56,7 @@ printed for every compile and run.
 Flags:
   --compiler PATH  skip the derivation and use PATH as the bounded compiler
                    (e.g. the pinned testdata/selfhost_loop_bounded/stage1.elf)
-  --base-compiler PATH|NAME  a compiler minted from the base sources, or the name of a planted change
+  --base-compiler PATH|NAME  (the CI form, needs MINDC_BIN) a compiler minted from the base sources, or the name of a planted change
                    (optin_dead: bit 5 clear) that is minted here: the default-profile rows of class BUMP and
                    the no-line twins must give its image byte for byte
   --mutant NAME    mint a compiler from a scratch copy of the sources with ONE planted change
@@ -700,6 +700,9 @@ def main(argv: list[str]) -> int:
         return 1
     if "--mutant" in argv:
         return mutant_run(argv[argv.index("--mutant") + 1])
+    if "--base-compiler" in argv and not os.environ.get("MINDC_BIN"):  # the CI form: red anyway, but only after all native rows
+        print("  SKIP  mlir: MINDC_BIN not set, the CI form cannot compare its portable rows")
+        return 1
     print(f"native bounded allocator gate (arena={BOUNDED[0]} stack={BOUNDED[1]} "
           f"guard={BOUNDED[2]}, AS cap={AS_CAP})", flush=True)
     for name in CASES:

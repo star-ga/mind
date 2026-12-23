@@ -1,0 +1,105 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The closed forms of a counted loop, exact modulo 2^64, and the checks that tell when a
+// form is not exact.
+//
+// `+`, `-` and `*` wrap at 64 bits. `/` and `%` stop the program for a divisor of 0 and for the
+// smallest number divided by -1: the caller asks `loop_no_quotient` first.
+
+// 1 when `a / b` and `a % b` stop the program.
+pub fn loop_no_quotient(a: i64, b: i64) -> i64 {
+    if b == 0 || b == 0 - 1 && a == 0 - 9223372036854775807 - 1 {
+        return 1;
+    }
+    0
+}
+
+// 1 when the exact a + b does not fit in 64 bits.
+pub fn loop_add_over(a: i64, b: i64) -> i64 {
+    let s: i64 = a + b;
+    if ((a ^ s) & (b ^ s)) < 0 {
+        return 1;
+    }
+    0
+}
+
+// 1 when the exact a - b does not fit in 64 bits.
+pub fn loop_sub_over(a: i64, b: i64) -> i64 {
+    let s: i64 = a - b;
+    if ((a ^ b) & (a ^ s)) < 0 {
+        return 1;
+    }
+    0
+}
+
+// The sum of a * i + b for i in lo..hi, exact modulo 2^64 for each count of turns.
+//
+// The sum of the numbers below n is h * (n - 1 + n % 2) with h the lower half of n: for an even n
+// that is n / 2 * (n - 1), and for an odd n (n - 1) / 2 * n. The half is taken from the bits, so
+// a count of 2^63 or more, which is negative as an i64, is right too.
+pub fn loop_sum(a: i64, b: i64, lo: i64, hi: i64) -> i64 {
+    if hi <= lo {
+        return 0;
+    }
+    let n: i64 = hi - lo;
+    let below: i64 = ((n >> 1) & 9223372036854775807) * (n - 1 + (n & 1));
+    a * (lo * n + below) + b * n
+}
+
+// r to the power hi - lo by squares, 1 for an empty range. Exact for each count of turns.
+pub fn loop_power(r: i64, lo: i64, hi: i64) -> i64 {
+    if hi <= lo {
+        return 1;
+    }
+    let mut out: i64 = 1;
+    let mut base: i64 = r;
+    let mut left: i64 = hi - lo;
+    while left != 0 {
+        if (left & 1) == 1 {
+            out = out * base;
+        }
+        base = base * base;
+        left = (left >> 1) & 9223372036854775807;
+    }
+    out
+}
+
+// The count of the turns of lo..hi. A count that does not fit is the largest one.
+pub fn loop_turns(lo: i64, hi: i64) -> i64 {
+    if hi <= lo {
+        return 0;
+    }
+    if loop_sub_over(hi, lo) == 1 {
+        return 9223372036854775807;
+    }
+    hi - lo
+}
+
+// Division, remainder, order and shift of numbers without a sign, in the bits of an i64.
+pub fn loop_wide_below(a: i64, b: i64) -> i64 {
+    let top: i64 = 0 - 9223372036854775807 - 1;
+    if (a ^ top) < (b ^ top) {
+        return 1;
+    }
+    0
+}
+
+pub fn loop_wide_div(a: i64, b: i64) -> i64 {
+    if b < 0 {
+        return 1 - loop_wide_below(a, b);
+    }
+    if a >= 0 {
+        return a / b;
+    }
+    let q: i64 = (((a >> 1) & 9223372036854775807) / b) * 2;
+    q + 1 - loop_wide_below(a - q * b, b)
+}
+
+pub fn loop_wide_right(a: i64, count: i64) -> i64 {
+    if count == 0 {
+        return a;
+    }
+    (a >> count) & ((1 << (64 - count)) - 1)
+}

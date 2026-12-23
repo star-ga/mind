@@ -1,0 +1,95 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The test program of the module system: `modules_check <empty folder>`. It writes its projects
+// there and prints the count of answers and of failures. Its exit status is 1 when one failed and
+// 2 when it cannot test.
+
+import ck_api;
+import ck_bytes;
+import ck_case;
+import ck_deps;
+import ck_first;
+import ck_guards;
+import ck_imports;
+import ck_limits;
+import ck_loose;
+import ck_manifest;
+import ck_odd;
+import ck_old;
+import ck_order;
+import ck_out;
+import ck_project;
+import ck_reach;
+import ck_roots;
+import ck_rules;
+import ck_shared;
+import ck_stdnames;
+import ck_table;
+import ck_user;
+import ck_version;
+import ck_words;
+import front_buf;
+import front_mem;
+
+// A wrong answer must be counted: without this a program that compares nothing is green.
+fn ck_control(t: i64) -> i64 {
+    ck_quiet(t);
+    ck_case(t, "control");
+    ck_file(t, "a.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 1, "a.mind", "", "result 1");
+    ck_says(t, 0, "words");
+    ck_number(t, 1, 2);
+    if ck_count(t) == 3 && ck_failed(t) == 3 {
+        return 0;
+    }
+    1
+}
+
+pub fn main() -> i64 {
+    if __mind_argc() == 3 {
+        return ck_user_copy(__mind_argv(1), __mind_argv(2));
+    }
+    if __mind_argc() != 2 || __mind_load_i8(__mind_argv(1)) != 47 {
+        return 2;
+    }
+    let t: i64 = ck_new(__mind_argv(1));
+    if ck_control(ck_new(__mind_argv(1))) == 1 {
+        return 2;
+    }
+    ck_first_cases(t);
+    ck_version_cases(t);
+    ck_byte_cases(t);
+    ck_reach_cases(t);
+    ck_loose_cases(t);
+    ck_rule_cases(t);
+    ck_out_cases(t);
+    ck_shared_cases(t);
+    ck_stdname_cases(t);
+    ck_root_cases(t);
+    ck_odd_cases(t);
+    ck_old_cases(t);
+    ck_import_cases(t);
+    ck_order_cases(t);
+    ck_manifest_cases(t);
+    ck_project_cases(t);
+    ck_deps_cases(t);
+    ck_api_cases(t);
+    ck_table_cases(t);
+    ck_word_cases(t);
+    ck_limit_cases(t);
+    ck_guard_cases(t);
+    ck_user_cases(t);
+    let b: i64 = buf_new(mem_new());
+    buf_push_str(b, "answers: ");
+    buf_push_i64(b, ck_count(t));
+    buf_push_str(b, "\nfailed: ");
+    buf_push_i64(b, ck_failed(t));
+    buf_push_byte(b, 10);
+    __mind_write(1, buf_addr(b), buf_len(b), 0 - 1);
+    if ck_failed(t) > 0 {
+        return 1;
+    }
+    0
+}

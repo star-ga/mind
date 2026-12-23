@@ -1,0 +1,190 @@
+# Cases of the end-to-end check (diag_e2e) that the other tables do not hold. Rows: see diag_table.mind.
+# Answers of mindc 0.10.6 (676fc904) for x.mind: a function that returns a name of 40,000 letters `a`.
+# The request is larger than one read of 65,536 bytes and the answer is larger than one write.
+
+case	large:_40000_letters_check-human
+arg	--report=check
+arg	--format=human
+arg	--files=1
+rec	=x.mind
+rec	=fn main() -> i64 {\n    return a\+39999;;\n}\n
+num	0
+num	3
+num	30 40030
+rec	type-check
+rec	E2002
+rec	unknown identifier `a\+39999;`
+rec	
+rec	
+rec	
+out	x.mind:2:12: error: unknown identifier `a\+39999;` [type_check::E2002]
+run	parts
+end	1
+
+case	large:_40000_letters_check-json
+arg	--report=check
+arg	--format=json
+arg	--files=1
+rec	=x.mind
+rec	=fn main() -> i64 {\n    return a\+39999;;\n}\n
+num	0
+num	3
+num	30 40030
+rec	type-check
+rec	E2002
+rec	unknown identifier `a\+39999;`
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "x.mind",
+out	    "line": 2,
+out	    "col": 12,
+out	    "severity": "error",
+out	    "message": "unknown identifier `a\+39999;`",
+out	    "rule_id": "type_check::E2002",
+out	    "phase": "type_check"
+out	  }
+out	]
+run	parts
+end	1
+
+case	large:_40000_letters_check-lsp
+arg	--report=check
+arg	--format=lsp
+arg	--files=1
+rec	=x.mind
+rec	=fn main() -> i64 {\n    return a\+39999;;\n}\n
+num	0
+num	3
+num	30 40030
+rec	type-check
+rec	E2002
+rec	unknown identifier `a\+39999;`
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "type_check::E2002",
+out	    "message": "unknown identifier `a\+39999;`",
+out	    "range": {
+out	      "end": {
+out	        "character": 11,
+out	        "line": 1
+out	      },
+out	      "start": {
+out	        "character": 11,
+out	        "line": 1
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://x.mind"
+out	  }
+out	]
+run	parts
+end	1
+
+# Requests that are refused. A raw row is the whole request: "MINDREQ1", the size of the records,
+# the count of the arguments (two words) and the records.
+
+case	refused:_no_byte_at_all
+raw	
+end	-1
+
+case	refused:_the_first_eight_bytes_are_wrong
+raw	MINDREQ2\x00\+7;\x00\+7;
+end	-1
+
+case	refused:_a_head_of_23_bytes
+raw	MINDREQ1\x00\+7;\x00\+6;
+end	-1
+
+case	refused:_one_byte_after_the_records
+raw	MINDREQ1\x00\+7;\x00\+7;x
+end	-1
+
+case	refused:_a_record_passes_the_end
+raw	MINDREQ1\x08\x00\+6;\x00\+7;\x09\x00\+6;
+end	-1
+
+case	refused:_more_arguments_than_records
+raw	MINDREQ1\x00\+7;\x01\x00\+6;
+end	-1
+
+case	refused:_a_report_that_does_not_exist
+arg	--report=nothing
+arg	--files=0
+end	-1
+
+case	refused:_a_finding_of_eight_records
+arg	--report=check
+arg	--files=0
+num	-1
+num	3
+rec	
+rec	type-check
+rec	E2002
+rec	a message
+rec	
+rec	
+end	-1
+
+# The program cannot write its answer (exit status 2) or cannot read its request (exit status 1).
+
+case	no_output:_the_standard_output_is_closed_for_writing
+arg	--report=fix
+arg	--fixed=1
+arg	--files=0
+err	Fixed 1 files, 0 unfixable diagnostics remaining.
+run	closed
+end	0
+
+case	no_input:_the_standard_input_is_closed_for_reading
+arg	--report=fix
+arg	--fixed=1
+arg	--files=0
+err	Fixed 1 files, 0 unfixable diagnostics remaining.
+run	deaf
+end	0
+
+# Options that are wrong: the fault of the caller, so no answer.
+
+case	refused:_an_option_that_is_none
+arg	--report=check
+arg	--fromat=json
+arg	--files=0
+end	-1
+
+case	refused:_a_status_for_check
+arg	--report=check
+arg	--status=x
+arg	--files=0
+end	-1
+
+case	refused:_a_format_twice
+arg	--report=check
+arg	--format=json
+arg	--format=lsp
+arg	--files=0
+end	-1
+
+# A column above 16,777,216: the carets would need more memory than the program has.
+
+case	refused:_a_column_of_one_thousand_million
+arg	--report=compile
+arg	--files=1
+rec	=x.mind
+rec	=a\n
+num	0
+num	3
+num	1 1000000000 1
+rec	parse
+rec	E1001
+rec	a message
+rec	
+rec	
+rec	
+end	-1

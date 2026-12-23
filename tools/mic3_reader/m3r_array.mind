@@ -1,0 +1,179 @@
+// tools/mic3_reader/m3r_array.mind — rules on dense constants and on the
+// value_types tables of each scope.
+//
+// A dense constant has a fully known shape whose element count is the number
+// of its data words. A value_types row names a value of its own scope, and
+// never a value that a dense constant defines: the record types itself.
+
+import m3r_mem;
+import m3r_shape;
+import m3r_scope;
+
+// Element count of the shape field `f`: fills `out` and returns 1, or returns
+// 0 for a symbol or a product above 64 bits.
+fn m3r_extent(f: i64, out: i64) -> i64 {
+    let mut n: i64 = 1;
+    let mut i: i64 = 0;
+    while i < m3r_g(f, 1) {
+        let e: i64 = m3r_g(f, 0) + 16 * i;
+        if m3r_g(e, 0) != 0 {
+            return 0;
+        }
+        if m3r_mul_over(n, m3r_g(e, 1)) == 1 {
+            return 0;
+        }
+        n = n * m3r_g(e, 1);
+        i = i + 1;
+    }
+    m3r_s(out, 0, n);
+    return 1;
+}
+
+// Every dense constant at any depth, in program order.
+pub fn m3r_dense_ok(v: i64, stream: i64) -> i64 {
+    let c: i64 = m3r_g(v, 0);
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        let op: i64 = m3r_op(node);
+        if op == 42 {
+            // Cell 14 of the scope record holds the element count.
+            if m3r_extent(node + 48, v + 112) == 0 {
+                return m3r_bad(v, 116, m3r_fa(node, 0), 0, 0);
+            }
+            if m3r_g(v, 14) != m3r_fb(node, 3) {
+                return m3r_bad(v, 117, m3r_fa(node, 0), m3r_g(v, 14), m3r_fb(node, 3));
+            }
+        }
+        if m3r_is_region(op) == 1 {
+            let mut i: i64 = 0;
+            while m3r_kind(c, op, i) != 0 {
+                if m3r_kind(c, op, i) == 66 {
+                    if m3r_dense_ok(v, m3r_fa(node, i)) != 0 {
+                        return m3r_g(v, 9);
+                    }
+                }
+                i = i + 1;
+            }
+        }
+        node = m3r_next(node);
+    }
+    return 0;
+}
+
+// Define every id of the scope: what each record exposes, also inside If,
+// While and Region, but not inside a function. The first dense constant that
+// defines an id is noted for its slot.
+fn m3r_collect(v: i64, stream: i64) -> i64 {
+    let c: i64 = m3r_g(v, 0);
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        let op: i64 = m3r_op(node);
+        let mut i: i64 = 0;
+        while m3r_kind(c, op, i) != 0 {
+            let kind: i64 = m3r_kind(c, op, i);
+            if kind == 100 {
+                m3r_add(v, m3r_fa(node, i))
+            }
+            if kind == 88 || kind == 77 {
+                let mut w: i64 = 1;
+                if kind == 77 {
+                    w = 4;
+                }
+                let mut k: i64 = 0;
+                while k < m3r_fb(node, i) {
+                    m3r_add(v, m3r_g(m3r_fa(node, i), w * k));
+                    k = k + 1;
+                }
+            }
+            if kind == 66 && op != 21 {
+                m3r_collect(v, m3r_fa(node, i))
+            }
+            i = i + 1;
+        }
+        if op == 42 {
+            let at: i64 = m3r_g(v, 13) + 8 * m3r_slot(v, m3r_fa(node, 0));
+            if m3r_g(at, 0) == 0 {
+                m3r_s(at, 0, node)
+            }
+        }
+        node = m3r_next(node);
+    }
+    return 0;
+}
+
+fn m3r_row(v: i64, row: i64) -> i64 {
+    let id: i64 = m3r_g(row, 0);
+    if m3r_has(v, id) == 0 {
+        return m3r_bad(v, 118, id, 0, row);
+    }
+    let node: i64 = m3r_g(m3r_g(v, 13), m3r_slot(v, id));
+    if node == 0 {
+        return 0;
+    }
+    m3r_extent(node + 48, v + 112);
+    if m3r_g(row, 1) == m3r_fa(node, 1) && m3r_g(row, 2) == 0 && m3r_g(row, 3) == m3r_g(v, 14) {
+        return m3r_bad(v, 119, id, 0, row);
+    }
+    m3r_s(v, 15, node);
+    return m3r_bad(v, 120, id, 0, row);
+}
+
+// The rows of one scope, then each function the scope holds. `params` is the
+// parameter field of the function, or 0 for the module.
+pub fn m3r_scope_types(v: i64, stream: i64, table: i64, params: i64) -> i64 {
+    if m3r_g(table, 1) > 0 {
+        let base: i64 = m3r_g(v, 4);
+        let mark: i64 = m3r_mark(v);
+        m3r_s(v, 4, mark);
+        if params != 0 {
+            let mut p: i64 = 0;
+            while p < m3r_g(params, 1) {
+                m3r_add(v, m3r_g(m3r_g(params, 0), 2 * p + 1));
+                p = p + 1;
+            }
+        }
+        m3r_collect(v, stream);
+        let mut i: i64 = 0;
+        while i < m3r_g(table, 1) {
+            if m3r_row(v, m3r_g(table, 0) + 32 * i) != 0 {
+                return m3r_g(v, 9);
+            }
+            i = i + 1;
+        }
+        // Forget the dense constants of this scope, then its ids.
+        i = mark;
+        while i < m3r_mark(v) {
+            m3r_s(m3r_g(v, 13), m3r_g(m3r_g(v, 2), 2 * i), 0);
+            i = i + 1;
+        }
+        m3r_leave(v, mark);
+        m3r_s(v, 4, base)
+    }
+    return m3r_functions(v, stream);
+}
+
+fn m3r_functions(v: i64, stream: i64) -> i64 {
+    let c: i64 = m3r_g(v, 0);
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        let op: i64 = m3r_op(node);
+        if op == 21 {
+            if m3r_scope_types(v, m3r_fa(node, 4), node + 96, node + 32) != 0 {
+                return m3r_g(v, 9);
+            }
+        }
+        if op == 27 || op == 28 || op == 36 {
+            let mut i: i64 = 0;
+            while m3r_kind(c, op, i) != 0 {
+                if m3r_kind(c, op, i) == 66 {
+                    if m3r_functions(v, m3r_fa(node, i)) != 0 {
+                        return m3r_g(v, 9);
+                    }
+                }
+                i = i + 1;
+            }
+        }
+        node = m3r_next(node);
+    }
+    return 0;
+}

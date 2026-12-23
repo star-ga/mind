@@ -1,0 +1,204 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The three reporters of the compiler: a block with the source line and carets, one short
+// line, and one JSON object for each finding.
+
+import diag_buf;
+import diag_json;
+import diag_lines;
+import diag_set;
+
+fn dm_file(s: i64, d: i64) -> i64 {
+    if dd_file(d) < 0 {
+        return 0;
+    }
+    dg_at(ds_files(s), dd_file(d))
+}
+
+fn dm_severity(o: i64, d: i64) -> i64 {
+    if dd_severity(d) == ds_error() {
+        return dg_text(o, "error");
+    }
+    if dd_severity(d) == ds_warning() {
+        return dg_text(o, "warning");
+    }
+    if dd_severity(d) == ds_remark() {
+        return dg_text(o, "note");
+    }
+    dg_text(o, "info")
+}
+
+fn dm_paint(o: i64, color: i64, number: i64) -> i64 {
+    if color == 0 || number == 0 {
+        return 0;
+    }
+    dg_byte(o, 27);
+    dg_text(o, "[1;");
+    dg_num(o, number);
+    dg_byte(o, 109)
+}
+
+fn dm_plain(o: i64, color: i64, number: i64) -> i64 {
+    if color == 0 || number == 0 {
+        return 0;
+    }
+    dg_byte(o, 27);
+    dg_text(o, "[0m")
+}
+
+fn dm_color(d: i64) -> i64 {
+    if dd_severity(d) == ds_error() {
+        return 31;
+    }
+    if dd_severity(d) == ds_warning() {
+        return 33;
+    }
+    0
+}
+
+fn dm_bracket(o: i64, b: i64) -> i64 {
+    if dg_len(b) == 0 {
+        return 0;
+    }
+    dg_byte(o, 91);
+    dg_join(o, b);
+    dg_byte(o, 93)
+}
+
+// `error[phase][code]: message`. A plain text has no head.
+fn dm_head(o: i64, d: i64, color: i64) -> i64 {
+    if dd_severity(d) != ds_plain() {
+        dm_paint(o, color, dm_color(d));
+        dm_severity(o, d);
+        dm_bracket(o, dd_phase(d));
+        dm_bracket(o, dd_code(d));
+        dm_plain(o, color, dm_color(d));
+        dg_text(o, ": ")
+    }
+    dg_join(o, dd_message(d))
+}
+
+fn dm_place(o: i64, s: i64, d: i64) -> i64 {
+    let f: i64 = dm_file(s, d);
+    let mut path: i64 = 0;
+    if f != 0 {
+        path = df_path(f);
+    }
+    if path == 0 {
+        dg_text(o, "line ");
+        dg_num(o, dd_line(d));
+        dg_text(o, " column ");
+        return dg_num(o, dd_column(d));
+    }
+    dg_join(o, path);
+    dg_byte(o, 58);
+    dg_num(o, dd_line(d));
+    dg_byte(o, 58);
+    dg_num(o, dd_column(d))
+}
+
+// The source line of the finding and the carets below it, when the source has that line.
+fn dm_source(o: i64, s: i64, d: i64) -> i64 {
+    let f: i64 = dm_file(s, d);
+    if f == 0 {
+        return 0;
+    }
+    if df_size(f) < 0 {
+        return 0;
+    }
+    let start: i64 = dn_start(df_index(f), df_size(f), dd_line(d));
+    if start < 0 {
+        return 0;
+    }
+    let end: i64 = dn_end(df_text(f), df_size(f), start);
+    dg_text(o, "\n   | ");
+    dg_bytes(o, df_text(f) + start, end - start);
+    dg_text(o, "\n   | ");
+    dn_carets(o, df_text(f) + start, end - start, dd_column(d), dd_length(d))
+}
+
+fn dm_remark(o: i64, name: String, color: i64, number: i64, text: i64) -> i64 {
+    dg_byte(o, 10);
+    dm_paint(o, color, number);
+    dg_text(o, name);
+    dm_plain(o, color, number);
+    dg_text(o, ": ");
+    dg_join(o, text)
+}
+
+// The block form, with no line feed after it.
+pub fn dm_human(o: i64, s: i64, d: i64, color: i64) -> i64 {
+    dm_head(o, d, color);
+    if dd_line(d) != 0 {
+        dg_text(o, "\n  --> ");
+        dm_place(o, s, d);
+        dm_source(o, s, d)
+    }
+    let mut i: i64 = 0;
+    while i < dg_len(dd_notes(d)) {
+        dm_remark(o, "note", color, 36, dg_at(dd_notes(d), i));
+        i = i + 1;
+    }
+    if dd_help(d) != 0 {
+        dm_remark(o, "help", color, 32, dd_help(d))
+    }
+    0
+}
+
+pub fn dm_short(o: i64, s: i64, d: i64, color: i64) -> i64 {
+    dm_head(o, d, color);
+    if dd_line(d) != 0 {
+        dg_text(o, " (");
+        dm_place(o, s, d);
+        dg_byte(o, 41)
+    }
+    0
+}
+
+fn dm_json_span(o: i64, s: i64, d: i64) -> i64 {
+    if dd_line(d) == 0 {
+        return dg_text(o, "null");
+    }
+    let f: i64 = dm_file(s, d);
+    let mut path: i64 = 0;
+    if f != 0 {
+        path = df_path(f);
+    }
+    if path == 0 {
+        dg_text(o, "{\"file\":null")
+    } else {
+        dj_buf(o, "{\"file\":", path)
+    }
+    dj_num(o, ",\"line\":", dd_line(d));
+    dj_num(o, ",\"column\":", dd_column(d));
+    dj_num(o, ",\"length\":", dd_length(d));
+    dg_byte(o, 125)
+}
+
+pub fn dm_json(o: i64, s: i64, d: i64) -> i64 {
+    dj_buf(o, "{\"phase\":", dd_phase(d));
+    dj_buf(o, ",\"code\":", dd_code(d));
+    dg_text(o, ",\"severity\":\"");
+    dm_severity(o, d);
+    dj_buf(o, "\",\"message\":", dd_message(d));
+    dg_text(o, ",\"span\":");
+    dm_json_span(o, s, d);
+    dg_text(o, ",\"notes\":[");
+    let mut i: i64 = 0;
+    while i < dg_len(dd_notes(d)) {
+        if i > 0 {
+            dg_byte(o, 44)
+        }
+        dj_buf(o, "", dg_at(dd_notes(d), i));
+        i = i + 1;
+    }
+    dg_text(o, "],\"help\":");
+    if dd_help(d) == 0 {
+        dg_text(o, "null")
+    } else {
+        dj_buf(o, "", dd_help(d))
+    }
+    dg_byte(o, 125)
+}

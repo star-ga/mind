@@ -1,0 +1,392 @@
+// tools/mic3_reader/m3r_say.mind — the text of every named error, word for
+// word the text of the host compiler, so the two can be compared byte by byte.
+//
+// `fd` is a descriptor (0 .. 2) or a writer, the address of
+// [ address | size | length | descriptor | failed ]. A writer with descriptor
+// -1 keeps what fits. Any other one writes a full buffer out and remembers a
+// write that failed; m3r_finish writes the rest and tells.
+
+import m3r_mem;
+import m3r_wire;
+import m3r_shape;
+
+pub fn m3r_t(fd: i64, s: String) -> i64 {
+    return m3r_bytes(fd, s.addr, s.len);
+}
+
+pub fn m3r_bytes(fd: i64, p: i64, n: i64) -> i64 {
+    let mut at: i64 = 0;
+    if fd > 2 {
+        while at < n {
+            if m3r_g(fd, 2) == m3r_g(fd, 1) {
+                if m3r_g(fd, 3) < 0 {
+                    return n;
+                }
+                m3r_finish(fd)
+            }
+            __mind_store_i8(m3r_g(fd, 0) + m3r_g(fd, 2), m3r_b(p, at));
+            m3r_s(fd, 2, m3r_g(fd, 2) + 1);
+            at = at + 1;
+        }
+        return n;
+    }
+    while at < n {
+        let w: i64 = __mind_write(fd, p + at, n - at, 0 - 1);
+        if w <= 0 {
+            return 0 - 1;
+        }
+        at = at + w;
+    }
+    return n;
+}
+
+// A writer with a buffer of `size` bytes (at least 1).
+pub fn m3r_writer(fd: i64, size: i64) -> i64 {
+    let w: i64 = m3r_zeros(5);
+    m3r_s(w, 0, m3r_alloc(size));
+    m3r_s(w, 1, size);
+    m3r_s(w, 3, fd);
+    return w;
+}
+
+// Write out what the buffer holds. 0, or -1 when a write of this writer failed.
+pub fn m3r_finish(w: i64) -> i64 {
+    let n: i64 = m3r_g(w, 2);
+    m3r_s(w, 2, 0);
+    if m3r_bytes(m3r_g(w, 3), m3r_g(w, 0), n) < 0 {
+        m3r_s(w, 4, 0 - 1)
+    }
+    return m3r_g(w, 4);
+}
+
+pub fn m3r_writer_free(w: i64) -> i64 {
+    __mind_free(m3r_g(w, 0));
+    return __mind_free(w);
+}
+
+// An unsigned 64-bit value in decimal.
+pub fn m3r_dec(fd: i64, value: i64) -> i64 {
+    let buf: i64 = m3r_alloc(32);
+    let mut at: i64 = 24;
+    let mut v: i64 = value;
+    if v < 0 {
+        // Divide by ten in two steps: the halves stay positive.
+        let half: i64 = (v >> 1) & m3r_max_i64();
+        let q: i64 = half / 5;
+        at = at - 1;
+        __mind_store_i8(buf + at, 48 + (v - q * 10));
+        v = q;
+    }
+    while v > 0 || at == 24 {
+        at = at - 1;
+        __mind_store_i8(buf + at, 48 + v % 10);
+        v = v / 10;
+    }
+    m3r_bytes(fd, buf + at, 24 - at);
+    __mind_free(buf);
+    return 0;
+}
+
+fn m3r_nibble(v: i64, upper: i64) -> i64 {
+    if v < 10 {
+        return 48 + v;
+    }
+    if upper == 1 {
+        return 55 + v;
+    }
+    return 87 + v;
+}
+
+fn m3r_hex(fd: i64, v: i64, upper: i64) -> i64 {
+    let buf: i64 = m3r_alloc(8);
+    __mind_store_i8(buf, 48);
+    __mind_store_i8(buf + 1, 120);
+    __mind_store_i8(buf + 2, m3r_nibble((v >> 4) & 15, upper));
+    __mind_store_i8(buf + 3, m3r_nibble(v & 15, upper));
+    m3r_bytes(fd, buf, 4);
+    __mind_free(buf);
+    return 0;
+}
+
+// "<before><number><after>".
+fn m3r_n(fd: i64, before: String, v: i64, after: String) -> i64 {
+    m3r_t(fd, before);
+    m3r_dec(fd, v);
+    return m3r_t(fd, after);
+}
+
+fn m3r_rank(c: i64, fd: i64, rank: i64) -> i64 {
+    return m3r_bytes(fd, m3r_rank_addr(c, rank), m3r_rank_len(c, rank));
+}
+
+fn m3r_say_magic(c: i64, fd: i64) -> i64 {
+    let p: i64 = m3r_g(c, 0);
+    m3r_t(fd, "invalid MIC3 magic: expected [77, 73, 67, 51], got [");
+    m3r_dec(fd, m3r_b(p, 0));
+    m3r_n(fd, ", ", m3r_b(p, 1), ", ");
+    m3r_dec(fd, m3r_b(p, 2));
+    return m3r_n(fd, ", ", m3r_b(p, 3), "]");
+}
+
+// Errors 1 .. 33: the body did not decode.
+pub fn m3r_say_parse(c: i64, fd: i64) -> i64 {
+    let code: i64 = m3r_err(c);
+    let a: i64 = m3r_g(c, 4);
+    let b: i64 = m3r_g(c, 5);
+    if code == 1 {
+        return m3r_n(fd, "mic@3 input too large: ", a, " bytes (max 10485760)");
+    }
+    if code == 2 {
+        return m3r_say_magic(c, fd);
+    }
+    if code == 3 {
+        m3r_t(fd, "unsupported MIC3 version: this build reads 0x01..=0x05, got ");
+        return m3r_hex(fd, a, 1);
+    }
+    if code == 4 {
+        return m3r_t(fd, "failed to fill whole buffer");
+    }
+    if code == 5 {
+        return m3r_t(fd, "ULEB128 overflow");
+    }
+    if code == 6 {
+        return m3r_t(fd, "ULEB128 too long (> 10 bytes)");
+    }
+    if code == 7 {
+        m3r_n(fd, "element count ", a, " exceeds input size ");
+        m3r_dec(fd, b);
+        return m3r_t(fd, " (each element needs >=1 byte)");
+    }
+    if code == 8 {
+        m3r_n(fd, "string-table entry length ", a, " exceeds input size ");
+        return m3r_dec(fd, b);
+    }
+    if code == 9 {
+        return m3r_t(fd, "invalid UTF-8 in string table");
+    }
+    if code == 10 {
+        m3r_n(fd, "next_id ", a, " implausibly exceeds input size ");
+        m3r_dec(fd, b);
+        return m3r_t(fd, " (alloc-bomb guard)");
+    }
+    if code == 11 {
+        m3r_n(fd, "string index ", a, " out of bounds (table size ");
+        m3r_dec(fd, b);
+        return m3r_t(fd, ")");
+    }
+    if code == 12 {
+        return m3r_t(fd, "decoded string output exceeds the amplification budget (possible mic@3 string-reference decompression bomb)");
+    }
+    if code == 13 {
+        return m3r_n(fd, "invalid opt-vid tag: ", a, "");
+    }
+    if code == 14 {
+        return m3r_n(fd, "invalid opt-f64 tag: ", a, "");
+    }
+    if code == 15 {
+        return m3r_n(fd, "invalid opt-string tag: ", a, "");
+    }
+    if code == 16 {
+        return m3r_n(fd, "invalid opt-i64 tag: ", a, "");
+    }
+    if code == 17 {
+        return m3r_n(fd, "unknown shape-dim tag: ", a, "");
+    }
+    if code == 18 {
+        return m3r_n(fd, "unknown dtype byte: ", a, "");
+    }
+    if code == 19 {
+        return m3r_n(fd, "unknown binop byte: ", a, "");
+    }
+    if code == 20 {
+        return m3r_n(fd, "unknown padding byte: ", a, "");
+    }
+    if code == 21 {
+        return m3r_n(fd, "unknown sparse layout byte: ", a, "");
+    }
+    if code == 22 {
+        return m3r_n(fd, "unknown callconv byte: ", a, "");
+    }
+    return m3r_say_nested(c, fd, code, a, b);
+}
+
+fn m3r_say_nested(c: i64, fd: i64, code: i64, a: i64, b: i64) -> i64 {
+    if code == 23 {
+        return m3r_t(fd, "instruction nesting depth exceeds limit 256");
+    }
+    if code == 24 {
+        return m3r_t(fd, "type-annotation nesting depth exceeds limit 256");
+    }
+    if code == 25 {
+        m3r_t(fd, "unknown opcode: ");
+        return m3r_hex(fd, a, 1);
+    }
+    if code == 26 {
+        m3r_t(fd, "opcode 0x2D (ConstStr) needs MIC3 version 0x05, stream is ");
+        return m3r_hex(fd, a, 1);
+    }
+    if code == 27 {
+        return m3r_n(fd, "unknown TypeAnn tag: ", a, "");
+    }
+    if code == 28 {
+        m3r_n(fd, "value_types table keys must be strictly ascending (got %", a, " after %");
+        m3r_dec(fd, b);
+        return m3r_t(fd, ")");
+    }
+    if code == 29 {
+        m3r_t(fd, "value_types entry: unknown dtype tag ");
+        return m3r_hex(fd, a, 0);
+    }
+    if code == 30 {
+        m3r_t(fd, "value_types entry: unknown size_kind ");
+        return m3r_hex(fd, a, 0);
+    }
+    if code == 31 {
+        m3r_t(fd, "unknown extern binding kind ");
+        m3r_hex(fd, a, 1);
+        m3r_t(fd, " for `");
+        m3r_rank(c, fd, b);
+        return m3r_t(fd, "`");
+    }
+    if code == 32 {
+        m3r_t(fd, "extern binding record for `");
+        m3r_rank(c, fd, a);
+        return m3r_t(fd, "` is not directly after its base declaration");
+    }
+    return m3r_t(fd, "MIC3 version 0x04 is the draft semantic layout, which this reader does not cover");
+}
+
+// Errors 34 .. 38: what follows the body.
+pub fn m3r_say_tail(c: i64, fd: i64) -> i64 {
+    let code: i64 = m3r_err(c);
+    if code == 34 {
+        m3r_dec(fd, m3r_g(c, 4));
+        return m3r_t(fd, " bytes of the body are followed by data that is not a MAP epilogue");
+    }
+    if code == 35 {
+        return m3r_t(fd, "MAP epilogue is malformed (leftover bytes, or a non-minimal length encoding)");
+    }
+    if code == 38 {
+        m3r_n(fd, "MAP epilogue byte ", m3r_g(c, 4), " differs from its canonical re-encoding ");
+        return m3r_t(fd, "(keys out of canonical order, or a non-canonical value encoding)");
+    }
+    let key: i64 = m3r_g(m3r_g(c, 37), 0);
+    m3r_t(fd, "MAP key `");
+    m3r_bytes(fd, key, m3r_g(m3r_g(c, 37), 1));
+    if code == 36 {
+        return m3r_t(fd, "` appears more than once");
+    }
+    m3r_t(fd, "` is in the reserved `");
+    if m3r_b(key, 0) == 115 {
+        m3r_t(fd, "signature.")
+    } else {
+        m3r_t(fd, "evidence_chain.")
+    }
+    return m3r_t(fd, "` namespace but is not a defined key of it; the reader does not know this key");
+}
+
+fn m3r_say_dtype(fd: i64, t: i64) -> i64 {
+    if t == 0 {
+        return m3r_t(fd, "I32");
+    }
+    if t == 1 {
+        return m3r_t(fd, "I64");
+    }
+    if t == 2 {
+        return m3r_t(fd, "F32");
+    }
+    if t == 3 {
+        return m3r_t(fd, "F64");
+    }
+    if t == 4 {
+        return m3r_t(fd, "BF16");
+    }
+    if t == 5 {
+        return m3r_t(fd, "F16");
+    }
+    return m3r_t(fd, "Q16");
+}
+
+fn m3r_say_array(fd: i64, dtype: i64, dynamic: i64, n: i64) -> i64 {
+    m3r_t(fd, "ArrayType { elem_dtype: ");
+    m3r_say_dtype(fd, dtype);
+    if dynamic == 1 {
+        return m3r_t(fd, ", size: Dynamic }");
+    }
+    return m3r_n(fd, ", size: Fixed(", n, ") }");
+}
+
+fn m3r_say_rule(fd: i64, rule: i64) -> i64 {
+    if rule == 0 {
+        return m3r_t(fd, "axes must be non-negative");
+    }
+    if rule == 1 {
+        return m3r_t(fd, "axis must be non-negative");
+    }
+    if rule == 2 {
+        return m3r_t(fd, "conv2d strides must be positive");
+    }
+    if rule == 3 {
+        return m3r_t(fd, "conv2d_grad_input strides must be positive");
+    }
+    return m3r_t(fd, "conv2d_grad_filter strides must be positive");
+}
+
+// Codes 101 .. 121 of the scope record `v`.
+pub fn m3r_say_verify(v: i64, fd: i64) -> i64 {
+    let code: i64 = m3r_g(v, 9);
+    let id: i64 = m3r_g(v, 10);
+    let idx: i64 = m3r_g(v, 11);
+    let x: i64 = m3r_g(v, 12);
+    if code == 101 {
+        return m3r_n(fd, "single-assignment violated: value %", id, " is defined more than once");
+    }
+    if code == 102 {
+        return m3r_n(fd, "define-before-use violated: value %", id, " is used before it is defined");
+    }
+    if code == 111 {
+        return m3r_n(fd, "duplicate definition for value %%", id, "");
+    }
+    if code == 112 {
+        m3r_n(fd, "use of undefined value %%", id, " at instruction ");
+        return m3r_dec(fd, idx);
+    }
+    if code == 113 {
+        m3r_n(fd, "invalid operand in instruction ", idx, ": ");
+        return m3r_say_rule(fd, x);
+    }
+    if code == 114 {
+        return m3r_t(fd, "module is missing an Output instruction");
+    }
+    if code == 115 {
+        m3r_n(fd, "next_id ", id, " is smaller than required ");
+        return m3r_dec(fd, x);
+    }
+    if code == 116 || code == 117 {
+        m3r_n(fd, "malformed ConstDenseTensor for value %%", id, ": ");
+        if code == 116 {
+            return m3r_t(fd, "shape is not a fully-known fixed extent");
+        }
+        m3r_n(fd, "shape element count ", idx, " != data length ");
+        return m3r_dec(fd, x);
+    }
+    if code == 118 {
+        return m3r_n(fd, "value_types entry for value %%", id, " names a value not defined in its owning scope");
+    }
+    if code == 119 {
+        m3r_n(fd, "redundant value_types entry for ConstDenseTensor value %%", id, ": value ");
+        m3r_say_array(fd, m3r_g(x, 1), m3r_g(x, 2), m3r_g(x, 3));
+        return m3r_t(fd, " is intrinsically typed by a ConstDenseTensor node; an explicit value_types entry is a redundant authority");
+    }
+    if code == 121 {
+        m3r_n(fd, "invalid operand in instruction ", idx, ": intrinsic `");
+        m3r_rank(m3r_g(v, 0), fd, id);
+        m3r_n(fd, "` expects ", m3r_g(v, 15), " i64 argument(s) (i64 ABI — RFC 0005); got ");
+        return m3r_dec(fd, x);
+    }
+    m3r_n(fd, "aggregate type conflict for value %%", id, ": explicit value_types entry ");
+    m3r_say_array(fd, m3r_g(x, 1), m3r_g(x, 2), m3r_g(x, 3));
+    m3r_t(fd, " disagrees with the ConstDenseTensor node type ");
+    m3r_say_array(fd, m3r_fa(m3r_g(v, 15), 1), 0, m3r_g(v, 14));
+    return m3r_t(fd, " for the same value");
+}

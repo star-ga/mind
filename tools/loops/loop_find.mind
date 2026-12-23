@@ -1,0 +1,75 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Marked loops, and the slots of a node that hold statements.
+
+import front_buf;
+import front_kinds;
+import front_mem;
+import front_names;
+import front_nodes;
+import front_state;
+import loop_state;
+
+pub fn loop_marked(p: i64, id: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    if node_is(st, id, nk_for()) == 0 && node_is(st, id, nk_foreach()) == 0 {
+        return 0;
+    }
+    let l: i64 = node_e(st, id);
+    let word: String = "collapse";
+    let mut i: i64 = 0;
+    while i < ivec_len(l) {
+        let name: i64 = node_a(st, ivec_get(l, i));
+        if bytes_eq(stab_addr(st_stab(st), name), stab_len(st_stab(st), name), word.addr, word.len) == 1 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// 1 when a marked loop is in the file. A file with none ends here.
+pub fn loop_any(p: i64) -> i64 {
+    let mut id: i64 = st_nodes(loop_st(p));
+    while id > 0 {
+        if loop_marked(p, id) == 1 {
+            return 1;
+        }
+        id = id - 1;
+    }
+    0
+}
+
+// 1 when the slot of a node of this kind holds statements that run one after the other. The bodies
+// of loops stand in three slots, those of `if` in two.
+pub fn loop_is_body(kind: i64, slot: i64) -> i64 {
+    let mut own: i64 = 0 - 1;
+    if kind - nk_block() == 0 || kind - nk_region() == 0 {
+        own = 0;
+    }
+    if kind - nk_while() == 0 || kind - nk_if() == 0 && slot == 1 {
+        own = 1;
+    }
+    if kind - nk_foreach() == 0 {
+        own = 2;
+    }
+    if kind - nk_for() == 0 || kind - nk_if() == 0 && slot == 3 || kind - nk_closure() == 0 {
+        own = 3;
+    }
+    if kind - nk_fn_def() == 0 {
+        own = 4;
+    }
+    if own - slot == 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn loop_is_repeated(kind: i64) -> i64 {
+    if kind - nk_for() == 0 || kind - nk_foreach() == 0 || kind - nk_while() == 0 {
+        return 1;
+    }
+    0
+}

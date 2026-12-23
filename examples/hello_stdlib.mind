@@ -1,3 +1,5 @@
+// ASPIRATIONAL DEMO — not yet buildable with the open mindc. Today: `mindc check`. Missing: `vec_free` in a built program.
+
 // Hello, std.vec — minimal RFC 0005 cookbook example.
 //
 // Demonstrates the pure-MIND standard library landed in mindc v0.4.2.

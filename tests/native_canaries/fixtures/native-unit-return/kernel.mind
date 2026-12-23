@@ -1,0 +1,206 @@
+// The unit value `()` and `return ()`: functions with no result, unit parameters, unit bindings and
+// unit from `if`. Each effect is recorded in one cell, so a dropped or repeated call, a wrong
+// order, or an argument shifted by a unit parameter changes the digest. No `match` and no block
+// value: this program needs the unit value only.
+
+fn ur_mix(acc: i64, v: i64) -> i64 {
+    acc * 1000003 + v
+}
+
+fn put(cell: i64, tag: i64) {
+    __mind_store_i64(cell, __mind_load_i64(cell) * 31 + tag);
+}
+
+fn put_typed(cell: i64, tag: i64) -> () {
+    put(cell, tag);
+}
+
+fn put_below(cell: i64, n: i64) {
+    if n > 3 {
+        return ();
+    }
+    put(cell, n);
+}
+
+fn put_until(cell: i64, n: i64) {
+    let mut i: i64 = 0;
+    while i < 10 {
+        if i == n {
+            return ();
+        }
+        put(cell, i);
+        i = i + 1;
+    }
+    put(cell, 99);
+}
+
+fn nothing() {
+}
+
+fn give(cell: i64) -> () {
+    put(cell, 7);
+    ()
+}
+
+fn first(u: (), x: i64, y: i64) -> i64 {
+    x * 10 + y
+}
+
+fn middle(x: i64, u: (), y: i64) -> i64 {
+    x * 10 + y
+}
+
+fn many(a: (), b: i64, c: (), d: i64, e: (), f: i64) -> i64 {
+    b * 10000 + d * 100 + f
+}
+
+fn only(u: ()) -> i64 {
+    42
+}
+
+fn both(u: (), v: ()) -> i64 {
+    24
+}
+
+fn take(u: (), k: i64) -> i64 {
+    k
+}
+
+fn read(cell: i64) -> i64 {
+    __mind_load_i64(cell)
+}
+
+pub fn ur_effects(rounds: i64) -> i64 {
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, 0);
+    let mut acc: i64 = 0;
+    let mut i: i64 = 0;
+    while i < rounds {
+        nothing();
+        put(cell, 1);
+        put_typed(cell, 2);
+        put_below(cell, i % 7);
+        put_until(cell, i % 4);
+        let u: () = give(cell);
+        let v: () = ();
+        let w: () = u;
+        acc = ur_mix(acc, read(cell));
+        acc = ur_mix(acc, both(w, v));
+        acc = ur_mix(acc, only(nothing()));
+        i = i + 1;
+    }
+    acc
+}
+
+pub fn ur_params(rounds: i64) -> i64 {
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, 1);
+    let mut acc: i64 = 0;
+    let mut i: i64 = 0;
+    while i < rounds {
+        acc = ur_mix(acc, first((), 4, i));
+        acc = ur_mix(acc, middle(4, (), i));
+        acc = ur_mix(acc, many((), i, (), i + 1, (), i + 2));
+        let r: i64 = take(put(cell, 5), read(cell));
+        acc = ur_mix(acc, r);
+        acc = ur_mix(acc, first(give(cell), read(cell), 3));
+        acc = ur_mix(acc, read(cell));
+        i = i + 1;
+    }
+    acc
+}
+
+pub fn ur_blocks(rounds: i64) -> i64 {
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, 0);
+    let mut acc: i64 = 0;
+    let mut i: i64 = 0;
+    while i < rounds {
+        let mut n: i64 = 0;
+        while n < i % 6 {
+            n = n + 1;
+        }
+        let u: () = ();
+        let v: () = if i % 2 == 0 {
+            put(cell, 3);
+        };
+        let w: () = if i % 3 == 0 {
+            put(cell, 4)
+        } else {
+            put(cell, 5)
+        };
+        if i % 3 == 0 {
+            put(cell, 6)
+        } else if i % 3 == 1 {
+            ()
+        } else {
+            put(cell, 8);
+        }
+        acc = ur_mix(acc, n * 100 + read(cell) + take(u, 1) + take(v, 1) + take(w, 1));
+        i = i + 1;
+    }
+    acc
+}
+
+// Recursion with no result: the effect before the call and the one after it.
+fn descend(cell: i64, n: i64) {
+    if n == 0 {
+        return ();
+    }
+    put(cell, n);
+    descend(cell, n - 1);
+    put(cell, n + 16);
+}
+
+// The call in tail position has no `;`, and the last statement returns the unit value.
+fn put_tail(cell: i64, tag: i64) -> () {
+    put(cell, tag)
+}
+
+fn put_end(cell: i64, tag: i64) {
+    put(cell, tag);
+    return ();
+}
+
+// Unit parameters between values that stand past the sixth argument place.
+fn wide(cell: i64, a: (), b: i64, c: i64, d: (), e: i64, f: i64, g: i64, h: (), i: i64, j: i64) {
+    put(cell, b);
+    put(cell, c);
+    put(cell, e);
+    put(cell, f);
+    put(cell, g);
+    put(cell, i);
+    put(cell, j);
+}
+
+fn walk(cell: i64, n: i64) {
+    for i in 0..12 {
+        if i == 2 {
+            continue;
+        }
+        if i == n {
+            break;
+        }
+        put(cell, i);
+    }
+}
+
+pub fn ur_shapes(rounds: i64, zero: i64) -> i64 {
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, 0);
+    let mut acc: i64 = 0;
+    for i in 0..rounds {
+        descend(cell, i % 5);
+        acc = ur_mix(acc, read(cell));
+        put_tail(cell, i);
+        put_end(cell, i + 1);
+        acc = ur_mix(acc, read(cell));
+        wide(cell, (), i, i + 1, (), i + 2, i + 3, i + 4, put(cell, 9), i + 5, i + 6);
+        acc = ur_mix(acc, read(cell));
+        walk(cell, i % 14);
+        put_below(cell, zero + -9223372036854775808);
+        put_below(cell, 9223372036854775807 + zero);
+        acc = ur_mix(acc, read(cell));
+    }
+    acc
+}

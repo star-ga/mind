@@ -1,8 +1,4 @@
-// ASPIRATIONAL DEMO — not yet buildable with the open mindc.
-// Uses surface syntax pending in the strict build/lowering parser (roadmap Phase 10.6):
-// tuple-destructuring `let (a, b) = f()`, `as` casts, tensor indexing, `for i in 0..n`.
-// `mindc check` parses it (recovery parser); `mindc build` reports the exact unimplemented
-// construct + line until those land. Tracking: docs/roadmap.md Phase 10.6.
+// ASPIRATIONAL DEMO — not yet buildable with the open mindc. Today: `mindc check`. Missing: `tensor.zeros` with a run-time size, `diff tensor` parameters, `backward`.
 
 // Copyright 2025-2026 STARGA Inc.
 // Licensed under the Apache License, Version 2.0
@@ -33,41 +29,36 @@ import std.tensor;
 
 fn linspace(start: f64, end: f64, n: i32) -> tensor<f64[N]> {
     let step = (end - start) / (n - 1) as f64;
-    let grid: tensor<f64[N]> = tensor.zeros[f64, (n,)];
+    let grid: tensor<f64[N]> = tensor.zeros(f64, [n]);
     for i in 0..n {
         grid[i] = start + (i as f64) * step;
     }
     return grid;
 }
 
-fn interp_linear(x_grid: tensor<f64[N]>, y_grid: tensor<f64[N]>,
-                 n: i32, x_query: f64) -> f64 {
+fn interp_linear(x_grid: tensor<f64[N]>, y_grid: tensor<f64[N]>, n: i32, x_query: f64) -> f64 {
     let x_min = x_grid[0];
     let x_max = x_grid[n - 1];
-    if x_query <= x_min { return y_grid[0]; }
-    if x_query >= x_max { return y_grid[n - 1]; }
+    if x_query <= x_min {
+        return y_grid[0];
+    }
+    if x_query >= x_max {
+        return y_grid[n - 1];
+    }
     let step = (x_max - x_min) / (n - 1) as f64;
     let idx_f = (x_query - x_min) / step;
     let idx = idx_f as i32;
-    if idx >= n - 1 { return y_grid[n - 1]; }
+    if idx >= n - 1 {
+        return y_grid[n - 1];
+    }
     let t = idx_f - (idx as f64);
     return y_grid[idx] * (1.0 - t) + y_grid[idx + 1] * t;
 }
 
 fn gauss_laguerre_nodes_16() -> (tensor<f64[16]>, tensor<f64[16]>) {
     // 16-point for faster inverse iterations (less accuracy, more speed)
-    let nodes: tensor<f64[16]> = [
-        0.08764941047892,  0.46269632891508,  1.14105777483088,  2.12928364509838,
-        3.43708663389320,  5.07801861543098,  7.07033853504824,  9.43831433639190,
-       12.21422336552206, 15.44152736113498, 19.18015685652091, 23.51590569396477,
-       28.57872974053178, 34.58339875396774, 41.94045264756756, 51.70116033954869
-    ];
-    let weights: tensor<f64[16]> = [
-        0.20615171495780,  0.33105785495577,  0.26579577764422,  0.13629693429638,
-        0.04731182739822,  0.01129222337849,  0.00184010567660,  0.00020037746836,
-        0.00001400994281,  0.00000060058480,  0.00000001484697,  0.00000000019190,
-        0.00000000000112,  0.00000000000000,  0.00000000000000,  0.00000000000000
-    ];
+    let nodes: tensor<f64[16]> = [0.08764941047892, 0.46269632891508, 1.14105777483088, 2.12928364509838, 3.4370866338932, 5.07801861543098, 7.07033853504824, 9.4383143363919, 12.21422336552206, 15.44152736113498, 19.18015685652091, 23.51590569396477, 28.57872974053178, 34.58339875396774, 41.94045264756756, 51.70116033954869];
+    let weights: tensor<f64[16]> = [0.2061517149578, 0.33105785495577, 0.26579577764422, 0.13629693429638, 0.04731182739822, 0.01129222337849, 0.0018401056766, 0.00020037746836, 0.00001400994281, 0.0000006005848, 0.00000001484697, 0.0000000001919, 0.00000000000112, 0.0, 0.0, 0.0];
     return (nodes, weights);
 }
 
@@ -78,16 +69,9 @@ fn gauss_laguerre_nodes_16() -> (tensor<f64[16]>, tensor<f64[16]>) {
 // Same as the standard shift operator, but operates on diff tensors so
 // gradients flow backward through all operations.
 
-fn apply_shift_operator_diff(
-    x_grid: tensor<f64[N]>,
-    h: diff tensor<f32[N]>,
-    n_grid: i32,
-    a_vals: diff tensor<f32[N]>,     // Learnable coefficients
-    b_vals: diff tensor<f32[N]>,
-    c_vals: diff tensor<f32[N]>,
-    dt: f64
-) -> diff tensor<f32[N]> {
-    let h_new: diff tensor<f32[N]> = tensor.zeros[f32, (n_grid,)];
+// a_vals, b_vals and c_vals are the learnable coefficients.
+fn apply_shift_operator_diff(x_grid: tensor<f64[N]>, h: diff tensor<f32[N]>, n_grid: i32, a_vals: diff tensor<f32[N]>, b_vals: diff tensor<f32[N]>, c_vals: diff tensor<f32[N]>, dt: f64) -> diff tensor<f32[N]> {
+    let h_new: diff tensor<f32[N]> = tensor.zeros(f32, [n_grid]);
 
     for i in 0..n_grid {
         let xi = x_grid[i];
@@ -99,12 +83,11 @@ fn apply_shift_operator_diff(
         let shift_drift = 2.0 * bi * (dt as f32);
 
         // Interpolation produces differentiable values
-        let h_plus  = interp_linear(x_grid, h, n_grid, xi + (shift_diff as f64));
+        let h_plus = interp_linear(x_grid, h, n_grid, xi + (shift_diff as f64));
         let h_minus = interp_linear(x_grid, h, n_grid, xi - (shift_diff as f64));
         let h_drift = interp_linear(x_grid, h, n_grid, xi + (shift_drift as f64));
 
-        h_new[i] = 0.25 * h_plus + 0.25 * h_minus + 0.5 * h_drift
-                  + (dt as f32) * ci * h[i];
+        h_new[i] = (0.25 * h_plus + 0.25 * h_minus + 0.5 * h_drift) as f32 + (dt as f32) * ci * h[i];
     }
 
     return h_new;
@@ -117,24 +100,20 @@ fn apply_shift_operator_diff(
 // Runs the Remizov solver with learnable coefficient tensors.
 // The entire computation graph is tracked for autodiff.
 
-fn remizov_forward_diff(
-    x_grid: tensor<f64[N]>,
-    g_vals: diff tensor<f32[N]>,
-    a_vals: diff tensor<f32[N]>,
-    b_vals: diff tensor<f32[N]>,
-    c_vals: diff tensor<f32[N]>,
-    lambda: f64,
-    n_grid: i32,
-    n_iter: i32,
-    n_quad: i32
-) -> diff tensor<f32[N]> {
+fn remizov_forward_diff(x_grid: tensor<f64[N]>, g_vals: diff tensor<f32[N]>, a_vals: diff tensor<f32[N]>, b_vals: diff tensor<f32[N]>, c_vals: diff tensor<f32[N]>, lambda: f64, n_grid: i32, n_iter: i32, n_quad: i32) -> diff tensor<f32[N]> {
     let (nodes, weights) = gauss_laguerre_nodes_16();
-    let f_solution: diff tensor<f32[N]> = tensor.zeros[f32, (n_grid,)];
-    let n_eff = if n_quad > 16 { 16 } else { n_quad };
+    let f_solution: diff tensor<f32[N]> = tensor.zeros(f32, [n_grid]);
+    let n_eff: i32 = if n_quad > 16 {
+        16
+    } else {
+        n_quad
+    };
 
     for k in 0..n_eff {
         let w_k = weights[k];
-        if w_k < 1e-12 { continue; }
+        if w_k < 0.000000000001 {
+            continue
+        }
 
         let t_k = nodes[k] / lambda;
         let dt = t_k / (n_iter as f64);
@@ -158,22 +137,17 @@ fn remizov_forward_diff(
 // Inverse Solver: Recover Coefficients from Data
 // ============================================================================
 
-fn remizov_inverse(
-    x_observed: tensor<f64[N]>,
-    f_observed: tensor<f32[N]>,
-    g_vals: tensor<f32[N]>,
-    lambda: f64,
-    n_grid: i32,
-    n_iter_solver: i32,      // Chernoff iterations (lower for speed during training)
-    n_quad: i32,
-    lr: f32,                  // Learning rate
-    n_steps: i32              // Gradient descent steps
-) -> (tensor<f32[N]>, tensor<f32[N]>, tensor<f32[N]>) {
+// n_iter_solver: Chernoff iterations (lower for speed during training)
+// lr: learning rate, n_steps: gradient descent steps
+fn remizov_inverse(x_observed: tensor<f64[N]>, f_observed: tensor<f32[N]>, g_vals: tensor<f32[N]>, lambda: f64, n_grid: i32, n_iter_solver: i32, n_quad: i32, lr: f32, n_steps: i32) -> (tensor<f32[N]>, tensor<f32[N]>, tensor<f32[N]>) {
     // Initialize learnable coefficients with reasonable defaults
     // a(x) ≈ 1.0 (must be positive, so we learn log(a) and exponentiate)
-    let log_a: diff tensor<f32[N]> = tensor.zeros[f32, (n_grid,)];    // exp(0) = 1
-    let b_param: diff tensor<f32[N]> = tensor.zeros[f32, (n_grid,)];  // b ≈ 0
-    let c_param: diff tensor<f32[N]> = tensor.zeros[f32, (n_grid,)];  // c ≈ 0
+    // exp(0) = 1
+    let log_a: diff tensor<f32[N]> = tensor.zeros(f32, [n_grid]);
+    // b ≈ 0
+    let b_param: diff tensor<f32[N]> = tensor.zeros(f32, [n_grid]);
+    // c ≈ 0
+    let c_param: diff tensor<f32[N]> = tensor.zeros(f32, [n_grid]);
 
     let g_diff: diff tensor<f32[N]> = g_vals;
 
@@ -182,10 +156,7 @@ fn remizov_inverse(
         let a_vals: diff tensor<f32[N]> = exp(log_a);
 
         // Forward solve with current coefficient estimates
-        let f_predicted = remizov_forward_diff(
-            x_observed, g_diff, a_vals, b_param, c_param,
-            lambda, n_grid, n_iter_solver, n_quad
-        );
+        let f_predicted = remizov_forward_diff(x_observed, g_diff, a_vals, b_param, c_param, lambda, n_grid, n_iter_solver, n_quad);
 
         // MSE loss
         let residual = f_predicted - f_observed;
@@ -223,16 +194,16 @@ fn main() {
     print("MIND Remizov Inverse Solver — Coefficient Recovery");
     print("==================================================\n");
 
-    let n_grid = 100;
+    let n_grid: i32 = 100;
     let lambda = 2.0;
     let x_grid = linspace(-3.0, 3.0, n_grid);
 
     // Generate "observed" data using the forward solver with known coefficients
     print("Generating synthetic observed data...");
-    let a_true: tensor<f32[N]> = tensor.ones[f32, (n_grid,)];
-    let b_true: tensor<f32[N]> = tensor.zeros[f32, (n_grid,)];
-    let c_true: tensor<f32[N]> = tensor.zeros[f32, (n_grid,)];
-    let g_vals: tensor<f32[N]> = tensor.zeros[f32, (n_grid,)];
+    let a_true: tensor<f32[N]> = tensor.ones(f32, [n_grid]);
+    let b_true: tensor<f32[N]> = tensor.zeros(f32, [n_grid]);
+    let c_true: tensor<f32[N]> = tensor.zeros(f32, [n_grid]);
+    let g_vals: tensor<f32[N]> = tensor.zeros(f32, [n_grid]);
 
     for i in 0..n_grid {
         let xi = x_grid[i];
@@ -242,10 +213,7 @@ fn main() {
     }
 
     // Forward solve to get "observed" f(x)
-    let f_observed = remizov_forward_diff(
-        x_grid, g_vals, a_true, b_true, c_true,
-        lambda, n_grid, 200, 12
-    );
+    let f_observed = remizov_forward_diff(x_grid, g_vals, a_true, b_true, c_true, lambda, n_grid, 200, 12);
 
     print("Observed data generated. f(0) =", f_observed[n_grid / 2]);
 
@@ -253,23 +221,15 @@ fn main() {
     print("\nRecovering coefficients via gradient descent...");
     print("True: a(x)=1.0, b(x)=0.5x, c(x)=0.3\n");
 
-    let (a_rec, b_rec, c_rec) = remizov_inverse(
-        x_grid, f_observed, g_vals,
-        lambda, n_grid,
-        100,    // n_iter_solver (lower for training speed)
-        10,     // n_quad
-        0.01,   // learning rate
-        500     // gradient descent steps
-    );
+    // 100 = n_iter_solver (lower for training speed), 10 = n_quad,
+    // 0.01 = learning rate, 500 = gradient descent steps
+    let (a_rec, b_rec, c_rec) = remizov_inverse(x_grid, f_observed, g_vals, lambda, n_grid, 100, 10, 0.01, 500);
 
     // Compare recovered vs true at selected points
     print("\nRecovered coefficients at selected points:");
     print("x\t\ta_true\ta_rec\tb_true\tb_rec\tc_true\tc_rec");
     for i in [10, 25, 50, 75, 90] {
-        print(x_grid[i], "\t",
-              a_true[i], "\t", a_rec[i], "\t",
-              b_true[i], "\t", b_rec[i], "\t",
-              c_true[i], "\t", c_rec[i]);
+        print(x_grid[i], "\t", a_true[i], "\t", a_rec[i], "\t", b_true[i], "\t", b_rec[i], "\t", c_true[i], "\t", c_rec[i]);
     }
 
     // Compute recovery error

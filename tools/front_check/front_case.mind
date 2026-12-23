@@ -1,0 +1,388 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The cases of the front: two texts with one tree, the text of a refusal, the start of a node,
+// and the memory between files.
+//
+// ct: [0], [8] parsers  [16] cases  [24] failed  [32] 1 = print each failure
+
+import front_mem;
+import front_buf;
+import front_names;
+import front_state;
+import front_nodes;
+import front_kinds;
+import front_stmt;
+import front_shape;
+
+pub fn cases_new() -> i64 {
+    let t: i64 = mem_zeroed(mem_new(), 40);
+    __mind_store_i64(t, st_new());
+    __mind_store_i64(t + 8, st_new());
+    __mind_store_i64(t + 32, 1);
+    t
+}
+
+pub fn cases_count(t: i64) -> i64 {
+    __mind_load_i64(t + 16)
+}
+pub fn cases_failed(t: i64) -> i64 {
+    __mind_load_i64(t + 24)
+}
+pub fn cases_quiet(t: i64) -> i64 {
+    __mind_store_i64(t + 32, 0);
+    0
+}
+
+pub fn write_text(a: i64, len: i64) -> i64 {
+    let mut at: i64 = 0;
+    while at < len {
+        let n: i64 = __mind_write(1, a + at, len - at, 0 - 1);
+        if n <= 0 {
+            return 0 - 1;
+        }
+        at = at + n;
+    }
+    0
+}
+
+pub fn case_result(t: i64, good: i64, src: i64, len: i64, got: i64, got_len: i64) -> i64 {
+    __mind_store_i64(t + 16, cases_count(t) + 1);
+    if good == 1 {
+        return 0;
+    }
+    __mind_store_i64(t + 24, cases_failed(t) + 1);
+    if __mind_load_i64(t + 32) == 1 {
+        let head: String = "FAILED: |";
+        let middle: String = "|\n    got: |";
+        let tail: String = "|\n";
+        write_text(head.addr, head.len);
+        write_text(src, len);
+        write_text(middle.addr, middle.len);
+        write_text(got, got_len);
+        write_text(tail.addr, tail.len)
+    }
+    1
+}
+
+// `offset N: text` of the refusal, or `ok`.
+fn verdict_of(st: i64) -> i64 {
+    let b: i64 = buf_new(st_mem(st));
+    if st_err(st) == 0 {
+        buf_push_str(b, "ok");
+        return b;
+    }
+    buf_push_str(b, "offset ");
+    buf_push_i64(b, st_err_pos(st));
+    buf_push_str(b, ": ");
+    buf_push_bytes(b, buf_addr(st_err_text(st)), buf_len(st_err_text(st)));
+    b
+}
+
+// Take the fields out of each block `invariant`.
+fn drop_fields(st: i64) -> i64 {
+    let mut id: i64 = st_nodes(st);
+    while id > 0 {
+        if node_is(st, id, nk_invariant_block()) == 1 {
+            node_set_c(st, id, 0)
+        }
+        id = id - 1;
+    }
+    0
+}
+
+// `equal`: 1 the same tree, 0 another one, 2 the same but for the fields of the blocks `invariant`.
+fn trees(t: i64, a: String, b: String, equal: i64) -> i64 {
+    let x: i64 = __mind_load_i64(t);
+    let y: i64 = __mind_load_i64(t + 8);
+    st_open(x, a.addr, a.len);
+    let one: i64 = parse_source(x);
+    st_open(y, b.addr, b.len);
+    let two: i64 = parse_source(y);
+    let mut got: i64 = 0;
+    if st_err(x) == 0 && st_err(y) == 0 {
+        if list_diff(x, one, y, two, 4) == 0 {
+            got = 1;
+        }
+        if equal == 2 && got == 0 {
+            drop_fields(x);
+            drop_fields(y);
+            if list_diff(x, one, y, two, 4) == 0 {
+                got = 2;
+            }
+        }
+        if got - equal == 0 {
+            got = 2;
+        } else {
+            got = 0;
+        }
+    }
+    let text: i64 = verdict_of(x);
+    case_result(t, got >> 1, a.addr, a.len, buf_addr(text), buf_len(text))
+}
+
+pub fn same_tree(t: i64, a: String, b: String) -> i64 {
+    trees(t, a, b, 1)
+}
+
+// The trees differ in the fields of the blocks `invariant` and in nothing else.
+pub fn same_but_fields(t: i64, a: String, b: String) -> i64 {
+    trees(t, a, b, 2)
+}
+
+pub fn other_tree(t: i64, a: String, b: String) -> i64 {
+    trees(t, a, b, 0)
+}
+
+// The text is refused with `want`, or taken when `want` is `ok`.
+pub fn says(t: i64, a: String, want: String) -> i64 {
+    let x: i64 = __mind_load_i64(t);
+    st_open(x, a.addr, a.len);
+    parse_source(x);
+    let got: i64 = verdict_of(x);
+    let good: i64 = bytes_eq(buf_addr(got), buf_len(got), want.addr, want.len);
+    case_result(t, good, a.addr, a.len, buf_addr(got), buf_len(got))
+}
+
+// The item `form` in 257 modules is refused at its offset `at`: behind the blanks of its type.
+pub fn limit_at(t: i64, form: String, at: i64) -> i64 {
+    let x: i64 = __mind_load_i64(t);
+    let m: i64 = mem_new();
+    let b: i64 = buf_new(m);
+    let mut k: i64 = 0;
+    while k < 257 {
+        buf_push_str(b, "module m {\n");
+        k = k + 1;
+    }
+    let want: i64 = buf_len(b) + at;
+    buf_push_str(b, form);
+    st_open(x, buf_addr(b), buf_len(b));
+    parse_source(x);
+    let got: i64 = verdict_of(x);
+    let mut good: i64 = 0;
+    if st_err(x) == 2 && st_err_pos(x) == want {
+        good = 1;
+    }
+    case_result(t, good, form.addr, form.len, buf_addr(got), buf_len(got))
+}
+
+fn push_times(b: i64, s: String, k: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < k {
+        buf_push_str(b, s);
+        i = i + 1;
+    }
+    0
+}
+
+// `head`, `k` times `open`, `middle`, `k` times `close`: the error code must be `want`.
+fn repeated(t: i64, head: String, open: String, middle: String, close: String, k: i64, want: i64) -> i64 {
+    let x: i64 = __mind_load_i64(t);
+    let b: i64 = buf_new(mem_new());
+    buf_push_str(b, head);
+    push_times(b, open, k);
+    buf_push_str(b, middle);
+    push_times(b, close, k);
+    st_open(x, buf_addr(b), buf_len(b));
+    parse_source(x);
+    let got: i64 = verdict_of(x);
+    let mut good: i64 = 0;
+    if st_err(x) - want == 0 {
+        good = 1;
+    }
+    case_result(t, good, open.addr, open.len, buf_addr(got), buf_len(got))
+}
+
+// `most` repeats are taken, and one more is refused as too deep or too tall.
+pub fn at_most(t: i64, head: String, open: String, middle: String, close: String, most: i64) -> i64 {
+    repeated(t, head, open, middle, close, most, 0);
+    repeated(t, head, open, middle, close, most + 1, 2)
+}
+
+// `k` times `open`, `1`, `k` times `close`: two trees of it are equal. The comparison visits each
+// node once: with two visits for each level it does not end.
+pub fn deep_equal(t: i64, open: String, close: String, k: i64) -> i64 {
+    let x: i64 = __mind_load_i64(t);
+    let y: i64 = __mind_load_i64(t + 8);
+    let b: i64 = buf_new(mem_new());
+    push_times(b, open, k);
+    buf_push_str(b, "1");
+    push_times(b, close, k);
+    st_open(x, buf_addr(b), buf_len(b));
+    let one: i64 = parse_source(x);
+    st_open(y, buf_addr(b), buf_len(b));
+    let two: i64 = parse_source(y);
+    let mut good: i64 = 0;
+    if st_err(x) == 0 && list_diff(x, one, y, two, 4) == 0 {
+        good = 1;
+    }
+    let got: i64 = verdict_of(x);
+    case_result(t, good, open.addr, open.len, buf_addr(got), buf_len(got))
+}
+
+// The empty list has a length and an element 0. A second `parse_source` with no `st_open` is an
+// error, and its answer is equal to no tree.
+pub fn wrong_calls(t: i64) -> i64 {
+    let x: i64 = __mind_load_i64(t);
+    let a: String = "let a = 1";
+    st_open(x, a.addr, a.len);
+    let one: i64 = parse_source(x);
+    let two: i64 = parse_source(x);
+    let mut good: i64 = 0;
+    if two == 0 - 1 && st_err(x) == 4 && ivec_len(one) == 1 && ivec_len(0) == 0 && ivec_get(0, 0) == 0 {
+        if list_diff(x, two, x, two, 4) != 0 {
+            good = 1;
+        }
+    }
+    let got: i64 = verdict_of(x);
+    case_result(t, good, a.addr, a.len, buf_addr(got), buf_len(got))
+}
+
+// A text of many equal parts. Its time must grow with its size only: a scan that reads on to
+// the end of the file for each part takes an hour here, and the time limit of the run is red.
+pub fn many_parts(t: i64, head: String, part: String, tail: String, want: i64) -> i64 {
+    repeated(t, head, part, tail, "", 200000, want)
+}
+
+// The value of the first item, a `let`, starts at the offset `want`.
+pub fn value_starts(t: i64, a: String, want: i64) -> i64 {
+    let x: i64 = __mind_load_i64(t);
+    st_open(x, a.addr, a.len);
+    let l: i64 = parse_source(x);
+    let got: i64 = buf_new(st_mem(x));
+    let mut at: i64 = 0 - 1;
+    if st_err(x) == 0 {
+        at = node_start(x, node_d(x, ivec_get(l, 0)));
+    }
+    buf_push_i64(got, at);
+    let mut good: i64 = 0;
+    if at == want {
+        good = 1;
+    }
+    case_result(t, good, a.addr, a.len, buf_addr(got), buf_len(got))
+}
+
+// `rounds` files, each a little larger than the one before: the memory that stays has a bound
+// in the size of the largest one. Each file takes a copy, a block of ten times its size, and small blocks.
+pub fn memory_stays_small(t: i64, rounds: i64) -> i64 {
+    let m: i64 = mem_new();
+    let mut i: i64 = 0;
+    while i < rounds {
+        let size: i64 = (60 + i) * 20000;
+        mem_reset(m);
+        mem_alloc(m, size);
+        mem_alloc(m, size * 10);
+        mem_alloc(m, size * 3);
+        let mut k: i64 = 0;
+        while k < i % 7 {
+            mem_alloc(m, 900000);
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+    let mut sum: i64 = 0;
+    let mut c: i64 = __mind_load_i64(m);
+    while c != 0 {
+        sum = sum + __mind_load_i64(c + 8);
+        c = __mind_load_i64(c);
+    }
+    let largest: i64 = (59 + rounds) * 20000 * 14 + 6 * 900000;
+    let b: i64 = buf_new(m);
+    buf_push_i64(b, sum);
+    let mut good: i64 = 0;
+    if sum <= largest * 4 {
+        good = 1;
+    }
+    let what: String = "memory between files";
+    case_result(t, good, what.addr, what.len, buf_addr(b), buf_len(b))
+}
+
+// Parse `a` in the first state.
+fn parsed(t: i64, a: String) -> i64 {
+    let x: i64 = __mind_load_i64(t);
+    st_open(x, a.addr, a.len);
+    parse_source(x)
+}
+
+// The number `got` must be `want`.
+fn number_is(t: i64, src: String, got: i64, want: i64) -> i64 {
+    let b: i64 = buf_new(st_mem(__mind_load_i64(t)));
+    buf_push_i64(b, got);
+    let mut good: i64 = 0;
+    if got - want == 0 {
+        good = 1;
+    }
+    case_result(t, good, src.addr, src.len, buf_addr(b), buf_len(b))
+}
+
+// The count of the nodes of one kind that a parse keeps, also of nodes outside of the tree.
+pub fn kind_count(t: i64, a: String, kind: i64, want: i64) -> i64 {
+    parsed(t, a);
+    let x: i64 = __mind_load_i64(t);
+    let mut got: i64 = 0;
+    let mut id: i64 = st_nodes(x);
+    while id > 0 {
+        got = got + node_is(x, id, kind);
+        id = id - 1;
+    }
+    number_is(t, a, got, want)
+}
+
+// One item, and the count of all nodes and of the numbers in `st_blocks` that a parse keeps.
+pub fn left_counts(t: i64, a: String, nodes: i64, blocks: i64) -> i64 {
+    number_is(t, a, ivec_len(parsed(t, a)), 1);
+    let x: i64 = __mind_load_i64(t);
+    number_is(t, a, st_nodes(x), nodes);
+    number_is(t, a, grow_len(st_blocks(x)), blocks)
+}
+
+// Two texts that keep the same count of names.
+pub fn same_names(t: i64, a: String, b: String) -> i64 {
+    parsed(t, a);
+    let want: i64 = stab_count(st_stab(__mind_load_i64(t)));
+    parsed(t, b);
+    number_is(t, a, stab_count(st_stab(__mind_load_i64(t))), want)
+}
+
+// Slot e of the first item.
+pub fn slot_e_is(t: i64, a: String, want: i64) -> i64 {
+    let l: i64 = parsed(t, a);
+    let x: i64 = __mind_load_i64(t);
+    let mut got: i64 = 0 - 1;
+    if st_err(x) == 0 {
+        got = node_e(x, ivec_get(l, 0));
+    }
+    number_is(t, a, got, want)
+}
+
+// `k` tensor forms that are given up, one inside of the other, around a list of `count` items.
+// The tree has `count` nodes for them, the list, a name and a call for each form, and the `let`.
+pub fn deep_tries(t: i64, item: String, count: i64, k: i64) -> i64 {
+    let b: i64 = buf_new(mem_new());
+    buf_push_str(b, "let a = ");
+    push_times(b, "tensor.sum(", k);
+    buf_push_str(b, "[");
+    push_times(b, item, count);
+    buf_push_str(b, "]");
+    push_times(b, ", z)", k);
+    let x: i64 = __mind_load_i64(t);
+    st_open(x, buf_addr(b), buf_len(b));
+    parse_source(x);
+    let mut got: i64 = 0 - 1;
+    if st_err(x) == 0 {
+        got = st_nodes(x);
+    }
+    number_is(t, item, got, count + k * 2 + 2)
+}
+
+// `st_blocks` of `a` has one block, from the first byte to the last one.
+pub fn one_block(t: i64, a: String) -> i64 {
+    parsed(t, a);
+    let l: i64 = st_blocks(__mind_load_i64(t));
+    let mut got: i64 = 0 - 1;
+    if grow_len(l) == 2 && grow_get(l, 0) == 0 {
+        got = grow_get(l, 1);
+    }
+    number_is(t, a, got, a.len)
+}

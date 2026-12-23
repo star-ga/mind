@@ -1,0 +1,357 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Import, use, export, module and invariant.
+
+import front_buf;
+import front_names;
+import front_kinds;
+import front_words;
+import front_state;
+import front_nodes;
+import front_scan;
+import front_lex;
+import front_type;
+import front_expr;
+import front_stmt;
+
+// The names that a later `name.f(..)` can use: alias, last word, and the dotted path.
+fn mark_import(st: i64, path: i64, alias: i64) -> i64 {
+    let tab: i64 = st_stab(st);
+    let n: i64 = ivec_len(path);
+    st_mark(st, ivec_get(path, n - 1), 1);
+    if alias != 0 {
+        st_mark(st, alias, 1)
+    }
+    if n == 1 {
+        return st_mark(st, ivec_get(path, 0), 2);
+    }
+    let b: i64 = buf_new(st_mem(st));
+    let mut i: i64 = 0;
+    while i < n {
+        if i > 0 {
+            buf_push_byte(b, 46)
+        }
+        let id: i64 = ivec_get(path, i);
+        buf_push_bytes(b, stab_addr(tab, id), stab_len(tab, id));
+        i = i + 1;
+    }
+    st_mark(st, stab_sym(tab, buf_addr(b), buf_len(b)), 2)
+}
+
+// ` as name` after a path: the name, 0 when there is none, or -1.
+fn alias_name(st: i64) -> i64 {
+    skip_blanks(st);
+    if eat_word(st, w_as()) == 0 {
+        return 0;
+    }
+    skip_blanks(st);
+    let name: i64 = take_word(st);
+    if name == 0 {
+        return st_fail(st, "expected a name after `as`");
+    }
+    skip_blanks(st);
+    name
+}
+
+// `import a.b as c;` and `use a::b;`, which can have `::` between the words.
+pub fn parse_import(st: i64, w: i64, public: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_blanks(st);
+    let first: i64 = take_word(st);
+    if first == 0 {
+        return st_fail(st, "expected module name");
+    }
+    let from: i64 = list_begin(st);
+    list_push(st, first);
+    let mut more: i64 = 1;
+    while more == 1 {
+        let mut what: i64 = eat(st, 46);
+        if what == 0 && w - w_use() == 0 {
+            what = eat2(st, 58, 58) * 2;
+        }
+        more = 0;
+        if what != 0 {
+            let part: i64 = take_word(st);
+            if part == 0 {
+                if what == 1 {
+                    return st_fail(st, "expected module name after '.'");
+                }
+                return st_fail(st, "expected path segment after '::'");
+            }
+            list_push(st, part);
+            more = 1;
+        }
+    }
+    let path: i64 = list_end(st, from);
+    let alias: i64 = alias_name(st);
+    if alias < 0 {
+        return 0 - 1;
+    }
+    eat(st, 59);
+    mark_import(st, path, alias);
+    let mut used: i64 = 0;
+    if w - w_use() == 0 {
+        used = 1;
+    }
+    node_more(st, node_to(st, nk_import(), start, path, alias, public), used, 0, 0, 0)
+}
+
+pub fn parse_module(st: i64, attrs: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_blanks(st);
+    let from: i64 = st_pos(st);
+    if take_word(st) == 0 {
+        return st_fail(st, "expected module name");
+    }
+    while eat(st, 46) == 1 {
+        if take_word(st) == 0 {
+            return st_fail(st, "expected module path segment after `.`");
+        }
+    }
+    let path: i64 = stab_sym(st_stab(st), st_text(st) + from, st_pos(st) - from);
+    skip_lines(st);
+    if eat(st, 123) == 0 {
+        return node_to(st, nk_module_block(), start, path, 0, attrs);
+    }
+    let items: i64 = module_items(st);
+    if items < 0 {
+        return 0 - 1;
+    }
+    if eat(st, 125) == 0 {
+        return st_fail(st, "expected `}` to close module");
+    }
+    node_more(st, node_to(st, nk_module_block(), start, path, items, attrs), 1, 0, 0, 0)
+}
+
+// `export { a, b }`, `export a, b` and `export fn a, b`.
+pub fn parse_export(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_blanks(st);
+    let from: i64 = list_begin(st);
+    let braces: i64 = eat(st, 123);
+    let mut category: i64 = 0;
+    if braces == 1 {
+        skip_lines(st)
+    } else {
+        let w: i64 = cur_word(st);
+        if w - w_const() == 0 || w - w_type() == 0 || w - w_fn() == 0 || w - w_struct() == 0 || w - w_enum() == 0 {
+            category = take_word(st);
+            skip_blanks(st)
+        }
+    }
+    let mut more: i64 = 1;
+    while more == 1 {
+        let name: i64 = take_word(st);
+        if name == 0 {
+            if braces == 1 && peek(st) != 125 && at_end(st) == 0 {
+                return st_fail(st, "expected export name");
+            }
+            more = 0;
+        } else {
+            list_push(st, name);
+            skip_blanks(st);
+            more = eat(st, 44);
+            if more == 1 {
+                skip_lines(st)
+            }
+        }
+    }
+    let names: i64 = list_end(st, from);
+    if braces == 1 {
+        skip_lines(st);
+        if eat(st, 125) == 0 {
+            return st_fail(st, "expected `}` to close export list");
+        }
+    }
+    skip_blanks(st);
+    eat(st, 59);
+    node_to(st, nk_export(), start, names, category, braces)
+}
+
+// ---------------------------------------------------------------------------
+// `invariant NAME { field: value  predicate(p: T): R { .. } }`
+// ---------------------------------------------------------------------------
+
+// Skip `/* .. */` from its `/`, to the end of the source when nothing closes it.
+fn skip_range(st: i64) -> i64 {
+    st_skip(st, 2);
+    while at_end(st) == 0 && (peek(st) != 42 || peek2(st) != 47) {
+        st_skip(st, 1)
+    }
+    if at_end(st) == 0 {
+        st_skip(st, 2)
+    }
+    0
+}
+
+fn skip_note(st: i64) -> i64 {
+    while at_end(st) == 0 && peek(st) != 10 {
+        st_skip(st, 1)
+    }
+    0
+}
+
+fn skip_notes(st: i64) -> i64 {
+    skip_lines(st);
+    while peek(st) == 47 && (peek2(st) == 47 || peek2(st) == 42) {
+        if peek2(st) == 47 {
+            skip_note(st)
+        } else {
+            skip_range(st)
+        }
+        skip_lines(st)
+    }
+    0
+}
+
+fn skip_quoted(st: i64) -> i64 {
+    st_skip(st, 1);
+    while at_end(st) == 0 && peek(st) != 34 {
+        if peek(st) == 92 && st_pos(st) + 1 < st_len(st) {
+            st_skip(st, 1)
+        }
+        st_skip(st, 1)
+    }
+    if at_end(st) == 0 {
+        st_skip(st, 1)
+    }
+    0
+}
+
+// The value of a field: a string, a part in braces, or the rest of the line.
+fn skip_value(st: i64) -> i64 {
+    if peek(st) == 34 {
+        return skip_quoted(st);
+    }
+    if peek(st) != 123 {
+        while at_end(st) == 0 && peek(st) != 10 && peek(st) != 125 {
+            st_skip(st, 1)
+        }
+        return 0;
+    }
+    let mut depth: i64 = 0;
+    while at_end(st) == 0 {
+        let c: i64 = peek(st);
+        let d: i64 = peek2(st);
+        if c == 34 {
+            skip_quoted(st)
+        } else {
+            if c == 47 && d == 47 {
+                skip_note(st)
+            } else {
+                if c == 47 && d == 42 {
+                    skip_range(st)
+                } else {
+                    st_skip(st, 1);
+                    if c == 123 {
+                        depth = depth + 1;
+                    }
+                    if c == 125 {
+                        depth = depth - 1;
+                        if depth == 0 {
+                            return 0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+// The field `NAME: value` whose value starts at the cursor: its name, the text of its value as
+// written, and how many predicates stand before it.
+fn invariant_rule(st: i64, start: i64, word: i64, before: i64) -> i64 {
+    let from: i64 = st_pos(st);
+    skip_value(st);
+    let mut end: i64 = st_pos(st);
+    while end > from && (class_of(st, byte_at(st, end - 1)) & 4) == 4 {
+        end = end - 1;
+    }
+    let text: i64 = stab_add(st_stab(st), st_text(st) + from, end - from);
+    node_new(st, part_rule(), start, end, word, text, before)
+}
+
+// `(p: T): R { .. }` after the name of a predicate: a public function `NAME_pred`.
+fn predicate(st: i64, start: i64, block: i64, word: i64) -> i64 {
+    if expect(st, 40) < 0 {
+        return 0 - 1;
+    }
+    let params: i64 = parse_params(st, 41);
+    if params < 0 || expect(st, 41) < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    let mut result: i64 = 0;
+    if eat(st, 58) == 1 {
+        skip_lines(st);
+        result = parse_type(st);
+    } else {
+        result = parse_result(st);
+    }
+    if result < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    let body: i64 = parse_body(st);
+    if body < 0 {
+        return 0 - 1;
+    }
+    let n: i64 = node_to(st, nk_fn_def(), start, joined_name(st, block, word), 1, params);
+    node_more(st, n, result, body, 0, 0)
+}
+
+pub fn parse_invariant(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_blanks(st);
+    let name: i64 = take_word(st);
+    if name == 0 {
+        return st_fail(st, "expected invariant name");
+    }
+    st_mark(st, name, 8);
+    skip_lines(st);
+    if eat(st, 123) == 0 {
+        return st_fail(st, "expected `{` to open invariant block");
+    }
+    let rules: i64 = grow_new(st_mem(st));
+    let from: i64 = list_begin(st);
+    let inside: i64 = grow_len(st_blocks(st));
+    skip_notes(st);
+    while eat(st, 125) == 0 {
+        if at_end(st) == 1 {
+            return st_fail(st, "unterminated invariant block");
+        }
+        let at: i64 = st_pos(st);
+        let word: i64 = take_word(st);
+        if word == 0 {
+            return st_fail(st, "expected invariant field or predicate");
+        }
+        skip_blanks(st);
+        if peek(st) == 40 {
+            let f: i64 = predicate(st, at, name, word);
+            if f < 0 {
+                return 0 - 1;
+            }
+            list_push(st, f)
+        } else {
+            if eat(st, 58) == 0 {
+                return st_fail_name(st, "unexpected token in invariant block after `", word, "`");
+            }
+            skip_lines(st);
+            grow_push(rules, invariant_rule(st, at, word, list_begin(st) - from))
+        }
+        skip_notes(st)
+    }
+    // A block inside of this one is a part of its piece: the list has the outer block only.
+    grow_cut(st_blocks(st), inside);
+    grow_push(st_blocks(st), start);
+    grow_push(st_blocks(st), st_pos(st));
+    let fields: i64 = list_take(st_mem(st), rules, 0);
+    node_to(st, nk_invariant_block(), start, name, list_end(st, from), fields)
+}

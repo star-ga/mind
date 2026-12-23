@@ -1,0 +1,121 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// TOML 1.0: numbers. The records are told in mo_toml_word.mind.
+
+import front_mem;
+import mo_state;
+import mo_toml_date;
+import mo_toml_word;
+
+// Digits of a base with `_` between two of them. The value goes to the reader. It counts down,
+// because the numbers below zero have one more value.
+fn mo_toml_digits(t: i64, base: i64) -> i64 {
+    let low: i64 = 0 - 9223372036854775807 - 1;
+    mo_put(t, 64, 0);
+    mo_put(t, 72, 0);
+    let mut h: i64 = mo_hex_value(mo_toml_at(t));
+    let mut more: i64 = 1;
+    while more == 1 {
+        if h < 0 || h >= base {
+            return mo_toml_fail(t, "a digit is expected here");
+        }
+        let v: i64 = mo_get(t, 64);
+        if v < (low + h) / base {
+            mo_put(t, 72, 1)
+        } else {
+            mo_put(t, 64, v * base - h)
+        }
+        mo_toml_skip(t, 1);
+        h = mo_hex_value(mo_toml_at(t));
+        if mo_toml_at(t) == 95 {
+            mo_toml_skip(t, 1);
+            h = mo_hex_value(mo_toml_at(t));
+        } else {
+            if h < 0 || h >= base {
+                more = 0;
+            }
+        }
+    }
+    0
+}
+
+pub fn mo_toml_number(t: i64) -> i64 {
+    let at: i64 = mo_get(t, 24);
+    let mut sign: i64 = mo_toml_at(t);
+    if sign == 43 || sign == 45 {
+        mo_toml_skip(t, 1)
+    } else {
+        sign = 0;
+    }
+    let c: i64 = mo_toml_at(t);
+    let d: i64 = mo_toml_next(t, 1);
+    if mo_toml_is(t, "inf") == 1 || mo_toml_is(t, "nan") == 1 {
+        mo_toml_skip(t, 3);
+        return mo_toml_value(t, 3, 0, at);
+    }
+    let mut base: i64 = 10;
+    if c == 48 && sign == 0 {
+        if d == 120 {
+            base = 16;
+        }
+        if d == 111 {
+            base = 8;
+        }
+        if d == 98 {
+            base = 2;
+        }
+        if base != 10 {
+            mo_toml_skip(t, 2)
+        }
+    }
+    let from: i64 = mo_get(t, 24);
+    if mo_toml_digits(t, base) < 0 {
+        return 0 - 1;
+    }
+    let e: i64 = mo_toml_at(t);
+    if sign == 0 && (e == 58 || e == 45 && mo_get(t, 24) - from == 4) {
+        mo_put(t, 24, at);
+        return mo_toml_date(t);
+    }
+    if base == 10 && c == 48 && mo_get(t, 24) - from > 1 {
+        mo_put(t, 24, from);
+        return mo_toml_fail(t, "a number with a 0 before it");
+    }
+    if base == 10 && (e == 46 || e == 101 || e == 69) {
+        if e == 46 {
+            mo_toml_skip(t, 1);
+            if mo_toml_digits(t, 10) < 0 {
+                return 0 - 1;
+            }
+        }
+        if mo_toml_at(t) == 101 || mo_toml_at(t) == 69 {
+            mo_toml_skip(t, 1);
+            if mo_toml_at(t) == 43 || mo_toml_at(t) == 45 {
+                mo_toml_skip(t, 1)
+            }
+            if mo_toml_digits(t, 10) < 0 {
+                return 0 - 1;
+            }
+        }
+        return mo_toml_value(t, 3, 0, at);
+    }
+    let v: i64 = mo_get(t, 64);
+    if mo_get(t, 72) == 1 || sign != 45 && v < 0 - 9223372036854775807 {
+        mo_put(t, 24, at);
+        return mo_toml_fail(t, "the number does not fit into 64 bits");
+    }
+    if sign == 45 {
+        return mo_toml_value(t, 2, v, at);
+    }
+    mo_toml_value(t, 2, 0 - v, at)
+}
+
+pub fn mo_toml_is(t: i64, s: String) -> i64 {
+    let p: i64 = mo_get(t, 24);
+    if p + s.len > mo_get(t, 16) {
+        return 0;
+    }
+    bytes_eq(mo_get(t, 8) + p, s.len, s.addr, s.len)
+}

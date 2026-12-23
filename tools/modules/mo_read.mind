@@ -1,0 +1,127 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The files of a load: key and stem, source, and the first look at the tree.
+
+import front_buf;
+import front_lex;
+import front_mem;
+import front_state;
+import front_stmt;
+import mo_error;
+import mo_items;
+import mo_path;
+import mo_state;
+import mo_sys;
+
+fn mo_ends_mind(a: i64, len: i64) -> i64 {
+    let s: String = ".mind";
+    if len < s.len {
+        return 0;
+    }
+    bytes_eq(a + len - s.len, s.len, s.addr, s.len)
+}
+
+// The key of a file from the folder where the keys start.
+pub fn mo_key_from(mo: i64, path: i64, root: i64) -> i64 {
+    let a: i64 = mo_name_addr(mo, path);
+    let len: i64 = mo_name_len(mo, path);
+    let b: i64 = mo_text(mo);
+    let mut p: i64 = 0;
+    buf_push_str(b, "crate");
+    if mo_below(mo, path, root) == 1 {
+        p = mo_name_len(mo, mo_join_text(mo, root, ""));
+    } else {
+        // A file beside that folder keeps its whole path, so that its key is no other one.
+        buf_push_str(b, "./")
+    }
+    let mut before: i64 = buf_len(b);
+    while p < len {
+        let e: i64 = find_byte(a, p, len, 47);
+        let mut n: i64 = e - p;
+        while mo_ends_mind(a + p, n) == 1 {
+            n = n - 5;
+        }
+        if n > 0 {
+            before = buf_len(b);
+            buf_push_byte(b, 46);
+            buf_push_bytes(b, a + p, n)
+        }
+        p = e + 1;
+    }
+    let last: i64 = mo_name(mo, buf_addr(b) + before + 1, buf_len(b) - before - 1);
+    if mo_name_is(mo, last, "main") == 1 || mo_name_is(mo, last, "lib") == 1 || mo_name_is(mo, last, "mod") == 1 {
+        buf_set_len(b, before)
+    }
+    mo_name_buf(mo, b)
+}
+
+// A file of the set with its key and its stem: the name without what follows the last dot.
+pub fn mo_file_add(mo: i64, path: i64, root: i64) -> i64 {
+    let f: i64 = mo_file_new(mo, path);
+    let a: i64 = mo_name_addr(mo, path);
+    let from: i64 = mo_base(mo, path);
+    let mut to: i64 = mo_name_len(mo, path);
+    let mut i: i64 = to - 1;
+    while i > from && __mind_load_i8(a + i) != 46 {
+        i = i - 1;
+    }
+    if i > from {
+        to = i;
+    }
+    mo_put(f, 8, mo_key_from(mo, path, root));
+    mo_put(f, 16, mo_name(mo, a + from, to - from));
+    mo_put(f, 120, mo_parent(mo, path));
+    f
+}
+
+// Parse the source of a file for the first time and take what the module system needs. The tree
+// does not stay: the next file uses the same parser.
+fn mo_look(mo: i64, f: i64) -> i64 {
+    let st: i64 = mo_get(mo, 112);
+    let bad: i64 = utf8_error(mo_get(f, 24), mo_get(f, 32));
+    if bad >= 0 {
+        mo_put(f, 64, 3);
+        mo_put(f, 160, bad);
+        mo_put(f, 168, mo_name_of(mo, "the bytes are not UTF-8"));
+        return 0;
+    }
+    st_open(st, mo_get(f, 24), mo_get(f, 32));
+    let items: i64 = parse_source(st);
+    if items < 0 {
+        mo_put(f, 64, st_err(st));
+        mo_put(f, 160, st_err_pos(st));
+        mo_put(f, 168, mo_name_buf(mo, st_err_text(st)));
+        return 0;
+    }
+    mo_take_tree(mo, f, st, items)
+}
+
+// Give a file its source and look at it.
+pub fn mo_file_text(mo: i64, f: i64, a: i64, len: i64) -> i64 {
+    mo_put(f, 24, a);
+    mo_put(f, 32, len);
+    mo_put(f, 128, 1);
+    mo_look(mo, f)
+}
+
+// Read a file once. A file that cannot be read has no tree and an error.
+pub fn mo_file_read(mo: i64, f: i64) -> i64 {
+    if mo_get(f, 128) == 1 {
+        return 0;
+    }
+    let b: i64 = mo_text(mo);
+    let r: i64 = mo_read_path(mo_name_addr(mo, mo_f_path(f)), b, mo_stat2(mo));
+    buf_reserve(b, buf_len(b) + 8);
+    if r < 0 {
+        mo_put(f, 24, buf_addr(b));
+        mo_put(f, 64, 4);
+        mo_put(f, 128, 1);
+        let e: i64 = mo_say_once(mo, mo_get(mo, 176), "source::unreadable", f, mo_f_shown(f));
+        mo_push_quoted(mo, e, "cannot read `", mo_f_path(f), "`: ");
+        mo_push_errno(e, r);
+        return 0;
+    }
+    mo_file_text(mo, f, buf_addr(b), buf_len(b))
+}

@@ -1,0 +1,36 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What the cases of dependencies share: a project with the dependency `helper` in its folder `lib`.
+//
+// The hash in a lock is SHA-256 over all files of the folder except `.git` and
+// `.mind_tree_sha256`. For each one, by the bytes of its path: the path from the folder, a 0 byte,
+// SHA-256 of the file in base 16, a 0 byte. The hashes in these files were made outside of this
+// program and are those that the host writes.
+
+import ck_case;
+
+pub fn ck_dep_lib(t: i64) -> i64 {
+    ck_file(t, "lib/Mind.toml", "[package]\nname = \"helper\"\nversion = \"0.1.0\"\n");
+    ck_file(t, "lib/src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "lib/src/helper.mind", "pub fn f() -> i64 { 1 }\n")
+}
+
+// The lock that is right for `path = "lib"` and the folder above.
+pub fn ck_dep_lock(t: i64) -> i64 {
+    ck_file(t, "Mind.lock", "schema_version = 1\n\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\nrev = \"\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n")
+}
+
+// A project without a lock. `src/main.mind` imports `helper`, and `src/b.mind` stands beside it.
+pub fn ck_dep_app(t: i64, name: String, lines: String) -> i64 {
+    ck_case(t, name);
+    ck_toml(t, lines);
+    ck_file(t, "src/main.mind", "import helper;\nfn main() -> i64 { helper.f() }\n");
+    ck_file(t, "src/b.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_dep_lib(t)
+}
+
+pub fn ck_dep_good(t: i64) -> i64 {
+    ck_load(t, 2, "", "", "result 0\nbuild crate.b crate crate.helper")
+}

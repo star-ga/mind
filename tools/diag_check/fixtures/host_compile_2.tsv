@@ -1,0 +1,378 @@
+# Answers of mindc 0.10.6 (676fc904). Rows: see diag_replay.mind.
+case	gen/g00038.mind_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=g00038.mind
+rec	=漢_fn g() -> i64 { let x = "\\t"; return 0; }
+num	0
+num	3
+num	0 1
+rec	parse
+rec	E1001
+rec	unexpected `漢`, expected an expression
+rec	
+rec	
+rec	
+err	error[parse][E1001]: unexpected `漢`, expected an expression (g00038.mind:1:1)
+end	1
+case	gen/g00041.mind_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=g00041.mind
+rec	=
+num	0
+num	3
+rec	
+rec	ir-verify
+rec	E3001
+rec	module is missing an Output instruction
+rec	
+rec	
+rec	
+err	error[ir-verify][E3001]: module is missing an Output instruction
+end	1
+case	gen/g00041.mind_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=0
+num	-1
+num	3
+rec	
+rec	ir-verify
+rec	E3001
+rec	module is missing an Output instruction
+rec	
+rec	
+rec	
+err	{"phase":"ir-verify","code":"E3001","severity":"error","message":"module is missing an Output instruction","span":null,"notes":[],"help":null}
+end	1
+case	gen/g00041.mind_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=g00041.mind
+rec	=
+num	0
+num	3
+rec	
+rec	ir-verify
+rec	E3001
+rec	module is missing an Output instruction
+rec	
+rec	
+rec	
+err	error[ir-verify][E3001]: module is missing an Output instruction
+end	1
+case	gen/g01248.mind_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=g01248.mind
+rec	=fn nó_f() -> string { return "\\"" }
+num	0
+num	3
+num	4 5
+rec	parse
+rec	E1001
+rec	expected '(', found Some('Ã')
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected '(', found Some('Ã')
+err	  --> g01248.mind:1:5
+err	   | fn nó_f() -> string { return "\\"" }
+err	   |     ^
+end	1
+case	gen/g01248.mind_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=1
+rec	=g01248.mind
+rec	=fn nó_f() -> string { return "\\"" }
+num	0
+num	3
+num	4 5
+rec	parse
+rec	E1001
+rec	expected '(', found Some('Ã')
+rec	
+rec	
+rec	
+err	{"phase":"parse","code":"E1001","severity":"error","message":"expected '(', found Some('Ã')","span":{"file":"g01248.mind","line":1,"column":5,"length":1},"notes":[],"help":null}
+end	1
+case	gen/g01248.mind_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=g01248.mind
+rec	=fn nó_f() -> string { return "\\"" }
+num	0
+num	3
+num	4 5
+rec	parse
+rec	E1001
+rec	expected '(', found Some('Ã')
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected '(', found Some('Ã') (g01248.mind:1:5)
+end	1
+case	gen/g01900.mind_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=g01900.mind
+rec	=fn f() -> i32 {\n\tlet 漢_v: i32 = 1\n\tlet v: i32 = 2\n\tv\n}\n
+num	0
+num	3
+num	21 22
+rec	parse
+rec	E1001
+rec	expected variable name
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected variable name
+err	  --> g01900.mind:2:6
+err	   | \tlet 漢_v: i32 = 1
+err	   |      ^
+end	1
+case	gen/g01900.mind_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=1
+rec	=g01900.mind
+rec	=fn f() -> i32 {\n\tlet 漢_v: i32 = 1\n\tlet v: i32 = 2\n\tv\n}\n
+num	0
+num	3
+num	21 22
+rec	parse
+rec	E1001
+rec	expected variable name
+rec	
+rec	
+rec	
+err	{"phase":"parse","code":"E1001","severity":"error","message":"expected variable name","span":{"file":"g01900.mind","line":2,"column":6,"length":1},"notes":[],"help":null}
+end	1
+case	gen/g01900.mind_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=g01900.mind
+rec	=fn f() -> i32 {\n\tlet 漢_v: i32 = 1\n\tlet v: i32 = 2\n\tv\n}\n
+num	0
+num	3
+num	21 22
+rec	parse
+rec	E1001
+rec	expected variable name
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected variable name (g01900.mind:2:6)
+end	1
+case	gen/g03730.mind_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=g03730.mind
+rec	=fn main() -> i64 {\n    let y: i32 = 100000 * 100000;\n    $let s  "a\\\\b";\n    let y: i32 = 100000 * 100000;\n    $let s  "a\\\\b";\n    return 1;\n}
+num	0
+num	3
+num	57 58
+rec	parse
+rec	E1001
+rec	unexpected `$`, expected an expression
+rec	
+rec	
+rec	
+err	error[parse][E1001]: unexpected `$`, expected an expression
+err	  --> g03730.mind:3:5
+err	   |     $let s  "a\\\\b";
+err	   |     ^
+end	1
+case	gen/g03730.mind_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=1
+rec	=g03730.mind
+rec	=fn main() -> i64 {\n    let y: i32 = 100000 * 100000;\n    $let s  "a\\\\b";\n    let y: i32 = 100000 * 100000;\n    $let s  "a\\\\b";\n    return 1;\n}
+num	0
+num	3
+num	3 5 1
+rec	parse
+rec	E1001
+rec	unexpected `$`, expected an expression
+rec	
+rec	
+rec	
+err	{"phase":"parse","code":"E1001","severity":"error","message":"unexpected `$`, expected an expression","span":{"file":"g03730.mind","line":3,"column":5,"length":1},"notes":[],"help":null}
+end	1
+case	gen/g03730.mind_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=g03730.mind
+rec	=fn main() -> i64 {\n    let y: i32 = 100000 * 100000;\n    $let s  "a\\\\b";\n    let y: i32 = 100000 * 100000;\n    $let s  "a\\\\b";\n    return 1;\n}
+num	0
+num	3
+num	57 58
+rec	parse
+rec	E1001
+rec	unexpected `$`, expected an expression
+rec	
+rec	
+rec	
+err	error[parse][E1001]: unexpected `$`, expected an expression (g03730.mind:3:5)
+end	1
+case	gen/g04361.mind_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=g04361.mind
+rec	="😀漢" Elem = i64\ntype Words = [Elem; 2]\nstruct ArrayHolder { xs: Words }\n
+num	0
+num	3
+num	17 20
+rec	type-check
+rec	E2001
+rec	unknown identifier `i64`
+rec	
+rec	
+rec	
+err	error[type-check][E2001]: unknown identifier `i64`
+err	  --> g04361.mind:1:13
+err	   | "😀漢" Elem = i64
+err	   |             ^^^
+end	1
+case	gen/g04361.mind_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=1
+rec	=g04361.mind
+rec	="😀漢" Elem = i64\ntype Words = [Elem; 2]\nstruct ArrayHolder { xs: Words }\n
+num	0
+num	3
+num	1 13 3
+rec	type-check
+rec	E2001
+rec	unknown identifier `i64`
+rec	
+rec	
+rec	
+err	{"phase":"type-check","code":"E2001","severity":"error","message":"unknown identifier `i64`","span":{"file":"g04361.mind","line":1,"column":13,"length":3},"notes":[],"help":null}
+end	1
+case	gen/g04361.mind_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=g04361.mind
+rec	="😀漢" Elem = i64\ntype Words = [Elem; 2]\nstruct ArrayHolder { xs: Words }\n
+num	0
+num	3
+num	17 20
+rec	type-check
+rec	E2001
+rec	unknown identifier `i64`
+rec	
+rec	
+rec	
+err	error[type-check][E2001]: unknown identifier `i64` (g04361.mind:1:13)
+end	1
+case	gen/g04850.mind_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=g04850.mind
+rec	=    return\x20
+end	0
+case	gen/g04850.mind_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=1
+rec	=g04850.mind
+rec	=    return\x20
+end	0
+case	gen/g04850.mind_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=g04850.mind
+rec	=    return\x20
+end	0
+case	mlir/no-path-4_driver
+arg	--report=compile
+arg	--format=human
+arg	--files=0
+num	-1
+num	0
+rec	
+rec	
+rec	
+rec	backend: mlir (from flag)
+rec	
+rec	
+rec	
+num	-1
+num	3
+rec	
+rec	build
+rec	
+rec	Failed to run C compiler
+rec	
+rec	
+rec	
+err	backend: mlir (from flag)
+err	error[build]: Failed to run C compiler
+end	1
+case	special/text:empty_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=empty.mind
+rec	=
+num	0
+num	3
+rec	
+rec	ir-verify
+rec	E3001
+rec	module is missing an Output instruction
+rec	
+rec	
+rec	
+err	error[ir-verify][E3001]: module is missing an Output instruction
+end	1
+case	special/text:empty_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=0
+num	-1
+num	3
+rec	
+rec	ir-verify
+rec	E3001
+rec	module is missing an Output instruction
+rec	
+rec	
+rec	
+err	{"phase":"ir-verify","code":"E3001","severity":"error","message":"module is missing an Output instruction","span":null,"notes":[],"help":null}
+end	1
+case	special/text:empty_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=empty.mind
+rec	=
+num	0
+num	3
+rec	
+rec	ir-verify
+rec	E3001
+rec	module is missing an Output instruction
+rec	
+rec	
+rec	
+err	error[ir-verify][E3001]: module is missing an Output instruction
+end	1

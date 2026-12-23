@@ -140,8 +140,8 @@ fn the_shadow_diagnostic_help_carries_the_build_advice() {
     assert_site(
         FOR_SHADOW,
         "(native.loop_body_shadow)",
-        "help: rename the inner `x`, or rerun with `--backend mlir`\n",
-        "help: rename the inner `x`\n",
+        "help: give the let `x` another name, or rerun with `--backend mlir`\n",
+        "help: give the let `x` another name\n",
         None,
     );
 }
@@ -207,6 +207,18 @@ fn the_lane_import_backstop_refuses_with_the_build_advice() {
         "(a reseed event) or rerun with `--backend mlir`. No artifact written. \
          (lane.import.not_seed)\n",
         "(a reseed event). No artifact written. (lane.import.not_seed)\n",
+        None,
+    );
+}
+
+/// signed_postfix.rs, a sign in front of an index. The MLIR build gives 6 for this program.
+#[test]
+fn a_sign_in_front_of_an_index_refuses_with_the_build_advice() {
+    assert_site(
+        "fn main() -> i64 { let a: [i64; 2] = [3, 4]; return -a[1] + 10; }\n",
+        "(native.sign_before_postfix)",
+        "`-(a[1])`, or rerun with `--backend mlir`\n",
+        "`-(a[1])`\n",
         None,
     );
 }

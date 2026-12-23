@@ -378,7 +378,7 @@ fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p, 0 - 1); ret
 fn get(p: i64) -> i64 { return __mind_load_i64(p); }
 fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p, 300); let v: i64 = get(p); if v > 100 { return 1; } return 2; }
 
-=== sc_Vec | refused=native-lane-v1 (lane.source.top_level) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_named_like_a_std_seed_struct_is_refused_not_a_crash
+=== sc_Vec | refused=native-lane-v1 (lane.source.struct) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_named_like_a_std_seed_struct_is_refused_not_a_crash
 struct Vec { h: i64 }
 fn main() -> i64 { let v = Vec { h: 33 }; return v.h; }
 
@@ -386,31 +386,31 @@ fn main() -> i64 { let v = Vec { h: 33 }; return v.h; }
 struct String { h: i64 }
 fn main() -> i64 { let v = String { h: 33 }; return v.h; }
 
-=== sc_Map | refused=native-lane-v1 (lane.source.top_level) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_named_like_a_std_seed_struct_is_refused_not_a_crash
+=== sc_Map | refused=native-lane-v1 (lane.source.struct) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_named_like_a_std_seed_struct_is_refused_not_a_crash
 struct Map { h: i64 }
 fn main() -> i64 { let v = Map { h: 33 }; return v.h; }
 
-=== sc_File | refused=native-lane-v1 (lane.source.top_level) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_named_like_a_std_seed_struct_is_refused_not_a_crash
+=== sc_File | refused=native-lane-v1 (lane.source.struct) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_named_like_a_std_seed_struct_is_refused_not_a_crash
 struct File { h: i64 }
 fn main() -> i64 { let v = File { h: 33 }; return v.h; }
 
-=== sc_Value | refused=native-lane-v1 (lane.source.top_level) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_named_like_a_std_seed_struct_is_refused_not_a_crash
+=== sc_Value | refused=native-lane-v1 (lane.source.struct) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_named_like_a_std_seed_struct_is_refused_not_a_crash
 struct Value { h: i64 }
 fn main() -> i64 { let v = Value { h: 33 }; return v.h; }
 
-=== sc_Box | refused=native-lane-v1 (lane.source.top_level) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_named_like_a_std_seed_struct_is_refused_not_a_crash
+=== sc_Box | refused=native-lane-v1 (lane.source.struct) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_named_like_a_std_seed_struct_is_refused_not_a_crash
 struct Box { h: i64 }
 fn main() -> i64 { let v = Box { h: 33 }; return v.h; }
 
-=== sc_Text | refused=native-lane-v1 (lane.source.top_level) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_named_like_a_std_seed_struct_is_refused_not_a_crash
+=== sc_Text | refused=native-lane-v1 (lane.source.struct) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_named_like_a_std_seed_struct_is_refused_not_a_crash
 struct Text { h: i64 }
 fn main() -> i64 { let v = Text { h: 33 }; return v.h; }
 
-=== sc_TermSize | refused=native-lane-v1 (lane.source.top_level) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_named_like_a_std_seed_struct_is_refused_not_a_crash
+=== sc_TermSize | refused=native-lane-v1 (lane.source.struct) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_named_like_a_std_seed_struct_is_refused_not_a_crash
 struct TermSize { h: i64 }
 fn main() -> i64 { let v = TermSize { h: 33 }; return v.h; }
 
-=== sc_Args | refused=native-lane-v1 (lane.source.top_level) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_named_like_a_std_seed_struct_is_refused_not_a_crash
+=== sc_Args | refused=native-lane-v1 (lane.source.struct) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_named_like_a_std_seed_struct_is_refused_not_a_crash
 struct Args { h: i64 }
 fn main() -> i64 { let v = Args { h: 33 }; return v.h; }
 
@@ -418,15 +418,15 @@ fn main() -> i64 { let v = Args { h: 33 }; return v.h; }
 module m { struct File { a: i64 } }
 fn main() -> i64 { return 7; }
 
-=== sc_pt | refused=native-lane-v1 (lane.source.top_level) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_not_named_like_a_seed_struct_still_builds
+=== sc_pt | refused=native-lane-v1 (lane.source.struct) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_not_named_like_a_seed_struct_still_builds
 struct Pt { x: i64, y: i64 }
 fn main() -> i64 { let p = Pt { x: 4, y: 5 }; return p.x * 10 + p.y; }
 
-=== sc_lower | refused=native-lane-v1 (lane.source.top_level) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_not_named_like_a_seed_struct_still_builds
+=== sc_lower | refused=native-lane-v1 (lane.source.struct) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_not_named_like_a_seed_struct_still_builds
 struct value { h: i64 }
 fn main() -> i64 { let v = value { h: 9 }; return v.h; }
 
-=== sc_enum | refused=native-lane-v1 (lane.source.top_level) | red=- | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_not_named_like_a_seed_struct_still_builds
+=== sc_enum | exit=7 | red=- | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_not_named_like_a_seed_struct_still_builds
 enum Value { A, B }
 fn main() -> i64 { return 7; }
 
@@ -463,12 +463,12 @@ struct Q { h: i64 }
 enum Q { A, B }
 fn main() -> i64 { return 1; }
 
-=== ds_two_structs | refused=native-lane-v1 (lane.source.top_level) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_sharing_a_name_with_an_enum_still_builds
+=== ds_two_structs | refused=native-lane-v1 (lane.source.struct) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_struct_sharing_a_name_with_an_enum_still_builds
 struct P { h: i64 }
 struct Q { h: i64 }
 fn main() -> i64 { let p = P { h: 2 }; let q = Q { h: 5 }; return p.h * q.h; }
 
-=== st_unused_i32_fields | refused=native-lane-v1 (lane.source.top_level) | red=- | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::an_unused_non_i64_struct_field_still_builds
+=== st_unused_i32_fields | refused=native-lane-v1 (lane.type.int_width) | red=- | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::an_unused_non_i64_struct_field_still_builds
 struct Effect {
     tag: i32,
     code: i32,
@@ -502,7 +502,7 @@ fn main() -> i64 { if g(4621819117588971520) > 5.0 { return 1; } return 2; }
 fn g(y: i64) -> i64 { if y > 5 { return 1; } return 2; }
 fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p, 7); let x: f64 = __mind_load_i64(p); return g(x); }
 
-=== f64_from_i64_field | refused=native-lane-v1 (lane.source.top_level) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_value_not_proven_f64_reaching_an_f64_slot_is_refused
+=== f64_from_i64_field | refused=native-lane-v1 (lane.source.struct) | red=3 | default | native-wave2 checkpoint (38cc419b) tests/native_bridge_refusals.rs::a_value_not_proven_f64_reaching_an_f64_slot_is_refused
 struct S { v: i64 }
 fn main() -> i64 { let s = S { v: 7 }; let x: f64 = s.v; return x; }
 

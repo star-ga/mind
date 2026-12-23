@@ -1,0 +1,13 @@
+# Native-only canary. examples/mindc_mind/native_canary_gate.py builds it with the native backend.
+# The MLIR identity suite (tests/cross_substrate_identity.rs) does not run it. The `--route mlir` step of the
+# cross_substrate_identity CI job builds it with the MLIR backend on the avx2 and neon runners.
+version = "1"
+name = "native-value-if"
+description = "if with a value (i64, f64 and bool) as initial value, assigned value, operand, argument, returned value and last value, with else if and nested."
+substrates = ["avx2", "neon"]
+
+[kernel]
+source = "tests/native_canaries/fixtures/native-value-if/kernel.mind"
+driver = "tests/native_canaries/native-value-if.main.mind"
+symbols = "vi_chain, vi_nested, vi_float"
+output_encoding = "i64_le_list" # 3 i64 values, 8 little-endian bytes each, then sha256

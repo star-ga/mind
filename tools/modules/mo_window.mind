@@ -1,0 +1,190 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The window of compiler versions in `[mind]`: the lowest version is a part of it, the highest one
+// is not. The caller tells which compiler runs. And how long the old names of a declared list count.
+
+import front_buf;
+import front_mem;
+import mo_error;
+import mo_manifest_types;
+import mo_state;
+
+// One number of a version at `v`: [0] address  [8] length, without the zeros in front. 0 when the
+// text is no number of 64 bits.
+fn mo_version_part(v: i64, a: i64, from: i64, to: i64) -> i64 {
+    let top: String = "18446744073709551615";
+    let mut p: i64 = from;
+    let mut e: i64 = to;
+    while p < e && (__mind_load_i8(a + p) == 32 || __mind_load_i8(a + p) >= 9 && __mind_load_i8(a + p) <= 13) {
+        p = p + 1;
+    }
+    while e > p && (__mind_load_i8(a + e - 1) == 32 || __mind_load_i8(a + e - 1) >= 9 && __mind_load_i8(a + e - 1) <= 13) {
+        e = e - 1;
+    }
+    if p == e {
+        return 0;
+    }
+    let mut i: i64 = p;
+    while i < e {
+        if __mind_load_i8(a + i) < 48 || __mind_load_i8(a + i) > 57 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    while p < e && __mind_load_i8(a + p) == 48 {
+        p = p + 1;
+    }
+    if e - p > top.len || e - p == top.len && bytes_cmp(a + p, e - p, top.addr, top.len) > 0 {
+        return 0;
+    }
+    mo_put(v, 0, a + p);
+    mo_put(v, 8, e - p);
+    1
+}
+
+// The version in a text: three numbers, of which the last two may be missing. What follows a `-`
+// or a `+` does not count. 0 when the text is no version.
+fn mo_version(mo: i64, a: i64, len: i64) -> i64 {
+    let v: i64 = mem_zeroed(mo_mem(mo), 48);
+    let mut end: i64 = find_byte(a, 0, len, 45);
+    end = find_byte(a, 0, end, 43);
+    let mut p: i64 = 0;
+    let mut k: i64 = 0;
+    while p <= end {
+        let e: i64 = find_byte(a, p, end, 46);
+        if k == 3 || mo_version_part(v + k * 16, a, p, e) == 0 {
+            return 0;
+        }
+        k = k + 1;
+        p = e + 1;
+    }
+    v
+}
+
+fn mo_version_cmp(v: i64, w: i64) -> i64 {
+    let mut k: i64 = 0;
+    while k < 48 {
+        let n: i64 = mo_get(v, k + 8);
+        if n - mo_get(w, k + 8) != 0 {
+            return n - mo_get(w, k + 8);
+        }
+        let c: i64 = bytes_cmp(mo_get(v, k), n, mo_get(w, k), n);
+        if c != 0 {
+            return c;
+        }
+        k = k + 16;
+    }
+    0
+}
+
+fn mo_say_window(mo: i64, path: i64) -> i64 {
+    let b: i64 = mo_say_at(mo, mo_get(mo, 176), "manifest::toolchain", path);
+    buf_push_str(b, "toolchain pin: ");
+    b
+}
+
+// `key = "text"` with its closing quote and the path of the manifest.
+fn mo_push_bound(mo: i64, b: i64, key: String, text: i64, tail: String, path: i64) -> i64 {
+    buf_push_str(b, "`");
+    buf_push_str(b, key);
+    mo_push_quoted(mo, b, " = \"", text, "\"`");
+    buf_push_str(b, tail);
+    mo_push_quoted(mo, b, " in ", path, "")
+}
+
+// A bound of the window, or 0 and an error.
+fn mo_bound(mo: i64, path: i64, key: String, v: i64) -> i64 {
+    let text: i64 = mo_get(v, 8);
+    let w: i64 = mo_version(mo, mo_name_addr(mo, text), mo_name_len(mo, text));
+    if w == 0 {
+        let b: i64 = mo_say_window(mo, path);
+        mo_push_bound(mo, b, key, text, "", path);
+        buf_push_str(b, " is not a major.minor.patch version")
+    }
+    w
+}
+
+// The version of the running compiler as a name.
+fn mo_running(mo: i64) -> i64 {
+    let run: i64 = mo_get(mo, 288);
+    let mut n: i64 = 0;
+    while run != 0 && __mind_load_i8(run + n) != 0 {
+        n = n + 1;
+    }
+    mo_name(mo, run, n)
+}
+
+// The last version of the compiler that takes what compilers took before: the old names (the module
+// `core.x` of a declared list had the name `src.core.x`), and a module that imports itself.
+pub fn mo_old_until() -> String {
+    "0.11.0"
+}
+
+// 1 when the running compiler takes them, and when nobody told its version.
+pub fn mo_takes_old(mo: i64) -> i64 {
+    if mo_get(mo, 288) == 0 {
+        return 1;
+    }
+    let here: i64 = mo_running(mo);
+    let last: String = mo_old_until();
+    let v: i64 = mo_version(mo, mo_name_addr(mo, here), mo_name_len(mo, here));
+    if v == 0 || mo_version_cmp(v, mo_version(mo, last.addr, last.len)) <= 0 {
+        return 1;
+    }
+    0
+}
+
+// Test the table `[mind]`. Returns 0 when the running version is in the window, 1 when nobody told
+// the version, -1 and an error.
+pub fn mo_window(mo: i64, path: i64, mind: i64) -> i64 {
+    let low: i64 = mo_key_of(mo, mind, "mindc-min");
+    let high: i64 = mo_key_of(mo, mind, "mindc-max");
+    let run: i64 = mo_get(mo, 288);
+    if low == 0 && high == 0 {
+        return 0;
+    }
+    let here: i64 = mo_running(mo);
+    let mut v: i64 = 0;
+    if run != 0 {
+        v = mo_version(mo, mo_name_addr(mo, here), mo_name_len(mo, here));
+        if v == 0 {
+            mo_push_quoted(mo, mo_say_window(mo, path), "cannot parse the running compiler version \"", here, "\"");
+            return 0 - 1;
+        }
+    }
+    if low != 0 {
+        let w: i64 = mo_bound(mo, path, "mindc-min", low);
+        if w == 0 {
+            return 0 - 1;
+        }
+        if v != 0 && mo_version_cmp(v, w) < 0 {
+            let b: i64 = mo_say_window(mo, path);
+            buf_push_str(b, "this project declares ");
+            mo_push_bound(mo, b, "mindc-min", mo_get(low, 8), "", path);
+            mo_push_quoted(mo, b, ", but the running compiler is ", here, ". Build refused: the project was written for a NEWER toolchain than this one. Upgrade the compiler, or widen the declared window if ");
+            mo_push_quoted(mo, b, "", here, " is genuinely supported.");
+            return 0 - 1;
+        }
+    }
+    if high != 0 {
+        let w: i64 = mo_bound(mo, path, "mindc-max", high);
+        if w == 0 {
+            return 0 - 1;
+        }
+        if v != 0 && mo_version_cmp(v, w) >= 0 {
+            let b: i64 = mo_say_window(mo, path);
+            buf_push_str(b, "this project declares ");
+            mo_push_bound(mo, b, "mindc-max", mo_get(high, 8), " (exclusive)", path);
+            mo_push_quoted(mo, b, ", but the running compiler is ", here, ". Build refused: ");
+            mo_push_quoted(mo, b, "", here, " is outside the declared compatibility window, so its semantics were never validated against these sources. Re-validate and raise `mindc-max`, or build with a compiler below ");
+            mo_push_quoted(mo, b, "", mo_get(high, 8), ".");
+            return 0 - 1;
+        }
+    }
+    if v == 0 {
+        return 1;
+    }
+    0
+}

@@ -1,0 +1,169 @@
+# name	want: the exit value of the image, or the refusal key	program (\n is a line break)
+items/enum_empty	0	enum E { } fn main() -> i64 { 0 }
+items/enum_empty_payload	0	enum E { A() } fn main() -> i64 { 0 }
+items/enum_payload	0	enum E { B(i64), C(i64, i64) } fn main() -> i64 { 0 }
+items/enum_trailing_comma	0	enum E { A, } fn main() -> i64 { 0 }
+items/enum_unit	0	enum Color { Red, Green, Blue } fn main() -> i64 { 0 }
+items/module_with_import	0	module m { import std.vec; } fn main() -> i64 { 0 }
+items/module_empty	0	module m { } fn main() -> i64 { 0 }
+items/struct_empty	0	struct Empty { } fn main() -> i64 { 0 }
+items/struct_trailing_comma	0	struct S { x: i64, } fn main() -> i64 { 0 }
+items/trait_empty	0	trait Shape { } fn main() -> i64 { 0 }
+types/prim_unit_empty_fn	1	fn f() -> unit { } fn main() -> i64 { return 1; }
+types/unit_param	0	fn f(x: unit) -> i64 { return 0; } fn main() -> i64 { return 0; }
+struct/pub	3	pub struct S { x: i64 } fn main() -> i64 { return 3; }
+struct/attr	3	#[inline] struct S { x: i64 } fn main() -> i64 { return 3; }
+struct/f64_fields	3	struct S { a: f64, b: f64 } fn main() -> i64 { return 3; }
+struct/bool_field	3	struct S { u: bool, s: String, f: f64 } fn main() -> i64 { return 3; }
+struct/fn_same_name	9	struct S { x: i64 } fn S() -> i64 { return 9; } fn main() -> i64 { return S(); }
+struct/local_same_name	9	struct S { x: i64 } fn main() -> i64 { let S = 9; return S; }
+struct/param_same_field_name	9	struct S { a: i64, b: i64 } fn f(a: i64, b: i64) -> i64 { return a * b; } fn main() -> i64 { return f(3, 3); }
+struct/string_len_other_layout	4	struct Q { cap: i64, len: i64, addr: i64 } fn f(s: String) -> i64 { return s.len; } fn main() -> i64 { return f("abcd"); }
+struct/named_like_std	3	import std.string; struct Vec { len: i64, cap: i64, addr: i64 } fn f(s: String) -> i64 { return s.len; } fn main() -> i64 { return f("abc"); }
+struct/alloc_dyn_zero	1	struct S { a: i64, b: i64 } fn f(n: i64) -> i64 { return __mind_alloc(n); } fn main() -> i64 { if f(0) == 0 { return 1; } return 2; }
+enum/disc	3	enum E { A = 5, B = 9 } fn main() -> i64 { return 3; }
+enum/param_variant_name	9	enum E { A, B } fn f(B: i64) -> i64 { return B; } fn main() -> i64 { return f(9); }
+enum/const_variant_name	9	enum E { A, B } const B: i64 = 9; fn main() -> i64 { return B; }
+enum/fn_variant_name	9	enum E { A, B } fn B() -> i64 { return 9; } fn main() -> i64 { return B(); }
+enum/dup_payload_name	3	enum E { A(i64) } enum F { A(i64) } fn main() -> i64 { return 3; }
+trait/pub	3	pub trait T { } fn main() -> i64 { return 3; }
+trait/two	3	trait T { } trait U { } fn main() -> i64 { return 3; }
+trait/after	7	trait T { } fn h() -> i64 { return 7; } fn main() -> i64 { return h(); }
+trait/comment	3	trait T { // fn f(self) }\n}\nfn main() -> i64 { return 3; }
+trait/named_main	3	trait main { } fn main() -> i64 { return 3; }
+module/swallow	7	module m { } fn h() -> i64 { return 7; } fn main() -> i64 { return h(); }
+module/after_main	3	fn main() -> i64 { return 3; } module a { }
+module/two	3	module a { } module b { } fn main() -> i64 { return 3; }
+module/dotted	3	module a.b { } fn main() -> i64 { return 3; }
+module/named_main	3	module main { } fn main() -> i64 { return 3; }
+module/comment_brace	7	module m { // }\n}\nfn h() -> i64 { return 7; }\nfn main() -> i64 { return h(); }
+module/iafter	7	module m { import std.vec; } fn h() -> i64 { return 7; } fn main() -> i64 { return h(); }
+module/two_imports	3	module m { import std.vec; import std.string; } fn main() -> i64 { return 3; }
+module/icomment	3	module m { // }\n import std.vec; // }\n}\nfn main() -> i64 { return 3; }
+module/istring_len	3	module m { import std.string; } fn f(s: String) -> i64 { return s.len; } fn main() -> i64 { return f("abc"); }
+effect/effect	7	fn u() -> unit { } fn f(p: i64) -> unit { __mind_store_i64(p, 7); u(); } fn main() -> i64 { let p = __mind_alloc(8); f(p); return __mind_load_i64(p); }
+effect/order	12	fn u() -> unit { } fn g(p: i64) -> unit { __mind_store_i64(p, 12); u(); } fn f(x: unit, p: i64) -> i64 { return __mind_load_i64(p); } fn main() -> i64 { let p = __mind_alloc(8); return f(g(p), p); }
+effect/if_arg	12	fn u() -> unit { } fn g(p: i64, v: i64) -> unit { __mind_store_i64(p, v); u(); } fn f(x: unit, p: i64) -> i64 { return __mind_load_i64(p); } fn main() -> i64 { let p = __mind_alloc(8); return f(if p == 0 { g(p, 3) } else { g(p, 12) }, p); }
+effect/nested	6	fn u() -> unit { } fn a(p: i64) -> unit { __mind_store_i64(p, __mind_load_i64(p) + 1); u(); } fn b(p: i64) -> unit { a(p); a(p); } fn c(p: i64) -> unit { b(p); b(p); a(p); a(p); } fn main() -> i64 { let p = __mind_alloc(8); __mind_store_i64(p, 0); c(p); return __mind_load_i64(p); }
+effect/while	5	fn u() -> unit { } fn f(p: i64) -> unit { let mut i = 0; while i < 5 { __mind_store_i64(p, i + 1); i = i + 1; } u(); } fn main() -> i64 { let p = __mind_alloc(8); f(p); return __mind_load_i64(p); }
+effect/all	9	struct S { x: i64 } enum E { A, B(i64) } module m { import std.vec; } fn h() -> i64 { return 9; } fn u() -> unit { } fn main() -> i64 { u(); return h(); }
+unit/param_mid_call	56	fn g() -> unit { } fn f(a: i64, x: unit, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { return f(5, g(), 6); }
+unit/f64_after	1	fn u() -> unit { } fn f(x: unit, a: f64, b: i64) -> i64 { if a == 1.5 { return b; } return 9; } fn main() -> i64 { return f(u(), 1.5, 1); }
+unit/two_units	34	fn u() -> unit { } fn f(x: unit, a: i64, y: unit, b: i64) -> i64 { return a * 10 + b; } fn main() -> i64 { return f(u(), 3, u(), 4); }
+unit/param_forward	5	fn g() -> unit { } fn h(x: unit) -> i64 { return 5; } fn f(x: unit) -> i64 { return h(x); } fn main() -> i64 { return f(g()); }
+unit/loop_assign	5	fn u() -> unit { } fn f(x: unit) -> i64 { let mut i = 0; while i < 5 { x = u(); i = i + 1; } return i; } fn main() -> i64 { return f(u()); }
+entry/empty	0	fn main() { }
+entry/empty_other_fn	0	fn g() -> i64 { return 9; } fn main() { }
+entry/other_fn_with_let	3	fn u() { let z = 4; } fn main() -> i64 { u(); return 3; }
+let/f64_over_f64	3	 fn k(u: f64) -> i64 { let u = u + 1.0; return u as i64; } fn main() -> i64 { return k(2.5); }
+let/i64_over_i64	8	 fn k(u: i64) -> i64 { let u = u + 1; return u + u - u; } fn main() -> i64 { return k(7); }
+let/bool_over_i64	5	 fn k(u: i64) -> i64 { let u = u == 7; if u { return 5; } return 0; } fn main() -> i64 { return k(7); }
+let/i64_over_bool	14	 fn k(u: bool) -> i64 { let u = 7; return u + u; } fn main() -> i64 { return k(1 == 1); }
+let/i64_over_string	14	 fn k(u: String) -> i64 { let u = 7; return u + u; } fn main() -> i64 { return k("abc"); }
+let/i64_over_unit	7	fn g() -> unit { } fn k(u: unit) -> i64 { let u = 7; return u + u - 7; } fn main() -> i64 { return k(g()); }
+let/f64_over_let	2	fn main() -> i64 { let u = 1; let u = 2.5; return u as i64; }
+let/i64_over_let	14	fn main() -> i64 { let u = 2.5; let u = 7; return u + u; }
+struct/int_for_struct	lane.type.named	struct P { x: i64, y: i64 } fn f(q: P) -> i64 { return q.x; } fn main() -> i64 { return f(5); }
+struct/f64_two_param	lane.type.named	struct F { a: f64, b: f64 } fn f(q: F) -> f64 { return q.a + q.b; } fn main() -> i64 { let q = F { a: 1.5, b: 2.5 }; if f(q) == 4.0 { return 1; } return 2; }
+struct/lit	lane.source.struct	struct S { x: i64 } fn main() -> i64 { let s = S { x: 3 }; return 3; }
+struct/lit_empty	lane.source.struct	struct S { } fn main() -> i64 { let s = S { }; return 3; }
+struct/param	lane.type.named	struct S { x: i64 } fn f(s: S) -> i64 { return 3; } fn main() -> i64 { return 3; }
+struct/ret	lane.type.named	struct S { x: i64 } fn f() -> S { return S { x: 1 }; } fn main() -> i64 { return 3; }
+struct/let_ann	lane.type.named	struct S { x: i64 } fn main() -> i64 { let s: S = 5; return s; }
+struct/const_struct	lane.type.named	struct S { a: i64, b: i64 } const K: S = 5; fn main() -> i64 { return 3; }
+struct/array_of	lane.source.array_element	struct S { a: i64, b: i64 } fn main() -> i64 { let a: [S; 1] = [S { a: 1, b: 2 }]; return 3; }
+struct/as_call	lane.call.unknown	struct S { x: i64 } fn main() -> i64 { return S(3); }
+struct/struct_field_named	lane.type.named	struct S { q: T } fn main() -> i64 { return 3; }
+struct/narrow_fields	lane.type.int_width	struct S { a: u8, b: i32, c: f32, d: String } fn main() -> i64 { return 3; }
+struct/dup	lane.source.top_level	struct S { x: i64 } struct S { y: i64 } fn main() -> i64 { return 3; }
+struct/export_name	lane.source.top_level	struct S { a: i64, b: i64 } export { S } fn main() -> i64 { return 3; }
+struct/user_string_unused	lane.source.top_level	struct String { a: i64 } fn main() -> i64 { return 3; }
+struct/named_unit	lane.source.top_level	struct unit { x: i64 } fn main() -> i64 { return 3; }
+struct/named_i64	lane.source.top_level	struct i64 { x: f64 } fn main() -> i64 { return 3; }
+effect/struct_named_f64	lane.source.top_level	struct f64 { x: i64 } fn main() -> i64 { return 3; }
+struct/prim_bool	lane.source.top_level	struct bool { a: i64 } fn main() -> i64 { return 3; }
+effect/enum_narrow_payload	lane.type.int_width	enum E { A(i32), B } fn main() -> i64 { return 3; }
+enum/value	lane.source.unbound	enum E { A, B } fn main() -> i64 { let e = E::B; return 3; }
+enum/value_ret	lane.source.unbound	enum E { A, B } fn main() -> i64 { return E::B; }
+enum/value_cast	lane.source.unbound	enum E { A = 5, B = 9 } fn main() -> i64 { return E::B as i64; }
+enum/while_cmp	lane.source.unbound	enum E { A, B } fn main() -> i64 { let mut i = 0; while i < E::B { i = i + 1; } return i; }
+enum/bare_variant	lane.source.unbound	enum E { A, B } fn main() -> i64 { return B; }
+enum/ctor	lane.call.unknown	enum E { A(i64) } fn main() -> i64 { let e = E::A(3); return 3; }
+enum/dyn_ctor_arg	lane.call.unknown	enum E { A(i64) } fn f(x: i64) -> i64 { return x; } fn main() -> i64 { return f(E::A(3)); }
+enum/ctor_local_shadow	lane.call.unknown	enum E { A(i64) } fn A(x: i64) -> i64 { return x * 2; } fn main() -> i64 { return E::A(3); }
+enum/match_int	lane.source.match	enum E { A, B } fn main() -> i64 { let x = 1; return match x { 1 => 1, _ => 3, }; }
+enum/match	lane.source.match	enum E { A, B } fn main() -> i64 { return match E::B { E::A => 1, _ => 3, }; }
+enum/fn_payload_seed	lane.call.unknown	enum E { B(i64), C } fn B(x: i64) -> i64 { return x + 1; } fn main() -> i64 { let y = B(9); return y; }
+enum/variant_builtin	lane.call.unknown	enum E { __mind_alloc(i64), A } fn main() -> i64 { let p = __mind_alloc(8); __mind_store_i64(p, 8); return __mind_load_i64(p); }
+enum/param_call_int	lane.type.named	enum E { A, B } fn f(e: E) -> i64 { return 3; } fn main() -> i64 { return f(1); }
+enum/let_ann	lane.type.named	enum E { A, B } fn main() -> i64 { let e: E = 1; return 3; }
+enum/dup	lane.source.top_level	enum E { A } enum E { B } fn main() -> i64 { return 3; }
+enum/same_as_struct	lane.source.top_level	enum E { A } struct E { x: i64 } fn main() -> i64 { return 3; }
+enum/pub	lane.source.top_level	pub enum E { A, B } fn main() -> i64 { return 3; }
+enum/named_string_unused	lane.source.top_level	enum String { A, B } fn main() -> i64 { return 3; }
+unit/enum_unit	lane.source.top_level	enum unit { A, B } fn f() -> unit { return unit::B; } fn main() -> i64 { return 1; }
+trait/method	lane.source.top_level	trait T { fn f(self) -> i64 } fn main() -> i64 { return 3; }
+trait/same_as_struct	lane.source.top_level	struct T { x: i64 } trait T { } fn main() -> i64 { return 3; }
+trait/type_param	lane.type.named	trait T { } fn f(x: T) -> i64 { return 3; } fn main() -> i64 { return 3; }
+trait/dup	lane.source.top_level	trait T { } trait T { } fn main() -> i64 { return 3; }
+trait/named_string	lane.source.top_level	trait String { } fn f(s: String) -> i64 { return s.len; } fn main() -> i64 { return f("abcd"); }
+trait/impl_empty	lane.source.top_level	trait T { } struct S { x: i64 } impl T for S { } fn main() -> i64 { return 3; }
+module/header	lane.source.top_level	module m fn main() -> i64 { return 3; }
+module/header_semi	lane.source.top_level	module m; fn main() -> i64 { return 3; }
+module/header_dotted	lane.source.top_level	module a.b\nfn main() -> i64 { return 3; }
+module/header_mid	lane.source.top_level	fn h() -> i64 { return 7; }\nmodule m\nfn main() -> i64 { return h(); }
+module/header_and_block	lane.source.top_level	module m\nmodule n { }\nfn main() -> i64 { return 3; }
+module/block_bare	lane.source.top_level	{ }\nfn main() -> i64 { return 3; }
+module/block_import	lane.source.top_level	{ import std.vec; }\nfn main() -> i64 { return 3; }
+module/header_import	lane.source.top_level	module m import std.vec; fn main() -> i64 { return 3; }
+module/import_alias	lane.source.top_level	module m { import std.vec as v; } fn main() -> i64 { return 3; }
+module/iconst	lane.source.top_level	module m { import std.vec; const K: i64 = 5; } fn main() -> i64 { return K; }
+module/ifn_call	lane.source.top_level	module m { import std.vec; fn h() -> i64 { return 1; } } fn main() -> i64 { return h(); }
+module/nested	lane.source.top_level	module a { module b { } } fn main() -> i64 { return 3; }
+unit/as_i64	lane.type.mismatch	fn f() -> unit { } fn main() -> i64 { let v: i64 = f(); return v; }
+unit/ret_unit	lane.type.mismatch	fn f() -> unit { } fn main() -> i64 { return f(); }
+unit/arith	lane.type.mismatch	fn f() -> unit { } fn main() -> i64 { return f() + 1; }
+unit/cond	lane.type.mismatch	fn f() -> unit { } fn main() -> i64 { if f() { return 1; } return 2; }
+unit/cast	lane.source.cast	fn f() -> unit { } fn main() -> i64 { return f() as i64; }
+unit/not	lane.type.mismatch	fn u() -> unit { } fn main() -> i64 { return !u(); }
+unit/neg	lane.source.neg_type	fn u() -> unit { } fn main() -> i64 { return -u(); }
+effect/add_units	lane.binop.non_scalar	fn u() -> unit { } fn main() -> i64 { return u() + u(); }
+unit/arg_i64	lane.type.mismatch	fn u() -> unit { } fn f(a: i64) -> i64 { return a; } fn main() -> i64 { return f(u()); }
+unit/param_int	lane.type.mismatch	fn f(x: unit) -> i64 { return 5; } fn main() -> i64 { return f(3); }
+unit/param_float	lane.type.mismatch	fn f(x: unit) -> i64 { return 5; } fn main() -> i64 { return f(3.0); }
+unit/param_read	lane.type.mismatch	fn g() -> unit { } fn f(x: unit) -> i64 { return x; } fn main() -> i64 { return f(g()); }
+unit/ret_value	lane.type.mismatch	fn f() -> unit { return 5; } fn main() -> i64 { f(); return 1; }
+unit/tail_value	lane.type.mismatch	fn f() -> unit { 5 } fn main() -> i64 { f(); return 1; }
+unit/mixed_if	lane.type.mismatch	fn u() -> unit { } fn f(c: i64) -> i64 { if c { u() } else { 5 } } fn main() -> i64 { return f(1); }
+unit/const_decl	lane.type.mismatch	const U: unit = 0; fn main() -> i64 { return 1; }
+unit/struct_unit	lane.source.top_level	struct unit { x: i64 } fn f(p: unit) -> i64 { return p.x; } fn main() -> i64 { return 1; }
+unit/alias_unit	lane.source.top_level	type unit = i64; fn f() -> unit { return 5; } fn main() -> i64 { return f(); }
+unit/call_effect	lane.type.mismatch	fn f(p: i64) -> unit { __mind_store_i64(p, 7); } fn main() -> i64 { let p = __mind_alloc(8); f(p); return __mind_load_i64(p); }
+unit/store_tail	lane.type.mismatch	fn f(p: i64) -> unit { __mind_store_i64(p, 7) } fn main() -> i64 { let p = __mind_alloc(8); f(p); return __mind_load_i64(p); }
+entry/u_let	lane.type.named	fn g(x: i64) -> i64 { return x; } fn main() -> unit { let x = g(7); }
+entry/u_arr	lane.type.named	fn main() -> unit { let a = [7, 8]; let y = a[1]; }
+entry/u_callret	lane.type.named	fn h() -> unit { } fn main() -> unit { return h(); }
+let/f64_over_unit	lane.source.binding_type	fn g() -> unit { } fn k(u: unit) -> i64 { let u = 2.5; return u as i64; } fn main() -> i64 { return k(g()); }
+let/f64_over_i64	lane.source.binding_type	 fn k(u: i64) -> i64 { let u = 2.5; return u as i64; } fn main() -> i64 { return k(9); }
+let/f64_over_bool	lane.source.binding_type	 fn k(u: bool) -> i64 { let u = 2.5; return u as i64; } fn main() -> i64 { return k(1 == 1); }
+let/f64_over_string	lane.source.binding_type	 fn k(u: String) -> i64 { let u = 2.5; return u as i64; } fn main() -> i64 { return k("abc"); }
+let/f64_over_i64_written	lane.source.binding_type	 fn k(u: i64) -> i64 { let u: f64 = 2.5; return u as i64; } fn main() -> i64 { return k(9); }
+let/f64_of_same_name	lane.source.binding_type	 fn k(u: i64) -> i64 { let u = u as f64; return u as i64; } fn main() -> i64 { return k(9); }
+let/f64_in_if	lane.source.binding_type	 fn k(u: i64) -> i64 { if u == 9 { let u: f64 = 2.5; return u as i64; } return 0; } fn main() -> i64 { return k(9); }
+let/f64_in_while	lane.source.binding_type	 fn k(u: i64) -> i64 { let mut s = 0; let mut i = 0; while i < 3 { let u: f64 = 2.5; s = s + (u as i64); i = i + 1; } return s; } fn main() -> i64 { return k(9); }
+let/i64_over_f64_call	lane.source.binding_type	fn h(a: i64) -> i64 { if a == 7 { return 1; } return 0; }  fn k(u: f64) -> i64 { let u = 7; return h(u); } fn main() -> i64 { return k(2.5); }
+let/i64_over_f64_copy	lane.source.binding_type	 fn k(u: f64) -> i64 { let u = 7; let w = u; return w + w; } fn main() -> i64 { return k(2.5); }
+let/i64_over_f64_cast	lane.source.binding_type	 fn k(u: f64) -> i64 { let u = 7; return u as i64; } fn main() -> i64 { return k(2.5); }
+let/i64_in_if_over_f64	lane.source.binding_type	fn h(a: i64) -> i64 { if a == 7 { return 1; } return 0; }  fn k(u: f64) -> i64 { if u == 2.5 { let u: i64 = 7; return h(u); } return 0; } fn main() -> i64 { return k(2.5); }
+let/i64_in_while_over_f64	lane.source.binding_type	fn h(a: i64) -> i64 { if a > 2 { return 0; } return 1; }  fn k(u: f64) -> i64 { let mut s = 0; let mut i = 0; while i < 4 { let u: i64 = i; s = s + h(u); i = i + 1; } return s; } fn main() -> i64 { return k(2.5); }
+let/bool_over_f64	lane.source.binding_type	 fn k(u: f64) -> i64 { let u = 1 == 1; if u { return 5; } return 0; } fn main() -> i64 { return k(2.5); }
+entry/let	lane.entry.no_result	fn main() { let x = 7; }
+entry/let_first	lane.entry.no_result	fn main() { let x = 7; } fn u() -> i64 { return 3; }
+entry/let_zero	lane.entry.no_result	fn main() { let x = 0; }
+entry/let_call	lane.entry.no_result	fn g() -> i64 { return 6; } fn main() { let _ = g(); }
+entry/assign	lane.entry.no_result	fn main() { let mut x = 7; x = 8; }
+entry/call	lane.entry.no_result	fn u() { } fn main() { u(); }
+entry/if_call	lane.entry.no_result	fn u() { } fn main() { let x = 7; if x == 7 { u(); } else { u(); } }
+entry/array	lane.entry.no_result	fn main() { let a = [7, 8]; let y = a[1]; }
+entry/return	lane.entry.no_result	fn main() { return; }
+entry/struct	lane.entry.no_result	struct S { a: i64 } fn main() { let x = 7; }

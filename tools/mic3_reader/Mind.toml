@@ -1,0 +1,10 @@
+[package]
+name = "mic3_reader"
+version = "0.1.0"
+authors = ["STARGA Inc."]
+license = "Apache-2.0"
+description = "mic@3 reader, canonical re-emission and IR verify in pure MIND"
+
+[build]
+target = "cpu"
+entry = "main.mind"

@@ -1,0 +1,248 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Source trees of an unusual form: files made in another order, ignore files, links that lead in a
+// circle, one file under two names, and nothing to check.
+
+import ck_case;
+import ck_imports_tools;
+import ck_odd_deps;
+import ck_odd_paths;
+import ck_tree;
+
+pub fn ck_odd_cases(t: i64) -> i64 {
+    odd_orders(t);
+    odd_ignore(t);
+    odd_ignore_routes(t);
+    odd_circles(t);
+    odd_circle_sources(t);
+    odd_circle_above(t);
+    odd_hard(t);
+    odd_soft(t);
+    odd_nothing(t);
+    ck_odd_path_cases(t);
+    ck_odd_dep_cases(t)
+}
+
+// The project of `odd_app` without a change.
+fn odd_app_is(t: i64) -> i64 {
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a crate", "result 0\nbuild crate crate.a")
+}
+
+fn odd_one_of_eight(t: i64, k: i64) -> i64 {
+    if k == 0 {
+        ck_file(t, "src/a.mind", "pub fn f0() -> i64 { 1 }\n")
+    }
+    if k == 1 {
+        ck_file(t, "src/n/b.mind", "pub fn f1() -> i64 { 1 }\n")
+    }
+    if k == 2 {
+        ck_file(t, "src/main.mind", "import n.b;\nimport n.a;\nimport c;\nfn main() -> i64 { 0 }\n")
+    }
+    if k == 3 {
+        ck_file(t, "src/a-b.mind", "pub fn f3() -> i64 { 1 }\n")
+    }
+    if k == 4 {
+        ck_file(t, "src/c.mind", "pub fn f4() -> i64 { 1 }\n")
+    }
+    if k == 5 {
+        ck_file(t, "src/n/a.mind", "pub fn f5() -> i64 { 1 }\n")
+    }
+    if k == 6 {
+        ck_file(t, "src/a.b.mind", "pub fn f6() -> i64 { 1 }\n")
+    }
+    if k == 7 {
+        ck_file(t, "src/b.mind", "pub fn f7() -> i64 { 1 }\n")
+    }
+    0
+}
+
+// Eight files, made one after the other in steps of `step`. The state is always the same.
+fn odd_order(t: i64, name: String, step: i64) -> i64 {
+    ck_case(t, name);
+    ck_names_main(t);
+    let mut i: i64 = 0;
+    while i < 8 {
+        odd_one_of_eight(t, i * step % 8);
+        i = i + 1;
+    }
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a-b crate.a.b crate.a crate.b crate.c crate crate.n.a crate.n.b", "result 0\nbuild crate crate.c crate.n.a crate.n.b\nalso crate.a crate.a-b crate.a.b crate.b")
+}
+
+// A folder gives its names in an order of its own, which can follow the order of their making.
+fn odd_orders(t: i64) -> i64 {
+    odd_order(t, "odd-order-forward", 1);
+    odd_order(t, "odd-order-back", 7);
+    odd_order(t, "odd-order-mixed", 3)
+}
+
+fn odd_rules(t: i64, rules: String) -> i64 {
+    ck_file(t, ".gitignore", rules);
+    ck_load(t, 0, "", "", "result 0\nbuild crate.c crate.n.a");
+    ck_load(t, 0, "n", "", "result 0\nbuild crate")
+}
+
+fn odd_ignore(t: i64) -> i64 {
+    // The rules of the repository count from its folder, also for a check of a folder below.
+    ck_case(t, "odd-ignore-below");
+    ck_file(t, ".git/HEAD", "");
+    ck_file(t, "c.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "n/a.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "n/k/b.mind", "fn (\n");
+    odd_rules(t, "/n/k/\n");
+    odd_rules(t, "/n/k\n");
+    odd_rules(t, "k/\n");
+    odd_rules(t, "n/k/b.mind\n");
+    odd_rules(t, "n/k/*\n");
+
+    // A file with rules in a folder below is not read, nor one with another name.
+    ck_case(t, "odd-ignore-nested");
+    ck_file(t, ".git/HEAD", "");
+    ck_file(t, ".ignore", "a.mind\n");
+    ck_file(t, "c.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "n/a.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "n/b.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_file(t, "n/.gitignore", "a.mind\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.c crate.n.a crate.n.b");
+    ck_load(t, 0, "n", "", "result 0\nbuild crate.a crate.b")
+}
+
+// No route that reads the project asks for the rules, and a named file is always read.
+fn odd_ignore_routes(t: i64) -> i64 {
+    odd_app(t, "odd-ignore-routes");
+    ck_file(t, ".git/HEAD", "");
+    ck_file(t, ".gitignore", "/src/n/\nMind.toml\nmain.mind\n");
+    ck_file(t, "src/main.mind", "import n.a;\nfn main() -> i64 { a.g() }\n");
+    ck_file(t, "src/n/a.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a crate crate.n.a", "result 0\nbuild crate crate.n.a\nalso crate.a");
+    ck_load(t, 0, "src/n/a.mind", "", "result 0\nbuild crate");
+    ck_load(t, 0, "src", "", "result 0\nbuild crate")
+}
+
+// Links without the name of a source that lead to each other or to themselves are no folders.
+fn odd_circles(t: i64) -> i64 {
+    odd_app(t, "odd-circle-names");
+    ck_link(t, "y", "src/x");
+    ck_link(t, "x", "src/y");
+    ck_link(t, "z", "src/z");
+    odd_app_is(t);
+    ck_load(t, 0, "src", "", "result 0\nbuild crate.a crate");
+
+    // Two folders, each with a link to the other one.
+    odd_app(t, "odd-circle-folders");
+    ck_file(t, "src/c/x.txt", "");
+    ck_file(t, "src/d/y.txt", "");
+    ck_link(t, "../d", "src/c/x");
+    ck_link(t, "../c", "src/d/y");
+    odd_app_is(t);
+    ck_load(t, 0, "src", "", "result 0\nbuild crate.a crate");
+    odd_circle_named(t)
+}
+
+// A check that names a folder keeps the links in its paths. A link to a folder above is left out,
+// and one to a folder beside it brings the files again.
+fn odd_circle_named(t: i64) -> i64 {
+    ck_case(t, "odd-circle-named");
+    ck_file(t, "n/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "n/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_link(t, ".", "n/y");
+    ck_link(t, "../n", "n/z");
+    ck_load(t, 0, "n", "", "result 0\nbuild crate.a crate.b");
+    ck_file(t, "n/k/c.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_link(t, "..", "n/k/up");
+    ck_link(t, "k", "n/l");
+    ck_load(t, 0, "n", "", "result 0\nbuild crate.a crate.b crate.k.c crate.l.c");
+
+    ck_case(t, "odd-circle-each-other");
+    ck_file(t, "n/c/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "n/d/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_link(t, "../d", "n/c/x");
+    ck_link(t, "../c", "n/d/y");
+    ck_load(t, 0, "n", "", "result 0\nbuild crate.c.a crate.c.x.b crate.d.b crate.d.y.a")
+}
+
+fn odd_circle_sources(t: i64) -> i64 {
+    // With the name of a source the link is a file of the set that nobody can read.
+    odd_app(t, "odd-circle-sources");
+    ck_link(t, "c.mind", "src/b.mind");
+    ck_link(t, "b.mind", "src/c.mind");
+    ck_load(t, 0, "", "", "result 1\nerror source::unreadable src/b.mind:1:1\nerror source::unreadable src/c.mind:1:1\nbuild crate.a crate.b crate.c crate");
+    ck_load(t, 1, "src/main.mind", "", "result 2\nerror source::unreadable src/b.mind");
+    ck_load(t, 2, "", "", "result 2\nerror source::unreadable src/b.mind");
+    ck_load(t, 3, "", "", "result 2\nerror source::unreadable src/b.mind");
+    ck_says(t, 0, "Too many levels of symbolic links (os error 40)");
+
+    odd_app(t, "odd-circle-itself");
+    ck_link(t, "b.mind", "src/b.mind");
+    ck_load(t, 0, "", "", "result 1\nerror source::unreadable src/b.mind:1:1\nbuild crate.a crate.b crate");
+    ck_load(t, 2, "", "", "result 2\nerror source::unreadable src/b.mind");
+    ck_load(t, 0, "src/b.mind", "", "result 2\nerror source::unreadable src/b.mind");
+    ck_load(t, 1, "src/b.mind", "", "result 2\nerror source::unreadable src/b.mind");
+    ck_load(t, 2, "src/b.mind", "", "result 2\nerror source::unreadable src/b.mind");
+    ck_load(t, 3, "src/b.mind", "", "result 2\nerror source::unreadable src/b.mind")
+}
+
+// Links to the folder itself, to the source root and to the project. Each file is there once.
+fn odd_circle_above(t: i64) -> i64 {
+    odd_app(t, "odd-circle-above");
+    ck_file(t, "src/main.mind", "import a;\nimport n.b;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/n/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "top.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_link(t, ".", "src/here");
+    ck_link(t, "..", "src/n/back");
+    ck_link(t, "../..", "src/n/up");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a crate crate.n.b", "result 0\nbuild crate crate.a crate.n.b");
+
+    // A file above the source root is in no set without a link.
+    odd_app(t, "odd-above");
+    ck_file(t, "src/main.mind", "import top;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "top.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a")
+}
+
+fn odd_second_name(t: i64, path: String, other: String) -> i64 {
+    let m: i64 = ck_memory(t);
+    ck_number(t, ck_run(m, "/bin/ln", ck_text(m, path), ck_text(m, other), 0), 0)
+}
+
+// Two hard names of one file are two files.
+fn odd_hard(t: i64) -> i64 {
+    odd_app(t, "odd-hard-one");
+    odd_second_name(t, "src/a.mind", "src/b.mind");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate.b crate");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.a\nalso crate.b");
+    ck_load(t, 2, "", "", "result 0\nnote build::not_reached src/b.mind:1:1\nbuild crate.a crate\nalso crate.b");
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.a\nalso crate.b");
+    ck_file(t, "src/main.mind", "import a;\nimport b;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a crate.b crate", "result 0\nbuild crate crate.a crate.b");
+
+    odd_app(t, "odd-hard-main");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    odd_second_name(t, "src/main.mind", "src/x.mind");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate crate.x");
+    ck_load(t, 2, "", "", "result 1\nerror build::duplicate_main src/x.mind:1:1\nbuild crate.a crate crate.x")
+}
+
+// A second name by a link is no second file, and no import can use it.
+fn odd_soft(t: i64) -> i64 {
+    odd_app(t, "odd-soft");
+    ck_link(t, "a.mind", "src/b.mind");
+    odd_app_is(t);
+    ck_file(t, "src/main.mind", "import a;\nimport b;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate.a crate", "result 1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate crate.a")
+}
+
+// A folder without a source is a set of no module and no error.
+fn odd_nothing(t: i64) -> i64 {
+    odd_app(t, "odd-nothing");
+    ck_folder(ck_memory(t), ck_join(ck_memory(t), ck_here(t), "src/e"));
+    ck_file(t, "docs/a.txt", "x\n");
+    odd_app_is(t);
+    ck_load(t, 0, "src/e", "", "result 0");
+    ck_load(t, 0, "docs", "", "result 0");
+    ck_load(t, 0, "none", "", "result 2\nerror source::unreadable none");
+    ck_case(t, "odd-nothing-here");
+    ck_load(t, 0, "", "", "result 0");
+    ck_load(t, 0, ".", "", "result 0")
+}

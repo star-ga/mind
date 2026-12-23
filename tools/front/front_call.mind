@@ -1,0 +1,231 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Calls, lists in brackets and records.
+
+import front_buf;
+import front_names;
+import front_kinds;
+import front_words;
+import front_state;
+import front_nodes;
+import front_scan;
+import front_lex;
+import front_expr;
+
+// `(a, x = b)`. Returns the list of the values or -1. `args_names` gives the names.
+pub fn parse_args(st: i64) -> i64 {
+    if expect(st, 40) < 0 {
+        return 0 - 1;
+    }
+    args_after_open(st)
+}
+
+pub fn args_after_open(st: i64) -> i64 {
+    let from: i64 = list_begin(st);
+    let mut names: i64 = 0;
+    let mut more: i64 = 1;
+    skip_lines(st);
+    while more == 1 && peek(st) != 41 {
+        let name: i64 = arg_name(st);
+        if name != 0 && names == 0 {
+            names = grow_new(st_mem(st));
+            let mut i: i64 = list_begin(st) - from;
+            while i > 0 {
+                grow_push(names, 0);
+                i = i - 1;
+            }
+        }
+        let n: i64 = parse_expr(st);
+        if n < 0 {
+            return 0 - 1;
+        }
+        list_push(st, n);
+        if names != 0 {
+            grow_push(names, name)
+        }
+        skip_lines(st);
+        more = eat(st, 44);
+        skip_lines(st)
+    }
+    let args: i64 = list_end(st, from);
+    if expect(st, 41) < 0 {
+        return 0 - 1;
+    }
+    if names != 0 {
+        names = list_take(st_mem(st), names, 0);
+    }
+    __mind_store_i64(st + 232, names);
+    args
+}
+
+// The names of the arguments of the last `parse_args`, 0 when none has a name.
+pub fn args_names(st: i64) -> i64 {
+    __mind_load_i64(st + 232)
+}
+
+// `x =` before a value, but not `x ==`. Returns the name or 0.
+fn arg_name(st: i64) -> i64 {
+    let back: i64 = st_pos(st);
+    let name: i64 = take_word(st);
+    if name == 0 {
+        return 0;
+    }
+    skip_blanks(st);
+    if peek(st) == 61 && peek2(st) != 61 {
+        st_skip(st, 1);
+        skip_blanks(st);
+        return name;
+    }
+    st_set_pos(st, back);
+    0
+}
+
+pub fn parse_call(st: i64, callee: i64, start: i64) -> i64 {
+    let old: i64 = st_swap_head(st, 0);
+    let args: i64 = parse_args(st);
+    st_swap_head(st, old);
+    if args < 0 {
+        return 0 - 1;
+    }
+    let names: i64 = args_names(st);
+    if ivec_len(args) == 1 && w_cast_name(callee) == 1 {
+        let ty: i64 = node_new(st, tk_named(), start, start + stab_len(st_stab(st), callee), callee, 0, 0);
+        let n: i64 = node_to(st, nk_as(), start, ivec_get(args, 0), ty, 1);
+        return node_more(st, n, names, 0, 0, 0);
+    }
+    node_more(st, node_to(st, nk_call(), start, callee, args, 0), 0, names, 0, 0)
+}
+
+// Expressions with commas between them up to the byte `close`, which stays.
+fn expr_list(st: i64, close: i64) -> i64 {
+    let from: i64 = list_begin(st);
+    let mut more: i64 = 1;
+    skip_lines(st);
+    while more == 1 && peek(st) - close != 0 {
+        let n: i64 = parse_expr(st);
+        if n < 0 {
+            return 0 - 1;
+        }
+        list_push(st, n);
+        skip_lines(st);
+        more = eat(st, 44);
+        skip_lines(st)
+    }
+    // The slot at 240 keeps if the last value had a comma after it.
+    __mind_store_i64(st + 240, more);
+    list_end(st, from)
+}
+
+pub fn parse_array(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    if expect(st, 91) < 0 {
+        return 0 - 1;
+    }
+    let l: i64 = expr_list(st, 93);
+    if l < 0 || expect(st, 93) < 0 {
+        return 0 - 1;
+    }
+    node_to(st, nk_array_lit(), start, l, 0, 0)
+}
+
+fn in_parens(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    if expect(st, 40) < 0 {
+        return 0 - 1;
+    }
+    let l: i64 = expr_list(st, 41);
+    let comma: i64 = __mind_load_i64(st + 240);
+    if l < 0 || expect(st, 41) < 0 {
+        return 0 - 1;
+    }
+    if ivec_len(l) == 1 {
+        return node_to(st, nk_paren(), start, ivec_get(l, 0), comma, 0);
+    }
+    node_to(st, nk_tuple(), start, l, 0, 0)
+}
+
+pub fn parse_parens(st: i64) -> i64 {
+    let old: i64 = st_swap_head(st, 0);
+    let n: i64 = in_parens(st);
+    st_swap_head(st, old);
+    n
+}
+
+pub fn parse_print(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_blanks(st);
+    if expect(st, 40) < 0 {
+        return 0 - 1;
+    }
+    let l: i64 = expr_list(st, 41);
+    if l < 0 || expect(st, 41) < 0 {
+        return 0 - 1;
+    }
+    node_to(st, nk_print(), start, l, 0, 0)
+}
+
+// After a name at `{`: is it a record? `{ }` is one, but not in a head.
+pub fn record_ahead(st: i64) -> i64 {
+    let mut p: i64 = st_pos(st);
+    if byte_at(st, p) != 123 {
+        return 0;
+    }
+    p = p + 1;
+    while byte_at(st, p) == 10 || (class_of(st, byte_at(st, p)) & 4) == 4 {
+        p = p + 1;
+    }
+    if byte_at(st, p) == 125 {
+        return 1 - st_head(st);
+    }
+    let word: i64 = p;
+    while (class_of(st, byte_at(st, p)) & 2) == 2 {
+        p = p + 1;
+    }
+    if p - word == 0 {
+        return 0;
+    }
+    while byte_at(st, p) == 32 || byte_at(st, p) == 9 {
+        p = p + 1;
+    }
+    if byte_at(st, p) == 58 && byte_at(st, p + 1) != 58 {
+        return 1;
+    }
+    0
+}
+
+pub fn parse_record(st: i64, name: i64, start: i64) -> i64 {
+    if expect(st, 123) < 0 {
+        return 0 - 1;
+    }
+    let from: i64 = list_begin(st);
+    let mut more: i64 = 1;
+    skip_lines(st);
+    while more == 1 && peek(st) != 125 && at_end(st) == 0 {
+        let at: i64 = st_pos(st);
+        let field: i64 = take_word(st);
+        if field == 0 {
+            return st_fail(st, "expected struct field name");
+        }
+        skip_blanks(st);
+        if eat(st, 58) == 0 {
+            return st_fail(st, "expected `:` after struct field name");
+        }
+        skip_lines(st);
+        let v: i64 = parse_expr(st);
+        if v < 0 {
+            return 0 - 1;
+        }
+        list_push(st, node_to(st, part_init(), at, field, v, 0));
+        skip_lines(st);
+        more = eat(st, 44);
+        skip_lines(st)
+    }
+    let fields: i64 = list_end(st, from);
+    if eat(st, 125) == 0 {
+        return st_fail(st, "expected `}` to close struct literal");
+    }
+    node_to(st, nk_struct_lit(), start, name, fields, 0)
+}

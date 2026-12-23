@@ -1,0 +1,168 @@
+// tools/mic3_reader/m3r_type.mind — type annotations of the repr(C) registry:
+// read, string collection and re-emission.
+//
+// A type is [ tag | next | value | child | list | count ]:
+//   0x01 .. 0x06  scalar: the first two cells only
+//   0x07 0x08     tensor, diff tensor: value = dtype rank, list = dim ranks
+//   0x09          named: value = name rank
+//   0x0A 0x0C 0x10  slice, reference, raw pointer: value = mutable, child
+//   0x0B          array: value = length (32 bits), child = element
+//   0x0D          generic: value = name rank, child = first argument
+//   0x0E          tuple: child = first element
+//   0x0F          sparse tensor: value = layout, child = element, list = shape
+//   0x11          function pointer: child = first parameter, list = return type
+//                 (or 0), count = parameter count
+// Types of one sequence are linked through `next`; `count` holds their number.
+
+import m3r_mem;
+import m3r_wire;
+import m3r_list;
+import m3r_sink;
+
+fn m3r_type_seq(c: i64, t: i64, depth: i64) -> i64 {
+    let n: i64 = m3r_count(c);
+    let mut last: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let e: i64 = m3r_type(c, depth);
+        if m3r_err(c) != 0 {
+            return 0;
+        }
+        if last == 0 {
+            m3r_s(t, 3, e)
+        } else {
+            m3r_s(last, 1, e)
+        }
+        last = e;
+        i = i + 1;
+    }
+    m3r_s(t, 5, n);
+    return n;
+}
+
+// One type annotation at nesting `depth`. Returns its node.
+pub fn m3r_type(c: i64, depth: i64) -> i64 {
+    if m3r_err(c) != 0 {
+        return 0;
+    }
+    if depth >= m3r_max_depth() {
+        return m3r_fail(c, 24, 0, 0);
+    }
+    let tag: i64 = m3r_u8(c);
+    if m3r_err(c) != 0 {
+        return 0;
+    }
+    if tag < 1 || tag > 17 {
+        return m3r_fail(c, 27, tag, 0);
+    }
+    let mut size: i64 = 6;
+    if tag < 7 {
+        size = 2;
+    }
+    let t: i64 = m3r_cells(c, size);
+    m3r_s(t, 0, tag);
+    let mut i: i64 = 1;
+    while i < size {
+        m3r_s(t, i, 0);
+        i = i + 1;
+    }
+    if tag == 7 || tag == 8 {
+        m3r_s(t, 2, m3r_str(c));
+        m3r_list(c, 81, t + 32)
+    }
+    if tag == 9 || tag == 13 {
+        m3r_s(t, 2, m3r_str(c))
+    }
+    if tag == 10 || tag == 12 || tag == 16 {
+        m3r_s(t, 2, m3r_bool(c))
+    }
+    if tag == 11 {
+        m3r_s(t, 2, m3r_uleb(c) & 4294967295)
+    }
+    if tag == 15 {
+        m3r_s(t, 2, m3r_enum(c, 3, 21))
+    }
+    if tag == 10 || tag == 11 || tag == 12 || tag == 15 || tag == 16 {
+        m3r_s(t, 3, m3r_type(c, depth + 1))
+    }
+    if tag == 15 {
+        m3r_list(c, 83, t + 32)
+    }
+    if tag == 13 || tag == 14 || tag == 17 {
+        m3r_type_seq(c, t, depth + 1)
+    }
+    if tag == 17 {
+        if m3r_bool(c) == 1 {
+            m3r_s(t, 4, m3r_type(c, depth + 1))
+        }
+    }
+    return t;
+}
+
+// Give an index to each string of the type, in the order of the host writer.
+pub fn m3r_type_strings(k: i64, t: i64) -> i64 {
+    let tag: i64 = m3r_g(t, 0);
+    if tag < 7 {
+        return 0;
+    }
+    if tag == 7 || tag == 8 || tag == 9 || tag == 13 {
+        m3r_intern(k, m3r_g(t, 2))
+    }
+    if tag == 7 || tag == 8 {
+        m3r_list_strings(k, 81, t + 32)
+    }
+    let mut e: i64 = m3r_g(t, 3);
+    while e != 0 {
+        m3r_type_strings(k, e);
+        e = m3r_g(e, 1);
+    }
+    if tag == 15 {
+        m3r_list_strings(k, 83, t + 32)
+    }
+    if tag == 17 {
+        if m3r_g(t, 4) != 0 {
+            m3r_type_strings(k, m3r_g(t, 4))
+        }
+    }
+    return 0;
+}
+
+pub fn m3r_put_type(k: i64, t: i64) -> i64 {
+    let tag: i64 = m3r_g(t, 0);
+    m3r_put(k, tag);
+    if tag < 7 {
+        return 0;
+    }
+    if tag == 7 || tag == 8 || tag == 9 || tag == 13 {
+        m3r_put_str(k, m3r_g(t, 2))
+    }
+    if tag == 10 || tag == 12 || tag == 15 || tag == 16 {
+        m3r_put(k, m3r_g(t, 2))
+    }
+    if tag == 11 {
+        m3r_put_uleb(k, m3r_g(t, 2))
+    }
+    if tag == 7 || tag == 8 {
+        m3r_put_list(k, 81, t + 32)
+    }
+    if tag == 13 || tag == 14 || tag == 17 {
+        m3r_put_uleb(k, m3r_g(t, 5))
+    }
+    let mut e: i64 = m3r_g(t, 3);
+    while e != 0 {
+        m3r_put_type(k, e);
+        e = m3r_g(e, 1);
+    }
+    if tag == 15 {
+        m3r_put_list(k, 83, t + 32)
+    }
+    if tag == 17 {
+        if m3r_g(t, 4) == 0 {
+            m3r_put(k, 0)
+        } else {
+            m3r_put(k, 1);
+            m3r_put_type(k, m3r_g(t, 4))
+        }
+    }
+    return 0;
+}

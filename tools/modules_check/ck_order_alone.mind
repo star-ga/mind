@@ -1,0 +1,94 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// One file with no module around it, and a folder without a project.
+
+import ck_case;
+import ck_imports_tools;
+import mo_table;
+
+pub fn ck_order_alone_cases(t: i64) -> i64 {
+    ck_ord_alone(t);
+    ck_ord_alone_local(t);
+    ck_ord_alone_project(t);
+    ck_ord_folder(t)
+}
+
+// Load one file; the state is that of one module, and `mo_alone` is 1.
+fn ck_ord_is_alone(t: i64, route: i64, path: String) -> i64 {
+    ck_load(t, route, path, "", "result 0\nbuild crate");
+    ck_number(t, mo_alone(ck_system(t)), 1)
+}
+
+fn ck_ord_alone(t: i64) -> i64 {
+    ck_case(t, "ord-alone");
+    ck_file(t, "app.mind", "import std.ring;\nfn main() -> i64 { ring_cap(0) }\n");
+    ck_file(t, "x.mind", "fn broken( {\n");
+    ck_ord_is_alone(t, 0, "app.mind");
+    ck_ord_is_alone(t, 1, "app.mind");
+    ck_ord_is_alone(t, 2, "app.mind");
+    ck_ord_is_alone(t, 3, "app.mind")
+}
+
+fn ck_ord_alone_local(t: i64) -> i64 {
+    ck_case(t, "ord-alone-local");
+    ck_file(t, "main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_names_errors(t, 0, "main.mind", "result 2 modules 0\nerror type_check::E2042 main.mind");
+    ck_names_errors(t, 1, "main.mind", "result 2 modules 0\nerror type_check::E2042 main.mind");
+    ck_says(t, 0, "local import(s) a require an enclosing Mind.toml project that declares the source set; add a Mind.toml in the file's directory or a parent");
+    ck_names_errors(t, 2, "main.mind", "result 2 modules 0\nerror type_check::E2042 main.mind");
+    ck_says(t, 0, "local import(s) a in ");
+    ck_says(t, 0, "main.mind require an enclosing Mind.toml project, and no Mind.toml governs ");
+    ck_says(t, 0, ": add a Mind.toml there (or in a parent directory) so the build compiles the imported module(s) with the entry");
+    ck_names_errors(t, 3, "main.mind", "result 2 modules 0\nerror scope.missing_project main.mind");
+    ck_says(t, 0, "main.mind` imports [\"a\"] but no project manifest governs it; the native backend needs a resolved project to know which siblings belong in the image")
+}
+
+fn ck_ord_alone_project(t: i64) -> i64 {
+    // The project of a file without a local import is not looked at. A build reads it.
+    ck_case(t, "ord-alone-project");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_ord_is_alone(t, 1, "src/main.mind");
+    ck_ord_is_alone(t, 3, "src/main.mind");
+    ck_ord_is_alone(t, 3, "");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate");
+    ck_number(t, mo_alone(ck_system(t)), 0);
+
+    ck_case(t, "ord-alone-manifest");
+    ck_file(t, "Mind.toml", "[[[\n");
+    ck_file(t, "main.mind", "fn main() -> i64 { 0 }\n");
+    ck_ord_is_alone(t, 1, "main.mind");
+    ck_ord_is_alone(t, 3, "main.mind");
+    // The unknown `std` module is a reason to look, and the project cannot be used.
+    ck_file(t, "main.mind", "import std.nope;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 1, "main.mind", "", "result 1\nerror type_check::E2002 main.mind:1:1\nbuild crate");
+    ck_number(t, mo_alone(ck_system(t)), 1);
+    ck_load(t, 3, "main.mind", "", "result 1\nerror type_check::E2002 main.mind:1:1\nbuild crate");
+    ck_number(t, mo_alone(ck_system(t)), 1)
+}
+
+fn ck_ord_folder(t: i64) -> i64 {
+    // One file in the set: the rules of one file.
+    ck_case(t, "ord-folder-one");
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { 0 }\n");
+    ck_names_errors(t, 0, "", "result 2 modules 0\nerror type_check::E2042 src/main.mind");
+
+    // Two files: the lowest folder that holds both is the root of the keys.
+    ck_case(t, "ord-folder-two");
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/z.mind", "import n.z;\npub fn g() -> i64 { 0 }\n");
+    ck_load(t, 0, "", "", "result 0\nnote import::not_in_set src/main.mind:1:1\nnote import::not_in_set src/z.mind:1:1\nbuild crate crate.z");
+    ck_number(t, mo_entry(ck_system(t)), 0 - 1);
+    ck_number(t, mo_alone(ck_system(t)), 0);
+
+    // Each folder below is walked, imported or not.
+    ck_case(t, "ord-folder-walk");
+    ck_file(t, "main.mind", "import n.a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "n/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "k/b.mind", "fn broken( {\n");
+    ck_load(t, 0, "", "", "result 1\nerror type_check::E1001 k/b.mind:1:12\nbuild crate.k.b crate crate.n.a")
+}

@@ -1,0 +1,159 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Questions on a module, its tree, its imports and its declarations. INTERFACE.md, section 3.
+
+import front_buf;
+import front_state;
+import front_stmt;
+import mo_state;
+
+// The modules of the set. Those of the standard library that were opened stand after them.
+pub fn mo_count(mo: i64) -> i64 {
+    grow_len(mo_modules(mo)) - mo_get(mo, 160)
+}
+pub fn mo_entry(mo: i64) -> i64 {
+    mo_number(mo_entry_file(mo))
+}
+pub fn mo_alone(mo: i64) -> i64 {
+    mo_get(mo, 232)
+}
+pub fn mo_root(mo: i64) -> i64 {
+    mo_get(mo, 64)
+}
+pub fn mo_source_root(mo: i64) -> i64 {
+    mo_get(mo, 72)
+}
+pub fn mo_path(mo: i64, m: i64) -> i64 {
+    mo_f_shown(mo_file(mo, m))
+}
+pub fn mo_key(mo: i64, m: i64) -> i64 {
+    mo_f_key(mo_file(mo, m))
+}
+pub fn mo_stem(mo: i64, m: i64) -> i64 {
+    mo_f_stem(mo_file(mo, m))
+}
+pub fn mo_src(mo: i64, m: i64) -> i64 {
+    mo_get(mo_file(mo, m), 24)
+}
+pub fn mo_src_len(mo: i64, m: i64) -> i64 {
+    mo_get(mo_file(mo, m), 32)
+}
+pub fn mo_in_build(mo: i64, m: i64) -> i64 {
+    mo_f_in(mo_file(mo, m))
+}
+pub fn mo_linked(mo: i64, m: i64) -> i64 {
+    mo_get(mo_file(mo, m), 48)
+}
+pub fn mo_dep(mo: i64, m: i64) -> i64 {
+    mo_get(mo_file(mo, m), 56)
+}
+pub fn mo_parsed(mo: i64, m: i64) -> i64 {
+    mo_f_parsed(mo_file(mo, m))
+}
+
+// ---------------------------------------------------------------------------
+// The tree
+// ---------------------------------------------------------------------------
+
+pub fn mo_tree(mo: i64, m: i64) -> i64 {
+    let f: i64 = mo_file(mo, m);
+    if mo_f_parsed(f) != 0 {
+        return 0;
+    }
+    if mo_get(f, 88) != 0 {
+        return mo_get(f, 88);
+    }
+    let free: i64 = mo_get(mo, 120);
+    let mut st: i64 = 0;
+    if grow_len(free) > 0 {
+        st = grow_get(free, grow_len(free) - 1);
+        grow_cut(free, grow_len(free) - 1)
+    } else {
+        st = st_new();
+    }
+    st_open(st, mo_get(f, 24), mo_get(f, 32));
+    mo_put(f, 96, parse_source(st));
+    mo_put(f, 88, st);
+    st
+}
+pub fn mo_items(mo: i64, m: i64) -> i64 {
+    mo_get(mo_file(mo, m), 96)
+}
+pub fn mo_tree_drop(mo: i64, m: i64) -> i64 {
+    let f: i64 = mo_file(mo, m);
+    if mo_get(f, 88) != 0 {
+        grow_push(mo_get(mo, 120), mo_get(f, 88));
+        mo_put(f, 88, 0);
+        mo_put(f, 96, 0)
+    }
+    0
+}
+
+// ---------------------------------------------------------------------------
+// Imports
+// ---------------------------------------------------------------------------
+
+pub fn mo_import_count(mo: i64, m: i64) -> i64 {
+    grow_len(mo_f_imports(mo_file(mo, m)))
+}
+pub fn mo_import(mo: i64, m: i64, k: i64) -> i64 {
+    grow_get(mo_f_imports(mo_file(mo, m)), k)
+}
+pub fn mo_im_path(im: i64) -> i64 {
+    mo_get(im, 0)
+}
+pub fn mo_im_alias(im: i64) -> i64 {
+    mo_get(im, 8)
+}
+pub fn mo_im_last(im: i64) -> i64 {
+    mo_get(im, 16)
+}
+pub fn mo_im_at(im: i64) -> i64 {
+    mo_get(im, 24)
+}
+pub fn mo_im_pub(im: i64) -> i64 {
+    mo_get(im, 32)
+}
+pub fn mo_im_inside(im: i64) -> i64 {
+    mo_get(im, 40)
+}
+pub fn mo_im_target(im: i64) -> i64 {
+    mo_number(mo_get(im, 48))
+}
+pub fn mo_im_std(im: i64) -> i64 {
+    mo_get(im, 56)
+}
+
+// ---------------------------------------------------------------------------
+// Declarations
+// ---------------------------------------------------------------------------
+
+pub fn mo_decl_count(mo: i64, m: i64) -> i64 {
+    grow_len(mo_f_decls(mo_file(mo, m)))
+}
+pub fn mo_decl(mo: i64, m: i64, k: i64) -> i64 {
+    grow_get(mo_f_decls(mo_file(mo, m)), k)
+}
+pub fn mo_de_kind(de: i64) -> i64 {
+    mo_get(de, 0)
+}
+pub fn mo_de_name(de: i64) -> i64 {
+    mo_get(de, 8)
+}
+pub fn mo_de_at(de: i64) -> i64 {
+    mo_get(de, 16)
+}
+pub fn mo_de_node(de: i64) -> i64 {
+    mo_get(de, 24)
+}
+pub fn mo_de_pub(de: i64) -> i64 {
+    mo_get(de, 32)
+}
+pub fn mo_de_test(de: i64) -> i64 {
+    mo_get(de, 40)
+}
+pub fn mo_de_out(de: i64) -> i64 {
+    mo_get(de, 48)
+}

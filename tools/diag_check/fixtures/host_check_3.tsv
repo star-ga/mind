@@ -1,0 +1,369 @@
+# Answers of mindc 0.10.6 (676fc904). Rows: see diag_replay.mind.
+case	absent:__E99__x.mind_check-lsp
+arg	--report=early
+arg	--format=lsp
+arg	--files=1
+rec	=][E99] x.mind
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'][E99] x.mind' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "type_check::E99",
+out	    "message": "'][E99] x.mind' does not exist",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://][E99] x.mind"
+out	  }
+out	]
+end	1
+case	absent:__E9__z__E10__check-human
+arg	--report=early
+arg	--format=human
+arg	--files=1
+rec	=][E9] z][E10]
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'][E9] z][E10]' does not exist
+rec	
+rec	
+rec	
+err	error[check]: '][E9] z][E10]' does not exist
+end	1
+case	absent:__E9__z__E10__check-json
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=][E9] z][E10]
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'][E9] z][E10]' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "][E9] z][E10]",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "error",
+out	    "message": "'][E9] z][E10]' does not exist",
+out	    "rule_id": "type_check::E9",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	absent:__E9__z__E10__check-lsp
+arg	--report=early
+arg	--format=lsp
+arg	--files=1
+rec	=][E9] z][E10]
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'][E9] z][E10]' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "type_check::E9",
+out	    "message": "'][E9] z][E10]' does not exist",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://][E9] z][E10]"
+out	  }
+out	]
+end	1
+case	absent:__E9____1_check-human
+arg	--report=early
+arg	--format=human
+arg	--files=1
+rec	=][E9]\\\\[1
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'][E9]\\\\[1' does not exist
+rec	
+rec	
+rec	
+err	error[check]: '][E9]\\\\[1' does not exist
+end	1
+case	absent:__E9____1_check-json
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=][E9]\\\\[1
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'][E9]\\\\[1' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "][E9]\\\\\\\\[1",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "error",
+out	    "message": "'][E9]\\\\\\\\[1' does not exist",
+out	    "rule_id": "type_check::E9",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	absent:__E9____1_check-lsp
+arg	--report=early
+arg	--format=lsp
+arg	--files=1
+rec	=][E9]\\\\[1
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'][E9]\\\\[1' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "type_check::E9",
+out	    "message": "'][E9]\\\\\\\\[1' does not exist",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://][E9]\\\\\\\\[1"
+out	  }
+out	]
+end	1
+case	absent:__Ex__z__E10__check-human
+arg	--report=early
+arg	--format=human
+arg	--files=1
+rec	=][Ex] z][E10]
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'][Ex] z][E10]' does not exist
+rec	
+rec	
+rec	
+err	error[check]: '][Ex] z][E10]' does not exist
+end	1
+case	absent:__Ex__z__E10__check-json
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=][Ex] z][E10]
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'][Ex] z][E10]' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "][Ex] z][E10]",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "error",
+out	    "message": "'][Ex] z][E10]' does not exist",
+out	    "rule_id": "check::project",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	absent:__Ex__z__E10__check-lsp
+arg	--report=early
+arg	--format=lsp
+arg	--files=1
+rec	=][Ex] z][E10]
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'][Ex] z][E10]' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "check::project",
+out	    "message": "'][Ex] z][E10]' does not exist",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://][Ex] z][E10]"
+out	  }
+out	]
+end	1
+case	absent:a_:_b.mind_check-human
+arg	--report=early
+arg	--format=human
+arg	--files=1
+rec	=a]: b.mind
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'a]: b.mind' does not exist
+rec	
+rec	
+rec	
+err	error[check]: 'a]: b.mind' does not exist
+end	1
+case	absent:a_:_b.mind_check-json
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=a]: b.mind
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'a]: b.mind' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "a]: b.mind",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "error",
+out	    "message": "'a]: b.mind' does not exist",
+out	    "rule_id": "check::project",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	absent:a_:_b.mind_check-lsp
+arg	--report=early
+arg	--format=lsp
+arg	--files=1
+rec	=a]: b.mind
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'a]: b.mind' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "check::project",
+out	    "message": "'a]: b.mind' does not exist",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://a]: b.mind"
+out	  }
+out	]
+end	1
+case	absent:x__E12_.mind_check-human
+arg	--report=early
+arg	--format=human
+arg	--files=1
+rec	=x][E12].mind
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'x][E12].mind' does not exist
+rec	
+rec	
+rec	
+err	error[check]: 'x][E12].mind' does not exist
+end	1

@@ -1,0 +1,264 @@
+// tools/mic3_reader/m3r_ssa.mind — single assignment and definition before
+// use over nested streams, in program order.
+//
+// The host has two walks with one rule set: check_ssa_well_formed (`mode` 0:
+// the parameters of a function are defined before its body) and the stream
+// walk of verify_module (`mode` 1: a body defines them itself). They report
+// different errors, so the walk takes the mode.
+
+import m3r_mem;
+import m3r_shape;
+import m3r_list;
+import m3r_scope;
+
+// Use before definition.
+fn m3r_undefined(v: i64, id: i64, idx: i64, mode: i64) -> i64 {
+    return m3r_bad(v, 102 + 10 * mode, id, idx, 0);
+}
+
+fn m3r_twice(v: i64, id: i64, idx: i64, mode: i64) -> i64 {
+    return m3r_bad(v, 101 + 10 * mode, id, idx, 0);
+}
+
+// Every value id the record reads from its own stream is defined.
+pub fn m3r_reads(v: i64, node: i64, idx: i64, mode: i64) -> i64 {
+    let c: i64 = m3r_g(v, 0);
+    let op: i64 = m3r_op(node);
+    let mut i: i64 = 0;
+    while m3r_kind(c, op, i) != 0 {
+        let kind: i64 = m3r_kind(c, op, i);
+        let f: i64 = node + 16 + 16 * i;
+        if kind == 118 || (kind == 82 && m3r_g(f, 0) == 1) {
+            let mut id: i64 = m3r_g(f, 0);
+            if kind == 82 {
+                id = m3r_g(f, 1);
+            }
+            if m3r_has(v, id) == 0 {
+                return m3r_undefined(v, id, idx, mode);
+            }
+        }
+        if kind == 65 || kind == 110 {
+            let w: i64 = m3r_width(kind);
+            let mut k: i64 = 0;
+            while k < m3r_g(f, 1) {
+                let id: i64 = m3r_g(m3r_g(f, 0), w * k + w - 1);
+                if m3r_has(v, id) == 0 {
+                    return m3r_undefined(v, id, idx, mode);
+                }
+                k = k + 1;
+            }
+        }
+        i = i + 1;
+    }
+    return 0;
+}
+
+pub fn m3r_walk(v: i64, stream: i64, mode: i64) -> i64 {
+    let mut node: i64 = m3r_g(stream, 0);
+    let mut idx: i64 = 0;
+    while node != 0 {
+        if m3r_node(v, node, idx, mode) != 0 {
+            return m3r_g(v, 9);
+        }
+        node = m3r_next(node);
+        idx = idx + 1;
+    }
+    return 0;
+}
+
+pub fn m3r_node(v: i64, node: i64, idx: i64, mode: i64) -> i64 {
+    let op: i64 = m3r_op(node);
+    // The merge values of an If belong to its branches; m3r_if checks them.
+    if op != 28 {
+        if m3r_reads(v, node, idx, mode) != 0 {
+            return m3r_g(v, 9);
+        }
+    }
+    if op == 21 {
+        return m3r_fn(v, node, idx, mode);
+    }
+    if op == 27 {
+        return m3r_while(v, node, idx, mode);
+    }
+    if op == 28 {
+        return m3r_if(v, node, idx, mode);
+    }
+    if op == 36 {
+        if m3r_walk(v, m3r_fa(node, 0), mode) != 0 {
+            return m3r_g(v, 9);
+        }
+        if m3r_has(v, m3r_fa(node, 1)) == 0 {
+            return m3r_undefined(v, m3r_fa(node, 1), idx, mode);
+        }
+        return 0;
+    }
+    let d: i64 = m3r_dst_field(m3r_g(v, 0), op);
+    if d >= 0 {
+        // A Param record states a parameter id again: one definition.
+        if m3r_add(v, m3r_fa(node, d)) == 0 && op != 24 {
+            return m3r_twice(v, m3r_fa(node, d), idx, mode);
+        }
+    }
+    return 0;
+}
+
+// A function body has its own id namespace.
+fn m3r_fn(v: i64, node: i64, idx: i64, mode: i64) -> i64 {
+    let base: i64 = m3r_g(v, 4);
+    let mark: i64 = m3r_mark(v);
+    m3r_s(v, 4, mark);
+    if mode == 0 {
+        let mut i: i64 = 0;
+        while i < m3r_fb(node, 1) {
+            let id: i64 = m3r_g(m3r_fa(node, 1), 2 * i + 1);
+            if m3r_add(v, id) == 0 {
+                return m3r_twice(v, id, idx, mode);
+            }
+            i = i + 1;
+        }
+    }
+    if m3r_walk(v, m3r_fa(node, 4), mode) != 0 {
+        return m3r_g(v, 9);
+    }
+    m3r_leave(v, mark);
+    m3r_s(v, 4, base);
+    return 0;
+}
+
+// Stamp what each record of the stream exposes to the stream itself.
+fn m3r_stamp_stream(v: i64, stream: i64, s: i64) -> i64 {
+    let c: i64 = m3r_g(v, 0);
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        let op: i64 = m3r_op(node);
+        let d: i64 = m3r_dst_field(c, op);
+        if d >= 0 {
+            m3r_stamp(v, m3r_fa(node, d), s)
+        }
+        let mut field: i64 = 0 - 1;
+        let mut w: i64 = 1;
+        if op == 27 {
+            field = 5;
+        }
+        if op == 28 {
+            field = 8;
+            w = 4;
+        }
+        if field >= 0 {
+            let mut i: i64 = 0;
+            while i < m3r_fb(node, field) {
+                m3r_stamp(v, m3r_g(m3r_fa(node, field), w * i), s);
+                i = i + 1;
+            }
+        }
+        node = m3r_next(node);
+    }
+    return 0;
+}
+
+fn m3r_while(v: i64, node: i64, idx: i64, mode: i64) -> i64 {
+    let mark: i64 = m3r_mark(v);
+    if m3r_walk(v, m3r_fa(node, 1), mode) != 0 {
+        return m3r_g(v, 9);
+    }
+    if m3r_walk(v, m3r_fa(node, 2), mode) != 0 {
+        return m3r_g(v, 9);
+    }
+    if m3r_has(v, m3r_fa(node, 0)) == 0 {
+        return m3r_undefined(v, m3r_fa(node, 0), idx, mode);
+    }
+    // A back-edge value is defined before the loop, or is exposed by a direct
+    // record of the condition or the body.
+    if m3r_fb(node, 3) > 0 {
+        let s: i64 = m3r_stamp_next(v);
+        m3r_stamp_stream(v, m3r_fa(node, 1), s);
+        m3r_stamp_stream(v, m3r_fa(node, 2), s);
+        let mut i: i64 = 0;
+        while i < m3r_fb(node, 3) {
+            let id: i64 = m3r_g(m3r_fa(node, 3), 2 * i + 1);
+            if m3r_stamped(v, id, s) == 0 && m3r_had(v, id, mark) == 0 {
+                return m3r_undefined(v, id, idx, mode);
+            }
+            i = i + 1;
+        }
+    }
+    let mut i: i64 = 0;
+    while i < m3r_fb(node, 5) {
+        m3r_add(v, m3r_g(m3r_fa(node, 5), i));
+        i = i + 1;
+    }
+    return 0;
+}
+
+// 1 when the stream reaches the merge: its last record is not a Return, a
+// Break or a Continue.
+fn m3r_falls(stream: i64) -> i64 {
+    let last: i64 = m3r_g(stream, 1);
+    if last == 0 {
+        return 1;
+    }
+    let op: i64 = m3r_op(last);
+    if op == 23 || op == 40 || op == 41 {
+        return 0;
+    }
+    return 1;
+}
+
+// Each branch sees the ids before it and its own; a merge value must be
+// defined in its own branch when that branch reaches the merge.
+fn m3r_if(v: i64, node: i64, idx: i64, mode: i64) -> i64 {
+    if m3r_walk(v, m3r_fa(node, 1), mode) != 0 {
+        return m3r_g(v, 9);
+    }
+    if m3r_has(v, m3r_fa(node, 0)) == 0 {
+        return m3r_undefined(v, m3r_fa(node, 0), idx, mode);
+    }
+    let merges: i64 = m3r_fa(node, 8);
+    let n: i64 = m3r_fb(node, 8);
+    let then_mark: i64 = m3r_mark(v);
+    if m3r_walk(v, m3r_fa(node, 2), mode) != 0 {
+        return m3r_g(v, 9);
+    }
+    if m3r_has(v, m3r_fa(node, 3)) == 0 {
+        return m3r_undefined(v, m3r_fa(node, 3), idx, mode);
+    }
+    // Keep the then-side answers: the else branch must not see those ids.
+    let then_falls: i64 = m3r_falls(m3r_fa(node, 2));
+    let mut i: i64 = 0;
+    while i < n {
+        let mut good: i64 = 1;
+        if then_falls == 1 {
+            good = m3r_has(v, m3r_g(merges, 4 * i + 1));
+        }
+        m3r_s(merges, 4 * i + 3, good);
+        i = i + 1;
+    }
+    m3r_hide(v, then_mark, m3r_mark(v));
+    if m3r_walk(v, m3r_fa(node, 4), mode) != 0 {
+        return m3r_g(v, 9);
+    }
+    if m3r_has(v, m3r_fa(node, 5)) == 0 {
+        return m3r_undefined(v, m3r_fa(node, 5), idx, mode);
+    }
+    let else_falls: i64 = m3r_falls(m3r_fa(node, 4));
+    i = 0;
+    while i < n {
+        if m3r_g(merges, 4 * i + 3) == 0 {
+            return m3r_undefined(v, m3r_g(merges, 4 * i + 1), idx, mode);
+        }
+        if else_falls == 1 {
+            if m3r_has(v, m3r_g(merges, 4 * i + 2)) == 0 {
+                return m3r_undefined(v, m3r_g(merges, 4 * i + 2), idx, mode);
+            }
+        }
+        i = i + 1;
+    }
+    m3r_show(v);
+    m3r_add(v, m3r_fa(node, 6));
+    i = 0;
+    while i < n {
+        m3r_add(v, m3r_g(merges, 4 * i));
+        i = i + 1;
+    }
+    return 0;
+}

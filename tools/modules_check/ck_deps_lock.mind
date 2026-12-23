@@ -1,0 +1,147 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// `Mind.lock`: missing, not valid, or not the one of the manifest.
+
+import ck_case;
+import ck_deps_case;
+
+pub fn ck_dep_lock_cases(t: i64) -> i64 {
+    ck_dep_no_lock(t);
+    ck_dep_lock_hash(t);
+    ck_dep_lock_changed(t);
+    ck_dep_lock_names(t);
+    ck_dep_lock_source(t);
+    ck_dep_lock_twice(t);
+    ck_dep_lock_form(t);
+    ck_dep_lock_loose(t)
+}
+
+fn ck_dep_plain(t: i64, name: String) -> i64 {
+    ck_dep_app(t, name, "[dependencies]\nhelper = { path = \"lib\" }\n")
+}
+
+// A build does not go on without a right lock. For a check that is a note, and the import has
+// nothing to name.
+fn ck_dep_lock_refused(t: i64) -> i64 {
+    ck_load(t, 0, "", "", "result 1\nnote dependency::lock Mind.lock\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.b crate");
+    ck_load(t, 1, "src/main.mind", "", "result 2\nerror dependency::lock Mind.lock");
+    ck_load(t, 3, "", "", "result 2\nerror dependency::lock Mind.lock");
+    ck_load(t, 2, "", "", "result 2\nerror dependency::lock Mind.lock")
+}
+
+fn ck_dep_no_lock(t: i64) -> i64 {
+    ck_dep_plain(t, "dep-no-lock");
+    ck_dep_lock_refused(t);
+    ck_says(t, 0, "Mind.lock not found. Run 'mindc lock' to generate it.");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.b crate");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate");
+    ck_load(t, 3, "", "", "result 0\nbuild crate");
+    ck_load(t, 2, "", "", "result 2\nerror dependency::lock Mind.lock");
+    ck_case(t, "dep-no-lock-one-file");
+    ck_toml(t, "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_file(t, "src/main.mind", "import helper;\nfn main() -> i64 { helper.f() }\n");
+    ck_dep_lib(t);
+    ck_load(t, 0, "", "", "result 2\nerror dependency::lock Mind.lock")
+}
+
+// The text holds the name and both hashes.
+fn ck_dep_lock_hash(t: i64) -> i64 {
+    ck_dep_plain(t, "dep-lock-hash");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"84a73c7b991e0fd9078235e7e793bb01086de5f6d82b90cda5e610d11cfc7e36\"\n");
+    ck_dep_lock_refused(t);
+    ck_says(t, 0, "dependency 'helper' has drifted from Mind.lock (tree_sha256 mismatch).");
+    ck_says(t, 0, "84a73c7b991e0fd9078235e7e793bb01086de5f6d82b90cda5e610d11cfc7e36");
+    ck_says(t, 0, "25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae");
+    ck_dep_plain(t, "dep-lock-hash-letters");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"25D931D14901963DF2B5E4ABEE3E88AED0BA5FB4229CF43C2DB3E329E5B954AE\"\n");
+    ck_load(t, 2, "", "", "result 2\nerror dependency::lock Mind.lock")
+}
+
+fn ck_dep_lock_changed(t: i64) -> i64 {
+    ck_dep_plain(t, "dep-lock-changed-file");
+    ck_dep_lock(t);
+    ck_dep_good(t);
+    ck_file(t, "lib/src/helper.mind", "pub fn f() -> i64 { 2 }\n");
+    ck_dep_lock_refused(t);
+    ck_dep_plain(t, "dep-lock-new-file");
+    ck_dep_lock(t);
+    ck_file(t, "lib/.git/HEAD", "x");
+    ck_dep_good(t);
+    ck_file(t, "lib/notes.txt", "");
+    ck_dep_lock_refused(t)
+}
+
+fn ck_dep_lock_names(t: i64) -> i64 {
+    ck_dep_app(t, "dep-lock-missing-name", "[dependencies]\nhelper = { path = \"lib\" }\nmore = { path = \"lib2\" }\n");
+    ck_file(t, "lib2/Mind.toml", "[package]\nname = \"more\"\nversion = \"0.1.0\"\n");
+    ck_file(t, "lib2/src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_dep_lock(t);
+    ck_dep_lock_refused(t);
+    ck_says(t, 0, "Mind.lock is stale relative to Mind.toml.");
+    ck_says(t, 0, "more");
+    ck_dep_plain(t, "dep-lock-no-names");
+    ck_file(t, "Mind.lock", "schema_version = 1\n");
+    ck_dep_lock_refused(t);
+    ck_says(t, 0, "helper");
+    ck_dep_plain(t, "dep-lock-extra-name");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n[[dependencies]]\nname = \"more\"\nsource = \"path:lib2\"\ntree_sha256 = \"84a73c7b991e0fd9078235e7e793bb01086de5f6d82b90cda5e610d11cfc7e36\"\n");
+    ck_dep_lock_refused(t);
+    ck_says(t, 0, "Mind.lock is stale relative to Mind.toml.");
+    ck_says(t, 0, "more")
+}
+
+// The source is compared as it is written.
+fn ck_dep_lock_source(t: i64) -> i64 {
+    ck_dep_app(t, "dep-lock-source", "[dependencies]\nhelper = { path = \"./lib\" }\n");
+    ck_dep_lock(t);
+    ck_dep_lock_refused(t);
+    ck_says(t, 0, "Mind.lock entry for 'helper' has source 'path:lib' but Mind.toml names 'path:./lib'. Run 'mindc lock' to update.");
+    ck_dep_plain(t, "dep-lock-git-source");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"git+lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n");
+    ck_load(t, 2, "", "", "result 2\nerror dependency::lock Mind.lock")
+}
+
+// Each entry must match, also the second one with the same name.
+fn ck_dep_lock_twice(t: i64) -> i64 {
+    ck_dep_plain(t, "dep-lock-twice");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n");
+    ck_dep_good(t);
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"00\"\n");
+    ck_load(t, 2, "", "", "result 2\nerror dependency::lock Mind.lock")
+}
+
+fn ck_dep_lock_form(t: i64) -> i64 {
+    let no: String = "result 2\nnote dependency::lock Mind.lock\nerror dependency::lock Mind.lock";
+    ck_dep_plain(t, "dep-lock-no-toml");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies\n");
+    ck_load(t, 0, "", "", "result 1\nnote dependency::lock Mind.lock\nnote dependency::lock Mind.lock\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.b crate");
+    ck_load(t, 1, "src/main.mind", "", no);
+    ck_load(t, 3, "", "", no);
+    ck_load(t, 2, "", "", no);
+    ck_says(t, 0, "line 2, column");
+    ck_says(t, 1, "cannot read Mind.lock: cannot parse ");
+    ck_dep_plain(t, "dep-lock-empty");
+    ck_file(t, "Mind.lock", "");
+    ck_load(t, 2, "", "", no);
+    ck_says(t, 1, "cannot read Mind.lock: cannot parse ");
+    ck_dep_plain(t, "dep-lock-no-hash");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\n");
+    ck_load(t, 2, "", "", no);
+    ck_dep_plain(t, "dep-lock-hash-type");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = 25\n");
+    ck_load(t, 2, "", "", no);
+    ck_dep_plain(t, "dep-lock-folder");
+    ck_file(t, "Mind.lock/x", "");
+    ck_load(t, 2, "", "", no);
+    ck_says(t, 1, "cannot read Mind.lock: cannot read ")
+}
+
+// Another version, more keys and another place in the lock change nothing.
+fn ck_dep_lock_loose(t: i64) -> i64 {
+    ck_dep_plain(t, "dep-lock-loose");
+    ck_file(t, "Mind.lock", "schema_version = 2\nmore = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\nrev = \"x\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\nsource_resolved = \"/nothing\"\nmore = 1\n");
+    ck_dep_good(t)
+}

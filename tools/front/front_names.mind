@@ -1,0 +1,197 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The table of names. A name is a number: 0 is no name, and two equal names that
+// came from `stab_sym` have the same number.
+//
+// table: [0] entries  [8] count  [16] capacity  [24] slots  [32] slot mask  [40] mem
+//        [48] masks for a last word of 0 to 8 bytes  [56] count of the fixed names
+// entry: [0] address  [8] length  [16] marks  [24] its slot + 1, or 0 for a text
+//
+// The table keeps the address of the text. The text must stay until `stab_reset`.
+
+import front_mem;
+
+fn entry_bytes() -> i64 {
+    32
+}
+
+pub fn stab_new(m: i64) -> i64 {
+    let t: i64 = mem_zeroed(m, 64);
+    __mind_store_i64(t, mem_alloc(m, 1024 * entry_bytes()));
+    __mind_store_i64(t + 16, 1024);
+    __mind_store_i64(t + 24, mem_zeroed(m, 4096 * 8));
+    __mind_store_i64(t + 32, 4095);
+    __mind_store_i64(t + 40, m);
+    let masks: i64 = mem_zeroed(m, 72);
+    let mut i: i64 = 1;
+    while i < 8 {
+        __mind_store_i64(masks + i * 8, (__mind_load_i64(masks + i * 8 - 8) << 8) + 255);
+        i = i + 1;
+    }
+    __mind_store_i64(masks + 64, 0 - 1);
+    __mind_store_i64(t + 48, masks);
+    t
+}
+
+pub fn stab_count(t: i64) -> i64 {
+    __mind_load_i64(t + 8)
+}
+
+fn entry(t: i64, id: i64) -> i64 {
+    __mind_load_i64(t) + id * entry_bytes() - entry_bytes()
+}
+
+pub fn stab_addr(t: i64, id: i64) -> i64 {
+    if id <= 0 {
+        return 0;
+    }
+    __mind_load_i64(entry(t, id))
+}
+
+pub fn stab_len(t: i64, id: i64) -> i64 {
+    if id <= 0 {
+        return 0;
+    }
+    __mind_load_i64(entry(t, id) + 8)
+}
+
+pub fn stab_marks(t: i64, id: i64) -> i64 {
+    if id <= 0 {
+        return 0;
+    }
+    __mind_load_i64(entry(t, id) + 16)
+}
+
+pub fn stab_set_marks(t: i64, id: i64, v: i64) -> i64 {
+    __mind_store_i64(entry(t, id) + 16, v);
+    0
+}
+
+fn slot_of(t: i64, addr: i64, len: i64) -> i64 {
+    let mut h: i64 = len;
+    let mut i: i64 = 0;
+    while i + 8 < len {
+        h = (h ^ __mind_load_i64(addr + i)) * 7046029254386353131;
+        h = h ^ (h >> 29);
+        i = i + 8;
+    }
+    let mask: i64 = __mind_load_i64(__mind_load_i64(t + 48) + (len - i) * 8);
+    h = (h ^ (__mind_load_i64(addr + i) & mask)) * 7046029254386353131;
+    (h >> 32) & __mind_load_i64(t + 32)
+}
+
+// Double the slots and place each name again, in the order of the numbers.
+fn more_slots(t: i64) -> i64 {
+    let mask: i64 = __mind_load_i64(t + 32) * 2 + 1;
+    let slots: i64 = mem_zeroed(__mind_load_i64(t + 40), mask * 8 + 8);
+    __mind_store_i64(t + 24, slots);
+    __mind_store_i64(t + 32, mask);
+    let n: i64 = stab_count(t);
+    let mut id: i64 = 1;
+    while id <= n {
+        let e: i64 = entry(t, id);
+        if __mind_load_i64(e + 24) != 0 {
+            let mut s: i64 = slot_of(t, __mind_load_i64(e), __mind_load_i64(e + 8));
+            while __mind_load_i64(slots + s * 8) != 0 {
+                s = (s + 1) & mask;
+            }
+            __mind_store_i64(slots + s * 8, id);
+            __mind_store_i64(e + 24, s + 1)
+        }
+        id = id + 1;
+    }
+    0
+}
+
+fn entry_new(t: i64, addr: i64, len: i64, slot: i64) -> i64 {
+    let n: i64 = stab_count(t);
+    let cap: i64 = __mind_load_i64(t + 16);
+    if n >= cap {
+        let a: i64 = mem_alloc(__mind_load_i64(t + 40), cap * 2 * entry_bytes());
+        bytes_copy(a, __mind_load_i64(t), n * entry_bytes());
+        __mind_store_i64(t, a);
+        __mind_store_i64(t + 16, cap * 2)
+    }
+    __mind_store_i64(t + 8, n + 1);
+    let e: i64 = entry(t, n + 1);
+    __mind_store_i64(e, addr);
+    __mind_store_i64(e + 8, len);
+    __mind_store_i64(e + 16, 0);
+    __mind_store_i64(e + 24, slot);
+    n + 1
+}
+
+// A text that is not looked up again (a string literal, a message): always a new number.
+pub fn stab_add(t: i64, addr: i64, len: i64) -> i64 {
+    entry_new(t, addr, len, 0)
+}
+
+// The number of a name. 8 bytes after the text must be readable (`mem_alloc` gives them).
+pub fn stab_sym(t: i64, addr: i64, len: i64) -> i64 {
+    let mask: i64 = __mind_load_i64(t + 32);
+    let slots: i64 = __mind_load_i64(t + 24);
+    let mut s: i64 = slot_of(t, addr, len);
+    let mut id: i64 = __mind_load_i64(slots + s * 8);
+    while id != 0 {
+        let e: i64 = entry(t, id);
+        if __mind_load_i64(e + 8) - len == 0 && bytes_eq(__mind_load_i64(e), len, addr, len) == 1 {
+            return id;
+        }
+        s = (s + 1) & mask;
+        id = __mind_load_i64(slots + s * 8);
+    }
+    let fresh: i64 = entry_new(t, addr, len, s + 1);
+    __mind_store_i64(slots + s * 8, fresh);
+    if fresh * 2 > mask {
+        more_slots(t)
+    }
+    fresh
+}
+
+// The names of now are the fixed names: `stab_reset` keeps them.
+pub fn stab_fix(t: i64) -> i64 {
+    __mind_store_i64(t + 56, stab_count(t));
+    0
+}
+
+// Drop each name after number `n`, the newest first: the slots are then as they were.
+pub fn stab_cut(t: i64, n: i64) -> i64 {
+    let slots: i64 = __mind_load_i64(t + 24);
+    let mut id: i64 = stab_count(t);
+    while id > n {
+        let slot: i64 = __mind_load_i64(entry(t, id) + 24);
+        if slot != 0 {
+            __mind_store_i64(slots + slot * 8 - 8, 0)
+        }
+        id = id - 1;
+    }
+    __mind_store_i64(t + 8, n);
+    0
+}
+
+// Drop the newest texts that came after number `n`. A name stays, and so does each text before it.
+pub fn stab_cut_texts(t: i64, n: i64) -> i64 {
+    let mut id: i64 = stab_count(t);
+    while id > n && __mind_load_i64(entry(t, id) + 24) == 0 {
+        id = id - 1;
+    }
+    __mind_store_i64(t + 8, id);
+    0
+}
+
+// Drop each name that is not fixed and clear all marks.
+pub fn stab_reset(t: i64) -> i64 {
+    let mut id: i64 = stab_count(t);
+    while id > 0 {
+        __mind_store_i64(entry(t, id) + 16, 0);
+        id = id - 1;
+    }
+    stab_cut(t, __mind_load_i64(t + 56))
+}
+
+// Equal text, also for two texts that are not names.
+pub fn stab_eq(t: i64, a: i64, u: i64, b: i64) -> i64 {
+    bytes_eq(stab_addr(t, a), stab_len(t, a), stab_addr(u, b), stab_len(u, b))
+}

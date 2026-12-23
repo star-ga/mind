@@ -239,7 +239,7 @@ def guard_cases(case) -> None:
              f"pinned file {rel} is not the pinned text (pin {pins[rel][:12]}, bytes missing)")
     row = lambda s: s[s.index("pin\t"):s.index("\n", s.index("pin\t")) + 1]
     for label, fn in (("removed", lambda s: s.replace(row(s), "", 1)), ("written twice", lambda s: s.replace(row(s), row(s) * 2, 1))):
-        case(f"one pin row {label} -> RED", _raw(_edit("scripts/release_pins.tsv", fn)), True, "the pin rows are not exactly the 6 files")
+        case(f"one pin row {label} -> RED", _raw(_edit("scripts/release_pins.tsv", fn)), True, "the pin rows are not exactly the 9 files")
     case("a name before = with the quoted reference (a token of the table) -> PASS",
          _edit(CI, _sub(MINDC_LINE, '          MINDC_BIN="$MINDC_REL/mindc" \\\n')), False)
     # One mutant per tool: the check is removed, and the probe that only this tool reads is no longer red (the RED cases above kill it).

@@ -1,8 +1,4 @@
-// ASPIRATIONAL DEMO — not yet buildable with the open mindc.
-// Uses surface syntax pending in the strict build/lowering parser (roadmap Phase 10.6):
-// tuple-destructuring `let (a, b) = f()`, `as` casts, tensor indexing, `for i in 0..n`.
-// `mindc check` parses it (recovery parser); `mindc build` reports the exact unimplemented
-// construct + line until those land. Tracking: docs/roadmap.md Phase 10.6.
+// ASPIRATIONAL DEMO — not yet buildable with the open mindc. Today: `mindc check`. Missing: a named tensor size as a value, `matmul`, `backward`.
 
 // Logistic Classifier — MIND Model Zoo
 // Binary classification with sigmoid activation and BCE loss
@@ -46,7 +42,7 @@ fn forward(X: diff tensor<f32[batch, features]>, W: diff tensor<f32[features, 1]
 // Binary Cross-Entropy: BCE = -mean(y * log(p) + (1 - y) * log(1 - p))
 // Numerically stabilized with epsilon = 1e-7 to avoid log(0)
 fn bce_loss(prob: diff tensor<f32[batch, 1]>, y: diff tensor<f32[batch, 1]>) -> diff tensor<f32[]> {
-    let eps = 0.0000001;
+    let eps: f32 = 0.0000001;
     let log_p = log(prob + eps);
     // [batch, 1] log of predicted prob
     let log_1mp = log(1.0 - prob + eps);
@@ -138,7 +134,7 @@ fn main() {
     let y: diff tensor<f32[4, 1]> = [[1.0], [1.0], [0.0], [0.0]];
 
     // Training loop
-    let lr = 0.1;
+    let lr: f32 = 0.1;
     let w_cur = W;
     let b_cur = b;
 

@@ -1,0 +1,178 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The three reporters of `mindc check`: one line for each finding, a JSON array, and a
+// JSON array of LSP diagnostics.
+
+import diag_buf;
+import diag_utf8;
+import diag_json;
+import diag_set;
+import diag_order;
+
+fn dc_is(b: i64, s: String) -> i64 {
+    dg_is(dg_addr(b), dg_len(b), s)
+}
+
+// A plain text of the driver has no head of its own. In a report it is an error.
+fn dc_is_error(d: i64) -> i64 {
+    if dd_severity(d) == ds_error() || dd_severity(d) == ds_plain() {
+        return 1;
+    }
+    0
+}
+
+fn dc_severity(o: i64, d: i64) -> i64 {
+    if dc_is_error(d) == 1 {
+        return dg_text(o, "error");
+    }
+    if dd_severity(d) == ds_warning() {
+        return dg_text(o, "warn");
+    }
+    dg_text(o, "info")
+}
+
+// `lint::shadowing` and `fmt::drift` are whole rule names. A code of the compiler gets
+// its class before it. A refusal with no code is one of the project.
+fn dc_rule(o: i64, d: i64) -> i64 {
+    if dc_is(dd_phase(d), "lint") == 1 || dc_is(dd_phase(d), "fmt") == 1 {
+        return dg_join(o, dd_code(d));
+    }
+    if dg_len(dd_code(d)) == 0 {
+        return dg_text(o, "check::project");
+    }
+    dg_text(o, "type_check::");
+    dg_join(o, dd_code(d))
+}
+
+fn dc_phase(o: i64, d: i64) -> i64 {
+    if dc_is(dd_phase(d), "lint") == 1 || dc_is(dd_phase(d), "fmt") == 1 {
+        return dg_join(o, dd_phase(d));
+    }
+    dg_text(o, "type_check")
+}
+
+// The path of the finding as a buffer. With no file it is the working directory.
+fn dc_path(s: i64, d: i64) -> i64 {
+    if dd_file(d) >= 0 {
+        let p: i64 = df_path(dg_at(ds_files(s), dd_file(d)));
+        if p != 0 {
+            return p;
+        }
+    }
+    let here: i64 = dg_new();
+    dg_byte(here, 46);
+    here
+}
+
+// `path:line:col: severity: message [rule]`
+pub fn dc_human(o: i64, s: i64, d: i64) -> i64 {
+    let p: i64 = dc_path(s, d);
+    dx_lossy(o, dg_addr(p), dg_len(p));
+    dg_byte(o, 58);
+    dg_num(o, dp_line(d));
+    dg_byte(o, 58);
+    dg_num(o, dp_column(d));
+    dg_text(o, ": ");
+    dc_severity(o, d);
+    dg_text(o, ": ");
+    dg_join(o, dd_message(d));
+    dg_text(o, " [");
+    dc_rule(o, d);
+    dg_text(o, "]\n")
+}
+
+fn dc_json(o: i64, s: i64, d: i64) -> i64 {
+    dj_buf(o, "  {\n    \"file\": ", dc_path(s, d));
+    dj_num(o, ",\n    \"line\": ", dp_line(d));
+    dj_num(o, ",\n    \"col\": ", dp_column(d));
+    dg_text(o, ",\n    \"severity\": \"");
+    dc_severity(o, d);
+    dj_buf(o, "\",\n    \"message\": ", dd_message(d));
+    dg_text(o, ",\n    \"rule_id\": \"");
+    dc_rule(o, d);
+    dg_text(o, "\",\n    \"phase\": \"");
+    dc_phase(o, d);
+    dg_byte(o, 34);
+    if dd_help(d) != 0 {
+        dj_buf(o, ",\n    \"help\": ", dd_help(d))
+    }
+    dg_text(o, "\n  }")
+}
+
+// An LSP position counts from 0.
+fn dc_position(o: i64, name: String, d: i64) -> i64 {
+    dg_text(o, name);
+    dj_num(o, ": {\n        \"character\": ", dp_column(d) - 1);
+    dj_num(o, ",\n        \"line\": ", dp_line(d) - 1);
+    dg_text(o, "\n      }")
+}
+
+fn dc_lsp_severity(d: i64) -> i64 {
+    if dc_is_error(d) == 1 {
+        return 1;
+    }
+    if dd_severity(d) == ds_warning() {
+        return 2;
+    }
+    3
+}
+
+fn dc_lsp(o: i64, s: i64, d: i64) -> i64 {
+    dg_text(o, "  {\n    \"code\": \"");
+    dc_rule(o, d);
+    dj_buf(o, "\",\n    \"message\": ", dd_message(d));
+    dg_text(o, ",\n    \"range\": {\n      ");
+    dc_position(o, "\"end\"", d);
+    dg_text(o, ",\n      ");
+    dc_position(o, "\"start\"", d);
+    dj_num(o, "\n    },\n    \"severity\": ", dc_lsp_severity(d));
+    dj_text(o, ",\n    \"source\": ", "mindc");
+    dg_text(o, ",\n    \"uri\": \"file://");
+    let p: i64 = dc_path(s, d);
+    let shown: i64 = dg_new();
+    dx_lossy(shown, dg_addr(p), dg_len(p));
+    dj_inner(o, dg_addr(shown), dg_len(shown));
+    dg_text(o, "\"\n  }")
+}
+
+// The records of the list `order` as one JSON array: `lsp` 0 for the plain form, 1 for LSP.
+pub fn dc_array(o: i64, s: i64, order: i64, lsp: i64) -> i64 {
+    let n: i64 = dg_len(order);
+    if n == 0 {
+        return dg_text(o, "[]\n");
+    }
+    dg_text(o, "[\n");
+    let mut i: i64 = 0;
+    while i < n {
+        if i > 0 {
+            dg_text(o, ",\n")
+        }
+        if lsp == 1 {
+            dc_lsp(o, s, dg_at(order, i))
+        } else {
+            dc_json(o, s, dg_at(order, i))
+        }
+        i = i + 1;
+    }
+    dg_text(o, "\n]\n")
+}
+
+// 1 when a finding of the list names a path that JSON cannot hold.
+pub fn dc_broken_path(s: i64, order: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut last: i64 = 0 - 1;
+    while i < dg_len(order) {
+        let d: i64 = dg_at(order, i);
+        if dd_file(d) != last {
+            let p: i64 = dc_path(s, d);
+            if dx_valid(dg_addr(p), dg_len(p)) == 0 {
+                return 1;
+            }
+            last = dd_file(d);
+        }
+        i = i + 1;
+    }
+    0
+}

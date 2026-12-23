@@ -1,3 +1,5 @@
+// ASPIRATIONAL DEMO — not yet buildable with the open mindc. Today: `mindc check`. Missing: `diff tensor` parameters, `random_normal`, `backward`.
+
 // auditable_model.mind -- Compliance-Ready MLP with Provenance Metadata
 // Demonstrates how MIND source code carries full audit trail from source to binary.
 //
@@ -41,29 +43,26 @@ import std.tensor;
 
 // Layer 1: Input(8) -> Hidden(16) with ReLU
 // 8 features typical of tabular medical/financial data
-fn hidden_layer(x: diff tensor<f32[8]>,
-                w1: diff tensor<f32[8, 16]>,
-                b1: diff tensor<f32[16]>) -> diff tensor<f32[16]> {
-    let z = matmul(reshape(x, [1, 8]), w1);   // [1,8] @ [8,16] = [1,16]
-    let h = reshape(z, [16]) + b1;             // Add bias
-    return relu(h);                            // ReLU activation
+fn hidden_layer(x: diff tensor<f32[8]>, w1: diff tensor<f32[8, 16]>, b1: diff tensor<f32[16]>) -> diff tensor<f32[16]> {
+    // [1,8] @ [8,16] = [1,16]
+    let z = matmul(reshape(x, [1, 8]), w1);
+    // Add bias
+    let h = reshape(z, [16]) + b1;
+    // ReLU activation
+    return relu(h);
 }
 
 // Layer 2: Hidden(16) -> Output(1) with Sigmoid
-fn output_layer(h: diff tensor<f32[16]>,
-                w2: diff tensor<f32[16, 1]>,
-                b2: diff tensor<f32[1]>) -> diff tensor<f32> {
-    let z = matmul(reshape(h, [1, 16]), w2);   // [1,16] @ [16,1] = [1,1]
+fn output_layer(h: diff tensor<f32[16]>, w2: diff tensor<f32[16, 1]>, b2: diff tensor<f32[1]>) -> diff tensor<f32[]> {
+    // [1,16] @ [16,1] = [1,1]
+    let z = matmul(reshape(h, [1, 16]), w2);
     let logit = reshape(z, []) + reshape(b2, []);
-    return sigmoid(logit);                     // Probability in [0,1]
+    // Probability in [0,1]
+    return sigmoid(logit);
 }
 
 // Full forward pass
-fn predict(x: diff tensor<f32[8]>,
-           w1: diff tensor<f32[8, 16]>,
-           b1: diff tensor<f32[16]>,
-           w2: diff tensor<f32[16, 1]>,
-           b2: diff tensor<f32[1]>) -> diff tensor<f32> {
+fn predict(x: diff tensor<f32[8]>, w1: diff tensor<f32[8, 16]>, b1: diff tensor<f32[16]>, w2: diff tensor<f32[16, 1]>, b2: diff tensor<f32[1]>) -> diff tensor<f32[]> {
     let h = hidden_layer(x, w1, b1);
     return output_layer(h, w2, b2);
 }
@@ -73,23 +72,14 @@ fn predict(x: diff tensor<f32[8]>,
 // ============================================================================
 
 // Binary cross-entropy with numerical stability
-fn bce_loss(pred: diff tensor<f32>, label: tensor<f32>) -> diff tensor<f32> {
-    let eps = 1e-7;
+fn bce_loss(pred: diff tensor<f32[]>, label: tensor<f32[]>) -> diff tensor<f32[]> {
+    let eps: f32 = 0.0000001;
     let loss = -(label * log(pred + eps) + (1.0 - label) * log(1.0 - pred + eps));
     return loss;
 }
 
 // Single SGD training step with gradient computation
-fn train_step(x: diff tensor<f32[8]>,
-              label: tensor<f32>,
-              w1: diff tensor<f32[8, 16]>,
-              b1: diff tensor<f32[16]>,
-              w2: diff tensor<f32[16, 1]>,
-              b2: diff tensor<f32[1]>,
-              lr: f32) -> (diff tensor<f32[8, 16]>,
-                           diff tensor<f32[16]>,
-                           diff tensor<f32[16, 1]>,
-                           diff tensor<f32[1]>) {
+fn train_step(x: diff tensor<f32[8]>, label: tensor<f32[]>, w1: diff tensor<f32[8, 16]>, b1: diff tensor<f32[16]>, w2: diff tensor<f32[16, 1]>, b2: diff tensor<f32[1]>, lr: f32) -> (diff tensor<f32[8, 16]>, diff tensor<f32[16]>, diff tensor<f32[16, 1]>, diff tensor<f32[1]>) {
     // Forward
     let pred = predict(x, w1, b1, w2, b2);
     let loss = bce_loss(pred, label);
@@ -117,17 +107,18 @@ fn main() {
     print("=== Auditable MLP -- Compliance Example ===\n");
 
     // Initialize weights (Xavier-style)
-    let w1: diff tensor<f32[8, 16]> = random_normal([8, 16], stddev=0.35);
-    let b1: diff tensor<f32[16]> = tensor.zeros[f32, (16,)];
-    let w2: diff tensor<f32[16, 1]> = random_normal([16, 1], stddev=0.25);
-    let b2: diff tensor<f32[1]> = tensor.zeros[f32, (1,)];
+    let w1: diff tensor<f32[8, 16]> = random_normal([8, 16], 0.35);
+    let b1: diff tensor<f32[16]> = 0.0;
+    let w2: diff tensor<f32[16, 1]> = random_normal([16, 1], 0.25);
+    let b2: diff tensor<f32[1]> = 0.0;
 
     // Example input: 8-feature patient record (normalized)
     let x: tensor<f32[8]> = [0.45, 0.67, 0.12, 0.89, 0.34, 0.56, 0.78, 0.23];
-    let label: tensor<f32> = 1.0;  // Positive class
+    // Positive class
+    let label: tensor<f32[]> = 1.0;
 
     // Training loop (abbreviated for demonstration)
-    let lr = 0.01;
+    let lr: f32 = 0.01;
     let (w1, b1, w2, b2) = train_step(x, label, w1, b1, w2, b2, lr);
     let (w1, b1, w2, b2) = train_step(x, label, w1, b1, w2, b2, lr);
     let (w1, b1, w2, b2) = train_step(x, label, w1, b1, w2, b2, lr);
@@ -135,7 +126,11 @@ fn main() {
     // Inference
     let prob = predict(x, w1, b1, w2, b2);
     print("Prediction probability:", prob);
-    print("Classification:", if prob > 0.5 { "positive" } else { "negative" });
+    print("Classification:", if prob > 0.5 {
+        "positive"
+    } else {
+        "negative"
+    });
 
     // Parameter count for audit report
     //   w1: 8x16  = 128 parameters

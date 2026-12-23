@@ -100,7 +100,7 @@ one of these in its place: `absent`, `invalid`, `malformed`, `unsupported`,
 
 | Flag | Meaning |
 |---|---|
-| `--json` | Emit the report as a JSON object (incl. `trace_hash_valid`, `ssa_valid`, `signature`, `provenance_authenticated`, `scope`) instead of human-readable text. `provenance_authenticated` is the signer trust verdict (§4.8), not the verdict of the run |
+| `--json` | Emit the report as a JSON object (incl. `trace_hash_valid`, `ssa_valid`, `signature`, `provenance_authenticated`, `signatures_without_types`, `scope`) instead of human-readable text. `provenance_authenticated` is the signer trust verdict (§4.8), not the verdict of the run |
 | `--require-strict-fp` | Fail (exit 1) unless the FP-contract mode is `strict` (no FMA-contraction / f32-reassociation). Fail-closed on `relaxed` / `unknown` / unattested |
 | `--require-deterministic` | Fail (exit 1) unless the artifact is `deterministic`. The mode is RE-DERIVED from the hashed body (not the forgeable MAP field), so this is fail-closed against a tampered `determinism` label |
 | `--signer-pubkey <hex>` | Trust anchor: pin the expected signer key(s) (repeatable; also `MIND_EVIDENCE_VERIFY_PUBKEYS`). Pinning makes a valid signature REQUIRED — an unsigned / signature-stripped artifact fails closed. A trusted signature authenticates every MAP entry except `signature.*` |
@@ -334,6 +334,39 @@ Rules:
   and uses `provenance_authenticated` only as the signer part of that verdict.
 - Up to 0.10.4 the field was `true` for a valid signature when any pin was set,
   also when a signer key was not in the pinned set (that run exited 1).
+
+### 4.9 The `signatures_without_types` key
+
+A mic@3 body holds the name of each parameter and the value ids of a function. It does
+not hold the declared types of the parameters and of the result, unless a type record
+stands directly after the function: a declaration with the name `fn ` + the name of the
+function. No compiler up to 0.10.6 writes such a record.
+
+Both JSON reports print `signatures_without_types`: the number of functions, at any
+depth, that hold a parameter or a result value and no type record. When it is not 0, the
+run without `--json` prints one line more on stderr, below the line of the well-formed
+body. A run with `--json` prints that line too when the file has no evidence chain:
+
+```
+note: the types of its signatures are not in the file: 2 function(s) hold a parameter or a result value and no type record (a function with no written result can hold a result value), and this check does not say that those types are i64
+```
+
+- The key and the line change no exit status.
+- A function with no written result can hold a result value: its last value. The bytes of
+  `fn f() { g() }` and of `fn f() -> i64 { g() }` are equal, so both count, and
+  `fn main() { print("hi"); }` counts as one function.
+- The types of a function that the file calls but does not hold, such as a std function,
+  are not in the file either, and the count does not include it.
+- What follows from it: `fn lt(a: i64, b: i64)` and `fn lt(a: u64, b: u64)` with one
+  body can have one `trace_hash`, although `lt(-1, 1)` differs. The hash binds the
+  bytes, and those bytes do not name the types. To know the types, read the source.
+- A narrow type (`i8`, `i16`, `u8`, `u16`) in a signature leaves a conversion in the
+  body, so its effect is in the bytes. The function still counts: its signature has no
+  record.
+- The report of an SSA fault (exit 1) has neither the key nor the line.
+- `tests/mic3_unchanged_proofs.rs` compares, for the modules of this repository, the
+  MLIR text made from the decoded bytes with the text made from the live module. The
+  modules where they differ are named in `tests/fixtures/mic3_decoded_mlir_known.tsv`.
 
 ## 5. Drawbacks
 

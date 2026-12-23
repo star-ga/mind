@@ -1,0 +1,226 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Accumulators of i8, i16 and i32 with i64 names, for the MLIR build: the value of each, and a
+// comparison with 0 inside of the function. Values in narrow.txt.
+
+fn i8_sum_bounds(lo: i64, hi: i64) -> i8 {
+    let mut a: i8 = 100;
+    #[collapse]
+    for j in lo..hi {
+        a = a + j;
+    }
+    a
+}
+
+fn i8_sum_bounds_below(lo: i64, hi: i64) -> i64 {
+    let mut a: i8 = 100;
+    #[collapse]
+    for j in lo..hi {
+        a = a + j;
+    }
+    if a < 0 {
+        1
+    } else {
+        2
+    }
+}
+
+fn i8_sum_term(lo: i64, hi: i64, k: i64) -> i8 {
+    let mut a: i8 = 100;
+    #[collapse]
+    for j in lo..hi {
+        a = a + k;
+    }
+    a
+}
+
+fn i8_sum_term_below(lo: i64, hi: i64, k: i64) -> i64 {
+    let mut a: i8 = 100;
+    #[collapse]
+    for j in lo..hi {
+        a = a + k;
+    }
+    if a < 0 {
+        1
+    } else {
+        2
+    }
+}
+
+fn i8_power_factor(lo: i64, hi: i64, k: i64) -> i8 {
+    let mut a: i8 = 100;
+    #[collapse]
+    for j in lo..hi {
+        a = a * k;
+    }
+    a
+}
+
+fn i8_power_factor_below(lo: i64, hi: i64, k: i64) -> i64 {
+    let mut a: i8 = 100;
+    #[collapse]
+    for j in lo..hi {
+        a = a * k;
+    }
+    if a < 0 {
+        1
+    } else {
+        2
+    }
+}
+
+fn i16_sum_bounds(lo: i64, hi: i64) -> i16 {
+    let mut a: i16 = 32700;
+    #[collapse]
+    for j in lo..hi {
+        a = a + j;
+    }
+    a
+}
+
+fn i16_sum_bounds_below(lo: i64, hi: i64) -> i64 {
+    let mut a: i16 = 32700;
+    #[collapse]
+    for j in lo..hi {
+        a = a + j;
+    }
+    if a < 0 {
+        1
+    } else {
+        2
+    }
+}
+
+fn i16_sum_term(lo: i64, hi: i64, k: i64) -> i16 {
+    let mut a: i16 = 32700;
+    #[collapse]
+    for j in lo..hi {
+        a = a + k;
+    }
+    a
+}
+
+fn i16_sum_term_below(lo: i64, hi: i64, k: i64) -> i64 {
+    let mut a: i16 = 32700;
+    #[collapse]
+    for j in lo..hi {
+        a = a + k;
+    }
+    if a < 0 {
+        1
+    } else {
+        2
+    }
+}
+
+fn i16_power_factor(lo: i64, hi: i64, k: i64) -> i16 {
+    let mut a: i16 = 32700;
+    #[collapse]
+    for j in lo..hi {
+        a = a * k;
+    }
+    a
+}
+
+fn i16_power_factor_below(lo: i64, hi: i64, k: i64) -> i64 {
+    let mut a: i16 = 32700;
+    #[collapse]
+    for j in lo..hi {
+        a = a * k;
+    }
+    if a < 0 {
+        1
+    } else {
+        2
+    }
+}
+
+fn i32_sum_bounds(lo: i64, hi: i64) -> i32 {
+    let mut a: i32 = 2147483600;
+    #[collapse]
+    for j in lo..hi {
+        a = a + j;
+    }
+    a
+}
+
+fn i32_sum_bounds_below(lo: i64, hi: i64) -> i64 {
+    let mut a: i32 = 2147483600;
+    #[collapse]
+    for j in lo..hi {
+        a = a + j;
+    }
+    if a < 0 {
+        1
+    } else {
+        2
+    }
+}
+
+fn i32_sum_term(lo: i64, hi: i64, k: i64) -> i32 {
+    let mut a: i32 = 2147483600;
+    #[collapse]
+    for j in lo..hi {
+        a = a + k;
+    }
+    a
+}
+
+fn i32_sum_term_below(lo: i64, hi: i64, k: i64) -> i64 {
+    let mut a: i32 = 2147483600;
+    #[collapse]
+    for j in lo..hi {
+        a = a + k;
+    }
+    if a < 0 {
+        1
+    } else {
+        2
+    }
+}
+
+fn i32_power_factor(lo: i64, hi: i64, k: i64) -> i32 {
+    let mut a: i32 = 2147483600;
+    #[collapse]
+    for j in lo..hi {
+        a = a * k;
+    }
+    a
+}
+
+fn i32_power_factor_below(lo: i64, hi: i64, k: i64) -> i64 {
+    let mut a: i32 = 2147483600;
+    #[collapse]
+    for j in lo..hi {
+        a = a * k;
+    }
+    if a < 0 {
+        1
+    } else {
+        2
+    }
+}
+
+pub fn main() -> i64 {
+    print(i8_sum_bounds(0, 11));
+    print(i8_sum_bounds_below(0, 11));
+    print(i8_sum_term(0, 11, 9));
+    print(i8_sum_term_below(0, 11, 9));
+    print(i8_power_factor(0, 3, 7));
+    print(i8_power_factor_below(0, 3, 7));
+    print(i16_sum_bounds(0, 101));
+    print(i16_sum_bounds_below(0, 101));
+    print(i16_sum_term(0, 11, 9));
+    print(i16_sum_term_below(0, 11, 9));
+    print(i16_power_factor(0, 3, 7));
+    print(i16_power_factor_below(0, 3, 7));
+    print(i32_sum_bounds(0, 11));
+    print(i32_sum_bounds_below(0, 11));
+    print(i32_sum_term(0, 11, 9));
+    print(i32_sum_term_below(0, 11, 9));
+    print(i32_power_factor(0, 3, 7));
+    print(i32_power_factor_below(0, 3, 7));
+    0
+}

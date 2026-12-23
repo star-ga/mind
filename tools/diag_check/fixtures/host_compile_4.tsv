@@ -1,0 +1,357 @@
+# Answers of mindc 0.10.6 (676fc904). Rows: see diag_replay.mind.
+case	tests/t2958.mind_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=t2958.mind
+rec	={pre}fn score() -> i64 { {xs} {body} }\n
+num	0
+num	3
+num	1 4
+rec	type-check
+rec	E2001
+rec	unknown identifier `pre`
+rec	
+rec	
+rec	
+num	0
+num	3
+num	26 28
+rec	type-check
+rec	E2002
+rec	unknown identifier `xs`
+rec	
+rec	
+rec	
+num	0
+num	3
+num	31 35
+rec	type-check
+rec	E2002
+rec	unknown identifier `body`
+rec	
+rec	
+rec	
+err	error[type-check][E2001]: unknown identifier `pre`
+err	  --> t2958.mind:1:2
+err	   | {pre}fn score() -> i64 { {xs} {body} }
+err	   |  ^^^
+err	error[type-check][E2002]: unknown identifier `xs`
+err	  --> t2958.mind:1:27
+err	   | {pre}fn score() -> i64 { {xs} {body} }
+err	   |                           ^^
+err	error[type-check][E2002]: unknown identifier `body`
+err	  --> t2958.mind:1:32
+err	   | {pre}fn score() -> i64 { {xs} {body} }
+err	   |                                ^^^^
+end	1
+case	tests/t2958.mind_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=3
+rec	=t2958.mind
+rec	={pre}fn score() -> i64 { {xs} {body} }\n
+rec	=t2958.mind
+rec	={pre}fn score() -> i64 { {xs} {body} }\n
+rec	=t2958.mind
+rec	={pre}fn score() -> i64 { {xs} {body} }\n
+num	0
+num	3
+num	1 2 3
+rec	type-check
+rec	E2001
+rec	unknown identifier `pre`
+rec	
+rec	
+rec	
+num	1
+num	3
+num	1 27 2
+rec	type-check
+rec	E2002
+rec	unknown identifier `xs`
+rec	
+rec	
+rec	
+num	2
+num	3
+num	1 32 4
+rec	type-check
+rec	E2002
+rec	unknown identifier `body`
+rec	
+rec	
+rec	
+err	{"phase":"type-check","code":"E2001","severity":"error","message":"unknown identifier `pre`","span":{"file":"t2958.mind","line":1,"column":2,"length":3},"notes":[],"help":null}
+err	{"phase":"type-check","code":"E2002","severity":"error","message":"unknown identifier `xs`","span":{"file":"t2958.mind","line":1,"column":27,"length":2},"notes":[],"help":null}
+err	{"phase":"type-check","code":"E2002","severity":"error","message":"unknown identifier `body`","span":{"file":"t2958.mind","line":1,"column":32,"length":4},"notes":[],"help":null}
+end	1
+case	tests/t2958.mind_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=t2958.mind
+rec	={pre}fn score() -> i64 { {xs} {body} }\n
+num	0
+num	3
+num	1 4
+rec	type-check
+rec	E2001
+rec	unknown identifier `pre`
+rec	
+rec	
+rec	
+num	0
+num	3
+num	26 28
+rec	type-check
+rec	E2002
+rec	unknown identifier `xs`
+rec	
+rec	
+rec	
+num	0
+num	3
+num	31 35
+rec	type-check
+rec	E2002
+rec	unknown identifier `body`
+rec	
+rec	
+rec	
+err	error[type-check][E2001]: unknown identifier `pre` (t2958.mind:1:2)
+err	error[type-check][E2002]: unknown identifier `xs` (t2958.mind:1:27)
+err	error[type-check][E2002]: unknown identifier `body` (t2958.mind:1:32)
+end	1
+case	tests/t3263.mind_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=t3263.mind
+rec	=    let c: u8 = 200\n    c += 100\n    return c
+num	0
+num	3
+num	4 19
+rec	type-check
+rec	E2001
+rec	unsupported annotation for `c`
+rec	
+rec	
+rec	
+num	0
+num	3
+num	24 26
+rec	type-check
+rec	E2001
+rec	unknown identifier `c`
+rec	
+rec	
+rec	
+num	0
+num	3
+num	44 45
+rec	type-check
+rec	E2001
+rec	unknown identifier `c`
+rec	
+rec	
+rec	
+err	error[type-check][E2001]: unsupported annotation for `c`
+err	  --> t3263.mind:1:5
+err	   |     let c: u8 = 200
+err	   |     ^^^^^^^^^^^^^^^
+err	error[type-check][E2001]: unknown identifier `c`
+err	  --> t3263.mind:2:5
+err	   |     c += 100
+err	   |     ^^
+err	error[type-check][E2001]: unknown identifier `c`
+err	  --> t3263.mind:3:12
+err	   |     return c
+err	   |            ^
+end	1
+case	tests/t3263.mind_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=3
+rec	=t3263.mind
+rec	=    let c: u8 = 200\n    c += 100\n    return c
+rec	=t3263.mind
+rec	=    let c: u8 = 200\n    c += 100\n    return c
+rec	=t3263.mind
+rec	=    let c: u8 = 200\n    c += 100\n    return c
+num	0
+num	3
+num	1 5 15
+rec	type-check
+rec	E2001
+rec	unsupported annotation for `c`
+rec	
+rec	
+rec	
+num	1
+num	3
+num	2 5 2
+rec	type-check
+rec	E2001
+rec	unknown identifier `c`
+rec	
+rec	
+rec	
+num	2
+num	3
+num	3 12 1
+rec	type-check
+rec	E2001
+rec	unknown identifier `c`
+rec	
+rec	
+rec	
+err	{"phase":"type-check","code":"E2001","severity":"error","message":"unsupported annotation for `c`","span":{"file":"t3263.mind","line":1,"column":5,"length":15},"notes":[],"help":null}
+err	{"phase":"type-check","code":"E2001","severity":"error","message":"unknown identifier `c`","span":{"file":"t3263.mind","line":2,"column":5,"length":2},"notes":[],"help":null}
+err	{"phase":"type-check","code":"E2001","severity":"error","message":"unknown identifier `c`","span":{"file":"t3263.mind","line":3,"column":12,"length":1},"notes":[],"help":null}
+end	1
+case	tests/t3263.mind_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=t3263.mind
+rec	=    let c: u8 = 200\n    c += 100\n    return c
+num	0
+num	3
+num	4 19
+rec	type-check
+rec	E2001
+rec	unsupported annotation for `c`
+rec	
+rec	
+rec	
+num	0
+num	3
+num	24 26
+rec	type-check
+rec	E2001
+rec	unknown identifier `c`
+rec	
+rec	
+rec	
+num	0
+num	3
+num	44 45
+rec	type-check
+rec	E2001
+rec	unknown identifier `c`
+rec	
+rec	
+rec	
+err	error[type-check][E2001]: unsupported annotation for `c` (t3263.mind:1:5)
+err	error[type-check][E2001]: unknown identifier `c` (t3263.mind:2:5)
+err	error[type-check][E2001]: unknown identifier `c` (t3263.mind:3:12)
+end	1
+case	tests/t3375.mind_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=t3375.mind
+rec	=fn main() -> i64 { return __mind_forged(8); }
+num	0
+num	2
+num	26 42
+rec	type-check
+rec	E2024
+rec	`__mind_forged` is not registered in any profile of mindc's intrinsic table (STD_SURFACE_INTRINSICS) — mindc build's default backends cannot emit this call (native-ELF self-host only, if implemented at all)
+rec	
+rec	
+rec	
+err	warning[type-check][E2024]: `__mind_forged` is not registered in any profile of mindc's intrinsic table (STD_SURFACE_INTRINSICS) — mindc build's default backends cannot emit this call (native-ELF self-host only, if implemented at all)
+err	  --> t3375.mind:1:27
+err	   | fn main() -> i64 { return __mind_forged(8); }
+err	   |                           ^^^^^^^^^^^^^^^^
+end	1
+case	tests/t3375.mind_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=1
+rec	=t3375.mind
+rec	=fn main() -> i64 { return __mind_forged(8); }
+num	0
+num	2
+num	1 27 16
+rec	type-check
+rec	E2024
+rec	`__mind_forged` is not registered in any profile of mindc's intrinsic table (STD_SURFACE_INTRINSICS) — mindc build's default backends cannot emit this call (native-ELF self-host only, if implemented at all)
+rec	
+rec	
+rec	
+err	{"phase":"type-check","code":"E2024","severity":"warning","message":"`__mind_forged` is not registered in any profile of mindc's intrinsic table (STD_SURFACE_INTRINSICS) — mindc build's default backends cannot emit this call (native-ELF self-host only, if implemented at all)","span":{"file":"t3375.mind","line":1,"column":27,"length":16},"notes":[],"help":null}
+end	1
+case	tests/t3375.mind_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=t3375.mind
+rec	=fn main() -> i64 { return __mind_forged(8); }
+num	0
+num	2
+num	26 42
+rec	type-check
+rec	E2024
+rec	`__mind_forged` is not registered in any profile of mindc's intrinsic table (STD_SURFACE_INTRINSICS) — mindc build's default backends cannot emit this call (native-ELF self-host only, if implemented at all)
+rec	
+rec	
+rec	
+err	warning[type-check][E2024]: `__mind_forged` is not registered in any profile of mindc's intrinsic table (STD_SURFACE_INTRINSICS) — mindc build's default backends cannot emit this call (native-ELF self-host only, if implemented at all) (t3375.mind:1:27)
+end	1
+case	tests/t5116.mind_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=t5116.mind
+rec	=fn main() -> i64 {\n    let a = "X\\u{1f}Y"\n    return 0\n}\n
+num	0
+num	3
+num	33 34
+rec	parse
+rec	E1001
+rec	unknown string escape `\\u` — MIND supports \\n \\t \\r \\0 \\\\ \\' \\" only. `\\u{..}` and `\\x..` are not supported; refusing to drop the backslash and silently store a different string.
+rec	
+rec	
+rec	
+err	error[parse][E1001]: unknown string escape `\\u` — MIND supports \\n \\t \\r \\0 \\\\ \\' \\" only. `\\u{..}` and `\\x..` are not supported; refusing to drop the backslash and silently store a different string.
+err	  --> t5116.mind:2:15
+err	   |     let a = "X\\u{1f}Y"
+err	   |               ^
+end	1
+case	tests/t5116.mind_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=1
+rec	=t5116.mind
+rec	=fn main() -> i64 {\n    let a = "X\\u{1f}Y"\n    return 0\n}\n
+num	0
+num	3
+num	2 15 1
+rec	parse
+rec	E1001
+rec	unknown string escape `\\u` — MIND supports \\n \\t \\r \\0 \\\\ \\' \\" only. `\\u{..}` and `\\x..` are not supported; refusing to drop the backslash and silently store a different string.
+rec	
+rec	
+rec	
+err	{"phase":"parse","code":"E1001","severity":"error","message":"unknown string escape `\\\\u` — MIND supports \\\\n \\\\t \\\\r \\\\0 \\\\\\\\ \\\\' \\\\\\" only. `\\\\u{..}` and `\\\\x..` are not supported; refusing to drop the backslash and silently store a different string.","span":{"file":"t5116.mind","line":2,"column":15,"length":1},"notes":[],"help":null}
+end	1
+case	tests/t5116.mind_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=t5116.mind
+rec	=fn main() -> i64 {\n    let a = "X\\u{1f}Y"\n    return 0\n}\n
+num	0
+num	3
+num	33 34
+rec	parse
+rec	E1001
+rec	unknown string escape `\\u` — MIND supports \\n \\t \\r \\0 \\\\ \\' \\" only. `\\u{..}` and `\\x..` are not supported; refusing to drop the backslash and silently store a different string.
+rec	
+rec	
+rec	
+err	error[parse][E1001]: unknown string escape `\\u` — MIND supports \\n \\t \\r \\0 \\\\ \\' \\" only. `\\u{..}` and `\\x..` are not supported; refusing to drop the backslash and silently store a different string. (t5116.mind:2:15)
+end	1

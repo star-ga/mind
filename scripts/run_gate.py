@@ -67,10 +67,10 @@ hole big enough to drive the original defect through:
      tree with no `target/` and every handle unset: 21 compiler-dependent gates
      still printed `ALL PASS / asserted=1`, exercising another tree's binary.
 
-Both legs must reject before the sweep passes. Each leg's expected-RED set is
-derived from the handles THAT LEG removes (see TOOLCHAIN_HANDLES /
-BINARY_HANDLES) rather than hand-copied, so the two scopes cannot drift apart;
-every gate in the corpus is required RED by at least leg 1.
+Both legs must reject before the sweep passes; a gate stopped at the time limit
+is red as "not proven". Each leg's expected-RED set is derived from the handles
+THAT LEG removes (see TOOLCHAIN_HANDLES / BINARY_HANDLES), not hand-copied, so the
+two scopes cannot drift apart; leg 1 requires every gate in the corpus RED.
 
 Each vacuity leg passes the trailing arguments the workflow actually uses,
 read from that same scan. Runner flags are not gate arguments. Disagreeing
@@ -575,15 +575,8 @@ def _unset_handle_leg(gates: list[str], jobs: int, timeout: int) -> int:
         if scratch is not None:
             shutil.rmtree(scratch, ignore_errors=True)
 
-    leaked = [r for r in results if r.ok]
-    for r in leaked:
-        print(f"VACUOUS  {r.gate}: passed with NO compiler reachable and every "
-              f"handle UNSET (exit {r.rc}, asserted={r.asserted}) — it resolved "
-              f"some other tree's binary, not the one under test")
-    print(f"unset-handle leg: gates={len(results)} vacuous={len(leaked)} "
-          f"rejected={len(results) - len(leaked)}")
-    if leaked:
-        print(f"FAIL  {len(leaked)} gate(s) pass with no compiler reachable.")
+    if _leg_is_red("unset-handle", results, "NO compiler reachable and every handle UNSET",
+                   "it resolved some other tree's binary, not the one under test", "with no compiler reachable"):
         return 1
     print("PASS  every gate failed closed with the handles unset and no `mindc` "
           "on PATH.")
@@ -675,14 +668,28 @@ def _ci_argvs(rel: str) -> list[list[str]]:
 
 def _run_wired(gate: str, timeout: int, env: dict[str, str] | None,
                root: pathlib.Path | None = None) -> Result:
-    """Run every distinct CI argv. Vacuous if any of them meets the contract."""
-    last: Result | None = None
+    """Run every distinct CI argv. Vacuous if any of them meets the contract, not proven if any hit a time limit."""
+    results: list[Result] = []
     for args in _ci_argvs(gate):
-        last = run_one(gate, args, timeout=timeout, env=env, echo=False, root=root)
-        if last.ok:
-            return last
-    assert last is not None
-    return last
+        results.append(run_one(gate, args, timeout=timeout, env=env, echo=False, root=root))
+        if results[-1].ok:
+            return results[-1]
+    return next((r for r in results if r.rc == 124), results[-1])
+
+
+def _leg_is_red(leg: str, results: list[Result], how: str, why: str, summary: str) -> bool:
+    """Print the verdict of one negative leg. A time limit is no rejection: the gate was stopped before it decided."""
+    leaked = [r for r in results if r.ok]
+    cut = [r for r in results if r.rc == 124]
+    for r in leaked:
+        print(f"VACUOUS  {r.gate}: passed with {how} (exit {r.rc}, asserted={r.asserted}) — {why}")
+    for r in cut:
+        print(f"FAIL  {r.gate}: not proven: {r.reason}, so it neither passed nor rejected")
+    print(f"{leg} leg: gates={len(results)} vacuous={len(leaked)} not_proven={len(cut)} "
+          f"rejected={len(results) - len(leaked) - len(cut)}")
+    if leaked:
+        print(f"FAIL  {len(leaked)} gate(s) pass {summary}.")
+    return bool(leaked or cut)
 
 
 def sweep(expect_all_fail: bool, jobs: int, timeout: int) -> int:
@@ -726,15 +733,8 @@ def sweep(expect_all_fail: bool, jobs: int, timeout: int) -> int:
         results = list(ex.map(_one, gates))
 
     if expect_all_fail:
-        leaked = [r for r in results if r.ok]
-        for r in leaked:
-            print(f"VACUOUS  {r.gate}: passed with NO compiler present "
-                  f"(exit {r.rc}, asserted={r.asserted}) — it asserts nothing about "
-                  f"the compiler")
-        print(f"env-pointed leg: gates={len(results)} vacuous={len(leaked)} "
-              f"rejected={len(results) - len(leaked)}")
-        if leaked:
-            print(f"FAIL  {len(leaked)} gate(s) pass without a compiler.")
+        if _leg_is_red("env-pointed", results, "NO compiler present",
+                       "it asserts nothing about the compiler", "without a compiler"):
             return 1
         print("PASS  every gate in the corpus failed closed with the toolchain "
               "handles pointed at absent paths.")

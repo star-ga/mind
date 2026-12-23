@@ -1,0 +1,260 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Statements and the whole source.
+
+import front_kinds;
+import front_words;
+import front_state;
+import front_nodes;
+import front_scan;
+import front_source;
+import front_buf;
+import front_lex;
+import front_ops;
+import front_expr;
+import front_flow;
+import front_item;
+import front_decl;
+import front_record;
+import front_extern;
+
+// Read the source of `st_open`. Returns the list of the items, or -1 and an error. The cursor and
+// the names are used up then, so a second call needs its own `st_open`.
+pub fn parse_source(st: i64) -> i64 {
+    if st_text(st) != 0 {
+        buf_push_str(err_begin(st, 4), "parse_source needs a new st_open");
+        return 0 - 1;
+    }
+    scan_source(st);
+    let bad: i64 = utf8_error(st_src(st), st_len(st));
+    if bad >= 0 {
+        st_set_pos(st, bad);
+        buf_push_str(err_begin(st, 3), "the source is not valid UTF-8");
+        return 0 - 1;
+    }
+    let from: i64 = list_begin(st);
+    skip_lines(st);
+    while at_end(st) == 0 {
+        let n: i64 = parse_stmt(st);
+        if n < 0 {
+            return 0 - 1;
+        }
+        list_push(st, n);
+        skip_ends(st)
+    }
+    list_end(st, from)
+}
+
+// Skip blanks, `;` and line ends after a statement.
+fn skip_ends(st: i64) -> i64 {
+    skip_blanks(st);
+    let mut c: i64 = peek(st);
+    while c == 59 || c == 10 {
+        st_skip(st, 1);
+        skip_blanks(st);
+        c = peek(st);
+    }
+    0
+}
+
+// Statements up to `}`, which stays. The head of a loop around them ends here.
+fn statements(st: i64) -> i64 {
+    let old: i64 = st_swap_head(st, 0);
+    let from: i64 = list_begin(st);
+    let mut good: i64 = 1;
+    skip_lines(st);
+    while good == 1 && at_end(st) == 0 && peek(st) != 125 {
+        let n: i64 = parse_stmt(st);
+        if n < 0 {
+            good = 0;
+        } else {
+            list_push(st, n);
+            skip_ends(st)
+        }
+    }
+    st_swap_head(st, old);
+    if good == 0 {
+        return 0 - 1;
+    }
+    list_end(st, from)
+}
+
+// The items of a module after its `{`. The `}` stays.
+pub fn module_items(st: i64) -> i64 {
+    statements(st)
+}
+
+// The statements after an open `{`, and the `}`.
+pub fn body_rest(st: i64) -> i64 {
+    let l: i64 = statements(st);
+    if l < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    if expect(st, 125) < 0 {
+        return 0 - 1;
+    }
+    l
+}
+
+// `{ .. }`: the list of the statements or -1.
+pub fn parse_body(st: i64) -> i64 {
+    if expect_nested(st, 123) < 0 {
+        return 0 - 1;
+    }
+    body_rest(st)
+}
+
+// The body of a function with the result type `result`. `?` in it needs Result or Option.
+pub fn parse_fn_body(st: i64, result: i64) -> i64 {
+    let mut family: i64 = 0;
+    if result > 0 && node_is(st, result, tk_generic()) == 1 {
+        let name: i64 = node_a(st, result);
+        if name - w_result() == 0 {
+            family = 1;
+        }
+        if name - w_option() == 0 {
+            family = 2;
+        }
+    }
+    let old: i64 = st_ret(st);
+    st_set_ret(st, family);
+    if expect_nested(st, 123) < 0 {
+        return 0 - 1;
+    }
+    let l: i64 = statements(st);
+    st_set_ret(st, old);
+    if l < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    if expect(st, 125) < 0 {
+        return 0 - 1;
+    }
+    l
+}
+
+pub fn parse_stmt(st: i64) -> i64 {
+    let outer: i64 = nest_in(st);
+    if outer < 0 {
+        return 0 - 1;
+    }
+    let n: i64 = statement(st);
+    nest_out(st, outer);
+    n
+}
+
+fn statement(st: i64) -> i64 {
+    skip_lines(st);
+    let attrs: i64 = parse_attributes(st);
+    if attrs != 0 {
+        return attributed_item(st, attrs);
+    }
+    if at_word(st, w_pub()) == 0 {
+        return plain_statement(st, 0);
+    }
+    take_word(st);
+    skip_lines(st);
+    let n: i64 = plain_statement(st, 1);
+    if n < 0 {
+        return 0 - 1;
+    }
+    node_set_pub(st, n)
+}
+
+// `public` = 1: the word `pub` is read. It can stand before each statement, as in the host.
+fn plain_statement(st: i64, public: i64) -> i64 {
+    let w: i64 = cur_word(st);
+    if w > w_pub() && w <= w_continue() {
+        if w >= w_assert() {
+            return flow_statement(st, w);
+        }
+        return item(st, w, public);
+    }
+    value_statement(st)
+}
+
+fn item(st: i64, w: i64, public: i64) -> i64 {
+    if w - w_fn() == 0 {
+        return parse_fn(st, 0, public);
+    }
+    if w - w_const() == 0 {
+        return parse_const(st, 0, public);
+    }
+    if w - w_struct() == 0 {
+        return parse_struct(st, 0, public);
+    }
+    if w - w_enum() == 0 {
+        return parse_enum(st, 0, public);
+    }
+    if w - w_type() == 0 {
+        return parse_type_alias(st, 0, public);
+    }
+    if w - w_import() == 0 || w - w_use() == 0 {
+        return parse_import(st, w, public);
+    }
+    if w - w_module() == 0 {
+        return parse_module(st, 0);
+    }
+    if w - w_export() == 0 {
+        return parse_export(st);
+    }
+    if w - w_invariant() == 0 {
+        return parse_invariant(st);
+    }
+    if w - w_trait() == 0 {
+        return parse_trait(st, public);
+    }
+    if w - w_impl() == 0 {
+        return parse_impl(st);
+    }
+    parse_extern(st, public)
+}
+
+// A value, `place = value` or `place += value`.
+fn value_statement(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    let place: i64 = parse_expr(st);
+    if place < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    let k: i64 = node_kind(st, place);
+    let found: i64 = compound_at(st, st_pos(st));
+    if found == 0 {
+        if peek(st) != 61 || peek2(st) == 61 {
+            return place;
+        }
+        if k - nk_lit_ident() != 0 && k - nk_index_access() != 0 && k - nk_field_access() != 0 {
+            return place;
+        }
+        st_skip(st, 1)
+    } else {
+        st_skip(st, found & 3)
+    }
+    skip_lines(st);
+    let mut value: i64 = parse_expr(st);
+    if value < 0 {
+        return 0 - 1;
+    }
+    let op: i64 = found >> 2;
+    if op != 0 {
+        value = node_to(st, nk_binary(), start, op, place, value);
+    }
+    if k - nk_lit_ident() == 0 {
+        let n: i64 = node_to(st, nk_assign(), start, node_a(st, place), value, op);
+        return node_more(st, n, place, 0, 0, 0);
+    }
+    let mut kind: i64 = nk_index_assign();
+    if k - nk_field_access() == 0 {
+        kind = nk_field_assign();
+    } else {
+        if k - nk_index_access() != 0 {
+            return st_fail(st, "invalid compound-assignment target (expected a variable, index, or field)");
+        }
+    }
+    let n: i64 = node_to(st, kind, start, node_a(st, place), node_b(st, place), value);
+    node_more(st, n, op, place, 0, 0)
+}

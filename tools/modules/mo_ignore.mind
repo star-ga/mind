@@ -1,0 +1,224 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The ignore file of a repository, as a check reads it: `#`, `!`, a `/` at the start or the end,
+// `*`, `?` and `**`. The last rule that fits decides.
+//
+// rules: [0] folder that the names start from  [8] list of rules
+// rule:  [0] pattern  [8] length  [16] 1 = `!`  [24] 1 = `/` at the start  [32] 1 = `/` at the end
+
+import front_buf;
+import front_mem;
+import mo_full;
+import mo_path;
+import mo_state;
+import mo_sys;
+
+fn mo_add_rule(mo: i64, l: i64, a: i64, len: i64) -> i64 {
+    let mut p: i64 = 0;
+    let mut n: i64 = len;
+    while n > 0 && (__mind_load_i8(a + n - 1) <= 32) {
+        n = n - 1;
+    }
+    if n == 0 || __mind_load_i8(a) == 35 {
+        return 0;
+    }
+    let r: i64 = mem_zeroed(mo_mem(mo), 40);
+    if __mind_load_i8(a) == 33 {
+        mo_put(r, 16, 1);
+        p = 1;
+    }
+    if p < n && __mind_load_i8(a + p) == 47 {
+        mo_put(r, 24, 1);
+        p = p + 1;
+    }
+    if p < n && __mind_load_i8(a + n - 1) == 47 {
+        mo_put(r, 32, 1);
+        n = n - 1;
+    }
+    if p >= n {
+        return 0;
+    }
+    mo_put(r, 0, a + p);
+    mo_put(r, 8, n - p);
+    grow_push(l, r)
+}
+
+fn mo_add_rules(mo: i64, l: i64, path: i64) -> i64 {
+    let b: i64 = mo_text(mo);
+    if mo_read_path(mo_name_addr(mo, path), b, mo_stat2(mo)) < 0 {
+        return 0;
+    }
+    let a: i64 = buf_addr(b);
+    let mut p: i64 = 0;
+    while p < buf_len(b) {
+        let e: i64 = find_byte(a, p, buf_len(b), 10);
+        mo_add_rule(mo, l, a + p, e - p);
+        p = e + 1;
+    }
+    0
+}
+
+// The rules for a walk that starts at `folder`: those of the repository around it, else those of
+// the current folder.
+pub fn mo_ignore_rules(mo: i64, folder: i64) -> i64 {
+    let r: i64 = mem_zeroed(mo_mem(mo), 16);
+    let l: i64 = mo_list(mo);
+    mo_put(r, 8, l);
+    let mut here: i64 = folder;
+    let mut found: i64 = 0;
+    let mut more: i64 = 1;
+    while more == 1 {
+        if mo_kind(mo, mo_name_addr(mo, mo_join_text(mo, here, ".git")), 1) >= 0 {
+            found = here;
+            more = 0;
+        } else {
+            if mo_name_len(mo, here) <= 1 {
+                more = 0;
+            }
+            here = mo_parent(mo, here);
+        }
+    }
+    if found == 0 {
+        mo_add_rules(mo, l, mo_join_text(mo, mo_current_folder(mo), ".gitignore"));
+        return r;
+    }
+    mo_put(r, 0, found);
+    mo_add_rules(mo, l, mo_join_text(mo, found, ".gitignore"));
+    mo_add_rules(mo, l, mo_join_text(mo, found, ".git/info/exclude"));
+    r
+}
+
+// 1 when the pattern fits the whole text. `*` and `?` never cross a `/`; `**` does.
+//
+// Where a byte does not fit, only the last `*` takes one byte more: what stands before it fits
+// already, and a longer earlier `*` leaves less text to the rest. When the last `*` meets a `/`, no
+// place before that `/` helps the last `**` either, so that one goes on behind the next `/`. The
+// cost is the length of the pattern times that of the text.
+fn mo_fits(p: i64, n: i64, t: i64, m: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut j: i64 = 0;
+    // The pattern behind the last `*` and the last `**`, below 0 for none, and the text there.
+    let mut star: i64 = 0 - 1;
+    let mut star_at: i64 = 0;
+    let mut far: i64 = 0 - 1;
+    let mut far_at: i64 = 0;
+    while i < n || j < m {
+        let mut c: i64 = 0;
+        let mut step: i64 = 0;
+        if i < n {
+            c = __mind_load_i8(p + i);
+        }
+        if i < n && c == 42 {
+            step = 1;
+            i = i + 1;
+            if i < n && __mind_load_i8(p + i) == 42 {
+                i = i + 1;
+                if i < n && __mind_load_i8(p + i) == 47 {
+                    i = i + 1;
+                }
+                if i == n {
+                    return 1;
+                }
+                far = i;
+                far_at = j;
+                star = 0 - 1;
+            } else {
+                star = i;
+                star_at = j;
+            }
+        }
+        if step == 0 && i < n && j < m {
+            let d: i64 = __mind_load_i8(t + j);
+            if c - d == 0 || c == 63 && d != 47 {
+                step = 1;
+                i = i + 1;
+                j = j + 1;
+            }
+        }
+        if step == 0 && star >= 0 && star_at < m && __mind_load_i8(t + star_at) != 47 {
+            step = 1;
+            star_at = star_at + 1;
+            i = star;
+            j = star_at;
+        }
+        if step == 0 {
+            if far < 0 {
+                return 0;
+            }
+            if star >= 0 {
+                far_at = find_byte(t, far_at, m, 47);
+            }
+            far_at = far_at + 1;
+            if far_at > m {
+                return 0;
+            }
+            star = 0 - 1;
+            i = far;
+            j = far_at;
+        }
+    }
+    1
+}
+
+fn mo_rule_fits(r: i64, a: i64, len: i64) -> i64 {
+    let p: i64 = mo_get(r, 0);
+    let n: i64 = mo_get(r, 8);
+    let at_start: i64 = mo_get(r, 24);
+    let folder: i64 = mo_get(r, 32);
+    if at_start == 1 || folder == 0 {
+        if mo_fits(p, n, a, len) == 1 {
+            return 1;
+        }
+    }
+    if at_start == 1 {
+        // A rule from the start also takes what lies below the name.
+        let plain: i64 = find_byte(p, 0, n, 42) + find_byte(p, 0, n, 63) - n - n;
+        if (plain == 0 || folder == 1) && len > n && bytes_eq(p, n, a, n) == 1 && __mind_load_i8(a + n) == 47 {
+            return 1;
+        }
+        return 0;
+    }
+    if folder == 0 && find_byte(p, 0, n, 47) < n {
+        return 0;
+    }
+    // A name without `/` fits the last part; with a `/` at its end it fits each part.
+    let mut from: i64 = 0;
+    while from <= len {
+        let e: i64 = find_byte(a, from, len, 47);
+        if (folder == 1 || e - len == 0) && mo_fits(p, n, a + from, e - from) == 1 {
+            return 1;
+        }
+        from = e + 1;
+    }
+    0
+}
+
+pub fn mo_is_ignored(mo: i64, rules: i64, path: i64) -> i64 {
+    if rules == 0 {
+        return 0;
+    }
+    let mut a: i64 = mo_name_addr(mo, path);
+    let mut len: i64 = mo_name_len(mo, path);
+    let root: i64 = mo_get(rules, 0);
+    if root != 0 && mo_below(mo, path, root) == 1 && len > mo_name_len(mo, root) {
+        let mut cut: i64 = mo_name_len(mo, root) + 1;
+        if cut == 2 {
+            cut = 1;
+        }
+        a = a + cut;
+        len = len - cut;
+    }
+    let l: i64 = mo_get(rules, 8);
+    let mut out: i64 = 0;
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let r: i64 = grow_get(l, i);
+        if mo_rule_fits(r, a, len) == 1 {
+            out = 1 - mo_get(r, 16);
+        }
+        i = i + 1;
+    }
+    out
+}

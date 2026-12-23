@@ -1,0 +1,220 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The part of the self-check for the printer: heads, places with no file name or no text,
+// notes, the order of names that look the same, limits of characters, and the words of the colours.
+
+import diag_buf;
+import diag_utf8;
+import diag_lines;
+import diag_set;
+import diag_order;
+import diag_color;
+import diag_report;
+import diag_case;
+
+fn cp_buffer(s: String) -> i64 {
+    dg_from(s.addr, s.len)
+}
+
+// The first `n` bytes of the text. The bytes after them stay in memory, so a reader that
+// goes too far sees them.
+fn cp_part(s: String, n: i64) -> i64 {
+    let b: i64 = cp_buffer(s);
+    __mind_store_i64(b + 8, n);
+    b
+}
+
+fn cp_file(s: i64, name: String, text: String) -> i64 {
+    ds_file(s, name.addr, name.len, text.addr, text.len)
+}
+
+fn cp_add(s: i64, file: i64, severity: i64, message: String) -> i64 {
+    let d: i64 = ds_add(s, file, severity, "p", "");
+    ds_message_text(d, message);
+    d
+}
+
+fn cp_human(s: i64, color: i64) -> i64 {
+    de_err(de_compile(s, de_compile_human(), color))
+}
+
+// The words before a message. Only an error and a warning have a colour.
+fn cp_heads(c: i64) -> i64 {
+    let s: i64 = ds_new();
+    cp_add(s, 0 - 1, ds_plain(), "a");
+    cp_add(s, 0 - 1, ds_info(), "b");
+    cp_add(s, 0 - 1, ds_warning(), "c");
+    cp_add(s, 0 - 1, ds_error(), "d");
+    cp_add(s, 0 - 1, ds_remark(), "e");
+    cs_same(c, "heads", cp_human(s, 0), "a\ninfo[p]: b\nwarning[p]: c\nerror[p]: d\nnote[p]: e\n");
+    let t: i64 = ds_new();
+    cp_add(t, 0 - 1, ds_info(), "b");
+    cp_add(t, 0 - 1, ds_remark(), "e");
+    cs_same(c, "heads with no colour of their own", cp_human(t, 1), "info[p]: b\nnote[p]: e\n");
+    cs_is(c, "count of errors", ds_count(s, ds_error()), 1);
+    cp_add(s, 0 - 1, ds_error(), "f");
+    cs_is(c, "count of two errors", ds_count(s, ds_error()), 2)
+}
+
+// The three reporters of the compiler for one finding with a place.
+fn cp_place(c: i64, name: String, s: i64, human: String, short: String, json: String) -> i64 {
+    cs_same(c, name, cp_human(s, 0), human);
+    cs_same(c, name, de_err(de_compile(s, de_compile_short(), 0)), short);
+    cs_same(c, name, de_err(de_compile(s, de_compile_json(), 0)), json)
+}
+
+fn cp_places(c: i64) -> i64 {
+    let s: i64 = ds_new();
+    let text: String = "a\nb nope\n";
+    ds_file(s, 0, 0 - 1, text.addr, text.len);
+    ds_span(s, cp_add(s, 0, ds_error(), "m"), 4, 8);
+    cp_place(c, "a source with no name", s, "error[p]: m\n  --> line 2 column 3\n   | b nope\n   |   ^^^^\n", "error[p]: m (line 2 column 3)\n", "{\"phase\":\"p\",\"code\":\"\",\"severity\":\"error\",\"message\":\"m\",\"span\":{\"file\":null,\"line\":2,\"column\":3,\"length\":4},\"notes\":[],\"help\":null}\n");
+    let t: i64 = ds_new();
+    ds_place(cp_add(t, 0 - 1, ds_error(), "m"), 7, 5, 2);
+    cp_place(c, "a place with no file", t, "error[p]: m\n  --> line 7 column 5\n", "error[p]: m (line 7 column 5)\n", "{\"phase\":\"p\",\"code\":\"\",\"severity\":\"error\",\"message\":\"m\",\"span\":{\"file\":null,\"line\":7,\"column\":5,\"length\":2},\"notes\":[],\"help\":null}\n");
+    let u: i64 = ds_new();
+    let name: String = "m.mind";
+    ds_file(u, name.addr, name.len, 0, 0 - 1);
+    ds_place(cp_add(u, 0, ds_error(), "m"), 1, 1, 1);
+    cp_place(c, "a file with no text", u, "error[p]: m\n  --> m.mind:1:1\n", "error[p]: m (m.mind:1:1)\n", "{\"phase\":\"p\",\"code\":\"\",\"severity\":\"error\",\"message\":\"m\",\"span\":{\"file\":\"m.mind\",\"line\":1,\"column\":1,\"length\":1},\"notes\":[],\"help\":null}\n");
+    let v: i64 = ds_new();
+    cp_file(v, "m.mind", "ab");
+    ds_span(v, cp_add(v, 0, ds_error(), "m"), 1, 1);
+    cp_place(c, "a span with no byte", v, "error[p]: m\n  --> m.mind:1:2\n   | ab\n   |  ^\n", "error[p]: m (m.mind:1:2)\n", "{\"phase\":\"p\",\"code\":\"\",\"severity\":\"error\",\"message\":\"m\",\"span\":{\"file\":\"m.mind\",\"line\":1,\"column\":2,\"length\":1},\"notes\":[],\"help\":null}\n")
+}
+
+// The text of the source line below a finding at `offset`, in a source with no name.
+fn cp_source(c: i64, name: String, text: String, offset: i64, want: String) -> i64 {
+    let s: i64 = ds_new();
+    ds_file(s, 0, 0 - 1, text.addr, text.len);
+    ds_span(s, cp_add(s, 0, ds_error(), "m"), offset, offset + 1);
+    cs_same(c, name, cp_human(s, 0), want)
+}
+
+fn cp_lines(c: i64) -> i64 {
+    cp_source(c, "a first line with no byte", "\nab", 1, "error[p]: m\n  --> line 2 column 1\n   | ab\n   | ^\n");
+    cp_source(c, "a CR at the end of the source", "ab\r", 0, "error[p]: m\n  --> line 1 column 1\n   | ab\r\n   | ^\n");
+    let s: i64 = ds_new();
+    let text: String = "a\nb";
+    ds_file(s, 0, 0 - 1, text.addr, text.len);
+    ds_place(cp_add(s, 0, ds_error(), "m"), 3, 1, 1);
+    cs_same(c, "a line that is not there", cp_human(s, 0), "error[p]: m\n  --> line 3 column 1\n");
+    cs_is(c, "line 0 is line 1", dn_start(dn_index(text.addr, text.len), text.len, 0), 0);
+    let bytes: i64 = dg_new();
+    dg_byte(bytes, 16);
+    dg_byte(bytes, 127);
+    let t: i64 = ds_new();
+    ds_file(t, dg_addr(bytes), 2, 0, 0 - 1);
+    ds_place(cp_add(t, 0, ds_error(), ""), 1, 1, 1);
+    let out: i64 = de_err(de_compile(t, de_compile_json(), 0));
+    cs_is(c, "the first control character with a 1", dg_find(dg_addr(out), dg_len(out), 0, "\"\\u0010"), 70)
+}
+
+fn cp_notes(c: i64) -> i64 {
+    let s: i64 = ds_new();
+    let d: i64 = cp_add(s, 0 - 1, ds_error(), "m");
+    let a: String = "x\r";
+    let b: String = "y";
+    ds_note(d, a.addr, a.len);
+    ds_note(d, b.addr, b.len);
+    ds_note(d, b.addr, b.len);
+    cs_same(c, "three notes", cp_human(s, 0), "error[p]: m\nnote: x\r\nnote: y\nnote: y\n");
+    cs_same(c, "three notes, json", de_err(de_compile(s, de_compile_json(), 0)), "{\"phase\":\"p\",\"code\":\"\",\"severity\":\"error\",\"message\":\"m\",\"span\":null,\"notes\":[\"x\\r\",\"y\",\"y\"],\"help\":null}\n")
+}
+
+fn cp_order(c: i64, name: String, a: i64, b: i64, want: i64) -> i64 {
+    cs_is(c, name, dp_compare(dg_addr(a), dg_len(a), dg_addr(b), dg_len(b)), want);
+    cs_is(c, name, dp_compare(dg_addr(b), dg_len(b), dg_addr(a), dg_len(a)), 0 - want)
+}
+
+fn cp_names(c: i64) -> i64 {
+    cp_order(c, "root and here", cp_buffer("/a"), cp_buffer("./a"), 0 - 1);
+    cp_order(c, "here and a name", cp_buffer("./a"), cp_buffer("+"), 0 - 1);
+    cp_order(c, "a parent inside a path", cp_buffer("a/../b"), cp_buffer("a/b"), 0 - 1);
+    cp_order(c, "a hidden file inside a path", cp_buffer("a/.b"), cp_buffer("a"), 1);
+    cp_order(c, "the end of a path", cp_part("a~", 1), cp_buffer("a/b"), 0 - 1);
+    cp_order(c, "a slash after the end", cp_part("a//", 2), cp_buffer("a"), 0);
+    let two: i64 = ds_new();
+    ds_file(two, 0, 0 - 1, 0, 0 - 1);
+    ds_file(two, 0, 0 - 1, 0, 0 - 1);
+    ds_place(cp_add(two, 0, ds_error(), "2"), 2, 1, 1);
+    ds_place(cp_add(two, 1, ds_error(), "1"), 1, 1, 1);
+    cs_same(c, "two files with no name are one", de_out(de_check(two, de_check_human())), ".:1:1: error: 1 [check::project]\n.:2:1: error: 2 [check::project]\n");
+    // A finding with no file, then a file with no name, then the names. `a//b` is `a/b`.
+    let s: i64 = ds_new();
+    cp_file(s, "z", "");
+    cp_file(s, "a//b", "1\n2\n");
+    cp_file(s, "a/b", "1\n2\n");
+    ds_file(s, 0, 0 - 1, 0, 0 - 1);
+    cp_add(s, 0, ds_error(), "6");
+    ds_place(cp_add(s, 1, ds_error(), "5"), 2, 1, 1);
+    ds_place(cp_add(s, 2, ds_error(), "4"), 2, 1, 1);
+    ds_place(cp_add(s, 2, ds_error(), "3"), 1, 2, 1);
+    cp_add(s, 3, ds_error(), "2");
+    cp_add(s, 0 - 1, ds_error(), "1");
+    cs_same(c, "the order of files", de_out(de_check(s, de_check_human())), ".:1:1: error: 1 [check::project]\n.:1:1: error: 2 [check::project]\na/b:1:2: error: 3 [check::project]\na//b:2:1: error: 5 [check::project]\na/b:2:1: error: 4 [check::project]\nz:1:1: error: 6 [check::project]\n")
+}
+
+// Only the second of two names cannot be in JSON, and the finding is a warning.
+fn cp_broken(c: i64) -> i64 {
+    let s: i64 = ds_new();
+    cp_file(s, "a", "");
+    let name: i64 = cp_buffer("b");
+    dg_byte(name, 255);
+    ds_file(s, dg_addr(name), dg_len(name), 0, 0 - 1);
+    cp_add(s, 0, ds_warning(), "m");
+    cp_add(s, 1, ds_warning(), "m");
+    let r: i64 = de_check(s, de_check_json());
+    cs_same(c, "a second name that is not UTF-8", de_err(r), "error[check]: JSON serialisation failed: path contains invalid UTF-8 characters\n");
+    cs_is(c, "status of a name that is not UTF-8", de_status(r), 1)
+}
+
+fn cp_valid(b: i64) -> i64 {
+    dx_valid(dg_addr(b), dg_len(b))
+}
+
+fn cp_utf8(c: i64) -> i64 {
+    let text: String = "À¿bcd";
+    let s: i64 = ds_new();
+    ds_file(s, 0, 0 - 1, text.addr, text.len);
+    ds_span(s, cp_add(s, 0, ds_error(), "m"), 4, 7);
+    cs_same(c, "the last byte of a character is no character", cp_human(s, 0), "error[p]: m\n  --> line 1 column 3\n   | À¿bcd\n   |   ^^^\n");
+    let first: String = "€¿";
+    cs_is(c, "a first byte", dx_starts(first.addr, first.len, 0), 1);
+    cs_is(c, "a byte in a character", dx_starts(first.addr, first.len, 1), 0);
+    cs_is(c, "the last byte of a character", dx_starts(first.addr, first.len, 4), 0);
+    cs_is(c, "the end is a start", dx_starts(first.addr, 1, 1), 1);
+    let del: i64 = dg_new();
+    dg_byte(del, 127);
+    cs_is(c, "the last character of one byte", dx_starts(dg_addr(del), 1, 0), 1);
+    cs_is(c, "valid text", cp_valid(cp_buffer("a€")), 1);
+    cs_is(c, "a character that the end cuts", cp_valid(cp_part("€", 2)), 0);
+    let b: i64 = dg_new();
+    dg_byte(b, 255);
+    dg_byte(b, 97);
+    cs_is(c, "a broken first byte", cp_valid(b), 0)
+}
+
+fn cp_words(c: i64) -> i64 {
+    cs_is(c, "ALWAYS", dk_wanted(cp_buffer("ALWAYS"), 0, 0), 1);
+    cs_is(c, "always and more bytes after it", dk_wanted(cp_part("alwaysX", 6), 0, 0), 1);
+    cs_is(c, "another first letter", dk_wanted(cp_buffer("xlways"), 0, 0), 0);
+    cs_is(c, "another second letter", dk_wanted(cp_buffer("axways"), 0, 0), 0);
+    cs_is(c, "auto with no terminal", dk_wanted(cp_buffer("auto"), 0, 0), 0);
+    cs_is(c, "auto with a terminal", dk_wanted(cp_buffer("auto"), 0, 1), 1);
+    cs_is(c, "status of a wrong request", de_usage(), 2);
+    cs_is(c, "status of the native back end", de_refused(), 3)
+}
+
+pub fn cp_all(c: i64) -> i64 {
+    cp_heads(c);
+    cp_places(c);
+    cp_lines(c);
+    cp_notes(c);
+    cp_names(c);
+    cp_broken(c);
+    cp_utf8(c);
+    cp_words(c)
+}

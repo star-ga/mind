@@ -4721,3 +4721,55 @@ P1 review proposal · BACKLOG / NOT_RUN. Existing priorities and approval gates 
 Deferred until a concrete compiler gap is reproduced. Trace one bounded computation before and after lowering. Compare logical messages, encoded bytes, scratch storage and preprocessing under a declared cost model. Preserve the input domain and error contract. A value-preserving rewrite can still change communication cost.
 
 Propose a negative fixture where a cached lookup moves work into initialization. Require the review to expose the omitted cost or leave the bound unverified. Reuse existing diagnostics and conformance tests. No new optimization, language guarantee or release gate.
+
+## Positional arithmetic qualification (2026-12-21)
+
+Status: Proposed; implementation and validation pending. Extends GP-06 (translation validation) and "Differentiation and numerical contracts". No new opcode, language guarantee or priority.
+
+Start condition: a committed program of at most 60 lines, with its expected value, shows on the released compiler a wrong value, a refusal or a missing lowering for pairwise planar rotation or bounded angle evaluation. The program and its item in the tracked list are the record of the gap.
+
+Owned work: lower and validate pairwise planar rotations and bounded angle evaluation with the existing IR, the arithmetic and rounding rules of `docs/determinism.md` and the comparison of GP-06. Fusion and vector lowering keep the pairing, the input domain, the effects, the overflow rule and the declared precision. Applications keep their own position schemes.
+
+Acceptance:
+- Strict profile: scalar and vector lowering of one program give equal bytes on x86-64 and AArch64, and the same SHA-256 on GPU, TPU and NPU; a substrate with no run record is UNVERIFIED.
+- Identity, inverse, norm and composition are real-number laws. Each fixture commits its own numeric bound with its derivation before the first run, and reports the measured error beside it. A bound is never widened to make a run pass.
+- Negative fixtures: a swapped pair layout and a changed rounding rule turn the gate red; an odd dimension is refused with a diagnostic code.
+
+## Verified algorithm selection and coding efficiency (2026-12-21)
+
+Status: Proposed; implementation and validation pending. Extends GP-01 (compiler-verified corpus), the AI-era efficiency surface of Phase 15 and Phase 19.6 (benchmark discipline). No new format, opcode or throughput claim.
+
+Start condition: the same as in "Positional arithmetic qualification", for bounded execution, bitwise or widened integer operations, source-to-IR equivalence, or diagnostics.
+
+Owned work: add algorithm families with more than one correct implementation to the corpus of GP-01, first edit distance (a table form and a bit-vector form). Each family states its contract and its invariants, and has expected outputs from an independent reference, before any form is optimized. The report keeps the number of algorithm steps apart from the machine-code speed of one fixed algorithm, so a better algorithm is never reported as a faster compiler. Compile time and run time are reported together.
+
+Acceptance:
+- Every form of a family gives the outputs of the reference on the committed inputs. These include empty input, word lengths 63, 64, 65, 127, 128 and 129, carries across words, overflow and invalid shapes.
+- A comparison uses one contract, one target and one set of flags; its table names all three.
+- Failed and refused runs are counted in the report. With zero correct results, the cost for each correct result is reported as undefined, never as a number.
+- Negative fixtures: a wrong mask in the last word and a dropped carry turn the gate red.
+
+## Fused quantized kernels and backend variants (2026-12-21)
+
+Status: Proposed; implementation and validation pending. Extends "Row-class batch invariance and bit-safe tuning parameters" of 2026-11-26. No model-specific opcode and no new optimization guarantee. Storage, placement and memory limits belong to the runtime, not to this entry.
+
+Start condition: the same as in "Positional arithmetic qualification", for a fused integer or quantized dot product or for the reuse of a row class.
+
+Owned work: qualify fused integer and quantized dot products against one fixed arithmetic contract: accumulator width, saturation or wrap, rounding to nearest with ties to even, contraction, reduction order, tail and alignment handling, shape and alias bounds. A backend variant is a second lowering of the same kernel that the compiler can select for a target. A tuning parameter of a variant must not change the result; the parameter classes of the row-class entry decide this. A replayed graph declares each of its dependencies and effects.
+
+Acceptance:
+- The oracle is a scalar MIND program with the same contract, checked against committed values from an independent integer calculation. Each variant equals the oracle byte for byte, at the width limits, at each tail length of the vector width, and on unaligned input. GPU, TPU and NPU give the same SHA-256 as the CPU; a substrate with no run record is UNVERIFIED.
+- Aliased or out-of-range operands are refused.
+- Negative fixtures: an accumulator that is one width too narrow, ties rounded away from zero, and a changed reduction split in a floating-point kernel turn the gate red.
+
+## Multifidelity KAN qualification (2026-12-22)
+
+Status: Proposed; implementation and validation pending. Extends the "Deterministic Kolmogorov–Arnold Network (KAN) layer" entry and follows its order: the canary of that entry on AArch64 comes first. No new ABI, no training determinism claim, no change of any priority.
+
+Owned work: a frozen low-fidelity predictor feeds one linear and one nonlinear correction. The fixed uniform grid, the division-free basis, the Q16.16 range checks and the pinned reduction order of the KAN entry stay as they are.
+
+Acceptance:
+- The quantized graph equals an independent integer oracle byte for byte. The oracle is a separate program, written from the formulas of the entry and not from the kernel. Scalar and vector forms are compared at knots, at the clamp boundaries and at extreme coefficients. GPU, TPU and NPU give the same SHA-256 as the CPU; a substrate with no run record is UNVERIFIED.
+- The error against the original model is reported as a number beside this result. It is not a pass condition.
+- An input outside the contract is refused before the clamp, so that the clamp cannot hide an extrapolation.
+- Negative fixtures: an input one step outside the domain that is accepted, and a changed reduction order in an overflowing case, turn the gate red.

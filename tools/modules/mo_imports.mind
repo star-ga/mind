@@ -1,0 +1,248 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What an import path names.
+//
+// The key as it is, then `crate.` and the path, but never for a path that begins with `std`: that
+// is the standard library and no file of the project. A path of one word then names the only file with
+// this stem, the entry not counted. A longer path names the longest beginning that is a module,
+// and that module must know the next word (mo_words.mind).
+//
+// The files of a declared list had other names before, from the project folder. While the compiler
+// takes them (mo_window.mind), a path that names nothing else can be such an old name.
+
+import front_buf;
+import front_mem;
+import mo_state;
+import mo_std;
+import mo_words;
+
+// Build the maps for the files of a list.
+pub fn mo_maps_of(mo: i64, l: i64) -> i64 {
+    mo_maps_clear(mo);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let f: i64 = grow_get(l, i);
+        let mut stem: i64 = 1;
+        if f - mo_entry_file(mo) == 0 || mo_f_path(f) - mo_get(mo, 304) == 0 || mo_get(f, 136) == 1 {
+            stem = 0;
+        }
+        mo_map_file(mo, f, stem);
+        mo_map_decls(mo, f);
+        i = i + 1;
+    }
+    0
+}
+
+// The last file with the name of the text, as it is or after `crate.`, or 0. `cell` of a map is 8
+// for the keys and 120 for the old names.
+fn mo_file_in(mo: i64, a: i64, len: i64, cell: i64) -> i64 {
+    let n: i64 = mo_name(mo, a, len);
+    let f: i64 = mo_get(mo_map(mo, n), cell);
+    if f != 0 || n == 0 || mo_starts(mo, n, "crate.") == 1 || mo_is_std(mo, n) == 1 {
+        return f;
+    }
+    let b: i64 = mo_text(mo);
+    buf_push_str(b, "crate.");
+    buf_push_bytes(b, a, len);
+    mo_get(mo_map(mo, mo_name_buf(mo, b)), cell)
+}
+pub fn mo_file_of_key(mo: i64, a: i64, len: i64) -> i64 {
+    mo_file_in(mo, a, len, 8)
+}
+
+// 1 when only the name of a file can answer the path: one word that is no key.
+pub fn mo_by_stem(mo: i64, path: i64) -> i64 {
+    let a: i64 = mo_name_addr(mo, path);
+    let len: i64 = mo_name_len(mo, path);
+    if mo_file_of_key(mo, a, len) != 0 || find_byte(a, 0, len, 46) < len {
+        return 0;
+    }
+    1
+}
+
+// The only file with the stem that a path of one word is, or 0.
+fn mo_file_of_stem(mo: i64, path: i64) -> i64 {
+    let s: i64 = mo_map(mo, path);
+    let len: i64 = mo_name_len(mo, path);
+    if find_byte(mo_name_addr(mo, path), 0, len, 46) < len || mo_get(s, 16) != 1 {
+        return 0;
+    }
+    mo_get(s, 24)
+}
+
+fn mo_file_by(mo: i64, path: i64, words: i64, cell: i64) -> i64 {
+    let a: i64 = mo_name_addr(mo, path);
+    let len: i64 = mo_name_len(mo, path);
+    let f: i64 = mo_file_in(mo, a, len, cell);
+    if f != 0 || mo_is_std(mo, path) == 1 {
+        return f;
+    }
+    if find_byte(a, 0, len, 46) - len == 0 {
+        if cell == 8 {
+            return mo_file_of_stem(mo, path);
+        }
+        return 0;
+    }
+    let mut end: i64 = len - 1;
+    while end > 0 {
+        if __mind_load_i8(a + end) == 46 {
+            let g: i64 = mo_file_in(mo, a, end, cell);
+            if g != 0 {
+                if words == 1 {
+                    let r: i64 = mo_knows(mo, g, a + end + 1, len - end - 1);
+                    if r == 0 {
+                        return 0;
+                    }
+                    if r == 2 {
+                        mo_put(mo, 336, 1)
+                    }
+                }
+                return g;
+            }
+        }
+        end = end - 1;
+    }
+    0
+}
+
+// The file that has the path as its old name, or 0, also when the compiler does not take it.
+pub fn mo_file_of_old(mo: i64, path: i64) -> i64 {
+    mo_file_by(mo, path, 1, 120)
+}
+
+// The file that a path names, or 0. A path that begins with `std` names only a module with this very
+// key: an opened standard module, or one of a set of the caller. `words` = 0: what follows the key
+// does not count, for a closure, which has not read the file yet.
+pub fn mo_file_of_path(mo: i64, path: i64, words: i64) -> i64 {
+    mo_put(mo, 336, 0);
+    mo_put(mo, 376, 0);
+    if path == 0 {
+        return 0;
+    }
+    let f: i64 = mo_file_by(mo, path, words, 8);
+    let doubt: i64 = mo_get(mo, 336);
+    if mo_get(mo, 368) == 0 || f != 0 && words == 1 && doubt == 0 {
+        return f;
+    }
+    mo_put(mo, 336, 0);
+    let old: i64 = mo_file_by(mo, path, words, 120);
+    // Where nobody looked at the words, the longer beginning counts: `crate` begins each path.
+    if old == 0 || f != 0 && words == 0 && mo_name_len(mo, mo_get(old, 232)) <= mo_name_len(mo, mo_f_key(f)) {
+        mo_put(mo, 336, doubt);
+        return f;
+    }
+    mo_put(mo, 376, 1);
+    old
+}
+
+// The file for the note of an import that names `t`: the path is its old name, or it named another
+// file before. Else 0. The key of a file in the source root is new, and a key goes before a stem.
+fn mo_before(mo: i64, path: i64, t: i64) -> i64 {
+    let used: i64 = mo_get(mo, 376);
+    let mut old: i64 = mo_file_of_old(mo, path);
+    if old == 0 && t != 0 && mo_get(t, 232) != 0 {
+        old = mo_file_of_stem(mo, path);
+    }
+    if used == 0 && old - t == 0 {
+        return 0;
+    }
+    old
+}
+
+// Resolve each import of a file.
+fn mo_resolve(mo: i64, f: i64) -> i64 {
+    let l: i64 = mo_f_imports(f);
+    let mut i: i64 = 0;
+    let turn: i64 = mo_get(mo, 328) + 1;
+    mo_put(mo, 328, turn);
+    while i < grow_len(l) {
+        let im: i64 = grow_get(l, i);
+        let t: i64 = mo_file_of_path(mo, mo_get(im, 0), 1);
+        mo_put(im, 48, t);
+        mo_put(im, 80, mo_get(mo, 336));
+        mo_put(im, 56, 0);
+        mo_put(im, 88, 0);
+        mo_put(im, 96, 0);
+        if mo_get(mo, 368) == 1 {
+            mo_put(im, 96, mo_before(mo, mo_get(im, 0), t))
+        }
+        if t != 0 {
+            if mo_get(t, 208) - turn == 0 {
+                mo_put(im, 88, 1)
+            }
+            mo_put(t, 208, turn)
+        }
+        if t == 0 && mo_is_std(mo, mo_get(im, 0)) == 1 {
+            mo_put(im, 56, 2);
+            if mo_std_kind(mo, mo_get(im, 0)) != 0 {
+                mo_put(im, 56, 1)
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The module behind each `pub import` of a file, and 1 when the path names it as a whole. The words
+// of all imports are asked after that.
+fn mo_resolve_given(mo: i64, f: i64) -> i64 {
+    let l: i64 = mo_f_imports(f);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let im: i64 = grow_get(l, i);
+        let path: i64 = mo_get(im, 0);
+        mo_put(im, 64, 0);
+        mo_put(im, 72, 0);
+        if mo_get(im, 32) == 1 {
+            let t: i64 = mo_file_of_path(mo, path, 0);
+            mo_put(im, 64, t);
+            if t != 0 && mo_file_in(mo, mo_name_addr(mo, path), mo_name_len(mo, path), 120) - t == 0 {
+                mo_put(im, 72, 1)
+            }
+            if mo_file_of_key(mo, mo_name_addr(mo, path), mo_name_len(mo, path)) != 0 || mo_by_stem(mo, path) == 1 {
+                mo_put(im, 72, 1)
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+pub fn mo_resolve_all(mo: i64, l: i64) -> i64 {
+    let mut i: i64 = 0;
+    mo_put(mo, 312, mo_get(mo, 312) + 1);
+    while i < grow_len(l) {
+        mo_resolve_given(mo, grow_get(l, i));
+        i = i + 1;
+    }
+    i = 0;
+    while i < grow_len(l) {
+        mo_resolve(mo, grow_get(l, i));
+        i = i + 1;
+    }
+    0
+}
+
+// Mark the files that `f` reaches by imports, itself included.
+pub fn mo_reach(mo: i64, f: i64) -> i64 {
+    let stack: i64 = mo_list(mo);
+    mo_put(f, 48, 1);
+    grow_push(stack, f);
+    while grow_len(stack) > 0 {
+        let g: i64 = grow_get(stack, grow_len(stack) - 1);
+        grow_cut(stack, grow_len(stack) - 1);
+        let l: i64 = mo_f_imports(g);
+        let mut i: i64 = 0;
+        while i < grow_len(l) {
+            let t: i64 = mo_get(grow_get(l, i), 48);
+            if t != 0 && mo_get(t, 48) == 0 {
+                mo_put(t, 48, 1);
+                grow_push(stack, t)
+            }
+            i = i + 1;
+        }
+    }
+    0
+}

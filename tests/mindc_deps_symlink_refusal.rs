@@ -185,8 +185,10 @@ fn a_symlink_in_a_git_dep_is_refused_with_no_cache_no_lock_and_a_refused_retry()
         let err = fetch_lock(&app, &url, &sha).unwrap_err();
         assert!(err.contains("refusing symlink"), "{rel} fetch: {err}");
         assert!(!cache_has(&sha), "{rel} fetch: partial cache folder");
+        // A walk that follows `src/self -> ..` does not end. Three git clones take 1.3 s in memory and
+        // up to 6.5 s on a slow disk, so the limit is far from both.
         assert!(
-            t0.elapsed().as_secs() < 5,
+            t0.elapsed().as_secs() < 60,
             "{rel}: refusal took {:?}",
             t0.elapsed()
         );

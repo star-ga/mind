@@ -1,0 +1,163 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The part of the self-check for facts of the host: the causes of a refusal, the reader of
+// their codes, and the texts about LLVM tools.
+
+import diag_buf;
+import diag_set;
+import diag_report;
+import diag_cause;
+import diag_llvm;
+import diag_case;
+
+fn text(s: String) -> i64 {
+    dg_from(s.addr, s.len)
+}
+
+// The codes in `s`, with a blank for each line feed, must be `codes`, and the verdict `gap`.
+fn read(c: i64, name: String, s: String, codes: String, gap: i64) -> i64 {
+    let r: i64 = de_cause(s.addr, s.len);
+    cs_same(c, name, de_out(r), codes);
+    cs_is(c, name, de_status(r), gap)
+}
+
+fn ch_read(c: i64) -> i64 {
+    read(c, "a coded head", "error[build][E5003]: x\n", "E5003\n", 1);
+    read(c, "a code in the message", "error[build]: [E5004] tool not found: mlir-opt", "E5004\n", 1);
+    read(c, "the target", "error[backend][E6002]: no backend\r\n", "E6002\n", 1);
+    read(c, "a head with no code", "error[build]: --emit-shared\n", "", 0);
+    read(c, "a second error with no code", "error[build][E5003]: a\nerror[type-check][E2002]: b\n", "E5003\n", 0);
+    read(c, "the program and the host", "error[w][a][E5003]: a\nerror[w][b][E5005]: b\n", "E5003\nE5005\n", 0);
+    read(c, "a code that nobody owns", "error[build][E5003]: a\nerror[build][E5099]: b\n", "E5003\nE5099\n", 0);
+    read(c, "a code in a program text", "error[type-check][E2002]: unknown identifier `E5003`\n   | arr[E5003]\n", "", 0);
+    read(c, "not a head", " error[E5003]: x\nwarning[E5003]: x\nerrors[E5003]: x\n[E5003] x\n", "", 0);
+    read(c, "no code", "error[E50]: a\n", "", 0);
+    read(c, "an open bracket", "error[E5003", "", 0);
+    read(c, "a message code with no blank", "error[build]: [E5003]x\n", "", 0);
+    read(c, "nothing", "", "", 0);
+    read(c, "a phase of two letters", "error[ab][E5003]: x\n", "E5003\n", 1);
+    read(c, "a line that is no head, then a head", "note\nerror[build][E5003]: x\n", "E5003\n", 1);
+    read(c, "an open bracket, then a head", "error[E5003\nerror[E5004]: x\n", "E5004\n", 1);
+    read(c, "no colon, then a head", "error[E5003] x\nerror[E5004]: y\n", "E5004\n", 1);
+    read(c, "a head with no message", "error[build][E5003]:\n", "E5003\n", 1);
+    read(c, "no digit after E50", "error[E50]: x\n", "", 0);
+    read(c, "one digit after E50", "error[E500]: x\n", "E500\n", 0);
+    read(c, "a letter after E50", "error[E50x1]: x\n", "", 0);
+    read(c, "a letter after a digit", "error[E501x]: x\n", "", 0);
+    read(c, "a slash after E50", "error[E50/]: x\n", "", 0);
+    read(c, "a colon after E50", "error[E50:]: x\n", "", 0);
+    read(c, "a message with a bracket at its end", "error[a]: xE5003] y\n", "", 0);
+    let line: String = "error[E5003]:";
+    let r: i64 = de_cause(line.addr, 12);
+    cs_same(c, "a colon after the end", de_out(r), "")
+}
+
+fn ch_causes(c: i64) -> i64 {
+    let mut a: i64 = 0;
+    while a < 5 {
+        let mut b: i64 = 0;
+        while b < 5 {
+            let m: i64 = dr_merge(a, b);
+            cs_is(c, "merge in both orders", dr_merge(b, a), m);
+            cs_is(c, "a fact of the program wins", dr_is_host_fact(m), dr_is_host_fact(a) * dr_is_host_fact(b));
+            b = b + 1;
+        }
+        a = a + 1;
+    }
+    cs_is(c, "the program is no host", dr_is_host_fact(dr_not_compilable()), 0);
+    cs_is(c, "the back end is a fact of the host", dr_is_host_fact(dr_no_native_backend()), 1);
+    let o: i64 = dg_new();
+    dr_tag(o, dr_runtime_absent());
+    cs_same(c, "tag", o, "[E5002] ")
+}
+
+fn major(s: String) -> i64 {
+    dl_major(s.addr, s.len)
+}
+
+fn ch_major(c: i64) -> i64 {
+    cs_is(c, "a package version", major("Ubuntu LLVM version 18.1.3\n  Optimized build.\n"), 18);
+    cs_is(c, "the second line", major("LLVM (http://llvm.org/):\n  LLVM version 20.1.2\n"), 20);
+    cs_is(c, "no version", major("no version here"), 0 - 1);
+    cs_is(c, "no digits", major("version git"), 0 - 1);
+    cs_is(c, "no word", major("clang"), 0 - 1);
+    cs_is(c, "a colon after the version", major("version 18:"), 18);
+    let line: String = "version 185";
+    cs_is(c, "a digit after the end", dl_major(line.addr, 10), 18);
+    cs_is(c, "the largest", major("version 4294967295"), 4294967295);
+    cs_is(c, "one more", major("version 4294967296"), 0 - 1)
+}
+
+fn ch_tools(c: i64) -> i64 {
+    let dir: i64 = text("/usr/lib/llvm-20/bin");
+    let tool: i64 = text("mlir-opt");
+    let a: i64 = dg_new();
+    dl_missing(a, tool, 20, dir);
+    cs_same(c, "a tool elsewhere", a, "`mlir-opt` is not on PATH; LLVM 20 has it in /usr/lib/llvm-20/bin: put it first on PATH, or set MLIR_OPT, MLIR_TRANSLATE and CLANG");
+    let b: i64 = dg_new();
+    dl_missing(b, tool, 0 - 1, 0);
+    cs_same(c, "a tool that is absent", b, "`mlir-opt` is not on PATH; install LLVM/MLIR 20 (mlir-20-tools, clang-20) and put it first on PATH, or set MLIR_OPT, MLIR_TRANSLATE and CLANG");
+    let e: i64 = text("error: could not infer buffer type of block argument");
+    let d: i64 = dg_new();
+    cs_is(c, "release 18 fails", dl_bufferize(d, dg_addr(e), dg_len(e), 18, 0 - 1, 0), 1);
+    cs_same(c, "and says why", d, "note: this is MLIR 18, which cannot bufferize a tensor carried across a loop or returned from several exits; MLIR 20 or newer can. install mlir-20-tools and clang-20");
+    cs_is(c, "release 20 has no note", dl_bufferize(d, dg_addr(e), dg_len(e), 20, 0 - 1, 0), 0);
+    cs_is(c, "another failure has no note", dl_bufferize(d, dg_addr(tool), dg_len(tool), 18, 0 - 1, 0), 0);
+    let first: String = "bufferize";
+    let second: String = "buffer type";
+    let n: i64 = dg_new();
+    cs_is(c, "release 0, the first word", dl_bufferize(n, first.addr, first.len, 0, 20, dir), 1);
+    cs_same(c, "and a newer one", n, "note: this is MLIR 0, which cannot bufferize a tensor carried across a loop or returned from several exits; MLIR 20 or newer can. LLVM 20 is installed in /usr/lib/llvm-20/bin: put it first on PATH, or set MLIR_OPT, MLIR_TRANSLATE and CLANG");
+    cs_is(c, "the first two words", dl_bufferize(dg_new(), second.addr, second.len, 18, 0 - 1, 0), 1);
+    cs_is(c, "no release", dl_bufferize(dg_new(), second.addr, second.len, 0 - 1, 0 - 1, 0), 0);
+    let f: i64 = dg_new();
+    cs_is(c, "release 19 is too old", dl_too_old(f, tool, 19, 20, dir), 1);
+    cs_same(c, "with a newer one", f, "[E5004] the tensor pipeline (one-shot-bufferize) needs MLIR/LLVM 20 or newer; the mlir-opt in use (mlir-opt) is LLVM 19. LLVM 20 is installed in /usr/lib/llvm-20/bin: put it first on PATH, or set MLIR_OPT, MLIR_TRANSLATE and CLANG");
+    cs_is(c, "release 20 is not", dl_too_old(f, tool, 20, 0 - 1, 0), 0);
+    let g: i64 = dg_new();
+    dl_too_old(g, tool, 0 - 1, 0 - 1, 0);
+    cs_same(c, "with no version", g, "[E5004] the tensor pipeline (one-shot-bufferize) needs MLIR/LLVM 20 or newer; the mlir-opt in use (mlir-opt) is a version its `--version` output does not state. install mlir-20-tools and clang-20, then put it first on PATH, or set MLIR_OPT, MLIR_TRANSLATE and CLANG");
+    let old: i64 = dg_new();
+    dl_too_old(old, tool, 0, 20, dir);
+    cs_is(c, "release 0 is a release", dg_find(dg_addr(old), dg_len(old), 0, ") is LLVM 0. LLVM 20 is"), 107);
+    let k: i64 = dg_from(first.addr, 1);
+    dl_tool(k, "c", tool, 0);
+    cs_same(c, "release 0", k, "b; c mlir-opt (LLVM 0)");
+    let h: i64 = dg_new();
+    dl_tool(h, "mlir-opt", dir, 20);
+    dl_tool(h, "clang", tool, 0 - 1);
+    cs_same(c, "the tools of a build", h, "mlir-opt /usr/lib/llvm-20/bin (LLVM 20); clang mlir-opt (LLVM version unknown)")
+}
+
+fn ch_lines(c: i64) -> i64 {
+    let tool: i64 = text("/usr/bin/mlir-opt");
+    let s: i64 = ds_new();
+    cs_is(c, "no warning for release 20", dl_warning(s, tool, 20), 0);
+    dl_warning(s, tool, 18);
+    cs_same(c, "the warning", de_err(de_refusal(s, 0)), "warning[build]: mlir-opt /usr/bin/mlir-opt is LLVM 18; the tensor pipeline (one-shot-bufferize) is supported on MLIR/LLVM 20 or newer, building anyway\n");
+    let t: i64 = ds_new();
+    dl_no_link(t, dr_no_native_backend(), 0, 0 - 1, 0);
+    cs_same(c, "no link, no back end", de_err(de_refusal(t, 1)), "error[build][E5003]: public CPU executable requires every source module to compile natively; refusing to link a runtime-JIT fallback object (built without the `mlir-build` feature: no native backend)\n");
+    let v: i64 = ds_new();
+    dl_no_link(v, dr_toolchain_absent(), text("clang"), 0 - 1, 0);
+    cs_same(c, "no link, no tool", de_err(de_refusal(v, 1)), "error[build][E5004]: public CPU executable requires every source module to compile natively; refusing to link a runtime-JIT fallback object (`clang` is not on PATH; install LLVM/MLIR 20 (mlir-20-tools, clang-20) and put it first on PATH, or set MLIR_OPT, MLIR_TRANSLATE and CLANG)\n");
+    let x: i64 = ds_new();
+    dl_no_link(x, dr_toolchain_absent(), 0, 0 - 1, 0);
+    cs_same(c, "no link, no name of a tool", de_err(de_refusal(x, 1)), "error[build][E5004]: public CPU executable requires every source module to compile natively; refusing to link a runtime-JIT fallback object\n");
+    let w: i64 = ds_new();
+    dl_no_link(w, dr_runtime_absent(), text("clang"), 0 - 1, 0);
+    cs_same(c, "no link, another cause", de_err(de_refusal(w, 1)), "error[build][E5002]: public CPU executable requires every source module to compile natively; refusing to link a runtime-JIT fallback object\n");
+    let u: i64 = ds_new();
+    dl_no_link(u, dr_not_compilable(), 0, 0 - 1, 0);
+    cs_same(c, "no link, the source", de_err(de_refusal(u, 1)), "error[build][E5005]: public CPU executable requires every source module to compile natively; refusing to link a runtime-JIT fallback object\n")
+}
+
+pub fn ch_all(c: i64) -> i64 {
+    ch_read(c);
+    ch_causes(c);
+    ch_major(c);
+    ch_tools(c);
+    ch_lines(c)
+}

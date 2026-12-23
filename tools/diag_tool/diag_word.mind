@@ -1,0 +1,133 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What `mindc check` says about a reporter word that it does not know. It names the word
+// that is near: the measure is the Jaro similarity of the word with `human`, `json` and
+// `lsp`. The host asks for more than 0.7 in floating point, and its sum of three thirds is
+// above 0.7 also when it is 7/10 exactly. So here the fraction of whole numbers is near
+// when it is 7/10 or more.
+
+import diag_buf;
+import diag_utf8;
+
+// The first byte of each character of the word. A character that is not ASCII has a first
+// byte above 127, so it is equal to no character of a candidate.
+fn dv_chars(word: i64) -> i64 {
+    let chars: i64 = dg_new();
+    let mut i: i64 = 0;
+    while i < dg_len(word) {
+        let b: i64 = __mind_load_i8(dg_addr(word) + i);
+        if b < 128 || b > 191 {
+            dg_byte(chars, b)
+        }
+        i = i + 1;
+    }
+    chars
+}
+
+// The place in `cand` of the first free character from `from` to `to` that is `c`, or -1.
+fn dv_find(cand: String, taken: i64, c: i64, from: i64, to: i64) -> i64 {
+    let mut j: i64 = from;
+    while j <= to && j < cand.len {
+        if __mind_load_i8(cand.addr + j) == c && (taken >> j) & 1 == 0 {
+            return j;
+        }
+        j = j + 1;
+    }
+    0 - 1
+}
+
+// Set `out` to the similarity of the characters with `cand` as two words: the numerator
+// and the denominator. The denominator is 0 when no character matches. A match out of
+// order counts once, as in the host.
+fn dv_score(out: i64, chars: i64, cand: String) -> i64 {
+    let la: i64 = dg_len(chars);
+    let mut range: i64 = cand.len / 2 - 1;
+    if la > cand.len {
+        range = la / 2 - 1;
+    }
+    let mut taken: i64 = 0;
+    let mut matches: i64 = 0;
+    let mut back: i64 = 0;
+    let mut last: i64 = 0;
+    let mut i: i64 = 0;
+    while i < la {
+        let mut from: i64 = i - range;
+        if from < 0 {
+            from = 0;
+        }
+        let j: i64 = dv_find(cand, taken, __mind_load_i8(dg_addr(chars) + i), from, i + range);
+        if j >= 0 {
+            taken = taken | (1 << j);
+            matches = matches + 1;
+            if j < last {
+                back = back + 1;
+            }
+            last = j;
+        }
+        i = i + 1;
+    }
+    let square: i64 = matches * matches;
+    dg_set(out, 0, square * cand.len + square * la + (matches - back) * la * cand.len);
+    dg_set(out, 1, la * cand.len * matches);
+    0
+}
+
+// Take `cand` as the near word when it is 7/10 or more and not below the best one so far.
+fn dv_weigh(best: i64, chars: i64, cand: String) -> i64 {
+    let score: i64 = dg_new();
+    dg_push(score, 0);
+    dg_push(score, 0);
+    dv_score(score, chars, cand);
+    let num: i64 = dg_at(score, 0);
+    let den: i64 = dg_at(score, 1);
+    if den == 0 || num * 10 < den * 21 {
+        return 0;
+    }
+    if num * dg_at(best, 1) >= dg_at(best, 0) * den {
+        dg_set(best, 0, num);
+        dg_set(best, 1, den);
+        dg_set(best, 2, dg_new());
+        dg_text(dg_at(best, 2), cand)
+    }
+    0
+}
+
+fn dv_tip(o: i64, word: i64) -> i64 {
+    let chars: i64 = dv_chars(word);
+    // the best score so far (0 / 1) and its word
+    let best: i64 = dg_new();
+    dg_push(best, 0);
+    dg_push(best, 1);
+    dg_push(best, 0);
+    dv_weigh(best, chars, "human");
+    dv_weigh(best, chars, "json");
+    dv_weigh(best, chars, "lsp");
+    if dg_at(best, 2) != 0 {
+        dg_text(o, "  tip: a similar value exists: '");
+        dg_join(o, dg_at(best, 2));
+        dg_text(o, "'\n\n")
+    }
+    0
+}
+
+// Append the text of the host for the reporter word in `word` to `o`.
+pub fn dv_refusal(o: i64, word: i64) -> i64 {
+    let n: i64 = dg_len(word);
+    if dx_valid(dg_addr(word), n) == 0 {
+        dg_text(o, "error: invalid UTF-8 was detected in one or more arguments\n\n");
+        dg_text(o, "Usage: mindc check [OPTIONS] [PATHS]...\n\n")
+    } else {
+        if n == 0 {
+            dg_text(o, "error: a value is required for '--reporter <REPORTER>' but none was supplied\n");
+            dg_text(o, "  [possible values: human, json, lsp]\n\n")
+        } else {
+            dg_text(o, "error: invalid value '");
+            dg_join(o, word);
+            dg_text(o, "' for '--reporter <REPORTER>'\n  [possible values: human, json, lsp]\n\n");
+            dv_tip(o, word)
+        }
+    }
+    dg_text(o, "For more information, try '--help'.\n")
+}

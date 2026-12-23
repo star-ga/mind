@@ -1,0 +1,35 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The report of a set of findings, as `mindc` prints it. One request on the standard
+// input (diag_wire, diag_request, diag_answer), one answer on the standard output: the text
+// for the standard output, the text for the error output, and the exit status as the
+// status word.
+// Exit 0 = the answer is complete, 1 = the request is not well formed, 2 = a write failed.
+
+import diag_buf;
+import diag_wire;
+import diag_report;
+import diag_answer;
+
+pub fn main() -> i64 {
+    let b: i64 = dw_read(0);
+    if b == 0 {
+        return 1;
+    }
+    let r: i64 = da_report(b);
+    if r == 0 {
+        return 1;
+    }
+    let head: i64 = dg_new();
+    dg_text(head, "MINDANS1");
+    dw_word(head, dg_len(de_out(r)) + dg_len(de_err(r)) + 16);
+    dw_word(head, de_status(r));
+    dw_record(head, de_out(r));
+    dw_record(head, de_err(r));
+    if dw_write(1, head) < 0 {
+        return 2;
+    }
+    0
+}

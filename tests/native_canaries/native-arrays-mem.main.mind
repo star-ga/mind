@@ -1,0 +1,19 @@
+// Native canary driver of fixture native-arrays-mem (see xsi_native_helpers.mind).
+// A zero that the build cannot calculate: the runtime call receives the address before the read.
+fn xs_zero() -> i64 {
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, 0);
+    print_bytes(cell, 0);
+    __mind_load_i64(cell)
+}
+
+fn main() -> i64 {
+    let zero: i64 = xs_zero();
+    xsi_out_i64(am_arrays(1000 + zero));
+    xsi_out_i64(am_bytes(4096 + zero));
+    xsi_out_i64(am_sort(200 + zero));
+    let cell: i64 = __mind_alloc(8);
+    am_store_byte(cell, zero);
+    print_bytes(cell, 8);
+    0
+}

@@ -1,0 +1,352 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The state of one parser: source, cursor, nodes, limits and the first error.
+//
+// st: [0] source  [8] length  [16] text without comments  [24] cursor  [32] names
+//     [40] nodes  [48] count of nodes  [56] capacity  [64] nesting  [72] height
+//     [80] in a head  [88] `?` family of the function (0 none, 1 Result, 2 Option)
+//     [96] error code  [104] error offset  [112] error text  [120] stack of list items
+//     [128] memory of the file  [136] memory of the process  [144] byte classes
+//     [152] offsets of failed tensor forms or 0  [160] offset, [168] number and
+//     [176] end of the last word  [184] line starts  [192] comments  [200] blank lines
+//     [208] count of lines  [216] first dot and [224] last `::` of the last dotted name
+//     [232] names of the last arguments  [240] comma after the last list  [248] `...`
+//     [256] shapes of the nodes (front_shape)  [264] `invariant` blocks
+//     [272], [280] text buffers of front_shape
+//
+// node: 11 words: kind, start, end, a, b, c, d, e, f, g, written `pub`. Number 1 is the first node.
+
+import front_mem;
+import front_buf;
+import front_names;
+import front_words;
+
+fn node_bytes() -> i64 {
+    88
+}
+
+// A nesting level more than this is refused, and an expression that is taller too.
+fn most_levels() -> i64 {
+    258
+}
+fn most_height() -> i64 {
+    200
+}
+
+// Byte classes: 1 first letter of a word, 2 other letter of a word, 4 blank, 8 digit,
+// 16 can start an operator.
+fn classes_new(m: i64) -> i64 {
+    let c: i64 = mem_zeroed(m, 256);
+    let mut b: i64 = 0;
+    while b < 26 {
+        __mind_store_i8(c + 65 + b, 3);
+        __mind_store_i8(c + 97 + b, 3);
+        b = b + 1;
+    }
+    b = 48;
+    while b < 58 {
+        __mind_store_i8(c + b, 10);
+        b = b + 1;
+    }
+    __mind_store_i8(c + 95, 3);
+    __mind_store_i8(c + 97, 19);
+    __mind_store_i8(c + 32, 4);
+    __mind_store_i8(c + 9, 4);
+    __mind_store_i8(c + 13, 4);
+    let ops: String = "|&=!<>.+-^*/%@";
+    b = 0;
+    while b < ops.len {
+        __mind_store_i8(c + __mind_load_i8(ops.addr + b), 16);
+        b = b + 1;
+    }
+    c
+}
+
+pub fn st_new() -> i64 {
+    let keep: i64 = mem_new();
+    let st: i64 = mem_zeroed(keep, 288);
+    __mind_store_i64(st + 128, mem_new());
+    __mind_store_i64(st + 136, keep);
+    __mind_store_i64(st + 144, classes_new(keep));
+    let tab: i64 = stab_new(keep);
+    words_install(tab, keep);
+    __mind_store_i64(st + 32, tab);
+    st
+}
+
+// Begin a file. Each address that came from this state before is no longer valid.
+pub fn st_open(st: i64, addr: i64, len: i64) -> i64 {
+    let m: i64 = __mind_load_i64(st + 128);
+    mem_reset(m);
+    stab_reset(__mind_load_i64(st + 32));
+    __mind_store_i64(st, addr);
+    __mind_store_i64(st + 8, len);
+    let cap: i64 = (len >> 3) + 64;
+    __mind_store_i64(st + 40, mem_alloc(m, cap * node_bytes()));
+    __mind_store_i64(st + 56, cap);
+    __mind_store_i64(st + 48, 0);
+    let mut i: i64 = 64;
+    while i < 112 {
+        __mind_store_i64(st + i, 0);
+        i = i + 8;
+    }
+    __mind_store_i64(st + 16, 0);
+    __mind_store_i64(st + 24, 0);
+    __mind_store_i64(st + 112, buf_new(m));
+    __mind_store_i64(st + 120, grow_new(m));
+    __mind_store_i64(st + 152, 0);
+    __mind_store_i64(st + 160, 0 - 1);
+    __mind_store_i64(st + 184, grow_new(m));
+    __mind_store_i64(st + 192, grow_new(m));
+    __mind_store_i64(st + 264, grow_new(m));
+    0
+}
+
+pub fn st_src(st: i64) -> i64 {
+    __mind_load_i64(st)
+}
+pub fn st_len(st: i64) -> i64 {
+    __mind_load_i64(st + 8)
+}
+pub fn st_text(st: i64) -> i64 {
+    __mind_load_i64(st + 16)
+}
+pub fn st_set_text(st: i64, a: i64) -> i64 {
+    __mind_store_i64(st + 16, a);
+    0
+}
+pub fn st_pos(st: i64) -> i64 {
+    __mind_load_i64(st + 24)
+}
+pub fn st_set_pos(st: i64, p: i64) -> i64 {
+    __mind_store_i64(st + 24, p);
+    0
+}
+pub fn st_skip(st: i64, n: i64) -> i64 {
+    __mind_store_i64(st + 24, __mind_load_i64(st + 24) + n);
+    0
+}
+pub fn st_stab(st: i64) -> i64 {
+    __mind_load_i64(st + 32)
+}
+pub fn st_mem(st: i64) -> i64 {
+    __mind_load_i64(st + 128)
+}
+pub fn st_head(st: i64) -> i64 {
+    __mind_load_i64(st + 80)
+}
+// Set the head flag and give the old one.
+pub fn st_swap_head(st: i64, v: i64) -> i64 {
+    let old: i64 = __mind_load_i64(st + 80);
+    __mind_store_i64(st + 80, v);
+    old
+}
+pub fn st_ret(st: i64) -> i64 {
+    __mind_load_i64(st + 88)
+}
+pub fn st_set_ret(st: i64, v: i64) -> i64 {
+    __mind_store_i64(st + 88, v);
+    0
+}
+pub fn st_starts(st: i64) -> i64 {
+    __mind_load_i64(st + 184)
+}
+pub fn st_comments(st: i64) -> i64 {
+    __mind_load_i64(st + 192)
+}
+// The blocks `invariant NAME { .. }`: start and end of each that is in no other one, in order.
+// The value of a field in them can be free text, so a reader of tokens takes a block as one piece.
+pub fn st_blocks(st: i64) -> i64 {
+    __mind_load_i64(st + 264)
+}
+pub fn st_blanks(st: i64) -> i64 {
+    __mind_load_i64(st + 200)
+}
+pub fn st_lines(st: i64) -> i64 {
+    __mind_load_i64(st + 208)
+}
+
+// ---------------------------------------------------------------------------
+// The first error
+// ---------------------------------------------------------------------------
+
+pub fn st_err(st: i64) -> i64 {
+    __mind_load_i64(st + 96)
+}
+pub fn st_err_pos(st: i64) -> i64 {
+    __mind_load_i64(st + 104)
+}
+pub fn st_err_text(st: i64) -> i64 {
+    __mind_load_i64(st + 112)
+}
+
+// Begin an error at the cursor. Returns the empty text buffer.
+pub fn err_begin(st: i64, code: i64) -> i64 {
+    __mind_store_i64(st + 96, code);
+    __mind_store_i64(st + 104, __mind_load_i64(st + 24));
+    let b: i64 = __mind_load_i64(st + 112);
+    buf_set_len(b, 0);
+    b
+}
+
+pub fn st_fail(st: i64, msg: String) -> i64 {
+    buf_push_str(err_begin(st, 1), msg);
+    0 - 1
+}
+
+// `<before><name><after>`
+pub fn st_fail_name(st: i64, before: String, id: i64, after: String) -> i64 {
+    let b: i64 = err_begin(st, 1);
+    buf_push_str(b, before);
+    buf_push_bytes(b, stab_addr(st_stab(st), id), stab_len(st_stab(st), id));
+    buf_push_str(b, after);
+    0 - 1
+}
+
+pub fn st_forgive(st: i64) -> i64 {
+    __mind_store_i64(st + 96, 0);
+    0
+}
+
+// ---------------------------------------------------------------------------
+// Limits. Two frames are not levels, so 258 frames are 256 levels.
+// ---------------------------------------------------------------------------
+
+fn refuse(st: i64, what: String, limit: i64) -> i64 {
+    let b: i64 = err_begin(st, 2);
+    buf_push_str(b, what);
+    buf_push_i64(b, limit);
+    0 - 1
+}
+
+pub fn st_room(st: i64) -> i64 {
+    if __mind_load_i64(st + 64) < most_levels() {
+        return 0;
+    }
+    refuse(st, "nesting is deeper than the parser limit of ", most_levels() - 2)
+}
+
+pub fn st_level(st: i64, by: i64) -> i64 {
+    __mind_store_i64(st + 64, __mind_load_i64(st + 64) + by);
+    0
+}
+
+// Measure a part apart: `sub_in` gives the height outside, `sub_out` joins both.
+pub fn sub_in(st: i64) -> i64 {
+    let outer: i64 = __mind_load_i64(st + 72);
+    __mind_store_i64(st + 72, 0);
+    outer
+}
+
+pub fn sub_out(st: i64, outer: i64) -> i64 {
+    if outer > __mind_load_i64(st + 72) {
+        __mind_store_i64(st + 72, outer)
+    }
+    0
+}
+
+// One nesting level around a part. `nest_in` gives the height outside or -1.
+pub fn nest_in(st: i64) -> i64 {
+    if st_room(st) < 0 {
+        return 0 - 1;
+    }
+    st_level(st, 1);
+    sub_in(st)
+}
+
+pub fn nest_out(st: i64, outer: i64) -> i64 {
+    st_level(st, 0 - 1);
+    sub_out(st, outer)
+}
+
+pub fn st_height(st: i64) -> i64 {
+    __mind_load_i64(st + 72)
+}
+pub fn st_set_height(st: i64, h: i64) -> i64 {
+    __mind_store_i64(st + 72, h);
+    0
+}
+
+pub fn st_reach(st: i64, height: i64) -> i64 {
+    if height > __mind_load_i64(st + 72) {
+        __mind_store_i64(st + 72, height)
+    }
+    if __mind_load_i64(st + 72) > most_height() {
+        return refuse(st, "expression is taller than the parser limit of ", most_height());
+    }
+    0
+}
+
+pub fn st_bump(st: i64) -> i64 {
+    st_reach(st, __mind_load_i64(st + 72) + 1)
+}
+
+// ---------------------------------------------------------------------------
+// Offsets where the form of a tensor call failed: one byte for each source byte
+// ---------------------------------------------------------------------------
+
+pub fn st_form_failed(st: i64, at: i64) -> i64 {
+    let a: i64 = __mind_load_i64(st + 152);
+    if a == 0 {
+        return 0;
+    }
+    __mind_load_i8(a + at)
+}
+
+pub fn st_mark_failed(st: i64, at: i64) -> i64 {
+    if __mind_load_i64(st + 152) == 0 {
+        __mind_store_i64(st + 152, mem_zeroed(st_mem(st), st_len(st) + 8))
+    }
+    __mind_store_i8(__mind_load_i64(st + 152) + at, 1);
+    0
+}
+
+// Set a mark on a name.
+pub fn st_mark(st: i64, id: i64, bit: i64) -> i64 {
+    let tab: i64 = st_stab(st);
+    stab_set_marks(tab, id, stab_marks(tab, id) | bit)
+}
+
+// ---------------------------------------------------------------------------
+// A try that can fail. It takes back its list items, nodes and blocks `invariant`, and the texts of
+// the strings behind its last new name. Its names and their marks (import, enum, invariant) stay
+// known, as in the host's parser.
+// ---------------------------------------------------------------------------
+
+// The counts of what a try takes back.
+pub fn st_snapshot(st: i64) -> i64 {
+    let s: i64 = mem_alloc(st_mem(st), 32);
+    __mind_store_i64(s, list_begin(st));
+    __mind_store_i64(s + 8, __mind_load_i64(st + 48));
+    __mind_store_i64(s + 16, grow_len(st_blocks(st)));
+    __mind_store_i64(s + 24, stab_count(st_stab(st)));
+    s
+}
+
+// The try failed: cut what came after the snapshot `s`, and its error.
+pub fn st_rollback(st: i64, s: i64) -> i64 {
+    list_drop(st, __mind_load_i64(s));
+    __mind_store_i64(st + 48, __mind_load_i64(s + 8));
+    grow_cut(st_blocks(st), __mind_load_i64(s + 16));
+    stab_cut_texts(st_stab(st), __mind_load_i64(s + 24));
+    st_forgive(st)
+}
+
+// ---------------------------------------------------------------------------
+// List items wait on one stack until the list is complete
+// ---------------------------------------------------------------------------
+
+pub fn list_begin(st: i64) -> i64 {
+    grow_len(__mind_load_i64(st + 120))
+}
+pub fn list_push(st: i64, v: i64) -> i64 {
+    grow_push(__mind_load_i64(st + 120), v)
+}
+pub fn list_end(st: i64, from: i64) -> i64 {
+    list_take(st_mem(st), __mind_load_i64(st + 120), from)
+}
+pub fn list_drop(st: i64, from: i64) -> i64 {
+    grow_cut(__mind_load_i64(st + 120), from)
+}

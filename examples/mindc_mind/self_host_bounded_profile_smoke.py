@@ -24,7 +24,7 @@ Checks, in order (each prints PASS/FAIL; any FAIL exits 1):
   7. bridge    (when MINDC_BIN is set) `mindc build --backend native
                --native-profile bounded` under AS=2 GiB builds a runnable artifact
 
-Wall time, peak child RSS and the /proc/vmstat oom_kill delta are printed.
+Wall time, peak child RSS and the oom_kill delta of our own cgroup are printed.
 
 Modes:
   (no flag)  verify (all checks above)
@@ -118,11 +118,30 @@ def sha(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
-def oom_kills() -> int:
-    for row in pathlib.Path("/proc/vmstat").read_text().splitlines():
-        if row.startswith("oom_kill "):
-            return int(row.split()[1])
-    return -1
+def oom_kills(proc: pathlib.Path = pathlib.Path("/proc/self/cgroup"),
+              mount: pathlib.Path = pathlib.Path("/sys/fs/cgroup")) -> int | None:
+    """OOM kills in the memory cgroup of this process, None when that cannot be read.
+
+    Not /proc/vmstat: its counter is of the whole host, so in a container a kill
+    of another tenant would turn this gate red. The kernel charges a process to
+    the nearest cgroup that has the memory controller, going up from its own.
+    """
+    try:
+        own = next(row[3:] for row in proc.read_text().splitlines() if row.startswith("0::"))
+        parts = pathlib.PurePosixPath(own).parts[1:]
+        if ".." in parts:  # outside of this cgroup namespace
+            return None
+        files = [mount.joinpath(*parts[:n], "memory.events") for n in range(len(parts), -1, -1)]
+        events = next(f for f in files if f.is_file()).read_text()
+        return next(int(row.split()[1]) for row in events.splitlines() if row.startswith("oom_kill "))
+    except (OSError, StopIteration, ValueError):
+        return None
+
+
+def oom_verdict(before: int | None, after: int | None) -> tuple[bool, str]:
+    if before is None or after is None:
+        return False, "not proven: the memory.events of our own cgroup cannot be read"
+    return after == before, f"oom_kill of our own cgroup {before} -> {after}"
 
 
 def v2_header(layout=BOUNDED) -> bytes:
@@ -629,8 +648,8 @@ def main(argv: list[str]) -> int:
         else:
             print("  SKIP  bridge: MINDC_BIN not set")
 
-    oom1 = oom_kills()
-    report(oom1 == oom0, "oom", f"/proc/vmstat oom_kill {oom0} -> {oom1}")
+    ok, detail = oom_verdict(oom0, oom_kills())
+    report(ok, "oom", detail)
     print(f"  wall={time.monotonic() - t_start:.1f}s peak_child_rss="
           f"{resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss} KiB")
     if FAILS:

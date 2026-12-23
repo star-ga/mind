@@ -55,8 +55,8 @@ and mind-mem as a single cross-repo PR set. Do not rename until all three are re
 |---|---|---|
 | Current mindc release | 0.10.6 | `~/mind/Cargo.toml` |
 | mic@1 (canonical IR text) | stable since 0.2.5 | `docs/ir-stability.md` |
-| mic@3 (binary codec) | post-0.7.0 (unreleased) | RFC 0021 step 1, mind@5c29f0d |
-| Evidence chain (Phase A/B) | post-0.7.0 (unreleased) | RFC 0016, mind@e7c8c28/cadca87 |
+| mic@3 (binary codec) | since 0.8.0 | RFC 0021 step 1, mind@5c29f0d |
+| Evidence chain (Phase A/B) | since 0.8.0 | RFC 0016, mind@e7c8c28/cadca87 |
 | MICB_VERSION in mind-mem | 0x02 (mic@2) | `mind-mem/src/mind_mem/mic_map.py` |
 | mind-mem PyPI version | 5.0.3 | PyPI `mind-mem` |
 | mind-nerve Python __version__ | 0.3.1 | `mind-nerve/python/mind_nerve/__init__.py` |

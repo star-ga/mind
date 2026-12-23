@@ -39,7 +39,7 @@ export {
 
 // Errors
 export {
-  Mic2ParseError, MicbError, MapDecodeError, FrameTooLarge, FrameDecodeError,
+  Mic2ParseError, MicbError, MapDecodeError, MapEncodeError, FrameTooLarge, FrameDecodeError,
 } from "./errors.js";
 
 /**

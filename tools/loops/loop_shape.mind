@@ -1,0 +1,197 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The three forms of a loop that has a closed form:
+//
+//     for i in LO..HI { acc = acc + (A * i + B) }     a sum
+//     for i in LO..HI { acc = acc * R }               a power
+//     for i in LO..HI { x = f(x) }                    a map
+//
+// Each question puts the parts of the loop in the shape and returns 0, or it keeps the reason
+// (`loop_no`) and returns -1.
+
+import front_buf;
+import front_kinds;
+import front_nodes;
+import loop_affine;
+import loop_state;
+import loop_tree;
+import loop_type;
+
+fn loop_shape(p: i64, id: i64, name: i64, factor: i64, term: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    loop_set_part(p, 0, name);
+    loop_set_part(p, 1, factor);
+    loop_set_part(p, 2, term);
+    loop_set_part(p, 3, node_b(st, id));
+    loop_set_part(p, 4, node_c(st, id))
+}
+
+// The one statement `acc = value` of the body, or -1.
+fn loop_step(p: i64, id: i64) -> i64 {
+    let body: i64 = node_d(loop_st(p), id);
+    if ivec_len(body) != 1 {
+        return loop_no(p, "loop body is not a single accumulator assignment");
+    }
+    let step: i64 = ivec_get(body, 0);
+    if node_is(loop_st(p), step, nk_assign()) == 0 {
+        return loop_no(p, "loop body is not an assignment");
+    }
+    step
+}
+
+fn loop_pure_bounds(p: i64, id: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    if loop_is_pure(st, node_b(st, id)) == 1 && loop_is_pure(st, node_c(st, id)) == 1 {
+        return 0;
+    }
+    loop_no(p, "loop bounds are not a pure, duplicable expression")
+}
+
+// The start and the end are the same at each turn: they read neither the accumulator nor the
+// variable of the loop.
+fn loop_fixed_bounds(p: i64, id: i64, acc: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let from: i64 = node_b(st, id);
+    let to: i64 = node_c(st, id);
+    let by_acc: i64 = loop_reads(st, from, acc) + loop_reads(st, to, acc);
+    let by_turn: i64 = loop_reads(st, from, node_a(st, id)) + loop_reads(st, to, node_a(st, id));
+    if by_acc + by_turn == 0 {
+        return 0;
+    }
+    loop_no(p, "loop bound references the accumulator or induction variable (not loop-invariant)")
+}
+
+// The other operand of `acc op x` or `x op acc`, or -1.
+fn loop_operand(p: i64, step: i64, op: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let acc: i64 = node_a(st, step);
+    let value: i64 = node_b(st, step);
+    if node_is(st, value, nk_binary()) == 1 && node_a(st, value) - op == 0 {
+        if loop_is_name(st, node_b(st, value), acc) == 1 {
+            return node_c(st, value);
+        }
+        if loop_is_name(st, node_c(st, value), acc) == 1 {
+            return node_b(st, value);
+        }
+    }
+    if op == 9 {
+        return loop_no(p, "accumulator update is not `acc = acc + <expr>`");
+    }
+    loop_no(p, "accumulator update is not `acc = acc * R`")
+}
+
+// A variable of the loop with the name of the accumulator hides it: the loop then writes its own
+// variable, and the one outside keeps its value.
+fn loop_hides(p: i64, id: i64, acc: i64) -> i64 {
+    if node_a(loop_st(p), id) - acc != 0 {
+        return 0;
+    }
+    loop_no(p, "the loop variable hides the accumulator (the loop writes its own variable)")
+}
+
+pub fn loop_is_sum(p: i64, id: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    if loop_pure_bounds(p, id) < 0 {
+        return 0 - 1;
+    }
+    let step: i64 = loop_step(p, id);
+    if step < 0 {
+        return step;
+    }
+    let added: i64 = loop_operand(p, step, 9);
+    if added < 0 {
+        return added;
+    }
+    let acc: i64 = node_a(st, step);
+    loop_put(p, 256, loop_bits_of(loop_type_name(p, acc)));
+    let a: i64 = loop_affine(p, added, node_a(st, id));
+    let b: i64 = loop_term(p);
+    if a < 0 {
+        return loop_no(p, "added expression is not affine in the loop variable");
+    }
+    if loop_reads(st, a, acc) + loop_reads(st, b, acc) > 0 {
+        return loop_no(p, "affine coefficient references the accumulator (loop-carried, not a closed-form affine sum)");
+    }
+    if loop_fixed_bounds(p, id, acc) < 0 {
+        return 0 - 1;
+    }
+    loop_shape(p, id, acc, a, b)
+}
+
+pub fn loop_is_power(p: i64, id: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    if loop_pure_bounds(p, id) < 0 {
+        return 0 - 1;
+    }
+    let step: i64 = loop_step(p, id);
+    if step < 0 {
+        return step;
+    }
+    let factor: i64 = loop_operand(p, step, 19);
+    if factor < 0 {
+        return factor;
+    }
+    let acc: i64 = node_a(st, step);
+    if loop_is_pure(st, factor) == 0 {
+        return loop_no(p, "multiplier R is not a pure expression");
+    }
+    if loop_reads(st, factor, acc) == 1 {
+        return loop_no(p, "multiplier references the accumulator (double-exponential recurrence, not a constant-ratio geometric)");
+    }
+    if loop_reads(st, factor, node_a(st, id)) == 1 {
+        return loop_no(p, "multiplier references the induction variable (not a constant ratio)");
+    }
+    if loop_fixed_bounds(p, id, acc) < 0 {
+        return 0 - 1;
+    }
+    loop_shape(p, id, acc, factor, 0)
+}
+
+pub fn loop_is_map(p: i64, id: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let step: i64 = loop_step(p, id);
+    if step < 0 {
+        return step;
+    }
+    let acc: i64 = node_a(st, step);
+    if loop_reads(st, node_b(st, step), acc) == 0 {
+        return loop_no(p, "map does not reference the accumulator (not an `x = f(x)` iteration)");
+    }
+    if loop_reads(st, node_b(st, step), node_a(st, id)) == 1 {
+        return loop_no(p, "map references the loop variable (the fixed point would depend on i)");
+    }
+    loop_shape(p, id, acc, node_b(st, step), 0)
+}
+
+// The accumulator of a sum or a power is a variable of the function, seen from the loop.
+pub fn loop_own_acc(p: i64, id: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let step: i64 = ivec_get(node_d(st, id), 0);
+    if node_b(st, node_d(st, step)) != 0 {
+        return loop_no(p, "the accumulator is a name of another module");
+    }
+    loop_hides(p, id, loop_part(p, 0))
+}
+
+// Which form a loop that has none looks like most: 3 a map, when it assigns a call; 2 a power,
+// when it assigns a product; 1 a sum.
+pub fn loop_looks_like(p: i64, id: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let body: i64 = node_d(st, id);
+    if ivec_len(body) != 1 || node_is(st, ivec_get(body, 0), nk_assign()) == 0 {
+        return 1;
+    }
+    let mut value: i64 = node_b(st, ivec_get(body, 0));
+    if node_is(st, value, nk_binary()) == 1 && node_a(st, value) == 19 {
+        return 2;
+    }
+    while node_is(st, value, nk_paren()) == 1 || node_is(st, value, nk_neg()) == 1 {
+        value = node_a(st, value);
+    }
+    if node_is(st, value, nk_call()) == 1 {
+        return 3;
+    }
+    1
+}

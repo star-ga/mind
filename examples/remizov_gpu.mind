@@ -1,8 +1,4 @@
-// ASPIRATIONAL DEMO — not yet buildable with the open mindc.
-// Uses surface syntax pending in the strict build/lowering parser (roadmap Phase 10.6):
-// tuple-destructuring `let (a, b) = f()`, `as` casts, tensor indexing, `for i in 0..n`.
-// `mindc check` parses it (recovery parser); `mindc build` reports the exact unimplemented
-// construct + line until those land. Tracking: docs/roadmap.md Phase 10.6.
+// ASPIRATIONAL DEMO — not yet buildable with the open mindc. Today: no command. Missing: function types, device blocks (`on(gpu0) { }`), `parallel for`.
 
 // Copyright 2025-2026 STARGA Inc.
 // Licensed under the Apache License, Version 2.0
@@ -30,7 +26,7 @@ import std.tensor;
 
 fn linspace(start: f64, end: f64, n: i32) -> tensor<f64[N]> {
     let step = (end - start) / (n - 1) as f64;
-    let grid: tensor<f64[N]> = tensor.zeros[f64, (n,)];
+    let grid: tensor<f64[N]> = tensor.zeros(f64, [n]);
     for i in 0..n {
         grid[i] = start + (i as f64) * step;
     }
@@ -93,7 +89,7 @@ fn apply_shift_operator_gpu(
     c_vals: tensor<f64[N]>,
     dt: f64
 ) -> tensor<f64[N]> {
-    let h_new: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
+    let h_new: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
 
     // Each grid point is independent -> embarrassingly parallel
     on(gpu0) {
@@ -136,10 +132,10 @@ fn remizov_solve_gpu(
     let x_grid = linspace(x_min, x_max, n_grid);
 
     // Precompute coefficients on grid (can also be GPU-parallel)
-    let a_vals: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
-    let b_vals: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
-    let c_vals: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
-    let g_vals: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
+    let a_vals: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
+    let b_vals: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
+    let c_vals: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
+    let g_vals: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
 
     on(gpu0) {
         parallel for i in 0..n_grid {
@@ -151,8 +147,8 @@ fn remizov_solve_gpu(
     }
 
     let (nodes, weights) = gauss_laguerre_nodes_32();
-    let f_solution: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
-    let n_eff = if n_quad > 32 { 32 } else { n_quad };
+    let f_solution: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
+    let n_eff: i32 = if n_quad > 32 { 32 } else { n_quad };
 
     // Quadrature loop (sequential — each step depends on the previous)
     for k in 0..n_eff {
@@ -202,10 +198,10 @@ fn remizov_solve_batch_lambda(
 ) -> (tensor<f64[N]>, tensor<f64[M, N]>) {
     let x_grid = linspace(x_min, x_max, n_grid);
 
-    let a_vals: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
-    let b_vals: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
-    let c_vals: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
-    let g_vals: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
+    let a_vals: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
+    let b_vals: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
+    let c_vals: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
+    let g_vals: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
 
     on(gpu0) {
         parallel for i in 0..n_grid {
@@ -217,9 +213,9 @@ fn remizov_solve_batch_lambda(
     }
 
     // Solution matrix: [n_lambdas, n_grid]
-    let f_batch: tensor<f64[M, N]> = tensor.zeros[f64, (n_lambdas, n_grid)];
+    let f_batch: tensor<f64[M, N]> = tensor.zeros(f64, [n_lambdas, n_grid]);
     let (nodes, weights) = gauss_laguerre_nodes_32();
-    let n_eff = if n_quad > 32 { 32 } else { n_quad };
+    let n_eff: i32 = if n_quad > 32 { 32 } else { n_quad };
 
     // Outer loop over lambda values (could be parallelized with streams)
     for m in 0..n_lambdas {
@@ -262,9 +258,9 @@ fn main() {
     print("===============================================\n");
 
     let lambda = 4.0;
-    let n_grid = 1000;   // Large grid to benefit from GPU parallelism
-    let n_iter = 500;
-    let n_quad = 24;
+    let n_grid: i32 = 1000;   // Large grid to benefit from GPU parallelism
+    let n_iter: i32 = 500;
+    let n_quad: i32 = 24;
 
     print("Grid size:", n_grid, "points");
     print("Chernoff iterations:", n_iter);

@@ -1,0 +1,44 @@
+// tools/mic3_reader/m3r_vec_guards.mind — one vector for each guard that no other vector needs.
+// Stage and reason are the answer of the host compiler (m3r_self.mind).
+
+import m3r_self;
+
+pub fn m3r_vectors_guards(t: i64) -> i64 {
+    m3r_vector(t, "guards.region_result_unused", "4d49433302001400030100022401010102070809001300000000", "verify", "define-before-use violated: value %7 is used before it is defined");
+    m3r_vector(t, "guards.region_result_in_fn", "4d494333020101661400031500000000012400070809000100021300000000", "verify", "define-before-use violated: value %7 is used before it is defined");
+    m3r_vector(t, "guards.return_type_depth255", "4d494333020101410100020100021300000001(000111)*255;000101", "valid", "");
+    m3r_vector(t, "guards.return_type_depth256", "4d494333020101410100020100021300000001(000111)*256;000101", "parse", "type-annotation nesting depth exceeds limit 256");
+    m3r_vector(t, "guards.map_tag3", "4d494333020001000201000213000000004d0101610300", "canonical", "MAP epilogue is malformed (leftover bytes, or a non-minimal length encoding)");
+    m3r_vector(t, "guards.map_count3", "4d494333020001000201000213000000004d030001000001000001", "canonical", "MAP epilogue is malformed (leftover bytes, or a non-minimal length encoding)");
+    m3r_vector(t, "guards.count_is_length", "4d4943330206", "parse", "failed to fill whole buffer");
+    m3r_vector(t, "guards.count_above_length", "4d4943330207", "parse", "element count 7 exceeds input size 6 (each element needs >=1 byte)");
+    m3r_vector(t, "guards.string_past_end", "4d494333020102c3", "parse", "failed to fill whole buffer");
+    m3r_vector(t, "guards.next_id_at_limit", "4d494333020080980100020100021300000000", "valid", "");
+    m3r_vector(t, "guards.next_id_above_limit", "4d494333020081980100020100021300000000", "parse", "next_id 19457 implausibly exceeds input size 19 (alloc-bomb guard)");
+    m3r_vector(t, "guards.types_two_functions", "4d494333030101660900051500000000012a020001000101(00)*9;1500000000022a020001000101(00)*8;010302010301011500000000010102020102000005010002130000000000", "valid", "");
+    m3r_vector(t, "guards.back_edge_from_condition", "4d494333020101691400030100021b050101050200010005010001041304000000", "valid", "");
+    m3r_vector(t, "guards.budget_just_under", "4d4943330201fe3f(61)*8190;0000012500fe3f(00)*8197;", "valid", "");
+    m3r_vector(t, "guards.budget_over", "4d49433302018840(61)*8200;00000125008840(00)*8207;", "parse", "decoded string output exceeds the amplification budget (possible mic@3 string-reference decompression bomb)");
+    m3r_vector(t, "guards.f64_cut1", "4d49433302000100010200ffffffffffffff", "parse", "failed to fill whole buffer");
+    m3r_vector(t, "guards.f64_cut2", "4d49433302000100010200ffffffffffff", "parse", "failed to fill whole buffer");
+    m3r_vector(t, "guards.f64_cut3", "4d49433302000100010200ffffffffff", "parse", "failed to fill whole buffer");
+    m3r_vector(t, "guards.f64_cut4", "4d49433302000100010200ffffffff", "parse", "failed to fill whole buffer");
+    m3r_vector(t, "guards.f64_cut5", "4d49433302000100010200ffffff", "parse", "failed to fill whole buffer");
+    m3r_vector(t, "guards.f64_cut6", "4d49433302000100010200ffff", "parse", "failed to fill whole buffer");
+    m3r_vector(t, "guards.f64_cut7", "4d49433302000100010200ff", "parse", "failed to fill whole buffer");
+    m3r_vector(t, "guards.f64_cut8", "4d49433302000100010200", "parse", "failed to fill whole buffer");
+    m3r_vector(t, "guards.else_hides_outer_then", "4d49433302001400030100021c00000101050205011c0000010106020602010702040a00050507080000080900001300000000", "verify", "define-before-use violated: value %5 is used before it is defined");
+    m3r_vector(t, "guards.else_hides_inner_then", "4d49433302001400030100021c00000101050205011c0000010106020602010702040a00060607080000080900001300000000", "verify", "define-before-use violated: value %6 is used before it is defined");
+    m3r_vector(t, "guards.else_defines_again", "4d49433302001400030100021c00000101050205011c0000010106020604010702010502010602040a00050607080000080900001300000000", "valid", "");
+    m3r_vector(t, "guards.both_sides_after", "4d49433302001400050100021c00000101050205011c00000101060206010107020708000008090000040a000506040b0007081300000000", "verify", "use of undefined value %%5 at instruction 2");
+    m3r_vector(t, "guards.after_twice", "4d49433302001400040100021c00000101050205011c000001010602060101070207080000080900000106021300000000", "verify", "single-assignment violated: value %6 is defined more than once");
+    m3r_vector(t, "guards.else_twice", "4d49433302001400030100021c00000101050205011c000001010602060301070201050201050207080000080900001300000000", "verify", "single-assignment violated: value %5 is defined more than once");
+    m3r_vector(t, "guards.inner_then_after_inner", "4d49433302001400030100021c00000101050205021c000001010602060101070207080000040a0007060a0900001300000000", "valid", "");
+    m3r_vector(t, "guards.outer_then_after_inner", "4d49433302001400030100021c00000101050205021c000001010602060101070207080000040a0005060a0900001300000000", "verify", "define-before-use violated: value %5 is used before it is defined");
+    m3r_vector(t, "guards.three_else_uses_5", "4d49433302001400030100021c00000101050205011c00000101060206011c0000010107020702010802041400050508090000090a00000a0b00001300000000", "verify", "define-before-use violated: value %5 is used before it is defined");
+    m3r_vector(t, "guards.three_else_uses_6", "4d49433302001400030100021c00000101050205011c00000101060206011c0000010107020702010802041400060608090000090a00000a0b00001300000000", "verify", "define-before-use violated: value %6 is used before it is defined");
+    m3r_vector(t, "guards.three_else_uses_7", "4d49433302001400030100021c00000101050205011c00000101060206011c0000010107020702010802041400070708090000090a00000a0b00001300000000", "verify", "define-before-use violated: value %7 is used before it is defined");
+    m3r_vector(t, "guards.sort_ids_overlapping_runs", "4d4943330201016601000315000000000401c8843d0201c7843d0201c9843d0201c5843d020100021300000000", "valid", "");
+    m3r_vector(t, "guards.sort_strings_overlapping_runs", "4d4943330204016101640162016305040002030106010002160100001602010016030200160403001300000000", "valid", "");
+    return 0;
+}

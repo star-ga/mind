@@ -24,6 +24,13 @@ export class MapDecodeError extends Error {
         this.name = "MapDecodeError";
     }
 }
+/** Typed error for a MAP frame that can not be written as a line with the same meaning. */
+export class MapEncodeError extends Error {
+    constructor(message) {
+        super(`MAP encode error: ${message}`);
+        this.name = "MapEncodeError";
+    }
+}
 /** Typed error for length-prefixed framing failures. */
 export class FrameTooLarge extends Error {
     size;

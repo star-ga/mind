@@ -1,6 +1,6 @@
 {
   "name": "@mind/mic-map",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "MIC v2, MIC-B, and MAP protocol codec for the MIND compiler SDK",
   "type": "module",
   "private": false,

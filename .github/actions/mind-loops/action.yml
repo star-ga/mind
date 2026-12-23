@@ -1,0 +1,85 @@
+# Copyright 2026 STARGA Inc.
+# Licensed under the Apache License, Version 2.0.
+name: mind-loops
+description: "Build the closed forms of marked loops written in MIND, run their cases, and compare them with mindc and with known values."
+# The tools are projects of their own, built in a copy outside the repository so the root Mind.toml cannot govern them.
+# CASES is the exact count of the cases, so a lost case is red; loops_check exits 2 when its own wrong expectations are
+# not counted. The values in tests/*.txt are sums and powers in whole numbers, made outside of this repository.
+# scripts/release_pins.tsv holds the hash of this file and of the action that uses it: an empty body is red there.
+runs:
+  using: composite
+  steps:
+    - shell: bash -e {0}
+      working-directory: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        CASES=874; VALUES=86; WIDE=69; NARROW=18; REFUSED=22
+        M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/mind-loops"; T="$PWD/tools/loops_check/tests"
+        fail() { echo "::error::mind-loops: $1"; exit 1; }
+        rm -rf "$W"; mkdir -p "$W"; cp -r tools/front tools/modules tools/loops tools/loops_check "$W/"
+        "$M" fmt --check tools/loops tools/loops_check || fail "a source of the tools is not formatted"
+        "$M" check --no-fmt tools/front tools/modules tools/loops $(ls tools/loops_check/*.mind) > "$W/check.log" 2>&1 || { grep error "$W/check.log"; fail "mindc check found an error"; }
+        build() { # folder, back end, output, file when the folder is no project
+          ( cd "$1" && "$M" build --backend "$2" --release --emit=binary --out="$3" ${4:-} ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "$1 does not build with --backend $2"; }
+        }
+        closed() { # source, new source: the tool on both back ends must give the same text, with no mark left
+          for b in native mlir; do "$W/loops.$b" "$1" > "$W/$b.text" || { cat "$W/$b.text"; fail "$1 is refused on $b"; }; done
+          cmp "$W/native.text" "$W/mlir.text" || fail "$1: the two back ends differ"
+          grep -qE '^ *#\[collapse\]' "$1" || fail "$1 has no marked loop, so nothing is compared"
+          if grep -qE '^ *#\[collapse\]' "$W/native.text"; then fail "$1: a marked loop stays"; fi
+          mkdir -p "$2"; cp "$W/native.text" "$2/main.mind"
+        }
+        # loops_check pins the hash of the folder of loops, and an MLIR build writes into its folder: so it is built first.
+        for b in native mlir; do build "$W/loops_check" "$b" "$W/check.$b"; done
+        for b in native mlir; do
+          build "$W/loops" "$b" "$W/loops.$b"
+          timeout 120 "$W/check.$b" > "$W/cases.out" || { cat "$W/cases.out"; fail "a case failed on $b"; }
+          grep -qx "cases: $CASES" "$W/cases.out" && grep -qx "failed: 0" "$W/cases.out" || { cat "$W/cases.out"; fail "$b did not run exactly $CASES cases"; }
+        done
+        # The programs with their closed forms must print the known values.
+        [ "$(wc -l < "$T/values.txt")" = "$VALUES" ] && [ "$(wc -l < "$T/wide.txt")" = "$WIDE" ] && [ "$(wc -l < "$T/narrow.txt")" = "$NARROW" ] || fail "a list of values is not complete"
+        closed "$T/values.mind" "$W/values"; closed "$T/wide.mind" "$W/wide"; closed "$T/narrow.mind" "$W/narrow"
+        for b in native mlir; do
+          build "$W/values" "$b" "$W/values.$b" main.mind; timeout 60 "$W/values.$b" > "$W/out"; diff "$T/values.txt" "$W/out" || fail "a value of values.mind is wrong on $b"
+        done
+        build "$W/wide" mlir "$W/wide.mlir" main.mind; timeout 60 "$W/wide.mlir" > "$W/out"; diff "$T/wide.txt" "$W/out" || fail "a value of wide.mind is wrong"
+        build "$W/narrow" mlir "$W/narrow.mlir" main.mind; timeout 60 "$W/narrow.mlir" > "$W/out"; diff "$T/narrow.txt" "$W/out" || fail "a value of narrow.mind is wrong"
+        # One constant for a loop: the module and the receipts must be those of mindc for the marked source.
+        same=0
+        for f in "$T/equal.mind" examples/geometric_collapse.mind examples/dottie_collapse.mind; do
+          closed "$f" "$W/one"; "$W/loops.native" --receipts "$f" > "$W/receipts"
+          "$M" "$f" --emit-evidence "$W/marked.map" > /dev/null 2>&1
+          if [ "$f" = examples/geometric_collapse.mind ]; then grep -qF ' = acc * 96889010407;' "$W/one/main.mind" || fail "$f: another constant"
+          else
+            "$M" "$f" --emit-mic3 "$W/marked.mic3" > /dev/null 2>&1; "$M" "$W/one/main.mind" --emit-mic3 "$W/closed.mic3" > /dev/null 2>&1
+            cmp "$W/marked.mic3" "$W/closed.mic3" || fail "$f: the module differs from mindc"
+          fi
+          if [ -s "$W/receipts" ]; then # the key, its kind and its length stand before the bytes
+            LC_ALL=C grep -abo 'evidence_chain.collapse_receipts' "$W/marked.map" > "$W/places"; IFS=: read -r at _ < "$W/places"
+            size="$(stat -c %s "$W/receipts")"; head=34; if [ "$size" -gt 127 ]; then head=35; fi
+            cmp -i "$((at + head)):0" -n "$size" "$W/marked.map" "$W/receipts" || fail "$f: the receipts differ from mindc"
+          elif LC_ALL=C grep -qa 'evidence_chain.collapse_receipts' "$W/marked.map"; then fail "$f: no receipts"; fi
+          same=$((same + 1))
+        done
+        [ "$same" = 3 ] || fail "compared $same programs, want 3"
+        # The refusals must be the lines of mindc check, in its order.
+        "$M" check --no-fmt --no-lint "$T/refused.mind" > "$W/host.out" || true
+        grep -E '\[type_check::E22[0-9][0-9]\]$' "$W/host.out" > "$W/host.lines" || fail "mindc check gives no refusal"
+        for b in native mlir; do
+          r=0; "$W/loops.$b" "$T/refused.mind" > "$W/lines" || r=$?
+          [ "$r" = 1 ] && diff "$W/host.lines" "$W/lines" || fail "the refusals of refused.mind differ from mindc check on $b, exit $r"
+        done
+        [ "$(wc -l < "$W/lines")" = "$REFUSED" ] || fail "$(wc -l < "$W/lines") refusals, want $REFUSED"
+        # A marked loop of an imported file is named: a note when it closes, a refusal when it does not. Names of that file are known.
+        P="$W/project"; mkdir -p "$P"; printf '[package]\nname = "p"\nversion = "0.1.0"\n\n[build]\nentry = "main.mind"\n' > "$P/Mind.toml"
+        printf 'pub const TOP: i64 = 9;\npub fn sum(n: i64) -> i64 {\n    let mut a: i64 = 0;\n    #[collapse]\n    for i in 0..n {\n        a = a + i;\n    }\n    a\n}\n' > "$P/helper.mind"
+        printf 'import helper;\npub fn main() -> i64 {\n    let mut a: i64 = 0;\n    #[collapse]\n    for i in 0..TOP {\n        a = a + i;\n    }\n    a + sum(4)\n}\n' > "$P/main.mind"
+        "$W/loops.native" "$P/main.mind" > "$W/out" 2> "$W/err" || fail "a constant of an imported file is not known"
+        grep -q 'if 0 < TOP {' "$W/out" && grep -qF 'helper.mind:5:5: note: ' "$W/err" || fail "a marked loop of an imported file is not named"
+        sed -i 's/a = a + i;/a = a + i * i;/' "$P/helper.mind"; r=0; "$W/loops.native" "$P/main.mind" > "$W/out" || r=$?
+        [ "$r" = 1 ] && [ "$(wc -l < "$W/out")" = 1 ] && grep -qF 'helper.mind:5:5: error: ' "$W/out" || fail "a refusal in an imported file: exit $r"
+        # With no marked loop the source stays as it is, and a file that is not there is an error with a text.
+        "$W/loops.native" tools/loops/loop_num.mind > "$W/out"; cmp "$W/out" tools/loops/loop_num.mind || fail "a source with no marked loop changed"
+        r=0; "$W/loops.native" "$W/none.mind" > "$W/out" 2> "$W/err" || r=$?
+        [ "$r" = 2 ] && [ -s "$W/err" ] && [ ! -s "$W/out" ] || fail "a missing file: exit $r"
+        echo "mind-loops: $CASES cases on native and MLIR; $VALUES, $WIDE and $NARROW values; $same programs and $REFUSED refusals equal to mindc"

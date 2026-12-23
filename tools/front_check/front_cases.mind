@@ -1,0 +1,176 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What the front must read, one group for each fault that a reading of it found.
+
+import front_kinds;
+import front_case;
+
+// A bare value of a field is text up to the line end or the `}`: a quote or `/*` in it opens
+// nothing. `//` starts a comment there, as in the rest of the file.
+fn field_cases(t: i64) -> i64 {
+    same_but_fields(t, "invariant i {\n d: 5\" wide\n}\nlet s = \"a//b\nc\"", "invariant i {}\nlet s = \"a//b\\nc\"");
+    same_but_fields(t, "invariant i {\n d: 5\" wide\n}\n// note\nfn f() -> i64 { 1 }", "invariant i {}\nfn f() -> i64 { 1 }");
+    same_but_fields(t, "invariant i {\n p: src/*\n}\n// n\nlet s = \"*/\"", "invariant i {}\nlet s = \"*/\"");
+    same_but_fields(t, "invariant i {\n d: it's '\"' // c }\n e: a\" }\nlet s = '\"' // \"", "invariant i {}\nlet s = '\"'");
+    same_but_fields(t, "invariant i {\n u: http://x/\"y}\n}\n// \"\nlet s = 1", "invariant i {}\nlet s = 1");
+    same_but_fields(t, "invariant i // \" {\n // \"\n {\n d: 5\" }\n// \"\nlet s = 1", "invariant i {}\nlet s = 1");
+    same_but_fields(t, "invariant i { d: { ' \" } // \" ' } } // \"\nlet s = 1", "invariant i {}\nlet s = 1");
+    same_but_fields(t, "invariant i { /* http://x \" */ d: 1\" }\n// \"\nlet s = 1", "invariant i {}\nlet s = 1");
+    same_but_fields(t, "invariant i { d:\n // \"\n 5\"\n p(a: i64): i64 { if a == '}' { 1 } else { g(\"}//\") } } // \"\n e: 6\" }\n// \"\nlet s = 1", "invariant i { p(a: i64): i64 { if a == '}' { 1 } else { g(\"}//\") } } }\nlet s = 1");
+    same_but_fields(t, "module m {\n invariant i { d: 5\" }\n invariant j { d: 5\" }\n}\n// \"\nlet s = \"//\"", "module m { invariant i {} invariant j {} }\nlet s = \"//\"");
+    same_tree(t, "let invariant = 1\nlet a = invariant + 5 // \"\nlet b = \"//\"", "let invariant = 1\nlet a = invariant + 5\nlet b = \"//\"");
+    same_tree(t, "let s = \"invariant i { d: 5\"\nlet a = \"//\" // invariant i { d: \"\nlet b = \"//\"", "let s = \"invariant i { d: 5\"\nlet a = \"//\"\nlet b = \"//\"");
+    same_but_fields(t, "invariant i { d: { '\"' // } \"\n } } // \"\nlet s = 1", "invariant i {}\nlet s = 1");
+    same_but_fields(t, "invariant i { d: { /* \" */ } } // \"\nlet s = 1", "invariant i {}\nlet s = 1");
+    same_tree(t, "let a = my_invariant S { x: a + \"}\" } // \"\nlet b = \"//\"", "let a = my_invariant; S { x: a + \"}\" }\nlet b = \"//\"");
+    same_tree(t, "let a = invariant S { x: a + \"}\" } // \"\nlet b = \"//\"", "let a = invariant; S { x: a + \"}\" }\nlet b = \"//\"");
+    same_but_fields(t, "f(1) invariant i { d: 5\" } // \"\nlet s = 1", "f(1); invariant i {}\nlet s = 1");
+    says(t, "invariant i { d: 5\" // }\n", "offset 25: unterminated invariant block")
+}
+
+fn range_cases(t: i64) -> i64 {
+    says(t, "for i in 0..=..3 {}", "offset 13: unexpected `.`, expected an expression");
+    says(t, "for i in a..=..-1 {}", "offset 13: unexpected `.`, expected an expression");
+    same_tree(t, "for i in 0..=3 {}", "for i in 0 ..= 3 {}");
+    other_tree(t, "for i in 0..=3 {}", "for i in 0..3 {}")
+}
+
+fn type_cases(t: i64) -> i64 {
+    same_tree(t, "let t: tensor<F32[2]> = 1", "let t: tensor<f32[2]> = 1");
+    same_tree(t, "let t: Tensor<BF16,[2]> = 1", "let t: Tensor<bf16,[2]> = 1");
+    same_tree(t, "let t: Tensor[Q16, (N)] = 1", "let t: Tensor[q16, (N)] = 1");
+    same_tree(t, "let t: tensor<sparse[csr], tensor<I64>[2]> = 1", "let t: tensor<sparse[csr], tensor<i64>[2]> = 1");
+    other_tree(t, "let t: tensor<U8> = 1", "let t: tensor<u8> = 1");
+    other_tree(t, "let t: tensor<Bf16> = 1", "let t: tensor<bf16> = 1");
+    same_tree(t, "let t: tensor<sparse[csr], f32[007, 0, 00]> = 1", "let t: tensor<sparse[csr], f32[7, 0, 0]> = 1");
+    same_tree(t, "let t = tensor.rand(007, 00)", "let t = tensor.rand(7, 0)");
+    other_tree(t, "let t = tensor.rand(70)", "let t = tensor.rand(7)")
+}
+
+fn text_cases(t: i64) -> i64 {
+    says(t, "extern\rconst A: i64", "offset 7: expected `\"C\"` after `extern`");
+    says(t, "extern \tconst A: i64", "ok");
+    value_starts(t, "let a = \"x\"", 8);
+    value_starts(t, "let a = b\"x\"", 9);
+    value_starts(t, "let a = b\"x\" + 1", 9);
+    value_starts(t, "let a = b\"x\".f(1)[2]", 9)
+}
+
+// The nesting limit of 256 levels, the height limit of 200, and their offsets.
+fn limit_cases(t: i64) -> i64 {
+    limit_at(t, "struct S { a:   i64 }", 16);
+    limit_at(t, "enum E { A { a:   i64 } }", 18);
+    limit_at(t, "enum E { A =   1 }", 15);
+    limit_at(t, "const C:   i64 = 1", 11);
+    limit_at(t, "extern const C:   i64", 18);
+    at_most(t, "let y = ", "(", "1", ")", 256);
+    at_most(t, "let a: ", "&", "i64 = 1", "", 256);
+    at_most(t, "", "{\n", "g()", "}", 127);
+    at_most(t, "", "if a { g() } else ", "{ g() }", "", 255);
+    at_most(t, "let y = a", " + a", "", "", 200);
+    at_most(t, "let y = a", ".b()", "", "", 201);
+    at_most(t, "match x {", "1 => 1, ", "}", "", 201);
+    deep_equal(t, "a[{ ", " }] = 1", 40);
+    deep_equal(t, "a[{ ", " }] += 1", 40);
+    deep_equal(t, "a({ ", " }).b *= 1", 40);
+    deep_equal(t, "for i in 0..{ ", " } { }", 40);
+    wrong_calls(t);
+    many_parts(t, "", "a /* b;\n", "", 1);
+    many_parts(t, "invariant i {\n", "d: x /* b\n", "}\n", 0);
+    many_parts(t, "invariant i { d: {", "'\"' ", "} }", 0)
+}
+
+// The fields of a block `invariant` are in the tree: name, value, order and count.
+fn rule_cases(t: i64) -> i64 {
+    other_tree(t, "invariant I { tolerance: 0.1\n p(x: i64): i64 { x } }", "invariant I { tolerance: 0.9\n p(x: i64): i64 { x } }");
+    other_tree(t, "invariant I { tolerance: 0.1\n p(x: i64): i64 { x } }", "invariant I { p(x: i64): i64 { x } }");
+    other_tree(t, "invariant I { a: 1 }", "invariant I { }");
+    other_tree(t, "invariant I { a: 1 }", "invariant I { b: 1 }");
+    other_tree(t, "invariant I { a: 1\n b: 2 }", "invariant I { b: 2\n a: 1 }");
+    other_tree(t, "invariant I { a: 1\n a: 2 }", "invariant I { a: 2\n a: 1 }");
+    other_tree(t, "invariant I { a: 1\n a: 1 }", "invariant I { a: 1 }");
+    other_tree(t, "invariant I { a: 1\n p() { } }", "invariant I { p() { } a: 1 }");
+    other_tree(t, "invariant I { a: \"1\" }", "invariant I { a: 1 }");
+    other_tree(t, "invariant I { a: \"x  y\" }", "invariant I { a: \"x y\" }");
+    other_tree(t, "invariant I { a: { b\n c } }", "invariant I { a: { b } }");
+    other_tree(t, "invariant I { a: }", "invariant I { }");
+    same_tree(t, "invariant I { a: 1  \n\n b: \"2\" }", "invariant I {\n  a:   1 // c\n  b: \"2\" /* d */\n}")
+}
+
+// Parts that no slot had, a list of one part, and texts that a joined name hides.
+fn part_cases(t: i64) -> i64 {
+    other_tree(t, "assert(a, b\"key\")", "assert(a, b\"kez\")");
+    other_tree(t, "assert(a, b\"key\")", "assert(a, b\"xey\")");
+    same_tree(t, "fn f(a: (T,)) { }", "fn f(a: (T)) { }");
+    other_tree(t, "match a { (b,) => 1 }", "match a { (b) => 1 }");
+    other_tree(t, "match a { -5 => 1 }", "match a { 18446744073709551611 => 1 }");
+    other_tree(t, "invariant A { }\ninvariant A_b { }\nlet v = A.b_c(1)", "invariant A { }\ninvariant A_b { }\nlet v = A_b.c(1)");
+    other_tree(t, "let a = map<i64, i64>.new()", "let a = map<i64, i6 4>.new()");
+    other_tree(t, "let a = map<\"b  c\">.new()", "let a = map<\"b c\">.new()");
+    same_tree(t, "let a = map< i64 ,[u8], >.new()", "let a = map<i64, &[u8]>.new()");
+    same_tree(t, "let a = tensor.sum( b , axes=[ 0,1, ] , )", "let a = tensor.sum(b, axes = [0, 1])");
+    same_tree(t, "enum E { A }\nlet a = E.A", "enum E { A }\nlet a = E::A")
+}
+
+// A tensor form that is given up leaves no node or block `invariant`, and no text of a string behind
+// its last new name. Its names and marks stay known, because the host's parser keeps the imports,
+// enums and invariants of the form.
+fn try_cases(t: i64) -> i64 {
+    left_counts(t, "let a = tensor.sum(1, z)", 4, 0);
+    left_counts(t, "let a = tensor.sum({ invariant I { }\n 1 }, z)", 6, 2);
+    same_names(t, "let z = 1\nlet a = tensor.sum(\"s\", z)", "let z = 1\nlet a = z(\"s\", z)");
+    other_tree(t, "let a = tensor.reshape(abc, d)", "let a = tensor.reshape(d, d)");
+    kind_count(t, "let y = X\nlet a = tensor.sum([X.p(1), { invariant X { }\n 1 }], z)", nk_method_call(), 0);
+    kind_count(t, "let y = E\nlet a = tensor.sum([E.A, { enum E { A }\n 1 }], z)", nk_field_access(), 0);
+    kind_count(t, "let y = m\nlet a = tensor.sum([m.f(1), { import m\n 1 }], z)", nk_method_call(), 0);
+    left_counts(t, "tensor.index(x, axis=1, z)", 4, 0);
+    one_block(t, "invariant A { p(x: i64): i64 { invariant B { }\n x } }");
+    deep_tries(t, "1,", 20000, 10);
+    deep_tries(t, "1,", 20000, 100);
+    deep_tries(t, "1,", 20000, 250);
+    deep_tries(t, "\"s\",", 20000, 250)
+}
+
+// A dotted name of three parts, the word `pub` of `extern const`, and `b".."` with no brackets, which
+// is a statement of its own, as in the host.
+fn name_cases(t: i64) -> i64 {
+    other_tree(t, "import x.b; import a; fn f() { a.b.c }", "import x.b; import a; fn f() { b.c }");
+    other_tree(t, "import x.b; import a; fn f() { a.b.c }", "import x.b; import a; fn f() { b.b.c }");
+    slot_e_is(t, "pub extern const A: i64", 1);
+    slot_e_is(t, "extern const A: i64", 0);
+    slot_e_is(t, "assert a, b\"k\"", 0);
+    same_tree(t, "assert a, b\"k\"", "assert a\nb\"k\"");
+    other_tree(t, "assert a, b\"k\"", "assert a, b\"x\"");
+    says(t, "assert a, b\"k", "offset 13: expected '\"', found None")
+}
+
+// A pair of quotes of one line hides `//` in a bare value, as in the host. A lone quote does not.
+fn quote_cases(t: i64) -> i64 {
+    // Only `//` is hidden: the `}` between the quotes still ends the value, as in the host.
+    says(t, "invariant I {\n a: x\"//}\"\n }", "offset 27: expected '\"', found None");
+    kind_count(t, "invariant I {\n a: x \"//\" } invariant J {\n chk(x: i64) { x }\n }", nk_invariant_block(), 2);
+    kind_count(t, "invariant I {\n a: x \"\\\" //\" } invariant J { }", nk_invariant_block(), 2);
+    kind_count(t, "invariant I {\n a: x \" // } invariant J {\n }", nk_invariant_block(), 1);
+    other_tree(t, "invariant I { source: RFC \"http://x.y\" one\n }", "invariant I { source: RFC \"http://x.y\" two\n }");
+    other_tree(t, "invariant I { source: RFC \"http://z\" one\n }", "invariant I { source: RFC \"http://z\" two\n }");
+    same_tree(t, "invariant I { a: x \"y\" \"z // c\n }", "invariant I { a: x \"y\" \"z\n }")
+}
+
+pub fn front_cases(t: i64) -> i64 {
+    quote_cases(t);
+    field_cases(t);
+    range_cases(t);
+    type_cases(t);
+    text_cases(t);
+    other_tree(t, "assert a, \"x\"", "assert a, \"y\"");
+    other_tree(t, "assert a, \"x\"", "assert (a, \"x\")");
+    other_tree(t, "assert a", "assert b");
+    rule_cases(t);
+    part_cases(t);
+    try_cases(t);
+    name_cases(t);
+    limit_cases(t);
+    memory_stays_small(t, 60)
+}

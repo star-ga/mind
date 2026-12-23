@@ -1,0 +1,17 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// `Mind.toml`: TOML 1.0 and the types of its keys.
+
+import ck_manifest_number;
+import ck_manifest_table;
+import ck_manifest_text;
+import ck_manifest_types;
+
+pub fn ck_manifest_cases(t: i64) -> i64 {
+    ck_man_text_cases(t);
+    ck_man_table_cases(t);
+    ck_man_number_cases(t);
+    ck_man_type_cases(t)
+}

@@ -13,3 +13,4 @@ note.unsigned.6	note: NOT detected: removal of parent, of collapse_receipts or o
 note.unsigned.7	note: to authenticate every field, sign the artifact and verify with --signer-pubkey for both keys
 note.signed_unpinned	note: the signature was checked against the key inside the artifact; without --signer-pubkey this says nothing about who signed it
 note.plain	note: {artifact} carries no evidence_chain: unattested artifact; trace_hash not checked, nothing in it is authenticated
+note.signature_types	note: the types of its signatures are not in the file: {n} function(s) hold a parameter or a result value and no type record (a function with no written result can hold a result value), and this check does not say that those types are i64

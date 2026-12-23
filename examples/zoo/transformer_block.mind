@@ -1,8 +1,4 @@
-// ASPIRATIONAL DEMO — not yet buildable with the open mindc.
-// Uses surface syntax pending in the strict build/lowering parser (roadmap Phase 10.6):
-// tuple-destructuring `let (a, b) = f()`, `as` casts, tensor indexing, `for i in 0..n`.
-// `mindc check` parses it (recovery parser); `mindc build` reports the exact unimplemented
-// construct + line until those land. Tracking: docs/roadmap.md Phase 10.6.
+// ASPIRATIONAL DEMO — not yet buildable with the open mindc. Today: `mindc fmt --check`. Missing: `transpose`, `softmax`, `matmul`.
 
 // Transformer Block — MIND Model Zoo
 // Single-head self-attention + feed-forward network with layer normalization
@@ -45,7 +41,7 @@ import std.tensor;
 // x: [batch, seq_len, d_model] -> normalized to zero mean, unit variance per token
 // gamma: [d_model] learnable scale, beta: [d_model] learnable shift
 fn layer_norm(x: diff tensor<f32[batch, seq_len, d_model]>, gamma: diff tensor<f32[d_model]>, beta: diff tensor<f32[d_model]>) -> diff tensor<f32[batch, seq_len, d_model]> {
-    let eps = 0.00001;
+    let eps: f32 = 0.00001;
     let mu = mean(x, 2);
     // [batch, seq_len] mean per token
     let diff = x - mu;
@@ -255,7 +251,7 @@ fn predict(x: diff tensor<f32[batch, seq_len, d_model]>, gamma1: diff tensor<f32
 // ============================================================================
 
 fn main() {
-    let d_k = 64.0;
+    let d_k: f32 = 64.0;
     // d_model as float for scaling
 
     // Layer norm 1 parameters
@@ -286,7 +282,7 @@ fn main() {
     let labels: tensor<i32[8]> = [0, 1, 2, 3, 0, 1, 2, 3];
 
     // Training loop
-    let lr = 0.001;
+    let lr: f32 = 0.001;
     for step in 0..20 {
         let (gamma1, beta1, W_Q, W_K, W_V, gamma2, beta2, W_ff1, b_ff1, W_ff2, b_ff2, W_cls, b_cls) = train_step(x, labels, gamma1, beta1, W_Q, W_K, W_V, d_k, gamma2, beta2, W_ff1, b_ff1, W_ff2, b_ff2, W_cls, b_cls, lr)
     }

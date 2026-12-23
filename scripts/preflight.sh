@@ -346,7 +346,7 @@ python3 scripts/run_gate.py --min-asserted 9 scripts/workflow_scan.py --self-tes
 # from an integer a gate printed. Measured before this test existed: a smoke whose
 # case loop was emptied still reported the length of its case list, and a gate
 # writing `asserted=99` to stderr outranked the shim's verdict. Text-only, seconds.
-python3 scripts/run_gate.py --min-asserted 97 tests/gate_assert_count_contract_test.py \
+python3 scripts/run_gate.py --min-asserted 109 tests/gate_assert_count_contract_test.py \
   || bad "gate-assert count contract FAILED"
 
 # The smoke-wiring lint's own mutation proof: fixture repos in which a class=gate

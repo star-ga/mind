@@ -125,18 +125,7 @@ pub(super) fn refuse_shadowing(
             return Ok(());
         }
     }
-    let locate = |offset: usize| {
-        let offset = offset.min(text.len());
-        let i = origins
-            .iter()
-            .rposition(|(_, start)| *start <= offset)
-            .unwrap_or(0);
-        let (path, start) = origins
-            .get(i)
-            .map_or(("<input>", 0), |(p, s)| (p.as_str(), *s));
-        let end = origins.get(i + 1).map_or(text.len(), |(_, s)| *s);
-        (path, start.min(text.len()), end.min(text.len()))
-    };
+    let locate = |offset: usize| super::signed_postfix::locate(text, origins, offset);
     let mut rendered = Vec::new();
     for s in &shadows {
         let (code, place) = if s.in_loop {
@@ -167,7 +156,8 @@ pub(super) fn refuse_shadowing(
         let start = s.inner.start().saturating_sub(lo).min(file.len());
         let end = s.inner.end().saturating_sub(lo).min(file.len()).max(start);
         d.span = Some(Span::from_offsets(file, start, end, Some(path)));
-        d.help = Some(format!("rename the inner `{}`{MLIR_OR}", s.name));
+        let (kind, name) = (s.inner_kind, &s.name);
+        d.help = Some(format!("give the {kind} `{name}` another name{MLIR_OR}"));
         rendered.push(render(std::slice::from_ref(&d), file));
     }
     let names: BTreeSet<&str> = shadows.iter().map(|s| s.name.as_str()).collect();
@@ -534,6 +524,14 @@ mod tests {
         assert_eq!(shadowed(tuple), ["b:let<parameter@loop"]);
         let konst = "const N: i64 = 4;\nfn f() -> i64 { while 1 { let N = 3; } return N; }";
         assert_eq!(shadowed(konst), Vec::<String>::new());
+        let loop_konst = "fn f() -> i64 { for N in 0..3 { } return N; }\nconst N: i64 = 4;";
+        assert_eq!(shadowed(loop_konst), ["N:for variable<module const@loop"]);
+        let variant = "enum C { Red, Two(i64) }\nfn f() -> i64 { for Two in 0..3 { } return 1; }";
+        assert_eq!(shadowed(variant), ["Two:for variable<enum variant@loop"]);
+        let let_variant = "enum C { Red }\nfn f() -> i64 { if 1 { let Red = 3; } return 1; }";
+        assert_eq!(shadowed(let_variant), Vec::<String>::new());
+        let other_name = "const N: i64 = 4;\nfn f() -> i64 { for i in 0..N { } return N; }";
+        assert_eq!(shadowed(other_name), Vec::<String>::new());
     }
 
     #[test]

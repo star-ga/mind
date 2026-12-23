@@ -1,0 +1,99 @@
+// The IEEE 754 square root on f64: exact squares and their neighbours, subnormals, the largest
+// finite value, infinity, both zeros, every exponent, seeded finite inputs, and nested calls.
+// The square root of a negative number or of a NaN is a NaN; only that fact reaches the output,
+// because the bits of a NaN differ between instruction sets.
+// Traps: an estimate that is not rounded correctly, a product and a difference fused to one step,
+// subnormals read as zero, and the sign of -0.0 lost.
+
+fn fs_mix(acc: i64, v: i64) -> i64 {
+    acc * 1000003 + v
+}
+
+fn root_bits(x: f64) -> i64 {
+    let r: f64 = sqrt(x);
+    if r != r {
+        return -1;
+    }
+    __mind_f64_to_bits(r)
+}
+
+fn scaled(a: f64, b: f64) -> f64 {
+    sqrt(a) * b
+}
+
+// `zero` is 0, and the build does not know it: every edge input is made from it.
+pub fn fs_edges(zero: i64) -> i64 {
+    let z: f64 = __mind_bits_to_f64(zero);
+    let one: f64 = 1.0 + z;
+    let mut acc: i64 = 0;
+    let mut k: i64 = 0;
+    while k < 64 + zero {
+        let s: f64 = (k * k) as f64;
+        acc = fs_mix(acc, root_bits(s));
+        acc = fs_mix(acc, root_bits(s + 0.5));
+        k = k + 1;
+    }
+    acc = fs_mix(acc, root_bits(2.0 + z));
+    acc = fs_mix(acc, root_bits(0.25 + z));
+    acc = fs_mix(acc, root_bits(__mind_bits_to_f64(1 + zero)));
+    acc = fs_mix(acc, root_bits(__mind_bits_to_f64(4503599627370495 + zero)));
+    acc = fs_mix(acc, root_bits(__mind_bits_to_f64(4503599627370496 + zero)));
+    acc = fs_mix(acc, root_bits(__mind_bits_to_f64(9218868437227405311 + zero)));
+    acc = fs_mix(acc, root_bits(one / z));
+    acc = fs_mix(acc, root_bits(z));
+    acc = fs_mix(acc, root_bits((z - one) * z));
+    acc = fs_mix(acc, root_bits((z - one) / z));
+    acc = fs_mix(acc, root_bits(z - one));
+    acc = fs_mix(acc, root_bits(z / z));
+    fs_mix(acc, root_bits(z - __mind_bits_to_f64(1 + zero)))
+}
+
+pub fn fs_stream(seed: i64, rounds: i64) -> i64 {
+    let mut st: i64 = seed;
+    let mut acc: i64 = 0;
+    let mut sum: f64 = 0.0;
+    let mut i: i64 = 0;
+    while i < rounds {
+        st = st * 6364136223846793005 + 1442695040888963407;
+        let mut bits: i64 = (st >> 1) & 9223372036854775807;
+        if (bits >> 52) == 2047 {
+            bits = bits & 4503599627370495;
+        }
+        let x: f64 = __mind_bits_to_f64(bits);
+        acc = fs_mix(acc, root_bits(x));
+        acc = fs_mix(acc, root_bits(sqrt(x)));
+        let small: f64 = ((st >> 44) & 1048575) as f64;
+        sum = sum + scaled(small, 0.001);
+        acc = fs_mix(acc, __mind_f64_to_bits(sum));
+        acc = fs_mix(acc, __mind_f64_to_bits(sqrt(small + 1.0) - sqrt(small)));
+        i = i + 1;
+    }
+    acc
+}
+
+fn hyp(a: f64, b: f64) -> f64 {
+    sqrt(a * a + b * b)
+}
+
+// The two neighbours of each value, and every exponent with an empty and a full fraction.
+pub fn fs_sweep(rounds: i64, zero: i64) -> i64 {
+    let mut acc: i64 = 0;
+    let mut k: i64 = 1 + zero;
+    while k < 2047 + zero {
+        acc = fs_mix(acc, root_bits(__mind_bits_to_f64(k << 52)));
+        acc = fs_mix(acc, root_bits(__mind_bits_to_f64((k << 52) - 1)));
+        k = k + 1;
+    }
+    for i in 1..rounds {
+        let s: f64 = (i * i) as f64;
+        let bits: i64 = __mind_f64_to_bits(s);
+        acc = fs_mix(acc, root_bits(__mind_bits_to_f64(bits - 1)));
+        acc = fs_mix(acc, root_bits(__mind_bits_to_f64(bits + 1)));
+        let v: f64 = i as f64;
+        let r: f64 = sqrt(v);
+        acc = fs_mix(acc, __mind_f64_to_bits(r * r - v));
+        acc = fs_mix(acc, __mind_f64_to_bits(hyp(v, v + 1.0)));
+        acc = fs_mix(acc, sqrt(v * 1000000000000.0) as i64);
+    }
+    acc
+}

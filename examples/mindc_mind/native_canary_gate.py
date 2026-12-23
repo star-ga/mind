@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Native canary gate: the cross-substrate canaries built by the pure-MIND native backend.
 
-Each fixture of tests/cross_substrate_identity/ has one row in testdata/native_canaries/NATIVE_CANARIES.tsv.
+Each fixture of tests/cross_substrate_identity/, and each native-only one of tests/native_canaries/fixtures/ (the MLIR
+suite does not run these), has one row in testdata/native_canaries/NATIVE_CANARIES.tsv.
 A row composes one program: the kernel text, cut by function name from the SAME source that the MLIR gate
 compiles (a constant of tests/cross_substrate_identity.rs or an example file), then the helpers and the driver
 `main` of tests/native_canaries/. The program is built with `mindc build --backend native` in BUILDS new folders.
@@ -11,8 +12,8 @@ compiles (a constant of tests/cross_substrate_identity.rs or an example file), t
            sha256 of that output EQUALS the committed avx2 line AND neon line of the fixture's
            reference_hashes.toml. The gate never blesses an output reference: a native output that differs
            is a native fault and the gate is red.
-  refused  the native backend refuses the program (exit 1 or 3, no image) with the key of the row. A changed
-           key is red until the row is edited. A refused row that builds now is red: it leaves the refused
+  refused  the native backend refuses the program (exit 1 or 3, no image) with the key of the row, which holds
+           the function that the refusal names. A changed key is red until the row is edited. A refused row that builds now is red: it leaves the refused
            set only by becoming gated (a driver that prints the reference output, an image column).
 
 Ratchets: a fixture that is gated in any committed version of the table and is not gated now is red (the
@@ -21,11 +22,16 @@ program of the conformance corpus (tests/lang_conformance) natively and reads th
 n_type 2 (the hash of the source image, written when the IR twin refuses a function) must be listed in
 testdata/native_canaries/SOURCE_NOTES.tsv and n_type 1 must not; the count of that list may never be above
 the count of any committed version of it. SOURCE_NOTES_STRING.tsv is a second, closed list for the String
-programs that the native lane builds since the 0.10.5 seed (the IR twin has no String function): each of
-its rows must be a row of every committed version of it, so a row may only leave.
+programs that the native lane builds since the 0.10.5 seed (the IR twin has no String function), and
+SOURCE_NOTES_UNIT.tsv a third for the program with a written result `unit` (the twin has no function with no
+result): each of their rows must be a row of every committed version of its list, so a row may only leave.
+CONSTRUCTS.tsv names each construct that the native backend builds: a gated canary uses it, or the row has a reason.
 
 `--bless` writes the image and seed columns of gated rows whose only fault is the image or the seed, and
 prints one `BLESS <id> native-x86 <image> <seed>` line each; it never writes an output reference.
+`--route mlir` builds only the native-only fixtures, with `--backend mlir`, on x86_64 or aarch64: RUNS runs of each
+program exit 0 and the sha256 of its output equals the avx2 line (reference() also requires the neon line to equal it).
+`--release` needs no compiler and is a step of release.yml only: it is red while a native-only reference is proposed.
 `--self-test` first builds one gated row with the real compiler (so with no compiler it fails and asserts
 nothing), then proves each red verdict on planted rows, stand-in compilers and planted images.
 The compiler is MINDC_BIN, else target/release/mindc of this tree; there is no fallback to a `mindc` on PATH.
@@ -52,12 +58,10 @@ from lang_conformance_gate import (  # noqa: E402
     GAP_FIELDS, CorpusError, _image_runner, _start, _tsv, load_rows, ratchet_error, refusal_key, resolve_mindc)
 from _native_canary_table import (  # noqa: E402,F401
     BUILDS, CORPUS, DATA, DRIVERS, FIELDS, FIXTURES, HELPERS, IMPORT, NOTES, NOTE_CLASS, NOTE_KEY, RUNS, STATUSES,
-    STRING_NOTES, SUBSTRATES, TABLE, TIMEOUTS, Ctx, _rust_string, closed_list_error, fn_text, gated_history_error,
-    inventory_error, load_table, reference, sha, source_text)
+    CLOSED_LISTS, STRING_NOTES, SUBSTRATES, TABLE, TIMEOUTS, UNIT_NOTES, Ctx, _rust_string, closed_list_error, fixture_roots, fn_text,
+    gated_history_error, BASELINE, CONSTRUCTS, construct_cases, construct_errors, construct_text, emitter_sources, note_types,
+    reference_guard_error, reference_state, release_verdict, inventory_error, load_table, reference, sha, source_text)
 from _selfhost_sources import FROZEN_SEED, core_limit_check  # noqa: E402
-
-# The table loader, the constants and the history ratchets live in `_native_canary_table.py` (moved out unchanged to keep
-# each file under 400 lines); _native_canary_selftest.py reads them as attributes of this module.
 
 
 def compose(ctx: Ctx, row: dict) -> str:
@@ -76,18 +80,19 @@ def compose(ctx: Ctx, row: dict) -> str:
     return "\n".join(i.strip() for i in imports) + "\n" + "\n".join(b.strip("\n") + "\n" for b in body)
 
 
-def build(mindc: pathlib.Path, text: str | bytes, work: pathlib.Path) -> dict:
-    """One native build of `text` in the new folder `work`."""
+def build(mindc: pathlib.Path, text: str | bytes, work: pathlib.Path, backend: str = "native") -> dict:
+    """One build of `text` with `backend` in the new folder `work`."""
     work.mkdir(parents=True)
     (work / "p.mind").write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
-    argv = [str(mindc), "build", "p.mind", "--backend", "native", "--no-cache", "--out", "image"]
+    argv = [str(mindc), "build", "p.mind", "--backend", backend, "--no-cache", "--out", "image"]
     rc, out, _ = _start(argv, work, TIMEOUTS["build"])
     image = work / "image"
     out = out.replace(str(work), "<work>")
     if rc == 0 and image.is_file():
         return {"kind": "image", "image": image, "sha": sha(image.read_bytes())}
     if rc in (1, 3) and not image.exists():
-        return {"kind": "refused", "key": refusal_key(out)}
+        at = re.search(r"\) in (?:std/\w+\.mind )?fn `(\w+)`", out)
+        return {"kind": "refused", "key": refusal_key(out) + (f" in fn {at.group(1)}" if at else "")}
     end = "timeout" if rc == "timeout" else f"signal {-rc}" if rc < 0 else f"exit {rc}"
     return {"kind": "crash", "key": f"build: {end}" + (", image written" if image.exists() else ", no image")}
 
@@ -119,13 +124,13 @@ def row_faults(row: dict, m: dict, ref: tuple[str | None, str], seed: str) -> li
         return [f"gated row {m['kind']} by native ({m['key']}): the gated set may not shrink"]
     faults = []
     if len(set(m["images"])) != 1:
-        faults.append(f"image differs between builds ({', '.join(i[:12] for i in m['images'])})")
+        faults.append(f"image differs between builds ({', '.join(m['images'])})")
     if not m["elf"]:
         faults.append("the image is not an ELF file")
     if m["images"][0] != row["image_sha256"]:
-        faults.append(f"image {m['images'][0][:16]} != table image {row['image_sha256'][:16]}")
+        faults.append(f"image {m['images'][0]} != table image {row['image_sha256']}")
     if seed != row["seed_sha256"]:
-        faults.append(f"seed changed ({seed[:16]} != table seed {row['seed_sha256'][:16]}): re-bless the image column")
+        faults.append(f"seed changed ({seed} != table seed {row['seed_sha256']}): re-bless the image column")
     if any(rc != 0 for rc, _, _ in m["runs"]):
         faults.append(f"a run did not exit 0 ({sorted({str(rc) for rc, _, _ in m['runs']})})")
     if any(n == 0 for _, _, n in m["runs"]):
@@ -135,7 +140,7 @@ def row_faults(row: dict, m: dict, ref: tuple[str | None, str], seed: str) -> li
     if ref[0] is None:
         faults.append(f"no committed reference: {ref[1]}")
     elif m["runs"][0][1] != ref[0]:
-        faults.append(f"native output {m['runs'][0][1][:16]} != committed reference {ref[0][:16]}")
+        faults.append(f"native output {m['runs'][0][1]} != committed reference {ref[0]}")
     return faults
 
 
@@ -158,30 +163,39 @@ def judge_row(row: dict, m: dict, ref: tuple[str | None, str], seed: str) -> tup
 
 
 
-def note_types(image: bytes) -> list[int] | None:
-    """The n_type of each MIND note of an ELF64 little-endian image, None when it is not one."""
-    if image[:4] != b"\x7fELF" or image[4:6] != b"\x02\x01" or len(image) < 64:
-        return None
-    phoff, = struct.unpack_from("<Q", image, 32)
-    phentsize, phnum = struct.unpack_from("<HH", image, 54)
-    types = []
-    for k in range(phnum):
-        at = phoff + k * phentsize
-        if at + 56 > len(image):
-            return None
-        p_type, = struct.unpack_from("<I", image, at)
-        off, = struct.unpack_from("<Q", image, at + 8)
-        size, = struct.unpack_from("<Q", image, at + 32)
-        if p_type != 4:  # PT_NOTE
-            continue
-        pos, end = off, off + size
-        while pos + 12 <= end <= len(image):
-            namesz, descsz, n_type = struct.unpack_from("<III", image, pos)
-            name = image[pos + 12:pos + 12 + namesz]
-            if name == b"MIND\x00":
-                types.append(n_type)
-            pos += 12 + (namesz + 3) // 4 * 4 + (descsz + 3) // 4 * 4
-    return types
+def route_row(ctx: Ctx, row: dict, backend: str, work: pathlib.Path) -> tuple[bool, str]:
+    """One native-only fixture built with `backend` on this host: every run gives the reference output."""
+    rid, ref = row["id"], reference(ctx.fixtures, row["id"])
+    if ref[0] is None:
+        return False, f"{rid}: no committed reference: {ref[1]}"
+    b = build(ctx.mindc, compose(ctx, row), work, backend)
+    if b["kind"] != "image":
+        return False, f"{rid}: {backend} build {b['kind']} ({b['key']})"
+    got = set()
+    for _ in range(RUNS):
+        rc, _, out = _start([str(b["image"])], work, TIMEOUTS["run"])
+        got.add((rc, sha(out)))
+    if got != {(0, ref[0])}:
+        seen = ", ".join(f"exit {rc} {h}" for rc, h in sorted(got, key=str))
+        return False, f"{rid}: {backend} output ({seen}) != committed reference {ref[0]}"
+    return True, f"{rid}: {backend} output {ref[0]} ({RUNS} runs) = committed reference (avx2 line)"
+
+
+def route_gate(ctx: Ctx, table: pathlib.Path, backend: str) -> int:
+    """Every fixture of the native-only root through route_row; no such fixture, or one with no row, is red."""
+    try:
+        rows = {r["id"]: r for r in load_table(table)}
+    except CorpusError as error:
+        print(f"FAIL  table: {error}")
+        return 1
+    ids = sorted(p.parent.name for p in fixture_roots(ctx.fixtures)[1].glob("*/reference_hashes.toml"))
+    lines = [(bool(ids) and set(ids) <= set(rows), f"route {backend}: {len(ids)} native-only fixtures, each with a row; "
+              f"references: {reference_state(ctx.fixtures, DATA)}")]
+    with tempfile.TemporaryDirectory(prefix="native-canary-route-") as tmp:
+        lines += [route_row(ctx, rows[i], backend, pathlib.Path(tmp) / i) for i in ids if i in rows]
+    for ok, text in lines:
+        print(f"[{'PASS' if ok else 'FAIL'}] {text}")
+    return 0 if all(ok for ok, _ in lines) else 1
 
 
 def measure_notes(mindc: pathlib.Path, programs: dict[str, pathlib.Path], workers: int) -> dict[str, str]:
@@ -234,12 +248,12 @@ def judge_notes(listed: set[str], measured: dict[str, str]) -> list[tuple[bool, 
 PROBE = "fn main() -> i64 {\n    return 7;\n}\n"
 
 
-def probe_error(mindc: pathlib.Path) -> str:
+def probe_error(mindc: pathlib.Path, backend: str = "native") -> str:
     """'' when `mindc` builds a probe program to an ELF image that exits 7, else why not (then nothing is asserted)."""
     with tempfile.TemporaryDirectory(prefix="native-canary-probe-") as tmp:
-        b = build(mindc, PROBE, pathlib.Path(tmp) / "probe")
+        b = build(mindc, PROBE, pathlib.Path(tmp) / "probe", backend)
         if b["kind"] != "image" or b["image"].read_bytes()[:4] != b"\x7fELF":
-            return f"{mindc} does not build a probe program to a native ELF image ({b.get('key', 'not an ELF file')})"
+            return f"{mindc} does not build a probe program to a {backend} ELF image ({b.get('key', 'not an ELF file')})"
         rc, _, _ = _start([str(b["image"])], pathlib.Path(tmp), TIMEOUTS["run"])
         return "" if rc == 7 else f"the probe image of {mindc} exits {rc}, not 7"
 
@@ -284,12 +298,29 @@ def bless(ctx: Ctx, table: pathlib.Path, rows: list[dict], workers: int) -> int:
     return 1 if bad else 0
 
 
+def construct_line(ctx: Ctx, path: pathlib.Path) -> tuple[bool, str]:
+    """CONSTRUCTS.tsv against the gated programs of this tree and the sources of the emitter."""
+    try:
+        programs = {r["id"]: compose(ctx, r) for r in load_table(TABLE) if r["status"] == "gated"}
+        bad, rows = construct_errors(ctx.repo, path, programs, emitter_sources(ctx.repo))
+    except (CorpusError, OSError, LookupError, StopIteration) as error:  # a form that the reader does not know is red
+        return False, f"constructs: {type(error).__name__}: {error}"
+    return not bad, construct_text(bad, rows)
+
+
 def gate(ctx: Ctx, table: pathlib.Path, notes: pathlib.Path, corpus: pathlib.Path, workers: int) -> int:
     try:
         rows = load_table(table)
-        listed, strings = load_notes(notes), load_notes(notes.with_name(STRING_NOTES.name))
-        if listed & strings:
-            raise CorpusError(f"{STRING_NOTES.name}: {sorted(listed & strings)[0]} is a row of {notes.name} too")
+        listed = load_notes(notes)
+        closed = [(label, notes.with_name(path.name)) for label, path in CLOSED_LISTS]
+        closed = [(label, path, load_notes(path)) for label, path in closed]
+        every, owner = set(listed), dict.fromkeys(listed, notes.name)
+        for _, path, ids in closed:
+            if every & ids:
+                twice = sorted(every & ids)[0]
+                raise CorpusError(f"{path.name}: {twice} is a row of {owner[twice]} too")
+            every |= ids
+            owner.update(dict.fromkeys(ids, path.name))
         programs = {r["id"]: corpus / f"{r['id']}.mind" for r in load_rows(corpus)}
     except CorpusError as error:
         print(f"FAIL  table: {error}")
@@ -301,12 +332,16 @@ def gate(ctx: Ctx, table: pathlib.Path, notes: pathlib.Path, corpus: pathlib.Pat
     lines.append((not why, "gated set: no fixture gated in a committed version is refused now" + (f" ({why})" if why else "")))
     why = ratchet_error(notes.parent, notes.name, len(listed))
     lines.append((not why, f"source-note list: {len(listed)} listed, not above any committed count" + (f" ({why})" if why else "")))
-    why = closed_list_error(notes.with_name(STRING_NOTES.name), strings)
-    lines.append((not why, f"String source-note list: {len(strings)} listed, each a row of every committed version"
-                  + (f" ({why})" if why else "")))
+    for label, path, ids in closed:
+        why = closed_list_error(path, ids)
+        lines.append((not why, f"{label} source-note list: {len(ids)} listed, each a row of every committed version"
+                      + (f" ({why})" if why else "")))
+    why = reference_guard_error(ctx.fixtures, notes.parent)
+    lines.append((not why, f"native-only references: {reference_state(ctx.fixtures, notes.parent)}" + (f" ({why})" if why else "")))
+    lines.append(construct_line(ctx, notes.with_name(CONSTRUCTS.name)))
     for row, m in run_rows(ctx, rows, workers):
         lines.append(judge_row(row, m, reference(ctx.fixtures, row["id"]), ctx.seed))
-    lines += judge_notes(listed | strings, measure_notes(ctx.mindc, programs, workers))
+    lines += judge_notes(every, measure_notes(ctx.mindc, programs, workers))
     for ok, text in lines:
         print(f"[{'PASS' if ok else 'FAIL'}] {text}")
     gated = sum(r["status"] == "gated" for r in rows)
@@ -318,11 +353,17 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--self-test", action="store_true", help="prove each red verdict; needs the compiler")
     ap.add_argument("--bless", action="store_true", help="write the image and seed columns of gated rows")
+    ap.add_argument("--route", choices=("mlir",), help="only the native-only fixtures, built with this backend")
+    ap.add_argument("--release", action="store_true", help="release path: red while a native-only reference is proposed")
     ap.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1))
     for name, default in (("table", TABLE), ("notes", NOTES), ("corpus", CORPUS), ("fixtures", FIXTURES),
                           ("repo", REPO)):  # the self-test plants its own
         ap.add_argument(f"--{name}", type=pathlib.Path, default=default, help=argparse.SUPPRESS)
     ns = ap.parse_args(argv)
+    if ns.release:
+        ok, text = release_verdict(ns.fixtures, ns.notes.parent)
+        print(f"[{'PASS' if ok else 'FAIL'}] {text}")
+        return 0 if ok else 1
     mindc = resolve_mindc()
     if mindc is None:  # no compiler: nothing is asserted
         print("FAIL  no compiler: MINDC_BIN (else target/release/mindc of this tree) is not an executable file")
@@ -333,11 +374,13 @@ def main(argv: list[str]) -> int:
         return 1
     if not core_limit_check(_image_runner):
         return 1
-    why = probe_error(mindc)
+    why = probe_error(mindc, ns.route or "native")
     if why:  # a file that is not the compiler: nothing is asserted
         print(f"FAIL  no compiler: {why}")
         return 1
     ctx = Ctx(mindc=mindc, repo=ns.repo, fixtures=ns.fixtures, drivers=ns.repo / "tests" / "native_canaries", seed=seed)
+    if ns.route:
+        return route_gate(ctx, ns.table, ns.route)
     if ns.self_test:
         from _native_canary_selftest import self_test
         return self_test(ctx, ns.workers)

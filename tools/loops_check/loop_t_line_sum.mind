@@ -1,0 +1,49 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Sums in one line, each with a constant or with names.
+
+import loop_t_case;
+
+fn loop_t_line_sum_0(t: i64) -> i64 {
+    loop_t_gives(t, "line_sum.sum_of_i", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..100 { s = s + i }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 4950;\n0\n}\n");
+    loop_t_gives(t, "line_sum.sum_name_on_the_right", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..100 { s = i + s }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 4950;\n0\n}\n");
+    loop_t_gives(t, "line_sum.sum_with", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..100 { s += i }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 4950;\n0\n}\n");
+    loop_t_gives(t, "line_sum.sum_of_3_i_5", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 2..9 { s = s + (3 * i + 5) }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 140;\n0\n}\n");
+    loop_t_gives(t, "line_sum.sum_of_i_3", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..4 { s = s + i * 3 }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 18;\n0\n}\n");
+    loop_t_gives(t, "line_sum.sum_of_7_2_i_from_below_zero", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in -4..6 { s = s + (7 - 2 * i) }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 60;\n0\n}\n");
+    loop_t_gives(t, "line_sum.sum_of_i", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..4 { s = s + -i }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + -6;\n0\n}\n");
+    loop_t_gives(t, "line_sum.count", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 5..12 { s = s + 1 }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 7;\n0\n}\n");
+    loop_t_gives(t, "line_sum.sum_of_true_counts", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..10 { s = s + true }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 10;\n0\n}\n");
+    loop_t_gives(t, "line_sum.i_i_is_a_constant_factor", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..10 { s = s + (i - i) * i }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 0;\n0\n}\n");
+    loop_t_gives(t, "line_sum.product_of_two_brackets_one_constant", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..5 { s = s + (i + 1) * (2 + 2) }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 60;\n0\n}\n");
+    loop_t_gives(t, "line_sum.ends_are_constant_expressions", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 10 / 3..(17 % 10) + 1 { s = s + i }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 25;\n0\n}\n");
+    loop_t_gives(t, "line_sum.the_closed_end_counts", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..=100 { s = s + i }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 5050;\n0\n}\n");
+    loop_t_refuses(t, "line_sum.the_variable_has_the_name_of_the_sum", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for s in 0..10 { s = s + s }\n0\n}\n", "3:13 2201 the loop variable hides the accumulator (the loop writes its own variable)\n");
+    loop_t_gives(t, "line_sum.empty_range", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 7..7 { s = s + (i + 9) }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 0;\n0\n}\n");
+    loop_t_gives(t, "line_sum.one_turn", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 7..8 { s = s + (i + 9) }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 16;\n0\n}\n");
+    loop_t_gives(t, "line_sum.reversed_range", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 10..3 { s = s + (i + 9) }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 0;\n0\n}\n");
+    loop_t_gives(t, "line_sum.reversed_over_all_of_i64", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 9223372036854775807..-9223372036854775808 { s = s + 1 }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 0;\n0\n}\n");
+    loop_t_gives(t, "line_sum.the_sum_of_the_ends_is_the_largest_i64", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 4611686018427387903..4611686018427387905 { s = s + i }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 9223372036854775807;\n0\n}\n");
+    loop_t_refuses(t, "line_sum.the_sum_of_the_ends_is_one_more", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 4611686018427387904..4611686018427387905 { s = s + i }\n0\n}\n", "3:13 2201 loop bound span overflows i64 (range too large to prove an exact closed form)\n");
+    loop_t_gives(t, "line_sum.the_sum_of_the_ends_is_the_smallest_i64", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in -4611686018427387904..-4611686018427387903 { s = s + 1 }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 1;\n0\n}\n");
+    loop_t_refuses(t, "line_sum.the_sum_of_the_ends_is_one_less", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in -4611686018427387905..-4611686018427387903 { s = s + 1 }\n0\n}\n", "3:13 2201 loop bound span overflows i64 (range too large to prove an exact closed form)\n");
+    loop_t_gives(t, "line_sum.the_largest_count_of_turns", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..9223372036854775807 { s = s + 1 }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 9223372036854775807;\n0\n}\n");
+    loop_t_refuses(t, "line_sum.one_turn_more", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in -1..9223372036854775807 { s = s + 1 }\n0\n}\n", "3:13 2201 loop bound span overflows i64 (range too large to prove an exact closed form)\n");
+    loop_t_gives(t, "line_sum.the_sum_wraps_even_count", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..1073741824 { s = s + i * 9223372036854775807 }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + -576460751766552576;\n0\n}\n");
+    loop_t_gives(t, "line_sum.the_sum_wraps_odd_count", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..9 { s = s + (i * -9223372036854775808 + 3) }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\ns = s + 27;\n0\n}\n");
+    loop_t_gives(t, "line_sum.sum_to_n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..n { s = s + i }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\nif 0 < n {\n    s = s + (1 * (0 * (n - 0) + (((n - 0) >> 1) & 9223372036854775807) * (n - 0 - 1 + ((n - 0) & 1))) + 0 * (n - 0));\n}\n0\n}\n");
+    loop_t_gives(t, "line_sum.sum_of_k_with_constant_ends", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 1..4 { s = s + k }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\nif 1 < 4 {\n    s = s + (0 * (1 * (4 - 1) + (((4 - 1) >> 1) & 9223372036854775807) * (4 - 1 - 1 + ((4 - 1) & 1))) + k * (4 - 1));\n}\n0\n}\n");
+    loop_t_gives(t, "line_sum.the_factor_is_on_the_left", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..3 { s = s + k * i }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\nif 0 < 3 {\n    s = s + (k * 1 * (0 * (3 - 0) + (((3 - 0) >> 1) & 9223372036854775807) * (3 - 0 - 1 + ((3 - 0) & 1))) + k * 0 * (3 - 0));\n}\n0\n}\n");
+    loop_t_gives(t, "line_sum.the_factor_is_on_the_right", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..3 { s = s + i * k }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\nif 0 < 3 {\n    s = s + (k * 1 * (0 * (3 - 0) + (((3 - 0) >> 1) & 9223372036854775807) * (3 - 0 - 1 + ((3 - 0) & 1))) + k * 0 * (3 - 0));\n}\n0\n}\n");
+    loop_t_gives(t, "line_sum.minus_and_a_sign", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..3 { s = s + -(i - k) }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\nif 0 < 3 {\n    s = s + (-(1 - 0) * (0 * (3 - 0) + (((3 - 0) >> 1) & 9223372036854775807) * (3 - 0 - 1 + ((3 - 0) & 1))) + -(0 - k) * (3 - 0));\n}\n0\n}\n");
+    loop_t_gives(t, "line_sum.an_end_with_a_division_by_zero_is_no_constant", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in 0..1 / 0 { s = s + 1 }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\nif 0 < 1 / 0 {\n    s = s + (0 * (0 * (1 / 0 - 0) + (((1 / 0 - 0) >> 1) & 9223372036854775807) * (1 / 0 - 0 - 1 + ((1 / 0 - 0) & 1))) + 1 * (1 / 0 - 0));\n}\n0\n}\n");
+    loop_t_gives(t, "line_sum.brackets_of_an_end_stay", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\n#[collapse] for i in (k)..n + 1 { s = s + 1 }\n0\n}\n", "fn t(n: i64, k: i64) -> i64 {\nlet mut s: i64 = 0;\nif (k) < n + 1 {\n    s = s + (0 * ((k) * (n + 1 - (k)) + (((n + 1 - (k)) >> 1) & 9223372036854775807) * (n + 1 - (k) - 1 + ((n + 1 - (k)) & 1))) + 1 * (n + 1 - (k)));\n}\n0\n}\n");
+    0
+}
+
+pub fn loop_t_line_sum_cases(t: i64) -> i64 {
+    loop_t_line_sum_0(t);
+    0
+}

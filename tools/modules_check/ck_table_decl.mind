@@ -1,0 +1,197 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The records of the imports and of the declarations of a module.
+
+import ck_api_tools;
+import ck_case;
+import front_buf;
+import mo_find;
+import mo_load;
+import mo_table;
+
+// Each import in a line: offset, path, word after `as`, last word, marks, module, `mo_im_std`.
+fn tab_imports_are(t: i64, m: i64, want: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let b: i64 = buf_new(ck_memory(t));
+    let mut k: i64 = 0;
+    while k < mo_import_count(mo, m) {
+        let im: i64 = mo_import(mo, m, k);
+        if k > 0 {
+            buf_push_byte(b, 10)
+        }
+        buf_push_i64(b, mo_im_at(im));
+        buf_push_byte(b, 32);
+        api_push(t, b, mo_im_path(im));
+        buf_push_byte(b, 32);
+        api_push(t, b, mo_im_alias(im));
+        buf_push_byte(b, 32);
+        api_push(t, b, mo_im_last(im));
+        api_put(b, " inside", mo_im_inside(im));
+        api_put(b, " names", mo_im_target(im));
+        api_put(b, " std", mo_im_std(im));
+        k = k + 1;
+    }
+    ck_same(t, b, want)
+}
+
+pub fn tab_import_cases(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "tab-imports");
+    api_project(t);
+    ck_file(t, "src/main.mind", "import a;\nimport n.b as q;\nimport std.vec;\nimport std.nosuch;\nimport n.c.g;\nfn main() -> i64 {\n    import a;\n    0\n}\nmodule k { import c; }\n");
+    ck_file(t, "src/n/b.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_file(t, "src/n/c.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_load(t, 1, "src/main.mind", "", "result 1\nerror type_check::E2002 src/main.mind:4:1\nnote import::not_an_item src/main.mind:7:5\nbuild crate crate.a crate.n.b crate.n.c");
+    tab_imports_are(t, 0, "0 a - a inside 0 names 1 std 0\n10 n.b q b inside 0 names 2 std 0\n27 std.vec - vec inside 0 names -1 std 1\n43 std.nosuch - nosuch inside 0 names -1 std 2\n62 n.c.g - g inside 0 names 3 std 0\n99 a - a inside 1 names 1 std 0\n128 c - c inside 0 names 3 std 0");
+    ck_number(t, mo_import_count(mo, 1), 0);
+
+    ck_case(t, "tab-import-pub");
+    api_empty(t);
+    api_add(t, "a.mind", "crate.a", "import b;\npub import c;\n");
+    api_add(t, "b.mind", "crate.b", "pub fn f() -> i64 { 1 }\n");
+    api_add(t, "c.mind", "crate.c", "pub fn g() -> i64 { 1 }\n");
+    api_is(t, mo_link(mo), "result 0\nbuild crate.a crate.b crate.c");
+    ck_number(t, mo_im_pub(mo_import(mo, 0, 0)), 0);
+    ck_number(t, mo_im_pub(mo_import(mo, 0, 1)), 1);
+    ck_number(t, mo_im_target(mo_import(mo, 0, 1)), 2)
+}
+
+// Each declaration in a line: kind, name, offset.
+fn tab_decls_are(t: i64, m: i64, want: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let b: i64 = buf_new(ck_memory(t));
+    let mut k: i64 = 0;
+    while k < mo_decl_count(mo, m) {
+        if k > 0 {
+            buf_push_byte(b, 10)
+        }
+        buf_push_i64(b, mo_de_kind(mo_decl(mo, m, k)));
+        buf_push_byte(b, 32);
+        api_push(t, b, mo_de_name(mo_decl(mo, m, k)));
+        buf_push_byte(b, 32);
+        buf_push_i64(b, mo_de_at(mo_decl(mo, m, k)));
+        k = k + 1;
+    }
+    ck_same(t, b, want)
+}
+
+// Each declaration in a line: name and the two marks that are written in the text.
+fn tab_marks_are(t: i64, m: i64, want: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let b: i64 = buf_new(ck_memory(t));
+    let mut k: i64 = 0;
+    while k < mo_decl_count(mo, m) {
+        let d: i64 = mo_decl(mo, m, k);
+        if k > 0 {
+            buf_push_byte(b, 10)
+        }
+        api_push(t, b, mo_de_name(d));
+        api_put(b, " pub", mo_de_pub(d));
+        api_put(b, " test", mo_de_test(d));
+        k = k + 1;
+    }
+    ck_same(t, b, want)
+}
+fn tab_outs_are(t: i64, m: i64, want: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let b: i64 = buf_new(ck_memory(t));
+    let mut k: i64 = 0;
+    while k < mo_decl_count(mo, m) {
+        if k > 0 {
+            buf_push_byte(b, 32)
+        }
+        api_push(t, b, mo_de_name(mo_decl(mo, m, k)));
+        api_put(b, "", mo_de_out(mo_decl(mo, m, k)));
+        k = k + 1;
+    }
+    ck_same(t, b, want)
+}
+
+// One module with this text, without a disk. Returns its number.
+fn tab_one(t: i64, text: String) -> i64 {
+    api_empty(t);
+    let m: i64 = api_add(t, "a.mind", "crate.a", text);
+    ck_number(t, mo_link(ck_system(t)), 0);
+    m
+}
+
+pub fn tab_decl_cases(t: i64) -> i64 {
+    tab_decl_kinds(t);
+    tab_decl_marks(t);
+    tab_export_list(t);
+    tab_made_functions(t)
+}
+
+fn tab_decl_kinds(t: i64) -> i64 {
+    ck_case(t, "tab-decls");
+    let m: i64 = tab_one(t, "fn f() -> i64 { 1 }\nstruct S { x: i64 }\nenum E { A, B }\ntype T = i64;\nconst C: i64 = 3;\nextern const X: i64;\nextern \"C\" { fn puts(s: i64) -> i64; }\nlet v: i64 = 4;\nmodule m { fn h() -> i64 { 1 } }\n{ fn k() -> i64 { 1 } }\nfn main() -> i64 { 0 }\n");
+    tab_decls_are(t, m, "1 f 0\n2 S 20\n3 E 40\n4 T 56\n5 C 70\n6 X 88\n7 puts 122\n8 v 148\n1 h 175\n1 k 199\n1 main 221");
+
+    // What stands in a body or in an `invariant` block is no declaration.
+    ck_case(t, "tab-decls-none");
+    let n: i64 = tab_one(t, "invariant Ring {\n    note: \"x\"\n    holds(a: i64): bool { a > 0 }\n}\nfn main() -> i64 {\n    let v: i64 = 0;\n    v\n}\n");
+    tab_decls_are(t, n, "1 main 67")
+}
+
+fn tab_decl_marks(t: i64) -> i64 {
+    ck_case(t, "tab-decl-pub");
+    let m: i64 = tab_one(t, "pub fn f() -> i64 { 1 }\npub struct S { x: i64 }\npub enum E { A, B }\npub type T = i64;\npub const C: i64 = 3;\nfn g() -> i64 { 1 }\nstruct R { x: i64 }\nenum D { A, B }\ntype U = i64;\nconst B: i64 = 3;\n");
+    tab_marks_are(t, m, "f pub 1 test 0\nS pub 1 test 0\nE pub 1 test 0\nT pub 1 test 0\nC pub 1 test 0\ng pub 0 test 0\nR pub 0 test 0\nD pub 0 test 0\nU pub 0 test 0\nB pub 0 test 0");
+
+    ck_case(t, "tab-decl-test");
+    let n: i64 = tab_one(t, "#[test]\nfn f() -> i64 { 1 }\nfn g() -> i64 { 1 }\n");
+    tab_marks_are(t, n, "f pub 0 test 1\ng pub 0 test 0");
+
+    // Without a list a function, a struct, a constant and an external function are out, with `pub`
+    // and without it. A `let` is not.
+    ck_case(t, "tab-decl-out");
+    let k: i64 = tab_one(t, "fn f() -> i64 { 1 }\npub fn g() -> i64 { 1 }\nstruct S { x: i64 }\nconst C: i64 = 3;\nextern \"C\" { fn puts(s: i64) -> i64; }\nlet v: i64 = 4;\nmodule m { fn h() -> i64 { 1 } }\n");
+    tab_outs_are(t, k, "f 1 g 1 S 1 C 1 puts 1 v 0 h 1")
+}
+
+fn tab_export_list(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "tab-export");
+    let m: i64 = tab_one(t, "export { f, S, E, ghost }\nfn f() -> i64 { 1 }\npub fn g() -> i64 { 1 }\nstruct S { x: i64 }\nstruct P { x: i64 }\nenum E { A, B }\nenum F { C, D }\n");
+    tab_outs_are(t, m, "f 1 g 0 S 1 P 0 E 1 F 0");
+    ck_number(t, mo_out(mo, m, api_name(t, "f"), 0) - mo_decl(mo, m, 0), 0);
+    ck_number(t, mo_out(mo, m, api_name(t, "g"), 0), 0);
+    ck_number(t, mo_out(mo, m, api_name(t, "E"), 3) - mo_decl(mo, m, 4), 0);
+    ck_number(t, mo_out(mo, m, api_name(t, "F"), 3), 0);
+    ck_number(t, mo_out(mo, m, api_name(t, "ghost"), 0), 0);
+    ck_number(t, mo_out_name(mo, m, api_name(t, "ghost")), 1);
+    ck_number(t, mo_out_name(mo, m, api_name(t, "f")), 1);
+    ck_number(t, mo_out_name(mo, m, api_name(t, "g")), 0);
+
+    ck_case(t, "tab-no-export");
+    let n: i64 = tab_one(t, "pub fn f() -> i64 { 1 }\n");
+    ck_number(t, mo_out_name(mo, n, api_name(t, "f")), 0)
+}
+
+// The functions that `#[bimap]` makes have no node.
+fn tab_made_functions(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "tab-bimap");
+    let m: i64 = tab_one(t, "#[bimap]\nenum Color { Red, Green }\nfn main() -> i64 { color_count() }\n");
+    ck_number(t, mo_decl_count(mo, m), 5);
+    tab_is_made(t, m, "color_count");
+    tab_is_made(t, m, "color_to_str");
+    tab_is_made(t, m, "color_from_str");
+    let e: i64 = mo_out(mo, m, api_name(t, "Color"), 3);
+    if e != 0 && mo_de_node(e) != 0 {
+        // The three functions stand before the item that makes them.
+        return ck_number(t, mo_decl(mo, m, 3) - e, 0);
+    }
+    ck_number(t, e, 1)
+}
+fn tab_is_made(t: i64, m: i64, name: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let d: i64 = mo_out(mo, m, api_name(t, name), 1);
+    if d == 0 {
+        return ck_number(t, 0, 1);
+    }
+    ck_number(t, mo_de_node(d), 0);
+    ck_number(t, mo_de_pub(d), 1)
+}

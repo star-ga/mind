@@ -1,0 +1,295 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// One case each: a source, and what the pass must give for it.
+//
+// t: [0] memory  [8] pass  [16] parser of the source  [24] parser of the new text
+//    [32] count of cases  [40] count of failures  [48] 1 = print nothing
+
+import front_buf;
+import front_mem;
+import front_nodes;
+import front_state;
+import front_stmt;
+import loop_pass;
+import loop_receipt;
+import loop_say;
+import loop_state;
+import loop_t_same;
+import loop_text;
+import mo_load;
+import mo_state;
+import mo_table;
+
+fn loop_t_get(t: i64, at: i64) -> i64 {
+    __mind_load_i64(t + at)
+}
+
+pub fn loop_t_new(quiet: i64) -> i64 {
+    let m: i64 = mem_new();
+    let t: i64 = mem_zeroed(m, 56);
+    __mind_store_i64(t, m);
+    __mind_store_i64(t + 8, loop_new());
+    __mind_store_i64(t + 16, st_new());
+    __mind_store_i64(t + 24, st_new());
+    __mind_store_i64(t + 48, quiet);
+    t
+}
+pub fn loop_t_count(t: i64) -> i64 {
+    __mind_load_i64(t + 32)
+}
+pub fn loop_t_failed(t: i64) -> i64 {
+    __mind_load_i64(t + 40)
+}
+
+pub fn loop_t_print(b: i64) -> i64 {
+    __mind_write(1, buf_addr(b), buf_len(b), 0 - 1)
+}
+
+// Count the case. `got` and `want` are buffers; `good` 0 is a failure with equal texts.
+fn loop_t_done(t: i64, name: String, got: i64, want: i64, good: i64) -> i64 {
+    __mind_store_i64(t + 32, loop_t_count(t) + 1);
+    if good == 1 && bytes_eq(buf_addr(got), buf_len(got), buf_addr(want), buf_len(want)) == 1 {
+        return 0;
+    }
+    __mind_store_i64(t + 40, loop_t_failed(t) + 1);
+    if loop_t_get(t, 48) == 1 {
+        return 0;
+    }
+    let b: i64 = buf_new(loop_t_get(t, 0));
+    buf_push_str(b, "FAILED ");
+    buf_push_str(b, name);
+    buf_push_str(b, "\n--- want\n");
+    buf_push_bytes(b, buf_addr(want), buf_len(want));
+    buf_push_str(b, "\n--- got\n");
+    buf_push_bytes(b, buf_addr(got), buf_len(got));
+    if good == 0 {
+        buf_push_str(b, "\n--- the tree of the pass is not that of the new text, or a node has a wrong span or two places")
+    }
+    buf_push_str(b, "\n");
+    loop_t_print(b)
+}
+
+fn loop_t_text(t: i64, s: String) -> i64 {
+    let b: i64 = buf_new(loop_t_get(t, 0));
+    buf_reserve(b, 16);
+    buf_push_str(b, s);
+    b
+}
+
+// Parse the source in `src` and run the pass. -1: it is no program.
+fn loop_t_run(t: i64, src: i64) -> i64 {
+    let st: i64 = loop_t_get(t, 16);
+    st_open(st, buf_addr(src), buf_len(src));
+    let items: i64 = parse_source(st);
+    if st_err(st) != 0 {
+        return 0 - 1;
+    }
+    loop_collapse(loop_t_get(t, 8), st, items)
+}
+
+fn loop_t_push_refusals(t: i64, b: i64, count: i64) -> i64 {
+    let p: i64 = loop_t_get(t, 8);
+    let mut i: i64 = 0;
+    while i < count {
+        let line: i64 = buf_new(loop_t_get(t, 0));
+        loop_push_refusal(p, line, i);
+        buf_push_bytes(b, buf_addr(line), buf_len(line));
+        i = i + 1;
+    }
+    if count < 0 {
+        buf_push_str(b, "the source is no program")
+    }
+    0
+}
+
+// Each new statement has the span of its loop, and no node of it stands at two places.
+fn loop_t_made(t: i64) -> i64 {
+    let st: i64 = loop_st(loop_t_get(t, 8));
+    let l: i64 = loop_get(loop_t_get(t, 8), 40);
+    let mut good: i64 = 1;
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let old: i64 = grow_get(l, i);
+        let made: i64 = grow_get(l, i + 1);
+        let from: i64 = node_start(st, made) - node_start(st, old);
+        let to: i64 = node_end(st, made) - node_end(st, old);
+        let twice: i64 = loop_t_twice(st, made, mem_zeroed(st_mem(st), st_nodes(st) + 8));
+        if from != 0 || to != 0 || twice > 0 {
+            good = 0;
+        }
+        i = i + 3;
+    }
+    good
+}
+
+// The new text of `src` must be `want`, and its tree must be the tree that the pass made.
+fn loop_t_check(t: i64, name: String, src: i64, want: i64) -> i64 {
+    loop_t_result(t, name, loop_t_run(t, src), want)
+}
+
+fn loop_t_result(t: i64, name: String, refused: i64, want: i64) -> i64 {
+    let got: i64 = buf_new(loop_t_get(t, 0));
+    if refused != 0 {
+        loop_t_push_refusals(t, got, refused);
+        return loop_t_done(t, name, got, want, 0);
+    }
+    loop_push_source(loop_t_get(t, 8), got);
+    let again: i64 = loop_t_get(t, 24);
+    st_open(again, buf_addr(got), buf_len(got));
+    let items: i64 = parse_source(again);
+    let mut good: i64 = 0;
+    if st_err(again) == 0 {
+        good = loop_t_made(t) * loop_t_same_list(loop_st(loop_t_get(t, 8)), loop_get(loop_t_get(t, 8), 16), again, items);
+    }
+    loop_t_done(t, name, got, want, good)
+}
+
+pub fn loop_t_gives(t: i64, name: String, src: String, want: String) -> i64 {
+    loop_t_check(t, name, loop_t_text(t, src), loop_t_text(t, want))
+}
+
+// The source is the second file of a set, and `helper` is the first one.
+fn loop_t_run_set(t: i64, helper: String, src: String) -> i64 {
+    let mo: i64 = mo_new();
+    let first: i64 = loop_t_text(t, helper);
+    let second: i64 = loop_t_text(t, src);
+    mo_begin_set(mo);
+    mo_add(mo, mo_name_of(mo, "/set/helper.mind"), 0, buf_addr(first), buf_len(first), 0);
+    mo_add(mo, mo_name_of(mo, "/set/main.mind"), 0, buf_addr(second), buf_len(second), 0);
+    mo_link(mo);
+    loop_collapse_in(loop_t_get(t, 8), mo, 1)
+}
+
+pub fn loop_t_set_gives(t: i64, name: String, helper: String, src: String, want: String) -> i64 {
+    loop_t_result(t, name, loop_t_run_set(t, helper, src), loop_t_text(t, want))
+}
+
+pub fn loop_t_set_refuses(t: i64, name: String, helper: String, src: String, want: String) -> i64 {
+    let got: i64 = buf_new(loop_t_get(t, 0));
+    loop_t_push_refusals(t, got, loop_t_run_set(t, helper, src));
+    loop_t_done(t, name, got, loop_t_lines(t, want), 1)
+}
+
+// The source is the third file of a set, and `one` and `two` are the files before it.
+fn loop_t_run_three(t: i64, one: String, two: String, src: String) -> i64 {
+    let mo: i64 = mo_new();
+    let first: i64 = loop_t_text(t, one);
+    let second: i64 = loop_t_text(t, two);
+    let third: i64 = loop_t_text(t, src);
+    mo_begin_set(mo);
+    mo_add(mo, mo_name_of(mo, "/set/helper.mind"), 0, buf_addr(first), buf_len(first), 0);
+    mo_add(mo, mo_name_of(mo, "/set/other.mind"), 0, buf_addr(second), buf_len(second), 0);
+    mo_add(mo, mo_name_of(mo, "/set/main.mind"), 0, buf_addr(third), buf_len(third), 0);
+    mo_link(mo);
+    loop_collapse_in(loop_t_get(t, 8), mo, 2)
+}
+
+pub fn loop_t_three_gives(t: i64, name: String, one: String, two: String, src: String, want: String) -> i64 {
+    loop_t_result(t, name, loop_t_run_three(t, one, two, src), loop_t_text(t, want))
+}
+
+pub fn loop_t_three_refuses(t: i64, name: String, one: String, two: String, src: String, want: String) -> i64 {
+    let got: i64 = buf_new(loop_t_get(t, 0));
+    loop_t_push_refusals(t, got, loop_t_run_three(t, one, two, src));
+    loop_t_done(t, name, got, loop_t_lines(t, want), 1)
+}
+
+// A source that is too long to write down: `a`, then `x` some times, `b`, then `y` as many times, `c`.
+// It must close, or it must have this refusal.
+pub fn loop_t_long(t: i64, name: String, count: i64, a: String, x: String, b: String, y: String, c: String, want: String) -> i64 {
+    let src: i64 = loop_t_text(t, a);
+    let mut i: i64 = 0;
+    while i < count {
+        buf_push_str(src, x);
+        i = i + 1;
+    }
+    buf_push_str(src, b);
+    while i > 0 {
+        buf_push_str(src, y);
+        i = i - 1;
+    }
+    buf_push_str(src, c);
+    let got: i64 = buf_new(loop_t_get(t, 0));
+    let refused: i64 = loop_t_run(t, src);
+    if refused != 0 {
+        loop_t_push_refusals(t, got, refused);
+        return loop_t_done(t, name, got, loop_t_lines(t, want), 1);
+    }
+    // The text is as long as the source, so only the two trees are compared.
+    loop_push_source(loop_t_get(t, 8), got);
+    if want.len > 0 {
+        return loop_t_done(t, name, got, loop_t_lines(t, want), 0);
+    }
+    loop_t_result(t, name, 0, got)
+}
+
+// The loop between two texts becomes one statement, and the two texts stay.
+pub fn loop_t_closes(t: i64, name: String, before: String, loop: String, after: String, made: String) -> i64 {
+    let src: i64 = loop_t_text(t, before);
+    buf_push_str(src, loop);
+    buf_push_str(src, after);
+    let want: i64 = loop_t_text(t, before);
+    buf_push_str(want, made);
+    buf_push_str(want, after);
+    loop_t_check(t, name, src, want)
+}
+
+// The lines of the command for `want`, which has one line for each refusal: `LINE:COLUMN CODE REASON`.
+fn loop_t_lines(t: i64, want: String) -> i64 {
+    let all: i64 = buf_new(loop_t_get(t, 0));
+    let mut i: i64 = 0;
+    while i < want.len {
+        let place: i64 = find_byte(want.addr, i, want.len, 32);
+        let code: i64 = place + 1;
+        let end: i64 = find_byte(want.addr, i, want.len, 10);
+        buf_push_str(all, ":");
+        buf_push_bytes(all, want.addr + i, place - i);
+        buf_push_str(all, ": error: ");
+        if __mind_load_i8(want.addr + code + 1) == 50 {
+            // The codes from E2201 on begin with one sentence.
+            buf_push_str(all, "`#[collapse]` cannot prove a closed form: ")
+        }
+        buf_push_bytes(all, want.addr + code + 5, end - code - 5);
+        buf_push_str(all, " [type_check::E");
+        buf_push_bytes(all, want.addr + code, 4);
+        buf_push_str(all, "]\n");
+        i = end + 1;
+    }
+    all
+}
+
+pub fn loop_t_refuses(t: i64, name: String, src: String, want: String) -> i64 {
+    let got: i64 = buf_new(loop_t_get(t, 0));
+    loop_t_push_refusals(t, got, loop_t_run(t, loop_t_text(t, src)));
+    loop_t_done(t, name, got, loop_t_lines(t, want), 1)
+}
+
+// `want` has two digits for each byte of the receipts.
+pub fn loop_t_receipts(t: i64, name: String, src: String, want: String) -> i64 {
+    let raw: i64 = buf_new(loop_t_get(t, 0));
+    let refused: i64 = loop_t_run(t, loop_t_text(t, src));
+    loop_push_receipts(loop_t_get(t, 8), raw);
+    let digits: String = "0123456789abcdef";
+    let got: i64 = buf_new(loop_t_get(t, 0));
+    let mut i: i64 = 0;
+    while i < buf_len(raw) {
+        let v: i64 = __mind_load_i8(buf_addr(raw) + i);
+        buf_push_byte(got, __mind_load_i8(digits.addr + (v >> 4)));
+        buf_push_byte(got, __mind_load_i8(digits.addr + (v & 15)));
+        i = i + 1;
+    }
+    let mut good: i64 = 1;
+    if refused != 0 {
+        good = 0;
+    }
+    loop_t_done(t, name, got, loop_t_text(t, want), good)
+}
+
+// The help text of a refusal.
+pub fn loop_t_helps(t: i64, name: String, want: String) -> i64 {
+    let got: i64 = buf_new(loop_t_get(t, 0));
+    loop_push_help(got);
+    loop_t_done(t, name, got, loop_t_text(t, want), 1)
+}

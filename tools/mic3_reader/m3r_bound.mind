@@ -1,0 +1,66 @@
+// tools/mic3_reader/m3r_bound.mind — the id bound of a record: one more than
+// the highest value id it defines or reads in its own stream. A nested stream
+// adds nothing. Sums wrap at 64 bits, as in the host release build: a lowering
+// placeholder of 2^64 - 1 adds 0.
+
+import m3r_mem;
+import m3r_shape;
+import m3r_list;
+
+fn m3r_up(bound: i64, id: i64) -> i64 {
+    return m3r_umax(bound, id + 1);
+}
+
+// Raise `bound` by the ids in cells `at` .. `at + cells` of each list element.
+fn m3r_list_bound(f: i64, kind: i64, at: i64, cells: i64, bound: i64) -> i64 {
+    let w: i64 = m3r_width(kind);
+    let mut top: i64 = bound;
+    let mut i: i64 = 0;
+    while i < m3r_g(f, 1) {
+        let mut k: i64 = at;
+        while k < at + cells {
+            top = m3r_up(top, m3r_g(m3r_g(f, 0), w * i + k));
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+    return top;
+}
+
+pub fn m3r_record_bound(c: i64, node: i64) -> i64 {
+    let op: i64 = m3r_op(node);
+    let mut top: i64 = 0;
+    let mut i: i64 = 0;
+    while m3r_kind(c, op, i) != 0 {
+        let kind: i64 = m3r_kind(c, op, i);
+        let f: i64 = node + 16 + 16 * i;
+        if kind == 100 || kind == 118 {
+            top = m3r_up(top, m3r_g(f, 0));
+        }
+        if kind == 82 && m3r_g(f, 0) == 1 {
+            top = m3r_up(top, m3r_g(f, 1));
+        }
+        if kind == 65 || kind == 88 {
+            top = m3r_list_bound(f, kind, 0, 1, top);
+        }
+        // The bindings of an If count; loop back-edges and parameters do not.
+        if kind == 110 || (kind == 78 && op == 28) {
+            top = m3r_list_bound(f, kind, 1, 1, top);
+        }
+        if kind == 77 {
+            top = m3r_list_bound(f, kind, 0, 3, top);
+        }
+        i = i + 1;
+    }
+    return top;
+}
+
+pub fn m3r_stream_bound(c: i64, stream: i64) -> i64 {
+    let mut top: i64 = 0;
+    let mut node: i64 = m3r_g(stream, 0);
+    while node != 0 {
+        top = m3r_umax(top, m3r_record_bound(c, node));
+        node = m3r_next(node);
+    }
+    return top;
+}

@@ -1,0 +1,102 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// One marked loop in a list: its closed form in its place, or its refusal.
+
+import front_buf;
+import front_kinds;
+import front_nodes;
+import front_state;
+import loop_closed;
+import loop_map;
+import loop_scope;
+import loop_shape;
+import loop_state;
+import loop_tree;
+
+// The refusal of a loop that has none of the three forms, with the reason of the nearest one.
+fn loop_no_form(p: i64, id: i64) -> i64 {
+    let like: i64 = loop_looks_like(p, id);
+    if like == 3 {
+        loop_is_map(p, id);
+        return loop_refuse(p, id, 2214);
+    }
+    if like == 2 {
+        loop_is_power(p, id);
+        return loop_refuse(p, id, 2202);
+    }
+    loop_is_sum(p, id);
+    loop_refuse(p, id, 2201)
+}
+
+// 1 a sum, 2 a power, 3 a map, 0 none of them. The parts of the loop are in the shape.
+fn loop_form(p: i64, id: i64) -> i64 {
+    if loop_is_sum(p, id) == 0 {
+        return 1;
+    }
+    if loop_is_power(p, id) == 0 {
+        return 2;
+    }
+    if loop_is_map(p, id) == 0 {
+        return 3;
+    }
+    0
+}
+
+// Close a sum or a power, or refuse it: -1.
+fn loop_close_form(p: i64, id: i64, form: i64) -> i64 {
+    if loop_is_float(p) == 1 {
+        loop_refuse(p, id, 2013);
+        return 0 - 1;
+    }
+    let mut made: i64 = 0;
+    if form == 1 {
+        made = loop_close_sum(p, id);
+    } else {
+        made = loop_close_power(p, id);
+    }
+    if made < 0 {
+        loop_refuse(p, id, 2200 + form)
+    }
+    made
+}
+
+// The item `i` of the list is a marked loop. Returns 1 when a statement is in its place.
+pub fn loop_close(p: i64, l: i64, i: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let id: i64 = ivec_get(l, i);
+    let mut made: i64 = 0;
+    if node_is(st, id, nk_foreach()) == 1 {
+        loop_no(p, "the loop takes the values of a list, and a closed form needs a range `LO..HI`");
+        loop_forget(p, id);
+        return loop_refuse(p, id, 2201);
+    }
+    loop_put(p, 72, node_start(st, id));
+    loop_put(p, 80, node_end(st, id));
+    let form: i64 = loop_form(p, id);
+    if form == 0 {
+        loop_no_form(p, id);
+        made = 0 - 1;
+    }
+    if form == 1 || form == 2 {
+        made = loop_close_form(p, id, form);
+    }
+    if form == 3 {
+        made = loop_close_map(p, l, i);
+    }
+    if made < 0 {
+        loop_forget(p, id);
+        return 0;
+    }
+    loop_put_item(l, i, made);
+    loop_forget(p, made);
+    if node_is(st, made, nk_assign()) == 1 {
+        loop_scope_set(p, node_a(st, made), node_b(st, made), l)
+    }
+    let changes: i64 = loop_get(p, 40);
+    grow_push(changes, id);
+    grow_push(changes, made);
+    grow_push(changes, 0);
+    1
+}

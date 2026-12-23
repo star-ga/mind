@@ -1,0 +1,373 @@
+// tools/mic3_reader/m3r_read.mind — records, streams and the whole module.
+//
+//   let c: i64 = m3r_open(addr, len);   // decode one body, never past `len`
+//   m3r_err(c)                          // 0, or the named error (m3r_say.mind)
+//   m3r_g(c, 32)                        // bytes of the body
+//   m3r_free(c);
+//
+// `addr` must stay readable while the module is in use: strings stay in it.
+
+import m3r_mem;
+import m3r_wire;
+import m3r_text;
+import m3r_shape;
+import m3r_list;
+import m3r_type;
+import m3r_bound;
+
+// Read one field of kind `kind` into the cells at `f`.
+fn m3r_field(c: i64, kind: i64, f: i64, depth: i64) -> i64 {
+    m3r_s(f, 1, 0);
+    if kind == 100 || kind == 118 || kind == 105 {
+        return m3r_s(f, 0, m3r_vid(c));
+    }
+    if kind == 122 {
+        return m3r_s(f, 0, m3r_zig(c));
+    }
+    if kind == 117 {
+        return m3r_s(f, 0, m3r_uleb(c));
+    }
+    if kind == 102 {
+        return m3r_s(f, 0, m3r_u64(c));
+    }
+    if kind == 115 {
+        return m3r_s(f, 0, m3r_str(c));
+    }
+    if kind == 98 {
+        return m3r_s(f, 0, m3r_bool(c));
+    }
+    if kind == 116 {
+        return m3r_s(f, 0, m3r_enum(c, 6, 18));
+    }
+    if kind == 111 {
+        return m3r_s(f, 0, m3r_enum(c, 15, 19));
+    }
+    if kind == 112 {
+        return m3r_s(f, 0, m3r_enum(c, 1, 20));
+    }
+    if kind == 121 {
+        return m3r_s(f, 0, m3r_enum(c, 3, 21));
+    }
+    if kind == 99 {
+        return m3r_s(f, 0, m3r_enum(c, 3, 22));
+    }
+    if kind == 82 || kind == 114 {
+        if m3r_s(f, 0, m3r_enum(c, 1, 13)) == 1 {
+            m3r_s(f, 1, m3r_vid(c))
+        }
+        return 0;
+    }
+    if kind == 70 {
+        if m3r_s(f, 0, m3r_enum(c, 1, 14)) == 1 {
+            m3r_s(f, 1, m3r_u64(c))
+        }
+        return 0;
+    }
+    if kind == 113 {
+        if m3r_s(f, 0, m3r_enum(c, 1, 15)) == 1 {
+            m3r_s(f, 1, m3r_str(c))
+        }
+        return 0;
+    }
+    if kind == 66 {
+        return m3r_s(f, 0, m3r_stream(c, depth));
+    }
+    // Version 0x01 has no exit ids and no merges; value_types start at 0x03.
+    if (kind == 88 || kind == 77) && m3r_g(c, 7) < 2 {
+        return m3r_s(f, 0, 0);
+    }
+    if kind == 84 {
+        if m3r_g(c, 7) < 3 {
+            return m3r_s(f, 0, 0);
+        }
+        if m3r_list(c, kind, f) > 0 {
+            m3r_s(c, 23, 1)
+        }
+        return 0;
+    }
+    return m3r_list(c, kind, f);
+}
+
+fn m3r_record(c: i64, op: i64, depth: i64) -> i64 {
+    if depth >= m3r_max_depth() {
+        return m3r_fail(c, 23, 0, 0);
+    }
+    let n: i64 = m3r_arity(c, op);
+    if n == 0 {
+        return m3r_fail(c, 25, op, 0);
+    }
+    if op == 45 {
+        if m3r_g(c, 7) != 5 {
+            return m3r_fail(c, 26, m3r_g(c, 7), 0);
+        }
+        m3r_s(c, 22, 1)
+    }
+    let mut binding: i64 = 0;
+    if op == 37 {
+        binding = 2;
+    }
+    let node: i64 = m3r_cells(c, 2 + 2 * n + binding);
+    m3r_s(node, 0, op);
+    m3r_s(node, 1, 0);
+    if op == 37 {
+        m3r_s(node, 14, 0);
+        m3r_s(node, 15, 0)
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        m3r_field(c, m3r_kind(c, op, i), node + 16 + 16 * i, depth + 1);
+        if m3r_err(c) != 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    return node;
+}
+
+// A binding record: it must come directly after the unbound extern
+// declaration of the same name. Kind 1 names a library, kind 2 an address.
+fn m3r_bind(c: i64, stream: i64) -> i64 {
+    let name: i64 = m3r_str(c);
+    let kind: i64 = m3r_u8(c);
+    if m3r_err(c) != 0 {
+        return 0;
+    }
+    if kind != 1 && kind != 2 {
+        return m3r_fail(c, 31, kind, name);
+    }
+    let mut lib: i64 = 0;
+    if kind == 1 {
+        lib = m3r_str(c);
+        if m3r_err(c) != 0 {
+            return 0;
+        }
+    }
+    let last: i64 = m3r_g(stream, 1);
+    let mut fits: i64 = 0;
+    if last != 0 {
+        if m3r_op(last) == 37 {
+            if m3r_fa(last, 0) == name && m3r_g(last, 14) == 0 {
+                fits = 1;
+            }
+        }
+    }
+    if fits == 0 {
+        return m3r_fail(c, 32, name, 0);
+    }
+    m3r_s(last, 14, kind);
+    m3r_s(last, 15, lib);
+    m3r_s(stream, 3, m3r_g(stream, 3) + 1);
+    return 1;
+}
+
+// A stream: its record count, then the records. Nothing is reserved for the
+// count, so nested streams with large counts cost nothing.
+pub fn m3r_stream(c: i64, depth: i64) -> i64 {
+    let stream: i64 = m3r_cells(c, 4);
+    let mut i: i64 = 0;
+    while i < 4 {
+        m3r_s(stream, i, 0);
+        i = i + 1;
+    }
+    let n: i64 = m3r_count(c);
+    i = 0;
+    while i < n {
+        let op: i64 = m3r_u8(c);
+        if m3r_err(c) != 0 {
+            return stream;
+        }
+        if op == m3r_op_bind() {
+            m3r_bind(c, stream)
+        } else {
+            let node: i64 = m3r_record(c, op, depth);
+            if m3r_err(c) == 0 {
+                m3r_append(stream, node)
+            }
+        }
+        if m3r_err(c) != 0 {
+            return stream;
+        }
+        i = i + 1;
+    }
+    return stream;
+}
+
+fn m3r_append(stream: i64, node: i64) -> i64 {
+    if m3r_g(stream, 1) == 0 {
+        m3r_s(stream, 0, node)
+    } else {
+        m3r_s(m3r_g(stream, 1), 1, node)
+    }
+    m3r_s(stream, 1, node);
+    return m3r_s(stream, 2, m3r_g(stream, 2) + 1);
+}
+
+// The three registries after the top-level stream. Entries are
+// [ name | list | count ]; a later entry of one name replaces the earlier one,
+// and the result is in name order. `which`: 0 structs, 1 arrays, 2 repr(C).
+fn m3r_registry(c: i64, which: i64) -> i64 {
+    let n: i64 = m3r_count(c);
+    if m3r_err(c) != 0 {
+        return 0;
+    }
+    let room: i64 = m3r_room(c, n, 2);
+    let seen: i64 = m3r_cells(c, room + 1);
+    let keys: i64 = m3r_cells(c, room + 1);
+    let mut i: i64 = 0;
+    while i < n {
+        if m3r_remain(c) < 1 {
+            return m3r_fail(c, 4, 0, 0);
+        }
+        let e: i64 = m3r_cells(c, 3);
+        m3r_s(e, 0, m3r_str(c));
+        m3r_s(e, 1, 0);
+        m3r_s(e, 2, 0);
+        if which == 0 {
+            m3r_list(c, 81, e + 8)
+        }
+        if which == 1 {
+            m3r_list(c, 90, e + 8)
+        }
+        if which == 2 {
+            m3r_repr_fields(c, e)
+        }
+        if m3r_err(c) != 0 {
+            return 0;
+        }
+        m3r_s(seen, i, e);
+        m3r_s(keys, i, (m3r_g(e, 0) << 32) | i);
+        i = i + 1;
+    }
+    m3r_sort(keys, n);
+    let mut out: i64 = 0;
+    i = 0;
+    while i < n {
+        let e: i64 = m3r_g(seen, m3r_g(keys, i) & 4294967295);
+        if out > 0 {
+            if m3r_g(m3r_g(keys, out - 1), 0) == m3r_g(e, 0) {
+                out = out - 1;
+            }
+        }
+        m3r_s(keys, out, e);
+        out = out + 1;
+        i = i + 1;
+    }
+    m3r_s(c, 24 + 2 * which, keys);
+    m3r_s(c, 25 + 2 * which, out);
+    return out;
+}
+
+// The field types of one repr(C) struct, linked from cell 1 of the entry.
+fn m3r_repr_fields(c: i64, e: i64) -> i64 {
+    let n: i64 = m3r_count(c);
+    let mut last: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let t: i64 = m3r_type(c, 0);
+        if m3r_err(c) != 0 {
+            return 0;
+        }
+        if last == 0 {
+            m3r_s(e, 1, t)
+        } else {
+            m3r_s(last, 1, t)
+        }
+        last = t;
+        i = i + 1;
+    }
+    return m3r_s(e, 2, n);
+}
+
+fn m3r_header(c: i64) -> i64 {
+    let data: i64 = m3r_g(c, 0);
+    if m3r_g(c, 1) > m3r_max_input() {
+        return m3r_fail(c, 1, m3r_g(c, 1), 0);
+    }
+    if m3r_g(c, 1) < 4 {
+        return m3r_fail(c, 4, 0, 0);
+    }
+    if m3r_b(data, 0) != 77 || m3r_b(data, 1) != 73 || m3r_b(data, 2) != 67 || m3r_b(data, 3) != 51 {
+        return m3r_fail(c, 2, 0, 0);
+    }
+    m3r_s(c, 2, 4);
+    let version: i64 = m3r_u8(c);
+    m3r_s(c, 7, version);
+    if m3r_err(c) == 0 && (version < 1 || version > 5) {
+        return m3r_fail(c, 3, version, 0);
+    }
+    // 0x04 is the draft semantic layout with a grammar of its own
+    // (examples/mind_mirror_v04); it is refused here, never misread.
+    if version == 4 {
+        return m3r_fail(c, 33, 0, 0);
+    }
+    return version;
+}
+
+fn m3r_exports(c: i64) -> i64 {
+    m3r_list(c, 81, m3r_g(c, 20));
+    if m3r_err(c) != 0 {
+        return 0;
+    }
+    let f: i64 = m3r_g(c, 20);
+    m3r_s(c, 18, m3r_g(f, 0));
+    if m3r_g(f, 1) > 0 {
+        m3r_sort(m3r_g(f, 0), m3r_g(f, 1));
+        m3r_s(c, 19, m3r_unique(m3r_g(f, 0), m3r_g(f, 1)))
+    }
+    return 0;
+}
+
+// Decode the body at the start of [addr, addr + len). Bytes after it are left
+// to the caller, who finds its length in cell 32.
+pub fn m3r_open(addr: i64, len: i64) -> i64 {
+    let c: i64 = m3r_zeros(64);
+    m3r_s(c, 0, addr);
+    m3r_s(c, 1, len);
+    m3r_s(c, 6, 67108864);
+    if 64 * len > 67108864 {
+        m3r_s(c, 6, 64 * len)
+    }
+    m3r_s(c, 35, len / 2 + 64);
+    m3r_s(c, 36, 0 - 1);
+    m3r_header(c);
+    if m3r_err(c) != 0 {
+        return c;
+    }
+    m3r_shapes(c);
+    m3r_string_table(c);
+    let next_id: i64 = m3r_uleb(c);
+    if m3r_err(c) == 0 && m3r_ult(1024 * len, next_id) == 1 {
+        m3r_fail(c, 10, next_id, len)
+    }
+    m3r_s(c, 20, m3r_cells(c, 4));
+    m3r_exports(c);
+    if m3r_err(c) != 0 {
+        return c;
+    }
+    m3r_s(c, 20, m3r_stream(c, 0));
+    if m3r_err(c) == 0 {
+        m3r_registry(c, 0)
+    }
+    if m3r_err(c) == 0 {
+        m3r_registry(c, 1)
+    }
+    if m3r_err(c) == 0 {
+        m3r_registry(c, 2)
+    }
+    let table: i64 = m3r_cells(c, 2);
+    m3r_s(table, 0, 0);
+    m3r_s(table, 1, 0);
+    m3r_s(c, 30, table);
+    if m3r_err(c) == 0 && m3r_g(c, 7) >= 3 {
+        if m3r_list(c, 84, table) > 0 {
+            m3r_s(c, 23, 1)
+        }
+    }
+    if m3r_err(c) != 0 {
+        return c;
+    }
+    m3r_s(c, 32, m3r_g(c, 2));
+    // The host raises next_id to cover every id of the top-level stream.
+    m3r_s(c, 17, m3r_umax(next_id, m3r_stream_bound(c, m3r_g(c, 20))));
+    return c;
+}

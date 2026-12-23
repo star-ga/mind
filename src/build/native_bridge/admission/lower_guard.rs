@@ -4,16 +4,22 @@
 
 //! Lowering behind a panic boundary, for the admission of the native lane.
 
-use crate::ast::Module;
+use crate::ast::{Module, Node};
 use crate::eval::materialization::MaterializationRefusal;
 use crate::ir::IRModule;
 
 /// Lower behind a panic boundary: a lowering `panic!` becomes a refusal.
 pub(super) fn lower_without_panicking(ast: &Module, path: &str) -> Result<IRModule, String> {
+    // A trait with no method has no code. The lane fence judges its name.
+    let empty_trait = |n: &Node| matches!(n, Node::TraitDef { methods, .. } if methods.is_empty());
+    let mut ast = std::borrow::Cow::Borrowed(ast);
+    if ast.items.iter().any(empty_trait) {
+        ast.to_mut().items.retain(|n| !empty_trait(n));
+    }
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
     let lowered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        crate::eval::lower_to_ir(ast)
+        crate::eval::lower_to_ir(&ast)
     }));
     std::panic::set_hook(previous);
     match lowered {

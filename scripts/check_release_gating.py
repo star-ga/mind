@@ -120,6 +120,7 @@ from workflow_scan import (  # noqa: E402
     CARGO_RE,
     LOCKFILE,
     NON_RESOLVING,
+    approval_stop_faults,
     blocks,
     job_display_name,
     lockfile_ignored,
@@ -253,6 +254,8 @@ def check_release_workflow(errors: list[str], ran: set[str]) -> None:
                 "CI-green history — the workflow must never mint the ref it publishes.",
             )
 
+    _ran(ran, "R11")
+    errors.extend(f"[R11] {m}" for m in approval_stop_faults(jobs.get("gate", "")))
     _ran(ran, "R2")
     # R2 — publishing jobs must transitively depend on the gate job.
     gate_jobs = [jid for jid, body in jobs.items() if "verify_ci_green.py" in code(body)]

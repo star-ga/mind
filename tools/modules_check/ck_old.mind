@@ -1,0 +1,220 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// One name for a module, with and without a declared list, and the names that a list gave before.
+
+import ck_api_tools;
+import ck_case;
+import ck_imports_tools;
+import ck_limits;
+import ck_tree;
+import front_buf;
+import mo_find;
+import mo_state;
+
+pub fn ck_old_cases(t: i64) -> i64 {
+    ck_old_both(t);
+    ck_old_until(t);
+    ck_old_owner(t);
+    ck_old_outside(t);
+    ck_old_twice(t);
+    ck_old_named(t);
+    ck_old_given(t);
+    ck_old_other(t);
+    ck_old_self(t)
+}
+
+fn ck_old_version(t: i64, version: String) -> i64 {
+    mo_set_version(ck_system(t), ck_text(ck_memory(t), version))
+}
+
+// `src/main.mind` with these imports, `src/core/x.mind`, and a manifest that lists both.
+fn ck_old_app(t: i64, name: String, imports: String) -> i64 {
+    ck_case(t, name);
+    ck_old_list(t, "\"src/core/x.mind\", \"src/main.mind\"");
+    ck_file(t, "src/core/x.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_old_main(t, imports)
+}
+fn ck_old_list(t: i64, files: String) -> i64 {
+    let b: i64 = buf_new(ck_memory(t));
+    buf_push_str(b, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[targets.cpu]\nbackend = \"cpu\"\nsources = [");
+    buf_push_str(b, files);
+    buf_push_str(b, "]\n");
+    ck_names_buffer(t, "Mind.toml", b)
+}
+fn ck_old_main(t: i64, imports: String) -> i64 {
+    let b: i64 = buf_new(ck_memory(t));
+    ck_file(t, "src/main.mind", "");
+    buf_push_str(b, imports);
+    buf_push_str(b, "fn main() -> i64 { 0 }\n");
+    ck_names_buffer(t, "src/main.mind", b)
+}
+
+fn ck_old_both(t: i64) -> i64 {
+    ck_old_app(t, "old-both-forms", "import core.x;\nimport core.x.f;\nimport crate.core.x;\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.core.x crate", "result 0\nbuild crate crate.core.x");
+    api_roots_are(t, "root . source src");
+    ck_toml(t, "");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.core.x crate", "result 0\nbuild crate crate.core.x");
+    api_roots_are(t, "root . source src");
+    // Without a list the old name was never one.
+    ck_old_main(t, "import src.core.x;\n");
+    ck_load(t, 1, "src/main.mind", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate");
+    ck_says(t, 0, " names no module of the project")
+}
+
+// Both sides of the last version that takes the old names.
+fn ck_old_until(t: i64) -> i64 {
+    let all: String = "result 0\nnote import::old_name src/main.mind:1:1\nnote import::old_name src/main.mind:2:1\nnote import::old_name src/main.mind:3:1\nbuild crate.core.x crate";
+    let reached: String = "result 0\nnote import::old_name src/main.mind:1:1\nnote import::old_name src/main.mind:2:1\nnote import::old_name src/main.mind:3:1\nbuild crate crate.core.x";
+    ck_old_app(t, "old-taken", "import src.core.x;\nimport src.core.x.f;\nimport crate.src.core.x;\n");
+    ck_names_four(t, "src/main.mind", all, reached);
+    ck_says(t, 0, "`import src.core.x` has the old name of the module: write `core.x`. The last compiler that takes the old name is 0.11.0");
+    ck_says(t, 1, ": write `core.x.f`.");
+    ck_says(t, 2, ": write `crate.core.x`.");
+    ck_old_version(t, "0.10.6");
+    ck_load(t, 2, "", "", all);
+    ck_old_version(t, "0.11.0");
+    ck_names_four(t, "src/main.mind", all, reached);
+    ck_old_version(t, "0.11.1");
+    let bad: String = "result 1\nerror type_check::E2002 src/main.mind:1:1\nerror type_check::E2002 src/main.mind:2:1\nerror type_check::E2002 src/main.mind:3:1\nbuild crate.core.x crate";
+    ck_names_four(t, "src/main.mind", bad, "result 1\nerror type_check::E2002 src/main.mind:1:1\nerror type_check::E2002 src/main.mind:2:1\nerror type_check::E2002 src/main.mind:3:1\nbuild crate\nalso crate.core.x");
+    ck_says(t, 0, "`import src.core.x` has the old name of a module, which is now `core.x`");
+    ck_says(t, 1, "`core.x.f`");
+    // The name of now has no end.
+    ck_old_main(t, "import core.x;\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.core.x crate");
+    mo_set_version(ck_system(t), 0);
+    // The entry, a word that the module does not have, and a file that is not in the list.
+    ck_old_app(t, "old-words", "import src.core.x.no;\nimport src.core.y;\n");
+    ck_file(t, "src/core/x.mind", "import src;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/core/y.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 1\nnote import::old_name src/core/x.mind:1:1\nerror type_check::E2002 src/main.mind:1:1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate.core.x crate");
+    ck_says(t, 0, ": write `crate`.")
+}
+
+// A qualifier may have the old name for the same time.
+fn ck_old_owner(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_old_app(t, "old-owner", "import x;\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.core.x crate");
+    ck_number(t, mo_owner(mo, 1, mo_name_of(mo, "core.x")), 0);
+    ck_number(t, mo_owner(mo, 1, mo_name_of(mo, "src.core.x")), 0);
+    ck_number(t, mo_owner(mo, 1, mo_name_of(mo, "crate.src.core.x")), 0);
+    ck_number(t, mo_owner(mo, 1, mo_name_of(mo, "src.core")), 0 - 1);
+    ck_number(t, mo_find_import(mo, 1, mo_name_of(mo, "src.core.x")), 0);
+    ck_number(t, mo_find_key(mo, mo_name_of(mo, "crate.src.core.x")), 0 - 1);
+    ck_old_version(t, "0.12.0");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.core.x crate");
+    ck_number(t, mo_owner(mo, 1, mo_name_of(mo, "core.x")), 0);
+    ck_number(t, mo_owner(mo, 1, mo_name_of(mo, "src.core.x")), 0 - 1);
+    ck_number(t, mo_find_import(mo, 1, mo_name_of(mo, "src.core.x")), 0 - 1);
+    mo_set_version(mo, 0)
+}
+
+// A source outside of the folder of the entry has its path from the project folder, as before.
+fn ck_old_outside(t: i64) -> i64 {
+    ck_old_app(t, "old-outside", "import lib.b;\nimport core.x;\n");
+    ck_old_list(t, "\"lib/b.mind\", \"src/core/x.mind\"");
+    ck_file(t, "lib/b.mind", "import core.x;\npub fn g() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.lib.b crate.core.x crate", "result 0\nbuild crate crate.core.x crate.lib.b");
+    ck_old_app(t, "old-entry-on-top", "import core.x;\n");
+    ck_file(t, "Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\nentry = \"m.mind\"\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/core/x.mind\"]\n");
+    ck_file(t, "m.mind", "import src.core.x;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.src.core.x crate.m")
+}
+
+// Two files with one name by this rule.
+fn ck_old_twice(t: i64) -> i64 {
+    ck_old_app(t, "old-twice", "import lib.b;\n");
+    ck_old_list(t, "\"lib/b.mind\", \"src/lib/b.mind\"");
+    ck_file(t, "lib/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/lib/b.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_names_errors(t, 0, "", "result 0 modules 3\nnote scope::duplicate_module_path lib/b.mind src/lib/b.mind");
+    ck_names_errors(t, 1, "src/main.mind", "result 1 modules 3\nerror scope::duplicate_module_path lib/b.mind src/lib/b.mind");
+    ck_names_errors(t, 2, "", "result 1 modules 3\nerror scope::duplicate_module_path lib/b.mind src/lib/b.mind");
+    ck_names_errors(t, 3, "", "result 1 modules 3\nerror scope::duplicate_module_path lib/b.mind src/lib/b.mind");
+    // The entry reaches neither. Without a local import it is alone, and the list does not count.
+    ck_file(t, "src/core/x.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_old_main(t, "import core.x;\n");
+    ck_old_list(t, "\"lib/b.mind\", \"src/lib/b.mind\", \"src/core/x.mind\"");
+    ck_names_errors(t, 3, "", "result 1 modules 4\nerror scope::duplicate_module_path lib/b.mind src/lib/b.mind");
+    ck_old_main(t, "");
+    ck_names_errors(t, 0, "", "result 0 modules 4\nnote scope::duplicate_module_path lib/b.mind src/lib/b.mind");
+    ck_names_errors(t, 1, "src/main.mind", "result 0 modules 1");
+    ck_names_errors(t, 2, "", "result 1 modules 4\nerror scope::duplicate_module_path lib/b.mind src/lib/b.mind");
+    ck_names_errors(t, 3, "", "result 0 modules 1");
+    // `lib.mind` of the project folder has the name of the entry.
+    ck_old_app(t, "old-twice-top", "import core.x;\n");
+    ck_old_list(t, "\"lib.mind\", \"src/core/x.mind\"");
+    ck_file(t, "lib.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_names_errors(t, 0, "", "result 0 modules 3\nnote scope::duplicate_module_path lib.mind src/main.mind");
+    ck_names_errors(t, 1, "src/main.mind", "result 1 modules 3\nerror scope::duplicate_module_path lib.mind src/main.mind");
+    ck_names_errors(t, 2, "", "result 1 modules 3\nerror build::reserved_root_stem lib.mind src/main.mind");
+    ck_names_errors(t, 3, "", "result 1 modules 3\nerror scope::duplicate_module_path lib.mind src/main.mind")
+}
+
+// A build of a named file: the names of the list stay those of the entry of the manifest.
+fn ck_old_named(t: i64) -> i64 {
+    ck_old_app(t, "old-named", "");
+    ck_file(t, "src/core/y.mind", "import core.x;\nfn main() -> i64 { 0 }\n");
+    ck_old_list(t, "\"src/core/x.mind\"");
+    ck_load(t, 2, "src/core/y.mind", "", "result 0\nbuild crate.core.x crate.core.y");
+    ck_load(t, 1, "src/core/y.mind", "", "result 0\nbuild crate.core.y crate.core.x\nalso crate");
+    // Without that entry on the disk: from the folder of the file.
+    ck_number(t, ck_shell(t, "mv src/main.mind src/other.mind"), 0);
+    ck_file(t, "src/core/y.mind", "import x;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "src/core/y.mind", "", "result 0\nbuild crate.x crate.y")
+}
+
+// A `pub import` with the old name gives its words, also with `crate.` in front, where the entry is
+// a shorter beginning of the path and can have words that nobody can look up.
+fn ck_old_given(t: i64) -> i64 {
+    ck_old_app(t, "old-given", "pub import std.vec;\nimport crate.src.core.x;\nimport core.y.x.f;\nimport core.y.f;\n");
+    ck_old_list(t, "\"src/core/x.mind\", \"src/core/y.mind\", \"src/main.mind\"");
+    ck_file(t, "src/core/y.mind", "pub import crate.src.core.x;\npub import src.core.x.f;\npub fn g() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 0\nnote import::old_name src/core/y.mind:1:5\nnote import::old_name src/core/y.mind:2:5\nnote import::old_name src/main.mind:2:1\nbuild crate.core.x crate.core.y crate")
+}
+
+// The old name of one file is the name of another one: it names that one, with a note.
+fn ck_old_other(t: i64) -> i64 {
+    ck_old_app(t, "old-other", "import src.a;\n");
+    ck_old_list(t, "\"src/a.mind\", \"src/src/a.mind\", \"src/main.mind\"");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/src/a.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nnote import::old_name src/main.mind:1:1\nbuild crate crate.src.a\nalso crate.a");
+    ck_says(t, 0, "/src/a.mind`, which is now `crate.a`");
+    // A key goes before a stem, and `tests` was no key.
+    ck_old_app(t, "old-stem", "import tests;\nimport x;\n");
+    ck_old_list(t, "\"src/tests/mod.mind\", \"src/tests/tests.mind\", \"src/core/x.mind\", \"lib/mod.mind\", \"src/core/lib.mind\"");
+    ck_file(t, "src/tests/mod.mind", "import tests;\nimport lib;\npub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/tests/tests.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_file(t, "src/core/lib.mind", "pub fn k() -> i64 { 1 }\n");
+    ck_file(t, "lib/mod.mind", "pub fn l() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 0\nnote import::old_name src/main.mind:1:1\nnote import::old_name src/tests/mod.mind:1:1\nnote import::self src/tests/mod.mind:1:1\nbuild crate.tests crate.tests.tests crate.core.x crate.lib crate.core crate");
+    ck_says(t, 0, "/src/tests/tests.mind`, which is now `crate.tests.tests`");
+    ck_old_version(t, "0.12.0");
+    ck_load(t, 2, "", "", "result 1\nerror import::self src/tests/mod.mind:1:1\nbuild crate.tests crate.tests.tests crate.core.x crate.lib crate.core crate");
+    mo_set_version(ck_system(t), 0)
+}
+
+// A module that imports itself: a note up to the same version, and the error after it. Without a
+// list `import tests;` in `tests/mod.mind` is one.
+fn ck_old_self(t: i64) -> i64 {
+    let note: String = "result 0\nnote import::self src/tests/mod.mind:1:1\nbuild crate crate.tests";
+    let bad: String = "result 1\nerror import::self src/tests/mod.mind:1:1\nbuild crate crate.tests";
+    ck_case(t, "old-self");
+    ck_names_main(t);
+    ck_old_main(t, "import tests;\n");
+    ck_file(t, "src/tests/mod.mind", "import tests;\npub fn g() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind", note, note);
+    ck_says(t, 0, "`import tests` names the module itself, `crate.tests`. The last compiler that takes this is 0.11.0");
+    ck_old_version(t, "0.10.6");
+    ck_names_four(t, "src/main.mind", note, note);
+    ck_old_version(t, "0.11.0");
+    ck_names_four(t, "src/main.mind", note, note);
+    ck_old_version(t, "0.11.1");
+    ck_names_four(t, "src/main.mind", bad, bad);
+    mo_set_version(ck_system(t), 0)
+}

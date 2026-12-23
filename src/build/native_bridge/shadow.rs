@@ -88,6 +88,9 @@ enum FrameKind {
     Other,
 }
 
+/// Module names that are not storage: only a loop variable is merged with one.
+const VALUE_NAMES: [&str; 2] = ["module const", "enum variant"];
+
 #[derive(Clone, Copy)]
 struct Binding {
     kind: &'static str,
@@ -120,16 +123,17 @@ struct Walk<'a> {
 pub(super) fn find(module: &Module) -> Vec<Shadow> {
     let mut module_frame = BTreeMap::new();
     for item in &module.items {
-        if let Node::ExternConst { name, span, .. } = item {
-            module_frame.insert(
-                name.as_str(),
-                Binding {
-                    kind: "const",
-                    span: *span,
-                    scalar: false,
-                },
-            );
-        }
+        let (names, span, kind): (Vec<&str>, _, _) = match item {
+            Node::ExternConst { name, span, .. } => (vec![name], *span, "const"),
+            Node::Const { name, span, .. } => (vec![name], *span, VALUE_NAMES[0]),
+            Node::EnumDef { variants, span, .. } => {
+                let names = variants.iter().map(|v| v.name.as_str()).collect();
+                (names, *span, VALUE_NAMES[1])
+            }
+            _ => continue,
+        };
+        let scalar = false;
+        module_frame.extend(names.iter().map(|n| (*n, Binding { kind, span, scalar })));
     }
     let mut walk = Walk {
         frames: vec![module_frame],
@@ -179,7 +183,8 @@ impl<'a> Walk<'a> {
             .iter()
             .enumerate()
             .rev()
-            .find_map(|(i, f)| f.get(name).copied().map(|b| (i, b)));
+            .find_map(|(i, f)| f.get(name).copied().map(|b| (i, b)))
+            .filter(|(_, b)| !VALUE_NAMES.contains(&b.kind) || kind == "for variable");
         if let Some((at, outer)) = enclosing {
             let proven = scalar
                 && kind == "let"
@@ -295,8 +300,8 @@ impl<'a> Walk<'a> {
                     self.bind(name, *span, "let");
                 }
             }
-            // A module const is not storage. A `let` or parameter of the same
-            // name is a different binding; the compiler returns that value.
+            // A `let` or parameter with the name of a module const is a binding of
+            // its own; the compiler returns that value.
             Node::Const { value, .. } => self.expr(value),
             Node::Block { stmts, .. } => self.scoped(stmts, FrameKind::Other),
             #[cfg(feature = "std-surface")]

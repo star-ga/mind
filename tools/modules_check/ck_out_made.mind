@@ -1,0 +1,63 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The functions that `#[bimap]` makes are names of the module as each written one.
+
+import ck_case;
+import ck_out_tools;
+import mo_find;
+import mo_state;
+import mo_table;
+
+pub fn out_made_cases(t: i64) -> i64 {
+    out_made_names(t);
+    out_made_listed(t)
+}
+
+fn out_made_names(t: i64) -> i64 {
+    ck_case(t, "out-made");
+    out_project(t, "import a.color_kind_count;\nimport b;\nfn main() -> i64 { color_kind_count() }\n");
+    ck_file(t, "src/a.mind", "#[bimap]\nenum ColorKind { Green, Red }\n#[bimap]\nenum Sha2KindAB { One, Two }\n");
+    ck_file(t, "src/b.mind", "#[bimap]\nconst HTTP_STATUS = [(200, \"OK\"), (404, \"Not Found\")];\n#[bimap]\nconst LAND = [(\"US\", \"United States\"), (\"JP\", \"Japan\")];\n");
+    out_routes(t, "result 0\nbuild crate.a crate.b crate", "result 0\nbuild crate crate.a crate.b");
+    out_names(t, "crate.a", "color_kind_count color_kind_to_str color_kind_from_str ColorKind sha2_kind_a_b_count", "color_kind_count=1/0 color_kind_to_str=1/0 color_kind_from_str=1/0 ColorKind=3/0 sha2_kind_a_b_count=1/0");
+    out_names(t, "crate.b", "http_status_count http_status_to_str http_status_from_str land_count land_value land_key", "http_status_count=1/0 http_status_to_str=1/0 http_status_from_str=1/0 land_count=1/0 land_value=1/0 land_key=1/0");
+    // Each form makes its own three, and those of a constant stand in its place.
+    out_names(t, "crate.b", "http_status_value land_to_str HTTP_STATUS LAND", "http_status_value=0/0 land_to_str=0/0 HTTP_STATUS=0/0 LAND=0/0");
+    ck_number(t, mo_decl_count(ck_system(t), out_module(t, "crate.b")), 6);
+    ck_number(t, mo_decl_count(ck_system(t), out_module(t, "crate.a")), 8);
+    out_made_at(t, "ColorKind", "color_kind_count");
+    out_made_at(t, "ColorKind", "color_kind_from_str");
+    out_made_at(t, "Sha2KindAB", "sha2_kind_a_b_to_str");
+    out_imports(t, "crate", "a.color_kind_count crate.a std 0 pub 0\nb crate.b std 0 pub 0")
+}
+
+// A made function has the place of its enum, no node, and is public.
+fn out_made_at(t: i64, item: String, name: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let m: i64 = out_module(t, "crate.a");
+    let e: i64 = mo_out(mo, m, mo_name_of(mo, item), 3);
+    let d: i64 = mo_out(mo, m, mo_name_of(mo, name), 1);
+    if e == 0 || d == 0 {
+        return ck_number(t, 0, 1);
+    }
+    ck_number(t, mo_de_at(d) - mo_de_at(e), 0);
+    ck_number(t, mo_de_node(d), 0);
+    ck_number(t, mo_de_pub(d), 1)
+}
+
+// The list names a made function by its own name, not by that of the enum or of the table.
+fn out_made_listed(t: i64) -> i64 {
+    ck_case(t, "out-made-list");
+    out_project(t, "import a;\nimport b;\nimport c;\nimport d;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "export { f }\n#[bimap]\nenum Kind { Green, Red }\nfn f() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "export { kind_count }\n#[bimap]\nenum Kind { Green, Red }\n");
+    ck_file(t, "src/c.mind", "export { Kind }\n#[bimap]\nenum Kind { Green, Red }\n");
+    ck_file(t, "src/d.mind", "export { LAND }\n#[bimap]\nconst LAND = [(\"US\", \"United States\"), (\"JP\", \"Japan\")];\n");
+    out_routes(t, "result 0\nbuild crate.a crate.b crate.c crate.d crate", "result 0\nbuild crate crate.a crate.b crate.c crate.d");
+    out_names(t, "crate.a", "f Kind kind_count kind_to_str", "f=1/1 Kind=0/0 kind_count=0/0 kind_to_str=0/0");
+    out_names(t, "crate.b", "Kind kind_count kind_to_str", "Kind=0/0 kind_count=1/1 kind_to_str=0/0");
+    out_names(t, "crate.c", "Kind kind_count kind_to_str", "Kind=3/1 kind_count=0/0 kind_to_str=0/0");
+    out_names(t, "crate.d", "LAND land_count land_key", "LAND=0/1 land_count=0/0 land_key=0/0")
+}

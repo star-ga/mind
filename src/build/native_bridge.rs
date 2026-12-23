@@ -43,6 +43,8 @@ mod outcome;
 mod seed;
 #[cfg(feature = "std-surface")]
 mod shadow;
+#[cfg(feature = "std-surface")]
+mod signed_postfix;
 
 #[cfg(feature = "std-surface")]
 /// The `native_seed` column of the committed std manifest, in FILE ORDER.
@@ -464,6 +466,9 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     if let Err(msg) =
         admission::refuse_shadowing(&merged_ast, &fence_text, &origins, &compiler_scopes)
     {
+        refuse_native(&msg);
+    }
+    if let Err(msg) = signed_postfix::refuse(&merged_ast, &fence_text, &origins) {
         refuse_native(&msg);
     }
     // Compose only after namespace and type admission. A closed private-helper

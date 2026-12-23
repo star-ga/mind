@@ -1,0 +1,89 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The part of the self-check for a run of `check` that stops early: the rule and the message
+// that the json and lsp reporters read from the text. The answers are those of `mindc`.
+
+import diag_buf;
+import diag_set;
+import diag_report;
+import diag_texts;
+import diag_case;
+
+// The one finding of the json form, with no file.
+fn ce_finding(message: String, rule: String) -> i64 {
+    let o: i64 = dg_new();
+    dg_text(o, "[\n  {\n    \"file\": \".\",\n    \"line\": 1,\n    \"col\": 1,\n    \"severity\": \"error\",\n    \"message\": \"");
+    dg_text(o, message);
+    dg_text(o, "\",\n    \"rule_id\": \"");
+    dg_text(o, rule);
+    dg_text(o, "\",\n    \"phase\": \"type_check\"\n  }\n]\n");
+    o
+}
+
+fn ce_stopped(c: i64, name: String, s: i64, message: String, rule: String) -> i64 {
+    let label: i64 = dg_from(name.addr, name.len);
+    cs_match(c, label, ", json", de_out(de_early(s, de_check_json())), ce_finding(message, rule))
+}
+
+// The path `path` that names nothing.
+fn ce_absent(c: i64, path: String, message: String, rule: String) -> i64 {
+    let s: i64 = ds_new();
+    dt_absent(s, 0 - 1, path.addr, path.len);
+    ce_stopped(c, path, s, message, rule)
+}
+
+// A text with no head of its own.
+fn ce_plain(c: i64, text: String, message: String, rule: String) -> i64 {
+    let s: i64 = ds_new();
+    ds_message_text(ds_add(s, 0 - 1, ds_plain(), "", ""), text);
+    ce_stopped(c, text, s, message, rule)
+}
+
+fn ce_code(c: i64) -> i64 {
+    ce_absent(c, "][E99] x.mind", "'][E99] x.mind' does not exist", "type_check::E99");
+    ce_absent(c, "x][E12].mind", "'x][E12].mind' does not exist", "type_check::E12");
+    ce_absent(c, "][E0]", "'][E0]' does not exist", "type_check::E0");
+    ce_absent(c, "][E9] z][E10]", "'][E9] z][E10]' does not exist", "type_check::E9");
+    ce_absent(c, "][Ex] z][E10]", "'][Ex] z][E10]' does not exist", "check::project");
+    ce_absent(c, "][E]", "'][E]' does not exist", "check::project");
+    ce_absent(c, "][E12", "'][E12' does not exist", "check::project");
+    ce_absent(c, "][E1/2]", "'][E1/2]' does not exist", "check::project");
+    ce_absent(c, "][E1:2]", "'][E1:2]' does not exist", "check::project");
+    ce_absent(c, "] [E12]", "'] [E12]' does not exist", "check::project")
+}
+
+fn ce_body(c: i64) -> i64 {
+    ce_absent(c, "a]: b.mind", "'a]: b.mind' does not exist", "check::project");
+    ce_plain(c, "error[type-check][E2042]: m", "m", "type_check::E2042");
+    ce_plain(c, "error[a]: b.mind: m", "b.mind: m", "check::project");
+    ce_plain(c, "error[a: b.mind", "error[a: b.mind", "check::project");
+    ce_plain(c, "a]: b", "a]: b", "check::project");
+    ce_plain(c, "error a]: b", "error a]: b", "check::project");
+    ce_plain(c, "][E7]", "][E7]", "type_check::E7");
+    ce_plain(c, "", "", "check::project")
+}
+
+// A finding of the check that stops the run, with its place and its code in fields.
+fn ce_fields(c: i64) -> i64 {
+    let s: i64 = ds_new();
+    let d: i64 = ds_add(s, 0 - 1, ds_error(), "type-check", "E2042");
+    ds_message_text(d, "m][E1]");
+    ce_stopped(c, "the code of the head is first", s, "m][E1]", "type_check::E2042");
+    let t: i64 = ds_new();
+    let name: String = "b.mind";
+    ds_file(t, 0, 0 - 1, 0, 0 - 1);
+    ds_file(t, name.addr, name.len, 0, 0 - 1);
+    dt_absent(t, 1, name.addr, name.len);
+    let out: i64 = de_out(de_early(t, de_check_json()));
+    cs_is(c, "the name of the second file", dg_find(dg_addr(out), 40, 0, "\"file\": \"b.mind\""), 10);
+    cs_is(c, "an early stop adds no record", dg_len(ds_records(s)), 1);
+    cs_same(c, "an early stop, human", de_err(de_early(s, de_check_human())), "error[type-check][E2042]: m][E1]\n")
+}
+
+pub fn ce_all(c: i64) -> i64 {
+    ce_code(c);
+    ce_body(c);
+    ce_fields(c)
+}

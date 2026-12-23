@@ -6,6 +6,7 @@
 
 use libmind::ir::compact::{
     CollapseVerifyStatus, EvidenceError, mic3_app_metadata, mic3_collapse_verify,
+    parse_mic3_envelope,
 };
 
 const TEXT: &str = include_str!("verify_text.txt");
@@ -48,10 +49,35 @@ pub(super) fn print_unsigned_notes(n: usize, toolchain: &str) {
     }
 }
 
+/// The functions of the body whose signature types are not in the bytes.
+pub(super) fn signatures_without_types(bytes: &[u8]) -> usize {
+    parse_mic3_envelope(bytes).map_or(0, |m| m.signatures_without_types())
+}
+
+/// The line of a well-formed body and, when a signature has no type record, the
+/// line that says so.
+pub(super) fn print_ssa_verified(bytes: &[u8]) {
+    eprintln!("verified: IR body is SSA well-formed");
+    let n = signatures_without_types(bytes);
+    if n > 0 {
+        eprintln!(
+            "{}",
+            line("note.signature_types").replace("{n}", &n.to_string())
+        );
+    }
+}
+
+/// The two lines of an artifact with no evidence chain.
+pub(super) fn print_plain(bytes: &[u8], artifact: &str) {
+    print_ssa_verified(bytes);
+    eprintln!("{}", line("note.plain").replace("{artifact}", artifact));
+}
+
 /// Application entries and re-derived collapse receipts, shown in the JSON report.
 pub(super) struct MapExtras {
     pub app: Vec<(String, String)>,
     pub receipts: usize,
+    pub untyped: usize,
 }
 
 pub(super) fn map_extras(bytes: &[u8]) -> MapExtras {
@@ -63,11 +89,13 @@ pub(super) fn map_extras(bytes: &[u8]) -> MapExtras {
         } else {
             0
         },
+        untyped: signatures_without_types(bytes),
     }
 }
 
 impl MapExtras {
-    /// `,"application_keys":{..},"collapse_receipts":n` for the JSON report.
+    /// `,"application_keys":{..},"collapse_receipts":n,"signatures_without_types":n`
+    /// for the JSON report.
     pub(super) fn json(&self) -> String {
         let esc = super::json_escape;
         let app: Vec<String> = self
@@ -75,9 +103,9 @@ impl MapExtras {
             .iter()
             .map(|(k, v)| format!("\"{}\":\"{}\"", esc(k), esc(v)))
             .collect();
-        let n = self.receipts;
+        let (n, u) = (self.receipts, self.untyped);
         format!(
-            ",\"application_keys\":{{{}}},\"collapse_receipts\":{n}",
+            ",\"application_keys\":{{{}}},\"collapse_receipts\":{n},\"signatures_without_types\":{u}",
             app.join(",")
         )
     }
@@ -90,7 +118,12 @@ mod tests {
 
     #[test]
     fn every_named_line_exists_and_keeps_its_text() {
-        for key in ["note.signed_unpinned", "note.plain", "err.missing"] {
+        for key in [
+            "note.signed_unpinned",
+            "note.plain",
+            "note.signature_types",
+            "err.missing",
+        ] {
             assert!(line(key).starts_with("note: ") || line(key).starts_with("error["));
         }
         for i in 1..=7 {
@@ -132,10 +165,11 @@ mod tests {
         let x = MapExtras {
             app: vec![("org.a".into(), "q\"\n".into())],
             receipts: 2,
+            untyped: 3,
         };
         assert_eq!(
             x.json(),
-            ",\"application_keys\":{\"org.a\":\"q\\\"\\n\"},\"collapse_receipts\":2"
+            ",\"application_keys\":{\"org.a\":\"q\\\"\\n\"},\"collapse_receipts\":2,\"signatures_without_types\":3"
         );
     }
 }

@@ -1,0 +1,324 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The numbers of the kinds. A node, a type, a pattern and a part have different numbers.
+// Name the kinds only by these functions: a number can change.
+
+// Statements and expressions: 1 to 55.
+
+pub fn nk_fn_def() -> i64 {
+    1
+}
+pub fn nk_struct_def() -> i64 {
+    2
+}
+pub fn nk_enum_def() -> i64 {
+    3
+}
+pub fn nk_const() -> i64 {
+    4
+}
+pub fn nk_extern_const() -> i64 {
+    5
+}
+pub fn nk_type_alias() -> i64 {
+    6
+}
+pub fn nk_import() -> i64 {
+    7
+}
+pub fn nk_export() -> i64 {
+    8
+}
+pub fn nk_module_block() -> i64 {
+    9
+}
+pub fn nk_extern_block() -> i64 {
+    10
+}
+pub fn nk_trait_def() -> i64 {
+    11
+}
+pub fn nk_impl_block() -> i64 {
+    12
+}
+pub fn nk_let() -> i64 {
+    13
+}
+pub fn nk_let_tuple() -> i64 {
+    14
+}
+pub fn nk_assign() -> i64 {
+    15
+}
+pub fn nk_index_assign() -> i64 {
+    16
+}
+pub fn nk_field_assign() -> i64 {
+    17
+}
+pub fn nk_return() -> i64 {
+    18
+}
+pub fn nk_if() -> i64 {
+    19
+}
+pub fn nk_for() -> i64 {
+    20
+}
+pub fn nk_foreach() -> i64 {
+    21
+}
+pub fn nk_while() -> i64 {
+    22
+}
+pub fn nk_region() -> i64 {
+    23
+}
+pub fn nk_assert() -> i64 {
+    24
+}
+pub fn nk_print() -> i64 {
+    25
+}
+pub fn nk_block() -> i64 {
+    26
+}
+pub fn nk_match() -> i64 {
+    27
+}
+pub fn nk_lit_int() -> i64 {
+    28
+}
+pub fn nk_lit_float() -> i64 {
+    29
+}
+pub fn nk_lit_str() -> i64 {
+    30
+}
+pub fn nk_lit_ident() -> i64 {
+    31
+}
+pub fn nk_lit_bool() -> i64 {
+    32
+}
+pub fn nk_break() -> i64 {
+    33
+}
+pub fn nk_continue() -> i64 {
+    34
+}
+pub fn nk_binary() -> i64 {
+    35
+}
+pub fn nk_paren() -> i64 {
+    36
+}
+pub fn nk_tuple() -> i64 {
+    37
+}
+pub fn nk_neg() -> i64 {
+    38
+}
+pub fn nk_not() -> i64 {
+    39
+}
+pub fn nk_bitnot() -> i64 {
+    40
+}
+pub fn nk_call() -> i64 {
+    41
+}
+pub fn nk_method_call() -> i64 {
+    42
+}
+pub fn nk_field_access() -> i64 {
+    43
+}
+pub fn nk_index_access() -> i64 {
+    44
+}
+pub fn nk_slice_range() -> i64 {
+    45
+}
+pub fn nk_struct_lit() -> i64 {
+    46
+}
+pub fn nk_array_lit() -> i64 {
+    47
+}
+pub fn nk_map_lit() -> i64 {
+    48
+}
+pub fn nk_set_lit() -> i64 {
+    49
+}
+pub fn nk_as() -> i64 {
+    50
+}
+pub fn nk_try() -> i64 {
+    51
+}
+pub fn nk_ref() -> i64 {
+    52
+}
+pub fn nk_closure() -> i64 {
+    53
+}
+pub fn nk_tensor_call() -> i64 {
+    54
+}
+pub fn nk_invariant_block() -> i64 {
+    55
+}
+
+// Types: 101 and up.
+
+pub fn tk_named() -> i64 {
+    101
+}
+pub fn tk_tensor() -> i64 {
+    102
+}
+pub fn tk_diff_tensor() -> i64 {
+    103
+}
+pub fn tk_slice() -> i64 {
+    104
+}
+pub fn tk_array() -> i64 {
+    105
+}
+pub fn tk_ref() -> i64 {
+    106
+}
+pub fn tk_generic() -> i64 {
+    107
+}
+pub fn tk_tuple() -> i64 {
+    108
+}
+pub fn tk_sparse() -> i64 {
+    109
+}
+pub fn tk_raw_ptr() -> i64 {
+    110
+}
+pub fn tk_fn_ptr() -> i64 {
+    111
+}
+
+// Patterns: 121 and up.
+
+pub fn pk_wildcard() -> i64 {
+    121
+}
+pub fn pk_ident() -> i64 {
+    122
+}
+pub fn pk_lit_int() -> i64 {
+    123
+}
+pub fn pk_lit_float() -> i64 {
+    124
+}
+pub fn pk_lit_str() -> i64 {
+    125
+}
+pub fn pk_enum_variant() -> i64 {
+    126
+}
+pub fn pk_tuple() -> i64 {
+    127
+}
+pub fn pk_enum_struct() -> i64 {
+    128
+}
+pub fn pk_lit_bool() -> i64 {
+    129
+}
+
+// Parts of a node: 141 and up.
+
+pub fn part_attr() -> i64 {
+    141
+}
+pub fn part_param() -> i64 {
+    142
+}
+pub fn part_field() -> i64 {
+    143
+}
+pub fn part_variant() -> i64 {
+    144
+}
+pub fn part_arm() -> i64 {
+    145
+}
+pub fn part_init() -> i64 {
+    146
+}
+pub fn part_entry() -> i64 {
+    147
+}
+pub fn part_method_sig() -> i64 {
+    148
+}
+pub fn part_extern_fn() -> i64 {
+    149
+}
+pub fn part_rule() -> i64 {
+    150
+}
+
+// The forms of a tensor call (slot a of the node).
+
+pub fn tc_grad() -> i64 {
+    1
+}
+pub fn tc_sum() -> i64 {
+    2
+}
+pub fn tc_mean() -> i64 {
+    3
+}
+pub fn tc_reshape() -> i64 {
+    4
+}
+pub fn tc_expand_dims() -> i64 {
+    5
+}
+pub fn tc_squeeze() -> i64 {
+    6
+}
+pub fn tc_transpose() -> i64 {
+    7
+}
+pub fn tc_index() -> i64 {
+    8
+}
+pub fn tc_slice() -> i64 {
+    9
+}
+pub fn tc_slice_stride() -> i64 {
+    10
+}
+pub fn tc_gather() -> i64 {
+    11
+}
+pub fn tc_dot() -> i64 {
+    12
+}
+pub fn tc_matmul() -> i64 {
+    13
+}
+pub fn tc_relu() -> i64 {
+    14
+}
+pub fn tc_rand() -> i64 {
+    15
+}
+pub fn tc_conv2d() -> i64 {
+    16
+}

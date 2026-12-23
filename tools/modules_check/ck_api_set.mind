@@ -1,0 +1,282 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A set of the caller: `mo_begin_set`, `mo_add` and `mo_link`. None of these files is on the disk
+// when a case does not write it.
+
+import ck_api_tools;
+import ck_case;
+import mo_error;
+import mo_find;
+import mo_load;
+import mo_table;
+
+pub fn api_set_cases(t: i64) -> i64 {
+    api_set_keys(t);
+    api_set_errors(t);
+    api_set_twins(t);
+    api_set_again(t);
+    api_set_one(t);
+    api_set_one_key(t);
+    api_set_calls(t);
+    api_set_link_load(t);
+    api_set_after_load(t)
+}
+
+fn api_begin(t: i64) -> i64 {
+    api_empty(t);
+    ck_number(t, mo_begin_set(ck_system(t)), 0)
+}
+fn api_linked(t: i64, want: String) -> i64 {
+    api_is(t, mo_link(ck_system(t)), want)
+}
+
+fn api_set_keys(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "api-set");
+    api_begin(t);
+    ck_number(t, api_add(t, "x/n/c.mind", "", "pub fn h() -> i64 { 1 }\n"), 0);
+    ck_number(t, api_add(t, "x/a.mind", "", "import b;\nimport n.c;\npub fn f() -> i64 { b.g() }\n"), 1);
+    ck_number(t, api_add(t, "x/b.mind", "", "pub fn g() -> i64 { 1 }\n"), 2);
+    api_linked(t, "result 0\nbuild crate.n.c crate.a crate.b");
+    api_set_is(t, "count 3 entry -1 alone 0");
+    ck_number(t, mo_im_target(mo_import(mo, 1, 0)), 2);
+    ck_number(t, mo_im_target(mo_import(mo, 1, 1)), 0);
+    // The path is the one of the caller, and not a full path.
+    ck_number(t, mo_path(mo, 0) - api_name(t, "x/n/c.mind"), 0);
+    ck_number(t, mo_linked(mo, 0) + mo_linked(mo, 1) + mo_linked(mo, 2), 0);
+
+    ck_case(t, "api-set-full");
+    api_begin(t);
+    api_add(t, "/none/s/a.mind", "", "import t.b;\n");
+    api_add(t, "/none/t/b.mind", "", "pub fn g() -> i64 { 1 }\n");
+    api_linked(t, "result 0\nbuild crate.s.a crate.t.b");
+
+    ck_case(t, "api-set-dots");
+    ck_file(t, "y/n/b.mind", "");
+    api_begin(t);
+    api_add(t, "./y/a.mind", "", "import n.b;\n");
+    api_add(t, "y/../y/n/b.mind", "", "pub fn g() -> i64 { 1 }\n");
+    api_linked(t, "result 0\nbuild crate.a crate.n.b");
+
+    // Only the files with key 0 make the folder of the keys.
+    ck_case(t, "api-set-key");
+    api_begin(t);
+    api_add(t, "y/z.mind", "crate.q.k", "pub fn f() -> i64 { 1 }\n");
+    api_add(t, "x/n/a.mind", "", "import q.k;\npub fn g() -> i64 { k.f() }\n");
+    api_add(t, "x/n/b.mind", "", "pub fn h() -> i64 { 1 }\n");
+    api_linked(t, "result 0\nbuild crate.q.k crate.a crate.b");
+    ck_number(t, mo_im_target(mo_import(mo, 1, 0)), 0);
+
+    // The key of a standard module names the module of the caller.
+    ck_case(t, "api-set-std");
+    api_begin(t);
+    api_add(t, "v.mind", "std.vec", "pub fn f() -> i64 { 1 }\n");
+    api_add(t, "m.mind", "crate.m", "import std.vec;\nimport std.map;\n");
+    api_linked(t, "result 0\nbuild std.vec crate.m");
+    ck_number(t, mo_im_target(mo_import(mo, 1, 0)), 0);
+    ck_number(t, mo_im_std(mo_import(mo, 1, 0)), 0);
+    ck_number(t, mo_im_target(mo_import(mo, 1, 1)), 0 - 1);
+    ck_number(t, mo_im_std(mo_import(mo, 1, 1)), 1)
+}
+
+fn api_set_errors(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "api-set-missing");
+    api_begin(t);
+    api_add(t, "a.mind", "", "fn f() -> i64 { 1 }\nimport c;\n");
+    api_add(t, "b.mind", "", "import a;\n");
+    api_linked(t, "result 0\nnote import::not_in_set a.mind:2:1\nbuild crate.a crate.b");
+
+    ck_case(t, "api-set-cycle");
+    api_begin(t);
+    api_add(t, "a.mind", "", "import b;\n");
+    api_add(t, "b.mind", "", "import a;\n");
+    api_codes(t, mo_link(mo), "result 0\nnote import::cycle");
+    ck_number(t, mo_im_target(mo_import(mo, 0, 0)), 1);
+    ck_number(t, mo_im_target(mo_import(mo, 1, 0)), 0);
+
+    // A text that does not parse keeps its number and its key, and an import of it names it.
+    ck_case(t, "api-set-broken");
+    api_begin(t);
+    ck_number(t, api_add(t, "a.mind", "", "import b;\nfn f() -> i64 { 1 }\n)\n"), 0);
+    ck_number(t, api_add(t, "b.mind", "", "import a;\nfn g() -> i64 { 1 }\n"), 1);
+    api_linked(t, "result 1\nerror type_check::E1001 a.mind:3:1\nbuild crate.a crate.b");
+    ck_number(t, mo_im_target(mo_import(mo, 1, 0)), 0);
+    ck_number(t, mo_parsed(mo, 0), 1);
+    ck_number(t, mo_tree(mo, 0), 0);
+    ck_number(t, mo_import_count(mo, 0) + mo_decl_count(mo, 0), 0)
+}
+
+// Two files with one key: a note with both paths, and the later one is the module.
+fn api_set_twins(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "api-set-twins");
+    api_begin(t);
+    api_add(t, "x/a.mind", "crate.k", "pub fn f() -> i64 { 1 }\n");
+    api_add(t, "y/a.mind", "crate.k", "pub fn f() -> i64 { 2 }\n");
+    api_add(t, "y/b.mind", "crate.b", "import k;\n");
+    api_codes(t, mo_link(mo), "result 0\nnote scope::duplicate_module_path");
+    ck_number(t, mo_find_key(mo, api_name(t, "crate.k")), 1);
+    ck_number(t, mo_im_target(mo_import(mo, 2, 0)), 1);
+    ck_says(t, 0, "x/a.mind");
+    ck_says(t, 0, "y/a.mind");
+    if mo_error_count(mo) == 1 {
+        let e: i64 = mo_error(mo, 0);
+        let first: i64 = mo_er_path(e, 0);
+        let other: i64 = mo_er_path(e, 1);
+        ck_number(t, first + other - mo_path(mo, 0) - mo_path(mo, 1), 0);
+        ck_number(t, (first - mo_path(mo, 0)) * (first - mo_path(mo, 1)), 0)
+    }
+    0
+}
+
+fn api_set_again(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "api-set-link-twice");
+    api_begin(t);
+    api_add(t, "a.mind", "", "import c;\nfn f() -> i64 { 1 }\n");
+    api_add(t, "b.mind", "", "import a;\n");
+    api_linked(t, "result 0\nnote import::not_in_set a.mind:1:1\nbuild crate.a crate.b");
+    api_linked(t, "result 0\nnote import::not_in_set a.mind:1:1\nbuild crate.a crate.b");
+    // The record of the import stays the same one.
+    let im: i64 = mo_import(mo, 0, 0);
+    ck_number(t, api_add(t, "c.mind", "", "pub fn g() -> i64 { 1 }\n"), 2);
+    api_linked(t, "result 0\nbuild crate.a crate.b crate.c");
+    ck_number(t, mo_im_path(im) - api_name(t, "c"), 0);
+    ck_number(t, mo_im_target(im), 2)
+}
+
+// One file with key 0 is route 1 with this text.
+fn api_set_one(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "api-set-one");
+    api_begin(t);
+    ck_number(t, api_add(t, "gone/x.mind", "", "fn main() -> i64 { 0 }\n"), 0);
+    api_linked(t, "result 0\nbuild crate");
+    api_set_is(t, "count 1 entry 0 alone 1");
+    ck_number(t, mo_path(mo, 0) - api_name(t, "gone/x.mind"), 0);
+
+    ck_case(t, "api-set-one-project");
+    api_project(t);
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n)\n");
+    ck_file(t, "src/b.mind", "pub fn g() -> i64 { 1 }\n");
+    api_begin(t);
+    api_add(t, "src/main.mind", "", "import a;\nfn main() -> i64 { a.f() }\n");
+    api_linked(t, "result 0\nbuild crate crate.a\nalso crate.b");
+    api_set_is(t, "count 3 entry 0 alone 0");
+    api_roots_are(t, "root . source src");
+
+    ck_case(t, "api-set-one-no-project");
+    api_begin(t);
+    api_add(t, "gone/x.mind", "", "import a;\n");
+    api_codes(t, mo_link(mo), "result 2\nerror type_check::E2042");
+    ck_number(t, mo_er_path(mo_error(mo, 0), 0) - api_name(t, "gone/x.mind"), 0);
+
+    // A project that is not needed is not looked at.
+    ck_case(t, "api-set-one-needs-none");
+    ck_file(t, "Mind.toml", "[package\n");
+    api_begin(t);
+    api_add(t, "x.mind", "", "fn main() -> i64 { 0 }\n");
+    api_linked(t, "result 0\nbuild crate")
+}
+
+// With a key of the caller, or with a second file, nothing is read.
+fn api_set_one_key(t: i64) -> i64 {
+    ck_case(t, "api-set-one-key");
+    api_project(t);
+    api_begin(t);
+    api_add(t, "src/main.mind", "crate.m", "import a;\nfn main() -> i64 { 0 }\n");
+    api_linked(t, "result 0\nnote import::not_in_set src/main.mind:1:1\nbuild crate.m");
+    api_set_is(t, "count 1 entry -1 alone 0");
+
+    ck_case(t, "api-set-two-files");
+    api_project(t);
+    api_begin(t);
+    api_add(t, "src/main.mind", "", "import a;\nfn main() -> i64 { 0 }\n");
+    api_add(t, "src/b.mind", "", "pub fn g() -> i64 { 1 }\n");
+    api_linked(t, "result 0\nnote import::not_in_set src/main.mind:1:1\nbuild crate crate.b");
+    api_set_is(t, "count 2 entry -1 alone 0")
+}
+
+fn api_set_calls(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    let text: String = "pub fn f() -> i64 { 1 }\n";
+    ck_case(t, "api-set-flags");
+    api_begin(t);
+    api_add(t, "a.mind", "", text);
+    ck_number(t, mo_add(mo, api_name(t, "b.mind"), 0, api_text(t, text), text.len, 1), 0 - 1);
+    ck_number(t, mo_count(mo), 1);
+    ck_number(t, api_add(t, "c.mind", "", text), 1);
+    api_linked(t, "result 0\nbuild crate.a crate.c");
+
+    ck_case(t, "api-set-no-begin");
+    api_empty(t);
+    ck_number(t, api_add(t, "a.mind", "", text), 0);
+    ck_number(t, api_add(t, "b.mind", "", "import a;\n"), 1);
+    api_linked(t, "result 0\nbuild crate.a crate.b");
+
+    // A load stands, and it stays as it is.
+    ck_case(t, "api-set-busy");
+    api_project(t);
+    api_empty(t);
+    api_is(t, api_load(t, 2, ""), "result 0\nbuild crate.a crate");
+    ck_number(t, mo_begin_set(mo), 0 - 1);
+    api_is(t, 0, "result 0\nbuild crate.a crate");
+
+    // The set of a caller is a load too.
+    ck_case(t, "api-set-holds");
+    api_project(t);
+    api_begin(t);
+    api_add(t, "k.mind", "crate.k", text);
+    api_linked(t, "result 0\nbuild crate.k");
+    api_is(t, api_load(t, 2, ""), "result -1\nbuild crate.k");
+    ck_number(t, mo_begin_set(mo), 0 - 1);
+
+    ck_case(t, "api-set-not-copied");
+    api_begin(t);
+    let a: i64 = api_text(t, text);
+    mo_add(mo, api_name(t, "a.mind"), 0, a, text.len, 0);
+    api_linked(t, "result 0\nbuild crate");
+    ck_number(t, mo_src(mo, 0) - a, 0)
+}
+
+// `mo_link` after a load gives the state of the load, with each note once.
+fn api_set_link_load(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "api-set-link-load");
+    ck_toml(t, "[build]\nentry = \"src/main.mind\"\nnokey = 1\n");
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "import c;\npub fn f() -> i64 { 1 }\n");
+    let want: String = "result 1\nnote manifest::unused_key Mind.toml\nerror type_check::E2002 src/a.mind:1:1\nbuild crate.a crate";
+    api_empty(t);
+    api_is(t, api_load(t, 2, ""), want);
+    api_linked(t, want);
+    api_linked(t, want)
+}
+
+// `mo_add` after `mo_load`: at the end of the set, with keys from the source root.
+fn api_set_after_load(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "api-set-more");
+    api_project(t);
+    ck_file(t, "src/main.mind", "import x;\nfn main() -> i64 { 0 }\n");
+    api_empty(t);
+    api_is(t, api_load(t, 2, ""), "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate");
+    ck_number(t, api_add(t, "src/x.mind", "", "pub fn g() -> i64 { 1 }\n"), 2);
+    ck_number(t, api_add(t, "src/n/y.mind", "", "pub fn h() -> i64 { 1 }\n"), 3);
+    ck_number(t, api_add(t, "z.mind", "crate.k", "pub fn i() -> i64 { 1 }\n"), 4);
+    api_linked(t, "result 0\nbuild crate.a crate crate.x crate.n.y crate.k");
+    ck_number(t, mo_im_target(mo_import(mo, 1, 0)), 2);
+
+    // Not alone any more, and the entry does not reach the new file.
+    ck_case(t, "api-set-more-alone");
+    ck_file(t, "p/x.mind", "fn main() -> i64 { 0 }\n");
+    api_empty(t);
+    api_is(t, api_load(t, 1, "p/x.mind"), "result 0\nbuild crate");
+    api_set_is(t, "count 1 entry 0 alone 1");
+    ck_number(t, api_add(t, "p/y.mind", "", "fn f() -> i64 { 0 }\n"), 1);
+    api_linked(t, "result 0\nbuild crate\nalso crate.y");
+    api_set_is(t, "count 2 entry 0 alone 0")
+}

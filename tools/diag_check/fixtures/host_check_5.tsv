@@ -1,0 +1,308 @@
+# Answers of mindc 0.10.6 (676fc904). Rows: see diag_replay.mind.
+case	layout:_only_the_last_line_feed_check-json
+arg	--report=layout
+arg	--format=json
+arg	--files=2
+rec	=a.mind
+rec	=fn main() -> i64 {\n    return nope;\n}
+rec	=a.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+out	[
+out	  {
+out	    "file": "a.mind",
+out	    "line": 3,
+out	    "col": 2,
+out	    "severity": "error",
+out	    "message": "file is not formatted; run `mindc fmt` to fix",
+out	    "rule_id": "fmt::drift",
+out	    "phase": "fmt",
+out	    "help": "run `mindc fmt <file>` to auto-format"
+out	  }
+out	]
+end	1
+case	layout:_only_the_last_line_feed_check-lsp
+arg	--report=layout
+arg	--format=lsp
+arg	--files=2
+rec	=a.mind
+rec	=fn main() -> i64 {\n    return nope;\n}
+rec	=a.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+out	[
+out	  {
+out	    "code": "fmt::drift",
+out	    "message": "file is not formatted; run `mindc fmt` to fix",
+out	    "range": {
+out	      "end": {
+out	        "character": 1,
+out	        "line": 2
+out	      },
+out	      "start": {
+out	        "character": 1,
+out	        "line": 2
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://a.mind"
+out	  }
+out	]
+end	1
+case	layout:_right__wrong__lost_check-human
+arg	--report=layout
+arg	--format=human
+arg	--files=6
+rec	=a.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+rec	=a.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+rec	=b.mind
+rec	=fn f(){\n1\n}\n
+rec	=b.mind
+rec	=fn f() {\n    1\n}\n
+rec	=c.mind
+rec	=fn f(b: bool) -> i64 {\n  match b {\n    true => {\n      return 1;\n    },\n    false => {\n      return 0;\n    },\n  }\n}\n
+rec	=false\ntrue
+rec	
+out	b.mind:1:7: error: file is not formatted; run `mindc fmt` to fix [fmt::drift]
+out	c.mind:1:1: warn: the formatter cannot lay out this file without dropping `false`, `true`, so its formatting was not checked [fmt::unformattable]
+end	1
+case	layout:_right__wrong__lost_check-json
+arg	--report=layout
+arg	--format=json
+arg	--files=6
+rec	=a.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+rec	=a.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+rec	=b.mind
+rec	=fn f(){\n1\n}\n
+rec	=b.mind
+rec	=fn f() {\n    1\n}\n
+rec	=c.mind
+rec	=fn f(b: bool) -> i64 {\n  match b {\n    true => {\n      return 1;\n    },\n    false => {\n      return 0;\n    },\n  }\n}\n
+rec	=false\ntrue
+rec	
+out	[
+out	  {
+out	    "file": "b.mind",
+out	    "line": 1,
+out	    "col": 7,
+out	    "severity": "error",
+out	    "message": "file is not formatted; run `mindc fmt` to fix",
+out	    "rule_id": "fmt::drift",
+out	    "phase": "fmt",
+out	    "help": "run `mindc fmt <file>` to auto-format"
+out	  },
+out	  {
+out	    "file": "c.mind",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "warn",
+out	    "message": "the formatter cannot lay out this file without dropping `false`, `true`, so its formatting was not checked",
+out	    "rule_id": "fmt::unformattable",
+out	    "phase": "fmt"
+out	  }
+out	]
+end	1
+case	layout:_right__wrong__lost_check-lsp
+arg	--report=layout
+arg	--format=lsp
+arg	--files=6
+rec	=a.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+rec	=a.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+rec	=b.mind
+rec	=fn f(){\n1\n}\n
+rec	=b.mind
+rec	=fn f() {\n    1\n}\n
+rec	=c.mind
+rec	=fn f(b: bool) -> i64 {\n  match b {\n    true => {\n      return 1;\n    },\n    false => {\n      return 0;\n    },\n  }\n}\n
+rec	=false\ntrue
+rec	
+out	[
+out	  {
+out	    "code": "fmt::drift",
+out	    "message": "file is not formatted; run `mindc fmt` to fix",
+out	    "range": {
+out	      "end": {
+out	        "character": 6,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 6,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://b.mind"
+out	  },
+out	  {
+out	    "code": "fmt::unformattable",
+out	    "message": "the formatter cannot lay out this file without dropping `false`, `true`, so its formatting was not checked",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 2,
+out	    "source": "mindc",
+out	    "uri": "file://c.mind"
+out	  }
+out	]
+end	1
+case	manifest/deps-missing_named-check-human
+arg	--report=check
+arg	--format=human
+arg	--files=0
+end	0
+case	manifest/deps-missing_named-check-json
+arg	--report=check
+arg	--format=json
+arg	--files=0
+out	[]
+end	0
+case	manifest/deps-missing_named-check-lsp
+arg	--report=check
+arg	--format=lsp
+arg	--files=0
+out	[]
+end	0
+case	manifest/rules-all-info_named-check-human
+arg	--report=check
+arg	--format=human
+arg	--files=1
+rec	=main.mind
+rec	=fn main() -> i64 {\n    let BadName: i64 = 1;  \n    return nope;\n}\n
+num	0
+num	3
+num	44 45
+rec	fmt
+rec	fmt::drift
+rec	file is not formatted; run `mindc fmt` to fix
+rec	=run `mindc fmt <file>` to auto-format
+rec	
+rec	
+num	0
+num	1
+num	44 45
+rec	lint
+rec	lint::trailing_whitespace
+rec	trailing whitespace
+rec	=remove trailing spaces/tabs
+rec	
+rec	
+num	0
+num	1
+num	23 24
+rec	lint
+rec	lint::naming_convention
+rec	identifier `BadName` should be lower_snake_case
+rec	=rename `BadName` to follow lower_snake_case
+rec	
+rec	
+num	0
+num	3
+num	58 59
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+out	main.mind:2:5: info: identifier `BadName` should be lower_snake_case [lint::naming_convention]
+out	main.mind:2:26: error: file is not formatted; run `mindc fmt` to fix [fmt::drift]
+out	main.mind:2:26: info: trailing whitespace [lint::trailing_whitespace]
+out	main.mind:3:12: error: unknown identifier `nope` — did you mean `None`? [type_check::E2002]
+end	1
+case	manifest/rules-all-info_named-check-json
+arg	--report=check
+arg	--format=json
+arg	--files=1
+rec	=main.mind
+rec	=fn main() -> i64 {\n    let BadName: i64 = 1;  \n    return nope;\n}\n
+num	0
+num	3
+num	44 45
+rec	fmt
+rec	fmt::drift
+rec	file is not formatted; run `mindc fmt` to fix
+rec	=run `mindc fmt <file>` to auto-format
+rec	
+rec	
+num	0
+num	1
+num	44 45
+rec	lint
+rec	lint::trailing_whitespace
+rec	trailing whitespace
+rec	=remove trailing spaces/tabs
+rec	
+rec	
+num	0
+num	3
+num	58 59
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+num	0
+num	1
+num	23 24
+rec	lint
+rec	lint::naming_convention
+rec	identifier `BadName` should be lower_snake_case
+rec	=rename `BadName` to follow lower_snake_case
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "main.mind",
+out	    "line": 2,
+out	    "col": 5,
+out	    "severity": "info",
+out	    "message": "identifier `BadName` should be lower_snake_case",
+out	    "rule_id": "lint::naming_convention",
+out	    "phase": "lint",
+out	    "help": "rename `BadName` to follow lower_snake_case"
+out	  },
+out	  {
+out	    "file": "main.mind",
+out	    "line": 2,
+out	    "col": 26,
+out	    "severity": "error",
+out	    "message": "file is not formatted; run `mindc fmt` to fix",
+out	    "rule_id": "fmt::drift",
+out	    "phase": "fmt",
+out	    "help": "run `mindc fmt <file>` to auto-format"
+out	  },
+out	  {
+out	    "file": "main.mind",
+out	    "line": 2,
+out	    "col": 26,
+out	    "severity": "info",
+out	    "message": "trailing whitespace",
+out	    "rule_id": "lint::trailing_whitespace",
+out	    "phase": "lint",
+out	    "help": "remove trailing spaces/tabs"
+out	  },
+out	  {
+out	    "file": "main.mind",
+out	    "line": 3,
+out	    "col": 12,
+out	    "severity": "error",
+out	    "message": "unknown identifier `nope` — did you mean `None`?",
+out	    "rule_id": "type_check::E2002",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1

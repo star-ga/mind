@@ -1,0 +1,190 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The registered causes of a refusal to give native code, their codes, and the reader that
+// finds the codes in the error output of a build. A cause is a number from 0 to 4, in the
+// order of precedence.
+
+import diag_buf;
+import diag_lines;
+
+fn dr_target_unavailable() -> i64 {
+    0
+}
+
+pub fn dr_toolchain_absent() -> i64 {
+    1
+}
+
+pub fn dr_runtime_absent() -> i64 {
+    2
+}
+
+pub fn dr_no_native_backend() -> i64 {
+    3
+}
+
+pub fn dr_not_compilable() -> i64 {
+    4
+}
+
+// Append the code of the cause.
+pub fn dr_code(o: i64, cause: i64) -> i64 {
+    if cause == dr_target_unavailable() {
+        return dg_text(o, "E6002");
+    }
+    if cause == dr_toolchain_absent() {
+        return dg_text(o, "E5004");
+    }
+    if cause == dr_runtime_absent() {
+        return dg_text(o, "E5002");
+    }
+    if cause == dr_no_native_backend() {
+        return dg_text(o, "E5003");
+    }
+    dg_text(o, "E5005")
+}
+
+// 1 when the cause is a fact of the host. Only a source that has no native code is a
+// failure of the program.
+pub fn dr_is_host_fact(cause: i64) -> i64 {
+    if cause == dr_not_compilable() {
+        return 0;
+    }
+    1
+}
+
+// The cause of a build with several refusals: the one that says most, so a failure of the
+// program is never hidden behind a fact of the host.
+pub fn dr_merge(a: i64, b: i64) -> i64 {
+    if a >= b {
+        return a;
+    }
+    b
+}
+
+// Append `[code] ` for a message that carries the code of its cause in its own text.
+pub fn dr_tag(o: i64, cause: i64) -> i64 {
+    dg_byte(o, 91);
+    dr_code(o, cause);
+    dg_text(o, "] ")
+}
+
+// The offset of the byte `b` in [at, at + n) from `from` on, or -1.
+fn dr_find(at: i64, n: i64, from: i64, b: i64) -> i64 {
+    let mut i: i64 = from;
+    while i < n {
+        if __mind_load_i8(at + i) == b {
+            return i;
+        }
+        i = i + 1;
+    }
+    0 - 1
+}
+
+fn dr_is(at: i64, n: i64, i: i64, b: i64) -> i64 {
+    if i < n && __mind_load_i8(at + i) == b {
+        return 1;
+    }
+    0
+}
+
+// The tokens of one line that starts with `error`: each `[token]` before the colon, and one
+// at the start of the message that a blank follows. The tokens go to `out` as pairs of
+// address and length. The result is 0 when the line is no head of an error.
+fn dr_head(out: i64, at: i64, n: i64) -> i64 {
+    if dg_starts(at, n, "error") == 0 {
+        return 0;
+    }
+    let first: i64 = dg_len(out);
+    let mut i: i64 = 5;
+    while dr_is(at, n, i, 91) == 1 {
+        let end: i64 = dr_find(at, n, i, 93);
+        if end < 0 {
+            __mind_store_i64(out + 8, first);
+            return 0;
+        }
+        dg_push(out, at + i + 1);
+        dg_push(out, end - i - 1);
+        i = end + 1;
+    }
+    if dr_is(at, n, i, 58) == 0 {
+        __mind_store_i64(out + 8, first);
+        return 0;
+    }
+    if dr_is(at, n, i + 1, 32) == 1 && dr_is(at, n, i + 2, 91) == 1 {
+        let end: i64 = dr_find(at, n, i + 2, 93);
+        if end > 0 && dr_is(at, n, end + 1, 32) == 1 {
+            dg_push(out, at + i + 3);
+            dg_push(out, end - i - 3)
+        }
+    }
+    1
+}
+
+// 1 for a code of the range that causes own: `E6002`, or `E50` and more digits.
+fn dr_is_code(at: i64, n: i64) -> i64 {
+    if dg_is(at, n, "E6002") == 1 {
+        return 1;
+    }
+    if n < 4 || dg_starts(at, n, "E50") == 0 {
+        return 0;
+    }
+    let mut i: i64 = 3;
+    while i < n {
+        let b: i64 = __mind_load_i8(at + i);
+        if b < 48 || b > 57 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+fn dr_is_host_code(at: i64, n: i64) -> i64 {
+    let mut cause: i64 = 0;
+    while cause < dr_not_compilable() {
+        let code: i64 = dg_new();
+        dr_code(code, cause);
+        if dg_same(at, n, dg_addr(code), dg_len(code)) == 1 {
+            return 1;
+        }
+        cause = cause + 1;
+    }
+    0
+}
+
+// Read the error output of a build. Each code goes to `o` on a line of its own. The result
+// is 1 when at least one error is there and each error names a fact of the host. An error
+// with no code, or with a code that is not registered, makes it 0.
+pub fn dr_read(o: i64, at: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut found: i64 = 0;
+    let mut other: i64 = 0;
+    while i < n {
+        let tokens: i64 = dg_new();
+        if dr_head(tokens, at + i, dn_end(at, n, i) - i) == 1 {
+            let mut k: i64 = 0;
+            let mut coded: i64 = 0;
+            while k < dg_len(tokens) {
+                let t: i64 = dg_at(tokens, k);
+                let size: i64 = dg_at(tokens, k + 1);
+                if dr_is_code(t, size) == 1 {
+                    coded = 1;
+                    dg_bytes(o, t, size);
+                    dg_byte(o, 10);
+                    other = other + 1 - dr_is_host_code(t, size);
+                }
+                k = k + 2;
+            }
+            found = found + coded;
+            other = other + 1 - coded;
+        }
+        i = dn_after(at, n, i);
+    }
+    if found > 0 && other == 0 {
+        return 1;
+    }
+    0
+}

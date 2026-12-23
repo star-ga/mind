@@ -1,0 +1,34 @@
+// tools/mic3_reader/m3r_vec_stricter.mind — artifacts that the host of this release accepts and
+// this reader refuses on purpose (m3r_verify.mind). The reason is the host's for
+// the same fault where it does look.
+// Stage and reason are the answer of the host compiler (m3r_self.mind).
+
+import m3r_self;
+
+pub fn m3r_vectors_stricter(t: i64) -> i64 {
+    m3r_vector(t, "stricter.dense_count_no_output", "4d49433302001400012a000001000400000000", "stricter", "malformed ConstDenseTensor for value %%0: shape element count 4 != data length 0");
+    m3r_vector(t, "stricter.dense_overflow_no_output", "4d49433302001400012a00000200808080801000808080801000000000", "stricter", "malformed ConstDenseTensor for value %%0: shape is not a fully-known fixed extent");
+    m3r_vector(t, "stricter.dense_in_region_no_output", "4d494333020014000124012a00010100030101(00)*8;010200000000", "stricter", "malformed ConstDenseTensor for value %%0: shape element count 3 != data length 1");
+    m3r_vector(t, "stricter.dense_symbol_no_output", "4d4943330201014e1400012a000001010000000000", "stricter", "malformed ConstDenseTensor for value %%0: shape is not a fully-known fixed extent");
+    m3r_vector(t, "stricter.row_dangling_no_output", "4d494333030014000101000200000001050101", "stricter", "value_types entry for value %%5 names a value not defined in its owning scope");
+    m3r_vector(t, "stricter.row_redundant_no_output", "4d49433303001400012a000101000202010000000000000002(00)*10;0100010002", "stricter", "redundant value_types entry for ConstDenseTensor value %%0: value ArrayType { elem_dtype: I64, size: Fixed(2) } is intrinsically typed by a ConstDenseTensor node; an explicit value_types entry is a redundant authority");
+    m3r_vector(t, "stricter.row_conflict_no_output", "4d49433303001400012a000101000202010000000000000002(00)*10;01000501", "stricter", "aggregate type conflict for value %%0: explicit value_types entry ArrayType { elem_dtype: F16, size: Dynamic } disagrees with the ConstDenseTensor node type ArrayType { elem_dtype: I64, size: Fixed(2) } for the same value");
+    m3r_vector(t, "stricter.row_dangling_in_fn_no_output", "4d494333030101661400011500000000010100020105010100000000", "stricter", "value_types entry for value %%5 names a value not defined in its owning scope");
+    m3r_vector(t, "stricter.sum_axis_in_fn", "4d49433302010166140003150000000002010002050100020001000100021300000000", "stricter", "invalid operand in instruction 1: axes must be non-negative");
+    m3r_vector(t, "stricter.mean_axis_in_fn", "4d494333020101661400031500000000020100020601000101000100021300000000", "stricter", "invalid operand in instruction 1: axes must be non-negative");
+    m3r_vector(t, "stricter.gather_axis_in_fn", "4d4943330201016614000315000000000201000212010000010100021300000000", "stricter", "invalid operand in instruction 1: axis must be non-negative");
+    m3r_vector(t, "stricter.conv_height_in_fn", "4d494333020101661400031500000000020100020d0100000001000100021300000000", "stricter", "invalid operand in instruction 1: conv2d strides must be positive");
+    m3r_vector(t, "stricter.conv_width_in_fn", "4d494333020101661400031500000000020100020d0100000100000100021300000000", "stricter", "invalid operand in instruction 1: conv2d strides must be positive");
+    m3r_vector(t, "stricter.conv_grad_input_in_fn", "4d494333020101661400031500000000020100020e010000010101010001000100021300000000", "stricter", "invalid operand in instruction 1: conv2d_grad_input strides must be positive");
+    m3r_vector(t, "stricter.conv_grad_filter_in_fn", "4d494333020101661400031500000000020100020f010000010101010100000100021300000000", "stricter", "invalid operand in instruction 1: conv2d_grad_filter strides must be positive");
+    m3r_vector(t, "stricter.sum_axis_in_region", "4d4943330200140003010002240301050201060205010002000100010708001300000000", "stricter", "invalid operand in instruction 2: axes must be non-negative");
+    m3r_vector(t, "stricter.sum_axis_in_while_condition", "4d49433302001400030100021b00030105020106020501000200010000000100001300000000", "stricter", "invalid operand in instruction 2: axes must be non-negative");
+    m3r_vector(t, "stricter.sum_axis_in_while_body", "4d49433302001400030100021b00000301050201060205010002000100000100001300000000", "stricter", "invalid operand in instruction 2: axes must be non-negative");
+    m3r_vector(t, "stricter.sum_axis_in_if_condition", "4d49433302001400030100021c000301050201060205010002000100000000000900001300000000", "stricter", "invalid operand in instruction 2: axes must be non-negative");
+    m3r_vector(t, "stricter.sum_axis_in_if_then", "4d49433302001400030100021c000003010502010602050100020001000000000900001300000000", "stricter", "invalid operand in instruction 2: axes must be non-negative");
+    m3r_vector(t, "stricter.sum_axis_in_if_else", "4d49433302001400030100021c000000000301050201060205010002000100000900001300000000", "stricter", "invalid operand in instruction 2: axes must be non-negative");
+    m3r_vector(t, "stricter.sum_axis_in_if_in_fn", "4d494333020101660100031500000000020100021c0000020101020502010101000100000300000100021300000000", "stricter", "invalid operand in instruction 1: axes must be non-negative");
+    m3r_vector(t, "stricter.dense_in_region_in_region_no_output", "4d4943330200140001240124012a00010100030101(00)*8;01020000030400000000", "stricter", "malformed ConstDenseTensor for value %%0: shape element count 3 != data length 1");
+    m3r_vector(t, "stricter.row_dangling_in_fn_in_regions_no_output", "4d494333030101661400012401240124020100021500000000010100020105010100050600000102000003040000000000", "stricter", "value_types entry for value %%5 names a value not defined in its owning scope");
+    return 0;
+}

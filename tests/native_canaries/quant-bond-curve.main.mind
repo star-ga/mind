@@ -1,0 +1,18 @@
+// Native canary driver of fixture quant-bond-curve (see xsi_native_helpers.mind).
+// The 8-point grid of the MLIR gate (tests/xsi_quant/gates.rs): the f64 bits of each result of
+// bond_price, 8 little-endian bytes each, in grid order.
+fn main() -> i64 {
+    xsi_out_i64(__mind_f64_to_bits(bond_price(100.0, 0.05, 0.05, 2, 10)));
+    xsi_out_i64(__mind_f64_to_bits(bond_price(100.0, 0.04, 0.05, 2, 10)));
+    xsi_out_i64(__mind_f64_to_bits(bond_price(1000.0, 0.03, 0.02, 1, 5)));
+    xsi_out_i64(__mind_f64_to_bits(bond_price(100.0, 0.0, 0.05, 2, 10)));
+    xsi_out_i64(__mind_f64_to_bits(bond_price(100.0, 0.06, 0.06, 4, 20)));
+    xsi_out_i64(__mind_f64_to_bits(bond_price(100.0, 0.05, 0.0 - 0.01, 2, 6)));
+    xsi_out_i64(__mind_f64_to_bits(bond_price(100.0, 0.05, 0.05, 12, 3)));
+    xsi_out_i64(__mind_f64_to_bits(bond_price(500.0, 0.045, 0.03, 2, 8)));
+    // Zero payments in a year is outside of the domain: the result is the one quiet NaN of the kernel.
+    if __mind_f64_to_bits(bond_price(100.0, 0.05, 0.05, 0, 10)) != 9221120237041090560 {
+        return 1;
+    }
+    0
+}

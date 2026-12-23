@@ -1,0 +1,148 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Is the tree of the new text the tree that the pass made?
+//
+// Two ways of writing are left out: brackets, and `-5` for the one number -5. How a number, an
+// assignment and an `if` were written does not count.
+
+import front_buf;
+import front_kinds;
+import front_names;
+import front_nodes;
+import front_shape;
+import front_state;
+
+fn loop_t_inside(st: i64, id: i64) -> i64 {
+    let mut at: i64 = id;
+    while at > 0 && node_is(st, at, nk_paren()) == 1 {
+        at = node_a(st, at);
+    }
+    at
+}
+
+// 1 when the node is a number, maybe with one `-`.
+fn loop_t_is_number(st: i64, id: i64) -> i64 {
+    if node_is(st, id, nk_neg()) == 1 {
+        return node_is(st, loop_t_inside(st, node_a(st, id)), nk_lit_int());
+    }
+    node_is(st, id, nk_lit_int())
+}
+fn loop_t_number(st: i64, id: i64) -> i64 {
+    if node_is(st, id, nk_neg()) == 1 {
+        return 0 - node_a(st, loop_t_inside(st, node_a(st, id)));
+    }
+    node_a(st, id)
+}
+
+// Slots that say how the source was written.
+fn loop_t_is_way(kind: i64, slot: i64) -> i64 {
+    if kind - nk_assign() == 0 && slot == 2 || kind - nk_if() == 0 && slot == 4 {
+        return 1;
+    }
+    0
+}
+
+fn loop_t_same_words(l: i64, m: i64, a: i64, b: i64, what: i64) -> i64 {
+    if ivec_len(l) - ivec_len(m) != 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < ivec_len(l) {
+        if loop_t_same_slot(a, ivec_get(l, i), b, ivec_get(m, i), what) == 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+fn loop_t_same_slot(a: i64, u: i64, b: i64, v: i64, what: i64) -> i64 {
+    if what == 2 {
+        return stab_eq(st_stab(a), u, st_stab(b), v);
+    }
+    if what == 3 {
+        return loop_t_same(a, u, b, v);
+    }
+    if what > 3 {
+        return loop_t_same_words(u, v, a, b, loop_t_of(what));
+    }
+    if u - v == 0 {
+        return 1;
+    }
+    0
+}
+
+// 4 is a list of nodes (3), 5 a list of names (2), 6 a list of numbers (1).
+fn loop_t_of(what: i64) -> i64 {
+    7 - what
+}
+
+pub fn loop_t_same(a: i64, x: i64, b: i64, y: i64) -> i64 {
+    let u: i64 = loop_t_inside(a, x);
+    let v: i64 = loop_t_inside(b, y);
+    if u <= 0 || v <= 0 {
+        if u - v == 0 {
+            return 1;
+        }
+        return 0;
+    }
+    if loop_t_is_number(a, u) == 1 && loop_t_is_number(b, v) == 1 {
+        if loop_t_number(a, u) - loop_t_number(b, v) == 0 {
+            return 1;
+        }
+        return 0;
+    }
+    let kind: i64 = node_kind(a, u);
+    if node_is(b, v, kind) == 0 {
+        return 0;
+    }
+    let mut shape: i64 = shape_of(a, kind);
+    let mut slot: i64 = 0;
+    while shape != 0 {
+        let what: i64 = shape & 15;
+        if what > 0 && loop_t_is_way(kind, slot) == 0 {
+            if loop_t_same_slot(a, node_slot(a, u, slot), b, node_slot(b, v, slot), what) == 0 {
+                return 0;
+            }
+        }
+        shape = shape >> 4;
+        slot = slot + 1;
+    }
+    1
+}
+
+pub fn loop_t_same_list(a: i64, l: i64, b: i64, m: i64) -> i64 {
+    loop_t_same_words(l, m, a, b, 3)
+}
+
+// How many nodes under `id` stand at two places. `seen` has one byte for each node of the state.
+// The end of a `for` is in two slots, as in the parser.
+pub fn loop_t_twice(st: i64, id: i64, seen: i64) -> i64 {
+    if id <= 0 {
+        return 0;
+    }
+    if __mind_load_i8(seen + id) == 1 {
+        return 1;
+    }
+    __mind_store_i8(seen + id, 1);
+    let mut found: i64 = 0;
+    let mut shape: i64 = shape_of(st, node_kind(st, id));
+    let mut slot: i64 = 0;
+    while shape != 0 {
+        let what: i64 = shape & 15;
+        let v: i64 = node_slot(st, id, slot);
+        if what == 3 && (node_is(st, id, nk_for()) == 0 || slot != 6) {
+            found = found + loop_t_twice(st, v, seen);
+        }
+        let mut i: i64 = 0;
+        while what == 4 && i < ivec_len(v) {
+            found = found + loop_t_twice(st, ivec_get(v, i), seen);
+            i = i + 1;
+        }
+        shape = shape >> 4;
+        slot = slot + 1;
+    }
+    found
+}

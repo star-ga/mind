@@ -1,0 +1,230 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Names that need no import, and files and declarations of a project that have the same names.
+
+import ck_case;
+import ck_out_tools;
+import ck_tree;
+import front_buf;
+import mo_find;
+import mo_state;
+import mo_std;
+import mo_table;
+
+pub fn sha_std_cases(t: i64) -> i64 {
+    sha_std_files(t);
+    sha_std_beside(t);
+    sha_std_folder(t);
+    sha_std_option(t);
+    sha_std_names(t);
+    sha_std_opened(t);
+    sha_std_imported(t)
+}
+
+// The kind of a path without the bit for the native seed: 1 shipped, 2 built in, 4 needs no import.
+fn sha_kind_is(t: i64, path: String, want: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_number(t, mo_std_kind(mo, mo_name_of(mo, path)) & 7, want)
+}
+
+// A word that needs no import is no module of the project, and a file with that name is one.
+fn sha_std_files(t: i64) -> i64 {
+    let state: String = "result 0\nbuild crate crate.option crate.string crate.vec";
+    ck_case(t, "sha-std-files");
+    out_project(t, "import option;\nimport string;\nimport vec;\nfn main() -> i64 { option.f() }\n");
+    ck_file(t, "src/option.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/string.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/vec.mind", "pub fn h() -> i64 { 1 }\n");
+    out_routes(t, state, state);
+    out_imports(t, "crate", "option crate.option std 0 pub 0\nstring crate.string std 0 pub 0\nvec crate.vec std 0 pub 0");
+    out_owners(t, "crate", "option string vec std.vec map Option", "option=crate.option string=crate.string vec=crate.vec std.vec=- map=- Option=-");
+    out_finds(t, "crate.vec", "vec crate.vec std.vec string std.string map", "vec=crate.vec crate.vec=crate.vec std.vec=- string=crate.string std.string=- map=-");
+    sha_kind_is(t, "std.vec", 5);
+    sha_kind_is(t, "std.string", 5);
+    sha_kind_is(t, "std.map", 5);
+    sha_kind_is(t, "std.io", 7);
+    sha_kind_is(t, "std.math", 3);
+    sha_kind_is(t, "vec", 0);
+    sha_kind_is(t, "crate.vec", 0);
+    sha_kind_is(t, "option", 0)
+}
+
+// `import std.vec;` names no file of the project, and the word is then that of the library.
+fn sha_std_beside(t: i64) -> i64 {
+    ck_case(t, "sha-std-beside");
+    out_project(t, "import std.vec;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/vec.mind", "pub fn h() -> i64 { 1 }\n");
+    out_routes(t, "result 0\nbuild crate crate.vec", "result 0\nbuild crate");
+    ck_load(t, 2, "", "", "result 0\nbuild crate crate.vec");
+    out_imports(t, "crate", "std.vec - std 1 pub 0");
+    out_owners(t, "crate", "vec std.vec crate.vec", "vec=std std.vec=std crate.vec=-");
+    out_uses(t, "crate", "")
+}
+
+// A file `std/vec.mind` of the project is `crate.std.vec`, and `std.vec` stays the library.
+fn sha_std_folder(t: i64) -> i64 {
+    let state: String = "result 0\nbuild crate crate.std.vec";
+    ck_case(t, "sha-std-folder");
+    out_project(t, "import std.vec;\nimport crate.std.vec;\nfn main() -> i64 { vec.h() }\n");
+    ck_file(t, "src/std/vec.mind", "pub fn h() -> i64 { 1 }\n");
+    out_routes(t, state, state);
+    out_imports(t, "crate", "std.vec - std 1 pub 0\ncrate.std.vec crate.std.vec std 0 pub 0");
+    out_owners(t, "crate", "vec std.vec crate.std.vec crate.vec", "vec=two std.vec=std crate.std.vec=crate.std.vec crate.vec=-");
+    out_names(t, "crate.std.vec", "h vec_new", "h=1/0 vec_new=0/0");
+    // Without an import of the library the qualifier `std.vec` has no owner.
+    ck_file(t, "src/main.mind", "import crate.std.vec;\nfn main() -> i64 { vec.h() }\n");
+    out_routes(t, state, state);
+    out_owners(t, "crate", "vec std.vec crate.std.vec", "vec=crate.std.vec std.vec=- crate.std.vec=crate.std.vec")
+}
+
+// `Option` and `Result` need no import, and there is no module for them.
+fn sha_std_option(t: i64) -> i64 {
+    ck_case(t, "sha-std-option");
+    out_project(t, "import std.option;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/option.mind", "pub fn f() -> i64 { 1 }\n");
+    out_routes(t, "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate crate.option", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.option");
+    out_imports(t, "crate", "std.option - std 2 pub 0");
+    out_owners(t, "crate", "option std.option", "option=- std.option=-");
+    sha_kind_is(t, "std.option", 0);
+    sha_kind_is(t, "std.result", 0);
+    sha_kind_is(t, "std.prelude", 0);
+    sha_kind_is(t, "Option", 0);
+    sha_kind_is(t, "Some", 0)
+}
+
+// A module can declare such a name. It is then a declaration as each other one, on each route.
+fn sha_std_names(t: i64) -> i64 {
+    ck_case(t, "sha-std-names");
+    out_project(t, "import a;\nfn string_len() -> i64 { 1 }\nfn main() -> i64 { a.vec_new() }\n");
+    ck_file(t, "src/a.mind", "pub enum E { Some, None }\npub enum Result { Ok, Err }\npub struct Option { x: i64 }\npub fn vec_new() -> i64 { 5 }\n");
+    out_routes(t, "result 0\nbuild crate.a crate", "result 0\nbuild crate crate.a");
+    out_table(t, "crate.a", "3 E out 0 kind 3 any 3 list 0\n3 Result out 0 kind 3 any 3 list 0\n2 Option out 1 kind 2 any 2 list 0\n1 vec_new out 1 kind 1 any 1 list 0");
+    // The words of an enum are found in its tree and not here.
+    out_names(t, "crate.a", "Some None Ok Err string_len", "Some=0/0 None=0/0 Ok=0/0 Err=0/0 string_len=0/0");
+    // Nobody declares these here, so an answer of the package is never the library.
+    out_names(t, "crate", "string_len vec_new Option Result", "string_len=1/0 vec_new=0/0 Option=0/0 Result=0/0");
+    out_owners(t, "crate", "a Option Result vec", "a=crate.a Option=- Result=- vec=-")
+}
+
+// Modules of the library, those that need no import first, each with a blank behind it.
+fn sha_std_words() -> String {
+    "arena async blas cli cpu_affinity cpu_affinity_sys fs http io io_canon iouring json json_canon map net process reactor regex ring sha256 sha512 string time toml tui vec dns entropy hkdf "
+}
+
+// For each word write `lib/<word>.mind`, or, with `load` = 1, compare the module that
+// `mo_std_open` added with what `mo_std_kind` tells. Returns the count of the modules.
+fn sha_std_each(t: i64, load: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    let words: String = sha_std_words();
+    let mut n: i64 = 0;
+    let mut p: i64 = 0;
+    while p < words.len {
+        let mut e: i64 = p;
+        while __mind_load_i8(words.addr + e) != 32 {
+            e = e + 1;
+        }
+        let b: i64 = buf_new(ck_memory(t));
+        if load == 1 {
+            buf_push_str(b, "std.");
+            buf_push_bytes(b, words.addr + p, e - p);
+            let k: i64 = mo_name(mo, buf_addr(b), buf_len(b));
+            let m: i64 = mo_find_key(mo, k);
+            if m >= 0 {
+                n = n + 1;
+                ck_number(t, mo_std_kind(mo, k) & 5, 5);
+                ck_number(t, sha_not_before(m, mo_count(mo)), 1)
+            } else {
+                ck_number(t, mo_std_kind(mo, k) & 5, 1)
+            }
+        } else {
+            let folder: String = "lib/";
+            let tail: String = ".mind";
+            buf_push_str(b, folder);
+            buf_push_bytes(b, words.addr + p, e - p);
+            buf_push_str(b, tail);
+            sha_std_write(t, b)
+        }
+        p = e + 1;
+    }
+    n
+}
+fn sha_not_before(a: i64, b: i64) -> i64 {
+    if a >= b {
+        return 1;
+    }
+    0
+}
+fn sha_std_write(t: i64, path: i64) -> i64 {
+    let b: i64 = buf_new(ck_memory(t));
+    let here: i64 = ck_here(t);
+    buf_push_bytes(b, here, ck_len(here));
+    buf_push_byte(b, 47);
+    buf_push_bytes(b, buf_addr(path), buf_len(path));
+    buf_push_byte(b, 0);
+    ck_number(t, ck_write(ck_memory(t), buf_addr(b), "fn vec_new() -> i64 { 7 }\n"), 0)
+}
+
+// The opened modules stand behind the set and change no answer on it.
+fn sha_std_after(t: i64, count: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    let name: i64 = mo_name_of(mo, "vec_new");
+    ck_number(t, mo_std_open(mo), 26);
+    ck_number(t, mo_count(mo), count);
+    ck_number(t, sha_std_each(t, 1), 26);
+    out_owners(t, "crate", "vec crate.vec std.vec a string", "vec=two crate.vec=crate.vec std.vec=std a=crate.a string=-");
+    out_uses(t, "crate", " crate.a crate.vec");
+    // One name with two owners: a module of the project and one of the library.
+    let own: i64 = mo_out(mo, out_module(t, "crate.a"), name, 1);
+    let far: i64 = mo_decl(mo, out_module(t, "std.vec"), 0);
+    ck_number(t, own - mo_decl(mo, out_module(t, "crate.a"), 1), 0);
+    ck_number(t, mo_de_name(far) - name, 0);
+    ck_number(t, mo_de_out(far), 1);
+    out_names(t, "crate.vec", "vec_new h", "vec_new=0/0 h=1/0")
+}
+
+fn sha_std_opened(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "sha-std-opened");
+    sha_std_each(t, 0);
+    out_project(t, "import a;\nimport std.vec;\nimport vec;\nfn main() -> i64 { a.vec_new() }\n");
+    ck_file(t, "src/a.mind", "enum E { Some, Other }\nfn vec_new() -> i64 { 5 }\n");
+    ck_file(t, "src/vec.mind", "pub fn h() -> i64 { 1 }\n");
+    mo_set_std(mo, ck_join(ck_memory(t), ck_here(t), "lib"));
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate crate.vec");
+    out_finds(t, "crate", "std.vec", "std.vec=-");
+    sha_std_after(t, 3);
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.a crate.vec");
+    sha_std_after(t, 3);
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate crate.vec");
+    sha_std_after(t, 3);
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.a crate.vec");
+    sha_std_after(t, 3);
+    mo_set_std(mo, 0)
+}
+
+// How many modules are opened, and whether `std.dns` and `std.hkdf` are among them.
+fn sha_std_count(t: i64, n: i64, dns: i64, hkdf: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_number(t, mo_std_open(mo), n);
+    ck_number(t, sha_not_before(mo_find_key(mo, mo_name_of(mo, "std.dns")), 0), dns);
+    ck_number(t, sha_not_before(mo_find_key(mo, mo_name_of(mo, "std.hkdf")), 0), hkdf)
+}
+
+// `a` imports a module that needs an import. Route 1 opens what the entry imports.
+fn sha_std_imported(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "sha-std-imported");
+    sha_std_each(t, 0);
+    out_project(t, "import a;\nimport std.hkdf;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "import std.dns;\nfn f() -> i64 { 5 }\n");
+    mo_set_std(mo, ck_join(ck_memory(t), ck_here(t), "lib"));
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate");
+    sha_std_count(t, 28, 1, 1);
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.a");
+    sha_std_count(t, 27, 0, 1);
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate");
+    sha_std_count(t, 28, 1, 1);
+    mo_set_std(mo, 0)
+}

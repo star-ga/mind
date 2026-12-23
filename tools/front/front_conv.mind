@@ -1,0 +1,115 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The form of `tensor.conv2d`.
+
+import front_mem;
+import front_kinds;
+import front_words;
+import front_state;
+import front_scan;
+import front_lex;
+import front_numbers;
+import front_expr;
+import front_tensor;
+
+// Is the word at `from` the text `s` in small or capital letters?
+fn small_letters(st: i64, from: i64, n: i64, s: String) -> i64 {
+    if n - s.len != 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        if (byte_at(st, from + i) | 32) - __mind_load_i8(s.addr + i) != 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// `= n` of a stride: more than 0.
+fn stride(st: i64, out: i64) -> i64 {
+    skip_blanks(st);
+    if expect(st, 61) < 0 || take_i32(st, out) < 0 {
+        return 0 - 1;
+    }
+    if __mind_load_i64(out) <= 0 {
+        return st_fail(st, "stride must be positive");
+    }
+    0
+}
+
+// `= "same"` or `= "valid"`, in any letters as the host reads them.
+fn padding(st: i64, out: i64) -> i64 {
+    skip_blanks(st);
+    if expect(st, 61) < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    if expect(st, 34) < 0 {
+        return 0 - 1;
+    }
+    let from: i64 = st_pos(st);
+    take_word(st);
+    let n: i64 = st_pos(st) - from;
+    if peek(st) == 34 && small_letters(st, from, n, "valid") == 1 {
+        __mind_store_i64(out, 0);
+        return expect(st, 34);
+    }
+    if peek(st) == 34 && small_letters(st, from, n, "same") == 1 {
+        __mind_store_i64(out, 1);
+        return expect(st, 34);
+    }
+    st_fail(st, "padding must be \"valid\" or \"same\"")
+}
+
+// `, w, stride_h = 1, stride_w = 1, padding = "same")` after the operand `x`.
+pub fn conv2d(st: i64, start: i64, x: i64) -> i64 {
+    if expect(st, 44) < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    let y: i64 = parse_expr(st);
+    if y < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    let opt: i64 = mem_alloc(st_mem(st), 32);
+    __mind_store_i64(opt, 3);
+    __mind_store_i64(opt + 8, 1);
+    __mind_store_i64(opt + 16, 1);
+    __mind_store_i64(opt + 24, 0);
+    let mut more: i64 = eat(st, 44);
+    while more == 1 {
+        skip_lines(st);
+        let w: i64 = take_word(st);
+        let mut r: i64 = 1;
+        if w - w_stride_h() == 0 {
+            r = stride(st, opt + 8);
+        }
+        if w - w_stride_w() == 0 {
+            r = stride(st, opt + 16);
+        }
+        if w - w_padding() == 0 {
+            r = padding(st, opt + 24);
+        }
+        if r < 0 {
+            return 0 - 1;
+        }
+        skip_lines(st);
+        more = 0;
+        if r == 0 {
+            more = eat(st, 44);
+        } else {
+            if w != 0 {
+                return st_fail(st, "expected ')'");
+            }
+        }
+    }
+    if close_form(st) < 0 {
+        return 0 - 1;
+    }
+    form_node(st, start, tc_conv2d(), x, y, opt, 0)
+}

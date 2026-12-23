@@ -1,0 +1,157 @@
+// tools/mic3_reader/m3r_wire.mind — limits and the primitive readers: bytes,
+// ULEB128, zigzag, counts, value ids and string references.
+//
+// A reader never moves past the end. The first error is sticky: every read
+// after it returns 0 and takes no memory, so a caller tests m3r_err after a
+// group of reads and the error it reports is the first one in wire order.
+
+import m3r_mem;
+
+pub fn m3r_max_input() -> i64 {
+    return 10485760;
+}
+
+// Nesting limit of instruction streams and, on its own count, of types.
+pub fn m3r_max_depth() -> i64 {
+    return 256;
+}
+
+pub fn m3r_remain(c: i64) -> i64 {
+    return m3r_g(c, 1) - m3r_g(c, 2);
+}
+
+pub fn m3r_u8(c: i64) -> i64 {
+    if m3r_g(c, 3) != 0 {
+        return 0;
+    }
+    let at: i64 = m3r_g(c, 2);
+    if at >= m3r_g(c, 1) {
+        return m3r_fail(c, 4, 0, 0);
+    }
+    m3r_s(c, 2, at + 1);
+    return m3r_b(m3r_g(c, 0), at);
+}
+
+// Eight bytes, little endian.
+pub fn m3r_u64(c: i64) -> i64 {
+    if m3r_g(c, 3) != 0 {
+        return 0;
+    }
+    let at: i64 = m3r_g(c, 2);
+    if m3r_g(c, 1) - at < 8 {
+        return m3r_fail(c, 4, 0, 0);
+    }
+    m3r_s(c, 2, at + 8);
+    let mut v: i64 = 0;
+    let mut k: i64 = 0;
+    while k < 8 {
+        v = v | (m3r_b(m3r_g(c, 0), at + k) << (8 * k));
+        k = k + 1;
+    }
+    return v;
+}
+
+// ULEB128 of up to ten bytes; a padded form is read (the canonical check
+// refuses it later). The tenth byte holds one bit.
+pub fn m3r_uleb(c: i64) -> i64 {
+    let mut v: i64 = 0;
+    let mut k: i64 = 0;
+    while k < 10 {
+        let byte: i64 = m3r_u8(c);
+        if m3r_g(c, 3) != 0 {
+            return 0;
+        }
+        let low: i64 = byte & 127;
+        if k == 9 && low > 1 {
+            return m3r_fail(c, 5, 0, 0);
+        }
+        v = v | (low << (7 * k));
+        if byte < 128 {
+            return v;
+        }
+        k = k + 1;
+    }
+    return m3r_fail(c, 6, 0, 0);
+}
+
+pub fn m3r_zig(c: i64) -> i64 {
+    let u: i64 = m3r_uleb(c);
+    return ((u >> 1) & m3r_max_i64()) ^ (0 - (u & 1));
+}
+
+// An element count. Each element needs at least one byte, so a count above the
+// input length is refused before any memory is taken.
+pub fn m3r_count(c: i64) -> i64 {
+    let n: i64 = m3r_uleb(c);
+    if m3r_ult(m3r_g(c, 1), n) == 1 {
+        return m3r_fail(c, 7, n, m3r_g(c, 1));
+    }
+    return n;
+}
+
+// Room for a list of `n` declared elements of at least `least` bytes each: the
+// bytes that are left bound it, whatever the count claims.
+pub fn m3r_room(c: i64, n: i64, least: i64) -> i64 {
+    return m3r_min(n, m3r_remain(c) / least + 1);
+}
+
+// A value id. Ids at or above the dense bound go on the sparse list, so the
+// verifier can give each one a slot without a table of the id's own size.
+pub fn m3r_vid(c: i64) -> i64 {
+    let v: i64 = m3r_uleb(c);
+    if m3r_g(c, 3) != 0 {
+        return 0;
+    }
+    m3r_s(c, 21, m3r_g(c, 21) + 1);
+    if m3r_ult(v, m3r_g(c, 35)) == 0 {
+        let e: i64 = m3r_cells(c, 2);
+        m3r_s(e, 0, v);
+        m3r_s(e, 1, m3r_g(c, 33));
+        m3r_s(c, 33, e);
+        m3r_s(c, 34, m3r_g(c, 34) + 1)
+    }
+    return v;
+}
+
+// A string reference: returns the rank of the string. The length is charged
+// to the budget of the parse, as in the host reader, which copies the string.
+pub fn m3r_str(c: i64) -> i64 {
+    let idx: i64 = m3r_uleb(c);
+    if m3r_g(c, 3) != 0 {
+        return 0;
+    }
+    if m3r_ult(idx, m3r_g(c, 12)) == 0 {
+        return m3r_fail(c, 11, idx, m3r_g(c, 12));
+    }
+    let left: i64 = m3r_g(c, 6) - m3r_g(m3r_g(c, 13), 2 * idx + 1);
+    if left < 0 {
+        return m3r_fail(c, 12, 0, 0);
+    }
+    m3r_s(c, 6, left);
+    return m3r_g(m3r_g(c, 14), idx);
+}
+
+// An enumerated byte: 0 .. top, or the named error with the byte.
+pub fn m3r_enum(c: i64, top: i64, code: i64) -> i64 {
+    let v: i64 = m3r_u8(c);
+    if v > top {
+        return m3r_fail(c, code, v, 0);
+    }
+    return v;
+}
+
+pub fn m3r_bool(c: i64) -> i64 {
+    if m3r_u8(c) != 0 {
+        return 1;
+    }
+    return 0;
+}
+
+// Address and length of the string with this rank.
+pub fn m3r_rank_addr(c: i64, rank: i64) -> i64 {
+    return m3r_g(m3r_g(c, 13), 2 * m3r_g(m3r_g(c, 16), rank));
+}
+
+pub fn m3r_rank_len(c: i64, rank: i64) -> i64 {
+    return m3r_g(m3r_g(c, 13), 2 * m3r_g(m3r_g(c, 16), rank) + 1);
+}

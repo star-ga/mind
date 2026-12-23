@@ -1,0 +1,49 @@
+# Copyright 2026 STARGA Inc.
+# Licensed under the Apache License, Version 2.0.
+name: mic3-reader
+description: "Build tools/mic3_reader on both back ends, run its vectors, and compare it with mindc over real artifacts."
+# The tool is its own project (tools/mic3_reader/Mind.toml), built in a copy outside the repository so the root Mind.toml
+# cannot govern it. The three routes run the same vectors; VECTORS is their exact count, so a lost or skipped vector is red.
+# The comparison emits a mic@3 artifact of each program of tests/lang_conformance and takes three forms of it: the
+# artifact, one byte changed, and the last byte cut. The answer of the tool must be that of `mindc verify`: valid for
+# valid, and for a refusal the same reason text. FLOOR and REFUSED are floors on what was compared, so an empty run is red.
+runs:
+  using: composite
+  steps:
+    - shell: bash -e {0}
+      working-directory: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        VECTORS=613; FLOOR=600; REFUSED=300
+        M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/mic3-reader"
+        rm -rf "$W"; mkdir -p "$W"; cp -r tools/mic3_reader "$W/src"
+        for b in native mlir; do
+          ( cd "$W/src" && "$M" build --backend "$b" --release --emit=binary --out="$W/$b" ) > "$W/$b.log" 2>&1 || { cat "$W/$b.log"; echo "::error::mic3_reader does not build with --backend $b"; exit 1; }
+          "$W/$b" --selftest > "$W/$b.out" || { cat "$W/$b.out"; echo "::error::mic3_reader --selftest failed on $b"; exit 1; }
+          grep -qx "vectors: $VECTORS" "$W/$b.out" && grep -qx "failed: 0" "$W/$b.out" || { cat "$W/$b.out"; echo "::error::$b did not run exactly $VECTORS vectors"; exit 1; }
+        done
+        ( cd "$W/src" && "$M" test . ) > "$W/test.log" 2>&1 || { cat "$W/test.log"; echo "::error::mindc test tools/mic3_reader failed"; exit 1; }
+        grep -q '^test result: ok\. 3 passed; 0 failed;' "$W/test.log" || { cat "$W/test.log"; echo "::error::mindc test did not pass exactly 3 tests"; exit 1; }
+        same=0; refused=0
+        compare() {
+          h=0; "$M" verify "$1" > "$W/host.out" 2> "$W/host.err" || h=$?
+          if grep -q 'did not parse for SSA check' "$W/host.err"; then "$M" inspect "$1" --diff "$1" > /dev/null 2> "$W/host.err" || true; fi
+          for b in native mlir; do
+            r=0; "$W/$b" "$1" > "$W/mind.out" || r=$?
+            why=$(sed -n 's/^reason: //p' "$W/mind.out")
+            if [ "$h" = 0 ] && [ "$r" = 0 ] && grep -qx 'verdict: valid' "$W/mind.out"; then continue; fi
+            if [ "$h" = 1 ] && [ "$r" = 1 ] && [ -n "$why" ] && grep -qF -- "$why" "$W/host.err"; then continue; fi
+            cp "$1" "$W/differs.mic3"; cat "$W/host.err" "$W/mind.out"; echo "::error::$2 ($3): mindc verify exit $h, mic3_reader ($b) exit $r"; exit 1
+          done
+          same=$((same + 1)); if [ "$h" = 1 ]; then refused=$((refused + 1)); fi
+        }
+        while IFS= read -r p; do
+          rm -f "$W/a.mic3"; "$M" "$p" --emit-mic3 "$W/a.mic3" > /dev/null 2>&1 || continue
+          [ -s "$W/a.mic3" ] || continue
+          n=$(stat -c %s "$W/a.mic3"); compare "$W/a.mic3" "$p" whole
+          cp "$W/a.mic3" "$W/b.mic3"; at=$((n * 2 / 3)); old=$(od -An -tu1 -j "$at" -N 1 "$W/a.mic3" | tr -d ' ')
+          printf "\\x$(printf %02x $((old ^ 255)))" | dd of="$W/b.mic3" bs=1 seek="$at" conv=notrunc 2>/dev/null; compare "$W/b.mic3" "$p" "byte $at changed"
+          head -c $((n - 1)) "$W/a.mic3" > "$W/b.mic3"; compare "$W/b.mic3" "$p" "last byte cut"
+        done < <(find tests/lang_conformance -name '*.mind' | sort)
+        [ "$same" -ge "$FLOOR" ] && [ "$refused" -ge "$REFUSED" ] || { echo "::error::compared $same artifacts ($refused refused), want at least $FLOOR ($REFUSED)"; exit 1; }
+        echo "mic3_reader: $VECTORS vectors on native, MLIR and mindc test; $same artifacts equal to mindc verify, $refused of them refused"

@@ -1,0 +1,257 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Names of the standard library: each module on each route, paths that are no module, and files of
+// a project with such a name.
+
+import ck_api_tools;
+import ck_case;
+import ck_imports_tools;
+import front_buf;
+import front_mem;
+import mo_state;
+import mo_table;
+
+pub fn ck_stdname_cases(t: i64) -> i64 {
+    sdn_each(t);
+    sdn_paths(t);
+    sdn_loose(t);
+    sdn_own_folder(t);
+    sdn_own_both(t);
+    sdn_own_file(t);
+    sdn_heads(t);
+    sdn_wrapper(t)
+}
+
+// Each module. `+`: a native build has it. `-`: only the other build has it. `.`: built in, without
+// a source.
+fn sdn_names() -> String {
+    "aes_gcm- arena+ async+ blas+ chacha20_poly1305- cli+ core. cpu_affinity- cpu_affinity_sys- detmath- diff. dns- ecdsa_p256- entropy- evidence- evidence_mic- fs+ fs_checked- hkdf- hpack- http- http2_frame- https- https_http1- https_io- https_probe- https_record- https_url- io+ io_canon+ iouring+ json+ json_canon- keccak- llvm- map+ math. mic_record- mic_record_table- mic_record_wire- mic_results- mlir- mlkem768- net+ os_evidence- posix- posix_sys- process+ procgroup- procgroup_sys- procgroup_text- reactor+ regex+ ring+ rsa_pss- sha256+ sha512- string+ tensor. time+ tls13_client_api- tls13_client_core- tls13_client_hello- tls13_finished- tls13_handshake- tls13_keyschedule- tls13_record- toml+ tui+ vec+ x25519- x25519mlkem768- x509- x509_bignum- x509_bundle- x509_der- x509_evidence- x509_ext- x509_name- x509_p384- x509_path- x509_sig- "
+}
+
+// Write `main.mind` with one import for each name and `tail` behind the name. `errors` gets the
+// line of the state for each import that a native build does not take, or with a tail for each one.
+fn sdn_file(t: i64, tail: String, errors: i64) -> i64 {
+    let names: String = sdn_names();
+    let text: i64 = buf_new(ck_memory(t));
+    let mut line: i64 = 0;
+    let mut p: i64 = 0;
+    while p < names.len {
+        let e: i64 = find_byte(names.addr, p, names.len, 32) - 1;
+        let mark: i64 = __mind_load_i8(names.addr + e);
+        line = line + 1;
+        buf_push_str(text, "import std.");
+        buf_push_bytes(text, names.addr + p, e - p);
+        buf_push_str(text, tail);
+        buf_push_str(text, ";\n");
+        if tail.len > 0 {
+            buf_push_str(errors, "\nerror type_check::E2002 main.mind:")
+        } else {
+            if mark == 45 {
+                buf_push_str(errors, "\nerror scope.std_module_not_in_native_seed main.mind:")
+            }
+            if mark == 46 {
+                buf_push_str(errors, "\nnote scope.std_module_not_in_native_seed main.mind:")
+            }
+        }
+        if tail.len > 0 || mark != 43 {
+            buf_push_i64(errors, line);
+            buf_push_str(errors, ":1")
+        }
+        p = e + 2;
+    }
+    buf_push_str(text, "fn main() -> i64 { 0 }\n");
+    ck_names_buffer(t, "main.mind", text);
+    line
+}
+
+// Load the file and compare with `head`, the lines of `errors` and one module.
+fn sdn_is(t: i64, route: i64, path: String, head: String, errors: i64) -> i64 {
+    let want: i64 = buf_new(ck_memory(t));
+    buf_push_str(want, head);
+    buf_push_bytes(want, buf_addr(errors), buf_len(errors));
+    buf_push_str(want, "\nbuild crate");
+    mo_reset(ck_system(t));
+    mo_set_place(ck_system(t), ck_here(t), 0);
+    let got: i64 = ck_state(t, api_load(t, route, path));
+    if bytes_eq(buf_addr(got), buf_len(got), buf_addr(want), buf_len(want)) == 1 {
+        return ck_number(t, 0, 0);
+    }
+    ck_same(t, got, "the state that the list of the names tells")
+}
+
+fn sdn_each(t: i64) -> i64 {
+    let none: i64 = buf_new(ck_memory(t));
+    let native: i64 = buf_new(ck_memory(t));
+    ck_case(t, "std-each");
+    ck_number(t, sdn_file(t, "", native), 82);
+    sdn_is(t, 0, "main.mind", "result 0", none);
+    sdn_is(t, 1, "main.mind", "result 0", none);
+    sdn_is(t, 2, "main.mind", "result 0", none);
+    sdn_is(t, 3, "main.mind", "result 1", native);
+    // The same with a project around the file.
+    ck_toml(t, "[build]\nentry = \"main.mind\"\n");
+    sdn_is(t, 0, "", "result 0", none);
+    sdn_is(t, 1, "main.mind", "result 0", none);
+    sdn_is(t, 2, "", "result 0", none);
+    sdn_is(t, 3, "", "result 1", native);
+
+    // One letter more, and it is no module.
+    let all: i64 = buf_new(ck_memory(t));
+    ck_case(t, "std-each-longer");
+    sdn_file(t, "x", all);
+    sdn_is(t, 0, "main.mind", "result 1", all);
+    sdn_is(t, 1, "main.mind", "result 1", all);
+    sdn_is(t, 2, "main.mind", "result 1", all);
+    sdn_is(t, 3, "main.mind", "result 1", all)
+}
+
+// A path names a standard module only as a whole. An alias or a second import changes nothing.
+fn sdn_paths(t: i64) -> i64 {
+    let want: String = "result 1\nerror type_check::E2002 src/main.mind:1:1\nerror type_check::E2002 src/main.mind:2:1\nerror type_check::E2002 src/main.mind:3:1\nerror type_check::E2002 src/main.mind:4:1\nerror type_check::E2002 src/main.mind:5:1\nbuild crate";
+    ck_case(t, "std-paths");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import std.vec.nosuch;\nimport std.vec.vec_new;\nimport crate.std.vec;\nimport crate.std;\nimport vec;\nimport std.vec as v;\nimport std.vec;\nimport std.vec;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind", want, want);
+    ck_says(t, 0, "std.vec.nosuch");
+    ck_says(t, 2, "crate.std.vec");
+
+    ck_case(t, "std-alias");
+    ck_file(t, "a.mind", "import std.vec as v;\nimport std.vec;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 0, "a.mind", "", "result 0\nbuild crate");
+    ck_load(t, 1, "a.mind", "", "result 0\nbuild crate");
+    ck_load(t, 2, "a.mind", "", "result 0\nbuild crate");
+    ck_load(t, 3, "a.mind", "", "result 0\nbuild crate")
+}
+
+// With `crate.` in front the path is a local one: it needs a project, and in a folder without one
+// the file can stand outside of the set.
+fn sdn_loose(t: i64) -> i64 {
+    ck_case(t, "std-crate-alone");
+    ck_file(t, "a.mind", "import crate.std.vec;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 0, "a.mind", "", "result 2\nerror type_check::E2042 a.mind:1:1");
+    ck_load(t, 1, "a.mind", "", "result 2\nerror type_check::E2042 a.mind:1:1");
+    ck_load(t, 2, "a.mind", "", "result 2\nerror type_check::E2042 a.mind:1:1");
+    ck_load(t, 3, "a.mind", "", "result 2\nerror scope.missing_project a.mind:1:1");
+    ck_case(t, "std-crate-folder");
+    ck_file(t, "a.mind", "import crate.std.vec;\nimport std.nosuch;\nimport std;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "b.mind", "import vec;\npub fn g() -> i64 { 1 }\n");
+    ck_load(t, 0, "", "", "result 1\nnote import::not_in_set a.mind:1:1\nerror type_check::E2002 a.mind:2:1\nerror type_check::E2002 a.mind:3:1\nnote import::not_in_set b.mind:1:1\nbuild crate.a crate.b")
+}
+
+// The number and the kind of what import `k` of the entry names.
+fn sdn_names_it(t: i64, k: i64, target: i64, std: i64) -> i64 {
+    sdn_names_in(t, mo_entry(ck_system(t)), k, target, std)
+}
+fn sdn_names_in(t: i64, m: i64, k: i64, target: i64, std: i64) -> i64 {
+    let im: i64 = mo_import(ck_system(t), m, k);
+    ck_number(t, mo_im_target(im), target);
+    ck_number(t, mo_im_std(im), std)
+}
+
+// A file `std/vec.mind` of the project does not take the place of the standard module.
+fn sdn_own_folder(t: i64) -> i64 {
+    let mine: String = "pub fn mine() -> i64 { 42 }\n";
+    ck_case(t, "std-own-vec");
+    ck_names_main(t);
+    ck_file(t, "src/std/vec.mind", mine);
+    ck_file(t, "src/main.mind", "import std.vec;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate", "result 0\nbuild crate");
+    sdn_names_it(t, 0, 0 - 1, 1);
+    // The last word alone is a stem, and only the project has stems.
+    ck_file(t, "src/main.mind", "import vec;\nfn main() -> i64 { vec.mine() }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate crate.std.vec", "result 0\nbuild crate crate.std.vec");
+    sdn_names_it(t, 0, 1, 0);
+
+    // Beside the folder of the entry no import reaches it.
+    ck_case(t, "std-own-above");
+    ck_names_main(t);
+    ck_file(t, "std/vec.mind", mine);
+    ck_file(t, "std/help.mind", "pub fn help() -> i64 { 42 }\n");
+    ck_file(t, "src/main.mind", "import std.vec;\nimport std.help;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate", "result 1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate");
+
+    // `std` is the folder here, and the path brings no file into the set.
+    ck_case(t, "std-own-mod");
+    ck_names_main(t);
+    ck_file(t, "src/std/mod.mind", mine);
+    ck_file(t, "src/main.mind", "import std;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate")
+}
+
+// Another import brings the file into the set, and `std.vec` is still the standard module.
+fn sdn_own_both(t: i64) -> i64 {
+    ck_case(t, "std-own-both");
+    ck_names_main(t);
+    ck_file(t, "src/std/vec.mind", "pub fn mine() -> i64 { 42 }\n");
+    ck_file(t, "src/main.mind", "import crate.std.vec;\nimport std.vec;\nimport std.map;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate crate.std.vec", "result 0\nbuild crate crate.std.vec");
+    sdn_names_it(t, 0, 1, 0);
+    sdn_names_it(t, 1, 0 - 1, 1);
+    sdn_names_it(t, 2, 0 - 1, 1)
+}
+
+// A file `std.mind` beside the entry has the key `crate.std`.
+fn sdn_own_file(t: i64) -> i64 {
+    ck_case(t, "std-file");
+    ck_names_main(t);
+    ck_file(t, "src/std.mind", "pub fn vec() -> i64 { 42 }\n");
+    ck_file(t, "src/main.mind", "import std;\nfn main() -> i64 { std.vec() }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate crate.std", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.std");
+    ck_says(t, 0, "the file of the project is `crate.std`");
+    ck_file(t, "src/main.mind", "import crate.std;\nfn main() -> i64 { std.vec() }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate crate.std", "result 0\nbuild crate crate.std");
+    // `std.vec` is the standard module and not a word of that file, and `std.map2` is nothing.
+    ck_file(t, "src/main.mind", "import std.vec;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate crate.std", "result 0\nbuild crate");
+    sdn_names_it(t, 0, 0 - 1, 1);
+    ck_file(t, "src/std.mind", "pub fn map2() -> i64 { 42 }\n");
+    ck_file(t, "src/main.mind", "import std.map2;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate crate.std", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.std")
+}
+
+// Each word that a path can begin with, with a file of the project for it, with and without a list.
+fn sdn_heads(t: i64) -> i64 {
+    let all: String = "result 1\nerror type_check::E2002 src/main.mind:3:1\nerror type_check::E2002 src/main.mind:7:1\nbuild crate.core.std.x crate crate.std.my crate.std.vec crate.std";
+    let build: String = "result 1\nerror type_check::E2002 src/main.mind:3:1\nerror type_check::E2002 src/main.mind:7:1\nbuild crate.core.std.x crate crate.std crate.std.my crate.std.vec";
+    ck_case(t, "std-heads");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import std.vec;\nimport crate.std.vec;\nimport std.my;\nimport crate.std.my;\nimport core.std.x;\nimport crate.core.std.x;\nimport std;\nimport crate.std;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/std/vec.mind", "pub fn fv() -> i64 { 1 }\n");
+    ck_file(t, "src/std/my.mind", "pub fn fm() -> i64 { 1 }\n");
+    ck_file(t, "src/core/std/x.mind", "pub fn fx() -> i64 { 1 }\n");
+    ck_file(t, "src/std.mind", "pub fn fs() -> i64 { 1 }\n");
+    ck_load(t, 0, "", "", all);
+    sdn_heads_name(t, 4, 2, 3);
+    ck_load(t, 2, "", "", build);
+    sdn_heads_name(t, 2, 3, 4);
+    ck_toml(t, "[build]\nentry = \"src/main.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/core/std/x.mind\", \"src/main.mind\", \"src/std.mind\", \"src/std/my.mind\", \"src/std/vec.mind\"]\n");
+    ck_load(t, 0, "", "", all);
+    sdn_heads_name(t, 4, 2, 3);
+    ck_load(t, 2, "", "", build);
+    sdn_heads_name(t, 2, 3, 4)
+}
+// `top`, `my` and `vec` are the numbers of the files `std.mind`, `std/my.mind` and `std/vec.mind`.
+// The entry is module 1 on both routes, and route 0 does not say which one it is.
+fn sdn_heads_name(t: i64, top: i64, my: i64, vec: i64) -> i64 {
+    sdn_names_in(t, 1, 0, 0 - 1, 1);
+    sdn_names_in(t, 1, 1, vec, 0);
+    sdn_names_in(t, 1, 2, 0 - 1, 2);
+    sdn_names_in(t, 1, 3, my, 0);
+    sdn_names_in(t, 1, 4, 0, 0);
+    sdn_names_in(t, 1, 5, 0, 0);
+    sdn_names_in(t, 1, 6, 0 - 1, 2);
+    sdn_names_in(t, 1, 7, top, 0)
+}
+
+// `std/vec.mind` of the project that imports the standard module does not import itself.
+fn sdn_wrapper(t: i64) -> i64 {
+    ck_case(t, "std-wrapper");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import crate.std.vec;\nfn main() -> i64 { vec.mine() }\n");
+    ck_file(t, "src/std/vec.mind", "import std.vec;\npub fn mine() -> i64 { 42 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate crate.std.vec", "result 0\nbuild crate crate.std.vec");
+    ck_toml(t, "[build]\nentry = \"src/main.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/main.mind\", \"src/std/vec.mind\"]\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate crate.std.vec", "result 0\nbuild crate crate.std.vec")
+}

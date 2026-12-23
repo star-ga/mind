@@ -1,0 +1,76 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The comparison with answers of the host compiler. A program with its own `main`, not a
+// part of the tool: it reads a table of cases from the standard input, makes the report of
+// each case and compares all its bytes and its exit status with the bytes that `mindc` gave.
+//
+//     mindc build --backend native --out replay diag_replay.mind
+//     cat fixtures/host_*.tsv | ./replay
+//     ./replay < fixtures/planted_faults.tsv        (3 wrong answers on purpose: must fail)
+//
+// The rows of the table are explained in diag_table.
+// Exit 0 = all cases are equal, 1 = a difference or no case, 2 = a row is wrong.
+
+import diag_buf;
+import diag_wire;
+import diag_report;
+import diag_answer;
+import diag_case;
+import diag_table;
+
+fn dy_status(v: i64) -> i64 {
+    let o: i64 = dg_new();
+    if v < 0 {
+        dg_text(o, "the request is refused")
+    } else {
+        dg_num(o, v)
+    }
+    o
+}
+
+// Make the report of the case that is ready and compare it.
+fn dy_run(c: i64, s: i64) -> i64 {
+    let r: i64 = da_report(tb_request(s));
+    let mut out: i64 = dg_new();
+    let mut err: i64 = out;
+    let mut given: i64 = 0 - 1;
+    if r != 0 {
+        out = de_out(r);
+        err = de_err(r);
+        given = de_status(r);
+    }
+    let name: i64 = tb_name(s);
+    cs_match(c, name, ", standard output", out, tb_out(s));
+    cs_match(c, name, ", error output", err, tb_err(s));
+    cs_match(c, name, ", exit status", dy_status(given), dy_status(tb_status(s)));
+    0
+}
+
+fn dy_wrong(row: i64) -> i64 {
+    let o: i64 = dg_new();
+    dg_text(o, "row ");
+    dg_num(o, row);
+    dg_text(o, " of the table is wrong\n");
+    dw_write(1, o);
+    2
+}
+
+pub fn main() -> i64 {
+    let b: i64 = dw_read(0);
+    if b == 0 {
+        return 2;
+    }
+    let c: i64 = cs_new();
+    let s: i64 = tb_new();
+    let mut more: i64 = tb_next(s, b);
+    while more == 1 {
+        dy_run(c, s);
+        more = tb_next(s, b);
+    }
+    if more < 0 {
+        return dy_wrong(tb_row(s));
+    }
+    cs_done(c)
+}

@@ -1,3 +1,5 @@
+// ASPIRATIONAL DEMO — not yet buildable with the open mindc. Today: no command. Missing: `tensor.linspace`, `tensor.randn`, `tensor.fft`.
+
 // FFT Signal Processing Example for MIND
 // Demonstrates spectral operations: fft, ifft, frequency-domain filtering
 // Compiled via MLIR → native. O(N log N) at compile time, zero overhead at runtime.

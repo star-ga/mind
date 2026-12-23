@@ -1,0 +1,115 @@
+# The smallest inputs for loops of the module that a small fault makes endless, with the answers of
+# mindc 0.10.6 (676fc904). Rows: see diag_table.mind. Each runs a loop that only a time limit ends
+# when it is wrong: the self-check of the end-to-end check, not a count of steps.
+
+case	smallest:_a_source_of_one_byte
+arg	--report=check
+arg	--format=human
+arg	--files=1
+rec	=a.mind
+rec	=a
+num	0
+num	3
+num	0 1
+rec	type-check
+rec	E2001
+rec	unknown identifier `a`
+rec	
+rec	
+rec	
+num	0
+num	3
+num	1 2
+rec	fmt
+rec	fmt::drift
+rec	file is not formatted; run `mindc fmt` to fix
+rec	=run `mindc fmt <file>` to auto-format
+rec	
+rec	
+out	a.mind:1:1: error: unknown identifier `a` [type_check::E2001]
+out	a.mind:1:2: error: file is not formatted; run `mindc fmt` to fix [fmt::drift]
+end	1
+
+case	smallest:_one_line_and_its_line_feed
+arg	--report=check
+arg	--format=human
+arg	--files=1
+rec	=b.mind
+rec	=a\n
+num	0
+num	3
+num	0 1
+rec	type-check
+rec	E2001
+rec	unknown identifier `a`
+rec	
+rec	
+rec	
+out	b.mind:1:1: error: unknown identifier `a` [type_check::E2001]
+end	1
+
+case	smallest:_two_files_with_one_path
+arg	--report=check
+arg	--format=human
+arg	--files=2
+rec	=b.mind
+rec	=a\n
+rec	=b.mind
+rec	=a\n
+num	0
+num	3
+num	0 1
+rec	type-check
+rec	E2001
+rec	unknown identifier `a`
+rec	
+rec	
+rec	
+num	1
+num	3
+num	0 1
+rec	type-check
+rec	E2001
+rec	unknown identifier `a`
+rec	
+rec	
+rec	
+out	b.mind:1:1: error: unknown identifier `a` [type_check::E2001]
+out	b.mind:1:1: error: unknown identifier `a` [type_check::E2001]
+end	1
+
+case	smallest:_a_byte_that_starts_no_character
+arg	--report=check
+arg	--format=human
+arg	--files=1
+rec	=./\x80.mind
+rec	=a\n
+num	0
+num	3
+num	0 1
+rec	type-check
+rec	E2001
+rec	unknown identifier `a`
+rec	
+rec	
+rec	
+out	./\xef\xbf\xbd.mind:1:1: error: unknown identifier `a` [type_check::E2001]
+end	1
+
+case	smallest:_a_first_byte_with_no_second
+arg	--report=check
+arg	--format=human
+arg	--files=1
+rec	=./\xc2a.mind
+rec	=a\n
+num	0
+num	3
+num	0 1
+rec	type-check
+rec	E2001
+rec	unknown identifier `a`
+rec	
+rec	
+rec	
+out	./\xef\xbf\xbda.mind:1:1: error: unknown identifier `a` [type_check::E2001]
+end	1

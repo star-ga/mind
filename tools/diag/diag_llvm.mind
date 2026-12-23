@@ -1,0 +1,205 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What to say when an LLVM tool is absent or too old. The caller finds the tools: a path and
+// a directory are buffers, a major version is a number, or -1 when it is not known. For an
+// installed tool that would do, `major` and `dir` name it, and `dir` is 0 when there is none.
+
+import diag_buf;
+import diag_cause;
+import diag_set;
+
+// The oldest release whose bufferization handles a tensor that a loop carries.
+fn dl_oldest() -> i64 {
+    20
+}
+
+// The major version in the output of `--version`: the digits after the first `version `,
+// or -1.
+pub fn dl_major(at: i64, n: i64) -> i64 {
+    let mut i: i64 = dg_find(at, n, 0, "version ");
+    if i < 0 {
+        return 0 - 1;
+    }
+    i = i + 8;
+    let from: i64 = i;
+    let mut v: i64 = 0;
+    while i < n {
+        let b: i64 = __mind_load_i8(at + i);
+        if b < 48 || b > 57 {
+            break
+        }
+        v = v * 10 + b - 48;
+        if v > 4294967295 {
+            return 0 - 1;
+        }
+        i = i + 1;
+    }
+    if i == from {
+        return 0 - 1;
+    }
+    v
+}
+
+fn dl_switch(o: i64) -> i64 {
+    dg_text(o, "put it first on PATH, or set MLIR_OPT, MLIR_TRANSLATE and CLANG")
+}
+
+fn dl_newer(o: i64, major: i64, dir: i64) -> i64 {
+    dg_text(o, "LLVM ");
+    dg_num(o, major);
+    dg_text(o, " is installed in ");
+    dg_join(o, dir);
+    dg_text(o, ": ");
+    dl_switch(o)
+}
+
+fn dl_packages(o: i64) -> i64 {
+    dg_text(o, "mlir-");
+    dg_num(o, dl_oldest());
+    dg_text(o, "-tools")
+}
+
+fn dl_install(o: i64) -> i64 {
+    dg_text(o, "install ");
+    dl_packages(o);
+    dg_text(o, " and clang-");
+    dg_num(o, dl_oldest())
+}
+
+// What to do about the tool `tool` that is not on PATH.
+pub fn dl_missing(o: i64, tool: i64, major: i64, dir: i64) -> i64 {
+    dg_byte(o, 96);
+    dg_join(o, tool);
+    dg_text(o, "` is not on PATH; ");
+    if dir != 0 {
+        dg_text(o, "LLVM ");
+        dg_num(o, major);
+        dg_text(o, " has it in ");
+        dg_join(o, dir);
+        dg_text(o, ": ");
+        return dl_switch(o);
+    }
+    dg_text(o, "install LLVM/MLIR ");
+    dg_num(o, dl_oldest());
+    dg_text(o, " (");
+    dl_packages(o);
+    dg_text(o, ", clang-");
+    dg_num(o, dl_oldest());
+    dg_text(o, ") and ");
+    dl_switch(o)
+}
+
+// The note after the output [at, at + n) of a tool that failed. The result is 1 when the
+// release `used` is the reason and the note is in `o`, else 0.
+pub fn dl_bufferize(o: i64, at: i64, n: i64, used: i64, major: i64, dir: i64) -> i64 {
+    if used < 0 || used >= dl_oldest() {
+        return 0;
+    }
+    if dg_find(at, n, 0, "bufferize") < 0 && dg_find(at, n, 0, "buffer type") < 0 {
+        return 0;
+    }
+    dg_text(o, "note: this is MLIR ");
+    dg_num(o, used);
+    dg_text(o, ", which cannot bufferize a tensor carried across a loop ");
+    dg_text(o, "or returned from several exits; MLIR ");
+    dg_num(o, dl_oldest());
+    dg_text(o, " or newer can. ");
+    if dir != 0 {
+        dl_newer(o, major, dir)
+    } else {
+        dl_install(o)
+    }
+    1
+}
+
+fn dl_found(o: i64, major: i64) -> i64 {
+    if major < 0 {
+        return dg_text(o, "a version its `--version` output does not state");
+    }
+    dg_text(o, "LLVM ");
+    dg_num(o, major)
+}
+
+// The text for a tensor program that failed on the tool `path` of release `used`. The result
+// is 0, with no text, when that release is new enough. The caller prints it after `note: `.
+pub fn dl_too_old(o: i64, path: i64, used: i64, major: i64, dir: i64) -> i64 {
+    if used >= dl_oldest() {
+        return 0;
+    }
+    dr_tag(o, dr_toolchain_absent());
+    dg_text(o, "the tensor pipeline (one-shot-bufferize) needs MLIR/LLVM ");
+    dg_num(o, dl_oldest());
+    dg_text(o, " or newer; the mlir-opt in use (");
+    dg_join(o, path);
+    dg_text(o, ") is ");
+    dl_found(o, used);
+    dg_text(o, ". ");
+    if dir != 0 {
+        dl_newer(o, major, dir)
+    } else {
+        dl_install(o);
+        dg_text(o, ", then ");
+        dl_switch(o)
+    }
+    1
+}
+
+// The warning before a tensor program runs on a tool that is too old. It is no refusal. The
+// result is the record, or 0 when that release is new enough.
+pub fn dl_warning(s: i64, path: i64, used: i64) -> i64 {
+    if used >= dl_oldest() {
+        return 0;
+    }
+    let d: i64 = ds_add(s, 0 - 1, ds_warning(), "build", "");
+    let o: i64 = dd_message(d);
+    dg_text(o, "mlir-opt ");
+    dg_join(o, path);
+    dg_text(o, " is ");
+    dl_found(o, used);
+    dg_text(o, "; the tensor pipeline (one-shot-bufferize) is supported on MLIR/LLVM ");
+    dg_num(o, dl_oldest());
+    dg_text(o, " or newer, building anyway");
+    d
+}
+
+// Append one tool of the line that names the tools of a build.
+pub fn dl_tool(o: i64, name: String, path: i64, major: i64) -> i64 {
+    if dg_len(o) > 0 {
+        dg_text(o, "; ")
+    }
+    dg_text(o, name);
+    dg_byte(o, 32);
+    dg_join(o, path);
+    dg_text(o, " (LLVM ");
+    if major < 0 {
+        return dg_text(o, "version unknown)");
+    }
+    dg_num(o, major);
+    dg_byte(o, 41)
+}
+
+// Append the cause in parentheses: the tool that is absent (0 when none is), or the back end
+// that this compiler does not have. Another cause adds nothing.
+fn dl_because(o: i64, cause: i64, tool: i64, major: i64, dir: i64) -> i64 {
+    if cause == dr_toolchain_absent() && tool != 0 {
+        dg_text(o, " (");
+        dl_missing(o, tool, major, dir);
+        return dg_byte(o, 41);
+    }
+    if cause == dr_no_native_backend() {
+        return dg_text(o, " (built without the `mlir-build` feature: no native backend)");
+    }
+    0
+}
+
+// The refusal to link a program when one of its modules has no native code.
+pub fn dl_no_link(s: i64, cause: i64, tool: i64, major: i64, dir: i64) -> i64 {
+    let d: i64 = ds_add(s, 0 - 1, ds_error(), "build", "");
+    dr_code(dd_code(d), cause);
+    ds_message_text(d, "public CPU executable requires every source module to compile natively; ");
+    ds_message_text(d, "refusing to link a runtime-JIT fallback object");
+    dl_because(dd_message(d), cause, tool, major, dir);
+    d
+}

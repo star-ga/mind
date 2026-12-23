@@ -1,0 +1,82 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The export list: its forms, its place, and names that the module does not declare.
+
+import ck_case;
+import ck_out_tools;
+
+pub fn out_list_cases(t: i64) -> i64 {
+    out_list_forms(t);
+    out_list_blocks(t);
+    out_list_ghost(t);
+    out_list_test(t)
+}
+
+fn out_list_forms(t: i64) -> i64 {
+    ck_case(t, "out-list-forms");
+    out_project(t, "import again;\nimport bare;\nimport below;\nimport empty;\nimport two;\nimport word;\nimport wrong;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/again.mind", "export { f, f }\nfn f() -> i64 { 1 }\nfn g() -> i64 { 1 }\n");
+    ck_file(t, "src/bare.mind", "export f\nfn f() -> i64 { 1 }\npub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/below.mind", "fn f() -> i64 { 1 }\nfn g() -> i64 { 1 }\nexport { f }\n");
+    ck_file(t, "src/empty.mind", "export { }\nfn f() -> i64 { 1 }\n");
+    ck_file(t, "src/two.mind", "export f\nexport { g }\nfn f() -> i64 { 1 }\nfn g() -> i64 { 1 }\nfn h() -> i64 { 1 }\n");
+    ck_file(t, "src/word.mind", "export fn f, h\nexport const K\nconst K: i64 = 3;\nconst L: i64 = 3;\nfn f() -> i64 { 1 }\nfn g() -> i64 { 1 }\nfn h() -> i64 { 1 }\n");
+    // The word before a name is not compared with the kind of the declaration.
+    ck_file(t, "src/wrong.mind", "export const f\nfn f() -> i64 { 1 }\nfn g() -> i64 { 1 }\n");
+    out_routes(t, "result 0\nbuild crate.again crate.bare crate.below crate.empty crate crate.two crate.word crate.wrong", "result 0\nbuild crate crate.again crate.bare crate.below crate.empty crate.two crate.word crate.wrong");
+    out_table(t, "crate.again", "1 f out 1 kind 1 any 1 list 1\n1 g out 0 kind 0 any 0 list 0");
+    out_table(t, "crate.bare", "1 f out 1 kind 1 any 1 list 1\n1 g out 0 kind 0 any 0 list 0");
+    out_table(t, "crate.below", "1 f out 1 kind 1 any 1 list 1\n1 g out 0 kind 0 any 0 list 0");
+    out_table(t, "crate.empty", "1 f out 0 kind 0 any 0 list 0");
+    out_table(t, "crate.two", "1 f out 1 kind 1 any 1 list 1\n1 g out 1 kind 1 any 1 list 1\n1 h out 0 kind 0 any 0 list 0");
+    out_table(t, "crate.word", "5 K out 1 kind 5 any 5 list 1\n5 L out 0 kind 0 any 0 list 0\n1 f out 1 kind 1 any 1 list 1\n1 g out 0 kind 0 any 0 list 0\n1 h out 1 kind 1 any 1 list 1");
+    out_table(t, "crate.wrong", "1 f out 1 kind 1 any 1 list 1\n1 g out 0 kind 0 any 0 list 0")
+}
+
+// Items and lists in a `module { }` block and in a bare block are those of the file.
+fn out_list_blocks(t: i64) -> i64 {
+    ck_case(t, "out-blocks");
+    out_project(t, "import a;\nimport b;\nimport c;\nimport d;\nimport e;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "module inner {\n    fn f() -> i64 { 1 }\n    module deep {\n        const K: i64 = 3;\n        pub fn g() -> i64 { K }\n    }\n}\n");
+    ck_file(t, "src/b.mind", "{\n    fn f() -> i64 { 1 }\n    struct S { x: i64 }\n}\nfn g() -> i64 { 1 }\n");
+    ck_file(t, "src/c.mind", "module inner {\n    export f\n    fn f() -> i64 { 1 }\n}\nfn g() -> i64 { 1 }\n");
+    ck_file(t, "src/d.mind", "{\n    export { f }\n    fn f() -> i64 { 1 }\n}\nfn g() -> i64 { 1 }\n");
+    ck_file(t, "src/e.mind", "export { f }\nmodule inner {\n    export { g }\n    fn g() -> i64 { 1 }\n    fn h() -> i64 { 1 }\n}\nfn f() -> i64 { 1 }\n");
+    out_routes(t, "result 0\nbuild crate.a crate.b crate.c crate.d crate.e crate", "result 0\nbuild crate crate.a crate.b crate.c crate.d crate.e");
+    out_table(t, "crate.a", "1 f out 1 kind 1 any 1 list 0\n5 K out 1 kind 5 any 5 list 0\n1 g out 1 kind 1 any 1 list 0");
+    out_table(t, "crate.b", "1 f out 1 kind 1 any 1 list 0\n2 S out 1 kind 2 any 2 list 0\n1 g out 1 kind 1 any 1 list 0");
+    out_table(t, "crate.c", "1 f out 1 kind 1 any 1 list 1\n1 g out 0 kind 0 any 0 list 0");
+    out_table(t, "crate.d", "1 f out 1 kind 1 any 1 list 1\n1 g out 0 kind 0 any 0 list 0");
+    out_table(t, "crate.e", "1 g out 1 kind 1 any 1 list 1\n1 h out 0 kind 0 any 0 list 0\n1 f out 1 kind 1 any 1 list 1");
+    // The name of a block is no name of the module and no module.
+    out_names(t, "crate.a", "inner deep", "inner=0/0 deep=0/0");
+    out_owners(t, "crate", "a inner a.inner", "a=crate.a inner=- a.inner=-")
+}
+
+// Only `mo_out_name` tells of a name in the list that another module declares, or nobody.
+fn out_list_ghost(t: i64) -> i64 {
+    ck_case(t, "out-ghost");
+    out_project(t, "import a;\nfn main() -> i64 { a.g() }\n");
+    ck_file(t, "src/a.mind", "import b;\nexport { f, g, nope }\nfn g() -> i64 { 1 }\nfn h() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "fn f() -> i64 { 1 }\n");
+    out_routes(t, "result 0\nbuild crate.a crate.b crate", "result 0\nbuild crate crate.a crate.b");
+    out_names(t, "crate.a", "f g h nope", "f=0/1 g=1/1 h=0/0 nope=0/1");
+    out_names(t, "crate.b", "f g nope", "f=1/0 g=0/0 nope=0/0");
+    out_uses(t, "crate", " crate.a");
+    out_uses(t, "crate.a", " crate.b");
+    out_uses(t, "crate.b", "")
+}
+
+fn out_list_test(t: i64) -> i64 {
+    ck_case(t, "out-test");
+    out_project(t, "import a;\nimport b;\nimport c;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "#[test]\nfn t() -> i64 { 1 }\nfn f() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "export { f }\n#[test]\nfn t() -> i64 { 1 }\nfn f() -> i64 { 1 }\n");
+    ck_file(t, "src/c.mind", "export { t }\n#[test]\nfn t() -> i64 { 1 }\nfn f() -> i64 { 1 }\n");
+    out_routes(t, "result 0\nbuild crate.a crate.b crate.c crate", "result 0\nbuild crate crate.a crate.b crate.c");
+    out_table(t, "crate.a", "1 t out 1 kind 1 any 1 list 0\n1 f out 1 kind 1 any 1 list 0");
+    out_table(t, "crate.b", "1 t out 0 kind 0 any 0 list 0\n1 f out 1 kind 1 any 1 list 1");
+    out_table(t, "crate.c", "1 t out 1 kind 1 any 1 list 1\n1 f out 0 kind 0 any 0 list 0")
+}

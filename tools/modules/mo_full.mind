@@ -1,0 +1,244 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Full paths. No call that both back ends have reads a link or tells the current folder. So the
+// full path of a folder comes from its place in each folder above it, and that of a file behind a
+// link from a search.
+
+import front_buf;
+import front_mem;
+import mo_path;
+import mo_state;
+import mo_sys;
+
+// The name of the folder with the state `s` in the folder `up`, or 0. The inode of an entry is
+// the first look; the root of a mount has another one there, so a second look takes each folder.
+fn mo_name_of_folder(mo: i64, s: i64, up: i64, up_len: i64) -> i64 {
+    let l: i64 = mo_list(mo);
+    if mo_read_folder(mo, up, l) < 0 {
+        return 0;
+    }
+    let t: i64 = mem_alloc(mo_mem(mo), 256);
+    let p: i64 = mo_text(mo);
+    let mut look: i64 = 0;
+    while look < 2 {
+        let mut i: i64 = 0;
+        while i < grow_len(l) {
+            let e: i64 = grow_get(l, i);
+            let kind: i64 = mo_get(e, 8);
+            if (kind == 4 || kind == 0) && (look == 1 || mo_get(e, 16) - __mind_load_i64(s + 8) == 0) {
+                buf_set_len(p, 0);
+                buf_push_bytes(p, up, up_len);
+                mo_push_name(mo, p, mo_get(e, 0));
+                if mo_stat_path(t, buf_to_cstr(p), 0) == 0 && mo_same_file(s, t) == 1 {
+                    return mo_get(e, 0);
+                }
+            }
+            i = i + 1;
+        }
+        look = look + 1;
+    }
+    0
+}
+
+// The full path of the folder behind a path, or -errno.
+pub fn mo_full_folder(mo: i64, path: i64, len: i64) -> i64 {
+    let up: i64 = mo_text(mo);
+    let s: i64 = mem_alloc(mo_mem(mo), 256);
+    let t: i64 = mem_alloc(mo_mem(mo), 256);
+    let parts: i64 = mo_list(mo);
+    buf_push_bytes(up, path, len);
+    buf_push_byte(up, 47);
+    let mut at_root: i64 = 0;
+    while at_root == 0 {
+        let r: i64 = mo_stat_path(s, buf_to_cstr(up), 1);
+        buf_push_str(up, "../");
+        let q: i64 = mo_stat_path(t, buf_to_cstr(up), 1);
+        if r < 0 {
+            return r;
+        }
+        if q < 0 {
+            return q;
+        }
+        if mo_same_file(s, t) == 1 {
+            at_root = 1;
+        } else {
+            let n: i64 = mo_name_of_folder(mo, s, buf_addr(up), buf_len(up));
+            if n == 0 {
+                return mo_no_file();
+            }
+            grow_push(parts, n)
+        }
+    }
+    let b: i64 = mo_text(mo);
+    let mut i: i64 = grow_len(parts);
+    while i > 0 {
+        i = i - 1;
+        buf_push_byte(b, 47);
+        mo_push_name(mo, b, grow_get(parts, i))
+    }
+    if buf_len(b) == 0 {
+        buf_push_byte(b, 47)
+    }
+    mo_name_buf(mo, b)
+}
+
+pub fn mo_current_folder(mo: i64) -> i64 {
+    if mo_get(mo, 168) == 0 {
+        let dot: String = ".";
+        mo_put(mo, 168, mo_full_folder(mo, dot.addr, 1))
+    }
+    mo_get(mo, 168)
+}
+
+// The result for a link to a file that does not lie in the searched folder.
+pub fn mo_far() -> i64 {
+    0 - 1000
+}
+
+// Add each file below the folder to `l`: [0] path  [8] inode.
+fn mo_list_files(mo: i64, folder: i64, l: i64) -> i64 {
+    let d: i64 = mo_list(mo);
+    mo_read_folder(mo, mo_name_addr(mo, folder), d);
+    let mut i: i64 = 0;
+    while i < grow_len(d) {
+        let e: i64 = grow_get(d, i);
+        let kind: i64 = mo_get(e, 8);
+        if kind != 10 {
+            let path: i64 = mo_join(mo, folder, mo_name_addr(mo, mo_get(e, 0)), mo_name_len(mo, mo_get(e, 0)));
+            let mut k: i64 = 1;
+            if kind == 4 {
+                k = 2;
+            }
+            if kind == 0 {
+                k = mo_kind(mo, mo_name_addr(mo, path), 0);
+            }
+            if k == 2 {
+                mo_list_files(mo, path, l)
+            }
+            if k == 0 || k == 1 {
+                mo_put(e, 0, path);
+                mo_put(e, 8, mo_get(e, 16));
+                grow_push(l, e)
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The folder in which the target of a link is searched: the project, else the nearest folder
+// above the link with a manifest or a repository, else the folder of the link.
+fn mo_search_folder(mo: i64, n: i64) -> i64 {
+    if mo_get(mo, 64) != 0 && mo_below(mo, n, mo_get(mo, 64)) == 1 {
+        return mo_get(mo, 64);
+    }
+    let mut here: i64 = mo_parent(mo, n);
+    while mo_name_len(mo, here) > 1 {
+        if mo_kind(mo, mo_name_addr(mo, mo_join_text(mo, here, "Mind.toml")), 0) >= 0 {
+            return here;
+        }
+        if mo_kind(mo, mo_name_addr(mo, mo_join_text(mo, here, ".git")), 0) >= 0 {
+            return here;
+        }
+        here = mo_parent(mo, here);
+    }
+    mo_parent(mo, n)
+}
+
+// The full path of the file behind the link `n`. No call that both back ends have reads a link,
+// so the file is searched by its identity. The list of files is made once for a folder.
+fn mo_link_target(mo: i64, n: i64) -> i64 {
+    let s: i64 = mem_alloc(mo_mem(mo), 256);
+    let t: i64 = mem_alloc(mo_mem(mo), 256);
+    let r: i64 = mo_stat_path(s, mo_name_addr(mo, n), 1);
+    if r < 0 {
+        return r;
+    }
+    let folder: i64 = mo_search_folder(mo, n);
+    if mo_get(mo, 216) - folder != 0 {
+        mo_put(mo, 216, folder);
+        mo_put(mo, 224, mo_list(mo));
+        mo_list_files(mo, folder, mo_get(mo, 224))
+    }
+    let l: i64 = mo_get(mo, 224);
+    let mut found: i64 = 0;
+    let mut look: i64 = 0;
+    // Some file systems show another inode in the folder than for the file.
+    while look < 2 && found == 0 {
+        let mut i: i64 = 0;
+        while i < grow_len(l) {
+            let e: i64 = grow_get(l, i);
+            if look == 1 || mo_get(e, 8) - __mind_load_i64(s + 8) == 0 {
+                if mo_stat_path(t, mo_name_addr(mo, mo_get(e, 0)), 0) == 0 && mo_same_file(s, t) == 1 {
+                    if found != 0 {
+                        // Two names of one file: the link tells which, and nobody reads it.
+                        return mo_far() - 1;
+                    }
+                    found = mo_get(e, 0);
+                }
+            }
+            i = i + 1;
+        }
+        look = look + 1;
+    }
+    if found == 0 {
+        return mo_far();
+    }
+    found
+}
+
+// The full path of a link: of the folder or the file behind it. Returns a name, -errno, or
+// `mo_far()` for a file that the search does not find.
+pub fn mo_behind_link(mo: i64, n: i64) -> i64 {
+    let k: i64 = mo_kind(mo, mo_name_addr(mo, n), 1);
+    if k < 0 {
+        return k;
+    }
+    if k == 2 {
+        return mo_full_folder(mo, mo_name_addr(mo, n), mo_name_len(mo, n));
+    }
+    mo_link_target(mo, n)
+}
+
+// The full path of `a`, taken from the full path `base` when it does not start with `/`.
+// Returns a name or -errno.
+pub fn mo_full(mo: i64, base: i64, a: i64, len: i64) -> i64 {
+    let mut here: i64 = base;
+    if find_byte(a, 0, len, 0) < len {
+        return 0 - 22;
+    }
+    if len > 0 && __mind_load_i8(a) == 47 {
+        here = mo_name_of(mo, "/");
+    }
+    let mut p: i64 = 0;
+    while p < len {
+        let e: i64 = find_byte(a, p, len, 47);
+        let n: i64 = e - p;
+        let dot: i64 = __mind_load_i8(a + p);
+        if n == 2 && dot == 46 && __mind_load_i8(a + p + 1) == 46 {
+            here = mo_parent(mo, here);
+        } else {
+            if n > 0 && (n > 1 || dot != 46) {
+                here = mo_join(mo, here, a + p, n);
+                let mut k: i64 = mo_kind(mo, mo_name_addr(mo, here), 0);
+                if k == 3 {
+                    here = mo_behind_link(mo, here);
+                    if here < 0 {
+                        return here;
+                    }
+                    k = mo_kind(mo, mo_name_addr(mo, here), 0);
+                }
+                if k < 0 {
+                    return k;
+                }
+                if e < len && k != 2 {
+                    return 0 - 20;
+                }
+            }
+        }
+        p = e + 1;
+    }
+    here
+}

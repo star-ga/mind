@@ -1,0 +1,81 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The refusals: code, place and text, as `mindc check` gives them.
+
+import front_buf;
+import front_nodes;
+import front_scan;
+import front_state;
+import loop_state;
+
+fn loop_refusal(p: i64, i: i64, k: i64) -> i64 {
+    grow_get(loop_get(p, 24), i * 4 + k)
+}
+
+// The number of the code: 2201 is E2201.
+pub fn loop_refusal_code(p: i64, i: i64) -> i64 {
+    loop_refusal(p, i, 1)
+}
+
+// The offset of the word `for`.
+pub fn loop_refusal_at(p: i64, i: i64) -> i64 {
+    node_start(loop_st(p), loop_refusal(p, i, 0))
+}
+
+// The column of an offset, in characters from 1.
+pub fn loop_column(st: i64, at: i64) -> i64 {
+    let from: i64 = at - column_of(st, at) + 1;
+    let mut n: i64 = 1;
+    let mut i: i64 = from;
+    while i < at {
+        if (__mind_load_i8(st_src(st) + i) & 192) != 128 {
+            n = n + 1;
+        }
+        i = i + 1;
+    }
+    n
+}
+
+pub fn loop_push_reason(p: i64, b: i64, i: i64) -> i64 {
+    if loop_refusal_code(p, i) > 2200 {
+        buf_push_str(b, "`#[collapse]` cannot prove a closed form: ")
+    }
+    buf_push_bytes(b, loop_refusal(p, i, 2), loop_refusal(p, i, 3))
+}
+
+// The loops that have their closed form, and the offset of the word `for` of each.
+pub fn loop_closed_count(p: i64) -> i64 {
+    grow_len(loop_get(p, 40)) / 3
+}
+pub fn loop_closed_at(p: i64, i: i64) -> i64 {
+    node_start(loop_st(p), grow_get(loop_get(p, 40), i * 3))
+}
+
+// `:LINE:COLUMN` of an offset.
+pub fn loop_push_place(p: i64, b: i64, at: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    buf_push_str(b, ":");
+    buf_push_i64(b, line_of(st, at) + 1);
+    buf_push_str(b, ":");
+    buf_push_i64(b, loop_column(st, at))
+}
+
+// What the user can do. It is the same text for each refusal with a code from E2201 on.
+pub fn loop_push_help(b: i64) -> i64 {
+    buf_push_str(b, "`#[collapse]` requires `for i in LO..HI { acc = acc + (A*i + B) }` (affine sum), ");
+    buf_push_str(b, "`for i in LO..HI { acc = acc * R }` (geometric), or `for i in LO..HI { x = f(x) }` ");
+    buf_push_str(b, "where f is a Q16.16 contraction over qmul/qadd/qsub/qdiv/cos_q16 with const bounds ");
+    buf_push_str(b, "and a const seed (fixed-point iteration)")
+}
+
+// `:LINE:COLUMN: error: TEXT [type_check::CODE]` and a line end. The path is before it.
+pub fn loop_push_refusal(p: i64, b: i64, i: i64) -> i64 {
+    loop_push_place(p, b, loop_refusal_at(p, i));
+    buf_push_str(b, ": error: ");
+    loop_push_reason(p, b, i);
+    buf_push_str(b, " [type_check::E");
+    buf_push_i64(b, loop_refusal_code(p, i));
+    buf_push_str(b, "]\n")
+}

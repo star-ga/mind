@@ -1,0 +1,176 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Byte buffers and word lists of the diagnostics.
+//
+// buffer, list: [0] address  [8] length  [16] capacity. A push changes the handle in
+// place, so a caller keeps the same handle. Nothing is freed: one report is one run.
+
+pub fn dg_new() -> i64 {
+    let h: i64 = __mind_alloc(24);
+    __mind_store_i64(h, 0);
+    __mind_store_i64(h + 8, 0);
+    __mind_store_i64(h + 16, 0);
+    h
+}
+
+pub fn dg_addr(h: i64) -> i64 {
+    __mind_load_i64(h)
+}
+
+pub fn dg_len(h: i64) -> i64 {
+    __mind_load_i64(h + 8)
+}
+
+fn dg_copy(to: i64, from: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i + 8 <= n {
+        __mind_store_i64(to + i, __mind_load_i64(from + i));
+        i = i + 8;
+    }
+    while i < n {
+        __mind_store_i8(to + i, __mind_load_i8(from + i));
+        i = i + 1;
+    }
+    n
+}
+
+// Room for `need` elements of `unit` bytes. The result is the address of the block.
+fn dg_room(h: i64, need: i64, unit: i64) -> i64 {
+    let cap: i64 = __mind_load_i64(h + 16);
+    if need <= cap {
+        return __mind_load_i64(h);
+    }
+    let mut next: i64 = cap * 2 + 32;
+    if next < need {
+        next = need;
+    }
+    let to: i64 = __mind_alloc(next * unit + 8);
+    dg_copy(to, __mind_load_i64(h), __mind_load_i64(h + 8) * unit);
+    __mind_store_i64(h, to);
+    __mind_store_i64(h + 16, next);
+    to
+}
+
+// Room for `n` more bytes after the end. The result is the address of the end.
+pub fn dg_reserve(h: i64, n: i64) -> i64 {
+    let len: i64 = dg_len(h);
+    let at: i64 = dg_room(h, len + n, 1);
+    at + len
+}
+
+pub fn dg_grew(h: i64, n: i64) -> i64 {
+    __mind_store_i64(h + 8, __mind_load_i64(h + 8) + n);
+    n
+}
+
+pub fn dg_byte(h: i64, b: i64) -> i64 {
+    let to: i64 = dg_reserve(h, 1);
+    __mind_store_i8(to, b);
+    dg_grew(h, 1)
+}
+
+pub fn dg_bytes(h: i64, at: i64, n: i64) -> i64 {
+    if n <= 0 {
+        return 0;
+    }
+    let to: i64 = dg_reserve(h, n);
+    dg_copy(to, at, n);
+    dg_grew(h, n)
+}
+
+pub fn dg_text(h: i64, s: String) -> i64 {
+    dg_bytes(h, s.addr, s.len)
+}
+
+// Append all bytes of the buffer `b`.
+pub fn dg_join(h: i64, b: i64) -> i64 {
+    dg_bytes(h, dg_addr(b), dg_len(b))
+}
+
+// Append the byte `b` `n` times.
+pub fn dg_fill(h: i64, b: i64, n: i64) -> i64 {
+    if n <= 0 {
+        return 0;
+    }
+    let to: i64 = dg_reserve(h, n);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(to + i, b);
+        i = i + 1;
+    }
+    dg_grew(h, n)
+}
+
+// Append a number that is not negative, in decimal.
+pub fn dg_num(h: i64, n: i64) -> i64 {
+    if n >= 10 {
+        dg_num(h, n / 10)
+    }
+    dg_byte(h, 48 + n % 10)
+}
+
+// A buffer that holds its own copy of the bytes.
+pub fn dg_from(at: i64, n: i64) -> i64 {
+    let h: i64 = dg_new();
+    dg_bytes(h, at, n);
+    h
+}
+
+pub fn dg_push(h: i64, v: i64) -> i64 {
+    let n: i64 = dg_len(h);
+    let at: i64 = dg_room(h, n + 1, 8);
+    __mind_store_i64(at + n * 8, v);
+    __mind_store_i64(h + 8, n + 1);
+    n
+}
+
+pub fn dg_at(h: i64, i: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(h) + i * 8)
+}
+
+pub fn dg_set(h: i64, i: i64, v: i64) -> i64 {
+    __mind_store_i64(__mind_load_i64(h) + i * 8, v);
+    v
+}
+
+// 1 when the two byte strings are the same.
+pub fn dg_same(a: i64, alen: i64, b: i64, blen: i64) -> i64 {
+    if alen - blen != 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < alen {
+        if __mind_load_i8(a + i) - __mind_load_i8(b + i) != 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// 1 when the bytes [at, at + n) are the text `s`.
+pub fn dg_is(at: i64, n: i64, s: String) -> i64 {
+    dg_same(at, n, s.addr, s.len)
+}
+
+// 1 when the bytes [at, at + n) start with the text `s`.
+pub fn dg_starts(at: i64, n: i64, s: String) -> i64 {
+    if n < s.len {
+        return 0;
+    }
+    dg_same(at, s.len, s.addr, s.len)
+}
+
+// The offset of the text `s` in the bytes [at, at + n) from `from` on, or -1.
+pub fn dg_find(at: i64, n: i64, from: i64, s: String) -> i64 {
+    let mut i: i64 = from;
+    while i + s.len <= n {
+        if dg_same(at + i, s.len, s.addr, s.len) == 1 {
+            return i;
+        }
+        i = i + 1;
+    }
+    0 - 1
+}

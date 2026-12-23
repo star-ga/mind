@@ -51,12 +51,12 @@ def lint_constant(name: str) -> int:
 
 
 HARNESS_CEILING = lint_constant("HARNESS_CEILING")
+CI_ROWS = len(re.findall(r"^ +[^#\n]*cargo test ", re.search(r"\n  build_test:\n(.*?)\n  \w+:\n", (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"), re.S)[1], re.M))  # the text of build_test, not the scanner under test
 
-# Everything the lint reads. Copied into a scratch git repo so a mutation can be
-# applied without touching the working tree.
+# Everything the lint reads, copied into a scratch git repo: a mutation never touches the working tree.
 COPIED = (
     ".github/required-ci-jobs.tsv",
-    ".github/workflows/docs-claims.yml",
+    ".github/workflows/docs-claims.yml", ".github/workflows/map-sdk.yml",
     ".github/workflows/ci.yml",
     ".github/workflows/release.yml",
     ".githooks/pre-commit",
@@ -329,7 +329,7 @@ def main() -> int:
                 failures.append(f"executed preflight {mode}: {output}")
 
     # Run the real scanner entry point against argv-recording fake cargo.  This
-    # pins the 11 semantic CI rows, positive-count contract, dynamic lock option,
+    # pins the CI_ROWS semantic CI rows, positive-count contract, dynamic lock option,
     # and the exact pre-`--` location of injected Cargo options.
     with tempfile.TemporaryDirectory() as td:
         d = Path(td)
@@ -366,16 +366,16 @@ def main() -> int:
         recorded = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
         control_seen = (d / "control.log.env").read_text(encoding="utf-8").splitlines()
         rows_seen = (d / "argv.log.env").read_text(encoding="utf-8").splitlines()
-        ok = control_seen == ["1 1"] and rows_seen == ["unset unset"] * 11
+        ok = control_seen == ["1 1"] and rows_seen == ["unset unset"] * CI_ROWS
         print(f"  [{'ok' if ok else 'FAIL'}] matrix rows do not inherit MIND_BENCH_REQUIRE/MIND_INTDOT_VNNI_VERIFY")
         if not ok:
             failures.append(f"matrix env probe: control={control_seen}, rows={sorted(set(rows_seen))}")
         bare = ["test", "--verbose", "--no-default-features", "--no-fail-fast"]
-        ok = (exact.returncode == 0 and len(recorded) == 11 and bare in recorded
+        ok = (exact.returncode == 0 and len(recorded) == CI_ROWS and bare in recorded
               and any("ffi::sys" in argv for argv in recorded) and any(argv[-2] == "autodiff_loop_refusal" for argv in recorded)
               and any("ffi_header" in argv for argv in recorded)
               and all("--locked" not in argv for argv in recorded))
-        print(f"  [{'ok' if ok else 'FAIL'}] typed executor preserves 11 unlocked CI argv: exit={exact.returncode}")
+        print(f"  [{'ok' if ok else 'FAIL'}] typed executor preserves {CI_ROWS} unlocked CI argv: exit={exact.returncode}")
         if not ok:
             failures.append(f"typed argv probe: exit={exact.returncode}, recorded={recorded}, output={exact.stdout + exact.stderr}")
 
@@ -384,7 +384,7 @@ def main() -> int:
         empty = subprocess.run([sys.executable, str(scanner), "run_cargo_test_matrix"],
                                cwd=d, env=empty_env, capture_output=True, text=True, timeout=15)
         empty_argv = log.read_text(encoding="utf-8").splitlines()
-        ok = empty.returncode != 0 and len(empty_argv) == 11 and "passed=0" in empty.stdout
+        ok = empty.returncode != 0 and len(empty_argv) == CI_ROWS and "passed=0" in empty.stdout
         print(f"  [{'ok' if ok else 'FAIL'}] zero-test matrix rows fail closed: exit={empty.returncode}")
         if not ok:
             failures.append(f"zero-test probe: exit={empty.returncode}, rows={len(empty_argv)}, output={empty.stdout + empty.stderr}")
@@ -394,7 +394,7 @@ def main() -> int:
         locked = subprocess.run([sys.executable, str(scanner), "run_cargo_test_matrix"],
                                 cwd=d, env=env, capture_output=True, text=True, timeout=15)
         locked_argv = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-        ok = (locked.returncode == 0 and len(locked_argv) == 11
+        ok = (locked.returncode == 0 and len(locked_argv) == CI_ROWS
               and all("--locked" in argv[:argv.index("--") if "--" in argv else len(argv)]
                       for argv in locked_argv))
         print(f"  [{'ok' if ok else 'FAIL'}] typed executor preserves locked CI argv: exit={locked.returncode}")
@@ -583,36 +583,35 @@ def main() -> int:
     case("CI keystone feature set drifted -> RED", remove_ci_keystone_feature,
          expect_nonzero=True, expect_in="keystone CI feature set differs")
 
-    # THE mutation named by the finding: remove the commit-message gate step.
-    # A commit message is the one artifact a later commit cannot correct, and
-    # until this lint existed nothing noticed the step's absence.
-    def del_msg_step(d: Path) -> None:
-        p = d / ".github/workflows/docs-claims.yml"
-        p.write_text(drop_step(p.read_text(encoding="utf-8"),
-                               "scripts/check_commit_messages.sh"), encoding="utf-8")
-    case("commit-message gate step deleted -> RED", del_msg_step, expect_nonzero=True)
+    # THE mutation named by the finding: remove a gate step. A commit message is the one artifact a
+    # later commit cannot correct, and until this lint existed nothing noticed that step's absence.
+    def edit_wiring(rel: str, change, needle: str):
+        def mutate(d: Path) -> None:
+            p = d / ".github" / rel
+            p.write_text(change(p.read_text(encoding="utf-8"), needle), encoding="utf-8")
+        return mutate
+    for label, workflow, script in (
+            ("commit-message", "docs-claims.yml", "scripts/check_commit_messages.sh"),
+            ("file attribution", "docs-claims.yml", "scripts/check_no_ai_attribution.sh"),
+            ("arch-mind", "ci.yml", "scripts/arch_gate.sh")):
+        case(f"{label} gate step deleted -> RED", edit_wiring(f"workflows/{workflow}", drop_step, script), expect_nonzero=True)
+    # Each line of the version check keeps its argument. The release line has none: --local exits 0 with every pin open.
+    for name, old, new in (("docs-claims.yml", " --self-test", ""), ("docs-claims.yml", " --local", ""), ("release.yml", "", " --local")):
+        def edit_version_line(d: Path, rel: str = f".github/workflows/{name}", old: str = old, new: str = new) -> None:
+            text, line = (d / rel).read_text(encoding="utf-8"), "scripts/check_version_alignment.py"
+            assert f"{line}{old}\n" in text, "the version check line is gone: the edit plants nothing"
+            (d / rel).write_text(text.replace(f"{line}{old}\n", f"{line}{new}\n"), encoding="utf-8")
+        case(f"{name}: version check line{old or new} {'deleted' if old else 'added'} -> RED", edit_version_line, True,
+             "no longer runs scripts/check_version_alignment.py")
 
-    def del_file_gate_step(d: Path) -> None:
-        p = d / ".github/workflows/docs-claims.yml"
-        p.write_text(drop_step(p.read_text(encoding="utf-8"),
-                               "scripts/check_no_ai_attribution.sh"), encoding="utf-8")
-    case("file attribution gate step deleted -> RED", del_file_gate_step, expect_nonzero=True)
-
-    def del_arch_gate_step(d: Path) -> None:
-        p = d / ".github/workflows/ci.yml"
-        p.write_text(drop_step(p.read_text(encoding="utf-8"),
-                               "scripts/arch_gate.sh"), encoding="utf-8")
-    case("arch-mind gate step deleted -> RED", del_arch_gate_step, expect_nonzero=True)
-
-    # The finding itself: the workflow carrying those gates must be in the
-    # release-required manifest, or a release can be cut from a commit where it
-    # never ran.
-    def del_manifest_row(d: Path) -> None:
-        p = d / ".github/required-ci-jobs.tsv"
-        p.write_text(drop_manifest_row(p.read_text(encoding="utf-8"), "docs-claims"),
-                     encoding="utf-8")
-    case("docs-claims row removed from the manifest -> RED", del_manifest_row,
-         expect_nonzero=True)
+    # The finding itself: each workflow that carries a gate must be in the release-required
+    # manifest and run on both events, or a release can be cut from a commit where it never ran.
+    for wf in ("docs-claims", "map-sdk"):
+        case(f"{wf} row removed from the manifest -> RED", edit_wiring("required-ci-jobs.tsv", drop_manifest_row, wf + ".yml:"),
+             True, f"has no row for {wf}.yml")
+    for wf, event in (*((w, e) for w in ("docs-claims", "map-sdk") for e in ("push", "pull_request")), ("release", "push")):
+        case(f"{wf} {event} trigger removed -> RED", edit_wiring(f"workflows/{wf}.yml", drop_manifest_row, f"  {event}:"),
+             True, f"{wf}.yml: `on.{event}` is absent")
 
     # A row whose job does not exist is a gate the release verifier will look
     # for and never find.
@@ -654,7 +653,7 @@ def main() -> int:
                        cwd=d, check=True, capture_output=True)
     case("hook payload script not executable in the index -> RED",
          unset_payload_exec_bit, expect_nonzero=True)
-
+    case("source-only gate out of pre-commit -> RED", lambda d: mutate(d / ".githooks/pre-commit", " -B scripts/check_no_binaries.py", "", "source-only gate"), expect_nonzero=True, expect_in=".githooks/pre-commit does not reach -B scripts/check_no_binaries.py")
     def del_posthooks(d: Path) -> None:
         (d / ".githooks/post-commit").unlink()
         subprocess.run(["git", "add", "-A"], cwd=d, check=True, capture_output=True)

@@ -1,0 +1,257 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The part of the self-check for a request: each record with one thing wrong must refuse it.
+
+import diag_buf;
+import diag_wire;
+import diag_request;
+import diag_set;
+import diag_report;
+import diag_answer;
+import diag_case;
+
+fn cq_buffer(s: String) -> i64 {
+    dg_from(s.addr, s.len)
+}
+
+fn cq_words(n: i64, a: i64, b: i64, d: i64) -> i64 {
+    let o: i64 = dg_new();
+    dw_word(o, a);
+    if n > 1 {
+        dw_word(o, b)
+    }
+    if n > 2 {
+        dw_word(o, d)
+    }
+    o
+}
+
+fn cq_notes(one: String, two: String) -> i64 {
+    let o: i64 = dg_new();
+    dw_record(o, cq_buffer(one));
+    dw_record(o, cq_buffer(two));
+    o
+}
+
+// The records of a request with two arguments, one file and one finding.
+fn cq_records() -> i64 {
+    let l: i64 = dg_new();
+    dg_push(l, cq_buffer("--report=compile"));
+    dg_push(l, cq_buffer("--files=1"));
+    dg_push(l, cq_buffer("=a.mind"));
+    dg_push(l, cq_buffer("=x\ny"));
+    dg_push(l, cq_words(1, 0, 0, 0));
+    dg_push(l, cq_words(1, 3, 0, 0));
+    dg_push(l, cq_words(2, 2, 3, 0));
+    dg_push(l, cq_buffer("p"));
+    dg_push(l, dg_new());
+    dg_push(l, cq_buffer("m"));
+    dg_push(l, cq_buffer("=h"));
+    dg_push(l, dg_new());
+    dg_push(l, cq_notes("1", "2"));
+    l
+}
+
+fn cq_bytes(l: i64, args: i64) -> i64 {
+    let body: i64 = dg_new();
+    let mut i: i64 = 0;
+    while i < dg_len(l) {
+        dw_record(body, dg_at(l, i));
+        i = i + 1;
+    }
+    let b: i64 = cq_buffer("MINDREQ1");
+    dw_word(b, dg_len(body));
+    dw_word(b, args);
+    dg_join(b, body);
+    b
+}
+
+// The report of the request whose record `at` is `other`, or 0.
+fn cq_with(at: i64, other: i64) -> i64 {
+    let l: i64 = cq_records();
+    dg_set(l, at, other);
+    da_report(cq_bytes(l, 2))
+}
+
+// The same for a finding with no place.
+fn cq_no_place(at: i64, other: i64) -> i64 {
+    let l: i64 = cq_records();
+    dg_set(l, 6, dg_new());
+    dg_set(l, at, other);
+    da_report(cq_bytes(l, 2))
+}
+
+fn cq_wrong(c: i64, name: String, at: i64, other: i64) -> i64 {
+    cs_is(c, name, cq_with(at, other), 0)
+}
+
+fn cq_right(c: i64, name: String, at: i64, other: i64, want: String) -> i64 {
+    let r: i64 = cq_with(at, other);
+    if r == 0 {
+        return cs_is(c, name, 0, 1);
+    }
+    cs_same(c, name, de_err(r), want)
+}
+
+fn cq_files(c: i64) -> i64 {
+    cq_right(c, "a request", 9, cq_buffer("m"), "error[p]: m\n  --> a.mind:2:1\n   | y\n   | ^\nnote: 1\nnote: 2\nhelp: h\n");
+    cq_right(c, "a source with no name", 2, dg_new(), "error[p]: m\n  --> line 2 column 1\n   | y\n   | ^\nnote: 1\nnote: 2\nhelp: h\n");
+    cq_right(c, "a source with no byte", 3, cq_buffer("="), "error[p]: m\n  --> a.mind:1:1\nnote: 1\nnote: 2\nhelp: h\n");
+    cq_wrong(c, "a path with no mark", 2, cq_buffer("a.mind"));
+    cq_wrong(c, "a text with no mark", 3, cq_buffer("x"));
+    cq_wrong(c, "a place in a file with no text", 3, dg_new());
+    cq_wrong(c, "a count of files that is no number", 1, cq_buffer("--files=x"));
+    cq_wrong(c, "a count of files that is too large", 1, cq_buffer("--files=12"));
+    cq_wrong(c, "a count of files that is wrong", 1, cq_buffer("--files=2"))
+}
+
+fn cq_finding(c: i64) -> i64 {
+    cq_wrong(c, "a file number of 7 bytes", 4, cq_buffer("0000000"));
+    cq_wrong(c, "a severity of 7 bytes", 5, cq_buffer("0000000"));
+    cq_wrong(c, "file -2", 4, cq_words(1, 0 - 2, 0, 0));
+    cs_is(c, "file -2 and no place", cq_no_place(4, cq_words(1, 0 - 2, 0, 0)), 0);
+    cs_is(c, "file -1 and no place", de_status(cq_no_place(4, cq_words(1, 0 - 1, 0, 0))), 1);
+    let zeros: i64 = cq_words(1, 0, 0, 0);
+    __mind_store_i64(zeros + 8, 7);
+    cs_is(c, "a severity of 7 zero bytes and no place", cq_no_place(5, zeros), 0);
+    cq_wrong(c, "a file that is not there", 4, cq_words(1, 1, 0, 0));
+    cq_wrong(c, "severity -1", 5, cq_words(1, 0 - 1, 0, 0));
+    cq_wrong(c, "severity 5", 5, cq_words(1, 5, 0, 0));
+    cq_right(c, "severity 4", 5, cq_words(1, 4, 0, 0), "note[p]: m\n  --> a.mind:2:1\n   | y\n   | ^\nnote: 1\nnote: 2\nhelp: h\n");
+    cq_wrong(c, "a span with no file", 4, cq_words(1, 0 - 1, 0, 0));
+    cq_wrong(c, "a place of one word", 6, cq_words(1, 1, 0, 0));
+    cq_wrong(c, "a span that starts at -1", 6, cq_words(2, 0 - 1, 1, 0));
+    cq_wrong(c, "line 0", 6, cq_words(3, 0, 1, 1));
+    cq_wrong(c, "column 0", 6, cq_words(3, 1, 0, 1));
+    cq_wrong(c, "length 0", 6, cq_words(3, 1, 1, 0));
+    cq_right(c, "line 1, column 1, length 1", 6, cq_words(3, 1, 1, 1), "error[p]: m\n  --> a.mind:1:1\n   | x\n   | ^\nnote: 1\nnote: 2\nhelp: h\n");
+    cq_right(c, "no place", 6, dg_new(), "error[p]: m\nnote: 1\nnote: 2\nhelp: h\n");
+    cq_wrong(c, "a help with no mark", 10, cq_buffer("h"));
+    cq_wrong(c, "notes that are no records", 12, cq_buffer("1"));
+    cq_wrong(c, "a fix of 15 bytes", 11, cq_buffer("000000000000000"));
+    cq_right(c, "a fix", 11, cq_words(2, 0, 1, 0), "error[p]: m\n  --> a.mind:2:1\n   | y\n   | ^\nnote: 1\nnote: 2\nhelp: h\n")
+}
+
+// The place and the text of a fix, which no reporter prints.
+fn cq_fix(c: i64) -> i64 {
+    let l: i64 = cq_records();
+    let fix: i64 = cq_words(2, 1, 3, 0);
+    dg_text(fix, "new");
+    dg_set(l, 11, fix);
+    let d: i64 = dg_at(ds_records(dq_set(dw_request(cq_bytes(l, 2)), 2)), 0);
+    cs_same(c, "the text of a fix", dd_fix(d), "new");
+    cs_is(c, "the start of a fix", dd_fix_start(d), 1);
+    cs_is(c, "the end of a fix", dd_fix_end(d), 3)
+}
+
+// A request with the arguments `one` and `two`, `files` files and no finding.
+fn cq_asks(one: String, two: String, files: i64) -> i64 {
+    let l: i64 = dg_new();
+    dg_push(l, cq_buffer(one));
+    let mut args: i64 = 2;
+    if two.len > 0 {
+        dg_push(l, cq_buffer(two));
+        args = 3;
+    }
+    let count: i64 = cq_buffer("--files=");
+    dg_num(count, files);
+    dg_push(l, count);
+    let mut i: i64 = 0;
+    while i < files {
+        dg_push(l, cq_buffer("=a"));
+        dg_push(l, cq_buffer("="));
+        i = i + 1;
+    }
+    da_report(cq_bytes(l, args))
+}
+
+fn cq_kinds(c: i64) -> i64 {
+    cs_is(c, "no report of that name", cq_asks("--report=x", "", 0), 0);
+    cs_is(c, "a status that is no number", cq_asks("--report=refusal", "--status=x", 0), 0);
+    cs_is(c, "status 0", de_status(cq_asks("--report=refusal", "--status=0", 0)), 0);
+    cs_is(c, "status 3", de_status(cq_asks("--report=refusal", "--status=3", 0)), 3);
+    cs_is(c, "a status of 18 digits", de_status(cq_asks("--report=refusal", "--status=100000000000000000", 0)), 100000000000000000);
+    cs_is(c, "a status of 19 digits", cq_asks("--report=refusal", "--status=1000000000000000000", 0), 0);
+    cs_is(c, "a status with a colon", cq_asks("--report=refusal", "--status=1:", 0), 0);
+    cs_is(c, "a count that is no number", cq_asks("--report=fix", "--fixed=/", 0), 0);
+    cs_same(c, "no count of changed files", de_out(cq_asks("--report=fix", "", 0)), "Fixed 0 files, 0 unfixable diagnostics remaining.\n");
+    cs_is(c, "early, no finding", cq_asks("--report=early", "", 0), 0);
+    cs_is(c, "layout, one file", cq_asks("--report=layout", "", 1), 0);
+    cs_same(c, "layout, two files", de_out(cq_asks("--report=layout", "--format=json", 2)), "[]\n");
+    cs_is(c, "layout, three files", cq_asks("--report=layout", "", 3), 0);
+    cs_is(c, "cause, no file", cq_asks("--report=cause", "", 0), 0);
+    cs_is(c, "cause, a text with no byte", de_status(cq_asks("--report=cause", "", 1)), 0);
+    cs_is(c, "cause, two files", cq_asks("--report=cause", "", 2), 0);
+    cs_same(c, "a format before the report", de_out(cq_asks("--format=json", "--report=check", 0)), "[]\n");
+    cs_same(c, "no format is the human form", de_out(cq_asks("--report=check", "", 0)), "")
+}
+
+// A file whose path or text is wrong, and no finding.
+fn cq_file(c: i64) -> i64 {
+    let l: i64 = dg_new();
+    dg_push(l, cq_buffer("--report=layout"));
+    dg_push(l, cq_buffer("--files=2"));
+    dg_push(l, cq_buffer("=a"));
+    dg_push(l, cq_buffer("="));
+    dg_push(l, cq_buffer("=a"));
+    dg_push(l, cq_buffer("="));
+    cs_is(c, "a layout", de_status(da_report(cq_bytes(l, 2))), 0);
+    dg_set(l, 4, cq_buffer("a"));
+    cs_is(c, "a second path with no mark", da_report(cq_bytes(l, 2)), 0);
+    dg_set(l, 4, cq_buffer("=a"));
+    dg_set(l, 3, dg_new());
+    cs_is(c, "a layout of a source with no text", da_report(cq_bytes(l, 2)), 0)
+}
+
+// `CLICOLOR` with the value 0 stops the colours of a terminal.
+fn cq_colors(c: i64) -> i64 {
+    let l: i64 = cq_records();
+    let m: i64 = dg_new();
+    dg_push(m, cq_buffer("--terminal=out"));
+    dg_push(m, cq_buffer("--terminal=err"));
+    dg_push(m, cq_buffer("--env=CLICOLOR=1"));
+    let mut i: i64 = 0;
+    while i < dg_len(l) {
+        dg_push(m, dg_at(l, i));
+        i = i + 1;
+    }
+    cs_is(c, "colours on two terminals", __mind_load_i8(dg_addr(de_err(da_report(cq_bytes(m, 5))))), 27);
+    dg_set(m, 2, cq_buffer("--env=CLICOLOR=0"));
+    cs_is(c, "CLICOLOR=0", __mind_load_i8(dg_addr(de_err(da_report(cq_bytes(m, 5))))), 101)
+}
+
+// A finding for a request with no count of files, and what is wrong around the records.
+fn cq_frame(c: i64) -> i64 {
+    let l: i64 = dg_new();
+    let all: i64 = cq_records();
+    dg_push(l, dg_at(all, 0));
+    dg_push(l, cq_words(1, 0 - 1, 0, 0));
+    let mut i: i64 = 5;
+    while i < dg_len(all) {
+        dg_push(l, dg_at(all, i));
+        i = i + 1;
+    }
+    dg_set(l, 3, dg_new());
+    cs_same(c, "no count of files", de_err(da_report(cq_bytes(l, 1))), "error[p]: m\nnote: 1\nnote: 2\nhelp: h\n");
+    cs_is(c, "a count of arguments of -1", da_report(cq_bytes(all, 0 - 1)), 0);
+    cs_is(c, "more arguments than records", dw_request(cq_bytes(all, 14)), 0);
+    let b: i64 = cq_bytes(all, 2);
+    __mind_store_i8(dg_addr(b), 77 + 1);
+    cs_is(c, "another first word", dw_request(b), 0);
+    let e: i64 = cq_bytes(dg_new(), 0);
+    cs_is(c, "a request of 24 bytes", dw_count(dw_request(e)), 0);
+    __mind_store_i64(e + 8, 23);
+    cs_is(c, "a request of 23 bytes", dw_request(e), 0)
+}
+
+pub fn cq_all(c: i64) -> i64 {
+    cq_files(c);
+    cq_finding(c);
+    cq_fix(c);
+    cq_kinds(c);
+    cq_file(c);
+    cq_colors(c);
+    cq_frame(c)
+}

@@ -1,0 +1,16 @@
+# Native-only canary. examples/mindc_mind/native_canary_gate.py builds it with the native backend.
+# The MLIR identity suite (tests/cross_substrate_identity.rs) does not run it. The `--route mlir` step of the
+# cross_substrate_identity CI job builds it with the MLIR backend on the avx2 and neon runners.
+# The refused rows cover six construct groups. The gap table of the conformance gate (tests/lang_conformance/KNOWN_GAPS.tsv)
+# names each program of that corpus that the language accepts and the native backend refuses. It names no form outside the
+# corpus: `==` on String and a const that is negative, f64 or pub are refused too, and no program of the corpus has one.
+version = "1"
+name = "native-int-match-guard"
+description = "match on integers and bool: literal and negative patterns, guards with const bounds, the operand evaluated once, one arm that runs, and return, break and continue in an arm."
+substrates = ["avx2", "neon"]
+
+[kernel]
+source = "tests/native_canaries/fixtures/native-int-match-guard/kernel.mind"
+driver = "tests/native_canaries/native-int-match-guard.main.mind"
+symbols = "im_patterns, im_once, im_loops, im_arms"
+output_encoding = "i64_le_list" # 4 i64 values, 8 little-endian bytes each, then sha256

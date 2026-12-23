@@ -3,18 +3,23 @@
 A gate whose green run states its own verdict count (the legs of the mic@3 flip
 gate, the `VERDICTS` of a gate source) must be called with exactly that count as
 its runner floor. tests/gate_assert_count_contract_test.py runs both cases with
-its `check`; the one runner it starts is the timeout case below.
+its `check`; the runners it starts are the two time limit cases below.
 """
 from __future__ import annotations
 
 import ast
+import contextlib
+import io
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import Callable
+from unittest import mock
 
+import self_host_bounded_profile_smoke as bounded  # on sys.path, as the next one
 import smoke_wiring_lint  # on sys.path: the contract test puts examples/mindc_mind there first
 
 REPO = Path(__file__).resolve().parent.parent
@@ -117,5 +122,72 @@ def case_runner_prints_what_a_gate_stopped_at_its_limit_had_written(check: Check
     check("one TIME line comes before the FAIL line", (len(times), len(fails), times < fails), (1, 1, True))
 
 
+def case_a_time_limit_is_no_proof_in_the_vacuity_sweep(check: Check) -> None:
+    """The sweep requires every compiler-dependent gate to be REJECTED with the compiler gone. A gate stopped at the
+    time limit decided nothing: under load, or with a compiler it still reached, it was counted as rejected and the
+    sweep was green by chance. Each leg must be red and name the gate, also when only one of its CI argvs is stopped.
+    The planted gates take the handle name from the runner, so this file names none."""
+    sys.path.insert(0, str(REPO / "scripts"))
+    import run_gate
+
+    handle = run_gate.ENV_POINTED_HANDLES[0]
+    head = f"import os, sys, time\nhandle = os.environ.get({handle!r})\n"
+    planted = {"rejects.py": "sys.exit(1)\n",
+               "slow_when_absent.py": "time.sleep(60 if handle else 0)\nsys.exit(1)\n",
+               "slow_when_unset.py": "time.sleep(0 if handle else 60)\nsys.exit(1)\n",
+               "slow_first_argv.py": "time.sleep(60 if sys.argv[1:] == ['slow'] else 0)\nsys.exit(1)\n"}
+
+    def swept(*gates: str) -> tuple[int, list[str], bool]:
+        """Exit code, the gates that a FAIL line calls not proven, and whether the second leg ran."""
+        out = io.StringIO()
+        with mock.patch.multiple(run_gate, ROOT=root, corpus=lambda: list(gates),
+                                 _CI_ARGVS={"slow_first_argv.py": [["slow"], []]}), contextlib.redirect_stdout(out):
+            rc = run_gate.sweep(True, 4, 5)
+        text = out.getvalue()
+        return rc, sorted(re.findall(r"^FAIL  (\S+): not proven: timed out after 5s", text, re.M)), "unset-handle leg: gates=" in text
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        (root / "scripts").mkdir()
+        shutil.copy(REPO / "scripts" / "gate_assert.py", root / "scripts")
+        for name, body in planted.items():
+            (root / name).write_text(head + body, encoding="utf-8")
+        check("sweep: gates that reject in both legs are proven", swept("rejects.py"), (0, [], True))
+        check("sweep: a time limit with the handles absent is red and named, also behind a later argv",
+              swept("rejects.py", "slow_when_absent.py", "slow_first_argv.py"), (1, ["slow_first_argv.py", "slow_when_absent.py"], False))
+        check("sweep: a time limit with the handles unset is red and named",
+              swept("rejects.py", "slow_when_unset.py"), (1, ["slow_when_unset.py"], True))
+
+
+def case_the_oom_check_reads_its_own_cgroup(check: Check) -> None:
+    """The bounded-profile gate compared `oom_kill` of /proc/vmstat before and after. That counter is of the whole host:
+    in a container a kill of another tenant turned the gate red, and without the counter -1 == -1 was a PASS. It reads
+    memory.events of the cgroup the kernel charges it to (the nearest one with the file), and without one it is red as
+    not proven."""
+    with tempfile.TemporaryDirectory() as td:
+        mount, proc = Path(td) / "cgroup", Path(td) / "self"
+        job = mount / "system.slice" / "job.service"
+        job.mkdir(parents=True)
+
+        def kills(line: str) -> object:
+            proc.write_text(line, encoding="utf-8")
+            return bounded.oom_kills(proc, mount)
+
+        check("oom: no memory.events anywhere", kills("0::/system.slice/job.service\n"), None)
+        (mount / "system.slice" / "memory.events").write_text("oom 9\noom_kill 7\noom_group_kill 8\n", encoding="utf-8")
+        check("oom: the nearest cgroup that has the file", kills("0::/system.slice/job.service\n"), 7)
+        (job / "memory.events").write_text("oom 0\noom_kill 2\n", encoding="utf-8")
+        check("oom: the own cgroup first, beside a v1 row", kills("4:memory:/x\n0::/system.slice/job.service\n"), 2)
+        check("oom: a cgroup outside the namespace is not ours", kills("0::/../system.slice\n"), None)
+        check("oom: cgroup v1 only", kills("4:memory:/x\n"), None)
+        (mount / "memory.events").write_text("oom_kill many\n", encoding="utf-8")
+        check("oom: a count that is no number", kills("0::/\n"), None)
+        check("oom: no /proc/self/cgroup", bounded.oom_kills(Path(td) / "none", mount), None)
+    check("oom: verdict", [bounded.oom_verdict(*pair)[0] for pair in ((3, 3), (3, 4), (None, 3), (3, None), (None, None))],
+          [True, False, False, False, False])
+    check("oom: what can not be read is not proven", bounded.oom_verdict(None, None)[1].startswith("not proven: "), True)
+
+
 CASES = (case_flip_gate_floor_counts_every_leg, case_declared_verdict_count_is_the_call_site_floor,
-         case_runner_prints_what_a_gate_stopped_at_its_limit_had_written)
+         case_runner_prints_what_a_gate_stopped_at_its_limit_had_written,
+         case_a_time_limit_is_no_proof_in_the_vacuity_sweep, case_the_oom_check_reads_its_own_cgroup)

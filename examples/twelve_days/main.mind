@@ -1,0 +1,62 @@
+// The Twelve Days of Christmas, in MIND.
+// The two strings are from Ian Phillipps' 1988 IOCCC entry (phillipps.orig.c).
+// As in the original there is no loop: every repeat is recursion.
+// License: CC BY-SA 4.0, as the original entry (see README.md).
+import std.string;
+import std.io;
+
+// 26 phrases, scrambled, separated by '/'.
+fn song() -> String {
+    "@n'+,#'/*{}w+/w#cdnr/+,{}r/*de}+,/*{*+,/w{%+,/w#q#n+,/#{l,+,/n{n+,/+#n+,/#;#q#n+,/+k#;*+,/'r :'d*'3,}{w+K w'K:'+}e#';dq#'l q#'+d'K#!/+k#;q#'r}eKK#}w'r}eKK{nl]'/#;#q#n'){)#}w'){){nl]'/+#n';d}rw' i;# ){nl]!/n{n#'; r{#w'r nc{nl]'/#{l,+'K {rw' iK{;[{nl]'/w#q#n'wk nw' iwk{KK{nl]!/w{%'l##w#' i; :{nl]'/*{q#'ld;r'}{nlwb!/*de}'c ;;{nl'-{}rw]'/+,}##'*}#nc,',#nw]'/+kd'+e}+;#'rdq#w! nr'/ ') }+}{rl#'{n' ')# }'+}##(!!/"
+}
+
+// Each letter decodes to the one 31 places later.
+fn key() -> String {
+    "!ek;dc i@bK'(q)-[w]*%n+r3#l,{}:\nuwloca-O;m .vpbks,fxntdCeghiry"
+}
+
+fn sing_letter(k: String, c: i64, i: i64) -> i64 {
+    if string_get_byte(k, i) == c {
+        return print_bytes(string_addr(k) + i + 31, 1);
+    }
+    sing_letter(k, c, i + 1)
+}
+
+// Skip n phrases, then sing the next one.
+fn sing(s: String, k: String, at: i64, n: i64) -> i64 {
+    let c: i64 = string_get_byte(s, at);
+    if c == 47 {
+        if n == 0 {
+            return 0;
+        }
+        return sing(s, k, at + 1, n - 1);
+    }
+    if n == 0 {
+        sing_letter(k, c, 0)
+    }
+    sing(s, k, at + 1, n)
+}
+
+fn gifts(s: String, k: String, day: i64) -> i64 {
+    if day == 0 {
+        return 0;
+    }
+    sing(s, k, 0, 26 - day);
+    gifts(s, k, day - 1)
+}
+
+fn verse(s: String, k: String, day: i64) -> i64 {
+    if day > 12 {
+        return 0;
+    }
+    // "On the" / "first" / "day of Christmas ..."
+    sing(s, k, 0, 0);
+    sing(s, k, 0, day);
+    sing(s, k, 0, 13);
+    gifts(s, k, day);
+    verse(s, k, day + 1)
+}
+
+fn main() -> i64 {
+    verse(song(), key(), 1)
+}

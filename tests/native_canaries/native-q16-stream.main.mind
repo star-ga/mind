@@ -1,0 +1,15 @@
+// Native canary driver of fixture native-q16-stream (see xsi_native_helpers.mind).
+// A zero that the build cannot calculate: the runtime call receives the address before the read.
+fn xs_zero() -> i64 {
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, 0);
+    print_bytes(cell, 0);
+    __mind_load_i64(cell)
+}
+
+fn main() -> i64 {
+    let zero: i64 = xs_zero();
+    xsi_out_i64(qs_stream(3735928559, 8192 + zero));
+    xsi_out_i64(qs_stream(1013904223, 8192 + zero));
+    0
+}

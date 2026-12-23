@@ -1,8 +1,4 @@
-// ASPIRATIONAL DEMO — not yet buildable with the open mindc.
-// Uses surface syntax pending in the strict build/lowering parser (roadmap Phase 10.6):
-// tuple-destructuring `let (a, b) = f()`, `as` casts, tensor indexing, `for i in 0..n`.
-// `mindc check` parses it (recovery parser); `mindc build` reports the exact unimplemented
-// construct + line until those land. Tracking: docs/roadmap.md Phase 10.6.
+// ASPIRATIONAL DEMO — not yet buildable with the open mindc. Today: `mindc fmt --check`. Missing: `softmax`, `matmul`, `backward`.
 
 // MLP MNIST Classifier — MIND Model Zoo
 // 3-layer Multi-Layer Perceptron for handwritten digit classification
@@ -184,7 +180,7 @@ fn main() {
     let labels: tensor<i32[32]> = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1];
 
     // Training loop
-    let lr = 0.01;
+    let lr: f32 = 0.01;
     for epoch in 0..10 {
         let (W1, b1, W2, b2, W3, b3) = train_step(x, labels, W1, b1, W2, b2, W3, b3, lr)
     }

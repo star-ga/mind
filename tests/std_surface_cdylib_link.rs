@@ -195,13 +195,20 @@ fn cdylib_has_no_undefined_mind_symbols() {
         // canaries (26/26) pin exactly that.
         "pthread_create",
         "pthread_join",
-        "pthread_once",
         "pthread_mutex_lock",
         "pthread_mutex_unlock",
         "pthread_cond_wait",
         "pthread_cond_signal",
         "pthread_cond_broadcast",
+        // The child of a fork starts with an empty pool (glibc links the second name).
+        "pthread_atfork",
+        "__register_atfork",
+        "pthread_mutex_init",
+        "pthread_cond_init",
         "sysconf",
+        // Same class: the pool holds address space back while it starts a thread.
+        "mmap",
+        "munmap",
     ];
 
     for sym_line in &undefined {

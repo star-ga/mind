@@ -1,0 +1,394 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Operands: literals, names, paths, closures and the unary operators.
+
+import front_buf;
+import front_names;
+import front_kinds;
+import front_words;
+import front_state;
+import front_nodes;
+import front_scan;
+import front_lex;
+import front_numbers;
+import front_type;
+import front_expr;
+import front_call;
+import front_brace;
+import front_stmt;
+import front_flow;
+import front_match;
+import front_tensor;
+
+// `|a, b; c: T| -> R { .. }`
+fn closure_inner(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    if expect(st, 124) < 0 {
+        return 0 - 1;
+    }
+    let from: i64 = list_begin(st);
+    skip_lines(st);
+    let mut more: i64 = 1;
+    if peek(st) == 59 {
+        more = 0;
+    }
+    while more == 1 {
+        skip_lines(st);
+        let name: i64 = take_word(st);
+        if name == 0 {
+            return st_fail(st, "expected capture name in closure");
+        }
+        list_push(st, name);
+        skip_blanks(st);
+        more = eat(st, 44);
+    }
+    let captures: i64 = list_end(st, from);
+    skip_blanks(st);
+    if expect(st, 59) < 0 {
+        return 0 - 1;
+    }
+    let params: i64 = parse_params(st, 124);
+    if params < 0 || expect(st, 124) < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    let result: i64 = parse_result(st);
+    if result < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    let body: i64 = parse_body(st);
+    if body < 0 {
+        return 0 - 1;
+    }
+    node_more(st, node_to(st, nk_closure(), start, captures, params, result), body, 0, 0, 0)
+}
+
+// `-x`, `!x`, `~x`, `&x`, `&mut x`: the operand is one atom.
+fn unary(st: i64, kind: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    st_skip(st, 1);
+    skip_blanks(st);
+    let mut writes: i64 = 0;
+    if kind - nk_ref() == 0 {
+        writes = eat_word(st, w_mut());
+        if writes == 1 {
+            skip_blanks(st)
+        }
+    }
+    let n: i64 = parse_atom(st);
+    if n < 0 {
+        return 0 - 1;
+    }
+    if kind - nk_ref() == 0 {
+        return node_to(st, kind, start, writes, n, 0);
+    }
+    node_to(st, kind, start, n, 0, 0)
+}
+
+fn string_value(st: i64, bytes: i64) -> i64 {
+    // The node of `b"x"` starts at the quote, as in the host.
+    st_skip(st, bytes);
+    let start: i64 = st_pos(st);
+    let id: i64 = take_string(st);
+    if id < 0 {
+        return 0 - 1;
+    }
+    node_to(st, nk_lit_str(), start, id, bytes, 0)
+}
+
+fn char_value(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    let v: i64 = take_char(st);
+    if v < 0 {
+        return 0 - 1;
+    }
+    node_to(st, nk_lit_int(), start, v, 4, 0)
+}
+
+fn unary_kind(st: i64, c: i64) -> i64 {
+    if c == 45 {
+        return nk_neg();
+    }
+    if c == 33 && peek2(st) != 61 {
+        return nk_not();
+    }
+    if c == 126 {
+        return nk_bitnot();
+    }
+    if c == 38 {
+        return nk_ref();
+    }
+    0
+}
+
+pub fn parse_primary(st: i64) -> i64 {
+    skip_lines(st);
+    if at_end(st) == 1 {
+        return st_fail(st, "unexpected end of input");
+    }
+    let c: i64 = peek(st);
+    if (class_of(st, c) & 1) == 1 {
+        return word_value(st, c);
+    }
+    if at_digit(st) == 1 {
+        return parse_number(st);
+    }
+    if c == 40 {
+        return parse_parens(st);
+    }
+    if c == 34 {
+        return string_value(st, 0);
+    }
+    if c == 91 {
+        return parse_array(st);
+    }
+    if c == 123 {
+        return parse_braces(st);
+    }
+    if c == 39 {
+        return char_value(st);
+    }
+    let op: i64 = unary_kind(st, c);
+    if op != 0 {
+        return unary(st, op);
+    }
+    if c == 124 {
+        st_level(st, 0 - 1);
+        let n: i64 = closure_inner(st);
+        st_level(st, 1);
+        return n;
+    }
+    unexpected(st)
+}
+
+// The byte that cannot begin a value, as one UTF-8 character.
+fn unexpected(st: i64) -> i64 {
+    let b: i64 = err_begin(st, 1);
+    let c: i64 = peek(st);
+    let mut n: i64 = 1;
+    if c >= 192 {
+        n = 2;
+    }
+    if c >= 224 {
+        n = 3;
+    }
+    if c >= 240 {
+        n = 4;
+    }
+    buf_push_str(b, "unexpected `");
+    buf_push_bytes(b, st_text(st) + st_pos(st), n);
+    buf_push_str(b, "`, expected an expression");
+    0 - 1
+}
+
+fn word_value(st: i64, c: i64) -> i64 {
+    if c == 98 && peek2(st) == 34 {
+        return string_value(st, 1);
+    }
+    let w: i64 = cur_word(st);
+    if w - w_match() == 0 {
+        return parse_match(st);
+    }
+    if w - w_if() == 0 || w - w_region() == 0 {
+        st_level(st, 0 - 1);
+        let mut n: i64 = 0;
+        if w - w_if() == 0 {
+            n = parse_if(st, 0);
+        } else {
+            n = parse_region(st);
+        }
+        st_level(st, 1);
+        return n;
+    }
+    name_value(st)
+}
+
+// `map<K, V>.new(..)`, `set<T>..`, `array<T>..`: a call of `map_new`. 0 = something else.
+fn collection_call(st: i64, start: i64, kind: i64) -> i64 {
+    let back: i64 = st_pos(st);
+    let mut depth: i64 = 0;
+    let mut more: i64 = 1;
+    while more == 1 {
+        if at_end(st) == 1 {
+            st_set_pos(st, back);
+            return 0;
+        }
+        let c: i64 = peek(st);
+        st_skip(st, 1);
+        if c == 60 {
+            depth = depth + 1;
+        }
+        if c == 62 {
+            depth = depth - 1;
+            if depth == 0 {
+                more = 0;
+            }
+        }
+    }
+    let close: i64 = st_pos(st);
+    skip_blanks(st);
+    let mut method: i64 = 0;
+    if eat(st, 46) == 1 {
+        method = take_word(st);
+        skip_blanks(st)
+    }
+    if method == 0 || peek(st) != 40 {
+        st_set_pos(st, back);
+        return 0;
+    }
+    st_skip(st, 1);
+    let args: i64 = args_after_open(st);
+    if args < 0 {
+        return 0 - 1;
+    }
+    let mut prefix: i64 = kind;
+    if kind - w_array() == 0 {
+        prefix = w_vec();
+    }
+    if kind - w_set() == 0 && method - w_new() == 0 {
+        prefix = w_map();
+    }
+    let n: i64 = node_to(st, nk_call(), start, joined_name(st, prefix, method), args, 0);
+    node_more(st, n, 0, args_names(st), 2, close)
+}
+
+fn mark_of(st: i64, id: i64) -> i64 {
+    stab_marks(st_stab(st), id)
+}
+
+// `Enum.Variant` of an enum of this file is `Enum::Variant` in the tree.
+fn variant_name(st: i64, whole: i64, dot: i64) -> i64 {
+    let tab: i64 = st_stab(st);
+    let b: i64 = buf_new(st_mem(st));
+    buf_push_bytes(b, stab_addr(tab, whole), dot);
+    buf_push_str(b, "::");
+    buf_push_bytes(b, stab_addr(tab, whole) + dot + 1, stab_len(tab, whole) - dot - 1);
+    stab_sym(tab, buf_addr(b), buf_len(b))
+}
+
+// The name of `whole` when its part before `dot` is an enum of this file, else 0.
+pub fn enum_name(st: i64, whole: i64, dot: i64) -> i64 {
+    if dot < 0 {
+        return 0;
+    }
+    let first: i64 = stab_sym(st_stab(st), stab_addr(st_stab(st), whole), dot);
+    if (mark_of(st, first) & 4) == 0 {
+        return 0;
+    }
+    variant_name(st, whole, dot)
+}
+
+// A name that is known: a call, a record or the name itself.
+fn call_record_name(st: i64, name: i64, start: i64) -> i64 {
+    if peek(st) == 40 {
+        return parse_call(st, name, start);
+    }
+    if record_ahead(st) == 1 {
+        return parse_record(st, name, start);
+    }
+    node_to(st, nk_lit_ident(), start, name, 0, 0)
+}
+
+// Is `a::b` before the last `::` an imported module? Then it is the qualifier.
+fn module_of(st: i64, whole: i64, colons: i64) -> i64 {
+    let tab: i64 = st_stab(st);
+    let a: i64 = stab_addr(tab, whole);
+    let n: i64 = stab_len(tab, whole);
+    let mut p: i64 = colons + 2;
+    while p < n {
+        if (class_of(st, __mind_load_i8(a + p)) & 2) == 0 {
+            return 0;
+        }
+        p = p + 1;
+    }
+    let qualifier: i64 = stab_sym(tab, a, colons);
+    if (mark_of(st, qualifier) & 1) == 1 {
+        return qualifier;
+    }
+    let b: i64 = buf_new(st_mem(st));
+    p = 0;
+    while p < colons {
+        let c: i64 = __mind_load_i8(a + p);
+        if c == 58 {
+            buf_push_byte(b, 46);
+            p = p + 1;
+        } else {
+            buf_push_byte(b, c)
+        }
+        p = p + 1;
+    }
+    let dotted: i64 = stab_sym(tab, buf_addr(b), buf_len(b));
+    if (mark_of(st, dotted) & 2) == 2 {
+        return qualifier;
+    }
+    0
+}
+
+fn path_value(st: i64, whole: i64, start: i64, colons: i64) -> i64 {
+    let tab: i64 = st_stab(st);
+    let qualifier: i64 = module_of(st, whole, colons);
+    let n: i64 = call_record_name(st, whole, start);
+    if n < 0 || qualifier == 0 {
+        return n;
+    }
+    let member: i64 = stab_sym(tab, stab_addr(tab, whole) + colons + 2, stab_len(tab, whole) - colons - 2);
+    if node_is(st, n, nk_call()) == 1 {
+        node_set_a(st, n, member);
+        node_set_c(st, n, qualifier);
+        return node_more(st, n, 1, node_e(st, n), 0, 0);
+    }
+    if node_is(st, n, nk_lit_ident()) == 1 {
+        return node_to(st, nk_lit_ident(), start, member, qualifier, 1);
+    }
+    n
+}
+
+fn name_value(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    let whole: i64 = take_dotted(st);
+    let dot: i64 = name_dot(st);
+    let colons: i64 = name_colons(st);
+    if peek(st) == 33 && peek2(st) != 61 {
+        return st_fail_name(st, "macro invocation `", whole, "!` is not supported; MIND has no macros");
+    }
+    skip_blanks(st);
+    if peek(st) == 60 && (whole - w_map() == 0 || whole - w_set() == 0 || whole - w_array() == 0) {
+        let n: i64 = collection_call(st, start, whole);
+        if n != 0 {
+            return n;
+        }
+    }
+    if peek(st) == 40 {
+        if whole - w_grad() == 0 {
+            return parse_grad(st, start);
+        }
+        if whole > w_tensor_call() && whole <= w_tensor_call() + tc_conv2d() - 1 {
+            return tensor_call(st, whole, start);
+        }
+    }
+    if whole - w_true() == 0 || whole - w_false() == 0 {
+        return node_to(st, nk_lit_bool(), start, 1 - (whole - w_true()), 0, 0);
+    }
+    if colons >= 0 {
+        return path_value(st, whole, start, colons);
+    }
+    if dot > 0 {
+        let variant: i64 = enum_name(st, whole, dot);
+        if variant != 0 {
+            return call_record_name(st, variant, start);
+        }
+        let first: i64 = stab_sym(st_stab(st), st_text(st) + start, dot);
+        if first - w_tensor() != 0 {
+            if record_ahead(st) == 1 {
+                return parse_record(st, whole, start);
+            }
+            // The `.` and the rest are read again as fields or as a method.
+            st_set_pos(st, start + dot);
+            return node_to(st, nk_lit_ident(), start, first, 0, 0);
+        }
+    }
+    call_record_name(st, whole, start)
+}

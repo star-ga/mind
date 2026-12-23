@@ -1,0 +1,101 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The programs that `front_change` changes: each kind of node, with each of its parts.
+//
+// The number after a program counts the changes that are another way of writing and that
+// `push_plain` does not know: `->` for `:` in a predicate, `00` for `0` in a range, `F32` for
+// `f32`, no comma between two arms, and a comma before the `|` of a closure.
+
+import front_change;
+
+fn item_samples(t: i64, h: i64) -> i64 {
+    changes(t, h, "invariant I { a: 0.1\n b: \"x\" p(x: i64): i64 { x } c: { y } a: 2 }", 1);
+    changes(t, h, "pub invariant I { p(x: i64) -> i64 { 1 } q() { } }\nlet v = I.p(1)", 0);
+    changes(t, h, "invariant A { }\ninvariant A_b { }\nlet v = A.b_c(1) + A_b.c(1)", 0);
+    changes(t, h, "pub extern const X: i32;", 0);
+    changes(t, h, "pub const C: i64 = 1", 0);
+    changes(t, h, "#[a] #[b()] #[c(d, -0.5)] pub const C = 1", 0);
+    changes(t, h, "pub type A = i64\ntype S { a: i64 }", 0);
+    changes(t, h, "pub type S { a: i64, pub b: u8 }", 0);
+    changes(t, h, "pub struct S { pub a: i64, b: T }", 0);
+    changes(t, h, "#[r(b)] pub enum E { A, B(i64, T), C { x: i64 }, D = 5, F() }", 0);
+    changes(t, h, "#[t] pub fn f<T, U>(a: T, b: U) -> T { a }", 0);
+    changes(t, h, "pub import a.b as c;\nuse d::e;\nlet x = c.f(1) + c.K + e::g(2) + a.b.h(3)", 0);
+    changes(t, h, "pub export { a, b }\nexport fn c, d", 0);
+    changes(t, h, "pub module a.b { let x = 1 }\nmodule c", 0);
+    changes(t, h, "pub extern \"C\" callconv(.c) bind(\"lib\") { fn a(b: i64, ...) -> i64; safe fn c(); unsafe fn d(); }", 0);
+    changes(t, h, "extern \"C\" bind(.address) { fn a() }\nextern \"C\" { }", 0);
+    changes(t, h, "pub trait T { fn m(self, a: i64) -> i64 fn n(self: S) }", 0);
+    changes(t, h, "pub impl T for S { fn m(self) -> i64 { 1 } fn n() { } }", 0)
+}
+
+fn flow_samples(t: i64, h: i64) -> i64 {
+    changes(t, h, "fn f() { pub let mut a: i64 = 1; let (b) = 2; let mut (c, d) = e; return a }", 0);
+    changes(t, h, "a = 1; a += 2; b[c] = 3; b[c] *= 4; d.e = 5; d.e <<= 6; b[c].d = 7", 0);
+    changes(t, h, "if a { b } else if c { d } else { e }\nif a { } else { if b { } }", 0);
+    changes(t, h, "#[u(4)] for i in a..b { c }\nfor i in 0..=5 { }\nfor i in 0..=-3 { d }", 2);
+    changes(t, h, "#[u] for i in a { b; continue }", 0);
+    changes(t, h, "while a { break }\nloop { b }\nwhile 1 { }", 0);
+    changes(t, h, "region { a }\n{ b; c }\nprint(a, b)", 0);
+    changes(t, h, "assert a, \"m\"\nassert (b, \"n\")\nassert(c, b\"o\")\nassert d\nassert (e)", 0);
+    changes(t, h, "match a { _ => 1, b if c => d, 1 => { 2 }, -5 => 3, 5u8 => 4, 0x10 => 5, 1.5 => 6 }", 6);
+    changes(t, h, "match a { \"s\" => return 1, E::A(b, _) => c = 1, E.B => continue, (d, e) => 1, (f,) => 2, (g) => 3 }", 5);
+    changes(t, h, "match a { E::C { b, d: 1, .. } => 1, true => 2, E::D() => 3, E::F { } => return 4 }", 3)
+}
+
+fn value_samples(t: i64, h: i64) -> i64 {
+    changes(t, h, "let a = 10 + 0x1F - 0o17 * 0b11 / 'c' % 1.5", 0);
+    changes(t, h, "let a = \"x\" + b\"y\" + \"\" + true", 0);
+    changes(t, h, "let a = b || c && d == e != f < g >= h << 1 | i & j ^ k .+ l .* m @ n", 0);
+    changes(t, h, "let a = (b) + (c,) + (d, e) + ()", 0);
+    changes(t, h, "let a = -b + !c + ~d + &e + &mut f", 0);
+    changes(t, h, "let a = f(b, c = 1) + g(d = 2, 3) + u8(e) + h::i(j) + k::l", 0);
+    changes(t, h, "let a = b.c(d, e = 1) + b.f + b.0 + b[c] + b[d..e]", 0);
+    changes(t, h, "let a = map<i64, [u8]>.new() + set<T>.new(1) + array<&mut T>.of(b, c = 2)", 0);
+    changes(t, h, "let a = S { b: 1, c: d } + E::F { b: 1 }\nlet x = [1, b] + [] + {1, b} + {1: b, c: 2} + {}", 0);
+    changes(t, h, "let a = b as u8 + 5u8 + (c as T)", 0);
+    changes(t, h, "fn f() -> Result<i64, E> { a?; b()? }", 0);
+    changes(t, h, "fn f() -> Option<i64> { a? }", 0);
+    changes(t, h, "let a = |b, c; d: i64| -> i64 { d }\nlet e = |; | { }", 2);
+    changes(t, h, "enum E { A, B(i64) }\nlet a = E.A + E::A + E.B(1)", 0)
+}
+
+fn tensor_samples(t: i64, h: i64) -> i64 {
+    changes(t, h, "let a = grad(b, wrt = [c, d]) + grad(e) + grad(e, wrt = [])", 0);
+    changes(t, h, "let a = tensor.sum(b, axes = [0, -1], keepdims = true) + tensor.sum(c)", 0);
+    changes(t, h, "let a = tensor.mean(b, keepdims = false, axes = []) + b.mean() + b.sum() + b.T", 0);
+    changes(t, h, "let a = tensor.reshape(b, (2, N)) + tensor.expand_dims(b, axis = 1)", 0);
+    changes(t, h, "let a = tensor.sum(b, axes = [0], axes = [1], keepdims = true, keepdims = false)", 0);
+    changes(t, h, "let a = tensor.squeeze(b, axes = [0]) + tensor.squeeze(b) + tensor.transpose(b, axes = [1, 0])", 0);
+    changes(t, h, "let a = tensor.index(b, axis = 0, i = 2) + tensor.slice(b, axis = 0, start = 1, end = 2)", 0);
+    changes(t, h, "let a = tensor.slice_stride(b, axis = 0, start = 1, end = 2, step = 3)", 0);
+    changes(t, h, "let a = tensor.gather(b, axis = 0, idx = c) + tensor.gather(b, axis = 0, c)", 0);
+    changes(t, h, "let a = tensor.dot(b, c) + tensor.matmul(b, c) + tensor.relu(b) + tensor.rand(2, 3)", 0);
+    changes(t, h, "let a = tensor.conv2d(b, c, stride_h = 1, stride_w = 2, padding = \"same\") + tensor.conv2d(b, c)", 0)
+}
+
+fn type_samples(t: i64, h: i64) -> i64 {
+    changes(t, h, "let a: tensor<f32[2, N]> = 1\nlet b: tensor<f32> = 1\nlet c: tensor<f32[]> = 1", 3);
+    changes(t, h, "let a: Tensor<f32, [2]> = 1\nlet b: Tensor[f32, (2)] = 1\nlet c: Tensor<f32> = 1", 3);
+    changes(t, h, "let a: diff tensor<f32[2]> = 1\nlet b: tensor<sparse[csr], f32[2, N]> = 1\nlet c: tensor<sparse[coo], f32> = 1", 1);
+    changes(t, h, "fn f(a: &[u8], b: [T], c: &mut [u8], d: &T, e: &mut T, g: [u8; 4]) { }", 0);
+    changes(t, h, "fn f(a: *const T, b: *mut T, c: V<T, i64>, d: (i64, T), e: (i64,), g: (T), h: ()) { }", 0);
+    changes(t, h, "type F = extern \"C\" fn(i64, T, ...) -> i64\ntype G = extern \"C\" fn()\ntype H = bytes[8]\ntype I = a.B", 0)
+}
+
+// The three counts are exact: a program or a rule of the front that changes needs new ones.
+pub fn change_cases(t: i64) -> i64 {
+    let h: i64 = change_new();
+    item_samples(t, h);
+    flow_samples(t, h);
+    value_samples(t, h);
+    tensor_samples(t, h);
+    type_samples(t, h);
+    has_kinds(t, h, 1, 55);
+    has_kinds(t, h, 101, 111);
+    has_kinds(t, h, 121, 129);
+    has_kinds(t, h, 141, 150);
+    changes_done(t, h, 284975, 80524, 305)
+}

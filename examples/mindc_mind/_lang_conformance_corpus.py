@@ -1,5 +1,6 @@
 """The corpus side of the language conformance gate: the constants, the loaders of ROWS.tsv and KNOWN_GAPS.tsv and the
-compiler lookup. A part of lang_conformance_gate.py, moved unchanged out of it to keep each file under 400 lines."""
+compiler lookup. A part of lang_conformance_gate.py, moved unchanged out of it to keep each file under 400 lines. It also has
+the reader of the native canary programs (_native_canary_table.py)."""
 from __future__ import annotations
 
 import os
@@ -91,3 +92,226 @@ def load_gaps(corpus: pathlib.Path) -> tuple[dict[str, tuple[str, str]], int]:
             raise CorpusError(f"KNOWN_GAPS.tsv: row {g['id']}: class is one of {', '.join(CLASSES)}, key is not empty")
         gaps[g["id"]] = (g["class"], g["key"])
     return gaps, len(gaps)
+
+
+# ---- the reader of the native canary programs ----
+TOKEN = re.compile(r'\s+|//[^\n]*|("(?:[^"\\]|\\.)*"|\x27(?:[^\x27\\]|\\.)\x27|\d[\d_]*(?:\.\d+)?[eE][+-]?\d+|'
+                   r'\d[\d_]*\.\d+|\d[\d_]*|[A-Za-z_]\w*|->|[=!<>]=|&&|\|\||<<|>>|\.\.|'
+                   r'[-+*/%]=|[-+*/%&|^~!<>=(){}\[\],;:.])')
+LEVELS = (("||",), ("&&",), ("==", "!=", "<", "<=", ">", ">="), ("|",), ("^",), ("&",), ("<<", ">>"), ("+", "-"), ("*", "/", "%"))
+
+
+class Program:
+    """A reader of the gated programs: .used holds the forms, with value types, of each function that main reaches."""
+
+    def __init__(self, text: str) -> None:
+        self.toks, self.i, at = [], 0, 0
+        while at < len(text):
+            m = TOKEN.match(text, at)
+            if not m:
+                raise CorpusError(f"no token at {text[at:at + 20]!r}")
+            self.toks += [m.group(1)] if m.group(1) else []
+            at = m.end()
+        self.toks.append("<end>")
+        self.used, self.fns, self.consts, self.env, self.cond, todo, seen = set(), {}, {}, {}, False, ["main"], set()
+        self.items()
+        while todo:
+            name = todo.pop()
+            if name in self.fns and name not in seen:
+                seen.add(name)
+                self.calls: list[str] = []
+                self.function(name)
+                todo += self.calls
+
+    def take(self, want: str = "") -> str:
+        self.i += 1
+        if want and self.toks[self.i - 1] != want or self.i > len(self.toks):
+            raise CorpusError(f"{want!r} expected after {' '.join(self.toks[max(0, self.i - 9):self.i])!r}")
+        return self.toks[self.i - 1]
+
+    def got(self, tok: str) -> bool:
+        hit = self.toks[self.i] == tok
+        self.i += hit
+        return hit
+
+    def type(self) -> str:
+        if not self.got("["):
+            return self.take()
+        while not self.got("]"):
+            self.take()
+        return "array"
+
+    def items(self) -> None:
+        """The constants and signatures of the top level; a body is read when main reaches it."""
+        while (kind := self.take()) != "<end>":
+            if kind == "const":
+                name = self.take()
+                self.consts[name] = self.type() if self.got(":") else "no type"
+            elif kind == "fn":
+                self.fns[self.toks[self.i]] = self.i + 1
+            self.used |= {kind} & {"import", "export", "extern"}
+            if kind in ("fn", "export", "extern", "struct", "enum"):
+                while self.take() != "{":
+                    pass
+                depth = 1
+                while depth:
+                    depth += {"{": 1, "}": -1}.get(self.take(), 0)
+
+    def result(self, name: str) -> str:
+        at = next(k for k in range(self.fns[name], len(self.toks)) if self.toks[k] in ("->", "{"))
+        return self.toks[at + 1] if self.toks[at] == "->" else "unit"
+
+    def function(self, name: str) -> None:
+        self.i, self.env = self.fns[name], {}
+        self.take("(")
+        while not self.got(")"):
+            arg = self.take()
+            self.take(":")
+            self.env[arg] = self.type()
+            self.used.add(f"parameter {self.env[arg]}")
+            self.got(",")
+        if self.got("->"):
+            self.type()
+        self.used.add(f"result {self.result(name)}")
+        self.block(self.result(name) != "unit")
+
+    def block(self, value: bool) -> str:
+        env, last = dict(self.env), "unit"
+        self.take("{")
+        while not self.got("}"):
+            last = self.statement(value)
+        self.env = env
+        return last
+
+    def statement(self, value: bool) -> str:
+        tok, nxt = self.toks[self.i], self.toks[self.i + 1]
+        form = {"while": "while", "for": "for", "break": "break", "continue": "continue", "return": "return"}.get(tok)
+        if form:
+            self.used.add(self.take())
+        if tok == "let":
+            self.let()
+        elif tok == "while":
+            self.condition()
+            self.block(False)
+        elif tok == "for":
+            self.env[self.take()] = "i64"
+            self.take("in")
+            self.expr()
+            self.take("..")
+            self.expr()
+            self.block(False)
+        elif tok == "if":
+            self.take()
+            got = self.branches(value)
+            self.used.add(f"if last value {got}" if value and self.toks[self.i] == "}" and got != "unit" else "if")
+            return got
+        elif form:
+            if tok == "return" and self.toks[self.i] not in (";", "}"):
+                self.expr()
+        elif nxt in ("=", "+=", "-=", "*=", "/=", "%="):
+            self.used.add(f"{self.env[self.take()]} {self.take()}")
+            self.expr()
+        else:
+            got = self.expr()
+            return "unit" if self.got(";") else got
+        self.got(";")
+        return "unit"
+
+    def let(self) -> None:
+        self.take()
+        self.used.add("let mut" if self.got("mut") else "let")
+        name = self.take()
+        ty = self.type() if self.got(":") else ""
+        self.take("=")
+        got = self.expr()
+        self.used.add("let _" if name == "_" else f"local {ty or got}" + ("" if ty else " with no type"))
+        self.used |= {"name bound again"} if name in self.env and name != "_" else set()
+        self.env[name] = ty or got
+
+    def condition(self) -> None:
+        self.cond = True
+        self.used.add(f"condition {self.expr()}")
+        self.cond = False
+
+    def branches(self, value: bool) -> str:
+        self.condition()
+        got = self.block(value)
+        if self.got("else"):
+            nested = self.got("if")
+            self.used.add("else if" if nested else "else")
+            other = self.branches(value) if nested else self.block(value)
+            got = other if got == "unit" else got
+        return got
+
+    def expr(self, level: int = 0) -> str:
+        if level == len(LEVELS):
+            return self.unary()
+        left = self.expr(level + 1)
+        while (op := self.toks[self.i]) in LEVELS[level]:
+            self.take()
+            self.expr(level + 1)
+            self.used.add(f"{'condition' if self.cond else 'value'} {op}" if level < 2 else f"{left} {op}")
+            left = "bool" if level < 3 else left
+        return left
+
+    def unary(self) -> str:
+        op = self.toks[self.i]
+        if op in ("-", "!", "~"):
+            self.take()
+            literal = self.toks[self.i][0].isdigit()
+            got = self.unary()
+            self.used.add(f"{op} literal {got}" if literal else f"{op} {got}")
+            return got
+        got = self.primary()
+        while self.toks[self.i] in ("[", ".", "as"):
+            how = self.take()
+            if how == "[":
+                self.expr()
+                self.take("]")
+                self.used.add("index")
+                got = "i64"
+            else:
+                name = self.type()
+                self.used.add(f"cast {got} {name}" if how == "as" else f"field {name}")
+                got = name if how == "as" else "i64"
+        return got
+
+    def primary(self) -> str:
+        tok = self.take()
+        if tok == "(":
+            got = self.expr()
+            self.take(")")
+            return got
+        if tok == "[":
+            while not self.got("]"):
+                self.expr()
+                self.got(",")
+            return "array"
+        if tok == "if":
+            outer, self.cond = self.cond, False
+            got = self.branches(True)
+            self.cond = outer
+            self.used.add(f"if value {got}")
+            return got
+        if tok[0] == "'" or re.fullmatch(r"\d.*[eE].*", tok):
+            got = "i64" if tok[0] == "'" else "f64"
+            self.used.add("literal character" if got == "i64" else "literal f64 with an exponent")
+            return got
+        if tok[0] == '"' or tok[0].isdigit() or tok in ("true", "false"):
+            got = "String" if tok[0] == '"' else "bool" if tok[0] in "tf" else "f64" if "." in tok else "i64"
+            self.used |= {f"literal {tok if got == 'bool' else got}"} | {f"escape {e}" for e in re.findall(r"\\.", tok)}
+            return got
+        if self.got("("):
+            return self.call(tok)
+        self.used |= {f"constant {self.consts[tok]}"} if tok in self.consts and tok not in self.env else set()
+        return self.env.get(tok) or self.consts.get(tok) or tok
+
+    def call(self, name: str) -> str:
+        outer, self.cond, args = self.cond, False, []
+        while not self.got(")"):
+            args.append(self.expr())
+            self.got(",")
+        self.cond = outer
+        self.calls.append(name)
+        self.used |= {f"print {a}" for a in args} if name == "print" else {"call user" if name in self.fns else f"call {name}"}
+        return self.result(name) if name in self.fns else "f64" if name.endswith("to_f64") else "i64"

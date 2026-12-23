@@ -39,7 +39,7 @@ cargo test --no-default-features
 #                a PR branch never touches ANATOMY.md), the capability-manifest
 #                claims gate, and the two whole-tree hygiene gates (no
 #                model/tool credit in a file; JSON is never an evidence-hash
-#                preimage).
+#                preimage), and the source-only gate.
 #   commit-msg   the same attribution rules over the MESSAGE you just wrote —
 #                a co-authorship trailer, a "Generated with" footer, or a
 #                model/tool credited with the work. A file can be corrected by
@@ -115,6 +115,16 @@ locally by the `commit-msg` hook and by `scripts/preflight.sh`, which checks
 `main..HEAD` before you push. All three read one pattern definition,
 `scripts/ai_attribution_patterns.sh`, so the file gate and the message gate
 cannot drift apart.
+
+### Source only: compiled files and archives
+
+The tree holds source. `scripts/check_no_binaries.py` refuses a compiled file or
+an archive, judged by name and by first bytes, unless
+`scripts/native_allowed.tsv` names it. To add a needed image, add one row in the
+same change: the exact path, the SHA-256 of the whole file (`sha256sum <file>`)
+and a reason in ASCII words that a reader understands, separated by tabs. A
+changed image needs its new hash and a removed one loses its row. The row is
+part of the review.
 
 ### Running Tests
 

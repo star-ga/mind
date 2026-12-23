@@ -1,0 +1,214 @@
+// tools/mic3_reader/m3r_map.mind — the end of an artifact: nothing, or one MAP
+// epilogue. The framing is checked here. What the entries claim (trace_hash,
+// signature) is not: cell 38 of the module says that there is such a claim.
+//
+// MAP: the byte 'M', an entry count, then entries of a key (length, UTF-8
+// bytes), a tag byte and a value: 0 string, 1 integer, 2 bytes. Every length
+// is a minimal ULEB128, no key occurs twice, and nothing follows the last
+// entry. In canonical form the keys ascend.
+
+import m3r_mem;
+import m3r_wire;
+import m3r_text;
+
+// A minimal ULEB128: a padded form is an error here.
+fn m3r_min_uleb(c: i64) -> i64 {
+    let at: i64 = m3r_g(c, 2);
+    let v: i64 = m3r_uleb(c);
+    if m3r_err(c) == 0 && m3r_g(c, 2) - at > 1 {
+        if m3r_b(m3r_g(c, 0), m3r_g(c, 2) - 1) == 0 {
+            return m3r_fail(c, 35, 0, 0);
+        }
+    }
+    return v;
+}
+
+// Skip a length-prefixed range; returns its address and leaves its length in
+// `out`. With `text` 1 the bytes must be UTF-8.
+fn m3r_span(c: i64, out: i64, text: i64) -> i64 {
+    let n: i64 = m3r_min_uleb(c);
+    if m3r_err(c) != 0 {
+        return 0;
+    }
+    if m3r_ult(m3r_remain(c), n) == 1 {
+        return m3r_fail(c, 35, 0, 0);
+    }
+    let at: i64 = m3r_g(c, 0) + m3r_g(c, 2);
+    if text == 1 {
+        if m3r_utf8(at, n) == 0 {
+            return m3r_fail(c, 35, 0, 0);
+        }
+    }
+    m3r_s(c, 2, m3r_g(c, 2) + n);
+    m3r_s(out, 0, n);
+    return at;
+}
+
+fn m3r_starts(p: i64, n: i64, lit: String) -> i64 {
+    if n < lit.len {
+        return 0;
+    }
+    if m3r_cmp(p, lit.len, lit.addr, lit.len) == 0 {
+        return 1;
+    }
+    return 0;
+}
+
+fn m3r_is(p: i64, n: i64, lit: String) -> i64 {
+    if n != lit.len {
+        return 0;
+    }
+    return m3r_starts(p, n, lit);
+}
+
+// 1 when the key is a claim about the artifact: an evidence or a signature key.
+fn m3r_claim(p: i64, n: i64) -> i64 {
+    return m3r_starts(p, n, "signature.") + m3r_starts(p, n, "evidence_chain.");
+}
+
+// 1 when the key is in a reserved namespace and is not a key of it.
+pub fn m3r_reserved(p: i64, n: i64) -> i64 {
+    if m3r_starts(p, n, "signature.") == 1 {
+        let q: i64 = p + 10;
+        let m: i64 = n - 10;
+        let mut known: i64 = m3r_is(q, m, "scheme") + m3r_is(q, m, "pubkey") + m3r_is(q, m, "ed25519");
+        known = known + m3r_is(q, m, "mldsa_pubkey") + m3r_is(q, m, "mldsa") + m3r_is(q, m, "mldsa87_pubkey");
+        known = known + m3r_is(q, m, "mldsa87") + m3r_is(q, m, "slhdsa_pubkey") + m3r_is(q, m, "slhdsa");
+        return 1 - known;
+    }
+    if m3r_starts(p, n, "evidence_chain.") == 1 {
+        let q: i64 = p + 15;
+        let m: i64 = n - 15;
+        let mut known: i64 = m3r_is(q, m, "collapse_receipts") + m3r_is(q, m, "determinism") + m3r_is(q, m, "parent");
+        known = known + m3r_is(q, m, "schema") + m3r_is(q, m, "substrate") + m3r_is(q, m, "toolchain");
+        known = known + m3r_is(q, m, "trace_hash") + m3r_is(q, m, "trace_hash_kind");
+        return 1 - known;
+    }
+    return 0;
+}
+
+// Read the entries. `keys` gets [addr | len] per key and `spans` the entry
+// bytes [addr | len]. Returns the number of keys read, also on an error.
+fn m3r_entries(c: i64, n: i64, keys: i64, spans: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        let from: i64 = m3r_g(c, 2);
+        let at: i64 = m3r_span(c, keys + 16 * i + 8, 1);
+        if m3r_err(c) != 0 {
+            return i;
+        }
+        m3r_s(keys, 2 * i, at);
+        let tag: i64 = m3r_enum(c, 2, 35);
+        if m3r_err(c) != 0 {
+            return i + 1;
+        }
+        if tag == 1 {
+            m3r_min_uleb(c)
+        } else {
+            // The span cells of this entry are free until the value is read.
+            m3r_span(c, spans + 16 * i, 1 - tag / 2)
+        }
+        if m3r_err(c) != 0 {
+            return i + 1;
+        }
+        m3r_s(spans, 2 * i, m3r_g(c, 0) + from);
+        m3r_s(spans, 2 * i + 1, m3r_g(c, 2) - from);
+        i = i + 1;
+    }
+    return n;
+}
+
+// The lowest index whose key occurs before it, or -1.
+fn m3r_twin(keys: i64, order: i64, n: i64) -> i64 {
+    let mut low: i64 = 0 - 1;
+    let mut i: i64 = 1;
+    while i < n {
+        let a: i64 = m3r_g(order, i - 1);
+        let b: i64 = m3r_g(order, i);
+        if m3r_cmp(m3r_g(keys, 2 * a), m3r_g(keys, 2 * a + 1), m3r_g(keys, 2 * b), m3r_g(keys, 2 * b + 1)) == 0 {
+            if low < 0 || b < low {
+                low = b;
+            }
+        }
+        i = i + 1;
+    }
+    return low;
+}
+
+fn m3r_key_error(c: i64, code: i64, keys: i64, i: i64) -> i64 {
+    m3r_s(c, 3, code);
+    m3r_s(c, 37, keys + 16 * i);
+    return code;
+}
+
+// Offset in the MAP of the first byte that differs from the entries in key
+// order, or -1.
+fn m3r_disorder(c: i64, spans: i64, order: i64, n: i64, first: i64) -> i64 {
+    let mut at: i64 = first;
+    let mut i: i64 = 0;
+    while i < n {
+        let e: i64 = m3r_g(order, i);
+        if e != i {
+            let p: i64 = m3r_g(spans, 2 * e);
+            let mut k: i64 = 0;
+            while k < m3r_g(spans, 2 * e + 1) {
+                if m3r_b(p, k) != m3r_b(m3r_g(c, 0), at + k) {
+                    return at + k - m3r_g(c, 32);
+                }
+                k = k + 1;
+            }
+        }
+        at = at + m3r_g(spans, 2 * e + 1);
+        i = i + 1;
+    }
+    return 0 - 1;
+}
+
+// Check what follows the body. Sets cell 36 to the entry count (-1: no MAP).
+// Returns 0 or the error code; 38 is a MAP that parses but is not canonical.
+pub fn m3r_tail(c: i64) -> i64 {
+    let from: i64 = m3r_g(c, 32);
+    m3r_s(c, 2, from);
+    if m3r_remain(c) == 0 {
+        return 0;
+    }
+    if m3r_b(m3r_g(c, 0), from) != 77 {
+        m3r_fail(c, 34, from, 0);
+        return 34;
+    }
+    m3r_s(c, 2, from + 1);
+    let n: i64 = m3r_min_uleb(c);
+    if m3r_err(c) != 0 || m3r_ult(m3r_remain(c) / 3, n) == 1 {
+        return m3r_s(c, 3, 35);
+    }
+    let first: i64 = m3r_g(c, 2);
+    let keys: i64 = m3r_cells(c, 2 * n + 2);
+    let spans: i64 = m3r_cells(c, 2 * n + 2);
+    let order: i64 = m3r_cells(c, n + 1);
+    let got: i64 = m3r_entries(c, n, keys, spans);
+    m3r_order(keys, got, order);
+    let twin: i64 = m3r_twin(keys, order, got);
+    if twin >= 0 {
+        return m3r_key_error(c, 36, keys, twin);
+    }
+    if m3r_err(c) != 0 || m3r_remain(c) != 0 {
+        return m3r_s(c, 3, 35);
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        if m3r_reserved(m3r_g(keys, 2 * i), m3r_g(keys, 2 * i + 1)) == 1 {
+            return m3r_key_error(c, 37, keys, i);
+        }
+        if m3r_claim(m3r_g(keys, 2 * i), m3r_g(keys, 2 * i + 1)) == 1 {
+            m3r_s(c, 38, 1)
+        }
+        i = i + 1;
+    }
+    m3r_s(c, 36, n);
+    let off: i64 = m3r_disorder(c, spans, order, n, first);
+    if off >= 0 {
+        m3r_fail(c, 38, off, 0);
+        return 38;
+    }
+    return 0;
+}

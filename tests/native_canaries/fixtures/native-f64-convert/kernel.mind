@@ -1,0 +1,189 @@
+// Scalar f64 arithmetic over a seeded stream, ordered comparisons with infinities and NaN,
+// and the two conversions: i64 to f64 (round to nearest, ties to even) and f64 to i64
+// (toward zero; saturates at the i64 limits, NaN gives 0). The bits of a NaN never reach
+// the output, because they differ between instruction sets.
+// The edge inputs are made from a zero that the driver reads when the program runs, so the program
+// calculates each edge. A constant input proves nothing on a route that folds it.
+// The first branch of a function is never taken here. The self-call in it keeps the function out of
+// its callers, so that each function runs from its own code on every route.
+
+fn fc_mix(acc: i64, v: i64) -> i64 {
+    if (v ^ (v >> 7)) == 3141592653589793238 {
+        return fc_mix(acc, v - 1) * 3 + 1;
+    }
+    acc * 1000003 + v
+}
+
+pub fn fc_stream(seed: i64, rounds: i64) -> i64 {
+    if (rounds ^ (rounds >> 7)) == 3141592653589793238 {
+        return fc_stream(seed, rounds - 1) * 3 + 1;
+    }
+    let mut st: i64 = seed;
+    let mut acc: i64 = 0;
+    let mut run: f64 = 1.0;
+    let mut i: i64 = 0;
+    while i < rounds {
+        st = st * 6364136223846793005 + 1442695040888963407;
+        let a: f64 = ((st >> 40) as f64) / 1024.0;
+        st = st * 6364136223846793005 + 1442695040888963407;
+        let b: f64 = (((st >> 40) | 1) as f64) / 3.0;
+        let r: f64 = a * b + a / b - b;
+        run = run * 0.5 + r / 7.0;
+        acc = fc_mix(acc, __mind_f64_to_bits(r));
+        acc = fc_mix(acc, __mind_f64_to_bits(run));
+        acc = fc_mix(acc, r as i64);
+        acc = fc_mix(acc, run as i64);
+        i = i + 1;
+    }
+    acc
+}
+
+fn fc_order(a: f64, b: f64) -> i64 {
+    if __mind_f64_to_bits(a) == 3141592653589793238 {
+        return fc_order(a - 1.0, b) * 3 + 1;
+    }
+    let mut bits: i64 = 0;
+    if a < b {
+        bits = bits + 1;
+    }
+    if a <= b {
+        bits = bits + 2;
+    }
+    if a > b {
+        bits = bits + 4;
+    }
+    if a >= b {
+        bits = bits + 8;
+    }
+    if a == b {
+        bits = bits + 16;
+    }
+    if a != b {
+        bits = bits + 32;
+    }
+    bits
+}
+
+fn fc_pick(i: i64, z: f64) -> f64 {
+    if (i ^ (i >> 7)) == 3141592653589793238 {
+        return fc_pick(i - 1, z) * 3.0 + 1.0;
+    }
+    let one: f64 = 1.0;
+    if i == 0 {
+        return z;
+    }
+    if i == 1 {
+        return (z - one) * z;
+    }
+    if i == 2 {
+        return one;
+    }
+    if i == 3 {
+        return z - one;
+    }
+    if i == 4 {
+        return one / z;
+    }
+    if i == 5 {
+        return (z - one) / z;
+    }
+    z / z
+}
+
+pub fn fc_compare(z: f64) -> i64 {
+    if __mind_f64_to_bits(z) == 3141592653589793238 {
+        return fc_compare(z - 1.0) * 3 + 1;
+    }
+    let mut acc: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 7 {
+        let mut j: i64 = 0;
+        while j < 7 {
+            acc = fc_mix(acc, fc_order(fc_pick(i, z), fc_pick(j, z)));
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    acc
+}
+
+// `zero` is 0, and the build does not know it.
+pub fn fc_widen(zero: i64) -> i64 {
+    if (zero ^ (zero >> 7)) == 3141592653589793238 {
+        return fc_widen(zero - 1) * 3 + 1;
+    }
+    let max: i64 = 9223372036854775807 + zero;
+    let mut acc: i64 = 0;
+    let mut p: i64 = 0;
+    while p < 63 {
+        let base: i64 = (1 << p) + zero;
+        let lo: f64 = (base - 1) as f64;
+        let mid: f64 = base as f64;
+        let hi: f64 = (base + 1) as f64;
+        let neg: f64 = (0 - base - 1) as f64;
+        acc = fc_mix(acc, __mind_f64_to_bits(lo));
+        acc = fc_mix(acc, __mind_f64_to_bits(mid));
+        acc = fc_mix(acc, __mind_f64_to_bits(hi));
+        acc = fc_mix(acc, __mind_f64_to_bits(neg));
+        p = p + 1;
+    }
+    acc = fc_mix(acc, __mind_f64_to_bits(max as f64));
+    fc_mix(acc, __mind_f64_to_bits((0 - max - 1) as f64))
+}
+
+// The sign of zero.
+pub fn fc_zero_sign(z: f64) -> i64 {
+    if __mind_f64_to_bits(z) == 3141592653589793238 {
+        return fc_zero_sign(z - 1.0) * 3 + 1;
+    }
+    __mind_f64_to_bits((z - 1.0) * z)
+}
+
+// Products and sums of subnormal size, from the seeded stream: the smallest normal exponent with a
+// seeded fraction, times 2^-38. A CPU that reads or writes a subnormal as zero changes this value.
+pub fn fc_subnormal(seed: i64) -> i64 {
+    if (seed ^ (seed >> 7)) == 3141592653589793238 {
+        return fc_subnormal(seed - 1) * 3 + 1;
+    }
+    let mut st: i64 = seed;
+    let mut acc: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 64 {
+        st = st * 6364136223846793005 + 1442695040888963407;
+        let n: f64 = __mind_bits_to_f64(4503599627370496 | (st & 4503599627370495));
+        let t: f64 = n * (1.0 / 274877906944.0);
+        acc = fc_mix(acc, __mind_f64_to_bits(t));
+        acc = fc_mix(acc, __mind_f64_to_bits(t + t));
+        i = i + 1;
+    }
+    acc
+}
+
+fn fc_narrow_one(acc: i64, v: f64) -> i64 {
+    if (acc ^ (acc >> 7)) == 3141592653589793238 {
+        return fc_narrow_one(acc - 1, v) * 3 + 1;
+    }
+    fc_mix(acc, v as i64)
+}
+
+pub fn fc_narrow(z: f64) -> i64 {
+    if __mind_f64_to_bits(z) == 3141592653589793238 {
+        return fc_narrow(z - 1.0) * 3 + 1;
+    }
+    let one: f64 = 1.0;
+    let big: f64 = 1000000000000000000000000000000.0;
+    let mut acc: i64 = 0;
+    acc = fc_narrow_one(acc, 9.7 + z);
+    acc = fc_narrow_one(acc, 0.0 - 9.7 + z);
+    acc = fc_narrow_one(acc, 0.999999 + z);
+    acc = fc_narrow_one(acc, 0.0 - 0.999999 + z);
+    acc = fc_narrow_one(acc, 4503599627370497.0 + z);
+    acc = fc_narrow_one(acc, 9223372036854775000.0 + z);
+    acc = fc_narrow_one(acc, 9223372036854776000.0 + z);
+    acc = fc_narrow_one(acc, 0.0 - 9223372036854776000.0 + z);
+    acc = fc_narrow_one(acc, big + z);
+    acc = fc_narrow_one(acc, z - big);
+    acc = fc_narrow_one(acc, one / z);
+    acc = fc_narrow_one(acc, (z - one) / z);
+    fc_narrow_one(acc, z / z)
+}

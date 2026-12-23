@@ -1329,6 +1329,7 @@ MIND_EXPORT_WEAK int64_t string_to_utf8_bytes(int64_t s) {
 //     AVX2-vs-scalar (and vs a non-AVX2 substrate) at every length. The Track-B
 //     `dot_f32_v` intrinsic uses the same schedule.
 //   * f32 Linf path: associative max reduce — order-independent result.
+//   * f32, all paths: a NaN result is always 0x7fc00000.
 //   * Q16.16 path: integer accumulation with explicit i64 widening per lane
 //     is associative; AVX2 result is byte-identical to scalar at every
 //     length — required by the cross-arch bit-identity gate (task #57).
@@ -1429,14 +1430,20 @@ static void mind_blas_init_dispatch(void) {
 }
 #endif
 
+// The bits of an f32 result, with ONE NaN: 0x7fc00000. The payload and the sign
+// of a computed NaN depend on the ISA and on the operand order.
+static inline uint32_t mind_blas_canonical_bits(float v) {
+    uint32_t bits;
+    memcpy(&bits, &v, sizeof(bits));
+    return v != v ? 0x7fc00000u : bits;
+}
+
 // Pack an f32 into the low 32 bits of an i64 (sign-extended zero of high 32).
 // The caller is expected to reinterpret the low 32 bits as IEEE-754 f32 via
 // memcpy / std.blas's `f32_from_bits` helper.  Using a union-style memcpy
 // keeps strict-aliasing rules happy on every supported compiler.
 static inline int64_t mind_blas_pack_f32(float v) {
-    uint32_t bits;
-    memcpy(&bits, &v, sizeof(bits));
-    return (int64_t)(uint64_t)bits;
+    return (int64_t)(uint64_t)mind_blas_canonical_bits(v);
 }
 
 // ── f32 STRICT reduction primitives (byte-identical across substrates) ──────
@@ -1458,7 +1465,7 @@ static inline float mind_blas_hfold8(const float lanes[8]) {
 // Bit-exact |x| via clearing the IEEE-754 sign bit — the scalar twin of the
 // AVX2 `_mm256_and_ps(d, 0x7fffffff)` mask. Using the identical bit operation
 // (not a `d < 0 ? -d : d` branch) keeps the two paths byte-identical even for
-// -0.0 and NaN payloads.
+// -0.0.
 static inline float mind_blas_fabs_bits(float x) {
     uint32_t bits;
     memcpy(&bits, &x, sizeof(bits));
@@ -1523,17 +1530,12 @@ MIND_EXPORT int64_t __mind_blas_dot_f32(int64_t a_addr, int64_t b_addr, int64_t 
     if (len <= 0 || a_addr == 0 || b_addr == 0) return mind_blas_pack_f32(0.0f);
     const float *a = (const float *)(uintptr_t)a_addr;
     const float *b = (const float *)(uintptr_t)b_addr;
-    float r;
 #if MIND_BLAS_X86_64
     if (mind_blas_use_avx2) {
-        r = mind_blas_dot_f32_avx2(a, b, len);
-    } else {
-        r = mind_blas_dot_f32_scalar(a, b, len);
+        return mind_blas_pack_f32(mind_blas_dot_f32_avx2(a, b, len));
     }
-#else
-    r = mind_blas_dot_f32_scalar(a, b, len);
 #endif
-    return mind_blas_pack_f32(r);
+    return mind_blas_pack_f32(mind_blas_dot_f32_scalar(a, b, len));
 }
 
 // ── f32: L1 (Manhattan) — sum of |a[i] - b[i]| ──────────────────────────────
@@ -1589,59 +1591,51 @@ MIND_EXPORT int64_t __mind_blas_dot_l1_f32(int64_t a_addr, int64_t b_addr, int64
     if (len <= 0 || a_addr == 0 || b_addr == 0) return mind_blas_pack_f32(0.0f);
     const float *a = (const float *)(uintptr_t)a_addr;
     const float *b = (const float *)(uintptr_t)b_addr;
-    float r;
 #if MIND_BLAS_X86_64
     if (mind_blas_use_avx2) {
-        r = mind_blas_dot_l1_f32_avx2(a, b, len);
-    } else {
-        r = mind_blas_dot_l1_f32_scalar(a, b, len);
+        return mind_blas_pack_f32(mind_blas_dot_l1_f32_avx2(a, b, len));
     }
-#else
-    r = mind_blas_dot_l1_f32_scalar(a, b, len);
 #endif
-    return mind_blas_pack_f32(r);
+    return mind_blas_pack_f32(mind_blas_dot_l1_f32_scalar(a, b, len));
 }
 
 // ── f32: L∞ (Chebyshev) — max of |a[i] - b[i]| ──────────────────────────────
 
-static float mind_blas_dot_linf_f32_scalar(const float *a, const float *b, int64_t len) {
-    float m = 0.0f;
-    for (int64_t i = 0; i < len; ++i) {
-        float d = a[i] - b[i];
-        if (d < 0.0f) d = -d;
-        if (d > m) m = d;
+// The max is taken on the bits of |d| as integers: for finite values and
+// infinity that is the order of the floats, and every NaN is above infinity, so
+// one NaN difference gives NaN on both paths, at every position.
+static float mind_blas_linf_tail(const float *a, const float *b, int64_t i, int64_t len, int32_t m) {
+    float r;
+    for (; i < len; ++i) {
+        float d = mind_blas_fabs_bits(a[i] - b[i]);
+        int32_t bits;
+        memcpy(&bits, &d, sizeof(bits));
+        if (bits > m) m = bits;
     }
-    return m;
+    memcpy(&r, &m, sizeof(r));
+    return r;
+}
+
+static float mind_blas_dot_linf_f32_scalar(const float *a, const float *b, int64_t len) {
+    return mind_blas_linf_tail(a, b, 0, len, 0);
 }
 
 #if MIND_BLAS_X86_64
 MIND_TARGET_AVX2
 static float mind_blas_dot_linf_f32_avx2(const float *a, const float *b, int64_t len) {
-    const __m256 abs_mask = _mm256_castsi256_ps(_mm256_set1_epi32(0x7fffffff));
-    __m256 acc = _mm256_setzero_ps();
+    const __m256i abs_mask = _mm256_set1_epi32(0x7fffffff);
+    __m256i acc = _mm256_setzero_si256();
     int64_t i = 0;
     for (; i + 8 <= len; i += 8) {
-        __m256 va = _mm256_loadu_ps(a + i);
-        __m256 vb = _mm256_loadu_ps(b + i);
-        __m256 d  = _mm256_sub_ps(va, vb);
-        d = _mm256_and_ps(d, abs_mask);
-        acc = _mm256_max_ps(acc, d);
+        __m256 d = _mm256_sub_ps(_mm256_loadu_ps(a + i), _mm256_loadu_ps(b + i));
+        acc = _mm256_max_epi32(acc, _mm256_and_si256(_mm256_castps_si256(d), abs_mask));
     }
-    // Horizontal max across 8 lanes.
-    __m128 lo = _mm256_castps256_ps128(acc);
-    __m128 hi = _mm256_extractf128_ps(acc, 1);
-    __m128 m = _mm_max_ps(lo, hi);
-    __m128 shuf = _mm_movehl_ps(m, m);
-    m = _mm_max_ps(m, shuf);
-    shuf = _mm_shuffle_ps(m, m, 0x55);
-    m = _mm_max_ss(m, shuf);
-    float tail = _mm_cvtss_f32(m);
-    for (; i < len; ++i) {
-        float d = a[i] - b[i];
-        if (d < 0.0f) d = -d;
-        if (d > tail) tail = d;
+    int32_t lanes[8], m = 0;
+    _mm256_storeu_si256((__m256i *)lanes, acc);
+    for (int j = 0; j < 8; ++j) {
+        if (lanes[j] > m) m = lanes[j];
     }
-    return tail;
+    return mind_blas_linf_tail(a, b, i, len, m);
 }
 #endif
 
@@ -1649,17 +1643,12 @@ MIND_EXPORT int64_t __mind_blas_dot_linf_f32(int64_t a_addr, int64_t b_addr, int
     if (len <= 0 || a_addr == 0 || b_addr == 0) return mind_blas_pack_f32(0.0f);
     const float *a = (const float *)(uintptr_t)a_addr;
     const float *b = (const float *)(uintptr_t)b_addr;
-    float r;
 #if MIND_BLAS_X86_64
     if (mind_blas_use_avx2) {
-        r = mind_blas_dot_linf_f32_avx2(a, b, len);
-    } else {
-        r = mind_blas_dot_linf_f32_scalar(a, b, len);
+        return mind_blas_pack_f32(mind_blas_dot_linf_f32_avx2(a, b, len));
     }
-#else
-    r = mind_blas_dot_linf_f32_scalar(a, b, len);
 #endif
-    return mind_blas_pack_f32(r);
+    return mind_blas_pack_f32(mind_blas_dot_linf_f32_scalar(a, b, len));
 }
 
 // ── f32: row-major matmul y = W · x where W is rows×cols, x is cols-vector ──
@@ -1688,7 +1677,8 @@ MIND_EXPORT int64_t __mind_blas_matmul_rmajor_f32(
 #else
         v = mind_blas_dot_f32_scalar(row, x, cols);
 #endif
-        y[r] = v;
+        uint32_t bits = mind_blas_canonical_bits(v);
+        memcpy(&y[r], &bits, sizeof(bits));
     }
     return 0;
 }
@@ -1816,22 +1806,21 @@ static int64_t mind_blas_dot_l1_q16_scalar(const int32_t *a, const int32_t *b, i
 #if MIND_BLAS_X86_64
 MIND_TARGET_AVX2
 static int64_t mind_blas_dot_l1_q16_avx2(const int32_t *a, const int32_t *b, int64_t len) {
-    // Lane-wise: |a - b| as i32, then widen + sum.  _mm256_abs_epi32 is a
-    // single AVX2 instruction; for the widening sum we go via two
-    // sign-extending unpacks into i64 so the accumulator never overflows.
+    // Lane-wise: |a - b| as max - min.  The distance of two i32 values needs
+    // 32 UNSIGNED bits (up to 2^32 - 1), so it is exact in the lane and is
+    // ZERO-extended into i64; a signed subtract + abs wraps from 2^31 on.
     __m256i acc = _mm256_setzero_si256();
     int64_t i = 0;
     for (; i + 8 <= len; i += 8) {
         __m256i va = _mm256_loadu_si256((const __m256i *)(a + i));
         __m256i vb = _mm256_loadu_si256((const __m256i *)(b + i));
-        __m256i d  = _mm256_sub_epi32(va, vb);
-        d = _mm256_abs_epi32(d);
+        __m256i d  = _mm256_sub_epi32(_mm256_max_epi32(va, vb), _mm256_min_epi32(va, vb));
 
-        // Widen the eight i32 lanes into two i64 vectors of four lanes each.
+        // Widen the eight u32 lanes into two i64 vectors of four lanes each.
         __m128i lo128 = _mm256_castsi256_si128(d);
         __m128i hi128 = _mm256_extracti128_si256(d, 1);
-        __m256i lo64 = _mm256_cvtepi32_epi64(lo128);
-        __m256i hi64 = _mm256_cvtepi32_epi64(hi128);
+        __m256i lo64 = _mm256_cvtepu32_epi64(lo128);
+        __m256i hi64 = _mm256_cvtepu32_epi64(hi128);
         acc = _mm256_add_epi64(acc, lo64);
         acc = _mm256_add_epi64(acc, hi64);
     }
@@ -2109,7 +2098,7 @@ MIND_EXPORT int64_t __mind_gen_free(int64_t handle) {
  * GEMV kernels (RFC 0006). The emitted MLIR partitions the M output rows into
  * `n_bands` contiguous OWNER-COMPUTES bands, packs one i64 arg-struct per band
  * into `argbuf`, then calls this dispatcher instead of spawning a fresh pthread
- * per band. A persistent pool of worker threads (created once, parked on a
+ * per band. A persistent pool of worker threads (grown on demand, parked on a
  * condition variable) runs each band's worker; this call JOINS all bands before
  * returning — removing the per-call pthread_create/join cost that dominated a
  * sub-millisecond GEMV.
@@ -2146,20 +2135,25 @@ void __mind_blas_mt_dispatch(mind_mt_worker_fn worker, char *argbuf,
 }
 #else
 #include <pthread.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
 #define MIND_MT_POOL_MAX 256
+/* Address space that one thread can take beside its stack: the heap arena that
+ * glibc maps for it (128 MiB while it aligns) + the scratch panels of a band. */
+#define MIND_MT_BAND_SPACE ((size_t)136 << 20)
 
 static struct {
     pthread_mutex_t   mtx;
     pthread_cond_t    wake; /* main -> workers: a new round is ready */
     pthread_cond_t    done; /* workers -> main: a band finished */
-    mind_mt_worker_fn fn[MIND_MT_POOL_MAX];
-    void             *arg[MIND_MT_POOL_MAX];
+    mind_mt_worker_fn fn;       /* worker of the current round */
+    char             *argbuf;   /* one arg struct per band, struct_bytes apart */
+    long              struct_bytes;
     long              gen;      /* bumped once per dispatch round */
     long              active;   /* # bands in the current round */
-    long              finished; /* # bands completed this round */
-    long              pool_n;   /* # worker threads created */
+    long              finished; /* # bands completed by the pool this round */
+    long              pool_n;   /* # worker threads that really started */
     int               stop;     /* dlclose/atexit shutdown flag (guarded by mtx) */
     pthread_t         threads[MIND_MT_POOL_MAX];
 } mind_mt = {
@@ -2170,93 +2164,98 @@ static struct {
 
 static pthread_mutex_t mind_mt_dispatch_lock = PTHREAD_MUTEX_INITIALIZER;
 
+/* Run the bands first, first + stride, ... below n_bands; return their number.
+ * With P started threads the stride is P + 1: thread i runs band i, and a band
+ * that has no thread of its own is shared by the caller (band P) and the pool. */
+static long mind_mt_run_bands(mind_mt_worker_fn fn, char *argbuf, long bytes,
+                              long first, long stride, long n_bands) {
+    long ran = 0;
+    for (long b = first; b < n_bands; b += stride, ran++) {
+        fn(argbuf + (intptr_t)b * bytes);
+    }
+    return ran;
+}
+
 static void *mind_mt_worker_loop(void *p) {
     long id = (long)(intptr_t)p;
     long seen = 0;
+    pthread_mutex_lock(&mind_mt.mtx);
     for (;;) {
-        pthread_mutex_lock(&mind_mt.mtx);
-        while (mind_mt.gen == seen) {
-            pthread_cond_wait(&mind_mt.wake, &mind_mt.mtx);
-        }
+        while (mind_mt.gen == seen) pthread_cond_wait(&mind_mt.wake, &mind_mt.mtx);
         seen = mind_mt.gen;
-        if (mind_mt.stop) {            /* teardown round: exit the worker loop */
+        if (mind_mt.stop) break;       /* teardown round: exit the worker loop */
+        if (id < mind_mt.active) {
+            mind_mt_worker_fn fn = mind_mt.fn;
+            char *argbuf = mind_mt.argbuf;
+            long bytes = mind_mt.struct_bytes, n = mind_mt.active, stride = mind_mt.pool_n + 1;
             pthread_mutex_unlock(&mind_mt.mtx);
-            break;
-        }
-        int inrange = (id < mind_mt.active);
-        mind_mt_worker_fn fn = inrange ? mind_mt.fn[id] : 0;
-        void *arg = inrange ? mind_mt.arg[id] : 0;
-        pthread_mutex_unlock(&mind_mt.mtx);
-        if (inrange) {
-            fn(arg);
+            long ran = mind_mt_run_bands(fn, argbuf, bytes, id, stride, n);
             pthread_mutex_lock(&mind_mt.mtx);
-            mind_mt.finished++;
+            mind_mt.finished += ran;
             pthread_cond_signal(&mind_mt.done);
-            pthread_mutex_unlock(&mind_mt.mtx);
         }
     }
+    pthread_mutex_unlock(&mind_mt.mtx);
     return 0;
 }
 
-static void mind_mt_pool_init(void) {
-    long n = sysconf(_SC_NPROCESSORS_ONLN);
-    if (n < 1) n = 1;
-    if (n > MIND_MT_POOL_MAX) n = MIND_MT_POOL_MAX;
-    mind_mt.pool_n = n;
-    for (long i = 0; i < n; i++) {
-        pthread_create(&mind_mt.threads[i], 0, mind_mt_worker_loop,
-                       (void *)(intptr_t)i);
+/* A fork()ed child has no worker and maybe a locked mutex: it starts with an empty pool. */
+static void mind_mt_after_fork(void) {
+    pthread_mutex_init(&mind_mt_dispatch_lock, 0);
+    pthread_mutex_init(&mind_mt.mtx, 0);
+    pthread_cond_init(&mind_mt.wake, 0);
+    pthread_cond_init(&mind_mt.done, 0);
+    mind_mt.pool_n = 0;
+}
+
+/* Grow the pool to `want` threads, or to as many as the machine gives (mtx is
+ * held). Each thread is started only while its MIND_MT_BAND_SPACE is held back,
+ * so the threads never take the memory that the bands and the caller need. */
+static void mind_mt_pool_grow(long want) {
+    static int hooked;
+    if (!hooked) hooked = pthread_atfork(0, 0, mind_mt_after_fork) == 0;
+    void *held[MIND_MT_POOL_MAX];
+    long n = 0;
+    while (mind_mt.pool_n < want && mind_mt.pool_n < MIND_MT_POOL_MAX) {
+        void *space = mmap(0, MIND_MT_BAND_SPACE, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
+        if (space == MAP_FAILED) break;
+        held[n++] = space;
+        if (pthread_create(&mind_mt.threads[mind_mt.pool_n], 0, mind_mt_worker_loop,
+                           (void *)(intptr_t)mind_mt.pool_n) != 0) break;
+        mind_mt.pool_n++;
     }
+    while (n > 0) munmap(held[--n], MIND_MT_BAND_SPACE);
 }
 
 void __mind_blas_mt_dispatch(mind_mt_worker_fn worker, char *argbuf,
                              long struct_bytes, long n_bands) {
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
     if (n_bands <= 0) {
         return;
     }
-    pthread_once(&once, mind_mt_pool_init);
-    /* The emitter caps T = min(sysconf, M) <= pool_n, so this never truncates a
-     * band in practice; it is a defensive guard against a pool smaller than the
-     * requested band count (which would otherwise leave rows uncomputed). */
-    if (n_bands > mind_mt.pool_n) {
-        n_bands = mind_mt.pool_n;
-    }
-
     pthread_mutex_lock(&mind_mt_dispatch_lock);
     pthread_mutex_lock(&mind_mt.mtx);
-    for (long i = 0; i < n_bands; i++) {
-        mind_mt.fn[i] = worker;
-        mind_mt.arg[i] = argbuf + (intptr_t)i * struct_bytes;
-    }
+    if (!mind_mt.stop && mind_mt.pool_n < n_bands) mind_mt_pool_grow(n_bands);
+    long pool = mind_mt.pool_n;
+    mind_mt.fn = worker;
+    mind_mt.argbuf = argbuf;
+    mind_mt.struct_bytes = struct_bytes;
     mind_mt.active = n_bands;
     mind_mt.finished = 0;
     mind_mt.gen++;
     pthread_cond_broadcast(&mind_mt.wake);
-    while (mind_mt.finished < n_bands) {
-        pthread_cond_wait(&mind_mt.done, &mind_mt.mtx);
-    }
+    pthread_mutex_unlock(&mind_mt.mtx);
+    long own = mind_mt_run_bands(worker, argbuf, struct_bytes, pool, pool + 1, n_bands);
+    pthread_mutex_lock(&mind_mt.mtx);
+    while (own + mind_mt.finished < n_bands) pthread_cond_wait(&mind_mt.done, &mind_mt.mtx);
     pthread_mutex_unlock(&mind_mt.mtx);
     pthread_mutex_unlock(&mind_mt_dispatch_lock);
 }
 
-/* Pool teardown on .so unload (dlclose) / process exit.
- *
- * libloading drops the Library (== dlclose) when a consumer unloads the cdylib.
- * Without this, the pool's parked worker threads keep waiting on a condvar whose
- * backing code + memory has just been unmapped -> a thread/condvar leak (and a
- * potential crash) on every load/unload cycle. This destructor poisons the round
- * generation, wakes every worker, and joins them so no thread outlives the module.
- *
- * fork-after-init is UNSUPPORTED in the deterministic path: after the pool is
- * created the parked workers do not survive a fork(), so a child that then calls
- * an MT kernel would hang. Callers must create the pool AFTER any fork (the
- * one-query routing path does; documented, not a bug).
- *
- * Init-safe + idempotent: if the pool never initialised (pool_n == 0) there is
- * nothing to tear down. Runs single-threaded at unload — no dispatch is in flight
- * (every caller releases mind_mt_dispatch_lock and joins all bands before return),
- * so all workers are parked on `wake` and observe stop on the next broadcast. */
+/* Pool teardown on .so unload (dlclose) / process exit: wakes every parked worker and
+ * joins it, so no thread waits on code and memory that are unmapped. It runs with no
+ * dispatch in flight (a caller returns only after all bands), and does nothing when the
+ * pool was never created. After it no thread starts again: the caller of a late kernel
+ * call runs every band itself. */
 __attribute__((destructor))
 static void mind_mt_pool_shutdown(void) {
     pthread_mutex_lock(&mind_mt.mtx);

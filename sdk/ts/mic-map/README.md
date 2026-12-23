@@ -1,6 +1,6 @@
 # @mind/mic-map
 
-MIC v2, MIC-B, and MAP protocol TypeScript SDK.
+TypeScript SDK for MIC v2, MIC-B, and the Mind Agent Protocol (MAP).
 
 ```sh
 npm install @mind/mic-map
@@ -21,9 +21,19 @@ const decoded = decodeBinary(bytes);
 const line = encodeMap({ kind: "req", op: "compile", fields: { path: "/tmp/m.mic2" } });
 const frame = decodeMap(line);
 
+// MAP frames with a sequence number, as the server `mind-ai` reads and writes them
+encodeMap({ kind: "req", seq: 8n, op: "query.node", fields: {}, args: "N5" }); // @8 query.node N5
+decodeMap("=8 ok kind=add inputs=[N0,N1] type=T0"); // { kind: "ok", seq: 8n, fields: { kind: "add", ... } }
+
 // Length-prefixed framing for stdio
 const framed = framePayload(line);
 ```
+
+## Tests
+
+`npm test` runs the tests. One of them needs the MAP server: build it in the repository with
+`cargo build --locked --no-default-features --bin mind-ai` and give its absolute path in `MIND_AI_BIN`.
+Without it that test is reported as NOT RUN.
 
 ## MIC/MAP License
 

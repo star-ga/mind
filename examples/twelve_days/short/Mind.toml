@@ -1,0 +1,10 @@
+[package]
+name = "twelve_days_short"
+version = "0.1.0"
+authors = ["STARGA Inc."]
+license = "CC-BY-SA-4.0"
+description = "The Twelve Days of Christmas on one line, one recursive function"
+
+[build]
+target = "cpu"
+entry = "main.mind.txt"

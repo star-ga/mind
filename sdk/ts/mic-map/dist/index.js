@@ -15,7 +15,7 @@ export { framePayload, readFrames, MAX_FRAME_SIZE } from "./framing.js";
 // Varint utilities (exposed for cross-language testing)
 export { uleb128Write, uleb128Read, sleb128Write, sleb128Read, zigzagEncode, zigzagDecode, } from "./varint.js";
 // Errors
-export { Mic2ParseError, MicbError, MapDecodeError, FrameTooLarge, FrameDecodeError, } from "./errors.js";
+export { Mic2ParseError, MicbError, MapDecodeError, MapEncodeError, FrameTooLarge, FrameDecodeError, } from "./errors.js";
 /**
  * Detect the format of input data.
  * Mirrors Rust detect_format().

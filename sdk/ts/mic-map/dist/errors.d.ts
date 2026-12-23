@@ -11,6 +11,10 @@ export declare class MicbError extends Error {
 export declare class MapDecodeError extends Error {
     constructor(message: string);
 }
+/** Typed error for a MAP frame that can not be written as a line with the same meaning. */
+export declare class MapEncodeError extends Error {
+    constructor(message: string);
+}
 /** Typed error for length-prefixed framing failures. */
 export declare class FrameTooLarge extends Error {
     readonly size: number;

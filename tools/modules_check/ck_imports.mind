@@ -1,0 +1,229 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Imports: one that names nothing, one of the module itself, cycles, and the forms of an import.
+// The keys and the standard modules stand in files of their own.
+
+import ck_case;
+import ck_imports_keys;
+import ck_imports_std;
+import ck_imports_tools;
+
+pub fn ck_import_cases(t: i64) -> i64 {
+    ck_imp_none(t);
+    ck_imp_none_paths(t);
+    ck_imp_self(t);
+    ck_imp_self_words(t);
+    ck_imp_cycle(t);
+    ck_imp_cycle_places(t);
+    ck_imp_body(t);
+    ck_imp_forms(t);
+    ck_import_std_cases(t);
+    ck_import_key_cases(t)
+}
+
+fn ck_imp_none(t: i64) -> i64 {
+    ck_case(t, "imp-none-used");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import nope;\nfn main() -> i64 { nope.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 42 }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a");
+    ck_says(t, 0, "nope");
+
+    ck_case(t, "imp-none-unused");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import nope;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 42 }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a");
+
+    ck_case(t, "imp-none-reached");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "import nope;\npub fn f() -> i64 { 42 }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/a.mind:1:1\nbuild crate.a crate", "result 1\nerror type_check::E2002 src/a.mind:1:1\nbuild crate crate.a");
+
+    // The errors of a file that the entry does not reach do not count on the routes 1 and 3.
+    ck_case(t, "imp-none-beside");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 42 }\n");
+    ck_file(t, "src/x.mind", "import nope;\npub fn g() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/x.mind:1:1\nbuild crate.a crate crate.x", "result 0\nbuild crate crate.a\nalso crate.x")
+}
+
+fn ck_imp_none_paths(t: i64) -> i64 {
+    ck_case(t, "imp-none-second");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nimport nope;\nimport n.nope;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 42 }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:2:1\nerror type_check::E2002 src/main.mind:3:1\nbuild crate.a crate", "result 1\nerror type_check::E2002 src/main.mind:2:1\nerror type_check::E2002 src/main.mind:3:1\nbuild crate crate.a");
+
+    // The name of the package, the source folder, a folder and the folder above are no modules.
+    ck_case(t, "imp-none-words");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import p.a;\nimport src.a;\nimport super.a;\nimport n;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 42 }\n");
+    ck_file(t, "src/n/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nerror type_check::E2002 src/main.mind:2:1\nerror type_check::E2002 src/main.mind:3:1\nerror type_check::E2002 src/main.mind:4:1\nbuild crate.a crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nerror type_check::E2002 src/main.mind:2:1\nerror type_check::E2002 src/main.mind:3:1\nerror type_check::E2002 src/main.mind:4:1\nbuild crate\nalso crate.a");
+
+    // Only a path of one word can be a stem.
+    ck_case(t, "imp-none-suffix");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import k.a;\nimport a.f;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/n/k/a.mind", "pub fn f() -> i64 { 42 }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate")
+}
+
+fn ck_imp_self(t: i64) -> i64 {
+    ck_case(t, "imp-self-entry");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import crate;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nnote import::self src/main.mind:1:1\nbuild crate", "result 0\nnote import::self src/main.mind:1:1\nbuild crate");
+
+    ck_case(t, "imp-self-reached");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "import a;\npub fn f() -> i64 { 42 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nnote import::self src/a.mind:1:1\nbuild crate.a crate", "result 0\nnote import::self src/a.mind:1:1\nbuild crate crate.a");
+
+    ck_case(t, "imp-self-beside");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 42 }\n");
+    ck_file(t, "src/x.mind", "import x;\npub fn g() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nnote import::self src/x.mind:1:1\nbuild crate.a crate crate.x", "result 0\nbuild crate crate.a\nalso crate.x")
+}
+
+fn ck_imp_self_words(t: i64) -> i64 {
+    ck_case(t, "imp-self-word");
+    ck_names_app(t);
+    ck_file(t, "src/app.mind", "import app.f;\npub fn f() -> i64 { 1 }\nfn main() -> i64 { f() }\n");
+    ck_names_four(t, "src/app.mind", "result 0\nnote import::self src/app.mind:1:1\nbuild crate.app", "result 0\nnote import::self src/app.mind:1:1\nbuild crate.app");
+
+    ck_case(t, "imp-self-no-word");
+    ck_names_app(t);
+    ck_file(t, "src/app.mind", "import app.g;\npub fn f() -> i64 { 1 }\nfn main() -> i64 { f() }\n");
+    ck_names_four(t, "src/app.mind", "result 1\nerror type_check::E2002 src/app.mind:1:1\nbuild crate.app", "result 1\nerror type_check::E2002 src/app.mind:1:1\nbuild crate.app");
+
+    ck_case(t, "imp-self-crate-word");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import crate.missing;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate");
+
+    // The file of the entry has no stem: only its key names it.
+    ck_case(t, "imp-self-stem");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import main;\nimport a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "import main;\npub fn f() -> i64 { 42 }\n");
+    ck_load(t, 1, "src/main.mind", "", "result 1\nerror type_check::E2002 src/a.mind:1:1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate crate.a");
+    ck_load(t, 0, "", "", "result 1\nerror type_check::E2002 src/a.mind:1:1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/a.mind:1:1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate");
+    ck_load(t, 3, "", "", "result 1\nerror type_check::E2002 src/a.mind:1:1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate crate.a")
+}
+
+fn ck_imp_cycle(t: i64) -> i64 {
+    ck_case(t, "imp-cycle-two");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "import b;\npub fn f() -> i64 { b.g() }\n");
+    ck_file(t, "src/b.mind", "import a;\npub fn g() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nnote import::cycle src/b.mind:1:1\nbuild crate.a crate.b crate", "result 0\nnote import::cycle src/b.mind:1:1\nbuild crate crate.a crate.b");
+
+    ck_case(t, "imp-cycle-three");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "import n.b;\npub fn f() -> i64 { b.g() }\n");
+    ck_file(t, "src/n/b.mind", "import n.c;\npub fn g() -> i64 { c.h() }\n");
+    ck_file(t, "src/n/c.mind", "import a;\npub fn h() -> i64 { 3 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nnote import::cycle src/n/c.mind:1:1\nbuild crate.a crate crate.n.b crate.n.c", "result 0\nnote import::cycle src/n/c.mind:1:1\nbuild crate crate.a crate.n.b crate.n.c");
+
+    // Two ways to one module are no cycle.
+    ck_case(t, "imp-cycle-not");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nimport b;\nfn main() -> i64 { a.f() + b.g() }\n");
+    ck_file(t, "src/a.mind", "import c;\npub fn f() -> i64 { c.h() }\n");
+    ck_file(t, "src/b.mind", "import c;\npub fn g() -> i64 { c.h() }\n");
+    ck_file(t, "src/c.mind", "pub fn h() -> i64 { 3 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a crate.b crate.c crate", "result 0\nbuild crate crate.a crate.b crate.c")
+}
+
+fn ck_imp_cycle_places(t: i64) -> i64 {
+    ck_case(t, "imp-cycle-entry");
+    ck_names_app(t);
+    ck_file(t, "src/app.mind", "import b;\nfn main() -> i64 { b.f() }\n");
+    ck_file(t, "src/b.mind", "import crate.app;\npub fn f() -> i64 { 1 }\n");
+    ck_names_four(t, "src/app.mind", "result 0\nnote import::cycle src/b.mind:1:1\nbuild crate.app crate.b", "result 0\nnote import::cycle src/b.mind:1:1\nbuild crate.app crate.b");
+    ck_file(t, "src/b.mind", "import app;\npub fn f() -> i64 { 1 }\n");
+    ck_names_four(t, "src/app.mind", "result 0\nnote import::cycle src/b.mind:1:1\nbuild crate.app crate.b", "result 0\nnote import::cycle src/b.mind:1:1\nbuild crate.app crate.b");
+
+    ck_case(t, "imp-cycle-beside");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 42 }\n");
+    ck_file(t, "src/x.mind", "import y;\npub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/y.mind", "import x;\npub fn h() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nnote import::cycle src/y.mind:1:1\nbuild crate.a crate crate.x crate.y", "result 0\nbuild crate crate.a\nalso crate.x crate.y")
+}
+
+fn ck_imp_body(t: i64) -> i64 {
+    ck_case(t, "imp-body-local");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "fn main() -> i64 {\n    import n.a;\n    a.f()\n}\n");
+    ck_file(t, "src/n/a.mind", "pub fn f() -> i64 { 42 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nnote import::not_an_item src/main.mind:2:5\nbuild crate crate.n.a", "result 0\nnote import::not_an_item src/main.mind:2:5\nbuild crate crate.n.a");
+
+    ck_case(t, "imp-body-std");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "fn main() -> i64 {\n    import std.ring;\n    0\n}\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 42 }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:2:5\nbuild crate.a crate", "result 1\nerror type_check::E2002 src/main.mind:2:5\nbuild crate");
+
+    // One error for two faults, and the unknown module leads to the project on the routes 1 and 3.
+    ck_case(t, "imp-body-std-unknown");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "fn main() -> i64 {\n    import std.nope;\n    0\n}\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 42 }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:2:5\nbuild crate.a crate", "result 1\nerror type_check::E2002 src/main.mind:2:5\nbuild crate\nalso crate.a");
+
+    // The items of a `module` block are items of the file.
+    ck_case(t, "imp-body-module");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "module k {\n    import n.a;\n}\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/n/a.mind", "pub fn f() -> i64 { 42 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate crate.n.a", "result 0\nbuild crate crate.n.a")
+}
+
+fn ck_imp_forms(t: i64) -> i64 {
+    ck_case(t, "imp-alias");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import n.a as x;\nfn main() -> i64 { x.f() }\n");
+    ck_file(t, "src/n/a.mind", "pub fn f() -> i64 { 42 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate crate.n.a", "result 0\nbuild crate crate.n.a");
+
+    // The word after `as` is no path.
+    ck_case(t, "imp-alias-none");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import nope as a;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 42 }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a");
+
+    ck_case(t, "imp-pub");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub import n.b;\npub fn f() -> i64 { 42 }\n");
+    ck_file(t, "src/n/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a crate crate.n.b", "result 0\nbuild crate crate.a crate.n.b");
+
+    // The import begins at its own word, not at `pub`.
+    ck_case(t, "imp-pub-none");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "pub import nope;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:5\nbuild crate", "result 1\nerror type_check::E2002 src/main.mind:1:5\nbuild crate");
+
+    ck_case(t, "imp-use");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "use n::a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/n/a.mind", "pub fn f() -> i64 { 42 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate crate.n.a", "result 0\nbuild crate crate.n.a")
+}

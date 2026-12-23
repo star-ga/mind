@@ -1,0 +1,377 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Extern blocks and constants, traits and impls.
+
+import front_kinds;
+import front_words;
+import front_state;
+import front_nodes;
+import front_scan;
+import front_lex;
+import front_type;
+import front_item;
+
+fn extern_const(st: i64, start: i64, public: i64) -> i64 {
+    take_word(st);
+    skip_blanks(st);
+    let name: i64 = take_word(st);
+    if name == 0 {
+        return st_fail(st, "expected name after `extern const`");
+    }
+    skip_blanks(st);
+    if eat(st, 58) == 0 {
+        return st_fail(st, "expected `:` and a type in `extern const` declaration");
+    }
+    skip_blanks(st);
+    let t: i64 = parse_type(st);
+    if t < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    eat(st, 59);
+    node_more(st, node_to(st, nk_extern_const(), start, name, t, 0), 0, public, 0, 0)
+}
+
+// `(p: T, ...)` with its closing bracket. The slot 248 keeps if `...` ends it.
+fn extern_params(st: i64) -> i64 {
+    if expect(st, 40) < 0 {
+        return 0 - 1;
+    }
+    let from: i64 = list_begin(st);
+    let mut open: i64 = 0;
+    let mut more: i64 = 1;
+    skip_lines(st);
+    while more == 1 && peek(st) != 41 {
+        if eat3(st, 46, 46, 46) == 1 {
+            open = 1;
+            more = 0;
+        } else {
+            let p: i64 = parse_param(st);
+            if p < 0 {
+                return 0 - 1;
+            }
+            list_push(st, p);
+            skip_lines(st);
+            more = eat(st, 44);
+        }
+        skip_lines(st)
+    }
+    __mind_store_i64(st + 248, open);
+    let l: i64 = list_end(st, from);
+    if expect(st, 41) < 0 {
+        return 0 - 1;
+    }
+    l
+}
+
+fn extern_fn(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    let mut word: i64 = 0;
+    if eat_word(st, w_safe()) == 1 {
+        word = 1;
+    } else {
+        word = eat_word(st, w_unsafe()) * 2;
+    }
+    skip_blanks(st);
+    if eat_word(st, w_fn()) == 0 {
+        return st_fail(st, "expected `fn` inside `extern \"C\"` block");
+    }
+    skip_blanks(st);
+    let name: i64 = take_word(st);
+    if name == 0 {
+        return st_fail(st, "expected function name in extern declaration");
+    }
+    skip_blanks(st);
+    let params: i64 = extern_params(st);
+    if params < 0 {
+        return 0 - 1;
+    }
+    let open: i64 = __mind_load_i64(st + 248);
+    skip_blanks(st);
+    let mut result: i64 = 0;
+    if eat2(st, 45, 62) == 1 {
+        result = parse_type(st);
+        if result < 0 {
+            return 0 - 1;
+        }
+    }
+    let mut unsafe_fn: i64 = 1;
+    if word == 1 {
+        unsafe_fn = 0;
+    }
+    node_more(st, node_to(st, part_extern_fn(), start, name, unsafe_fn, params), result, open, word, 0)
+}
+
+// `word (` of a clause of the block: 1, 0 when the word is not there, or -1.
+fn clause(st: i64, w: i64) -> i64 {
+    if eat_word(st, w) == 0 {
+        return 0;
+    }
+    skip_blanks(st);
+    if expect(st, 40) < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    1
+}
+
+fn clause_end(st: i64) -> i64 {
+    skip_blanks(st);
+    if expect(st, 41) < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st)
+}
+
+// `callconv(.sysv)`: 0 for c and no clause, 1 sysv, 2 win64, 3 aapcs, or -1.
+fn call_convention(st: i64) -> i64 {
+    let has: i64 = clause(st, w_callconv());
+    if has <= 0 {
+        return has;
+    }
+    if eat(st, 46) == 0 {
+        return st_fail(st, "expected `.tag` inside `callconv(...)`");
+    }
+    let tag: i64 = take_word(st);
+    if tag == 0 {
+        return st_fail(st, "expected callconv tag name after `.`");
+    }
+    if tag < w_c() || tag > w_aapcs() {
+        return st_fail_name(st, "unknown callconv tag `", tag, "` — expected one of: .c, .sysv, .win64, .aapcs");
+    }
+    if clause_end(st) < 0 {
+        return 0 - 1;
+    }
+    tag - w_c()
+}
+
+// `bind(.address)`: 0 = no clause, 1 = address, 2 + n = the library text n, or -1.
+fn binding(st: i64) -> i64 {
+    let has: i64 = clause(st, w_bind());
+    if has <= 0 {
+        return has;
+    }
+    let mut r: i64 = 0;
+    if eat(st, 46) == 1 {
+        let word: i64 = take_word(st);
+        if word - w_address() == 0 {
+            r = 1;
+        }
+    }
+    if r == 0 && peek(st) == 34 {
+        let id: i64 = take_string(st);
+        if id < 0 {
+            return 0 - 1;
+        }
+        r = id + 2;
+    }
+    if r == 0 {
+        return st_fail(st, "expected `bind(\"<soname>\")` or `bind(.address)`");
+    }
+    if clause_end(st) < 0 {
+        return 0 - 1;
+    }
+    r
+}
+
+pub fn parse_extern(st: i64, public: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    // Only blanks and tabs can stand before `const`.
+    while peek(st) == 32 || peek(st) == 9 {
+        st_skip(st, 1)
+    }
+    if at_word(st, w_const()) == 1 {
+        return extern_const(st, start, public);
+    }
+    skip_blanks(st);
+    if eat(st, 34) == 0 {
+        return st_fail(st, "expected `\"C\"` after `extern`");
+    }
+    if eat2(st, 67, 34) == 0 {
+        return st_fail(st, "only `extern \"C\"` is supported in RFC 0010 Phase A");
+    }
+    skip_blanks(st);
+    let named: i64 = at_word(st, w_callconv());
+    let convention: i64 = call_convention(st);
+    if convention < 0 {
+        return 0 - 1;
+    }
+    let bound: i64 = binding(st);
+    if bound < 0 || expect(st, 123) < 0 {
+        return 0 - 1;
+    }
+    let from: i64 = list_begin(st);
+    let body: i64 = st_pos(st);
+    skip_lines(st);
+    while peek(st) != 125 && at_end(st) == 0 {
+        let f: i64 = extern_fn(st);
+        if f < 0 {
+            return 0 - 1;
+        }
+        list_push(st, f);
+        skip_blanks(st);
+        eat(st, 59);
+        skip_lines(st)
+    }
+    let fns: i64 = list_end(st, from);
+    if expect(st, 125) < 0 {
+        return 0 - 1;
+    }
+    let mut kind: i64 = bound;
+    let mut library: i64 = 0;
+    if bound > 1 {
+        kind = 2;
+        library = bound - 2;
+    }
+    node_more(st, node_to(st, nk_extern_block(), start, convention, kind, library), fns, body, named, 0)
+}
+
+// A first parameter that is only `self`: 1 when it is read.
+fn bare_self(st: i64) -> i64 {
+    if at_word(st, w_self()) == 0 {
+        return 0;
+    }
+    let mut p: i64 = st_pos(st) + 4;
+    while byte_at(st, p) == 32 || byte_at(st, p) == 9 {
+        p = p + 1;
+    }
+    if byte_at(st, p) == 58 {
+        return 0;
+    }
+    eat_word(st, w_self())
+}
+
+// `(self, a: T)` with its closing bracket.
+fn method_params(st: i64) -> i64 {
+    if expect(st, 40) < 0 {
+        return 0 - 1;
+    }
+    let from: i64 = list_begin(st);
+    let mut more: i64 = 1;
+    let mut first: i64 = 1;
+    skip_lines(st);
+    while more == 1 && peek(st) != 41 {
+        let start: i64 = st_pos(st);
+        let mut p: i64 = 0;
+        if first == 1 {
+            if bare_self(st) == 1 {
+                p = node_to(st, part_param(), start, w_self(), 0, 0);
+            }
+        }
+        if p == 0 {
+            p = parse_param(st);
+        }
+        if p < 0 {
+            return 0 - 1;
+        }
+        list_push(st, p);
+        first = 0;
+        skip_lines(st);
+        more = eat(st, 44);
+        skip_lines(st)
+    }
+    let l: i64 = list_end(st, from);
+    if expect(st, 41) < 0 {
+        return 0 - 1;
+    }
+    l
+}
+
+// The methods of a trait (`form` 0, no body) or of an impl (`form` 1).
+fn methods(st: i64, form: i64) -> i64 {
+    let from: i64 = list_begin(st);
+    skip_lines(st);
+    while peek(st) != 125 {
+        let start: i64 = st_pos(st);
+        if eat_word(st, w_fn()) == 0 {
+            if form == 0 {
+                return st_fail(st, "expected `fn` method signature in trait body");
+            }
+            return st_fail(st, "expected `fn` method in impl body");
+        }
+        skip_lines(st);
+        let name: i64 = take_word(st);
+        if name == 0 {
+            if form == 0 {
+                return st_fail(st, "expected method name in trait");
+            }
+            return st_fail(st, "expected method name in impl");
+        }
+        skip_lines(st);
+        let params: i64 = method_params(st);
+        if params < 0 {
+            return 0 - 1;
+        }
+        let mut n: i64 = 0;
+        if form == 1 {
+            n = fn_rest(st, start, name, 0, params);
+        } else {
+            skip_lines(st);
+            let result: i64 = parse_result(st);
+            if result < 0 {
+                return 0 - 1;
+            }
+            n = node_to(st, part_method_sig(), start, name, params, result);
+        }
+        if n < 0 {
+            return 0 - 1;
+        }
+        list_push(st, n);
+        skip_lines(st)
+    }
+    let l: i64 = list_end(st, from);
+    if expect(st, 125) < 0 {
+        return 0 - 1;
+    }
+    l
+}
+
+pub fn parse_trait(st: i64, public: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_lines(st);
+    let name: i64 = take_word(st);
+    if name == 0 {
+        return st_fail(st, "expected trait name");
+    }
+    skip_lines(st);
+    if expect(st, 123) < 0 {
+        return 0 - 1;
+    }
+    let l: i64 = methods(st, 0);
+    if l < 0 {
+        return 0 - 1;
+    }
+    node_to(st, nk_trait_def(), start, name, public, l)
+}
+
+pub fn parse_impl(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_lines(st);
+    let trait_name: i64 = take_word(st);
+    if trait_name == 0 {
+        return st_fail(st, "expected trait name after `impl`");
+    }
+    skip_lines(st);
+    if eat_word(st, w_for()) == 0 {
+        return st_fail(st, "expected `for` in `impl Trait for Type`");
+    }
+    skip_lines(st);
+    let type_name: i64 = take_word(st);
+    if type_name == 0 {
+        return st_fail(st, "expected type name in `impl Trait for Type`");
+    }
+    skip_lines(st);
+    if expect(st, 123) < 0 {
+        return 0 - 1;
+    }
+    let l: i64 = methods(st, 1);
+    if l < 0 {
+        return 0 - 1;
+    }
+    node_to(st, nk_impl_block(), start, trait_name, type_name, l)
+}

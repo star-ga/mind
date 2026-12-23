@@ -103,6 +103,11 @@ pub fn module_const_value(name: &str) -> Option<crate::ast::Node> {
         .or_else(|| PROJECT_CONSTS.with(|c| c.borrow().get(name).cloned()))
 }
 
+/// Does the module that is lowered declare the constant `name` itself?
+pub fn is_own_const(name: &str) -> bool {
+    MODULE_CONSTS.with(|c| c.borrow().contains_key(name))
+}
+
 /// Mark `name` as currently-resolving; returns `false` if it was already in
 /// flight (a const-reference cycle).
 pub fn begin_resolving_const(name: &str) -> bool {

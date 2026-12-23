@@ -1,0 +1,368 @@
+# Answers of mindc 0.10.6 (676fc904). Rows: see diag_replay.mind.
+case	absent:x__E12_.mind_check-json
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=x][E12].mind
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'x][E12].mind' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "x][E12].mind",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "error",
+out	    "message": "'x][E12].mind' does not exist",
+out	    "rule_id": "type_check::E12",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	absent:x__E12_.mind_check-lsp
+arg	--report=early
+arg	--format=lsp
+arg	--files=1
+rec	=x][E12].mind
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'x][E12].mind' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "type_check::E12",
+out	    "message": "'x][E12].mind' does not exist",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://x][E12].mind"
+out	  }
+out	]
+end	1
+case	control_characters_in_a_name__check_check-human
+arg	--report=check
+arg	--format=human
+arg	--files=1
+rec	=a\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\x0d\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f\x7f"\\.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 31
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+out	a\x01\x02\x03\x04\x05\x06\x07\x08\t
+out	\x0b\x0c\x0d\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f\x7f"\\.mind:2:12: error: unknown identifier `nope` — did you mean `None`? [type_check::E2002]
+end	1
+case	control_characters_in_a_name__check_check-json
+arg	--report=check
+arg	--format=json
+arg	--files=1
+rec	=a\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\x0d\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f\x7f"\\.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 31
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "a\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000b\\f\\r\\u000e\\u000f\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017\\u0018\\u0019\\u001a\\u001b\\u001c\\u001d\\u001e\\u001f\x7f\\"\\\\.mind",
+out	    "line": 2,
+out	    "col": 12,
+out	    "severity": "error",
+out	    "message": "unknown identifier `nope` — did you mean `None`?",
+out	    "rule_id": "type_check::E2002",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	control_characters_in_a_name__check_check-lsp
+arg	--report=check
+arg	--format=lsp
+arg	--files=1
+rec	=a\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\x0d\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f\x7f"\\.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 31
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "type_check::E2002",
+out	    "message": "unknown identifier `nope` — did you mean `None`?",
+out	    "range": {
+out	      "end": {
+out	        "character": 11,
+out	        "line": 1
+out	      },
+out	      "start": {
+out	        "character": 11,
+out	        "line": 1
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://a\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000b\\f\\r\\u000e\\u000f\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017\\u0018\\u0019\\u001a\\u001b\\u001c\\u001d\\u001e\\u001f\x7f\\"\\\\.mind"
+out	  }
+out	]
+end	1
+case	early_stop__a_name_that_is_not_UTF-8__1_check-human
+arg	--report=early
+arg	--format=human
+arg	--files=1
+rec	=./\xff.mind
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	./�.mind: stream did not contain valid UTF-8
+rec	
+rec	
+rec	
+err	error[check]: ./�.mind: stream did not contain valid UTF-8
+end	1
+case	early_stop__a_name_that_is_not_UTF-8__1_check-json
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=./\xff.mind
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	./�.mind: stream did not contain valid UTF-8
+rec	
+rec	
+rec	
+err	error[check]: ./�.mind: stream did not contain valid UTF-8
+err	error[check]: diagnostic serialisation failed: path contains invalid UTF-8 characters
+end	1
+case	early_stop__a_name_that_is_not_UTF-8__1_check-lsp
+arg	--report=early
+arg	--format=lsp
+arg	--files=1
+rec	=./\xff.mind
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	./�.mind: stream did not contain valid UTF-8
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "check::project",
+out	    "message": "./�.mind: stream did not contain valid UTF-8",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://./�.mind"
+out	  }
+out	]
+end	1
+case	early_stop__a_name_that_is_not_UTF-8__2_check-human
+arg	--report=early
+arg	--format=human
+arg	--files=1
+rec	=./][E7]\xe6\xbc.mind
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	./][E7]�.mind: stream did not contain valid UTF-8
+rec	
+rec	
+rec	
+err	error[check]: ./][E7]�.mind: stream did not contain valid UTF-8
+end	1
+case	early_stop__a_name_that_is_not_UTF-8__2_check-json
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=./][E7]\xe6\xbc.mind
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	./][E7]�.mind: stream did not contain valid UTF-8
+rec	
+rec	
+rec	
+err	error[check]: ./][E7]�.mind: stream did not contain valid UTF-8
+err	error[check]: diagnostic serialisation failed: path contains invalid UTF-8 characters
+end	1
+case	early_stop__a_name_that_is_not_UTF-8__2_check-lsp
+arg	--report=early
+arg	--format=lsp
+arg	--files=1
+rec	=./][E7]\xe6\xbc.mind
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	./][E7]�.mind: stream did not contain valid UTF-8
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "type_check::E7",
+out	    "message": "./][E7]�.mind: stream did not contain valid UTF-8",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://./][E7]�.mind"
+out	  }
+out	]
+end	1
+case	gen/g00725.mind_check-human
+arg	--report=check
+arg	--format=human
+arg	--files=0
+end	0
+case	gen/g00725.mind_check-json
+arg	--report=check
+arg	--format=json
+arg	--files=0
+out	[]
+end	0
+case	gen/g00725.mind_check-lsp
+arg	--report=check
+arg	--format=lsp
+arg	--files=0
+out	[]
+end	0
+case	layout:_a_file_that_would_lose_names_check-human
+arg	--report=layout
+arg	--format=human
+arg	--files=2
+rec	=a.mind
+rec	=fn f(b: bool) -> i64 {\n  match b {\n    true => {\n      return 1;\n    },\n    false => {\n      return 0;\n    },\n  }\n}\n
+rec	=false\ntrue
+rec	
+out	a.mind:1:1: warn: the formatter cannot lay out this file without dropping `false`, `true`, so its formatting was not checked [fmt::unformattable]
+end	0
+case	layout:_a_file_that_would_lose_names_check-json
+arg	--report=layout
+arg	--format=json
+arg	--files=2
+rec	=a.mind
+rec	=fn f(b: bool) -> i64 {\n  match b {\n    true => {\n      return 1;\n    },\n    false => {\n      return 0;\n    },\n  }\n}\n
+rec	=false\ntrue
+rec	
+out	[
+out	  {
+out	    "file": "a.mind",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "warn",
+out	    "message": "the formatter cannot lay out this file without dropping `false`, `true`, so its formatting was not checked",
+out	    "rule_id": "fmt::unformattable",
+out	    "phase": "fmt"
+out	  }
+out	]
+end	0
+case	layout:_a_file_that_would_lose_names_check-lsp
+arg	--report=layout
+arg	--format=lsp
+arg	--files=2
+rec	=a.mind
+rec	=fn f(b: bool) -> i64 {\n  match b {\n    true => {\n      return 1;\n    },\n    false => {\n      return 0;\n    },\n  }\n}\n
+rec	=false\ntrue
+rec	
+out	[
+out	  {
+out	    "code": "fmt::unformattable",
+out	    "message": "the formatter cannot lay out this file without dropping `false`, `true`, so its formatting was not checked",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 2,
+out	    "source": "mindc",
+out	    "uri": "file://a.mind"
+out	  }
+out	]
+end	0
+case	layout:_only_the_last_line_feed_check-human
+arg	--report=layout
+arg	--format=human
+arg	--files=2
+rec	=a.mind
+rec	=fn main() -> i64 {\n    return nope;\n}
+rec	=a.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+out	a.mind:3:2: error: file is not formatted; run `mindc fmt` to fix [fmt::drift]
+end	1

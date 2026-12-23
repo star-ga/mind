@@ -1,17 +1,25 @@
 // Copyright 2026 STARGA Inc.
 // Licensed under the STARGA MIC/MAP License, Version 1.0 (see LICENSE).
 // MIC/MAP TypeScript SDK — STARGA Inc.
-import { MapDecodeError } from "./errors.js";
+import { MapDecodeError, MapEncodeError } from "./errors.js";
+import { MAX_LIST_DEPTH, readNumbered, writeNumbered } from "./map_numbered.js";
 // ─── Encoder ────────────────────────────────────────────────────────────────
 /**
- * Encode a MapFrame to a single wire line (no trailing newline).
+ * Encode a MapFrame to its wire text (no trailing newline): one line, and the lines of `body`.
  * Grammar:
- *   req   → @<op> <k>=<v>...
- *   ok    → =ok <k>=<v>...
- *   err   → =err <code> <k>=<v>...
- *   event → !<event> <k>=<v>...
+ *   req   → @<op> <k>=<v>...            @<seq> <op> <k>=<v>... <args>
+ *   ok    → =ok <k>=<v>...              =<seq> ok <k>=<v>...
+ *   err   → =err <code> <k>=<v>...      =<seq> err code=<code> <k>=<v>... msg="<text>"
+ *   event → !<event> <k>=<v>...         !error <text>
+ * Throws MapEncodeError when the text does not read back as the same frame.
  */
 export function encode(frame) {
+    const numbered = frame.kind !== "event" && frame.seq !== undefined;
+    const line = numbered ? writeNumbered(frame.seq, frame) : encodePlain(frame);
+    checkReadsBack(line, frame);
+    return line;
+}
+function encodePlain(frame) {
     switch (frame.kind) {
         case "req":
             return buildLine(`@${frame.op}`, frame.fields);
@@ -20,8 +28,37 @@ export function encode(frame) {
         case "err":
             return buildLine(`=err ${frame.code}`, frame.fields);
         case "event":
-            return buildLine(`!${frame.event}`, frame.fields);
+            return buildLine(`!${frame.event}`, frame.fields) + (frame.text === undefined ? "" : ` ${frame.text}`);
     }
+}
+function checkReadsBack(line, frame) {
+    // With the u flag this class matches only a surrogate that has no partner: UTF-8 has no bytes for it.
+    if (/\p{Surrogate}/u.test(line))
+        throw new MapEncodeError("a string holds half of a surrogate pair");
+    let back;
+    try {
+        back = decode(line);
+    }
+    catch (error) {
+        throw new MapEncodeError(`'${line}' does not read back: ${error.message}`);
+    }
+    if (frameKey(back) !== frameKey(frame))
+        throw new MapEncodeError(`'${line}' reads back as a different frame`);
+}
+/** Equal for two frames with the same content. The order of the fields has no meaning. */
+function frameKey(f) {
+    const name = f.kind === "req" ? f.op : f.kind === "err" ? f.code : f.kind === "event" ? f.event : "";
+    // All four for each kind: a part that its kind does not have is lost on the line.
+    const { seq, args, body, text } = f;
+    const fields = Object.keys(f.fields).sort().map(k => [k, valueKey(f.fields[k])]);
+    return JSON.stringify([f.kind, name, String(seq), args, body, text, fields]);
+}
+function valueKey(v) {
+    if (v instanceof Uint8Array)
+        return { hex: bufToHex(v) };
+    if (Array.isArray(v))
+        return v.map(valueKey);
+    return typeof v === "bigint" ? { int: v.toString() } : v;
 }
 function buildLine(prefix, fields) {
     const entries = Object.entries(fields);
@@ -71,10 +108,12 @@ function bufToHex(buf) {
 }
 // ─── Decoder ────────────────────────────────────────────────────────────────
 /**
- * Decode a single MAP wire line into a MapFrame.
+ * Decode a single MAP frame: one line, and the heredoc lines after it when the line ends with `<<EOF`.
  * Throws MapDecodeError on malformed input.
  */
 export function decode(line) {
+    if (/^[@=]\+?\d/.test(line))
+        return readNumbered(line);
     const trimmed = line.trimEnd();
     if (trimmed.length === 0)
         throw new MapDecodeError("empty line");
@@ -103,6 +142,9 @@ export function decode(line) {
         const { head, rest } = splitFirstWord(trimmed.slice(1));
         if (!head)
             throw new MapDecodeError("missing event name after !");
+        if (head === "error" && /^(?![A-Za-z_][A-Za-z0-9_]*=)[^\r\n]+$/.test(rest)) {
+            return { kind: "event", event: head, fields: {}, text: rest };
+        }
         return { kind: "event", event: head, fields: parseFields(rest) };
     }
     throw new MapDecodeError(`unknown frame prefix: '${prefix}'`);
@@ -115,7 +157,7 @@ function splitFirstWord(s) {
     return { head: trimmed.slice(0, spaceIdx), rest: trimmed.slice(spaceIdx + 1).trimStart() };
 }
 function parseFields(s) {
-    const result = {};
+    const pairs = new Map();
     let rest = s.trimStart();
     while (rest.length > 0) {
         const eqIdx = rest.indexOf("=");
@@ -125,23 +167,26 @@ function parseFields(s) {
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
             throw new MapDecodeError(`invalid field key: '${key}'`);
         }
+        if (pairs.has(key))
+            throw new MapDecodeError(`field '${key}' occurs two times`);
         rest = rest.slice(eqIdx + 1);
         const [value, consumed] = parseValue(rest);
-        result[key] = value;
+        pairs.set(key, value);
         rest = rest.slice(consumed).trimStart();
     }
-    return result;
+    return Object.fromEntries(pairs);
 }
 /**
  * Parse a single MapValue from the front of s. Returns [value, charsConsumed].
- * When inList=true, stops at ',' and ']' in addition to whitespace.
+ * In a list (depth > 0), stops at ',' and ']' in addition to whitespace.
  */
-function parseValue(s, inList = false) {
+function parseValue(s, depth = 0) {
+    const inList = depth > 0;
     if (s.length === 0)
         throw new MapDecodeError("expected value, got empty string");
     // List: [...]
     if (s[0] === "[")
-        return parseList(s);
+        return parseList(s, depth);
     // Quoted string: "..."
     if (s[0] === '"')
         return parseQuotedString(s);
@@ -164,7 +209,9 @@ function parseValue(s, inList = false) {
     // Bareword string
     return [tok, consumed];
 }
-function parseList(s) {
+function parseList(s, depth) {
+    if (depth === MAX_LIST_DEPTH)
+        throw new MapDecodeError(`more than ${MAX_LIST_DEPTH} levels of lists`);
     // s starts with '['
     let i = 1;
     const items = [];
@@ -181,7 +228,7 @@ function parseList(s) {
             while (i < s.length && /\s/.test(s[i]))
                 i++;
         }
-        const [val, consumed] = parseValue(s.slice(i), true);
+        const [val, consumed] = parseValue(s.slice(i), depth + 1);
         items.push(val);
         i += consumed;
     }
