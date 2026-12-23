@@ -292,6 +292,9 @@ scripts/check_no_binaries.py	self_test	a Python harness of this repository (its 
 scripts/check_release_gating.py	check_lockfile	git
 scripts/check_release_gating.py	check_record_sources	git
 scripts/check_release_gating.py	tree_packages	cargo
+scripts/check_version_alignment.py	git	git
+scripts/check_version_alignment.py	fact	getattr of the checker by the name of the rule, which the test before it limits to equal, window and member; it starts no process
+scripts/check_version_alignment.py	self_test	a Python harness of this repository (its starts follow this rule)
 scripts/check_claims.py	<module>	the loader of scripts/check_claims_rules.py, a tracked file of this repository, by its path; it starts no process
 scripts/gate_assert.py	<module>	builtins under a local name, for the builtins of each gate that run_script runs; it starts no process
 scripts/gate_assert.py	run_script	compile and exec of a gate script (a tracked file; this rule judges its starts in that file) with assertion counting
