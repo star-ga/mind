@@ -24,13 +24,15 @@ import contextlib
 import io
 import os
 import re
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 import verify_ci_green as green
 from workflow_scan import blocks, workflow_jobs
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples" / "mindc_mind"))
+from _selfhost_sources import start_child  # noqa: E402  the one process start of the harness
 
 WORKFLOW = "ci.yml"
 LONG = ("build_test", "mindcraft_self_host", "executable_semantics_tier")
@@ -174,7 +176,7 @@ def self_test(check, ci: Path) -> None:
 
 def main() -> int:
     env = os.environ
-    git = lambda *a: subprocess.run(["git", "rev-parse", *a], capture_output=True, text=True, check=True).stdout.strip()
+    git = lambda *a: start_child(["git", "rev-parse", *a], capture_output=True, text=True, check=True).stdout.strip()
     sha, tree = git("HEAD"), git("HEAD^{tree}")
     prefixes = [p for w, j, p in green.required_jobs(green.MANIFEST, WORKFLOW) if w == WORKFLOW and j != JOB]
     run, notes = find(green.gh_api, env["GITHUB_REPOSITORY"], sha, tree, prefixes, env["GITHUB_EVENT_NAME"], env["GITHUB_REF"])

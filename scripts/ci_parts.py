@@ -22,7 +22,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
 import sys
 import tempfile
 import tomllib
@@ -32,6 +31,9 @@ from pathlib import Path
 import cfg_gate_wiring_lint as cfg
 import ci_prior_run
 from workflow_scan import blocks, cargo_test_matrix, workflow_jobs
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples" / "mindc_mind"))
+from _selfhost_sources import start_child  # noqa: E402  the one process start of the harness
 
 ROOT = Path(__file__).resolve().parents[1]
 CI = ROOT / ".github" / "workflows" / "ci.yml"
@@ -216,7 +218,7 @@ def _shard_run(shard: str, extra_target: str = "", **env: str) -> tuple[int, str
         runs.write_text("", encoding="utf-8")
         full = {**os.environ, "PATH": f"{td}{os.pathsep}{os.environ['PATH']}", "MIND_TIER_LOG_DIR": td, "FAKE_RUNS": str(runs),
                 "FAKE_META": json.dumps(meta), "FAKE_TESTS": "30", **env}
-        p = subprocess.run(["bash", str(cfg.GATE), "exec", "--shard", shard], cwd=ROOT, env=full, capture_output=True, text=True)
+        p = start_child(["bash", str(cfg.GATE), "exec", "--shard", shard], cwd=ROOT, env=full, capture_output=True, text=True)
         return p.returncode, p.stdout + p.stderr, runs.read_text(encoding="utf-8").split()
 
 
@@ -305,7 +307,7 @@ def main(argv: list[str]) -> int:
     if n != len(lists) or not 1 <= k <= n:
         wrong.append(f"shard {k}/{n} is none of the {len(lists)} shard(s) of tier {tier} in {SHARDS.name}")
     if argv[3:]:
-        run = subprocess.run(["cargo", "metadata", "--no-deps", "--format-version", "1", "--locked"], capture_output=True, text=True, cwd=ROOT)
+        run = start_child(["cargo", "metadata", "--no-deps", "--format-version", "1", "--locked"], capture_output=True, text=True, cwd=ROOT)
         cargo = cargo_targets(json.loads(run.stdout), tier_features(tier)) if run.returncode == 0 else []
         wrong += [f"test target {t} is in the list of only one of cargo and {Path(__file__).name}" for t in sorted(set(cargo) ^ set(tier_targets(tier)))]
     if wrong:
