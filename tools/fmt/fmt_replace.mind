@@ -194,7 +194,7 @@ fn keep_new_text(m: i64, path: i64, kept: i64, mode: i64, old: i64, old_len: i64
     }
     let e: i64 = fill_new(fd, a, len, 1, pin);
     if e < 0 {
-        remove_ours(m, kept, __mind_load_i64(pin));
+        remove_ours(m, kept, __mind_load_i64(pin))
     }
     e
 }
@@ -307,7 +307,7 @@ pub fn replace_file(m: i64, path: i64, path_len: i64, old: i64, old_len: i64, a:
     if e == 0 {
         e = fill_new(fd, a, len, 0, pin);
     } else {
-        __mind_store_i64(pin, fd);
+        __mind_store_i64(pin, fd)
     }
     // The last look before the file changes.
     if e == 0 {
@@ -328,7 +328,7 @@ pub fn replace_file(m: i64, path: i64, path_len: i64, old: i64, old_len: i64, a:
     }
     if e != 0 {
         // The one entry that this call made.
-        remove_ours(m, buf_addr(b), __mind_load_i64(pin));
+        remove_ours(m, buf_addr(b), __mind_load_i64(pin))
     }
     __mind_sys_close(__mind_load_i64(pin));
     if e < 0 {
