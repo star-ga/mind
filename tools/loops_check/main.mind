@@ -18,6 +18,7 @@ import loop_t_guard;
 import loop_t_width;
 import loop_t_place;
 import loop_t_file;
+import loop_t_kind;
 import loop_t_long;
 import loop_t_line_form;
 import loop_t_line_value;
@@ -64,6 +65,7 @@ pub fn main() -> i64 {
     loop_t_file_cases(t);
     loop_t_place_cases(t);
     loop_t_width_cases(t);
+    loop_t_kind_cases(t);
     loop_t_guard_cases(t);
     loop_t_line_run_cases(t);
     loop_t_line_refused_cases(t);

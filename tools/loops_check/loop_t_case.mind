@@ -172,6 +172,30 @@ pub fn loop_t_set_refuses(t: i64, name: String, helper: String, src: String, wan
     loop_t_done(t, name, got, loop_t_lines(t, want), 1)
 }
 
+// The source is the third file of a set, and `one` and `two` are the files before it.
+fn loop_t_run_three(t: i64, one: String, two: String, src: String) -> i64 {
+    let mo: i64 = mo_new();
+    let first: i64 = loop_t_text(t, one);
+    let second: i64 = loop_t_text(t, two);
+    let third: i64 = loop_t_text(t, src);
+    mo_begin_set(mo);
+    mo_add(mo, mo_name_of(mo, "/set/helper.mind"), 0, buf_addr(first), buf_len(first), 0);
+    mo_add(mo, mo_name_of(mo, "/set/other.mind"), 0, buf_addr(second), buf_len(second), 0);
+    mo_add(mo, mo_name_of(mo, "/set/main.mind"), 0, buf_addr(third), buf_len(third), 0);
+    mo_link(mo);
+    loop_collapse_in(loop_t_get(t, 8), mo, 2)
+}
+
+pub fn loop_t_three_gives(t: i64, name: String, one: String, two: String, src: String, want: String) -> i64 {
+    loop_t_result(t, name, loop_t_run_three(t, one, two, src), loop_t_text(t, want))
+}
+
+pub fn loop_t_three_refuses(t: i64, name: String, one: String, two: String, src: String, want: String) -> i64 {
+    let got: i64 = buf_new(loop_t_get(t, 0));
+    loop_t_push_refusals(t, got, loop_t_run_three(t, one, two, src));
+    loop_t_done(t, name, got, loop_t_lines(t, want), 1)
+}
+
 // A source that is too long to write down: `a`, then `x` some times, `b`, then `y` as many times, `c`.
 // It must close, or it must have this refusal.
 pub fn loop_t_long(t: i64, name: String, count: i64, a: String, x: String, b: String, y: String, c: String, want: String) -> i64 {

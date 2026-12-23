@@ -11,7 +11,7 @@ tree_sha256 = "dc742111f0cf4eb54a9595a9fe7d71ca0cc29b21cab1bba2df0ff870f6460792"
 name = "mindc_mind_loops"
 source = "path:../loops"
 rev = ""
-tree_sha256 = "427a8ee9dc56805f5abfa3cfd2198aa05e373e19255bb29fa5f728597f2d931c"
+tree_sha256 = "cf2d4a4b4e5ac61cdf09e313ac71779985342550e568cf2d3e8c0a6a17ed890a"
 
 [[dependencies]]
 name = "mindc_mind_modules"

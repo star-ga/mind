@@ -20,7 +20,16 @@ fn loop_t_file_0(t: i64) -> i64 {
     0
 }
 
+// Two imports give one name: the pass takes neither. With one of them it closes.
+fn loop_t_file_two(t: i64) -> i64 {
+    loop_t_three_gives(t, "file.one_of_two_imports", "pub const TOP: i64 = 9;\n", "pub const LOW: i64 = 2;\n", "import helper;\nimport other;\nfn f() -> i64 {\n    let mut a: i64 = 0;\n    #[collapse]\n    for i in 0..TOP {\n        a = a + i;\n    }\n    a\n}\n", "import helper;\nimport other;\nfn f() -> i64 {\n    let mut a: i64 = 0;\n    if 0 < TOP {\n        a = a + (1 * (0 * (TOP - 0) + (((TOP - 0) >> 1) & 9223372036854775807) * (TOP - 0 - 1 + ((TOP - 0) & 1))) + 0 * (TOP - 0));\n    }\n    a\n}\n");
+    loop_t_three_refuses(t, "file.constant_of_two_imports", "pub const TOP: i64 = 9;\n", "pub const TOP: i64 = 4;\n", "import helper;\nimport other;\nfn f() -> i64 {\n    let mut a: i64 = 0;\n    #[collapse]\n    for i in 0..TOP {\n        a = a + i;\n    }\n    a\n}\n", "6:5 2201 a name in the loop is not known to be an i64 or a u64, or the two bounds do not have one type\n");
+    loop_t_three_refuses(t, "file.function_of_two_imports", "pub fn half(x: i64) -> i64 {\n    x / 2\n}\n", "pub fn half(x: i64) -> i64 {\n    x / 5\n}\n", "import helper;\nimport other;\nfn f() -> i64 {\n    let mut a: i64 = 700;\n    #[collapse]\n    for i in 0..60 {\n        a = half(a);\n    }\n    a\n}\n", "6:5 2214 map is not purely comptime-evaluable (an unresolved/looping call, an unsupported construct, or a division by zero)\n");
+    0
+}
+
 pub fn loop_t_file_cases(t: i64) -> i64 {
     loop_t_file_0(t);
+    loop_t_file_two(t);
     0
 }

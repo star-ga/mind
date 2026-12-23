@@ -1,0 +1,29 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// An accumulator of i8, i16 or i32 with a u64 name in a bound, in the term or in the factor. The
+// neighbours with i64 names are in tests/narrow.mind, with their values in tests/narrow.txt.
+
+import loop_t_case;
+
+fn loop_t_kind_0(t: i64) -> i64 {
+    loop_t_refuses(t, "kind.sum_bounds_i8", "fn f(lo: u64, hi: u64) -> i8 {\n    let mut a: i8 = 100;\n    #[collapse]\n    for j in lo..hi {\n        a = a + j;\n    }\n    a\n}\n", "4:5 2201 the accumulator is an i8, i16 or i32 and a name in the loop is a u64: the accumulator and that name do not have one kind of number type\n");
+    loop_t_refuses(t, "kind.sum_term_i8", "fn f(lo: i64, hi: i64, k: u64) -> i8 {\n    let mut a: i8 = 100;\n    #[collapse]\n    for j in lo..hi {\n        a = a + k;\n    }\n    a\n}\n", "4:5 2201 the accumulator is an i8, i16 or i32 and a name in the loop is a u64: the accumulator and that name do not have one kind of number type\n");
+    loop_t_refuses(t, "kind.power_factor_i8", "fn f(lo: i64, hi: i64, k: u64) -> i8 {\n    let mut a: i8 = 100;\n    #[collapse]\n    for j in lo..hi {\n        a = a * k;\n    }\n    a\n}\n", "4:5 2202 the accumulator is an i8, i16 or i32 and a name in the loop is a u64: the accumulator and that name do not have one kind of number type\n");
+    loop_t_refuses(t, "kind.sum_bounds_i16", "fn f(lo: u64, hi: u64) -> i16 {\n    let mut a: i16 = 32700;\n    #[collapse]\n    for j in lo..hi {\n        a = a + j;\n    }\n    a\n}\n", "4:5 2201 the accumulator is an i8, i16 or i32 and a name in the loop is a u64: the accumulator and that name do not have one kind of number type\n");
+    loop_t_refuses(t, "kind.sum_term_i16", "fn f(lo: i64, hi: i64, k: u64) -> i16 {\n    let mut a: i16 = 32700;\n    #[collapse]\n    for j in lo..hi {\n        a = a + k;\n    }\n    a\n}\n", "4:5 2201 the accumulator is an i8, i16 or i32 and a name in the loop is a u64: the accumulator and that name do not have one kind of number type\n");
+    loop_t_refuses(t, "kind.power_factor_i16", "fn f(lo: i64, hi: i64, k: u64) -> i16 {\n    let mut a: i16 = 32700;\n    #[collapse]\n    for j in lo..hi {\n        a = a * k;\n    }\n    a\n}\n", "4:5 2202 the accumulator is an i8, i16 or i32 and a name in the loop is a u64: the accumulator and that name do not have one kind of number type\n");
+    loop_t_refuses(t, "kind.sum_bounds_i32", "fn f(lo: u64, hi: u64) -> i32 {\n    let mut a: i32 = 2147483600;\n    #[collapse]\n    for j in lo..hi {\n        a = a + j;\n    }\n    a\n}\n", "4:5 2201 the accumulator is an i8, i16 or i32 and a name in the loop is a u64: the accumulator and that name do not have one kind of number type\n");
+    loop_t_refuses(t, "kind.sum_term_i32", "fn f(lo: i64, hi: i64, k: u64) -> i32 {\n    let mut a: i32 = 2147483600;\n    #[collapse]\n    for j in lo..hi {\n        a = a + k;\n    }\n    a\n}\n", "4:5 2201 the accumulator is an i8, i16 or i32 and a name in the loop is a u64: the accumulator and that name do not have one kind of number type\n");
+    loop_t_refuses(t, "kind.power_factor_i32", "fn f(lo: i64, hi: i64, k: u64) -> i32 {\n    let mut a: i32 = 2147483600;\n    #[collapse]\n    for j in lo..hi {\n        a = a * k;\n    }\n    a\n}\n", "4:5 2202 the accumulator is an i8, i16 or i32 and a name in the loop is a u64: the accumulator and that name do not have one kind of number type\n");
+    loop_t_refuses(t, "kind.one_end_u64", "fn f(hi: u64) -> i8 {\n    let mut a: i8 = 100;\n    #[collapse]\n    for j in 0..hi {\n        a = a + 1;\n    }\n    a\n}\n", "4:5 2201 the accumulator is an i8, i16 or i32 and a name in the loop is a u64: the accumulator and that name do not have one kind of number type\n");
+    loop_t_refuses(t, "kind.alias_of_u64", "type N = u64;\nfn f(lo: i64, hi: i64, k: N) -> i16 {\n    let mut a: i16 = 5;\n    #[collapse]\n    for j in lo..hi {\n        a = a + k;\n    }\n    a\n}\n", "5:5 2201 the accumulator is an i8, i16 or i32 and a name in the loop is a u64: the accumulator and that name do not have one kind of number type\n");
+    loop_t_refuses(t, "kind.usize_is_not_read", "fn f(lo: usize, hi: usize) -> i32 {\n    let mut a: i32 = 5;\n    #[collapse]\n    for j in lo..hi {\n        a = a + 1;\n    }\n    a\n}\n", "4:5 2201 a name in the loop is not known to be an i64 or a u64, or the two bounds do not have one type\n");
+    0
+}
+
+pub fn loop_t_kind_cases(t: i64) -> i64 {
+    loop_t_kind_0(t);
+    0
+}
