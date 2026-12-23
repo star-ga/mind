@@ -1,4 +1,4 @@
-# name	want: the exit value of the image, or the refusal key	program (\n is a line break)
+# name	want: the exit value of the image, the refusal key, or REFUSED (the compiler refuses it with no key)	program (\n is a line break)
 items/enum_empty	0	enum E { } fn main() -> i64 { 0 }
 items/enum_empty_payload	0	enum E { A() } fn main() -> i64 { 0 }
 items/enum_payload	0	enum E { B(i64), C(i64, i64) } fn main() -> i64 { 0 }
@@ -92,7 +92,6 @@ entry/assign	0	fn main() { let mut x = 7; x = 8; }
 entry/call	0	fn u() { } fn main() { u(); }
 entry/if_call	0	fn u() { } fn main() { let x = 7; if x == 7 { u(); } else { u(); } }
 entry/array	0	fn main() { let a = [7, 8]; let y = a[1]; }
-entry/return	0	fn main() { return; }
 entry/struct	0	struct S { a: i64 } fn main() { let x = 7; }
 let/f64_over_unit	2	fn g() -> unit { } fn k(u: unit) -> i64 { let u = 2.5; return u as i64; } fn main() -> i64 { return k(g()); }
 let/f64_over_i64	2	 fn k(u: i64) -> i64 { let u = 2.5; return u as i64; } fn main() -> i64 { return k(9); }
@@ -188,3 +187,4 @@ unit/store_tail	lane.type.mismatch	fn f(p: i64) -> unit { __mind_store_i64(p, 7)
 entry/u_let	lane.type.named	fn g(x: i64) -> i64 { return x; } fn main() -> unit { let x = g(7); }
 entry/u_arr	lane.type.named	fn main() -> unit { let a = [7, 8]; let y = a[1]; }
 entry/u_callret	lane.type.named	fn h() -> unit { } fn main() -> unit { return h(); }
+entry/return	REFUSED	fn main() { return; }
