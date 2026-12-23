@@ -382,6 +382,7 @@ fn both_reports_carry_exactly_the_documented_keys() {
             "fp_mode",
             "ssa_valid",
             "ssa_reason",
+            "signatures_without_types",
             "signature",
             "signature_ed25519_pubkey",
             "signature_mldsa_pubkey",
@@ -401,6 +402,7 @@ fn both_reports_carry_exactly_the_documented_keys() {
             "artifact",
             "ssa_valid",
             "ssa_reason",
+            "signatures_without_types",
             "attested",
             "scope"
         ]),
@@ -625,5 +627,73 @@ fn a_body_that_does_not_decode_carries_no_scope() {
         v.json.get("scope").is_none(),
         "the SSA-fault report has no `scope`: {}",
         v.json
+    );
+}
+
+/// The note and the count of `verify` for signatures whose types the body does not state.
+fn checked_types(dir: &Path, tag: &str, module: &IRModule, want: usize) {
+    let art = dir.join(format!("{tag}.mic3"));
+    std::fs::write(&art, emit_mic3(module)).expect("write the artifact");
+    let v = verify_json(&art);
+    assert_eq!(v.code, Some(0), "{tag}: {}", v.stderr);
+    assert_eq!(
+        v.json["signatures_without_types"], want,
+        "{tag}: {}",
+        v.json
+    );
+    let line = format!("the types of its signatures are not in the file: {want} function(s)");
+    assert_eq!(v.stderr.contains(&line), want > 0, "{tag}: {}", v.stderr);
+    let any = v.stderr.contains("the types of its signatures");
+    assert_eq!(any, want > 0, "{tag}: {}", v.stderr);
+}
+
+#[test]
+fn verify_says_which_signatures_have_no_types_in_the_file() {
+    let dir = common::scratch_dir("verify_scope");
+    let ev = attested(&dir, "types_ev", SELF_CONTAINED);
+    assert_eq!(verify_json(&ev).json["signatures_without_types"], 2);
+    let text = output_text(&mindc(&["verify", path_str(&ev)]));
+    assert!(text.contains("not in the file: 2 function(s)"), "{text}");
+
+    // No parameter and no written result: the last value is in the body, so the line says "value".
+    let hello = attested(&dir, "types_hello", "fn main() {\n    print(\"hi\");\n}\n");
+    assert_eq!(verify_json(&hello).json["signatures_without_types"], 1);
+    let text = output_text(&mindc(&["verify", path_str(&hello)]));
+    let said = "1 function(s) hold a parameter or a result value and no type record \
+                (a function with no written result can hold a result value)";
+    assert!(text.contains(said), "{text}");
+
+    let art = unattested(&dir, "types_plain", SELF_CONTAINED);
+    let module = parse_mic3_envelope(&std::fs::read(art).expect("read")).expect("decode");
+    checked_types(&dir, "types_none", &module, 2);
+    // A record counts only directly after its function, and only under its own name.
+    let with = |records: &[(&str, &str)]| {
+        let mut m = module.clone();
+        for (function, record) in records {
+            let at = m
+                .instrs
+                .iter()
+                .position(|i| matches!(i, Instr::FnDef { name, .. } if name == function))
+                .expect("the function");
+            let decl = Instr::ExternFnDecl {
+                name: (*record).into(),
+                param_types: vec!["i64".into()],
+                ret_type: Some("i64".into()),
+                is_varargs: false,
+                vararg_hints: vec![],
+                callconv: libmind::ast::CallConv::C,
+                binding: libmind::ast::ExternBinding::Base,
+            };
+            m.instrs.insert(at + 1, decl);
+        }
+        m
+    };
+    checked_types(&dir, "types_one", &with(&[("double", "fn double")]), 1);
+    checked_types(&dir, "types_other", &with(&[("double", "fn f")]), 2);
+    checked_types(
+        &dir,
+        "types_all",
+        &with(&[("double", "fn double"), ("f", "fn f")]),
+        0,
     );
 }

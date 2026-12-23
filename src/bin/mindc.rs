@@ -2351,7 +2351,7 @@ fn run_verify(
                     eprintln!(
                         "verified: IR body attested (tamper-evident) — trace_hash matches the re-emitted canonical IR"
                     );
-                    eprintln!("verified: IR body is SSA well-formed");
+                    verify_text::print_ssa_verified(&bytes);
                     match &sig_status {
                         SignatureStatus::Valid(v) => {
                             if trusted.is_empty() {
@@ -2504,19 +2504,16 @@ fn run_verify(
             // reported separately as absent.
             if json {
                 println!(
-                    "{{\"artifact\":\"{}\",\"ssa_valid\":{ssa_valid},\"ssa_reason\":null,\"attested\":false,\"scope\":\"{scope}\"}}",
-                    json_escape(artifact)
+                    "{{\"artifact\":\"{}\",\"ssa_valid\":{ssa_valid},\"ssa_reason\":null,\"attested\":false,\"signatures_without_types\":{},\"scope\":\"{scope}\"}}",
+                    json_escape(artifact),
+                    verify_text::signatures_without_types(&bytes)
                 );
             } else {
                 println!("artifact:         {artifact}");
                 println!("ssa_valid:        {}", if ssa_valid { "yes" } else { "NO" });
                 println!("attested:         no");
             }
-            eprintln!("verified: IR body is SSA well-formed");
-            eprintln!(
-                "{}",
-                verify_text::line("note.plain").replace("{artifact}", artifact)
-            );
+            verify_text::print_plain(&bytes, artifact);
             // Fail-closed strict-FP gate on the UNATTESTED path. An artifact
             // with no evidence chain has no `trace_hash` attesting its body, so
             // its FP-contract mode cannot be re-derived from *attested* bytes —

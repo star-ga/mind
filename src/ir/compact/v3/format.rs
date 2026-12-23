@@ -195,6 +195,47 @@ impl crate::ir::IRModule {
     }
 }
 
+impl crate::ir::IRModule {
+    /// The functions that hold a parameter or a result value and no type record. The last
+    /// value of a function with no written result is a result value too: the bytes are equal.
+    /// The record of a function `f` is the declaration `fn f` directly after its
+    /// `FnDef`: no source name holds a space. A function without the record keeps
+    /// the types of its signature out of the bytes, so a reader must not state them.
+    pub fn signatures_without_types(&self) -> usize {
+        fn typed(name: &str, next: Option<&crate::ir::Instr>) -> bool {
+            #[cfg(feature = "std-surface")]
+            if let Some(crate::ir::Instr::ExternFnDecl { name: decl, .. }) = next {
+                return decl.strip_prefix("fn ") == Some(name);
+            }
+            let _ = (name, next);
+            false
+        }
+        fn count(instrs: &[crate::ir::Instr]) -> usize {
+            let own = |(i, instr): (usize, &crate::ir::Instr)| match instr {
+                crate::ir::Instr::FnDef {
+                    name,
+                    params,
+                    ret_id,
+                    ..
+                } => {
+                    let has_type = !params.is_empty() || ret_id.is_some();
+                    usize::from(has_type && !typed(name, instrs.get(i + 1)))
+                }
+                _ => 0,
+            };
+            let nested = |i| {
+                crate::ir::instr_bodies(i)
+                    .iter()
+                    .map(|b| count(b))
+                    .sum::<usize>()
+            };
+            instrs.iter().enumerate().map(own).sum::<usize>()
+                + instrs.iter().map(nested).sum::<usize>()
+        }
+        count(&self.instrs)
+    }
+}
+
 #[cfg(all(test, feature = "std-surface"))]
 mod bind_record_tests {
     use crate::ast::{CallConv, ExternBinding};
