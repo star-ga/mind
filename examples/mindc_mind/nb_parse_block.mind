@@ -175,7 +175,8 @@ pub fn parse_block_one(toks: Vec, pos: i64, buf: i64, acc: Vec, is_fn_body: i64,
                                 let lres: ParseResult = parse_match_stmt(toks, lm, buf, lout);
                                 let hoist: i64 = __mind_load_i64(lout + 0);
                                 let lend: i64 = paren_close(toks, pr_pos(lres), lm - linit);
-                                if hoist * (lend + 1) != 0 {
+                                // An operator behind the match goes on with the value: parse_let.
+                                if hoist * (lend + 1) * (1 - form_goes_on(toks, buf, lend)) != 0 {
                                     let chain: i64 = pr_node(lres);
                                     let lname: i64 = ast_new_leaf(ast_ident(), tok_lo(toks, lmp + 1), tok_hi(toks, lmp + 1));
                                     let lty: i64 = if linit == lmp + 5 {

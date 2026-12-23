@@ -100,6 +100,23 @@ pub fn form_operator_at(toks: Vec, buf: i64, at: i64) -> i64 {
     1
 }
 
+// 1 when token `at` goes on with the value of a `let` that ends in front of it.
+pub fn form_goes_on(toks: Vec, buf: i64, at: i64) -> i64 {
+    if at_eof(toks, at) == 1 {
+        return 0;
+    }
+    if tok_kind(toks, at - 1) == tk_semi() {
+        return 0;
+    }
+    if infix_prec(tok_kind(toks, at)) > 0 {
+        return 1;
+    }
+    if tok_kind(toks, at) == tk_dot() {
+        return 1;
+    }
+    form_operator_at(toks, buf, at)
+}
+
 // 1 when a branch of the `if` chain `node`, which ends in front of token `q`, ends with a
 // value. The empty else of a match that runs its scrutinee one time (mt_once) is the
 // number 0 at the place of the form: no value of the program.

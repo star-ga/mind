@@ -23,7 +23,7 @@ _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # the end of an `if` or `match` that starts a statement.
 VALUE_TABLES = {"native_names/ROWS": 426, "native_names/TYPES": 276, "native_match_head/ROWS": 22, "native_u64_f64/ROWS": 30,
                 "native_crossed/ROWS": 59, "native_div/ROWS": 400,
-                "native_loop_const/ROWS": 422, "native_unary/ROWS": 58, "native_form_end/ROWS": 50}
+                "native_loop_const/ROWS": 422, "native_unary/ROWS": 58, "native_form_end/ROWS": 56}
 
 
 def rows_of(table: str) -> list[list[str]]:
