@@ -1,0 +1,98 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The folder of a case on the disk. A MIND program has no call that makes a folder or a link, so
+// `/bin/mkdir`, `/bin/ln` and so on do it.
+
+import front_buf;
+import front_mem;
+
+fn ck_cstr(m: i64, a: i64, len: i64) -> i64 {
+    let b: i64 = buf_new(m);
+    buf_push_bytes(b, a, len);
+    buf_push_byte(b, 0);
+    buf_addr(b)
+}
+pub fn ck_text(m: i64, s: String) -> i64 {
+    ck_cstr(m, s.addr, s.len)
+}
+
+pub fn ck_len(a: i64) -> i64 {
+    let mut n: i64 = 0;
+    while __mind_load_i8(a + n) != 0 {
+        n = n + 1;
+    }
+    n
+}
+
+// `<folder>/<path>` with a 0 byte at the end.
+pub fn ck_join(m: i64, folder: i64, path: String) -> i64 {
+    let b: i64 = buf_new(m);
+    buf_push_bytes(b, folder, ck_len(folder));
+    if path.len > 0 {
+        buf_push_byte(b, 47);
+        buf_push_str(b, path)
+    }
+    buf_push_byte(b, 0);
+    buf_addr(b)
+}
+
+// Run a program with up to three words; a word can be 0. Returns its exit status.
+pub fn ck_run(m: i64, tool: String, a: i64, b: i64, c: i64) -> i64 {
+    let argv: i64 = mem_zeroed(m, 40);
+    let env: i64 = mem_zeroed(m, 8);
+    let status: i64 = mem_zeroed(m, 8);
+    let path: i64 = ck_text(m, tool);
+    __mind_store_i64(argv, path);
+    __mind_store_i64(argv + 8, a);
+    __mind_store_i64(argv + 16, b);
+    __mind_store_i64(argv + 24, c);
+    let pid: i64 = __mind_sys_fork();
+    if pid == 0 {
+        __mind_sys_execveat(0 - 100, path, argv, env, 0);
+        __mind_sys_exit_group(127);
+    }
+    if pid < 0 {
+        return pid;
+    }
+    __mind_sys_wait4(pid, status, 0, 0);
+    __mind_load_i64(status) >> 8 & 255
+}
+
+pub fn ck_folder(m: i64, path: i64) -> i64 {
+    ck_run(m, "/bin/mkdir", ck_text(m, "-p"), path, 0)
+}
+
+// Make a file and the folders above it. Returns 0, or 1 when that did not work.
+pub fn ck_write(m: i64, path: i64, text: String) -> i64 {
+    let mut fd: i64 = __mind_sys_openat(0 - 100, path, 577, 420);
+    if fd == 0 - 2 {
+        let mut n: i64 = ck_len(path);
+        while __mind_load_i8(path + n) != 47 {
+            n = n - 1;
+        }
+        ck_folder(m, ck_cstr(m, path, n));
+        fd = __mind_sys_openat(0 - 100, path, 577, 420);
+    }
+    if fd < 0 {
+        return 1;
+    }
+    let mut r: i64 = 0;
+    if text.len > 0 && __mind_write(fd, text.addr, text.len, 0 - 1) - text.len != 0 {
+        r = 1;
+    }
+    __mind_sys_close(fd);
+    r
+}
+
+// Make the folder the current one. Returns 0 or -errno.
+pub fn ck_enter(path: i64) -> i64 {
+    let fd: i64 = __mind_sys_openat(0 - 100, path, 589824, 0);
+    if fd < 0 {
+        return fd;
+    }
+    let r: i64 = __mind_sys_fchdir(fd);
+    __mind_sys_close(fd);
+    r
+}

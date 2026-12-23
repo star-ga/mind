@@ -1,0 +1,224 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// One case: a folder with files, a load, and what the load must give, written as one text:
+//
+//     result 1
+//     error type_check::E2002 src/main.mind:1:1
+//     note import::cycle src/a.mind:1:1
+//     build crate.a crate          the modules of the build, in the order of the set
+//     also crate.b                 the others
+//
+// A line without content is left out. Paths stand from the folder of the case.
+//
+// test: [0] memory  [8] cases  [16] failed  [24] 1 = say nothing  [32] folder of all cases
+//       [40] folder of this case  [48] system  [56] name of this case  [64] 1 = the folder is there
+
+import ck_tree;
+import front_buf;
+import front_mem;
+import mo_error;
+import mo_load;
+import mo_state;
+import mo_table;
+
+fn ck_get(t: i64, at: i64) -> i64 {
+    __mind_load_i64(t + at)
+}
+fn ck_put(t: i64, at: i64, v: i64) -> i64 {
+    __mind_store_i64(t + at, v);
+    0
+}
+
+pub fn ck_new(folder: i64) -> i64 {
+    let m: i64 = mem_new();
+    let t: i64 = mem_zeroed(m, 72);
+    ck_put(t, 0, m);
+    ck_put(t, 32, folder);
+    ck_put(t, 48, mo_new());
+    t
+}
+pub fn ck_quiet(t: i64) -> i64 {
+    ck_put(t, 24, 1)
+}
+pub fn ck_count(t: i64) -> i64 {
+    ck_get(t, 8)
+}
+pub fn ck_failed(t: i64) -> i64 {
+    ck_get(t, 16)
+}
+pub fn ck_system(t: i64) -> i64 {
+    ck_get(t, 48)
+}
+pub fn ck_memory(t: i64) -> i64 {
+    ck_get(t, 0)
+}
+// The folder of the case as a text with a 0 byte at the end.
+pub fn ck_here(t: i64) -> i64 {
+    ck_get(t, 40)
+}
+
+// Count one answer. `got` is a buffer.
+pub fn ck_same(t: i64, got: i64, want: String) -> i64 {
+    ck_put(t, 8, ck_get(t, 8) + 1);
+    if buf_len(got) - want.len == 0 && bytes_eq(buf_addr(got), buf_len(got), want.addr, want.len) == 1 {
+        return 0;
+    }
+    ck_put(t, 16, ck_get(t, 16) + 1);
+    if ck_get(t, 24) == 1 {
+        return 1;
+    }
+    let b: i64 = buf_new(ck_get(t, 0));
+    buf_push_str(b, "case ");
+    buf_push_bytes(b, ck_get(t, 56), ck_len(ck_get(t, 56)));
+    buf_push_str(b, "\n  want:\n");
+    buf_push_str(b, want);
+    buf_push_str(b, "\n  got:\n");
+    buf_push_bytes(b, buf_addr(got), buf_len(got));
+    buf_push_byte(b, 10);
+    __mind_write(1, buf_addr(b), buf_len(b), 0 - 1);
+    1
+}
+
+pub fn ck_number(t: i64, got: i64, want: i64) -> i64 {
+    let b: i64 = buf_new(ck_get(t, 0));
+    let w: i64 = buf_new(ck_get(t, 0));
+    buf_push_i64(b, got);
+    buf_push_i64(w, want);
+    if got - want == 0 {
+        return ck_same(t, buf_new(ck_get(t, 0)), "");
+    }
+    buf_push_str(b, " and not ");
+    buf_push_bytes(b, buf_addr(w), buf_len(w));
+    ck_same(t, b, "the number of the case")
+}
+
+// Begin a case with an empty folder, which is the current one from now on.
+pub fn ck_case(t: i64, name: String) -> i64 {
+    let m: i64 = ck_get(t, 0);
+    ck_put(t, 56, ck_text(m, name));
+    ck_put(t, 40, ck_join(m, ck_get(t, 32), name));
+    ck_folder(m, ck_get(t, 40));
+    mo_reset(ck_get(t, 48));
+    if ck_enter(ck_get(t, 40)) < 0 {
+        return ck_number(t, 1, 0);
+    }
+    0
+}
+pub fn ck_file(t: i64, path: String, text: String) -> i64 {
+    if ck_write(ck_get(t, 0), ck_join(ck_get(t, 0), ck_get(t, 40), path), text) != 0 {
+        return ck_number(t, 1, 0);
+    }
+    0
+}
+// A `Mind.toml` with a package and then these lines.
+pub fn ck_toml(t: i64, lines: String) -> i64 {
+    let b: i64 = buf_new(ck_get(t, 0));
+    buf_push_str(b, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    buf_push_str(b, lines);
+    let fd: i64 = __mind_sys_openat(0 - 100, ck_join(ck_get(t, 0), ck_get(t, 40), "Mind.toml"), 577, 420);
+    __mind_write(fd, buf_addr(b), buf_len(b), 0 - 1);
+    __mind_sys_close(fd)
+}
+pub fn ck_link(t: i64, target: String, path: String) -> i64 {
+    let m: i64 = ck_get(t, 0);
+    ck_number(t, ck_run(m, "/bin/ln", ck_text(m, "-s"), ck_text(m, target), ck_join(m, ck_get(t, 40), path)), 0)
+}
+pub fn ck_mode(t: i64, mode: String, path: String) -> i64 {
+    let m: i64 = ck_get(t, 0);
+    ck_number(t, ck_run(m, "/bin/chmod", ck_text(m, mode), ck_join(m, ck_get(t, 40), path), 0), 0)
+}
+
+// A path without the folder of the case.
+fn ck_push_path(t: i64, b: i64, n: i64) -> i64 {
+    let mo: i64 = ck_get(t, 48);
+    let a: i64 = mo_name_addr(mo, n);
+    let len: i64 = mo_name_len(mo, n);
+    let k: i64 = ck_len(ck_get(t, 40));
+    if len > k && bytes_eq(a, k, ck_get(t, 40), k) == 1 {
+        return buf_push_bytes(b, a + k + 1, len - k - 1);
+    }
+    if len - k == 0 && bytes_eq(a, k, ck_get(t, 40), k) == 1 {
+        return buf_push_byte(b, 46);
+    }
+    buf_push_bytes(b, a, len)
+}
+
+fn ck_push_keys(t: i64, b: i64, head: String, inside: i64) -> i64 {
+    let mo: i64 = ck_get(t, 48);
+    let mut n: i64 = 0;
+    let mut i: i64 = 0;
+    while i < mo_count(mo) {
+        if mo_in_build(mo, i) - inside == 0 {
+            if n == 0 {
+                buf_push_str(b, head)
+            }
+            buf_push_byte(b, 32);
+            buf_push_bytes(b, mo_name_addr(mo, mo_key(mo, i)), mo_name_len(mo, mo_key(mo, i)));
+            n = n + 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The state of the system as the text at the top tells it.
+pub fn ck_state(t: i64, r: i64) -> i64 {
+    let mo: i64 = ck_get(t, 48);
+    let b: i64 = buf_new(ck_get(t, 0));
+    buf_push_str(b, "result ");
+    buf_push_i64(b, r);
+    let mut i: i64 = 0;
+    while i < mo_error_count(mo) {
+        let e: i64 = mo_error(mo, i);
+        if mo_er_level(e) == 1 {
+            buf_push_str(b, "\nerror ");
+        } else {
+            buf_push_str(b, "\nnote ")
+        }
+        buf_push_bytes(b, mo_name_addr(mo, mo_er_code(e)), mo_name_len(mo, mo_er_code(e)));
+        if mo_er_path(e, 0) != 0 {
+            buf_push_byte(b, 32);
+            ck_push_path(t, b, mo_er_path(e, 0))
+        }
+        if mo_er_line(mo, e) > 0 {
+            buf_push_byte(b, 58);
+            buf_push_i64(b, mo_er_line(mo, e));
+            buf_push_byte(b, 58);
+            buf_push_i64(b, mo_er_column(mo, e))
+        }
+        i = i + 1;
+    }
+    ck_push_keys(t, b, "\nbuild", 1);
+    ck_push_keys(t, b, "\nalso", 0);
+    b
+}
+
+// Load and compare. `path` and `target` can be empty: then the command line does not name one.
+pub fn ck_load(t: i64, route: i64, path: String, target: String, want: String) -> i64 {
+    let mo: i64 = ck_get(t, 48);
+    mo_reset(mo);
+    mo_set_place(mo, ck_get(t, 32), 0);
+    ck_same(t, ck_state(t, mo_load(mo, route, path.addr, path.len, target.addr, target.len)), want)
+}
+
+// The text of error `k` (in the order of the state) holds these words.
+pub fn ck_says(t: i64, k: i64, words: String) -> i64 {
+    let mo: i64 = ck_get(t, 48);
+    let b: i64 = buf_new(ck_get(t, 0));
+    if k < mo_error_count(mo) {
+        let n: i64 = mo_er_text(mo_error(mo, k));
+        let mut i: i64 = 0;
+        while i + words.len <= mo_name_len(mo, n) {
+            if bytes_eq(mo_name_addr(mo, n) + i, words.len, words.addr, words.len) == 1 {
+                return ck_number(t, 0, 0);
+            }
+            i = i + 1;
+        }
+        buf_push_bytes(b, mo_name_addr(mo, n), mo_name_len(mo, n));
+        return ck_same(t, b, words);
+    }
+    buf_push_str(b, "no such error");
+    ck_same(t, b, words)
+}
