@@ -38,10 +38,17 @@ function exchanges(): Exchange[] {
   }));
 }
 
-/** The commands of the server: each string before a `=>` in its block `match cmd`, whatever the arm does. */
+/**
+ * The commands of the server: each string before a `=>` in its block `match cmd`, whatever the arm does.
+ * An arm without a string is refused, but for the last one, `_ =>`. Limit: a command that the server
+ * handles outside this block is not seen.
+ */
 function commandsOf(source: string): string[] {
   const block = /^( +)match cmd \{\n([^]*?)^\1\}/m.exec(source);
   if (!block) throw new Error("the source of the server has no block `match cmd`");
+  const arms = block[2]!.split("\n").filter(l => l.startsWith(`${block[1]}    `)).map(l => l.slice(block[1]!.length + 4));
+  const odd = arms.filter(l => /^(?!\/\/|_ =>)(?:\| *)?(?:"[^"]*" *\| *)*[^\s"|})\]]/.test(l));
+  if (odd.length > 0) throw new Error(`an arm of \`match cmd\` has no string: '${odd[0]}'`);
   return [...block[2]!.matchAll(/"([^"]+)"(?=\s*(?:\|\s*"[^"]+"\s*)*(?:if\b[^{}]*?)?=>)/g)].map(m => m[1]!);
 }
 
@@ -89,11 +96,16 @@ describe("MAP session — the reader of the command list", () => {
   it("finds a command in each form of an arm", () => {
     const arms = [
       '"a" => self.handle_a(seq),', '"b" | "c" => self.handle_b(seq),', '"d"', '| "e" => Some(format!("={} ok", seq)),',
-      '"f" => {', '    self.handle_f(seq)', '}', '"g" if args == x => match args {', '    _ => None,', '},', '"h" => None,', '_ => None,',
+      '"f" => {', '    self.handle_f(seq)', '}', '"g" if x || args == y => match args {', '    _ => None,', '},', '"h" => None,', '_ => None,',
     ];
     const source = `    match cmd {\n${arms.map(l => `        ${l}\n`).join("")}    }\n    "z" => None,\n`;
     expect(commandsOf(source)).toEqual(["a", "b", "c", "d", "e", "f", "g", "h"]);
   });
+
+  it.each(['HALT => None,', '_ if cmd.starts_with("x.") => None,', '"a"\n        | HALT => None,', '"a" | HALT => None,'])(
+    "refuses an arm that it can not read: %j", arm => {
+      expect(() => commandsOf(`    match cmd {\n        ${arm}\n        _ => None,\n    }\n`)).toThrow("no string");
+    });
 
   it("refuses a source without the list", () => {
     expect(() => commandsOf('match name {\n    "a" => None,\n}\n')).toThrow("match cmd");
