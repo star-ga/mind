@@ -91,6 +91,8 @@ import nb_parse_words;
 import nb_parse_skip;
 import nb_type_alias;
 import nb_narrow_code;
+import nb_width_env;
+import nb_value_width;
 import nb_parse_payload;
 import nb_parse_primary;
 import nb_parse_expr;
@@ -25383,14 +25385,14 @@ pub fn nb_val_arith_node_rax(plan: i64, id: i64, code: String, node: i64, op: i6
             return nb_div_emit(code, nb_slot_disp(id), 1, nb_div_kind(ast_child1(node), buf));
         }
     }
-    nb_val_arith_shift_rax(plan, id, code, op, lcell, nb_shift_count_width(node, op))
+    nb_val_arith_shift_rax(plan, id, code, op, lcell, vw_count_width(node, op))
 }
 
 // W2-trap unsigned fence (fail-closed). nb_div_emit is the SIGNED
 // idiv sequence. It is exact for i64/i32/i16/i8 and for u32/u16/u8 values: those
 // are kept zero-extended to their declared width (nb_width_of_ann's -8/-16/-32
-// codes truncate every let, assign, param and return; nb_binop_narrow_code
-// truncates every 8/16-bit `+ - * <<` result), so idiv equals div on them, -1 and
+// codes truncate every let, assign, param and return; vw_wrap_code
+// truncates every narrow `+ - * <<` result), so idiv equals div on them, -1 and
 // INT_MIN never occur, and the only trap left is a zero divisor. A u64/usize operand with the
 // top bit set would instead divide wrongly, and the
 // native width lattice does not tell u64 from i64. So a `/` or `%` at byte
@@ -25447,46 +25449,12 @@ pub fn nb_div_site_pos(node: i64) -> i64 {
     0
 }
 
-// The narrow type of a binop's integer result, or 0 when the result is used at
-// 64 bits: the alias annotation pass caches the lattice code (signed +8/+16/+32,
-// unsigned -8/-16/-32) on every arithmetic binop it visits
-// (alias_join_narrow_code); `<<` keeps its left operand's narrow type. Only the
-// 8- and 16-bit codes count, mirroring the Rust frontend (infer_narrow_arith_ty
-// re-masks 8/16-bit arithmetic and evaluates i32/u32 arithmetic at 64 bits
-// until it is bound), so both backends compute the same value.
-pub fn nb_binop_narrow_code(node: i64, op: i64) -> i64 {
-    if alias_is_arith_op(op) == 1 {
-        return nb_narrow_8_16(__mind_load_i64(node + 56));
-    }
-    if op == op_shl() {
-        return nb_narrow_8_16(cached_narrow_expr_code(ast_child0(node)));
-    }
-    0
-}
-
-// The width (8 or 16) whose count mask a `<<` or `>>` uses, or 0. Rust masks the
-// count of a shift whose LEFT operand is an 8/16-bit narrow value to width-1
-// (`1u8 << 9` shifts by 1) and leaves every other shift to the 64-bit `& 63`
-// rule; the native shift follows the same cached left-operand type.
-pub fn nb_shift_count_width(node: i64, op: i64) -> i64 {
-    if op != op_shl() {
-        if op != op_shr() {
-            return 0;
-        }
-    }
-    let w: i64 = nb_narrow_8_16(cached_narrow_expr_code(ast_child0(node)));
-    if w < 0 {
-        return 0 - w;
-    }
-    w
-}
-
 // nb_val_arith_rax, except that a shift with a nonzero count width `cw`
-// (nb_shift_count_width) masks its count to cw-1 first:
+// (vw_count_width) masks its count to cw-1 first:
 //   mov rcx,[rbp+disp32] = 48 8B 8D <disp32> ; and ecx,imm8 = 83 E1 <cw-1> ;
 //   shl rax,cl = 48 D3 E0 | sar rax,cl = 48 D3 F8
 // The result of an 8/16-bit `>>` then stays in range; a `<<` result is wrapped by
-// nb_binop_narrow_code. A shift count is never register-homed (the DTK
+// vw_wrap_code. A shift count is never register-homed (the DTK
 // whitelist refuses shifts); if one ever were, the fn is refused (fail-closed).
 pub fn nb_val_arith_shift_rax(plan: i64, id: i64, code: String, op: i64, lcell: i64, cw: i64) -> String {
     if cw == 0 {
@@ -25511,11 +25479,8 @@ pub fn nb_val_arith_shift_rax(plan: i64, id: i64, code: String, op: i64, lcell: 
     nb_push(s6, 248)
 }
 
-// +-32 when `node` (parens stripped) is an i32/u32 `+ - * / % <<` result: that
-// arithmetic is evaluated at 64 bits (nb_binop_narrow_code) and must be wrapped
-// where it is bound. Bindings that know their declared width (let, assign,
-// param, return) wrap by it; a struct field store does not, so it wraps by
-// this code. 0 for every other node, which is already at its width.
+// +-32 when `node` (parens stripped) is an i32/u32 `+ - * / % <<` result, else 0. A
+// division refuses such an operand (nb_div_inner_exact).
 pub fn nb_bound32_code(node: i64) -> i64 {
     if ast_kind(node) == ast_paren() {
         return nb_bound32_code(ast_child0(node));
@@ -25547,7 +25512,7 @@ pub fn nb_bound32_code(node: i64) -> i64 {
 // MLIR build gives; the caller then refuses the module (0 bytes). Natively every
 // integer is an i64 slot: a binding (let, assign, param, return, struct field
 // store) wraps a narrow value to its declared width, and an 8/16-bit arithmetic
-// result is wrapped by the cached narrow lattice (nb_binop_narrow_code). The
+// result is wrapped by the cached type (vw_wrap_code). The
 // division is refused when:
 //  - an operand is an i32/u32 arithmetic result that is not yet bound
 //    (nb_bound32_code): MLIR evaluates it at 32 bits when its operands are
@@ -25740,7 +25705,7 @@ pub fn nb_div_class(node: i64, buf: i64, lets: i64, lcell: i64) -> i64 {
         return nb_div_code_or_wide(nb_div_named_ret_code(ast_child1(node), ast_child2(node), buf, lcell));
     }
     if k == ast_field() {
-        let fw: i64 = nrw_field_name_code(buf, lcell, ast_child1(node), ast_child2(node));
+        let fw: i64 = vw_known_or(__mind_load_i64(node + 56), nrw_field_name_code(buf, lcell, ast_child1(node), ast_child2(node)));
         if fw == nrw_conflict() {
             return fw;
         }
@@ -29150,8 +29115,8 @@ pub fn nb_fc_stage(st: NbState, scope: i64, row: i64, callee: i64, args: i64, n:
     NbState { code: code, next_id: st.next_id + 1, last_id: st.next_id, ncalls: st.ncalls }
 }
 
-// nb_wrap_bound_w / nb_wrap_bound32 read fields of an NbState parameter, so
-// they sit after the struct declaration (the Rust mic@3 lowering resolves a
+// nb_wrap_bound_w reads fields of an NbState parameter, so
+// it sits after the struct declaration (the Rust mic@3 lowering resolves a
 // struct parameter's field reads only once the struct is declared; see the
 // nb_deref_store note above).
 
@@ -29159,13 +29124,12 @@ pub fn nb_fc_stage(st: NbState, scope: i64, row: i64, callee: i64, args: i64, n:
 // declared narrow code (0 for a wide field). Only an arithmetic value or an
 // integer literal is wrapped (`S { v: 300 }` on a u8 field stores 44, as MLIR
 // does): each lowers to its own fresh temporary, never a named binding, so the
-// in-place wrap aliases nothing and consumes no id. A narrow field wraps by its
-// own width; a wide field keeps the i32/u32 rule of nb_wrap_bound32. Every
-// other value (a name, call, cast or field read) already holds a value of its
+// in-place wrap aliases nothing and consumes no id. A wide field wraps nothing:
+// the value already has its own type (vw_wrap_code). Every other value (a name, call, cast or field read) already holds a value of its
 // own declared type.
 pub fn nb_wrap_bound_w(st: NbState, node: i64, fw: i64, lcell: i64) -> NbState {
     if fw == 0 {
-        return nb_wrap_bound32(st, node, lcell);
+        return st;
     }
     let vk: i64 = nb_strip_paren_kind(node);
     if vk != ast_binop() {
@@ -29176,22 +29140,6 @@ pub fn nb_wrap_bound_w(st: NbState, node: i64, fw: i64, lcell: i64) -> NbState {
     let plan: i64 = __mind_load_i64(lcell + 96);
     let c1: String = nb_val_load_rax(plan, st.last_id, st.code);
     let c2: String = nb_wrap_rax_w(c1, fw);
-    let c3: String = nb_val_store_rax(plan, st.last_id, c2);
-    NbState { code: c3, next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
-}
-
-// Wrap the value `st.last_id` (the lowered `node`) in place to its i32/u32 width
-// when nb_bound32_code says it is unwrapped. The slot is the binop's own fresh
-// temporary, never a named binding, so the in-place wrap aliases nothing and
-// consumes no id. Every other value passes through with no bytes emitted.
-pub fn nb_wrap_bound32(st: NbState, node: i64, lcell: i64) -> NbState {
-    let w: i64 = nb_bound32_code(node);
-    if w == 0 {
-        return st;
-    }
-    let plan: i64 = __mind_load_i64(lcell + 96);
-    let c1: String = nb_val_load_rax(plan, st.last_id, st.code);
-    let c2: String = nb_wrap_rax_w(c1, w);
     let c3: String = nb_val_store_rax(plan, st.last_id, c2);
     NbState { code: c3, next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
 }
@@ -30432,7 +30380,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         let ni2: String = nb_push(ni1, 72);
         let ni3: String = nb_push(ni2, 247);
         let ni4: String = nb_push(ni3, 216);
-        let ni5: String = nb_store_rax(ni4, nb_slot_disp(nid));
+        let ni5: String = nb_store_rax(nb_wrap_narrow_result(ni4, vw_narrow_or_0(__mind_load_i64(node + 56))), nb_slot_disp(nid));
         return NbState { code: ni5, next_id: nid + 1, last_id: nid, ncalls: ns1.ncalls };
     }
     if k == ast_not() {
@@ -30739,7 +30687,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // to its width before it is stored (the native twin of the mic@3
         // flatten_narrow_binop_result), so `(a + b) / 3` on u8 divides the
         // wrapped sum, as MLIR does. Wide and comparison results emit nothing.
-        let c2n: String = nb_wrap_narrow_result(c2, nb_binop_narrow_code(node, op));
+        let c2n: String = nb_wrap_narrow_result(c2, vw_wrap_code(node, op));
         let c3: String = nb_val_store_rax(dplan, id, c2n);
         let _tu: i64 = nb_dtype_tag_slot(dtbl, id, nbn_op_tag(op, lhs_dt, rhs_dt));
         return NbState { code: c3, next_id: id + 1, last_id: id, ncalls: s2.ncalls };
@@ -31870,8 +31818,7 @@ pub fn nb_struct_fields(st: NbState, buf: i64, snode: i64, fields_addr: i64, nfi
         return nb_struct_fields(copied, buf, snode, fields_addr, nfields, i + 1, ptr_id, params_addr, n_params, calls, lets, lcell);
     }
     // Lower the field value -> its slot. An arithmetic value is wrapped to the
-    // field's declared narrow width as it is stored (an unwrapped i32/u32
-    // expression bound to a wide field keeps nb_wrap_bound32), so a later read
+    // field's declared narrow width as it is stored, so a later read
     // of a u8/i32 field sees the value MLIR stores (nb_wrap_bound_w).
     let fcode: i64 = if sk < 0 {
         0
@@ -42263,6 +42210,7 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
         return 0;
     }
     let _nrw: i64 = nrw_prepare(frt, alias_status);
+    let _srt: i64 = alias_set_srt(alias_status, srt);
     let _ap: i64 = alias_annotate_params(src_addr, alias_status, ordered, n_fns, 0);
     // Apply the immutable alias environment to every reachable function body
     // before native lowering.  Parameter metadata alone resolves ABI widths;
@@ -44544,6 +44492,12 @@ pub fn alias_call_return_code(src: i64, aliases: i64, frt: i64, node: i64) -> i6
     }
     let callee: i64 = ast_child0(node);
     let k: i64 = frt_find(frt, src, ast_span_lo(callee), ast_span_hi(callee), 0);
+    if alias_srt(aliases) != 0 {
+        if k < 0 {
+            return 64;
+        }
+        return vw_span_code(src, aliases, frt_retty_lo(frt, k), frt_retty_hi(frt, k));
+    }
     if k < 0 {
         return 0;
     }
@@ -44568,26 +44522,6 @@ pub fn alias_call_return_code(src: i64, aliases: i64, frt: i64, node: i64) -> i6
     0
 }
 
-// The Rust narrow-arithmetic pass classifies identifiers from the current
-// function's local binding table: a declared narrow local is Narrow, every
-// other identifier (including a declared i64 local) is Wide. Keep that
-// distinction here instead of treating an unannotated AST slot as the same
-// thing as an integer literal.
-//
-// This environment is deliberately ALIAS-ONLY. It is an immutable linked list
-// of four scalar words per frame: [parent, name_lo, name_hi, width_code]. The
-// zero handle is the empty environment. A bind allocates a new frame and never
-// mutates its parent, so branch snapshots cannot share realloc-backed Map
-// storage or leak bindings into a sibling. Lookup walks newest-first and uses
-// exact source spans; the hash-only legacy env_* surfaces remain untouched.
-// The frame reads and the lookup are in nb_name_tables.mind.
-
-// A structured alias-analysis refusal, not a width. The caller propagates this
-// sentinel to the module emitter, which returns an empty ELF.
-pub fn alias_env_refusal() -> i64 {
-    0 - 64
-}
-
 pub fn alias_type_code(src: i64, aliases: i64, ty: i64) -> i64 {
     if ty == 0 {
         return 64;
@@ -44602,24 +44536,11 @@ pub fn alias_type_code(src: i64, aliases: i64, ty: i64) -> i64 {
         }
         return 64;
     }
-    let sw: i64 = narrow_cast_width(src, lo, hi);
-    if sw > 0 {
-        return sw;
-    }
-    let uw: i64 = unsigned_cast_width(src, lo, hi);
-    if uw > 0 {
-        return 0 - uw;
+    let w: i64 = prim_width_code(src, lo, hi);
+    if alias_is_narrow_code(w) == 1 {
+        return w;
     }
     64
-}
-
-pub fn alias_env_bind(env: i64, src: i64, name: i64, code: i64) -> i64 {
-    let frame: i64 = __mind_alloc(4 * 8);
-    __mind_store_i64(frame, env);
-    __mind_store_i64(frame + 8, ast_span_lo(name));
-    __mind_store_i64(frame + 16, ast_span_hi(name));
-    __mind_store_i64(frame + 24, code);
-    frame
 }
 
 pub fn alias_annotate_struct_values(src: i64, aliases: i64, frt: i64, env: i64, fields: i64, n: i64, i: i64) -> i64 {
@@ -44643,11 +44564,7 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         if w == alias_env_refusal() {
             return alias_env_refusal();
         }
-        let result: i64 = if alias_is_narrow_code(w) == 1 {
-            w
-        } else {
-            64
-        };
+        let result: i64 = vw_name_code(w);
         __mind_store_i64(node + 56, result);
         return result;
     }
@@ -44673,7 +44590,7 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         if rw == alias_env_refusal() {
             return alias_env_refusal();
         }
-        let w: i64 = alias_binop_lattice_code(lw, rw, ast_aux(node)) * (1 - ast_child2(node));
+        let w: i64 = vw_binop_code(aliases, lw, rw, ast_aux(node)) * (1 - ast_child2(node));
         __mind_store_i64(node + 56, w);
         return w;
     }
@@ -44690,16 +44607,7 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         if inner == alias_env_refusal() {
             return alias_env_refusal();
         }
-        let cw: i64 = ast_aux(node);
-        let w: i64 = if alias_is_positive_narrow_code(cw) == 1 {
-            if ast_cast_is_unsigned(src, node) == 1 {
-                0 - cw
-            } else {
-                cw
-            }
-        } else {
-            64
-        };
+        let w: i64 = vw_cast_code(src, node);
         __mind_store_i64(node + 56, w);
         return w;
     }
@@ -44708,15 +44616,13 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         if inner == alias_env_refusal() {
             return alias_env_refusal();
         }
-        __mind_store_i64(node + 56, 0);
-        return 0;
+        return vw_put(aliases, node, inner);
     }
     if k == ast_not() {
         let inner: i64 = alias_annotate_call_expr(src, aliases, frt, env, ast_child0(node));
         if inner == alias_env_refusal() {
             return alias_env_refusal();
         }
-        // Rust's narrow lattice treats Neg/Not as neutral in this path.
         __mind_store_i64(node + 56, 0);
         return 0;
     }
@@ -44725,8 +44631,7 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         if inner == alias_env_refusal() {
             return alias_env_refusal();
         }
-        __mind_store_i64(node + 56, 0);
-        return 0;
+        return vw_put(aliases, node, vw_field_code(src, aliases, frt, env, node));
     }
     if k == ast_index() {
         let base: i64 = alias_annotate_call_expr(src, aliases, frt, env, ast_child0(node));
@@ -44737,8 +44642,7 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         if idx == alias_env_refusal() {
             return alias_env_refusal();
         }
-        __mind_store_i64(node + 56, 0);
-        return 0;
+        return vw_put(aliases, node, vw_elem_code(src, aliases, frt, env, ast_child0(node)));
     }
     if k == ast_array_lit() {
         let elems: i64 = alias_annotate_call_args(src, aliases, frt, env, ast_child1(node), ast_aux(node), 0);
@@ -44778,9 +44682,133 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
             }
         }
         __mind_store_i64(node + 56, 0);
+        return vw_if_code(aliases, node);
+    }
+    if alias_srt(aliases) == 0 {
         return 0;
     }
-    0
+    vw_annotate_rest(src, aliases, frt, env, node, k)
+}
+
+// The forms that only the native emitter types: a store through a place, a reference
+// and the payload of a constructor. Their operands are expressions like all others.
+pub fn vw_annotate_rest(src: i64, aliases: i64, frt: i64, env: i64, node: i64, k: i64) -> i64 {
+    if k == ast_int_lit() {
+        return 0;
+    }
+    if k == ast_index_assign() {
+        return vw_annotate_two(src, aliases, frt, env, ast_child1(node), ast_child2(node));
+    }
+    if k == ast_field_assign() {
+        return vw_annotate_two(src, aliases, frt, env, ast_child0(node), ast_child2(node));
+    }
+    if k == ast_deref_assign() {
+        return vw_annotate_two(src, aliases, frt, env, ast_child0(node), ast_child2(node));
+    }
+    if k == ast_deref() {
+        return vw_annotate_two(src, aliases, frt, env, ast_child0(node), 0);
+    }
+    if k == ast_enum_ctor() {
+        return vw_annotate_two(src, aliases, frt, env, ast_child1(node), 0);
+    }
+    vw_kind_code(k)
+}
+
+pub fn vw_annotate_two(src: i64, aliases: i64, frt: i64, env: i64, a: i64, b: i64) -> i64 {
+    let x: i64 = alias_annotate_call_expr(src, aliases, frt, env, a);
+    let y: i64 = alias_annotate_call_expr(src, aliases, frt, env, b);
+    if x == alias_env_refusal() {
+        return x;
+    }
+    if y == alias_env_refusal() {
+        return y;
+    }
+    vw_unknown()
+}
+
+// The row of the struct type of a value in the struct table, or -1.
+pub fn vw_struct_of(src: i64, aliases: i64, frt: i64, env: i64, node: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_paren() {
+        return vw_struct_of(src, aliases, frt, env, ast_child0(node));
+    }
+    if k == ast_ident() {
+        return alias_env_struct(env, src, ast_span_lo(node), ast_span_hi(node));
+    }
+    if k == ast_struct_lit() {
+        return vw_struct_named(src, aliases, ast_child0(node), ast_child2(node));
+    }
+    if k == ast_call() {
+        let callee: i64 = ast_child0(node);
+        let f: i64 = frt_find(frt, src, ast_span_lo(callee), ast_span_hi(callee), 0);
+        if f >= 0 {
+            return vw_struct_named(src, aliases, frt_retty_lo(frt, f), frt_retty_hi(frt, f));
+        }
+    }
+    if k == ast_field() {
+        let s: i64 = vw_struct_of(src, aliases, frt, env, ast_child0(node));
+        let j: i64 = vw_field_row(src, aliases, s, node);
+        if j >= 0 {
+            return vw_struct_named(src, aliases, srt_field_type_lo(alias_srt(aliases), s, j), srt_field_type_hi(alias_srt(aliases), s, j));
+        }
+    }
+    0 - 1
+}
+
+pub fn vw_struct_named(src: i64, aliases: i64, lo: i64, hi: i64) -> i64 {
+    let e: i64 = vw_alias_end(src, aliases, lo, hi);
+    if e >= 0 {
+        return srt_find_by_name(alias_srt(aliases), src, alias_target_lo(aliases, e), alias_target_hi(aliases, e), 0);
+    }
+    srt_find_by_name(alias_srt(aliases), src, lo, hi, 0)
+}
+
+// The row of the field that `node` names in struct s, or -1.
+pub fn vw_field_row(src: i64, aliases: i64, s: i64, node: i64) -> i64 {
+    if s < 0 {
+        return 0 - 1;
+    }
+    srt_field_index(alias_srt(aliases), s, src, ast_child1(node), ast_child2(node), 0)
+}
+
+// The type of a field: by the struct of the value. When that struct is not known, all
+// fields of the name must have one type, or the module is refused.
+pub fn vw_field_code(src: i64, aliases: i64, frt: i64, env: i64, node: i64) -> i64 {
+    let srt: i64 = alias_srt(aliases);
+    if srt == 0 {
+        return 0;
+    }
+    let s: i64 = vw_struct_of(src, aliases, frt, env, ast_child0(node));
+    let j: i64 = vw_field_row(src, aliases, s, node);
+    if j >= 0 {
+        return vw_span_code(src, aliases, srt_field_type_lo(srt, s, j), srt_field_type_hi(srt, s, j));
+    }
+    let c: i64 = nrw_field_name_scan(srt, src, frt, ast_child1(node), ast_child2(node), 0, 0, nrw_none());
+    if c == nrw_conflict() {
+        return alias_env_refusal();
+    }
+    if alias_is_narrow_code(c) == 1 {
+        return c;
+    }
+    vw_unknown()
+}
+
+// The type of an element of `base`: known for an array that a struct field holds.
+pub fn vw_elem_code(src: i64, aliases: i64, frt: i64, env: i64, base: i64) -> i64 {
+    if alias_srt(aliases) == 0 {
+        return 0;
+    }
+    if ast_kind(base) == ast_field() {
+        let srt: i64 = alias_srt(aliases);
+        let s: i64 = vw_struct_of(src, aliases, frt, env, ast_child0(base));
+        let j: i64 = vw_field_row(src, aliases, s, base);
+        if j >= 0 {
+            if srt_field_array_kind(srt, s, j) != 0 {
+                return vw_span_code(src, aliases, srt_field_array_elem_lo(srt, s, j), srt_field_array_elem_hi(srt, s, j));
+            }
+        }
+    }
+    vw_unknown()
 }
 
 pub fn alias_annotate_call_args(src: i64, aliases: i64, frt: i64, env: i64, args: i64, n: i64, i: i64) -> i64 {
@@ -44818,33 +44846,19 @@ pub fn alias_annotate_call_stmt(src: i64, aliases: i64, frt: i64, env: i64, stmt
         }
         let name: i64 = ast_child0(stmt);
         let ty: i64 = ast_child1(stmt);
-        let alias_ty: i64 = if ty == 0 {
-            0
-        } else {
-            let ak: i64 = alias_find_latest(aliases, src, ast_span_lo(ty), ast_span_hi(ty));
-            if ak >= 0 {
-                1
-            } else {
-                0
-            }
-        };
-        let code: i64 = if ty == 0 {
-            64
-        } else {
-            alias_type_code(src, aliases, ty)
-        };
-        // Cache the resolved declaration width on the type leaf before native
-        // counting/lowering.  The ordinary nb_width_of_ann path already reads
-        // this slot for direct i8/i16/i32 spellings; alias-typed lets must seed
-        // the same slot or a value-if initializer remains wide even though its
-        // binding is narrow.  This is deliberately declaration-wide and applies
-        // to every alias spelling, including signed and unsigned chains.
-        if alias_ty == 1 {
-            if alias_is_narrow_code(code) == 1 {
-                __mind_store_i64(ty + 56, code)
-            }
+        let hi: i64 = alias_annotate_call_expr(src, aliases, frt, env, vw_let_bound(aliases, ty));
+        if hi == alias_env_refusal() {
+            return alias_env_refusal();
         }
-        let next_env: i64 = alias_env_bind(env, src, name, code);
+        let code: i64 = if vw_let_typed(ty) == 1 {
+            alias_type_code(src, aliases, ty)
+        } else {
+            vw_let_code(aliases, vw_join(l, hi))
+        };
+        // The type of the binding goes on its type leaf before native counting and
+        // lowering: each reader of its width finds it there (nb_width_of_ann).
+        let _lp: i64 = vw_let_put(aliases, stmt, ty, code);
+        let next_env: i64 = alias_env_bind(env, src, name, code, vw_let_struct(src, aliases, frt, env, stmt));
         return next_env;
     }
     if k == ast_return() {
@@ -44912,6 +44926,18 @@ pub fn alias_annotate_call_stmt(src: i64, aliases: i64, frt: i64, env: i64, stmt
     env
 }
 
+// The struct row of the binding that `stmt` makes: by its type text, else by its value.
+pub fn vw_let_struct(src: i64, aliases: i64, frt: i64, env: i64, stmt: i64) -> i64 {
+    if alias_srt(aliases) == 0 {
+        return 0 - 1;
+    }
+    let ty: i64 = ast_child1(stmt);
+    if vw_let_typed(ty) == 1 {
+        return vw_struct_named(src, aliases, ast_span_lo(ty), ast_span_hi(ty));
+    }
+    vw_struct_of(src, aliases, frt, env, ast_child2(stmt))
+}
+
 pub fn alias_annotate_fn_param_env(src: i64, aliases: i64, fn_node: i64, i: i64, env: i64) -> i64 {
     let n: i64 = fn_def_params_len(fn_node);
     if i >= n {
@@ -44921,7 +44947,12 @@ pub fn alias_annotate_fn_param_env(src: i64, aliases: i64, fn_node: i64, i: i64,
     let name: i64 = ast_child0(p);
     let ty: i64 = ast_child1(p);
     let code: i64 = alias_type_code(src, aliases, ty);
-    let next: i64 = alias_env_bind(env, src, name, code);
+    let st: i64 = if alias_srt(aliases) == 0 {
+        0 - 1
+    } else {
+        vw_struct_named(src, aliases, ast_span_lo(ty), ast_span_hi(ty))
+    };
+    let next: i64 = alias_env_bind(env, src, name, code, st);
     alias_annotate_fn_param_env(src, aliases, fn_node, i + 1, next)
 }
 

@@ -45,6 +45,10 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
   pass over the tokens and the resolve pass.
 - `nb_narrow_code.mind`: Width codes of narrow integer results: the declared return of a fn,
   the lattice of a binary operation and the code of an expression.
+- `nb_width_env.mind`: The bindings in scope for the pass that gives each value its integer
+  type: name, type and struct of each one, the innermost first.
+- `nb_value_width.mind`: The integer type of a value (width and sign) as one code on its node.
+  The pass writes it once; the emitter wraps, masks and divides by it and asks no name again.
 - `nb_parse_ops.mind`: Operator tables of the expression parser: precedence, the operator of
   a token, and the `&&` and `||` desugar.
 - `nb_parse_for_step.mind`: The step of the range `for` desugar: the increment, its copy
@@ -137,7 +141,7 @@ writes that leave a region, and the writes and exits that leave an expression.
   trace keeps, the mark that the native parse sets, and the value inside a parenthesis.
 - `nb_table.mind`: The growing table: a handle that never moves and a block that doubles.
 - `nb_struct_reg.mind`: The struct registry: a growing table of structs and one of their fields.
-- `nb_name_tables.mind`: Small growing tables of name spans: first struct, first fn, unsigned fence, alias bindings.
+- `nb_name_tables.mind`: Small growing tables of name spans: first struct, first fn, unsigned fence.
 - `nb_route.mind`: The route: the functions that the mic@3 twin refused, for the HOME path.
 - `nb_struct_order.mind`: The order of the structs by name, made one time after the scan.
 - `nb_twin_binds.mind`: The binding tables of the mic@3 twin, sized from the source of their region.

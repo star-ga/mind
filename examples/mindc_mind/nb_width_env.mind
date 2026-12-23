@@ -1,0 +1,86 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The bindings that are in scope at one place of a function, for the pass that gives
+// each value its type (nb_value_width.mind).
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_lastdef;
+
+// The Rust narrow-arithmetic pass classifies identifiers from the current
+// function's local binding table: a declared narrow local is Narrow, every
+// other identifier (including a declared i64 local) is Wide. Keep that
+// distinction here instead of treating an unannotated AST slot as the same
+// thing as an integer literal.
+//
+// This environment is deliberately ALIAS-ONLY. It is an immutable linked list
+// of five scalar words per frame: [parent, name_lo, name_hi, type_code, struct_row].
+// The zero handle is the empty environment. A bind allocates a new frame and never
+// mutates its parent, so branch snapshots cannot share realloc-backed Map
+// storage or leak bindings into a sibling. Lookup walks newest-first and uses
+// exact source spans; the hash-only legacy env_* surfaces remain untouched.
+pub fn alias_env_parent(env: i64) -> i64 {
+    __mind_load_i64(env)
+}
+
+pub fn alias_env_name_lo(env: i64) -> i64 {
+    __mind_load_i64(env + 8)
+}
+
+pub fn alias_env_name_hi(env: i64) -> i64 {
+    __mind_load_i64(env + 16)
+}
+
+pub fn alias_env_width(env: i64) -> i64 {
+    __mind_load_i64(env + 24)
+}
+
+// The width code of the newest binding named src[lo..hi), or 0. A loop, so the
+// length of the list costs no stack and has no limit.
+pub fn alias_env_lookup(env: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    let mut e: i64 = env;
+    let mut w: i64 = 0;
+    while e != 0 {
+        if span_bytes_equal(src, lo, hi, alias_env_name_lo(e), alias_env_name_hi(e)) == 1 {
+            w = alias_env_width(e);
+            e = 0;
+        } else {
+            e = alias_env_parent(e);
+        }
+    }
+    w
+}
+
+// A structured alias-analysis refusal, not a width. The caller propagates this
+// sentinel to the module emitter, which returns an empty ELF.
+pub fn alias_env_refusal() -> i64 {
+    0 - 64
+}
+
+// `st` = the row of the binding's struct type in the struct table, or -1.
+pub fn alias_env_bind(env: i64, src: i64, name: i64, code: i64, st: i64) -> i64 {
+    let frame: i64 = __mind_alloc(5 * 8);
+    __mind_store_i64(frame, env);
+    __mind_store_i64(frame + 8, ast_span_lo(name));
+    __mind_store_i64(frame + 16, ast_span_hi(name));
+    __mind_store_i64(frame + 24, code);
+    __mind_store_i64(frame + 32, st);
+    frame
+}
+
+// The struct row of the innermost binding of the name src[lo..hi), or -1.
+pub fn alias_env_struct(env: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    let mut f: i64 = env;
+    let mut st: i64 = 0 - 1;
+    while f != 0 {
+        if span_bytes_equal(src, lo, hi, alias_env_name_lo(f), alias_env_name_hi(f)) == 1 {
+            st = __mind_load_i64(f + 32);
+            f = 0;
+        } else {
+            f = alias_env_parent(f);
+        }
+    }
+    st
+}

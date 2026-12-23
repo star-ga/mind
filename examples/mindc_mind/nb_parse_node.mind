@@ -41,7 +41,7 @@ pub fn ast_new_binop(span_lo: i64, span_hi: i64, lhs: i64, rhs: i64, op: i64) ->
     __mind_store_i64(n + 40, 0);
     __mind_store_i64(n + 48, op);
     // +56 = the narrow-lattice cache (alias_annotate_call_expr), read by the
-    // native binop arm (nb_binop_narrow_code). `__mind_alloc` is not zeroed, so
+    // native binop arm (vw_wrap_code). `__mind_alloc` is not zeroed, so
     // a node the annotation pass never visits must read neutral 0, not residue.
     __mind_store_i64(n + 56, 0);
     n
@@ -173,6 +173,7 @@ pub fn ast_new_neg(span_lo: i64, span_hi: i64, operand: i64) -> i64 {
     __mind_store_i64(n + 32, 0);
     __mind_store_i64(n + 40, 0);
     __mind_store_i64(n + 48, 0);
+    __mind_store_i64(n + 56, 0);
     n
 }
 
@@ -202,6 +203,7 @@ pub fn ast_new_cast(span_lo: i64, span_hi: i64, operand: i64, target_lo: i64, ta
     __mind_store_i64(n + 32, target_lo);
     __mind_store_i64(n + 40, target_hi);
     __mind_store_i64(n + 48, width);
+    __mind_store_i64(n + 56, 0);
     n
 }
 
@@ -221,6 +223,7 @@ pub fn ast_new_field(span_lo: i64, span_hi: i64, receiver: i64, field_lo: i64, f
     __mind_store_i64(n + 32, field_lo);
     __mind_store_i64(n + 40, field_hi);
     __mind_store_i64(n + 48, 0);
+    __mind_store_i64(n + 56, 0);
     n
 }
 
@@ -314,6 +317,7 @@ pub fn ast_new_index(span_lo: i64, span_hi: i64, base: i64, idx: i64) -> i64 {
     __mind_store_i64(n + 32, idx);
     __mind_store_i64(n + 40, 0);
     __mind_store_i64(n + 48, 0);
+    __mind_store_i64(n + 56, 0);
     n
 }
 

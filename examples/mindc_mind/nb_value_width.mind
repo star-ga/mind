@@ -1,0 +1,344 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The integer type of a value, as one code:
+//   8, 16, 32     a signed narrow integer; -8, -16, -32 an unsigned one
+//   64            every other value with a known type
+//   vw_unknown()  a value whose type the pass does not know
+//   0             a literal or a truth value: it takes the type of the other side
+// The pass alias_annotate_call_module writes the code of an expression in word 7 of
+// its node, once. It has two readers. The trace note needs the lattice of the
+// reference lowering, which knows no type for some forms. The native emitter needs the
+// type of the value: then the alias table holds the struct table (alias_srt), and the
+// forms below apply. The emitter reads the word and asks no name a second time.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_lastdef;
+import nb_narrow_code;
+import nb_parse_node;
+import nb_parse_words;
+import nb_prim_desc;
+import nb_type_alias;
+
+pub fn vw_unknown() -> i64 {
+    1
+}
+
+// The type of an operation on two values of the types l and r. A literal takes the
+// other type, a known type stands before an unknown one, and the wider of two known
+// types wins (the left one when they are equal).
+pub fn vw_join(l: i64, r: i64) -> i64 {
+    if l == 0 {
+        return r;
+    }
+    if r == 0 {
+        return l;
+    }
+    if l == vw_unknown() {
+        return r;
+    }
+    if r == vw_unknown() {
+        return l;
+    }
+    if vw_bits(r) > vw_bits(l) {
+        return r;
+    }
+    l
+}
+
+pub fn vw_bits(code: i64) -> i64 {
+    if code < 0 {
+        return 0 - code;
+    }
+    code
+}
+
+// The type of `a OP b`: that of the operands for `+ - * / % & | ^`, that of the left
+// operand for a shift, and none for a comparison.
+pub fn vw_binop_code(aliases: i64, l: i64, r: i64, op: i64) -> i64 {
+    if alias_srt(aliases) == 0 {
+        return alias_binop_lattice_code(l, r, op);
+    }
+    if op == op_shl() {
+        return l;
+    }
+    if op == op_shr() {
+        return l;
+    }
+    if alias_is_arith_op(op) + vw_is_bitwise(op) == 0 {
+        return 0;
+    }
+    vw_join(l, r)
+}
+
+pub fn vw_is_bitwise(op: i64) -> i64 {
+    if op == op_bitand() {
+        return 1;
+    }
+    if op == op_bitor() {
+        return 1;
+    }
+    if op == op_bitxor() {
+        return 1;
+    }
+    0
+}
+
+// The type of an expression that the pass has visited.
+pub fn vw_code_of(node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(node);
+    if k == ast_if() {
+        return vw_join(vw_tail_code(ast_child1(node)), vw_tail_code(ast_child2(node)));
+    }
+    if vw_has_word(k) == 1 {
+        return __mind_load_i64(node + 56);
+    }
+    vw_kind_code(k)
+}
+
+pub fn vw_has_word(k: i64) -> i64 {
+    if k == ast_ident() {
+        return 1;
+    }
+    if k == ast_call() {
+        return 1;
+    }
+    if k == ast_paren() {
+        return 1;
+    }
+    if k == ast_binop() {
+        return 1;
+    }
+    if k == ast_cast() {
+        return 1;
+    }
+    if k == ast_neg() {
+        return 1;
+    }
+    if k == ast_field() {
+        return 1;
+    }
+    if k == ast_index() {
+        return 1;
+    }
+    0
+}
+
+// A literal, `!x` and a statement have no integer type; every other form is unknown.
+pub fn vw_kind_code(k: i64) -> i64 {
+    if k == ast_int_lit() {
+        return 0;
+    }
+    if k == ast_not() {
+        return 0;
+    }
+    if k == ast_return() {
+        return 0;
+    }
+    if k == ast_break() {
+        return 0;
+    }
+    if k == ast_continue() {
+        return 0;
+    }
+    vw_unknown()
+}
+
+// The type of the value at the end of a block. No block (an `if` without `else`) and
+// a block that leaves give no type.
+pub fn vw_tail_code(blk: i64) -> i64 {
+    if blk == 0 {
+        return 0;
+    }
+    if ast_kind(blk) != ast_block() {
+        return vw_code_of(blk);
+    }
+    let n: i64 = ast_aux(blk);
+    if n == 0 {
+        return 0;
+    }
+    vw_code_of(__mind_load_i64(ast_child0(blk) + (n - 1) * 8))
+}
+
+// Store `code` as the type of `node` for the native emitter; the trace note reads 0.
+pub fn vw_put(aliases: i64, node: i64, code: i64) -> i64 {
+    let c: i64 = if alias_srt(aliases) == 0 {
+        0
+    } else {
+        code
+    };
+    __mind_store_i64(node + 56, c);
+    c
+}
+
+pub fn vw_if_code(aliases: i64, node: i64) -> i64 {
+    if alias_srt(aliases) == 0 {
+        return 0;
+    }
+    vw_code_of(node)
+}
+
+// ---- Declared types ----
+
+// The last alias on the way from the name src[lo..hi) to its type, or -1 when the name
+// is no alias. A name that the module declares stands before the built-in word. The
+// count of the aliases ends a circle.
+pub fn vw_alias_end(src: i64, aliases: i64, lo: i64, hi: i64) -> i64 {
+    let mut k: i64 = alias_find_latest(aliases, src, lo, hi);
+    let mut last: i64 = k;
+    let mut left: i64 = alias_count(aliases);
+    while k >= 0 {
+        last = k;
+        left = left - 1;
+        k = vw_alias_next(src, aliases, k, left);
+    }
+    last
+}
+
+pub fn vw_alias_next(src: i64, aliases: i64, k: i64, left: i64) -> i64 {
+    if left <= 0 {
+        return 0 - 1;
+    }
+    alias_find_latest(aliases, src, alias_target_lo(aliases, k), alias_target_hi(aliases, k))
+}
+
+// The code of the type that the text src[lo..hi) names.
+pub fn vw_span_code(src: i64, aliases: i64, lo: i64, hi: i64) -> i64 {
+    let e: i64 = vw_alias_end(src, aliases, lo, hi);
+    if e >= 0 {
+        return vw_prim_code(src, alias_target_lo(aliases, e), alias_target_hi(aliases, e));
+    }
+    vw_prim_code(src, lo, hi)
+}
+
+pub fn vw_prim_code(src: i64, lo: i64, hi: i64) -> i64 {
+    let w: i64 = prim_code_width(prim_code_of(src, lo, hi));
+    if alias_is_narrow_code(w) == 1 {
+        return w;
+    }
+    64
+}
+
+// The code of a cast: ast_aux is the width that the parser read from its target.
+pub fn vw_cast_code(src: i64, node: i64) -> i64 {
+    let w: i64 = ast_aux(node);
+    if alias_is_positive_narrow_code(w) == 0 {
+        return 64;
+    }
+    if ast_cast_is_unsigned(src, node) == 1 {
+        return 0 - w;
+    }
+    w
+}
+
+// `code` when it names a known type, else `other`.
+pub fn vw_known_or(code: i64, other: i64) -> i64 {
+    if code == 0 {
+        return other;
+    }
+    if code == vw_unknown() {
+        return other;
+    }
+    code
+}
+
+// 1 when the type leaf of a `let` has a text. A `let` without a type has no leaf, and
+// the loop of a range writes an empty one (for_type_leaf).
+pub fn vw_let_typed(ty: i64) -> i64 {
+    if ty == 0 {
+        return 0;
+    }
+    if ast_span_hi(ty) > ast_span_lo(ty) {
+        return 1;
+    }
+    0
+}
+
+// The upper bound of the range whose variable this `let` makes, or 0. The variable has
+// the type of the two bounds.
+pub fn vw_let_bound(aliases: i64, ty: i64) -> i64 {
+    if alias_srt(aliases) == 0 {
+        return 0;
+    }
+    if ty == 0 {
+        return 0;
+    }
+    if vw_let_typed(ty) == 1 {
+        return 0;
+    }
+    ast_child0(ty)
+}
+
+// The type of a binding without a type text: that of its value.
+pub fn vw_let_code(aliases: i64, code: i64) -> i64 {
+    if alias_srt(aliases) == 0 {
+        return 64;
+    }
+    vw_name_code(code)
+}
+
+// Write the type of a binding on its type leaf, where every reader of the width of a
+// binding looks (nb_width_of_ann). A narrow binding without a leaf gets an empty one.
+pub fn vw_let_put(aliases: i64, stmt: i64, ty: i64, code: i64) -> i64 {
+    if alias_is_narrow_code(code) == 0 {
+        return 0;
+    }
+    if ty != 0 {
+        __mind_store_i64(ty + 56, code);
+        return 0;
+    }
+    if alias_srt(aliases) == 0 {
+        return 0;
+    }
+    let leaf: i64 = ast_new_leaf(ast_ident(), ast_span_lo(stmt), ast_span_lo(stmt));
+    __mind_store_i64(leaf + 56, code);
+    __mind_store_i64(stmt + 32, leaf);
+    0
+}
+
+// The type of a name from the code of its binding: 0 is a name with no binding here.
+pub fn vw_name_code(code: i64) -> i64 {
+    if alias_is_narrow_code(code) == 1 {
+        return code;
+    }
+    if code == vw_unknown() {
+        return code;
+    }
+    64
+}
+
+// ---- What the emitter asks ----
+
+// The wrap of the result of a binop: its type when it is narrow, else 0. A comparison
+// and `& | ^ >>` of values in range stay in range.
+pub fn vw_wrap_code(node: i64, op: i64) -> i64 {
+    if op != op_shl() {
+        if alias_is_arith_op(op) == 0 {
+            return 0;
+        }
+    }
+    vw_narrow_or_0(__mind_load_i64(node + 56))
+}
+
+pub fn vw_narrow_or_0(code: i64) -> i64 {
+    if alias_is_narrow_code(code) == 1 {
+        return code;
+    }
+    0
+}
+
+// The width (8, 16, 32) whose mask the count of a `<<` or `>>` uses, or 0 for the rule
+// of a 64-bit value.
+pub fn vw_count_width(node: i64, op: i64) -> i64 {
+    if op != op_shl() {
+        if op != op_shr() {
+            return 0;
+        }
+    }
+    vw_bits(vw_narrow_or_0(__mind_load_i64(node + 56)))
+}

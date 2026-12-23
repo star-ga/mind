@@ -3,11 +3,9 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // Small growing tables of name spans (nb_table.mind): the fields of the first
-// struct (sft), the parameters of the first fn (ptt), the 64-bit unsigned names
-// and spans of the division fence (u64x), and the bindings of the alias pass.
+// struct (sft), the parameters of the first fn (ptt), and the 64-bit unsigned names
+// and spans of the division fence (u64x).
 
-import nb_emit_core;
-import nb_lastdef;
 import nb_table;
 
 // ---- sft: row k is the span of field k's name ----
@@ -96,38 +94,4 @@ pub fn u64x_push(t: i64, lo: i64, hi: i64) -> i64 {
     __mind_store_i64(r, lo);
     __mind_store_i64(r + 8, hi);
     0
-}
-
-// ---- the bindings of the alias pass: a list of frames, the newest first ----
-
-pub fn alias_env_parent(env: i64) -> i64 {
-    __mind_load_i64(env)
-}
-
-pub fn alias_env_name_lo(env: i64) -> i64 {
-    __mind_load_i64(env + 8)
-}
-
-pub fn alias_env_name_hi(env: i64) -> i64 {
-    __mind_load_i64(env + 16)
-}
-
-pub fn alias_env_width(env: i64) -> i64 {
-    __mind_load_i64(env + 24)
-}
-
-// The width code of the newest binding named src[lo..hi), or 0. A loop, so the
-// length of the list costs no stack and has no limit.
-pub fn alias_env_lookup(env: i64, src: i64, lo: i64, hi: i64) -> i64 {
-    let mut e: i64 = env;
-    let mut w: i64 = 0;
-    while e != 0 {
-        if span_bytes_equal(src, lo, hi, alias_env_name_lo(e), alias_env_name_hi(e)) == 1 {
-            w = alias_env_width(e);
-            e = 0;
-        } else {
-            e = alias_env_parent(e);
-        }
-    }
-    w
 }

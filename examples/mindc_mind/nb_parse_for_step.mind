@@ -27,8 +27,12 @@ pub fn for_make_incr(var_lo: i64, var_hi: i64) -> i64 {
 // that type, so the leaf is empty: it is no primitive word, no alias and no struct,
 // and every reader of a type leaf takes it as i64. The text of the variable must not
 // stand here, because a variable may have the name of a type (`for u8 in 0..300`).
-pub fn for_type_leaf(at: i64) -> i64 {
-    ast_new_leaf(ast_ident(), at, at)
+// `bound` = the upper bound of the range, or 0 for a copy of the counter: the pass over
+// the values reads it, for the variable has the type of the bounds (vw_let_bound).
+pub fn for_type_leaf(at: i64, bound: i64) -> i64 {
+    let leaf: i64 = ast_new_leaf(ast_ident(), at, at);
+    __mind_store_i64(leaf + 24, bound);
+    leaf
 }
 
 // Build `let VAR = CTR` — the per-iteration element copy for the HYGIENIC range-
@@ -41,7 +45,7 @@ pub fn for_type_leaf(at: i64) -> i64 {
 // __for_i` element bind, 450875ed).
 pub fn for_make_var_copy(var_lo: i64, var_hi: i64, ctr_lo: i64, ctr_hi: i64) -> i64 {
     let vname: i64 = ast_new_leaf(ast_ident(), var_lo, var_hi);
-    let vty: i64 = for_type_leaf(var_lo);
+    let vty: i64 = for_type_leaf(var_lo, 0);
     let ctr_ref: i64 = ast_new_leaf(ast_ident(), ctr_lo, ctr_hi);
     ast_new_let(var_lo, var_hi, vname, vty, ctr_ref)
 }
