@@ -1,0 +1,165 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Import errors: what names nothing, what stands in a body, a module that imports itself, and
+// cycles.
+
+import front_buf;
+import mo_error;
+import mo_imports;
+import mo_state;
+import mo_std;
+
+// The files of which the route speaks: all of the set in a check and in a build, those that the
+// entry reaches on the routes of one file.
+pub fn mo_counts(mo: i64, f: i64) -> i64 {
+    if mo_route(mo) == 1 || mo_route(mo) == 3 {
+        return mo_get(f, 48);
+    }
+    mo_f_in(f)
+}
+
+fn mo_say_import(mo: i64, level: i64, code: String, f: i64, im: i64) -> i64 {
+    let b: i64 = mo_say(mo, level, code, f, mo_get(im, 24));
+    mo_push_quoted(mo, b, "`import ", mo_get(im, 0), "`");
+    b
+}
+
+// The second part of a missing import: why nothing has the name.
+fn mo_why_missing(mo: i64, b: i64, path: i64) -> i64 {
+    let e: i64 = mo_map(mo, path);
+    if mo_get(e, 16) < 2 {
+        let f: i64 = mo_file_of_path(mo, path, 0);
+        if f == 0 {
+            if mo_route(mo) == 0 {
+                return buf_push_str(b, " names no module of this set");
+            }
+            return buf_push_str(b, " names no module of the project");
+        }
+        return mo_push_quoted(mo, b, " names nothing: the module `", mo_f_key(f), "` does not declare the next word");
+    }
+    buf_push_str(b, " names nothing, because ");
+    buf_push_i64(b, mo_get(e, 16));
+    mo_push_quoted(mo, b, " files have the name `", path, "`: write the whole key, for example ");
+    mo_push_quoted(mo, b, "`", mo_f_key(mo_get(e, 24)), "`")
+}
+
+fn mo_check_import(mo: i64, f: i64, im: i64) -> i64 {
+    let path: i64 = mo_get(im, 0);
+    let std: i64 = mo_is_std(mo, path);
+    if std == 1 && mo_get(im, 40) == 1 {
+        let b: i64 = mo_say_import(mo, 1, "type_check::E2002", f, im);
+        return buf_push_str(b, " stands in a body, where it names nothing: it belongs between the items of the file");
+    }
+    if mo_get(im, 56) == 2 {
+        let b: i64 = mo_say_import(mo, 1, "type_check::E2002", f, im);
+        return buf_push_str(b, " names no module of the standard library");
+    }
+    if std == 0 && mo_get(im, 48) == 0 {
+        return mo_why_missing(mo, mo_say_import(mo, 1, "type_check::E2002", f, im), path);
+    }
+    if mo_get(im, 48) - f == 0 {
+        let b: i64 = mo_say_import(mo, 1, "import::self", f, im);
+        return mo_push_quoted(mo, b, " names the module itself, `", mo_f_key(f), "`");
+    }
+    if std == 0 && mo_get(im, 40) == 1 {
+        let b: i64 = mo_say_import(mo, 0, "import::not_an_item", f, im);
+        buf_push_str(b, " stands in a body: it belongs between the items of the file")
+    }
+    if mo_route(mo) == 3 && mo_get(im, 56) == 1 {
+        let kind: i64 = mo_std_kind(mo, path);
+        if (kind & 8) == 0 && (kind & 2) != 0 {
+            let b: i64 = mo_say_import(mo, 0, "scope.std_module_not_in_native_seed", f, im);
+            buf_push_str(b, " names a module without a source: a native build has nothing of it to call")
+        }
+        if (kind & 10) == 0 {
+            let b: i64 = mo_say_import(mo, 1, "scope.std_module_not_in_native_seed", f, im);
+            buf_push_str(b, " names a module of the standard library that a native build cannot use")
+        }
+    }
+    0
+}
+
+pub fn mo_check_imports(mo: i64) -> i64 {
+    let l: i64 = mo_modules(mo);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let f: i64 = grow_get(l, i);
+        let mut k: i64 = 0;
+        while mo_counts(mo, f) == 1 && k < grow_len(mo_f_imports(f)) {
+            mo_check_import(mo, f, grow_get(mo_f_imports(f), k));
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The note of the import that closes a cycle. `way` holds the files on the way, from the root.
+fn mo_say_cycle(mo: i64, way: i64, im: i64) -> i64 {
+    let f: i64 = grow_get(way, grow_len(way) - 1);
+    let b: i64 = mo_say_import(mo, 0, "import::cycle", f, im);
+    buf_push_str(b, " closes a cycle: ");
+    let mut i: i64 = mo_get(mo_get(im, 48), 184);
+    while i < grow_len(way) {
+        mo_push_quoted(mo, b, "`", mo_f_key(grow_get(way, i)), "`, ");
+        i = i + 1;
+    }
+    mo_push_quoted(mo, b, "`", mo_f_key(mo_get(im, 48)), "`")
+}
+
+// Search from one file: colour 1 is on the way, 2 is done. `next` holds the number of the next
+// import for each file on the way.
+fn mo_cycles_from(mo: i64, start: i64) -> i64 {
+    let way: i64 = mo_list(mo);
+    let next: i64 = mo_list(mo);
+    mo_put(start, 176, 1);
+    mo_put(start, 184, 0);
+    grow_push(way, start);
+    grow_push(next, 0);
+    while grow_len(way) > 0 {
+        let top: i64 = grow_len(way) - 1;
+        let f: i64 = grow_get(way, top);
+        let k: i64 = grow_get(next, top);
+        if k >= grow_len(mo_f_imports(f)) {
+            mo_put(f, 176, 2);
+            grow_cut(way, top);
+            grow_cut(next, top)
+        } else {
+            let im: i64 = grow_get(mo_f_imports(f), k);
+            let t: i64 = mo_get(im, 48);
+            grow_set(next, top, k + 1);
+            if t != 0 && t - f != 0 && mo_counts(mo, t) == 1 {
+                if mo_get(t, 176) == 1 {
+                    mo_say_cycle(mo, way, im)
+                }
+                if mo_get(t, 176) == 0 {
+                    mo_put(t, 176, 1);
+                    mo_put(t, 184, top + 1);
+                    grow_push(way, t);
+                    grow_push(next, 0)
+                }
+            }
+        }
+    }
+    0
+}
+
+pub fn mo_check_cycles(mo: i64) -> i64 {
+    let l: i64 = mo_modules(mo);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        mo_put(grow_get(l, i), 176, 0);
+        i = i + 1;
+    }
+    i = 0;
+    while i < grow_len(l) {
+        let f: i64 = grow_get(l, i);
+        if mo_counts(mo, f) == 1 && mo_get(f, 176) == 0 {
+            mo_cycles_from(mo, f)
+        }
+        i = i + 1;
+    }
+    0
+}

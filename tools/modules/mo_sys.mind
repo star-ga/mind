@@ -70,18 +70,22 @@ pub fn mo_read_path(path: i64, b: i64, s: i64) -> i64 {
     if fd < 0 {
         return fd;
     }
-    let mut step: i64 = 65536;
-    if __mind_sys_fstat(fd, s) == 0 && __mind_load_i64(s + 48) >= step {
-        step = __mind_load_i64(s + 48) + 1;
+    // Room for the whole file and 9 more bytes, so that the last read finds the end in it.
+    let mut step: i64 = 4096;
+    if __mind_sys_fstat(fd, s) == 0 {
+        step = __mind_load_i64(s + 48) + 9;
     }
     let mut n: i64 = 1;
     while n > 0 {
         let a: i64 = buf_reserve(b, buf_len(b) + step);
         n = __mind_read(fd, a + buf_len(b), step, 0 - 1);
         if n > 0 {
-            buf_set_len(b, buf_len(b) + n)
+            buf_set_len(b, buf_len(b) + n);
+            step = step - n;
         }
-        step = 65536;
+        if step == 0 {
+            step = 65536;
+        }
     }
     __mind_sys_close(fd);
     if n < 0 {

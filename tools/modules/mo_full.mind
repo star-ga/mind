@@ -206,6 +206,9 @@ pub fn mo_behind_link(mo: i64, n: i64) -> i64 {
 // Returns a name or -errno.
 pub fn mo_full(mo: i64, base: i64, a: i64, len: i64) -> i64 {
     let mut here: i64 = base;
+    if find_byte(a, 0, len, 0) < len {
+        return 0 - 22;
+    }
     if len > 0 && __mind_load_i8(a) == 47 {
         here = mo_name_of(mo, "/");
     }
@@ -219,17 +222,18 @@ pub fn mo_full(mo: i64, base: i64, a: i64, len: i64) -> i64 {
         } else {
             if n > 0 && (n > 1 || dot != 46) {
                 here = mo_join(mo, here, a + p, n);
-                let k: i64 = mo_kind(mo, mo_name_addr(mo, here), 0);
+                let mut k: i64 = mo_kind(mo, mo_name_addr(mo, here), 0);
                 if k == 3 {
                     here = mo_behind_link(mo, here);
                     if here < 0 {
                         return here;
                     }
+                    k = mo_kind(mo, mo_name_addr(mo, here), 0);
                 }
                 if k < 0 {
                     return k;
                 }
-                if e < len && k == 1 {
+                if e < len && k != 2 {
                     return 0 - 20;
                 }
             }

@@ -1,0 +1,305 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// `Mind.toml`: what the module system needs of it, and whether it is valid.
+//
+// manifest: [0] folder  [8] path  [16] table of the document  [24] text of the entry
+//     [32] 1 = the entry is written  [40] target of `[build]`  [48] 1 = a shared library
+//     [56] dependencies  [64] reader
+// dependency: [0] name  [8] text of the path or of `git`, or 0  [16] 1 version, 2 git, 3 path
+//     [24] offset  [32] full folder  [40] source root  [48] files  [56] 1 = `Mind.lock` names it
+
+import front_buf;
+import front_lex;
+import front_mem;
+import mo_error;
+import mo_manifest_types;
+import mo_path;
+import mo_sort;
+import mo_state;
+import mo_sys;
+import mo_toml;
+
+// The first line of a manifest that a build of one file makes and takes away again.
+fn mo_is_temporary(a: i64, len: i64) -> i64 {
+    let s: String = "# mindc: temporary manifest of a standalone build; removed when that build returns\n";
+    if len < s.len {
+        return 0;
+    }
+    bytes_eq(a, s.len, s.addr, s.len)
+}
+
+pub fn mo_is_left_over(mo: i64, folder: i64) -> i64 {
+    let b: i64 = mo_text(mo);
+    mo_read_path(mo_name_addr(mo, mo_join_text(mo, folder, "Mind.toml")), b, mo_stat2(mo));
+    mo_is_temporary(buf_addr(b), buf_len(b))
+}
+
+fn mo_style_shape(t: i64, path: i64, v: i64) -> i64 {
+    let mo: i64 = mo_get(t, 0);
+    let keys: String = "* $schema?s rules?t format?t overrides?o vcs?t cpu?t gpu?t cerebras?t";
+    let level: String = "=off,info,warn,error";
+    let form: String = "* indent_width?8 max_line_length?6 trailing_comma?b";
+    let rules: i64 = mo_key_of(mo, v, "rules");
+    let format: i64 = mo_key_of(mo, v, "format");
+    let vcs: i64 = mo_key_of(mo, v, "vcs");
+    if mo_shape(t, path, v, keys) < 0 {
+        return 0 - 1;
+    }
+    if rules != 0 && mo_shape_all(t, path, rules, level) < 0 {
+        return 0 - 1;
+    }
+    if format != 0 && mo_shape(t, path, format, form) < 0 {
+        return 0 - 1;
+    }
+    if vcs != 0 && mo_shape(t, path, vcs, "* use_ignore_file?b") < 0 {
+        return 0 - 1;
+    }
+    let over: i64 = mo_key_of(mo, v, "overrides");
+    let mut i: i64 = 0;
+    while over != 0 && i < grow_len(mo_get(over, 16)) {
+        let o: i64 = grow_get(mo_get(over, 16), i);
+        if mo_shape(t, path, o, "* includes?l excludes?l rules?t format?t") < 0 {
+            return 0 - 1;
+        }
+        let r: i64 = mo_key_of(mo, o, "rules");
+        let f: i64 = mo_key_of(mo, o, "format");
+        if r != 0 && mo_shape_all(t, path, r, level) < 0 || f != 0 && mo_shape(t, path, f, form) < 0 {
+            return 0 - 1;
+        }
+        i = i + 1;
+    }
+    let cpu: i64 = mo_key_of(mo, v, "cpu");
+    let gpu: i64 = mo_key_of(mo, v, "gpu");
+    let cer: i64 = mo_key_of(mo, v, "cerebras");
+    if cpu != 0 && mo_style_shape(t, path, cpu) < 0 {
+        return 0 - 1;
+    }
+    if gpu != 0 && mo_style_shape(t, path, gpu) < 0 {
+        return 0 - 1;
+    }
+    if cer != 0 && mo_style_shape(t, path, cer) < 0 {
+        return 0 - 1;
+    }
+    0
+}
+
+// Each table below `[targets]` or `[profile]`.
+fn mo_each_shape(t: i64, path: i64, v: i64, keys: String) -> i64 {
+    let mut i: i64 = 0;
+    while v != 0 && i < grow_len(mo_get(v, 16)) {
+        let x: i64 = mo_get(grow_get(mo_get(v, 16), i), 8);
+        if mo_get(x, 0) != 6 {
+            buf_push_str(mo_say_toml(t, path, "manifest::invalid", mo_get(x, 24)), "a table is expected here");
+            return 0 - 1;
+        }
+        if mo_shape(t, path, x, keys) < 0 {
+            return 0 - 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+fn mo_is_kind(v: i64, kind: i64) -> i64 {
+    if v != 0 && mo_get(v, 0) - kind == 0 {
+        return 1;
+    }
+    0
+}
+
+// `git` with its keys, else `path`, else `version`: the first form whose types fit counts.
+fn mo_read_dep(t: i64, path: i64, e: i64, out: i64) -> i64 {
+    let mo: i64 = mo_get(t, 0);
+    let v: i64 = mo_get(e, 8);
+    let d: i64 = mem_zeroed(mo_mem(mo), 64);
+    mo_put(d, 0, mo_get(e, 0));
+    mo_put(d, 24, mo_get(v, 24));
+    if mo_get(v, 0) == 1 {
+        mo_put(d, 16, 1);
+        return grow_push(out, d);
+    }
+    if mo_get(v, 0) == 6 {
+        let f: i64 = mo_key_of(mo, v, "features");
+        let mut fits: i64 = 1;
+        if f != 0 {
+            fits = mo_is_texts(f);
+        }
+        let rev: i64 = mo_key_of(mo, v, "rev");
+        let tag: i64 = mo_key_of(mo, v, "tag");
+        let branch: i64 = mo_key_of(mo, v, "branch");
+        let mut plain: i64 = 1;
+        if rev != 0 && mo_get(rev, 0) != 1 || tag != 0 && mo_get(tag, 0) != 1 || branch != 0 && mo_get(branch, 0) != 1 {
+            plain = 0;
+        }
+        let p: i64 = mo_key_of(mo, v, "path");
+        if fits == 1 && plain == 1 && mo_is_kind(mo_key_of(mo, v, "git"), 1) == 1 {
+            mo_put(d, 8, mo_get(mo_key_of(mo, v, "git"), 8));
+            mo_put(d, 16, 2);
+            return grow_push(out, d);
+        }
+        if fits == 1 && mo_is_kind(p, 1) == 1 {
+            mo_put(d, 8, mo_get(p, 8));
+            mo_put(d, 16, 3);
+            return grow_push(out, d);
+        }
+        if fits == 1 && mo_is_kind(mo_key_of(mo, v, "version"), 1) == 1 {
+            mo_put(d, 16, 1);
+            return grow_push(out, d);
+        }
+    }
+    let b: i64 = mo_say_toml(t, path, "manifest::invalid", mo_get(v, 24));
+    mo_push_quoted(mo, b, "the dependency `", mo_get(e, 0), "` is no text and has none of `git`, `path`, `version` as a text");
+    0 - 1
+}
+
+fn mo_unused(t: i64, path: i64, v: i64, known: String) -> i64 {
+    let mo: i64 = mo_get(t, 0);
+    let mut i: i64 = 0;
+    while i < grow_len(mo_get(v, 16)) {
+        let e: i64 = grow_get(mo_get(v, 16), i);
+        if mo_is_word(mo, mo_get(e, 0), known.addr, 0, known.len) == 0 {
+            let level: i64 = mo_get(mo, 176);
+            mo_put(mo, 176, 0);
+            let b: i64 = mo_say_toml(t, path, "manifest::unused_key", mo_get(e, 16));
+            mo_put(mo, 176, level);
+            mo_push_quoted(mo, b, "no part of the compiler reads the key `", mo_get(e, 0), "`")
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// A note on a table that the command must look at itself.
+fn mo_note(t: i64, path: i64, at: i64, text: String) -> i64 {
+    let mo: i64 = mo_get(t, 0);
+    let level: i64 = mo_get(mo, 176);
+    mo_put(mo, 176, 0);
+    buf_push_str(mo_say_toml(t, path, "manifest::not_checked", at), text);
+    mo_put(mo, 176, level)
+}
+
+fn mo_check_tables(t: i64, path: i64, root: i64) -> i64 {
+    let mo: i64 = mo_get(t, 0);
+    if mo_shape(t, path, root, "package!t build?t features?t targets?t dependencies?t profile?t exports?t mindcraft?t test?t workspace?t mind?t") < 0 {
+        return 0 - 1;
+    }
+    let pack: i64 = mo_key_of(mo, root, "package");
+    if mo_shape(t, path, pack, "name!s version!s authors?l description?s license?s repository?s homepage?s") < 0 {
+        return 0 - 1;
+    }
+    let build: i64 = mo_key_of(mo, root, "build");
+    if build != 0 {
+        if mo_shape(t, path, build, "entry?s output?s optimization?s target?=cpu,gpu,tpu,npu,lpu,dpu,fpga,cerebras,wasm emit?=binary,cdylib,object optimize?=debug,release,size backend?=mlir,native") < 0 {
+            return 0 - 1;
+        }
+        if mo_key_of(mo, build, "native-profile") != 0 || mo_key_of(mo, build, "native_profile") != 0 {
+            buf_push_str(mo_say_toml(t, path, "manifest::invalid", mo_get(build, 24)), "`[build]` has no key for the memory of a native image: it is a flag of the command");
+            return 0 - 1;
+        }
+        mo_unused(t, path, build, "entry,output,optimization,target,emit,optimize,backend")
+    }
+    let features: i64 = mo_key_of(mo, root, "features");
+    if features != 0 && mo_shape_all(t, path, features, "l") < 0 {
+        return 0 - 1;
+    }
+    if mo_each_shape(t, path, mo_key_of(mo, root, "targets"), "backend!s simd?s compute?s arch?s output?s sources?l native_sources?l target?s") < 0 {
+        return 0 - 1;
+    }
+    if mo_each_shape(t, path, mo_key_of(mo, root, "profile"), "opt-level?8 debug?b lto?b codegen-units?8") < 0 {
+        return 0 - 1;
+    }
+    mo_check_more(t, path, root)
+}
+
+fn mo_check_more(t: i64, path: i64, root: i64) -> i64 {
+    let mo: i64 = mo_get(t, 0);
+    let exports: i64 = mo_key_of(mo, root, "exports");
+    if exports != 0 && mo_shape(t, path, exports, "c_abi?l") < 0 {
+        return 0 - 1;
+    }
+    let test: i64 = mo_key_of(mo, root, "test");
+    if test != 0 && mo_shape(t, path, test, "filter?s parallel?b threads?4 timeout?4") < 0 {
+        return 0 - 1;
+    }
+    let space: i64 = mo_key_of(mo, root, "workspace");
+    if space != 0 {
+        if mo_shape(t, path, space, "members?l exclude?l") < 0 {
+            return 0 - 1;
+        }
+        mo_note(t, path, mo_get(space, 24), "a workspace: its members are not a part of this set")
+    }
+    let style: i64 = mo_key_of(mo, root, "mindcraft");
+    if style != 0 && mo_style_shape(t, path, style) < 0 {
+        return 0 - 1;
+    }
+    let mind: i64 = mo_key_of(mo, root, "mind");
+    if mind != 0 {
+        if mo_shape(t, path, mind, "* mindc-min?s mindc-max?s spec-version?s ir-format?=mic@1,mic@3 ir-consumer?s") < 0 {
+            return 0 - 1;
+        }
+        if mo_key_of(mo, mind, "mindc-min") != 0 || mo_key_of(mo, mind, "mindc-max") != 0 {
+            mo_note(t, path, mo_get(mind, 24), "the window of compiler versions is for the command to test")
+        }
+    }
+    mo_unused(t, path, root, "package,build,features,targets,dependencies,profile,exports,mindcraft,test,workspace,mind")
+}
+
+// Read `Mind.toml` of a folder. Returns the manifest, or 0 and an error.
+pub fn mo_manifest_read(mo: i64, folder: i64) -> i64 {
+    let path: i64 = mo_join_text(mo, folder, "Mind.toml");
+    let b: i64 = mo_text(mo);
+    let r: i64 = mo_read_path(mo_name_addr(mo, path), b, mo_stat2(mo));
+    if r < 0 {
+        let e: i64 = mo_say_at(mo, mo_get(mo, 176), "manifest::invalid", path);
+        mo_push_quoted(mo, e, "cannot read `", path, "`: ");
+        mo_push_errno(e, r);
+        return 0;
+    }
+    let bad: i64 = utf8_error(buf_addr(b), buf_len(b));
+    let t: i64 = mo_toml_read(mo, buf_addr(b), buf_len(b));
+    if bad >= 0 {
+        buf_push_str(mo_say_toml(t, path, "manifest::invalid", bad), "the bytes are not UTF-8");
+        return 0;
+    }
+    if mo_get(t, 32) != 0 {
+        mo_push_name(mo, mo_say_toml(t, path, "manifest::invalid", mo_get(t, 40)), mo_get(t, 32));
+        return 0;
+    }
+    let root: i64 = mo_get(t, 80);
+    if mo_check_tables(t, path, root) < 0 {
+        return 0;
+    }
+    let mf: i64 = mem_zeroed(mo_mem(mo), 72);
+    mo_put(mf, 0, folder);
+    mo_put(mf, 8, path);
+    mo_put(mf, 16, root);
+    mo_put(mf, 56, mo_list(mo));
+    mo_put(mf, 64, t);
+    let deps: i64 = mo_key_of(mo, root, "dependencies");
+    let mut i: i64 = 0;
+    while deps != 0 && i < grow_len(mo_get(deps, 16)) {
+        if mo_read_dep(t, path, grow_get(mo_get(deps, 16), i), mo_get(mf, 56)) < 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    mo_sort(mo, mo_get(mf, 56), mo_by_first());
+    let build: i64 = mo_key_of(mo, root, "build");
+    let entry: i64 = mo_key_of(mo, build, "entry");
+    mo_put(mf, 24, mo_name_of(mo, "src/main.mind"));
+    if entry != 0 {
+        mo_put(mf, 24, mo_get(entry, 8));
+        mo_put(mf, 32, 1)
+    }
+    mo_put(mf, 40, mo_name_of(mo, "cpu"));
+    if mo_key_of(mo, build, "target") != 0 {
+        mo_put(mf, 40, mo_get(mo_key_of(mo, build, "target"), 8))
+    }
+    let emit: i64 = mo_key_of(mo, build, "emit");
+    if emit != 0 && mo_name_is(mo, mo_get(emit, 8), "cdylib") == 1 {
+        mo_put(mf, 48, 1)
+    }
+    mf
+}

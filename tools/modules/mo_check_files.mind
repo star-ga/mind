@@ -1,0 +1,108 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Errors of the files and of the whole set: a file that does not parse, two files with one key, a
+// second program entry.
+
+import front_buf;
+import mo_check_imports;
+import mo_error;
+import mo_state;
+
+// Routes of one file: a file that the entry does not reach is no part of the question.
+fn mo_check_parse(mo: i64, f: i64) -> i64 {
+    let p: i64 = mo_f_parsed(f);
+    let one: i64 = mo_route(mo) & 1;
+    if p == 0 || p == 4 || mo_counts(mo, f) == 0 {
+        return 0;
+    }
+    if one == 1 && f - mo_entry_file(mo) != 0 {
+        let b: i64 = mo_say(mo, 1, "scope::imported_file_does_not_parse", f, mo_get(f, 160));
+        mo_push_quoted(mo, b, "the entry imports `", mo_f_key(f), "`, which does not parse: ");
+        return mo_push_name(mo, b, mo_get(f, 168));
+    }
+    if p == 2 {
+        return mo_push_name(mo, mo_say(mo, 1, "type_check::E1108", f, mo_get(f, 160)), mo_get(f, 168));
+    }
+    mo_push_name(mo, mo_say(mo, 1, "type_check::E1001", f, mo_get(f, 160)), mo_get(f, 168))
+}
+
+fn mo_is_root_stem(mo: i64, f: i64) -> i64 {
+    let s: i64 = mo_f_stem(f);
+    mo_name_is(mo, s, "main") | mo_name_is(mo, s, "lib") | mo_name_is(mo, s, "mod")
+}
+
+// Two files with one key. A check takes the later one and says so; a build and the routes of one
+// file refuse.
+fn mo_check_key(mo: i64, f: i64) -> i64 {
+    let g: i64 = mo_get(f, 144);
+    let mut level: i64 = 1;
+    if mo_route(mo) == 0 {
+        level = 0;
+    }
+    if mo_route(mo) == 2 && mo_name_is(mo, mo_f_key(f), "crate") == 1 && f - mo_entry_file(mo) != 0 && mo_is_root_stem(mo, f) == 1 {
+        let b: i64 = mo_say(mo, 1, "build::reserved_root_stem", f, 0);
+        mo_last_other(mo, mo_f_shown(mo_entry_file(mo)));
+        mo_push_quoted(mo, b, "`", mo_f_path(f), "` has the name of a program root, and the entry is ");
+        return mo_push_quoted(mo, b, "`", mo_f_path(mo_entry_file(mo)), "`: no import can name it");
+    }
+    if g == 0 {
+        return 0;
+    }
+    if mo_route(mo) == 2 && mo_name_is(mo, mo_f_key(f), "crate") == 1 && mo_is_root_stem(mo, g) == 1 && g - mo_entry_file(mo) != 0 {
+        return 0;
+    }
+    let b: i64 = mo_say(mo, level, "scope::duplicate_module_path", f, 0);
+    mo_last_other(mo, mo_f_shown(g));
+    mo_push_quoted(mo, b, "two files have the key `", mo_f_key(f), "`: ");
+    mo_push_quoted(mo, b, "`", mo_f_path(g), "` and ");
+    mo_push_quoted(mo, b, "`", mo_f_path(f), "`");
+    if level == 0 {
+        buf_push_str(b, ". The later one is the module, a build refuses both")
+    }
+    0
+}
+
+fn mo_check_mains(mo: i64) -> i64 {
+    let l: i64 = mo_modules(mo);
+    let mut first: i64 = 0;
+    let mut i: i64 = 0;
+    if mo_get(mo_entry_file(mo), 152) == 1 {
+        first = mo_entry_file(mo);
+    }
+    while i < grow_len(l) {
+        let f: i64 = grow_get(l, i);
+        if mo_get(f, 152) == 1 && f - first != 0 {
+            if first == 0 {
+                first = f;
+            } else {
+                let b: i64 = mo_say(mo, 1, "build::duplicate_main", f, 0);
+                mo_last_other(mo, mo_f_shown(first));
+                mo_push_quoted(mo, b, "`", mo_f_path(f), "` has a function `main`, and so has ");
+                mo_push_quoted(mo, b, "`", mo_f_path(first), "`: a build makes one program")
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+pub fn mo_check_files(mo: i64) -> i64 {
+    let l: i64 = mo_modules(mo);
+    let e: i64 = mo_entry_file(mo);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        mo_check_parse(mo, grow_get(l, i));
+        mo_check_key(mo, grow_get(l, i));
+        i = i + 1;
+    }
+    if mo_route(mo) == 2 {
+        mo_check_mains(mo)
+    }
+    if mo_route(mo) == 3 && mo_f_parsed(e) == 0 && mo_get(e, 152) == 0 {
+        let b: i64 = mo_say(mo, 1, "scope.entry_module_has_no_main", e, 0);
+        mo_push_quoted(mo, b, "`", mo_f_path(e), "` has no function `main` between its items, so there is no program to build")
+    }
+    0
+}

@@ -1,0 +1,136 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The modules of the standard library: which there are, and how each one can be used.
+
+import front_buf;
+import front_mem;
+import mo_manifest_types;
+import mo_read;
+import mo_state;
+
+// The sum of: 1 shipped, 2 built in, 4 loaded without an import, 8 in the native seed. 0: no module
+// of that name. `std.io` is the only built-in module that has a source too.
+fn mo_std_bits(mo: i64, n: i64) -> i64 {
+    let built: String = "std.core,std.diff,std.io,std.math,std.tensor";
+    let seed: String = "std.arena,std.async,std.blas,std.cli,std.fs,std.io,std.io_canon,std.iouring,std.json,std.map,std.net,std.process,std.reactor,std.regex,std.ring,std.sha256,std.string,std.time,std.toml,std.tui,std.vec";
+    let free: String = "std.cpu_affinity,std.cpu_affinity_sys,std.http,std.json_canon,std.sha512";
+    let a_to_i: String = "std.aes_gcm,std.chacha20_poly1305,std.detmath,std.dns,std.ecdsa_p256,std.entropy,std.evidence,std.evidence_mic,std.fs_checked,std.hkdf,std.hpack,std.http2_frame,std.https,std.https_http1,std.https_io,std.https_probe,std.https_record,std.https_url";
+    let k_to_r: String = "std.keccak,std.llvm,std.mic_record,std.mic_record_table,std.mic_record_wire,std.mic_results,std.mlir,std.mlkem768,std.os_evidence,std.posix,std.posix_sys,std.procgroup,std.procgroup_sys,std.procgroup_text,std.rsa_pss";
+    let s_to_z: String = "std.tls13_client_api,std.tls13_client_core,std.tls13_client_hello,std.tls13_finished,std.tls13_handshake,std.tls13_keyschedule,std.tls13_record,std.x25519,std.x25519mlkem768,std.x509,std.x509_bignum,std.x509_bundle,std.x509_der,std.x509_evidence,std.x509_ext,std.x509_name,std.x509_p384,std.x509_path,std.x509_sig";
+    if mo_starts(mo, n, "std.") == 0 {
+        return 0;
+    }
+    let mut r: i64 = 0;
+    if mo_is_word(mo, n, built.addr, 0, built.len) == 1 {
+        r = 3;
+    }
+    if mo_is_word(mo, n, seed.addr, 0, seed.len) == 1 {
+        return r | 13;
+    }
+    if mo_is_word(mo, n, free.addr, 0, free.len) == 1 {
+        return 5;
+    }
+    if mo_is_word(mo, n, a_to_i.addr, 0, a_to_i.len) == 1 || mo_is_word(mo, n, k_to_r.addr, 0, k_to_r.len) == 1 {
+        return 1;
+    }
+    if mo_is_word(mo, n, s_to_z.addr, 0, s_to_z.len) == 1 {
+        return 1;
+    }
+    r
+}
+
+pub fn mo_std_kind(mo: i64, path: i64) -> i64 {
+    let e: i64 = mo_map(mo, path);
+    if mo_get(e, 80) == 0 {
+        mo_put(e, 80, mo_std_bits(mo, path) + 1)
+    }
+    mo_get(e, 80) - 1
+}
+
+// 1 when the first word of a dotted path is `std`.
+pub fn mo_is_std(mo: i64, path: i64) -> i64 {
+    if mo_name_is(mo, path, "std") == 1 {
+        return 1;
+    }
+    mo_starts(mo, path, "std.")
+}
+
+// Add the source of one standard module after the modules of the set. 0 when it has no source or
+// stands there, 1 when it is new, -1 when the folder does not hold it.
+fn mo_std_add(mo: i64, path: i64, folder: i64) -> i64 {
+    let kind: i64 = mo_std_kind(mo, path);
+    if (kind & 1) == 0 || mo_name_is(mo, path, "std.io") == 0 && (kind & 2) != 0 || mo_get(mo_map(mo, path), 8) != 0 {
+        return 0;
+    }
+    let b: i64 = mo_text(mo);
+    mo_push_name(mo, b, folder);
+    buf_push_byte(b, 47);
+    buf_push_bytes(b, mo_name_addr(mo, path) + 4, mo_name_len(mo, path) - 4);
+    buf_push_str(b, ".mind");
+    let f: i64 = mo_file_add(mo, mo_name_buf(mo, b), folder);
+    mo_put(f, 8, path);
+    mo_put(f, 136, 1);
+    mo_file_read(mo, f);
+    if mo_f_parsed(f) != 0 {
+        return 0 - 1;
+    }
+    mo_put(f, 112, grow_len(mo_modules(mo)));
+    grow_push(mo_modules(mo), f);
+    mo_put(mo, 160, mo_get(mo, 160) + 1);
+    mo_map_file(mo, f, 0);
+    1
+}
+
+fn mo_std_of(mo: i64, f: i64, folder: i64) -> i64 {
+    let l: i64 = mo_f_imports(f);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let im: i64 = grow_get(l, i);
+        if mo_get(im, 48) == 0 && mo_is_std(mo, mo_get(im, 0)) == 1 {
+            if mo_std_add(mo, mo_get(im, 0), folder) < 0 {
+                return 0 - 1;
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// Open the standard modules that the set needs: those that need no import, those that the files
+// import, and what these import. Returns their count, or -1.
+pub fn mo_std_open(mo: i64) -> i64 {
+    let free: String = "arena,async,blas,cli,cpu_affinity,cpu_affinity_sys,fs,http,io,io_canon,iouring,json,json_canon,map,net,process,reactor,regex,ring,sha256,sha512,string,time,toml,tui,vec";
+    let l: i64 = mo_modules(mo);
+    if mo_get(mo, 104) == 0 {
+        return 0 - 1;
+    }
+    let mut n: i64 = 0;
+    while __mind_load_i8(mo_get(mo, 104) + n) != 0 {
+        n = n + 1;
+    }
+    let folder: i64 = mo_name(mo, mo_get(mo, 104), n);
+    let mut p: i64 = 0;
+    while p < free.len {
+        let e: i64 = find_byte(free.addr, p, free.len, 44);
+        let b: i64 = mo_text(mo);
+        buf_push_str(b, "std.");
+        buf_push_bytes(b, free.addr + p, e - p);
+        if mo_std_add(mo, mo_name_buf(mo, b), folder) < 0 {
+            return 0 - 1;
+        }
+        p = e + 1;
+    }
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let f: i64 = grow_get(l, i);
+        if mo_route(mo) != 1 || mo_get(f, 136) == 1 || f - mo_entry_file(mo) == 0 {
+            if mo_std_of(mo, f, folder) < 0 {
+                return 0 - 1;
+            }
+        }
+        i = i + 1;
+    }
+    mo_get(mo, 160)
+}

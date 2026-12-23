@@ -1,0 +1,164 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Paths that a manifest writes, and the list of sources of a target.
+
+import front_buf;
+import front_mem;
+import mo_error;
+import mo_full;
+import mo_manifest_types;
+import mo_path;
+import mo_state;
+import mo_sys;
+import mo_toml;
+
+fn mo_say_path(mo: i64, root: i64, what: String, raw: i64) -> i64 {
+    let b: i64 = mo_say_at(mo, mo_get(mo, 176), "manifest::path", mo_join_text(mo, root, "Mind.toml"));
+    buf_push_str(b, what);
+    mo_push_quoted(mo, b, " `", raw, "` ");
+    b
+}
+
+// 1 when a path is absolute or has a part `..`.
+fn mo_leaves(mo: i64, raw: i64) -> i64 {
+    let a: i64 = mo_name_addr(mo, raw);
+    let len: i64 = mo_name_len(mo, raw);
+    if len > 0 && __mind_load_i8(a) == 47 {
+        return 1;
+    }
+    let mut p: i64 = 0;
+    while p < len {
+        let e: i64 = find_byte(a, p, len, 47);
+        if e - p == 2 && __mind_load_i8(a + p) == 46 && __mind_load_i8(a + p + 1) == 46 {
+            return 1;
+        }
+        p = e + 1;
+    }
+    0
+}
+
+// The full path of the file `raw` of the project folder `root`, or -1 and an error.
+pub fn mo_inside(mo: i64, root: i64, raw: i64, what: String) -> i64 {
+    if mo_leaves(mo, raw) == 1 {
+        buf_push_str(mo_say_path(mo, root, what, raw), "must be a path from the project folder, without `..`");
+        return 0 - 1;
+    }
+    let real: i64 = mo_full(mo, root, mo_name_addr(mo, raw), mo_name_len(mo, raw));
+    if real < 0 && real - mo_far() != 0 {
+        let b: i64 = mo_say_path(mo, root, what, raw);
+        buf_push_str(b, "cannot be read: ");
+        mo_push_errno(b, real);
+        return 0 - 1;
+    }
+    if real < 0 || mo_below(mo, real, root) == 0 {
+        mo_push_quoted(mo, mo_say_path(mo, root, what, raw), "leads out of the project folder `", root, "`");
+        return 0 - 1;
+    }
+    if mo_kind(mo, mo_name_addr(mo, real), 1) != 1 {
+        buf_push_str(mo_say_path(mo, root, what, raw), "is not a file");
+        return 0 - 1;
+    }
+    real
+}
+
+// The class of a target on the command line: small letters, and one word for each family.
+fn mo_class(mo: i64, a: i64, len: i64) -> i64 {
+    let b: i64 = mo_text(mo);
+    let mut i: i64 = 0;
+    while i < len {
+        let c: i64 = __mind_load_i8(a + i);
+        if c >= 65 && c <= 90 {
+            buf_push_byte(b, c + 32);
+        } else {
+            buf_push_byte(b, c);
+        }
+        i = i + 1;
+    }
+    let n: i64 = mo_name_buf(mo, b);
+    let own: String = "cpu,gpu,tpu,npu,lpu,dpu,fpga,cerebras,wasm";
+    let gpu: String = "cuda,rocm,metal,webgpu";
+    let npu: String = "ane,hexagon";
+    let dpu: String = "smartnic,bluefield";
+    let cer: String = "wse,wse2,wse3";
+    if mo_is_word(mo, n, own.addr, 0, own.len) == 1 {
+        return n;
+    }
+    if mo_is_word(mo, n, gpu.addr, 0, gpu.len) == 1 {
+        return mo_name_of(mo, "gpu");
+    }
+    if mo_is_word(mo, n, npu.addr, 0, npu.len) == 1 {
+        return mo_name_of(mo, "npu");
+    }
+    if mo_is_word(mo, n, dpu.addr, 0, dpu.len) == 1 {
+        return mo_name_of(mo, "dpu");
+    }
+    if mo_is_word(mo, n, cer.addr, 0, cer.len) == 1 {
+        return mo_name_of(mo, "cerebras");
+    }
+    if mo_name_is(mo, n, "groq") == 1 {
+        return mo_name_of(mo, "lpu");
+    }
+    if mo_name_is(mo, n, "hls") == 1 {
+        return mo_name_of(mo, "fpga");
+    }
+    0
+}
+
+// The value `sources` of the block of `[targets]` that counts for the route, 0 when there is no
+// list, -1 and an error when the command line names a target that is neither a block nor a class.
+// A check and a build take the block of `[build] target`; the routes of one file take `cpu`.
+pub fn mo_declared(mo: i64, mf: i64, a: i64, len: i64) -> i64 {
+    let blocks: i64 = mo_key_of(mo, mo_get(mf, 16), "targets");
+    let mut name: i64 = mo_get(mf, 40);
+    if mo_route(mo) == 1 || mo_route(mo) == 3 {
+        name = mo_name_of(mo, "cpu");
+    }
+    if len > 0 && mo_route(mo) == 2 {
+        name = mo_name(mo, a, len);
+        if blocks == 0 || mo_toml_find(blocks, name) == 0 {
+            name = mo_class(mo, a, len);
+        }
+        if name == 0 {
+            let b: i64 = mo_say_at(mo, 1, "manifest::invalid", mo_get(mf, 8));
+            mo_push_quoted(mo, b, "the target `", mo_name(mo, a, len), "` is neither a block of `[targets]` nor a class of targets");
+            return 0 - 1;
+        }
+    }
+    if blocks == 0 || mo_toml_find(blocks, name) == 0 {
+        return 0;
+    }
+    mo_key_of(mo, mo_toml_find(blocks, name), "sources")
+}
+
+// The files of a list of sources, in the order of the list; the entry comes last when the list
+// does not name it. Returns 0, or -1 and an error.
+pub fn mo_listed(mo: i64, mf: i64, list: i64, entry: i64, out: i64) -> i64 {
+    let root: i64 = mo_get(mf, 0);
+    let l: i64 = mo_get(list, 16);
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    mo_maps_clear(mo);
+    while r == 0 && i < grow_len(l) {
+        let raw: i64 = mo_get(grow_get(l, i), 8);
+        let path: i64 = mo_inside(mo, root, raw, "the source");
+        if path < 0 {
+            r = 0 - 1;
+        } else {
+            let e: i64 = mo_map(mo, path);
+            if mo_get(e, 88) != 0 {
+                buf_push_str(mo_say_path(mo, root, "the source", raw), "stands twice in the list of the target");
+                r = 0 - 1;
+            }
+            mo_put(e, 88, 1);
+            grow_push(out, path)
+        }
+        i = i + 1;
+    }
+    if r == 0 && mo_get(mo_map(mo, entry), 88) == 0 {
+        grow_push(out, entry)
+    }
+    mo_maps_clear(mo);
+    r
+}

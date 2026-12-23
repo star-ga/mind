@@ -1,0 +1,126 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The files of a project: which project it is, and its files by the list of a target or by imports.
+
+import front_buf;
+import mo_closure;
+import mo_deps;
+import mo_full;
+import mo_manifest;
+import mo_path;
+import mo_project;
+import mo_read;
+import mo_sources;
+import mo_state;
+
+// ---------------------------------------------------------------------------
+// The project
+// ---------------------------------------------------------------------------
+
+// The project of a folder, or of the current one when `folder` is 0. A project that `mo_open`
+// found for the same path is taken as it is. Returns 0 when there is none, -1 and an error.
+pub fn mo_project_for(mo: i64, folder: i64, path: i64) -> i64 {
+    if mo_get(mo, 240) == 1 && mo_get(mo, 248) - path == 0 {
+        return mo_get(mo, 64);
+    }
+    let mut r: i64 = 0;
+    if folder == 0 {
+        r = mo_project_here(mo);
+    } else {
+        r = mo_project_of(mo, folder);
+        if r > 0 && mo_is_left_over(mo, r) == 1 {
+            r = 0;
+        }
+    }
+    mo_put(mo, 64, 0);
+    if r > 0 {
+        mo_put(mo, 64, r)
+    }
+    r
+}
+
+// The full folder that a path names a file of, or -errno.
+pub fn mo_folder_of(mo: i64, path: i64) -> i64 {
+    let a: i64 = mo_name_addr(mo, path);
+    let at: i64 = mo_base(mo, path);
+    if at == 0 {
+        return mo_current_folder(mo);
+    }
+    mo_full_folder(mo, a, at)
+}
+
+// A path from the root. It is not yet a full path: links and `..` stay.
+pub fn mo_absolute(mo: i64, a: i64, len: i64) -> i64 {
+    if len > 0 && __mind_load_i8(a) == 47 {
+        return mo_name(mo, a, len);
+    }
+    mo_join(mo, mo_current_folder(mo), a, len)
+}
+
+// ---------------------------------------------------------------------------
+// Sets of a project
+// ---------------------------------------------------------------------------
+
+pub fn mo_take_files(mo: i64, l: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        mo_file_read(mo, grow_get(l, i));
+        grow_push(mo_modules(mo), grow_get(l, i));
+        i = i + 1;
+    }
+    0
+}
+
+// The files of a project whose entry has the full path `entry`. `more` is the record of a file that
+// counts as an entry too, or 0. The files go to `out` in the order of a build.
+pub fn mo_project_files(mo: i64, mf: i64, entry: i64, more: i64, target: i64, target_len: i64, out: i64) -> i64 {
+    let project: i64 = mo_get(mf, 0);
+    let list: i64 = mo_declared(mo, mf, target, target_len);
+    if list < 0 {
+        return 0 - 1;
+    }
+    if list == 0 {
+        let root: i64 = mo_parent(mo, entry);
+        mo_put(mo, 72, root);
+        if more != 0 {
+            mo_put(more, 8, mo_key_from(mo, mo_f_path(more), root))
+        }
+        if mo_route(mo) != 0 && mo_deps_load(mo, mf) < 0 {
+            return 0 - 1;
+        }
+        return mo_closure(mo, project, root, entry, more, out);
+    }
+    let paths: i64 = mo_list(mo);
+    mo_put(mo, 72, project);
+    mo_put(mo, 208, 1);
+    if more != 0 {
+        mo_put(more, 8, mo_key_from(mo, mo_f_path(more), project))
+    }
+    if mo_listed(mo, mf, list, entry, paths) < 0 {
+        return 0 - 1;
+    }
+    let mut i: i64 = 0;
+    while i < grow_len(paths) {
+        let path: i64 = grow_get(paths, i);
+        if more != 0 && mo_f_path(more) - path == 0 {
+            grow_push(out, more)
+        } else {
+            grow_push(out, mo_file_add(mo, path, project))
+        }
+        i = i + 1;
+    }
+    0
+}
+
+pub fn mo_with_path(mo: i64, l: i64, path: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        if mo_f_path(grow_get(l, i)) - path == 0 {
+            return grow_get(l, i);
+        }
+        i = i + 1;
+    }
+    0
+}

@@ -127,6 +127,10 @@ fn mo_walk(mo: i64, folder: i64, root: i64, out: i64) -> i64 {
         let name: i64 = mo_get(grow_get(l, i), 0);
         let path: i64 = mo_join(mo, folder, mo_name_addr(mo, name), mo_name_len(mo, name));
         let mut k: i64 = mo_get(grow_get(l, i), 8);
+        // 4 a folder, 8 a file, 10 a link, 0 not told. The others are pipes and devices.
+        if k != 0 && k != 4 && k != 8 && k != 10 {
+            k = 99;
+        }
         if k == 0 || k == 8 && mo_is_source_name(mo, path) == 1 {
             // Some file systems give no type of an entry.
             k = mo_kind(mo, mo_name_addr(mo, path), 0);
@@ -187,7 +191,11 @@ pub fn mo_walk_all(mo: i64, folder: i64, rules: i64, out: i64) -> i64 {
             }
         } else {
             if mo_is_source_name(mo, path) == 1 && mo_is_ignored(mo, rules, path) == 0 {
-                grow_push(out, path)
+                if k == 0 {
+                    mo_push_quoted(mo, mo_say_at(mo, 0, "source::unreadable", path), "`", path, "` is no regular file and is left out")
+                } else {
+                    grow_push(out, path)
+                }
             }
         }
         i = i + 1;

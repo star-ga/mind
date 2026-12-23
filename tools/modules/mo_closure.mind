@@ -1,0 +1,220 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The files of a project without a list: the entry, the files beside it, the dependencies, and
+// what these reach by imports. The order is the order of the walk.
+
+import front_buf;
+import mo_error;
+import mo_imports;
+import mo_path;
+import mo_read;
+import mo_state;
+import mo_std;
+import mo_walk;
+
+fn mo_say_clash(mo: i64, code: String, dep: i64, f: i64, g: i64) -> i64 {
+    let b: i64 = mo_say_at(mo, mo_get(mo, 176), code, mo_f_path(f));
+    mo_last_other(mo, mo_f_path(g));
+    mo_push_quoted(mo, b, "`", mo_f_path(f), "` of the dependency ");
+    mo_push_quoted(mo, b, "`", dep, "` and ");
+    mo_push_quoted(mo, b, "`", mo_f_path(g), "` have ");
+    b
+}
+
+// Add the files of a dependency. A key may live in one source root only.
+fn mo_add_dep(mo: i64, d: i64, all: i64) -> i64 {
+    let l: i64 = mo_get(d, 48);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let path: i64 = grow_get(l, i);
+        let key: i64 = mo_key_from(mo, path, mo_get(d, 40));
+        i = i + 1;
+        if mo_name_is(mo, key, "crate") == 0 {
+            let twin: i64 = mo_get(mo_map(mo, path), 88);
+            let f: i64 = mo_file_add(mo, path, mo_get(d, 40));
+            mo_put(f, 56, mo_get(d, 0));
+            let mut g: i64 = mo_get(mo_map(mo, key), 8);
+            if g == 0 && twin != 0 && mo_get(twin, 56) == 0 {
+                g = twin;
+            }
+            if g != 0 {
+                let b: i64 = mo_say_clash(mo, "dependency::key_clash", mo_get(d, 0), f, g);
+                mo_push_quoted(mo, b, "the key `", key, "`: a key may live in one source root only");
+                return 0 - 1;
+            }
+            mo_map_file(mo, f, 1);
+            grow_push(all, f)
+        }
+    }
+    0
+}
+
+fn mo_include(f: i64, todo: i64) -> i64 {
+    if mo_get(f, 40) == 0 {
+        mo_put(f, 40, 1);
+        grow_push(todo, f)
+    }
+    0
+}
+
+// Include what the imports of a file name: each file with that key.
+fn mo_follow(mo: i64, f: i64, todo: i64) -> i64 {
+    let l: i64 = mo_f_imports(f);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let path: i64 = mo_get(grow_get(l, i), 0);
+        if mo_is_std(mo, path) == 0 {
+            let mut t: i64 = mo_file_of_path(mo, path, 0);
+            while t != 0 {
+                mo_include(t, todo);
+                t = mo_get(t, 144);
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// A dependency may not use the file name of another file of the build.
+fn mo_stems_clash(mo: i64, all: i64) -> i64 {
+    let mut i: i64 = 0;
+    mo_maps_clear(mo);
+    while i < grow_len(all) {
+        let f: i64 = grow_get(all, i);
+        if mo_get(f, 40) == 1 {
+            let e: i64 = mo_map(mo, mo_f_stem(f));
+            let g: i64 = mo_get(e, 24);
+            if g != 0 && (mo_get(f, 56) != 0 || mo_get(g, 56) != 0) {
+                let b: i64 = mo_say_clash(mo, "dependency::file_name_clash", mo_get(f, 56), f, g);
+                mo_push_quoted(mo, b, "the file name `", mo_f_stem(f), "`: a dependency may not use the file name of another module");
+                return 0 - 1;
+            }
+            if g == 0 {
+                mo_put(e, 24, f)
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// Read the files of the list and what they reach, until nothing new comes.
+fn mo_follow_all(mo: i64, todo: i64) -> i64 {
+    while grow_len(todo) > 0 {
+        let f: i64 = grow_get(todo, grow_len(todo) - 1);
+        grow_cut(todo, grow_len(todo) - 1);
+        mo_file_read(mo, f);
+        mo_follow(mo, f, todo);
+    }
+    0
+}
+
+// Add to a set of files those files of the dependencies that it reaches. The maps are those of the
+// set. Returns 0, or -1 and an error.
+pub fn mo_closure_deps(mo: i64, l: i64) -> i64 {
+    let deps: i64 = mo_get(mo, 152);
+    let more: i64 = mo_list(mo);
+    let todo: i64 = mo_list(mo);
+    let mut i: i64 = 0;
+    while i < grow_len(deps) {
+        if mo_add_dep(mo, grow_get(deps, i), more) < 0 {
+            return 0 - 1;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < grow_len(l) {
+        mo_put(grow_get(l, i), 40, 1);
+        i = i + 1;
+    }
+    i = 0;
+    while i < grow_len(l) {
+        mo_follow(mo, grow_get(l, i), todo);
+        i = i + 1;
+    }
+    mo_follow_all(mo, todo);
+    i = 0;
+    while i < grow_len(more) {
+        if mo_get(grow_get(more, i), 40) == 1 {
+            grow_push(l, grow_get(more, i))
+        }
+        i = i + 1;
+    }
+    mo_stems_clash(mo, l)
+}
+
+// `more` is a file that counts as an entry too, or 0: its record. Returns 0 and the files in
+// `out`, or -1 and an error.
+pub fn mo_closure(mo: i64, project: i64, root: i64, entry: i64, more: i64, out: i64) -> i64 {
+    let walked: i64 = mo_list(mo);
+    if mo_walk_project(mo, root, project, walked) < 0 {
+        return 0 - 1;
+    }
+    let all: i64 = mo_list(mo);
+    let todo: i64 = mo_list(mo);
+    let mut start: i64 = 0;
+    let mut lone: i64 = 0;
+    let mut i: i64 = 0;
+    while i < grow_len(walked) {
+        let path: i64 = grow_get(walked, i);
+        let mut f: i64 = more;
+        if more == 0 || mo_f_path(more) - path != 0 {
+            f = mo_file_add(mo, path, root);
+        }
+        let mut deep: i64 = 1;
+        if path - entry == 0 || f - more == 0 {
+            deep = 0;
+            mo_include(f, todo)
+        } else {
+            if mo_parent(mo, path) - root == 0 {
+                deep = 0;
+                mo_include(f, todo)
+            }
+        }
+        if path - entry == 0 {
+            start = f;
+        }
+        mo_map_file(mo, f, deep);
+        grow_push(all, f);
+        i = i + 1;
+    }
+    if start == 0 && more != 0 && mo_f_path(more) - entry == 0 {
+        start = more;
+    }
+    if start == 0 {
+        // The entry has another ending than `.mind`, so the walk did not find it.
+        start = mo_file_add(mo, entry, root);
+        lone = start;
+        mo_put(start, 40, 1);
+        mo_file_read(mo, start);
+        mo_map_file(mo, start, 0);
+        grow_push(all, start)
+    }
+    i = 0;
+    while i < grow_len(mo_get(mo, 152)) {
+        if mo_add_dep(mo, grow_get(mo_get(mo, 152), i), all) < 0 {
+            return 0 - 1;
+        }
+        i = i + 1;
+    }
+    if more != 0 {
+        mo_follow(mo, more, todo)
+    }
+    if lone != 0 {
+        mo_follow(mo, lone, todo)
+    }
+    mo_follow_all(mo, todo);
+    if mo_stems_clash(mo, all) < 0 {
+        return 0 - 1;
+    }
+    i = 0;
+    while i < grow_len(all) {
+        if mo_get(grow_get(all, i), 40) == 1 {
+            grow_push(out, grow_get(all, i))
+        }
+        i = i + 1;
+    }
+    0
+}

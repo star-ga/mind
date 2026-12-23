@@ -1,0 +1,127 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The set of a build: with the entry of the project or with a named file.
+
+import front_buf;
+import mo_error;
+import mo_full;
+import mo_manifest;
+import mo_one;
+import mo_path;
+import mo_set;
+import mo_sources;
+import mo_state;
+import mo_sys;
+
+fn mo_say_nowhere(mo: i64) -> i64 {
+    buf_push_str(mo_say_at(mo, 1, "manifest::missing", mo_current_folder(mo)), "Could not find Mind.toml in current directory or any parent");
+    0 - 1
+}
+
+fn mo_is_file(mo: i64, folder: i64, a: i64, len: i64) -> i64 {
+    if mo_kind(mo, mo_name_addr(mo, mo_join(mo, folder, a, len)), 1) == 1 {
+        return 1;
+    }
+    0
+}
+
+// The entry of a build. A file that is missing has a place that the host tries too.
+fn mo_entry_of(mo: i64, mf: i64) -> i64 {
+    let folder: i64 = mo_get(mf, 0);
+    let raw: i64 = mo_get(mf, 24);
+    let main: String = "src/main.mind";
+    let lib: String = "src/lib.mind";
+    let mut next: i64 = 0;
+    if mo_kind(mo, mo_name_addr(mo, mo_join(mo, folder, mo_name_addr(mo, raw), mo_name_len(mo, raw))), 1) >= 0 {
+        return mo_inside(mo, folder, raw, "the entry");
+    }
+    if mo_is_file(mo, folder, main.addr, main.len) == 1 {
+        next = mo_name_of(mo, main);
+    } else {
+        if mo_get(mf, 48) == 1 && mo_is_file(mo, folder, lib.addr, lib.len) == 1 {
+            next = mo_name_of(mo, lib);
+        }
+    }
+    if next == 0 {
+        return mo_inside(mo, folder, raw, "the entry");
+    }
+    let b: i64 = mo_say_at(mo, 0, "manifest::entry_fallback", mo_get(mf, 8));
+    mo_push_quoted(mo, b, "the entry `", raw, "` is missing, so ");
+    mo_push_quoted(mo, b, "`", next, "` is the entry of this build");
+    mo_inside(mo, folder, next, "the entry")
+}
+
+// Fill the modules of a build whose entry is known. `f` is the record of a named file, or 0.
+fn mo_build_of(mo: i64, mf: i64, entry: i64, f: i64, target: i64, target_len: i64) -> i64 {
+    let l: i64 = mo_list(mo);
+    if mo_project_files(mo, mf, entry, f, target, target_len, l) < 0 {
+        return 0 - 1;
+    }
+    mo_put(mo, 80, mo_with_path(mo, l, entry));
+    mo_take_files(mo, l)
+}
+
+pub fn mo_set_of_build(mo: i64, path: i64, target: i64, target_len: i64) -> i64 {
+    if path != 0 {
+        let f: i64 = mo_named(mo, path);
+        if f == 0 {
+            return 0 - 1;
+        }
+        let project: i64 = mo_project_for(mo, mo_folder_of(mo, path), path);
+        if project < 0 {
+            return 0 - 1;
+        }
+        mo_put(mo, 80, f);
+        if project == 0 {
+            if mo_f_parsed(f) == 0 && mo_has_local(mo, f) == 1 {
+                return mo_say_no_project(mo, f);
+            }
+            return mo_be_alone(mo, f);
+        }
+        let mf: i64 = mo_manifest_read(mo, project);
+        if mf == 0 {
+            return 0 - 1;
+        }
+        return mo_build_of(mo, mf, mo_f_path(f), f, target, target_len);
+    }
+    let project: i64 = mo_project_for(mo, 0, 0);
+    if project == 0 {
+        return mo_say_nowhere(mo);
+    }
+    if project < 0 {
+        return 0 - 1;
+    }
+    let mf: i64 = mo_manifest_read(mo, project);
+    if mf == 0 {
+        return 0 - 1;
+    }
+    let entry: i64 = mo_entry_of(mo, mf);
+    if entry < 0 {
+        return 0 - 1;
+    }
+    mo_build_of(mo, mf, entry, 0, target, target_len)
+}
+
+// A native build without a path: the entry of the project is the one file.
+pub fn mo_set_of_image(mo: i64) -> i64 {
+    let project: i64 = mo_project_for(mo, 0, 0);
+    if project == 0 {
+        return mo_say_nowhere(mo);
+    }
+    if project < 0 {
+        return 0 - 1;
+    }
+    let mf: i64 = mo_manifest_read(mo, project);
+    if mf == 0 {
+        return 0 - 1;
+    }
+    let entry: i64 = mo_inside(mo, project, mo_get(mf, 24), "the entry");
+    if entry < 0 {
+        return 0 - 1;
+    }
+    mo_put(mo, 240, 1);
+    mo_put(mo, 248, entry);
+    mo_set_of_file(mo, entry)
+}

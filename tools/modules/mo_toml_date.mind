@@ -1,0 +1,118 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// TOML 1.0: dates and times. No key of a manifest has one, so only the form is tested and the
+// value holds nothing.
+
+import mo_state;
+import mo_toml_word;
+
+// `n` digits. Returns their number, or -1 and an error.
+fn mo_date_part(t: i64, n: i64, low: i64, high: i64) -> i64 {
+    let at: i64 = mo_get(t, 24);
+    let mut v: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let c: i64 = mo_toml_at(t);
+        if mo_is_digit(c) == 0 {
+            return mo_toml_fail(t, "a digit of a date or a time is expected here");
+        }
+        v = v * 10 + c - 48;
+        mo_toml_skip(t, 1);
+        i = i + 1;
+    }
+    if v < low || v > high {
+        mo_put(t, 24, at);
+        return mo_toml_fail(t, "a part of a date or a time is out of its range");
+    }
+    v
+}
+
+fn mo_date_sign(t: i64, c: i64) -> i64 {
+    if mo_toml_at(t) != c {
+        return mo_toml_fail(t, "`-` or `:` of a date or a time is expected here");
+    }
+    mo_toml_skip(t, 1);
+    0
+}
+
+fn mo_date_days(year: i64, month: i64) -> i64 {
+    if month == 2 {
+        if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) {
+            return 29;
+        }
+        return 28;
+    }
+    if month == 4 || month == 6 || month == 9 || month == 11 {
+        return 30;
+    }
+    31
+}
+
+// `07:32:00.999`
+fn mo_date_time(t: i64) -> i64 {
+    if mo_date_part(t, 2, 0, 23) < 0 || mo_date_sign(t, 58) < 0 || mo_date_part(t, 2, 0, 59) < 0 {
+        return 0 - 1;
+    }
+    if mo_date_sign(t, 58) < 0 || mo_date_part(t, 2, 0, 60) < 0 {
+        return 0 - 1;
+    }
+    if mo_toml_at(t) == 46 {
+        mo_toml_skip(t, 1);
+        if mo_date_part(t, 1, 0, 9) < 0 {
+            return 0 - 1;
+        }
+        while mo_is_digit(mo_toml_at(t)) == 1 {
+            mo_toml_skip(t, 1)
+        }
+    }
+    0
+}
+
+// `Z`, `-07:00`, or nothing.
+fn mo_date_zone(t: i64) -> i64 {
+    let c: i64 = mo_toml_at(t);
+    if c == 90 || c == 122 {
+        mo_toml_skip(t, 1);
+        return 0;
+    }
+    if c != 43 && c != 45 {
+        return 0;
+    }
+    mo_toml_skip(t, 1);
+    if mo_date_part(t, 2, 0, 23) < 0 || mo_date_sign(t, 58) < 0 {
+        return 0 - 1;
+    }
+    mo_date_part(t, 2, 0, 59)
+}
+
+// A date, a time, or both, at the position. Returns the value, or -1 and an error.
+pub fn mo_toml_date(t: i64) -> i64 {
+    let at: i64 = mo_get(t, 24);
+    if mo_toml_next(t, 2) == 58 {
+        if mo_date_time(t) < 0 {
+            return 0 - 1;
+        }
+        return mo_toml_value(t, 8, 0, at);
+    }
+    let year: i64 = mo_date_part(t, 4, 0, 9999);
+    if year < 0 || mo_date_sign(t, 45) < 0 {
+        return 0 - 1;
+    }
+    let month: i64 = mo_date_part(t, 2, 1, 12);
+    if month < 0 || mo_date_sign(t, 45) < 0 {
+        return 0 - 1;
+    }
+    if mo_date_part(t, 2, 1, mo_date_days(year, month)) < 0 {
+        return 0 - 1;
+    }
+    let c: i64 = mo_toml_at(t);
+    if c == 84 || c == 116 || c == 32 && mo_is_digit(mo_toml_next(t, 1)) == 1 {
+        mo_toml_skip(t, 1);
+        if mo_date_time(t) < 0 || mo_date_zone(t) < 0 {
+            return 0 - 1;
+        }
+    }
+    mo_toml_value(t, 8, 0, at)
+}

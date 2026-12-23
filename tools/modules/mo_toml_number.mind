@@ -6,6 +6,7 @@
 
 import front_mem;
 import mo_state;
+import mo_toml_date;
 import mo_toml_word;
 
 // Digits of a base with `_` between two of them. The value goes to the reader. It counts down,
@@ -76,8 +77,7 @@ pub fn mo_toml_number(t: i64) -> i64 {
     let e: i64 = mo_toml_at(t);
     if sign == 0 && (e == 58 || e == 45 && mo_get(t, 24) - from == 4) {
         mo_put(t, 24, at);
-        mo_put(t, 48, 1);
-        return mo_toml_fail(t, "a date or a time: the package does not read one");
+        return mo_toml_date(t);
     }
     if base == 10 && c == 48 && mo_get(t, 24) - from > 1 {
         mo_put(t, 24, from);

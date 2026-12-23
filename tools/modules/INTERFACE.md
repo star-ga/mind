@@ -1,8 +1,18 @@
 # The module system in MIND: interface
 
-Version 2. `mo_interface()` gives 2. The check command, the type check and the driver build on it.
+Version 2.1. `mo_interface()` gives 2. The check command, the type check and the driver build on it.
 A later change of a function, of a cell or of the meaning of a code is version 3. A new code or a
-better text is 2.1 and so on. Each one is named here.
+better text is 2.2 and so on. Each one is named here.
+
+**New in 2.1.** No function and no cell is new.
+
+- Route 0: a project whose files import a dependency has the files of that dependency in its set,
+  after its own files. `mo_dep` tells them apart. Without them each such import would name nothing.
+- Route 0: the check of a project uses the keys of its build, so that one import names one module in
+  both. A folder, or a set of the caller, takes the keys from the lowest common folder as before.
+- `mo_load` gives -1 on a system that holds a load.
+- `manifest::missing` is a new code. `manifest::not_covered` is not given any more: the reader knows
+  all forms of TOML 1.0. `[workspace]` gives a note `manifest::not_checked`.
 
 **New in 2**
 
@@ -69,7 +79,8 @@ no prefix: a user of both must not have a function with the name of one of them.
 | `mo_load(mo, route, path, path_len, target, target_len) -> r` | reads the set. `path`: a file, on route 0 also a folder, or length 0 for the current folder. `target`: the target that the command line names, or length 0 |
 | `mo_reset(mo)` | forgets the load. The next `mo_open`, `mo_load` or `mo_begin_set` can start |
 
-`mo_load` gives 0 when no error stands, 1 when the set is read and at least one error stands, and
+`mo_load` gives -1 and does nothing when the system holds a load, or for a route that does not
+exist: that is a fault of the caller. If not, it gives 0 when no error stands, 1 when the set is read and at least one error stands, and
 2 when there is no set (no project, a manifest that is not valid, a source that is missing). With 2
 there is at least one error and no module may be asked for. `mo_root` then gives the project when it
 was found, `mo_source_root` gives the folder when the entry was read, and each gives 0 if not.
@@ -110,8 +121,8 @@ One call reads one path. A command that takes several paths makes its own set.
 |---|---|---|---|---|
 | set | the source set of the project; with no usable project or for a named folder: every `.mind` file below the folder | the project of the file, or the file alone | the project, or the file alone | as route 1 |
 | the project is read | without a path | when the file has a local import, or a `std` import that no shipped module has | always, when there is one | as route 1. Without a path always, for the entry |
-| dependencies of `Mind.toml` | only when the set is one file | yes | yes | yes |
-| order | the parts of the paths, one after the other: `a/x` before `a.b` | entry, then the keys | the bytes of the full path: `a.b` before `a/x`, or the declared list; then each dependency by its name | entry, then the keys |
+| dependencies of `Mind.toml` | what the project imports from them | yes | yes | yes |
+| order | the parts of the paths, one after the other: `a/x` before `a.b`; then each dependency by its name | entry, then the keys | the bytes of the full path: `a.b` before `a/x`, or the declared list; then each dependency by its name | entry, then the keys |
 | `mo_in_build` | 1 for each | `mo_linked` | 0 for "not reached" (section 5) | `mo_linked` |
 | files whose errors count | each | those that the entry reaches | each in the build | those that the entry reaches |
 | two files with one key | note with both paths; the later one is the module | error | error with both paths | error |
@@ -120,6 +131,8 @@ One call reads one path. A command that takes several paths makes its own set.
 | ignore file of the repository | read for a walk without a project or of a named folder | no | no | no |
 
 - Route 0 with a named file, or with a set of exactly one file, follows route 1.
+- Route 0 looks at the dependencies only when an import names no file of the project. A dependency or
+  a lock that cannot be used is then a note, and the import is the error.
 - **Alone.** On the routes 1 and 3 a file without a local import is alone: its project, its lock and
   the files beside it are not looked at, so a broken `Mind.toml` there is no error. When the only
   reason to look is a `std` import that no shipped module has, a project that cannot be used means
@@ -202,15 +215,16 @@ It does not look at local variables. The rule "a local name hides a module" belo
 ## 5. Rules
 
 **Key.** The path below the source root, `.mind` removed (each one at the end of a part), parts
-joined with `.`, after `crate.`. A last part `main`, `lib` or `mod` is the folder itself. A check
-starts from the lowest folder that holds all files of the set.
+joined with `.`, after `crate.`. A last part `main`, `lib` or `mod` is the folder itself. The
+source root is the folder of the entry, with a declared list the project folder. A check of a folder
+or of a set of the caller has no project: there it is the lowest folder that holds all files.
 
 **Import path to module.** The key as it is, then `crate.` and the path. A path of one word then
 names the only file with that stem. Two files with the stem: the import names nothing. The file of
 the entry has no stem here: only its key names it.
 
 A longer path names the longest beginning that is a module, **when that module declares the next
-word or has a `pub import`**. If not, the path names nothing: `import crate.missing;` is not an import of
+word or has a `pub import`**. (`a.mod` is the file `a/mod.mind`, whose key is that of `a`.) If not, the path names nothing: `import crate.missing;` is not an import of
 the entry. The entry is a candidate as each other file. So in the entry `a`, `import a.b;` is
 `import::self` when `a` declares `b`, and E2002 when it does not. In another file it is an import of
 the entry, and with an import back it is a cycle, a note on each route.
@@ -287,12 +301,12 @@ for a file with `mo_parsed` not 0, at the first error of the front.
 | `build::duplicate_main` | 1 | route 2: a second `main` in the set | |
 | `build::not_reached` | 0 | route 2: a file is not a part of the build | |
 | `manifest::invalid` | 1 | `Mind.toml` is not valid, with line and column in the text; a target that is neither a block of the manifest nor a class | |
-| `manifest::not_covered` | 1 | a form of TOML that the reader does not know, with its place | |
+| `manifest::missing` | 1 | routes 2 and 3 without a path: no `Mind.toml` in the current folder or above | host |
 | `manifest::path` | 1 | entry or source: missing, outside the project, absolute, with `..`, or given twice | host |
 | `manifest::entry_fallback` | 0 | route 2: the entry of the manifest is missing and `src/main.mind` or `src/lib.mind` takes its place | |
 | `manifest::untrusted` | 1 | the project or a dependency belongs to another user or others can write it | host |
 | `manifest::unused_key` | 0 | a key of the document or of `[build]` that no part of the compiler reads | |
-| `manifest::not_checked` | 0 | `[mind]` names a window of compiler versions: the command must test it | |
+| `manifest::not_checked` | 0 | `[mind]` names a window of compiler versions: the command must test it. `[workspace]`: its members are not a part of the set | |
 | `dependency::path` | 1 | the folder of a dependency cannot be used | host |
 | `dependency::lock` | 1 | `Mind.lock` is missing, not valid, or does not match | host |
 | `dependency::key_clash` | 1 | one key in two source roots, also when nothing reaches the file | host |
@@ -312,7 +326,9 @@ a build refuses.
 - Names in bodies: calls, constants, types, patterns, visibility of a bare name, arity.
 - Two functions with one name in a linked image, and a local function against an imported one.
 - Two constants with one name and two values. `mo_decl` and `mo_tree` give what is needed.
-- Workspaces, features, git dependencies (each is reported, never skipped), `[exports]`.
+- The members of a workspace and git dependencies: each one is a note, never skipped in silence.
+- What a driver tests in `Mind.toml`: the name of the package, names of outputs, which target a back
+  end can build, C sources, the window of versions, `[features]`, `[exports]`.
 - Printing and exit codes.
 
 ## 9. Limits
@@ -397,7 +413,7 @@ Driver:
 | build order on route 3 | `mo_in_build` equals `mo_linked`: the loop of section 1 | 1, 3 |
 | one file without a project | Result 0 and one module, when it has no local import | 2 |
 | does route 3 look at the lock when nothing local is imported? | No | 2 |
-| errors of files that the entry does not reach | None on the routes 1 and 3 | 7 |
+| errors of files that the entry does not reach | None on the routes 1 and 3. Two files with one key are an error of the set, also there | 7 |
 | where does the search for a project end? | At a mount point too; for a named file at the folder of the repository | 9 |
 | a folder that cannot be read | A note, and the walk goes on | 7 |
 | a file that imports the entry | It names the entry. With an import back it is a cycle: a note on each route, also where the host refuses | 5 |

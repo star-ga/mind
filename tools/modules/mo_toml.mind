@@ -77,8 +77,8 @@ pub fn mo_toml_read_value(t: i64) -> i64 {
         return mo_toml_value(t, 1, n, at);
     }
     if c == 91 || c == 123 {
-        if mo_get(t, 56) >= 80 {
-            return mo_toml_fail(t, "a value is nested deeper than 80 levels");
+        if mo_get(t, 56) >= 79 {
+            return mo_toml_fail(t, "a value is nested deeper than 79 levels");
         }
         mo_put(t, 56, mo_get(t, 56) + 1);
         let mut v: i64 = 0;
@@ -175,8 +175,8 @@ fn mo_toml_pair(t: i64, v: i64) -> i64 {
         if mo_toml_at(t) == 46 {
             mo_toml_skip(t, 1);
             depth = depth + 1;
-            if depth >= 80 {
-                return mo_toml_fail(t, "a key has more than 80 parts");
+            if depth >= 79 {
+                return mo_toml_fail(t, "a key has more than 79 parts");
             }
             let back: i64 = mo_get(t, 24);
             here = mo_toml_enter(t, here, key, 1, at);
@@ -220,8 +220,8 @@ fn mo_toml_header(t: i64, root: i64) -> i64 {
     while key >= 0 && mo_toml_at(t) == 46 {
         mo_toml_skip(t, 1);
         depth = depth + 1;
-        if depth >= 80 {
-            return mo_toml_fail(t, "a key has more than 80 parts");
+        if depth >= 79 {
+            return mo_toml_fail(t, "a key has more than 79 parts");
         }
         here = mo_toml_enter(t, here, key, 0, start);
         if here < 0 {

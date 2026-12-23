@@ -5,7 +5,8 @@
 // Errors: what a user of the package reads after a load.
 //
 // error: [0] 1 error, 0 note  [8] code  [16] text: a buffer, and a name after `mo_errors_done`
-//        [24] file or 0  [32] offset  [40] path  [48] line  [56] column
+//        [24] file or 0  [32] offset  [40] path  [48] line  [56] column  [64] the other path
+//        [72] 1 = done
 
 import front_buf;
 import front_mem;
@@ -14,7 +15,7 @@ import mo_state;
 
 // Begin an error at an offset of a file. `f` can be 0. Returns the buffer for its text.
 pub fn mo_say(mo: i64, level: i64, code: String, f: i64, at: i64) -> i64 {
-    let e: i64 = mem_zeroed(mo_mem(mo), 64);
+    let e: i64 = mem_zeroed(mo_mem(mo), 80);
     let b: i64 = mo_text(mo);
     mo_put(e, 0, level);
     mo_put(e, 8, mo_name_of(mo, code));
@@ -22,7 +23,7 @@ pub fn mo_say(mo: i64, level: i64, code: String, f: i64, at: i64) -> i64 {
     mo_put(e, 24, f);
     mo_put(e, 32, at);
     if f != 0 {
-        mo_put(e, 40, mo_f_path(f))
+        mo_put(e, 40, mo_f_shown(f))
     }
     grow_push(mo_errors(mo), e);
     b
@@ -34,6 +35,23 @@ pub fn mo_say_at(mo: i64, level: i64, code: String, path: i64) -> i64 {
     let l: i64 = mo_errors(mo);
     mo_put(grow_get(l, grow_len(l) - 1), 40, path);
     b
+}
+
+// The text of the error that was begun last.
+pub fn mo_last_text(mo: i64) -> i64 {
+    let l: i64 = mo_errors(mo);
+    mo_get(grow_get(l, grow_len(l) - 1), 16)
+}
+
+pub fn mo_last_code(mo: i64, code: String) -> i64 {
+    let l: i64 = mo_errors(mo);
+    mo_put(grow_get(l, grow_len(l) - 1), 8, mo_name_of(mo, code))
+}
+
+// The second path of the error that was begun last.
+pub fn mo_last_other(mo: i64, path: i64) -> i64 {
+    let l: i64 = mo_errors(mo);
+    mo_put(grow_get(l, grow_len(l) - 1), 64, path)
 }
 
 // `<before><name><after>`
@@ -73,13 +91,10 @@ pub fn mo_errors_done(mo: i64) -> i64 {
     let mut i: i64 = 0;
     while i < grow_len(l) {
         let e: i64 = grow_get(l, i);
-        if mo_get(e, 56) == 0 {
+        if mo_get(e, 72) == 0 {
             mo_put(e, 16, mo_name_buf(mo, mo_get(e, 16)));
             mo_place(e);
-            if mo_get(e, 56) == 0 {
-                mo_put(e, 48, 1);
-                mo_put(e, 56, 1)
-            }
+            mo_put(e, 72, 1)
         }
         grow_push(sorted, e);
         i = i + 1;
@@ -87,7 +102,7 @@ pub fn mo_errors_done(mo: i64) -> i64 {
     mo_sort(mo, sorted, mo_by_error())
 }
 
-// 1 when an error stands from number `from` on.
+// 1 when an error stands and not only notes.
 pub fn mo_has_error(mo: i64) -> i64 {
     let l: i64 = mo_errors(mo);
     let mut i: i64 = 0;
@@ -98,4 +113,42 @@ pub fn mo_has_error(mo: i64) -> i64 {
         i = i + 1;
     }
     0
+}
+
+// ---------------------------------------------------------------------------
+// What a user reads
+// ---------------------------------------------------------------------------
+
+pub fn mo_error_count(mo: i64) -> i64 {
+    grow_len(mo_get(mo, 48))
+}
+pub fn mo_error(mo: i64, k: i64) -> i64 {
+    grow_get(mo_get(mo, 48), k)
+}
+pub fn mo_er_level(er: i64) -> i64 {
+    mo_get(er, 0)
+}
+pub fn mo_er_code(er: i64) -> i64 {
+    mo_get(er, 8)
+}
+pub fn mo_er_text(er: i64) -> i64 {
+    mo_get(er, 16)
+}
+pub fn mo_er_module(er: i64) -> i64 {
+    mo_number(mo_get(er, 24))
+}
+pub fn mo_er_at(er: i64) -> i64 {
+    mo_get(er, 32)
+}
+pub fn mo_er_path(er: i64, k: i64) -> i64 {
+    if k == 0 {
+        return mo_get(er, 40);
+    }
+    mo_get(er, 64)
+}
+pub fn mo_er_line(mo: i64, er: i64) -> i64 {
+    mo_get(er, 48)
+}
+pub fn mo_er_column(mo: i64, er: i64) -> i64 {
+    mo_get(er, 56)
 }

@@ -5,11 +5,11 @@
 // TOML 1.0: keys, strings, numbers and other values.
 //
 // reader: [0] system  [8] bytes  [16] length  [24] position  [32] name of the error or 0
-//         [40] offset of the error  [48] 1 = the error is a form that this reader does not know
-//         [56] depth of the value  [64] digits of a number as a value below 0
-//         [72] 1 = more digits than 64 bits hold  [80] table of the document
+//         [40] offset of the error  [56] depth of the value  [64] digits of a number as a value
+//         below 0  [72] 1 = more digits than 64 bits hold  [80] table of the document
 // value:  [0] kind  [8] name of the text, or number  [16] list  [24] offset  [32] marks
-//         kinds: 1 text, 2 integer, 3 float, 4 truth, 5 list, 6 table, 7 list of tables
+//         kinds: 1 text, 2 integer, 3 float, 4 truth, 5 list, 6 table, 7 list of tables,
+//         8 date or time
 //         marks of a table: 1 = made on the way to another one, 2 = made by a dotted key,
 //         4 = written as `{ }`
 // entry of a table: [0] key  [8] value  [16] offset

@@ -1,0 +1,323 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// `Mind.lock`: it must name each dependency of the manifest and hold the hash of its files.
+//
+// The hash of a folder: for each file below it, by the bytes of its path, the path from the
+// folder, a 0 byte, the SHA-256 of the file as hex, a 0 byte; and of all this the SHA-256 as hex.
+// `.git` and `.mind_tree_sha256` do not count. Links are followed.
+
+import front_buf;
+import front_lex;
+import front_mem;
+import mo_error;
+import mo_manifest_types;
+import mo_path;
+import mo_sort;
+import mo_state;
+import mo_sys;
+import mo_toml;
+import std.sha256;
+
+fn mo_push_hash(mo: i64, b: i64, a: i64, len: i64) -> i64 {
+    let raw: i64 = mem_alloc(mo_mem(mo), 32);
+    let hex: String = "0123456789abcdef";
+    sha256(a, len, raw);
+    let mut i: i64 = 0;
+    while i < 32 {
+        let v: i64 = __mind_load_i8(raw + i) & 255;
+        buf_push_byte(b, __mind_load_i8(hex.addr + (v >> 4)));
+        buf_push_byte(b, __mind_load_i8(hex.addr + (v & 15)));
+        i = i + 1;
+    }
+    0
+}
+
+// Add a record for each file below the folder: [0] path  [8] buffer with its hash. `b` holds one
+// file at a time. Returns 0 or -errno. A folder below that cannot be read is left out from there.
+fn mo_hash_files(mo: i64, folder: i64, b: i64, out: i64) -> i64 {
+    let l: i64 = mo_list(mo);
+    let r: i64 = mo_read_folder(mo, mo_name_addr(mo, folder), l);
+    if r < 0 {
+        return r;
+    }
+    mo_sort(mo, l, mo_by_first());
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let name: i64 = mo_get(grow_get(l, i), 0);
+        let mut k: i64 = mo_get(grow_get(l, i), 8);
+        i = i + 1;
+        if mo_name_is(mo, name, ".git") == 0 && mo_name_is(mo, name, ".mind_tree_sha256") == 0 {
+            let path: i64 = mo_join(mo, folder, mo_name_addr(mo, name), mo_name_len(mo, name));
+            if k == 0 || k == 10 {
+                k = 0;
+                if mo_kind(mo, mo_name_addr(mo, path), 1) == 1 {
+                    k = 8;
+                }
+                if mo_kind(mo, mo_name_addr(mo, path), 1) == 2 {
+                    k = 4;
+                }
+            }
+            if k == 4 {
+                let e: i64 = mo_hash_files(mo, path, b, out);
+                if e < 0 {
+                    let t: i64 = mo_say_at(mo, 0, "source::unreadable", path);
+                    mo_push_quoted(mo, t, "the folder `", path, "` does not count for the hash of the dependency: ");
+                    mo_push_errno(t, e)
+                }
+            }
+            if k == 8 {
+                buf_set_len(b, 0);
+                let e: i64 = mo_read_path(mo_name_addr(mo, path), b, mo_stat2(mo));
+                if e < 0 {
+                    return e;
+                }
+                let rec: i64 = mem_alloc(mo_mem(mo), 16);
+                mo_put(rec, 0, path);
+                mo_put(rec, 8, mo_text(mo));
+                mo_push_hash(mo, mo_get(rec, 8), buf_addr(b), buf_len(b));
+                grow_push(out, rec)
+            }
+        }
+    }
+    0
+}
+
+// The hash of a folder as a name, or -errno.
+fn mo_folder_hash(mo: i64, folder: i64) -> i64 {
+    let files: i64 = mo_list(mo);
+    let r: i64 = mo_hash_files(mo, folder, mo_text(mo), files);
+    if r < 0 {
+        return r;
+    }
+    mo_sort(mo, files, mo_by_first());
+    let all: i64 = mo_text(mo);
+    let from: i64 = mo_name_len(mo, mo_join_text(mo, folder, ""));
+    let mut i: i64 = 0;
+    while i < grow_len(files) {
+        let path: i64 = mo_get(grow_get(files, i), 0);
+        let hash: i64 = mo_get(grow_get(files, i), 8);
+        buf_push_bytes(all, mo_name_addr(mo, path) + from, mo_name_len(mo, path) - from);
+        buf_push_byte(all, 0);
+        buf_push_bytes(all, buf_addr(hash), buf_len(hash));
+        buf_push_byte(all, 0);
+        i = i + 1;
+    }
+    let b: i64 = mo_text(mo);
+    buf_reserve(all, 1);
+    mo_push_hash(mo, b, buf_addr(all), buf_len(all));
+    mo_name_buf(mo, b)
+}
+
+fn mo_say_lock(mo: i64, path: i64) -> i64 {
+    mo_say_at(mo, mo_get(mo, 176), "dependency::lock", path)
+}
+
+// `git+` or `path:` and what the manifest writes.
+fn mo_source_of(mo: i64, d: i64) -> i64 {
+    let b: i64 = mo_text(mo);
+    if mo_get(d, 16) == 2 {
+        buf_push_str(b, "git+");
+    } else {
+        buf_push_str(b, "path:");
+    }
+    mo_push_name(mo, b, mo_get(d, 8));
+    mo_name_buf(mo, b)
+}
+
+// 1 when a part of a path in the cache is safe: relative, and `..` nowhere in it.
+fn mo_is_safe(a: i64, len: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < len {
+        let c: i64 = __mind_load_i8(a + i);
+        if c == 0 || i == 0 && (c == 47 || c == 92) || c == 46 && i + 1 < len && __mind_load_i8(a + i + 1) == 46 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// The folder of the cache that holds a git dependency:
+// `<home>/.mindenv/cache/git/<host>/<path>/<revision>`. 0 when a part of it is not safe.
+fn mo_cache_folder(mo: i64, source: i64, rev: i64) -> i64 {
+    let a: i64 = mo_name_addr(mo, source);
+    let len: i64 = mo_name_len(mo, source);
+    let mut host: i64 = 4;
+    let mut end: i64 = 4;
+    let mut from: i64 = 4;
+    if mo_starts(mo, source, "git+https://") == 1 || mo_starts(mo, source, "git+http://") == 1 {
+        host = find_byte(a, 4, len, 47) + 2;
+        end = find_byte(a, host, len, 47);
+        from = end;
+    }
+    if mo_starts(mo, source, "git+git@") == 1 {
+        host = 8;
+        end = find_byte(a, host, len, 58);
+        from = end + 1;
+    }
+    let mut to: i64 = len;
+    while from < to && __mind_load_i8(a + from) == 47 {
+        from = from + 1;
+    }
+    while from < to && __mind_load_i8(a + to - 1) == 47 {
+        to = to - 1;
+    }
+    let git: String = ".git";
+    while to - from >= git.len && bytes_eq(a + to - git.len, git.len, git.addr, git.len) == 1 {
+        to = to - git.len;
+    }
+    if from > to || mo_is_safe(a + host, end - host) == 0 || mo_is_safe(a + from, to - from) == 0 {
+        return 0;
+    }
+    let b: i64 = mo_text(mo);
+    let home: i64 = mo_get(mo, 88);
+    if home == 0 {
+        buf_push_str(b, "/tmp");
+    } else {
+        let mut n: i64 = 0;
+        while __mind_load_i8(home + n) != 0 {
+            n = n + 1;
+        }
+        buf_push_bytes(b, home, n);
+    }
+    buf_push_str(b, "/.mindenv/cache/git/");
+    if end == host {
+        buf_push_str(b, "localhost");
+    } else {
+        buf_push_bytes(b, a + host, end - host);
+    }
+    buf_push_byte(b, 47);
+    buf_push_bytes(b, a + from, to - from);
+    buf_push_byte(b, 47);
+    if rev == 0 || mo_name_len(mo, rev) == 0 {
+        buf_push_str(b, "unknown");
+        return mo_name_buf(mo, b);
+    }
+    if mo_is_safe(mo_name_addr(mo, rev), mo_name_len(mo, rev)) == 0 {
+        return 0;
+    }
+    mo_push_name(mo, b, rev);
+    mo_name_buf(mo, b)
+}
+
+// Test one entry of the lock: its dependency, its source and the hash of the folder.
+fn mo_lock_entry(mo: i64, mf: i64, path: i64, x: i64) -> i64 {
+    let name: i64 = mo_get(mo_key_of(mo, x, "name"), 8);
+    let source: i64 = mo_get(mo_key_of(mo, x, "source"), 8);
+    let deps: i64 = mo_get(mf, 56);
+    let mut d: i64 = 0;
+    let mut i: i64 = 0;
+    while i < grow_len(deps) {
+        let y: i64 = grow_get(deps, i);
+        if mo_get(y, 0) - name == 0 && mo_get(y, 16) > 1 {
+            d = y;
+        }
+        i = i + 1;
+    }
+    if d == 0 {
+        let b: i64 = mo_say_lock(mo, path);
+        mo_push_quoted(mo, b, "`Mind.lock` names `", name, "`, which `Mind.toml` does not name. Run `mindc lock`");
+        return 0 - 1;
+    }
+    if mo_source_of(mo, d) - source != 0 {
+        let b: i64 = mo_say_lock(mo, path);
+        mo_push_quoted(mo, b, "`Mind.lock` has the source `", source, "` for ");
+        mo_push_quoted(mo, b, "`", name, "`, but ");
+        mo_push_quoted(mo, b, "`Mind.toml` names `", mo_source_of(mo, d), "`. Run `mindc lock`");
+        return 0 - 1;
+    }
+    let mut folder: i64 = mo_get(d, 32);
+    if mo_get(d, 16) == 2 {
+        let rev: i64 = mo_key_of(mo, x, "rev");
+        if rev == 0 {
+            folder = mo_cache_folder(mo, source, 0);
+        } else {
+            folder = mo_cache_folder(mo, source, mo_get(rev, 8));
+        }
+        if folder == 0 {
+            let b: i64 = mo_say_lock(mo, path);
+            mo_push_quoted(mo, b, "`Mind.lock` has a source or a revision for `", name, "` that leaves the cache");
+            return 0 - 1;
+        }
+        if mo_kind(mo, mo_name_addr(mo, folder), 1) < 0 {
+            let b: i64 = mo_say_lock(mo, path);
+            mo_push_quoted(mo, b, "the dependency `", name, "` is not in the cache. Run `mindc fetch`");
+            return 0 - 1;
+        }
+    }
+    let hash: i64 = mo_folder_hash(mo, folder);
+    let want: i64 = mo_get(mo_key_of(mo, x, "tree_sha256"), 8);
+    if hash < 0 {
+        let b: i64 = mo_say_lock(mo, path);
+        mo_push_quoted(mo, b, "cannot read all files of the dependency `", name, "`: ");
+        mo_push_errno(b, hash);
+        return 0 - 1;
+    }
+    if hash - want != 0 {
+        let b: i64 = mo_say_lock(mo, path);
+        mo_push_quoted(mo, b, "the files of the dependency `", name, "` are not those of `Mind.lock`: the hash is ");
+        mo_push_quoted(mo, b, "`", hash, "` and not ");
+        mo_push_quoted(mo, b, "`", want, "`. Run `mindc lock`");
+        return 0 - 1;
+    }
+    mo_put(d, 56, 1);
+    0
+}
+
+// Test `Mind.lock` against the dependencies of the manifest. Returns 0, or -1 and an error.
+pub fn mo_lock_check(mo: i64, mf: i64) -> i64 {
+    let path: i64 = mo_join_text(mo, mo_get(mf, 0), "Mind.lock");
+    let b: i64 = mo_text(mo);
+    let r: i64 = mo_read_path(mo_name_addr(mo, path), b, mo_stat2(mo));
+    if r < 0 {
+        let e: i64 = mo_say_lock(mo, path);
+        if r == 0 - 2 {
+            buf_push_str(e, "`Mind.lock` is missing. Run `mindc lock`");
+        } else {
+            mo_push_quoted(mo, e, "cannot read `", path, "`: ");
+            mo_push_errno(e, r)
+        }
+        return 0 - 1;
+    }
+    let t: i64 = mo_toml_read(mo, buf_addr(b), buf_len(b));
+    let bad: i64 = utf8_error(buf_addr(b), buf_len(b));
+    if bad >= 0 {
+        buf_push_str(mo_say_toml(t, path, "dependency::lock", bad), "the bytes are not UTF-8");
+        return 0 - 1;
+    }
+    if mo_get(t, 32) != 0 {
+        mo_push_name(mo, mo_say_toml(t, path, "dependency::lock", mo_get(t, 40)), mo_get(t, 32));
+        return 0 - 1;
+    }
+    let l: i64 = mo_key_of(mo, mo_get(t, 80), "dependencies");
+    let mut i: i64 = 0;
+    let mut fits: i64 = mo_shape(t, path, mo_get(t, 80), "schema_version!4 dependencies?o");
+    while fits == 0 && l != 0 && i < grow_len(mo_get(l, 16)) {
+        fits = mo_shape(t, path, grow_get(mo_get(l, 16), i), "name!s source!s rev?s tree_sha256!s source_resolved?s");
+        i = i + 1;
+    }
+    if fits < 0 {
+        mo_last_code(mo, "dependency::lock");
+        return 0 - 1;
+    }
+    i = 0;
+    while l != 0 && i < grow_len(mo_get(l, 16)) {
+        if mo_lock_entry(mo, mf, path, grow_get(mo_get(l, 16), i)) < 0 {
+            return 0 - 1;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < grow_len(mo_get(mf, 56)) {
+        let d: i64 = grow_get(mo_get(mf, 56), i);
+        if mo_get(d, 16) > 1 && mo_get(d, 56) == 0 {
+            let e: i64 = mo_say_lock(mo, path);
+            mo_push_quoted(mo, e, "`Mind.lock` does not name the dependency `", mo_get(d, 0), "`. Run `mindc lock`");
+            return 0 - 1;
+        }
+        i = i + 1;
+    }
+    0
+}
