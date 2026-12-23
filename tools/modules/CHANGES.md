@@ -1,6 +1,9 @@
-# The module system in MIND: older changes of the interface
+# The module system in MIND: changes of the interface
 
-The newest changes stand at the top of INTERFACE.md. Section numbers are those of INTERFACE.md.
+The newest ones stand in full at the top of INTERFACE.md. Section numbers are those of INTERFACE.md.
+
+**New in 2.7.** A module has one name, its path from the source root, with and without a declared list;
+the code `import::old_name` is new. The details stand at the top of INTERFACE.md.
 
 **New in 2.6.** No function changes. Two codes are new: `import::not_checked` and `source::link_limit`.
 
