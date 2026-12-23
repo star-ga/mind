@@ -461,3 +461,16 @@ native compile image (`alloc_name_byte`, `alloc_name_matches_at`,
 word copy of a source (`nfn_copy_src_walk`), moved out of `main.mind`
 unchanged. `find_alloc_name_span` and `nfn_copy_src_bytes`, which halve a long
 range before they call the walks, stay in `main.mind`.
+
+## The lexer and the parser
+
+The lexer and the parser core move out of `main.mind` in 18 steps, callees first, each a
+pure move: no fn body changes. Two part files may import each other: the `Mind.toml` build
+accepts an import cycle between parts, and the composed unit holds all parts inline. Only
+the recursive core of the parser (39 fns that call each other) uses this. The four width
+wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wrap`,
+`flatten_narrow_binop_result`, `flatten_named_narrow_return`,
+`emit_mic3_named_narrow_return`) emit code and stay in `main.mind`.
+
+- `nb_lex_kinds.mind`: Token kinds and the packed token stream: the kind tags, `push_token`
+  and the five accessors that every later phase reads a token through.

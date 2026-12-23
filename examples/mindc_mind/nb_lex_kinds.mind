@@ -1,0 +1,196 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Token kinds and the packed token stream: the kind tags, `push_token` and the
+// five accessors that every later phase reads a token through.
+
+import std.vec;
+
+// ===== Token kinds (i64 tags) =====
+
+pub fn tk_eof() -> i64 {
+    0
+}
+pub fn tk_ident() -> i64 {
+    1
+}
+pub fn tk_int() -> i64 {
+    2
+}
+pub fn tk_lparen() -> i64 {
+    3
+}
+pub fn tk_rparen() -> i64 {
+    4
+}
+pub fn tk_lbrace() -> i64 {
+    5
+}
+pub fn tk_rbrace() -> i64 {
+    6
+}
+pub fn tk_comma() -> i64 {
+    7
+}
+pub fn tk_semi() -> i64 {
+    8
+}
+pub fn tk_colon() -> i64 {
+    9
+}
+pub fn tk_arrow() -> i64 {
+    10
+}
+pub fn tk_eq() -> i64 {
+    11
+}
+pub fn tk_plus() -> i64 {
+    12
+}
+pub fn tk_minus() -> i64 {
+    13
+}
+pub fn tk_star() -> i64 {
+    14
+}
+pub fn tk_slash() -> i64 {
+    15
+}
+pub fn tk_lt() -> i64 {
+    16
+}
+pub fn tk_gt() -> i64 {
+    17
+}
+pub fn tk_kw_fn() -> i64 {
+    18
+}
+pub fn tk_kw_let() -> i64 {
+    19
+}
+pub fn tk_kw_use() -> i64 {
+    20
+}
+pub fn tk_kw_pub() -> i64 {
+    21
+}
+pub fn tk_dot() -> i64 {
+    22
+}
+pub fn tk_eqeq() -> i64 {
+    23
+}
+pub fn tk_le() -> i64 {
+    24
+}
+pub fn tk_ge() -> i64 {
+    25
+}
+pub fn tk_ne() -> i64 {
+    26
+}
+pub fn tk_bang() -> i64 {
+    27
+}
+pub fn tk_kw_if() -> i64 {
+    28
+}
+pub fn tk_kw_else() -> i64 {
+    29
+}
+pub fn tk_amp() -> i64 {
+    30
+}
+pub fn tk_pipe() -> i64 {
+    31
+}
+pub fn tk_caret() -> i64 {
+    32
+}
+pub fn tk_shl() -> i64 {
+    33
+}
+pub fn tk_shr() -> i64 {
+    34
+}
+pub fn tk_percent() -> i64 {
+    35
+}
+pub fn tk_float() -> i64 {
+    36
+}
+// `&&` / `||` logical operators. Two-char tokens (like tk_shl/tk_shr), lexed
+// before the single-char `&` (tk_amp) / `|` (tk_pipe) so `a && b` is ONE token,
+// not two tk_amp. They carry NO tk_to_op mapping: the Pratt parser desugars them
+// at parse time to a short-circuit value-if (desugar_andand / desugar_oror).
+pub fn tk_andand() -> i64 {
+    37
+}
+pub fn tk_oror() -> i64 {
+    38
+}
+// FAIL-CLOSED lexer default: any byte with NO real token production (`"`,
+// `'`, `#`, `@`, ...) lexes as tk_unsupported instead of a synthetic
+// one-byte tk_ident. The parser turns it into ast_unsupported, which every
+// emitter REFUSES (0-byte output) — the silent-miscompile boundary becomes an
+// explicit refusal. main.mind's own non-comment source contains none of these
+// bytes (verified), so the self-compile token stream is byte-identical.
+pub fn tk_unsupported() -> i64 {
+    39
+}
+// `[` / `]` array brackets (fixed i64 arrays): real tokens so an array literal
+// `[e0, e1, ...]` and the index postfix `EXPR[EXPR]` parse into real AST nodes
+// (ast_array_lit / ast_index / ast_index_assign) instead of the tk_unsupported
+// poison. main.mind's own non-comment source contains no `[` / `]` bytes (its
+// records use the manual __mind_alloc + load/store ABI), so the self-compile
+// token stream is byte-identical.
+pub fn tk_lbracket() -> i64 {
+    40
+}
+pub fn tk_rbracket() -> i64 {
+    41
+}
+// `"..."` string literal: a real token (span covers both quotes) so a
+// statement-position `print("hi")` can desugar to the oracle's
+// alloc/store_i8/record/print_bytes chain. Escapes (`\` inside) and
+// unterminated/newline strings fall through to tk_unsupported — fail-closed.
+// main.mind's own non-comment source contains no `"` (verified: line 165's
+// fail-closed note), so the self-compile token stream is byte-identical.
+pub fn tk_str() -> i64 {
+    42
+}
+
+// ===== Token-stream packing =====
+
+pub fn push_token(toks: Vec, kind: i64, lo: i64, hi: i64) -> Vec {
+    let t1: Vec = vec_push(toks, kind);
+    let t2: Vec = vec_push(t1, lo);
+    vec_push(t2, hi)
+}
+
+// ===== Token-stream accessors =====
+
+pub fn tok_kind(toks: Vec, i: i64) -> i64 {
+    vec_get(toks, i * 3)
+}
+pub fn tok_lo(toks: Vec, i: i64) -> i64 {
+    vec_get(toks, i * 3 + 1)
+}
+pub fn tok_hi(toks: Vec, i: i64) -> i64 {
+    vec_get(toks, i * 3 + 2)
+}
+
+pub fn tok_count(toks: Vec) -> i64 {
+    vec_len(toks) / 3
+}
+
+pub fn at_eof(toks: Vec, pos: i64) -> i64 {
+    if pos >= tok_count(toks) {
+        return 1;
+    }
+    if tok_kind(toks, pos) == tk_eof() {
+        return 1;
+    }
+    0
+}

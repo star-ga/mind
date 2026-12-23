@@ -2,3 +2,7 @@
 # One line per file: path, first commit, reason (tab-separated). CI is red
 # when a drifted file has no line, or a line names a file that does not drift.
 # Empty on main and on a tag commit: the land step refuses a non-empty list.
+examples/mindc_mind/main.mind	7278a9080	the lexer and the parser move into part files; the seed advance comes once, at the end
+examples/mindc_mind/nb_lex_kinds.mind	7278a9080	new part, not in the seed yet
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_lex_kinds.mind	7278a9080	new part, no G2 row (as for the other parts)
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/main.mind	7278a9080	source hash of the shorter main.mind
