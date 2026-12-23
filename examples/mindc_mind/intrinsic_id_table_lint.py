@@ -39,6 +39,7 @@ that cannot fail, or that rejects a mutant for another reason, is caught.
 from __future__ import annotations
 
 import collections
+import os
 import pathlib
 import re
 import sys
@@ -165,6 +166,98 @@ def _claim(src: str, part: str, arm: bool) -> str:
     if out.count("return 60;") <= src.count("return 60;"):
         raise SystemExit(f"FAIL  mutant anchor for {part}_intrinsic_id not found")
     return out
+
+
+# ===== The table of the shared walk (run by lockstep_lint.py) =====
+# nw_row of nb_walk.mind says which words of a node hold nodes. The shared walk goes only there, so a kind with no row,
+# or with a row that misses a child, hides a write or a loop exit from each question. The rule reads the kinds from
+# nb_ast.mind and the children from the node constructors of the parser, and compares them with the rows.
+KIND_RE = re.compile(r"pub fn ast_(\w+)\(\) -> i64 \{\n    (\d+)\n\}")
+ROW_RE = re.compile(r"if k == ast_(\w+)\(\) \{\s*return (\d+);")
+STORE_RE = re.compile(r"__mind_store_i64\(n \+ (\d+), (.+)\);")
+# The files that make nodes with their words. Each other maker calls a constructor of these.
+MAKERS = ("nb_parse_node.mind", "nb_parse_result.mind", "nb_parse_payload.mind")
+# A constructor parameter that is no node: a span end, a length, a width, an index or a flag.
+PLAIN_RE = re.compile(r"\d+|\w*(lo|hi|len|count|width|word|op|has_pay)")
+# How a list hangs on its node, by the constructor parameter that holds its address.
+LISTS = {(24, "stmts_addr"): 8, (24, "items_addr"): 8, (32, "args_vec_addr"): 16, (32, "elems_addr"): 16,
+         (32, "fields_addr"): 32, (32, "params_addr"): 64}
+# Numbers of nb_ast.mind that are no node kind: the annotation word of a fn with no result type.
+NO_KIND = {"no_result"}
+# Kinds with a literal value or no word at all, made by ast_new_leaf.
+LEAVES = {"int_lit", "ident", "float_lit", "str_lit", "break", "continue", "struct_def", "unsupported"}
+
+
+def made_rows(texts):
+    """{kind: row} from the constructors: the words at +24, +32, +40 that hold a node or a list of nodes."""
+    rows = dict.fromkeys(LEAVES, 0)
+    for text in texts:
+        for fn in re.split(r"^(?=pub fn )", text, flags=re.M):
+            stores = {int(o): v for o, v in STORE_RE.findall(fn)}
+            kind = re.fullmatch(r"ast_(\w+)\(\)", stores.get(0, ""))
+            if not kind or kind.group(1) in LEAVES:
+                continue
+            row = 0
+            for bit, off in ((1, 24), (2, 32), (4, 40)):
+                value = stores.get(off, "0")
+                if (off, value) in LISTS:
+                    row += LISTS[off, value]
+                elif value.startswith("ent_syn_node(") or not PLAIN_RE.fullmatch(value):
+                    row += bit
+            rows[kind.group(1)] = row
+    return rows
+
+
+def walk_table_gaps(ast_text, walk_text, maker_texts):
+    """The faults of the table: a kind with no row, a row of no kind, a row that differs from the constructor."""
+    kinds = {k for k, _ in KIND_RE.findall(ast_text)} - NO_KIND
+    rows = {k: int(r) for k, r in ROW_RE.findall(walk_text[walk_text.index("pub fn nw_row("):walk_text.index("pub fn nw_keeps(")])}
+    made = made_rows(maker_texts)
+    out = [f"ast_{k} has no row" for k in sorted(kinds - rows.keys())]
+    out += [f"the row of ast_{k} names no kind" for k in sorted(rows.keys() - kinds)]
+    out += [f"ast_{k} has no constructor that this rule can read" for k in sorted(kinds - made.keys())]
+    out += [f"ast_{k} has the row {rows[k]}, its constructor makes {made[k]}" for k in sorted(kinds & rows.keys() & made.keys())
+            if rows[k] != made[k]]
+    return out if kinds else ["no node kinds read"]
+
+
+def walk_table_texts(folder):
+    names = ("nb_ast.mind", "nb_walk.mind") + MAKERS
+    texts = [open(os.path.join(folder, n), encoding="utf-8").read() for n in names]
+    return texts[0], texts[1], texts[2:]
+
+
+def walk_table_rc(folder, rc):
+    """Report the verdict of the table in folder; return 1 on a gap, else rc. A folder with no table has no rule."""
+    if not os.path.exists(os.path.join(folder, "nb_walk.mind")):
+        print("walk table: no nb_walk.mind beside the file")
+        return rc
+    gaps = walk_table_gaps(*walk_table_texts(folder))
+    for g in gaps:
+        print(f"FAIL walk table: {g}")
+    if not gaps:
+        print("PASS walk table: each node kind has the row that its constructor makes")
+    return 1 if gaps else rc
+
+
+def walk_table_selftest(folder):
+    """0 when each planted fault gives a gap that names its kind; else 1."""
+    ast_text, walk_text, makers = walk_table_texts(folder)
+    new_kind = ast_text + "\npub fn ast_planted() -> i64 {\n    99\n}\n"
+    plants = (("a new kind", (new_kind, walk_text, makers), "ast_planted has no row"),
+              ("a lost row", (ast_text, walk_text.replace("k == ast_index_assign()", "k == 0 - 7"), makers), "ast_index_assign has no row"),
+              ("a lost child", (ast_text, re.sub(r"(k == ast_if\(\) \{\s*return) 7", r"\1 6", walk_text), makers), "ast_if has the row 6"),
+              ("a lost list", (ast_text, re.sub(r"(k == ast_call\(\) \{\s*return) 17", r"\1 1", walk_text), makers), "ast_call has the row 1"),
+              ("a new child", (ast_text, walk_text, [t.replace("__mind_store_i64(n + 40, 0);", "__mind_store_i64(n + 40, extra);") for t in makers]),
+               "ast_while has the row 3, its constructor makes 7"))
+    bad = [name for name, args, want in plants if not any(g.startswith(want) for g in walk_table_gaps(*args))]
+    if walk_table_gaps(ast_text + "\npub fn ast_no_result() -> i64 {\n    1\n}\n", walk_text, makers) != walk_table_gaps(ast_text, walk_text, makers):
+        bad.append("an annotation word")
+    for b in bad:
+        print(f"FAIL walk table self-check: {b} gives a wrong verdict")
+    if not bad:
+        print(f"PASS walk table self-check: {len(plants) + 1} planted controls")
+    return 1 if bad else 0
 
 
 def main(argv: list[str]) -> int:

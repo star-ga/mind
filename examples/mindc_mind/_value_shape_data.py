@@ -5,7 +5,15 @@
 EXIT_CASES_BASE: (id, source, expected exit status) rows. A store result is the defined value 0.
 BANK_*, EPI_FORMS*: expected bytes and objdump forms of the AVX2 bank rows. Pure data: no behaviour.
 """
-from _value_shape_walks import WALK_CASES
+import pathlib
+
+
+def walk_cases() -> list[tuple[str, str, int]]:
+    """The rows for the shared walk over a body, in the form of EXIT_CASES_BASE."""
+    text = (pathlib.Path(__file__).parent / "testdata/value_shape_walk_rows.tsv").read_text(encoding="utf-8")
+    rows = [line.split("\t") for line in text.splitlines() if not line.startswith("#")]
+    return [(name, src.replace("\\n", "\n"), int(want)) for name, want, src in rows]
+
 
 DIRTY = (
     "fn dirty(a: i64) -> i64 { let b: i64 = a + 1; let c: i64 = b * 3; let d: i64 = c + b; "
@@ -72,7 +80,7 @@ EXIT_CASES_BASE = [
     ("native_opt_directive", "// mind: native_opt = full\nfn step(i: i64) -> i64 { i * 3 + 1 }\n"
      "fn main() -> i64 { let mut s: i64 = 0; let mut i: i64 = 0; "
      "while i < 10 { s = s + step(i); i = i + 1; } s - 100 }", 45),
-] + WALK_CASES
+] + walk_cases()
 BANK_ACC8 = bytes.fromhex(  # bank_acc8 / _layer_a / _scalar: the 8 x 32 accumulator bytes
     "9c8e009863ffe67daae54b1a710a7d36b89488eb7f8da524c65bb2fc8d481118d4fa8a169bfbbe13e2310a9ea966ab11"
     "f0c04d86b7490126fe6709ecc564c9cd0ce77636d3771a151afec5f9e142c920286d0c37ef85988736f4b5f5fd00e9c6"

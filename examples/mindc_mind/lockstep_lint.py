@@ -46,9 +46,9 @@ USAGE:
                                            # the kind tags are read from nb_ast.mind in X's directory
   python3 lockstep_lint.py --all-walkers   # also list dispatch-walkers outside scope (dtype/etc)
 
-Every run also checks the two rules of _lockstep_rules.py, each with its planted
-controls: no String header read after a push from the same name, and a right row in
-the table of the shared walk (nb_walk.mind) for each node kind of nb_ast.mind.
+Every run also checks two rules, each with its planted controls: no String header
+read after a push from the same name, and a right row in the table of the shared walk
+(nb_walk.mind) for each node kind of nb_ast.mind (walk_table_rc of intrinsic_id_table_lint.py).
 Exit code 0 = every family in lockstep; 1 = at least one desync-risk gap flagged,
 a hit of one of those rules, or a failed planted control.
 Pure Python 3, stdlib only. No mindc build.
@@ -60,8 +60,7 @@ import os
 import re
 import sys
 
-from _lockstep_rules import (function_table, header_rule_rc, header_rule_selftest, load, strip_code,
-                             walk_table_rc, walk_table_selftest)
+from intrinsic_id_table_lint import walk_table_rc, walk_table_selftest
 
 # --- regexes -----------------------------------------------------------------
 # an ast_kind CONSTANT def: `pub fn ast_X() -> i64 { N }` with an integer-literal body.
@@ -72,7 +71,114 @@ DISPATCH_VAR_RE = re.compile(r"let ([A-Za-z_][A-Za-z0-9_]*)\s*:\s*i64\s*=\s*ast_
 # a call site: NAME( . used to build the call graph.
 CALL_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\(")
 
+FN_RE = re.compile(r"^(?:pub )?fn ([A-Za-z0-9_]+)\(")
 MIN_ARMS = 4  # a "dispatch walker" needs at least this many k==ast_X() arms.
+
+
+def load(path):
+    with open(path, "r", encoding="utf-8") as fh:
+        return fh.read().split("\n")
+
+
+def function_table(lines):
+    """Return [(name, start_idx, end_idx)] using next-fn-start as the robust boundary.
+
+    MIND has no nested fns, so the line before the next `fn` def ends the body. This is
+    immune to braces embedded in strings/comments (brace-tracking is not)."""
+    starts = [(i, m.group(1)) for i, l in enumerate(lines) for m in [FN_RE.match(l)] if m]
+    out = []
+    for idx, (s, name) in enumerate(starts):
+        e = starts[idx + 1][0] - 1 if idx + 1 < len(starts) else len(lines) - 1
+        out.append((name, s, e))
+    return out
+
+
+def strip_code(line):
+    """Blank out // comments and "..." string contents so brace-counting is reliable
+    (both comments and string literals in this file contain stray { } braces)."""
+    out = []
+    i, in_str, esc = 0, False, False
+    while i < len(line):
+        c = line[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif c == "\\":
+                esc = True
+            elif c == '"':
+                in_str = False
+            i += 1
+            continue
+        if c == '"':
+            in_str = True
+            i += 1
+            continue
+        if c == "/" and i + 1 < len(line) and line[i + 1] == "/":
+            break  # rest of line is a comment
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+# Header-read rule: a String header field read (string_addr/cap/len or .addr/.cap/.len) of a
+# name AFTER `let y: String = string_push_*(name, ..)` in the same fn. Under an in-place
+# container form the old name sees the new header, so the read must come before the push.
+PUSH_RE = re.compile(r"let (\w+)\s*:\s*String\s*=\s*string_push_\w*\((\w+)\s*,")
+
+
+def header_reads_after_push(lines, fns):
+    """Return [(fn, push_line, read_line)] (1-based) for every such read."""
+    hits = []
+    for name, s, e in fns:
+        for i in range(s, e + 1):
+            m = PUSH_RE.search(strip_code(lines[i]))
+            if not m or m.group(1) == m.group(2):
+                continue
+            v = re.escape(m.group(2))
+            read = re.compile(r"\bstring_(?:addr|cap|len)\(" + v + r"\)|\b" + v + r"\.(?:addr|cap|len)\b")
+            hits += [(name, i + 1, j + 1) for j in range(i + 1, e + 1) if read.search(strip_code(lines[j]))]
+    return hits
+
+
+# Planted control of the header-after-push rule, run on every invocation: (fn body, expected hits).
+_HDR_PLANTS = (
+    ("let w: String = string_push_str(v, c);\nlet a: i64 = string_addr(v);", 1),
+    ("let w: String = string_push_byte(v, 7);\nlet a: i64 = string_cap(v);", 1),
+    ("let w: String = string_push_str(v, c);\nlet a: i64 = string_len(v);", 1),
+    ("let w: String = string_push_str(v, c);\nlet a: i64 = v.addr + v.cap;\nlet b: i64 = v.len;", 2),
+    ("let a: i64 = string_addr(v);\nlet w: String = string_push_str(v, c);", 0),
+    ("let v: String = string_push_str(v, c);\nlet a: i64 = string_addr(v);", 0),
+    ("let w: String = string_push_str(v, c);\nlet a: i64 = string_addr(w);", 0),
+)
+
+
+def header_rule_rc(lines, rc, out=print):
+    """Report the header-after-push verdict of lines through out; return 1 on a hit, else rc."""
+    hits = header_reads_after_push(lines, function_table(lines))
+    for fn, a, b in hits:
+        out(f"FAIL header-after-push: {fn}: L{b} reads the header of the name pushed at L{a}")
+    if not hits:
+        out("PASS header-after-push: no String header read after a push from the same name")
+    return 1 if hits else rc
+
+
+def header_rule_selftest():
+    """0 when every plant gives its expected hit count and the exit code follows the hits; else 1."""
+    bad = []
+    for i, (body, want) in enumerate(_HDR_PLANTS):
+        lines = (f"fn plant{i}(v: String, c: String) -> i64 {{\n" + body + "\n0\n}\nfn tail() -> i64 {\n"
+                 "let a: i64 = string_addr(v);\n0\n}").split("\n")
+        got = len(header_reads_after_push(lines, function_table(lines)))
+        if got != want:
+            bad.append(f"plant{i}: {got} hits, want {want}")
+    clean = ["fn p() -> i64 {", "string_cap(v)", "}"]
+    hit = clean[:1] + ["let w: String = string_push_str(v, c);"] + clean[1:]
+    for name, lines, rc, want in (("hit", hit, 0, 1), ("clean", clean, 0, 0), ("clean rc 1", clean, 1, 1)):
+        if header_rule_rc(lines, rc, out=lambda _msg: None) != want:
+            bad.append(f"exit code of the {name} plant is not {want}")
+    print("\n".join(f"FAIL header-after-push self-check: {b}" for b in bad)
+          or f"PASS header-after-push self-check: {len(_HDR_PLANTS) + 3} planted controls")
+    return 1 if bad else 0
 
 
 def ast_kind_constants(lines, fns):
