@@ -88,9 +88,6 @@ enum FrameKind {
     Other,
 }
 
-/// A module name that is not storage: only a loop variable is merged with it.
-const VARIANT: &str = "enum variant";
-
 #[derive(Clone, Copy)]
 struct Binding {
     kind: &'static str,
@@ -123,16 +120,10 @@ struct Walk<'a> {
 pub(super) fn find(module: &Module) -> Vec<Shadow> {
     let mut module_frame = BTreeMap::new();
     for item in &module.items {
-        let (names, span, kind): (Vec<&str>, _, _) = match item {
-            Node::ExternConst { name, span, .. } => (vec![name], *span, "const"),
-            Node::EnumDef { variants, span, .. } => {
-                let names = variants.iter().map(|v| v.name.as_str()).collect();
-                (names, *span, VARIANT)
-            }
-            _ => continue,
-        };
-        let scalar = false;
-        module_frame.extend(names.iter().map(|n| (*n, Binding { kind, span, scalar })));
+        if let Node::ExternConst { name, span, .. } = item {
+            let (kind, span, scalar) = ("const", *span, false);
+            module_frame.insert(name.as_str(), Binding { kind, span, scalar });
+        }
     }
     let mut walk = Walk {
         frames: vec![module_frame],
@@ -182,8 +173,7 @@ impl<'a> Walk<'a> {
             .iter()
             .enumerate()
             .rev()
-            .find_map(|(i, f)| f.get(name).copied().map(|b| (i, b)))
-            .filter(|(_, b)| b.kind != VARIANT || kind == "for variable");
+            .find_map(|(i, f)| f.get(name).copied().map(|b| (i, b)));
         if let Some((at, outer)) = enclosing {
             let proven = scalar
                 && kind == "let"
