@@ -568,3 +568,5 @@ writes that leave a region, and the writes and exits that leave an expression.
 - `nw_acts_outside` is a gate of `hm_fn_pregate`: a fn with an expression that assigns a
   name from outside of it, or that leaves or continues a loop from outside of it, takes
   the home path. The value path takes such a write only from a statement.
+- `nbt_extern_decl.mind`: The declarations of an `extern "C"` block, read from its tokens: the
+  header clauses, each name, parameter and result type, and the record count of the mic@3 note.

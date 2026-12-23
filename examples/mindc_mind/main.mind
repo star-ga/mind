@@ -54,6 +54,7 @@ import nb_float_lit;
 import nb_float_lit2;
 import nbt_extern_scan;
 import nbt_extern_keys;
+import nbt_extern_decl;
 import nb_lastdef;
 import nb_alloc_select;
 import nb_alloc_ret0;
@@ -40713,58 +40714,9 @@ pub fn nb_trace_hash(tokens: Vec, src_addr: i64, src_len: i64, user_lo: i64) -> 
 // Hence:  next_id      = items_len
 //         instr_count  = 2*items_len + kept_fns + total_extern_fn_decls
 // The pure-MIND parser collapses each extern block to a single ast_struct_def stub,
-// so the per-block fn-decl count is recovered by scanning the block's source span for
-// standalone `fn` words (nb_count_fn_words). kept_fns is the reachable+last-def set
+// so the per-block count is read from the tokens of the block's span (nbt_extern_decl).
+// kept_fns is the reachable+last-def set
 // already computed by nb_build_kept.
-
-// 1 iff byte `b` is an identifier char (alnum or `_`) — the word-boundary test for
-// isolating a standalone `fn` keyword inside an extern block's source span.
-pub fn nb_is_word_byte(b: i64) -> i64 {
-    if is_alnum(b) == 1 {
-        return 1;
-    }
-    if b == 95 {
-        return 1;
-    }
-    0
-}
-
-// Count standalone `fn` word occurrences in buf[lo..hi] — one per extern fn-decl.
-// A match is bytes `f`,`n` with a non-word char (or start-of-span) before and a
-// non-word char after, so identifiers that merely contain `fn` do not miscount.
-pub fn nb_count_fn_words(buf: i64, lo: i64, hi: i64, span_lo: i64, acc: i64) -> i64 {
-    if lo + 2 > hi {
-        return acc;
-    }
-    let hit: i64 = if load_byte(buf, lo) == 102 {
-        if load_byte(buf, lo + 1) == 110 {
-            let pre_ok: i64 = if lo <= span_lo {
-                1
-            } else {
-                if nb_is_word_byte(load_byte(buf, lo - 1)) == 1 {
-                    0
-                } else {
-                    1
-                }
-            };
-            let post_ok: i64 = if nb_is_word_byte(load_byte(buf, lo + 2)) == 1 {
-                0
-            } else {
-                1
-            };
-            if pre_ok == 1 {
-                post_ok
-            } else {
-                0
-            }
-        } else {
-            0
-        }
-    } else {
-        0
-    };
-    nb_count_fn_words(buf, lo + 1, hi, span_lo, acc + hit)
-}
 
 // 1 iff the item's source span begins with the `extern` keyword (an extern block
 // stub — the pure-MIND parser lowers struct/enum/const/module/extern all to an
@@ -40774,14 +40726,14 @@ pub fn nb_item_is_extern(buf: i64, node: i64) -> i64 {
     is_extern_kw(buf, lo, lo + 6)
 }
 
-// Sum the extern fn-decls over EVERY top-level item (0 for non-extern items).
+// Sum the extern records over EVERY top-level item (0 for non-extern items).
 pub fn nb_sum_extern_fns(buf: i64, items_addr: i64, items_len: i64, i: i64, acc: i64) -> i64 {
     if i >= items_len {
         return acc;
     }
     let item: i64 = __mind_load_i64(items_addr + i * 8);
     let add: i64 = if nb_item_is_extern(buf, item) == 1 {
-        nb_count_fn_words(buf, ast_span_lo(item), ast_span_hi(item), ast_span_lo(item), 0)
+        nxd_count(buf + ast_span_lo(item), lex(buf + ast_span_lo(item), ast_span_hi(item) - ast_span_lo(item)))
     } else {
         0
     };
@@ -40885,28 +40837,6 @@ pub fn nb_type_consts() -> i64 {
     b
 }
 
-// Categorize an extern param/return type from its leading token: 0="!llvm.ptr"
-// (raw pointer `*..`/reference `&..`), 2="f32", 3="f64", 1="i64" (every integer/bool
-// and anything else — mirrors extern_type_to_mlir's default). `subbase` is the base
-// address the block's tokens are offset from; `tpos` is the token index of the type's
-// first token (the one right after the `:` or `->`).
-pub fn nb_type_cat(subbase: i64, toks: Vec, tpos: i64) -> i64 {
-    let k: i64 = tok_kind(toks, tpos);
-    if k == tk_star() {
-        return 0;
-    }
-    if k == tk_amp() {
-        return 0;
-    }
-    if k == tk_ident() {
-        let c: i64 = prim_code_of(subbase, tok_lo(toks, tpos), tok_hi(toks, tpos));
-        if prim_code_is_float(c) == 1 {
-            return 1 + prim_code_bits(c) / 32;
-        }
-    }
-    1
-}
-
 // Intern the mic@3 type string for category `cat` from the constants buffer.
 pub fn nb_intern_tcat(strbuf: i64, offs: i64, ccell: i64, tconst: i64, cat: i64) -> i64 {
     if cat == 0 {
@@ -40921,97 +40851,51 @@ pub fn nb_intern_tcat(strbuf: i64, offs: i64, ccell: i64, tconst: i64, cat: i64)
     intern_span(strbuf, offs, ccell, tconst, 9, 12)
 }
 
-// Walk an extern block's param-list tokens from `pos`, interning one type string per
-// param (at each top-level `:`) in left-to-right order. Returns the token index of the
-// closing `)`. Param types have no inner `:`, so one colon == one param type.
-pub fn nb_extern_params(strbuf: i64, offs: i64, ccell: i64, subbase: i64, toks: Vec, tconst: i64, pos: i64) -> i64 {
-    if at_eof(toks, pos) == 1 {
-        return pos;
-    }
-    let k: i64 = tok_kind(toks, pos);
-    if k == tk_rparen() {
-        return pos;
-    }
-    if k == tk_colon() {
-        let _t: i64 = nb_intern_xtype(strbuf, offs, ccell, subbase, toks, tconst, pos + 1);
-        return nb_extern_params(strbuf, offs, ccell, subbase, toks, tconst, pos + 1);
-    }
-    nb_extern_params(strbuf, offs, ccell, subbase, toks, tconst, pos + 1)
-}
-
-// Advance past the next `;` token; returns the index just after it (or eof position).
-pub fn nb_skip_to_semi(toks: Vec, pos0: i64) -> i64 {
-    let mut pos: i64 = pos0;
-    let mut done: i64 = 0;
-    while done + at_eof(toks, pos) == 0 {
-        if tok_kind(toks, pos) == tk_semi() {
-            done = 1;
-        }
-        pos = pos + 1;
-    }
-    pos
-}
-
-// 1 iff the extern type at token `tpos` (param or return) keeps its own name in
-// mic@3: a narrow integer (8/16/32 bits) or bool, read from the primitive scalar
-// descriptor. Every other type is spelled by its category (i64/ptr/f32/f64).
-pub fn nb_extern_keeps_name(subbase: i64, toks: Vec, tpos: i64) -> i64 {
-    if tok_kind(toks, tpos) != tk_ident() {
-        return 0;
-    }
-    let c: i64 = prim_code_of(subbase, tok_lo(toks, tpos), tok_hi(toks, tpos));
-    if prim_code_is_bool(c) == 1 {
-        return 1;
-    }
-    if prim_code_narrow_bits(c) > 0 {
-        return 1;
-    }
-    0
-}
-
 // Intern the mic@3 spelling of the extern type at `tpos`: narrow name, else category.
 pub fn nb_intern_xtype(strbuf: i64, offs: i64, ccell: i64, subbase: i64, toks: Vec, tconst: i64, tpos: i64) -> i64 {
-    if nb_extern_keeps_name(subbase, toks, tpos) == 1 {
+    if nxd_keeps_name(subbase, toks, tpos) == 1 {
         return intern_span(strbuf, offs, ccell, subbase, tok_lo(toks, tpos), tok_hi(toks, tpos));
     }
-    nb_intern_tcat(strbuf, offs, ccell, tconst, nb_type_cat(subbase, toks, tpos))
+    nb_intern_tcat(strbuf, offs, ccell, tconst, nxd_type_cat(subbase, toks, tpos))
 }
 
 // Strtab index of that spelling (the read-only twin of nb_intern_xtype).
 pub fn nb_xtype_index(strbuf: i64, offs: i64, ncount: i64, subbase: i64, toks: Vec, tconst: i64, tpos: i64) -> i64 {
-    if nb_extern_keeps_name(subbase, toks, tpos) == 1 {
+    if nxd_keeps_name(subbase, toks, tpos) == 1 {
         return intern_find(strbuf, offs, ncount, subbase, tok_lo(toks, tpos), tok_hi(toks, tpos), 0);
     }
-    nb_tcat_index(strbuf, offs, ncount, tconst, nb_type_cat(subbase, toks, tpos))
+    nb_tcat_index(strbuf, offs, ncount, tconst, nxd_type_cat(subbase, toks, tpos))
 }
 
-// Scan an extern block's tokens: for each `fn NAME(params) -> ret;` decl, intern the
-// name, then each param type, then the return type — mirroring collect_instr_strings'
-// ExternFnDecl arm (name, param_types.., ret_type). Non-`fn` tokens (extern/"C"/{/}/
-// unsafe/pub) are skipped. `subbase` is the block-span base the tokens offset from.
-pub fn nb_extern_scan(strbuf: i64, offs: i64, ccell: i64, subbase: i64, toks: Vec, tconst: i64, pos: i64) -> i64 {
-    if at_eof(toks, pos) == 1 {
-        return 0;
+// Intern the strings of the declaration `fn` at token `f`: the name, the library name of
+// a `bind("..")` block, each param type, the result type (collect_instr_strings' order).
+pub fn nb_extern_intern_decl(strbuf: i64, offs: i64, ccell: i64, base: i64, toks: Vec, tconst: i64, f: i64, bind: i64) -> i64 {
+    let _n: i64 = intern_span(strbuf, offs, ccell, base, tok_lo(toks, f + 1), tok_hi(toks, f + 1));
+    if bind > 0 {
+        let _l: i64 = intern_span(strbuf, offs, ccell, base, tok_lo(toks, bind) + 1, tok_hi(toks, bind) - 1);
     }
-    if tok_kind(toks, pos) == tk_kw_fn() {
-        let _n: i64 = intern_span(strbuf, offs, ccell, subbase, tok_lo(toks, pos + 1), tok_hi(toks, pos + 1));
-        // params start after `NAME (` (pos+1 = name, pos+2 = `(`, pos+3 = first tok).
-        let rp: i64 = nb_extern_params(strbuf, offs, ccell, subbase, toks, tconst, pos + 3);
-        let nafter: i64 = if tok_kind(toks, rp + 1) == tk_arrow() {
-            let _r: i64 = nb_intern_xtype(strbuf, offs, ccell, subbase, toks, tconst, rp + 2);
-            nb_skip_to_semi(toks, rp + 2)
-        } else {
-            nb_skip_to_semi(toks, rp + 1)
-        };
-        return nb_extern_scan(strbuf, offs, ccell, subbase, toks, tconst, nafter);
+    let rp: i64 = nxd_close(toks, f + 2);
+    let mut p: i64 = nxd_param(toks, f + 3, rp);
+    while p > 0 {
+        let _t: i64 = nb_intern_xtype(strbuf, offs, ccell, base, toks, tconst, p);
+        p = nxd_param(toks, nxd_param_end(toks, p, rp), rp);
     }
-    nb_extern_scan(strbuf, offs, ccell, subbase, toks, tconst, pos + 1)
+    if nxd_ret(toks, rp) > 0 {
+        let _r: i64 = nb_intern_xtype(strbuf, offs, ccell, base, toks, tconst, nxd_ret(toks, rp));
+    }
+    0
 }
 
-// Re-lex an extern block's source span [lo,hi) and intern its decls' strings.
+// Lex an extern block's span [lo,hi), intern its decls' strings and return its record count.
 pub fn nb_extern_intern_block(strbuf: i64, offs: i64, ccell: i64, src: i64, tconst: i64, lo: i64, hi: i64) -> i64 {
     let toks: Vec = lex(src + lo, hi - lo);
-    nb_extern_scan(strbuf, offs, ccell, src + lo, toks, tconst, 0)
+    let bind: i64 = nxd_bind(src + lo, toks);
+    let mut f: i64 = nxd_next(toks, nxd_open(toks));
+    while f >= 0 {
+        let _d: i64 = nb_extern_intern_decl(strbuf, offs, ccell, src + lo, toks, tconst, f, bind);
+        f = nxd_next(toks, f + 1);
+    }
+    nxd_count(src + lo, toks)
 }
 
 // 1 iff `node` is in the kept-fn array kept[0..n_kept).
@@ -41028,16 +40912,17 @@ pub fn nb_is_kept(node: i64, kept: i64, n_kept: i64, k: i64) -> i64 {
 // Build the instruction-string half of the strtab in item order: extern blocks scan
 // their decls; KEPT fn defs intern name+params+body-call-names via collect_fn_strings;
 // pruned fns and struct/enum/const/use items contribute nothing here (struct names come
-// later via the sorted registry pass).
+// later via the sorted registry pass). Returns the number of extern records.
 pub fn nb_strtab_build(strbuf: i64, offs: i64, ccell: i64, src: i64, tconst: i64, items_addr: i64, items_len: i64, kept: i64, n_kept: i64, i0: i64) -> i64 {
     let mut i: i64 = i0;
+    let mut records: i64 = 0;
     while i < items_len {
-        let _t: i64 = nb_strtab_item(strbuf, offs, ccell, src, tconst, __mind_load_i64(items_addr + i * 8), kept, n_kept);
+        records = records + nb_strtab_item(strbuf, offs, ccell, src, tconst, __mind_load_i64(items_addr + i * 8), kept, n_kept);
         i = i + 1;
     }
-    0
+    records
 }
-// Intern the strings of one item (a kept fn or an extern block).
+// Intern the strings of one item (a kept fn or an extern block). Returns its extern records.
 pub fn nb_strtab_item(strbuf: i64, offs: i64, ccell: i64, src: i64, tconst: i64, item: i64, kept: i64, n_kept: i64) -> i64 {
     if ast_kind(item) == ast_fn_def() {
         if nb_is_kept(item, kept, n_kept, 0) == 1 {
@@ -41045,7 +40930,7 @@ pub fn nb_strtab_item(strbuf: i64, offs: i64, ccell: i64, src: i64, tconst: i64,
         }
     } else {
         if nb_item_is_extern(src, item) == 1 {
-            let _e: i64 = nb_extern_intern_block(strbuf, offs, ccell, src, tconst, ast_span_lo(item), ast_span_hi(item));
+            return nb_extern_intern_block(strbuf, offs, ccell, src, tconst, ast_span_lo(item), ast_span_hi(item));
         }
     }
     0
@@ -41114,76 +40999,59 @@ pub fn nb_tcat_index(strbuf: i64, offs: i64, ncount: i64, tconst: i64, cat: i64)
     intern_find(strbuf, offs, ncount, tconst, 9, 12, 0)
 }
 
-// Collect an extern decl's param-type strtab indices into catbuf[0..], one per
-// top-level `:`; write the count to ncell and return the token index of the closing
-// `)`. Mirrors nb_extern_params' walk (one colon == one param type; no inner colons).
-pub fn nb_ecoll_params(strbuf: i64, offs: i64, ncount: i64, subbase: i64, toks: Vec, tconst: i64, pos: i64, catbuf: i64, ncell: i64) -> i64 {
-    if at_eof(toks, pos) == 1 {
-        return pos;
-    }
-    let k: i64 = tok_kind(toks, pos);
-    if k == tk_rparen() {
-        return pos;
-    }
-    if k == tk_colon() {
-        let n: i64 = __mind_load_i64(ncell);
-        __mind_store_i64(catbuf + n * 8, nb_xtype_index(strbuf, offs, ncount, subbase, toks, tconst, pos + 1));
-        __mind_store_i64(ncell, n + 1)
-    }
-    nb_ecoll_params(strbuf, offs, ncount, subbase, toks, tconst, pos + 1, catbuf, ncell)
-}
-
-// Emit the param-type strtab indices catbuf[0..ncat) as uleb values.
-pub fn nb_emit_cat_idxs(s: EmitState, catbuf: i64, ncat: i64, i: i64) -> EmitState {
-    if i >= ncat {
+// Emit the param-type strtab indices of a decl as uleb values, from the type at token `p`.
+pub fn nb_emit_xparams(s: EmitState, strbuf: i64, offs: i64, ncount: i64, base: i64, toks: Vec, tconst: i64, p: i64, rp: i64) -> EmitState {
+    if p < 0 {
         return s;
     }
-    let s1: EmitState = emit_uleb128(s, __mind_load_i64(catbuf + i * 8));
-    nb_emit_cat_idxs(s1, catbuf, ncat, i + 1)
+    let s1: EmitState = emit_uleb128(s, nb_xtype_index(strbuf, offs, ncount, base, toks, tconst, p));
+    nb_emit_xparams(s1, strbuf, offs, ncount, base, toks, tconst, nxd_param(toks, nxd_param_end(toks, p, rp), rp), rp)
 }
 
-// Emit OP_EXTERN_FN_DECL (0x25) for each `fn NAME(params) -> ret;` in an extern block's
-// tokens, mirroring nb_extern_scan's structure but WRITING bytes: uleb(name_idx),
-// uleb(nparams), each param type idx, opt ret, varargs flag, uleb(hints=0), the block's callconv byte.
-pub fn nb_emit_extern_scan(s: EmitState, strbuf: i64, offs: i64, ncount: i64, subbase: i64, toks: Vec, tconst: i64, pos: i64, cc: i64) -> EmitState {
-    if at_eof(toks, pos) == 1 {
+// Emit the optional result type at token `r` (-1 for none): a flag, then its strtab index.
+pub fn nb_emit_xret(s: EmitState, strbuf: i64, offs: i64, ncount: i64, base: i64, toks: Vec, tconst: i64, r: i64) -> EmitState {
+    if r < 0 {
+        return es_push(s, 0);
+    }
+    emit_uleb128(es_push(s, 1), nb_xtype_index(strbuf, offs, ncount, base, toks, tconst, r))
+}
+
+// Emit OP_EXTERN_BIND (0x2C) for the decl named at token `nm`: name, kind (1 library,
+// 2 address), library name. A block with no `bind` clause writes nothing.
+pub fn nb_emit_xbind(s: EmitState, strbuf: i64, offs: i64, ncount: i64, base: i64, toks: Vec, nm: i64, bind: i64) -> EmitState {
+    if bind == 0 {
         return s;
     }
-    if tok_kind(toks, pos) == tk_kw_fn() {
-        let nidx: i64 = intern_find(strbuf, offs, ncount, subbase, tok_lo(toks, pos + 1), tok_hi(toks, pos + 1), 0);
-        let s0: EmitState = es_push(s, 37);
-        let s1: EmitState = emit_uleb128(s0, nidx);
-        let catbuf: i64 = __mind_alloc(64 * 8);
-        let ncell: i64 = __mind_alloc(8);
-        __mind_store_i64(ncell, 0);
-        let rp: i64 = nb_ecoll_params(strbuf, offs, ncount, subbase, toks, tconst, pos + 3, catbuf, ncell);
-        let ncat: i64 = __mind_load_i64(ncell);
-        let s2: EmitState = emit_uleb128(s1, ncat);
-        let s3: EmitState = nb_emit_cat_idxs(s2, catbuf, ncat, 0);
-        if tok_kind(toks, rp + 1) == tk_arrow() {
-            let ridx: i64 = nb_xtype_index(strbuf, offs, ncount, subbase, toks, tconst, rp + 2);
-            let s4: EmitState = es_push(s3, 1);
-            let s5: EmitState = emit_uleb128(s4, ridx);
-            let s6: EmitState = es_push(s5, nxa_varargs(subbase + tok_lo(toks, pos + 2), tok_lo(toks, rp) - tok_lo(toks, pos + 2)));
-            let s7: EmitState = emit_uleb128(s6, 0);
-            let s8: EmitState = es_push(s7, cc);
-            let nafter: i64 = nb_skip_to_semi(toks, rp + 2);
-            return nb_emit_extern_scan(s8, strbuf, offs, ncount, subbase, toks, tconst, nafter, cc);
-        }
-        let s4b: EmitState = es_push(s3, 0);
-        let s5b: EmitState = es_push(s4b, nxa_varargs(subbase + tok_lo(toks, pos + 2), tok_lo(toks, rp) - tok_lo(toks, pos + 2)));
-        let s6b: EmitState = emit_uleb128(s5b, 0);
-        let s7b: EmitState = es_push(s6b, cc);
-        let nafter2: i64 = nb_skip_to_semi(toks, rp + 1);
-        return nb_emit_extern_scan(s7b, strbuf, offs, ncount, subbase, toks, tconst, nafter2, cc);
+    let s1: EmitState = emit_uleb128(es_push(s, 44), intern_find(strbuf, offs, ncount, base, tok_lo(toks, nm), tok_hi(toks, nm), 0));
+    if bind < 0 {
+        return es_push(s1, 2);
     }
-    nb_emit_extern_scan(s, strbuf, offs, ncount, subbase, toks, tconst, pos + 1, cc)
+    emit_uleb128(es_push(s1, 1), intern_find(strbuf, offs, ncount, base, tok_lo(toks, bind) + 1, tok_hi(toks, bind) - 1, 0))
 }
 
-// Re-lex an extern block's source span [lo,hi) and emit its ExternFnDecls.
+// Emit OP_EXTERN_FN_DECL (0x25) for the decl `fn` at token `f` and each decl after it:
+// uleb(name_idx), uleb(nparams), each param type idx, opt ret, varargs flag,
+// uleb(hints=0), the block's callconv byte, then its binding record.
+pub fn nb_emit_extern_decls(s: EmitState, strbuf: i64, offs: i64, ncount: i64, base: i64, toks: Vec, tconst: i64, f: i64, cc: i64, bind: i64) -> EmitState {
+    if f < 0 {
+        return s;
+    }
+    let rp: i64 = nxd_close(toks, f + 2);
+    let s1: EmitState = emit_uleb128(es_push(s, 37), intern_find(strbuf, offs, ncount, base, tok_lo(toks, f + 1), tok_hi(toks, f + 1), 0));
+    let s2: EmitState = emit_uleb128(s1, nxd_params(toks, f + 3, rp));
+    let s3: EmitState = nb_emit_xparams(s2, strbuf, offs, ncount, base, toks, tconst, nxd_param(toks, f + 3, rp), rp);
+    let s4: EmitState = nb_emit_xret(s3, strbuf, offs, ncount, base, toks, tconst, nxd_ret(toks, rp));
+    let s5: EmitState = es_push(s4, nxd_varargs(toks, f + 2, rp));
+    let s6: EmitState = emit_uleb128(s5, 0);
+    let s7: EmitState = es_push(s6, cc);
+    let s8: EmitState = nb_emit_xbind(s7, strbuf, offs, ncount, base, toks, f + 1, bind);
+    nb_emit_extern_decls(s8, strbuf, offs, ncount, base, toks, tconst, nxd_next(toks, f + 1), cc, bind)
+}
+
+// Lex an extern block's span [lo,hi) and emit its ExternFnDecls.
 pub fn nb_emit_extern_block(s: EmitState, strbuf: i64, offs: i64, ncount: i64, src: i64, tconst: i64, lo: i64, hi: i64) -> EmitState {
     let toks: Vec = lex(src + lo, hi - lo);
-    nb_emit_extern_scan(s, strbuf, offs, ncount, src + lo, toks, tconst, 0, nxa_header_cc(src + lo, hi - lo))
+    nb_emit_extern_decls(s, strbuf, offs, ncount, src + lo, toks, tconst, nxd_next(toks, nxd_open(toks)), nxd_cc(src + lo, toks), nxd_bind(src + lo, toks))
 }
 
 // Emit one combined item's instrs: KEPT FnDef -> real body + placeholder pair; extern
@@ -41401,14 +41269,13 @@ pub fn nb_build_mic3_from_tokens_r(tokens: Vec, src_addr: i64, src_len: i64, use
     // inside one process — heap residue interned as a callee name. src_use IS
     // src_addr whenever the names are present (main.mind included; an input that
     // does not spell the checked name reads the copy), so byte-identity is unmoved.
-    let _sb: i64 = nb_strtab_build(strbuf, offs, ccell, src_use, tconst, items_addr, items_len, kept, n_kept, 0);
+    let total_externs: i64 = nb_strtab_build(strbuf, offs, ccell, src_use, tconst, items_addr, items_len, kept, n_kept, 0);
     let _si: i64 = srt_intern_all_sorted(strbuf, offs, ccell, src_addr, srt, 0);
     let ncount: i64 = __mind_load_i64(ccell);
     if route != 0 {
         let _fw: i64 = hm_twin_fail_walk(src_use, items_addr, items_len, strbuf, offs, ncount, tconst, kept, n_kept, 0, route);
         return es_new();
     }
-    let total_externs: i64 = nb_sum_extern_fns(src_addr, items_addr, items_len, 0, 0);
     let s1: EmitState = emit_mic3_header(es_new());
     let s2: EmitState = emit_mic3_strtab(s1, strbuf, offs, ncount);
     let s3: EmitState = emit_uleb128(s2, items_len);

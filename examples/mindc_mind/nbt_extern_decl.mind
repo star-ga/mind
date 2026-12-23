@@ -1,0 +1,263 @@
+// Copyright 2026 STARGA Inc.
+// The declarations of one `extern "C"` block, read from its tokens. The mic@3 note
+// of an image counts, names and writes them through this one walk, so the count and
+// the records agree, and a comment or a line end in the block changes nothing.
+// `t` holds the tokens of the block alone and `src` is the address its spans start at.
+// A part: it calls std.* and other parts only. The loops are flat (PARTS.md).
+
+import std.vec;
+import nb_lex_kinds;
+import nb_parse_words;
+import nb_prim_desc;
+import nbt_extern_keys;
+
+// Index of the `{` that opens the block (the token count when there is none).
+pub fn nxd_open(t: Vec) -> i64 {
+    let n: i64 = tok_count(t);
+    let mut i: i64 = 0;
+    let mut r: i64 = n;
+    while i < n {
+        if tok_kind(t, i) == tk_lbrace() {
+            r = i;
+            i = n;
+        }
+        i = i + 1;
+    }
+    r
+}
+
+// Index of the header clause `word` (n bytes) before the `{`, or -1.
+pub fn nxd_clause(src: i64, t: Vec, word: i64, n: i64) -> i64 {
+    let end: i64 = nxd_open(t);
+    let mut i: i64 = 1;
+    let mut r: i64 = 0 - 1;
+    while i < end {
+        if tok_is_word(t, src, i, word, n) == 1 {
+            r = i;
+            i = end;
+        }
+        i = i + 1;
+    }
+    r
+}
+
+// Callconv byte of the header: 1 for no clause, `.c` or `.sysv`; 2 `.win64`; 3 `.aapcs`; else 0.
+pub fn nxd_cc(src: i64, t: Vec) -> i64 {
+    let c: i64 = nxd_clause(src, t, 8533880816725156195, 8);
+    if c < 0 {
+        return 1;
+    }
+    if tok_is_word(t, src, c + 3, 99, 1) == 1 {
+        return 1;
+    }
+    if tok_is_word(t, src, c + 3, 1987279219, 4) == 1 {
+        return 1;
+    }
+    if tok_is_word(t, src, c + 3, 224251505015, 5) == 1 {
+        return 2;
+    }
+    if tok_is_word(t, src, c + 3, 495589548385, 5) == 1 {
+        return 3;
+    }
+    0
+}
+
+// The binding of the header: 0 for no clause, the token index of the library name of
+// `bind("NAME")`, or -1 for `bind(.address)`.
+pub fn nxd_bind(src: i64, t: Vec) -> i64 {
+    let b: i64 = nxd_clause(src, t, 1684957538, 4);
+    if b < 0 {
+        return 0;
+    }
+    if tok_kind(t, b + 2) == tk_str() {
+        return b + 2;
+    }
+    0 - 1
+}
+
+// mic@3 records of one declaration under `bind`: the declaration, and its binding when it has one.
+pub fn nxd_records(bind: i64) -> i64 {
+    if bind == 0 {
+        return 1;
+    }
+    2
+}
+
+// Index of the first declaration `fn NAME` at or after `from`, or -1. A function type
+// has its `(` directly after `fn`.
+pub fn nxd_next(t: Vec, from: i64) -> i64 {
+    let n: i64 = tok_count(t) - 1;
+    let mut i: i64 = from;
+    let mut r: i64 = 0 - 1;
+    while i < n {
+        if nxd_decl_at(t, i) == 1 {
+            r = i;
+            i = n;
+        }
+        i = i + 1;
+    }
+    r
+}
+
+pub fn nxd_decl_at(t: Vec, i: i64) -> i64 {
+    if tok_kind(t, i) != tk_kw_fn() {
+        return 0;
+    }
+    if tok_kind(t, i + 1) == tk_lparen() {
+        return 0;
+    }
+    1
+}
+
+// The number of mic@3 records of the block.
+pub fn nxd_count(src: i64, t: Vec) -> i64 {
+    let each: i64 = nxd_records(nxd_bind(src, t));
+    let mut f: i64 = nxd_next(t, nxd_open(t));
+    let mut c: i64 = 0;
+    while f >= 0 {
+        c = c + each;
+        f = nxd_next(t, f + 1);
+    }
+    c
+}
+
+// Nesting depth after a token of kind `k` at depth `d` (`(`, `<`, `[` and their closers).
+pub fn nxd_depth(d: i64, k: i64) -> i64 {
+    d + nb_lane_type_open(k) - nb_lane_type_close(k)
+}
+
+// Index of the `)` that closes the `(` at `lp` (the last token when there is none).
+pub fn nxd_close(t: Vec, lp: i64) -> i64 {
+    let n: i64 = tok_count(t) - 1;
+    let mut i: i64 = lp;
+    let mut d: i64 = 0;
+    let mut r: i64 = n;
+    while i < n {
+        d = nxd_depth(d, tok_kind(t, i));
+        if d <= 0 {
+            r = i;
+            i = n;
+        }
+        i = i + 1;
+    }
+    r
+}
+
+// First token of the type of the parameter that starts at `from`, or -1 when the list
+// has no parameter there. `rp` is the closing `)`.
+pub fn nxd_param(t: Vec, from: i64, rp: i64) -> i64 {
+    let mut i: i64 = from;
+    let mut r: i64 = 0 - 1;
+    while i < rp {
+        if tok_kind(t, i) == tk_colon() {
+            r = i + 1;
+            i = rp;
+        }
+        i = i + 1;
+    }
+    r
+}
+
+// Index after the comma that ends the type at `ty` (`rp` for the last parameter).
+pub fn nxd_param_end(t: Vec, ty: i64, rp: i64) -> i64 {
+    let mut i: i64 = ty;
+    let mut d: i64 = 0;
+    let mut r: i64 = rp;
+    while i < rp {
+        let k: i64 = tok_kind(t, i);
+        d = nxd_depth(d, k);
+        if nxd_ends_at(d, k) == 1 {
+            r = i + 1;
+            i = rp;
+        }
+        i = i + 1;
+    }
+    r
+}
+
+pub fn nxd_ends_at(d: i64, k: i64) -> i64 {
+    if d != 0 {
+        return 0;
+    }
+    if k == tk_comma() {
+        return 1;
+    }
+    0
+}
+
+// The number of parameters with a type, from the token after `(`.
+pub fn nxd_params(t: Vec, from: i64, rp: i64) -> i64 {
+    let mut p: i64 = nxd_param(t, from, rp);
+    let mut c: i64 = 0;
+    while p > 0 {
+        c = c + 1;
+        p = nxd_param(t, nxd_param_end(t, p, rp), rp);
+    }
+    c
+}
+
+// 1 when the list from `lp` to `rp` ends with the `...` of a variadic declaration.
+pub fn nxd_varargs(t: Vec, lp: i64, rp: i64) -> i64 {
+    if rp - lp < 4 {
+        return 0;
+    }
+    if tok_kind(t, rp - 1) != tk_dot() {
+        return 0;
+    }
+    if tok_kind(t, rp - 2) != tk_dot() {
+        return 0;
+    }
+    if tok_kind(t, rp - 3) != tk_dot() {
+        return 0;
+    }
+    1
+}
+
+// First token of the result type after the `)` at `rp`, or -1 for no result.
+pub fn nxd_ret(t: Vec, rp: i64) -> i64 {
+    if rp + 2 >= tok_count(t) {
+        return 0 - 1;
+    }
+    if tok_kind(t, rp + 1) == tk_arrow() {
+        return rp + 2;
+    }
+    0 - 1
+}
+
+// 1 iff the type at `p` keeps its own name in mic@3: a narrow integer (8/16/32 bits) or
+// bool. Every other type is spelled by its category.
+pub fn nxd_keeps_name(src: i64, t: Vec, p: i64) -> i64 {
+    if tok_kind(t, p) != tk_ident() {
+        return 0;
+    }
+    let c: i64 = prim_code_of(src, tok_lo(t, p), tok_hi(t, p));
+    if prim_code_is_bool(c) == 1 {
+        return 1;
+    }
+    if prim_code_narrow_bits(c) > 0 {
+        return 1;
+    }
+    0
+}
+
+// Category of the type at `p`: 0 "!llvm.ptr" (a raw pointer, or a function type
+// `extern "C" fn(..)`), 2 "f32", 3 "f64", 1 "i64" (every other type).
+pub fn nxd_type_cat(src: i64, t: Vec, p: i64) -> i64 {
+    let k: i64 = tok_kind(t, p);
+    if k == tk_star() {
+        return 0;
+    }
+    if k == tk_amp() {
+        return 0;
+    }
+    if k == tk_ident() {
+        if tok_kind(t, p + 1) == tk_str() {
+            return 0;
+        }
+        let c: i64 = prim_code_of(src, tok_lo(t, p), tok_hi(t, p));
+        if prim_code_is_float(c) == 1 {
+            return 1 + prim_code_bits(c) / 32;
+        }
+    }
+    1
+}

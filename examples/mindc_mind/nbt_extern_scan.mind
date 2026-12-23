@@ -1,6 +1,6 @@
 // Copyright 2026 STARGA Inc.
 // Native-route extern ABI rows, part 2: the callconv byte of an extern header, the
-// varargs tail, the #[repr(C)] struct lookup and the refusal walk with its report.
+// #[repr(C)] struct lookup and the refusal walk with its report.
 // The scans are loops with a step function per position (each position test is its
 // own fn), the shape the mic@3 twin lays out. A part calls std.* and other parts only.
 
@@ -64,31 +64,6 @@ pub fn nxa_cc_value(p: i64, i: i64, end: i64) -> i64 {
     }
     if nxa_word_at(p, w, end, 5, 495589548385) == 1 {
         return 3;
-    }
-    0
-}
-
-// 1 when bytes [p, p + len) hold `...` (a varargs tail), else 0.
-pub fn nxa_varargs(p: i64, len: i64) -> i64 {
-    let mut k: i64 = 0;
-    let mut r: i64 = 0;
-    while k + 2 < len {
-        r = nxa_dots_at(p, k);
-        if r == 1 {
-            k = len;
-        }
-        k = k + 1;
-    }
-    r
-}
-
-pub fn nxa_dots_at(p: i64, k: i64) -> i64 {
-    if nxa_byte(p, k) == 46 {
-        if nxa_byte(p, k + 1) == 46 {
-            if nxa_byte(p, k + 2) == 46 {
-                return 1;
-            }
-        }
     }
     0
 }

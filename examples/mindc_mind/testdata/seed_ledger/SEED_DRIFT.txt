@@ -91,3 +91,6 @@ examples/mindc_mind/nb_walk_writes.mind	fbe65c262	new part, not in the seed yet
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_walk_writes.mind	fbe65c262	new part, no G2 row (as for the other parts)
 examples/mindc_mind/nb_f64_bits.mind	fbe65c262	new part, not in the seed yet
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_f64_bits.mind	fbe65c262	new part, no G2 row (as for the other parts)
+examples/mindc_mind/nbt_extern_decl.mind	fbe65c262	new part, not in the seed yet
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nbt_extern_decl.mind	fbe65c262	new part, no G2 row (as for the other parts)
+examples/mindc_mind/nbt_extern_scan.mind	fbe65c262	the varargs scan of the raw bytes is gone; the seed advance comes once, at the end
