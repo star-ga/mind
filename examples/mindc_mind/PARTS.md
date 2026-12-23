@@ -570,3 +570,5 @@ writes that leave a region, and the writes and exits that leave an expression.
   the home path. The value path takes such a write only from a statement.
 - `nbt_extern_decl.mind`: The declarations of an `extern "C"` block, read from its tokens: the
   header clauses, each name, parameter and result type, and the record count of the mic@3 note.
+- `nb_entry_stub.mind`: The program start of an image whose program calls `main`: the test for
+  such a call and the stub that calls `main` once and ends the process with its result.

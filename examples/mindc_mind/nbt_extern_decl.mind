@@ -261,3 +261,30 @@ pub fn nxd_type_cat(src: i64, t: Vec, p: i64) -> i64 {
     }
     1
 }
+
+// Synthetic mic@3 type-string constants buffer: bytes "!llvm.ptr" [0,9) || "i64"
+// [9,12) || "f32" [12,15) || "f64" [15,18). "!llvm.ptr" never appears verbatim in
+// source, so type strings are interned from this buffer (dedup is by byte value, so
+// an "i64" that also appears in source shares the one slot).
+pub fn nb_type_consts() -> i64 {
+    let b: i64 = __mind_alloc(24);
+    __mind_store_i8(b + 0, 33);
+    __mind_store_i8(b + 1, 108);
+    __mind_store_i8(b + 2, 108);
+    __mind_store_i8(b + 3, 118);
+    __mind_store_i8(b + 4, 109);
+    __mind_store_i8(b + 5, 46);
+    __mind_store_i8(b + 6, 112);
+    __mind_store_i8(b + 7, 116);
+    __mind_store_i8(b + 8, 114);
+    __mind_store_i8(b + 9, 105);
+    __mind_store_i8(b + 10, 54);
+    __mind_store_i8(b + 11, 52);
+    __mind_store_i8(b + 12, 102);
+    __mind_store_i8(b + 13, 51);
+    __mind_store_i8(b + 14, 50);
+    __mind_store_i8(b + 15, 102);
+    __mind_store_i8(b + 16, 54);
+    __mind_store_i8(b + 17, 52);
+    b
+}

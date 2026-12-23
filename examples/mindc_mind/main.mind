@@ -55,6 +55,7 @@ import nb_float_lit2;
 import nbt_extern_scan;
 import nbt_extern_keys;
 import nbt_extern_decl;
+import nb_entry_stub;
 import nb_lastdef;
 import nb_alloc_select;
 import nb_alloc_ret0;
@@ -40793,10 +40794,6 @@ pub fn selftest_nb_trace_counts(src_addr: i64, src_len: i64, user_lo: i64, out: 
 // span) to recover per-decl names + param/return categories rather than walking a
 // real ExternFnDecl AST (which does not exist here).
 
-// Synthetic mic@3 type-string constants buffer: bytes "!llvm.ptr" [0,9) || "i64"
-// [9,12) || "f32" [12,15) || "f64" [15,18). "!llvm.ptr" never appears verbatim in
-// source, so type strings are interned from this buffer (dedup is by byte value, so
-// an "i64" that also appears in source shares the one slot).
 // Census X1 capacity: the mic@3 string table (strbuf bytes, offs entries) is
 // filled by intern_span with no bound check, and the fixed 256 KiB / 8192-entry
 // tables were overrun by a program with more distinct names than that (20000
@@ -40812,29 +40809,6 @@ pub fn nb_strtab_bytes_cap(src_len: i64) -> i64 {
 }
 pub fn nb_strtab_entries_cap(src_len: i64) -> i64 {
     8192 + src_len / 2 + src_len / 8
-}
-
-pub fn nb_type_consts() -> i64 {
-    let b: i64 = __mind_alloc(24);
-    __mind_store_i8(b + 0, 33);
-    __mind_store_i8(b + 1, 108);
-    __mind_store_i8(b + 2, 108);
-    __mind_store_i8(b + 3, 118);
-    __mind_store_i8(b + 4, 109);
-    __mind_store_i8(b + 5, 46);
-    __mind_store_i8(b + 6, 112);
-    __mind_store_i8(b + 7, 116);
-    __mind_store_i8(b + 8, 114);
-    __mind_store_i8(b + 9, 105);
-    __mind_store_i8(b + 10, 54);
-    __mind_store_i8(b + 11, 52);
-    __mind_store_i8(b + 12, 102);
-    __mind_store_i8(b + 13, 51);
-    __mind_store_i8(b + 14, 50);
-    __mind_store_i8(b + 15, 102);
-    __mind_store_i8(b + 16, 54);
-    __mind_store_i8(b + 17, 52);
-    b
 }
 
 // Intern the mic@3 type string for category `cat` from the constants buffer.
@@ -42536,24 +42510,38 @@ pub fn nb_lower_parts_finish(lr: NbState, calls: i64, starts: i64, call_owner: i
     }
     parts
 }
-// Prepare ctx for lowering: kind 3 records the stream use in place (ctx+424)
-// and returns 0; kind 2 with no stream use returns 1, meaning the caller must
-// lower with a private copy whose stream slots are cleared; otherwise 0.
-pub fn nb_ctx_stream_prepare(ctx: i64, uses: i64) -> i64 {
-    if ctx == 0 {
+// 1 when a kept fn calls `main` (ordered[0]), by the walk of the reachability prune. An
+// explicit layout (ctx) lowers `main` as a function that returns: it needs no stub.
+pub fn nb_main_called(tokens: Vec, src: i64, ordered: i64, n_fns: i64, entry_idx: i64, ctx: i64) -> i64 {
+    if ctx != 0 {
         return 0;
     }
-    if __mind_load_i64(ctx) == 3 {
-        __mind_store_i64(ctx + 424, uses);
+    if entry_idx < 0 {
         return 0;
     }
-    if __mind_load_i64(ctx) != 2 {
+    if nbes_main_named(tokens, src) == 0 {
         return 0;
     }
-    if uses != 0 {
-        return 0;
+    let seen: i64 = __mind_alloc((n_fns + 1) * 8);
+    let _z: i64 = nb_cyc_zero(seen, n_fns, 0);
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, 0);
+    let mut k: i64 = 0;
+    while k < n_fns {
+        let body: i64 = ast_child2(__mind_load_i64(ordered + k * 8));
+        let _r: i64 = nb_reach_stmts(src, ordered, n_fns, seen, ast_child0(body), ast_aux(body), 0, cell);
+        k = k + 1;
     }
-    1
+    __mind_load_i64(seen)
+}
+// The code in front of the first fn: the start stub when the program calls `main`, else nothing.
+pub fn nb_main_stub(called: i64, src: i64, ordered: i64, frt: i64, uses_argv: i64, xt: i64) -> String {
+    if called == 0 {
+        return string_new();
+    }
+    let name: i64 = ast_child0(__mind_load_i64(ordered));
+    let is_float: i64 = nbes_is(frt_lookup_dtype(frt, src, ast_span_lo(name), ast_span_hi(name)), nb_dtype_float());
+    nbes_stub(nb_entry_prefix(string_new(), 1, uses_argv, ast_aux(__mind_load_i64(ordered)) / 2), nb_stack_top(), is_float, nbe_entry_exit_nr(nbe_ret_kind(1, xt)))
 }
 pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_lo: i64, route: i64, ctx: i64, parts: i64) -> i64 {
     if nb_ctx_shape_ok(ctx) == 0 {
@@ -42750,11 +42738,22 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     __mind_store_i64(rod, 0);
     // The word after the literal window carries the foreign table (nbx_table_of).
     __mind_store_i64(rod + 8 + nb_ctx_literal_capacity(ctx), xt);
-    let acc0: NbState = NbState { code: string_new(), next_id: 0, last_id: 0, ncalls: 0 };
+    // A program that calls `main` starts with a stub; `main` is then lowered as a function.
+    let called: i64 = nb_main_called(tokens, src_addr, ordered, n_fns, entry_idx, ctx);
+    if called == 1 {
+        let mnode: i64 = __mind_load_i64(ordered);
+        if nb_entry_params_ok(1, src_addr, ast_child1(mnode), ast_aux(mnode) / 2) == 0 {
+            return 0;
+        }
+    }
+    let acc0: NbState = NbState { code: nb_main_stub(called, src_addr, ordered, frt, uses_argv, xt), next_id: 0, last_id: 0, ncalls: 0 };
     // Long-lived (rule 2 in nb_lower_loop.mind): frt's name index exists before the first per-fn mark.
     let _fx: i64 = frt_lookup_dtype(frt, src_addr, 0, 0);
     // Which fns' RESULTS are read (store-as-value: see nb_obs_build).
     let obs: i64 = nb_obs_build(src_addr, ordered, n_fns);
+    if called == 1 {
+        __mind_store_i64(obs, 1)
+    }
     // The optional lower-ctx copy is made here, not through nb_ctx_without_stream,
     // because free_lint requires that __mind_free(name) pair with a same-function
     // __mind_alloc for name. The decision is the early-return helper, not a
@@ -42783,7 +42782,7 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
         }
         return finished;
     }
-    let lr: NbState = nb_lower_all_ctx(acc0, src_addr, ordered, n_fns, 0, calls, starts, call_owner, entry_idx, srt, frt, uses_argv, rod, route, obs, ctx);
+    let lr: NbState = nb_lower_all_ctx(acc0, src_addr, ordered, n_fns, 0, calls, starts, call_owner, nbes_lower_entry(entry_idx, called), srt, frt, uses_argv, rod, route, obs, ctx);
     let finished: i64 = nb_lower_parts_finish(lr, calls, starts, call_owner, fn_names, n_fns, entry_idx, src_addr, hash_addr, src_len, rod, ordered, uses_stream, ctx, parts);
     if finished != 0 {
         __mind_store_i64(finished + 192, xt)

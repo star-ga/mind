@@ -1,0 +1,101 @@
+// Copyright 2026 STARGA Inc.
+// The program start of an image whose program calls `main`, and the stream use of the
+// lowering context. Without such a call the body of `main` is the start and each return
+// is the exit system call. With one, `main` is a function like any other: a stub in
+// front of it calls it once and ends the process with its result.
+// A part: it calls std.* and other parts only.
+
+import std.string;
+import nb_emit_core;
+import nb_lex_kinds;
+import nb_parse_words;
+
+// 1 when a token spells `main` in front of a `(` and is not the name of a declaration.
+// A cheap test: only a program that passes it is walked for a call of `main`.
+pub fn nbes_main_named(t: Vec, src: i64) -> i64 {
+    let n: i64 = tok_count(t) - 1;
+    let mut i: i64 = 1;
+    let mut r: i64 = 0;
+    while i < n {
+        if nbes_main_at(t, src, i) == 1 {
+            r = 1;
+            i = n;
+        }
+        i = i + 1;
+    }
+    r
+}
+
+// "main" = 0x6e69616d (little-endian bytes).
+pub fn nbes_main_at(t: Vec, src: i64, i: i64) -> i64 {
+    if tok_kind(t, i + 1) != tk_lparen() {
+        return 0;
+    }
+    if tok_kind(t, i - 1) == tk_kw_fn() {
+        return 0;
+    }
+    tok_is_word(t, src, i, 1852399981, 4)
+}
+
+// The index that the lowering treats as the entry: none (-1) when the stub is the start.
+pub fn nbes_lower_entry(entry_idx: i64, called: i64) -> i64 {
+    if called == 1 {
+        return 0 - 1;
+    }
+    entry_idx
+}
+
+// The stub. `prefix` holds the argument capture, the argc/argv binding and the guards
+// (none of them moves rdi, rsi after the binding); `main` follows directly.
+//   48 BC <stack_top>        movabs rsp, stack_top   (16-aligned at the call)
+//   E8 <rel32>               call main
+//   F2 48 0F 2C C0           cvttsd2si rax, xmm0     (only for a float result)
+//   48 89 C7                 mov rdi, rax
+//   48 C7 C0 <nr> 00 00 00   mov rax, nr
+//   0F 05                    syscall
+pub fn nbes_stub(prefix: String, stack_top: i64, is_float: i64, nr: i64) -> String {
+    let c1: String = nb_le(prefix, 48200, 2);
+    let c2: String = nb_le(c1, stack_top, 8);
+    let c3: String = nb_push(c2, 232);
+    let c4: String = nb_le(c3, 12 + is_float * 5, 4);
+    let c5: String = nbes_float_result(c4, is_float);
+    let c6: String = nb_le(c5, 13076808, 3);
+    let c7: String = nb_le(c6, 12633928, 3);
+    let c8: String = nb_le(c7, nr, 4);
+    nb_le(c8, 1295, 2)
+}
+
+pub fn nbes_float_result(code: String, is_float: i64) -> String {
+    if is_float == 0 {
+        return code;
+    }
+    nb_le(code, 825372920050, 5)
+}
+
+// 1 when a equals b, else 0.
+pub fn nbes_is(a: i64, b: i64) -> i64 {
+    if a == b {
+        return 1;
+    }
+    0
+}
+
+// Prepare ctx for lowering: kind 3 records the stream use in place (ctx+424)
+// and returns 0; kind 2 with no stream use returns 1, meaning the caller must
+// lower with a private copy whose stream slots are cleared; otherwise 0.
+pub fn nb_ctx_stream_prepare(ctx: i64, uses: i64) -> i64 {
+    if ctx == 0 {
+        return 0;
+    }
+    if __mind_load_i64(ctx) == 3 {
+        __mind_store_i64(ctx + 424, uses);
+        return 0;
+    }
+    if __mind_load_i64(ctx) != 2 {
+        return 0;
+    }
+    if uses != 0 {
+        return 0;
+    }
+    1
+}
