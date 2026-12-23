@@ -40121,9 +40121,9 @@ pub fn nb_resolve_callee(buf: i64, fn_names: i64, n_fns: i64, lo: i64, hi: i64, 
     while k < n_fns {
         let nlo: i64 = __mind_load_i64(fn_names + (k * 2 + 0) * 8);
         let nhi: i64 = __mind_load_i64(fn_names + (k * 2 + 1) * 8);
-        if span_bytes_equal(buf, lo, hi, nlo, nhi) == 1 {
-            found = k;
-            k = n_fns;
+        if nhi - nlo == hi - lo {
+            found = nb_callee_at(buf, lo, hi, nlo, k);
+            k = nb_callee_next(found, k, n_fns);
         }
         k = k + 1;
     }

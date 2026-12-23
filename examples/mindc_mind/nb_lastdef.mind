@@ -271,3 +271,19 @@ pub fn nbfx_find(t: i64, cell: i64, src: i64, lo: i64, hi: i64) -> i64 {
     let s: i64 = nbfx_probe(ix, t, src, lo, hi, nbld_hash(src, lo, hi) % __mind_load_i64(ix + 16));
     __mind_load_i64(ix + 24 + s * 8) - 1
 }
+
+// One row of the scan for a callee (nb_resolve_callee), whose name has the length of
+// the call's: k when it is the name, else -1; then the row to go on from.
+pub fn nb_callee_at(buf: i64, lo: i64, hi: i64, nlo: i64, k: i64) -> i64 {
+    if span_bytes_equal(buf, lo, hi, nlo, nlo + hi - lo) == 1 {
+        return k;
+    }
+    0 - 1
+}
+
+pub fn nb_callee_next(found: i64, k: i64, n: i64) -> i64 {
+    if found < 0 {
+        return k;
+    }
+    n
+}
