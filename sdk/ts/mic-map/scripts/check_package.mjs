@@ -68,39 +68,40 @@ function npm(args, cwd) {
   }
 }
 
-function checkTests(scratch) {
+function checkTests(scratch, pkg) {
   const file = join(scratch, "report.json");
-  npm(["test", "--", "--reporter=json", `--outputFile=${file}`], PACKAGE);
+  npm(["test", "--", "--reporter=json", `--outputFile=${file}`], pkg);
   const report = JSON.parse(readFileSync(file, "utf8"));
   return { problems: testProblems(report, TEST_FLOOR), note: `${report.numPassedTests} passed` };
 }
 
-function checkDist(scratch) {
+function checkDist(scratch, pkg) {
   // A copy with the same layout: the source maps hold relative paths, and the tree stays as it is.
   for (const name of ["src", "package.json", "tsconfig.json"]) {
-    cpSync(join(PACKAGE, name), join(scratch, name), { recursive: true });
+    cpSync(join(pkg, name), join(scratch, name), { recursive: true });
   }
-  symlinkSync(join(PACKAGE, "node_modules"), join(scratch, "node_modules"), "dir");
+  symlinkSync(join(pkg, "node_modules"), join(scratch, "node_modules"), "dir");
   npm(["run", "build"], scratch);
   const built = filesOf(join(scratch, "dist"));
-  return { problems: distProblems(built, filesOf(join(PACKAGE, "dist"))), note: `${built.size} files are equal` };
+  return { problems: distProblems(built, filesOf(join(pkg, "dist"))), note: `${built.size} files are equal` };
 }
 
-function check() {
+/** The exit status: 0 only when each of the checks ran on `pkg` and found no problem. */
+function check(checks, pkg, print) {
   let failed = 0;
-  for (const [name, run] of [["tests", checkTests], ["dist", checkDist]]) {
+  for (const [name, run] of checks) {
     const scratch = mkdtempSync(join(tmpdir(), "mic-map-"));
     let result;
     try {
-      result = run(scratch);
+      result = run(scratch, pkg);
     } catch (error) {
       result = { problems: [error.message], note: "" };
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
     failed += result.problems.length;
-    for (const problem of result.problems) console.log(`[FAIL] ${name}: ${problem}`);
-    if (result.problems.length === 0) console.log(`[PASS] ${name}: ${result.note}`);
+    for (const problem of result.problems) print(`[FAIL] ${name}: ${problem}`);
+    if (result.problems.length === 0) print(`[PASS] ${name}: ${result.note}`);
   }
   return failed === 0 ? 0 : 1;
 }
@@ -114,8 +115,28 @@ function planted(name, problems, want) {
   return ok;
 }
 
+/** A package with no test, and with a dist/ that is not what its build makes. */
+function badPackage(dir) {
+  for (const sub of ["src", "dist"]) mkdirSync(join(dir, sub), { recursive: true });
+  writeFileSync(join(dir, "package.json"), '{"scripts": {"test": "node src/run.mjs", "build": "node src/run.mjs"}}');
+  writeFileSync(join(dir, "tsconfig.json"), "{}");
+  writeFileSync(join(dir, "dist", "a.js"), "old");
+  writeFileSync(join(dir, "src", "run.mjs"), `
+    import { mkdirSync, writeFileSync } from "node:fs";
+    const report = process.argv.find(a => a.startsWith("--outputFile="))?.split("=")[1];
+    if (report) writeFileSync(report, '{"success": true, "numTotalTests": 0, "numPassedTests": 0}');
+    else { mkdirSync("dist"); writeFileSync("dist/a.js", "new"); }`);
+  return dir;
+}
+
 function selfTest() {
   const report = (total, passed, success = true) => ({ success, numTotalTests: total, numPassedTests: passed });
+  const status = (run, pkg = PACKAGE) => {
+    const lines = [];
+    const code = check([["x", run]], pkg, line => lines.push(line.split("\n")[0]));
+    return [`status ${code}, ${lines.join("; ")}`];
+  };
+  const clean = { problems: [], note: "" };
   const results = [
     planted("run of all tests", testProblems(report(3, 3), 3), null),
     planted("run of 0 tests", testProblems(report(0, 0), 3), "the floor is 3"),
@@ -124,6 +145,9 @@ function selfTest() {
     planted("run with a file that did not load", testProblems(report(3, 3, false), 3), "no success"),
     planted("run with a test above the floor", testProblems(report(4, 4), 3), "raise TEST_FLOOR"),
     planted("report without counts", testProblems({ success: true }, 3), "the floor is 3"),
+    planted("check without a problem", status(() => clean), "status 0, [PASS] x"),
+    planted("check with a problem", status(() => ({ ...clean, problems: ["bad"] })), "status 1, [FAIL] x: bad"),
+    planted("check with an npm command that fails", status(() => npm(["run", "no-such-script"], PACKAGE) ?? clean), "status 1, [FAIL] x: npm run no-such-script ended with 1"),
   ];
 
   const scratch = mkdtempSync(join(tmpdir(), "mic-map-"));
@@ -144,6 +168,8 @@ function selfTest() {
       planted("missing file", distProblems(built, tree("missing", d => rmSync(join(d, "a.js")))), "is not committed"),
       planted("stale file", distProblems(built, tree("stale", d => writeFileSync(join(d, "old.js"), ""))), "has no source"),
       planted("empty build", distProblems(none, none), "nothing was compared"),
+      planted("package with no test", status(checkTests, badPackage(join(scratch, "bad"))), "status 1, [FAIL] x: 0 tests passed, the floor is"),
+      planted("package with an old dist", status(checkDist, join(scratch, "bad")), "status 1, [FAIL] x: dist/a.js is not what the build makes"),
     );
   } finally {
     rmSync(scratch, { recursive: true, force: true });
@@ -152,7 +178,7 @@ function selfTest() {
 }
 
 const mode = process.argv.slice(2).join(" ");
-if (mode === "--check") process.exitCode = check();
+if (mode === "--check") process.exitCode = check([["tests", checkTests], ["dist", checkDist]], PACKAGE, console.log);
 else if (mode === "--self-test") process.exitCode = selfTest();
 else {
   console.error("usage: check_package.mjs --check | --self-test");

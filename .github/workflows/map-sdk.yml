@@ -67,7 +67,7 @@ jobs:
         run: npm run typecheck
 
       - name: Package gate self-test (each rule refuses its planted case)
-        run: python3 scripts/run_gate.py --min-asserted 12 sdk/ts/mic-map/scripts/check_package.mjs --self-test
+        run: python3 scripts/run_gate.py --min-asserted 17 sdk/ts/mic-map/scripts/check_package.mjs --self-test
 
       - name: Tests, and dist/ is what the build makes
         # The number of tests that passed is compared with the number in the gate, so
