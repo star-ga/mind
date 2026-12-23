@@ -28,9 +28,17 @@
 // families in a fixed order and returns the first non-zero word. Wired: the string
 // walk (nb_lane_str2.mind). The extern keys are not a walk: nb_lane_extern_check takes
 // the facts of one declaration and is called from nbx_check_row in main.mind. The
-// MINDHOOK test input (the test word) is returned first.
+// MINDHOOK test input (the test word) is returned first. The names of the built-in
+// constructors are a rule on the tokens (bic_decl_site below): the route asks it before
+// it parses, in every mode.
 // PART RULE: intrinsics and parts only.
 
+import std.vec;
+import nb_emit_core;
+import nb_lex_kinds;
+import nb_lex_words;
+import nb_parse_words;
+import nb_parse_payload;
 import nb_lane_str2;
 
 pub fn nb_lane_rules_run(cell: i64, src_addr: i64, user_lo: i64, src_len: i64, items_addr: i64, items_len: i64, all_fns: i64, nb_all: i64, fns: i64, n_fns: i64, ctx: i64) -> i64 {
@@ -45,4 +53,94 @@ pub fn nb_lane_rules_run(cell: i64, src_addr: i64, user_lo: i64, src_len: i64, i
         return test_word;
     }
     nb_lane_str_walk(src_addr, src_len, items_addr, items_len, user_lo, fns, n_fns)
+}
+
+// None, Some, Ok and Err are no names for a declaration: a use of the word is the
+// built-in constructor, so the declared thing could not be reached. Offset of the
+// first such declaration (`let`, `mut`, tuple `let`, const, for, fn, struct, enum,
+// type, a parameter, a field, the payload name of a pattern), or -1. A variant of an
+// enum may have the name: its uses have the enum in front. `pat` is 1 from a `let` to
+// its `=`.
+pub fn bic_decl_site(toks: Vec, buf: i64) -> i64 {
+    let n: i64 = tok_count(toks);
+    let mut p: i64 = 1;
+    let mut pat: i64 = 0;
+    let mut at: i64 = 0 - 1;
+    while p < n {
+        let k: i64 = tok_kind(toks, p - 1);
+        if k == tk_kw_let() {
+            pat = 1;
+        }
+        if k == tk_eq() {
+            pat = 0;
+        }
+        if bic_decl_at(toks, buf, p, k, pat) == 1 {
+            at = tok_lo(toks, p);
+            p = n;
+        }
+        p = p + 1;
+    }
+    at
+}
+// 1 iff token `p`, after a token of kind `before`, declares one of the four names.
+pub fn bic_decl_at(toks: Vec, buf: i64, p: i64, before: i64, pat: i64) -> i64 {
+    if tok_kind(toks, p) != tk_ident() {
+        return 0;
+    }
+    if bic_kind(buf, tok_lo(toks, p), tok_hi(toks, p)) < 0 {
+        return 0;
+    }
+    let after: i64 = tok_kind(toks, p + 1);
+    if pat == 1 {
+        return bic_differ(after, tk_lparen());
+    }
+    if before == tk_kw_fn() {
+        return 1;
+    }
+    if before == tk_ident() {
+        return bic_decl_word(buf, tok_lo(toks, p - 1), tok_hi(toks, p - 1));
+    }
+    if after == tk_colon() {
+        return bic_differ(tok_kind(toks, p + 2), tk_colon());
+    }
+    if before == tk_lparen() {
+        if after == tk_rparen() {
+            if tok_kind(toks, p + 2) == tk_eq() {
+                return 1 - bic_differ(tok_kind(toks, p + 3), tk_gt());
+            }
+        }
+    }
+    0
+}
+pub fn bic_differ(a: i64, b: i64) -> i64 {
+    if a == b {
+        return 0;
+    }
+    1
+}
+// 1 iff buf[lo..hi) is const, for, struct, enum or type: the next word is a new name.
+pub fn bic_decl_word(buf: i64, lo: i64, hi: i64) -> i64 {
+    if is_const_kw(buf, lo, hi) == 1 {
+        return 1;
+    }
+    if is_ident_for(buf, lo, hi) == 1 {
+        return 1;
+    }
+    if is_ident_type(buf, lo, hi) == 1 {
+        return 1;
+    }
+    let mut w: i64 = 0;
+    let mut i: i64 = hi - 1;
+    while i >= lo {
+        w = w * 256 + load_byte(buf, i);
+        i = i - 1;
+    }
+    // "struct" and "enum" as little-endian words
+    if w == 127970521019507 {
+        return 1;
+    }
+    if w == 1836412517 {
+        return 1;
+    }
+    0
 }

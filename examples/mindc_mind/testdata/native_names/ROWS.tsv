@@ -187,3 +187,55 @@ type_for_u32_value	10	fn main() -> i64 { let mut s: i64 = 0; for u32 in 42949672
 type_for_u32_continue	3	fn main() -> i64 { let mut s: i64 = 0; for u32 in 4294967294..4294967298 { if u32 == 4294967294 { continue; } s = s + 1; if s > 50 { return 9; } } return s; }
 type_for_i32_count	4	fn main() -> i64 { let mut s: i64 = 0; for i32 in 2147483646..2147483650 { s = s + 1; if s > 50 { return 9; } } return s; }
 type_for_i32_hidden	10	fn main() -> i64 { let mut s: i64 = 0; for i32 in 2147483646..2147483650 { s = s + i32 - 2147483646 + 1; i32 = 3; if s > 50 { return 9; } } return s; }
+reserved_None_let	REFUSED	fn main() -> i64 { let None: i64 = 4; return 1; }
+reserved_Some_let	REFUSED	fn main() -> i64 { let Some: i64 = 4; return 1; }
+reserved_Ok_let	REFUSED	fn main() -> i64 { let Ok: i64 = 4; return 1; }
+reserved_Err_let	REFUSED	fn main() -> i64 { let Err: i64 = 4; return 1; }
+reserved_Some_let_used	REFUSED	fn main() -> i64 { let Some: i64 = 4; return Some * 10 + 1; }
+reserved_Ok_let_used	REFUSED	fn main() -> i64 { let Ok: i64 = 4; return Ok * 10 + 1; }
+reserved_Ok_let_mut	REFUSED	fn main() -> i64 { let mut Ok: i64 = 4; Ok = 5; return 1; }
+reserved_Err_let_mut	REFUSED	fn main() -> i64 { let mut Err: i64 = 4; Err = 5; return 1; }
+reserved_None_let_untyped	REFUSED	fn main() -> i64 { let None = 4; return 1; }
+reserved_Err_let_untyped	REFUSED	fn main() -> i64 { let Err = 4; return 1; }
+reserved_None_let_tuple	REFUSED	fn main() -> i64 { let (None, b) = (4, 5); return b; }
+reserved_Some_let_tuple	REFUSED	fn main() -> i64 { let (Some, b) = (4, 5); return b; }
+reserved_Some_let_tuple_last	REFUSED	fn main() -> i64 { let (b, Some) = (4, 5); return b; }
+reserved_Ok_let_tuple_last	REFUSED	fn main() -> i64 { let (b, Ok) = (4, 5); return b; }
+reserved_Ok_let_inner	REFUSED	fn main() -> i64 { let mut s: i64 = 0; if s == 0 { let Ok: i64 = 4; s = 1; } return s; }
+reserved_Err_let_inner	REFUSED	fn main() -> i64 { let mut s: i64 = 0; if s == 0 { let Err: i64 = 4; s = 1; } return s; }
+reserved_None_param	REFUSED	fn f(None: i64) -> i64 { return 1; } fn main() -> i64 { return f(4); }
+reserved_Some_param	REFUSED	fn f(Some: i64) -> i64 { return 1; } fn main() -> i64 { return f(4); }
+reserved_Ok_param	REFUSED	fn f(Ok: i64) -> i64 { return 1; } fn main() -> i64 { return f(4); }
+reserved_Err_param	REFUSED	fn f(Err: i64) -> i64 { return 1; } fn main() -> i64 { return f(4); }
+reserved_None_param_second	REFUSED	fn f(a: i64, None: i64) -> i64 { return a; } fn main() -> i64 { return f(4, 5); }
+reserved_Some_param_second	REFUSED	fn f(a: i64, Some: i64) -> i64 { return a; } fn main() -> i64 { return f(4, 5); }
+reserved_Some_for	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for Some in 0..3 { s = s + 1; } return s; }
+reserved_Ok_for	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for Ok in 0..3 { s = s + 1; } return s; }
+reserved_Ok_const	REFUSED	const Ok: i64 = 4; fn main() -> i64 { return 1; }
+reserved_Err_const	REFUSED	const Err: i64 = 4; fn main() -> i64 { return 1; }
+reserved_None_fn	REFUSED	fn None(x: i64) -> i64 { return x; } fn main() -> i64 { return 1; }
+reserved_Err_fn	REFUSED	fn Err(x: i64) -> i64 { return x; } fn main() -> i64 { return 1; }
+reserved_None_struct	REFUSED	struct None { x: i64 } fn main() -> i64 { return 1; }
+reserved_Some_struct	REFUSED	struct Some { x: i64 } fn main() -> i64 { return 1; }
+reserved_Some_enum	REFUSED	enum Some { A, B } fn main() -> i64 { return 1; }
+reserved_Ok_enum	REFUSED	enum Ok { A, B } fn main() -> i64 { return 1; }
+reserved_Ok_alias	REFUSED	type Ok = i64; fn main() -> i64 { return 1; }
+reserved_Err_alias	REFUSED	type Err = i64; fn main() -> i64 { return 1; }
+reserved_None_field	REFUSED	struct Q { a: i64 } struct Z { None: i64 } fn main() -> i64 { let q: Q = Q { a: 1 }; return q.a; }
+reserved_Err_field	REFUSED	struct Q { a: i64 } struct Z { Err: i64 } fn main() -> i64 { let q: Q = Q { a: 1 }; return q.a; }
+reserved_None_match_bind	REFUSED	enum E { A(i64), B } fn main() -> i64 { let e: E = E::A(4); let x: i64 = match e { E::A(None) => 1, E::B => 9, }; return x; }
+reserved_Some_match_bind	REFUSED	enum E { A(i64), B } fn main() -> i64 { let e: E = E::A(4); let x: i64 = match e { E::A(Some) => 1, E::B => 9, }; return x; }
+reserved_Ok_match_bind	REFUSED	enum E { A(i64), B } fn main() -> i64 { let e: E = E::A(4); let x: i64 = match e { E::A(Ok) => 1, E::B => 9, }; return x; }
+reserved_Err_match_bind	REFUSED	enum E { A(i64), B } fn main() -> i64 { let e: E = E::A(4); let x: i64 = match e { E::A(Err) => 1, E::B => 9, }; return x; }
+reserved_None_variant_payload	4	enum E { None(i64), Z } fn main() -> i64 { let e: E = E::None(4); let x: i64 = match e { E::None(v) => v, E::Z => 9, }; return x; }
+reserved_Some_variant_payload	4	enum E { Some(i64), Z } fn main() -> i64 { let e: E = E::Some(4); let x: i64 = match e { E::Some(v) => v, E::Z => 9, }; return x; }
+reserved_Ok_variant_payload	4	enum E { Ok(i64), Z } fn main() -> i64 { let e: E = E::Ok(4); let x: i64 = match e { E::Ok(v) => v, E::Z => 9, }; return x; }
+reserved_Err_variant_payload	4	enum E { Err(i64), Z } fn main() -> i64 { let e: E = E::Err(4); let x: i64 = match e { E::Err(v) => v, E::Z => 9, }; return x; }
+reserved_None_longer	5	fn main() -> i64 { let Nonex: i64 = 4; return Nonex + 1; }
+reserved_Some_longer	5	fn main() -> i64 { let Somex: i64 = 4; return Somex + 1; }
+reserved_Ok_longer	5	fn main() -> i64 { let Okx: i64 = 4; return Okx + 1; }
+reserved_Err_longer	5	fn main() -> i64 { let Errx: i64 = 4; return Errx + 1; }
+reserved_None_lower	5	fn main() -> i64 { let none: i64 = 4; return none + 1; }
+reserved_Some_lower	5	fn main() -> i64 { let some: i64 = 4; return some + 1; }
+reserved_Ok_lower	5	fn main() -> i64 { let ok: i64 = 4; return ok + 1; }
+reserved_Err_lower	5	fn main() -> i64 { let err: i64 = 4; return err + 1; }

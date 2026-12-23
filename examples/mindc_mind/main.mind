@@ -42158,16 +42158,16 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
             return 0;
         }
     }
+    let taken: i64 = bic_decl_site(tokens, src_addr);
+    if taken >= 0 {
+        return nb_lane_reason_put(nb_lane_pack(80, taken));
+    }
     let ast_root: i64 = parse_native(tokens, src_addr);
     let items_addr: i64 = ast_child0(ast_root);
     let items_len: i64 = ast_aux(ast_root);
 
-    // B0 fail-closed: if the parser poisoned ANY top-level item (an unrecognized
-    // item-start token — e.g. an item-level attribute like an inline hint, whose
-    // stray hash/bracket lexes to tk_unsupported), refuse the WHOLE compile (0B)
-    // rather than silently dropping the marker and emitting the surrounding fns.
-    // Never fires during self-compile (main.mind's top-level items are all
-    // recognized), so the byte-identity loop is unchanged.
+    // B0 fail-closed: a top-level item that the parser poisoned (its first token
+    // starts no item) refuses the WHOLE compile, never a marker dropped in silence.
     if nb_items_any_unsupported(items_addr, items_len, 0) == 1 {
         return 0;
     }

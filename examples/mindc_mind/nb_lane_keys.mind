@@ -17,7 +17,7 @@
 // magic nb_lane_key_magic() ("MINDKEY" and the byte 1). The committed copy of that
 // dump is testdata/lane_keys.txt, and self_host_native_diag_smoke.py compares the two.
 // Id ranges: 16-31 source, type and binop keys, 32-63 string keys (40, 41 and 42 are the renamed string
-// refusals), 64-79 extern keys.
+// refusals), 64-79 extern keys, 80-95 name keys.
 //
 // The first 8 bytes of the stdin image may also be one of two other magics:
 //   nb_lane_self_magic() ("MINDSLF" and the byte 1): self mode, then the usual v1 or v2 header.
@@ -178,12 +178,16 @@ pub fn nb_lane_key_name(key_id: i64, dst: i64) -> i64 {
         // "lane.extern.callconv"
         return nbk_name(dst, 8392569155549553004, 7812726532189614693, 1986948963, 0, 20);
     }
+    if key_id == 80 {
+        // "lane.source.reserved_name"
+        return nbk_name(dst, 8462108867959873900, 7310298161231520626, 7881702178860398194, 101, 25);
+    }
     0
 }
 
-// The number of rows, and the id of row i (ids 16-27, 32-42, 64-67).
+// The number of rows, and the id of row i (ids 16-27, 32-42, 64-67, 80).
 pub fn nb_lane_key_count() -> i64 {
-    27
+    28
 }
 
 pub fn nb_lane_key_at(i: i64) -> i64 {
@@ -193,7 +197,10 @@ pub fn nb_lane_key_at(i: i64) -> i64 {
     if i < 23 {
         return 20 + i;
     }
-    41 + i
+    if i < 27 {
+        return 41 + i;
+    }
+    53 + i
 }
 
 // The decimal digits of n (n >= 0) at dst; the count written.

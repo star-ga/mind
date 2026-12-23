@@ -25,3 +25,4 @@
 65 lane.extern.arity
 66 lane.extern.signature_mismatch
 67 lane.extern.callconv
+80 lane.source.reserved_name

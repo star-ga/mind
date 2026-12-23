@@ -120,7 +120,7 @@ TAIL = " No artifact written.\n"
 PROG = "fn helper(a: i64) -> i64 {\n    return a + 1;\n}\nfn main() -> i64 {\n    return helper(1);\n}\n"
 STD = "fn std_one(a: i64) -> i64 {\n    return a;\n}\n"
 UTF = "fn main() -> i64 {\n    print(\"\u00e9\"); return 0;\n}\n"
-# The three renamed refusals, fed directly: (source, key, text after the key; the sites are by hand).
+# The three renamed refusals and the reserved name, fed directly: (source, key, text after the key; the sites are by hand).
 RENAMED = [
     ("raw_newline", "fn main() -> i64 {\n    print(\"ab\ncd\");\n    return 0;\n}\n", "lane.string.raw_newline",
      " in fn `main` at line 2, column 11 of the composed user image."),
@@ -128,6 +128,8 @@ RENAMED = [
      "lane.string.escape", " in fn `main` at line 3, column 11 of the composed user image."),
     ("escape_toplevel", "const T: i64 = \"a\\x41\";\nfn main() -> i64 { return T; }\n", "lane.string.escape",
      " at line 1, column 16 of the composed user image."),
+    ("reserved_name", "fn helper() -> i64 { return 1; }\nfn main() -> i64 {\n    let None: i64 = 4;\n    return 1;\n}\n",
+     "lane.source.reserved_name", " in fn `main` at line 3, column 9 of the composed user image."),
 ]
 
 
@@ -143,7 +145,7 @@ def window_program(n: int, size: int) -> str:
 
 
 # The rows of frame_checks. The last row counts them, so a row skipped without a line turns it red.
-FRAME_ROWS = 36
+FRAME_ROWS = 38
 
 
 def frame_checks(direct: pathlib.Path) -> int:
@@ -158,7 +160,7 @@ def frame_checks(direct: pathlib.Path) -> int:
         print(f"  {'PASS' if ok else 'FAIL'}  frame {label}{': ' + detail if detail and not ok else ''}")
 
     committed = (_HERE / "testdata" / "lane_keys.txt").read_bytes()
-    row("MINDKEY table == testdata/lane_keys.txt", lane_key_table(direct) == committed and committed.count(b"\n") == 27)
+    row("MINDKEY table == testdata/lane_keys.txt", lane_key_table(direct) == committed and committed.count(b"\n") == 28)
     for name, src, key, where in RENAMED:
         rc, out, err = feed(direct, src)
         want = HEAD + key + ")" + where + TAIL
