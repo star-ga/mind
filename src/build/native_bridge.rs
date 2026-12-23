@@ -43,6 +43,7 @@ mod seed;
 mod shadow;
 #[cfg(feature = "std-surface")]
 mod signed_postfix;
+#[cfg(feature = "std-surface")]
 pub mod tool;
 
 #[cfg(feature = "std-surface")]
