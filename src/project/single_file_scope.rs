@@ -590,7 +590,12 @@ fn capture_scope<'a>(
     let entry_canonical = entry.canonicalize().unwrap_or_else(|_| entry.to_path_buf());
     let entry_module_path = source_root.key(entry);
     let mut by_path = BTreeMap::<String, Candidate>::new();
-    let mut stems = BTreeMap::<String, Vec<String>>::new();
+    // A sibling may import the entry back (an import cycle), so its stem counts too.
+    let entry_stem = entry.file_stem().and_then(|value| value.to_str());
+    let mut stems = BTreeMap::from([(
+        entry_stem.unwrap_or_default().to_string(),
+        vec![entry_module_path.clone()],
+    )]);
     for (path, source) in candidates {
         let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
         if canonical == entry_canonical {
@@ -626,11 +631,12 @@ fn capture_scope<'a>(
     fn resolve_import(
         path: &[String],
         candidates: &BTreeMap<String, Candidate>,
+        entry: &str,
         stems: &BTreeMap<String, Vec<String>>,
     ) -> Option<String> {
         super::artifact::resolve_import_module(
             path,
-            |key| candidates.contains_key(key),
+            |key| key == entry || candidates.contains_key(key),
             |stem| {
                 stems
                     .get(stem)
@@ -641,7 +647,7 @@ fn capture_scope<'a>(
 
     let mut pending = BTreeSet::new();
     for path in local_import_segments(&entry_imports) {
-        if let Some(key) = resolve_import(&path, &by_path, &stems) {
+        if let Some(key) = resolve_import(&path, &by_path, &entry_module_path, &stems) {
             pending.insert(key);
         }
     }
@@ -653,15 +659,14 @@ fn capture_scope<'a>(
         let Some(candidate) = by_path.get(&key) else {
             continue;
         };
-        let module = candidate.module.as_ref().ok_or_else(|| {
+        candidate.module.as_ref().ok_or_else(|| {
             anyhow::anyhow!(
                 "imported sibling {} does not parse",
                 candidate.path.display()
             )
         })?;
-        let _ = module;
         for path in local_import_segments(&candidate.imports) {
-            if let Some(dep) = resolve_import(&path, &by_path, &stems) {
+            if let Some(dep) = resolve_import(&path, &by_path, &entry_module_path, &stems) {
                 if !linked.contains(&dep) {
                     pending.insert(dep);
                 }
@@ -672,14 +677,14 @@ fn capture_scope<'a>(
 
     let mut resolved_imports = BTreeMap::new();
     for path in local_import_segments(&entry_imports) {
-        if let Some(target) = resolve_import(&path, &by_path, &stems) {
+        if let Some(target) = resolve_import(&path, &by_path, &entry_module_path, &stems) {
             resolved_imports.insert((entry_module_path.clone(), path), target);
         }
     }
     for (owner, candidate) in &by_path {
         if candidate.module.is_some() {
             for path in local_import_segments(&candidate.imports) {
-                if let Some(target) = resolve_import(&path, &by_path, &stems) {
+                if let Some(target) = resolve_import(&path, &by_path, &entry_module_path, &stems) {
                     resolved_imports.insert((owner.clone(), path), target);
                 }
             }

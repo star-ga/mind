@@ -202,3 +202,24 @@ fn a_temporary_manifest_never_scopes_an_entry() {
         );
     }
 }
+
+#[test]
+fn a_sibling_that_imports_the_entry_back_resolves_it() {
+    // Two part files of one recursive parser import each other. Compiled alone, one
+    // of them is the entry; the other must still see the functions of the entry with
+    // their declared types.
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().canonicalize().unwrap();
+    let entry_source = "import b;\n\npub fn fa(n: i64) -> i64 {\n    fb(n)\n}\n";
+    std::fs::write(root.join("a.mind"), entry_source).unwrap();
+    let sibling = "import a;\n\npub fn fb(n: i64) -> i64 {\n    fa(n)\n}\n";
+    std::fs::write(root.join("b.mind"), sibling).unwrap();
+    let candidates = [root.join("a.mind"), root.join("b.mind")];
+    let scope = capture_project_scope(&candidates[0], entry_source, &candidates, &root).unwrap();
+    // The captured map, not `resolve_import_path`: that one falls back to the module
+    // table, and the visible functions of a module (`visible_fns`) read the map only.
+    let (entry, other) = (&scope.sources()[0], &scope.sources()[1]);
+    let key = (other.module_path().to_string(), vec!["a".to_string()]);
+    let target = scope.resolved_imports.get(&key).map(String::as_str);
+    assert_eq!(target, Some(entry.module_path()));
+}
