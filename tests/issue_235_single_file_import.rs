@@ -285,9 +285,10 @@ fn a_misspelled_import_in_the_entry_keeps_its_unused_warning() {
 
 #[test]
 fn each_file_of_an_import_cycle_checks_alone() {
-    // The other file compares what the checked file returns: it must see the type.
-    let a = "import b;\n\npub fn fa(n: i64) -> i64 {\n    fb(n)\n}\n";
-    let b = "import a;\n\npub fn fb(n: i64) -> i64 {\n    if fa(n) == 0 {\n        1\n    } else {\n        2\n    }\n}\n";
+    // `b` compares two results of `a`: checked alone, `a` needs `b` to see their types.
+    let a =
+        "import b;\n\npub fn fz() -> i64 {\n    0\n}\n\npub fn fa(n: i64) -> i64 {\n    fb(n)\n}\n";
+    let b = "import a;\n\npub fn fb(n: i64) -> i64 {\n    if fa(n) == fz() {\n        1\n    } else {\n        2\n    }\n}\n";
     let files = [("a.mind", a), ("b.mind", b)];
     let root = project_with_sources("cycle", "a.mind", &["a.mind", "b.mind"], &files);
     for file in ["a.mind", "b.mind"] {
