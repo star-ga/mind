@@ -8,16 +8,17 @@ name: Release
 # completed `ci.yml` run has proven green on every gate named in
 # .github/required-ci-jobs.tsv.
 #
-# This workflow deliberately owns no gates of its own and creates no refs of its
-# own. It used to do the opposite: `release` gated on `needs: build` alone, and
-# the build job's whole step list was Checkout / Install Rust / Cache / Install
-# cross / Build / Package / Upload — no test, no keystone, no cross-substrate
-# identity. Because CI lives in a separate workflow with no `tags:` trigger,
-# nothing about a tag push ever started those gates, so binaries could be
-# published from a commit whose CI was red, skipped by `paths-ignore`, or never
-# run. The `workflow_dispatch` path was worse: it took a free-text `version` and
-# minted `v$version` at whatever branch it was dispatched on, publishing a
-# non-draft release from a commit that need never have been reviewed or merged.
+# This workflow deliberately owns no gates of its own, except the version check
+# that reads the other repositories, and creates no refs of its own. It used to
+# do the opposite: `release` gated on `needs: build` alone, and the build job's
+# whole step list was Checkout / Install Rust / Cache / Install cross / Build /
+# Package / Upload — no test, no keystone, no cross-substrate identity. Because
+# CI lives in a separate workflow with no `tags:` trigger, nothing about a tag
+# push ever started those gates, so binaries could be published from a commit
+# whose CI was red, skipped by `paths-ignore`, or never run. The
+# `workflow_dispatch` path was worse: it took a free-text `version` and minted
+# `v$version` at whatever branch it was dispatched on, publishing a non-draft
+# release from a commit that need never have been reviewed or merged.
 #
 # Both holes are now closed by the `gate` job below, and both are asserted
 # statically by scripts/check_release_gating.py so they cannot silently reopen.
