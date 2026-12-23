@@ -368,6 +368,10 @@ enum ValueKind {
     },
 }
 
+/// `(param_mlir_types, ret_mlir_type)`, MLIR type strings (`"f64"` / `"i64"` / …).
+#[cfg(feature = "std-surface")]
+type AbiSignature = (Vec<String>, Option<String>);
+
 /// `extern "C"` fn signature stored in `LoweringContext::extern_c_fns`:
 /// (param_types, ret_type, is_varargs, vararg_hints, callconv, binding).
 #[cfg(feature = "std-surface")]
@@ -487,18 +491,13 @@ struct LoweringContext {
     /// is the same computation in a different location — byte-identical.
     #[cfg(feature = "std-surface")]
     needs_malloc: bool,
-    /// RFC 0012 §5.1 — function-ABI signature table, threaded in from
-    /// `IRModule::fn_signatures` at the top of `lower_ir_to_mlir`.
-    ///
-    /// name → `(param_mlir_types, ret_mlir_type)`, each pre-resolved to an MLIR
-    /// type string (`"f64"` / `"f32"` / `"i64"`). The `Instr::FnDef` arm reads
-    /// it to emit each `func.func` parameter and the `-> T` return slot with the
-    /// declared float type instead of the default i64 ABI, and to seed each
-    /// f64/f32 param's `ValueKind` so the scalar BinOp dispatch and the return
-    /// see them as floats. Every sub-context shares it; a write (`Rc::make_mut`)
-    /// stays in the context that writes. Empty for i64-only modules. Gated.
+    /// RFC 0012 §5.1 — ABI signature by function name, from `IRModule::fn_signatures`.
+    /// The `Instr::FnDef` arm emits each `func.func` parameter and return slot with the
+    /// declared type and seeds each param's `ValueKind`. Every sub-context shares the
+    /// table; a write (`Rc::make_mut`) stays in the context that writes.
+    /// Empty for an IR built without signatures. Gated.
     #[cfg(feature = "std-surface")]
-    fn_signatures: Rc<BTreeMap<String, (Vec<String>, Option<String>)>>,
+    fn_signatures: Rc<BTreeMap<String, AbiSignature>>,
     /// NARROW-INT ABI — per-fn parameter `ValueKind`s derived from the ORIGINAL
     /// `TypeAnn` list (not the ABI string table above, which is signedness-lossy:
     /// both `i32` and `u32` stringify to `"i32"`). Keyed by fn name, parallel to
