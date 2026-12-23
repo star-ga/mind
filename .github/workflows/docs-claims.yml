@@ -115,6 +115,8 @@ jobs:
         # Same job as the gate it tests, deliberately: this job already has a row
         # in .github/required-ci-jobs.tsv, so the step is release-required
         # without a new row (verify: python3 scripts/check_release_gating.py).
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           python3 scripts/run_gate.py scripts/test_no_ai_attribution.py
           python3 scripts/run_gate.py scripts/test_identity_exact.py
