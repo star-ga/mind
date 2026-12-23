@@ -17,7 +17,8 @@ import nb_parse_result;
 // Binding precedence (higher = tighter). Ordering EXACTLY matches the Rust mindc
 // Pratt table (src/parser/mod.rs peek_binop, tightest->loosest by lbp):
 //   `as`(15) > `* / %`(13) > `| & ^ << >>`(ALL lbp 11, one level) >
-//   `+ -`(9) > comparison `== != < <= > >=`(5) > `&&`(3) > `||`(1) > assignment.
+//   `+ -`(9) > comparison `== != < <= > >=`(5) > `&&`(3) > `||`(1).
+// An `=` is no infix operator: the statement parser reads an assignment.
 // The five bitwise/shift ops share ONE level, LEFT-associative (the Pratt loop
 // calls the RHS with prec+1, so `a | b & c` == `(a | b) & c`), and that level is
 // TIGHTER than additive and LOOSER than multiplicative — this is the corrected
@@ -25,9 +26,6 @@ import nb_parse_result;
 // split pipe/caret/amp into distinct levels. (`as` is consumed in postfix
 // position, not via this table.)
 pub fn infix_prec(kind: i64) -> i64 {
-    if kind == tk_eq() {
-        return 1;
-    }
     if kind == tk_oror() {
         return 2;
     }
