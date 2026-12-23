@@ -37,6 +37,9 @@ fn a_loop_over_the_name_of_a_constant_has_a_made_name() {
     assert!(is_made(&format!("const K: [i64; 2] = [1, 2];\n{main}")));
     assert!(!is_made(&format!("const L: i64 = 7;\n{main}")));
     assert!(!is_made(main));
+    assert!(is_made(&format!("enum E {{ J, K }}\n{main}")), "a variant");
+    assert!(is_made(&format!("{main}enum E {{ J, K(i64) }}\n")), "below");
+    assert!(!is_made(&format!("enum K {{ J, L }}\n{main}")));
 }
 
 /// A name that only the project table knows is not seen by the file; the end of the range that

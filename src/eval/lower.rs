@@ -1454,6 +1454,7 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
         collect_local_consts(&module.items, &mut consts, &mut const_types);
         crate::ir::set_module_consts(consts);
         crate::ir::set_module_const_types(const_types);
+        for_hygiene::set_own_variants(&module.items);
     }
     let mut ir = IRModule::new();
     // Built-in Result/Option PRELUDE. MIND has no source-level prelude, but
@@ -9813,8 +9814,7 @@ pub(super) fn lower_expr_inner(
             //     scoped to that iteration and the counter is untouched.
             //  3. A top-level body `let VAR` shadows the counter, so the step
             //     advances the shadow and the loop never ends (`body_redeclares`).
-            //  4. `VAR` is the name of a constant, or `END` reads that name: later
-            //     reads, and `END`, would find the counter (`hides_constant`).
+            //  4. `VAR` names a constant or a variant, or `END` reads it (`hides_constant`).
             // For the overwhelmingly common case — `END` is a pure expression over
             // consts/idents unwritten in the body, `VAR` is a fresh name, and the body
             // neither assigns nor re-declares `VAR` — both are identical. There the OLD desugar
@@ -9831,7 +9831,7 @@ pub(super) fn lower_expr_inner(
             };
             let body_declares_var = body_redeclares(body, var);
             let needs_hygiene = env.contains_key(var)
-                || hides_constant(var, end)
+                || hides_constant(var, end, ir)
                 || body_assigns_var
                 || body_declares_var
                 || end_has_call
