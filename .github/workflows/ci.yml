@@ -973,7 +973,7 @@ jobs:
         # the lint refuses a gate source that prints those shapes by hand. Pure
         # Python, no build artifacts — runs beside the wiring lint, fails fast.
         # Measured floor.
-        run: python3 scripts/run_gate.py --min-asserted 97 tests/gate_assert_count_contract_test.py
+        run: python3 scripts/run_gate.py --min-asserted 109 tests/gate_assert_count_contract_test.py
         working-directory: ${{ github.workspace }}
 
       - name: Bootstrap advancement harness controls
