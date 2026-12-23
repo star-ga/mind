@@ -9,6 +9,9 @@
 # Limits: a version has numbers and dots only, so a tag with a suffix (v1.2.3-rc.1) does not pass the full check. Of
 # "mic@2.1" only the 2 is compared. SERVER_VERSION of src/bin/mind-ai.rs is the number of that server alone: no fact.
 # The version in a comment of scripts/install.sh and scripts/install.ps1 is an example of the option: no fact.
+# Also left out: prose, comments, examples and literals that repeat a value; sdk/ts/mic-map/dist, the output of the
+# build of its src; the MIC3_VERSION bytes of src/ir/compact/v3/format.rs, which number the encodings inside of mic@3;
+# the ir-format of mind-nerve in docs/version-matrix.md, which is read from the Mind.toml of mind-nerve.
 
 [repos.mind-spec]
 url = "https://github.com/star-ga/mind-spec"
@@ -67,6 +70,7 @@ places = [
   { repo = "mind", path = "src/ir/compact/mod.rs", regex = '^pub const MIC_HEADER: &str = "mic@([0-9]+)";' },
   { repo = "mind", path = "src/bin/mind-ai.rs", regex = '^const MIC_VERSION: u32 = ([0-9]+);' },
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| mic@([0-9]+) \(canonical IR text\)' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| \*\*mind\*\* \|.* mic@([0-9]+) \(text\)' },
   { repo = "mind-spec", path = "", regex = '' },
 ]
 
@@ -78,6 +82,7 @@ places = [
   { repo = "mind", path = "config/capabilities.toml", regex = '^trace_hash_anchor\s*=\s*"mic@([0-9]+)"' },
   { repo = "mind", path = "src/ir/compact/v3/format.rs", regex = '^pub const MIC3_MAGIC: \[u8; 4\] = \*b"MIC([0-9]+)";' },
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| mic@([0-9]+) \(binary codec\)' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| \*\*mind\*\* \|.* mic@([0-9]+) \(binary\)' },
   { repo = "mind-spec", path = "", regex = '' },
 ]
 
@@ -88,6 +93,7 @@ places = [
   { repo = "mind", path = "config/capabilities.toml", regex = '^legacy_dataflow_text\s*=\s*"mic@([0-9]+)' },
   { repo = "mind", path = "src/ir/compact/v2/mod.rs", regex = '^pub const MIC2_HEADER: &str = "mic@([0-9]+)";' },
   { repo = "mind", path = "sdk/ts/mic-map/src/index.ts", regex = '^export const MIC2_VERSION = "mic@([0-9]+)";' },
+  { repo = "mind", path = "sdk/ts/mic-map/src/mic2_parse.ts", regex = '^export const MIC2_HEADER = "mic@([0-9]+)";' },
 ]
 
 [[fact]]
@@ -98,6 +104,8 @@ places = [
   { repo = "mind", path = "src/ir/compact/v2/mod.rs", regex = '^pub const MICB_VERSION: u8 = 0x0([0-9]);' },
   { repo = "mind", path = "sdk/ts/mic-map/src/micb.ts", regex = '^export const MICB_VERSION = 0x0([0-9]);' },
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| MICB_VERSION in mind-mem \| 0x0([0-9])' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| \*\*mind-mem\*\* \|.*\(MICB_VERSION=0x0([0-9]) ' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = 'mic_map\.py` \| `MICB_VERSION = 0x0([0-9])` \|$' },
   { repo = "mind-mem", path = "src/mind_mem/mic_map.py", regex = '^MICB_VERSION\s*(?::[^=]*)?=\s*0x0([0-9])' },
 ]
 
@@ -125,6 +133,7 @@ rule = "equal"
 places = [
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| \*\*mind-mem\*\* \|[^|]*\|[^|]*\| \*\*([0-9.]+)\*\*' },
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| mind-mem PyPI version \| ([0-9.]+) \|' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = 'PyPI `mind-mem ([0-9.]+)`' },
   { repo = "mind-mem", path = "pyproject.toml", toml = "project.version" },
 ]
 
@@ -134,6 +143,8 @@ rule = "equal"
 places = [
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| \*\*mind-nerve\*\* \|[^|]*\|[^|]*\| \*\*([0-9.]+)\*\*' },
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| mind-nerve Python __version__ \| ([0-9.]+) \|' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = '`__version__ = "([0-9.]+)"`' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = 'PyPI `mind-nerve ([0-9.]+)`' },
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| mind-nerve Mind\.toml version \| ([0-9.]+) \|' },
   { repo = "mind-nerve", path = "Mind.toml", toml = "package.version" },
   { repo = "mind-nerve", path = "python/mind_nerve/__init__.py", regex = '^__version__\s*=\s*"([^"]+)"' },
