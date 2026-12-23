@@ -5,8 +5,12 @@
 //! A stored image is the build of its source, it can only read, write and exit, and the
 //! documented command makes it.
 
-use super::support::{MINDC, ROOT, alone, build, build_stored, row, tool_source};
-use libmind::build::native_bridge::tool::{FMT, TRAILING_WHITESPACE};
+use super::support::{MINDC, ROOT, alone, build, tool_source};
+#[cfg(feature = "cross-module-imports")]
+use super::support::{build_stored, row};
+use libmind::build::native_bridge::tool::FMT;
+#[cfg(feature = "cross-module-imports")]
+use libmind::build::native_bridge::tool::TRAILING_WHITESPACE;
 use std::path::Path;
 use std::process::{Command, Output};
 
