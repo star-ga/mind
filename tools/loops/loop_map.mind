@@ -1,0 +1,176 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The statement in the place of a map: `for i in LO..HI { x = f(x) }` is `x = V` when the values
+// of `x` come to a V with f(V) = V within the turns of the loop.
+//
+// The map runs at compile time from the value of `x` before the loop, with the functions of the
+// file (`loop_eval`). Every other end has its own code: a circle, a value that grows out of the
+// range of Q16.16, a loop that ends before V, more than 65536 steps, a form with no value.
+
+import front_buf;
+import front_mem;
+import loop_eval;
+import loop_num;
+import loop_ops;
+import loop_scope;
+import loop_state;
+import loop_tree;
+import loop_type;
+
+fn loop_most_turns() -> i64 {
+    65536
+}
+
+// Every number that a map had, in a table of 2^18 places: a number, and the map it is from. The
+// table stays for the next map, and a place of an older map counts as free.
+fn loop_seen_new(p: i64) -> i64 {
+    if loop_get(p, 176) == 0 {
+        loop_put(p, 176, mem_zeroed(loop_get(p, 0), 262144 * 16))
+    }
+    loop_put(p, 184, loop_get(p, 184) + 1)
+}
+
+// 1 when the map had the number `v` before. It is in the table then.
+fn loop_seen(p: i64, v: i64) -> i64 {
+    let table: i64 = loop_get(p, 176);
+    let map: i64 = loop_get(p, 184);
+    let mixed: i64 = v * 7046029254386353131;
+    let mut at: i64 = (mixed >> 40) & 262143;
+    while __mind_load_i64(table + at * 16 + 8) - map == 0 {
+        if __mind_load_i64(table + at * 16) - v == 0 {
+            return 1;
+        }
+        at = (at + 1) & 262143;
+    }
+    __mind_store_i64(table + at * 16, v);
+    __mind_store_i64(table + at * 16 + 8, map);
+    0
+}
+
+// Has the value left the range from -2^30 to 2^30? The smallest i64 has no positive form and
+// counts as inside.
+fn loop_far(v: i64, ty: i64) -> i64 {
+    if ty == 65 && v < 0 {
+        return 1;
+    }
+    let mut size: i64 = v;
+    if v < 0 {
+        size = 0 - v;
+    }
+    if size > 1073741824 {
+        return 1;
+    }
+    0
+}
+
+// One turn: the value of the map for `v`, as a value of the accumulator.
+fn loop_turn(p: i64, v: i64, ty: i64) -> i64 {
+    loop_unbind(p, 0);
+    loop_put(p, 160, 0);
+    loop_bind(p, loop_part(p, 0), ty, v);
+    let next: i64 = loop_eval(p, loop_part(p, 1), 0);
+    loop_convert(p, next, loop_value_type(p), ty)
+}
+
+// Run the map. Returns 0 with the fixed point in the state, or the code of the refusal.
+fn loop_iterate(p: i64, seed: i64, turns: i64, ty: i64) -> i64 {
+    let mut v: i64 = seed;
+    let mut i: i64 = 0;
+    loop_seen_new(p);
+    loop_seen(p, v);
+    loop_put(p, 128, 0);
+    while i < turns && i < loop_most_turns() {
+        let next: i64 = loop_turn(p, v, ty);
+        if loop_stopped(p) == 1 {
+            return 2214;
+        }
+        if loop_far(next, ty) == 1 {
+            return 2212;
+        }
+        if next - v == 0 {
+            loop_put(p, 168, v);
+            return 0;
+        }
+        if loop_seen(p, next) == 1 {
+            return 2211;
+        }
+        v = next;
+        i = i + 1;
+    }
+    if turns <= loop_most_turns() {
+        return 2213;
+    }
+    2210
+}
+
+fn loop_no_fixed_point(p: i64, code: i64) -> i64 {
+    if code == 2211 {
+        return loop_no(p, "map enters a cycle of length >= 2 (the value depends on N mod k, not a fixed point)");
+    }
+    if code == 2212 {
+        return loop_no(p, "map diverges / overflows the Q16.16 range (rejected, never saturated)");
+    }
+    if code == 2213 {
+        return loop_no(p, "map does not reach a fixed point within the N iterations (the result depends on N)");
+    }
+    if code == 2015 {
+        return loop_no(p, "no implicit int↔float conversion (RFC 0011); write the value in the declared type or use an explicit `as` cast");
+    }
+    if code == 2214 && loop_get(p, 144) <= 0 {
+        return loop_no(p, "the maps of the file need too many steps at compile time");
+    }
+    if code == 2214 {
+        return loop_no(p, "map is not purely comptime-evaluable (an unresolved/looping call, an unsupported construct, or a division by zero)");
+    }
+    loop_no(p, "map does not reach a fixed point within the iteration fuel")
+}
+
+fn loop_map_fails(p: i64, id: i64, code: i64) -> i64 {
+    loop_no_fixed_point(p, code);
+    loop_refuse(p, id, code);
+    0 - 1
+}
+
+// The statement for the map of the shape, which is the item `i` of the list `l`, or -1 and a
+// refusal.
+pub fn loop_close_map(p: i64, l: i64, i: i64) -> i64 {
+    let id: i64 = ivec_get(l, i);
+    let name: i64 = loop_part(p, 0);
+    if loop_is_const(p, loop_part(p, 3)) * loop_is_const(p, loop_part(p, 4)) == 0 {
+        loop_no(p, "loop bounds are not compile-time constants (S3 requires const LO/HI to determine the fixed point at compile time)");
+        loop_refuse(p, id, 2215);
+        return 0 - 1;
+    }
+    let turns: i64 = loop_turns(loop_fold(p, loop_part(p, 3)), loop_fold(p, loop_part(p, 4)));
+    let from: i64 = loop_scope_value(p, name, l);
+    let mut known: i64 = 0;
+    if from != 0 {
+        known = loop_is_const(p, from);
+    }
+    if known == 0 {
+        loop_no(p, "accumulator seed is not a compile-time constant (S3 requires a `let <acc> = <const>` before the loop)");
+        loop_refuse(p, id, 2215);
+        return 0 - 1;
+    }
+    let seed: i64 = loop_fold(p, from);
+    let ty: i64 = loop_type_name(p, name);
+    if seed < 0 - 2147483648 || seed > 2147483647 || seed < 0 && ty == 65 {
+        return loop_map_fails(p, id, 2212);
+    }
+    if ty == 3 {
+        return loop_map_fails(p, id, 2015);
+    }
+    if ty < 8 || loop_fits(seed, ty) == 0 {
+        return loop_map_fails(p, id, 2214);
+    }
+    loop_put(p, 168, seed);
+    if turns > 0 {
+        let code: i64 = loop_iterate(p, seed, turns, ty);
+        if code != 0 {
+            return loop_map_fails(p, id, code);
+        }
+    }
+    loop_assign(p, name, loop_int(p, loop_get(p, 168)))
+}

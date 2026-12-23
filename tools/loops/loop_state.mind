@@ -1,0 +1,103 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The state of the pass. `loop_open` begins a file; the tree is that of the parser state.
+//
+// p: [0] memory of the pass  [8] parser state  [16] items  [24] refusals  [32] receipts
+//     [40] changes  [48] variables and [56] table of names (loop_scope)  [64] names in the table
+//     [72], [80] start and end of the loop of now
+//     [88], [96] address and length of the reason why no form fits
+//     [104] constant term of the last affine form  [112] 1 = the last fold has no value
+//     [120] the loop shape of now
+//     evaluation: [128] 1 = no value  [136] type of the last value  [144] steps left for the file
+//     [152] values in scope  [160] where the values of this function begin  [168] last value
+//     [176] numbers that a map had  [184] number of the map  [192] first variable of the function
+//     [200] 1 for each node that the walk has seen  [208] module system or 0
+//     [216] record of the file of now  [224] records of the files  (loop_files)
+//     [232] record of the file of the last function that was found, 0 for the file of now
+//     [240] parser state for the new text  [248] offsets of the changes in the new text
+//     [256] bits of the accumulator of now
+//
+// refusal: loop, code, address and length of the reason   (4 words)
+// receipt: form 0 sum, 1 power; then a, b, p, hi, constant or r, p, hi, constant, 0 (6 words)
+// change:  the loop, the statement in its place, and 1 = a `0` stands behind it, 2 = the loop is
+//     refused after all, because the new text does not parse   (3 words)
+// value:   name, type, value, place + 1 of the value that it hides   (4 words)
+// shape:   name, factor or map, constant term, start, end (5 words)
+
+import front_buf;
+import front_mem;
+import front_nodes;
+import front_state;
+
+pub fn loop_get(p: i64, at: i64) -> i64 {
+    __mind_load_i64(p + at)
+}
+pub fn loop_put(p: i64, at: i64, v: i64) -> i64 {
+    __mind_store_i64(p + at, v);
+    0
+}
+
+pub fn loop_new() -> i64 {
+    let m: i64 = mem_new();
+    let p: i64 = mem_zeroed(m, 264);
+    loop_put(p, 0, m);
+    loop_put(p, 24, grow_new(m));
+    loop_put(p, 32, grow_new(m));
+    loop_put(p, 40, grow_new(m));
+    loop_put(p, 48, grow_new(m));
+    loop_put(p, 120, mem_zeroed(m, 40));
+    loop_put(p, 152, grow_new(m));
+    loop_put(p, 224, grow_new(m));
+    loop_put(p, 248, grow_new(m));
+    p
+}
+
+// Begin the file of the parser state `st` with the items `items`.
+pub fn loop_open(p: i64, st: i64, items: i64) -> i64 {
+    loop_put(p, 8, st);
+    loop_put(p, 16, items);
+    grow_cut(loop_get(p, 24), 0);
+    grow_cut(loop_get(p, 32), 0);
+    grow_cut(loop_get(p, 40), 0);
+    grow_cut(loop_get(p, 48), 0);
+    grow_cut(loop_get(p, 152), 0);
+    grow_cut(loop_get(p, 224), 0);
+    loop_put(p, 200, mem_zeroed(st_mem(st), st_nodes(st) + 8));
+    loop_put(p, 208, 0);
+    loop_put(p, 216, 0);
+    loop_put(p, 232, 0);
+    loop_put(p, 56, 0);
+    loop_put(p, 64, 0);
+    loop_put(p, 144, 0);
+    loop_put(p, 192, 0)
+}
+
+pub fn loop_st(p: i64) -> i64 {
+    __mind_load_i64(p + 8)
+}
+
+// Keep the reason why a form does not fit. Returns -1.
+pub fn loop_no(p: i64, why: String) -> i64 {
+    loop_put(p, 88, why.addr);
+    loop_put(p, 96, why.len);
+    0 - 1
+}
+
+// Refuse the loop `id` with the reason of `loop_no`. Returns 0.
+pub fn loop_refuse(p: i64, id: i64, code: i64) -> i64 {
+    let l: i64 = loop_get(p, 24);
+    grow_push(l, id);
+    grow_push(l, code);
+    grow_push(l, loop_get(p, 88));
+    grow_push(l, loop_get(p, 96))
+}
+
+// The parts of the shape: 0 name, 1 factor or map, 2 constant term, 3 start, 4 end.
+pub fn loop_part(p: i64, k: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(p + 120) + k * 8)
+}
+pub fn loop_set_part(p: i64, k: i64, v: i64) -> i64 {
+    loop_put(loop_get(p, 120), k * 8, v)
+}

@@ -1,0 +1,181 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The names of a file and of a function, and the value that a variable has before a loop, when the
+// source tells it.
+//
+// table, 8 words for each name of the file, by its number:
+//     [0] the function, [8] the type node of an alias, [16] that of a constant; 0 none, -1 two
+//     [24] place + 1 of the variable of now, [32] number + 1 of the type with this name
+//     [40] place + 1 of its value in a map that runs (loop_eval)
+//     [48], [56] the constant and the function of another file (loop_files); 0 not asked, -1 none
+// variable, 5 words: name, type, the expression of its value or 0, the list in which it got that
+//     value, the variable that it hides + 1
+//
+// The value is known to a loop only in the list that gave it, and until a statement can write the
+// name. So a variable that is written in a branch or in a loop before has no known value.
+
+import front_buf;
+import front_kinds;
+import front_mem;
+import front_names;
+import front_nodes;
+import front_shape;
+import front_state;
+import loop_state;
+
+pub fn loop_cell(p: i64, name: i64, at: i64) -> i64 {
+    __mind_load_i64(p + 56) + name * 64 + at
+}
+
+// The word `at` of the table for a name, 0 for a name that is not of the file.
+pub fn loop_item(p: i64, name: i64, at: i64) -> i64 {
+    if name <= 0 || name >= loop_get(p, 64) {
+        return 0;
+    }
+    __mind_load_i64(loop_cell(p, name, at))
+}
+
+fn loop_item_new(p: i64, name: i64, at: i64, v: i64) -> i64 {
+    let cell: i64 = loop_cell(p, name, at);
+    if at > 0 && __mind_load_i64(cell) != 0 {
+        __mind_store_i64(cell, 0 - 1)
+    } else {
+        __mind_store_i64(cell, v)
+    }
+    0
+}
+
+// Fill the table. The last function with a name counts, as in the compiler.
+pub fn loop_items(p: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let size: i64 = stab_count(st_stab(st)) + 1;
+    let l: i64 = loop_get(p, 16);
+    loop_put(p, 56, mem_zeroed(st_mem(st), size * 64));
+    loop_put(p, 64, size);
+    let mut i: i64 = 0;
+    while i < ivec_len(l) {
+        let id: i64 = ivec_get(l, i);
+        if node_is(st, id, nk_fn_def()) == 1 && node_a(st, id) > 0 {
+            loop_item_new(p, node_a(st, id), 0, id)
+        }
+        if node_is(st, id, nk_type_alias()) == 1 {
+            loop_item_new(p, node_a(st, id), 8, node_b(st, id))
+        }
+        if node_is(st, id, nk_const()) == 1 {
+            loop_item_new(p, node_a(st, id), 16, node_b(st, id))
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The word `k` of the variable at a place: 1 type, 2 value, 3 list.
+pub fn loop_var(p: i64, at: i64, k: i64) -> i64 {
+    grow_get(loop_get(p, 48), at + k)
+}
+
+pub fn loop_scope_len(p: i64) -> i64 {
+    grow_len(loop_get(p, 48))
+}
+
+// The variables of a function begin here. Gives the old begin.
+pub fn loop_scope_begin(p: i64, at: i64) -> i64 {
+    let old: i64 = loop_get(p, 192);
+    loop_put(p, 192, at);
+    old
+}
+
+pub fn loop_scope_add(p: i64, name: i64, ty: i64, value: i64, list: i64) -> i64 {
+    let l: i64 = loop_get(p, 48);
+    let at: i64 = grow_len(l);
+    grow_push(l, name);
+    grow_push(l, ty);
+    grow_push(l, value);
+    grow_push(l, list);
+    grow_push(l, loop_item(p, name, 24));
+    __mind_store_i64(loop_cell(p, name, 24), at + 1);
+    0
+}
+
+// Drop the variables from the place `n` on. What they hid is seen again.
+pub fn loop_scope_cut(p: i64, n: i64) -> i64 {
+    let l: i64 = loop_get(p, 48);
+    let mut at: i64 = grow_len(l) - 5;
+    while at >= n {
+        __mind_store_i64(loop_cell(p, grow_get(l, at), 24), grow_get(l, at + 4));
+        at = at - 5;
+    }
+    grow_cut(l, n)
+}
+
+// The place of the variable `name` of this function, or -1.
+pub fn loop_scope_find(p: i64, name: i64) -> i64 {
+    let at: i64 = loop_item(p, name, 24) - 1;
+    if at < loop_get(p, 192) {
+        return 0 - 1;
+    }
+    at
+}
+
+// The variable got the value of an expression in this list. 0 is a value that is not known.
+pub fn loop_scope_set(p: i64, name: i64, value: i64, list: i64) -> i64 {
+    let at: i64 = loop_scope_find(p, name);
+    if at >= 0 {
+        grow_set(loop_get(p, 48), at + 2, value);
+        grow_set(loop_get(p, 48), at + 3, list)
+    }
+    0
+}
+
+// The expression that gave the variable its value in this list, or 0.
+pub fn loop_scope_value(p: i64, name: i64, list: i64) -> i64 {
+    let at: i64 = loop_scope_find(p, name);
+    if at < 0 {
+        return 0;
+    }
+    if loop_var(p, at, 3) - list != 0 {
+        return 0;
+    }
+    loop_var(p, at, 2)
+}
+
+// Forget the value of each variable that the node can write: an assignment or `&mut` in it. A new
+// variable with the same name in it counts as the old one, so more is forgotten than must be.
+pub fn loop_forget(p: i64, id: i64) -> i64 {
+    if id <= 0 {
+        return 0;
+    }
+    let st: i64 = loop_st(p);
+    let kind: i64 = node_kind(st, id);
+    if kind - nk_assign() == 0 {
+        loop_scope_set(p, node_a(st, id), 0, 0)
+    }
+    if kind - nk_ref() == 0 && node_a(st, id) != 0 && node_is(st, node_b(st, id), nk_lit_ident()) == 1 {
+        loop_scope_set(p, node_a(st, node_b(st, id)), 0, 0)
+    }
+    let mut shape: i64 = shape_of(st, kind);
+    let mut slot: i64 = 0;
+    while shape != 0 {
+        let what: i64 = shape & 15;
+        if what == 3 {
+            loop_forget(p, node_slot(st, id, slot))
+        }
+        if what == 4 {
+            loop_forget_list(p, node_slot(st, id, slot))
+        }
+        shape = shape >> 4;
+        slot = slot + 1;
+    }
+    0
+}
+
+pub fn loop_forget_list(p: i64, l: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < ivec_len(l) {
+        loop_forget(p, ivec_get(l, i));
+        i = i + 1;
+    }
+    0
+}

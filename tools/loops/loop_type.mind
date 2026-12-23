@@ -1,0 +1,283 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The types that the pass needs: integers with their width and sign.
+//
+// 0 not known, or no integer   1 a number in the source, or an expression of such numbers
+// 2 `bool`   3 `f32` or `f64`  8, 16, 32, 64 with a sign   9, 17, 33, 65 without a sign
+//
+// A value of a type is an i64: its own number for each type but 65, its bits for 65.
+
+import front_kinds;
+import front_mem;
+import front_names;
+import front_nodes;
+import front_ops;
+import front_state;
+import loop_files;
+import loop_scope;
+import loop_state;
+
+// The bits of an integer type, 0 for each other one.
+pub fn loop_bits_of(ty: i64) -> i64 {
+    ty / 8 * 8
+}
+
+// The number for the text of a type name.
+fn loop_type_word(a: i64, len: i64) -> i64 {
+    let all: String = "bool f32  f64  i8   u8   i16  u16  i32  u32  i64  u64  ";
+    let mut k: i64 = 0;
+    while k < 11 {
+        let mut n: i64 = 0;
+        while __mind_load_i8(all.addr + k * 5 + n) != 32 {
+            n = n + 1;
+        }
+        if bytes_eq(all.addr + k * 5, n, a, len) == 1 {
+            if k < 3 {
+                return 2 + (k + 1) / 2;
+            }
+            return (8 << ((k - 3) / 2)) + (k - 3) % 2;
+        }
+        k = k + 1;
+    }
+    0
+}
+
+// The number of a type name. An alias of the file counts as its type.
+fn loop_type_named(p: i64, first: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let mut name: i64 = first;
+    let mut steps: i64 = 0;
+    while steps < 16 {
+        let n: i64 = loop_type_word(stab_addr(st_stab(st), name), stab_len(st_stab(st), name));
+        if n != 0 {
+            return n;
+        }
+        let other: i64 = loop_item(p, name, 8);
+        if other <= 0 {
+            return 0;
+        }
+        if node_is(st, other, tk_named()) == 0 {
+            return 0;
+        }
+        name = node_a(st, other);
+        steps = steps + 1;
+    }
+    0
+}
+
+// The number of the type node `ty`, 0 for no type. The table keeps the answer for a name.
+pub fn loop_type(p: i64, ty: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    if ty <= 0 {
+        return 0;
+    }
+    if node_is(st, ty, tk_named()) == 0 {
+        return 0;
+    }
+    if node_a(st, ty) >= loop_get(p, 64) {
+        return loop_type_named(p, node_a(st, ty));
+    }
+    let cell: i64 = loop_cell(p, node_a(st, ty), 32);
+    if __mind_load_i64(cell) == 0 {
+        __mind_store_i64(cell, loop_type_named(p, node_a(st, ty)) + 1)
+    }
+    __mind_load_i64(cell) - 1
+}
+
+// Keep the bits that the type has.
+pub fn loop_cut(v: i64, ty: i64) -> i64 {
+    if ty < 8 || ty >= 64 {
+        return v;
+    }
+    let width: i64 = ty / 8 * 8;
+    if ty % 2 == 1 {
+        return v & ((1 << width) - 1);
+    }
+    (v << (64 - width)) >> (64 - width)
+}
+
+// 1 when the type holds the number `v` of the source as it is.
+pub fn loop_fits(v: i64, ty: i64) -> i64 {
+    let kept: i64 = loop_cut(v, ty);
+    if kept - v == 0 {
+        return 1;
+    }
+    0
+}
+
+// The type of an operation on two types, or 0. A number of the source takes the type of the
+// other side, and a `bool` counts as an i64. Two integer types have no common type here.
+pub fn loop_join(a: i64, b: i64) -> i64 {
+    if a - b == 0 {
+        return a;
+    }
+    if a == 0 || b == 0 || a == 3 || b == 3 {
+        return 0;
+    }
+    if a == 1 && b != 2 {
+        return b;
+    }
+    if b == 1 && a != 2 {
+        return a;
+    }
+    if a + b == 3 || a == 2 && b == 64 || b == 2 && a == 64 {
+        return 64;
+    }
+    0
+}
+
+fn loop_type_two(p: i64, id: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let op: i64 = node_a(st, id);
+    if op < 9 {
+        return 2;
+    }
+    if op_is_tensor(op) == 1 {
+        return 0;
+    }
+    let left: i64 = loop_type_of(p, node_b(st, id));
+    let right: i64 = loop_type_of(p, node_c(st, id));
+    if op == 16 || op == 17 {
+        if right == 0 || left == 1 && right != 1 {
+            return 0;
+        }
+        return left;
+    }
+    let both: i64 = loop_join(left, right);
+    if both == 2 && (op < 13 || op > 15) {
+        return 64;
+    }
+    both
+}
+
+// The type of an expression in the scope of now.
+pub fn loop_type_of(p: i64, id: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let kind: i64 = node_kind(st, id);
+    if kind - nk_lit_int() == 0 {
+        return 1;
+    }
+    if kind - nk_lit_float() == 0 {
+        return 3;
+    }
+    if kind - nk_lit_bool() == 0 || kind - nk_not() == 0 {
+        return 2;
+    }
+    if kind - nk_lit_ident() == 0 {
+        if node_b(st, id) != 0 {
+            return 0;
+        }
+        return loop_type_name(p, node_a(st, id));
+    }
+    if kind - nk_paren() == 0 || kind - nk_bitnot() == 0 || kind - nk_neg() == 0 {
+        let ty: i64 = loop_type_of(p, node_a(st, id));
+        if ty == 2 && kind - nk_paren() != 0 {
+            return 0;
+        }
+        return ty;
+    }
+    if kind - nk_binary() == 0 {
+        return loop_type_two(p, id);
+    }
+    if kind - nk_as() == 0 {
+        return loop_type(p, node_b(st, id));
+    }
+    if kind - nk_call() == 0 {
+        let f: i64 = loop_function(p, id);
+        if f != 0 && loop_scope_find(p, node_a(st, id)) < 0 {
+            let back: i64 = loop_enter(p, loop_get(p, 232));
+            let ty: i64 = loop_type(p, node_d(loop_st(p), f));
+            loop_enter(p, back);
+            return ty;
+        }
+    }
+    0
+}
+
+// The type of a name: a variable of the function, else a constant of the file or of an import.
+pub fn loop_type_name(p: i64, name: i64) -> i64 {
+    let at: i64 = loop_scope_find(p, name);
+    if at >= 0 {
+        return loop_var(p, at, 1);
+    }
+    if loop_item(p, name, 16) != 0 {
+        return loop_type(p, loop_item(p, name, 16));
+    }
+    let node: i64 = loop_imported(p, name, 5);
+    if node == 0 {
+        return 0;
+    }
+    let back: i64 = loop_enter(p, loop_get(p, 232));
+    let ty: i64 = loop_type(p, node_b(loop_st(p), node));
+    loop_enter(p, back);
+    ty
+}
+
+// The function of the file or of an import that a plain call names, or 0. Its file is in the state
+// (`loop_imported`). A user asks if a variable hides it.
+pub fn loop_function(p: i64, call: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let name: i64 = node_a(st, call);
+    if node_c(st, call) != 0 || node_f(st, call) != 0 {
+        return 0;
+    }
+    if loop_item(p, name, 0) != 0 {
+        loop_put(p, 232, 0);
+        return loop_item(p, name, 0);
+    }
+    loop_imported(p, name, 1)
+}
+
+// The type of a variable that `let` makes: that of the note, else that of the value.
+pub fn loop_type_let(p: i64, id: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    if node_c(st, id) != 0 {
+        return loop_type(p, node_c(st, id));
+    }
+    let ty: i64 = loop_type_of(p, node_d(st, id));
+    if ty == 1 {
+        return 64;
+    }
+    ty
+}
+
+// 1 when each name in the factor or the term of a loop is an integer.
+pub fn loop_names_hold(p: i64, id: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let kind: i64 = node_kind(st, id);
+    if kind - nk_lit_ident() == 0 {
+        if loop_type_of(p, id) >= 8 {
+            return 1;
+        }
+        return 0;
+    }
+    if kind - nk_paren() == 0 || kind - nk_neg() == 0 {
+        return loop_names_hold(p, node_a(st, id));
+    }
+    if kind - nk_binary() == 0 {
+        return loop_names_hold(p, node_b(st, id)) * loop_names_hold(p, node_c(st, id));
+    }
+    1
+}
+
+// 1 when each name in a pure expression has the type `ty`.
+pub fn loop_names_are(p: i64, id: i64, ty: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let kind: i64 = node_kind(st, id);
+    if kind - nk_lit_ident() == 0 {
+        let own: i64 = loop_type_of(p, id);
+        if own - ty == 0 {
+            return 1;
+        }
+        return 0;
+    }
+    if kind - nk_paren() == 0 || kind - nk_neg() == 0 {
+        return loop_names_are(p, node_a(st, id), ty);
+    }
+    if kind - nk_binary() == 0 {
+        return loop_names_are(p, node_b(st, id), ty) * loop_names_are(p, node_c(st, id), ty);
+    }
+    1
+}

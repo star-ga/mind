@@ -1,0 +1,60 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The pass: each `for` with the mark `#[collapse]` becomes its closed form or a refusal.
+//
+// No marked loop stays in silence: it is closed in each list of statements, also in the arm of a
+// `match`, in a block that is a value and in a closure. Between the items of the file, and as
+// `for x in xs`, it is refused. So is a loop whose closed form the parser cannot read (loop_fit).
+//
+//     let p: i64 = loop_new();
+//     st_open(st, addr, len);
+//     let items: i64 = parse_source(st);
+//     let refused: i64 = loop_collapse(p, st, items);
+//
+// With the module system, for the module `m`, names of imports are known too:
+//
+//     let refused: i64 = loop_collapse_in(p, mo, m);
+//
+// The tree changes in its place: the list that holds the loop holds the new statement. With a
+// refusal the tree is no program for the next stage: the refused loops still stand in it.
+
+import front_nodes;
+import front_state;
+import front_buf;
+import loop_eval;
+import loop_files;
+import loop_find;
+import loop_fit;
+import loop_scope;
+import loop_state;
+import loop_walk;
+import mo_table;
+
+fn loop_run_pass(p: i64) -> i64 {
+    if loop_any(p) == 0 {
+        return 0;
+    }
+    loop_put(p, 144, loop_most_steps());
+    loop_rest_walk(p, loop_get(p, 16), 0);
+    if grow_len(loop_get(p, 24)) == 0 {
+        loop_fit(p)
+    }
+    grow_len(loop_get(p, 24)) / 4
+}
+
+// Run the pass on the tree of `st`. Returns the count of the refused loops.
+pub fn loop_collapse(p: i64, st: i64, items: i64) -> i64 {
+    loop_open(p, st, items);
+    loop_items(p);
+    loop_run_pass(p)
+}
+
+// Run the pass on the tree of the module `m`, which must have one (`mo_parsed` 0).
+pub fn loop_collapse_in(p: i64, mo: i64, m: i64) -> i64 {
+    loop_open(p, mo_tree(mo, m), mo_items(mo, m));
+    loop_put(p, 208, mo);
+    loop_enter(p, loop_file(p, m));
+    loop_run_pass(p)
+}

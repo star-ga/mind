@@ -1,0 +1,114 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The files of a set: a constant or a function of an import is read in its own file, with the names
+// and the types of that file.
+//
+// record of a file: module, parser state, items, table of names, size of the table   (5 words)
+// record of a declaration: record of its file, node   (2 words)
+
+import front_buf;
+import front_mem;
+import front_state;
+import loop_scope;
+import loop_state;
+import mo_find;
+import mo_state;
+import mo_table;
+
+// Go to the file of a record; 0 stays. Gives the record of the file before.
+pub fn loop_enter(p: i64, file: i64) -> i64 {
+    let back: i64 = loop_get(p, 216);
+    if file == 0 {
+        return back;
+    }
+    loop_put(p, 216, file);
+    loop_put(p, 8, __mind_load_i64(file + 8));
+    loop_put(p, 16, __mind_load_i64(file + 16));
+    loop_put(p, 56, __mind_load_i64(file + 24));
+    loop_put(p, 64, __mind_load_i64(file + 32));
+    back
+}
+
+// The record of the module `m`, or 0 for a file with no tree. The first one is the file of the pass.
+pub fn loop_file(p: i64, m: i64) -> i64 {
+    let l: i64 = loop_get(p, 224);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        if __mind_load_i64(grow_get(l, i)) - m == 0 {
+            return grow_get(l, i);
+        }
+        i = i + 1;
+    }
+    let mo: i64 = loop_get(p, 208);
+    let st: i64 = mo_tree(mo, m);
+    if st == 0 {
+        return 0;
+    }
+    let file: i64 = mem_zeroed(st_mem(st), 40);
+    __mind_store_i64(file, m);
+    __mind_store_i64(file + 8, st);
+    __mind_store_i64(file + 16, mo_items(mo, m));
+    grow_push(l, file);
+    let back: i64 = loop_enter(p, file);
+    loop_items(p);
+    __mind_store_i64(file + 24, loop_get(p, 56));
+    __mind_store_i64(file + 32, loop_get(p, 64));
+    loop_enter(p, back);
+    file
+}
+
+// The declaration that exactly one import of the file of now gives for the name, or -1.
+fn loop_search(p: i64, name: i64, kind: i64) -> i64 {
+    let mo: i64 = loop_get(p, 208);
+    let here: i64 = __mind_load_i64(loop_get(p, 216));
+    let word: i64 = mo_name_in(mo, loop_st(p), name);
+    let mut from: i64 = 0 - 1;
+    let mut node: i64 = 0;
+    let mut k: i64 = 0;
+    while k < mo_import_count(mo, here) {
+        let m: i64 = mo_im_target(mo_import(mo, here, k));
+        if m >= 0 && m - from != 0 {
+            let de: i64 = mo_out(mo, m, word, kind);
+            if de != 0 && node != 0 {
+                return 0 - 1;
+            }
+            if de != 0 {
+                node = mo_de_node(de);
+                from = m;
+            }
+        }
+        k = k + 1;
+    }
+    if node <= 0 || loop_file(p, from) == 0 {
+        return 0 - 1;
+    }
+    let found: i64 = mem_zeroed(st_mem(loop_st(p)), 16);
+    __mind_store_i64(found, loop_file(p, from));
+    __mind_store_i64(found + 8, node);
+    found
+}
+
+// The node of the function (`kind` 1) or of the constant (5) that the name means in the file of
+// now, when an import gives it, or 0. The record of its file is in the state for `loop_enter`.
+pub fn loop_imported(p: i64, name: i64, kind: i64) -> i64 {
+    loop_put(p, 232, 0);
+    if loop_get(p, 208) == 0 || name <= 0 || name >= loop_get(p, 64) {
+        return 0;
+    }
+    let mut at: i64 = 56;
+    if kind == 5 {
+        at = 48;
+    }
+    let cell: i64 = loop_cell(p, name, at);
+    if __mind_load_i64(cell) == 0 {
+        __mind_store_i64(cell, loop_search(p, name, kind))
+    }
+    let found: i64 = __mind_load_i64(cell);
+    if found < 0 {
+        return 0;
+    }
+    loop_put(p, 232, __mind_load_i64(found));
+    __mind_load_i64(found + 8)
+}
