@@ -484,3 +484,5 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
   each node kind (7 i64 words, 56 bytes; the readers are in nb_ast.mind).
 - `nb_parse_result.mind`: What a parser fn returns (`ParseResult`: next position and node),
   the assignment nodes, and the small nodes that a desugar makes.
+- `nb_parse_words.mind`: Identifier words that the parser reads by their bytes: statement
+  words, type words and the cast width tables.

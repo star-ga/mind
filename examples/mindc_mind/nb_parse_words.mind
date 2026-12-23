@@ -1,0 +1,388 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Identifier words that the parser reads by their bytes: statement words, type
+// words and the cast width tables.
+
+import std.vec;
+import nb_emit_core;
+import nb_ast;
+import nb_prim_desc;
+import nb_lex_kinds;
+
+// ===== Return-keyword detector =====
+
+pub fn is_ident_return(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 6 {
+        if load_byte(buf, lo) == 114 {
+            if load_byte(buf, lo + 1) == 101 {
+                if load_byte(buf, lo + 2) == 116 {
+                    if load_byte(buf, lo + 3) == 117 {
+                        if load_byte(buf, lo + 4) == 114 {
+                            if load_byte(buf, lo + 5) == 110 {
+                                return 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+// `break` (98,114,101,97,107).
+pub fn is_ident_break(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 5 {
+        if load_byte(buf, lo + 0) == 98 {
+            if load_byte(buf, lo + 1) == 114 {
+                if load_byte(buf, lo + 2) == 101 {
+                    if load_byte(buf, lo + 3) == 97 {
+                        if load_byte(buf, lo + 4) == 107 {
+                            return 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+// `continue` (99,111,110,116,105,110,117,101).
+pub fn is_ident_continue(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 8 {
+        if load_byte(buf, lo + 0) == 99 {
+            if load_byte(buf, lo + 1) == 111 {
+                if load_byte(buf, lo + 2) == 110 {
+                    if load_byte(buf, lo + 3) == 116 {
+                        if load_byte(buf, lo + 4) == 105 {
+                            if load_byte(buf, lo + 5) == 110 {
+                                if load_byte(buf, lo + 6) == 117 {
+                                    if load_byte(buf, lo + 7) == 101 {
+                                        return 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+// `mut` (109,117,116): the optional mutability marker after `let`.
+pub fn is_ident_mut(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 3 {
+        if load_byte(buf, lo + 0) == 109 {
+            if load_byte(buf, lo + 1) == 117 {
+                if load_byte(buf, lo + 2) == 116 {
+                    return 1;
+                }
+            }
+        }
+    }
+    0
+}
+
+// `as` (the cast keyword) lexes as a bare 2-byte ident: 'a'=97, 's'=115. The cast
+// keyword is reserved, so no MIND identifier can spell `as`; matching by content is
+// unambiguous (mirrors is_ident_mut / is_ident_while).
+pub fn is_ident_as(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 2 {
+        if load_byte(buf, lo + 0) == 97 {
+            if load_byte(buf, lo + 1) == 115 {
+                return 1;
+            }
+        }
+    }
+    0
+}
+
+// The type name `i64` (3 bytes: 'i'=105, '6'=54, '4'=52). Used to gate the `as`
+// cast to the WIDENING-to-i64 target, whose value passthrough is exact for every
+// integer source width. Narrowing targets (i8/i16/i32) would need a real
+// two's-complement truncation and are deliberately NOT matched here — they stay
+// fail-closed rather than passthrough-miscompile.
+pub fn is_ident_i64(buf: i64, lo: i64, hi: i64) -> i64 {
+    if prim_code_of(buf, lo, hi) == prim_code_i64() {
+        return 1;
+    }
+    0
+}
+
+// The type name `f64` (3 bytes: 'f'=102, '6'=54, '4'=52). Gate for the
+// int->f64 WIDENING cast `EXPR as f64` (cvtsi2sd). Only an INT source is
+// accepted; a float source poisons in nb_expr's ast_cast arm (fail-closed).
+pub fn is_ident_f64(buf: i64, lo: i64, hi: i64) -> i64 {
+    let c: i64 = prim_code_of(buf, lo, hi);
+    if prim_code_is_float(c) == 1 {
+        if prim_code_bits(c) == 64 {
+            return 1;
+        }
+    }
+    0
+}
+
+// The ast_cast aux sentinel for an int->f64 widening cast. Distinct from the
+// integer cast widths (8/16/32/64) so nb_count_expr / nb_expr / nb_node_dtype
+// route the cvtsi2sd convert instead of a movsx truncate or the i64 saturator.
+pub fn nb_castw_f64() -> i64 {
+    1064
+}
+
+// The NARROWING signed cast targets `i8`/`i16`/`i32` -> 8/16/32, else 0. `i64` is
+// the widening passthrough gated by is_ident_i64. Used by parse_postfix_rest to wrap
+// `EXPR as iN` in an ast_cast node carrying the target width.
+pub fn narrow_cast_width(buf: i64, lo: i64, hi: i64) -> i64 {
+    let w: i64 = prim_code_width(prim_code_of(buf, lo, hi));
+    if w < 64 {
+        if w > 0 {
+            return w;
+        }
+    }
+    0
+}
+
+// UNSIGNED narrowing-cast MASK for the let-annotation path. Cast expressions use
+// unsigned_cast_width and retain their typed ast_cast node so mic@3 can emit the
+// canonical source-kind-dependent `__mind_conv_uN` call instead of an equivalent
+// integer-only mask. Returns 255 / 65535 / 4294967295 for u8/u16/u32, else 0.
+pub fn unsigned_cast_mask(buf: i64, lo: i64, hi: i64) -> i64 {
+    let w: i64 = unsigned_cast_width(buf, lo, hi);
+    if w == 0 {
+        return 0;
+    }
+    prim_width_mask(w)
+}
+
+// The fixed-width unsigned cast targets: `u8`->8, `u16`->16, `u32`->32, else 0.
+pub fn unsigned_cast_width(buf: i64, lo: i64, hi: i64) -> i64 {
+    let w: i64 = prim_code_width(prim_code_of(buf, lo, hi));
+    if w < 0 {
+        return 0 - w;
+    }
+    0
+}
+
+// The width code of a type name: 8/16/32 signed, -8/-16/-32 unsigned, else 64.
+pub fn prim_width_code(buf: i64, lo: i64, hi: i64) -> i64 {
+    prim_code_width(prim_code_of(buf, lo, hi))
+}
+
+pub fn ast_cast_is_unsigned(buf: i64, node: i64) -> i64 {
+    if prim_code_width(prim_code_of(buf, ast_child1(node), ast_child2(node))) < 0 {
+        return 1;
+    }
+    0
+}
+
+// ===== One-pass local scalar alias metadata =================================
+//
+// The self-host parser intentionally keeps `type NAME = TARGET;` as a single
+// unsupported item because aliases have no runtime instruction. ABI metadata
+// still needs the same module-local view as Rust's LocalTypeAliases. Build that
+// view from the caller's existing token stream exactly once. A slot is
+// name_lo,name_hi,target_lo,target_hi,state,width; state 1 means resolving,
+// 2 resolved narrow, and 3 opaque (wide, unsupported, or cyclic).
+pub fn is_ident_type(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo != 4 {
+        return 0;
+    }
+    if load_byte(buf, lo + 0) == 116 {
+        if load_byte(buf, lo + 1) == 121 {
+            if load_byte(buf, lo + 2) == 112 {
+                if load_byte(buf, lo + 3) == 101 {
+                    return 1;
+                }
+            }
+        }
+    }
+    0
+}
+
+// ===== Range-`for` (parse-time desugar to `let` + `while`) =====
+//
+// `for VAR in LO .. HI { BODY }` desugars to the two SIBLING statements
+//   `let mut VAR: i64 = LO ;`   and   `while VAR < HI { BODY ; VAR = VAR + 1 ; }`
+// injected into the enclosing block's statement list (parse_block_stmts). The
+// upper bound is EXCLUSIVE (half-open), so `for i in 0..5` runs i = 0,1,2,3,4.
+// The desugar is BYTE-IDENTICAL to hand-writing that `let`+`while` pair: the two
+// nodes flow through the SAME nb_stmt / nb_count_stmt let+while arms, so no new
+// emit code and no oracle-shape change. It is NOT block-wrapped (the native path
+// has no standalone-block statement); the induction var leaks into the enclosing
+// scope exactly as the explicit `let mut i` form does — this is what keeps the
+// two forms byte-identical. Mirrors the else-if / match / && / || parse-time
+// desugars already in this file.
+//
+// `break` in BODY exits the loop with NO auto-increment (correct `break`). A
+// `continue` targeting THIS loop jumps to the while header and would SKIP a
+// trailing increment (a semantic bug: standard `for` runs the increment on
+// `continue`). So when BODY contains an own-level `continue`, parse_for switches
+// to the TOP-increment form `let mut VAR = LO - 1; while VAR + 1 < HI { VAR =
+// VAR + 1; BODY }`: the increment is the FIRST body statement (top level, so it
+// carries via the loop phi) and runs unconditionally each header entry, incl.
+// after a `continue`. The continue-free case keeps the byte-identical bottom
+// form. See parse_for for the two forms and why an in-branch increment can't
+// carry in this while model.
+
+// `for` (102,111,114): loop keyword, lexed as a bare ident (like while/match).
+pub fn is_ident_for(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 3 {
+        if load_byte(buf, lo + 0) == 102 {
+            if load_byte(buf, lo + 1) == 111 {
+                if load_byte(buf, lo + 2) == 114 {
+                    return 1;
+                }
+            }
+        }
+    }
+    0
+}
+
+// The arithmetic compound-assign operator tokens `+= -= *= /= %=`, recognised by
+// their FIRST token (the lexer has no compound token). Bitwise/shift compound
+// (`&= |= ^= <<= >>=`) is deliberately EXCLUDED — out of the native-ELF subset,
+// so it falls through parse_stmt and fail-closes. deferred: bitwise compound
+// would map tk_amp/tk_pipe/tk_caret/tk_shl/tk_shr through tk_to_op the same way.
+pub fn is_compound_assign_op(kind: i64) -> i64 {
+    if kind == tk_plus() {
+        return 1;
+    }
+    if kind == tk_minus() {
+        return 1;
+    }
+    if kind == tk_star() {
+        return 1;
+    }
+    if kind == tk_slash() {
+        return 1;
+    }
+    if kind == tk_percent() {
+        return 1;
+    }
+    0
+}
+
+// Bytes of the token at `pos` spell `word` (`n` bytes, packed little-endian
+// into `packed`, at most 8). Used for the two contextual words of the
+// differentiable tensor type, which lex as plain identifiers.
+pub fn tok_is_word(toks: Vec, buf: i64, pos: i64, packed: i64, n: i64) -> i64 {
+    if tok_kind(toks, pos) != tk_ident() {
+        return 0;
+    }
+    let lo: i64 = tok_lo(toks, pos);
+    if tok_hi(toks, pos) - lo != n {
+        return 0;
+    }
+    tok_is_word_rest(buf, lo, packed, n, 0)
+}
+
+pub fn tok_is_word_rest(buf: i64, lo: i64, packed: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    if load_byte(buf, lo + i) != packed % 256 {
+        return 0;
+    }
+    tok_is_word_rest(buf, lo, packed / 256, n, i + 1)
+}
+
+// 1 iff the byte range spells `true` (116,114,117,101) or `false`
+// (102,97,108,115,101). true/false lex as tk_ident in the self-host lexer
+// (classify_ident does not fold them) — the parser is the fold point.
+pub fn tc_lit_is_bool(buf: i64, lo: i64, hi: i64) -> i64 {
+    let ln: i64 = hi - lo;
+    if ln == 4 {
+        if load_byte(buf, lo + 0) == 116 {
+            if load_byte(buf, lo + 1) == 114 {
+                if load_byte(buf, lo + 2) == 117 {
+                    if load_byte(buf, lo + 3) == 101 {
+                        return 1;
+                    }
+                }
+            }
+        }
+    }
+    if ln == 5 {
+        if load_byte(buf, lo + 0) == 102 {
+            if load_byte(buf, lo + 1) == 97 {
+                if load_byte(buf, lo + 2) == 108 {
+                    if load_byte(buf, lo + 3) == 115 {
+                        if load_byte(buf, lo + 4) == 101 {
+                            return 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+// Scalar CLASS of an ANNOTATION name span: 1=Int, 2=Float, 0=None. Byte-exact
+// port of scalar_class_of_ann (mod.rs:2938): Int = i8/i16/i32/i64 · u8/u16/u32/
+// u64 · isize/usize · bool; Float = f32/f64; everything else (String, Vec, an
+// unknown Named, a compound type) = None. The class is the row class of the
+// primitive code (bool is an INT row).
+pub fn tc_ann_scalar_class(buf: i64, lo: i64, hi: i64) -> i64 {
+    let c: i64 = prim_code_of(buf, lo, hi);
+    if c < 0 {
+        return 0;
+    }
+    if prim_code_is_float(c) == 1 {
+        return 2;
+    }
+    1
+}
+
+// Returns 1 if the bytes buf[lo..hi) spell "while" (5 bytes:
+// w=119,h=104,i=105,l=108,e=101), else 0.
+pub fn is_ident_while(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 5 {
+        if load_byte(buf, lo) == 119 {
+            if load_byte(buf, lo + 1) == 104 {
+                if load_byte(buf, lo + 2) == 105 {
+                    if load_byte(buf, lo + 3) == 108 {
+                        if load_byte(buf, lo + 4) == 101 {
+                            return 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+// Returns 1 if the bytes buf[lo..hi) spell "match" (5 bytes:
+// m=109,a=97,t=116,c=99,h=104), else 0.
+pub fn is_ident_match(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 5 {
+        if load_byte(buf, lo) == 109 {
+            if load_byte(buf, lo + 1) == 97 {
+                if load_byte(buf, lo + 2) == 116 {
+                    if load_byte(buf, lo + 3) == 99 {
+                        if load_byte(buf, lo + 4) == 104 {
+                            return 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+// Returns 1 if the bytes buf[lo..hi) spell "_" (1 byte: underscore=95), else 0.
+pub fn is_ident_underscore(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 1 {
+        if load_byte(buf, lo) == 95 {
+            return 1;
+        }
+    }
+    0
+}
