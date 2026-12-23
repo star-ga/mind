@@ -270,7 +270,7 @@ pub fn nblr_live(lo: i64, site: i64) -> i64 {
 }
 
 // Lexer kinds the driver does not pass. The numbers are the lexer's: tk_lparen 3,
-// tk_rparen 4, tk_semi 8, tk_lbracket 40, tk_rbracket 41. A part cannot call main.mind.
+// tk_rparen 4, tk_semi 8, tk_lbracket 40, tk_rbracket 41 (nb_lex_kinds.mind).
 pub fn nblr_lparen() -> i64 {
     3
 }

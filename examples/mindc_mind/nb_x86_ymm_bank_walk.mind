@@ -1,7 +1,7 @@
 // Copyright 2026 STARGA Inc.
 // R-01b vector-leaf walker: which fns are bank fns, and whether each is a leaf.
-// It reads the AST through nb_ast.mind and dispatches on main.mind's SECTION 2
-// kind tags (parts cannot call main.mind): int_lit 1, ident 2, binop 3, call 4,
+// It reads the AST through nb_ast.mind and dispatches on its
+// kind tags: int_lit 1, ident 2, binop 3, call 4,
 // let 6, return 8, block 10, paren 12, neg 14, not 15, if 16, field 17, method 18,
 // struct_lit 19, while 20, assign 21, break 22, continue 23, float_lit 24, cast 25,
 // array_lit 27, index 28, index_assign 29, addr_of 30, deref 31, deref_assign 32,

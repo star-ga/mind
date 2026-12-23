@@ -15,7 +15,7 @@
 //            the module.
 //   R-CONST  a const item has exactly 7 tokens: const NAME : TY = VALUE ; with NAME of kind
 //            identifier, TY spelling exactly i64 or exactly String, and VALUE of kind integer
-//            literal, String literal or identifier (the kinds tk_int 2 and tk_str 42 of main.mind).
+//            literal, String literal or identifier (the kinds tk_int 2 and tk_str 42 of nb_lex_kinds.mind).
 //   R-COVER  each token lies in the span of an admitted item (a stray token, an
 //            export block and an empty trait have no item); the tokens `pub` and `;`
 //            are free; a token spelled `struct` is only the first token of its item

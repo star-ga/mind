@@ -6,9 +6,9 @@
 // ruled by R8). Each rule only refuses (verdict 2, 0 B); each is described at its fn. R-LINE reads the gap between two tokens
 // (it can only refuse), each other rule reads the bytes of a token span.
 //   R-PAD, R-SIZE (before the parse); R-BAL, R-LINE, R-LET, R-EQ, R-PUB, R-DOT, R-PRINT, R-WORD, R-STRUCT, R-DUP (after it).
-// deferred: would index-test tok_kind, tok_lo and tok_hi of main.mind and end skip_generic_args at eof (row TWIN-PARSE-NOLIT: c02, c04, c06_lt_type and l23 read past the last token of a module with no literal; `i64<` ran on to a signal), stubbed because the parser serves each driver and this round changes no parser fn - upgrade path: an index test in the 3 token accessors and an eof test in skip_generic_args, then drop R-PAD.
+// deferred: would index-test tok_kind, tok_lo and tok_hi of nb_lex_kinds.mind and end skip_generic_args at eof (row TWIN-PARSE-NOLIT: c02, c04, c06_lt_type and l23 read past the last token of a module with no literal; `i64<` ran on to a signal), stubbed because the parser serves each driver and this round changes no parser fn - upgrade path: an index test in the 3 token accessors and an eof test in skip_generic_args, then drop R-PAD.
 // deferred: would match the oracle bytes of a literal module with a while that holds break or continue (row TWIN-STRLIT-BREAK: l12, n53 give 20 bytes more), stubbed because the cause is not known - upgrade path: find the cause in the while lowering of the nfn driver, then admit the two kinds again.
-// deferred: would bound the nesting of the recursive parser of main.mind for a module with no literal (row TWIN-PARSE-DEPTH-NOLIT: 100000 nested `(` or `!` give a signal), stubbed because the parser serves each driver and this round changes no parser fn - upgrade path: a depth counter in the unary and paren arms of the expression parser.
+// deferred: would bound the nesting of the recursive parser (nb_parse_*.mind) for a module with no literal (row TWIN-PARSE-DEPTH-NOLIT: 100000 nested `(` or `!` give a signal), stubbed because the parser serves each driver and this round changes no parser fn - upgrade path: a depth counter in the unary and paren arms of the expression parser.
 // deferred: would give the oracle result for a module with no literal in four more places (rows TWIN-WORD-NOLIT: true or false as an assignment name, match or region as a name, in diff tensor Tensor as a field type; TWIN-PARAM-DUP-NOLIT: two params of one name; TWIN-STRUCT-CAP-NOLIT: more than 16 fields or 16 structs; TWIN-INT-OVF-NOLIT: an integer above 2^64 - 1), stubbed because each is a parser or driver rule shared with every module and this round changes no parser fn - upgrade path: the same refusals in the driver for each module, with the oracle error text.
 // deferred: would give no MLIR signal for a module with no literal and `let b: bool = !true;` or `return --1;` (row TWIN-MLIR-NOLIT-SIGNAL: selftest_emit_mlir signals on both, the same on f3f168eb), stubbed because the cause is in the MLIR emit of main.mind and this round changes no emit fn - upgrade path: find the emit fn that signals, then give 0 B or the oracle text.
 // Each rule only refuses: it can turn a byte module into a refused one, never a refused one into bytes.
@@ -20,7 +20,7 @@ import nb_ast;
 import nb_strtab_index;
 import nb_strlit_gate;
 
-// The number of > tokens that end the scan of an unterminated `T<` (skip_generic_args of main.mind has no eof
+// The number of > tokens that end the scan of an unterminated `T<` (skip_generic_args of nb_parse_skip.mind has no eof
 // test, so it reads on past the last token until its depth is 0): the largest suffix sum of the steps, no cap (slp_pad appends at most 65536, R-SIZE refuses above).
 pub fn slp_gt_need(toks: Vec) -> i64 {
     let mut i: i64 = slc_ntok(toks);
@@ -43,7 +43,7 @@ pub fn slp_is(k: i64, v: i64) -> i64 {
 
 // R-SIZE, before the parse: the index + 1 of the first String-literal token (kind 42) when the module has one and one of: a run of more than 4096 tokens with
 // no { } ; or , (kinds 5 to 8; a token of width 0 is none), a nesting of more than 4096 brackets (kinds 3 4 5 6 40 41), or more than
-// 8192 tokens of kind else (29), or an open-generic need (slp_gt_need) above 65536 (R10 item 2). The recursive parser of main.mind gave a signal at 25000 nested ifs, 50000 else if and 80000 nested
+// 8192 tokens of kind else (29), or an open-generic need (slp_gt_need) above 65536 (R10 item 2). The recursive parser gave a signal at 25000 nested ifs, 50000 else if and 80000 nested
 // ( or !, and none at 10000; each level needs one token. main.mind has a run of 44, a nesting of 12 and 596 else.
 pub fn slp_big(toks: Vec) -> i64 {
     let n: i64 = slc_ntok(toks);
@@ -271,7 +271,7 @@ pub fn slp_bool_tok(toks: Vec, src: i64, i: i64) -> i64 {
 }
 
 // R-PUB for token i: 1 when it is the word pub (kind 21, tk_kw_pub) and the token after it is neither the word fn (kind 18)
-// nor the word struct (the item parser of main.mind takes any token after pub as the word fn: `pub ! probe() -> i64 {..}`
+// nor the word struct (the item parser, nb_parse_top.mind, takes any token after pub as the word fn: `pub ! probe() -> i64 {..}`
 // gave bytes, the oracle gives error[parse]).
 pub fn slp_pub_tok(toks: Vec, src: i64, i: i64) -> i64 {
     if slc_kind_is(toks, i, 21) == 0 {

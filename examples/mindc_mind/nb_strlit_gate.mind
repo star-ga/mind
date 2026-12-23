@@ -181,7 +181,7 @@ pub fn slg_lits_missing(buf: i64, strbuf: i64, offs: i64, n: i64, src: i64) -> i
 }
 
 // The number of statement keywords of the oracle parser (stmt_keyword of src/parser/mod.rs) that src[lo..hi) spells and
-// that have the kind identifier in the lexer of main.mind (fn, if, let, pub and use have their own kinds), and as, match.
+// that have the kind identifier in the lexer, nb_lex_words.mind (fn, if, let, pub and use have their own kinds), and as, match.
 // The word type is written as a sum so that no file holds the constant of the removed alias test.
 pub fn slg_stmt_kw(src: i64, lo: i64, hi: i64) -> i64 {
     let a: i64 = slg_span_is(src, lo, hi, 7499622, 3) + slg_span_is(src, lo, hi, 1836412517, 4) + slg_span_is(src, lo, hi, 1819307369, 4);
@@ -371,7 +371,7 @@ pub fn slc_tok_ty(toks: Vec, src: i64, i: i64) -> i64 {
     slc_tok_is(toks, src, i, 3421801, 3) + slc_tok_is(toks, src, i, 113723913172051, 6)
 }
 
-// The generic depth a token of kind k opens: 1 for <, 2 for <<, -1 for >, -2 for >>, else 0 (the kinds of main.mind).
+// The generic depth a token of kind k opens: 1 for <, 2 for <<, -1 for >, -2 for >>, else 0 (the kinds of nb_lex_kinds.mind).
 pub fn slp_depth_step(k: i64) -> i64 {
     if k == 16 {
         return 1;
