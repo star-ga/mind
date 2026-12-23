@@ -216,7 +216,7 @@ pub fn is_ident_type(buf: i64, lo: i64, hi: i64) -> i64 {
 // has no standalone-block statement); the induction var leaks into the enclosing
 // scope exactly as the explicit `let mut i` form does — this is what keeps the
 // two forms byte-identical. Mirrors the else-if / match / && / || parse-time
-// desugars already in this file.
+// desugars (nb_parse_block.mind, nb_parse_match.mind, nb_parse_ops.mind).
 //
 // `break` in BODY exits the loop with NO auto-increment (correct `break`). A
 // `continue` targeting THIS loop jumps to the while header and would SKIP a

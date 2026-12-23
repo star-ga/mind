@@ -47,7 +47,7 @@ pub fn const_assign_guard(toks: Vec, buf: i64, nlo: i64, nhi: i64, value: i64) -
 // ===== Top-level `const NAME: TYPE = <int>;` (parse-time inline to int-lit) =====
 //
 // A scalar integer const `const N: i64 = 5;` inlines its value at each USE site:
-// mindc-Rust lowers the decl to a unit stub (parse_const_decl above) and, at an
+// mindc-Rust lowers the decl to a unit stub (parse_const_decl in nb_parse_item.mind) and, at an
 // ident use, checks the fn env (params + lets) FIRST and only THEN the module
 // const table (src/eval/lower.rs — env.get(name) before module_const_value). So
 // a bare-ident const is the DIRECT twin of the C-like enum resolver

@@ -202,8 +202,8 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
         // is a payload-enum CONSTRUCTION instead: `Opt::Some(e)` / `Opt::None`
         // parse to an ast_enum_ctor node (parse_epath_ctor / parse_epath_nopay)
         // that the ect_desugar statement pass lowers to the oracle's
-        // __mind_alloc + __mind_store_i64 record chain (see the
-        // single-payload-enum section). Every other shape (unknown/duplicate
+        // __mind_alloc + __mind_store_i64 record chain (see the enum
+        // sections of nb_parse_payload.mind). Every other shape (unknown/duplicate
         // decl, unknown variant, a payload variant WITHOUT its payload, a
         // payload-free variant CALLED with args, non-i64/multi-field payloads)
         // produces the POISON leaf -> the enclosing compile refuses (0 bytes),

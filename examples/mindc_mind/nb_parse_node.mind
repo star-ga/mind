@@ -2,12 +2,12 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// AST node records of the parser: `ast_alloc` and one constructor for each node
-// kind (7 i64 words, 56 bytes; the readers are in nb_ast.mind).
+// AST node records: `ast_alloc` and 22 of 29 `ast_new_*` (6 in nb_parse_result.mind, 1 in
+// nb_parse_bimap.mind). 8 i64 words, 64 bytes: 7 that nb_ast.mind reads, an annotation at +56.
 
 import nb_ast;
 
-// ===== AST node layout (7×i64 heap record, 56 bytes) =====
+// ===== AST node layout (8×i64 heap record, 64 bytes) =====
 
 pub fn ast_alloc() -> i64 {
     // 64 (not 56): the trailing slot at +56 is reserved for per-kind annotations.

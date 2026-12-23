@@ -253,7 +253,7 @@ pub fn parse_epath_nopay(toks: Vec, pos: i64, buf: i64, lo: i64, hi: i64, vhi: i
 // each is a 2-slot boxed record lowered via emit_boxed_enum_record — the SAME
 // alloc/store chain a DECLARED single-payload enum ctor uses. A bare unqualified
 // `Some(e)` / `Ok(e)` / `Err(e)` / `None` (no `Option::`/`Result::` prefix and
-// no user decl) therefore routes through the ident-arm below to the identical
+// no user decl) therefore goes through the ident arm of nb_parse_primary.mind to the identical
 // ast_enum_ctor node + ect_desugar path, with ONE structural difference the
 // source itself supplies: the built-in form has NO `enum` decl, so the module
 // emits NO EnumDef top-level item — matching the built-in oracle's 1-item
