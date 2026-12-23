@@ -36,7 +36,7 @@ import std.tensor;
 
 fn linspace(start: f64, end: f64, n: i32) -> tensor<f64[N]> {
     let step = (end - start) / (n - 1) as f64;
-    let grid: tensor<f64[N]> = tensor.zeros[f64, (n,)];
+    let grid: tensor<f64[N]> = tensor.zeros(f64, [n]);
     for i in 0..n {
         grid[i] = start + (i as f64) * step;
     }
@@ -130,7 +130,7 @@ fn apply_shift_operator(
     c_vals: tensor<f64[N]>,     // c(x_i) precomputed on grid
     dt: f64                      // time step t/n
 ) -> tensor<f64[N]> {
-    let h_new: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
+    let h_new: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
 
     for i in 0..n_grid {
         let xi = x_grid[i];
@@ -186,10 +186,10 @@ fn remizov_solve(
     let x_grid = linspace(x_min, x_max, n_grid);
 
     // Step 2: Precompute coefficient values on grid
-    let a_vals: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
-    let b_vals: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
-    let c_vals: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
-    let g_vals: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
+    let a_vals: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
+    let b_vals: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
+    let c_vals: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
+    let g_vals: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
 
     for i in 0..n_grid {
         a_vals[i] = a(x_grid[i]);
@@ -202,7 +202,7 @@ fn remizov_solve(
     let (nodes, weights) = gauss_laguerre_nodes_32();
 
     // Accumulator for the Laplace integral
-    let f_solution: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
+    let f_solution: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
 
     // Use effective number of quadrature nodes (trim near-zero weights)
     let n_eff: i32 = if n_quad > 32 { 32 } else { n_quad };
@@ -264,7 +264,7 @@ fn remizov_solve_richardson(
                                    n_grid, n_iter * 2, n_quad);
 
     // Richardson: f_R = 2*f_{2n} - f_n eliminates the O(1/n) term
-    let f_richardson: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
+    let f_richardson: tensor<f64[N]> = tensor.zeros(f64, [n_grid]);
     for i in 0..n_grid {
         f_richardson[i] = 2.0 * f_2n[i] - f_n[i];
     }
