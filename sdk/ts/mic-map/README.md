@@ -29,6 +29,12 @@ decodeMap("=8 ok kind=add inputs=[N0,N1] type=T0"); // { kind: "ok", seq: 8n, fi
 const framed = framePayload(line);
 ```
 
+## Tests
+
+`npm test` runs the tests. One of them needs the MAP server: build it in the repository with
+`cargo build --locked --no-default-features --bin mind-ai` and give its absolute path in `MIND_AI_BIN`.
+Without it that test is reported as NOT RUN.
+
 ## MIC/MAP License
 
 MIC/MAP releases from mic-map-v0.2.0 on are under the STARGA MIC/MAP License (see [LICENSE](./LICENSE)). No patent rights are given. Companies with yearly gross income above USD 262,380 (or the current USPTO micro-entity limit) must have a written license from STARGA, Inc. before any use: ceo@star.ga. Earlier releases stay under Apache 2.0 (see [LICENSE-APACHE-2.0](./LICENSE-APACHE-2.0)).

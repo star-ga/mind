@@ -1,0 +1,126 @@
+# One session of the Mind Agent Protocol (MAP), read by the codec and by the server `mind-ai`.
+#   > a line of a request       < a line of its answer
+#   x a request line that is no numbered frame: the codec refuses it, and the server answers
+#     with an error, or with nothing when the line is empty or a comment
+# The first character and one space are not part of the line. A line with # here is a comment of this file.
+
+# The first exchange, and one with a version that the server does not have.
+> @1 hello mic=1 map=1 mode=no_io,no_unsafe
+< =1 ok version=0.2.0 mic=1 map=1 features=[patch,check,dump,query]
+> @2 hello mic=2 map=1
+< =2 err msg="version mismatch: server supports mic=1 map=1"
+
+# No module is loaded.
+> @3 dump
+< =3 err msg="no module loaded"
+> @4 check
+< =4 err msg="no module loaded"
+> @5 verify
+< =5 err msg="no module loaded"
+> @6 lint
+< =6 err msg="no module loaded"
+> @7 patch.insert N0 const.i64 1 T0
+< =7 err msg="no module loaded"
+> @8 patch.delete N0
+< =8 err msg="no module loaded"
+> @9 patch.replace N0 N0 const.i64 1 T0
+< =9 err msg="no module loaded"
+> @10 query.node N0
+< =10 err msg="no module loaded"
+> @11 query.stats
+< =11 err msg="no module loaded"
+
+# Load a module: a text without a header, a header only, and the lines of a heredoc.
+> @12 load.mic T0 i64
+< =12 err line=1 msg="missing version header"
+> @13 load.mic mic@1
+< =13 ok nodes=0 types=0 symbols=0
+> @14 load.mic <<EOF
+> mic@1
+> S0 "main"
+> T0 i64
+> N0 const.i64 42 T0
+> N1 const.i64 7 T0
+> N2 add N0 N1 T0
+> O N2
+> EOF
+< =14 ok nodes=3 types=1 symbols=1
+
+# Read it.
+> @15 query.stats
+< =15 ok nodes=3 types=1 symbols=1
+> @16 query.node N2
+< =16 ok kind=add inputs=[N0,N1] type=T0
+> @17 query.node N0
+< =17 ok kind=const.i64 inputs=[] type=T0
+> @18 query.node N7
+< =18 err msg="node N7 not found"
+> @19 check
+< =19 ok diags=0
+> @20 verify
+< =20 ok diags=0
+> @21 lint
+< =21 ok hints=0
+
+# Change it.
+> @22 patch.insert N3 mul N2 N2 T0
+< =22 ok id=N3
+> @23 patch.insert <<EOF
+> N4 neg N3 T0
+> EOF
+< =23 ok id=N4
+> @24 patch.delete N3
+< =24 err msg="N3 has dependents"
+> @25 patch.replace N4 N4 neg N2 T0
+< =25 ok
+> @26 patch.delete N3
+< =26 ok
+> @27 dump
+< =27 ok <<EOF
+< mic@1
+< S0 "main"
+< T0 i64
+< N0 const.i64 42 T0
+< N1 const.i64 7 T0
+< N2 add N0 N1 T0
+< O N2
+< N4 neg N2 T0
+< EOF
+> @28 dump format=json
+< =28 err msg="format json not implemented"
+> @29 dump format=ir
+< =29 err msg="format ir not implemented"
+
+# A node that is not defined.
+> @30 patch.insert N5 add N4 N98 T0
+< =30 ok id=N5
+> @31 check
+< =31 ok diags=1 <<EOF
+< E:line 9:undefined reference
+< EOF
+
+# Lines that the server does not know.
+> @32 compile
+< =32 err code=E005 msg="unknown command: compile"
+> @33 say"it\now
+< =33 err code=E005 msg="unknown command: say"it\now"
+x @34
+< =34 err msg="missing command"
+x hello mic=1 map=1
+< !error invalid request format
+x @
+< !error invalid sequence number
+x @one hello
+< !error invalid sequence number
+x @18446744073709551616 bye
+< !error invalid sequence number
+x # a comment has no answer
+x
+
+# The end drops the module. The largest number is 2^64 - 1.
+> @35 bye
+< =35 ok
+> @36 query.stats
+< =36 err msg="no module loaded"
+> @18446744073709551615 bye
+< =18446744073709551615 ok

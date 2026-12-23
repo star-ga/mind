@@ -18,15 +18,36 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+
 jobs:
   map_sdk:
     name: MAP package gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - name: Cache cargo registry
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-map-sdk-${{ hashFiles('**/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-map-sdk-
+
+      - name: Build the server
+        run: cargo build --locked --no-default-features --bin mind-ai
 
       - name: Tool versions
         # Node.js is a part of the runner image. The package needs version 20 or
@@ -51,4 +72,8 @@ jobs:
       - name: Tests, and dist/ is what the build makes
         # The number of tests that passed is compared with the number in the gate, so
         # a run with no test, a lost test or a test that did not run is red.
+        # MIND_AI_BIN names the server for test/map_session.test.ts: the codec and the
+        # server read the same session. Without it that test does not run, and that is red.
+        env:
+          MIND_AI_BIN: ${{ github.workspace }}/target/debug/mind-ai
         run: python3 scripts/run_gate.py --min-asserted 2 sdk/ts/mic-map/scripts/check_package.mjs --check
