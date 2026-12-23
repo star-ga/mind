@@ -1,6 +1,6 @@
 // Copyright 2026 STARGA Inc.
 // AST record accessors and the native-ctx offset (moved out of main.mind unchanged).
-// An AST node is a 7 x i64 heap record (main.mind "AST node layout"): kind, span
+// An AST node is a 7 x i64 heap record (nb_parse_node.mind "AST node layout"): kind, span
 // lo, span hi, child0..2, aux.
 // main.mind and the compiler parts read nodes only through these. The binop
 // operator tags that a binop node carries in aux are here too.

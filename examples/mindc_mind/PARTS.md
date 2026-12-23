@@ -249,7 +249,7 @@ unchanged with their comments. `ast_str_lit` (34) was already there, so the
 part now holds all 35 tags. A part that needs a kind by name imports
 `nb_ast`, as 13 parts already do; its place in `COMPILER_COMPONENTS` does not
 decide that, because `nb_x86_ymm_bank.mind` (fourth in the list) imports it. `ast_alloc` and the
-`ast_new_*` node constructors stay in `main.mind`: they allocate and fill the
+`ast_new_*` node constructors are in `nb_parse_node.mind`: they allocate and fill the
 node record, and they are not tags. `MAIN_MIND_LINE_PIN` went down to 67666.
 The pin lint now fails when `main.mind` is shorter than the pin too, and
 `stdlib_manifest_lint.py --self-test` has one case for each direction.
@@ -480,3 +480,7 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
   depth scans over the bytes between two quotes.
 - `nb_lex_main.mind`: The scan loop of the lexer (bounded two-level recursion) and its
   public entry `lex`. One token for each `scan_one` step.
+- `nb_parse_node.mind`: AST node records of the parser: `ast_alloc` and one constructor for
+  each node kind (7 i64 words, 56 bytes; the readers are in nb_ast.mind).
+- `nb_parse_result.mind`: What a parser fn returns (`ParseResult`: next position and node),
+  the assignment nodes, and the small nodes that a desugar makes.

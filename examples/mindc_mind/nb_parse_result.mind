@@ -1,0 +1,172 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What a parser fn returns (`ParseResult`: next position and node), the assignment
+// nodes, and the small nodes that a desugar makes.
+
+import nb_ast;
+import nb_parse_node;
+
+// `name = value`: child0 = name leaf (ast_ident), child2 = value expr. The
+// value lives at +40 (child2) so the count/emit arms reuse `let`'s slot layout
+// (init at child2). Mirrors ast::Node::Assign { name, value }.
+pub fn ast_new_assign(span_lo: i64, span_hi: i64, name: i64, value: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_assign());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, name);
+    __mind_store_i64(n + 32, 0);
+    __mind_store_i64(n + 40, value);
+    __mind_store_i64(n + 48, 0);
+    n
+}
+
+// Synthetic payload-enum word read. It keeps the ordinary index shape for the
+// shared parser/evaluator, while child2 marks the node for the native mic@3
+// pre-fold that mirrors the oracle's boxed-record `__mind_load_i64` lowering.
+pub fn ast_new_payload_word(span_lo: i64, span_hi: i64, base: i64, word: i64) -> i64 {
+    let n: i64 = ast_new_index(span_lo, span_hi, base, mk_syn_intlit(word));
+    __mind_store_i64(n + 40, 1);
+    n
+}
+
+// `BASE[IDX] = RHS ;` index-write statement node.
+pub fn ast_new_index_assign(span_lo: i64, span_hi: i64, base: i64, idx: i64, value: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_index_assign());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, base);
+    __mind_store_i64(n + 32, idx);
+    __mind_store_i64(n + 40, value);
+    __mind_store_i64(n + 48, 0);
+    n
+}
+
+// `*EXPR` deref-read expression node (i64 references).
+pub fn ast_new_deref(span_lo: i64, span_hi: i64, operand: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_deref());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, operand);
+    __mind_store_i64(n + 32, 0);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, 0);
+    n
+}
+
+// `*TARGET = VALUE ;` deref-write statement node (i64 references). child0 =
+// the deref TARGET operand (the `r` in `*r = v`), child2 = the value expr —
+// the same child0/child2 shape ast_assign uses (name/value).
+pub fn ast_new_deref_assign(span_lo: i64, span_hi: i64, target: i64, value: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_deref_assign());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, target);
+    __mind_store_i64(n + 32, 0);
+    __mind_store_i64(n + 40, value);
+    __mind_store_i64(n + 48, 0);
+    n
+}
+
+// `RECV.FIELD = VALUE ;` field-write statement node. child0 = the ast_field
+// TARGET node (receiver + field-name span intact), child2 = value expr — the
+// same child0/child2 target/value shape ast_deref_assign uses.
+pub fn ast_new_field_assign(span_lo: i64, span_hi: i64, target: i64, value: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_field_assign());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, target);
+    __mind_store_i64(n + 32, 0);
+    __mind_store_i64(n + 40, value);
+    __mind_store_i64(n + 48, 0);
+    n
+}
+
+// ===== ParseResult =====
+
+struct ParseResult {
+    next_pos: i64,
+    node: i64,
+}
+
+pub fn pr_new(next_pos: i64, node: i64) -> ParseResult {
+    ParseResult { next_pos: next_pos, node: node }
+}
+
+pub fn pr_pos(r: ParseResult) -> i64 {
+    r.next_pos
+}
+pub fn pr_node(r: ParseResult) -> i64 {
+    r.node
+}
+
+// Synthetic int-lit carrying a resolved enum discriminant, re-spanned to the
+// source `Name::Variant` path text. Spans on a child1==1 node are bookkeeping
+// only — every sentinel-honoring emitter (nb_expr / flatten_ast int-lit arms)
+// reads the value DIRECTLY from child0 and never parses the span.
+pub fn ent_syn_node(v: i64, lo: i64, hi: i64) -> i64 {
+    let n: i64 = mk_syn_intlit(v);
+    __mind_store_i64(n + 8, lo);
+    __mind_store_i64(n + 16, hi);
+    n
+}
+
+// Copy `n` statement slots from src[0..n) into dst[1..n+1) (slot 0 is the
+// prepended binding let).
+pub fn pnt_copy_stmts(dst: i64, src: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    __mind_store_i64(dst + (i + 1) * 8, __mind_load_i64(src + i * 8));
+    pnt_copy_stmts(dst, src, n, i + 1)
+}
+
+// Return a NEW block node = `stmt` prepended to `blk`'s statements. A
+// non-block node (a POISON leaf from a refused arm) is returned unchanged so
+// the refusal still flows to the emitter.
+pub fn pnt_prepend_stmt(blk: i64, stmt: i64) -> i64 {
+    if ast_kind(blk) != ast_block() {
+        return blk;
+    }
+    let old_addr: i64 = ast_child0(blk);
+    let old_len: i64 = ast_aux(blk);
+    let na: i64 = __mind_alloc((old_len + 1) * 8);
+    __mind_store_i64(na + 0, stmt);
+    let _c: i64 = pnt_copy_stmts(na, old_addr, old_len, 0);
+    ast_new_block(ast_span_lo(blk), ast_span_hi(blk), na, old_len + 1)
+}
+
+// Build a synthetic int-literal leaf carrying `value` DIRECTLY (no source decimal
+// to parse): child0(+24)=value, child1(+32)=1 SENTINEL (flatten reads child0 when
+// child1==1; real source int-lits have child1==0). Used for the idx*8 field offset.
+pub fn mk_syn_intlit(value: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_int_lit());
+    __mind_store_i64(n + 8, 0);
+    __mind_store_i64(n + 16, 0);
+    __mind_store_i64(n + 24, value);
+    __mind_store_i64(n + 32, 1);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, 0);
+    n
+}
+
+// Build an ast_method node from an already-resolved receiver + method span +
+// arg count.
+pub fn mc_new_method(span_lo: i64, span_hi: i64, receiver: i64, method_lo: i64, method_hi: i64, arg_count: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_method());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, receiver);
+    __mind_store_i64(n + 32, method_lo);
+    __mind_store_i64(n + 40, method_hi);
+    __mind_store_i64(n + 48, arg_count);
+    n
+}

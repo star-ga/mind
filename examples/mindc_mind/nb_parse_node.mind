@@ -1,0 +1,331 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// AST node records of the parser: `ast_alloc` and one constructor for each node
+// kind (7 i64 words, 56 bytes; the readers are in nb_ast.mind).
+
+import nb_ast;
+
+// ===== AST node layout (7×i64 heap record, 56 bytes) =====
+
+pub fn ast_alloc() -> i64 {
+    // 64 (not 56): the trailing slot at +56 is reserved for per-kind annotations.
+    // Struct literals use it for their resolved alloc/store spans and field values;
+    // FnDef nodes reserve the slot but current self-host lowering keeps return ABI
+    // metadata in the token-derived native table. Readers use the slot only for
+    // their own node kind.
+    __mind_alloc(64)
+}
+
+pub fn ast_new_leaf(kind: i64, span_lo: i64, span_hi: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, kind);
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, 0);
+    __mind_store_i64(n + 32, 0);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, 0);
+    __mind_store_i64(n + 56, 0);
+    n
+}
+
+pub fn ast_new_binop(span_lo: i64, span_hi: i64, lhs: i64, rhs: i64, op: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_binop());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, lhs);
+    __mind_store_i64(n + 32, rhs);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, op);
+    // +56 = the narrow-lattice cache (alias_annotate_call_expr), read by the
+    // native binop arm (nb_binop_narrow_code). `__mind_alloc` is not zeroed, so
+    // a node the annotation pass never visits must read neutral 0, not residue.
+    __mind_store_i64(n + 56, 0);
+    n
+}
+
+pub fn ast_new_call(span_lo: i64, span_hi: i64, callee: i64, args_vec_addr: i64, args_len: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_call());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, callee);
+    __mind_store_i64(n + 32, args_vec_addr);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, args_len);
+    // +56 = per-kind annotation slot, and ast_call is a kind that READS it
+    // (cached_narrow_expr_code's width cache; field_build_load_call's resolved
+    // -load provenance bit). `__mind_alloc` is plain malloc, NOT zeroed, so an
+    // unwritten slot is heap residue and a reader would branch on whatever the
+    // previous owner of those bytes left behind. Same rule the other
+    // +56-reading constructors (ast_new_leaf / ast_new_fn_def /
+    // ast_new_struct_lit) already follow.
+    __mind_store_i64(n + 56, 0);
+    n
+}
+
+pub fn ast_new_fn_def(span_lo: i64, span_hi: i64, name: i64, params_addr: i64, body: i64, params_len: i64, is_pub: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_fn_def());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, name);
+    __mind_store_i64(n + 32, params_addr);
+    __mind_store_i64(n + 40, body);
+    __mind_store_i64(n + 48, params_len * 2 + is_pub);
+    __mind_store_i64(n + 56, 0);
+    n
+}
+
+pub fn ast_new_let(span_lo: i64, span_hi: i64, name: i64, ty: i64, init: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_let());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, name);
+    __mind_store_i64(n + 32, ty);
+    __mind_store_i64(n + 40, init);
+    __mind_store_i64(n + 48, 0);
+    n
+}
+
+pub fn ast_new_use(span_lo: i64, span_hi: i64, head: i64, tail: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_use());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, head);
+    __mind_store_i64(n + 32, tail);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, 0);
+    n
+}
+
+pub fn ast_new_return(span_lo: i64, span_hi: i64, value: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_return());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, value);
+    __mind_store_i64(n + 32, 0);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, 0);
+    n
+}
+
+pub fn ast_new_param(span_lo: i64, span_hi: i64, name: i64, ty: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_param());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, name);
+    __mind_store_i64(n + 32, ty);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, 0);
+    n
+}
+
+pub fn ast_new_block(span_lo: i64, span_hi: i64, stmts_addr: i64, stmts_len: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_block());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, stmts_addr);
+    __mind_store_i64(n + 32, 0);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, stmts_len);
+    n
+}
+
+pub fn ast_new_program(span_lo: i64, span_hi: i64, items_addr: i64, items_len: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_program());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, items_addr);
+    __mind_store_i64(n + 32, 0);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, items_len);
+    n
+}
+
+pub fn ast_new_paren(span_lo: i64, span_hi: i64, inner: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_paren());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, inner);
+    __mind_store_i64(n + 32, 0);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, 0);
+    n
+}
+
+pub fn ast_new_neg(span_lo: i64, span_hi: i64, operand: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_neg());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, operand);
+    __mind_store_i64(n + 32, 0);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, 0);
+    n
+}
+
+pub fn ast_new_not(span_lo: i64, span_hi: i64, operand: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_not());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, operand);
+    __mind_store_i64(n + 32, 0);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, 0);
+    n
+}
+
+// A typed `EXPR as TARGET`: child0 = operand; child1/child2 = TARGET source
+// span; aux = target bit width (8/16/32/64, or nb_castw_f64()). Keeping the
+// target span is load-bearing: signed and unsigned casts of the same width have
+// different canonical conversion names in mic@3 (`__mind_conv_i8` vs
+// `__mind_conv_u8`) and different native extension semantics.
+pub fn ast_new_cast(span_lo: i64, span_hi: i64, operand: i64, target_lo: i64, target_hi: i64, width: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_cast());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, operand);
+    __mind_store_i64(n + 32, target_lo);
+    __mind_store_i64(n + 40, target_hi);
+    __mind_store_i64(n + 48, width);
+    n
+}
+
+// `receiver.field`: child0=receiver expr, child1/child2 (offsets 32/40) carry
+// the field-name span (lo/hi) into the source buffer.  Mirrors the Rust
+// front-end's ast::Node::FieldAccess { receiver, field, span }.  The emitter
+// (emit_expr_env ast_field arm) lowers it to a single `const.i64 0` — the
+// byte-identical match to lower.rs's FieldAccess `None` arm, taken whenever the
+// receiver's struct type is unresolvable (the bootstrap parser tracks no
+// struct field-name order, so every field access lands on that arm).
+pub fn ast_new_field(span_lo: i64, span_hi: i64, receiver: i64, field_lo: i64, field_hi: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_field());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, receiver);
+    __mind_store_i64(n + 32, field_lo);
+    __mind_store_i64(n + 40, field_hi);
+    __mind_store_i64(n + 48, 0);
+    n
+}
+
+// `Name { f0: e0, f1: e1, ... }`: child0=struct-name span_lo, child1=fields
+// vec addr, child2=struct-name span_hi, aux=field count. The fields vec stores
+// 3×i64 per field in SOURCE ORDER: (field-name span_lo, field-name span_hi,
+// value-expr node). PARSE-ONLY — flatten_ast rejects ast_struct_lit so the
+// emitter fails closed (no bytes) until the desugar half lands. Mirrors the
+// Rust front-end's ast::Node::StructLit { name, fields }.
+pub fn ast_new_struct_lit(span_lo: i64, span_hi: i64, name_lo: i64, name_hi: i64, fields_addr: i64, field_count: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_struct_lit());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, name_lo);
+    __mind_store_i64(n + 32, fields_addr);
+    __mind_store_i64(n + 40, name_hi);
+    __mind_store_i64(n + 48, field_count);
+    // +56 = struct-lit annotation slot (0 until the prefold resolves it; 0 => flatten_ast
+    // fails closed on this struct-lit, keeping the canary/oracle path).
+    __mind_store_i64(n + 56, 0);
+    n
+}
+
+// `if cond { then } else { else }`: child0=cond expr, child1=then-block,
+// child2=else-block (0 when no else clause).  Matches the Rust front-end's
+// ast::Node::If (cond / then_branch / else_branch).
+pub fn ast_new_if(span_lo: i64, span_hi: i64, cond: i64, then_blk: i64, else_blk: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_if());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, cond);
+    __mind_store_i64(n + 32, then_blk);
+    __mind_store_i64(n + 40, else_blk);
+    __mind_store_i64(n + 48, 0);
+    // +56: the native "value observed" mark (nb_if_mark_obs), 0 until a
+    // lowering context proves the if's value is read.
+    __mind_store_i64(n + 56, 0);
+    n
+}
+
+// `while cond { body }`: child0 = cond expr, child1 = body block, child2 = 0.
+// Mirrors the Rust front-end's ast::Node::While { cond, body }.
+pub fn ast_new_while(span_lo: i64, span_hi: i64, cond: i64, body: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_while());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, cond);
+    __mind_store_i64(n + 32, body);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, 0);
+    n
+}
+
+// `[e0, e1, ...]` array literal node: elems_addr = one node ptr per element
+// (8-byte stride, same layout as call args), elems_len = element count.
+pub fn ast_new_array_lit(span_lo: i64, span_hi: i64, elems_addr: i64, elems_len: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_array_lit());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, 0);
+    __mind_store_i64(n + 32, elems_addr);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, elems_len);
+    n
+}
+
+// `(e0, e1, ...)` TUPLE literal node — an anonymous POSITIONAL struct. Reuses
+// the ast_array_lit node kind byte-for-byte (identical alloc + base+8*i store
+// ABI, identical emit/count/walker arms — zero new emitter surface) with
+// child0 (+24, always 0 for a `[...]` array) set to 1 as the TUPLE marker.
+// The marker is read ONLY by the destructuring let (parse_let_tuple), which
+// requires a DIRECT tuple-literal RHS of matching arity; every other consumer
+// treats the node exactly as an array literal.
+pub fn ast_new_tuple_lit(span_lo: i64, span_hi: i64, elems_addr: i64, elems_len: i64) -> i64 {
+    let n: i64 = ast_new_array_lit(span_lo, span_hi, elems_addr, elems_len);
+    __mind_store_i64(n + 24, 1);
+    n
+}
+
+// `BASE[IDX]` index-read node.
+pub fn ast_new_index(span_lo: i64, span_hi: i64, base: i64, idx: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_index());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, base);
+    __mind_store_i64(n + 32, idx);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, 0);
+    n
+}
+
+// `&NAME` address-of expression node (i64 references).
+pub fn ast_new_addr_of(span_lo: i64, span_hi: i64, operand: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_addr_of());
+    __mind_store_i64(n + 8, span_lo);
+    __mind_store_i64(n + 16, span_hi);
+    __mind_store_i64(n + 24, operand);
+    __mind_store_i64(n + 32, 0);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, 0);
+    n
+}

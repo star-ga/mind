@@ -13,3 +13,8 @@ examples/mindc_mind/nb_lex_main.mind	7278a9080	new part, not in the seed yet
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_lex_str.mind	7278a9080	new part, no G2 row (as for the other parts)
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_lex_main.mind	7278a9080	new part, no G2 row (as for the other parts)
 examples/mindc_mind/nb_lex_scan.mind	7278a9080	a comment names the new home of the scan loop
+examples/mindc_mind/nb_parse_node.mind	7278a9080	new part, not in the seed yet
+examples/mindc_mind/nb_parse_result.mind	7278a9080	new part, not in the seed yet
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_parse_node.mind	7278a9080	new part, no G2 row (as for the other parts)
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_parse_result.mind	7278a9080	new part, no G2 row (as for the other parts)
+examples/mindc_mind/nb_ast.mind	7278a9080	a comment names the new home of the node layout
