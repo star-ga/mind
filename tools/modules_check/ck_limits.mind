@@ -110,7 +110,35 @@ fn ck_limit_keys(t: i64) -> i64 {
         sum = sum + ck_limit_last_twice(t, i);
         i = i + 1;
     }
-    ck_number(t, sum, 280)
+    ck_number(t, sum, 280);
+    // The first key is known too, before and after each time that the index grows.
+    sum = 0;
+    i = 10;
+    while i <= 140 {
+        sum = sum + ck_limit_first(t, i, "");
+        i = i + 1;
+    }
+    ck_number(t, sum, 0);
+    ck_number(t, ck_limit_first(t, 20, "entry = 1\n"), 2);
+    ck_says(t, 0, "line 26, column 1: the key is given twice")
+}
+
+// The result for a table with the entry, `n` keys behind it and `tail`. The entry has a name that
+// no build takes without that key.
+fn ck_limit_first(t: i64, n: i64, tail: String) -> i64 {
+    let b: i64 = buf_new(ck_memory(t));
+    let mut i: i64 = 0;
+    buf_push_str(b, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\nentry = \"src/app.mind\"\n");
+    while i < n {
+        buf_push_str(b, "k");
+        buf_push_i64(b, i);
+        buf_push_str(b, " = 1\n");
+        i = i + 1;
+    }
+    buf_push_str(b, tail);
+    ck_names_buffer(t, "Mind.toml", b);
+    api_empty(t);
+    api_load(t, 2, "")
 }
 
 // The result for a table with the entry and `n` keys whose last one stands there two times: 2, and 0
