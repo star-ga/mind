@@ -266,6 +266,27 @@ def shadow_case(stage1, tdp: pathlib.Path) -> int:
     return fails
 
 
+LOOP_ARRAY = """fn main() -> i64 {
+    let mut a: [f64; 2] = [1.5, 2.5];
+    let b: [f64; 2] = [3.5, 4.5];
+    let mut i: i64 = 0;
+    while i < 2 { a = %s; i = i + 1; }
+    return (a[0] + a[1]) as i64;
+}
+"""
+
+
+def loop_array_case(stage1, tdp: pathlib.Path) -> int:
+    """A whole f64 array assigned in a loop holds the last value after the loop."""
+    fails = 0
+    for i, (value, want) in enumerate((("b", 8), ("[a[0] + 1.0, a[1] + 1.5]", 9))):
+        _, elf, _ = w.native_compile(stage1, LOOP_ARRAY % value)
+        got = w.run_elf_bytes(elf, tdp, f"loop{i}.elf")[0] if elf else "refused"
+        fails += got != want
+        check(got == want, f"f64 array `a = {value}` in a loop: exit {got} want {want}")
+    return fails
+
+
 # ---- refuse: arity / operand-dtype misuse of the bit intrinsics (fail-closed) ----
 # __mind_bits_to_f64 takes exactly ONE i64, __mind_f64_to_bits exactly ONE f64. Any
 # other arity or operand dtype must refuse the module (0 bytes, non-zero rc), never
@@ -443,6 +464,7 @@ def main() -> int:
         fails += run_family("bits", bits_cases(rng), stage1, tdp)
         fails += run_family("sqrt", sqrt_cases(rng), stage1, tdp)
         fails += shadow_case(stage1, tdp)
+        fails += loop_array_case(stage1, tdp)
         fails += run_family("conv", conv_cases(rng), stage1, tdp)
         fails += run_family("detmath", detmath_cases(rng), stage1, tdp, detmath_prelude())
         fails += refuse_family(stage1, tdp)

@@ -174,8 +174,6 @@ SUPPORTED += [
      "fn main() -> i64 { let mut a: [f64; 2] = [1.5, 2.5]; let b: [f64; 2] = [3.5, 4.5]; a = b; return (a[0] + a[1]) as i64; }", 8),
     ("an f64 array with no declared type is assigned",
      "fn main() -> i64 { let mut a = [1.5, 2.5]; a = [3.5, 4.5]; return (a[0] + a[1]) as i64; }", 8),
-    ("an f64 array is assigned in a loop from its elements",
-     "fn main() -> i64 { let mut a: [f64; 2] = [1.5, 2.5]; let mut i: i64 = 0; while i < 2 { a = [a[0] + 1.0, a[1] + 1.5]; i = i + 1; } return (a[0] + a[1]) as i64; }", 9),
     ("an f64 array is assigned in a branch",
      "fn f(c: i64) -> i64 { let mut a: [f64; 2] = [1.5, 2.5]; if c == 1 { a = [3.5, 4.5]; } return (a[0] + a[1]) as i64; } fn main() -> i64 { return f(1); }", 8),
     ("an f64 array comes from a value-if",
