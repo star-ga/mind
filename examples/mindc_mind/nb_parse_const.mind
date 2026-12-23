@@ -261,9 +261,10 @@ pub fn const_decl(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
 }
 
 // The value of the const that is declared at token `np`, as an integer literal which keeps
-// the span of the declared type in words 5 and 6: the constant has that type.
-pub fn const_use(toks: Vec, buf: i64, np: i64) -> i64 {
-    let n: i64 = mk_syn_intlit(const_read_init(toks, buf, np));
+// the span of the declared type in words 5 and 6: the constant has that type. The name
+// that uses it stands at buf[lo..hi).
+pub fn const_use(toks: Vec, buf: i64, np: i64, lo: i64, hi: i64) -> i64 {
+    let n: i64 = syn_intlit_at(const_read_init(toks, buf, np), lo, hi);
     __mind_store_i64(n + 40, tok_lo(toks, np + 2));
     __mind_store_i64(n + 48, tok_hi(toks, np + 2));
     n

@@ -57,7 +57,7 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
         if ast_kind(opnode) == ast_int_lit() {
             if ast_child1(opnode) == 0 {
                 let v: i64 = parse_int_span(buf, ast_span_lo(opnode), ast_span_hi(opnode), 0);
-                return pr_new(pr_pos(operand), mk_syn_intlit(0 - v));
+                return pr_new(pr_pos(operand), syn_intlit_at(0 - v, lo, ast_span_hi(opnode)));
             }
         }
         // The trace of `-(5)` is `0 - 5`: the reference folds only the literal itself.
@@ -168,9 +168,9 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
         // self-compile -> parse byte-identical.
         if tc_lit_is_bool(buf, lo, hi) == 1 {
             if hi - lo == 4 {
-                return pr_new(pos + 1, mk_syn_intlit(1));
+                return pr_new(pos + 1, syn_intlit_at(1, lo, hi));
             }
-            return pr_new(pos + 1, mk_syn_intlit(0));
+            return pr_new(pos + 1, syn_intlit_at(0, lo, hi));
         }
         // Match-expression: `match SCRUT { ... }` desugars at parse time to an
         // ast_if. Detected via is_ident_match (match is a bare ident, not a
@@ -251,7 +251,7 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
         let cd: i64 = const_decl(toks, buf, lo, hi);
         if cd >= 0 {
             if for_var_visible(toks, buf, pos - 1, 0, lo, hi) == 0 {
-                return pr_new(pos + 1, const_use(toks, buf, cd));
+                return pr_new(pos + 1, const_use(toks, buf, cd, lo, hi));
             }
         }
         // The same local-wins rule applies to one exact String literal const.
