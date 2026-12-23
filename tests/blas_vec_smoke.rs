@@ -234,3 +234,215 @@ fn vec_dot_f32_handles_ragged_lengths() {
         );
     }
 }
+
+// ── Every `_v` kernel against a wide scalar reference ──────────────────────
+
+/// All kernels that the compiler emits in place, one exported function each.
+const SRC_ALL: &str = r#"
+pub fn dot_f32(a: i64, b: i64, n: i64) -> i64 { __mind_blas_dot_f32_v(a, b, n) }
+pub fn l1_f32(a: i64, b: i64, n: i64) -> i64 { __mind_blas_dot_l1_f32_v(a, b, n) }
+pub fn linf_f32(a: i64, b: i64, n: i64) -> i64 { __mind_blas_dot_linf_f32_v(a, b, n) }
+pub fn dot_q16(a: i64, b: i64, n: i64) -> i64 { __mind_blas_dot_q16_v(a, b, n) }
+pub fn l1_q16(a: i64, b: i64, n: i64) -> i64 { __mind_blas_dot_l1_q16_v(a, b, n) }
+pub fn dot_i16(a: i64, b: i64, n: i64) -> i64 { __mind_blas_dot_i16_v(a, b, n) }
+pub fn mv_f32(w: i64, x: i64, y: i64, r: i64, c: i64) -> i64 { __mind_blas_matmul_rmajor_f32_v(w, x, y, r, c) }
+pub fn mv_q16(w: i64, x: i64, y: i64, r: i64, c: i64) -> i64 { __mind_blas_matmul_rmajor_q16_v(w, x, y, r, c) }
+pub fn mv_i16(w: i64, x: i64, y: i64, r: i64, c: i64) -> i64 { __mind_blas_matmul_rmajor_i16_v(w, x, y, r, c) }
+pub fn mv_q16_mt(w: i64, x: i64, y: i64, r: i64, c: i64) -> i64 { __mind_blas_gemv_q16_mt(w, x, y, r, c) }
+pub fn mm_q16(a: i64, b: i64, c: i64, m: i64, k: i64, n: i64) -> i64 { __mind_blas_matmul_mm_q16_v(a, b, c, m, k, n) }
+pub fn mm_q16_mt(a: i64, b: i64, c: i64, m: i64, k: i64, n: i64) -> i64 { __mind_blas_matmul_mm_q16_mt_v(a, b, c, m, k, n) }
+pub fn mm_i8(a: i64, b: i64, c: i64, m: i64, k: i64, n: i64) -> i64 { __mind_blas_matmul_mm_i8_v(a, b, c, m, k, n) }
+pub fn mm_i8_mt(a: i64, b: i64, c: i64, m: i64, k: i64, n: i64) -> i64 { __mind_blas_matmul_mm_i8_mt_v(a, b, c, m, k, n) }
+"#;
+
+type MmFn = unsafe extern "C" fn(i64, i64, i64, i64, i64, i64) -> i64;
+type MvFn = unsafe extern "C" fn(i64, i64, i64, i64, i64) -> i64;
+
+/// The library of `SRC_ALL`, once per int-dot rung that this host can run.
+fn all_kernels() -> &'static [PathBuf] {
+    static SO: OnceLock<Vec<PathBuf>> = OnceLock::new();
+    SO.get_or_init(|| {
+        if build_vec_so().is_none() {
+            return Vec::new(); // build_vec_so reported the missing tool
+        }
+        let mut rungs = vec!["default"];
+        #[cfg(target_arch = "x86_64")]
+        if is_x86_feature_detected!("avx512vnni") {
+            rungs.push("vnni");
+        }
+        let dir = common::scratch_dir("blas_vec_smoke");
+        let src = dir.join("all_kernels.mind");
+        std::fs::write(&src, SRC_ALL).expect("write the kernel source");
+        let build = |rung: &&str| {
+            let so = dir.join(format!("all_kernels_{rung}.so"));
+            let mut cmd = Command::new(mindc_bin());
+            cmd.arg(&src).arg("--emit-shared").arg(&so);
+            match *rung {
+                "vnni" => cmd.env("MIND_INTDOT", "vnni"),
+                _ => cmd.env_remove("MIND_INTDOT"),
+            };
+            assert!(cmd.status().expect("spawn mindc").success(), "rung {rung}");
+            so
+        };
+        rungs.iter().map(build).collect()
+    })
+}
+
+/// Integer inputs of the full range of a width, with its edges.
+fn full_range(len: usize, seed: u64, bits: u32) -> Vec<i64> {
+    let (lo, hi) = (-(1i64 << (bits - 1)), (1i64 << (bits - 1)) - 1);
+    let edges = [lo, lo + 1, -1, 0, 1, hi];
+    let mut g = Lcg::new(seed);
+    let mut next = || {
+        let (r, s) = (g.next_u32(), g.next_u32());
+        let wide = (((r as u64) << 16) ^ s as u64) as i64;
+        if r % 4 == 0 {
+            edges[(s % 6) as usize]
+        } else {
+            (wide << (64 - bits)) >> (64 - bits)
+        }
+    };
+    (0..len).map(|_| next()).collect()
+}
+
+/// `C = A * B` (m x k times k x n) in i128, low 32 bits; `shift` 16 is Q16.16.
+fn ref_mm(a: &[i64], b: &[i64], [m, k, n]: [usize; 3], shift: u32) -> Vec<i32> {
+    let term = |i: usize, j: usize, p: usize| ((a[i * k + p] * b[p * n + j]) >> shift) as i128;
+    let cell = |c: usize| (0..k).map(|p| term(c / n, c % n, p)).sum::<i128>() as i32;
+    (0..m * n).map(cell).collect()
+}
+
+fn narrow<T: TryFrom<i64>>(v: &[i64]) -> Vec<T> {
+    v.iter()
+        .map(|&x| T::try_from(x).ok().expect("in range"))
+        .collect()
+}
+
+fn dot(lib: &Library, name: &str, a: i64, b: i64, n: i64) -> i64 {
+    let f: Symbol<DotFn> = unsafe { lib.get(name.as_bytes()) }.expect(name);
+    unsafe { f(a, b, n) }
+}
+
+fn mv(lib: &Library, name: &str, w: i64, x: i64, rows: usize, cols: usize) -> Vec<i32> {
+    let f: Symbol<MvFn> = unsafe { lib.get(name.as_bytes()) }.expect(name);
+    let mut y = vec![0x5a5a_5a5a_i32; rows];
+    let rc = unsafe { f(w, x, y.as_mut_ptr() as i64, rows as i64, cols as i64) };
+    assert_eq!(rc, 0, "{name}");
+    y
+}
+
+fn mm(lib: &Library, name: &str, a: i64, b: i64, [m, k, n]: [usize; 3]) -> Vec<i32> {
+    let f: Symbol<MmFn> = unsafe { lib.get(name.as_bytes()) }.expect(name);
+    let mut c = vec![0x5a5a_5a5a_i32; m * n];
+    let rc = unsafe { f(a, b, c.as_mut_ptr() as i64, m as i64, k as i64, n as i64) };
+    assert_eq!(rc, 0, "{name}");
+    c
+}
+
+fn addr<T>(v: &[T]) -> i64 {
+    v.as_ptr() as i64
+}
+
+#[test]
+fn integer_kernels_match_the_wide_reference_over_the_full_range() {
+    for so in all_kernels() {
+        let lib = unsafe { Library::new(so).expect("dlopen") };
+        for len in (0..=40usize).chain(1000..=1040) {
+            let (a, b) = (
+                full_range(len, len as u64, 32),
+                full_range(len, 77 + len as u64, 32),
+            );
+            let (a32, b32) = (narrow::<i32>(&a), narrow::<i32>(&b));
+            let (pa, pb, n) = (addr(&a32), addr(&b32), len as i64);
+            let want = ref_mm(&a, &b, [1, len, 1], 16)[0] as i64;
+            assert_eq!(dot(&lib, "dot_q16", pa, pb, n), want, "dot_q16 len={len}");
+            let l1 = a.iter().zip(&b).map(|(x, y)| (x - y).abs()).sum::<i64>() as i32 as i64;
+            assert_eq!(dot(&lib, "l1_q16", pa, pb, n), l1, "l1_q16 len={len}");
+            let (a, b) = (
+                full_range(len, 5 + len as u64, 16),
+                full_range(len, 9 + len as u64, 16),
+            );
+            let (a16, b16) = (narrow::<i16>(&a), narrow::<i16>(&b));
+            let want = ref_mm(&a, &b, [1, len, 1], 0)[0] as i64;
+            assert_eq!(
+                dot(&lib, "dot_i16", addr(&a16), addr(&b16), n),
+                want,
+                "dot_i16 len={len}"
+            );
+        }
+        // One pair of lowest values is 2^31: the sum of a pairwise multiply.
+        let low = vec![i16::MIN; 1040];
+        let want = (1040i64 << 30) as i32 as i64;
+        assert_eq!(
+            dot(&lib, "dot_i16", addr(&low), addr(&low), 1040),
+            want,
+            "dot_i16 lowest"
+        );
+        for (rows, cols) in (1..=13usize).flat_map(|r| [0, 1, 7, 16, 33, 40, 1027].map(|c| (r, c)))
+        {
+            let shape = [rows, cols, 1];
+            for (bits, shift, names) in [
+                (32, 16, vec!["mv_q16", "mv_q16_mt"]),
+                (16, 0, vec!["mv_i16"]),
+            ] {
+                let (w, x) = (full_range(rows * cols, 3, bits), full_range(cols, 4, bits));
+                let want = ref_mm(&w, &x, shape, shift);
+                for name in names {
+                    let got = if bits == 32 {
+                        mv(
+                            &lib,
+                            name,
+                            addr(&narrow::<i32>(&w)),
+                            addr(&narrow::<i32>(&x)),
+                            rows,
+                            cols,
+                        )
+                    } else {
+                        mv(
+                            &lib,
+                            name,
+                            addr(&narrow::<i16>(&w)),
+                            addr(&narrow::<i16>(&x)),
+                            rows,
+                            cols,
+                        )
+                    };
+                    assert_eq!(got, want, "{name} {rows}x{cols}");
+                }
+            }
+        }
+        // K = 300 takes the blocked arm of Q16.16, K = 1027 more than one int8 K block.
+        for shape in [
+            [1, 1, 1],
+            [5, 3, 7],
+            [9, 17, 33],
+            [13, 300, 17],
+            [66, 40, 35],
+            [6, 1027, 40],
+        ] {
+            let [m, k, n] = shape;
+            let (a, b) = (full_range(m * k, 21, 32), full_range(k * n, 22, 32));
+            let (want, a32, b32) = (
+                ref_mm(&a, &b, shape, 16),
+                narrow::<i32>(&a),
+                narrow::<i32>(&b),
+            );
+            for name in ["mm_q16", "mm_q16_mt"] {
+                assert_eq!(
+                    mm(&lib, name, addr(&a32), addr(&b32), shape),
+                    want,
+                    "{name} {shape:?}"
+                );
+            }
+            let (a, b) = (full_range(m * k, 23, 8), full_range(k * n, 24, 8));
+            let (want, a8, b8) = (ref_mm(&a, &b, shape, 0), narrow::<i8>(&a), narrow::<i8>(&b));
+            for name in ["mm_i8", "mm_i8_mt"] {
+                assert_eq!(
+                    mm(&lib, name, addr(&a8), addr(&b8), shape),
+                    want,
+                    "{name} {shape:?}"
+                );
+            }
+        }
+    }
+}

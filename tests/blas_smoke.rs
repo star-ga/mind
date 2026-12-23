@@ -726,3 +726,29 @@ fn null_pointer_inputs_return_packed_zero_f32() {
         assert_eq!(z_l1q, 0);
     });
 }
+
+#[test]
+fn integer_kernels_match_the_wide_reference_over_the_full_i32_range() {
+    const EDGES: [i32; 6] = [i32::MIN, i32::MIN + 1, -1, 0, 1, i32::MAX];
+    with_lib(|lib| {
+        let saved = get_avx2(lib);
+        for len in (0..=40).chain(1000..=1040) {
+            let mut g = Lcg::new(0x1337_0000 + len as u64);
+            let mut full = || match g.next_u32() {
+                r if r % 4 == 0 => EDGES[(r / 4 % 6) as usize],
+                r => (r ^ (g.next_u32() << 16)) as i32,
+            };
+            let mut next = || (0..len).map(|_| full()).collect::<Vec<i32>>();
+            let (a, b) = (next(), next());
+            let want = [ref_dot_q16(&a, &b) as i64, ref_dot_l1_q16(&a, &b) as i64];
+            for path in [0, saved] {
+                set_avx2(lib, path);
+                let (pa, pb, n) = (ptr_i64(&a), ptr_i64(&b), len as i64);
+                let dot = call_dot(lib, b"__mind_blas_dot_q16\0", pa, pb, n);
+                let l1 = call_dot(lib, b"__mind_blas_dot_l1_q16\0", pa, pb, n);
+                assert_eq!([dot, l1], want, "dot l1 len={len} avx2={path}");
+            }
+        }
+        set_avx2(lib, saved);
+    });
+}

@@ -699,7 +699,7 @@ jobs:
             --features "mlir-build std-surface cross-module-imports" \
             --test file_read_under_test
 
-      - name: Tensor parameter ABI gates (x86/ARM)
+      - name: Tensor parameter ABI and BLAS kernel gates (x86/ARM)
         # Both descriptor execution and fail-loud tensor-boundary controls are
         # mandatory on each runner in this matrix.  The job-level
         # MIND_BENCH_REQUIRE=1 turns a missing backend into a failure, so these
@@ -710,7 +710,7 @@ jobs:
           set -euo pipefail
           timeout 600 cargo test --locked --no-default-features \
             --features "mlir-build std-surface cross-module-imports" \
-            --test tensor_param_descriptor_abi_run -- --nocapture
+            --test tensor_param_descriptor_abi_run --test blas_smoke --test blas_vec_smoke --test blas_vec_q16_smoke -- --nocapture
           timeout 600 cargo test --locked --no-default-features \
             --features "mlir-build std-surface cross-module-imports" \
             --test tensor_param_fail_loud_run -- --nocapture

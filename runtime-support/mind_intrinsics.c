@@ -1523,17 +1523,12 @@ MIND_EXPORT int64_t __mind_blas_dot_f32(int64_t a_addr, int64_t b_addr, int64_t 
     if (len <= 0 || a_addr == 0 || b_addr == 0) return mind_blas_pack_f32(0.0f);
     const float *a = (const float *)(uintptr_t)a_addr;
     const float *b = (const float *)(uintptr_t)b_addr;
-    float r;
 #if MIND_BLAS_X86_64
     if (mind_blas_use_avx2) {
-        r = mind_blas_dot_f32_avx2(a, b, len);
-    } else {
-        r = mind_blas_dot_f32_scalar(a, b, len);
+        return mind_blas_pack_f32(mind_blas_dot_f32_avx2(a, b, len));
     }
-#else
-    r = mind_blas_dot_f32_scalar(a, b, len);
 #endif
-    return mind_blas_pack_f32(r);
+    return mind_blas_pack_f32(mind_blas_dot_f32_scalar(a, b, len));
 }
 
 // ── f32: L1 (Manhattan) — sum of |a[i] - b[i]| ──────────────────────────────
@@ -1589,17 +1584,12 @@ MIND_EXPORT int64_t __mind_blas_dot_l1_f32(int64_t a_addr, int64_t b_addr, int64
     if (len <= 0 || a_addr == 0 || b_addr == 0) return mind_blas_pack_f32(0.0f);
     const float *a = (const float *)(uintptr_t)a_addr;
     const float *b = (const float *)(uintptr_t)b_addr;
-    float r;
 #if MIND_BLAS_X86_64
     if (mind_blas_use_avx2) {
-        r = mind_blas_dot_l1_f32_avx2(a, b, len);
-    } else {
-        r = mind_blas_dot_l1_f32_scalar(a, b, len);
+        return mind_blas_pack_f32(mind_blas_dot_l1_f32_avx2(a, b, len));
     }
-#else
-    r = mind_blas_dot_l1_f32_scalar(a, b, len);
 #endif
-    return mind_blas_pack_f32(r);
+    return mind_blas_pack_f32(mind_blas_dot_l1_f32_scalar(a, b, len));
 }
 
 // ── f32: L∞ (Chebyshev) — max of |a[i] - b[i]| ──────────────────────────────
@@ -1649,17 +1639,12 @@ MIND_EXPORT int64_t __mind_blas_dot_linf_f32(int64_t a_addr, int64_t b_addr, int
     if (len <= 0 || a_addr == 0 || b_addr == 0) return mind_blas_pack_f32(0.0f);
     const float *a = (const float *)(uintptr_t)a_addr;
     const float *b = (const float *)(uintptr_t)b_addr;
-    float r;
 #if MIND_BLAS_X86_64
     if (mind_blas_use_avx2) {
-        r = mind_blas_dot_linf_f32_avx2(a, b, len);
-    } else {
-        r = mind_blas_dot_linf_f32_scalar(a, b, len);
+        return mind_blas_pack_f32(mind_blas_dot_linf_f32_avx2(a, b, len));
     }
-#else
-    r = mind_blas_dot_linf_f32_scalar(a, b, len);
 #endif
-    return mind_blas_pack_f32(r);
+    return mind_blas_pack_f32(mind_blas_dot_linf_f32_scalar(a, b, len));
 }
 
 // ── f32: row-major matmul y = W · x where W is rows×cols, x is cols-vector ──
@@ -1816,22 +1801,21 @@ static int64_t mind_blas_dot_l1_q16_scalar(const int32_t *a, const int32_t *b, i
 #if MIND_BLAS_X86_64
 MIND_TARGET_AVX2
 static int64_t mind_blas_dot_l1_q16_avx2(const int32_t *a, const int32_t *b, int64_t len) {
-    // Lane-wise: |a - b| as i32, then widen + sum.  _mm256_abs_epi32 is a
-    // single AVX2 instruction; for the widening sum we go via two
-    // sign-extending unpacks into i64 so the accumulator never overflows.
+    // Lane-wise: |a - b| as max - min.  The distance of two i32 values needs
+    // 32 UNSIGNED bits (up to 2^32 - 1), so it is exact in the lane and is
+    // ZERO-extended into i64; a signed subtract + abs wraps from 2^31 on.
     __m256i acc = _mm256_setzero_si256();
     int64_t i = 0;
     for (; i + 8 <= len; i += 8) {
         __m256i va = _mm256_loadu_si256((const __m256i *)(a + i));
         __m256i vb = _mm256_loadu_si256((const __m256i *)(b + i));
-        __m256i d  = _mm256_sub_epi32(va, vb);
-        d = _mm256_abs_epi32(d);
+        __m256i d  = _mm256_sub_epi32(_mm256_max_epi32(va, vb), _mm256_min_epi32(va, vb));
 
-        // Widen the eight i32 lanes into two i64 vectors of four lanes each.
+        // Widen the eight u32 lanes into two i64 vectors of four lanes each.
         __m128i lo128 = _mm256_castsi256_si128(d);
         __m128i hi128 = _mm256_extracti128_si256(d, 1);
-        __m256i lo64 = _mm256_cvtepi32_epi64(lo128);
-        __m256i hi64 = _mm256_cvtepi32_epi64(hi128);
+        __m256i lo64 = _mm256_cvtepu32_epi64(lo128);
+        __m256i hi64 = _mm256_cvtepu32_epi64(hi128);
         acc = _mm256_add_epi64(acc, lo64);
         acc = _mm256_add_epi64(acc, hi64);
     }
