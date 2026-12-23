@@ -194,5 +194,15 @@ fn a_type_ends_with_the_body_of_a_while() {
             "let r = { let a: i64 = s + 499; let mut q: i64 = 0; while q < 1 { q = 2; let a: u8 = 1; } a + 1 }; return r - 400;",
             101,
         ),
+        (
+            "while_type",
+            "let mut i: i64 = 0; let s: i64 = 200; while i < 1 { i = i + 1; let s: u8 = 7; } return (s + 100) / 2;",
+            150,
+        ),
+        (
+            "while_type_wide",
+            "let s: u64 = 0 - 1; let mut i: i64 = 0; while i < 1 { i = i + 1; let s: i64 = 7; } if s > 5 { return 1; } return 0;",
+            1,
+        ),
     ]);
 }
