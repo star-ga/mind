@@ -352,3 +352,33 @@ part_u8_c	25	fn main() -> i64 { let a: u8 = 200; let k: i64 = 1000; let (b, c) =
 part_i64	9	fn main() -> i64 { let (b, c) = (4, 5); return b + c; }
 part_fn	REFUSED	fn g() -> (i64, i64) { return (4, 5); } fn main() -> i64 { let (b, c) = g(); return b + c; }
 part_arr_store	2	fn main() -> i64 { let mut a = [1, 2]; let i: i64 = 1; a[0] = -8; if a[0] < 5 { return a[i]; } return 7; }
+type_n121	100	type u8 = i64; fn main() -> i64 { let a: u8 = 200; let b: u8 = a + a; return b / 4; }
+type_usertype_f64	REFUSED	type f64 = i64; fn main() -> i64 { let a: f64 = 3; return a + 4; }
+type_usertype_par	100	type u8 = i64; fn g(a: u8) -> i64 { return (a + a) / 4; } fn main() -> i64 { return g(200); }
+type_usertype_ret	44	type u8 = i64; fn g() -> u8 { return 300; } fn main() -> i64 { return g() - 256; }
+type_usertype_cast	44	type u8 = i64; fn main() -> i64 { let k: i64 = 300; return (k as u8) - 256; }
+type_usertype_field	44	type u8 = i64; struct S { x: u8, y: i64 } fn main() -> i64 { let s: S = S { x: 300, y: 1 }; return s.x - 256; }
+type_usertype_bool	7	type bool = i64; fn main() -> i64 { let a: bool = 7; return a; }
+type_usertype_struct	REFUSED	struct u8 { x: i64, y: i64 } fn main() -> i64 { let a: u8 = u8 { x: 4, y: 5 }; return a.x + a.y; }
+type_usertype_i32	5	type i32 = u8; fn main() -> i64 { let a: i32 = 255; let b: i32 = a + 6; return b as i64; }
+type_usertype_ret_b	75	type u8 = i64; fn g() -> u8 { return 300; } fn main() -> i64 { return g() / 4; }
+type_usertype_cast_b	75	type u8 = i64; fn main() -> i64 { let k: i64 = 300; return (k as u8) / 4; }
+type_usertype_field_b	75	type u8 = i64; struct S { x: u8, y: i64 } fn main() -> i64 { let s: S = S { x: 300, y: 1 }; return s.x / 4; }
+type_usertype_par_b	75	type u8 = i64; fn g(a: u8) -> i64 { return a / 4; } fn main() -> i64 { return g(300); }
+type_usertype_chain	75	type u8 = i64; type B = u8; fn main() -> i64 { let a: B = 300; return a / 4; }
+type_usertype_narrow	11	type i64x = u8; type u16 = i64x; fn main() -> i64 { let a: u16 = 200; return ((a + 100) / 4) as i64; }
+type_usertype_local	75	type i32 = i64; fn main() -> i64 { let a: i32 = 30000000000; return a / 400000000; }
+type_i64_alias	11	type i64 = u8; fn f() -> bool { let a: i64 = 300; return a == 44; } fn main() -> i32 { if f() { return 11; } return 1; }
+type_u8_self	11	type u8 = u8; fn main() -> i64 { let a: u8 = 200; return ((a + 100) / 4) as i64; }
+type_chain_cast	75	type B = i64; type u8 = B; fn main() -> i64 { let k: i64 = 300; return (k as u8) / 4; }
+type_u16_u32	1	type u16 = u32; fn main() -> i64 { let a: u16 = 70000; if a > 65536 { return 1; } return 2; }
+type_struct_u8	75	type u8 = i64; struct S { x: u8 } fn main() -> i64 { let mut s: S = S { x: 1 }; s.x = 300; return s.x / 4; }
+type_i8_ret	75	type i8 = i64; fn g(k: i64) -> i8 { return k; } fn main() -> i64 { let a = g(300); return a / 4; }
+type_cast_i32	1	type u8 = i32; fn main() -> i64 { let k: i64 = 4294967297; return (k as u8) as i64; }
+type_cast_u16	44	type i8 = u8; fn main() -> i64 { let k: i64 = 300; return (k as i8) as i64; }
+type_cast_f64	REFUSED	type u8 = f64; fn main() -> i64 { let k: i64 = 300; return ((k as u8) / 4.0) as i64; }
+type_cast_u64	REFUSED	type u8 = u64; fn main() -> i64 { let k: i64 = 300; return ((k as u8) as i64) / 4; }
+type_par_i8	44	type i64 = u8; fn g(a: i64) -> i64 { return a; } fn main() -> i32 { if g(300) == 44 { return 44; } return 1; }
+type_ret_u16	75	type u8 = u16; fn g(k: i64) -> u8 { return k as u8; } fn main() -> i64 { return (g(300) / 4) as i64; }
+type_assign	75	type u8 = i64; fn main() -> i64 { let mut a: u8 = 1; a = 300; return a / 4; }
+type_div	75	type u8 = i64; fn main() -> i64 { let a: u8 = 300; let b: u8 = 4; return a / b; }

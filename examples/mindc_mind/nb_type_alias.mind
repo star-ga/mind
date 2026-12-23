@@ -286,28 +286,17 @@ pub fn alias_resolve_idx(t: i64, src: i64, k: i64) -> i64 {
         let _sfloat: i64 = alias_set_state(t, k, 4);
         return 0;
     }
-    let sw: i64 = narrow_cast_width(src, lo, hi);
-    if sw > 0 {
-        let _s4: i64 = alias_set_width(t, k, sw);
-        let _s5: i64 = alias_set_state(t, k, 2);
-        return sw;
-    }
-    let uw: i64 = unsigned_cast_width(src, lo, hi);
-    if uw > 0 {
-        let _s6: i64 = alias_set_width(t, k, 0 - uw);
-        let _s7: i64 = alias_set_state(t, k, 2);
-        return 0 - uw;
-    }
+    // The declared type wins over the built-in word; `type u8 = u8` means the word.
     let next: i64 = alias_find_latest(t, src, lo, hi);
-    if next < 0 {
-        let _s8a: i64 = alias_set_state(t, k, 3);
-        return 0;
-    }
-    if next == k {
-        let _s8: i64 = alias_set_state(t, k, 3);
-        return 0;
-    }
-    let resolved: i64 = alias_resolve_idx(t, src, next);
+    let resolved: i64 = if next < 0 {
+        alias_word_code(src, lo, hi)
+    } else {
+        if next == k {
+            alias_word_code(src, lo, hi)
+        } else {
+            alias_resolve_idx(t, src, next)
+        }
+    };
     if resolved != 0 {
         let _s9: i64 = alias_set_width(t, k, resolved);
         let _s10: i64 = alias_set_state(t, k, 2);
@@ -318,19 +307,24 @@ pub fn alias_resolve_idx(t: i64, src: i64, k: i64) -> i64 {
 }
 
 pub fn alias_resolve_span(t: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    let k: i64 = alias_find_latest(t, src, lo, hi);
+    if k < 0 {
+        return alias_word_code(src, lo, hi);
+    }
+    let c: i64 = alias_resolve_idx(t, src, k);
+    if c == 0 {
+        return 64;
+    }
+    c
+}
+
+// The narrow code of the built-in type word src[lo..hi), or 0.
+pub fn alias_word_code(src: i64, lo: i64, hi: i64) -> i64 {
     let sw: i64 = narrow_cast_width(src, lo, hi);
     if sw > 0 {
         return sw;
     }
-    let uw: i64 = unsigned_cast_width(src, lo, hi);
-    if uw > 0 {
-        return 0 - uw;
-    }
-    let k: i64 = alias_find_latest(t, src, lo, hi);
-    if k < 0 {
-        return 0;
-    }
-    alias_resolve_idx(t, src, k)
+    0 - unsigned_cast_width(src, lo, hi)
 }
 
 pub fn alias_resolve_all(t: i64, src: i64, k: i64) -> i64 {

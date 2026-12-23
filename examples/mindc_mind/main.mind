@@ -26091,28 +26091,14 @@ pub fn nrw_type_code(buf: i64, frt: i64, lo: i64, hi: i64) -> i64 {
     if hi <= lo {
         return 0;
     }
-    // byte compares only (frt_ret_width allocates its spellings): this runs
-    // for every struct-literal field of the native self-compile
-    let sw: i64 = narrow_cast_width(buf, lo, hi);
-    if sw > 0 {
-        return sw;
-    }
-    let uw: i64 = unsigned_cast_width(buf, lo, hi);
-    if uw > 0 {
-        return 0 - uw;
-    }
     if frt == 0 {
-        return 0;
+        return alias_word_code(buf, lo, hi);
     }
     let aliases: i64 = __mind_load_i64(frt + (frt_u64_word() + 3) * 8);
     if aliases == 0 {
-        return 0;
+        return alias_word_code(buf, lo, hi);
     }
-    let aw: i64 = alias_resolve_span(aliases, buf, lo, hi);
-    if alias_is_narrow_code(aw) == 1 {
-        return aw;
-    }
-    0
+    vw_narrow_or_0(alias_resolve_span(aliases, buf, lo, hi))
 }
 
 // The narrow code of field j of struct k (0 for a wide, array or non-int field).
@@ -29177,6 +29163,9 @@ pub fn nb_width_of_ann(buf: i64, type_leaf: i64) -> i64 {
     let cached: i64 = __mind_load_i64(type_leaf + 56);
     if alias_is_narrow_code(cached) == 1 {
         return cached;
+    }
+    if cached == 64 {
+        return 64;
     }
     // W2-trap: a u8/u16/u32 annotation is the unsigned code -8/-16/-32, so a let,
     // assign or param of that type is zero-extended at the binding (nb_wrap_rax_w).
@@ -44375,20 +44364,18 @@ pub fn u64x_span_contains(spans: i64, pos: i64, k: i64) -> i64 {
 
 // Apply the already-collected module-local alias table to return spans in the
 // existing frt records. This is a second linear metadata pass over the token-
-// derived registry, not a source re-lex. Direct narrow spellings retain their
-// original width; only a single-token named return is resolved through aliases.
+// derived registry, not a source re-lex. A single-token return type gets the
+// width of the type it names.
 pub fn frt_apply_aliases(t: i64, src: i64, aliases: i64, k: i64) -> i64 {
     if k >= frt_count(t) {
         return t;
     }
-    if frt_retw(t, k) == 64 {
-        let lo: i64 = frt_retty_lo(t, k);
-        let hi: i64 = frt_retty_hi(t, k);
-        if hi > lo {
-            let aw: i64 = alias_resolve_span(aliases, src, lo, hi);
-            if aw != 0 {
-                __mind_store_i64(nbtb_row(t, k) + 24, aw)
-            }
+    let lo: i64 = frt_retty_lo(t, k);
+    let hi: i64 = frt_retty_hi(t, k);
+    if hi > lo {
+        let aw: i64 = alias_resolve_span(aliases, src, lo, hi);
+        if aw != 0 {
+            __mind_store_i64(nbtb_row(t, k) + 24, aw)
         }
     }
     frt_apply_aliases(t, src, aliases, k + 1)
@@ -44422,16 +44409,8 @@ pub fn alias_annotate_fn_params(src: i64, aliases: i64, fn_node: i64, i: i64) ->
     }
     let pnode: i64 = __mind_load_i64(ast_child1(fn_node) + i * 8);
     let ty: i64 = ast_child1(pnode);
-    let ty_lo: i64 = ast_span_lo(ty);
-    let ty_hi: i64 = ast_span_hi(ty);
-    let ak: i64 = alias_find_latest(aliases, src, ty_lo, ty_hi);
-    let w: i64 = if ak < 0 {
-        0
-    } else {
-        alias_resolve_idx(aliases, src, ak)
-    };
-    if alias_is_narrow_code(w) == 1 {
-        __mind_store_i64(ty + 56, w)
+    if alias_find_latest(aliases, src, ast_span_lo(ty), ast_span_hi(ty)) >= 0 {
+        __mind_store_i64(ty + 56, alias_resolve_span(aliases, src, ast_span_lo(ty), ast_span_hi(ty)))
     }
     alias_annotate_fn_params(src, aliases, fn_node, i + 1)
 }
@@ -44605,6 +44584,9 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
             return alias_env_refusal();
         }
         let w: i64 = vw_cast_code(src, aliases, node);
+        if w == alias_env_refusal() {
+            return w;
+        }
         __mind_store_i64(node + 56, w);
         return w;
     }
@@ -44854,7 +44836,7 @@ pub fn alias_annotate_call_stmt(src: i64, aliases: i64, frt: i64, env: i64, stmt
         };
         // The type of the binding goes on its type leaf before native counting and
         // lowering: each reader of its width finds it there (nb_width_of_ann).
-        let _lp: i64 = vw_let_put(aliases, stmt, ty, code);
+        let _lp: i64 = vw_let_put(src, aliases, stmt, ty, code);
         let next_env: i64 = alias_env_bind(env, src, name, code, vw_let_struct(src, aliases, frt, env, stmt), vw_array_lit(src, env, ast_child2(stmt)));
         return next_env;
     }

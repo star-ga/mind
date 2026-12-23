@@ -252,6 +252,9 @@ pub fn vw_is_u64(c: i64, w: i64) -> i64 {
 
 // The code of a cast: ast_aux is the width that the parser read from its target.
 pub fn vw_cast_code(src: i64, aliases: i64, node: i64) -> i64 {
+    if vw_cast_target(src, aliases, node) == 0 {
+        return alias_env_refusal();
+    }
     let w: i64 = ast_aux(node);
     if alias_is_positive_narrow_code(w) == 0 {
         if alias_srt(aliases) == 0 {
@@ -313,9 +316,9 @@ pub fn vw_let_code(aliases: i64, code: i64) -> i64 {
 
 // Write the type of a binding on its type leaf, where every reader of the width of a
 // binding looks (nb_width_of_ann). A narrow binding without a leaf gets an empty one.
-pub fn vw_let_put(aliases: i64, stmt: i64, ty: i64, code: i64) -> i64 {
+pub fn vw_let_put(src: i64, aliases: i64, stmt: i64, ty: i64, code: i64) -> i64 {
     if alias_is_narrow_code(code) == 0 {
-        return 0;
+        return vw_leaf_wide(src, ty, code);
     }
     if ty != 0 {
         __mind_store_i64(ty + 56, code);
@@ -342,4 +345,47 @@ pub fn vw_name_code(code: i64) -> i64 {
         return code;
     }
     64
+}
+
+// A type leaf that is spelled with a narrow built-in word and names a wide type of the
+// program keeps the width 64.
+pub fn vw_leaf_wide(src: i64, ty: i64, code: i64) -> i64 {
+    if ty == 0 {
+        return 0;
+    }
+    if vw_bits(code) != 64 {
+        return 0;
+    }
+    if alias_word_code(src, ast_span_lo(ty), ast_span_hi(ty)) != 0 {
+        __mind_store_i64(ty + 56, 64)
+    }
+    0
+}
+
+// A cast to a type of the program becomes the cast to the type it stands for: an integer
+// of at most 32 bits or i64. 0 for every other type, which the cast does not support.
+pub fn vw_cast_target(src: i64, aliases: i64, node: i64) -> i64 {
+    let e: i64 = vw_alias_end(src, aliases, ast_child1(node), ast_child2(node));
+    if e < 0 {
+        return 1;
+    }
+    let lo: i64 = alias_target_lo(aliases, e);
+    let hi: i64 = alias_target_hi(aliases, e);
+    let c: i64 = alias_word_code(src, lo, hi);
+    if c == 0 {
+        if is_ident_i64(src, lo, hi) == 0 {
+            return 0;
+        }
+    }
+    __mind_store_i64(node + 32, lo);
+    __mind_store_i64(node + 40, hi);
+    __mind_store_i64(node + 48, vw_word_bits(c));
+    1
+}
+
+pub fn vw_word_bits(c: i64) -> i64 {
+    if c == 0 {
+        return 64;
+    }
+    vw_bits(c)
 }
