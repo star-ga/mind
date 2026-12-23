@@ -189,7 +189,7 @@ function splitFirstWord(s: string): { head: string | undefined; rest: string } {
 }
 
 function parseFields(s: string): Record<string, MapValue> {
-  const result: Record<string, MapValue> = {};
+  const pairs = new Map<string, MapValue>();
   let rest = s.trimStart();
 
   while (rest.length > 0) {
@@ -200,14 +200,15 @@ function parseFields(s: string): Record<string, MapValue> {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
       throw new MapDecodeError(`invalid field key: '${key}'`);
     }
+    if (pairs.has(key)) throw new MapDecodeError(`field '${key}' occurs two times`);
 
     rest = rest.slice(eqIdx + 1);
     const [value, consumed] = parseValue(rest);
-    result[key] = value;
+    pairs.set(key, value);
     rest = rest.slice(consumed).trimStart();
   }
 
-  return result;
+  return Object.fromEntries(pairs);
 }
 
 /**

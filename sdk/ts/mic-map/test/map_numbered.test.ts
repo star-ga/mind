@@ -111,6 +111,16 @@ describe("MAP — the form without a number stays", () => {
     expect(encodeMap(frame)).toBe(line);
   });
 
+  it("refuses a field two times", () => {
+    expect(() => decodeMap("=ok nodes=1 nodes=2")).toThrow(MapDecodeError);
+  });
+
+  it("keeps a field with the name of an object member", () => {
+    const frame = decodeMap("=ok __proto__=5 x=1");
+    expect(Object.entries(frame.fields)).toEqual([["__proto__", 5n], ["x", 1n]]);
+    expect(encodeMap(frame)).toBe("=ok __proto__=5 x=1");
+  });
+
   it("free text belongs to !error only", () => {
     expect(() => decodeMap("!progress half way")).toThrow(MapDecodeError);
   });
