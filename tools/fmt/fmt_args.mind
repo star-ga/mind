@@ -157,7 +157,7 @@ fn read_names_in(r: i64, m: i64) -> i64 {
     let mut i: i64 = 0;
     while i < buf_len(names) {
         if __mind_load_i8(buf_addr(names) + i) == 0 {
-            push_path(ar_paths(r), buf_addr(names) + at, i - at)
+            push_path(ar_paths(r), buf_addr(names) + at, i - at);
             at = i + 1;
         }
         i = i + 1;

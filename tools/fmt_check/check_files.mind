@@ -35,6 +35,8 @@ pub fn file_cases(t: i64, dir: i64) -> i64 {
     expect_file(t, m, path, replace(m, path, "read", "new text"), "0|new text");
     // Somebody saved the file after it was read: his text stays.
     expect_file(t, m, path, replace(m, path, "read", "other"), "-20003|new text");
+    // Another run wrote the wanted text already: done.
+    expect_file(t, m, path, replace(m, path, "read", "new text"), "0|new text");
     expect_file(t, m, path, replace(m, path, "new texx", "other"), "-20003|new text");
     expect_file(t, m, path, replace(m, path, "new tex", "other"), "-20003|new text");
     expect_file(t, m, path, replace(m, path, "new text", ""), "0|");

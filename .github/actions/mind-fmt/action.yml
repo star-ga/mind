@@ -182,9 +182,9 @@ runs:
         for b in native mlir; do
           mkdir "$D/unit.$b"; printf read > "$D/unit.$b/one.mind"
           "$W/fmt_check.$b" files "$D/unit.$b" > "$W/files.out" || { cat "$W/files.out"; fail "replace_file on $b"; }
-          grep -qx "cases: 18" "$W/files.out" || fail "$b did not run 18 cases of replace_file"
+          grep -qx "cases: 19" "$W/files.out" || fail "$b did not run 19 cases of replace_file"
         done
         # No case can see a sync that is left out: the image must hold fsync (system call 74).
         LC_ALL=C grep -qaP '\xb8\x4a\x00\x00\x00\x0f\x05' "$F" || fail "the image has no fsync"
         chmod -R u+rwx "$D"; rm -rf "$D"
-        echo "mind-fmt files: $cases cases equal to mindc fmt or to their own check, 36 of replace_file"
+        echo "mind-fmt files: $cases cases equal to mindc fmt or to their own check, 38 of replace_file"
