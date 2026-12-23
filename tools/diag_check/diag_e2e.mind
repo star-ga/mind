@@ -8,7 +8,7 @@
 //
 //     mindc build --backend native --out diag
 //     mindc build --backend native --out e2e diag_e2e.mind
-//     cat fixtures/host_*.tsv fixtures/e2e.tsv | ./e2e ./diag
+//     cat fixtures/host_*.tsv fixtures/e2e.tsv | ./e2e ../diag_tool/diag
 //
 // For each case it sends the request to the standard input of the program. It expects on the
 // standard output one answer (diag_wire) with the output, the error output and the exit

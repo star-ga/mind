@@ -35,7 +35,7 @@ fn dc_severity(o: i64, d: i64) -> i64 {
 
 // `lint::shadowing` and `fmt::drift` are whole rule names. A code of the compiler gets
 // its class before it. A refusal with no code is one of the project.
-pub fn dc_rule(o: i64, d: i64) -> i64 {
+fn dc_rule(o: i64, d: i64) -> i64 {
     if dc_is(dd_phase(d), "lint") == 1 || dc_is(dd_phase(d), "fmt") == 1 {
         return dg_join(o, dd_code(d));
     }
@@ -54,7 +54,7 @@ fn dc_phase(o: i64, d: i64) -> i64 {
 }
 
 // The path of the finding as a buffer. With no file it is the working directory.
-pub fn dc_path(s: i64, d: i64) -> i64 {
+fn dc_path(s: i64, d: i64) -> i64 {
     if dd_file(d) >= 0 {
         let p: i64 = df_path(dg_at(ds_files(s), dd_file(d)));
         if p != 0 {

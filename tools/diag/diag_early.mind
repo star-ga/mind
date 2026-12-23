@@ -11,7 +11,7 @@ import diag_set;
 
 // The code after the first `][` that an `E` follows: `E` and one or more digits, up to the
 // next `]`. The result is empty when the first such place holds no code.
-pub fn dz_code(at: i64, n: i64) -> i64 {
+fn dz_code(at: i64, n: i64) -> i64 {
     let none: i64 = dg_new();
     let start: i64 = dg_find(at, n, 0, "][E");
     if start < 0 {
@@ -34,7 +34,7 @@ pub fn dz_code(at: i64, n: i64) -> i64 {
 }
 
 // The offset of the message: after the first `]: ` when the text starts with `error[`, else 0.
-pub fn dz_body(at: i64, n: i64) -> i64 {
+fn dz_body(at: i64, n: i64) -> i64 {
     if dg_starts(at, n, "error[") == 0 {
         return 0;
     }

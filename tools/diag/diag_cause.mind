@@ -9,7 +9,7 @@
 import diag_buf;
 import diag_lines;
 
-pub fn dr_target_unavailable() -> i64 {
+fn dr_target_unavailable() -> i64 {
     0
 }
 

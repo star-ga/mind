@@ -28,7 +28,7 @@ fn buffer(s: String) -> i64 {
 }
 
 // A set with one file, `m.mind`, that has the text `text`.
-fn one_file(text: String) -> i64 {
+fn one_source(text: String) -> i64 {
     let s: i64 = ds_new();
     let name: i64 = buffer("m.mind");
     ds_file(s, dg_addr(name), dg_len(name), text.addr, text.len);
@@ -49,28 +49,28 @@ fn block(s: i64) -> i64 {
 // A span in characters: the text before it, in it and after it has more than one byte for
 // each character. The host counts code points.
 fn case_carets(c: i64) -> i64 {
-    let s: i64 = one_file("a\né漢b😀c\n");
+    let s: i64 = one_source("a\né漢b😀c\n");
     finding(s, 4, 12);
     cs_same(c, "carets", block(s), "error[type-check][E2002]: m\n  --> m.mind:2:2\n   | é漢b😀c\n   |  ^^^\n");
-    let t: i64 = one_file("\tab");
+    let t: i64 = one_source("\tab");
     finding(t, 1, 99);
     cs_same(c, "carets past the end", block(t), "error[type-check][E2002]: m\n  --> m.mind:1:2\n   | \tab\n   |  ^^\n");
-    let u: i64 = one_file("ab\r\n");
+    let u: i64 = one_source("ab\r\n");
     finding(u, 4, 4);
     cs_same(c, "a place after the last line", block(u), "error[type-check][E2002]: m\n  --> m.mind:2:1\n");
-    let v: i64 = one_file("é");
+    let v: i64 = one_source("é");
     finding(v, 1, 2);
     cs_same(c, "a place inside a character", block(v), "error[type-check][E2002]: m\n  --> m.mind:1:2\n   | é\n   |  ^\n");
-    let w: i64 = one_file("é漢b");
+    let w: i64 = one_source("é漢b");
     finding(w, 0, 3);
     cs_same(c, "an end inside a character", block(w), "error[type-check][E2002]: m\n  --> m.mind:1:1\n   | é漢b\n   | ^^\n");
-    let x: i64 = one_file("ab\r\nc\n");
+    let x: i64 = one_source("ab\r\nc\n");
     finding(x, 1, 9);
     cs_same(c, "a line that ends with CR LF", block(x), "error[type-check][E2002]: m\n  --> m.mind:1:2\n   | ab\n   |  ^\n")
 }
 
 fn case_remarks(c: i64) -> i64 {
-    let s: i64 = one_file("x\n");
+    let s: i64 = one_source("x\n");
     let d: i64 = finding(s, 0, 1);
     let n: i64 = buffer("é \"q\"\\");
     ds_note(d, dg_addr(n), dg_len(n));
@@ -84,7 +84,7 @@ fn case_remarks(c: i64) -> i64 {
 
 // The rule and the class in the three forms of `check`, and the exit status.
 fn case_check(c: i64) -> i64 {
-    let s: i64 = one_file("ab\n");
+    let s: i64 = one_source("ab\n");
     cs_same(c, "no finding, human", de_out(de_check(s, de_check_human())), "");
     cs_same(c, "no finding, json", de_out(de_check(s, de_check_json())), "[]\n");
     cs_is(c, "status with no finding", de_status(de_check(s, de_check_lsp())), 0);
@@ -103,7 +103,7 @@ fn case_check(c: i64) -> i64 {
 }
 
 fn case_lsp(c: i64) -> i64 {
-    let s: i64 = one_file("ab\n");
+    let s: i64 = one_source("ab\n");
     let d: i64 = ds_add(s, 0, ds_info(), "lint", "lint::shadowing");
     ds_span(s, d, 1, 2);
     ds_message_text(d, "é");
@@ -123,7 +123,7 @@ fn case_lsp(c: i64) -> i64 {
 
 // Findings at one place keep the order in which they were added.
 fn case_ties(c: i64) -> i64 {
-    let s: i64 = one_file("ab\n");
+    let s: i64 = one_source("ab\n");
     ds_message_text(ds_add(s, 0, ds_error(), "fmt", "fmt::drift"), "1");
     ds_message_text(ds_add(s, 0, ds_info(), "lint", "lint::naming"), "2");
     ds_message_text(ds_add(s, 0, ds_error(), "parse", "E1001"), "3");
@@ -201,7 +201,7 @@ fn case_color(c: i64) -> i64 {
     cs_is(c, "NO_COLOR with no value", dk_allowed(0, buffer(""), 0, 1), 0);
     cs_is(c, "NO_COLOR 0 is set", dk_allowed(0, buffer("0"), 0, 1), 0);
     cs_is(c, "CLICOLOR 0 is off", dk_allowed(0, 0, buffer("0"), 1), 0);
-    let s: i64 = one_file("x");
+    let s: i64 = one_source("x");
     finding(s, 0, 1);
     let r: i64 = de_err(de_compile(s, de_compile_short(), 1));
     let want: i64 = dg_new();
@@ -230,29 +230,29 @@ fn case_color(c: i64) -> i64 {
 }
 
 fn case_texts(c: i64) -> i64 {
-    let s: i64 = one_file("fn f() {\n  x\n}\n");
+    let s: i64 = one_source("fn f() {\n  x\n}\n");
     let layout: i64 = buffer("fn f() {\n    x\n}\n");
     dt_drift(s, 0, dg_addr(layout), dg_len(layout));
     cs_same(c, "drift", de_out(de_check(s, de_check_human())), "m.mind:2:3: error: file is not formatted; run `mindc fmt` to fix [fmt::drift]\n");
-    cs_is(c, "a right layout", dt_drift(one_file("x"), 0, dg_addr(buffer("x")), 1), 0);
-    let first: i64 = one_file(" x");
+    cs_is(c, "a right layout", dt_drift(one_source("x"), 0, dg_addr(buffer("x")), 1), 0);
+    let first: i64 = one_source(" x");
     dt_drift(first, 0, dg_addr(buffer("x")), 1);
     cs_same(c, "drift at the first byte", de_out(de_check(first, de_check_human())), "m.mind:1:1: error: file is not formatted; run `mindc fmt` to fix [fmt::drift]\n");
-    let short: i64 = one_file("abc");
+    let short: i64 = one_source("abc");
     dt_drift(short, 0, dg_addr(buffer("abc")), 2);
     cs_same(c, "drift at the end of the layout", de_out(de_check(short, de_check_human())), "m.mind:1:3: error: file is not formatted; run `mindc fmt` to fix [fmt::drift]\n");
-    let bare: i64 = one_file("x");
+    let bare: i64 = one_source("x");
     ds_file(bare, 0, 0 - 1, 0, 0 - 1);
     cs_is(c, "a layout with no text and no list", dt_layouts(bare), 0 - 1);
     let gone: i64 = ds_new();
     ds_file(gone, 0, 0 - 1, 0, 0 - 1);
     ds_file(gone, 0, 0 - 1, bare, 0);
     cs_is(c, "a source with no text", dt_layouts(gone), 0 - 1);
-    let zero: i64 = one_file("");
+    let zero: i64 = one_source("");
     ds_file(zero, 0, 0 - 1, bare, 0);
     cs_is(c, "a source with no byte", dt_layouts(zero), 0);
     cs_is(c, "and its right layout", dg_len(ds_records(zero)), 0);
-    let all: i64 = one_file("x");
+    let all: i64 = one_source("x");
     ds_file(all, 0, 0 - 1, bare, 0);
     dt_layouts(all);
     cs_same(c, "a layout with no byte", de_out(de_check(all, de_check_human())), "m.mind:1:1: error: file is not formatted; run `mindc fmt` to fix [fmt::drift]\n");
@@ -260,7 +260,7 @@ fn case_texts(c: i64) -> i64 {
     let p: i64 = buffer("x.mind");
     dt_absent(e, 0 - 1, dg_addr(p), dg_len(p));
     cs_same(c, "a path that is absent", de_err(de_early(e, de_check_human())), "error[check]: 'x.mind' does not exist\n");
-    let g: i64 = one_file("");
+    let g: i64 = one_source("");
     let names: i64 = dg_new();
     dg_push(names, buffer("other"));
     dg_push(names, buffer("sib.part"));

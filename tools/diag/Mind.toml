@@ -3,4 +3,4 @@ name = "mindc_mind_diag"
 version = "0.1.0"
 
 [build]
-entry = "main.mind"
+entry = "lib.mind"

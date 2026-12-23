@@ -11,7 +11,7 @@ import diag_cause;
 import diag_set;
 
 // The oldest release whose bufferization handles a tensor that a loop carries.
-pub fn dl_oldest() -> i64 {
+fn dl_oldest() -> i64 {
     20
 }
 
@@ -182,7 +182,7 @@ pub fn dl_tool(o: i64, name: String, path: i64, major: i64) -> i64 {
 
 // Append the cause in parentheses: the tool that is absent (0 when none is), or the back end
 // that this compiler does not have. Another cause adds nothing.
-pub fn dl_because(o: i64, cause: i64, tool: i64, major: i64, dir: i64) -> i64 {
+fn dl_because(o: i64, cause: i64, tool: i64, major: i64, dir: i64) -> i64 {
     if cause == dr_toolchain_absent() && tool != 0 {
         dg_text(o, " (");
         dl_missing(o, tool, major, dir);

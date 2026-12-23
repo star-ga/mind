@@ -20,7 +20,7 @@ pub fn dt_absent(s: i64, file: i64, path: i64, path_len: i64) -> i64 {
 }
 
 // The path `path` cannot be read. `reason` is a buffer with the words of the system.
-pub fn dt_unread(s: i64, file: i64, path: i64, path_len: i64, reason: i64) -> i64 {
+fn dt_unread(s: i64, file: i64, path: i64, path_len: i64, reason: i64) -> i64 {
     let d: i64 = ds_add(s, file, ds_error(), "check", "");
     ds_message_path(d, path, path_len);
     ds_message_text(d, ": ");
@@ -74,7 +74,7 @@ pub fn dt_drift(s: i64, file: i64, layout: i64, layout_len: i64) -> i64 {
 }
 
 // A file whose layout would lose the constructs `names` (a list of buffers).
-pub fn dt_unformattable(s: i64, file: i64, names: i64) -> i64 {
+fn dt_unformattable(s: i64, file: i64, names: i64) -> i64 {
     let d: i64 = ds_add(s, file, ds_warning(), "fmt", "fmt::unformattable");
     ds_message_text(d, "the formatter cannot lay out this file without dropping `");
     let mut i: i64 = 0;
@@ -164,7 +164,7 @@ pub fn dt_fix_range(s: i64, path: i64, path_len: i64, start: i64, end: i64, size
 }
 
 // The rounds of `--fix` for one file. A file that still changes after them is reported.
-pub fn dt_rounds() -> i64 {
+fn dt_rounds() -> i64 {
     5
 }
 

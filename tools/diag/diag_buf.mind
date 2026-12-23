@@ -23,7 +23,7 @@ pub fn dg_len(h: i64) -> i64 {
     __mind_load_i64(h + 8)
 }
 
-pub fn dg_copy(to: i64, from: i64, n: i64) -> i64 {
+fn dg_copy(to: i64, from: i64, n: i64) -> i64 {
     let mut i: i64 = 0;
     while i + 8 <= n {
         __mind_store_i64(to + i, __mind_load_i64(from + i));

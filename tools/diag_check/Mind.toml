@@ -1,0 +1,10 @@
+[package]
+name = "mindc_mind_diag_check"
+version = "0.1.0"
+
+[build]
+entry = "diag_cases.mind"
+
+[dependencies]
+mindc_mind_diag = { path = "../diag" }
+mindc_mind_diag_tool = { path = "../diag_tool" }

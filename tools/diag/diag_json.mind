@@ -63,7 +63,7 @@ pub fn dj_inner(o: i64, at: i64, n: i64) -> i64 {
     dg_bytes(o, at + from, n - from)
 }
 
-pub fn dj_string(o: i64, at: i64, n: i64) -> i64 {
+fn dj_string(o: i64, at: i64, n: i64) -> i64 {
     dg_byte(o, 34);
     dj_inner(o, at, n);
     dg_byte(o, 34)
