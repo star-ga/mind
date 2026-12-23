@@ -490,3 +490,5 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
   arguments, the start and the end of an item, and items that the parser does not know.
 - `nb_parse_type_end.mind`: Where a type ends in the token stream: pointer types, tensor
   types with their dimensions, the type of a parameter and an array annotation.
+- `nb_type_alias.mind`: The one-pass table of scalar type aliases: its slots, the collect
+  pass over the tokens and the resolve pass.
