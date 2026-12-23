@@ -52,8 +52,7 @@ export type MapFrame = {
  *   ok    → =ok <k>=<v>...              =<seq> ok <k>=<v>...
  *   err   → =err <code> <k>=<v>...      =<seq> err code=<code> <k>=<v>... msg="<text>"
  *   event → !<event> <k>=<v>...         !error <text>
- * Throws MapEncodeError when a numbered frame, `args`, `body`, `text` or an empty `code` does not read
- * back the same.
+ * Throws MapEncodeError when the text does not read back as the same frame.
  */
 export declare function encode(frame: MapFrame): string;
 /**

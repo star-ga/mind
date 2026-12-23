@@ -11,16 +11,12 @@ import { readNumbered, writeNumbered } from "./map_numbered.js";
  *   ok    → =ok <k>=<v>...              =<seq> ok <k>=<v>...
  *   err   → =err <code> <k>=<v>...      =<seq> err code=<code> <k>=<v>... msg="<text>"
  *   event → !<event> <k>=<v>...         !error <text>
- * Throws MapEncodeError when a numbered frame, `args`, `body`, `text` or an empty `code` does not read
- * back the same.
+ * Throws MapEncodeError when the text does not read back as the same frame.
  */
 export function encode(frame) {
     const numbered = frame.kind !== "event" && frame.seq !== undefined;
     const line = numbered ? writeNumbered(frame.seq, frame) : encodePlain(frame);
-    const added = ["seq", "args", "body", "text"].some(k => k in frame);
-    const unclear = (frame.kind === "req" && /^\+?\d/.test(frame.op)) || (frame.kind === "err" && frame.code === "");
-    if (added || unclear)
-        checkReadsBack(line, frame);
+    checkReadsBack(line, frame);
     return line;
 }
 function encodePlain(frame) {

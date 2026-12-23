@@ -184,6 +184,9 @@ describe("MAP — encode writes no frame that reads back different", () => {
     ["a command without a number that begins with a digit", { kind: "req", op: "1", fields: {} }],
     ["a command without a number that begins with a plus sign and a digit", { kind: "req", op: "+5", fields: {} }],
     ["an empty code without a number", { kind: "err", code: "", fields: { msg: "x" } }],
+    ["an event without a number that holds a space", { kind: "event", event: "error foo", fields: { a: 1n } }],
+    ["a command without a number that holds a field", { kind: "req", op: "a b=1", fields: {} }],
+    ["half of a surrogate pair without a number", { kind: "ok", fields: { v: "\ud800" } }],
   ] as Array<[string, MapFrame]>)("%s", (_name, frame) => {
     expect(() => encodeMap(frame)).toThrow(MapEncodeError);
   });
