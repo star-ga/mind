@@ -1,0 +1,178 @@
+// Copyright 2025 STARGA Inc.
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at:
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! The MAP server finds the target of `patch.delete`, `patch.replace` and
+//! `query.node` by its whole name, in the line form and in the heredoc form.
+//!
+//! Each case starts `mind-ai`, loads a module, sends one request and dumps the
+//! module. The whole output is compared, so a line that must stay is checked
+//! in every case.
+
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+const HEAD: &str = "\
+mic@1
+S0 \"x\"
+T0 f32
+N0 const.i64 5 T0
+N100 const.i64 7 T0
+N10 relu N0 T0
+";
+const N1: &str = "N1 add N0 N0 T0\n";
+const N2: &str = "N2 mul N0 N0 T0\n";
+const NEW_N1: &str = "N1 const.i64 9 T0\n";
+
+/// A module with the given lines for `N1` and `N2`. `N100` and `N10` stand in
+/// front of `N1`, so a search by the start of a line meets them first.
+fn module(n1: &str, n2: &str) -> String {
+    format!("{HEAD}{n1}{n2}O N2")
+}
+
+fn answers(requests: &str) -> String {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_mind-ai"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("start mind-ai");
+    let mut stdin = child.stdin.take().expect("stdin of mind-ai");
+    stdin
+        .write_all(requests.as_bytes())
+        .expect("send the requests");
+    drop(stdin);
+    let out = child.wait_with_output().expect("wait for mind-ai");
+    assert!(out.status.success(), "mind-ai ended with {}", out.status);
+    String::from_utf8(out.stdout).expect("the answers are UTF-8")
+}
+
+/// `request` gets `answer` and leaves the module `after` behind.
+#[track_caller]
+fn check(before: &str, request: &str, answer: &str, after: &str) {
+    let got = answers(&format!("@1 load.mic <<EOF\n{before}\nEOF\n@2 {request}\n@3 dump\n"));
+    let loaded = "=1 ok nodes=5 types=1 symbols=1";
+    let want = format!("{loaded}\n=2 {answer}\n=3 ok <<EOF\n{after}\nEOF\n");
+    assert_eq!(got, want, "request {request:?}");
+}
+
+#[test]
+fn delete_removes_the_named_node_only() {
+    let before = module(N1, N2);
+    let after = module("", N2);
+    check(&before, "patch.delete N1", "ok", &after);
+    check(&before, "patch.delete  N1", "ok", &after);
+    check(&before, "patch.delete N1 <<EOF\nEOF", "ok", &after);
+    check(&before, "patch.delete  N1 <<EOF\nEOF", "ok", &after);
+    check(&before, "patch.delete <<EOF\nN1\nEOF", "ok", &after);
+    check(&before, "patch.delete <<EOF\n  N1\nEOF", "ok", &after);
+}
+
+#[test]
+fn an_indented_line_is_found() {
+    let before = module("  N1 add N0 N0 T0\n", N2);
+    let after = module("", N2);
+    check(&before, "patch.delete N1", "ok", &after);
+}
+
+#[test]
+fn a_line_that_names_n10_does_not_depend_on_n1() {
+    let n2 = "N2 mul N10 N100 T0\n";
+    let before = module(N1, n2);
+    let after = module("", n2);
+    check(&before, "patch.delete N1", "ok", &after);
+    check(&before, "patch.delete <<EOF\nN1\nEOF", "ok", &after);
+}
+
+#[test]
+fn a_node_with_dependents_stays() {
+    let refused = "err msg=\"N1 has dependents\"";
+    let before = module(N1, "N2 mul N10 N1 T0\n");
+    check(&before, "patch.delete N1", refused, &before);
+    check(&before, "patch.delete <<EOF\nN1\nEOF", refused, &before);
+
+    let refused = "err msg=\"N2 has dependents\"";
+    let before = module(N1, N2);
+    check(&before, "patch.delete N2", refused, &before);
+    let before = module(N1, "N3 mul N0 N0 T0\n");
+    check(&before, "patch.delete N2", refused, &before);
+}
+
+#[test]
+fn replace_changes_the_named_node_only() {
+    let before = module(N1, N2);
+    let after = module(NEW_N1, N2);
+    let new = "N1 const.i64 9 T0";
+    check(&before, &format!("patch.replace N1 {new}"), "ok", &after);
+    check(&before, &format!("patch.replace  N1 {new}"), "ok", &after);
+    check(&before, &format!("patch.replace N1  {new}"), "ok", &after);
+    let request = format!("patch.replace N1 <<EOF\n{new}\nEOF");
+    check(&before, &request, "ok", &after);
+    let request = format!("patch.replace  N1 <<EOF\n{new}\nEOF");
+    check(&before, &request, "ok", &after);
+    let request = format!("patch.replace <<EOF\nN1 {new}\nEOF");
+    check(&before, &request, "ok", &after);
+    let request = format!("patch.replace <<EOF\nN1\n{new}\nEOF");
+    check(&before, &request, "ok", &after);
+}
+
+#[test]
+fn query_answers_for_the_named_node() {
+    let before = module(N1, N2);
+    let answer = "ok kind=add inputs=[N0,N0] type=T0";
+    check(&before, "query.node N1", answer, &before);
+    check(&before, "query.node  N1", answer, &before);
+    check(&before, "query.node N1 <<EOF\nEOF", answer, &before);
+    check(&before, "query.node <<EOF\nN1\nEOF", answer, &before);
+    let answer = "ok kind=relu inputs=[N0] type=T0";
+    check(&before, "query.node N10", answer, &before);
+}
+
+#[test]
+fn a_request_without_a_target_is_refused() {
+    let before = module(N1, N2);
+    let refused = "err code=E006 msg=\"missing node id\"";
+    for command in ["patch.delete", "patch.replace", "query.node"] {
+        check(&before, command, refused, &before);
+        check(&before, &format!("{command}   "), refused, &before);
+        let request = format!("{command} <<EOF\nEOF");
+        check(&before, &request, refused, &before);
+        let request = format!("{command}   <<EOF\n  \n\nEOF");
+        check(&before, &request, refused, &before);
+    }
+}
+
+#[test]
+fn a_target_outside_the_module_is_refused() {
+    let before = module(N1, N2);
+    for command in ["patch.delete", "patch.replace", "query.node"] {
+        for target in ["N7", "N", "N1000"] {
+            let refused = format!("err msg=\"node {target} not found\"");
+            let request = format!("{command} {target}");
+            check(&before, &request, &refused, &before);
+            let request = format!("{command} <<EOF\n{target}\nEOF");
+            check(&before, &request, &refused, &before);
+        }
+    }
+    let refused = "err msg=\"node N7 not found\"";
+    let request = "patch.replace N7 <<EOF\nN7 const.i64 9 T0\nEOF";
+    check(&before, request, refused, &before);
+}
+
+#[test]
+fn insert_keeps_the_heredoc_body() {
+    let before = module(N1, N2);
+    let after = format!("{before}\nN3 const.i64 3 T0\n");
+    let request = "patch.insert <<EOF\nN3 const.i64 3 T0\nEOF";
+    check(&before, request, "ok id=N3", &after);
+}

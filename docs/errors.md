@@ -396,6 +396,7 @@ contract.
 > **MAP protocol responses use a separate code space.** The Mind AI Protocol
 > server (`mind-ai`) returns short transport-layer codes in its
 > `=<seq> err code=... msg="..."` responses (e.g. `E005` unknown command;
+> `E006` missing node id;
 > `E101`–`E104` resource-budget rejections). These are protocol responses, not
 > compiler diagnostics, and do not overlap the four-digit `E1xxx`–`E6xxx`
 > pipeline codes above. The MAP resource budgets are documented in
