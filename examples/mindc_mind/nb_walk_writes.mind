@@ -1,0 +1,166 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The questions that the parser and the native back end ask the walk of
+// nb_walk_ask.mind, and the merge set of an `if` with its memo.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_lastdef;
+import nb_branch_memo;
+import nb_walk;
+import nb_walk_ask;
+
+// ===== Questions about the statement list sa[0..sl) =====
+
+// The places of a `continue` that belongs to the loop around the list: 1 in
+// statement position, 2 in value position, 3 both, 0 none.
+pub fn nw_continues(sa: i64, sl: i64) -> i64 {
+    nw_stmts(0, sa, sl, nw_ask(1, 0, 0, 0, 0), 1, 0)
+}
+
+// The places of an assignment to the name [lo, hi), 0 for none.
+pub fn nw_assigns(buf: i64, sa: i64, sl: i64, lo: i64, hi: i64) -> i64 {
+    nw_stmts(buf, sa, sl, nw_ask(2, lo, hi, 0, 0), 1, 0)
+}
+
+// The places of a `let` of the name that the source has, at this loop level.
+pub fn nw_lets(buf: i64, sa: i64, sl: i64, lo: i64, hi: i64) -> i64 {
+    nw_stmts(buf, sa, sl, nw_ask(3, lo, hi, 0, 0), 1, 0)
+}
+
+// 1 iff the list has a `while`.
+pub fn nw_has_while(sa: i64, sl: i64) -> i64 {
+    nw_stmts(0, sa, sl, nw_ask(4, 0, 0, 0, 0), 1, 0) & 1
+}
+
+// Not 0 iff the body of a `while` of the list assigns the name.
+pub fn nw_loop_assigns(buf: i64, sa: i64, sl: i64, lo: i64, hi: i64) -> i64 {
+    nw_stmts(buf, sa, sl, nw_ask(9, lo, hi, 0, 0), 1, 0)
+}
+
+// 1 iff an expression of the list assigns a name from outside of it, or leaves
+// or continues a loop from outside of it. The value path (nb_expr, nb_while_carry,
+// nb_if_value) gives a name one slot for each value and takes such a write only
+// from a statement, so the router sends a fn with this answer to the home path.
+pub fn nw_acts_outside(buf: i64, sa: i64, sl: i64) -> i64 {
+    if nw_stmts(buf, sa, sl, nw_ask(7, 0, 0, 0, 0), 1, 0) != 0 {
+        return 1;
+    }
+    0
+}
+
+// The table of the names that the fn assigns (layout: nb_at_add). An overflow
+// makes each let of a name take a copy, which is always right.
+pub fn nb_assigned_table(buf: i64, sa: i64, sl: i64) -> i64 {
+    let tab: i64 = __mind_alloc(16 + 1024 * 2 * 8);
+    __mind_store_i64(tab, 0);
+    __mind_store_i64(tab + 8, 0);
+    let _s: i64 = nw_stmts(buf, sa, sl, nw_ask(5, 0, 0, tab, 0), 1, 0);
+    tab
+}
+
+// Put each name of an `&NAME` into the table at.
+pub fn nb_at_scan(at: i64, buf: i64, sa: i64, sl: i64) -> i64 {
+    nw_stmts(buf, sa, sl, nw_ask(6, 0, 0, at, 0), 1, 0)
+}
+
+// ===== The merge set of an `if` =====
+//
+// A name goes into the merge set of a region iff it is bound before the region
+// and a path in the region assigns it. An assignment to a name that the region
+// declares before it, in any list between the region and the assignment, writes
+// the inner name. The order of the set (source order, the then branch first) is
+// the order of the merge slots.
+
+// The names that sa[i..sl) writes, after the n names of the table; the new count.
+pub fn nb_branch_writes(buf: i64, sa: i64, sl: i64, i: i64, names: i64, n: i64, wm: i64) -> i64 {
+    let own: i64 = nw_frame(0, sa, i);
+    let q: i64 = nw_ask(8, 0, 0, names, n);
+    let mut j: i64 = i;
+    while j < sl {
+        __mind_store_i64(own + 16, j);
+        let _w: i64 = nbwm_stmt_writes(buf, __mind_load_i64(sa + j * 8), q, own, wm);
+        j = j + 1;
+    }
+    __mind_load_i64(q + 32)
+}
+
+// One statement. An `if` has its names in the memo, so an else-if chain costs
+// O(arms), not O(arms^2).
+pub fn nbwm_stmt_writes(buf: i64, stmt: i64, q: i64, own: i64, wm: i64) -> i64 {
+    if ast_kind(stmt) == ast_if() {
+        let rec: i64 = nbwm_merged(buf, stmt, wm);
+        if rec != 0 {
+            return nbwm_append(buf, rec, q, own);
+        }
+    }
+    nw_walk(buf, stmt, q, 1, own)
+}
+
+// The memo record of the if node (nb_branch_memo.mind): its merged names from an
+// empty table, made at the first query. 0 when wm is 0 or refused. The nested ifs
+// get their records first, so the walk on the lent table only appends.
+pub fn nbwm_merged(buf: i64, ifnode: i64, wm: i64) -> i64 {
+    if wm == 0 {
+        return 0;
+    }
+    let rec: i64 = nbwm_find(wm, ifnode);
+    if rec != 0 {
+        return rec;
+    }
+    let tb: i64 = ast_child1(ifnode);
+    let _t: i64 = nbwm_ensure_list(buf, ast_child0(tb), ast_aux(tb), 0, wm);
+    let _e: i64 = nbwm_ensure_list(buf, nbwm_esa(ifnode), nbwm_esl(ifnode), 0, wm);
+    let tmp: i64 = nbwm_take(wm);
+    let made: i64 = nbwm_put(wm, ifnode, tmp, nb_merged_names(buf, ast_child0(tb), ast_aux(tb), nbwm_esa(ifnode), nbwm_esl(ifnode), tmp, wm));
+    let _g: i64 = nbwm_give(wm, tmp);
+    made
+}
+
+// Make the memo record of every `if` statement of a statement list.
+pub fn nbwm_ensure_list(buf: i64, sa: i64, sl: i64, i: i64, wm: i64) -> i64 {
+    if i >= sl {
+        return 0;
+    }
+    let stmt: i64 = __mind_load_i64(sa + i * 8);
+    let _r: i64 = if ast_kind(stmt) == ast_if() {
+        nbwm_merged(buf, stmt, wm)
+    } else {
+        0
+    };
+    nbwm_ensure_list(buf, sa, sl, i + 1, wm)
+}
+
+// Add the names of a record that no list between the region and the if declares.
+pub fn nbwm_append(buf: i64, rec: i64, q: i64, own: i64) -> i64 {
+    let n: i64 = __mind_load_i64(rec);
+    let mut j: i64 = 0;
+    while j < n {
+        let lo: i64 = __mind_load_i64(rec + 8 + j * 16);
+        let hi: i64 = __mind_load_i64(rec + 16 + j * 16);
+        if nw_local(buf, own, lo, hi) == 0 {
+            let _n: i64 = nw_name(buf, q, lo, hi);
+        }
+        j = j + 1;
+    }
+    0
+}
+
+// The merged names of an if: the names of the then branch, then those that only
+// the else branch writes. Fills `names` and returns the count.
+pub fn nb_merged_names(buf: i64, then_sa: i64, then_sl: i64, else_sa: i64, else_sl: i64, names: i64, wm: i64) -> i64 {
+    let after_then: i64 = nb_branch_writes(buf, then_sa, then_sl, 0, names, 0, wm);
+    nb_branch_writes(buf, else_sa, else_sl, 0, names, after_then, wm)
+}
+
+// 1 iff a branch block writes the name [lo, hi). The walk borrows the scratch
+// table of the memo.
+pub fn nb_branch_defines(buf: i64, sa: i64, sl: i64, lo: i64, hi: i64, wm: i64) -> i64 {
+    let _e: i64 = nbwm_ensure_list(buf, sa, sl, 0, wm);
+    let tmp: i64 = nbwm_take(wm);
+    let seen: i64 = nb_name_seen(buf, tmp, nb_branch_writes(buf, sa, sl, 0, tmp, 0, wm), lo, hi, 0);
+    let _g: i64 = nbwm_give(wm, tmp);
+    seen
+}

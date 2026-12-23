@@ -66,6 +66,9 @@ import nb_print;
 import nb_arr_fold;
 import nb_branch_memo;
 import nb_exit_carry;
+import nb_walk;
+import nb_walk_ask;
+import nb_walk_writes;
 import nb_value_if_memo;
 import nbt_jump_table;
 import nbt_fvc_names;
@@ -33418,7 +33421,7 @@ pub fn nb_if_carry_promote(carry: i64, ccell: i64, names: i64, nmerged: i64, j: 
     let hi: i64 = __mind_load_i64(names + (j * 2 + 1) * 8);
     let os: i64 = nb_lets_lookup_rest(lets, entry_n, buf, lo, hi, 0, 0 - 1);
     // SUB-STEP C: promote iff OUTER and ASSIGNED anywhere in either branch (any depth —
-    // nested if/while included, nb_block_writes_rec). Every merged name has a merge phi
+    // nested if/while included, nw_assigns). Every merged name has a merge phi
     // at merge_base + j and the branch-fork env restore (nb_if_value_merged /
     // nb_if_stmt_merged) makes each branch read the INCOMING incarnation, so the merge
     // slot IS the region-exit incarnation (lower.rs last_region_exit_rebindings) for
@@ -33427,9 +33430,9 @@ pub fn nb_if_carry_promote(carry: i64, ccell: i64, names: i64, nmerged: i64, j: 
     // silently dropping the carry across the loop back-edge (B1/N1/C1 battery classes:
     // exit 7 want 11 / 1 want 3 / 2 want 6). A merged name written only via a branch
     // `let` (shadowing, not an Assign) is NOT a loop-carry write and stays unpromoted
-    // (nb_block_writes_rec counts Assign only), as before.
-    let then_w: i64 = nb_block_writes_rec(buf, then_sa, then_sl, lo, hi, 0);
-    let else_w: i64 = nb_block_writes_rec(buf, else_sa, else_sl, lo, hi, 0);
+    // (nw_assigns counts Assign only), as before.
+    let then_w: i64 = nw_assigns(buf, then_sa, then_sl, lo, hi);
+    let else_w: i64 = nw_assigns(buf, else_sa, else_sl, lo, hi);
     let direct: i64 = if os >= 0 {
         if then_w + else_w >= 1 {
             1
@@ -33461,46 +33464,6 @@ pub fn nb_block_top_assigns(buf: i64, sa: i64, sl: i64, i: i64, lo: i64, hi: i64
         }
     }
     nb_block_top_assigns(buf, sa, sl, i + 1, lo, hi)
-}
-
-// 1 iff name [lo,hi) is an `Assign` target ANYWHERE in block [sa,sl), descending into
-// nested `if` (both branches) and `while` bodies to ANY depth. Used to fail-close a
-// "single-branch" if-region carry when the SIBLING branch also writes the var by nested
-// control (`else { if{ x+=5 } }` / `else { while{ x+=1 } }`) — such a var is not a genuine
-// single-branch carry and must NOT be promoted (else the sibling's nested write is dropped,
-// a silent miscompile). Only `Assign` counts (a nested `let` of the same name shadows a
-// DIFFERENT binding, not a write to the carried var).
-pub fn nb_block_writes_rec(buf: i64, sa: i64, sl: i64, lo: i64, hi: i64, i: i64) -> i64 {
-    if i >= sl {
-        return 0;
-    }
-    let stmt: i64 = __mind_load_i64(sa + i * 8);
-    let k: i64 = ast_kind(stmt);
-    if k == ast_assign() {
-        let nm: i64 = ast_child0(stmt);
-        if span_bytes_equal(buf, lo, hi, ast_span_lo(nm), ast_span_hi(nm)) == 1 {
-            return 1;
-        }
-    }
-    if k == ast_while() {
-        let wb: i64 = ast_child1(stmt);
-        if nb_block_writes_rec(buf, ast_child0(wb), ast_aux(wb), lo, hi, 0) == 1 {
-            return 1;
-        }
-    }
-    if k == ast_if() {
-        let tb: i64 = ast_child1(stmt);
-        if nb_block_writes_rec(buf, ast_child0(tb), ast_aux(tb), lo, hi, 0) == 1 {
-            return 1;
-        }
-        let eb: i64 = ast_child2(stmt);
-        if eb != 0 {
-            if nb_block_writes_rec(buf, ast_child0(eb), ast_aux(eb), lo, hi, 0) == 1 {
-                return 1;
-            }
-        }
-    }
-    nb_block_writes_rec(buf, sa, sl, lo, hi, i + 1)
 }
 
 // F2 nested-loop outer-var carry (mirror lower.rs last_region_exit_rebindings +
@@ -33871,265 +33834,11 @@ pub fn nb_while_copyin(code: String, carry: i64, ncarry: i64, i: i64, buf: i64, 
 
 // ===== If-branch merge analysis (Phase 1.3 #14) =====
 //
-// Mirror eval/lower.rs's Node::If merge-phi machinery (4150-4290): for each
-// variable WRITTEN (let/assign/nested-region-mutated) in EITHER branch, the
-// front-end allocates a fresh merge id and, on each FALL-THROUGH branch that
+// Mirror eval/lower.rs's Node::If merge phis: for each variable that a branch
+// assigns, the front end makes a merge id and, on each FALL-THROUGH branch that
 // does NOT define the name, a placeholder ConstI64(0). The native If arm emits
-// these as `load then_val/else_val ; store merge_id` before the dst copy (mod.rs
-// 989-1010). A value-if whose branch contains a `while` that mutates a body-let
-// (string_push_str's `new_cap`/`new_addr`) generates exactly these merges.
-
-// Collect the DISTINCT names a branch block WRITES (let/assign targets +
-// top-level while live_vars), into the names table (lo,hi pairs). Returns the new
-// count. Mirror record_then_write/record_else_write + last_region_exit_rebindings
-// for a top-level while (its live_vars are the carried names).
-// deferred: nested `if`-region mutations (last_region_exit_rebindings on a nested
-// if) are not collected — string_push_str's branch writes are let/assign + a
-// top-level while only. upgrade path: recurse into a nested if's branches.
-// #318: record an `assign` target as a branch write ONLY when it is not already
-// declared by a prior `let` in this same statement list (ordered shadow rule).
-// Shared by nb_branch_writes (if-branches) and nb_while_live_writes (while bodies)
-// so the two walkers cannot drift apart again -- that drift WAS the bug class.
-pub fn nb_branch_assign_write(buf: i64, sa: i64, upto: i64, stmt: i64, names: i64, n: i64) -> i64 {
-    nb_branch_assign_write2(buf, sa, upto, 0, 0, stmt, names, n)
-}
-// Two-scope form: a name is region-local if a prior `let` declares it in EITHER the
-// immediately-enclosing statement list (sa, upto) OR an outer one (esa, eupto).
-// The outer pair is what fixes `if c { let x = ..; while .. { x = .. } }`: the while
-// body's assign is walked with body_sa, so the `let` sitting in the ENCLOSING BRANCH is
-// invisible to a single-scope scan and the shadow leaks into the enclosing if's merge
-// set. esa == 0 means "no outer scope" (the direct if-branch walk).
-pub fn nb_branch_assign_write2(buf: i64, sa: i64, upto: i64, esa: i64, eupto: i64, stmt: i64, names: i64, n: i64) -> i64 {
-    let nm: i64 = ast_child0(stmt);
-    let lo: i64 = ast_span_lo(nm);
-    let hi: i64 = ast_span_hi(nm);
-    if nb_prior_let(buf, sa, upto, lo, hi, 0) == 1 {
-        return n;
-    }
-    if esa != 0 {
-        if nb_prior_let(buf, esa, eupto, lo, hi, 0) == 1 {
-            return n;
-        }
-    }
-    nb_writes_add(buf, names, n, nm)
-}
-// Ordered shadow scan (native twin of collect_bwn_prior_let, main.mind:10861):
-// 1 if a `let` earlier in this statement list [0..upto) declares the same name
-// (span-equal) as the given span, else 0.
-pub fn nb_prior_let(buf: i64, sa: i64, upto: i64, lo: i64, hi: i64, j: i64) -> i64 {
-    if j >= upto {
-        return 0;
-    }
-    let stmt: i64 = __mind_load_i64(sa + j * 8);
-    if ast_kind(stmt) == ast_let() {
-        let nm: i64 = ast_child0(stmt);
-        if span_bytes_equal(buf, lo, hi, ast_span_lo(nm), ast_span_hi(nm)) == 1 {
-            return 1;
-        }
-    }
-    nb_prior_let(buf, sa, upto, lo, hi, j + 1)
-}
-pub fn nb_branch_writes(buf: i64, sa: i64, sl: i64, i: i64, names: i64, n: i64, wm: i64) -> i64 {
-    if i >= sl {
-        return n;
-    }
-    let stmt: i64 = __mind_load_i64(sa + i * 8);
-    let k: i64 = ast_kind(stmt);
-    // #318 SCOPE FIX (semantic twin of the mic@3 path's collect_branch_write_names,
-    // and of lower.rs then_writes/then_local_decls). THE INVARIANT: a name enters a
-    // region's merge set IFF it denotes a binding that exists in the environment
-    // BEFORE the region begins AND is ASSIGNED (not declared) on some fall-through
-    // path inside it; every other name reads its pre-region value at the join.
-    // Previously `ast_let()` was recorded exactly like `ast_assign()`, so a
-    // branch-local `let` SHADOWING an outer binding entered merged_names and the
-    // if-merge phi carried the shadow instead of the pre-if value -- six measured
-    // silent miscompiles on --backend native (value-if, statement-if, assign-after-
-    // shadow, PARAMETER shadow, nested-if, shadow+while), all answering correctly on
-    // tree-eval and MLIR. A declaration is NEVER a write of the outer name, so the
-    // `ast_let()` arm is gone; an `assign` is a write ONLY when no prior `let` in
-    // this same branch already declared that name (ordered -- an assign BEFORE the
-    // shadow writes the OUTER, an assign AFTER writes the LOCAL).
-    // Dedup ORDER is unchanged (source order, then-writes first, else-only appended)
-    // because this only ever SKIPS a record, never reorders one -- and that order is
-    // phi-order- and id-layout-load-bearing (nb_if_carry_promote indexes merge_base + j).
-    let new_n: i64 = if k == ast_assign() {
-        nb_branch_assign_write(buf, sa, i, stmt, names, n)
-    } else {
-        if k == ast_while() {
-            // Outer scope = THIS branch's statement list up to the while, so a `let`
-            // before the loop hides a body assign to the same name (#318 residual).
-            nb_while_live_writes(buf, ast_child0(ast_child1(stmt)), ast_aux(ast_child1(stmt)), 0, names, n, sa, i)
-        } else {
-            if k == ast_if() {
-                // F2 outer-var-through-nested-region (lower.rs 4003-4013 `other =>`
-                // arm + last_region_exit_rebindings): a branch statement that is
-                // itself a nested `if` threads that if's branch_bindings — i.e. its
-                // own merged_names (lower.rs 4289 pushes one branch_binding per
-                // merged name) — up as writes of the ENCLOSING branch, so each
-                // enclosing `if` allocates a merge phi for them too. Add those names
-                // (deduped) to the enclosing names table. Recurses through
-                // nb_if_branch_merged_writes -> nb_branch_writes for nested-if tails.
-                nb_if_branch_merged_writes(buf, stmt, names, n, wm)
-            } else {
-                n
-            }
-        }
-    };
-    nb_branch_writes(buf, sa, sl, i + 1, names, new_n, wm)
-}
-// A nested `if` statement (the tail of an enclosing branch) exports its
-// merged_names as the enclosing branch's writes (its branch_bindings, lower.rs
-// 4289). merged_names = then-block writes UNION else-block writes (lower.rs
-// 4203-4208), exactly nb_merged_names' union but appended (deduped) at offset `n`
-// of the EXISTING enclosing names table. Both branch walks reuse nb_branch_writes,
-// so a nested-if tail recurses to arbitrary depth.
-// G4: the union is the if's memo record (nbwm_merged, made once per node), added
-// name by name with the same dedup: an else-if chain costs O(arms), not O(arms^2).
-// Appending the deduped union equals appending every raw write (same names, same
-// first spans, same order). wm == 0 or a refused allocation walks as before.
-pub fn nb_if_branch_merged_writes(buf: i64, ifnode: i64, names: i64, n: i64, wm: i64) -> i64 {
-    let rec: i64 = nbwm_merged(buf, ifnode, wm);
-    if rec != 0 {
-        return nbwm_append(buf, rec, 0, names, n);
-    }
-    let then_blk: i64 = ast_child1(ifnode);
-    let after_then: i64 = nb_branch_writes(buf, ast_child0(then_blk), ast_aux(then_blk), 0, names, n, wm);
-    let else_blk: i64 = ast_child2(ifnode);
-    let else_sa: i64 = if else_blk == 0 {
-        0
-    } else {
-        ast_child0(else_blk)
-    };
-    let else_sl: i64 = if else_blk == 0 {
-        0
-    } else {
-        ast_aux(else_blk)
-    };
-    nb_branch_writes(buf, else_sa, else_sl, 0, names, after_then, wm)
-}
-// The memo record of if node `ifnode` (nb_branch_memo.mind): its merged names
-// from an empty table, made at the first query. 0 when wm is 0 or refused. The
-// nested ifs get their records first, so the walk on the lent table only appends.
-pub fn nbwm_merged(buf: i64, ifnode: i64, wm: i64) -> i64 {
-    if wm == 0 {
-        return 0;
-    }
-    let rec: i64 = nbwm_find(wm, ifnode);
-    if rec != 0 {
-        return rec;
-    }
-    let tb: i64 = ast_child1(ifnode);
-    let _t: i64 = nbwm_ensure_list(buf, ast_child0(tb), ast_aux(tb), 0, wm);
-    let _e: i64 = nbwm_ensure_list(buf, nbwm_esa(ifnode), nbwm_esl(ifnode), 0, wm);
-    let tmp: i64 = nbwm_take(wm);
-    let made: i64 = nbwm_put(wm, ifnode, tmp, nb_merged_names(buf, ast_child0(tb), ast_aux(tb), nbwm_esa(ifnode), nbwm_esl(ifnode), tmp, wm));
-    let _g: i64 = nbwm_give(wm, tmp);
-    made
-}
-// Make the memo record of every `if` statement of a statement list.
-pub fn nbwm_ensure_list(buf: i64, sa: i64, sl: i64, i: i64, wm: i64) -> i64 {
-    if i >= sl {
-        return 0;
-    }
-    let stmt: i64 = __mind_load_i64(sa + i * 8);
-    let _r: i64 = if ast_kind(stmt) == ast_if() {
-        nbwm_merged(buf, stmt, wm)
-    } else {
-        0
-    };
-    nbwm_ensure_list(buf, sa, sl, i + 1, wm)
-}
-// Add record names j.. to the names table (nb_writes_add's dedup); new count.
-pub fn nbwm_append(buf: i64, rec: i64, j: i64, names: i64, n: i64) -> i64 {
-    if j >= __mind_load_i64(rec) {
-        return n;
-    }
-    let lo: i64 = __mind_load_i64(rec + 8 + j * 16);
-    let hi: i64 = __mind_load_i64(rec + 16 + j * 16);
-    let n2: i64 = if nb_name_seen(buf, names, n, lo, hi, 0) == 1 {
-        n
-    } else {
-        n + 1 + nb_name_record(names, n, lo, hi)
-    };
-    nbwm_append(buf, rec, j + 1, names, n2)
-}
-// Add a name leaf (its span) to the names table if not already present; return
-// the new count.
-pub fn nb_writes_add(buf: i64, names: i64, n: i64, name_leaf: i64) -> i64 {
-    let lo: i64 = ast_span_lo(name_leaf);
-    let hi: i64 = ast_span_hi(name_leaf);
-    if nb_name_seen(buf, names, n, lo, hi, 0) == 1 {
-        return n;
-    }
-    let _r: i64 = nb_name_record(names, n, lo, hi);
-    n + 1
-}
-// A while's live_var (carried) names are writes of the enclosing branch
-// (last_region_exit_rebindings threads them up). Add each distinct assign target
-// in the while body at ANY region depth — descending into nested `if` branches and
-// nested `while` bodies (SUB-STEP C: a top-level-only scan missed a var assigned
-// only inside an if/while nested in the branch-while, so the enclosing if never
-// merged it and its post-region read resolved to the stale pre-if slot —
-// `if{ while{ if{x+=1} } }` returned 0 want 3). Assign targets only: a nested
-// `let` of the same name is a region-local shadow, not a write of the outer var.
-pub fn nb_while_live_writes(buf: i64, body_sa: i64, body_sl: i64, i: i64, names: i64, n: i64, esa: i64, eupto: i64) -> i64 {
-    if i >= body_sl {
-        return n;
-    }
-    let stmt: i64 = __mind_load_i64(body_sa + i * 8);
-    let k: i64 = ast_kind(stmt);
-    // #318: the comment above CLAIMED the let-shadow rule but the code never applied
-    // it -- every assign target was recorded regardless of any prior `let`.
-    // TWO scopes are needed here, and an earlier revision of this fix got that wrong:
-    // this walk receives body_sa (the WHILE-BODY statement list), so a single-scope scan
-    // sees only lets INSIDE the loop. The shape `if c { let x = ..; while .. { x = .. } }`
-    // puts the `let` in the ENCLOSING BRANCH, where body_sa cannot reach it -- so the
-    // body assign still recorded `x` as a write of the outer name and the shadow leaked
-    // into the enclosing if's merge set. MEASURED before this change, against the
-    // reseeded stage1.elf: that program returned 3 on --backend native where tree-eval
-    // and MLIR both return 7.
-    // nb_branch_writes therefore passes (sa, i) -- its own list, up to the while -- as
-    // the OUTER scope, and nb_branch_assign_write2 rejects a name declared in EITHER.
-    // deferred: the chain is TWO levels deep (enclosing branch + this body). A `let`
-    // three or more levels out -- e.g. an if inside a while inside a branch -- is still
-    // invisible, because the region descent forwards the same outer pair rather than
-    // pushing a scope. Upgrade path: replace the (esa, eupto) pair with a heap scope
-    // stack that region descent pushes onto, and test every frame in
-    // nb_branch_assign_write2. That moves the merge set again and needs its own reseed.
-    let new_n: i64 = if k == ast_assign() {
-        nb_branch_assign_write2(buf, body_sa, i, esa, eupto, stmt, names, n)
-    } else {
-        nb_while_live_writes_region(buf, stmt, k, names, n, esa, eupto)
-    };
-    nb_while_live_writes(buf, body_sa, body_sl, i + 1, names, new_n, esa, eupto)
-}
-
-// Region-descent arm of nb_while_live_writes (early-return form so the value-if
-// above stays 2-way, mic@3 note-emittable): a nested `while` recurses into its
-// body; a nested `if` recurses into both branches; anything else adds nothing.
-pub fn nb_while_live_writes_region(buf: i64, stmt: i64, k: i64, names: i64, n: i64, esa: i64, eupto: i64) -> i64 {
-    if k == ast_while() {
-        let wb: i64 = ast_child1(stmt);
-        return nb_while_live_writes(buf, ast_child0(wb), ast_aux(wb), 0, names, n, esa, eupto);
-    }
-    if k == ast_if() {
-        let tb: i64 = ast_child1(stmt);
-        let after_then: i64 = nb_while_live_writes(buf, ast_child0(tb), ast_aux(tb), 0, names, n, esa, eupto);
-        let eb: i64 = ast_child2(stmt);
-        if eb == 0 {
-            return after_then;
-        }
-        return nb_while_live_writes(buf, ast_child0(eb), ast_aux(eb), 0, names, after_then, esa, eupto);
-    }
-    n
-}
-
-// Build merged_names = then_writes ∪ else_writes (then order first, else-only
-// appended). Fills `names` and returns the count.
-pub fn nb_merged_names(buf: i64, then_sa: i64, then_sl: i64, else_sa: i64, else_sl: i64, names: i64, wm: i64) -> i64 {
-    let after_then: i64 = nb_branch_writes(buf, then_sa, then_sl, 0, names, 0, wm);
-    nb_branch_writes(buf, else_sa, else_sl, 0, names, after_then, wm)
-}
+// these as `load then_val/else_val ; store merge_id` before the dst copy. The set
+// of the names is nb_merged_names (nb_walk_writes.mind).
 
 // Re-bind an if's merged names into the count-lets after the branch-local lets are
 // truncated away (nb_count_stmt if-arm). Mirrors eval/lower.rs's post-`if` env =
@@ -34152,16 +33861,6 @@ pub fn nb_count_bind_merged(clets: i64, clcell: i64, names: i64, n: i64, i: i64,
     let mw: i64 = nb_lets_lookup_width(clets, clcell, buf, lo, hi);
     let _b: i64 = nb_lets_bind(clets, clcell, lo, hi, 0, 0, mw);
     nb_count_bind_merged(clets, clcell, names, n, i + 1, buf)
-}
-
-// Does a branch block DEFINE (let/assign/while-carry) the name at [lo,hi)?
-// G4: the walk borrows the memo's scratch table instead of a new 4 KB one.
-pub fn nb_branch_defines(buf: i64, sa: i64, sl: i64, lo: i64, hi: i64, wm: i64) -> i64 {
-    let _e: i64 = nbwm_ensure_list(buf, sa, sl, 0, wm);
-    let tmp: i64 = nbwm_take(wm);
-    let seen: i64 = nb_name_seen(buf, tmp, nb_branch_writes(buf, sa, sl, 0, tmp, 0, wm), lo, hi, 0);
-    let _g: i64 = nbwm_give(wm, tmp);
-    seen
 }
 
 // Count the EXTRA ids the merge machinery allocates (mirror lower.rs 4234-4290):
@@ -36392,18 +36091,6 @@ pub fn nb_count_carried(buf: i64, body_sa: i64, body_sl: i64, clets: i64, clcell
     __mind_store_i64(clcell, snap);
     __mind_load_i64(ccell)
 }
-// True if name span [lo,hi) is already in the names table (0..n).
-pub fn nb_name_seen(buf: i64, names: i64, n: i64, lo: i64, hi: i64, i: i64) -> i64 {
-    if i >= n {
-        return 0;
-    }
-    let nlo: i64 = __mind_load_i64(names + (i * 2 + 0) * 8);
-    let nhi: i64 = __mind_load_i64(names + (i * 2 + 1) * 8);
-    if span_bytes_equal(buf, lo, hi, nlo, nhi) == 1 {
-        return 1;
-    }
-    nb_name_seen(buf, names, n, lo, hi, i + 1)
-}
 
 pub fn nb_count_stmt(next_id: i64, buf: i64, node: i64, params_addr: i64, n_params: i64, clets: i64, clcell: i64, srt: i64) -> i64 {
     // The count-only walk also allocates merge-name scratch. Deep matches
@@ -37683,27 +37370,6 @@ pub fn nb_fns_use_stream(buf: i64, ordered: i64, n_fns: i64, k: i64) -> i64 {
     nb_fns_use_stream(buf, ordered, n_fns, k + 1)
 }
 
-// ---- i64-REFERENCES address-taken registry (per fn) ----
-// nb_lower_fn pre-scans the fn body for `&NAME` sites and records each NAME's
-// span. Layout: at+0 = count, at+8 = overflow flag, entries at+16 (lo, hi)
-// pairs, cap 1024. On overflow the flag makes nb_at_contains report EVERY name
-// address-taken — a fail-CLOSED over-approximation (more refusals / more value
-// copies, never a missed alias). The registry is stashed at +88 on BOTH the
-// emit lcell and the count clcell0 (the pre-walks alias the emit lcell as the
-// count cell, so one offset serves every threading root); a driver without a
-// registry stores 0 there and nb_at_contains(0, ..) is a constant 0.
-pub fn nb_at_add(at: i64, lo: i64, hi: i64) -> i64 {
-    let n: i64 = __mind_load_i64(at);
-    if n >= 1024 {
-        __mind_store_i64(at + 8, 1);
-        return 0;
-    }
-    __mind_store_i64(at + 16 + (n * 2 + 0) * 8, lo);
-    __mind_store_i64(at + 16 + (n * 2 + 1) * 8, hi);
-    __mind_store_i64(at, n + 1);
-    0
-}
-
 pub fn nb_at_set_native_ctx(at: i64, ordered: i64, n_fns: i64, current: i64) -> i64 {
     let off: i64 = nb_at_native_ctx_off();
     __mind_store_i64(at + off + 0, ordered);
@@ -37722,24 +37388,6 @@ pub fn nb_at_native_n_fns(at: i64) -> i64 {
 
 pub fn nb_at_native_current(at: i64) -> i64 {
     __mind_load_i64(at + nb_at_native_ctx_off() + 16)
-}
-pub fn nb_at_contains(at: i64, buf: i64, lo: i64, hi: i64) -> i64 {
-    if at == 0 {
-        return 0;
-    }
-    if __mind_load_i64(at + 8) == 1 {
-        return 1;
-    }
-    nb_at_contains_rest(at, __mind_load_i64(at), buf, lo, hi, 0)
-}
-pub fn nb_at_contains_rest(at: i64, n: i64, buf: i64, lo: i64, hi: i64, i: i64) -> i64 {
-    if i >= n {
-        return 0;
-    }
-    if span_bytes_equal(buf, lo, hi, __mind_load_i64(at + 16 + (i * 2 + 0) * 8), __mind_load_i64(at + 16 + (i * 2 + 1) * 8)) == 1 {
-        return 1;
-    }
-    nb_at_contains_rest(at, n, buf, lo, hi, i + 1)
 }
 
 // 1 iff `node` is a name, with or without parentheses around it. nb_expr passes
@@ -37796,52 +37444,6 @@ pub fn nb_let_ident_copies(at: i64, buf: i64, rhs_node: i64) -> i64 {
     0
 }
 
-// The fn's ASSIGNED-names table (same layout as the address-taken table: count,
-// overflow flag, 1024 (lo,hi) spans), hung off the atab side-channel at
-// ctx_off + 24. Overflow (flag set) makes every bare-ident let copy (always sound).
-pub fn nb_assigned_table(buf: i64, sa: i64, sl: i64) -> i64 {
-    let tab: i64 = __mind_alloc(16 + 1024 * 2 * 8);
-    __mind_store_i64(tab, 0);
-    __mind_store_i64(tab + 8, 0);
-    let _s: i64 = nb_assign_scan_stmts(tab, buf, sa, sl, 0);
-    tab
-}
-pub fn nb_assign_scan_stmts(tab: i64, buf: i64, sa: i64, sl: i64, i: i64) -> i64 {
-    if i >= sl {
-        return 0;
-    }
-    let _n: i64 = nb_assign_scan_node(tab, buf, __mind_load_i64(sa + i * 8));
-    nb_assign_scan_stmts(tab, buf, sa, sl, i + 1)
-}
-pub fn nb_assign_scan_node(tab: i64, buf: i64, node: i64) -> i64 {
-    if node == 0 {
-        return 0;
-    }
-    let k: i64 = ast_kind(node);
-    if k == ast_assign() {
-        let nm: i64 = ast_child0(node);
-        if nb_at_contains(tab, buf, ast_span_lo(nm), ast_span_hi(nm)) == 0 {
-            let _a: i64 = nb_at_add(tab, ast_span_lo(nm), ast_span_hi(nm));
-        }
-        return nb_assign_scan_node(tab, buf, ast_child2(node));
-    }
-    if k == ast_block() {
-        return nb_assign_scan_stmts(tab, buf, ast_child0(node), ast_aux(node), 0);
-    }
-    if k == ast_if() {
-        let _c: i64 = nb_assign_scan_node(tab, buf, ast_child0(node));
-        let _t: i64 = nb_assign_scan_node(tab, buf, ast_child1(node));
-        return nb_assign_scan_node(tab, buf, ast_child2(node));
-    }
-    if k == ast_while() {
-        return nb_assign_scan_node(tab, buf, ast_child1(node));
-    }
-    if k == ast_let() {
-        return nb_assign_scan_node(tab, buf, ast_child2(node));
-    }
-    0
-}
-
 // ASSIGN form (`NAME = RHS`): EVERY bare-ident RHS copies into a fresh slot. A slot is
 // not immutable once loops exist — a loop-carried var's post slot is rewritten each
 // iteration — so `w = c` aliasing c's slot would observe c's later writes, and a
@@ -37854,162 +37456,6 @@ pub fn nb_bind_mints_slot_assign(w: i64, rhs_node: i64, buf: i64, cell: i64) -> 
         return 1;
     }
     nb_is_name(rhs_node)
-}
-
-// Structural body scan collecting every `&IDENT` operand name (mirrors the
-// nb_argv_* walker family arm-for-arm; kind-gated, fail-closed defaults — an
-// unknown/poison kind records nothing and is refused by the emit walk anyway).
-pub fn nb_at_scan_expr(at: i64, buf: i64, node: i64) -> i64 {
-    let k: i64 = ast_kind(node);
-    if k == ast_addr_of() {
-        let a_op: i64 = ast_child0(node);
-        if ast_kind(a_op) == ast_ident() {
-            let _r: i64 = nb_at_add(at, ast_span_lo(a_op), ast_span_hi(a_op));
-            return 0;
-        }
-        return nb_at_scan_expr(at, buf, a_op);
-    }
-    if k == ast_deref() {
-        return nb_at_scan_expr(at, buf, ast_child0(node));
-    }
-    if k == ast_paren() {
-        return nb_at_scan_expr(at, buf, ast_child0(node));
-    }
-    if k == ast_neg() {
-        return nb_at_scan_expr(at, buf, ast_child0(node));
-    }
-    if k == ast_not() {
-        return nb_at_scan_expr(at, buf, ast_child0(node));
-    }
-    if k == ast_cast() {
-        return nb_at_scan_expr(at, buf, ast_child0(node));
-    }
-    if k == ast_field() {
-        return nb_at_scan_expr(at, buf, ast_child0(node));
-    }
-    if k == ast_struct_lit() {
-        return nb_at_scan_fields(at, buf, ast_child1(node), ast_aux(node), 0);
-    }
-    if k == ast_array_lit() {
-        return nb_at_scan_elems(at, buf, ast_child1(node), ast_aux(node), 0);
-    }
-    if k == ast_enum_ctor() {
-        // The tag is a synthetic const (never address-taken); scan the payload.
-        if ast_aux(node) == 1 {
-            return nb_at_scan_expr(at, buf, ast_child1(node));
-        }
-        return 0;
-    }
-    if k == ast_index() {
-        let _b: i64 = nb_at_scan_expr(at, buf, ast_child0(node));
-        return nb_at_scan_expr(at, buf, ast_child1(node));
-    }
-    if k == ast_call() {
-        return nb_at_scan_elems(at, buf, ast_child1(node), ast_aux(node), 0);
-    }
-    if k == ast_if() {
-        let _c: i64 = nb_at_scan_expr(at, buf, ast_child0(node));
-        let then_blk: i64 = ast_child1(node);
-        let _t: i64 = nb_at_scan_stmts(at, buf, ast_child0(then_blk), ast_aux(then_blk), 0);
-        let else_blk: i64 = ast_child2(node);
-        let else_sa: i64 = if else_blk == 0 {
-            0
-        } else {
-            ast_child0(else_blk)
-        };
-        let else_sl: i64 = if else_blk == 0 {
-            0
-        } else {
-            ast_aux(else_blk)
-        };
-        return nb_at_scan_stmts(at, buf, else_sa, else_sl, 0);
-    }
-    if k == ast_binop() {
-        let _l: i64 = nb_at_scan_expr(at, buf, ast_child0(node));
-        return nb_at_scan_expr(at, buf, ast_child1(node));
-    }
-    0
-}
-// Call-arg / array-element list scan (one node ptr per entry, 8-byte stride).
-pub fn nb_at_scan_elems(at: i64, buf: i64, elems_addr: i64, nelems: i64, i: i64) -> i64 {
-    if i >= nelems {
-        return 0;
-    }
-    let _e: i64 = nb_at_scan_expr(at, buf, __mind_load_i64(elems_addr + i * 8));
-    nb_at_scan_elems(at, buf, elems_addr, nelems, i + 1)
-}
-// Struct-literal field-value scan (name_lo, name_hi, value) triples.
-pub fn nb_at_scan_fields(at: i64, buf: i64, fields_addr: i64, nfields: i64, i: i64) -> i64 {
-    if i >= nfields {
-        return 0;
-    }
-    let _v: i64 = nb_at_scan_expr(at, buf, __mind_load_i64(fields_addr + (i * 3 + 2) * 8));
-    nb_at_scan_fields(at, buf, fields_addr, nfields, i + 1)
-}
-pub fn nb_at_scan_stmt(at: i64, buf: i64, node: i64) -> i64 {
-    let k: i64 = ast_kind(node);
-    if k == ast_return() {
-        return nb_at_scan_expr(at, buf, ast_child0(node));
-    }
-    if k == ast_let() {
-        return nb_at_scan_stmt(at, buf, ast_child2(node));
-    }
-    if k == ast_if() {
-        let cond: i64 = ast_child0(node);
-        let _c: i64 = nb_at_scan_expr(at, buf, cond);
-        let then_blk: i64 = ast_child1(node);
-        let _t: i64 = nb_at_scan_stmts(at, buf, ast_child0(then_blk), ast_aux(then_blk), 0);
-        let else_blk: i64 = ast_child2(node);
-        let else_sa: i64 = if else_blk == 0 {
-            0
-        } else {
-            ast_child0(else_blk)
-        };
-        let else_sl: i64 = if else_blk == 0 {
-            0
-        } else {
-            ast_aux(else_blk)
-        };
-        return nb_at_scan_stmts(at, buf, else_sa, else_sl, 0);
-    }
-    if k == ast_while() {
-        let cond: i64 = ast_child0(node);
-        let _c: i64 = nb_at_scan_expr(at, buf, cond);
-        let body_blk: i64 = ast_child1(node);
-        return nb_at_scan_stmts(at, buf, ast_child0(body_blk), ast_aux(body_blk), 0);
-    }
-    if k == ast_assign() {
-        return nb_at_scan_expr(at, buf, ast_child2(node));
-    }
-    if k == ast_index_assign() {
-        let _b: i64 = nb_at_scan_expr(at, buf, ast_child0(node));
-        let _i: i64 = nb_at_scan_expr(at, buf, ast_child1(node));
-        return nb_at_scan_expr(at, buf, ast_child2(node));
-    }
-    if k == ast_deref_assign() {
-        let _t: i64 = nb_at_scan_expr(at, buf, ast_child0(node));
-        return nb_at_scan_expr(at, buf, ast_child2(node));
-    }
-    if k == ast_field_assign() {
-        // `RECV.FIELD = RHS ;`: `&NAME` sites can sit in the target's receiver
-        // subtree (the ast_field expr arm recurses into it) or the rhs expr.
-        let _ft: i64 = nb_at_scan_expr(at, buf, ast_child0(node));
-        return nb_at_scan_expr(at, buf, ast_child2(node));
-    }
-    if k == ast_break() {
-        return 0;
-    }
-    if k == ast_continue() {
-        return 0;
-    }
-    nb_at_scan_expr(at, buf, node)
-}
-pub fn nb_at_scan_stmts(at: i64, buf: i64, stmts_addr: i64, stmts_len: i64, i: i64) -> i64 {
-    if i >= stmts_len {
-        return 0;
-    }
-    let _s: i64 = nb_at_scan_stmt(at, buf, __mind_load_i64(stmts_addr + i * 8));
-    nb_at_scan_stmts(at, buf, stmts_addr, stmts_len, i + 1)
 }
 
 // 1 iff `node` IS an `&NAME` address-of expression, unwrapping parens
@@ -38066,31 +37512,6 @@ pub fn nb_fn_has_narrow_param(buf: i64, params_addr: i64, n_params: i64, i: i64)
     nb_fn_has_narrow_param(buf, params_addr, n_params, i + 1)
 }
 
-// 1 iff any statement in [i, n) IS or CONTAINS (inside an if branch) a while loop.
-pub fn nb_stmts_have_while(buf: i64, stmts_addr: i64, stmts_len: i64, i: i64) -> i64 {
-    if i >= stmts_len {
-        return 0;
-    }
-    let stmt: i64 = __mind_load_i64(stmts_addr + i * 8);
-    let k: i64 = ast_kind(stmt);
-    if k == ast_while() {
-        return 1;
-    }
-    if k == ast_if() {
-        let then_blk: i64 = ast_child1(stmt);
-        if nb_stmts_have_while(buf, ast_child0(then_blk), ast_aux(then_blk), 0) == 1 {
-            return 1;
-        }
-        let else_blk: i64 = ast_child2(stmt);
-        if else_blk != 0 {
-            if nb_stmts_have_while(buf, ast_child0(else_blk), ast_aux(else_blk), 0) == 1 {
-                return 1;
-            }
-        }
-    }
-    nb_stmts_have_while(buf, stmts_addr, stmts_len, i + 1)
-}
-
 // 1 iff any statement in [i, n) is an `if` whose then/else block CONTAINS (at any
 // depth) a while loop — i.e. a while NESTED inside an if branch, NOT a top-level
 // body while. A narrow carried var mutated by such a nested while needs the F2
@@ -38105,12 +37526,12 @@ pub fn nb_stmts_have_nested_while(buf: i64, stmts_addr: i64, stmts_len: i64, i: 
     let stmt: i64 = __mind_load_i64(stmts_addr + i * 8);
     if ast_kind(stmt) == ast_if() {
         let then_blk: i64 = ast_child1(stmt);
-        if nb_stmts_have_while(buf, ast_child0(then_blk), ast_aux(then_blk), 0) == 1 {
+        if nw_has_while(ast_child0(then_blk), ast_aux(then_blk)) == 1 {
             return 1;
         }
         let else_blk: i64 = ast_child2(stmt);
         if else_blk != 0 {
-            if nb_stmts_have_while(buf, ast_child0(else_blk), ast_aux(else_blk), 0) == 1 {
+            if nw_has_while(ast_child0(else_blk), ast_aux(else_blk)) == 1 {
                 return 1;
             }
         }
@@ -38160,68 +37581,18 @@ pub fn nb_toplevel_while_carries_narrow(buf: i64, stmts_addr: i64, stmts_len: i6
     nb_toplevel_while_carries_narrow(buf, stmts_addr, stmts_len, i + 1, params_addr, n_params)
 }
 
-// 1 iff a narrow-declared (i8/i16/i32) PARAM is the target of an `Assign` at ANY
-// region depth in [sa,sl) — descending into `if` branches AND `while` bodies. This is
-// the EXACT reach of the Sub-step C loop-carry promotion: nb_if_carry_promote promotes
-// a merged OUTER var assigned anywhere in either branch (nb_block_writes_rec, recursive)
-// with post_id = its region-exit (merge phi) slot, and nb_while_live_writes descends
-// into nested if/while regions to collect it — so a narrow param reassigned anywhere
-// inside a loop-body region threads its two's-complement width-wrap out through the
-// merge/carry slot correctly regardless of if/while nesting depth. Proven by empirical
-// ELF-run boundary-mapping (guards off, value + sign-of-wrap checked vs an independent
-// Python reference) across if-wrapped-while, both-branch-same-var, sibling-nested,
-// if-in-if and deeper nestings at every width incl. overflow wrap. Only `Assign`
-// targets count: a nested `let` of the same name is a region-local shadow, not a
-// loop-carry write (matching nb_block_writes_rec).
-pub fn nb_region_reassigns_narrow(buf: i64, sa: i64, sl: i64, i: i64, params_addr: i64, n_params: i64) -> i64 {
-    if i >= sl {
-        return 0;
-    }
-    let stmt: i64 = __mind_load_i64(sa + i * 8);
-    let k: i64 = ast_kind(stmt);
-    if k == ast_assign() {
-        let nl: i64 = ast_child0(stmt);
-        let idx: i64 = resolve_param(params_addr, n_params, buf, ast_span_lo(nl), ast_span_hi(nl));
-        if idx >= 0 {
-            let pnode: i64 = __mind_load_i64(params_addr + idx * 8);
-            if nb_width_of_ann(buf, ast_child1(pnode)) < 64 {
-                return 1;
-            }
-        }
-    }
-    if k == ast_while() {
-        let wb: i64 = ast_child1(stmt);
-        if nb_region_reassigns_narrow(buf, ast_child0(wb), ast_aux(wb), 0, params_addr, n_params) == 1 {
-            return 1;
-        }
-    }
-    if k == ast_if() {
-        let tb: i64 = ast_child1(stmt);
-        if nb_region_reassigns_narrow(buf, ast_child0(tb), ast_aux(tb), 0, params_addr, n_params) == 1 {
-            return 1;
-        }
-        let eb: i64 = ast_child2(stmt);
-        if eb != 0 {
-            if nb_region_reassigns_narrow(buf, ast_child0(eb), ast_aux(eb), 0, params_addr, n_params) == 1 {
-                return 1;
-            }
-        }
-    }
-    nb_region_reassigns_narrow(buf, sa, sl, i + 1, params_addr, n_params)
-}
-
 // 1 iff a narrow-declared param is REASSIGNED by a `while` reachable in this region:
 // either a `while` directly in `stmts` whose body region (any if/while nesting depth)
 // reassigns a narrow param, or such a while nested inside an `if` branch. The carry
 // threads correctly out through the Sub-step C machinery (nb_if_carry_promote +
-// nb_while_live_writes) regardless of how the reassigning while/assign is nested inside
+// the walk of nb_walk_ask.mind) regardless of how the reassigning while/assign is nested inside
 // the loop body — proven by empirical ELF-run boundary-mapping (guards off, value +
 // sign-of-wrap checked vs an independent Python reference) across if-wrapped-while,
 // both-branch, sibling-nested, if-in-if and deeper nestings at every width incl.
 // two's-complement overflow. Previously the while-body descent was DIRECT-while-only
 // (the if-wrapped inner while `while{ if{ while{ narrow += 1 } } }` mis-compiled before
 // Sub-step C landed, so it was kept fail-closed); Sub-step C fixed that shape at the
-// machinery level, so the recursive descent (nb_region_reassigns_narrow) now permits it.
+// machinery level, so the walk (nw_loop_assigns) now permits it.
 //
 // A narrow write on a `break`/`continue` exit edge is carried like any other: the
 // exit edge moves the already-wrapped live value into the loop slot
@@ -38231,27 +37602,14 @@ pub fn nb_region_reassigns_narrow(buf: i64, sa: i64, sl: i64, i: i64, params_add
 // No self-host fn has a narrow param, so this never fires during self-compile and the
 // byte-identical loop is unaffected.
 pub fn nb_region_while_carries_narrow(buf: i64, stmts_addr: i64, stmts_len: i64, i: i64, params_addr: i64, n_params: i64) -> i64 {
-    if i >= stmts_len {
+    if i >= n_params {
         return 0;
     }
-    let stmt: i64 = __mind_load_i64(stmts_addr + i * 8);
-    let k: i64 = ast_kind(stmt);
-    if k == ast_while() {
-        let body_blk: i64 = ast_child1(stmt);
-        if nb_region_reassigns_narrow(buf, ast_child0(body_blk), ast_aux(body_blk), 0, params_addr, n_params) == 1 {
+    let pnode: i64 = __mind_load_i64(params_addr + i * 8);
+    if nb_width_of_ann(buf, ast_child1(pnode)) < 64 {
+        let nm: i64 = ast_child0(pnode);
+        if nw_loop_assigns(buf, stmts_addr, stmts_len, ast_span_lo(nm), ast_span_hi(nm)) != 0 {
             return 1;
-        }
-    }
-    if k == ast_if() {
-        let then_blk: i64 = ast_child1(stmt);
-        if nb_region_while_carries_narrow(buf, ast_child0(then_blk), ast_aux(then_blk), 0, params_addr, n_params) == 1 {
-            return 1;
-        }
-        let else_blk: i64 = ast_child2(stmt);
-        if else_blk != 0 {
-            if nb_region_while_carries_narrow(buf, ast_child0(else_blk), ast_aux(else_blk), 0, params_addr, n_params) == 1 {
-                return 1;
-            }
         }
     }
     nb_region_while_carries_narrow(buf, stmts_addr, stmts_len, i + 1, params_addr, n_params)
@@ -38268,10 +37626,10 @@ pub fn nb_region_while_carries_narrow(buf: i64, stmts_addr: i64, stmts_len: i64,
 // in another while, or an if-WRAPPED inner while (`while{ if{ while{ narrow += 1 } } }`),
 // both-branch-same-var, sibling-nested and if-in-if writes, at any depth. The Sub-step C
 // machinery (nb_if_carry_promote promotes a merged OUTER var written anywhere in a
-// branch region with post_id = its merge phi slot; nb_while_live_writes descends into
+// branch region with post_id = its merge phi slot; the walk of nb_walk_ask.mind goes into
 // nested if/while regions to collect it) threads the carry + width-wrap out correctly
 // regardless of nesting. nb_region_while_carries_narrow now permits exactly that set
-// (recursive nb_region_reassigns_narrow), proven by empirical ELF-run boundary-mapping
+// (nw_loop_assigns), proven by empirical ELF-run boundary-mapping
 // (guards off, value + sign-of-wrap checked vs an independent Python reference).
 //
 // STILL REFUSED here (fail-closed empty es_new()):
@@ -38305,7 +37663,7 @@ pub fn nb_fns_reassign_narrow_param(buf: i64, ordered: i64, n_fns: i64, k: i64) 
             // narrow), all of which the Sub-step C carry/merge machinery threads out
             // correctly. Only a read-only narrow param merely present while a loop runs
             // (never reassigned) yields 0 and stays fail-closed here.
-            if nb_stmts_have_while(buf, bsa, bsl, 0) == 1 {
+            if nw_has_while(bsa, bsl) == 1 {
                 if nb_region_while_carries_narrow(buf, bsa, bsl, 0, params_addr, n_params) == 0 {
                     return 1;
                 }
@@ -39498,7 +38856,7 @@ pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
     __mind_store_i64(atab + 8, 0);
     let _nctx: i64 = nb_at_set_native_ctx(atab, ordered, n_fns, node);
     __mind_store_i64(atab + nb_at_native_ctx_off() + 24, nb_assigned_table(buf, stmts_addr, stmts_len));
-    let _ats: i64 = nb_at_scan_stmts(atab, buf, stmts_addr, stmts_len, 0);
+    let _ats: i64 = nb_at_scan(atab, buf, stmts_addr, stmts_len);
 
     let code0: String = string_new();
     let codecap: String = nb_entry_prefix(code0, is_entry, uses_argv, n_params);
@@ -39605,10 +38963,13 @@ pub fn hm_fn_pregate(buf: i64, node: i64) -> i64 {
     if nb_stmts_branch_exit_carry(buf, bsa, bsl, 0) == 1 {
         return 1;
     }
+    if nw_acts_outside(buf, bsa, bsl) == 1 {
+        return 1;
+    }
     let params_addr: i64 = ast_child1(node);
     let n_params: i64 = ast_aux(node) / 2;
     if nb_fn_has_narrow_param(buf, params_addr, n_params, 0) == 1 {
-        if nb_stmts_have_while(buf, bsa, bsl, 0) == 1 {
+        if nw_has_while(bsa, bsl) == 1 {
             if nb_region_while_carries_narrow(buf, bsa, bsl, 0, params_addr, n_params) == 0 {
                 return 1;
             }
@@ -40113,7 +39474,7 @@ pub fn nb_lower_fn_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
     __mind_store_i64(atab + 8, 0);
     let _nctx: i64 = nb_at_set_native_ctx(atab, ordered, n_fns, node);
     __mind_store_i64(atab + nb_at_native_ctx_off() + 24, nb_assigned_table(buf, stmts_addr, stmts_len));
-    let _ats: i64 = nb_at_scan_stmts(atab, buf, stmts_addr, stmts_len, 0);
+    let _ats: i64 = nb_at_scan(atab, buf, stmts_addr, stmts_len);
     __mind_store_i64(clcell0 + 88, atab);
     // Register struct-typed params into the count-lets FIRST, so the field-access
     // count recovers the same 8*declared-index offset the emission does (the extra
@@ -41318,7 +40679,7 @@ pub fn selftest_dtk_plan(src_addr: i64, src_len: i64, out_addr: i64) -> i64 {
     __mind_store_i64(atab + 8, 0);
     let _nz: i64 = nb_at_set_native_ctx(atab, 0, 0, 0);
     __mind_store_i64(atab + nb_at_native_ctx_off() + 24, nb_assigned_table(src_addr, stmts_addr, stmts_len));
-    let _ats: i64 = nb_at_scan_stmts(atab, src_addr, stmts_addr, stmts_len, 0);
+    let _ats: i64 = nb_at_scan(atab, src_addr, stmts_addr, stmts_len);
     // Build the struct registry from the ALREADY-lexed tokens (Rule 2c: no
     // re-lex). nb_count_stmts's `let X: T = ..` arm resolves the annotation type
     // through nb_let_descriptor -> srt_find_by_name(srt, ..), which dereferences

@@ -1,0 +1,281 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// One walk over a statement or an expression with every node below it, and the
+// table of the node kinds with their children. A question about a body (does it
+// assign a name, does it leave its loop, which names does it write) is a visitor
+// of this walk, so no question can pass over an `if` that is a value, an
+// argument or a condition. A node kind of nb_ast.mind with no row in the table
+// turns lockstep_lint.py red, and the walk answers yes for it.
+// PART RULE: intrinsics and other parts only.
+
+import nb_emit_core;
+import nb_ast;
+import nb_lastdef;
+import nb_lex_scan;
+
+// ===== The table: a node kind and the words that hold its nodes =====
+//
+//   1, 2, 4  child0, child1, child2 holds one node (0 when the node is absent)
+//   8        child0 is a list of aux nodes, one word each (statements, items)
+//   16       child1 is a list of aux nodes, one word each (arguments, elements)
+//   32       child1 is a list of aux fields, three words each, the node is third
+//   64       child1 is a list of aux / 2 nodes, one word each (parameters)
+// A sum of these for each kind, 0 for a kind with no nodes, -1 for no row.
+pub fn nw_row(k: i64) -> i64 {
+    if k == ast_ident() {
+        return 0;
+    }
+    if k == ast_int_lit() {
+        return 0;
+    }
+    if k == ast_call() {
+        return 17;
+    }
+    if k == ast_binop() {
+        return 3;
+    }
+    if k == ast_let() {
+        return 7;
+    }
+    if k == ast_block() {
+        return 8;
+    }
+    if k == ast_if() {
+        return 7;
+    }
+    if k == ast_return() {
+        return 1;
+    }
+    if k == ast_assign() {
+        return 5;
+    }
+    if k == ast_while() {
+        return 3;
+    }
+    if k == ast_paren() {
+        return 1;
+    }
+    nw_row_value(k)
+}
+
+// The rows of the other expression kinds.
+pub fn nw_row_value(k: i64) -> i64 {
+    if k == ast_field() {
+        return 1;
+    }
+    if k == ast_neg() {
+        return 1;
+    }
+    if k == ast_not() {
+        return 1;
+    }
+    if k == ast_cast() {
+        return 1;
+    }
+    if k == ast_index() {
+        return 3;
+    }
+    if k == ast_struct_lit() {
+        return 32;
+    }
+    if k == ast_array_lit() {
+        return 16;
+    }
+    if k == ast_enum_ctor() {
+        return 3;
+    }
+    if k == ast_method() {
+        return 1;
+    }
+    if k == ast_addr_of() {
+        return 1;
+    }
+    if k == ast_deref() {
+        return 1;
+    }
+    if k == ast_float_lit() {
+        return 0;
+    }
+    if k == ast_str_lit() {
+        return 0;
+    }
+    nw_row_stmt(k)
+}
+
+// The rows of the other statement kinds and of the item kinds.
+pub fn nw_row_stmt(k: i64) -> i64 {
+    if k == ast_break() {
+        return 0;
+    }
+    if k == ast_continue() {
+        return 0;
+    }
+    if k == ast_index_assign() {
+        return 7;
+    }
+    if k == ast_deref_assign() {
+        return 5;
+    }
+    if k == ast_field_assign() {
+        return 5;
+    }
+    if k == ast_fn_def() {
+        return 69;
+    }
+    if k == ast_param() {
+        return 3;
+    }
+    if k == ast_program() {
+        return 8;
+    }
+    if k == ast_use() {
+        return 3;
+    }
+    if k == ast_struct_def() {
+        return 0;
+    }
+    if k == ast_unsupported() {
+        return 0;
+    }
+    0 - 1
+}
+
+// ===== The place of a node =====
+//
+// A node is in statement position (1) or in value position (2): below an
+// expression, such as a statement in the branch of an `if` that a `let` takes.
+// 1 iff child word i (0, 1, 2) of a node of kind k has the place of that node.
+pub fn nw_keeps(k: i64, i: i64) -> i64 {
+    if k == ast_block() {
+        return 1;
+    }
+    if i == 0 {
+        return 0;
+    }
+    if k == ast_if() {
+        return 1;
+    }
+    if k == ast_while() {
+        return 1;
+    }
+    0
+}
+
+pub fn nw_place(k: i64, i: i64, place: i64) -> i64 {
+    if nw_keeps(k, i) == 1 {
+        return place;
+    }
+    2
+}
+
+// ===== The question =====
+//
+// q = [question, name lo, name hi, table, count].
+//   1 a `continue` of the loop around the node
+//   2 an assignment to the name
+//   3 a `let` of the name that the source has, in the loop around the node
+//   4 a `while`
+//   5 each assigned name goes into the table
+//   6 each name whose address is taken goes into the table
+//   7 an assignment, `break` or `continue` below an expression that acts
+//     outside of that expression
+//   8 each assignment to a name from outside goes into the names table
+//   9 an assignment to the name in the body of a `while`
+// The answer is the sum of the places (1, 2) where the thing stands, else 0.
+pub fn nw_ask(what: i64, lo: i64, hi: i64, tab: i64, n: i64) -> i64 {
+    let q: i64 = __mind_alloc(40);
+    __mind_store_i64(q, what);
+    __mind_store_i64(q + 8, lo);
+    __mind_store_i64(q + 16, hi);
+    __mind_store_i64(q + 24, tab);
+    __mind_store_i64(q + 32, n);
+    q
+}
+
+// 1 iff the question stays in the loop around the node.
+pub fn nw_own_loop(what: i64) -> i64 {
+    if what == 1 {
+        return 1;
+    }
+    if what == 3 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff leaf spells the name of the question.
+pub fn nw_named(buf: i64, leaf: i64, q: i64) -> i64 {
+    span_bytes_equal(buf, ast_span_lo(leaf), ast_span_hi(leaf), __mind_load_i64(q + 8), __mind_load_i64(q + 16))
+}
+
+// ===== Scopes =====
+//
+// A frame [parent, list, i] is a statement list whose statements before i are
+// in scope. A frame with list 0 is the body of a loop.
+pub fn nw_frame(parent: i64, sa: i64, i: i64) -> i64 {
+    let f: i64 = __mind_alloc(24);
+    __mind_store_i64(f, parent);
+    __mind_store_i64(f + 8, sa);
+    __mind_store_i64(f + 16, i);
+    f
+}
+
+// 1 iff a `let` of the name [lo, hi) stands in sa[j..upto).
+pub fn nb_prior_let(buf: i64, sa: i64, upto: i64, lo: i64, hi: i64, j: i64) -> i64 {
+    if j >= upto {
+        return 0;
+    }
+    let stmt: i64 = __mind_load_i64(sa + j * 8);
+    if ast_kind(stmt) == ast_let() {
+        let nm: i64 = ast_child0(stmt);
+        if span_bytes_equal(buf, lo, hi, ast_span_lo(nm), ast_span_hi(nm)) == 1 {
+            return 1;
+        }
+    }
+    nb_prior_let(buf, sa, upto, lo, hi, j + 1)
+}
+
+// 1 iff a frame of the chain f declares the name [lo, hi).
+pub fn nw_local(buf: i64, f: i64, lo: i64, hi: i64) -> i64 {
+    if f == 0 {
+        return 0;
+    }
+    if __mind_load_i64(f + 8) != 0 {
+        if nb_prior_let(buf, __mind_load_i64(f + 8), __mind_load_i64(f + 16), lo, hi, 0) == 1 {
+            return 1;
+        }
+    }
+    nw_local(buf, __mind_load_i64(f), lo, hi)
+}
+
+// 1 iff a frame of the chain f is the body of a loop.
+pub fn nw_in_loop(f: i64) -> i64 {
+    if f == 0 {
+        return 0;
+    }
+    if __mind_load_i64(f + 8) == 0 {
+        return 1;
+    }
+    nw_in_loop(__mind_load_i64(f))
+}
+
+// The frame of child word i of a node of kind k. Only the questions 7 and 8 have
+// frames. For 7 each expression starts a new chain: what its statements reach
+// beyond that chain acts outside of the expression.
+pub fn nw_child_frame(what: i64, k: i64, i: i64, f: i64) -> i64 {
+    if what < 7 {
+        return 0;
+    }
+    if what != 7 {
+        return f;
+    }
+    if nw_keeps(k, i) == 0 {
+        return 0;
+    }
+    if k == ast_while() {
+        return nw_frame(f, 0, 0);
+    }
+    f
+}

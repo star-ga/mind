@@ -12,6 +12,8 @@ import nb_lastdef;
 import nb_lex_scan;
 import nb_lex_kinds;
 import nb_parse_words;
+import nb_walk_ask;
+import nb_walk_writes;
 
 // Parse `for VAR in LO .. HI { BODY }` at `pos` (pos = the `for` ident) and write
 // the desugared `let` node to out+0 and the `while` node to out+8. Returns the
@@ -71,32 +73,10 @@ pub fn for_body_declares_var(sa: i64, sl: i64, buf: i64, var_lo: i64, var_hi: i6
     for_body_declares_var(sa, sl, buf, var_lo, var_hi, i + 1)
 }
 
-// 1 iff an if-branch at this loop level (descending nested ifs, not loops) holds an
+// 1 iff a statement at this loop level, in the list or in an if-branch, is an
 // authored `let VAR`.
-pub fn for_branch_declares_var(sa: i64, sl: i64, buf: i64, var_lo: i64, var_hi: i64, i: i64) -> i64 {
-    if i >= sl {
-        return 0;
-    }
-    let stmt: i64 = __mind_load_i64(sa + i * 8);
-    if ast_kind(stmt) == ast_if() {
-        let tb: i64 = ast_child1(stmt);
-        if for_body_declares_var(ast_child0(tb), ast_aux(tb), buf, var_lo, var_hi, 0) == 1 {
-            return 1;
-        }
-        if for_branch_declares_var(ast_child0(tb), ast_aux(tb), buf, var_lo, var_hi, 0) == 1 {
-            return 1;
-        }
-        let eb: i64 = ast_child2(stmt);
-        if eb != 0 {
-            if for_body_declares_var(ast_child0(eb), ast_aux(eb), buf, var_lo, var_hi, 0) == 1 {
-                return 1;
-            }
-            if for_branch_declares_var(ast_child0(eb), ast_aux(eb), buf, var_lo, var_hi, 0) == 1 {
-                return 1;
-            }
-        }
-    }
-    for_branch_declares_var(sa, sl, buf, var_lo, var_hi, i + 1)
+pub fn for_branch_declares_var(sa: i64, sl: i64, buf: i64, var_lo: i64, var_hi: i64) -> i64 {
+    nw_lets(buf, sa, sl, var_lo, var_hi) & 1
 }
 
 // 1 iff VAR is bound in a scope enclosing the token at `i` (scanning backward to
@@ -232,38 +212,4 @@ pub fn for_tok_is_word3(toks: Vec, buf: i64, t: i64, c0: i64, c1: i64, c2: i64) 
         return 0;
     }
     1
-}
-
-// Hidden hygienic range counters use the source span `for VAR in LO..HI`
-// internally so they cannot alias any user identifier. On the mic@3 wire they
-// carry the Rust oracle's deterministic `__for_i_<span.start>` name.
-pub fn span_is_for_counter(src: i64, lo: i64, hi: i64) -> i64 {
-    if hi - lo < 4 {
-        return 0;
-    }
-    if load_byte(src, lo + 0) != 102 {
-        return 0;
-    }
-    if load_byte(src, lo + 1) != 111 {
-        return 0;
-    }
-    if load_byte(src, lo + 2) != 114 {
-        return 0;
-    }
-    // Require a lexer-valid boundary after the exact `for` keyword. This
-    // rejects identifier prefixes such as `forest`/`format`, accepts every
-    // whitespace byte the lexer skips, and accepts an immediately adjacent
-    // line comment. Block comments are not MIND syntax and remain rejected.
-    let sep: i64 = load_byte(src, lo + 3);
-    if is_space(sep) == 1 {
-        return 1;
-    }
-    if sep == 47 {
-        if hi - lo >= 5 {
-            if load_byte(src, lo + 4) == 47 {
-                return 1;
-            }
-        }
-    }
-    0
 }

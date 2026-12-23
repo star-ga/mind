@@ -58,6 +58,7 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_type_alias.mind",
     "nb_narrow_code.mind",
     "nb_parse_ops.mind",
+    "nb_walk.mind", "nb_walk_ask.mind", "nb_walk_writes.mind",
     "nb_parse_for_step.mind", "nb_parse_for_names.mind",
     "nb_parse_enum.mind", "nb_parse_payload.mind", "nb_parse_pattern.mind",
     "nb_parse_const.mind",

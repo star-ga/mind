@@ -188,7 +188,7 @@ kinds and binop tags as numbers, because a part cannot call a `main.mind` fn.
 branch writes of each `if` node, made once per node and fn instead of once per
 enclosing branch walk. A native let cell grows to 144 bytes (`nbwm_cell`); its word
 +128 holds the memo, and `nbwm_cell` itself zeroes word +136 (the allocator class, below). The walks that fill a record (`nbwm_merged`,
-`nbwm_ensure_list`, `nbwm_append`) stay in `main.mind`, next to `nb_branch_writes`,
+`nbwm_ensure_list`, `nbwm_append`) are in `nb_walk_writes.mind`, next to `nb_branch_writes`,
 because they call it. The leaf-closed if-merge table helpers (`mt2names`,
 `nb_merge_zero_diverged`, `nb_merge_ph_count`, `nb_merge_assign_slots`,
 `nb_name_record`) moved here verbatim; `MAIN_MIND_LINE_PIN` went down to 68746.
@@ -496,6 +496,11 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
   the lattice of a binary operation and the code of an expression.
 - `nb_parse_ops.mind`: Operator tables of the expression parser: precedence, the operator of
   a token, and the `&&` and `||` desugar.
+- `nb_walk.mind`: The table of the node kinds with their children, the place of a node
+  (statement or value) and the scopes of the shared walk over a body.
+- `nb_walk_ask.mind`: The shared walk and its visitor, and the tables of names that it fills.
+- `nb_walk_writes.mind`: The questions of the parser and of the native back end about a body,
+  and the merge set of an `if` with its memo.
 - `nb_parse_for_step.mind`: The step of the range `for` desugar: the increment, its copy
   before each `continue`, and the check that the body does not assign the loop variable.
 - `nb_parse_for_names.mind`: What a name means around a range `for`: declarations before and
@@ -539,3 +544,25 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
   expression for its type a second time.
 - `nb_div.mind`: The machine code of a signed `/` and `%`: a zero divisor ends the process,
   the division by -1 is the negation, and a literal divisor needs no test.
+
+## The shared walk over a body
+
+`nw_row` in `nb_walk.mind` is the table of the node kinds: for each kind, the words
+that hold a node or a list of nodes. `nw_walk` (`nb_walk_ask.mind`) goes to each child
+of the table and gives each node to one visitor, `nw_see`. A question about a body is a
+number that the visitor answers: a `continue` of this loop, an assignment to a name, a
+`let` of a name, a `while`, the assigned names, the names whose address is taken, the
+writes that leave a region, and the writes and exits that leave an expression.
+
+- A new node kind needs a row in `nw_row`. `lockstep_lint.py` compares the table with
+  the kinds of `nb_ast.mind` and with the node constructors of the parser, and is red
+  without the row. The walk itself answers yes for a kind with no row.
+- A new question is a new number, one arm of the visitor and one named function in
+  `nb_walk_writes.mind`. Do not write a new recursion over the node kinds.
+- Place 1 is statement position, place 2 is value position (below an expression). An
+  answer is the sum of the places. `nw_continues` uses it: a `continue` in value position
+  has no statement list for the step of a range `for`, so that loop takes the hidden
+  counter.
+- `nw_acts_outside` is a gate of `hm_fn_pregate`: a fn with an expression that assigns a
+  name from outside of it, or that leaves or continues a loop from outside of it, takes
+  the home path. The value path takes such a write only from a statement.

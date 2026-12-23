@@ -1,0 +1,307 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The walk of nb_walk.mind, its visitor, and the questions of the parser and of
+// the native back end.
+// PART RULE: intrinsics and other parts only.
+
+import nb_emit_core;
+import nb_ast;
+import nb_lastdef;
+import nb_lex_scan;
+import nb_walk;
+
+// ===== Name tables =====
+
+// The table of the names whose address is taken or that are assigned: +0 the
+// count, +8 the overflow flag, (lo, hi) pairs from +16, 1024 at most. After an
+// overflow each name counts as contained (the safe answer for both tables).
+pub fn nb_at_add(at: i64, lo: i64, hi: i64) -> i64 {
+    let n: i64 = __mind_load_i64(at);
+    if n >= 1024 {
+        __mind_store_i64(at + 8, 1);
+        return 0;
+    }
+    __mind_store_i64(at + 16 + (n * 2 + 0) * 8, lo);
+    __mind_store_i64(at + 16 + (n * 2 + 1) * 8, hi);
+    __mind_store_i64(at, n + 1);
+    0
+}
+pub fn nb_at_contains(at: i64, buf: i64, lo: i64, hi: i64) -> i64 {
+    if at == 0 {
+        return 0;
+    }
+    if __mind_load_i64(at + 8) == 1 {
+        return 1;
+    }
+    nb_at_contains_rest(at, __mind_load_i64(at), buf, lo, hi, 0)
+}
+pub fn nb_at_contains_rest(at: i64, n: i64, buf: i64, lo: i64, hi: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    if span_bytes_equal(buf, lo, hi, __mind_load_i64(at + 16 + (i * 2 + 0) * 8), __mind_load_i64(at + 16 + (i * 2 + 1) * 8)) == 1 {
+        return 1;
+    }
+    nb_at_contains_rest(at, n, buf, lo, hi, i + 1)
+}
+pub fn nw_put(buf: i64, tab: i64, leaf: i64) -> i64 {
+    if nb_at_contains(tab, buf, ast_span_lo(leaf), ast_span_hi(leaf)) == 0 {
+        let _a: i64 = nb_at_add(tab, ast_span_lo(leaf), ast_span_hi(leaf));
+    }
+    0
+}
+
+// The hidden counter of a range `for` has a span that starts at the word `for`.
+// On the mic@3 wire it carries the name `__for_i_<span.start>`. A separator must
+// follow the word: a space, or a line comment.
+pub fn span_is_for_counter(src: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo < 4 {
+        return 0;
+    }
+    if load_byte(src, lo + 0) != 102 {
+        return 0;
+    }
+    if load_byte(src, lo + 1) != 111 {
+        return 0;
+    }
+    if load_byte(src, lo + 2) != 114 {
+        return 0;
+    }
+    let sep: i64 = load_byte(src, lo + 3);
+    if is_space(sep) == 1 {
+        return 1;
+    }
+    if sep == 47 {
+        if hi - lo >= 5 {
+            if load_byte(src, lo + 4) == 47 {
+                return 1;
+            }
+        }
+    }
+    0
+}
+
+// ===== The visitor =====
+
+// The answer of the node itself, before the walk goes below it.
+pub fn nw_see(buf: i64, node: i64, k: i64, q: i64, place: i64, f: i64) -> i64 {
+    // Below `while` (20) only a `let` has an answer.
+    if k < ast_while() {
+        if k != ast_let() {
+            return 0;
+        }
+    }
+    let what: i64 = __mind_load_i64(q);
+    if k == ast_assign() {
+        return nw_see_assign(buf, ast_child0(node), what, q, place, f);
+    }
+    if k == ast_continue() {
+        return nw_see_exit(what, place, f, 1);
+    }
+    if k == ast_break() {
+        return nw_see_exit(what, place, f, 0);
+    }
+    if k == ast_while() {
+        return nw_see_while(buf, node, what, q);
+    }
+    if k == ast_let() {
+        if what == 3 {
+            if span_is_for_counter(buf, ast_span_lo(node), ast_span_hi(node)) == 0 {
+                return nw_named(buf, ast_child0(node), q) * place;
+            }
+        }
+        return 0;
+    }
+    if k == ast_addr_of() {
+        if what == 6 {
+            if ast_kind(ast_child0(node)) == ast_ident() {
+                return nw_put(buf, __mind_load_i64(q + 24), ast_child0(node));
+            }
+        }
+    }
+    0
+}
+
+pub fn nw_see_assign(buf: i64, name: i64, what: i64, q: i64, place: i64, f: i64) -> i64 {
+    if what == 2 {
+        return nw_named(buf, name, q) * place;
+    }
+    if what == 5 {
+        return nw_put(buf, __mind_load_i64(q + 24), name);
+    }
+    if what < 7 {
+        return 0;
+    }
+    if what == 9 {
+        return 0;
+    }
+    if nw_local(buf, f, ast_span_lo(name), ast_span_hi(name)) == 1 {
+        return 0;
+    }
+    if what == 8 {
+        return nw_name(buf, q, ast_span_lo(name), ast_span_hi(name));
+    }
+    // Question 7: the write acts outside of the expression.
+    if place == 2 {
+        return 2;
+    }
+    0
+}
+
+pub fn nw_see_exit(what: i64, place: i64, f: i64, is_continue: i64) -> i64 {
+    if what == 1 {
+        return is_continue * place;
+    }
+    if what == 7 {
+        if place == 2 {
+            return (1 - nw_in_loop(f)) * 2;
+        }
+    }
+    0
+}
+
+pub fn nw_see_while(buf: i64, node: i64, what: i64, q: i64) -> i64 {
+    if what == 4 {
+        return 1;
+    }
+    if what == 9 {
+        let body: i64 = nw_ask(2, __mind_load_i64(q + 8), __mind_load_i64(q + 16), 0, 0);
+        return nw_walk(buf, ast_child1(node), body, 1, 0);
+    }
+    0
+}
+
+// Question 8: the name [lo, hi) goes into the (lo, hi) table once.
+pub fn nw_name(buf: i64, q: i64, lo: i64, hi: i64) -> i64 {
+    let names: i64 = __mind_load_i64(q + 24);
+    let n: i64 = __mind_load_i64(q + 32);
+    if nb_name_seen(buf, names, n, lo, hi, 0) == 1 {
+        return 0;
+    }
+    __mind_store_i64(names + n * 16, lo);
+    __mind_store_i64(names + n * 16 + 8, hi);
+    __mind_store_i64(q + 32, n + 1);
+    0
+}
+
+// 1 iff the name [lo, hi) is in names[i..n), a table of (lo, hi) pairs.
+pub fn nb_name_seen(buf: i64, names: i64, n: i64, lo: i64, hi: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let nlo: i64 = __mind_load_i64(names + (i * 2 + 0) * 8);
+    let nhi: i64 = __mind_load_i64(names + (i * 2 + 1) * 8);
+    if span_bytes_equal(buf, lo, hi, nlo, nhi) == 1 {
+        return 1;
+    }
+    nb_name_seen(buf, names, n, lo, hi, i + 1)
+}
+
+// ===== The walk =====
+
+pub fn nw_walk(buf: i64, node: i64, q: i64, place: i64, f: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(node);
+    let row: i64 = nw_row(k);
+    if row == 0 {
+        return nw_see(buf, node, k, q, place, f);
+    }
+    if row < 0 {
+        return 3;
+    }
+    nw_see(buf, node, k, q, place, f) | nw_below(buf, node, k, row, q, place, f)
+}
+
+pub fn nw_child(buf: i64, node: i64, k: i64, i: i64, q: i64, place: i64, f: i64) -> i64 {
+    let c: i64 = __mind_load_i64(node + 24 + i * 8);
+    if c == 0 {
+        return 0;
+    }
+    nw_walk(buf, c, q, nw_place(k, i, place), nw_child_frame(__mind_load_i64(q), k, i, f))
+}
+
+pub fn nw_below(buf: i64, node: i64, k: i64, row: i64, q: i64, place: i64, f: i64) -> i64 {
+    let mut r: i64 = 0;
+    if (row & 1) != 0 {
+        r = nw_child(buf, node, k, 0, q, place, f);
+    }
+    if k == ast_while() {
+        if nw_own_loop(__mind_load_i64(q)) == 1 {
+            return r;
+        }
+    }
+    if (row & 2) != 0 {
+        r = r | nw_child(buf, node, k, 1, q, place, f);
+    }
+    if (row & 4) != 0 {
+        r = r | nw_child(buf, node, k, 2, q, place, f);
+    }
+    if row < 8 {
+        return r;
+    }
+    r | nw_lists(buf, node, k, row, q, place, f)
+}
+
+pub fn nw_lists(buf: i64, node: i64, k: i64, row: i64, q: i64, place: i64, f: i64) -> i64 {
+    if (row & 8) != 0 {
+        return nw_stmts(buf, ast_child0(node), ast_aux(node), q, nw_place(k, 0, place), f);
+    }
+    let below: i64 = nw_child_frame(__mind_load_i64(q), k, 1, f);
+    if (row & 16) != 0 {
+        return nw_list(buf, ast_child1(node), ast_aux(node), 8, 0, q, below);
+    }
+    if (row & 32) != 0 {
+        return nw_list(buf, ast_child1(node), ast_aux(node), 24, 16, q, below);
+    }
+    nw_list(buf, ast_child1(node), ast_aux(node) / 2, 8, 0, q, below)
+}
+
+// n expressions from a, one each `step` bytes, at byte `off`.
+pub fn nw_list(buf: i64, a: i64, n: i64, step: i64, off: i64, q: i64, f: i64) -> i64 {
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        r = r | nw_walk(buf, __mind_load_i64(a + i * step + off), q, 2, f);
+        i = i + 1;
+    }
+    r
+}
+
+// A statement list: the statements before each one are in its scope.
+pub fn nw_stmts(buf: i64, sa: i64, n: i64, q: i64, place: i64, f: i64) -> i64 {
+    let own: i64 = nw_open(q, f, sa, n);
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let _s: i64 = nw_reach(own, f, i);
+        r = r | nw_walk(buf, __mind_load_i64(sa + i * 8), q, place, own);
+        i = i + 1;
+    }
+    r
+}
+
+// A new frame for a list of the questions 7 and 8, else f (which is 0 there).
+pub fn nw_open(q: i64, f: i64, sa: i64, n: i64) -> i64 {
+    let what: i64 = __mind_load_i64(q);
+    if n == 0 {
+        return f;
+    }
+    if what == 7 {
+        return nw_frame(f, sa, 0);
+    }
+    if what == 8 {
+        return nw_frame(f, sa, 0);
+    }
+    f
+}
+
+pub fn nw_reach(own: i64, f: i64, i: i64) -> i64 {
+    if own != f {
+        __mind_store_i64(own + 16, i)
+    }
+    0
+}

@@ -12,6 +12,7 @@ import nb_parse_node;
 import nb_parse_result;
 import nb_parse_for_step;
 import nb_parse_for_names;
+import nb_walk_writes;
 import nb_parse_expr;
 import nb_parse_block;
 
@@ -53,7 +54,8 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
         after_body
     };
 
-    let has_cont: i64 = for_has_own_continue(sa, sl, 0);
+    // 1: each own `continue` is in statement position. 2 or 3: one is in a value.
+    let has_cont: i64 = nw_continues(sa, sl);
     let lo_lo: i64 = ast_span_lo(pr_node(lo_res));
     let lo_hi: i64 = ast_span_hi(pr_node(lo_res));
     let hi_lo: i64 = ast_span_lo(pr_node(hi_res));
@@ -83,10 +85,10 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
     } else {
         0
     };
-    let body_writes: i64 = for_body_assigns_var(sa, sl, buf, var_lo, var_hi, 0);
+    let body_writes: i64 = for_body_assigns_var(sa, sl, buf, var_lo, var_hi);
     let end_is_stable_ident: i64 = if ast_kind(pr_node(hi_res)) == ast_ident() {
         if span_bytes_equal(buf, var_lo, var_hi, hi_lo, hi_hi) == 0 {
-            if for_body_assigns_var(sa, sl, buf, hi_lo, hi_hi, 0) == 0 {
+            if for_body_assigns_var(sa, sl, buf, hi_lo, hi_hi) == 0 {
                 1
             } else {
                 0
@@ -144,7 +146,7 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
     // `continue` (for_inject_step); a branch `let VAR` before it would take that
     // step instead of the counter, so any if-branch `let VAR` at this loop level
     // takes the hidden-counter form too.
-    let branch_decl: i64 = for_branch_declares_var(sa, sl, buf, var_lo, var_hi, 0);
+    let branch_decl: i64 = for_branch_declares_var(sa, sl, buf, var_lo, var_hi);
     if has_cont == 1 {
         if body_writes == 0 {
             if end_is_inline == 1 {
@@ -169,7 +171,7 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
     // ---- Hidden-counter form (shapes the oracle lowers HYGIENICALLY) --------
     // Reached when NEITHER byte-neutral form above applies: a body write to VAR,
     // a non-inline END, VAR bound in an enclosing scope, or a body `let VAR` (an
-    // own-`continue` alone now takes the inject form above). The oracle emits its hygienic
+    // own-`continue` in statement position alone takes the inject form above). The oracle emits its hygienic
     // `__for_i_N` desugar for these, which the self-host cannot yet reproduce
     // byte-for-byte — so the mic@3 nfn emit is NOT byte-exact here. These desugars
     // remain VALID for the native-ELF / MLIR backends
@@ -192,7 +194,7 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
     // earlier loop has finished, and nothing reads the earlier counter again.
     let ctr_hi: i64 = close_hi;
 
-    if has_cont == 1 {
+    if has_cont != 0 {
         // Form (B): TOP-increment on the hidden counter (standard for-continue
         // semantics — a `continue` jumps to the header, which re-runs the cond then
         // the top increment, so the counter still advances).
