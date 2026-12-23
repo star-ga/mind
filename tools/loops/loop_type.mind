@@ -281,3 +281,22 @@ pub fn loop_names_are(p: i64, id: i64, ty: i64) -> i64 {
     }
     1
 }
+
+// 1 when a name in a pure expression has the type `ty`.
+pub fn loop_names_any(p: i64, id: i64, ty: i64) -> i64 {
+    let st: i64 = loop_st(p);
+    let kind: i64 = node_kind(st, id);
+    if kind - nk_lit_ident() == 0 {
+        if loop_type_of(p, id) - ty == 0 {
+            return 1;
+        }
+        return 0;
+    }
+    if kind - nk_paren() == 0 || kind - nk_neg() == 0 {
+        return loop_names_any(p, node_a(st, id), ty);
+    }
+    if kind - nk_binary() == 0 {
+        return loop_names_any(p, node_b(st, id), ty) | loop_names_any(p, node_c(st, id), ty);
+    }
+    0
+}

@@ -37,10 +37,32 @@ fn loop_receipt(p: i64, form: i64, a: i64, b: i64, c: i64, d: i64, e: i64) -> i6
 // The order of the ends is not the same, so the names in the two ends have one type. A narrow
 // type cuts `HI - LO`, so the ends are wide.
 //
-// The assignment cuts the value to the type of the accumulator, and the low bits of a sum and of a
-// product come from the low bits of their parts. A part with fewer bits than the accumulator has its
-// 64 bits from `loop_affine`, and the factor of a power gets them in `loop_close_power`.
+// The low bits of a sum and of a product come from the low bits of their parts, so the statement
+// computes in 64 bits and assigns to the accumulator. A part with fewer bits than the accumulator
+// has its 64 bits from `loop_affine`, and the factor of a power gets them in `loop_close_power`.
+//
+// An accumulator of i8, i16 or i32 takes no u64 name in a bound, in the term or in the factor: the
+// two do not have one kind of number type, and the loop stays. An accumulator of u8, u16, u32, i64
+// or u64 takes such a name.
+
+// 1 when the accumulator has a sign and fewer than 64 bits, and a name in the loop is a u64.
+fn loop_two_kinds(p: i64) -> i64 {
+    let acc: i64 = loop_type_name(p, loop_part(p, 0));
+    if acc != 8 && acc != 16 && acc != 32 {
+        return 0;
+    }
+    let mut found: i64 = loop_names_any(p, loop_part(p, 1), 65);
+    if loop_part(p, 2) != 0 {
+        found = found | loop_names_any(p, loop_part(p, 2), 65);
+    }
+    let ends: i64 = loop_names_any(p, loop_part(p, 3), 65) | loop_names_any(p, loop_part(p, 4), 65);
+    found | ends
+}
+
 fn loop_wide_names(p: i64) -> i64 {
+    if loop_two_kinds(p) == 1 {
+        return loop_no(p, "the accumulator is an i8, i16 or i32 and a name in the loop is a u64: the accumulator and that name do not have one kind of number type");
+    }
     let mut good: i64 = 0;
     if loop_type_name(p, loop_part(p, 0)) >= 8 {
         good = loop_names_hold(p, loop_part(p, 1));
