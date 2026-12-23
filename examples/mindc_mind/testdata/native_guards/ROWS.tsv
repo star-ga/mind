@@ -1,0 +1,10 @@
+# One row for each guard of the native back end that no other row reaches: `>=` on equal u64 values, the type of a sum of two
+# widths that are equal, the order of two values whose sign is not known, the word `in` of a range, the name of a loop with a
+# `continue` behind it, and a divisor with two minus signs. One row: id, exit status by the language rules (REFUSED: no image),
+# program. Read by self_host_native_shadow_scope_smoke.py.
+u64.ge.equal	7	fn main() -> i64 { let a: u64 = 18446744073709551610; let b: u64 = 18446744073709551610; if a >= b { return 7; } return 1; }
+join.equal.widths	4	fn main() -> i64 { let a: i32 = 2000000000; let b: u32 = 2000000000; let c = b + a; return (c / 1000000000) as i64; }
+open.sign.order	REFUSED	fn main() -> i64 { let v: u64 = 18446744073709551610; let w: i64 = 1; let t = ([v, v], w); let q = t.0; if q[1] > 5 { return 7; } return 1; }
+range.in.word	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i is 0..5 { s = s + i; } return s; }
+loop.name.after.continue	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { if i == 2 { continue; } s = s + i; } return i; }
+minus.minus.divisor	10	fn main() -> i64 { let a: i64 = 10; return a / - -1; }
