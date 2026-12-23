@@ -15,7 +15,7 @@
 
 [repos.mind-spec]
 url = "https://github.com/star-ga/mind-spec"
-pin = "12867256ee32ff7ba77975ca541b67d758781e89"
+pin = "26bb8b31e0af76925d51df84bae5468ca4e096dc"
 
 [repos.mind-nerve]
 url = "https://github.com/star-ga/mind-nerve"
