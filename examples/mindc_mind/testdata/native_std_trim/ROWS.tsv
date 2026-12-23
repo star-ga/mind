@@ -1,0 +1,14 @@
+# The std trim and the searches of names (nb_std_trim.mind, nb_lastdef.mind): name, exit or REFUSED, program (\n is an escape).
+# slot_*: `o_append` and `stderr` have one slot of the 2,039 of the table of names. user_std*: the program replaces a std fn that another
+# std fn calls. kept_*: a std fn that always stays calls std fns that the program does not name. u64_*, usize_*, open_body: the unsigned
+# fence stands also when the std bodies are gone; open_body has a body with no end.
+slot_two	6	import std.fs; import std.io; fn main() -> i64 { let f: File = stderr(); return f.fd + o_append() / 256; }
+slot_two_turned	6	import std.fs; import std.io; fn main() -> i64 { let a: i64 = o_append() / 256; let f: File = stderr(); return f.fd + a; }
+user_std	7	import std.arena; fn arena_max_cap() -> i64 { return 8; } fn main() -> i64 { if arena_new(16) == 0 { return 7; } return 3; }
+user_std_below	7	import std.arena; fn main() -> i64 { if arena_new(16) == 0 { return 7; } return 3; } fn arena_max_cap() -> i64 { return 8; }
+user_std_not	3	import std.arena; fn main() -> i64 { if arena_new(16) == 0 { return 7; } return 3; }
+kept_calls	15	import std.json; fn main() -> i64 { let v: Value = num_u64(15); return jv_n_int(v.h); }
+u64_div	REFUSED	fn main() -> i64 { let a: u64 = 18446744073709551608; let b: u64 = 4; if a / b > 4000000000000000000 { return 1; } return 2; }
+u64_rem	REFUSED	fn main() -> i64 { let a: u64 = 17; let b: u64 = 3; return (a % b) as i64; }
+usize_div	REFUSED	fn main() -> i64 { let a: usize = 15; let b: usize = 3; return (a / b) as i64; }
+open_body	REFUSED	import std.vec; fn main() -> i64 { let v: Vec = vec_new(); let a: i64 = 15 + vec_len(v); return a / 3;

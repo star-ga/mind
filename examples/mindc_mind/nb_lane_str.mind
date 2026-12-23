@@ -401,7 +401,6 @@ pub fn nbls_tab_fill(w: i64) -> i64 {
     nb_last_def_attach(__mind_load_i64(w), __mind_load_i64(w + 72), m)
 }
 
-// f when fn f is named [lo, hi), else the previous pick r.
 // The fn named [lo, hi) in the array whose base is word off of w and whose
 // count is word off + 8 (56: the kept fns, 72: the String-param table), or 0.
 pub fn nbls_find(w: i64, off: i64, lo: i64, hi: i64) -> i64 {

@@ -20,10 +20,12 @@ _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # two of these at once; `/` and `%` at every signed width, native only;
 # a constant whose name a loop, a let, a match arm or a parameter takes;
 # the operand of a unary `-` or `!`;
-# the end of an `if` or `match` that starts a statement.
+# the end of an `if` or `match` that starts a statement;
+# std fns that a program does not name, replaces, or finds in one slot of the table of names.
 VALUE_TABLES = {"native_names/ROWS": 426, "native_names/TYPES": 276, "native_match_head/ROWS": 22, "native_u64_f64/ROWS": 30,
                 "native_crossed/ROWS": 59, "native_div/ROWS": 400,
-                "native_loop_const/ROWS": 422, "native_unary/ROWS": 58, "native_form_end/ROWS": 56}
+                "native_loop_const/ROWS": 422, "native_unary/ROWS": 58, "native_form_end/ROWS": 56,
+                "native_std_trim/ROWS": 10}
 
 
 def rows_of(table: str) -> list[list[str]]:

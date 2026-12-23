@@ -39976,8 +39976,6 @@ pub fn nb_build_kept_all(buf: i64, fns: i64, n_fns: i64, reach: i64, kept: i64, 
 // slice, nb_lower_fn records rel32 offsets RELATIVE TO THE FN; we convert to
 // absolute by adding the fn's start when patching.
 
-// Resolve a callee name span to its function index (by matching the fn-name span
-// stored in fn_names: fn_names[k] = (name_lo, name_hi)). Returns -1 if undefined.
 // nb_resolve_callee through the name index of fn_names (nb_lastdef.mind).
 pub fn nb_callee_idx(buf: i64, fn_names: i64, n_fns: i64, lo: i64, hi: i64) -> i64 {
     let k: i64 = nbnx_find(fn_names, n_fns, buf, lo, hi);
@@ -39986,6 +39984,8 @@ pub fn nb_callee_idx(buf: i64, fn_names: i64, n_fns: i64, lo: i64, hi: i64) -> i
     }
     nb_resolve_callee(buf, fn_names, n_fns, lo, hi, 0)
 }
+// Resolve a callee name span to its function index (by matching the fn-name span
+// stored in fn_names: fn_names[k] = (name_lo, name_hi)). Returns -1 if undefined.
 pub fn nb_resolve_callee(buf: i64, fn_names: i64, n_fns: i64, lo: i64, hi: i64, k0: i64) -> i64 {
     let mut k: i64 = k0;
     let mut found: i64 = 0 - 1;
