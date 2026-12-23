@@ -81,8 +81,9 @@ than the tool.
 ## A tool that is a command
 
 `tools/fmt` does all of `mindc fmt`: it finds, reads and writes the files. `mindc` reads the command line and the indent
-width of `Mind.toml`, and starts the tool one time for all files. The tool has the stdin, stdout, stderr and current
-folder of `mindc`. Its environment is empty. The exit status of `mindc fmt` is the exit status of the tool: 0, 1 or 2.
+width of `Mind.toml`, and starts the tool one time for all files. The tool has the stdout, stderr and current folder of
+`mindc`. It gets the paths on its stdin, each with a 0 byte after it, so their length has no limit of its own. With
+`--stdin` it has the stdin of `mindc`. Its environment is empty. The exit status of `mindc fmt` is the exit status of the tool: 0, 1 or 2.
 
 - **A start that fails is an error.** `mindc` prints `error[fmt]`, the name of the image and the reason, and the exit
   status is 1. It never uses the formatter in Rust in its place. No file changes and stdout is empty.

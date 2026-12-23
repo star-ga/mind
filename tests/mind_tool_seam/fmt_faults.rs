@@ -94,7 +94,7 @@ fn another_exit_status_or_a_signal_is_an_error() {
             seconds: 1,
             answer_bytes: 1,
         };
-        tool.command(&[])
+        tool.command(&[], None)
     };
     for code in 0..=2 {
         assert_eq!(run(&code.to_string()), Ok(code));

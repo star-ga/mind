@@ -38,17 +38,32 @@ fn start(
     let names = ["--check", "--diff", "--stdin", "--fix"];
     let given = std::iter::zip(names, flags).filter(|(_, is_set)| *is_set);
     args.extend(given.map(|(name, _)| name.into()));
-    args.push("--".into());
-    if paths.is_empty() && !flags[2] {
-        // The tool has no call for the path of the current folder when a folder above is closed.
-        let here = std::env::current_dir();
-        args.push(
-            here.map_err(|e| format!("cannot read current directory: {e}"))?
-                .into(),
-        );
+    // The paths go to the tool on stdin: its own list of arguments has the limit that `mindc`
+    // already met. With `--stdin` there are no paths, and the tool reads the stdin of `mindc`.
+    let mut names = Vec::new();
+    if !flags[2] {
+        args.push("--names-stdin".into());
+        for path in paths {
+            push_name(&mut names, path.as_ref());
+        }
+        if paths.is_empty() {
+            // The tool has no call for the path of the current folder when a folder above is closed.
+            let here = std::env::current_dir();
+            let here = here.map_err(|e| format!("cannot read current directory: {e}"))?;
+            push_name(&mut names, here.as_os_str());
+        }
+    } else {
+        args.push("--".into());
+        args.extend(paths.iter().map(OsString::from));
     }
-    args.extend(paths.iter().map(OsString::from));
-    FMT.command(&args).map(Some)
+    FMT.command(&args, (!flags[2]).then_some(&names[..]))
+        .map(Some)
+}
+
+#[cfg(feature = "std-surface")]
+fn push_name(names: &mut Vec<u8>, path: &std::ffi::OsStr) {
+    names.extend_from_slice(path.as_encoded_bytes());
+    names.push(0);
 }
 
 /// A build of `mindc` with no tool image.
