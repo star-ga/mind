@@ -12,8 +12,8 @@ A new function, a new code or a better text is 2.7 and so on. Each one is named 
   ends with an error and not with the memory (section 9).
 - A source whose state the system does not tell is `source::unreadable` and not a missing import. The
   hash of a dependency is right for a file name that is not UTF-8.
-- Each note comes once on route 3 too. The texts of E2042, `scope.missing_project` and
-  `dependency::lock` are those of the host to the last byte (section 7).
+- Each note comes once on route 3 too. E2042 and `scope.missing_project` name each import once, and
+  `dependency::lock` has the sentences of the host, with the place of the fault in a note (section 7).
 
 Older changes stand in CHANGES.md. RULES.md has the exact rules. ANSWERS.md answers the questions of the users one by one.
 
