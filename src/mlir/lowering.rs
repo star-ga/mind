@@ -644,6 +644,21 @@ impl LoweringContext {
         ));
     }
 
+    /// `%{out}` = the i64 length or extent `v` as an index. A negative one is an
+    /// empty range, as in the runtime kernels: without the bound the remainder
+    /// loop runs from a negative start and reads before the buffer.
+    #[cfg(feature = "std-surface")]
+    fn emit_extent(&mut self, out: &str, v: ValueId) {
+        self.emit_line(&format!("    %{out}_z = arith.constant 0 : i64"));
+        self.emit_line(&format!(
+            "    %{out}_p = arith.maxsi %{}, %{out}_z : i64",
+            v.0
+        ));
+        self.emit_line(&format!(
+            "    %{out} = arith.index_cast %{out}_p : i64 to index"
+        ));
+    }
+
     /// Register the result `ValueKind` of an intrinsic/extern `Instr::Call`,
     /// enforcing the #98 layer-2 float-intrinsic classification invariant.
     ///
@@ -5551,10 +5566,7 @@ impl LoweringContext {
         self.emit_line(&format!(
             "    %vd_eb_{d} = arith.constant {elem_bytes} : i64"
         ));
-        self.emit_line(&format!(
-            "    %vd_len_{d} = arith.index_cast %{} : i64 to index",
-            len.0
-        ));
+        self.emit_extent(&format!("vd_len_{d}"), len);
         self.emit_line(&format!(
             "    %vd_nv_{d} = arith.divui %vd_len_{d}, %vd_cl_{d} : index"
         ));
@@ -5720,10 +5732,7 @@ impl LoweringContext {
         self.emit_line(&format!(
             "    %vq_s16v_{d} = arith.constant dense<16> : vector<{l}xi64>"
         ));
-        self.emit_line(&format!(
-            "    %vq_len_{d} = arith.index_cast %{} : i64 to index",
-            len.0
-        ));
+        self.emit_extent(&format!("vq_len_{d}"), len);
         self.emit_line(&format!(
             "    %vq_nv_{d} = arith.divui %vq_len_{d}, %vq_cl_{d} : index"
         ));
@@ -5882,10 +5891,7 @@ impl LoweringContext {
         self.emit_line(&format!(
             "    %vi_eb_{d} = arith.constant {elem_bytes} : i64"
         ));
-        self.emit_line(&format!(
-            "    %vi_len_{d} = arith.index_cast %{} : i64 to index",
-            len.0
-        ));
+        self.emit_extent(&format!("vi_len_{d}"), len);
         self.emit_line(&format!(
             "    %vi_nv_{d} = arith.divui %vi_len_{d}, %vi_cl_{d} : index"
         ));
@@ -6088,10 +6094,7 @@ impl LoweringContext {
         self.emit_line(&format!(
             "    %vl_zv_{d} = arith.constant dense<0> : vector<{l}xi64>"
         ));
-        self.emit_line(&format!(
-            "    %vl_len_{d} = arith.index_cast %{} : i64 to index",
-            len.0
-        ));
+        self.emit_extent(&format!("vl_len_{d}"), len);
         self.emit_line(&format!(
             "    %vl_nv_{d} = arith.divui %vl_len_{d}, %vl_cl_{d} : index"
         ));
@@ -6251,10 +6254,7 @@ impl LoweringContext {
         self.emit_line(&format!(
             "    %vm_eb_{d} = arith.constant {elem_bytes} : i64"
         ));
-        self.emit_line(&format!(
-            "    %vm_len_{d} = arith.index_cast %{} : i64 to index",
-            len.0
-        ));
+        self.emit_extent(&format!("vm_len_{d}"), len);
         self.emit_line(&format!(
             "    %vm_nv_{d} = arith.divui %vm_len_{d}, %vm_cl_{d} : index"
         ));
@@ -6486,20 +6486,14 @@ impl LoweringContext {
 
         // ── loop bounds ───────────────────────────────────────────────────────
         // rows as index for the outer loop bound
-        self.emit_line(&format!(
-            "    %vmm_rows_{d} = arith.index_cast %{} : i64 to index",
-            rows.0
-        ));
+        self.emit_extent(&format!("vmm_rows_{d}"), rows);
         // byte stride per W row = cols * sizeof(f32)
         self.emit_line(&format!(
             "    %vmm_colsb_{d} = arith.muli %{}, %vmm_eb_{d} : i64",
             cols.0
         ));
         // inner loop vector-end and length (same for every row — cols is loop-invariant)
-        self.emit_line(&format!(
-            "    %vmm_len_{d} = arith.index_cast %{} : i64 to index",
-            cols.0
-        ));
+        self.emit_extent(&format!("vmm_len_{d}"), cols);
         self.emit_line(&format!(
             "    %vmm_nv_{d} = arith.divui %vmm_len_{d}, %vmm_cl_{d} : index"
         ));
@@ -6736,10 +6730,7 @@ impl LoweringContext {
 
         // ── loop bounds (cols-derived, invariant across rows) ─────────────────
         // rows as index for the outer loop bound
-        self.emit_line(&format!(
-            "    %vmmq_rows_{d} = arith.index_cast %{} : i64 to index",
-            rows.0
-        ));
+        self.emit_extent(&format!("vmmq_rows_{d}"), rows);
         // rows_main = (rows / RB) * RB — the register-blocked iteration count.
         self.emit_line(&format!(
             "    %vmmq_rnb_{d} = arith.divui %vmmq_rows_{d}, %vmmq_rb_{d} : index"
@@ -6753,10 +6744,7 @@ impl LoweringContext {
             cols.0
         ));
         // inner loop bounds — same for every row (cols is loop-invariant)
-        self.emit_line(&format!(
-            "    %vmmq_len_{d} = arith.index_cast %{} : i64 to index",
-            cols.0
-        ));
+        self.emit_extent(&format!("vmmq_len_{d}"), cols);
         self.emit_line(&format!(
             "    %vmmq_nv_{d} = arith.divui %vmmq_len_{d}, %vmmq_cl_{d} : index"
         ));
@@ -7762,18 +7750,9 @@ impl LoweringContext {
             "    %imm_cp_{d} = llvm.inttoptr %{} : i64 to !llvm.ptr",
             c_addr.0
         ));
-        self.emit_line(&format!(
-            "    %imm_mi_{d} = arith.index_cast %{} : i64 to index",
-            m.0
-        ));
-        self.emit_line(&format!(
-            "    %imm_ki_{d} = arith.index_cast %{} : i64 to index",
-            k.0
-        ));
-        self.emit_line(&format!(
-            "    %imm_ni_{d} = arith.index_cast %{} : i64 to index",
-            n.0
-        ));
+        self.emit_extent(&format!("imm_mi_{d}"), m);
+        self.emit_extent(&format!("imm_ki_{d}"), k);
+        self.emit_extent(&format!("imm_ni_{d}"), n);
         self.emit_line(&format!(
             "    %imm_k64_{d} = arith.addi %{}, %imm_z0_{d} : i64",
             k.0
@@ -9391,18 +9370,9 @@ impl LoweringContext {
             "    %vmm_cp_{d} = llvm.inttoptr %{} : i64 to !llvm.ptr",
             c_addr.0
         ));
-        self.emit_line(&format!(
-            "    %vmm_mi_{d} = arith.index_cast %{} : i64 to index",
-            m.0
-        ));
-        self.emit_line(&format!(
-            "    %vmm_ki_{d} = arith.index_cast %{} : i64 to index",
-            k.0
-        ));
-        self.emit_line(&format!(
-            "    %vmm_ni_{d} = arith.index_cast %{} : i64 to index",
-            n.0
-        ));
+        self.emit_extent(&format!("vmm_mi_{d}"), m);
+        self.emit_extent(&format!("vmm_ki_{d}"), k);
+        self.emit_extent(&format!("vmm_ni_{d}"), n);
         self.emit_line(&format!(
             "    %vmm_k64_{d} = arith.addi %{}, %vmm_z0_{d} : i64",
             k.0
@@ -10245,7 +10215,7 @@ impl LoweringContext {
         ));
         // m as a named i64 SSA value (trivial copy of the i64 ABI arg).
         self.emit_line(&format!(
-            "    %mt{d}_m64 = arith.addi %{}, %mt{d}_zc : i64",
+            "    %mt{d}_m64 = arith.maxsi %{}, %mt{d}_zc : i64",
             m.0
         ));
         // Clamp T into [1, min(M, MAX_THREADS)].
@@ -10353,7 +10323,7 @@ impl LoweringContext {
             c_addr.0
         ));
         self.emit_line(&format!(
-            "    %mt{d}_k64 = arith.addi %{}, %mt{d}_zc : i64",
+            "    %mt{d}_k64 = arith.maxsi %{}, %mt{d}_zc : i64",
             k.0
         ));
         // GEMM: copy the caller's `n`. GEMV: pin N=1 (the `%mt{d}_one64` constant
@@ -10364,7 +10334,7 @@ impl LoweringContext {
             None => format!("%mt{d}_one64"),
         };
         self.emit_line(&format!(
-            "    %mt{d}_n64 = arith.addi {n_src}, %mt{d}_zc : i64"
+            "    %mt{d}_n64 = arith.maxsi {n_src}, %mt{d}_zc : i64"
         ));
 
         // Spawn loop: for t in 0..T.
@@ -10604,7 +10574,7 @@ impl LoweringContext {
         ));
         // m as a named i64 SSA value (trivial copy of the i64 ABI arg).
         self.emit_line(&format!(
-            "    %mi{d}_m64 = arith.addi %{}, %mi{d}_zc : i64",
+            "    %mi{d}_m64 = arith.maxsi %{}, %mi{d}_zc : i64",
             m.0
         ));
         // Clamp T into [1, min(M, MAX_THREADS)].
@@ -10686,11 +10656,11 @@ impl LoweringContext {
             c_addr.0
         ));
         self.emit_line(&format!(
-            "    %mi{d}_k64 = arith.addi %{}, %mi{d}_zc : i64",
+            "    %mi{d}_k64 = arith.maxsi %{}, %mi{d}_zc : i64",
             k.0
         ));
         self.emit_line(&format!(
-            "    %mi{d}_n64 = arith.addi %{}, %mi{d}_zc : i64",
+            "    %mi{d}_n64 = arith.maxsi %{}, %mi{d}_zc : i64",
             n.0
         ));
 
@@ -10852,10 +10822,7 @@ impl LoweringContext {
         ));
 
         // ── loop bounds (cols-derived, invariant across rows) ─────────────────
-        self.emit_line(&format!(
-            "    %vmmi_rows_{d} = arith.index_cast %{} : i64 to index",
-            rows.0
-        ));
+        self.emit_extent(&format!("vmmi_rows_{d}"), rows);
         self.emit_line(&format!(
             "    %vmmi_rnb_{d} = arith.divui %vmmi_rows_{d}, %vmmi_rb_{d} : index"
         ));
@@ -10868,10 +10835,7 @@ impl LoweringContext {
             cols.0
         ));
         // inner loop bounds — same for every row (cols is loop-invariant)
-        self.emit_line(&format!(
-            "    %vmmi_len_{d} = arith.index_cast %{} : i64 to index",
-            cols.0
-        ));
+        self.emit_extent(&format!("vmmi_len_{d}"), cols);
         self.emit_line(&format!(
             "    %vmmi_nv_{d} = arith.divui %vmmi_len_{d}, %vmmi_cl_{d} : index"
         ));

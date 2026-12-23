@@ -162,7 +162,7 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ("src/ir/fp_mode.rs", 1207),
     ("src/ir/mod.rs", 1318),
     ("src/ir/verify.rs", 1813),
-    ("src/mlir/lowering.rs", 12089),
+    ("src/mlir/lowering.rs", 12019),
     ("src/opt/collapse.rs", 1222),
     ("src/opt/native_opt.rs", 1126),
     ("src/opt/scev.rs", 871),

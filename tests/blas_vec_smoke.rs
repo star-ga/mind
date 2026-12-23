@@ -495,6 +495,41 @@ fn f32_kernels_give_one_nan_and_the_strict_sum() {
     }
 }
 
+#[test]
+fn a_negative_length_is_an_empty_input() {
+    // As in the runtime kernels: nothing before the address is read or written.
+    const MID: usize = 2048;
+    let f: Vec<f32> = (0..2 * MID).map(|i| i as f32).collect();
+    let q: Vec<i32> = (0..2 * MID as i32).map(|i| i << 16).collect();
+    let mut y = vec![7i32; 2 * MID];
+    for so in all_kernels() {
+        let lib = unsafe { Library::new(so).expect("dlopen") };
+        for len in -20..0i64 {
+            for name in ["dot_f32", "l1_f32", "linf_f32"] {
+                let (v, w) = (addr(&f[MID..]), addr(&f[MID + 16..]));
+                assert_eq!(dot(&lib, name, v, w, len), 0, "{name} len={len}");
+            }
+            for name in ["dot_q16", "l1_q16", "dot_i16"] {
+                let (v, w) = (addr(&q[MID..]), addr(&q[MID + 16..]));
+                assert_eq!(dot(&lib, name, v, w, len), 0, "{name} len={len}");
+            }
+            let (v, out) = (addr(&q[MID..]), y[MID..].as_mut_ptr() as i64);
+            for name in ["mv_f32", "mv_q16", "mv_i16", "mv_q16_mt"] {
+                let g: Symbol<MvFn> = unsafe { lib.get(name.as_bytes()) }.expect(name);
+                unsafe { g(v, v, out, len, 4) };
+                assert!(y.iter().all(|x| *x == 7), "{name} rows={len}");
+            }
+            for name in ["mm_q16", "mm_q16_mt", "mm_i8", "mm_i8_mt"] {
+                let g: Symbol<MmFn> = unsafe { lib.get(name.as_bytes()) }.expect(name);
+                for (m, n) in [(len, 4), (4, len), (len, 300), (300, len)] {
+                    unsafe { g(v, v, out, m, 4, n) };
+                    assert!(y.iter().all(|x| *x == 7), "{name} {m}x4x{n}");
+                }
+            }
+        }
+    }
+}
+
 // ── Threaded kernels on a machine that has no thread left ──────────────────
 
 #[cfg(target_os = "linux")]
