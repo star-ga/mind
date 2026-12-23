@@ -2,8 +2,8 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// Name spans, the last-definition table of a fn array and the name index
-// of the fn return-type registry (frt).
+// Name spans, the last-definition table of a fn array, the name index of the
+// fn return-type registry (frt) and the name index of the emitted fns.
 //
 // The prune, the dedup and the call checks ask "which fns[k] is the LAST def
 // of this name" once per call site, per reachability round. A linear scan of
@@ -286,4 +286,114 @@ pub fn nb_callee_next(found: i64, k: i64, n: i64) -> i64 {
         return k;
     }
     n
+}
+
+// ---- The emitted-name table (fn_names) and its index ----
+// The call check and the call patch ask "which emitted fn has this name" once per
+// call site. A scan made both O(call sites x fns). names holds (lo, hi) of n names
+// and one spare record: its first word is 0 (nbnx_end) or the index of nbnx_build.
+// Index words: [0] the buffer, [1] cap = 2n + 1, then k + 1 for the name in a slot.
+
+pub fn nbnx_end(names: i64, n: i64) -> i64 {
+    __mind_store_i64(names + n * 16, 0);
+    0
+}
+
+// The slot that holds the name buf[lo..hi), or the empty slot where it goes.
+pub fn nbnx_probe(ix: i64, names: i64, buf: i64, lo: i64, hi: i64, s: i64) -> i64 {
+    let v: i64 = __mind_load_i64(ix + 16 + s * 8);
+    if v == 0 {
+        return s;
+    }
+    let at: i64 = names + (v - 1) * 16;
+    if span_bytes_equal(buf, lo, hi, __mind_load_i64(at), __mind_load_i64(at + 8)) == 1 {
+        return s;
+    }
+    nbnx_probe(ix, names, buf, lo, hi, (s + 1) % __mind_load_i64(ix + 8))
+}
+
+pub fn nbnx_slot(ix: i64, names: i64, buf: i64, lo: i64, hi: i64) -> i64 {
+    nbnx_probe(ix, names, buf, lo, hi, nbld_hash(buf, lo, hi) % __mind_load_i64(ix + 8))
+}
+
+// The first of equal names owns the slot, as in the scan.
+pub fn nbnx_put(ix: i64, names: i64, buf: i64, k: i64) -> i64 {
+    let at: i64 = names + k * 16;
+    let s: i64 = nbnx_slot(ix, names, buf, __mind_load_i64(at), __mind_load_i64(at + 8));
+    if __mind_load_i64(ix + 16 + s * 8) == 0 {
+        __mind_store_i64(ix + 16 + s * 8, k + 1)
+    }
+    0
+}
+
+pub fn nbnx_build(names: i64, n: i64, buf: i64) -> i64 {
+    let cap: i64 = n * 2 + 1;
+    let ix: i64 = __mind_alloc((cap + 2) * 8);
+    if ix == 0 {
+        return 0;
+    }
+    __mind_store_i64(ix, buf);
+    __mind_store_i64(ix + 8, cap);
+    let mut s: i64 = 0;
+    while s < cap {
+        __mind_store_i64(ix + 16 + s * 8, 0);
+        s = s + 1;
+    }
+    let mut k: i64 = 0;
+    while k < n {
+        let _p: i64 = nbnx_put(ix, names, buf, k);
+        k = k + 1;
+    }
+    __mind_store_i64(names + n * 16, ix);
+    ix
+}
+
+// The first k with names[k] == buf[lo..hi), or -1; -2 when there is no index
+// (a refused allocation): the caller scans.
+pub fn nbnx_find(names: i64, n: i64, buf: i64, lo: i64, hi: i64) -> i64 {
+    let mut ix: i64 = __mind_load_i64(names + n * 16);
+    if ix != 0 {
+        if __mind_load_i64(ix) != buf {
+            ix = 0;
+        }
+    }
+    if ix == 0 {
+        ix = nbnx_build(names, n, buf);
+    }
+    if ix == 0 {
+        return 0 - 2;
+    }
+    __mind_load_i64(ix + 16 + nbnx_slot(ix, names, buf, lo, hi) * 8) - 1
+}
+
+// 1 iff `node` is in kept[0..n). Both lists run in item order, so the search starts
+// after the last hit (the spare word kept[n], 0 at first) and goes round once.
+pub fn nbld_is_kept(node: i64, kept: i64, n: i64) -> i64 {
+    let from: i64 = __mind_load_i64(kept + n * 8);
+    let at: i64 = nbld_node_from(node, kept, from, n);
+    let k: i64 = if at < n {
+        at
+    } else {
+        nbld_node_from(node, kept, 0, from)
+    };
+    if at == n {
+        if k == from {
+            return 0;
+        }
+    }
+    __mind_store_i64(kept + n * 8, k + 1);
+    1
+}
+
+// The first k in [a, b) with kept[k] == node, or b.
+pub fn nbld_node_from(node: i64, kept: i64, a: i64, b: i64) -> i64 {
+    let mut lim: i64 = b;
+    let mut k: i64 = a;
+    while k < lim {
+        if __mind_load_i64(kept + k * 8) == node {
+            lim = k;
+        }
+        k = k + 1;
+    }
+    lim
 }

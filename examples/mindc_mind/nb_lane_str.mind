@@ -398,30 +398,19 @@ pub fn nbls_tab_fill(w: i64) -> i64 {
         i = i + 1;
     }
     __mind_store_i64(w + 80, m);
-    m
+    nb_last_def_attach(__mind_load_i64(w), __mind_load_i64(w + 72), m)
 }
 
 // f when fn f is named [lo, hi), else the previous pick r.
-pub fn nbls_name_pick(src: i64, f: i64, lo: i64, hi: i64, r: i64) -> i64 {
-    let nm: i64 = ast_child0(f);
-    if span_bytes_equal(src, lo, hi, ast_span_lo(nm), ast_span_hi(nm)) == 1 {
-        return f;
-    }
-    r
-}
-
 // The fn named [lo, hi) in the array whose base is word off of w and whose
 // count is word off + 8 (56: the kept fns, 72: the String-param table), or 0.
 pub fn nbls_find(w: i64, off: i64, lo: i64, hi: i64) -> i64 {
     let tab: i64 = __mind_load_i64(w + off);
-    let n: i64 = __mind_load_i64(w + off + 8);
-    let mut i: i64 = 0;
-    let mut r: i64 = 0;
-    while i < n {
-        r = nbls_name_pick(__mind_load_i64(w), __mind_load_i64(tab + i * 8), lo, hi, r);
-        i = i + 1;
+    let k: i64 = nb_last_def_idx(__mind_load_i64(w), tab, __mind_load_i64(w + off + 8), lo, hi);
+    if k < 0 {
+        return 0;
     }
-    r
+    __mind_load_i64(tab + k * 8)
 }
 
 // 1 iff param i of fn f exists and has type String.

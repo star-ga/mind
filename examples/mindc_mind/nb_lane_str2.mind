@@ -507,6 +507,7 @@ pub fn nbls_new(src: i64, user_lo: i64, fns: i64, n_fns: i64) -> i64 {
     __mind_store_i64(w + 48, 0);
     __mind_store_i64(w + 56, fns);
     __mind_store_i64(w + 64, n_fns);
+    let _i: i64 = nb_last_def_attach(src, fns, n_fns);
     __mind_store_i64(w + 72, __mind_alloc((n_fns + 1) * 8));
     __mind_store_i64(w + 80, 0);
     __mind_store_i64(w + 88, 0);

@@ -469,3 +469,7 @@ of that text small:
   them one placeholder row.
 - `nb_std_trim_scan.mind`: The token scans of the trim: the name key, the end of a body or a
   parameter list, and the tests that say whether a fn may be reduced.
+
+`nb_lastdef.mind` also holds the name index of the emitted fns (the call check and the call
+patch) and the cursor search of the kept list. The string walk of `nb_lane_str.mind` reads the
+last-definition table. None of them scans all fns for each call.
