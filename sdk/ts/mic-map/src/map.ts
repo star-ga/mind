@@ -23,7 +23,8 @@ export type MapValue = string | bigint | Uint8Array | boolean | MapValue[];
  * - event → !<event> <field>=<value> ...
  *
  * With `seq` the frame has the numbered form that the server `mind-ai` reads and writes (see
- * map_numbered.ts). A command never begins with a digit, so a line has one form only.
+ * map_numbered.ts). A command never begins with a digit, or with a plus sign and a digit, so a line has
+ * one form only.
  * - `args` (req)        the text after the fields, as in `@8 query.node N5`
  * - `body` (req, ok)    the lines of a heredoc, joined by "\n"
  * - `code` (err)        is "" when a numbered answer gives no code
@@ -47,13 +48,15 @@ export type MapFrame =
  *   ok    → =ok <k>=<v>...              =<seq> ok <k>=<v>...
  *   err   → =err <code> <k>=<v>...      =<seq> err code=<code> <k>=<v>... msg="<text>"
  *   event → !<event> <k>=<v>...         !error <text>
- * Throws MapEncodeError when a numbered frame, `args`, `body` or `text` does not read back the same.
+ * Throws MapEncodeError when a numbered frame, `args`, `body`, `text` or an empty `code` does not read
+ * back the same.
  */
 export function encode(frame: MapFrame): string {
   const numbered = frame.kind !== "event" && frame.seq !== undefined;
   const line = numbered ? writeNumbered(frame.seq!, frame) : encodePlain(frame);
   const added = ["seq", "args", "body", "text"].some(k => k in frame);
-  if (added || (frame.kind === "req" && /^\d/.test(frame.op))) checkReadsBack(line, frame);
+  const unclear = (frame.kind === "req" && /^\+?\d/.test(frame.op)) || (frame.kind === "err" && frame.code === "");
+  if (added || unclear) checkReadsBack(line, frame);
   return line;
 }
 
@@ -85,8 +88,10 @@ function checkReadsBack(line: string, frame: MapFrame): void {
 /** Equal for two frames with the same content. The order of the fields has no meaning. */
 function frameKey(f: MapFrame): string {
   const name = f.kind === "req" ? f.op : f.kind === "err" ? f.code : f.kind === "event" ? f.event : "";
-  const extra = f.kind === "event" ? [f.text] : [String(f.seq), "args" in f ? f.args : undefined, "body" in f ? f.body : undefined];
-  return JSON.stringify([f.kind, name, extra, Object.keys(f.fields).sort().map(k => [k, valueKey(f.fields[k]!)])]);
+  // All four for each kind: a part that its kind does not have is lost on the line.
+  const { seq, args, body, text } = f as Partial<Record<"seq" | "args" | "body" | "text", unknown>>;
+  const fields = Object.keys(f.fields).sort().map(k => [k, valueKey(f.fields[k]!)]);
+  return JSON.stringify([f.kind, name, String(seq), args, body, text, fields]);
 }
 
 function valueKey(v: MapValue): unknown {
@@ -141,7 +146,7 @@ function bufToHex(buf: Uint8Array): string {
  * Throws MapDecodeError on malformed input.
  */
 export function decode(line: string): MapFrame {
-  if (/^[@=]\d/.test(line)) return readNumbered(line);
+  if (/^[@=]\+?\d/.test(line)) return readNumbered(line);
   const trimmed = line.trimEnd();
   if (trimmed.length === 0) throw new MapDecodeError("empty line");
 

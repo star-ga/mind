@@ -15,7 +15,8 @@ export type MapValue = string | bigint | Uint8Array | boolean | MapValue[];
  * - event → !<event> <field>=<value> ...
  *
  * With `seq` the frame has the numbered form that the server `mind-ai` reads and writes (see
- * map_numbered.ts). A command never begins with a digit, so a line has one form only.
+ * map_numbered.ts). A command never begins with a digit, or with a plus sign and a digit, so a line has
+ * one form only.
  * - `args` (req)        the text after the fields, as in `@8 query.node N5`
  * - `body` (req, ok)    the lines of a heredoc, joined by "\n"
  * - `code` (err)        is "" when a numbered answer gives no code
@@ -51,7 +52,8 @@ export type MapFrame = {
  *   ok    → =ok <k>=<v>...              =<seq> ok <k>=<v>...
  *   err   → =err <code> <k>=<v>...      =<seq> err code=<code> <k>=<v>... msg="<text>"
  *   event → !<event> <k>=<v>...         !error <text>
- * Throws MapEncodeError when a numbered frame, `args`, `body` or `text` does not read back the same.
+ * Throws MapEncodeError when a numbered frame, `args`, `body`, `text` or an empty `code` does not read
+ * back the same.
  */
 export declare function encode(frame: MapFrame): string;
 /**

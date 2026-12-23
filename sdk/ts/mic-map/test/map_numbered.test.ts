@@ -56,6 +56,7 @@ const ANSWERS: Array<[string, MapFrame]> = [
   // The server copies the kind out of the module, so it is any word.
   ["=8 ok kind=007 inputs=[N]] type=T0", { kind: "ok", seq: 8n, fields: { kind: "007", inputs: ["N]"], type: "T0" } }],
   ["=8 ok kind=\"x inputs=[] type=T0", { kind: "ok", seq: 8n, fields: { kind: "\"x", inputs: [], type: "T0" } }],
+  ["=8 ok kind=0xAB inputs=[] type=T0", { kind: "ok", seq: 8n, fields: { kind: "0xAB", inputs: [], type: "T0" } }],
   ["=1 err msg=\"version mismatch: server supports mic=1 map=1\"",
     { kind: "err", seq: 1n, code: "", fields: { msg: "version mismatch: server supports mic=1 map=1" } }],
   ["=2 err line=1 msg=\"missing version header\"",
@@ -121,6 +122,9 @@ describe("MAP — numbered lines that are refused", () => {
     ["a number with a letter", "@1x hello"],
     ["a number above 64 bits", "@18446744073709551616 hello"],
     ["two spaces before the command", "@1  hello"],
+    ["a plus sign before the number", "@+5"],
+    ["white space before the frame", " @1 hello"],
+    ["a tab in the command", "@1 say\thello"],
     ["two spaces before the arguments", "@1 patch.replace  N0 x"],
     ["a second line without a heredoc", "@1 hello\n@2 bye"],
     ["a heredoc without its end", "@2 load.mic <<EOF\nmic@1"],
@@ -132,6 +136,7 @@ describe("MAP — numbered lines that are refused", () => {
     ["free text in an ok answer", "=1 ok done now"],
     ["a message without quotes", "=1 err msg=none"],
     ["a message without its last quote", "=1 err msg=\"none"],
+    ["a second answer after an error", "=2 err msg=\"no module loaded\"\n=3 err msg=\"no module loaded\""],
     ["a field two times", "@1 hello mic=1 mic=2"],
   ])("%s", (_name, line) => {
     expect(() => decodeMap(line)).toThrow(MapDecodeError);
@@ -166,13 +171,19 @@ describe("MAP — encode writes no frame that reads back different", () => {
     ["a body with a CRLF line end", req({ body: "mic@1\r\nT0 f32" })],
     ["half of a surrogate pair", req({ args: "\ud800" })],
     ["a message that is not a string", { kind: "err", seq: 1n, code: "", fields: { msg: 5n } }],
+    ["a message with a line end", { kind: "err", seq: 1n, code: "", fields: { msg: "x\"\n=2 ok done=\"1" } }],
     ["a code with a space", { kind: "err", seq: 1n, code: "E 5", fields: {} }],
     ["a code in the fields", { kind: "err", seq: 1n, code: "", fields: { code: "E005" } }],
     ["a text at an event that is not error", { kind: "event", event: "progress", fields: {}, text: "half way" }],
     ["a text that reads as a field", { kind: "event", event: "error", fields: {}, text: "code=5" }],
+    ["an event with a number", { kind: "event", event: "error", fields: {}, text: "t", seq: 5n } as MapFrame],
+    ["an event with a body", { kind: "event", event: "error", fields: {}, text: "t", body: "undefined" } as MapFrame],
+    ["an ok answer with a text", { kind: "ok", seq: 1n, fields: {}, text: "t" } as MapFrame],
     ["arguments without a number", { kind: "req", op: "query.node", fields: {}, args: "N5" }],
     ["a body without a number", { kind: "ok", fields: {}, body: "mic@1" }],
     ["a command without a number that begins with a digit", { kind: "req", op: "1", fields: {} }],
+    ["a command without a number that begins with a plus sign and a digit", { kind: "req", op: "+5", fields: {} }],
+    ["an empty code without a number", { kind: "err", code: "", fields: { msg: "x" } }],
   ] as Array<[string, MapFrame]>)("%s", (_name, frame) => {
     expect(() => encodeMap(frame)).toThrow(MapEncodeError);
   });

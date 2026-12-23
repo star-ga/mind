@@ -11,13 +11,15 @@ import { readNumbered, writeNumbered } from "./map_numbered.js";
  *   ok    → =ok <k>=<v>...              =<seq> ok <k>=<v>...
  *   err   → =err <code> <k>=<v>...      =<seq> err code=<code> <k>=<v>... msg="<text>"
  *   event → !<event> <k>=<v>...         !error <text>
- * Throws MapEncodeError when a numbered frame, `args`, `body` or `text` does not read back the same.
+ * Throws MapEncodeError when a numbered frame, `args`, `body`, `text` or an empty `code` does not read
+ * back the same.
  */
 export function encode(frame) {
     const numbered = frame.kind !== "event" && frame.seq !== undefined;
     const line = numbered ? writeNumbered(frame.seq, frame) : encodePlain(frame);
     const added = ["seq", "args", "body", "text"].some(k => k in frame);
-    if (added || (frame.kind === "req" && /^\d/.test(frame.op)))
+    const unclear = (frame.kind === "req" && /^\+?\d/.test(frame.op)) || (frame.kind === "err" && frame.code === "");
+    if (added || unclear)
         checkReadsBack(line, frame);
     return line;
 }
@@ -50,8 +52,10 @@ function checkReadsBack(line, frame) {
 /** Equal for two frames with the same content. The order of the fields has no meaning. */
 function frameKey(f) {
     const name = f.kind === "req" ? f.op : f.kind === "err" ? f.code : f.kind === "event" ? f.event : "";
-    const extra = f.kind === "event" ? [f.text] : [String(f.seq), "args" in f ? f.args : undefined, "body" in f ? f.body : undefined];
-    return JSON.stringify([f.kind, name, extra, Object.keys(f.fields).sort().map(k => [k, valueKey(f.fields[k])])]);
+    // All four for each kind: a part that its kind does not have is lost on the line.
+    const { seq, args, body, text } = f;
+    const fields = Object.keys(f.fields).sort().map(k => [k, valueKey(f.fields[k])]);
+    return JSON.stringify([f.kind, name, String(seq), args, body, text, fields]);
 }
 function valueKey(v) {
     if (v instanceof Uint8Array)
@@ -112,7 +116,7 @@ function bufToHex(buf) {
  * Throws MapDecodeError on malformed input.
  */
 export function decode(line) {
-    if (/^[@=]\d/.test(line))
+    if (/^[@=]\+?\d/.test(line))
         return readNumbered(line);
     const trimmed = line.trimEnd();
     if (trimmed.length === 0)

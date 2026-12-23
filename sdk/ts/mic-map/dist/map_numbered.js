@@ -9,6 +9,9 @@
 //
 // A word has no space and no quotes around it. There is no escape: the text of `msg` ends at the
 // last quote of the frame.
+//
+// Refused here, but not by the server: a plus sign before <seq>, white space before the "@", more than
+// one space before a field or an argument, and a field two times. A line end in the text of `msg` is refused.
 import { MapDecodeError } from "./errors.js";
 const MAX_SEQ = (1n << 64n) - 1n;
 const HEREDOC = "<<EOF";
@@ -53,7 +56,7 @@ function writeWord(v) {
     return String(v);
 }
 // ─── Decoder ────────────────────────────────────────────────────────────────
-/** Read a frame that begins with `@<digit>` or `=<digit>`. */
+/** Read a frame that begins with `@<digit>` or `=<digit>`; a plus sign before the digit is refused. */
 export function readNumbered(text) {
     const trimmed = text.replace(TRAILING_WS, "");
     const { head, tail } = splitWord(trimmed);
@@ -89,6 +92,8 @@ function readAnswer(seq, rest) {
     return { kind: "ok", seq, fields, ...body };
 }
 function readError(seq, tail) {
+    if (tail.includes("\n"))
+        throw new MapDecodeError("a line end in an error answer");
     // A word has no space, so the first ` msg="` is where the message begins.
     const start = /(?:^| )msg="/.exec(tail);
     const msg = start ? tail.slice(start.index + start[0].length) : undefined;

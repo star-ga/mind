@@ -20,7 +20,7 @@ const PACKAGE = dirname(dirname(fileURLToPath(import.meta.url)));
  * The number of tests of this package. It is exact: a run with fewer tests lost some, and a run with
  * more leaves room to lose them later. A commit that adds a test raises it.
  */
-const TEST_FLOOR = 368;
+const TEST_FLOOR = 379;
 
 // ─── Rules ──────────────────────────────────────────────────────────────────
 
