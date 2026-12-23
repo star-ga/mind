@@ -500,3 +500,9 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
   before each `continue`, and the check that the body does not assign the loop variable.
 - `nb_parse_for_names.mind`: What a name means around a range `for`: declarations before and
   in the loop, and the header that binds the loop variable.
+- `nb_parse_enum.mind`: C-like enums: the declaration of an enum in the token stream and the
+  value of a variant.
+- `nb_parse_payload.mind`: Enums with one payload, and the built-in Option and Result: the
+  shape of a variant, its tag and the node of a constructor.
+- `nb_parse_pattern.mind`: Match patterns: the kind of a pattern, its binder, the arrow and
+  the separator, and the rewrite of the chain that a match becomes.

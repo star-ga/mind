@@ -1,0 +1,331 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Enums with one payload, and the built-in Option and Result: the shape of a
+// variant, its tag and the node of a constructor.
+
+import std.vec;
+import nb_emit_core;
+import nb_ast;
+import nb_lastdef;
+import nb_lex_kinds;
+import nb_parse_node;
+import nb_parse_result;
+import nb_parse_words;
+import nb_parse_enum;
+
+// ===== Single-payload enums (the Option/Result tier) =====
+//
+// `enum Opt { Some(i64), None }` is a SINGLE-PAYLOAD enum: at least one
+// variant carries exactly one i64 payload. A payload-enum VALUE is a tagged
+// 2-word heap block `{tag, payload}` built with the __mind_alloc +
+// __mind_store_i64 record ABI the oracle uses (lower.rs
+// emit_boxed_enum_record): construction `Opt::Some(e)` / `Opt::None` parses
+// to an ast_enum_ctor node (tag + payload expr + has_payload flag), and the
+// ect_desugar STATEMENT pass rewrites a top-level let-init / return / trailing
+// construction into the oracle's chain — payload eval BEFORE the alloc, tag
+// stored at +0, payload (or a zero-fill) at +8, the alloc handle as the
+// construction's value. A ctor in any position that pass does not rewrite
+// fails closed (flatten rejects the kind) — never a wrong value. A match arm
+// `Opt::Some(x) => ..` parses (mode 2) into an if-chain that dispatches on the
+// tag word (`SCRUT[0] == tag`, the proven index-read form) and binds `x` by
+// prepending `let x = SCRUT[1];` to the arm block. This dispatch is proven on
+// the native-ELF surface (where the ctor lowers to the 2-word array record);
+// on the mic@3 surface a match whose scrutinee is a payload-enum ctor is NOT
+// yet desugared and REFUSES (0B) — the base emitted 0B here too, so this patch
+// neither introduces nor regresses it.
+// deferred: match-over-payload-enum-ctor on mic@3 refuses (0B) — upgrade path: extend ect_desugar to the match-scrutinee position
+// Variant tags are the 0-based decl positions (Some=0,
+// None=1) — sequential, hence provably unique. Payload-free variants in a
+// payload enum carry an unused payload slot (0).
+//
+// FAIL-CLOSED (refuse -> POISON leaf -> 0-byte compile, never a wrong value
+// or a wrong dispatch):
+//   - multi-field payloads `V(i64, i64)`, tuple/struct payloads `V((a,b))`,
+//     any payload type that is not literally `i64` (f64, i8, T, ...);
+//   - generic decls `enum Opt<T> { .. }` (the decl matcher requires
+//     `enum Name {`, so a `<` after the name never resolves);
+//   - explicit discriminants `V = n` inside a payload enum;
+//   - a payload variant used WITHOUT its payload (`Opt::Some` bare), a
+//     payload-free variant CALLED with arguments (`Opt::None(5)`), a binding
+//     pattern on a payload-free variant (`Opt::None(x)`), a NON-binding match
+//     arm on a payload variant (`Opt::Some =>`), and `_` as the binding name
+//     (`Opt::Some(_)` — the ignore-binding form is a follow-up);
+//   - MIXING payload-enum patterns with int / C-like-enum patterns in one
+//     match, or with patterns of a DIFFERENT enum (the scrutinee is a block
+//     POINTER — a scalar compare against it would be a fail-OPEN dispatch);
+//   - a non-exhaustive match: the arm list must end with `_` OR cover ALL
+//     variants (the final covering arm becomes the unconditional else);
+//   - decls with more than 62 variants (coverage-bitmask guard);
+//   - duplicate decls / duplicate variant names / an unknown variant.
+//
+// main.mind's own source contains no `::` tokens in code, so none of this
+// runs during self-compile — the self-host loop stays byte-identical modulo
+// its own source growth.
+//
+// SCOPE: this "Option/Result tier" covers the DECLARED-enum path (a value
+// written `Name::Variant(..)` resolving to a user `enum Name { .. }` decl) AND
+// the BUILTIN, UNQUALIFIED constructor form (bare `Some(e)` / `Ok(e)` / `Err(e)`
+// / `None` with NO `Option::`/`Result::` prefix). The built-in form routes
+// through parse_builtin_ctor (bic_kind) to the SAME ast_enum_ctor + ect_desugar
+// chain (emit_boxed_enum_record), matching the Rust oracle's built-in prelude
+// (lower.rs:1117 — Option::Some=tag0, Option::None=tag1, Result::Ok=tag0,
+// Result::Err=tag1): byte-exact 101B in the let-init / return / trailing
+// positions ect_desugar rewrites, fail-closed (0B) elsewhere (call-arg /
+// if-branch / a match scrutinee — the same positions the declared form refuses).
+// The former 42B fail-OPEN on a bare builtin ctor is FIXED. The QUALIFIED
+// builtin form `Option::Some(..)` still refuses (0B).
+// deferred: bare builtin ctor in a call-arg / if-branch / match-scrutinee position refuses (0B, safe) — upgrade path: extend ect_desugar to those positions (same as the declared-enum form)
+
+// Byte-compare a span against the literal payload type `i64`.
+pub fn pnt_span_is_i64(buf: i64, lo: i64, hi: i64) -> i64 {
+    is_ident_i64(buf, lo, hi)
+}
+
+// Classify ONE variant entry at `pos` (an ident token): 0 = payload-free
+// (1 token), 1 = single-i64 payload `Name(i64)` (4 tokens), -1 = invalid
+// (multi-field / tuple / non-i64 payload, explicit discriminant, stray
+// token). Fail-closed: anything but the two accepted shapes refuses.
+pub fn pnt_variant_shape(toks: Vec, buf: i64, pos: i64) -> i64 {
+    if tok_kind(toks, pos) != tk_ident() {
+        return 0 - 1;
+    }
+    if at_eof(toks, pos + 1) == 1 {
+        return 0 - 1;
+    }
+    if tok_kind(toks, pos + 1) == tk_lparen() {
+        if at_eof(toks, pos + 3) == 1 {
+            return 0 - 1;
+        }
+        if tok_kind(toks, pos + 2) == tk_ident() {
+            if pnt_span_is_i64(buf, tok_lo(toks, pos + 2), tok_hi(toks, pos + 2)) == 1 {
+                if tok_kind(toks, pos + 3) == tk_rparen() {
+                    return 1;
+                }
+            }
+        }
+        return 0 - 1;
+    }
+    if tok_kind(toks, pos + 1) == tk_eq() {
+        return 0 - 1;
+    }
+    0
+}
+
+// Advance past one classified variant entry plus an optional `,` separator.
+pub fn pnt_adv(toks: Vec, pos: i64, shape: i64) -> i64 {
+    let p: i64 = if shape == 1 {
+        pos + 4
+    } else {
+        pos + 1
+    };
+    if tok_kind(toks, p) == tk_comma() {
+        return p + 1;
+    }
+    p
+}
+
+// Walk the variant list from just after `{`, resolving the variant whose name
+// span equals buf[vlo..vhi). `tag` is the 0-based position of the NEXT
+// variant; `found` is the resolved encoding so far (-1 = not yet found;
+// otherwise tag*2 + has_payload); `seen_p` records whether ANY payload
+// variant exists (a decl with none is C-LIKE — ent_* territory, refused
+// here). The walk always continues to `}` so an invalid variant ANYWHERE in
+// the decl refuses, even after a match.
+pub fn pnt_scan(toks: Vec, buf: i64, pos: i64, vlo: i64, vhi: i64, tag: i64, found: i64, seen_p: i64) -> i64 {
+    if at_eof(toks, pos) == 1 {
+        return 0 - 1;
+    }
+    if tok_kind(toks, pos) == tk_rbrace() {
+        if seen_p == 0 {
+            return 0 - 1;
+        }
+        return found;
+    }
+    let sh: i64 = pnt_variant_shape(toks, buf, pos);
+    if sh < 0 {
+        return 0 - 1;
+    }
+    let nsp: i64 = if sh == 1 {
+        1
+    } else {
+        seen_p
+    };
+    if span_bytes_equal(buf, vlo, vhi, tok_lo(toks, pos), tok_hi(toks, pos)) == 1 {
+        // Duplicate variant name -> ambiguous: refuse.
+        if found >= 0 {
+            return 0 - 1;
+        }
+        return pnt_scan(toks, buf, pnt_adv(toks, pos, sh), vlo, vhi, tag + 1, tag * 2 + sh, nsp);
+    }
+    pnt_scan(toks, buf, pnt_adv(toks, pos, sh), vlo, vhi, tag + 1, found, nsp)
+}
+
+// Resolve `Name::Variant` against a SINGLE-PAYLOAD enum decl. Returns
+// tag*2 + has_payload (>= 0), or -1 (no/duplicate decl, invalid decl shape,
+// C-like decl, unknown variant — see the FAIL-CLOSED list above).
+pub fn pnt_variant_info(toks: Vec, buf: i64, nlo: i64, nhi: i64, vlo: i64, vhi: i64) -> i64 {
+    let body: i64 = ent_find_from(toks, buf, 0, nlo, nhi);
+    if body < 0 {
+        return 0 - 1;
+    }
+    if ent_find_from(toks, buf, body + 1, nlo, nhi) >= 0 {
+        return 0 - 1;
+    }
+    pnt_scan(toks, buf, body + 1, vlo, vhi, 0, 0 - 1, 0)
+}
+
+// Count the variants of a SINGLE-PAYLOAD enum decl (validating every entry's
+// shape). Returns N (1..62), or -1 (invalid / C-like / oversized decl).
+pub fn pnt_count_scan(toks: Vec, buf: i64, pos: i64, n: i64, seen_p: i64) -> i64 {
+    if at_eof(toks, pos) == 1 {
+        return 0 - 1;
+    }
+    if tok_kind(toks, pos) == tk_rbrace() {
+        if seen_p == 0 {
+            return 0 - 1;
+        }
+        return n;
+    }
+    let sh: i64 = pnt_variant_shape(toks, buf, pos);
+    if sh < 0 {
+        return 0 - 1;
+    }
+    let nsp: i64 = if sh == 1 {
+        1
+    } else {
+        seen_p
+    };
+    pnt_count_scan(toks, buf, pnt_adv(toks, pos, sh), n + 1, nsp)
+}
+pub fn pnt_variant_count(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
+    let body: i64 = ent_find_from(toks, buf, 0, nlo, nhi);
+    if body < 0 {
+        return 0 - 1;
+    }
+    if ent_find_from(toks, buf, body + 1, nlo, nhi) >= 0 {
+        return 0 - 1;
+    }
+    let n: i64 = pnt_count_scan(toks, buf, body + 1, 0, 0);
+    if n > 62 {
+        return 0 - 1;
+    }
+    n
+}
+
+// Tagged-record construction node for a SINGLE-PAYLOAD enum: an ast_enum_ctor
+// (kind 35) carrying the synthetic tag int-lit (child0), the payload expr or 0
+// (child1) and the has_payload flag (aux). The ect_desugar statement pass
+// rewrites it into the oracle's alloc/store chain (lower.rs
+// emit_boxed_enum_record: payload eval BEFORE the alloc, tag at +0, payload at
+// +8); positions that pass does not rewrite fail closed (flatten rejects the
+// unknown kind). The node's OWN source span (the construction text) names the
+// desugared alloc handle — unique per construction site, the slit discipline.
+pub fn pnt_ctor_node(tag: i64, pay: i64, lo: i64, hi: i64, has_pay: i64) -> i64 {
+    let n: i64 = ast_alloc();
+    __mind_store_i64(n + 0, ast_enum_ctor());
+    __mind_store_i64(n + 8, lo);
+    __mind_store_i64(n + 16, hi);
+    __mind_store_i64(n + 24, ent_syn_node(tag, lo, hi));
+    __mind_store_i64(n + 32, pay);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, has_pay);
+    n
+}
+
+// Expression-position `Name::Variant` where ent_resolve refused: a
+// payload-FREE variant of a single-payload enum constructs a tagged record
+// (has_payload=0; the desugar zero-fills the payload slot, matching the
+// oracle's emit_boxed_enum_record zero-fill); a payload variant WITHOUT its
+// payload refuses.
+pub fn parse_epath_nopay(toks: Vec, pos: i64, buf: i64, lo: i64, hi: i64, vhi: i64) -> ParseResult {
+    let info: i64 = pnt_variant_info(toks, buf, lo, hi, tok_lo(toks, pos + 3), vhi);
+    if info < 0 {
+        return pr_new(pos + 4, ast_new_leaf(ast_unsupported(), lo, vhi));
+    }
+    if info % 2 == 1 {
+        return pr_new(pos + 4, ast_new_leaf(ast_unsupported(), lo, vhi));
+    }
+    pr_new(pos + 4, pnt_ctor_node(info / 2, 0, lo, vhi, 0))
+}
+
+// ===== Built-in Option/Result constructor (bare, unqualified) =====
+//
+// The Rust oracle installs a built-in Result/Option prelude (lower.rs:1117):
+// Option::Some=tag 0, Option::None=tag 1, Result::Ok=tag 0, Result::Err=tag 1;
+// each is a 2-slot boxed record lowered via emit_boxed_enum_record — the SAME
+// alloc/store chain a DECLARED single-payload enum ctor uses. A bare unqualified
+// `Some(e)` / `Ok(e)` / `Err(e)` / `None` (no `Option::`/`Result::` prefix and
+// no user decl) therefore routes through the ident-arm below to the identical
+// ast_enum_ctor node + ect_desugar path, with ONE structural difference the
+// source itself supplies: the built-in form has NO `enum` decl, so the module
+// emits NO EnumDef top-level item — matching the built-in oracle's 1-item
+// module (101B) vs the declared form's 2-item module (106B). main.mind never
+// spells these names in value position (comments only), so its self-compile is
+// byte-identical.
+
+// Classify a bare built-in Option/Result constructor name span buf[lo..hi):
+// 0 = Some, 1 = Ok, 2 = Err, 3 = None, -1 = not a built-in ctor.
+pub fn bic_kind(buf: i64, lo: i64, hi: i64) -> i64 {
+    let n: i64 = hi - lo;
+    if n == 4 {
+        // "Some" = 83 111 109 101
+        if load_byte(buf, lo) == 83 {
+            if load_byte(buf, lo + 1) == 111 {
+                if load_byte(buf, lo + 2) == 109 {
+                    if load_byte(buf, lo + 3) == 101 {
+                        return 0;
+                    }
+                }
+            }
+        }
+        // "None" = 78 111 110 101
+        if load_byte(buf, lo) == 78 {
+            if load_byte(buf, lo + 1) == 111 {
+                if load_byte(buf, lo + 2) == 110 {
+                    if load_byte(buf, lo + 3) == 101 {
+                        return 3;
+                    }
+                }
+            }
+        }
+        return 0 - 1;
+    }
+    if n == 2 {
+        // "Ok" = 79 107
+        if load_byte(buf, lo) == 79 {
+            if load_byte(buf, lo + 1) == 107 {
+                return 1;
+            }
+        }
+        return 0 - 1;
+    }
+    if n == 3 {
+        // "Err" = 69 114 114
+        if load_byte(buf, lo) == 69 {
+            if load_byte(buf, lo + 1) == 114 {
+                if load_byte(buf, lo + 2) == 114 {
+                    return 2;
+                }
+            }
+        }
+        return 0 - 1;
+    }
+    0 - 1
+}
+
+// The (tag, has_payload) of a bic_kind, encoded as tag*2 + has_payload:
+// Some/Ok = tag 0 payload; Err = tag 1 payload; None = tag 1 no-payload.
+pub fn bic_encoding(kind: i64) -> i64 {
+    if kind == 0 {
+        return 1;
+    }
+    if kind == 1 {
+        return 1;
+    }
+    if kind == 2 {
+        return 3;
+    }
+    2
+}

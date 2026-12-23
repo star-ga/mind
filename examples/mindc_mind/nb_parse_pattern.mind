@@ -1,0 +1,150 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Match patterns: the kind of a pattern, its binder, the arrow and the separator,
+// and the rewrite of the chain that a match becomes.
+
+import std.vec;
+import nb_ast;
+import nb_lex_kinds;
+import nb_parse_node;
+import nb_parse_words;
+
+// Walk the else-if chain of a desugared match, replacing each condition's LHS
+// (the re-parsed scrutinee call; cond = binop(scrut == Pi)) with a FRESH ident
+// referencing the hoisted temp (span = the call span). The else child of a
+// non-terminal arm is a one-statement block wrapping the next if (mt_wrap_else);
+// the terminal else (wildcard block) stops the walk. Only the else (child2)
+// chain is followed — arm VALUES (then, child1) are never touched.
+pub fn mt_rewrite_chain_lhs(if_node: i64, call: i64) -> i64 {
+    let cond: i64 = ast_child0(if_node);
+    let tref: i64 = ast_new_leaf(ast_ident(), ast_span_lo(call), ast_span_hi(call));
+    __mind_store_i64(cond + 24, tref);
+    let els: i64 = ast_child2(if_node);
+    if ast_kind(els) == ast_block() {
+        if ast_aux(els) == 1 {
+            let s0: i64 = __mind_load_i64(ast_child0(els) + 0);
+            if ast_kind(s0) == ast_if() {
+                return mt_rewrite_chain_lhs(s0, call);
+            }
+        }
+    }
+    0
+}
+
+// Wrap a recursive-rest node as an else block: the wildcard's terminal block
+// is used directly (the `else { block }` case); ANY other node — an ast_if
+// (more arms follow, the `else if` case, exactly like parse_if_else_tail) or a
+// POISON ast_unsupported leaf (non-exhaustive / refused later arm) — is
+// wrapped in a one-statement block. Wrapping the poison leaf is LOAD-BEARING
+// for fail-closed: a bare non-block leaf in else-position reads as an EMPTY
+// block (aux=0 statements), so the walker would never VISIT the poison and the
+// truncated match would emit with a garbage else value instead of refusing.
+pub fn mt_wrap_else(node: i64) -> i64 {
+    if ast_kind(node) == ast_block() {
+        return node;
+    }
+    let acc: Vec = vec_new();
+    let acc1: Vec = vec_push(acc, node);
+    ast_new_block(ast_span_lo(node), ast_span_hi(node), vec_addr(acc1), vec_len(acc1))
+}
+
+// Classify the PATTERN at `pat_pos`: 0 = int literal, 1 = `_` wildcard,
+// 2 = enum path `Name::Variant`, 3 = enum path with `(` (a payload-BINDING
+// pattern), -1 = unsupported (fail-closed — this also keeps closed the
+// bare-IDENT fail-OPEN: a letter span parse_int_span'd into a GARBAGE
+// constant would be a silent wrong dispatch, so bare variant names refuse
+// and the qualified `Color::Red` form is required).
+pub fn mt_pat_kind(toks: Vec, buf: i64, pat_pos: i64) -> i64 {
+    let k: i64 = tok_kind(toks, pat_pos);
+    if k == tk_int() {
+        return 0;
+    }
+    if k != tk_ident() {
+        return 0 - 1;
+    }
+    if is_ident_underscore(buf, tok_lo(toks, pat_pos), tok_hi(toks, pat_pos)) == 1 {
+        return 1;
+    }
+    if at_eof(toks, pat_pos + 3) == 1 {
+        return 0 - 1;
+    }
+    if tok_kind(toks, pat_pos + 1) != tk_colon() {
+        return 0 - 1;
+    }
+    if tok_kind(toks, pat_pos + 2) != tk_colon() {
+        return 0 - 1;
+    }
+    if tok_kind(toks, pat_pos + 3) != tk_ident() {
+        return 0 - 1;
+    }
+    if at_eof(toks, pat_pos + 4) == 0 {
+        if tok_kind(toks, pat_pos + 4) == tk_lparen() {
+            return 3;
+        }
+    }
+    2
+}
+
+// Validate the BINDING of a payload pattern `Name::Variant(x)`: `x` must be
+// a plain non-`_` ident and the very next token the closing `)`. Anything
+// else (`_`, a literal, `x,y`, a nested pattern) refuses.
+pub fn mt_bind_ok(toks: Vec, buf: i64, pat_pos: i64) -> i64 {
+    if at_eof(toks, pat_pos + 6) == 1 {
+        return 0;
+    }
+    if tok_kind(toks, pat_pos + 5) != tk_ident() {
+        return 0;
+    }
+    if is_ident_underscore(buf, tok_lo(toks, pat_pos + 5), tok_hi(toks, pat_pos + 5)) == 1 {
+        return 0;
+    }
+    if tok_kind(toks, pat_pos + 6) != tk_rparen() {
+        return 0;
+    }
+    1
+}
+
+// Every admitted pattern must have an actual `=>`, not two skipped tokens.
+// The constant binder guard shares this predicate so a constructor call is
+// never mistaken for a binding and malformed arrows cannot evade the guard.
+pub fn mt_pat_arrow_ok(toks: Vec, pat_pos: i64, kind: i64) -> i64 {
+    if kind < 0 {
+        return 0;
+    }
+    if kind > 3 {
+        return 0;
+    }
+    let skip: i64 = if kind == 3 {
+        7
+    } else {
+        if kind == 2 {
+            4
+        } else {
+            1
+        }
+    };
+    let pos: i64 = pat_pos + skip;
+    if at_eof(toks, pos + 1) == 1 {
+        return 0;
+    }
+    if tok_kind(toks, pos) != tk_eq() {
+        return 0;
+    }
+    if tok_kind(toks, pos + 1) != tk_gt() {
+        return 0;
+    }
+    1
+}
+
+// Skip an optional `,` or `;` arm separator (block arms usually have none).
+pub fn mt_skip_sep(toks: Vec, p: i64) -> i64 {
+    if tok_kind(toks, p) == tk_comma() {
+        return p + 1;
+    }
+    if tok_kind(toks, p) == tk_semi() {
+        return p + 1;
+    }
+    p
+}
