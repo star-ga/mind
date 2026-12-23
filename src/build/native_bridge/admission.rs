@@ -525,7 +525,7 @@ mod tests {
         let konst = "const N: i64 = 4;\nfn f() -> i64 { while 1 { let N = 3; } return N; }";
         assert_eq!(shadowed(konst), Vec::<String>::new());
         let loop_konst = "fn f() -> i64 { for N in 0..3 { } return N; }\nconst N: i64 = 4;";
-        assert_eq!(shadowed(loop_konst), ["N:for variable<module const@loop"]);
+        assert_eq!(shadowed(loop_konst), Vec::<String>::new());
         let variant = "enum C { Red, Two(i64) }\nfn f() -> i64 { for Two in 0..3 { } return 1; }";
         assert_eq!(shadowed(variant), ["Two:for variable<enum variant@loop"]);
         let let_variant = "enum C { Red }\nfn f() -> i64 { if 1 { let Red = 3; } return 1; }";

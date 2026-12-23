@@ -88,8 +88,8 @@ enum FrameKind {
     Other,
 }
 
-/// Module names that are not storage: only a loop variable is merged with one.
-const VALUE_NAMES: [&str; 2] = ["module const", "enum variant"];
+/// A module name that is not storage: only a loop variable is merged with it.
+const VARIANT: &str = "enum variant";
 
 #[derive(Clone, Copy)]
 struct Binding {
@@ -125,10 +125,9 @@ pub(super) fn find(module: &Module) -> Vec<Shadow> {
     for item in &module.items {
         let (names, span, kind): (Vec<&str>, _, _) = match item {
             Node::ExternConst { name, span, .. } => (vec![name], *span, "const"),
-            Node::Const { name, span, .. } => (vec![name], *span, VALUE_NAMES[0]),
             Node::EnumDef { variants, span, .. } => {
                 let names = variants.iter().map(|v| v.name.as_str()).collect();
-                (names, *span, VALUE_NAMES[1])
+                (names, *span, VARIANT)
             }
             _ => continue,
         };
@@ -184,7 +183,7 @@ impl<'a> Walk<'a> {
             .enumerate()
             .rev()
             .find_map(|(i, f)| f.get(name).copied().map(|b| (i, b)))
-            .filter(|(_, b)| !VALUE_NAMES.contains(&b.kind) || kind == "for variable");
+            .filter(|(_, b)| b.kind != VARIANT || kind == "for variable");
         if let Some((at, outer)) = enclosing {
             let proven = scalar
                 && kind == "let"
@@ -300,8 +299,7 @@ impl<'a> Walk<'a> {
                     self.bind(name, *span, "let");
                 }
             }
-            // A `let` or parameter with the name of a module const is a binding of
-            // its own; the compiler returns that value.
+            // A binding with the name of a module const is a binding of its own.
             Node::Const { value, .. } => self.expr(value),
             Node::Block { stmts, .. } => self.scoped(stmts, FrameKind::Other),
             #[cfg(feature = "std-surface")]
