@@ -262,13 +262,15 @@ fn mo_check_more(t: i64, path: i64, root: i64) -> i64 {
 // The manifest of a folder, or 0 and an error. That of the project is read once, so its notes stand
 // once: a native build without a path asks for it two times.
 pub fn mo_manifest_read(mo: i64, folder: i64) -> i64 {
-    if folder - mo_get(mo, 64) != 0 {
-        return mo_manifest_of(mo, folder);
+    let old: i64 = mo_get(mo, 144);
+    if old != 0 && mo_get(old, 0) - folder == 0 {
+        return old;
     }
-    if mo_get(mo, 144) == 0 {
-        mo_put(mo, 144, mo_manifest_of(mo, folder))
+    let mf: i64 = mo_manifest_of(mo, folder);
+    if folder - mo_get(mo, 64) == 0 {
+        mo_put(mo, 144, mf)
     }
-    mo_get(mo, 144)
+    mf
 }
 
 fn mo_manifest_of(mo: i64, folder: i64) -> i64 {
