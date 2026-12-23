@@ -644,9 +644,13 @@ fn capture_scope<'a>(
     }
 
     let mut pending = BTreeSet::new();
+    let mut resolved_imports = BTreeMap::new();
     for path in local_import_segments(&entry_imports) {
-        if let Some(key) = resolve_import(&path, &by_path, &entry_module_path, &stems) {
-            pending.insert(key);
+        let found = resolve_import(&path, &by_path, &entry_module_path, &stems);
+        // An entry import that reaches only the entry names nothing: it stays unused.
+        if let Some(key) = found.filter(|key| *key != entry_module_path) {
+            pending.insert(key.clone());
+            resolved_imports.insert((entry_module_path.clone(), path), key);
         }
     }
     let mut linked = BTreeSet::from([entry_module_path.clone()]);
@@ -670,12 +674,6 @@ fn capture_scope<'a>(
         linked.insert(key);
     }
 
-    let mut resolved_imports = BTreeMap::new();
-    for path in local_import_segments(&entry_imports) {
-        if let Some(target) = resolve_import(&path, &by_path, &entry_module_path, &stems) {
-            resolved_imports.insert((entry_module_path.clone(), path), target);
-        }
-    }
     for (owner, candidate) in &by_path {
         if candidate.module.is_some() {
             for path in local_import_segments(&candidate.imports) {

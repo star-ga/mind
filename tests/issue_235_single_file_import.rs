@@ -266,3 +266,34 @@ fn a_reachable_malformed_sibling_fails_before_artifact_emission() {
     );
     assert!(!artifact.exists(), "failed build left an artifact");
 }
+
+#[test]
+fn a_misspelled_import_in_the_entry_keeps_its_unused_warning() {
+    // `crate.helpr` reaches only the entry, by its prefix `crate`: that names nothing.
+    for (name, written) in [("typo-item", "crate.helpr"), ("typo-stem", "helpr")] {
+        let source = format!("import {written};\n\nfn main() -> i64 {{\n    3\n}}\n");
+        let files = [("main.mind", source.as_str())];
+        let root = project_with_sources(name, "main.mind", &["main.mind"], &files);
+        let output = run(&root, &["check", "main.mind"]);
+        assert_success(&output, written);
+        let text = String::from_utf8_lossy(&output.stderr).into_owned()
+            + &String::from_utf8_lossy(&output.stdout);
+        let warning = format!("unused import `{written}`");
+        assert!(text.contains(&warning), "{written}: {text}");
+    }
+}
+
+#[test]
+fn each_file_of_an_import_cycle_checks_alone() {
+    // The other file compares what the checked file returns: it must see the type.
+    let a = "import b;\n\npub fn fa(n: i64) -> i64 {\n    fb(n)\n}\n";
+    let b = "import a;\n\npub fn fb(n: i64) -> i64 {\n    if fa(n) == 0 {\n        1\n    } else {\n        2\n    }\n}\n";
+    let files = [("a.mind", a), ("b.mind", b)];
+    let root = project_with_sources("cycle", "a.mind", &["a.mind", "b.mind"], &files);
+    for file in ["a.mind", "b.mind"] {
+        let output = run(&root, &["check", file]);
+        assert_success(&output, file);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!stderr.contains("unused import"), "{file}: {stderr}");
+    }
+}
