@@ -1,0 +1,86 @@
+# A number has no slot, no element and no call: `0x5.0`, `5[0]`, `k.0` of an i64 k. One row: form, exit status or the key of the refusal, program.
+0x400000.0	REFUSED:lane.source.number	fn main() -> i64 { let v = 0x400000.0; return 1; }
+0x1.8	REFUSED:lane.source.number	fn main() -> i64 { let v = 0x1.8; return 1; }
+0b10.1	REFUSED:lane.source.number	fn main() -> i64 { let v = 0b10.1; return 1; }
+0o7.1	REFUSED:lane.source.number	fn main() -> i64 { let v = 0o7.1; return 1; }
+0x10[0]	REFUSED:lane.source.number	fn main() -> i64 { let v = 0x10[0]; return 1; }
+16[0]	REFUSED:lane.source.number	fn main() -> i64 { let v = 16[0]; return 1; }
+4194304 .0	REFUSED:lane.source.number	fn main() -> i64 { let v = 4194304 .0; return 1; }
+0x10(1)	REFUSED:lane.source.number	fn main() -> i64 { let v = 0x10(1); return 1; }
+16(1)	REFUSED:lane.source.number	fn main() -> i64 { let v = 16(1); return 1; }
+5.x	REFUSED:lane.source.number	fn main() -> i64 { let v = 5.x; return 1; }
+0x5.x	REFUSED:lane.source.number	fn main() -> i64 { let v = 0x5.x; return 1; }
+0x5.len()	REFUSED:lane.source.number	fn main() -> i64 { let v = 0x5.len(); return 1; }
+t.0x1	REFUSED:lane.source.number	fn main() -> i64 { let t = (4194304, 6); let v = t.0x1; return 1; }
+t.0b1	REFUSED:lane.source.number	fn main() -> i64 { let t = (4194304, 6); let v = t.0b1; return 1; }
+1.5.0	REFUSED:lane.source.number	fn main() -> i64 { let v = 1.5.0; return 1; }
+1.5[0]	REFUSED:lane.source.number	fn main() -> i64 { let v = 1.5[0]; return 1; }
+5(1)	REFUSED:lane.source.number	fn main() -> i64 { let v = 5(1); return 1; }
+0x5 [0]	REFUSED:lane.source.number	fn main() -> i64 { let v = 0x5 [0]; return 1; }
+-0x5.0	REFUSED:lane.source.number	fn main() -> i64 { let v = -0x5.0; return 1; }
+0x5.0.1	REFUSED:lane.source.number	fn main() -> i64 { let v = 0x5.0.1; return 1; }
+(5).0	REFUSED:lane.source.index	fn main() -> i64 { let v = (5).0; return 1; }
+((0x400000)).0	REFUSED:lane.source.index	fn main() -> i64 { let v = ((0x400000)).0; return 1; }
+(5)[0]	REFUSED:lane.source.index	fn main() -> i64 { let v = (5)[0]; return 1; }
+(1 + 4194303).0	REFUSED:lane.source.index	fn main() -> i64 { let v = (1 + 4194303).0; return 1; }
+(-k).0	REFUSED:lane.source.index	fn main() -> i64 { let k: i64 = 4194304; let v = (-k).0; return 1; }
+(k as i64).0	REFUSED:lane.source.index	fn main() -> i64 { let k: i64 = 4194304; let v = (k as i64).0; return 1; }
+(k as u8)[0]	REFUSED:lane.source.index	fn main() -> i64 { let k: i64 = 4194304; let v = (k as u8)[0]; return 1; }
+K.0	REFUSED:lane.source.index	const K: i64 = 4194304; fn main() -> i64 { let v = K.0; return 1; }
+(K)[0]	REFUSED:lane.source.index	const K: i64 = 4194304; fn main() -> i64 { let v = (K)[0]; return 1; }
+k.0	REFUSED:lane.source.index	fn main() -> i64 { let k: i64 = 4194304; let v = k.0; return 1; }
+k[0]	REFUSED:lane.source.index	fn main() -> i64 { let k: i64 = 4194304; let v = k[0]; return 1; }
+u.0	REFUSED:lane.source.index	fn main() -> i64 { let u: u8 = 5; let v = u.0; return 1; }
+f.0	REFUSED:lane.source.index	fn main() -> i64 { let f: f64 = 4194304.0; let v = f.0; return 1; }
+b[0]	REFUSED:lane.source.index	fn main() -> i64 { let b: bool = true; let v = b[0]; return 1; }
+j.0	REFUSED:lane.source.index	fn main() -> i64 { let j = 4194304; let v = j.0; return 1; }
+g(4194304).0	REFUSED:lane.source.index	fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let v = g(4194304).0; return 1; }
+g(5)[0]	REFUSED:lane.source.index	fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let v = g(5)[0]; return 1; }
+s.x.0	REFUSED:lane.source.index	struct S { x: i64, u: u8 } fn main() -> i64 { let s: S = S { x: 4194304, u: 5 }; let v = s.x.0; return 1; }
+s.u[0]	REFUSED:lane.source.index	struct S { x: i64, u: u8 } fn main() -> i64 { let u: u8 = 5; let s: S = S { x: 4194304, u: 5 }; let v = s.u[0]; return 1; }
+q[0].0	REFUSED:lane.source.index	fn main() -> i64 { let q: [i64; 2] = [4194304, 4194304]; let v = q[0].0; return 1; }
+q[0][0]	REFUSED:lane.source.index	fn main() -> i64 { let q: [i64; 2] = [4194304, 4194304]; let v = q[0][0]; return 1; }
+q[k][0]	REFUSED:lane.source.index	fn main() -> i64 { let k: i64 = 4194304; let q: [i64; 2] = [4194304, 4194304]; let v = q[k][0]; return 1; }
+t.0.0	REFUSED:lane.source.index	fn main() -> i64 { let t = (4194304, 6); let v = t.0.0; return 1; }
+t.0[0]	REFUSED:lane.source.index	fn main() -> i64 { let t = (4194304, 6); let v = t.0[0]; return 1; }
+(k > 1).0	REFUSED:lane.source.index	fn main() -> i64 { let k: i64 = 4194304; let v = (k > 1).0; return 1; }
+(!b).0	REFUSED:lane.source.index	fn main() -> i64 { let b: bool = true; let v = (!b).0; return 1; }
+(if k == 1 { k } else { k }).0	REFUSED:lane.source.index	fn main() -> i64 { let k: i64 = 4194304; let v = (if k == 1 { k } else { k }).0; return 1; }
+(if k == 1 { 5 } else { k })[0]	REFUSED:lane.source.index	fn main() -> i64 { let k: i64 = 4194304; let v = (if k == 1 { 5 } else { k })[0]; return 1; }
+(match k { 1 => 2, _ => k })[0]	REFUSED:lane.source.index	fn main() -> i64 { let k: i64 = 4194304; let v = (match k { 1 => 2, _ => k })[0]; return 1; }
+true.0	REFUSED:lane.source.index	fn main() -> i64 { let v = true.0; return 1; }
+(1.5).0	REFUSED:lane.source.index	fn main() -> i64 { let v = (1.5).0; return 1; }
+[5, 6][0].0	REFUSED:lane.source.index	fn main() -> i64 { let v = [5, 6][0].0; return 1; }
+(5, 6).1[0]	REFUSED:lane.source.index	fn main() -> i64 { let v = (5, 6).1[0]; return 1; }
+t.0	5	fn main() -> i64 { let t = (5, 6); return t.0; }
+t.1	6	fn main() -> i64 { let t = (5, 6); return t.1; }
+t[0x1]	6	fn main() -> i64 { let t = (5, 6); return t[0x1]; }
+q[1]	8	fn main() -> i64 { let q: [i64; 2] = [7, 8]; return q[1]; }
+sr.r[1]	8	struct SR { r: [i64; 2] } fn main() -> i64 { let sr: SR = SR { r: [7, 8] }; return sr.r[1]; }
+s.x	9	struct S { x: i64, u: u8 } fn main() -> i64 { let s: S = S { x: 9, u: 5 }; return s.x; }
+w.1.0	3	fn main() -> i64 { let w = (1, (3, 4)); return w.1.0; }
+w.1[1]	4	fn main() -> i64 { let w = (1, (3, 4)); return w.1[1]; }
+(q)[1]	8	fn main() -> i64 { let q: [i64; 2] = [7, 8]; return (q)[1]; }
+(t).1	6	fn main() -> i64 { let t = (5, 6); return (t).1; }
+(5, 6).1	6	fn main() -> i64 { return (5, 6).1; }
+[5, 6][0]	5	fn main() -> i64 { return [5, 6][0]; }
+q.len()	2	fn main() -> i64 { let q: [i64; 2] = [7, 8]; return q.len(); }
+rr[1][0]	3	fn main() -> i64 { let rr = [[1, 2], [3, 4]]; return rr[1][0]; }
+(if k == 1 { q } else { q })[1]	8	fn main() -> i64 { let k: i64 = 1; let q: [i64; 2] = [7, 8]; return (if k == 1 { q } else { q })[1]; }
+not_called	REFUSED:lane.source.number	fn g() -> i64 { return 0x1.8; } fn main() -> i64 { return 4; }
+branch_not_run	REFUSED:lane.source.number	fn main() -> i64 { if 1 > 2 { return 0x1.8; } return 4; }
+const	REFUSED:lane.source.number	const K: i64 = 0x1.8; fn main() -> i64 { return 4; }
+range_bound	REFUSED:lane.source.number	fn main() -> i64 { for i in 0..0x3.1 { } return 3; }
+store	REFUSED:lane.source.index	fn main() -> i64 { let mut k: i64 = 4194304; k[0] = 5; return k; }
+store_u8	REFUSED:lane.source.index	fn main() -> i64 { let mut k: u8 = 5; k[0] = 5; return 1; }
+parameter	REFUSED:lane.source.index	fn f(a: i64) -> i64 { return a[1]; } fn main() -> i64 { let q: [i64; 2] = [7, 8]; return f(q); }
+alias	REFUSED:lane.source.index	type T = i64; fn f(a: T) -> i64 { return a.0; } fn main() -> i64 { return f(5); }
+inner_name	8	fn main() -> i64 { let q: i64 = 5; let v: i64 = (if q == 5 { let q = [7, 8]; q } else { [1, 2] })[1]; return v; }
+inner_number	5	fn main() -> i64 { let q = [7, 8]; let v: i64 = if q[0] == 7 { let q: i64 = 5; q } else { 6 }; return v; }
+array_parameter	8	fn f(a: [i64; 2]) -> i64 { return a[1]; } fn main() -> i64 { let q: [i64; 2] = [7, 8]; return f(q); }
+range.hex	6	fn main() -> i64 { let mut s: i64 = 0; for i in 0x1..0x4 { s = s + i; } return s; }
+range.blank	6	fn main() -> i64 { let mut s: i64 = 0; for i in 1 .. 4 { s = s + i; } return s; }
+range.group	6	fn main() -> i64 { let mut s: i64 = 0; for i in 1..(4) { s = s + i; } return s; }
+next_line.group	5	fn main() -> i64 { let x: i64 = 5\n(x + 1) * 2\nreturn x }
+next_line.array	6	fn main() -> i64 { let x: i64 = 5\nlet y = [1, 2]\nreturn y[0] + x }
+text	5	fn main() -> i64 { print("5.0x 0x1.8 5[0]"); return 5; } // 0x1.8 5(1)

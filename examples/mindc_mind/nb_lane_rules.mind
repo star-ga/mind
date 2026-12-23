@@ -38,8 +38,11 @@ import nb_float_lit;
 import nb_lane_keys;
 import nb_lex_kinds;
 import nb_lex_words;
+import nb_line_end;
+import nb_number;
 import nb_parse_words;
 import nb_parse_payload;
+import nb_parse_type_end;
 import nb_lane_str2;
 
 pub fn nb_lane_rules_run(cell: i64, src_addr: i64, user_lo: i64, src_len: i64, items_addr: i64, items_len: i64, all_fns: i64, nb_all: i64, fns: i64, n_fns: i64, ctx: i64) -> i64 {
@@ -58,7 +61,8 @@ pub fn nb_lane_rules_run(cell: i64, src_addr: i64, user_lo: i64, src_len: i64, i
 
 // The reason word of the first token that is refused in every place, or 0.
 // 111: a run that starts with a digit and is no number (lx_number). The parser does not
-// look at each token, so the refusal is here and not in its positions.
+// look at each token, so the refusal is here and not in its positions. A number with a postfix
+// behind it (`5.0x`, `0x5.0`, `5[0]`, `5(1)`) has the key too: it has no slot, element or call.
 // 80: None, Some, Ok and Err are no names for a declaration: a use of the word is the
 // built-in constructor, so the declared thing could not be reached. This is the first
 // such declaration (`let`, `mut`, tuple `let`, const, for, fn, struct, enum,
@@ -83,6 +87,10 @@ pub fn nblt_token_word(toks: Vec, buf: i64, user_lo: i64) -> i64 {
             word = nb_lane_pack(80, tok_lo(toks, p));
             p = n;
         }
+        if nblt_postfix(toks, buf, q, k, user_lo) == 1 {
+            word = nb_lane_pack(111, tok_lo(toks, q));
+            p = n;
+        }
         if k == tk_unsupported() {
             word = nblt_no_number(toks, buf, q, user_lo, word);
             p = nblt_stop(buf, tok_lo(toks, q), user_lo, p, n);
@@ -102,6 +110,44 @@ pub fn nblt_no_number(toks: Vec, buf: i64, q: i64, user_lo: i64, word: i64) -> i
         return word;
     }
     nb_lane_pack(111, lo)
+}
+// 1 when token q of kind k is a number of the user region with a postfix that no number has. A range
+// (`5..x`) is none. Behind a dot the number is the slot of a tuple: `t.0.1`, `t.0[1]` and `t.0.x` go on
+// with the value of the slot, and the slot has no prefix.
+pub fn nblt_postfix(toks: Vec, buf: i64, q: i64, k: i64, user_lo: i64) -> i64 {
+    if (k - tk_int()) * (k - tk_float()) != 0 {
+        return 0;
+    }
+    if tok_lo(toks, q) < user_lo {
+        return 0;
+    }
+    let slot: i64 = nblt_slot(toks, q);
+    if slot == 1 {
+        if nbnum_base(buf, tok_lo(toks, q), tok_hi(toks, q)) != 10 {
+            return 1;
+        }
+    }
+    let n: i64 = tok_kind(toks, q + 1);
+    if n == tk_lparen() {
+        return tok_follows(toks, buf, q, n);
+    }
+    if slot == 1 {
+        return 0;
+    }
+    if n == tk_dot() {
+        return bic_differ(tok_kind(toks, q + 2), tk_dot());
+    }
+    tok_joins(toks, buf, q, tk_lbracket())
+}
+// 1 when token q stands behind the dot of a slot, not behind a range.
+pub fn nblt_slot(toks: Vec, q: i64) -> i64 {
+    if q < 2 {
+        return 0;
+    }
+    if tok_kind(toks, q - 1) != tk_dot() {
+        return 0;
+    }
+    bic_differ(tok_kind(toks, q - 2), tk_dot())
 }
 // Where the walk goes on after the refused token at `lo`: at the end `n` behind a number, and behind a
 // quote too, because the text of a refused string literal follows as tokens; else at p.

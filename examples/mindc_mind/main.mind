@@ -44458,7 +44458,7 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
     }
     let k: i64 = ast_kind(node);
     if k == ast_ident() {
-        let w: i64 = alias_env_lookup(env, src, ast_span_lo(node), ast_span_hi(node));
+        let w: i64 = alias_env_name(env, src, node);
         if w == alias_env_refusal() {
             return alias_env_refusal();
         }
@@ -44552,7 +44552,11 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         if idx == alias_env_refusal() {
             return alias_env_refusal();
         }
-        return vw_put(aliases, node, vw_elem_code(src, aliases, frt, env, ast_child0(node), ast_child1(node)));
+        let elem: i64 = vw_elem_code(src, aliases, frt, env, ast_child0(node), ast_child1(node), ast_child2(node));
+        if elem == alias_env_refusal() {
+            return elem;
+        }
+        return vw_put(aliases, node, elem);
     }
     if k == ast_array_lit() {
         let elems: i64 = alias_annotate_call_args(src, aliases, frt, env, ast_child1(node), ast_aux(node), 0);
@@ -44607,6 +44611,9 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
 // and the payload of a constructor. Their operands are expressions like all others.
 pub fn vw_annotate_rest(src: i64, aliases: i64, frt: i64, env: i64, node: i64, k: i64) -> i64 {
     if k == ast_index_assign() {
+        if vw_elem_code(src, aliases, frt, env, ast_child0(node), ast_child1(node), 0) == alias_env_refusal() {
+            return alias_env_refusal();
+        }
         return vw_annotate_two(src, aliases, frt, env, ast_child1(node), ast_child2(node));
     }
     if k == ast_field_assign() {
@@ -44636,7 +44643,8 @@ pub fn vw_annotate_two(src: i64, aliases: i64, frt: i64, env: i64, a: i64, b: i6
     vw_unknown()
 }
 
-// The row of the struct type of a value in the struct table, or -1.
+// The row of the struct type of a value in the struct table, vw_no_parts() for a number or a
+// truth value, or -1.
 pub fn vw_struct_of(src: i64, aliases: i64, frt: i64, env: i64, node: i64) -> i64 {
     let k: i64 = ast_kind(node);
     if k == ast_paren() {
@@ -44659,10 +44667,25 @@ pub fn vw_struct_of(src: i64, aliases: i64, frt: i64, env: i64, node: i64) -> i6
         let s: i64 = vw_struct_of(src, aliases, frt, env, ast_child0(node));
         let j: i64 = vw_field_row(src, aliases, s, node);
         if j >= 0 {
+            if srt_field_array_kind(alias_srt(aliases), s, j) != 0 {
+                return 0 - 1;
+            }
             return vw_struct_named(src, aliases, srt_field_type_lo(alias_srt(aliases), s, j), srt_field_type_hi(alias_srt(aliases), s, j));
         }
     }
-    0 - 1
+    if k == ast_cast() {
+        return vw_struct_named(src, aliases, ast_child1(node), ast_child2(node));
+    }
+    if k == ast_index() {
+        let mut b: i64 = ast_child0(node);
+        let mut d: i64 = 1;
+        while ast_kind(b) == ast_index() {
+            b = ast_child0(b);
+            d = d + 1;
+        }
+        return vw_plain_elem(src, aliases, vw_array_of(src, aliases, frt, env, b), node, d);
+    }
+    vw_plain(node)
 }
 
 // The type of a field: by the struct of the value. When that struct is not known, all
@@ -44688,10 +44711,17 @@ pub fn vw_field_code(src: i64, aliases: i64, frt: i64, env: i64, node: i64) -> i
 }
 
 // The type of an element of `base`, by the declared type of the array or by its literal.
-// `base[i][j]` asks the array below for an element two dimensions down.
-pub fn vw_elem_code(src: i64, aliases: i64, frt: i64, env: i64, base: i64, idx: i64) -> i64 {
+// `base[i][j]` asks the array below for an element two dimensions down. A number has no
+// element: the fn is refused at `base`. `payload` = 1: the word of an enum value.
+pub fn vw_elem_code(src: i64, aliases: i64, frt: i64, env: i64, base: i64, idx: i64, payload: i64) -> i64 {
     if alias_srt(aliases) == 0 {
         return 0;
+    }
+    if payload == 0 {
+        if vw_struct_of(src, aliases, frt, env, base) == vw_no_parts() {
+            let _r: i64 = nb_lane_reason_put(nb_lane_pack(23, ast_span_lo(base)));
+            return alias_env_refusal();
+        }
     }
     let mut b: i64 = base;
     let mut d: i64 = 1;

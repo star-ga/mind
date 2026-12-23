@@ -12,6 +12,7 @@ import nb_emit_core;
 import nb_float_lit;
 import nb_lex_scan;
 import nb_parse_node;
+import nb_prim_desc;
 import nb_struct_reg;
 import nb_type_alias;
 import nb_value_width;
@@ -53,13 +54,134 @@ pub fn vw_array_text(src: i64, lo: i64, hi: i64) -> i64 {
     vw_type_leaf(lo, hi, 0)
 }
 
-// The row in the struct table of the type that the text src[lo..hi) names, or -1.
+// The row in the struct table of the type that the text src[lo..hi) names, vw_no_parts() for
+// a primitive type, or -1.
 pub fn vw_struct_named(src: i64, aliases: i64, lo: i64, hi: i64) -> i64 {
     let e: i64 = vw_alias_end(src, aliases, lo, hi);
     if e >= 0 {
-        return srt_find_by_name(alias_srt(aliases), src, alias_target_lo(aliases, e), alias_target_hi(aliases, e), 0);
+        return vw_struct_row(src, aliases, alias_target_lo(aliases, e), alias_target_hi(aliases, e));
     }
-    srt_find_by_name(alias_srt(aliases), src, lo, hi, 0)
+    vw_struct_row(src, aliases, lo, hi)
+}
+pub fn vw_struct_row(src: i64, aliases: i64, lo: i64, hi: i64) -> i64 {
+    let s: i64 = srt_find_by_name(alias_srt(aliases), src, lo, hi, 0);
+    if s >= 0 {
+        return s;
+    }
+    if prim_code_of(src, lo, hi) >= 0 {
+        return vw_no_parts();
+    }
+    0 - 1
+}
+
+// vw_no_parts() when the form of `node` or the type that the pass wrote on it is that of a
+// number or a truth value, else -1.
+pub fn vw_plain(node: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_if() {
+        return vw_plain_if(node);
+    }
+    let c: i64 = vw_code_of(node);
+    if alias_is_narrow_code(c) == 1 {
+        return vw_no_parts();
+    }
+    if c == vw_u64() {
+        return vw_no_parts();
+    }
+    if vw_plain_kind(k) == 1 {
+        return vw_no_parts();
+    }
+    if k == ast_ident() {
+        return 0 - 1 - ast_child2(node);
+    }
+    0 - 1
+}
+
+// vw_no_parts() for the element `node` of an array of numbers or for a slot of a tuple that is
+// a number, else -1.
+pub fn vw_plain_elem(src: i64, aliases: i64, arr: i64, node: i64, d: i64) -> i64 {
+    if arr == 0 {
+        return 0 - 1;
+    }
+    if ast_kind(arr) == ast_array_lit() {
+        let cell: i64 = vw_cell_of(src, arr, node);
+        if cell == 0 {
+            return 0 - 1;
+        }
+        return vw_plain(cell);
+    }
+    let p: i64 = vw_text_at(src, ast_span_lo(arr), ast_span_hi(arr), d - ast_aux(arr));
+    if p < 0 {
+        return 0 - 1;
+    }
+    if vw_struct_named(src, aliases, p, vw_word_end(src, p, ast_span_hi(arr))) == vw_no_parts() {
+        return vw_no_parts();
+    }
+    0 - 1
+}
+
+// The cell that the index read `node` takes out of the literal `arr`, its first cell when the
+// index is known at run time only, or 0.
+pub fn vw_cell_of(src: i64, arr: i64, node: i64) -> i64 {
+    if ast_kind(node) != ast_index() {
+        return arr;
+    }
+    let lit: i64 = vw_cell_of(src, arr, ast_child0(node));
+    if lit == 0 {
+        return 0;
+    }
+    if ast_kind(lit) != ast_array_lit() {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    if ast_kind(ast_child1(node)) == ast_int_lit() {
+        i = vw_lit_value(src, ast_child1(node));
+    }
+    if i >= ast_aux(lit) {
+        return 0;
+    }
+    if i < 0 {
+        return 0;
+    }
+    __mind_load_i64(ast_child1(lit) + i * 8)
+}
+
+// An `if` whose first branch ends with a value without parts, or the second one, when it does.
+pub fn vw_plain_if(node: i64) -> i64 {
+    let a: i64 = vw_plain_tail(ast_child1(node));
+    if a == vw_no_parts() {
+        return a;
+    }
+    vw_plain_tail(ast_child2(node))
+}
+
+pub fn vw_plain_tail(blk: i64) -> i64 {
+    if blk == 0 {
+        return 0 - 1;
+    }
+    if ast_aux(blk) == 0 {
+        return 0 - 1;
+    }
+    vw_plain(__mind_load_i64(ast_child0(blk) + (ast_aux(blk) - 1) * 8))
+}
+
+pub fn vw_plain_kind(k: i64) -> i64 {
+    if k == ast_int_lit() {
+        return 1;
+    }
+    if k == ast_float_lit() {
+        return 1;
+    }
+    if k == ast_binop() {
+        return 1;
+    }
+    if k == ast_neg() {
+        return 1;
+    }
+    if k == ast_not() {
+        return 1;
+    }
+    0
 }
 
 // The row of the field that `node` names in struct s, or -1.
@@ -121,20 +243,29 @@ pub fn vw_cell_code(cell: i64, d: i64) -> i64 {
 // The type behind `d` brackets of the type text src[lo..hi). An element that is an array
 // is an address: 64.
 pub fn vw_text_elem(src: i64, aliases: i64, lo: i64, hi: i64, d: i64) -> i64 {
-    if lo >= hi {
+    let p: i64 = vw_text_at(src, lo, hi, d);
+    if p < 0 {
         return vw_unknown();
+    }
+    vw_span_code(src, aliases, p, vw_word_end(src, p, hi))
+}
+
+// Where the type behind `d` brackets starts in the type text src[lo..hi), or -1.
+pub fn vw_text_at(src: i64, lo: i64, hi: i64, d: i64) -> i64 {
+    if lo >= hi {
+        return 0 - 1;
     }
     let c: i64 = load_byte(src, lo);
     if is_space(c) == 1 {
-        return vw_text_elem(src, aliases, lo + 1, hi, d);
+        return vw_text_at(src, lo + 1, hi, d);
     }
     if d > 0 {
         if c != 91 {
-            return vw_unknown();
+            return 0 - 1;
         }
-        return vw_text_elem(src, aliases, lo + 1, hi, d - 1);
+        return vw_text_at(src, lo + 1, hi, d - 1);
     }
-    vw_span_code(src, aliases, lo, vw_word_end(src, lo, hi))
+    lo
 }
 
 pub fn vw_word_end(src: i64, lo: i64, hi: i64) -> i64 {
