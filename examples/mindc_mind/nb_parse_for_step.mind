@@ -7,7 +7,6 @@
 
 import std.vec;
 import nb_ast;
-import nb_lastdef;
 import nb_parse_node;
 import nb_parse_result;
 import nb_walk_writes;

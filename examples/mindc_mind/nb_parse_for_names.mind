@@ -9,7 +9,6 @@ import std.vec;
 import nb_emit_core;
 import nb_ast;
 import nb_lastdef;
-import nb_lex_scan;
 import nb_lex_kinds;
 import nb_parse_skip;
 import nb_parse_words;

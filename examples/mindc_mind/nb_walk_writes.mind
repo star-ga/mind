@@ -7,7 +7,6 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
-import nb_lastdef;
 import nb_branch_memo;
 import nb_walk;
 import nb_walk_ask;

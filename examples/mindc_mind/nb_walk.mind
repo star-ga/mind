@@ -10,10 +10,8 @@
 // turns lockstep_lint.py red, and the walk answers yes for it.
 // PART RULE: intrinsics and other parts only.
 
-import nb_emit_core;
 import nb_ast;
 import nb_lastdef;
-import nb_lex_scan;
 
 // ===== The table: a node kind and the words that hold its nodes =====
 //
