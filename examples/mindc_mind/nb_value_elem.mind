@@ -11,6 +11,8 @@ import nb_ast;
 import nb_emit_core;
 import nb_lex_scan;
 import nb_parse_node;
+import nb_struct_reg;
+import nb_type_alias;
 import nb_value_width;
 import nb_width_env;
 
@@ -48,6 +50,31 @@ pub fn vw_array_text(src: i64, lo: i64, hi: i64) -> i64 {
         return 0;
     }
     vw_type_leaf(lo, hi, 0)
+}
+
+// The row in the struct table of the type that the text src[lo..hi) names, or -1.
+pub fn vw_struct_named(src: i64, aliases: i64, lo: i64, hi: i64) -> i64 {
+    let e: i64 = vw_alias_end(src, aliases, lo, hi);
+    if e >= 0 {
+        return srt_find_by_name(alias_srt(aliases), src, alias_target_lo(aliases, e), alias_target_hi(aliases, e), 0);
+    }
+    srt_find_by_name(alias_srt(aliases), src, lo, hi, 0)
+}
+
+// The row of the field that `node` names in struct s, or -1.
+pub fn vw_field_row(src: i64, aliases: i64, s: i64, node: i64) -> i64 {
+    if s < 0 {
+        return 0 - 1;
+    }
+    srt_field_index(alias_srt(aliases), s, src, ast_child1(node), ast_child2(node), 0)
+}
+
+// The array of field j of struct s, whose table row has the text behind the bracket.
+pub fn vw_field_array(srt: i64, s: i64, j: i64) -> i64 {
+    if srt_field_array_kind(srt, s, j) == 0 {
+        return 0;
+    }
+    vw_type_leaf(srt_field_array_elem_lo(srt, s, j), srt_field_array_elem_hi(srt, s, j), 1)
 }
 
 // The type of an element `d` dimensions below the array `a` (a type leaf or a literal).
