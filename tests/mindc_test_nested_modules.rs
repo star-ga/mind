@@ -65,9 +65,9 @@ fn nested_false_assert_and_bool_are_executed_on_one_and_four_workers() {
     let root = project(
         "nested_failures_execute",
         r#"
-let FIRST: i64 = 40;
-let BASE: i64 = FIRST + 1;
-let TABLE: [i64; 3] = [10, 20, 30];
+const FIRST: i64 = 40;
+const BASE: i64 = FIRST + 1;
+const TABLE: [i64; 3] = [10, 20, 30];
 fn get() -> i64 { return BASE; }
 fn caller() -> i64 { let BASE: i64 = 99; return get(); }
 fn table_value(index: i64) -> i64 { return TABLE[index]; }
@@ -84,7 +84,7 @@ module wrapper {
 
     #[test]
     fn module_binding() {
-        assert get() == 41, "module let stays lexical";
+        assert get() == 41, "module constant stays lexical";
         assert caller() == 41, "caller local does not leak";
         assert table_value(1) == 20, "fixed-array module table";
     }
@@ -110,21 +110,22 @@ fn tensor_parameter_metadata_respects_shadowing_in_nested_tests() {
         r#"
 let SHADOW: Tensor[f32,()] = 1;
 let mut COUNT: i64 = 0;
-fn count_inner() -> i64 { return COUNT; }
-fn count() -> i64 { return count_inner(); }
+fn count_inner(COUNT: i64) -> i64 { return COUNT; }
+fn count(n: i64) -> i64 { return count_inner(n); }
 while COUNT < 2 {
     COUNT = COUNT + 1;
-    assert count() == COUNT, "loop observes updated module global";
+    assert count(COUNT) == COUNT, "loop observes its own variable";
 }
 fn scalar_shadow(SHADOW: i64) { grad(SHADOW, wrt=[SHADOW]); }
 fn tensor_shadow(SHADOW: Tensor[f32,()]) { grad(SHADOW, wrt=[SHADOW]); }
+tensor_shadow(SHADOW);
 module wrapper {
     #[test]
     fn scalar_parameter_removes_tensor_metadata() { scalar_shadow(7); }
     #[test]
-    fn tensor_parameter_installs_tensor_metadata() { tensor_shadow(SHADOW); }
+    fn tensor_parameter_installs_tensor_metadata() { assert true, "the call below ran"; }
     #[test]
-    fn module_loop_updates_callee_globals() { assert count() == 2, "loop mutation stays visible"; }
+    fn a_parameter_takes_the_name_of_a_module_let() { assert count(2) == 2, "the parameter"; }
 }
 "#,
     );

@@ -4415,9 +4415,9 @@ pub fn check_module_types_in_file(
     // The E2005 intrinsic-arity rule, at every expression position (while
     // bodies and conditions, `else if` branches, calls nested as arguments,
     // fn/`for` bodies, match arms, `let` initializers, return expressions, …).
-    // Runs here — once per file, on the whole tree — rather than inside the
-    // fn-body recursion below, so a call in a body is seen exactly once and
-    // without the body pass's diagnostic whitelist.
+    // Runs here, once per file on the whole tree, not in the fn-body recursion below: a call
+    // in a body is seen exactly once, and without the diagnostic whitelist of the body pass.
+    let _file = resolve::module_lets::enter_file();
     #[cfg(feature = "std-surface")]
     intrinsic_call_arity::check(module, src, file, &mut errors);
     #[cfg(any(feature = "std-surface", feature = "cross-module-imports"))]
@@ -4469,6 +4469,7 @@ fn check_module_types_in_file_impl(
     >,
 ) -> Vec<Pretty> {
     let mut errs = Vec::new();
+    let _lets = resolve::module_lets::enter(module);
     let mut tenv = env.clone();
     tenv.reserve(module.items.len());
 
@@ -5005,6 +5006,7 @@ fn check_module_types_in_file_impl(
                         items: stmts.clone(),
                         spelling: Default::default(),
                     };
+                    let _lets = resolve::module_lets::enter(&block_module);
                     resolve::collect_decl_names(&block_module, &mut sibling_decls);
                     let mut inner_env = env.clone();
                     for name in &sibling_decls {
@@ -5204,15 +5206,13 @@ fn check_module_types_in_file_impl(
                 // by the body walk so top-level `let` bindings resolve.
                 check_tail_return_class(body, ret_class, &class_ctx, src, file, &mut errs);
 
-                // Issue #23 — scoped name resolution for the fn body. Replaces
-                // the dropped unknown-identifier / undefined-call diagnostics
-                // (the mini-module filter above keeps only shape + narrowing
-                // codes) with a purpose-built pass that unions all symbol
+                // Issue #23 — scoped name resolution for the fn body. Replaces the dropped
+                // unknown-identifier / undefined-call diagnostics (the mini-module filter above
+                // keeps only shape + narrowing codes) with a purpose-built pass that unions all symbol
                 // sources and tracks nested scope, so it reports E2002/E2003
                 // only for genuinely-unresolvable references. The injected set
-                // is the module env's keys (module fns/consts/lets + any
-                // cross-module symbols merged by the import resolver); passing
-                // them can only make MORE names resolve, never false-positive.
+                // is the module env's keys (module fns/consts + any cross-module symbols
+                // merged by the import resolver). A module `let` stays unresolved.
                 let mut injected: BTreeSet<String> = tenv.keys().cloned().collect();
                 // Symbolic tensor shape-dimension identifiers declared in the
                 // parameter and return types (`fn f(x: tensor<f32[batch, 32]>)
@@ -5300,7 +5300,8 @@ fn check_module_types_in_file_impl(
                         };
                         (msg, resolve::UNKNOWN_IDENT_CODE)
                     };
-                    errs.push(diag_from_span(src, file, msg, u.span, code));
+                    let d = diag_from_span(src, file, msg, u.span, code);
+                    errs.push(resolve::module_lets::help(d, &u.name));
                 }
                 for c in self_host_only_calls {
                     let span = Span::from_offsets(src, c.span.start(), c.span.end(), file);
