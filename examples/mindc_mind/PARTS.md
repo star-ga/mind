@@ -521,3 +521,5 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
   payload.
 - `nb_enum_ctor.mind`: Enum constructors in statement position: the pass over the parsed
   module that turns each one into its allocation and stores.
+- `nb_parse_bimap.mind`: The rows of the `bimap` attribute: its constants, its enums and the
+  rule that no value stands twice.
