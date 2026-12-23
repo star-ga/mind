@@ -1,0 +1,229 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The item chain and the public entry `parse`.
+
+import std.vec;
+import nb_emit_core;
+import nb_ast;
+import nb_attr_mark;
+import nb_lex_kinds;
+import nb_lex_words;
+import nb_parse_node;
+import nb_parse_result;
+import nb_parse_words;
+import nb_parse_skip;
+import nb_parse_expr;
+import nb_parse_policy;
+import nb_parse_item;
+import nb_parse_attr;
+
+pub fn parse_item(toks: Vec, pos0: i64, buf: i64) -> ParseResult {
+    // Stacked inert and policy attributes are skipped in one loop (each one
+    // held a native frame: 247000 `#[inline]` lines overflowed the stack).
+    let mut pos: i64 = pos0;
+    while parse_item_attr_skips(toks, pos, buf) == 1 {
+        pos = skip_balanced_bracket(toks, pos + 2, 1);
+    }
+    let k: i64 = tok_kind(toks, pos);
+    // Item-level attribute (hash + bracketed list, RFC 0012 §5). The `#` lexes to
+    // tk_unsupported,
+    // so WITHOUT this arm the item dropped to the generic fallback, whose skipper
+    // walks `#` `[` .. `]` back to depth 0 and then hands the DECORATED function's
+    // own `{ .. }` body to skip_balanced_brace -- swallowing the entire function.
+    // Measured: a file of nothing but a `test`-annotated fn emitted an EMPTY module.
+    //
+    // Keyed on the literal byte `#` read from the source, NOT on tk_unsupported:
+    // that kind also covers `@`, `'` and `$`, which are not attributes and must keep
+    // failing closed. The oracle draws the same distinction in parse_attribute_list.
+    //
+    // Re-dispatching on the decorated item (rather than falling through) handles
+    // stacked attributes and an annotated `pub fn` for free, and reproduces the oracle's
+    // emitted fn set for every attribute it records but does not act on.
+    if load_byte(buf, tok_lo(toks, pos)) == 35 {
+        if tok_kind(toks, pos + 1) == tk_lbracket() {
+            if tok_kind(toks, pos + 2) == tk_ident() {
+                let alo: i64 = tok_lo(toks, pos + 2);
+                let ahi: i64 = tok_hi(toks, pos + 2);
+                if attr_span_is_bimap(buf, alo, ahi) == 1 {
+                    return parse_bimap_attr(toks, pos, buf);
+                }
+            }
+        }
+    }
+    if k == tk_kw_use() {
+        return parse_use(toks, pos, buf);
+    }
+    if k == tk_kw_pub() {
+        // `pub struct T { .. }` is a struct def (skip `pub`, parse from `struct`);
+        // anything else after `pub` is a pub fn. (main.mind's own structs are bare
+        // `struct`, so this never perturbs the canary fixed point.)
+        if tok_kind(toks, pos + 1) == tk_ident() {
+            let pk_lo: i64 = tok_lo(toks, pos + 1);
+            let pk_hi: i64 = tok_hi(toks, pos + 1);
+            if is_struct_kw(buf, pk_lo, pk_hi) == 1 {
+                return parse_struct_def(toks, pos + 1, buf);
+            }
+            // `pub trait NAME { }` (EMPTY body): the oracle drops the item
+            // entirely, exactly like the bare `trait` arm below — yield ZERO
+            // nodes (node handle 0 = dropped sentinel, skipped by
+            // parse_items_rest). Any other shape falls through to parse_fn_def
+            // unchanged.
+            if is_trait_kw(buf, pk_lo, pk_hi) == 1 {
+                if tok_kind(toks, pos + 2) == tk_ident() {
+                    if tok_kind(toks, pos + 3) == tk_lbrace() {
+                        if tok_kind(toks, pos + 4) == tk_rbrace() {
+                            return pr_new(pos + 5, 0);
+                        }
+                    }
+                }
+            }
+        }
+        return parse_fn_def(toks, pos + 1, buf, 1);
+    }
+    if k == tk_kw_fn() {
+        return parse_fn_def(toks, pos, buf, 0);
+    }
+    let lo: i64 = tok_lo(toks, pos);
+    let hi: i64 = tok_hi(toks, pos);
+    if k == tk_ident() {
+        if is_struct_kw(buf, lo, hi) == 1 {
+            return parse_struct_def(toks, pos, buf);
+        }
+        if is_enum_kw(buf, lo, hi) == 1 {
+            return parse_struct_def(toks, pos, buf);
+        }
+        if is_extern_kw(buf, lo, hi) == 1 {
+            return parse_extern_block(toks, pos, buf);
+        }
+        if is_module_kw(buf, lo, hi) == 1 {
+            // `module NAME { .. }` consumes the whole block to one stub, same
+            // block-skipping shape as an extern block.
+            return parse_extern_block(toks, pos, buf);
+        }
+        if is_const_kw(buf, lo, hi) == 1 {
+            return parse_const_decl(toks, pos, buf);
+        }
+        if is_ident_type(buf, lo, hi) == 1 {
+            return parse_type_alias_stub(toks, pos, buf);
+        }
+        if is_export_kw(buf, lo, hi) == 1 {
+            // `export { a, b }` is a VISIBILITY declaration: it names already-defined
+            // items and lowers to nothing. Verified against the oracle -- the emitted
+            // IR for a program is byte-identical with and without its export block.
+            //
+            // Yield the ZERO dropped-item sentinel (same contract as the empty-trait
+            // arm below), so the program parses exactly as if the block were absent.
+            // Without this arm `export { .. }` reached the generic fallback and became
+            // an ast_unsupported poison marker, which -- correctly, once the B0 guard
+            // was wired -- refused the WHOLE compile. A file exporting its own API is
+            // ordinary MIND, so refusing it made the guard look wrong when the real
+            // gap was that this item shape had no arm.
+            if tok_kind(toks, pos + 1) == tk_lbrace() {
+                return pr_new(skip_balanced_brace(toks, pos + 2, 1), 0);
+            }
+        }
+        if is_trait_kw(buf, lo, hi) == 1 {
+            // `trait NAME { }` with an EMPTY body is the one brace-bodied item
+            // class the oracle accepts — and it DROPS the item entirely (no
+            // module slot), so the whole program must parse as if the item were
+            // absent. Yield ZERO nodes: node handle 0 is the dropped sentinel
+            // that parse_items_rest skips (AST handles are __mind_alloc arena
+            // addresses, never 0). The one-stub-per-item fallback below is a
+            // wrong-bytes miscompile for this class (it emits a module slot the
+            // oracle does not). Non-empty / malformed trait shapes do not
+            // compile in the oracle, so they fall through to the generic
+            // fallback unchanged.
+            if tok_kind(toks, pos + 1) == tk_ident() {
+                if tok_kind(toks, pos + 2) == tk_lbrace() {
+                    if tok_kind(toks, pos + 3) == tk_rbrace() {
+                        return pr_new(pos + 4, 0);
+                    }
+                }
+            }
+        }
+    }
+    // Fallback: an item-start token we do not recognize (`type` alias, or any
+    // other unexpected item). For `;`-terminated items the oracle lowers EACH
+    // unrecognized top-level item to ONE scaffold ConstI64/Output placeholder
+    // pair (the same stub shape as use/import/struct/const items), so the whole
+    // item must parse as ONE node — poisoning per token emitted N stub pairs, a
+    // wrong-bytes miscompile vs the oracle. Consume the entire item (through
+    // its `;` or balanced `{ .. }` body) and keep ONE ast_unsupported POISON
+    // marker: the native driver still fails closed on it (B0 invariant,
+    // unchanged), while the mic@3 item loop emits exactly one stub pair,
+    // matching the oracle byte-for-byte on `;`-terminated items. (The empty-body
+    // `trait NAME { }` class is intercepted above and dropped entirely, matching
+    // the oracle; OTHER brace-bodied shapes remain a known separate gap — see
+    // skip_unknown_item.) main.mind's
+    // own top-level items (import/pub/fn/struct/enum/extern/module/const) are
+    // all recognized above, so this fallback is never reached on the self-host
+    // source and the canary fixed point is unchanged.
+    parse_unknown_item(toks, pos)
+}
+
+pub fn parse_items_rest(toks: Vec, pos: i64, buf: i64, acc: Vec) -> ParseResult {
+    // A declaration list is flat. Recursing once per declaration retained
+    // a native frame per item; a wide source needs no such stack growth.
+    let mut p: i64 = pos;
+    let mut items: Vec = acc;
+    while at_eof(toks, p) == 0 {
+        let one: ParseResult = parse_item(toks, p, buf);
+        let nn: i64 = pr_node(one);
+        // Zero is the dropped-item sentinel: retain declaration order but no
+        // module slot for an export or an empty trait.
+        if nn != 0 {
+            items = vec_push(items, nn);
+        }
+        p = pr_pos(one);
+    }
+    let s: i64 = ast_new_block(0, 0, vec_addr(items), vec_len(items));
+    pr_new(p, s)
+}
+
+// True iff the whole token stream is a single bare top-level EXPRESSION (no
+// items): it begins with an expression-start token (int literal, `(`, or unary
+// `-`). A real program begins with an item keyword (use/import/fn/struct/const/
+// enum/extern/module), so this never misfires — main.mind starts with `import`,
+// keeping its self-host flip byte-identical.
+pub fn is_bare_expr_program(toks: Vec) -> i64 {
+    if at_eof(toks, 0) == 1 {
+        return 0;
+    }
+    let k: i64 = tok_kind(toks, 0);
+    if k == tk_int() {
+        return 1;
+    }
+    if k == tk_lparen() {
+        return 1;
+    }
+    if k == tk_minus() {
+        return 1;
+    }
+    0
+}
+
+// ===== Public entry: parse =====
+
+pub fn parse(toks: Vec, buf: i64) -> i64 {
+    if policy_contracts_valid(buf, toks) == 0 {
+        let poison: i64 = ast_new_leaf(ast_unsupported(), 0, 0);
+        let onep: Vec = vec_push(vec_new(), poison);
+        return ast_new_program(0, 0, vec_addr(onep), vec_len(onep));
+    }
+    // A bare top-level expression (`1 + 2 * 3`) IS the whole program: parse it as
+    // one expression so lower_program const-folds it (emit_bare_expr), matching
+    // mindc-Rust. Otherwise parse a sequence of items as usual.
+    if is_bare_expr_program(toks) == 1 {
+        let e: ParseResult = parse_expr(toks, 0, buf);
+        let one: Vec = vec_push(vec_new(), pr_node(e));
+        return ast_new_program(0, 0, vec_addr(one), vec_len(one));
+    }
+    let acc: Vec = vec_new();
+    let res: ParseResult = parse_items_rest(toks, 0, buf, acc);
+    let s: i64 = pr_node(res);
+    let items_addr: i64 = ast_child0(s);
+    let items_len: i64 = ast_aux(s);
+    ast_new_program(0, 0, items_addr, items_len)
+}

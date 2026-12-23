@@ -13,8 +13,9 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
     "examples/emit_ir/main.mind",
     "examples/lexer/main.mind",
     // load_byte and the other `& 255` emitter helpers live in this part, so the
-    // bare bitwise refusal lands here and main.mind is a legacy-parse skip.
+    // bare bitwise refusal lands here and in main.mind, whose first refused form is a mask too.
     "examples/mindc_mind/nb_emit_core.mind",
+    "examples/mindc_mind/main.mind",
     // Moved from main.mind: SHA-256 word ops and big-number shifts use bitwise operators.
     "examples/mindc_mind/nb_float_lit.mind",
     "examples/mindc_mind/nb_float_lit2.mind",

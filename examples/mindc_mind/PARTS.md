@@ -531,3 +531,4 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
   parameters and `use`.
 - `nb_parse_attr.mind`: Attributes in front of an item: the inert names, the raw_memory mark
   and its report, and the skip to the item.
+- `nb_parse_top.mind`: The item chain and the public entry `parse`.
