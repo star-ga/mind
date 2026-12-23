@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4168 | **Est. tokens:** ~6,783,712
-**Generated:** 2026-12-23 04:31 UTC
+**Files:** 4174 | **Est. tokens:** ~6,785,666
+**Generated:** 2026-12-23 07:30 UTC
 
 ## Token Budget Guide
 
@@ -55,7 +55,7 @@
 | `docs/rfcs/` | 35 | ~179,087 |
 | `docs/roadmap/` | 1 | ~5,187 |
 | `docs/specs/` | 2 | ~2,205 |
-| `examples/` | 28 | ~50,522 |
+| `examples/` | 28 | ~50,561 |
 | `examples/arithmetic_circuits/` | 2 | ~1,837 |
 | `examples/bimap_currency/` | 3 | ~780 |
 | `examples/bimap_pairs/` | 3 | ~853 |
@@ -123,6 +123,8 @@
 | `examples/quant/monte_carlo_gbm/` | 2 | ~13,995 |
 | `examples/quant/portfolio_risk/` | 2 | ~19,924 |
 | `examples/research/` | 2 | ~518 |
+| `examples/twelve_days/` | 4 | ~1,621 |
+| `examples/twelve_days/short/` | 2 | ~253 |
 | `examples/typecheck/` | 5 | ~14,553 |
 | `examples/zoo/` | 6 | ~12,518 |
 | `experiments/global-vs-local/` | 7 | ~6,487 |
@@ -273,7 +275,7 @@
 | `tests/cross_substrate_identity/u64-ops/` | 2 | ~1,054 |
 | `tests/diagnostics_parse/` | 2 | ~5,035 |
 | `tests/div_trap_engine_parity/` | 1 | ~694 |
-| `tests/fixtures/` | 14 | ~29,822 |
+| `tests/fixtures/` | 14 | ~29,863 |
 | `tests/fixtures/evidence/` | 2 | ~181 |
 | `tests/fixtures/f64_abi_negative/` | 3 | ~192 |
 | `tests/fixtures/mic3_literal_corpus_0105/` | 22 | ~1,071 |
@@ -2348,7 +2350,7 @@
 - `README.md` (~3343 tok, huge) — examples/quant — deterministic derivative pricing
 ### `examples/`
 
-- `README.md` (~2371 tok, huge) — MIND Examples
+- `README.md` (~2410 tok, huge) — MIND Examples
 - `remizov_benchmark.mind` (~6400 tok, huge) — ASPIRATIONAL DEMO — not yet buildable with the open mindc.
 - `remizov_feynman.mind` (~2894 tok, huge) — ASPIRATIONAL DEMO — not yet buildable with the open mindc.
 - `remizov_gpu.mind` (~2662 tok, huge) — ASPIRATIONAL DEMO — not yet buildable with the open mindc.
@@ -2362,6 +2364,16 @@
 ### `examples/`
 
 - `tiny_edge_model.mind` (~1876 tok, huge) — Tiny Edge Model Example
+### `examples/twelve_days/`
+
+- `Mind.toml` (~65 tok, small) — [package]
+- `README.md` (~492 tok, medium) — The Twelve Days of Christmas
+- `expected_stdout.txt` (~590 tok, large) — On the first day of Christmas my true love gave to me
+- `main.mind` (~474 tok, medium) — The Twelve Days of Christmas, in MIND.
+### `examples/twelve_days/short/`
+
+- `Mind.toml` (~59 tok, small) — [package]
+- `main.mind.txt` (~194 tok, small) — import std.io;import std.string;fn m(p:i64,n:i64,d:i64)->i64{let s=string_addr("
 ### `examples/typecheck/`
 
 - `bootstrap_smoke.py` (~2608 tok, huge)
@@ -3696,7 +3708,7 @@
 - `fixed_array_struct_field_run.rs` (~6790 tok, huge) — Copyright 2026 STARGA Inc.
 ### `tests/fixtures/`
 
-- `alloc_checked_rows_0106.tsv` (~3504 tok, huge) — # ALLOC-CHECKED rows (0.10.6, choice ii): path, mic@3 sha256 at the base (bdf1be
+- `alloc_checked_rows_0106.tsv` (~3545 tok, huge) — # ALLOC-CHECKED rows (0.10.6, choice ii): path, mic@3 sha256 at the base (bdf1be
 - `autodiff.mind` (~55 tok, small) — Minimal differentiable program for the --emit-grad-ir CLI test.
 ### `tests/fixtures/evidence/`
 
