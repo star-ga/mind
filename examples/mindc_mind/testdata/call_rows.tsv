@@ -199,12 +199,12 @@ line.plus.assign_next_line	0B	fn main() -> i64 {\n    let mut a: i64 = 4\n    a\
 line.plus.assign_operand_next_line	53	fn main() -> i64 {\n    let mut a: i64 = 44\n    a +=\n    9\n    return a\n}
 line.eq.index_next_line	0B	fn main() -> i64 {\n    let mut a: [i64; 2] = [5, 7]\n    a[0]\n    = 9\n    return a[0]\n}
 line.eq.field_next_line	0B	struct P { x: i64, y: i64 }\nfn main() -> i64 {\n    let mut p: P = P { x: 6, y: 7 }\n    p.x\n    = 9\n    return p.x\n}
-stray.f1	0B	fn main() -> i64 {\n    let mut a: i64 = 4;\n    a\n    = 9;\n    return a + 1\n}
-stray.f2	0B	fn main() -> i64 {\n    let mut a: i64 = 4;\n    a\n    = 9;\n    return 77\n}
-stray.f3	0B	fn main() -> i64 {\n    let mut a: i64 = 4;\n    a\n    = 9;\n    a = 6;\n    return a\n}
+stray.f1	10	fn main() -> i64 {\n    let mut a: i64 = 4;\n    a\n    = 9;\n    return a + 1\n}
+stray.f2	77	fn main() -> i64 {\n    let mut a: i64 = 4;\n    a\n    = 9;\n    return 77\n}
+stray.f3	6	fn main() -> i64 {\n    let mut a: i64 = 4;\n    a\n    = 9;\n    a = 6;\n    return a\n}
 stray.f4	0B	fn main() -> i64 {\n    let mut a: i64 = 4;\n    a\n    = return 5;\n    return a\n}
 stray.f5	0B	fn main() -> i64 {\n    let mut a: i64 = 4;\n    a + 1\n    = 9;\n    return a\n}
-stray.f6	0B	fn main() -> i64 {\n    let mut a: i64 = 4;\n    let b: i64 = 3;\n    b\n    = 9;\n    return a\n}
+stray.f6	4	fn main() -> i64 {\n    let mut a: i64 = 4;\n    let b: i64 = 3;\n    b\n    = 9;\n    return a\n}
 stray.f7	0B	fn main() -> i64 {\n    let mut a: i64 = 4;\n    4\n    = 9;\n    return a\n}
 stray.stray_paren	0B	fn main() -> i64 { let a: i64 = 4; ) return a; }
 stray.stray_eq	0B	fn main() -> i64 { let a: i64 = 4; = return a; }
