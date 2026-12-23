@@ -43,8 +43,7 @@ fn has_attribute_token(src: &str) -> bool {
     false
 }
 
-#[test]
-fn bootstrap_source_is_attribute_free() {
+pub fn check() {
     for src in [
         "// expands #[bimap]\r\nfn main() {}",
         r##"fn text() { "#[target]"; }"##,

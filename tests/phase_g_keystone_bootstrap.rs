@@ -119,6 +119,11 @@ fn scratch() -> PathBuf {
 #[path = "phase_g_keystone_bootstrap/attribute_free.rs"]
 mod attribute_free;
 
+#[test]
+fn bootstrap_source_is_attribute_free() {
+    attribute_free::check();
+}
+
 /// Return the lowercase hex-encoded FIPS 180-4 SHA-256 of `bytes`.
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};

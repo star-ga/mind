@@ -1701,7 +1701,7 @@ jobs:
           export CF_STAGE1="$cf/stage1.elf" CF_STAGE1_BOUNDED="$cf/stage1_bounded.elf"
           python3 scripts/run_gate.py --min-asserted 2 examples/mindc_mind/self_host_native_cf_smoke.py --derive-only "$cf" || fail=1
           python3 scripts/run_gate.py --min-asserted 90 examples/mindc_mind/self_host_native_cf_smoke.py --bounded-only --deep-only --capacity-only || fail=1
-          python3 scripts/run_gate.py --min-asserted 31 examples/mindc_mind/self_host_native_cf_smoke.py --flat-only || fail=1
+          python3 scripts/run_gate.py --min-asserted 32 examples/mindc_mind/self_host_native_cf_smoke.py --flat-only || fail=1
           exit $fail
         working-directory: ${{ github.workspace }}
 
