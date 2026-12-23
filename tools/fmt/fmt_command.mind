@@ -75,7 +75,7 @@ fn kept_of(m: i64, path: i64, len: i64) -> i64 {
             to_len = buf_len(real);
         }
     }
-    kept_name(m, buf_new(m), to, to_len)
+    kept_name(buf_new(m), to, to_len)
 }
 
 // Did a run that wrote into this file not come to its end? Then the file beside it has the
@@ -130,7 +130,7 @@ fn write_file(c: i64, m: i64, path: i64, len: i64, src: i64, text: i64) -> i64 {
         r = replace_file(m, to, to_len, buf_addr(src), buf_len(src), buf_addr(text), buf_len(text));
     }
     if r - err_kept() == 0 {
-        return say_kept(c, m, path, len, kept_name(m, buf_new(m), to, to_len));
+        return say_kept(c, m, path, len, kept_name(buf_new(m), to, to_len));
     }
     if r < 0 {
         let b: i64 = say_file_error(c, path, len, ": cannot write: ");

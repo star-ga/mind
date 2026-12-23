@@ -37,28 +37,16 @@ fn temporary_name(b: i64, path: i64, len: i64, k: i64) -> i64 {
     buf_to_cstr(b)
 }
 
-// The name of the file that keeps the new text of `path`: `.NAME.fmt-keep` beside it. A name has
-// at most 255 bytes, so a long one is cut, and the device and inode of its file stand behind it:
-// `.START.DEVICE.INODE.fmt-cut`, which no other file of the folder can have. Neither ends in
-// `.mind`, so no walk of a folder formats it.
-pub fn kept_name(m: i64, b: i64, path: i64, len: i64) -> i64 {
+// The name of the file that keeps the new text of `path`: `.NAME.fmt-keep` beside it. It does
+// not end in `.mind`, so no walk of a folder formats it. A name has at most 255 bytes, so there
+// is no such file for a name of more than 245 bytes, and no write into such a file.
+pub fn kept_name(b: i64, path: i64, len: i64) -> i64 {
     let n: i64 = folder_len(path, len);
     buf_set_len(b, 0);
     buf_push_bytes(b, path, n);
     buf_push_str(b, ".");
-    if len - n <= 245 {
-        buf_push_bytes(b, path + n, len - n);
-        buf_push_str(b, ".fmt-keep")
-    } else {
-        let s: i64 = stat_new(m);
-        stat_path(s, path, 1);
-        buf_push_bytes(b, path + n, 200);
-        buf_push_str(b, ".");
-        buf_push_i64(b, stat_dev(s));
-        buf_push_str(b, ".");
-        buf_push_i64(b, stat_ino(s));
-        buf_push_str(b, ".fmt-cut")
-    }
+    buf_push_bytes(b, path + n, len - n);
+    buf_push_str(b, ".fmt-keep");
     buf_to_cstr(b)
 }
 
@@ -234,7 +222,11 @@ fn same_entry(m: i64, path: i64, s: i64) -> i64 {
 // The bytes of the old file are read again directly before the write. A save by another program
 // between that read and the end of the write is lost: no call used here does both in one step.
 fn replace_in_place(m: i64, path: i64, path_len: i64, s: i64, old: i64, old_len: i64, a: i64, len: i64) -> i64 {
-    let kept: i64 = kept_name(m, buf_new(m), path, path_len);
+    // A cut name could be the name of the kept file of another source, so a long name is refused.
+    if path_len - folder_len(path, path_len) > 245 {
+        return err_long();
+    }
+    let kept: i64 = kept_name(buf_new(m), path, path_len);
     let pin: i64 = mem_zeroed(m, 8);
     __mind_store_i64(pin, 0 - 1);
     let mut e: i64 = keep_new_text(m, path, kept, stat_mode(s) & 511, old, old_len, a, len, pin);

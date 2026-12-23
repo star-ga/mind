@@ -1,5 +1,5 @@
 # Images of the tools that are written in MIND, one row for each tools/mind/<tool>.mind and each
 # project folder tools/<tool> whose image is here.
 # file<TAB>size<TAB>sha256. docs/mind-tools.md says how to make an image and its row.
-fmt.elf	707520	44d24cf824f8615198e4ffff43d90148e88ea1b8729a8c0e91bef29550cb4b85
+fmt.elf	707408	58f8802d910fc45a60f0c6f54ce08700b1f98d90f8c70afbd5c290f71373bc8f
 trailing_whitespace.elf	16920	9d248459340336ec99d26126d9823c89eed2396edaf857ccdaec37681ad8a691

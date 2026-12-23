@@ -39,6 +39,9 @@ pub fn err_link() -> i64 {
 pub fn err_gone() -> i64 {
     0 - 20007
 }
+pub fn err_long() -> i64 {
+    0 - 20008
+}
 pub fn err_folder() -> i64 {
     0 - 20006
 }
@@ -182,15 +185,6 @@ fn push_error_words(b: i64, n: i64) -> i64 {
     if n == 39 {
         return buf_push_str(b, "Directory not empty");
     }
-    if n == 75 {
-        return buf_push_str(b, "Value too large for defined data type");
-    }
-    if n == 9 {
-        return buf_push_str(b, "Bad file descriptor");
-    }
-    if n == 22 {
-        return buf_push_str(b, "Invalid argument");
-    }
     buf_push_str(b, "The system refused")
 }
 
@@ -210,6 +204,9 @@ fn push_own_error(b: i64, r: i64) -> i64 {
     }
     if r - err_gone() == 0 {
         return 1 + buf_push_str(b, "another program removed or replaced the new file, so the file stays as it is");
+    }
+    if r - err_long() == 0 {
+        return 1 + buf_push_str(b, "the file has another owner or group, so it is written in place, and that needs a name of at most 245 bytes");
     }
     if r - err_folder() == 0 {
         return 1 + buf_push_str(b, "the name of the folder is not known");

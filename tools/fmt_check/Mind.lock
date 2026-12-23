@@ -5,7 +5,7 @@ schema_version = 1
 name = "mindc_mind_fmt"
 source = "path:../fmt"
 rev = ""
-tree_sha256 = "814b07e74111ba9c00ad1fbebb9b674011c3134af6ccb1ae8a51419042189cdf"
+tree_sha256 = "40bf0056aa84da989969669e90aa2f57fb2dd3c9cfa9a4978ca48701d8a6ed29"
 
 [[dependencies]]
 name = "mindc_mind_front"

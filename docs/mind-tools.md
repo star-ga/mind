@@ -109,9 +109,9 @@ extended attributes stay. The file beside it is then `.NAME.fmt-keep` and is rem
 A run that is killed during such a write leaves `.NAME.fmt-keep`. Either it or the source has the text in full: the
 source when the run ended before it opened the source, the kept file later. The next run does not format that file. It
 names both and exits with status 1. A write that fails puts the old text back. When the old file is not open for writing
-to you, the rename is used, and the file gets your owner and group. A file name of more than 245 bytes is cut in the name of the kept file, which then has the device and inode of the source
-behind it and ends in `.fmt-cut`. When the kept file is equal to the source and the source is formatted, the next run
-removes it.
+to you, the rename is used, and the file gets your owner and group. A file that would be written in place and has a name of more than 245 bytes is not written: there is no room for the
+name of the kept file, so the command says so and exits with status 1. When the kept file is equal to the source and the
+source is formatted, the next run removes it.
 
 ## Where an image starts
 

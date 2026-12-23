@@ -176,10 +176,21 @@ runs:
           strace -qq -o /dev/null -e trace=renameat -e inject=renameat:delay_enter=1000000 "$F" y.mind 2> y.err & b=$!
           wait "$a" || { cat x.err; fail "two runs with a delay: status of x"; }; wait "$b" || { cat y.err; fail "two runs with a delay: status of y"; }
           cmp x.mind x.want && cmp y.mind y.want || fail "two runs with a delay: a file has another text"; cd ..; rm -rf two
+          # The same order, and the second run is killed before its write: the first one keeps its own text.
+          cases=$((cases + 1)); mkdir two; cd two; echo 'fn  ax( ){ g( 1 ) }' > x.mind; echo 'fn  by( ){ g( 2 ) }' > y.mind; "$F" --stdin < x.mind > x.want
+          strace -qq -o /dev/null -e trace=umask -e inject=umask:delay_enter=600000:when=2 "$F" x.mind 2> x.err & a=$!; sleep 0.25
+          strace -qq -o /dev/null -e trace=write -e inject=write:signal=KILL:when=1 "$F" y.mind 2> y.err & b=$!
+          wait "$a" || { cat x.err; fail "a killed second run: status of x"; }; wait "$b" && fail "the second run was not killed"
+          cmp x.mind x.want || fail "a killed second run: x has another text"; cd ..; rm -rf two
+          # Somebody else puts a file in the place of the new one: the run does not rename it.
+          cases=$((cases + 1)); mkdir two; cd two; echo 'fn  ax( ){ g( 1 ) }' > x.mind; cp x.mind x.before
+          strace -qq -o /dev/null -e trace=fcntl -e inject=fcntl:delay_exit=1000000 "$F" x.mind 2> x.err & a=$!; sleep 0.5
+          rm -f -- .mind-fmt.0.tmp; : > .mind-fmt.0.tmp; r=0; wait "$a" || r=$?
+          [ "$r" = 1 ] && cmp x.mind x.before && grep -qF "removed or replaced the new file" x.err || { cat x.err; fail "a replaced new file: exit $r"; }; cd ..; rm -rf two
         fi
-        # A long name: the kept file is found by the next run.
-        cases=$((cases + 1)); long=$(printf 'n%.0s' $(seq 250)).mind; big > "$long"; chgrp "$other" "$long"; "$F" "$long" > "$D/out" 2> "$D/err" || { cat "$D/err"; fail "a long name"; }
-        "$F" --check "$long" || fail "a long name is not formatted"; rm -f -- "$long"
+        # A long name has no room for the name of a kept file, so no write in place is made.
+        cases=$((cases + 1)); long=$(printf 'n%.0s' $(seq 244)).mind; big > "$long"; chgrp "$other" "$long"; cp "$long" "$D/before"; r=0; "$F" "$long" > "$D/out" 2> "$D/err" || r=$?
+        [ "$r" = 1 ] && grep -qF "a name of at most 245 bytes" "$D/err" && cmp "$long" "$D/before" && [ -z "$(find . -name '.mind-fmt.*' -o -name '*.fmt-keep')" ] || { cat "$D/err"; fail "a long name: exit $r"; }; rm -f -- "$long"
         # A file that a write left: the run names it and changes nothing.
         big > a.mind; echo "fn f() {}" > .a.mind.fmt-keep
         cases=$((cases + 1)); cp -p a.mind "$D/before"; r=0; "$F" a.mind > "$D/out" 2> "$D/err" || r=$?
