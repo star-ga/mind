@@ -519,3 +519,5 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
 - `nb_parse_block.mind`: The recursive core, part 6: blocks, the body of a fn and `if`.
 - `nb_parse_match.mind`: The recursive core, part 7: `match` and the constructors with a
   payload.
+- `nb_enum_ctor.mind`: Enum constructors in statement position: the pass over the parsed
+  module that turns each one into its allocation and stores.
