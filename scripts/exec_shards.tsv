@@ -2,6 +2,7 @@
 # shards<TAB>tier<TAB>N: ci.yml runs the tier as the shards 1 to N, one shard in one part of its job.
 # pin<TAB>tier<TAB>target<TAB>K<TAB>seconds: a slow target (10 s or more, the slower of the two LLVM jobs of one hosted run of 2026-12-23) sits in shard K. Each other
 #   target, also a new one, sits in shard crc32(name) % N + 1: a new test file needs no row. @lib, @bins and @doc are the unit tests and the doctests.
+#   mic3_unchanged_proofs: 123 s is one run of 2026-12-23 on a 32-CPU host with other work; no hosted run yet. It stays in the shard of its hash.
 # split<TAB>tier<TAB>target<TAB>K<TAB>test: a target too long for one shard is split by test (measured on hosted runners, 2026-12-23: 1461 s whole).
 #   Each #[test] of the file has one row: a new test there needs a row, and the gate is red without it.
 # floor<TAB>tier<TAB>K<TAB>tests: the tests that shard K must execute, 0.8 % under the measured count (exec: 4311 tests in 6 shards). A change of a
@@ -18,6 +19,7 @@ pin	exec	g2_differential_mlir	6	361
 pin	exec	g2_diff_tensor_param_grammar	4	218
 pin	exec	std_tls_x509_import	3	147
 pin	exec	std_bundled_module_table	3	145
+pin	exec	mic3_unchanged_proofs	3	123
 pin	exec	alloc_checked_sites	4	70
 pin	exec	call_arity_places_run	4	64
 pin	exec	std_substrate_native_link	3	56

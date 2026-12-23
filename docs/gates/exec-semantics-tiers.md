@@ -345,6 +345,9 @@ part, in all but one, or in all.
   `mic3_cli_emit` run in this tier with the test profile (debug assertions and overflow
   checks on) and in the self-host job with `--release`. These are two different compilers
   under test, so both runs stay.
+  Of `mic3_unchanged_proofs`, the byte baseline runs in the self-host job only. The compare of
+  the MLIR text from the decoded bytes runs in both; the file
+  `examples/mindc_mind/main.mind` is compared in the self-host job only.
 * `cross_substrate_identity` and `mindfuzz_cross_substrate` run in this tier and in the job
   `cross_substrate_identity`. That job runs them on x86 and on ARM and keeps the receipts and
   the digest that the cross-runner compare needs, so both runs stay.
