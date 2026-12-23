@@ -72,7 +72,11 @@ function checkTests(scratch, pkg) {
   const file = join(scratch, "report.json");
   npm(["test", "--", "--reporter=json", `--outputFile=${file}`], pkg);
   const report = JSON.parse(readFileSync(file, "utf8"));
-  return { problems: testProblems(report, TEST_FLOOR), note: `${report.numPassedTests} passed` };
+  const dir = join(pkg, "test");
+  const read = new Set((report.testResults ?? []).map(result => relative(dir, result.name)));
+  const unread = [...filesOf(dir).keys()].filter(name => /\.[cm]?[jt]sx?$/.test(name) && !read.has(name));
+  const problems = [...testProblems(report, TEST_FLOOR), ...unread.map(name => `the runner did not read test/${name}`)];
+  return { problems, note: `${report.numPassedTests} passed` };
 }
 
 function checkDist(scratch, pkg) {
@@ -115,12 +119,13 @@ function planted(name, problems, want) {
   return ok;
 }
 
-/** A package with no test, and with a dist/ that is not what its build makes. */
+/** A package with no test, with a test file that its runner does not read, and with a dist/ that is not what its build makes. */
 function badPackage(dir) {
-  for (const sub of ["src", "dist"]) mkdirSync(join(dir, sub), { recursive: true });
+  for (const sub of ["src", "dist", "test"]) mkdirSync(join(dir, sub), { recursive: true });
   writeFileSync(join(dir, "package.json"), '{"scripts": {"test": "node src/run.mjs", "build": "node src/run.mjs"}}');
   writeFileSync(join(dir, "tsconfig.json"), "{}");
   writeFileSync(join(dir, "dist", "a.js"), "old");
+  writeFileSync(join(dir, "test", "new.spec.ts"), "");
   writeFileSync(join(dir, "src", "run.mjs"), `
     import { mkdirSync, writeFileSync } from "node:fs";
     const report = process.argv.find(a => a.startsWith("--outputFile="))?.split("=")[1];
@@ -169,6 +174,7 @@ function selfTest() {
       planted("stale file", distProblems(built, tree("stale", d => writeFileSync(join(d, "old.js"), ""))), "has no source"),
       planted("empty build", distProblems(none, none), "nothing was compared"),
       planted("package with no test", status(checkTests, badPackage(join(scratch, "bad"))), "status 1, [FAIL] x: 0 tests passed, the floor is"),
+      planted("package with a test file that is not read", status(checkTests, join(scratch, "bad")), "[FAIL] x: the runner did not read test/new.spec.ts"),
       planted("package with an old dist", status(checkDist, join(scratch, "bad")), "status 1, [FAIL] x: dist/a.js is not what the build makes"),
     );
   } finally {
