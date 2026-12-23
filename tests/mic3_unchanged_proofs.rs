@@ -404,8 +404,8 @@ fn identity_rebless_only_for_literal_modules() {
 /// that the back end reads is in the bytes, and the `trace_hash` binds it. `KNOWN` names the modules
 /// that break the rule today: the types of parameters and results are not in the bytes. With the
 /// types of the source in the decoded module their texts must be equal, so no other fact is missing.
-/// The list only gets shorter: a new name is red, and a listed module whose texts became equal
-/// without the types is red until its line goes.
+/// A new name is red until it has its row, and a listed module whose texts became equal without the
+/// types is red until its line goes.
 #[cfg(all(
     feature = "mlir-build",
     feature = "std-surface",
@@ -424,7 +424,7 @@ mod decoded_text {
     const KNOWN: &str = "tests/fixtures/mic3_decoded_mlir_known.tsv";
     /// The exact number of modules with a live text on 2026-12-23, without `RELEASE_ONLY`: a module
     /// that stops to build is red. Raise it when a new module builds.
-    const MIN_COMPARED: usize = 1_418;
+    const MIN_COMPARED: usize = 1_619;
     /// An unlisted module of the corpus for the planted fault.
     const PLANT: &str = "examples/collatz.mind";
     /// A listed module for the planted fault.

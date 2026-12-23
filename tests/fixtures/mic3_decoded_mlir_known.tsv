@@ -1,4 +1,4 @@
-# Modules whose MLIR text from the decoded bytes differs from the text of the live module: path, tab, reason. With the function types of the source the texts are equal. The list only gets shorter.
+# Modules whose MLIR text from the decoded bytes differs from the text of the live module: path, tab, reason. With the function types of the source the texts are equal. A new program with such a type needs a row, and the test proves the reason of each row.
 examples/anthropobrot.mind	the type f64 of a parameter or a result is not in the bytes
 examples/columnar/tiled_fold.mind	the type f64 of a parameter or a result is not in the bytes
 examples/cos_dottie.mind	the type f64 of a parameter or a result is not in the bytes
@@ -67,9 +67,18 @@ tests/mindcraft/lint/q16_overflow/positive.mind	the type i32 of a parameter or a
 tests/mindcraft/lint/shadowing/negative.mind	the type i32 of a parameter or a result is not in the bytes
 tests/mindcraft/lint/shadowing/positive.mind	the type i32 of a parameter or a result is not in the bytes
 tests/mindcraft/lint/unused_import/positive.mind	the type i32 of a parameter or a result is not in the bytes
+tests/native_canaries/fixtures/native-bool-logic/kernel.mind	the type bool of a parameter or a result is not in the bytes
+tests/native_canaries/fixtures/native-calls/kernel.mind	the type f64 of a parameter or a result is not in the bytes
+tests/native_canaries/fixtures/native-f64-convert/kernel.mind	the type f64 of a parameter or a result is not in the bytes
+tests/native_canaries/fixtures/native-f64-sqrt/kernel.mind	the type f64 of a parameter or a result is not in the bytes
+tests/native_canaries/fixtures/native-int-match-guard/kernel.mind	the type bool of a parameter or a result is not in the bytes
+tests/native_canaries/fixtures/native-value-if/kernel.mind	the type f64 of a parameter or a result is not in the bytes
 tests/runtime/elementwise_add.mind	the type Tensor of a parameter or a result is not in the bytes
 tests/selfhost_gaps/andor_and_direct_1.mind	the type bool of a parameter or a result is not in the bytes
 tests/selfhost_gaps/cast_i32_1.mind	the type i32 of a parameter or a result is not in the bytes
 tests/selfhost_gaps/never_wrong/neg_float_1.mind	the type f64 of a parameter or a result is not in the bytes
 tests/selfhost_gaps/never_wrong/neg_float_in_if_1.mind	the type f64 of a parameter or a result is not in the bytes
 tests/shapes/broadcast_compatible.mind	the type Tensor of a parameter or a result is not in the bytes
+tools/loops_check/tests/equal.mind	the type i32 of a parameter or a result is not in the bytes
+tools/loops_check/tests/narrow.mind	the type i32 of a parameter or a result is not in the bytes
+tools/loops_check/tests/wide.mind	the type u64 of a parameter or a result is not in the bytes
