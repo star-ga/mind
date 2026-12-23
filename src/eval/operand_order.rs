@@ -18,12 +18,13 @@ use crate::eval::closures::{node_children_mut, node_children_ref};
 
 pub(super) mod assigned;
 mod guards;
+pub(super) mod match_names;
 use assigned::Of;
 
 pub(super) type Names = BTreeSet<String>;
 
 /// The start of the name that this pass gives an operand.
-const HIDDEN: &str = "__mind_operand_";
+pub(super) const HIDDEN: &str = "__mind_operand_";
 
 /// Is `name` the name of an operand? The operand keeps its own type, that of a literal too.
 pub(super) fn is_operand(name: &str) -> bool {

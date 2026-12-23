@@ -15,15 +15,32 @@ use super::HashMap;
 use super::ast;
 use crate::ast::Literal;
 #[cfg(feature = "std-surface")]
+use crate::eval::operand_order::assigned::{self, Of};
+#[cfg(feature = "std-surface")]
 use crate::ir::{Instr, ValueId};
 
-/// Does a value-position block assign an outer variable at its own level? Only the branch
-/// lowering threads that assignment out of the block. A block of `let`s and expressions (the
-/// shape that the `match` desugar builds) keeps the straight-line arm, so its bytes do not move.
+/// Does a value-position block assign a variable, at any depth? Only the branch lowering
+/// threads an assignment to an outer variable out of the block, and keeps one to a local in it.
+/// A block of `let`s and expressions (the shape that the `match` desugar builds) keeps the
+/// straight-line arm, so its bytes do not move.
+#[cfg(feature = "std-surface")]
 pub(super) fn needs_branch_form(stmts: &[ast::Node]) -> bool {
-    stmts
-        .iter()
-        .any(|stmt| matches!(stmt, ast::Node::Assign { .. }))
+    !assigned::in_list(stmts, Of::VariableOrLocal).is_empty()
+}
+
+/// The low-level profile has no block in value position.
+#[cfg(not(feature = "std-surface"))]
+pub(super) fn needs_branch_form(_stmts: &[ast::Node]) -> bool {
+    false
+}
+
+/// Give `env` the variables that the value of a statement of a region assigned; `instrs` are
+/// those of the value.
+#[cfg(feature = "std-surface")]
+pub(super) fn thread_value(instrs: &[Instr], env: &mut HashMap<String, ValueId>) {
+    for (name, id) in value_region_outer_rebindings(instrs, 0, env) {
+        env.insert(name, id);
+    }
 }
 
 /// The block as the branch of an `if` whose condition is the constant 1.

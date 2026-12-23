@@ -1373,6 +1373,10 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     #[cfg(feature = "std-surface")]
     let module = ordered.as_ref().unwrap_or(module);
     #[cfg(feature = "std-surface")]
+    let apart = super::operand_order::match_names::normalize(module);
+    #[cfg(feature = "std-surface")]
+    let module = apart.as_ref().unwrap_or(module);
+    #[cfg(feature = "std-surface")]
     let exits = match super::region_exit::normalize(module) {
         Ok(exits) => exits,
         Err(span) => {
@@ -1911,13 +1915,11 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
                 ir.instrs.push(Instr::Output(id));
             }
             other => {
-                let id = lower_expr(other, &mut ir, &env, &struct_env, receiver_types, context);
-                // #6: thread nested-region exit rebindings (a `while`/`if`
-                // statement that mutates an outer var) back into the enclosing
-                // env so a later top-level read sees the post-region SSA id.
-                // The helper emits no instructions — byte-neutral.
                 #[cfg(feature = "std-surface")]
-                for (nm, eid) in stmt_exit_rebindings(&ir.instrs, &env) {
+                let start = ir.instrs.len();
+                let id = lower_expr(other, &mut ir, &env, &struct_env, receiver_types, context);
+                #[cfg(feature = "std-surface")]
+                for (nm, eid) in stmt_exit_rebindings(&ir.instrs[start..], &env) {
                     env.insert(nm, eid);
                 }
                 ir.instrs.push(Instr::Output(id));
@@ -6497,6 +6499,8 @@ pub(super) fn lower_expr_inner(
                         receiver_types,
                     );
                 } else {
+                    #[cfg(feature = "std-surface")]
+                    let start = ir.instrs.len();
                     last_id = Some(lower_expr(
                         stmt,
                         ir,
@@ -6505,10 +6509,8 @@ pub(super) fn lower_expr_inner(
                         receiver_types,
                         context,
                     ));
-                    // #6: thread nested-region exit rebindings back into this
-                    // value-block's env (byte-neutral — no instructions).
                     #[cfg(feature = "std-surface")]
-                    for (nm, eid) in stmt_exit_rebindings(&ir.instrs, &local_env) {
+                    for (nm, eid) in stmt_exit_rebindings(&ir.instrs[start..], &local_env) {
                         local_env.insert(nm, eid);
                     }
                 }
@@ -6960,6 +6962,7 @@ pub(super) fn lower_expr_inner(
                         }
                     }
                     other => {
+                        let start = then_ir.instrs.len();
                         then_result = lower_expr(
                             other,
                             &mut then_ir,
@@ -6968,10 +6971,8 @@ pub(super) fn lower_expr_inner(
                             receiver_types,
                             context,
                         );
-                        // F2: thread a nested region's EXIT/merge ids upward so
-                        // an outer var mutated inside it is visible (and
-                        // dominating) at this branch's exit.
-                        for (nm, eid) in last_region_exit_rebindings(&then_ir.instrs) {
+                        // F2: the exits of THIS statement: one that emits nothing has none.
+                        for (nm, eid) in last_region_exit_rebindings(&then_ir.instrs[start..]) {
                             then_env.insert(nm.clone(), eid);
                             // GAP 1: a nested region that mutated a branch-local
                             // shadow must not re-leak it as a merge write.
@@ -7343,6 +7344,7 @@ pub(super) fn lower_expr_inner(
                             }
                         }
                         other => {
+                            let start = else_ir.instrs.len();
                             else_result = lower_expr(
                                 other,
                                 &mut else_ir,
@@ -7351,7 +7353,7 @@ pub(super) fn lower_expr_inner(
                                 receiver_types,
                                 context,
                             );
-                            for (nm, eid) in last_region_exit_rebindings(&else_ir.instrs) {
+                            for (nm, eid) in last_region_exit_rebindings(&else_ir.instrs[start..]) {
                                 else_env.insert(nm.clone(), eid);
                                 // GAP 1: a nested region that mutated a branch-local
                                 // shadow must not re-leak it as a merge write.
@@ -8407,6 +8409,7 @@ pub(super) fn lower_expr_inner(
                         }
                     }
                     other => {
+                        let start = body_ir.instrs.len();
                         lower_expr(
                             other,
                             &mut body_ir,
@@ -8424,7 +8427,7 @@ pub(super) fn lower_expr_inner(
                         // branch (e.g. `while c { if p { x = 0 } }`) are invisible
                         // to the loop and it never makes progress.
                         {
-                            for (nm, eid) in last_region_exit_rebindings(&body_ir.instrs) {
+                            for (nm, eid) in last_region_exit_rebindings(&body_ir.instrs[start..]) {
                                 // Update body_env for any variable the nested
                                 // region modified that is visible in the current
                                 // outer loop body scope (including `let mut`
@@ -9019,12 +9022,9 @@ pub(super) fn lower_expr_inner(
             // #320 Step D: a value-semantic fixed-`[T; N]` / const-literal-tensor
             // `a[i] = v` is emitted (as `Instr::ArrayStore` + a name rebind) ONLY
             // at fn-body statement dispatch, where the fresh post-store incarnation
-            // can be rebound so later reads observe it. Reaching HERE means the
-            // assignment is in EXPRESSION position or inside a loop / if body — its
-            // rebind would NOT propagate, so a store emitted here would be silently
-            // lost (verified: a loop-body `a[k]=..` without the F2 region rebind
-            // reads back the pre-loop value). Fail CLOSED instead. F2-region-threaded
-            // loop/branch support is the tracked follow-on; docs/ARRAY_SEMANTICS.md Q19.
+            // can be rebound so later reads observe it. HERE the rebind would not
+            // propagate and the store would be lost, so it is refused. Loop and branch
+            // support is the tracked follow-on; docs/ARRAY_SEMANTICS.md Q19.
             let operation = "store in a fixed array inside a loop, a branch, a region or an \
                              expression (move it out, or use `array<T>`)";
             lower_entry::refuse(context, operation, node.span());
@@ -11386,6 +11386,7 @@ fn lower_stmt_seq(
             ast::Node::Let {
                 name, ann, value, ..
             } => {
+                let start = ir.instrs.len();
                 let id = match ann {
                     Some(TypeAnn::Tensor { dtype, dims, .. })
                     | Some(TypeAnn::DiffTensor { dtype, dims }) => lower_tensor_binding(
@@ -11400,7 +11401,6 @@ fn lower_stmt_seq(
                     ),
                     // RH f64-aggregate: region-local `let a: [f64/f32; N] = [lit..]`
                     // → typed ConstDenseTensor.
-                    #[cfg(feature = "std-surface")]
                     Some(TypeAnn::Array { element, length }) => fixed_array::lower_binding(
                         element,
                         *length,
@@ -11415,9 +11415,8 @@ fn lower_stmt_seq(
                 };
                 // Narrow-typed Region-local: mask to declared width AND record it
                 // so a later `c = c + …` reassignment in this region re-masks.
-                #[cfg(feature = "std-surface")]
                 let id = mask_narrow_let(ir, ann, id);
-                #[cfg(feature = "std-surface")]
+                block_value::thread_value(&ir.instrs[start..], env);
                 record_narrow_let(name, ann);
                 env.insert(name.clone(), id);
                 update_let_struct_binding(name, ann, value, ir, struct_env, receiver_types);
@@ -11427,19 +11426,19 @@ fn lower_stmt_seq(
                 lower_lettuple_stmt(names, value, ir, env, struct_env, receiver_types, context)
             }
             ast::Node::Assign { name, value, .. } => {
+                let start = ir.instrs.len();
                 let id = lower_expr(value, ir, env, struct_env, receiver_types, context);
+                block_value::thread_value(&ir.instrs[start..], env);
                 // Reassigning a narrow Region-local re-masks to its declared width.
-                #[cfg(feature = "std-surface")]
                 let id = mask_narrow_assign(ir, name, id);
                 env.insert(name.clone(), id);
                 id
             }
             other => {
+                let start = ir.instrs.len();
                 let id = lower_expr(other, ir, env, struct_env, receiver_types, context);
-                // #6: thread nested-region exit rebindings back into the region
-                // env (byte-neutral — the helper emits no instructions).
-                #[cfg(feature = "std-surface")]
-                for (nm, eid) in stmt_exit_rebindings(&ir.instrs, env) {
+                // F2: the exits of THIS statement: one that emits nothing has none.
+                for (nm, eid) in stmt_exit_rebindings(&ir.instrs[start..], env) {
                     env.insert(nm, eid);
                 }
                 id

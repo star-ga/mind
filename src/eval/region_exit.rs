@@ -11,6 +11,7 @@
 
 use crate::ast::{Literal, Module, Node, Span};
 use crate::eval::closures::node_children_mut;
+use crate::eval::operand_order::HIDDEN;
 use crate::eval::operand_order::assigned::{self, Of};
 
 /// The module with these exits written out, or the span of a region that has too many.
@@ -77,10 +78,7 @@ fn list(stmts: &mut [Node], function: bool) -> Result<(), Span> {
         };
         let span = *span;
         list(body, false)?;
-        let has_value = !matches!(
-            body.last(),
-            Some(Node::Assign { .. } | Node::Let { .. } | Node::While { .. } | Node::For { .. })
-        );
+        let has_value = body.last().is_some_and(gives_value);
         let names = exits(stmt);
         if names.is_empty() || (at == last && function) {
             continue;
@@ -101,6 +99,31 @@ fn list(stmts: &mut [Node], function: bool) -> Result<(), Span> {
     Ok(())
 }
 
+/// Can the code around `stmt`, the last one of a list, read a value of it?
+fn gives_value(stmt: &Node) -> bool {
+    let last = |stmts: &[Node]| stmts.last().is_some_and(gives_value);
+    match stmt {
+        Node::Let { .. }
+        | Node::LetTuple { .. }
+        | Node::Assign { .. }
+        | Node::IndexAssign { .. }
+        | Node::FieldAssign { .. }
+        | Node::While { .. }
+        | Node::For { .. }
+        | Node::ForEach { .. } => false,
+        Node::Block { stmts, .. } | Node::Region { body: stmts, .. } => last(stmts),
+        Node::If {
+            then_branch,
+            else_branch,
+            ..
+        } => else_branch
+            .as_ref()
+            .is_some_and(|other| last(then_branch) || last(other)),
+        Node::Match { arms, .. } => arms.iter().any(|arm| gives_value(&arm.body)),
+        _ => true,
+    }
+}
+
 /// End the region `body` with the value that the outer variable `name` has in it. A `let` of
 /// the same name hides that variable, so its value is read before the `let`.
 fn give(body: &mut Vec<Node>, name: &str, span: Span) {
@@ -114,14 +137,27 @@ fn give(body: &mut Vec<Node>, name: &str, span: Span) {
         body.push(read(name));
         return;
     };
+    // The value of the hiding `let` may still assign the outer variable: then it runs first.
+    let mut at = at;
+    if let Node::Let { value, .. } = &mut body[at]
+        && exits(value).iter().any(|own| own == name)
+    {
+        let hidden = format!("{HIDDEN}exit");
+        let run = std::mem::replace(&mut **value, read(&hidden));
+        body.insert(at, bind(hidden, run, span));
+        at += 1;
+    }
     let exit = format!("__mind_exit_{name}");
-    let kept = Node::Let {
-        name: exit.clone(),
+    body.insert(at, bind(exit.clone(), read(name), span));
+    body.push(read(&exit));
+}
+
+fn bind(name: String, value: Node, span: Span) -> Node {
+    Node::Let {
+        name,
         mutable: false,
         ann: None,
-        value: Box::new(read(name)),
+        value: Box::new(value),
         span,
-    };
-    body.insert(at, kept);
-    body.push(read(&exit));
+    }
 }
