@@ -24,11 +24,11 @@ pub mod gitignore;
 pub mod reporter;
 
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::fmt::replace::replace_source;
 use crate::lint::rules::register_defaults;
-use crate::lint::{check_source as lint_source, rule::RuleRegistry};
+use crate::lint::{check_source as lint_source, mind_twin::agree, rule::RuleRegistry};
 use crate::project::{
     MindcraftConfig, ProjectManifest, RuleSeverity, governing_project_root, load_manifest,
 };
@@ -213,7 +213,8 @@ pub fn run_check(opts: &CheckOptions) -> i32 {
         return 0;
     }
 
-    let captured = match capture_sources(&files) {
+    let captured = match capture_sources(&files).and_then(|s| agree(&s, opts.run_lint).map(|()| s))
+    {
         Ok(captured) => captured,
         Err(err) => {
             let first = files.first().map(PathBuf::as_path);
@@ -326,8 +327,7 @@ fn run_check_fix(opts: &CheckOptions) -> i32 {
         }
     };
 
-    let mut total_fixed_files = 0usize;
-    let mut converged = true;
+    let (mut total_fixed_files, mut failed, mut converged) = (0usize, false, true);
 
     for path in &files {
         let fixed = fix_file_iteratively(path, &config, &registry, opts);
@@ -344,6 +344,7 @@ fn run_check_fix(opts: &CheckOptions) -> i32 {
             }
             Err(e) => {
                 eprintln!("error[check]: {}: {e}", path.display());
+                failed = true;
             }
         }
     }
@@ -351,14 +352,15 @@ fn run_check_fix(opts: &CheckOptions) -> i32 {
     // Final pass: collect remaining unfixable diagnostics.
     let mut remaining = 0usize;
     for path in &files {
-        let source = match fs::read_to_string(path) {
-            Ok(s) => s,
-            Err(_) => continue,
+        let Ok(source) = fs::read_to_string(path) else {
+            continue;
         };
         let diags = check_file(path, &source, &config, &registry, opts);
         remaining += diags
             .iter()
             .filter(|d| d.auto_fix.is_none() && d.phase != CheckPhase::Fmt)
+            // A `// mind:` line with no effect is no fault of the program: no exit status.
+            .filter(|d| d.rule_id != "type_check::inactive_directive")
             .count();
     }
 
@@ -372,7 +374,7 @@ fn run_check_fix(opts: &CheckOptions) -> i32 {
         eprintln!("warning[check]: some files did not converge in {MAX_FIX_ITERATIONS} iterations");
     }
 
-    if remaining > 0 { 1 } else { 0 }
+    i32::from(failed || remaining > 0)
 }
 
 fn capture_sources(files: &[PathBuf]) -> Result<Vec<(PathBuf, String)>, String> {
@@ -404,6 +406,7 @@ fn fix_file_iteratively(
 
     for _iter in 0..MAX_FIX_ITERATIONS {
         let source = fs::read_to_string(path).map_err(|e| format!("cannot read: {e}"))?;
+        agree(&[(path, &source)], opts.run_lint)?;
 
         let diags = check_file(path, &source, config, registry, opts);
 
@@ -430,7 +433,7 @@ fn fix_file_iteratively(
             let formatted = crate::fmt::format_source(&source, &config.format)
                 .map_err(|e| format!("format error: {e}"))?;
             if formatted != source {
-                write_atomic(path, &formatted).map_err(|e| format!("cannot write: {e}"))?;
+                replace_source(path, &source, &formatted)?;
                 any_written = true;
                 continue; // re-check from scratch with the formatted source
             }
@@ -438,8 +441,7 @@ fn fix_file_iteratively(
             // was reported), fall through to lint fixes below.
         }
 
-        // No fmt drift (or fmt was already applied above).  Collect and apply
-        // lint auto-fixes (byte-range edits) against the current source.
+        // No fmt drift is left: apply the lint auto-fixes to the current source.
         let mut edits: Vec<crate::lint::rule::Fix> =
             fixable.iter().filter_map(|d| d.auto_fix.clone()).collect();
 
@@ -451,7 +453,6 @@ fn fix_file_iteratively(
             });
         }
 
-        // Apply edits in ascending byte-offset order (apply_edits handles this).
         edits.sort_by_key(|e| e.range.start);
         // Remove overlapping edits: keep the first (lowest offset).
         edits.dedup_by(|a, b| {
@@ -470,7 +471,9 @@ fn fix_file_iteratively(
             });
         }
 
-        write_atomic(path, &fixed_source).map_err(|e| format!("cannot write: {e}"))?;
+        // A fix of a rule keeps the program, as the formatter does. If not, nothing is written.
+        crate::fmt::keeps_program(&source, &fixed_source).map_err(|e| e.to_string())?;
+        replace_source(path, &source, &fixed_source)?;
         any_written = true;
     }
 
@@ -511,14 +514,6 @@ fn apply_edits(source: &str, edits: &[crate::lint::rule::Fix]) -> Result<String,
     String::from_utf8(out).map_err(|e| format!("fix produced invalid UTF-8: {e}"))
 }
 
-/// Atomic file write via temp-file + rename.
-fn write_atomic(path: &Path, content: &str) -> io::Result<()> {
-    let tmp = path.with_extension("mind.fix.tmp");
-    fs::write(&tmp, content)?;
-    fs::rename(&tmp, path)?;
-    Ok(())
-}
-
 // ---------------------------------------------------------------------------
 // Project and config loading
 // ---------------------------------------------------------------------------
@@ -546,6 +541,7 @@ fn resolve_paths(
     config: &MindcraftConfig,
     project: Option<(PathBuf, ProjectManifest)>,
 ) -> Result<Vec<PathBuf>, String> {
+    crate::lint::mind_twin::compare_mode()?; // an unknown mode is an error before any file
     let roots: Vec<PathBuf> = if paths.is_empty() {
         vec![std::env::current_dir().map_err(|e| format!("cannot read current directory: {e}"))?]
     } else {
@@ -667,6 +663,8 @@ fn check_types(path: &Path, source: &str, out: &mut Vec<CheckDiagnostic>) {
     // offending variant. `check_types` discards trivia anyway; fmt/doc/lint keep
     // `parse_with_trivia` and never see the synthesised fns.
     let file_name = path.to_str();
+    let directives = crate::diagnostics::inactive_directives(source, file_name);
+    push_compiler_diags(path, directives, out);
     let mut module = match crate::parser::parse_with_diagnostics_in_file(source, file_name) {
         Ok(m) => m,
         Err(diags) => {

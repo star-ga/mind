@@ -25,6 +25,7 @@
 //! ([`rules::trailing_whitespace`]) to validate that the pipeline plumbs
 //! through end-to-end before Phase 4 adds the five named production rules.
 
+pub mod mind_twin;
 pub mod rule;
 pub mod rules;
 

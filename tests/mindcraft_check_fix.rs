@@ -201,3 +201,73 @@ fn check_fix_only_trailing_whitespace() {
     let after = fs::read_to_string(&file).expect("read back");
     assert_eq!(after, expected, "trailing whitespace should be removed");
 }
+
+// ---------------------------------------------------------------------------
+// A file that fails: exit status 1, and the file stays as it is
+// ---------------------------------------------------------------------------
+
+/// `check --fix` on `source` in a new folder that `prepare` changes: exit status 1, `why` on
+/// stderr, and no change of the file.
+#[cfg(target_os = "linux")]
+fn fails_to_fix(source: &str, why: &str, prepare: impl Fn(&std::path::Path)) {
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::os::unix::process::CommandExt as _;
+    let dir = tempdir().expect("tempdir");
+    fs::write(dir.path().join("f.mind"), source).expect("write");
+    let run = || {
+        let mut cmd = mindc();
+        cmd.args(["check", "--fix", "f.mind"])
+            .current_dir(dir.path());
+        cmd.env_remove("MINDC_MIND_TOOLS");
+        // SAFETY: one system call. Root then obeys the mode of a folder as each user does:
+        // 1 is CAP_DAC_OVERRIDE. For another user the call fails and changes nothing.
+        unsafe {
+            cmd.pre_exec(|| {
+                libc::prctl(libc::PR_CAPBSET_DROP, 1, 0, 0, 0);
+                Ok(())
+            });
+        }
+        cmd.output().expect("spawn mindc")
+    };
+    prepare(dir.path());
+    let out = run();
+    let open = fs::Permissions::from_mode(0o700);
+    fs::set_permissions(dir.path(), open).expect("chmod");
+    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert_eq!(out.status.code(), Some(1), "{err}");
+    assert!(
+        err.contains("error[check]: f.mind: ") && err.contains(why),
+        "{err}"
+    );
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    // The failure is the only reason of the status.
+    assert!(
+        text.contains("Fixed 0 files, 0 unfixable diagnostics"),
+        "{text}"
+    );
+    let after = fs::read_to_string(dir.path().join("f.mind")).expect("read back");
+    assert_eq!(after, source);
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn check_fix_exits_1_when_a_file_cannot_be_written() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let drifted = drifted_with_trailing_ws();
+    // The writer has a random temporary name, so no planted folder can stop it.
+    fails_to_fix(
+        &drifted,
+        "cannot write: cannot create a temporary file",
+        |dir| {
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o555)).expect("chmod");
+        },
+    );
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn check_fix_exits_1_when_the_formatter_refuses_a_file() {
+    // `pub` before a `let` has no place in the tree, so no formatter can print it.
+    let refused = "fn f() -> i64 {\n  pub let b = 2;\n  b\n}\n";
+    fails_to_fix(refused, "format error: ", |_| {});
+}

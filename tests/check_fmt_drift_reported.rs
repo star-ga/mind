@@ -80,10 +80,11 @@ fn a_badly_laid_out_file_with_an_imported_type_fails_check() {
 
 #[test]
 fn a_file_the_formatter_refuses_is_reported_not_passed_silently() {
-    // A bool literal in a match pattern still prints as `1` / `0`, so the
-    // formatter refuses the file; `check` must say so.
-    let boolpat = "fn f(b: bool) -> i64 {\n  match b {\n    true => {\n      return 1;\n    },\n    false => {\n      return 0;\n    },\n  }\n}\n";
-    let root = project("check_fmt_unformattable", &[("boolpat.mind", boolpat)]);
-    let (_, text) = run(&root, &["check", "boolpat.mind"]);
+    // `pub` before a `let` has no place in the tree, so the formatter refuses the file;
+    // `check` must say so, with the place.
+    let lost = "fn f() -> i64 {\n  pub let b = 2;\n  b\n}\n";
+    let root = project("check_fmt_unformattable", &[("lost.mind", lost)]);
+    let (_, text) = run(&root, &["check", "lost.mind"]);
     assert!(text.contains("fmt::unformattable"), "{text}");
+    assert!(text.contains("lost.mind:2:3"), "{text}");
 }

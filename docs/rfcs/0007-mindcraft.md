@@ -30,8 +30,11 @@ the original design intent stays legible:
   and needs a real RI-C-era front-end swap to become true, not a doc fix.
 - **§6 "A rule is a `.mind` file"** — false. All five shipped rules
   (`src/lint/rules/{naming_convention,q16_overflow,shadowing,
-  trailing_whitespace,unused_import}.rs`) are Rust. No `.mind` rule file
-  exists anywhere in the repository. Adding a rule today means writing Rust
+  trailing_whitespace,unused_import}.rs`) are Rust. One of
+  them, `trailing_whitespace`, has a second copy in MIND
+  (`tools/mind/trailing_whitespace.mind`, `docs/mind-tools.md`), which only
+  the compare mode of `mindc check` runs. No rule is loaded from a `.mind`
+  file. Adding a rule today means writing Rust
   and recompiling `mindc`, not dropping in a `.mind` file — the opposite of
   §6's "no plugin ABI needed" claim.
 - **§8 "rule-pack content hash, verifiable in CI"** — no such hash exists in

@@ -240,3 +240,13 @@ pub fn eval_outcome(stem: &str, main: &str, modules: Modules) -> Outcome {
     }
     refusal(&zero, "")
 }
+
+/// What the MLIR executable of the program writes, or `None` where the host has no MLIR tools.
+pub fn printed_text(stem: &str, main: &str) -> Option<String> {
+    let (out, exe) = build(stem, main, &[], 1);
+    if !gate::compiled(&format!("project_parity::{stem}"), &out) {
+        return None;
+    }
+    let ran = Command::new(&exe).output().expect("run the executable");
+    Some(String::from_utf8(ran.stdout).expect("text output"))
+}

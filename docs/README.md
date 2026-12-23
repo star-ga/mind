@@ -5,6 +5,7 @@ This directory collects deep technical documentation for the MIND language, comp
 ## Core Guides
 
 - [CLI Reference](cli.md)
+- [Tools of `mindc` that are written in MIND](mind-tools.md)
 - [Architecture](architecture.md)
 - [Type System](type-system.md)
 - [Autodiff](autodiff.md)

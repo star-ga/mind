@@ -18,6 +18,10 @@
 //!
 //! [`parse_with_trivia`]: super::parse_with_trivia
 
+use std::borrow::Cow;
+
+use super::source_scan::{Region, scan_regions};
+
 /// Classification of a trivia record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TriviaKind {
@@ -66,211 +70,99 @@ pub struct Trivia {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TriviaStream(pub Vec<Trivia>);
 
-/// Internal accumulator threaded through `strip_comments_with_trivia` and
-/// `P::skip_ws_and_newlines_trivia`.
+/// A source with its comments blanked: the text that the parser reads.
 ///
-/// Not part of the public API; callers use [`TriviaStream`] via
-/// [`parse_with_trivia`][super::parse_with_trivia].
-pub(super) struct TriviaCollector {
-    records: Vec<Trivia>,
+/// The bytes of a comment become ASCII spaces **in place**, so each token keeps its byte offset
+/// and parser spans index the original source, which diagnostics and the formatter rely on
+/// (regression cover: `tests/type_error_spans.rs` `comment_before_token_preserves_span_*`).
+pub(super) struct Code<'a> {
+    pub(super) text: Cow<'a, str>,
+    /// Where the scan read a mark of the text of an `invariant` field that code reads otherwise:
+    /// bare text with a quote or a `/*`, or a `'` in braces. Empty in a source with no `//`. The
+    /// parser must meet each one in such a field: see `P::parse_code`.
+    pub(super) field_marks: Vec<usize>,
 }
 
-impl TriviaCollector {
-    pub(super) fn new() -> Self {
-        Self {
-            records: Vec::new(),
+impl<'a> Code<'a> {
+    pub(super) fn new(input: &'a str) -> Self {
+        if input.contains("//") {
+            Self::scan(input, None)
+        } else {
+            Self {
+                text: Cow::Borrowed(input),
+                field_marks: Vec::new(),
+            }
         }
     }
 
-    pub(super) fn push(&mut self, trivia: Trivia) {
-        self.records.push(trivia);
+    /// Blank the comments of `input`, and record them and the blank lines in source order.
+    pub(super) fn with_trivia(input: &str) -> (Self, TriviaStream) {
+        let mut records = Vec::new();
+        let code = Self::scan(input, Some(&mut records));
+        (code, TriviaStream(records))
     }
 
-    pub(super) fn into_stream(self) -> TriviaStream {
-        TriviaStream(self.records)
+    fn scan(input: &str, mut records: Option<&mut Vec<Trivia>>) -> Self {
+        let bytes = input.as_bytes();
+        let mut out = bytes.to_vec();
+        let has_slashes = input.contains("//");
+        let mut field_marks = Vec::new();
+        let mut strings: Vec<(usize, usize)> = Vec::new();
+        scan_regions(bytes, |region| match region {
+            Region::Comment(start, end) => {
+                out[start..end].fill(b' ');
+                if let Some(records) = &mut records {
+                    records.push(Trivia {
+                        kind: classify_comment(&bytes[start..end]),
+                        byte_offset: start,
+                        text: input[start..end].to_string(),
+                    });
+                }
+            }
+            Region::Str(start, end) if records.is_some() => strings.push((start, end)),
+            Region::Bare(start, end) if has_slashes => {
+                let text = &input[start..end];
+                if text.contains(['"', '\'']) || text.contains("/*") {
+                    field_marks.push(start);
+                }
+            }
+            Region::Apostrophe(start, _) if has_slashes => field_marks.push(start),
+            _ => {}
+        });
+        if let Some(records) = records {
+            collect_blank_lines(bytes, &strings, records);
+        }
+        let text = String::from_utf8(out)
+            .expect("blanking comment bytes with ASCII spaces preserves UTF-8");
+        Self {
+            text: Cow::Owned(text),
+            field_marks,
+        }
     }
 }
 
-/// Strip single-line comments (`// ...`) from `input`, optionally collecting
-/// trivia into `collector`.
-///
-/// Returns `(stripped, offset_map)` where:
-/// - `stripped` is the comment-stripped source (same line count as `input`).
-/// - `offset_map[i]` is the byte offset in `input` corresponding to byte `i`
-///   in `stripped`.  Only built when `collector.is_some()`; otherwise returns
-///   an empty `Vec`.
-///
-/// Correctly handles `//` inside string literals (does not strip them).
-///
-/// `////...` is treated as a regular line comment (not a doc-comment).  Only
-/// `///` followed by a non-`/` byte (or end-of-line) is a doc-comment.
-pub(super) fn strip_comments_with_trivia(
-    input: &str,
-    collector: &mut Option<TriviaCollector>,
-) -> (String, Vec<usize>) {
-    // When no collector requested, take the fast path (no offset tracking).
-    if collector.is_none() {
-        let stripped = strip_comments_fast(input);
-        return (stripped, Vec::new());
-    }
+/// `input` with each line comment blanked: the text the parser reads.
+pub(crate) fn blank_comments(input: &str) -> String {
+    Code::new(input).text.into_owned()
+}
 
-    let col = collector.as_mut().unwrap();
-    let mut stripped_bytes: Vec<u8> = Vec::with_capacity(input.len());
-    let mut offset_map: Vec<usize> = Vec::with_capacity(input.len());
-
-    // Walk through the input line by line.  We track both the input byte
-    // cursor (for original offsets) and build stripped output with the map.
-    let input_bytes = input.as_bytes();
-    let mut orig_pos: usize = 0; // cursor in `input`
-
-    // `.lines()` skips the trailing newline which makes rejoining tricky; we
-    // instead iterate manually so we control newline handling.
-    // Stop when all input bytes have been consumed (do not process the
-    // phantom empty "line" after a trailing newline).
-    while orig_pos < input_bytes.len() {
-        // Find end of this line (position of '\n', or end of input).
-        let line_start = orig_pos;
-        let newline_pos = input_bytes[orig_pos..]
-            .iter()
-            .position(|&b| b == b'\n')
-            .map(|rel| orig_pos + rel)
-            .unwrap_or(input_bytes.len());
-
-        let line_bytes = &input_bytes[line_start..newline_pos];
-
-        // Scan the line for the first `//` that is not inside a string.
-        let comment_col = find_comment_start(line_bytes);
-
-        // The "content" portion of the line (before any comment).
-        let content_end = comment_col.unwrap_or(line_bytes.len());
-        let content_bytes = &line_bytes[..content_end];
-
-        // Blank line detection: a line whose ENTIRE original content (the full
-        // `line_bytes`, including any comment text) is entirely whitespace.
-        // A comment-only line like `// foo` has `/` in it and is NOT blank.
-        // Only `""` or `"   "` (whitespace-only) lines qualify.
-        //
-        // The byte_offset for a blank line is `line_start` — the original-source
-        // position of the first byte of the blank line's content (the `\n` that
-        // terminates the blank line when the content is empty, which is also the
-        // start offset of the blank line in the original source).
-        //
-        // Note: the very first line in a file with blank content gets
-        // byte_offset = 0 (line_start = 0).
-        if is_blank_line(line_bytes) {
-            col.push(Trivia {
+/// Add a record for each blank line that does not start inside a string, in source order.
+fn collect_blank_lines(bytes: &[u8], strings: &[(usize, usize)], records: &mut Vec<Trivia>) {
+    let mut strings = strings.iter().peekable();
+    let mut start = 0;
+    for line in bytes.split_inclusive(|&b| b == b'\n') {
+        while strings.next_if(|(_, end)| *end <= start).is_some() {}
+        let in_string = strings.peek().is_some_and(|(open, _)| *open < start);
+        if !in_string && is_blank_line(line.strip_suffix(b"\n").unwrap_or(line)) {
+            records.push(Trivia {
                 kind: TriviaKind::BlankLine,
-                byte_offset: line_start,
+                byte_offset: start,
                 text: String::new(),
             });
         }
-
-        // Append content bytes and build offset map entries.
-        for (rel, &byte) in content_bytes.iter().take(content_end).enumerate() {
-            stripped_bytes.push(byte);
-            offset_map.push(line_start + rel);
-        }
-
-        // If there is a comment, record it.
-        if let Some(col_idx) = comment_col {
-            let comment_start_orig = line_start + col_idx;
-            let comment_bytes = &line_bytes[col_idx..];
-            let comment_text = std::str::from_utf8(comment_bytes).unwrap_or("").to_string();
-
-            let kind = classify_comment(comment_bytes);
-            col.push(Trivia {
-                kind,
-                byte_offset: comment_start_orig,
-                text: comment_text,
-            });
-
-            // Emit ASCII spaces for the comment region so the stripped buffer
-            // keeps the original byte layout (`offset_map` stays the identity
-            // map). This matches `strip_comments_fast` and the formatter's
-            // `strip_for_lines` — all three are length-preserving, so a parser
-            // span indexes the original source regardless of which path ran, and
-            // the formatter's span→line mapping (built from `strip_for_lines`)
-            // stays aligned with the AST spans this path produces.
-            for (rel, _) in comment_bytes.iter().enumerate() {
-                stripped_bytes.push(b' ');
-                offset_map.push(comment_start_orig + rel);
-            }
-        }
-
-        // Emit the newline (if present) into stripped and map it.
-        if newline_pos < input_bytes.len() {
-            stripped_bytes.push(b'\n');
-            offset_map.push(newline_pos);
-            orig_pos = newline_pos + 1;
-        } else {
-            // End of input reached; stop.
-            break;
-        }
+        start += line.len();
     }
-
-    let stripped = String::from_utf8(stripped_bytes).expect("stripped source must be valid UTF-8");
-    (stripped, offset_map)
-}
-
-/// Fast path for `strip_comments` with no trivia collection.
-///
-/// Blanks each line-comment region with ASCII spaces **in place** instead of
-/// removing the bytes, so every non-comment byte keeps its exact original byte
-/// offset. Token spans built by the parser then index the original source
-/// directly — which is what diagnostic rendering assumes, since the parser sees
-/// the comment-stripped buffer but type-check diagnostics are reported against
-/// the original `src`. Removing comment bytes (the old `.lines().join()`
-/// behaviour) shifted every subsequent column earlier by the cumulative length
-/// of preceding comments, so a diagnostic could land on a comment line far from
-/// the real token (regression cover: `tests/type_error_spans.rs`
-/// `comment_before_token_preserves_span_*`). This byte-walk also preserves `\r`
-/// and the trailing newline, which `.lines()` silently dropped.
-fn strip_comments_fast(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut out = bytes.to_vec();
-    let mut line_start = 0usize;
-    while line_start < bytes.len() {
-        let newline_pos = bytes[line_start..]
-            .iter()
-            .position(|&b| b == b'\n')
-            .map(|rel| line_start + rel)
-            .unwrap_or(bytes.len());
-        if let Some(i) = find_comment_start(&bytes[line_start..newline_pos]) {
-            // Blank `[line_start + i, newline_pos)` — the whole comment region,
-            // which starts at an ASCII `/` and runs to end-of-line — with ASCII
-            // spaces. Overwriting complete comment regions with ASCII keeps the
-            // buffer valid UTF-8 and byte-length identical to the original.
-            for b in &mut out[line_start + i..newline_pos] {
-                *b = b' ';
-            }
-        }
-        line_start = newline_pos + 1;
-    }
-    String::from_utf8(out).expect("blanking comment bytes with ASCII spaces preserves UTF-8")
-}
-
-/// Find the byte index within `line` of the first `//` that is not inside a
-/// double-quoted string.  Returns `None` if the line contains no such comment.
-pub(super) fn find_comment_start(line: &[u8]) -> Option<usize> {
-    let mut in_string = false;
-    let mut i = 0;
-    while i < line.len() {
-        if in_string {
-            if line[i] == b'\\' && i + 1 < line.len() {
-                i += 2;
-                continue;
-            }
-            if line[i] == b'"' {
-                in_string = false;
-            }
-        } else if line[i] == b'"' {
-            in_string = true;
-        } else if line[i] == b'/' && i + 1 < line.len() && line[i + 1] == b'/' {
-            return Some(i);
-        }
-        i += 1;
-    }
-    None
+    records.sort_by_key(|t| t.byte_offset);
 }
 
 /// Classify comment bytes (starting with `//`) as `DocComment` or
@@ -296,7 +188,7 @@ fn classify_comment(bytes: &[u8]) -> TriviaKind {
 ///
 /// Returns `true` for empty slices, and for slices containing only
 /// `' '`, `'\t'`, or `'\r'`.
-pub(super) fn is_blank_line(bytes: &[u8]) -> bool {
+fn is_blank_line(bytes: &[u8]) -> bool {
     bytes.iter().all(|&b| b == b' ' || b == b'\t' || b == b'\r')
 }
 
@@ -306,17 +198,16 @@ pub(super) fn is_blank_line(bytes: &[u8]) -> bool {
 /// A layout formatter must print what the source says. `mindc check` formats inside a
 /// project scope, where the parser rewrote an imported type `a.E` to its registry key, so the
 /// printed file lost `a.` and the formatter refused it; `check` then reported nothing.
+///
+/// The third part is `input` with its comments blanked: each span of the module indexes it.
 pub fn parse_for_format(
     input: &str,
-) -> Result<(super::Module, TriviaStream), Vec<super::ParseError>> {
-    let mut collector = Some(TriviaCollector::new());
-    let (stripped, _offset_map) = strip_comments_with_trivia(input, &mut collector);
-    let stream = collector
-        .expect("collector must be Some after strip_comments_with_trivia")
-        .into_stream();
-    let mut p = super::P::new(&stripped);
+) -> Result<(super::Module, TriviaStream, String), Vec<super::ParseError>> {
+    let (code, trivia) = Code::with_trivia(input);
+    let mut p = super::P::new(&code.text);
     p.enum_scope = crate::qualified_enums::ParseScope::default();
-    p.parse_module().map(|m| (m, stream)).map_err(|e| vec![e])
+    let module = p.parse_code(&code).map_err(|e| vec![e])?;
+    Ok((module, trivia, code.text.into_owned()))
 }
 
 #[cfg(test)]
@@ -339,9 +230,10 @@ mod tests {
     }
 
     #[test]
-    fn find_comment_skips_string() {
-        assert_eq!(find_comment_start(b"let s = \"// not a comment\";"), None);
-        assert_eq!(find_comment_start(b"let s = \"x\"; // real"), Some(13));
+    fn a_blank_line_inside_a_string_is_no_blank_line() {
+        let (_, trivia) = Code::with_trivia("\"a\n\nb\"\n\nc\n");
+        let offsets: Vec<usize> = trivia.0.iter().map(|t| t.byte_offset).collect();
+        assert_eq!(offsets, [7]);
     }
 
     #[test]
@@ -355,7 +247,7 @@ mod tests {
     #[test]
     fn strip_preserves_line_count() {
         let src = "fn foo() {\n    // comment\n    let x = 1;\n}\n";
-        let (stripped, _) = strip_comments_with_trivia(src, &mut None);
+        let stripped = Code::new(src).text;
         assert_eq!(
             src.lines().count(),
             stripped.lines().count(),
@@ -366,9 +258,7 @@ mod tests {
     #[test]
     fn strip_with_trivia_collects_comments() {
         let src = "// line comment\n/// doc\nlet x = 1; // trailing\n";
-        let mut col = Some(TriviaCollector::new());
-        let (stripped, map) = strip_comments_with_trivia(src, &mut col);
-        let stream = col.unwrap().into_stream();
+        let (code, stream) = Code::with_trivia(src);
 
         assert_eq!(stream.0.len(), 3);
         assert_eq!(stream.0[0].kind, TriviaKind::LineComment);
@@ -385,18 +275,16 @@ mod tests {
         assert_eq!(stream.0[2].byte_offset, 35);
         assert_eq!(stream.0[2].text, "// trailing");
 
-        // Offset map must cover all stripped bytes
-        assert_eq!(map.len(), stripped.len());
-        // Every mapped offset must be within the original source
-        for &orig in &map {
-            assert!(orig < src.len(), "offset {orig} out of bounds");
-        }
+        // Each byte keeps its offset.
+        assert_eq!(code.text.len(), src.len());
+        assert_eq!(code.text, Code::new(src).text);
     }
 
     #[test]
-    fn offset_map_none_is_empty() {
-        let src = "let x = 1; // comment\n";
-        let (_, map) = strip_comments_with_trivia(src, &mut None);
-        assert!(map.is_empty());
+    fn a_source_without_two_slashes_is_not_copied() {
+        assert!(matches!(
+            Code::new("let x = 1 / 2;\n").text,
+            Cow::Borrowed(_)
+        ));
     }
 }

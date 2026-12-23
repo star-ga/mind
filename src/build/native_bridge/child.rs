@@ -18,8 +18,8 @@
 //! written. Writing first and reading afterwards deadlocks as soon as the child
 //! fills a pipe buffer before it has consumed its input.
 //!
-//! The successful path is unbounded exactly as before: a long compile is not a
-//! hang. Only the post-failure wait has a deadline.
+//! The successful path of a compile is unbounded: a long compile is not a hang.
+//! A caller that gives a time limit (a tool) gets its child back at the limit.
 
 use std::collections::VecDeque;
 use std::fmt;
@@ -28,6 +28,9 @@ use std::process::{Child, ExitStatus};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
+
+mod status;
+pub(super) use status::{describe_reaped, exit_code_for};
 
 /// Stable code of every compiler-PROCESS failure (docs/errors.md): the child
 /// could not be started, a pipe to it failed, or it ended by a signal or could
@@ -56,7 +59,8 @@ pub(super) const REAP_GRACE: Duration = Duration::from_secs(5);
 /// outcome is reported without the capture rather than waiting on it.
 const DRAIN_AFTER_REAP: Duration = Duration::from_secs(2);
 
-const POLL_INTERVAL: Duration = Duration::from_millis(10);
+/// Short: with a time limit each run ends in this poll.
+const POLL_INTERVAL: Duration = Duration::from_millis(1);
 
 /// Stack for a drain thread. Each holds at most one 8 KiB buffer, so the
 /// 2 MiB default would only spend address space -- the resource that is
@@ -122,8 +126,8 @@ impl fmt::Display for StreamFailure {
 pub(super) enum Reaped {
     /// It terminated on its own and was reaped.
     Exited(ExitStatus),
-    /// It was still running when the post-failure grace expired; it was sent
-    /// SIGKILL and reaped with this status.
+    /// It was still running when the post-failure grace or the time limit
+    /// expired; it was sent SIGKILL and reaped with this status.
     KilledAfterGrace { grace: Duration, status: ExitStatus },
     /// The OS refused to report or deliver the outcome.
     WaitFailed(io::Error),
@@ -142,6 +146,7 @@ pub(super) struct ChildRun {
 }
 
 enum Drained {
+    Stdin(io::Result<()>),
     Stdout(io::Result<Vec<u8>>),
     Stderr(io::Result<BoundedCapture>),
 }
@@ -149,18 +154,27 @@ enum Drained {
 /// Stream `image` into `child`, collect its output, and reap it.
 ///
 /// Never returns with the child unreaped: every path ends in `wait`, and a
-/// post-failure wait is bounded by `grace` before a SIGKILL.
-pub(super) fn supervise(mut child: Child, image: &[u8], grace: Duration) -> ChildRun {
+/// post-failure wait is bounded by `grace` before a SIGKILL, and with a `limit` so is every
+/// other wait. At most `max` bytes of stdout are kept.
+pub(super) fn supervise(
+    mut child: Child,
+    image: &[u8],
+    grace: Duration,
+    max: u64,
+    limit: Option<Duration>,
+) -> ChildRun {
+    let deadline = limit.map(|limit| Instant::now() + limit);
+    let left = |deadline: Instant| deadline.saturating_duration_since(Instant::now());
     let (tx, rx) = mpsc::channel::<Drained>();
     let mut pending = 0usize;
     let mut failure: Option<StreamFailure> = None;
 
     match child.stdout.take() {
-        Some(mut out) => {
+        Some(out) => {
             let tx = tx.clone();
             match spawn_drain("stdout", move || {
                 let mut buf = Vec::new();
-                let res = out.read_to_end(&mut buf).map(|_| buf);
+                let res = out.take(max).read_to_end(&mut buf).map(|_| buf);
                 let _ = tx.send(Drained::Stdout(res));
             }) {
                 Ok(()) => pending += 1,
@@ -189,28 +203,40 @@ pub(super) fn supervise(mut child: Child, image: &[u8], grace: Duration) -> Chil
             failure.get_or_insert(StreamFailure::MissingPipe("stderr"));
         }
     }
-    drop(tx);
 
     // Dropping the handle closes the write end: EOF on success, and on failure
     // the child sees a closed input instead of a pipe the bridge still holds.
     // If an output cannot be drained, nothing is written: the child could
     // block on that output while the bridge blocks on its input.
     match child.stdin.take() {
-        Some(mut stdin) => {
-            if failure.is_none() {
-                if let Err(e) = stdin.write_all(image) {
-                    failure = Some(StreamFailure::Write(e));
+        Some(mut stdin) if failure.is_none() => {
+            if limit.is_none() {
+                failure = stdin.write_all(image).err().map(StreamFailure::Write);
+            } else {
+                // A child that is stopped never reads, so this write has its own thread.
+                let (tx, image) = (tx.clone(), image.to_vec());
+                match spawn_drain("stdin", move || {
+                    let _ = tx.send(Drained::Stdin(stdin.write_all(&image)));
+                }) {
+                    Ok(()) => pending += 1,
+                    Err(e) => failure = Some(StreamFailure::DrainThread("stdin", e)),
                 }
             }
         }
+        Some(_) => {}
         None => {
             failure.get_or_insert(StreamFailure::MissingPipe("stdin"));
         }
     }
+    drop(tx);
 
     let mut stdout = None;
     let mut stderr = None;
     let mut absorb = |msg: Drained, failure: &mut Option<StreamFailure>| match msg {
+        Drained::Stdin(Ok(())) => {}
+        Drained::Stdin(Err(e)) => {
+            failure.get_or_insert(StreamFailure::Write(e));
+        }
         Drained::Stdout(Ok(b)) => stdout = Some(b),
         Drained::Stdout(Err(e)) => {
             failure.get_or_insert(StreamFailure::ReadStdout(e));
@@ -221,33 +247,32 @@ pub(super) fn supervise(mut child: Child, image: &[u8], grace: Duration) -> Chil
         }
     };
 
-    // Healthy so far: wait for both outputs to close, unbounded, as before.
-    // Any read failure switches to the bounded reap below.
+    // Healthy so far: wait for the pipes to close, unbounded without a limit.
+    // Any failure, and the limit, switch to the bounded reap below.
     while failure.is_none() && pending > 0 {
-        match rx.recv() {
-            Ok(msg) => {
-                pending -= 1;
-                absorb(msg, &mut failure);
-            }
-            Err(_) => break,
-        }
+        let msg = match deadline {
+            None => rx.recv().ok(),
+            Some(deadline) => rx.recv_timeout(left(deadline)).ok(),
+        };
+        let Some(msg) = msg else { break };
+        pending -= 1;
+        absorb(msg, &mut failure);
     }
 
-    let reaped = if failure.is_none() {
-        match child.wait() {
+    let reaped = match deadline {
+        _ if failure.is_some() => reap_bounded(&mut child, grace),
+        Some(deadline) => reap_bounded(&mut child, left(deadline)),
+        None => match child.wait() {
             Ok(status) => Reaped::Exited(status),
             Err(e) => Reaped::WaitFailed(e),
-        }
-    } else {
-        reap_bounded(&mut child, grace)
+        },
     };
 
     // Collect whatever the drain threads still owe, bounded: the child is
     // gone, so only a descendant holding the pipes can keep them open.
     let deadline = Instant::now() + DRAIN_AFTER_REAP;
     while pending > 0 {
-        let left = deadline.saturating_duration_since(Instant::now());
-        match rx.recv_timeout(left) {
+        match rx.recv_timeout(left(deadline)) {
             Ok(msg) => {
                 pending -= 1;
                 absorb(msg, &mut failure);
@@ -264,8 +289,8 @@ pub(super) fn supervise(mut child: Child, image: &[u8], grace: Duration) -> Chil
     }
 }
 
-/// Start a small-stack thread that drains one output pipe. On failure the
-/// closure -- and with it the pipe's read end -- is dropped, closing the pipe.
+/// Start a small-stack thread that serves one pipe. On failure the closure --
+/// and with it this end of the pipe -- is dropped, closing the pipe.
 fn spawn_drain(which: &'static str, f: impl FnOnce() + Send + 'static) -> io::Result<()> {
     thread::Builder::new()
         .name(format!("native-compiler-{which}"))
@@ -329,136 +354,6 @@ fn drain_bounded(
         tail: tail.into(),
         dropped,
     })
-}
-
-/// Exit code the bridge reports for this outcome: the child's own nonzero
-/// status, `128 + signo` for a signal death, and `fallback` when the child
-/// "succeeded" or its status is unknown (the run still failed).
-pub(super) fn exit_code_for(status: &ExitStatus, fallback: i32) -> i32 {
-    if let Some(code) = status.code() {
-        return if code == 0 { fallback } else { code };
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt as _;
-        if let Some(sig) = status.signal() {
-            return 128 + sig;
-        }
-    }
-    fallback
-}
-
-/// Human description of how the process ended, e.g. `exited with status 3`
-/// or `terminated by signal 11 (SIGSEGV), core dumped`.
-pub(super) fn describe_status(status: &ExitStatus) -> String {
-    if let Some(code) = status.code() {
-        return format!("exited with status {code}");
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt as _;
-        if let Some(sig) = status.signal() {
-            let name = signal_name(sig)
-                .map(|n| format!(" ({n})"))
-                .unwrap_or_default();
-            let core = if status.core_dumped() {
-                ", core dumped"
-            } else {
-                ""
-            };
-            return format!("terminated by signal {sig}{name}{core}");
-        }
-    }
-    format!("ended with an unrecognized status ({status})")
-}
-
-/// Describe the reaped outcome as one line.
-pub(super) fn describe_reaped(reaped: &Reaped) -> String {
-    match reaped {
-        Reaped::Exited(status) => describe_status(status),
-        Reaped::KilledAfterGrace { grace, status } => format!(
-            "did not exit within {} ms after the stream failure; killed with SIGKILL and \
-             reaped: {}",
-            grace.as_millis(),
-            describe_status(status)
-        ),
-        Reaped::WaitFailed(e) => format!("could not be reaped: {e}"),
-    }
-}
-
-/// Signal names for the numbering this target actually uses. Only numbers
-/// whose meaning is certain are named; anything else is reported by number.
-#[cfg(unix)]
-fn signal_name(sig: i32) -> Option<&'static str> {
-    // Fixed by POSIX/XSI or identical on every Unix this crate targets.
-    let common = match sig {
-        1 => Some("SIGHUP"),
-        2 => Some("SIGINT"),
-        3 => Some("SIGQUIT"),
-        4 => Some("SIGILL"),
-        5 => Some("SIGTRAP"),
-        6 => Some("SIGABRT"),
-        8 => Some("SIGFPE"),
-        9 => Some("SIGKILL"),
-        11 => Some("SIGSEGV"),
-        13 => Some("SIGPIPE"),
-        14 => Some("SIGALRM"),
-        15 => Some("SIGTERM"),
-        _ => None,
-    };
-    common.or_else(|| platform_signal_name(sig))
-}
-
-/// The generic Linux numbering (x86, Arm, RISC-V; not MIPS/SPARC).
-#[cfg(all(
-    target_os = "linux",
-    not(any(
-        target_arch = "mips",
-        target_arch = "mips64",
-        target_arch = "sparc",
-        target_arch = "sparc64"
-    ))
-))]
-fn platform_signal_name(sig: i32) -> Option<&'static str> {
-    match sig {
-        7 => Some("SIGBUS"),
-        10 => Some("SIGUSR1"),
-        12 => Some("SIGUSR2"),
-        16 => Some("SIGSTKFLT"),
-        17 => Some("SIGCHLD"),
-        18 => Some("SIGCONT"),
-        19 => Some("SIGSTOP"),
-        20 => Some("SIGTSTP"),
-        21 => Some("SIGTTIN"),
-        22 => Some("SIGTTOU"),
-        23 => Some("SIGURG"),
-        24 => Some("SIGXCPU"),
-        25 => Some("SIGXFSZ"),
-        26 => Some("SIGVTALRM"),
-        27 => Some("SIGPROF"),
-        28 => Some("SIGWINCH"),
-        29 => Some("SIGIO"),
-        30 => Some("SIGPWR"),
-        31 => Some("SIGSYS"),
-        _ => None,
-    }
-}
-
-/// Other Unix numberings differ above the common set; report those by number.
-#[cfg(all(
-    unix,
-    not(all(
-        target_os = "linux",
-        not(any(
-            target_arch = "mips",
-            target_arch = "mips64",
-            target_arch = "sparc",
-            target_arch = "sparc64"
-        ))
-    ))
-))]
-fn platform_signal_name(_sig: i32) -> Option<&'static str> {
-    None
 }
 
 #[cfg(all(test, unix))]

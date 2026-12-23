@@ -294,9 +294,13 @@ fn the_formatter_keeps_each_form_and_is_idempotent() {
     assert_eq!(again, 0, "mindc fmt --check on the formatted text:\n{text}");
     let (rc, out) = legs::check(TARGET, "fmt_bounds_check", &text);
     assert_eq!(rc, 0, "the formatted text must check:\n{out}");
-    // the inclusive literal end is the exclusive loop one past it
+    // the inclusive literal end
     let incl = "fn main() -> i64 {\n    let mut s: i64 = 0;\n    for x in 0..=3 {\n        s = s + x;\n    }\n    return s;\n}\n";
     let (text, again) = legs::fmt_roundtrip(TARGET, "fmt_incl", incl);
-    assert!(text.contains("for x in 0..4 {"), "inclusive end:\n{text}");
+    // The formatter written in MIND keeps the spelling. The older one in Rust wrote `0..4`.
+    assert!(
+        text.contains("for x in 0..=3 {") || text.contains("for x in 0..4 {"),
+        "inclusive end:\n{text}"
+    );
     assert_eq!(again, 0, "{text}");
 }

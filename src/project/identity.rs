@@ -47,7 +47,7 @@ where
 pub(crate) const TRUST_DIR_VAR: &str = "MINDC_TRUST_DIR";
 
 #[cfg(unix)]
-fn effective_uid() -> u32 {
+pub(crate) fn effective_uid() -> u32 {
     unsafe extern "C" {
         safe fn geteuid() -> u32;
     }
@@ -97,7 +97,7 @@ fn group_is_private(gid: u32, user: &str, primary: u32, members: &[String], othe
 /// [`group_is_private`] over libc lookups; a lookup that fails answers false, so
 /// the caller refuses (as on a unix system other than Linux).
 #[cfg(target_os = "linux")]
-fn private_group(gid: u32, euid: u32) -> bool {
+pub(crate) fn private_group(gid: u32, euid: u32) -> bool {
     static WALK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _walk = WALK.lock();
     let text = |p: *const libc::c_char| {
@@ -131,7 +131,7 @@ fn private_group(gid: u32, euid: u32) -> bool {
 }
 
 #[cfg(all(unix, not(target_os = "linux")))]
-fn private_group(_gid: u32, _euid: u32) -> bool {
+pub(crate) fn private_group(_gid: u32, _euid: u32) -> bool {
     false
 }
 

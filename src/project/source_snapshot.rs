@@ -47,6 +47,7 @@ impl SourceSnapshot {
         for path in paths {
             let source = fs::read_to_string(path)
                 .with_context(|| format!("cannot read project source {}", path.display()))?;
+            crate::diagnostics::warn_inactive_directives(&source, path, false);
             files.push(CapturedFile {
                 path: path.clone(),
                 source,

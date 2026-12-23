@@ -23,17 +23,15 @@ pub(super) fn check_fmt(
     let formatted = match format_source(source, &config.format) {
         Ok(f) => f,
         // A formatter gap, not the user's: say so rather than pass the file unchecked.
-        Err(crate::fmt::FmtError::LossyFormat(lost)) => {
-            let names: Vec<&str> = lost.iter().map(|(name, _)| name.as_str()).collect();
+        Err(crate::fmt::FmtError::Unsafe { line, col, reason }) => {
             out.push(CheckDiagnostic {
                 file: path.to_path_buf(),
-                line: 1,
-                col: 1,
+                line,
+                col,
                 severity: CheckSeverity::Warn,
                 message: format!(
-                    "the formatter cannot lay out this file without dropping `{}`, so its \
-                     formatting was not checked",
-                    names.join("`, `")
+                    "the formatter cannot lay out this file and keep the program ({reason}), \
+                     so its formatting was not checked"
                 ),
                 rule_id: "fmt::unformattable".to_string(),
                 phase: CheckPhase::Fmt,

@@ -1,0 +1,102 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! `mindc fmt` on the formatter that is written in MIND (tools/fmt, docs/mind-tools.md).
+//!
+//! On x86-64 Linux the MIND formatter does the whole command. The formatter in Rust runs on the
+//! other systems, and with `MINDC_MIND_TOOLS=compare` beside the one in MIND.
+
+#[cfg(feature = "std-surface")]
+use crate::build::native_bridge::tool::FMT;
+use crate::lint::mind_twin::compare_mode;
+use crate::project::MindcraftFormatConfig;
+#[cfg(feature = "std-surface")]
+use std::ffi::OsString;
+
+/// Run the MIND formatter: the exit status of the command, or `None` when the formatter in Rust
+/// has to run. A tool that does not start or does not end is an error, never a change to Rust.
+pub(super) fn run(paths: &[String], flags: [bool; 4], cfg: &MindcraftFormatConfig) -> Option<i32> {
+    start(paths, flags, cfg).unwrap_or_else(|why| {
+        eprintln!("error[fmt]: {why}");
+        Some(1)
+    })
+}
+
+#[cfg(feature = "std-surface")]
+fn start(
+    paths: &[String],
+    flags: [bool; 4],
+    cfg: &MindcraftFormatConfig,
+) -> Result<Option<i32>, String> {
+    use crate::project::toolchain_pin::native_host_gate;
+    use std::env::consts::{ARCH, OS};
+    if compare_mode()? || native_host_gate(ARCH, OS, false).is_some() {
+        return Ok(None);
+    }
+    let mut args = vec![width(cfg)];
+    let names = ["--check", "--diff", "--stdin", "--fix"];
+    let given = std::iter::zip(names, flags).filter(|(_, is_set)| *is_set);
+    args.extend(given.map(|(name, _)| name.into()));
+    args.push("--".into());
+    if paths.is_empty() && !flags[2] {
+        // The tool has no call for the path of the current folder when a folder above is closed.
+        let here = std::env::current_dir();
+        args.push(
+            here.map_err(|e| format!("cannot read current directory: {e}"))?
+                .into(),
+        );
+    }
+    args.extend(paths.iter().map(OsString::from));
+    FMT.command(&args).map(Some)
+}
+
+/// A build of `mindc` with no tool image.
+#[cfg(not(feature = "std-surface"))]
+fn start(_: &[String], _: [bool; 4], _: &MindcraftFormatConfig) -> Result<Option<i32>, String> {
+    compare_mode().map(|_| None)
+}
+
+/// The indent width, so that both formatters and `mindc check` read `Mind.toml` by one rule.
+#[cfg(feature = "std-surface")]
+fn width(cfg: &MindcraftFormatConfig) -> OsString {
+    format!("--indent_width={}", cfg.indent_width).into()
+}
+
+/// The formatter in Rust. In compare mode the MIND formatter gets the same text, and another
+/// answer, or none, is an error.
+pub(super) fn format_source(src: &str, cfg: &MindcraftFormatConfig) -> Result<String, String> {
+    let rust = crate::fmt::format_source(src, cfg).map_err(|e| e.to_string());
+    #[cfg(feature = "std-surface")]
+    if compare_mode()? {
+        agree(src, cfg, &rust)?;
+    }
+    rust
+}
+
+#[cfg(feature = "std-surface")]
+fn agree(
+    src: &str,
+    cfg: &MindcraftFormatConfig,
+    rust: &Result<String, String>,
+) -> Result<(), String> {
+    let (code, text, error) = FMT.filter(&[width(cfg), "--stdin".into()], src.as_bytes())?;
+    let want = match rust {
+        Ok(text) => (0, text.clone(), String::new()),
+        Err(why) => (1, String::new(), format!("error[fmt]: {why}\n")),
+    };
+    if code == want.0 && text == want.1.as_bytes() && error == want.2.as_bytes() {
+        return Ok(());
+    }
+    let same = std::iter::zip(&text, want.1.as_bytes()).take_while(|(m, r)| m == r);
+    Err(format!(
+        "the MIND tool `{}` differs from the formatter in Rust: status {code} against {}, {} bytes \
+         against {}, equal up to byte {}; {}",
+        FMT.file,
+        want.0,
+        text.len(),
+        want.1.len(),
+        same.count(),
+        String::from_utf8_lossy(&error).trim_end()
+    ))
+}

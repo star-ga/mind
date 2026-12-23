@@ -56,19 +56,17 @@ pub struct SourceSpelling {
     /// `(span of the desugared literal, the spelling)` per `true` / `false` source literal.
     ///
     /// The parser emits `Literal::Int(1)` / `Int(0)` for these, so every value consumer sees
-    /// exactly the integer it always saw, and the printer recovers the spelling from here.
+    /// exactly the integer it always saw.
     ///
-    /// KNOWN GAP: a bool in a MATCH PATTERN (`match b { true => … }`) is still desugared to
-    /// `Pattern::Literal(Literal::Int(1))` and still prints as `1`, because `Pattern::Literal`
-    /// carries no span to key on. deferred: no known source writes a bool pattern today.
-    /// Upgrade path: add a `Span` to `Pattern::Literal` (or key on the enclosing
-    /// `MatchArm::span` for the single-pattern case), record it alongside this table, and add
-    /// the round-trip case to `fmt_bool_literal_roundtrip.rs`.
+    /// The formatter reads the words of a source from its text (`src/fmt/printer/source.rs`),
+    /// so this table, `module_headers`, `paren_asserts` and `path_qualifiers` have no reader
+    /// in the compiler today. They stay as the record of what the desugars drop.
     pub bool_literals: Vec<(Span, bool)>,
     /// `(span of the transparent Block, dotted module path)` per `module NAME { … }` header.
     pub module_headers: Vec<(Span, String)>,
     /// `(span of the transparent Block, attributes)` per ATTRIBUTED `module NAME { … }` header,
-    /// so `#[protection] module m { … }` keeps its attribute through the formatter.
+    /// so `#[protection] module m { … }` keeps its attribute through the formatter. A for-each
+    /// loop is here too: `Node::ForEach` has no attributes.
     pub module_attrs: Vec<(Span, Vec<Attribute>)>,
     /// `(span of the desugared node, receiver as written)` per module-qualified reference —
     /// both `q.fn(args)` calls and `q.CONST` value reads, which desugar to a bare `Call` and a

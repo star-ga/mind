@@ -64,7 +64,7 @@ module mind_root_rules {
     // A tool written in MIND that no command of mindc calls is tooling. A folder leaves this scope
     // in the same commit in which a command of mindc uses it.
     [arch_scope(tooling)]
-    const GATE_TOOLS: str = "tools/seed_ledger, tools/pubtext_gate, tools/front, tools/front_check, tools/mic3_reader, tools/modules, tools/modules_check, tools/loops, tools/loops_check, tools/diag, tools/diag_tool, tools/diag_check"
+    const GATE_TOOLS: str = "tools/seed_ledger, tools/pubtext_gate, tools/front, tools/front_check, tools/mic3_reader, tools/modules, tools/modules_check, tools/loops, tools/loops_check, tools/diag, tools/diag_tool, tools/diag_check, tools/fmt_check, tools/fmt_tool"
 
     // std/procgroup_sys.mind only wraps OS calls. std/procgroup.mind holds
     // the loops and the slot records and calls these wrappers.
