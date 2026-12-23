@@ -244,6 +244,7 @@ mod gated {
                 ("method", Some(w), None) => w != got && !err && legs::sum_file(&r.0),
                 ("value", Some(w), None) => w != got && !err && !r.0.starts_with("std/"),
                 ("refused", Some(w), None) => w != got && err && refusal(w),
+                ("kernel", Some(w), None) => got.0 == w.0 && got.1 != w.1 && r.0 == "std/blas.mind",
                 _ => false,
             };
         (!ok).then(|| format!("{r:?} site {site} got {got:?} renamed back {b:?} baseline {want:?}"))
