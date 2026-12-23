@@ -61,8 +61,10 @@ module mind_root_rules {
     // project with its own Mind.toml, and no product module imports it. Scope
     // class `tooling` = build, gate and test code. The product metrics do not
     // score it. A later release scores MIND tools as a unit of their own.
+    // A tool written in MIND that no command of mindc calls is tooling. A folder leaves this scope
+    // in the same commit in which a command of mindc uses it.
     [arch_scope(tooling)]
-    const GATE_TOOLS: str = "tools/seed_ledger, tools/pubtext_gate"
+    const GATE_TOOLS: str = "tools/seed_ledger, tools/pubtext_gate, tools/front, tools/front_check, tools/mic3_reader"
 
     // std/procgroup_sys.mind only wraps OS calls. std/procgroup.mind holds
     // the loops and the slot records and calls these wrappers.
