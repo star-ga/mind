@@ -136,6 +136,8 @@ describe("MAP — numbered lines that are refused", () => {
     ["white space before the frame", " @1 hello"],
     ["a tab in the command", "@1 say\thello"],
     ["two spaces before the arguments", "@1 patch.replace  N0 x"],
+    ["two spaces before the heredoc mark", "@1 x k=1  <<EOF\nb\nEOF"],
+    ["two spaces before the heredoc mark of an answer", "=1 ok  <<EOF\nb\nEOF"],
     ["a second line without a heredoc", "@1 hello\n@2 bye"],
     ["a heredoc without its end", "@2 load.mic <<EOF\nmic@1"],
     ["a line after the end of the heredoc", "@2 load.mic <<EOF\nmic@1\nEOF\n@3 check"],

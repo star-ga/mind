@@ -11,7 +11,7 @@
 // last quote of the frame.
 //
 // Refused here, but not by the server: a plus sign before <seq>, white space before the "@", more than
-// one space before a field or an argument, and a field two times. A line end in the text of `msg` is refused.
+// one space before a field, an argument or `<<EOF`, and a field two times. A line end in the text of `msg` is refused.
 import { MapDecodeError } from "./errors.js";
 const MAX_SEQ = (1n << 64n) - 1n;
 const HEREDOC = "<<EOF";
@@ -116,10 +116,13 @@ function splitBody(text) {
         return { line, body: {} };
     if (!line.endsWith(` ${HEREDOC}`))
         throw new MapDecodeError("a second line without a heredoc");
+    const head = line.slice(0, -HEREDOC.length - 1);
+    if (head.endsWith(" "))
+        throw new MapDecodeError(`more than one space before ${HEREDOC}`);
     const end = more.findIndex(l => END_MARK.test(l));
     if (end !== more.length - 1)
         throw new MapDecodeError(end === -1 ? "heredoc without its EOF line" : "text after the EOF line");
-    return { line: line.slice(0, -HEREDOC.length - 1), body: { body: more.slice(0, end).join("\n") } };
+    return { line: head, body: { body: more.slice(0, end).join("\n") } };
 }
 /** Read `key=word` pairs from the front of s. `rest` is what does not have this form. */
 function readFields(s) {
