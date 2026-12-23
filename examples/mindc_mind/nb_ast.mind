@@ -249,6 +249,12 @@ pub fn ast_field_assign() -> i64 {
     33
 }
 
+// The annotation word of a fn node whose source gives no result type (no narrow code has
+// this value).
+pub fn ast_no_result() -> i64 {
+    1
+}
+
 // ===== Binop operator tags =====
 
 pub fn op_add() -> i64 {

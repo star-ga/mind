@@ -4,6 +4,7 @@
 // A part: it calls intrinsics and other parts only, never a main.mind fn.
 
 import std.string;
+import nb_ast;
 import nb_emit_core;
 
 // A driver may start helper threads (cuInit), and exit (60) ends only the
@@ -56,6 +57,28 @@ pub fn nbe_ret_kind(is_entry: i64, t: i64) -> i64 {
         return 3;
     }
     1
+}
+// The return width that the return emitters of fn `node` wrap to: 0 for a `main` whose
+// source gives no result type, else its declared width `w`. Such a `main` gives the
+// process no value, so its status is 0 at every end of its body.
+// "main" = 0x6e69616d (little-endian bytes); a body follows each name, so the load is
+// inside the source.
+pub fn nbe_ret_width(w: i64, buf: i64, node: i64) -> i64 {
+    if __mind_load_i64(node + 56) != ast_no_result() {
+        return w;
+    }
+    let name: i64 = ast_child0(node);
+    if ast_span_hi(name) - ast_span_lo(name) != 4 {
+        return w;
+    }
+    if (__mind_load_i64(buf + ast_span_lo(name)) & 4294967295) != 1852399981 {
+        return w;
+    }
+    0
+}
+// xor eax, eax: the wrap to width 0.
+pub fn nbe_no_result(code: String) -> String {
+    nb_push(nb_push(code, 49), 192)
 }
 // 1 for the entry kinds whose return is the exit system call (1 and 3).
 pub fn nbe_entry_exits(is_entry: i64) -> i64 {

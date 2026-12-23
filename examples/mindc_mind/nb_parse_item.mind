@@ -153,6 +153,10 @@ pub fn parse_fn_def(toks: Vec, pos: i64, buf: i64, is_pub: i64) -> ParseResult {
     let body_hi: i64 = ast_span_hi(pr_node(body_res));
 
     let fn_node: i64 = ast_new_fn_def(fn_lo, body_hi, name, params_addr, pr_node(body_res), params_len, is_pub);
+    // No `-> TYPE`: the lowering reads this at the entry (nbe_ret_width).
+    if after_ret == after_rparen {
+        __mind_store_i64(fn_node + 56, ast_no_result())
+    }
     pr_new(pr_pos(body_res), fn_node)
 }
 

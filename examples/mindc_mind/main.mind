@@ -29600,6 +29600,9 @@ pub fn nb_mask_rax_w(code: String, w: i64) -> String {
 // no-emit default is what keeps every i64/float/unit-returning fn (all of
 // main.mind) byte-identical.
 pub fn nb_wrap_ret_w(code: String, retw: i64) -> String {
+    if retw == 0 {
+        return nbe_no_result(code);
+    }
     if retw < 0 {
         return nb_mask_rax_w(code, 0 - retw);
     }
@@ -37637,11 +37640,8 @@ pub fn nb_finish_body(st0: NbState, buf: i64, is_entry: i64, stmts_addr: i64, st
     } else {
         nb_val_load_rax(plan, st0.last_id, st0.code)
     };
-    // C2 param/return width driver: a narrow-int-returning fn (`-> i8/i16/i32 {`)
-    // wraps its implicit tail-return value in rax at the declared width. A narrow
-    // width only ever comes from an int spelling, so it never coexists with the
-    // float (xmm0) branch above — wrapping rax unconditionally is safe. retw is 64
-    // for every main.mind fn -> nb_wrap_ret_w emits nothing, byte-identical.
+    // Wrap the tail value in rax to the return width at lcell+72 (nbe_ret_width): 64
+    // emits nothing. A narrow width comes from an int spelling, never with xmm0 above.
     let r1w: String = nbb_fn_epilogue(lcell, buf, nb_wrap_ret_w(r1, __mind_load_i64(lcell + 72)));
     // DTK SLICE 1: restore callee-saved regs (pop r12 ; pop rbx) before the
     // mov rsp,rbp ; pop rbp ; ret. No-op for an empty plan.
@@ -38839,7 +38839,7 @@ pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
     let _jb: i64 = nbjt_bind(lcell, jcell);
     __mind_store_i64(lcell + 56, loops);
     __mind_store_i64(lcell + 64, lpcell);
-    __mind_store_i64(lcell + 72, frt_lookup_width(frt, buf, ast_span_lo(ast_child0(node)), ast_span_hi(ast_child0(node))));
+    __mind_store_i64(lcell + 72, nbe_ret_width(frt_lookup_width(frt, buf, ast_span_lo(ast_child0(node)), ast_span_hi(ast_child0(node))), buf, node));
     // Address-taking functions stay on the SSA path's reference machinery.
     if __mind_load_i64(atab) > 0 {
         let _pa: i64 = hm_poison(lcell);
@@ -39565,11 +39565,9 @@ pub fn nb_lower_fn_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
     let _jb: i64 = nbjt_bind(lcell, jcell);
     __mind_store_i64(lcell + 56, loops);
     __mind_store_i64(lcell + 64, lpcell);
-    // C2 param/return width driver: stash THIS fn's declared return width (frt
-    // registry, 64 unless `-> i8/i16/i32 {`) at lcell+72 so nb_stmt's explicit-
-    // return arm can wrap rax at the declared width without a signature change.
-    // 64 for every main.mind fn -> nb_wrap_ret_w emits nothing, byte-identical.
-    __mind_store_i64(lcell + 72, frt_lookup_width(frt, buf, ast_span_lo(ast_child0(node)), ast_span_hi(ast_child0(node))));
+    // The return width of this fn (64 unless narrow, 0 = an entry with no result type)
+    // at lcell+72, where each return emitter wraps rax to it.
+    __mind_store_i64(lcell + 72, nbe_ret_width(frt_lookup_width(frt, buf, ast_span_lo(ast_child0(node)), ast_span_hi(ast_child0(node))), buf, node));
     // i64-REFERENCES: the address-taken registry (built above, shared with the
     // count side at clcell0+88) — read by nb_expr's addr-of arm and the
     // let/assign capture-copy + direct-assignment refusal.
