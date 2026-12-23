@@ -13,3 +13,4 @@ date	delta	to	reason
 2026-12-23	+1	35869	a blank before a dot in a path (src/fmt/tokens.rs)
 2026-12-23	+89	35958	the pinned copies of the intrinsic table (+43), the rule for each folder above the temporary folder (+35), the helper and calls of child_tests.rs (+7), the write case that the formatter in MIND has (+4)
 2026-12-23	+143	36101	the join with this base: tests of the shared function tables of the MLIR lowering (+128), and the difference of the two bases (+15)
+2026-12-23	+437	36284	the tests of the seam by which mindc runs a tool written in MIND (tests/mind_tool_seam), its unit test and the check of a refused file
