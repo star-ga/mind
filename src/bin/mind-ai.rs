@@ -651,7 +651,7 @@ impl MapServer {
                 if !mic.lines().any(|line| defines(line, node_id)) {
                     return Some(target_error(seq, node_id));
                 }
-                if new.is_empty() {
+                if !new.lines().any(|line| defines(line, node_id)) {
                     return Some(format!("={} err msg=\"missing node content\"", seq));
                 }
 

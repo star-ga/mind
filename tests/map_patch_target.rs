@@ -147,6 +147,28 @@ fn replace_without_a_new_line_is_refused() {
 }
 
 #[test]
+fn replace_without_a_line_for_the_node_is_refused() {
+    // N10 names N1, so N1 must stay in the module.
+    let before = module(N1, N2).replace("N10 relu N0", "N10 relu N1");
+    let refused = "err msg=\"missing node content\"";
+    for text in ["const.i64 9 T0", "N2 add N0 N0 T0", "N10 relu N1 T0"] {
+        let request = format!("patch.replace N1 {text}");
+        check(&before, &request, refused, &before);
+        let request = format!("patch.replace N1 <<EOF\n{text}\nEOF");
+        check(&before, &request, refused, &before);
+    }
+}
+
+#[test]
+fn replace_takes_more_lines_with_one_for_the_node() {
+    let before = module(N1, N2);
+    let new = "N5 const.i64 1 T0\nN1 add N5 N0 T0\n";
+    let after = module(new, N2);
+    let request = format!("patch.replace N1 <<EOF\n{new}EOF");
+    check(&before, &request, "ok", &after);
+}
+
+#[test]
 fn query_answers_for_the_named_node() {
     let before = module(N1, N2);
     let answer = "ok kind=add inputs=[N0,N0] type=T0";
