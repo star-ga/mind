@@ -1,8 +1,18 @@
 # The module system in MIND: interface
 
-Version 2.1. `mo_interface()` gives 2. The check command, the type check and the driver build on it.
-A later change of a function, of a cell or of the meaning of a code is version 3. A new code or a
-better text is 2.2 and so on. Each one is named here.
+Version 2.2. `mo_interface()` gives 2. The check command, the type check, the driver and the lint
+tool build on it. A later change of a function, of a cell or of the meaning of a code is version 3.
+A new function, a new code or a better text is 2.3 and so on. Each one is named here.
+
+**New in 2.2.** One function is new, and a tool that does not call it works as before.
+
+- `mo_set_version`: the version of the running compiler. With it a project that asks for another
+  compiler is refused (`manifest::toolchain`). Without it there is only a note (section 2, 7).
+- Routes 1 and 3: a source of the project that is not UTF-8 is `source::unreadable` also when the
+  entry does not reach it. One that the entry reaches had `scope::imported_file_does_not_parse`.
+- A link to a device is refused as each link that leads out of the project. A pipe or a device with
+  the name of a source is left out with a note.
+- Section 8 names one refusal of a build that is not here: a source with no item.
 
 **New in 2.1.** No function and no cell is new.
 
@@ -13,6 +23,7 @@ better text is 2.2 and so on. Each one is named here.
 - `mo_load` gives -1 on a system that holds a load.
 - `manifest::missing` is a new code. `manifest::not_covered` is not given any more: the reader knows
   all forms of TOML 1.0. `[workspace]` gives a note `manifest::not_checked`.
+- Section 8 says how a driver reads route 2 for a shared library.
 
 **New in 2**
 
@@ -48,7 +59,7 @@ look into function bodies, except to find an `import` that stands in one.
     mindc_mind_modules = { path = "../modules" }
     mindc_mind_front = { path = "../front" }
 
-Users: the check command, the type check, the driver. They import `mo_state` (`mo_new`,
+Users: the check command, the type check, the driver, the lint tool. They import `mo_state` (`mo_new`,
 `mo_set_place`, `mo_reset`, the names of section 4), `mo_load`, `mo_table`, `mo_find`, `mo_std` and
 `mo_error`. All other files of the package are inside parts. Every name of the package begins with
 `mo_`, because a native image has one flat space of function names. The names of `tools/front` have
@@ -73,6 +84,7 @@ no prefix: a user of both must not have a function with the name of one of them.
 |---|---|
 | `mo_new() -> mo` | an empty system |
 | `mo_set_place(mo, home, trust)` | two addresses of texts with a 0 byte at the end, or 0: the home folder (the search for a project stops there) and the one folder that is trusted without the owner rule. The package never reads the environment |
+| `mo_set_version(mo, text)` | before `mo_open` and `mo_load`: the address of the version of the running compiler, for example `0.10.6`, with a 0 byte at the end, or 0. It stays after `mo_reset`, as the place does |
 | `mo_set_std(mo, folder)` | the folder with the sources of the standard library, or 0. Only `mo_std_open` needs it |
 | `mo_open(mo, path, path_len) -> r` | finds the project of a file, of a folder, or with length 0 of the current folder, and tests its trust. Reads no source, no lock and no value of `Mind.toml`. 0 found, 1 no project, 2 refused, with an error. `mo_root` answers after 0 |
 | `mo_set_text(mo, path, addr, len)` | before `mo_load`: the text of the file that `mo_load` is going to name. `path` is the name (`mo_name`) of the same text. The file is then not read |
@@ -298,23 +310,24 @@ for a file with `mo_parsed` not 0, at the first error of the front.
 | `scope.missing_project` | 1 | route 3: as E2042 | host |
 | `scope.entry_module_has_no_main` | 1 | route 3: no `main` between the items of the entry | |
 | `scope::duplicate_module_path` | 1, route 0: 0 | two files with one key. The text names both paths | host + |
-| `scope::imported_file_does_not_parse` | 1 | routes 1 and 3: a file that the entry reaches does not parse | host + |
+| `scope::imported_file_does_not_parse` | 1 | routes 1 and 3: a file that the entry reaches does not parse. For bytes that are not UTF-8 see `source::unreadable` | host + |
 | `build::reserved_root_stem` | 1 | route 2: `lib`, `main` or `mod` beside the entry | |
 | `build::duplicate_main` | 1 | route 2: a second `main` in the set | |
 | `build::not_reached` | 0 | route 2: a file is not a part of the build | |
 | `manifest::invalid` | 1 | `Mind.toml` is not valid, with line and column in the text; a target that is neither a block of the manifest nor a class | |
+| `manifest::toolchain` | 1 | the version of `mo_set_version` is not in the window of `[mind]`, or a bound of it is no version. It counts when the project is read, also for one file with a local import | host |
 | `manifest::missing` | 1 | routes 2 and 3 without a path: no `Mind.toml` in the current folder or above | host |
 | `manifest::path` | 1 | entry or source: missing, outside the project, absolute, with `..`, or given twice. On route 2 a missing entry has the sentence of the other routes, because it says what is missing | host |
 | `manifest::entry_fallback` | 0 | route 2: the entry of the manifest is missing and `src/main.mind` or `src/lib.mind` takes its place | |
 | `manifest::untrusted` | 1 | the project or a dependency belongs to another user or others can write it | host |
 | `manifest::unused_key` | 0 | a key of the document or of `[build]` that no part of the compiler reads | |
-| `manifest::not_checked` | 0 | `[mind]` names a window of compiler versions: the command must test it. `[workspace]`: its members are not a part of the set | |
+| `manifest::not_checked` | 0 | `[mind]` names a window of compiler versions and nobody called `mo_set_version`: the command must test it. `[workspace]`: its members are not a part of the set | |
 | `dependency::path` | 1 | the folder of a dependency cannot be used | host |
 | `dependency::lock` | 1 | `Mind.lock` is missing, not valid, or does not match | host |
 | `dependency::key_clash` | 1 | one key in two source roots, also when nothing reaches the file | host |
 | `dependency::file_name_clash` | 1 | one file name in two source roots | host |
 | `dependency::not_used` | 0 | a dependency by version or by git gives no file to the set | |
-| `source::unreadable` | 1 | a file of the set, or the named path, cannot be read. A folder that a project walks is left out with level 0 | |
+| `source::unreadable` | 1 | a file of the set, or the named path, cannot be read. A folder that a project walks, and a pipe or a device, is left out with level 0. Routes 1 and 3: also a source that is not UTF-8, reached or not, but the named file has E1001 | host for a source that is not UTF-8 |
 | `source::link_outside` | 0 | a link leads out of the project and its own name is not that of a source | |
 | `source::other_text` | 1 | `mo_set_text` had another path than `mo_load`: result 2 | |
 
@@ -330,8 +343,15 @@ a build refuses.
 - Two constants with one name and two values. `mo_decl` and `mo_tree` give what is needed.
 - The members of a workspace and git dependencies: each one is a note, never skipped in silence.
 - What a driver tests in `Mind.toml`: the name of the package, names of outputs, which target a back
-  end can build, C sources, the window of versions, `[features]`, `[exports]`.
+  end can build, C sources, `[features]`, `[exports]`.
+- A source with no item. The MLIR build of the host refuses it (E3001: the module has no output). Here
+  it is a module like each other one; `mo_items` gives an empty list for it.
 - Printing and exit codes.
+- The kind of the output. Route 2 is the build of a program from all files of the set. **A shared
+  library** (`emit = "cdylib"`) is the entry and what it reaches, so a driver takes from route 2
+  only the modules with `mo_linked` = 1. It passes over `build::duplicate_main`,
+  `build::reserved_root_stem` and each error whose module has `mo_linked` = 0. The set is right
+  when no other error stands. The result of `mo_load` counts all errors.
 
 ## 9. Limits
 
@@ -425,4 +445,5 @@ Driver:
 | is the text the one of the host? | Where the column says so. The rest holds the same facts in other words | 7 |
 | not UTF-8; a target that nobody knows | E1001; `manifest::invalid` | 7 |
 | `mo_root` and `mo_source_root` after the result 2 | Valid when known, else 0 | 2 |
+| a shared library | Route 2 with `mo_linked`; section 8 says which errors do not count | 8 |
 | equal function names | This package has only names with `mo_` | above |
