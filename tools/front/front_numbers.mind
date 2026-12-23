@@ -1,0 +1,252 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Numbers. The tree holds the value of an integer as the host has it: a value above the
+// largest i64 is the i64 with the same bits. The text of a number is the span of its node.
+
+import front_mem;
+import front_kinds;
+import front_words;
+import front_state;
+import front_nodes;
+import front_scan;
+import front_lex;
+
+fn digit_of(c: i64) -> i64 {
+    if c >= 48 && c <= 57 {
+        return c - 48;
+    }
+    if c >= 97 && c <= 102 {
+        return c - 87;
+    }
+    if c >= 65 && c <= 70 {
+        return c - 55;
+    }
+    99
+}
+
+// The value of digits with `_` in base `radix`, in the word at `out`.
+// Returns 0 when it has no digit or does not fit in 64 bits.
+pub fn u64_of(a: i64, len: i64, radix: i64, out: i64) -> i64 {
+    let mut hi: i64 = 0;
+    let mut lo: i64 = 0;
+    let mut digits: i64 = 0;
+    let mut i: i64 = 0;
+    while i < len {
+        let c: i64 = __mind_load_i8(a + i);
+        if c != 95 {
+            lo = lo * radix + digit_of(c);
+            hi = hi * radix + (lo >> 32);
+            lo = lo & 4294967295;
+            if hi > 4294967295 {
+                return 0;
+            }
+            digits = digits + 1;
+        }
+        i = i + 1;
+    }
+    __mind_store_i64(out, (hi << 32) + lo);
+    if digits == 0 {
+        return 0;
+    }
+    1
+}
+
+// The value of a run of decimal digits that the caller knows: at most `max`, or -1.
+pub fn small_of(st: i64, start: i64, max: i64) -> i64 {
+    let a: i64 = st_text(st) + start;
+    let n: i64 = st_pos(st) - start;
+    let mut v: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        v = v * 10 + __mind_load_i8(a + i) - 48;
+        if v > max {
+            return 0 - 1;
+        }
+        i = i + 1;
+    }
+    v
+}
+
+fn radix_at(st: i64) -> i64 {
+    if peek(st) != 48 {
+        return 0;
+    }
+    let c: i64 = peek2(st) | 32;
+    if c == 120 {
+        return 16;
+    }
+    if c == 111 {
+        return 8;
+    }
+    if c == 98 {
+        return 2;
+    }
+    0
+}
+
+fn how_written(radix: i64) -> i64 {
+    if radix == 16 {
+        return 1;
+    }
+    if radix == 8 {
+        return 2;
+    }
+    if radix == 2 {
+        return 3;
+    }
+    0
+}
+
+// Skip `0x`, the digits and each `_`. Returns the offset of the first digit.
+fn skip_radix(st: i64, radix: i64) -> i64 {
+    st_skip(st, 2);
+    let from: i64 = st_pos(st);
+    while peek(st) == 95 || digit_of(peek(st)) < radix {
+        st_skip(st, 1)
+    }
+    from
+}
+
+// `5u8`: the literal and its type in one node.
+fn with_suffix(st: i64, start: i64, value: i64, how: i64) -> i64 {
+    let lit: i64 = node_to(st, nk_lit_int(), start, value, how, 0);
+    let at: i64 = st_pos(st);
+    let w: i64 = cur_word(st);
+    if w_int_suffix(w) == 0 {
+        return lit;
+    }
+    take_word(st);
+    let ty: i64 = node_to(st, tk_named(), at, w, 0, 0);
+    node_to(st, nk_as(), start, lit, ty, 2)
+}
+
+fn take_exponent(st: i64) -> i64 {
+    st_skip(st, 1);
+    if peek(st) == 45 || peek(st) == 43 {
+        st_skip(st, 1)
+    }
+    if skip_digits(st) == 0 {
+        return st_fail(st, "expected exponent digits");
+    }
+    0
+}
+
+pub fn parse_number(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    let text: i64 = st_text(st);
+    let out: i64 = mem_alloc(st_mem(st), 8);
+    let radix: i64 = radix_at(st);
+    if radix > 0 {
+        let from: i64 = skip_radix(st, radix);
+        if st_pos(st) - from == 0 {
+            return st_fail(st, "expected digits after integer radix prefix");
+        }
+        if u64_of(text + from, st_pos(st) - from, radix, out) == 0 {
+            return st_fail(st, "integer overflow");
+        }
+        return with_suffix(st, start, __mind_load_i64(out), how_written(radix));
+    }
+    skip_digits(st);
+    while peek(st) == 95 && (class_of(st, peek2(st)) & 8) == 8 {
+        st_skip(st, 1);
+        skip_digits(st)
+    }
+    let whole_end: i64 = st_pos(st);
+    if peek(st) == 46 && (class_of(st, peek2(st)) & 8) == 8 {
+        st_skip(st, 1);
+        skip_digits(st)
+    }
+    let e: i64 = peek(st);
+    if e == 101 || e == 69 {
+        if take_exponent(st) < 0 {
+            return 0 - 1;
+        }
+    }
+    if st_pos(st) > whole_end {
+        return node_to(st, nk_lit_float(), start, 0, 0, 0);
+    }
+    if u64_of(text + start, whole_end - start, 10, out) == 0 {
+        return st_fail(st, "integer overflow");
+    }
+    with_suffix(st, start, __mind_load_i64(out), 0)
+}
+
+// A number in a pattern. Slot c is 1 with a sign, slot d is the name of a width suffix or 0.
+pub fn parse_number_pattern(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    let text: i64 = st_text(st);
+    let out: i64 = mem_alloc(st_mem(st), 8);
+    if eat(st, 45) == 1 {
+        skip_blanks(st);
+        let from: i64 = st_pos(st);
+        if skip_digits(st) == 0 {
+            return st_fail(st, "expected digits after `-` in pattern");
+        }
+        if u64_of(text + from, st_pos(st) - from, 10, out) == 0 {
+            return st_fail(st, "integer overflow in pattern");
+        }
+        return node_to(st, pk_lit_int(), start, 0 - __mind_load_i64(out), 0, 1);
+    }
+    let radix: i64 = radix_at(st);
+    if radix > 0 {
+        let from: i64 = skip_radix(st, radix);
+        if u64_of(text + from, st_pos(st) - from, radix, out) == 0 {
+            if only_underscores(text + from, st_pos(st) - from) == 1 {
+                return st_fail(st, "expected digits after integer radix prefix in pattern");
+            }
+            return st_fail(st, "integer overflow in pattern");
+        }
+    } else {
+        skip_digits(st);
+        if peek(st) == 46 && (class_of(st, peek2(st)) & 8) == 8 {
+            st_skip(st, 1);
+            skip_digits(st);
+            return node_to(st, pk_lit_float(), start, 0, 0, 0);
+        }
+        if u64_of(text + start, st_pos(st) - start, 10, out) == 0 {
+            return st_fail(st, "integer overflow in pattern");
+        }
+    }
+    let mut suffix: i64 = cur_word(st);
+    if w_int_suffix(suffix) == 1 {
+        take_word(st)
+    } else {
+        suffix = 0;
+    }
+    let n: i64 = node_to(st, pk_lit_int(), start, __mind_load_i64(out), how_written(radix), 0);
+    node_more(st, n, suffix, 0, 0, 0)
+}
+
+fn only_underscores(a: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        if __mind_load_i8(a + i) != 95 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// `-3` as an i32 in the word at `out`. Returns -1 when it is not one.
+pub fn take_i32(st: i64, out: i64) -> i64 {
+    skip_blanks(st);
+    let neg: i64 = eat(st, 45);
+    skip_blanks(st);
+    let from: i64 = st_pos(st);
+    if skip_digits(st) == 0 {
+        return st_fail(st, "expected integer");
+    }
+    let v: i64 = small_of(st, from, 2147483647);
+    if v < 0 {
+        return st_fail(st, "integer overflow");
+    }
+    if neg == 1 {
+        __mind_store_i64(out, 0 - v)
+    } else {
+        __mind_store_i64(out, v)
+    }
+    0
+}

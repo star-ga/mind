@@ -1,0 +1,329 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What each slot of a node holds, and the comparison of two trees.
+//
+// One digit for each slot from a to g: 0 not used or a way of writing, 1 number, 2 name,
+// 3 node, 4 list of nodes, 5 list of names, 6 list of numbers.
+//
+// Two trees are equal when each name, value, type, operator, attribute, field and word such as
+// `pub` or `mut` is equal, in the same order. Only a way of writing can differ; the list of them:
+//   layout, comments, `;`, a comma that ends a list or an arm of `match`; the comma of a value
+//   or a pattern `(x,)` counts, that of a type `(T,)` does not: the host has one type for both
+//   `use` for `import`, and `::` for `.` in that path;  `E.A` for `E::A` of an enum of the file
+//   `[T]` for `&[T]`;  `F32` for `f32` in a tensor;  digits with `_` or a 0 before them
+//   an escape in a string or a character for its byte;  `fn f<>()` for `fn f()`
+//   `:` for `->` before the result of a predicate
+// The value of a field in a block `invariant` is free text: it counts byte for byte.
+
+import front_mem;
+import front_buf;
+import front_names;
+import front_kinds;
+import front_state;
+import front_nodes;
+import front_scan;
+
+fn put(t: i64, first: i64, s: String) -> i64 {
+    let mut i: i64 = 0;
+    while i < s.len {
+        let kind: i64 = first + i / 8;
+        let digit: i64 = __mind_load_i8(s.addr + i) - 48;
+        if digit > 0 {
+            let at: i64 = t + kind * 8;
+            __mind_store_i64(at, __mind_load_i64(at) + (digit << (i % 8 * 4)))
+        }
+        i = i + 1;
+    }
+    0
+}
+
+fn put_again(t: i64, kind: i64, s: String) -> i64 {
+    __mind_store_i64(t + kind * 8, 0);
+    put(t, kind, s)
+}
+
+// 8 characters for each kind, in the order of the numbers.
+fn shapes_new(m: i64) -> i64 {
+    let t: i64 = mem_zeroed(m, 2 * 160 * 8);
+    // fn struct enum const extern_const alias
+    put(t, 1, "2143445 2144100 2144000 2334100 2300100 2304100 ");
+    // import export module extern_block trait impl
+    put(t, 7, "5210000 5210000 2441000 1124010 2140000 2240000 ");
+    // let let_tuple assign index_assign field_assign return
+    put(t, 13, "2133100 5130000 2313000 3331300 3231300 3000000 ");
+    // if for foreach while region assert print block match
+    put(t, 19, "3414100 2334413 2340400 3410000 4000000 3211100 4000000 4000000 3400000 ");
+    // int float str ident bool break continue binary paren tuple
+    put(t, 28, "1100000 0000000 2100000 2213000 1000000 0000000 0000000 1330000 3100000 4000000 ");
+    // neg not bitnot call method field index slice record array map set
+    put(t, 38, "3000000 3000000 3000000 2421510 3245000 3200000 3300000 3330000 2400000 4000000 4000000 4000000 ");
+    // as try ref closure tensor_call invariant
+    put(t, 50, "3315000 3100000 1300000 5434000 1330110 2440000 ");
+    // named tensor diff_tensor slice array ref generic tuple sparse raw_ptr fn_ptr
+    put(t, 101, "2000000 2511000 2501000 1300000 3100000 1300000 2400000 4000000 2351000 1300000 4310000 ");
+    // wildcard ident int float str variant tuple fields bool
+    put(t, 121, "0000000 2000000 1112000 0000000 2000000 2410000 4100000 2410000 1000000 ");
+    // attr param field variant arm init entry method_sig extern_fn rule
+    put(t, 141, "2510000 2300000 2310000 2443100 3330000 2310000 3300000 2430000 2143110 2210000 ");
+    // What the comparison reads: the same, but no node twice. The place of an assignment holds
+    // its name, receiver and index, and `x += e` holds the place in its value; 7 is a place that
+    // counts when the slot before it is 0. The end of `for` is made of the end as written.
+    let c: i64 = t + 160 * 8;
+    bytes_copy(c, t, 160 * 8);
+    put_again(c, nk_assign(), "0317000 ");
+    put_again(c, nk_index_assign(), "0031700 ");
+    put_again(c, nk_field_assign(), "0031700 ");
+    put_again(c, nk_for(), "2304413 ");
+    t
+}
+
+fn shapes(st: i64) -> i64 {
+    if __mind_load_i64(st + 256) == 0 {
+        __mind_store_i64(st + 256, shapes_new(__mind_load_i64(st + 136)))
+    }
+    __mind_load_i64(st + 256)
+}
+
+// The digits of a kind, slot a in the lowest 4 bits.
+pub fn shape_of(st: i64, kind: i64) -> i64 {
+    __mind_load_i64(shapes(st) + kind * 8)
+}
+
+// The first node of `a` that is not equal in `b`, or 0. The offset of a node is not
+// compared. `x` and `y` are nodes of the states `a` and `b`.
+pub fn tree_diff(a: i64, x: i64, b: i64, y: i64) -> i64 {
+    if x == 0 || y == 0 {
+        if x - y == 0 {
+            return 0;
+        }
+        return 0 - 1;
+    }
+    let kind: i64 = node_kind(a, x);
+    let other: i64 = node_kind(b, y);
+    if kind - other != 0 || node_pub(a, x) - node_pub(b, y) != 0 {
+        return x;
+    }
+    if kind - nk_lit_float() == 0 || kind - pk_lit_float() == 0 {
+        return text_diff(a, x, b, y);
+    }
+    let mut shape: i64 = __mind_load_i64(shapes(a) + (160 + kind) * 8);
+    if kind - nk_tensor_call() == 0 {
+        if tensor_list_diff(a, x, b, y) != 0 || form_diff(a, x, b, y) != 0 {
+            return x;
+        }
+    }
+    let mut slot: i64 = 0;
+    while shape != 0 {
+        let what: i64 = shape & 15;
+        let u: i64 = node_slot(a, x, slot);
+        let v: i64 = node_slot(b, y, slot);
+        let mut r: i64 = 0;
+        if what == 1 && u - v != 0 {
+            return x;
+        }
+        if what == 2 {
+            if name_diff(a, u, b, v) != 0 {
+                return x;
+            }
+        }
+        if what == 3 {
+            r = tree_diff(a, u, b, v);
+        }
+        if what == 7 {
+            if node_slot(a, x, slot - 1) == 0 {
+                r = tree_diff(a, u, b, v);
+            }
+        }
+        if what >= 4 && what < 7 {
+            r = list_diff(a, u, b, v, what);
+        }
+        if r < 0 {
+            return x;
+        }
+        if r > 0 {
+            return r;
+        }
+        shape = shape >> 4;
+        slot = slot + 1;
+    }
+    if kind - nk_call() == 0 {
+        return call_diff(a, x, b, y);
+    }
+    0
+}
+
+// What the slots of a call do not name: the receiver of `A.p(..)`, whose callee is the one name
+// `A_p`, the module before a `.`, and the types of `map<K, V>.new(..)`.
+fn call_diff(a: i64, x: i64, b: i64, y: i64) -> i64 {
+    let form: i64 = node_f(a, x);
+    if form == 1 || form == 3 {
+        return tree_diff(a, node_g(a, x), b, node_g(b, y));
+    }
+    if form == 2 {
+        let u: i64 = text_buffer(a, 272);
+        let v: i64 = text_buffer(a, 280);
+        push_solid(a, u, node_start(a, x), node_g(a, x));
+        push_solid(b, v, node_start(b, y), node_g(b, y));
+        if bytes_eq(buf_addr(u), buf_len(u), buf_addr(v), buf_len(v)) == 0 {
+            return x;
+        }
+    }
+    0
+}
+
+// The words of a tensor call around its operands: a default that is written, or an option that
+// a later one replaces, is in no slot. The sizes of `rand` are in the list as numbers.
+fn form_diff(a: i64, x: i64, b: i64, y: i64) -> i64 {
+    if node_a(a, x) - tc_rand() == 0 {
+        return 0;
+    }
+    let u: i64 = text_buffer(a, 272);
+    let v: i64 = text_buffer(a, 280);
+    push_form(a, u, x);
+    push_form(b, v, y);
+    1 - bytes_eq(buf_addr(u), buf_len(u), buf_addr(v), buf_len(v))
+}
+
+fn push_form(st: i64, out: i64, id: i64) -> i64 {
+    let mut from: i64 = node_start(st, id);
+    let mut slot: i64 = 1;
+    while slot < 3 {
+        let operand: i64 = node_slot(st, id, slot);
+        if operand != 0 {
+            push_solid(st, out, from, node_start(st, operand));
+            buf_push_byte(out, 0);
+            from = node_end(st, operand);
+        }
+        slot = slot + 1;
+    }
+    push_solid(st, out, from, node_end(st, id))
+}
+
+// The empty buffer in the slot `at` of the state. It stays for the life of the state.
+fn text_buffer(st: i64, at: i64) -> i64 {
+    if __mind_load_i64(st + at) == 0 {
+        __mind_store_i64(st + at, buf_new(__mind_load_i64(st + 136)))
+    }
+    let b: i64 = __mind_load_i64(st + at);
+    buf_set_len(b, 0);
+    b
+}
+
+fn closes_bracket(c: i64) -> i64 {
+    if c == 41 || c == 62 || c == 93 || c == 125 {
+        return 1;
+    }
+    0
+}
+
+// The offset behind the quoted part that opens at `from`.
+fn quoted_to(st: i64, from: i64, to: i64) -> i64 {
+    let mut p: i64 = from + 1;
+    while p < to && byte_at(st, p) - byte_at(st, from) != 0 {
+        if byte_at(st, p) == 92 {
+            p = p + 1;
+        }
+        p = p + 1;
+    }
+    if p >= to {
+        return to;
+    }
+    p + 1
+}
+
+// The text between two offsets in one form for each layout: a blank only between two words, no
+// comma before a closing bracket, and `[T]` for `&[T]`. `held` is a `,` or a `&` that waits.
+fn push_solid(st: i64, out: i64, from: i64, to: i64) -> i64 {
+    let mut p: i64 = from;
+    let mut held: i64 = 0;
+    let mut blank: i64 = 0;
+    let mut word: i64 = 0;
+    while p < to {
+        let c: i64 = byte_at(st, p);
+        let class: i64 = class_of(st, c);
+        let start: i64 = p;
+        p = p + 1;
+        if c == 10 || (class & 4) == 4 {
+            blank = 1;
+        } else {
+            if held == 44 && closes_bracket(c) == 0 || held == 38 && c != 91 {
+                buf_push_byte(out, held)
+            }
+            if blank == 1 && word == 1 && (class & 2) == 2 {
+                buf_push_byte(out, 32)
+            }
+            if c == 34 || c == 39 {
+                p = quoted_to(st, start, to);
+            }
+            held = 0;
+            blank = 0;
+            word = (class & 2) >> 1;
+            if c == 44 || c == 38 {
+                held = c;
+            } else {
+                buf_push_bytes(out, st_text(st) + start, p - start)
+            }
+        }
+    }
+    if held != 0 {
+        buf_push_byte(out, held)
+    }
+    0
+}
+
+fn name_diff(a: i64, u: i64, b: i64, v: i64) -> i64 {
+    1 - stab_eq(st_stab(a), u, st_stab(b), v)
+}
+
+fn text_diff(a: i64, x: i64, b: i64, y: i64) -> i64 {
+    let s: i64 = node_start(a, x);
+    let t: i64 = node_start(b, y);
+    if bytes_eq(st_text(a) + s, node_end(a, x) - s, st_text(b) + t, node_end(b, y) - t) == 1 {
+        return 0;
+    }
+    x
+}
+
+// The list d of a tensor call has names for grad, reshape and rand, else numbers.
+fn tensor_list_diff(a: i64, x: i64, b: i64, y: i64) -> i64 {
+    let form: i64 = node_a(a, x);
+    let mut what: i64 = 6;
+    if form - tc_grad() == 0 || form - tc_reshape() == 0 || form - tc_rand() == 0 {
+        what = 5;
+    }
+    list_diff(a, node_d(a, x), b, node_d(b, y), what)
+}
+
+// 0 when the lists are equal. The answer -1 of `parse_source` is equal to nothing.
+pub fn list_diff(a: i64, u: i64, b: i64, v: i64, what: i64) -> i64 {
+    if u < 0 || v < 0 {
+        return 0 - 1;
+    }
+    let n: i64 = ivec_len(u);
+    let m: i64 = ivec_len(v);
+    if n - m != 0 {
+        return 0 - 1;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        let x: i64 = ivec_get(u, i);
+        let y: i64 = ivec_get(v, i);
+        let mut r: i64 = 0;
+        if what == 4 {
+            r = tree_diff(a, x, b, y);
+        }
+        if what == 5 {
+            r = 0 - name_diff(a, x, b, y);
+        }
+        if what == 6 && x - y != 0 {
+            r = 0 - 1;
+        }
+        if r != 0 {
+            return r;
+        }
+        i = i + 1;
+    }
+    0
+}

@@ -1,0 +1,207 @@
+# id	verdict of the front	program; \n \t \r \\ and \xNN are escapes for bytes
+CMT01	ACCEPT	let a = "x\ny // z\nw"
+CMT02	ACCEPT	let a = "x\nhttp://z\n"
+CMT03	ACCEPT	let a = "x\ny // z"\n
+CMT04	ACCEPT	let a = "x//y"
+CMT05	ACCEPT	let a = "x\\"//y"
+CMT06	ACCEPT	let q = '"'; // note
+CMT07	ACCEPT	fn f() -> i64 {\n    let q = '"'; // quote\n}
+CMT08	ACCEPT	fn f() -> i64 {\n    let q = '"'; // quote\n    q\n}
+CMT09	ACCEPT	let a = '"'; let b = "x//y"
+CMT10	ACCEPT	let a = '"' + // c\n 1
+CMT11	ACCEPT	let a = '/'//c
+CMT12	ACCEPT	if c == '"' { // open\n 1 }
+CMT13	ACCEPT	invariant i { /* http://x */ }
+CMT14	ACCEPT	invariant i { /* a */// b\n }
+CMT15	ACCEPT	invariant i {\n /* a\n // b\n */\n }
+CMT16	ACCEPT	invariant i { d: { /* } */ } }
+CMT17	ACCEPT	invariant i { d: { "}" } }
+CMT18	ACCEPT	invariant i {\n d: 5" wide\n}\n// note\nfn f() -> i64 { 1 }
+CMT19	ACCEPT	invariant i {\n d: 5" wide\n}\nlet s = "a//b\nc"
+CMT20	ACCEPT	invariant i {\n p: src/*\n}\n// n\nlet s = "*/"
+CMT21	ACCEPT	invariant i {\n p: src/*\n}\n// n\nlet s = 1
+CMT22	ACCEPT	invariant i {\n d: it's\n}\n// n
+CMT23	REFUSE	let a = 1 /* c */
+CMT24	ACCEPT	// only a comment
+CMT25	REFUSE	/
+CMT26	ACCEPT	let a = 1 // c\r\nlet b = 2
+CMT27	ACCEPT	f( // a\n 1, // b\n 2 // c\n)
+CMT28	ACCEPT	x // c\n .y // d\n .z()
+CMT29	ACCEPT	a // c\n + b
+CMT30	ACCEPT	let a = b//c\n(1)
+CR01	REFUSE	extern\rconst X: i32;
+CR02	ACCEPT	extern \t const X: i32;
+CR03	ACCEPT	extern\r"C" { }
+CR04	ACCEPT	a\r\n+ b
+CR05	ACCEPT	return\r\n1
+CR06	ACCEPT	let s = "a\r\nb"
+CR07	ACCEPT	let c = '\r'
+CR08	REFUSE	let c = '\r\n'
+CR09	ACCEPT	let c = 1\r
+CR10	ACCEPT	S {\r\n a: 1\r\n}
+CR11	ACCEPT	S { a\r: 1 }
+CR12	REFUSE	trait T { fn f(self\r: i64) }
+CR13	ACCEPT	x\r\n.y()
+CR14	REFUSE	let a =\x0c1
+CR15	REFUSE	let a = {\x0c}
+RNG01	REFUSE	for i in 0..=..3 {}
+RNG02	REFUSE	for i in a..=..-1 {}
+RNG03	REFUSE	for i in 0..=\n..3 {}
+RNG04	REFUSE	for i in 0....3 {}
+RNG05	ACCEPT	for i in 0..=3 {}
+RNG06	ACCEPT	for i in 0..=9223372036854775806 {}
+RNG07	REFUSE	for i in 0..=9223372036854775807 {}
+RNG08	ACCEPT	for i in 0..=18446744073709551615 {}
+RNG09	ACCEPT	for i in 0..=-1 {}
+RNG10	ACCEPT	for i in 0..=-5 {}
+RNG11	ACCEPT	for i in 0..=-9223372036854775806 {}
+RNG12	ACCEPT	for i in 0..=true {}
+RNG13	ACCEPT	for i in 0..='a' {}
+RNG14	REFUSE	for i in 0..=(5) {}
+RNG15	REFUSE	for i in 0..=5u8 {}
+RNG16	REFUSE	for i in 0..=n {}
+RNG17	ACCEPT	for i in 0..n + 1 {}
+RNG18	ACCEPT	for x in xs {}
+RNG19	ACCEPT	for x in S {} {}
+RNG20	ACCEPT	x[1..2]
+RNG21	REFUSE	x[1..]
+RNG22	REFUSE	x[1..=2]
+TYP01	ACCEPT	let t: tensor<F32[2]> = 1
+TYP02	ACCEPT	let t: Tensor<BF16,[2]> = 1
+TYP03	ACCEPT	let t: tensor<Bf16[2]> = 1
+TYP04	REFUSE	let t: tensor<f32.x> = 1
+TYP05	ACCEPT	let t: tensor<i8.x> = 1
+TYP06	ACCEPT	let t: tensor<sparse[csr], f32[007]> = 1
+TYP07	REFUSE	let t: tensor<sparse[csr], f32[2,]> = 1
+TYP08	ACCEPT	let t: tensor<f32[2,]> = 1
+TYP09	REFUSE	let t: tensor<sparse[csx], f32> = 1
+TYP10	ACCEPT	let t: [i64; 4294967295] = 1
+TYP11	REFUSE	let t: [i64; 4294967296] = 1
+TYP12	ACCEPT	let t: [i64] = 1
+TYP13	ACCEPT	let t: bytes[ 8 ] = 1
+TYP14	ACCEPT	let t: a.b[8] = 1
+TYP15	ACCEPT	let t: V<i64,> = 1
+TYP16	ACCEPT	let t: V<V<i64>> = 1
+TYP17	REFUSE	let t: i64<a> = 1
+TYP18	REFUSE	let t: fn = 1
+TYP19	ACCEPT	let t: loop = 1
+TYP20	ACCEPT	fn f(a: extern "C" fn(i64, ...) -> i64) {}
+TYP21	ACCEPT	let t: () = 1
+TYP22	REFUSE	let t: *i64 = 1
+TYP23	ACCEPT	let t: && i64 = 1
+NUM01	ACCEPT	18446744073709551615
+NUM02	REFUSE	18446744073709551616
+NUM03	ACCEPT	0xFFFFFFFFFFFFFFFF
+NUM04	REFUSE	0x1_0000_0000_0000_0000
+NUM05	REFUSE	0x_
+NUM06	REFUSE	0x
+NUM07	ACCEPT	0b12
+NUM08	ACCEPT	0O17
+NUM09	ACCEPT	1_000_
+NUM10	ACCEPT	1__0
+NUM11	ACCEPT	1.5e+3
+NUM12	REFUSE	1e
+NUM13	ACCEPT	1.e3
+NUM14	REFUSE	1..2
+NUM15	ACCEPT	5u8x
+NUM16	ACCEPT	5f64
+NUM17	ACCEPT	5isize
+NUM18	ACCEPT	-9223372036854775808
+NUM19	ACCEPT	1e999
+NUM20	ACCEPT	'\xc3\xa9'
+NUM21	REFUSE	'ab'
+NUM22	ACCEPT	'''
+NUM23	REFUSE	'\\q'
+NUM24	REFUSE	"\\x41"
+NUM25	REFUSE	"a\\
+NUM26	ACCEPT	"a\\0b"
+NUM27	ACCEPT	b"x" + 1
+OP01	ACCEPT	a + b | c
+OP02	ACCEPT	a << 1 + 2
+OP03	ACCEPT	a & b == c
+OP04	ACCEPT	a | b & c
+OP05	ACCEPT	a < b < c
+OP06	ACCEPT	a || b && c
+OP07	ACCEPT	-a as i64
+OP08	ACCEPT	a * b as i64
+OP09	ACCEPT	-a.b()
+OP10	ACCEPT	!a == b
+OP11	ACCEPT	a @ b * c
+OP12	ACCEPT	a .* b .+ c
+OP13	ACCEPT	a\n-b
+OP14	ACCEPT	a\n*b
+OP15	ACCEPT	a\n(b)
+OP16	ACCEPT	x += 1 + 2
+OP17	ACCEPT	x <<= y
+OP18	ACCEPT	x[i] -= 1
+OP19	ACCEPT	x.y ^= 1
+OP20	REFUSE	f() += 1
+OP21	REFUSE	(x) = 1
+OP22	REFUSE	x &&= y
+OP23	REFUSE	a = b = c
+OP24	REFUSE	match x { 1 => y += 1 }
+BLK01	ACCEPT	if a {} else if b {} else {}
+BLK02	ACCEPT	if a { if b {} else {} }
+BLK03	ACCEPT	if S {} {}
+BLK04	ACCEPT	if (S {}) {}
+BLK05	ACCEPT	if S { a: 1 } {}
+BLK06	REFUSE	if x.f(S {}) {}
+BLK07	ACCEPT	if f(S {}) {}
+BLK08	REFUSE	if [S {}] {}
+BLK09	ACCEPT	if tensor.sum(S {}) {}
+BLK10	ACCEPT	{a}
+BLK11	ACCEPT	{a,}
+BLK12	ACCEPT	{a: 1,}
+BLK13	ACCEPT	{}
+BLK14	ACCEPT	{a::b}
+BLK15	ACCEPT	{x = 1}
+BLK16	ACCEPT	{x == 1, 2}
+BLK17	ACCEPT	{let x: i64 = 1; x}
+BLK18	ACCEPT	{',': 1}
+BLK19	ACCEPT	match x { a if b => 1, _ => 2 }
+BLK20	ACCEPT	match x { 1 => a = 2, }
+BLK21	ACCEPT	match x { (p) => 1 }
+BLK22	REFUSE	match x { A{a, ..,} => 1 }
+BLK23	REFUSE	match x { -5u8 => 1 }
+BLK24	ACCEPT	enum E { A }\nE.A
+BLK25	ACCEPT	fn f() { E.A }\nenum E { A }
+BLK26	REFUSE	enum E { A, A }
+BLK27	ACCEPT	import a.b as c;\nc.f(1)
+BLK28	ACCEPT	import a.b;\na.b.f(1)
+BLK29	ACCEPT	import m;\nm.sum()
+BLK30	ACCEPT	x.sum()
+BLK31	REFUSE	fn f() -> i64 { x? }
+BLK32	ACCEPT	fn f() -> Option<i64> { x? }
+BLK33	ACCEPT	pub module m { }
+BLK34	ACCEPT	#[bimap] enum E { A = 1 }
+EOF01	ACCEPT	
+EOF02	REFUSE	fn
+EOF03	REFUSE	fn f(
+EOF04	REFUSE	fn f() -> 
+EOF05	REFUSE	fn f() {
+EOF06	REFUSE	let a
+EOF07	REFUSE	let a = 
+EOF08	REFUSE	if a
+EOF09	REFUSE	if a {} else
+EOF10	REFUSE	match x { 1 =>
+EOF11	REFUSE	x.
+EOF12	REFUSE	x[
+EOF13	REFUSE	S {
+EOF14	REFUSE	"abc
+EOF15	REFUSE	'
+EOF16	REFUSE	'\\
+EOF17	REFUSE	#[a
+EOF18	REFUSE	#[a]
+EOF19	REFUSE	enum E { A(
+EOF20	REFUSE	extern "C" {
+EOF21	REFUSE	invariant i { d:
+EOF22	REFUSE	use a::
+EOF23	ACCEPT	export
+EOF24	ACCEPT	return
+EOF25	REFUSE	map<
+BYT01	REFUSE	\xef\xbb\xbflet a = 1
+BYT02	REFUSE	let \xc3\xa9 = 1
+BYT03	ACCEPT	let a = "\xf0\x9f\x98\x80"
+BYT04	REFUSE	let a = 1\x00
+BYT05	REFUSE	let a = "\xff"
+BYT06	REFUSE	let a = '\xc0\x80'

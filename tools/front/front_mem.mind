@@ -1,0 +1,193 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Memory of the front: blocks that never move, and byte helpers.
+//
+// A block stays valid until `mem_reset`. A buffer that grows takes a new block and
+// leaves the old one as it is, so an address that a caller still holds can be old
+// but never free. `mem_reset` keeps the chunks: the next file uses them again.
+//
+// mem:   [0] first chunk  [8] current chunk  [16] next free byte  [24] end of the chunk
+// chunk: [0] next chunk or 0  [8] size of the data  [16..] the data
+
+fn chunk_bytes() -> i64 {
+    1048576
+}
+
+// No request is larger than this (2^46). A larger one is a broken size: `__mind_alloc`
+// gets it as it is and the store of the chunk header stops the program.
+fn largest_block() -> i64 {
+    70368744177664
+}
+
+fn chunk_new(size: i64) -> i64 {
+    let c: i64 = __mind_alloc(size + 16);
+    __mind_store_i64(c, 0);
+    __mind_store_i64(c + 8, size);
+    c
+}
+
+fn chunk_use(m: i64, c: i64) -> i64 {
+    __mind_store_i64(m + 8, c);
+    __mind_store_i64(m + 16, c + 16);
+    __mind_store_i64(m + 24, c + 16 + __mind_load_i64(c + 8));
+    0
+}
+
+// The chunk that holds `size` bytes, put behind the chunk `cur`: the smallest one that fits of
+// those that are not in use, or a new one. So a chunk of a large file is used again, and the
+// memory stays near that of the largest file.
+fn chunk_for(cur: i64, size: i64) -> i64 {
+    let mut best: i64 = 0;
+    let mut before: i64 = cur;
+    let mut at: i64 = cur;
+    let mut next: i64 = __mind_load_i64(at);
+    while next != 0 {
+        let room: i64 = __mind_load_i64(next + 8);
+        if room >= size && (best == 0 || room < __mind_load_i64(best + 8)) {
+            best = next;
+            before = at;
+        }
+        at = next;
+        next = __mind_load_i64(at);
+    }
+    if best != 0 {
+        __mind_store_i64(before, __mind_load_i64(best))
+    } else {
+        // Sizes that double: files that grow slowly cannot each leave a chunk behind.
+        let mut want: i64 = chunk_bytes();
+        while want < size && want < largest_block() {
+            want = want * 2;
+        }
+        if size > want {
+            want = size;
+        }
+        best = chunk_new(want);
+    }
+    __mind_store_i64(best, __mind_load_i64(cur));
+    __mind_store_i64(cur, best);
+    best
+}
+
+pub fn mem_new() -> i64 {
+    let m: i64 = __mind_alloc(32);
+    let c: i64 = chunk_new(chunk_bytes());
+    __mind_store_i64(m, c);
+    chunk_use(m, c);
+    m
+}
+
+pub fn mem_reset(m: i64) -> i64 {
+    chunk_use(m, __mind_load_i64(m))
+}
+
+// `n` bytes, aligned to 8. 8 more bytes can be read after them.
+pub fn mem_alloc(m: i64, n: i64) -> i64 {
+    let mut size: i64 = ((n + 7) >> 3 << 3) + 8;
+    if n < 0 || n > largest_block() {
+        size = largest_block() * 65536;
+    }
+    let at: i64 = __mind_load_i64(m + 16);
+    if at + size <= __mind_load_i64(m + 24) {
+        __mind_store_i64(m + 16, at + size);
+        return at;
+    }
+    chunk_use(m, chunk_for(__mind_load_i64(m + 8), size));
+    let a: i64 = __mind_load_i64(m + 16);
+    __mind_store_i64(m + 16, a + size);
+    a
+}
+
+// `n` bytes that are 0.
+pub fn mem_zeroed(m: i64, n: i64) -> i64 {
+    let a: i64 = mem_alloc(m, n);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(a + i, 0);
+        i = i + 8;
+    }
+    a
+}
+
+pub fn bytes_copy(dst: i64, src: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i + 8 <= n {
+        __mind_store_i64(dst + i, __mind_load_i64(src + i));
+        i = i + 8;
+    }
+    while i < n {
+        __mind_store_i8(dst + i, __mind_load_i8(src + i));
+        i = i + 1;
+    }
+    0
+}
+
+pub fn bytes_eq(a: i64, alen: i64, b: i64, blen: i64) -> i64 {
+    if alen - blen != 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i + 8 <= alen {
+        if __mind_load_i64(a + i) - __mind_load_i64(b + i) != 0 {
+            return 0;
+        }
+        i = i + 8;
+    }
+    while i < alen {
+        if __mind_load_i8(a + i) - __mind_load_i8(b + i) != 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// The order of two byte strings: -1, 0 or 1.
+pub fn bytes_cmp(a: i64, alen: i64, b: i64, blen: i64) -> i64 {
+    let mut n: i64 = alen;
+    if blen < n {
+        n = blen;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        let x: i64 = __mind_load_i8(a + i);
+        let y: i64 = __mind_load_i8(b + i);
+        if x - y != 0 {
+            if x < y {
+                return 0 - 1;
+            }
+            return 1;
+        }
+        i = i + 1;
+    }
+    if alen < blen {
+        return 0 - 1;
+    }
+    if alen > blen {
+        return 1;
+    }
+    0
+}
+
+// The offset of the first byte `b` from `from` on, or `len`. Eight bytes at one time: a byte
+// of `t` is 0 where the text has `b`, and only then the high bit of the mask can stay.
+pub fn find_byte(a: i64, from: i64, len: i64, b: i64) -> i64 {
+    let ones: i64 = 72340172838076673;
+    let tops: i64 = 0 - 9187201950435737472;
+    let same: i64 = b * ones;
+    let mut i: i64 = from;
+    let mut hit: i64 = 0;
+    while hit == 0 && i + 8 <= len {
+        let t: i64 = __mind_load_i64(a + i) ^ same;
+        hit = (t - ones) & (t ^ (0 - 1)) & tops;
+        i = i + 8;
+    }
+    if hit != 0 {
+        i = i - 8;
+    }
+    while i < len && __mind_load_i8(a + i) - b != 0 {
+        i = i + 1;
+    }
+    i
+}

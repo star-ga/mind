@@ -1,0 +1,252 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Two different programs are never equal.
+//
+// Each token of a program is taken out, written twice, and replaced by each byte and word of a
+// list, and each of them is put before it. When the front takes the new text, the two trees must
+// differ. They may be equal only when the two texts are one after a small rewrite that knows
+// nothing of the tree (`push_plain`), and the count of those is exact in `front_cases`.
+//
+// ch: [0], [8] parsers  [16] text  [24], [32] rewritten texts  [40] changes  [48] taken by the
+//     front  [56] equal  [64] equal and not known to `push_plain`, [72] their texts
+//     [80] a flag for each kind of node
+
+import front_mem;
+import front_buf;
+import front_state;
+import front_nodes;
+import front_scan;
+import front_shape;
+import front_stmt;
+import front_case;
+
+pub fn change_new() -> i64 {
+    let m: i64 = mem_new();
+    let h: i64 = mem_zeroed(m, 80 + 160 * 8);
+    __mind_store_i64(h, st_new());
+    __mind_store_i64(h + 8, st_new());
+    __mind_store_i64(h + 16, buf_new(m));
+    __mind_store_i64(h + 24, buf_new(m));
+    __mind_store_i64(h + 32, buf_new(m));
+    __mind_store_i64(h + 72, buf_new(m));
+    h
+}
+
+fn add_one(h: i64, at: i64) -> i64 {
+    __mind_store_i64(h + at, __mind_load_i64(h + at) + 1);
+    0
+}
+
+fn is_word(st: i64, c: i64) -> i64 {
+    if (class_of(st, c) & 2) == 2 {
+        return 1;
+    }
+    0
+}
+
+// The end of the token at `from`: a word or a number, a text in quotes, or one byte.
+fn token_end(st: i64, a: i64, from: i64, len: i64) -> i64 {
+    let mut p: i64 = from + 1;
+    let c: i64 = __mind_load_i8(a + from);
+    if c == 34 || c == 39 {
+        while p < len && __mind_load_i8(a + p) - c != 0 {
+            p = p + 1;
+        }
+        return p + 1;
+    }
+    if is_word(st, c) == 1 {
+        while p < len && is_word(st, __mind_load_i8(a + p)) == 1 {
+            p = p + 1;
+        }
+    }
+    p
+}
+
+// The text with one form for each allowed way of writing: no blank but between two words, no
+// `;`, no `,` before a closing bracket or at the end, `import` for `use`, `.` for `::`, and `[`
+// for `&[`.
+fn push_plain(st: i64, out: i64, text: i64) -> i64 {
+    let a: i64 = buf_addr(text);
+    let len: i64 = buf_len(text);
+    buf_set_len(out, 0);
+    let mut held: i64 = 0;
+    let mut word: i64 = 0;
+    let mut p: i64 = 0;
+    while p < len {
+        let c: i64 = __mind_load_i8(a + p);
+        let mut end: i64 = token_end(st, a, p, len);
+        if c != 32 && c != 10 && c != 59 {
+            if held == 44 && c != 41 && c != 93 && c != 125 && c != 62 || held == 38 && c != 91 {
+                buf_push_byte(out, held)
+            }
+            held = 0;
+            if word == 1 && is_word(st, c) == 1 {
+                buf_push_byte(out, 32)
+            }
+            word = is_word(st, c);
+            let old: String = "use";
+            if bytes_eq(a + p, end - p, old.addr, old.len) == 1 {
+                buf_push_str(out, "import")
+            } else {
+                if c == 44 || c == 38 {
+                    held = c;
+                } else {
+                    if c == 58 && end < len && __mind_load_i8(a + end) == 58 {
+                        buf_push_byte(out, 46);
+                        end = end + 1;
+                    } else {
+                        buf_push_bytes(out, a + p, end - p)
+                    }
+                }
+            }
+        }
+        p = end;
+    }
+    0
+}
+
+// Compare the text in the buffer with the program that the first parser holds.
+fn try_change(h: i64, items: i64) -> i64 {
+    let x: i64 = __mind_load_i64(h);
+    let y: i64 = __mind_load_i64(h + 8);
+    let text: i64 = __mind_load_i64(h + 16);
+    let first: i64 = __mind_load_i64(h + 24);
+    let source: i64 = st_src(x);
+    if bytes_eq(source, st_len(x), buf_addr(text), buf_len(text)) == 1 {
+        return 0;
+    }
+    add_one(h, 40);
+    st_open(y, buf_addr(text), buf_len(text));
+    let other: i64 = parse_source(y);
+    if st_err(y) != 0 {
+        return 0;
+    }
+    add_one(h, 48);
+    if list_diff(x, items, y, other, 4) != 0 {
+        return 0;
+    }
+    add_one(h, 56);
+    let plain: i64 = __mind_load_i64(h + 32);
+    push_plain(x, plain, text);
+    if bytes_eq(buf_addr(first), buf_len(first), buf_addr(plain), buf_len(plain)) == 1 {
+        return 0;
+    }
+    add_one(h, 64);
+    let b: i64 = __mind_load_i64(h + 72);
+    buf_push_str(b, "\n  EQUAL: ");
+    buf_push_bytes(b, buf_addr(text), buf_len(text))
+}
+
+// The program with `n` bytes at `put` in the place of `from` to `to`.
+fn change(h: i64, items: i64, from: i64, to: i64, put: i64, n: i64) -> i64 {
+    let x: i64 = __mind_load_i64(h);
+    let text: i64 = __mind_load_i64(h + 16);
+    buf_set_len(text, 0);
+    buf_push_bytes(text, st_src(x), from);
+    buf_push_bytes(text, put, n);
+    buf_push_bytes(text, st_src(x) + to, st_len(x) - to);
+    try_change(h, items)
+}
+
+// Each entry of a list with a blank after each entry: in the place of the token, and before it.
+fn change_by(h: i64, items: i64, from: i64, to: i64, all: String) -> i64 {
+    let mut p: i64 = 0;
+    while p < all.len {
+        let end: i64 = find_byte(all.addr, p, all.len, 32);
+        change(h, items, from, to, all.addr + p, end - p);
+        change(h, items, from, from, all.addr + p, end + 1 - p);
+        p = end + 1;
+    }
+    0
+}
+
+fn note_kinds(h: i64) -> i64 {
+    let x: i64 = __mind_load_i64(h);
+    let mut id: i64 = st_nodes(x);
+    while id > 0 {
+        __mind_store_i64(h + 80 + node_kind(x, id) * 8, 1);
+        id = id - 1;
+    }
+    0
+}
+
+// `ways` changes are equal and not known to `push_plain`. Their texts are printed when there are
+// more or less.
+pub fn changes(t: i64, h: i64, program: String, ways: i64) -> i64 {
+    let x: i64 = __mind_load_i64(h);
+    st_open(x, program.addr, program.len);
+    let items: i64 = parse_source(x);
+    let bad: i64 = __mind_load_i64(h + 64);
+    let mut texts: i64 = __mind_load_i64(h + 72);
+    buf_set_len(texts, 0);
+    let text: i64 = __mind_load_i64(h + 16);
+    buf_set_len(text, 0);
+    buf_push_str(text, program);
+    push_plain(x, __mind_load_i64(h + 24), text);
+    note_kinds(h);
+    let mut p: i64 = 0;
+    while p < program.len && st_err(x) == 0 {
+        let end: i64 = token_end(x, program.addr, p, program.len);
+        let c: i64 = __mind_load_i8(program.addr + p);
+        if c != 32 && c != 10 {
+            change(h, items, p, end, 0, 0);
+            change(h, items, p, p, program.addr + p, end - p);
+            change_by(h, items, p, end, "+ - * / % & | ^ < > = ! ~ . , ; : @ # ? ( ) [ ] { } -> .. ..= :: ");
+            change_by(h, items, p, end, "zz 7 1.5 \"z\" b\"x\" 'z' _ pub mut const extern fn safe unsafe self true return ");
+            change_by(h, items, p, end, "i64 u8 f32 F32 tensor Tensor diff sum mean same valid csr csc c sysv win64 address ");
+            change_by(h, items, p, end, "use import type struct module loop while as if else map set array keepdims = false , axes=[0] ")
+        }
+        p = end;
+    }
+    let mut good: i64 = 0;
+    if st_err(x) == 0 && __mind_load_i64(h + 64) - bad - ways == 0 {
+        good = 1;
+    }
+    if st_err(x) != 0 {
+        texts = st_err_text(x);
+    }
+    case_result(t, good, program.addr, program.len, buf_addr(texts), buf_len(texts))
+}
+
+// `count` changes in all, `taken` of them programs, `equal` of those another way of writing.
+pub fn changes_done(t: i64, h: i64, count: i64, taken: i64, equal: i64) -> i64 {
+    let b: i64 = buf_new(mem_new());
+    let mut good: i64 = 1;
+    let want: i64 = mem_zeroed(mem_new(), 24);
+    __mind_store_i64(want, count);
+    __mind_store_i64(want + 8, taken);
+    __mind_store_i64(want + 16, equal);
+    let mut i: i64 = 0;
+    while i < 24 {
+        let n: i64 = __mind_load_i64(h + 40 + i);
+        if n - __mind_load_i64(want + i) != 0 {
+            good = 0;
+        }
+        buf_push_i64(b, n);
+        buf_push_byte(b, 32);
+        i = i + 8;
+    }
+    let what: String = "changes, taken, equal";
+    case_result(t, good, what.addr, what.len, buf_addr(b), buf_len(b))
+}
+
+// Each kind from `first` to `last` stands in one of the programs.
+pub fn has_kinds(t: i64, h: i64, first: i64, last: i64) -> i64 {
+    let b: i64 = buf_new(mem_new());
+    let mut k: i64 = first;
+    while k <= last {
+        if __mind_load_i64(h + 80 + k * 8) == 0 {
+            buf_push_i64(b, k);
+            buf_push_byte(b, 32)
+        }
+        k = k + 1;
+    }
+    let mut good: i64 = 0;
+    if buf_len(b) == 0 {
+        good = 1;
+    }
+    let what: String = "kinds in no program";
+    case_result(t, good, what.addr, what.len, buf_addr(b), buf_len(b))
+}

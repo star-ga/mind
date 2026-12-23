@@ -1,0 +1,203 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Byte buffers, vectors of words that grow, and lists that do not change.
+//
+// buffer, vector: [0] address  [8] length  [16] capacity  [24] mem
+// list: [0] count  [8..] the words. The empty list is 0.
+
+import front_mem;
+
+fn grow_words(h: i64, need: i64, unit: i64) -> i64 {
+    let mut cap: i64 = __mind_load_i64(h + 16) * 2;
+    if cap < 64 {
+        cap = 64;
+    }
+    if cap < need {
+        cap = need;
+    }
+    let a: i64 = mem_alloc(__mind_load_i64(h + 24), cap * unit);
+    bytes_copy(a, __mind_load_i64(h), __mind_load_i64(h + 8) * unit);
+    __mind_store_i64(h, a);
+    __mind_store_i64(h + 16, cap);
+    a
+}
+
+fn record_new(m: i64) -> i64 {
+    let h: i64 = mem_zeroed(m, 32);
+    __mind_store_i64(h + 24, m);
+    h
+}
+
+pub fn buf_new(m: i64) -> i64 {
+    record_new(m)
+}
+
+pub fn buf_addr(h: i64) -> i64 {
+    __mind_load_i64(h)
+}
+
+pub fn buf_len(h: i64) -> i64 {
+    __mind_load_i64(h + 8)
+}
+
+pub fn buf_set_len(h: i64, n: i64) -> i64 {
+    __mind_store_i64(h + 8, n);
+    0
+}
+
+// Room for `need` bytes in all. Returns the address of the buffer.
+pub fn buf_reserve(h: i64, need: i64) -> i64 {
+    if need <= __mind_load_i64(h + 16) {
+        return __mind_load_i64(h);
+    }
+    grow_words(h, need, 1)
+}
+
+pub fn buf_push_byte(h: i64, b: i64) -> i64 {
+    let len: i64 = __mind_load_i64(h + 8);
+    let a: i64 = buf_reserve(h, len + 1);
+    __mind_store_i8(a + len, b);
+    __mind_store_i64(h + 8, len + 1);
+    0
+}
+
+pub fn buf_push_bytes(h: i64, src: i64, n: i64) -> i64 {
+    if n <= 0 {
+        return 0;
+    }
+    let len: i64 = __mind_load_i64(h + 8);
+    let a: i64 = buf_reserve(h, len + n);
+    bytes_copy(a + len, src, n);
+    __mind_store_i64(h + 8, len + n);
+    0
+}
+
+pub fn buf_push_str(h: i64, s: String) -> i64 {
+    buf_push_bytes(h, s.addr, s.len)
+}
+
+pub fn buf_push_i64(h: i64, n: i64) -> i64 {
+    if n < 0 {
+        buf_push_byte(h, 45);
+        // The digits of the smallest i64 have no positive form.
+        let q: i64 = 0 - n / 10;
+        if q > 0 {
+            buf_push_i64(h, q)
+        }
+        return buf_push_byte(h, 48 - n % 10);
+    }
+    if n >= 10 {
+        buf_push_i64(h, n / 10)
+    }
+    buf_push_byte(h, 48 + n % 10)
+}
+
+pub fn buf_push_spaces(h: i64, count: i64) -> i64 {
+    if count <= 0 {
+        return 0;
+    }
+    let len: i64 = __mind_load_i64(h + 8);
+    let a: i64 = buf_reserve(h, len + count);
+    let mut i: i64 = 0;
+    while i < count {
+        __mind_store_i8(a + len + i, 32);
+        i = i + 1;
+    }
+    __mind_store_i64(h + 8, len + count);
+    0
+}
+
+// One byte of the range 128 to 255 as the UTF-8 text of U+0080 to U+00FF.
+pub fn buf_push_latin1(h: i64, b: i64) -> i64 {
+    if b < 128 {
+        return buf_push_byte(h, b);
+    }
+    buf_push_byte(h, 192 + (b >> 6));
+    buf_push_byte(h, 128 + (b & 63))
+}
+
+pub fn buf_ends_with_nl(h: i64) -> i64 {
+    let len: i64 = __mind_load_i64(h + 8);
+    if len > 0 && __mind_load_i8(__mind_load_i64(h) + len - 1) == 10 {
+        return 1;
+    }
+    0
+}
+
+pub fn buf_trim_end_nl(h: i64) -> i64 {
+    while buf_ends_with_nl(h) == 1 {
+        __mind_store_i64(h + 8, __mind_load_i64(h + 8) - 1)
+    }
+    0
+}
+
+// The address of the text with a 0 byte after it. The length does not change.
+pub fn buf_to_cstr(h: i64) -> i64 {
+    let len: i64 = __mind_load_i64(h + 8);
+    let a: i64 = buf_reserve(h, len + 1);
+    __mind_store_i8(a + len, 0);
+    a
+}
+
+pub fn grow_new(m: i64) -> i64 {
+    record_new(m)
+}
+
+pub fn grow_len(h: i64) -> i64 {
+    __mind_load_i64(h + 8)
+}
+
+pub fn grow_get(h: i64, i: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(h) + i * 8)
+}
+
+pub fn grow_set(h: i64, i: i64, v: i64) -> i64 {
+    __mind_store_i64(__mind_load_i64(h) + i * 8, v);
+    0
+}
+
+pub fn grow_push(h: i64, v: i64) -> i64 {
+    let len: i64 = __mind_load_i64(h + 8);
+    let mut a: i64 = __mind_load_i64(h);
+    if len >= __mind_load_i64(h + 16) {
+        a = grow_words(h, len + 1, 8);
+    }
+    __mind_store_i64(a + len * 8, v);
+    __mind_store_i64(h + 8, len + 1);
+    0
+}
+
+pub fn grow_cut(h: i64, n: i64) -> i64 {
+    __mind_store_i64(h + 8, n);
+    0
+}
+
+// A list of the words of vector `h` from `from` on. The words leave the vector.
+pub fn list_take(m: i64, h: i64, from: i64) -> i64 {
+    let n: i64 = grow_len(h) - from;
+    if n <= 0 {
+        return 0;
+    }
+    let l: i64 = mem_alloc(m, 8 + n * 8);
+    __mind_store_i64(l, n);
+    bytes_copy(l + 8, __mind_load_i64(h) + from * 8, n * 8);
+    grow_cut(h, from);
+    l
+}
+
+pub fn ivec_len(l: i64) -> i64 {
+    if l == 0 {
+        return 0;
+    }
+    __mind_load_i64(l)
+}
+
+// The empty list has no word: the answer is 0.
+pub fn ivec_get(l: i64, i: i64) -> i64 {
+    if l == 0 {
+        return 0;
+    }
+    __mind_load_i64(l + 8 + i * 8)
+}

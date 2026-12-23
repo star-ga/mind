@@ -1,0 +1,125 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The verdict of the front on one source from the standard input.
+//
+// Accepted: `ok <count of items>`, exit 0. Refused: the text of the host, exit 1.
+// Not UTF-8: exit 1 with no text.
+//
+// With one argument it runs its cases instead, and the rows of `programs.tsv` from the standard
+// input. It prints the count of cases and of failures.
+
+import front_mem;
+import front_buf;
+import front_state;
+import front_stmt;
+import front_shape;
+import front_case;
+import front_cases;
+import front_change;
+import front_programs;
+import front_samples;
+
+fn read_input(m: i64) -> i64 {
+    let b: i64 = buf_new(m);
+    let mut n: i64 = 1;
+    while n > 0 {
+        let a: i64 = buf_reserve(b, buf_len(b) + 65536);
+        n = __mind_read(0, a + buf_len(b), 65536, 0 - 1);
+        if n < 0 {
+            return 0 - 1;
+        }
+        buf_set_len(b, buf_len(b) + n)
+    }
+    b
+}
+
+// A wrong expectation must be counted, or a program that compares nothing is green.
+fn control(t: i64) -> i64 {
+    cases_quiet(t);
+    same_tree(t, "let a = 1", "let a = 2");
+    other_tree(t, "let a = 1", "let a = 1");
+    says(t, "let a = 1", "offset 1: x");
+    value_starts(t, "let a = 1", 7);
+    // `f(00)` is the same program, so 0 is a wrong count.
+    let h: i64 = change_new();
+    changes(t, h, "f(0)", 0);
+    changes_done(t, h, 0, 0, 0);
+    has_kinds(t, h, 1, 1);
+    kind_count(t, "let a = 1", 0, 1);
+    left_counts(t, "let a = 1\nlet b = 2", 0, 1);
+    same_names(t, "let a = 1", "let a = b");
+    slot_e_is(t, "let a = 1", 7);
+    deep_tries(t, "x y,", 1, 1);
+    one_block(t, "let a = 1");
+    if cases_count(t) == 15 && cases_failed(t) == 15 {
+        return 0;
+    }
+    1
+}
+
+fn run_cases(m: i64, rows: i64) -> i64 {
+    let t: i64 = cases_new();
+    if control(cases_new()) == 1 {
+        return 2;
+    }
+    front_cases(t);
+    change_cases(t);
+    run_programs(t, buf_addr(rows), buf_len(rows));
+    let b: i64 = buf_new(m);
+    buf_push_str(b, "cases: ");
+    buf_push_i64(b, cases_count(t));
+    buf_push_str(b, "\nfailed: ");
+    buf_push_i64(b, cases_failed(t));
+    buf_push_byte(b, 10);
+    write_text(buf_addr(b), buf_len(b));
+    if cases_failed(t) > 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn main() -> i64 {
+    let m: i64 = mem_new();
+    let src: i64 = read_input(m);
+    if src < 0 {
+        return 2;
+    }
+    if __mind_argc() > 1 {
+        return run_cases(m, src);
+    }
+    let st: i64 = st_new();
+    st_open(st, buf_addr(src), buf_len(src));
+    let items: i64 = parse_source(st);
+    let out: i64 = buf_new(m);
+    if st_err(st) == 3 {
+        return 1;
+    }
+    if st_err(st) != 0 {
+        if st_err(st) == 2 {
+            buf_push_str(out, "[E1108] ")
+        }
+        buf_push_str(out, "at offset ");
+        buf_push_i64(out, st_err_pos(st));
+        buf_push_str(out, ": ");
+        buf_push_bytes(out, buf_addr(st_err_text(st)), buf_len(st_err_text(st)));
+        buf_push_byte(out, 10);
+        write_text(buf_addr(out), buf_len(out));
+        return 1;
+    }
+    // A second state reads the same source: the two trees must be equal.
+    let twin: i64 = st_new();
+    st_open(twin, buf_addr(src), buf_len(src));
+    let again: i64 = parse_source(twin);
+    if list_diff(st, items, twin, again, 4) != 0 {
+        return 3;
+    }
+    buf_push_str(out, "ok ");
+    buf_push_i64(out, ivec_len(items));
+    buf_push_byte(out, 10);
+    if write_text(buf_addr(out), buf_len(out)) < 0 {
+        return 2;
+    }
+    0
+}

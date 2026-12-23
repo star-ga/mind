@@ -1,0 +1,285 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Tensor types: `tensor<f32[2, N]>`, `Tensor<f32, [2]>`, `Tensor[f32, (2)]`,
+// `diff tensor<f32[2]>`, `tensor<sparse[csr], f32[2]>`.
+
+import front_mem;
+import front_names;
+import front_kinds;
+import front_words;
+import front_state;
+import front_nodes;
+import front_scan;
+import front_lex;
+import front_numbers;
+import front_type;
+
+// The name of the element type: one word or a dotted path. Returns -1 when none is there.
+fn element_name(st: i64) -> i64 {
+    skip_blanks(st);
+    let start: i64 = st_pos(st);
+    let first: i64 = take_word(st);
+    if first == 0 {
+        return st_fail(st, "expected dtype");
+    }
+    // The builtin names end the scan: a `.` after them stays.
+    let n: i64 = stab_len(st_stab(st), first);
+    if n <= 4 && builtin_element(st, start, n) == 1 {
+        return small_name(st, start, n);
+    }
+    let mut more: i64 = 1;
+    let mut name: i64 = first;
+    while more == 1 && peek(st) == 46 {
+        let dot: i64 = st_pos(st);
+        st_skip(st, 1);
+        if take_word(st) == 0 {
+            st_set_pos(st, dot);
+            more = 0;
+        } else {
+            name = 0;
+        }
+    }
+    if name == 0 {
+        return stab_sym(st_stab(st), st_text(st) + start, st_pos(st) - start);
+    }
+    name
+}
+
+// The name in small letters: `F32` and `f32` are one type, so they have one number.
+fn small_name(st: i64, start: i64, n: i64) -> i64 {
+    let a: i64 = mem_alloc(st_mem(st), 8);
+    __mind_store_i64(a, 0);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(a + i, byte_at(st, start + i) | 32);
+        i = i + 1;
+    }
+    stab_sym(st_stab(st), a, n)
+}
+
+// bf16, f16, f32, f64, i32, i64 and q16 in small or in capital letters.
+fn builtin_element(st: i64, start: i64, n: i64) -> i64 {
+    let mut p: i64 = start;
+    let c: i64 = byte_at(st, p);
+    let small: i64 = c | 32;
+    if n == 4 {
+        if small != 98 || byte_at(st, p + 1) - (c + 4) != 0 {
+            return 0;
+        }
+        p = p + 1;
+    } else {
+        if n != 3 || small != 102 && small != 105 && small != 113 {
+            return 0;
+        }
+    }
+    let bits: i64 = byte_at(st, p + 1) * 256 + byte_at(st, p + 2);
+    if bits == 12598 {
+        if small == 105 {
+            return 0;
+        }
+        return 1;
+    }
+    if n == 3 && small != 113 && (bits == 13106 || bits == 13876) {
+        return 1;
+    }
+    0
+}
+
+// Sizes between `open` and `close`: digits or names.
+fn sizes(st: i64, open: i64, close: i64) -> i64 {
+    skip_blanks(st);
+    if expect(st, open) < 0 {
+        return 0 - 1;
+    }
+    let from: i64 = list_begin(st);
+    let mut more: i64 = 1;
+    skip_blanks(st);
+    while more == 1 && peek(st) - close != 0 {
+        let mut d: i64 = take_digits(st);
+        if d == 0 {
+            d = take_word(st);
+        }
+        if d == 0 {
+            return st_fail(st, "expected dimension (integer or symbol)");
+        }
+        list_push(st, d);
+        skip_blanks(st);
+        more = eat(st, 44);
+        skip_blanks(st)
+    }
+    let l: i64 = list_end(st, from);
+    if expect(st, close) < 0 {
+        return 0 - 1;
+    }
+    l
+}
+
+pub fn parse_sizes_in_parens(st: i64) -> i64 {
+    sizes(st, 40, 41)
+}
+
+// The sizes of a sparse type. A comma needs a size after it.
+fn sparse_sizes(st: i64) -> i64 {
+    if expect(st, 91) < 0 {
+        return 0 - 1;
+    }
+    let from: i64 = list_begin(st);
+    skip_blanks(st);
+    if eat(st, 93) == 1 {
+        return 0;
+    }
+    let mut more: i64 = 1;
+    let box: i64 = mem_alloc(st_mem(st), 8);
+    while more == 1 {
+        skip_blanks(st);
+        let p: i64 = st_pos(st);
+        let mut d: i64 = take_size(st);
+        if d != 0 {
+            if u64_of(st_text(st) + p, st_pos(st) - p, 10, box) == 0 {
+                return st_fail(st, "shape dim overflow");
+            }
+        } else {
+            d = take_word(st);
+        }
+        if d == 0 {
+            return st_fail(st, "expected shape dimension (integer or identifier)");
+        }
+        list_push(st, d);
+        skip_blanks(st);
+        more = eat(st, 44);
+    }
+    let l: i64 = list_end(st, from);
+    if expect(st, 93) < 0 {
+        return 0 - 1;
+    }
+    l
+}
+
+fn sparse_type(st: i64, start: i64) -> i64 {
+    take_word(st);
+    skip_blanks(st);
+    if expect(st, 91) < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    let layout: i64 = take_word(st);
+    if layout == 0 {
+        return st_fail(st, "expected sparse layout name (csr, csc, coo, bsr)");
+    }
+    if layout < w_csr() || layout > w_bsr() {
+        return st_fail_name(st, "unknown sparse layout `", layout, "` — expected one of: csr, csc, coo, bsr");
+    }
+    skip_blanks(st);
+    if expect(st, 93) < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    if expect(st, 44) < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    let t: i64 = parse_type(st);
+    if t < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    let mut shape: i64 = 0;
+    let mut form: i64 = 0;
+    if peek(st) == 91 {
+        form = 2;
+        shape = sparse_sizes(st);
+        if shape < 0 {
+            return 0 - 1;
+        }
+    }
+    skip_blanks(st);
+    if expect(st, 62) < 0 {
+        return 0 - 1;
+    }
+    node_more(st, node_to(st, tk_sparse(), start, layout, t, shape), form, 0, 0, 0)
+}
+
+// Slot d of a tensor type is how it is written: 1 `Tensor`, + 2 the sizes are given (`f32[]`).
+
+// `f32[2]>` or `f32>` after the open bracket.
+fn dense_rest(st: i64, start: i64, kind: i64) -> i64 {
+    let name: i64 = element_name(st);
+    if name < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    let mut dims: i64 = 0;
+    let mut form: i64 = 0;
+    if peek(st) == 91 {
+        form = 2;
+        dims = sizes(st, 91, 93);
+        if dims < 0 {
+            return 0 - 1;
+        }
+    }
+    skip_blanks(st);
+    if expect(st, 62) < 0 {
+        return 0 - 1;
+    }
+    node_more(st, node_to(st, kind, start, name, dims, 0), form, 0, 0, 0)
+}
+
+// `<f32, [2]>` or `[f32, (2)]` after `Tensor`.
+fn capital_rest(st: i64, start: i64) -> i64 {
+    let angle: i64 = eat(st, 60);
+    if angle == 0 && expect(st, 91) < 0 {
+        return 0 - 1;
+    }
+    let name: i64 = element_name(st);
+    if name < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    let mut dims: i64 = 0;
+    let mut form: i64 = 1;
+    if angle == 1 {
+        if eat(st, 44) == 1 {
+            form = 3;
+            dims = sizes(st, 91, 93);
+            skip_blanks(st)
+        }
+    } else {
+        if expect(st, 44) < 0 {
+            return 0 - 1;
+        }
+        form = 3;
+        dims = sizes(st, 40, 41);
+        skip_blanks(st)
+    }
+    if dims < 0 || expect(st, 93 - angle * 31) < 0 {
+        return 0 - 1;
+    }
+    node_more(st, node_to(st, tk_tensor(), start, name, dims, angle), form, 0, 0, 0)
+}
+
+// The words `Tensor`, `tensor` and `diff` are read already.
+pub fn tensor_type(st: i64, start: i64, w: i64) -> i64 {
+    let mut kind: i64 = tk_tensor();
+    if w - w_cap_tensor() == 0 {
+        skip_blanks(st);
+        return capital_rest(st, start);
+    }
+    if w - w_diff() == 0 {
+        skip_lines(st);
+        if eat_word(st, w_tensor()) == 0 {
+            return st_fail(st, "expected 'tensor' after 'diff'");
+        }
+        kind = tk_diff_tensor();
+    }
+    skip_blanks(st);
+    if expect(st, 60) < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    if w - w_tensor() == 0 && at_word(st, w_sparse()) == 1 {
+        return sparse_type(st, start);
+    }
+    dense_rest(st, start, kind)
+}

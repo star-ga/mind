@@ -1,0 +1,398 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The scan of the source.
+//
+// `scan_source` reads the source once, over line ends: strings, character literals, comments,
+// and the blocks `invariant NAME { .. }`. It makes the text for the parser: a copy in which
+// each byte of a comment is a blank, so an offset in the text is an offset in the source.
+//
+// A block `invariant` has its own rules, because the value of a field can be free text:
+//     field: "string"        a string
+//     field: { .. }          strings, comments and `/* */` count; `'` opens nothing
+//     field: other text      up to the line end or the `}`; only `//` counts, and not between
+//                            two `"` of the line. A lone `"`, a `'` and `/*` are text
+//     name(..) .. { .. }     a predicate: code, as outside of the block
+// `/* */` stands between the fields and in `{ .. }`, and `//` in it is text.
+//
+// comments: a vector with 3 words for each comment: line, offset, length
+// blank lines: one byte for each line, 1 = only blanks and not inside a string
+
+import front_mem;
+import front_buf;
+import front_state;
+import front_scan;
+
+// The offset after the character literal at `i`, or 0 when it is not one.
+fn char_literal_end(a: i64, i: i64, len: i64) -> i64 {
+    let b: i64 = __mind_load_i8(a + i + 1);
+    let mut width: i64 = 1;
+    if b == 92 || b >= 192 && b < 224 {
+        width = 2;
+    }
+    if b >= 224 && b < 240 {
+        width = 3;
+    }
+    if b >= 240 {
+        width = 4;
+    }
+    let close: i64 = i + 1 + width;
+    if close < len && __mind_load_i8(a + close) == 39 {
+        return close + 1;
+    }
+    0
+}
+
+fn string_end(a: i64, from: i64, len: i64) -> i64 {
+    let mut i: i64 = from + 1;
+    while i < len && __mind_load_i8(a + i) != 34 {
+        if __mind_load_i8(a + i) == 92 {
+            i = i + 1;
+        }
+        i = i + 1;
+    }
+    if i >= len {
+        return len;
+    }
+    i + 1
+}
+
+// The offset of the next `"`, `'` or `/` from `from` on, or `len`. Eight bytes at one time, as
+// in `find_byte`.
+fn next_mark(a: i64, from: i64, len: i64) -> i64 {
+    let ones: i64 = 72340172838076673;
+    let tops: i64 = 0 - 9187201950435737472;
+    let mut i: i64 = from;
+    let mut hit: i64 = 0;
+    while hit == 0 && i + 8 <= len {
+        let t: i64 = __mind_load_i64(a + i);
+        let q: i64 = t ^ 2459565876494606882;
+        let c: i64 = t ^ 2821266740684990247;
+        let s: i64 = t ^ 3399988123389603631;
+        hit = (((q - ones) & (q ^ (0 - 1))) | ((c - ones) & (c ^ (0 - 1))) | ((s - ones) & (s ^ (0 - 1)))) & tops;
+        i = i + 8;
+    }
+    if hit != 0 {
+        i = i - 8;
+    }
+    let mut b: i64 = 0;
+    while i < len && b != 34 && b != 39 && b != 47 {
+        b = __mind_load_i8(a + i);
+        i = i + 1;
+    }
+    if b == 34 || b == 39 || b == 47 {
+        return i - 1;
+    }
+    len
+}
+
+fn fill_blanks(a: i64, from: i64, to: i64) -> i64 {
+    let mut i: i64 = from;
+    while i + 8 <= to {
+        __mind_store_i64(a + i, 2314885530818453536);
+        i = i + 8;
+    }
+    while i < to {
+        __mind_store_i8(a + i, 32);
+        i = i + 1;
+    }
+    0
+}
+
+fn scan_lines(st: i64, a: i64, len: i64) -> i64 {
+    let starts: i64 = st_starts(st);
+    grow_push(starts, 0);
+    let mut i: i64 = find_byte(a, 0, len, 10);
+    while i < len {
+        grow_push(starts, i + 1);
+        i = find_byte(a, i + 1, len, 10);
+    }
+    let mut lines: i64 = grow_len(starts);
+    if len == 0 || __mind_load_i8(a + len - 1) == 10 {
+        lines = lines - 1;
+    }
+    __mind_store_i64(st + 208, lines);
+    let blank: i64 = mem_zeroed(st_mem(st), lines + 8);
+    __mind_store_i64(st + 200, blank);
+    let mut l: i64 = 0;
+    while l < lines {
+        let mut p: i64 = grow_get(starts, l);
+        let mut c: i64 = 32;
+        while p < len && (c == 32 || c == 9 || c == 13) {
+            c = __mind_load_i8(a + p);
+            p = p + 1;
+        }
+        if c == 10 || c == 32 || c == 9 || c == 13 {
+            __mind_store_i8(blank + l, 1)
+        }
+        l = l + 1;
+    }
+    0
+}
+
+// The lines that begin inside the string from `start` to `end` are not blank lines.
+fn string_lines(st: i64, start: i64, end: i64) -> i64 {
+    let mut l: i64 = line_of(st, start) + 1;
+    while l < st_lines(st) && grow_get(st_starts(st), l) < end {
+        __mind_store_i8(st_blanks(st) + l, 0);
+        l = l + 1;
+    }
+    0
+}
+
+// Step over the string that opens at `start`.
+fn step_string(st: i64, text: i64, start: i64, len: i64) -> i64 {
+    let end: i64 = string_end(text, start, len);
+    string_lines(st, start, end);
+    end
+}
+
+// Note the comment that starts at `start` and make it blank.
+fn step_note(st: i64, text: i64, start: i64, len: i64) -> i64 {
+    let notes: i64 = st_comments(st);
+    let end: i64 = find_byte(text, start, len, 10);
+    grow_push(notes, line_of(st, start));
+    grow_push(notes, start);
+    grow_push(notes, end - start);
+    fill_blanks(text, start, end);
+    end
+}
+
+fn step_quote(text: i64, start: i64, len: i64) -> i64 {
+    let end: i64 = char_literal_end(text, start, len);
+    if end > 0 {
+        return end;
+    }
+    start + 1
+}
+
+// One byte of code, or the string, character or comment that starts there.
+fn step_code(st: i64, text: i64, p: i64, len: i64) -> i64 {
+    let b: i64 = __mind_load_i8(text + p);
+    if b == 34 {
+        return step_string(st, text, p, len);
+    }
+    if b == 39 {
+        return step_quote(text, p, len);
+    }
+    if b == 47 && __mind_load_i8(text + p + 1) == 47 {
+        return step_note(st, text, p, len);
+    }
+    p + 1
+}
+
+// The offset of the next word `invariant` from `from` on, or `len`.
+fn next_invariant(st: i64, text: i64, from: i64, len: i64) -> i64 {
+    let word: String = "invariant";
+    let mut v: i64 = find_byte(text, from, len, 118);
+    while v < len {
+        let p: i64 = v - 2;
+        if p >= from && p + word.len <= len {
+            if bytes_eq(text + p, word.len, word.addr, word.len) == 1 {
+                let mut before: i64 = 0;
+                if p > 0 {
+                    before = class_of(st, __mind_load_i8(text + p - 1)) & 2;
+                }
+                if before == 0 && class_of(st, __mind_load_i8(text + p + word.len)) & 2 == 0 {
+                    return p;
+                }
+            }
+        }
+        v = find_byte(text, v + 1, len, 118);
+    }
+    len
+}
+
+fn is_blank_byte(b: i64) -> i64 {
+    if b == 32 || b == 9 || b == 13 {
+        return 1;
+    }
+    0
+}
+
+// Step over blanks, line ends and comments, and with `ranges` = 1 over `/* */` too.
+fn step_space(st: i64, text: i64, from: i64, len: i64, ranges: i64) -> i64 {
+    let mut p: i64 = from;
+    while p < len {
+        let b: i64 = __mind_load_i8(text + p);
+        let c: i64 = __mind_load_i8(text + p + 1);
+        if b == 10 || is_blank_byte(b) == 1 {
+            p = p + 1;
+        } else {
+            if b == 47 && c == 47 {
+                p = step_note(st, text, p, len);
+            } else {
+                if b != 47 || c != 42 || ranges == 0 {
+                    return p;
+                }
+                p = range_end(text, p, len);
+            }
+        }
+    }
+    len
+}
+
+fn step_word(st: i64, text: i64, from: i64) -> i64 {
+    let mut p: i64 = from;
+    while class_of(st, __mind_load_i8(text + p)) & 2 == 2 {
+        p = p + 1;
+    }
+    p
+}
+
+// Step to the end of the first part in braces. `code` = 1 for a predicate, 0 for a value.
+fn step_braces(st: i64, text: i64, from: i64, len: i64, code: i64) -> i64 {
+    let mut p: i64 = from;
+    let mut depth: i64 = 0;
+    while p < len {
+        let b: i64 = __mind_load_i8(text + p);
+        if b == 123 {
+            depth = depth + 1;
+        }
+        if b == 125 {
+            depth = depth - 1;
+            if depth <= 0 {
+                return p + 1;
+            }
+        }
+        if code == 0 && b == 39 {
+            p = p + 1;
+        } else {
+            if code == 0 && b == 47 && __mind_load_i8(text + p + 1) == 42 {
+                p = range_end(text, p, len);
+            } else {
+                p = step_code(st, text, p, len);
+            }
+        }
+    }
+    len
+}
+
+// The value of a field from its first byte.
+fn step_value(st: i64, text: i64, from: i64, len: i64) -> i64 {
+    let mut p: i64 = from;
+    let mut b: i64 = __mind_load_i8(text + p);
+    if b == 34 {
+        return step_string(st, text, p, len);
+    }
+    if b == 123 {
+        return step_braces(st, text, p, len, 0);
+    }
+    // `//` before `quoted` is between two quotes, as in the host. After a lone quote no quote of
+    // the line can have a partner, so it is looked for one time only.
+    let mut quoted: i64 = from;
+    let mut pairs: i64 = 1;
+    while p < len && b != 10 && b != 125 {
+        if b == 34 && pairs == 1 && p >= quoted {
+            quoted = quotes_end(text, p, len);
+            if quoted == 0 {
+                pairs = 0;
+            }
+        }
+        if b == 47 && __mind_load_i8(text + p + 1) == 47 && p >= quoted {
+            return step_note(st, text, p, len);
+        }
+        p = p + 1;
+        b = __mind_load_i8(text + p);
+    }
+    p
+}
+
+// The fields after the `{` of the block. The end is behind the `}`, or where the text is no
+// field: the parser refuses it there.
+fn step_fields(st: i64, text: i64, from: i64, len: i64) -> i64 {
+    let mut p: i64 = step_space(st, text, from, len, 1);
+    while p < len && __mind_load_i8(text + p) != 125 {
+        let name: i64 = step_word(st, text, p);
+        if name == p {
+            return p;
+        }
+        p = name;
+        while is_blank_byte(__mind_load_i8(text + p)) == 1 {
+            p = p + 1;
+        }
+        let b: i64 = __mind_load_i8(text + p);
+        if b != 40 && b != 58 {
+            return p;
+        }
+        if b == 40 {
+            p = step_braces(st, text, p, len, 1);
+        } else {
+            p = step_value(st, text, step_space(st, text, p + 1, len, 0), len);
+        }
+        p = step_space(st, text, p, len, 1);
+    }
+    if p >= len {
+        return len;
+    }
+    p + 1
+}
+
+// Does an operator, a `(` or a `,` stand before `at`? A word there is a value: `a = invariant`.
+fn is_operand(text: i64, at: i64) -> i64 {
+    let mut p: i64 = at - 1;
+    while p >= 0 && (is_blank_byte(__mind_load_i8(text + p)) == 1 || __mind_load_i8(text + p) == 10) {
+        p = p - 1;
+    }
+    if p < 0 {
+        return 0;
+    }
+    let marks: String = "=([,+-*/%&|^<!~.:";
+    let b: i64 = __mind_load_i8(text + p);
+    if find_byte(marks.addr, 0, marks.len, b) < marks.len {
+        return 1;
+    }
+    if b == 62 && p > 0 && __mind_load_i8(text + p - 1) == 61 {
+        return 1;
+    }
+    0
+}
+
+// The word `invariant` stands at `from`. Step over its block when there is one.
+fn step_invariant(st: i64, text: i64, from: i64, len: i64) -> i64 {
+    let mut p: i64 = from + 9;
+    if is_operand(text, from) == 1 {
+        return p;
+    }
+    while is_blank_byte(__mind_load_i8(text + p)) == 1 {
+        p = p + 1;
+    }
+    let name: i64 = step_word(st, text, p);
+    if name == p {
+        return p;
+    }
+    p = step_space(st, text, name, len, 0);
+    if __mind_load_i8(text + p) != 123 {
+        return p;
+    }
+    step_fields(st, text, p + 1, len)
+}
+
+pub fn scan_source(st: i64) -> i64 {
+    let a: i64 = st_src(st);
+    let len: i64 = st_len(st);
+    let text: i64 = mem_alloc(st_mem(st), len + 16);
+    bytes_copy(text, a, len);
+    __mind_store_i64(text + len, 0);
+    __mind_store_i64(text + len + 8, 0);
+    st_set_text(st, text);
+    scan_lines(st, a, len);
+    let mut mark: i64 = next_mark(text, 0, len);
+    let mut block: i64 = next_invariant(st, text, 0, len);
+    while mark < len || block < len {
+        let mut p: i64 = 0;
+        if block < mark {
+            p = step_invariant(st, text, block, len);
+        } else {
+            p = step_code(st, text, mark, len);
+        }
+        if mark < p {
+            mark = next_mark(text, p, len);
+        }
+        if block < p {
+            block = next_invariant(st, text, p, len);
+        }
+    }
+    0
+}

@@ -1,0 +1,225 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Struct and enum definitions.
+//
+// The rules of `#[bimap]` are not checked here: E2017 to E2022 belong to the type check, which reads
+// the attribute (slot d) and the values of the variants (slot d of each).
+
+import front_names;
+import front_kinds;
+import front_words;
+import front_state;
+import front_nodes;
+import front_scan;
+import front_lex;
+import front_type;
+import front_expr;
+import front_buf;
+
+fn field(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    let public: i64 = eat_word(st, w_pub());
+    if public == 1 {
+        skip_blanks(st)
+    }
+    let name: i64 = take_word(st);
+    if name == 0 {
+        return st_fail(st, "expected field name");
+    }
+    skip_blanks(st);
+    if eat(st, 58) == 0 {
+        return st_fail(st, "expected `:` after field name");
+    }
+    skip_blanks(st);
+    let t: i64 = parse_type(st);
+    if t < 0 {
+        return 0 - 1;
+    }
+    node_to(st, part_field(), start, name, t, public)
+}
+
+// `{ a: T, pub b: U }` after the name.
+pub fn record_body(st: i64, name: i64, attrs: i64, public: i64, start: i64) -> i64 {
+    if eat(st, 123) == 0 {
+        return st_fail(st, "expected `{` after struct name");
+    }
+    let from: i64 = list_begin(st);
+    let mut more: i64 = 1;
+    skip_lines(st);
+    while more == 1 && peek(st) != 125 && at_end(st) == 0 {
+        let f: i64 = field(st);
+        if f < 0 {
+            return 0 - 1;
+        }
+        list_push(st, f);
+        skip_blanks(st);
+        more = eat(st, 44);
+        skip_lines(st)
+    }
+    let fields: i64 = list_end(st, from);
+    if eat(st, 125) == 0 {
+        return st_fail(st, "expected `}` to close struct");
+    }
+    node_more(st, node_to(st, nk_struct_def(), start, name, public, fields), attrs, 0, 0, 0)
+}
+
+pub fn parse_struct(st: i64, attrs: i64, public: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_blanks(st);
+    let name: i64 = take_word(st);
+    if name == 0 {
+        return st_fail(st, "expected struct name");
+    }
+    skip_lines(st);
+    record_body(st, name, attrs, public, start)
+}
+
+// `(T, U)` of a variant after its `(`. Returns the types or -1.
+fn payload_types(st: i64) -> i64 {
+    let from: i64 = list_begin(st);
+    let mut more: i64 = 1;
+    skip_blanks(st);
+    while more == 1 && peek(st) != 41 && at_end(st) == 0 {
+        let t: i64 = parse_type(st);
+        if t < 0 {
+            return 0 - 1;
+        }
+        list_push(st, t);
+        skip_blanks(st);
+        more = eat(st, 44);
+        skip_blanks(st)
+    }
+    let l: i64 = list_end(st, from);
+    if eat(st, 41) == 0 {
+        return st_fail(st, "expected `)` to close variant payload");
+    }
+    l
+}
+
+// `{ a: T }` of a variant after its `{`: a list of part_field, or -1.
+fn payload_fields(st: i64) -> i64 {
+    let from: i64 = list_begin(st);
+    let mut more: i64 = 1;
+    skip_lines(st);
+    while more == 1 && peek(st) != 125 && at_end(st) == 0 {
+        let start: i64 = st_pos(st);
+        let name: i64 = take_word(st);
+        if name == 0 {
+            return st_fail(st, "expected field name in struct variant");
+        }
+        skip_blanks(st);
+        if eat(st, 58) == 0 {
+            return st_fail(st, "expected `:` after struct-variant field name");
+        }
+        skip_blanks(st);
+        let t: i64 = parse_type(st);
+        if t < 0 {
+            return 0 - 1;
+        }
+        list_push(st, node_to(st, part_field(), start, name, t, 0));
+        skip_lines(st);
+        more = eat(st, 44);
+        skip_lines(st)
+    }
+    let l: i64 = list_end(st, from);
+    if eat(st, 125) == 0 {
+        return st_fail(st, "expected `}` to close struct variant");
+    }
+    l
+}
+
+// `A(T)`, `A { a: T }` or `A`, and then `= value`.
+fn variant(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    let name: i64 = take_word(st);
+    if name == 0 {
+        return st_fail(st, "expected variant name");
+    }
+    skip_blanks(st);
+    let mut types: i64 = 0;
+    let mut fields: i64 = 0;
+    let mut form: i64 = 0;
+    if eat(st, 40) == 1 {
+        types = payload_types(st);
+        form = 1;
+    } else {
+        if eat(st, 123) == 1 {
+            fields = payload_fields(st);
+            form = 2;
+        }
+    }
+    if types < 0 || fields < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    let mut value: i64 = 0;
+    if eat(st, 61) == 1 {
+        skip_blanks(st);
+        value = parse_expr(st);
+        if value < 0 {
+            return 0 - 1;
+        }
+        skip_blanks(st)
+    }
+    node_more(st, node_to(st, part_variant(), start, name, types, fields), value, form, 0, 0)
+}
+
+fn twice(st: i64, variants: i64) -> i64 {
+    let tab: i64 = st_stab(st);
+    let n: i64 = ivec_len(variants);
+    let mut i: i64 = 0;
+    let mut bad: i64 = 0;
+    while i < n && bad == 0 {
+        let name: i64 = node_a(st, ivec_get(variants, i));
+        if (stab_marks(tab, name) & 16) == 16 {
+            bad = name;
+        }
+        stab_set_marks(tab, name, stab_marks(tab, name) | 16);
+        i = i + 1;
+    }
+    while i > 0 {
+        i = i - 1;
+        let name: i64 = node_a(st, ivec_get(variants, i));
+        stab_set_marks(tab, name, stab_marks(tab, name) & 15)
+    }
+    bad
+}
+
+pub fn parse_enum(st: i64, attrs: i64, public: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_blanks(st);
+    let name: i64 = take_word(st);
+    if name == 0 {
+        return st_fail(st, "expected enum name");
+    }
+    skip_lines(st);
+    if eat(st, 123) == 0 {
+        return st_fail(st, "expected `{` after enum name");
+    }
+    let from: i64 = list_begin(st);
+    let mut more: i64 = 1;
+    skip_lines(st);
+    while more == 1 && peek(st) != 125 && at_end(st) == 0 {
+        let v: i64 = variant(st);
+        if v < 0 {
+            return 0 - 1;
+        }
+        list_push(st, v);
+        more = eat(st, 44);
+        skip_lines(st)
+    }
+    let variants: i64 = list_end(st, from);
+    if eat(st, 125) == 0 {
+        return st_fail(st, "expected `}` to close enum");
+    }
+    let bad: i64 = twice(st, variants);
+    if bad != 0 {
+        return st_fail_name(st, "duplicate enum variant `", bad, "`");
+    }
+    st_mark(st, name, 4);
+    node_more(st, node_to(st, nk_enum_def(), start, name, public, variants), attrs, 0, 0, 0)
+}

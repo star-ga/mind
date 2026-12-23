@@ -1,0 +1,83 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The programs of `programs.tsv`: each has an id, a verdict, and the text with escapes.
+
+import front_mem;
+import front_buf;
+import front_state;
+import front_stmt;
+import front_case;
+
+fn hex_of(b: i64) -> i64 {
+    if b >= 97 {
+        return b - 87;
+    }
+    b - 48
+}
+
+// The bytes of a program: `\n`, `\t`, `\r`, `\\` and `\xNN`.
+fn push_program(b: i64, a: i64, from: i64, to: i64) -> i64 {
+    let mut p: i64 = from;
+    while p < to {
+        let c: i64 = __mind_load_i8(a + p);
+        p = p + 1;
+        if c != 92 {
+            buf_push_byte(b, c)
+        } else {
+            let e: i64 = __mind_load_i8(a + p);
+            p = p + 1;
+            if e == 110 {
+                buf_push_byte(b, 10)
+            }
+            if e == 116 {
+                buf_push_byte(b, 9)
+            }
+            if e == 114 {
+                buf_push_byte(b, 13)
+            }
+            if e == 92 {
+                buf_push_byte(b, 92)
+            }
+            if e == 120 {
+                buf_push_byte(b, hex_of(__mind_load_i8(a + p)) * 16 + hex_of(__mind_load_i8(a + p + 1)));
+                p = p + 2;
+            }
+        }
+    }
+    0
+}
+
+// One row: 65 is the `A` of ACCEPT.
+fn one_program(t: i64, st: i64, m: i64, a: i64, from: i64, to: i64) -> i64 {
+    let verdict: i64 = find_byte(a, from, to, 9) + 1;
+    let text: i64 = find_byte(a, verdict, to, 9) + 1;
+    let b: i64 = buf_new(m);
+    push_program(b, a, text, to);
+    st_open(st, buf_addr(b), buf_len(b));
+    parse_source(st);
+    let mut good: i64 = 0;
+    if (st_err(st) == 0) && __mind_load_i8(a + verdict) == 65 {
+        good = 1;
+    }
+    if (st_err(st) != 0) && __mind_load_i8(a + verdict) == 82 {
+        good = 1;
+    }
+    case_result(t, good, a + from, to - from, buf_addr(st_err_text(st)), buf_len(st_err_text(st)))
+}
+
+pub fn run_programs(t: i64, a: i64, len: i64) -> i64 {
+    let st: i64 = st_new();
+    let m: i64 = mem_new();
+    let mut from: i64 = 0;
+    while from < len {
+        let to: i64 = find_byte(a, from, len, 10);
+        if to > from && __mind_load_i8(a + from) != 35 {
+            mem_reset(m);
+            one_program(t, st, m, a, from, to)
+        }
+        from = to + 1;
+    }
+    0
+}

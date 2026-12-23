@@ -1,0 +1,285 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// `match` and the patterns.
+
+import front_buf;
+import front_kinds;
+import front_words;
+import front_state;
+import front_nodes;
+import front_scan;
+import front_lex;
+import front_numbers;
+import front_expr;
+import front_flow;
+import front_primary;
+import front_stmt;
+
+fn arm_body(st: i64, arm: i64) -> i64 {
+    if peek(st) == 123 {
+        let start: i64 = st_pos(st);
+        let l: i64 = parse_body(st);
+        if l < 0 {
+            return 0 - 1;
+        }
+        return node_to(st, nk_block(), start, l, 0, 0);
+    }
+    let w: i64 = cur_word(st);
+    if w - w_return() == 0 {
+        return parse_return(st);
+    }
+    if w - w_break() == 0 || w - w_continue() == 0 {
+        return parse_jump(st);
+    }
+    let n: i64 = parse_expr(st);
+    if n < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    if peek(st) != 61 || peek2(st) == 61 || node_is(st, n, nk_lit_ident()) == 0 {
+        return n;
+    }
+    st_skip(st, 1);
+    skip_lines(st);
+    let v: i64 = parse_expr(st);
+    if v < 0 {
+        return 0 - 1;
+    }
+    node_more(st, node_to(st, nk_assign(), arm, node_a(st, n), v, 0), n, 0, 0, 0)
+}
+
+fn arm(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    let p: i64 = parse_pattern(st);
+    if p < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    let mut guard: i64 = 0;
+    if eat_word(st, w_if()) == 1 {
+        skip_lines(st);
+        guard = parse_expr(st);
+        if guard < 0 {
+            return 0 - 1;
+        }
+        skip_lines(st)
+    }
+    if eat2(st, 61, 62) == 0 {
+        return st_fail(st, "expected `=>` after match pattern");
+    }
+    skip_lines(st);
+    let body: i64 = arm_body(st, start);
+    if body < 0 {
+        return 0 - 1;
+    }
+    node_to(st, part_arm(), start, p, guard, body)
+}
+
+// Each arm is one step of a chain, so the count of the arms is part of the height.
+pub fn parse_match(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_lines(st);
+    let value: i64 = parse_head(st);
+    if value < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    if expect(st, 123) < 0 {
+        return 0 - 1;
+    }
+    let from: i64 = list_begin(st);
+    let mut count: i64 = 0;
+    skip_lines(st);
+    while peek(st) != 125 && at_end(st) == 0 {
+        let outer: i64 = sub_in(st);
+        let a: i64 = arm(st);
+        let height: i64 = st_height(st);
+        st_set_height(st, outer);
+        if a < 0 || st_reach(st, count + height) < 0 {
+            return 0 - 1;
+        }
+        list_push(st, a);
+        count = count + 1;
+        skip_lines(st);
+        if eat(st, 44) == 1 {
+            skip_lines(st)
+        }
+    }
+    let arms: i64 = list_end(st, from);
+    if expect(st, 125) < 0 {
+        return 0 - 1;
+    }
+    node_to(st, nk_match(), start, value, arms, 0)
+}
+
+// Patterns with commas between them up to the byte `close`, which is read.
+fn pattern_list(st: i64, close: i64) -> i64 {
+    let from: i64 = list_begin(st);
+    let mut more: i64 = 1;
+    skip_lines(st);
+    while more == 1 && peek(st) - close != 0 && at_end(st) == 0 {
+        let p: i64 = parse_pattern(st);
+        if p < 0 {
+            return 0 - 1;
+        }
+        list_push(st, p);
+        skip_lines(st);
+        more = eat(st, 44);
+        if more == 1 {
+            skip_lines(st)
+        }
+    }
+    // The slot at 240 keeps if the last pattern had a comma after it.
+    __mind_store_i64(st + 240, more);
+    let l: i64 = list_end(st, from);
+    if expect(st, close) < 0 {
+        return 0 - 1;
+    }
+    l
+}
+
+// `{ a, b: p, .. }` after a name.
+fn fields_pattern(st: i64, start: i64, name: i64) -> i64 {
+    if expect(st, 123) < 0 {
+        return 0 - 1;
+    }
+    let from: i64 = list_begin(st);
+    let mut more: i64 = 1;
+    let mut rest: i64 = 0;
+    skip_lines(st);
+    while more == 1 && peek(st) != 125 && at_end(st) == 0 {
+        if eat2(st, 46, 46) == 1 {
+            skip_lines(st);
+            if peek(st) != 125 {
+                return st_fail(st, "`..` rest pattern must be last in a struct-variant pattern");
+            }
+            rest = 1;
+            more = 0;
+        } else {
+            let at: i64 = st_pos(st);
+            let field: i64 = take_word(st);
+            if field == 0 {
+                return st_fail(st, "expected field name in struct-variant pattern");
+            }
+            let name_end: i64 = st_pos(st);
+            skip_blanks(st);
+            let mut p: i64 = 0;
+            let mut short: i64 = 0;
+            if eat(st, 58) == 1 {
+                skip_lines(st);
+                p = parse_pattern(st);
+                if p < 0 {
+                    return 0 - 1;
+                }
+            } else {
+                p = node_new(st, pk_ident(), at, name_end, field, 0, 0);
+                short = 1;
+            }
+            list_push(st, node_to(st, part_init(), at, field, p, short));
+            skip_lines(st);
+            more = eat(st, 44);
+            if more == 1 {
+                skip_lines(st)
+            }
+        }
+    }
+    let l: i64 = list_end(st, from);
+    if expect(st, 125) < 0 {
+        return 0 - 1;
+    }
+    node_to(st, pk_enum_struct(), start, name, l, rest)
+}
+
+fn name_pattern(st: i64, start: i64) -> i64 {
+    let mut name: i64 = take_dotted(st);
+    let mut path: i64 = 0;
+    if name_colons(st) >= 0 {
+        path = 1;
+    }
+    if name == 0 {
+        return st_fail(st, "expected pattern");
+    }
+    if name - w_true() == 0 || name - w_false() == 0 {
+        return node_to(st, pk_lit_bool(), start, 1 - (name - w_true()), 0, 0);
+    }
+    let variant: i64 = enum_name(st, name, name_dot(st));
+    if variant != 0 {
+        name = variant;
+        path = 1;
+    }
+    let end: i64 = st_pos(st);
+    skip_blanks(st);
+    if peek(st) == 40 {
+        if expect(st, 40) < 0 {
+            return 0 - 1;
+        }
+        let args: i64 = pattern_list(st, 41);
+        if args < 0 {
+            return 0 - 1;
+        }
+        return node_to(st, pk_enum_variant(), start, name, args, 1);
+    }
+    if peek(st) == 123 {
+        return fields_pattern(st, start, name);
+    }
+    if path == 1 {
+        return node_new(st, pk_enum_variant(), start, end, name, 0, 0);
+    }
+    node_new(st, pk_ident(), start, end, name, 0, 0)
+}
+
+// 1 for a list of one part with a comma after it: `(x,)`.
+fn one_comma(st: i64, l: i64) -> i64 {
+    if ivec_len(l) != 1 {
+        return 0;
+    }
+    __mind_load_i64(st + 240)
+}
+
+fn pattern(st: i64) -> i64 {
+    skip_lines(st);
+    let start: i64 = st_pos(st);
+    let c: i64 = peek(st);
+    if at_word(st, w_wild()) == 1 {
+        take_word(st);
+        return node_to(st, pk_wildcard(), start, 0, 0, 0);
+    }
+    if c == 34 {
+        st_skip(st, 1);
+        let id: i64 = take_string_body(st);
+        if id < 0 {
+            return 0 - 1;
+        }
+        if eat(st, 34) == 0 {
+            return st_fail(st, "unterminated string pattern");
+        }
+        return node_to(st, pk_lit_str(), start, id, 0, 0);
+    }
+    if c == 45 || at_digit(st) == 1 {
+        return parse_number_pattern(st);
+    }
+    if c == 40 {
+        if expect(st, 40) < 0 {
+            return 0 - 1;
+        }
+        let l: i64 = pattern_list(st, 41);
+        if l < 0 {
+            return 0 - 1;
+        }
+        return node_to(st, pk_tuple(), start, l, one_comma(st, l), 0);
+    }
+    name_pattern(st, start)
+}
+
+pub fn parse_pattern(st: i64) -> i64 {
+    let outer: i64 = nest_in(st);
+    if outer < 0 {
+        return 0 - 1;
+    }
+    let p: i64 = pattern(st);
+    nest_out(st, outer);
+    p
+}

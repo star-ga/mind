@@ -1,0 +1,293 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Attributes, functions, constants, type names and modules.
+
+import front_buf;
+import front_kinds;
+import front_words;
+import front_state;
+import front_nodes;
+import front_scan;
+import front_lex;
+import front_names;
+import front_type;
+import front_expr;
+import front_flow;
+import front_record;
+import front_stmt;
+import front_decl;
+
+
+// `-3` or `0.5` as it is written, 0 when none is there.
+fn attribute_number(st: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    eat(st, 45);
+    if skip_digits(st) == 0 {
+        st_set_pos(st, start);
+        return 0;
+    }
+    if eat(st, 46) == 1 {
+        skip_digits(st)
+    }
+    stab_sym(st_stab(st), st_text(st) + start, st_pos(st) - start)
+}
+
+// `(a, 1)` of an attribute. Returns the list, 0 for none, or -1 when it does not fit.
+fn attribute_args(st: i64) -> i64 {
+    let from: i64 = list_begin(st);
+    let mut more: i64 = 1;
+    skip_blanks(st);
+    while more == 1 && peek(st) != 41 && at_end(st) == 0 {
+        let mut a: i64 = take_word(st);
+        if a == 0 {
+            a = attribute_number(st);
+        }
+        if a == 0 {
+            list_drop(st, from);
+            return 0 - 1;
+        }
+        list_push(st, a);
+        skip_blanks(st);
+        more = eat(st, 44);
+        skip_blanks(st)
+    }
+    let l: i64 = list_end(st, from);
+    if eat(st, 41) == 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    l
+}
+
+// One `#[name(..)]`: its part, or 0. The cursor is at the `#` again when it does not fit.
+fn attribute(st: i64) -> i64 {
+    let back: i64 = st_pos(st);
+    st_skip(st, 2);
+    skip_blanks(st);
+    let start: i64 = st_pos(st);
+    let name: i64 = take_word(st);
+    let mut args: i64 = 0;
+    let mut brackets: i64 = 0;
+    if name != 0 {
+        skip_blanks(st);
+        brackets = eat(st, 40);
+        if brackets == 1 {
+            args = attribute_args(st);
+        }
+    }
+    if name == 0 || args < 0 || eat(st, 93) == 0 {
+        st_set_pos(st, back);
+        return 0;
+    }
+    node_to(st, part_attr(), start, name, args, brackets)
+}
+
+// The attributes before an item: a list, 0 for none.
+pub fn parse_attributes(st: i64) -> i64 {
+    let from: i64 = list_begin(st);
+    let mut more: i64 = 1;
+    while more != 0 {
+        skip_lines(st);
+        more = 0;
+        if peek(st) == 35 && peek2(st) == 91 {
+            more = attribute(st);
+            if more != 0 {
+                list_push(st, more)
+            }
+        }
+    }
+    list_end(st, from)
+}
+
+pub fn attributed_item(st: i64, attrs: i64) -> i64 {
+    skip_lines(st);
+    if at_word(st, w_for()) == 1 {
+        return parse_for(st, attrs);
+    }
+    let public: i64 = eat_word(st, w_pub());
+    if public == 0 {
+        return item_with(st, attrs, 0);
+    }
+    skip_lines(st);
+    let n: i64 = item_with(st, attrs, 1);
+    if n < 0 {
+        return 0 - 1;
+    }
+    node_set_pub(st, n)
+}
+
+fn item_with(st: i64, attrs: i64, public: i64) -> i64 {
+    let w: i64 = cur_word(st);
+    if w - w_fn() == 0 {
+        return parse_fn(st, attrs, public);
+    }
+    if w - w_struct() == 0 {
+        return parse_struct(st, attrs, public);
+    }
+    if w - w_enum() == 0 {
+        return parse_enum(st, attrs, public);
+    }
+    if w - w_const() == 0 {
+        return parse_const(st, attrs, public);
+    }
+    if w - w_type() == 0 {
+        return parse_type_alias(st, attrs, public);
+    }
+    if w - w_module() == 0 {
+        return parse_module(st, attrs);
+    }
+    st_fail(st, "expected `module`, `const`, `type`, `struct`, `enum`, or `fn` after attributes")
+}
+
+fn has_test(st: i64, attrs: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < ivec_len(attrs) {
+        let name: i64 = node_a(st, ivec_get(attrs, i));
+        if name - w_test() == 0 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// `<T, U>` after the name of a function. Returns the names, 0 for none, or -1.
+fn type_params(st: i64) -> i64 {
+    if eat(st, 60) == 0 {
+        return 0;
+    }
+    let from: i64 = list_begin(st);
+    let mut more: i64 = 1;
+    skip_lines(st);
+    while more == 1 && peek(st) != 62 {
+        let name: i64 = take_word(st);
+        if name == 0 {
+            return st_fail(st, "expected type parameter name");
+        }
+        list_push(st, name);
+        skip_lines(st);
+        more = eat(st, 44);
+        skip_lines(st)
+    }
+    let l: i64 = list_end(st, from);
+    if expect(st, 62) < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    l
+}
+
+fn test_with_params(st: i64, name: i64, count: i64) -> i64 {
+    let b: i64 = err_begin(st, 1);
+    buf_push_str(b, "test function '");
+    buf_push_bytes(b, stab_addr(st_stab(st), name), stab_len(st_stab(st), name));
+    buf_push_str(b, "' must have zero parameters (found ");
+    buf_push_i64(b, count);
+    buf_push_str(b, ")");
+    0 - 1
+}
+
+// The rest of a function from its parameters on: list, `)`, result type, body.
+pub fn fn_rest(st: i64, start: i64, name: i64, public: i64, params: i64) -> i64 {
+    skip_lines(st);
+    let result: i64 = parse_result(st);
+    if result < 0 {
+        return 0 - 1;
+    }
+    skip_lines(st);
+    let body: i64 = parse_fn_body(st, result);
+    if body < 0 {
+        return 0 - 1;
+    }
+    node_more(st, node_to(st, nk_fn_def(), start, name, public, params), result, body, 0, 0)
+}
+
+pub fn parse_fn(st: i64, attrs: i64, public: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_lines(st);
+    let name: i64 = take_word(st);
+    if name == 0 {
+        return st_fail(st, "expected function name");
+    }
+    skip_lines(st);
+    let types: i64 = type_params(st);
+    if types < 0 || expect(st, 40) < 0 {
+        return 0 - 1;
+    }
+    let params: i64 = parse_params(st, 41);
+    if params < 0 || expect(st, 41) < 0 {
+        return 0 - 1;
+    }
+    if params != 0 && has_test(st, attrs) == 1 {
+        return test_with_params(st, name, ivec_len(params));
+    }
+    let n: i64 = fn_rest(st, start, name, public, params);
+    if n < 0 {
+        return 0 - 1;
+    }
+    node_more(st, n, node_d(st, n), node_e(st, n), attrs, types)
+}
+
+pub fn parse_const(st: i64, attrs: i64, public: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_blanks(st);
+    let name: i64 = take_word(st);
+    if name == 0 {
+        return st_fail(st, "expected const name");
+    }
+    skip_blanks(st);
+    let mut ty: i64 = 0;
+    if eat(st, 58) == 1 {
+        skip_blanks(st);
+        ty = parse_type(st);
+        if ty < 0 {
+            return 0 - 1;
+        }
+    }
+    skip_blanks(st);
+    if eat(st, 61) == 0 {
+        return st_fail(st, "expected `=` in const declaration");
+    }
+    skip_lines(st);
+    let v: i64 = parse_expr(st);
+    if v < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    eat(st, 59);
+    node_more(st, node_to(st, nk_const(), start, name, ty, v), attrs, public, 0, 0)
+}
+
+// `type A = T;`, and `type S { .. }`, which is a public struct.
+pub fn parse_type_alias(st: i64, attrs: i64, public: i64) -> i64 {
+    let start: i64 = st_pos(st);
+    take_word(st);
+    skip_blanks(st);
+    let name: i64 = take_word(st);
+    if name == 0 {
+        return st_fail(st, "expected type alias name");
+    }
+    skip_lines(st);
+    if peek(st) == 123 {
+        let n: i64 = record_body(st, name, attrs, 1, start);
+        if n < 0 {
+            return 0 - 1;
+        }
+        return node_more(st, n, attrs, 1, public, 0);
+    }
+    if eat(st, 61) == 0 {
+        return st_fail(st, "expected `=` in type alias");
+    }
+    skip_blanks(st);
+    let t: i64 = parse_type(st);
+    if t < 0 {
+        return 0 - 1;
+    }
+    skip_blanks(st);
+    eat(st, 59);
+    node_more(st, node_to(st, nk_type_alias(), start, name, t, 0), attrs, public, 0, 0)
+}
