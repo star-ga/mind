@@ -46,7 +46,7 @@ fn forward(X: diff tensor<f32[batch, features]>, W: diff tensor<f32[features, 1]
 // Binary Cross-Entropy: BCE = -mean(y * log(p) + (1 - y) * log(1 - p))
 // Numerically stabilized with epsilon = 1e-7 to avoid log(0)
 fn bce_loss(prob: diff tensor<f32[batch, 1]>, y: diff tensor<f32[batch, 1]>) -> diff tensor<f32[]> {
-    let eps = 0.0000001;
+    let eps: f32 = 0.0000001;
     let log_p = log(prob + eps);
     // [batch, 1] log of predicted prob
     let log_1mp = log(1.0 - prob + eps);

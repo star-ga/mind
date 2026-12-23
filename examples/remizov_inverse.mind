@@ -103,7 +103,7 @@ fn apply_shift_operator_diff(
         let h_minus = interp_linear(x_grid, h, n_grid, xi - (shift_diff as f64));
         let h_drift = interp_linear(x_grid, h, n_grid, xi + (shift_drift as f64));
 
-        h_new[i] = 0.25 * h_plus + 0.25 * h_minus + 0.5 * h_drift
+        h_new[i] = (0.25 * h_plus + 0.25 * h_minus + 0.5 * h_drift) as f32
                   + (dt as f32) * ci * h[i];
     }
 

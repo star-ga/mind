@@ -74,7 +74,7 @@ fn predict(x: diff tensor<f32[8]>,
 
 // Binary cross-entropy with numerical stability
 fn bce_loss(pred: diff tensor<f32>, label: tensor<f32>) -> diff tensor<f32> {
-    let eps = 1e-7;
+    let eps: f32 = 1e-7;
     let loss = -(label * log(pred + eps) + (1.0 - label) * log(1.0 - pred + eps));
     return loss;
 }

@@ -315,7 +315,7 @@ fn bench_convergence() {
     print("n_iter  | Plain Error (L_inf) | Richardson Error    | Speedup Factor");
     print("--------|---------------------|---------------------|---------------");
 
-    let n_values = [25, 50, 100, 200, 400, 800];
+    let n_values: [i32; 6] = [25, 50, 100, 200, 400, 800];
 
     for n in n_values {
         // Plain Chernoff
@@ -365,7 +365,7 @@ fn bench_accuracy_vs_compute() {
     print("----------|-------------|--------------|--------------|---------------");
 
     // Plain Chernoff: total_ops = n_iter * n_quad_eff
-    let n_iters_plain = [50, 100, 200, 500, 1000, 2000];
+    let n_iters_plain: [i32; 6] = [50, 100, 200, 500, 1000, 2000];
     for n in n_iters_plain {
         let f_sol = solve_internal(a_vals, b_vals, c_vals, g_vals, x_grid,
                                    lambda, n_grid, n, n_quad, false);
@@ -379,7 +379,7 @@ fn bench_accuracy_vs_compute() {
     print("----------|-------------|--------------|--------------|---------------");
 
     // Richardson: total_ops = 3 * n_iter * n_quad_eff
-    let n_iters_rich = [25, 50, 100, 200, 400];
+    let n_iters_rich: [i32; 5] = [25, 50, 100, 200, 400];
     for n in n_iters_rich {
         let f_n = solve_internal(a_vals, b_vals, c_vals, g_vals, x_grid,
                                  lambda, n_grid, n, n_quad, false);
@@ -416,7 +416,7 @@ fn bench_grid_scaling() {
     print("n_grid  | CPU time (ms) | GPU time (ms) | Speedup");
     print("--------|---------------|---------------|--------");
 
-    let grid_sizes = [100, 200, 500, 1000, 2000, 5000, 10000];
+    let grid_sizes: [i32; 7] = [100, 200, 500, 1000, 2000, 5000, 10000];
 
     for n_grid in grid_sizes {
         let (x_grid, a_vals, b_vals, c_vals, g_vals) = setup_test_problem(n_grid, lambda);
@@ -466,7 +466,7 @@ fn bench_quadrature() {
     print("n_quad | L_inf Error    | Rel Error      | Notes");
     print("-------|----------------|----------------|------");
 
-    let quad_sizes = [4, 8, 12, 16, 20, 24, 28, 32];
+    let quad_sizes: [i32; 8] = [4, 8, 12, 16, 20, 24, 28, 32];
 
     for nq in quad_sizes {
         let f_sol = solve_internal(a_vals, b_vals, c_vals, g_vals, x_grid,
@@ -504,7 +504,7 @@ fn bench_vs_finite_difference() {
     print("n_grid | FD Error (L_inf) | Remizov Error    | Remizov+Rich     | FD Order | Rem Order");
     print("-------|------------------|------------------|------------------|----------|----------");
 
-    let grid_sizes = [50, 100, 200, 400, 800];
+    let grid_sizes: [i32; 5] = [50, 100, 200, 400, 800];
     let prev_fd_err = 0.0;
     let prev_rem_err = 0.0;
 

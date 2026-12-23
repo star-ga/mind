@@ -324,7 +324,7 @@ fn main() {
 
     // Compare with different sample counts to show convergence
     print("\n--- Monte Carlo Convergence ---");
-    let sample_counts = [100, 500, 1000, 5000];
+    let sample_counts: [i32; 4] = [100, 500, 1000, 5000];
 
     for ns in sample_counts {
         seed_rng(42);  // Reset seed for reproducibility

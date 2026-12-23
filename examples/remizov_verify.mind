@@ -323,7 +323,7 @@ fn test_convergence_rate() {
     let f_ref = remizov_solve(a_vals, b_vals, c_vals, g_vals, x_grid,
                               lambda, n_grid, 4000, 24);
 
-    let n_values = [50, 100, 200, 400, 800, 1600];
+    let n_values: [i32; 6] = [50, 100, 200, 400, 800, 1600];
     let prev_err = 0.0;
 
     for n in n_values {

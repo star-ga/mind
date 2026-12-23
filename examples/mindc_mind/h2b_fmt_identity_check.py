@@ -230,8 +230,8 @@ SEMANTIC_EDIT_EXCLUSIONS.update(
 
 # 23 Dec 2026: the number types are written in the example programs (code edits).
 SEMANTIC_EDIT_EXCLUSIONS.update({f"examples/{p}.mind": "23 Dec 2026: number types written (code edit)" for p in (
-    "compliance/auditable_model remizov_benchmark remizov_gpu remizov_inverse remizov_solver remizov_verify "
-    "zoo/conv_classifier zoo/linear_regression zoo/logistic_classifier zoo/mlp_mnist zoo/transformer_block").split()})
+    "compliance/auditable_model remizov_benchmark remizov_feynman remizov_gpu remizov_inverse remizov_solver "
+    "remizov_verify zoo/conv_classifier zoo/linear_regression zoo/logistic_classifier zoo/mlp_mnist zoo/transformer_block").split()})
 
 
 def mindc() -> str:
