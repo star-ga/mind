@@ -1,0 +1,308 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Marked loops with their values in values.txt. The closed forms must give the same.
+
+fn half(x: i64) -> i64 {
+    return x / 2 + 1;
+}
+
+fn inner(x: i64) -> i64 {
+    let y: i64 = 1;
+    if x < 100 {
+        let y: i64 = 50;
+        if y > 60 {
+            return 3;
+        }
+    }
+    return y;
+}
+
+fn inner2(x: i64) -> i64 {
+    let mut y: i64 = x / 4;
+    if x > 3 {
+        let z: i64 = y;
+        y = z + 2;
+        let mut y: i64 = 9;
+        y = 7;
+    }
+    return y;
+}
+
+fn sum_to(n: i64) -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..n {
+        s = s + i;
+    }
+    return s;
+}
+
+fn sum_between(a: i64, z: i64) -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in a..z {
+        s = s + i;
+    }
+    return s;
+}
+
+fn sum_factor(k: i64, a: i64, z: i64) -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in a..z {
+        s = s + i * k;
+    }
+    return s;
+}
+
+fn sum_term(k: i64, n: i64) -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..n {
+        s = s + k;
+    }
+    return s;
+}
+
+fn sum_mixed(k: i64, n: i64) -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in -3..n {
+        s = s + (5 * k - (i + 1) * k);
+    }
+    return s;
+}
+
+fn sum_in_a_loop(n: i64) -> i64 {
+    let mut s: i64 = 0;
+    for k in 0..n {
+        #[collapse]
+        for i in k..(k * 3) {
+            s = s + i * k;
+        }
+    }
+    return s;
+}
+
+fn sum_in_branches(n: i64) -> i64 {
+    let mut s: i64 = 0;
+    if n > 3 {
+        #[collapse]
+        for i in 0..n {
+            s = s + i;
+        }
+    } else {
+        #[collapse]
+        for i in n..6 {
+            s = s + 2 * i;
+        }
+    }
+    return s;
+}
+
+fn twice(n: i64) -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in 0..n {
+        s = s + i;
+    }
+    #[collapse]
+    for i in 1..n {
+        s = s * 3;
+    }
+    return s;
+}
+
+fn two_factors(k: i64) -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in -4..5 {
+        s = s + i * k;
+    }
+    #[collapse]
+    for i in 1..10 {
+        s = s + k;
+    }
+    return s;
+}
+
+fn power_of(r: i64, n: i64) -> i64 {
+    let mut s: i64 = 1;
+    #[collapse]
+    for i in 0..n {
+        s = s * r;
+    }
+    return s;
+}
+
+fn power_between(a: i64, z: i64) -> i64 {
+    let mut s: i64 = 1;
+    #[collapse]
+    for i in a..z {
+        s = s * 3;
+    }
+    return s;
+}
+
+fn power_factor(r: i64, n: i64) -> i64 {
+    let mut s: i64 = 5;
+    #[collapse]
+    for i in 2..n {
+        s = s * (r + 1);
+    }
+    return s;
+}
+
+fn power_quotient(r: i64, n: i64) -> i64 {
+    let mut s: i64 = 5;
+    #[collapse]
+    for i in 0..n {
+        s = s * (r / 3);
+    }
+    return s;
+}
+
+fn one_name(n: i64) -> i64 {
+    let mut s: i64 = 0;
+    #[collapse]
+    for i in n..(n * 2) {
+        s = s + (n * i + n);
+    }
+    return s;
+}
+
+fn last_statement(n: i64) -> i64 {
+    let mut s: i64 = 7;
+    #[collapse]
+    for i in 0..n {
+        s = s + i;
+    }
+}
+
+fn map_then_sum(n: i64) -> i64 {
+    let mut s: i64 = 0;
+    s = 40;
+    #[collapse]
+    for i in 0..90 {
+        s = half(s);
+    }
+    #[collapse]
+    for i in 0..n {
+        s = s + i;
+    }
+    return s;
+}
+
+fn map_inner_name(n: i64) -> i64 {
+    let mut s: i64 = 0;
+    s = 5;
+    #[collapse]
+    for i in 0..100 {
+        s = inner(s);
+    }
+    s = s + n;
+    return s;
+}
+
+fn map_write_goes_out(n: i64) -> i64 {
+    let mut s: i64 = 0;
+    s = 5;
+    #[collapse]
+    for i in 0..100 {
+        s = inner2(s);
+    }
+    s = s + n;
+    return s;
+}
+
+pub fn main() -> i64 {
+    print(sum_to(0));
+    print(sum_to(1));
+    print(sum_to(2));
+    print(sum_to(9));
+    print(sum_to(-4));
+    print(sum_to(4611686018427387904));
+    print(sum_to(4611686018427387905));
+    print(sum_to(9223372036854775807));
+    print(sum_to(9223372036854775806));
+    print(sum_between(0, 0));
+    print(sum_between(5, 2));
+    print(sum_between(3, 4));
+    print(sum_between(-7, 9));
+    print(sum_between(9223372036854775804, 9223372036854775807));
+    print(sum_between(-9223372036854775807 - 1, -9223372036854775805));
+    print(sum_between(-9223372036854775806, 2));
+    print(sum_between(-9223372036854775807 - 1, 9223372036854775807));
+    print(sum_between(-4611686018427387904, 4611686018427387904));
+    print(sum_between(-4611686018427387905, 4611686018427387904));
+    print(sum_between(-2, 9223372036854775806));
+    print(sum_between(4611686018427387903, 4611686018427387905));
+    print(sum_factor(1, 9223372036854775804, 9223372036854775807));
+    print(sum_factor(3, -5, 6));
+    print(sum_factor(9223372036854775807, 0, 5));
+    print(sum_factor(0, 0, 9));
+    print(sum_factor(7, -9223372036854775806, 2));
+    print(sum_term(5, 4));
+    print(sum_term(9223372036854775807, 3));
+    print(sum_term(-1, 9223372036854775807));
+    print(sum_term(3, 0));
+    print(sum_term(3, -1));
+    print(sum_mixed(2, 8));
+    print(sum_mixed(-3, -3));
+    print(sum_mixed(9223372036854775807, 2));
+    print(sum_mixed(9, -2));
+    print(sum_in_a_loop(0));
+    print(sum_in_a_loop(1));
+    print(sum_in_a_loop(7));
+    print(sum_in_branches(9));
+    print(sum_in_branches(3));
+    print(sum_in_branches(-5));
+    print(twice(0));
+    print(twice(1));
+    print(twice(5));
+    print(twice(70));
+    print(two_factors(1));
+    print(two_factors(-6));
+    print(power_of(3, 0));
+    print(power_of(3, 1));
+    print(power_of(3, 5));
+    print(power_of(3, 64));
+    print(power_of(3, 65));
+    print(power_of(2, 63));
+    print(power_of(2, 64));
+    print(power_of(-3, 7));
+    print(power_of(0, 3));
+    print(power_of(0, 0));
+    print(power_of(5, 4611686018427387904));
+    print(power_of(5, 4611686018427387905));
+    print(power_of(7, -3));
+    print(power_of(9223372036854775807, 3));
+    print(power_of(3, 9223372036854775807));
+    print(power_between(-9223372036854775807, 1));
+    print(power_between(-9223372036854775807 - 1, 9223372036854775807));
+    print(power_between(4, 9));
+    print(power_between(9, 4));
+    print(power_between(-4611686018427387904, 4611686018427387904));
+    print(power_factor(1, 2));
+    print(power_factor(1, 9));
+    print(power_factor(-1, 5));
+    print(power_factor(-3, 6));
+    print(power_quotient(9, 4));
+    print(power_quotient(-10, 3));
+    print(power_quotient(1, 2));
+    print(one_name(6));
+    print(one_name(0));
+    print(one_name(-6));
+    print(one_name(2305843009213693952));
+    print(last_statement(5));
+    print(last_statement(0));
+    print(map_then_sum(0));
+    print(map_then_sum(4));
+    print(map_inner_name(0));
+    print(map_inner_name(3));
+    print(map_write_goes_out(0));
+    print(map_write_goes_out(3));
+    0
+}

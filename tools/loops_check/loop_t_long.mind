@@ -1,0 +1,27 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Long sources: both sides of each limit of the parser, and maps in functions with many variables. The
+// step limit holds the work, so each of these cases ends in seconds.
+
+import loop_t_case;
+
+pub fn loop_t_long_cases(t: i64) -> i64 {
+    loop_t_long(t, "long.sum_in_249_branches", 249, "fn f(n: i64) -> i64 {\n    let mut a: i64 = 1;\n", "if n > 0 {\n", "    #[collapse]\n    for i in 0..n {\n        a = a + i;\n    }\n", "}\n", "    a\n}\n", "");
+    loop_t_long(t, "long.sum_in_250_branches", 250, "fn f(n: i64) -> i64 {\n    let mut a: i64 = 1;\n", "if n > 0 {\n", "    #[collapse]\n    for i in 0..n {\n        a = a + i;\n    }\n", "}\n", "    a\n}\n", "254:5 2201 the closed form is higher or deeper than the parser reads (a shorter bound, factor or term can close)\n");
+    loop_t_long(t, "long.power_in_251_branches", 251, "fn f(n: i64) -> i64 {\n    let mut a: i64 = 1;\n", "if n > 0 {\n", "    #[collapse]\n    for i in 0..n {\n        a = a * 3;\n    }\n", "}\n", "    a\n}\n", "");
+    loop_t_long(t, "long.power_in_252_branches", 252, "fn f(n: i64) -> i64 {\n    let mut a: i64 = 1;\n", "if n > 0 {\n", "    #[collapse]\n    for i in 0..n {\n        a = a * 3;\n    }\n", "}\n", "    a\n}\n", "256:5 2202 the closed form is higher or deeper than the parser reads (a shorter bound, factor or term can close)\n");
+    loop_t_long(t, "long.factor_with_98_brackets", 98, "fn f(n: i64) -> i64 {\n    let mut a: i64 = 1;\n    #[collapse]\n    for i in 0..n {\n        a = a + ", "2 * (", "i", " + 1)", ";\n    }\n    a\n}\n", "");
+    loop_t_long(t, "long.factor_with_99_brackets", 99, "fn f(n: i64) -> i64 {\n    let mut a: i64 = 1;\n    #[collapse]\n    for i in 0..n {\n        a = a + ", "2 * (", "i", " + 1)", ";\n    }\n    a\n}\n", "4:5 2201 the closed form is higher or deeper than the parser reads (a shorter bound, factor or term can close)\n");
+    loop_t_long(t, "long.end_with_193_names", 192, "fn f(n: i64) -> i64 {\n    let mut a: i64 = 1;\n    #[collapse]\n    for i in 0..(n", " + n", ") {\n        a = a + i;\n    }\n", "", "    a\n}\n", "");
+    loop_t_long(t, "long.end_with_194_names", 193, "fn f(n: i64) -> i64 {\n    let mut a: i64 = 1;\n    #[collapse]\n    for i in 0..(n", " + n", ") {\n        a = a + i;\n    }\n", "", "    a\n}\n", "4:5 2201 the closed form is higher or deeper than the parser reads (a shorter bound, factor or term can close)\n");
+    loop_t_long(t, "long.term_with_127_signs", 127, "fn f(n: i64) -> i64 {\n    let mut a: i64 = 1;\n    #[collapse]\n    for i in 0..n {\n        a = a + ", "-", "i;\n    }\n", "", "    a\n}\n", "");
+    loop_t_long(t, "long.term_with_128_signs", 128, "fn f(n: i64) -> i64 {\n    let mut a: i64 = 1;\n    #[collapse]\n    for i in 0..n {\n        a = a + ", "-", "i;\n    }\n", "", "    a\n}\n", "4:5 2201 the closed form is higher or deeper than the parser reads (a shorter bound, factor or term can close)\n");
+    loop_t_long(t, "long.second_of_three_loops", 193, "fn f(n: i64) -> i64 {\n    let mut a: i64 = 1;\n    #[collapse]\n    for i in 0..n {\n        a = a + i;\n    }\n    #[collapse]\n    for i in 0..(n", " + n", ") {\n        a = a + i;\n    }\n    #[collapse]\n    for i in 0..n {\n        a = a + i;\n    }\n", "", "    a\n}\n", "8:5 2201 the closed form is higher or deeper than the parser reads (a shorter bound, factor or term can close)\n");
+    loop_t_long(t, "long.each_loop_that_is_too_high", 128, "fn f(n: i64) -> i64 {\n    let mut a: i64 = 1;\n    #[collapse]\n    for i in 0..n {\n        a = a + ", "-", "i;\n    }\n    #[collapse]\n    for i in 0..n {\n        a = a + i;\n    }\n    #[collapse]\n    for i in 0..n {\n        a = a * 3;\n    }\n", "", "    a\n}\n", "4:5 2201 the closed form is higher or deeper than the parser reads (a shorter bound, factor or term can close)\n");
+    loop_t_long(t, "long.two_that_are_too_high", 128, "fn f(n: i64) -> i64 {\n    let mut a: i64 = 1;\n    #[collapse]\n    for i in 0..n {\n        a = a + ", "-", "i;\n    }\n    #[collapse]\n    for i in 0..n {\n        a = a + ", "-", "i;\n    }\n    a\n}\n", "4:5 2201 the closed form is higher or deeper than the parser reads (a shorter bound, factor or term can close)\n8:5 2201 the closed form is higher or deeper than the parser reads (a shorter bound, factor or term can close)\n");
+    loop_t_long(t, "long.map_beside_20000_variables", 20000, "fn h(x: i64) -> i64 {\n    let v: i64 = x;\n", "    let w: i64 = v;\n", "    x - 1\n}\nfn f() -> i64 {\n    let mut a: i64 = 1000000;\n    #[collapse]\n    for i in 0..999999 {\n        a = h(a);\n    }\n", "", "    a\n}\n", "20008:5 2214 the maps of the file need too many steps at compile time\n");
+    loop_t_long(t, "long.map_reads_past_4000_variables", 4000, "fn h(x: i64) -> i64 {\n    let v: i64 = x;\n", "    let w: i64 = 3;\n", "    v / 2\n}\nfn f() -> i64 {\n    let mut a: i64 = 1000000;\n    #[collapse]\n    for i in 0..999999 {\n        a = h(a);\n    }\n", "", "    a\n}\n", "");
+    0
+}

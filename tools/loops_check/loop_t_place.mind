@@ -1,0 +1,27 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Marked loops in arms, in blocks with a value, in lists and between items.
+
+import loop_t_case;
+
+fn loop_t_place_0(t: i64) -> i64 {
+    loop_t_gives(t, "place.arm", "fn f(n: i64) -> i64 {\n    let mut a: i64 = 7;\n    match n {\n        3 => {\n            #[collapse]\n            for i in 0..n {\n                a = a + i;\n            }\n        }\n        _ => {\n            a = 1;\n        }\n    }\n    a\n}\n", "fn f(n: i64) -> i64 {\n    let mut a: i64 = 7;\n    match n {\n        3 => {\n            if 0 < n {\n                a = a + (1 * (0 * (n - 0) + (((n - 0) >> 1) & 9223372036854775807) * (n - 0 - 1 + ((n - 0) & 1))) + 0 * (n - 0));\n            }\n        }\n        _ => {\n            a = 1;\n        }\n    }\n    a\n}\n");
+    loop_t_gives(t, "place.arm_with_a_value", "fn f(n: i64) -> i64 {\n    let mut a: i64 = 7;\n    let z: i64 = match n {\n        3 => {\n            #[collapse]\n            for i in 0..4 {\n                a = a + i;\n            }\n        }\n        _ => {\n            9\n        }\n    };\n    a * 100 + z\n}\n", "fn f(n: i64) -> i64 {\n    let mut a: i64 = 7;\n    let z: i64 = match n {\n        3 => {\n            a = a + 6;\n            0\n        }\n        _ => {\n            9\n        }\n    };\n    a * 100 + z\n}\n");
+    loop_t_refuses(t, "place.arm_name_hides", "fn f(n: i64, k: i64) -> i64 {\n    let mut a: i64 = 7;\n    match n {\n        k => {\n            #[collapse]\n            for i in 0..k {\n                a = a + i;\n            }\n        }\n    }\n    a\n}\n", "6:13 2201 a name in the loop is not known to be an i64 or a u64, or the two bounds do not have one type\n");
+    loop_t_gives(t, "place.arm_name_ends", "fn f(n: i64, k: i64) -> i64 {\n    let mut a: i64 = 7;\n    match n {\n        k => {\n            a = 8;\n        }\n    }\n    #[collapse]\n    for i in 0..n {\n        a = a + k;\n    }\n    a\n}\n", "fn f(n: i64, k: i64) -> i64 {\n    let mut a: i64 = 7;\n    match n {\n        k => {\n            a = 8;\n        }\n    }\n    if 0 < n {\n        a = a + (0 * (0 * (n - 0) + (((n - 0) >> 1) & 9223372036854775807) * (n - 0 - 1 + ((n - 0) & 1))) + k * (n - 0));\n    }\n    a\n}\n");
+    loop_t_gives(t, "place.if_with_a_value", "fn f(n: i64) -> i64 {\n    let mut a: i64 = 7;\n    let z: i64 = if n > 1 {\n        #[collapse]\n        for i in 0..4 {\n            a = a + i;\n        }\n    } else {\n        9\n    };\n    a * 100 + z\n}\n", "fn f(n: i64) -> i64 {\n    let mut a: i64 = 7;\n    let z: i64 = if n > 1 {\n        a = a + 6;\n        0\n    } else {\n        9\n    };\n    a * 100 + z\n}\n");
+    loop_t_gives(t, "place.block_with_a_value", "fn f(n: i64) -> i64 {\n    let mut a: i64 = 7;\n    let z: i64 = {\n        #[collapse]\n        for i in 0..4 {\n            a = a + i;\n        }\n        5\n    };\n    a * 100 + z\n}\n", "fn f(n: i64) -> i64 {\n    let mut a: i64 = 7;\n    let z: i64 = {\n        a = a + 6;\n        5\n    };\n    a * 100 + z\n}\n");
+    loop_t_gives(t, "place.block_in_a_sum", "fn f(n: i64) -> i64 {\n    let mut a: i64 = 7;\n    let z: i64 = 1 + if n > 1 {\n        #[collapse]\n        for i in 0..4 {\n            a = a + i;\n        }\n    } else {\n        9\n    };\n    a * 100 + z\n}\n", "fn f(n: i64) -> i64 {\n    let mut a: i64 = 7;\n    let z: i64 = 1 + if n > 1 {\n        a = a + 6;\n        0\n    } else {\n        9\n    };\n    a * 100 + z\n}\n");
+    loop_t_refuses(t, "place.start_value_of_a_block", "fn f(n: i64) -> i64 {\n    let mut a: i64 = 7;\n    let z: i64 = {\n        a = 8;\n        #[collapse]\n        for i in 0..40 {\n            a = a / 2;\n        }\n        5\n    };\n    #[collapse]\n    for i in 0..40 {\n        a = a / 2;\n    }\n    a * 100 + z\n}\n", "12:5 2215 accumulator seed is not a compile-time constant (S3 requires a `let <acc> = <const>` before the loop)\n");
+    loop_t_refuses(t, "place.list", "fn f(w: i64) -> i64 {\n    let mut a: i64 = 7;\n    #[collapse]\n    for v in w {\n        a = a + v;\n    }\n    a\n}\n", "4:5 2201 the loop takes the values of a list, and a closed form needs a range `LO..HI`\n");
+    loop_t_refuses(t, "place.items", "#[collapse]\nfor i in 0..4 {\n    let q = i;\n}\nmodule m {\n#[collapse]\nfor i in 0..4 {\n    let q = i;\n}\n}\n", "2:1 2201 the loop stands between the items of the file and not in a function\n7:1 2201 the loop stands between the items of the file and not in a function\n");
+    loop_t_gives(t, "place.index_of_an_update", "fn f(a: i64, s: i64, n: i64) -> i64 {\n    a[if n > 1 {\n        #[collapse]\n        for i in 0..4 {\n            s = s + i;\n        }\n        2\n    } else {\n        1\n    }] += 3;\n    s\n}\n", "fn f(a: i64, s: i64, n: i64) -> i64 {\n    a[if n > 1 {\n        s = s + 6;\n        2\n    } else {\n        1\n    }] += 3;\n    s\n}\n");
+    0
+}
+
+pub fn loop_t_place_cases(t: i64) -> i64 {
+    loop_t_place_0(t);
+    0
+}

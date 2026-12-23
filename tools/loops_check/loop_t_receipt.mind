@@ -1,0 +1,20 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The receipts, byte for byte.
+
+import loop_t_case;
+
+pub fn loop_t_receipt_cases(t: i64) -> i64 {
+    loop_t_receipts(t, "receipt.sum", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    #[collapse]\n    for i in 0..5 {\n        s = s + (3 * i + 5);\n    }\n    return s;\n}\n", "000000010000000000000000030000000000000005000000000000000000000000000000050000000000000037");
+    loop_t_receipts(t, "receipt.power", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    #[collapse]\n    for i in 0..5 {\n        s = s * -3;\n    }\n    return s;\n}\n", "0000000101fffffffffffffffd00000000000000000000000000000005ffffffffffffff0d");
+    loop_t_receipts(t, "receipt.none", "fn half(x: i64) -> i64 {\n    x / 2 + 1\n}\nfn f(n: i64) -> i64 {\n    let mut s: i64 = 0;\n    #[collapse]\n    for i in 0..90 {\n        s = half(s);\n    }\n    #[collapse]\n    for i in 0..5 {\n        s = s + n;\n    }\n    return s;\n}\n", "");
+    loop_t_receipts(t, "receipt.sums_first", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    #[collapse]\n    for i in 0..5 {\n        s = s * 2;\n    }\n    #[collapse]\n    for i in 0..5 {\n        s = s + 5 * i;\n    }\n    return s;\n}\n", "000000020000000000000000050000000000000000000000000000000000000000000000050000000000000032010000000000000002000000000000000000000000000000050000000000000020");
+    loop_t_receipts(t, "receipt.all_eight_bytes", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    #[collapse]\n    for i in 0..4611686018427387904 {\n        s = s + i;\n    }\n    #[collapse]\n    for i in -9..60 {\n        s = s * -7;\n    }\n    return s;\n}\n", "00000002000000000000000001000000000000000000000000000000004000000000000000e00000000000000001fffffffffffffff9fffffffffffffff7000000000000003cb65a831aacbfc459");
+    loop_t_receipts(t, "receipt.order_by_the_last_fields", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    #[collapse]\n    for i in 5..9 {\n        s = s + i;\n    }\n    #[collapse]\n    for i in 0..4 {\n        s = s + i;\n    }\n    return s;\n}\n", "000000020000000000000000010000000000000000000000000000000000000000000000040000000000000006000000000000000001000000000000000000000000000000050000000000000009000000000000001a");
+    loop_t_receipts(t, "receipt.start_folds", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    #[collapse]\n    for i in (5 + 0)..10 {\n        s = s + i;\n    }\n    return s;\n}\n", "0000000100000000000000000100000000000000000000000000000005000000000000000a0000000000000023");
+    loop_t_receipts(t, "receipt.start_is_a_variable", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    let v = 0 - 1;\n    #[collapse]\n    for k in v..2 {\n        s = s + 1;\n    }\n    return s;\n}\n", "");
+    loop_t_receipts(t, "receipt.order", "fn f() -> i64 {\n    let mut s: i64 = 0;\n    #[collapse]\n    for i in 0..5 {\n        s = s * 2;\n    }\n    #[collapse]\n    for i in 0..5 {\n        s = s + 2 * i;\n    }\n    #[collapse]\n    for i in 0..9 {\n        s = s + i;\n    }\n    #[collapse]\n    for i in 0..5 {\n        s = s + -i;\n    }\n    #[collapse]\n    for i in 0..5 {\n        s = s + i;\n    }\n    #[collapse]\n    for i in 0..5 {\n        s = s * 2;\n    }\n    return s;\n}\n", "0000000600ffffffffffffffff000000000000000000000000000000000000000000000005fffffffffffffff6000000000000000001000000000000000000000000000000000000000000000005000000000000000a00000000000000000100000000000000000000000000000000000000000000000900000000000000240000000000000000020000000000000000000000000000000000000000000000050000000000000014010000000000000002000000000000000000000000000000050000000000000020010000000000000002000000000000000000000000000000050000000000000020");
+    0
+}
