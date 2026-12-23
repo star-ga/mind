@@ -581,10 +581,10 @@ def extern_grammar_rows(refuse, accept) -> list[dict]:
 
 
 def extern_symbol_rows(user_lo) -> list[dict]:
-    """The symbol of an extern key is the name before `(` whatever trivia stands between them (spaces, a line feed,
-    a line comment) and whatever its length. Each row states its symbol by hand, not by the text rule of
-    lane_report. (The front door of this smoke is the bounded profile, which refuses every extern: the host
-    pass-through of extern results is tested in tests/native_lane_extern_parity.rs.)"""
+    """The symbol of an extern key is the name before `(`, with or without spaces between them, whatever its length.
+    Each row states its symbol by hand, not by the text rule of lane_report. A `(` on the next line starts a new
+    statement: the name in front of it is a function where a value stands, and no call. (The front door of this smoke is
+    the bounded profile, which refuses every extern: tests/native_lane_extern_parity.rs tests the host pass-through.)"""
     def call(text: str) -> str:
         return (_xk_text([(XK_C, [XK_CLOSE])]) + "\nfn main() -> i64 {\n    let minus_one: i64 = 0 - 1;\n"
                 f"    {text};\n    return 42;\n}}\n")
@@ -596,12 +596,12 @@ def extern_symbol_rows(user_lo) -> list[dict]:
     rows = []
     for rid, key, prog, at, sym, fn in (
             ("sym_call_space", 66, call("close (1.5)"), "close (", "close", "main"),
-            ("sym_call_line_feed", 66, call("close\n        (1.5)"), "close\n", "close", "main"),
-            ("sym_call_comment", 66, call("close // the call\n        (1.5)"), "close //", "close", "main"),
             ("sym_decl_space", 64, decl("unsafe fn prctl (option: i32) -> i32;"), "prctl (", "prctl", ""),
             ("sym_decl_long", 64, decl(f"unsafe fn {long}(a: i32) -> i32;"), long + "(", long, "")):
         rows.append({**XK_NAME, "id": f"xk_{rid}", "fixture": prog,
                      "refusal": lane_report(key, user_lo + prog.index(at), prog, user_lo, sym=sym, fn=fn)})
+    rows += [{**XK_NAME, "id": f"xk_sym_call_{rid}", "fixture": call(text), "refusal": "error[backend-native]: unsupported construct"}
+             for rid, text in (("line_feed", "close\n        (1.5)"), ("comment", "close // the call\n        (1.5)"))]
     return rows
 
 
