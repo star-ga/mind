@@ -33,6 +33,12 @@ reason = "no workload imports it"
 name = "async"
 reason = "no workload imports it"
 [[module]]
+name = "bignum"
+reason = "no workload imports it"
+[[module]]
+name = "bignum_text"
+reason = "no workload imports it"
+[[module]]
 name = "blas"
 reason = "the workloads call the kernels directly, not these wrappers"
 [[module]]
@@ -170,6 +176,9 @@ name = "procgroup_sys"
 reason = "no workload imports it"
 [[module]]
 name = "procgroup_text"
+reason = "no workload imports it"
+[[module]]
+name = "rational"
 reason = "no workload imports it"
 [[module]]
 name = "reactor"

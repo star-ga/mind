@@ -1,0 +1,183 @@
+// Row VECTORS: the vector file on stdin, one case per line.
+// Each line is `op argument [argument] expected`, separated by one space.
+import std.vec;
+import std.string;
+import std.bignum;
+import std.bignum_text;
+import std.rational;
+import t_util;
+
+// The whole of stdin, read into a buffer of 4 MiB.
+fn t_read_all() -> String {
+    let cells: i64 = 524288;
+    let addr: i64 = __mind_vec_zeroed(cells);
+    let room: i64 = cells * 8;
+    let mut total: i64 = 0;
+    let mut got: i64 = 1;
+    while got > 0 && total < room {
+        got = __mind_read(0, addr + total, room - total, 0 - 1);
+        if got > 0 {
+            total = total + got;
+        }
+    }
+    String { addr: addr, len: total, cap: 0 }
+}
+
+// The index of byte `c` in s[from..], or the length of s.
+fn t_find(s: String, from: i64, c: i64) -> i64 {
+    let mut i: i64 = from;
+    while i < string_len(s) && string_get_byte(s, i) != c {
+        i = i + 1;
+    }
+    i
+}
+
+// Field `k` of a line (0 is the operation), empty when the line has fewer.
+fn t_field(line: String, k: i64) -> String {
+    let mut from: i64 = 0;
+    let mut n: i64 = 0;
+    while n < k {
+        from = t_find(line, from, 32) + 1;
+        n = n + 1;
+    }
+    string_slice(line, from, t_find(line, from, 32))
+}
+
+// The integer of field `k`; `good` records a text that does not parse.
+fn t_int(line: String, k: i64, good: Vec) -> BigInt {
+    let p: BigParse = big_parse(t_field(line, k));
+    if p.ok != 1 {
+        vec_set(good, 0, 0)
+    }
+    p.value
+}
+
+fn t_frac(line: String, k: i64, good: Vec) -> Rat {
+    let p: RatParse = rat_parse(t_field(line, k));
+    if p.ok != 1 {
+        vec_set(good, 0, 0)
+    }
+    p.value
+}
+
+fn t_small_text(v: i64) -> String {
+    big_to_string(big_from_i64(v))
+}
+
+// The result of a two-integer operation as text, or "?" for another one.
+fn t_binary(op: String, a: BigInt, b: BigInt) -> String {
+    if string_eq(op, "add") == 1 {
+        return big_to_string(big_add(a, b));
+    }
+    if string_eq(op, "sub") == 1 {
+        return big_to_string(big_sub(a, b));
+    }
+    if string_eq(op, "mul") == 1 {
+        return big_to_string(big_mul(a, b));
+    }
+    if string_eq(op, "div") == 1 {
+        return big_to_string(big_div(a, b));
+    }
+    if string_eq(op, "rem") == 1 {
+        return big_to_string(big_rem(a, b));
+    }
+    if string_eq(op, "gcd") == 1 {
+        return big_to_string(big_gcd(a, b));
+    }
+    if string_eq(op, "cmp") == 1 {
+        return t_small_text(big_cmp(a, b));
+    }
+    if string_eq(op, "pow") == 1 {
+        return big_to_string(big_pow(a, big_to_i64(b)));
+    }
+    if string_eq(op, "shl") == 1 {
+        return big_to_string(big_shl(a, big_to_i64(b)));
+    }
+    if string_eq(op, "shr") == 1 {
+        return big_to_string(big_shr(a, big_to_i64(b)));
+    }
+    "?"
+}
+
+fn t_rational(op: String, a: Rat, b: Rat) -> String {
+    if string_eq(op, "radd") == 1 {
+        return rat_to_string(rat_add(a, b));
+    }
+    if string_eq(op, "rsub") == 1 {
+        return rat_to_string(rat_sub(a, b));
+    }
+    if string_eq(op, "rmul") == 1 {
+        return rat_to_string(rat_mul(a, b));
+    }
+    if string_eq(op, "rdiv") == 1 {
+        return rat_to_string(rat_div(a, b));
+    }
+    if string_eq(op, "rcmp") == 1 {
+        return t_small_text(rat_cmp(a, b));
+    }
+    "?"
+}
+
+// n! for "fact", the sum of 1/k for k = 1..n for "harm".
+fn t_series(op: String, n: i64) -> String {
+    let mut product: BigInt = big_one();
+    let mut sum: Rat = rat_from_i64(0);
+    let mut k: i64 = 1;
+    while k <= n {
+        product = big_mul(product, big_from_i64(k));
+        sum = rat_add(sum, rat_make(big_one(), big_from_i64(k)));
+        k = k + 1;
+    }
+    if string_eq(op, "fact") == 1 {
+        return big_to_string(product);
+    }
+    rat_to_string(sum)
+}
+
+// 1 when the line holds.
+fn t_line(line: String, good: Vec) -> i64 {
+    let op: String = t_field(line, 0);
+    if string_eq(op, "fact") == 1 || string_eq(op, "harm") == 1 {
+        let n: i64 = big_to_i64(t_int(line, 1, good));
+        return string_eq(t_series(op, n), t_field(line, 2));
+    }
+    if string_eq(op, "bits") == 1 {
+        let bits: i64 = big_bits(t_int(line, 1, good));
+        return string_eq(t_small_text(bits), t_field(line, 2));
+    }
+    if string_eq(op, "hex") == 1 {
+        let a: BigInt = t_int(line, 1, good);
+        let p: BigParse = big_parse_hex(t_field(line, 2));
+        let same: i64 = string_eq(big_to_hex(a), t_field(line, 2));
+        return t_bool(same == 1 && p.ok == 1 && big_cmp(p.value, a) == 0);
+    }
+    if string_get_byte(op, 0) == 114 && string_eq(op, "rem") != 1 {
+        let x: Rat = t_frac(line, 1, good);
+        let y: Rat = t_frac(line, 2, good);
+        return string_eq(t_rational(op, x, y), t_field(line, 3));
+    }
+    let a: BigInt = t_int(line, 1, good);
+    let b: BigInt = t_int(line, 2, good);
+    string_eq(t_binary(op, a, b), t_field(line, 3))
+}
+
+// Every line of stdin is one case; vectors.txt has 738 lines.
+pub fn test_vectors(t: Vec) -> i64 {
+    let text: String = t_read_all();
+    let good: Vec = t_tally();
+    let mut from: i64 = 0;
+    let mut lines: i64 = 0;
+    while from < string_len(text) {
+        let end: i64 = t_find(text, from, 10);
+        vec_set(good, 0, 1);
+        let held: i64 = t_line(string_slice(text, from, end), good);
+        t_note(t, t_bool(held == 1 && vec_get(good, 0) == 1));
+        from = end + 1;
+        lines = lines + 1;
+    }
+    if lines != 738 {
+        t_print("  expected 738 vector lines\n");
+        vec_set(t, 1, vec_get(t, 1) + 1)
+    }
+    0
+}

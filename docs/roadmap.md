@@ -869,6 +869,10 @@ deliberately, recorded here so nobody re-proposes them.
 | 3 | `examples/chudnovsky_pi.mind` | first 1000 digits of π match the published value | mind-dev |
 | 4 | Cross-substrate bless of both π paths | `cross_substrate_identity` canary: galperin-hash == chudnovsky-hash-of-digits, x86 == ARM | mind-cross-substrate |
 
+**Status (2026-12-23).** Steps 1 and 2 are built: `std/bignum.mind`, `std/bignum_text.mind` and `std/rational.mind`, with the test project
+`tests/std_bignum/`. They run on the MLIR back end. The native back end refuses the import, because the modules are not in its std seed, so the
+comparison of both back ends is open. Steps 3 and 4 are open.
+
 ### Rails
 
 - Integer/rational only. **No float enters `std/bignum.mind`** — if a float appears

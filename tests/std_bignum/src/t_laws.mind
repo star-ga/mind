@@ -1,0 +1,135 @@
+// Rows LAWS and WORDS: the arithmetic laws on pseudo-random values of 1 to
+// 40 limbs and on the edges of limb and 64-bit word sizes.
+import std.vec;
+import std.bignum;
+import t_util;
+
+// One step of a fixed xorshift generator; the state is the only cell.
+fn t_rand(state: Vec) -> i64 {
+    let mut s: i64 = vec_get(state, 0);
+    s = s ^ (s << 13);
+    s = s ^ (s >> 7);
+    s = s ^ (s << 17);
+    vec_set(state, 0, s);
+    (s >> 16) & 2147483647
+}
+
+// A limb: one time in four an edge limb, otherwise any 31-bit value.
+fn t_rand_limb(state: Vec) -> i64 {
+    let pick: i64 = t_rand(state) % 16;
+    if pick == 0 {
+        return 0;
+    }
+    if pick == 1 {
+        return 1;
+    }
+    if pick == 2 {
+        return 1073741824;
+    }
+    if pick == 3 {
+        return 2147483647;
+    }
+    t_rand(state)
+}
+
+// A signed value of 1 to 40 limbs.
+pub fn t_rand_big(state: Vec) -> BigInt {
+    let n: i64 = 1 + t_rand(state) % 40;
+    let mut v: BigInt = big_from_i64(1 + t_rand(state) % 2147483647);
+    let mut i: i64 = 1;
+    while i < n {
+        v = t_shift_in(v, t_rand_limb(state));
+        i = i + 1;
+    }
+    if t_rand(state) % 2 == 1 {
+        return big_neg(v);
+    }
+    v
+}
+
+// Truncating division: (a / b) * b + a % b = a, |a % b| < |b| and the signs.
+pub fn t_div_law(t: Vec, a: BigInt, b: BigInt) -> i64 {
+    if b.sign == 0 {
+        return 0;
+    }
+    let q: BigInt = big_div(a, b);
+    let r: BigInt = big_rem(a, b);
+    t_note(t, t_eq(big_add(big_mul(q, b), r), a));
+    t_note(t, t_bool(big_cmp(big_abs(r), big_abs(b)) < 0));
+    t_note(t, t_bool(r.sign == 0 || r.sign == a.sign));
+    t_note(t, t_bool(q.sign == 0 || q.sign == a.sign * b.sign))
+}
+
+fn t_gcd_law(t: Vec, a: BigInt, b: BigInt) -> i64 {
+    let g: BigInt = big_gcd(a, b);
+    if g.sign == 0 {
+        return t_note(t, t_bool(a.sign == 0 && b.sign == 0));
+    }
+    t_note(t, t_bool(g.sign == 1));
+    t_note(t, t_eq(big_rem(a, g), big_zero()));
+    t_note(t, t_eq(big_rem(b, g), big_zero()));
+    let left: BigInt = big_div(a, g);
+    let right: BigInt = big_div(b, g);
+    t_note(t, t_is(big_gcd(left, right), 1))
+}
+
+pub fn t_laws_of(t: Vec, a: BigInt, b: BigInt, c: BigInt, n: i64) -> i64 {
+    t_div_law(t, a, b);
+    t_note(t, t_eq(big_sub(big_add(a, b), b), a));
+    let left: BigInt = big_mul(a, big_add(b, c));
+    let right: BigInt = big_add(big_mul(a, b), big_mul(a, c));
+    t_note(t, t_eq(left, right));
+    t_note(t, t_eq(big_shr(big_shl(a, n), n), a));
+    t_gcd_law(t, a, b)
+}
+
+pub fn test_laws(t: Vec) -> i64 {
+    let cells: i64 = __mind_vec_zeroed(1);
+    let state: Vec = Vec { addr: cells, len: 1, cap: 1 };
+    vec_set(state, 0, 88172645463325252);
+    let mut i: i64 = 0;
+    while i < 2000 {
+        let a: BigInt = t_rand_big(state);
+        let b: BigInt = t_rand_big(state);
+        let c: BigInt = t_rand_big(state);
+        t_laws_of(t, a, b, c, t_rand(state) % 200);
+        i = i + 1;
+    }
+    0
+}
+
+// Value `i` of 36: 2^k + d for k in 31, 62, 93, 64, 128, 192, d in -1, 0, 1,
+// both signs.
+pub fn t_word(i: i64) -> BigInt {
+    let index: i64 = (i / 6) % 6;
+    let mut k: i64 = 31 * (index + 1);
+    if index == 3 {
+        k = 64;
+    }
+    if index == 4 {
+        k = 128;
+    }
+    if index == 5 {
+        k = 192;
+    }
+    let delta: i64 = (i / 2) % 3 - 1;
+    let v: BigInt = big_add(big_shl(big_one(), k), big_from_i64(delta));
+    if i % 2 == 1 {
+        return big_neg(v);
+    }
+    v
+}
+
+pub fn test_words(t: Vec) -> i64 {
+    let mut i: i64 = 0;
+    while i < 36 {
+        let mut j: i64 = 0;
+        while j < 36 {
+            let third: BigInt = t_word((i + j + 7) % 36);
+            t_laws_of(t, t_word(i), t_word(j), third, (i * 7 + j) % 200);
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    0
+}

@@ -1,6 +1,6 @@
 # path	want	row
 examples/autodiff_demo.mind	refuse	TWIN-STRLIT-ESC
-examples/compliance/auditable_model.mind	refuse	TWIN-STRLIT-ESC
+examples/compliance/auditable_model.mind	reject	TWIN-STRLIT-ESC
 examples/compliance/audit_report.mind	refuse	TWIN-STRLIT-ESC
 examples/formal_verification/divisor_functions.mind	refuse	TWIN-STRLIT-ESC
 examples/formal_verification/farey_finite.mind	refuse	TWIN-STRLIT-ESC

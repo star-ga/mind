@@ -1,0 +1,8 @@
+# TRAP program: exit status 79. Copy the three modules into src/ first (see ../../Mind.toml).
+
+[package]
+name = "std_bignum_trap_big_shr"
+version = "0.1.0"
+
+[build]
+entry = "src/main.mind"

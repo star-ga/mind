@@ -73,3 +73,5 @@ runs:
     - uses: ./.github/actions/mind-modules
     - uses: ./.github/actions/mind-diag
     - uses: ./.github/actions/mind-loops
+    # The exact arithmetic modules have their own test project.
+    - uses: ./.github/actions/std-bignum

@@ -195,8 +195,10 @@ note              = '"11 unit tests under tools/pytorch_bridge/tests/" — exact
 # std/https.mind). Raised 70 -> 76: std/mic_record_wire.mind and
 # std/mic_record_table.mind, split out of std/mic_record.mind; std/evidence.mind,
 # std/evidence_mic.mind, std/os_evidence.mind and std/x509_evidence.mind (std
-# evidence records of governance verdicts).
-declared  = 76
+# evidence records of governance verdicts). Raised 76 -> 81, measured on the tree:
+# std/cpu_affinity.mind and std/cpu_affinity_sys.mind, and the exact arithmetic
+# modules std/bignum.mind, std/bignum_text.mind and std/rational.mind.
+declared  = 81
 mode      = "floor"
 floor_tolerance = 4
 kind      = "glob_count"
@@ -206,9 +208,9 @@ surface   = "STATUS.md"
 # deferred: no `surface_regex`. STATUS.md's "13 stdlib modules
 # (vec/string/map/io/blas/toml/json/regex/net/fs/process/mlir/llvm)" is a
 # HISTORICAL v0.7.0 release marker naming the modules that shipped in that
-# release, not a live count of std/ (72 today) — raising it to the derived
+# release, not a live count of std/ (81 today) — raising it to the derived
 # figure would falsify the release history. Upgrade path: split the sentence
 # into the historical milestone and a live "std/ ships N+ modules" claim, then
 # give the live one a surface_regex. check_claims.py prints a NOTE for this
 # entry on every run so the gap stays visible.
-note      = "floor over std/**/*.mind (72 today); the surface claim '13 stdlib modules' is the v0.7.0 release marker, not this count."
+note      = "floor over std/**/*.mind (81 today); the surface claim '13 stdlib modules' is the v0.7.0 release marker, not this count."

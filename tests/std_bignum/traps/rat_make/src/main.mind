@@ -1,0 +1,12 @@
+// TRAP: rat_make with a zero denominator stops the program with exit status 79.
+import std.string;
+import std.io;
+import std.bignum;
+import std.rational;
+fn main() -> i64 {
+    let armed: String = "armed\n";
+    let zero: BigInt = big_zero();
+    print_bytes(string_addr(armed), string_len(armed));
+    let never: Rat = rat_make(big_one(), zero);
+    0
+}

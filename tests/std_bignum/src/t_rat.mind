@@ -1,0 +1,106 @@
+// Row RAT: every fraction p/q with p, q in -12..12 (q not 0) against cross
+// multiplication in i64. The second operand takes each value of that set once,
+// as a reduced r/s with s > 0: the operations see only reduced values.
+import std.vec;
+import std.string;
+import std.bignum;
+import std.bignum_text;
+import std.rational;
+import t_util;
+
+fn t_common(a: i64, b: i64) -> i64 {
+    let mut x: i64 = if a < 0 {
+        0 - a
+    } else {
+        a
+    };
+    let mut y: i64 = if b < 0 {
+        0 - b
+    } else {
+        b
+    };
+    while y != 0 {
+        let next: i64 = x % y;
+        x = y;
+        y = next;
+    }
+    x
+}
+
+// 1 when `v` is the fraction num/den (den != 0) in lowest terms, den > 0.
+fn t_frac_is(v: Rat, num: i64, den: i64) -> i64 {
+    if t_canon(v.num) != 1 || t_canon(v.den) != 1 || v.den.sign != 1 {
+        return 0;
+    }
+    let p: i64 = big_to_i64(v.num);
+    let q: i64 = big_to_i64(v.den);
+    t_bool(t_common(p, q) == 1 && p * den == num * q)
+}
+
+// t_frac_is on a value that is given back.
+fn t_frac_took(v: Rat, num: i64, den: i64) -> i64 {
+    let ok: i64 = t_frac_is(v, num, den);
+    rat_free(v);
+    ok
+}
+
+fn t_rat_pair(t: Vec, a: Rat, p: i64, q: i64, r: i64, s: i64) -> i64 {
+    let b: Rat = rat_make(big_from_i64(r), big_from_i64(s));
+    t_note(t, t_frac_took(rat_add(a, b), p * s + r * q, q * s));
+    t_note(t, t_frac_took(rat_sub(a, b), p * s - r * q, q * s));
+    t_note(t, t_frac_took(rat_mul(a, b), p * r, q * s));
+    if r != 0 {
+        t_note(t, t_frac_took(rat_div(a, b), p * s, q * r))
+    }
+    let cross: i64 = (p * s - r * q) * (q * s);
+    let order: i64 = (cross > 0) as i64 - (cross < 0) as i64;
+    t_note(t, t_bool(rat_cmp(a, b) == order));
+    rat_free(b)
+}
+
+fn t_rat_one(t: Vec, p: i64, q: i64) -> i64 {
+    let a: Rat = rat_make(big_from_i64(p), big_from_i64(q));
+    t_note(t, t_frac_is(a, p, q));
+    t_note(t, t_frac_took(rat_neg(a), 0 - p, q));
+    t_note(t, t_frac_took(rat_from_i64(p), p, 1));
+    let back: RatParse = rat_parse(rat_to_string(a));
+    t_note(t, t_bool(back.ok == 1 && rat_cmp(back.value, a) == 0));
+    let mut r: i64 = 0 - 12;
+    while r <= 12 {
+        let mut s: i64 = 1;
+        while s <= 12 {
+            if t_common(r, s) == 1 {
+                t_rat_pair(t, a, p, q, r, s)
+            }
+            s = s + 1;
+        }
+        r = r + 1;
+    }
+    0
+}
+
+// The harmonic sum of 1/k for k = 1..200 and its literal.
+fn t_harmonic(t: Vec) -> i64 {
+    let mut sum: Rat = rat_from_i64(0);
+    let mut k: i64 = 1;
+    while k <= 200 {
+        sum = rat_add(sum, rat_make(big_one(), big_from_i64(k)));
+        k = k + 1;
+    }
+    t_note(t, string_eq(rat_to_string(sum), "73430450139366304745412892037069099001170161275640475032430988199840965762047744114895233/12492355141960232023683917288697829904903495658709527193661000811749408076321384817296000"))
+}
+
+pub fn test_rat(t: Vec) -> i64 {
+    let mut p: i64 = 0 - 12;
+    while p <= 12 {
+        let mut q: i64 = 0 - 12;
+        while q <= 12 {
+            if q != 0 {
+                t_rat_one(t, p, q)
+            }
+            q = q + 1;
+        }
+        p = p + 1;
+    }
+    t_harmonic(t)
+}

@@ -108,9 +108,9 @@ fn main() {
 
     // Initialize weights (Xavier-style)
     let w1: diff tensor<f32[8, 16]> = random_normal([8, 16], 0.35);
-    let b1: diff tensor<f32[16]> = 0.0;
+    let b1: diff tensor<f32[16]> = tensor.zeros(f32, [16]);
     let w2: diff tensor<f32[16, 1]> = random_normal([16, 1], 0.25);
-    let b2: diff tensor<f32[1]> = 0.0;
+    let b2: diff tensor<f32[1]> = tensor.zeros(f32, [1]);
 
     // Example input: 8-feature patient record (normalized)
     let x: tensor<f32[8]> = [0.45, 0.67, 0.12, 0.89, 0.34, 0.56, 0.78, 0.23];
