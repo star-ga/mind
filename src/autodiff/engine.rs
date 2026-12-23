@@ -16,8 +16,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::ir::{self, BinOp, IRModule, Instr, ValueId};
-use crate::types::{ConvPadding, ShapeDim};
+use crate::types::{DType, ShapeDim};
 
+use super::shapes::{self, ValueType};
 use super::{error::AutodiffError, opaque, rules};
 
 /// Result of a differentiation run.
@@ -88,6 +89,7 @@ pub fn differentiate_with_options(
     }
 
     let mut builder = GradientBuilder::new(module);
+    builder.refuse_opaque(output)?;
     builder.seed_output(output);
     builder.propagate_gradients()?;
     let mut result = builder.finish();
@@ -118,21 +120,14 @@ fn canonicalize_gradients(result: &mut GradientResult) {
         }
         true
     });
-
-    let mut max_seen = 0usize;
-    for instr in &result.gradient_module.instrs {
-        if let Some(dst) = instruction_dst(instr) {
-            max_seen = max_seen.max(dst.0 + 1);
-        }
-    }
-    result.gradient_module.next_id = max_seen;
 }
 
 struct GradientBuilder<'a> {
     primal: &'a IRModule,
     gradient: IRModule,
     grads: BTreeMap<ValueId, ValueId>,
-    leaves: BTreeMap<ValueId, &'static str>,
+    leaves: BTreeSet<ValueId>,
+    types: BTreeMap<ValueId, ValueType>,
 }
 
 impl<'a> GradientBuilder<'a> {
@@ -141,32 +136,59 @@ impl<'a> GradientBuilder<'a> {
         gradient.instrs.extend(primal.instrs.clone());
         gradient.next_id = primal.next_id;
 
-        let mut leaves = BTreeMap::new();
-        for instr in &primal.instrs {
-            if let Some(dst) = instruction_dst(instr) {
-                if matches!(instr, Instr::ConstI64(..) | Instr::ConstTensor(..)) {
-                    leaves.insert(dst, "leaf");
-                }
-            }
-        }
+        let is_leaf = |i: &&Instr| {
+            matches!(
+                i,
+                Instr::ConstI64(..)
+                    | Instr::ConstF64(..)
+                    | Instr::ConstTensor(..)
+                    | Instr::ConstDenseTensor { .. }
+            )
+        };
+        let leaves = primal.instrs.iter().filter(is_leaf);
+        let leaves = leaves.filter_map(ir::instruction_dst).collect();
 
         Self {
             primal,
             gradient,
             grads: BTreeMap::new(),
             leaves,
+            types: shapes::infer(primal),
         }
     }
 
+    /// Refuse when an instruction without a rule lies on the path from an
+    /// input to `output`, before any rule asks for the type of its result.
+    fn refuse_opaque(&self, output: ValueId) -> Result<(), AutodiffError> {
+        let mut on_path = BTreeSet::from([output]);
+        for instr in self.primal.instrs.iter().rev() {
+            match instruction_dst(instr) {
+                None => opaque::refuse_if_on_path(instr, &on_path)?,
+                Some(dst) if on_path.contains(&dst) => {
+                    on_path.extend(shapes::differentiable_operands(instr));
+                }
+                Some(_) => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// The seed is 1 for each element of the output, so the gradients are those
+    /// of the sum of its elements.
     fn seed_output(&mut self, output: ValueId) {
-        let seed = self.add_const_i64(1);
+        let seed = match self.types.get(&output).cloned() {
+            Some(ty) if ty.literal && ty.dtype == DType::F64 => {
+                self.push(|dst| Instr::ConstF64(dst, 1.0))
+            }
+            Some(ty) if !ty.literal => self.add_const_tensor(ty.dtype, ty.dims, 1.0),
+            _ => self.add_const_i64(1),
+        };
         self.grads.insert(output, seed);
     }
 
     fn propagate_gradients(&mut self) -> Result<(), AutodiffError> {
         for instr in self.primal.instrs.iter().rev() {
             let Some(dst) = instruction_dst(instr) else {
-                opaque::refuse_if_on_path(instr, &self.grads)?;
                 continue;
             };
             let Some(&upstream) = self.grads.get(&dst) else {
@@ -179,7 +201,7 @@ impl<'a> GradientBuilder<'a> {
 
     fn finish(self) -> GradientResult {
         let mut gradients = BTreeMap::new();
-        for id in self.leaves.keys() {
+        for id in &self.leaves {
             if let Some(&grad) = self.grads.get(id) {
                 gradients.insert(*id, grad);
             }
@@ -187,132 +209,6 @@ impl<'a> GradientBuilder<'a> {
         GradientResult {
             gradient_module: self.gradient,
             gradients,
-        }
-    }
-
-    fn add_const_i64(&mut self, value: i64) -> ValueId {
-        let dst = ValueId(self.gradient.next_id);
-        self.gradient.next_id += 1;
-        self.gradient.instrs.push(Instr::ConstI64(dst, value));
-        dst
-    }
-
-    fn add_binop(&mut self, op: BinOp, lhs: ValueId, rhs: ValueId) -> ValueId {
-        let dst = ValueId(self.gradient.next_id);
-        self.gradient.next_id += 1;
-        self.gradient
-            .instrs
-            .push(Instr::BinOp { dst, op, lhs, rhs });
-        dst
-    }
-
-    fn add_transpose(&mut self, src: ValueId, perm: Vec<i64>) -> ValueId {
-        let dst = ValueId(self.gradient.next_id);
-        self.gradient.next_id += 1;
-        self.gradient
-            .instrs
-            .push(Instr::Transpose { dst, src, perm });
-        dst
-    }
-
-    fn add_matmul(&mut self, a: ValueId, b: ValueId) -> ValueId {
-        let dst = ValueId(self.gradient.next_id);
-        self.gradient.next_id += 1;
-        self.gradient.instrs.push(Instr::MatMul { dst, a, b });
-        dst
-    }
-
-    fn add_relu_grad(&mut self, grad: ValueId, src: ValueId) -> ValueId {
-        let dst = ValueId(self.gradient.next_id);
-        self.gradient.next_id += 1;
-        self.gradient
-            .instrs
-            .push(Instr::ReluGrad { dst, grad, src });
-        dst
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn add_conv2d_grad_input(
-        &mut self,
-        dy: ValueId,
-        filter: ValueId,
-        input_shape: [usize; 4],
-        stride_h: usize,
-        stride_w: usize,
-        padding: ConvPadding,
-    ) -> ValueId {
-        let dst = ValueId(self.gradient.next_id);
-        self.gradient.next_id += 1;
-        self.gradient.instrs.push(Instr::Conv2dGradInput {
-            dst,
-            dy,
-            filter,
-            input_shape,
-            stride_h,
-            stride_w,
-            padding,
-        });
-        dst
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn add_conv2d_grad_filter(
-        &mut self,
-        input: ValueId,
-        dy: ValueId,
-        filter_shape: [usize; 4],
-        stride_h: usize,
-        stride_w: usize,
-        padding: ConvPadding,
-    ) -> ValueId {
-        let dst = ValueId(self.gradient.next_id);
-        self.gradient.next_id += 1;
-        self.gradient.instrs.push(Instr::Conv2dGradFilter {
-            dst,
-            input,
-            dy,
-            filter_shape,
-            stride_h,
-            stride_w,
-            padding,
-        });
-        dst
-    }
-
-    /// Resolve a value's statically-known 4-D shape from the primal module
-    /// (currently `ConstTensor` with four `Known` dims). Returns `None` for a
-    /// dynamic/symbolic shape — callers must then fail loud rather than emit a
-    /// conv backward against a guessed shape (the wedge forbids silent-wrong).
-    fn static_shape4(&self, id: ValueId) -> Option<[usize; 4]> {
-        for instr in &self.primal.instrs {
-            if let Instr::ConstTensor(dst, _, dims, _) = instr {
-                if *dst == id {
-                    if dims.len() != 4 {
-                        return None;
-                    }
-                    let mut out = [0usize; 4];
-                    for (slot, dim) in out.iter_mut().zip(dims.iter()) {
-                        match dim {
-                            ShapeDim::Known(n) => *slot = *n,
-                            _ => return None,
-                        }
-                    }
-                    return Some(out);
-                }
-            }
-        }
-        None
-    }
-
-    fn add_grad(&mut self, target: ValueId, contribution: ValueId) {
-        match self.grads.get(&target).copied() {
-            None => {
-                self.grads.insert(target, contribution);
-            }
-            Some(existing) => {
-                let summed = self.add_binop(BinOp::Add, existing, contribution);
-                self.grads.insert(target, summed);
-            }
         }
     }
 }
@@ -334,10 +230,7 @@ fn instruction_dst(instr: &Instr) -> Option<ValueId> {
         | Instr::Conv2d { dst, .. }
         | Instr::Conv2dGradInput { dst, .. }
         | Instr::Conv2dGradFilter { dst, .. }
-        | Instr::ReluGrad { dst, .. }
-        | Instr::Index { dst, .. }
-        | Instr::Slice { dst, .. }
-        | Instr::Gather { dst, .. } => Some(*dst),
+        | Instr::ReluGrad { dst, .. } => Some(*dst),
         Instr::Output(_) => None,
         _ => None,
     }
@@ -356,92 +249,74 @@ impl fmt::Display for GradientResult {
 
 // Helper API used by derivative rules.
 pub(super) trait GradientOps {
-    fn add_const_i64(&mut self, value: i64) -> ValueId;
-    fn add_binop(&mut self, op: BinOp, lhs: ValueId, rhs: ValueId) -> ValueId;
-    fn add_transpose(&mut self, src: ValueId, perm: Vec<i64>) -> ValueId;
-    fn add_matmul(&mut self, a: ValueId, b: ValueId) -> ValueId;
-    /// Emit `dx = relu_grad(grad, src) = grad * step(src)` (backward ReLU).
-    fn add_relu_grad(&mut self, grad: ValueId, src: ValueId) -> ValueId;
-    /// Emit Conv2d backward w.r.t. input (`dx`), reusing the existing
-    /// `Conv2dGradInput` op. `input_shape` is the forward input's NHWC shape.
-    #[allow(clippy::too_many_arguments)]
-    fn add_conv2d_grad_input(
-        &mut self,
-        dy: ValueId,
-        filter: ValueId,
-        input_shape: [usize; 4],
-        stride_h: usize,
-        stride_w: usize,
-        padding: ConvPadding,
-    ) -> ValueId;
-    /// Emit Conv2d backward w.r.t. filter (`dw`), reusing the existing
-    /// `Conv2dGradFilter` op. `filter_shape` is the forward filter's HWIO shape.
-    #[allow(clippy::too_many_arguments)]
-    fn add_conv2d_grad_filter(
-        &mut self,
-        input: ValueId,
-        dy: ValueId,
-        filter_shape: [usize; 4],
-        stride_h: usize,
-        stride_w: usize,
-        padding: ConvPadding,
-    ) -> ValueId;
-    /// Statically-known 4-D shape of a primal value, or `None` if dynamic.
-    fn static_shape4(&self, id: ValueId) -> Option<[usize; 4]>;
+    /// Append the instruction that `make` builds for a new value.
+    fn push(&mut self, make: impl FnOnce(ValueId) -> Instr) -> ValueId;
+    /// The type of a primal value; an error when it is not known.
+    fn value_type(&self, id: ValueId) -> Result<ValueType, AutodiffError>;
+    /// Add one part to the gradient of `target`; the part has its shape.
     fn add_grad(&mut self, target: ValueId, contribution: ValueId);
-}
 
-impl<'a> GradientOps for GradientBuilder<'a> {
     fn add_const_i64(&mut self, value: i64) -> ValueId {
-        self.add_const_i64(value)
+        self.push(|dst| Instr::ConstI64(dst, value))
+    }
+
+    fn add_const_tensor(&mut self, dtype: DType, dims: Vec<ShapeDim>, fill: f64) -> ValueId {
+        self.push(|dst| Instr::ConstTensor(dst, dtype, dims, Some(fill)))
     }
 
     fn add_binop(&mut self, op: BinOp, lhs: ValueId, rhs: ValueId) -> ValueId {
-        self.add_binop(op, lhs, rhs)
+        self.push(|dst| Instr::BinOp { dst, op, lhs, rhs })
+    }
+
+    fn add_sum(&mut self, src: ValueId, axes: Vec<i64>) -> ValueId {
+        self.push(|dst| Instr::Sum {
+            dst,
+            src,
+            axes,
+            keepdims: false,
+        })
+    }
+
+    fn add_reshape(&mut self, src: ValueId, new_shape: Vec<ShapeDim>) -> ValueId {
+        self.push(|dst| Instr::Reshape {
+            dst,
+            src,
+            new_shape,
+        })
     }
 
     fn add_transpose(&mut self, src: ValueId, perm: Vec<i64>) -> ValueId {
-        self.add_transpose(src, perm)
+        self.push(|dst| Instr::Transpose { dst, src, perm })
     }
 
     fn add_matmul(&mut self, a: ValueId, b: ValueId) -> ValueId {
-        self.add_matmul(a, b)
+        self.push(|dst| Instr::MatMul { dst, a, b })
+    }
+}
+
+impl GradientOps for GradientBuilder<'_> {
+    fn push(&mut self, make: impl FnOnce(ValueId) -> Instr) -> ValueId {
+        let dst = ValueId(self.gradient.next_id);
+        self.gradient.next_id += 1;
+        self.gradient.instrs.push(make(dst));
+        dst
     }
 
-    fn add_relu_grad(&mut self, grad: ValueId, src: ValueId) -> ValueId {
-        self.add_relu_grad(grad, src)
-    }
-
-    fn add_conv2d_grad_input(
-        &mut self,
-        dy: ValueId,
-        filter: ValueId,
-        input_shape: [usize; 4],
-        stride_h: usize,
-        stride_w: usize,
-        padding: ConvPadding,
-    ) -> ValueId {
-        self.add_conv2d_grad_input(dy, filter, input_shape, stride_h, stride_w, padding)
-    }
-
-    fn add_conv2d_grad_filter(
-        &mut self,
-        input: ValueId,
-        dy: ValueId,
-        filter_shape: [usize; 4],
-        stride_h: usize,
-        stride_w: usize,
-        padding: ConvPadding,
-    ) -> ValueId {
-        self.add_conv2d_grad_filter(input, dy, filter_shape, stride_h, stride_w, padding)
-    }
-
-    fn static_shape4(&self, id: ValueId) -> Option<[usize; 4]> {
-        self.static_shape4(id)
+    fn value_type(&self, id: ValueId) -> Result<ValueType, AutodiffError> {
+        self.types
+            .get(&id)
+            .cloned()
+            .ok_or_else(|| AutodiffError::UnsupportedShape {
+                reason: format!("the shape of value %{} is not known", id.0),
+            })
     }
 
     fn add_grad(&mut self, target: ValueId, contribution: ValueId) {
-        self.add_grad(target, contribution)
+        let sum = match self.grads.get(&target).copied() {
+            None => contribution,
+            Some(existing) => self.add_binop(BinOp::Add, existing, contribution),
+        };
+        self.grads.insert(target, sum);
     }
 }
 

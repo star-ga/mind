@@ -13,10 +13,80 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 use crate::ir::{BinOp, Instr, ValueId};
+use crate::types::ShapeDim;
 
 use super::engine::GradientOps;
 use super::engine::as_invalid;
 use super::error::AutodiffError;
+use super::shapes::{self, ValueType};
+
+/// Add to `target` its part of a gradient that has the shape `out`: summed over
+/// the axes over which the operation repeated `target`.
+fn add_reduced(
+    ops: &mut impl GradientOps,
+    target: ValueId,
+    contribution: ValueId,
+    out: &[ShapeDim],
+) -> Result<(), AutodiffError> {
+    let dims = ops.value_type(target)?.dims;
+    let axes = shapes::broadcast_axes(out, &dims);
+    let mut grad = contribution;
+    if !axes.is_empty() {
+        let left = out.len() - axes.len();
+        grad = ops.add_sum(grad, axes);
+        if left != dims.len() {
+            grad = ops.add_reshape(grad, dims);
+        }
+    }
+    ops.add_grad(target, grad);
+    Ok(())
+}
+
+/// The gradient of a reduction: each source element gets `scale * upstream`.
+fn add_spread(
+    ops: &mut impl GradientOps,
+    (dst, src): (ValueId, ValueId),
+    (axes, scale): (&[i64], f64),
+    upstream: ValueId,
+) -> Result<(), AutodiffError> {
+    let ValueType { dtype, dims, .. } = ops.value_type(src)?;
+    let out = ops.value_type(dst)?.dims;
+    if dims.is_empty() {
+        ops.add_grad(src, upstream);
+        return Ok(());
+    }
+    let kept = shapes::reduced(&dims, axes, true)
+        .ok_or_else(|| as_invalid("invalid reduction axes for autodiff"))?;
+    let mut spread = upstream;
+    if !out.is_empty() && out != kept {
+        spread = ops.add_reshape(spread, kept);
+    }
+    let fill = ops.add_const_tensor(dtype, dims, scale);
+    let grad = ops.add_binop(BinOp::Mul, spread, fill);
+    ops.add_grad(src, grad);
+    Ok(())
+}
+
+/// The four extents of a convolution operand; each must be a number.
+fn known4(
+    ops: &impl GradientOps,
+    id: ValueId,
+    name: &str,
+    layout: &str,
+) -> Result<[usize; 4], AutodiffError> {
+    let dims = ops.value_type(id).map(|ty| ty.dims).unwrap_or_default();
+    match dims.as_slice() {
+        [
+            ShapeDim::Known(a),
+            ShapeDim::Known(b),
+            ShapeDim::Known(c),
+            ShapeDim::Known(d),
+        ] => Ok([*a, *b, *c, *d]),
+        _ => Err(AutodiffError::UnsupportedShape {
+            reason: format!("{name} shape is not statically known ({layout})"),
+        }),
+    }
+}
 
 pub(super) fn apply_rule(
     ops: &mut impl GradientOps,
@@ -24,43 +94,46 @@ pub(super) fn apply_rule(
     upstream: ValueId,
 ) -> Result<(), AutodiffError> {
     match instr {
-        // Constant leaves: no input to propagate a gradient into. ConstF64 is
-        // included because `x * 2.0`-style programs give a float literal an
-        // upstream gradient, and dropping it here is correct (it has no operands).
+        // Constant leaves: no input to propagate a gradient into.
         Instr::ConstI64(..) | Instr::ConstF64(..) | Instr::ConstTensor(..) => Ok(()),
-        Instr::BinOp { op, lhs, rhs, .. } => {
+        Instr::BinOp { dst, op, lhs, rhs } => {
             match op {
                 BinOp::Add => {
-                    ops.add_grad(*lhs, upstream);
-                    ops.add_grad(*rhs, upstream);
+                    let out = ops.value_type(*dst)?.dims;
+                    add_reduced(ops, *lhs, upstream, &out)?;
+                    add_reduced(ops, *rhs, upstream, &out)?;
                 }
                 BinOp::Sub => {
-                    ops.add_grad(*lhs, upstream);
+                    let out = ops.value_type(*dst)?.dims;
+                    add_reduced(ops, *lhs, upstream, &out)?;
                     let neg_one = ops.add_const_i64(-1);
                     let rhs_contrib = ops.add_binop(BinOp::Mul, upstream, neg_one);
-                    ops.add_grad(*rhs, rhs_contrib);
+                    add_reduced(ops, *rhs, rhs_contrib, &out)?;
                 }
                 BinOp::Mul => {
+                    let out = ops.value_type(*dst)?.dims;
                     let dlhs = ops.add_binop(BinOp::Mul, upstream, *rhs);
                     let drhs = ops.add_binop(BinOp::Mul, upstream, *lhs);
-                    ops.add_grad(*lhs, dlhs);
-                    ops.add_grad(*rhs, drhs);
+                    add_reduced(ops, *lhs, dlhs, &out)?;
+                    add_reduced(ops, *rhs, drhs, &out)?;
                 }
                 BinOp::Div => {
                     // c = a / b.  dc/da = 1/b      -> da = upstream / b.
-                    //             dc/db = -a / b^2  -> db = -(upstream * a) / (b * b).
-                    // Quotient-rule backward built entirely from existing binops
-                    // (Div/Mul) + a scalar -1, so the gradient IR lowers through
-                    // the same deterministic, Q16.16-safe paths as the forward op.
+                    //             dc/db = -a / b^2  -> db = -(upstream / b) * c.
+                    // Written with the quotient c, not with b * b, which leaves
+                    // the range of the element type long before a / b^2 does.
+                    let ValueType { dtype, dims, .. } = ops.value_type(*dst)?;
+                    if shapes::is_integer(&dtype) {
+                        return Err(AutodiffError::UnsupportedOp {
+                            op: "integer division (its result is truncated)",
+                        });
+                    }
                     let dlhs = ops.add_binop(BinOp::Div, upstream, *rhs);
-                    ops.add_grad(*lhs, dlhs);
-
-                    let num = ops.add_binop(BinOp::Mul, upstream, *lhs);
-                    let denom = ops.add_binop(BinOp::Mul, *rhs, *rhs);
-                    let quot = ops.add_binop(BinOp::Div, num, denom);
+                    let scaled = ops.add_binop(BinOp::Mul, dlhs, *dst);
                     let neg_one = ops.add_const_i64(-1);
-                    let drhs = ops.add_binop(BinOp::Mul, quot, neg_one);
-                    ops.add_grad(*rhs, drhs);
+                    let drhs = ops.add_binop(BinOp::Mul, scaled, neg_one);
+                    add_reduced(ops, *lhs, dlhs, &dims)?;
+                    add_reduced(ops, *rhs, drhs, &dims)?;
                 }
                 BinOp::Mod => {
                     return Err(AutodiffError::UnsupportedOp { op: "mod" });
@@ -85,7 +158,23 @@ pub(super) fn apply_rule(
             }
             Ok(())
         }
-        Instr::MatMul { a, b, .. } => {
+        // `dot` of two vectors is a number times each vector; every other `dot`
+        // has the shape rule of `matmul`.
+        Instr::Dot { a, b, .. }
+            if ops.value_type(*a)?.dims.len() == 1 && ops.value_type(*b)?.dims.len() == 1 =>
+        {
+            let da = ops.add_binop(BinOp::Mul, upstream, *b);
+            let db = ops.add_binop(BinOp::Mul, upstream, *a);
+            ops.add_grad(*a, da);
+            ops.add_grad(*b, db);
+            Ok(())
+        }
+        Instr::MatMul { a, b, .. } | Instr::Dot { a, b, .. } => {
+            if ops.value_type(*a)?.dims.len() != 2 || ops.value_type(*b)?.dims.len() != 2 {
+                return Err(AutodiffError::UnsupportedShape {
+                    reason: "matmul has a gradient for two matrices of rank 2 only".to_string(),
+                });
+            }
             let bt = ops.add_transpose(*b, vec![1, 0]);
             let at = ops.add_transpose(*a, vec![1, 0]);
             let da = ops.add_matmul(upstream, bt);
@@ -106,33 +195,28 @@ pub(super) fn apply_rule(
             // ops. Both need a static 4-D shape (input NHWC / filter HWIO) to size
             // their output; if the shape is dynamic we fail loud rather than emit a
             // conv backward against a guessed shape (silent-wrong training).
-            let input_shape =
-                ops.static_shape4(*input)
-                    .ok_or_else(|| AutodiffError::UnsupportedShape {
-                        reason: "conv2d input shape is not statically known (NHWC)".to_string(),
-                    })?;
-            let filter_shape =
-                ops.static_shape4(*filter)
-                    .ok_or_else(|| AutodiffError::UnsupportedShape {
-                        reason: "conv2d filter shape is not statically known (HWIO)".to_string(),
-                    })?;
-            let dinput = ops.add_conv2d_grad_input(
-                upstream,
-                *filter,
+            let input_shape = known4(ops, *input, "conv2d input", "NHWC")?;
+            let filter_shape = known4(ops, *filter, "conv2d filter", "HWIO")?;
+            let (stride_h, stride_w, padding) = (*stride_h, *stride_w, *padding);
+            let dinput = ops.push(|dst| Instr::Conv2dGradInput {
+                dst,
+                dy: upstream,
+                filter: *filter,
                 input_shape,
-                *stride_h,
-                *stride_w,
-                *padding,
-            );
+                stride_h,
+                stride_w,
+                padding,
+            });
             ops.add_grad(*input, dinput);
-            let dfilter = ops.add_conv2d_grad_filter(
-                *input,
-                upstream,
+            let dfilter = ops.push(|dst| Instr::Conv2dGradFilter {
+                dst,
+                input: *input,
+                dy: upstream,
                 filter_shape,
-                *stride_h,
-                *stride_w,
-                *padding,
-            );
+                stride_h,
+                stride_w,
+                padding,
+            });
             ops.add_grad(*filter, dfilter);
             Ok(())
         }
@@ -149,58 +233,49 @@ pub(super) fn apply_rule(
         // original ReLU input. The step gate is non-differentiable, so no
         // gradient flows back into the mask — only into `src`.
         Instr::Relu { src, .. } => {
-            let dsrc = ops.add_relu_grad(upstream, *src);
+            let dsrc = ops.push(|dst| Instr::ReluGrad {
+                dst,
+                grad: upstream,
+                src: *src,
+            });
             ops.add_grad(*src, dsrc);
             Ok(())
         }
-        Instr::Dot { a, b, .. } => {
-            let da = ops.add_binop(BinOp::Mul, upstream, *b);
-            let db = ops.add_binop(BinOp::Mul, upstream, *a);
-            ops.add_grad(*a, da);
-            ops.add_grad(*b, db);
-            Ok(())
-        }
         Instr::Transpose { src, perm, .. } => {
-            if perm.is_empty() {
-                return Err(as_invalid("transpose requires permutation for autodiff"));
-            }
-            let mut inverse = vec![0; perm.len()];
+            let rank = ops.value_type(*src)?.dims.len();
+            let perm = shapes::permutation(perm, rank)
+                .ok_or_else(|| as_invalid("invalid transpose permutation"))?;
+            let mut inverse = vec![0; rank];
             for (idx, &p) in perm.iter().enumerate() {
-                let p = p as usize;
-                if p >= perm.len() {
-                    return Err(as_invalid("invalid transpose permutation"));
-                }
-                inverse[p] = idx as i64;
+                let slot = inverse
+                    .get_mut(p)
+                    .ok_or_else(|| as_invalid("invalid transpose permutation"))?;
+                *slot = idx as i64;
             }
             let back = ops.add_transpose(upstream, inverse);
             ops.add_grad(*src, back);
             Ok(())
         }
-        Instr::Mean {
-            src,
-            axes,
-            keepdims,
-            ..
-        } => {
-            if axes.is_empty() {
-                return Err(as_invalid("mean requires explicit axes for autodiff"));
+        Instr::Sum { dst, src, axes, .. } => add_spread(ops, (*dst, *src), (axes, 1.0), upstream),
+        // Each of the `count` averaged elements gets 1/count of the gradient.
+        Instr::Mean { dst, src, axes, .. } => {
+            let ValueType { dtype, dims, .. } = ops.value_type(*src)?;
+            if !shapes::is_float(&dtype) {
+                return Err(AutodiffError::UnsupportedOp {
+                    op: "mean over elements that are not floating point",
+                });
             }
-            let count = ops.add_const_i64(i64::try_from(axes.len()).unwrap_or(0).max(1));
-            let scaled = ops.add_binop(BinOp::Div, upstream, count);
-            ops.add_grad(*src, scaled);
-            if *keepdims {
-                // Do not attempt to broadcast; assume shapes already match.
-            }
-            Ok(())
+            let count = shapes::reduced_count(&dims, axes)
+                .filter(|n| *n > 0)
+                .ok_or_else(|| AutodiffError::UnsupportedShape {
+                    reason: "the number of elements that the mean averages is not statically known, or it is 0".to_string(),
+                })?;
+            add_spread(ops, (*dst, *src), (axes, 1.0 / count as f64), upstream)
         }
-        Instr::Sum { src, .. }
-        | Instr::Reshape { src, .. }
-        | Instr::ExpandDims { src, .. }
-        | Instr::Squeeze { src, .. }
-        | Instr::Index { src, .. }
-        | Instr::Slice { src, .. }
-        | Instr::Gather { src, .. } => {
-            ops.add_grad(*src, upstream);
+        Instr::Reshape { src, .. } | Instr::ExpandDims { src, .. } | Instr::Squeeze { src, .. } => {
+            let dims = ops.value_type(*src)?.dims;
+            let back = ops.add_reshape(upstream, dims);
+            ops.add_grad(*src, back);
             Ok(())
         }
         Instr::Output(_) => Ok(()),

@@ -359,3 +359,25 @@ fn unsupported_modulo_errors() {
     let err = differentiate_function(&ir, "main").unwrap_err();
     assert!(format!("{}", err).contains("unsupported"));
 }
+
+#[test]
+fn float_and_dense_inputs_have_a_gradient() {
+    // Both are inputs like an integer or a filled tensor: x * x has a gradient.
+    let one = 1.0f32.to_bits() as u64;
+    let dense = |dst| Instr::ConstDenseTensor {
+        dst,
+        dtype: DType::F32,
+        shape: vec![ShapeDim::Known(2)],
+        data: vec![one, one],
+    };
+    for input in [&|id| Instr::ConstF64(id, 2.0), &dense as &dyn Fn(_) -> _] {
+        let mut ir = IRModule::new();
+        let (x, dst) = (ir.fresh(), ir.fresh());
+        let (op, lhs, rhs) = (BinOp::Mul, x, x);
+        ir.instrs.push(input(x));
+        ir.instrs.push(Instr::BinOp { dst, op, lhs, rhs });
+        ir.instrs.push(Instr::Output(dst));
+        let result = differentiate_function(&ir, "main").expect("gradients");
+        assert!(result.gradients.contains_key(&x), "{result}");
+    }
+}

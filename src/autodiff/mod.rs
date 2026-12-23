@@ -28,6 +28,7 @@ mod engine;
 mod error;
 mod opaque;
 mod rules;
+mod shapes;
 
 pub use engine::{
     GradientOptions, GradientResult, differentiate_function, differentiate_with_options,
