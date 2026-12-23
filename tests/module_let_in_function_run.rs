@@ -87,3 +87,47 @@ fn a_constant_of_the_same_value_gives_the_right_area() {
     let (status, text) = legs::eval_test(T, "reads_const_test", &source);
     assert_eq!(status, 0, "{text}");
 }
+
+/// `lib_a.g` names the constant of the module `lib_a`, also beside a `let g` of this file.
+#[test]
+fn a_name_behind_its_module_is_not_the_let() {
+    let run = |case: &str, read: &str| {
+        let dir = scratch_dir(T).join(case);
+        std::fs::create_dir_all(dir.join("src")).expect("make the project");
+        let main = format!(
+            "import lib_a;\n\nlet g = 4;\n\nfn score() -> i64 {{\n    return {read} + 1;\n}}\n\n\
+             fn main() -> i64 {{\n    return score();\n}}\n"
+        );
+        for (name, text) in [
+            (
+                "Mind.toml",
+                "[package]\nname = \"p\"\nversion = \"0.1.0\"\n",
+            ),
+            ("src/lib_a.mind", "pub const g: i64 = 7;\n"),
+            ("src/main.mind", &main),
+        ] {
+            std::fs::write(dir.join(name), text).expect("write the project");
+        }
+        let out = dir.join("program");
+        let _ = std::fs::remove_file(&out);
+        let build = Command::new(mindc_bin())
+            .args(["build", "--backend", "mlir", "--no-cache"])
+            .arg(format!("--out={}", out.display()))
+            .current_dir(&dir)
+            .output()
+            .expect("start mindc");
+        (build, out)
+    };
+    for (case, read) in [("bare", "g"), ("parens", "(g)")] {
+        let (build, _) = run(case, read);
+        assert!(!build.status.success(), "{case} was accepted");
+        let text = [build.stdout, build.stderr].concat();
+        let text = String::from_utf8_lossy(&text);
+        assert!(text.contains("E2002"), "{case}: {text}");
+    }
+    let (build, out) = run("qualified", "lib_a.g");
+    if gate::compiled(T, &build) {
+        let run = Command::new(&out).status().expect("start the program");
+        assert_eq!(run.code(), Some(8));
+    }
+}
