@@ -1,0 +1,184 @@
+// Shared helpers of the std.bignum_float test program: row tallies, output, the
+// random generator, operands from memory and exact values built by hand.
+import std.vec;
+import std.string;
+import std.io;
+import std.bignum;
+
+// A tally is a record of two cells: cases run and mismatches.
+pub fn t_tally() -> Vec {
+    let cells: i64 = __mind_vec_zeroed(2);
+    Vec { addr: cells, len: 2, cap: 2 }
+}
+
+// Record one case. A mismatch prints the first three case numbers of a row.
+pub fn t_note(t: Vec, ok: i64) -> i64 {
+    let cases: i64 = vec_get(t, 0) + 1;
+    vec_set(t, 0, cases);
+    if ok != 1 {
+        let bad: i64 = vec_get(t, 1) + 1;
+        vec_set(t, 1, bad);
+        if bad <= 3 {
+            t_print("  mismatch at case ");
+            t_print_i64(cases);
+            t_print("\n")
+        }
+    }
+    ok
+}
+
+pub fn t_print(s: String) -> i64 {
+    print_bytes(string_addr(s), string_len(s))
+}
+
+pub fn t_print_i64(v: i64) -> i64 {
+    let mut s: String = string_new();
+    s = string_push_i64(s, v);
+    t_print(s)
+}
+
+// Print one row line. A row fails with a mismatch, with no case and with
+// another number of cases than `want`.
+pub fn t_report(name: String, t: Vec, want: i64) -> i64 {
+    t_print(name);
+    t_print(" cases=");
+    t_print_i64(vec_get(t, 0));
+    t_print(" mismatches=");
+    t_print_i64(vec_get(t, 1));
+    t_print("\n");
+    if vec_get(t, 0) != want || want == 0 {
+        t_print("  wrong number of cases, expected ");
+        t_print_i64(want);
+        t_print("\n");
+        return 1;
+    }
+    (vec_get(t, 1) != 0) as i64
+}
+
+// The next number of a xorshift generator; its state is cell 0 of `g`.
+pub fn t_next(g: Vec) -> i64 {
+    let mut x: i64 = vec_get(g, 0);
+    x = x ^ (x << 13);
+    x = x ^ ((x >> 7) & 144115188075855871);
+    x = x ^ (x << 17);
+    vec_set(g, 0, x);
+    x
+}
+
+pub fn t_seeded(seed: i64) -> Vec {
+    let cells: i64 = __mind_vec_zeroed(1);
+    let g: Vec = Vec { addr: cells, len: 1, cap: 1 };
+    vec_set(g, 0, seed);
+    g
+}
+
+// A number in 0..n for n > 0.
+pub fn t_below(g: Vec, n: i64) -> i64 {
+    (t_next(g) & 9223372036854775807) % n
+}
+
+// A random pattern of a finite f64.
+pub fn t_finite(g: Vec) -> i64 {
+    let bits: i64 = t_next(g);
+    if ((bits >> 52) & 2047) != 2047 {
+        return bits;
+    }
+    (bits & (0 - 9218868437227405313)) | (t_below(g, 2047) << 52)
+}
+
+// A random pattern of a finite f32.
+pub fn t_finite32(g: Vec) -> i64 {
+    let bits: i64 = t_next(g) & 4294967295;
+    if ((bits >> 23) & 255) != 255 {
+        return bits;
+    }
+    (bits & 2155872255) | (t_below(g, 255) << 23)
+}
+
+// The f64 with the pattern `bits`, read from memory so that the compiler
+// cannot know it.
+pub fn t_load(bits: i64) -> f64 {
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, bits);
+    let x: f64 = __mind_bits_to_f64(__mind_load_i64(cell));
+    __mind_free(cell);
+    x
+}
+
+// The pattern of x after the hardware conversion to f32 and back.
+pub fn t_narrow(x: f64) -> i64 {
+    let y: f32 = x as f32;
+    __mind_f64_to_bits(y as f64)
+}
+
+// m * 2^s for s >= 0, built with big_shl.
+pub fn t_shifted(m: i64, s: i64) -> BigInt {
+    let small: BigInt = big_from_i64(m);
+    let out: BigInt = big_shl(small, s);
+    big_free(small);
+    out
+}
+
+// m * 2^s + d for s >= 0.
+pub fn t_off(m: i64, s: i64, d: i64) -> BigInt {
+    let high: BigInt = t_shifted(m, s);
+    let low: BigInt = big_from_i64(d);
+    let out: BigInt = big_add(high, low);
+    big_free(high);
+    big_free(low);
+    out
+}
+
+// The integer significand of a pattern without sign, for a format with `p`
+// bits of precision.
+pub fn t_sig(mag: i64, p: i64) -> i64 {
+    let hidden: i64 = 1 << (p - 1);
+    let low: i64 = mag & (hidden - 1);
+    if (mag >> (p - 1)) == 0 {
+        return low;
+    }
+    low + hidden
+}
+
+// The exponent of the last bit of t_sig: a pattern without sign has the value
+// t_sig * 2^t_exp.
+pub fn t_exp(mag: i64, p: i64, emin: i64) -> i64 {
+    let field: i64 = mag >> (p - 1);
+    let up: i64 = if field > 1 {
+        field - 1
+    } else {
+        0
+    };
+    up + emin - p + 1
+}
+
+// A random integer of exactly `bits` bits, bits >= 1.
+pub fn t_random_big(g: Vec, bits: i64) -> BigInt {
+    let mut out: BigInt = big_one();
+    let mut have: i64 = 1;
+    while have < bits {
+        let take: i64 = if bits - have < 30 {
+            bits - have
+        } else {
+            30
+        };
+        let high: BigInt = big_shl(out, take);
+        let low: BigInt = big_from_i64(t_next(g) & ((1 << take) - 1));
+        big_free(out);
+        out = big_add(high, low);
+        big_free(high);
+        big_free(low);
+        have = have + take;
+    }
+    out
+}
+
+// -v when `minus` is 1, else v; v is given back.
+pub fn t_signed(v: BigInt, minus: i64) -> BigInt {
+    if minus != 1 {
+        return v;
+    }
+    let out: BigInt = big_neg(v);
+    big_free(v);
+    out
+}

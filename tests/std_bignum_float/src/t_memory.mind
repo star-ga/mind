@@ -1,0 +1,87 @@
+// Row MEMORY: each function runs 100000 times and each result is given back;
+// the heap must not grow by 1 MiB. The smallest block takes 32 bytes, so one
+// lost block in each call grows it by 3 MiB.
+import std.vec;
+import std.bignum;
+import std.rational;
+import std.bignum_float;
+import t_util;
+
+// The address of a block that fits in no gap between small blocks.
+fn t_heap_mark() -> i64 {
+    let block: i64 = __mind_alloc(100000);
+    __mind_free(block);
+    block
+}
+
+fn t_drop_exact(v: FloatExact) -> i64 {
+    float_exact_free(v);
+    1
+}
+
+fn t_drop_rat(v: Rat) -> i64 {
+    rat_free(v);
+    1
+}
+
+// One call with scalar results; 0 when there is no such function.
+fn t_call_scalar(k: i64, x: f64, a: BigInt, b: BigInt) -> i64 {
+    match k {
+        0 => 1 + float_kind(x),
+        1 => t_drop_exact(float_exact(x)),
+        2 => t_drop_exact(float_exact(t_load(9218868437227405312))),
+        3 => t_drop_exact(float_exact(t_load(1))),
+        4 => (__mind_f64_to_bits(float_from_f32_bits(3)) != 0) as i64,
+        5 => (__mind_f64_to_bits(float_from_f32_bits(2139095041)) != 0) as i64,
+        6 => (big_to_f64_bits(a, b, 0) != 0) as i64,
+        7 => 1 + big_to_f64_bits(a, b, 3000) * 0,
+        8 => 1 + big_to_f64_bits(a, b, 0 - 3000) * 0,
+        9 => (big_to_f32_bits(a, b, 0) != 0) as i64,
+        10 => (__mind_f64_to_bits(big_to_f64(a, b, 0)) != 0) as i64,
+        _ => 0,
+    }
+}
+
+// One call of float_error. The values are small ones near the least subnormal,
+// so that the fraction is cheap.
+fn t_call_error(k: i64, x: f64, a: BigInt, b: BigInt, zero: BigInt) -> i64 {
+    match k {
+        0 => t_drop_rat(float_error(x, a, b, 0 - 1074, 64)),
+        1 => t_drop_rat(float_error(x, a, b, 0 - 1070, 32)),
+        2 => t_drop_rat(float_error(x, zero, b, 0, 64)),
+        3 => 1 + big_to_f64_bits(zero, b, 0),
+        _ => 0,
+    }
+}
+
+// MEMORY has 2 cases for each of 15 calls.
+pub fn test_memory(t: Vec) -> i64 {
+    let a: BigInt = big_sub(big_shl(big_from_i64(0 - 12345), 90), big_one());
+    let b: BigInt = big_add(big_shl(big_from_i64(777), 70), big_from_i64(5));
+    let zero: BigInt = big_zero();
+    let mut k: i64 = 0;
+    while k < 15 {
+        // A subnormal x for float_error, 1.5 for the other calls.
+        let x: f64 = if k < 11 {
+            t_load(4609434218613702656)
+        } else {
+            t_load(5)
+        };
+        let before: i64 = t_heap_mark();
+        let mut n: i64 = 0;
+        let mut calls: i64 = 0;
+        while n < 100000 {
+            let got: i64 = if k < 11 {
+                t_call_scalar(k, x, a, b)
+            } else {
+                t_call_error(k - 11, x, a, b, zero)
+            };
+            calls = calls + (got > 0) as i64;
+            n = n + 1;
+        }
+        t_note(t, (calls == 100000) as i64);
+        t_note(t, (t_heap_mark() - before < 1048576) as i64);
+        k = k + 1;
+    }
+    0
+}

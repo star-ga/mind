@@ -1,0 +1,247 @@
+// std/bignum_float.mind — the exact value of a float, and the float nearest to
+// an exact value, in pure MIND on std.bignum and std.rational.
+//
+// Bits are the IEEE 754 pattern in an i64; for f32 they are the low 32 bits and
+// the rest is 0. An exact value is (num / den) * 2^e. Rounding is to nearest,
+// ties to even, only. It is decided from the exact remainder: no approximate
+// step and no float operation takes part.
+//
+// The program stops with exit status 79 when den <= 0, when e is outside
+// -5000..5000, when the width is not 32 or 64, when the x of float_error is not
+// finite and when an f32 pattern is outside 0..2^32-1. No input is changed or
+// freed. Each result owns its memory: float_exact_free and rat_free give it
+// back, and nothing else does.
+//
+// The operators do not work on these types. Use big_add, big_cmp, rat_cmp and
+// the other functions of std.bignum and std.rational.
+
+import std.bignum;
+import std.rational;
+
+// kind is 0 finite, 1 infinity, 2 NaN. value is x * 2^1074, and 0 when x is
+// not finite.
+struct FloatExact {
+    kind: i64,
+    value: BigInt,
+}
+
+// Stop with exit status 79 unless `ok` is 1; `ok` is 0 or 1.
+fn bigf_require(ok: i64) -> i64 {
+    1 / ok
+}
+
+fn bigf_max(a: i64, b: i64) -> i64 {
+    if a > b {
+        return a;
+    }
+    b
+}
+
+fn bigf_min(a: i64, b: i64) -> i64 {
+    if a < b {
+        return a;
+    }
+    b
+}
+
+// -1, 0 or 1 as a is below, equal to or above 0. It is asked through big_cmp:
+// the module then reads no field of an imported struct and builds as one file.
+fn bigf_sign(a: BigInt) -> i64 {
+    let zero: BigInt = big_zero();
+    let out: i64 = big_cmp(a, zero);
+    big_free(zero);
+    out
+}
+
+// 0 finite, 1 infinity, 2 NaN.
+pub fn float_kind(x: f64) -> i64 {
+    let bits: i64 = __mind_f64_to_bits(x);
+    if ((bits >> 52) & 2047) != 2047 {
+        return 0;
+    }
+    2 - (((bits & 4503599627370495) == 0) as i64)
+}
+
+// x * 2^1074 for the pattern of a finite x.
+fn bigf_scaled(bits: i64) -> BigInt {
+    let field: i64 = (bits >> 52) & 2047;
+    let mut whole: i64 = bits & 4503599627370495;
+    let mut up: i64 = 0;
+    if field > 0 {
+        whole = whole + 4503599627370496;
+        up = field - 1;
+    }
+    let small: BigInt = big_from_i64((1 - 2 * ((bits < 0) as i64)) * whole);
+    let out: BigInt = big_shl(small, up);
+    big_free(small);
+    out
+}
+
+// The kind of x and its exact value in units of 2^-1074.
+pub fn float_exact(x: f64) -> FloatExact {
+    let kind: i64 = float_kind(x);
+    if kind != 0 {
+        return FloatExact { kind: kind, value: big_zero() };
+    }
+    FloatExact { kind: 0, value: bigf_scaled(__mind_f64_to_bits(x)) }
+}
+
+// Give the memory of v back, its value included.
+// After this call the value must not be used; a second call is a fault of
+// the caller.
+#[raw_memory(sealed)]
+pub fn float_exact_free(v: FloatExact) -> i64 {
+    big_free(v.value);
+    __mind_free(v as i64)
+}
+
+// The f64 pattern, without sign, of m * 2^-149 for 0 <= m < 2^23.
+fn bigf_f32_small(m: i64) -> i64 {
+    if m == 0 {
+        return 0;
+    }
+    let mut top: i64 = 22;
+    while (m >> top) == 0 {
+        top = top - 1;
+    }
+    // Each such value is a normal f64: the top bit of m becomes the hidden bit.
+    ((top + 874) << 52) | ((m << (52 - top)) & 4503599627370495)
+}
+
+// The f64 with the value of the f32 pattern b. Every NaN gives the same quiet
+// NaN. A b outside 0..2^32-1 stops with status 79.
+pub fn float_from_f32_bits(b: i64) -> f64 {
+    bigf_require((b >= 0 && b <= 4294967295) as i64);
+    let field: i64 = (b >> 23) & 255;
+    let m: i64 = b & 8388607;
+    let sign: i64 = (b >> 31) << 63;
+    if field == 255 {
+        if m != 0 {
+            return __mind_bits_to_f64(9221120237041090560);
+        }
+        return __mind_bits_to_f64(sign | 9218868437227405312);
+    }
+    if field == 0 {
+        return __mind_bits_to_f64(sign | bigf_f32_small(m));
+    }
+    __mind_bits_to_f64(sign | ((field + 896) << 52) | (m << 29))
+}
+
+// floor(log2(a / b)) for a > 0 and b > 0.
+fn bigf_binade(a: BigInt, b: BigInt) -> i64 {
+    let d: i64 = big_bits(a) - big_bits(b);
+    // a / b is above 2^(d-1) and below 2^(d+1): one comparison decides.
+    let left: BigInt = big_shl(a, bigf_max(0 - d, 0));
+    let right: BigInt = big_shl(b, bigf_max(d, 0));
+    let below: i64 = (big_cmp(left, right) < 0) as i64;
+    big_free(left);
+    big_free(right);
+    d - below
+}
+
+// The pattern, without sign, of the float nearest to (a / b) * 2^e, for a > 0
+// and b > 0. `p` is the precision in bits and `emin` the exponent of the least
+// normal value; the greatest exponent is 1 - emin.
+fn bigf_round(a: BigInt, b: BigInt, e: i64, p: i64, emin: i64) -> i64 {
+    let q: i64 = bigf_binade(a, b) + e;
+    if q > 1 - emin {
+        // The pattern of infinity.
+        return (3 - 2 * emin) << (p - 1);
+    }
+    let base: i64 = bigf_max(q, emin);
+    // The quotient at 2^(base - p - 1) holds the p bits of the answer and two
+    // bits below them; the remainder tells whether anything is left.
+    let shift: i64 = e - (base - p - 1);
+    let top: BigInt = big_shl(a, bigf_max(shift, 0));
+    let bottom: BigInt = big_shl(b, bigf_max(0 - shift, 0));
+    let quotient: BigInt = big_div(top, bottom);
+    let rest: BigInt = big_rem(top, bottom);
+    let guarded: i64 = big_to_i64(quotient);
+    let sticky: i64 = big_bits(rest);
+    big_free(top);
+    big_free(bottom);
+    big_free(quotient);
+    big_free(rest);
+    let m: i64 = guarded >> 2;
+    let part: i64 = guarded & 3;
+    let up: i64 = (part == 3 || (part == 2 && (sticky != 0 || (m & 1) == 1))) as i64;
+    // A carry out of m goes into the exponent field, up to infinity.
+    ((base - emin) << (p - 1)) + m + up
+}
+
+// Stop with exit status 79 unless den > 0 and e is in -5000..5000.
+fn bigf_domain(den: BigInt, e: i64) -> i64 {
+    bigf_require((bigf_sign(den) > 0) as i64);
+    bigf_require((e >= 0 - 5000 && e <= 5000) as i64)
+}
+
+// The pattern of the nearest float without its sign, 0 for the value 0.
+fn bigf_magnitude(num: BigInt, den: BigInt, e: i64, p: i64, emin: i64) -> i64 {
+    bigf_domain(den, e);
+    if bigf_sign(num) == 0 {
+        return 0;
+    }
+    let a: BigInt = big_abs(num);
+    let out: i64 = bigf_round(a, den, e, p, emin);
+    big_free(a);
+    out
+}
+
+// The pattern of the f64 nearest to (num / den) * 2^e, ties to even.
+pub fn big_to_f64_bits(num: BigInt, den: BigInt, e: i64) -> i64 {
+    let size: i64 = bigf_magnitude(num, den, e, 53, 0 - 1022);
+    size | (((bigf_sign(num) < 0) as i64) << 63)
+}
+
+// The pattern of the f32 nearest to (num / den) * 2^e, ties to even, with one
+// rounding.
+pub fn big_to_f32_bits(num: BigInt, den: BigInt, e: i64) -> i64 {
+    let size: i64 = bigf_magnitude(num, den, e, 24, 0 - 126);
+    size | (((bigf_sign(num) < 0) as i64) << 31)
+}
+
+// The f64 nearest to (num / den) * 2^e, ties to even.
+pub fn big_to_f64(num: BigInt, den: BigInt, e: i64) -> f64 {
+    __mind_bits_to_f64(big_to_f64_bits(num, den, e))
+}
+
+// The exponent of the unit of the last place at (num / den) * 2^e; the value 0
+// has the unit of the least subnormal.
+fn bigf_unit(num: BigInt, den: BigInt, e: i64, p: i64, emin: i64) -> i64 {
+    if bigf_sign(num) == 0 {
+        return emin - p + 1;
+    }
+    let a: BigInt = big_abs(num);
+    let q: i64 = bigf_binade(a, den) + e;
+    big_free(a);
+    bigf_max(q, emin) - p + 1
+}
+
+// abs(x - (num / den) * 2^e) in units of the last place of an f64 (width 64)
+// or an f32 (width 32) at that value, as an exact fraction.
+pub fn float_error(x: f64, num: BigInt, den: BigInt, e: i64, width: i64) -> Rat {
+    bigf_require((float_kind(x) == 0) as i64);
+    bigf_require((width == 32 || width == 64) as i64);
+    bigf_domain(den, e);
+    let narrow: i64 = (width == 32) as i64;
+    let unit: i64 = bigf_unit(num, den, e, 53 - 29 * narrow, 896 * narrow - 1022);
+    // x - value = (X * den * 2^(-1074 - k) - num * 2^(e - k)) * 2^k / den, with
+    // X = x * 2^1074 and k the smaller of e and -1074. No unit is below 2^k.
+    let k: i64 = bigf_min(e, 0 - 1074);
+    let scaled: BigInt = bigf_scaled(__mind_f64_to_bits(x));
+    let part: BigInt = big_mul(scaled, den);
+    let left: BigInt = big_shl(part, 0 - 1074 - k);
+    let right: BigInt = big_shl(num, e - k);
+    let apart: BigInt = big_sub(left, right);
+    let top: BigInt = big_abs(apart);
+    let bottom: BigInt = big_shl(den, unit - k);
+    let out: Rat = rat_make(top, bottom);
+    big_free(scaled);
+    big_free(part);
+    big_free(left);
+    big_free(right);
+    big_free(apart);
+    big_free(top);
+    big_free(bottom);
+    out
+}

@@ -1,0 +1,19 @@
+# Test program of std.bignum_float. It reads vectors.txt on stdin and prints one
+# line for each row; expected_stdout.txt holds the exact output for "scale 20".
+# Each program under traps/ prints "armed" and must then stop with exit status 79.
+#
+# The first line of the input is "scale N" (N in 1..100). The random counts of
+# the rows EXACT, WIDEN, HARD, NEAR and ERROR are divided by N, also in the
+# expected numbers. The rest of each row always runs whole. An evidence run uses
+# "scale 1" with the same program. A second line "only ROW ROW ..." runs the
+# named rows only, so that a long run can be split into several jobs.
+# An evidence run in two jobs, each with "scale 1":
+#   only MEMORY EXACT WIDEN NAMES MIDDLE ENDS TWICE NEAR PINS
+#   only HARD ERROR
+
+[package]
+name = "std_bignum_float_test"
+version = "0.1.0"
+
+[build]
+entry = "src/main.mind"

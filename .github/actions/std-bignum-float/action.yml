@@ -1,0 +1,31 @@
+# Copyright 2026 STARGA Inc.
+# Licensed under the Apache License, Version 2.0.
+name: std-bignum-float
+description: "Run the test program and the trap programs of std.bignum_float."
+# MLIR back end only. The native line is not possible yet: the native back end
+# refuses the import, because the modules are not in its std seed
+# (scope.std_module_not_in_native_seed). When they are, build the same program
+# with --backend native here and compare its output with expected_stdout.txt too.
+runs:
+  using: composite
+  steps:
+    - shell: bash -e {0}
+      working-directory: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/std-bignum-float"
+        rm -rf "$W"; cp -r tests/std_bignum_float "$W"
+        build() { ( cd "$1" && "$M" build --backend mlir --target cpu --emit binary --no-cache --out program ) > "$1/build.log" 2>&1 || { cat "$1/build.log"; echo "::error::std-bignum-float: $1 does not build"; exit 1; }; }
+        build "$W"
+        r=0; ( cd "$W" && timeout 300 ./program < vectors.txt ) > "$W/out" 2> "$W/err" || r=$?
+        cat "$W/out" "$W/err"
+        [ "$r" = 0 ] || { echo "::error::std-bignum-float: exit $r, want 0"; exit 1; }
+        diff "$W/expected_stdout.txt" "$W/out" || { echo "::error::std-bignum-float: stdout differs from tests/std_bignum_float/expected_stdout.txt"; exit 1; }
+        n=0
+        for d in "$W"/traps/*/; do
+          build "$d"; r=0; ( cd "$d" && timeout 60 ./program ) > "$d/out" 2> "$d/err" || r=$?
+          [ "$r" = 79 ] && [ "$(cat "$d/out")" = armed ] || { echo "::error::std-bignum-float: $(basename "$d"): exit $r, want 79 after the line armed"; exit 1; }
+          n=$((n + 1))
+        done
+        [ "$n" = 8 ] || { echo "::error::std-bignum-float: $n trap programs ran, want 8"; exit 1; }
+        echo "std-bignum-float: test program clean, 8 trap programs stop with exit status 79"
