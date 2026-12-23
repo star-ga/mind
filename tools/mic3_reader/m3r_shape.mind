@@ -1,0 +1,194 @@
+// tools/mic3_reader/m3r_shape.mind — the record table: one line per opcode.
+//
+// The wire form of a record is its opcode byte and then its fields in order.
+// One letter names each field, so the reader, the writer and the verifier walk
+// the same table and cannot disagree on a record:
+//
+//   d  value id the record defines        v  value id it reads
+//   i  value id of an inner stream        z  signed integer (zigzag)
+//   u  unsigned integer                   f  float bits, 8 bytes
+//   t  dtype byte      o  operator byte   y  sparse layout byte
+//   p  padding byte    b  boolean byte    c  calling convention byte
+//   s  string          q  optional string Q  string list
+//   S  shape           Z  integer list    D  list of 8-byte bit patterns
+//   A  list of value ids it reads         X  exit ids (from version 0x02)
+//   L  list of inner value ids            F  optional float bits
+//   R  optional value id it reads         r  optional inner value id
+//   n  named value ids it reads           N  named inner value ids
+//   M  merges (from version 0x02)         T  value_types (from version 0x03)
+//   I  index specs     J  slice specs     B  nested instruction stream
+//
+// A decoded record is [ opcode | next | field 0 (2 cells) | field 1 ... ]. A
+// scalar field is [value | 0], an optional one [tag | value], a list
+// [address | count], and a stream [stream | 0] with the stream cells
+// [ first record | last record | record count | extern bindings ].
+// An extern declaration has two more cells: binding kind and library rank.
+
+import m3r_mem;
+
+fn m3r_line(t: i64, op: i64, fields: String) -> i64 {
+    let mut i: i64 = 0;
+    while i < fields.len {
+        m3r_s(t, op * 16 + i, m3r_b(fields.addr, i));
+        i = i + 1;
+    }
+    return i;
+}
+
+pub fn m3r_shapes(c: i64) -> i64 {
+    let t: i64 = m3r_cells(c, 48 * 16);
+    let mut i: i64 = 0;
+    while i < 48 * 16 {
+        m3r_s(t, i, 0);
+        i = i + 1;
+    }
+    m3r_line(t, 1, "dz");
+    // ConstI64
+    m3r_line(t, 2, "df");
+    // ConstF64
+    m3r_line(t, 3, "dtSF");
+    // ConstTensor
+    m3r_line(t, 4, "dovv");
+    // BinOp
+    m3r_line(t, 5, "dvZb");
+    // Sum
+    m3r_line(t, 6, "dvZb");
+    // Mean
+    m3r_line(t, 7, "dvS");
+    // Reshape
+    m3r_line(t, 8, "dvz");
+    // ExpandDims
+    m3r_line(t, 9, "dvZ");
+    // Squeeze
+    m3r_line(t, 10, "dvZ");
+    // Transpose
+    m3r_line(t, 11, "dvv");
+    // Dot
+    m3r_line(t, 12, "dvv");
+    // MatMul
+    m3r_line(t, 13, "dvvuup");
+    // Conv2d
+    m3r_line(t, 14, "dvvuuuuuup");
+    // Conv2dGradInput
+    m3r_line(t, 15, "dvvuuuuuup");
+    // Conv2dGradFilter
+    m3r_line(t, 16, "dvI");
+    // Index
+    m3r_line(t, 17, "dvJ");
+    // Slice
+    m3r_line(t, 18, "dvvz");
+    // Gather
+    m3r_line(t, 19, "v");
+    // Output
+    m3r_line(t, 20, "vdy");
+    // SparseAttr
+    m3r_line(t, 21, "sNrFBT");
+    // FnDef
+    m3r_line(t, 22, "dsA");
+    // Call
+    m3r_line(t, 23, "R");
+    // Return
+    m3r_line(t, 24, "dsu");
+    // Param
+    m3r_line(t, 25, "dqZ");
+    // ConstArray
+    m3r_line(t, 26, "dvv");
+    // ArrayLoad
+    m3r_line(t, 27, "iBBNAX");
+    // While: cond id, cond, body, live, init, exit
+    m3r_line(t, 28, "iBBiBidNM");
+    // If: cond id, cond, then + result, else + result
+    m3r_line(t, 29, "dvvu");
+    // VecLoad
+    m3r_line(t, 30, "dvvvu");
+    // VecFma
+    m3r_line(t, 31, "dvu");
+    // VecReduceAdd
+    m3r_line(t, 32, "vvvu");
+    // VecStore
+    m3r_line(t, 33, "dvvu");
+    // VecLoadI32
+    m3r_line(t, 34, "dvvvu");
+    // VecMulAddQ16
+    m3r_line(t, 35, "dvu");
+    // VecReduceAddI64
+    m3r_line(t, 36, "BdiiL");
+    // Region: body, result, enter, exit, allocs
+    m3r_line(t, 37, "sQqbQc");
+    // ExternFnDecl
+    m3r_line(t, 38, "dv");
+    // Relu
+    m3r_line(t, 39, "dvv");
+    // ReluGrad
+    m3r_line(t, 40, "n");
+    // Break
+    m3r_line(t, 41, "n");
+    // Continue
+    m3r_line(t, 42, "dtSD");
+    // ConstDenseTensor
+    m3r_line(t, 43, "dvvv");
+    // ArrayStore
+    m3r_line(t, 45, "ds");
+    // ConstStr (version 0x05 only)
+    m3r_s(c, 11, t);
+    return t;
+}
+
+// 0x2C is not a record of its own: it binds the extern declaration before it.
+pub fn m3r_op_bind() -> i64 {
+    return 44;
+}
+
+// Letter of field `i`, or 0 past the last field and for an unknown opcode.
+pub fn m3r_kind(c: i64, op: i64, i: i64) -> i64 {
+    if op > 45 {
+        return 0;
+    }
+    return m3r_g(m3r_g(c, 11), op * 16 + i);
+}
+
+pub fn m3r_arity(c: i64, op: i64) -> i64 {
+    let mut n: i64 = 0;
+    while m3r_kind(c, op, n) != 0 {
+        n = n + 1;
+    }
+    return n;
+}
+
+pub fn m3r_op(node: i64) -> i64 {
+    return m3r_g(node, 0);
+}
+
+pub fn m3r_next(node: i64) -> i64 {
+    return m3r_g(node, 1);
+}
+
+// First and second cell of field `i`.
+pub fn m3r_fa(node: i64, i: i64) -> i64 {
+    return m3r_g(node, 2 + 2 * i);
+}
+
+pub fn m3r_fb(node: i64, i: i64) -> i64 {
+    return m3r_g(node, 3 + 2 * i);
+}
+
+// Index of the field the record defines, or -1 (instruction_dst: the merge
+// value of an If, the result of a Region).
+pub fn m3r_dst_field(c: i64, op: i64) -> i64 {
+    let mut i: i64 = 0;
+    while m3r_kind(c, op, i) != 0 {
+        if m3r_kind(c, op, i) == 100 {
+            return i;
+        }
+        i = i + 1;
+    }
+    return 0 - 1;
+}
+
+// Records that hold inner streams: FnDef, While, If, Region.
+pub fn m3r_is_region(op: i64) -> i64 {
+    if op == 21 || op == 27 || op == 28 || op == 36 {
+        return 1;
+    }
+    return 0;
+}

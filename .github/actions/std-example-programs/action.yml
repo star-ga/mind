@@ -33,3 +33,4 @@ runs:
     # The tools written in MIND run here, in the job that has the release mindc and the MLIR tools: the workflow file is at
     # its line limit and its text is pinned.
     - uses: ./.github/actions/mind-front
+    - uses: ./.github/actions/mic3-reader

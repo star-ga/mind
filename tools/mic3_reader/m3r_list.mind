@@ -1,0 +1,149 @@
+// tools/mic3_reader/m3r_list.mind — the lists and value_types tables of the
+// wire format. Each list is read into cells of a fixed width per element:
+//
+//   Z z   1 cell   value            A X L  1 cell   value id
+//   Q     1 cell   string rank      D      1 cell   bit pattern
+//   n N   2 cells  rank, value id   S      2 cells  tag, extent or rank
+//   I     2 cells  axis, index      J      5 cells  axis, start, end tag, end, stride
+//   M     4 cells  merge, then, else, one work cell of the verifier
+//   T     4 cells  value id, dtype, size kind, extent
+
+import m3r_mem;
+import m3r_wire;
+
+pub fn m3r_width(kind: i64) -> i64 {
+    if kind == 110 || kind == 78 || kind == 83 || kind == 73 {
+        return 2;
+    }
+    if kind == 77 || kind == 84 {
+        return 4;
+    }
+    if kind == 74 {
+        return 5;
+    }
+    return 1;
+}
+
+// The fewest wire bytes of one element.
+fn m3r_least(kind: i64) -> i64 {
+    if kind == 68 {
+        return 8;
+    }
+    if kind == 74 {
+        return 4;
+    }
+    if kind == 77 || kind == 84 {
+        return 3;
+    }
+    if kind == 110 || kind == 78 || kind == 83 || kind == 73 {
+        return 2;
+    }
+    return 1;
+}
+
+fn m3r_slice_spec(c: i64, e: i64) -> i64 {
+    m3r_s(e, 0, m3r_zig(c));
+    m3r_s(e, 1, m3r_zig(c));
+    let tag: i64 = m3r_enum(c, 1, 16);
+    m3r_s(e, 2, tag);
+    m3r_s(e, 3, 0);
+    if tag == 1 {
+        m3r_s(e, 3, m3r_zig(c))
+    }
+    return m3r_s(e, 4, m3r_zig(c));
+}
+
+// A shape dimension: tag 0 with an extent, or tag 1 with a symbol.
+fn m3r_dim(c: i64, e: i64) -> i64 {
+    let tag: i64 = m3r_enum(c, 1, 17);
+    m3r_s(e, 0, tag);
+    if tag == 1 {
+        return m3r_s(e, 1, m3r_str(c));
+    }
+    return m3r_s(e, 1, m3r_uleb(c));
+}
+
+// One row of a value_types table; the ids must be strictly ascending.
+fn m3r_type_row(c: i64, e: i64, i: i64) -> i64 {
+    let id: i64 = m3r_vid(c);
+    if m3r_err(c) != 0 {
+        return 0;
+    }
+    if i > 0 {
+        if m3r_ult(m3r_g(e, 0 - 4), id) == 0 {
+            return m3r_fail(c, 28, id, m3r_g(e, 0 - 4));
+        }
+    }
+    m3r_s(e, 0, id);
+    m3r_s(e, 1, m3r_enum(c, 6, 29));
+    let size_kind: i64 = m3r_enum(c, 1, 30);
+    m3r_s(e, 2, size_kind);
+    m3r_s(e, 3, 0);
+    if m3r_err(c) == 0 && size_kind == 0 {
+        m3r_s(e, 3, m3r_uleb(c))
+    }
+    return 0;
+}
+
+fn m3r_element(c: i64, kind: i64, e: i64, i: i64) -> i64 {
+    if kind == 90 {
+        return m3r_s(e, 0, m3r_zig(c));
+    }
+    if kind == 65 || kind == 88 || kind == 76 {
+        return m3r_s(e, 0, m3r_vid(c));
+    }
+    if kind == 81 {
+        return m3r_s(e, 0, m3r_str(c));
+    }
+    if kind == 68 {
+        return m3r_s(e, 0, m3r_u64(c));
+    }
+    if kind == 110 || kind == 78 {
+        m3r_s(e, 0, m3r_str(c));
+        return m3r_s(e, 1, m3r_vid(c));
+    }
+    if kind == 83 {
+        return m3r_dim(c, e);
+    }
+    if kind == 73 {
+        m3r_s(e, 0, m3r_zig(c));
+        return m3r_s(e, 1, m3r_zig(c));
+    }
+    if kind == 74 {
+        return m3r_slice_spec(c, e);
+    }
+    if kind == 77 {
+        m3r_s(e, 0, m3r_vid(c));
+        m3r_s(e, 1, m3r_vid(c));
+        m3r_s(e, 2, m3r_vid(c));
+        return m3r_s(e, 3, 0);
+    }
+    return m3r_type_row(c, e, i);
+}
+
+// Read one list into the field cells `f`: [address | count].
+pub fn m3r_list(c: i64, kind: i64, f: i64) -> i64 {
+    m3r_s(f, 0, 0);
+    m3r_s(f, 1, 0);
+    let n: i64 = m3r_count(c);
+    if m3r_err(c) != 0 || n == 0 {
+        return 0;
+    }
+    let w: i64 = m3r_width(kind);
+    let p: i64 = m3r_cells(c, w * m3r_room(c, n, m3r_least(kind)));
+    let mut i: i64 = 0;
+    while i < n {
+        // No byte is left: the next read fails, so write no element for it.
+        if m3r_remain(c) < 1 {
+            return m3r_fail(c, 4, 0, 0);
+        }
+        m3r_element(c, kind, p + 8 * w * i, i);
+        if m3r_err(c) != 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    m3r_s(f, 0, p);
+    m3r_s(f, 1, n);
+    return n;
+}

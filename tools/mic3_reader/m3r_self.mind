@@ -1,0 +1,216 @@
+// tools/mic3_reader/m3r_self.mind — check one vector against the answer of the
+// host compiler.
+//
+// A vector is a name, the artifact, the expected stage and the expected reason.
+// Reasons come from `mindc verify` and `mindc inspect`, not from this reader.
+// The artifact is hexadecimal; `(hex)*count;` repeats a group. Stages:
+//   valid        exit 0, and the stored re-emission is the body itself
+//   parse, canonical, verify   exit 1
+//   stricter     exit 1 at verify, on purpose: the host accepts the artifact,
+//                and the reason is the host's for the same fault where it looks
+//   unverified   exit 3: the host accepts the structure, evidence is not read
+//   unsupported  exit 4
+// For each vector the cursor must also end inside the input.
+
+import m3r_mem;
+import m3r_text;
+import m3r_read;
+import m3r_emit;
+import m3r_scope;
+import m3r_verify;
+import m3r_say;
+import m3r_judge;
+
+fn m3r_unhex(v: i64) -> i64 {
+    if v >= 97 {
+        return v - 87;
+    }
+    return v - 48;
+}
+
+// 1 when the re-emission of a valid module is its own body.
+fn m3r_same_body(c: i64) -> i64 {
+    let n: i64 = m3r_store(c, 0, 0);
+    let out: i64 = m3r_alloc(n + 1);
+    m3r_store(c, out, n);
+    let same: i64 = m3r_cmp(out, n, m3r_g(c, 0), m3r_g(c, 32));
+    __mind_free(out);
+    if same == 0 {
+        return 1;
+    }
+    return 0;
+}
+
+// The number that starts at p[i], up to the next `;`.
+fn m3r_number(p: i64, i: i64) -> i64 {
+    let mut v: i64 = 0;
+    let mut k: i64 = i;
+    while m3r_b(p, k) != 59 {
+        v = 10 * v + m3r_b(p, k) - 48;
+        k = k + 1;
+    }
+    return v;
+}
+
+// Bytes of the `n` characters at p. Stores them at `out` when it is not 0.
+fn m3r_expand(p: i64, n: i64, out: i64) -> i64 {
+    let mut size: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let mut from: i64 = i;
+        let mut pairs: i64 = 1;
+        let mut count: i64 = 1;
+        i = i + 2;
+        if m3r_b(p, from) == 40 {
+            from = from + 1;
+            while m3r_b(p, i) != 41 {
+                i = i + 1;
+            }
+            pairs = (i - from) / 2;
+            count = m3r_number(p, i + 2);
+            while m3r_b(p, i) != 59 {
+                i = i + 1;
+            }
+            i = i + 1;
+        }
+        if out != 0 {
+            let mut k: i64 = 0;
+            while k < pairs * count {
+                let at: i64 = from + 2 * (k % pairs);
+                __mind_store_i8(out + size + k, 16 * m3r_unhex(m3r_b(p, at)) + m3r_unhex(m3r_b(p, at + 1)));
+                k = k + 1;
+            }
+        }
+        size = size + pairs * count;
+    }
+    return size;
+}
+
+fn m3r_stage_is(stage: String, lit: String) -> i64 {
+    if m3r_cmp(stage.addr, stage.len, lit.addr, lit.len) == 0 {
+        return 1;
+    }
+    return 0;
+}
+
+// Write the verdict that the stage asks for; returns its exit status.
+fn m3r_want(w: i64, stage: String, why: String) -> i64 {
+    if m3r_stage_is(stage, "valid") == 1 {
+        m3r_t(w, "verdict: valid\n");
+        return 0;
+    }
+    if m3r_stage_is(stage, "unverified") == 1 {
+        m3r_t(w, "verdict: structure valid, evidence NOT VERIFIED\n");
+        return 3;
+    }
+    if m3r_stage_is(stage, "unsupported") == 1 {
+        m3r_t(w, "verdict: layout not supported\nreason: ");
+        m3r_t(w, why);
+        m3r_t(w, "\n");
+        return 4;
+    }
+    m3r_t(w, "verdict: refused\nstage: ");
+    if m3r_stage_is(stage, "stricter") == 1 {
+        m3r_t(w, "verify")
+    } else {
+        m3r_t(w, stage)
+    }
+    m3r_t(w, "\nreason: ");
+    m3r_t(w, why);
+    m3r_t(w, "\n");
+    return 1;
+}
+
+fn m3r_answer_ok(hex: String, stage: String, why: String) -> i64 {
+    let n: i64 = m3r_expand(hex.addr, hex.len, 0);
+    let data: i64 = m3r_alloc(n + 1);
+    m3r_expand(hex.addr, hex.len, data);
+    let got: i64 = m3r_writer(0 - 1, 4096);
+    let want: i64 = m3r_writer(0 - 1, 4096);
+    let c: i64 = m3r_open(data, n);
+    let mut good: i64 = 1;
+    if m3r_g(c, 2) > n {
+        good = 0;
+    }
+    let rc: i64 = m3r_judge(c, got);
+    if m3r_g(c, 2) > n || m3r_want(want, stage, why) != rc {
+        good = 0;
+    }
+    let size: i64 = m3r_g(want, 2);
+    if m3r_g(got, 2) < size {
+        good = 0;
+    }
+    if good == 1 {
+        if m3r_cmp(m3r_g(got, 0), size, m3r_g(want, 0), size) != 0 {
+            good = 0;
+        }
+    }
+    if good == 1 && (rc == 0 || rc == 3) {
+        good = m3r_same_body(c);
+    }
+    m3r_free(c);
+    m3r_writer_free(got);
+    m3r_writer_free(want);
+    __mind_free(data);
+    return good;
+}
+
+fn m3r_count_row(t: i64, name: String, good: i64) -> i64 {
+    m3r_s(t, 0, m3r_g(t, 0) + 1);
+    if good == 1 {
+        return 1;
+    }
+    m3r_s(t, 1, m3r_g(t, 1) + 1);
+    m3r_t(m3r_g(t, 2), "FAILED ");
+    m3r_t(m3r_g(t, 2), name);
+    m3r_t(m3r_g(t, 2), "\n");
+    return 0;
+}
+
+// Check one vector. `t` is [ rows | failures | writer for the names | rows
+// where this reader is stricter than the host ].
+pub fn m3r_vector(t: i64, name: String, hex: String, stage: String, why: String) -> i64 {
+    m3r_s(t, 3, m3r_g(t, 3) + m3r_stage_is(stage, "stricter"));
+    return m3r_count_row(t, name, m3r_answer_ok(hex, stage, why));
+}
+
+// The input limit is checked before the first byte is read.
+pub fn m3r_size_limit(t: i64) -> i64 {
+    let c: i64 = m3r_open(m3r_alloc(8), 10485761);
+    let mut good: i64 = 0;
+    if m3r_err(c) == 1 && m3r_g(c, 2) == 0 {
+        good = 1;
+    }
+    m3r_free(c);
+    return m3r_count_row(t, "size_limit", good);
+}
+
+// A module with neither Output nor export: m3r_verify names it (114) as its
+// last answer, and the command accepts it. No verdict shows it, so it is
+// checked here, with an export as the control.
+pub fn m3r_missing_output(t: i64) -> i64 {
+    let bare: i64 = m3r_verify_of("4d49433302000000000000000000");
+    let exported: i64 = m3r_verify_of("4d4943330201016100010000000000");
+    let mut good: i64 = 0;
+    if bare == 114 && exported == 0 {
+        good = 1;
+    }
+    return m3r_count_row(t, "missing_output", good);
+}
+
+fn m3r_verify_of(hex: String) -> i64 {
+    let n: i64 = m3r_expand(hex.addr, hex.len, 0);
+    let data: i64 = m3r_alloc(n + 1);
+    m3r_expand(hex.addr, hex.len, data);
+    let c: i64 = m3r_open(data, n);
+    let rc: i64 = 1000 * m3r_err(c) + m3r_verify(m3r_scope_new(c));
+    m3r_free(c);
+    __mind_free(data);
+    return rc;
+}
+
+pub fn m3r_tally(w: i64) -> i64 {
+    let t: i64 = m3r_zeros(4);
+    m3r_s(t, 2, w);
+    return t;
+}

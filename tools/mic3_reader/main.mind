@@ -1,0 +1,114 @@
+// tools/mic3_reader/main.mind — read one mic@3 artifact and say whether it is
+// valid: the pure-MIND counterpart of the body checks of `mindc verify`.
+//
+//   mic3_reader <artifact>          the verdict on stdout
+//   mic3_reader <artifact> --dump   the canonical body on stdout, the verdict
+//                                   on stderr
+//   mic3_reader --selftest          check the built-in vectors
+//
+// Checks, in the order of the host: the body decodes, nothing but one MAP
+// epilogue follows it, body and MAP are in canonical form, the ids are in SSA
+// form (single assignment, definition before use), and the module rules hold.
+// The claims of an evidence MAP (trace_hash, signature) are NOT checked here, so
+// an artifact with such claims never gets the word valid alone.
+//
+// Exit: 0 valid, 1 refused, 2 usage, input or output error, 3 structure valid
+// but evidence not verified, 4 layout not supported, 70 out of memory.
+//
+// Build (outside the repository tree; both back ends take this source):
+//   cp -r tools/mic3_reader/. $D && cd $D
+//   mindc build --backend native --release --emit=binary --out=<bin>
+//   mindc build --backend mlir --release --emit=binary --out=<bin>
+
+import m3r_mem;
+import m3r_text;
+import m3r_read;
+import m3r_emit;
+import m3r_say;
+import m3r_judge;
+import m3r_file;
+import m3r_self;
+import m3r_vec;
+
+fn m3r_cstr_len(p: i64) -> i64 {
+    let mut n: i64 = 0;
+    while m3r_b(p, n) != 0 {
+        n = n + 1;
+    }
+    return n;
+}
+
+fn m3r_flag(p: i64, lit: String) -> i64 {
+    if m3r_cmp(p, m3r_cstr_len(p), lit.addr, lit.len) == 0 {
+        return 1;
+    }
+    return 0;
+}
+
+fn m3r_usage() -> i64 {
+    m3r_t(2, "usage: mic3_reader <artifact> [--dump]\n       mic3_reader --selftest\n");
+    return 2;
+}
+
+// 0 when every built-in vector passes and the counts are written.
+fn m3r_selftest() -> i64 {
+    let w: i64 = m3r_writer(1, 4096);
+    let t: i64 = m3r_tally(w);
+    m3r_all_vectors(t);
+    m3r_line_of(w, "vectors: ", m3r_g(t, 0));
+    m3r_line_of(w, "stricter than the host: ", m3r_g(t, 3));
+    m3r_line_of(w, "failed: ", m3r_g(t, 1));
+    if m3r_finish(w) != 0 || m3r_g(t, 0) == 0 || m3r_g(t, 1) != 0 {
+        return 1;
+    }
+    return 0;
+}
+
+// Judge the module, write the verdict and the dump. A write that fails is an
+// error (2), whatever the verdict is.
+fn m3r_answer(c: i64, dump: i64) -> i64 {
+    let decoded: i64 = m3r_err(c);
+    let w: i64 = m3r_writer(1 + dump, 4096);
+    let rc: i64 = m3r_judge(c, w);
+    if m3r_finish(w) != 0 {
+        return 2;
+    }
+    if dump == 1 && decoded == 0 {
+        if m3r_dump(c, 1) < 0 {
+            return 2;
+        }
+    }
+    m3r_writer_free(w);
+    return rc;
+}
+
+fn main() -> i64 {
+    let args: i64 = __mind_argc();
+    let mut dump: i64 = 0;
+    if args == 2 {
+        if m3r_flag(__mind_argv(1), "--selftest") == 1 {
+            return m3r_selftest();
+        }
+    }
+    if args == 3 {
+        dump = m3r_flag(__mind_argv(2), "--dump");
+    }
+    if args != 2 + dump {
+        return m3r_usage();
+    }
+    let fd: i64 = __mind_open(__mind_argv(1));
+    let file: i64 = m3r_alloc(16);
+    if fd < 0 || m3r_slurp(fd, file) != 0 {
+        m3r_t(2, "error: cannot read the artifact\n");
+        return 2;
+    }
+    let c: i64 = m3r_open(m3r_g(file, 0), m3r_g(file, 1));
+    if m3r_err(c) == 1 {
+        m3r_t(2, "error: the artifact exceeds the mic@3 input cap of 10485760 bytes\n");
+        return 2;
+    }
+    let rc: i64 = m3r_answer(c, dump);
+    m3r_free(c);
+    __mind_free(m3r_g(file, 0));
+    return rc;
+}

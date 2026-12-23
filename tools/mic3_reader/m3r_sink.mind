@@ -1,0 +1,202 @@
+// tools/mic3_reader/m3r_sink.mind — the writer end: strings by first use, and a
+// byte sink that compares with the literal bytes, stores, or writes to a file
+// descriptor.
+//
+// The sink record (`k`, 16 cells):
+//   0 module       1 bytes put       2 literal bytes (0: no compare)
+//   3 their count  4 first position that differs (-1: none)
+//   5 buffer (0: none)  6 buffer size  7 bytes in it  8 descriptor (-1: keep)
+//   9 rank -> new index + 1  10 new index -> rank  11 new string count
+//  12 version byte to write
+
+import m3r_mem;
+import m3r_list;
+
+pub fn m3r_sink_new(c: i64) -> i64 {
+    let k: i64 = m3r_cells(c, 16);
+    let mut i: i64 = 0;
+    while i < 16 {
+        m3r_s(k, i, 0);
+        i = i + 1;
+    }
+    m3r_s(k, 0, c);
+    m3r_s(k, 4, 0 - 1);
+    m3r_s(k, 8, 0 - 1);
+    let n: i64 = m3r_g(c, 15);
+    let at: i64 = m3r_cells(c, n + 1);
+    i = 0;
+    while i < n {
+        m3r_s(at, i, 0);
+        i = i + 1;
+    }
+    m3r_s(k, 9, at);
+    m3r_s(k, 10, m3r_cells(c, n + 1));
+    return k;
+}
+
+// Write the bytes in the buffer to the descriptor; 0, or -1 on a write error.
+pub fn m3r_flush(k: i64) -> i64 {
+    let mut at: i64 = 0;
+    while at < m3r_g(k, 7) {
+        let n: i64 = __mind_write(m3r_g(k, 8), m3r_g(k, 5) + at, m3r_g(k, 7) - at, 0 - 1);
+        if n <= 0 {
+            return 0 - 1;
+        }
+        at = at + n;
+    }
+    m3r_s(k, 7, 0);
+    return 0;
+}
+
+pub fn m3r_put(k: i64, v: i64) -> i64 {
+    let at: i64 = m3r_g(k, 1);
+    m3r_s(k, 1, at + 1);
+    if m3r_g(k, 4) < 0 && at < m3r_g(k, 3) {
+        if m3r_b(m3r_g(k, 2), at) != v {
+            m3r_s(k, 4, at)
+        }
+    }
+    if m3r_g(k, 5) == 0 {
+        return v;
+    }
+    if m3r_g(k, 7) == m3r_g(k, 6) {
+        if m3r_g(k, 8) < 0 {
+            return v;
+        }
+        if m3r_flush(k) != 0 {
+            __mind_sys_exit_group(2)
+        }
+    }
+    __mind_store_i8(m3r_g(k, 5) + m3r_g(k, 7), v);
+    m3r_s(k, 7, m3r_g(k, 7) + 1);
+    return v;
+}
+
+pub fn m3r_put_uleb(k: i64, value: i64) -> i64 {
+    let mut v: i64 = value;
+    let mut more: i64 = 1;
+    while more == 1 {
+        let low: i64 = v & 127;
+        v = (v >> 7) & 144115188075855871;
+        if v == 0 {
+            m3r_put(k, low);
+            more = 0;
+        } else {
+            m3r_put(k, low | 128)
+        }
+    }
+    return 0;
+}
+
+pub fn m3r_put_zig(k: i64, v: i64) -> i64 {
+    return m3r_put_uleb(k, (v << 1) ^ (v >> 63));
+}
+
+pub fn m3r_put_u64(k: i64, v: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < 8 {
+        m3r_put(k, (v >> (8 * i)) & 255);
+        i = i + 1;
+    }
+    return 0;
+}
+
+// Give the string of this rank the next index, unless it has one.
+pub fn m3r_intern(k: i64, rank: i64) -> i64 {
+    if m3r_g(m3r_g(k, 9), rank) == 0 {
+        let n: i64 = m3r_g(k, 11);
+        m3r_s(m3r_g(k, 10), n, rank);
+        m3r_s(k, 11, n + 1);
+        m3r_s(m3r_g(k, 9), rank, n + 1)
+    }
+    return 0;
+}
+
+pub fn m3r_put_str(k: i64, rank: i64) -> i64 {
+    return m3r_put_uleb(k, m3r_g(m3r_g(k, 9), rank) - 1);
+}
+
+// Strings of a list field: names, string lists and the symbols of a shape.
+pub fn m3r_list_strings(k: i64, kind: i64, f: i64) -> i64 {
+    if kind != 110 && kind != 78 && kind != 81 && kind != 83 {
+        return 0;
+    }
+    let w: i64 = m3r_width(kind);
+    let mut i: i64 = 0;
+    while i < m3r_g(f, 1) {
+        let e: i64 = m3r_g(f, 0) + 8 * w * i;
+        if kind != 83 {
+            m3r_intern(k, m3r_g(e, 0))
+        } else {
+            if m3r_g(e, 0) == 1 {
+                m3r_intern(k, m3r_g(e, 1))
+            }
+        }
+        i = i + 1;
+    }
+    return 0;
+}
+
+fn m3r_put_element(k: i64, kind: i64, e: i64) -> i64 {
+    if kind == 90 {
+        return m3r_put_zig(k, m3r_g(e, 0));
+    }
+    if kind == 65 || kind == 88 || kind == 76 {
+        return m3r_put_uleb(k, m3r_g(e, 0));
+    }
+    if kind == 81 {
+        return m3r_put_str(k, m3r_g(e, 0));
+    }
+    if kind == 68 {
+        return m3r_put_u64(k, m3r_g(e, 0));
+    }
+    if kind == 110 || kind == 78 {
+        m3r_put_str(k, m3r_g(e, 0));
+        return m3r_put_uleb(k, m3r_g(e, 1));
+    }
+    if kind == 83 {
+        m3r_put(k, m3r_g(e, 0));
+        if m3r_g(e, 0) == 1 {
+            return m3r_put_str(k, m3r_g(e, 1));
+        }
+        return m3r_put_uleb(k, m3r_g(e, 1));
+    }
+    if kind == 73 {
+        m3r_put_zig(k, m3r_g(e, 0));
+        return m3r_put_zig(k, m3r_g(e, 1));
+    }
+    if kind == 74 {
+        m3r_put_zig(k, m3r_g(e, 0));
+        m3r_put_zig(k, m3r_g(e, 1));
+        m3r_put(k, m3r_g(e, 2));
+        if m3r_g(e, 2) == 1 {
+            m3r_put_zig(k, m3r_g(e, 3))
+        }
+        return m3r_put_zig(k, m3r_g(e, 4));
+    }
+    if kind == 77 {
+        m3r_put_uleb(k, m3r_g(e, 0));
+        m3r_put_uleb(k, m3r_g(e, 1));
+        return m3r_put_uleb(k, m3r_g(e, 2));
+    }
+    // A value_types row: the extent is written for the fixed size kind only.
+    m3r_put_uleb(k, m3r_g(e, 0));
+    m3r_put(k, m3r_g(e, 1));
+    m3r_put(k, m3r_g(e, 2));
+    if m3r_g(e, 2) == 0 {
+        return m3r_put_uleb(k, m3r_g(e, 3));
+    }
+    return 0;
+}
+
+pub fn m3r_put_list(k: i64, kind: i64, f: i64) -> i64 {
+    let n: i64 = m3r_g(f, 1);
+    let w: i64 = m3r_width(kind);
+    m3r_put_uleb(k, n);
+    let mut i: i64 = 0;
+    while i < n {
+        m3r_put_element(k, kind, m3r_g(f, 0) + 8 * w * i);
+        i = i + 1;
+    }
+    return n;
+}

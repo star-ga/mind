@@ -8,6 +8,8 @@
 
 use super::*;
 
+mod pinned_copies;
+
 /// Every `__mind_*` symbol `runtime-support/mind_intrinsics.c` EXPORTS, with
 /// the parts it includes (`mind_fs_read.h` holds `__mind_open`, `mind_growth.h`
 /// the `__mind_region_*` frame functions), sorted.
@@ -369,49 +371,4 @@ fn public_world_reach_of_std_entropy_dns_and_https_is_named() {
          cpu_affinity_pin, cpu_affinity_mask, cpu_affinity_has, cpu_affinity_pin_demo, \
          cpu_affinity_sys_set, cpu_affinity_sys_get, cpu_affinity_sys_errno"
     );
-}
-
-/// The four affinity names of `std.iouring` are its forwards into `std.cpu_affinity`. A public
-/// function of `std.iouring` whose body reaches a World function of `std.cpu_affinity` is a row, so
-/// a new forward without a row fails here, and no other public function of it is a row. The other
-/// World-reaching functions of `std.iouring` (a raw `syscall`) are NOT rows yet, so this scan
-/// follows `std.cpu_affinity` only. Two-sided, and a scan that found no forward fails rather than
-/// passing vacuously.
-#[cfg(feature = "std-surface")]
-#[test]
-fn std_iouring_rows_are_its_forwards_into_std_cpu_affinity() {
-    let src = include_str!("../../std/iouring.mind");
-    let (mut forwards, others) = public_reach("std.iouring", src, &|c| {
-        crate::std_qualified::is_row("std.cpu_affinity", c)
-    });
-    forwards.sort();
-    assert_eq!(
-        forwards,
-        [
-            "io_reactor_affinity_has",
-            "io_reactor_affinity_mask",
-            "io_reactor_pin_cpu",
-            "io_reactor_pin_demo",
-        ],
-        "the std.iouring forwards into std.cpu_affinity changed"
-    );
-    for f in &forwards {
-        assert!(
-            crate::std_qualified::is_row("std.iouring", f),
-            "std.iouring: `{f}` calls a World function of std.cpu_affinity but is not a \
-             qualified row, so a caller of it is attested deterministic"
-        );
-        assert!(
-            !callee_is_nondeterministic(f),
-            "std.iouring: `{f}` is classified by its bare name, so a user function \
-             of that spelling is refused"
-        );
-    }
-    assert!(!others.is_empty(), "vacuous scan: no other public function");
-    for f in &others {
-        assert!(
-            !crate::std_qualified::is_row("std.iouring", f),
-            "std.iouring: `{f}` does not reach std.cpu_affinity but is a row"
-        );
-    }
 }

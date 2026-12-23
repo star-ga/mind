@@ -1,0 +1,243 @@
+// tools/mic3_reader/m3r_mem.mind — cells, unsigned 64-bit helpers, the reader
+// record and its arena.
+//
+// Dialect: i64 values only and `String` only as a parameter type of a helper
+// that takes a literal, so one source builds on the native back end and on the
+// MLIR route. Every function carries the m3r_ prefix (one flat namespace).
+//
+// The reader record (`c`, 64 cells) IS the decoded module handle:
+//   0 data address      1 data length        2 cursor
+//   3 error code        4, 5 error values    6 string budget left
+//   7 wire version      8 arena chunk list   9 arena cursor  10 arena end
+//  11 record shapes    12 string count      13 strings: [addr | len] each
+//  14 string index -> rank                  15 rank count
+//  16 rank -> a string index                17 next_id
+//  18 exports (ranks, ascending)            19 export count
+//  20 top-level stream 21 ids read          22 holds a ConstStr
+//  23 holds a value_types table             24, 25 struct_defs, count
+//  26, 27 const_array_defs, count           28, 29 repr_c_structs, count
+//  30 module value_types [rows | count]     32 body length
+//  33 sparse id list   34 sparse id count   35 dense id bound
+//  36 MAP entry count (-1: no MAP)          37 key of a MAP error [addr | len]
+//  38 1: the MAP holds an evidence or a signature key
+// Two strings with equal bytes have one rank, and ranks follow byte order, so
+// a node holds ranks and never compares bytes.
+
+pub fn m3r_b(p: i64, i: i64) -> i64 {
+    return __mind_load_i8(p + i) & 255;
+}
+
+pub fn m3r_g(p: i64, k: i64) -> i64 {
+    return __mind_load_i64(p + 8 * k);
+}
+
+pub fn m3r_s(p: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(p + 8 * k, v);
+    return v;
+}
+
+// 1 when a < b as unsigned 64-bit values.
+pub fn m3r_ult(a: i64, b: i64) -> i64 {
+    if (a ^ b) < 0 {
+        if a < 0 {
+            return 0;
+        }
+        return 1;
+    }
+    if a < b {
+        return 1;
+    }
+    return 0;
+}
+
+pub fn m3r_umax(a: i64, b: i64) -> i64 {
+    if m3r_ult(a, b) == 1 {
+        return b;
+    }
+    return a;
+}
+
+pub fn m3r_max_i64() -> i64 {
+    return 9223372036854775807;
+}
+
+// floor((2^64 - 1) / a) for a in 1 .. 2^63 - 1, as an unsigned value.
+fn m3r_top_div(a: i64) -> i64 {
+    let q: i64 = m3r_max_i64() / a;
+    let r: i64 = m3r_max_i64() - q * a;
+    if r >= a - r - 1 {
+        return 2 * q + 1;
+    }
+    return 2 * q;
+}
+
+// 1 when the unsigned product a * b passes 64 bits.
+pub fn m3r_mul_over(a: i64, b: i64) -> i64 {
+    if a == 0 || b == 0 || a == 1 || b == 1 {
+        return 0;
+    }
+    if a < 0 || b < 0 {
+        return 1;
+    }
+    return m3r_ult(m3r_top_div(a), b);
+}
+
+// Memory of `n` bytes, or a fail-closed exit (status 70, as an exhausted
+// native arena). Every caller bounds `n` by the input length first.
+pub fn m3r_alloc(n: i64) -> i64 {
+    let p: i64 = __mind_alloc(n);
+    if p == 0 {
+        __mind_sys_exit_group(70)
+    }
+    return p;
+}
+
+// `n` cells, all zero.
+pub fn m3r_zeros(n: i64) -> i64 {
+    let p: i64 = m3r_alloc(8 * n + 8);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(p + 8 * i, 0);
+        i = i + 1;
+    }
+    return p;
+}
+
+pub fn m3r_chunk_bytes() -> i64 {
+    return 65536;
+}
+
+fn m3r_chunk(c: i64, bytes: i64) -> i64 {
+    let p: i64 = m3r_alloc(bytes + 8);
+    m3r_s(p, 0, m3r_g(c, 8));
+    m3r_s(c, 8, p);
+    return p + 8;
+}
+
+// `n` cells from the arena of the module. A large request has its own chunk.
+pub fn m3r_cells(c: i64, n: i64) -> i64 {
+    let want: i64 = 8 * n;
+    if want > m3r_chunk_bytes() / 4 {
+        return m3r_chunk(c, want);
+    }
+    if m3r_g(c, 9) + want > m3r_g(c, 10) {
+        let p: i64 = m3r_chunk(c, m3r_chunk_bytes());
+        m3r_s(c, 9, p);
+        m3r_s(c, 10, p + m3r_chunk_bytes())
+    }
+    let at: i64 = m3r_g(c, 9);
+    m3r_s(c, 9, at + want);
+    return at;
+}
+
+// Release the module: every arena chunk, then the record.
+pub fn m3r_free(c: i64) -> i64 {
+    let mut p: i64 = m3r_g(c, 8);
+    while p != 0 {
+        let prev: i64 = m3r_g(p, 0);
+        __mind_free(p);
+        p = prev;
+    }
+    __mind_free(c);
+    return 0;
+}
+
+// The first error wins: a later one never replaces it. Returns 0.
+pub fn m3r_fail(c: i64, code: i64, a: i64, b: i64) -> i64 {
+    if m3r_g(c, 3) == 0 {
+        m3r_s(c, 3, code);
+        m3r_s(c, 4, a);
+        m3r_s(c, 5, b)
+    }
+    return 0;
+}
+
+pub fn m3r_err(c: i64) -> i64 {
+    return m3r_g(c, 3);
+}
+
+// 1 when a sorts before or equal to b (merge order of m3r_sort).
+fn m3r_le(a: i64, b: i64) -> i64 {
+    if m3r_ult(b, a) == 1 {
+        return 0;
+    }
+    return 1;
+}
+
+// Sort `n` cells ascending as unsigned values (bottom-up merge, stable).
+pub fn m3r_sort(p: i64, n: i64) -> i64 {
+    let tmp: i64 = m3r_alloc(8 * n + 8);
+    let mut width: i64 = 1;
+    while width < n {
+        let mut lo: i64 = 0;
+        while lo < n {
+            let mid: i64 = lo + width;
+            // Two runs that are in order already need no merge.
+            if mid < n {
+                if m3r_le(m3r_g(p, mid - 1), m3r_g(p, mid)) == 0 {
+                    let hi: i64 = m3r_min(mid + width, n);
+                    m3r_merge(p, tmp, lo, mid, hi);
+                    m3r_copy_cells(tmp + 8 * lo, p + 8 * lo, hi - lo)
+                }
+            }
+            lo = lo + 2 * width;
+        }
+        width = 2 * width;
+    }
+    __mind_free(tmp);
+    return p;
+}
+
+fn m3r_merge(p: i64, t: i64, lo: i64, mid: i64, hi: i64) -> i64 {
+    let mut i: i64 = lo;
+    let mut j: i64 = mid;
+    let mut k: i64 = lo;
+    while k < hi {
+        let mut left: i64 = 0;
+        if i < mid {
+            left = 1;
+            if j < hi {
+                left = m3r_le(m3r_g(p, i), m3r_g(p, j));
+            }
+        }
+        if left == 1 {
+            m3r_s(t, k, m3r_g(p, i));
+            i = i + 1;
+        } else {
+            m3r_s(t, k, m3r_g(p, j));
+            j = j + 1;
+        }
+        k = k + 1;
+    }
+    return 0;
+}
+
+pub fn m3r_min(a: i64, b: i64) -> i64 {
+    if a < b {
+        return a;
+    }
+    return b;
+}
+
+pub fn m3r_copy_cells(src: i64, dst: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        m3r_s(dst, i, m3r_g(src, i));
+        i = i + 1;
+    }
+    return n;
+}
+
+// Drop equal neighbours of a sorted run; returns the new count.
+pub fn m3r_unique(p: i64, n: i64) -> i64 {
+    let mut out: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        if out == 0 || m3r_g(p, i) != m3r_g(p, out - 1) {
+            m3r_s(p, out, m3r_g(p, i));
+            out = out + 1;
+        }
+        i = i + 1;
+    }
+    return out;
+}

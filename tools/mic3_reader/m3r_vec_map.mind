@@ -1,0 +1,50 @@
+// tools/mic3_reader/m3r_vec_map.mind — the end of an artifact, evidence and the 0x04 layout.
+// Stage and reason are the answer of the host compiler (m3r_self.mind).
+
+import m3r_self;
+
+pub fn m3r_vectors_map(t: i64) -> i64 {
+    m3r_vector(t, "maps.map_empty", "4d494333020001000201000213000000004d00", "valid", "");
+    m3r_vector(t, "maps.map_app", "4d494333020001000201000213000000004d0303612e6200017803622e63010903632e640202ff00", "valid", "");
+    m3r_vector(t, "maps.map_order", "4d494333020001000201000213000000004d0203622e63010903612e62000178", "canonical", "MAP epilogue byte 3 differs from its canonical re-encoding (keys out of canonical order, or a non-canonical value encoding)");
+    m3r_vector(t, "maps.map_order3", "4d494333020001000201000213000000004d0303612e62010203632e64010403622e630106", "canonical", "MAP epilogue byte 9 differs from its canonical re-encoding (keys out of canonical order, or a non-canonical value encoding)");
+    m3r_vector(t, "maps.map_dup", "4d494333020001000201000213000000004d0203612e62010203612e620102", "canonical", "MAP key `a.b` appears more than once");
+    m3r_vector(t, "maps.map_dup_far", "4d494333020001000201000213000000004d04017a01020161010201610104017a0106", "canonical", "MAP key `a` appears more than once");
+    m3r_vector(t, "maps.map_dup_cross", "4d494333020001000201000213000000004d0401610102017a0102017a010401610106", "canonical", "MAP key `z` appears more than once");
+    m3r_vector(t, "maps.map_dup_then_bad", "4d494333020001000201000213000000004d0201610102016109", "canonical", "MAP key `a` appears more than once");
+    m3r_vector(t, "maps.map_bad_then_dup", "4d494333020001000201000213000000004d0201610901610102", "canonical", "MAP epilogue is malformed (leftover bytes, or a non-minimal length encoding)");
+    m3r_vector(t, "maps.map_tag", "4d494333020001000201000213000000004d0103612e6203", "canonical", "MAP epilogue is malformed (leftover bytes, or a non-minimal length encoding)");
+    m3r_vector(t, "maps.map_utf8key", "4d494333020001000201000213000000004d0101ff0102", "canonical", "MAP epilogue is malformed (leftover bytes, or a non-minimal length encoding)");
+    m3r_vector(t, "maps.map_utf8val", "4d494333020001000201000213000000004d0103612e620002c328", "canonical", "MAP epilogue is malformed (leftover bytes, or a non-minimal length encoding)");
+    m3r_vector(t, "maps.map_pad", "4d494333020001000201000213000000004d8000", "canonical", "MAP epilogue is malformed (leftover bytes, or a non-minimal length encoding)");
+    m3r_vector(t, "maps.map_padlen", "4d494333020001000201000213000000004d018100610102", "canonical", "MAP epilogue is malformed (leftover bytes, or a non-minimal length encoding)");
+    m3r_vector(t, "maps.map_padint", "4d494333020001000201000213000000004d010161018200", "canonical", "MAP epilogue is malformed (leftover bytes, or a non-minimal length encoding)");
+    m3r_vector(t, "maps.map_count", "4d494333020001000201000213000000004d32", "canonical", "MAP epilogue is malformed (leftover bytes, or a non-minimal length encoding)");
+    m3r_vector(t, "maps.map_countmax", "4d494333020001000201000213000000004d(ff)*9;01", "canonical", "MAP epilogue is malformed (leftover bytes, or a non-minimal length encoding)");
+    m3r_vector(t, "maps.map_trail", "4d494333020001000201000213000000004d0103612e62010200", "canonical", "MAP epilogue is malformed (leftover bytes, or a non-minimal length encoding)");
+    m3r_vector(t, "maps.map_cut", "4d494333020001000201000213000000004d0103612e6200037879", "canonical", "MAP epilogue is malformed (leftover bytes, or a non-minimal length encoding)");
+    m3r_vector(t, "maps.map_bodybad", "4d494333020000000201000213000000004d01", "canonical", "MAP epilogue is malformed (leftover bytes, or a non-minimal length encoding)");
+    m3r_vector(t, "maps.map_key_signature.scheme", "4d494333020001000201000213000000004d01107369676e61747572652e736368656d65000178", "unverified", "");
+    m3r_vector(t, "maps.map_key_signature.pubkey", "4d494333020001000201000213000000004d01107369676e61747572652e7075626b6579000178", "unverified", "");
+    m3r_vector(t, "maps.map_key_signature.ed25519", "4d494333020001000201000213000000004d01117369676e61747572652e65643235353139000178", "unverified", "");
+    m3r_vector(t, "maps.map_key_signature.mldsa", "4d494333020001000201000213000000004d010f7369676e61747572652e6d6c647361000178", "unverified", "");
+    m3r_vector(t, "maps.map_key_signature.mldsa_pubkey", "4d494333020001000201000213000000004d01167369676e61747572652e6d6c6473615f7075626b6579000178", "unverified", "");
+    m3r_vector(t, "maps.map_key_signature.mldsa87", "4d494333020001000201000213000000004d01117369676e61747572652e6d6c6473613837000178", "unverified", "");
+    m3r_vector(t, "maps.map_key_signature.mldsa87_pubkey", "4d494333020001000201000213000000004d01187369676e61747572652e6d6c64736138375f7075626b6579000178", "unverified", "");
+    m3r_vector(t, "maps.map_key_signature.slhdsa", "4d494333020001000201000213000000004d01107369676e61747572652e736c68647361000178", "unverified", "");
+    m3r_vector(t, "maps.map_key_signature.slhdsa_pubkey", "4d494333020001000201000213000000004d01177369676e61747572652e736c686473615f7075626b6579000178", "unverified", "");
+    m3r_vector(t, "maps.map_key_signature.x", "4d494333020001000201000213000000004d010b7369676e61747572652e78000178", "canonical", "MAP key `signature.x` is in the reserved `signature.` namespace but is not a defined key of it; the reader does not know this key");
+    m3r_vector(t, "maps.map_key_signature.", "4d494333020001000201000213000000004d010a7369676e61747572652e000178", "canonical", "MAP key `signature.` is in the reserved `signature.` namespace but is not a defined key of it; the reader does not know this key");
+    m3r_vector(t, "maps.map_key_signature.mldsa8", "4d494333020001000201000213000000004d01107369676e61747572652e6d6c64736138000178", "canonical", "MAP key `signature.mldsa8` is in the reserved `signature.` namespace but is not a defined key of it; the reader does not know this key");
+    m3r_vector(t, "maps.map_key_evidence_chain.collapse_receipts", "4d494333020001000201000213000000004d012065766964656e63655f636861696e2e636f6c6c617073655f7265636569707473000178", "unverified", "");
+    m3r_vector(t, "maps.map_key_evidence_chain.x", "4d494333020001000201000213000000004d011065766964656e63655f636861696e2e78000178", "canonical", "MAP key `evidence_chain.x` is in the reserved `evidence_chain.` namespace but is not a defined key of it; the reader does not know this key");
+    m3r_vector(t, "maps.map_key_evidence_chain.", "4d494333020001000201000213000000004d010f65766964656e63655f636861696e2e000178", "canonical", "MAP key `evidence_chain.` is in the reserved `evidence_chain.` namespace but is not a defined key of it; the reader does not know this key");
+    m3r_vector(t, "maps.map_key_evidence_chain.parentt", "4d494333020001000201000213000000004d011665766964656e63655f636861696e2e706172656e7474000178", "canonical", "MAP key `evidence_chain.parentt` is in the reserved `evidence_chain.` namespace but is not a defined key of it; the reader does not know this key");
+    m3r_vector(t, "layout.draft_valid", "4d49433304000000000100010100540000000001000001", "unsupported", "MIC3 version 0x04 is the draft semantic layout, which this reader does not cover");
+    m3r_vector(t, "layout.draft_cut", "4d49433304", "unsupported", "MIC3 version 0x04 is the draft semantic layout, which this reader does not cover");
+    m3r_vector(t, "layout.draft_noise", "4d49433304ffffffffff", "unsupported", "MIC3 version 0x04 is the draft semantic layout, which this reader does not cover");
+    m3r_vector(t, "evidence.evidence_whole", "4d4943330201046d61696e0100031500000100000201000e17010001000013000000004d061a65766964656e63655f636861696e2e64657465726d696e69736d000d64657465726d696e69737469631565766964656e63655f636861696e2e736368656d6101041865766964656e63655f636861696e2e73756273747261746500036370751865766964656e63655f636861696e2e746f6f6c636861696e002f302e31302e362b363736666339303430343834396334613236326235643938656339353739656437343936393630391965766964656e63655f636861696e2e74726163655f686173680220d1b256d65c614db9aa96f345c7e92e99fe2894f9769dd3b5b30a22f11bacd55c1e65766964656e63655f636861696e2e74726163655f686173685f6b696e64000a6d6963332d6279746573", "unverified", "");
+    m3r_vector(t, "evidence.evidence_body_changed", "4d4943330201046c61696e0100031500000100000201000e17010001000013000000004d061a65766964656e63655f636861696e2e64657465726d696e69736d000d64657465726d696e69737469631565766964656e63655f636861696e2e736368656d6101041865766964656e63655f636861696e2e73756273747261746500036370751865766964656e63655f636861696e2e746f6f6c636861696e002f302e31302e362b363736666339303430343834396334613236326235643938656339353739656437343936393630391965766964656e63655f636861696e2e74726163655f686173680220d1b256d65c614db9aa96f345c7e92e99fe2894f9769dd3b5b30a22f11bacd55c1e65766964656e63655f636861696e2e74726163655f686173685f6b696e64000a6d6963332d6279746573", "unverified", "");
+    m3r_vector(t, "evidence.evidence_hash_changed", "4d4943330201046d61696e0100031500000100000201000e17010001000013000000004d061a65766964656e63655f636861696e2e64657465726d696e69736d000d64657465726d696e69737469631565766964656e63655f636861696e2e736368656d6101041865766964656e63655f636861696e2e73756273747261746500036370751865766964656e63655f636861696e2e746f6f6c636861696e002f302e31302e362b363736666339303430343834396334613236326235643938656339353739656437343936393630391965766964656e63655f636861696e2e74726163655f686173680220d1b257d65c614db9aa96f345c7e92e99fe2894f9769dd3b5b30a22f11bacd55c1e65766964656e63655f636861696e2e74726163655f686173685f6b696e64000a6d6963332d6279746573", "unverified", "");
+    return 0;
+}

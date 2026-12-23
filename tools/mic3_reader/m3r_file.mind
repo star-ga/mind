@@ -1,0 +1,38 @@
+// tools/mic3_reader/m3r_file.mind — read one file into memory.
+
+import m3r_mem;
+import m3r_wire;
+
+// Read the file into chunks that grow with the bytes that arrive, up to one
+// byte above the input limit. `out` gets [address | length]; -1 on an error.
+pub fn m3r_slurp(fd: i64, out: i64) -> i64 {
+    let mut cap: i64 = 65536;
+    let mut buf: i64 = m3r_alloc(cap + 1);
+    let mut n: i64 = 0;
+    while n <= m3r_max_input() {
+        if n == cap {
+            let more: i64 = m3r_alloc(4 * cap + 1);
+            let mut i: i64 = 0;
+            while i < n {
+                __mind_store_i64(more + i, __mind_load_i64(buf + i));
+                i = i + 8;
+            }
+            __mind_free(buf);
+            buf = more;
+            cap = 4 * cap;
+        }
+        let got: i64 = __mind_read(fd, buf + n, cap - n, 0 - 1);
+        if got < 0 {
+            return 0 - 1;
+        }
+        if got == 0 {
+            m3r_s(out, 0, buf);
+            m3r_s(out, 1, n);
+            return 0;
+        }
+        n = n + got;
+    }
+    m3r_s(out, 0, buf);
+    m3r_s(out, 1, n);
+    return 0;
+}

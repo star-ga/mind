@@ -1,0 +1,44 @@
+// tools/mic3_reader/m3r_test.mind — the vectors under `mindc test`:
+//   cd tools/mic3_reader && mindc test .
+// A built program runs the same ones with `mic3_reader --selftest`.
+
+import m3r_mem;
+import m3r_self;
+import m3r_say;
+import m3r_vec;
+
+// The evaluator of `mindc test` knows a string record only by its address, a
+// small number at first, and refuses to compare two integers that equal such
+// addresses. One large block moves every literal above the counters used here.
+fn m3r_start(fd: i64) -> i64 {
+    m3r_alloc(16777216);
+    return m3r_tally(fd);
+}
+
+#[test]
+fn every_vector_has_the_verdict_of_the_host() {
+    let t: i64 = m3r_start(m3r_writer(1, 4096));
+    m3r_all_vectors(t);
+    m3r_finish(m3r_g(t, 2));
+    assert (m3r_g(t, 0) > 600, "the vectors ran");
+    assert (m3r_g(t, 1) == 0, "a vector differs from the host");
+}
+
+#[test]
+fn a_wrong_expectation_is_a_failure() {
+    let t: i64 = m3r_start(m3r_writer(0 - 1, 1));
+    m3r_vector(t, "empty file", "", "valid", "");
+    m3r_vector(t, "empty file", "", "parse", "ULEB128 overflow");
+    assert (m3r_g(t, 1) == 2, "both wrong expectations are counted");
+}
+
+#[test]
+fn unsigned_helpers_cover_the_top_bit() {
+    let top: i64 = 0 - 1;
+    assert (m3r_ult(5, top) == 1, "5 is below 2^64 - 1");
+    assert (m3r_ult(top, 5) == 0, "2^64 - 1 is not below 5");
+    assert (m3r_mul_over(4294967296, 4294967295) == 0, "2^64 - 2^32 fits");
+    assert (m3r_mul_over(4294967296, 4294967296) == 1, "2^64 does not fit");
+    assert (m3r_mul_over(3, 6148914691236517205) == 0, "2^64 - 1 fits");
+    assert (m3r_mul_over(3, 6148914691236517206) == 1, "2^64 + 2 does not fit");
+}

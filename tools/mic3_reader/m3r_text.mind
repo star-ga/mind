@@ -1,0 +1,209 @@
+// tools/mic3_reader/m3r_text.mind — UTF-8 checks, the string table and its
+// ranks.
+
+import m3r_mem;
+import m3r_wire;
+
+fn m3r_cont(p: i64, i: i64, lo: i64, hi: i64) -> i64 {
+    let v: i64 = m3r_b(p, i);
+    if v < lo || v > hi {
+        return 0;
+    }
+    return 1;
+}
+
+// Bytes of the well-formed sequence at p[i .. n), or 0.
+fn m3r_utf8_step(p: i64, i: i64, n: i64) -> i64 {
+    let v: i64 = m3r_b(p, i);
+    if v < 128 {
+        return 1;
+    }
+    if v < 194 || v > 244 {
+        return 0;
+    }
+    if v < 224 {
+        if n - i < 2 {
+            return 0;
+        }
+        return 2 * m3r_cont(p, i + 1, 128, 191);
+    }
+    let mut lo: i64 = 128;
+    let mut hi: i64 = 191;
+    if v < 240 {
+        if n - i < 3 {
+            return 0;
+        }
+        if v == 224 {
+            lo = 160;
+        }
+        if v == 237 {
+            hi = 159;
+        }
+        return 3 * m3r_cont(p, i + 1, lo, hi) * m3r_cont(p, i + 2, 128, 191);
+    }
+    if n - i < 4 {
+        return 0;
+    }
+    if v == 240 {
+        lo = 144;
+    }
+    if v == 244 {
+        hi = 143;
+    }
+    return 4 * m3r_cont(p, i + 1, lo, hi) * m3r_cont(p, i + 2, 128, 191) * m3r_cont(p, i + 3, 128, 191);
+}
+
+// 1 when the n bytes at p are well-formed UTF-8 (no surrogate, no overlong
+// form, nothing above U+10FFFF).
+pub fn m3r_utf8(p: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        let step: i64 = m3r_utf8_step(p, i, n);
+        if step == 0 {
+            return 0;
+        }
+        i = i + step;
+    }
+    return 1;
+}
+
+// Byte order of two ranges: -1, 0 or 1.
+pub fn m3r_cmp(a: i64, an: i64, b: i64, bn: i64) -> i64 {
+    let n: i64 = m3r_min(an, bn);
+    let mut i: i64 = 0;
+    while i < n {
+        let d: i64 = m3r_b(a, i) - m3r_b(b, i);
+        if d < 0 {
+            return 0 - 1;
+        }
+        if d > 0 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    if an < bn {
+        return 0 - 1;
+    }
+    if an > bn {
+        return 1;
+    }
+    return 0;
+}
+
+fn m3r_cmp_at(tab: i64, x: i64, y: i64) -> i64 {
+    return m3r_cmp(m3r_g(tab, 2 * x), m3r_g(tab, 2 * x + 1), m3r_g(tab, 2 * y), m3r_g(tab, 2 * y + 1));
+}
+
+fn m3r_str_merge(tab: i64, p: i64, t: i64, lo: i64, mid: i64, hi: i64) -> i64 {
+    let mut i: i64 = lo;
+    let mut j: i64 = mid;
+    let mut k: i64 = lo;
+    while k < hi {
+        let mut left: i64 = 0;
+        if i < mid {
+            left = 1;
+            if j < hi {
+                if m3r_cmp_at(tab, m3r_g(p, i), m3r_g(p, j)) > 0 {
+                    left = 0;
+                }
+            }
+        }
+        if left == 1 {
+            m3r_s(t, k, m3r_g(p, i));
+            i = i + 1;
+        } else {
+            m3r_s(t, k, m3r_g(p, j));
+            j = j + 1;
+        }
+        k = k + 1;
+    }
+    return 0;
+}
+
+// Order the entries [addr | len] of `tab` by their bytes: fills `order` with
+// the entry indices. n log n compares, whatever the bytes are.
+pub fn m3r_order(tab: i64, n: i64, order: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        m3r_s(order, i, i);
+        i = i + 1;
+    }
+    let tmp: i64 = m3r_alloc(8 * n + 8);
+    let mut width: i64 = 1;
+    while width < n {
+        let mut lo: i64 = 0;
+        while lo < n {
+            let mid: i64 = lo + width;
+            // Two runs that are in order already need no merge.
+            if mid < n {
+                if m3r_cmp_at(tab, m3r_g(order, mid - 1), m3r_g(order, mid)) > 0 {
+                    let hi: i64 = m3r_min(mid + width, n);
+                    m3r_str_merge(tab, order, tmp, lo, mid, hi);
+                    m3r_copy_cells(tmp + 8 * lo, order + 8 * lo, hi - lo)
+                }
+            }
+            lo = lo + 2 * width;
+        }
+        width = 2 * width;
+    }
+    __mind_free(tmp);
+    return n;
+}
+
+// Give each string its rank; equal strings share one.
+fn m3r_ranks(c: i64, n: i64) -> i64 {
+    let tab: i64 = m3r_g(c, 13);
+    let order: i64 = m3r_cells(c, n + 1);
+    m3r_order(tab, n, order);
+    let rank_of: i64 = m3r_cells(c, n + 1);
+    let first: i64 = m3r_cells(c, n + 1);
+    let mut ranks: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let idx: i64 = m3r_g(order, i);
+        if i == 0 || m3r_cmp_at(tab, m3r_g(order, i - 1), idx) != 0 {
+            m3r_s(first, ranks, idx);
+            ranks = ranks + 1;
+        }
+        m3r_s(rank_of, idx, ranks - 1);
+        i = i + 1;
+    }
+    m3r_s(c, 14, rank_of);
+    m3r_s(c, 15, ranks);
+    m3r_s(c, 16, first);
+    return ranks;
+}
+
+// The string table: a count, then length and bytes of each entry.
+pub fn m3r_string_table(c: i64) -> i64 {
+    let n: i64 = m3r_count(c);
+    if m3r_err(c) != 0 {
+        return 0;
+    }
+    let tab: i64 = m3r_cells(c, 2 * m3r_room(c, n, 1) + 2);
+    let mut i: i64 = 0;
+    while i < n {
+        let size: i64 = m3r_uleb(c);
+        if m3r_err(c) != 0 {
+            return 0;
+        }
+        if m3r_ult(m3r_g(c, 1), size) == 1 {
+            return m3r_fail(c, 8, size, m3r_g(c, 1));
+        }
+        if size > m3r_remain(c) {
+            return m3r_fail(c, 4, 0, 0);
+        }
+        let at: i64 = m3r_g(c, 0) + m3r_g(c, 2);
+        if m3r_utf8(at, size) == 0 {
+            return m3r_fail(c, 9, 0, 0);
+        }
+        m3r_s(tab, 2 * i, at);
+        m3r_s(tab, 2 * i + 1, size);
+        m3r_s(c, 2, m3r_g(c, 2) + size);
+        i = i + 1;
+    }
+    m3r_s(c, 12, n);
+    m3r_s(c, 13, tab);
+    m3r_ranks(c, n);
+    return n;
+}
