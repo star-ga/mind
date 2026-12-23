@@ -169,6 +169,10 @@ CASES = [
     (SRC_B, "s_local", True),
 ]
 
+# The probe stands in a function, and a function does not see a `let` of the module: the
+# compiler must refuse these names there, though the name table of the module holds them.
+MODULE_LETS = {"top_let", "top_mut", "brace_trap"}
+
 TOKEN_RE = re.compile(r'"[^"\n]*"|\'[^\'\n]*\'|[A-Za-z_]\w*|\S')
 
 
@@ -361,7 +365,7 @@ def main():
             if live_ok:
                 live = live_member(mindc, src, name, workdir, idx)
                 live_checked += 1
-                ok = got == exp == live
+                ok = got == exp and live == (0 if name in MODULE_LETS else exp)
                 live_s = str(live)
             else:
                 live = None

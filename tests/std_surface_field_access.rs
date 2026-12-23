@@ -320,10 +320,9 @@ fn field_assign_unknown_receiver_fails_closed() {
 }
 
 #[test]
-fn field_access_module_scope_binding_visible_inside_fn_body() {
-    // A struct bound at module scope must be visible to FieldAccess
-    // inside a function body — fn_struct_env starts as a clone of the
-    // outer struct_env.
+fn field_access_of_a_module_scope_binding_is_refused_inside_fn_body() {
+    // A function does not see a `let` outside of it: a field of a struct that is
+    // bound at module scope has no receiver in the body, and lowering refuses it.
     let module = Module {
         items: vec![
             Node::StructDef {
@@ -369,24 +368,13 @@ fn field_access_module_scope_binding_visible_inside_fn_body() {
         ..Default::default()
     };
 
-    let ir = lower_to_ir(&module).expect("lowering");
-
-    // Locate the FnDef body and verify it contains a __mind_load_i64.
-    let fn_body_loads: usize = ir
-        .instrs
-        .iter()
-        .filter_map(|i| match i {
-            Instr::FnDef { body, .. } => Some(
-                body.iter()
-                    .filter(|b| matches!(b, Instr::Call { name, .. } if name == "__mind_load_i64"))
-                    .count(),
-            ),
-            _ => None,
-        })
-        .sum();
-
-    assert_eq!(
-        fn_body_loads, 1,
-        "FieldAccess inside fn body must resolve via cloned module-scope struct_env"
+    let refusal = lower_to_ir(&module).expect_err("a function does not see the module let");
+    assert!(
+        matches!(
+            &refusal,
+            MaterializationRefusal::InvalidLoweringReceiver { operation, .. }
+                if *operation == "struct field read"
+        ),
+        "{refusal:?}"
     );
 }
