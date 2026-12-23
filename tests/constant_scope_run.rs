@@ -95,3 +95,14 @@ fn an_imported_constant_reads_the_constants_of_its_module() {
         );
     }
 }
+
+/// A local whose type has the fields of the constant in another order: the constant of the
+/// constant reads its own type.
+#[test]
+fn a_field_of_a_constant_is_read_by_the_type_of_the_constant() {
+    let main = "struct A { x: i64, y: i64 }\nstruct B { y: i64, x: i64 }\n\
+        const P: A = A { x: 1, y: 2 };\nconst Q: i64 = P.x;\n\
+        fn mk(k: i64) -> B { return B { y: 30, x: 40 }; }\n\
+        fn score() -> i64 { let P: B = mk(1); return Q + P.x; }";
+    assert_both("constant_field_order", main, &[], 41);
+}

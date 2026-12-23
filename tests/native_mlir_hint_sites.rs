@@ -210,3 +210,15 @@ fn the_lane_import_backstop_refuses_with_the_build_advice() {
         None,
     );
 }
+
+/// signed_postfix.rs, a sign in front of an index. The MLIR build gives 6 for this program.
+#[test]
+fn a_sign_in_front_of_an_index_refuses_with_the_build_advice() {
+    assert_site(
+        "fn main() -> i64 { let a: [i64; 2] = [3, 4]; return -a[1] + 10; }\n",
+        "(native.sign_before_postfix)",
+        "`-(a[1])`, or rerun with `--backend mlir`\n",
+        "`-(a[1])`\n",
+        None,
+    );
+}

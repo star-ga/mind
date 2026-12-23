@@ -59,6 +59,13 @@ fn the_constant_is_back_after_the_loop() {
 3 10 let mut s: i64 = 0; if c > 0 { for N in 0..c { for N in 0..c { if N == 1 { continue; } } s = s + N; } } return s + N;
 3 12 let xs: array<i64> = [2, c]; let mut s: i64 = 0; if c > 0 { for N in xs { s = s + N; } } return s + N;
 3 13 let xs: array<i64> = [1, 2, c]; let mut s: i64 = 0; if c > 0 { for N in 0..3 { s = s + xs[N]; } } return s + N;
+// The constant is read in the branch that holds the loop.
+3 7 let mut s: i64 = 0; if s == 0 { for N in 0..c { s = s + 1; } return N; } return 0;
+3 7 let mut r: i64 = 0; if c > 0 { for N in 0..c { } r = N; } return r;
+3 7 let a: i64 = if c > 0 { for N in 0..c { } N } else { 0 }; return a;
+3 7 if c > 0 { for N in 0..c { } N } else { 0 }
+3 7 let mut s: i64 = 0; if c > 0 { for N in 0..c { } for i in 0..N { s = s + 1; } } return s;
+3 7 let mut s: i64 = 0; for N in 0..c { } for N in 0..N { s = s + 1; } return s;
 ",
     );
 }
