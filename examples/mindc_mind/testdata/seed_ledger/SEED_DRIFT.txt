@@ -64,3 +64,8 @@ examples/mindc_mind/nb_parse_policy_body.mind	7278a9080	new part, not in the see
 examples/mindc_mind/nb_parse_policy.mind	7278a9080	new part, not in the seed yet
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_parse_policy_body.mind	7278a9080	new part, no G2 row (as for the other parts)
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_parse_policy.mind	7278a9080	new part, no G2 row (as for the other parts)
+examples/mindc_mind/nb_parse_item.mind	7278a9080	new part, not in the seed yet
+examples/mindc_mind/nb_parse_attr.mind	7278a9080	new part, not in the seed yet
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_parse_item.mind	7278a9080	new part, no G2 row (as for the other parts)
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_parse_attr.mind	7278a9080	new part, no G2 row (as for the other parts)
+examples/mindc_mind/nb_attr_mark.mind	7278a9080	comments name the new home of the token walks

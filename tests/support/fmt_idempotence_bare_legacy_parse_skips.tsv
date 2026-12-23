@@ -411,3 +411,4 @@ examples/mindc_mind/nb_parse_const.mind
 examples/mindc_mind/nb_parse_block.mind
 examples/mindc_mind/nb_parse_policy_body.mind
 examples/mindc_mind/main.mind
+examples/mindc_mind/nb_parse_attr.mind

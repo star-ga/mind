@@ -5,7 +5,7 @@
 // Attribute and policy names of the parser (moved verbatim from main.mind):
 // the packed name words, the inert attribute names, the NERVE policy name
 // sets, and the raw_memory capability mark: its mark word, its two names
-// and the E2502 line. main.mind keeps the token walks and passes spans.
+// and the E2502 line. nb_parse_attr.mind holds the token walks and passes spans.
 // PART RULE: nb_emit_core and nbt_fvc_names only.
 
 import nb_emit_core;
@@ -93,7 +93,7 @@ pub fn attr_span_is_bimap(buf: i64, lo: i64, hi: i64) -> i64 {
 }
 
 // 1 iff buf[lo..lo+n) names `test`, `repr` or `protection`, the inert
-// attributes that attr_is_known_inert (main.mind) admits with any tail.
+// attributes that attr_is_known_inert (nb_parse_attr.mind) admits with any tail.
 pub fn attr_name_is_inert(buf: i64, lo: i64, n: i64) -> i64 {
     if n == 4 {
         // "test"
@@ -266,7 +266,7 @@ pub fn nbam_is_sealed(buf: i64, lo: i64, hi: i64) -> i64 {
     tc_fvc_eq2(tc_fvc_word(buf, lo, hi, 0), 0, hi - lo, 110386772796787, 0, 6)
 }
 
-// The E2502 line on fd 2 (rawmem_report, main.mind); returns the status 3.
+// The E2502 line on fd 2 (rawmem_report, nb_parse_attr.mind); returns the status 3.
 pub fn nbam_report_e2502() -> i64 {
     // "error[backend-native]: E2502 invalid `raw_memory` attribute: it stands before
     // a fn, with no argument or `sealed`. No artifact written.\n" (135 bytes)

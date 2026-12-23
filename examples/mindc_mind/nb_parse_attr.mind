@@ -1,0 +1,194 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Attributes in front of an item: the inert names, the raw_memory mark and its
+// report, and the skip to the item.
+
+import std.vec;
+import nb_emit_core;
+import nb_ast;
+import nb_attr_mark;
+import nb_lex_kinds;
+import nb_lex_words;
+import nb_parse_result;
+import nb_parse_skip;
+import nb_parse_bimap;
+import nb_parse_policy;
+import nb_parse_item;
+
+pub fn attr_is_known_inert(buf: i64, toks: Vec, pos: i64) -> i64 {
+    if tok_kind(toks, pos) != tk_ident() {
+        return 0;
+    }
+    let lo: i64 = tok_lo(toks, pos);
+    let n: i64 = tok_hi(toks, pos) - lo;
+    if attr_span_is_inline(buf, lo, lo + n) == 1 {
+        if tok_kind(toks, pos + 1) == tk_rbracket() {
+            return 1;
+        }
+        return 0;
+    }
+    attr_name_is_inert(buf, lo, n)
+}
+
+pub fn parse_bimap_attr(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    if tok_kind(toks, pos + 3) == tk_rbracket() {
+        let item_pos: i64 = pos + 4;
+        if tok_kind(toks, item_pos) == tk_ident() {
+            let ilo: i64 = tok_lo(toks, item_pos);
+            let ihi: i64 = tok_hi(toks, item_pos);
+            if is_enum_kw(buf, ilo, ihi) == 1 {
+                if tok_kind(toks, item_pos + 1) == tk_ident() {
+                    if tok_kind(toks, item_pos + 2) == tk_lbrace() {
+                        if bimap_enum_valid(buf, toks, item_pos + 3, item_pos + 3, 0) == 1 {
+                            let d: ParseResult = parse_struct_def(toks, item_pos, buf);
+                            let marker: i64 = ast_new_bimap_marker(tok_lo(toks, pos), ast_span_hi(pr_node(d)), pr_node(d), 1, tok_lo(toks, item_pos + 1), tok_hi(toks, item_pos + 1));
+                            return pr_new(pr_pos(d), marker);
+                        }
+                    }
+                }
+            }
+            if is_const_kw(buf, ilo, ihi) == 1 {
+                if tok_kind(toks, item_pos + 1) == tk_ident() {
+                    let ckind: i64 = bimap_const_kind(buf, toks, item_pos);
+                    if ckind > 0 {
+                        let afterc: i64 = bimap_const_after(buf, toks, item_pos);
+                        if afterc > 0 {
+                            let marker2: i64 = ast_new_bimap_marker(tok_lo(toks, pos), tok_hi(toks, afterc - 1), 0, ckind, tok_lo(toks, item_pos + 1), tok_hi(toks, item_pos + 1));
+                            return pr_new(afterc, marker2);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    parse_unknown_item(toks, pos)
+}
+
+// The raw_memory attribute (the raw_memory capability mark) whose name token is at `pos`, after `#[`:
+// 0 another name, 1 `raw_memory]`, 2 `raw_memory(sealed)]`, 3 raw_memory with
+// any other argument list (E2502). The names are in nb_attr_mark.mind.
+pub fn attr_raw_memory_kind(buf: i64, toks: Vec, pos: i64) -> i64 {
+    if tok_kind(toks, pos) != tk_ident() {
+        return 0;
+    }
+    let lo: i64 = tok_lo(toks, pos);
+    let hi: i64 = tok_hi(toks, pos);
+    if nbam_is_raw_memory(buf, lo, hi) == 0 {
+        return 0;
+    }
+    if tok_kind(toks, pos + 1) == tk_rbracket() {
+        return 1;
+    }
+    if tok_kind(toks, pos + 1) == tk_lparen() {
+        if tok_kind(toks, pos + 2) == tk_ident() {
+            if tok_kind(toks, pos + 3) == tk_rparen() {
+                if tok_kind(toks, pos + 4) == tk_rbracket() {
+                    if nbam_is_sealed(buf, tok_lo(toks, pos + 2), tok_hi(toks, pos + 2)) == 1 {
+                        return 2;
+                    }
+                }
+            }
+        }
+    }
+    3
+}
+
+// 1 iff the token at `pos` opens an attribute: the byte `#`, then `[`.
+pub fn attr_opens_at(buf: i64, toks: Vec, pos: i64) -> i64 {
+    if at_eof(toks, pos) == 1 {
+        return 0;
+    }
+    if load_byte(buf, tok_lo(toks, pos)) != 35 {
+        return 0;
+    }
+    if tok_kind(toks, pos + 1) != tk_lbracket() {
+        return 0;
+    }
+    1
+}
+
+// The raw_memory mark that the attribute run from `pos` (a `#` token) records on
+// its item: 0 none, 1 `#[raw_memory]`, 2 `#[raw_memory(sealed)]`, 3 a wrong use
+// (E2502): another argument, a second raw_memory attribute in the run, or an item
+// that is not `fn` or `pub fn`.
+pub fn rawmem_run_mark(buf: i64, toks: Vec, pos: i64) -> i64 {
+    let mut p: i64 = pos;
+    let mut mark: i64 = 0;
+    while attr_opens_at(buf, toks, p) == 1 {
+        mark = nbam_mark_step(mark, attr_raw_memory_kind(buf, toks, p + 2));
+        p = skip_balanced_bracket(toks, p + 2, 1);
+    }
+    if mark == 0 {
+        return 0;
+    }
+    if tok_kind(toks, p) == tk_kw_fn() {
+        return mark;
+    }
+    if tok_kind(toks, p) == tk_kw_pub() {
+        if tok_kind(toks, p + 1) == tk_kw_fn() {
+            return mark;
+        }
+    }
+    3
+}
+
+// 1 iff token i of the user region opens an attribute run with a raw_memory mark of a wrong use.
+pub fn rawmem_bad_at(src: i64, user_lo: i64, toks: Vec, i: i64) -> i64 {
+    if tok_lo(toks, i) < user_lo {
+        return 0;
+    }
+    if rawmem_run_mark(src, toks, i) == 3 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff any token of the user region opens a raw_memory mark of a wrong use, at any depth: the
+// parser skips the body of a struct, an enum and a const value, so only this walk sees a mark there.
+pub fn rawmem_scan(src: i64, user_lo: i64, toks: Vec) -> i64 {
+    let mut i: i64 = 0;
+    let mut bad: i64 = 0;
+    while bad + at_eof(toks, i) == 0 {
+        bad = rawmem_bad_at(src, user_lo, toks, i);
+        i = i + 1;
+    }
+    bad
+}
+
+// The E2502 refusal: when a raw_memory attribute of the user region is a wrong
+// use, one line on fd 2 and the status 3; else 0. Runs on the fail path only.
+pub fn rawmem_report(src: i64, user_lo: i64, toks: Vec) -> i64 {
+    nbam_report_if(rawmem_scan(src, user_lo, toks))
+}
+
+// 1 iff the item at `pos` opens with an attribute that parse_item skips: a
+// known inert or a policy attribute, or a raw_memory mark that rawmem_run_mark
+// accepts (a wrong use stays poison). A bimap attribute is an item of its own.
+pub fn parse_item_attr_skips(toks: Vec, pos: i64, buf: i64) -> i64 {
+    if load_byte(buf, tok_lo(toks, pos)) != 35 {
+        return 0;
+    }
+    if tok_kind(toks, pos + 1) != tk_lbracket() {
+        return 0;
+    }
+    if tok_kind(toks, pos + 2) == tk_ident() {
+        if attr_span_is_bimap(buf, tok_lo(toks, pos + 2), tok_hi(toks, pos + 2)) == 1 {
+            return 0;
+        }
+    }
+    if attr_raw_memory_kind(buf, toks, pos + 2) > 0 {
+        if rawmem_run_mark(buf, toks, pos) < 3 {
+            return 1;
+        }
+        return 0;
+    }
+    if attr_is_known_inert(buf, toks, pos + 2) == 1 {
+        return 1;
+    }
+    if attr_policy_kind(buf, toks, pos + 2) > 0 {
+        return 1;
+    }
+    0
+}

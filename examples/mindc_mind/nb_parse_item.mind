@@ -1,0 +1,240 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Item parsers: struct, const, type alias, extern block, fn, parameters and `use`.
+
+import std.vec;
+import nb_ast;
+import nb_lex_kinds;
+import nb_parse_node;
+import nb_parse_result;
+import nb_parse_skip;
+import nb_parse_type_end;
+import nb_type_alias;
+import nb_parse_block;
+
+// Parse a struct definition: consume `struct Name { ... }` and return a single
+// ast_struct_def leaf node so the emitter can emit exactly one stub for it.
+pub fn parse_struct_def(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let lo: i64 = tok_lo(toks, pos);
+    let after: i64 = skip_to_rbrace(toks, pos + 2);
+    let hi: i64 = tok_hi(toks, after - 1);
+    let n: i64 = ast_new_leaf(ast_struct_def(), lo, hi);
+    pr_new(after, n)
+}
+
+// Parse a top-level `const NAME: TYPE = EXPR` as a single declaration item.
+// It lowers to one `const.i64 0` / `output` placeholder (emit_item_stub), exactly
+// as mindc-Rust lowers a scalar/string const declaration (the value is inlined at
+// each use site, so the declaration is a unit no-op). Reuses ast_struct_def as the
+// stub-leaf kind so emit_program_items emits exactly one stub for it.
+pub fn parse_const_decl(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let lo: i64 = tok_lo(toks, pos);
+    let after: i64 = skip_const_decl(toks, pos + 1, buf);
+    let hi: i64 = tok_hi(toks, after - 1);
+    let n: i64 = ast_new_leaf(ast_struct_def(), lo, hi);
+    pr_new(after, n)
+}
+
+// A supported scalar type alias has no runtime value, but Rust retains one MIC3
+// declaration placeholder. Unsupported alias shapes stay poisoned so native's
+// admission gate cannot silently accept an unimplemented ABI.
+pub fn parse_type_alias_stub(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    // Rust accepts the scalar `type NAME = TARGET` form with or without a
+    // trailing semicolon. Consume exactly that form so an immediately
+    // following function is not swallowed by the generic unknown-item scan.
+    let scalar: i64 = if tok_kind(toks, pos + 1) == tk_ident() {
+        if tok_kind(toks, pos + 2) == tk_eq() {
+            if tok_kind(toks, pos + 3) == tk_ident() {
+                1
+            } else {
+                0
+            }
+        } else {
+            0
+        }
+    } else {
+        0
+    };
+    let after_scalar: i64 = pos + 4;
+    let supported: i64 = if scalar == 1 {
+        alias_scalar_target_boundary(toks, buf, after_scalar)
+    } else {
+        0
+    };
+    let after: i64 = if supported == 1 {
+        if tok_kind(toks, after_scalar) == tk_semi() {
+            after_scalar + 1
+        } else {
+            after_scalar
+        }
+    } else {
+        skip_unknown_item(toks, pos)
+    };
+    // The alias has no runtime value, but Rust's MIC3 lowering retains one
+    // declaration placeholder. Keep the node so string/instruction IDs stay
+    // byte-identical while native lowering ignores the declaration.
+    let lo: i64 = tok_lo(toks, pos);
+    let hi: i64 = if after > pos {
+        tok_hi(toks, after - 1)
+    } else {
+        tok_hi(toks, pos)
+    };
+    let kind: i64 = if supported == 1 {
+        ast_struct_def()
+    } else {
+        ast_unsupported()
+    };
+    let n: i64 = ast_new_leaf(kind, lo, hi);
+    pr_new(after, n)
+}
+
+// Parse `extern "C" { ... }` as ONE stub item. Scan from the `extern` token to the
+// block's closing `}` (the inner fn declarations are body-less, no nested braces),
+// and emit a single ast_struct_def leaf so emit_program_items emits exactly one
+// stub — matching mindc-Rust, which lowers a whole extern block to one placeholder.
+pub fn parse_extern_block(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let lo: i64 = tok_lo(toks, pos);
+    let after: i64 = skip_to_rbrace(toks, pos);
+    let hi: i64 = tok_hi(toks, after - 1);
+    let n: i64 = ast_new_leaf(ast_struct_def(), lo, hi);
+    pr_new(after, n)
+}
+
+// ===== Function definitions =====
+
+pub fn parse_fn_def(toks: Vec, pos: i64, buf: i64, is_pub: i64) -> ParseResult {
+    let fn_lo: i64 = tok_lo(toks, pos);
+    if tok_kind(toks, pos + 1) != tk_ident() {
+        return pr_new(skip_unknown_item(toks, pos), ast_new_leaf(ast_unsupported(), fn_lo, tok_hi(toks, pos)));
+    }
+    if tok_kind(toks, pos + 2) != tk_lparen() {
+        return pr_new(skip_unknown_item(toks, pos), ast_new_leaf(ast_unsupported(), fn_lo, tok_hi(toks, pos + 1)));
+    }
+    let name_lo: i64 = tok_lo(toks, pos + 1);
+    let name_hi: i64 = tok_hi(toks, pos + 1);
+    let name: i64 = ast_new_leaf(ast_ident(), name_lo, name_hi);
+
+    let params_acc: Vec = vec_new();
+    let params_res: ParseResult = parse_params_rest(toks, pos + 3, buf, params_acc);
+    let after_params: i64 = pr_pos(params_res);
+    let params_node: i64 = pr_node(params_res);
+    if ast_kind(params_node) == ast_unsupported() {
+        return params_res;
+    }
+    if tok_kind(toks, after_params) != tk_rparen() {
+        return pr_new(skip_unknown_item(toks, pos), ast_new_leaf(ast_unsupported(), fn_lo, tok_hi(toks, after_params)));
+    }
+    let params_addr: i64 = ast_child0(params_node);
+    let params_len: i64 = ast_aux(params_node);
+
+    let after_rparen: i64 = if tok_kind(toks, after_params) == tk_rparen() {
+        after_params + 1
+    } else {
+        after_params
+    };
+    // Skip `-> TYPE` ONLY when the arrow is present. The pre-fix shape
+    // (`after_ret = after_arrow + 1` unconditionally) skipped one token even
+    // for a NO-ARROW void fn — eating the `{` as a phantom return type, which
+    // made parse_block (which skips pos as the `{`) swallow the FIRST token of
+    // the first body statement. A leading-`*` statement (`*r=7;`) then parsed
+    // as the assign `r=7` — an env rebind with NO store, i.e. the pass-by-ref
+    // write-back silently dropped (the i64-references fail-OPEN root cause).
+    // main.mind's own fns all declare `->`, so this fix is inert for the
+    // self-compile (arrow path unchanged) and only un-mangles no-arrow fns.
+    let after_ret: i64 = if tok_kind(toks, after_rparen) == tk_arrow() {
+        after_rparen + 2
+    } else {
+        after_rparen
+    };
+
+    let body_res: ParseResult = parse_fn_body_block(toks, after_ret, buf);
+    let body_hi: i64 = ast_span_hi(pr_node(body_res));
+
+    let fn_node: i64 = ast_new_fn_def(fn_lo, body_hi, name, params_addr, pr_node(body_res), params_len, is_pub);
+    pr_new(pr_pos(body_res), fn_node)
+}
+
+pub fn parse_params_rest(toks: Vec, pos: i64, buf: i64, acc: Vec) -> ParseResult {
+    if tok_kind(toks, pos) == tk_rparen() {
+        let s: i64 = ast_new_block(0, 0, vec_addr(acc), vec_len(acc));
+        return pr_new(pos, s);
+    }
+    let n_lo: i64 = tok_lo(toks, pos);
+    let n_hi: i64 = tok_hi(toks, pos);
+    // Parameter boundaries are grammar, not hints. Never reinterpret a missing
+    // colon or closing parenthesis as a type/body continuation.
+    if tok_kind(toks, pos) != tk_ident() {
+        return pr_new(skip_unknown_item(toks, pos), ast_new_leaf(ast_unsupported(), n_lo, n_hi));
+    }
+    if tok_kind(toks, pos + 1) != tk_colon() {
+        return pr_new(skip_unknown_item(toks, pos), ast_new_leaf(ast_unsupported(), n_lo, n_hi));
+    }
+    let n_name: i64 = ast_new_leaf(ast_ident(), n_lo, n_hi);
+    let t_end: i64 = if tok_kind(toks, pos + 2) == tk_star() {
+        ptr_type_end(toks, buf, pos + 2)
+    } else {
+        param_type_end(toks, buf, pos + 2)
+    };
+    if t_end < 0 {
+        // Keep a malformed pointer declaration as a poisoned whole item. Do
+        // not resume at const/mut and mistake its remaining type for a body.
+        let after: i64 = skip_unknown_item(toks, pos);
+        return pr_new(after, ast_new_leaf(ast_unsupported(), n_lo, n_hi));
+    }
+    if tok_kind(toks, t_end) != tk_comma() {
+        if tok_kind(toks, t_end) != tk_rparen() {
+            return pr_new(skip_unknown_item(toks, pos), ast_new_leaf(ast_unsupported(), n_lo, n_hi));
+        }
+    }
+    let t_lo: i64 = tok_lo(toks, pos + 2);
+    let t_hi: i64 = tok_hi(toks, t_end - 1);
+    let n_ty: i64 = ast_new_leaf(ast_ident(), t_lo, t_hi);
+    let p: i64 = ast_new_param(n_lo, t_hi, n_name, n_ty);
+    let new_acc: Vec = vec_push(acc, p);
+    // A generic param type (`xs: array<i64>`, `m: map<i64, Value>`) spans more than
+    // one token: the base type is at pos+2 and, when the next token is `<`, the
+    // `<...>` list must be skipped with nested balancing so the token stream does
+    // NOT desync (a desync mis-parses the fn body from inside the angle brackets and
+    // crashes the downstream struct-lit desugar / field-prefold pass). Non-generic
+    // types (every param in main.mind and std today) take the pos+3 path unchanged,
+    // so the canary / seeded self-host stay byte-identical.
+    let after_param: i64 = t_end;
+    if tok_kind(toks, after_param) == tk_comma() {
+        return parse_params_rest(toks, after_param + 1, buf, new_acc);
+    }
+    let s: i64 = ast_new_block(0, 0, vec_addr(new_acc), vec_len(new_acc));
+    pr_new(after_param, s)
+}
+
+pub fn parse_use(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let use_lo: i64 = tok_lo(toks, pos);
+    let h_lo: i64 = tok_lo(toks, pos + 1);
+    let h_hi: i64 = tok_hi(toks, pos + 1);
+    let head: i64 = ast_new_leaf(ast_ident(), h_lo, h_hi);
+    // Path separators may be `.` or `::` (`::` lexes as TWO tk_colon tokens), so
+    // fixed offsets mis-split `use std::math;` into a stub plus two poison items
+    // (a wrong-bytes miscompile vs the oracle's single placeholder pair). Scan
+    // to the `;` and take the last path segment as the tail. For the canonical
+    // `import std.vec;` shape this yields the identical node as the old fixed
+    // offsets (tail = tok(pos+3), after = pos+5), so main.mind's own imports
+    // stay byte-identical.
+    let semi: i64 = skip_to_semi(toks, pos + 2);
+    let t_lo: i64 = tok_lo(toks, semi - 1);
+    let t_hi: i64 = tok_hi(toks, semi - 1);
+    let tail: i64 = ast_new_leaf(ast_ident(), t_lo, t_hi);
+    let after_semi: i64 = if tok_kind(toks, semi) == tk_semi() {
+        semi + 1
+    } else {
+        semi
+    };
+    let node: i64 = ast_new_use(use_lo, t_hi, head, tail);
+    pr_new(after_semi, node)
+}
+
+pub fn parse_unknown_item(toks: Vec, pos: i64) -> ParseResult {
+    let end: i64 = skip_unknown_item(toks, pos);
+    let n: i64 = ast_new_leaf(ast_unsupported(), tok_lo(toks, pos), tok_hi(toks, end - 1));
+    pr_new(end, n)
+}
