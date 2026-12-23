@@ -15988,17 +15988,13 @@ pub fn flatten_expr_env(node: i64, src: i64, params_addr: i64, n_params: i64, no
     }
     if k == ast_neg() {
         let neg_operand: i64 = ast_child0(node);
-        // FAIL-CLOSED on `-<float literal>`: the oracle folds Neg(Float) to a SINGLE
-        // negative ConstF64 (src/eval/lower.rs ~4600-4603, -1.5 -> f8bf), but this arm's
-        // `0 - x` desugar below would emit a 3-instr `0 - 1.5` (const +1.5/f83f + sub) —
-        // a silent wrong-bytes miscompile (52B vs the oracle's 44B; also wrong inside an
-        // if-branch). Refuse -> the whole module fails closed (0 bytes, count auto-agrees
-        // since count_nonparam_nodes dry-runs this flattener). Neg-of-int-literal (folded
-        // below) and neg-of-non-leaf (`0 - x` desugar) stay byte-exact and are UNTOUCHED;
-        // ONLY neg-of-float-literal newly refuses (Bound by MIND-CONSTITUTION §I —
-        // fail-closed over wrong-bytes; the proper negative-ConstF64 fold is a later slice).
+        // `-<float literal>` is one constant in the reference: the leaf with the sign set.
         if ast_kind(neg_operand) == ast_float_lit() {
-            return 0 - 1;
+            let f: i64 = flatten_expr_env(neg_operand, src, params_addr, n_params, nodes, cursor, env, nlets);
+            if f >= 0 {
+                __mind_store_i64(nodes + f * 32 + 8, __mind_load_i64(nodes + f * 32 + 8) ^ (0 - 9223372036854775807 - 1))
+            }
+            return f;
         }
         // `-<int literal>` constant-folds to a single negative CONST (the oracle folds it;
         // a `0 - 10` desugar would over-emit). Only a non-literal `-x` desugars to `0 - x`.

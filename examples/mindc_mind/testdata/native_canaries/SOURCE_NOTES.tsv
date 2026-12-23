@@ -4,6 +4,5 @@ id	class	key
 expressions/compound_logic	source-note	n_type 2
 expressions/logic_and	source-note	n_type 2
 expressions/logic_or	source-note	n_type 2
-expressions/negzero_eq	source-note	n_type 2
 expressions/prec_logical	source-note	n_type 2
 items/fn_noreturn	source-note	n_type 2

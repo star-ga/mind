@@ -8,6 +8,7 @@ import std.vec;
 import nb_ast;
 import nb_lex_kinds;
 import nb_parse_node;
+import nb_paren;
 import nb_parse_result;
 import nb_parse_words;
 import nb_parse_for_step;
@@ -163,14 +164,17 @@ pub fn parse_block_one(toks: Vec, pos: i64, buf: i64, acc: Vec, is_fn_body: i64,
                     }
                 };
                 if linit > 0 {
-                    if tok_kind(toks, linit) == tk_ident() {
-                        if is_ident_match(buf, tok_lo(toks, linit), tok_hi(toks, linit)) == 1 {
-                            let lscrut: ParseResult = parse_expr_ns(toks, linit + 1, buf, 1);
+                    // The match can stand inside parentheses: lm is its own position.
+                    let lm: i64 = linit + paren_run(toks, linit, tk_lparen());
+                    if tok_kind(toks, lm) == tk_ident() {
+                        if is_ident_match(buf, tok_lo(toks, lm), tok_hi(toks, lm)) == 1 {
+                            let lscrut: ParseResult = parse_expr_ns(toks, lm + 1, buf, 1);
                             if ast_kind(pr_node(lscrut)) == ast_call() {
                                 let lout: i64 = __mind_alloc(8);
-                                let lres: ParseResult = parse_match_stmt(toks, linit, buf, lout);
+                                let lres: ParseResult = parse_match_stmt(toks, lm, buf, lout);
                                 let hoist: i64 = __mind_load_i64(lout + 0);
-                                if hoist != 0 {
+                                let lend: i64 = paren_close(toks, pr_pos(lres), lm - linit);
+                                if hoist * (lend + 1) != 0 {
                                     let chain: i64 = pr_node(lres);
                                     let lname: i64 = ast_new_leaf(ast_ident(), tok_lo(toks, lmp + 1), tok_hi(toks, lmp + 1));
                                     let lty: i64 = if linit == lmp + 5 {
@@ -181,7 +185,7 @@ pub fn parse_block_one(toks: Vec, pos: i64, buf: i64, acc: Vec, is_fn_body: i64,
                                     let new_let: i64 = ast_new_let(tok_lo(toks, pos), ast_span_hi(chain), lname, lty, chain);
                                     let lacc: Vec = vec_push(acc, hoist);
                                     let lacc2: Vec = vec_push(lacc, new_let);
-                                    __mind_store_i64(next, pr_pos(lres));
+                                    __mind_store_i64(next, lend);
                                     return lacc2;
                                 }
                             }

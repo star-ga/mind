@@ -106,6 +106,21 @@ pub fn paren_atom(toks: Vec, pos: i64, k: i64) -> i64 {
     pos + n
 }
 
+// The position after the `n` closing parentheses and the `;` at `pos`, or -1: the group
+// is not the whole value. With no parenthesis it is `pos`.
+pub fn paren_close(toks: Vec, pos: i64, n: i64) -> i64 {
+    if n == 0 {
+        return pos;
+    }
+    if paren_run(toks, pos, tk_rparen()) != n {
+        return 0 - 1;
+    }
+    if tok_kind(toks, pos + n) != tk_semi() {
+        return 0 - 1;
+    }
+    pos + n + 1
+}
+
 // The position after the value at `pos` whose token is `atom`.
 pub fn paren_atom_end(pos: i64, atom: i64) -> i64 {
     atom + 1 + atom - pos
