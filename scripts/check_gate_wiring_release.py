@@ -6,11 +6,11 @@ the CODE of a job (comment lines dropped, continuation lines joined): a word in 
 
 Rule R-GUARD: the guards are stdlib text readers (no YAML parser exists on both hosts), so a guard
 never searches for a bad form. PIN: the unit is the whole file, and its text is the BYTES of the file (nothing dropped, nothing
-stripped, no newline translated): the sha256 of each of the 8 files of PIN_FILES equals its row in scripts/release_pins.tsv.
+stripped, no newline translated): the sha256 of each of the 9 files of PIN_FILES equals its row in scripts/release_pins.tsv.
 SUBSET: each line of the job and of the workflow header is `key:`, `key: value` or `- scalar` with a plain key, and no value
 starts with `{ & * ! <<`. RESIDUE: after the removal of each token of the table (the `token` rows of the same file) the self-host
 job outside its header, its build step and its last step holds no `MINDC` or `MIND_BIN`, in each line also a `#` line.
-`python3 scripts/check_gate_wiring_release.py --print-pins DATE` prints the 8 pin rows (the sha256 of the bytes of each file).
+`python3 scripts/check_gate_wiring_release.py --print-pins DATE` prints the 9 pin rows (the sha256 of the bytes of each file).
 """
 
 from __future__ import annotations
@@ -148,9 +148,9 @@ def check_yaml_compiler(ci: str, host: str, failures: list[str]) -> None:
 
 PINS_TSV = "scripts/release_pins.tsv"
 JOB = "mindcraft_self_host"
-# The files with a pin row (R-GUARD, PIN): the workflow, 5 local actions of the self-host job, mind-loops and the action that uses it.
+# The files with a pin row (R-GUARD, PIN): the workflow, 5 local actions of the self-host job, mind-loops, mind-modules and their user.
 PIN_FILES = (CI, *(f".github/actions/{a}/action.yml" for a in ("install-mlir-toolchain", "nonempty-artifact", "qemu-user",
-                   "seed-ledger", "verify-toolchain", "std-example-programs", "mind-loops")))
+                   "seed-ledger", "verify-toolchain", "std-example-programs", "mind-loops", "mind-modules")))
 # The units that RESIDUE does not read (their text is a pin of the same file): the job header, the build step and the last step.
 RESIDUE_SKIP = (f"{JOB}/header", f"{JOB}/step:Build mindc (MLIR backend)",
                 f"{JOB}/step:Release mindc is the file that the build step copied")
@@ -258,7 +258,7 @@ def _read_pins(root: Path, failures: list[str]) -> tuple[list[list[str]], list[l
 def check_pins(root: Path, pins: list[list[str]], failures: list[str]) -> None:
     """R-GUARD PIN: the pin rows are exactly the files of PIN_FILES, and the sha256 of the bytes of each file equals its row."""
     if sorted(p[0] for p in pins) != sorted(PIN_FILES) or any(p[1] != "file" for p in pins):
-        failures.append("release limits: the pin rows are not exactly the 8 files")
+        failures.append("release limits: the pin rows are not exactly the 9 files")
     for file, _unit, sha, _date, _row in pins:
         path = root / file
         got = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "missing"
@@ -356,6 +356,6 @@ def check_release_limits(root: Path, failures: list[str]) -> None:
         failures.append(f"release limits: ci.yml has no gate call of {key[0]} {key[1]} (its floor is pinned at {FLOOR_PINS[key]})")
 
 
-if __name__ == "__main__" and sys.argv[1:2] == ["--print-pins"]:  # `--print-pins [date]`: the 8 pin rows of the head (paste them into the TSV)
+if __name__ == "__main__" and sys.argv[1:2] == ["--print-pins"]:  # `--print-pins [date]`: the 9 pin rows of the head (paste them into the TSV)
     for f in PIN_FILES:
         print("\t".join(("pin", f, "file", hashlib.sha256(Path(f).read_bytes()).hexdigest(), (sys.argv[2:3] or ["DATE"])[0], "ROW")))
