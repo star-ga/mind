@@ -136,10 +136,10 @@ const ARENA_FULL: &[&[u8]] = &[
     &[0xb8, 231, 0, 0, 0, 0xbf, 70, 0, 0, 0],
 ];
 
-/// The system calls of the formatter besides those: close, fstat, mmap, munmap, flock, fsync,
+/// The system calls of the formatter besides those: close, fstat, mmap, munmap, fcntl, fsync,
 /// umask, getuid, getdents64, openat, newfstatat, unlinkat, renameat. None starts a process, runs
 /// another file or opens a connection.
-const FILES: &[u16] = &[3, 5, 9, 11, 73, 74, 95, 102, 217, 257, 262, 263, 264];
+const FILES: &[u16] = &[3, 5, 9, 11, 72, 74, 95, 102, 217, 257, 262, 263, 264];
 
 /// `test r10, r10; js +5`: the one jump over the load of a number that the runtime has, in its
 /// read and write. It passes by the second number, so the first one is checked too.

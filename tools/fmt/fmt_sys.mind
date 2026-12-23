@@ -36,6 +36,9 @@ pub fn err_kept() -> i64 {
 pub fn err_link() -> i64 {
     0 - 20005
 }
+pub fn err_gone() -> i64 {
+    0 - 20007
+}
 pub fn err_folder() -> i64 {
     0 - 20006
 }
@@ -188,15 +191,6 @@ fn push_error_words(b: i64, n: i64) -> i64 {
     if n == 22 {
         return buf_push_str(b, "Invalid argument");
     }
-    if n == 31 {
-        return buf_push_str(b, "Too many links");
-    }
-    if n == 95 {
-        return buf_push_str(b, "Operation not supported");
-    }
-    if n == 4 {
-        return buf_push_str(b, "Interrupted system call");
-    }
     buf_push_str(b, "The system refused")
 }
 
@@ -213,6 +207,9 @@ fn push_own_error(b: i64, r: i64) -> i64 {
     }
     if r - err_link() == 0 {
         return 1 + buf_push_str(b, "the path of the file behind the link is not known");
+    }
+    if r - err_gone() == 0 {
+        return 1 + buf_push_str(b, "another program removed or replaced the new file, so the file stays as it is");
     }
     if r - err_folder() == 0 {
         return 1 + buf_push_str(b, "the name of the folder is not known");

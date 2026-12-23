@@ -37,33 +37,28 @@ fn temporary_name(b: i64, path: i64, len: i64, k: i64) -> i64 {
     buf_to_cstr(b)
 }
 
-fn name_number(a: i64, len: i64) -> i64 {
-    let mut h: i64 = 0;
-    let mut i: i64 = 0;
-    while i < len {
-        h = (h * 131 + __mind_load_i8(a + i)) & 1099511627775;
-        i = i + 1;
-    }
-    h
-}
-
-// The name of the file that keeps the new text of `path`: `.NAME.fmt-keep` beside it. It does
-// not end in `.mind`, so no walk of a folder formats it.
-pub fn kept_name(b: i64, path: i64, len: i64) -> i64 {
+// The name of the file that keeps the new text of `path`: `.NAME.fmt-keep` beside it. A name has
+// at most 255 bytes, so a long one is cut, and the device and inode of its file stand behind it:
+// `.START.DEVICE.INODE.fmt-cut`, which no other file of the folder can have. Neither ends in
+// `.mind`, so no walk of a folder formats it.
+pub fn kept_name(m: i64, b: i64, path: i64, len: i64) -> i64 {
     let n: i64 = folder_len(path, len);
     buf_set_len(b, 0);
     buf_push_bytes(b, path, n);
     buf_push_str(b, ".");
-    // A name has at most 255 bytes: a long one is cut, and a number of the whole name is put
-    // behind it.
     if len - n <= 245 {
-        buf_push_bytes(b, path + n, len - n)
+        buf_push_bytes(b, path + n, len - n);
+        buf_push_str(b, ".fmt-keep")
     } else {
-        buf_push_bytes(b, path + n, 228);
-        buf_push_str(b, "-");
-        buf_push_i64(b, name_number(path + n, len - n))
+        let s: i64 = stat_new(m);
+        stat_path(s, path, 1);
+        buf_push_bytes(b, path + n, 200);
+        buf_push_str(b, ".");
+        buf_push_i64(b, stat_dev(s));
+        buf_push_str(b, ".");
+        buf_push_i64(b, stat_ino(s));
+        buf_push_str(b, ".fmt-cut")
     }
-    buf_push_str(b, ".fmt-keep");
     buf_to_cstr(b)
 }
 
@@ -85,52 +80,60 @@ fn is_still(m: i64, path: i64, old: i64, old_len: i64, a: i64, len: i64) -> i64 
     err_changed()
 }
 
-// Is the file at `name` a new file that a run of this user left? A run holds a lock on its file
-// until it is done with it, and the kernel drops the lock of a run that was killed.
-fn remove_left_over(m: i64, name: i64) -> i64 {
-    let fd: i64 = __mind_sys_openat(0 - 100, name, 655360, 0);
-    if fd < 0 {
-        return 0;
-    }
-    let s: i64 = stat_new(m);
-    let mut gone: i64 = 0;
-    if __mind_sys_fstat(fd, s) == 0 && stat_uid(s) - (__mind_sys_getuid() & 4294967295) == 0 {
-        if __mind_sys_flock(fd, 6) == 0 {
-            if remove_entry(name) == 0 {
-                gone = 1;
-            }
-        }
-    }
-    __mind_sys_close(fd);
-    gone
-}
-
-// A new file beside `path`, whose name goes to `b`. Returns its number or -errno. The file is
-// locked until `lock` gets closed.
-fn open_temporary(m: i64, b: i64, path: i64, path_len: i64, mode: i64, lock: i64) -> i64 {
+// A new file beside `path`, whose name goes to `b`. Returns its number or -errno.
+fn open_temporary(b: i64, path: i64, path_len: i64, mode: i64) -> i64 {
     let mut k: i64 = 0;
-    let mut tries: i64 = 0;
-    // Another process can use the same names, so a name that exists is stepped over.
-    while k < 4096 && tries < 8192 {
-        tries = tries + 1;
+    let mut fd: i64 = 0 - 17;
+    // Another run uses the same names, so a name that exists is stepped over. No run removes the
+    // file of another one.
+    while fd == 0 - 17 && k < 4096 {
         let name: i64 = temporary_name(b, path, path_len, k);
         let mask: i64 = __mind_sys_umask(0);
-        let fd: i64 = __mind_sys_openat(0 - 100, name, 524481, mode);
+        fd = __mind_sys_openat(0 - 100, name, 524481, mode);
         __mind_sys_umask(mask);
-        if fd >= 0 {
-            // A mode with no read permission gives no lock: the file is then not removed later.
-            __mind_store_i64(lock, __mind_sys_openat(0 - 100, name, 655360, 0));
-            __mind_sys_flock(__mind_load_i64(lock), 6);
-            return fd;
-        }
-        if fd != 0 - 17 {
-            return fd;
-        }
-        if remove_left_over(m, name) == 0 {
-            k = k + 1;
-        }
+        k = k + 1;
     }
-    0 - 17
+    fd
+}
+
+// Is the entry `name` still the file that is open at `fd`? Returns 0, `err_gone` or -errno.
+fn still_ours(m: i64, name: i64, fd: i64) -> i64 {
+    let s: i64 = stat_new(m);
+    let t: i64 = stat_new(m);
+    let mut r: i64 = __mind_sys_fstat(fd, t);
+    if r == 0 {
+        r = stat_path(s, name, 0);
+    }
+    if r == 0 - 2 || r == 0 && (stat_dev(s) - stat_dev(t) != 0 || stat_ino(s) - stat_ino(t) != 0) {
+        r = err_gone();
+    }
+    r
+}
+
+// Write the text to the new file `fd` and close it. A second number of the file goes to `pin`:
+// while it is open, no other file can have the same inode.
+fn fill_new(fd: i64, a: i64, len: i64, synced: i64, pin: i64) -> i64 {
+    let mut e: i64 = write_all(fd, a, len);
+    if e == 0 && synced == 1 {
+        e = __mind_sys_fsync(fd);
+    }
+    __mind_store_i64(pin, __mind_sys_fcntl(fd, 1030, 0));
+    if e == 0 && __mind_load_i64(pin) < 0 {
+        e = __mind_load_i64(pin);
+    }
+    let shut: i64 = __mind_sys_close(fd);
+    if e == 0 {
+        e = shut;
+    }
+    e
+}
+
+// Remove the entry `name`, only when it is still the file that is open at `fd`.
+fn remove_ours(m: i64, name: i64, fd: i64) -> i64 {
+    if still_ours(m, name, fd) == 0 {
+        return remove_entry(name);
+    }
+    0
 }
 
 fn write_synced(fd: i64, a: i64, len: i64) -> i64 {
@@ -186,9 +189,9 @@ fn remove_entry(path: i64) -> i64 {
 }
 
 // Make the file that keeps the new text. Its name is taken by one run only, so a second run at
-// the same time does not touch the old file, and neither removes the file of the other.
-// Returns 0, 1 when the old file holds the new text already, or an error.
-fn keep_new_text(m: i64, path: i64, kept: i64, mode: i64, old: i64, old_len: i64, a: i64, len: i64) -> i64 {
+// the same time does not touch the old file. Returns 0, 1 when the old file holds the new text
+// already, or an error.
+fn keep_new_text(m: i64, path: i64, kept: i64, mode: i64, old: i64, old_len: i64, a: i64, len: i64, pin: i64) -> i64 {
     let mask: i64 = __mind_sys_umask(0);
     let fd: i64 = __mind_sys_openat(0 - 100, kept, 524481, mode);
     __mind_sys_umask(mask);
@@ -201,13 +204,9 @@ fn keep_new_text(m: i64, path: i64, kept: i64, mode: i64, old: i64, old_len: i64
     if fd < 0 {
         return fd;
     }
-    let mut e: i64 = write_synced(fd, a, len);
-    let shut: i64 = __mind_sys_close(fd);
-    if e == 0 {
-        e = shut;
-    }
+    let e: i64 = fill_new(fd, a, len, 1, pin);
     if e < 0 {
-        remove_entry(kept);
+        remove_ours(m, kept, __mind_load_i64(pin));
     }
     e
 }
@@ -235,12 +234,15 @@ fn same_entry(m: i64, path: i64, s: i64) -> i64 {
 // The bytes of the old file are read again directly before the write. A save by another program
 // between that read and the end of the write is lost: no call used here does both in one step.
 fn replace_in_place(m: i64, path: i64, path_len: i64, s: i64, old: i64, old_len: i64, a: i64, len: i64) -> i64 {
-    let kept: i64 = kept_name(buf_new(m), path, path_len);
-    let mut e: i64 = keep_new_text(m, path, kept, stat_mode(s) & 511, old, old_len, a, len);
+    let kept: i64 = kept_name(m, buf_new(m), path, path_len);
+    let pin: i64 = mem_zeroed(m, 8);
+    __mind_store_i64(pin, 0 - 1);
+    let mut e: i64 = keep_new_text(m, path, kept, stat_mode(s) & 511, old, old_len, a, len, pin);
     if e == 1 {
         return 0;
     }
     if e < 0 {
+        __mind_sys_close(__mind_load_i64(pin));
         return e;
     }
     e = sync_folder(m, path, path_len);
@@ -258,12 +260,16 @@ fn replace_in_place(m: i64, path: i64, path_len: i64, s: i64, old: i64, old_len:
         e = is_still(m, path, old, old_len, a, len);
     }
     if e == 0 && by_name == 1 {
+        e = still_ours(m, kept, __mind_load_i64(pin));
+    }
+    if e == 0 && by_name == 1 {
         e = __mind_sys_renameat(0 - 100, kept, 0 - 100, path);
         if e == 0 {
+            __mind_sys_close(__mind_load_i64(pin));
             return 0;
         }
     }
-    if e == 0 {
+    if e == 0 && by_name == 0 {
         let mut flags: i64 = 655361;
         if len < old_len {
             flags = 655873;
@@ -271,11 +277,13 @@ fn replace_in_place(m: i64, path: i64, path_len: i64, s: i64, old: i64, old_len:
         e = put_into(path, flags, a, len);
         if e < 0 {
             if put_into(path, 655873, old, old_len) < 0 {
+                __mind_sys_close(__mind_load_i64(pin));
                 return err_kept();
             }
         }
     }
-    remove_entry(kept);
+    remove_ours(m, kept, __mind_load_i64(pin));
+    __mind_sys_close(__mind_load_i64(pin));
     if e == 1 {
         return 0;
     }
@@ -297,20 +305,17 @@ pub fn replace_file(m: i64, path: i64, path_len: i64, old: i64, old_len: i64, a:
         return r;
     }
     let b: i64 = buf_new(m);
-    let lock: i64 = mem_zeroed(m, 8);
-    __mind_store_i64(lock, 0 - 1);
-    let fd: i64 = open_temporary(m, b, path, path_len, stat_mode(s) & 511, lock);
+    let fd: i64 = open_temporary(b, path, path_len, stat_mode(s) & 511);
     if fd < 0 {
         return fd;
     }
+    let pin: i64 = mem_zeroed(m, 8);
     let t: i64 = stat_new(m);
     let mut e: i64 = __mind_sys_fstat(fd, t);
     if e == 0 {
-        e = write_all(fd, a, len);
-    }
-    let shut: i64 = __mind_sys_close(fd);
-    if e == 0 {
-        e = shut;
+        e = fill_new(fd, a, len, 0, pin);
+    } else {
+        __mind_store_i64(pin, fd);
     }
     // The last look before the file changes.
     if e == 0 {
@@ -318,18 +323,22 @@ pub fn replace_file(m: i64, path: i64, path_len: i64, old: i64, old_len: i64, a:
     }
     if e == 0 && has_other_owner(s, t) == 1 {
         // The new file cannot take the place of the old one.
-        remove_entry(buf_addr(b));
-        __mind_sys_close(__mind_load_i64(lock));
+        remove_ours(m, buf_addr(b), __mind_load_i64(pin));
+        __mind_sys_close(__mind_load_i64(pin));
         return replace_in_place(m, path, path_len, s, old, old_len, a, len);
+    }
+    // The name must still be the file that this run wrote, or another text would come here.
+    if e == 0 {
+        e = still_ours(m, buf_addr(b), __mind_load_i64(pin));
     }
     if e == 0 {
         e = __mind_sys_renameat(0 - 100, buf_addr(b), 0 - 100, path);
     }
     if e != 0 {
         // The one entry that this call made.
-        remove_entry(buf_addr(b));
+        remove_ours(m, buf_addr(b), __mind_load_i64(pin));
     }
-    __mind_sys_close(__mind_load_i64(lock));
+    __mind_sys_close(__mind_load_i64(pin));
     if e < 0 {
         return e;
     }

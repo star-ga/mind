@@ -99,8 +99,9 @@ The formatter in Rust runs on the other systems, in a `mindc` with no `std-surfa
 
 ## A write of a file
 
-The formatter writes the complete new text to a new file beside the old one, `.mind-fmt.<number>.tmp`, and holds a lock on
-it. The next run that writes in the folder removes such a file of yours when no run holds it: a killed run left it. A rename puts it in place when
+The formatter writes the complete new text to a new file beside the old one, `.mind-fmt.<number>.tmp`. A name that
+exists is stepped over, and before the rename the run checks that the name is still its own file. A run that is killed
+can leave such a file (`.mind-fmt.*.tmp`): no run removes it, and you can delete it when no `mindc fmt` runs. A rename puts it in place when
 that file has the owner and group of the old one. When it cannot (root on the file of another user, a file whose group
 would change), the formatter writes into the old file instead, after it synced the file beside it. Its owner, group, mode, second names (hard links) and
 extended attributes stay. The file beside it is then `.NAME.fmt-keep` and is removed at the end.
@@ -108,8 +109,9 @@ extended attributes stay. The file beside it is then `.NAME.fmt-keep` and is rem
 A run that is killed during such a write leaves `.NAME.fmt-keep`. Either it or the source has the text in full: the
 source when the run ended before it opened the source, the kept file later. The next run does not format that file. It
 names both and exits with status 1. A write that fails puts the old text back. When the old file is not open for writing
-to you, the rename is used, and the file gets your owner and group. A file name of more than 245 bytes is cut in the
-name of the kept file, with a number of the whole name behind it.
+to you, the rename is used, and the file gets your owner and group. A file name of more than 245 bytes is cut in the name of the kept file, which then has the device and inode of the source
+behind it and ends in `.fmt-cut`. When the kept file is equal to the source and the source is formatted, the next run
+removes it.
 
 ## Where an image starts
 
