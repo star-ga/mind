@@ -59,7 +59,6 @@ const ROWS: &[Row] = &[
         "-> f64 { return 1.0; }",
         "-> i64 { return 1; }",
     ),
-    row("lane.entry.no_result", "let x = 7; ", ""),
     row(
         "lane.extern.arity",
         "extern \"C\" { fn close() -> i32; }",

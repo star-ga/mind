@@ -84,6 +84,16 @@ sign/index_argument	5	fn g(x: i64) -> i64 { return x + 8; } fn main() -> i64 { l
 sign/index_while	3	fn main() -> i64 { let a: [i64; 2] = [3, 4]; let mut s: i64 = 0; while -a[0] + s < 0 { s = s + 1; } return s; }
 sign/index_product	20	fn main() -> i64 { let a: [i64; 2] = [3, 4]; return 32 - 3 * a[1] * -a[0] / -a[0]; }
 sign/not_index	2	fn main() -> i64 { let a: [i64; 2] = [0, 4]; let mut s: i64 = 0; if !a[0] { s = s + 2; } if !a[1] { s = s + 5; } return s; }
+entry/let	0	fn main() { let x = 7; }
+entry/let_first	0	fn main() { let x = 7; } fn u() -> i64 { return 3; }
+entry/let_zero	0	fn main() { let x = 0; }
+entry/let_call	0	fn g() -> i64 { return 6; } fn main() { let _ = g(); }
+entry/assign	0	fn main() { let mut x = 7; x = 8; }
+entry/call	0	fn u() { } fn main() { u(); }
+entry/if_call	0	fn u() { } fn main() { let x = 7; if x == 7 { u(); } else { u(); } }
+entry/array	0	fn main() { let a = [7, 8]; let y = a[1]; }
+entry/return	0	fn main() { return; }
+entry/struct	0	struct S { a: i64 } fn main() { let x = 7; }
 struct/int_for_struct	lane.type.named	struct P { x: i64, y: i64 } fn f(q: P) -> i64 { return q.x; } fn main() -> i64 { return f(5); }
 struct/f64_two_param	lane.type.named	struct F { a: f64, b: f64 } fn f(q: F) -> f64 { return q.a + q.b; } fn main() -> i64 { let q = F { a: 1.5, b: 2.5 }; if f(q) == 4.0 { return 1; } return 2; }
 struct/lit	lane.source.struct	struct S { x: i64 } fn main() -> i64 { let s = S { x: 3 }; return 3; }
@@ -178,13 +188,3 @@ let/i64_over_f64_cast	lane.source.binding_type	 fn k(u: f64) -> i64 { let u = 7;
 let/i64_in_if_over_f64	lane.source.binding_type	fn h(a: i64) -> i64 { if a == 7 { return 1; } return 0; }  fn k(u: f64) -> i64 { if u == 2.5 { let u: i64 = 7; return h(u); } return 0; } fn main() -> i64 { return k(2.5); }
 let/i64_in_while_over_f64	lane.source.binding_type	fn h(a: i64) -> i64 { if a > 2 { return 0; } return 1; }  fn k(u: f64) -> i64 { let mut s = 0; let mut i = 0; while i < 4 { let u: i64 = i; s = s + h(u); i = i + 1; } return s; } fn main() -> i64 { return k(2.5); }
 let/bool_over_f64	lane.source.binding_type	 fn k(u: f64) -> i64 { let u = 1 == 1; if u { return 5; } return 0; } fn main() -> i64 { return k(2.5); }
-entry/let	lane.entry.no_result	fn main() { let x = 7; }
-entry/let_first	lane.entry.no_result	fn main() { let x = 7; } fn u() -> i64 { return 3; }
-entry/let_zero	lane.entry.no_result	fn main() { let x = 0; }
-entry/let_call	lane.entry.no_result	fn g() -> i64 { return 6; } fn main() { let _ = g(); }
-entry/assign	lane.entry.no_result	fn main() { let mut x = 7; x = 8; }
-entry/call	lane.entry.no_result	fn u() { } fn main() { u(); }
-entry/if_call	lane.entry.no_result	fn u() { } fn main() { let x = 7; if x == 7 { u(); } else { u(); } }
-entry/array	lane.entry.no_result	fn main() { let a = [7, 8]; let y = a[1]; }
-entry/return	lane.entry.no_result	fn main() { return; }
-entry/struct	lane.entry.no_result	struct S { a: i64 } fn main() { let x = 7; }

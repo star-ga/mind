@@ -91,9 +91,8 @@ a parameter. A `unit` value can only be a statement, a `unit` argument, an
 assignment to a `unit` parameter or a returned `unit`; a binding of it and each
 other use refuse. A function with the result `unit` obeys the rule of a function
 with no written result: a body that ends in a value refuses (`lane.type.mismatch`).
-The entry `fn main() -> unit` refuses (`lane.type.named`), and an entry with no
-written result refuses unless its body is empty (`lane.entry.no_result`),
-because the compiler exits it with the last value it computed. The compiler has no
+The entry `fn main() -> unit` refuses (`lane.type.named`). An entry with no written
+result builds, and its exit status is 0. The compiler has no
 trace hash for a function with no result: an image with one carries a source note, and
 `testdata/native_canaries/SOURCE_NOTES_UNIT.tsv` is the closed list of such
 conformance programs.

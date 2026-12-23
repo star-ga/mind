@@ -539,15 +539,6 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
     {
         return Err(LaneProfileRejection::new("lane.entry.f64_result").in_function("main"));
     }
-    // The compiler exits an entry with no result with the last value it computed.
-    for node in &source.items {
-        if let Node::FnDef(fd, _) = node {
-            if fd.name == "main" && fd.ret_type.is_none() && !fd.body.is_empty() {
-                let rejection = LaneProfileRejection::new("lane.entry.no_result");
-                return Err(rejection.in_function("main").located(node.span().start()));
-            }
-        }
-    }
     Ok(Admitted {
         user: functions,
         externs,
