@@ -258,7 +258,7 @@ lane mode refuses can still compile in self mode. A refusal keeps exit status 3.
 
 - `nb_lane_keys.mind` is the ONE table of every key the compiler can name
   (`nb_lane_key_name`: ids 16-26 source, type and binop keys, 32-42 string keys (40, 41 and 42 are
-  the three renamed refusals), 64-67 extern keys) and the packing of a refusal reason: `nb_lane_pack(key_id, site) =
+  the three renamed refusals), 64-67 extern keys, 80 and 81 name keys, 111 a number that is no literal) and the packing of a refusal reason: `nb_lane_pack(key_id, site) =
   key_id * 4294967296 + site`, with `site` the byte offset of the refused node from the
   start of the composed image. A lane word is at least `nb_lane_floor()`; 1 (capacity) and
   2 (arena) keep their meaning in word 5 of the layout cell. The input magic "MINDKEY"

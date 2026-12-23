@@ -152,6 +152,8 @@ writes that leave a region, and the writes and exits that leave an expression.
   are no number.
 - `nb_line_end.mind`: A line end inside of a statement: what stands behind it goes on with the
   statement when a `;` ends it, and starts a new one when it does not.
+- `nb_name_reach.mind`: The limit of 16,384 local names between a read and the declaration of
+  its name (`lane.source.local_names`), one pass over the tokens before every other pass.
 - `nb_const_names.mind`: The table of the names of the constants of a parse: a range `for`
   over such a name takes the hidden-counter form.
 - `nb_struct_reg.mind`: The struct registry: a growing table of structs and one of their fields.

@@ -26,4 +26,5 @@
 66 lane.extern.signature_mismatch
 67 lane.extern.callconv
 80 lane.source.reserved_name
+81 lane.source.local_names
 111 lane.source.number

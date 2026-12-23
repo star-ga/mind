@@ -305,11 +305,9 @@ def flat_cases():
     return [
         ("40000 straight-line statements in one function (census X1 giant flat list)",
          flat_program(40000, "inc"), False, True),
-        # 20000 bindings pass the native alias environment's 4096-binding lookup
-        # depth (alias_cap: a structured refusal), so this one may refuse; 4000
-        # stay under it and must compile (the mic@3 twin's let-chain tables were
-        # a fixed 512 bindings / 4096 descriptors and silently overran).
-        ("20000 chained lets in one function", flat_program(20000, "lets"), True, True),
+        # `s` is read 20001 local names back, past the limit of 16384 (nb_name_reach.mind: a refusal by
+        # name); 4000 must compile (the mic@3 twin's let-chain tables were a fixed 512 bindings).
+        ("20000 chained lets in one function", (flat_program(20000, "lets")[0], FAR_NAME), False, True),
         ("4000 chained lets in one function", flat_program(4000, "lets"), False, True),
         ("40000 heavier straight-line statements (past the 4 MiB code window)",
          flat_program(40000, "assign"), True, True),
@@ -323,16 +321,17 @@ FLAT_POSITIONS = ("body", "then", "else", "while", "vif", "calls", "ifseq", "let
 # whole program at 320 B of stack per token, nb_stack_short / nb_stack_budget.mind).
 FLAT_TOKENS = {"body": 6, "then": 6, "else": 6, "while": 6, "vif": 6, "calls": 7, "ifseq": 12,
                "lets": 9, "shadow": 9, "mixed": 8, "and3": 20, "or3": 20}
-# Mid size per position, and whether a clean rc 3 is accepted there (measured:
-# 20000 chained lets pass the native alias environment's 4096-binding lookup
-# depth, a structured refusal; every other position compiles and runs).
+# Mid size per position, and whether a clean rc 3 is accepted there. FLAT_FAR: they read a name past the limit.
 FLAT_MID = {"body": 40000, "then": 40000, "else": 40000, "while": 40000, "vif": 40000, "calls": 40000,
             "ifseq": 20000, "lets": 20000, "shadow": 40000, "mixed": 20000, "and3": 25000, "or3": 25000}
-FLAT_MID_MAY_REFUSE = ("lets", "mixed", "and3", "or3")
+FLAT_MID_MAY_REFUSE = ("and3", "or3")
+FAR_NAME = ("refused", 3, "lane.source.local_names")
+FLAT_FAR = ("lets: ", "mixed: 1")  # all sizes of lets, and the full size of mixed
 # Sizes that fit every budget, so they must compile and run: 6000 three-term
 # `&&` / `||` conditions emit ~3.5 MB of code (under the 4 MiB code window).
-FLAT_SMALL = {"and3": 6000, "or3": 6000}
-FLAT_CPU = 240  # CPU seconds per compile; every case takes < 30 s
+# 32766 mixed statements read `s` 16384 names back, the most that the limit admits: 56 CPU seconds.
+FLAT_SMALL = {"and3": 6000, "or3": 6000, "mixed": 32766}
+FLAT_CPU = 240  # CPU seconds per compile; every other case takes < 30 s
 
 
 def flat_budget_tokens() -> int:
@@ -416,7 +415,7 @@ def flat_matrix_cases():
                         flat_matrix_program(pos, FLAT_SMALL[pos]), False))
         top = flat_budget_tokens() // FLAT_TOKENS[pos]
         out.append((f"{pos}: {top} statements (token-budget boundary)", flat_matrix_program(pos, top), True))
-    return out
+    return [(at, (src, FAR_NAME if at.startswith(FLAT_FAR) else want), may) for at, (src, want), may in out]
 
 
 def dense_cases():

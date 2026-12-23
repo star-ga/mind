@@ -1,0 +1,327 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The limit of local names in one function: a name can be read while at most 16,384
+// local names are in scope from its declaration on, itself included. The compiler
+// finds a name with a walk over the names behind it, so without a limit a function
+// with many names needs a time that grows with the square of their count.
+//
+// One pass over the tokens of the user region, before any other pass reads them. A
+// parameter, each name of a `let` and the variable of a `for` count, a name that is
+// declared again counts again, and a block takes its names away at its end. The
+// variable of a loop belongs to the block of the loop. The names that a match arm binds
+// do not count: they end with the arm. A `let` counts from its own word on, so a read
+// in its value is one name further away.
+//
+// A read is a name that has a declaration in the function, but not a field, a callee
+// or the target of an assignment. A name that is only declared and written far away is
+// accepted. A program that is refused here gets key 81 (nb_lane_keys.mind).
+//
+// PART RULE: std.* and other parts only.
+
+import std.vec;
+import nb_lex_kinds;
+import nb_lane_keys;
+import nb_lane_report;
+import nb_parse_words;
+import nb_std_trim_scan;
+import nb_table;
+
+pub fn nbnr_limit() -> i64 {
+    16384
+}
+
+pub fn nbnr_key() -> i64 {
+    81
+}
+
+pub fn nbnr_slots() -> i64 {
+    65521
+}
+
+// State words: +0 src, +8 token address, +16 names (rows: key, next row + 1, fn, place),
+// +24 slots of the names, +32 undo rows (name row, fn, place), +40 blocks (rows: undo rows,
+// count), +48 names in scope, +56 number of the fn, +64 1 in the head of a fn, +72 the
+// variable of a `for` whose block did not open yet, +80 the refused token or -1, +88 its count.
+pub fn nbnr_state(src: i64, ta: i64) -> i64 {
+    let st: i64 = __mind_alloc(96);
+    let heads: i64 = __mind_alloc(nbnr_slots() * 8);
+    let mut i: i64 = 0;
+    while i < nbnr_slots() {
+        __mind_store_i64(heads + i * 8, 0);
+        i = i + 1;
+    }
+    __mind_store_i64(st, src);
+    __mind_store_i64(st + 8, ta);
+    __mind_store_i64(st + 16, nbtb_new(4, 4096, 0));
+    __mind_store_i64(st + 24, heads);
+    __mind_store_i64(st + 32, nbtb_new(3, 4096, 0));
+    __mind_store_i64(st + 40, nbtb_new(2, 256, 0));
+    __mind_store_i64(st + 48, 0);
+    __mind_store_i64(st + 56, 0);
+    __mind_store_i64(st + 64, 0);
+    __mind_store_i64(st + 72, 0 - 1);
+    __mind_store_i64(st + 80, 0 - 1);
+    __mind_store_i64(st + 88, 0);
+    st
+}
+
+// The row number of the name with this key, or -1. Two names with one key count as one,
+// which can only make a name look nearer.
+pub fn nbnr_row(st: i64, key: i64) -> i64 {
+    let t: i64 = __mind_load_i64(st + 16);
+    let mut r: i64 = __mind_load_i64(__mind_load_i64(st + 24) + (key % nbnr_slots()) * 8) - 1;
+    let mut hit: i64 = 0 - 1;
+    while r >= 0 {
+        let row: i64 = nbtb_row(t, r);
+        if __mind_load_i64(row) == key {
+            hit = r;
+        }
+        r = nbnr_after(row, hit);
+    }
+    hit
+}
+
+// The row after `row` in its slot, or -1 at the end and behind a hit.
+pub fn nbnr_after(row: i64, hit: i64) -> i64 {
+    if hit >= 0 {
+        return 0 - 1;
+    }
+    __mind_load_i64(row + 8) - 1
+}
+
+pub fn nbnr_new_row(st: i64, key: i64) -> i64 {
+    let t: i64 = __mind_load_i64(st + 16);
+    let head: i64 = __mind_load_i64(st + 24) + (key % nbnr_slots()) * 8;
+    let row: i64 = nbtb_add(t);
+    __mind_store_i64(row, key);
+    __mind_store_i64(row + 8, __mind_load_i64(head));
+    __mind_store_i64(row + 16, 0);
+    __mind_store_i64(row + 24, 0);
+    __mind_store_i64(head, nbtb_count(t));
+    nbtb_count(t) - 1
+}
+
+// Token p declares a local name.
+pub fn nbnr_bind(st: i64, p: i64) -> i64 {
+    let key: i64 = nbst_tok_key(__mind_load_i64(st), __mind_load_i64(st + 8), p);
+    let old: i64 = nbnr_row(st, key);
+    let r: i64 = if old < 0 {
+        nbnr_new_row(st, key)
+    } else {
+        old
+    };
+    let row: i64 = nbtb_row(__mind_load_i64(st + 16), r);
+    let undo: i64 = nbtb_add(__mind_load_i64(st + 32));
+    __mind_store_i64(undo, r);
+    __mind_store_i64(undo + 8, __mind_load_i64(row + 16));
+    __mind_store_i64(undo + 16, __mind_load_i64(row + 24));
+    __mind_store_i64(st + 48, __mind_load_i64(st + 48) + 1);
+    __mind_store_i64(row + 16, __mind_load_i64(st + 56));
+    __mind_store_i64(row + 24, __mind_load_i64(st + 48));
+    0
+}
+
+pub fn nbnr_open(st: i64) -> i64 {
+    let row: i64 = nbtb_add(__mind_load_i64(st + 40));
+    __mind_store_i64(row, nbtb_count(__mind_load_i64(st + 32)));
+    __mind_store_i64(row + 8, __mind_load_i64(st + 48));
+    __mind_store_i64(st + 64, 0);
+    let p: i64 = __mind_load_i64(st + 72);
+    __mind_store_i64(st + 72, 0 - 1);
+    if p >= 0 {
+        return nbnr_bind(st, p);
+    }
+    0
+}
+
+// The end of a block: each name has the declaration again that it had in front of it.
+pub fn nbnr_close(st: i64) -> i64 {
+    let blocks: i64 = __mind_load_i64(st + 40);
+    let b: i64 = nbtb_count(blocks) - 1;
+    if b < 0 {
+        return 0;
+    }
+    let undo: i64 = __mind_load_i64(st + 32);
+    let mut u: i64 = nbtb_count(undo) - 1;
+    while u >= __mind_load_i64(nbtb_row(blocks, b)) {
+        let old: i64 = nbtb_row(undo, u);
+        let row: i64 = nbtb_row(__mind_load_i64(st + 16), __mind_load_i64(old));
+        __mind_store_i64(row + 16, __mind_load_i64(old + 8));
+        __mind_store_i64(row + 24, __mind_load_i64(old + 16));
+        u = u - 1;
+    }
+    __mind_store_i64(undo, u + 1);
+    __mind_store_i64(st + 48, __mind_load_i64(nbtb_row(blocks, b) + 8));
+    __mind_store_i64(blocks, b);
+    0
+}
+
+pub fn nbnr_fn(st: i64) -> i64 {
+    __mind_store_i64(__mind_load_i64(st + 32), 0);
+    __mind_store_i64(__mind_load_i64(st + 40), 0);
+    __mind_store_i64(st + 56, __mind_load_i64(st + 56) + 1);
+    __mind_store_i64(st + 64, 1);
+    __mind_store_i64(st + 72, 0 - 1);
+    0
+}
+
+pub fn nbnr_is_mut(st: i64, p: i64) -> i64 {
+    let ta: i64 = __mind_load_i64(st + 8);
+    is_ident_mut(__mind_load_i64(st), __mind_load_i64(ta + p * 24 + 8), __mind_load_i64(ta + p * 24 + 16))
+}
+
+// The names of the `let` in front of token p: one, or each name of a list in parentheses.
+pub fn nbnr_let(st: i64, p: i64, n: i64) -> i64 {
+    let ta: i64 = __mind_load_i64(st + 8);
+    if nbst_kind(ta, p) != tk_lparen() {
+        return nbnr_bind(st, p + nbnr_is_mut(st, p));
+    }
+    let mut q: i64 = p + 1;
+    while q < n {
+        let _b: i64 = nbnr_let_part(st, q);
+        if nbst_kind(ta, q) == tk_rparen() {
+            q = n;
+        }
+        q = q + 1;
+    }
+    0
+}
+
+pub fn nbnr_let_part(st: i64, q: i64) -> i64 {
+    if nbst_kind(__mind_load_i64(st + 8), q) != tk_ident() {
+        return 0;
+    }
+    if nbnr_is_mut(st, q) == 1 {
+        return 0;
+    }
+    nbnr_bind(st, q)
+}
+
+// 1 iff the name at token p of a body is read: it is no field, no callee, no label of a
+// field, no name that a `let` declares, and no target of an assignment.
+pub fn nbnr_reads(st: i64, p: i64) -> i64 {
+    let ta: i64 = __mind_load_i64(st + 8);
+    let before: i64 = nbst_kind(ta, p - 1);
+    let after: i64 = nbst_kind(ta, p + 1);
+    if (before - tk_dot()) * (before - tk_kw_let()) == 0 {
+        return 0;
+    }
+    if (after - tk_colon()) * (after - tk_lparen()) * (after - tk_eq()) == 0 {
+        return 0;
+    }
+    if (after - tk_dot()) * (after - tk_lbracket()) == 0 {
+        if (before - tk_semi()) * (before - tk_lbrace()) * (before - tk_rbrace()) == 0 {
+            return 0;
+        }
+    }
+    1
+}
+
+pub fn nbnr_name(st: i64, p: i64) -> i64 {
+    let ta: i64 = __mind_load_i64(st + 8);
+    let src: i64 = __mind_load_i64(st);
+    if __mind_load_i64(st + 64) == 1 {
+        if nbst_kind(ta, p + 1) == tk_colon() {
+            return nbnr_bind(st, p);
+        }
+        return 0;
+    }
+    if is_ident_for(src, __mind_load_i64(ta + p * 24 + 8), __mind_load_i64(ta + p * 24 + 16)) == 1 {
+        __mind_store_i64(st + 72, p + 1);
+        return 0;
+    }
+    if nbnr_reads(st, p) == 0 {
+        return 0;
+    }
+    let r: i64 = nbnr_row(st, nbst_tok_key(src, ta, p));
+    if r < 0 {
+        return 0;
+    }
+    let row: i64 = nbtb_row(__mind_load_i64(st + 16), r);
+    if __mind_load_i64(row + 16) != __mind_load_i64(st + 56) {
+        return 0;
+    }
+    let far: i64 = __mind_load_i64(st + 48) - __mind_load_i64(row + 24) + 1;
+    if far > nbnr_limit() {
+        __mind_store_i64(st + 80, p);
+        __mind_store_i64(st + 88, far)
+    }
+    0
+}
+
+pub fn nbnr_step(st: i64, p: i64, n: i64) -> i64 {
+    let k: i64 = nbst_kind(__mind_load_i64(st + 8), p);
+    if k == tk_ident() {
+        return nbnr_name(st, p);
+    }
+    if k == tk_kw_let() {
+        return nbnr_let(st, p + 1, n);
+    }
+    if k == tk_lbrace() {
+        return nbnr_open(st);
+    }
+    if k == tk_rbrace() {
+        return nbnr_close(st);
+    }
+    if k == tk_kw_fn() {
+        return nbnr_fn(st);
+    }
+    0
+}
+
+// The state after the walk over tokens [from, n), or 0 when there are too few of them for
+// a name past the limit: each declaration has at least four tokens.
+pub fn nbnr_walk(src: i64, toks: Vec, user_lo: i64) -> i64 {
+    let n: i64 = tok_count(toks) - 1;
+    let ta: i64 = vec_addr(toks);
+    let from: i64 = nbst_split(ta, 0, n, user_lo);
+    if n - from < nbnr_limit() * 4 {
+        return 0;
+    }
+    let st: i64 = nbnr_state(src, ta);
+    let mut p: i64 = from;
+    while p < n {
+        let _s: i64 = nbnr_step(st, p, n);
+        p = p + 1;
+        if __mind_load_i64(st + 80) >= 0 {
+            p = n;
+        }
+    }
+    st
+}
+
+// The refusal word of the first read past the limit, or 0. The tables are scratch: the
+// caller reclaims them.
+pub fn nbnr_word(src: i64, toks: Vec, user_lo: i64) -> i64 {
+    let st: i64 = nbnr_walk(src, toks, user_lo);
+    if st == 0 {
+        return 0;
+    }
+    let p: i64 = __mind_load_i64(st + 80);
+    if p < 0 {
+        return 0;
+    }
+    nb_lane_pack(nbnr_key(), tok_lo(toks, p))
+}
+
+// " The name is N local names back, the limit is M." at dst for key 81; the bytes written.
+pub fn nbnr_report(dst: i64, src: i64, toks: Vec) -> i64 {
+    let st: i64 = nbnr_walk(src, toks, 0);
+    if st == 0 {
+        return 0;
+    }
+    // " The name is "
+    __mind_store_i64(dst, 7881701908294423584);
+    __mind_store_i64(dst + 8, 139375222885);
+    let a: i64 = 13 + nbk_dec(dst + 13, __mind_load_i64(st + 88));
+    // " local names back, the limit is "
+    __mind_store_i64(dst + a, 7935461708962688032);
+    __mind_store_i64(dst + a + 8, 7161112774010301793);
+    __mind_store_i64(dst + a + 16, 7791338854650227819);
+    __mind_store_i64(dst + a + 24, 2338328219648355689);
+    let b: i64 = a + 32 + nbk_dec(dst + a + 32, nbnr_limit());
+    __mind_store_i8(dst + b, 46);
+    b + 1
+}

@@ -137,11 +137,19 @@ def capped():
     resource.setrlimit(resource.RLIMIT_AS, (AS_CAP, AS_CAP))
 
 
+def right(got, want, may_refuse) -> bool:
+    """`want` is the value of the program, or ("refused", 3) with or without the key that the refusal must name.
+    may_refuse: a refusal of a budget is right too, but no refusal of the lane."""
+    if want[0] == "refused":
+        return got[:2] == want[:2] and (len(want) == 2 or f"({want[2]})" in got[2])
+    return got == want or (may_refuse and got[:2] == ("refused", 3) and "(lane." not in got[2])
+
+
 def refusal_result(rc: int, out: bytes, err: str):
     """Only a diagnosed rc-3 exit with no emitted bytes is a clean refusal."""
     if rc == 3 and (out or not err.strip()):
         return ("invalid-refusal", rc, f"stdout={len(out)} B stderr={err.strip()[-120:]!r}")
-    return ("refused", rc, err.strip()[-120:])
+    return ("refused", rc, err.strip()[-240:])
 
 
 def native_bounded(stage1b, src: bytes, td: pathlib.Path, seeded: bool = True, v2: bool = True,

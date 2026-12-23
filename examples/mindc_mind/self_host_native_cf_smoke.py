@@ -155,6 +155,7 @@ from _cf_harness import (  # noqa: E402
     std_blob,
     v2_header,
     write_manifest,
+    right,
 )
 
 
@@ -304,7 +305,7 @@ def parallel_bounded(rep: Report, stage1b: pathlib.Path, td: pathlib.Path, jobs:
         t0 = time.time()
         with tempfile.TemporaryDirectory(dir=td) as sub:
             got = native_bounded(stage1b, src.encode(), pathlib.Path(sub), seeded, cpu=cpu)
-        ok = got == exp or (may_refuse and got[:2] == ("refused", 3) and "(lane." not in got[2])
+        ok = right(got, exp, may_refuse)
         if vacuous_on_budget and got[0] == "refused" and "stack budget" in str(got[2:]):
             ok = False
             label += " VACUOUS: refused by the token budget, the walks never ran"
@@ -368,10 +369,7 @@ def bounded_section(rep: Report, stage1b: pathlib.Path, td: pathlib.Path, cases)
     for label, (bsrc, bexp), may_refuse, seeded in cases:
         t0 = time.time()
         got = native_bounded(stage1b, bsrc.encode(), td, seeded)
-        if bexp[0] == "refused":
-            ok = got[:2] == bexp  # an expected clean refusal: rc 3, no ELF
-        else:
-            ok = got == bexp or (may_refuse and got[:2] == ("refused", 3) and "(lane." not in got[2])
+        ok = right(got, bexp, may_refuse)
         rep.check(ok, f"bounded {label} ({len(bsrc)} B): native={got[:3]} Python={bexp}"
                       + (" (a clean rc-3 refusal is accepted)" if may_refuse else "")
                       + f" [{time.time() - t0:.0f} s]")
@@ -392,7 +390,7 @@ def deep_extra_sections(rep: Report, stage1b, stage1, td: pathlib.Path) -> None:
             got, _ = native(stage1, dsrc.encode(), td, seeded)
         except subprocess.TimeoutExpired:
             got = ("compile-timeout", 600)
-        ok = got == dexp or (may_refuse and got[:2] == ("refused", 3) and "(lane." not in got[2])
+        ok = right(got, dexp, may_refuse)
         rep.check(ok, f"default-profile {label} ({len(dsrc)} B): native={got[:3]} Python={dexp}"
                       + (" (a clean rc-3 refusal is accepted)" if may_refuse else "")
                       + f" [{time.time() - t0:.0f} s]")
@@ -464,10 +462,7 @@ def g_capdefault(c) -> None:
         rep.check(ok, msg)
     for label, (xsrc, xexp), may_refuse, seeded in SOURCES["capdefault"]():
         got, _ = native(stage1, xsrc.encode(), td, seeded)
-        if xexp[0] == "refused":
-            ok = got[:2] == xexp  # an expected clean refusal: rc 3, no ELF
-        else:
-            ok = got == xexp or (may_refuse and got[:2] == ("refused", 3) and "(lane." not in got[2])
+        ok = right(got, xexp, may_refuse)
         rep.check(ok, f"default-profile {label} ({len(xsrc)} B): native={got[:3]} Python={xexp}"
                       + (" (a clean rc-3 refusal is accepted)" if may_refuse else ""))
 
@@ -518,7 +513,7 @@ RUN = {"harness": g_harness, "oracle": g_oracle, "fixtures": g_fixtures, "corpus
        "bounded": g_bounded, "flat": g_flat, "deep": g_deep, "deepdefault": g_deepdefault, "capacity": g_capacity,
        "refusal": g_refusal}
 ASSERTED = {"derive": 2, "harness": 13, "oracle": 4, "fixtures": 24, "corpus": 800, "capdefault": 11, "bounded": 6,
-            "flat": 31, "deep": 26, "deepdefault": 25, "capacity": 33, "refusal": 1}  # verdicts of each group, measured
+            "flat": 32, "deep": 26, "deepdefault": 25, "capacity": 33, "refusal": 1}  # verdicts of each group, measured
 NEED_S1 = {"oracle", "fixtures", "corpus", "capdefault", "deepdefault", "refusal"}
 NEED_SB = {"bounded", "flat", "deep", "deepdefault", "capacity"}
 

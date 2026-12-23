@@ -139,7 +139,7 @@ _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # guards that no other row reaches;
 # programs that the file ends in;
 # numbers with and without a prefix.
-VALUE_TABLES = {"native_names/ROWS": 260, "native_names/WIDTHS": 166, "native_names/TYPES": 276,
+VALUE_TABLES = {"native_names/ROWS": 260, "native_names/WIDTHS": 166, "native_names/TYPES": 311,
                 "native_match_head/ROWS": 106, "native_u64_f64/ROWS": 30, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204, "native_div/PLACE": 128,
                 "native_loop_const/ROWS": 168, "native_loop_const/MODULES": 124, "native_loop_const/PAIRS": 130, "native_loop_const/LET": 30,
                 "native_unary/ROWS": 58, "native_form_end/ROWS": 61, "native_std_trim/ROWS": 10,
@@ -200,11 +200,28 @@ def long_rows() -> list[list[str]]:
     return [["long_value", "7", head + z + names + p + tail], ["long_target", "7", head + p + names + z + tail]]
 
 
+def name_rows() -> list[list[str]]:
+    """The limit of 16,384 local names between a read and the declaration of its name (nb_name_reach.mind). n = the names in
+    scope at the read of `a`, itself included; the last four read no name that is too far away."""
+    many = lambda n, x="x": f"let {x}0: i64 = 1; " + "".join(f"let {x}{i}: i64 = {x}{i - 1} + 1; " for i in range(1, n))  # noqa: E731
+    fn, end, far = "fn f(a: i64) -> i64 { ", " } fn main() -> i64 { return f(7); }", "REFUSED:lane.source.local_names"
+    rows = [[f"reach.param.{n}", want, fn + many(n - 1) + "return a;" + end] for n, want in ((16383, "7"), (16384, "7"), (16385, far))]
+    rows += [[f"reach.let.{n}", want, "fn f(b: i64) -> i64 { let a: i64 = b; " + many(n - 1) + "return a;" + end]
+             for n, want in ((16384, "7"), (16385, far))]
+    rows += [[f"reach.for.{n}", want, fn + "let mut t: i64 = 0; " + many(n - 3) + "for i in 0..1 { t = a + i; } return t;" + end]
+             for n, want in ((16384, "7"), (16385, far))]
+    block, two = f"if a > 0 {{ {many(9000)} }} ", many(9000) + "return a; } "
+    return rows + [["reach.blocks", "7", fn + block + block + "return a;" + end],
+                   ["reach.two_fns", "7", "fn g(a: i64) -> i64 { " + two + fn + two + end[3:]],
+                   ["reach.write", "7", fn + "let mut t: i64 = 0; " + many(17000) + "t = 7; return 7;" + end],
+                   ["reach.chain", "7", fn + many(20000) + "return x19999 - 19993;" + end]]
+
+
 def check_value_rows(st, wd) -> int:
     """Every program of VALUE_TABLES ends with the exit of its row; a refusal is a failure too, unless its row says REFUSED (row_right)."""
     fails = 0
     for table, least in VALUE_TABLES.items():
-        rows = rows_of(table) + (long_rows() if table == "native_names/TYPES" else [])
+        rows = rows_of(table) + (long_rows() + name_rows() if table == "native_names/TYPES" else [])
         bad = [(name, want, got) for name, want, src in rows if not row_right(want, got := value_row(st, wd, src))]
         fails += len(bad) + (len(rows) < least)
         for name, want, got in bad:

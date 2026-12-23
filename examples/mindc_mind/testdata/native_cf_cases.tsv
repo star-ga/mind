@@ -68,6 +68,7 @@ flat.matrix	lets: 109841 statements (token-budget boundary)
 flat.matrix	shadow: 40000 statements
 flat.matrix	shadow: 109841 statements (token-budget boundary)
 flat.matrix	mixed: 20000 statements
+flat.matrix	mixed: 32766 statements (fits every budget)
 flat.matrix	mixed: 123572 statements (token-budget boundary)
 flat.matrix	and3: 25000 statements
 flat.matrix	and3: 6000 statements (fits every budget)

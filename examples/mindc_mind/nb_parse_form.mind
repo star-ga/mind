@@ -19,6 +19,7 @@ import nb_parse_for_names;
 import nb_parse_type_end;
 import nb_parse_ops;
 import nb_parse_match;
+import nb_name_reach;
 
 // A `match` at the start of a statement ends at its brace, as an `if` does.
 pub fn parse_match_form(toks: Vec, pos: i64, buf: i64) -> ParseResult {
@@ -297,12 +298,19 @@ pub fn form_report(dst: i64, buf: i64, toks: Vec, site: i64) -> i64 {
     b + 19
 }
 
-// The end of a lane report: the form in parentheses for a value that nobody takes (key 17,
-// lane.type.mismatch), then the tail of each report.
-pub fn form_tail(dst: i64, buf: i64, len: i64, toks: Vec, key: i64, site: i64) -> i64 {
-    if key != 17 {
-        return nblr_put_tail(dst, buf, len, key, site);
+pub fn form_words(dst: i64, buf: i64, toks: Vec, key: i64, site: i64) -> i64 {
+    if key == 17 {
+        return form_report(dst, buf, toks, site);
     }
-    let n: i64 = form_report(dst, buf, toks, site);
+    if key == nbnr_key() {
+        return nbnr_report(dst, buf, toks);
+    }
+    0
+}
+
+// The end of a lane report: the form in parentheses for a value that nobody takes (key 17,
+// lane.type.mismatch), the count of a name that is too far away (81), then the tail of each report.
+pub fn form_tail(dst: i64, buf: i64, len: i64, toks: Vec, key: i64, site: i64) -> i64 {
+    let n: i64 = form_words(dst, buf, toks, key, site);
     n + nblr_put_tail(dst + n, buf, len, key, site)
 }
