@@ -1,0 +1,10 @@
+[package]
+name = "twelve_days"
+version = "0.1.0"
+authors = ["STARGA Inc."]
+license = "CC-BY-SA-4.0"
+description = "The Twelve Days of Christmas with recursion only, decoded from the strings of a 1988 IOCCC entry"
+
+[build]
+target = "cpu"
+entry = "main.mind"

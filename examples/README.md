@@ -20,6 +20,7 @@ Comprehensive examples demonstrating MIND's capabilities for tensor computation,
 | `remizov_verify.mind` | ODE solver verification suite (5 tests) | Intermediate |
 | `remizov_feynman.mind` | Monte Carlo Feynman path integral ODE solver | Advanced |
 | `remizov_benchmark.mind` | 6-benchmark ODE solver performance suite | Advanced |
+| [`twelve_days/`](twelve_days/README.md) | The Twelve Days of Christmas with recursion only: a readable version and a one-line obfuscated one | Beginner |
 | `policy.mind` | Execution boundary kernel — fail-closed access control | Intermediate |
 | [`formal_verification/implication_truth_table.mind`](formal_verification/README.md) | Finite truth-table check of modus ponens, with a negative control | Beginner |
 | [`formal_verification/prime_counting.mind`](formal_verification/README.md) | Prime counting and primality (bounded) | Beginner |
