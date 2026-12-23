@@ -472,12 +472,12 @@ struct LoweringContext {
     /// bodies emitted by the multithreaded Q16.16 GEMM intrinsic. The module
     /// assembler concatenates these before `@main` (alongside `user_fns`). The
     /// worker runs the fused row-band kernel and is referenced by
-    /// `llvm.mlir.addressof` as the `pthread_create` start routine.
+    /// `llvm.mlir.addressof` as the worker of `__mind_blas_mt_dispatch`.
     #[cfg(feature = "std-surface")]
     mt_workers: String,
     /// Set when any multithreaded intrinsic was lowered, so the module
-    /// assembler emits the `pthread_create` / `pthread_join` / `sysconf`
-    /// `llvm.func` externs exactly once.
+    /// assembler emits the `__mind_blas_mt_dispatch` / `sysconf` `llvm.func`
+    /// externs exactly once.
     #[cfg(feature = "std-surface")]
     needs_pthread: bool,
     /// Set when a BLIS macro-kernel that heap-allocates its scratch was lowered
@@ -10440,8 +10440,8 @@ impl LoweringContext {
     /// (`__mind_blas_matmul_mm_i8_mt_v`).
     ///
     /// Structurally identical to `emit_vec_matmul_mm_q16_mt`: the output rows
-    /// `[0, M)` are partitioned into `T` contiguous owner-computes bands, one
-    /// per raw POSIX thread, and each worker runs the BLIS-blocked int8
+    /// `[0, M)` are partitioned into `T` contiguous owner-computes bands for
+    /// the same thread pool, and each worker runs the BLIS-blocked int8
     /// macro-kernel (`emit_mm_i8_blocked`) over its `[row_start, row_end)` —
     /// the SAME emitter the single-thread int8 kernel delegates to over
     /// `[0, M)`. There is no cross-thread reduction, no atomic, no shared
@@ -10456,9 +10456,9 @@ impl LoweringContext {
     /// The thread-arg struct is `{a:i64, b:i64, c:i64, k:i64, n:i64,
     /// row_start:i64, row_end:i64}` (the worker re-derives `!llvm.ptr`s and
     /// `index` bounds from these i64 fields). `@main` stack-allocates `T` arg
-    /// structs and `T` `pthread_t` (i64) handles, spawns, then joins. The
-    /// `pthread_create` / `pthread_join` / `sysconf` externs are shared with the
-    /// Q16 MT kernel (declared once via `self.needs_pthread`).
+    /// structs and gives them to `__mind_blas_mt_dispatch`, which returns after
+    /// the last band. That extern and `sysconf` are shared with the Q16 MT
+    /// kernel (declared once via `self.needs_pthread`).
     #[cfg(feature = "std-surface")]
     #[allow(clippy::too_many_arguments)]
     fn emit_vec_matmul_mm_i8_mt(
@@ -10574,7 +10574,7 @@ impl LoweringContext {
         writeln!(&mut w, "  }}").unwrap();
         self.mt_workers.push_str(&w);
 
-        // ── entry (inside @main): spawn + join T threads ─────────────────────
+        // ── entry (inside @main): pack T bands, dispatch ─────────────────────
         // Thread count T = clamp(sysconf(_SC_NPROCESSORS_ONLN), 1, M). Owner-
         // computes => output is T-invariant.
         const SC_NPROCESSORS_ONLN: i64 = 84;
@@ -10650,23 +10650,13 @@ impl LoweringContext {
         self.emit_line(&format!(
             "    %mi{d}_argbuf = llvm.alloca %mi{d}_abnum x i8 : (i64) -> !llvm.ptr"
         ));
-        self.emit_line(&format!(
-            "    %mi{d}_hnum = llvm.mlir.constant({MAX_THREADS} : i64) : i64"
-        ));
-        self.emit_line(&format!(
-            "    %mi{d}_handles = llvm.alloca %mi{d}_hnum x i64 : (i64) -> !llvm.ptr"
-        ));
         // Worker function pointer.
         self.emit_line(&format!(
             "    %mi{d}_wfp = llvm.mlir.addressof @{wname} : !llvm.ptr"
         ));
-        self.emit_line(&format!("    %mi{d}_pnull = llvm.mlir.zero : !llvm.ptr"));
-        // Common constants for the spawn/join loops.
+        // Common constants for the pack loop.
         self.emit_line(&format!(
             "    %mi{d}_sb = llvm.mlir.constant({struct_bytes} : i64) : i64"
-        ));
-        self.emit_line(&format!(
-            "    %mi{d}_hsz = llvm.mlir.constant(8 : i64) : i64"
         ));
         self.emit_line(&format!("    %mi{d}_c0idx = arith.constant 0 : index"));
         self.emit_line(&format!("    %mi{d}_c1idx = arith.constant 1 : index"));
@@ -10695,7 +10685,7 @@ impl LoweringContext {
             n.0
         ));
 
-        // Spawn loop: for t in 0..T.
+        // Pack loop: for t in 0..T.
         self.emit_line(&format!(
             "    scf.for %mi{d}_t = %mi{d}_c0idx to %mi{d}_Ti step %mi{d}_c1idx {{"
         ));
@@ -10751,42 +10741,14 @@ impl LoweringContext {
                 "      llvm.store {val}, %mi{d}_sp{idx} : i64, !llvm.ptr"
             ));
         }
-        // handle slot = handles + t*8.
-        self.emit_line(&format!(
-            "      %mi{d}_hoff = arith.muli %mi{d}_ti, %mi{d}_hsz : i64"
-        ));
-        self.emit_line(&format!(
-            "      %mi{d}_hp = llvm.getelementptr %mi{d}_handles[%mi{d}_hoff] : \
-             (!llvm.ptr, i64) -> !llvm.ptr, i8"
-        ));
-        self.emit_line(&format!(
-            "      %mi{d}_crc = llvm.call @pthread_create(%mi{d}_hp, %mi{d}_pnull, %mi{d}_wfp, %mi{d}_argp) : \
-             (!llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr) -> i32"
-        ));
         self.emit_line("    }");
 
-        // Join loop: for t in 0..T.
+        // The pool of the Q16.16 sibling runs the T bands and joins them. A band
+        // whose thread cannot start is run there too, so no row is left out.
         self.emit_line(&format!(
-            "    scf.for %mi{d}_jt = %mi{d}_c0idx to %mi{d}_Ti step %mi{d}_c1idx {{"
+            "    llvm.call @__mind_blas_mt_dispatch(%mi{d}_wfp, %mi{d}_argbuf, %mi{d}_sb, %mi{d}_T) : \
+             (!llvm.ptr, !llvm.ptr, i64, i64) -> ()"
         ));
-        self.emit_line(&format!(
-            "      %mi{d}_jti = arith.index_cast %mi{d}_jt : index to i64"
-        ));
-        self.emit_line(&format!(
-            "      %mi{d}_jhoff = arith.muli %mi{d}_jti, %mi{d}_hsz : i64"
-        ));
-        self.emit_line(&format!(
-            "      %mi{d}_jhp = llvm.getelementptr %mi{d}_handles[%mi{d}_jhoff] : \
-             (!llvm.ptr, i64) -> !llvm.ptr, i8"
-        ));
-        self.emit_line(&format!(
-            "      %mi{d}_tid = llvm.load %mi{d}_jhp : !llvm.ptr -> i64"
-        ));
-        self.emit_line(&format!(
-            "      %mi{d}_jrc = llvm.call @pthread_join(%mi{d}_tid, %mi{d}_pnull) : \
-             (i64, !llvm.ptr) -> i32"
-        ));
-        self.emit_line("    }");
 
         // The intrinsic returns 0 (i64) — matches the single-thread sibling.
         self.emit_line(&format!("    %{d} = arith.constant 0 : i64"));
@@ -11370,22 +11332,17 @@ pub fn lower_ir_to_mlir_with_entry(
     #[cfg(feature = "std-surface")]
     out.push_str(&ctx.user_fns);
 
-    // Multithreaded Q16.16 GEMM: emit the pthread / sysconf externs once and
-    // the per-call worker `llvm.func` bodies, all before `@main`. The pthread
-    // ABI here is the linux-x86_64 / aarch64 one (`pthread_t` is `i64`); the
+    // Multithreaded GEMM / GEMV: emit the dispatcher / sysconf externs once and
+    // the per-call worker `llvm.func` bodies, all before `@main`. The
     // worker runs the fused owner-computes row-band kernel. Output is
     // byte-identical to the single-thread kernel regardless of thread count, so
     // none of this perturbs the cross-substrate trace_hash of programs that do
     // not call the MT intrinsic (the whole block is empty for them).
     #[cfg(feature = "std-surface")]
     if ctx.needs_pthread {
-        out.push_str(
-            "  llvm.func @pthread_create(!llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr) -> i32\n",
-        );
-        out.push_str("  llvm.func @pthread_join(i64, !llvm.ptr) -> i32\n");
         out.push_str("  llvm.func @sysconf(i32) -> i64\n");
-        // Persistent-pool dispatcher (runtime-support shim): the Q16.16 MT kernel
-        // hands its T packed band-args to this instead of spawning a pthread per
+        // Persistent-pool dispatcher (runtime-support shim): the MT kernels hand
+        // their T packed band-args to this instead of spawning a pthread per
         // call. `(worker_fp, argbuf, struct_bytes, n_bands) -> void`.
         out.push_str("  llvm.func @__mind_blas_mt_dispatch(!llvm.ptr, !llvm.ptr, i64, i64)\n");
     }

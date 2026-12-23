@@ -563,6 +563,14 @@ mod thread_limits {
     }
 
     #[test]
+    fn int8_rows_are_right_without_threads() {
+        right_rows_under_limits(
+            "thread_limits::int8_rows_are_right_without_threads",
+            "mm_i8_mt",
+        );
+    }
+
+    #[test]
     fn q16_rows_are_right_without_threads() {
         right_rows_under_limits(
             "thread_limits::q16_rows_are_right_without_threads",
