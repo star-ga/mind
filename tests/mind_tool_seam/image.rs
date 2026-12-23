@@ -118,9 +118,14 @@ const STREAMS: &[u16] = &[0, 1, 17, 18, 60, 231];
 /// The one call that the bounded allocator adds: madvise, which gives arena pages back.
 const ARENA: &[u16] = &[28];
 
-/// The two ends of the bounded runtime when the arena is full, byte for byte: `write(2, rsp, 30)`
-/// and `exit_group(70)`. Each loads more than the number before its `syscall`.
+/// The calls of the bounded runtime that are allowed byte for byte: the reservation of the arena,
+/// and the two ends when it is full, `write(2, rsp, 30)` and `exit_group(70)`.
 const ARENA_FULL: &[&[u8]] = &[
+    // The reservation of the arena: `r8 = -1`, `r9 = 0`, then `mmap`. A call of the intrinsic
+    // loads its arguments in another way.
+    &[
+        0x49, 0xc7, 0xc0, 0xff, 0xff, 0xff, 0xff, 0x45, 0x31, 0xc9, 0xb8, 9, 0, 0, 0,
+    ],
     &[
         0xb8, 1, 0, 0, 0, 0xbf, 2, 0, 0, 0, 0x48, 0x89, 0xe6, 0xba, 30, 0, 0, 0,
     ],

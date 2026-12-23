@@ -4,6 +4,9 @@
 
 //! What the seam tests share: a build, a pin row, a script in the place of an image.
 
+// A shell script stands in as an image here.
+#![cfg(unix)]
+
 use libmind::build::native_bridge::tool::{Answer, Tool};
 use sha2::Digest as _;
 use std::path::Path;

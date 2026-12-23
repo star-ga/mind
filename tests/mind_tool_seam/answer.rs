@@ -4,6 +4,9 @@
 
 //! A bad image, a bad tool and a bad answer are errors, never a pass.
 
+// A shell script stands in as an image here.
+#![cfg(unix)]
+
 use super::support::{alone, records, row, script};
 use libmind::build::native_bridge::tool::{TRAILING_WHITESPACE, Tool, push};
 

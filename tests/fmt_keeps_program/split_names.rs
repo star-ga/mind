@@ -8,6 +8,9 @@
 //! module has an enum `color`. The formatter sees one file and not that enum, so it keeps the
 //! blank after each name.
 
+// The programs import a module, which needs the project resolver.
+#![cfg(feature = "cross-module-imports")]
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

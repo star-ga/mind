@@ -4,6 +4,9 @@
 
 //! The first tool gives the findings of its Rust rule, and a mutant does not.
 
+// A shell script stands in as an image here.
+#![cfg(unix)]
+
 use super::support::{ROOT, alone, build, row, tool_source};
 use libmind::build::native_bridge::tool::{TRAILING_WHITESPACE, Tool};
 use libmind::lint::mind_twin::compare;
