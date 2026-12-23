@@ -8,7 +8,7 @@
 import front_buf;
 import front_mem;
 
-fn ck_cstr(m: i64, a: i64, len: i64) -> i64 {
+pub fn ck_cstr(m: i64, a: i64, len: i64) -> i64 {
     let b: i64 = buf_new(m);
     buf_push_bytes(b, a, len);
     buf_push_byte(b, 0);

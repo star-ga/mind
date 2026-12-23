@@ -162,7 +162,8 @@ fn mo_make_keys(mo: i64) -> i64 {
             i = i + 1;
         }
         root = mo_common(mo, names);
-        mo_put(mo, 72, root)
+        mo_put(mo, 72, root);
+        mo_put(mo, 296, 1)
     }
     i = 0;
     while i < grow_len(l) {

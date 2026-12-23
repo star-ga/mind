@@ -1,8 +1,15 @@
 # The module system in MIND: interface
 
-Version 2.2. `mo_interface()` gives 2. The check command, the type check, the driver and the lint
+Version 2.3. `mo_interface()` gives 2. The check command, the type check, the driver and the lint
 tool build on it. A later change of a function, of a cell or of the meaning of a code is version 3.
-A new function, a new code or a better text is 2.3 and so on. Each one is named here.
+A new function, a new code or a better text is 2.4 and so on. Each one is named here.
+
+**New in 2.3.** One code is new.
+
+- `import::not_in_set`: in a check of a named folder, of a folder without a project, or of a set of
+  the caller, an import that names nothing is a note, because the file can stand outside of the set.
+  It was E2002. In a project it stays E2002, also on route 0 (section 2, 7).
+- `source::unreadable` is said once for a path. Route 0 gave it as a note and as an error.
 
 **New in 2.2.** One function is new, and a tool that does not call it works as before.
 
@@ -14,41 +21,7 @@ A new function, a new code or a better text is 2.3 and so on. Each one is named 
   the name of a source is left out with a note.
 - Section 8 names one refusal of a build that is not here: a source with no item.
 
-**New in 2.1.** No function and no cell is new.
-
-- Route 0: a project whose files import a dependency has the files of that dependency in its set,
-  after its own files. `mo_dep` tells them apart. Without them each such import would name nothing.
-- Route 0: the check of a project uses the keys of its build, so that one import names one module in
-  both. A folder, or a set of the caller, takes the keys from the lowest common folder as before.
-- `mo_load` gives -1 on a system that holds a load.
-- `manifest::missing` is a new code. `manifest::not_covered` is not given any more: the reader knows
-  all forms of TOML 1.0. `[workspace]` gives a note `manifest::not_checked`.
-- Section 8 says how a driver reads route 2 for a shared library.
-
-**New in 2**
-
-| Change | Section |
-|---|---|
-| `mo_open`: find the project and test its trust, read no source | 2 |
-| `mo_begin_set`: a set that the caller chose. `mo_add` takes the key 0, `mo_link` makes the keys | 2 |
-| `mo_set_text`: the caller holds the text of the named file | 2 |
-| `mo_alone`: the file is a unit with no module around it | 3 |
-| `mo_er_path`: the file of an error, and the other file | 7 |
-| `mo_in_build` equals `mo_linked` on the routes 1 and 3, so the loop of section 1 is the build order on each route | 3 |
-| One file with no local import is a set of one module with the result 0, on the routes 1, 2 and 3 | 2 |
-| Routes 1 and 3 read `Mind.toml` only when the file has a local import, or a `std` import that no shipped module has | 2 |
-| An import whose last words name nothing in the module that it reaches is E2002 | 5 |
-| Routes 1 and 3: a file that the entry does not reach gives no error. `mo_parsed` tells its state | 7 |
-| `path` and `key` of `mo_add` are names. `flags` must be 0 | 2 |
-| `mo_state` is a file that users import too | below |
-| Codes: `dependency::not_used`, `manifest::entry_fallback`, `source::other_text` are new. `scope.unresolved_import` does not exist: it is E2002 | 7 |
-
-**From 1.1**, which was not a new contract: an import that names nothing and a module that imports
-itself are errors on each route, used or not. Two files with one key are an error in a build and a
-note in a check, with both paths. A type does not count for "not reached". The order of a check is
-by the parts of the paths. Section 9 tells the exit status when the memory runs out.
-
-Section 11 answers the questions of the users one by one.
+Older changes stand in CHANGES.md. ANSWERS.md answers the questions of the users one by one.
 
 One package answers these questions for every tool: which files belong to a program, what is the
 key of each file, what does each import name, in which order are the files built, and which of
@@ -138,13 +111,19 @@ One call reads one path. A command that takes several paths makes its own set.
 | `mo_in_build` | 1 for each | `mo_linked` | 0 for "not reached" (section 5) | `mo_linked` |
 | files whose errors count | each | those that the entry reaches | each in the build | those that the entry reaches |
 | two files with one key | note with both paths; the later one is the module | error | error with both paths | error |
-| import that names nothing | error | error | error | error |
+| import that names nothing | error; in a set without a project a note | error | error | error |
 | module that imports itself | error | error | error | error |
 | ignore file of the repository | read for a walk without a project or of a named folder | no | no | no |
 
 - Route 0 with a named file, or with a set of exactly one file, follows route 1.
 - Route 0 looks at the dependencies only when an import names no file of the project. A dependency or
   a lock that cannot be used is then a note, and the import is the error.
+- **A set without a project** is what route 0 reads for a named folder, also for one inside a project,
+  and without a path when no `Mind.toml` is found; and each set of the caller that does not follow
+  route 1. Nobody says there which other files exist, and the keys start at the common folder. So an
+  import that names nothing in the set is the note `import::not_in_set`. A project that cannot be used
+  is still a project: E2002. An unknown `std` module and a module that imports itself are errors in
+  each set.
 - **Alone.** On the routes 1 and 3 a file without a local import is alone: its project, its lock and
   the files beside it are not looked at, so a broken `Mind.toml` there is no error. When the only
   reason to look is a `std` import that no shipped module has, a project that cannot be used means
@@ -301,7 +280,8 @@ for a file with `mo_parsed` not 0, at the first error of the front.
 |---|---|---|---|
 | `type_check::E1001` | 1 | a file whose errors count does not parse, or is not UTF-8 (`mo_parsed` 3) | |
 | `type_check::E1108` | 1 | the same, nested deeper than the front reads | |
-| `type_check::E2002` | 1 | each route: an import that names nothing, used or not; a `std` import in a body | |
+| `type_check::E2002` | 1 | each route: an import that names nothing, used or not; a `std` import in a body. For a set without a project see the next row | |
+| `import::not_in_set` | 0 | route 0, a set without a project (section 2): a local import that names nothing in the set | |
 | `type_check::E2042` | 1 | routes 0 to 2: the file has a local import and no project holds it | host |
 | `import::self` | 1 | a module imports itself | |
 | `import::cycle` | 0 | a cycle of two or more modules, once, at the import that closes it | |
@@ -405,45 +385,3 @@ The route from the manifest, in a driver:
     let r: i64 = mo_open(mo, path, path_len);
     // 2: print the errors and refuse. 0: read `Mind.toml` in mo_root(mo). 1: no project
     let s: i64 = mo_load(mo, route, path, path_len, target, target_len);
-
-## 11. Questions of the users and the answers
-
-Check and type check:
-
-| Question | Answer | Section |
-|---|---|---|
-| a set that the caller chose, with texts that are already read | `mo_begin_set`, `mo_add` with key 0, `mo_link`. The root of the keys is the deepest common folder | 2 |
-| is a file of such a set left out when it does not parse? | It keeps its number and its key and has no declarations. Its error stands: the set does not become valid in silence. A user that reports errors of the parser itself passes over this code | 2, 7 |
-| the text that was captured | `mo_set_text`, on each route with a named file | 2 |
-| is there a module around the file? | `mo_alone` | 3 |
-| is the project looked for only with a local import? | Yes, on the routes 1 and 3 | 2 |
-| a `std` path that names nothing is the only reason to look | The project is read. If it cannot be used, the file is alone and only the import is an error | 2 |
-| a named file that does not parse | Alone, with E1001 or E1108 and the result 1. The result 0 would say that no error stands | 2, 7 |
-| another file does not parse | An error only when the entry reaches it. If not, only `mo_parsed` tells it | 7 |
-| can `a.b` name the entry `a`? | Yes, when `a` declares `b`: then it is `import::self` in the entry. If not, E2002 | 5 |
-| the text of E2042 and of two files with one key | E2042: the sentence of the host. Two files: that sentence, then both paths | 7 |
-| types in an `invariant` block or in a plain block | In a plain block: yes, in `mo_decl`. An `invariant` block has no declarations, as in the host | 3 |
-| which front? | `tools/front` of this branch. A newer one takes its place without a change here when it keeps the functions that this package calls | |
-
-Driver:
-
-| Question | Answer | Section |
-|---|---|---|
-| the project before the route | `mo_open`. `mo_load` goes on with it | 2 |
-| the path of an error after the result 2, and the second path | `mo_er_path` | 7 |
-| which code for a missing import on route 3? | E2002, as on each route | 7 |
-| build order on route 3 | `mo_in_build` equals `mo_linked`: the loop of section 1 | 1, 3 |
-| one file without a project | Result 0 and one module, when it has no local import | 2 |
-| does route 3 look at the lock when nothing local is imported? | No | 2 |
-| errors of files that the entry does not reach | None on the routes 1 and 3. Two files with one key are an error of the set, also there | 7 |
-| where does the search for a project end? | At a mount point too; for a named file at the folder of the repository | 9 |
-| a folder that cannot be read | A note, and the walk goes on | 7 |
-| a file that imports the entry | It names the entry. With an import back it is a cycle: a note on each route, also where the host refuses | 5 |
-| a named file that is not the entry of the manifest | The file is the entry of the load, all else comes from its project | 2 |
-| a folder as path | Route 0 walks it. Routes 1 to 3 refuse | 2 |
-| `flags`, `mo_add` before `mo_load`, the key `std.x` | Must be 0; begins a set; allowed | 2 |
-| is the text the one of the host? | Where the column says so. The rest holds the same facts in other words | 7 |
-| not UTF-8; a target that nobody knows | E1001; `manifest::invalid` | 7 |
-| `mo_root` and `mo_source_root` after the result 2 | Valid when known, else 0 | 2 |
-| a shared library | Route 2 with `mo_linked`; section 8 says which errors do not count | 8 |
-| equal function names | This package has only names with `mo_` | above |

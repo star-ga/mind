@@ -37,6 +37,30 @@ pub fn mo_say_at(mo: i64, level: i64, code: String, path: i64) -> i64 {
     b
 }
 
+// The same for a thing that a load can meet two times: it is said once, with the higher level and the
+// last text. It becomes the error that was begun last.
+pub fn mo_say_once(mo: i64, level: i64, code: String, f: i64, path: i64) -> i64 {
+    let l: i64 = mo_errors(mo);
+    let n: i64 = mo_name_of(mo, code);
+    let last: i64 = grow_len(l) - 1;
+    let mut i: i64 = 0;
+    while i <= last {
+        let e: i64 = grow_get(l, i);
+        if mo_get(e, 8) - n == 0 && mo_get(e, 40) - path == 0 {
+            grow_set(l, i, grow_get(l, last));
+            grow_set(l, last, e);
+            mo_put(e, 0, mo_get(e, 0) | level);
+            mo_put(e, 16, mo_text(mo));
+            mo_put(e, 24, f);
+            return mo_get(e, 16);
+        }
+        i = i + 1;
+    }
+    let b: i64 = mo_say(mo, level, code, f, 0);
+    mo_put(grow_get(l, last + 1), 40, path);
+    b
+}
+
 // The text of the error that was begun last.
 pub fn mo_last_text(mo: i64) -> i64 {
     let l: i64 = mo_errors(mo);

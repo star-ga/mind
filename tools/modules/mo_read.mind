@@ -118,7 +118,7 @@ pub fn mo_file_read(mo: i64, f: i64) -> i64 {
         mo_put(f, 24, buf_addr(b));
         mo_put(f, 64, 4);
         mo_put(f, 128, 1);
-        let e: i64 = mo_say(mo, mo_get(mo, 176), "source::unreadable", f, 0);
+        let e: i64 = mo_say_once(mo, mo_get(mo, 176), "source::unreadable", f, mo_f_shown(f));
         mo_push_quoted(mo, e, "cannot read `", mo_f_path(f), "`: ");
         mo_push_errno(e, r);
         return 0;

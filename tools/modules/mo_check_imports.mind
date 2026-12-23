@@ -32,6 +32,9 @@ fn mo_why_missing(mo: i64, b: i64, path: i64) -> i64 {
     if mo_get(e, 16) < 2 {
         let f: i64 = mo_file_of_path(mo, path, 0);
         if f == 0 {
+            if mo_get(mo, 296) == 1 {
+                return buf_push_str(b, " is not in this set: it can name a file outside of it");
+            }
             if mo_route(mo) == 0 {
                 return buf_push_str(b, " names no module of this set");
             }
@@ -57,7 +60,10 @@ fn mo_check_import(mo: i64, f: i64, im: i64) -> i64 {
         return buf_push_str(b, " names no module of the standard library");
     }
     if std == 0 && mo_get(im, 48) == 0 {
-        return mo_why_missing(mo, mo_say_import(mo, 1, "type_check::E2002", f, im), path);
+        if mo_get(mo, 296) == 0 {
+            return mo_why_missing(mo, mo_say_import(mo, 1, "type_check::E2002", f, im), path);
+        }
+        mo_why_missing(mo, mo_say_import(mo, 0, "import::not_in_set", f, im), path)
     }
     if mo_get(im, 48) - f == 0 {
         let b: i64 = mo_say_import(mo, 1, "import::self", f, im);

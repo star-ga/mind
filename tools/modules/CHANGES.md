@@ -1,0 +1,37 @@
+# The module system in MIND: older changes of the interface
+
+The newest changes stand at the top of INTERFACE.md. Section numbers are those of INTERFACE.md.
+
+**New in 2.1.** No function and no cell is new.
+
+- Route 0: a project whose files import a dependency has the files of that dependency in its set,
+  after its own files. `mo_dep` tells them apart. Without them each such import would name nothing.
+- Route 0: the check of a project uses the keys of its build, so that one import names one module in
+  both. A folder, or a set of the caller, takes the keys from the lowest common folder as before.
+- `mo_load` gives -1 on a system that holds a load.
+- `manifest::missing` is a new code. `manifest::not_covered` is not given any more: the reader knows
+  all forms of TOML 1.0. `[workspace]` gives a note `manifest::not_checked`.
+- Section 8 says how a driver reads route 2 for a shared library.
+
+**New in 2**
+
+| Change | Section |
+|---|---|
+| `mo_open`: find the project and test its trust, read no source | 2 |
+| `mo_begin_set`: a set that the caller chose. `mo_add` takes the key 0, `mo_link` makes the keys | 2 |
+| `mo_set_text`: the caller holds the text of the named file | 2 |
+| `mo_alone`: the file is a unit with no module around it | 3 |
+| `mo_er_path`: the file of an error, and the other file | 7 |
+| `mo_in_build` equals `mo_linked` on the routes 1 and 3, so the loop of section 1 is the build order on each route | 3 |
+| One file with no local import is a set of one module with the result 0, on the routes 1, 2 and 3 | 2 |
+| Routes 1 and 3 read `Mind.toml` only when the file has a local import, or a `std` import that no shipped module has | 2 |
+| An import whose last words name nothing in the module that it reaches is E2002 | 5 |
+| Routes 1 and 3: a file that the entry does not reach gives no error. `mo_parsed` tells its state | 7 |
+| `path` and `key` of `mo_add` are names. `flags` must be 0 | 2 |
+| `mo_state` is a file that users import too | the head |
+| Codes: `dependency::not_used`, `manifest::entry_fallback`, `source::other_text` are new. `scope.unresolved_import` does not exist: it is E2002 | 7 |
+
+**From 1.1**, which was not a new contract: an import that names nothing and a module that imports
+itself are errors on each route, used or not. Two files with one key are an error in a build and a
+note in a check, with both paths. A type does not count for "not reached". The order of a check is
+by the parts of the paths. Section 9 tells the exit status when the memory runs out.

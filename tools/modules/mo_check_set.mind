@@ -112,12 +112,14 @@ fn mo_with_deps(mo: i64, mf: i64) -> i64 {
 
 // `mf` is the manifest of the project whose set this is, or 0. A project has the keys of its build,
 // so that one import names one module in both. Other files take them from their common folder.
-fn mo_check_these(mo: i64, l: i64, mf: i64) -> i64 {
+// `loose` is 1 when no project tells which files there are: an import can then name one outside.
+fn mo_check_these(mo: i64, l: i64, mf: i64, loose: i64) -> i64 {
     if grow_len(l) == 1 {
         mo_put(mo, 208, 0);
         mo_put(mo, 56, 1);
         return mo_set_of_file(mo, grow_get(l, 0));
     }
+    mo_put(mo, 296, loose);
     mo_sort(mo, l, mo_by_parts());
     let mut root: i64 = mo_get(mo, 72);
     if mf == 0 {
@@ -156,7 +158,7 @@ pub fn mo_set_of_check(mo: i64, path: i64) -> i64 {
         if mo_below_folder(mo, mf, folder, l) < 0 {
             return 0 - 1;
         }
-        return mo_check_these(mo, l, 0);
+        return mo_check_these(mo, l, 0, 1);
     }
     mo_put(mo, 176, 0);
     let project: i64 = mo_project_for(mo, 0, 0);
@@ -174,7 +176,11 @@ pub fn mo_set_of_check(mo: i64, path: i64) -> i64 {
         if mo_below_folder(mo, mf, mo_current_folder(mo), l) < 0 {
             return 0 - 1;
         }
-        return mo_check_these(mo, l, 0);
+        let mut loose: i64 = 0;
+        if project == 0 {
+            loose = 1;
+        }
+        return mo_check_these(mo, l, 0, loose);
     }
-    mo_check_these(mo, l, mf)
+    mo_check_these(mo, l, mf, 0)
 }

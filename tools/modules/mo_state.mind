@@ -19,7 +19,7 @@
 //     [232] 1 = one file with no module around it  [240] result of `mo_open`: 1 found, 2 none,
 //     3 refused  [248] its path  [256] path, [264] address and [272] length of the text of the
 //     named file  [280] 0 empty, 1 opened, 2 a set of the caller, 3 loaded
-//     [288] text of the version of the running compiler or 0
+//     [288] text of the version of the running compiler or 0  [296] 1 = a set without a project
 //
 // file: [0] path  [8] key  [16] stem  [24] source  [32] length  [40] 1 = in the build
 //     [48] 1 = reached  [56] name of the dependency  [64] 0 parsed, 1 refused, 2 too deep,
@@ -43,7 +43,7 @@ import front_names;
 import front_state;
 
 fn mo_bytes() -> i64 {
-    296
+    304
 }
 fn mo_file_bytes() -> i64 {
     208
@@ -126,7 +126,7 @@ pub fn mo_reset(mo: i64) -> i64 {
         mo_put(mo, i, 0);
         i = i + 8;
     }
-    0
+    mo_put(mo, 296, 0)
 }
 
 pub fn mo_new() -> i64 {

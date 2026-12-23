@@ -19,6 +19,7 @@ import ck_tree;
 import front_buf;
 import front_mem;
 import mo_error;
+import mo_full;
 import mo_load;
 import mo_state;
 import mo_table;
@@ -34,9 +35,14 @@ fn ck_put(t: i64, at: i64, v: i64) -> i64 {
 pub fn ck_new(folder: i64) -> i64 {
     let m: i64 = mem_new();
     let t: i64 = mem_zeroed(m, 72);
+    let mo: i64 = mo_new();
     ck_put(t, 0, m);
     ck_put(t, 32, folder);
-    ck_put(t, 48, mo_new());
+    ck_put(t, 48, mo);
+    // The package gives paths without links, so the folder is taken in that form too.
+    if ck_enter(folder) == 0 && mo_current_folder(mo) > 0 {
+        ck_put(t, 32, ck_cstr(m, mo_name_addr(mo, mo_current_folder(mo)), mo_name_len(mo, mo_current_folder(mo))))
+    }
     t
 }
 pub fn ck_quiet(t: i64) -> i64 {

@@ -12,6 +12,7 @@ import ck_case;
 import ck_deps;
 import ck_first;
 import ck_imports;
+import ck_loose;
 import ck_manifest;
 import ck_order;
 import ck_project;
@@ -48,6 +49,7 @@ pub fn main() -> i64 {
     ck_version_cases(t);
     ck_byte_cases(t);
     ck_reach_cases(t);
+    ck_loose_cases(t);
     ck_import_cases(t);
     ck_order_cases(t);
     ck_manifest_cases(t);

@@ -26,7 +26,7 @@ pub fn mo_is_source_name(mo: i64, n: i64) -> i64 {
 }
 
 fn mo_unreadable(mo: i64, path: i64, r: i64) -> i64 {
-    let b: i64 = mo_say_at(mo, mo_get(mo, 176), "source::unreadable", path);
+    let b: i64 = mo_say_once(mo, mo_get(mo, 176), "source::unreadable", 0, path);
     mo_push_quoted(mo, b, "cannot read `", path, "`: ");
     mo_push_errno(b, r);
     0 - 1
@@ -46,7 +46,7 @@ fn mo_say_outside(mo: i64, path: i64, root: i64) -> i64 {
 // A pipe or a device. It is never read: a pipe has no end while somebody can write to it.
 fn mo_say_no_file(mo: i64, path: i64) -> i64 {
     if mo_is_source_name(mo, path) == 1 {
-        mo_push_quoted(mo, mo_say_at(mo, 0, "source::unreadable", path), "`", path, "` is no regular file and is left out")
+        mo_push_quoted(mo, mo_say_once(mo, 0, "source::unreadable", 0, path), "`", path, "` is no regular file and is left out")
     }
     0
 }
@@ -127,7 +127,7 @@ fn mo_walk(mo: i64, folder: i64, root: i64, out: i64) -> i64 {
     let r: i64 = mo_read_folder(mo, mo_name_addr(mo, folder), l);
     if r < 0 {
         // The build steps over such a folder, so it is a note and no refusal.
-        let b: i64 = mo_say_at(mo, 0, "source::unreadable", folder);
+        let b: i64 = mo_say_once(mo, 0, "source::unreadable", 0, folder);
         mo_push_quoted(mo, b, "the folder `", folder, "` is left out: ");
         mo_push_errno(b, r);
         return 0;
