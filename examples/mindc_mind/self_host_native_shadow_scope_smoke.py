@@ -45,7 +45,7 @@ What runs:
      both branches, in sibling loop bodies); they are not shadows to the Rust
      guard and must keep separate storage under every compiler.
      The rows of _native_rows.py (names again with the other type,
-     `/` and `%`, a match, u64 as f64, parentheses) must each run to the exit of its row.
+     `/` and `%`, a match, u64 as f64, parentheses, the name of a constant) must each run to the exit of its row.
   5. stage1 must carry the scoped-nested-bindings capability mark
      (`nb_cap_scoped_nested_bindings`: movabs rax, "nbscope1"), the bytes the Rust
      bridge looks for before admitting the proven shadow shapes.

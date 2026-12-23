@@ -146,6 +146,8 @@ writes that leave a region, and the writes and exits that leave an expression.
 - `nb_paren.mind`: Parentheses round an expression: which of them the tree of the mic@3
   trace keeps, the mark that the native parse sets, and the value inside a parenthesis.
 - `nb_table.mind`: The growing table: a handle that never moves and a block that doubles.
+- `nb_const_names.mind`: The table of the names of the constants of a parse: a range `for`
+  over such a name takes the hidden-counter form.
 - `nb_struct_reg.mind`: The struct registry: a growing table of structs and one of their fields.
 - `nb_name_tables.mind`: Small growing tables of name spans: first struct, first fn, unsigned fence.
 - `nb_route.mind`: The route: the functions that the mic@3 twin refused, for the HOME path.

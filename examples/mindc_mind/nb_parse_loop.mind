@@ -7,6 +7,7 @@
 import std.vec;
 import nb_emit_core;
 import nb_ast;
+import nb_const_names;
 import nb_lastdef;
 import nb_lex_kinds;
 import nb_parse_node;
@@ -153,8 +154,9 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
     // `VAR = VAR + 1` would step instead of the counter: a loop that never ends).
     // Either one makes the byte-neutral desugar wrong (VAR leaks past the loop over
     // the outer binding, or the counter never advances), so take the hidden-counter
-    // form, which scopes VAR to each iteration.
-    let shadows_outer: i64 = for_acc_declares_var(acc, buf, var_lo, var_hi, 0) + for_body_declares_var(sa, sl, buf, var_lo, var_hi, 0) + for_var_visible(toks, buf, pos - 1, 0, var_lo, var_hi);
+    // form, which scopes VAR to each iteration. The name of a constant is bound outside
+    // of each function, so it takes that form too.
+    let shadows_outer: i64 = cn_is_const(toks, buf, var_lo, var_hi) + for_acc_declares_var(acc, buf, var_lo, var_hi, 0) + for_body_declares_var(sa, sl, buf, var_lo, var_hi, 0) + for_var_visible(toks, buf, pos - 1, 0, var_lo, var_hi);
     if has_cont == 0 {
         if body_writes == 0 {
             if end_is_inline == 1 {

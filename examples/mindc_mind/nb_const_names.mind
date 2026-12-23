@@ -1,0 +1,122 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The names of the constants of a parse.
+//
+// `parse` makes the table one time, before the first item, from the whole token stream:
+// the constants of the program, of each module that it imports and of std, above or below
+// the function that asks. A range `for` over such a name takes the hidden-counter form
+// (parse_for), so its counter has a made name in the trace, as in the reference front end.
+//
+// The table rides behind the last token as one more word, so a stream of tokens alone
+// has a length that 3 divides and a stream with its table has not. A row is one name:
+// [0] and [1] its span. The one extra word of the handle is the index of the rows: [0] its
+// slots, then for each slot the row + 1, or 0.
+
+import std.vec;
+import nb_lastdef;
+import nb_lex_kinds;
+import nb_lex_words;
+import nb_table;
+
+// The slot of the name buf[lo..hi), or the empty slot where it goes, from slot s on. The
+// index has more slots than rows, so an empty slot always exists.
+pub fn cn_probe(h: i64, ix: i64, buf: i64, lo: i64, hi: i64, s: i64) -> i64 {
+    let v: i64 = __mind_load_i64(ix + 8 + s * 8);
+    if v == 0 {
+        return ix + 8 + s * 8;
+    }
+    let r: i64 = nbtb_row(h, v - 1);
+    if span_bytes_equal(buf, lo, hi, __mind_load_i64(r), __mind_load_i64(r + 8)) == 1 {
+        return ix + 8 + s * 8;
+    }
+    cn_probe(h, ix, buf, lo, hi, (s + 1) % __mind_load_i64(ix))
+}
+
+pub fn cn_slot(h: i64, buf: i64, lo: i64, hi: i64) -> i64 {
+    let ix: i64 = __mind_load_i64(h + nbtb_head());
+    cn_probe(h, ix, buf, lo, hi, nbld_hash(buf, lo, hi) % __mind_load_i64(ix))
+}
+
+// The index over the rows of h, whose names are read in buf.
+pub fn cn_index(h: i64, buf: i64) -> i64 {
+    let n: i64 = nbtb_count(h);
+    let cap: i64 = n * 2 + 1;
+    let ix: i64 = __mind_alloc(cap * 8 + 8);
+    __mind_store_i64(ix, cap);
+    let mut s: i64 = 0;
+    while s < cap {
+        __mind_store_i64(ix + 8 + s * 8, 0);
+        s = s + 1;
+    }
+    __mind_store_i64(h + nbtb_head(), ix);
+    let mut k: i64 = 0;
+    while k < n {
+        let r: i64 = nbtb_row(h, k);
+        __mind_store_i64(cn_slot(h, buf, __mind_load_i64(r), __mind_load_i64(r + 8)), k + 1);
+        k = k + 1;
+    }
+    h
+}
+
+// A row for the name at token t.
+pub fn cn_add(h: i64, toks: Vec, t: i64) -> i64 {
+    let r: i64 = nbtb_add(h);
+    __mind_store_i64(r, tok_lo(toks, t));
+    __mind_store_i64(r + 8, tok_hi(toks, t));
+    1
+}
+
+// Token p: the row of the constant that it declares.
+pub fn cn_visit(h: i64, toks: Vec, buf: i64, p: i64) -> i64 {
+    if tok_kind(toks, p) != tk_ident() {
+        return 0;
+    }
+    let n: i64 = tok_hi(toks, p) - tok_lo(toks, p);
+    if n != 5 {
+        return 0;
+    }
+    if tok_kind(toks, p + 1) != tk_ident() {
+        return 0;
+    }
+    if is_const_kw(buf, tok_lo(toks, p), tok_hi(toks, p)) == 1 {
+        return cn_add(h, toks, p + 1);
+    }
+    0
+}
+
+// The stream with the table of its constants.
+pub fn cn_attach(toks: Vec, buf: i64) -> Vec {
+    let h: i64 = nbtb_new(2, 16, 1);
+    let n: i64 = tok_count(toks);
+    let mut p: i64 = 0;
+    while p + 1 < n {
+        let _r: i64 = cn_visit(h, toks, buf, p);
+        p = p + 1;
+    }
+    vec_push(toks, cn_index(h, buf))
+}
+
+// The row of the name buf[lo..hi), or 0: no constant has it, or the stream has no table
+// (a fragment of a program holds no declaration).
+pub fn cn_row(toks: Vec, buf: i64, lo: i64, hi: i64) -> i64 {
+    let n: i64 = tok_count(toks) * 3;
+    if vec_len(toks) == n {
+        return 0;
+    }
+    let h: i64 = vec_get(toks, n);
+    let v: i64 = __mind_load_i64(cn_slot(h, buf, lo, hi));
+    if v == 0 {
+        return 0;
+    }
+    nbtb_row(h, v - 1)
+}
+
+// 1 when buf[lo..hi) is the name of a constant.
+pub fn cn_is_const(toks: Vec, buf: i64, lo: i64, hi: i64) -> i64 {
+    if cn_row(toks, buf, lo, hi) == 0 {
+        return 0;
+    }
+    1
+}

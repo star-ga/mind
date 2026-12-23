@@ -17,9 +17,11 @@ _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # table -> the least count of rows: names declared again with the other type (i64, f64) in every kind of block; the
 # integer type of a value (width and sign) in every form; the
 # scrutinee of a match, which runs one time; the cast of a u64 to f64; programs that need
-# two of these at once; `/` and `%` at every signed width, native only.
+# two of these at once; `/` and `%` at every signed width, native only;
+# a constant whose name a loop, a let, a match arm or a parameter takes.
 VALUE_TABLES = {"native_names/ROWS": 426, "native_names/TYPES": 276, "native_match_head/ROWS": 22, "native_u64_f64/ROWS": 30,
-                "native_crossed/ROWS": 59, "native_div/ROWS": 400}
+                "native_crossed/ROWS": 59, "native_div/ROWS": 400,
+                "native_loop_const/ROWS": 422}
 
 
 def rows_of(table: str) -> list[list[str]]:

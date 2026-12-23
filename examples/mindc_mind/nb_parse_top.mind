@@ -8,6 +8,7 @@ import std.vec;
 import nb_emit_core;
 import nb_ast;
 import nb_attr_mark;
+import nb_const_names;
 import nb_lex_kinds;
 import nb_lex_words;
 import nb_parse_node;
@@ -231,7 +232,7 @@ pub fn parse(toks: Vec, buf: i64) -> i64 {
         return ast_new_program(0, 0, vec_addr(one), vec_len(one));
     }
     let acc: Vec = vec_new();
-    let res: ParseResult = parse_items_rest(toks, 0, buf, acc);
+    let res: ParseResult = parse_items_rest(cn_attach(toks, buf), 0, buf, acc);
     let s: i64 = pr_node(res);
     let items_addr: i64 = ast_child0(s);
     let items_len: i64 = ast_aux(s);
