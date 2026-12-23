@@ -2199,8 +2199,7 @@ static void *mind_mt_worker_loop(void *p) {
     return 0;
 }
 
-/* The child of a fork() has none of the threads and may hold a copy of a locked
- * mutex: it starts with an empty pool, and grows its own at the next kernel call. */
+/* A fork()ed child has no worker and maybe a locked mutex: it starts with an empty pool. */
 static void mind_mt_after_fork(void) {
     pthread_mutex_init(&mind_mt_dispatch_lock, 0);
     pthread_mutex_init(&mind_mt.mtx, 0);
@@ -2252,23 +2251,11 @@ void __mind_blas_mt_dispatch(mind_mt_worker_fn worker, char *argbuf,
     pthread_mutex_unlock(&mind_mt_dispatch_lock);
 }
 
-/* Pool teardown on .so unload (dlclose) / process exit.
- *
- * libloading drops the Library (== dlclose) when a consumer unloads the cdylib.
- * Without this, the pool's parked worker threads keep waiting on a condvar whose
- * backing code + memory has just been unmapped -> a thread/condvar leak (and a
- * potential crash) on every load/unload cycle. This destructor poisons the round
- * generation, wakes every worker, and joins them so no thread outlives the module.
- *
- * After a fork() the parked workers do not exist in the child: mind_mt_after_fork
- * gives it an empty pool, so its exit joins nothing and its next kernel call starts
- * its own threads. After this teardown no thread starts again: the caller of a late
- * kernel call runs every band itself.
- *
- * Init-safe + idempotent: if the pool never initialised (pool_n == 0) there is
- * nothing to tear down. Runs single-threaded at unload — no dispatch is in flight
- * (every caller releases mind_mt_dispatch_lock and joins all bands before return),
- * so all workers are parked on `wake` and observe stop on the next broadcast. */
+/* Pool teardown on .so unload (dlclose) / process exit: wakes every parked worker and
+ * joins it, so no thread waits on code and memory that are unmapped. It runs with no
+ * dispatch in flight (a caller returns only after all bands), and does nothing when the
+ * pool was never created. After it no thread starts again: the caller of a late kernel
+ * call runs every band itself. */
 __attribute__((destructor))
 static void mind_mt_pool_shutdown(void) {
     pthread_mutex_lock(&mind_mt.mtx);
