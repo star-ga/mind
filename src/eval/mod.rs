@@ -524,6 +524,7 @@ pub fn eval_module_value_with_env_mode(
 
     let mut last = Value::Int(0_i64);
     for item in &m.items {
+        grad_env::forget_assigned(item, &mut tensor_env);
         match item {
             Node::Let {
                 name, ann, value, ..
@@ -575,7 +576,7 @@ pub fn eval_module_value_with_env_mode(
                 }
                 match venv.get(name) {
                     Some(Value::Tensor(tensor)) => {
-                        let entry = grad_env::bound(tensor, value, &tensor_env);
+                        let entry = grad_env::bound(tensor, value, &lexical_env);
                         tensor_env.insert(name.clone(), entry);
                     }
                     _ => {
@@ -603,7 +604,7 @@ pub fn eval_module_value_with_env_mode(
                 }
                 match venv.get(name) {
                     Some(Value::Tensor(tensor)) => {
-                        let entry = grad_env::bound(tensor, value, &tensor_env);
+                        let entry = grad_env::bound(tensor, value, &venv);
                         tensor_env.insert(name.clone(), entry);
                     }
                     _ => {
@@ -655,7 +656,6 @@ pub fn eval_module_value_with_env_mode(
                         env.insert(k.clone(), *n);
                     }
                 }
-                grad_env::forget_assigned(item, &mut tensor_env);
                 module_globals::sync(current_eval_owner().as_deref(), &venv, &tensor_env);
             }
             // Top-level `while`: thread the loop so body mutations of outer
@@ -672,7 +672,6 @@ pub fn eval_module_value_with_env_mode(
                         env.insert(k.clone(), *n);
                     }
                 }
-                grad_env::forget_assigned(item, &mut tensor_env);
                 module_globals::sync(current_eval_owner().as_deref(), &venv, &tensor_env);
             }
             // Top-level `for v in coll`: threaded exactly like the range
@@ -699,7 +698,6 @@ pub fn eval_module_value_with_env_mode(
                         env.insert(k.clone(), *n);
                     }
                 }
-                grad_env::forget_assigned(item, &mut tensor_env);
                 module_globals::sync(current_eval_owner().as_deref(), &venv, &tensor_env);
             }
             _ => {

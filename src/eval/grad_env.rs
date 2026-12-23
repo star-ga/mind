@@ -33,14 +33,17 @@ pub(super) fn leaf(value: &TensorVal) -> TensorEnvEntry {
     }
 }
 
-/// The binding of `value`. `source` gave it; it is kept when it may read a tensor.
+/// The binding of `value`. `source` gave it; it is kept when it may read a
+/// tensor: by its name, in a value that holds others (a tuple, an array, a
+/// struct, an enum), or in a function.
 pub(super) fn bound(
     value: &TensorVal,
     source: &Node,
-    tensors: &HashMap<String, TensorEnvEntry>,
+    values: &HashMap<String, Value>,
 ) -> TensorEnvEntry {
+    let plain = |value: &Value| matches!(value, Value::Int(_) | Value::Float(_) | Value::Str(_));
     let reads = |node: &Node| match node {
-        Node::Lit(Literal::Ident(name), _) => tensors.contains_key(name),
+        Node::Lit(Literal::Ident(name), _) => values.get(name).is_some_and(|v| !plain(v)),
         Node::Call { callee, .. } => !callee.starts_with("tensor."),
         Node::MethodCall { .. } => true,
         _ => false,
@@ -52,8 +55,12 @@ pub(super) fn bound(
     }
 }
 
-/// After a loop: a tensor that its body assigns has no expression to follow.
+/// A tensor that a loop or a branch assigns has no expression to follow. (An
+/// assignment that stands alone binds its name again right after this.)
 pub(super) fn forget_assigned(statement: &Node, tensors: &mut HashMap<String, TensorEnvEntry>) {
+    if matches!(statement, Node::FnDef(..)) {
+        return;
+    }
     walk(statement, &mut |node: &Node| {
         if let Node::Assign { name, .. } = node {
             if let Some(entry) = tensors.get_mut(name) {

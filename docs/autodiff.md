@@ -38,7 +38,9 @@ What is differentiated:
   The value numbers of the gradient module are those of the body. A body with a
   branch, a loop, a region or an early return, and a result that depends on a
   parameter, are refused.
-- A script: the last output of the module, which is its last expression.
+- A script: the last output of the module, which is its last expression. A number
+  with a name is an input, so `let a = 3;` and `a * a` give the gradient 6 for
+  `a`; an operation on bare numbers, such as `7 / 2`, is worked out first.
 - A result that is the constant 0 is refused. A module that ends with a
   declaration, and a `main` that returns nothing, have this result.
 
@@ -96,5 +98,7 @@ the gradient that the tree evaluator gives for `grad(...)`.
 
 `grad(loss, wrt=[x])` follows each name of the loss to the expression that gave
 its value. A loss that reads a tensor which was bound again after that, by a
-second `let`, an assignment or a loop, is refused. A division of tensors of
-integers, a mean over them, modulo and comparisons are refused.
+second `let`, an assignment, a loop or a branch, is refused. A tensor that comes
+from a function of the program is refused too, and so is one that is read out of
+a tuple, an array or a struct: write the expression in its place. A division of
+tensors of integers, a mean over them, modulo and comparisons are refused.

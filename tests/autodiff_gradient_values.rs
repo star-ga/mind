@@ -224,6 +224,38 @@ fn an_input_that_the_result_does_not_read_has_the_gradient_zero() {
     check_all(&two, &["tensor.sum(x)", "5"]);
 }
 
+/// The gradient of the `let` with the value `value` in a script.
+fn number_gradient(source: &str, value: i64) -> f64 {
+    let (_, result) = differentiated(source);
+    let instrs = &result.gradient_module.instrs;
+    let named = instrs.iter().find_map(|i| match i {
+        Instr::ConstI64(id, v) if *v == value => Some(*id),
+        _ => None,
+    });
+    let id = named.unwrap_or_else(|| panic!("{source}: no {value}"));
+    run(&result.gradient_module, &Values::new())[&result.gradients[&id]]
+        .data
+        .iter()
+        .sum()
+}
+
+#[test]
+fn a_named_number_is_an_input_of_the_operations_that_read_it() {
+    let x = "let x: tensor<f32[2]> = 2;\n";
+    assert_eq!(number_gradient("let a = 3;\na * a\n", 3), 6.0);
+    let two = format!("let a = 3;\n{x}tensor.sum(x * (a * a))\n");
+    assert_eq!(number_gradient(&two, 3), 24.0);
+    let chain = format!("let a = 3;\nlet b = a + 1;\n{x}tensor.sum(x * b)\n");
+    assert_eq!(number_gradient(&chain, 3), 4.0);
+    // Bare numbers are worked out first, and are no inputs: 7 / 2 is 3.
+    let bare = format!("{x}tensor.sum(x * (7 / 2 + 1))\n");
+    let (_, result) = differentiated(&bare);
+    assert_eq!(result.gradients.len(), 2, "{result}");
+    check(&bare, &result);
+    let divided = refusal(&format!("let a = 7;\n{x}tensor.sum(x * (a / 2))\n"));
+    assert!(divided.contains("integer division"), "{divided}");
+}
+
 #[test]
 fn the_body_of_main_is_differentiated() {
     // (x + 1)^2 at x = 3: the gradient is 2x + 2.
@@ -293,6 +325,24 @@ fn a_refusal_names_its_reason() {
     ir.instrs.push(Instr::Output(dst));
     let second = differentiate_function(&ir, "main").unwrap_err().to_string();
     assert!(second.contains("relu_grad"), "{second}");
+
+    let mut ir = IRModule::new();
+    let (input, filter) = (
+        tensor(&mut ir, &[1, 2, 2, 1]),
+        tensor(&mut ir, &[5, 3, 1, 1]),
+    );
+    let dst = ir.fresh();
+    ir.instrs.push(Instr::Conv2d {
+        dst,
+        input,
+        filter,
+        stride_h: 1,
+        stride_w: 1,
+        padding: ConvPadding::Valid,
+    });
+    ir.instrs.push(Instr::Output(dst));
+    let large = differentiate_function(&ir, "main").unwrap_err().to_string();
+    assert!(large.contains("not larger than the input"), "{large}");
 
     let mut ir = IRModule::new();
     let (a, b, dst) = (

@@ -68,6 +68,7 @@ pub enum ShapeError {
     ConvInputRank(usize),
     ConvFilterRank(usize),
     ConvKernelEmpty,
+    ConvKernelTooLarge,
 }
 
 impl std::fmt::Display for ShapeError {
@@ -124,6 +125,10 @@ impl std::fmt::Display for ShapeError {
                 write!(f, "conv2d expects filter rank 4 (HWCF) but found {rank}")
             }
             ShapeError::ConvKernelEmpty => write!(f, "conv2d kernel dimensions must be positive"),
+            ShapeError::ConvKernelTooLarge => write!(
+                f,
+                "conv2d with `valid` padding needs a filter that is not larger than the input"
+            ),
         }
     }
 }
@@ -498,7 +503,12 @@ pub fn conv2d_shape(
             }
             ConvPadding::Same => linalg::conv_output_dim_same(input_len, stride),
         };
-        let known = out.map_err(|_| ShapeError::ConvKernelEmpty)?;
+        let error = if stride == 0 {
+            ShapeError::InvalidStride
+        } else {
+            ShapeError::ConvKernelTooLarge
+        };
+        let known = out.map_err(|_| error)?;
         Ok(known.map_or_else(|| ShapeDim::Sym(fresh_symbol("_conv")), ShapeDim::Known))
     };
     Ok((extent(0, stride_h)?, extent(1, stride_w)?))

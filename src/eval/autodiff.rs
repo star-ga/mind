@@ -549,7 +549,9 @@ pub fn build_graph_loss(
                     };
                     Ok(tape.push(info))
                 } else {
-                    Err("unsupported call in autodiff".to_string())
+                    Err(format!(
+                        "grad() stops at the call of `{callee}`: write out its result"
+                    ))
                 }
             }
             ast::Node::CallTensorRelu { x, .. } => {
@@ -668,10 +670,7 @@ pub fn build_graph_loss(
             } => {
                 let child = rec(x, tenv, tape, vars, var_nodes, expanding)?;
                 let child_info = &tape.nodes[child.0];
-                if !matches!(
-                    child_info.dtype,
-                    DType::F32 | DType::F64 | DType::BF16 | DType::F16
-                ) {
+                if matches!(child_info.dtype, DType::I32 | DType::I64 | DType::Q16) {
                     return Err("mean has a gradient for floating point only".to_string());
                 }
                 let axes_norm = normalize_reduce_axes(axes, child_info.shape.len())?;

@@ -141,6 +141,11 @@ fn a_name_that_was_bound_again_is_refused() {
             "tensor.sum(z)",
             "x",
         ),
+        (
+            "let mut z = x;\nlet y = z * x;\nif 1 > 0 {\n    z = z * 2;\n}\n".to_string(),
+            "tensor.sum(y)",
+            "z",
+        ),
     ] {
         let source = format!("{X}{lets}grad({loss}, wrt=[{wrt}])\n");
         let got = evaluated(&source);
@@ -150,6 +155,8 @@ fn a_name_that_was_bound_again_is_refused() {
     // Twins that stay right: another name, and a name bound again before it is read.
     let other = "let y = x * x;\nlet z: Tensor[f32,(3)] = 5;\n";
     assert_eq!(slope(other, "tensor.sum(y)", "x"), Some(4.0));
+    let own = "fn f(a: i64) -> i64 {\n    let mut x = a;\n    x = x + 1;\n    return x;\n}\n";
+    assert_eq!(slope(own, "tensor.sum(x * x)", "x"), Some(4.0));
     let before = format!("{again}let y = x * x;\n");
     assert_eq!(slope(&before, "tensor.sum(y)", "x"), Some(10.0));
 }
@@ -159,6 +166,34 @@ fn an_annotation_does_not_cut_a_name_from_its_inputs() {
     let lets = "let y: Tensor[f32,(3)] = x * x;\n";
     assert_eq!(slope(lets, "tensor.sum(y)", "x"), Some(4.0));
     assert_eq!(slope(lets, "tensor.sum(y)", "y"), Some(1.0));
+}
+
+#[test]
+fn a_value_out_of_a_tuple_an_array_or_a_struct_is_not_cut_from_its_inputs() {
+    let y = "let y: Tensor[f32,(3)]";
+    let field = "struct P {\n    t: Tensor[f32,(3)],\n}\n";
+    for (decl, lets) in [
+        ("", format!("let t = (x * x, x);\n{y} = t.0;\n")),
+        ("", format!("let l = [x * x, x];\n{y} = l[0];\n")),
+        (field, format!("let p = P {{ t: x * x }};\n{y} = p.t;\n")),
+        ("", format!("{y} = if 1 > 0 {{ x * x }} else {{ x }};\n")),
+    ] {
+        let source = format!("{decl}{X}{lets}grad(tensor.sum(y), wrt=[x])\n");
+        let got = evaluated(&source);
+        assert!(got.is_err(), "{source}{got:?}");
+    }
+    // A call is not followed: the text names the function and says what to write.
+    let module = parser::parse("tensor.sum(f(x))\n").expect("parse");
+    let mut open = Default::default();
+    let refused = eval::autodiff::build_graph_loss(&module.items[0], &HashMap::new(), &mut open);
+    let text = refused.map(|_| ()).expect_err("a call has no gradient");
+    assert!(
+        text.contains("the call of `f`: write out its result"),
+        "{text}"
+    );
+    // Twin: a plain number is no input of the gradient.
+    let three = "let n = 3;\nlet v: Tensor[f32,(3)] = n;\n";
+    assert_eq!(slope(three, "tensor.sum(v * v)", "v"), Some(6.0));
 }
 
 #[test]

@@ -35,3 +35,4 @@ pub use engine::{
     GradientOptions, GradientResult, differentiate_function, differentiate_with_options,
 };
 pub use error::AutodiffError;
+pub use primal::fold_bare_numbers;
