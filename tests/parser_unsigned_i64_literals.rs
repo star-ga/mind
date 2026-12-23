@@ -151,3 +151,11 @@ fn large_literal_in_for_range_bound_accepted() {
         panic!("for-range with large bounds failed: {e:#?}");
     });
 }
+
+/// The pattern `-9223372036854775808` is `i64::MIN`. A build with overflow checks panicked on it.
+#[test]
+fn i64_min_parses_in_a_match_pattern() {
+    let src = "fn f(x: i64) -> i64 { match x { -9223372036854775808 => 1, _ => 0 } }";
+    let module = parser::parse(src).expect("parse");
+    assert!(format!("{module:?}").contains("Int(-9223372036854775808)"));
+}

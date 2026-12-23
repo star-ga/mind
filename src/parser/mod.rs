@@ -5461,7 +5461,7 @@ impl<'a> P<'a> {
                 .digits()
                 .ok_or_else(|| self.err("expected digits after `-` in pattern".into()))?;
             let v = self.parse_i64_pattern(d)?;
-            return Ok(Pattern::Literal(Literal::Int(-v)));
+            return Ok(Pattern::Literal(Literal::Int(v.wrapping_neg())));
         }
         if self.peek().is_some_and(|c| c.is_ascii_digit()) {
             // Radix-prefixed integer literal pattern: `0x..`/`0o..`/`0b..`.
