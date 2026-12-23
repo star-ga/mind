@@ -9,10 +9,10 @@
 //! 400 lines, and a file over 400 lines does not grow in a close-out change.
 //!
 //! * Every part of a split family is tracked and has 1 to 400 lines.
-//! * No tracked Rust source, and not `examples/mindc_mind/PARTS.md`, names the
-//!   internal row id of the raw_memory capability mark. The needle is built
-//!   from two parts, so this file does not name it either, and the scan does
-//!   not skip this file.
+//! * No tracked Rust source, and neither `examples/mindc_mind/PARTS.md` nor its
+//!   companion `PARTS_FRONT.md`, names the internal row id of the raw_memory
+//!   capability mark. The needle is built from two parts, so this file does not
+//!   name it either, and the scan does not skip this file.
 //! * `decode.rs` ends its module doc at the RFC citation, with no
 //!   written-byte claim.
 
@@ -113,10 +113,11 @@ fn public_comments_name_no_internal_row_and_decode_doc_has_no_written_byte_claim
     );
     let admit = read_tracked("src/ir/native_lane_profile/admit.rs");
     assert!(admit.contains("`#[raw_memory]` is the raw_memory capability mark"));
+    let front = read_tracked("examples/mindc_mind/PARTS_FRONT.md");
     let parts = read_tracked("examples/mindc_mind/PARTS.md");
     assert!(
-        !parts.contains(&needle),
-        "PARTS.md names an internal row id"
+        !front.contains(&needle) && !parts.contains(&needle),
+        "PARTS.md or PARTS_FRONT.md names an internal row id"
     );
     assert!(parts.contains("the raw_memory capability mark"));
     // decode.rs: the module doc ends at the RFC citation, with no written-byte claim.

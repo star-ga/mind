@@ -1,0 +1,146 @@
+# Lexer and parser parts
+
+A companion of [PARTS.md](PARTS.md), which states the part rule. One list,
+`COMPILER_COMPONENTS` in `_selfhost_sources.py`, names all parts in their fixed order.
+
+## The lex scan
+
+`nb_lex_scan.mind` holds the lexer byte classes (`is_space`, `is_alpha`,
+`is_alnum`) and the sub-scans over one token's bytes (`lx_leaf` to
+`scan_nl_span`), moved verbatim from `main.mind`. They read bytes only. The
+token kinds are in `nb_lex_kinds.mind`, the scan loop in `nb_lex_main.mind`.
+
+## The lexer and the parser
+
+The lexer and the parser core move out of `main.mind` in 18 steps, callees first, each a
+pure move: no fn body changes. Two part files may import each other: the `Mind.toml` build
+accepts an import cycle between parts, and the composed unit holds all parts inline. Only
+the recursive core of the parser (39 fns that call each other) uses this. The four width
+wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wrap`,
+`flatten_narrow_binop_result`, `flatten_named_narrow_return`,
+`emit_mic3_named_narrow_return`) emit code and stay in `main.mind`.
+
+- `nb_lex_kinds.mind`: Token kinds and the packed token stream: the kind tags, `push_token`
+  and the five accessors that every later phase reads a token through.
+- `nb_lex_words.mind`: Keyword and punctuation tables of the lexer: the token kind of an
+  identifier spelling and of an operator, and the item keywords that stay identifiers.
+- `nb_lex_str.mind`: String literal scans of the lexer: the escape table and the bounded-
+  depth scans over the bytes between two quotes.
+- `nb_lex_main.mind`: The scan loop of the lexer (bounded two-level recursion) and its
+  public entry `lex`. One token for each `scan_one` step.
+- `nb_parse_node.mind`: AST node records of the parser: `ast_alloc` and 22 of the 29
+  `ast_new_*` constructors. `nb_parse_result.mind` has 6 and `nb_parse_bimap.mind` has 1.
+  A record has 8 i64 words (64 bytes): the 7 words that `nb_ast.mind` reads, and one
+  annotation word at +56. The constructors of leaf, binop, call, fn, struct literal and
+  `if` set that word to 0.
+- `nb_parse_result.mind`: What a parser fn returns (`ParseResult`: next position and node),
+  the assignment nodes, and the small nodes that a desugar makes.
+- `nb_parse_words.mind`: Identifier words that the parser reads by their bytes: statement
+  words, type words and the cast width tables.
+- `nb_parse_skip.mind`: Token skips of the parser: balanced brackets and braces, generic
+  arguments, the start and the end of an item, and items that the parser does not know.
+- `nb_parse_type_end.mind`: Where a type ends in the token stream: pointer types, tensor
+  types with their dimensions, the type of a parameter and an array annotation.
+- `nb_type_alias.mind`: The one-pass table of scalar type aliases: its slots, the collect
+  pass over the tokens and the resolve pass.
+- `nb_narrow_code.mind`: Width codes of narrow integer results: the declared return of a fn,
+  the lattice of a binary operation and the code of an expression.
+- `nb_parse_ops.mind`: Operator tables of the expression parser: precedence, the operator of
+  a token, and the `&&` and `||` desugar.
+- `nb_parse_for_step.mind`: The step of the range `for` desugar: the increment, its copy
+  before each `continue`, and the check that the body does not assign the loop variable.
+- `nb_parse_for_names.mind`: What a name means around a range `for`: declarations before and
+  in the loop, and the header that binds the loop variable.
+- `nb_parse_enum.mind`: C-like enums: the declaration of an enum in the token stream and the
+  value of a variant.
+- `nb_parse_payload.mind`: Enums with one payload, and the built-in Option and Result: the
+  shape of a variant, its tag and the node of a constructor.
+- `nb_parse_pattern.mind`: Match patterns: the kind of a pattern, its binder, the arrow and
+  the separator, and the rewrite of the chain that a match becomes.
+- `nb_parse_const.mind`: Top-level integer and String constants, read back from the token
+  stream where a name is used, and the local names that shadow one.
+- `nb_parse_primary.mind`: The recursive core, part 1: prefix and primary expressions and
+  the literal forms (array, tuple, struct).
+- `nb_parse_expr.mind`: The recursive core, part 2: calls, postfix forms and the precedence
+  climb.
+- `nb_parse_stmt.mind`: The recursive core, part 3: the statement chain, the assignment
+  forms and `return`.
+- `nb_parse_let.mind`: The recursive core, part 4: `let` and its tuple form.
+- `nb_parse_loop.mind`: The recursive core, part 5: `while` and the range `for`.
+- `nb_parse_block.mind`: The recursive core, part 6: blocks, the body of a fn and `if`.
+- `nb_parse_match.mind`: The recursive core, part 7: `match` and the constructors with a
+  payload.
+- `nb_enum_ctor.mind`: Enum constructors in statement position: the pass over the parsed
+  module that turns each one into its allocation and stores.
+- `nb_parse_bimap.mind`: The rows of the `bimap` attribute: its constants, its enums and the
+  rule that no value stands twice.
+- `nb_parse_policy_body.mind`: What a fn under a numeric policy may hold: its signature, its
+  statements and the reduction shape of its loops.
+- `nb_parse_policy.mind`: The numeric policy attributes: their names, the items that they
+  may stand on and the check of the whole token stream.
+- `nb_parse_item.mind`: Item parsers: struct, const, type alias, extern block, fn,
+  parameters and `use`.
+- `nb_parse_attr.mind`: Attributes in front of an item: the inert names, the raw_memory mark
+  and its report, and the skip to the item.
+- `nb_parse_top.mind`: The item chain and the public entry `parse`.
+
+## Digest rows
+
+The move added 32 part files. It also changed the stored bytes of files that were parts
+before: 60 older parts (54 new rows, 6 changed rows), `main.mind` and one test program have
+new digests in `tests/fixtures/strlit_unchanged_rebless.tsv`.
+
+## Parts of the native lowering, of the trace twin and of the shared walk
+
+(`frt_rows0`, `frt_slot_words`, `frt_count`, `frt_name_lo`,
+`nbwm_ensure_list`, `nbwm_append`) are in `nb_walk_writes.mind`, next to `nb_branch_writes`,
+- `nb_walk.mind`: The table of the node kinds with their children, the place of a node
+  (statement or value) and the scopes of the shared walk over a body.
+- `nb_walk_ask.mind`: The shared walk and its visitor, and the tables of names that it fills.
+- `nb_walk_writes.mind`: The questions of the parser and of the native back end about a body,
+  and the merge set of an `if` with its memo.
+- `nb_f64_bits.mind`: The bits of an f64 that a program can see: the one NaN, the sign flip
+  of a negation and the type tag of f64 cells.
+- `nb_names.mind`: The names of a native function: the let table, the parameters and
+  `nb_name_slot`, the one lookup of a name. It gives a slot, the innermost declaration first.
+- `nb_type_tag.mind`: The tags of the slots (integer, f64, u64, an array of these) and the cast of an integer to f64.
+- `nb_value_type.mind`: The type of a native value (i64 class or f64): one tag for each slot,
+  written where the value is made and read by `nb_value_dtype`. No reader asks a name or an
+  expression for its type a second time.
+- `nb_div.mind`: The machine code of a signed `/` and `%`: a zero divisor ends the process,
+  the division by -1 is the negation, and a literal divisor needs no test.
+## The shared walk over a body
+`nw_row` in `nb_walk.mind` is the table of the node kinds: for each kind, the words
+that hold a node or a list of nodes. `nw_walk` (`nb_walk_ask.mind`) goes to each child
+of the table and gives each node to one visitor, `nw_see`. A question about a body is a
+number that the visitor answers: a `continue` of this loop, an assignment to a name, a
+`let` of a name, a `while`, the assigned names, the names whose address is taken, the
+writes that leave a region, and the writes and exits that leave an expression.
+- A new node kind needs a row in `nw_row`. `lockstep_lint.py` compares the table with
+  the kinds of `nb_ast.mind` and with the node constructors of the parser, and is red
+  without the row. The walk itself answers yes for a kind with no row.
+- A new question is a new number, one arm of the visitor and one named function in
+  `nb_walk_writes.mind`. Do not write a new recursion over the node kinds.
+- Place 1 is statement position, place 2 is value position (below an expression). An
+  answer is the sum of the places. `nw_continues` uses it: a `continue` in value position
+  has no statement list for the step of a range `for`, so that loop takes the hidden
+  counter.
+- `nw_acts_outside` is a gate of `hm_fn_pregate`: a fn with an expression that assigns a
+  name from outside of it, or that leaves or continues a loop from outside of it, takes
+  the home path. The value path takes such a write only from a statement.
+- `nbt_extern_decl.mind`: The declarations of an `extern "C"` block, read from its tokens: the
+  header clauses, each name, parameter and result type, and the record count of the mic@3 note.
+- `nb_entry_stub.mind`: The program start of an image whose program calls `main`: the test for
+  such a call and the stub that calls `main` once and ends the process with its result.
+- `nb_parse_top.mind`: The item chain and the public entries `parse` and `parse_native`.
+- `nb_paren.mind`: Parentheses round an expression: which of them the tree of the mic@3
+  trace keeps, the mark that the native parse sets, and the value inside a parenthesis.
+- `nb_table.mind`: The growing table: a handle that never moves and a block that doubles.
+- `nb_struct_reg.mind`: The struct registry: a growing table of structs and one of their fields.
+- `nb_name_tables.mind`: Small growing tables of name spans: first struct, first fn, unsigned fence, alias bindings.
+- `nb_route.mind`: The route: the functions that the mic@3 twin refused, for the HOME path.
+- `nb_struct_order.mind`: The order of the structs by name, made one time after the scan.
+- `nb_twin_binds.mind`: The binding tables of the mic@3 twin, sized from the source of their region.
+- `nb_region_tables.mind`: The name, carry, merge and break tables of the SSA path, sized from their function.
+- `nb_seen_tags.mind`: The variants that the arms of a `match` named: a list with no last variant.
+- `nb_code_window.mind`: The window of the code segment, and the refusal of code past its end.

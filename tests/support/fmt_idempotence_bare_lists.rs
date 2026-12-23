@@ -93,13 +93,17 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
 ];
 
 /// The bare legacy-parse skips: one path per line of
-/// `fmt_idempotence_bare_legacy_parse_skips.tsv`. A line that is empty or
-/// starts with `#` is no path.
+/// `fmt_idempotence_bare_legacy_parse_skips.tsv` and of its parser group,
+/// `..._skips_parser.tsv`. A line that is empty or starts with `#` is no path.
 pub fn bare_legacy_parse_skip(label: &str) -> bool {
-    include_str!("fmt_idempotence_bare_legacy_parse_skips.tsv")
-        .lines()
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .any(|path| path == label)
+    [
+        include_str!("fmt_idempotence_bare_legacy_parse_skips.tsv"),
+        include_str!("fmt_idempotence_bare_legacy_parse_skips_parser.tsv"),
+    ]
+    .iter()
+    .flat_map(|table| table.lines())
+    .filter(|line| !line.is_empty() && !line.starts_with('#'))
+    .any(|path| path == label)
 }
 
 /// Files that the bare grammar refuses by design (a `while` loop or a bitwise operator,
