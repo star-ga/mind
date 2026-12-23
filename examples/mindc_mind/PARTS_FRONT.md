@@ -50,9 +50,9 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
 - `nb_value_width.mind`: The integer type of a value (width and sign) as one code on its node.
   The pass writes it once; the emitter asks no name again.
 - `nb_value_sign.mind`: What the emitter asks about that code: the wrap of a result, the mask
-  of a shift count and the sign of a comparison.
-- `nb_value_elem.mind`: The integer type of an element of an array or a tuple, from the literal
-  that the binding holds.
+  of a shift count, the sign of a comparison and of the cast to f64.
+- `nb_value_elem.mind`: The integer type of an element of an array or a tuple, from the text of
+  the declared type, else from the literal that the binding holds.
 - `nb_parse_ops.mind`: Operator tables of the expression parser: precedence, the operator of
   a token, and the `&&` and `||` desugar.
 - `nb_parse_for_step.mind`: The step of the range `for` desugar: the increment, its copy
@@ -111,7 +111,7 @@ new digests in `tests/fixtures/strlit_unchanged_rebless.tsv`.
   of a negation and the type tag of f64 cells.
 - `nb_names.mind`: The names of a native function: the let table, the parameters and
   `nb_name_slot`, the one lookup of a name. It gives a slot, the innermost declaration first.
-- `nb_type_tag.mind`: The tags of the slots (integer, f64, u64, an array of these) and the cast of an integer to f64.
+- `nb_type_tag.mind`: The tags of the slots (integer, f64, an array of f64) and the cast of an integer to f64.
 - `nb_value_type.mind`: The type of a native value (i64 class or f64): one tag for each slot,
   written where the value is made and read by `nb_value_dtype`. No reader asks a name or an
   expression for its type a second time.

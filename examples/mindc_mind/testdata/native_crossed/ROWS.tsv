@@ -30,3 +30,23 @@ u64-as-f64-in-a-carried-loop	7	fn main() -> i64 { let mut a: u64 = 1844674407370
 literal-with-an-unknown-field	REFUSED	struct Pt { x: i64, y: i64, } fn main() -> i64 { let p = Pt { x: 1, y: 2, z: 3 }; return p.x; }
 literal-with-a-field-twice	REFUSED	struct Pt { x: i64, y: i64, } fn main() -> i64 { let p = Pt { x: 1, y: 2, x: 3 }; return p.x; }
 literal-with-one-more-field-before-a-struct	REFUSED	struct A { x: f64, } struct B { y: i64, z: f64, } fn main() -> i64 { let p = A { x: 1.0, y: 2.0 }; return p.x as i64; }
+u64-nested-cells	7	fn main() -> i64 { let x: u64 = 18446744073709551615; let a = [[1, 2], [3, x]]; if a[1][1] as f64 > 1.0 { if a[1][1] > a[0][0] { return 7; } } return 1; }
+i32-sum-as-f64	7	fn main() -> i64 { let a: i32 = 2147483647; if (a + 1) as f64 == -2147483648.0 { return 7; } return 1; }
+u64-match-head-shift	7	fn main() -> i64 { let a: u64 = 18446744073709551615; return match a >> 63 { 1 => 7, _ => 1 }; }
+u8-match-head-sum	7	fn main() -> i64 { let a: u8 = 250; let b: u8 = 10; return match a + b { 4 => 7, _ => 1 }; }
+u64-match-value-f64	7	fn main() -> i64 { let k: i64 = 1; let x: u64 = 18446744073709551615; let y = match k { 1 => x, _ => 0 }; if y as f64 > 1.0 { return 7; } return 1; }
+u64-value-if-f64	7	fn main() -> i64 { let c: i64 = 1; let x: u64 = 18446744073709551615; let y = if c == 1 { x } else { 0 }; if y as f64 > 1.0 { return 7; } return 1; }
+u64-alias-f64	7	type W = u64; fn main() -> i64 { let a: W = 18446744073709551615; if a as f64 > 1.0 { return 7; } return 1; }
+u64-alias-order	7	type W = u64; fn f(a: W) -> i64 { if a > 5 { return 7; } return 1; } fn main() -> i64 { return f(18446744073709551615); }
+u64-parens-f64	7	fn main() -> i64 { let a: u64 = 18446744073709551615; if ((a)) as f64 > ((1.0)) { return 7; } return 1; }
+u64-tuple-value	7	fn main() -> i64 { let x: u64 = 18446744073709551615; let t = (x, -1); if t.0 as f64 > 1.0 { if t.1 as f64 < 0.0 { return 7; } } return 1; }
+u64-tuple-names	7	fn main() -> i64 { let x: u64 = 18446744073709551615; let (a, b) = (x, -1); if a as f64 > 1.0 { return 7; } return 1; }
+u64-loop-variable-f64	3	fn main() -> i64 { let a: u64 = 0; let b: u64 = 3; let mut s: f64 = 0.0; for i in a..b { s = s + i as f64; } return s as i64; }
+u64-const-f64	7	const K: u64 = 9; fn main() -> i64 { if K as f64 == 9.0 { return 7; } return 1; }
+u64-bits-f64	7	fn main() -> i64 { let x: u64 = 18446744073709551615; if (x ^ 1) as f64 > 1.0 { return 7; } return 1; }
+u64-array-alias	7	fn main() -> i64 { let x: u64 = 18446744073709551615; let a = [x, 1]; let b = a; if b[0] as f64 > 1.0 { return 7; } return 1; }
+f64-param-named-u64	2	fn f(u64: f64) -> i64 { return u64 as i64; } fn main() -> i64 { return f(2.5); }
+i64-array-param-beside-u64	7	fn f(a: [i64; 2], u: u64) -> f64 { let k: u64 = u; return a[1] as f64; } fn main() -> i64 { if f([1, -4], 3) == -4.0 { return 7; } return 1; }
+i64-array-param-order-beside-u64	7	fn f(a: [i64; 2], u: u64) -> i64 { if a[1] < a[0] { return 7; } return 1; } fn main() -> i64 { return f([1, -4], 3); }
+i64-field-array-beside-u64	7	struct S { a: [i64; 2], n: u64 } fn main() -> i64 { let s: S = S { a: [1, -4], n: 3 }; if s.a[1] as f64 == -4.0 { if s.a[1] < s.a[0] { return 7; } } return 1; }
+i64-nested-param-beside-u64	7	fn f(a: [[i64; 2]; 2], u: u64) -> f64 { return a[1][0] as f64; } fn main() -> i64 { if f([[1, 2], [-4, 3]], 3) == -4.0 { return 7; } return 1; }

@@ -33,10 +33,6 @@ pub fn alias_env_name_hi(env: i64) -> i64 {
     __mind_load_i64(env + 16)
 }
 
-pub fn alias_env_width(env: i64) -> i64 {
-    __mind_load_i64(env + 24)
-}
-
 // The width code of the newest binding named src[lo..hi), or 0.
 pub fn alias_env_lookup(env: i64, src: i64, lo: i64, hi: i64) -> i64 {
     let w: i64 = alias_env_word(env, src, lo, hi, 24);

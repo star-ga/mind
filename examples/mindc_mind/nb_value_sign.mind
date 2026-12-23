@@ -72,14 +72,16 @@ pub fn vw_sign_open(node: i64, op: i64) -> i64 {
     0
 }
 
-// 1 when the conversion of an integer to f64 needs a sign that is not the usual one or is
-// not known: the machine converts a signed value.
-pub fn vw_cast_open(node: i64) -> i64 {
-    let c: i64 = vw_code_of(ast_child0(node));
-    if c == vw_u64() {
+// What the conversion of an integer to f64 asks: 1 when the type of the value is not
+// known, and 1 when it is u64 (2^63 and more is not negative there).
+pub fn vw_is_open(node: i64) -> i64 {
+    if vw_code_of(node) == vw_unknown() {
         return 1;
     }
-    if c == vw_unknown() {
+    0
+}
+pub fn vw_holds_u64(node: i64) -> i64 {
+    if vw_code_of(node) == vw_u64() {
         return 1;
     }
     0

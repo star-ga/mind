@@ -37,21 +37,6 @@ pub fn nb_bound_dtype(buf: i64, type_leaf: i64, init_dt: i64) -> i64 {
     init_dt
 }
 
-// The tag of the new slot of an assigned name: that of the value. A value with no tag,
-// such as a literal, keeps the u64 of the old slot.
-pub fn nb_kept_dtype(tbl: i64, old: i64, dt: i64) -> i64 {
-    if dt != 0 {
-        return dt;
-    }
-    if tbl == 0 {
-        return dt;
-    }
-    if nb_dtype_get(tbl, old) == 0 - 1 {
-        return 0 - 1;
-    }
-    dt
-}
-
 // The class of the value of a value-if in `dst`: that of the branches that reach
 // the join (`then_live`, `else_live`). A branch that leaves has no value here.
 pub fn nb_dtype_join(lcell: i64, dst: i64, then_slot: i64, else_slot: i64, then_live: i64, else_live: i64) -> i64 {

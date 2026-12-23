@@ -6,7 +6,6 @@
 // and the header that binds the loop variable.
 
 import std.vec;
-import nb_emit_core;
 import nb_ast;
 import nb_lastdef;
 import nb_lex_kinds;

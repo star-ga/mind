@@ -327,7 +327,7 @@ u64_i64_shr	7	fn main() -> i64 { let u: u64 = 1; let a: i64 = -8; if u == 1 { re
 u64_i64_call	1	fn g() -> i64 { return -8; } fn main() -> i64 { let u: u64 = 1; if g() < 5 { return u as i64; } return 0; }
 u64_alias	1	type W = u64; fn main() -> i64 { let a: W = 18446744073709551608; if a > 5 { return 1; } return 2; }
 u64_param_ret	1	fn g(a: u64) -> u64 { return a + 1; } fn main() -> i64 { if g(9223372036854775807) > 5 { return 1; } return 2; }
-u64_to_f64	REFUSED	fn main() -> i64 { let a: u64 = 18446744073709551615; let f: f64 = a as f64; return (f / 1000000000000000000.0) as i64; }
+u64_to_f64	18	fn main() -> i64 { let a: u64 = 18446744073709551615; let f: f64 = a as f64; return (f / 1000000000000000000.0) as i64; }
 u64_i32_shr	3	fn main() -> i64 { let a: i32 = -8; return ((a >> 2) + 5) as i64; }
 u64_struct_two	1	struct S { x: u64 } struct T { x: i64 } fn main() -> i64 { let s: S = S { x: 18446744073709551608 }; let t: T = T { x: -8 }; if s.x > 5 { if t.x < 5 { return 1; } } return 2; }
 u64_while_cond	2	fn main() -> i64 { let mut a: u64 = 9223372036854775810; let mut n: i64 = 0; while a > 9223372036854775808 { a = a - 1; n = n + 1; } return n; }

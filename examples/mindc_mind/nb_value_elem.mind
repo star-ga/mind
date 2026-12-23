@@ -2,12 +2,15 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// The integer type of an element of an array or a tuple: read from the literal that the
-// binding holds (nb_width_env.mind), with the codes of nb_value_width.mind.
+// The integer type of an element of an array or a tuple, with the codes of
+// nb_value_width.mind: read from the text of the declared type, else from the literal
+// that the binding holds (nb_width_env.mind).
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
 import nb_emit_core;
+import nb_lex_scan;
+import nb_parse_node;
 import nb_value_width;
 import nb_width_env;
 
@@ -29,24 +32,96 @@ pub fn vw_array_lit(src: i64, env: i64, node: i64) -> i64 {
     0
 }
 
-// The type of element `idx` of the literal `lit`. The elements of an array have one type
-// (integer literals alone are i64).
-pub fn vw_lit_elem(src: i64, lit: i64, idx: i64) -> i64 {
-    if lit == 0 {
+// A leaf with the text of a type and the count of brackets in front of that text.
+pub fn vw_type_leaf(lo: i64, hi: i64, d: i64) -> i64 {
+    let n: i64 = ast_new_leaf(ast_ident(), lo, hi);
+    __mind_store_i64(n + 48, d);
+    n
+}
+
+// The leaf of the array type text src[lo..hi), or 0 when the text is no array type.
+pub fn vw_array_text(src: i64, lo: i64, hi: i64) -> i64 {
+    if lo >= hi {
+        return 0;
+    }
+    if load_byte(src, lo) != 91 {
+        return 0;
+    }
+    vw_type_leaf(lo, hi, 0)
+}
+
+// The type of an element `d` dimensions below the array `a` (a type leaf or a literal).
+// The elements of an array have one type (integer literals alone are i64).
+pub fn vw_array_elem(src: i64, aliases: i64, a: i64, idx: i64, d: i64) -> i64 {
+    if a == 0 {
         return vw_unknown();
     }
-    if ast_child0(lit) == 1 {
-        return vw_part_code(src, lit, idx);
+    if ast_kind(a) != ast_array_lit() {
+        return vw_text_elem(src, aliases, ast_span_lo(a), ast_span_hi(a), d - ast_aux(a));
     }
+    if ast_child0(a) == 0 {
+        return vw_or_i64(vw_cells_code(a, d));
+    }
+    if d > 1 {
+        return vw_unknown();
+    }
+    vw_part_code(src, a, idx)
+}
+
+pub fn vw_cells_code(lit: i64, d: i64) -> i64 {
     let elems: i64 = ast_child1(lit);
     let n: i64 = ast_aux(lit);
     let mut i: i64 = 0;
     let mut c: i64 = 0;
     while i < n {
-        c = vw_join(c, vw_code_of(__mind_load_i64(elems + i * 8)));
+        c = vw_join(c, vw_cell_code(__mind_load_i64(elems + i * 8), d));
         i = i + 1;
     }
-    vw_or_i64(c)
+    c
+}
+
+pub fn vw_cell_code(cell: i64, d: i64) -> i64 {
+    if d <= 1 {
+        return vw_code_of(cell);
+    }
+    if ast_kind(cell) != ast_array_lit() {
+        return vw_unknown();
+    }
+    vw_cells_code(cell, d - 1)
+}
+
+// The type behind `d` brackets of the type text src[lo..hi). An element that is an array
+// is an address: 64.
+pub fn vw_text_elem(src: i64, aliases: i64, lo: i64, hi: i64, d: i64) -> i64 {
+    if lo >= hi {
+        return vw_unknown();
+    }
+    let c: i64 = load_byte(src, lo);
+    if is_space(c) == 1 {
+        return vw_text_elem(src, aliases, lo + 1, hi, d);
+    }
+    if d > 0 {
+        if c != 91 {
+            return vw_unknown();
+        }
+        return vw_text_elem(src, aliases, lo + 1, hi, d - 1);
+    }
+    vw_span_code(src, aliases, lo, vw_word_end(src, lo, hi))
+}
+
+pub fn vw_word_end(src: i64, lo: i64, hi: i64) -> i64 {
+    let mut p: i64 = lo;
+    while vw_word_at(src, p, hi) == 1 {
+        p = p + 1;
+    }
+    p
+}
+
+pub fn vw_word_at(src: i64, p: i64, hi: i64) -> i64 {
+    if p >= hi {
+        return 0;
+    }
+    is_alnum(load_byte(src, p))
 }
 
 // The type of part `idx` of a tuple literal (child0 = 1). Each part has its own, and the

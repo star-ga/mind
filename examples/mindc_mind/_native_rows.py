@@ -17,7 +17,7 @@ _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # table -> the least count of rows: names declared again with the other type (i64, f64) in every kind of block; the
 # scrutinee of a match, which runs one time; the cast of a u64 to f64; programs that need
 # two of these at once; `/` and `%` at every signed width, native only.
-VALUE_TABLES = {"native_names": 100, "native_match_head": 22, "native_u64_f64": 30, "native_crossed": 31, "native_div": 400}
+VALUE_TABLES = {"native_names": 426, "native_match_head": 22, "native_u64_f64": 30, "native_crossed": 51, "native_div": 400}
 
 
 def rows_of(table: str) -> list[list[str]]:
