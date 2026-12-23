@@ -248,7 +248,7 @@ pub fn mo_take_tree(mo: i64, f: i64, st: i64, items: i64) -> i64 {
     let mut n: i64 = 1;
     let mut s: i64 = 0;
     let mut last: i64 = 0 - 1;
-    while n <= __mind_load_i64(st + 48) {
+    while n <= st_nodes(st) {
         if node_is(st, n, nk_import()) == 1 && node_start(st, n) > last {
             let mut inside: i64 = 1;
             if s < grow_len(seen) && node_start(st, grow_get(seen, s)) - node_start(st, n) == 0 {
