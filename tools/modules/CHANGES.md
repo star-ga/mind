@@ -2,6 +2,17 @@
 
 The newest changes stand at the top of INTERFACE.md. Section numbers are those of INTERFACE.md.
 
+**New in 2.6.** No function changes. Two codes are new: `import::not_checked` and `source::link_limit`.
+
+- An import of a word that a module does not have is E2002 also when that module has a `pub import`:
+  the word is searched through all of them (section 5). Each word was right there.
+- The project must belong to the effective user, not to the real one. A folder with links that multiply
+  ends with an error and not with the memory (section 9).
+- A source whose state the system does not tell is `source::unreadable` and not a missing import. The
+  hash of a dependency is right for a file name that is not UTF-8.
+- Each note comes once on route 3 too. E2042 and `scope.missing_project` name each import once, and
+  `dependency::lock` has the sentences of the host, with the place of the fault in a note (section 7).
+
 **New in 2.5.** No function and no code is new.
 
 - Route 0 with a folder: a link to a folder above it is left out. The files came again under longer paths,

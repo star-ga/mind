@@ -102,7 +102,7 @@ fn ck_ord_stays_more(t: i64) -> i64 {
     ck_ord_two_files(t);
     ck_toml(t, "[build]\nentry = \"src/main.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/a.mind\", \"src/old.mind\", \"src/main.mind\"]\n");
     ck_file(t, "src/old.mind", "pub fn f() -> i64 { 5 }\n");
-    ck_load(t, 2, "", "", "result 0\nbuild crate.src.a crate.src.old crate.src")
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate.old crate")
 }
 
 fn ck_ord_second_main(t: i64) -> i64 {

@@ -7,6 +7,9 @@
 // The key as it is, then `crate.` and the path. A path of one word then names the only file with
 // this stem, the entry not counted. A longer path names the longest beginning that is a module,
 // and that module must know the next word (mo_words.mind).
+//
+// The files of a declared list had other names before, from the project folder. While the compiler
+// takes them (mo_window.mind), a path that names nothing else can be such an old name.
 
 import front_buf;
 import front_mem;
@@ -31,17 +34,21 @@ pub fn mo_maps_of(mo: i64, l: i64) -> i64 {
     0
 }
 
-// The last file with the key of the text, as it is or after `crate.`, or 0.
-pub fn mo_file_of_key(mo: i64, a: i64, len: i64) -> i64 {
+// The last file with the name of the text, as it is or after `crate.`, or 0. `cell` of a map is 8
+// for the keys and 120 for the old names.
+fn mo_file_in(mo: i64, a: i64, len: i64, cell: i64) -> i64 {
     let n: i64 = mo_name(mo, a, len);
-    let f: i64 = mo_get(mo_map(mo, n), 8);
+    let f: i64 = mo_get(mo_map(mo, n), cell);
     if f != 0 || n == 0 || mo_starts(mo, n, "crate.") == 1 {
         return f;
     }
     let b: i64 = mo_text(mo);
     buf_push_str(b, "crate.");
     buf_push_bytes(b, a, len);
-    mo_get(mo_map(mo, mo_name_buf(mo, b)), 8)
+    mo_get(mo_map(mo, mo_name_buf(mo, b)), cell)
+}
+pub fn mo_file_of_key(mo: i64, a: i64, len: i64) -> i64 {
+    mo_file_in(mo, a, len, 8)
 }
 
 // 1 when only the name of a file can answer the path: one word that is no key.
@@ -54,22 +61,16 @@ pub fn mo_by_stem(mo: i64, path: i64) -> i64 {
     1
 }
 
-// The file that a path names, or 0. A path that begins with `std` names a file of the project only
-// when that file has the whole path as its key. `words` = 0: what follows the key does not count,
-// for a closure, which has not read the file yet.
-pub fn mo_file_of_path(mo: i64, path: i64, words: i64) -> i64 {
-    if path == 0 {
-        return 0;
-    }
+fn mo_file_by(mo: i64, path: i64, words: i64, cell: i64) -> i64 {
     let a: i64 = mo_name_addr(mo, path);
     let len: i64 = mo_name_len(mo, path);
-    let f: i64 = mo_file_of_key(mo, a, len);
+    let f: i64 = mo_file_in(mo, a, len, cell);
     if f != 0 || mo_is_std(mo, path) == 1 {
         return f;
     }
     if find_byte(a, 0, len, 46) - len == 0 {
         let s: i64 = mo_map(mo, path);
-        if mo_get(s, 16) == 1 {
+        if cell == 8 && mo_get(s, 16) == 1 {
             return mo_get(s, 24);
         }
         return 0;
@@ -77,7 +78,7 @@ pub fn mo_file_of_path(mo: i64, path: i64, words: i64) -> i64 {
     let mut end: i64 = len - 1;
     while end > 0 {
         if __mind_load_i8(a + end) == 46 {
-            let g: i64 = mo_file_of_key(mo, a, end);
+            let g: i64 = mo_file_in(mo, a, end, cell);
             if g != 0 {
                 if words == 1 {
                     let r: i64 = mo_knows(mo, g, a + end + 1, len - end - 1);
@@ -96,6 +97,36 @@ pub fn mo_file_of_path(mo: i64, path: i64, words: i64) -> i64 {
     0
 }
 
+// The file that has the path as its old name, or 0, also when the compiler does not take it.
+pub fn mo_file_of_old(mo: i64, path: i64) -> i64 {
+    mo_file_by(mo, path, 1, 120)
+}
+
+// The file that a path names, or 0. A path that begins with `std` names a file of the project only
+// when that file has the whole path as its key. `words` = 0: what follows the key does not count,
+// for a closure, which has not read the file yet.
+pub fn mo_file_of_path(mo: i64, path: i64, words: i64) -> i64 {
+    mo_put(mo, 336, 0);
+    mo_put(mo, 376, 0);
+    if path == 0 {
+        return 0;
+    }
+    let f: i64 = mo_file_by(mo, path, words, 8);
+    let doubt: i64 = mo_get(mo, 336);
+    if mo_get(mo, 368) == 0 || f != 0 && words == 1 && doubt == 0 {
+        return f;
+    }
+    mo_put(mo, 336, 0);
+    let old: i64 = mo_file_by(mo, path, words, 120);
+    // Where nobody looked at the words, the longer beginning counts: `crate` begins each path.
+    if old == 0 || f != 0 && words == 0 && mo_name_len(mo, mo_get(old, 232)) <= mo_name_len(mo, mo_f_key(f)) {
+        mo_put(mo, 336, doubt);
+        return f;
+    }
+    mo_put(mo, 376, 1);
+    old
+}
+
 // Resolve each import of a file.
 fn mo_resolve(mo: i64, f: i64) -> i64 {
     let l: i64 = mo_f_imports(f);
@@ -104,12 +135,18 @@ fn mo_resolve(mo: i64, f: i64) -> i64 {
     mo_put(mo, 328, turn);
     while i < grow_len(l) {
         let im: i64 = grow_get(l, i);
-        mo_put(mo, 336, 0);
         let t: i64 = mo_file_of_path(mo, mo_get(im, 0), 1);
         mo_put(im, 48, t);
         mo_put(im, 80, mo_get(mo, 336));
         mo_put(im, 56, 0);
         mo_put(im, 88, 0);
+        mo_put(im, 96, 0);
+        if mo_get(mo, 368) == 1 {
+            let old: i64 = mo_file_of_old(mo, mo_get(im, 0));
+            if mo_get(mo, 376) == 1 || old - t != 0 {
+                mo_put(im, 96, old)
+            }
+        }
         if t != 0 {
             if mo_get(t, 208) - turn == 0 {
                 mo_put(im, 88, 1)
@@ -138,7 +175,11 @@ fn mo_resolve_given(mo: i64, f: i64) -> i64 {
         mo_put(im, 64, 0);
         mo_put(im, 72, 0);
         if mo_get(im, 32) == 1 {
-            mo_put(im, 64, mo_file_of_path(mo, path, 0));
+            let t: i64 = mo_file_of_path(mo, path, 0);
+            mo_put(im, 64, t);
+            if t != 0 && mo_file_in(mo, mo_name_addr(mo, path), mo_name_len(mo, path), 120) - t == 0 {
+                mo_put(im, 72, 1)
+            }
             if mo_file_of_key(mo, mo_name_addr(mo, path), mo_name_len(mo, path)) != 0 || mo_by_stem(mo, path) == 1 {
                 mo_put(im, 72, 1)
             }

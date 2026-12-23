@@ -1,19 +1,15 @@
 # The module system in MIND: interface
 
-Version 2.6. `mo_interface()` gives 2. The check command, the type check, the driver and the lint
+Version 2.7. `mo_interface()` gives 2. The check command, the type check, the driver and the lint
 tool build on it. A later change of a function, of a cell or of the meaning of a code is version 3.
-A new function, a new code or a better text is 2.7 and so on. Each one is named here.
+A new function, a new code or a better text is 2.8 and so on. Each one is named here.
 
-**New in 2.6.** No function changes. Two codes are new: `import::not_checked` and `source::link_limit`.
+**New in 2.7.** No function changes. One code is new: `import::old_name`.
 
-- An import of a word that a module does not have is E2002 also when that module has a `pub import`:
-  the word is searched through all of them (section 5). Each word was right there.
-- The project must belong to the effective user, not to the real one. A folder with links that multiply
-  ends with an error and not with the memory (section 9).
-- A source whose state the system does not tell is `source::unreadable` and not a missing import. The
-  hash of a dependency is right for a file name that is not UTF-8.
-- Each note comes once on route 3 too. E2042 and `scope.missing_project` name each import once, and
-  `dependency::lock` has the sentences of the host, with the place of the fault in a note (section 7).
+- A module has one name, its path from the source root, with and without `sources` in `[targets.*]`:
+  `src/core/x.mind` is `core.x`. With a list it was `src.core.x`. The old name is taken up to version
+  0.11.0 of the compiler, with a note that has the right one, and is E2002 after it (section 5).
+- `mo_source_root` is the folder of the entry with a list too, and `mo_key` follows.
 
 Older changes stand in CHANGES.md. RULES.md has the exact rules. ANSWERS.md answers the questions of the users one by one.
 
@@ -129,7 +125,7 @@ One call reads one path. A command that takes several paths makes its own set.
 - **A named file that is not the entry of its project**, routes 1 to 3: the file is `mo_entry` and
   the start of the reach. Declared list and dependencies come from the project of the file. On the
   routes 1 and 3 the source root does too, and the entry of the manifest stays a file of the set. On
-  route 2 the source root is the folder of the named file.
+  route 2 the source root is the folder of the named file, with a declared list that of the project.
 - A path that is a folder is `source::unreadable` on the routes 1 to 3.
 
 A host that accepts an import that names nothing, a self import or two files with one key in a
@@ -197,7 +193,8 @@ its key still names it:
 | `mo_std_open(mo) -> n` | loads the standard modules that the set needs as modules `mo_count` to `mo_count + n - 1`: those without an import, those that are imported (route 1: by the entry), and what these import. -1 when the folder is missing or does not hold them |
 
 `mo_owner` looks at the imports of the module: the whole path, the word after `as`, the last word
-of the path, and the key of the target with and without `crate.`. An import may stand below its use:
+of the path, and the key of the target with and without `crate.`, for a time also its old name
+(section 5), without a note. An import may stand below its use:
 the host refuses `a.f()` then, so a user compares `mo_im_at` with the use.
 It does not look at local variables. The rule "a local name hides a module" belongs to the user.
 
@@ -205,8 +202,14 @@ It does not look at local variables. The rule "a local name hides a module" belo
 
 **Key.** The path below the source root, `.mind` removed (each one at the end of a part), parts
 joined with `.`, after `crate.`. A last part `main`, `lib` or `mod` is the folder itself. The
-source root is the folder of the entry, with a declared list the project folder. A check of a folder
-or of a set of the caller has no project: there it is the lowest folder that holds all files.
+source root is the folder of the entry. A file of a declared list that lies outside of it has its path
+from the project folder: `lib/a.mind` is `crate.lib.a`. Two files with one key are an error with both
+paths. A check of a folder or of a set of the caller has no project: there the source root is the lowest
+folder that holds all files.
+
+**Old name.** Before 2.7 each file of a declared list had its path from the project folder. An import
+may still say so when the path names nothing else, up to the version that `mo_old_until` of
+`mo_window.mind` gives, and when `mo_set_version` was not called.
 
 **Import path to module.** The key as it is, then `crate.` and a path that does not begin so. A path of one word then
 names the only file with that stem. Two files with the stem: the import names nothing. The file of
@@ -285,6 +288,7 @@ for a file with `mo_parsed` not 0, at the first error of the front.
 | `type_check::E2002` | 1 | each route: an import that names nothing, used or not; a `std` import in a body. For a set without a project see the next row | |
 | `import::not_in_set` | 0 | route 0, a set without a project (section 2): a local import that names nothing in the set | |
 | `import::not_checked` | 0 | the module that the import names has a `pub import` of a standard module, and nobody can tell whether the word is there: `mo_set_std` was not called, or the module has no source | |
+| `import::old_name` | 0 | the import has the old name of a module (section 5). Or it names a module whose name was the old one of another file: the text has both paths | |
 | `type_check::E2042` | 1 | routes 0 to 2: the file has a local import and no project holds it | host |
 | `import::self` | 1 | a module imports itself | |
 | `import::cycle` | 0 | a cycle of two or more modules, once, at the first import that closes it | |

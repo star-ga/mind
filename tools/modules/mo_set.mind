@@ -14,6 +14,7 @@ import mo_project;
 import mo_read;
 import mo_sources;
 import mo_state;
+import mo_window;
 
 // ---------------------------------------------------------------------------
 // The project
@@ -73,6 +74,34 @@ pub fn mo_take_files(mo: i64, l: i64) -> i64 {
     0
 }
 
+// The source root of a declared list: the folder of the entry of the manifest. A build of a named
+// file has another entry, but the names of the list stay. Without an entry on the disk it is the
+// folder of that file.
+fn mo_list_root(mo: i64, mf: i64, entry: i64, more: i64) -> i64 {
+    let raw: i64 = mo_get(mf, 24);
+    if more != 0 {
+        let real: i64 = mo_full(mo, mo_get(mf, 0), mo_name_addr(mo, raw), mo_name_len(mo, raw));
+        if real > 0 && mo_below(mo, real, mo_get(mf, 0)) == 1 {
+            return mo_parent(mo, real);
+        }
+    }
+    mo_parent(mo, entry)
+}
+
+// Give a file of a declared list its key: the path from the source root, for a file outside of
+// that folder the path from the project folder. Before, each file had that one.
+pub fn mo_list_key(mo: i64, f: i64, project: i64) -> i64 {
+    let old: i64 = mo_key_from(mo, mo_f_path(f), project);
+    mo_put(f, 8, old);
+    if mo_below(mo, mo_f_path(f), mo_get(mo, 72)) == 1 {
+        mo_put(f, 8, mo_key_from(mo, mo_f_path(f), mo_get(mo, 72)));
+        if mo_f_key(f) - old != 0 {
+            mo_put(f, 232, old)
+        }
+    }
+    0
+}
+
 // The files of a project whose entry has the full path `entry`. `more` is the record of a file that
 // counts as an entry too, or 0. The files go to `out` in the order of a build.
 pub fn mo_project_files(mo: i64, mf: i64, entry: i64, more: i64, target: i64, target_len: i64, out: i64) -> i64 {
@@ -93,10 +122,11 @@ pub fn mo_project_files(mo: i64, mf: i64, entry: i64, more: i64, target: i64, ta
         return mo_closure(mo, project, root, entry, more, out);
     }
     let paths: i64 = mo_list(mo);
-    mo_put(mo, 72, project);
+    mo_put(mo, 72, mo_list_root(mo, mf, entry, more));
     mo_put(mo, 208, 1);
+    mo_put(mo, 368, mo_takes_old(mo));
     if more != 0 {
-        mo_put(more, 8, mo_key_from(mo, mo_f_path(more), project))
+        mo_list_key(mo, more, project)
     }
     if mo_listed(mo, mf, list, entry, paths) < 0 {
         return 0 - 1;
@@ -109,6 +139,7 @@ pub fn mo_project_files(mo: i64, mf: i64, entry: i64, more: i64, target: i64, ta
         } else {
             grow_push(out, mo_file_add(mo, path, project))
         }
+        mo_list_key(mo, grow_get(out, i), project);
         i = i + 1;
     }
     0

@@ -6,7 +6,8 @@ sentences of it meet, and what a corner gives. The cases stand in `tools/modules
 ## 1. The entry and the source root
 
 - Route 2 with a named file: the source root is the folder of that file and not that of the entry of
-  the project. The project gives the declared list, the dependencies, the window and the trust.
+  the project. With a declared list it is that of the entry of the project, so that each file keeps its
+  name; when the disk does not have that entry, the folder of the named file. The project gives the declared list, the dependencies, the window and the trust.
 - Routes 1 and 3 with a named file: the source root is the one of the project. A file outside of it
   has the key `crate.` and its full path, and so has a file that a link in the source root brings in.
   Such a key depends on the place of the project. The stem still names the file.
@@ -23,8 +24,9 @@ sentences of it meet, and what a corner gives. The cases stand in `tools/modules
 ## 2. The files of a set
 
 - **With a declared list.** The files of the list in its order, then the entry when the list does not
-  name it. An empty list is a list. The keys start at the project folder, so no file has the key
-  `crate`. No dependency is read and `Mind.lock` is not looked at. No file is "not reached".
+  name it. An empty list is a list. The keys are those of a project without a list, and a file
+  outside of the source root has its path from the project folder. So `lib.mind` in the project folder
+  has the key `crate`, as the entry `src/main.mind` has: an error. No dependency is read and `Mind.lock` is not looked at. No file is "not reached".
 - **Links.** The walk judges a link by its own name and goes where it leads: a link `n` can lead into a
   folder `target` or into a hidden one, and the key is then the one of the real path. A link with the
   name `target` or with a hidden name is passed over.
@@ -73,6 +75,8 @@ sentences of it meet, and what a corner gives. The cases stand in `tools/modules
   `pub`.
 - A path of two or more words begins with a key, never with a stem. A path that begins with `std` names
   a module only as a whole: `import std.vec.vec_new;` is E2002.
+- An old name (INTERFACE.md, section 5) counts after all that the path can name today. It begins like a
+  key: `src.core.x`, `crate.src.core.x`, and with words behind it `src.core.x.f`. The stem is none.
 - `import std.x;` finds a file `std/x.mind` of the project only when another import brings it into the
   set.
 - A file that does not parse knows each word: `import a.f;` names `a`, and the error of `a` stands alone.

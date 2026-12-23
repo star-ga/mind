@@ -154,7 +154,7 @@ fn ck_dep_only_own(t: i64) -> i64 {
     ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"84d1aeb8d51397536f85442a61a4637f662c4483dcef4d073c081594cb7831dd\"\n");
     ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 lib/src/helper.mind:1:1\nbuild crate.b crate crate.helper");
     ck_dep_app(t, "dep-with-list", "[dependencies]\nhelper = { path = \"lib\" }\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/main.mind\"]\n");
-    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.src");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate");
     ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
-    ck_load(t, 2, "", "", "result 0\nbuild crate.src")
+    ck_load(t, 2, "", "", "result 0\nbuild crate")
 }

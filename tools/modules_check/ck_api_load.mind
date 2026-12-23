@@ -55,15 +55,15 @@ fn api_load_moments(t: i64) -> i64 {
 }
 
 // `target` is the one of the command line. A block has its own list, whose keys start from the
-// project folder.
+// folder of the entry too.
 fn api_load_targets(t: i64) -> i64 {
     ck_case(t, "api-load-target");
     ck_toml(t, "[build]\nentry = \"src/main.mind\"\n[targets.win]\nbackend = \"cpu\"\nsources = [\"src/z.mind\"]\n");
     ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
     ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
     ck_file(t, "src/z.mind", "pub fn g() -> i64 { 1 }\n");
-    ck_load(t, 2, "", "win", "result 0\nbuild crate.src.z crate.src");
-    api_roots_are(t, "root . source .");
+    ck_load(t, 2, "", "win", "result 0\nbuild crate.z crate");
+    api_roots_are(t, "root . source src");
     ck_load(t, 2, "", "nosuch", "result 2\nerror manifest::invalid Mind.toml");
     ck_says(t, 0, "nosuch")
 }

@@ -97,9 +97,9 @@ fn rul_list(t: i64) -> i64 {
     ck_file(t, "src/main.mind", "import b;\nfn main() -> i64 { b.f() }\n");
     ck_file(t, "src/a.mind", "pub fn g() -> i64 { 1 }\n");
     ck_file(t, "src/b.mind", "pub fn f() -> i64 { 1 }\n");
-    ck_load(t, 2, "", "", "result 0\nbuild crate.src crate.src.b");
-    ck_load(t, 1, "src/main.mind", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.src\nalso crate.src.a");
-    ck_load(t, 3, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.src\nalso crate.src.a")
+    ck_load(t, 2, "", "", "result 0\nbuild crate crate.b");
+    ck_load(t, 1, "src/main.mind", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a");
+    ck_load(t, 3, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a")
 }
 
 fn rul_left(t: i64) -> i64 {

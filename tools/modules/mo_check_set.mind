@@ -130,7 +130,11 @@ fn mo_check_these(mo: i64, l: i64, mf: i64, loose: i64) -> i64 {
     let files: i64 = mo_list(mo);
     let mut i: i64 = 0;
     while i < grow_len(l) {
-        grow_push(files, mo_file_add(mo, grow_get(l, i), root));
+        let f: i64 = mo_file_add(mo, grow_get(l, i), root);
+        if mf != 0 && mo_get(mo, 208) == 1 {
+            mo_list_key(mo, f, mo_get(mf, 0))
+        }
+        grow_push(files, f);
         i = i + 1;
     }
     mo_take_files(mo, files);

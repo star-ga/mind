@@ -100,7 +100,7 @@ fn ck_man_inline(t: i64) -> i64 {
 fn ck_man_arrays(t: i64) -> i64 {
     ck_man_lines(t, "man-array-lines", "[build]\nentry = \"src/app.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [ # c\n  \"src/app.mind\", # d\n\n  \"src/a.mind\",\n]\n");
     ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
-    ck_load(t, 2, "", "", "result 0\nbuild crate.src.app crate.src.a");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.app crate.a");
     ck_man_tool(t, "man-array-mixed", "a = [1, \"b\", [true], { c = 1 }]\n");
     ck_man_noted(t);
     ck_man_tool(t, "man-array-empty", "a = [ ]\n");

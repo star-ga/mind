@@ -10,6 +10,7 @@ import mo_error;
 import mo_imports;
 import mo_state;
 import mo_std;
+import mo_window;
 
 // The files of which the route speaks: all of the set in a check and in a build, those that the
 // entry reaches on the routes of one file.
@@ -26,8 +27,46 @@ fn mo_say_import(mo: i64, level: i64, code: String, f: i64, im: i64) -> i64 {
     b
 }
 
+// What the path with the old name of `f` is now: its key, and the words that follow in the path.
+fn mo_push_now(mo: i64, b: i64, f: i64, path: i64) -> i64 {
+    let k: i64 = mo_f_key(f);
+    let mut from: i64 = mo_name_len(mo, mo_get(f, 232));
+    let mut cut: i64 = 0;
+    if mo_starts(mo, path, "crate.") == 0 {
+        from = from - 6;
+        if mo_starts(mo, k, "crate.") == 1 && mo_starts(mo, k, "crate.std.") == 0 {
+            cut = 6;
+        }
+    }
+    buf_push_str(b, "`");
+    buf_push_bytes(b, mo_name_addr(mo, k) + cut, mo_name_len(mo, k) - cut);
+    buf_push_bytes(b, mo_name_addr(mo, path) + from, mo_name_len(mo, path) - from);
+    buf_push_str(b, "`")
+}
+
+// The note of an import whose path is an old name: of the module that it names, or of another one.
+fn mo_say_old(mo: i64, f: i64, im: i64) -> i64 {
+    let old: i64 = mo_get(im, 96);
+    let t: i64 = mo_get(im, 48);
+    let b: i64 = mo_say_import(mo, 0, "import::old_name", f, im);
+    if t - old != 0 {
+        mo_push_quoted(mo, b, " names `", mo_f_path(t), "`. It was the name of ");
+        mo_push_quoted(mo, b, "`", mo_f_path(old), "`, which is now ");
+        return mo_push_now(mo, b, old, mo_get(im, 0));
+    }
+    buf_push_str(b, " has the old name of the module: write ");
+    mo_push_now(mo, b, old, mo_get(im, 0));
+    buf_push_str(b, ". The last compiler that takes the old name is ");
+    buf_push_str(b, mo_old_until())
+}
+
 // The second part of a missing import: why nothing has the name.
 fn mo_why_missing(mo: i64, b: i64, path: i64) -> i64 {
+    let old: i64 = mo_file_of_old(mo, path);
+    if old != 0 {
+        buf_push_str(b, " has the old name of a module, which is now ");
+        return mo_push_now(mo, b, old, path);
+    }
     let e: i64 = mo_map(mo, path);
     if mo_get(e, 16) < 2 {
         let f: i64 = mo_file_of_path(mo, path, 0);
@@ -68,6 +107,9 @@ fn mo_check_import(mo: i64, f: i64, im: i64) -> i64 {
     if mo_get(im, 48) - f == 0 {
         let b: i64 = mo_say_import(mo, 1, "import::self", f, im);
         return mo_push_quoted(mo, b, " names the module itself, `", mo_f_key(f), "`");
+    }
+    if mo_get(im, 96) != 0 {
+        mo_say_old(mo, f, im)
     }
     if mo_get(im, 80) == 1 {
         let b: i64 = mo_say_import(mo, 0, "import::not_checked", f, im);

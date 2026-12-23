@@ -33,7 +33,7 @@ Driver:
 | where does the search for a project end? | At a mount point too; for a named file at the folder of the repository | 9 |
 | a folder that cannot be read | A note, and the walk goes on | 7 |
 | a file that imports the entry | It names the entry. With an import back it is a cycle: a note on each route, also where the host refuses | 5 |
-| a named file that is not the entry of the manifest | The file is the entry of the load, all else comes from its project. On route 2 its folder is the source root | 2 |
+| a named file that is not the entry of the manifest | The file is the entry of the load, all else comes from its project. On route 2 without a declared list its folder is the source root | 2 |
 | a folder as path | Route 0 walks it. Routes 1 to 3 refuse | 2 |
 | `flags`, `mo_add` before `mo_load`, the key `std.x` | Must be 0; begins a set; allowed | 2 |
 | is the text the one of the host? | Where the column says so. The rest holds the same facts in other words | 7 |

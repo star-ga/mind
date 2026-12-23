@@ -103,5 +103,5 @@ fn ck_imp_std_own(t: i64) -> i64 {
     ck_toml(t, "[build]\nentry = \"src/main.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/main.mind\", \"std/foo.mind\"]\n");
     ck_file(t, "std/foo.mind", "pub fn f() -> i64 { 42 }\n");
     ck_file(t, "src/main.mind", "import std.foo;\nfn main() -> i64 { foo.f() }\n");
-    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.src crate.std.foo", "result 0\nbuild crate.src crate.std.foo")
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate crate.std.foo", "result 0\nbuild crate crate.std.foo")
 }

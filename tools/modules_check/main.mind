@@ -17,6 +17,7 @@ import ck_limits;
 import ck_loose;
 import ck_manifest;
 import ck_odd;
+import ck_old;
 import ck_order;
 import ck_out;
 import ck_project;
@@ -68,6 +69,7 @@ pub fn main() -> i64 {
     ck_stdname_cases(t);
     ck_root_cases(t);
     ck_odd_cases(t);
+    ck_old_cases(t);
     ck_import_cases(t);
     ck_order_cases(t);
     ck_manifest_cases(t);

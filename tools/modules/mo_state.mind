@@ -24,7 +24,8 @@
 //     [312] how often the imports were resolved  [320] what the last file gave (mo_words.mind)
 //     [328] count of the files whose imports were resolved  [336] 1 = the last path has a word that nobody can look up
 //     [344] folder of the files with the accounts  [352] room for the entries of a folder
-//     [360] folders and files that a walk met behind links
+//     [360] folders and files that a walk met behind links  [368] 1 = the old names of a declared
+//     list count (mo_window.mind)  [376] 1 = the last path was such a name
 //
 // file: [0] path  [8] key  [16] stem  [24] source  [32] length  [40] 1 = in the build
 //     [48] 1 = reached  [56] name of the dependency  [64] 0 parsed, 1 refused, 2 too deep,
@@ -36,6 +37,7 @@
 //     [192] 1 = the package makes the key  [200] path as the caller wrote it or 0
 //     [208] the value of [328] of the system for the last file whose import names this one
 //     [216] the last one that gave this file, and [224] what it gives itself (mo_words.mind)
+//     [232] the old name of a file of a declared list, from the project folder, or 0
 //
 // What the names of a set point to (`mo_map`), cleared when the maps are built again:
 //     [0] number of the maps  [8] last file with this key  [16] count of files with this stem
@@ -43,7 +45,7 @@
 //     [48] files that share the name  [56] last of them  [64] files that write the word
 //     [72] last of them  [80] std bits + 1  [88] file with this path  [96] last declaration of
 //     the name, in a chain  [104] a std module read for its words, 1 = nobody can tell them
-//     [112] the `pub import`s that have this name (mo_words.mind)
+//     [112] the `pub import`s that have this name (mo_words.mind)  [120] last file with this old name
 
 import front_buf;
 import front_mem;
@@ -51,13 +53,13 @@ import front_names;
 import front_state;
 
 fn mo_bytes() -> i64 {
-    368
+    384
 }
 fn mo_file_bytes() -> i64 {
-    232
+    240
 }
 fn mo_map_bytes() -> i64 {
-    120
+    128
 }
 pub fn mo_block_bytes() -> i64 {
     32768
@@ -142,6 +144,7 @@ pub fn mo_reset(mo: i64) -> i64 {
     mo_put(mo, 312, 0);
     mo_put(mo, 320, 0);
     mo_put(mo, 328, 0);
+    mo_put(mo, 368, 0);
     mo_put(mo, 344, mo_name_of(mo, "/etc"));
     mo_put(mo, 352, mem_alloc(m, mo_block_bytes()))
 }
@@ -266,6 +269,9 @@ pub fn mo_map_file(mo: i64, f: i64, by_stem: i64) -> i64 {
     let k: i64 = mo_map(mo, mo_f_key(f));
     mo_put(f, 144, mo_get(k, 8));
     mo_put(k, 8, f);
+    if mo_get(f, 232) != 0 {
+        mo_put(mo_map(mo, mo_get(f, 232)), 120, f)
+    }
     if by_stem == 1 {
         let s: i64 = mo_map(mo, mo_f_stem(f));
         mo_put(s, 16, mo_get(s, 16) + 1);

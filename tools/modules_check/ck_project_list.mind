@@ -37,17 +37,17 @@ fn ck_pro_list_order(t: i64) -> i64 {
     ck_file(t, "src/z.mind", "pub fn g() -> i64 { 1 }\n");
     ck_file(t, "lib/a.mind", "pub fn f() -> i64 { 1 }\n");
     ck_file(t, "src/broken.mind", "fn (\n");
-    ck_load(t, 2, "", "", "result 0\nbuild crate.src.z crate.src crate.lib.a");
-    ck_load(t, 0, "", "", "result 0\nbuild crate.lib.a crate.src crate.src.z");
-    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate.src crate.lib.a\nalso crate.src.z");
-    ck_load(t, 3, "", "", "result 0\nbuild crate.src crate.lib.a\nalso crate.src.z")
+    ck_load(t, 2, "", "", "result 0\nbuild crate.z crate crate.lib.a");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.lib.a crate crate.z");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.lib.a\nalso crate.z");
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.lib.a\nalso crate.z")
 }
 
 fn ck_pro_list_short(t: i64) -> i64 {
     ck_pro_list(t, "pro-list-entry-last", "[targets.cpu]\nbackend = \"cpu\"\nsources = [\"./src/a.mind\"]\n");
-    ck_load(t, 2, "", "", "result 0\nbuild crate.src.a crate.src");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate");
     ck_pro_list(t, "pro-list-empty", "[targets.cpu]\nbackend = \"cpu\"\nsources = []\n");
-    ck_load(t, 2, "", "", "result 0\nbuild crate.src");
+    ck_load(t, 2, "", "", "result 0\nbuild crate");
     ck_pro_list(t, "pro-list-none", "[targets.cpu]\nbackend = \"cpu\"\n");
     ck_load(t, 2, "", "", "result 0\nbuild crate.a crate");
     ck_case(t, "pro-list-not-listed");
@@ -55,10 +55,10 @@ fn ck_pro_list_short(t: i64) -> i64 {
     ck_file(t, "src/main.mind", "import src.a;\nfn main() -> i64 { a.f() }\n");
     ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
     ck_file(t, "src/b.mind", "pub fn g() -> i64 { 1 }\n");
-    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.src.b crate.src");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.b crate");
     ck_pro_list(t, "pro-list-no-ending", "[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/a.txt\"]\n");
     ck_file(t, "src/a.txt", "pub fn g() -> i64 { 1 }\n");
-    ck_load(t, 2, "", "", "result 0\nbuild crate.src.a.txt crate.src")
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a.txt crate")
 }
 
 fn ck_pro_list_twice(t: i64) -> i64 {

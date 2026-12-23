@@ -24,7 +24,20 @@ pub fn mo_find_import(mo: i64, m: i64, path: i64) -> i64 {
     mo_number(mo_file_of_path(mo, path, 1))
 }
 
-// 1 when the qualifier `q` is a word of this import.
+// 1 when `q` is the key `k`, as it is or without `crate.`.
+fn mo_is_key(mo: i64, k: i64, q: i64) -> i64 {
+    if k - q == 0 {
+        return 1;
+    }
+    let len: i64 = mo_name_len(mo, q);
+    if mo_starts(mo, k, "crate.") == 0 || mo_name_len(mo, k) - len != 6 {
+        return 0;
+    }
+    bytes_eq(mo_name_addr(mo, k) + 6, len, mo_name_addr(mo, q), len)
+}
+
+// 1 when the qualifier `q` is a word of this import. The old name of its module is one as long as
+// an import can have it.
 fn mo_says(mo: i64, im: i64, q: i64) -> i64 {
     if mo_get(im, 0) - q == 0 || mo_get(im, 8) - q == 0 || mo_get(im, 16) - q == 0 {
         return 1;
@@ -33,14 +46,10 @@ fn mo_says(mo: i64, im: i64, q: i64) -> i64 {
     if t == 0 {
         return 0;
     }
-    if mo_f_key(t) - q == 0 {
+    if mo_get(mo, 368) == 1 && mo_get(t, 232) != 0 && mo_is_key(mo, mo_get(t, 232), q) == 1 {
         return 1;
     }
-    let len: i64 = mo_name_len(mo, q);
-    if mo_starts(mo, mo_f_key(t), "crate.") == 0 || mo_name_len(mo, mo_f_key(t)) - len != 6 {
-        return 0;
-    }
-    bytes_eq(mo_name_addr(mo, mo_f_key(t)) + 6, len, mo_name_addr(mo, q), len)
+    mo_is_key(mo, mo_f_key(t), q)
 }
 
 pub fn mo_owner(mo: i64, m: i64, q: i64) -> i64 {

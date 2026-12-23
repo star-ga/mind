@@ -129,7 +129,7 @@ fn ck_man_named_target(t: i64) -> i64 {
     ck_man_lines(t, "man-command-block", "[build]\nentry = \"src/app.mind\"\n\n[targets.win]\nbackend = \"cpu\"\nsources = [\"src/a.mind\"]\n");
     ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
     ck_file(t, "src/b.mind", "pub fn g() -> i64 { 1 }\n");
-    ck_load(t, 2, "", "win", "result 0\nbuild crate.src.a crate.src.app");
+    ck_load(t, 2, "", "win", "result 0\nbuild crate.a crate.app");
     ck_load(t, 2, "", "", "result 0\nbuild crate.a crate.app crate.b");
     ck_load(t, 2, "", "wim", "result 2\nerror manifest::invalid Mind.toml");
     ck_says(t, 0, "wim")
@@ -140,8 +140,8 @@ fn ck_man_class(t: i64) -> i64 {
     ck_man_lines(t, "man-command-class", "[build]\nentry = \"src/app.mind\"\ntarget = \"gpu\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/a.mind\"]\n[targets.gpu]\nbackend = \"gpu\"\nsources = [\"src/b.mind\"]\n");
     ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
     ck_file(t, "src/b.mind", "pub fn g() -> i64 { 1 }\n");
-    ck_load(t, 2, "", "cpu", "result 0\nbuild crate.src.a crate.src.app");
-    ck_load(t, 2, "", "CPU", "result 0\nbuild crate.src.a crate.src.app");
-    ck_load(t, 2, "", "cuda", "result 0\nbuild crate.src.b crate.src.app");
-    ck_load(t, 2, "", "", "result 0\nbuild crate.src.b crate.src.app")
+    ck_load(t, 2, "", "cpu", "result 0\nbuild crate.a crate.app");
+    ck_load(t, 2, "", "CPU", "result 0\nbuild crate.a crate.app");
+    ck_load(t, 2, "", "cuda", "result 0\nbuild crate.b crate.app");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.b crate.app")
 }
