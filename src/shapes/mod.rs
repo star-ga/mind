@@ -318,7 +318,12 @@ fn slice_len(start: i32, end: i32) -> Option<usize> {
     }
 }
 
-fn slice_len_with_step(len: Option<usize>, start: i32, end: i32, step: i32) -> Option<usize> {
+pub(crate) fn slice_len_with_step(
+    len: Option<usize>,
+    start: i32,
+    end: i32,
+    step: i32,
+) -> Option<usize> {
     if step == 0 {
         return None;
     }
@@ -485,31 +490,16 @@ pub fn conv2d_shape(
         _ => {}
     }
 
-    let compute_hw = |input_dim: &ShapeDim, kernel_dim: &ShapeDim, stride: usize| {
-        match linalg::conv_output_dim_valid(dim_len(input_dim), dim_len(kernel_dim), stride) {
-            Ok(Some(v)) => Ok(ShapeDim::Known(v)),
-            Ok(None) => Ok(ShapeDim::Sym(fresh_symbol("_conv"))),
-            Err(_) => Err(ShapeError::ConvKernelEmpty),
-        }
+    let extent = |axis: usize, stride: usize| {
+        let input_len = dim_len(&input[axis + 1]);
+        let out = match padding {
+            ConvPadding::Valid => {
+                linalg::conv_output_dim_valid(input_len, dim_len(&filter[axis]), stride)
+            }
+            ConvPadding::Same => linalg::conv_output_dim_same(input_len, stride),
+        };
+        let known = out.map_err(|_| ShapeError::ConvKernelEmpty)?;
+        Ok(known.map_or_else(|| ShapeDim::Sym(fresh_symbol("_conv")), ShapeDim::Known))
     };
-
-    let mut out_h = compute_hw(&input[1], &filter[0], stride_h)?;
-    let mut out_w = compute_hw(&input[2], &filter[1], stride_w)?;
-
-    if let ConvPadding::Same = padding {
-        out_h = linalg::conv_output_dim_same(dim_len(&input[1]), stride_h)
-            .map(|opt| {
-                opt.map(ShapeDim::Known)
-                    .unwrap_or_else(|| ShapeDim::Sym(fresh_symbol("_conv_h")))
-            })
-            .map_err(|_| ShapeError::ConvKernelEmpty)?;
-        out_w = linalg::conv_output_dim_same(dim_len(&input[2]), stride_w)
-            .map(|opt| {
-                opt.map(ShapeDim::Known)
-                    .unwrap_or_else(|| ShapeDim::Sym(fresh_symbol("_conv_w")))
-            })
-            .map_err(|_| ShapeError::ConvKernelEmpty)?;
-    }
-
-    Ok((out_h, out_w))
+    Ok((extent(0, stride_h)?, extent(1, stride_w)?))
 }

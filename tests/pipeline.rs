@@ -18,7 +18,7 @@ use libmind::pipeline::{CompileOptions, compile_source};
 use libmind::runtime::types::BackendTarget;
 
 #[cfg(feature = "autodiff")]
-const AUTODIFF_FIXTURE: &str = include_str!("fixtures/autodiff.mind");
+const AUTODIFF_FIXTURE: &str = include_str!("../examples/hello_tensor.mind");
 
 #[test]
 fn compile_source_stabilizes_ir() {
@@ -98,12 +98,12 @@ fn pipeline_emits_grad_ir() {
     };
 
     let products = compile_source(AUTODIFF_FIXTURE, &opts)
-        .expect("Core IR pipeline should compile autodiff fixture");
+        .expect("Core IR pipeline should compile autodiff example");
 
     let grad = products
         .grad
         .as_ref()
-        .expect("expected gradient IR to be present for autodiff fixture");
+        .expect("expected gradient IR to be present for autodiff example");
 
     let rendered_grad = format!("{}", grad.gradient_module);
     assert!(
@@ -149,7 +149,7 @@ fn pipeline_emits_mlir() {
     use libmind::pipeline::lower_to_mlir;
 
     let opts = CompileOptions {
-        // Compile the autodiff fixture with gradients enabled for `main`.
+        // Compile the autodiff example with gradients enabled for `main`.
         func: Some("main".to_string()),
         enable_autodiff: true,
         target: BackendTarget::Cpu,
@@ -157,11 +157,11 @@ fn pipeline_emits_mlir() {
     };
 
     let products = compile_source(AUTODIFF_FIXTURE, &opts)
-        .expect("Core IR pipeline should compile autodiff fixture");
+        .expect("Core IR pipeline should compile autodiff example");
 
     // Lower both the primal IR and its gradient module to MLIR.
     let mlir_products = lower_to_mlir(&products.ir, products.grad.as_ref())
-        .expect("MLIR lowering should succeed for autodiff fixture");
+        .expect("MLIR lowering should succeed for autodiff example");
 
     assert!(
         !mlir_products.primal_mlir.trim().is_empty(),

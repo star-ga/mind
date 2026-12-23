@@ -27,6 +27,7 @@
 mod engine;
 mod error;
 mod opaque;
+mod primal;
 mod rules;
 mod shapes;
 

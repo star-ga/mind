@@ -1,5 +1,5 @@
-// Minimal differentiable program for the --emit-grad-ir CLI test.
-// f(x) = x*x + x  (a clean, lowerable diff-tensor expression).
+// The result is printed and not returned, so --autodiff refuses the program.
+// A program that it differentiates: examples/hello_tensor.mind.
 fn main() {
     let x: diff tensor<f32> = 3.0;
     let y = x * x + x;

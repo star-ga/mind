@@ -5,15 +5,16 @@
 //! The element type and the extents of each primal value.
 //!
 //! A gradient has the type of the value that it belongs to. The derivative
-//! rules read that type here; a value with no entry has no known type, and a
-//! rule that needs it refuses.
+//! rules read that type here. A value with no known type has the reason, and a
+//! rule that needs the type refuses with it.
 //
 // Rust today; the MIND replacement is the autodiff pass of the self-hosted compiler.
 
 use std::collections::BTreeMap;
 
-use crate::ir::{BinOp, IRModule, Instr, ValueId};
+use crate::ir::{self, BinOp, IRModule, Instr, ValueId};
 use crate::linalg;
+use crate::opt::ir_canonical::for_each_operand;
 use crate::shapes;
 use crate::types::{DType, ShapeDim};
 
@@ -44,113 +45,123 @@ impl ValueType {
     }
 }
 
-pub(super) fn infer(module: &IRModule) -> BTreeMap<ValueId, ValueType> {
-    let mut known = BTreeMap::new();
+/// The type of each value, or the reason why it is not known.
+pub(super) type Types = BTreeMap<ValueId, Result<ValueType, String>>;
+
+pub(super) fn infer(module: &IRModule) -> Types {
+    let mut known = Types::new();
     for instr in &module.instrs {
-        if let Some((dst, ty)) = infer_one(instr, &known) {
+        if let Some(dst) = ir::instruction_dst(instr) {
+            let ty = infer_one(instr, &known);
             known.insert(dst, ty);
         }
     }
     known
 }
 
-fn infer_one(instr: &Instr, known: &BTreeMap<ValueId, ValueType>) -> Option<(ValueId, ValueType)> {
-    let like =
-        |src: &ValueId, dims: Vec<ShapeDim>| Some(ValueType::tensor(&known.get(src)?.dtype, dims));
-    let dims = |src: &ValueId| Some(known.get(src)?.dims.as_slice());
-    let (dst, ty) = match instr {
-        Instr::ConstI64(dst, _) => (dst, Some(ValueType::literal(DType::I64))),
-        Instr::ConstF64(dst, _) => (dst, Some(ValueType::literal(DType::F64))),
-        Instr::ConstTensor(dst, dtype, shape, _)
-        | Instr::ConstDenseTensor {
-            dst, dtype, shape, ..
-        } => (dst, Some(ValueType::tensor(dtype, shape.clone()))),
-        Instr::BinOp { dst, lhs, rhs, .. } => (dst, elementwise(known.get(lhs)?, known.get(rhs)?)),
+fn text(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+fn infer_one(instr: &Instr, known: &Types) -> Result<ValueType, String> {
+    let of = |id: &ValueId| match known.get(id) {
+        Some(ty) => ty.as_ref().map_err(String::clone),
+        None => Err(format!("value %{} has no definition with a type", id.0)),
+    };
+    let dims = |src: &ValueId| Ok::<_, String>(of(src)?.dims.as_slice());
+    let shape = match instr {
+        Instr::ConstI64(..) => return Ok(ValueType::literal(DType::I64)),
+        Instr::ConstF64(..) => return Ok(ValueType::literal(DType::F64)),
+        Instr::ConstTensor(_, dtype, shape, _) | Instr::ConstDenseTensor { dtype, shape, .. } => {
+            return Ok(ValueType::tensor(dtype, shape.clone()));
+        }
+        Instr::BinOp { lhs, rhs, .. } => return elementwise(of(lhs)?, of(rhs)?),
+        Instr::Relu { src, .. } => return of(src).cloned(),
         Instr::Sum {
-            dst,
             src,
             axes,
             keepdims,
+            ..
         }
         | Instr::Mean {
-            dst,
             src,
             axes,
             keepdims,
-        } => (dst, like(src, reduced(dims(src)?, axes, *keepdims)?)),
-        Instr::Relu { dst, src } => (dst, known.get(src).cloned()),
-        Instr::Reshape {
-            dst,
-            src,
-            new_shape,
-        } => (
-            dst,
-            like(src, shapes::reshape_shape(dims(src)?, new_shape).ok()?),
-        ),
-        Instr::ExpandDims { dst, src, axis } => {
-            let axis = i32::try_from(*axis).ok()?;
-            (
-                dst,
-                like(src, shapes::expand_dims_shape(dims(src)?, axis).ok()?),
-            )
+            ..
+        } => reduced(dims(src)?, axes, *keepdims)?,
+        Instr::Reshape { src, new_shape, .. } => {
+            shapes::reshape_shape(dims(src)?, new_shape).map_err(text)?
         }
-        Instr::Squeeze { dst, src, axes } => (
-            dst,
-            like(src, shapes::squeeze_shape(dims(src)?, &to_i32(axes)?).ok()?),
-        ),
-        Instr::Transpose { dst, src, perm } => {
-            let src_dims = dims(src)?;
-            let perm = permutation(perm, src_dims.len())?;
-            (
-                dst,
-                like(src, shapes::transpose_shape(src_dims, &perm).ok()?),
-            )
+        Instr::ExpandDims { src, axis, .. } => {
+            let axis = i32::try_from(*axis).map_err(text)?;
+            shapes::expand_dims_shape(dims(src)?, axis).map_err(text)?
         }
-        Instr::Dot { dst, a, b } | Instr::MatMul { dst, a, b } => {
-            let info = linalg::compute_matmul_shape_info(dims(a)?, dims(b)?).ok()?;
-            (dst, like(a, info.result_shape))
+        Instr::Squeeze { src, axes, .. } => {
+            shapes::squeeze_shape(dims(src)?, &to_i32(axes)?).map_err(text)?
+        }
+        Instr::Transpose { src, perm, .. } => {
+            let src = dims(src)?;
+            shapes::transpose_shape(src, &permutation(perm, src.len())?).map_err(text)?
+        }
+        Instr::Dot { a, b, .. } | Instr::MatMul { a, b, .. } => {
+            linalg::compute_matmul_shape_info(dims(a)?, dims(b)?)?.result_shape
         }
         Instr::Conv2d {
-            dst,
             input,
             filter,
             stride_h,
             stride_w,
             padding,
+            ..
         } => {
             let (x, w) = (dims(input)?, dims(filter)?);
-            let (h, wd) = shapes::conv2d_shape(x, w, *stride_h, *stride_w, *padding).ok()?;
-            (dst, like(input, vec![x[0].clone(), h, wd, w[3].clone()]))
+            let (h, wd) =
+                shapes::conv2d_shape(x, w, *stride_h, *stride_w, *padding).map_err(text)?;
+            vec![x[0].clone(), h, wd, w[3].clone()]
         }
-        _ => return None,
+        _ => return Err("no type rule for the instruction that defines it".to_string()),
     };
-    Some((*dst, ty?))
+    // Each instruction above has the element type of its first operand.
+    let mut first = None;
+    for_each_operand(instr, |id| first = first.or(Some(id)));
+    let first = first.ok_or("an instruction with no operand")?;
+    Ok(ValueType::tensor(&of(&first)?.dtype, shape))
 }
 
-fn elementwise(l: &ValueType, r: &ValueType) -> Option<ValueType> {
+fn elementwise(l: &ValueType, r: &ValueType) -> Result<ValueType, String> {
     let dtype = match (l.literal, r.literal) {
         (true, false) => &r.dtype,
         (true, true) if r.dtype == DType::F64 => &r.dtype,
-        (false, false) if l.dtype != r.dtype => return None,
+        (false, false) if l.dtype != r.dtype => {
+            let (l, r) = (&l.dtype, &r.dtype);
+            return Err(format!(
+                "the operands have the element types {l:?} and {r:?}"
+            ));
+        }
         _ => &l.dtype,
     };
-    Some(ValueType {
+    Ok(ValueType {
         dtype: dtype.clone(),
-        dims: shapes::broadcast_shapes(&l.dims, &r.dims).ok()?,
+        dims: shapes::broadcast_shapes(&l.dims, &r.dims).map_err(text)?,
         literal: l.literal && r.literal,
     })
 }
 
-pub(super) fn reduced(src: &[ShapeDim], axes: &[i64], keepdims: bool) -> Option<Vec<ShapeDim>> {
-    shapes::reduce_shape(src, &to_i32(axes)?, keepdims).ok()
+pub(super) fn reduced(
+    src: &[ShapeDim],
+    axes: &[i64],
+    keepdims: bool,
+) -> Result<Vec<ShapeDim>, String> {
+    shapes::reduce_shape(src, &to_i32(axes)?, keepdims).map_err(text)
 }
 
-/// The axes of a transpose; an empty list reverses the axes.
-pub(super) fn permutation(perm: &[i64], rank: usize) -> Option<Vec<usize>> {
+/// The axes of a transpose; an empty list reverses the axes, and a negative one
+/// counts from the end.
+pub(super) fn permutation(perm: &[i64], rank: usize) -> Result<Vec<usize>, String> {
     if perm.is_empty() {
-        return Some((0..rank).rev().collect());
+        return Ok((0..rank).rev().collect());
     }
-    perm.iter().map(|p| usize::try_from(*p).ok()).collect()
+    linalg::normalize_permutation(&to_i32(perm)?, rank)
 }
 
 /// The number of elements that a reduction puts into one result.
@@ -194,12 +205,13 @@ pub(super) fn differentiable_operands(instr: &Instr) -> Vec<ValueId> {
         } => Vec::new(),
         other => {
             let mut operands = Vec::new();
-            crate::opt::ir_canonical::for_each_operand(other, |id| operands.push(id));
+            for_each_operand(other, |id| operands.push(id));
             operands
         }
     }
 }
 
-fn to_i32(axes: &[i64]) -> Option<Vec<i32>> {
-    axes.iter().map(|a| i32::try_from(*a).ok()).collect()
+fn to_i32(axes: &[i64]) -> Result<Vec<i32>, String> {
+    let axes = axes.iter().map(|a| i32::try_from(*a).map_err(text));
+    axes.collect()
 }

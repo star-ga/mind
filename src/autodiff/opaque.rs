@@ -67,7 +67,13 @@ fn opaque_defs(instr: &Instr) -> Option<(&'static str, Vec<ValueId>)> {
         Instr::Index { dst, .. } => Some(("tensor.index", vec![*dst])),
         Instr::Slice { dst, .. } => Some(("tensor.slice", vec![*dst])),
         Instr::Gather { dst, .. } => Some(("tensor.gather", vec![*dst])),
-        Instr::ConstF64(..) | Instr::ConstDenseTensor { .. } | Instr::Param { .. } => None,
+        // The backward steps: there is no second derivative.
+        Instr::ReluGrad { dst, .. } => Some(("relu_grad", vec![*dst])),
+        Instr::Conv2dGradInput { dst, .. } => Some(("conv2d_grad_input", vec![*dst])),
+        Instr::Conv2dGradFilter { dst, .. } => Some(("conv2d_grad_filter", vec![*dst])),
+        // The IR has the name of a parameter and not its type.
+        Instr::Param { dst, .. } => Some(("a parameter of the function", vec![*dst])),
+        Instr::ConstF64(..) | Instr::ConstDenseTensor { .. } => None,
         #[cfg(feature = "std-surface")]
         Instr::ConstArray { .. } | Instr::ConstStr { .. } => None,
         other => ir::instruction_dst(other)

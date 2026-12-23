@@ -32,20 +32,28 @@ primal value IDs to their gradients. Gradients are emitted in canonical form
 and, by default, the autodiff engine runs IR verification on both the primal
 and gradient modules.
 
-The engine differentiates the last output of the module. The seed is 1 for each
-element of it, so the gradients are those of the sum of its elements; for an
-output with no axis that is the output itself. The gradient of a value has the
-shape of that value. Its element type is the element type of the value, or, for
-a bare number, that of the tensor that the number meets.
+What is differentiated:
+
+- A module with a `fn main`: the body of `main`, and the value that it returns.
+  The value numbers of the gradient module are those of the body. A body with a
+  branch, a loop, a region or an early return, and a result that depends on a
+  parameter, are refused.
+- A script: the last output of the module, which is its last expression.
+- A result that is the constant 0 is refused. A module that ends with a
+  declaration, and a `main` that returns nothing, have this result.
+
+The seed is 1 for each element of the result, so the gradients are those of the
+sum of its elements; for a result with no axis that is the result itself. The
+gradient of a value has the shape of that value. Its element type is the element
+type of the value, or, for a bare number, that of the tensor that the number
+meets. An input that the result does not depend on has the gradient zero.
 
 ## Supported ops
 
 - Binary ops: add, sub, mul and div. The gradient of an operand that was
   broadcast is summed over the broadcast axes. A gradient that needs the
   division of integers is refused, because that division is truncated. Modulo
-  and bitwise/shift are refused. A comparison passes no gradient on (its
-  gradient is zero), so a value that reaches the output only through a
-  comparison is not in the mapping.
+  and bitwise/shift are refused. The gradient of a comparison is zero.
 - Matrix ops: `matmul` and `dot` of two matrices of rank 2, and `dot` of two
   vectors. Other ranks are refused.
 - Activations: relu — masked backward `dx = grad * step(src)` emitted as a
@@ -64,8 +72,8 @@ a bare number, that of the tensor that the number meets.
   that was not read, and the IR has no instruction that writes a part of a
   tensor.
 
-A `while`/`for` loop, an `if`, or a call on the path from an input to the output is
-refused with `AutodiffError::UnsupportedConstruct` (never an empty or partial
+A `while`/`for` loop, an `if`, a call, or a backward step such as `ReluGrad` on the
+path from an input to the output is refused with `AutodiffError::UnsupportedConstruct` (never an empty or partial
 gradient map); loop differentiation itself is not implemented.
 
 Unsupported or ambiguous cases return `AutodiffError` with structured messages
@@ -80,5 +88,13 @@ them twice, and assert the gradient IR and mappings are identical.
 ## Testing values
 
 `tests/autodiff_gradient_values.rs` runs the gradient IR of each rule in f64 and
-compares it with central finite differences, and, for each rule that both have,
-with the gradient that the tree evaluator gives for `grad(...)`.
+compares it with central finite differences.
+`tests/autodiff_tree_engine.rs` compares it, for each rule that both have, with
+the gradient that the tree evaluator gives for `grad(...)`.
+
+## `grad(...)` in the tree evaluator
+
+`grad(loss, wrt=[x])` follows each name of the loss to the expression that gave
+its value. A loss that reads a tensor which was bound again after that, by a
+second `let`, an assignment or a loop, is refused. A division of tensors of
+integers, a mean over them, modulo and comparisons are refused.

@@ -62,7 +62,7 @@ fn mindc_emits_grad_ir() {
 
     let output = Command::new(&binary)
         .args([
-            "tests/fixtures/autodiff.mind",
+            "examples/hello_tensor.mind",
             "--func",
             "main",
             "--autodiff",
@@ -77,7 +77,11 @@ fn mindc_emits_grad_ir() {
         String::from_utf8_lossy(&output.stderr)
     );
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.to_lowercase().contains("output"), "{stdout}");
+    // x * x gives x two times: the sum of both parts is in the gradient.
+    assert!(
+        stdout.contains(" = add ") && stdout.contains("const.f64 1.0"),
+        "{stdout}"
+    );
 }
 
 #[test]

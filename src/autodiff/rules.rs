@@ -13,6 +13,7 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 use crate::ir::{BinOp, Instr, ValueId};
+use crate::linalg;
 use crate::types::ShapeDim;
 
 use super::engine::{GradientOps, as_invalid};
@@ -54,8 +55,7 @@ fn add_spread(
         ops.add_grad(src, upstream);
         return Ok(());
     }
-    let kept = shapes::reduced(&dims, axes, true)
-        .ok_or_else(|| as_invalid("invalid reduction axes for autodiff"))?;
+    let kept = shapes::reduced(&dims, axes, true).map_err(as_invalid)?;
     let mut spread = upstream;
     if !out.is_empty() && out != kept {
         spread = ops.add_reshape(spread, kept);
@@ -219,12 +219,6 @@ pub(super) fn apply_rule(
             ops.add_grad(*filter, dfilter);
             Ok(())
         }
-        Instr::Conv2dGradInput { .. } => Err(AutodiffError::UnsupportedOp {
-            op: "conv2d_grad_input",
-        }),
-        Instr::Conv2dGradFilter { .. } => Err(AutodiffError::UnsupportedOp {
-            op: "conv2d_grad_filter",
-        }),
         // ReLU backward: dx = grad * step(src), emitted as a dedicated
         // `ReluGrad` op so the masking is a single deterministic elementwise
         // map (cmpf + select) rather than a float comparison routed through an
@@ -242,15 +236,9 @@ pub(super) fn apply_rule(
         }
         Instr::Transpose { src, perm, .. } => {
             let rank = ops.value_type(*src)?.dims.len();
-            let perm = shapes::permutation(perm, rank)
-                .ok_or_else(|| as_invalid("invalid transpose permutation"))?;
-            let mut inverse = vec![0; rank];
-            for (idx, &p) in perm.iter().enumerate() {
-                let slot = inverse
-                    .get_mut(p)
-                    .ok_or_else(|| as_invalid("invalid transpose permutation"))?;
-                *slot = idx as i64;
-            }
+            let perm = shapes::permutation(perm, rank).map_err(as_invalid)?;
+            let inverse = linalg::invert_permutation(&perm);
+            let inverse = inverse.into_iter().map(|axis| axis as i64).collect();
             let back = ops.add_transpose(upstream, inverse);
             ops.add_grad(*src, back);
             Ok(())

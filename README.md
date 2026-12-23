@@ -104,7 +104,7 @@ for demos and snapshot tests:
 # Basic compilation to IR
 cargo run --bin mindc -- examples/hello_tensor.mind --emit-ir
 
-# Autodiff gradient IR
+# Autodiff gradient IR of the body of `fn main` (here 2x + 2, the gradient of (x + 1)^2)
 cargo run --bin mindc -- examples/hello_tensor.mind --func main --autodiff --emit-grad-ir
 
 # MLIR output (requires mlir-lowering feature)

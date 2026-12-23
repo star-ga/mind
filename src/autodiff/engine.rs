@@ -18,8 +18,8 @@ use std::fmt;
 use crate::ir::{self, BinOp, IRModule, Instr, ValueId};
 use crate::types::{DType, ShapeDim};
 
-use super::shapes::{self, ValueType};
-use super::{error::AutodiffError, opaque, rules};
+use super::shapes::{self, Types, ValueType};
+use super::{error::AutodiffError, opaque, primal, rules};
 
 /// Result of a differentiation run.
 #[derive(Debug, Clone)]
@@ -60,29 +60,9 @@ pub fn differentiate_with_options(
     fn_name: &str,
     opts: GradientOptions,
 ) -> Result<GradientResult, AutodiffError> {
-    if fn_name != "main" {
-        return Err(AutodiffError::FunctionNotFound(fn_name.to_string()));
-    }
-
-    let outputs: Vec<ValueId> = module
-        .instrs
-        .iter()
-        .filter_map(|instr| match instr {
-            Instr::Output(id) => Some(*id),
-            _ => None,
-        })
-        .collect();
-
-    // Gradients are taken w.r.t. the function's RESULT — its final Output. A
-    // proper `fn main() -> T { ...; result }` emits exactly one Output (`result`).
-    // Script-mode programs additionally export every top-level `let` binding as an
-    // Output; those are auxiliary, so the trailing expression (the last Output in
-    // program order) is the differentiation target.
-    let output = match outputs.as_slice() {
-        [] => return Err(AutodiffError::MissingOutput),
-        [single] => *single,
-        multiple => *multiple.last().expect("non-empty slice has a last element"),
-    };
+    let primal = primal::select(module, fn_name)?;
+    let module = primal.as_ref();
+    let output = primal::result(module)?;
 
     if opts.verify_gradients {
         ir::verify_module(module).map_err(|e| AutodiffError::Verification(e.to_string()))?;
@@ -127,7 +107,7 @@ struct GradientBuilder<'a> {
     gradient: IRModule,
     grads: BTreeMap<ValueId, ValueId>,
     leaves: BTreeSet<ValueId>,
-    types: BTreeMap<ValueId, ValueType>,
+    types: Types,
 }
 
 impl<'a> GradientBuilder<'a> {
@@ -176,14 +156,20 @@ impl<'a> GradientBuilder<'a> {
     /// The seed is 1 for each element of the output, so the gradients are those
     /// of the sum of its elements.
     fn seed_output(&mut self, output: ValueId) {
-        let seed = match self.types.get(&output).cloned() {
-            Some(ty) if ty.literal && ty.dtype == DType::F64 => {
-                self.push(|dst| Instr::ConstF64(dst, 1.0))
-            }
-            Some(ty) if !ty.literal => self.add_const_tensor(ty.dtype, ty.dims, 1.0),
-            _ => self.add_const_i64(1),
-        };
+        let seed = self.add_filled(output, 1);
         self.grads.insert(output, seed);
+    }
+
+    /// `value` in each element of the shape and type of `like`.
+    fn add_filled(&mut self, like: ValueId, value: i32) -> ValueId {
+        let fill = f64::from(value);
+        match self.types.get(&like).cloned() {
+            Some(Ok(ty)) if ty.literal && ty.dtype == DType::F64 => {
+                self.push(|dst| Instr::ConstF64(dst, fill))
+            }
+            Some(Ok(ty)) if !ty.literal => self.add_const_tensor(ty.dtype, ty.dims, fill),
+            _ => self.add_const_i64(value.into()),
+        }
     }
 
     fn propagate_gradients(&mut self) -> Result<(), AutodiffError> {
@@ -201,12 +187,13 @@ impl<'a> GradientBuilder<'a> {
         Ok(())
     }
 
-    fn finish(self) -> GradientResult {
+    /// An input that the output does not depend on has the gradient zero.
+    fn finish(mut self) -> GradientResult {
         let mut gradients = BTreeMap::new();
-        for id in &self.leaves {
-            if let Some(&grad) = self.grads.get(id) {
-                gradients.insert(*id, grad);
-            }
+        for id in std::mem::take(&mut self.leaves) {
+            let grad = self.grads.get(&id).copied();
+            let grad = grad.unwrap_or_else(|| self.add_filled(id, 0));
+            gradients.insert(id, grad);
         }
         GradientResult {
             gradient_module: self.gradient,
@@ -229,10 +216,7 @@ fn instruction_dst(instr: &Instr) -> Option<ValueId> {
         | Instr::Transpose { dst, .. }
         | Instr::Dot { dst, .. }
         | Instr::MatMul { dst, .. }
-        | Instr::Conv2d { dst, .. }
-        | Instr::Conv2dGradInput { dst, .. }
-        | Instr::Conv2dGradFilter { dst, .. }
-        | Instr::ReluGrad { dst, .. } => Some(*dst),
+        | Instr::Conv2d { dst, .. } => Some(*dst),
         _ => None,
     }
 }
@@ -304,12 +288,11 @@ impl GradientOps for GradientBuilder<'_> {
     }
 
     fn value_type(&self, id: ValueId) -> Result<ValueType, AutodiffError> {
-        self.types
-            .get(&id)
-            .cloned()
-            .ok_or_else(|| AutodiffError::UnsupportedShape {
-                reason: format!("the shape of value %{} is not known", id.0),
-            })
+        let missing = || Err("it has no definition".to_string());
+        let ty = self.types.get(&id).cloned().unwrap_or_else(missing);
+        ty.map_err(|why| AutodiffError::UnsupportedShape {
+            reason: format!("the shape of value %{} is not known: {why}", id.0),
+        })
     }
 
     fn add_grad(&mut self, target: ValueId, contribution: ValueId) {

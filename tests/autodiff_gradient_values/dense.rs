@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use libmind::ir::{BinOp, IRModule, Instr, ValueId};
-use libmind::types::{ConvPadding, ShapeDim};
+use libmind::types::{ConvPadding, DType, ShapeDim};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Dense {
@@ -111,9 +111,10 @@ fn reduce(x: &Dense, axes: &[i64], keepdims: bool, mean: bool) -> Dense {
 
 fn transpose(x: &Dense, perm: &[i64]) -> Dense {
     let rank = x.dims.len();
+    let from_end = |&p: &i64| if p < 0 { p + rank as i64 } else { p } as usize;
     let perm: Vec<usize> = match perm {
         [] => (0..rank).rev().collect(),
-        some => some.iter().map(|&p| p as usize).collect(),
+        some => some.iter().map(from_end).collect(),
     };
     assert_eq!(perm.len(), rank, "permutation of {:?}", x.dims);
     let dims = perm.iter().map(|&p| x.dims[p]).collect();
@@ -193,9 +194,9 @@ pub fn run(module: &IRModule, leaves: &Values) -> Values {
 fn step(instr: &Instr, v: &Values, leaves: &Values) -> Option<(ValueId, Dense)> {
     let number = |n: f64| Dense::build(vec![], |_| n);
     let (dst, value) = match instr {
-        Instr::Output(_) => return None,
+        Instr::Output(_) | Instr::FnDef { .. } => return None,
         Instr::ConstI64(d, n) => (d, number(*n as f64)),
-        Instr::ConstF64(d, n) => (d, number(*n)),
+        Instr::ConstF64(d, n) => (d, leaves.get(d).cloned().unwrap_or_else(|| number(*n))),
         Instr::ConstTensor(d, _, shape, fill) => {
             let filled = || Dense::build(known(shape), |_| fill.expect("a tensor with data"));
             (d, leaves.get(d).cloned().unwrap_or_else(filled))
@@ -304,4 +305,56 @@ fn step(instr: &Instr, v: &Values, leaves: &Values) -> Option<(ValueId, Dense)> 
         other => panic!("no reference for {other:?}"),
     };
     Some((*dst, value))
+}
+
+/// The element type of a value: a bare number takes the type that it meets.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Kind {
+    Whole,
+    Float,
+    Element(DType),
+}
+
+fn meet(l: &Kind, r: &Kind) -> Kind {
+    match (l, r) {
+        (Kind::Element(a), Kind::Element(b)) => assert_eq!(a, b, "element types of two operands"),
+        (Kind::Element(_), _) | (_, Kind::Whole) => {}
+        _ => return r.clone(),
+    }
+    l.clone()
+}
+
+/// The element type of every instruction.
+pub fn kinds(module: &IRModule) -> BTreeMap<ValueId, Kind> {
+    let mut all: BTreeMap<ValueId, Kind> = BTreeMap::new();
+    for instr in &module.instrs {
+        let (dst, kind) = match instr {
+            Instr::Output(_) | Instr::FnDef { .. } => continue,
+            Instr::ConstI64(dst, _) => (dst, Kind::Whole),
+            Instr::ConstF64(dst, _) => (dst, Kind::Float),
+            Instr::ConstTensor(dst, dtype, ..) | Instr::ConstDenseTensor { dst, dtype, .. } => {
+                (dst, Kind::Element(dtype.clone()))
+            }
+            Instr::BinOp { dst, lhs, rhs, .. } => (dst, meet(&all[lhs], &all[rhs])),
+            Instr::Dot { dst, a, b } | Instr::MatMul { dst, a, b } => (dst, meet(&all[a], &all[b])),
+            Instr::ReluGrad { dst, grad, src } => (dst, meet(&all[grad], &all[src])),
+            Instr::Conv2d {
+                dst, input, filter, ..
+            } => (dst, meet(&all[input], &all[filter])),
+            Instr::Conv2dGradInput {
+                dst, dy, filter, ..
+            } => (dst, meet(&all[dy], &all[filter])),
+            Instr::Conv2dGradFilter { dst, input, dy, .. } => (dst, meet(&all[input], &all[dy])),
+            Instr::Sum { dst, src, .. }
+            | Instr::Mean { dst, src, .. }
+            | Instr::Relu { dst, src }
+            | Instr::Reshape { dst, src, .. }
+            | Instr::ExpandDims { dst, src, .. }
+            | Instr::Squeeze { dst, src, .. }
+            | Instr::Transpose { dst, src, .. } => (dst, all[src].clone()),
+            other => panic!("no element type for {other:?}"),
+        };
+        all.insert(*dst, kind);
+    }
+    all
 }
