@@ -19,6 +19,16 @@ pub(crate) enum Term<V> {
     Sum(V),
 }
 
+/// The indices of the element at `position` in row-major order over `sizes`.
+pub(crate) fn coordinates(mut position: usize, sizes: &[usize]) -> Vec<usize> {
+    let mut at = vec![0; sizes.len()];
+    for (index, size) in at.iter_mut().zip(sizes).rev() {
+        *index = position % size;
+        position /= size;
+    }
+    at
+}
+
 /// Sum `count` elements: `add` makes each addition, in this order, and gives its
 /// result. `zero` is +0.0. A block below 8 elements is a chain from left to right.
 pub(crate) fn sum_in_order<V: Clone>(

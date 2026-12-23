@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 use super::mlir_dynamic::{self, SizeOf};
-use super::sum_order::{Term, sum_in_order};
+use super::sum_order::{Term, coordinates, sum_in_order};
 use crate::ir::BinOp;
 
 use crate::ir::IRModule;
@@ -696,17 +696,16 @@ fn emit_tensor_reduce_pinned(
         emitter.write_fmt(format_args!(
             "    {zero} = arith.constant 0.0 : {dtype_str}\n"
         ));
-        let mut red_coord = vec![0usize; reduced.len()];
         let mut acc = sum_in_order(zero, reduce_count, |left, term| {
             let right = match term {
                 Term::Sum(sum) => sum,
-                Term::Element(_) => {
+                Term::Element(position) => {
+                    let red_coord = coordinates(position, &reduced_sizes);
                     let mut full = vec![0usize; rank];
                     let kept = keep.iter().zip(&out_coord);
                     for (&ax, &at) in kept.chain(reduced.iter().zip(&red_coord)) {
                         full[ax] = at;
                     }
-                    increment_odometer(&mut red_coord, &reduced_sizes);
                     let ext = emitter.tmp();
                     // `{full:?}` is the index list: `[0, 1]`.
                     emitter.write_fmt(format_args!(

@@ -519,8 +519,7 @@ jobs:
         #   - tests/pipeline.rs::pipeline_emits_grad_ir             (autodiff)
         #   - tests/pipeline.rs::lower_to_mlir_produces_stable_text (mlir-lowering)
         #   - tests/tensor_buffers.rs::* (2 tests)                  (cpu-buffers)
-        # The default-build job above did `cargo check --features cpu-exec` without
-        # running tests, so cpu-buffers / autodiff regressions would have shipped silently.
+        # The default-build job above only checks that `--features cpu-exec` compiles.
         shell: bash
         run: |
           set -e
