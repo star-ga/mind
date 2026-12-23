@@ -41,6 +41,7 @@ pub(crate) mod enum_cmp;
 mod enum_payload;
 pub(crate) mod extern_c_intrinsics;
 mod float_ops;
+mod grad_env;
 pub mod int_div;
 #[cfg(feature = "std-surface")]
 mod int_types;
@@ -574,17 +575,8 @@ pub fn eval_module_value_with_env_mode(
                 }
                 match venv.get(name) {
                     Some(Value::Tensor(tensor)) => {
-                        let expr = match ann {
-                            Some(TypeAnn::Tensor { .. }) => None,
-                            _ => Some((**value).clone()),
-                        };
-                        tensor_env.insert(
-                            name.clone(),
-                            TensorEnvEntry {
-                                value: tensor.clone(),
-                                expr,
-                            },
-                        );
+                        let entry = grad_env::bound(tensor, value, &tensor_env);
+                        tensor_env.insert(name.clone(), entry);
                     }
                     _ => {
                         tensor_env.remove(name);
@@ -611,13 +603,8 @@ pub fn eval_module_value_with_env_mode(
                 }
                 match venv.get(name) {
                     Some(Value::Tensor(tensor)) => {
-                        tensor_env.insert(
-                            name.clone(),
-                            TensorEnvEntry {
-                                value: tensor.clone(),
-                                expr: Some((**value).clone()),
-                            },
-                        );
+                        let entry = grad_env::bound(tensor, value, &tensor_env);
+                        tensor_env.insert(name.clone(), entry);
                     }
                     _ => {
                         tensor_env.remove(name);
@@ -668,6 +655,7 @@ pub fn eval_module_value_with_env_mode(
                         env.insert(k.clone(), *n);
                     }
                 }
+                grad_env::forget_assigned(item, &mut tensor_env);
                 module_globals::sync(current_eval_owner().as_deref(), &venv, &tensor_env);
             }
             // Top-level `while`: thread the loop so body mutations of outer
@@ -684,6 +672,7 @@ pub fn eval_module_value_with_env_mode(
                         env.insert(k.clone(), *n);
                     }
                 }
+                grad_env::forget_assigned(item, &mut tensor_env);
                 module_globals::sync(current_eval_owner().as_deref(), &venv, &tensor_env);
             }
             // Top-level `for v in coll`: threaded exactly like the range
@@ -710,6 +699,7 @@ pub fn eval_module_value_with_env_mode(
                         env.insert(k.clone(), *n);
                     }
                 }
+                grad_env::forget_assigned(item, &mut tensor_env);
                 module_globals::sync(current_eval_owner().as_deref(), &venv, &tensor_env);
             }
             _ => {
@@ -2421,14 +2411,12 @@ fn eval_field_access(receiver: Value, field: &str) -> Result<Value, EvalError> {
 
 pub fn eval_grad_map(
     loss_expr: &Node,
-    _env: &HashMap<String, Value>,
+    env: &HashMap<String, Value>,
     tensor_env: &HashMap<String, TensorEnvEntry>,
     wrt: &[String],
 ) -> Result<Value, EvalError> {
-    let mut tenv: HashMap<String, TensorEnvEntry> = HashMap::new();
-    for (name, entry) in tensor_env {
-        tenv.insert(name.clone(), entry.clone());
-    }
+    grad_env::refuse_rebound(loss_expr, env, tensor_env)?;
+    let tenv = tensor_env.clone();
 
     let mut expanding = BTreeSet::new();
     let (loss_id, tape, vars_all) =

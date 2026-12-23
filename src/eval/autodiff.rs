@@ -22,13 +22,17 @@ use crate::ast;
 use crate::eval::TensorVal;
 #[cfg(feature = "cpu-buffers")]
 use crate::eval::conv2d_grad;
+use crate::eval::int_div;
 use crate::linalg;
 use crate::linalg::MatMulShapeInfo;
+use crate::shapes::slice_len_with_step;
 
 #[derive(Clone)]
 pub struct TensorEnvEntry {
     pub value: TensorVal,
     pub expr: Option<ast::Node>,
+    /// The order of the bindings, see `eval::grad_env`.
+    pub born: usize,
 }
 use crate::types::ConvPadding;
 use crate::types::DType;
@@ -290,78 +294,6 @@ fn fresh_symbol(prefix: &str) -> &'static str {
     Box::leak(format!("{prefix}{id}").into_boxed_str())
 }
 
-fn slice_len_with_step(len: Option<usize>, start: i32, end: i32, step: i32) -> Option<usize> {
-    if step == 0 {
-        return None;
-    }
-    let len = len?;
-    let len_i = len as i64;
-    let step_i = step as i64;
-
-    let mut start_i = start as i64;
-    let mut end_i = end as i64;
-
-    if step_i > 0 {
-        if start_i < 0 {
-            start_i += len_i;
-        }
-        if start_i < 0 {
-            start_i = 0;
-        }
-        if start_i > len_i {
-            start_i = len_i;
-        }
-
-        if end_i < 0 {
-            end_i += len_i;
-        }
-        if end_i < 0 {
-            end_i = 0;
-        }
-        if end_i > len_i {
-            end_i = len_i;
-        }
-
-        if start_i >= end_i {
-            Some(0)
-        } else {
-            let diff = end_i - start_i;
-            Some(((diff + step_i.abs() - 1) / step_i.abs()) as usize)
-        }
-    } else {
-        if len == 0 {
-            return Some(0);
-        }
-
-        if start_i < 0 {
-            start_i += len_i;
-        }
-        if start_i < -1 {
-            start_i = -1;
-        }
-        if start_i >= len_i {
-            start_i = len_i - 1;
-        }
-
-        if end_i < 0 {
-            end_i += len_i;
-        }
-        if end_i < -1 {
-            end_i = -1;
-        }
-        if end_i >= len_i {
-            end_i = len_i - 1;
-        }
-
-        if start_i <= end_i {
-            Some(0)
-        } else {
-            let diff = start_i - end_i;
-            Some(((diff + (-step_i) - 1) / (-step_i)) as usize)
-        }
-    }
-}
-
 fn conv_channels_compatible(a: &ShapeDim, b: &ShapeDim) -> bool {
     match (a, b) {
         (ShapeDim::Known(x), ShapeDim::Known(y)) => x == y,
@@ -440,6 +372,28 @@ fn broadcast_to_shape(mut grad: TensorVal, target_shape: &[ShapeDim]) -> TensorV
     grad
 }
 
+/// The value of an operation on integer literals only, as the evaluator gives it.
+fn whole_number(node: &ast::Node) -> Result<Option<i64>, String> {
+    Ok(match node {
+        ast::Node::Lit(ast::Literal::Int(k), _) => Some(*k),
+        ast::Node::Paren(inner, _) => whole_number(inner)?,
+        ast::Node::Binary {
+            op, left, right, ..
+        } => match (whole_number(left)?, whole_number(right)?) {
+            (Some(l), Some(r)) => match op {
+                ast::BinOp::Add => Some(l.wrapping_add(r)),
+                ast::BinOp::Sub => Some(l.wrapping_sub(r)),
+                ast::BinOp::Mul => Some(l.wrapping_mul(r)),
+                ast::BinOp::Div => Some(int_div::div(l, r).map_err(|e| e.to_string())?),
+                ast::BinOp::Mod => Some(int_div::rem(l, r).map_err(|e| e.to_string())?),
+                _ => None,
+            },
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
 pub fn build_graph_loss(
     expr: &ast::Node,
     tenv: &HashMap<String, TensorEnvEntry>,
@@ -509,12 +463,23 @@ pub fn build_graph_loss(
             ast::Node::Binary {
                 op, left, right, ..
             } => {
+                if let Some(whole) = whole_number(node)? {
+                    return Ok(tape.push(NodeInfo {
+                        op: Op::ConstInt,
+                        dtype: DType::F32,
+                        shape: Vec::new(),
+                        fill: Some(whole as f64),
+                    }));
+                }
                 let l = rec(left, tenv, tape, vars, var_nodes, expanding)?;
                 let r = rec(right, tenv, tape, vars, var_nodes, expanding)?;
                 let lhs = &tape.nodes[l.0];
                 let rhs = &tape.nodes[r.0];
                 if lhs.dtype != rhs.dtype {
                     return Err("dtype mismatch in autodiff".to_string());
+                }
+                if *op == ast::BinOp::Div && matches!(lhs.dtype, DType::I32 | DType::I64) {
+                    return Err("a division of integers has no gradient".to_string());
                 }
                 let shape = broadcast_shapes(&lhs.shape, &rhs.shape)
                     .ok_or_else(|| "broadcast failure in autodiff".to_string())?;
@@ -556,15 +521,7 @@ pub fn build_graph_loss(
                         shape,
                         fill,
                     },
-                    ast::BinOp::Mod
-                    | ast::BinOp::Lt
-                    | ast::BinOp::Le
-                    | ast::BinOp::Gt
-                    | ast::BinOp::Ge
-                    | ast::BinOp::Eq
-                    | ast::BinOp::Ne => {
-                        return Err("modulo and comparisons have no gradient".to_string());
-                    }
+                    _ => return Err("modulo and comparisons have no gradient".to_string()),
                 };
                 Ok(tape.push(info))
             }
@@ -711,6 +668,12 @@ pub fn build_graph_loss(
             } => {
                 let child = rec(x, tenv, tape, vars, var_nodes, expanding)?;
                 let child_info = &tape.nodes[child.0];
+                if !matches!(
+                    child_info.dtype,
+                    DType::F32 | DType::F64 | DType::BF16 | DType::F16
+                ) {
+                    return Err("mean has a gradient for floating point only".to_string());
+                }
                 let axes_norm = normalize_reduce_axes(axes, child_info.shape.len())?;
                 let reduced = product_of_axes(&child_info.shape, &axes_norm);
                 let shape = reduce_shape(&child_info.shape, &axes_norm, *keepdims);
