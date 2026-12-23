@@ -28,11 +28,12 @@ runs:
         "$M" fmt --check tools/fmt tools/fmt_check tools/fmt_tool || fail "a source of the tools is not formatted"
         "$M" check --no-fmt tools/front tools/fmt tools/fmt_check tools/fmt_tool > "$W/check.log" 2>&1 || { grep error "$W/check.log"; fail "mindc check found an error"; }
         build() { ( cd "$W/$1" && "$M" build --backend "$2" --release --emit=binary --out="$W/$1.$2" ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "$1 does not build with --backend $2"; }; }
-        build fmt native; build fmt_tool native; build fmt_check native; build fmt_check mlir
+        ( cd "$W/fmt" && "$M" build --backend native --native-profile bounded --release --emit=binary --out="$W/fmt.native" ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "fmt does not build"; }
+        build fmt_tool native; build fmt_check native; build fmt_check mlir
         # Each compiled file of the tree is the build of its source by this mindc, byte for byte.
         cmp "$W/fmt.native" tools/mind/fmt.elf || fail "tools/mind/fmt.elf is not the build of tools/fmt (docs/mind-tools.md)"
         mkdir -p "$W/one/.git" "$W/one/tools/mind"; cp Mind.toml "$W/one/"; cp tools/mind/trailing_whitespace.mind "$W/one/tools/mind/"
-        ( cd "$W/one/tools/mind" && "$M" build trailing_whitespace.mind --backend native --emit binary --out built.elf ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "trailing_whitespace does not build"; }
+        ( cd "$W/one/tools/mind" && "$M" build trailing_whitespace.mind --backend native --native-profile bounded --emit binary --out built.elf ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "trailing_whitespace does not build"; }
         cmp "$W/one/tools/mind/built.elf" tools/mind/trailing_whitespace.elf || fail "tools/mind/trailing_whitespace.elf is not the build of its source"
         [ "$(echo tools/mind/*.elf)" = "tools/mind/fmt.elf tools/mind/trailing_whitespace.elf" ] || fail "a compiled file of tools/mind has no build step here"
         for b in native mlir; do

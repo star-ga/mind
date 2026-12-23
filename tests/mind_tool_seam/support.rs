@@ -28,11 +28,21 @@ pub fn row(file: &str, image: &[u8]) -> String {
     format!("{file}\t{}\t{sha}\n", image.len())
 }
 
-/// Build `source` natively in a new folder, as docs/mind-tools.md says.
+/// Build `source` natively in a new folder.
 pub fn build(source: &str) -> Vec<u8> {
+    build_with(source, "")
+}
+
+/// The same with the memory layout of a stored image, as docs/mind-tools.md says.
+#[cfg(feature = "cross-module-imports")]
+pub fn build_stored(source: &str) -> Vec<u8> {
+    build_with(source, " --native-profile bounded")
+}
+
+fn build_with(source: &str, profile: &str) -> Vec<u8> {
     let dir = tempfile::tempdir().expect("tempdir");
     std::fs::write(dir.path().join("tool.mind"), source).expect("write the source");
-    let args = "build tool.mind --backend native --out tool.elf";
+    let args = format!("build tool.mind --backend native{profile} --out tool.elf");
     let out = Command::new(MINDC)
         .args(args.split(' '))
         .current_dir(dir.path())

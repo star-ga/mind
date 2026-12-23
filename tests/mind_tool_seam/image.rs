@@ -5,7 +5,7 @@
 //! A stored image is the build of its source, it can only read, write and exit, and the
 //! documented command makes it.
 
-use super::support::{MINDC, ROOT, alone, build, row, tool_source};
+use super::support::{MINDC, ROOT, alone, build, build_stored, row, tool_source};
 use libmind::build::native_bridge::tool::{FMT, TRAILING_WHITESPACE};
 use std::path::Path;
 use std::process::{Command, Output};
@@ -42,7 +42,7 @@ fn each_stored_image_is_the_build_of_its_source() {
         let built = if PROJECTS.contains(&name.as_str()) {
             build_project(name)
         } else {
-            build(&tool_source(&format!("{name}.mind")))
+            build_stored(&tool_source(&format!("{name}.mind")))
         };
         assert!(
             stored == built,
@@ -69,7 +69,10 @@ fn build_project(name: &str) -> Vec<u8> {
     let dir = copy_of(&["tools/front", &format!("tools/{name}")]);
     let image = dir.path().join("image");
     let out = Command::new(MINDC)
-        .args("build --backend native --release --emit binary --out".split(' '))
+        .args(
+            "build --backend native --native-profile bounded --release --emit binary --out"
+                .split(' '),
+        )
         .arg(&image)
         .current_dir(dir.path().join("tools").join(name))
         .output()
@@ -108,15 +111,39 @@ fn copy_of(parts: &[&str]) -> tempfile::TempDir {
 /// The system calls of a tool with a request: read, write, pread64, pwrite64, exit, exit_group.
 const STREAMS: &[u16] = &[0, 1, 17, 18, 60, 231];
 
+/// The one call that the bounded allocator adds: madvise, which gives arena pages back.
+const ARENA: &[u16] = &[28];
+
+/// The two ends of the bounded runtime when the arena is full, byte for byte: `write(2, rsp, 30)`
+/// and `exit_group(70)`. Each loads more than the number before its `syscall`.
+const ARENA_FULL: &[&[u8]] = &[
+    &[
+        0xb8, 1, 0, 0, 0, 0xbf, 2, 0, 0, 0, 0x48, 0x89, 0xe6, 0xba, 30, 0, 0, 0,
+    ],
+    &[0xb8, 231, 0, 0, 0, 0xbf, 70, 0, 0, 0],
+];
+
 /// The system calls of the formatter besides those: close, fstat, mmap, munmap, fsync, umask,
 /// getuid, getdents64, openat, newfstatat, unlinkat, renameat. None starts a process, runs
 /// another file or opens a connection.
 const FILES: &[u16] = &[3, 5, 9, 11, 74, 95, 102, 217, 257, 262, 263, 264];
 
+/// Are the bytes `0f 05` at `at` in the middle of the distance of a `call`, and no instruction?
+/// The call is `e8` two bytes before, and its target must be in the image and begin a function
+/// (`push rbp; mov rbp, rsp`).
+fn in_a_call(image: &[u8], at: usize) -> bool {
+    let Some(&[0xe8, a, b, c, d]) = at.checked_sub(2).and_then(|i| image.get(i..i + 5)) else {
+        return false;
+    };
+    let target = (at + 3).checked_add_signed(i32::from_le_bytes([a, b, c, d]) as isize);
+    let begins = |t: usize| image.get(t..t + 4) == Some(&[0x55, 0x48, 0x89, 0xe5]);
+    target.is_some_and(begins)
+}
+
 /// `Err` when `image` could do more than read, write and exit. Such a tool cannot start a
 /// process, so nothing holds its pipes after the time limit.
 fn only_reads_and_writes(image: &[u8]) -> Result<(), String> {
-    calls_only(image, STREAMS)
+    calls_only(image, &[STREAMS, ARENA].concat())
 }
 
 /// `Err` when `image` has another system call than those of the list. The rule is a list of what
@@ -137,8 +164,10 @@ fn calls_only(image: &[u8], list: &[u16]) -> Result<(), String> {
             image[..at].ends_with(&[0xb8, low, high, 0, 0])
                 || image[..at].ends_with(&[0x48, 0xc7, 0xc0, low, high, 0, 0])
         };
-        let known = pair == [0x0f, 0x05] && list.iter().any(numbered);
-        if !known && matches!(pair, [0x0f, 0x05 | 0x34] | [0xcd, 0x80]) {
+        let full = || ARENA_FULL.iter().any(|stub| image[..at].ends_with(stub));
+        let known = pair == [0x0f, 0x05] && (list.iter().any(numbered) || full());
+        let inside = pair == [0x0f, 0x05] && in_a_call(image, at);
+        if !known && !inside && matches!(pair, [0x0f, 0x05 | 0x34] | [0xcd, 0x80]) {
             return Err(format!(
                 "a system call at byte {at} that is not in the list"
             ));
@@ -161,7 +190,7 @@ fn a_tool_image_cannot_start_a_process() {
         let image = std::fs::read(Path::new(ROOT).join("tools/mind").join(file)).expect(file);
         if file == FMT.file {
             // The one tool that opens files. It has each call of its list, so the list is not too long.
-            let list = [STREAMS, FILES].concat();
+            let list = [STREAMS, ARENA, FILES].concat();
             calls_only(&image, &list).expect(file);
             for one in FILES {
                 let shorter: Vec<u16> = list.iter().copied().filter(|nr| nr != one).collect();

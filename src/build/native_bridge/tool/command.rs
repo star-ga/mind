@@ -39,8 +39,10 @@ impl Tool<'_> {
             |e| format!("could not be reaped: {e}"),
             |status| child::describe_reaped(&child::Reaped::Exited(status)),
         );
+        // A tool that cannot get its memory ends by a signal, or with status 70.
         Err(format!(
-            "the MIND tool `{}` did not come to its end: it {how}. Files that it did not reach are \
+            "the MIND tool `{}` did not come to its end: it {how}. Its memory can have ended: it \
+             needs about 1.2 GiB of address space (`ulimit -v`). Files that it did not reach are \
              not done. A file holds its old text or its new text in full, or its complete new text is \
              in the file `.NAME.fmt-keep` beside it",
             self.file

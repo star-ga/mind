@@ -23,7 +23,7 @@ To change a tool, edit the source. Then run this in the root folder of the repos
 ```sh
 (
   cd tools/mind &&
-    mindc build trailing_whitespace.mind --backend native --emit binary --out trailing_whitespace.elf &&
+    mindc build trailing_whitespace.mind --backend native --native-profile bounded --emit binary --out trailing_whitespace.elf &&
     printf 'trailing_whitespace.elf\t%s\t%s\n' "$(stat -c %s trailing_whitespace.elf)" \
       "$(sha256sum trailing_whitespace.elf | cut -d' ' -f1)"
 )
@@ -41,7 +41,7 @@ For the formatter, edit `tools/fmt` or the parser that it uses, `tools/front`. T
     (cd "tools/$tool" && mindc lock && sed -i '/^source_resolved/d' Mind.lock) || exit 1
   done
   cd tools/fmt &&
-    mindc build --backend native --release --emit binary --out ../mind/fmt.elf &&
+    mindc build --backend native --native-profile bounded --release --emit binary --out ../mind/fmt.elf &&
     printf 'fmt.elf\t%s\t%s\n' "$(stat -c %s ../mind/fmt.elf)" "$(sha256sum ../mind/fmt.elf | cut -d' ' -f1)"
 )
 ```
@@ -133,7 +133,7 @@ These hold for a tool with a request, and for the formatter in the compare mode.
 | Limit | Value | At the limit |
 |---|---|---|
 | time | 120 s | the kernel ends the tool (`SIGALRM`). One second later `mindc` ends a tool that is stopped and gets no signal. The command fails |
-| memory | the arena of the image, 1 GiB | the tool ends by a signal and the command fails |
+| memory | the arena of the image, 768 MiB. The bounded profile: an address space of about 1.2 GiB | the tool ends by a signal and the command fails |
 | answer | 256 MiB | the command fails |
 
 ## Compare mode
