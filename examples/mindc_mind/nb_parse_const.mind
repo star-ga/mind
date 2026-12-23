@@ -203,14 +203,13 @@ pub fn const_string_token(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
     if tok_kind(toks, np + 3) != tk_eq() {
         return 0 - 1;
     }
-    let s: i64 = paren_atom(toks, np + 4, tk_str());
-    if s < 0 {
+    if tok_kind(toks, np + 4) != tk_str() {
         return 0 - 1;
     }
-    if const_init_ends(toks, buf, paren_atom_end(np + 4, s)) == 0 {
+    if const_init_ends(toks, buf, np + 5) == 0 {
         return 0 - 1;
     }
-    s
+    np + 4
 }
 
 // 1 iff the token at `pos` terminates a single-int const initializer: a `;`,
