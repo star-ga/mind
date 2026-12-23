@@ -95,7 +95,8 @@ def load_gaps(corpus: pathlib.Path) -> tuple[dict[str, tuple[str, str]], int]:
 
 
 # ---- the reader of the native canary programs ----
-TOKEN = re.compile(r'\s+|//[^\n]*|("(?:[^"\\]|\\.)*"|\d[\d_]*\.\d+|\d[\d_]*|[A-Za-z_]\w*|->|[=!<>]=|&&|\|\||<<|>>|\.\.|'
+TOKEN = re.compile(r'\s+|//[^\n]*|("(?:[^"\\]|\\.)*"|\x27(?:[^\x27\\]|\\.)\x27|\d[\d_]*(?:\.\d+)?[eE][+-]?\d+|'
+                   r'\d[\d_]*\.\d+|\d[\d_]*|[A-Za-z_]\w*|->|[=!<>]=|&&|\|\||<<|>>|\.\.|'
                    r'[-+*/%]=|[-+*/%&|^~!<>=(){}\[\],;:.])')
 LEVELS = (("||",), ("&&",), ("==", "!=", "<", "<=", ">", ">="), ("|",), ("^",), ("&",), ("<<", ">>"), ("+", "-"), ("*", "/", "%"))
 
@@ -291,6 +292,10 @@ class Program:
             got = self.branches(True)
             self.cond = outer
             self.used.add(f"if value {got}")
+            return got
+        if tok[0] == "'" or re.fullmatch(r"\d.*[eE].*", tok):
+            got = "i64" if tok[0] == "'" else "f64"
+            self.used.add("literal character" if got == "i64" else "literal f64 with an exponent")
             return got
         if tok[0] == '"' or tok[0].isdigit() or tok in ("true", "false"):
             got = "String" if tok[0] == '"' else "bool" if tok[0] in "tf" else "f64" if "." in tok else "i64"

@@ -221,3 +221,7 @@ form:i64 with no type	canary	native-forms	local i64 with no type	-
 form:function with no result	canary	native-forms	result unit	-
 form:discarded value	canary	native-forms	let _	-
 form:a name bound again	canary	native-forms	name bound again	-
+form:character literal	canary	native-literals	literal character	-
+form:f64 literal with an exponent	canary	native-literals	literal f64 with an exponent	-
+form:== and != on bool	canary	native-literals	bool ==, bool !=	a bool parameter or local as operand is refused (lane.bool.width)
+form:f64 with no type	canary	native-literals	local f64 with no type	-
