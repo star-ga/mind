@@ -170,3 +170,15 @@ x.end.call	10	const K: i64 = 7; fn e() -> i64 { return 3; } fn main() -> i64 { l
 x.end.call.own	14	const K: i64 = 7; fn e(x: i64) -> i64 { return x; } fn main() -> i64 { let mut s: i64 = 0; for K in 0..e(K) { s = s + 1; } return K + s; }
 x.control.end	7	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for i in 0..K { s = s + 1; } return s; }
 x.control.no.const	3	fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + 1; } return s; }
+# The trace of a range: its end stays in the test, a break and a continue write the made names. The value and the note (check_trace_rows).
+trace.end.sum	10	fn main() -> i64 { let n: i64 = 3; let mut s: i64 = 0; for i in 0..n + 2 { s = s + i; } return s; }
+trace.end.cell	10	fn main() -> i64 { let a: [i64; 2] = [0, 5]; let mut s: i64 = 0; for i in a[0]..a[1] { s = s + i; } return s; }
+trace.end.field	10	struct S { x: i64 } fn main() -> i64 { let a: S = S { x: 5 }; let mut x: i64 = 0; for i in 0..a.x { x = x + i; } return x; }
+trace.end.minus	0	fn main() -> i64 { let mut h: i64 = 0; for j in 0..-(3) { h = h + j + 1; } return h; }
+trace.end.assigned	3	fn main() -> i64 { let mut n: i64 = 3; for j in 0..n + 1 { n = n + 0 * j; } return n; }
+trace.end.call	6	fn g(n: i64) -> i64 { return n; } fn main() -> i64 { let mut s: i64 = 0; for i in 0..g(4) { s = s + i; } return s; }
+trace.break	5	fn main() -> i64 { let i: i64 = 2; let mut s: i64 = 0; for i in 0..4 { if i > 2 { break; } s = s + i; } return s + i; }
+trace.continue	5	fn main() -> i64 { let i: i64 = 2; let mut s: i64 = 0; for i in 0..4 { if i > 2 { continue; } s = s + i; } return s + i; }
+trace.nested	16	fn main() -> i64 { let i: i64 = 2; let mut s: i64 = 0; for i in 0..4 { for i in 0..4 { if i > 2 { break; } s = s + i; } if s > 9 { continue; } s = s + 1; } return s + i; }
+trace.ended	20	fn main() -> i64 { let i: i64 = 2; let mut s: i64 = 0; for i in 0..4 { for i in 0..4 { s = s + i; } let q: i64 = s; if q > 9 { break; } for i in 0..2 { if i == 1 { continue; } s = s + q; } } return s + i; }
+trace.std.const	6	fn main() -> i64 { let mut s: i64 = 0; for MAX_DEPTH in 0..4 { s = s + MAX_DEPTH; } return s; }

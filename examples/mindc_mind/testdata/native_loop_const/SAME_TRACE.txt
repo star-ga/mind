@@ -100,6 +100,17 @@ place.param.other.fn.after
 place.param.other.fn.before
 place.struct.lit
 scope.plain
+trace.break
+trace.continue
+trace.end.assigned
+trace.end.call
+trace.end.cell
+trace.end.field
+trace.end.minus
+trace.end.sum
+trace.ended
+trace.nested
+trace.std.const
 var.after.match
 var.after.path
 var.after.path.sum
