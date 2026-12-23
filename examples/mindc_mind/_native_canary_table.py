@@ -277,18 +277,41 @@ EMITTER = {"admit": "src/ir/native_lane_profile/admit.rs", "types": "src/ir/nati
            "std": "examples/mindc_mind/testdata/stdlib_manifest.txt"}
 
 
+def _arms(text: str, indent: int, head: str) -> list[tuple[str, str]]:
+    """(pattern with its guard, body) of each match arm at `indent` that starts with `head` and does not only refuse."""
+    arms = re.findall(rf"^ {{{indent}}}({head}(?:.|\n)*?) => ((?:.|\n)*?)(?=^ {{{indent}}}\S|^ {{{indent - 4}}}\}}|\Z)", text, re.M)
+    return [(p, b) for p, b in arms if not re.match(r"reject\(|Err\(", b)]
+
+
+def _type_names(arms: list[tuple[str, str]]) -> set[str]:
+    """The types of the arms: a Named type gives each name that its guard holds (`==` or `matches!`)."""
+    return {n for p, _ in arms for n in set(re.findall(r"TypeAnn::(\w+)", p)) - {"Named"} | set(re.findall(r'"(\w+)"', p))
+            } | {"Named" for p, _ in arms if "Named" in p and '"' not in p}
+
+
+def _tags(text: dict[str, str], fn: str) -> set[str]:
+    """The AST tags that `fn` of main.mind names, and those of each helper that receives its kind variable `k`."""
+    src = text["main"] + text["ast"]
+    body = text["main"].split(f"\npub fn {fn}(")[1].split("\n}\n")[0]
+    out = set(re.findall(r"\bast_(\w+)\(\)", body))
+    for helper in set(re.findall(r"\b(\w+)\((?:[^()]*,\s*)?k(?:\s*,[^()]*)?\)", body)):
+        found = re.search(rf"^(?:pub )?fn {helper}\((?:.|\n)*?^}}", src, re.M)
+        out |= (set(re.findall(r"\bast_(\w+)\(\)", found[0])) if found else set()) or {helper}
+    return out
+
+
 def emitter_constructs(text: dict[str, str]) -> set[str]:
     """What the native backend builds: the host admission of the native lane, and the dispatch of the MIND emitter."""
     walk, items = text["admit"].split("fn node_kind(")[1].split("/// User functions and")[0], text["admit"].split("let checked:")[1]
     rows = text["types"].split("fn intrinsic_signature(")[1].split("pub(super) fn equal(")[0]
-    arms = [a for part in (walk, items) for a in re.findall(r"^ {12}(Node::(?:.|\n)*?) => (.*)", part, re.M)]
-    out = {f"node:{n}" for pattern, body in arms if not re.match(r"reject\(|Err\(", body)
+    types = text["types"].split("fn scalar(")[1].split("\n}\n")[0]
+    out = {f"node:{n}" for part in (walk, items) for pattern, _ in _arms(part, 12, "Node::")
            for n in re.findall(r"(?:Node|Literal)::(\w+)", pattern)} - {"node:Lit"}
-    out |= {f"type:{a or b}" for a, b in re.findall(r'TypeAnn::(?:Named\(name\) if name == "(\w+)"|(\w+)) => Ok', text["types"])}
-    out |= {f"cast:{n}" for n in re.findall(r"TypeAnn::(\w+)[^=]* if [^=]*(?:==[^=]*)?=> Ok", walk)}
-    out |= {f"call:{n}" for n in re.findall(r'"(__mind_\w+)"', rows)} | {f"op:{n}" for n in re.findall(r"fn op_(\w+)\(", text["ast"])}
+    out |= {f"type:{n}" for n in _type_names(_arms(types, 8, "TypeAnn::"))}
+    out |= {f"cast:{n}" for n in _type_names(_arms(walk, 20, "TypeAnn::"))}
+    out |= {f"call:{n}" for n in re.findall(r'"(\w+)"(?=\s*(?:\||=>|if\b))', rows)} | {f"op:{n}" for n in re.findall(r"fn op_(\w+)\(", text["ast"])}
     for fn in ("nb_expr", "nb_stmt"):
-        out |= {f"tag:{n}" for n in re.findall(r"== ast_(\w+)\(\)", text["main"].split(f"\npub fn {fn}(")[1].split("\n}\n")[0])}
+        out |= {f"tag:{n}" for n in _tags(text, fn)}
     return out | {f"std:{ln.split()[0]}" for ln in text["std"].splitlines() if re.match(r"\w+\s+seed\s", ln)}
 
 
@@ -320,7 +343,9 @@ def emitter_sources(repo: pathlib.Path) -> dict[str, str]:
 
 def construct_text(bad: list[str], rows: dict[str, list[dict]]) -> str:
     held = sum(r[0]["status"] == "canary" for r in rows.values())
+    gaps = [f"{c} ({r[0]['reason']})" for c, r in rows.items() if r[0]["reason"].startswith("not covered: ")]
     return (f"constructs: {len(rows)} rows, {held} used by a gated canary, {len(rows) - held} named with a reason"
+            + "".join(f"; {gap}" for gap in gaps)
             + (f" ({len(bad)} faults: {'; '.join(bad)})" if bad else ""))
 
 
@@ -337,6 +362,7 @@ def construct_cases(repo: pathlib.Path, programs: dict[str, str]) -> list[tuple[
 
     name, one = "native-bool-logic", programs["native-bool-logic"]
     arm, tag, row = "            Node::While { cond, body, .. } => {", "== ast_while()", '"__mind_free" |'
+    ty = "        TypeAnn::ScalarI64 => Ok(Ty::I64),\n"
     return [red("the table, the canaries and the emitter agree", ""),
             red("a canary that lost its last `!` is red", f"{name} does not use `! i64`", {name: re.sub(r"!(?=[(!])", "", one) + "// !(a < b)\n"}),
             red("a construct only in a function that main does not reach is red", f"{name} does not use `! i64`",
@@ -347,5 +373,13 @@ def construct_cases(repo: pathlib.Path, programs: dict[str, str]) -> list[tuple[
                 arm, "            Node::Plant { .. } => Ok(Ty::I64),\n" + arm)}),
             red("a new tag of the emitter is red", "tag:plant: the native", src={"main": text["main"].replace(tag, tag + " || k == ast_plant()")}),
             red("a new intrinsic is red", "call:__mind_plant: the native", src={"types": text["types"].replace(row, '"__mind_plant" | ' + row)}),
+            *(red(f"a new type is red ({how})", "type:Plant: the native", src={"types": text["types"].replace(ty, new)}) for how, new in (
+                ("or-pattern", ty.replace("TypeAnn::", "TypeAnn::Plant | TypeAnn::", 1)), ("block body", ty + "        TypeAnn::Plant => {\n            Ok(Ty::I64)\n        }\n"),
+                ("matches! guard", ty + '        TypeAnn::Named(name) if matches!(name.as_str(), "Plant") => Ok(Ty::I64),\n'))),
+            red("a new intrinsic with no prefix is red", "call:plant: the native", src={"types": text["types"].replace(row, '"plant" | ' + row)}),
+            red("a new tag that a helper tests is red", "tag:nb_is_plant: the native", src={"main": text["main"].replace(
+                "\npub fn nb_expr(", "\npub fn nb_expr(\n    nb_is_plant(k)", 1)}),
+            ("form:if with a value (not covered: a value-if that writes)" in construct_text([], construct_errors(repo, CONSTRUCTS, programs, text)[1]),
+             "constructs: the printed line names what is not covered"),
             red("a new operator is red", "op:plant: the native", src={"ast": text["ast"] + "pub fn op_plant() -> i64 {\n"}),
             red("a new seed module is red", "std:plant: the native", src={"std": text["std"] + "plant\tseed\tbundled\n"})]

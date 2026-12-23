@@ -3,7 +3,8 @@
 # main.mind. op: nb_ast.mind. std: the seed modules of stdlib_manifest.txt. form: a finer form that a canary uses.
 # canary: the gated canary uses every form in proof (read from the parsed program, only functions that main reaches).
 # named: no canary uses it; proof is a file that holds the name, reason says why. The gate is red when a source gets a
-# construct that has no row here, when a row goes, and when a canary loses a form.
+# construct that has no row here, when a row goes, and when a canary loses a form. The reason of a canary row says what the
+# canary does not cover; the gate prints each reason that starts with `not covered`.
 construct	status	canary	proof	reason
 call:__mind_alloc	canary	native-forms	call __mind_alloc	-
 call:__mind_argc	canary	native-forms	call __mind_argc	-
@@ -19,7 +20,7 @@ call:__mind_cpu_relax	named	-	examples/mindc_mind/testdata/native_shm/shm_mmap_p
 call:__mind_f64_to_bits	canary	native-forms	call __mind_f64_to_bits	-
 call:__mind_free	canary	native-mem-words	call __mind_free	-
 call:__mind_group_acc32_i64	named	-	examples/mindc_mind/testdata/native_avx2/group_accrows_vs_acc.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
-call:__mind_group_accrows_i64	named	-	examples/mindc_mind/testdata/native_avx2/e_walk.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_group_accrows_i64	named	-	examples/mindc_mind/testdata/native_avx2/group_accrows_rows.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
 call:__mind_group_bank_i64	named	-	examples/mindc_mind/testdata/native_avx2/group_sum_bank3.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
 call:__mind_lfence_v1	named	-	examples/mindc_mind/testdata/native_measure/measure_lfence.mind	a measurement of the CPU: its value changes from run to run
 call:__mind_load_i16	canary	native-mem-words	call __mind_load_i16	-
@@ -157,7 +158,7 @@ std:io	canary	native-strings	call print_bytes	-
 std:io_canon	named	-	tests/std_surface_io_canon.rs	library code in MIND, built from the constructs of this table; that test holds its values
 std:iouring	named	-	tests/std_surface_iouring.rs	library code in MIND, built from the constructs of this table; that test holds its values
 std:json	named	-	tests/std_surface_json.rs	library code in MIND, built from the constructs of this table; that test holds its values
-std:map	named	-	tests/std_surface_map_module.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:map	named	-	tests/std_surface_map_module.rs	a program that calls map_new is refused (lane.type.named); that test holds the values of the library
 std:net	named	-	tests/std_surface_net_fs_process.rs	library code in MIND, built from the constructs of this table; that test holds its values
 std:process	named	-	tests/std_surface_net_fs_process.rs	library code in MIND, built from the constructs of this table; that test holds its values
 std:reactor	named	-	tests/std_surface_reactor.rs	library code in MIND, built from the constructs of this table; that test holds its values
@@ -168,8 +169,8 @@ std:string	canary	native-strings	call string_len, call string_get_byte, call str
 std:time	named	-	tests/std_substrate_native_link.rs	a clock: its value changes from run to run
 std:toml	named	-	tests/std_surface_toml.rs	library code in MIND, built from the constructs of this table; that test holds its values
 std:tui	named	-	tests/std_surface_tui.rs	library code in MIND, built from the constructs of this table; that test holds its values
-std:vec	named	-	tests/std_surface_vec_module.rs	library code in MIND, built from the constructs of this table; that test holds its values
-tag:addr_of	named	-	examples/mindc_mind/nb_ast.mind	no source form reaches it: the parser of mindc build refuses & and * before a name
+std:vec	named	-	tests/std_surface_vec_module.rs	a program that calls vec_new is refused (lane.type.named); that test holds the values of the library
+tag:addr_of	named	-	examples/mindc_mind/nb_ast.mind	it parses, and mindc build refuses it before the emitter runs (lane.source.reference)
 tag:array_lit	canary	native-arrays-mem	local array	-
 tag:assign	canary	native-control-flow	i64 =	-
 tag:binop	canary	native-int-wrap-shift	i64 -	-
@@ -177,8 +178,8 @@ tag:break	canary	native-control-flow	break	-
 tag:call	canary	native-calls	call user	-
 tag:cast	canary	native-forms	cast i64 u32, cast u32 i64, cast i64 i32, cast i32 i64, cast i64 i64	-
 tag:continue	canary	native-control-flow	continue	-
-tag:deref	named	-	examples/mindc_mind/nb_ast.mind	no source form reaches it: the parser of mindc build refuses & and * before a name
-tag:deref_assign	named	-	examples/mindc_mind/nb_ast.mind	no source form reaches it: the parser of mindc build refuses & and * before a name
+tag:deref	named	-	examples/mindc_mind/nb_ast.mind	no source form reaches it: the parser of mindc build refuses * before a name
+tag:deref_assign	named	-	examples/mindc_mind/nb_ast.mind	no source form reaches it: the parser of mindc build refuses * before a name
 tag:enum_ctor	named	-	examples/mindc_mind/nb_ast.mind	mindc build refuses it before the emitter runs (lane.source.top_level); the refused canaries hold the key
 tag:field	canary	native-strings	field len	-
 tag:field_assign	named	-	examples/mindc_mind/nb_ast.mind	mindc build refuses it before the emitter runs (lane.source.struct); the refused canaries hold the key
@@ -202,7 +203,7 @@ type:ScalarF64	canary	native-f64-convert	parameter f64, result f64, local f64	-
 type:ScalarI64	canary	native-calls	parameter i64, result i64, local i64	-
 type:String	canary	native-strings	parameter String, result String, local String	-
 form:else if	canary	native-value-if	else if	-
-form:if with a value	canary	native-value-if	if value i64, if value f64, if value bool	-
+form:if with a value	canary	native-value-if	if value i64, if value f64, if value bool	not covered: a value-if that writes
 form:if as the last value	canary	native-value-if	if last value i64, if last value f64	-
 form:&& and || as a value	canary	native-bool-logic	value &&, value ||	-
 form:true and false	canary	native-bool-logic	literal true, literal false	-
