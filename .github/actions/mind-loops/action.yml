@@ -13,7 +13,7 @@ runs:
       working-directory: ${{ github.workspace }}
       run: |
         set -euo pipefail
-        CASES=872; VALUES=86; WIDE=69; NARROW=18; REFUSED=22
+        CASES=874; VALUES=86; WIDE=69; NARROW=18; REFUSED=22
         M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/mind-loops"; T="$PWD/tools/loops_check/tests"
         fail() { echo "::error::mind-loops: $1"; exit 1; }
         rm -rf "$W"; mkdir -p "$W"; cp -r tools/front tools/modules tools/loops tools/loops_check "$W/"
