@@ -353,6 +353,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-24.04, macos-26, macos-15, windows-2025]  # an include row joins the parts of its own `os`
+        part: [1, 2]
         include:
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
@@ -429,14 +431,17 @@ jobs:
           done
 
       - name: Cargo metadata (smoke)
+        if: matrix.part == 1
         shell: bash
         run: cargo metadata --format-version=1 --locked
 
       - name: Check compiles (no features)
+        if: matrix.part == 1
         shell: bash
         run: cargo check --no-default-features --locked
 
       - name: Feature compile matrix
+        if: matrix.part == 1
         shell: bash
         run: |
           cargo check --no-default-features --locked
@@ -444,32 +449,40 @@ jobs:
           cargo check --no-default-features --features pkg --locked
 
       - name: Build
+        if: matrix.part == 1
         shell: bash
         run: cargo build --verbose --no-default-features --locked
 
       - name: Test
+        if: matrix.part == 1
         shell: bash
         run: |
           cargo test --verbose --no-default-features --locked
 
       - name: Test (gated — RFC 0005 std-surface + cross-module-imports)
+        if: matrix.part == 1
         # The RFC 0005 Phase 2 / Phase B work (std/vec.mind, std/string.mind,
         # std/map.mind, std/io.mind, plus the `use std.foo` resolver + the
         # per-arg signature matching on imported `pub fn`s) lives entirely
         # behind these two feature flags. The default-build test job above
-        # does NOT compile them, so without this explicit gated run the
-        # 45+17 gated tests are at risk of silent breakage. Both features
-        # are mutually independent + must work on their own + together.
+        # does NOT compile them. This step and the next run each feature alone, then both.
         shell: bash
         run: |
           set -e
           # Each feature alone — proves the gate is well-bounded.
           cargo test --locked --verbose --no-default-features --features std-surface
+
+      - name: Test (gated — cross-module-imports, alone and with std-surface)
+        if: matrix.part == 2
+        shell: bash
+        run: |
+          set -e
           cargo test --locked --verbose --no-default-features --features cross-module-imports
           # Both together — full RFC 0005 surface (Phase 2 + Phase B).
           cargo test --locked --verbose --no-default-features --features std-surface,cross-module-imports
 
       - name: Run gated tests — autodiff + mlir-lowering + cpu-buffers
+        if: matrix.part == 1
         # Five tests live behind these three feature flags and were never executed
         # in any CI matrix row before the 2026-05-19 stale-test sweep:
         #   - tests/pipeline.rs::compile_source_runs_autodiff       (autodiff)
@@ -488,13 +501,14 @@ jobs:
           echo "$aout"; grep -E '^test result: ok\. ([6-9]|[1-9][0-9]+) passed' <<<"$aout"  # row 200: an empty harness fails the floor of 6
 
       - name: Install GNU timeout on macOS
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && matrix.part == 1
         shell: bash
         run: |
           brew install coreutils
           echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
 
       - name: Run gated tests — ffi-c (mind_sys_* C-ABI surface)
+        if: matrix.part == 1
         # `full` (documented in docs/cli.md + README.md) enables `ffi-c`, but no
         # matrix row above ever built it, so src/ffi/sys.rs was compiled by
         # nothing and its tests ran nowhere. That is how a debugger check that
@@ -536,9 +550,11 @@ jobs:
           echo "ffi_header tests executed: $hn"
 
       - name: Run gated tests — ir::native_lane_profile (std-surface) with a count floor
+        if: matrix.part == 1
         uses: ./.github/actions/native-lane-count
 
       - name: Clippy
+        if: matrix.part == 1
         shell: bash
         run: cargo clippy --no-default-features --locked -- -D warnings
 
@@ -861,21 +877,15 @@ jobs:
         run: cargo doc --locked --no-default-features --document-private-items
 
   mindcraft_self_host:
-    name: Mindcraft self-host (RFC 0008 Phase G — KEYSTONE) (LLVM ${{ matrix.llvm }})
+    name: Mindcraft self-host (RFC 0008 Phase G — KEYSTONE) (LLVM ${{ matrix.llvm }}, part ${{ matrix.part }})
     strategy:
       fail-fast: false
       matrix:
         llvm: ["23", "20"]
+        part: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
-    # Own installs peaked at 109s. The shared apt step also took 1022s on a
-    # successful LLVM 20 fetch (148 MB in 16min 49s, run 42273645377). Rest of
-    # this job needs 4716s with the native-lane gates (LLVM 23 leg, run
-    # 42687591085: cut off at 4692s, 6.0 min into the Phase G tests, which take
-    # 6.4 min; every step runs after an early red). 2*1022+4716 = 6760s (113 min). The
-    # twin-emitter mic@3 fuzzer step stopped at its sanity check there; its own
-    # 25 min step limit binds once it fuzzes (nested debug `cargo test` build of the
-    # dump_ref oracle): 113 + 25 = 138 min. The language conformance corpus gate adds about 1 min (40 s for its
-    # rows and 20 s for its self-test on a 4-worker host): 139 min. Slow-runner rule (see build_test): 3.5 x 47.67 min.
+    # Parts: a step runs in the part that its `if:` names, or in all four (setup, build, library, last check). The rules:
+    # scripts/gate_split_wiring.py. The cap is that of the job before the split: 3.5 x 47.67 min (rule: see build_test).
     timeout-minutes: 170
 
     # MIND_BENCH_REQUIRE=1 makes the keystone fail-closed: a missing MLIR
@@ -908,6 +918,7 @@ jobs:
         run: python3 -m pip install numpy
 
       - name: Smoke-corpus wiring contract (smoke_wiring_lint.py)
+        if: matrix.part == 3
         # Guards the gate corpus itself. Every examples/mindc_mind/*.py must be
         # classified in SMOKE_WIRING.tsv with the runners that actually execute
         # it; the lint re-derives that set from .github/workflows/*.yml,
@@ -920,6 +931,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Gate-assert count contract (tests/gate_assert_count_contract_test.py)
+        if: matrix.part == 3
         # Guards the number every other gate is judged by. `asserted=<N>` used to
         # be derivable from a line a gate PRINTED: any `ran=<n>` anywhere in the
         # output replaced all other evidence, so a smoke publishing
@@ -935,6 +947,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Bootstrap advancement harness controls
+        if: matrix.part == 3
         # Synthetic process/oracle controls for seed identity, agreement,
         # publication and rollback. The real compiler loop runs separately.
         # One case also runs the build-free seed-chain verifier
@@ -946,6 +959,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Gate-vacuity sweep (run_gate.py --vacuity-sweep)
+        if: matrix.part == 3
         # THE POSITIVE CONTROL for every gate in this repo. Runs the whole smoke
         # corpus TWICE, once per way of taking the compiler away, and REQUIRES
         # every compiler-dependent gate to be rejected in both:
@@ -973,6 +987,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: std manifest contract (stdlib_manifest_lint.py)
+        if: matrix.part == 3
         # Guards WHICH std/*.mind modules each consumer links. That membership used
         # to be 17 hand-copied literal lists (the native-backend bridge in
         # src/bin/mindc.rs + 16 copies across examples/mindc_mind/*.py) plus a
@@ -992,7 +1007,7 @@ jobs:
       # From here on every step runs after an earlier red (`!cancelled()`): a failed
       # lint above must not leave the build and the keystone checks below unmeasured.
       - name: H2b exclusion positive controls (h2b_exclusion_controls_check.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         # Every per-file .gitignore exclusion must
         # still be tracked and present in ANATOMY; the external pin catalogue must
         # match its committed expected path set (an empty or truncated catalogue
@@ -1002,7 +1017,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Native intrinsic id table contract (intrinsic_id_table_lint.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         # nb_intrinsic_id / nb_sys_intrinsic_id map each `__mind_*` callee to an id
         # and nb_emit_intrinsic selects its code by `if kind == ID`; an id with no
         # arm falls through to the `__mind_read` sequence. Two lanes appending ids
@@ -1013,7 +1028,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: std manifest lint must judge the real manifest's count headers
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         # Folded into the lint itself (`--self-test`): it runs its REAL entry point
         # against a damaged copy of the real manifest (a duplicated header, a wrong
         # count) and asserts a non-zero exit with the count-header message. Without
@@ -1042,7 +1057,7 @@ jobs:
             ${{ runner.os }}-mindcraft-self-host-
 
       - name: Keystone feature set compiles no PQC crate (cargo tree)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         # "The keystone never compiles fips204/fips205" held by construction and
         # was asserted by nothing: this job restores a cached target, so its log
         # cannot show what it compiled. The gate reads the feature sets this job
@@ -1083,7 +1098,7 @@ jobs:
           sha256sum "$RUNNER_TEMP"/mindc-rel/mindc "$RUNNER_TEMP"/mindc-rel/mind | tee "$RUNNER_TEMP/mindc-rel.sha256"
 
       - name: Seed drift ledger (tools/seed_ledger/)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: ./.github/actions/seed-ledger
 
       - name: Self-host bootstrap via mindc build (Mind.toml)
@@ -1098,7 +1113,7 @@ jobs:
         uses: ./.github/actions/nonempty-artifact
 
       - name: Byte-identity check (Mind.toml-driven vs direct-path)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         run: |
           "$MINDC_REL/mindc" build --backend mlir \
             examples/mindc_mind/main.mind \
@@ -1114,7 +1129,7 @@ jobs:
           fi
 
       - name: Self-host stale-oracle guard (selfhost_so_provenance_smoke.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         # Every smoke below resolves its `.so` through `_selfhost_so.resolve_so()`.
         # That resolver used to hand back whatever the self-host library variable named without any
         # freshness check, and only ONE of ~47 importers consulted the fallback
@@ -1133,7 +1148,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Real-body emitter smoke (self_host_body_smoke.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         # A step of this job whose comment says "measured floor" has each such
         # --min-asserted at the verdict count that the same command reports on
         # the release head, so a dropped row or leg turns it red. Not every
@@ -1147,7 +1162,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: mic@3 primitives smoke (mic3_primitives_smoke.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         # Measured floor.
         run: |
           MINDC_SO=/tmp/libmindc_mind_self_host.so \
@@ -1155,7 +1170,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: H2b format identity (h2b_fmt_identity_check.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         # A file may stay formatted only when --emit-ir and
         # --emit-mic3 under one mindc are byte-identical for the pre-format and
         # post-format bytes. Re-measures that proof for every formatted .mind
@@ -1166,7 +1181,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Whole-module mic@3 self-host FLIP (mic3_flip_smoke.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         # Measured floor.
         run: |
           MINDC_SO=/tmp/libmindc_mind_self_host.so \
@@ -1175,7 +1190,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Self-host MLIR-text f64+i64 emit gate (self_host_mlir_smoke.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         # Byte-identity of the pure-MIND selftest_emit_mlir vs `mindc --emit-mlir`
         # for the scalar i64 subset AND the f64 scalar surface (#298 step 1: f64
         # params/returns, arith.addf/subf/mulf/divf, canonicalized f64 constants).
@@ -1188,7 +1203,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Per-arm oracle-parity linter (oracle_parity_lint.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         # Localises which self-host ARM drifted from the Rust oracle. The
         # whole-module FLIP above reports one byte offset on the full stream;
         # this asserts each construct's mic@3 bytes are byte-identical to
@@ -1202,7 +1217,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Self-host gap-corpus integrity gate (gap_corpus_smoke.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         # Measured floor.
         run: |
           MINDC_SO=/tmp/libmindc_mind_self_host.so \
@@ -1211,7 +1226,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Language conformance corpus gate (lang_conformance_gate.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         # Measured floor: one verdict per row of tests/lang_conformance/ROWS.tsv. Green only when the
         # rows that differ from the verdict the specification demands equal KNOWN_GAPS.tsv exactly.
         run: |
@@ -1222,7 +1237,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Language conformance check-driver column (lang_conformance_cd_gate.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         # Measured floor: one verdict per row of tests/lang_conformance/ROWS.tsv, judged on the pure-MIND check
         # driver built from the self-host .so. Green only when the rows that differ from the expected check
         # verdict equal CD_KNOWN_GAPS.tsv exactly; the self-test floor is its case count (two cases run the real driver).
@@ -1234,7 +1249,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Self-host LOOP gate — MIND compiles MIND, Rust+LLVM out (self_host_loop_smoke.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         # `--min-asserted 2` because this gate has TWO legs and only the pair is
         # the gate: PRIMARY (the frozen pure-MIND stage0 still reproduces itself)
         # and ORACLE (the CURRENT std/*.mind + main.mind has not drifted from that
@@ -1248,7 +1263,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Bounded native profile gate — seed + programs under RLIMIT_AS=2GiB (self_host_bounded_profile_smoke.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         # The pinned bounded seed must (a) be what the frozen default seed emits
         # for the v2 layout header, (b) reproduce itself stage1==stage2==stage3
         # under a 2 GiB address-space cap, (c) compile and run the scalar
@@ -1262,11 +1277,11 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Install qemu-user (the value-shape gate's Westmere / Haswell runner)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: ./.github/actions/qemu-user
 
       - name: Native-lane-v1 value-shape gate (native_lane_value_shapes_smoke.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         # With a bounded seed that carries the nblane02 mark, `mindc build
         # --backend native --native-profile bounded` applies the candidate
         # native-lane-v1 profile. Cases: store results read as the
@@ -1299,7 +1314,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Native libc rows 89..98 (committed seed)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         # The committed seed carries mark nblibc03: the rows run against it, no stage1 is minted.
         run: |
           set -eo pipefail
@@ -1310,7 +1325,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Native libc rows 89..98 (stage1 minted from this tree's sources)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         # The step above tests the committed seed. This step mints a stage1 with the frozen seed from the sources of this tree and runs the same rows, the rawmem rows and the guard-run rows (pending_seed), so a change to an extern part, the row hook or the raw_memory scan turns it red.
         run: |
           set -eo pipefail
@@ -1325,7 +1340,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: String rows and identity (minted stage2)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         # The runner self-test needs a compiler without the string rule, and the
         # merged identity judge needs a reference without the lane rules. The
         # frozen seed carries both since its 0.10.4 advance, and a later advance
@@ -1349,7 +1364,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Native-lane operator differential (native_lane_op_differential_smoke.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         # Three paths: native-lane ELF, MLIR ELF, and the reference evaluator
         # (`mind eval`). Division edge rows are pinned per path (trap 79; the
         # narrow MIN / -1 rows the documented MIN and 0); the matcher contracts
@@ -1360,7 +1375,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Native canary gate (native_canary_gate.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         # The cross-substrate fixtures built by `mindc build --backend native`: 7 gated rows (3 clean builds give
         # one image equal to the table, 16 runs give one output equal to the committed avx2 = neon reference) and
         # 29 refused rows with their refusal key, then the source-note ratchet over tests/lang_conformance (a
@@ -1390,7 +1405,7 @@ jobs:
       #   working-directory: ${{ github.workspace }}
 
       - name: Bounded native allocator gate — merging free-list runtime under RLIMIT_AS=2GiB (self_host_native_alloc_bounded_smoke.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         # Derives the tree's bounded compiler natively (frozen default seed -> B1
         # -> B2 -> B3, B2 == B3 under the cap), then: the allocator runtime source
         # re-assembled and byte-compared with the blob B2 and a fixture start
@@ -1412,7 +1427,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Native-ELF scalar-f64 execution gate (self_host_native_fp_smoke.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         # RI-B1 native-ELF float column (roadmap C1). No frozen float byte-oracle
         # can exist (the deleted Rust native backend rejected ConstF64), so the CPU
         # is the oracle: emit the pure-MIND SSE2 ELF, run it, assert the exit code
@@ -1425,7 +1440,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Native-ELF integer byte-identity gate (self_host_native_elf_smoke.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         # Per-fixture byte-identity of the pure-MIND native-ELF emitter vs the frozen
         # Rust `mind-native` oracle (add/if_ret/value_if/recursion/struct_field), FED
         # and NO-FEED (self-computed PT_NOTE == pinned Rust emit_mic3 reference), plus
@@ -1443,7 +1458,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Native nested-binding scoping gate (self_host_native_shadow_scope_smoke.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         # A `let` in an if/else block or while body that re-declares an outer `let`
         # or parameter must get its own storage for that block, a break/continue
         # must carry the outer binding (not a body shadow) out of the loop, and a
@@ -1470,7 +1485,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Twin-emitter mic@3 differential fuzzer (mindfuzz_self_host.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         # Generated-program agreement of the pure-MIND self-host mic@3 note
         # (selftest_native_elf_u) with the Rust emit_mic3 reference note
         # (tests/_ref_mic3_dump.rs::dump_ref, one nested debug `cargo test` per
@@ -1498,7 +1513,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: RI-D seam gates — mindc build --backend=native (bridge + exact fail-close diagnostics)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         # RI-D0: `mindc build --backend=native` is a byte-faithful pass-through to the
         # frozen pure-MIND stage1.elf (zero MLIR/LLVM/clang), fail-closed on garbage
         # (backend_native_bridge_smoke.py). RI-D1a (#313): a native fail-close is no
@@ -1518,7 +1533,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: RH f64-aggregate surface canary (rh_f64_aggregate_canary_smoke.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         # RH_REQUIRED_F64_AGGREGATE_SURFACE — deterministic LDL^T elimination on a
         # 4x4 rational SPD matrix (entries + factors exactly representable in
         # binary64) exercising local `[f64; N]` arrays, runtime load+store, store
@@ -1534,7 +1549,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Native-ELF float end-to-end gate (self_host_native_fp_expr_smoke.py)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         # RI-B1 CAPSTONE (roadmap C1): nb_expr now routes an ast_float_lit's value
         # through the SSE2 scalar-double encoders (nb_fp_const_xmm + movsd-store to the
         # value's [rbp+d32] slot), NOT the GP-integer const path. A REAL float source
@@ -1551,7 +1566,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Self-host ADDITIVE selftest gates (C4 tensor ops + type-checker rules + narrow/f32/div)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         # These smokes exercise ADDITIVE selftest_* exports (the C4 native-ELF tensor
         # ops ewadd/dot/matmul; the pure-MIND type-checker rule ports
         # E2004/E2005/E2010/E2011/E2013/E2016/E2023/E2101/E2102/E2103; the E2008
@@ -1652,7 +1667,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Grown-subset capability gates (refs / records / enums / Option / closures / fail-closed / branch carry / float ABI)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         # THE ONLY regression gate for the "grown subset" — constructs main.mind
         # does not itself use, so neither the self-host LOOP nor the native-ELF
         # byte-identity keystone above ever exercises them. A miscompile here is
@@ -1709,7 +1724,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Native-ELF byte-identity canary rungs (one verdict per leg)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         # The rungs whose emitted bytes are compared against a COMMITTED
         # cross-substrate canary hash (or, for scalar_f32, against a
         # single-precision oracle). Each reports FOUR legs -- the self-host `.so`
@@ -1776,7 +1791,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Native-ELF float + SIMD/BLAS kernel value gates
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         # Native-ELF VALUE correctness for the float/SSE + packed-SIMD + integer
         # kernel surface: the f64/f32 scalar ABI legs (let / param / binop /
         # dtype-tag), int<->float casts, the strict-FP dot/GEMV/GEMM family and
@@ -1839,7 +1854,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Self-host alias semantics and cast identity controls
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         # Pin the complete executed control counts; the shared corpus loop's
         # default floor of one cannot detect a partially removed harness.
         run: |
@@ -1856,7 +1871,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Self-host front-end + mic@3 + struct/method corpus gates
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         # Front-end + mic@3 + struct/method + control-flow corpus: parse and
         # lowering shapes (and/or precedence, else-if chains, match, value-if,
         # arrays, casts, struct literals/fields/returns, method dispatch),
@@ -1936,7 +1951,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Differential fuzzer — tc-rule ports vs live mindc (tcdiff)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         # The self_host_tc_* smokes above are CURATED fixtures; tcdiff GENERATES
         # ~400 parseable MIND programs per rule and diffs the pure-MIND selftest
         # verdict against live `mindc check` over the token x position matrix the
@@ -1960,7 +1975,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: DTK register-allocator cross-implementation parity
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         # The ONLY gate comparing the pure-MIND nb_dtk_* planner — which SHIPS
         # inside the frozen stage1.elf and decides which register every value
         # lands in — against the Rust reference plan_module_k. A divergence is a
@@ -1982,7 +1997,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Run Phase G integration tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         run: |
           cargo test --locked --release --no-default-features \
             --features "mlir-build std-surface cross-module-imports" \
@@ -2151,44 +2166,26 @@ jobs:
         uses: ./.github/actions/std-example-programs
 
   executable_semantics_tier:
-    name: Executable-semantics test tier (mlir-build) (LLVM ${{ matrix.llvm }})
+    name: Executable-semantics test tier (mlir-build) (LLVM ${{ matrix.llvm }}, part ${{ matrix.part }})
     strategy:
       fail-fast: false
       matrix:
         llvm: ["23", "20"]
+        part: [1, 2, 3, 4, 5]
     runs-on: ubuntu-24.04
     # Install step max 1022s (LLVM 20, run 42273645377: Fetched 148 MB in 16min 49s)
     # across runs 42310768179, 42273645377 and 42015873391. ~317 harnesses, ~1913 tests.
     # Slow-runner rule (see build_test): 3.5 x 49.53 min, the slowest green job (run 43402159534).
     timeout-minutes: 175
 
-    # THE TIER THAT RAN NOWHERE. Measured at f2a2d87d: 123 integration-test files /
-    # 262 test functions were reachable by NO `cargo test` invocation in this
-    # workflow or in scripts/preflight.sh. Every broad `cargo test` above runs
-    # `--no-default-features` with at most {std-surface, cross-module-imports,
-    # autodiff, mlir-lowering, cpu-buffers}; the only runs that enable `mlir-build`
-    # (in cross_substrate_identity, mindfuzz_cross_runner_identity and
-    # mindcraft_self_host) are `--test <single-target>` SELECTORS, and exactly
-    # ONE of the 110 mlir-build-gated files (cross_substrate_identity) is named by
-    # one. A file-level `#![cfg(all(unix, feature = "mlir-build", ...))]` that is
-    # unsatisfied ERASES the file, and cargo still prints `ok. 0 passed` and exits 0.
-    #
-    # Consequence, measured, not theorised:
-    #   $ cargo test --no-default-features --features std-surface,cross-module-imports \
-    #       --test alias_miscompile_run --test array_oob_trap_run
-    #   running 0 tests / test result: ok. 0 passed ...   (alias-miscompile gate)
-    #   running 0 tests / test result: ok. 0 passed ...   (array-OOB trap gate)
-    #   CARGO EXIT=0
-    # The alias-miscompile gate and the ARRAY_OOB_CONTRACT=DETERMINISTIC_BOUNDS_TRAP
-    # gate were EMPTY HARNESSES in every CI run. A lowering regression that made
-    # `a[i]` skip its bounds check, or reintroduced the alias miscompile, was caught
-    # by nothing.
-    #
-    # The gate body lives in scripts/exec_semantics_gate.sh so this job and the
-    # matching preflight step cannot drift apart. It asserts a POSITIVE test count
-    # (>= a floor) — a `--test` selector alone is NOT proof a gate ran — and triages
-    # every failing target against an explicit, shrink-only quarantine list whose
-    # entries each name a root cause. Any failure outside that list reds this job.
+    # THE TIER THAT RAN NOWHERE (docs/gates/exec-semantics-tiers.md, section 0). Measured at
+    # f2a2d87d: 123 integration-test files / 262 test functions were reachable by NO `cargo test`
+    # of this workflow. A file-level `#![cfg(all(unix, feature = "mlir-build", ...))]` that is
+    # unsatisfied ERASES the file, and cargo still prints `ok. 0 passed` and exits 0: the
+    # alias-miscompile gate and the array-OOB trap gate were EMPTY HARNESSES in every CI run.
+    # scripts/exec_semantics_gate.sh holds the gate body, for this job and for preflight: it
+    # asserts a POSITIVE test count and triages failures against a shrink-only quarantine list.
+    # Parts 1 to 4 run one shard each of tier 'exec', part 5 the two other tiers (scripts/gate_split_wiring.py).
     #
     # NOT covered here, deliberately:
     #   * `mlir-gpu` (tests/mlir_gpu.rs) and `mlir-jit` (tests/mlir_jit.rs) — 1 test
@@ -2276,12 +2273,14 @@ jobs:
       # asserted separately by scripts/cfg_gate_wiring_lint.py (every feature-gated
       # test file must be reachable from a selector this script defines).
       - name: Tier 'exec' — executable semantics (mlir-build)
+        if: matrix.part != 5
         # 110 mlir-build-gated files, including the alias-miscompile gate and the
         # ARRAY_OOB_CONTRACT=DETERMINISTIC_BOUNDS_TRAP gate. measured@f2a2d87d:
         # 317 harnesses / 1913 tests executed. Floor asserted inside the script.
-        run: scripts/exec_semantics_gate.sh exec
+        run: scripts/exec_semantics_gate.sh exec --shard ${{ matrix.part }}/4
 
       - name: Tier 'lowering' — std-surface + mlir-lowering
+        if: matrix.part == 5
         # 8 files / ~53 tests carry `#![cfg(all(feature = "std-surface",
         # feature = "mlir-lowering"))]`. This workflow runs each of those features
         # ALONE (the 'Test (gated ...)' and 'Run gated tests ...' steps of the
@@ -2290,6 +2289,7 @@ jobs:
         run: scripts/exec_semantics_gate.sh lowering
 
       - name: Tier 'pkg' — package resolver
+        if: matrix.part == 5
         # tests/package_basic.rs + tests/package_traversal.rs are `#![cfg(feature =
         # "pkg")]`. The feature-compile matrix above runs `cargo check --features
         # pkg` but never `cargo test`, so neither had ever executed.
@@ -2300,7 +2300,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: exec-semantics-tier-logs-llvm${{ matrix.llvm }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: exec-semantics-tier-logs-llvm${{ matrix.llvm }}-part${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: /tmp/mind-tier-*.log
           if-no-files-found: warn
           retention-days: 7

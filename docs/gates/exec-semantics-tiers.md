@@ -300,3 +300,80 @@ measurement history, the marker-capture finding, the `class=` rationale — not 
 Prose that has outgrown a comment block belongs in a document; the checks belong in
 the gate, together, where one reader can see the whole verdict. Both ratchets are
 satisfied by moving the words rather than the code.
+
+---
+
+## 7. The shards of the `exec` tier
+
+On hosted runners the `exec` tier took 39 to 62 minutes: 2 to 3 minutes of build, then its
+harnesses one after another. `ci.yml` runs it as four shards beside each other:
+
+```
+scripts/exec_semantics_gate.sh exec --shard 1/4     # one shard, also on a developer host
+scripts/exec_semantics_gate.sh exec                 # the whole tier, as before
+```
+
+* **Partition.** `scripts/ci_parts.py` lists every test target of the tier from `tests/`
+  and `Cargo.toml` (`@lib`, `@bins` and `@doc` stand for the unit tests and the doctests).
+  A slow target has a `pin` row in `scripts/exec_shards.tsv`. Each other target sits in
+  shard `crc32(name) % N + 1`, so a new test file is in one shard with no edit.
+* **Nothing lost, before the run.** The lint of job `sdlc_integrity` is red when a target
+  is in no shard or in two, when a pin names no target, or when `ci.yml` does not run each
+  shard once. Each shard also compares the list with `cargo metadata` before it starts.
+* **Nothing lost, in the run.** A shard is red when one of its targets has no header line
+  in the cargo log, or when it executes fewer tests than its `floor` row. The floors of the
+  shards sum to at least `FLOOR_TESTS_exec`. The `CRITICAL`, `QUARANTINE` and
+  `ENV_TOLERATED` rows of a target are judged in the shard that runs the target.
+* **Measure again** after a change of a pin or of N: run each shard with `--print-count` and
+  write its floor 0.8 % under the count.
+
+The same module checks the `part` axis of the long jobs of `ci.yml`: each step runs in one
+part, in all but one, or in all.
+
+---
+
+## 8. Measurements behind single lines of the script
+
+**Every harness kind in the failure triage.** The `sed` used to match one shape:
+`` error: test failed, to rerun pass `--test <name>` ``. Cargo prints `--lib` for `src/lib.rs`
+unit tests, `--doc` for doctests, `--bin <n>` for a binary's tests and `--bench <n>` for a
+bench target, and none of those produced an entry. `unexpected` is built only from this
+list, so a failing lib unit test, doctest or bin test was attributed to NOTHING and the
+tier printed `ok[...]`. Measured on a synthetic tier log carrying a lib harness with
+`3 failed`: `failed=3` printed, `0 failing` printed, exit 0.
+
+**A crash is never tolerated.** Environmental tolerance exists for a real reason:
+`g2_differential_mlir` dlopens a gitignored, possibly stale in-tree `.so`, so it can fail
+LOCALLY for reasons that say nothing about the code. That reason covers a MISSING or STALE
+oracle. It does not cover the compiler DYING on a fixture. Measured 2026-08-29: with g2
+failing, a replay still printed `ALL TIERS OK / GATE EXIT=0`, because the tolerated check
+`continue`s before `unexpected` is built. The harness had just been fixed to DETECT a crash
+(`MIND_CRASH`); that tolerated check is what stopped the detection from ever GATING anything.
+The per-fixture marker is `MIND_CRASH <path>.mind  [reason]`. The SUMMARY line also carries
+the token (`... / 0 MIND_CRASH / ...`), and the looser `MIND_CRASH [^0]` matched the `/`
+after it, so every run that printed a summary was reported as a crash, a pure divergence
+with `0 MIND_CRASH` included: right exit code, wrong cause.
+
+**Tolerance only on the target's own `ran=0`.** This was once written the other way round:
+tolerance applied by DEFAULT and was withdrawn for one named bad outcome (a crash). That is
+a denylist, and it fails open on every outcome nobody thought to name. The one that mattered
+is a byte-DIVERGENCE between the pure-MIND and Rust compilers: it prints no crash marker, so
+`g2_differential_mlir` could report 99 diverging fixtures while the tier printed `ok[exec]`
+and exited 0. The differential gate, whose purpose is catching that disagreement, could not
+fail the build it gates.
+
+**The aggregate `failed` count is asserted.** It was printed on the summary line and compared
+to nothing, so a tier could print `failed=3` and `ok[...]` in the same breath. It is asserted
+apart from the triage because the two rest on DIFFERENT evidence: the triage greps one cargo
+message whose wording cargo owns, the count is the harness's own report. A cargo that
+reworded or dropped the rerun hint would take the triage with it; the count survives.
+
+**Cargo's exit status is asserted.** It was used once, in an echo inside the failure branch,
+so cargo could report failure while the gate reported success. The status is recorded in the
+log, so a replay is judged on the same evidence as the run. Before that, `--from-log` read
+`n/a` and answered a weaker question than the live gate. A log written before the marker
+existed reports `unknown`: that leg is then UNAVAILABLE, not assumed to be 0.
+
+**A build error is told apart from an erased file.** Hit for real while building this gate:
+an in-flight test file calling a non-existent `TempDir::join` failed the whole build with
+`harnesses=0`.
