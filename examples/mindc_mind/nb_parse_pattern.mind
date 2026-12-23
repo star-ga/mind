@@ -26,12 +26,14 @@ pub fn mt_runs_once(toks: Vec, buf: i64, head: i64) -> i64 {
 
 // The match whose scrutinee runs once: `if 1 == 1 { let NAME = head; chain } else { 0 }`.
 // NAME is spelled like the scrutinee, which is no name of the program (mt_head).
+// The three numbers have no type of their own, so the type of the form is that of its arms
+// (vw_code_of).
 pub fn mt_once(chain: i64, head: i64, lo: i64) -> i64 {
     let hi: i64 = ast_span_hi(head);
     let bind: i64 = ast_new_let(0, 0, ast_new_leaf(ast_ident(), ast_span_lo(head), hi), 0, head);
     let body: i64 = pnt_prepend_stmt(mt_wrap_else(chain), bind);
-    let one: i64 = ast_new_binop(lo, hi, ent_syn_node(1, lo, hi), ent_syn_node(1, lo, hi), op_eq());
-    ast_new_if(lo, ast_span_hi(chain), one, body, mt_wrap_else(ent_syn_node(0, lo, hi)))
+    let one: i64 = ast_new_binop(lo, hi, syn_intlit_at(1, lo, hi), syn_intlit_at(1, lo, hi), op_eq());
+    ast_new_if(lo, ast_span_hi(chain), one, body, mt_wrap_else(syn_intlit_at(0, lo, hi)))
 }
 
 // Wrap a recursive-rest node as an else block: the wildcard's terminal block

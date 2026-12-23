@@ -125,7 +125,7 @@ def check_exec_retry(wd: pathlib.Path) -> int:
 _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # table -> the least count of rows: names declared again with the other type (i64, f64) in every kind of block; the
 # integer type of a value (width and sign) in every form; the
-# scrutinee of a match, which runs one time; the cast of a u64 to f64; programs that need
+# scrutinee of a match, which runs one time, and the type of its value inside of an expression; the cast of a u64 to f64; programs that need
 # two of these at once; `/` and `%` at every signed width, native only, and of numbers that the parser makes;
 # a constant whose name a loop, a let, a match arm or a parameter takes;
 # the operand of a unary `-` or `!`;
@@ -139,7 +139,7 @@ _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # programs that the file ends in;
 # numbers with and without a prefix.
 VALUE_TABLES = {"native_names/ROWS": 260, "native_names/WIDTHS": 166, "native_names/TYPES": 311,
-                "native_match_head/ROWS": 106, "native_u64_f64/ROWS": 30, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204, "native_div/PLACE": 128,
+                "native_match_head/ROWS": 106, "native_match_head/WIDTHS": 349, "native_u64_f64/ROWS": 30, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204, "native_div/PLACE": 128,
                 "native_loop_const/ROWS": 179, "native_loop_const/MODULES": 124, "native_loop_const/PAIRS": 130, "native_loop_const/LET": 30,
                 "native_unary/ROWS": 58, "native_form_end/ROWS": 61, "native_std_trim/ROWS": 10,
                 "native_let_head/ROWS": 24, "native_array_count/ROWS": 22, "native_line_end/ROWS": 56, "native_type_store/ROWS": 54, "native_guards/ROWS": 6,
