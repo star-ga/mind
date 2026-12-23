@@ -7,11 +7,12 @@
 
 # Releasing
 
-1. Ensure `main` is green on CI. When the run on `main` skipped the long jobs, start one full run by hand (`gh workflow run ci.yml --ref main`) and wait for green: a tag needs it.
+1. Set each `pin` in `config/version_alignment.toml` to the commit of the other repository that this release goes
+   with, and set each empty `url`, `path` and `regex`. Run `python3 scripts/run_gate.py scripts/check_version_alignment.py`.
+   It must end green: `NOT_RUN` is not a pass. The tag workflow runs the same command: it reads each repository by
+   its `url`, without credentials. A run with `--mirrors <folder>` (local bare mirrors) does not check a `url`.
 2. Update `README.md` examples if needed.
-3. Set the pins in `config/version_alignment.toml` to the commits of the other repositories that this release
-   goes with, and run `python3 scripts/run_gate.py scripts/check_version_alignment.py` (with `--mirrors <folder>`
-   for local bare mirrors). It must end green: `NOT_RUN` is not a pass. The tag workflow runs it again.
+3. Commit these changes and ensure `main` is green on CI for that commit. When the run on `main` skipped the long jobs, start one full run by hand (`gh workflow run ci.yml --ref main`) and wait for green: a tag needs it.
 4. Push the release tag for the CI-green commit: `git tag -a vX.Y.Z <commit> && git push origin vX.Y.Z`
 5. Draft GitHub release (Release Drafter will prefill if configured).
 6. Note feature compatibility with `mind-runtime` in the release notes.
