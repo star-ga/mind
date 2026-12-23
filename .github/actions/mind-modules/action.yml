@@ -31,8 +31,8 @@ runs:
         P="$(mktemp -d /tmp/mind-modules.XXXXXX)"; chmod 755 "$P"; trap '"${root[@]}" rm -rf "$P"' EXIT
         for b in native mlir; do
           mkdir "$P/$b"; chmod 755 "$P/$b"; cp "$W/check.$b" "$P/check.$b"; chmod 755 "$P/check.$b"
-          r=0; "${root[@]}" timeout 600 "$P/check.$b" "$P/$b" > "$W/out.$b" 2>&1 || r=$?
-          [ "$r" = 0 ] || { tail -n 40 "$W/out.$b"; fail "a case failed on $b, exit $r"; }
+          r=0; "${root[@]}" timeout 600 "$P/check.$b" "$P/$b" > "$W/out.$b" 2> "$W/err.$b" || r=$?
+          [ "$r" = 0 ] || { tail -n 40 "$W/out.$b" "$W/err.$b"; fail "a case failed on $b, exit $r"; }
           n="$(sed -n 's/^answers: //p' "$W/out.$b")"
           grep -qx "failed: 0" "$W/out.$b" && if [ "$full" = 1 ]; then [ "$n" = "$ANSWERS" ]; else [ -n "$n" ] && [[ "$LESS" == *" $n "* ]]; fi || { tail -n 5 "$W/out.$b"; fail "$b gave $n answers, which is no known count"; }
         done
