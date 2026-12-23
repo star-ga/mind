@@ -12,10 +12,10 @@
 
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! Mind AI Protocol (MAP) Server
+//! Mind Agent Protocol (MAP) Server
 //!
 //! A compiler-in-the-loop server for AI agents to interact with the MIND compiler.
-//! Implements RFC-0002: Mind AI Protocol.
+//! Implements RFC-0002: Mind Agent Protocol (MAP).
 
 // Deliberately NOT registering `libmind::SmallHeapAlloc` here: MAP is a
 // long-running server, and that allocator never returns memory to the OS and
@@ -743,7 +743,7 @@ fn main() {
                 i += 2;
             }
             "--help" | "-h" => {
-                println!("Mind AI Protocol Server v{}", SERVER_VERSION);
+                println!("Mind Agent Protocol (MAP) Server v{}", SERVER_VERSION);
                 println!();
                 println!("Usage: mind-ai [OPTIONS]");
                 println!();
@@ -770,7 +770,7 @@ fn main() {
 
     // Stdio mode
     eprintln!(
-        "Mind AI Protocol Server v{} ready (MIC v{}, MAP v{})",
+        "Mind Agent Protocol (MAP) Server v{} ready (MIC v{}, MAP v{})",
         SERVER_VERSION, MIC_VERSION, MAP_VERSION
     );
 

@@ -393,8 +393,8 @@ compiler seed that does not bind the parameters.
 See [`docs/versioning.md`](versioning.md) for how these classes fit the stability
 contract.
 
-> **MAP protocol responses use a separate code space.** The Mind AI Protocol
-> server (`mind-ai`) returns short transport-layer codes in its
+> **MAP protocol responses use a separate code space.** The Mind Agent
+> Protocol (MAP) server (`mind-ai`) returns short transport-layer codes in its
 > `=<seq> err code=... msg="..."` responses (e.g. `E005` unknown command;
 > `E006` missing node id;
 > `E101`–`E104` resource-budget rejections). These are protocol responses, not

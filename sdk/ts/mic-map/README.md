@@ -1,6 +1,6 @@
 # @mind/mic-map
 
-MIC v2, MIC-B, and MAP protocol TypeScript SDK.
+TypeScript SDK for MIC v2, MIC-B, and the Mind Agent Protocol (MAP).
 
 ```sh
 npm install @mind/mic-map

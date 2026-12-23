@@ -92,7 +92,7 @@ mindc --sandbox=strict \
 
 ## MAP Protocol Resource Budgets
 
-The Mind AI Protocol (MAP) server (`mind-ai`) is a long-lived, stateful,
+The Mind Agent Protocol (MAP) server (`mind-ai`) is a long-lived, stateful,
 line-oriented protocol that accepts untrusted input from AI agents
 (`load.mic`, `patch.*`, `dump`, `check`, `query.*`). Because a single session
 persists across many requests and holds a resident module in memory, the
