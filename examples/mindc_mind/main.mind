@@ -20638,11 +20638,10 @@ pub fn selftest_struct_field_name_len(src_addr: i64, src_len: i64, i: i64) -> i6
 // Allocate scratch, lex+parse `src`, run build_module_strtab over the top-level
 // item list, and return the strtab triple packed into a 4-i64 cell:
 //   cell[0] = strbuf, cell[1] = offs, cell[2] = ccell, cell[3] = interned count.
-// Returns the cell pointer. Scratch is sized for any small field-using module in
-// the test grammar (4 KiB names, 256 offset slots).
+// Returns the cell pointer. Scratch is sized from the source.
 pub fn cfs_run(src_addr: i64, src_len: i64) -> i64 {
-    let strbuf: i64 = __mind_alloc(4096);
-    let offs: i64 = nbst_offs(257);
+    let strbuf: i64 = __mind_alloc(nb_strtab_bytes_cap(src_len));
+    let offs: i64 = nbst_offs(nb_strtab_entries_cap(src_len));
     let ccell: i64 = __mind_alloc(8);
     __mind_store_i64(ccell, 0);
     __mind_store_i64(offs + 0, 0);
@@ -20745,8 +20744,8 @@ pub fn build_module_registry_strtab(strbuf: i64, offs: i64, ccell: i64, src: i64
 // This is the recursive-emit equivalent of emit_mic3's pre-pass
 // (collect_strings ; collect_struct_def_strings). COLLECTION ONLY.
 pub fn cfs_full_run(src_addr: i64, src_len: i64) -> i64 {
-    let strbuf: i64 = __mind_alloc(4096);
-    let offs: i64 = nbst_offs(257);
+    let strbuf: i64 = __mind_alloc(nb_strtab_bytes_cap(src_len));
+    let offs: i64 = nbst_offs(nb_strtab_entries_cap(src_len));
     let ccell: i64 = __mind_alloc(8);
     __mind_store_i64(ccell, 0);
     __mind_store_i64(offs + 0, 0);

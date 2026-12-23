@@ -17,7 +17,6 @@ SEVENTEEN hand-copied literal lists — `STD_MODULES` in
 asserting they agreed. The bridge's own comment admitted it:
 
     "This list is the twin of self_host_standalone_driver_smoke.py::_STDLIB_MODULES"
-    "deferred: unify both readers on one committed manifest"
 
 A fourth, DIFFERENT list — `STDLIB_MIND_SOURCES` in `src/project/stdlib.rs`, 23
 entries — governs general `use std.<m>` resolution and had drifted from the seed
@@ -97,6 +96,7 @@ import _stdlib_manifest  # noqa: E402
 from _stdlib_manifest import count_header_errors, count_header_probes  # noqa: E402
 from _process_starts import PROCESS_START_PLANTS, PROCESS_STARTS, process_start_errors  # noqa: E402
 from _selfhost_sources import _start_child_rows  # noqa: E402
+from fixed_table_lint import TABLE_LIST, fixed_table_cases, fixed_table_errors, image_sources  # noqa: E402
 
 _BRIDGE_RS = _REPO / "src" / "build" / "native_bridge.rs"
 _STDLIB_RS = _REPO / "src" / "project" / "stdlib.rs"
@@ -107,11 +107,7 @@ _STD_DIR = _REPO / "std"
 _MIGRATED = {"_stdlib_manifest.py", "stdlib_manifest_lint.py"}
 
 _LIST_RE = re.compile(r"^_?STD(?:LIB)?_MODULES\s*=\s*(\[[^\]]*\])", re.M)
-<<<<<<< HEAD
-MAIN_MIND_LINE_PIN = 57480  # exact: new code goes in a part; re-pin DOWN to the new `wc -l` in the commit that shortens main.mind
-=======
-MAIN_MIND_LINE_PIN = 57480  # exact: new code goes in a part; re-pin DOWN to the new `wc -l` in the commit that shortens main.mind
->>>>>>> a42e441cc (fix(native): the registry of return types grows with the program)
+MAIN_MIND_LINE_PIN = 57479  # exact: new code goes in a part; re-pin DOWN to the new `wc -l` in the commit that shortens main.mind
 _SEED_PRIVATE_PREFIXES = {"arena": ("arena_",), "async": ("async_", "sched_", "snd_"), "blas": ("blas_",), "cli": ("cli_",),
     "fs": ("fs_",), "io": ("io_",), "io_canon": ("canon_",), "iouring": ("io_", "iouring_", "sys_io_uring_"), "map": ("map_",),
     "json": ("jv_", "jvsb_", "jvstr_", "jvpr_"), "net": ("net_",), "process": ("proc_",), "reactor": ("reactor_",),
@@ -307,7 +303,7 @@ def _run_on_manifest(manifest_text, main_mind=None, std_edits=()):
         mind = root / "examples" / "mindc_mind"
         (mind / "testdata").mkdir(parents=True)
         for name in ("stdlib_manifest_lint.py", "_stdlib_manifest.py", "_selfhost_sources.py", "_process_starts.py",
-                     "main.mind"):  # main.mind: the line pin
+                     "fixed_table_lint.py", "main.mind", TABLE_LIST, *(n for n, _ in image_sources()[1:])):  # main.mind: the line pin
             shutil.copyfile(_HERE / name, mind / name)
         table = (_REPO / PROCESS_STARTS).read_text(encoding="utf-8").splitlines()  # the start rows of the copied files
         (root / PROCESS_STARTS).write_text("\n".join(
@@ -446,7 +442,7 @@ def selftest():
             print(f"[{'PASS' if ok else 'FAIL'}] {label}")
     # The host's first word: the committed native_image.rs passes, a text whose first write is something else fails.
     real_ni = _NATIVE_IMAGE_RS.read_text(encoding="utf-8")
-    for label, ok in (("host image: the first word is user_lo or the layout magic", not host_first_word_errors(real_ni)),
+    for label, ok in (*fixed_table_cases(), ("host image: the first word is user_lo or the layout magic", not host_first_word_errors(real_ni)),
                       ("host image: a first write of another word is refused",
                        bool(host_first_word_errors(real_ni.replace("bytes.extend_from_slice(&user_lo.to_le_bytes());", "bytes.extend_from_slice(&src_len.to_le_bytes());", 1))))):
         cases.append(label)
@@ -492,7 +488,7 @@ def main(argv):
         print(errors[0] if errors else f"main.mind pin PASS: {main_lines} == MAIN_MIND_LINE_PIN {MAIN_MIND_LINE_PIN}")
         return 1 if errors else 0
 
-    errors += magic_file_errors(_REPO)
+    errors += fixed_table_errors() + magic_file_errors(_REPO)
     errors += host_first_word_errors(_NATIVE_IMAGE_RS.read_text(encoding="utf-8"))
     errors += process_start_errors(_REPO)
     manifest_all = _stdlib_manifest.all_modules()

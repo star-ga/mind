@@ -1,0 +1,148 @@
+# Every size in the compiler image that does not come from the program: a block of constant size (256 bytes or more), a `*_cap` function,
+# a compare with a table size. stdlib_manifest_lint.py compares this list with the source: a size with no row is red. New tables that hold a row
+# per item of the program use nb_table.mind, or are sized from the program (nb_twin_binds.mind, nb_region_tables.mind).
+# Columns: file, function, kind, size, sites, what happens at the end, what one row is and why.
+# Ends: fits (computed from the program, never full), named (refused by name), sink (the twin gives the function to the HOME path: same value,
+# source note), sound (a full table gives a safe answer), bounded (a check in front keeps larger functions away), code (a size of the
+# compiler's own code), walk (a split of a long range), unnamed (refused without its reason; UNNAMED_PIN only goes down).
+main.mind	ab_apply	block	4096	1	sink	names of one `if` in a loop: ab_collect_node and the node table stop the twin at 256
+main.mind	ab_collect_node	bound	256	1	sink	carried names of one loop: one more and the twin gives up on the function, which takes the HOME path under a source note
+main.mind	branch_escape_count	block	2056	1	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	branch_escape_probe	block	2056	1	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	branch_val_span	block	2056	1	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	emit_if_expr_mixedblock_lv	block	2056	1	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	emit_mic3_module_fndef_run	block	2056	5	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	emit_mic3_module_fndef_seq	block	2056	4	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	emit_mic3_module_structlit_from_ast	block	2056	1	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	emit_mic3_module_structlit_letchain_from_ast	block	2056	1	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	emit_mic3_module_structlit_nfn	block	2056	1	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	emit_mic3_tree_range	bound	256	1	walk	a range longer than this is split in halves
+main.mind	emit_mic3_while_general_k_run	block	2056	2	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	emit_mic3_while_general_k_run	block	8200	2	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	emit_stmt_seq	block	2056	7	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	emit_while_if_assign	block	10240	1	sink	names of one `if` in a loop: ab_collect_node and the node table stop the twin at 256
+main.mind	emit_while_if_assign	block	2056	3	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	find_alloc_name_span	bound	4096	1	walk	a range longer than this is split in halves
+main.mind	find_load_name_span	bound	4096	1	walk	a range longer than this is split in halves
+main.mind	find_store_name_span	bound	4096	1	walk	a range longer than this is split in halves
+main.mind	flatten_stmt_seq	block	2056	11	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	hm_fn_over_stmt_cap	cap	hm_fn_over_stmt_cap	1	sink	statements of one function: past it the function takes the HOME path under a source note
+main.mind	letchain_vid_base	block	2056	1	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	nb_arena_tok_cap	cap	nb_arena_tok_cap	1	named	tokens that the stack or the arena of the running compiler can hold: refused as a capacity limit
+main.mind	nb_cabi_cc_row	bound	4096	1	unnamed	extern declarations of one module, 256 parameters each: checked before a row is written
+main.mind	nb_cabi_decl	block	6144	1	unnamed	extern declarations of one module, 256 parameters each: checked before a row is written
+main.mind	nb_cabi_decl	bound	4096	1	unnamed	extern declarations of one module, 256 parameters each: checked before a row is written
+main.mind	nb_cabi_fill	block	32768	1	unnamed	extern declarations of one module, 256 parameters each: checked before a row is written
+main.mind	nb_cabi_name	bound	255	1	unnamed	bytes of the name of a C symbol
+main.mind	nb_cabi_param	bound	256	1	unnamed	parameters of one extern declaration: the registry records error 10 with the place
+main.mind	nb_ctx_shape_ok	bound	256	1	unnamed	imported C symbols, or patches, of one image
+main.mind	nb_ctx_without_stream	block	416	1	code	a record of fixed fields
+main.mind	nb_dtk_plan	block	12288	1	bounded	the plan is made only for a function with at most 64 slots
+main.mind	nb_dtk_plan	bound	64	1	bounded	the plan is made only for a function with at most 64 slots
+main.mind	nb_dynamic_extern_item	block	32768	1	unnamed	extern declarations of one module, 256 parameters each: checked before a row is written
+main.mind	nb_fc_stage	bound	256	1	unnamed	imported C symbols, or patches, of one image
+main.mind	nb_fn_stmt_cap	cap	nb_fn_stmt_cap	1	sink	statements of one function: past it the function takes the HOME path under a source note
+main.mind	nb_loops_push	bound	256	1	bounded	open loops: a function with more than 200 loops takes the HOME path
+main.mind	nb_lower_fn_ctx	block	16432	1	sound	address-taken names of one function: one more sets the flag that every name is in the table
+main.mind	nb_lower_fn_ctx	block	20480	2	bounded	bindings, or open loops, of one function: the router sends a function with more than 400 to the HOME path, and a full count pass does the same
+main.mind	nb_lower_fn_ctx	block	6144	1	bounded	bindings, or open loops, of one function: the router sends a function with more than 400 to the HOME path, and a full count pass does the same
+main.mind	nb_lower_fn_ctx	bound	512	1	bounded	bindings, or open loops, of one function: the router sends a function with more than 400 to the HOME path, and a full count pass does the same
+main.mind	nb_lower_fn_home_ctx	block	16432	1	sound	address-taken names of one function: one more sets the flag that every name is in the table
+main.mind	nb_lower_fn_home_ctx	block	6144	1	bounded	bindings, or open loops, of one function: the router sends a function with more than 400 to the HOME path, and a full count pass does the same
+main.mind	nb_lower_parts_hb_route	block	416	1	code	a record of fixed fields
+main.mind	nb_narrowadd8_wrap	bound	128	1	code	a constant of an algorithm or of a fixed text
+main.mind	nb_patch_jmps	bound	64	1	walk	a range longer than this is split in halves
+main.mind	nb_rfl_find	bound	64	1	code	a constant of an algorithm or of a fixed text
+main.mind	nb_rfl_purge	bound	64	1	code	a constant of an algorithm or of a fixed text
+main.mind	nb_sha256	block	512	1	code	a constant of an algorithm or of a fixed text
+main.mind	nb_stack_tok_cap	cap	nb_stack_tok_cap	1	named	tokens that the stack or the arena of the running compiler can hold: refused as a capacity limit
+main.mind	nb_stream_decl_list	bound	256	1	unnamed	depth of an expression with stream use
+main.mind	nb_stream_decl_node	bound	256	1	unnamed	depth of an expression with stream use
+main.mind	nb_stream_expr_signed	bound	256	1	unnamed	depth of an expression with stream use
+main.mind	nb_strtab_bytes_cap	cap	nb_strtab_bytes_cap	1	fits	computed from the length of the source: a string of the table has source text of its own
+main.mind	nb_strtab_entries_cap	cap	nb_strtab_entries_cap	1	fits	computed from the length of the source: a string of the table has source text of its own
+main.mind	nb_tok_max_len	bound	64	1	walk	a range longer than this is split in halves
+main.mind	nb_twin_vif_cap	cap	nb_twin_vif_cap	1	sink	emissions or depth of the twin in one function: past it the function takes the HOME path under a source note
+main.mind	nb_twin_vif_depth_cap	cap	nb_twin_vif_depth_cap	1	sink	emissions or depth of the twin in one function: past it the function takes the HOME path under a source note
+main.mind	nb_twin_while_depth_cap	cap	nb_twin_while_depth_cap	1	sink	emissions or depth of the twin in one function: past it the function takes the HOME path under a source note
+main.mind	nbx_write_elf	bound	256	1	unnamed	imported C symbols, or patches, of one image
+main.mind	nbx_write_elf	bound	4096	1	unnamed	imported C symbols, or patches, of one image
+main.mind	nfn_copy_src_bytes	bound	4096	1	walk	a range longer than this is split in halves
+main.mind	probe_mixed_walk	block	2056	1	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	selftest_dtk_plan	block	16432	1	sound	address-taken names of one function: one more sets the flag that every name is in the table
+main.mind	selftest_dtk_plan	block	20480	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_avx2_dot_f32	block	2048	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_dot_f32	block	2048	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_dot_l1_q16	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_fp_binop	block	20480	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_fp_expr	block	20480	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_fp_field	block	20480	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_fp_field	block	6144	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_fp_field	block	8192	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_fp_let	block	20480	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_fp_let	block	6144	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_fp_let	block	8192	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_fp_param	block	20480	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_fp_param	block	6144	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_fp_param	block	8192	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_gemm_i8	block	2048	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_gemm_q16	block	2048	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_gemv_i16	block	2048	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_gemv_q16	block	2048	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_genf32	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_intdot	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_intdot_i16	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_intdot_q16	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_matmul_f32_v	block	4096	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_simd_dot_f32	block	2048	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_simd_dot_i16	block	2048	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_simd_dot_q16	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_tensor_batchsum_i64	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_tensor_batchsum_i64	bound	4096	5	code	extent argument of a kernel entry of the gates, no user program
+main.mind	selftest_native_elf_tensor_bcastadd_i64	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_tensor_bcastadd_i64	bound	4096	3	code	extent argument of a kernel entry of the gates, no user program
+main.mind	selftest_native_elf_tensor_colsum_i64	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_tensor_colsum_i64	bound	4096	3	code	extent argument of a kernel entry of the gates, no user program
+main.mind	selftest_native_elf_tensor_dot_i64	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_tensor_ewadd_f64	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_tensor_ewadd_i64	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_tensor_ewmul_i64	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_tensor_ewmul_i64	bound	4096	1	code	extent argument of a kernel entry of the gates, no user program
+main.mind	selftest_native_elf_tensor_matmul_i64	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_tensor_matmul_i64	bound	4096	6	code	extent argument of a kernel entry of the gates, no user program
+main.mind	selftest_native_elf_tensor_maxrowmax_i64	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_tensor_maxrowmax_i64	bound	4096	3	code	extent argument of a kernel entry of the gates, no user program
+main.mind	selftest_native_elf_tensor_relu_i64	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_tensor_relu_i64	bound	4096	1	code	extent argument of a kernel entry of the gates, no user program
+main.mind	selftest_native_elf_tensor_rowmin_i64	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_tensor_rowmin_i64	bound	4096	3	code	extent argument of a kernel entry of the gates, no user program
+main.mind	selftest_native_elf_tensor_rowsum_i64	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_tensor_rowsum_i64	bound	4096	3	code	extent argument of a kernel entry of the gates, no user program
+main.mind	selftest_native_elf_tensor_transpose_i64	block	1024	1	code	jumps or bindings of a fixed program that the compiler itself writes
+main.mind	selftest_native_elf_tensor_transpose_i64	bound	4096	3	code	extent argument of a kernel entry of the gates, no user program
+main.mind	seq_fix_deltas	block	2056	7	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	srt_native_array_cap	cap	srt_native_array_cap	1	unnamed	elements of a fixed array in a struct
+main.mind	while_alias_break_count	block	2056	1	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	while_body_measure	block	10240	1	sink	names of one `if` in a loop: ab_collect_node and the node table stop the twin at 256
+main.mind	while_if_layout	block	2056	2	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	while_nested_layout	block	2056	2	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	while_nested_layout	block	8200	1	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
+main.mind	while_nested_layout	bound	64	1	sink	carried names of one loop: one more and the twin gives up on the function, which takes the HOME path under a source note
+nb_branch_memo.mind	nbwm_jcap	bound	512	1	fits	computed from the function; the constant is the smallest size
+nb_branch_memo.mind	nbwm_names	block	12288	1	fits	computed from the function; the constant is the smallest size
+nb_float_lit2.mind	nb_d2f_round	bound	1023	1	code	a constant of an algorithm or of a fixed text
+nb_lane_keys.mind	nb_lane_dump	block	2048	1	code	a constant of an algorithm or of a fixed text
+nb_lane_report.mind	nblr_char	bound	128	1	code	a constant of an algorithm or of a fixed text
+nb_opt_licm.mind	nbl_depth_cap	cap	nbl_depth_cap	1	sound	nested loops: deeper ones are not optimised
+nb_strlit_pre.mind	slp_bal	block	528	1	sink	brackets round, or length of, a string literal: past it the twin leaves the module and the image has a source note
+nb_strlit_pre.mind	slp_bal_tok	bound	64	1	sink	brackets round, or length of, a string literal: past it the twin leaves the module and the image has a source note
+nb_strlit_pre.mind	slp_pad	bound	65536	1	sink	brackets round, or length of, a string literal: past it the twin leaves the module and the image has a source note
+nb_synth_sha2.mind	nb_sha256_round_loop	bound	64	1	code	a constant of an algorithm or of a fixed text
+nb_synth_sha2.mind	nb_sha256_wsched_loop	bound	64	1	code	a constant of an algorithm or of a fixed text
+nb_walk_ask.mind	nb_at_add	bound	1024	1	sound	names of one function: one more sets the flag that every name is in the table, so each value is copied
+nb_walk_writes.mind	nb_assigned_table	block	16400	1	sound	names of one function: one more sets the flag that every name is in the table, so each value is copied
+nbx_bind.mind	nbs_join	bound	4096	1	unnamed	extern declarations of one module, 256 parameters each: checked before a row is written
+nbx_bind.mind	nbs_registry	block	32768	1	unnamed	extern declarations of one module, 256 parameters each: checked before a row is written
+nbx_bind.mind	nbs_take	bound	4096	1	unnamed	extern declarations of one module, 256 parameters each: checked before a row is written
+nbx_cuda_rows2.mind	nbcu_digits	bound	255	1	unnamed	a number in the text of a device program
+nbx_cuda_rows2.mind	nbcu_in_byte	bound	255	1	unnamed	a number in the text of a device program
