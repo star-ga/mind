@@ -9,11 +9,13 @@ import ck_api_tools;
 import ck_case;
 import ck_imports_tools;
 import mo_state;
+import mo_table;
 
 pub fn ck_word_cases(t: i64) -> i64 {
     ck_word_given(t);
     ck_word_chain(t);
     ck_word_alias(t);
+    ck_word_item(t);
     ck_word_std(t);
     ck_word_circle(t)
 }
@@ -68,6 +70,32 @@ fn ck_word_alias(t: i64) -> i64 {
     ck_file(t, "src/b.mind", "pub fn g() -> i64 { 1 }\n");
     ck_file(t, "src/main.mind", "import a.k;\nimport a.k.g;\nimport a.b.g;\nimport a.k.no;\nfn main() -> i64 { 0 }\n");
     ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:4:1\nbuild crate.a crate.b crate")
+}
+
+// A `pub import` of an item: its alias is a word, and so is each word of the module there.
+fn ck_word_item(t: i64) -> i64 {
+    ck_case(t, "wrd-item");
+    ck_names_main(t);
+    ck_file(t, "src/a.mind", "pub import b.fb;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "pub fn fb() -> i64 { 1 }\npub fn other() -> i64 { 1 }\n");
+    ck_file(t, "src/main.mind", "import a.fb;\nimport a.other;\nimport a.f;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a crate.b crate", "result 0\nbuild crate crate.a crate.b");
+    ck_file(t, "src/main.mind", "import a.no;\nimport a.b;\nimport a.gg;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nerror type_check::E2002 src/main.mind:2:1\nerror type_check::E2002 src/main.mind:3:1\nbuild crate.a crate.b crate");
+    ck_case(t, "wrd-item-alias");
+    ck_names_main(t);
+    ck_file(t, "src/a.mind", "pub import b.fb as gg;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "pub import d.fd as hh;\npub fn fb() -> i64 { 1 }\n");
+    ck_file(t, "src/d.mind", "pub fn fd() -> i64 { 1 }\n");
+    ck_file(t, "src/main.mind", "import a.gg;\nimport crate.a.gg;\nimport a.fb;\nimport a.hh;\nimport b.hh;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a crate.b crate.d crate", "result 0\nbuild crate crate.a crate.b crate.d");
+    ck_number(t, mo_im_target(mo_import(ck_system(t), 0, 0)), 1);
+    ck_file(t, "src/main.mind", "import a.no;\nimport b.gg;\nimport a.b;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nerror type_check::E2002 src/main.mind:2:1\nerror type_check::E2002 src/main.mind:3:1\nbuild crate.a crate.b crate.d crate");
+    // Without `pub` the alias stays inside.
+    ck_file(t, "src/a.mind", "import b.fb as gg;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/main.mind", "import a.gg;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate.b crate.d crate")
 }
 
 fn ck_word_std_load(t: i64, folder: i64, lines: String, want: String) -> i64 {

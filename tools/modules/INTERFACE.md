@@ -8,6 +8,8 @@ A new function, a new code or a better text is 2.9 and so on. Each one is named 
 
 - A path that begins with `std` names the standard library and never a file of the project, with and
   without a declared list. `src/std/vec.mind` is `crate.std.vec`, `src/std.mind` is `crate.std`.
+- The word after `as` of a `pub import` is a word of the module for an item too: with
+  `pub import b.fb as gg;` in `a`, `import a.gg;` was E2002 and names `a`.
 
 Older changes stand in CHANGES.md. RULES.md has the exact rules. ANSWERS.md answers the questions of the users one by one.
 
@@ -214,7 +216,7 @@ names the only file with that stem. Two files with the stem: the import names no
 the entry has no stem here: only its key names it.
 
 A longer path names the longest beginning that is a module, **when that module knows the next word**:
-it declares it, or one of its `pub import`s brings it. Such an import brings its last word and all that
+it declares it, or one of its `pub import`s brings it. Such an import brings its last word, its alias and all that
 the module there knows, through as many files as it takes. (`a.mod` is the file `a/mod.mind`, whose key
 is that of `a`; in `a.mod.f` the word is `f`.) If not, the path names nothing: `import crate.missing;` is not an import of
 the entry. The entry is a candidate as each other file. So in the entry `a`, `import a.b;` is

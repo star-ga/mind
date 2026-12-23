@@ -50,9 +50,6 @@ fn mo_give(mo: i64, g: i64, im: i64) -> i64 {
         mo_put(t, 216, g);
         grow_push(mo_get(g, 8), t)
     }
-    if t != 0 && mo_get(im, 72) == 0 {
-        return 0;
-    }
     if t == 0 {
         if mo_is_std(mo, path) == 0 || mo_std_kind(mo, path) == 0 {
             return 0;
@@ -66,9 +63,12 @@ fn mo_give(mo: i64, g: i64, im: i64) -> i64 {
             grow_push(l, path)
         }
     }
-    mo_give_name(mo, g, im, mo_get(im, 16));
     if mo_get(im, 8) != 0 {
         mo_give_name(mo, g, im, mo_get(im, 8))
+    }
+    // The last word of an item is one that the module there declares.
+    if t == 0 || mo_get(im, 72) == 1 {
+        mo_give_name(mo, g, im, mo_get(im, 16))
     }
     0
 }
@@ -126,6 +126,9 @@ fn mo_chain_word(mo: i64, f: i64, word: i64, more: i64) -> i64 {
     while e != 0 {
         if mo_get(e, 8) - g == 0 {
             let t: i64 = mo_get(mo_get(e, 16), 64);
+            if t != 0 && mo_get(mo_get(e, 16), 72) == 0 {
+                return 1;
+            }
             if t != 0 {
                 return t;
             }
