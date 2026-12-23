@@ -19,7 +19,7 @@ fn mo_check_parse(mo: i64, f: i64) -> i64 {
     }
     if one == 1 && f - mo_entry_file(mo) != 0 {
         let b: i64 = mo_say(mo, 1, "scope::imported_file_does_not_parse", f, mo_get(f, 160));
-        mo_push_quoted(mo, b, "the entry imports `", mo_f_key(f), "`, which does not parse: ");
+        mo_push_quoted(mo, b, "imported sibling ", mo_f_path(f), " does not parse: ");
         return mo_push_name(mo, b, mo_get(f, 168));
     }
     if p == 2 {
@@ -55,7 +55,7 @@ fn mo_check_key(mo: i64, f: i64) -> i64 {
     }
     let b: i64 = mo_say(mo, level, "scope::duplicate_module_path", f, 0);
     mo_last_other(mo, mo_f_shown(g));
-    mo_push_quoted(mo, b, "two files have the key `", mo_f_key(f), "`: ");
+    mo_push_quoted(mo, b, "multiple project sources resolve to module path ", mo_f_key(f), ": ");
     mo_push_quoted(mo, b, "`", mo_f_path(g), "` and ");
     mo_push_quoted(mo, b, "`", mo_f_path(f), "`");
     if level == 0 {

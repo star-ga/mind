@@ -278,7 +278,9 @@ The package never prints and never stops the process.
 **Text.** One or more sentences without code and prefix. It holds what the user of a command needs:
 the word as it was written, the error of the system, for a lock the names and both hashes. In the
 column "Text" below, *host* means the sentence of the host for the same refusal, with full paths.
-*host +* begins with that sentence and says more. All others are texts of this package.
+*host +* begins with that sentence and says more. All others are texts of this package. A text has
+one line: where the host breaks a line, it has a blank. A fault that has a place in `Mind.toml` or
+`Mind.lock` begins with that place.
 
 **A user that reports the errors of the parser itself** passes over E1001 and E1108: they stand only
 for a file with `mo_parsed` not 0, at the first error of the front.
@@ -302,7 +304,7 @@ for a file with `mo_parsed` not 0, at the first error of the front.
 | `build::not_reached` | 0 | route 2: a file is not a part of the build | |
 | `manifest::invalid` | 1 | `Mind.toml` is not valid, with line and column in the text; a target that is neither a block of the manifest nor a class | |
 | `manifest::missing` | 1 | routes 2 and 3 without a path: no `Mind.toml` in the current folder or above | host |
-| `manifest::path` | 1 | entry or source: missing, outside the project, absolute, with `..`, or given twice | host |
+| `manifest::path` | 1 | entry or source: missing, outside the project, absolute, with `..`, or given twice. On route 2 a missing entry has the sentence of the other routes, because it says what is missing | host |
 | `manifest::entry_fallback` | 0 | route 2: the entry of the manifest is missing and `src/main.mind` or `src/lib.mind` takes its place | |
 | `manifest::untrusted` | 1 | the project or a dependency belongs to another user or others can write it | host |
 | `manifest::unused_key` | 0 | a key of the document or of `[build]` that no part of the compiler reads | |

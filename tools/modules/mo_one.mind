@@ -65,7 +65,11 @@ pub fn mo_say_no_project(mo: i64, f: i64) -> i64 {
             if at < 0 {
                 at = mo_get(im, 24);
             } else {
-                buf_push_str(names, ", ")
+                if mo_route(mo) == 3 {
+                    buf_push_str(names, "\", \"");
+                } else {
+                    buf_push_str(names, ", ")
+                }
             }
             mo_push_name(mo, names, mo_get(im, 0))
         }
@@ -73,11 +77,19 @@ pub fn mo_say_no_project(mo: i64, f: i64) -> i64 {
     }
     if mo_route(mo) == 3 {
         b = mo_say(mo, 1, "scope.missing_project", f, at);
-    } else {
-        b = mo_say(mo, 1, "type_check::E2042", f, at);
+        mo_push_quoted(mo, b, "`", mo_f_path(f), "` imports [\"");
+        buf_push_bytes(b, buf_addr(names), buf_len(names));
+        buf_push_str(b, "\"] but no project manifest governs it; the native backend needs a resolved project to know which siblings belong in the image");
+        return 0 - 1;
     }
+    b = mo_say(mo, 1, "type_check::E2042", f, at);
     buf_push_str(b, "local import(s) ");
     buf_push_bytes(b, buf_addr(names), buf_len(names));
+    if mo_route(mo) == 2 {
+        mo_push_quoted(mo, b, " in ", mo_f_path(f), " require an enclosing Mind.toml project, and no Mind.toml governs ");
+        mo_push_quoted(mo, b, "", mo_parent(mo, mo_f_path(f)), ": add a Mind.toml there (or in a parent directory) so the build compiles the imported module(s) with the entry");
+        return 0 - 1;
+    }
     buf_push_str(b, " require an enclosing Mind.toml project that declares the source set; add a Mind.toml in the file's directory or a parent");
     0 - 1
 }
@@ -88,7 +100,7 @@ fn mo_around(mo: i64, f: i64, project: i64) -> i64 {
     if mf == 0 {
         return 0 - 1;
     }
-    let entry: i64 = mo_inside(mo, project, mo_get(mf, 24), "the entry");
+    let entry: i64 = mo_inside(mo, project, mo_get(mf, 24), "manifest entry");
     let l: i64 = mo_list(mo);
     if entry < 0 || mo_project_files(mo, mf, entry, f, 0, 0, l) < 0 {
         return 0 - 1;

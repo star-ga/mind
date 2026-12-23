@@ -133,30 +133,42 @@ pub fn mo_read_folder(mo: i64, path: i64, l: i64) -> i64 {
     n
 }
 
-// The words of the kernel for an error.
-pub fn mo_push_errno(b: i64, r: i64) -> i64 {
-    let n: i64 = 0 - r;
+fn mo_errno_text(n: i64) -> String {
     if n == 2 {
-        return buf_push_str(b, "no such file or folder");
+        return "No such file or directory";
+    }
+    if n == 5 {
+        return "Input/output error";
     }
     if n == 13 {
-        return buf_push_str(b, "permission denied");
+        return "Permission denied";
     }
     if n == 20 {
-        return buf_push_str(b, "not a folder");
+        return "Not a directory";
+    }
+    if n == 21 {
+        return "Is a directory";
     }
     if n == 36 {
-        return buf_push_str(b, "the path is too long");
+        return "File name too long";
     }
     if n == 40 {
-        return buf_push_str(b, "too many links");
+        return "Too many levels of symbolic links";
     }
+    "the system refused it"
+}
+
+// The words of the system for an error.
+pub fn mo_push_errno(b: i64, r: i64) -> i64 {
+    let n: i64 = 0 - r;
     if n == 1000 {
         return buf_push_str(b, "it is a link to a file that does not lie in the project folder");
     }
     if n == 1001 {
         return buf_push_str(b, "it is a link to a file with two names in the project folder");
     }
-    buf_push_str(b, "the system refused it, error ");
-    buf_push_i64(b, n)
+    buf_push_str(b, mo_errno_text(n));
+    buf_push_str(b, " (os error ");
+    buf_push_i64(b, n);
+    buf_push_str(b, ")")
 }

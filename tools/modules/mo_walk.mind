@@ -38,8 +38,8 @@ pub fn mo_say_unreadable(mo: i64, path: i64, r: i64) -> i64 {
 
 fn mo_say_outside(mo: i64, path: i64, root: i64) -> i64 {
     let b: i64 = mo_say_at(mo, mo_get(mo, 176), "manifest::path", path);
-    mo_push_quoted(mo, b, "`", path, "` lies outside the project folder ");
-    mo_push_quoted(mo, b, "`", root, "`");
+    mo_push_quoted(mo, b, "source symlink ", path, " resolves outside project root ");
+    mo_push_name(mo, b, root);
     0 - 1
 }
 

@@ -14,12 +14,9 @@ import mo_state;
 import mo_std;
 import mo_walk;
 
-fn mo_say_clash(mo: i64, code: String, dep: i64, f: i64, g: i64) -> i64 {
+fn mo_say_clash(mo: i64, code: String, f: i64, g: i64) -> i64 {
     let b: i64 = mo_say_at(mo, mo_get(mo, 176), code, mo_f_path(f));
     mo_last_other(mo, mo_f_path(g));
-    mo_push_quoted(mo, b, "`", mo_f_path(f), "` of the dependency ");
-    mo_push_quoted(mo, b, "`", dep, "` and ");
-    mo_push_quoted(mo, b, "`", mo_f_path(g), "` have ");
     b
 }
 
@@ -40,8 +37,11 @@ fn mo_add_dep(mo: i64, d: i64, all: i64) -> i64 {
                 g = twin;
             }
             if g != 0 {
-                let b: i64 = mo_say_clash(mo, "dependency::key_clash", mo_get(d, 0), f, g);
-                mo_push_quoted(mo, b, "the key `", key, "`: a key may live in one source root only");
+                let b: i64 = mo_say_clash(mo, "dependency::key_clash", f, g);
+                mo_push_quoted(mo, b, "module `", key, "` of path dependency ");
+                mo_push_quoted(mo, b, "`", mo_get(d, 0), "` (");
+                mo_push_quoted(mo, b, "", mo_f_path(f), ") is also in ");
+                mo_push_quoted(mo, b, "", mo_f_path(g), ": a module name may live in one source root only");
                 return 0 - 1;
             }
             mo_map_file(mo, f, 1);
@@ -87,8 +87,11 @@ fn mo_stems_clash(mo: i64, all: i64) -> i64 {
             let e: i64 = mo_map(mo, mo_f_stem(f));
             let g: i64 = mo_get(e, 24);
             if g != 0 && (mo_get(f, 56) != 0 || mo_get(g, 56) != 0) {
-                let b: i64 = mo_say_clash(mo, "dependency::file_name_clash", mo_get(f, 56), f, g);
-                mo_push_quoted(mo, b, "the file name `", mo_f_stem(f), "`: a dependency may not use the file name of another module");
+                let b: i64 = mo_say_clash(mo, "dependency::file_name_clash", f, g);
+                mo_push_quoted(mo, b, "", mo_f_path(g), " and ");
+                mo_push_quoted(mo, b, "", mo_f_path(f), " share the file name ");
+                mo_push_quoted(mo, b, "`", mo_f_stem(f), "`: path dependency ");
+                mo_push_quoted(mo, b, "`", mo_get(f, 56), "` may not reuse the file name of another module of the build");
                 return 0 - 1;
             }
             if g == 0 {

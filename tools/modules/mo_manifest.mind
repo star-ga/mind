@@ -8,7 +8,7 @@
 //     [32] 1 = the entry is written  [40] target of `[build]`  [48] 1 = a shared library
 //     [56] dependencies  [64] reader
 // dependency: [0] name  [8] text of the path or of `git`, or 0  [16] 1 version, 2 git, 3 path
-//     [24] offset  [32] full folder  [40] source root  [48] files  [56] 1 = `Mind.lock` names it
+//     [24] offset  [32] full folder  [40] source root  [48] files
 
 import front_buf;
 import front_lex;

@@ -54,6 +54,14 @@ pub fn mo_last_other(mo: i64, path: i64) -> i64 {
     mo_put(grow_get(l, grow_len(l) - 1), 64, path)
 }
 
+// Put `before` in front of the text of the error that was begun last.
+pub fn mo_last_before(mo: i64, before: i64) -> i64 {
+    let old: i64 = mo_last_text(mo);
+    let l: i64 = mo_errors(mo);
+    buf_push_bytes(before, buf_addr(old), buf_len(old));
+    mo_put(grow_get(l, grow_len(l) - 1), 16, before)
+}
+
 // `<before><name><after>`
 pub fn mo_push_quoted(mo: i64, b: i64, before: String, n: i64, after: String) -> i64 {
     buf_push_str(b, before);

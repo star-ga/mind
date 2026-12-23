@@ -18,25 +18,19 @@ import mo_sys;
 import mo_trust;
 import mo_walk;
 
-fn mo_say_dep(mo: i64, mf: i64, d: i64) -> i64 {
-    let b: i64 = mo_say_toml(mo_get(mf, 64), mo_get(mf, 8), "dependency::path", mo_get(d, 24));
-    mo_push_quoted(mo, b, "the path dependency `", mo_get(d, 0), "` ");
+// `path dependency `name` (path = "..."): `
+fn mo_push_dep(mo: i64, b: i64, d: i64) -> i64 {
+    mo_push_quoted(mo, b, "path dependency `", mo_get(d, 0), "` (path = ");
+    mo_push_quoted(mo, b, "\"", mo_get(d, 8), "\"): ");
     b
 }
 
-fn mo_dep_files(mo: i64, mf: i64, d: i64) -> i64 {
-    let raw: i64 = mo_get(d, 8);
-    let folder: i64 = mo_full(mo, mo_get(mf, 0), mo_name_addr(mo, raw), mo_name_len(mo, raw));
-    if folder < 0 {
-        let b: i64 = mo_say_dep(mo, mf, d);
-        mo_push_quoted(mo, b, "has the path `", raw, "`: ");
-        mo_push_errno(b, folder);
-        return 0 - 1;
-    }
-    if mo_kind(mo, mo_name_addr(mo, folder), 1) != 2 {
-        mo_push_quoted(mo, mo_say_dep(mo, mf, d), "has the path `", raw, "`, which is not a folder");
-        return 0 - 1;
-    }
+fn mo_say_dep(mo: i64, mf: i64, d: i64) -> i64 {
+    mo_push_dep(mo, mo_say_toml(mo_get(mf, 64), mo_get(mf, 8), "dependency::path", mo_get(d, 24)), d)
+}
+
+// What the project of a dependency gives. Returns 0, or -1 and an error.
+fn mo_dep_project(mo: i64, d: i64, folder: i64) -> i64 {
     if mo_trusted(mo, folder, "Mind.toml") == 0 {
         return 0 - 1;
     }
@@ -44,7 +38,7 @@ fn mo_dep_files(mo: i64, mf: i64, d: i64) -> i64 {
     if own == 0 {
         return 0 - 1;
     }
-    let entry: i64 = mo_inside(mo, folder, mo_get(own, 24), "the entry");
+    let entry: i64 = mo_inside(mo, folder, mo_get(own, 24), "manifest entry");
     if entry < 0 {
         return 0 - 1;
     }
@@ -52,6 +46,26 @@ fn mo_dep_files(mo: i64, mf: i64, d: i64) -> i64 {
     mo_put(d, 40, mo_parent(mo, entry));
     mo_put(d, 48, mo_list(mo));
     mo_walk_project(mo, mo_get(d, 40), folder, mo_get(d, 48))
+}
+
+fn mo_dep_files(mo: i64, mf: i64, d: i64) -> i64 {
+    let raw: i64 = mo_get(d, 8);
+    let folder: i64 = mo_full(mo, mo_get(mf, 0), mo_name_addr(mo, raw), mo_name_len(mo, raw));
+    if folder < 0 {
+        let b: i64 = mo_say_dep(mo, mf, d);
+        buf_push_str(b, "the path cannot be resolved: ");
+        mo_push_errno(b, folder);
+        return 0 - 1;
+    }
+    if mo_kind(mo, mo_name_addr(mo, folder), 1) != 2 {
+        mo_push_quoted(mo, mo_say_dep(mo, mf, d), "", folder, " is not a directory");
+        return 0 - 1;
+    }
+    if mo_dep_project(mo, d, folder) < 0 {
+        mo_last_before(mo, mo_push_dep(mo, mo_text(mo), d));
+        return 0 - 1;
+    }
+    0
 }
 
 // Read the files of each path dependency and test the lock. The system then holds the list of

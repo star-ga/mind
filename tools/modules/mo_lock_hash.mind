@@ -1,0 +1,104 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The hash of a folder that `Mind.lock` holds: SHA-256 over the paths and the hashes of all files.
+
+import front_buf;
+import front_mem;
+import mo_error;
+import mo_path;
+import mo_sort;
+import mo_state;
+import mo_sys;
+import std.sha256;
+
+fn mo_push_hash(mo: i64, b: i64, a: i64, len: i64) -> i64 {
+    let raw: i64 = mem_alloc(mo_mem(mo), 32);
+    let hex: String = "0123456789abcdef";
+    sha256(a, len, raw);
+    let mut i: i64 = 0;
+    while i < 32 {
+        let v: i64 = __mind_load_i8(raw + i) & 255;
+        buf_push_byte(b, __mind_load_i8(hex.addr + (v >> 4)));
+        buf_push_byte(b, __mind_load_i8(hex.addr + (v & 15)));
+        i = i + 1;
+    }
+    0
+}
+
+// Add a record for each file below the folder: [0] path  [8] buffer with its hash. `b` holds one
+// file at a time. Returns 0 or -errno. A folder below that cannot be read is left out from there.
+fn mo_hash_files(mo: i64, folder: i64, b: i64, out: i64) -> i64 {
+    let l: i64 = mo_list(mo);
+    let r: i64 = mo_read_folder(mo, mo_name_addr(mo, folder), l);
+    if r < 0 {
+        return r;
+    }
+    mo_sort(mo, l, mo_by_first());
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let name: i64 = mo_get(grow_get(l, i), 0);
+        let mut k: i64 = mo_get(grow_get(l, i), 8);
+        i = i + 1;
+        if mo_name_is(mo, name, ".git") == 0 && mo_name_is(mo, name, ".mind_tree_sha256") == 0 {
+            let path: i64 = mo_join(mo, folder, mo_name_addr(mo, name), mo_name_len(mo, name));
+            if k == 0 || k == 10 {
+                k = 0;
+                if mo_kind(mo, mo_name_addr(mo, path), 1) == 1 {
+                    k = 8;
+                }
+                if mo_kind(mo, mo_name_addr(mo, path), 1) == 2 {
+                    k = 4;
+                }
+            }
+            if k == 4 {
+                let e: i64 = mo_hash_files(mo, path, b, out);
+                if e < 0 {
+                    let t: i64 = mo_say_at(mo, 0, "source::unreadable", path);
+                    mo_push_quoted(mo, t, "the folder `", path, "` does not count for the hash of the dependency: ");
+                    mo_push_errno(t, e)
+                }
+            }
+            if k == 8 {
+                buf_set_len(b, 0);
+                let e: i64 = mo_read_path(mo_name_addr(mo, path), b, mo_stat2(mo));
+                if e < 0 {
+                    return e;
+                }
+                let rec: i64 = mem_alloc(mo_mem(mo), 16);
+                mo_put(rec, 0, path);
+                mo_put(rec, 8, mo_text(mo));
+                mo_push_hash(mo, mo_get(rec, 8), buf_addr(b), buf_len(b));
+                grow_push(out, rec)
+            }
+        }
+    }
+    0
+}
+
+// The hash of a folder as a name, or -errno.
+pub fn mo_folder_hash(mo: i64, folder: i64) -> i64 {
+    let files: i64 = mo_list(mo);
+    let r: i64 = mo_hash_files(mo, folder, mo_text(mo), files);
+    if r < 0 {
+        return r;
+    }
+    mo_sort(mo, files, mo_by_first());
+    let all: i64 = mo_text(mo);
+    let from: i64 = mo_name_len(mo, mo_join_text(mo, folder, ""));
+    let mut i: i64 = 0;
+    while i < grow_len(files) {
+        let path: i64 = mo_get(grow_get(files, i), 0);
+        let hash: i64 = mo_get(grow_get(files, i), 8);
+        buf_push_bytes(all, mo_name_addr(mo, path) + from, mo_name_len(mo, path) - from);
+        buf_push_byte(all, 0);
+        buf_push_bytes(all, buf_addr(hash), buf_len(hash));
+        buf_push_byte(all, 0);
+        i = i + 1;
+    }
+    let b: i64 = mo_text(mo);
+    buf_reserve(all, 1);
+    mo_push_hash(mo, b, buf_addr(all), buf_len(all));
+    mo_name_buf(mo, b)
+}

@@ -17,7 +17,7 @@ import mo_toml;
 fn mo_say_path(mo: i64, root: i64, what: String, raw: i64) -> i64 {
     let b: i64 = mo_say_at(mo, mo_get(mo, 176), "manifest::path", mo_join_text(mo, root, "Mind.toml"));
     buf_push_str(b, what);
-    mo_push_quoted(mo, b, " `", raw, "` ");
+    mo_push_quoted(mo, b, " \"", raw, "\" ");
     b
 }
 
@@ -40,24 +40,31 @@ fn mo_leaves(mo: i64, raw: i64) -> i64 {
 }
 
 // The full path of the file `raw` of the project folder `root`, or -1 and an error.
+// `what` is `manifest entry` or `declared source`.
 pub fn mo_inside(mo: i64, root: i64, raw: i64, what: String) -> i64 {
     if mo_leaves(mo, raw) == 1 {
-        buf_push_str(mo_say_path(mo, root, what, raw), "must be a path from the project folder, without `..`");
+        buf_push_str(mo_say_path(mo, root, what, raw), "must be project-root-relative (no absolute or \"..\")");
         return 0 - 1;
     }
     let real: i64 = mo_full(mo, root, mo_name_addr(mo, raw), mo_name_len(mo, raw));
     if real < 0 && real - mo_far() != 0 {
         let b: i64 = mo_say_path(mo, root, what, raw);
-        buf_push_str(b, "cannot be read: ");
+        buf_push_str(b, "cannot be resolved inside project root: ");
         mo_push_errno(b, real);
         return 0 - 1;
     }
     if real < 0 || mo_below(mo, real, root) == 0 {
-        mo_push_quoted(mo, mo_say_path(mo, root, what, raw), "leads out of the project folder `", root, "`");
+        mo_push_quoted(mo, mo_say_path(mo, root, what, raw), "resolves outside project root ", root, "");
         return 0 - 1;
     }
     if mo_kind(mo, mo_name_addr(mo, real), 1) != 1 {
-        buf_push_str(mo_say_path(mo, root, what, raw), "is not a file");
+        let b: i64 = mo_say_at(mo, mo_get(mo, 176), "manifest::path", mo_join_text(mo, root, "Mind.toml"));
+        if __mind_load_i8(what.addr) == 109 {
+            mo_push_quoted(mo, b, "Entry file not found: ", real, "");
+            return 0 - 1;
+        }
+        mo_push_quoted(mo, b, "declared source not found: ", real, "");
+        mo_push_quoted(mo, b, " (listed as \"", raw, "\" in Mind.toml [targets.*].sources)");
         return 0 - 1;
     }
     real
@@ -142,13 +149,13 @@ pub fn mo_listed(mo: i64, mf: i64, list: i64, entry: i64, out: i64) -> i64 {
     mo_maps_clear(mo);
     while r == 0 && i < grow_len(l) {
         let raw: i64 = mo_get(grow_get(l, i), 8);
-        let path: i64 = mo_inside(mo, root, raw, "the source");
+        let path: i64 = mo_inside(mo, root, raw, "declared source");
         if path < 0 {
             r = 0 - 1;
         } else {
             let e: i64 = mo_map(mo, path);
             if mo_get(e, 88) != 0 {
-                buf_push_str(mo_say_path(mo, root, "the source", raw), "stands twice in the list of the target");
+                buf_push_str(mo_say_path(mo, root, "declared source", raw), "appears more than once in Mind.toml [targets.*].sources");
                 r = 0 - 1;
             }
             mo_put(e, 88, 1);

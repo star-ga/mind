@@ -150,9 +150,9 @@ fn mo_good_state(mo: i64, s: i64, b: i64) -> i64 {
     let mode: i64 = mo_stat_mode(s);
     let uid: i64 = __mind_sys_getuid();
     if mo_stat_user(s) - uid != 0 {
-        buf_push_str(b, "belongs to user ");
+        buf_push_str(b, "is owned by uid ");
         buf_push_i64(b, mo_stat_user(s));
-        buf_push_str(b, " and not to user ");
+        buf_push_str(b, ", not ");
         buf_push_i64(b, uid);
         return 0;
     }
@@ -160,11 +160,11 @@ fn mo_good_state(mo: i64, s: i64, b: i64) -> i64 {
         return 1;
     }
     if (mode & 2) != 0 {
-        buf_push_str(b, "can be written by each user");
+        buf_push_str(b, "is writable by others");
         return 0;
     }
     if (mode & 16) != 0 && mo_private_group(mo, mo_stat_group(s), uid) == 0 {
-        buf_push_str(b, "can be written by its group");
+        buf_push_str(b, "is writable by its group");
         return 0;
     }
     1
@@ -196,10 +196,14 @@ pub fn mo_trusted(mo: i64, folder: i64, marker: String) -> i64 {
         if i == 0 {
             follow = 0;
         }
-        mo_push_quoted(mo, b, "`", p, "` ");
+        if i == 2 {
+            buf_push_str(b, "its directory ");
+        } else {
+            buf_push_str(b, "it ")
+        }
         let r: i64 = mo_stat_path(s, mo_name_addr(mo, p), follow);
         if r < 0 {
-            mo_push_errno(b, r);
+            buf_push_str(b, "cannot be inspected");
             bad = 1;
         } else {
             if mo_good_state(mo, s, b) == 0 {
@@ -214,7 +218,9 @@ pub fn mo_trusted(mo: i64, folder: i64, marker: String) -> i64 {
         return 1;
     }
     let e: i64 = mo_say_at(mo, mo_get(mo, 176), "manifest::untrusted", path);
+    mo_push_quoted(mo, e, "refusing ", path, ": ");
     buf_push_bytes(e, buf_addr(b), buf_len(b));
-    buf_push_str(e, ". A project must belong to its user");
+    buf_push_str(e, ". A project boundary must belong to you: take over the directory, or set ");
+    mo_push_quoted(mo, e, "MINDC_TRUST_DIR=", folder, " to trust exactly that directory");
     0
 }

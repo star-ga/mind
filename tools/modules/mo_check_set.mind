@@ -42,7 +42,7 @@ pub fn mo_common(mo: i64, l: i64) -> i64 {
 // The files of the project for a check, or -1. Its errors are notes, for the check goes on with
 // the files below the folder.
 fn mo_of_project(mo: i64, mf: i64, out: i64) -> i64 {
-    let entry: i64 = mo_inside(mo, mo_get(mf, 0), mo_get(mf, 24), "the entry");
+    let entry: i64 = mo_inside(mo, mo_get(mf, 0), mo_get(mf, 24), "manifest entry");
     let l: i64 = mo_list(mo);
     if entry < 0 || mo_project_files(mo, mf, entry, 0, 0, 0, l) < 0 {
         return 0 - 1;
