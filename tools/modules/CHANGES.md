@@ -2,6 +2,11 @@
 
 The newest changes stand at the top of INTERFACE.md. Section numbers are those of INTERFACE.md.
 
+**New in 2.5.** No function and no code is new.
+
+- Route 0 with a folder: a link to a folder above it is left out. The files came again under longer paths,
+  and now and then the system refused such a path, so the result was 2 for a folder without a fault.
+
 **New in 2.4.** No function and no code is new.
 
 - RULES.md is new: the exact rules for the corners. Sentences of this file that said more than the

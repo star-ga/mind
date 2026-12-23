@@ -33,7 +33,11 @@ sentences of it meet, and what a corner gives. The cases stand in `tools/modules
   the note `source::link_outside` when not.
 - A check of a named folder follows each link and keeps the path as it is written, so a link to a folder
   beside it brings its files again. A link to a folder above it, or to its own folder, is left out. The
-  host goes on there until the system refuses the path. A project has each file once. `mo_path` of a named link that no project holds is the path of the link.
+  host goes on there until the system refuses the path. A project has each file once.
+- Links to one folder from several places bring its files once for each way, so each level of such links
+  can double them. After 10,000 folders and files behind links the check ends with `source::link_limit`
+  and the result 2. It names the folder where it ended. A folder without links has no such bound.
+- `mo_path` of a named link that no project holds is the path of the link.
 - **Ignore files.** `.gitignore` and `.git/info/exclude` of the repository. Without a repository the
   `.gitignore` of the current folder. One in a folder below is not read. `use_ignore_file = false` in
   `[mindcraft.vcs]` of the project around the current folder switches them off, also for a named
@@ -43,7 +47,8 @@ sentences of it meet, and what a corner gives. The cases stand in `tools/modules
 - A `Mind.toml` whose first line says that a build of one file made it is no project.
 - **Not reached.** The shared name is a public function of both files, or a constant of both, public or
   not. The errors of a file that is left out do not count.
-- On route 0 a source that cannot be read stays a module: `mo_parsed` is 4, the result is 1.
+- On route 0 a source that cannot be read stays a module: `mo_parsed` is 4, the result is 1. In a project
+  that is so on each route for a source that an import names, and one that nobody needs is no error.
 
 ## 3. Dependencies
 
@@ -53,7 +58,9 @@ sentences of it meet, and what a corner gives. The cases stand in `tools/modules
   git and no other one. A dependency by version has no place in it. `schema_version` is not compared.
 - A dependency on the project itself or on a folder above it has no right lock, because `Mind.lock` is
   a part of the hash.
-- The hash is made over all files of the folder except `.git` and `.mind_tree_sha256`.
+- The hash is made over all files of the folder except `.git` and `.mind_tree_sha256`. It follows links,
+  with the bound of section 2. A name counts as text: each part that is not UTF-8 as one U+FFFD, and
+  `\` as `/`.
 - `dependency::key_clash`: one key in two source roots, or one file that lies in two of them, also when
   nothing reaches it. `dependency::file_name_clash`: only when both files are in the set.
 - What is tested for the owner: `Mind.toml` and its folder, of the project and of each dependency by
@@ -71,7 +78,14 @@ sentences of it meet, and what a corner gives. The cases stand in `tools/modules
 - A file that does not parse knows each word: `import a.f;` names `a`, and the error of `a` stands alone.
 - `mo_owner` knows more words than the host accepts in front of a name: with `import a;` it answers for
   `crate.a` too, and with `import a.mod;` for `a`. The host refuses `crate.a.f` and `a.f` there.
-- A cycle has one note however many imports lead into it.
+- A `pub import` brings the last word of its path, the word after `as`, and each word that the module
+  there knows. Words behind the name of a module are asked of that module: with `pub import b;` in `a`,
+  `import a.b.f;` asks `b` for `f` and names `a`. A circle of such imports ends.
+- The words of a standard module that is brought so are known when `mo_set_std` gave the folder and the
+  module has a source there. If not, a word that nothing else has is the note `import::not_checked`.
+- A cycle has one note, at the import that closes it on the way from the first module. When more imports
+  of that file lead to the same module, it stands at the first. A second way through files that were
+  seen already has no note of its own.
 
 ## 5. Declarations
 

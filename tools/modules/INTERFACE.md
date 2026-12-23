@@ -1,13 +1,19 @@
 # The module system in MIND: interface
 
-Version 2.5. `mo_interface()` gives 2. The check command, the type check, the driver and the lint
+Version 2.6. `mo_interface()` gives 2. The check command, the type check, the driver and the lint
 tool build on it. A later change of a function, of a cell or of the meaning of a code is version 3.
-A new function, a new code or a better text is 2.6 and so on. Each one is named here.
+A new function, a new code or a better text is 2.7 and so on. Each one is named here.
 
-**New in 2.5.** No function and no code is new.
+**New in 2.6.** No function changes. Two codes are new: `import::not_checked` and `source::link_limit`.
 
-- Route 0 with a folder: a link to a folder above it is left out. The files came again under longer paths,
-  and now and then the system refused such a path, so the result was 2 for a folder without a fault.
+- An import of a word that a module does not have is E2002 also when that module has a `pub import`:
+  the word is searched through all of them (section 5). Each word was right there.
+- The project must belong to the effective user, not to the real one. A folder with links that multiply
+  ends with an error and not with the memory (section 9).
+- A source whose state the system does not tell is `source::unreadable` and not a missing import. The
+  hash of a dependency is right for a file name that is not UTF-8.
+- Each note comes once on route 3 too. The texts of E2042, `scope.missing_project` and
+  `dependency::lock` are those of the host to the last byte (section 7).
 
 Older changes stand in CHANGES.md. RULES.md has the exact rules. ANSWERS.md answers the questions of the users one by one.
 
@@ -206,8 +212,10 @@ or of a set of the caller has no project: there it is the lowest folder that hol
 names the only file with that stem. Two files with the stem: the import names nothing. The file of
 the entry has no stem here: only its key names it.
 
-A longer path names the longest beginning that is a module, **when that module declares the next
-word or has a `pub import`**. (`a.mod` is the file `a/mod.mind`, whose key is that of `a`; in `a.mod.f` the word is `f`.) If not, the path names nothing: `import crate.missing;` is not an import of
+A longer path names the longest beginning that is a module, **when that module knows the next word**:
+it declares it, or one of its `pub import`s brings it. Such an import brings its last word and all that
+the module there knows, through as many files as it takes. (`a.mod` is the file `a/mod.mind`, whose key
+is that of `a`; in `a.mod.f` the word is `f`.) If not, the path names nothing: `import crate.missing;` is not an import of
 the entry. The entry is a candidate as each other file. So in the entry `a`, `import a.b;` is
 `import::self` when `a` declares `b`, and E2002 when it does not. In another file it is an import of
 the entry, and with an import back it is a cycle, a note on each route.
@@ -256,7 +264,7 @@ Errors without a path come first.
 | `mo_er_code(er)`, `mo_er_text(er)` | names |
 | `mo_er_path(er, k)` | name of the path. `k` 0: the file or folder of the error. `k` 1: the other file, of an error on two files. 0 when there is none. It answers also after the result 2 |
 | `mo_er_module(er)`, `mo_er_at(er)` | module or -1, offset |
-| `mo_er_line(mo, er)`, `mo_er_column(mo, er)` | from 1. The column counts bytes, as the front does. 0 for an error without a module: a text on `Mind.toml` holds its line and column |
+| `mo_er_line(mo, er)`, `mo_er_column(mo, er)` | from 1. The column counts bytes, as the front does. 0 for an error without a place in a source: a text on `Mind.toml` holds its line and column. `type_check::E2042` and `scope.missing_project` stand at the first local import of the named file, and their module is -1, because there is no set |
 
 The package never prints and never stops the process.
 
@@ -276,9 +284,10 @@ for a file with `mo_parsed` not 0, at the first error of the front.
 | `type_check::E1108` | 1 | the same, nested deeper than the front reads | |
 | `type_check::E2002` | 1 | each route: an import that names nothing, used or not; a `std` import in a body. For a set without a project see the next row | |
 | `import::not_in_set` | 0 | route 0, a set without a project (section 2): a local import that names nothing in the set | |
+| `import::not_checked` | 0 | the module that the import names has a `pub import` of a standard module, and nobody can tell whether the word is there: `mo_set_std` was not called, or the module has no source | |
 | `type_check::E2042` | 1 | routes 0 to 2: the file has a local import and no project holds it | host |
 | `import::self` | 1 | a module imports itself | |
-| `import::cycle` | 0 | a cycle of two or more modules, once, at the import that closes it | |
+| `import::cycle` | 0 | a cycle of two or more modules, once, at the first import that closes it | |
 | `import::not_an_item` | 0 | a local import in a body | |
 | `scope.std_module_not_in_native_seed` | 1 | route 3: shipped, but a native build cannot call it. A built-in module without a source: 0 | |
 | `scope.missing_project` | 1 | route 3: as E2042 | host |
@@ -297,11 +306,12 @@ for a file with `mo_parsed` not 0, at the first error of the front.
 | `manifest::unused_key` | 0 | a key of the document or of `[build]` that no part of the compiler reads | |
 | `manifest::not_checked` | 0 | `[mind]` names a window of compiler versions and nobody called `mo_set_version`: the command must test it. `[workspace]`: its members are not a part of the set | |
 | `dependency::path` | 1 | the folder of a dependency cannot be used | host |
-| `dependency::lock` | 1 | `Mind.lock` is missing, not valid, or does not match | host |
+| `dependency::lock` | 1 | `Mind.lock` is missing, not valid, or does not match. For one that is not valid a note with this code gives the place and the reason | host |
 | `dependency::key_clash` | 1 | one key in two source roots, also when nothing reaches the file | host |
 | `dependency::file_name_clash` | 1 | one file name in two source roots, both files in the set | host |
 | `dependency::not_used` | 0 | a dependency by version or by git gives no file to the set | |
-| `source::unreadable` | 1 | a file of the set, or the named path, cannot be read. A folder that a project walks, and a pipe or a device, is left out with level 0. Routes 1 and 3: also a source that is not UTF-8, reached or not, but the named file and the entry have E1001 | host for a source that is not UTF-8 |
+| `source::unreadable` | 1 | a file of the set, or the named path, cannot be read, also when the system tells no more than its name. A folder that a project walks, and a pipe or a device, is left out with level 0. Routes 1 and 3: also a source that is not UTF-8, reached or not, but the named file and the entry have E1001 | host for a source that is not UTF-8 |
+| `source::link_limit` | 1 | route 0 with a folder: too much stands behind links (section 9) | |
 | `source::link_outside` | 0 | a link to a regular file leads out of the project and its own name is not that of a source | |
 | `source::other_text` | 1 | `mo_set_text` had another path than `mo_load`: result 2 | |
 
@@ -334,6 +344,8 @@ a build refuses.
 | 256 levels of nesting in a source, 200 levels in an expression | E1108, from the front |
 | a path of more than 4,095 bytes | `source::unreadable` |
 | the search for a project | without a path: up to the home folder, to the root of a file system (a mount point) or to `/`. For a file or a folder: up to the folder of the repository (`.git`); without a repository only its own folder, and the current folder when that one holds it |
+| 10,000 folders and files behind links, in a check of a named folder and in the hash of a dependency. Links to one folder from several places bring it once for each way, so they multiply. What no link leads to does not count | `source::link_limit`, `dependency::lock` |
+| the user is the owner of `/proc/self`, the effective one | without `/proc` it is the real one |
 | groups: a folder that its group can write is trusted only when `/etc/passwd` and `/etc/group` show that the group is the own one of the user | accounts of a directory service are not seen: `manifest::untrusted` |
 | one open tree takes at least 2 MB of address space; a native image has 1 GB | drop trees that are not needed |
 | the target of a link to a file is found by its identity among the files of the project | a link that leads out is an error or a note (section 7), and a link to a file with two hard names in the project is `source::unreadable` |
