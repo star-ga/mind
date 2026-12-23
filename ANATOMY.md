@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4174 | **Est. tokens:** ~6,785,743
-**Generated:** 2026-12-23 07:57 UTC
+**Files:** 4253 | **Est. tokens:** ~6,929,205
+**Generated:** 2026-12-23 15:47 UTC
 
 ## Token Budget Guide
 
@@ -22,10 +22,10 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 35 | ~43,660 |
+| `./` | 35 | ~43,696 |
 | `agents/` | 1 | ~436 |
 | `.agents/skills/mindc-development/` | 1 | ~235 |
-| `.arch-mind/` | 2 | ~937 |
+| `.arch-mind/` | 2 | ~991 |
 | `assets/logo/` | 1 | ~453 |
 | `audits/` | 6 | ~607 |
 | `audits/native-direct-2026-10-20/` | 5 | ~1,449 |
@@ -45,12 +45,12 @@
 | `build_support/` | 1 | ~1,197 |
 | `.cargo/` | 1 | ~130 |
 | `config/` | 2 | ~3,857 |
-| `docs/` | 49 | ~152,871 |
+| `docs/` | 49 | ~152,948 |
 | `docs/backends/` | 1 | ~1,482 |
 | `docs/benchmarks/` | 3 | ~9,085 |
 | `docs/compiler/` | 11 | ~30,424 |
 | `docs/design/` | 5 | ~12,746 |
-| `docs/gates/` | 3 | ~5,861 |
+| `docs/gates/` | 4 | ~9,110 |
 | `docs/mindcraft/` | 3 | ~7,086 |
 | `docs/rfcs/` | 35 | ~179,087 |
 | `docs/roadmap/` | 1 | ~5,187 |
@@ -69,7 +69,7 @@
 | `examples/grammar_mask/` | 2 | ~4,677 |
 | `examples/halbach_q16/` | 2 | ~7,856 |
 | `examples/lexer/` | 6 | ~8,888 |
-| `examples/mindc_mind/` | 384 | ~1,158,696 |
+| `examples/mindc_mind/` | 384 | ~1,158,739 |
 | `examples/mindc_mind/testdata/` | 16 | ~48,713 |
 | `examples/mindc_mind/testdata/backend_native_bridge/` | 9 | ~1,078 |
 | `examples/mindc_mind/testdata/compiler_parts/` | 2 | ~4,469 |
@@ -91,7 +91,7 @@
 | `examples/mindc_mind/testdata/native_libc_io/` | 8 | ~15,321 |
 | `examples/mindc_mind/testdata/native_libc_rows/` | 20 | ~11,788 |
 | `examples/mindc_mind/testdata/native_libc_startup/` | 3 | ~1,539 |
-| `examples/mindc_mind/testdata/native_measure/` | 5 | ~1,521 |
+| `examples/mindc_mind/testdata/native_measure/` | 5 | ~1,572 |
 | `examples/mindc_mind/testdata/native_misc/` | 47 | ~6,151 |
 | `examples/mindc_mind/testdata/native_record_array/` | 42 | ~2,926 |
 | `examples/mindc_mind/testdata/native_record_trace/` | 13 | ~2,127 |
@@ -129,10 +129,12 @@
 | `examples/zoo/` | 6 | ~12,518 |
 | `experiments/global-vs-local/` | 7 | ~6,487 |
 | `.githooks/` | 4 | ~1,755 |
-| `.github/` | 4 | ~944 |
+| `.github/` | 4 | ~954 |
 | `.github/actions/avx2-neon-digest/` | 1 | ~807 |
 | `.github/actions/glibc-floor-smoke/` | 1 | ~1,395 |
 | `.github/actions/install-mlir-toolchain/` | 1 | ~1,746 |
+| `.github/actions/mic3-reader/` | 1 | ~973 |
+| `.github/actions/mind-front/` | 1 | ~529 |
 | `.github/actions/native-lane-count/` | 1 | ~341 |
 | `.github/actions/nonempty-artifact/` | 1 | ~152 |
 | `.github/actions/package-release/` | 1 | ~1,257 |
@@ -140,15 +142,15 @@
 | `.github/actions/release-artifact-smoke/` | 1 | ~3,838 |
 | `.github/actions/seed-ledger/` | 1 | ~252 |
 | `.github/actions/std-evidence-checks/` | 1 | ~779 |
-| `.github/actions/std-example-programs/` | 1 | ~566 |
+| `.github/actions/std-example-programs/` | 1 | ~641 |
 | `.github/actions/std-fs-checked/` | 1 | ~1,148 |
 | `.github/actions/verify-toolchain/` | 1 | ~409 |
 | `.github/ISSUE_TEMPLATE/` | 3 | ~946 |
 | `.github/scripts/` | 1 | ~1,297 |
-| `.github/workflows/` | 10 | ~23,647 |
+| `.github/workflows/` | 10 | ~23,680 |
 | `mind/std/cognitive/` | 4 | ~3,529 |
 | `runtime-support/` | 6 | ~28,249 |
-| `scripts/` | 44 | ~198,601 |
+| `scripts/` | 47 | ~208,552 |
 | `scripts/mind-vs-rust/` | 3 | ~933 |
 | `scripts/mind-vs-rust/src/` | 1 | ~2,372 |
 | `scripts/sdlc/` | 2 | ~2,845 |
@@ -187,7 +189,8 @@
 | `src/ffi/` | 3 | ~5,541 |
 | `src/fmt/` | 3 | ~27,530 |
 | `src/fmt/printer/` | 2 | ~2,188 |
-| `src/intrinsics/` | 1 | ~4,055 |
+| `src/intrinsics/` | 1 | ~3,595 |
+| `src/intrinsics/tests/` | 1 | ~928 |
 | `src/ir/` | 20 | ~109,563 |
 | `src/ir/compact/` | 3 | ~15,303 |
 | `src/ir/compact/v2/` | 10 | ~42,090 |
@@ -226,7 +229,7 @@
 | `src/types/` | 10 | ~23,611 |
 | `src/workspace/` | 1 | ~4,906 |
 | `std/` | 78 | ~323,437 |
-| `tests/` | 547 | ~1,362,497 |
+| `tests/` | 547 | ~1,362,517 |
 | `tests/alloc_checked_support/` | 1 | ~1,234 |
 | `tests/alloc_trap_support/` | 1 | ~371 |
 | `tests/audit_repro/` | 1 | ~1,436 |
@@ -352,6 +355,9 @@
 | `tests/x509/testdata/adv/` | 26 | ~5,523 |
 | `tests/xsi_quant/` | 3 | ~11,922 |
 | `tools/` | 5 | ~30,162 |
+| `tools/front/` | 31 | ~52,433 |
+| `tools/front_check/` | 8 | ~12,631 |
+| `tools/mic3_reader/` | 33 | ~62,829 |
 | `tools/mindfuzz/` | 7 | ~16,775 |
 | `tools/mindfuzz/seeds/` | 6 | ~1,326 |
 | `tools/mindfuzz/violations/` | 1 | ~0 |
@@ -401,7 +407,7 @@
 - `Mind.toml` (~108 tok, small) — [package]
 - `plugin.json` (~62 tok, small) — Keys: name, description, version, skills, agents
 - `README.md` (~7936 tok, huge) — MIND — Machine Intelligence Native Design
-- `RELEASING.md` (~183 tok, small) — Release checklist (as of v0.2.1)
+- `RELEASING.md` (~219 tok, medium) — Release checklist (as of v0.2.1)
 - `rustfmt.toml` (~23 tok, tiny) — max_width = 100
 - `SECURITY.md` (~2458 tok, huge) — Security Policy
 - `.sembleignore` (~72 tok, small) — # semble code-search ignore list
@@ -414,7 +420,7 @@
 - `SKILL.md` (~235 tok, medium) — MIND Compiler (mindc) Development
 ### `.arch-mind/`
 
-- `rules.mind` (~850 tok, large) — mind (language compiler / runtime root) architectural-governance rules
+- `rules.mind` (~904 tok, large) — mind (language compiler / runtime root) architectural-governance rules
 - `scan.json` (~87 tok, small) — Keys: _fixture, acyclicity_q16, depth_q16, equality_q16, evidence_chain_density
 ### `assets/logo/`
 
@@ -632,7 +638,8 @@
 - `ffi-runtime.md` (~529 tok, large) — FFI & Runtime Integration
 ### `docs/gates/`
 
-- `exec-semantics-tiers.md` (~4286 tok, huge) — Executable-semantics tier gate — doctrine and measurement history
+- `ci-jobs.md` (~1673 tok, huge) — The jobs of `ci.yml`: local commands, and one full run for each tree
+- `exec-semantics-tiers.md` (~5862 tok, huge) — Executable-semantics tier gate — doctrine and measurement history
 - `harness-ceiling-history.md` (~439 tok, medium) — Harness ceiling history, rows 247 -> 260
 - `preflight-rationale.md` (~1136 tok, large) — Preflight rationale
 ### `docs/`
@@ -640,7 +647,7 @@
 - `gpu.md` (~387 tok, medium) — GPU backend profile
 - `identity_coverage.toml` (~2127 tok, huge) — [[module]]
 - `independence-audit-plan-20260925.md` (~4804 tok, huge) — Independence audit and plan — 2026-09-25
-- `INDEPENDENCE_ROADMAP.md` (~23241 tok, huge) — MIND Rust-Independence Roadmap
+- `INDEPENDENCE_ROADMAP.md` (~23318 tok, huge) — MIND Rust-Independence Roadmap
 - `install.md` (~2940 tok, huge) — Installing mindc
 - `ir.md` (~451 tok, medium) — MIND IR core
 - `ir-mlir.md` (~480 tok, medium) — IR & MLIR Integration
@@ -950,7 +957,7 @@
 - `native_fixed_scope_manifest.mind` (~4926 tok, huge) — Copyright 2026 STARGA Inc.
 - `native_io_parity.md` (~1400 tok, large) — Four-argument native I/O parity
 - `native_lane_op_differential_smoke.py` (~7804 tok, huge) — Seeded three-path differential for the admitted native-lane scalar operators.
-- `native_lane_value_shapes_smoke.py` (~12812 tok, huge) — native-lane-v1 value shapes: the bridge path, a marked compiler, and MLIR.
+- `native_lane_value_shapes_smoke.py` (~12855 tok, huge) — native-lane-v1 value shapes: the bridge path, a marked compiler, and MLIR.
 - `native_libc_abi_rows.tsv` (~644 tok, large) — # selfhost column: the native self-host route verdict, the seed's own. accept = 
 - `native_libc_binding_check.py` (~7867 tok, huge) — Source-bound libc declaration diagnostics; no call/production authority."""
 - `native_libc_binding_contracts.tsv` (~853 tok, large) — id	name	result	params	library_keys	actions	roles	version	kind	fixed_prefix	noret
@@ -2017,7 +2024,7 @@
 
 - `measure_encoder_table.tsv` (~321 tok, medium) — # M-A3 G-ENC table: each asm is encoded with llvm-mc --triple=x86_64 -x86-asm-sy
 - `measure_lfence.mind` (~170 tok, small) — Copyright 2026 STARGA Inc.
-- `measure_perf_event_open.mind` (~695 tok, large) — Copyright 2026 STARGA Inc.
+- `measure_perf_event_open.mind` (~746 tok, large) — Copyright 2026 STARGA Inc.
 - `measure_rdtscp_helper.mind` (~139 tok, small) — Copyright 2026 STARGA Inc.
 - `measure_rdtscp.mind` (~196 tok, small) — Copyright 2026 STARGA Inc.
 ### `examples/mindc_mind/testdata/native_misc/`
@@ -2413,6 +2420,12 @@
 ### `.github/actions/install-mlir-toolchain/`
 
 - `action.yml` (~1746 tok, huge) — name: Install MLIR toolchain
+### `.github/actions/mic3-reader/`
+
+- `action.yml` (~973 tok, large) — name: mic3-reader
+### `.github/actions/mind-front/`
+
+- `action.yml` (~529 tok, large) — name: mind-front
 ### `.github/actions/native-lane-count/`
 
 - `action.yml` (~341 tok, medium) — name: native-lane-count
@@ -2436,7 +2449,7 @@
 - `action.yml` (~779 tok, large) — name: std-evidence-checks
 ### `.github/actions/std-example-programs/`
 
-- `action.yml` (~566 tok, large) — name: std-example-programs
+- `action.yml` (~641 tok, large) — name: std-example-programs
 ### `.github/actions/std-fs-checked/`
 
 - `action.yml` (~1148 tok, large) — name: std-fs-checked
@@ -2455,7 +2468,7 @@
 
 - `PULL_REQUEST_TEMPLATE.md` (~55 tok, small) — Summary
 - `release-drafter.yml` (~94 tok, small) — name-template: 'v$NEXT_PATCH_VERSION'
-- `required-ci-jobs.tsv` (~786 tok, large) — # required-ci-jobs.tsv — the CI jobs that MUST have passed on the exact commit
+- `required-ci-jobs.tsv` (~796 tok, large) — # required-ci-jobs.tsv — the CI jobs that MUST have passed on the exact commit
 ### `.github/scripts/`
 
 - `pr_review.py` (~1297 tok, large) — PR review + public-leak check for this repository (comment only; never pushes or merges)."""
@@ -2470,7 +2483,7 @@
 - `mindcraft.yml` (~938 tok, large) — name: Mindcraft Check
 - `pr-review.yml` (~1482 tok, large) — name: pr-review
 - `release-drafter.yml` (~205 tok, medium) — name: Release Drafter
-- `release.yml` (~5898 tok, huge) — name: Release
+- `release.yml` (~5931 tok, huge) — name: Release
 ### `mind/std/cognitive/`
 
 - `batch_scheduler.mind` (~850 tok, large) — Batch scheduling for inference workloads
@@ -2495,19 +2508,22 @@
 - `check_claims.py` (~9303 tok, huge) — Docs-claim CI gate — fail if any public surface drifts from config/capabilities.toml.
 - `check_claims_rules.py` (~4390 tok, huge) — Part of scripts/check_claims.py: the claim rules added after that file reached
 - `check_commit_messages.sh` (~2429 tok, huge) — check_commit_messages.sh <rev-range> — no model or tool credit in commit
-- `check_gate_wiring_preflight.py` (~7835 tok, huge) — Preflight cargo-test parity checks extracted from check_gate_wiring.
-- `check_gate_wiring.py` (~9976 tok, huge) — Wiring lint: a whole-tree gate's CI trigger must cover every path it scans.
+- `check_gate_wiring_preflight.py` (~7825 tok, huge) — Preflight cargo-test parity checks extracted from check_gate_wiring.
+- `check_gate_wiring.py` (~10108 tok, huge) — Wiring lint: a whole-tree gate's CI trigger must cover every path it scans.
 - `check_gate_wiring_release.py` (~5658 tok, huge) — Release limits of the 0.10.5 close-out, checked by scripts/check_gate_wiring.py (moved out of it: that file is at its li
 - `check_json_not_evidence.sh` (~813 tok, large) — Wedge-integrity gate: JSON is never an evidence-hash preimage.
 - `check_no_ai_attribution.sh` (~2217 tok, huge) — Public-artifact hygiene gate: no AI tool/model named as having AUTHORED or
 - `check_release_gating.py` (~9415 tok, huge) — check_release_gating.py — machine-checked supply-chain contract for the
 - `check_release_gating_rules.tsv` (~334 tok, medium) — # Release-gating rules: id <TAB> one-line summary. Read by scripts/check_release
+- `ci_parts.py` (~5758 tok, huge) — The parts of a long ci.yml job and the shards of a test tier: each unit of work runs in exactly one place.
+- `ci_prior_run.py` (~3868 tok, huge) — Does this commit on main already have a complete green run of this exact tree? Then ci.yml skips its long jobs.
 - `commit-msg-hook.sh` (~1066 tok, large) — commit-msg-hook.sh — local commit-msg hook: refuse a commit whose MESSAGE
 - `enumeration_drift_lint.py` (~2544 tok, huge) — Fail closed when a comment's ENUMERATION drifts from the code it describes.
-- `exec_semantics_gate.sh` (~10363 tok, huge) — exec_semantics_gate.sh — run the test tiers CI could not reach, and PROVE they ran.
+- `exec_semantics_gate.sh` (~9982 tok, huge) — exec_semantics_gate.sh — run the test tiers CI could not reach, and PROVE they ran.
+- `exec_shards.tsv` (~491 tok, medium) — # The shards of a test tier of scripts/exec_semantics_gate.sh (`<tier> --shard K
 - `gate_assert.py` (~3627 tok, huge) — gate_assert.py — the ONE definition of "did this gate actually assert anything?"
 - `gate_runner_wiring_lint.py` (~7700 tok, huge) — Wiring lint: a workflow may reach a gate ONLY through scripts/run_gate.py.
-- `gate_split_wiring.py` (~4128 tok, huge) — Wiring of a gate that ci.yml calls once for each of its sections (R-GATE-BUDGET).
+- `gate_split_wiring.py` (~4165 tok, huge) — Wiring of a gate that ci.yml calls once for each of its sections (R-GATE-BUDGET).
 - `install.ps1` (~2625 tok, huge) — # install.ps1 - mindc one-line installer for Windows (PowerShell)
 - `install.sh` (~1112 tok, large) — MIND compiler (mindc) installer — downloads a pre-built binary from the
 ### `scripts/mind-vs-rust/`
@@ -2527,7 +2543,7 @@
 - `preflight_bench_pairs.sh` (~1949 tok, huge) — Pair HEAD with the merge-base after the absolute bench floor misses.
 - `preflight.sh` (~10775 tok, huge) — preflight.sh — local CI-parity gate. Run before pushing to avoid red CI.
 - `quick_perf.sh` (~734 tok, large) — quick_perf.sh — FAST one-sided compile-speed criterion gate.
-- `release_pins.tsv` (~577 tok, large) — # Pin and token rows of rule R-GUARD, read by scripts/check_gate_wiring_release.
+- `release_pins.tsv` (~582 tok, large) — # Pin and token rows of rule R-GUARD, read by scripts/check_gate_wiring_release.
 - `release_probes.tsv` (~2129 tok, huge) — # Probes of the pin test (scripts/test_release_limits.py): label, file, old text
 - `ri_d1_mlir_free_gate.sh` (~2224 tok, huge) — RI-D1 gate assertion #1 — MLIR is un-linkable on the native path (fail-closed
 - `run_crypto_vectors.sh` (~7635 tok, huge) — Build every pure-MIND crypto/TLS std module to a shared object and run its
@@ -2540,13 +2556,13 @@
 
 - `sha256_memory_regression.sh` (~1431 tok, large) — Author: STARGA Inc. Build/transport harness; all executable checks are MIND.
 - `test_exec_semantics_gate.py` (~7922 tok, huge) — Regression test for scripts/exec_semantics_gate.sh: a FAILING test must red the tier.
-- `test_gate_wiring.py` (~10792 tok, huge) — Regression test for scripts/check_gate_wiring.py.
+- `test_gate_wiring.py` (~10853 tok, huge) — Regression test for scripts/check_gate_wiring.py.
 - `test_identity_exact.py` (~3848 tok, huge) — Self-test for the exact-SHA identity row of scripts/check_commit_messages.sh.
 - `test_no_ai_attribution.py` (~8877 tok, huge) — Self-test for the no-AI-attribution gate and for what feeds it.
 - `test_release_limits.py` (~5886 tok, huge) — Mutation cases of the close-out release limits, called by scripts/test_gate_wiring.py.
 - `test_smoke_wiring_lint.py` (~10111 tok, huge) — Regression test for the CI-coverage and branch-awareness contracts of
 - `verify_ci_green.py` (~3651 tok, huge) — verify_ci_green.py — refuse to release a commit that CI has not proven green.
-- `workflow_scan.py` (~6873 tok, huge) — workflow_scan.py — dependency-free structural reader for the GitHub Actions
+- `workflow_scan.py` (~6863 tok, huge) — workflow_scan.py — dependency-free structural reader for the GitHub Actions
 ### `sdk/ts/mic-map/dist/`
 
 - `errors.d.ts` (~209 tok, medium)
@@ -2905,9 +2921,12 @@
 
 - `intrinsic_contract.rs` (~4987 tok, huge) — Copyright 2025 STARGA Inc.
 - `intrinsics.rs` (~11115 tok, huge) — The intrinsic registry: the ONE table naming every `__mind_*` primitive the
+### `src/intrinsics/tests/`
+
+- `pinned_copies.rs` (~928 tok, large) — Copyright 2026 STARGA Inc.
 ### `src/intrinsics/`
 
-- `tests.rs` (~4055 tok, huge) — Copyright 2026 STARGA Inc.
+- `tests.rs` (~3595 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/ir/`
 
 - `canonical_verify.rs` (~6429 tok, huge) — Copyright 2025 STARGA Inc.
@@ -4786,7 +4805,7 @@
 - `nested_project_import_scope_run.rs` (~3562 tok, huge) — Copyright 2026 STARGA Inc.
 - `non_final_catch_all_match_run.rs` (~861 tok, large) — Copyright 2025 STARGA Inc. Licensed under the Apache License, Version 2.0.
 - `non_test_rust_line_notes.tsv` (~6165 tok, huge) — date	delta	from	to	reason	replaced_by
-- `non_test_rust_line_ratchet.rs` (~5475 tok, huge) — Copyright 2026 STARGA Inc.
+- `non_test_rust_line_ratchet.rs` (~5495 tok, huge) — Copyright 2026 STARGA Inc.
 - `open_error_kat.mind` (~344 tok, medium) — Author: STARGA Inc.
 - `open_error_kat.rs` (~1163 tok, large) — Copyright 2026 STARGA Inc.
 ### `tests/operand_order_run/`
@@ -5503,6 +5522,84 @@
 - `add_copyright_headers.py` (~1132 tok, large) — # Copyright 2025 STARGA Inc.
 - `bench_gate.py` (~8618 tok, huge) — # Copyright 2025 STARGA Inc.
 - `bench_pairs.py` (~8864 tok, huge) — # Copyright 2025 STARGA Inc.
+### `tools/front_check/`
+
+- `front_case.mind` (~3047 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_cases.mind` (~2718 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_change.mind` (~2181 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_programs.mind` (~586 tok, large) — Copyright 2026 STARGA Inc.
+- `front_samples.mind` (~1614 tok, huge) — Copyright 2026 STARGA Inc.
+- `main.mind` (~898 tok, large) — Copyright 2026 STARGA Inc.
+- `Mind.toml` (~37 tok, tiny) — [package]
+- `programs.tsv` (~1550 tok, huge) — # id	verdict of the front	program; \n \t \r \\ and \xNN are escapes for bytes
+### `tools/front/`
+
+- `front_brace.mind` (~1179 tok, large) — Copyright 2026 STARGA Inc.
+- `front_buf.mind` (~1213 tok, large) — Copyright 2026 STARGA Inc.
+- `front_call.mind` (~1543 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_conv.mind` (~738 tok, large) — Copyright 2026 STARGA Inc.
+- `front_decl.mind` (~2576 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_expr.mind` (~2091 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_extern.mind` (~2470 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_flow.mind` (~2661 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_item.mind` (~1950 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_kinds.mind` (~1086 tok, large) — Copyright 2026 STARGA Inc.
+- `front_lex.mind` (~2219 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_match.mind` (~1904 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_mem.mind` (~1348 tok, large) — Copyright 2026 STARGA Inc.
+- `front_names.mind` (~1507 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_nodes.mind` (~913 tok, large) — Copyright 2026 STARGA Inc.
+- `front_numbers.mind` (~1741 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_ops.mind` (~1045 tok, large) — Copyright 2026 STARGA Inc.
+- `front_primary.mind` (~2643 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_record.mind` (~1589 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_scan.mind` (~1457 tok, large) — Copyright 2026 STARGA Inc.
+- `front_shape.mind` (~2808 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_source.mind` (~3019 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_state.mind` (~2649 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_stmt.mind` (~1669 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_tensor.mind` (~2450 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_tensor_type.mind` (~1897 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_type.mind` (~2317 tok, huge) — Copyright 2026 STARGA Inc.
+- `front_words.mind` (~1487 tok, large) — Copyright 2026 STARGA Inc.
+- `lib.mind` (~119 tok, small) — Copyright 2026 STARGA Inc.
+- `Mind.toml` (~21 tok, tiny) — [package]
+- `README.md` (~124 tok, small) — tools/front
+### `tools/mic3_reader/`
+
+- `m3r_array.mind` (~1406 tok, large) — tools/mic3_reader/m3r_array.mind — rules on dense constants and on the
+- `m3r_bound.mind` (~503 tok, large) — tools/mic3_reader/m3r_bound.mind — the id bound of a record: one more than
+- `m3r_calls.mind` (~1809 tok, huge) — tools/mic3_reader/m3r_calls.mind — a call to a registered `__mind_*`
+- `m3r_emit.mind` (~1816 tok, huge) — tools/mic3_reader/m3r_emit.mind — canonical re-emission of a decoded module
+- `m3r_file.mind` (~273 tok, medium) — tools/mic3_reader/m3r_file.mind — read one file into memory.
+- `m3r_judge.mind` (~661 tok, large) — tools/mic3_reader/m3r_judge.mind — every check over one decoded module, in
+- `m3r_list.mind` (~979 tok, large) — tools/mic3_reader/m3r_list.mind — the lists and value_types tables of the
+- `m3r_map.mind` (~1709 tok, huge) — tools/mic3_reader/m3r_map.mind — the end of an artifact: nothing, or one MAP
+- `m3r_mem.mind` (~1635 tok, huge) — tools/mic3_reader/m3r_mem.mind — cells, unsigned 64-bit helpers, the reader
+- `m3r_read.mind` (~2456 tok, huge) — tools/mic3_reader/m3r_read.mind — records, streams and the whole module.
+- `m3r_say.mind` (~3053 tok, huge) — tools/mic3_reader/m3r_say.mind — the text of every named error, word for
+- `m3r_scope.mind` (~1464 tok, large) — tools/mic3_reader/m3r_scope.mind — the set of defined value ids, with scopes.
+- `m3r_self.mind` (~1603 tok, huge) — tools/mic3_reader/m3r_self.mind — check one vector against the answer of the
+- `m3r_shape.mind` (~1358 tok, large) — tools/mic3_reader/m3r_shape.mind — the record table: one line per opcode.
+- `m3r_sink.mind` (~1331 tok, large) — tools/mic3_reader/m3r_sink.mind — the writer end: strings by first use, and a
+- `m3r_ssa.mind` (~1985 tok, huge) — tools/mic3_reader/m3r_ssa.mind — single assignment and definition before
+- `m3r_strict.mind` (~536 tok, large) — tools/mic3_reader/m3r_strict.mind — rules on the values of a record, at the
+- `m3r_test.mind` (~410 tok, medium) — tools/mic3_reader/m3r_test.mind — the vectors under `mindc test`:
+- `m3r_text.mind` (~1350 tok, large) — tools/mic3_reader/m3r_text.mind — UTF-8 checks, the string table and its
+- `m3r_type.mind` (~1105 tok, large) — tools/mic3_reader/m3r_type.mind — type annotations of the repr(C) registry:
+- `m3r_vec_calls.mind` (~12378 tok, huge) — tools/mic3_reader/m3r_vec_calls.mind — calls of every registered intrinsic with a wrong count, and the shapes.
+- `m3r_vec_guards.mind` (~1577 tok, huge) — tools/mic3_reader/m3r_vec_guards.mind — one vector for each guard that no other vector needs.
+- `m3r_vec_map.mind` (~2427 tok, huge) — tools/mic3_reader/m3r_vec_map.mind — the end of an artifact, evidence and the 0x04 layout.
+- `m3r_vec.mind` (~142 tok, small) — tools/mic3_reader/m3r_vec.mind — all built-in vectors.
+- `m3r_vec_ok.mind` (~1762 tok, huge) — tools/mic3_reader/m3r_vec_ok.mind — every opcode, every type tag, the registries and the exports.
+- `m3r_vec_operands.mind` (~4827 tok, huge) — tools/mic3_reader/m3r_vec_operands.mind — each opcode with each operand undefined in turn, all
+- `m3r_vec_parse.mind` (~3532 tok, huge) — tools/mic3_reader/m3r_vec_parse.mind — refusals of the reader, one per error.
+- `m3r_vec_rules.mind` (~4274 tok, huge) — tools/mic3_reader/m3r_vec_rules.mind — the canonical form, SSA form, scopes and module rules.
+- `m3r_vec_stricter.mind` (~1436 tok, large) — tools/mic3_reader/m3r_vec_stricter.mind — artifacts that the host of this release accepts and
+- `m3r_verify.mind` (~1028 tok, large) — tools/mic3_reader/m3r_verify.mind — the two verify passes of the host over a
+- `m3r_wire.mind` (~1065 tok, large) — tools/mic3_reader/m3r_wire.mind — limits and the primitive readers: bytes,
+- `main.mind` (~883 tok, large) — tools/mic3_reader/main.mind — read one mic@3 artifact and say whether it is
+- `Mind.toml` (~56 tok, small) — [package]
 ### `tools/mindfuzz/`
 
 - `ci_batch.py` (~1482 tok, large) — MIND-Fuzz deterministic batch GENERATOR -> cross-substrate reference corpus.

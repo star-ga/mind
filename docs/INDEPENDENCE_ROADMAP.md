@@ -284,6 +284,9 @@ MIND. Items that edit `main.mind` and the frozen seed run one at a time.
 - [ ] **B16** mic@3 reader and IR verify in pure MIND: parse of the mic@3 body and the SSA and operand
   rules, as a library module. *Gate:* `parse(emit(x))` is a fixed point and equal to the Rust reader on
   the corpus; one flipped byte is refused. *Unblock:* none for the reader; the round trip needs B17.
+  **State on 2026-12-23:** a reader and IR verify in MIND is in `tools/mic3_reader`, and CI compares its
+  verdict and reason with `mindc verify` over artifacts of `tests/lang_conformance`. It is a tool of its own,
+  not yet a library that the compiler imports, and `mindc verify` still runs the Rust reader.
 - [ ] **B17** mic@3 emit mode and evidence epilogue in pure MIND: a mic@3 emit mode of the pure-MIND
   compiler, the emit arm of each construct, the evidence epilogue through `std/mic_record.mind`, and an
   end to the fallback that puts the SHA-256 of the source into the note when the pure-MIND mic@3 hash is
