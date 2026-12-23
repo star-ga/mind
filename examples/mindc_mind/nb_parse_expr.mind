@@ -1,0 +1,328 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The recursive core, part 2: calls, postfix forms and the precedence climb.
+
+import std.vec;
+import nb_ast;
+import nb_lex_kinds;
+import nb_parse_node;
+import nb_parse_result;
+import nb_parse_words;
+import nb_parse_type_end;
+import nb_parse_ops;
+import nb_parse_primary;
+
+// ===== Primary / prefix parser =====
+
+// Struct-literal disambiguation (mirrors the Rust front-end): an `Ident {` in
+// expression position is a struct-literal CONSTRUCTION, EXCEPT in CONDITION
+// position (the head of `if`/`while`/`for`/`match`), where the `{` opens the
+// block, not a literal. The `no_struct` flag carries that context: it is set
+// only on the condition expression and threaded down parse_expr → parse_postfix
+// → parse_primary → parse_pratt. It is RESET to "allowed" inside any
+// parenthesised group (parse_expr) and any call-arg list (parse_args_rest), so
+// `if f(P { .. }) { }` still parses the inner literal. main.mind never uses a
+// struct-literal as a condition, so the only observable effect of this rule is
+// that existing `if/while/for IDENT {` parses stay byte-identical.
+//
+// `parse_primary` keeps its 3-arg signature (struct-lit ALLOWED) as a thin
+// wrapper so every pre-existing call-site is unchanged; the threaded core lives
+// in `parse_primary_ns`.
+pub fn parse_primary(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    parse_primary_ns(toks, pos, buf, 0)
+}
+
+// ===== Call parser =====
+
+pub fn parse_call(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let lo: i64 = tok_lo(toks, pos);
+    let name_hi: i64 = tok_hi(toks, pos);
+    let callee: i64 = ast_new_leaf(ast_ident(), lo, name_hi);
+
+    let empty_args: Vec = vec_new();
+    let after_open: i64 = pos + 2;
+
+    if tok_kind(toks, after_open) == tk_rparen() {
+        let close_hi: i64 = tok_hi(toks, after_open);
+        let call_node: i64 = ast_new_call(lo, close_hi, callee, vec_addr(empty_args), 0);
+        return pr_new(after_open + 1, call_node);
+    }
+
+    let args_res: ParseResult = parse_args_rest(toks, after_open, buf, empty_args);
+    let after_args: i64 = pr_pos(args_res);
+    let args_node: i64 = pr_node(args_res);
+    let args_addr: i64 = ast_child0(args_node);
+    let args_len: i64 = ast_aux(args_node);
+
+    let close_hi: i64 = tok_hi(toks, after_args);
+    let after_close: i64 = if tok_kind(toks, after_args) == tk_rparen() {
+        after_args + 1
+    } else {
+        after_args
+    };
+
+    let call_node: i64 = ast_new_call(lo, close_hi, callee, args_addr, args_len);
+    pr_new(after_close, call_node)
+}
+
+pub fn parse_args_rest(toks: Vec, pos: i64, buf: i64, acc: Vec) -> ParseResult {
+    let one: ParseResult = parse_expr(toks, pos, buf);
+    let new_acc: Vec = vec_push(acc, pr_node(one));
+    let after_one: i64 = pr_pos(one);
+    if tok_kind(toks, after_one) == tk_comma() {
+        return parse_args_rest(toks, after_one + 1, buf, new_acc);
+    }
+    let sentinel: i64 = ast_new_block(0, 0, vec_addr(new_acc), vec_len(new_acc));
+    pr_new(after_one, sentinel)
+}
+
+// ===== Pratt expression parser =====
+
+pub fn parse_expr(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    parse_expr_ns(toks, pos, buf, 0)
+}
+
+// no_struct-threaded expression entry. `parse_expr` (struct-lit ALLOWED) is the
+// 3-arg wrapper; condition parsers (parse_if + the while/for/match heads) call
+// this with no_struct=1 so an `Ident {` head is NOT mis-read as a struct-lit.
+pub fn parse_expr_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseResult {
+    let prim: ParseResult = parse_postfix_ns(toks, pos, buf, no_struct);
+    parse_pratt_ns(toks, pr_pos(prim), buf, pr_node(prim), 1, no_struct)
+}
+
+// Postfix wrapper around parse_primary: after a primary is parsed, greedily
+// consume trailing `.field` accesses so `a.b.c` chains left-associatively into
+// nested ast_field nodes.  Field access binds tighter than any infix operator
+// (it is applied before parse_pratt), matching the Rust front-end where
+// FieldAccess is built in primary position.  Each `.field` requires the dot to
+// be followed by an identifier; a bare trailing dot is left for the primary
+// fallback (it simply stops the loop).
+pub fn parse_postfix(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    parse_postfix_ns(toks, pos, buf, 0)
+}
+
+pub fn parse_postfix_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseResult {
+    let prim: ParseResult = parse_primary_ns(toks, pos, buf, no_struct);
+    parse_postfix_rest(toks, pr_pos(prim), buf, pr_node(prim))
+}
+
+pub fn parse_postfix_rest(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResult {
+    if at_eof(toks, pos) == 1 {
+        return pr_new(pos, recv);
+    }
+    // `EXPR as i64` cast. `as` lexes as a bare ident; the cast binds tighter than
+    // any infix operator (consumed here in postfix position, BEFORE parse_pratt),
+    // matching the Rust front-end where `x as i64 + 1` parses `(x as i64) + 1`. A
+    // widening-to-i64 cast is a value passthrough for every integer source width, so
+    // the operand node is kept UNCHANGED (its span still resolves the param/local
+    // name) and the trailing binop operand is lowered instead of becoming dead code
+    // after the cast. A NARROWING target (i8/i16/i32) wraps recv in an ast_cast node
+    // carrying the target bit width; the native emitter (nb_expr's ast_cast arm)
+    // truncates via a reg-to-reg movsx (the same two's-complement wrap the
+    // __mind_wrap_iN intrinsics use), so `(y as i8)` of 300 -> 44 and composes as a
+    // binop operand. Continue postfix from the wrapped node so a trailing `.field` /
+    // chained cast still binds. `as` is reserved, so a 2-byte "as" ident here is never
+    // a variable — no postfix shape is shadowed.
+    if tok_kind(toks, pos) == tk_ident() {
+        if is_ident_as(buf, tok_lo(toks, pos), tok_hi(toks, pos)) == 1 {
+            // `EXPR as *const T` / `EXPR as *mut T` (T itself may be a pointer
+            // type): a width-64 ast_cast whose target span starts with `*`. The
+            // source-width proof and the no-op lowering live in nb_expr's cast arm
+            // (see nb_ptrc_src_w64); a malformed pointer type poisons.
+            if tok_kind(toks, pos + 1) == tk_star() {
+                let pend: i64 = ptr_type_end(toks, buf, pos + 1);
+                if pend < 0 {
+                    let pbad: i64 = ast_new_leaf(ast_unsupported(), ast_span_lo(recv), tok_hi(toks, pos + 1));
+                    return pr_new(pos + 2, pbad);
+                }
+                let pty_lo: i64 = tok_lo(toks, pos + 1);
+                let pty_hi: i64 = tok_hi(toks, pend - 1);
+                let cptr: i64 = ast_new_cast(ast_span_lo(recv), pty_hi, recv, pty_lo, pty_hi, 64);
+                return parse_postfix_rest(toks, pend, buf, cptr);
+            }
+            if tok_kind(toks, pos + 1) == tk_ident() {
+                let cty_lo: i64 = tok_lo(toks, pos + 1);
+                let cty_hi: i64 = tok_hi(toks, pos + 1);
+                if is_ident_i64(buf, cty_lo, cty_hi) == 1 {
+                    // GENERAL-PATH FLOAT (B0 lift): `EXPR as i64` now builds a REAL
+                    // ast_cast node carrying width 64 instead of a value passthrough.
+                    // The passthrough was correct for an integer source (a true no-op)
+                    // but a SILENT DROP of the float->int convert for a float source:
+                    // `(f as i64) + 5` parsed as `f + 5`, and the raw IEEE-754 bits
+                    // flowed into the GP integer add (exit 5, not 7). This mirrors the
+                    // Rust front-end's own fix (eval/lower.rs scalar_int64_cast_signed:
+                    // the same historical `_ => val` pass-through wrapped in a
+                    // __mind_conv_i64 intrinsic). nb_expr's ast_cast arm keeps the
+                    // integer no-op semantics (identity copy) and lowers a FLOAT
+                    // source through the SATURATING f64->i64 sequence. main.mind's own
+                    // source has no `as i64` outside stripped comments, so its parse —
+                    // and every self-compile byte — is unchanged.
+                    let c64: i64 = ast_new_cast(ast_span_lo(recv), cty_hi, recv, cty_lo, cty_hi, 64);
+                    return parse_postfix_rest(toks, pos + 2, buf, c64);
+                }
+                let cw: i64 = narrow_cast_width(buf, cty_lo, cty_hi);
+                if cw > 0 {
+                    // Keep the target spelling on a real cast node. Rust lowering emits
+                    // the source-kind-dependent canonical call `__mind_conv_iN`; losing
+                    // this type here changes valid mic@3 even when an integer-only shift
+                    // pair happens to execute to the same value.
+                    let cs: i64 = ast_new_cast(ast_span_lo(recv), cty_hi, recv, cty_lo, cty_hi, cw);
+                    return parse_postfix_rest(toks, pos + 2, buf, cs);
+                }
+                // `EXPR as f64` (int -> f64 WIDENING cast): build a real ast_cast
+                // node carrying the f64 sentinel width. nb_expr's arm lowers it via
+                // cvtsi2sd (INT source only; a FLOAT source poisons), and nb_node_dtype
+                // classifies the node FLOAT so a downstream float op / float-annotated
+                // let routes the SSE2 path. main.mind's own source has no non-comment
+                // `as`, so its parse — and every self-compile byte — is unchanged.
+                if is_ident_f64(buf, cty_lo, cty_hi) == 1 {
+                    let cf64: i64 = ast_new_cast(ast_span_lo(recv), cty_hi, recv, cty_lo, cty_hi, nb_castw_f64());
+                    return parse_postfix_rest(toks, pos + 2, buf, cf64);
+                }
+                // Unsigned narrowing uses the same typed cast representation. Its
+                // target span selects `__mind_conv_uN` for mic@3 and zero-extension
+                // for native execution.
+                let uw: i64 = unsigned_cast_width(buf, cty_lo, cty_hi);
+                if uw > 0 {
+                    let cun: i64 = ast_new_cast(ast_span_lo(recv), cty_hi, recv, cty_lo, cty_hi, uw);
+                    return parse_postfix_rest(toks, pos + 2, buf, cun);
+                }
+                // Any OTHER `as TARGET` (f32/u64/usize/...): explicitly
+                // UNSUPPORTED (fail-closed poison node -> 0B refusal). Before the
+                // B0 gate narrowing this fell through with `as` unconsumed —
+                // `x as f64` silently bound x's INT bits into a FLOAT-annotated
+                // let (a coercion-shaped leak) or left a dangling `as` token.
+                // main.mind's own source has no non-comment `as`, so its parse is
+                // byte-identical.
+                let upn: i64 = ast_new_leaf(ast_unsupported(), ast_span_lo(recv), cty_hi);
+                return pr_new(pos + 2, upn);
+            }
+        }
+    }
+    // `EXPR[IDX]` index postfix (fixed i64 arrays). Binds tighter than any
+    // infix operator (consumed here BEFORE parse_pratt), so `a[0] + a[1]`
+    // parses `(a[0]) + (a[1])`. The index is a full expression (no_struct
+    // RESET — bracket interior is unambiguous expression position). Chains
+    // left-associatively (`a[i][j]` = index(index(a,i),j)) by continuing the
+    // postfix loop from the new node. A missing `]` fail-closes (poison node).
+    if tok_kind(toks, pos) == tk_lbracket() {
+        let idx_res: ParseResult = parse_expr(toks, pos + 1, buf);
+        let after_idx: i64 = pr_pos(idx_res);
+        if tok_kind(toks, after_idx) != tk_rbracket() {
+            let pnode: i64 = ast_new_leaf(ast_unsupported(), ast_span_lo(recv), tok_hi(toks, after_idx));
+            return pr_new(after_idx, pnode);
+        }
+        let ix: i64 = ast_new_index(ast_span_lo(recv), tok_hi(toks, after_idx), recv, pr_node(idx_res));
+        return parse_postfix_rest(toks, after_idx + 1, buf, ix);
+    }
+    if tok_kind(toks, pos) != tk_dot() {
+        return pr_new(pos, recv);
+    }
+    // `.N` TUPLE slot read (tuples are anonymous positional structs sharing the
+    // array base+8*i ABI): `t.1` desugars to the index read `t[1]` — the int
+    // literal's node spans the digit text, so the proven ast_index arm (incl.
+    // its proven-constant OOB refusal against the tuple literal's arity) does
+    // all the work. main.mind's own source has no dot-int / dot-float token
+    // sequence (struct fields are all idents), so its parse is byte-identical.
+    if tok_kind(toks, pos + 1) == tk_int() {
+        let tn_hi: i64 = tok_hi(toks, pos + 1);
+        let tidx: i64 = ast_new_leaf(ast_int_lit(), tok_lo(toks, pos + 1), tn_hi);
+        let tix: i64 = ast_new_index(ast_span_lo(recv), tn_hi, recv, tidx);
+        return parse_postfix_rest(toks, pos + 2, buf, tix);
+    }
+    // `.N.M` nested tuple access: the lexer fuses `N.M` into ONE tk_float token
+    // (`<digits>.<digits>`), so split it at the interior `.` into TWO chained
+    // index reads — `((1,2),(3,4)).1.0` = `[...][1][0]`. Both digit runs are
+    // non-empty by the lexer's float shape.
+    if tok_kind(toks, pos + 1) == tk_float() {
+        let tf_lo: i64 = tok_lo(toks, pos + 1);
+        let tf_hi: i64 = tok_hi(toks, pos + 1);
+        let tdp: i64 = tuple_dot_pos(buf, tf_lo, tf_hi);
+        let ti1: i64 = ast_new_leaf(ast_int_lit(), tf_lo, tdp);
+        let tx1: i64 = ast_new_index(ast_span_lo(recv), tdp, recv, ti1);
+        let ti2: i64 = ast_new_leaf(ast_int_lit(), tdp + 1, tf_hi);
+        let tx2: i64 = ast_new_index(ast_span_lo(recv), tf_hi, tx1, ti2);
+        return parse_postfix_rest(toks, pos + 2, buf, tx2);
+    }
+    if tok_kind(toks, pos + 1) != tk_ident() {
+        return pr_new(pos, recv);
+    }
+    // `.ident (` METHOD-CALL postfix (`recv.method(args)`): build an ast_method
+    // node retaining the receiver, the method-NAME span, and the arg count —
+    // DISTINCT from the `.ident` field access below (which is left UNCHANGED for
+    // a `.ident` NOT followed by `(`). Native-ELF emit (nb_expr's ast_method arm)
+    // lowers ONLY zero-arg `.len()` on a fixed-size ARRAY receiver to its
+    // compile-time-constant length; every other method / arg / receiver shape
+    // fail-closes (0-byte refusal), never a wrong running ELF. Zero-arg fast path
+    // plus the general parse_args_rest, mirroring mc_parse_first. main.mind's own
+    // source has ZERO `recv.method(...)` token sequences (every `.ident` is a
+    // struct-field read not followed by `(`), so this branch never fires during
+    // self-parse and every self-compile byte is unchanged.
+    if tok_kind(toks, pos + 2) == tk_lparen() {
+        let m_lo: i64 = tok_lo(toks, pos + 1);
+        let m_hi: i64 = tok_hi(toks, pos + 1);
+        let mrecv_lo: i64 = ast_span_lo(recv);
+        let mopen: i64 = pos + 3;
+        if tok_kind(toks, mopen) == tk_rparen() {
+            let mnode0: i64 = mc_new_method(mrecv_lo, tok_hi(toks, mopen), recv, m_lo, m_hi, 0);
+            return parse_postfix_rest(toks, mopen + 1, buf, mnode0);
+        }
+        let margs: ParseResult = parse_args_rest(toks, mopen, buf, vec_new());
+        let m_after: i64 = pr_pos(margs);
+        let m_argc: i64 = ast_aux(pr_node(margs));
+        let mnode: i64 = mc_new_method(mrecv_lo, tok_hi(toks, m_after), recv, m_lo, m_hi, m_argc);
+        return parse_postfix_rest(toks, m_after + 1, buf, mnode);
+    }
+    let field_lo: i64 = tok_lo(toks, pos + 1);
+    let field_hi: i64 = tok_hi(toks, pos + 1);
+    let recv_lo: i64 = ast_span_lo(recv);
+    let fa: i64 = ast_new_field(recv_lo, field_hi, recv, field_lo, field_hi);
+    parse_postfix_rest(toks, pos + 2, buf, fa)
+}
+
+pub fn parse_pratt(toks: Vec, pos: i64, buf: i64, lhs: i64, min_prec: i64) -> ParseResult {
+    parse_pratt_ns(toks, pos, buf, lhs, min_prec, 0)
+}
+
+// no_struct propagates to every RHS operand: in `i < n` condition position the
+// `n` is still condition position, so `n { ... }` is NOT a struct-lit either.
+pub fn parse_pratt_ns(toks: Vec, pos: i64, buf: i64, lhs: i64, min_prec: i64, no_struct: i64) -> ParseResult {
+    if at_eof(toks, pos) == 1 {
+        return pr_new(pos, lhs);
+    }
+    let k: i64 = tok_kind(toks, pos);
+    let prec: i64 = infix_prec(k);
+    if prec == 0 {
+        return pr_new(pos, lhs);
+    }
+    if prec < min_prec {
+        return pr_new(pos, lhs);
+    }
+
+    let rhs_prim: ParseResult = parse_postfix_ns(toks, pos + 1, buf, no_struct);
+    let rhs_full: ParseResult = parse_pratt_ns(toks, pr_pos(rhs_prim), buf, pr_node(rhs_prim), prec + 1, no_struct);
+
+    let lhs_lo: i64 = ast_span_lo(lhs);
+    let rhs_hi: i64 = ast_span_hi(pr_node(rhs_full));
+
+    // Logical `&&` / `||` are NOT binops: desugar to a short-circuit value-if here,
+    // then continue the Pratt loop with the if-node as the new lhs. `prec + 1` for the
+    // RHS gives LEFT associativity (`a && b && c` == `(a && b) && c`), and the
+    // precedence table makes `&&` bind tighter than `||` and both looser than
+    // comparison (`a > 0 && b > 0` == `(a>0) && (b>0)`).
+    if k == tk_andand() {
+        let comb_a: i64 = desugar_andand(lhs_lo, rhs_hi, lhs, pr_node(rhs_full));
+        return parse_pratt_ns(toks, pr_pos(rhs_full), buf, comb_a, min_prec, no_struct);
+    }
+    if k == tk_oror() {
+        let comb_o: i64 = desugar_oror(lhs_lo, rhs_hi, lhs, pr_node(rhs_full));
+        return parse_pratt_ns(toks, pr_pos(rhs_full), buf, comb_o, min_prec, no_struct);
+    }
+
+    let op_tag: i64 = tk_to_op(k);
+    let combined: i64 = ast_new_binop(lhs_lo, rhs_hi, lhs, pr_node(rhs_full), op_tag);
+
+    parse_pratt_ns(toks, pr_pos(rhs_full), buf, combined, min_prec, no_struct)
+}

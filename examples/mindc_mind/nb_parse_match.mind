@@ -1,0 +1,396 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The recursive core, part 7: `match` and the constructors with a payload.
+
+import std.vec;
+import nb_ast;
+import nb_lastdef;
+import nb_lex_kinds;
+import nb_parse_node;
+import nb_parse_result;
+import nb_parse_enum;
+import nb_parse_payload;
+import nb_parse_pattern;
+import nb_parse_expr;
+import nb_parse_block;
+
+// Expression-position `Name::Variant( ... )`: a payload variant constructs a
+// tagged record (has_payload=1; the payload is ONE full expression, `)`
+// required); a payload-free variant called with arguments, an unresolvable
+// path, a missing `)`, or a 2+-argument list (the arg parse stops at `,`, not
+// `)`) refuses.
+pub fn parse_epath_ctor(toks: Vec, pos: i64, buf: i64, lo: i64, hi: i64, vhi: i64) -> ParseResult {
+    let info: i64 = pnt_variant_info(toks, buf, lo, hi, tok_lo(toks, pos + 3), vhi);
+    if info < 0 {
+        return pr_new(pos + 4, ast_new_leaf(ast_unsupported(), lo, vhi));
+    }
+    if info % 2 == 0 {
+        return pr_new(pos + 4, ast_new_leaf(ast_unsupported(), lo, vhi));
+    }
+    let pay: ParseResult = parse_expr(toks, pos + 5, buf);
+    let after: i64 = pr_pos(pay);
+    if tok_kind(toks, after) != tk_rparen() {
+        return pr_new(after, ast_new_leaf(ast_unsupported(), lo, vhi));
+    }
+    let chi: i64 = tok_hi(toks, after);
+    pr_new(after + 1, pnt_ctor_node(info / 2, pr_node(pay), lo, chi, 1))
+}
+
+// Parse a bare built-in Option/Result constructor at `pos` (the ctor-name ident;
+// `kind` = bic_kind result). Some/Ok/Err take exactly ONE payload expression in
+// parens and build a payload ctor node; None is a bare payload-free ctor. Every
+// other shape (a payload ctor without `(expr)`, None CALLED with args, a missing
+// `)`, a 2+-arg list — the arg parse stops at `,`) fails CLOSED (POISON leaf),
+// never a wrong-value call emit. The ast_enum_ctor node routes through
+// ect_desugar exactly like the declared-enum ctor.
+pub fn parse_builtin_ctor(toks: Vec, pos: i64, buf: i64, lo: i64, hi: i64, kind: i64) -> ParseResult {
+    let enc: i64 = bic_encoding(kind);
+    let tag: i64 = enc / 2;
+    let has_pay: i64 = enc % 2;
+    if has_pay == 0 {
+        // None: a `(` after it is `None(args)` — refuse (never call a nopay ctor).
+        if at_eof(toks, pos + 1) == 0 {
+            if tok_kind(toks, pos + 1) == tk_lparen() {
+                return pr_new(pos + 1, ast_new_leaf(ast_unsupported(), lo, hi));
+            }
+        }
+        return pr_new(pos + 1, pnt_ctor_node(tag, 0, lo, hi, 0));
+    }
+    // Some/Ok/Err: require `( expr )`; a bare `Some` (no parens) is not a value.
+    if at_eof(toks, pos + 1) == 1 {
+        return pr_new(pos + 1, ast_new_leaf(ast_unsupported(), lo, hi));
+    }
+    if tok_kind(toks, pos + 1) != tk_lparen() {
+        return pr_new(pos + 1, ast_new_leaf(ast_unsupported(), lo, hi));
+    }
+    let pay: ParseResult = parse_expr(toks, pos + 2, buf);
+    let after: i64 = pr_pos(pay);
+    if tok_kind(toks, after) != tk_rparen() {
+        return pr_new(after, ast_new_leaf(ast_unsupported(), lo, hi));
+    }
+    let chi: i64 = tok_hi(toks, after);
+    pr_new(after + 1, pnt_ctor_node(tag, pr_node(pay), lo, chi, 1))
+}
+
+// ===== Match-expressions (parse-time desugar to if) =====
+//
+// `match SCRUT { PAT => VAL0, _ => VAL1 }` desugars at PARSE TIME to the
+// equivalent `if SCRUT == PAT { VAL0 } else { VAL1 }`.  Both forms lower to a
+// byte-IDENTICAL mic@3 stream (an OP_IF 0x1C chain) — proven against
+// `mindc --emit-mic3` — so building the ast_if here reuses the existing
+// if-emitter (emit_mic3_module_fndef_if and the recursive if path) with ZERO
+// new emit code.  `match` is NOT a keyword token: it lexes as a bare tk_ident
+// spelling "match" (detected via is_ident_match), the same disambiguation the
+// struct-literal path uses for is_struct_kw.
+//
+// SCOPE: N int-literal pattern arms plus a trailing wildcard `_` arm.  The
+// desugar builds the else-if chain
+//   if SCRUT == P0 { V0 } else if SCRUT == P1 { V1 } … else { Vwild }
+// reusing the PROVEN-correct parse_if / parse_if_else_tail AST shape: each
+// non-wildcard arm becomes an ast_if whose else child is the recursive rest,
+// wrapped in a one-statement block when that rest is itself an if (exactly the
+// `else if` desugar in parse_if_else_tail), and the wildcard arm becomes the
+// terminal else block.  For the 2-arm shape the recursion bottoms out to the
+// same if(cond, {V0}, {Vwild}) tree the old hand-written path produced, so it
+// stays byte-identical; 3+ arms extend the same chain.  BOTH arm forms are
+// handled by parse_arm_value: a `{ … }` block arm (statement form, with
+// return/assign) is taken verbatim (== parse_if's then/else block); a bare
+// value expression (`1 => 10`) is wrapped in a one-statement block (== the old
+// expr-arm wrapping).  Arm separators may be `,` or `;` or absent (block arms
+// self-terminate on `}`).  The scrutinee is RE-PARSED for each arm's condition
+// (rather than sharing one node) so each `SCRUT == Pi` is a fresh subtree,
+// byte-identical to what the hand-written else-if chain would parse.
+//
+// Token layout (the fat arrow `=>` lexes as the two tokens tk_eq tk_gt):
+//   match SCRUT { P0 => V0 , P1 => V1 , … , _ => Vwild }
+//   ^pos         ^lbrace
+// SCRUT is parsed with no_struct=1 so `match c {` keeps the `{` as the arm
+// block (NOT a struct literal), byte-identical to the if-condition parse.
+pub fn parse_match(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let kw_lo: i64 = tok_lo(toks, pos);
+    // Scrutinee: no_struct=1 so the `{` opens the arms, not a struct literal.
+    // Parsed once here only to find the `{` position; each arm's condition
+    // re-parses it from pos+1 for a fresh, distinct condition subtree.
+    let scrut: ParseResult = parse_expr_ns(toks, pos + 1, buf, 1);
+    let lbrace_pos: i64 = pr_pos(scrut);
+
+    let chain: ParseResult = parse_match_chain(toks, lbrace_pos + 1, buf, pos + 1, kw_lo, 0, 0, 0, 0);
+    let after_arms: i64 = pr_pos(chain);
+    let after_close: i64 = if tok_kind(toks, after_arms) == tk_rbrace() {
+        after_arms + 1
+    } else {
+        after_arms
+    };
+    let node: i64 = pr_node(chain);
+    // EXPRESSION-POSITION call scrutinee: FAIL CLOSED. Reaching parse_match (vs
+    // the statement-position parse_match_stmt via parse_fn_body_block) means the
+    // match sits in a let-init, a return value, or nested in an if-branch — a
+    // position with NOWHERE to bind the single call evaluation the oracle
+    // requires, where the per-arm re-parse would emit the CALL more than once (or
+    // desugar to a shape that differs from the oracle) = wrong bytes. So rewrite
+    // every condition's LHS to an UNBOUND temp (mt_rewrite_chain_lhs) and provide
+    // NO binding: the emit cannot resolve it and refuses (0 bytes) — a safe
+    // fail-closed, never a silent miscompile. Only TOP-LEVEL statement position
+    // (parse_match_stmt) hoists byte-exactly. main.mind never matches on a call,
+    // so this never fires on its self-compile (byte-identical). NO node marker /
+    // annotation-slot reuse — only ordinary ast_ident nodes are created.
+    if ast_kind(pr_node(scrut)) == ast_call() {
+        if ast_kind(node) == ast_if() {
+            let _rw: i64 = mt_rewrite_chain_lhs(node, pr_node(scrut));
+        }
+    }
+    pr_new(after_close, node)
+}
+
+// Statement-position variant of parse_match that HOISTS a CALL scrutinee. The
+// Rust oracle evaluates a match scrutinee CALL exactly ONCE before the if-chain
+// (a call may carry side effects), each arm comparing a const against that
+// single result — byte-identical to `let TMP = call; if TMP == P0 { .. } else
+// if TMP == P1 ..` (proven vs `--emit-mic3`). The per-arm re-parse in
+// parse_match_chain would instead re-emit the CALL in EVERY condition
+// (duplicated effect + wrong bytes). So this builds the if-chain, rewrites every
+// condition's LHS to reference a synthetic temp (mt_rewrite_chain_lhs), and
+// returns the hoisted `let TMP = call` via out+0; parse_block_stmts pushes it as
+// the sibling statement just before the if-chain (the same multi-statement
+// desugar pattern `for` / `let (tuple)` use). The temp's NAME span reuses the
+// call's OWN source span (bytes like `g(a)`, which contain `(` and can never
+// collide with a real identifier, while letenv_lookup's byte compare still ties
+// the binding and its references together) — names are compile-time only, never
+// emitted, so the synthetic name changes ZERO bytes. Callers route here ONLY
+// when the scrutinee is a call; a NON-call scrutinee the oracle RE-EMITS per arm
+// (which the plain per-arm parse already matches), so it takes the unchanged
+// parse_stmt path. NO AST-node mutation and NO annotation-slot reuse — nothing
+// for the struct-lit annotation reader (flatten_ast_lv, node+56) to trip on.
+pub fn parse_match_stmt(toks: Vec, pos: i64, buf: i64, out: i64) -> ParseResult {
+    let kw_lo: i64 = tok_lo(toks, pos);
+    let scrut: ParseResult = parse_expr_ns(toks, pos + 1, buf, 1);
+    let lbrace_pos: i64 = pr_pos(scrut);
+    let call: i64 = pr_node(scrut);
+    let chain: ParseResult = parse_match_chain(toks, lbrace_pos + 1, buf, pos + 1, kw_lo, 0, 0, 0, 0);
+    let after_arms: i64 = pr_pos(chain);
+    let after_close: i64 = if tok_kind(toks, after_arms) == tk_rbrace() {
+        after_arms + 1
+    } else {
+        after_arms
+    };
+    let node: i64 = pr_node(chain);
+    __mind_store_i64(out + 0, 0);
+    if ast_kind(node) == ast_if() {
+        let _rw: i64 = mt_rewrite_chain_lhs(node, call);
+        let tname: i64 = ast_new_leaf(ast_ident(), ast_span_lo(call), ast_span_hi(call));
+        __mind_store_i64(out + 0, ast_new_let(0, 0, tname, 0, call))
+    }
+    let final_pos: i64 = if tok_kind(toks, after_close) == tk_semi() {
+        after_close + 1
+    } else {
+        after_close
+    };
+    pr_new(final_pos, node)
+}
+
+// Parse ONE match arm value at `pos` (the token just after `=>`) into a BLOCK
+// node.  A `{ … }` arm (statement form) is parsed with parse_block and taken
+// verbatim; a bare value expression is parsed with parse_expr (struct-lit
+// allowed) and wrapped in a one-statement block — byte-identical to the old
+// expr-arm wrapping and to what parse_if's parse_block produces for `{ EXPR }`.
+pub fn parse_arm_value(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    if tok_kind(toks, pos) == tk_lbrace() {
+        return parse_block(toks, pos, buf);
+    }
+    let v: ParseResult = parse_expr(toks, pos, buf);
+    let vn: i64 = pr_node(v);
+    let acc: Vec = vec_new();
+    let acc1: Vec = vec_push(acc, vn);
+    let blk: i64 = ast_new_block(pos, ast_span_hi(vn), vec_addr(acc1), vec_len(acc1));
+    pr_new(pr_pos(v), blk)
+}
+
+// Build one SCALAR pattern arm (int literal or C-like enum path): cond =
+// SCRUT == PAT, then = arm block, else = recursive rest (mode 1 — a payload
+// arm later in the chain refuses). An enum-path pattern compares against its
+// resolved discriminant carried in a synthetic int-lit (child1==1) — same
+// proven form as the expression position.
+pub fn mt_scalar_arm(toks: Vec, pat_pos: i64, buf: i64, scrut_start: i64, kw_lo: i64, is_ep: i64, epv: i64, val_pos: i64) -> ParseResult {
+    let pat_lo: i64 = tok_lo(toks, pat_pos);
+    let pat_hi: i64 = tok_hi(toks, pat_pos);
+    let val_res: ParseResult = parse_arm_value(toks, val_pos, buf);
+    let next_pos: i64 = mt_skip_sep(toks, pr_pos(val_res));
+    let scrut_i: ParseResult = parse_expr_ns(toks, scrut_start, buf, 1);
+    let pat_end_hi: i64 = if is_ep == 1 {
+        tok_hi(toks, pat_pos + 3)
+    } else {
+        pat_hi
+    };
+    let pat_lit: i64 = if is_ep == 1 {
+        ent_syn_node(epv, pat_lo, pat_end_hi)
+    } else {
+        ast_new_leaf(ast_int_lit(), pat_lo, pat_hi)
+    };
+    let cond: i64 = ast_new_binop(kw_lo, pat_end_hi, pr_node(scrut_i), pat_lit, op_eq());
+    let rest: ParseResult = parse_match_chain(toks, next_pos, buf, scrut_start, kw_lo, 1, 0, 0, 0);
+    let else_blk: i64 = mt_wrap_else(pr_node(rest));
+    let if_node: i64 = ast_new_if(kw_lo, ast_span_hi(pr_node(rest)), cond, pr_node(val_res), else_blk);
+    pr_new(pr_pos(rest), if_node)
+}
+
+// Build the payload-binding let `let x = SCRUT[1];` for a `Name::Variant(x)`
+// arm and prepend it to the arm block. The scrutinee is re-parsed (a fresh
+// subtree, exactly like each arm's condition) and the payload word read with
+// the proven index form.
+pub fn mt_bind_prepend(toks: Vec, pat_pos: i64, buf: i64, scrut_start: i64, kw_lo: i64, val_blk: i64, pat_end_hi: i64) -> i64 {
+    let name: i64 = ast_new_leaf(ast_ident(), tok_lo(toks, pat_pos + 5), tok_hi(toks, pat_pos + 5));
+    let scrut_b: ParseResult = parse_expr_ns(toks, scrut_start, buf, 1);
+    let payread: i64 = ast_new_payload_word(kw_lo, pat_end_hi, pr_node(scrut_b), 1);
+    let blet: i64 = ast_new_let(0, 0, name, 0, payread);
+    pnt_prepend_stmt(val_blk, blet)
+}
+
+// Build one PAYLOAD-ENUM pattern arm (`Name::Variant` on a payload-free
+// variant, or `Name::Variant(x)` binding a payload variant): cond =
+// SCRUT[0] == tag (the tag word of the 2-word block), then = the arm block
+// (binding form: with `let x = SCRUT[1];` prepended), else = recursive rest
+// (mode 2, same-enum required). Every arm retains its tag test, including the
+// final declared variant, matching the oracle's fail-closed unknown-tag path.
+pub fn mt_payload_arm(toks: Vec, pat_pos: i64, buf: i64, scrut_start: i64, kw_lo: i64, mode: i64, enlo: i64, enhi: i64, seen: i64, tag: i64, has_bind: i64, vhi: i64) -> ParseResult {
+    let pat_lo: i64 = tok_lo(toks, pat_pos);
+    let pat_hi: i64 = tok_hi(toks, pat_pos);
+    // MODE GATE: never mix payload-enum arms with scalar arms (the scrutinee
+    // is a block POINTER — a scalar compare would be a fail-OPEN dispatch),
+    // and every payload arm must name the SAME enum.
+    if mode == 1 {
+        return pr_new(pat_pos + 4, ast_new_leaf(ast_unsupported(), pat_lo, vhi));
+    }
+    if mode == 2 {
+        if span_bytes_equal(buf, enlo, enhi, pat_lo, pat_hi) == 0 {
+            return pr_new(pat_pos + 4, ast_new_leaf(ast_unsupported(), pat_lo, vhi));
+        }
+    }
+    let pat_end_hi: i64 = if has_bind == 1 {
+        tok_hi(toks, pat_pos + 6)
+    } else {
+        vhi
+    };
+    let val_pos: i64 = if has_bind == 1 {
+        pat_pos + 9
+    } else {
+        pat_pos + 6
+    };
+    let val_res: ParseResult = parse_arm_value(toks, val_pos, buf);
+    let next_pos: i64 = mt_skip_sep(toks, pr_pos(val_res));
+    let arm_blk: i64 = if has_bind == 1 {
+        mt_bind_prepend(toks, pat_pos, buf, scrut_start, kw_lo, pr_node(val_res), pat_end_hi)
+    } else {
+        pr_node(val_res)
+    };
+    let newseen: i64 = seen | (1 << tag);
+    let scrut_i: ParseResult = parse_expr_ns(toks, scrut_start, buf, 1);
+    let tagread: i64 = ast_new_payload_word(kw_lo, pat_end_hi, pr_node(scrut_i), 0);
+    let cond: i64 = ast_new_binop(kw_lo, pat_end_hi, tagread, ent_syn_node(tag, pat_lo, pat_end_hi), op_eq());
+    // A final arm that completes the declared variant set still carries its
+    // condition. The oracle lowers its absent else to ConstI64(0); recursing at
+    // `}` would instead poison an otherwise exhaustive match.
+    if at_eof(toks, next_pos) == 0 {
+        if tok_kind(toks, next_pos) == tk_rbrace() {
+            let nvar: i64 = pnt_variant_count(toks, buf, pat_lo, pat_hi);
+            if nvar > 0 {
+                if newseen == (1 << nvar) - 1 {
+                    let z0: Vec = vec_new();
+                    let zblk: i64 = ast_new_block(pat_lo, pat_end_hi, vec_addr(z0), vec_len(z0));
+                    return pr_new(next_pos, ast_new_if(kw_lo, ast_span_hi(arm_blk), cond, arm_blk, zblk));
+                }
+            }
+        }
+    }
+    let rest: ParseResult = parse_match_chain(toks, next_pos, buf, scrut_start, kw_lo, 2, pat_lo, pat_hi, newseen);
+    let else_blk: i64 = mt_wrap_else(pr_node(rest));
+    let if_node: i64 = ast_new_if(kw_lo, ast_span_hi(pr_node(rest)), cond, arm_blk, else_blk);
+    pr_new(pr_pos(rest), if_node)
+}
+
+// Recursively parse the arm list starting at pattern token `pat_pos`, returning
+// the else-if chain node (an ast_if for a pattern arm, or the terminal block for
+// the wildcard / final-covering arm).  `scrut_start` is the token just after
+// `match` (the scrutinee start), re-parsed per condition; `kw_lo` is the
+// `match` span_lo.  `mode` tracks the arm family seen so far: 0 =
+// undetermined, 1 = scalar (int literal / C-like enum — the pre-payload
+// behavior, unchanged), 2 = payload-enum (buf[enlo..enhi) is the enum name,
+// `seen` the coverage bitmask of matched tags). Families never mix (see
+// mt_payload_arm's mode gate).
+pub fn parse_match_chain(toks: Vec, pat_pos: i64, buf: i64, scrut_start: i64, kw_lo: i64, mode: i64, enlo: i64, enhi: i64, seen: i64) -> ParseResult {
+    let pat_lo: i64 = tok_lo(toks, pat_pos);
+    let pat_hi: i64 = tok_hi(toks, pat_pos);
+    // NON-EXHAUSTIVE match (arm list ends with NO terminal arm): reaching `}`
+    // (or EOF) in PATTERN position means no `_` arm — and, for a payload
+    // enum, no final COVERING arm — terminated the chain. The desugared
+    // if-chain would need a fall-through else VALUE that does not exist, so
+    // emitting anything would be a wrong value. POISON leaf -> 0-byte
+    // refusal. (An all-variants-covered C-LIKE enum match without `_` also
+    // lands here — a sound refusal; ACCEPTING it needs scrutinee type
+    // knowledge and is the follow-up upgrade.)
+    if at_eof(toks, pat_pos) == 1 {
+        return pr_new(pat_pos, ast_new_leaf(ast_unsupported(), pat_lo, pat_hi));
+    }
+    if tok_kind(toks, pat_pos) == tk_rbrace() {
+        return pr_new(pat_pos, ast_new_leaf(ast_unsupported(), pat_lo, pat_hi));
+    }
+    // PATTERN-SHAPE GATE (fail-closed): int literal | `_` wildcard | enum
+    // path (C-like scalar, payload-free, or payload-binding). ANY other
+    // pattern token REFUSES.
+    let pk: i64 = mt_pat_kind(toks, buf, pat_pos);
+    if pk < 0 {
+        return pr_new(pat_pos + 1, ast_new_leaf(ast_unsupported(), pat_lo, pat_hi));
+    }
+    if mt_pat_arrow_ok(toks, pat_pos, pk) == 0 {
+        return pr_new(pat_pos + 1, ast_new_leaf(ast_unsupported(), pat_lo, pat_hi));
+    }
+    if pk == 1 {
+        // Wildcard: terminal else = the arm block itself (any mode).
+        let wv: ParseResult = parse_arm_value(toks, pat_pos + 3, buf);
+        return pr_new(mt_skip_sep(toks, pr_pos(wv)), pr_node(wv));
+    }
+    if pk == 0 {
+        // Int-literal arm: scalar compare — a payload-mode chain refuses.
+        if mode == 2 {
+            return pr_new(pat_pos + 1, ast_new_leaf(ast_unsupported(), pat_lo, pat_hi));
+        }
+        return mt_scalar_arm(toks, pat_pos, buf, scrut_start, kw_lo, 0, 0, pat_pos + 3);
+    }
+    let vlo: i64 = tok_lo(toks, pat_pos + 3);
+    let vhi: i64 = tok_hi(toks, pat_pos + 3);
+    if pk == 2 {
+        // `Name::Variant` without `(`: a C-LIKE discriminant when ent_resolve
+        // accepts (scalar compare, pre-payload behavior unchanged) ...
+        let epv: i64 = ent_resolve(toks, buf, pat_lo, pat_hi, vlo, vhi);
+        if epv >= 0 {
+            if mode == 2 {
+                return pr_new(pat_pos + 4, ast_new_leaf(ast_unsupported(), pat_lo, pat_hi));
+            }
+            return mt_scalar_arm(toks, pat_pos, buf, scrut_start, kw_lo, 1, epv, pat_pos + 6);
+        }
+        // ... else a payload-FREE variant of a single-payload enum. A payload
+        // variant in NON-binding form refuses (never silently drop a payload).
+        let info: i64 = pnt_variant_info(toks, buf, pat_lo, pat_hi, vlo, vhi);
+        if info < 0 {
+            return pr_new(pat_pos + 4, ast_new_leaf(ast_unsupported(), pat_lo, pat_hi));
+        }
+        if info % 2 == 1 {
+            return pr_new(pat_pos + 4, ast_new_leaf(ast_unsupported(), pat_lo, pat_hi));
+        }
+        return mt_payload_arm(toks, pat_pos, buf, scrut_start, kw_lo, mode, enlo, enhi, seen, info / 2, 0, vhi);
+    }
+    // pk == 3: `Name::Variant(x)` payload-BINDING arm. Refuses on a
+    // payload-free variant, an invalid binding shape, or a non-payload enum.
+    let binfo: i64 = pnt_variant_info(toks, buf, pat_lo, pat_hi, vlo, vhi);
+    if binfo < 0 {
+        return pr_new(pat_pos + 4, ast_new_leaf(ast_unsupported(), pat_lo, pat_hi));
+    }
+    if binfo % 2 == 0 {
+        return pr_new(pat_pos + 4, ast_new_leaf(ast_unsupported(), pat_lo, pat_hi));
+    }
+    if mt_bind_ok(toks, buf, pat_pos) == 0 {
+        return pr_new(pat_pos + 4, ast_new_leaf(ast_unsupported(), pat_lo, pat_hi));
+    }
+    mt_payload_arm(toks, pat_pos, buf, scrut_start, kw_lo, mode, enlo, enhi, seen, binfo / 2, 1, vhi)
+}

@@ -1,0 +1,234 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The recursive core, part 5: `while` and the range `for`.
+
+import std.vec;
+import nb_ast;
+import nb_lastdef;
+import nb_lex_kinds;
+import nb_parse_node;
+import nb_parse_result;
+import nb_parse_for_step;
+import nb_parse_for_names;
+import nb_parse_expr;
+import nb_parse_block;
+
+// `while COND { BODY }` — COND is a full expression parsed with no_struct=1 so a
+// trailing `{` opens the body block (byte-identical to parse_if's cond handling).
+// Mirrors the Rust front-end's Node::While { cond, body }.
+pub fn parse_while(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let kw_lo: i64 = tok_lo(toks, pos);
+    let cond: ParseResult = parse_expr_ns(toks, pos + 1, buf, 1);
+    let after_cond: i64 = pr_pos(cond);
+    let body_res: ParseResult = parse_block(toks, after_cond, buf);
+    let after_body: i64 = pr_pos(body_res);
+    let body_blk: i64 = pr_node(body_res);
+    let body_hi: i64 = ast_span_hi(body_blk);
+    let w: i64 = ast_new_while(kw_lo, body_hi, pr_node(cond), body_blk);
+    pr_new(after_body, w)
+}
+
+pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
+    let kw_lo: i64 = tok_lo(toks, pos);
+    let var_lo: i64 = tok_lo(toks, pos + 1);
+    let var_hi: i64 = tok_hi(toks, pos + 1);
+    let lo_res: ParseResult = parse_expr_ns(toks, pos + 3, buf, 1);
+    let after_lo: i64 = pr_pos(lo_res);
+    let hi_res: ParseResult = parse_expr_ns(toks, after_lo + 2, buf, 1);
+    let after_hi: i64 = pr_pos(hi_res);
+
+    let body_acc0: Vec = vec_new();
+    let body_res: ParseResult = parse_block_stmts(toks, after_hi + 1, buf, body_acc0, 0);
+    let after_body: i64 = pr_pos(body_res);
+    let body_stmts: i64 = pr_node(body_res);
+    let sa: i64 = ast_child0(body_stmts);
+    let sl: i64 = ast_aux(body_stmts);
+    let close_hi: i64 = tok_hi(toks, after_body);
+    let body_open: i64 = tok_lo(toks, after_hi);
+    let after_close: i64 = if tok_kind(toks, after_body) == tk_rbrace() {
+        after_body + 1
+    } else {
+        after_body
+    };
+
+    let has_cont: i64 = for_has_own_continue(sa, sl, 0);
+    let lo_lo: i64 = ast_span_lo(pr_node(lo_res));
+    let lo_hi: i64 = ast_span_hi(pr_node(lo_res));
+    let hi_lo: i64 = ast_span_lo(pr_node(hi_res));
+    let hi_hi: i64 = ast_span_hi(pr_node(hi_res));
+    // Shared i64 type classifier (VAR's span "i" -> width-64 INT / no struct, exactly
+    // like an explicit `: i64`; nb_width_of_ann / nb_let_descriptor read the span only
+    // to CLASSIFY, never emit it — proven byte-neutral).
+    let ty: i64 = ast_new_leaf(ast_ident(), var_lo, var_hi);
+
+    // ---- Byte-neutral single-var form (oracle !needs_hygiene) --------------
+    // The overwhelmingly common shape lowers to the EXACT Rust byte-neutral
+    // desugar (src/eval/lower.rs, the `!needs_hygiene` For arm):
+    //   `let VAR = LO ;  while VAR < HI { BODY ; VAR = VAR + 1 ; }`
+    // ONE loop variable — the user's VAR, span "i" (NOT the header text) — and HI
+    // is INLINED into the while condition so it lowers inside the cond region
+    // exactly as the oracle emits it (no hidden counter, no pre-hoisted bound).
+    // This is byte-identical to `mindc --emit-mic3`. It is taken ONLY for the
+    // shapes the oracle treats as non-hygienic here: no own-`continue`, BODY does
+    // not write VAR, and HI is either a plain integer literal or a distinct
+    // identifier the body does not write. Those bounds cannot be calls, and an
+    // identifier that the body leaves alone has the same value on every test.
+    // Every other shape falls through to the hidden-counter form below, which the
+    // nfn driver refuses (fail-CLOSED — never wrong bytes vs the oracle's
+    // hygienic emit, which the self-host cannot yet reproduce byte-for-byte).
+    let end_is_lit: i64 = if ast_kind(pr_node(hi_res)) == ast_int_lit() {
+        1
+    } else {
+        0
+    };
+    let body_writes: i64 = for_body_assigns_var(sa, sl, buf, var_lo, var_hi, 0);
+    let end_is_stable_ident: i64 = if ast_kind(pr_node(hi_res)) == ast_ident() {
+        if span_bytes_equal(buf, var_lo, var_hi, hi_lo, hi_hi) == 0 {
+            if for_body_assigns_var(sa, sl, buf, hi_lo, hi_hi, 0) == 0 {
+                1
+            } else {
+                0
+            }
+        } else {
+            0
+        }
+    } else {
+        0
+    };
+    let end_is_inline: i64 = end_is_lit + end_is_stable_ident;
+    // A preceding same-block let makes the range binder hygienic in the Rust
+    // lowerer even when END is otherwise inline-safe. The parser already has
+    // those statements in `acc`; keep the byte-neutral form off that path so
+    // the body-local binder cannot overwrite the outer binding at loop exit.
+    // Mirror the rest of lower.rs's needs_hygiene: `env.contains_key(var)` (VAR is
+    // bound in ANY enclosing scope -- an enclosing block's `let`, an enclosing
+    // `for` header, a parameter; for_var_visible scans the tokens before `for`)
+    // and `body_redeclares` (a top-level body `let VAR`, which the trailing
+    // `VAR = VAR + 1` would step instead of the counter: a loop that never ends).
+    // Either one makes the byte-neutral desugar wrong (VAR leaks past the loop over
+    // the outer binding, or the counter never advances), so take the hidden-counter
+    // form, which scopes VAR to each iteration.
+    let shadows_outer: i64 = for_acc_declares_var(acc, buf, var_lo, var_hi, 0) + for_body_declares_var(sa, sl, buf, var_lo, var_hi, 0) + for_var_visible(toks, buf, pos - 1, 0, var_lo, var_hi);
+    if has_cont == 0 {
+        if body_writes == 0 {
+            if end_is_inline == 1 {
+                if shadows_outer == 0 {
+                    let vname: i64 = ast_new_leaf(ast_ident(), var_lo, var_hi);
+                    let let_var: i64 = ast_new_let(kw_lo, lo_hi, vname, ty, pr_node(lo_res));
+                    let wb0: Vec = for_append_stmts(sa, sl, 0, vec_new());
+                    let wb1: Vec = vec_push(wb0, for_make_incr(var_lo, var_hi));
+                    let wbody: i64 = ast_new_block(body_open, close_hi, vec_addr(wb1), vec_len(wb1));
+                    let vref: i64 = ast_new_leaf(ast_ident(), var_lo, var_hi);
+                    let cond: i64 = ast_new_binop(var_lo, var_hi, vref, pr_node(hi_res), op_lt());
+                    let while_bn: i64 = ast_new_while(kw_lo, close_hi, cond, wbody);
+                    __mind_store_i64(out + 0, let_var);
+                    __mind_store_i64(out + 8, while_bn);
+                    __mind_store_i64(out + 16, 0);
+                    return after_close;
+                }
+            }
+        }
+    }
+
+    // ---- Byte-neutral continue form (oracle !needs_hygiene WITH own-continue) --
+    // Same gate as the fast path (no body write to VAR, inline-safe END) but WITH an
+    // own-level `continue`: the oracle KEEPS the byte-neutral desugar and splices
+    // `VAR = VAR + 1` before every own-level continue (inject_step_before_continue,
+    // lower.rs 3817), then appends the tail increment — NO hidden counter.
+    // Verified vs --emit-mic3: `for i in 0..5 { if i > 2 { continue; } s = s + i; }`
+    // lowers exactly as `let i = 0; while i < 5 { if i > 2 { i = i + 1; continue; }
+    // s = s + i; i = i + 1; }` (strtab has no `__for_i_N`).
+    // The continue form also splices `VAR = VAR + 1` into the if-branches holding a
+    // `continue` (for_inject_step); a branch `let VAR` before it would take that
+    // step instead of the counter, so any if-branch `let VAR` at this loop level
+    // takes the hidden-counter form too.
+    let branch_decl: i64 = for_branch_declares_var(sa, sl, buf, var_lo, var_hi, 0);
+    if has_cont == 1 {
+        if body_writes == 0 {
+            if end_is_inline == 1 {
+                if shadows_outer + branch_decl == 0 {
+                    let vname_c: i64 = ast_new_leaf(ast_ident(), var_lo, var_hi);
+                    let let_var_c: i64 = ast_new_let(kw_lo, lo_hi, vname_c, ty, pr_node(lo_res));
+                    let inj: Vec = for_inject_step(sa, sl, 0, vec_new(), var_lo, var_hi);
+                    let wb1c: Vec = vec_push(inj, for_make_incr(var_lo, var_hi));
+                    let wbody_c: i64 = ast_new_block(body_open, close_hi, vec_addr(wb1c), vec_len(wb1c));
+                    let vref_c: i64 = ast_new_leaf(ast_ident(), var_lo, var_hi);
+                    let cond_c: i64 = ast_new_binop(var_lo, var_hi, vref_c, pr_node(hi_res), op_lt());
+                    let while_cn: i64 = ast_new_while(kw_lo, close_hi, cond_c, wbody_c);
+                    __mind_store_i64(out + 0, let_var_c);
+                    __mind_store_i64(out + 8, while_cn);
+                    __mind_store_i64(out + 16, 0);
+                    return after_close;
+                }
+            }
+        }
+    }
+
+    // ---- Hidden-counter form (shapes the oracle lowers HYGIENICALLY) --------
+    // Reached when NEITHER byte-neutral form above applies: a body write to VAR,
+    // a non-inline END, VAR bound in an enclosing scope, or a body `let VAR` (an
+    // own-`continue` alone now takes the inject form above). The oracle emits its hygienic
+    // `__for_i_N` desugar for these, which the self-host cannot yet reproduce
+    // byte-for-byte — so the mic@3 nfn emit is NOT byte-exact here. These desugars
+    // remain VALID for the native-ELF / MLIR backends
+    // (the AST feeds all three), so the program still compiles correctly; only the
+    // mic@3 byte-oracle parity is deferred. This is the pre-existing behavior,
+    // unchanged: the fixes above only ADD byte-neutral fast paths in front.
+    let bnd_name: i64 = ast_new_leaf(ast_ident(), lo_lo, hi_hi);
+    let let_bnd: i64 = ast_new_let(kw_lo, hi_hi, bnd_name, ty, pr_node(hi_res));
+    // The hidden counter's NAME spans the whole `for` statement, `for` through the
+    // body's closing `}`. Every backend resolves a name by its span BYTES, so two
+    // NESTED loops with the same header text (`for i in 0..n { for i in 0..n {..} }`
+    // under a param `i`, or a call END on both) named one counter when it spanned the
+    // header alone: the inner `let CTR` shadowed the outer for the rest of the outer
+    // body, so the outer step advanced the inner counter (wrong count, or a hang
+    // under `break`). A nested statement is a strict substring of its parent, so the
+    // full span differs from every counter it can see; the oracle gets the same
+    // uniqueness from `__for_i_{span.start()}`. mic@3 interns a counter by its span
+    // START (for_counter_name), so the emitted `__for_i_N` is unchanged. A same-text
+    // SIBLING loop still reuses the name, which is harmless: its let comes after the
+    // earlier loop has finished, and nothing reads the earlier counter again.
+    let ctr_hi: i64 = close_hi;
+
+    if has_cont == 1 {
+        // Form (B): TOP-increment on the hidden counter (standard for-continue
+        // semantics — a `continue` jumps to the header, which re-runs the cond then
+        // the top increment, so the counter still advances).
+        // let CTR = LO - 1
+        let ctr_name_b: i64 = ast_new_leaf(ast_ident(), kw_lo, ctr_hi);
+        let init_b: i64 = ast_new_binop(var_lo, lo_hi, pr_node(lo_res), mk_syn_intlit(1), op_sub());
+        let let_ctr_b: i64 = ast_new_let(kw_lo, lo_hi, ctr_name_b, ty, init_b);
+        // body = [ CTR = CTR + 1 ; let VAR = CTR ; BODY... ]
+        let tb0: Vec = vec_push(vec_new(), for_make_incr(kw_lo, ctr_hi));
+        let tb1: Vec = vec_push(tb0, for_make_var_copy(var_lo, var_hi, kw_lo, ctr_hi));
+        let tb2: Vec = for_append_stmts(sa, sl, 0, tb1);
+        let wbody_b: i64 = ast_new_block(body_open, close_hi, vec_addr(tb2), vec_len(tb2));
+        // cond = (CTR + 1) < BND
+        let cplus: i64 = ast_new_binop(kw_lo, hi_hi, ast_new_leaf(ast_ident(), kw_lo, ctr_hi), mk_syn_intlit(1), op_add());
+        let cond_b: i64 = ast_new_binop(var_lo, hi_hi, cplus, ast_new_leaf(ast_ident(), lo_lo, hi_hi), op_lt());
+        let while_b: i64 = ast_new_while(kw_lo, close_hi, cond_b, wbody_b);
+        __mind_store_i64(out + 0, let_ctr_b);
+        __mind_store_i64(out + 8, let_bnd);
+        __mind_store_i64(out + 16, while_b);
+        return after_close;
+    }
+
+    // Form (A): BOTTOM-increment on the hidden counter.
+    // let CTR = LO
+    let ctr_name_a: i64 = ast_new_leaf(ast_ident(), kw_lo, ctr_hi);
+    let let_ctr_a: i64 = ast_new_let(kw_lo, lo_hi, ctr_name_a, ty, pr_node(lo_res));
+    // body = [ let VAR = CTR ; BODY... ; CTR = CTR + 1 ]
+    let ab0: Vec = vec_push(vec_new(), for_make_var_copy(var_lo, var_hi, kw_lo, ctr_hi));
+    let ab1: Vec = for_append_stmts(sa, sl, 0, ab0);
+    let ab2: Vec = vec_push(ab1, for_make_incr(kw_lo, ctr_hi));
+    let wbody_a: i64 = ast_new_block(body_open, close_hi, vec_addr(ab2), vec_len(ab2));
+    // cond = CTR < BND
+    let cond_a: i64 = ast_new_binop(kw_lo, hi_hi, ast_new_leaf(ast_ident(), kw_lo, ctr_hi), ast_new_leaf(ast_ident(), lo_lo, hi_hi), op_lt());
+    let while_a: i64 = ast_new_while(kw_lo, close_hi, cond_a, wbody_a);
+    __mind_store_i64(out + 0, let_ctr_a);
+    __mind_store_i64(out + 8, let_bnd);
+    __mind_store_i64(out + 16, while_a);
+    after_close
+}

@@ -1,0 +1,292 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The recursive core, part 3: the statement chain, the assignment forms and `return`.
+
+import std.vec;
+import nb_ast;
+import nb_lex_kinds;
+import nb_parse_node;
+import nb_parse_result;
+import nb_parse_words;
+import nb_parse_ops;
+import nb_parse_const;
+import nb_parse_expr;
+import nb_parse_let;
+import nb_parse_loop;
+import nb_parse_block;
+
+// ===== Statements =====
+
+pub fn parse_stmt(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let k: i64 = tok_kind(toks, pos);
+    if k == tk_kw_let() {
+        return parse_let(toks, pos, buf);
+    }
+    if k == tk_ident() {
+        let lo: i64 = tok_lo(toks, pos);
+        let hi: i64 = tok_hi(toks, pos);
+        if is_ident_return(buf, lo, hi) == 1 {
+            return parse_return(toks, pos, buf);
+        }
+        // `while`, `break`, `continue` lex as bare idents — detected by spelling.
+        if is_ident_while(buf, lo, hi) == 1 {
+            return parse_while(toks, pos, buf);
+        }
+        if is_ident_break(buf, lo, hi) == 1 {
+            return parse_break_continue(toks, pos, buf, ast_break());
+        }
+        if is_ident_continue(buf, lo, hi) == 1 {
+            return parse_break_continue(toks, pos, buf, ast_continue());
+        }
+        // `NAME = VALUE` assignment statement: an ident immediately followed by a
+        // single `=` (NOT `==`, which is a comparison expr). Mirrors the Rust
+        // parser's bare-ident `x = expr` -> Node::Assign disambiguation.
+        if tok_kind(toks, pos + 1) == tk_eq() {
+            return parse_assign(toks, pos, buf);
+        }
+        // Compound-assign `NAME OP= VALUE ;`: the lexer has no compound token (`+=` is tk_plus
+        // then tk_eq), so an arith op then a single `=` is unambiguous. It desugars to
+        // `lhs = (lhs OP rhs)` on a plain-ident LHS only (no double evaluation); every other
+        // target and the bitwise/shift forms fail closed downstream. main.mind uses no `OP=`.
+        if is_compound_assign_op(tok_kind(toks, pos + 1)) == 1 {
+            if tok_kind(toks, pos + 2) == tk_eq() {
+                return parse_compound_assign(toks, pos, buf, tk_to_op(tok_kind(toks, pos + 1)));
+            }
+        }
+        // `NAME[IDX] = VALUE ;` index-WRITE statement (fixed i64 arrays): an
+        // ident immediately followed by `[`. Parse the postfix chain first; if
+        // it ends in an ast_index followed by a single `=` (`==` lexes as ONE
+        // tk_eqeq token, so tk_eq here is unambiguous), it is an index-assign.
+        // Otherwise the postfix node is an ordinary expression statement —
+        // continue the Pratt loop from it (e.g. `a[0] + f();`).
+        if tok_kind(toks, pos + 1) == tk_lbracket() {
+            return parse_index_assign_or_expr(toks, pos, buf);
+        }
+        // `IDENT . …` — field-store statement (`p.x = 5;`, an ast_field_assign
+        // memory store on the native-ELF surface, fail-closed elsewhere) or a
+        // plain field-read-opening expression statement (parsed unchanged).
+        // See parse_field_assign_or_expr for why the store MUST be caught before
+        // the generic expression tail (bare `=` is an infix comparison there).
+        if tok_kind(toks, pos + 1) == tk_dot() {
+            return parse_field_assign_or_expr(toks, pos, buf);
+        }
+    }
+    // `*TARGET = VALUE ;` deref-WRITE statement (i64 references): a statement
+    // opening with `*` is a deref — parse the prefix chain; if it yields an
+    // ast_deref followed by a single `=` (`==` lexes as ONE tk_eqeq token, so
+    // tk_eq is unambiguous), it is a deref-assign. Otherwise continue as an
+    // ordinary expression statement (mirrors the index-assign disambiguation).
+    if k == tk_star() {
+        return parse_deref_assign_or_expr(toks, pos, buf);
+    }
+    // A statement `if` ends at its closing brace, as in the Rust front end: a following
+    // `-1` or `*p = v;` starts the next statement, never the infix `if - 1`.
+    if k == tk_kw_if() {
+        let ife: ParseResult = parse_if(toks, pos, buf);
+        if tok_kind(toks, pr_pos(ife)) == tk_semi() {
+            return pr_new(pr_pos(ife) + 1, pr_node(ife));
+        }
+        return ife;
+    }
+    let e: ParseResult = parse_expr(toks, pos, buf);
+    let after_e: i64 = pr_pos(e);
+    if tok_kind(toks, after_e) == tk_semi() {
+        return pr_new(after_e + 1, pr_node(e));
+    }
+    e
+}
+
+// Statement opening `IDENT .` — either a field-STORE `FIELD = RHS ;` (postfix
+// chain ending in ast_field, then a single `=`) or a plain expression statement
+// beginning with a field read (`p.x + f();`). The store form MUST be intercepted
+// here: bare `=` is ALSO an infix comparison in the Pratt table (infix_prec
+// tk_eq -> op_eq, mirroring the Rust parser), so the generic expression tail
+// silently parses `p.x = 5;` as a DEAD `(p.x == 5)` comparison and DROPS the
+// store — a running ELF with the wrong value (returned 0 want 5, top-level and
+// region alike, fail-OPEN). The store builds an ast_field_assign node (target =
+// the ast_field, value = RHS) — the native-ELF backend lowers it to a memory
+// store through the receiver's base pointer (nb_stmt's field-assign arm), and
+// every unsupported shape there (nested path / unknown field / float) POISONS
+// (0-byte refusal, never a silent drop); the mic@3 walkers and the MLIR path
+// refuse the kind via their fail-closed default arms. The non-store path
+// re-enters the Pratt loop from the postfix node (exactly what the generic tail
+// did), so plain `IDENT.field`-opening expression statements parse UNCHANGED —
+// and main.mind's own source has no field-store statements, so its self-compile
+// is byte-identical. Mirrors parse_deref_assign_or_expr's shape exactly.
+pub fn parse_field_assign_or_expr(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let pf: ParseResult = parse_postfix(toks, pos, buf);
+    let target: i64 = pr_node(pf);
+    let after_pf: i64 = pr_pos(pf);
+    // Preserve an indexed-field write as an explicit index-assign node. Native
+    // lowering rejects this value-copy shape until record-array writeback is
+    // defined; parsing it as an equality expression would silently drop the
+    // write and produce a successful wrong-value ELF.
+    if ast_kind(target) == ast_index() {
+        if tok_kind(toks, after_pf) == tk_eq() {
+            let irhs: ParseResult = parse_expr(toks, after_pf + 1, buf);
+            let after_irhs: i64 = pr_pos(irhs);
+            let ia: i64 = ast_new_index_assign(ast_span_lo(target), ast_span_hi(pr_node(irhs)), ast_child0(target), ast_child1(target), pr_node(irhs));
+            if tok_kind(toks, after_irhs) == tk_semi() {
+                return pr_new(after_irhs + 1, ia);
+            }
+            return pr_new(after_irhs, ia);
+        }
+    }
+    if ast_kind(target) == ast_field() {
+        if tok_kind(toks, after_pf) == tk_eq() {
+            let frhs: ParseResult = parse_expr(toks, after_pf + 1, buf);
+            let after_frhs: i64 = pr_pos(frhs);
+            let fp: i64 = ast_new_field_assign(ast_span_lo(target), ast_span_hi(pr_node(frhs)), target, pr_node(frhs));
+            if tok_kind(toks, after_frhs) == tk_semi() {
+                return pr_new(after_frhs + 1, fp);
+            }
+            return pr_new(after_frhs, fp);
+        }
+    }
+    let e: ParseResult = parse_pratt(toks, after_pf, buf, target, 1);
+    let after_e: i64 = pr_pos(e);
+    if tok_kind(toks, after_e) == tk_semi() {
+        return pr_new(after_e + 1, pr_node(e));
+    }
+    e
+}
+
+// Statement starting `*` — either a deref-assign `*TARGET = RHS ;` (prefix
+// chain ending in ast_deref, then a single `=`) or a plain expression
+// statement beginning with a deref read (`*r + f();`). Mirrors
+// parse_index_assign_or_expr's shape exactly.
+pub fn parse_deref_assign_or_expr(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let pf: ParseResult = parse_postfix(toks, pos, buf);
+    let target: i64 = pr_node(pf);
+    let after_pf: i64 = pr_pos(pf);
+    if ast_kind(target) == ast_deref() {
+        if tok_kind(toks, after_pf) == tk_eq() {
+            let rhs: ParseResult = parse_expr(toks, after_pf + 1, buf);
+            let after_rhs: i64 = pr_pos(rhs);
+            let da: i64 = ast_new_deref_assign(ast_span_lo(target), ast_span_hi(pr_node(rhs)), ast_child0(target), pr_node(rhs));
+            if tok_kind(toks, after_rhs) == tk_semi() {
+                return pr_new(after_rhs + 1, da);
+            }
+            return pr_new(after_rhs, da);
+        }
+    }
+    // Not a deref-assign: continue as an expression statement from the prefix
+    // node (mirrors parse_stmt's expression tail).
+    let e: ParseResult = parse_pratt(toks, after_pf, buf, target, 1);
+    let after_e: i64 = pr_pos(e);
+    if tok_kind(toks, after_e) == tk_semi() {
+        return pr_new(after_e + 1, pr_node(e));
+    }
+    e
+}
+
+// Statement starting `IDENT [` — either an index-assign `NAME[IDX] = RHS ;`
+// (postfix chain ending in ast_index, then a single `=`) or a plain expression
+// statement beginning with an index read. The index-assign keeps the LAST
+// index of a chain as the write target (`a[i][j] = v` writes *(a[i] + j*8)),
+// mirroring how the read arm composes.
+pub fn parse_index_assign_or_expr(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let pf: ParseResult = parse_postfix(toks, pos, buf);
+    let target: i64 = pr_node(pf);
+    let after_pf: i64 = pr_pos(pf);
+    if ast_kind(target) == ast_index() {
+        if tok_kind(toks, after_pf) == tk_eq() {
+            let rhs: ParseResult = parse_expr(toks, after_pf + 1, buf);
+            let after_rhs: i64 = pr_pos(rhs);
+            let ia: i64 = ast_new_index_assign(ast_span_lo(target), ast_span_hi(pr_node(rhs)), ast_child0(target), ast_child1(target), pr_node(rhs));
+            if tok_kind(toks, after_rhs) == tk_semi() {
+                return pr_new(after_rhs + 1, ia);
+            }
+            return pr_new(after_rhs, ia);
+        }
+    }
+    // Not an index-assign: continue as an expression statement from the
+    // postfix node (mirrors parse_stmt's expression tail).
+    // deferred: a chain opening `IDENT[` that ends in `ast_field` (e.g.
+    // `a[i].x = v`) is NOT caught here — it falls to parse_pratt where bare `=`
+    // becomes an op_eq comparison, silently dropping the store. SAFE ONLY while
+    // array-of-struct field READ poisons to 0B (so the whole shape refuses
+    // today). Upgrade path: before implementing array-of-struct read, mirror
+    // parse_field_assign_or_expr's ast_field guard here to build ast_field_assign
+    // (which fail-closes at emit) so the store can never be silently dropped.
+    let e: ParseResult = parse_pratt(toks, after_pf, buf, target, 1);
+    let after_e: i64 = pr_pos(e);
+    if tok_kind(toks, after_e) == tk_semi() {
+        return pr_new(after_e + 1, pr_node(e));
+    }
+    e
+}
+
+// `NAME = VALUE ;` assignment statement. `pos` is the name ident; `pos+1` is the
+// `=`; the value expression follows. Mirrors Node::Assign { name, value }.
+pub fn parse_assign(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let name_lo: i64 = tok_lo(toks, pos);
+    let name_hi: i64 = tok_hi(toks, pos);
+    let name: i64 = ast_new_leaf(ast_ident(), name_lo, name_hi);
+    let value: ParseResult = parse_expr(toks, pos + 2, buf);
+    let after_v: i64 = pr_pos(value);
+    let after_semi: i64 = if tok_kind(toks, after_v) == tk_semi() {
+        after_v + 1
+    } else {
+        after_v
+    };
+    let v_hi: i64 = ast_span_hi(pr_node(value));
+    let vn: i64 = const_assign_guard(toks, buf, name_lo, name_hi, pr_node(value));
+    let a: i64 = ast_new_assign(name_lo, v_hi, name, vn);
+    pr_new(after_semi, a)
+}
+
+// Compound-assign desugar `NAME OP= RHS ;` -> `NAME = (NAME OP RHS)`. `pos`
+// points at the NAME ident; `op` is the arith binop tag (op_add/op_sub/...).
+// Builds TWO independent ident leaves with the same span — one the assign
+// TARGET, one the binop LHS (re-reading a plain ident is side-effect-free, so
+// there is no double-eval hazard). RHS begins after the three tokens `NAME OP =`.
+// A malformed RHS (`c += ;` -> parse_expr over `;`) yields an unsupported value
+// node the assign/binop emit arms POISON (0 bytes), never a running wrong-value
+// ELF. main.mind's own source uses no `OP=`, so its self-compile is unchanged.
+pub fn parse_compound_assign(toks: Vec, pos: i64, buf: i64, op: i64) -> ParseResult {
+    let name_lo: i64 = tok_lo(toks, pos);
+    let name_hi: i64 = tok_hi(toks, pos);
+    let tgt: i64 = ast_new_leaf(ast_ident(), name_lo, name_hi);
+    let lhs: i64 = ast_new_leaf(ast_ident(), name_lo, name_hi);
+    let value: ParseResult = parse_expr(toks, pos + 3, buf);
+    let after_v: i64 = pr_pos(value);
+    let v_hi: i64 = ast_span_hi(pr_node(value));
+    let bin: i64 = ast_new_binop(name_lo, v_hi, lhs, pr_node(value), op);
+    let a: i64 = ast_new_assign(name_lo, v_hi, tgt, const_assign_guard(toks, buf, name_lo, name_hi, bin));
+    let after_semi: i64 = if tok_kind(toks, after_v) == tk_semi() {
+        after_v + 1
+    } else {
+        after_v
+    };
+    pr_new(after_semi, a)
+}
+
+// `break ;` / `continue ;` — bare leaf statements (`kind` selects which).
+pub fn parse_break_continue(toks: Vec, pos: i64, buf: i64, kind: i64) -> ParseResult {
+    let lo: i64 = tok_lo(toks, pos);
+    let hi: i64 = tok_hi(toks, pos);
+    let after_semi: i64 = if tok_kind(toks, pos + 1) == tk_semi() {
+        pos + 2
+    } else {
+        pos + 1
+    };
+    let n: i64 = ast_new_leaf(kind, lo, hi);
+    pr_new(after_semi, n)
+}
+
+pub fn parse_return(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let kw_lo: i64 = tok_lo(toks, pos);
+    let value: ParseResult = parse_expr(toks, pos + 1, buf);
+    let after_v: i64 = pr_pos(value);
+    let after_semi: i64 = if tok_kind(toks, after_v) == tk_semi() {
+        after_v + 1
+    } else {
+        after_v
+    };
+    let v_hi: i64 = ast_span_hi(pr_node(value));
+    let r: i64 = ast_new_return(kw_lo, v_hi, pr_node(value));
+    pr_new(after_semi, r)
+}

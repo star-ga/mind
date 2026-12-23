@@ -1,0 +1,389 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The recursive core, part 1: prefix and primary expressions and the literal forms
+// (array, tuple, struct).
+
+import std.vec;
+import nb_ast;
+import nb_float_lit;
+import nb_lex_kinds;
+import nb_parse_node;
+import nb_parse_result;
+import nb_parse_words;
+import nb_parse_enum;
+import nb_parse_payload;
+import nb_parse_const;
+import nb_parse_expr;
+import nb_parse_block;
+import nb_parse_match;
+
+pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseResult {
+    let k: i64 = tok_kind(toks, pos);
+    let lo: i64 = tok_lo(toks, pos);
+    let hi: i64 = tok_hi(toks, pos);
+
+    if k == tk_kw_if() {
+        return parse_if(toks, pos, buf);
+    }
+
+    // The lexer validates the shared seven-escape table; the native literal
+    // emitter decodes that same table before sizing and writing read-only data.
+    if k == tk_str() {
+        return pr_new(pos + 1, ast_new_leaf(ast_str_lit(), lo, hi));
+    }
+
+    if k == tk_minus() {
+        let operand: ParseResult = parse_primary_ns(toks, pos + 1, buf, no_struct);
+        let opnode: i64 = pr_node(operand);
+        // `-<bare source int literal>` constant-folds to a single negative CONST
+        // at PARSE time — in EVERY expression position (binop operand, paren,
+        // comparison, call arg, lone tail), mirroring the Rust oracle which emits
+        // a negated numeric literal as one folded const everywhere (verified vs
+        // --emit-mic3: `-5` is one CONST, not a `0 - 5` sub). mk_syn_intlit carries
+        // the folded value DIRECTLY (child1==1 sentinel), so every int-lit
+        // emitter/count arm honours it with zero new surface — the base `0 - x`
+        // neg desugar (which over-emits 3 instrs) and the env-path neg refusal are
+        // both bypassed for the literal case. Only a bare SOURCE literal
+        // (child1==0) folds; a synthetic operand (`- -5`, an inlined const/bool/
+        // enum-path value) and every non-literal (`-(a+b)`, `--a`, `-ident`) stay
+        // a real neg node (the separate neg-of-non-leaf class, unchanged).
+        // main.mind's own `return -1;` sites fold to the identical single CONST,
+        // so its self-compile stays byte-identical.
+        if ast_kind(opnode) == ast_int_lit() {
+            if ast_child1(opnode) == 0 {
+                let v: i64 = parse_int_span(buf, ast_span_lo(opnode), ast_span_hi(opnode), 0);
+                return pr_new(pr_pos(operand), mk_syn_intlit(0 - v));
+            }
+        }
+        let neg: i64 = ast_new_neg(lo, ast_span_hi(opnode), opnode);
+        return pr_new(pr_pos(operand), neg);
+    }
+
+    if k == tk_bang() {
+        let operand: ParseResult = parse_primary_ns(toks, pos + 1, buf, no_struct);
+        let opnode: i64 = pr_node(operand);
+        let notn: i64 = ast_new_not(lo, ast_span_hi(opnode), opnode);
+        return pr_new(pr_pos(operand), notn);
+    }
+
+    // `&EXPR` ADDRESS-OF prefix (i64 references). PREFIX position only — an
+    // infix `a & b` is consumed as op_bitand by the Pratt loop and never
+    // reaches here, so bitand parses are byte-identical. The operand is one
+    // PRIMARY (like unary minus). A postfix `[`/`.` directly after the operand
+    // (`&a[0]`, `&p.x` — an element/field address) is OUTSIDE the supported
+    // subset: return the POISON leaf so the enclosing compile refuses (0 bytes)
+    // instead of lea'ing the aggregate's base-pointer slot (a wrong address).
+    // `&&x` lexes as ONE tk_andand token and still falls to the poison
+    // fallback below — refused. Previously `&` in prefix position was itself
+    // the poison fallback, so no pre-existing parse changes shape.
+    if k == tk_amp() {
+        let operand: ParseResult = parse_primary_ns(toks, pos + 1, buf, no_struct);
+        let opnode: i64 = pr_node(operand);
+        if tok_kind(toks, pr_pos(operand)) == tk_lbracket() {
+            return pr_new(pr_pos(operand), ast_new_leaf(ast_unsupported(), lo, ast_span_hi(opnode)));
+        }
+        if tok_kind(toks, pr_pos(operand)) == tk_dot() {
+            return pr_new(pr_pos(operand), ast_new_leaf(ast_unsupported(), lo, ast_span_hi(opnode)));
+        }
+        let anode: i64 = ast_new_addr_of(lo, ast_span_hi(opnode), opnode);
+        return pr_new(pr_pos(operand), anode);
+    }
+
+    // `*EXPR` DEREF prefix (i64 references). PREFIX position only — an infix
+    // `a * b` is consumed as op_mul by the Pratt loop and never reaches here,
+    // so multiply parses are byte-identical. Same postfix `[`/`.` poison guard
+    // as address-of (`*r[0]` would index through the loaded value — outside
+    // the supported subset, refuse instead of emitting a wild load).
+    if k == tk_star() {
+        let operand: ParseResult = parse_primary_ns(toks, pos + 1, buf, no_struct);
+        let opnode: i64 = pr_node(operand);
+        if tok_kind(toks, pr_pos(operand)) == tk_lbracket() {
+            return pr_new(pr_pos(operand), ast_new_leaf(ast_unsupported(), lo, ast_span_hi(opnode)));
+        }
+        if tok_kind(toks, pr_pos(operand)) == tk_dot() {
+            return pr_new(pr_pos(operand), ast_new_leaf(ast_unsupported(), lo, ast_span_hi(opnode)));
+        }
+        let dnode: i64 = ast_new_deref(lo, ast_span_hi(opnode), opnode);
+        return pr_new(pr_pos(operand), dnode);
+    }
+
+    if k == tk_int() {
+        let n: i64 = ast_new_leaf(ast_int_lit(), lo, hi);
+        return pr_new(pos + 1, n);
+    }
+
+    if k == tk_float() {
+        // Float literal leaf: [lo, hi) spans the raw `<digits>.<digits>` source
+        // text. Lowering is deferred (see ast_float_lit): the parser only
+        // produces the node this pass.
+        let fnode: i64 = ast_new_leaf(ast_float_lit(), lo, hi);
+        return pr_new(pos + 1, fnode);
+    }
+
+    if k == tk_lparen() {
+        // Parenthesised group RESETS no_struct: `( Ident { .. } )` is a literal.
+        let inner: ParseResult = parse_expr(toks, pos + 1, buf);
+        let after_inner: i64 = pr_pos(inner);
+        // TUPLE literal `(e0, e1, ...)`: a COMMA after the first element is the
+        // disambiguator — `(expr)` stays a paren group, `(a, b)` is a tuple.
+        // main.mind's own grouping parens never contain a top-level comma (call
+        // arguments go through parse_call, not this arm), so its self-compile
+        // parse is byte-identical.
+        if tok_kind(toks, after_inner) == tk_comma() {
+            return parse_tuple_lit_rest(toks, after_inner, buf, lo, pr_node(inner));
+        }
+        let close_hi: i64 = tok_hi(toks, after_inner);
+        let after_close: i64 = if tok_kind(toks, after_inner) == tk_rparen() {
+            after_inner + 1
+        } else {
+            after_inner
+        };
+        let paren: i64 = ast_new_paren(lo, close_hi, pr_node(inner));
+        return pr_new(after_close, paren);
+    }
+
+    if k == tk_ident() {
+        // Bool literals `true` / `false` fold to a SYNTHETIC int-lit here (the
+        // parser is the designated fold point — classify_ident leaves them as
+        // tk_ident; see tc_lit_is_bool). bool is i64-backed in the native path
+        // (true=1, false=0), matching the comparison path's 1/0 result and
+        // mindc-Rust's `fmt` which rewrites the source `true`->`1`/`false`->`0`.
+        // Reuses the proven child1==1 int-lit form (mk_syn_intlit) -> zero new
+        // AST kind, zero new emit surface: conditions/lets/returns/arithmetic
+        // all flow through the existing i64 int path. Checked FIRST so a bool
+        // literal is a pure value (a `true(...)`/`true::x`/`true {}` follow-on
+        // then parses against the int value and refuses, fail-closed). main.mind
+        // has no bool literal in its own code, so this never fires on the
+        // self-compile -> parse byte-identical.
+        if tc_lit_is_bool(buf, lo, hi) == 1 {
+            if hi - lo == 4 {
+                return pr_new(pos + 1, mk_syn_intlit(1));
+            }
+            return pr_new(pos + 1, mk_syn_intlit(0));
+        }
+        // Match-expression: `match SCRUT { ... }` desugars at parse time to an
+        // ast_if. Detected via is_ident_match (match is a bare ident, not a
+        // keyword token), mirroring the is_struct_kw dispatch. Checked before
+        // the call/struct-lit shapes so `match c { ... }` never misreads.
+        if is_ident_match(buf, lo, hi) == 1 {
+            return parse_match(toks, pos, buf);
+        }
+        // Built-in Option/Result constructor: bare `Some(e)` / `Ok(e)` /
+        // `Err(e)` / `None` (NO `Option::`/`Result::` prefix). Routes to the
+        // same ast_enum_ctor / ect_desugar chain as the declared-enum path
+        // (emit_boxed_enum_record), matching the Rust oracle's built-in prelude.
+        // Checked BEFORE the call arm so `Some(5)` builds a boxed record instead
+        // of a wrong-value call to a fn "Some" (the pre-existing 42B fail-open).
+        // main.mind never spells these in value position, so its self-compile is
+        // byte-identical.
+        let bic: i64 = bic_kind(buf, lo, hi);
+        if bic >= 0 {
+            return parse_builtin_ctor(toks, pos, buf, lo, hi, bic);
+        }
+        if at_eof(toks, pos + 1) == 0 {
+            if tok_kind(toks, pos + 1) == tk_lparen() {
+                return parse_call(toks, pos, buf);
+            }
+        }
+        // ENUM PATH `Name::Variant` (`::` = two tk_colon tokens). C-LIKE paths
+        // resolve (ent_resolve) to a SYNTHETIC int-lit carrying the i64
+        // discriminant — the proven child1==1 form, zero new emit code. When
+        // ent_resolve refuses AND the decl is a SINGLE-PAYLOAD enum, the path
+        // is a payload-enum CONSTRUCTION instead: `Opt::Some(e)` / `Opt::None`
+        // parse to an ast_enum_ctor node (parse_epath_ctor / parse_epath_nopay)
+        // that the ect_desugar statement pass lowers to the oracle's
+        // __mind_alloc + __mind_store_i64 record chain (see the
+        // single-payload-enum section). Every other shape (unknown/duplicate
+        // decl, unknown variant, a payload variant WITHOUT its payload, a
+        // payload-free variant CALLED with args, non-i64/multi-field payloads)
+        // produces the POISON leaf -> the enclosing compile refuses (0 bytes),
+        // never a wrong value. main.mind's own source has no `::` in code, so
+        // none of this fires during self-compile — byte-identical.
+        if at_eof(toks, pos + 3) == 0 {
+            if tok_kind(toks, pos + 1) == tk_colon() {
+                if tok_kind(toks, pos + 2) == tk_colon() {
+                    if tok_kind(toks, pos + 3) == tk_ident() {
+                        let vhi: i64 = tok_hi(toks, pos + 3);
+                        if at_eof(toks, pos + 4) == 0 {
+                            if tok_kind(toks, pos + 4) == tk_lparen() {
+                                return parse_epath_ctor(toks, pos, buf, lo, hi, vhi);
+                            }
+                        }
+                        let ev: i64 = ent_resolve(toks, buf, lo, hi, tok_lo(toks, pos + 3), vhi);
+                        if ev < 0 {
+                            return parse_epath_nopay(toks, pos, buf, lo, hi, vhi);
+                        }
+                        return pr_new(pos + 4, ent_syn_node(ev, lo, vhi));
+                    }
+                }
+            }
+        }
+        // Struct-literal: `Ident {` in non-condition expression position. Gated
+        // by no_struct so condition-position `if IDENT {` keeps the `{` as the
+        // block opener (byte-identical to the pre-existing parse).
+        if no_struct == 0 {
+            if at_eof(toks, pos + 1) == 0 {
+                if tok_kind(toks, pos + 1) == tk_lbrace() {
+                    return parse_struct_lit(toks, pos, buf);
+                }
+            }
+        }
+        // Top-level `const NAME: TYPE = <int>;` used as a VALUE: inline the
+        // value as a synthetic int-lit (mk_syn_intlit, the child1==1 form) —
+        // zero new emit code, the direct twin of the enum-path arm above. A name
+        // that is ALSO a local/param anywhere (const_name_bound) is NOT inlined
+        // so the emitter's let-env/param lookup wins (mindc-Rust checks env
+        // before the module const table); a non-int / duplicate / absent decl
+        // refuses (-1) and the ident stays a normal leaf. main.mind has no
+        // top-level const, so const_resolve is -1 for every ident and the
+        // self-compile is byte-identical.
+        let cv: i64 = const_resolve(toks, buf, lo, hi);
+        if cv >= 0 {
+            if const_name_bound(toks, buf, lo, hi) == 0 {
+                return pr_new(pos + 1, mk_syn_intlit(cv));
+            }
+        }
+        // The same local-wins rule applies to one exact String literal const.
+        // Keep its original quoted source span so the common decoder handles
+        // validation, decoded length and bytes. This grants no MIC trace claim:
+        // native rodata handles remain borrowed, with the existing cap=0 ABI.
+        let cs: i64 = const_string_token(toks, buf, lo, hi);
+        if cs >= 0 {
+            if const_name_bound(toks, buf, lo, hi) == 0 {
+                return pr_new(pos + 1, ast_new_leaf(ast_str_lit(), tok_lo(toks, cs), tok_hi(toks, cs)));
+            }
+        }
+        let n: i64 = ast_new_leaf(ast_ident(), lo, hi);
+        return pr_new(pos + 1, n);
+    }
+
+    if k == tk_lbracket() {
+        // `[e0, e1, ...]` array literal. Elements are full expressions (struct-
+        // lit ALLOWED inside — brackets reset the no_struct context, like
+        // parens). An EMPTY `[]` and a missing `]` fail closed (poison node):
+        // a zero-length array has no readable element and a truncated literal
+        // must never silently parse. A trailing comma also fail-closes (the
+        // recursive element parse hits `]` in expression position -> poison).
+        return parse_array_lit(toks, pos, buf);
+    }
+
+    // FAIL CLOSED: a token with NO real production here (tk_unsupported bytes,
+    // `*` / `&` prefix positions, stray `,` / `:` / keyword tokens from an
+    // unsupported surrounding construct) becomes the ast_unsupported POISON
+    // marker — NOT a synthetic ident. Every emitter refuses the marker, so the
+    // enclosing compile returns 0 bytes instead of a silent wrong value. Still
+    // consumes exactly one token (pos + 1), so the parse always advances.
+    let fallback: i64 = ast_new_leaf(ast_unsupported(), lo, hi);
+    pr_new(pos + 1, fallback)
+}
+
+// Parse `[e0, e1, ...]` into an ast_array_lit. `pos` is the `[`. Elements are
+// collected via parse_args_rest (the SAME comma-separated collector call args
+// use — its sentinel block carries the vec addr + len). Empty `[]` and a
+// missing closing `]` produce the ast_unsupported POISON marker (fail-closed;
+// every emitter refuses it, whole unit emits 0 bytes).
+pub fn parse_array_lit(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let lo: i64 = tok_lo(toks, pos);
+    if tok_kind(toks, pos + 1) == tk_rbracket() {
+        // `[]` — refuse (no element type / no readable element this pass).
+        let pnode: i64 = ast_new_leaf(ast_unsupported(), lo, tok_hi(toks, pos + 1));
+        return pr_new(pos + 2, pnode);
+    }
+    let elems_res: ParseResult = parse_args_rest(toks, pos + 1, buf, vec_new());
+    let after_elems: i64 = pr_pos(elems_res);
+    let elems_node: i64 = pr_node(elems_res);
+    if tok_kind(toks, after_elems) != tk_rbracket() {
+        // Missing `]` — refuse (never silently misparse a truncated literal).
+        let pnode2: i64 = ast_new_leaf(ast_unsupported(), lo, tok_hi(toks, after_elems));
+        return pr_new(after_elems, pnode2);
+    }
+    let close_hi: i64 = tok_hi(toks, after_elems);
+    let arr: i64 = ast_new_array_lit(lo, close_hi, ast_child0(elems_node), ast_aux(elems_node));
+    pr_new(after_elems + 1, arr)
+}
+
+// Finish a TUPLE literal `(e0, e1, ...)` after parse_primary_ns's lparen arm
+// has parsed e0 and found a comma. `pos` is the comma; `first` is e0's node;
+// `lo` is the `(`'s span-lo. The remaining elements are collected with
+// parse_args_rest (the same comma-separated collector call args and array
+// literals use), seeded with e0. FAIL CLOSED: a missing `)` — including the
+// trailing-comma / 1-tuple `(e0,)` spelling, whose element parse hits `)` in
+// expression position and poisons — produces the ast_unsupported POISON marker
+// (whole unit refuses, 0 bytes). The result node is ast_new_tuple_lit: the
+// array-lit alloc + base+8*i store ABI with the tuple marker (child0=1) that
+// the destructuring let requires.
+pub fn parse_tuple_lit_rest(toks: Vec, pos: i64, buf: i64, lo: i64, first: i64) -> ParseResult {
+    let acc0: Vec = vec_new();
+    let acc1: Vec = vec_push(acc0, first);
+    let elems_res: ParseResult = parse_args_rest(toks, pos + 1, buf, acc1);
+    let after_elems: i64 = pr_pos(elems_res);
+    let elems_node: i64 = pr_node(elems_res);
+    if tok_kind(toks, after_elems) != tk_rparen() {
+        let pnode: i64 = ast_new_leaf(ast_unsupported(), lo, tok_hi(toks, after_elems));
+        return pr_new(after_elems, pnode);
+    }
+    let close_hi: i64 = tok_hi(toks, after_elems);
+    let tup: i64 = ast_new_tuple_lit(lo, close_hi, ast_child0(elems_node), ast_aux(elems_node));
+    pr_new(after_elems + 1, tup)
+}
+
+// Parse `Name { f0: e0, f1: e1, ... }` (optional trailing comma) into an
+// ast_struct_lit. `pos` is the struct-name ident; `pos+1` is the `{`. Field
+// values are full expressions (struct-lit ALLOWED inside — each value resets
+// the no_struct context via parse_expr). Fields are collected in SOURCE ORDER
+// as 3×i64 (name_lo, name_hi, value_node) so a later desugar can sort them to
+// declared field order. PARSE-ONLY: the resulting node is rejected by
+// flatten_ast, so no bytes are emitted yet.
+pub fn parse_struct_lit(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let name_lo: i64 = tok_lo(toks, pos);
+    let name_hi: i64 = tok_hi(toks, pos);
+    let open: i64 = pos + 1;
+    let fields: Vec = vec_new();
+
+    if tok_kind(toks, open + 1) == tk_rbrace() {
+        let close_hi: i64 = tok_hi(toks, open + 1);
+        let node: i64 = ast_new_struct_lit(name_lo, close_hi, name_lo, name_hi, vec_addr(fields), 0);
+        return pr_new(open + 2, node);
+    }
+
+    let res: ParseResult = parse_struct_fields_rest(toks, open + 1, buf, fields);
+    let after_fields: i64 = pr_pos(res);
+    let fields_node: i64 = pr_node(res);
+    let fields_addr: i64 = ast_child0(fields_node);
+    let triples: i64 = ast_aux(fields_node);
+
+    let close_hi: i64 = tok_hi(toks, after_fields);
+    let after_close: i64 = if tok_kind(toks, after_fields) == tk_rbrace() {
+        after_fields + 1
+    } else {
+        after_fields
+    };
+    let node: i64 = ast_new_struct_lit(name_lo, close_hi, name_lo, name_hi, fields_addr, triples / 3);
+    pr_new(after_close, node)
+}
+
+// Collect `name: expr` field-inits (comma-separated, optional trailing comma)
+// into `acc` as 3×i64 triples (name_lo, name_hi, value_node). Stops at `}` or a
+// trailing comma followed by `}`. Returns a sentinel block node carrying the
+// accumulated vec (child0=addr, aux=triple count), matching parse_args_rest.
+pub fn parse_struct_fields_rest(toks: Vec, pos: i64, buf: i64, acc: Vec) -> ParseResult {
+    if tok_kind(toks, pos) == tk_rbrace() {
+        let s: i64 = ast_new_block(0, 0, vec_addr(acc), vec_len(acc));
+        return pr_new(pos, s);
+    }
+    let fname_lo: i64 = tok_lo(toks, pos);
+    let fname_hi: i64 = tok_hi(toks, pos);
+    // pos = field-name ident, pos+1 = `:`, pos+2 = value expression.
+    let val: ParseResult = parse_expr(toks, pos + 2, buf);
+    let after_val: i64 = pr_pos(val);
+    let a1: Vec = vec_push(acc, fname_lo);
+    let a2: Vec = vec_push(a1, fname_hi);
+    let a3: Vec = vec_push(a2, pr_node(val));
+    if tok_kind(toks, after_val) == tk_comma() {
+        return parse_struct_fields_rest(toks, after_val + 1, buf, a3);
+    }
+    let s: i64 = ast_new_block(0, 0, vec_addr(a3), vec_len(a3));
+    pr_new(after_val, s)
+}

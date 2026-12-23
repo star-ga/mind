@@ -1,0 +1,271 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The recursive core, part 4: `let` and its tuple form.
+
+import std.vec;
+import nb_ast;
+import nb_lex_kinds;
+import nb_parse_node;
+import nb_parse_result;
+import nb_parse_words;
+import nb_parse_type_end;
+import nb_parse_expr;
+
+pub fn parse_let(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let kw_lo: i64 = tok_lo(toks, pos);
+    // Optional `mut` marker: `let mut X : T = INIT` shifts the name/type/init
+    // token offsets by one. `mut` lexes as a bare ident (not a keyword token).
+    let mp: i64 = if is_ident_mut(buf, tok_lo(toks, pos + 1), tok_hi(toks, pos + 1)) == 1 {
+        pos + 1
+    } else {
+        pos
+    };
+    let name_lo: i64 = tok_lo(toks, mp + 1);
+    let name_hi: i64 = tok_hi(toks, mp + 1);
+    let name: i64 = ast_new_leaf(ast_ident(), name_lo, name_hi);
+    // UNTYPED form `let NAME = INIT;`: the annotation slot (mp+2) holds `=`,
+    // not `:`. ty = 0 — the exact no-annotation value every let consumer
+    // already handles (nb_width_of_ann -> 64, nb_let_descriptor -> init-derived,
+    // ann_dt -> INT) — and INIT parses from mp+3. The old code assumed the
+    // TYPED token layout unconditionally, silently mis-reading the init token
+    // as the type and the NEXT statement's first token as the init (one of the
+    // adversarial sweep's silent-miscompile classes; post-poison it surfaced as
+    // a wrong refusal of every untyped let). main.mind's own source uses only
+    // typed lets, so the self-compile parse is byte-identical.
+    if tok_kind(toks, mp + 2) == tk_eq() {
+        let uinit: ParseResult = parse_expr(toks, mp + 3, buf);
+        let uafter: i64 = pr_pos(uinit);
+        let uas: i64 = if tok_kind(toks, uafter) == tk_semi() {
+            uafter + 1
+        } else {
+            uafter
+        };
+        let uhi: i64 = ast_span_hi(pr_node(uinit));
+        let ulet: i64 = ast_new_let(kw_lo, uhi, name, 0, pr_node(uinit));
+        return pr_new(uas, ulet);
+    }
+    // TYPED-ARRAY annotation `let NAME : [T; N] = INIT ;`. The one-token type
+    // read below assumes the annotation is EXACTLY one token (`: i64`, `: P`) —
+    // main.mind's own source uses only those, so that path stays byte-identical.
+    // An array-type annotation is MULTIPLE tokens (`[` `T` `;` `N` `]`), so read
+    // one token would leave the init parse starting mid-annotation and poison the
+    // whole unit (a wrong refusal of every `[T;N]`-typed let). When the annotation
+    // token is `[`, consume the WHOLE balanced `[T; N]` first, then expect `=`.
+    // The annotation is a type ASSERTION only: the init `[..]` literal already
+    // carries the elements and the length, so ty = 0 (exactly the proven untyped
+    // `let a = [..]` array path — nb_width_of_ann(0) = 64, init-derived). A
+    // MALFORMED annotation (no matching `]`, or a token other than `=` after it)
+    // builds an ast_unsupported init and fail-closes (0 bytes), never runs.
+    //
+    // ELEMENT-TYPE gate (fail-closed): only `i64` and `f64` element arrays are
+    // value-safe under the ty = 0 path, where the init `[..]` literal emits
+    // 8-byte i64 cells (i64) / raw IEEE-754 cells (f64). A narrow-int (i32/i8/
+    // i16) or f32/bool declared element type would need narrowing storage the
+    // i64-cell path does NOT do — accepting it would be a silent type bypass —
+    // so a non-{i64,f64} element type MUST still refuse (0B), preserving the
+    // fail-closed boundary the committed self_host_failclosed_smoke locks. The
+    // element type token sits at mp+4 (mp+3 is `[`). A depth-2 NESTED element
+    // (`[[i64; N]; M]`, token `[` at mp+4) is accepted the same way when its
+    // INNER element type is i64/f64 (token at mp+5, `;` at mp+6 — anything
+    // deeper stays refused): the annotation is likewise an assertion only and
+    // the nested init literal already lowers via the proven vec_new/vec_push
+    // heap path (byte-exact vs --emit-mic3 on the untyped form).
+    if tok_kind(toks, mp + 3) == tk_lbracket() {
+        let et_lo: i64 = tok_lo(toks, mp + 4);
+        let et_hi: i64 = tok_hi(toks, mp + 4);
+        let flat_et: i64 = if is_ident_i64(buf, et_lo, et_hi) == 1 {
+            1
+        } else {
+            if is_ident_f64(buf, et_lo, et_hi) == 1 {
+                1
+            } else {
+                0
+            }
+        };
+        let ok_et: i64 = if flat_et == 1 {
+            1
+        } else {
+            if tok_kind(toks, mp + 4) == tk_lbracket() {
+                if tok_kind(toks, mp + 6) == tk_semi() {
+                    let it_lo: i64 = tok_lo(toks, mp + 5);
+                    let it_hi: i64 = tok_hi(toks, mp + 5);
+                    if is_ident_i64(buf, it_lo, it_hi) == 1 {
+                        1
+                    } else {
+                        is_ident_f64(buf, it_lo, it_hi)
+                    }
+                } else {
+                    0
+                }
+            } else {
+                0
+            }
+        };
+        let a_after: i64 = if ok_et == 1 {
+            let_arr_ann_after(toks, mp + 4, 1)
+        } else {
+            0 - 1
+        };
+        if a_after < 0 {
+            let m_lo: i64 = tok_lo(toks, mp + 3);
+            let m_hi: i64 = tok_hi(toks, mp + 3);
+            let m_bad: i64 = ast_new_leaf(ast_unsupported(), m_lo, m_hi);
+            let m_let: i64 = ast_new_let(kw_lo, m_hi, name, 0, m_bad);
+            return pr_new(mp + 4, m_let);
+        }
+        if tok_kind(toks, a_after) != tk_eq() {
+            let e_lo: i64 = tok_lo(toks, mp + 3);
+            let e_hi: i64 = tok_hi(toks, mp + 3);
+            let e_bad: i64 = ast_new_leaf(ast_unsupported(), e_lo, e_hi);
+            let e_let: i64 = ast_new_let(kw_lo, e_hi, name, 0, e_bad);
+            return pr_new(a_after, e_let);
+        }
+        let a_init: ParseResult = parse_expr(toks, a_after + 1, buf);
+        let a_end: i64 = pr_pos(a_init);
+        let a_semi: i64 = if tok_kind(toks, a_end) == tk_semi() {
+            a_end + 1
+        } else {
+            a_end
+        };
+        let a_hi: i64 = ast_span_hi(pr_node(a_init));
+        let a_let: i64 = ast_new_let(kw_lo, a_hi, name, 0, pr_node(a_init));
+        return pr_new(a_semi, a_let);
+    }
+    let ty_lo: i64 = tok_lo(toks, mp + 3);
+    let ty_hi: i64 = tok_hi(toks, mp + 3);
+    let ty: i64 = ast_new_leaf(ast_ident(), ty_lo, ty_hi);
+    let init: ParseResult = parse_expr(toks, mp + 5, buf);
+    let after_init: i64 = pr_pos(init);
+    let after_semi: i64 = if tok_kind(toks, after_init) == tk_semi() {
+        after_init + 1
+    } else {
+        after_init
+    };
+    let init_hi: i64 = ast_span_hi(pr_node(init));
+    let let_node: i64 = ast_new_let(kw_lo, init_hi, name, ty, pr_node(init));
+    pr_new(after_semi, let_node)
+}
+
+// ===== Tuple destructuring `let (n0, n1, ...) = (e0, e1, ...);` =====
+//
+// Desugars at PARSE time (tuples = anonymous positional structs) into k+1
+// sibling let-statements over the already-proven aggregate machinery:
+//   let <pat-span> = <tuple literal>;   // the temp's "name" is the WHOLE
+//                                       // `(n0, n1, ...)` pattern source text
+//                                       // — it contains `(`/`,` bytes, so it
+//                                       // can never collide with a real ident
+//   let n0 = <pat-span>[0]; ... let nk = <pat-span>[k];
+// The RHS is evaluated ONCE, before any name binds (so `let (a,b) = (b,a)`
+// swaps). Each generated index is a synthetic int-lit < arity by construction,
+// so no OOB is reachable. FAIL CLOSED: the RHS must be a DIRECT tuple literal
+// (ast_array_lit with the child0==1 tuple marker) whose arity equals the
+// pattern arity — a call / ident / array / non-tuple RHS, a non-ident pattern
+// element, a missing `=`, or an arity mismatch produces the ast_unsupported
+// POISON statement (whole unit refuses, 0 bytes), never a wrong-value binding.
+// `out` (16 bytes): out+0 = addr of the desugared stmt-node array, out+8 = its
+// length. Returns the token position after the statement.
+pub fn parse_let_tuple(toks: Vec, pos: i64, buf: i64, out: i64) -> i64 {
+    let kw_lo: i64 = tok_lo(toks, pos);
+    let pat_lo: i64 = tok_lo(toks, pos + 1);
+    let names0: Vec = vec_new();
+    let npr: ParseResult = parse_tuple_pat_names(toks, pos + 2, buf, names0);
+    let after_names: i64 = pr_pos(npr);
+    let names_node: i64 = pr_node(npr);
+    if ast_kind(names_node) == ast_unsupported() {
+        return plt_poison(out, names_node, after_names);
+    }
+    let names_addr: i64 = ast_child0(names_node);
+    let n_names: i64 = ast_aux(names_node);
+    let pat_hi: i64 = tok_hi(toks, after_names);
+    if tok_kind(toks, after_names + 1) != tk_eq() {
+        let p1: i64 = ast_new_leaf(ast_unsupported(), pat_lo, pat_hi);
+        return plt_poison(out, p1, after_names + 1);
+    }
+    let rhs: ParseResult = parse_expr(toks, after_names + 2, buf);
+    let after_rhs: i64 = pr_pos(rhs);
+    let after_semi: i64 = if tok_kind(toks, after_rhs) == tk_semi() {
+        after_rhs + 1
+    } else {
+        after_rhs
+    };
+    let rhs_node: i64 = pr_node(rhs);
+    if ast_kind(rhs_node) != ast_array_lit() {
+        let p2: i64 = ast_new_leaf(ast_unsupported(), pat_lo, pat_hi);
+        return plt_poison(out, p2, after_semi);
+    }
+    if ast_child0(rhs_node) != 1 {
+        let p3: i64 = ast_new_leaf(ast_unsupported(), pat_lo, pat_hi);
+        return plt_poison(out, p3, after_semi);
+    }
+    if ast_aux(rhs_node) != n_names {
+        let p4: i64 = ast_new_leaf(ast_unsupported(), pat_lo, pat_hi);
+        return plt_poison(out, p4, after_semi);
+    }
+    let stmts0: Vec = vec_new();
+    let tmp_name: i64 = ast_new_leaf(ast_ident(), pat_lo, pat_hi);
+    let l0: i64 = ast_new_let(kw_lo, ast_span_hi(rhs_node), tmp_name, 0, rhs_node);
+    let stmts1: Vec = vec_push(stmts0, l0);
+    let stmts2: Vec = plt_binds(stmts1, names_addr, n_names, 0, pat_lo, pat_hi, kw_lo);
+    __mind_store_i64(out + 0, vec_addr(stmts2));
+    __mind_store_i64(out + 8, vec_len(stmts2));
+    after_semi
+}
+
+// Collect the destructuring pattern's names `n0, n1, ...` (plain idents only)
+// into `acc` as ident-leaf nodes. On success returns a sentinel block (child0 =
+// vec addr, aux = count) positioned AT the closing `)`. Any non-ident element
+// (a literal, `mut`, a nested pattern) or a token other than `,`/`)` after a
+// name returns the ast_unsupported POISON marker — fail-closed.
+pub fn parse_tuple_pat_names(toks: Vec, pos: i64, buf: i64, acc: Vec) -> ParseResult {
+    if tok_kind(toks, pos) != tk_ident() {
+        let p: i64 = ast_new_leaf(ast_unsupported(), tok_lo(toks, pos), tok_hi(toks, pos));
+        return pr_new(pos, p);
+    }
+    let n: i64 = ast_new_leaf(ast_ident(), tok_lo(toks, pos), tok_hi(toks, pos));
+    let a2: Vec = vec_push(acc, n);
+    if tok_kind(toks, pos + 1) == tk_comma() {
+        return parse_tuple_pat_names(toks, pos + 2, buf, a2);
+    }
+    if tok_kind(toks, pos + 1) == tk_rparen() {
+        let s: i64 = ast_new_block(0, 0, vec_addr(a2), vec_len(a2));
+        return pr_new(pos + 1, s);
+    }
+    let p2: i64 = ast_new_leaf(ast_unsupported(), tok_lo(toks, pos + 1), tok_hi(toks, pos + 1));
+    pr_new(pos + 1, p2)
+}
+
+// Record a single POISON statement in the destructure out-cell (the whole unit
+// refuses via the emitters' ast_unsupported guard) and return the resume
+// position. A leaf helper so parse_let_tuple's refusal arms stay one-return.
+pub fn plt_poison(out: i64, pnode: i64, np: i64) -> i64 {
+    let s0: Vec = vec_new();
+    let s1: Vec = vec_push(s0, pnode);
+    __mind_store_i64(out + 0, vec_addr(s1));
+    __mind_store_i64(out + 8, vec_len(s1));
+    np
+}
+
+// Append the per-name binding lets: `let n_i = <pat-span>[i]` for i in 0..n.
+// The index is a SYNTHETIC int-lit (mk_syn_intlit — value carried directly),
+// always < the tuple arity by the caller's arity check.
+pub fn plt_binds(acc: Vec, names_addr: i64, n: i64, i: i64, pat_lo: i64, pat_hi: i64, kw_lo: i64) -> Vec {
+    if i >= n {
+        return acc;
+    }
+    let name_node: i64 = __mind_load_i64(names_addr + i * 8);
+    let tmp_ref: i64 = ast_new_leaf(ast_ident(), pat_lo, pat_hi);
+    let idx: i64 = mk_syn_intlit(i);
+    let ix: i64 = ast_new_index(pat_lo, pat_hi, tmp_ref, idx);
+    let li: i64 = ast_new_let(kw_lo, pat_hi, name_node, 0, ix);
+    plt_binds(vec_push(acc, li), names_addr, n, i + 1, pat_lo, pat_hi, kw_lo)
+}
+
+// Push the desugared destructure statements into the block's accumulator.
+pub fn plt_push_stmts(acc: Vec, addr: i64, n: i64, i: i64) -> Vec {
+    if i >= n {
+        return acc;
+    }
+    plt_push_stmts(vec_push(acc, __mind_load_i64(addr + i * 8)), addr, n, i + 1)
+}

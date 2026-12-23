@@ -1,0 +1,290 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The recursive core, part 6: blocks, the body of a fn and `if`.
+
+import std.vec;
+import nb_ast;
+import nb_lex_kinds;
+import nb_parse_node;
+import nb_parse_result;
+import nb_parse_words;
+import nb_parse_for_step;
+import nb_parse_expr;
+import nb_parse_stmt;
+import nb_parse_let;
+import nb_parse_loop;
+import nb_parse_match;
+
+// ===== Blocks =====
+
+pub fn parse_block(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let open_lo: i64 = tok_lo(toks, pos);
+    let acc: Vec = vec_new();
+    let body: ParseResult = parse_block_stmts(toks, pos + 1, buf, acc, 0);
+    let after_body: i64 = pr_pos(body);
+    let stmts_node: i64 = pr_node(body);
+    let stmts_addr: i64 = ast_child0(stmts_node);
+    let stmts_len: i64 = ast_aux(stmts_node);
+
+    let close_hi: i64 = tok_hi(toks, after_body);
+    let after_close: i64 = if tok_kind(toks, after_body) == tk_rbrace() {
+        after_body + 1
+    } else {
+        after_body
+    };
+    let blk: i64 = ast_new_block(open_lo, close_hi, stmts_addr, stmts_len);
+    pr_new(after_close, blk)
+}
+
+// FN-BODY block parser: identical to parse_block but flags its DIRECT statements
+// as top-level (is_fn_body=1) so parse_block_stmts may HOIST a `match CALL(..)`
+// scrutinee into a preceding `let TMP = call` there. The hoist is valid ONLY at a
+// fn's top level, where the synthetic let binds NO if-merge; a match-call NESTED
+// in an if-branch keeps its per-arm inline form (byte-identical to the oracle,
+// which does not hoist there). Nested blocks are parsed via parse_block
+// (is_fn_body=0), so only the fn body's own statements hoist.
+pub fn parse_fn_body_block(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let open_lo: i64 = tok_lo(toks, pos);
+    let acc: Vec = vec_new();
+    let body: ParseResult = parse_block_stmts(toks, pos + 1, buf, acc, 1);
+    let after_body: i64 = pr_pos(body);
+    let stmts_node: i64 = pr_node(body);
+    let stmts_addr: i64 = ast_child0(stmts_node);
+    let stmts_len: i64 = ast_aux(stmts_node);
+
+    let close_hi: i64 = tok_hi(toks, after_body);
+    let after_close: i64 = if tok_kind(toks, after_body) == tk_rbrace() {
+        after_body + 1
+    } else {
+        after_body
+    };
+    let blk: i64 = ast_new_block(open_lo, close_hi, stmts_addr, stmts_len);
+    pr_new(after_close, blk)
+}
+
+pub fn parse_block_stmts(toks: Vec, pos: i64, buf: i64, acc: Vec, is_fn_body: i64) -> ParseResult {
+    // A statement list is flat: one loop, not one native frame per statement
+    // (a 90000-statement body held 187 MiB of parse frames). parse_block_one
+    // parses one statement or one desugared group, returns the grown list and
+    // stores the next token index in `next`.
+    let next: i64 = __mind_alloc(8);
+    let mut p: i64 = pos;
+    let mut items: Vec = acc;
+    while parse_block_more(toks, p) == 1 {
+        items = parse_block_one(toks, p, buf, items, is_fn_body, next);
+        p = __mind_load_i64(next);
+    }
+    let s: i64 = ast_new_block(0, 0, vec_addr(items), vec_len(items));
+    pr_new(p, s)
+}
+pub fn parse_block_more(toks: Vec, pos: i64) -> i64 {
+    if at_eof(toks, pos) == 1 {
+        return 0;
+    }
+    if tok_kind(toks, pos) == tk_rbrace() {
+        return 0;
+    }
+    1
+}
+pub fn parse_block_one(toks: Vec, pos: i64, buf: i64, acc: Vec, is_fn_body: i64, next: i64) -> Vec {
+    // `for VAR in LO..HI { BODY }` desugars to THREE sibling statements (hidden
+    // counter `let CTR = LO`, hidden bound `let BND = HI` evaluated once, and the
+    // `while CTR < BND { let VAR = CTR ; BODY ; CTR = CTR + 1 }`), so it is
+    // intercepted here (parse_stmt returns a single node) and all three nodes are
+    // pushed into the block's statement list. See parse_for (hygienic desugar).
+    if tok_kind(toks, pos) == tk_ident() {
+        if is_ident_for(buf, tok_lo(toks, pos), tok_hi(toks, pos)) == 1 {
+            let fout: i64 = __mind_alloc(24);
+            let fnp: i64 = parse_for(toks, pos, buf, acc, fout);
+            // The byte-neutral single-var form emits only TWO sibling statements
+            // (`let VAR = LO ; while ...`) and stores 0 at out+16; the hidden-
+            // counter form emits three. Skip a 0 slot so the two-statement form
+            // does not push a bogus node.
+            let fa1: Vec = for_push_if_nonzero(acc, __mind_load_i64(fout + 0));
+            let fa2: Vec = for_push_if_nonzero(fa1, __mind_load_i64(fout + 8));
+            let fa3: Vec = for_push_if_nonzero(fa2, __mind_load_i64(fout + 16));
+            __mind_store_i64(next, fnp);
+            return fa3;
+        }
+    }
+    // `let (n0, n1, ...) = TUPLE;` destructuring desugars to a VARIABLE number
+    // of sibling let-statements (a temp binding + one per name), so like `for`
+    // it is intercepted here and the desugared nodes are pushed individually.
+    // main.mind's own lets always bind a plain ident (`let x` / `let mut x`),
+    // never `let (`, so its self-compile parse is byte-identical. See
+    // parse_let_tuple for the desugar + its fail-closed boundary.
+    if tok_kind(toks, pos) == tk_kw_let() {
+        if tok_kind(toks, pos + 1) == tk_lparen() {
+            let tout: i64 = __mind_alloc(16);
+            let tnp: i64 = parse_let_tuple(toks, pos, buf, tout);
+            let tacc: Vec = plt_push_stmts(acc, __mind_load_i64(tout + 0), __mind_load_i64(tout + 8), 0);
+            __mind_store_i64(next, tnp);
+            return tacc;
+        }
+    }
+    // `let X [: T] = match CALL(..) { .. };` — let-INIT call-scrutinee match. The
+    // oracle evaluates the scrutinee call ONCE (Call instr first), then lowers the
+    // match as a value-if comparing each pattern against that single result vid;
+    // the outer let binds the if's dst (no separate binding instrs). Desugar to the
+    // sibling pair `let TMP = call ; let X [: T] = if TMP == P0 { .. } ..` — the
+    // hoisted-let idiom of parse_match_stmt (TMP's name span = the call's own
+    // source span, which can never collide with a real identifier) composed with
+    // the type-7 "let bound to an if-EXPRESSION value" seq path, so the emitted
+    // bytes are Call; OP_IF(cond: TMP == P0; then/else) — exactly the oracle.
+    // GATED on is_fn_body==1 (a named let inside an if-branch would wrongly escape
+    // as a merge binding, same reason as the statement hoist) and on the scrutinee
+    // being a CALL; anything else falls through to parse_let, whose expression-
+    // position match fail-closes. main.mind never lets a call-scrutinee match, so
+    // its self-compile parse is byte-identical.
+    if is_fn_body == 1 {
+        if tok_kind(toks, pos) == tk_kw_let() {
+            if tok_kind(toks, pos + 1) != tk_lparen() {
+                let lmp: i64 = if is_ident_mut(buf, tok_lo(toks, pos + 1), tok_hi(toks, pos + 1)) == 1 {
+                    pos + 1
+                } else {
+                    pos
+                };
+                // init head: untyped `let X = …` at lmp+3; typed `let X : T = …` at
+                // lmp+5 (an array-type annotation `let X : [T; N]` is left to
+                // parse_let's own fail-closed path).
+                let linit: i64 = if tok_kind(toks, lmp + 2) == tk_eq() {
+                    lmp + 3
+                } else {
+                    if tok_kind(toks, lmp + 4) == tk_eq() {
+                        if tok_kind(toks, lmp + 3) != tk_lbracket() {
+                            lmp + 5
+                        } else {
+                            0 - 1
+                        }
+                    } else {
+                        0 - 1
+                    }
+                };
+                if linit > 0 {
+                    if tok_kind(toks, linit) == tk_ident() {
+                        if is_ident_match(buf, tok_lo(toks, linit), tok_hi(toks, linit)) == 1 {
+                            let lscrut: ParseResult = parse_expr_ns(toks, linit + 1, buf, 1);
+                            if ast_kind(pr_node(lscrut)) == ast_call() {
+                                let lout: i64 = __mind_alloc(8);
+                                let lres: ParseResult = parse_match_stmt(toks, linit, buf, lout);
+                                let hoist: i64 = __mind_load_i64(lout + 0);
+                                if hoist != 0 {
+                                    let chain: i64 = pr_node(lres);
+                                    let lname: i64 = ast_new_leaf(ast_ident(), tok_lo(toks, lmp + 1), tok_hi(toks, lmp + 1));
+                                    let lty: i64 = if linit == lmp + 5 {
+                                        ast_new_leaf(ast_ident(), tok_lo(toks, lmp + 3), tok_hi(toks, lmp + 3))
+                                    } else {
+                                        0
+                                    };
+                                    let new_let: i64 = ast_new_let(tok_lo(toks, pos), ast_span_hi(chain), lname, lty, chain);
+                                    let lacc: Vec = vec_push(acc, hoist);
+                                    let lacc2: Vec = vec_push(lacc, new_let);
+                                    __mind_store_i64(next, pr_pos(lres));
+                                    return lacc2;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // `match CALL(..) { .. }` statement at a fn's TOP LEVEL HOISTS the scrutinee
+    // call: the Rust oracle evaluates a match scrutinee CALL ONCE before the
+    // if-chain, so the desugar emits the sibling pair `let TMP = call ; if TMP ==
+    // P0 { .. } ..`. Intercepted here (like `for` / `let (tuple)`) so both
+    // statements are pushed into the block. GATED on is_fn_body==1: only a fn
+    // body's own statements hoist (there the synthetic let binds no if-merge). A
+    // match-call NESTED in an if-branch (is_fn_body==0) keeps its per-arm inline
+    // form — byte-identical to the oracle, which does not hoist there, and where a
+    // named let would wrongly escape as a merge binding. Only fires when the
+    // scrutinee is a CALL — a non-call scrutinee (ident / arithmetic) the oracle
+    // re-emits per arm, matching the plain parse_stmt path below, so it is left
+    // untouched (main.mind's own matches are all non-call: its self-compile takes
+    // the unchanged path and stays byte-identical).
+    if is_fn_body == 1 {
+        if tok_kind(toks, pos) == tk_ident() {
+            if is_ident_match(buf, tok_lo(toks, pos), tok_hi(toks, pos)) == 1 {
+                let mscrut: ParseResult = parse_expr_ns(toks, pos + 1, buf, 1);
+                if ast_kind(pr_node(mscrut)) == ast_call() {
+                    let mout: i64 = __mind_alloc(8);
+                    let mres: ParseResult = parse_match_stmt(toks, pos, buf, mout);
+                    let macc: Vec = for_push_if_nonzero(acc, __mind_load_i64(mout + 0));
+                    let macc2: Vec = vec_push(macc, pr_node(mres));
+                    __mind_store_i64(next, pr_pos(mres));
+                    return macc2;
+                }
+            }
+        }
+    }
+    let one: ParseResult = parse_stmt(toks, pos, buf);
+    let new_acc: Vec = vec_push(acc, pr_node(one));
+    __mind_store_i64(next, pr_pos(one));
+    new_acc
+}
+
+// ===== If-expressions =====
+//
+// `if COND { THEN } else { ELSE }` — COND is a full expression (parse_expr
+// stops at the `{` because `{` has no infix precedence), THEN/ELSE reuse the
+// function-body block parser.  The else clause is optional; when absent,
+// child2 is left 0.  Mirrors the Rust front-end's ast::Node::If.
+pub fn parse_if(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let kw_lo: i64 = tok_lo(toks, pos);
+    // Condition position: no_struct=1 so `if IDENT {` keeps `{` as the block
+    // opener (byte-identical to the pre-struct-lit parse).
+    let cond: ParseResult = parse_expr_ns(toks, pos + 1, buf, 1);
+    let after_cond: i64 = pr_pos(cond);
+
+    let then_res: ParseResult = parse_block(toks, after_cond, buf);
+    let after_then: i64 = pr_pos(then_res);
+    let then_blk: i64 = pr_node(then_res);
+    let then_hi: i64 = ast_span_hi(then_blk);
+
+    if tok_kind(toks, after_then) == tk_kw_else() {
+        return parse_if_else_tail(toks, after_then, buf, kw_lo, pr_node(cond), then_blk);
+    }
+
+    let if_node: i64 = ast_new_if(kw_lo, then_hi, pr_node(cond), then_blk, 0);
+    pr_new(after_then, if_node)
+}
+
+// Parse an `else` tail: either `else { block }` or the `else if …` sugar.  Kept
+// as its own function (called from parse_if) so that BOTH parse_if and this
+// helper stay a SINGLE-LEVEL `if <cond> { …; return } …` shape — the same shape
+// the pre-existing parse_if had, which the self-host mic@3 emitter reproduces
+// byte-identically.  Inlining the `else if` branch as a nested if-with-return
+// inside parse_if's else-branch instead created a DOUBLE-nested if-return shape
+// the self-host emitter over-emits by 72 B (mic@3 FLIP drift); this flattening
+// avoids that.
+//
+// `else if …` desugars to the explicit `else { if … }` form: parse the trailing
+// `if` recursively (handles arbitrary-depth chains) and wrap the single if-node
+// in a one-statement block — byte-identical in AST shape to what parse_block
+// produces for an explicit `else { if … }` (child0 = a 1-element stmts vec
+// holding the if-node, aux = 1), so the shared if-emit path lowers both forms to
+// the same bytes with ZERO new emit code.  emit reads child0/child1/child2 and
+// stmts_addr/aux only — never a block's or if-node's span — so the nested-if span
+// assigned to the wrapper block does not perturb byte-identity.
+pub fn parse_if_else_tail(toks: Vec, after_then: i64, buf: i64, kw_lo: i64, cond_node: i64, then_blk: i64) -> ParseResult {
+    if tok_kind(toks, after_then + 1) == tk_kw_if() {
+        let nested: ParseResult = parse_if(toks, after_then + 1, buf);
+        let after_else: i64 = pr_pos(nested);
+        let nested_if: i64 = pr_node(nested);
+        let else_hi: i64 = ast_span_hi(nested_if);
+        let else_lo: i64 = ast_span_lo(nested_if);
+        let one_acc0: Vec = vec_new();
+        let one_acc: Vec = vec_push(one_acc0, nested_if);
+        let else_blk: i64 = ast_new_block(else_lo, else_hi, vec_addr(one_acc), vec_len(one_acc));
+        let if_node: i64 = ast_new_if(kw_lo, else_hi, cond_node, then_blk, else_blk);
+        return pr_new(after_else, if_node);
+    }
+    let else_res: ParseResult = parse_block(toks, after_then + 1, buf);
+    let after_else: i64 = pr_pos(else_res);
+    let else_blk: i64 = pr_node(else_res);
+    let else_hi: i64 = ast_span_hi(else_blk);
+    let if_node: i64 = ast_new_if(kw_lo, else_hi, cond_node, then_blk, else_blk);
+    pr_new(after_else, if_node)
+}

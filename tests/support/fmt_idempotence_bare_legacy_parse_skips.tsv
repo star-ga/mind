@@ -60,7 +60,6 @@ examples/remizov_solver.mind
 examples/remizov_verify.mind
 # Native-lane component and fixture sources: std-surface grammar
 # (while / intrinsics / typed params). Per-file bare-skip classification.
-examples/mindc_mind/main.mind
 examples/mindc_mind/native_c_call_emit.mind
 examples/mindc_mind/native_c_call_emit_driver.mind
 examples/mindc_mind/native_c_call_plan.mind
@@ -409,3 +408,4 @@ examples/mindc_mind/nb_parse_skip.mind
 examples/mindc_mind/nb_type_alias.mind
 examples/mindc_mind/nb_parse_enum.mind
 examples/mindc_mind/nb_parse_const.mind
+examples/mindc_mind/nb_parse_block.mind
