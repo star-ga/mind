@@ -200,7 +200,12 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
     // `continue` (for_inject_step); a branch `let VAR` before it would take that
     // step instead of the counter, so any if-branch `let VAR` at this loop level
     // takes the hidden-counter form too.
-    let branch_decl: i64 = for_branch_declares_var(sa, sl, buf, var_lo, var_hi);
+    // The reference asks no such question, so the tree of the trace does not.
+    let branch_decl: i64 = if traced == 1 {
+        0
+    } else {
+        for_branch_declares_var(sa, sl, buf, var_lo, var_hi)
+    };
     if has_cont == 1 {
         if body_writes == 0 {
             if end_is_inline == 1 {
@@ -233,7 +238,18 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
     // (the AST feeds all three), so the program still compiles correctly; only the
     // mic@3 byte-oracle parity is deferred. This is the pre-existing behavior,
     // unchanged: the fixes above only ADD byte-neutral fast paths in front.
-    let bnd_name: i64 = ast_new_leaf(ast_ident(), lo_lo, hi_hi);
+    // In the trace the bound spans the statement from its second byte (for_made).
+    let bnd_lo: i64 = if traced == 1 {
+        kw_lo + 1
+    } else {
+        lo_lo
+    };
+    let bnd_hi: i64 = if traced == 1 {
+        close_hi
+    } else {
+        hi_hi
+    };
+    let bnd_name: i64 = ast_new_leaf(ast_ident(), bnd_lo, bnd_hi);
     let let_bnd: i64 = ast_new_let(kw_lo, hi_hi, bnd_name, ty, pr_node(hi_res));
     // The hidden counter's NAME spans the whole `for` statement, `for` through the
     // body's closing `}`. Every backend resolves a name by its span BYTES, so two
@@ -249,7 +265,14 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
     // earlier loop has finished, and nothing reads the earlier counter again.
     let ctr_hi: i64 = close_hi;
 
-    if has_cont != 0 {
+    // A `continue` in a value: the twin has no form for the step in front of it.
+    if traced * has_cont > 1 {
+        __mind_store_i64(out + 0, ast_new_leaf(ast_unsupported(), kw_lo, var_hi));
+        __mind_store_i64(out + 8, 0);
+        __mind_store_i64(out + 16, 0);
+        return after_close;
+    }
+    if has_cont * (1 - traced) != 0 {
         // Form (B): TOP-increment on the hidden counter (standard for-continue
         // semantics — a `continue` jumps to the header, which re-runs the cond then
         // the top increment, so the counter still advances).
@@ -264,7 +287,7 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
         let wbody_b: i64 = ast_new_block(body_open, close_hi, vec_addr(tb2), vec_len(tb2));
         // cond = (CTR + 1) < BND
         let cplus: i64 = ast_new_binop(kw_lo, hi_hi, ast_new_leaf(ast_ident(), kw_lo, ctr_hi), mk_syn_intlit(1), op_add());
-        let cond_b: i64 = ast_new_binop(var_lo, hi_hi, cplus, ast_new_leaf(ast_ident(), lo_lo, hi_hi), op_lt());
+        let cond_b: i64 = ast_new_binop(var_lo, hi_hi, cplus, ast_new_leaf(ast_ident(), bnd_lo, bnd_hi), op_lt());
         let while_b: i64 = ast_new_while(kw_lo, close_hi, cond_b, wbody_b);
         __mind_store_i64(out + 0, let_ctr_b);
         __mind_store_i64(out + 8, let_bnd);
@@ -276,13 +299,18 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
     // let CTR = LO
     let ctr_name_a: i64 = ast_new_leaf(ast_ident(), kw_lo, ctr_hi);
     let let_ctr_a: i64 = ast_new_let(kw_lo, lo_hi, ctr_name_a, ty, pr_node(lo_res));
-    // body = [ let VAR = CTR ; BODY... ; CTR = CTR + 1 ]
+    // body = [ let VAR = CTR ; BODY... ; CTR = CTR + 1 ]. In the trace the step of the
+    // counter stands in front of each `continue` too.
     let ab0: Vec = vec_push(vec_new(), for_make_var_copy(var_lo, var_hi, kw_lo, ctr_hi));
-    let ab1: Vec = for_append_stmts(sa, sl, 0, ab0);
+    let ab1: Vec = if has_cont == 1 {
+        for_inject_step(sa, sl, 0, ab0, kw_lo, ctr_hi)
+    } else {
+        for_append_stmts(sa, sl, 0, ab0)
+    };
     let ab2: Vec = vec_push(ab1, for_make_incr(kw_lo, ctr_hi));
     let wbody_a: i64 = ast_new_block(body_open, close_hi, vec_addr(ab2), vec_len(ab2));
     // cond = CTR < BND
-    let cond_a: i64 = ast_new_binop(kw_lo, hi_hi, ast_new_leaf(ast_ident(), kw_lo, ctr_hi), ast_new_leaf(ast_ident(), lo_lo, hi_hi), op_lt());
+    let cond_a: i64 = ast_new_binop(kw_lo, hi_hi, ast_new_leaf(ast_ident(), kw_lo, ctr_hi), ast_new_leaf(ast_ident(), bnd_lo, bnd_hi), op_lt());
     let while_a: i64 = ast_new_while(kw_lo, close_hi, cond_a, wbody_a);
     __mind_store_i64(out + 0, let_ctr_a);
     __mind_store_i64(out + 8, let_bnd);

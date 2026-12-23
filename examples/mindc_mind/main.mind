@@ -99,6 +99,7 @@ import nb_parse_payload;
 import nb_parse_primary;
 import nb_parse_expr;
 import nb_parse_block;
+import nb_parse_for_step;
 import nb_enum_ctor;
 import nb_f64_bits;
 import nb_type_tag;
@@ -4406,18 +4407,18 @@ pub fn for_counter_name(src: i64, lo: i64, hi: i64) -> i64 {
 }
 
 pub fn intern_for_counter(strbuf: i64, offs: i64, ccell: i64, src: i64, lo: i64, hi: i64) -> i64 {
-    let rec: i64 = for_counter_name(src, lo, hi);
-    if __mind_load_i64(rec + 16) == 0 {
+    if span_is_for_counter(src, lo, hi) == 0 {
         return intern_span(strbuf, offs, ccell, src, lo, hi);
     }
+    let rec: i64 = for_counter_name(src, lo, hi);
     intern_span(strbuf, offs, ccell, __mind_load_i64(rec + 0), 0, __mind_load_i64(rec + 8))
 }
 
 pub fn find_for_counter(strbuf: i64, offs: i64, n: i64, src: i64, lo: i64, hi: i64) -> i64 {
-    let rec: i64 = for_counter_name(src, lo, hi);
-    if __mind_load_i64(rec + 16) == 0 {
+    if span_is_for_counter(src, lo, hi) == 0 {
         return intern_find(strbuf, offs, n, src, lo, hi, 0);
     }
+    let rec: i64 = for_counter_name(src, lo, hi);
     intern_find(strbuf, offs, n, __mind_load_i64(rec + 0), 0, __mind_load_i64(rec + 8), 0)
 }
 
@@ -4489,7 +4490,7 @@ pub fn bc_env_append(ebuf: i64, en: i64, name: i64) -> i64 {
 // strtab first-seen order byte-exact.
 pub fn bc_intern_snapshot(strbuf: i64, offs: i64, ccell: i64, src: i64, ebuf: i64, en: i64) -> i64 {
     let snap: i64 = __mind_alloc((en + 1) * 24);
-    let n: i64 = lvenv_snapshot_unique(ebuf, en, src, snap, 0, 0);
+    let n: i64 = for_snap_names(snap, lvenv_snapshot_unique(ebuf, en, src, snap, 0, 0), src);
     let _s: i64 = lvenv_sort_by_name(snap, n, src, 1);
     intern_name_span_buf(strbuf, offs, ccell, src, snap, n, 0)
 }
@@ -4818,7 +4819,7 @@ pub fn intern_name_span_buf(strbuf: i64, offs: i64, ccell: i64, src: i64, out: i
     if start >= n {
         return 0;
     }
-    let _ni: i64 = intern_span(strbuf, offs, ccell, src, __mind_load_i64(out + start * 24 + 0), __mind_load_i64(out + start * 24 + 8));
+    let _ni: i64 = intern_for_counter(strbuf, offs, ccell, src, __mind_load_i64(out + start * 24 + 0), __mind_load_i64(out + start * 24 + 8));
     intern_name_span_buf(strbuf, offs, ccell, src, out, n, start + 1)
 }
 
@@ -6194,7 +6195,7 @@ pub fn emit_merge_bindings_acc(s: EmitState, acc: i64, n: i64, else_synth: i64, 
     if i >= n {
         return s;
     }
-    let nidx: i64 = intern_find(strbuf, offs, ncount, src, __mind_load_i64(acc + i * 24 + 0), __mind_load_i64(acc + i * 24 + 8), 0);
+    let nidx: i64 = find_for_counter(strbuf, offs, ncount, src, __mind_load_i64(acc + i * 24 + 0), __mind_load_i64(acc + i * 24 + 8));
     let s1: EmitState = emit_uleb128(s, nidx);
     let s2: EmitState = emit_uleb128(s1, else_synth + 2 + 2 * i);
     emit_merge_bindings_acc(s2, acc, n, else_synth, strbuf, offs, ncount, src, i + 1)
@@ -6427,7 +6428,7 @@ pub fn caseA_emit_bindings(s: EmitState, lay: i64, nlets: i64, strbuf: i64, offs
     if i >= nlets {
         return s;
     }
-    let nidx: i64 = intern_find(strbuf, offs, ncount, src, __mind_load_i64(lay + i * 48 + 0), __mind_load_i64(lay + i * 48 + 8), 0);
+    let nidx: i64 = find_for_counter(strbuf, offs, ncount, src, __mind_load_i64(lay + i * 48 + 0), __mind_load_i64(lay + i * 48 + 8));
     let s1: EmitState = emit_uleb128(s, nidx);
     let s2: EmitState = emit_uleb128(s1, __mind_load_i64(lay + i * 48 + 16));
     caseA_emit_bindings(s2, lay, nlets, strbuf, offs, ncount, src, i + 1)
@@ -7029,7 +7030,7 @@ pub fn emit_merge_bindings(s: EmitState, lvbuf: i64, nlv0: i64, nlets: i64, else
     }
     let lo: i64 = __mind_load_i64(lvbuf + (nlv0 + i) * 24 + 0);
     let hi: i64 = __mind_load_i64(lvbuf + (nlv0 + i) * 24 + 8);
-    let nidx: i64 = intern_find(strbuf, offs, ncount, src, lo, hi, 0);
+    let nidx: i64 = find_for_counter(strbuf, offs, ncount, src, lo, hi);
     let merge_id: i64 = else_synth + 2 + 2 * i;
     let s1: EmitState = emit_uleb128(s, nidx);
     let s2: EmitState = emit_uleb128(s1, merge_id);
@@ -8424,7 +8425,7 @@ pub fn blk_emit_bindings(s: EmitState, bl: i64, n: i64, strbuf: i64, offs: i64, 
     if i >= n {
         return s;
     }
-    let nidx: i64 = intern_find(strbuf, offs, ncount, src, __mind_load_i64(bl + i * 64 + 0), __mind_load_i64(bl + i * 64 + 8), 0);
+    let nidx: i64 = find_for_counter(strbuf, offs, ncount, src, __mind_load_i64(bl + i * 64 + 0), __mind_load_i64(bl + i * 64 + 8));
     let s1: EmitState = emit_uleb128(s, nidx);
     let s2: EmitState = emit_uleb128(s1, __mind_load_i64(bl + i * 64 + 16));
     blk_emit_bindings(s2, bl, n, strbuf, offs, ncount, src, i + 1)
@@ -21943,7 +21944,7 @@ pub fn lvenv_sort_by_name(env: i64, n: i64, buf: i64, i: i64) -> i64 {
 // (lower.rs Break/Continue arm: `live.sort_by(name)`). Writes 24-byte
 // [lo,hi,vid] records into `out` (capacity >= nlv); returns the count.
 pub fn lvenv_snapshot_sorted(benv: i64, nlv: i64, buf: i64, out: i64) -> i64 {
-    let n: i64 = lvenv_snapshot_unique(benv, nlv, buf, out, 0, 0);
+    let n: i64 = for_snap_names(out, lvenv_snapshot_unique(benv, nlv, buf, out, 0, 0), buf);
     let _s: i64 = lvenv_sort_by_name(out, n, buf, 1);
     n
 }
@@ -22323,7 +22324,7 @@ pub fn while_if_emit_bindings(s: EmitState, m: i64, n: i64, strbuf: i64, offs: i
     if i >= n {
         return s;
     }
-    let nidx: i64 = intern_find(strbuf, offs, ncount, buf, __mind_load_i64(m + i * 40 + 0), __mind_load_i64(m + i * 40 + 8), 0);
+    let nidx: i64 = find_for_counter(strbuf, offs, ncount, buf, __mind_load_i64(m + i * 40 + 0), __mind_load_i64(m + i * 40 + 8));
     let s1: EmitState = emit_uleb128(s, nidx);
     let s2: EmitState = emit_uleb128(s1, __mind_load_i64(m + i * 40 + 16));
     while_if_emit_bindings(s2, m, n, strbuf, offs, ncount, buf, i + 1)

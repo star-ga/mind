@@ -193,3 +193,89 @@ pub fn for_end_list(buf: i64, a: i64, n: i64, sa: i64, sl: i64, calls: i64) -> i
     }
     r
 }
+
+// ===== The made names of a range =====
+
+// The hidden bound of a range spans the statement from its second byte, so no other
+// name has its text, and the hidden counter spans the whole statement. The reference
+// writes them as __for_end_N and __for_i_N, N = the place of the word `for`.
+// 1 for the counter, 2 for the bound, else 0.
+pub fn for_made(buf: i64, lo: i64, hi: i64) -> i64 {
+    if span_is_for_counter(buf, lo, hi) == 1 {
+        return 1;
+    }
+    if hi - lo < 4 {
+        return 0;
+    }
+    if load_byte(buf, lo) != 111 {
+        return 0;
+    }
+    if span_is_for_counter(buf, lo - 1, hi) == 1 {
+        return 2;
+    }
+    0
+}
+
+pub fn for_put(at: i64, b: i64) -> i64 {
+    __mind_store_i8(at, b);
+    at + 1
+}
+
+pub fn for_put_digits(at: i64, n: i64) -> i64 {
+    if n < 10 {
+        return for_put(at, 48 + n);
+    }
+    for_put(for_put_digits(at, n / 10), 48 + n % 10)
+}
+
+// The text of a made name at `at`; the place behind it.
+pub fn for_put_name(at: i64, made: i64, n: i64) -> i64 {
+    let a: i64 = for_put(for_put(for_put(at, 95), 95), 102);
+    let f: i64 = for_put(for_put(for_put(a, 111), 114), 95);
+    if made == 1 {
+        return for_put_digits(for_put(for_put(f, 105), 95), n);
+    }
+    let e: i64 = for_put(for_put(for_put(f, 101), 110), 100);
+    for_put_digits(for_put(e, 95), n)
+}
+
+// The names of a live snapshot, n rows [lo, hi, id] at `env`; the count of the rows that
+// stay. A made name takes the span of its text, measured from `buf` like each other
+// span, so the order of the names and the string table are those of the reference. The
+// rows of a range that ended go out: in its body the row of the loop variable or of a
+// name inside of the statement follows the counter and the bound.
+pub fn for_snap_names(env: i64, n: i64, buf: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut k: i64 = 0;
+    while i < n {
+        k = k + for_snap_row(env, n, i, k, buf);
+        i = i + 1;
+    }
+    k
+}
+
+// Put row i at place k. 1, or 0 for a row that goes out.
+pub fn for_snap_row(env: i64, n: i64, i: i64, k: i64, buf: i64) -> i64 {
+    let r: i64 = env + i * 24;
+    let to: i64 = env + k * 24;
+    let lo: i64 = __mind_load_i64(r);
+    let hi: i64 = __mind_load_i64(r + 8);
+    let made: i64 = for_made(buf, lo, hi);
+    __mind_store_i64(to + 16, __mind_load_i64(r + 16));
+    if made == 0 {
+        __mind_store_i64(to, lo);
+        __mind_store_i64(to + 8, hi);
+        return 1;
+    }
+    let next: i64 = i + 3 - made;
+    if next >= n {
+        return 0;
+    }
+    if __mind_load_i64(env + next * 24) >= hi {
+        return 0;
+    }
+    let at: i64 = __mind_alloc(32);
+    __mind_store_i64(to, at - buf);
+    __mind_store_i64(to + 8, for_put_name(at, made, lo + 1 - made) - buf);
+    1
+}
