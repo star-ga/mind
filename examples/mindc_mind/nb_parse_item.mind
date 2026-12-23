@@ -8,20 +8,30 @@ import std.vec;
 import nb_ast;
 import nb_lex_kinds;
 import nb_parse_node;
+import nb_parse_ops;
 import nb_parse_result;
 import nb_parse_skip;
 import nb_parse_type_end;
 import nb_type_alias;
 import nb_parse_block;
 
+// The leaf of a braced item from lo to the token before `after`: a declaration, or a node
+// that no back end takes when the file ends before the `}`.
+pub fn braced_leaf(toks: Vec, lo: i64, after: i64) -> i64 {
+    let kind: i64 = if tok_kind(toks, after - 1) == tk_rbrace() {
+        ast_struct_def()
+    } else {
+        ast_unsupported()
+    };
+    ast_new_leaf(kind, lo, tok_hi(toks, after - 1))
+}
+
 // Parse a struct definition: consume `struct Name { ... }` and return a single
 // ast_struct_def leaf node so the emitter can emit exactly one stub for it.
 pub fn parse_struct_def(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     let lo: i64 = tok_lo(toks, pos);
     let after: i64 = skip_to_rbrace(toks, pos + 2);
-    let hi: i64 = tok_hi(toks, after - 1);
-    let n: i64 = ast_new_leaf(ast_struct_def(), lo, hi);
-    pr_new(after, n)
+    pr_new(after, braced_leaf(toks, lo, after))
 }
 
 // Parse a top-level `const NAME: TYPE = EXPR` as a single declaration item.
@@ -33,8 +43,32 @@ pub fn parse_const_decl(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     let lo: i64 = tok_lo(toks, pos);
     let after: i64 = skip_const_decl(toks, pos + 1, buf);
     let hi: i64 = tok_hi(toks, after - 1);
-    let n: i64 = ast_new_leaf(ast_struct_def(), lo, hi);
-    pr_new(after, n)
+    let kind: i64 = if const_has_value(toks, pos, after) == 1 {
+        ast_struct_def()
+    } else {
+        ast_unsupported()
+    };
+    pr_new(after, ast_new_leaf(kind, lo, hi))
+}
+
+// 1 iff the const in the tokens pos..after has an `=` and does not end with it or with an operator.
+pub fn const_has_value(toks: Vec, pos: i64, after: i64) -> i64 {
+    let last: i64 = tok_kind(toks, after - 1);
+    if last == tk_eq() {
+        return 0;
+    }
+    if infix_prec(last) > 0 {
+        return 0;
+    }
+    let mut has: i64 = 0;
+    let mut i: i64 = pos;
+    while i < after {
+        if tok_kind(toks, i) == tk_eq() {
+            has = 1;
+        }
+        i = i + 1;
+    }
+    has
 }
 
 // A supported scalar type alias has no runtime value, but Rust retains one MIC3
@@ -97,9 +131,7 @@ pub fn parse_type_alias_stub(toks: Vec, pos: i64, buf: i64) -> ParseResult {
 pub fn parse_extern_block(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     let lo: i64 = tok_lo(toks, pos);
     let after: i64 = skip_to_rbrace(toks, pos);
-    let hi: i64 = tok_hi(toks, after - 1);
-    let n: i64 = ast_new_leaf(ast_struct_def(), lo, hi);
-    pr_new(after, n)
+    pr_new(after, braced_leaf(toks, lo, after))
 }
 
 // ===== Function definitions =====
@@ -212,6 +244,20 @@ pub fn parse_params_rest(toks: Vec, pos: i64, buf: i64, acc: Vec) -> ParseResult
     pr_new(after_param, s)
 }
 
+// 1 iff a path does not end with a token of this kind: `import`, `std.`, `std::`.
+pub fn path_goes_on(k: i64) -> i64 {
+    if k == tk_kw_use() {
+        return 1;
+    }
+    if k == tk_dot() {
+        return 1;
+    }
+    if k == tk_colon() {
+        return 1;
+    }
+    0
+}
+
 pub fn parse_use(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     let use_lo: i64 = tok_lo(toks, pos);
     let h_lo: i64 = tok_lo(toks, pos + 1);
@@ -224,7 +270,11 @@ pub fn parse_use(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     // `import std.vec;` shape this yields the identical node as the old fixed
     // offsets (tail = tok(pos+3), after = pos+5), so main.mind's own imports
     // stay byte-identical.
-    let semi: i64 = skip_to_semi(toks, pos + 2);
+    let semi: i64 = skip_to_semi(toks, pos + 1);
+    let last: i64 = tok_kind(toks, semi - 1);
+    if path_goes_on(last) == 1 {
+        return pr_new(semi, ast_new_leaf(ast_unsupported(), use_lo, tok_hi(toks, semi - 1)));
+    }
     let t_lo: i64 = tok_lo(toks, semi - 1);
     let t_hi: i64 = tok_hi(toks, semi - 1);
     let tail: i64 = ast_new_leaf(ast_ident(), t_lo, t_hi);

@@ -6,7 +6,7 @@
 // ruled by R8). Each rule only refuses (verdict 2, 0 B); each is described at its fn. R-LINE reads the gap between two tokens
 // (it can only refuse), each other rule reads the bytes of a token span.
 //   R-PAD, R-SIZE (before the parse); R-BAL, R-LINE, R-LET, R-EQ, R-PUB, R-DOT, R-PRINT, R-WORD, R-STRUCT, R-DUP (after it).
-// deferred: would index-test tok_kind, tok_lo and tok_hi of nb_lex_kinds.mind and end skip_generic_args at eof (row TWIN-PARSE-NOLIT: c02, c04, c06_lt_type and l23 read past the last token of a module with no literal; `i64<` ran on to a signal), stubbed because the parser serves each driver and this round changes no parser fn - upgrade path: an index test in the 3 token accessors and an eof test in skip_generic_args, then drop R-PAD.
+// deferred: would index-test tok_kind, tok_lo and tok_hi of nb_lex_kinds.mind (row TWIN-PARSE-NOLIT: c02, c04 and l23 read past the last token of a module with no literal), stubbed because the parser serves each driver and this round changes no parser fn - upgrade path: an index test in the 3 token accessors, then drop R-PAD.
 // deferred: would match the oracle bytes of a literal module with a while that holds break or continue (row TWIN-STRLIT-BREAK: l12, n53 give 20 bytes more), stubbed because the cause is not known - upgrade path: find the cause in the while lowering of the nfn driver, then admit the two kinds again.
 // deferred: would bound the nesting of the recursive parser (nb_parse_*.mind) for a module with no literal (row TWIN-PARSE-DEPTH-NOLIT: 100000 nested `(` or `!` give a signal), stubbed because the parser serves each driver and this round changes no parser fn - upgrade path: a depth counter in the unary and paren arms of the expression parser.
 // deferred: would give the oracle result for a module with no literal in four more places (rows TWIN-WORD-NOLIT: true or false as an assignment name, match or region as a name, in diff tensor Tensor as a field type; TWIN-PARAM-DUP-NOLIT: two params of one name; TWIN-STRUCT-CAP-NOLIT: more than 16 fields or 16 structs; TWIN-INT-OVF-NOLIT: an integer above 2^64 - 1), stubbed because each is a parser or driver rule shared with every module and this round changes no parser fn - upgrade path: the same refusals in the driver for each module, with the oracle error text.
@@ -20,8 +20,8 @@ import nb_ast;
 import nb_strtab_index;
 import nb_strlit_gate;
 
-// The number of > tokens that end the scan of an unterminated `T<` (skip_generic_args of nb_parse_skip.mind has no eof
-// test, so it reads on past the last token until its depth is 0): the largest suffix sum of the steps, no cap (slp_pad appends at most 65536, R-SIZE refuses above).
+// The number of > tokens that end the scan of an unterminated `T<` (skip_generic_args of nb_parse_skip.mind ends
+// at the end of the file now, so the pad is a second guard): the largest suffix sum of the steps, no cap (slp_pad appends at most 65536, R-SIZE refuses above).
 pub fn slp_gt_need(toks: Vec) -> i64 {
     let mut i: i64 = slc_ntok(toks);
     let mut s: i64 = 0;

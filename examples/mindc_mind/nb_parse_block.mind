@@ -78,6 +78,10 @@ pub fn parse_block_stmts(toks: Vec, pos: i64, buf: i64, acc: Vec, is_fn_body: i6
         items = parse_block_one(toks, p, buf, items, is_fn_body, next);
         p = __mind_load_i64(next);
     }
+    // The file ends in the block: no `}`, or no block at all. No back end takes the node.
+    if at_eof(toks, p) == 1 {
+        items = vec_push(items, ast_new_leaf(ast_unsupported(), 0, 0));
+    }
     let s: i64 = ast_new_block(0, 0, vec_addr(items), vec_len(items));
     pr_new(p, s)
 }

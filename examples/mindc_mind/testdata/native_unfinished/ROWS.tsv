@@ -1,0 +1,82 @@
+# Programs that the file ends in: an item, a block, a statement or a value with its last words missing, native back end. All of
+# them are refused, also `if c }` and a `T<` that nothing closes. The rows `whole` and `.last` are finished and have their value.
+# One row: id, exit status (REFUSED: no image), program. Read by self_host_native_shadow_scope_smoke.py.
+fn.word	REFUSED	fn
+fn.name	REFUSED	fn main
+fn.params.open	REFUSED	fn main(
+fn.param.name	REFUSED	fn main(a
+fn.param.colon	REFUSED	fn main(a:
+fn.param.type	REFUSED	fn main(a: i64
+fn.param.comma	REFUSED	fn main(a: i64,
+fn.params	REFUSED	fn main()
+fn.arrow	REFUSED	fn main() ->
+fn.no.body	REFUSED	fn main() -> i64
+fn.second.no.body	REFUSED	fn main() -> i64 { return 3; } fn g() -> i64
+fn.second.params	REFUSED	fn main() -> i64 { return 3; } fn g(
+fn.pub	REFUSED	fn main() -> i64 { return 3; } pub
+fn.pub.no.body	REFUSED	pub fn main() -> i64
+fn.no.result.no.body	REFUSED	fn main() -> i64 { return 3; } fn g()
+body.open	REFUSED	fn main() -> i64 {
+body.return	REFUSED	fn main() -> i64 { return
+body.value	REFUSED	fn main() -> i64 { return 3
+body.semi	REFUSED	fn main() -> i64 { return 3;
+body.tail	REFUSED	fn main() -> i64 { 3
+body.operator	REFUSED	fn main() -> i64 { return 3 +
+body.group	REFUSED	fn main() -> i64 { return (3
+body.call	REFUSED	fn g(a: i64) -> i64 { return a; } fn main() -> i64 { return g(3
+body.array	REFUSED	fn main() -> i64 { let a = [1, 2
+body.index	REFUSED	fn main() -> i64 { let a = [1, 2]; return a[1
+body.let.value	REFUSED	fn main() -> i64 { let x: i64 =
+body.second	REFUSED	fn main() -> i64 { return 3; } fn g() -> i64 { return 4;
+if.word	REFUSED	fn main() -> i64 { if
+if.cond	REFUSED	fn main() -> i64 { if 1 == 1
+if.no.block	REFUSED	fn main() -> i64 { if 1 == 1 }
+if.open	REFUSED	fn main() -> i64 { if 1 == 1 {
+if.one.end	REFUSED	fn main() -> i64 { if 1 == 1 { return 3; }
+if.else	REFUSED	fn main() -> i64 { if 1 == 1 { return 3; } else
+if.else.no.block	REFUSED	fn main() -> i64 { if 1 == 1 { return 3; } else }
+if.else.open	REFUSED	fn main() -> i64 { if 1 == 2 { return 3; } else { return 4;
+while.cond	REFUSED	fn main() -> i64 { let mut i: i64 = 0; while i < 3
+while.no.block	REFUSED	fn main() -> i64 { let mut i: i64 = 0; while i < 3 }
+while.open	REFUSED	fn main() -> i64 { let mut i: i64 = 0; while i < 3 { i = i + 1;
+for.word	REFUSED	fn main() -> i64 { for
+for.range	REFUSED	fn main() -> i64 { for i in 0..3
+for.open	REFUSED	fn main() -> i64 { for i in 0..3 {
+match.head	REFUSED	fn main() -> i64 { return match 3
+match.open	REFUSED	fn main() -> i64 { return match 3 {
+match.arm	REFUSED	fn main() -> i64 { return match 3 { 1 => 2, _ => 4,
+match.end	REFUSED	fn main() -> i64 { return match 3 { 1 => 2, _ => 4 }
+struct.word	REFUSED	fn main() -> i64 { return 3; } struct
+struct.name	REFUSED	fn main() -> i64 { return 3; } struct S
+struct.open	REFUSED	fn main() -> i64 { return 3; } struct S {
+struct.field	REFUSED	fn main() -> i64 { return 3; } struct S { x: i64
+struct.first	REFUSED	struct S { x: i64
+enum.name	REFUSED	fn main() -> i64 { return 3; } enum E
+enum.open	REFUSED	fn main() -> i64 { return 3; } enum E { A, B
+extern.word	REFUSED	fn main() -> i64 { return 3; } extern
+extern.open	REFUSED	fn main() -> i64 { return 3; } extern "C" { fn g() -> i64;
+const.word	REFUSED	fn main() -> i64 { return 3; } const
+const.name	REFUSED	fn main() -> i64 { return 3; } const K
+const.type	REFUSED	fn main() -> i64 { return 3; } const K: i64
+const.eq	REFUSED	fn main() -> i64 { return 3; } const K: i64 =
+const.operator	REFUSED	fn main() -> i64 { return 3; } const K: i64 = 7 +
+const.no.value.first	REFUSED	const K: i64 fn main() -> i64 { return 3; }
+type.word	REFUSED	fn main() -> i64 { return 3; } type
+type.eq	REFUSED	fn main() -> i64 { return 3; } type T =
+import.word	REFUSED	fn main() -> i64 { return 3; } import
+import.dot	REFUSED	fn main() -> i64 { return 3; } import std.
+trait.open	REFUSED	fn main() -> i64 { return 3; } trait T {
+string.open	REFUSED	fn main() -> i64 { let s: String = "ab
+string.escape	REFUSED	fn main() -> i64 { let s: String = "ab\
+attribute.open	REFUSED	fn main() -> i64 { return 3; } #[inline
+generic.open	REFUSED	fn main(b: i64< -> i64
+generic.open.let	REFUSED	fn main() -> i64 { let v: Vec<i64 = 3;
+generic.open.body	REFUSED	fn g(b: i64< -> i64 { return 3; } fn main() -> i64 { return 3; }
+whole	3	fn main() -> i64 { return 3; }
+whole.no.result	3	fn main() -> i64 { return 3; } fn g() { }
+const.last	7	fn main() -> i64 { return K; } const K: i64 = 7;
+const.last.no.semi	7	fn main() -> i64 { return K; } const K: i64 = 7
+struct.last	3	fn main() -> i64 { return 3; } struct S { x: i64 }
+enum.last	3	fn main() -> i64 { return 3; } enum E { A, B }
+empty.fn	3	fn g() { } fn main() -> i64 { return 3; }
+trait.last	3	fn main() -> i64 { return 3; } trait T { }

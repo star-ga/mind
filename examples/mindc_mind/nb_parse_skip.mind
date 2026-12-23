@@ -85,6 +85,9 @@ pub fn skip_generic_args(toks: Vec, pos: i64, depth: i64) -> i64 {
     if depth <= 0 {
         return pos;
     }
+    if at_eof(toks, pos) == 1 {
+        return pos;
+    }
     let k: i64 = tok_kind(toks, pos);
     let nd: i64 = if k == tk_lt() {
         depth + 1
