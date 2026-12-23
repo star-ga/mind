@@ -50,3 +50,6 @@ i64-array-param-beside-u64	7	fn f(a: [i64; 2], u: u64) -> f64 { let k: u64 = u; 
 i64-array-param-order-beside-u64	7	fn f(a: [i64; 2], u: u64) -> i64 { if a[1] < a[0] { return 7; } return 1; } fn main() -> i64 { return f([1, -4], 3); }
 i64-field-array-beside-u64	7	struct S { a: [i64; 2], n: u64 } fn main() -> i64 { let s: S = S { a: [1, -4], n: 3 }; if s.a[1] as f64 == -4.0 { if s.a[1] < s.a[0] { return 7; } } return 1; }
 i64-nested-param-beside-u64	7	fn f(a: [[i64; 2]; 2], u: u64) -> f64 { return a[1][0] as f64; } fn main() -> i64 { if f([[1, 2], [-4, 3]], 3) == -4.0 { return 7; } return 1; }
+i32-untyped-by-a-literal-of-ten-digits	254	fn main() -> i64 { let a: i32 = -2000000000; let b = a; return (b / 1000000000) as i64; }
+u32-value-if-by-a-literal-of-ten-digits	4	fn main() -> i64 { let v: u32 = 4000000000; let w: u32 = 7; let c = true; let a = if c { v } else { w }; return (a / 1000000000) as i64; }
+i32-typed-by-the-largest-literal	1	fn main() -> i64 { let a: i32 = 2147483647; return (a / 2147483647) as i64; }

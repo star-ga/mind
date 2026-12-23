@@ -19,7 +19,7 @@ _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # scrutinee of a match, which runs one time; the cast of a u64 to f64; programs that need
 # two of these at once; `/` and `%` at every signed width, native only.
 VALUE_TABLES = {"native_names/ROWS": 426, "native_names/TYPES": 276, "native_match_head/ROWS": 22, "native_u64_f64/ROWS": 30,
-                "native_crossed/ROWS": 51, "native_div/ROWS": 400}
+                "native_crossed/ROWS": 54, "native_div/ROWS": 400}
 
 
 def rows_of(table: str) -> list[list[str]]:

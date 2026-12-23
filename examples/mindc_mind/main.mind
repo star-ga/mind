@@ -25708,8 +25708,7 @@ pub fn nb_div_code_or_wide(w: i64) -> i64 {
     64
 }
 
-// 1 iff `node` (parens stripped) is a decimal integer literal of at most 9
-// digits (so it fits in an i32 and is never -1).
+// 1 iff `node` (parens stripped) is a decimal integer literal from 0 to the largest i32.
 pub fn nb_div_small_lit(node: i64, buf: i64) -> i64 {
     if ast_kind(node) == ast_paren() {
         return nb_div_small_lit(ast_child0(node), buf);
@@ -25722,7 +25721,10 @@ pub fn nb_div_small_lit(node: i64, buf: i64) -> i64 {
     if hi <= lo {
         return 0;
     }
-    if hi - lo > 9 {
+    if hi - lo > 10 {
+        return 0;
+    }
+    if parse_int_span(buf, lo, hi, 0) > 2147483647 {
         return 0;
     }
     nb_div_all_digits(buf, lo, hi)
