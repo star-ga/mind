@@ -1,6 +1,17 @@
 # The module system in MIND: interface
 
-Version 1 (`mo_interface()` gives this number; it changes when a function, a cell or a code changes).
+Version 1.1. `mo_interface()` gives 1. The check command, the type check and the driver build on it.
+A later change of a function, of a cell or of a code is version 2: it is named here, and
+`mo_interface()` then gives 2.
+
+1.1 changes no function and no cell. It corrects what 1 said:
+
+- An import that names nothing is an error on each route, with the code E2002, used or not.
+- A module that imports itself is an error on each route. A longer cycle stays a note.
+- Two files with one key: the build refuses, a check gives a note, and the text names both paths.
+- "Not reached" looks at public functions and constants. A type does not count.
+- The order of a check is by the parts of the paths, not by their bytes.
+- Section 9 tells the exit status when the memory runs out.
 
 One package answers these questions for every tool: which files belong to a program, what is the
 key of each file, what does each import name, in which order are the files built, and which of
@@ -53,9 +64,14 @@ Two more ways to put a source into a system that is loaded or empty:
 |---|---|---|---|---|
 | set | the source set of the project; with no usable project or for a named folder: every `.mind` file below the folder | the project of the file | the project | the project |
 | dependencies of `Mind.toml` | only when the set is one file | yes | yes | yes |
-| order | bytes of the full path, or the declared list | entry, then the keys | as check; then each dependency by its name | entry, then the keys |
-| two files with one key | the later one hides the earlier one | error | the later one hides the earlier one | error |
-| import that names nothing | note | note | note | error |
+| order | the parts of the paths, one after the other: `a/x` before `a.b` | entry, then the keys | the bytes of the full path: `a.b` before `a/x`, or the declared list; then each dependency by its name | entry, then the keys |
+| two files with one key | note with both paths; the later one is the module | error | error with both paths | error |
+| import that names nothing | error | error | error | error |
+| module that imports itself | error | error | error | error |
+| ignore file of the repository | read for a walk without a project or of a named folder | no | no | no |
+
+A host that accepts an import that names nothing, a self import or two files with one key in a
+build differs here on purpose.
 
 ## 3. Questions on a module
 
@@ -68,7 +84,7 @@ Two more ways to put a source into a system that is loaded or empty:
 | `mo_root(mo)`, `mo_source_root(mo)` | names of the project folder and of the folder that the keys start from |
 | `mo_path(mo, m)`, `mo_key(mo, m)`, `mo_stem(mo, m)` | names: full path without links, key, file name without its ending |
 | `mo_src(mo, m)`, `mo_src_len(mo, m)` | the source. 8 more bytes can be read after it |
-| `mo_in_build(mo, m)` | 1, or 0 for a file that is not a part of the build (hidden by an equal key, or not reached; section 5) |
+| `mo_in_build(mo, m)` | 1, or 0 for a file that is not a part of the build (not reached; section 5) |
 | `mo_linked(mo, m)` | 1 when the entry reaches the module by imports |
 | `mo_dep(mo, m)` | name of the dependency that holds the file, or 0 |
 | `mo_parsed(mo, m)` | 0 parsed, 1 refused, 2 nested too deep, 3 not UTF-8 |
@@ -122,7 +138,8 @@ It does not look at local variables. The rule "a local name hides a module" belo
 ## 5. Rules
 
 **Key.** The path below the source root, `.mind` removed (each one at the end of a part), parts
-joined with `.`, after `crate.`. A last part `main`, `lib` or `mod` is the folder itself.
+joined with `.`, after `crate.`. A last part `main`, `lib` or `mod` is the folder itself. A check
+starts from the lowest folder that holds all files of the set.
 
 **Import path to module.** The key as it is, then `crate.` and the path. A path of one word then
 names the only file with that stem. A longer path names the longest beginning that is a module.
@@ -132,8 +149,8 @@ Two files with the stem: the import names nothing.
 below the source root: `target`, hidden folders, and `tests` directly in the project folder.
 
 **Not reached.** In a build, a file that no import reaches, that declares a public function or a
-type which another file declares too, and whose own names no other file writes, is not a part of
-the build. It stays in the table with `mo_in_build` = 0 and a note.
+public constant which another file declares too, and whose own names no other file writes, is not a
+part of the build. It stays in the table with `mo_in_build` = 0 and a note.
 
 **Out.** With an `export` list: the names of the list. Without: each function, struct, constant and
 external function. An enum and a type can be named as a type (`mo_out` finds them with their kind)
@@ -160,7 +177,7 @@ hash of its files. A key or a file name that two source roots share is an error.
 ## 7. Errors
 
 `k` from 0 to `mo_error_count(mo) - 1`. They are sorted by path, then by offset, then by code.
-Errors without a module come first.
+Errors without a path come first.
 
 | Function | Gives |
 |---|---|
@@ -168,7 +185,7 @@ Errors without a module come first.
 | `mo_er_level(er)` | 1 error: the command must refuse. 0 note |
 | `mo_er_code(er)`, `mo_er_text(er)` | names |
 | `mo_er_module(er)`, `mo_er_at(er)` | module or -1, offset |
-| `mo_er_line(mo, er)`, `mo_er_column(mo, er)` | from 1. The column counts characters as the front does |
+| `mo_er_line(mo, er)`, `mo_er_column(mo, er)` | from 1. The column counts bytes, as the front does |
 
 The package never prints and never stops the process.
 
@@ -176,18 +193,15 @@ The package never prints and never stops the process.
 |---|---|---|
 | `type_check::E1001` | 1 | a file of the set does not parse (at the first error of the front) |
 | `type_check::E1108` | 1 | a file is nested deeper than the front reads |
-| `type_check::E2002` | 1 | a `std` path that names nothing, or a `std` import in a body |
+| `type_check::E2002` | 1 | an import that names nothing, used or not; a `std` import in a body |
 | `type_check::E2042` | 1 | routes 0 to 2: the file imports a local module and no project holds it |
-| `import::missing` | 0 | routes 0 to 2: an import names nothing |
-| `import::self` | 0 | a module imports itself |
+| `import::self` | 1 | a module imports itself |
 | `import::cycle` | 0 | a cycle of two or more modules, once, at the import that closes it |
 | `import::not_an_item` | 0 | a local import in a body |
-| `scope.unresolved_import` | 1 | route 3: an import names nothing |
-| `scope.unknown_std_module` | 1 | route 3: a `std` path that names nothing |
 | `scope.std_module_not_in_native_seed` | 1 | route 3: shipped, but a native build cannot call it |
 | `scope.missing_project` | 1 | route 3: as E2042 |
 | `scope.entry_module_has_no_main` | 1 | route 3: no `main` between the items of the entry |
-| `scope::duplicate_module_path` | 1 | routes 1 and 3: two files with one key |
+| `scope::duplicate_module_path` | 1, route 0: 0 | two files with one key. The text names both paths |
 | `scope::imported_file_does_not_parse` | 1 | routes 1 and 3: a file that the entry reaches does not parse |
 | `build::reserved_root_stem` | 1 | route 2: `lib`, `main` or `mod` beside the entry |
 | `build::duplicate_main` | 1 | route 2: a second `main` in the set |
@@ -196,14 +210,17 @@ The package never prints and never stops the process.
 | `manifest::not_covered` | 1 | a form of TOML that the reader does not know, with its place |
 | `manifest::path` | 1 | entry or source: missing, outside the project, absolute, with `..`, or given twice |
 | `manifest::untrusted` | 1 | the project or a dependency belongs to another user or others can write it |
+| `manifest::unused_key` | 0 | a key of the document or of `[build]` that no part of the compiler reads |
+| `manifest::not_checked` | 0 | `[mind]` names a window of compiler versions: the command must test it |
 | `dependency::path` | 1 | the folder of a dependency cannot be used |
 | `dependency::lock` | 1 | `Mind.lock` is missing, not valid, or does not match |
 | `dependency::key_clash` | 1 | one key in two source roots |
 | `dependency::file_name_clash` | 1 | one file name in two source roots |
-| `source::unreadable` | 1 | a file or folder of the set cannot be read |
+| `source::unreadable` | 1 | a file or folder of the set cannot be read. A folder that a project walks is left out with level 0 |
+| `source::link_outside` | 0 | a link leads out of the project and its own name is not that of a source |
 
-A missing import and a cycle are notes where the host accepts them. The specification does not
-speak of them. To turn one into a refusal, a user tests the code; the package gives no switch.
+The levels are the same for each user: the package gives no switch. A note never hides a fact that
+a build refuses.
 
 ## 8. Not here
 
@@ -222,7 +239,21 @@ speak of them. To turn one into a refusal, a user tests the code; the package gi
 | 64 levels of folders above the start in the search for a project | no project |
 | groups: a folder that its group can write is trusted only when `/etc/passwd` and `/etc/group` show that the group is the own one of the user | accounts of a directory service are not seen: `manifest::untrusted` |
 | one open tree takes at least 2 MB of address space; a native image has 1 GB | drop trees that are not needed |
-| the memory runs out | the process stops at the store, as each MIND program does. No result is given |
+| the target of a link to a file is found by its identity among the files of the project | a link that leads out is an error or a note (section 7), and a link to a file with two hard names in the project is `source::unreadable` |
+| the memory runs out | the process stops and no result is given (below) |
+
+When the memory runs out, the package cannot answer, because the front has no result for it. A user
+sees one of these (measured). Only the second one prints a line:
+
+| Image | Signal | Exit status in a shell |
+|---|---|---|
+| native, layout `default`: 1 GiB for data | illegal instruction (4) | 132 |
+| native, layout `bounded`, the address space has a limit | none. It prints `error: native arena exhausted` | 70 |
+| MLIR, the address space has a limit | segmentation fault (11) | 139 |
+| each one, killed by the limit of a control group | kill (9) | 137 |
+
+So a driver that starts a tool as a process takes 70 and each status above 128 as "the tool did not
+end" and never as a verdict on the program. A tool on this package must not use these numbers. A package that lives in the driver ends with the driver.
 
 ## 10. Example
 
