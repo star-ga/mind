@@ -1454,7 +1454,7 @@ jobs:
           MINDC_BIN=$MINDC_REL/mindc \
             python3 scripts/run_gate.py --min-asserted 81 examples/mindc_mind/native_canary_gate.py || fail=1
           MINDC_BIN=$MINDC_REL/mindc \
-            python3 scripts/run_gate.py --min-asserted 95 examples/mindc_mind/native_canary_gate.py --self-test || fail=1
+            python3 scripts/run_gate.py --min-asserted 97 examples/mindc_mind/native_canary_gate.py --self-test || fail=1
           exit $fail
         working-directory: ${{ github.workspace }}
 

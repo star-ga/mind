@@ -89,6 +89,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0  # the approval guard reads the history of its baseline
 
       - name: Release gating contract (static)
         # Asserts the properties this file is supposed to have — no self-minted
@@ -97,6 +99,10 @@ jobs:
         # agreement with ci.yml. Runs first: if the contract itself has drifted,
         # nothing downstream is trustworthy.
         run: python3 scripts/run_gate.py scripts/check_release_gating.py
+
+      - name: Native canary references are approved
+        # Red while a native-only reference is proposed. ci.yml prints the state and stays green.
+        run: python3 scripts/run_gate.py --min-asserted 1 examples/mindc_mind/native_canary_gate.py --release
 
       - name: Resolve tag and require a green CI run for that exact commit
         id: verify

@@ -31,6 +31,7 @@ CONSTRUCTS.tsv names each construct that the native backend builds: a gated cana
 prints one `BLESS <id> native-x86 <image> <seed>` line each; it never writes an output reference.
 `--route mlir` builds only the native-only fixtures, with `--backend mlir`, on x86_64 or aarch64: RUNS runs of each
 program exit 0 and the sha256 of its output equals the avx2 line (reference() also requires the neon line to equal it).
+`--release` needs no compiler and is a step of release.yml only: it is red while a native-only reference is proposed.
 `--self-test` first builds one gated row with the real compiler (so with no compiler it fails and asserts
 nothing), then proves each red verdict on planted rows, stand-in compilers and planted images.
 The compiler is MINDC_BIN, else target/release/mindc of this tree; there is no fallback to a `mindc` on PATH.
@@ -59,7 +60,7 @@ from _native_canary_table import (  # noqa: E402,F401
     BUILDS, CORPUS, DATA, DRIVERS, FIELDS, FIXTURES, HELPERS, IMPORT, NOTES, NOTE_CLASS, NOTE_KEY, RUNS, STATUSES,
     CLOSED_LISTS, STRING_NOTES, SUBSTRATES, TABLE, TIMEOUTS, UNIT_NOTES, Ctx, _rust_string, closed_list_error, fixture_roots, fn_text,
     gated_history_error, BASELINE, CONSTRUCTS, construct_cases, construct_errors, construct_text, emitter_sources, note_types,
-    reference_guard_error, reference_state, inventory_error, load_table, reference, sha, source_text)
+    reference_guard_error, reference_state, release_verdict, inventory_error, load_table, reference, sha, source_text)
 from _selfhost_sources import FROZEN_SEED, core_limit_check  # noqa: E402
 
 
@@ -353,11 +354,16 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--self-test", action="store_true", help="prove each red verdict; needs the compiler")
     ap.add_argument("--bless", action="store_true", help="write the image and seed columns of gated rows")
     ap.add_argument("--route", choices=("mlir",), help="only the native-only fixtures, built with this backend")
+    ap.add_argument("--release", action="store_true", help="release path: red while a native-only reference is proposed")
     ap.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1))
     for name, default in (("table", TABLE), ("notes", NOTES), ("corpus", CORPUS), ("fixtures", FIXTURES),
                           ("repo", REPO)):  # the self-test plants its own
         ap.add_argument(f"--{name}", type=pathlib.Path, default=default, help=argparse.SUPPRESS)
     ns = ap.parse_args(argv)
+    if ns.release:
+        ok, text = release_verdict(ns.fixtures, ns.notes.parent)
+        print(f"[{'PASS' if ok else 'FAIL'}] {text}")
+        return 0 if ok else 1
     mindc = resolve_mindc()
     if mindc is None:  # no compiler: nothing is asserted
         print("FAIL  no compiler: MINDC_BIN (else target/release/mindc of this tree) is not an executable file")

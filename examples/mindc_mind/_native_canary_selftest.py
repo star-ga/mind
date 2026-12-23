@@ -339,11 +339,13 @@ def _route_cases(ctx: g.Ctx, rows: dict, root: pathlib.Path) -> list[tuple[bool,
 
 def _guard_cases(root: pathlib.Path) -> list[tuple[bool, str]]:
     """The approval guard of the native-only references on a planted git history."""
-    fx, main_root = root / "native_canaries" / "fixtures" / "plant", root / "cross_substrate_identity"
-    fx.mkdir(parents=True)
-    main_root.mkdir()
-    data = root / "data"
-    data.mkdir()
+    def release() -> str:
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            return f"{g.main(['--release', '--fixtures', str(main_root), '--notes', str(data / 'notes.tsv')])} {printed.getvalue()}"
+
+    fx, main_root, data = root / "native_canaries" / "fixtures" / "plant", root / "cross_substrate_identity", root / "data"
+    for folder in (fx, main_root, data):
+        folder.mkdir(parents=True)
     toml, base, again = fx / "reference_hashes.toml", data / g.BASELINE, data / "REFERENCE_REBLESS.tsv"
     draft, final, other = "# PROPOSED\na\n", "# approved\na\n", g.sha(b"x\n")
     one, two = g.sha(draft.encode()), g.sha(final.encode())
@@ -353,6 +355,7 @@ def _guard_cases(root: pathlib.Path) -> list[tuple[bool, str]]:
     state = "0 approved with an approval row, 1 proposed and NOT approved (plant)"
     out = [(ok and g.reference_guard_error(main_root, data) == "" and g.reference_state(main_root, data) == state,
             "guard: a proposed reference equal to its baseline row holds, and the output calls it proposed")]
+    out.append((release().startswith("1 [FAIL] release: native-only references: 0 approved"), "release: a proposed reference is red"))
     toml.write_text(final, encoding="utf-8")
     good = f"plant\tk.mind\t{one}\t{two}\tplanted reason\n"
     for label, row in (("no approval row", ""), ("a row for another new sha", good.replace(two, other)),
@@ -363,10 +366,11 @@ def _guard_cases(root: pathlib.Path) -> list[tuple[bool, str]]:
     state = "1 approved with an approval row, 0 proposed and NOT approved"
     out.append((g.reference_guard_error(main_root, data) == "" and g.reference_state(main_root, data) == state,
                 "guard: the same change with an approval row holds, and the output calls it approved"))
+    out.append((release().startswith("0 [PASS] release: native-only references: 1 approved"), "release: an approved reference holds"))
     toml.write_text(draft, encoding="utf-8")
     again.write_text(good.replace(two, one), encoding="utf-8")
-    out.append(("says PROPOSED and has an approval row" in g.reference_guard_error(main_root, data),
-                "guard: an approved reference whose file says PROPOSED is red"))
+    out.append(("says PROPOSED and has an approval row" in g.reference_guard_error(main_root, data) and release().startswith("1 [FAIL]"),
+                "guard: an approved reference whose file says PROPOSED is red, in a release run too"))
     base.write_text("", encoding="utf-8")
     out.append(("plant: no row in" in g.reference_guard_error(main_root, data), "guard: a reference with no baseline row is red"))
     base.write_text(f"plant\t{two}\n", encoding="utf-8")

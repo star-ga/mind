@@ -245,6 +245,12 @@ def reference_state(fixtures: pathlib.Path, data: pathlib.Path) -> str:
             + (f" ({', '.join(proposed)})" if proposed else ""))
 
 
+def release_verdict(fixtures: pathlib.Path, data: pathlib.Path) -> tuple[bool, str]:
+    """The rule of the release path alone: every native-only reference is approved. The normal run only prints the state."""
+    state = reference_state(fixtures, data)
+    return re.match(r"[1-9]\d* approved with an approval row, 0 proposed", state) is not None, f"release: native-only references: {state}"
+
+
 def note_types(image: bytes) -> list[int] | None:
     """The n_type of each MIND note of an ELF64 little-endian image, None when it is not one."""
     if image[:4] != b"\x7fELF" or image[4:6] != b"\x02\x01" or len(image) < 64:
