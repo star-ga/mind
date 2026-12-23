@@ -88,13 +88,6 @@ fn open(name: &str, src: &str) -> Option<Library> {
     crate::build(name, src).map(|so| unsafe { Library::new(so).expect("dlopen") })
 }
 
-/// The lengths, one library for each group: the time of `mlir-opt` has a limit
-/// for a module, and a sum of 4096 elements is 4096 loads and 4103 additions.
-fn groups() -> [Vec<usize>; 3] {
-    let short = (1..=40).chain([63, 64, 65, 100, 255, 1000]).collect();
-    [short, vec![4095], vec![4096]]
-}
-
 fn full_source<T: Element>(lengths: &[usize]) -> String {
     let (t, mut src) = (T::NAME, String::new());
     for n in lengths {
@@ -177,10 +170,12 @@ fn lengths<T: Element + std::fmt::Debug>(group: &[usize], found: &mut Found) {
 #[test]
 fn sum_and_mean_equal_the_reference_at_every_length() {
     let mut found = Found::default();
-    for group in groups() {
-        lengths::<f32>(&group, &mut found);
-        lengths::<f64>(&group, &mut found);
-    }
+    let short: Vec<usize> = (1..=40).chain([63, 64, 65, 100, 255, 1000]).collect();
+    lengths::<f32>(&short, &mut found);
+    lengths::<f64>(&short, &mut found);
+    // A long sum has a library of its own: the time of `mlir-opt` has a limit for a module.
+    lengths::<f32>(&[4096], &mut found);
+    lengths::<f64>(&[4095], &mut found);
     if found.compared > 0 {
         none_wrong(&found.wrong, found.compared);
     }

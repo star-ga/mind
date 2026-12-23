@@ -19,7 +19,7 @@ use std::rc::Rc;
 
 use super::zeroed_empty;
 use crate::eval::mlir_dynamic::{self, SizeOf};
-use crate::eval::sum_order::{Term, sum_in_order};
+use crate::eval::sum_order::{LANES, Term, sum_in_order};
 use crate::ir::{BinOp, IRModule, Instr, ValueId};
 #[cfg(feature = "std-surface")]
 use crate::mlir::gemm_tuning::*;
@@ -1021,8 +1021,8 @@ impl LoweringContext {
             let zero = format!("%rd{}_{}", dst.0, n);
             n += 1;
             self.emit_line(&format!("    {zero} = arith.constant 0.0 : {dtype_str}"));
-            // One addition for each element, and 7 for the fold of the lanes.
-            let mut additions = reduce_count + if reduce_count < 8 { 0 } else { 7 };
+            // One addition for each element, and the fold of the lanes from one full row on.
+            let mut additions = reduce_count + (reduce_count / LANES).min(1) * (LANES - 1);
             let mut red_coord = vec![0usize; reduced.len()];
             let mut acc = sum_in_order(zero, reduce_count, |left, term| {
                 let right = match term {

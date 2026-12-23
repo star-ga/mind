@@ -9,7 +9,7 @@
 //! `runtime-support/mind_blas_f32_sum.h` and `src/mlir/f32_sum.rs`.
 
 const BLOCK: usize = 4096;
-const LANES: usize = 8;
+pub(crate) const LANES: usize = 8;
 
 /// The right operand of an addition.
 pub(crate) enum Term<V> {
