@@ -14,6 +14,7 @@ import nb_parse_enum;
 import nb_parse_payload;
 import nb_parse_type_end;
 import nb_parse_pattern;
+import nb_seen_tags;
 import nb_parse_expr;
 import nb_parse_block;
 
@@ -285,7 +286,7 @@ pub fn mt_payload_arm(toks: Vec, pat_pos: i64, buf: i64, scrut_start: i64, kw_lo
     } else {
         pr_node(val_res)
     };
-    let newseen: i64 = seen | (1 << tag);
+    let newseen: i64 = nbsn_add(seen, tag);
     let scrut_i: ParseResult = parse_expr_ns(toks, scrut_start, buf, 1);
     let tagread: i64 = ast_new_payload_word(kw_lo, pat_end_hi, pr_node(scrut_i), 0);
     let cond: i64 = ast_new_binop(kw_lo, pat_end_hi, tagread, ent_syn_node(tag, pat_lo, pat_end_hi), op_eq());
@@ -296,7 +297,7 @@ pub fn mt_payload_arm(toks: Vec, pat_pos: i64, buf: i64, scrut_start: i64, kw_lo
         if tok_kind(toks, next_pos) == tk_rbrace() {
             let nvar: i64 = pnt_variant_count(toks, buf, pat_lo, pat_hi);
             if nvar > 0 {
-                if newseen == (1 << nvar) - 1 {
+                if nbsn_count(newseen) == nvar {
                     let z0: Vec = vec_new();
                     let zblk: i64 = ast_new_block(pat_lo, pat_end_hi, vec_addr(z0), vec_len(z0));
                     return pr_new(next_pos, ast_new_if(kw_lo, ast_span_hi(arm_blk), cond, arm_blk, zblk));

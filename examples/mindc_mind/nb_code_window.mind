@@ -1,0 +1,89 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The window of the code segment of an emitted image. The code starts at the
+// load address and must end below the next segment: the literals if the image
+// has any, else the arena. Both addresses are fixed in every image, so the
+// window cannot grow with the program. Code past its end is refused by name with
+// the size and the limit (reason 3 of the driver's refusal word).
+
+import nb_emit_core;
+
+pub fn nbcw_reason() -> i64 {
+    3
+}
+
+// The end of the window: the literals start at `rodata`, the arena at `arena`.
+pub fn nbcw_end(rod_len: i64, rodata: i64, arena: i64) -> i64 {
+    if rod_len > 0 {
+        return rodata;
+    }
+    arena
+}
+
+// Record the reason, the bytes needed and the bytes of the window in the scratch
+// words of the driver (0 = a host without them). Returns 0.
+pub fn nbcw_refuse(reason: i64, words: i64, need: i64, window: i64) -> i64 {
+    if reason != 0 {
+        __mind_store_i64(reason, nbcw_reason())
+    }
+    if words != 0 {
+        __mind_store_i64(words, need);
+        __mind_store_i64(words + 8, window)
+    }
+    0
+}
+
+pub fn nbcw_put(dst: i64, at: i64, word: i64, n: i64) -> i64 {
+    let mut v: i64 = word;
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(dst + at + i, v & 255);
+        v = v >> 8;
+        i = i + 1;
+    }
+    at + n
+}
+
+pub fn nbcw_dec(dst: i64, at: i64, v: i64) -> i64 {
+    let mut d: i64 = 1;
+    while v / d >= 10 {
+        d = d * 10;
+    }
+    let mut p: i64 = at;
+    while d > 0 {
+        __mind_store_i8(dst + p, 48 + (v / d) % 10);
+        p = p + 1;
+        d = d / 10;
+    }
+    p
+}
+
+// "error[backend-native]: image.code: the code of the program has N bytes, the limit is M\n"
+pub fn nbcw_text(dst: i64, need: i64, window: i64) -> i64 {
+    let a0: i64 = nbcw_put(dst, 0, 27685094771815013, 7);
+    let a1: i64 = nbcw_put(dst, a0, 12776799262696289, 7);
+    let a2: i64 = nbcw_put(dst, a1, 26288732083872110, 7);
+    let a3: i64 = nbcw_put(dst, a2, 28542640792870970, 7);
+    let a4: i64 = nbcw_put(dst, a3, 9071406405870382, 7);
+    let a5: i64 = nbcw_put(dst, a4, 28269969207027828, 7);
+    let a6: i64 = nbcw_put(dst, a5, 29401080084242533, 7);
+    let a7: i64 = nbcw_put(dst, a6, 32201875703996517, 7);
+    let a: i64 = nbcw_put(dst, a7, 9134061450718561, 7);
+    let n1: i64 = nbcw_dec(dst, a, need);
+    let b0: i64 = nbcw_put(dst, n1, 12511778558272032, 7);
+    let b1: i64 = nbcw_put(dst, b0, 29673758950716448, 7);
+    let b: i64 = nbcw_put(dst, b1, 9134094608001389, 7);
+    let n2: i64 = nbcw_dec(dst, b, window);
+    nbcw_put(dst, n2, 10, 1)
+}
+
+// Write the refusal to fd 2. `words` holds the bytes needed and the window. Returns
+// the exit status of a refusal.
+pub fn nbcw_report(words: i64) -> i64 {
+    let t: i64 = __mind_alloc(160);
+    let n: i64 = nbcw_text(t, __mind_load_i64(words), __mind_load_i64(words + 8));
+    let _w: i64 = __mind_write(2, t, n, 0 - 1);
+    3
+}

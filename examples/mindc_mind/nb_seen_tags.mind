@@ -1,0 +1,37 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The variants that the arms of a `match` have named: a list that shares its
+// tail, because each arm hands its list to the arms behind it. 0 is the empty
+// list. Cell: [0] tag, [8] rest, [16] number of different tags. An enum can have
+// any number of variants; a set of bits in one word held 63.
+
+pub fn nbsn_count(seen: i64) -> i64 {
+    if seen == 0 {
+        return 0;
+    }
+    __mind_load_i64(seen + 16)
+}
+
+pub fn nbsn_has(seen: i64, tag: i64) -> i64 {
+    if seen == 0 {
+        return 0;
+    }
+    if __mind_load_i64(seen) == tag {
+        return 1;
+    }
+    nbsn_has(__mind_load_i64(seen + 8), tag)
+}
+
+// The list with `tag` in it. A tag that it holds already adds nothing.
+pub fn nbsn_add(seen: i64, tag: i64) -> i64 {
+    if nbsn_has(seen, tag) == 1 {
+        return seen;
+    }
+    let c: i64 = __mind_alloc(24);
+    __mind_store_i64(c, tag);
+    __mind_store_i64(c + 8, seen);
+    __mind_store_i64(c + 16, nbsn_count(seen) + 1);
+    c
+}

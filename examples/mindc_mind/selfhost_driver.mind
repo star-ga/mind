@@ -665,6 +665,9 @@ pub fn nb_compile_image(user_lo: i64, src_len: i64) -> i64 {
     if __mind_load_i64(nb_layout_cell() + 40) == 2 {
         return nb_report_arena();
     }
+    if __mind_load_i64(nb_layout_cell() + 40) == nbcw_reason() {
+        return nbcw_report(nb_layout_cell() + 48);
+    }
     if __mind_load_i64(nb_layout_cell() + 40) >= nb_lane_floor() {
         return nb_report_lane(__mind_load_i64(nb_layout_cell() + 40), src, user_lo, src_len);
     }

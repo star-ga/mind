@@ -177,7 +177,7 @@ pub fn pnt_variant_info(toks: Vec, buf: i64, nlo: i64, nhi: i64, vlo: i64, vhi: 
 }
 
 // Count the variants of a SINGLE-PAYLOAD enum decl (validating every entry's
-// shape). Returns N (1..62), or -1 (invalid / C-like / oversized decl).
+// shape). Returns N, or -1 (invalid / C-like decl).
 pub fn pnt_count_scan(toks: Vec, buf: i64, pos: i64, n: i64, seen_p: i64) -> i64 {
     if at_eof(toks, pos) == 1 {
         return 0 - 1;
@@ -207,11 +207,7 @@ pub fn pnt_variant_count(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
     if ent_find_from(toks, buf, body + 1, nlo, nhi) >= 0 {
         return 0 - 1;
     }
-    let n: i64 = pnt_count_scan(toks, buf, body + 1, 0, 0);
-    if n > 62 {
-        return 0 - 1;
-    }
-    n
+    pnt_count_scan(toks, buf, body + 1, 0, 0)
 }
 
 // Tagged-record construction node for a SINGLE-PAYLOAD enum: an ast_enum_ctor

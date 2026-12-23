@@ -110,6 +110,7 @@ import nb_name_tables;
 import nb_route;
 import nb_twin_binds;
 import nb_region_tables;
+import nb_code_window;
 
 // ===========================================================================
 // SECTIONS 1 AND 2 — LEXER AND PARSER: the part files nb_lex_*.mind and
@@ -24429,8 +24430,8 @@ pub fn nb_hdrs(rod_len: i64) -> i64 {
     64 + phdrs * 56
 }
 // Fixed rodata segment base VA (0x800000 = 8 MiB). Lies ABOVE the R+X code
-// segment (which starts at LOAD_ADDR 0x400000 and — even the whole-compiler ELF
-// at ~1.15 MB — ends well below 0x800000) and BELOW the RW arena at 0x1000000.
+// segment, which starts at LOAD_ADDR 0x400000 (an image with no literal has no
+// rodata, and its code may reach the arena), and BELOW the RW arena at 0x1000000.
 // Page-aligned (low 12 bits zero) so a page-aligned rodata FILE offset satisfies
 // the kernel's p_vaddr ≡ p_offset (mod 4096) mmap congruence. A string literal's
 // borrowed handle addr = nb_rodata_addr() + <compile-time first-use offset>.
@@ -25053,7 +25054,8 @@ pub fn nb_nest_close(st: i64, sp: i64) -> i64 {
 
 // ---- native-only scratch words after the layout cell (census X1 capacity) ----
 // The self-host driver allocates the layout cell as 120 bytes. Words 5..11 are
-// the stage scratch: 5 = the refusal reason (1: past the stack budget),
+// the stage scratch: 5 = the refusal reason (1: past the stack budget,
+// 2: the arena budget, 3: the code window),
 // 6 = mic@3 twin value-if emission depth, 7 = value-if emissions of the current
 // function, 8 = the twin gave up on the current function, 9 = twin while
 // emission depth, 10 = 1 while emit_mic3_module_fndef emits a function,
@@ -39581,14 +39583,12 @@ pub fn nb_write_elf_rod(code: String, entry_off: i64, note: String, rodata: Stri
     // e_phnum derives from hdrs (NOT a second predicate copy): 4 or 5 phdrs.
     let phdr_count: i64 = (hdrs - 64) / 56;
     let entry: i64 = load_addr + hdrs + entry_off;
-    // FAIL-CLOSED code ceiling: the R+X code segment spans [load_addr,
-    // load_addr + hdrs + code_len). It MUST end below the rodata VADDR
-    // (nb_rodata_addr() = 0x800000) or the two PT_LOADs overlap into a
-    // deterministic-but-WRONG image. The compiler is ~1.15 MB today (far under
-    // the ~4 MiB ceiling), so this never fires in practice; emit a 0-byte ELF
-    // (honest refusal) rather than a colliding one. deferred: relocate rodata /
-    // raise the code ceiling if a real program approaches ~4 MiB of code.
-    if load_addr + hdrs + code_len > nb_rodata_addr() {
+    // FAIL-CLOSED code ceiling (nb_code_window.mind): the R+X code segment
+    // [load_addr, load_addr + hdrs + code_len) must end below the next segment, or two
+    // PT_LOADs overlap into a deterministic-but-WRONG image.
+    let window: i64 = nbcw_end(rod_len, nb_rodata_addr(), nb_arena_addr()) - load_addr;
+    if hdrs + code_len > window {
+        let _w: i64 = nbcw_refuse(nb_xcell(5), nb_xcell(6), hdrs + code_len, window);
         return string_new();
     }
     let load_sz: i64 = hdrs + code_len;
@@ -57410,6 +57410,7 @@ pub fn nbx_write_elf(code: String, note: String, rodata: String, calls: i64, nca
     let dynoff: i64 = nbx_round(rwoff + ni * 8, 16);
     let rw_end: i64 = nbx_round(dynoff + dynsz, 4096);
     if base + rw_end > nb_rodata_addr() {
+        let _w: i64 = nbcw_refuse(nb_xcell(5), nb_xcell(6), rw_end, nb_rodata_addr() - base);
         return string_new();
     }
     let meta: String = nbx_meta(rows, ni, vidx, vrep, nv, gv, w);
