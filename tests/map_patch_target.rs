@@ -100,6 +100,9 @@ fn a_node_with_dependents_stays() {
     let before = module(N1, "N2 mul N10 N1 T0\n");
     check(&before, "patch.delete N1", refused, &before);
     check(&before, "patch.delete <<EOF\nN1\nEOF", refused, &before);
+    // The name of the dependent can begin with the name of the target.
+    let before = module(N1, N2).replace("N10 relu N0", "N10 relu N1");
+    check(&before, "patch.delete N1", refused, &before);
 
     let refused = "err msg=\"N2 has dependents\"";
     let before = module(N1, N2);
@@ -133,6 +136,7 @@ fn query_answers_for_the_named_node() {
     check(&before, "query.node N1", answer, &before);
     check(&before, "query.node  N1", answer, &before);
     check(&before, "query.node N1 <<EOF\nEOF", answer, &before);
+    check(&before, "query.node  N1 <<EOF\nEOF", answer, &before);
     check(&before, "query.node <<EOF\nN1\nEOF", answer, &before);
     let answer = "ok kind=relu inputs=[N0] type=T0";
     check(&before, "query.node N10", answer, &before);
