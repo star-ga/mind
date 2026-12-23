@@ -21,6 +21,10 @@ const decoded = decodeBinary(bytes);
 const line = encodeMap({ kind: "req", op: "compile", fields: { path: "/tmp/m.mic2" } });
 const frame = decodeMap(line);
 
+// MAP frames with a sequence number, as the server `mind-ai` reads and writes them
+encodeMap({ kind: "req", seq: 8n, op: "query.node", fields: {}, args: "N5" }); // @8 query.node N5
+decodeMap("=8 ok kind=add inputs=[N0,N1] type=T0"); // { kind: "ok", seq: 8n, fields: { kind: "add", ... } }
+
 // Length-prefixed framing for stdio
 const framed = framePayload(line);
 ```

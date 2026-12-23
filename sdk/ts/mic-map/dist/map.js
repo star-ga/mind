@@ -1,17 +1,27 @@
 // Copyright 2026 STARGA Inc.
 // Licensed under the STARGA MIC/MAP License, Version 1.0 (see LICENSE).
 // MIC/MAP TypeScript SDK — STARGA Inc.
-import { MapDecodeError } from "./errors.js";
+import { MapDecodeError, MapEncodeError } from "./errors.js";
+import { readNumbered, writeNumbered } from "./map_numbered.js";
 // ─── Encoder ────────────────────────────────────────────────────────────────
 /**
- * Encode a MapFrame to a single wire line (no trailing newline).
+ * Encode a MapFrame to its wire text (no trailing newline): one line, and the lines of `body`.
  * Grammar:
- *   req   → @<op> <k>=<v>...
- *   ok    → =ok <k>=<v>...
- *   err   → =err <code> <k>=<v>...
- *   event → !<event> <k>=<v>...
+ *   req   → @<op> <k>=<v>...            @<seq> <op> <k>=<v>... <args>
+ *   ok    → =ok <k>=<v>...              =<seq> ok <k>=<v>...
+ *   err   → =err <code> <k>=<v>...      =<seq> err code=<code> <k>=<v>... msg="<text>"
+ *   event → !<event> <k>=<v>...         !error <text>
+ * Throws MapEncodeError when a numbered frame, `args`, `body` or `text` does not read back the same.
  */
 export function encode(frame) {
+    const numbered = frame.kind !== "event" && frame.seq !== undefined;
+    const line = numbered ? writeNumbered(frame.seq, frame) : encodePlain(frame);
+    const added = ["seq", "args", "body", "text"].some(k => k in frame);
+    if (added || (frame.kind === "req" && /^\d/.test(frame.op)))
+        checkReadsBack(line, frame);
+    return line;
+}
+function encodePlain(frame) {
     switch (frame.kind) {
         case "req":
             return buildLine(`@${frame.op}`, frame.fields);
@@ -20,8 +30,35 @@ export function encode(frame) {
         case "err":
             return buildLine(`=err ${frame.code}`, frame.fields);
         case "event":
-            return buildLine(`!${frame.event}`, frame.fields);
+            return buildLine(`!${frame.event}`, frame.fields) + (frame.text === undefined ? "" : ` ${frame.text}`);
     }
+}
+function checkReadsBack(line, frame) {
+    // With the u flag this class matches only a surrogate that has no partner: UTF-8 has no bytes for it.
+    if (/\p{Surrogate}/u.test(line))
+        throw new MapEncodeError("a string holds half of a surrogate pair");
+    let back;
+    try {
+        back = decode(line);
+    }
+    catch (error) {
+        throw new MapEncodeError(`'${line}' does not read back: ${error.message}`);
+    }
+    if (frameKey(back) !== frameKey(frame))
+        throw new MapEncodeError(`'${line}' reads back as a different frame`);
+}
+/** Equal for two frames with the same content. The order of the fields has no meaning. */
+function frameKey(f) {
+    const name = f.kind === "req" ? f.op : f.kind === "err" ? f.code : f.kind === "event" ? f.event : "";
+    const extra = f.kind === "event" ? [f.text] : [String(f.seq), "args" in f ? f.args : undefined, "body" in f ? f.body : undefined];
+    return JSON.stringify([f.kind, name, extra, Object.keys(f.fields).sort().map(k => [k, valueKey(f.fields[k])])]);
+}
+function valueKey(v) {
+    if (v instanceof Uint8Array)
+        return { hex: bufToHex(v) };
+    if (Array.isArray(v))
+        return v.map(valueKey);
+    return typeof v === "bigint" ? { int: v.toString() } : v;
 }
 function buildLine(prefix, fields) {
     const entries = Object.entries(fields);
@@ -71,10 +108,12 @@ function bufToHex(buf) {
 }
 // ─── Decoder ────────────────────────────────────────────────────────────────
 /**
- * Decode a single MAP wire line into a MapFrame.
+ * Decode a single MAP frame: one line, and the heredoc lines after it when the line ends with `<<EOF`.
  * Throws MapDecodeError on malformed input.
  */
 export function decode(line) {
+    if (/^[@=]\d/.test(line))
+        return readNumbered(line);
     const trimmed = line.trimEnd();
     if (trimmed.length === 0)
         throw new MapDecodeError("empty line");
@@ -103,6 +142,9 @@ export function decode(line) {
         const { head, rest } = splitFirstWord(trimmed.slice(1));
         if (!head)
             throw new MapDecodeError("missing event name after !");
+        if (head === "error" && /^(?![A-Za-z_][A-Za-z0-9_]*=)[^\r\n]+$/.test(rest)) {
+            return { kind: "event", event: head, fields: {}, text: rest };
+        }
         return { kind: "event", event: head, fields: parseFields(rest) };
     }
     throw new MapDecodeError(`unknown frame prefix: '${prefix}'`);
