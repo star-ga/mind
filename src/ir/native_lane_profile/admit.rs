@@ -23,6 +23,8 @@ struct Source<'a> {
     prove_alloc_size: bool,
     /// Names the function assigns: they carry no positivity fact.
     assigned: BTreeSet<String>,
+    /// The declared type of each parameter of the function.
+    params: BTreeMap<&'a str, Ty>,
 }
 impl Source<'_> {
     /// `print(a, b, ..)`: each argument is a string literal, an i64 or a bool
@@ -156,6 +158,11 @@ impl Source<'_> {
                 }
                 // Never is an extern result: it matches the annotation already.
                 if !matches!(ty, Ty::I64 | Ty::Bool | Ty::F64 | Ty::Never) {
+                    return reject("lane.source.binding_type");
+                }
+                // The compiler types a name by its parameter first, in each block.
+                let param = self.params.get(name.as_str());
+                if param.is_some_and(|p| (*p == Ty::F64) != (ty == Ty::F64)) {
                     return reject("lane.source.binding_type");
                 }
                 env.insert(name.clone(), ty);
@@ -401,9 +408,9 @@ pub(super) fn walk_function(
     prove_alloc_size: bool,
 ) -> Check<()> {
     let mut env = globals.clone();
-    let mut names = BTreeSet::new();
+    let mut params = BTreeMap::new();
     for (p, ty) in fd.params.iter().zip(&sig.params) {
-        if !names.insert(&p.name) {
+        if params.insert(p.name.as_str(), *ty).is_some() {
             return reject("lane.source.duplicate_parameter");
         }
         env.insert(p.name.clone(), *ty);
@@ -415,6 +422,7 @@ pub(super) fn walk_function(
         loops: 0,
         prove_alloc_size,
         assigned: alloc_size::assigned_names(&fd.body),
+        params,
     };
     equal(walker.block(&fd.body, &mut env)?, sig.result)
 }
@@ -463,6 +471,7 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
                     loops: 0,
                     prove_alloc_size: true,
                     assigned: BTreeSet::new(),
+                    params: BTreeMap::new(),
                 }
                 .node(value, &mut globals.clone())?;
                 if let Some(ty) = ty {
@@ -529,6 +538,15 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
         .is_some_and(|sig| sig.result == Ty::F64)
     {
         return Err(LaneProfileRejection::new("lane.entry.f64_result").in_function("main"));
+    }
+    // The compiler exits an entry with no result with the last value it computed.
+    for node in &source.items {
+        if let Node::FnDef(fd, _) = node {
+            if fd.name == "main" && fd.ret_type.is_none() && !fd.body.is_empty() {
+                let rejection = LaneProfileRejection::new("lane.entry.no_result");
+                return Err(rejection.in_function("main").located(node.span().start()));
+            }
+        }
     }
     Ok(Admitted {
         user: functions,

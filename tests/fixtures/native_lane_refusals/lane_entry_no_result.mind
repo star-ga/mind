@@ -1,0 +1,2 @@
+// lane.entry.no_result: an entry function with no result that does something.
+fn main() { let x = 7; }

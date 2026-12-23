@@ -25,6 +25,11 @@ its legacy lowering emits integer zero minus the floating operand; explicit
 Source annotations are essential because legacy IR
 can erase signedness and widths.
 
+A `let` over a parameter, at the top of the body or in a nested block, must agree
+with it on `f64`: an `f64` over another type, or another type over an `f64`,
+refuses (`lane.source.binding_type`), because the compiler types a name by its
+parameter first. A `let` over another `let` has no such rule.
+
 Full-width `i64 as f64` and `f64 as i64` conversions are admitted. Both
 backends convert i64 to f64 with IEEE round-to-nearest-even and f64 to i64 by
 saturating truncation: NaN gives 0, values at or beyond the i64 range give
@@ -86,7 +91,8 @@ a parameter. A `unit` value can only be a statement, a `unit` argument, an
 assignment to a `unit` parameter or a returned `unit`; a binding of it and each
 other use refuse. A function with the result `unit` obeys the rule of a function
 with no written result: a body that ends in a value refuses (`lane.type.mismatch`).
-The entry `fn main() -> unit` refuses (`lane.type.named`),
+The entry `fn main() -> unit` refuses (`lane.type.named`), and an entry with no
+written result refuses unless its body is empty (`lane.entry.no_result`),
 because the compiler exits it with the last value it computed. The compiler has no
 trace hash for a function with no result: an image with one carries a source note, and
 `testdata/native_canaries/SOURCE_NOTES_UNIT.tsv` is the closed list of such
