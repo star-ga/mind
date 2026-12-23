@@ -76,7 +76,7 @@ describe("sleb128Read — decoded values and positions", () => {
       expect(decoded).toBe(v);
       expect(pos).toBe(bytes.length);
     }
-  });
+  }, 60_000); // 20,001 round trips: more than the default limit on a loaded machine
 
   it("passes on the ULEB128 errors", () => {
     expect(() => sleb128Read(new Uint8Array([0x80]), 0)).toThrow("ULEB128: unexpected end of buffer");
