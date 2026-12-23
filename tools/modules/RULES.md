@@ -129,7 +129,8 @@ sentences of it meet, and what a corner gives. The cases stand in `tools/modules
 - Routes 1 and 3: E1001 and E1108 stand only for the named file or the entry. For another file
   `scope::imported_file_does_not_parse` or `source::unreadable` takes their place.
 - Two files with one key are an error of the set: on the routes 1 and 3 also when the entry reaches
-  neither. The error stands at the later file.
+  neither. The error stands at the later file. An entry without a local import is alone there, and then
+  nobody looks at the list.
 - Route 2: `lib.mind` beside the entry `main.mind` is `build::reserved_root_stem` alone, and not the
   clash of the keys too.
 - `scope.entry_module_has_no_main` asks only an entry that parses. A `main` in a `module` or in a bare

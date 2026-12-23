@@ -12,6 +12,9 @@ the top of INTERFACE.md.
   `src/core/x.mind` is `core.x`. With a list it was `src.core.x`. The old name is taken up to version
   0.11.0 of the compiler, with a note that has the right one, and is E2002 after it (section 5).
 - `mo_source_root` is the folder of the entry with a list too, and `mo_key` follows.
+- A list can now have two files with one name: `a.mind` and `src/a.mind` with the entry `src/main.mind`.
+  The routes 2 and 3 refuse it with `scope::duplicate_module_path` and both paths, where the host builds
+  it. Route 0 has the note. Rename one of the files.
 
 **New in 2.6.** No function changes. Two codes are new: `import::not_checked` and `source::link_limit`.
 
