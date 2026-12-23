@@ -15,19 +15,15 @@
 
 [repos.mind-spec]
 url = "https://github.com/star-ga/mind-spec"
-pin = ""
+pin = "299f9ce0307f429d4139ed94500a146940b31559"
 
 [repos.mind-nerve]
 url = "https://github.com/star-ga/mind-nerve"
-pin = ""
+pin = "d1c47e684532d4d354baafa487af8c936fa85952"
 
 [repos.mind-mem]
 url = "https://github.com/star-ga/mind-mem"
-pin = ""
-
-[repos.site-docs]
-url = ""
-pin = ""
+pin = "3226e4c7dcdfe2b9d0aaacc701b159bcc8c0fc78"
 
 [[fact]]
 id = "compiler-version"
@@ -49,7 +45,6 @@ places = [
   { repo = "mind", path = "docs/install.md", regex = '^powershell -File scripts/install\.ps1 -Version v([0-9.]+)$' },
   { repo = "mind", path = "docs/install.md", regex = '^cargo install .* --tag v([0-9.]+) --locked' },
   { repo = "mind", path = "docs/install.md", regex = '^From a local clone of tag `v([0-9.]+)`:$' },
-  { repo = "site-docs", path = "", regex = '' },
 ]
 
 [[fact]]
@@ -58,7 +53,7 @@ rule = "equal"
 places = [
   { repo = "mind", path = "docs/versioning.md", regex = 'contract \(`mind-spec/spec/v([0-9.]+)`\)' },
   { repo = "mind", path = "docs/versioning.md", regex = 'github\.com/star-ga/mind-spec/tree/main/spec/v([0-9.]+)' },
-  { repo = "mind-spec", path = "", regex = '' },
+  { repo = "mind-spec", path = "spec/v1.0/registry.toml", toml = "spec_version" },
 ]
 
 [[fact]]
@@ -71,7 +66,7 @@ places = [
   { repo = "mind", path = "src/bin/mind-ai.rs", regex = '^const MIC_VERSION: u32 = ([0-9]+);' },
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| mic@([0-9]+) \(canonical IR text\)' },
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| \*\*mind\*\* \|.* mic@([0-9]+) \(text\)' },
-  { repo = "mind-spec", path = "", regex = '' },
+  { repo = "mind-spec", path = "spec/v1.0/ir-stability.md", regex = '^`mic@([0-9]+)` is the canonical text format' },
 ]
 
 [[fact]]
@@ -83,7 +78,7 @@ places = [
   { repo = "mind", path = "src/ir/compact/v3/format.rs", regex = '^pub const MIC3_MAGIC: \[u8; 4\] = \*b"MIC([0-9]+)";' },
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| mic@([0-9]+) \(binary codec\)' },
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| \*\*mind\*\* \|.* mic@([0-9]+) \(binary\)' },
-  { repo = "mind-spec", path = "", regex = '' },
+  { repo = "mind-spec", path = "spec/v1.0/ir-stability.md", regex = '^\| `mic@([0-9]+)`\s*\| `MIC3` magic' },
 ]
 
 [[fact]]
@@ -115,7 +110,6 @@ rule = "equal"
 places = [
   { repo = "mind", path = "config/capabilities.toml", regex = '^map_protocol\s*=\s*"([0-9.]+)"' },
   { repo = "mind", path = "src/bin/mind-ai.rs", regex = '^const MAP_VERSION: u32 = ([0-9]+);' },
-  { repo = "mind-spec", path = "", regex = '' },
 ]
 
 [[fact]]

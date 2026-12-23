@@ -324,7 +324,7 @@ repos.dep = {{url = "", pin = "{(pin := commit())}"}}"""
                 ("an equal fact is wrong", 1, "places differ", vers, 'toml="low"'), ("a gone file", 1, "no such file", "sub/dep.toml", "sub/no.toml"),
                 ("a member fact is wrong", 1, "not one of", form, 'toml="min"'), ("a place with no bound", 1, "needs the bound", ', bound="max"', ""),
                 ("an open pin", 2, "NOT_RUN repository dep: the pin", pin, ""), ("two groups", 1, "it needs exactly one", built, '^(built) = "(.*)"'),
-                ("the compiler is below min", 1, "outside the window", low, f'{here}, toml="up"'), ("no reading key", 1, "exactly one of", form, ""),
+                ("the compiler is below min", 1, "outside the window", low, f'{here}, toml="up"'), ("no reading key", 1, "exactly one of", ", " + form, ""),
                 ("one bad value of two", 1, "not one of", form + "}", form + f"}}, {{{ver}}}"), ("a window of none", 1, "no earlier fact", of, lost),
                 *((f"a pin {p}", 1, f"{p!r} is not a full 40-digit", pin, p) for p in ("main", pin[:12], pin + "0")),
                 ("a missing commit", 2, "repository dep: git", pin, "1" * 40), ("local: no allowed list", 1, "found nothing", "^formats", "^absent"),
