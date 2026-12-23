@@ -16,7 +16,7 @@ import nb_lex_str;
 // ===== Main scan loop (bounded two-level recursion) =====
 
 // The lexer is a STEP function driven by a bounded two-level recursion, not one
-// frame per lexeme. scan_one lexes exactly one step (one whitespace byte, one
+// frame per lexeme. scan_one lexes exactly one step (one whitespace run, one
 // comment, or one token) and publishes the next byte offset through the `cur`
 // cell (-1 once EOF has been pushed). The native backend has no tail-call
 // elimination, so the former self-recursive scan held one ~3.5 KB frame per
@@ -33,15 +33,18 @@ pub fn scan_yield(cur: i64, next: i64, toks: Vec) -> Vec {
     toks
 }
 pub fn scan_chunk(buf: i64, i: i64, buf_len: i64, toks: Vec, cur: i64, budget: i64) -> Vec {
-    let t: Vec = scan_one(buf, i, buf_len, toks, cur);
-    if budget <= 1 {
-        return t;
+    let mut t: Vec = toks;
+    let mut p: i64 = i;
+    let mut left: i64 = budget;
+    while left > 0 {
+        t = scan_one(buf, p, buf_len, t, cur);
+        p = __mind_load_i64(cur);
+        left = left - 1;
+        if p < 0 {
+            left = 0;
+        }
     }
-    let nx: i64 = __mind_load_i64(cur);
-    if nx < 0 {
-        return t;
-    }
-    scan_chunk(buf, nx, buf_len, t, cur, budget - 1)
+    t
 }
 pub fn scan_drive(buf: i64, buf_len: i64, toks: Vec, cur: i64) -> Vec {
     let nx: i64 = __mind_load_i64(cur);
@@ -74,6 +77,16 @@ pub fn scan(buf: i64, i: i64, buf_len: i64, toks: Vec) -> Vec {
     __mind_store_i64(cur, i);
     scan_drive(buf, buf_len, toks, cur)
 }
+// 1 iff b is one of ( ) , : ; { }.
+pub fn lx_single(b: i64) -> i64 {
+    if (b - 40) * (b - 41) * (b - 44) * (b - 59) == 0 {
+        return 1;
+    }
+    if (b - 58) * (b - 123) * (b - 125) == 0 {
+        return 1;
+    }
+    0
+}
 pub fn scan_one(buf: i64, i: i64, buf_len: i64, toks: Vec, cur: i64) -> Vec {
     if i >= buf_len {
         __mind_store_i64(cur, 0 - 1);
@@ -81,7 +94,7 @@ pub fn scan_one(buf: i64, i: i64, buf_len: i64, toks: Vec, cur: i64) -> Vec {
     }
     let b: i64 = load_byte(buf, i);
     if is_space(b) == 1 {
-        return scan_yield(cur, i + 1, toks);
+        return scan_yield(cur, scan_space_end(buf, i + 1, buf_len), toks);
     }
     if b == 47 {
         if i + 1 < buf_len {
@@ -134,6 +147,10 @@ pub fn scan_one(buf: i64, i: i64, buf_len: i64, toks: Vec, cur: i64) -> Vec {
         }
         let next_toks: Vec = push_token(toks, tk_int(), i, hi);
         return scan_yield(cur, hi, next_toks);
+    }
+    // The bytes that open no longer token: ( ) , ; : { }. More than half of all tokens.
+    if lx_single(b) == 1 {
+        return scan_yield(cur, i + 1, push_token(toks, match_punct(b), i, i + 1));
     }
     if b == 45 {
         if i + 1 < buf_len {

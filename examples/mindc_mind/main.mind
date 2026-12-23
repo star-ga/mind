@@ -114,6 +114,8 @@ import nb_twin_binds;
 import nb_twin_refuse;
 import nb_region_tables;
 import nb_code_window;
+import nb_std_trim_scan;
+import nb_std_trim;
 
 // ===========================================================================
 // SECTIONS 1 AND 2 — LEXER AND PARSER: the part files nb_lex_*.mind and
@@ -11834,33 +11836,31 @@ pub fn field_rewrite_stmt(stmts_addr: i64, i: i64, src: i64, srt: i64, fn_node: 
     0
 }
 
-// Pre-fold one fn's body. Guard: the literal "__mind_load_i64" is present in
-// source (else the synthetic callee span would be invalid). Struct field reads
-// additionally require a nonempty registry; marked enum payload reads do not.
-// Rewrites the body block's statements in place.
-pub fn field_prefold_body(src: i64, src_len: i64, fn_node: i64, srt: i64) -> i64 {
+// Pre-fold one fn's body: rewrites the body block's statements in place. Struct field
+// reads additionally require a nonempty registry; marked enum payload reads do not.
+pub fn field_prefold_body(src: i64, fn_node: i64, srt: i64, load_lo: i64, load_hi: i64) -> i64 {
+    let body: i64 = ast_child2(fn_node);
+    field_rewrite_stmts(ast_child0(body), ast_aux(body), 0, src, srt, fn_node, load_lo, load_hi)
+}
+
+// Pre-fold every top-level fn_def from item i. Guard: the literal "__mind_load_i64" is present
+// in source (else the synthetic callee span would be invalid); one scan serves the whole module.
+pub fn field_prefold_module(src: i64, src_len: i64, items_addr: i64, items_len: i64, i: i64, srt: i64) -> i64 {
     let cell: i64 = __mind_alloc(16);
     if find_load_name_span(src, src_len, 0, cell) == 0 {
         return 0;
     }
-    let load_lo: i64 = __mind_load_i64(cell + 0);
-    let load_hi: i64 = __mind_load_i64(cell + 8);
-    let body: i64 = ast_child2(fn_node);
-    let stmts_addr: i64 = ast_child0(body);
-    let stmts_len: i64 = ast_aux(body);
-    field_rewrite_stmts(stmts_addr, stmts_len, 0, src, srt, fn_node, load_lo, load_hi)
+    field_prefold_items(src, items_addr, items_len, i, srt, __mind_load_i64(cell + 0), __mind_load_i64(cell + 8))
 }
-
-// Iterate every top-level fn_def, pre-folding its body. Other items are skipped.
-pub fn field_prefold_module(src: i64, src_len: i64, items_addr: i64, items_len: i64, i: i64, srt: i64) -> i64 {
+pub fn field_prefold_items(src: i64, items_addr: i64, items_len: i64, i: i64, srt: i64, load_lo: i64, load_hi: i64) -> i64 {
     if i >= items_len {
         return 0;
     }
     let item: i64 = __mind_load_i64(items_addr + i * 8);
     if ast_kind(item) == ast_fn_def() {
-        let _r: i64 = field_prefold_body(src, src_len, item, srt);
+        let _r: i64 = field_prefold_body(src, item, srt, load_lo, load_hi);
     }
-    field_prefold_module(src, src_len, items_addr, items_len, i + 1, srt)
+    field_prefold_items(src, items_addr, items_len, i + 1, srt, load_lo, load_hi)
 }
 
 // ===========================================================================
@@ -24682,40 +24682,6 @@ pub fn nb_refuse_arena() -> EmitState {
     }
     es_new()
 }
-// Longest token of tokens [lo, hi), in budget units (halving: depth log2(n)):
-// its length in bytes, a string literal's divided by 8. The walks over an
-// identifier's or a digit run's bytes recurse once per byte (a 2 MB identifier
-// overflowed the bounded stack), the string-literal walks far more cheaply (an
-// 8 MB literal reached a clean refusal), so a literal that compiled before
-// (837 KB, bounded profile) is not refused by this budget.
-pub fn nb_tok_max_len(toks: Vec, lo: i64, hi: i64) -> i64 {
-    if hi - lo > 64 {
-        let mid: i64 = lo + (hi - lo) / 2;
-        let a: i64 = nb_tok_max_len(toks, lo, mid);
-        let b: i64 = nb_tok_max_len(toks, mid, hi);
-        if a > b {
-            return a;
-        }
-        return b;
-    }
-    nb_tok_max_leaf(toks, lo, hi, 0)
-}
-pub fn nb_tok_max_leaf(toks: Vec, i: i64, hi: i64, best: i64) -> i64 {
-    if i >= hi {
-        return best;
-    }
-    let raw: i64 = tok_hi(toks, i) - tok_lo(toks, i);
-    let w: i64 = if tok_kind(toks, i) == tk_str() {
-        raw / 8
-    } else {
-        raw
-    };
-    if w > best {
-        return nb_tok_max_leaf(toks, i + 1, hi, w);
-    }
-    nb_tok_max_leaf(toks, i + 1, hi, best)
-}
-
 // Stack budget of the RUNNING native compiler for a whole program (census X1
 // capacity): 1 iff `ntok` tokens at nb_stack_tok_bytes() each, the longest
 // token `maxlen` (nb_tok_max_len units) at nb_stack_len_bytes() each, plus
@@ -41227,23 +41193,27 @@ pub fn selftest_native_elf_stage(src_addr: i64, src_len: i64, user_lo: i64) -> E
     } else {
         scap
     };
-    let tokens: Vec = lex_capped(src_addr, src_len, cap);
-    let ntok: i64 = tok_count(tokens);
+    let lexed: Vec = lex_capped(src_addr, src_len, cap);
+    let ntok: i64 = tok_count(lexed);
     if ntok > cap {
         if acap < scap {
             return nb_refuse_arena();
         }
         return nb_refuse_capacity();
     }
-    if nb_stack_short(ntok, nb_tok_max_len(tokens, 0, ntok)) == 1 {
+    if nb_stack_short(ntok, nb_tok_max_len(lexed, ntok)) == 1 {
         return nb_refuse_capacity();
     }
-    if nb_depth_short(src_addr, tokens) == 1 {
+    if nb_depth_short(src_addr, lexed) == 1 {
         return nb_refuse_capacity();
     }
-    if rawmem_scan(src_addr, user_lo, tokens) == 1 {
+    if rawmem_scan(src_addr, user_lo, lexed) == 1 {
         return es_new();
     }
+    let tmark: i64 = nb_arena_mark();
+    let words: i64 = nbst_trim(src_addr, user_lo, lexed);
+    let _tr: i64 = nb_arena_reclaim(tmark);
+    let tokens: Vec = Vec { addr: lexed.addr, len: words, cap: lexed.cap };
     let hslot: i64 = __mind_alloc(32);
     let route: i64 = hm_route_new(tokens);
     let ckpt: i64 = nb_arena_mark();
@@ -43745,6 +43715,9 @@ pub fn frt_has_unsigned64(t: i64) -> i64 {
 // nothing in the native bump arena.
 pub fn tok_is_unsigned64_name(toks: Vec, buf: i64, pos: i64) -> i64 {
     if tok_kind(toks, pos) != tk_ident() {
+        return 0;
+    }
+    if load_byte(buf, tok_lo(toks, pos)) != 117 {
         return 0;
     }
     let c: i64 = prim_code_of(buf, tok_lo(toks, pos), tok_hi(toks, pos));

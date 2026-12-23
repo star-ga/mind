@@ -200,7 +200,23 @@ pub fn prim_code_of(buf: i64, lo: i64, hi: i64) -> i64 {
     if hi - lo > 5 {
         return 0 - 1;
     }
+    // "i64", the most frequent type name: its code without the walk.
+    if hi - lo == 3 {
+        if (__mind_load_i64(buf + lo) & 16777215) == 3421801 {
+            return 3;
+        }
+    }
+    if prim_first_byte(__mind_load_i64(buf + lo) & 255) == 0 {
+        return 0 - 1;
+    }
     prim_code_scan(buf, lo, hi - lo, 0, 0)
+}
+// 1 iff b opens a name of the names text: i, u, b or f. Most words stop here.
+pub fn prim_first_byte(b: i64) -> i64 {
+    if (b - 105) * (b - 117) * (b - 98) * (b - 102) == 0 {
+        return 1;
+    }
+    0
 }
 
 // Compare the span with the name that starts at text index s (code `code`).

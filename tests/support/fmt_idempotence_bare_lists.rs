@@ -30,6 +30,8 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
     "examples/mindc_mind/nb_opt_licm_scan.mind",
     // Primitive descriptor table part: `&` / `<<` reach the bare refusal.
     "examples/mindc_mind/nb_prim_desc.mind",
+    // Token scans of the std trim: the name key masks its words before the first loop.
+    "examples/mindc_mind/nb_std_trim_scan.mind",
     "examples/mindc_mind/nb_synth_sha.mind",
     "examples/mindc_mind/nb_synth_sha2.mind",
     // The codec mirror uses bitwise masking/shifts; the bare parser must

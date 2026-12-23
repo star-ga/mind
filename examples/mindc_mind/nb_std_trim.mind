@@ -1,0 +1,257 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The body trim of the bundled standard library. Every native compile gets the
+// whole std text in front of the user file, but the prune keeps only the std
+// fns that the user program reaches. The passes between the lexer and the prune
+// (two parses, the return-type registry, the u64 fence, the alias walks) read
+// every std body all the same: that was a fixed 0.4 s for each program.
+//
+// nbst_trim runs once on the token stream, before the first of those passes. Of a
+// std fn that no kept token names, only `fn NAME ( ) { }` stays. So the item table
+// has the same rows in the same order, and no source offset changes. A pruned fn
+// gives the image and the evidence note one placeholder row: no name, no type.
+//
+// The name test is wider than the prune: one mention of a name, in any role,
+// keeps every std fn of that name, and two names with one key count as one. In
+// the place of a dropped body stands ONE tk_unsupported token, so a fn that the
+// prune still keeps is refused by the emitters: a trim that is too deep cannot
+// give wrong code.
+//
+// A fn is trimmed only when the parser reads it as one item (nbst_one_item) and its
+// body is plain (nbst_odd): no nested declaration, no `match` or `for`, no binding
+// with an uppercase name, because the const pass looks for those in the whole
+// stream (const_name_bound).
+//
+// PART RULE: std.* and other parts only.
+
+import std.vec;
+import nb_lex_kinds;
+import nb_std_trim_scan;
+
+// State words: +0 src, +8 token address, +16 rows, +24 row count, +32 heads,
+// +40 stack, +48 stack length.
+// A row is one top-level fn, one other top-level block or one other top-level
+// word: +0 open and +8 close token index, +16 name key, +24 next row of the slot
+// (index + 1), +32 kept, +40 index of the `(` and +48 of the `)` of a fn.
+pub fn nbst_row_bytes() -> i64 {
+    56
+}
+pub fn nbst_slots() -> i64 {
+    2039
+}
+
+pub fn nbst_push(st: i64, r: i64) -> i64 {
+    let sp: i64 = __mind_load_i64(st + 48);
+    __mind_store_i64(__mind_load_i64(st + 40) + sp * 8, r);
+    __mind_store_i64(st + 48, sp + 1);
+    0
+}
+
+// Append the row [open, close] and return its address. key < 0: always kept.
+pub fn nbst_row(st: i64, open: i64, close: i64, key: i64) -> i64 {
+    let r: i64 = __mind_load_i64(st + 24);
+    let row: i64 = __mind_load_i64(st + 16) + r * nbst_row_bytes();
+    __mind_store_i64(st + 24, r + 1);
+    __mind_store_i64(row, open);
+    __mind_store_i64(row + 8, close);
+    __mind_store_i64(row + 16, key);
+    if key < 0 {
+        __mind_store_i64(row + 32, 1);
+        let _p: i64 = nbst_push(st, r);
+        return row;
+    }
+    let head: i64 = __mind_load_i64(st + 32) + (key % nbst_slots()) * 8;
+    __mind_store_i64(row + 24, __mind_load_i64(head));
+    __mind_store_i64(row + 32, 0);
+    __mind_store_i64(head, r + 1);
+    row
+}
+
+// Record the top-level form at token i. Returns the token after it, or -1 when
+// a brace does not close in the std region.
+pub fn nbst_item(st: i64, src: i64, ta: i64, i: i64, n: i64) -> i64 {
+    let k: i64 = nbst_kind(ta, i);
+    if k == tk_kw_fn() {
+        let o: i64 = nbst_head_end(ta, i + 1, n);
+        if o < n {
+            if nbst_kind(ta, o) == tk_lbrace() {
+                return nbst_fn(st, src, ta, i, o, n);
+            }
+        }
+    }
+    // The words of an import path name modules, not fns.
+    if k == tk_kw_use() {
+        return nbst_head_end(ta, i + 1, n);
+    }
+    if k == tk_lbrace() {
+        let b: i64 = nbst_body(src, ta, i, n);
+        if b < 0 {
+            return 0 - 1;
+        }
+        let _r: i64 = nbst_row(st, i, b / 4, 0 - 1);
+        return b / 4 + 1;
+    }
+    if k == tk_ident() {
+        let _i: i64 = nbst_row(st, i, i, 0 - 1);
+    }
+    i + 1
+}
+
+pub fn nbst_fn(st: i64, src: i64, ta: i64, i: i64, o: i64, n: i64) -> i64 {
+    let b: i64 = nbst_body(src, ta, o, n);
+    if b < 0 {
+        return 0 - 1;
+    }
+    if nbst_kind(ta, i + 2) == tk_lparen() {
+        let e: i64 = nbst_paren_end(ta, i + 2, n);
+        if b % 2 + 1 - nbst_one_item(ta, i, e, o, b) == 0 {
+            let row: i64 = nbst_row(st, o, b / 4, nbst_tok_key(src, ta, i + 1));
+            __mind_store_i64(row + 40, i + 2);
+            __mind_store_i64(row + 48, e);
+            return b / 4 + 1;
+        }
+    }
+    let _r: i64 = nbst_row(st, i + 3, b / 4, 0 - 1);
+    b / 4 + 1
+}
+
+// Keep every row of the slot chain from r1 (index + 1) that has this key.
+pub fn nbst_keep(st: i64, r1: i64, key: i64) -> i64 {
+    if r1 == 0 {
+        return 0;
+    }
+    let row: i64 = __mind_load_i64(st + 16) + (r1 - 1) * nbst_row_bytes();
+    if __mind_load_i64(row + 16) == key {
+        if __mind_load_i64(row + 32) == 0 {
+            __mind_store_i64(row + 32, 1);
+            let _p: i64 = nbst_push(st, r1 - 1);
+        }
+    }
+    nbst_keep(st, __mind_load_i64(row + 24), key)
+}
+
+pub fn nbst_mention(st: i64, src: i64, heads: i64, ta: i64, i: i64) -> i64 {
+    if nbst_kind(ta, i) != 1 {
+        return 0;
+    }
+    let key: i64 = nbst_tok_key(src, ta, i);
+    let r1: i64 = __mind_load_i64(heads + (key % nbst_slots()) * 8);
+    if r1 == 0 {
+        return 0;
+    }
+    nbst_keep(st, r1, key)
+}
+
+pub fn nbst_mentions(st: i64, a: i64, b: i64) -> i64 {
+    let src: i64 = __mind_load_i64(st);
+    let ta: i64 = __mind_load_i64(st + 8);
+    let heads: i64 = __mind_load_i64(st + 32);
+    let mut i: i64 = a;
+    while i < b {
+        let _m: i64 = nbst_mention(st, src, heads, ta, i);
+        i = i + 1;
+    }
+    0
+}
+
+pub fn nbst_pop(st: i64) -> i64 {
+    let sp: i64 = __mind_load_i64(st + 48) - 1;
+    __mind_store_i64(st + 48, sp);
+    let row: i64 = __mind_load_i64(st + 16) + __mind_load_i64(__mind_load_i64(st + 40) + sp * 8) * nbst_row_bytes();
+    nbst_mentions(st, __mind_load_i64(row), __mind_load_i64(row + 8) + 1)
+}
+
+// Move the tokens [a, b) down to index w. Returns the next free index.
+pub fn nbst_move(ta: i64, w: i64, a: i64, b: i64) -> i64 {
+    if w == a {
+        return b;
+    }
+    let mut p: i64 = ta + a * 24;
+    let mut q: i64 = ta + w * 24;
+    let end: i64 = ta + b * 24;
+    while p < end {
+        __mind_store_i64(q, __mind_load_i64(p));
+        __mind_store_i64(q + 8, __mind_load_i64(p + 8));
+        __mind_store_i64(q + 16, __mind_load_i64(p + 16));
+        p = p + 24;
+        q = q + 24;
+    }
+    w + b - a
+}
+
+// Reduce the fn of a row that nothing keeps. cell: +0 write, +8 read index.
+pub fn nbst_drop(ta: i64, row: i64, cell: i64) -> i64 {
+    if __mind_load_i64(row + 32) == 1 {
+        return 0;
+    }
+    let o: i64 = __mind_load_i64(row);
+    let c: i64 = __mind_load_i64(row + 8);
+    let e: i64 = __mind_load_i64(row + 48);
+    let w1: i64 = nbst_move(ta, __mind_load_i64(cell), __mind_load_i64(cell + 8), __mind_load_i64(row + 40) + 1);
+    let w2: i64 = nbst_move(ta, w1, e, e + 1);
+    __mind_store_i64(cell + 8, c);
+    if c - o < 2 {
+        __mind_store_i64(cell, nbst_move(ta, w2, o, o + 1));
+        return 0;
+    }
+    let w3: i64 = nbst_move(ta, w2, o, o + 2);
+    __mind_store_i64(ta + (w3 - 1) * 24, tk_unsupported());
+    __mind_store_i64(cell, w3);
+    0
+}
+
+pub fn nbst_zero(a: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(a + i * 8, 0);
+        i = i + 1;
+    }
+    0
+}
+
+// Reduce the unnamed std fns of toks in place; user_lo is the first user byte.
+// Returns the new word count of the vector, which the caller sets. A std region
+// with an open brace is left whole. The tables are scratch: the caller reclaims.
+pub fn nbst_trim(src: i64, user_lo: i64, toks: Vec) -> i64 {
+    let ntok: i64 = tok_count(toks);
+    let ta: i64 = toks.addr;
+    let n: i64 = nbst_split(ta, 0, ntok, user_lo);
+    if n == 0 {
+        return toks.len;
+    }
+    let st: i64 = __mind_alloc(56);
+    let rows: i64 = __mind_alloc(n * nbst_row_bytes());
+    let heads: i64 = __mind_alloc(nbst_slots() * 8);
+    let stack: i64 = __mind_alloc(n * 8);
+    __mind_store_i64(st, src);
+    __mind_store_i64(st + 8, ta);
+    __mind_store_i64(st + 16, rows);
+    __mind_store_i64(st + 24, 0);
+    __mind_store_i64(st + 32, heads);
+    __mind_store_i64(st + 40, stack);
+    __mind_store_i64(st + 48, 0);
+    let _z: i64 = nbst_zero(heads, nbst_slots());
+    let mut i: i64 = 0;
+    while (i + 1) * (n - i) > 0 {
+        i = nbst_item(st, src, ta, i, n);
+    }
+    if i < 0 {
+        return toks.len;
+    }
+    let _u: i64 = nbst_mentions(st, n, ntok);
+    while __mind_load_i64(st + 48) > 0 {
+        let _p: i64 = nbst_pop(st);
+    }
+    let cell: i64 = __mind_alloc(16);
+    __mind_store_i64(cell, 0);
+    __mind_store_i64(cell + 8, 0);
+    let nrows: i64 = __mind_load_i64(st + 24);
+    let mut r: i64 = 0;
+    while r < nrows {
+        let _d: i64 = nbst_drop(ta, rows + r * nbst_row_bytes(), cell);
+        r = r + 1;
+    }
+    nbst_move(ta, __mind_load_i64(cell), __mind_load_i64(cell + 8), ntok) * 3
+}

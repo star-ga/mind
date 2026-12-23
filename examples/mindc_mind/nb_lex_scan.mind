@@ -28,6 +28,19 @@ pub fn is_space(b: i64) -> i64 {
     0
 }
 
+// The end of the run of spaces that starts at i (i when there is none).
+pub fn scan_space_end(buf: i64, i: i64, buf_len: i64) -> i64 {
+    let mut lim: i64 = buf_len;
+    let mut p: i64 = i;
+    while p < lim {
+        if is_space(load_byte(buf, p)) == 0 {
+            lim = p;
+        }
+        p = p + 1;
+    }
+    lim
+}
+
 pub fn is_alpha(b: i64) -> i64 {
     if b >= 65 {
         if b <= 90 {
@@ -86,13 +99,15 @@ pub fn scan_ident_end(buf: i64, i: i64, buf_len: i64) -> i64 {
 }
 // First non-alnum position in [i, hi), or hi.
 pub fn scan_ident_leaf(buf: i64, i: i64, hi: i64) -> i64 {
-    if i >= hi {
-        return hi;
+    let mut lim: i64 = hi;
+    let mut p: i64 = i;
+    while p < lim {
+        if is_alnum(load_byte(buf, p)) == 0 {
+            lim = p;
+        }
+        p = p + 1;
     }
-    if is_alnum(load_byte(buf, i)) == 1 {
-        return scan_ident_leaf(buf, i + 1, hi);
-    }
-    i
+    lim
 }
 pub fn scan_ident_span(buf: i64, lo: i64, hi: i64) -> i64 {
     if hi - lo > lx_leaf() {
@@ -255,13 +270,15 @@ pub fn scan_comment_end(buf: i64, i: i64, buf_len: i64) -> i64 {
 }
 // Position of the first newline in [i, hi), or hi.
 pub fn scan_nl_leaf(buf: i64, i: i64, hi: i64) -> i64 {
-    if i >= hi {
-        return hi;
+    let mut lim: i64 = hi;
+    let mut p: i64 = i;
+    while p < lim {
+        if (__mind_load_i64(buf + p) & 255) == 10 {
+            lim = p;
+        }
+        p = p + 1;
     }
-    if load_byte(buf, i) == 10 {
-        return i;
-    }
-    scan_nl_leaf(buf, i + 1, hi)
+    lim
 }
 pub fn scan_nl_span(buf: i64, lo: i64, hi: i64) -> i64 {
     if hi - lo > lx_leaf() {

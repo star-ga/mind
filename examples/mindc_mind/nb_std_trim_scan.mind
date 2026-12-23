@@ -1,0 +1,221 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Token scans of the std trim (nb_std_trim.mind): the name key, the end of a body
+// or a parameter list, and the two tests that say whether a std fn may be reduced.
+// They read the token words directly (+0 kind, +8 lo, +16 hi, 24 bytes each):
+// the trim runs over the whole std text in each compile.
+//
+// PART RULE: other parts only.
+
+import nb_lex_kinds;
+
+pub fn nbst_kind(ta: i64, i: i64) -> i64 {
+    __mind_load_i64(ta + i * 24)
+}
+// A key of the bytes src[lo..hi): the first and the last word, and the length.
+// Equal names have equal keys. Reads at most 8 bytes past lo (the source buffer
+// has 16 spare bytes).
+pub fn nbst_key(src: i64, lo: i64, hi: i64) -> i64 {
+    let n: i64 = hi - lo;
+    if n < 8 {
+        return (__mind_load_i64(src + lo) & ((1 << (n * 8)) - 1)) + n;
+    }
+    (__mind_load_i64(src + lo) & 4611686018427387903) + (__mind_load_i64(src + hi - 8) & 4611686018427387903) / 8 + n
+}
+
+pub fn nbst_tok_key(src: i64, ta: i64, i: i64) -> i64 {
+    nbst_key(src, __mind_load_i64(ta + i * 24 + 8), __mind_load_i64(ta + i * 24 + 16))
+}
+
+// The first token in [lo, hi) that starts at or after user_lo, else hi.
+pub fn nbst_split(ta: i64, lo: i64, hi: i64, user_lo: i64) -> i64 {
+    if lo >= hi {
+        return hi;
+    }
+    let mid: i64 = lo + (hi - lo) / 2;
+    if __mind_load_i64(ta + mid * 24 + 8) < user_lo {
+        return nbst_split(ta, mid + 1, hi, user_lo);
+    }
+    nbst_split(ta, lo, mid, user_lo)
+}
+
+pub fn nbst_step(k: i64) -> i64 {
+    if k == 5 {
+        return 1;
+    }
+    if k == 6 {
+        return 0 - 1;
+    }
+    0
+}
+
+pub fn nbst_upper(src: i64, ta: i64, i: i64) -> i64 {
+    let b: i64 = __mind_load_i64(src + __mind_load_i64(ta + i * 24 + 8)) & 255;
+    if b < 65 {
+        return 0;
+    }
+    if b > 90 {
+        return 0;
+    }
+    1
+}
+
+// 1 iff k is the key (word + length) of a word that opens a declaration or a
+// pattern form: for, mod, type, enum, impl, const; then match, trait, struct,
+// static, extern, module.
+pub fn nbst_odd_word(k: i64) -> i64 {
+    if k == 7499625 {
+        return 1;
+    }
+    if k == 6582128 {
+        return 1;
+    }
+    if k == 1701869944 {
+        return 1;
+    }
+    if k == 1836412521 {
+        return 1;
+    }
+    if k == 1819307373 {
+        return 1;
+    }
+    if k == 500152823656 {
+        return 1;
+    }
+    nbst_odd_word2(k)
+}
+pub fn nbst_odd_word2(k: i64) -> i64 {
+    if k == 448345170290 {
+        return 1;
+    }
+    if k == 499984200313 {
+        return 1;
+    }
+    if k == 127970521019513 {
+        return 1;
+    }
+    if k == 109304575259769 {
+        return 1;
+    }
+    if k == 121437607458923 {
+        return 1;
+    }
+    if k == 111516500389747 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff the body token i of kind k makes the body more than plain statements. After
+// a `*` stands an operand or the `const` of a pointer type.
+pub fn nbst_odd(src: i64, ta: i64, i: i64, k: i64) -> i64 {
+    if k == 1 {
+        if nbst_kind(ta, i - 1) == tk_star() {
+            return 0;
+        }
+        if __mind_load_i64(ta + i * 24 + 16) - __mind_load_i64(ta + i * 24 + 8) > 6 {
+            return 0;
+        }
+        return nbst_odd_word(nbst_tok_key(src, ta, i));
+    }
+    if k == tk_kw_let() {
+        if nbst_kind(ta, i + 1) == tk_lparen() {
+            return 1;
+        }
+        return nbst_upper(src, ta, i + 1) + nbst_upper(src, ta, i + 2);
+    }
+    if k == tk_kw_fn() {
+        return 1;
+    }
+    if k == tk_kw_use() {
+        return 1;
+    }
+    0
+}
+
+// The body that opens at token i: 4 * (index of its `}`) + 2 (iff it holds a brace)
+// + 1 (iff it is not plain), or -1 when it does not close before token n.
+pub fn nbst_body(src: i64, ta: i64, i: i64, n: i64) -> i64 {
+    let mut p: i64 = i + 1;
+    let mut depth: i64 = 1;
+    let mut top: i64 = 1;
+    let mut odd: i64 = 0;
+    while depth * (n - p) > 0 {
+        let k: i64 = __mind_load_i64(ta + p * 24);
+        depth = depth + nbst_step(k);
+        if depth > top {
+            top = 2;
+        }
+        if odd == 0 {
+            odd = nbst_odd(src, ta, p, k);
+        }
+        p = p + 1;
+    }
+    if depth > 0 {
+        return 0 - 1;
+    }
+    (p - 1) * 4 + (top - 1) * 2 + nbst_flag(odd)
+}
+pub fn nbst_flag(x: i64) -> i64 {
+    if x == 0 {
+        return 0;
+    }
+    1
+}
+
+// The first `{`, `;` or `fn` at or after token i, or n.
+pub fn nbst_head_end(ta: i64, i: i64, n: i64) -> i64 {
+    if i >= n {
+        return n;
+    }
+    let k: i64 = nbst_kind(ta, i);
+    if (k - tk_lbrace()) * (k - tk_semi()) * (k - tk_kw_fn()) == 0 {
+        return i;
+    }
+    nbst_head_end(ta, i + 1, n)
+}
+
+// The `)` of the `(` at token i, or n.
+pub fn nbst_paren_end(ta: i64, i: i64, n: i64) -> i64 {
+    let mut p: i64 = i + 1;
+    let mut depth: i64 = 1;
+    while depth * (n - p) > 0 {
+        let k: i64 = __mind_load_i64(ta + p * 24);
+        if k == 3 {
+            depth = depth + 1;
+        }
+        if k == 4 {
+            depth = depth - 1;
+        }
+        p = p + 1;
+    }
+    if depth > 0 {
+        return n;
+    }
+    p - 1
+}
+
+// 1 iff the parser reads the fn at token i as one item that ends at the `}` of its
+// body b (nbst_body), which opens at token o: the name, then `(`, then the `)` at
+// token e, then no result type or a type of one token. With a longer type the parser
+// takes a part of the type into the body: right only when the body holds no brace.
+pub fn nbst_one_item(ta: i64, i: i64, e: i64, o: i64, b: i64) -> i64 {
+    if nbst_kind(ta, i + 1) != tk_ident() {
+        return 0;
+    }
+    if e >= o {
+        return 0;
+    }
+    if o - e == 1 {
+        return 1;
+    }
+    if nbst_kind(ta, e + 1) != tk_arrow() {
+        return 0;
+    }
+    if o - e == 3 {
+        return 1;
+    }
+    1 - (b / 2) % 2
+}

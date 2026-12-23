@@ -40,6 +40,9 @@
 // program admitted before is admitted now (a 500 KB identifier in a small
 // program fits the rule before, not the 64 MiB base of this one).
 
+import std.vec;
+import nb_lex_kinds;
+
 // Stack bytes budgeted per program token.
 pub fn nb_stack_tok_bytes() -> i64 {
     320
@@ -49,6 +52,34 @@ pub fn nb_stack_tok_bytes() -> i64 {
 // it keeps the value it had.
 pub fn nb_stack_len_bytes() -> i64 {
     640
+}
+// Longest of tokens [0, n), in budget units: its length in bytes, a string literal's
+// divided by 8. The walks over an identifier's or a digit run's bytes recurse once per
+// byte (a 2 MB identifier overflowed the bounded stack), the string-literal walks far
+// more cheaply (an 8 MB literal reached a clean refusal), so a literal that compiled
+// before (837 KB, bounded profile) is not refused by this budget.
+pub fn nb_tok_max_len(toks: Vec, n: i64) -> i64 {
+    let mut p: i64 = 0;
+    let mut m: i64 = 0;
+    while p < n {
+        let raw: i64 = tok_hi(toks, p) - tok_lo(toks, p);
+        if raw > m {
+            m = nb_tok_wider(tok_kind(toks, p), raw, m);
+        }
+        p = p + 1;
+    }
+    m
+}
+pub fn nb_tok_wider(kind: i64, raw: i64, m: i64) -> i64 {
+    let w: i64 = if kind == tk_str() {
+        raw / 8
+    } else {
+        raw
+    };
+    if w > m {
+        return w;
+    }
+    m
 }
 // Stack bytes budgeted for what does not grow with the token count.
 pub fn nb_stack_base() -> i64 {
