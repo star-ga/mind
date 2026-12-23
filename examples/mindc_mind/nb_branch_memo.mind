@@ -7,10 +7,11 @@
 // are a function of the node alone, but every enclosing branch walk recomputed
 // them: in an else-if chain each arm re-walked every later arm, in every pass.
 // One memo per native let cell (word +128) maps an if node to its record
-// [k | lo0 hi0 | lo1 hi1 | ...] and lends one 256-name scratch table.
+// [k | lo0 hi0 | lo1 hi1 | ...] and lends one names table.
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
+import nb_region_tables;
 
 // A native let cell: the 16 words +0..+120 (see nb_lower_fn_ctx), the memo
 // word +128, 0 until the first query, and the allocator class word +136
@@ -30,16 +31,16 @@ pub fn nbwm_of(cell: i64) -> i64 {
     if w != 0 {
         return w;
     }
-    let nw: i64 = nbwm_new();
+    let nw: i64 = nbwm_new(nbrt_rows(cell));
     __mind_store_i64(cell + 128, nw);
     nw
 }
 
 // Memo words: +0 slot table, +8 slot count (odd), +16 records, +24 scratch
-// table, +32 1 while the scratch table is lent.
-pub fn nbwm_new() -> i64 {
-    let w: i64 = __mind_alloc(40);
-    let scratch: i64 = __mind_alloc(256 * 2 * 8);
+// table, +32 1 while the scratch table is lent, +40 the rows of a names table.
+pub fn nbwm_new(rows: i64) -> i64 {
+    let w: i64 = __mind_alloc(48);
+    let scratch: i64 = __mind_alloc(rows * 16);
     let slots: i64 = nbwm_slots(63);
     if w == 0 {
         return 0;
@@ -55,6 +56,7 @@ pub fn nbwm_new() -> i64 {
     __mind_store_i64(w + 16, 0);
     __mind_store_i64(w + 24, scratch);
     __mind_store_i64(w + 32, 0);
+    __mind_store_i64(w + 40, rows);
     w
 }
 
@@ -150,7 +152,7 @@ pub fn nbwm_put(w: i64, key: i64, names: i64, k: i64) -> i64 {
     nbwm_set(__mind_load_i64(w), __mind_load_i64(w + 8), key, rec)
 }
 
-// A 256-name table for one walk: the memo's scratch table when it is free (the
+// A names table for one walk: the memo's scratch table when it is free (the
 // walk must end with nbwm_give), else a new allocation.
 pub fn nbwm_take(w: i64) -> i64 {
     let free: i64 = if w == 0 {
@@ -162,7 +164,17 @@ pub fn nbwm_take(w: i64) -> i64 {
         __mind_store_i64(w + 32, 1);
         return __mind_load_i64(w + 24);
     }
-    __mind_alloc(256 * 2 * 8)
+    nbwm_names(w)
+}
+
+// A new names table: rows of 2 words for every name of the function. Without a
+// memo (w == 0) the function is unknown: the SSA limit of 512 bindings and 256
+// parameters.
+pub fn nbwm_names(w: i64) -> i64 {
+    if w == 0 {
+        return __mind_alloc(768 * 16);
+    }
+    __mind_alloc(__mind_load_i64(w + 40) * 16)
 }
 
 // End the walk on table t: free the scratch table if t is it.
@@ -205,12 +217,6 @@ pub fn nb_merge_zero_diverged(mt: i64, nmerged: i64, i: i64, then_falls: i64, el
         __mind_store_i64(mt + (i * 5 + 3) * 8, 0)
     }
     nb_merge_zero_diverged(mt, nmerged, i + 1, then_falls, else_falls)
-}
-
-// The merge table stores 5 words per name; nb_merged_names fills a trailing
-// stride-2 (lo,hi) scratch. mt2names returns that scratch base.
-pub fn mt2names(mt: i64) -> i64 {
-    mt + 256 * 5 * 8
 }
 
 // Count placeholders needed on a side (side 0 reads word2, side 1 word3).

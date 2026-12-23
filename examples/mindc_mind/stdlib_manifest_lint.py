@@ -108,9 +108,9 @@ _MIGRATED = {"_stdlib_manifest.py", "stdlib_manifest_lint.py"}
 
 _LIST_RE = re.compile(r"^_?STD(?:LIB)?_MODULES\s*=\s*(\[[^\]]*\])", re.M)
 <<<<<<< HEAD
-MAIN_MIND_LINE_PIN = 57512  # exact: new code goes in a part; re-pin DOWN to the new `wc -l` in the commit that shortens main.mind
+MAIN_MIND_LINE_PIN = 57479  # exact: new code goes in a part; re-pin DOWN to the new `wc -l` in the commit that shortens main.mind
 =======
-MAIN_MIND_LINE_PIN = 57512  # exact: new code goes in a part; re-pin DOWN to the new `wc -l` in the commit that shortens main.mind
+MAIN_MIND_LINE_PIN = 57479  # exact: new code goes in a part; re-pin DOWN to the new `wc -l` in the commit that shortens main.mind
 >>>>>>> a42e441cc (fix(native): the registry of return types grows with the program)
 _SEED_PRIVATE_PREFIXES = {"arena": ("arena_",), "async": ("async_", "sched_", "snd_"), "blas": ("blas_",), "cli": ("cli_",),
     "fs": ("fs_",), "io": ("io_",), "io_canon": ("canon_",), "iouring": ("io_", "iouring_", "sys_io_uring_"), "map": ("map_",),

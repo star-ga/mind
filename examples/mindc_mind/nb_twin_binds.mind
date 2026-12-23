@@ -1,0 +1,342 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The scratch tables of the mic@3 twin that hold the bindings of one region (a
+// `while`, an `if`, a branch): rows of 3 words, name span and value id.
+//
+// Two bounds hold for the rows of a region, and a table takes the smaller one:
+//  1. half its source bytes. The shortest forms (an assignment `a=1;`, a match
+//     binder `V(x)=>`, a `for` with its hidden counter and bound, a constructor
+//     with its hidden cells) have at least two bytes for each row.
+//  2. a row for each of its statements, and for each statement that is a nested
+//     region the names that it hands up. Those are assigned names of the function:
+//     a `let` of a branch never leaves it. nbtw_fn_start counts them. This bound
+//     keeps the tables of a deep nest or a long else-if chain small.
+// `cell` is the scratch word of the driver that holds the count (nb_xcell(14)). A host
+// without the scratch words passes 0 and has only the first bound.
+
+import nb_emit_core;
+import nb_ast;
+
+pub fn nbtw_rows(cell: i64, bytes: i64, stmts: i64, floor: i64) -> i64 {
+    let mut want: i64 = bytes / 2 + 64;
+    let names: i64 = nbtw_names(cell);
+    if names >= 0 {
+        let by_name: i64 = (stmts + 1) * (names + 1) + 64;
+        if by_name < want {
+            want = by_name;
+        }
+    }
+    if want < floor {
+        return floor;
+    }
+    want
+}
+
+// The assigned names of the function that the twin emits now, or -1.
+pub fn nbtw_names(cell: i64) -> i64 {
+    if cell == 0 {
+        return 0 - 1;
+    }
+    __mind_load_i64(cell)
+}
+
+// The statements of the blocks of an `if`, a `while` or a block. Else it counts 1.
+pub fn nbtw_stmts(node: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_block() {
+        return ast_aux(node);
+    }
+    if k == ast_while() {
+        return ast_aux(ast_child1(node));
+    }
+    if k == ast_if() {
+        let e: i64 = ast_child2(node);
+        if e == 0 {
+            return ast_aux(ast_child1(node));
+        }
+        return ast_aux(ast_child1(node)) + ast_aux(e);
+    }
+    1
+}
+
+// The rows for the region of `node`, never below `floor`.
+pub fn nbtw_region(cell: i64, node: i64, floor: i64) -> i64 {
+    nbtw_rows(cell, ast_span_hi(node) - ast_span_lo(node), nbtw_stmts(node), floor)
+}
+
+pub fn nbtw_binds(cell: i64, node: i64, floor: i64) -> i64 {
+    __mind_alloc(nbtw_region(cell, node, floor) * 24)
+}
+
+// The source bytes from the first to the last statement of a list. A statement
+// that the parser made has no span (0, 0) and is left out.
+pub fn nbtw_list_bytes(stmts_addr: i64, n: i64) -> i64 {
+    let mut lo: i64 = 0;
+    let mut hi: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let s: i64 = __mind_load_i64(stmts_addr + i * 8);
+        lo = nbtw_first(lo, hi, s);
+        hi = nbtw_last(hi, s);
+        i = i + 1;
+    }
+    hi - lo
+}
+
+// The start of a list after its statement s: that of the first statement with a span.
+pub fn nbtw_first(lo: i64, hi: i64, s: i64) -> i64 {
+    if hi != 0 {
+        return lo;
+    }
+    if ast_span_hi(s) <= 0 {
+        return lo;
+    }
+    ast_span_lo(s)
+}
+
+pub fn nbtw_last(hi: i64, s: i64) -> i64 {
+    if ast_span_hi(s) > hi {
+        return ast_span_hi(s);
+    }
+    hi
+}
+
+// The rows for the region of the statements stmts[0..n), never below `floor`.
+pub fn nbtw_list_rows(cell: i64, stmts_addr: i64, n: i64, floor: i64) -> i64 {
+    nbtw_rows(cell, nbtw_list_bytes(stmts_addr, n) + n * 4, n, floor)
+}
+
+pub fn nbtw_binds_list(cell: i64, stmts_addr: i64, n: i64, floor: i64) -> i64 {
+    __mind_alloc(nbtw_list_rows(cell, stmts_addr, n, floor) * 24)
+}
+
+// 1 when src[i..hi) starts with the word w of n bytes (little-endian) that no
+// name byte precedes or follows.
+pub fn nbtw_word(src: i64, lo: i64, i: i64, hi: i64, w: i64, n: i64) -> i64 {
+    if i + n > hi {
+        return 0;
+    }
+    if nbtw_bytes(src, i, w, n) == 0 {
+        return 0;
+    }
+    if i > lo {
+        if nbtw_name_byte(load_byte(src, i - 1)) == 1 {
+            return 0;
+        }
+    }
+    if i + n < hi {
+        if nbtw_name_byte(load_byte(src, i + n)) == 1 {
+            return 0;
+        }
+    }
+    1
+}
+
+// 1 iff the n bytes at i are those of w, the lowest first.
+pub fn nbtw_bytes(src: i64, i: i64, w: i64, n: i64) -> i64 {
+    if n == 0 {
+        return 1;
+    }
+    if load_byte(src, i) != w % 256 {
+        return 0;
+    }
+    nbtw_bytes(src, i + 1, w / 256, n - 1)
+}
+
+pub fn nbtw_name_byte(b: i64) -> i64 {
+    if b == 95 {
+        return 1;
+    }
+    if b >= 97 {
+        if b <= 122 {
+            return 1;
+        }
+        return 0;
+    }
+    if b >= 65 {
+        if b <= 90 {
+            return 1;
+        }
+        return 0;
+    }
+    if b >= 48 {
+        if b <= 57 {
+            return 1;
+        }
+    }
+    0
+}
+
+// The position after the comment or string literal that starts at i, or i.
+pub fn nbtw_skip(src: i64, i: i64, hi: i64) -> i64 {
+    let b: i64 = load_byte(src, i);
+    if b == 47 {
+        if i + 1 < hi {
+            if load_byte(src, i + 1) == 47 {
+                return nbtw_line_end(src, i, hi);
+            }
+        }
+        return i;
+    }
+    if b == 34 {
+        return nbtw_text_end(src, i + 1, hi);
+    }
+    i
+}
+
+pub fn nbtw_line_end(src: i64, i: i64, hi: i64) -> i64 {
+    let mut j: i64 = i;
+    while nbtw_before(src, j, hi, 10) == 1 {
+        j = j + 1;
+    }
+    j
+}
+
+// The position after the quote that ends the text at i, or the end of the source.
+pub fn nbtw_text_end(src: i64, i: i64, hi: i64) -> i64 {
+    let mut j: i64 = i;
+    while nbtw_before(src, j, hi, 34) == 1 {
+        j = j + nbtw_text_step(load_byte(src, j));
+    }
+    if j < hi {
+        return j + 1;
+    }
+    j
+}
+
+pub fn nbtw_text_step(c: i64) -> i64 {
+    if c == 92 {
+        return 2;
+    }
+    1
+}
+
+// 1 iff j is in the source and does not stand on the byte `stop`.
+pub fn nbtw_before(src: i64, j: i64, hi: i64, stop: i64) -> i64 {
+    if j >= hi {
+        return 0;
+    }
+    if load_byte(src, j) == stop {
+        return 0;
+    }
+    1
+}
+
+// Count the names that the function src[lo..hi) can assign and keep the count for
+// nbtw_rows: every `=` that is no `let` and no comparison, and one hidden counter
+// for each `for`; but not more than its bindings and parameters.
+pub fn nbtw_fn_start(cell: i64, src: i64, lo: i64, hi: i64, params: i64) -> i64 {
+    if cell == 0 {
+        return 0;
+    }
+    let mut sets: i64 = 0;
+    let mut binds: i64 = params;
+    let mut in_let: i64 = 0;
+    let mut i: i64 = lo;
+    while i < hi {
+        let k: i64 = nbtw_kind(src, lo, i, hi, load_byte(src, i));
+        sets = sets + nbtw_sets(k, in_let);
+        binds = binds + nbtw_makes(k);
+        in_let = nbtw_in_let(k, in_let);
+        i = nbtw_next(src, i, hi);
+    }
+    if sets < binds {
+        __mind_store_i64(cell, sets);
+        return 0;
+    }
+    __mind_store_i64(cell, binds);
+    0
+}
+
+// What starts at byte i: 1 a plain `=`, 2 the word `let`, 3 the word `for`, 0 other text.
+pub fn nbtw_kind(src: i64, lo: i64, i: i64, hi: i64, b: i64) -> i64 {
+    if b == 61 {
+        return nbtw_plain_eq(src, lo, i, hi);
+    }
+    if b == 108 {
+        return 2 * nbtw_word(src, lo, i, hi, 7628140, 3);
+    }
+    if b == 102 {
+        return 3 * nbtw_word(src, lo, i, hi, 7499622, 3);
+    }
+    0
+}
+
+// The assignments that it adds: the `=` of a `let` is none, a `for` steps its counter.
+pub fn nbtw_sets(k: i64, in_let: i64) -> i64 {
+    if k == 1 {
+        return 1 - in_let;
+    }
+    if k == 3 {
+        return 1;
+    }
+    0
+}
+
+// The names that it binds: a `for` makes three.
+pub fn nbtw_makes(k: i64) -> i64 {
+    if k == 2 {
+        return 1;
+    }
+    if k == 3 {
+        return 3;
+    }
+    0
+}
+
+// 1 between a `let` and its `=`.
+pub fn nbtw_in_let(k: i64, in_let: i64) -> i64 {
+    if k == 1 {
+        return 0;
+    }
+    if k == 2 {
+        return 1;
+    }
+    in_let
+}
+
+// The next byte to read: behind a comment or a text.
+pub fn nbtw_next(src: i64, i: i64, hi: i64) -> i64 {
+    let b: i64 = load_byte(src, i);
+    if b != 47 {
+        if b != 34 {
+            return i + 1;
+        }
+    }
+    let j: i64 = nbtw_skip(src, i, hi);
+    if j > i {
+        return j;
+    }
+    i + 1
+}
+
+// 1 when the `=` at i is no part of `==`, `=>`, `<=`, `>=` or `!=`.
+pub fn nbtw_plain_eq(src: i64, lo: i64, i: i64, hi: i64) -> i64 {
+    if i + 1 < hi {
+        let n: i64 = load_byte(src, i + 1);
+        if n == 61 {
+            return 0;
+        }
+        if n == 62 {
+            return 0;
+        }
+    }
+    if i > lo {
+        let p: i64 = load_byte(src, i - 1);
+        if p == 61 {
+            return 0;
+        }
+        if p == 33 {
+            return 0;
+        }
+        if p == 60 {
+            return 0;
+        }
+        if p == 62 {
+            return 0;
+        }
+    }
+    1
+}

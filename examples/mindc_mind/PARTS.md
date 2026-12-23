@@ -580,3 +580,5 @@ writes that leave a region, and the writes and exits that leave an expression.
 - `nb_name_tables.mind`: Small growing tables of name spans: first struct, first fn, unsigned fence, alias bindings.
 - `nb_route.mind`: The route: the functions that the mic@3 twin refused, for the HOME path.
 - `nb_struct_order.mind`: The order of the structs by name, made one time after the scan.
+- `nb_twin_binds.mind`: The binding tables of the mic@3 twin, sized from the source of their region.
+- `nb_region_tables.mind`: The name, carry, merge and break tables of the SSA path, sized from their function.

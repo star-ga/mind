@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """Cap-guard smoke for the self-host loop-carry / loop-frame scratch tables.
 
-nb_carry_record and nb_loops_push write into FIXED 256-entry buffers
-(__mind_alloc(256 * 4 * 8) and __mind_alloc(256 * 3 * 8)). A 257th distinct
-carried var / nested loop frame would store one slot past the end and corrupt the
-adjacent arena allocation — the compiler's own state — a silent miscompile. Both
-now cap-guard: at n >= 256 they refuse (fail-closed -1) instead of overflowing.
+nb_carry_record writes into a table whose rows stand in the second word of its
+count cell; nb_loops_push writes into a FIXED 256-entry buffer. A row past the end
+would corrupt the adjacent arena allocation — the compiler's own state — a silent
+miscompile. Both refuse it (fail-closed -1).
 
 This calls each recorder ctypes-directly 300 times and asserts it records exactly
-256 (return 0) then refuses the remaining 44 (return -1), with the count cell
-staying at 256 (no overflow). Non-vacuous by construction: without the guard the
+the rows of the table (return 0) then refuses the rest (return -1), with the count
+cell staying there (no overflow). The carry table is tried with 256 and 100 rows. Non-vacuous by construction: without the guard the
 count runs to 300 (a real overflow), so the exact 256 cap is the discriminator.
 
 Env: MINDC_SO (prebuilt .so) or MINDC_BIN (default mindc).
@@ -53,14 +52,15 @@ def cbuf(nbytes, init_zero=False):
     return b, ctypes.cast(b, ctypes.c_void_p).value
 
 
-def check_carry(lib):
+def check_carry(lib, CAP=CAP):
     lib.nb_carry_record.restype = ctypes.c_int64
     lib.nb_carry_record.argtypes = [ctypes.c_int64] * 8
     rd = lambda a: ctypes.cast(a, ctypes.POINTER(ctypes.c_int64))[0]
     # + slack so that (if the guard were absent) an overflow lands in owned memory
     # rather than segfaulting the test — we assert the guard, not the crash.
     _c, carry = cbuf(CAP * 4 * 8 + 4096)
-    cbo, ccell = cbuf(8, True)
+    cbo, ccell = cbuf(16, True)
+    ctypes.cast(ccell, ctypes.POINTER(ctypes.c_int64))[1] = CAP
     names = b"".join(f"{i:03d}".encode() for i in range(N))
     _b, buf = cbuf(len(names))
     ctypes.memmove(_b, names, len(names))
@@ -108,7 +108,7 @@ def main() -> int:
         if not hasattr(lib, sym):
             print(f"FAIL: {sym} absent (cap-guard build missing)")
             return 1
-    ok = check_carry(lib) & check_loops(lib)
+    ok = check_carry(lib) & check_carry(lib, 100) & check_loops(lib)
     if ok:
         print("ALL PASS  carry / loop-frame scratch tables fail closed at the 256 cap — "
               "no silent buffer overflow into the compiler's own arena state")

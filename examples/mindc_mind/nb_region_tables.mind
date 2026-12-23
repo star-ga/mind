@@ -1,0 +1,74 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The scratch tables of the SSA path that hold names which a region assigns:
+// the merged names of an `if`, the carried variables of a loop and the breaks of
+// a loop. Each is made with the rows that its function can need.
+//
+// A name is recorded one time, and an assigned name is a binding or a parameter
+// of the function. The let cell holds the capacity of the binding table (word
+// +112) and, through the address-taken registry (+88), the function node.
+
+import nb_ast;
+
+pub fn nbrt_rows(cell: i64) -> i64 {
+    let binds: i64 = __mind_load_i64(cell + 112);
+    let at: i64 = __mind_load_i64(cell + 88);
+    if at == 0 {
+        return binds + 256;
+    }
+    let node: i64 = __mind_load_i64(at + nb_at_native_ctx_off() + 16);
+    if node == 0 {
+        return binds + 256;
+    }
+    binds + ast_aux(node) / 2
+}
+
+// Names: rows of 2 words, a span.
+pub fn nbrt_names(cell: i64) -> i64 {
+    __mind_alloc(nbrt_rows(cell) * 16)
+}
+
+// Carried variables: rows of 4 words, name span, first slot, slot after the body.
+pub fn nbrt_carry(cell: i64) -> i64 {
+    __mind_alloc(nbrt_rows(cell) * 32)
+}
+
+// The count cell of a carry table: [0] rows used, [8] rows of the table.
+pub fn nbrt_carry_cell(cell: i64) -> i64 {
+    let c: i64 = __mind_alloc(16);
+    __mind_store_i64(c, 0);
+    __mind_store_i64(c + 8, nbrt_rows(cell));
+    c
+}
+
+// The merge table of an `if`: rows of 5 words, then a names table of as many
+// rows. The word in front of the table holds the rows.
+pub fn nbrt_merge(cell: i64) -> i64 {
+    let n: i64 = nbrt_rows(cell);
+    let t: i64 = __mind_alloc(n * 56 + 8);
+    __mind_store_i64(t, n);
+    t + 8
+}
+
+// The names table behind a merge table.
+pub fn mt2names(mt: i64) -> i64 {
+    mt + __mind_load_i64(mt - 8) * 40
+}
+
+// The exits of a loop: [0] its carry table, [1] the count of it, [2] the let
+// count at the loop, then one word per break. Each break has a jump record, so
+// the capacity of the jump table (jcell + 8) is enough.
+pub fn nbrt_breaks(jcell: i64, carry: i64, ncarry: i64, scope: i64) -> i64 {
+    let b: i64 = __mind_alloc((__mind_load_i64(jcell + 8) + 4) * 8);
+    __mind_store_i64(b, carry);
+    __mind_store_i64(b + 8, ncarry);
+    __mind_store_i64(b + 16, scope);
+    b
+}
+
+// The address of break i.
+pub fn nbrt_break_at(b: i64, i: i64) -> i64 {
+    b + 24 + i * 8
+}

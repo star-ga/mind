@@ -751,8 +751,8 @@ pub fn main() -> i64 {
     // zero (no magic) unless a v2 header publishes a validated layout.
     // Words 5..11 of the cell are the stage's scratch words (nb_xcell): zeroed,
     // then tagged with nb_xcell_magic(). Words 12 and 13 are the lane frame's
-    // mode and test words (nb_main_mode).
-    let lay: i64 = __mind_alloc(112);
+    // mode and test words (nb_main_mode). Word 14 is a count of the mic@3 twin.
+    let lay: i64 = __mind_alloc(120);
     let _z: i64 = nb_zero_words(lay + 40, 6);
     __mind_store_i64(lay + 88, nb_xcell_magic());
     let hdr: i64 = __mind_alloc(48);

@@ -110,3 +110,7 @@ examples/mindc_mind/nb_route.mind	fbe65c262	new part, not in the seed yet
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_route.mind	fbe65c262	new part, no G2 row (as for the other parts)
 examples/mindc_mind/nb_struct_order.mind	fbe65c262	new part, not in the seed yet
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_struct_order.mind	fbe65c262	new part, no G2 row (as for the other parts)
+examples/mindc_mind/nb_twin_binds.mind	fbe65c262	new part, not in the seed yet
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_twin_binds.mind	fbe65c262	new part, no G2 row (as for the other parts)
+examples/mindc_mind/nb_region_tables.mind	fbe65c262	new part, not in the seed yet
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_region_tables.mind	fbe65c262	new part, no G2 row (as for the other parts)
