@@ -1,0 +1,31 @@
+# `as f64` of a u64 is the nearest f64 of the unsigned value: name, exit status, program.
+let-max	7	fn main() -> i64 { let a: u64 = 18446744073709551615; let f: f64 = a as f64; if f == 18446744073709551616.0 { return 7; } return 1; }
+let-two-63	7	fn main() -> i64 { let a: u64 = 9223372036854775808; let f: f64 = a as f64; if f == 9223372036854775808.0 { return 7; } return 1; }
+let-two-63-plus-1025	7	fn main() -> i64 { let a: u64 = 9223372036854776833; let f: f64 = a as f64; if f == 9223372036854777856.0 { return 7; } return 1; }
+let-two-63-plus-1024-even	7	fn main() -> i64 { let a: u64 = 9223372036854776832; let f: f64 = a as f64; if f == 9223372036854775808.0 { return 7; } return 1; }
+let-two-63-plus-3072-even	7	fn main() -> i64 { let a: u64 = 9223372036854778880; let f: f64 = a as f64; if f == 9223372036854779904.0 { return 7; } return 1; }
+let-below-two-63	7	fn main() -> i64 { let a: u64 = 9223372036854775807; let f: f64 = a as f64; if f == 9223372036854775808.0 { return 7; } return 1; }
+let-small	42	fn main() -> i64 { let a: u64 = 42; let f: f64 = a as f64; return f as i64; }
+let-zero	3	fn main() -> i64 { let a: u64 = 0; let f: f64 = a as f64; if f == 0.0 { return 3; } return 1; }
+usize	7	fn main() -> i64 { let a: usize = 18446744073709551615; if a as f64 > 1.0 { return 7; } return 1; }
+cast-back-to-i64	7	fn main() -> i64 { let a: u64 = 18446744073709551615; if (a as i64) as f64 < 0.0 { return 7; } return 1; }
+i64-stays-signed	7	fn main() -> i64 { let a: i64 = -5; if a as f64 == -5.0 { return 7; } return 1; }
+parameter	7	fn f(a: u64) -> f64 { return a as f64; } fn main() -> i64 { if f(18446744073709551615) > 1.0 { return 7; } return 1; }
+parameter-i64	7	fn f(a: i64) -> f64 { return a as f64; } fn main() -> i64 { if f(-3) == -3.0 { return 7; } return 1; }
+result-of-a-call	7	fn f(a: u64) -> u64 { return a; } fn main() -> i64 { if f(18446744073709551615) as f64 > 1.0 { return 7; } return 1; }
+array-cell	7	fn main() -> i64 { let x: u64 = 18446744073709551615; let a = [x, x]; if a[1] as f64 > 1.0 { return 7; } return 1; }
+array-cell-beside-a-literal	7	fn main() -> i64 { let x: u64 = 18446744073709551615; let a = [3, x]; if a[1] as f64 > 1.0 { return 7; } return 1; }
+array-cell-i64	7	fn main() -> i64 { let a: [i64; 2] = [3, -4]; if a[1] as f64 == -4.0 { return 7; } return 1; }
+result-of-a-call-i64	7	fn f(a: i64) -> i64 { return a; } fn main() -> i64 { if f(-1) as f64 < 0.0 { return 7; } return 1; }
+sum	7	fn main() -> i64 { let a: u64 = 9223372036854775807; let b: u64 = 9; if (a + b) as f64 > 1.0 { return 7; } return 1; }
+sum-with-a-literal	7	fn main() -> i64 { let a: u64 = 9223372036854775807; if (a + 9) as f64 > 1.0 { return 7; } return 1; }
+comparison-is-no-u64	1	fn main() -> i64 { let a: u64 = 5; let b: i64 = (a == 5) as i64; return b; }
+name-of-a-name	7	fn main() -> i64 { let a: u64 = 18446744073709551615; let b = a; let c = b; if c as f64 > 1.0 { return 7; } return 1; }
+assigned	7	fn main() -> i64 { let mut a: u64 = 1; a = 18446744073709551615; if a as f64 > 1.0 { return 7; } return 1; }
+assigned-in-a-loop	7	fn main() -> i64 { let mut a: u64 = 1; let mut i: i64 = 0; while i < 63 { a = a * 2; i = i + 1; } if a as f64 == 9223372036854775808.0 { return 7; } return 1; }
+assigned-in-an-if	7	fn main() -> i64 { let c: i64 = 1; let mut a: u64 = 1; if c == 1 { a = 18446744073709551615; } if a as f64 > 1.0 { return 7; } return 1; }
+value-if	7	fn main() -> i64 { let c: i64 = 1; let a: u64 = 18446744073709551615; let b: u64 = if c == 1 { a } else { 0 }; if b as f64 > 1.0 { return 7; } return 1; }
+field	7	struct P { a: i64, b: u64 } fn main() -> i64 { let p: P = P { a: -1, b: 18446744073709551615 }; if p.b as f64 > 1.0 { if p.a as f64 < 0.0 { return 7; } } return 1; }
+shadowed-by-an-i64	7	fn main() -> i64 { let a: u64 = 1; let b: i64 = if a == 1 { let a: i64 = -4; let f: f64 = a as f64; if f < 0.0 { 7 } else { 1 } } else { 2 }; return b; }
+narrow-of-a-u64	255	fn main() -> i64 { let a: u64 = 18446744073709551615; let b: u8 = a as u8; let f: f64 = b as f64; return f as i64; }
+halved-round-to-odd	7	fn main() -> i64 { let a: u64 = 18446744073709550591; if a as f64 == 18446744073709549568.0 { return 7; } return 1; }

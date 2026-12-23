@@ -2,17 +2,18 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// The type of a native value: i64 class (0), f64 (1), or the address of an array
-// of f64 cells (1 + its dimensions, nb_f64_bits.mind). Every function that makes
-// such a value tags its slot in the table of the function, and a reader takes the
-// tag of the slot that it was given (nb_value_dtype). No reader asks a
-// name or an expression a second time for its type: such a question could be
-// answered from another declaration than the one that gave the slot.
+// The type of a native value: a tag of nb_type_tag.mind, such as 0 for an i64 and
+// 1 for an f64. Every function that makes such a value tags its slot in the table
+// of the function, and a reader takes the tag of the slot that it was given
+// (nb_value_dtype). No reader asks a name or an expression a second time for its
+// type: such a question could be answered from another declaration than the one
+// that gave the slot.
 // The table and nb_node_dtype moved out of main.mind.
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
 import nb_parse_words;
+import nb_type_tag;
 
 // The type of `node`, lowered to `slot`: the tag of the slot. A bare expression
 // with no table (the diagnostics of the encoders) is typed by its own text.
@@ -22,6 +23,33 @@ pub fn nb_value_dtype(node: i64, slot: i64, lcell: i64) -> i64 {
         return nb_node_dtype(node);
     }
     nb_dtype_get(tbl, slot)
+}
+
+// The tag of the slot that a `let` binds: that of its written type, else that of the value.
+pub fn nb_bound_dtype(buf: i64, type_leaf: i64, init_dt: i64) -> i64 {
+    if type_leaf == 0 {
+        return init_dt;
+    }
+    let t: i64 = nbn_type_tag(buf, ast_span_lo(type_leaf), ast_span_hi(type_leaf));
+    if t != 0 {
+        return t;
+    }
+    init_dt
+}
+
+// The tag of the new slot of an assigned name: that of the value. A value with no tag,
+// such as a literal, keeps the u64 of the old slot.
+pub fn nb_kept_dtype(tbl: i64, old: i64, dt: i64) -> i64 {
+    if dt != 0 {
+        return dt;
+    }
+    if tbl == 0 {
+        return dt;
+    }
+    if nb_dtype_get(tbl, old) == 0 - 1 {
+        return 0 - 1;
+    }
+    dt
 }
 
 // The class of the value of a value-if in `dst`: that of the branches that reach

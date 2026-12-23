@@ -117,69 +117,6 @@ pub fn nbn_is_from_bits(buf: i64, lo: i64, hi: i64) -> i64 {
     nb_intr_sfx_eq(buf, lo + 7, 98, 105, 116, 115, 95, 116, 111, 95, 102, 54, 52)
 }
 
-// The type tag of a slot: 0 not an f64, 1 an f64, 1 + d the address of an array of
-// f64 cells with d dimensions. The tag of the array gives the tag of its elements, so that a
-// loaded element is an f64 whatever expression made the array.
-pub fn nbn_array_tag(elem: i64) -> i64 {
-    if elem == 0 {
-        return 0;
-    }
-    elem + 1
-}
-
-pub fn nbn_elem_tag(array: i64) -> i64 {
-    if array < 2 {
-        return 0;
-    }
-    array - 1
-}
-
-// The tag where only the value itself counts: an address is an integer.
-pub fn nbn_scalar_tag(tag: i64) -> i64 {
-    if tag == 1 {
-        return 1;
-    }
-    0
-}
-
-// The tag of a written type: `f64`, `[f64; N]`, `[[f64; N]; M]`, 0 for every other type.
-pub fn nbn_type_tag(buf: i64, lo: i64, hi: i64) -> i64 {
-    if lo >= hi {
-        return 0;
-    }
-    let c: i64 = load_byte(buf, lo);
-    if c == 91 {
-        return nbn_array_tag(nbn_type_tag(buf, lo + 1, hi));
-    }
-    if c <= 32 {
-        return nbn_type_tag(buf, lo + 1, hi);
-    }
-    if hi - lo < 3 {
-        return 0;
-    }
-    if is_ident_f64(buf, lo, lo + 3) == 0 {
-        return 0;
-    }
-    if hi - lo == 3 {
-        return 1;
-    }
-    nbn_ends_word(load_byte(buf, lo + 3))
-}
-
-// 1 iff the byte `c` cannot go on with a name: a space, `;` or `]`.
-pub fn nbn_ends_word(c: i64) -> i64 {
-    if c <= 32 {
-        return 1;
-    }
-    if c == 59 {
-        return 1;
-    }
-    if c == 93 {
-        return 1;
-    }
-    0
-}
-
 // The step on the value of `node`, an f64, in the slot at `disp`.
 pub fn nbn_step(code: String, buf: i64, node: i64, disp: i64) -> String {
     if nbn_known(buf, node) == 1 {

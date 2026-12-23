@@ -99,6 +99,7 @@ import nb_parse_expr;
 import nb_parse_block;
 import nb_enum_ctor;
 import nb_f64_bits;
+import nb_type_tag;
 import nb_parse_policy;
 import nb_parse_attr;
 import nb_parse_top;
@@ -30235,7 +30236,9 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         if fdt == nb_dtype_float() {
             return nb_field_read_fp(s_recv.code, s_recv.next_id, ptr_id, off, s_recv.ncalls, __mind_load_i64(lcell + 8));
         }
-        return nb_field_read(s_recv.code, s_recv.next_id, ptr_id, off, s_recv.ncalls);
+        let s_fr: NbState = nb_field_read(s_recv.code, s_recv.next_id, ptr_id, off, s_recv.ncalls);
+        let _tf: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), s_fr.last_id, fdt);
+        return s_fr;
     }
     if k == ast_call() {
         let callee: i64 = ast_child0(node);
@@ -30395,9 +30398,9 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // main.mind's float-free source registers INT (frt all-INT), so every call here
         // takes the rax branch and the emission is byte-for-byte identical.
         let callee_dt: i64 = frt_lookup_dtype(__mind_load_i64(lcell + 16), buf, ast_span_lo(callee), ast_span_hi(callee));
+        let _tg: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), id, callee_dt);
         if callee_dt == nb_dtype_float() {
             let c_fres: String = nb_fp_movsd_store_xmm0(c_clean, nb_slot_disp(id));
-            let _tg: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), id, nb_dtype_float());
             return NbState { code: c_fres, next_id: id + 1, last_id: id, ncalls: nc };
         }
         // Spill the result (rax) into the call's dst slot.
@@ -30551,7 +30554,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
                 return NbState { code: cs1.code, next_id: cid + 1, last_id: cid, ncalls: cs1.ncalls };
             }
         }
-        // `EXPR as f64`: an INT source converts (cvtsi2sd xmm0, [operand slot] ; movsd
+        // `EXPR as f64`: an INT source converts (nbn_from_int ; movsd
         // [dst], xmm0), a FLOAT source keeps its value and takes the NaN step. The dst
         // slot is tagged FLOAT so a downstream float op / float-annotated let routes the
         // SSE2 path. Fixed 1-id layout (dst=cid), matching nb_count_expr's default cast
@@ -30561,7 +30564,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             let cvs: String = if cop_dt == nb_dtype_float() {
                 nbn_copy(cs1.code, nb_slot_disp(cop), nb_slot_disp(cid))
             } else {
-                nb_fp_movsd_store_xmm0(nb_fp_cvtsi2sd_mem(cs1.code, nb_slot_disp(cop)), nb_slot_disp(cid))
+                nb_fp_movsd_store_xmm0(nbn_from_int(cs1.code, nb_slot_disp(cop), nb_value_dtype(ast_child0(node), cop, lcell)), nb_slot_disp(cid))
             };
             let _ftg: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), cid, nb_dtype_float());
             return NbState { code: cvs, next_id: cid + 1, last_id: cid, ncalls: cs1.ncalls };
@@ -30741,6 +30744,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // wrapped sum, as MLIR does. Wide and comparison results emit nothing.
         let c2n: String = nb_wrap_narrow_result(c2, nb_binop_narrow_code(node, op));
         let c3: String = nb_val_store_rax(dplan, id, c2n);
+        let _tu: i64 = nb_dtype_tag_slot(dtbl, id, nbn_op_tag(op, lhs_dt, rhs_dt));
         return NbState { code: c3, next_id: id + 1, last_id: id, ncalls: s2.ncalls };
     }
     if k == ast_addr_of() {
@@ -31520,7 +31524,7 @@ pub fn nb_field_dtype(recv: i64, field_node: i64, buf: i64, lets: i64, lcell: i6
         if didx < 0 {
             return nb_dtype_int();
         }
-        return nb_field_is_f64(srt, buf, sk, didx);
+        return nb_field_tag(srt, buf, sk, didx);
     }
     let fidx: i64 = nb_slit_field_index(slit, buf, ast_child1(field_node), ast_child2(field_node));
     if fidx < 0 {
@@ -31802,12 +31806,12 @@ pub fn nb_array_elems_proven_u8_input(elems_addr: i64, nelems: i64, i: i64, buf:
     nb_array_elems_proven_u8_input(elems_addr, nelems, i + 1, buf, params_addr, n_params, lets, lcell)
 }
 
-// 1 iff field j of struct k (k < 0: no declaration) is declared f64.
-pub fn nb_field_is_f64(srt: i64, buf: i64, k: i64, j: i64) -> i64 {
+// The type tag of field j of struct k as declared (k < 0: no declaration).
+pub fn nb_field_tag(srt: i64, buf: i64, k: i64, j: i64) -> i64 {
     if k < 0 {
         return 0;
     }
-    prim_code_is_float(prim_code_of(buf, srt_field_type_lo(srt, k, j), srt_field_type_hi(srt, k, j)))
+    nbn_type_tag(buf, srt_field_type_lo(srt, k, j), srt_field_type_hi(srt, k, j))
 }
 
 // Emit each struct-literal field's store, in SOURCE order. For field i: emit the
@@ -31884,7 +31888,7 @@ pub fn nb_struct_fields(st: NbState, buf: i64, snode: i64, fields_addr: i64, nfi
     let val_id: i64 = sv.last_id;
     let val_nc: i64 = sv.ncalls;
     // The NaN step: the declared type of the field decides, else the type of the value.
-    let vcode: String = if nb_field_is_f64(srt, buf, sk, i) == 1 {
+    let vcode: String = if nb_field_tag(srt, buf, sk, i) == 1 {
         nbn_step(sv.code, buf, value_node, nb_slot_disp(val_id))
     } else {
         nb_nan_value(sv.code, buf, value_node, val_id, lcell)
@@ -32235,20 +32239,23 @@ pub fn nb_array_elems(st: NbState, buf: i64, elems_addr: i64, nelems: i64, i: i6
     // (the poison allocates no slot). main.mind is float-free and array-free, so
     // this never fires during self-compile and the loop stays byte-identical.
     let dt_i: i64 = nb_value_dtype(value_node, sv.last_id, lcell);
-    if i == 0 {
-        // The literal keeps its element type (nb_arr_leaf_dtype reads it), its slot the array's.
-        __mind_store_i64(anode + 40, dt_i);
-        if ast_child0(anode) == 0 {
-            let _ta: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), ptr_id, nbn_array_tag(dt_i));
-        }
+    let dt_e: i64 = if i == 0 {
+        dt_i
+    } else {
+        nbn_cells_tag(ast_child2(anode), dt_i)
+    };
+    // The literal keeps its element type (nb_arr_leaf_dtype reads it), its slot the array's.
+    __mind_store_i64(anode + 40, dt_e);
+    if ast_child0(anode) == 0 {
+        let _ta: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), ptr_id, nbn_array_tag(dt_e));
     }
-    if dt_i != ast_child2(anode) {
+    if dt_e == nbn_mixed() {
         __mind_store_i64(lcell + 80, 1)
     }
     // ARRAY-ONLY f64 acceptance: a TUPLE (child0==1) shares this node kind but
     // is i64-only in the supported subset, so an f64 or an array of f64 in a tuple
     // STILL poisons — `(1.5, 2.5)` refuses (0B), never a raw-bit-in-i64-slot leak.
-    if dt_i != nb_dtype_int() {
+    if dt_i > 0 {
         if ast_child0(anode) == 1 {
             __mind_store_i64(lcell + 80, 1)
         }
@@ -34300,17 +34307,7 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // and init_dt is used unchanged — byte-identical.
         let type_leaf: i64 = ast_child1(node);
         let _oa: i64 = nb_origin_ann_ok(lcell, buf, type_leaf, s1.last_id);
-        let ann_dt: i64 = if type_leaf != 0 {
-            nb_param_is_float(buf, type_leaf)
-        } else {
-            nb_dtype_int()
-        };
-        let init_dt_raw: i64 = nb_value_dtype(init, s1.last_id, lcell);
-        let init_dt: i64 = if ann_dt == nb_dtype_float() {
-            nb_dtype_float()
-        } else {
-            init_dt_raw
-        };
+        let init_dt: i64 = nb_bound_dtype(buf, type_leaf, nb_value_dtype(init, s1.last_id, lcell));
         // C2 declared-width AUTO-WRAP driver: a narrow-int annotation (i8/i16/i32)
         // wraps the init's full-64-bit result to its declared width AT THE BINDING —
         // load the init slot, movsx/movsxd (nb_wrap_rax_w), store to a FRESH slot
@@ -34398,7 +34395,7 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             let sv: NbState = nb_if_value(st, buf, rhs_node, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
             let _oa: i64 = nb_origin_assignment(lcell, origin_old, sv.last_id);
             let dtblv: i64 = __mind_load_i64(lcell + 8);
-            let rhsdtv: i64 = nb_value_dtype(rhs_node, sv.last_id, lcell);
+            let rhsdtv: i64 = nb_kept_dtype(dtblv, origin_old, nb_value_dtype(rhs_node, sv.last_id, lcell));
             // C2 declared-width driver: a value-if RHS assigned to a narrow-declared
             // NAME wraps the merged dst to NAME's width, exactly like the plain-RHS
             // arm below (count side adds the id unconditionally for narrow assigns,
@@ -34430,7 +34427,7 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // prior bindings the RHS resolves against. main.mind's source is float-free, so the
         // RHS is always INT here and the slot tag stays INT — byte-identical.
         let dtbl167: i64 = __mind_load_i64(lcell + 8);
-        let rhs_dt167: i64 = nb_value_dtype(rhs_node, s1.last_id, lcell);
+        let rhs_dt167: i64 = nb_kept_dtype(dtbl167, origin_old, nb_value_dtype(rhs_node, s1.last_id, lcell));
         // C2 declared-width AUTO-WRAP driver (assign form): `X = VALUE` on a
         // narrow-DECLARED X (its let recorded width 8/16/32) re-wraps the RHS to
         // X's width into a fresh slot before the rebind — so `x = x + 1` on an i8
@@ -38185,17 +38182,7 @@ pub fn hm_let(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64,
     let s1: NbState = nb_expr(st, buf, init, params_addr, n_params, calls, lets, lcell);
     let _oa: i64 = nb_origin_ann_ok(lcell, buf, type_leaf, s1.last_id);
     let dtbl: i64 = __mind_load_i64(lcell + 8);
-    let ann_dt: i64 = if type_leaf != 0 {
-        nb_param_is_float(buf, type_leaf)
-    } else {
-        nb_dtype_int()
-    };
-    let init_dt_raw: i64 = nb_value_dtype(init, s1.last_id, lcell);
-    let init_dt: i64 = if ann_dt == nb_dtype_float() {
-        nb_dtype_float()
-    } else {
-        init_dt_raw
-    };
+    let init_dt: i64 = nb_bound_dtype(buf, type_leaf, nb_value_dtype(init, s1.last_id, lcell));
     let declw: i64 = nb_width_of_ann(buf, type_leaf);
     let h: i64 = s1.next_id;
     let c1: String = nb_load_rax(s1.code, nb_slot_disp(s1.last_id));
@@ -44049,7 +44036,7 @@ pub fn frt_collect_at(toks: Vec, buf: i64, pos: i64, t: i64) -> i64 {
         } else {
             tok_hi(toks, rp)
         };
-        let _p: i64 = frt_push(t, tok_lo(toks, pos + 1), tok_hi(toks, pos + 1), ret_dt, retw, rtlo, rthi);
+        let _p: i64 = frt_push(t, tok_lo(toks, pos + 1), tok_hi(toks, pos + 1), nbn_ret_tag(buf, ret_dt, rtlo, rthi), retw, rtlo, rthi);
         return 0;
     }
     0

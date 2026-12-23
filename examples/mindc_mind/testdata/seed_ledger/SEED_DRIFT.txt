@@ -122,3 +122,5 @@ examples/mindc_mind/nb_seen_tags.mind	fbe65c262	new part, not in the seed yet
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_seen_tags.mind	fbe65c262	new part, no G2 row (as for the other parts)
 examples/mindc_mind/nb_code_window.mind	fbe65c262	new part, not in the seed yet
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_code_window.mind	fbe65c262	new part, no G2 row (as for the other parts)
+examples/mindc_mind/nb_type_tag.mind	fbe65c262	new part, not in the seed yet
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_type_tag.mind	fbe65c262	new part, no G2 row (as for the other parts)
