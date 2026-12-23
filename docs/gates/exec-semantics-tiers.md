@@ -306,11 +306,15 @@ satisfied by moving the words rather than the code.
 
 ## 7. The shards of the `exec` tier
 
+In CI the job builds with `opt-level = 1` and keeps `debug-assertions` and `overflow-checks` on, all six
+`CARGO_PROFILE_*` variables written out in `ci.yml`: the compiler that the tests run is faster, and an integer
+overflow or a `debug_assert` still stops a test.
+
 On hosted runners the `exec` tier took 39 to 62 minutes: 2 to 3 minutes of build, then its
-harnesses one after another. `ci.yml` runs it as four shards beside each other:
+harnesses one after another. `ci.yml` runs it as six shards beside each other:
 
 ```
-scripts/exec_semantics_gate.sh exec --shard 1/4     # one shard, also on a developer host
+scripts/exec_semantics_gate.sh exec --shard 1/6     # one shard, also on a developer host
 scripts/exec_semantics_gate.sh exec                 # the whole tier, as before
 ```
 
@@ -318,6 +322,9 @@ scripts/exec_semantics_gate.sh exec                 # the whole tier, as before
   and `Cargo.toml` (`@lib`, `@bins` and `@doc` stand for the unit tests and the doctests).
   A slow target has a `pin` row in `scripts/exec_shards.tsv`. Each other target sits in
   shard `crc32(name) % N + 1`, so a new test file is in one shard with no edit.
+* **A target that is too long for one shard** is split by test with `split` rows, one for each
+  `#[test]` of its file, and runs with `--exact`. A test with no row or a row with no test is red,
+  and a shard is red when it ran fewer of the target's tests than its rows name.
 * **Nothing lost, before the run.** The lint of job `sdlc_integrity` is red when a target
   is in no shard or in two, when a pin names no target, or when `ci.yml` does not run each
   shard once. Each shard also compares the list with `cargo metadata` before it starts.

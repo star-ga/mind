@@ -1,41 +1,53 @@
 # The shards of a test tier of scripts/exec_semantics_gate.sh (`<tier> --shard K/N`), read by scripts/gate_split_wiring.py. Tab separated.
 # shards<TAB>tier<TAB>N: ci.yml runs the tier as the shards 1 to N, one shard in one part of its job.
-# pin<TAB>tier<TAB>target<TAB>K<TAB>seconds: a slow target (10 s or more, mean of six hosted runs of 2026-12-23) sits in shard K. Each other
+# pin<TAB>tier<TAB>target<TAB>K<TAB>seconds: a slow target (10 s or more, the slower of the two LLVM jobs of one hosted run of 2026-12-23) sits in shard K. Each other
 #   target, also a new one, sits in shard crc32(name) % N + 1: a new test file needs no row. @lib, @bins and @doc are the unit tests and the doctests.
-# floor<TAB>tier<TAB>K<TAB>tests: the tests that shard K must execute, 0.8 % under the measured count (exec: 4323 tests in 4 shards). A change of a
+# split<TAB>tier<TAB>target<TAB>K<TAB>test: a target too long for one shard is split by test (measured on hosted runners, 2026-12-23: 1461 s whole).
+#   Each #[test] of the file has one row: a new test there needs a row, and the gate is red without it.
+# floor<TAB>tier<TAB>K<TAB>tests: the tests that shard K must execute, 0.8 % under the measured count (exec: 4311 tests in 6 shards). A change of a
 #   pin or of N moves targets: measure again with `scripts/exec_semantics_gate.sh exec --shard K/N --print-count`.
-shards	exec	4
-floor	exec	1	764
-floor	exec	2	687
-floor	exec	3	2149
-floor	exec	4	686
-pin	exec	phase_g_keystone_bootstrap	1	753
-pin	exec	int_types_table_run	4	335
-pin	exec	g2_diff_tensor_param_grammar	3	254
-pin	exec	g2_differential_mlir	2	204
-pin	exec	std_tls_x509_import	2	167
-pin	exec	std_bundled_module_table	3	132
+shards	exec	6
+floor	exec	1	483
+floor	exec	2	399
+floor	exec	3	694
+floor	exec	4	1820
+floor	exec	5	375
+floor	exec	6	515
+pin	exec	int_types_table_run	5	372
+pin	exec	g2_differential_mlir	6	361
+pin	exec	g2_diff_tensor_param_grammar	4	218
+pin	exec	std_tls_x509_import	3	147
+pin	exec	std_bundled_module_table	3	145
 pin	exec	alloc_checked_sites	4	70
-pin	exec	std_substrate_native_link	2	61
-pin	exec	call_arity_places_run	3	59
-pin	exec	std_https_loopback	4	50
-pin	exec	std_https_network_safe	3	48
-pin	exec	int_types_run	2	46
-pin	exec	std_https_deadline	4	45
-pin	exec	native_lane_gpu_loader	2	39
-pin	exec	x509_chain_smoke	3	39
-pin	exec	operand_order_run	4	34
-pin	exec	version_id_invariance	2	33
-pin	exec	mindfuzz_cross_substrate	3	30
-pin	exec	std_https_openssl	4	29
-pin	exec	diagnostics_parse	3	27
-pin	exec	native_lane_request_fixtures	4	26
-pin	exec	native_lane_refusal_keys	2	25
-pin	exec	std_surface_vec_zeroed	4	25
-pin	exec	native_lane_extern_parity	3	25
-pin	exec	native_lane_extern_fixed	2	18
-pin	exec	determinism_veto_bare_std	2	17
-pin	exec	receiver_types_run	4	16
-pin	exec	cross_substrate_identity	3	16
-pin	exec	determinism_veto_std_callers	2	11
-pin	exec	@lib	3	11
+pin	exec	call_arity_places_run	4	64
+pin	exec	std_substrate_native_link	3	56
+pin	exec	std_https_network_safe	4	52
+pin	exec	std_https_loopback	6	52
+pin	exec	std_https_deadline	5	49
+pin	exec	x509_chain_smoke	3	44
+pin	exec	operand_order_run	4	40
+pin	exec	int_types_run	6	40
+pin	exec	native_lane_request_fixtures	5	34
+pin	exec	mindfuzz_cross_substrate	3	32
+pin	exec	diagnostics_parse	4	30
+pin	exec	std_https_openssl	6	29
+pin	exec	native_lane_gpu_loader	5	29
+pin	exec	version_id_invariance	3	29
+pin	exec	std_surface_vec_zeroed	4	26
+pin	exec	native_lane_extern_parity	5	22
+pin	exec	native_lane_refusal_keys	6	20
+pin	exec	receiver_types_run	3	19
+pin	exec	cross_substrate_identity	6	18
+pin	exec	determinism_veto_bare_std	5	16
+pin	exec	cross_module_cdylib_compose	4	13
+pin	exec	native_lane_extern_fixed	3	11
+pin	exec	@lib	4	11
+pin	exec	determinism_veto_affinity_sys	5	11
+pin	exec	mindc_test_eval_float_compare_parity	6	11
+split	exec	phase_g_keystone_bootstrap	1	bootstrap_source_is_attribute_free
+split	exec	phase_g_keystone_bootstrap	1	phase_g_01_mind_toml_exists_and_is_valid
+split	exec	phase_g_keystone_bootstrap	1	phase_g_03_byte_identical_mind_toml_vs_direct_path
+split	exec	phase_g_keystone_bootstrap	1	phase_g_04_self_consistent_byte_identity
+split	exec	phase_g_keystone_bootstrap	2	phase_g_02_mindc_build_via_mind_toml_exits_0
+split	exec	phase_g_keystone_bootstrap	2	phase_g_05_warm_cache_hit_after_mind_toml_build
+split	exec	phase_g_keystone_bootstrap	2	phase_g_06_report_artifact_sha256

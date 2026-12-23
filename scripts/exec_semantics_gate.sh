@@ -9,7 +9,7 @@
 # Defeat replays: scripts/test_exec_semantics_gate.py.
 #
 # Usage: [exec|lowering|pkg] | exec --shard K/N | --print-count | --from-log <log> <tier>
-# One shard (ci.yml runs four beside each other): scripts/ci_parts.py + scripts/exec_shards.tsv, doc section 7.
+# One shard (ci.yml runs six beside each other): scripts/ci_parts.py + scripts/exec_shards.tsv, doc section 7.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -30,14 +30,15 @@ run_tier_cargo() {
   # A shard names its targets. Cargo refuses --doc beside another target, so the doctests are a call of their own.
   local rc=0
   "${cargo_test[@]}" "${shard_args[@]}" || rc=$?
+  local row names  # a split target: its own call, with the tests of this shard (names hold no blank)
+  for row in ${split_rows[@]+"${split_rows[@]}"}; do names=${row#*=}; "${cargo_test[@]}" --test "${row%%=*}" -- --exact ${names//,/ } || rc=$?; done
   if [ "$shard_doc" = 1 ]; then "${cargo_test[@]}" --doc || rc=$?; fi
   return $rc
 }
 
 # ---------------------------------------------------------------------------
-# TIER DEFINITIONS. Floors protect both aggregate execution and critical harnesses.
-# Re-measure with --print-count at every landing; do not infer counts from previous
-# runs. The floors and unchanged capability checks are explained in
+# TIER DEFINITIONS. Floors protect both aggregate execution and critical harnesses. Re-measure with --print-count at
+# every landing; do not infer counts from previous runs. The floors and unchanged capability checks are explained in
 # docs/gates/exec-semantics-tiers.md.
 #
 #   tier      features                                   harnesses  executed  floor
@@ -45,11 +46,10 @@ run_tier_cargo() {
 #   lowering  std-surface,mlir-lowering                        335      1891   1876
 #   pkg       pkg                                              334      1474   1462
 #
-# Re-measure AT THE TIP of a landing, never mid-wave, and read the numbers off a
-# real run's own `harnesses` / `tests executed` lines rather than doing arithmetic
-# on a previous measurement. `-- --show-output` is REJECTED as a way to see skip
-# markers: it inflates these very floors. Both rules were paid for — measurement
-# history and demonstrations: docs/gates/exec-semantics-tiers.md §1-2.
+# Re-measure AT THE TIP of a landing, never mid-wave, and read the numbers off a real run's own `harnesses` / `tests
+# executed` lines rather than doing arithmetic on a previous measurement. `-- --show-output` is REJECTED as a way to
+# see skip markers: it inflates these very floors. Both rules were paid for — measurement history and
+# demonstrations: docs/gates/exec-semantics-tiers.md §1-2.
 # ---------------------------------------------------------------------------
 TIERS=(exec lowering pkg)
 
@@ -91,26 +91,22 @@ REQUIRE_TOOLCHAIN_pkg=0
 # ---------------------------------------------------------------------------
 # QUARANTINE — targets RED for a reason NAMED here.
 #
-# A RATCHET, not an excuse. Any failure in a target NOT listed fails the gate, and a
-# listed target that starts PASSING also fails the gate (with an instruction to delete
-# its line). The list may only ever shrink.
+# A RATCHET, not an excuse. Any failure in a target NOT listed fails the gate, and a listed target that starts
+# PASSING also fails the gate (with an instruction to delete its line). The list may only ever shrink.
 #
-# Every entry is a genuine, separately-scoped defect that this tier was HIDING — they
-# are the payload of the finding, not collateral from it.
-# Each entry needs its own fix; none is closed by this gate.
+# Every entry is a genuine, separately-scoped defect that this tier was HIDING — they are the payload of the
+# finding, not collateral from it. Each entry needs its own fix; none is closed by this gate.
 #
-# An entry is the name the triage reports: an integration target's bare name, or one
-# of the `@`-prefixed pseudo-targets (`@lib`, `@doc`, `@bin:<name>`, `@bench:<name>`)
-# that stand for the harness kinds cargo does not name with `--test`. See
-# rerun_selector() below.
+# An entry is the name the triage reports: an integration target's bare name, or one of the `@`-prefixed
+# pseudo-targets (`@lib`, `@doc`, `@bin:<name>`, `@bench:<name>`) that stand for the harness kinds cargo does not
+# name with `--test`. See rerun_selector() below.
 #
-# CRITICAL_<tier> — per-harness minimums for the gates each tier NAMES as the reason
-# it exists, "<target> <min_executed>", checked INDEPENDENTLY of the floors: an
-# AGGREGATE floor cannot protect a SPECIFIC test (re-erasing the two files this gate
-# defends once produced ALL TIERS OK / exit 0). PER-TIER, not global; the count is tests
-# EXECUTED, not passed; a row is added by the SAME change that adds its gate (a gate
-# protected only by the aggregate floor is one anyone may delete); every minimum is
-# measured IN ITS OWN TIER. Argument + measurements: docs/gates/exec-semantics-tiers.md §5.
+# CRITICAL_<tier> — per-harness minimums for the gates each tier NAMES as the reason it exists, "<target>
+# <min_executed>", checked INDEPENDENTLY of the floors: an AGGREGATE floor cannot protect a SPECIFIC test
+# (re-erasing the two files this gate defends once produced ALL TIERS OK / exit 0). PER-TIER, not global; the count
+# is tests EXECUTED, not passed; a row is added by the SAME change that adds its gate (a gate protected only by the
+# aggregate floor is one anyone may delete); every minimum is measured IN ITS OWN TIER. Argument + measurements:
+# docs/gates/exec-semantics-tiers.md §5.
 CRITICAL_exec=(
   "determinism_veto_control 2"       # the determinism-by-default veto positive control
   "alias_miscompile_run 1"    # the alias-miscompile regression gate
@@ -293,20 +289,17 @@ in_shard() {
 
 # consume_skip_markers <log> <tier> <require_toolchain> [env-tolerated-target...]
 #
-# `ran=0` is a failure to EXECUTE — a DIFFERENT question from "did it pass", and
-# the two need separate verdicts because the fixes are unrelated. Fail-closed by
-# default: a ran=0 from any target not named in ENV_TOLERATED_<tier> and not
-# carrying a `class=` the gate helper declares legal here reds the tier, so the
-# next gate to print a marker is enforced without anyone wiring it up.
+# `ran=0` is a failure to EXECUTE — a DIFFERENT question from "did it pass", and the two need separate verdicts
+# because the fixes are unrelated. Fail-closed by default: a ran=0 from any target not named in ENV_TOLERATED_<tier>
+# and not carrying a `class=` the gate helper declares legal here reds the tier, so the next gate to print a marker
+# is enforced without anyone wiring it up.
 #
-# Sets four arrays in the CALLER's scope, deliberately un-`local`: `zero_fatal`,
-# `zero_ok`, `zero_expected` and `env_skipped`. The tier loop reads them BY NAME
-# — the failure triage grants environmental tolerance ONLY on `env_skipped` —
-# so they are the interface, not an implementation detail to be renamed.
+# Sets four arrays in the CALLER's scope, deliberately un-`local`: `zero_fatal`, `zero_ok`, `zero_expected` and
+# `env_skipped`. The tier loop reads them BY NAME — the failure triage grants environmental tolerance ONLY on
+# `env_skipped` — so they are the interface, not an implementation detail to be renamed.
 #
-# Doctrine, and the measurement behind every rule here (why the marker had to
-# leave libtest's capture to be seen at all, why attribution resets at every
-# compilation-unit boundary, and which `class=` is fatal where):
+# Doctrine, and the measurement behind every rule here (why the marker had to leave libtest's capture to be seen at
+# all, why attribution resets at every compilation-unit boundary, and which `class=` is fatal where):
 # docs/gates/exec-semantics-tiers.md §3.
 consume_skip_markers() {
   local log=$1 tier=$2 require_toolchain=$3
@@ -432,14 +425,16 @@ for tier in "${want[@]}"; do
 
   # One shard: the partition gives its floor and its targets, and is refused when it loses or repeats a target. A live run
   # compares it with cargo's own target list first. The per-target lists keep the rows of this shard.
-  shard_targets=() shard_args=() shard_doc=0
+  shard_targets=() shard_args=() shard_doc=0 split_rows=()
   if [ -n "$shard" ]; then
     plan=$(python3 scripts/ci_parts.py --tier-shard "$tier" "$shard" $([ -n "$from_log" ] || echo --cargo)) \
       || { echo "FAIL[$tier]: no valid plan for shard $shard"; exit 1; }
     { read -r floor_t; mapfile -t shard_targets; } <<<"$plan"
     floor_h=${#shard_targets[@]}
-    for t in "${shard_targets[@]}"; do
+    for i in "${!shard_targets[@]}"; do
+      t=${shard_targets[$i]}
       case "$t" in
+        *=*) split_rows+=("$t"); shard_targets[$i]=${t%%=*} ;;
         @lib) shard_args+=(--lib) ;;
         @bins) shard_args+=(--bins) ;;
         @doc) shard_doc=1 ;;
@@ -587,6 +582,12 @@ for tier in "${want[@]}"; do
   # scope: the failure triage below reads `env_skipped` as the evidence
   # environmental tolerance is granted on, and the ok banner reads the other two
   # so a green tier can never hide that it is green ABOUT LESS than it looks.
+  for row in ${split_rows[@]+"${split_rows[@]}"}; do
+    IFS=, read -ra names <<<"${row#*=}"
+    ran=$(awk -v t="tests/${row%%=*}.rs" 'index($0, "Running " t) {seen=1; next} seen && /^running [0-9]+ tests?$/ {print $2; exit}' "$analysis_log")
+    [ "${ran:-0}" = "${#names[@]}" ] || { echo "FAIL[$tier]: ${ran:-0} of ${#names[@]} tests of the split target ${row%%=*} ran."; rc=1; }
+  done
+
   consume_skip_markers "$analysis_log" "$tier" "$require_toolchain" \
     ${tolerated[@]+"${tolerated[@]}"} || rc=1
 

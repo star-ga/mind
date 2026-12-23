@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """The parts of a long ci.yml job and the shards of a test tier: each unit of work runs in exactly one place.
 
-A job that took an hour runs as parts beside each other, for wall time only: no test is lost, repeated or weakened.
-scripts/gate_split_wiring.py runs `problems` on every workflow and `self_test` inside the --self-test of
-scripts/gate_runner_wiring_lint.py (job sdlc_integrity). Three rules:
+A long job runs as parts, for wall time only: no test is lost, repeated or weakened. scripts/gate_split_wiring.py runs
+`problems` on every workflow and `self_test` inside the --self-test of scripts/gate_runner_wiring_lint.py (job sdlc_integrity). Three rules:
 
   shards  `scripts/exec_semantics_gate.sh <tier> --shard K/N`: each test target of the tier is in exactly one shard of
           scripts/exec_shards.tsv, and ci.yml runs each shard once. The target list comes from tests/ and Cargo.toml here,
           and each shard run compares it with the list of cargo itself (`--cargo`), so neither list can lose a target alone.
-          A new test file needs no row: the hash of its name gives its shard.
+          A new test file needs no row: the hash of its name gives its shard. A target that is too long for one shard
+          is split by test (one `split` row for each `#[test]`, run with `--exact`): a test with no row is red.
   parts   a job with a `part: [1, .., n]` matrix axis runs each of its steps in one part (`if: matrix.part == K`), in all
           but one part (`!=`), or in every part (no condition). A step whose part is gone is a problem, never a skip.
   runs    build_test runs all test binaries once for each feature set of NEEDED, compared after the feature graph of
@@ -50,6 +50,40 @@ def shard_table(tier: str) -> tuple[int, list[tuple[str, int]], dict[int, int]]:
     rows = [r for r in rows if r[1] == tier]
     return (sum(int(r[2]) for r in rows if r[0] == "shards"), [(r[2], int(r[3])) for r in rows if r[0] == "pin"],
             {int(r[2]): int(r[3]) for r in rows if r[0] == "floor"})
+
+
+def split_table(tier: str) -> dict[str, list[tuple[int, str]]]:
+    out: dict[str, list[tuple[int, str]]] = {}
+    for r in (ln.split("\t") for ln in SHARDS.read_text(encoding="utf-8").splitlines()):
+        if r[:2] == ["split", tier]:
+            out.setdefault(r[2], []).append((int(r[3]), r[4]))
+    return out
+
+
+def test_names(target: str, tests: Path = cfg.TESTS) -> list[str]:
+    return re.findall(r"^#\[test\]\n(?:#\[.*\]\n)*fn (\w+)", (tests / f"{target}.rs").read_text(encoding="utf-8"), re.M)
+
+
+def split_problems(splits: dict[str, list[tuple[int, str]]], targets: list[str], pins: list[tuple[str, int]], n: int,
+                   tests: Path = cfg.TESTS) -> list[str]:
+    out = []  # each test of a split target in exactly one shard of 1 to n
+    for target, rows in splits.items():
+        if target not in targets or target in {t for t, _ in pins}:
+            out.append(f"the split target {target} is no test target of the tier, or it is pinned too")
+            continue
+        have, listed = test_names(target, tests), [t for _, t in rows]
+        out += [f"test {target}::{t} is in {listed.count(t) or 'no'} shard(s), want 1" for t in have if listed.count(t) != 1]
+        out += [f"a split row names {target}::{t}, which is no test" for t in sorted(set(listed) - set(have))]
+        out += [f"a split row of {target} names shard {k}, the tier has {n}" for k, _ in rows if not 1 <= k <= n]
+    return out
+
+
+def split_lists(targets: list[str], n: int, pins: list[tuple[str, int]], splits: dict) -> list[list[str]]:
+    lists = shard_lists([t for t in targets if t not in splits], n, pins)
+    for target, rows in splits.items():
+        for k in sorted({k for k, _ in rows if 1 <= k <= n}):
+            lists[k - 1].append(target)
+    return lists
 
 
 def tier_features(tier: str) -> set[str]:
@@ -112,8 +146,12 @@ def tier_plan(tier: str, tests: Path = cfg.TESTS) -> tuple[list[list[str]], dict
     n, pins, floors = shard_table(tier)
     whole = int(re.search(rf"^FLOOR_TESTS_{tier}=(\d+)", cfg.GATE.read_text(encoding="utf-8"), re.M).group(1))
     targets = tier_targets(tier, tests)
-    lists = shard_lists(targets, n, pins) if n else []
-    return lists, floors, shard_problems(targets, lists, pins, floors, whole, named_targets(tier))
+    splits = split_table(tier)
+    lists = split_lists(targets, n, pins, splits) if n else []
+    once = [[t for t in x if t not in splits] for x in lists]
+    rest = [t for t in targets if t not in splits]
+    named = [t for t in named_targets(tier) if t not in splits]
+    return lists, floors, shard_problems(rest, once, pins, floors, whole, named) + split_problems(splits, targets, pins, n, tests)
 
 
 def part_problems(job: str, body: str) -> tuple[list[str], list[tuple[str, list[int]]]]:
@@ -211,7 +249,10 @@ heads = [("@lib", "Running unittests src/lib.rs (t/deps/l-1)")] * ("--lib" in ar
 heads += [("@bins", "Running unittests src/bin/mindc.rs (t/deps/mindc-1)")] * ("--bins" in args)
 heads += [("@doc", "Doc-tests mind")] * ("--doc" in args)
 heads += [(args[i + 1], f"Running tests/{args[i + 1]}.rs (t/deps/x-1)") for i, a in enumerate(args) if a == "--test"]
+exact = args[args.index("--exact") + 1:] if "--exact" in args else []
 for name, head in (h for h in heads if h[0] != drop):
+    if exact:
+        head += f"\nrunning {len(exact) - int(os.environ.get('FAKE_LOSE', '0'))} tests"
     print(f"     {head}\ntest result: ok. {os.environ['FAKE_TESTS']} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out")
     open(os.environ["FAKE_RUNS"], "a").write(name + "\n")
 sys.exit(101 if os.environ.get("FAKE_DOC_FAILS") and "--doc" in args else 0)
@@ -237,7 +278,12 @@ def _shard_run(shard: str, extra_target: str = "", **env: str) -> tuple[int, str
 def _shard_run_cases(check, n: int, lists: list[list[str]]) -> None:
     green = [_shard_run(f"{k}/{n}") for k in range(1, n + 1)]
     check("the gate script passes each shard", [rc for rc, _, _ in green], [0] * n)
-    check("the shards of the script run each target of the tier once", sorted(t for _, _, ran in green for t in ran), sorted(tier_targets("exec")))
+    splits = split_table("exec")
+    want_ran = [t for t in tier_targets("exec") if t not in splits] + [t for t, r in splits.items() for _ in {k for k, _ in r}]
+    check("the shards of the script run each target once, a split target once a shard", sorted(t for _, _, ran in green for t in ran), sorted(want_ran))
+    part = next(iter(splits.values()))[0][0]
+    rc, out, _ = _shard_run(f"{part}/{n}", FAKE_LOSE="1")
+    check("planted fault, a split target that ran one test less: the gate script is red", (rc != 0, "of the split target" in out), (True, True))
     one = next(t for t in lists[0] if not t.startswith("@"))
     doc = next(k for k, x in enumerate(lists, 1) if "@doc" in x)
     for name, shard, kw, want in (
@@ -257,9 +303,19 @@ def self_test(check) -> None:
     ci_prior_run.self_test(check, CI)
     n, pins, floors = shard_table("exec")
     targets, whole = tier_targets("exec"), sum(floors.values())
-    slow, lists = pins[0][0], shard_lists(targets, n, pins)
-    check("the shards of tier exec hold each target once", sorted(t for x in lists for t in x), sorted(targets))
-    planted = lambda p, t=targets, f=floors, w=whole: "\n".join(shard_problems(t, shard_lists(t, n, p), p, f, w, []))
+    splits = split_table("exec")
+    whole_targets, shared = [t for t in targets if t not in splits], [t for t, r in splits.items() for _ in {k for k, _ in r}]
+    slow, lists = pins[0][0], split_lists(targets, n, pins, splits)
+    check("the shards of tier exec hold each target once, a split target in its shards",
+          sorted(t for x in lists for t in x), sorted(whole_targets + shared))
+    planted = lambda p, t=whole_targets, f=floors, w=whole: "\n".join(shard_problems(t, shard_lists(t, n, p), p, f, w, []))
+    target, rows = next(iter(splits.items()))
+    split_red = lambda r: "\n".join(split_problems({target: r}, targets, pins, n))
+    check("the real split rows have no problem", split_red(rows), "")
+    check("a test that is left out of the split plan is red", f"{target}::{rows[0][1]} is in no shard(s)" in split_red(rows[1:]), True)
+    check("a test in two shards is red", "is in 2 shard(s)" in split_red([*rows, (rows[0][0] % n + 1, rows[0][1])]), True)
+    check("a split row with no test is red", "which is no test" in split_red([*rows, (1, "gone_test")]), True)
+    check("a split row for a shard that ci.yml does not run is red", f"names shard {n + 1}" in split_red([(n + 1, rows[0][1]), *rows[1:]]), True)
     check("the real pins and floors have no problem", planted(pins), "")
     check("a target pinned to a shard that ci.yml does not run is in no shard",
           f"{slow} is in no shard(s)" in planted([(slow, n + 1), *pins[1:]]), True)
@@ -283,7 +339,7 @@ def self_test(check) -> None:
     check("two new test files are targets, each in one shard, with no row", ({"a_new_run", "a_new_folder"} <= set(new), shard_problems(
         new, shard_lists(new, n, []), [], floors, whole, [])), (True, []))
     check("a new test file that no shard holds is red",
-          "a_new_run is in no shard(s)" in "\n".join(shard_problems([*targets, "a_new_run"], lists, pins, floors, whole, [])), True)
+          "a_new_run is in no shard(s)" in "\n".join(shard_problems([*whole_targets, "a_new_run"], shard_lists(whole_targets, n, pins), pins, floors, whole, [])), True)
     unit = lambda kind, name, **more: {"kind": [kind], "name": name, "test": True, "doctest": False, **more}
     meta = {"packages": [{"targets": [unit("lib", "l", doctest=True), unit("bin", "b"), unit("test", "t"), unit("bench", "x", test=False),
                                       unit("test", "off", **{"required-features": ["none"]}), unit("example", "e")]}]}
@@ -294,11 +350,11 @@ def self_test(check) -> None:
     check("cross-module-imports without std-surface in Cargo.toml needs a run of its own", run_problems(workflow_jobs(CI)["build_test"], apart),
           ["job build_test: no run of all tests has the features cross-module-imports"])
     check("the real ci.yml has no problem", _ci(), "")
-    tier, key, bt = "part: [1, 2, 3, 4, 5]", "part: [1, 2, 3, 4]\n", "part: [1, 2]\n"
+    tier, key, bt = "part: [1, 2, 3, 4, 5, 6, 7]", "part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]\n", "part: [1, 2, 3, 4]\n"
     for name, edits, want in (
-            ("part 5 of the tier job lost (tiers lowering and pkg)", [(tier, "part: [1, 2, 3, 4]")], "Tier 'lowering'"),
-            ("shard 4 of the tier job lost", [(tier, "part: [1, 2, 3, 5]")], "without a gap"),
-            ("part 4 of the self-host job lost", [(key, "part: [1, 2, 3]\n")], "value-shape gate (native_lane_value_shapes_smoke.py)' runs in no"),
+            ("part 7 of the tier job lost (tiers lowering and pkg)", [(tier, "part: [1, 2, 3, 4, 5, 6]")], "Tier 'lowering'"),
+            ("shard 6 of the tier job lost", [(tier, "part: [1, 2, 3, 4, 5, 7]")], "without a gap"),
+            ("parts 6 to 11 of the self-host job lost", [(key, "part: [1, 2, 3, 4, 5]\n")], "value-shape gate (native_lane_value_shapes_smoke.py)' runs in no"),
             ("part 2 of build_test lost", [(bt, "part: [1]\n")], "std-surface + cross-module-imports together)' runs in no"),
             ("the one run of both features lost", [("--features std-surface,cross-module-imports\n", "--features std-surface\n")],
              "no run of all tests has the features cross-module-imports"),
@@ -307,12 +363,12 @@ def self_test(check) -> None:
             ("the same binaries run again", [("--features std-surface,cross-module-imports\n", "--features std-surface,cross-module-imports\n"
              "          cargo test --locked --no-default-features --features cross-module-imports\n")], "are the same binaries"),
             ("the part axis of build_test lost", [("        " + bt, "")], "build_test: a step reads matrix.part"),
-            ("a fifth part of the self-host job with no step", [(key, "part: [1, 2, 3, 4, 5]\n")], "part 5 runs no step"),
+            ("a twelfth part of the self-host job with no step", [(key, "part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]\n")], "part 12 runs no step"),
             ("a runner lost from the os axis (its include row becomes a job with no part)", [(", windows-2025]", "]")], "include rows"),
-            ("the tier call with another N", [("matrix.part }}/4", "matrix.part }}/5")], "/5 in the parts"),
-            ("the tier call with a fixed shard", [("--shard ${{ matrix.part }}/4", "--shard 1/4")], "shard 1/4 in the parts"),
-            ("the tier step in every part", [("        if: matrix.part != 5\n", "")], "in the parts [1, 2, 3, 4, 5]"),
-            ("a part condition with ||", [("if: matrix.part != 5", "if: matrix.part != 5 || true")], "runs in no known part"),
+            ("the tier call with another N", [("matrix.part }}/6", "matrix.part }}/5")], "/5 in the parts"),
+            ("the tier call with a fixed shard", [("--shard ${{ matrix.part }}/6", "--shard 1/6")], "shard 1/6 in the parts"),
+            ("the tier step in every part", [("        if: matrix.part != 7\n", "")], "in the parts [1, 2, 3, 4, 5, 6, 7]"),
+            ("a part condition with ||", [("if: matrix.part != 7", "if: matrix.part != 7 || true")], "runs in no known part"),
             ("two parts with one check name", [("LLVM ${{ matrix.llvm }}, part ${{ matrix.part }})", "LLVM ${{ matrix.llvm }})")],
              "same check name")):
         check(f"planted fault, {name}: red", want in _ci(*edits), True)
@@ -333,7 +389,9 @@ def main(argv: list[str]) -> int:
     if wrong:
         print("\n".join(f"  - {p}" for p in wrong[:20]), file=sys.stderr)
         return 1
-    print("\n".join([str(floors[k]), *lists[k - 1]]))
+    splits = split_table(tier)
+    names = [f"{t}=" + ",".join(x for s, x in splits[t] if s == k) if t in splits else t for t in lists[k - 1]]
+    print("\n".join([str(floors[k]), *names]))
     return 0
 
 
