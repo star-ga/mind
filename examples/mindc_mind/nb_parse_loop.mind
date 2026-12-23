@@ -5,6 +5,7 @@
 // The recursive core, part 5: `while` and the range `for`.
 
 import std.vec;
+import nb_emit_core;
 import nb_ast;
 import nb_lastdef;
 import nb_lex_kinds;
@@ -32,6 +33,41 @@ pub fn parse_while(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     pr_new(after_body, w)
 }
 
+// 1 when the words of the header `for NAME in LO..HI {` stand at their places: the lower
+// bound ends at token `dots` and the upper one at `open`. parse_for steps over them, so
+// without this test it took any other token there.
+pub fn for_header_ok(toks: Vec, buf: i64, pos: i64, dots: i64, open: i64) -> i64 {
+    if at_eof(toks, open) == 1 {
+        return 0;
+    }
+    if tok_kind(toks, pos + 1) != tk_ident() {
+        return 0;
+    }
+    let w: i64 = tok_lo(toks, pos + 2);
+    if tok_hi(toks, pos + 2) != w + 2 {
+        return 0;
+    }
+    if load_byte(buf, w) != 105 {
+        return 0;
+    }
+    if load_byte(buf, w + 1) != 110 {
+        return 0;
+    }
+    if tok_kind(toks, dots) != tk_dot() {
+        return 0;
+    }
+    if tok_kind(toks, dots + 1) != tk_dot() {
+        return 0;
+    }
+    if tok_hi(toks, dots) != tok_lo(toks, dots + 1) {
+        return 0;
+    }
+    if tok_kind(toks, open) == tk_lbrace() {
+        return 1;
+    }
+    0
+}
+
 pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
     let kw_lo: i64 = tok_lo(toks, pos);
     let var_lo: i64 = tok_lo(toks, pos + 1);
@@ -40,6 +76,12 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
     let after_lo: i64 = pr_pos(lo_res);
     let hi_res: ParseResult = parse_expr_ns(toks, after_lo + 2, buf, 1);
     let after_hi: i64 = pr_pos(hi_res);
+    if for_header_ok(toks, buf, pos, after_lo, after_hi) == 0 {
+        __mind_store_i64(out + 0, ast_new_leaf(ast_unsupported(), kw_lo, var_hi));
+        __mind_store_i64(out + 8, 0);
+        __mind_store_i64(out + 16, 0);
+        return after_hi + 1;
+    }
 
     let body_acc0: Vec = vec_new();
     let body_res: ParseResult = parse_block_stmts(toks, after_hi + 1, buf, body_acc0, 0);
