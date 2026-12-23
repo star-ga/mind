@@ -69,27 +69,9 @@ fn with_imported_parts(main_source: &str) -> String {
     library
 }
 
-/// The compiler part file names in their one fixed order, read from the single
-/// list (`COMPILER_COMPONENTS` in `_selfhost_sources.py`), never copied here.
-pub fn compiler_components() -> Vec<String> {
-    let py = std::fs::read_to_string(repo().join("examples/mindc_mind/_selfhost_sources.py"));
-    let py = py.unwrap();
-    let list = py
-        .split("COMPILER_COMPONENTS")
-        .nth(1)
-        .and_then(|s| s.split("))").next());
-    let names = list
-        .expect("COMPILER_COMPONENTS")
-        .split('"')
-        .skip(1)
-        .step_by(2);
-    let parts: Vec<String> = names
-        .filter(|s| s.ends_with(".mind"))
-        .map(String::from)
-        .collect();
-    assert!(!parts.is_empty(), "COMPILER_COMPONENTS lists no part");
-    parts
-}
+#[path = "../common/compiler_parts.rs"]
+mod compiler_parts;
+pub use compiler_parts::compiler_components;
 
 /// The stdin image the self-host loop's first hop feeds the seed:
 /// `[8B user_lo][8B len][std seed blob ++ library \n selfhost_driver]`, the std
