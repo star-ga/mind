@@ -237,7 +237,7 @@ pub fn parse(toks: Vec, buf: i64) -> i64 {
     let s: i64 = pr_node(res);
     let items_addr: i64 = ast_child0(s);
     let items_len: i64 = ast_aux(s);
-    // The span of a program is the place of a value that nobody takes, or 0.
+    // The span of a program is the place of its first type mismatch, or 0.
     let untaken: i64 = cn_untaken(named);
     ast_new_program(untaken, untaken, items_addr, items_len)
 }

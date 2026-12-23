@@ -6,10 +6,14 @@
 
 import std.vec;
 import nb_ast;
+import nb_const_names;
+import nb_float_lit;
 import nb_lex_kinds;
+import nb_paren;
 import nb_parse_node;
 import nb_parse_result;
 import nb_parse_words;
+import nb_parse_const;
 import nb_parse_type_end;
 import nb_parse_expr;
 
@@ -137,6 +141,9 @@ pub fn parse_let(toks: Vec, pos: i64, buf: i64) -> ParseResult {
         let a_hi: i64 = ast_span_hi(pr_node(a_init));
         let a_let: i64 = ast_new_let(kw_lo, a_hi, name, 0, pr_node(a_init));
         __mind_store_i64(a_let + 48, let_arr_elem(buf, et_lo, et_hi));
+        if let_arr_fits(toks, buf, mp + 3, pr_node(a_init)) == 0 {
+            let _p: i64 = cn_untaken_put(toks, ast_span_lo(pr_node(a_init)));
+        }
         return pr_new(a_semi, a_let);
     }
     let ty_lo: i64 = tok_lo(toks, mp + 3);
@@ -191,6 +198,62 @@ pub fn let_ann_is_array(toks: Vec, mp: i64) -> i64 {
         return 1;
     }
     0
+}
+
+// 0 when the array literal `lit0` has another count of values than its type `[T; N]`, whose
+// `[` is token p, or a row of it than the inner type (E2001: a type mismatch).
+pub fn let_arr_fits(toks: Vec, buf: i64, p: i64, lit0: i64) -> i64 {
+    let lit: i64 = paren_inner(lit0);
+    if let_count_is(lit, let_arr_count(toks, buf, p)) == 0 {
+        return 0;
+    }
+    if tok_kind(toks, p + 1) != tk_lbracket() {
+        return 1;
+    }
+    if ast_kind(lit) != ast_array_lit() {
+        return 1;
+    }
+    let want: i64 = let_arr_count(toks, buf, p + 1);
+    let mut fits: i64 = 1;
+    let mut i: i64 = 0;
+    while i < ast_aux(lit) {
+        fits = fits * let_count_is(paren_inner(__mind_load_i64(ast_child1(lit) + i * 8)), want);
+        i = i + 1;
+    }
+    fits
+}
+
+pub fn let_count_is(lit: i64, want: i64) -> i64 {
+    if want < 0 {
+        return 1;
+    }
+    if ast_kind(lit) != ast_array_lit() {
+        return 1;
+    }
+    if ast_aux(lit) == want {
+        return 1;
+    }
+    0
+}
+
+// The count N of the array type `[T; N]` whose `[` is token p: a number or the name of a
+// constant, else -1.
+pub fn let_arr_count(toks: Vec, buf: i64, p: i64) -> i64 {
+    let n: i64 = let_arr_ann_after(toks, p + 1, 1) - 2;
+    if n <= p {
+        return 0 - 1;
+    }
+    if tok_kind(toks, n - 1) != tk_semi() {
+        return 0 - 1;
+    }
+    if tok_kind(toks, n) == tk_int() {
+        return parse_int_span(buf, tok_lo(toks, n), tok_hi(toks, n), 0);
+    }
+    let d: i64 = const_decl(toks, buf, tok_lo(toks, n), tok_hi(toks, n));
+    if d < 0 {
+        return 0 - 1;
+    }
+    const_read_init(toks, buf, d)
 }
 
 // Word 6 of a `let` with a written `[T; N]`: 1 for i64 elements, 2 for f64 elements, 0 for

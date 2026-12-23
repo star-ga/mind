@@ -13,7 +13,8 @@
 // has a length that 3 divides and a stream with its table has not. A row is one name:
 // [0] and [1] its span. The first extra word of the handle is the index of the rows: [0] its
 // slots, then for each slot the row + 1, or 0. The second one is the place of the first
-// form whose value nobody takes (form_taken in nb_parse_form.mind), or 0.
+// type mismatch that the parser sees, or 0: a form whose value nobody takes (form_taken in
+// nb_parse_form.mind) or an array literal with another count than its type (parse_let).
 
 import std.vec;
 import nb_lastdef;
@@ -148,7 +149,7 @@ pub fn cn_is_const(toks: Vec, buf: i64, lo: i64, hi: i64) -> i64 {
     1
 }
 
-// Keep `at` as the place of the first form whose value nobody takes.
+// Keep `at` as the place of the first type mismatch.
 pub fn cn_untaken_put(toks: Vec, at: i64) -> i64 {
     let h: i64 = cn_table(toks);
     if h == 0 {
