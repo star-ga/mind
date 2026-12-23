@@ -208,6 +208,8 @@ RECORD_BINDING_CASES = [
     ('literal-return', 'fn h() -> String { return "x"; }\npub fn probe() -> i64 { let s: String = h(); return 0; }\n'),
     ('literal-dup-print-empty', 'pub fn probe() -> i64 { let a: String = "k"; let b: String = "k"; print(""); return 1; }\n'),
     ('literal-name-arg', 'fn g(x: String) -> i64 { return 2; }\npub fn probe() -> i64 { let s: String = "q"; return g(s); }\n'),
+    # 1,025 literal-bound names in one fn: the table grows.
+    ('literal-names-1025', 'pub fn probe() -> i64 { ' + ''.join('let s%d: String = "a"; ' % i for i in range(1025)) + 'return 0; }\n'),
 ]
 
 # Else forms in or around a returning block: the reference accepts each one and the self-host emitter
@@ -242,8 +244,6 @@ RECORD_BINDING_REFUSED_CASES = [
     ('literal-let-string-print', 'fn h(t: i64) -> String { return "x"; }\npub fn probe() -> i64 { let s: String = h(1); print(s); return 0; }\n'),
     ('literal-let-untyped-print', 'fn h() -> String { return "x"; }\npub fn probe() -> i64 { let s = h(); print(s); return 0; }\n'),
     ('literal-struct-lit', 'struct P { x: i64 }\npub fn probe() -> i64 { let p: P = P { x: 1 }; print("s"); return p.x; }\n'),
-    # More literal-bound names in one fn than the scan table holds (sl_names_cap).
-    ('literal-name-cap', 'pub fn probe() -> i64 { ' + ''.join('let s%d: String = "a"; ' % i for i in range(1025)) + 'return 0; }\n'),
 ]
 
 

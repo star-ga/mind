@@ -499,14 +499,14 @@ def main():
             fails += 1
 
     cap_rc = run_native(alias_cap_fixture())
-    cap_ok = cap_rc is None
-    print(f"  {'PASS' if cap_ok else 'FAIL'}  local_alias_cap_refusal  native rc={cap_rc}(want empty)")
+    cap_ok = cap_rc == 0
+    print(f"  {'PASS' if cap_ok else 'FAIL'}  local_alias_4097  native rc={cap_rc}(want 0)")
     if not cap_ok:
         fails += 1
 
-    cap_m = nfn_mic3(alias_cap_fixture())
-    cap_m_ok = cap_m == b""
-    print(f"  {'PASS' if cap_m_ok else 'FAIL'}  local_alias_cap_mic3_refusal  nb_len={len(cap_m)}(want empty)")
+    cap_m, cap_o = nfn_mic3(alias_cap_fixture()), oracle_mic3(alias_cap_fixture())
+    cap_m_ok = cap_m != b"" and cap_m == cap_o
+    print(f"  {'PASS' if cap_m_ok else 'FAIL'}  local_alias_4097_mic3  nb_len={len(cap_m)}(want the bytes of the oracle)")
     if not cap_m_ok:
         fails += 1
 
