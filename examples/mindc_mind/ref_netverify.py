@@ -60,6 +60,14 @@ CASES = [
     ("mul 6*7", "return 6 * 7;", 42, "OK"),
     ("mixed (a&b)*c", "let a:i64=6; let b:i64=3; let c:i64=4; return (a & b) * c;", 8, "OK"),
     ("bitand-with-deref-rhs a&*r", "let x:i64=3; let r=&x; return 6 & *r;", 2, "OK"),
+    # --- a `let` hides a parameter of the same name: each part of a reference means the `let` ---
+    ("hidden name, &x", "fn f(x:i64)->i64{ let x:i64=5; let r=&x; return *r; }\nfn main()->i64{ return f(1); }", 5, "OK"),
+    ("hidden name, *r", "fn f(r:i64)->i64{ let x:i64=5; let r=&x; return *r; }\nfn main()->i64{ return f(1); }", 5, "OK"),
+    ("hidden name, *r = 9", "fn f(r:i64)->i64{ let mut x:i64=7; let r=&x; *r=9; return x; }\nfn main()->i64{ return f(1); }", 9, "OK"),
+    ("hidden name, *r = v, v is i64 and not f64",
+     "fn f(v:f64)->i64{ let v:i64=3; let mut a:i64=7; let r=&a; *r=v; return a; }\nfn main()->i64{ return f(1.5); }", 3, "OK"),
+    ("refuse hidden name, *r = v, v is f64 and not i64",
+     "fn f(v:i64)->i64{ let v:f64=1.5; let mut a:i64=7; let r=&a; *r=v; return a; }\nfn main()->i64{ return f(1); }", None, "0B"),
     # --- fail-closed: unsupported ref shapes MUST refuse 0B ---
     ("refuse &a[i]", "let a=[1,2,3]; let r=&a[1]; return *r;", None, "0B"),
     ("refuse &p.field", "struct P{x:i64}\nfn main()->i64{ let p=P{x:5}; let r=&p.x; return *r; }", None, "0B"),
