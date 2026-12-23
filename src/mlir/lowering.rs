@@ -14,6 +14,8 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
+#[cfg(feature = "std-surface")]
+use std::rc::Rc;
 
 use super::zeroed_empty;
 use crate::eval::mlir_dynamic::{self, SizeOf};
@@ -23,6 +25,9 @@ use crate::mlir::gemm_tuning::*;
 use crate::opt::ir_canonical::canonicalize_module;
 use crate::types::{ConvPadding, DType, ShapeDim};
 
+#[cfg(all(test, feature = "std-surface"))]
+#[path = "fn_table_sharing_tests.rs"]
+mod fn_table_sharing_tests;
 #[cfg(feature = "std-surface")]
 #[path = "memory_address.rs"]
 mod memory_address;
@@ -490,21 +495,19 @@ struct LoweringContext {
     /// it to emit each `func.func` parameter and the `-> T` return slot with the
     /// declared float type instead of the default i64 ABI, and to seed each
     /// f64/f32 param's `ValueKind` so the scalar BinOp dispatch and the return
-    /// see them as floats. Shared by value into each FnDef sub-context (like
-    /// `extern_c_fns`) so nested definitions resolve too. Empty for i64-only
-    /// modules → byte-identical lowering. Gated.
+    /// see them as floats. Every sub-context shares it; a write (`Rc::make_mut`)
+    /// stays in the context that writes. Empty for i64-only modules. Gated.
     #[cfg(feature = "std-surface")]
-    fn_signatures: std::collections::BTreeMap<String, (Vec<String>, Option<String>)>,
+    fn_signatures: Rc<BTreeMap<String, (Vec<String>, Option<String>)>>,
     /// NARROW-INT ABI — per-fn parameter `ValueKind`s derived from the ORIGINAL
     /// `TypeAnn` list (not the ABI string table above, which is signedness-lossy:
     /// both `i32` and `u32` stringify to `"i32"`). Keyed by fn name, parallel to
     /// `fn_signatures`. The `Instr::FnDef` arm reads it to seed each param's
     /// `ValueKind` so the scalar BinOp dispatch picks signed vs unsigned ops
-    /// (`divsi`/`divui`, `shrsi`/`shrui`, `slt`/`ult`…). Shared by value into
-    /// each FnDef sub-context (like `fn_signatures`). Empty for modules with no
-    /// narrow-int / bool params → byte-identical lowering. Gated.
+    /// (`divsi`/`divui`, `shrsi`/`shrui`, `slt`/`ult`…). Shared like
+    /// `fn_signatures`. Empty for modules with no narrow-int / bool params. Gated.
     #[cfg(feature = "std-surface")]
-    fn_param_kinds: std::collections::BTreeMap<String, Vec<ValueKind>>,
+    fn_param_kinds: Rc<BTreeMap<String, Vec<ValueKind>>>,
     /// NARROW-INT CALL ABI — each user fn's declared RETURN `ValueKind`
     /// (signedness-preserving, from its return `TypeAnn`), so a `func.call`
     /// site can type its result at the callee's real return width and track
@@ -513,7 +516,7 @@ struct LoweringContext {
     /// record `ScalarI64` everywhere → call results tracked identically to
     /// before (byte-identical).
     #[cfg(feature = "std-surface")]
-    fn_ret_kind: std::collections::BTreeMap<String, ValueKind>,
+    fn_ret_kind: Rc<BTreeMap<String, ValueKind>>,
     /// NARROW-INT ABI — the declared MLIR return type of the `func.func`
     /// currently being lowered (`"i32"`/`"i64"`/`"f64"`/…), set by the
     /// `Instr::FnDef` arm on each body sub-context before it walks the body.
@@ -526,7 +529,7 @@ struct LoweringContext {
     /// i64-only modules → the reconcile is a no-op and lowering stays
     /// byte-identical. Gated.
     #[cfg(feature = "std-surface")]
-    fn_ret_abi: Option<String>,
+    fn_ret_abi: Option<Rc<str>>,
 }
 
 /// One enclosing `while` loop, for break/continue codegen.
@@ -610,11 +613,11 @@ impl LoweringContext {
             #[cfg(feature = "std-surface")]
             needs_malloc: false,
             #[cfg(feature = "std-surface")]
-            fn_signatures: std::collections::BTreeMap::new(),
+            fn_signatures: Rc::default(),
             #[cfg(feature = "std-surface")]
-            fn_param_kinds: std::collections::BTreeMap::new(),
+            fn_param_kinds: Rc::default(),
             #[cfg(feature = "std-surface")]
-            fn_ret_kind: std::collections::BTreeMap::new(),
+            fn_ret_kind: Rc::default(),
             #[cfg(feature = "std-surface")]
             fn_ret_abi: None,
         }
@@ -1108,9 +1111,9 @@ impl LoweringContext {
     /// propagation is byte-identical for them.
     #[cfg(feature = "std-surface")]
     fn inherit_fn_abi(&self, sub: &mut LoweringContext) {
-        sub.fn_signatures = self.fn_signatures.clone();
-        sub.fn_param_kinds = self.fn_param_kinds.clone();
-        sub.fn_ret_kind = self.fn_ret_kind.clone();
+        sub.fn_signatures = Rc::clone(&self.fn_signatures);
+        sub.fn_param_kinds = Rc::clone(&self.fn_param_kinds);
+        sub.fn_ret_kind = Rc::clone(&self.fn_ret_kind);
         sub.fn_ret_abi = self.fn_ret_abi.clone();
         // BOOL-ABI i1 TRACKING: seed the sub-context with the enclosing
         // context's physically-i1 set. The sub-contexts inherit `values`
@@ -3695,15 +3698,12 @@ impl LoweringContext {
                 // `llvm.call` emitted inside a user fn body resolves
                 // correctly against the module-level extern declarations.
                 sub.extern_c_fns = self.extern_c_fns.clone();
-                // RFC 0012 §5.1: inherit the fn-signature table so the param /
-                // return ABI types resolve here and inside nested definitions.
-                sub.fn_signatures = self.fn_signatures.clone();
-                // NARROW-INT ABI: inherit the signedness-preserving param kinds
-                // so nested definitions seed u32/i32/bool params correctly too.
-                sub.fn_param_kinds = self.fn_param_kinds.clone();
-                // NARROW-INT CALL ABI: inherit callee return kinds so a
-                // `func.call` inside this body types its result correctly.
-                sub.fn_ret_kind = self.fn_ret_kind.clone();
+                // RFC 0012 §5.1 + NARROW-INT ABI: share the signatures, the
+                // signedness-preserving param kinds and the callee return kinds,
+                // so calls and nested definitions in this body keep their types.
+                sub.fn_signatures = Rc::clone(&self.fn_signatures);
+                sub.fn_param_kinds = Rc::clone(&self.fn_param_kinds);
+                sub.fn_ret_kind = Rc::clone(&self.fn_ret_kind);
                 // RFC 0012 §5.1 — recover this fn's declared param / return ABI
                 // types. Default to all-i64 (legacy ABI) when no signature was
                 // recorded (e.g. an IR built directly, not via `lower_to_ir`),
@@ -3723,7 +3723,7 @@ impl LoweringContext {
                 // real SSA width with it (trunci an i64 into an `-> i32` result,
                 // extsi/extui a narrow value into an `-> i64` result). No-op for
                 // i64-only fns (`ret_abi == "i64"`), so lowering stays identical.
-                sub.fn_ret_abi = Some(ret_abi.to_string());
+                sub.fn_ret_abi = Some(ret_abi.into());
                 // Seed each parameter's `ValueKind`. Prefer the signedness-
                 // preserving `fn_param_kinds` table (so `u32` seeds `ScalarU32`,
                 // distinct from `i32`/`ScalarI32`, and `bool` seeds `ScalarBool`);
@@ -11283,13 +11283,13 @@ pub fn lower_ir_to_mlir_with_entry(
     for (name, (param_types, ret_type)) in &module.fn_signatures {
         let params: Vec<String> = param_types.iter().map(type_ann_to_abi_mlir).collect();
         let ret = ret_type.as_ref().map(type_ann_to_abi_mlir);
-        ctx.fn_signatures.insert(name.clone(), (params, ret));
+        Rc::make_mut(&mut ctx.fn_signatures).insert(name.clone(), (params, ret));
         // NARROW-INT ABI: also record the signedness-preserving param kinds so
         // the FnDef arm can seed `u32` distinctly from `i32` (the ABI string
         // table above collapses both to "i32"). i64-only modules record all
         // `ScalarI64` here → identical seeding to before.
         let param_kinds: Vec<ValueKind> = param_types.iter().map(type_ann_to_value_kind).collect();
-        ctx.fn_param_kinds.insert(name.clone(), param_kinds);
+        Rc::make_mut(&mut ctx.fn_param_kinds).insert(name.clone(), param_kinds);
         // NARROW-INT CALL ABI: the callee's signedness-preserving RETURN kind.
         // `bool` (and a unit/no return) collapse to `ScalarI64` because the ABI
         // return slot is i64 (see `type_ann_to_abi_mlir`), so the call result is
@@ -11299,7 +11299,7 @@ pub fn lower_ir_to_mlir_with_entry(
             Some(ValueKind::ScalarBool) | None => ValueKind::ScalarI64,
             Some(k) => k,
         };
-        ctx.fn_ret_kind.insert(name.clone(), ret_kind);
+        Rc::make_mut(&mut ctx.fn_ret_kind).insert(name.clone(), ret_kind);
     }
 
     for (idx, instr) in module.instrs.iter().enumerate() {
