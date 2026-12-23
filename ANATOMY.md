@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4174 | **Est. tokens:** ~6,785,666
-**Generated:** 2026-12-23 07:30 UTC
+**Files:** 4174 | **Est. tokens:** ~6,785,743
+**Generated:** 2026-12-23 07:57 UTC
 
 ## Token Budget Guide
 
@@ -123,8 +123,8 @@
 | `examples/quant/monte_carlo_gbm/` | 2 | ~13,995 |
 | `examples/quant/portfolio_risk/` | 2 | ~19,924 |
 | `examples/research/` | 2 | ~518 |
-| `examples/twelve_days/` | 4 | ~1,621 |
-| `examples/twelve_days/short/` | 2 | ~253 |
+| `examples/twelve_days/` | 4 | ~1,715 |
+| `examples/twelve_days/short/` | 2 | ~236 |
 | `examples/typecheck/` | 5 | ~14,553 |
 | `examples/zoo/` | 6 | ~12,518 |
 | `experiments/global-vs-local/` | 7 | ~6,487 |
@@ -2366,14 +2366,14 @@
 - `tiny_edge_model.mind` (~1876 tok, huge) — Tiny Edge Model Example
 ### `examples/twelve_days/`
 
-- `Mind.toml` (~65 tok, small) — [package]
-- `README.md` (~492 tok, medium) — The Twelve Days of Christmas
 - `expected_stdout.txt` (~590 tok, large) — On the first day of Christmas my true love gave to me
 - `main.mind` (~474 tok, medium) — The Twelve Days of Christmas, in MIND.
+- `Mind.toml` (~65 tok, small) — [package]
+- `README.md` (~586 tok, large) — The Twelve Days of Christmas
 ### `examples/twelve_days/short/`
 
+- `main.mind.txt` (~177 tok, small) — use std.string;fn m(p:i64,k:i64)->bool{let s=string_addr("!ek;dc i@bK'(q)-[w]*%n
 - `Mind.toml` (~59 tok, small) — [package]
-- `main.mind.txt` (~194 tok, small) — import std.io;import std.string;fn m(p:i64,n:i64,d:i64)->i64{let s=string_addr("
 ### `examples/typecheck/`
 
 - `bootstrap_smoke.py` (~2608 tok, huge)
