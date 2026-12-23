@@ -12,7 +12,10 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
+import nb_paren;
 import nb_parse_words;
+import nb_prim_desc;
+import nb_struct_reg;
 import nb_type_tag;
 
 // The type of `node`, lowered to `slot`: the tag of the slot. A bare expression
@@ -35,6 +38,60 @@ pub fn nb_bound_dtype(buf: i64, type_leaf: i64, init_dt: i64) -> i64 {
         return t;
     }
     init_dt
+}
+
+// ---- A value in a place with a type ----
+// An f64 and a number of another type change into each other by `as` only (E2001): the place
+// keeps the bits of the value, and a reader takes them for the type of the place.
+
+// 1 when a value with the tag `tag` is none of the written type buf[lo..hi). 0 for a type that
+// is no primitive one: its name does not say the class of its value.
+pub fn nb_type_differs(buf: i64, lo: i64, hi: i64, tag: i64) -> i64 {
+    let c: i64 = prim_code_of(buf, lo, hi);
+    if c < 0 {
+        return 0;
+    }
+    nb_tags_differ(prim_code_is_float(c), tag)
+}
+
+// 1 when one of the two tags is that of an f64 and the other is not.
+pub fn nb_tags_differ(a: i64, b: i64) -> i64 {
+    if nbn_scalar_tag(a) == nbn_scalar_tag(b) {
+        return 0;
+    }
+    1
+}
+
+// The type of a `let`, for the tag of its value. A written `[T; N]` has no type leaf: word 6
+// has its element type (let_arr_elem), and the literal has the tag of an array of f64 or none.
+pub fn nb_let_differs(buf: i64, stmt: i64, tag: i64) -> i64 {
+    let ty: i64 = ast_child1(stmt);
+    if ty != 0 {
+        return nb_type_differs(buf, ast_span_lo(ty), ast_span_hi(ty), tag);
+    }
+    if ast_aux(stmt) == 0 {
+        return 0;
+    }
+    if ast_kind(paren_inner(ast_child2(stmt))) != ast_array_lit() {
+        return 0;
+    }
+    nb_tags_differ(ast_aux(stmt) - 1, nbn_elem_tag(tag))
+}
+
+// The declared type of field j of struct k (k < 0: no declaration).
+pub fn nb_field_differs(srt: i64, buf: i64, k: i64, j: i64, tag: i64) -> i64 {
+    if k < 0 {
+        return 0;
+    }
+    nb_type_differs(buf, srt_field_type_lo(srt, k, j), srt_field_type_hi(srt, k, j), tag)
+}
+
+// The type tag of field j of struct k as declared (k < 0: no declaration).
+pub fn nb_field_tag(srt: i64, buf: i64, k: i64, j: i64) -> i64 {
+    if k < 0 {
+        return 0;
+    }
+    nbn_type_tag(buf, srt_field_type_lo(srt, k, j), srt_field_type_hi(srt, k, j))
 }
 
 // The class of the value of a value-if in `dst`: that of the branches that reach

@@ -105,6 +105,7 @@ import nb_type_tag;
 import nb_parse_attr;
 import nb_parse_top;
 import nb_parse_type_end;
+import nb_parse_form;
 import nb_table;
 import nb_struct_reg;
 import nb_struct_order;
@@ -30225,7 +30226,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // equal physical widths are insufficient: both also describe unrelated
         // record handles. Keep lowering for id lockstep, but poison the whole
         // artifact when owner provenance is missing, ambiguous, or mismatched.
-        if nb_call_record_owner_args_ok(callee, args_addr, args_len, buf, lets, lcell, 0) == 0 {
+        if nb_call_record_owner_args_ok(callee, args_addr, args_len, arg_dts, buf, lets, lcell, 0) == 0 {
             __mind_store_i64(lcell + 80, 1)
         }
         if nb_origin_args_ok(callee, ids, args_len, buf, lcell) == 0 {
@@ -31169,7 +31170,7 @@ pub fn nb_expr_struct_owner(node: i64, buf: i64, lets: i64, lcell: i64) -> i64 {
 // record calls. Unknown owner provenance then refuses. An unresolved callee is
 // outside this source-FnDef check; intrinsic/profile admission remains on its
 // existing path.
-pub fn nb_call_record_owner_args_ok(callee: i64, args_addr: i64, args_len: i64, buf: i64, lets: i64, lcell: i64, i: i64) -> i64 {
+pub fn nb_call_record_owner_args_ok(callee: i64, args_addr: i64, args_len: i64, arg_dts: i64, buf: i64, lets: i64, lcell: i64, i: i64) -> i64 {
     let at: i64 = __mind_load_i64(lcell + 88);
     if at == 0 {
         return 0;
@@ -31190,6 +31191,7 @@ pub fn nb_call_record_owner_args_ok(callee: i64, args_addr: i64, args_len: i64, 
     }
     let pnode: i64 = __mind_load_i64(ast_child1(fnode) + i * 8);
     let pty: i64 = ast_child1(pnode);
+    let _ta: i64 = nb_mismatch(lcell, __mind_load_i64(args_addr + i * 8), nb_type_differs(buf, ast_span_lo(pty), ast_span_hi(pty), __mind_load_i64(arg_dts + i * 8)));
     let srt: i64 = __mind_load_i64(lcell + 24);
     let expected: i64 = nb_srt_unique_by_name(srt, buf, ast_span_lo(pty), ast_span_hi(pty));
     if expected == 0 - 2 {
@@ -31211,7 +31213,7 @@ pub fn nb_call_record_owner_args_ok(callee: i64, args_addr: i64, args_len: i64, 
             return 0;
         }
     }
-    nb_call_record_owner_args_ok(callee, args_addr, args_len, buf, lets, lcell, i + 1)
+    nb_call_record_owner_args_ok(callee, args_addr, args_len, arg_dts, buf, lets, lcell, i + 1)
 }
 
 // Match a reachable return value to the enclosing function's declared source
@@ -31670,12 +31672,43 @@ pub fn nb_array_elems_proven_u8_input(elems_addr: i64, nelems: i64, i: i64, buf:
     nb_array_elems_proven_u8_input(elems_addr, nelems, i + 1, buf, params_addr, n_params, lets, lcell)
 }
 
-// The type tag of field j of struct k as declared (k < 0: no declaration).
-pub fn nb_field_tag(srt: i64, buf: i64, k: i64, j: i64) -> i64 {
+// `differs` = 1: the value of `node` is none of the type of its place: lane.type.mismatch at the
+// value. In a function that is refused already the tag of a value says nothing.
+pub fn nb_mismatch(lcell: i64, node: i64, differs: i64) -> i64 {
+    if differs - __mind_load_i64(lcell + 80) == 1 {
+        __mind_store_i64(lcell + 80, 1 + nb_lane_reason_put(nb_lane_pack(17, ast_span_lo(node))))
+    }
+    0
+}
+
+// The value of `node` in `slot` is the result of the current function.
+pub fn nb_result_check(lcell: i64, buf: i64, node: i64, slot: i64) -> i64 {
+    let at: i64 = __mind_load_i64(lcell + 88);
+    if at == 0 {
+        return 0;
+    }
+    let fn_node: i64 = nb_at_native_current(at);
+    if fn_node == 0 {
+        return 0;
+    }
+    let frt: i64 = __mind_load_i64(lcell + 16);
+    let k: i64 = frt_find(frt, buf, ast_span_lo(ast_child0(fn_node)), ast_span_hi(ast_child0(fn_node)), 0);
     if k < 0 {
         return 0;
     }
-    nbn_type_tag(buf, srt_field_type_lo(srt, k, j), srt_field_type_hi(srt, k, j))
+    nb_mismatch(lcell, node, nb_type_differs(buf, frt_retty_lo(frt, k), frt_retty_hi(frt, k), nb_value_dtype(node, slot, lcell)))
+}
+
+// nb_result_check for the value at the end of a body, if it has one.
+pub fn nb_tail_check(lcell: i64, buf: i64, stmts_addr: i64, stmts_len: i64, slot: i64) -> i64 {
+    if stmts_len == 0 {
+        return 0;
+    }
+    let tail: i64 = __mind_load_i64(stmts_addr + (stmts_len - 1) * 8);
+    if form_kind_stores(ast_kind(tail)) == 1 {
+        return 0;
+    }
+    nb_result_check(lcell, buf, tail, slot)
 }
 
 // Emit each struct-literal field's store, in SOURCE order. For field i: emit the
@@ -31747,6 +31780,7 @@ pub fn nb_struct_fields(st: NbState, buf: i64, snode: i64, fields_addr: i64, nfi
     let _fb: i64 = nb_bless_bound_div(value_node, fcode);
     let sv0: NbState = nb_expr(st, buf, value_node, params_addr, n_params, calls, lets, lcell);
     let _oa: i64 = nb_origin_require_scalar(lcell, sv0.last_id);
+    let _tf: i64 = nb_mismatch(lcell, value_node, nb_field_differs(srt, buf, sk, i, nb_value_dtype(value_node, sv0.last_id, lcell)));
     let sv: NbState = nb_wrap_bound_w(sv0, value_node, fcode, lcell);
     let val_id: i64 = sv.last_id;
     let val_nc: i64 = sv.ncalls;
@@ -33671,6 +33705,7 @@ pub fn nb_record_index_assign_stmt(st: NbState, buf: i64, node: i64, params_addr
     // RHS -> value slot.
     let s_wv: NbState = nb_expr(NbState { code: wa3, next_id: waddr_id + 1, last_id: waddr_id, ncalls: s_wi.ncalls }, buf, w_rhs, params_addr, n_params, calls, lets, lcell);
     let _ov: i64 = nb_origin_require_scalar(lcell, s_wv.last_id);
+    let _tw: i64 = nb_mismatch(lcell, w_rhs, nb_tags_differ(nbn_elem_tag(nb_value_dtype(w_base, wb_id, lcell)), nb_value_dtype(w_rhs, s_wv.last_id, lcell)));
     if nb_value_dtype(w_rhs, s_wv.last_id, lcell) == nb_dtype_float() {
         __mind_store_i64(lcell + 80, 1)
     }
@@ -34085,6 +34120,7 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             let _mo: i64 = nb_if_mark_obs(ret_operand);
             let sv: NbState = nb_if_value(st, buf, ret_operand, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
             let _or: i64 = nb_origin_require_scalar(lcell, sv.last_id);
+            let _tr: i64 = nb_result_check(lcell, buf, ret_operand, sv.last_id);
             let rvdt: i64 = nb_value_dtype(ret_operand, sv.last_id, lcell);
             let cv: String = if rvdt == nb_dtype_float() {
                 nb_ret_float_load(sv.code, nb_slot_disp(sv.last_id), is_entry)
@@ -34100,24 +34136,15 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         let _rb: i64 = nb_bless_bound_div(ret_operand, __mind_load_i64(lcell + 72));
         let s1: NbState = nb_expr(st, buf, ret_operand, params_addr, n_params, calls, lets, lcell);
         let _or: i64 = nb_origin_require_scalar(lcell, s1.last_id);
-        // FIX #166: SysV return-register selection by the RETURNED VALUE's dtype. An
-        // explicit `return <float>` must place its result in xmm0 (movsd), NOT rax — the
-        // implicit tail-return path (nb_finish_body) already does this, and an explicit
-        // return that loads rax leaves a stale xmm0 so the caller's xmm0 spill reads
-        // garbage. Classify the return operand off the per-fn dtype table (lcell+8);
-        // an INT/pointer return keeps the rax path unchanged. main.mind's fns all return
-        // INT (float-free source), so ret_dt166 is always INT here and this is byte-identical.
+        let _tr: i64 = nb_result_check(lcell, buf, ret_operand, s1.last_id);
+        // The type of the value picks the return register: xmm0 for an f64, else rax.
         let ret_dt166: i64 = nb_value_dtype(ret_operand, s1.last_id, lcell);
         let c1: String = if ret_dt166 == nb_dtype_float() {
             nb_ret_float_load(s1.code, nb_slot_disp(s1.last_id), is_entry)
         } else {
             nb_val_load_rax(__mind_load_i64(lcell + 96), s1.last_id, s1.code)
         };
-        // C2 return-width driver: an explicit `return E` in a narrow-int-returning
-        // fn (`-> i8/i16/i32 {`) wraps rax at the declared width from lcell+72
-        // (stashed by nb_lower_fn). A narrow width only comes from an int
-        // spelling, so it never coexists with the float branch above. 64 for every
-        // main.mind fn -> nb_wrap_ret_w emits nothing, byte-identical.
+        // A narrow declared result (lcell+72) wraps rax; 64 emits nothing.
         let c1w: String = nbb_fn_epilogue(lcell, buf, nb_wrap_ret_w(c1, __mind_load_i64(lcell + 72)));
         // DTK SLICE 1: pop callee-saved regs before the ret. No-op for empty plan.
         let c1p: String = nb_val_epilogue(__mind_load_i64(lcell + 96), c1w);
@@ -34145,24 +34172,13 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // annotation, else 0) so a later `name.field` read recovers the field's
         // declared index (8*index byte offset). The pick is a helper (if-statement
         // chain), not a value-if-let phi.
-        // RI-B1 FOLLOW-UP: propagate the init's dtype onto X's SSA slot in the per-fn
-        // table, so a later `x + 2.5` sees `x` as FLOAT and routes the SSE2 path.
-        // Classify BEFORE binding X (X cannot reference itself; the env still holds the
-        // prior bindings init's free idents resolve against). Tagging writes only to the
-        // heap table (no machine code), and main.mind's float-free source makes every
-        // init INT, so this is byte-identical for the integer native-ELF oracle.
+        // The slot of X gets the type of the value, so a later `x + 2.5` takes the SSE2 path.
         let dtbl: i64 = __mind_load_i64(lcell + 8);
-        // FIX #176: prefer the let's DECLARED type annotation (child1) for the slot dtype.
-        // The init was lowered then the let-env RESTORED (pre_init_n) above, so re-deriving
-        // a value-if init's dtype from its then-branch tail (`if c { let t: f64 = ..; t }`)
-        // FAILS — the tail ident `t` is a branch-local no longer in the env, classifying INT
-        // — and a later `r + 1.0` then took the wrong GP-integer path. The annotation is
-        // authoritative: an f64/f32 declaration tags the slot FLOAT directly. Fall back to
-        // the init-derived dtype when there is no float annotation (an un-annotated or
-        // non-float let). main.mind declares no f64/f32 lets, so ann_dt is always INT there
-        // and init_dt is used unchanged — byte-identical.
+        // The written type stands before that of the value (nb_bound_dtype): the tail of a value-if
+        // can be a name of its branch, which is not in the env any more.
         let type_leaf: i64 = ast_child1(node);
         let _oa: i64 = nb_origin_ann_ok(lcell, buf, type_leaf, s1.last_id);
+        let _tl: i64 = nb_mismatch(lcell, init, nb_let_differs(buf, node, nb_value_dtype(init, s1.last_id, lcell)));
         let init_dt: i64 = nb_bound_dtype(buf, type_leaf, nb_value_dtype(init, s1.last_id, lcell));
         // C2 declared-width AUTO-WRAP driver: a narrow-int annotation (i8/i16/i32)
         // wraps the init's full-64-bit result to its declared width AT THE BINDING —
@@ -34172,10 +34188,7 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // the wrapped slot with its width recorded, so every later read sees the
         // two's-complement-wrapped value and a later `X = ...` re-wraps (assign
         // arm). The fresh id is mirrored in nb_count_stmt's let arm (+1 iff narrow)
-        // so the frame is sized for it. declw == 64 for every unannotated / i64 /
-        // float / struct let — the entire path below is skipped and the emission is
-        // byte-for-byte what it was; main.mind declares no narrow lets, so its
-        // self-compile is unchanged. Early-return statement form (mis-lower trap).
+        // so the frame is sized for it. declw == 64 skips it.
         let declw: i64 = nb_width_of_ann(buf, ast_child1(node));
         if declw < 64 {
             let wid: i64 = s1.next_id;
@@ -34240,12 +34253,8 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         if nb_at_contains(__mind_load_i64(lcell + 88), buf, ast_span_lo(name_leaf), ast_span_hi(name_leaf)) == 1 {
             __mind_store_i64(lcell + 80, 1)
         }
-        // FIX #175: a value-if RHS (`x = if c { A } else { B }`) must lower through the real
-        // branch/merge path (nb_if_value has the jmp table), NOT nb_expr, whose in-expression
-        // ast_if arm fail-closes to a silent const-0 (#171) — a SILENT WRONG ANSWER. Route it
-        // as nb_lower_let_init does, then rebind NAME to the if's dst slot with its inherited
-        // dtype. Early-return statement form (the mis-lower trap). main.mind never assigns a
-        // value-if, so this branch is inert during self-compile — byte-identical.
+        // FIX #175: a value-if RHS (`x = if c { A } else { B }`) lowers through nb_if_value, which has
+        // the jmp table: the ast_if arm of nb_expr gives a silent const-0 (#171).
         let rhs_node: i64 = ast_child2(node);
         let origin_old: i64 = nb_name_slot(buf, name_leaf, params_addr, n_params, lets, lcell);
         if is_any_value_if_expr(rhs_node) == 1 {
@@ -34254,6 +34263,7 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             let _oa: i64 = nb_origin_assignment(lcell, origin_old, sv.last_id);
             let dtblv: i64 = __mind_load_i64(lcell + 8);
             let rhsdtv: i64 = nb_value_dtype(rhs_node, sv.last_id, lcell);
+            let _tv: i64 = nb_mismatch(lcell, rhs_node, nb_tags_differ(nb_value_dtype(name_leaf, origin_old, lcell), rhsdtv));
             // C2 declared-width driver: a value-if RHS assigned to a narrow-declared
             // NAME wraps the merged dst to NAME's width, exactly like the plain-RHS
             // arm below (count side adds the id unconditionally for narrow assigns,
@@ -34277,22 +34287,16 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         let _ab: i64 = nb_bless_bound_div(ast_child2(node), nb_lets_lookup_width(lets, lcell, buf, ast_span_lo(name_leaf), ast_span_hi(name_leaf)));
         let s1: NbState = nb_expr(st, buf, ast_child2(node), params_addr, n_params, calls, lets, lcell);
         let _oa: i64 = nb_origin_assignment(lcell, origin_old, s1.last_id);
-        // FIX #167: propagate the RHS dtype onto the REBOUND slot, mirroring the let-INIT
-        // arm (22258-22260). Without this a `y = 3.0 * 2.0` rebind leaves y's slot reading
-        // INT (nb_dtype_get defaults INT), so a later `g(y)` marshals the float arg in the
-        // GP pool (rdi) while the callee (nb_param_is_float) reads xmm — wrong register
-        // file. Classify the RHS via the per-fn table; the rebind env already holds the
-        // prior bindings the RHS resolves against. main.mind's source is float-free, so the
-        // RHS is always INT here and the slot tag stays INT — byte-identical.
+        // The rebound slot gets the type of the value: the call marshals by it.
         let dtbl167: i64 = __mind_load_i64(lcell + 8);
         let rhs_dt167: i64 = nb_value_dtype(rhs_node, s1.last_id, lcell);
+        let _tv: i64 = nb_mismatch(lcell, rhs_node, nb_tags_differ(nb_value_dtype(name_leaf, origin_old, lcell), rhs_dt167));
         // C2 declared-width AUTO-WRAP driver (assign form): `X = VALUE` on a
         // narrow-DECLARED X (its let recorded width 8/16/32) re-wraps the RHS to
         // X's width into a fresh slot before the rebind — so `x = x + 1` on an i8
         // wraps two's-complement each iteration. Looked up BEFORE the rebind (the
         // pre-assign binding holds the declared width; the rebind re-records it).
-        // pw == 64 for every unannotated/i64 name -> skipped, byte-identical.
-        // Mirrored in nb_count_stmt's assign arm (+1 iff narrow). Early-return form.
+        // pw == 64 skips it. Mirrored in nb_count_stmt's assign arm (+1 iff narrow).
         let pw: i64 = nb_lets_lookup_width(lets, lcell, buf, ast_span_lo(name_leaf), ast_span_hi(name_leaf));
         if pw < 64 {
             let wida: i64 = s1.next_id;
@@ -37151,15 +37155,9 @@ pub fn nb_finish_body(st0: NbState, buf: i64, is_entry: i64, stmts_addr: i64, st
     if nb_last_emits_return(stmts_addr, stmts_len) == 1 {
         return st0;
     }
-    // RI-D2 S-C1: return-register selection by the fn's declared return dtype. A
-    // FLOAT-returning fn (ret_dt == nb_dtype_float(), i.e. its declared return type is
-    // f64/f32 per the frt registry) loads its tail-expr result into xmm0 (movsd), per
-    // the SysV AMD64 float-return-in-xmm0 convention — so a caller's call-site xmm0
-    // spill (the nb_expr call arm below) reads the value from the right register file.
-    // An INT/pointer return loads rax (the UNCHANGED path). main.mind's fns all return
-    // INT (frt classifies every fn INT — its float-returning matches are comments the
-    // lexer strips, and std externs are `;`-terminated with no body), so ret_dt is
-    // always INT during self-compile and this stays byte-for-byte identical.
+    let _tt: i64 = nb_tail_check(lcell, buf, stmts_addr, stmts_len, st0.last_id);
+    // RI-D2 S-C1: return-register selection by the fn's declared return dtype: an f64 goes
+    // into xmm0 (SysV), where the call arm of nb_expr reads it, each other value into rax.
     let r1: String = if ret_dt == nb_dtype_float() {
         nb_ret_float_load(st0.code, nb_slot_disp(st0.last_id), is_entry)
     } else {
@@ -38041,6 +38039,7 @@ pub fn hm_let(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64,
     }
     let s1: NbState = nb_expr(st, buf, init, params_addr, n_params, calls, lets, lcell);
     let _oa: i64 = nb_origin_ann_ok(lcell, buf, type_leaf, s1.last_id);
+    let _tl: i64 = nb_mismatch(lcell, init, nb_let_differs(buf, node, nb_value_dtype(init, s1.last_id, lcell)));
     let dtbl: i64 = __mind_load_i64(lcell + 8);
     let init_dt: i64 = nb_bound_dtype(buf, type_leaf, nb_value_dtype(init, s1.last_id, lcell));
     let declw: i64 = nb_width_of_ann(buf, type_leaf);
@@ -38073,6 +38072,7 @@ pub fn hm_assign(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i
         let _p2: i64 = hm_poison(lcell);
         return s1;
     }
+    let _tv: i64 = nb_mismatch(lcell, ast_child2(node), nb_tags_differ(nb_value_dtype(name_leaf, home, lcell), nb_value_dtype(ast_child2(node), s1.last_id, lcell)));
     let w: i64 = nb_lets_lookup_width(lets, lcell, buf, lo, hi);
     let c1: String = nb_load_rax(s1.code, nb_slot_disp(s1.last_id));
     let c2: String = hm_wrap(c1, w);
@@ -38214,6 +38214,7 @@ pub fn hm_return(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i
     }
     let s1: NbState = nb_expr(st, buf, v, params_addr, n_params, calls, lets, lcell);
     let _or: i64 = nb_origin_require_scalar(lcell, s1.last_id);
+    let _tr: i64 = nb_result_check(lcell, buf, v, s1.last_id);
     let dt: i64 = nb_value_dtype(v, s1.last_id, lcell);
     let c1: String = if dt == nb_dtype_float() {
         nb_ret_float_load(s1.code, nb_slot_disp(s1.last_id), is_entry)
@@ -39149,9 +39150,8 @@ pub fn nb_lower_fn_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
     // Implicit tail-return (mirror src/native::lower_fn:1155-1162). Routed through a
     // tail-return helper (NOT a `let s: NbState = if {..} else {..}` value-if — that
     // struct-typed value-if shape is outside the self-host subset and mis-lowers).
-    // RI-D2 S-C1: this fn's own declared return dtype (FLOAT for f64/f32, else INT),
-    // looked up by name in the frt registry, drives the return-register selection in
-    // nb_finish_body (xmm0 for a float return, rax otherwise). INT for every main.mind fn.
+    // RI-D2 S-C1: this fn's own declared return dtype drives the return-register selection
+    // in nb_finish_body (xmm0 for a float return, rax otherwise).
     let ret_dt: i64 = frt_lookup_dtype(frt, buf, ast_span_lo(ast_child0(node)), ast_span_hi(ast_child0(node)));
     let st_body: NbState = nb_finish_body(st_body0, buf, is_entry, stmts_addr, stmts_len, ret_dt, lcell, plan);
 
