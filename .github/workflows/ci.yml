@@ -588,6 +588,11 @@ jobs:
         shell: bash
         run: cargo clippy --no-default-features --locked -- -D warnings
 
+      - name: Clippy (the feature set of the release build)
+        if: matrix.part == 1 && runner.os == 'Linux'
+        shell: bash
+        run: cargo clippy --no-default-features --features "mlir-lowering mlir-build cross-module-imports autodiff evidence-mldsa evidence-slhdsa" --locked -- -D warnings
+
   cross_substrate_identity:
     # RFC 0020 §10 — the wedge's load-bearing invariant made enforceable: a
     # Q16.16 workload MUST hash byte-identically on every substrate (RFC 0015

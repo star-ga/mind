@@ -12,7 +12,7 @@ first on `PATH`: one pass for each version is the same matrix as the hosted one.
 | `docs` | `RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-default-features --document-private-items` | any |
 | `sdlc_integrity` | each `run:` line of the job (Python only, about 1 minute) | any |
 | `mindcraft_check` | `cargo build --release --no-default-features --features "std-surface cross-module-imports" --bin mindc`, then `./target/release/mindc check std/ examples/` | Linux |
-| `build_test`, Linux row | `python3 scripts/workflow_scan.py run_cargo_test_matrix`, then `cargo clippy --no-default-features --locked -- -D warnings` | Linux |
+| `build_test`, Linux row | `python3 scripts/workflow_scan.py run_cargo_test_matrix`, then `cargo clippy --no-default-features --locked -- -D warnings`, and the same with `--features "mlir-lowering mlir-build cross-module-imports autodiff evidence-mldsa evidence-slhdsa"` | Linux |
 | `executable_semantics_tier`, parts 1 to 6 | `scripts/exec_semantics_gate.sh exec --shard K/6` | Linux + LLVM |
 | `executable_semantics_tier`, part 7 | `scripts/exec_semantics_gate.sh lowering pkg` | Linux |
 | `mindcraft_self_host` | `scripts/preflight.sh --full` for the keystone and the main gates; a step that it does not hold: its `run:` text, with `MINDC_REL` and `MINDC_BIN` of a release build | Linux + LLVM |
