@@ -423,10 +423,8 @@ pub(crate) fn refuse_address_calls(m: &crate::ast::Module) -> Result<(), super::
     }
 }
 
-/// Dispatch a runtime-support extern-C call if `callee` matches, evaluating
-/// each argument through the evaluator itself. Returns `None` when `callee`
-/// is not an extern-C intrinsic so the caller can continue with its own
-/// dispatch chain.
+/// Dispatch a runtime-support extern-C call, evaluating each argument through
+/// the evaluator itself; `None` when `callee` is another function.
 pub(crate) fn dispatch(
     callee: &str,
     args: &[super::Node],
@@ -434,8 +432,10 @@ pub(crate) fn dispatch(
     tensor_env: &std::collections::HashMap<String, super::TensorEnvEntry>,
     mode: super::ExecMode,
 ) -> Option<Result<super::Value, super::EvalError>> {
-    // Compiler-owned byte-wise `==` on strings: its operands are string values
-    // in any interpreter form, not i64 scalars.
+    if let Some(bits) = super::float_ops::bits_call(callee, args, env, tensor_env, mode.clone()) {
+        return Some(bits);
+    }
+    // Compiler-owned byte-wise `==` on strings: operands are string values, not i64.
     if callee == "__mind_string_eq" {
         return Some(super::string_record::eval_string_eq(
             args, env, tensor_env, mode,

@@ -14,7 +14,39 @@
 
 use crate::ast::{BinOp, TypeAnn};
 
-use super::{EvalError, Value};
+use super::{EvalError, ExecMode, Node, TensorEnvEntry, Value, eval_value_expr_mode};
+
+/// The bits of `x`. A NaN has one form, as in a built image (`mlir/canonical_nan.rs`).
+fn canonical(x: f64) -> u64 {
+    if x.is_nan() {
+        0x7FF8_0000_0000_0000
+    } else {
+        x.to_bits()
+    }
+}
+
+/// `__mind_f64_to_bits` and `__mind_bits_to_f64`; `None` when `callee` is another function.
+pub(super) fn bits_call(
+    callee: &str,
+    args: &[Node],
+    env: &std::collections::HashMap<String, Value>,
+    tensor_env: &std::collections::HashMap<String, TensorEnvEntry>,
+    mode: ExecMode,
+) -> Option<Result<Value, EvalError>> {
+    let ("__mind_f64_to_bits" | "__mind_bits_to_f64", [arg]) = (callee, args) else {
+        return None;
+    };
+    let value = eval_value_expr_mode(arg, env, tensor_env, mode);
+    Some(value.and_then(|v| match (callee, v) {
+        ("__mind_f64_to_bits", Value::Float(x)) => Ok(Value::Int(canonical(x) as i64)),
+        ("__mind_bits_to_f64", Value::Int(n)) => Ok(Value::Float(f64::from_bits(canonical(
+            f64::from_bits(n as u64),
+        )))),
+        (_, other) => Err(EvalError::UnsupportedMsg(format!(
+            "{callee}: {other:?} is not an operand of it"
+        ))),
+    }))
+}
 
 /// Evaluate `l op r` for two float scalars (an int operand is widened first).
 pub(super) fn float_binary(op: BinOp, l: f64, r: f64) -> Result<Value, EvalError> {
