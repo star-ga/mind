@@ -1,0 +1,68 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The growing table of the native back end: rows of whole words behind a
+// handle that never moves. A table that is full takes a block of twice the rows
+// and copies its rows, so no entry is dropped and none is written past the end.
+//
+// Handle, in words: [0] rows used, [1] rows of the block, [2] words of a row,
+// [3] address of the block, [4..] the extra words of the owner (start at 0).
+//
+// A row address is valid until the next nbtb_add of the same table. The block
+// lives in the arena: a table of the module grows only while no function is
+// lowered (nb_lower_all_ctx gives back the arena after each function), and a
+// table of one function grows only during that function.
+
+// Bytes of the handle in front of the extra words.
+pub fn nbtb_head() -> i64 {
+    32
+}
+
+pub fn nbtb_new(words: i64, rows: i64, extra: i64) -> i64 {
+    let h: i64 = __mind_alloc(nbtb_head() + extra * 8);
+    __mind_store_i64(h, 0);
+    __mind_store_i64(h + 8, rows);
+    __mind_store_i64(h + 16, words);
+    __mind_store_i64(h + 24, __mind_alloc(rows * words * 8));
+    let mut i: i64 = 0;
+    while i < extra {
+        __mind_store_i64(h + nbtb_head() + i * 8, 0);
+        i = i + 1;
+    }
+    h
+}
+
+pub fn nbtb_count(h: i64) -> i64 {
+    __mind_load_i64(h)
+}
+
+// The address of row k.
+pub fn nbtb_row(h: i64, k: i64) -> i64 {
+    __mind_load_i64(h + 24) + k * __mind_load_i64(h + 16) * 8
+}
+
+// A block of twice the rows, with the rows of the old one.
+pub fn nbtb_grow(h: i64) -> i64 {
+    let old: i64 = __mind_load_i64(h + 24);
+    let n: i64 = __mind_load_i64(h + 8) * __mind_load_i64(h + 16);
+    let wide: i64 = __mind_alloc(n * 2 * 8);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(wide + i * 8, __mind_load_i64(old + i * 8));
+        i = i + 1;
+    }
+    __mind_store_i64(h + 24, wide);
+    __mind_store_i64(h + 8, __mind_load_i64(h + 8) * 2);
+    wide
+}
+
+// One row more: its address. The caller writes every word of it.
+pub fn nbtb_add(h: i64) -> i64 {
+    let n: i64 = __mind_load_i64(h);
+    if n >= __mind_load_i64(h + 8) {
+        let _g: i64 = nbtb_grow(h);
+    }
+    __mind_store_i64(h, n + 1);
+    nbtb_row(h, n)
+}

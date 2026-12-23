@@ -102,7 +102,7 @@ writes `mindc: internal error: a fn array reached nb_last_def_idx without
 nb_last_def_attach` to fd 2 and faults on a load from address 8.
 
 The same part holds the slot layout of the fn return-type registry
-(`frt_cap`, `frt_slot_words`, `frt_count`, `frt_slot_base`, `frt_name_lo`,
+(`frt_rows0`, `frt_slot_words`, `frt_count`, `frt_name_lo`,
 `frt_name_hi`, moved from `main.mind`) and the name index that `frt_find`
 reads (`nbfx_find`). `frt_alloc` reserves the index cell (word
 `frt_u64_word() + 4`, 0 until the first lookup). The index is built for one
@@ -575,3 +575,4 @@ writes that leave a region, and the writes and exits that leave an expression.
 - `nb_parse_top.mind`: The item chain and the public entries `parse` and `parse_native`.
 - `nb_paren.mind`: Parentheses round an expression: which of them the tree of the mic@3
   trace keeps, the mark that the native parse sets, and the value inside a parenthesis.
+- `nb_table.mind`: The growing table: a handle that never moves and a block that doubles.

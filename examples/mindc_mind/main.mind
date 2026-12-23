@@ -103,6 +103,7 @@ import nb_parse_policy;
 import nb_parse_attr;
 import nb_parse_top;
 import nb_parse_type_end;
+import nb_table;
 
 // ===========================================================================
 // SECTIONS 1 AND 2 — LEXER AND PARSER: the part files nb_lex_*.mind and
@@ -42413,24 +42414,6 @@ pub fn nb_parts_patch_local(parts: i64) -> i64 {
 // contract. Nonzero ctx is an owned/rechecked nec context supplied by the
 // component orchestrator. Returned tables own their storage; dynamic parts also
 // own a source copy, so span records never depend on caller lifetime.
-pub fn nb_dynamic_function_capacity_ok(tokens: Vec) -> i64 {
-    // frt_collect inserts at most one entry per fn token. Its historical
-    // overflow behavior drops entries; that must never turn a declared name
-    // into an apparently absent builtin in the dynamic path. Count the entire
-    // captured source, including dormant declarations and the standard prefix.
-    let mut i: i64 = 0;
-    let mut count: i64 = 0;
-    while i < tok_count(tokens) {
-        if tok_kind(tokens, i) == tk_kw_fn() {
-            count = count + 1;
-        }
-        i = i + 1;
-    }
-    if count > frt_cap() {
-        return 0;
-    }
-    1
-}
 // Shared tail of nb_lower_parts_hb_route after lowering: validate the call
 // patch set, assemble the parts record, and return it (or 0 on refusal).
 pub fn nb_lower_parts_finish(lr: NbState, calls: i64, starts: i64, call_owner: i64, fn_names: i64, n_fns: i64, entry_idx: i64, src_addr: i64, hash_addr: i64, src_len: i64, rod: i64, ordered: i64, uses_stream: i64, ctx: i64, parts: i64) -> i64 {
@@ -42542,9 +42525,6 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
             return 0;
         }
         if src_len > 67108864 {
-            return 0;
-        }
-        if nb_dynamic_function_capacity_ok(tokens) == 0 {
             return 0;
         }
     }
@@ -44207,26 +44187,19 @@ pub fn selftest_native_elf_fp_param(src_addr: i64, src_len: i64) -> EmitState {
 // has zero float-returning fns (its `-> f64` matches are all in `//` comments the lexer
 // strips), so every fn registers INT and this registry is inert for self-compile.
 
-// The slot layout (frt_cap, frt_slot_words, frt_name_lo, ...) is in nb_lastdef.mind.
-// +4 after frt_u64_word: the name index cell of frt_find (0 until its first lookup).
+// The slot layout (frt_slot_words, frt_name_lo, ...) is in nb_lastdef.mind. Extra words
+// after the table handle (frt_u64_word): +0..+2 the unsigned fence, +3 the module alias
+// table (nrw_prepare), +4 the name index cell of frt_find (0 until its first lookup).
 pub fn frt_alloc() -> i64 {
-    let t: i64 = __mind_alloc((6 + frt_cap() * frt_slot_words()) * 8);
-    __mind_store_i64(t + (frt_u64_word() + 4) * 8, 0);
-    __mind_store_i64(t + 0, 0);
-    __mind_store_i64(t + frt_u64_word() * 8, 0);
-    __mind_store_i64(t + (frt_u64_word() + 1) * 8, 0);
-    __mind_store_i64(t + (frt_u64_word() + 2) * 8, 0);
-    // +3: the module alias table for narrow struct-field types (nrw_prepare)
-    __mind_store_i64(t + (frt_u64_word() + 3) * 8, 0);
-    t
+    nbtb_new(frt_slot_words(), frt_rows0(), 5)
 }
 
-// W2-trap unsigned fence: three words after the last fn slot. +0 is the module-
+// W2-trap unsigned fence: three words after the table handle. +0 is the module-
 // wide "spells a 64-bit unsigned type" flag (frt_scan_unsigned64); when it is set,
 // +1 points at the u64-associated name list and +2 at the tainted fn-span list
 // (u64x_prepare), otherwise both stay 0.
 pub fn frt_u64_word() -> i64 {
-    1 + frt_cap() * frt_slot_words()
+    nbtb_head() / 8
 }
 
 // 1 iff the module's token stream names `u64` or `usize` anywhere (a type
@@ -44280,13 +44253,13 @@ pub fn frt_u64_hit(toks: Vec, buf: i64, pos: i64, t: i64) -> i64 {
 }
 
 pub fn frt_ret(t: i64, k: i64) -> i64 {
-    __mind_load_i64(t + (frt_slot_base(k) + 2) * 8)
+    __mind_load_i64(nbtb_row(t, k) + 16)
 }
 
 // The fn's declared return WIDTH (C2 driver): 64 for i64/unit/float/anything
 // else, 8/16/32 only for an explicit narrow-int return annotation.
 pub fn frt_retw(t: i64, k: i64) -> i64 {
-    __mind_load_i64(t + (frt_slot_base(k) + 3) * 8)
+    __mind_load_i64(nbtb_row(t, k) + 24)
 }
 
 // The fn's declared return-type NAME span [lo, hi) (0,0 for a unit/extern/
@@ -44294,27 +44267,24 @@ pub fn frt_retw(t: i64, k: i64) -> i64 {
 // return type in srt, so an unannotated `let p = mk()` binds p's field-offset
 // descriptor from mk's `-> P` exactly as an explicit `: P` annotation would.
 pub fn frt_retty_lo(t: i64, k: i64) -> i64 {
-    __mind_load_i64(t + (frt_slot_base(k) + 4) * 8)
+    __mind_load_i64(nbtb_row(t, k) + 32)
 }
 
 pub fn frt_retty_hi(t: i64, k: i64) -> i64 {
-    __mind_load_i64(t + (frt_slot_base(k) + 5) * 8)
+    __mind_load_i64(nbtb_row(t, k) + 40)
 }
 
 // Append a fn with name span (nlo, nhi), return-dtype `ret_dt`, declared return
-// width `retw`, and return-type NAME span (rtlo, rthi). Overflow no-ops.
+// width `retw`, and return-type NAME span (rtlo, rthi). The registry grows.
 pub fn frt_push(t: i64, nlo: i64, nhi: i64, ret_dt: i64, retw: i64, rtlo: i64, rthi: i64) -> i64 {
     let n: i64 = frt_count(t);
-    if n >= frt_cap() {
-        return n;
-    }
-    __mind_store_i64(t + (frt_slot_base(n) + 0) * 8, nlo);
-    __mind_store_i64(t + (frt_slot_base(n) + 1) * 8, nhi);
-    __mind_store_i64(t + (frt_slot_base(n) + 2) * 8, ret_dt);
-    __mind_store_i64(t + (frt_slot_base(n) + 3) * 8, retw);
-    __mind_store_i64(t + (frt_slot_base(n) + 4) * 8, rtlo);
-    __mind_store_i64(t + (frt_slot_base(n) + 5) * 8, rthi);
-    __mind_store_i64(t + 0, n + 1);
+    let r: i64 = nbtb_add(t);
+    __mind_store_i64(r, nlo);
+    __mind_store_i64(r + 8, nhi);
+    __mind_store_i64(r + 16, ret_dt);
+    __mind_store_i64(r + 24, retw);
+    __mind_store_i64(r + 32, rtlo);
+    __mind_store_i64(r + 40, rthi);
     n
 }
 
@@ -44880,7 +44850,7 @@ pub fn frt_apply_aliases(t: i64, src: i64, aliases: i64, k: i64) -> i64 {
         if hi > lo {
             let aw: i64 = alias_resolve_span(aliases, src, lo, hi);
             if aw != 0 {
-                __mind_store_i64(t + (frt_slot_base(k) + 3) * 8, aw)
+                __mind_store_i64(nbtb_row(t, k) + 24, aw)
             }
         }
     }

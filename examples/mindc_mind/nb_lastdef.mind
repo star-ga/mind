@@ -27,6 +27,7 @@
 
 import nb_emit_core;
 import nb_ast;
+import nb_table;
 
 // 1 if buf[alo..ahi] equals buf[blo..bhi] byte-for-byte, else 0.
 pub fn span_bytes_equal(buf: i64, alo: i64, ahi: i64, blo: i64, bhi: i64) -> i64 {
@@ -165,8 +166,10 @@ pub fn nb_last_def_idx(buf: i64, fns: i64, n_fns: i64, lo: i64, hi: i64) -> i64 
 // Index header: [0] the buffer, [1] the entry count, [2] cap = 2n + 1;
 // word 3 + s = k + 1 for the entry that owns slot s, 0 = empty.
 
-pub fn frt_cap() -> i64 {
-    4096
+// Rows of the first block of the registry: it grows (nb_table.mind), so this is
+// a size and not a limit.
+pub fn frt_rows0() -> i64 {
+    1024
 }
 
 // Words per fn slot: name_lo + name_hi + ret_is_float + ret_width (C2 driver;
@@ -183,16 +186,12 @@ pub fn frt_count(t: i64) -> i64 {
     __mind_load_i64(t + 0)
 }
 
-pub fn frt_slot_base(k: i64) -> i64 {
-    1 + k * frt_slot_words()
-}
-
 pub fn frt_name_lo(t: i64, k: i64) -> i64 {
-    __mind_load_i64(t + (frt_slot_base(k) + 0) * 8)
+    __mind_load_i64(nbtb_row(t, k))
 }
 
 pub fn frt_name_hi(t: i64, k: i64) -> i64 {
-    __mind_load_i64(t + (frt_slot_base(k) + 1) * 8)
+    __mind_load_i64(nbtb_row(t, k) + 8)
 }
 
 // The slot that holds the name src[lo..hi), or the empty slot where it goes.
