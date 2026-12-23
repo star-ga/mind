@@ -4,6 +4,7 @@ import std.vec;
 import std.string;
 import std.io;
 import std.bignum;
+import std.rational;
 
 // A tally is a record of two cells: cases run and mismatches.
 pub fn t_tally() -> Vec {
@@ -181,4 +182,18 @@ pub fn t_signed(v: BigInt, minus: i64) -> BigInt {
     let out: BigInt = big_neg(v);
     big_free(v);
     out
+}
+
+// The parts of a fraction, for the files that must build alone: a single file
+// cannot read a field of an imported struct.
+pub fn t_rat_num(v: Rat) -> BigInt {
+    v.num
+}
+
+pub fn t_rat_den(v: Rat) -> BigInt {
+    v.den
+}
+
+pub fn t_rat_sign(v: Rat) -> i64 {
+    v.num.sign
 }

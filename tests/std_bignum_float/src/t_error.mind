@@ -29,7 +29,7 @@ fn t_power(e: i64) -> Rat {
 }
 
 fn t_absolute(v: Rat) -> Rat {
-    if v.num.sign < 0 {
+    if t_rat_sign(v) < 0 {
         return rat_neg(v);
     }
     let zero: Rat = rat_from_i64(0);
@@ -51,11 +51,11 @@ fn t_unit(value: Rat, width: i64) -> Rat {
     let narrow: i64 = (width == 32) as i64;
     let p: i64 = 53 - 29 * narrow;
     let emin: i64 = 896 * narrow - 1022;
-    if value.num.sign == 0 {
+    if t_rat_sign(value) == 0 {
         return t_power(emin - p + 1);
     }
     let size: Rat = t_absolute(value);
-    let mut q: i64 = big_bits(size.num) - big_bits(size.den);
+    let mut q: i64 = big_bits(t_rat_num(size)) - big_bits(t_rat_den(size));
     while t_under(size, q) == 1 {
         q = q - 1;
     }
@@ -94,7 +94,7 @@ fn t_checked(xb: i64, num: BigInt, den: BigInt, e: i64, width: i64, value: Rat) 
     let unit: Rat = t_unit(value, width);
     let want: Rat = t_expected(xb, value, unit);
     let got: Rat = float_error(t_load(xb), num, den, e, width);
-    let same: i64 = (big_cmp(got.num, want.num) == 0 && big_cmp(got.den, want.den) == 0) as i64;
+    let same: i64 = (big_cmp(t_rat_num(got), t_rat_num(want)) == 0 && big_cmp(t_rat_den(got), t_rat_den(want)) == 0) as i64;
     rat_free(unit);
     rat_free(want);
     if same == 1 {
@@ -142,13 +142,13 @@ fn t_around(num: BigInt, den: BigInt, e: i64, width: i64, value: Rat) -> i64 {
     }
     let half: Rat = t_power(0 - 1);
     let best: Rat = t_checked(nearest, num, den, e, width, value);
-    let mut ok: i64 = (best.num.sign >= 0 && rat_cmp(best, half) <= 0) as i64;
+    let mut ok: i64 = (t_rat_sign(best) >= 0 && rat_cmp(best, half) <= 0) as i64;
     let mut step: i64 = 0 - 1;
     while step <= 1 {
         let next: i64 = t_step(bits, step, width);
         if t_finite_bits(next) == 1 {
             let other: Rat = t_checked(next, num, den, e, width, value);
-            ok = ok & ((other.num.sign >= 0 && rat_cmp(other, best) >= 0) as i64);
+            ok = ok & ((t_rat_sign(other) >= 0 && rat_cmp(other, best) >= 0) as i64);
             rat_free(other)
         }
         step = step + 2;
@@ -163,7 +163,7 @@ fn t_zero_at(xb: i64, width: i64) -> i64 {
     let v: FloatExact = float_exact(t_load(xb));
     let one: BigInt = big_one();
     let got: Rat = float_error(t_load(xb), v.value, one, 0 - 1074, width);
-    let ok: i64 = (got.num.sign == 0 && big_bits(got.den) == 1) as i64;
+    let ok: i64 = (t_rat_sign(got) == 0 && big_bits(t_rat_den(got)) == 1) as i64;
     rat_free(got);
     big_free(one);
     float_exact_free(v);
@@ -182,7 +182,7 @@ fn t_random_error(g: Vec, num: BigInt, den: BigInt, e: i64, width: i64) -> i64 {
         any
     };
     let got: Rat = t_checked(xb, num, den, e, width, value);
-    let mut ok: i64 = (got.num.sign >= 0) as i64;
+    let mut ok: i64 = (t_rat_sign(got) >= 0) as i64;
     ok = ok & t_zero_at(xb, width);
     ok = ok & t_around(num, den, e, width, value);
     rat_free(got);
@@ -202,7 +202,7 @@ fn t_at_power(k: i64, width: i64) -> i64 {
         near - 1
     };
     let got: Rat = t_checked(xb, num, one, k, width, value);
-    let ok: i64 = (got.num.sign >= 0) as i64;
+    let ok: i64 = (t_rat_sign(got) >= 0) as i64;
     rat_free(got);
     rat_free(value);
     big_free(num);
@@ -216,7 +216,7 @@ fn t_at_zero(xb: i64, width: i64) -> i64 {
     let one: BigInt = big_one();
     let value: Rat = rat_from_i64(0);
     let got: Rat = t_checked(xb, zero, one, 0, width, value);
-    let ok: i64 = (got.num.sign >= 0) as i64;
+    let ok: i64 = (t_rat_sign(got) >= 0) as i64;
     rat_free(got);
     rat_free(value);
     big_free(zero);

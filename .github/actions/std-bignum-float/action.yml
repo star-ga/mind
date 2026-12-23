@@ -21,6 +21,11 @@ runs:
         cat "$W/out" "$W/err"
         [ "$r" = 0 ] || { echo "::error::std-bignum-float: exit $r, want 0"; exit 1; }
         diff "$W/expected_stdout.txt" "$W/out" || { echo "::error::std-bignum-float: stdout differs from tests/std_bignum_float/expected_stdout.txt"; exit 1; }
+        # A wrong first line, an unknown row and a row named twice are refused before a row runs.
+        for bad in "scale 0" "scale 20,only FOO" "scale 20,only NAMES NAMES"; do
+          r=0; ( cd "$W" && { tr ',' '\n' <<< "$bad"; sed 1d vectors.txt; } | timeout 60 ./program ) > "$W/bad" 2>&1 || r=$?
+          [ "$r" = 1 ] && ! grep -q 'cases=' "$W/bad" || { echo "::error::std-bignum-float: '$bad': exit $r, want 1 and no row"; exit 1; }
+        done
         n=0
         for d in "$W"/traps/*/; do
           build "$d"; r=0; ( cd "$d" && timeout 60 ./program ) > "$d/out" 2> "$d/err" || r=$?

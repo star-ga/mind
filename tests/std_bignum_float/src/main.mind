@@ -62,7 +62,7 @@ fn t_row_run(k: i64, t: Vec, n: i64, text: String, from: i64) -> i64 {
     }
 }
 
-// The words of a line "only ..." that name row k; 1 for each word when the
+// The words of a line "only ..." that name row k; 1 for each row when the
 // line is empty.
 fn t_wanted(only: String, k: i64) -> i64 {
     if string_len(only) == 0 {
