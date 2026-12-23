@@ -57,9 +57,9 @@ spec.if.semicolon	7	fn f(c: bool) -> i64 { if c { 1 } else { 2 }; return 7; } fn
 spec.while.semicolon	7	fn f(c: bool) -> i64 { while c { }; return 7; } fn main() -> i64 { return f(false); }
 for.semicolon	3	fn main() -> i64 { let mut s: i64 = 0; for i in 0..3 { s = s + 1; }; return s; }
 while.behind	253	fn f(c: i64) -> i64 { let mut i: i64 = 0; while i < 2 { i = i + 1; } - 3 } fn main() -> i64 { return f(1); }
-let.call.minus	REFUSED	fn g(c: i64) -> i64 { return c; } fn f(c: i64) -> i64 { let v = match g(c) { 1 => 10, _ => 20 } - 3; return v; } fn main() -> i64 { return f(1); }
-let.call.next.line	REFUSED	fn g(c: i64) -> i64 { return c; } fn f(c: i64) -> i64 { let v = match g(c) { 1 => 10, _ => 20 }\n * 3; return v; } fn main() -> i64 { return f(1); }
-let.call.group	REFUSED	fn g(c: i64) -> i64 { return c; } fn f(c: i64) -> i64 { let v: i64 = (match g(c) { 1 => 10, _ => 20 }) - 3; return v; } fn main() -> i64 { return f(1); }
+let.call.minus	7	fn g(c: i64) -> i64 { return c; } fn f(c: i64) -> i64 { let v = match g(c) { 1 => 10, _ => 20 } - 3; return v; } fn main() -> i64 { return f(1); }
+let.call.next.line	30	fn g(c: i64) -> i64 { return c; } fn f(c: i64) -> i64 { let v = match g(c) { 1 => 10, _ => 20 }\n * 3; return v; } fn main() -> i64 { return f(1); }
+let.call.group	7	fn g(c: i64) -> i64 { return c; } fn f(c: i64) -> i64 { let v: i64 = (match g(c) { 1 => 10, _ => 20 }) - 3; return v; } fn main() -> i64 { return f(1); }
 let.call	10	fn g(c: i64) -> i64 { return c; } fn f(c: i64) -> i64 { let v = match g(c) { 1 => 10, _ => 20 }; return v; } fn main() -> i64 { return f(1); }
 let.call.no.semicolon	12	fn g(c: i64) -> i64 { return c; } fn f(c: i64) -> i64 { let v = match g(c) { 1 => 10, _ => 20 }\n return v + 2; } fn main() -> i64 { return f(1); }
 let.call.typed	10	fn g(c: i64) -> i64 { return c; } fn f(c: i64) -> i64 { let v: i64 = (match g(c) { 1 => 10, _ => 20 }); return v; } fn main() -> i64 { return f(1); }

@@ -126,13 +126,13 @@ _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # table -> the least count of rows: names declared again with the other type (i64, f64) in every kind of block; the
 # integer type of a value (width and sign) in every form; the
 # scrutinee of a match, which runs one time; the cast of a u64 to f64; programs that need
-# two of these at once; `/` and `%` at every signed width, native only;
+# two of these at once; `/` and `%` at every signed width, native only, and of numbers that the parser makes;
 # a constant whose name a loop, a let, a match arm or a parameter takes;
 # the operand of a unary `-` or `!`;
 # the end of an `if` or `match` that starts a statement;
 # std fns that a program does not name, replaces, or finds in one slot of the table of names.
 VALUE_TABLES = {"native_names/ROWS": 260, "native_names/WIDTHS": 166, "native_names/TYPES": 276,
-                "native_match_head/ROWS": 22, "native_u64_f64/ROWS": 30, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204,
+                "native_match_head/ROWS": 106, "native_u64_f64/ROWS": 30, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204, "native_div/PLACE": 128,
                 "native_loop_const/ROWS": 168, "native_loop_const/MODULES": 124, "native_loop_const/PAIRS": 130,
                 "native_unary/ROWS": 58, "native_form_end/ROWS": 61, "native_std_trim/ROWS": 10}
 
