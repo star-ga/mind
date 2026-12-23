@@ -186,6 +186,23 @@ pub fn mo_walk_project(mo: i64, folder: i64, root: i64, out: i64) -> i64 {
 // Add each source below a folder: hidden folders and `target` too, links as they are written,
 // less the names of the ignore file. Returns 0, or -1 and an error.
 pub fn mo_walk_all(mo: i64, folder: i64, rules: i64, out: i64) -> i64 {
+    mo_walk_down(mo, folder, rules, mo_list(mo), out)
+}
+
+// `above` holds the states of the folders on the way down. A link to one of them is a circle: its
+// files are there already, and the system ends such a path at no fixed length.
+fn mo_walk_down(mo: i64, folder: i64, rules: i64, above: i64, out: i64) -> i64 {
+    let s: i64 = mem_alloc(mo_mem(mo), 256);
+    if mo_stat_path(s, mo_name_addr(mo, folder), 1) == 0 {
+        let mut k: i64 = 0;
+        while k < grow_len(above) {
+            if mo_same_file(grow_get(above, k), s) == 1 {
+                return 0;
+            }
+            k = k + 1;
+        }
+    }
+    grow_push(above, s);
     let l: i64 = mo_list(mo);
     let r: i64 = mo_read_folder(mo, mo_name_addr(mo, folder), l);
     if r < 0 {
@@ -201,7 +218,7 @@ pub fn mo_walk_all(mo: i64, folder: i64, rules: i64, out: i64) -> i64 {
             k = mo_kind(mo, mo_name_addr(mo, path), 1) * 2;
         }
         if k == 4 {
-            if mo_walk_all(mo, path, rules, out) < 0 {
+            if mo_walk_down(mo, path, rules, above, out) < 0 {
                 return 0 - 1;
             }
         } else {
@@ -215,5 +232,6 @@ pub fn mo_walk_all(mo: i64, folder: i64, rules: i64, out: i64) -> i64 {
         }
         i = i + 1;
     }
+    grow_cut(above, grow_len(above) - 1);
     0
 }

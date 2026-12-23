@@ -138,7 +138,30 @@ fn odd_circles(t: i64) -> i64 {
     ck_link(t, "../d", "src/c/x");
     ck_link(t, "../c", "src/d/y");
     odd_app_is(t);
-    ck_load(t, 0, "src", "", "result 0\nbuild crate.a crate")
+    ck_load(t, 0, "src", "", "result 0\nbuild crate.a crate");
+    odd_circle_named(t)
+}
+
+// A check that names a folder keeps the links in its paths. A link to a folder above is left out,
+// and one to a folder beside it brings the files again.
+fn odd_circle_named(t: i64) -> i64 {
+    ck_case(t, "odd-circle-named");
+    ck_file(t, "n/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "n/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_link(t, ".", "n/y");
+    ck_link(t, "../n", "n/z");
+    ck_load(t, 0, "n", "", "result 0\nbuild crate.a crate.b");
+    ck_file(t, "n/k/c.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_link(t, "..", "n/k/up");
+    ck_link(t, "k", "n/l");
+    ck_load(t, 0, "n", "", "result 0\nbuild crate.a crate.b crate.k.c crate.l.c");
+
+    ck_case(t, "odd-circle-each-other");
+    ck_file(t, "n/c/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "n/d/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_link(t, "../d", "n/c/x");
+    ck_link(t, "../c", "n/d/y");
+    ck_load(t, 0, "n", "", "result 0\nbuild crate.c.a crate.c.x.b crate.d.b crate.d.y.a")
 }
 
 fn odd_circle_sources(t: i64) -> i64 {

@@ -2,6 +2,27 @@
 
 The newest changes stand at the top of INTERFACE.md. Section numbers are those of INTERFACE.md.
 
+**New in 2.4.** No function and no code is new.
+
+- RULES.md is new: the exact rules for the corners. Sentences of this file that said more than the
+  package does are corrected: the source root of a build that names a file, a declared list with
+  dependencies, links that lead out, "not reached", and the text of `mo_std_kind`.
+- Route 2: an entry of `Mind.toml` with the full path of a file of the project is that file, as in the
+  host. It was taken as missing.
+- Route 0 of a project: the file of the entry has no stem there too, as in a build. `import main;` was
+  accepted by a check and refused by the build. Now both give E2002.
+- `import a.mod.f;` names `a/mod.mind` when that file declares `f`. It was E2002.
+- `mo_owner` gives -3 for two different modules of the standard library too, and `mo_out` answers for
+  the modules of `mo_std_open`. Route 2 stopped with a signal for a named file of a project whose name
+  is not that of a source.
+
+**New in 2.3.** One code is new.
+
+- `import::not_in_set`: in a check of a named folder, of a folder without a project, or of a set of
+  the caller, an import that names nothing is a note, because the file can stand outside of the set.
+  It was E2002. In a project it stays E2002, also on route 0 (section 2, 7).
+- `source::unreadable` is said once for a path. Route 0 gave it as a note and as an error.
+
 **New in 2.2.** One function is new, and a tool that does not call it works as before.
 
 - `mo_set_version`: the version of the running compiler. With it a project that asks for another

@@ -31,9 +31,9 @@ sentences of it meet, and what a corner gives. The cases stand in `tools/modules
 - A link to a folder or to a device that leads out of the project is `manifest::path`, whatever its
   name is. A link to a regular file outside is `manifest::path` when its name is that of a source, and
   the note `source::link_outside` when not.
-- A check of a named folder follows each link, so a link to a folder above brings its files again under
-  longer paths, until the system refuses the path (`source::unreadable`, result 2). A project has each
-  file once. `mo_path` of a named link that no project holds is the path of the link.
+- A check of a named folder follows each link and keeps the path as it is written, so a link to a folder
+  beside it brings its files again. A link to a folder above it, or to its own folder, is left out. The
+  host goes on there until the system refuses the path. A project has each file once. `mo_path` of a named link that no project holds is the path of the link.
 - **Ignore files.** `.gitignore` and `.git/info/exclude` of the repository. Without a repository the
   `.gitignore` of the current folder. One in a folder below is not read. `use_ignore_file = false` in
   `[mindcraft.vcs]` of the project around the current folder switches them off, also for a named

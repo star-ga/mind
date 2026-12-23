@@ -181,7 +181,8 @@ fn tab_made_functions(t: i64) -> i64 {
     tab_is_made(t, m, "color_from_str");
     let e: i64 = mo_out(mo, m, api_name(t, "Color"), 3);
     if e != 0 && mo_de_node(e) != 0 {
-        return ck_number(t, 0, 0);
+        // The three functions stand before the item that makes them.
+        return ck_number(t, mo_decl(mo, m, 3) - e, 0);
     }
     ck_number(t, e, 1)
 }
