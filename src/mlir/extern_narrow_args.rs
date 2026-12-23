@@ -6,10 +6,11 @@
 //! Each narrow parameter is declared at its C width. Signed names use
 //! `llvm.signext`. Unsigned names and `bool` use `llvm.zeroext`. `bool`
 //! is `i1`. The call passes the signless width. An `f64` argument to an
-//! `f32` parameter is converted with `arith.truncf`. A `bind(.address)` call
+//! `f32` parameter is converted (`as f32`). A `bind(.address)` call
 //! has no declaration to carry those attributes, so it extends each narrow
 //! argument to 32 bits itself (spec "Extern bindings").
 
+use super::canonical_nan::{self, Place};
 use super::{LoweringContext, ValueKind};
 use crate::ir::ValueId;
 
@@ -41,6 +42,15 @@ pub(super) fn decl_param(token: &str) -> String {
     }
 }
 
+/// The register that an extern call writes: a float result takes the NaN step
+/// ([`record_ret`]) on its way to `dst`.
+pub(super) fn ret_name(dst: ValueId, call_ret_ty: &str) -> String {
+    match canonical_nan::scalar(call_ret_ty) {
+        Some(_) => format!("%extret_{}", dst.0),
+        None => format!("%{}", dst.0),
+    }
+}
+
 /// Record the value kind of an extern call result. An `f32`/`f64` return keeps
 /// its float kind, so a use reads it at its real type; every other return (a
 /// widened narrow integer, a pointer address, `i64`) is in the i64 slot.
@@ -50,6 +60,11 @@ pub(super) fn record_ret(ctx: &mut LoweringContext, dst: ValueId, call_ret_ty: &
         "f64" => ValueKind::ScalarF64,
         _ => ValueKind::ScalarI64,
     };
+    if let Some(ty) = canonical_nan::scalar(call_ret_ty) {
+        let (raw, name) = (ret_name(dst, call_ret_ty), format!("%{}", dst.0));
+        canonical_nan::float(&mut ctx.body, Place::ExternResult, &raw, ty, &name);
+        ctx.mark_canonical(dst);
+    }
     ctx.values.insert(dst, kind);
 }
 
@@ -119,13 +134,30 @@ pub(super) fn adapt_call_args(
             continue;
         }
         let phys = phys_ty(ctx, *arg);
+        let name = format!("%extarg_{}_{i}", dst.0);
         if phys == target {
-            refs.push(format!("%{}", arg.0));
+            refs.push(match canonical_nan::scalar(target) {
+                Some(ty) => ctx.canonical_float(Place::ExternArg, *arg, ty, name),
+                None => format!("%{}", arg.0),
+            });
+            continue;
+        }
+        if (phys, target) == ("f64", "f32") {
+            // The declared width governs: an f64 into an `f32` slot is `as f32`.
+            let raw = format!("%extcut_{}_{i}", dst.0);
+            let cut = canonical_nan::resize(&format!("%{}", arg.0), target);
+            ctx.emit_line(&format!("    {raw} = {cut}"));
+            canonical_nan::float(
+                &mut ctx.body,
+                Place::ExternArg,
+                &raw,
+                canonical_nan::F32,
+                &name,
+            );
+            refs.push(name);
             continue;
         }
         let widened = match (bits(phys), bits(target)) {
-            // The declared width governs: an f64 into an `f32` slot is `as f32`.
-            _ if (phys, target) == ("f64", "f32") => Some("arith.truncf"),
             (Some(from), Some(to)) if from > to => Some("arith.trunci"),
             (Some(from), Some(to)) if from < to => Some(widen_op(ctx, *arg)),
             _ => None,
@@ -134,7 +166,6 @@ pub(super) fn adapt_call_args(
             refs.push(format!("%{}", arg.0));
             continue;
         };
-        let name = format!("%extarg_{}_{i}", dst.0);
         ctx.emit_line(&format!(
             "    {name} = {op} %{} : {phys} to {target}",
             arg.0

@@ -1430,21 +1430,14 @@ static void mind_blas_init_dispatch(void) {
 }
 #endif
 
-// The bits of an f32 result, with ONE NaN: 0x7fc00000. The payload and the sign
-// of a computed NaN depend on the ISA and on the operand order.
-static inline uint32_t mind_blas_canonical_bits(float v) {
+// The bits of a kernel result: every NaN is 0x7fc00000. The test is on the integer
+// bits (memcpy keeps strict aliasing): a compiler may remove `v != v ? nan : v`.
+static inline uint32_t mind_blas_result_bits(float v) {
     uint32_t bits;
     memcpy(&bits, &v, sizeof(bits));
-    return v != v ? 0x7fc00000u : bits;
+    return (bits & 0x7fffffffu) > 0x7f800000u ? 0x7fc00000u : bits;
 }
-
-// Pack an f32 into the low 32 bits of an i64 (sign-extended zero of high 32).
-// The caller is expected to reinterpret the low 32 bits as IEEE-754 f32 via
-// memcpy / std.blas's `f32_from_bits` helper.  Using a union-style memcpy
-// keeps strict-aliasing rules happy on every supported compiler.
-static inline int64_t mind_blas_pack_f32(float v) {
-    return (int64_t)(uint64_t)mind_blas_canonical_bits(v);
-}
+static inline int64_t mind_blas_pack_f32(float v) { return (int64_t)mind_blas_result_bits(v); } // low half
 
 // ── f32 STRICT reduction primitives (byte-identical across substrates) ──────
 //
@@ -1677,7 +1670,7 @@ MIND_EXPORT int64_t __mind_blas_matmul_rmajor_f32(
 #else
         v = mind_blas_dot_f32_scalar(row, x, cols);
 #endif
-        uint32_t bits = mind_blas_canonical_bits(v);
+        uint32_t bits = mind_blas_result_bits(v);
         memcpy(&y[r], &bits, sizeof(bits));
     }
     return 0;

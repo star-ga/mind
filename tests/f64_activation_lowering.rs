@@ -70,7 +70,8 @@ fn f64_relu_grad_uses_float_cmp_not_integer_cmp() {
         "f64 relu_grad must gate with arith.cmpf:\n{text}"
     );
     assert!(
-        !text.contains("arith.cmpi"),
+        // `sgt` is the gate of an integer type; the NaN step of the result has `ugt`.
+        !text.contains("arith.cmpi \"sgt\""),
         "f64 relu_grad must NOT emit integer arith.cmpi:\n{text}"
     );
 }

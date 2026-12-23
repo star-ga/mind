@@ -6,7 +6,7 @@
 //! (parse -> IR -> MLIR literal render -> mlir-opt -> clang) that changes the value.
 //!
 //! NON-VACUOUS: on the pre-fix compiler the sub-EPSILON cases (`1e-16`, `2e-16`) are
-//! destroyed to `0.0` by `format_number`'s `(n.fract()).abs() < f64::EPSILON`
+//! destroyed to `0.0` by `float_text`'s `(n.fract()).abs() < f64::EPSILON`
 //! misclassification, so this test FAILS before the fix and PASSES after it.
 //!
 //! Gate: `cargo test --features "std-surface mlir-build cross-module-imports"

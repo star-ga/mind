@@ -80,9 +80,17 @@ const VEC_Q16_LANES: usize = 8;
 #[cfg(feature = "std-surface")]
 const MIND_INTRINSIC_PREFIX: &str = "__mind_";
 
+#[cfg_attr(not(feature = "std-surface"), allow(dead_code))]
+#[path = "canonical_nan.rs"]
+mod canonical_nan;
 // W2-trap integer-division trap: exit status, guard emission, trampoline.
 #[path = "div_trap.rs"]
 mod div_trap;
+#[cfg(feature = "std-surface")]
+use canonical_nan::{F32, F64, Place};
+#[path = "float_text.rs"]
+mod float_text;
+use float_text::{format_fill, render_dense_elem};
 
 #[cfg(feature = "std-surface")]
 #[path = "block_args.rs"]
@@ -386,6 +394,8 @@ type ExternCFnSig = (
 
 struct LoweringContext {
     values: BTreeMap<ValueId, ValueKind>,
+    /// Floats of this block of text whose NaN is canonical already (`is_canonical`).
+    canonical_floats: std::collections::BTreeSet<ValueId>,
     #[cfg(feature = "std-surface")]
     memory_addresses: memory_address::MemoryAddresses,
     outputs: Vec<ValueId>,
@@ -603,6 +613,7 @@ impl LoweringContext {
             #[cfg(feature = "std-surface")]
             const_i64_values: std::collections::BTreeSet::new(),
             const_i64_map: std::collections::BTreeMap::new(),
+            canonical_floats: std::collections::BTreeSet::new(),
             #[cfg(feature = "std-surface")]
             loop_stack: Vec::new(),
             #[cfg(feature = "std-surface")]
@@ -630,18 +641,6 @@ impl LoweringContext {
 
     fn emit_line(&mut self, line: &str) {
         writeln!(&mut self.body, "{line}").expect("write to string cannot fail");
-    }
-
-    /// `%{out}` = the i32 bits of the f32 `%{v}`, with one NaN: 0x7fc00000. The
-    /// payload of a computed NaN depends on the ISA and the operand order.
-    #[cfg(feature = "std-surface")]
-    fn emit_canonical_f32_bits(&mut self, out: &str, v: &str) {
-        self.emit_line(&format!("    %{out}_u = arith.cmpf uno, %{v}, %{v} : f32"));
-        self.emit_line(&format!("    %{out}_n = arith.constant 2143289344 : i32"));
-        self.emit_line(&format!("    %{out}_r = arith.bitcast %{v} : f32 to i32"));
-        self.emit_line(&format!(
-            "    %{out} = arith.select %{out}_u, %{out}_n, %{out}_r : i32"
-        ));
     }
 
     /// `%{out}` = the i64 length or extent `v` as an index. A negative one is an
@@ -1356,9 +1355,8 @@ impl LoweringContext {
         // phi carries an i64 on one edge and an f64 on the other. Such a
         // column is dead outside its own arm (the binder is arm-scoped), but
         // the merge block-arg still has to type-check. Canonicalize the column
-        // to the i64 payload carrier: `arith.bitcast` the float edge to its
-        // exact bit pattern (value-preserving reinterpret — the same transport
-        // the enum payload slot itself uses) and widen a narrow integer edge
+        // to the i64 payload carrier: the float edge gives its bits
+        // (the transport of the enum payload slot) and widen a narrow integer edge
         // to i64. A LIVE float column can never take this path: the type
         // checker keeps a live merged variable single-typed, so both its edges
         // are float and the same-type fast path above already handled it.
@@ -1367,7 +1365,7 @@ impl LoweringContext {
         // nothing into the returning branch's buffer (an op appended after
         // its `return` terminator would itself be invalid MLIR).
         //
-        // Emits the float→bits reinterpret into the float edge's branch
+        // Emits the float→bits step into the float edge's branch
         // buffer; ordered before the branch's `cf.br`, deterministic names
         // (`%mfb_{lbl}_{col}_{t|e}`), no fastmath — byte-identical output for
         // every program that never merges mixed-type columns.
@@ -1380,15 +1378,13 @@ impl LoweringContext {
                                i_buf: &mut String,
                                itag: &str|
          -> Result<(String, String), MlirLowerError> {
-            // Float edge → exact bit pattern in i64.
+            // Float edge → its bits in i64.
             let fnew = format!("%mfb_{lbl}_{col}_{ftag}");
             if fty == "f64" {
-                writeln!(f_buf, "    {fnew} = arith.bitcast {fval} : f64 to i64")
-                    .expect("write to string cannot fail");
+                canonical_nan::to_bits(f_buf, Place::MergeColumn, fval, F64, &fnew);
             } else {
                 let bits = format!("%mfbw_{lbl}_{col}_{ftag}");
-                writeln!(f_buf, "    {bits} = arith.bitcast {fval} : f32 to i32")
-                    .expect("write to string cannot fail");
+                canonical_nan::to_bits(f_buf, Place::MergeColumn, fval, F32, &bits);
                 writeln!(f_buf, "    {fnew} = arith.extui {bits} : i32 to i64")
                     .expect("write to string cannot fail");
             }
@@ -1550,7 +1546,7 @@ impl LoweringContext {
             #[cfg(feature = "std-surface")]
             Instr::ConstStr { dst, value } => self.lower_const_str(*dst, value),
             // RFC 0012 §5.1 — a scalar `f64` literal. Emit `arith.constant <v> : f64`
-            // with a DETERMINISTIC, shortest-round-trip decimal (`format_number`):
+            // with a DETERMINISTIC, shortest-round-trip decimal (`float_text`):
             // the same `f64` always prints identical bytes, and the decimal
             // round-trips to the exact IEEE bits through LLVM's APFloat parser.
             // NO fastmath; this is the deterministic-float producer for constants.
@@ -1561,8 +1557,9 @@ impl LoweringContext {
                 self.emit_line(&format!(
                     "    %{} = arith.constant {} : f64",
                     id.0,
-                    format_number(*value)
+                    float_text::float_text(*value, &DType::F64)
                 ));
+                self.mark_canonical(*id);
                 self.values.insert(*id, ValueKind::ScalarF64);
             }
             Instr::ConstTensor(id, dtype, shape, fill) => {
@@ -1705,7 +1702,7 @@ impl LoweringContext {
                                 "      %bcv{} = {} %bcl{}, %bcr{} : {elem}",
                                 dst.0, op_str, dst.0, dst.0
                             ));
-                            self.emit_line(&format!("      linalg.yield %bcv{} : {elem}", dst.0));
+                            self.yield_element(&format!("%bcv{}", dst.0), elem);
                             self.emit_line(&format!("    }} -> {result_ty}"));
                             self.values.insert(
                                 *dst,
@@ -2647,7 +2644,7 @@ impl LoweringContext {
                     "      %rmax{} = {max_op} %rin{}, %zero{} : {elem}",
                     dst.0, dst.0, dst.0
                 ));
-                self.emit_line(&format!("      linalg.yield %rmax{} : {elem}", dst.0));
+                self.yield_element(&format!("%rmax{}", dst.0), elem);
                 self.emit_line(&format!("    }} -> {ty}"));
                 self.values.insert(
                     *dst,
@@ -2695,7 +2692,7 @@ impl LoweringContext {
                     "      %rsel{} = arith.select %rmask{}, %rg{}, %zero{} : {elem}",
                     dst.0, dst.0, dst.0, dst.0
                 ));
-                self.emit_line(&format!("      linalg.yield %rsel{} : {elem}", dst.0));
+                self.yield_element(&format!("%rsel{}", dst.0), elem);
                 self.emit_line(&format!("    }} -> {ty}"));
                 self.values.insert(
                     *dst,
@@ -3168,26 +3165,18 @@ impl LoweringContext {
                     return Ok(());
                 }
                 // Enum-payload bit coercion: `__mind_f64_to_bits(f64) -> i64` and
-                // `__mind_bits_to_f64(i64) -> f64` are pure same-width
-                // `arith.bitcast`es synthesised by the enum constructor / match
-                // desugar so an `f64` payload field round-trips through the i64
-                // record slot bit-exactly (deterministic — only a type
-                // reinterpret, never a value change).
+                // `__mind_bits_to_f64(i64) -> f64`, synthesised by the enum
+                // constructor / match desugar so an `f64` payload field goes
+                // through the i64 record slot. A number keeps its bits; a NaN is
+                // the canonical one (`canonical_nan`).
                 #[cfg(feature = "std-surface")]
                 if args.len() == 1 && ikind == Some(IntrinsicKind::F64ToBits) {
-                    self.emit_line(&format!(
-                        "    %{0} = arith.bitcast %{1} : f64 to i64",
-                        dst.0, args[0].0
-                    ));
-                    self.values.insert(*dst, ValueKind::ScalarI64);
+                    self.emit_f64_to_bits(*dst, args[0]);
                     return Ok(());
                 }
                 #[cfg(feature = "std-surface")]
                 if args.len() == 1 && ikind == Some(IntrinsicKind::BitsToF64) {
-                    self.emit_line(&format!(
-                        "    %{0} = arith.bitcast %{1} : i64 to f64",
-                        dst.0, args[0].0
-                    ));
+                    self.emit_bits_to_f64(*dst, args[0]);
                     // #98 layer 2: classification-checked float-result register.
                     self.register_call_result(name, *dst, ValueKind::ScalarF64)?;
                     return Ok(());
@@ -3203,7 +3192,8 @@ impl LoweringContext {
                 //   integer (i64/i32/i1)  -> arith.sitofp (signed) / uitofp (u32)
                 //   f32 -> f64            -> arith.extf
                 //   f64 -> f32            -> arith.truncf
-                //   same float width      -> arith.bitcast (identity reinterpret)
+                //   same float width      -> the value itself
+                // A NaN result is the canonical one (`canonical_nan`).
                 // Unhandled pairings emit no op and fail loud at mlir-opt (never a
                 // silent miscompile). The conversions are IEEE round-to-nearest-
                 // even (substrate-deterministic), so fp_mode stays `Strict`.
@@ -3238,24 +3228,7 @@ impl LoweringContext {
                             _ => "i64",
                         }
                     };
-                    let op: &str = match (phys, target) {
-                        ("i64", _) | ("i32", _) | ("i1", _) => {
-                            if unsigned {
-                                "arith.uitofp"
-                            } else {
-                                "arith.sitofp"
-                            }
-                        }
-                        ("f32", "f64") => "arith.extf",
-                        ("f64", "f32") => "arith.truncf",
-                        // same float width: value-preserving reinterpret so the
-                        // `dst` SSA value is defined for downstream uses.
-                        _ => "arith.bitcast",
-                    };
-                    self.emit_line(&format!(
-                        "    %{0} = {1} %{2} : {3} to {4}",
-                        dst.0, op, src.0, phys, target
-                    ));
+                    self.emit_conv_float(*dst, src, (phys, target), unsigned);
                     // #98 layer 2: classification-checked float-result register.
                     let kind = if target == "f32" {
                         ValueKind::ScalarF32
@@ -3602,8 +3575,8 @@ impl LoweringContext {
                         ));
                     } else {
                         self.emit_line(&format!(
-                            "    %{} = llvm.call{} {callee}({}) : {fn_ty}({}{}) -> {}",
-                            dst.0,
+                            "    {} = llvm.call{} {callee}({}) : {fn_ty}({}{}) -> {}",
+                            extern_narrow_args::ret_name(*dst, call_ret_ty),
                             cconv_attr,
                             arg_refs.join(", "),
                             param_type_str.join(", "),
@@ -4747,9 +4720,16 @@ impl LoweringContext {
                 }
                 // `dst` is a NEW aggregate value of the SAME tensor type as base —
                 // register it so a following ArrayLoad on the rebound name types.
+                let item = match canonical_nan::scalar(elem) {
+                    Some(ty) => {
+                        let name = format!("%sval{}", dst.0);
+                        self.canonical_float(Place::ArrayStore, *value, ty, name)
+                    }
+                    None => value.to_string(),
+                };
                 self.emit_line(&format!(
                     "  {0} = tensor.insert {1} into {2}[%sidx{3}] : tensor<{4}x{elem}>",
-                    dst, value, base, dst.0, len
+                    dst, item, base, dst.0, len
                 ));
                 self.values.insert(
                     *dst,
@@ -4829,10 +4809,7 @@ impl LoweringContext {
                      vector<{2}xf32> into f32",
                     dst.0, src.0, l
                 ));
-                self.emit_line(&format!(
-                    "    %vbits{0} = arith.bitcast %vred{0} : f32 to i32",
-                    dst.0
-                ));
+                self.emit_kernel_bits(&format!("%vred{}", dst.0), &format!("%vbits{}", dst.0));
                 self.emit_line(&format!(
                     "    %{0} = arith.extui %vbits{0} : i32 to i64",
                     dst.0
@@ -4861,9 +4838,13 @@ impl LoweringContext {
                      (!llvm.ptr, i64) -> !llvm.ptr, i8",
                     src.0, offset.0
                 ));
+                let (ty, name) = (F32.vector(l), format!("%vsv{}", src.0));
+                let float = format!("%{}", src.0);
+                canonical_nan::to_bits(&mut self.body, Place::KernelStore, &float, ty, &name);
                 self.emit_line(&format!(
-                    "    llvm.store %{0}, %vsp{0} : vector<{1}xf32>, !llvm.ptr",
-                    src.0, l
+                    "    llvm.store {name}, %vsp{0} : {1}, !llvm.ptr",
+                    src.0,
+                    ty.int()
                 ));
             }
             // RFC 0006 Track B (increment 2) — i32 sibling of `VecLoad`
@@ -5686,7 +5667,7 @@ impl LoweringContext {
         self.emit_line("    }");
         // Pack the f32 result into the low 32 bits of an i64 (Option-C ABI,
         // identical contract to Track A's `__mind_blas_dot_f32`).
-        self.emit_canonical_f32_bits(&format!("vd_bits_{d}"), &format!("vd_ts_{d}"));
+        self.emit_kernel_bits(&format!("%vd_ts_{d}"), &format!("%vd_bits_{d}"));
         self.emit_line(&format!("    %{d} = arith.extui %vd_bits_{d} : i32 to i64"));
     }
 
@@ -6414,7 +6395,7 @@ impl LoweringContext {
         ));
         self.emit_line(&format!("      scf.yield %vm_ns_{d} : f32"));
         self.emit_line("    }");
-        self.emit_canonical_f32_bits(&format!("vm_bits_{d}"), &format!("vm_ts_{d}"));
+        self.emit_kernel_bits(&format!("%vm_ts_{d}"), &format!("%vm_bits_{d}"));
         self.emit_line(&format!("    %{d} = arith.extui %vm_bits_{d} : i32 to i64"));
     }
 
@@ -6636,9 +6617,10 @@ impl LoweringContext {
             "      %vmm_yel_{d} = llvm.getelementptr %vmm_yp_{d}[%vmm_yoff_{d}] : \
              (!llvm.ptr, i64) -> !llvm.ptr, i8"
         ));
-        self.emit_canonical_f32_bits(&format!("vmm_bits_{d}"), &format!("vmm_ts_{d}"));
+        let (sum, bits) = (format!("%vmm_ts_{d}"), format!("%vmm_yv_{d}"));
+        canonical_nan::to_bits(&mut self.body, Place::KernelStore, &sum, F32, &bits);
         self.emit_line(&format!(
-            "      llvm.store %vmm_bits_{d}, %vmm_yel_{d} : i32, !llvm.ptr"
+            "      llvm.store {bits}, %vmm_yel_{d} : i32, !llvm.ptr"
         ));
 
         self.emit_line("    }"); // end outer scf.for
@@ -11966,47 +11948,6 @@ fn known_dim(dim: &ShapeDim) -> Option<usize> {
     match dim {
         ShapeDim::Known(n) => Some(*n),
         ShapeDim::Sym(_) => None,
-    }
-}
-
-fn format_fill(fill: Option<f64>, dtype: &DType) -> Result<String, String> {
-    // `F64` keeps a fractional fill (the integer arm once truncated it: wrong value).
-    // Q16.16 fills lower as dense Q(x) constants (spec 3.3); an inexact integer fill refuses.
-    Ok(match (fill, dtype) {
-        (_, DType::Q16) => return Err("Q16Unsupported: scalar Q16.16 tensor fill".into()),
-        (Some(v), DType::F64 | DType::F32 | DType::F16 | DType::BF16) => format_number(v),
-        (Some(v), _) if crate::opt::fold::exact_int_fill(v, dtype) => (v as i64).to_string(),
-        (Some(v), _) => return Err(format!("InexactIntegerFill: {v} for {}", dtype.as_str())),
-        (None, DType::F64 | DType::F32 | DType::F16 | DType::BF16) => "0.0".to_string(),
-        (None, _) => "0".to_string(),
-    })
-}
-
-/// Render one element of a dense tensor literal from its stored `u64` bit
-/// pattern (see `Instr::ConstDenseTensor` in `src/ir/mod.rs`), deterministically
-/// and round-trip-exact for the dtype: f32 from its low-32 bits, f64 from all 64,
-/// i32 as two's-complement (sign-extended from the low 32), i64 as-is, Q16.16
-/// stored as i32. No fast-math, no locale — a pure bits→text function.
-fn render_dense_elem(bits: u64, dtype: &DType) -> String {
-    match dtype {
-        DType::F32 | DType::F16 | DType::BF16 => format_number(f32::from_bits(bits as u32) as f64),
-        DType::F64 => format_number(f64::from_bits(bits)),
-        DType::I32 | DType::Q16 => (((bits as u32) as i32) as i64).to_string(),
-        DType::I64 => (bits as i64).to_string(),
-    }
-}
-
-fn format_number(n: f64) -> String {
-    // Issue #231: an integer-valued finite f64 (e.g. 5.0) is printed WITH a decimal
-    // point (via `{:.1}`) so it never reads as an int; every OTHER value — including
-    // sub-EPSILON magnitudes (1e-16) and subnormals — uses Rust's shortest-round-trip
-    // Display, which reproduces the exact IEEE-754 bits. The old
-    // `(n.fract()).abs() < f64::EPSILON` test misclassified any |v| < f64::EPSILON as
-    // integer-valued and destroyed it to `0.0` (silent-miscompile).
-    if n.is_finite() && n.fract() == 0.0 {
-        format!("{:.1}", n)
-    } else {
-        n.to_string()
     }
 }
 

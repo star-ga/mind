@@ -54,10 +54,10 @@ storage/transport boundary; it is NEVER the canonical *semantic* representation.
 `[f64;N]` is never reinterpreted as `[i64;N]` merely because both occupy 8-byte
 cells. Element storage (all element dtypes): `WIDTH=64 bits` (for 64-bit dtypes)
 · `STRIDE=8 bytes` · `FORMAT=IEEE-754 binary64` for f64 · `STORAGE_IDENTITY=EXACT`
-(store→load preserves `+0.0`/`-0.0`=`0x8000000000000000`/normals/subnormals/
-`±inf`/qNaN payloads bit-for-bit). Transport through a generic 64-bit carrier uses
-`bitcast` only — never `fptosi`/`sitofp`/decimal reparse. Machine-checked
-reference: `2.5 = 4612811918334230528 = 0x4004000000000000`;
+(store→load preserves `+0.0`/`-0.0`=`0x8000000000000000`/normals/subnormals/`±inf`
+bit-for-bit; every NaN is the canonical one, `0x7FF8000000000000`, f32 `0x7FC00000`, no
+payload is kept). Transport through a generic 64-bit carrier uses `bitcast` only — never
+`fptosi`/`sitofp`/decimal reparse. Reference: `2.5 = 4612811918334230528 = 0x4004000000000000`;
 `-0.0 = 0x8000000000000000`.
 
 ---
@@ -231,10 +231,10 @@ The checker rejects an explicit `[T; N]` binding whose array literal has a diffe
 - EVIDENCE = `tensor.extract` `lowering.rs:4557-4564`.
 
 ### Q17 — Exact float bits
-- CURRENT = canonical `ConstDenseTensor.data: Vec<u64>` (raw IEEE-754). Render reconstructs a host float + decimal text (`render_dense_elem`/`format_number`) — **insufficient for NaN payloads** and `f32::from_bits(bits) as f64` is numeric widening, not bit transport.
+- CURRENT = canonical `ConstDenseTensor.data: Vec<u64>` (raw IEEE-754). Render reconstructs a host float + decimal text (`render_dense_elem`/`float_text`); a NaN is the canonical one in hexadecimal and `f32::from_bits(bits) as f64` is numeric widening, not bit transport.
 - CANONICAL_DECISION = one shared bit-exact codec: raw IEEE bits → MLIR hex float literal, no host numeric conversion (step I).
 - GAP = decimal render path on the const surface.
-- EVIDENCE = `render_dense_elem`/`format_number`; #305 (sub-EPSILON destroyed).
+- EVIDENCE = `render_dense_elem`/`float_text`; #305 (sub-EPSILON destroyed).
 
 ### Q18 — Const arrays
 - CURRENT = `ConstDenseTensor` (f64/f32) / `ConstArray` (literal i64). Struct-valued and computed i64-ABI constants are materialized at each use as a zero fixed aggregate plus ordered `ArrayStore` incarnations; no element is coerced to zero.
@@ -322,7 +322,7 @@ runtime. If it would, the encoding is insufficient. `TIER_A_DTYPE_IN_CANONICAL_I
   | `a[2]`  | 30 | 30 | — |
 
 - **G. Bit storage.** Const dense stores raw IEEE-754 `Vec<u64>` exactly; the
-  render step reconstructs decimal (NaN-payload-lossy) — replace with a bit-exact
+  render step reconstructs decimal (a NaN is the canonical one) — replace with a bit-exact
   codec. Mutable/dynamic have no bit-exact typed storage yet. §Q17.
 - **H. mic@3.** Const dense carries dtype+bits on the wire (no change needed).
   Dynamic dtype is absent from the wire; adding it is additive+versioned when a
