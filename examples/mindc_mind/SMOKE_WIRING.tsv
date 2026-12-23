@@ -52,6 +52,7 @@ _shadow_scope_lang	none	helper	Mini-language of self_host_native_shadow_scope_sm
 
 _stdlib_manifest	none	helper	Shared reader for testdata/stdlib_manifest.txt (seed_modules/bundled_modules/seed_blob), imported by the self-host smokes and the twin of mindc.rs::frozen_std_seed_modules; not a gate — running it directly is a no-op.
 _value_shape_data	none	helper	Exit rows and AVX2 bank byte tables of native_lane_value_shapes_smoke.py, moved out of it for headroom; imported by it, not a gate - running it directly is a no-op.
+_value_shape_walks	none	helper	Rows for the shared walk over a body, imported by _value_shape_data; not a gate — running it directly is a no-op.
 _w8_group_rows	none	helper	Group-sum (kinds 87-89) row builders and identity admissions, moved out of _w8_native.py for headroom and re-exported by it; imported, not a gate - running it directly is a no-op.
 _w8_native	none	helper	Shared harness of the W8 float smokes (self_host_native_f64_lit_smoke, self_host_native_f64_intrinsics_smoke): derives a stage1 compiler from main.mind with the frozen seed and compiles a program natively; imported by them, not a gate - running it directly is a no-op.
 backend_native_bridge_smoke	ci	gate	

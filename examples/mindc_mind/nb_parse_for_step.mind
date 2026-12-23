@@ -65,8 +65,8 @@ pub fn for_push_if_nonzero(acc: Vec, node: i64) -> Vec {
 
 // Splice a FRESH `VAR = VAR + 1` immediately before every own-level `continue` in
 // statement position, mirroring Rust inject_step_before_continue (lower.rs). The
-// kinds that hold such a statement are the list itself, a block and the branches
-// of an `if`. A `continue` in value position (nw_continues >= 2) is in no such
+// places of such a statement are the list itself and the branches of an `if` (a
+// block that is a statement of its own would need an arm here). A `continue` in value position (nw_continues >= 2) is in no such
 // place: the loop then takes the hidden counter, which needs no splice. `break`
 // and nested `while` bodies are boundaries, left untouched.
 pub fn for_inject_step(sa: i64, sl: i64, i: i64, acc: Vec, var_lo: i64, var_hi: i64) -> Vec {
@@ -83,11 +83,6 @@ pub fn for_inject_step(sa: i64, sl: i64, i: i64, acc: Vec, var_lo: i64, var_hi: 
     if k == ast_if() {
         let a: Vec = vec_push(acc, for_inject_step_if(s, var_lo, var_hi));
         return for_inject_step(sa, sl, i + 1, a, var_lo, var_hi);
-    }
-    if k == ast_block() {
-        let b: Vec = for_inject_step(ast_child0(s), ast_aux(s), 0, vec_new(), var_lo, var_hi);
-        let nb: i64 = ast_new_block(ast_span_lo(s), ast_span_hi(s), vec_addr(b), vec_len(b));
-        return for_inject_step(sa, sl, i + 1, vec_push(acc, nb), var_lo, var_hi);
     }
     let a: Vec = vec_push(acc, s);
     for_inject_step(sa, sl, i + 1, a, var_lo, var_hi)
