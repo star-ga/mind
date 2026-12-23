@@ -22,6 +22,8 @@
 # ancestor of HEAD (forced push, new branch, no `before`) fails the job, with
 # no fallback. MIND-CI (mindci.toml) names origin/main.
 # Prints asserted=<rules enforced>.
+# --self-test: the same gate on two planted changes of this tree. A new file with no evidence call passes. A lost
+# evidence call beside a new file is red, on EVIDENCE_FLOOR.
 set -uo pipefail
 
 ARCH_MIND_PIN="c12d08b31a166b774abb775a4b1974dbe2b8b6e0"
@@ -31,6 +33,22 @@ ENGINE_SHA256="910ed02c361d08d774c50168722ee0f121121939e83626701607cce01e2ad153"
 
 ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 cd "$ROOT" || exit 1
+
+if [ "${1:-}" = "--self-test" ]; then
+  T="$(mktemp -d "${TMPDIR:-/tmp}/arch-self.XXXXXX")" || exit 1; trap 'rm -rf "$T"' EXIT; bad=0
+  planted() { # planted NAME WANTED-STATUS WANTED-TEXT: commits what the caller planted in $T/tree and runs the gate on it
+    git -C "$T/tree" add -A && git -C "$T/tree" -c user.name=self-test -c user.email=self@test.invalid commit -q --no-verify -m "$1" || return 1
+    ARCH_BASE_REF=HEAD^1 bash "$T/tree/scripts/arch_gate.sh" > "$T/log" 2>&1; local got=$?
+    if [ "$got" = "$2" ] && grep -q "$3" "$T/log"; then echo "self-test: $1: status $got, as wanted"; else
+      tail -n 14 "$T/log"; echo "::error::self-test: $1: status $got, want $2 with '$3'"; bad=1; fi
+    git -C "$T/tree" reset -q --hard HEAD^1; }
+  git clone -q --shared --no-hardlinks . "$T/tree" && git -C "$T/tree" checkout -q --detach "$(git rev-parse HEAD)" || exit 1
+  NEW='pub fn arch_self_test_sign(a: i64) -> i64 {\n    if a < 0 { return 0 - 1; }\n    if a > 0 { return 1; }\n    return 0;\n}\n'
+  printf "$NEW" > "$T/tree/std/arch_self_test.mind"; planted "a new file with no evidence call" 0 "OK: all"
+  printf "$NEW" > "$T/tree/std/arch_self_test.mind"; sed -i '0,/\bevidence_[a-z_]*(/s/\bevidence_\([a-z_]*\)(/lost_\1(/' "$T/tree/std/os_evidence.mind"
+  planted "a lost evidence call beside a new file" 1 "FAIL\] EVIDENCE_FLOOR"
+  [ "$bad" = 0 ] && echo "asserted=2"; exit "$bad"
+fi
 
 AM="${ARCH_MIND:-}"
 if [ -z "$AM" ]; then
@@ -159,12 +177,48 @@ BASE_SCAN="$WORK/base_scan.json"
   exit 1
 }
 
-python3 - "$AM_ROOT/tools" "$BASE_DIR/.arch-mind/rules.mind" ".arch-mind/rules.mind" "$BASE_SCAN" "$HEAD_SCAN" "$BASE_REF" <<'PY'
+# The two density metrics divide evidence calls and protected symbols by all branches and symbols of the product, so a
+# new file with no such duty lowers them though nothing is lost. For these two, "no worse than the base" is asked twice:
+# the number of calls and of marks of the whole head is not below the base, and the share holds in the files that the
+# base has as product. For that the head is scanned once more without its new product files: the .mind files that the
+# change adds (a renamed file is not an added one), and the folders that leave the scope `tooling`. The floors of
+# rules.mind hold for the whole head. A tree with uncommitted .mind files gets no such second look.
+OLD_SCAN="$HEAD_SCAN"
+if [ -z "$(git status --porcelain -- '*.mind' .arch-mind/rules.mind)" ]; then
+  git diff -z --name-only --diff-filter=A -M -l0 "$BASE_REF" HEAD -- '*.mind' > "$WORK/new.list" || {
+    echo "::error::the list of added files failed"; exit 1; }
+  python3 - "$BASE_DIR/.arch-mind/rules.mind" .arch-mind/rules.mind "$BASE_DIR" >> "$WORK/new.list" <<'PY' || exit 1
+import re
+import sys
+from pathlib import Path
+
+SCOPE = re.compile(r'\[arch_scope\(tooling\)\]\s*const\s+\w+\s*:\s*str\s*=\s*"([^"]*)"')
+base, head = ({f.strip().rstrip("/") for m in SCOPE.findall(Path(p).read_text(encoding="utf-8")) for f in m.split(",") if f.strip()}
+              for p in sys.argv[1:3])
+for f in sorted(head - base):
+    if any((Path(sys.argv[3]) / f).rglob("*.mind")):
+        print(f"::error::{f} is product in the base: it can not enter the scope tooling", file=sys.stderr)
+        sys.exit(1)
+sys.stdout.write("".join(f + "\0" for f in sorted(base - head)))
+PY
+  if [ -s "$WORK/new.list" ]; then
+    OLD_DIR="$WORK/old"; OLD_SCAN="$WORK/old_scan.json"
+    mkdir -p "$OLD_DIR" && git archive HEAD | tar -x -C "$OLD_DIR" || { echo "::error::failed to archive HEAD"; exit 1; }
+    while IFS= read -r -d '' f; do rm -rf -- "${OLD_DIR:?}/${f:?}"; done < "$WORK/new.list"
+    "$AM_BIN" sidecar-scan --repo "$OLD_DIR" --lang mind --out "$WORK/old_summary.json" >/dev/null 2>&1 \
+      && "$AM_BIN" scan --fixture "$WORK/old_summary.json" --out "$OLD_SCAN" >/dev/null 2>&1 && [ -s "$OLD_SCAN" ] || {
+      echo "::error::scan of the head without its new files failed"
+      exit 1
+    }
+  fi
+fi
+
+python3 - "$AM_ROOT/tools" "$BASE_DIR/.arch-mind/rules.mind" ".arch-mind/rules.mind" "$BASE_SCAN" "$HEAD_SCAN" "$BASE_REF" "$OLD_SCAN" "$BASE_FIX" "$FIX" <<'PY'
 import json
 import sys
 from pathlib import Path
 
-tools_dir, base_rules_path, head_rules_path, base_scan_path, head_scan_path, base_ref = sys.argv[1:]
+tools_dir, base_rules_path, head_rules_path, base_scan_path, head_scan_path, base_ref, old_scan_path, base_fix, head_fix = sys.argv[1:]
 sys.path.insert(0, tools_dir)
 import rules_engine as eng  # noqa: E402
 
@@ -208,6 +262,9 @@ for name, br in base_by_name.items():
 
 base_scan = json.loads(Path(base_scan_path).read_text(encoding="utf-8"))
 head_scan = json.loads(Path(head_scan_path).read_text(encoding="utf-8"))
+old_scan = json.loads(Path(old_scan_path).read_text(encoding="utf-8"))
+base_sum, head_sum = (json.loads(Path(p).read_text(encoding="utf-8"))["_aggregated_for_phase_a"] for p in (base_fix, head_fix))
+DENSITY = {"evidence_chain_density": "sum_evidence_calls", "governance_kernel_coverage": "sum_protected_decls"}
 
 print(f"arch-mind baseline comparison against {base_ref} (pin={eng.__file__}):")
 regressions = []
@@ -237,6 +294,12 @@ for rule in head_rules:
     else:
         dir_ok = False
 
+    note = ""
+    if rule.metric in DENSITY and rule.op == "ge":
+        oq, bn, hn = int(old_scan[rule.metric]), int(base_sum[DENSITY[rule.metric]]), int(head_sum[DENSITY[rule.metric]])
+        dir_ok = (dir_ok or (oq >= bq and head_abs_ok)) and hn >= bn
+        note = f" count {bn} -> {hn}, files of the base alone q16={oq}"
+
     # Any rule that passed its absolute floor on base must still pass its
     # absolute floor on head AND not get worse than base. Rules whose absolute
     # floor main has not yet met must not get worse than base.
@@ -244,7 +307,7 @@ for rule in head_rules:
     verdict = "PASS" if rule_ok else "FAIL"
     print(
         f"  [{verdict}] {rule.name:<24} {rule.metric:<28} {rule.op} {rule.threshold_raw:>5} "
-        f"base={b_raw:>5} (q16={bq}) -> head={h_raw:>5} (q16={hq})"
+        f"base={b_raw:>5} (q16={bq}) -> head={h_raw:>5} (q16={hq}){note}"
     )
     if not rule_ok:
         regressions.append(rule.name)

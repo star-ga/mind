@@ -2646,4 +2646,4 @@ jobs:
         env:
           ARCH_MIND: ${{ runner.temp }}/arch-mind-scanner/bin/arch-mind
           ARCH_BASE_REF: ${{ github.event_name == 'push' && (github.event.before || '0000000000000000000000000000000000000000') || 'HEAD^1' }}  # base by event: header of scripts/arch_gate.sh
-        run: bash scripts/arch_gate.sh
+        run: bash scripts/arch_gate.sh && bash scripts/arch_gate.sh --self-test
