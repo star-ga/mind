@@ -66,6 +66,34 @@ pub fn nb_lets_bind(lets: i64, lcell: i64, name_lo: i64, name_hi: i64, slot: i64
     0
 }
 
+// The variable of a range `for` ends with its loop. The short form of the loop binds
+// it in the block around the loop and names it in word 5 of the `while` node: take
+// the entries that the loop made back. Any other `while` has 0 there.
+pub fn nb_loop_var_end(node: i64, buf: i64, lets: i64, lcell: i64) -> i64 {
+    let v: i64 = ast_child2(node);
+    if v == 0 {
+        return 0;
+    }
+    let lo: i64 = ast_span_lo(v);
+    let hi: i64 = ast_span_hi(v);
+    let mut i: i64 = nb_lets_find_last(lets, buf, lo, hi, __mind_load_i64(lcell) - 1);
+    while nb_loop_var_made(lets, i, lo) == 1 {
+        __mind_store_i64(lets + (i * 5 + 1) * 8, __mind_load_i64(lets + i * 40));
+        i = nb_lets_find_last(lets, buf, lo, hi, i - 1);
+    }
+    0
+}
+// 1 iff entry `i` comes from the text of the loop (its name stands at `lo` or later).
+pub fn nb_loop_var_made(lets: i64, i: i64, lo: i64) -> i64 {
+    if i < 0 {
+        return 0;
+    }
+    if __mind_load_i64(lets + i * 40) < lo {
+        return 0;
+    }
+    1
+}
+
 // Resolve a name span to its bound let-slot, or -1 if unbound. LAST-match wins
 // (innermost / latest binding), mirroring env_lookup_rest's last-write-wins.
 pub fn nb_lets_lookup(lets: i64, lcell: i64, buf: i64, lo: i64, hi: i64) -> i64 {

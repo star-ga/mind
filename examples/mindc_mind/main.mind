@@ -33650,11 +33650,7 @@ pub fn nb_emit_while(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
     // restore it after the body emit so any body-LOCAL `let` (a nested block's
     // binding, or the hygienic range-for's per-iteration `let VAR = CTR` copy) dies
     // at loop exit and cannot leak past the loop to clobber/shadow an outer binding.
-    // Slot ids (next_id) are unaffected; only NAME resolution for post-loop code
-    // changes, and only for a name a body-local let would otherwise leak. main.mind
-    // has no loop that reads a body-local let after the loop, so its self-compile is
-    // byte-identical (keystone-gated). Mirrors the existing count-prewalk save/restore
-    // above and the dst-id pre-walk snapshots in nb_if_stmt_(simple|merged).
+    // Slot ids (next_id) are unaffected; only NAME resolution after the loop changes.
     let body_scope: i64 = __mind_load_i64(lcell);
 
     // header = current code length (the back-edge target).
@@ -34363,7 +34359,9 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         return nb_if_stmt(st, buf, node, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
     }
     if k == ast_while() {
-        return nb_emit_while(st, buf, node, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
+        let sw: NbState = nb_emit_while(st, buf, node, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
+        let _ve: i64 = nb_loop_var_end(node, buf, lets, lcell);
+        return sw;
     }
     if k == ast_assign() {
         // `NAME = VALUE`: lower VALUE, then rebind NAME's let-env to the result slot
@@ -38140,7 +38138,9 @@ pub fn hm_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         return hm_if(st, buf, node, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
     }
     if k == ast_while() {
-        return hm_while(st, buf, node, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
+        let sw: NbState = hm_while(st, buf, node, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
+        let _ve: i64 = nb_loop_var_end(node, buf, lets, lcell);
+        return sw;
     }
     if k == ast_break() {
         return hm_break(st, jmps, jcell, lcell, hc);

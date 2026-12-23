@@ -71,6 +71,7 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
     // The overwhelmingly common shape lowers to the EXACT Rust byte-neutral
     // desugar (src/eval/lower.rs, the `!needs_hygiene` For arm):
     //   `let VAR = LO ;  while VAR < HI { BODY ; VAR = VAR + 1 ; }`
+    // The `while` node names VAR (word 5), so both emitters end it with the loop.
     // ONE loop variable — the user's VAR, span "i" (NOT the header text) — and HI
     // is INLINED into the while condition so it lowers inside the cond region
     // exactly as the oracle emits it (no hidden counter, no pre-hoisted bound).
@@ -128,6 +129,7 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
                     let cond: i64 = ast_new_binop(var_lo, var_hi, vref, pr_node(hi_res), op_lt());
                     let while_bn: i64 = ast_new_while(kw_lo, close_hi, cond, wbody);
                     __mind_store_i64(out + 0, let_var);
+                    __mind_store_i64(while_bn + 40, vname);
                     __mind_store_i64(out + 8, while_bn);
                     __mind_store_i64(out + 16, 0);
                     return after_close;
@@ -162,6 +164,7 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
                     let cond_c: i64 = ast_new_binop(var_lo, var_hi, vref_c, pr_node(hi_res), op_lt());
                     let while_cn: i64 = ast_new_while(kw_lo, close_hi, cond_c, wbody_c);
                     __mind_store_i64(out + 0, let_var_c);
+                    __mind_store_i64(while_cn + 40, vname_c);
                     __mind_store_i64(out + 8, while_cn);
                     __mind_store_i64(out + 16, 0);
                     return after_close;

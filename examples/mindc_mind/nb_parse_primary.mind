@@ -241,7 +241,7 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
         // Top-level `const NAME: TYPE = <int>;` used as a VALUE: inline the
         // value as a synthetic int-lit (mk_syn_intlit, the child1==1 form) —
         // zero new emit code, the direct twin of the enum-path arm above. A name
-        // that is ALSO a local/param anywhere (const_name_bound) is NOT inlined
+        // that is a local name here (for_var_visible) is NOT inlined
         // so the emitter's let-env/param lookup wins (mindc-Rust checks env
         // before the module const table); a non-int / duplicate / absent decl
         // refuses (-1) and the ident stays a normal leaf. main.mind has no
@@ -249,7 +249,7 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
         // self-compile is byte-identical.
         let cv: i64 = const_resolve(toks, buf, lo, hi);
         if cv >= 0 {
-            if const_name_bound(toks, buf, lo, hi) == 0 {
+            if for_var_visible(toks, buf, pos - 1, 0, lo, hi) == 0 {
                 return pr_new(pos + 1, mk_syn_intlit(cv));
             }
         }
@@ -259,7 +259,7 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
         // native rodata handles remain borrowed, with the existing cap=0 ABI.
         let cs: i64 = const_string_token(toks, buf, lo, hi);
         if cs >= 0 {
-            if const_name_bound(toks, buf, lo, hi) == 0 {
+            if for_var_visible(toks, buf, pos - 1, 0, lo, hi) == 0 {
                 return pr_new(pos + 1, ast_new_leaf(ast_str_lit(), tok_lo(toks, cs), tok_hi(toks, cs)));
             }
         }

@@ -329,7 +329,7 @@ SUPPORTED = [
     # inline to a synthetic int-lit; uppercase/SCREAMING_CASE names only, this
     # slice). PRECEDENCE matches mindc-Rust (env — params/lets — checked BEFORE
     # the module const table): a local `let N` or a param `N` of the same name
-    # WINS over the const (const_name_bound leaves the ident an ast_ident so the
+    # WINS over the const (for_var_visible leaves the ident an ast_ident so the
     # emitter's let-env/param lookup resolves it).
     ("const use -> value", "const N: i64 = 5;\nfn main()->i64{ return N; }", 5),
     ("const in arith", "const N: i64 = 5;\nfn main()->i64{ return N + 2; }", 7),

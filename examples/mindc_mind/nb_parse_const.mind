@@ -18,16 +18,17 @@ import nb_paren;
 import nb_parse_words;
 import nb_parse_skip;
 import nb_parse_for_names;
-import nb_parse_pattern;
 
 // Assignment to a top-level const (`const K: i64 = 5` .. `K = 6;`): mindc-Rust
 // assigns a per-function copy, but native has no const storage (every read is
 // the inlined initializer), so the store would be silently dropped. When the
-// target names a const decl that no let/param anywhere shadows, the assigned
+// target names a const decl that no local name hides at `pos`, the assigned
 // VALUE becomes the poison leaf, which the assign emit arms refuse (0 bytes) —
 // fail closed, never a dropped store. Same uppercase gate as const_resolve, so
 // main.mind's own self-compile (no top-level const) is unchanged.
-pub fn const_assign_guard(toks: Vec, buf: i64, nlo: i64, nhi: i64, value: i64) -> i64 {
+pub fn const_assign_guard(toks: Vec, buf: i64, pos: i64, value: i64) -> i64 {
+    let nlo: i64 = tok_lo(toks, pos);
+    let nhi: i64 = tok_hi(toks, pos);
     let b0: i64 = load_byte(buf, nlo);
     if b0 < 65 {
         return value;
@@ -38,7 +39,7 @@ pub fn const_assign_guard(toks: Vec, buf: i64, nlo: i64, nhi: i64, value: i64) -
     if const_find_from(toks, buf, 0, nlo, nhi) < 0 {
         return value;
     }
-    if const_name_bound(toks, buf, nlo, nhi) == 1 {
+    if for_var_visible(toks, buf, pos - 1, 0, nlo, nhi) == 1 {
         return value;
     }
     ast_new_leaf(ast_unsupported(), nlo, nhi)
@@ -58,12 +59,11 @@ pub fn const_assign_guard(toks: Vec, buf: i64, nlo: i64, nhi: i64, value: i64) -
 // PRECEDENCE (local/param WINS over const, matching mindc-Rust's env-before-
 // const order). parse_primary_ns is scope-blind, so an UNCONDITIONAL parse-time
 // inline would wrongly resolve `const N=5; fn f(){ let N=3; return N }` to 5.
-// Guard: a bare ident that ALSO names a local/pattern binding or param ANYWHERE in the
-// source (const_name_bound) is NOT inlined — it stays an ast_ident, so the
-// emitter's let-env/param lookup resolves it (the local wins where in scope). A
-// genuine const use whose name is never a local resolves to the value; a const
-// used out of a same-named local's scope stays an ast_ident and FAILS CLOSED
-// (0 bytes) at emit rather than mis-resolving — never a wrong value.
+// Guard: an ident that is a local name at its place (for_var_visible, the one
+// question about a name) is NOT inlined: it stays an ast_ident and the emitter
+// finds its slot. Before and after the life of that local the const is back.
+// The one place this cannot tell apart is the initializer of a `let` with the
+// name of a const (`let N = N + 1`): the ident has no slot yet, so it is refused.
 //
 // FAIL-CLOSED (return -1 -> no inline): no `const NAME:` decl, a DUPLICATE decl
 // of the same name (ambiguous), a declared type that is not an integer type,
@@ -253,142 +253,4 @@ pub fn const_resolve(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
         return 0 - 1;
     }
     const_read_init(toks, buf, np)
-}
-
-// True (1) if buf[nlo..nhi) names a `let` binding ANYWHERE (scanning from `pos`).
-// Share the existing simple/mut/tuple pattern scanner. A conservative positive
-// disables substitution; missing an admitted binding would silently replace it.
-pub fn const_bound_let(toks: Vec, buf: i64, pos: i64, nlo: i64, nhi: i64) -> i64 {
-    let mut p: i64 = pos;
-    let mut hit: i64 = 0;
-    while hit + at_eof(toks, p) == 0 {
-        hit = const_let_at(toks, buf, p, nlo, nhi);
-        p = p + 1;
-    }
-    hit
-}
-// 1 when the `let` at p binds [nlo, nhi).
-pub fn const_let_at(toks: Vec, buf: i64, p: i64, nlo: i64, nhi: i64) -> i64 {
-    if tok_kind(toks, p) == tk_kw_let() {
-        if for_let_binds(toks, buf, p + 1, nlo, nhi) == 1 {
-            return 1;
-        }
-    }
-    0
-}
-
-// Range-for desugaring creates a binding after parse-time constant lookup.
-// Recognize `for NAME` conservatively, just as parse_block_stmts recognizes
-// `for`: do not require the skipped `in` token to prove absence of a binding.
-pub fn const_bound_for(toks: Vec, buf: i64, pos: i64, nlo: i64, nhi: i64) -> i64 {
-    let mut p: i64 = pos;
-    let mut hit: i64 = 0;
-    while hit + at_eof(toks, p) == 0 {
-        hit = const_for_at(toks, buf, p, nlo, nhi);
-        p = p + 1;
-    }
-    hit
-}
-// 1 when `for NAME` at p names [nlo, nhi).
-pub fn const_for_at(toks: Vec, buf: i64, p: i64, nlo: i64, nhi: i64) -> i64 {
-    if tok_kind(toks, p) == tk_ident() {
-        if is_ident_for(buf, tok_lo(toks, p), tok_hi(toks, p)) == 1 {
-            if tok_kind(toks, p + 1) == tk_ident() {
-                if span_bytes_equal(buf, nlo, nhi, tok_lo(toks, p + 1), tok_hi(toks, p + 1)) == 1 {
-                    return 1;
-                }
-            }
-        }
-    }
-    0
-}
-
-// The only admitted match binding is `Name::Variant(NAME) =>`. Reuse its
-// parser shape checks; require the arrow so a constructor expression does not
-// suppress an actual global constant. Any widening of parse_match_chain's
-// accepted binding grammar must extend this guard and its regression cases.
-pub fn const_bound_match(toks: Vec, buf: i64, pos: i64, nlo: i64, nhi: i64) -> i64 {
-    let mut p: i64 = pos;
-    let mut hit: i64 = 0;
-    while hit + at_eof(toks, p) == 0 {
-        hit = const_match_at(toks, buf, p, nlo, nhi);
-        p = p + 1;
-    }
-    hit
-}
-// 1 when the match arm binding at p names [nlo, nhi).
-pub fn const_match_at(toks: Vec, buf: i64, p: i64, nlo: i64, nhi: i64) -> i64 {
-    if mt_pat_kind(toks, buf, p) == 3 {
-        if mt_bind_ok(toks, buf, p) == 1 {
-            if mt_pat_arrow_ok(toks, p, 3) == 1 {
-                if span_bytes_equal(buf, nlo, nhi, tok_lo(toks, p + 5), tok_hi(toks, p + 5)) == 1 {
-                    return 1;
-                }
-            }
-        }
-    }
-    0
-}
-
-// True (1) if the token at `pos-1` opens a parameter slot (`(` or `,`). Guards
-// pos<=0 (a param is never the first token).
-pub fn const_prev_opens_param(toks: Vec, pos: i64) -> i64 {
-    if pos <= 0 {
-        return 0;
-    }
-    if tok_kind(toks, pos - 1) == tk_lparen() {
-        return 1;
-    }
-    if tok_kind(toks, pos - 1) == tk_comma() {
-        return 1;
-    }
-    0
-}
-
-// True (1) if buf[nlo..nhi) names a PARAMETER anywhere: an ident matching the
-// name, preceded by `(` or `,` and followed by `:` (a `( NAME :` / `, NAME :`
-// param slot). An over-approximation (a parenthesised type annotation would also
-// match) — safe because a false positive only DISABLES const inlining for that
-// name (local-wins / fail-closed), never mis-resolves.
-pub fn const_bound_param(toks: Vec, buf: i64, pos: i64, nlo: i64, nhi: i64) -> i64 {
-    let mut p: i64 = pos;
-    let mut hit: i64 = 0;
-    while hit + at_eof(toks, p) == 0 {
-        hit = const_param_at(toks, buf, p, nlo, nhi);
-        p = p + 1;
-    }
-    hit
-}
-// 1 when the param slot at p names [nlo, nhi).
-pub fn const_param_at(toks: Vec, buf: i64, p: i64, nlo: i64, nhi: i64) -> i64 {
-    if tok_kind(toks, p) == tk_ident() {
-        if span_bytes_equal(buf, nlo, nhi, tok_lo(toks, p), tok_hi(toks, p)) == 1 {
-            if tok_kind(toks, p + 1) == tk_colon() {
-                if const_prev_opens_param(toks, p) == 1 {
-                    return 1;
-                }
-            }
-        }
-    }
-    0
-}
-
-// True (1) if buf[nlo..nhi) is bound as a local, pattern or parameter anywhere
-// in the source — a const of the same name is then NOT inlined (the local/param
-// must win, matching mindc-Rust's env-before-const precedence). Diagnostic scope
-// absence is not used here: ambiguity there is not proof of no local binding.
-pub fn const_name_bound(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
-    if const_bound_let(toks, buf, 0, nlo, nhi) == 1 {
-        return 1;
-    }
-    if const_bound_param(toks, buf, 0, nlo, nhi) == 1 {
-        return 1;
-    }
-    if const_bound_for(toks, buf, 0, nlo, nhi) == 1 {
-        return 1;
-    }
-    if const_bound_match(toks, buf, 0, nlo, nhi) == 1 {
-        return 1;
-    }
-    0
 }

@@ -1,5 +1,5 @@
 # Names and their types in the native back end: a declaration over a declaration of the other class (i64, f64), in every kind
-# of block. One row: id, exit status by the language rules, program. Read by self_host_native_shadow_scope_smoke.py.
+# of block. One row: id, exit status by the language rules or REFUSED, program. Read by self_host_native_shadow_scope_smoke.py.
 known_shadowed_parameter_keeps_old_type	6	fn twice(x: i64) -> f64 { let x: f64 = x as f64; return x + x; } fn value() -> i64 { let r: f64 = twice(3); return r as i64; } fn main() -> i64 { return value(); }
 known_checker_keeps_type_of_shadowed_parameter	9	fn f(x: f64) -> i64 { let x: i64 = 3; return x * x; } fn value() -> i64 { return f(1.5); } fn main() -> i64 { return value(); }
 known_value_if_loses_float_of_inner_let	3	fn f(c: i64) -> i64 { let r = if c > 0 { let t: f64 = 1.5; t } else { 2.5 }; let q = r + r; return q as i64; } fn value() -> i64 { return f(1); } fn main() -> i64 { return value(); }
@@ -136,3 +136,39 @@ agg_i64_over_narrow_div	100	fn f(x: u8) -> i64 { let x: i64 = 200; return (x + 1
 agg_i64_over_narrow_if	45	fn f(x: u8) -> i64 { if x > 3 { let x: i64 = 200; let y: i64 = x + 100; return y - 255; } return x as i64; } fn main() -> i64 { return f(5); }
 agg_narrow_after	49	fn f(x: u8) -> i64 { let mut s: i64 = 0; if x > 3 { let x: i64 = 200; s = x + 100; } let z: u8 = x + 0; return z as i64 + s - 256; } fn main() -> i64 { return f(5); }
 agg_u64_over	3	fn f(x: u64) -> i64 { let x: i64 = 0 - 1; if x < 2 { return 3; } return 4; } fn main() -> i64 { return f(5); }
+const_for_after	37	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + K; } return s * 10 + K; }
+const_for_continue	27	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { if K == 1 { continue; } s = s + K; } return s * 10 + K; }
+const_for_break	17	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..5 { if K == 2 { break; } s = s + K; } return s * 10 + K; }
+const_for_twice	47	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..2 { s = s + K; } for K in 0..3 { s = s + K; } return s * 10 + K; }
+const_for_as_index	38	const K: i64 = 7; fn main() -> i64 { let a: [i64; 3] = [1, 5, 2]; let mut s: i64 = 0; for K in 0..3 { s = s + a[K]; } return s * 4 + K - 1; }
+const_for_before	77	const K: i64 = 7; fn main() -> i64 { let a: i64 = K; let mut s: i64 = 0; for K in 0..3 { s = s + 1; } return a * 10 + K; }
+const_for_nested	67	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for i in 0..2 { for K in 0..2 { s = s + K + 1 - i; } s = s + 1; } return s * 10 + K; }
+const_for_nested_use	142	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for i in 0..2 { for K in 0..2 { s = s + K; } s = s + K; } s = s * 8 + K + 7; return s; }
+const_let_inner_block	27	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; if s == 0 { let K: i64 = 2; s = K; } return s * 10 + K; }
+const_let_loop_body	47	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; let mut j: i64 = 0; while j < 2 { let K: i64 = 2; s = s + K; j = j + 1; } return s * 10 + K; }
+const_let_value_if	27	const K: i64 = 7; fn main() -> i64 { let a: i64 = if 1 > 0 { let K: i64 = 2; K } else { 3 }; return a * 10 + K; }
+const_param_other_fn	27	const K: i64 = 7; fn f(K: i64) -> i64 { return K; } fn main() -> i64 { return f(2) * 10 + K; }
+const_match_bind	27	const K: i64 = 7; enum E { A(i64), B } fn main() -> i64 { let e: E = E::A(2); let a: i64 = match e { E::A(K) => K, E::B => 9, }; return a * 10 + K; }
+arm_const_other_arm	77	enum E { A(i64), B } const K: i64 = 7; fn main() -> i64 { let e: E = E::B; let a: i64 = match e { E::A(K) => K, E::B => K, }; return a * 10 + K; }
+arm_const_after_loop	77	enum E { A(i64), B } const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + K; } let e: E = E::B; let a: i64 = match e { E::A(K) => K, E::B => K, }; return a * 10 + K; }
+arm_loop_same_name	35	enum O { A(i64), B } fn f(o: O) -> i64 { return match o { O::A(i) => { let mut s: i64 = 0; for i in 0..3 { s = s + i; } s * 10 + i } O::B => 0, }; } fn main() -> i64 { return f(O::A(5)); }
+hdr_param_array_after	58	fn f(i: i64, a: [i64; 3]) -> i64 { let mut s: i64 = 0; for i in 0..3 { s = s + a[i]; } return s * 10 + i; } fn main() -> i64 { let a: [i64; 3] = [1, 2, 2]; return f(8, a); }
+hdr_param_array_before	58	fn f(a: [i64; 3], i: i64) -> i64 { let mut s: i64 = 0; for i in 0..3 { s = s + a[i]; } return s * 10 + i; } fn main() -> i64 { let a: [i64; 3] = [1, 2, 2]; return f(a, 8); }
+hdr_if_bound	13	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..if c == 1 { 3 } else { 2 } { s = s + K; } return s * 1 + K + 3; }
+hdr_if_bound_in	3	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..if c == 1 { 3 } else { 2 } { s = s + K; } return s; }
+hdr_paren_if_bound	3	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..(if c == 1 { 3 } else { 2 }) { s = s + K; } return s; }
+hdr_no_semi	3	const K: i64 = 7; fn main() -> i64 {     let mut s: i64 = 0     for K in 0..3 { s = s + K; }     return s; }
+hdr_no_semi_nested	3	fn main() -> i64 {     let mut s: i64 = 0     for i in 0..3 { let a: i64 = 1  for i in 0..1 { s = s + i; }  s = s + i; }     return s; }
+hdr_bound_is_const	3	const K: i64 = 3; fn main() -> i64 { let mut s: i64 = 0; for K in 0..K { s = s + K; } return s; }
+hdr_after_use_in_if	44	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + K; } if s > 0 { s = s * 10 + K + 7; } return s; }
+hdr_after_use_in_while	37	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + K; } let mut n: i64 = 0; while n < 1 { s = s * 10 + K; n = n + 1; } return s; }
+hdr_after_use_in_for	37	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + K; } for j in 0..1 { s = s * 10 + K; } return s; }
+lower_const_for	3	const k: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for k in 0..3 { s = s + k; } return s; }
+lower_const_for_twice	6	const k: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for k in 0..3 { s = s + k; } for k in 0..3 { s = s + k; } return s; }
+lower_const_for_let_after	35	const k: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for k in 0..3 { s = s + k; } let k: i64 = 5; return s * 10 + k; }
+lower_const_for_after	REFUSED	const k: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for k in 0..3 { s = s + k; } return s * 10 + k; }
+leak_undeclared	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..3 { s = s + i; } return s * 10 + i; }
+leak_undeclared_let	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..3 { s = s + i; } let i: i64 = i + 1; return i; }
+hdr_const_assign_after	REFUSED	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + K; } K = 5; return K; }
+let_const_after_loop	REFUSED	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + K; } let K: i64 = K + 1; return K; }
+let_self_const	REFUSED	const K: i64 = 7; fn main() -> i64 { let K: i64 = K + 1; return K; }

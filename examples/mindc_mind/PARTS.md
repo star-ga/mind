@@ -227,7 +227,7 @@ value `if` in a loop `let`, an `if` that holds a `let` or a call, and a `return`
 inside a loop. A loop that falls outside those shapes makes `nb_trace_hash` zero
 and `selftest_native_elf_u` return an empty image (`selftest_twin_refusals` names
 each refused fn). Write such a scan as one flat loop and put the per-position test
-in its own fn (`ent_found_at`, `const_let_at`, `policy_attr_at`, `nb_patch_call`).
+in its own fn (`ent_found_at`, `for_tok_binds`, `policy_attr_at`, `nb_patch_call`).
 A loop that must stop early sets its result, sets the index to the bound, then
 steps (`r = j; j = len; j = j + 1;`). Never bring back one native frame per element.
 

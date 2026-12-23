@@ -250,7 +250,7 @@ pub fn parse_assign(toks: Vec, pos: i64, buf: i64) -> ParseResult {
         after_v
     };
     let v_hi: i64 = ast_span_hi(pr_node(value));
-    let vn: i64 = const_assign_guard(toks, buf, name_lo, name_hi, pr_node(value));
+    let vn: i64 = const_assign_guard(toks, buf, pos, pr_node(value));
     let a: i64 = ast_new_assign(name_lo, v_hi, name, vn);
     pr_new(after_semi, a)
 }
@@ -272,7 +272,7 @@ pub fn parse_compound_assign(toks: Vec, pos: i64, buf: i64, op: i64) -> ParseRes
     let after_v: i64 = pr_pos(value);
     let v_hi: i64 = ast_span_hi(pr_node(value));
     let bin: i64 = ast_new_binop(name_lo, v_hi, lhs, pr_node(value), op);
-    let a: i64 = ast_new_assign(name_lo, v_hi, tgt, const_assign_guard(toks, buf, name_lo, name_hi, bin));
+    let a: i64 = ast_new_assign(name_lo, v_hi, tgt, const_assign_guard(toks, buf, pos, bin));
     let after_semi: i64 = if tok_kind(toks, after_v) == tk_semi() {
         after_v + 1
     } else {
