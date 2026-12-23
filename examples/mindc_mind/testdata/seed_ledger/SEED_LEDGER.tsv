@@ -2,7 +2,7 @@
 # Rows change only through the re-pin: printf write | seed_ledger (refused
 # unless the seed sources compose to the frozen seed). rows_sha256 makes a
 # hand edit red. Columns: role, sha256 (- = absent), path.
-# rows_sha256	a5d50c0cfddd15f28d8f2cf6a4394502c029896770a25ffdd489ab6aaea244cb
+# rows_sha256	276fb7f7c139cf24c7b080c478769c05b291a8cd17d3d1529ab2fd175fb54ec2
 seed	15bacf0d2f51064c90424261276ac417cea4b1886e8f25ec4e5bef576cac892d	std/arena.mind
 seed	89aeea3b3b6d7c96f56b980643a680a49e5225627a9f23d305ece3f5b4ffd262	std/async.mind
 seed	62009fe091e8aa2b7c3c1b06f7a3cffdbee54ad19861ac2ed137fce71d9c0f84	std/blas.mind
@@ -197,7 +197,7 @@ pin	60004d754a4d5abedb7b9917953fc9c9c51421e24dab95d4a7e9f547a50e4bb9	examples/mi
 pin	a7cbd75c73d82b336cf72e219d62ef6a1c4841799ea9be90766f899746ba3202	examples/mindc_mind/testdata/selfhost_loop/MANIFEST.txt
 pin	35c1475e63c9395d9399e6f39218253813540d070492001b00e0e2502a6fb5d2	examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf
 pin	852eaec86be65821cd8239ff03ae930cbc396f8912412a48bf1b48cdd4fa96de	examples/mindc_mind/testdata/selfhost_loop_bounded/MANIFEST.txt
-pin	814e8b4ec9d6976fac57640856ed929a334ee8e5327536142380edfb9c3804f9	examples/mindc_mind/testdata/stdlib_manifest.txt
+pin	d52ef988c871117ced1b5cf721fd7cd4bf21f35224a4ac3a9ebb91dbd43d238f	examples/mindc_mind/testdata/stdlib_manifest.txt
 pin	39ee2f3c6b9d792057a592dd5cf8085c74fe9c0be159fd76da239d04d4efec7e	examples/mind_mirror_v04/mirror_gate.py
 pin	66a09c6495e9f203c57105f9ff4ad9073ee13de8f478f332c4fae9b421bd5404	examples/mind_mirror_v04/testdata/MANIFEST.tsv
 pin	651d4946d45d2c22dcaa6875e2d08add44f42840a0ea1e7586523993bdde5c59	examples/mindc_mind/_ref_add.note
