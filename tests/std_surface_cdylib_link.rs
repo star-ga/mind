@@ -200,6 +200,11 @@ fn cdylib_has_no_undefined_mind_symbols() {
         "pthread_cond_wait",
         "pthread_cond_signal",
         "pthread_cond_broadcast",
+        // The child of a fork starts with an empty pool (glibc links the second name).
+        "pthread_atfork",
+        "__register_atfork",
+        "pthread_mutex_init",
+        "pthread_cond_init",
         "sysconf",
         // Same class: the pool holds address space back while it starts a thread.
         "mmap",

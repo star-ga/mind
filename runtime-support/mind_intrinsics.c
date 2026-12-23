@@ -2199,10 +2199,22 @@ static void *mind_mt_worker_loop(void *p) {
     return 0;
 }
 
+/* The child of a fork() has none of the threads and may hold a copy of a locked
+ * mutex: it starts with an empty pool, and grows its own at the next kernel call. */
+static void mind_mt_after_fork(void) {
+    pthread_mutex_init(&mind_mt_dispatch_lock, 0);
+    pthread_mutex_init(&mind_mt.mtx, 0);
+    pthread_cond_init(&mind_mt.wake, 0);
+    pthread_cond_init(&mind_mt.done, 0);
+    mind_mt.pool_n = 0;
+}
+
 /* Grow the pool to `want` threads, or to as many as the machine gives (mtx is
  * held). Each thread is started only while its MIND_MT_BAND_SPACE is held back,
  * so the threads never take the memory that the bands and the caller need. */
 static void mind_mt_pool_grow(long want) {
+    static int hooked;
+    if (!hooked) hooked = pthread_atfork(0, 0, mind_mt_after_fork) == 0;
     void *held[MIND_MT_POOL_MAX];
     long n = 0;
     while (mind_mt.pool_n < want && mind_mt.pool_n < MIND_MT_POOL_MAX) {
@@ -2223,7 +2235,7 @@ void __mind_blas_mt_dispatch(mind_mt_worker_fn worker, char *argbuf,
     }
     pthread_mutex_lock(&mind_mt_dispatch_lock);
     pthread_mutex_lock(&mind_mt.mtx);
-    if (mind_mt.pool_n < n_bands) mind_mt_pool_grow(n_bands);
+    if (!mind_mt.stop && mind_mt.pool_n < n_bands) mind_mt_pool_grow(n_bands);
     long pool = mind_mt.pool_n;
     mind_mt.fn = worker;
     mind_mt.argbuf = argbuf;
@@ -2248,10 +2260,10 @@ void __mind_blas_mt_dispatch(mind_mt_worker_fn worker, char *argbuf,
  * potential crash) on every load/unload cycle. This destructor poisons the round
  * generation, wakes every worker, and joins them so no thread outlives the module.
  *
- * fork-after-init is UNSUPPORTED in the deterministic path: after the pool is
- * created the parked workers do not survive a fork(), so a child that then calls
- * an MT kernel would hang. Callers must create the pool AFTER any fork (the
- * one-query routing path does; documented, not a bug).
+ * After a fork() the parked workers do not exist in the child: mind_mt_after_fork
+ * gives it an empty pool, so its exit joins nothing and its next kernel call starts
+ * its own threads. After this teardown no thread starts again: the caller of a late
+ * kernel call runs every band itself.
  *
  * Init-safe + idempotent: if the pool never initialised (pool_n == 0) there is
  * nothing to tear down. Runs single-threaded at unload — no dispatch is in flight

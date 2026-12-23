@@ -518,6 +518,11 @@ fn a_negative_length_is_an_empty_input() {
                 let g: Symbol<MvFn> = unsafe { lib.get(name.as_bytes()) }.expect(name);
                 unsafe { g(v, v, out, len, 4) };
                 assert!(y.iter().all(|x| *x == 7), "{name} rows={len}");
+                // Four rows with no column: four empty sums, and nothing else is written.
+                unsafe { g(v, v, out, 4, len) };
+                assert!(y[MID..MID + 4].iter().all(|x| *x == 0), "{name} cols={len}");
+                y[MID..MID + 4].fill(7);
+                assert!(y.iter().all(|x| *x == 7), "{name} cols={len}");
             }
             for name in ["mm_q16", "mm_q16_mt", "mm_i8", "mm_i8_mt"] {
                 let g: Symbol<MmFn> = unsafe { lib.get(name.as_bytes()) }.expect(name);
