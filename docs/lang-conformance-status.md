@@ -13,15 +13,15 @@ verdict that the specification demands.
 | expressions | 68 | 61 | 7 | 47 | 46 | 75.4 % |
 | items | 49 | 34 | 15 | 26 | 15 | 44.1 % |
 | lexical | 79 | 37 | 42 | 29 | 22 | 59.5 % |
-| types | 63 | 37 | 26 | 21 | 9 | 24.3 % |
-| all | 297 | 194 | 103 | 140 | 101 | 52.1 % |
+| types | 63 | 37 | 26 | 22 | 10 | 27.0 % |
+| all | 297 | 194 | 103 | 141 | 102 | 52.6 % |
 
 ## Gaps by class
 
 | class | rows |
 |---|---|
 | conformance-gap | 43 |
-| native-only-gap | 56 |
+| native-only-gap | 55 |
 | loose | 45 |
 | unkeyed-refusal | 13 |
 
@@ -121,7 +121,6 @@ verdict that the specification demands.
 | `types/prim_i8_ext` | `lane.type.int_width` | types.md:36 (MAY extend); errors.md:193-194 E2036 (names the narrow integer element types); types.md:210 (a literal takes its expected type) |
 | `types/prim_u16_ext` | `lane.type.int_width` | types.md:36 (MAY extend); errors.md:193-194 E2036 (names the narrow integer element types); types.md:210 (a literal takes its expected type) |
 | `types/prim_u8_ext` | `lane.type.int_width` | types.md:36 (MAY extend); errors.md:193-194 E2036 (names the narrow integer element types); types.md:210 (a literal takes its expected type) |
-| `types/prim_unit_empty_fn` | `lane.type.named` | stdlib.md:46; grammar-syntax.ebnf:82 (PrimitiveType includes unit) |
 | `types/result_err` | `lane.call.unknown` | stdlib.md:53-54,125-128 |
 | `types/result_ok` | `lane.call.unknown` | stdlib.md:53-54,125-128 |
 | `types/slice_mut` | `lane.type.slice` | types.md:339-348,374-377 (`&mut [T]` takes an `array<T>` value or an array literal; `set`) |

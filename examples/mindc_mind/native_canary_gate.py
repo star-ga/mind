@@ -21,8 +21,9 @@ program of the conformance corpus (tests/lang_conformance) natively and reads th
 n_type 2 (the hash of the source image, written when the IR twin refuses a function) must be listed in
 testdata/native_canaries/SOURCE_NOTES.tsv and n_type 1 must not; the count of that list may never be above
 the count of any committed version of it. SOURCE_NOTES_STRING.tsv is a second, closed list for the String
-programs that the native lane builds since the 0.10.5 seed (the IR twin has no String function): each of
-its rows must be a row of every committed version of it, so a row may only leave.
+programs that the native lane builds since the 0.10.5 seed (the IR twin has no String function), and
+SOURCE_NOTES_UNIT.tsv a third for the program with a written result `unit` (the twin has no function with no
+result): each of their rows must be a row of every committed version of its list, so a row may only leave.
 
 `--bless` writes the image and seed columns of gated rows whose only fault is the image or the seed, and
 prints one `BLESS <id> native-x86 <image> <seed>` line each; it never writes an output reference.
@@ -52,8 +53,8 @@ from lang_conformance_gate import (  # noqa: E402
     GAP_FIELDS, CorpusError, _image_runner, _start, _tsv, load_rows, ratchet_error, refusal_key, resolve_mindc)
 from _native_canary_table import (  # noqa: E402,F401
     BUILDS, CORPUS, DATA, DRIVERS, FIELDS, FIXTURES, HELPERS, IMPORT, NOTES, NOTE_CLASS, NOTE_KEY, RUNS, STATUSES,
-    STRING_NOTES, SUBSTRATES, TABLE, TIMEOUTS, Ctx, _rust_string, closed_list_error, fn_text, gated_history_error,
-    inventory_error, load_table, reference, sha, source_text)
+    CLOSED_LISTS, STRING_NOTES, SUBSTRATES, TABLE, TIMEOUTS, UNIT_NOTES, Ctx, _rust_string, closed_list_error, fn_text,
+    gated_history_error, inventory_error, load_table, reference, sha, source_text)
 from _selfhost_sources import FROZEN_SEED, core_limit_check  # noqa: E402
 
 # The table loader, the constants and the history ratchets live in `_native_canary_table.py` (moved out unchanged to keep
@@ -287,9 +288,16 @@ def bless(ctx: Ctx, table: pathlib.Path, rows: list[dict], workers: int) -> int:
 def gate(ctx: Ctx, table: pathlib.Path, notes: pathlib.Path, corpus: pathlib.Path, workers: int) -> int:
     try:
         rows = load_table(table)
-        listed, strings = load_notes(notes), load_notes(notes.with_name(STRING_NOTES.name))
-        if listed & strings:
-            raise CorpusError(f"{STRING_NOTES.name}: {sorted(listed & strings)[0]} is a row of {notes.name} too")
+        listed = load_notes(notes)
+        closed = [(label, notes.with_name(path.name)) for label, path in CLOSED_LISTS]
+        closed = [(label, path, load_notes(path)) for label, path in closed]
+        every, owner = set(listed), dict.fromkeys(listed, notes.name)
+        for _, path, ids in closed:
+            if every & ids:
+                twice = sorted(every & ids)[0]
+                raise CorpusError(f"{path.name}: {twice} is a row of {owner[twice]} too")
+            every |= ids
+            owner.update(dict.fromkeys(ids, path.name))
         programs = {r["id"]: corpus / f"{r['id']}.mind" for r in load_rows(corpus)}
     except CorpusError as error:
         print(f"FAIL  table: {error}")
@@ -301,12 +309,13 @@ def gate(ctx: Ctx, table: pathlib.Path, notes: pathlib.Path, corpus: pathlib.Pat
     lines.append((not why, "gated set: no fixture gated in a committed version is refused now" + (f" ({why})" if why else "")))
     why = ratchet_error(notes.parent, notes.name, len(listed))
     lines.append((not why, f"source-note list: {len(listed)} listed, not above any committed count" + (f" ({why})" if why else "")))
-    why = closed_list_error(notes.with_name(STRING_NOTES.name), strings)
-    lines.append((not why, f"String source-note list: {len(strings)} listed, each a row of every committed version"
-                  + (f" ({why})" if why else "")))
+    for label, path, ids in closed:
+        why = closed_list_error(path, ids)
+        lines.append((not why, f"{label} source-note list: {len(ids)} listed, each a row of every committed version"
+                      + (f" ({why})" if why else "")))
     for row, m in run_rows(ctx, rows, workers):
         lines.append(judge_row(row, m, reference(ctx.fixtures, row["id"]), ctx.seed))
-    lines += judge_notes(listed | strings, measure_notes(ctx.mindc, programs, workers))
+    lines += judge_notes(every, measure_notes(ctx.mindc, programs, workers))
     for ok, text in lines:
         print(f"[{'PASS' if ok else 'FAIL'}] {text}")
     gated = sum(r["status"] == "gated" for r in rows)

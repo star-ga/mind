@@ -1,0 +1,5 @@
+# The program of the conformance corpus with a written result `unit` that the native path builds. Its image carries a
+# MIND note of n_type 2: the IR twin has no function with no result (native_canary_gate.py).
+# The list is closed: a row may only leave. The gate compares it with every committed version of this file.
+id	class	key
+types/prim_unit_empty_fn	source-note	n_type 2

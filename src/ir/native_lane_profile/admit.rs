@@ -371,8 +371,8 @@ pub(super) fn signature(fd: &ast::FnDefData) -> Check<Signature> {
     {
         return reject("lane.source.function_contract");
     }
-    // The compiler has no trace hash for a function with no result: no new form of one is admitted.
-    if matches!(&fd.ret_type, Some(TypeAnn::Named(n)) if n == "unit") {
+    // The compiler exits an entry of type `unit` with the last value it computed.
+    if fd.name == "main" && matches!(&fd.ret_type, Some(TypeAnn::Named(n)) if n == "unit") {
         return reject("lane.type.named");
     }
     Ok(Signature {

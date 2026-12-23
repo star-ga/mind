@@ -82,12 +82,16 @@ a `match` (`lane.source.match`). `module m { }` stays refused
 (`lane.source.top_level`): it has the same syntax tree as the file header
 `module m`, and the compiler reads the item after a header as part of it.
 
-`unit` is admitted as the type of a parameter. Its value is the call of a function
-with no written result. A `unit` value can only be a statement, a `unit` argument
-or an assignment to a `unit` parameter; a binding of it and each other use refuse.
-A written result `unit` refuses (`lane.type.named`): the compiler has no trace hash
-for a function with no result, and the list of such conformance programs
-(`testdata/native_canaries/SOURCE_NOTES.tsv`) may only become shorter.
+`unit` is the type of a function with no result. It is admitted as a result and as
+a parameter. A `unit` value can only be a statement, a `unit` argument, an
+assignment to a `unit` parameter or a returned `unit`; a binding of it and each
+other use refuse. A function with the result `unit` obeys the rule of a function
+with no written result: a body that ends in a value refuses (`lane.type.mismatch`).
+The entry `fn main() -> unit` refuses (`lane.type.named`),
+because the compiler exits it with the last value it computed. The compiler has no
+trace hash for a function with no result: an image with one carries a source note, and
+`testdata/native_canaries/SOURCE_NOTES_UNIT.tsv` is the closed list of such
+conformance programs.
 
 Canonical intrinsic contracts supply the existing exact i64 ABI for allocation,
 loads, stores, read and write. The canonical contract marks store results

@@ -146,7 +146,6 @@ types/prim_i32	native-only-gap	lane.type.int_width
 types/prim_i8_ext	native-only-gap	lane.type.int_width
 types/prim_u16_ext	native-only-gap	lane.type.int_width
 types/prim_u8_ext	native-only-gap	lane.type.int_width
-types/prim_unit_empty_fn	native-only-gap	lane.type.named
 types/result_err	native-only-gap	lane.call.unknown
 types/result_ok	native-only-gap	lane.call.unknown
 types/slice_mut	native-only-gap	lane.type.slice
