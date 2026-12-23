@@ -1,0 +1,123 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The order of the structs by name: the order in which the string table and the
+// registry of an IR module name them (the BTreeMap order of the reference). It is
+// made one time, after the scan, and stands in the second extra word of the
+// registry: word r is the row of the struct with sorted rank r. Equal names (a
+// user struct that reuses the name of a std struct) keep their declaration order.
+
+import nb_emit_core;
+import nb_table;
+import nb_struct_reg;
+
+// Lexicographic comparison of src[alo..ahi) with src[blo..bhi): -1 if a < b, 0 if
+// equal, 1 if a > b. Bytes up to the shorter length; on a tie the shorter span is
+// smaller.
+pub fn span_cmp(src: i64, alo: i64, ahi: i64, blo: i64, bhi: i64) -> i64 {
+    if alo >= ahi {
+        if blo >= bhi {
+            return 0;
+        }
+        return 0 - 1;
+    }
+    if blo >= bhi {
+        return 1;
+    }
+    let r: i64 = span_cmp_byte(load_byte(src, alo), load_byte(src, blo));
+    if r != 2 {
+        return r;
+    }
+    span_cmp(src, alo + 1, ahi, blo + 1, bhi)
+}
+
+// -1 or 1 for two different bytes, 2 for equal ones: the compare goes on.
+pub fn span_cmp_byte(a: i64, b: i64) -> i64 {
+    if a < b {
+        return 0 - 1;
+    }
+    if a > b {
+        return 1;
+    }
+    2
+}
+
+// 1 when the struct of row b must stand in front of the one of row a, which stands
+// in the left run: only a smaller name moves, so the sort is stable.
+pub fn srt_order_after(t: i64, src: i64, a: i64, b: i64) -> i64 {
+    if span_cmp(src, srt_name_lo(t, b), srt_name_hi(t, b), srt_name_lo(t, a), srt_name_hi(t, a)) < 0 {
+        return 1;
+    }
+    0
+}
+
+// Merge from[lo..mid) and from[mid..hi) into to[lo..hi).
+pub fn srt_order_merge(t: i64, src: i64, from: i64, to: i64, lo: i64, mid: i64, hi: i64) -> i64 {
+    let mut i: i64 = lo;
+    let mut j: i64 = mid;
+    let mut k: i64 = lo;
+    while k < hi {
+        let right: i64 = srt_order_right(t, src, from, i, mid, j, hi);
+        __mind_store_i64(to + k * 8, __mind_load_i64(from + (i + (j - i) * right) * 8));
+        i = i + 1 - right;
+        j = j + right;
+        k = k + 1;
+    }
+    0
+}
+
+// 1 iff the next key of the merge comes from the right run [j, hi), else 0.
+pub fn srt_order_right(t: i64, src: i64, from: i64, i: i64, mid: i64, j: i64, hi: i64) -> i64 {
+    if i >= mid {
+        return 1;
+    }
+    if j >= hi {
+        return 0;
+    }
+    if srt_order_after(t, src, __mind_load_i64(from + i * 8), __mind_load_i64(from + j * 8)) == 1 {
+        return 1;
+    }
+    0
+}
+
+pub fn srt_order_min(a: i64, b: i64) -> i64 {
+    if a < b {
+        return a;
+    }
+    b
+}
+
+// Sort the structs of a filled registry. Returns the registry.
+pub fn srt_order_build(t: i64, src: i64) -> i64 {
+    let n: i64 = srt_count(t);
+    let mut from: i64 = __mind_alloc(n * 8 + 8);
+    let mut to: i64 = __mind_alloc(n * 8 + 8);
+    let mut k: i64 = 0;
+    while k < n {
+        __mind_store_i64(from + k * 8, k);
+        k = k + 1;
+    }
+    let mut run: i64 = 1;
+    while run < n {
+        let mut lo: i64 = 0;
+        while lo < n {
+            let _m: i64 = srt_order_merge(t, src, from, to, lo, srt_order_min(lo + run, n), srt_order_min(lo + run * 2, n));
+            lo = lo + run * 2;
+        }
+        let old: i64 = from;
+        from = to;
+        to = old;
+        run = run * 2;
+    }
+    __mind_store_i64(t + nbtb_head() + 8, from);
+    t
+}
+
+// The row of the struct with sorted rank r, or -1 if there is none.
+pub fn srt_sorted_kth(t: i64, r: i64) -> i64 {
+    if r >= srt_count(t) {
+        return 0 - 1;
+    }
+    __mind_load_i64(__mind_load_i64(t + nbtb_head() + 8) + r * 8)
+}

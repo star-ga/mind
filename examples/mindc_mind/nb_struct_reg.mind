@@ -1,0 +1,131 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The struct registry (srt): every `struct Name { fields }` of a module, in
+// declaration order. Two growing tables (nb_table.mind), so no struct and no
+// field is dropped. The scan that fills it is srt_collect in main.mind.
+//
+// Struct row, 4 words: [0..1] name span, [2] field count, [3] row of its first
+// field in the field table. The extra words of the handle hold that
+// table, the order by name (nb_struct_order.mind) and a zero field row.
+//
+// Field row, 8 words: [0..1] name span, [2..3] the leading token of its type,
+// [4] 1 for an exact `[T; N]`, else 0, [5..6] the element type span of such an
+// array, [7] its extent. The rows of one struct stand side by side, because the
+// scan adds the fields of the struct that it pushed last.
+
+import nb_table;
+
+pub fn srt_alloc() -> i64 {
+    let t: i64 = nbtb_new(4, 16, 10);
+    __mind_store_i64(t + nbtb_head(), nbtb_new(8, 64, 0));
+    t
+}
+
+// The row of a field that the struct does not have: eight zero words of the handle.
+pub fn srt_no_field(t: i64) -> i64 {
+    t + nbtb_head() + 16
+}
+
+pub fn srt_count(t: i64) -> i64 {
+    nbtb_count(t)
+}
+
+pub fn srt_name_lo(t: i64, k: i64) -> i64 {
+    __mind_load_i64(nbtb_row(t, k))
+}
+
+pub fn srt_name_hi(t: i64, k: i64) -> i64 {
+    __mind_load_i64(nbtb_row(t, k) + 8)
+}
+
+pub fn srt_field_count(t: i64, k: i64) -> i64 {
+    __mind_load_i64(nbtb_row(t, k) + 16)
+}
+
+// The address of the row of field j of struct k, or of the zero row: a literal can
+// name more fields than its struct has, and it is refused later.
+pub fn srt_field_row(t: i64, k: i64, j: i64) -> i64 {
+    if j >= srt_field_count(t, k) {
+        return srt_no_field(t);
+    }
+    nbtb_row(__mind_load_i64(t + nbtb_head()), __mind_load_i64(nbtb_row(t, k) + 24) + j)
+}
+
+pub fn srt_field_lo(t: i64, k: i64, j: i64) -> i64 {
+    __mind_load_i64(srt_field_row(t, k, j))
+}
+
+pub fn srt_field_hi(t: i64, k: i64, j: i64) -> i64 {
+    __mind_load_i64(srt_field_row(t, k, j) + 8)
+}
+
+// span of field j's declared TYPE name (the `T` in `name: T`); (0,0) when the
+// field carries no `: type`.
+pub fn srt_field_type_lo(t: i64, k: i64, j: i64) -> i64 {
+    __mind_load_i64(srt_field_row(t, k, j) + 16)
+}
+
+pub fn srt_field_type_hi(t: i64, k: i64, j: i64) -> i64 {
+    __mind_load_i64(srt_field_row(t, k, j) + 24)
+}
+
+pub fn srt_field_array_kind(t: i64, k: i64, j: i64) -> i64 {
+    __mind_load_i64(srt_field_row(t, k, j) + 32)
+}
+
+pub fn srt_field_array_elem_lo(t: i64, k: i64, j: i64) -> i64 {
+    __mind_load_i64(srt_field_row(t, k, j) + 40)
+}
+
+pub fn srt_field_array_elem_hi(t: i64, k: i64, j: i64) -> i64 {
+    __mind_load_i64(srt_field_row(t, k, j) + 48)
+}
+
+pub fn srt_field_array_len(t: i64, k: i64, j: i64) -> i64 {
+    __mind_load_i64(srt_field_row(t, k, j) + 56)
+}
+
+// Append a struct with name span (nlo, nhi) and zero fields, returning its index.
+pub fn srt_push_struct(t: i64, nlo: i64, nhi: i64) -> i64 {
+    let n: i64 = srt_count(t);
+    let r: i64 = nbtb_add(t);
+    __mind_store_i64(r, nlo);
+    __mind_store_i64(r + 8, nhi);
+    __mind_store_i64(r + 16, 0);
+    __mind_store_i64(r + 24, nbtb_count(__mind_load_i64(t + nbtb_head())));
+    n
+}
+
+// Append a field to struct k, the one pushed last: name span (flo, fhi), span
+// (tlo, thi) of its type name ((0,0) for a field with no `: type`), and the
+// array words ak, elo, ehi, alen of the field row.
+pub fn srt_push_field(t: i64, k: i64, flo: i64, fhi: i64, tlo: i64, thi: i64, ak: i64, elo: i64, ehi: i64, alen: i64) -> i64 {
+    let r: i64 = nbtb_add(__mind_load_i64(t + nbtb_head()));
+    __mind_store_i64(r, flo);
+    __mind_store_i64(r + 8, fhi);
+    __mind_store_i64(r + 16, tlo);
+    __mind_store_i64(r + 24, thi);
+    __mind_store_i64(r + 32, ak);
+    __mind_store_i64(r + 40, elo);
+    __mind_store_i64(r + 48, ehi);
+    __mind_store_i64(r + 56, alen);
+    let s: i64 = nbtb_row(t, k);
+    __mind_store_i64(s + 16, __mind_load_i64(s + 16) + 1);
+    t
+}
+
+// One key for (struct k, field j). Both counts are below 2^31: a source of the
+// compiler has fewer bytes than that.
+pub fn srt_key(k: i64, j: i64) -> i64 {
+    k * 4294967296 + j
+}
+
+pub fn srt_key_struct(key: i64) -> i64 {
+    key / 4294967296
+}
+
+pub fn srt_key_field(key: i64) -> i64 {
+    key % 4294967296
+}

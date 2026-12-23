@@ -21,6 +21,7 @@ import nb_emit_core;
 import nb_ast;
 import nb_strtab_index;
 import nb_strlit_gate;
+import nb_table;
 import nb_strlit_cover;
 import nb_strlit_pre;
 
@@ -108,18 +109,15 @@ pub fn sl_leaf(k: i64) -> i64 {
     2
 }
 
-// String-typed names of one fn: [0] = count, then (lo, hi) pairs.
-pub fn sl_names_cap() -> i64 {
-    slg_names_cap()
-}
+// The String-typed names of one fn are the first table of the buffer (slg_names).
 pub fn sl_name_has(src: i64, names: i64, node: i64) -> i64 {
-    let n: i64 = __mind_load_i64(names);
+    let t: i64 = slg_names(names);
+    let n: i64 = nbtb_count(t);
     let mut hit: i64 = 0;
     let mut i: i64 = 0;
     while i < n {
-        let lo: i64 = __mind_load_i64(names + 8 + i * 16);
-        let hi: i64 = __mind_load_i64(names + 16 + i * 16);
-        if span_bytes_equal2(src, ast_span_lo(node), ast_span_hi(node), src, lo, hi) == 1 {
+        let r: i64 = nbtb_row(t, i);
+        if span_bytes_equal2(src, ast_span_lo(node), ast_span_hi(node), src, __mind_load_i64(r), __mind_load_i64(r + 8)) == 1 {
             hit = 1;
         }
         i = i + 1;
@@ -127,13 +125,7 @@ pub fn sl_name_has(src: i64, names: i64, node: i64) -> i64 {
     hit
 }
 pub fn sl_name_add(names: i64, name: i64) -> i64 {
-    let n: i64 = __mind_load_i64(names);
-    if n >= sl_names_cap() {
-        return 2;
-    }
-    __mind_store_i64(names + 8 + n * 16, ast_span_lo(name));
-    __mind_store_i64(names + 16 + n * 16, ast_span_hi(name));
-    __mind_store_i64(names, n + 1);
+    let _r: i64 = slg_span_add(slg_names(names), ast_span_lo(name), ast_span_hi(name));
     0
 }
 
@@ -345,7 +337,7 @@ pub fn sl_scan_item(src: i64, names: i64, item: i64) -> i64 {
     if ast_kind(item) != ast_fn_def() {
         return 0;
     }
-    __mind_store_i64(names, 0);
+    __mind_store_i64(slg_names(names), 0);
     let params: i64 = ast_child1(item);
     let n: i64 = ast_aux(item) / 2;
     let mut r: i64 = slp_param_dup(src, params, n);
@@ -377,10 +369,7 @@ pub fn sl_module_scan(toks: Vec, src: i64, items_addr: i64, items_len: i64, tkst
     if sl_join(__mind_load_i64(rec), sl_tokens_have_str(toks, tkstr)) != 1 {
         return rec;
     }
-    let buf: i64 = __mind_alloc(slg_buf_bytes());
-    __mind_store_i64(buf, 0);
-    __mind_store_i64(slg_fns_base(buf), 0);
-    __mind_store_i64(slg_lits_base(buf), 0);
+    let buf: i64 = slg_buf_new();
     __mind_store_i64(rec + 8, buf);
     let g: i64 = slc_gate(toks, src, buf, items_addr, items_len, tkid);
     if g == 2 {

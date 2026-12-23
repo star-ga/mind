@@ -1,0 +1,133 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Small growing tables of name spans (nb_table.mind): the fields of the first
+// struct (sft), the parameters of the first fn (ptt), the 64-bit unsigned names
+// and spans of the division fence (u64x), and the bindings of the alias pass.
+
+import nb_emit_core;
+import nb_lastdef;
+import nb_table;
+
+// ---- sft: row k is the span of field k's name ----
+
+pub fn sft_table_alloc() -> i64 {
+    nbtb_new(2, 16, 0)
+}
+
+pub fn sft_table_count(t: i64) -> i64 {
+    nbtb_count(t)
+}
+
+pub fn sft_table_name_lo(t: i64, k: i64) -> i64 {
+    __mind_load_i64(nbtb_row(t, k))
+}
+
+pub fn sft_table_name_hi(t: i64, k: i64) -> i64 {
+    __mind_load_i64(nbtb_row(t, k) + 8)
+}
+
+pub fn sft_table_push(t: i64, name_lo: i64, name_hi: i64) -> i64 {
+    let r: i64 = nbtb_add(t);
+    __mind_store_i64(r, name_lo);
+    __mind_store_i64(r + 8, name_hi);
+    t
+}
+
+// ---- ptt: row k is the span of parameter k's name, then of its type name ----
+
+pub fn ptt_table_alloc() -> i64 {
+    nbtb_new(4, 16, 0)
+}
+
+pub fn ptt_table_count(t: i64) -> i64 {
+    nbtb_count(t)
+}
+
+pub fn ptt_table_name_lo(t: i64, k: i64) -> i64 {
+    __mind_load_i64(nbtb_row(t, k))
+}
+
+pub fn ptt_table_name_hi(t: i64, k: i64) -> i64 {
+    __mind_load_i64(nbtb_row(t, k) + 8)
+}
+
+pub fn ptt_table_type_lo(t: i64, k: i64) -> i64 {
+    __mind_load_i64(nbtb_row(t, k) + 16)
+}
+
+pub fn ptt_table_type_hi(t: i64, k: i64) -> i64 {
+    __mind_load_i64(nbtb_row(t, k) + 24)
+}
+
+pub fn ptt_table_push(t: i64, name_lo: i64, name_hi: i64, type_lo: i64, type_hi: i64) -> i64 {
+    let r: i64 = nbtb_add(t);
+    __mind_store_i64(r, name_lo);
+    __mind_store_i64(r + 8, name_hi);
+    __mind_store_i64(r + 16, type_lo);
+    __mind_store_i64(r + 24, type_hi);
+    t
+}
+
+// ---- u64x: row k is a span; a count of -1 marks a list that holds everything ----
+
+pub fn u64x_new() -> i64 {
+    nbtb_new(2, 256, 0)
+}
+
+pub fn u64x_count(t: i64) -> i64 {
+    nbtb_count(t)
+}
+
+pub fn u64x_lo(t: i64, k: i64) -> i64 {
+    __mind_load_i64(nbtb_row(t, k))
+}
+
+pub fn u64x_hi(t: i64, k: i64) -> i64 {
+    __mind_load_i64(nbtb_row(t, k) + 8)
+}
+
+pub fn u64x_push(t: i64, lo: i64, hi: i64) -> i64 {
+    if u64x_count(t) < 0 {
+        return 0;
+    }
+    let r: i64 = nbtb_add(t);
+    __mind_store_i64(r, lo);
+    __mind_store_i64(r + 8, hi);
+    0
+}
+
+// ---- the bindings of the alias pass: a list of frames, the newest first ----
+
+pub fn alias_env_parent(env: i64) -> i64 {
+    __mind_load_i64(env)
+}
+
+pub fn alias_env_name_lo(env: i64) -> i64 {
+    __mind_load_i64(env + 8)
+}
+
+pub fn alias_env_name_hi(env: i64) -> i64 {
+    __mind_load_i64(env + 16)
+}
+
+pub fn alias_env_width(env: i64) -> i64 {
+    __mind_load_i64(env + 24)
+}
+
+// The width code of the newest binding named src[lo..hi), or 0. A loop, so the
+// length of the list costs no stack and has no limit.
+pub fn alias_env_lookup(env: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    let mut e: i64 = env;
+    let mut w: i64 = 0;
+    while e != 0 {
+        if span_bytes_equal(src, lo, hi, alias_env_name_lo(e), alias_env_name_hi(e)) == 1 {
+            w = alias_env_width(e);
+            e = 0;
+        } else {
+            e = alias_env_parent(e);
+        }
+    }
+    w
+}

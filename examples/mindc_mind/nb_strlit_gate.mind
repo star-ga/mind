@@ -25,24 +25,32 @@ import std.vec;
 import nb_emit_core;
 import nb_ast;
 import nb_strtab_index;
+import nb_table;
 
-pub fn slg_names_cap() -> i64 {
-    1024
+// The buffer is a record of three growing tables (nb_table.mind): the names
+// (lo, hi), the module fns (lo, hi, flag), the literals (lo, hi).
+pub fn slg_buf_new() -> i64 {
+    let b: i64 = __mind_alloc(24);
+    __mind_store_i64(b, nbtb_new(2, 64, 0));
+    __mind_store_i64(b + 8, nbtb_new(3, 1024, 0));
+    __mind_store_i64(b + 16, nbtb_new(2, 64, 0));
+    b
 }
-pub fn slg_fns_cap() -> i64 {
-    2048
+pub fn slg_names(buf: i64) -> i64 {
+    __mind_load_i64(buf)
 }
-pub fn slg_lits_cap() -> i64 {
-    4096
+pub fn slg_fns(buf: i64) -> i64 {
+    __mind_load_i64(buf + 8)
 }
-pub fn slg_fns_base(buf: i64) -> i64 {
-    buf + 8 + slg_names_cap() * 16
+pub fn slg_lits(buf: i64) -> i64 {
+    __mind_load_i64(buf + 16)
 }
-pub fn slg_lits_base(buf: i64) -> i64 {
-    slg_fns_base(buf) + 8 + slg_fns_cap() * 24
-}
-pub fn slg_buf_bytes() -> i64 {
-    slg_lits_base(0) + 8 + slg_lits_cap() * 16
+// Append the span (lo, hi) to the table t. Returns the row.
+pub fn slg_span_add(t: i64, lo: i64, hi: i64) -> i64 {
+    let r: i64 = nbtb_add(t);
+    __mind_store_i64(r, lo);
+    __mind_store_i64(r + 8, hi);
+    r
 }
 
 // 1 when src[lo..hi) is the n bytes of the little-endian word w.
@@ -132,30 +140,15 @@ pub fn slg_ty_is_string(src: i64, ty: i64) -> i64 {
     slg_ty_is(src, ty, 113723913172051, 6)
 }
 
-// Append (lo, hi, flag) to the module fn table: 0, or 2 when it is full.
+// Append (lo, hi, flag) to the module fn table. Returns 0.
 pub fn slg_fn_add(buf: i64, lo: i64, hi: i64, flag: i64) -> i64 {
-    let fns: i64 = slg_fns_base(buf);
-    let n: i64 = __mind_load_i64(fns);
-    if n >= slg_fns_cap() {
-        return 2;
-    }
-    __mind_store_i64(fns + 8 + n * 24, lo);
-    __mind_store_i64(fns + 16 + n * 24, hi);
-    __mind_store_i64(fns + 24 + n * 24, flag);
-    __mind_store_i64(fns, n + 1);
+    __mind_store_i64(slg_span_add(slg_fns(buf), lo, hi) + 16, flag);
     0
 }
 
-// Append an admitted literal span: 0, or 2 when the table is full.
+// Append an admitted literal span. Returns 0.
 pub fn slg_lit_add(buf: i64, lo: i64, hi: i64) -> i64 {
-    let lits: i64 = slg_lits_base(buf);
-    let n: i64 = __mind_load_i64(lits);
-    if n >= slg_lits_cap() {
-        return 2;
-    }
-    __mind_store_i64(lits + 8 + n * 16, lo);
-    __mind_store_i64(lits + 16 + n * 16, hi);
-    __mind_store_i64(lits, n + 1);
+    let _r: i64 = slg_span_add(slg_lits(buf), lo, hi);
     0
 }
 
@@ -165,13 +158,14 @@ pub fn slg_lits_missing(buf: i64, strbuf: i64, offs: i64, n: i64, src: i64) -> i
     if buf == 0 {
         return 0;
     }
-    let lits: i64 = slg_lits_base(buf);
-    let cnt: i64 = __mind_load_i64(lits);
+    let lits: i64 = slg_lits(buf);
+    let cnt: i64 = nbtb_count(lits);
     let mut miss: i64 = 0;
     let mut i: i64 = 0;
     while i < cnt {
-        let lo: i64 = __mind_load_i64(lits + 8 + i * 16);
-        let hi: i64 = __mind_load_i64(lits + 16 + i * 16);
+        let r: i64 = nbtb_row(lits, i);
+        let lo: i64 = __mind_load_i64(r);
+        let hi: i64 = __mind_load_i64(r + 8);
         if nbst_find(strbuf, offs, n, src, lo, hi, 0) < 0 {
             miss = 1;
         }
@@ -263,13 +257,14 @@ pub fn slg_callee_class(src: i64, buf: i64, callee: i64) -> i64 {
     }
     let lo: i64 = ast_span_lo(callee);
     let hi: i64 = ast_span_hi(callee);
-    let fns: i64 = slg_fns_base(buf);
-    let n: i64 = __mind_load_i64(fns);
+    let fns: i64 = slg_fns(buf);
+    let n: i64 = nbtb_count(fns);
     let mut cls: i64 = 0;
     let mut i: i64 = 0;
     while i < n {
-        if span_bytes_equal2(src, lo, hi, src, __mind_load_i64(fns + 8 + i * 24), __mind_load_i64(fns + 16 + i * 24)) == 1 {
-            cls = 5 - __mind_load_i64(fns + 24 + i * 24);
+        let r: i64 = nbtb_row(fns, i);
+        if span_bytes_equal2(src, lo, hi, src, __mind_load_i64(r), __mind_load_i64(r + 8)) == 1 {
+            cls = 5 - __mind_load_i64(r + 16);
         }
         i = i + 1;
     }

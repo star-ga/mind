@@ -104,6 +104,10 @@ import nb_parse_attr;
 import nb_parse_top;
 import nb_parse_type_end;
 import nb_table;
+import nb_struct_reg;
+import nb_struct_order;
+import nb_name_tables;
+import nb_route;
 
 // ===========================================================================
 // SECTIONS 1 AND 2 — LEXER AND PARSER: the part files nb_lex_*.mind and
@@ -11591,7 +11595,7 @@ pub fn fixed_field_array_key(fn_node: i64, src: i64, srt: i64, field: i64) -> i6
     if srt_field_native_array_ok(srt, src, sk, fi) == 0 {
         return 0 - 1;
     }
-    sk * srt_field_cap() + fi
+    srt_key(sk, fi)
 }
 
 // Refuse a statically out-of-range literal before constructing canonical bytes.
@@ -11646,8 +11650,8 @@ pub fn field_rewrite_expr(node: i64, src: i64, srt: i64, fn_node: i64, load_lo: 
             if key < 0 {
                 return node;
             }
-            let sk: i64 = key / srt_field_cap();
-            let fi: i64 = key - sk * srt_field_cap();
+            let sk: i64 = srt_key_struct(key);
+            let fi: i64 = srt_key_field(key);
             if fixed_field_index_literal_ok(src, ast_child1(node), srt_field_array_len(srt, sk, fi)) == 0 {
                 return node;
             }
@@ -12747,14 +12751,10 @@ pub fn slit_copy_source_values(out: i64, fields_addr: i64, nf: i64, j: i64) -> i
     __mind_store_i64(out + j * 8, __mind_load_i64(fields_addr + (j * 3 + 2) * 8));
     slit_copy_source_values(out, fields_addr, nf, j + 1)
 }
-// Conservative boundary for the explicit MIC opaque-record mode. A full
-// registry may have truncated declarations, and qualified names may resolve a
-// known canonical schema in the reference; neither permits a guessed layout.
+// Conservative boundary for the explicit MIC opaque-record mode. A qualified name
+// may resolve a known canonical schema in the reference: no guessed layout.
 // This is serialization compatibility, not native source admission or typing.
 pub fn slit_mic_unknown_schema(node: i64, src: i64, srt: i64) -> i64 {
-    if srt_count(srt) >= srt_struct_cap() {
-        return 0;
-    }
     let lo: i64 = ast_child0(node);
     let hi: i64 = ast_child2(node);
     if hi <= lo {
@@ -20524,49 +20524,8 @@ pub fn mindc_compile(src_addr: i64, src_len: i64) -> EmitState {
 // is the prerequisite for part 2 (param-type resolution + registry emit +
 // flatten_ast field-idx); nothing here is reached through mindc_compile.
 //
-// Heap field-table layout (a single __mind_alloc block):
-//   word[0]              : field count (n)
-//   word[1 + 2*k + 0]    : span_lo of field k's name
-//   word[1 + 2*k + 1]    : span_hi of field k's name
-// Capacity is fixed at 64 fields (table = 8 * (1 + 2*64) = 1032 bytes), which
-// comfortably covers any struct in main.mind's own grammar.
+// The table (sft_table_alloc .. sft_table_push) is in nb_name_tables.mind.
 // ===========================================================================
-
-pub fn sft_table_cap() -> i64 {
-    64
-}
-
-pub fn sft_table_alloc() -> i64 {
-    // 1 count word + cap*2 span words, 8 bytes each.
-    let t: i64 = __mind_alloc((1 + sft_table_cap() * 2) * 8);
-    __mind_store_i64(t + 0, 0);
-    t
-}
-
-pub fn sft_table_count(t: i64) -> i64 {
-    __mind_load_i64(t + 0)
-}
-
-pub fn sft_table_name_lo(t: i64, k: i64) -> i64 {
-    __mind_load_i64(t + (1 + k * 2 + 0) * 8)
-}
-
-pub fn sft_table_name_hi(t: i64, k: i64) -> i64 {
-    __mind_load_i64(t + (1 + k * 2 + 1) * 8)
-}
-
-// Append one field-name span (lo, hi) to the table, bumping the count. Silently
-// drops fields beyond sft_table_cap() (no struct in the grammar reaches it).
-pub fn sft_table_push(t: i64, name_lo: i64, name_hi: i64) -> i64 {
-    let n: i64 = sft_table_count(t);
-    if n >= sft_table_cap() {
-        return t;
-    }
-    __mind_store_i64(t + (1 + n * 2 + 0) * 8, name_lo);
-    __mind_store_i64(t + (1 + n * 2 + 1) * 8, name_hi);
-    __mind_store_i64(t + 0, n + 1);
-    t
-}
 
 // Scan the token stream for the `{` that opens the first struct body. Returns
 // the token index of the field-list start (just past `{`), or -1 if no struct.
@@ -20782,79 +20741,7 @@ pub fn selftest_collect_field_strings_byte(src_addr: i64, src_len: i64, i: i64, 
 // re-interning is idempotent; struct/field names are distinct from instr strings.
 // ---------------------------------------------------------------------------
 
-// Lexicographic comparison of src[alo..ahi) vs src[blo..bhi): -1 if a<b, 0 if
-// equal, 1 if a>b. Byte-wise compare to the shorter length; on a tie the shorter
-// span is smaller. Mirrors Rust String Ord (BTreeMap key ordering) for ASCII
-// identifier names. Both spans index the SAME source buffer.
-pub fn span_cmp(src: i64, alo: i64, ahi: i64, blo: i64, bhi: i64) -> i64 {
-    span_cmp_loop(src, alo, ahi, blo, bhi, 0)
-}
-pub fn span_cmp_loop(src: i64, alo: i64, ahi: i64, blo: i64, bhi: i64, k: i64) -> i64 {
-    if alo + k >= ahi {
-        if blo + k >= bhi {
-            return 0;
-        }
-        return 0 - 1;
-    }
-    if blo + k >= bhi {
-        return 1;
-    }
-    let ca: i64 = load_byte(src, alo + k);
-    let cb: i64 = load_byte(src, blo + k);
-    if ca < cb {
-        return 0 - 1;
-    }
-    if ca > cb {
-        return 1;
-    }
-    span_cmp_loop(src, alo, ahi, blo, bhi, k + 1)
-}
-
-// Count how many struct names in registry `t` are strictly less than struct k's
-// name (lexicographically), plus the EQUAL names declared before k. This is k's
-// rank in sorted order — a selection-sort position without mutating the
-// registry. Distinct names give the plain lexicographic rank. Equal names occur
-// when a user struct reuses a std struct's name (both sit in the combined
-// source): the declaration-order tie-break keeps the ranks a permutation of
-// 0..N-1, so srt_sorted_kth always finds a struct and no caller indexes slot -1
-// (memory before the table).
-pub fn srt_rank_of(t: i64, src: i64, k: i64) -> i64 {
-    srt_rank_loop(t, src, k, 0, 0)
-}
-pub fn srt_rank_loop(t: i64, src: i64, k: i64, j: i64, acc: i64) -> i64 {
-    if j >= srt_count(t) {
-        return acc;
-    }
-    if j == k {
-        return srt_rank_loop(t, src, k, j + 1, acc);
-    }
-    let c: i64 = span_cmp(src, srt_name_lo(t, j), srt_name_hi(t, j), srt_name_lo(t, k), srt_name_hi(t, k));
-    if c < 0 {
-        return srt_rank_loop(t, src, k, j + 1, acc + 1);
-    }
-    if c == 0 {
-        if j < k {
-            return srt_rank_loop(t, src, k, j + 1, acc + 1);
-        }
-    }
-    srt_rank_loop(t, src, k, j + 1, acc)
-}
-
-// Return the DECLARATION-order index of the struct whose name has sorted rank
-// `r` (i.e. the r-th-smallest name), or -1 if none. Used to walk the registry in
-// the BTreeMap order the oracle interns.
-pub fn srt_sorted_kth(t: i64, src: i64, r: i64) -> i64 {
-    srt_sorted_kth_loop(t, src, r, 0)
-}
-pub fn srt_sorted_kth_loop(t: i64, src: i64, r: i64, k: i64) -> i64 {
-    if k >= srt_count(t) {
-        return 0 - 1;
-    }
-    if srt_rank_of(t, src, k) == r {
-        return k;
-    }
-    srt_sorted_kth_loop(t, src, r, k + 1)
-}
+// The sort (srt_order_build, srt_sorted_kth) is in nb_struct_order.mind.
 
 // Append the registry strings (struct type names + field names) to the strtab in
 // BTreeMap-sorted order, reusing srt_intern_all's per-struct interning (type name
@@ -20863,7 +20750,7 @@ pub fn build_module_registry_strtab(strbuf: i64, offs: i64, ccell: i64, src: i64
     if r >= srt_count(t) {
         return 0;
     }
-    let k: i64 = srt_sorted_kth(t, src, r);
+    let k: i64 = srt_sorted_kth(t, r);
     let _ty: i64 = intern_span(strbuf, offs, ccell, src, srt_name_lo(t, k), srt_name_hi(t, k));
     let _f: i64 = srt_intern_fields(strbuf, offs, ccell, src, t, k, 0);
     build_module_registry_strtab(strbuf, offs, ccell, src, t, r + 1)
@@ -20948,98 +20835,9 @@ pub fn selftest_full_strtab_byte(src_addr: i64, src_len: i64, i: i64, j: i64) ->
 // the Rust struct_defs registry (src/ir/compact/v3/emit.rs) lists every struct,
 // and how emit_mic3 interns each struct's type name + fields in source order.
 //
-// Heap registry-table layout (a single __mind_alloc block):
-//   word[0]                       : struct count (N)
-//   per struct k, a fixed slot at  base = 1 + k * srt_slot_words():
-//     slot[0]                     : span_lo of struct k's NAME
-//     slot[1]                     : span_hi of struct k's NAME
-//     slot[2]                     : field count of struct k (fc)
-//     slot[3 + 8*j + 0]           : span_lo of field j's name
-//     slot[3 + 8*j + 1]           : span_hi of field j's name
-//     slot[3 + 8*j + 2..3]        : field type's leading-token span
-//     slot[3 + 8*j + 4]           : 1 for an exact `[T; N]`, else 0
-//     slot[3 + 8*j + 5..6]        : fixed-array element-type span
-//     slot[3 + 8*j + 7]           : fixed-array extent
-// Capacity is fixed at 16 structs * 16 fields each, comfortably covering any
-// source in main.mind's own grammar.
+// The registry and its accessors (srt_alloc .. srt_field_array_len, the pushes) are in
+// nb_struct_reg.mind.
 // ===========================================================================
-
-pub fn srt_struct_cap() -> i64 {
-    16
-}
-
-pub fn srt_field_cap() -> i64 {
-    16
-}
-
-// Words per struct slot: name_lo + name_hi + field_count + field_cap*8 words.
-// The four additive words retain fixed-array syntax needed by native record
-// layout. They are heap metadata only; scalar records emit the same bytes.
-pub fn srt_slot_words() -> i64 {
-    3 + srt_field_cap() * 8
-}
-
-pub fn srt_alloc() -> i64 {
-    // 1 count word + struct_cap slots, 8 bytes each.
-    let t: i64 = __mind_alloc((1 + srt_struct_cap() * srt_slot_words()) * 8);
-    __mind_store_i64(t + 0, 0);
-    t
-}
-
-pub fn srt_count(t: i64) -> i64 {
-    __mind_load_i64(t + 0)
-}
-
-// Base WORD index of struct k's slot.
-pub fn srt_slot_base(k: i64) -> i64 {
-    1 + k * srt_slot_words()
-}
-
-pub fn srt_name_lo(t: i64, k: i64) -> i64 {
-    __mind_load_i64(t + (srt_slot_base(k) + 0) * 8)
-}
-
-pub fn srt_name_hi(t: i64, k: i64) -> i64 {
-    __mind_load_i64(t + (srt_slot_base(k) + 1) * 8)
-}
-
-pub fn srt_field_count(t: i64, k: i64) -> i64 {
-    __mind_load_i64(t + (srt_slot_base(k) + 2) * 8)
-}
-
-pub fn srt_field_lo(t: i64, k: i64, j: i64) -> i64 {
-    __mind_load_i64(t + (srt_slot_base(k) + 3 + j * 8 + 0) * 8)
-}
-
-pub fn srt_field_hi(t: i64, k: i64, j: i64) -> i64 {
-    __mind_load_i64(t + (srt_slot_base(k) + 3 + j * 8 + 1) * 8)
-}
-
-// span of field j's declared TYPE name (the `T` in `name: T`); (0,0) when the
-// field carries no `: type` (never in main.mind's clean struct bodies).
-pub fn srt_field_type_lo(t: i64, k: i64, j: i64) -> i64 {
-    __mind_load_i64(t + (srt_slot_base(k) + 3 + j * 8 + 2) * 8)
-}
-
-pub fn srt_field_type_hi(t: i64, k: i64, j: i64) -> i64 {
-    __mind_load_i64(t + (srt_slot_base(k) + 3 + j * 8 + 3) * 8)
-}
-
-pub fn srt_field_array_kind(t: i64, k: i64, j: i64) -> i64 {
-    __mind_load_i64(t + (srt_slot_base(k) + 3 + j * 8 + 4) * 8)
-}
-
-pub fn srt_field_array_elem_lo(t: i64, k: i64, j: i64) -> i64 {
-    __mind_load_i64(t + (srt_slot_base(k) + 3 + j * 8 + 5) * 8)
-}
-
-pub fn srt_field_array_elem_hi(t: i64, k: i64, j: i64) -> i64 {
-    __mind_load_i64(t + (srt_slot_base(k) + 3 + j * 8 + 6) * 8)
-}
-
-pub fn srt_field_array_len(t: i64, k: i64, j: i64) -> i64 {
-    __mind_load_i64(t + (srt_slot_base(k) + 3 + j * 8 + 7) * 8)
-}
 
 // Resolve field j's declared TYPE name to a struct index in `t`, or -1 when the
 // field's type is scalar/non-struct (i64, String, Vec, ...) or an empty span.
@@ -21168,38 +20966,6 @@ pub fn srt_struct_native_size(t: i64, src: i64, k: i64) -> i64 {
     off
 }
 
-// Append a struct with name span (nlo, nhi) and zero fields, returning its index.
-pub fn srt_push_struct(t: i64, nlo: i64, nhi: i64) -> i64 {
-    let n: i64 = srt_count(t);
-    if n >= srt_struct_cap() {
-        return n;
-    }
-    __mind_store_i64(t + (srt_slot_base(n) + 0) * 8, nlo);
-    __mind_store_i64(t + (srt_slot_base(n) + 1) * 8, nhi);
-    __mind_store_i64(t + (srt_slot_base(n) + 2) * 8, 0);
-    __mind_store_i64(t + 0, n + 1);
-    n
-}
-
-// Append a field: name span (flo, fhi) + declared-type name span (tlo, thi) to
-// struct k, bumping its field count. (tlo,thi)=(0,0) for a field with no `: type`.
-pub fn srt_push_field(t: i64, k: i64, flo: i64, fhi: i64, tlo: i64, thi: i64, ak: i64, elo: i64, ehi: i64, alen: i64) -> i64 {
-    let fc: i64 = srt_field_count(t, k);
-    if fc >= srt_field_cap() {
-        return t;
-    }
-    __mind_store_i64(t + (srt_slot_base(k) + 3 + fc * 8 + 0) * 8, flo);
-    __mind_store_i64(t + (srt_slot_base(k) + 3 + fc * 8 + 1) * 8, fhi);
-    __mind_store_i64(t + (srt_slot_base(k) + 3 + fc * 8 + 2) * 8, tlo);
-    __mind_store_i64(t + (srt_slot_base(k) + 3 + fc * 8 + 3) * 8, thi);
-    __mind_store_i64(t + (srt_slot_base(k) + 3 + fc * 8 + 4) * 8, ak);
-    __mind_store_i64(t + (srt_slot_base(k) + 3 + fc * 8 + 5) * 8, elo);
-    __mind_store_i64(t + (srt_slot_base(k) + 3 + fc * 8 + 6) * 8, ehi);
-    __mind_store_i64(t + (srt_slot_base(k) + 3 + fc * 8 + 7) * 8, alen);
-    __mind_store_i64(t + (srt_slot_base(k) + 2) * 8, fc + 1);
-    t
-}
-
 // Parse the `name: type` field pairs of struct k's body into the registry `t`.
 // `pos` points just past `{`; ends at `}`. Retains each field-NAME span. Mirrors
 // sft_parse_fields exactly but writes into struct k's slot. Tail-recursive.
@@ -21318,7 +21084,7 @@ pub fn srt_collect_at(toks: Vec, buf: i64, pos: i64, t: i64) -> i64 {
 pub fn srt_build(src_addr: i64, src_len: i64) -> i64 {
     let tokens: Vec = lex(src_addr, src_len);
     let t: i64 = srt_alloc();
-    srt_collect(tokens, src_addr, 0, t)
+    srt_order_build(srt_collect(tokens, src_addr, 0, t), src_addr)
 }
 
 // RI-D2 S-C1 fix: struct registry from an ALREADY-lexed token stream (the srt twin of
@@ -21327,7 +21093,7 @@ pub fn srt_build(src_addr: i64, src_len: i64) -> i64 {
 // full-source lexes into the fixed 1 GiB native bump arena. Byte-identical registry.
 pub fn srt_build_from_tokens(tokens: Vec, src_addr: i64) -> i64 {
     let t: i64 = srt_alloc();
-    srt_collect(tokens, src_addr, 0, t)
+    srt_order_build(srt_collect(tokens, src_addr, 0, t), src_addr)
 }
 
 // Find the struct index whose NAME span equals src[tlo..thi), or -1. This is the
@@ -21392,7 +21158,7 @@ pub fn srt_cumulative_fields_sorted(t: i64, src: i64, r: i64, acc: i64) -> i64 {
     if r <= 0 {
         return acc;
     }
-    let kp: i64 = srt_sorted_kth(t, src, r - 1);
+    let kp: i64 = srt_sorted_kth(t, r - 1);
     srt_cumulative_fields_sorted(t, src, r - 1, acc + srt_field_count(t, kp))
 }
 
@@ -21415,7 +21181,7 @@ pub fn srt_intern_all_sorted(strbuf: i64, offs: i64, ccell: i64, src: i64, t: i6
     if r >= srt_count(t) {
         return 0;
     }
-    let k: i64 = srt_sorted_kth(t, src, r);
+    let k: i64 = srt_sorted_kth(t, r);
     let _ty: i64 = intern_span(strbuf, offs, ccell, src, srt_name_lo(t, k), srt_name_hi(t, k));
     let _f: i64 = srt_intern_fields(strbuf, offs, ccell, src, t, k, 0);
     srt_intern_all_sorted(strbuf, offs, ccell, src, t, r + 1)
@@ -21428,7 +21194,7 @@ pub fn srt_emit_registry_sorted(s: EmitState, t: i64, src: i64, r: i64) -> EmitS
     if r >= srt_count(t) {
         return s;
     }
-    let k: i64 = srt_sorted_kth(t, src, r);
+    let k: i64 = srt_sorted_kth(t, r);
     let s1: EmitState = emit_uleb128(s, srt_type_strbase_sorted(t, src, r));
     let fc: i64 = srt_field_count(t, k);
     let s2: EmitState = emit_uleb128(s1, fc);
@@ -21448,7 +21214,7 @@ pub fn srt_emit_registry_sorted_interned(s: EmitState, strbuf: i64, offs: i64, c
     if r >= srt_count(t) {
         return s;
     }
-    let k: i64 = srt_sorted_kth(t, src, r);
+    let k: i64 = srt_sorted_kth(t, r);
     let ty_idx: i64 = intern_span(strbuf, offs, ccell, src, srt_name_lo(t, k), srt_name_hi(t, k));
     let s1: EmitState = emit_uleb128(s, ty_idx);
     let fc: i64 = srt_field_count(t, k);
@@ -21483,62 +21249,8 @@ pub fn srt_emit_field_idxs_interned(s: EmitState, strbuf: i64, offs: i64, ccell:
 // later `recv.field` access needs: resolve recv -> its declared struct type
 // (part 2, this table) -> the field index in that struct (part 1's field table).
 //
-// Heap param-type-table layout (a single __mind_alloc block):
-//   word[0]              : param count (n)
-//   word[1 + 4*k + 0]    : span_lo of param k's NAME
-//   word[1 + 4*k + 1]    : span_hi of param k's NAME
-//   word[1 + 4*k + 2]    : span_lo of param k's declared TYPE name
-//   word[1 + 4*k + 3]    : span_hi of param k's declared TYPE name
-// Capacity is fixed at 32 params (table = 8 * (1 + 4*32) = 1032 bytes), which
-// comfortably covers any fn signature in main.mind's own grammar.
+// The table (ptt_table_alloc .. ptt_table_push) is in nb_name_tables.mind.
 // ===========================================================================
-
-pub fn ptt_table_cap() -> i64 {
-    32
-}
-
-pub fn ptt_table_alloc() -> i64 {
-    // 1 count word + cap*4 span words, 8 bytes each.
-    let t: i64 = __mind_alloc((1 + ptt_table_cap() * 4) * 8);
-    __mind_store_i64(t + 0, 0);
-    t
-}
-
-pub fn ptt_table_count(t: i64) -> i64 {
-    __mind_load_i64(t + 0)
-}
-
-pub fn ptt_table_name_lo(t: i64, k: i64) -> i64 {
-    __mind_load_i64(t + (1 + k * 4 + 0) * 8)
-}
-
-pub fn ptt_table_name_hi(t: i64, k: i64) -> i64 {
-    __mind_load_i64(t + (1 + k * 4 + 1) * 8)
-}
-
-pub fn ptt_table_type_lo(t: i64, k: i64) -> i64 {
-    __mind_load_i64(t + (1 + k * 4 + 2) * 8)
-}
-
-pub fn ptt_table_type_hi(t: i64, k: i64) -> i64 {
-    __mind_load_i64(t + (1 + k * 4 + 3) * 8)
-}
-
-// Append one (param-name span, type-name span) row to the table, bumping the
-// count. Silently drops params beyond ptt_table_cap() (no fn in the grammar
-// reaches it).
-pub fn ptt_table_push(t: i64, name_lo: i64, name_hi: i64, type_lo: i64, type_hi: i64) -> i64 {
-    let n: i64 = ptt_table_count(t);
-    if n >= ptt_table_cap() {
-        return t;
-    }
-    __mind_store_i64(t + (1 + n * 4 + 0) * 8, name_lo);
-    __mind_store_i64(t + (1 + n * 4 + 1) * 8, name_hi);
-    __mind_store_i64(t + (1 + n * 4 + 2) * 8, type_lo);
-    __mind_store_i64(t + (1 + n * 4 + 3) * 8, type_hi);
-    __mind_store_i64(t + 0, n + 1);
-    t
-}
 
 // Scan the token stream for the first fn signature's param-list start. Returns
 // the token index just past `(`, or -1 if no fn. Mirrors parse_item's dispatch:
@@ -39252,16 +38964,6 @@ pub fn hm_count_one(buf: i64, i: i64, hi: i64, c: i64, cells: i64) -> i64 {
     1
 }
 
-pub fn hm_route_has(route: i64, lo: i64, i: i64, n: i64) -> i64 {
-    if i >= n {
-        return 0;
-    }
-    if __mind_load_i64(route + 8 + i * 8) == lo {
-        return 1;
-    }
-    hm_route_has(route, lo, i + 1, n)
-}
-
 pub fn hm_route_home(buf: i64, node: i64, route: i64) -> i64 {
     if ast_child2(node) == 0 {
         return 0;
@@ -39275,7 +38977,7 @@ pub fn hm_route_home(buf: i64, node: i64, route: i64) -> i64 {
     if route == 0 {
         return 0;
     }
-    hm_route_has(route, ast_span_lo(ast_child0(node)), 0, __mind_load_i64(route))
+    hm_route_has(route, ast_span_lo(ast_child0(node)), __mind_load_i64(route))
 }
 
 // Lower one fn on its routed path. A function the SSA path poisons is retried
@@ -41658,13 +41360,8 @@ pub fn selftest_native_elf_u(src_addr: i64, src_len: i64, user_lo: i64) -> EmitS
 // the note as a SOURCE note (n_type 2) whose 32 bytes are SHA-256 of the exact
 // compiled source buffer. A reader can always tell the two apart by n_type, so
 // no image ever carries an IR hash that was not computed from its IR. A twin
-// failure outside a function (an extern block), or more failing functions than
-// the route table holds, still refuses. selftest_native_elf_u is unchanged: it
+// failure outside a function (an extern block) still refuses. selftest_native_elf_u is unchanged: it
 // remains the strict IR-note entry that the oracle gates use.
-pub fn hm_route_cap() -> i64 {
-    4096
-}
-
 pub fn selftest_native_elf_stage(src_addr: i64, src_len: i64, user_lo: i64) -> EmitState {
     // Census X1 capacity: lex at most nb_stack_tok_cap() tokens (a longer
     // stream is refused by the token budget anyway), and budget the longest
@@ -41698,8 +41395,7 @@ pub fn selftest_native_elf_stage(src_addr: i64, src_len: i64, user_lo: i64) -> E
         return es_new();
     }
     let hslot: i64 = __mind_alloc(32);
-    let route: i64 = __mind_alloc(hm_route_cap() * 8 + 16);
-    __mind_store_i64(route, 0);
+    let route: i64 = hm_route_new(tokens);
     let ckpt: i64 = nb_arena_mark();
     let h32: i64 = nb_trace_hash(tokens, src_addr, src_len, user_lo);
     if nb_arena_refused() == 1 {
@@ -41897,32 +41593,16 @@ pub fn hm_twin_fail_item(src: i64, items_addr: i64, items_len: i64, strbuf: i64,
     i + 1
 }
 
-pub fn hm_route_add(route: i64, item: i64) -> i64 {
-    let n: i64 = __mind_load_i64(route);
-    if ast_kind(item) != ast_fn_def() {
-        __mind_store_i64(route, 0 - 1);
-        return 0;
-    }
-    if n >= hm_route_cap() {
-        __mind_store_i64(route, 0 - 1);
-        return 0;
-    }
-    __mind_store_i64(route + 8 + n * 8, ast_span_lo(ast_child0(item)));
-    __mind_store_i64(route, n + 1);
-    0
-}
-
 // Gate entry: run the mic@3 twin's refusal walk over a combined source. Writes
 // the name span_lo of each refused function to out[0..cap) and returns the
 // refusal count (-1: a non-function item or the arena refused). Any refusal
 // zeroes nb_trace_hash, so selftest_native_elf_u self-emits 0 bytes.
 pub fn selftest_twin_refusals(src_addr: i64, src_len: i64, user_lo: i64, out: i64, cap: i64) -> i64 {
     let tokens: Vec = lex(src_addr, src_len);
-    let route: i64 = __mind_alloc(hm_route_cap() * 8 + 16);
+    let route: i64 = hm_route_new(tokens);
     if route == 0 {
         return 0 - 1;
     }
-    __mind_store_i64(route, 0);
     let _fr: EmitState = nb_build_mic3_from_tokens_r(tokens, src_addr, src_len, user_lo, route);
     let n: i64 = __mind_load_i64(route);
     let m: i64 = if n < cap {
@@ -41932,7 +41612,7 @@ pub fn selftest_twin_refusals(src_addr: i64, src_len: i64, user_lo: i64, out: i6
     };
     let mut i: i64 = 0;
     while i < m {
-        __mind_store_i64(out + i * 8, __mind_load_i64(route + 8 + i * 8));
+        __mind_store_i64(out + i * 8, hm_route_get(route, i));
         i = i + 1;
     }
     __mind_free(route);
@@ -44442,44 +44122,9 @@ pub fn frt_build_from_tokens(tokens: Vec, src_addr: i64) -> i64 {
 // the body spells it, type aliases and consts/statics typed with it. Pass C
 // records the span of every fn whose tokens (signature or body) spell a u64
 // type or mention one of those names. A `/` or `%` inside such a span is
-// refused natively (nb_div_unsigned_fenced). A list overflow or an unbalanced
+// refused natively (nb_div_unsigned_fenced). A sweep limit or an unbalanced
 // body records -1, which fences every division in the module (fail-closed).
-pub fn u64x_cap() -> i64 {
-    4096
-}
-
-pub fn u64x_new() -> i64 {
-    let t: i64 = __mind_alloc((1 + 2 * u64x_cap()) * 8);
-    __mind_store_i64(t, 0);
-    t
-}
-
-pub fn u64x_count(t: i64) -> i64 {
-    __mind_load_i64(t)
-}
-
-pub fn u64x_lo(t: i64, k: i64) -> i64 {
-    __mind_load_i64(t + (1 + 2 * k) * 8)
-}
-
-pub fn u64x_hi(t: i64, k: i64) -> i64 {
-    __mind_load_i64(t + (2 + 2 * k) * 8)
-}
-
-pub fn u64x_push(t: i64, lo: i64, hi: i64) -> i64 {
-    let n: i64 = u64x_count(t);
-    if n < 0 {
-        return 0;
-    }
-    if n >= u64x_cap() {
-        __mind_store_i64(t, 0 - 1);
-        return 0;
-    }
-    __mind_store_i64(t + (1 + 2 * n) * 8, lo);
-    __mind_store_i64(t + (2 + 2 * n) * 8, hi);
-    __mind_store_i64(t, n + 1);
-    0
-}
+// The lists (u64x_new .. u64x_push) are in nb_name_tables.mind and grow.
 
 // 1 iff the name list holds the byte span buf[lo, hi) (an overflowed list holds
 // every name).
@@ -44891,7 +44536,7 @@ pub fn alias_annotate_fn_params(src: i64, aliases: i64, fn_node: i64, i: i64) ->
     let w: i64 = if ak < 0 {
         0
     } else {
-        alias_resolve_idx(aliases, src, ak, 0)
+        alias_resolve_idx(aliases, src, ak)
     };
     if alias_is_narrow_code(w) == 1 {
         __mind_store_i64(ty + 56, w)
@@ -44917,7 +44562,7 @@ pub fn alias_annotate_fn_return(src: i64, aliases: i64, frt: i64, fn_node: i64) 
         let w: i64 = if ak < 0 {
             0
         } else {
-            alias_resolve_idx(aliases, src, ak, 0)
+            alias_resolve_idx(aliases, src, ak)
         };
         if alias_is_narrow_code(w) == 1 {
             __mind_store_i64(fn_node + 56, w)
@@ -44966,7 +44611,7 @@ pub fn alias_call_return_code(src: i64, aliases: i64, frt: i64, node: i64) -> i6
     if ak < 0 {
         return 0;
     }
-    let w: i64 = alias_resolve_idx(aliases, src, ak, 0);
+    let w: i64 = alias_resolve_idx(aliases, src, ak);
     if alias_is_narrow_code(w) == 1 {
         return w;
     }
@@ -44985,47 +44630,12 @@ pub fn alias_call_return_code(src: i64, aliases: i64, frt: i64, node: i64) -> i6
 // mutates its parent, so branch snapshots cannot share realloc-backed Map
 // storage or leak bindings into a sibling. Lookup walks newest-first and uses
 // exact source spans; the hash-only legacy env_* surfaces remain untouched.
-pub fn alias_env_parent(env: i64) -> i64 {
-    if env == 0 {
-        return 0;
-    }
-    __mind_load_i64(env)
-}
+// The frame reads and the lookup are in nb_name_tables.mind.
 
-pub fn alias_env_name_lo(env: i64) -> i64 {
-    __mind_load_i64(env + 8)
-}
-
-pub fn alias_env_name_hi(env: i64) -> i64 {
-    __mind_load_i64(env + 16)
-}
-
-pub fn alias_env_width(env: i64) -> i64 {
-    __mind_load_i64(env + 24)
-}
-
-pub fn alias_env_lookup(env: i64, src: i64, lo: i64, hi: i64) -> i64 {
-    alias_env_lookup_rest(env, src, lo, hi, 0)
-}
-
-// A depth overflow is a structured alias-analysis refusal, not a width. The
-// caller propagates this sentinel to the module emitter, which returns an empty
-// ELF instead of silently widening the oldest binding.
+// A structured alias-analysis refusal, not a width. The caller propagates this
+// sentinel to the module emitter, which returns an empty ELF.
 pub fn alias_env_refusal() -> i64 {
     0 - 64
-}
-
-pub fn alias_env_lookup_rest(env: i64, src: i64, lo: i64, hi: i64, depth: i64) -> i64 {
-    if env == 0 {
-        return 0;
-    }
-    if depth >= alias_cap() {
-        return alias_env_refusal();
-    }
-    if span_bytes_equal(src, lo, hi, alias_env_name_lo(env), alias_env_name_hi(env)) == 1 {
-        return alias_env_width(env);
-    }
-    alias_env_lookup_rest(alias_env_parent(env), src, lo, hi, depth + 1)
 }
 
 pub fn alias_type_code(src: i64, aliases: i64, ty: i64) -> i64 {
@@ -45036,7 +44646,7 @@ pub fn alias_type_code(src: i64, aliases: i64, ty: i64) -> i64 {
     let hi: i64 = ast_span_hi(ty);
     let ak: i64 = alias_find_latest(aliases, src, lo, hi);
     if ak >= 0 {
-        let aw: i64 = alias_resolve_idx(aliases, src, ak, 0);
+        let aw: i64 = alias_resolve_idx(aliases, src, ak);
         if aw != 0 {
             return aw;
         }
