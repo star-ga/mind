@@ -486,3 +486,7 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
   the assignment nodes, and the small nodes that a desugar makes.
 - `nb_parse_words.mind`: Identifier words that the parser reads by their bytes: statement
   words, type words and the cast width tables.
+- `nb_parse_skip.mind`: Token skips of the parser: balanced brackets and braces, generic
+  arguments, the start and the end of an item, and items that the parser does not know.
+- `nb_parse_type_end.mind`: Where a type ends in the token stream: pointer types, tensor
+  types with their dimensions, the type of a parameter and an array annotation.

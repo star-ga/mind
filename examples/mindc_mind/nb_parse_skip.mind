@@ -1,0 +1,234 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Token skips of the parser: balanced brackets and braces, generic arguments, the
+// start and the end of an item, and items that the parser does not know.
+
+import std.vec;
+import nb_lex_kinds;
+import nb_lex_words;
+
+// Advance past all tokens until (and including) the closing `}` of a struct body.
+pub fn skip_to_rbrace(toks: Vec, pos0: i64) -> i64 {
+    let mut pos: i64 = pos0;
+    let mut done: i64 = 0;
+    while done + at_eof(toks, pos) == 0 {
+        if tok_kind(toks, pos) == tk_rbrace() {
+            done = 1;
+        }
+        pos = pos + 1;
+    }
+    pos
+}
+
+// True iff `pos` is the first token of a new top-level item: an item begins
+// with `use` / `pub` / `fn`, or an identifier whose bytes are `struct` / `const`
+// (which the lexer emits as plain idents). A top-level `const`'s value
+// expression never contains these item-leading tokens, so this is a safe
+// terminator for skip_const_decl. (Source-text type names like `i32`/`u32` are
+// idents but are neither `struct` nor `const`, so they do not stop the scan.)
+pub fn tok_is_item_start(toks: Vec, pos: i64, buf: i64) -> i64 {
+    let k: i64 = tok_kind(toks, pos);
+    if k == tk_kw_use() {
+        return 1;
+    }
+    if k == tk_kw_pub() {
+        return 1;
+    }
+    if k == tk_kw_fn() {
+        return 1;
+    }
+    if k == tk_ident() {
+        let lo: i64 = tok_lo(toks, pos);
+        let hi: i64 = tok_hi(toks, pos);
+        if is_struct_kw(buf, lo, hi) == 1 {
+            return 1;
+        }
+        if is_enum_kw(buf, lo, hi) == 1 {
+            return 1;
+        }
+        if is_extern_kw(buf, lo, hi) == 1 {
+            return 1;
+        }
+        if is_module_kw(buf, lo, hi) == 1 {
+            return 1;
+        }
+        if is_const_kw(buf, lo, hi) == 1 {
+            return 1;
+        }
+    }
+    0
+}
+
+// Advance past the value tokens of a `const NAME: TYPE = EXPR` declaration: from
+// `pos` (the first token AFTER `const`) skip forward until the next top-level
+// item start or EOF. Mirrors skip_to_rbrace's "consume to boundary" shape.
+pub fn skip_const_decl(toks: Vec, pos: i64, buf: i64) -> i64 {
+    if at_eof(toks, pos) == 1 {
+        return pos;
+    }
+    if tok_is_item_start(toks, pos, buf) == 1 {
+        return pos;
+    }
+    skip_const_decl(toks, pos + 1, buf)
+}
+
+// Skip a generic argument list `<...>` while balancing nested brackets, so a
+// generic param/return TYPE consumes the right number of tokens. `pos` points AT
+// the token to consume next; `depth` is the count of still-open `<`. A closing
+// `>>` of a doubly-nested generic (`Vec<Vec<i64>>`) lexes as ONE tk_shr, so it
+// closes two levels; likewise a `<<` opens two (never appears in a type, handled
+// for completeness). Commas inside the list are consumed like any other token.
+// Returns the position of the first token AFTER the balanced list.
+pub fn skip_generic_args(toks: Vec, pos: i64, depth: i64) -> i64 {
+    if depth <= 0 {
+        return pos;
+    }
+    let k: i64 = tok_kind(toks, pos);
+    let nd: i64 = if k == tk_lt() {
+        depth + 1
+    } else {
+        if k == tk_shl() {
+            depth + 2
+        } else {
+            if k == tk_gt() {
+                depth - 1
+            } else {
+                if k == tk_shr() {
+                    depth - 2
+                } else {
+                    depth
+                }
+            }
+        }
+    };
+    skip_generic_args(toks, pos + 1, nd)
+}
+
+// ===== Use statements =====
+
+// Advance to the first `;` token (a use/import item is always `;`-terminated),
+// or EOF. parse_use scans its path freely instead of assuming a fixed
+// `head . tail` 5-token shape.
+pub fn skip_to_semi(toks: Vec, pos0: i64) -> i64 {
+    let mut pos: i64 = pos0;
+    let mut done: i64 = 0;
+    while done + at_eof(toks, pos) == 0 {
+        if tok_kind(toks, pos) == tk_semi() {
+            done = 1;
+        }
+        pos = pos + 1 - done;
+    }
+    pos
+}
+
+// Consume a balanced `{ .. }` body: pos is the first token AFTER the opening
+// `{`, depth is the running brace depth (1 on entry). Returns the position
+// after the matching `}` (or EOF).
+pub fn skip_balanced_bracket(toks: Vec, pos0: i64, depth0: i64) -> i64 {
+    let mut pos: i64 = pos0;
+    let mut depth: i64 = depth0;
+    let mut done: i64 = 0;
+    while done + at_eof(toks, pos) == 0 {
+        let k: i64 = tok_kind(toks, pos);
+        done = bal_final(k, tk_rbracket(), depth);
+        depth = depth + bal_step(k, tk_lbracket(), tk_rbracket());
+        pos = pos + 1;
+    }
+    pos
+}
+// 1 when token kind k is the closer of the group still open at depth 1.
+pub fn bal_final(k: i64, close: i64, depth: i64) -> i64 {
+    if k == close {
+        if depth == 1 {
+            return 1;
+        }
+    }
+    0
+}
+// Depth change of token kind k: -1 for `close`, +1 for `open`, else 0.
+pub fn bal_step(k: i64, open: i64, close: i64) -> i64 {
+    if k == close {
+        return 0 - 1;
+    }
+    if k == open {
+        return 1;
+    }
+    0
+}
+
+pub fn skip_balanced_brace(toks: Vec, pos0: i64, depth0: i64) -> i64 {
+    let mut pos: i64 = pos0;
+    let mut depth: i64 = depth0;
+    let mut done: i64 = 0;
+    while done + at_eof(toks, pos) == 0 {
+        let k: i64 = tok_kind(toks, pos);
+        done = bal_final(k, tk_rbrace(), depth);
+        depth = depth + bal_step(k, tk_lbrace(), tk_rbrace());
+        pos = pos + 1;
+    }
+    pos
+}
+
+// Skip an UNRECOGNIZED top-level item as ONE node: through the first `;` at
+// paren/bracket depth 0 (semicolon items such as unsupported declarations,
+// including `[i64; N]` array syntax), or through a balanced `{ .. }` body (brace items),
+// whichever shape appears first; EOF terminates. The oracle lowers each
+// `;`-terminated unrecognized item to ONE scaffold placeholder pair, so
+// per-token poisoning was a wrong-bytes miscompile (N stub pairs instead of
+// one). NOTE: the empty-body `trait NAME { }` class is intercepted in
+// parse_item and dropped entirely (matching the oracle) BEFORE reaching this
+// fallback; OTHER brace-bodied items (`impl`/`mod` shape, non-empty trait
+// bodies) are a KNOWN SEPARATE gap — the oracle rejects them (they do not
+// compile), so the one-stub node this produces is never compared for that
+// class.
+pub fn skip_unknown_item(toks: Vec, pos: i64) -> i64 {
+    skip_unknown_item_d(toks, pos, 0)
+}
+
+pub fn skip_unknown_item_d(toks: Vec, pos0: i64, depth0: i64) -> i64 {
+    // One loop over the item's tokens (it held one native frame per token).
+    // `end` is the token after the item, or -1 while the item is open.
+    let mut pos: i64 = pos0;
+    let mut depth: i64 = depth0;
+    let mut end: i64 = 0 - 1;
+    while end + 1 + at_eof(toks, pos) == 0 {
+        let k: i64 = tok_kind(toks, pos);
+        end = skip_item_end_at(toks, pos, k, depth);
+        depth = depth + skip_unknown_depth_step(k);
+        pos = pos + 1;
+    }
+    if end < 0 {
+        return pos;
+    }
+    end
+}
+// The token after the item when k ends it at depth 0 (`;` or a `{ }` body), else -1.
+pub fn skip_item_end_at(toks: Vec, pos: i64, k: i64, depth: i64) -> i64 {
+    if depth == 0 {
+        if k == tk_semi() {
+            return pos + 1;
+        }
+        if k == tk_lbrace() {
+            return skip_balanced_brace(toks, pos + 1, 1);
+        }
+    }
+    0 - 1
+}
+// Paren/bracket depth change of one token of an unrecognized item.
+pub fn skip_unknown_depth_step(k: i64) -> i64 {
+    if k == tk_lparen() {
+        return 1;
+    }
+    if k == tk_lbracket() {
+        return 1;
+    }
+    if k == tk_rparen() {
+        return 0 - 1;
+    }
+    if k == tk_rbracket() {
+        return 0 - 1;
+    }
+    0
+}

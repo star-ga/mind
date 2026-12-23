@@ -404,3 +404,5 @@ examples/mindc_mind/testdata/guard_run_rows/guard_run_bind_d2.mind
 examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d1.mind
 examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d2.mind
 examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d3.mind
+# Parser parts that moved out of main.mind: a block in expression position reaches the bare refusal.
+examples/mindc_mind/nb_parse_skip.mind
