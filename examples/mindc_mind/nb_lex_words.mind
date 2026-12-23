@@ -1,0 +1,356 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Keyword and punctuation tables of the lexer: the token kind of an identifier
+// spelling and of an operator, and the item keywords that stay identifiers.
+
+import nb_emit_core;
+import nb_attr_mark;
+import nb_lex_kinds;
+
+// ===== Keyword detection =====
+
+pub fn classify_ident(buf: i64, lo: i64, hi: i64) -> i64 {
+    let n: i64 = hi - lo;
+    if n == 2 {
+        if load_byte(buf, lo) == 102 {
+            if load_byte(buf, lo + 1) == 110 {
+                return tk_kw_fn();
+            }
+        }
+        // `if` (105,102): keyword token for control-flow parsing.
+        if load_byte(buf, lo) == 105 {
+            if load_byte(buf, lo + 1) == 102 {
+                return tk_kw_if();
+            }
+        }
+    }
+    if n == 4 {
+        // `else` (101,108,115,101): keyword token for control-flow parsing.
+        if load_byte(buf, lo + 0) == 101 {
+            if load_byte(buf, lo + 1) == 108 {
+                if load_byte(buf, lo + 2) == 115 {
+                    if load_byte(buf, lo + 3) == 101 {
+                        return tk_kw_else();
+                    }
+                }
+            }
+        }
+    }
+    if n == 3 {
+        let c0: i64 = load_byte(buf, lo);
+        let c1: i64 = load_byte(buf, lo + 1);
+        let c2: i64 = load_byte(buf, lo + 2);
+        if c0 == 108 {
+            if c1 == 101 {
+                if c2 == 116 {
+                    return tk_kw_let();
+                }
+            }
+        }
+        if c0 == 117 {
+            if c1 == 115 {
+                if c2 == 101 {
+                    return tk_kw_use();
+                }
+            }
+        }
+        if c0 == 112 {
+            if c1 == 117 {
+                if c2 == 98 {
+                    return tk_kw_pub();
+                }
+            }
+        }
+    }
+    if n == 6 {
+        // `import` (105,109,112,111,114,116) lowers like `use`: one placeholder
+        // stub per item, matching mindc-Rust lower_to_ir's Import arm. The token
+        // shape `import std . vec ;` is identical to `use std . vec ;`, so the
+        // existing parse_use offsets apply unchanged.
+        if load_byte(buf, lo + 0) == 105 {
+            if load_byte(buf, lo + 1) == 109 {
+                if load_byte(buf, lo + 2) == 112 {
+                    if load_byte(buf, lo + 3) == 111 {
+                        if load_byte(buf, lo + 4) == 114 {
+                            if load_byte(buf, lo + 5) == 116 {
+                                return tk_kw_use();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    tk_ident()
+}
+
+// Returns 1 if the bytes buf[lo..hi] spell "struct" (6 bytes).
+pub fn is_struct_kw(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 6 {
+        if load_byte(buf, lo + 0) == 115 {
+            if load_byte(buf, lo + 1) == 116 {
+                if load_byte(buf, lo + 2) == 114 {
+                    if load_byte(buf, lo + 3) == 117 {
+                        if load_byte(buf, lo + 4) == 99 {
+                            if load_byte(buf, lo + 5) == 116 {
+                                return 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+// `const` is lexed as a plain identifier (no dedicated keyword token), so the
+// top-level item parser detects it by byte content, exactly like is_struct_kw.
+// A top-level `const NAME: TYPE = EXPR` declaration lowers (in mindc-Rust) to a
+// single `const.i64 0` / `output` placeholder — the value is inlined at each use
+// site, so the declaration itself is a unit no-op (parallels StructDef/EnumDef).
+// Detecting it here lets the parser consume the whole declaration as ONE stub
+// item instead of mis-splitting it into per-token leaves.
+pub fn is_const_kw(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 5 {
+        if load_byte(buf, lo + 0) == 99 {
+            if load_byte(buf, lo + 1) == 111 {
+                if load_byte(buf, lo + 2) == 110 {
+                    if load_byte(buf, lo + 3) == 115 {
+                        if load_byte(buf, lo + 4) == 116 {
+                            return 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+// `enum` is lexed as a plain identifier; detect it by byte content like
+// is_struct_kw. A top-level `enum Name { Variant, .. }` lowers (in mindc-Rust) to
+// a single `const.i64 0` / `output` stub item (parallels StructDef). It reuses
+// parse_struct_def (skip-to-rbrace, one ast_struct_def stub leaf). NOTE: enum
+// bodies here are flat variant lists (no nested `{}`), matching skip_to_rbrace's
+// naive first-`}` scan, same as struct.
+pub fn is_enum_kw(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 4 {
+        if load_byte(buf, lo + 0) == 101 {
+            if load_byte(buf, lo + 1) == 110 {
+                if load_byte(buf, lo + 2) == 117 {
+                    if load_byte(buf, lo + 3) == 109 {
+                        return 1;
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+// `extern` is lexed as a plain identifier; detect it by byte content. A top-level
+// `extern "C" { unsafe fn a(..); unsafe fn b(..); }` block lowers (in mindc-Rust)
+// to a SINGLE stub item for the WHOLE block (one `const.i64 0` / `output`, no
+// `// fn` comment — verified: std/net.mind's 15-fn block emits exactly one
+// comment-less stub). The block holds only body-less `fn NAME(..);` declarations
+// (no nested braces), so skip_to_rbrace finds the block's closing `}` directly.
+pub fn is_extern_kw(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 6 {
+        if load_byte(buf, lo + 0) == 101 {
+            if load_byte(buf, lo + 1) == 120 {
+                if load_byte(buf, lo + 2) == 116 {
+                    if load_byte(buf, lo + 3) == 101 {
+                        if load_byte(buf, lo + 4) == 114 {
+                            if load_byte(buf, lo + 5) == 110 {
+                                return 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+// `module` is lexed as a plain identifier; detect it by byte content. A top-level
+// `module NAME { ... }` block lowers (in mindc-Rust) to a SINGLE stub item for the
+// whole block (verified on phase_10_5_module: `module governance { const .. }` →
+// one `const.i64 0` / `output`). It reuses parse_extern_block (skip-to-rbrace, one
+// stub leaf). The module body here has no nested `{}`, matching skip_to_rbrace.
+pub fn is_module_kw(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 6 {
+        if load_byte(buf, lo + 0) == 109 {
+            if load_byte(buf, lo + 1) == 111 {
+                if load_byte(buf, lo + 2) == 100 {
+                    if load_byte(buf, lo + 3) == 117 {
+                        if load_byte(buf, lo + 4) == 108 {
+                            if load_byte(buf, lo + 5) == 101 {
+                                return 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+// `trait` is lexed as a plain identifier; detect it by byte content like
+// is_struct_kw. The oracle accepts exactly ONE trait shape at top level —
+// `trait NAME { }` with an EMPTY body (no methods, no generics) — and DROPS the
+// item entirely (no module slot: the emitted module is byte-identical to the
+// same source with the item removed). Non-empty trait bodies do not compile in
+// the oracle, so they are not a self-host gap.
+pub fn is_export_kw(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 6 {
+        if load_byte(buf, lo + 0) == 101 {
+            if load_byte(buf, lo + 1) == 120 {
+                if load_byte(buf, lo + 2) == 112 {
+                    if load_byte(buf, lo + 3) == 111 {
+                        if load_byte(buf, lo + 4) == 114 {
+                            if load_byte(buf, lo + 5) == 116 {
+                                return 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+pub fn is_trait_kw(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 5 {
+        if load_byte(buf, lo + 0) == 116 {
+            if load_byte(buf, lo + 1) == 114 {
+                if load_byte(buf, lo + 2) == 97 {
+                    if load_byte(buf, lo + 3) == 105 {
+                        if load_byte(buf, lo + 4) == 116 {
+                            return 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+pub fn match_punct(b: i64) -> i64 {
+    if b == 40 {
+        return tk_lparen();
+    }
+    if b == 41 {
+        return tk_rparen();
+    }
+    if b == 123 {
+        return tk_lbrace();
+    }
+    if b == 125 {
+        return tk_rbrace();
+    }
+    if b == 44 {
+        return tk_comma();
+    }
+    if b == 59 {
+        return tk_semi();
+    }
+    if b == 58 {
+        return tk_colon();
+    }
+    if b == 61 {
+        return tk_eq();
+    }
+    if b == 43 {
+        return tk_plus();
+    }
+    if b == 45 {
+        return tk_minus();
+    }
+    if b == 42 {
+        return tk_star();
+    }
+    if b == 47 {
+        return tk_slash();
+    }
+    if b == 46 {
+        return tk_dot();
+    }
+    if b == 60 {
+        return tk_lt();
+    }
+    if b == 62 {
+        return tk_gt();
+    }
+    if b == 33 {
+        return tk_bang();
+    }
+    if b == 38 {
+        return tk_amp();
+    }
+    if b == 124 {
+        return tk_pipe();
+    }
+    if b == 94 {
+        return tk_caret();
+    }
+    if b == 37 {
+        return tk_percent();
+    }
+    if b == 91 {
+        return tk_lbracket();
+    }
+    if b == 93 {
+        return tk_rbracket();
+    }
+    // FAIL CLOSED: an unrecognised byte is NOT an ident — it is an unsupported
+    // token, so the construct it belongs to (char/string literal, attribute,
+    // ...) is refused downstream instead of silently mis-lowered.
+    tk_unsupported()
+}
+
+// Returns 1 iff bytes buf[lo..hi) spell "type" (116,121,112,101).
+pub fn tc_dn_is_type_kw(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 4 {
+        if load_byte(buf, lo) == 116 {
+            if load_byte(buf, lo + 1) == 121 {
+                if load_byte(buf, lo + 2) == 112 {
+                    if load_byte(buf, lo + 3) == 101 {
+                        return 1;
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+// Little-endian packed word of a span's bytes (len > 8 -> -1): keyword probes.
+pub fn tc_sf_word(src: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo > 8 {
+        return 0 - 1;
+    }
+    tc_dn_pack8(src + lo, hi - lo)
+}
+
+// span == "for" (102|111<<8|114<<16).
+pub fn tc_sf_is_for(src: i64, lo: i64, hi: i64) -> i64 {
+    if tc_sf_word(src, lo, hi) == 7499622 {
+        return 1;
+    }
+    0
+}
+
+// span == "while" (119|104<<8|105<<16|108<<24|101<<32).
+pub fn tc_ui_is_while(src: i64, lo: i64, hi: i64) -> i64 {
+    if tc_sf_word(src, lo, hi) == 435610544247 {
+        return 1;
+    }
+    0
+}

@@ -474,3 +474,5 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
 
 - `nb_lex_kinds.mind`: Token kinds and the packed token stream: the kind tags, `push_token`
   and the five accessors that every later phase reads a token through.
+- `nb_lex_words.mind`: Keyword and punctuation tables of the lexer: the token kind of an
+  identifier spelling and of an operator, and the item keywords that stay identifiers.
