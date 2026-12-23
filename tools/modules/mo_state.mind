@@ -12,7 +12,7 @@
 //     [56] route  [64] project folder  [72] source root  [80] entry file or 0
 //     [88] home folder, [96] trusted folder and [104] folder of std: text with a 0 byte, or 0
 //     [112] parser for the first look  [120] parsers that are free  [128], [136] file states
-//     [144] manifest  [152] dependencies  [160] count of the opened std modules
+//     [144] manifest of the project or 0  [152] dependencies  [160] count of the opened std modules
 //     [168] current folder  [176] level of an error of the project  [184] 1 = no set
 //     [192] number of the maps of now  [200] errors before the last link  [208] 1 = the files
 //     come from a list  [216] folder of [224], the files in which targets of links are searched
@@ -21,6 +21,10 @@
 //     named file  [280] 0 empty, 1 opened, 2 a set of the caller, 3 loaded
 //     [288] text of the version of the running compiler or 0  [296] 1 = a set without a project
 //     [304] path of the entry that a check of a project does not name, or 0
+//     [312] how often the imports were resolved  [320] what the last file gave (mo_words.mind)
+//     [328] count of the files whose imports were resolved  [336] 1 = the last path has a word that nobody can look up
+//     [344] folder of the files with the accounts  [352] room for the entries of a folder
+//     [360] folders and files that a walk met behind links
 //
 // file: [0] path  [8] key  [16] stem  [24] source  [32] length  [40] 1 = in the build
 //     [48] 1 = reached  [56] name of the dependency  [64] 0 parsed, 1 refused, 2 too deep,
@@ -30,13 +34,16 @@
 //     [152] 1 = has a program entry  [160] offset and [168] text of the parse error
 //     [176] colour of the search for cycles  [184] place on the search path
 //     [192] 1 = the package makes the key  [200] path as the caller wrote it or 0
+//     [208] the value of [328] of the system for the last file whose import names this one
+//     [216] the last one that gave this file, and [224] what it gives itself (mo_words.mind)
 //
 // What the names of a set point to (`mo_map`), cleared when the maps are built again:
 //     [0] number of the maps  [8] last file with this key  [16] count of files with this stem
 //     [24] last file with this stem  [32] files that declare the name  [40] last of them
 //     [48] files that share the name  [56] last of them  [64] files that write the word
 //     [72] last of them  [80] std bits + 1  [88] file with this path  [96] last declaration of
-//     the name, in a chain
+//     the name, in a chain  [104] a std module read for its words, 1 = nobody can tell them
+//     [112] the `pub import`s that have this name (mo_words.mind)
 
 import front_buf;
 import front_mem;
@@ -44,13 +51,16 @@ import front_names;
 import front_state;
 
 fn mo_bytes() -> i64 {
-    312
+    368
 }
 fn mo_file_bytes() -> i64 {
-    208
+    232
 }
 fn mo_map_bytes() -> i64 {
-    104
+    120
+}
+pub fn mo_block_bytes() -> i64 {
+    32768
 }
 
 pub fn mo_mem(mo: i64) -> i64 {
@@ -128,7 +138,12 @@ pub fn mo_reset(mo: i64) -> i64 {
         i = i + 8;
     }
     mo_put(mo, 296, 0);
-    mo_put(mo, 304, 0)
+    mo_put(mo, 304, 0);
+    mo_put(mo, 312, 0);
+    mo_put(mo, 320, 0);
+    mo_put(mo, 328, 0);
+    mo_put(mo, 344, mo_name_of(mo, "/etc"));
+    mo_put(mo, 352, mem_alloc(m, mo_block_bytes()))
 }
 
 pub fn mo_new() -> i64 {

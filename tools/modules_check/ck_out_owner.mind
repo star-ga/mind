@@ -95,7 +95,7 @@ fn out_owner_pub(t: i64) -> i64 {
     out_imports(t, "crate.a", "b crate.b std 0 pub 1");
     out_owners(t, "crate", "a b crate.b g c.g c", "a=crate.a b=- crate.b=- g=crate.c c.g=crate.c c=crate.c");
     out_owners(t, "crate.a", "b a c", "b=crate.b a=- c=-");
-    out_finds(t, "crate", "a.g a.zz c.g b.g b.zz a.b.g", "a.g=crate.a a.zz=crate.a c.g=crate.c b.g=crate.b b.zz=- a.b.g=crate.a");
+    out_finds(t, "crate", "a.g a.zz c.g b.g b.zz a.b.g", "a.g=crate.a a.zz=- c.g=crate.c b.g=crate.b b.zz=- a.b.g=crate.a");
     // `g` stays a name of `b`.
     out_names(t, "crate.c", "g h b", "g=0/0 h=1/0 b=0/0");
     out_names(t, "crate.b", "g", "g=1/0");

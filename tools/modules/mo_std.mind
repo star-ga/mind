@@ -9,6 +9,7 @@ import front_mem;
 import mo_manifest_types;
 import mo_read;
 import mo_state;
+import mo_sys;
 
 // The sum of: 1 shipped, 2 built in, 4 loaded without an import, 8 in the native seed. 0: no module
 // of that name. `std.io` is the only built-in module that has a source too.
@@ -57,19 +58,78 @@ pub fn mo_is_std(mo: i64, path: i64) -> i64 {
     mo_starts(mo, path, "std.")
 }
 
-// Add the source of one standard module after the modules of the set. 0 when it has no source or
-// stands there, 1 when it is new, -1 when the folder does not hold it.
-fn mo_std_add(mo: i64, path: i64, folder: i64) -> i64 {
+// 1 when a module of this kind has a source: each shipped one, and `std.io` of the built-in ones.
+fn mo_std_has_source(mo: i64, path: i64) -> i64 {
     let kind: i64 = mo_std_kind(mo, path);
-    if (kind & 1) == 0 || mo_name_is(mo, path, "std.io") == 0 && (kind & 2) != 0 || mo_get(mo_map(mo, path), 8) != 0 {
+    if (kind & 1) == 0 || mo_name_is(mo, path, "std.io") == 0 && (kind & 2) != 0 {
         return 0;
     }
+    1
+}
+
+// The folder that the caller gave for the sources, or 0.
+fn mo_std_folder(mo: i64) -> i64 {
+    let a: i64 = mo_get(mo, 104);
+    if a == 0 {
+        return 0;
+    }
+    let mut n: i64 = 0;
+    while __mind_load_i8(a + n) != 0 {
+        n = n + 1;
+    }
+    mo_name(mo, a, n)
+}
+
+fn mo_std_path(mo: i64, path: i64, folder: i64) -> i64 {
     let b: i64 = mo_text(mo);
     mo_push_name(mo, b, folder);
     buf_push_byte(b, 47);
     buf_push_bytes(b, mo_name_addr(mo, path) + 4, mo_name_len(mo, path) - 4);
     buf_push_str(b, ".mind");
-    let f: i64 = mo_file_add(mo, mo_name_buf(mo, b), folder);
+    mo_name_buf(mo, b)
+}
+
+// A standard module read for its words alone: its file, which is no module of the set, or 0 when
+// nobody can tell them.
+pub fn mo_std_source(mo: i64, path: i64) -> i64 {
+    let e: i64 = mo_map(mo, path);
+    let folder: i64 = mo_std_folder(mo);
+    if mo_get(e, 104) == 0 {
+        mo_put(e, 104, 1);
+        if folder != 0 && mo_std_has_source(mo, path) == 1 && mo_kind(mo, mo_name_addr(mo, mo_std_path(mo, path, folder)), 1) == 1 {
+            let f: i64 = mo_file_add(mo, mo_std_path(mo, path, folder), folder);
+            mo_put(f, 136, 1);
+            mo_file_read(mo, f);
+            if mo_f_parsed(f) == 0 {
+                mo_put(e, 104, f)
+            }
+        }
+    }
+    if mo_get(e, 104) == 1 {
+        return 0;
+    }
+    mo_get(e, 104)
+}
+
+pub fn mo_std_declares(f: i64, word: i64) -> i64 {
+    let l: i64 = mo_f_decls(f);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        if mo_get(grow_get(l, i), 8) - word == 0 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// Add the source of one standard module after the modules of the set. 0 when it has no source or
+// stands there, 1 when it is new, -1 when the folder does not hold it.
+fn mo_std_add(mo: i64, path: i64, folder: i64) -> i64 {
+    if mo_std_has_source(mo, path) == 0 || mo_get(mo_map(mo, path), 8) != 0 {
+        return 0;
+    }
+    let f: i64 = mo_file_add(mo, mo_std_path(mo, path, folder), folder);
     mo_put(f, 8, path);
     mo_put(f, 136, 1);
     mo_file_read(mo, f);
@@ -104,14 +164,10 @@ fn mo_std_of(mo: i64, f: i64, folder: i64) -> i64 {
 pub fn mo_std_open(mo: i64) -> i64 {
     let free: String = "arena,async,blas,cli,cpu_affinity,cpu_affinity_sys,fs,http,io,io_canon,iouring,json,json_canon,map,net,process,reactor,regex,ring,sha256,sha512,string,time,toml,tui,vec";
     let l: i64 = mo_modules(mo);
-    if mo_get(mo, 104) == 0 {
+    let folder: i64 = mo_std_folder(mo);
+    if folder == 0 {
         return 0 - 1;
     }
-    let mut n: i64 = 0;
-    while __mind_load_i8(mo_get(mo, 104) + n) != 0 {
-        n = n + 1;
-    }
-    let folder: i64 = mo_name(mo, mo_get(mo, 104), n);
     let mut p: i64 = 0;
     while p < free.len {
         let e: i64 = find_byte(free.addr, p, free.len, 44);

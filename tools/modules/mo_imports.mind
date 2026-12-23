@@ -6,12 +6,13 @@
 //
 // The key as it is, then `crate.` and the path. A path of one word then names the only file with
 // this stem, the entry not counted. A longer path names the longest beginning that is a module,
-// and that module must declare the next word or have a `pub import`.
+// and that module must know the next word (mo_words.mind).
 
 import front_buf;
 import front_mem;
 import mo_state;
 import mo_std;
+import mo_words;
 
 // Build the maps for the files of a list.
 pub fn mo_maps_of(mo: i64, l: i64) -> i64 {
@@ -41,43 +42,6 @@ pub fn mo_file_of_key(mo: i64, a: i64, len: i64) -> i64 {
     buf_push_str(b, "crate.");
     buf_push_bytes(b, a, len);
     mo_get(mo_map(mo, mo_name_buf(mo, b)), 8)
-}
-
-// 1 when the file declares the first word of the text.
-fn mo_declares(mo: i64, f: i64, a: i64, len: i64) -> i64 {
-    let mut d: i64 = mo_get(mo_map(mo, mo_name(mo, a, find_byte(a, 0, len, 46))), 96);
-    while d != 0 {
-        if mo_get(d, 56) - f == 0 {
-            return 1;
-        }
-        d = mo_get(d, 64);
-    }
-    0
-}
-
-// 1 when the file knows the word that follows its key in a path. A file that does not parse has no
-// words, and its own error stands. `a.mod` is the file `a/mod.mind`, whose key is that of `a`, so
-// in `a.mod.f` the word is `f`.
-fn mo_knows(mo: i64, f: i64, a: i64, len: i64) -> i64 {
-    let end: i64 = find_byte(a, 0, len, 46);
-    let word: i64 = mo_name(mo, a, end);
-    if mo_f_parsed(f) != 0 || mo_declares(mo, f, a, len) == 1 {
-        return 1;
-    }
-    if word - mo_f_stem(f) == 0 && (mo_name_is(mo, word, "main") == 1 || mo_name_is(mo, word, "lib") == 1 || mo_name_is(mo, word, "mod") == 1) {
-        if end - len == 0 || mo_declares(mo, f, a + end + 1, len - end - 1) == 1 {
-            return 1;
-        }
-    }
-    let l: i64 = mo_f_imports(f);
-    let mut i: i64 = 0;
-    while i < grow_len(l) {
-        if mo_get(grow_get(l, i), 32) == 1 {
-            return 1;
-        }
-        i = i + 1;
-    }
-    0
 }
 
 // 1 when only the name of a file can answer the path: one word that is no key.
@@ -115,8 +79,14 @@ pub fn mo_file_of_path(mo: i64, path: i64, words: i64) -> i64 {
         if __mind_load_i8(a + end) == 46 {
             let g: i64 = mo_file_of_key(mo, a, end);
             if g != 0 {
-                if words == 1 && mo_knows(mo, g, a + end + 1, len - end - 1) == 0 {
-                    return 0;
+                if words == 1 {
+                    let r: i64 = mo_knows(mo, g, a + end + 1, len - end - 1);
+                    if r == 0 {
+                        return 0;
+                    }
+                    if r == 2 {
+                        mo_put(mo, 336, 1)
+                    }
                 }
                 return g;
             }
@@ -130,11 +100,22 @@ pub fn mo_file_of_path(mo: i64, path: i64, words: i64) -> i64 {
 fn mo_resolve(mo: i64, f: i64) -> i64 {
     let l: i64 = mo_f_imports(f);
     let mut i: i64 = 0;
+    let turn: i64 = mo_get(mo, 328) + 1;
+    mo_put(mo, 328, turn);
     while i < grow_len(l) {
         let im: i64 = grow_get(l, i);
+        mo_put(mo, 336, 0);
         let t: i64 = mo_file_of_path(mo, mo_get(im, 0), 1);
         mo_put(im, 48, t);
+        mo_put(im, 80, mo_get(mo, 336));
         mo_put(im, 56, 0);
+        mo_put(im, 88, 0);
+        if t != 0 {
+            if mo_get(t, 208) - turn == 0 {
+                mo_put(im, 88, 1)
+            }
+            mo_put(t, 208, turn)
+        }
         if t == 0 && mo_is_std(mo, mo_get(im, 0)) == 1 {
             mo_put(im, 56, 2);
             if mo_std_kind(mo, mo_get(im, 0)) != 0 {
@@ -146,8 +127,35 @@ fn mo_resolve(mo: i64, f: i64) -> i64 {
     0
 }
 
+// The module behind each `pub import` of a file, and 1 when the path names it as a whole. The words
+// of all imports are asked after that.
+fn mo_resolve_given(mo: i64, f: i64) -> i64 {
+    let l: i64 = mo_f_imports(f);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let im: i64 = grow_get(l, i);
+        let path: i64 = mo_get(im, 0);
+        mo_put(im, 64, 0);
+        mo_put(im, 72, 0);
+        if mo_get(im, 32) == 1 {
+            mo_put(im, 64, mo_file_of_path(mo, path, 0));
+            if mo_file_of_key(mo, mo_name_addr(mo, path), mo_name_len(mo, path)) != 0 || mo_by_stem(mo, path) == 1 {
+                mo_put(im, 72, 1)
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
 pub fn mo_resolve_all(mo: i64, l: i64) -> i64 {
     let mut i: i64 = 0;
+    mo_put(mo, 312, mo_get(mo, 312) + 1);
+    while i < grow_len(l) {
+        mo_resolve_given(mo, grow_get(l, i));
+        i = i + 1;
+    }
+    i = 0;
     while i < grow_len(l) {
         mo_resolve(mo, grow_get(l, i));
         i = i + 1;

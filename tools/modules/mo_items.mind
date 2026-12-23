@@ -6,6 +6,9 @@
 //
 // import: [0] path  [8] alias or 0  [16] last word  [24] offset  [32] 1 = `pub`
 //     [40] 1 = in a body  [48] file that it names or 0  [56] std: 0, 1 or 2 (mo_im_std)
+//     [64] with `pub`: the file of the module that the path begins with  [72] 1 = the path is that
+//     module and no word in it  [80] 1 = nobody can tell whether the last words are there
+//     [88] 1 = an import before it in the file names the same module
 // declaration: [0] kind  [8] name  [16] offset  [24] node or 0  [32] 1 = `pub`  [40] 1 = test
 //     [48] 1 = another module can name it  [56] its file  [64] next one with the same name
 
@@ -21,7 +24,7 @@ import mo_state;
 fn mo_take_import(mo: i64, f: i64, st: i64, n: i64, inside: i64) -> i64 {
     let l: i64 = mo_f_imports(f);
     let words: i64 = node_a(st, n);
-    let im: i64 = mem_zeroed(mo_mem(mo), 64);
+    let im: i64 = mem_zeroed(mo_mem(mo), 96);
     let b: i64 = mo_text(mo);
     let mut i: i64 = 0;
     while i < ivec_len(words) {

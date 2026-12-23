@@ -69,6 +69,10 @@ fn mo_check_import(mo: i64, f: i64, im: i64) -> i64 {
         let b: i64 = mo_say_import(mo, 1, "import::self", f, im);
         return mo_push_quoted(mo, b, " names the module itself, `", mo_f_key(f), "`");
     }
+    if mo_get(im, 80) == 1 {
+        let b: i64 = mo_say_import(mo, 0, "import::not_checked", f, im);
+        mo_push_quoted(mo, b, ": the module `", mo_f_key(mo_get(im, 48)), "` does not declare the next word, and nobody can look into the standard module that it imports with `pub`")
+    }
     if std == 0 && mo_get(im, 40) == 1 {
         let b: i64 = mo_say_import(mo, 0, "import::not_an_item", f, im);
         buf_push_str(b, " stands in a body: it belongs between the items of the file")
@@ -137,7 +141,7 @@ fn mo_cycles_from(mo: i64, start: i64) -> i64 {
             let t: i64 = mo_get(im, 48);
             grow_set(next, top, k + 1);
             if t != 0 && t - f != 0 && mo_counts(mo, t) == 1 {
-                if mo_get(t, 176) == 1 {
+                if mo_get(t, 176) == 1 && mo_get(im, 88) == 0 {
                     mo_say_cycle(mo, way, im)
                 }
                 if mo_get(t, 176) == 0 {
