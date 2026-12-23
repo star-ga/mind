@@ -84,3 +84,9 @@ range.group	6	fn main() -> i64 { let mut s: i64 = 0; for i in 1..(4) { s = s + i
 next_line.group	5	fn main() -> i64 { let x: i64 = 5\n(x + 1) * 2\nreturn x }
 next_line.array	6	fn main() -> i64 { let x: i64 = 5\nlet y = [1, 2]\nreturn y[0] + x }
 text	5	fn main() -> i64 { print("5.0x 0x1.8 5[0]"); return 5; } // 0x1.8 5(1)
+parameter.element	REFUSED:lane.source.index	fn f(a: [i64; 2]) -> i64 { return a[0][1]; } fn main() -> i64 { let q: [i64; 2] = [7, 8]; return f(q); }
+parameter.element.slot	REFUSED:lane.source.index	fn f(a: [u8; 2]) -> i64 { return a[1].0 as i64; } fn main() -> i64 { let q: [u8; 2] = [7, 8]; return f(q); }
+field.element	REFUSED:lane.source.index	struct SR { r: [i64; 2] } fn main() -> i64 { let sr: SR = SR { r: [7, 8] }; return sr.r[1][0]; }
+store.element	REFUSED:lane.source.index	fn main() -> i64 { let mut q: [i64; 2] = [4194304, 8]; q[0][1] = 5; return q[1]; }
+store.array	5	fn main() -> i64 { let mut q: [i64; 2] = [7, 8]; q[1] = 5; return q[1]; }
+field.array	15	struct SR { n: i64, r: [i64; 2] } fn main() -> i64 { let sr: SR = SR { n: 7, r: [7, 8] }; return sr.r[1] + sr.n; }

@@ -44643,9 +44643,6 @@ pub fn vw_struct_of(src: i64, aliases: i64, frt: i64, env: i64, node: i64) -> i6
         let s: i64 = vw_struct_of(src, aliases, frt, env, ast_child0(node));
         let j: i64 = vw_field_row(src, aliases, s, node);
         if j >= 0 {
-            if srt_field_array_kind(alias_srt(aliases), s, j) != 0 {
-                return 0 - 1;
-            }
             return vw_struct_named(src, aliases, srt_field_type_lo(alias_srt(aliases), s, j), srt_field_type_hi(alias_srt(aliases), s, j));
         }
     }

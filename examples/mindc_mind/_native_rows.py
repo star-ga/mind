@@ -143,7 +143,7 @@ VALUE_TABLES = {"native_names/ROWS": 260, "native_names/WIDTHS": 166, "native_na
                 "native_loop_const/ROWS": 179, "native_loop_const/MODULES": 124, "native_loop_const/PAIRS": 130, "native_loop_const/LET": 30,
                 "native_unary/ROWS": 58, "native_form_end/ROWS": 61, "native_std_trim/ROWS": 10,
                 "native_let_head/ROWS": 24, "native_array_count/ROWS": 22, "native_line_end/ROWS": 56, "native_type_store/ROWS": 54, "native_guards/ROWS": 6,
-                "native_unfinished/ROWS": 79, "native_numbers/ROWS": 271, "native_numbers/PARTS": 85}
+                "native_unfinished/ROWS": 79, "native_numbers/ROWS": 271, "native_numbers/PARTS": 91}
 
 
 def rows_of(table: str) -> list[list[str]]:
