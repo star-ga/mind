@@ -155,8 +155,10 @@ jobs:
         # 395 s on s1), so the run_gate default of 900 s holds. Floors 1 + 1
         # = 2, the floor of the whole run.
         run: |
-          python3 scripts/run_gate.py --min-asserted 1 scripts/pqc_hybrid_ci.sh 1/2
-          python3 scripts/run_gate.py --min-asserted 1 scripts/pqc_hybrid_ci.sh 2/2
+          fail=0
+          python3 scripts/run_gate.py --min-asserted 1 scripts/pqc_hybrid_ci.sh 1/2 || fail=1
+          python3 scripts/run_gate.py --min-asserted 1 scripts/pqc_hybrid_ci.sh 2/2 || fail=1
+          exit $fail
 
   pqc_hybrid_cli:
     name: PQC hybrid signing CLI
@@ -939,6 +941,12 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
+      - name: A temporary folder of its own for each step
+        # Each later bash step sources $BASH_ENV first. STEP_TMP keeps the scripts that a step starts in the folder of that step.
+        run: |
+          echo 'if [ -z "${STEP_TMP:-}" ]; then STEP_TMP="$(mktemp -d "$RUNNER_TEMP/step.XXXXXX")" || exit 1; export STEP_TMP TMPDIR="$STEP_TMP"; fi' > "$RUNNER_TEMP/step-tmp.sh"
+          echo "BASH_ENV=$RUNNER_TEMP/step-tmp.sh" >> "$GITHUB_ENV"
+
       - name: Python for numerical smoke oracles
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -1260,10 +1268,12 @@ jobs:
         # Measured floor: one verdict per row of tests/lang_conformance/ROWS.tsv. Green only when the
         # rows that differ from the verdict the specification demands equal KNOWN_GAPS.tsv exactly.
         run: |
+          fail=0
           MINDC_BIN=$MINDC_REL/mindc \
-            python3 scripts/run_gate.py --min-asserted 297 examples/mindc_mind/lang_conformance_gate.py
+            python3 scripts/run_gate.py --min-asserted 297 examples/mindc_mind/lang_conformance_gate.py || fail=1
           MINDC_BIN=$MINDC_REL/mindc \
-            python3 scripts/run_gate.py --min-asserted 85 examples/mindc_mind/lang_conformance_gate.py --self-test
+            python3 scripts/run_gate.py --min-asserted 85 examples/mindc_mind/lang_conformance_gate.py --self-test || fail=1
+          exit $fail
         working-directory: ${{ github.workspace }}
 
       - name: Language conformance check-driver column (lang_conformance_cd_gate.py)
@@ -1272,10 +1282,12 @@ jobs:
         # driver built from the self-host .so. Green only when the rows that differ from the expected check
         # verdict equal CD_KNOWN_GAPS.tsv exactly; the self-test floor is its case count (two cases run the real driver).
         run: |
+          fail=0
           MINDC_SO=/tmp/libmindc_mind_self_host.so \
-            python3 scripts/run_gate.py --min-asserted 297 examples/mindc_mind/lang_conformance_cd_gate.py
+            python3 scripts/run_gate.py --min-asserted 297 examples/mindc_mind/lang_conformance_cd_gate.py || fail=1
           MINDC_SO=/tmp/libmindc_mind_self_host.so \
-            python3 scripts/run_gate.py --min-asserted 67 examples/mindc_mind/lang_conformance_cd_gate.py --self-test
+            python3 scripts/run_gate.py --min-asserted 67 examples/mindc_mind/lang_conformance_cd_gate.py --self-test || fail=1
+          exit $fail
         working-directory: ${{ github.workspace }}
 
       - name: Self-host LOOP gate — MIND compiles MIND, Rust+LLVM out (self_host_loop_smoke.py)
@@ -1324,6 +1336,7 @@ jobs:
         # of the whole run (measured); a row that leaves the default run (pending_seed, compiler_driver)
         # drops a count below its floor and turns this step red.
         run: |
+          set +e; fail=0; trap 'fail=1' ERR  # every shard runs; a red one turns the step red
           MINDC_BIN=$MINDC_REL/mindc \
             python3 scripts/run_gate.py --min-asserted 198 \
               examples/mindc_mind/native_lane_value_shapes_smoke.py --shard 1/3 \
@@ -1339,8 +1352,9 @@ jobs:
           # Fail-closed control: with no llvm-mc beside $MLIR_OPT, stage B must fail by name, never skip.
           if MLIR_OPT=/nonexistent/mlir-opt MINDC_BIN=$MINDC_REL/mindc python3 scripts/run_gate.py \
               examples/mindc_mind/native_lane_value_shapes_smoke.py --only avx2 --compiler \
-              examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf > /tmp/vs_no_llvm_mc.txt; then cat /tmp/vs_no_llvm_mc.txt; exit 1; fi
-          grep -E '^ +FAIL  avx2_encoder_table \[avx2\]: table: B: no stage B' /tmp/vs_no_llvm_mc.txt || { cat /tmp/vs_no_llvm_mc.txt; exit 1; }
+              examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf > "$TMPDIR/vs_no_llvm_mc.txt"; then cat "$TMPDIR/vs_no_llvm_mc.txt"; exit 1; fi
+          grep -E '^ +FAIL  avx2_encoder_table \[avx2\]: table: B: no stage B' "$TMPDIR/vs_no_llvm_mc.txt" || { cat "$TMPDIR/vs_no_llvm_mc.txt"; exit 1; }
+          exit $fail
         working-directory: ${{ github.workspace }}
 
       - name: Native libc rows 89..98 (committed seed)
@@ -1348,10 +1362,12 @@ jobs:
         # The committed seed carries mark nblibc03: the rows run against it, no stage1 is minted.
         run: |
           set -eo pipefail
+          fail=0
           export MIND_BENCH_REQUIRE=1 MINDC_BIN=$MINDC_REL/mindc
-          python3 scripts/run_gate.py --min-asserted 260 examples/mindc_mind/native_lane_value_shapes_smoke.py --only libc_rows --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf
-          python3 scripts/run_gate.py --min-asserted 6 examples/mindc_mind/native_lane_value_shapes_smoke.py --only libc_rows_mlir --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf
-          python3 scripts/run_gate.py --min-asserted 2 examples/mindc_mind/native_lane_value_shapes_smoke.py --only parts --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf
+          python3 scripts/run_gate.py --min-asserted 260 examples/mindc_mind/native_lane_value_shapes_smoke.py --only libc_rows --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf || fail=1
+          python3 scripts/run_gate.py --min-asserted 6 examples/mindc_mind/native_lane_value_shapes_smoke.py --only libc_rows_mlir --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf || fail=1
+          python3 scripts/run_gate.py --min-asserted 2 examples/mindc_mind/native_lane_value_shapes_smoke.py --only parts --compiler examples/mindc_mind/testdata/selfhost_loop_bounded/stage1.elf || fail=1
+          exit $fail
         working-directory: ${{ github.workspace }}
 
       - name: Native libc rows 89..98 (stage1 minted from this tree's sources)
@@ -1359,14 +1375,16 @@ jobs:
         # The step above tests the committed seed. This step mints a stage1 with the frozen seed from the sources of this tree and runs the same rows, the rawmem rows and the guard-run rows (pending_seed), so a change to an extern part, the row hook or the raw_memory scan turns it red.
         run: |
           set -eo pipefail
+          fail=0
           # run_gate-exempt-line: examples/mindc_mind/native_lane_value_shapes_smoke.py - the --mint-stage1 call builds the stage1 that the five routed run_gate calls below test; it prints no verdict token and a failed mint ends the step (set -e)
-          python3 examples/mindc_mind/native_lane_value_shapes_smoke.py --mint-stage1 /tmp/libc_rows_stage1.elf
+          python3 examples/mindc_mind/native_lane_value_shapes_smoke.py --mint-stage1 "$TMPDIR/libc_rows_stage1.elf"
           export MIND_BENCH_REQUIRE=1 MINDC_BIN=$MINDC_REL/mindc
-          python3 scripts/run_gate.py --min-asserted 260 examples/mindc_mind/native_lane_value_shapes_smoke.py --only libc_rows --compiler /tmp/libc_rows_stage1.elf
-          python3 scripts/run_gate.py --min-asserted 6 examples/mindc_mind/native_lane_value_shapes_smoke.py --only libc_rows_mlir --compiler /tmp/libc_rows_stage1.elf
-          python3 scripts/run_gate.py --min-asserted 2 examples/mindc_mind/native_lane_value_shapes_smoke.py --only parts --compiler /tmp/libc_rows_stage1.elf
-          python3 scripts/run_gate.py --min-asserted 48 examples/mindc_mind/native_lane_value_shapes_smoke.py --only rawmem --compiler /tmp/libc_rows_stage1.elf
-          python3 scripts/run_gate.py --min-asserted 16 examples/mindc_mind/native_lane_value_shapes_smoke.py --only guard_run --compiler /tmp/libc_rows_stage1.elf
+          python3 scripts/run_gate.py --min-asserted 260 examples/mindc_mind/native_lane_value_shapes_smoke.py --only libc_rows --compiler "$TMPDIR/libc_rows_stage1.elf" || fail=1
+          python3 scripts/run_gate.py --min-asserted 6 examples/mindc_mind/native_lane_value_shapes_smoke.py --only libc_rows_mlir --compiler "$TMPDIR/libc_rows_stage1.elf" || fail=1
+          python3 scripts/run_gate.py --min-asserted 2 examples/mindc_mind/native_lane_value_shapes_smoke.py --only parts --compiler "$TMPDIR/libc_rows_stage1.elf" || fail=1
+          python3 scripts/run_gate.py --min-asserted 48 examples/mindc_mind/native_lane_value_shapes_smoke.py --only rawmem --compiler "$TMPDIR/libc_rows_stage1.elf" || fail=1
+          python3 scripts/run_gate.py --min-asserted 16 examples/mindc_mind/native_lane_value_shapes_smoke.py --only guard_run --compiler "$TMPDIR/libc_rows_stage1.elf" || fail=1
+          exit $fail
         working-directory: ${{ github.workspace }}
 
       - name: String rows and runner self-test (minted stage2)
@@ -1383,13 +1401,15 @@ jobs:
         # stage2 against that older seed.
         run: |
           set -eo pipefail
+          fail=0
           SEED=examples/mindc_mind/testdata/selfhost_loop/stage1.elf
-          git show "e52217f407d793a9afc4f2be10ffbab46579f6fb:$SEED" > /tmp/seed_before_advance.elf
-          chmod +x /tmp/seed_before_advance.elf
+          git show "e52217f407d793a9afc4f2be10ffbab46579f6fb:$SEED" > "$TMPDIR/seed_before_advance.elf"
+          chmod +x "$TMPDIR/seed_before_advance.elf"
           # run_gate-exempt-line: examples/mindc_mind/native_lane_value_shapes_smoke.py - the stage2 mint writes an ELF and prints no verdict token; a fixed-point miss raises (stage2 != stage3) and set -e ends the step; the run_gate lines below assert the rows
-          python3 examples/mindc_mind/native_lane_value_shapes_smoke.py --mint-stage2 /tmp/string_rows_stage2.elf --assert-fixed-point
-          python3 scripts/run_gate.py --min-asserted 559 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows /tmp/string_rows_stage2.elf --string-rows-mindc $MINDC_REL/mindc
-          python3 scripts/run_gate.py --min-asserted 141 --timeout 1800 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows-selftest /tmp/seed_before_advance.elf
+          python3 examples/mindc_mind/native_lane_value_shapes_smoke.py --mint-stage2 "$TMPDIR/string_rows_stage2.elf" --assert-fixed-point
+          python3 scripts/run_gate.py --min-asserted 559 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows "$TMPDIR/string_rows_stage2.elf" --string-rows-mindc $MINDC_REL/mindc || fail=1
+          python3 scripts/run_gate.py --min-asserted 141 --timeout 1800 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows-selftest "$TMPDIR/seed_before_advance.elf" || fail=1
+          exit $fail
         working-directory: ${{ github.workspace }}
 
       - name: String identity (minted stage2)
@@ -1398,11 +1418,11 @@ jobs:
         run: |
           set -eo pipefail
           SEED=examples/mindc_mind/testdata/selfhost_loop/stage1.elf
-          git show "e52217f407d793a9afc4f2be10ffbab46579f6fb:$SEED" > /tmp/seed_before_advance.elf
-          chmod +x /tmp/seed_before_advance.elf
+          git show "e52217f407d793a9afc4f2be10ffbab46579f6fb:$SEED" > "$TMPDIR/seed_before_advance.elf"
+          chmod +x "$TMPDIR/seed_before_advance.elf"
           # run_gate-exempt-line: examples/mindc_mind/native_lane_value_shapes_smoke.py - the stage2 mint writes an ELF and prints no verdict token; a fixed-point miss raises (stage2 != stage3) and set -e ends the step; the run_gate lines below assert the rows
-          python3 examples/mindc_mind/native_lane_value_shapes_smoke.py --mint-stage2 /tmp/string_rows_stage2.elf --assert-fixed-point
-          MIND_IDENTITY_PARTITION=merged python3 scripts/run_gate.py --min-asserted 617 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs /tmp/seed_before_advance.elf --compiler /tmp/string_rows_stage2.elf
+          python3 examples/mindc_mind/native_lane_value_shapes_smoke.py --mint-stage2 "$TMPDIR/string_rows_stage2.elf" --assert-fixed-point
+          MIND_IDENTITY_PARTITION=merged python3 scripts/run_gate.py --min-asserted 617 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs "$TMPDIR/seed_before_advance.elf" --compiler "$TMPDIR/string_rows_stage2.elf"
         working-directory: ${{ github.workspace }}
 
       - name: Native-lane operator differential (native_lane_op_differential_smoke.py)
@@ -1425,10 +1445,12 @@ jobs:
         # Floor 58 = the verdicts of this command (measured). The self-test floor is its case count; its first
         # case builds a gated row with this compiler, so with no compiler both forms fail and assert nothing.
         run: |
+          fail=0
           MINDC_BIN=$MINDC_REL/mindc \
-            python3 scripts/run_gate.py --min-asserted 58 examples/mindc_mind/native_canary_gate.py
+            python3 scripts/run_gate.py --min-asserted 58 examples/mindc_mind/native_canary_gate.py || fail=1
           MINDC_BIN=$MINDC_REL/mindc \
-            python3 scripts/run_gate.py --min-asserted 59 examples/mindc_mind/native_canary_gate.py --self-test
+            python3 scripts/run_gate.py --min-asserted 59 examples/mindc_mind/native_canary_gate.py --self-test || fail=1
+          exit $fail
         working-directory: ${{ github.workspace }}
 
       - name: Bounded native allocator gate — merging free-list runtime under RLIMIT_AS=2GiB (self_host_native_alloc_bounded_smoke.py)
@@ -1700,8 +1722,8 @@ jobs:
             if MINDC_SO=/tmp/libmindc_mind_self_host.so \
                MINDC_BIN="$MINDC_REL/mindc" \
                MINDC="$MINDC_REL/mindc" \
-                 python3 scripts/run_gate.py "examples/mindc_mind/$s.py" > /tmp/wire_out.txt 2>&1; then
-              cat /tmp/wire_out.txt
+                 python3 scripts/run_gate.py "examples/mindc_mind/$s.py" > "$TMPDIR/wire_out.txt" 2>&1; then
+              cat "$TMPDIR/wire_out.txt"
               # Fail-closed: a "SKIP <so> not built" line exits 0 and would grade
               # a MISSING library as a pass. The self-host library is set and verified
               # non-empty above, so a SKIP here means the wiring broke, not that
@@ -1713,12 +1735,12 @@ jobs:
               # Leading whitespace is now allowed; the prefix still covers
               # SKIP/SKIPPED, and no passing smoke in these lists prints a
               # SKIP-prefixed line.
-              if grep -qE '^[[:space:]]*SKIP' /tmp/wire_out.txt; then
+              if grep -qE '^[[:space:]]*SKIP' "$TMPDIR/wire_out.txt"; then
                 echo "ERROR: $s SKIPped with the self-host library set — vacuous green, failing closed"
                 fail=1
               fi
             else
-              cat /tmp/wire_out.txt
+              cat "$TMPDIR/wire_out.txt"
               echo "ERROR: $s FAILED"
               fail=1
             fi
@@ -1765,17 +1787,17 @@ jobs:
                MINDC_BIN="$MINDC_REL/mindc" \
                MINDC="$MINDC_REL/mindc" \
                  python3 scripts/run_gate.py --min-asserted 4 \
-                   "examples/mindc_mind/$s.py" > /tmp/wire_out.txt 2>&1; then
-              cat /tmp/wire_out.txt
+                   "examples/mindc_mind/$s.py" > "$TMPDIR/wire_out.txt" 2>&1; then
+              cat "$TMPDIR/wire_out.txt"
               # Fail-closed on an announced skip, exactly as the sibling steps:
               # The self-host library is set and verified non-empty above, so a SKIP here
               # means the wiring broke, not that the gate is inapplicable.
-              if grep -qE '^[[:space:]]*SKIP' /tmp/wire_out.txt; then
+              if grep -qE '^[[:space:]]*SKIP' "$TMPDIR/wire_out.txt"; then
                 echo "ERROR: $s SKIPped with the self-host library set — vacuous green, failing closed"
                 fail=1
               fi
             else
-              cat /tmp/wire_out.txt
+              cat "$TMPDIR/wire_out.txt"
               echo "ERROR: $s FAILED"
               fail=1
             fi
@@ -1807,8 +1829,8 @@ jobs:
             if MINDC_SO=/tmp/libmindc_mind_self_host.so \
                MINDC_BIN="$MINDC_REL/mindc" \
                MINDC="$MINDC_REL/mindc" \
-                 python3 scripts/run_gate.py "examples/mindc_mind/$s.py" > /tmp/wire_out.txt 2>&1; then
-              cat /tmp/wire_out.txt
+                 python3 scripts/run_gate.py "examples/mindc_mind/$s.py" > "$TMPDIR/wire_out.txt" 2>&1; then
+              cat "$TMPDIR/wire_out.txt"
               # Fail-closed: a "SKIP <so> not built" line exits 0 and would grade
               # a MISSING library as a pass. The self-host library is set and verified
               # non-empty above, so a SKIP here means the wiring broke, not that
@@ -1820,12 +1842,12 @@ jobs:
               # Leading whitespace is now allowed; the prefix still covers
               # SKIP/SKIPPED, and no passing smoke in these lists prints a
               # SKIP-prefixed line.
-              if grep -qE '^[[:space:]]*SKIP' /tmp/wire_out.txt; then
+              if grep -qE '^[[:space:]]*SKIP' "$TMPDIR/wire_out.txt"; then
                 echo "ERROR: $s SKIPped with the self-host library set — vacuous green, failing closed"
                 fail=1
               fi
             else
-              cat /tmp/wire_out.txt
+              cat "$TMPDIR/wire_out.txt"
               echo "ERROR: $s FAILED"
               fail=1
             fi
@@ -1838,16 +1860,18 @@ jobs:
         # Pin the complete executed control counts; the shared corpus loop's
         # default floor of one cannot detect a partially removed harness.
         run: |
+          fail=0
           MINDC_SO=/tmp/libmindc_mind_self_host.so \
           MINDC_BIN="$MINDC_REL/mindc" \
           MINDC="$MINDC_REL/mindc" \
             python3 scripts/run_gate.py --min-asserted 8 \
-              examples/mindc_mind/self_host_alias_controls_smoke.py
+              examples/mindc_mind/self_host_alias_controls_smoke.py || fail=1
           MINDC_SO=/tmp/libmindc_mind_self_host.so \
           MINDC_BIN="$MINDC_REL/mindc" \
           MINDC="$MINDC_REL/mindc" \
             python3 scripts/run_gate.py --min-asserted 47 \
-              examples/mindc_mind/self_host_cast_mic3_smoke.py
+              examples/mindc_mind/self_host_cast_mic3_smoke.py || fail=1
+          exit $fail
         working-directory: ${{ github.workspace }}
 
       - name: Self-host front-end + mic@3 + struct/method corpus gates
@@ -1875,8 +1899,8 @@ jobs:
             if MINDC_SO=/tmp/libmindc_mind_self_host.so \
                MINDC_BIN="$MINDC_REL/mindc" \
                MINDC="$MINDC_REL/mindc" \
-                 python3 scripts/run_gate.py "examples/mindc_mind/$s.py" > /tmp/wire_out.txt 2>&1; then
-              cat /tmp/wire_out.txt
+                 python3 scripts/run_gate.py "examples/mindc_mind/$s.py" > "$TMPDIR/wire_out.txt" 2>&1; then
+              cat "$TMPDIR/wire_out.txt"
               # Fail-closed: a "SKIP <so> not built" line exits 0 and would grade
               # a MISSING library as a pass. The self-host library is set and verified
               # non-empty above, so a SKIP here means the wiring broke, not that
@@ -1888,12 +1912,12 @@ jobs:
               # Leading whitespace is now allowed; the prefix still covers
               # SKIP/SKIPPED, and no passing smoke in these lists prints a
               # SKIP-prefixed line.
-              if grep -qE '^[[:space:]]*SKIP' /tmp/wire_out.txt; then
+              if grep -qE '^[[:space:]]*SKIP' "$TMPDIR/wire_out.txt"; then
                 echo "ERROR: $s SKIPped with the self-host library set — vacuous green, failing closed"
                 fail=1
               fi
             else
-              cat /tmp/wire_out.txt
+              cat "$TMPDIR/wire_out.txt"
               echo "ERROR: $s FAILED"
               fail=1
             fi
@@ -1914,15 +1938,17 @@ jobs:
         # (~10s: one `mindc check` per generated program, all 4 rules scored from it).
         # Measured floor.
         run: |
+          fail=0
           MINDC_SO=/tmp/libmindc_mind_self_host.so \
           MINDC_BIN="$MINDC_REL/mindc" \
-            python3 scripts/run_gate.py --min-asserted 1564 examples/mindc_mind/tc_differential_fuzz.py --rule all --ci --budget 400
+            python3 scripts/run_gate.py --min-asserted 1564 examples/mindc_mind/tc_differential_fuzz.py --rule all --ci --budget 400 || fail=1
           # T1 type-inference: `let x: T = <literal>` scalar-class (E2015).
           # Dedicated annotation x RHS-literal corpus (not the position grid);
           # planted literal-tag-flip mutation gate runs first.
           MINDC_SO=/tmp/libmindc_mind_self_host.so \
           MINDC_BIN="$MINDC_REL/mindc" \
-            python3 scripts/run_gate.py --min-asserted 162 examples/mindc_mind/tc_differential_fuzz.py --rule E2015 --ci
+            python3 scripts/run_gate.py --min-asserted 162 examples/mindc_mind/tc_differential_fuzz.py --rule E2015 --ci || fail=1
+          exit $fail
         working-directory: ${{ github.workspace }}
 
       - name: DTK register-allocator cross-implementation parity
