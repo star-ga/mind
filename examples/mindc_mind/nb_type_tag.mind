@@ -36,7 +36,8 @@ pub fn nbn_scalar_tag(tag: i64) -> i64 {
     0
 }
 
-// The tag of a written type: `f64` or an array `[T; N]` of it; 0 for every other type.
+// The tag of a written type: `f64`, an array `[T; N]` of it or a slice `&[T]` of it; 0 for
+// every other type.
 pub fn nbn_type_tag(buf: i64, lo: i64, hi: i64) -> i64 {
     if hi - lo < 3 {
         return 0;
@@ -44,6 +45,11 @@ pub fn nbn_type_tag(buf: i64, lo: i64, hi: i64) -> i64 {
     let c: i64 = load_byte(buf, lo);
     if c == 91 {
         return nbn_array_tag(nbn_type_tag(buf, lo + 1, hi));
+    }
+    if c == 38 {
+        if load_byte(buf, lo + 1) == 91 {
+            return nbn_type_tag(buf, lo + 1, hi);
+        }
     }
     if c <= 32 {
         return nbn_type_tag(buf, lo + 1, hi);

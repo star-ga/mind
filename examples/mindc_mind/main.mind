@@ -29452,7 +29452,7 @@ pub fn nb_record_index_expr(st: NbState, buf: i64, node: i64, params_addr: i64, 
     // 8-byte IEEE bits to xdst; a float consumer movsd-reads them, so no SSE
     // load is needed). The base slot carries the tag of the array. Tagging allocates NO slot, so count
     // lockstep is preserved. main.mind has no index node -> byte-identical.
-    let _xtg: i64 = nb_dtype_tag_slot(xdtbl, xdst_id, nbn_elem_tag(nb_value_dtype(ix_base, xb_id, lcell)));
+    let _xtg: i64 = nb_dtype_tag_slot(xdtbl, xdst_id, nb_index_mark(node, nb_index_leaf_dtype(ix_base, 1, buf, lets, lcell), nbn_elem_tag(nb_value_dtype(ix_base, xb_id, lcell))));
     return NbState { code: xl2, next_id: xdst_id + 1, last_id: xdst_id, ncalls: s_xi.ncalls };
 }
 
@@ -31673,9 +31673,9 @@ pub fn nb_array_elems_proven_u8_input(elems_addr: i64, nelems: i64, i: i64, buf:
 }
 
 // `differs` = 1: the value of `node` is none of the type of its place: lane.type.mismatch at the
-// value. In a function that is refused already the tag of a value says nothing.
+// value. No verdict in a function that is refused already, or when nb_class_unknown is 1.
 pub fn nb_mismatch(lcell: i64, node: i64, differs: i64) -> i64 {
-    if differs - __mind_load_i64(lcell + 80) == 1 {
+    if differs - __mind_load_i64(lcell + 80) - nb_class_unknown(node) == 1 {
         __mind_store_i64(lcell + 80, 1 + nb_lane_reason_put(nb_lane_pack(17, ast_span_lo(node))))
     }
     0

@@ -62,6 +62,26 @@ pub fn nb_tags_differ(a: i64, b: i64) -> i64 {
     1
 }
 
+// 1 when the tag of the value of `node` says nothing: an element of a base that has no array
+// type in the function, such as a tensor. The read marks its node (nb_index_mark).
+pub fn nb_class_unknown(node: i64) -> i64 {
+    let v: i64 = paren_inner(node);
+    if ast_kind(v) != ast_index() {
+        return 0;
+    }
+    ast_aux(v)
+}
+
+// `leaf` is the type of the element that the index `node` reads, or -1; `elem` its tag.
+pub fn nb_index_mark(node: i64, leaf: i64, elem: i64) -> i64 {
+    if elem == 0 {
+        if leaf < 0 {
+            __mind_store_i64(node + 48, 1)
+        }
+    }
+    elem
+}
+
 // The type of a `let`, for the tag of its value. A written `[T; N]` has no type leaf: word 6
 // has its element type (let_arr_elem), and the literal has the tag of an array of f64 or none.
 pub fn nb_let_differs(buf: i64, stmt: i64, tag: i64) -> i64 {

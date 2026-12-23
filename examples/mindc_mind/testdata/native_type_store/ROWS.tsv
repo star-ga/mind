@@ -51,3 +51,7 @@ right.bits	3	fn main() -> i64 { let b: i64 = __mind_f64_to_bits(3.0); let y: f64
 right.no.result	5	fn f(p: i64) { let x: f64 = 1.0; } fn main() -> i64 { f(1); return 5; }
 right.store	6	fn main() -> i64 { let mut y: f64 = 1.0; let mut i: i64 = 0; while i < 5 { y = y + 1.0; i = i + 1; } return y as i64; }
 right.bool	1	fn main() -> i64 { let b: bool = 2.0 > 1.0; if b { return 1; } return 0; }
+right.slice	2	fn f(a: &[f64]) -> f64 { return a[1]; } fn main() -> i64 { let a: [f64; 2] = [1.0, 2.0]; return f(a) as i64; }
+right.slice.sum	3	fn f(a: &[f64]) -> f64 { let x = a[0]; return x + a[1]; } fn main() -> i64 { let a: [f64; 2] = [1.0, 2.0]; return f(a) as i64; }
+right.tensor	1	fn f(t: Tensor<f64, [4]>) -> f64 { return t[0]; } fn main() -> i64 { return 1; }
+element.of.i64	REFUSED:lane.type.mismatch	fn main() -> i64 { let a: [i64; 2] = [1, 2]; let y: f64 = a[1]; return y as i64; }
