@@ -17,17 +17,17 @@ use std::collections::HashMap;
 use libmind::eval;
 use libmind::parser;
 #[test]
-fn grad_sum_matmul_is_ones() {
+fn grad_sum_matmul_is_the_sum_of_the_other_factor() {
     let src = r#"
-        let A: Tensor[f32,(2,3)] = 0;
-        let B: Tensor[f32,(3,4)] = 0;
+        let A: Tensor[f32,(2,3)] = 5;
+        let B: Tensor[f32,(3,4)] = 2;
         grad(tensor.sum(tensor.matmul(A,B)), wrt=[A,B])
     "#;
     let m = parser::parse(src).unwrap();
     let mut env = HashMap::new();
     let v = eval::eval_module_value_with_env(&m, &mut env, Some(src)).unwrap();
     let s = eval::format_value_human(&v);
-    assert!(s.contains("A: Tensor[F32,(2,3)]"));
-    assert!(s.contains("B: Tensor[F32,(3,4)]"));
-    assert!(s.contains("fill=1"));
+    // A: a row of B has 4 elements of 2. B: a column of A has 2 elements of 5.
+    assert!(s.contains("A: Tensor[F32,(2,3)] fill=8"), "{s}");
+    assert!(s.contains("B: Tensor[F32,(3,4)] fill=10"), "{s}");
 }

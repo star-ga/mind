@@ -144,7 +144,7 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ("src/deps/mod.rs", 1051),
     ("src/doc/mod.rs", 888),
     ("src/eval/abi_gate.rs", 985),
-    ("src/eval/autodiff.rs", 1643),
+    ("src/eval/autodiff.rs", 1635),
     ("src/eval/lower.rs", 12095), // 2026-12-23: -21, a function takes no value id of the module; 2026-12-22: the scan of the loop targets moved to src/eval/operand_order/assigned.rs and the tuple index to src/eval/tuple_index.rs; the loop-carry rule moved to src/eval/block_value.rs; the type of a field and the refusal of an unknown receiver are read in src/eval/sum_types.rs; 2026-12-21: -27, the imported and bundled fn signature registration moved to src/eval/type_aliases.rs (row 209 adds its 2-line record call); 2026-12-20: join of rows 192 (-31) and 209 (+6 call site; its desugar fn moved to src/eval/sum_methods.rs)
     ("src/eval/mlir_build.rs", 906),
     ("src/eval/mlir_export.rs", 1392),

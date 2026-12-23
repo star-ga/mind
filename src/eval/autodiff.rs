@@ -556,21 +556,15 @@ pub fn build_graph_loss(
                         shape,
                         fill,
                     },
-                    // Modulo + comparisons produce scalar results that are
-                    // non-differentiable. Stored as Sub placeholder so the
-                    // tape stays well-formed for downstream walkers.
                     ast::BinOp::Mod
                     | ast::BinOp::Lt
                     | ast::BinOp::Le
                     | ast::BinOp::Gt
                     | ast::BinOp::Ge
                     | ast::BinOp::Eq
-                    | ast::BinOp::Ne => NodeInfo {
-                        op: Op::Sub(l, r),
-                        dtype: lhs.dtype.clone(),
-                        shape,
-                        fill: Some(0.0),
-                    },
+                    | ast::BinOp::Ne => {
+                        return Err("modulo and comparisons have no gradient".to_string());
+                    }
                 };
                 Ok(tape.push(info))
             }
@@ -1499,8 +1493,7 @@ fn backprop_matmul_op(
     let b_info = &tape.nodes[b.0];
     let b_tensor = TensorVal::new(b_info.dtype.clone(), info.b_shape.clone(), b_info.fill);
     let b_t = transpose_tensorval(&b_tensor, &swap_last_two(info.b_shape.len()));
-    if let Some((mut grad_a, _)) = matmul_preview_simple(&grad_expanded, &b_t) {
-        grad_a.fill = grad_expanded.fill;
+    if let Some((grad_a, _)) = matmul_preview_simple(&grad_expanded, &b_t) {
         let aligned = reshape_to_target(grad_a, &tape.nodes[a.0].shape);
         accumulate_grad(adj, a, aligned);
     } else {
@@ -1515,8 +1508,7 @@ fn backprop_matmul_op(
     let a_info = &tape.nodes[a.0];
     let a_tensor = TensorVal::new(a_info.dtype.clone(), info.a_shape.clone(), a_info.fill);
     let a_t = transpose_tensorval(&a_tensor, &swap_last_two(info.a_shape.len()));
-    if let Some((mut grad_b, _)) = matmul_preview_simple(&a_t, &grad_expanded) {
-        grad_b.fill = grad_expanded.fill;
+    if let Some((grad_b, _)) = matmul_preview_simple(&a_t, &grad_expanded) {
         let aligned = reshape_to_target(grad_b, &tape.nodes[b.0].shape);
         accumulate_grad(adj, b, aligned);
     } else {
