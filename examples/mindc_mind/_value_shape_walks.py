@@ -276,4 +276,41 @@ WALK_CASES = [
      "let mut s: i64 = 1; for i in 0..5 { let mut t: i64 = if (i) == (2) { let mut i: i64 = 30; i = (i + 1); i } "
      "else {  3 }; s = (s + t); } let mut h: i64 = 7; h = h * 31 + a; h = h * 31 + b; h = h * 31 + s; return h; "
      "}\nfn main() -> i64 { if row() == 211619 { return 1; } return 2; }", 1),
+    ("for_var_shadow_in_value",
+     "fn main() -> i64 { let mut s: i64 = 0; for i in 0..4 { let w: i64 = if i == 2 { let mut i: i64 = 5; i = i + "
+     "1; i } else { i }; s = s + w; } return s; }", 10),
+    ("for_continue_match_arm",
+     "fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { match i { 3 => { continue; }, _ => { s = s + i; }, } "
+     "} return s; }", 7),
+    ("index_assign_in_value",
+     "fn main() -> i64 { let a: [i64; 3] = [1, 2, 3]; let c: i64 = 1; let y: i64 = if c == 1 { a[1] = 7; 2 } else "
+     "{ 0 }; return a[1] + y; }", 9),
+    ("narrow_write_in_value",
+     "fn main() -> i64 { let mut x: i8 = 100; let c: i64 = 1; let z: i64 = if c == 1 { x = x + 100; 0 } else { 0 "
+     "}; let w: i64 = x as i64; return w + 100 + z; }", 44),
+    ("narrow_param_while_in_value",
+     "fn f(x: i32, n: i64) -> i64 { let y: i64 = if n > 0 { let mut k: i64 = 0; while k < n { k = k + 1; } k } "
+     "else { 0 }; return y + (x as i64); } fn main() -> i64 { return f(4, 3); }", 7),
+    ("branch_let_continue",
+     "fn main() -> i64 { let mut s: i64 = 0; let mut z: i64 = 0; for i in 0..5 { z = z + 1; if z > 30 { return 99;"
+     " } if i == 2 { let i: i64 = 2; s = s + i - 2; continue; } s = s + 3; } return s; }", 12),
+    ("narrow_readonly_loop",
+     "fn f(x: i32, n: i64) -> i64 { let mut k: i64 = 0; while k < n { k = k + 1; } return (x as i64) + k; } fn "
+     "main() -> i64 { return f(4, 5); }", 9),
+    ("narrow_carried",
+     "fn f(x: i8, n: i64) -> i64 { let mut k: i64 = 0; while k < n { k = k + 1; x = x + 1; } return (x as i64) + "
+     "128; } fn main() -> i64 { return f(127, 5); }", 4),
+    ("alias_let_in_loop",
+     "fn main() -> i64 { let mut c: i64 = 1; let mut r: i64 = 0; while c < 4 { let v: i64 = c; c = c + 1; r = v; }"
+     " return r; }", 3),
+    ("alias_let_straight",
+     "fn main() -> i64 { let mut c: i64 = 5; let mut k: i64 = 0; let mut r: i64 = 0; while k < 2 { let v: i64 = c;"
+     " c = c + 4; if k == 0 { r = v; } k = k + 1; } return r; }", 5),
+    ("alias_arg_write",
+     "fn f(a: i64) -> i64 { return a; } fn main() -> i64 { let mut c: i64 = 5; let mut k: i64 = 0; let mut r: i64 "
+     "= 0; while k < 1 { let v: i64 = c; let z: i64 = f(if k == 0 { c = 9; 1 } else { 2 }); r = v; k = k + 1; } "
+     "return r; }", 5),
+    ("else_write",
+     "fn main() -> i64 { let mut c: i64 = 5; let k: i64 = 1; let z: i64 = if k == 0 { 1 } else { c = 9; 2 }; "
+     "return c; }", 9),
 ]

@@ -132,6 +132,8 @@ PLAIN_RE = re.compile(r"\d+|\w*(lo|hi|len|count|width|word|op|has_pay)")
 # How a list hangs on its node, by the constructor parameter that holds its address.
 LISTS = {(24, "stmts_addr"): 8, (24, "items_addr"): 8, (32, "args_vec_addr"): 16, (32, "elems_addr"): 16,
          (32, "fields_addr"): 32, (32, "params_addr"): 64}
+# Numbers of nb_ast.mind that are no node kind: the annotation word of a fn with no result type.
+NO_KIND = {"no_result"}
 # Kinds with a literal value or no word at all, made by ast_new_leaf.
 LEAVES = {"int_lit", "ident", "float_lit", "str_lit", "break", "continue", "struct_def", "unsupported"}
 
@@ -158,7 +160,7 @@ def made_rows(texts):
 
 def walk_table_gaps(ast_text, walk_text, maker_texts):
     """The faults of the table: a kind with no row, a row of no kind, a row that differs from the constructor."""
-    kinds = {k for k, _ in KIND_RE.findall(ast_text)}
+    kinds = {k for k, _ in KIND_RE.findall(ast_text)} - NO_KIND
     rows = {k: int(r) for k, r in ROW_RE.findall(walk_text[walk_text.index("pub fn nw_row("):walk_text.index("pub fn nw_keeps(")])}
     made = made_rows(maker_texts)
     out = [f"ast_{k} has no row" for k in sorted(kinds - rows.keys())]
@@ -199,8 +201,10 @@ def walk_table_selftest(folder):
               ("a new child", (ast_text, walk_text, [t.replace("__mind_store_i64(n + 40, 0);", "__mind_store_i64(n + 40, extra);") for t in makers]),
                "ast_while has the row 3, its constructor makes 7"))
     bad = [name for name, args, want in plants if not any(g.startswith(want) for g in walk_table_gaps(*args))]
+    if walk_table_gaps(ast_text + "\npub fn ast_no_result() -> i64 {\n    1\n}\n", walk_text, makers) != walk_table_gaps(ast_text, walk_text, makers):
+        bad.append("an annotation word")
     for b in bad:
-        print(f"FAIL walk table self-check: {b} gives no gap")
+        print(f"FAIL walk table self-check: {b} gives a wrong verdict")
     if not bad:
-        print(f"PASS walk table self-check: {len(plants)} planted controls")
+        print(f"PASS walk table self-check: {len(plants) + 1} planted controls")
     return 1 if bad else 0
