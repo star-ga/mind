@@ -1,0 +1,142 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Names that are no text, links that multiply, patterns with many stars, tables with many keys, and
+// errors that come once.
+
+import ck_api_tools;
+import ck_case;
+import ck_deps_case;
+import ck_imports_tools;
+import ck_tree;
+import front_buf;
+import mo_error;
+
+// Run lines of the shell in the folder of the case.
+pub fn ck_shell(t: i64, lines: String) -> i64 {
+    ck_enter(ck_here(t));
+    ck_run(ck_memory(t), "/bin/sh", ck_text(ck_memory(t), "-c"), ck_text(ck_memory(t), lines), 0)
+}
+
+pub fn ck_limit_cases(t: i64) -> i64 {
+    ck_limit_hash(t);
+    ck_limit_links(t);
+    ck_limit_stars(t);
+    ck_limit_keys(t);
+    ck_limit_once(t);
+    ck_limit_lock_text(t);
+    ck_limit_names(t)
+}
+
+// The hash takes a name as UTF-8 text: each part that is none becomes one U+FFFD, and `\` becomes
+// `/`. The hash here is that of the host.
+fn ck_limit_hash(t: i64) -> i64 {
+    ck_dep_app(t, "lim-hash-names", "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_number(t, ck_shell(t, "cd lib && for n in '\\377.bin' '\\342\\202.x' 'a\\134b' '\\360\\237\\230.y' '\\355\\240\\200' '\\303\\251.txt' 'z\\300\\257' '\\364\\220\\200\\200'; do printf \"$n\" > \"$(printf \"$n\")\"; done"), 0);
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"469ffe8ea0ca8a15bba629c399b03ac0f7109a7aa9b1dd6dbbb3962320c39040\"\n");
+    ck_dep_good(t);
+    // A link counts with what it leads to, and the file that the package manager leaves does not.
+    ck_dep_app(t, "lim-hash-links", "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_link(t, "../src/main.mind", "lib/l.txt");
+    ck_link(t, "src", "lib/more");
+    ck_file(t, "lib/.mind_tree_sha256", "x");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"04dac5bd4ade114659d4433ae46fcf6453b7285572cad80ac7e4b3cb3ac725df\"\n");
+    ck_dep_good(t)
+}
+
+// Folder `d<n>` holds two links to the next one, so each level doubles the ways to the last one.
+fn ck_limit_links(t: i64) -> i64 {
+    ck_case(t, "lim-links");
+    ck_number(t, ck_shell(t, "i=0; while [ $i -lt 14 ]; do n=$((i + 1)); mkdir -p s/d$i s/d$n && ln -s ../d$n s/d$i/p && ln -s ../d$n s/d$i/q || exit 1; i=$n; done; echo 'fn f() -> i64 { 1 }' > s/d14/x.mind"), 0);
+    ck_load(t, 0, "s/d12", "", "result 0\nbuild crate.p.p.x crate.p.q.x crate.q.p.x crate.q.q.x");
+    ck_load(t, 0, "s/d0", "", "result 2\nerror source::link_limit s/d0/p/p/q/q/p/q/p/p/p/p/p/p/q/p");
+    ck_says(t, 0, "more than 10000 folders and sources");
+    // A project takes each file once.
+    ck_toml(t, "");
+    ck_number(t, ck_shell(t, "mv s src"), 0);
+    ck_file(t, "src/main.mind", "import d14.x;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.d14.x crate");
+    // The hash of a dependency goes the same ways.
+    ck_dep_app(t, "lim-links-hash", "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_number(t, ck_shell(t, "ln -s ../../lim-links/src/d0 lib/d"), 0);
+    ck_dep_lock(t);
+    ck_load(t, 2, "", "", "result 2\nerror dependency::lock Mind.lock");
+    ck_says(t, 0, "its links lead to more than 10000 folders and files")
+}
+
+// Without a bound on the ways back such a pattern takes hours.
+fn ck_limit_stars(t: i64) -> i64 {
+    ck_case(t, "lim-stars");
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "src/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.mind", "fn f() -> i64 { 1 }\n");
+    ck_file(t, ".git/HEAD", "x");
+    ck_file(t, ".gitignore", "*a*a*a*a*a*a*a*a*a*a*b\n**a**a**a**a**a**a**a**a**a**a**b\n/**/a*a*a*a*a*a*a*a*b/**\n");
+    ck_load(t, 0, "src", "", "result 0\nbuild crate.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa crate");
+    ck_file(t, ".gitignore", "*a*a*a*a*a*a*a*a*a*a*d\n");
+    ck_load(t, 0, "src", "", "result 0\nbuild crate")
+}
+
+// A table with many keys: each key is found, each unknown one is told at its line.
+fn ck_limit_keys(t: i64) -> i64 {
+    let b: i64 = buf_new(ck_memory(t));
+    let mut i: i64 = 0;
+    ck_case(t, "lim-keys");
+    ck_file(t, "src/app.mind", "fn main() -> i64 { 0 }\n");
+    buf_push_str(b, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\n");
+    while i < 200 {
+        buf_push_str(b, "k");
+        buf_push_i64(b, i);
+        buf_push_str(b, " = 1\n");
+        i = i + 1;
+    }
+    buf_push_str(b, "entry = \"src/app.mind\"\n");
+    ck_names_buffer(t, "Mind.toml", b);
+    api_empty(t);
+    ck_number(t, api_load(t, 2, ""), 0);
+    api_set_is(t, "count 1 entry 0 alone 0");
+    ck_number(t, mo_error_count(ck_system(t)), 200);
+    ck_says(t, 0, "Mind.toml`, line 10, column 1: no part of the compiler reads the key `k5`");
+    ck_says(t, 199, "Mind.toml`, line 99, column 1: no part of the compiler reads the key `k94`");
+    buf_push_str(b, "k150 = 2\n");
+    ck_names_buffer(t, "Mind.toml", b);
+    ck_load(t, 2, "", "", "result 2\nerror manifest::invalid Mind.toml");
+    ck_says(t, 0, "line 206, column 1: the key is given twice")
+}
+
+// A native build without a path looks at the manifest two times and tells its notes once.
+fn ck_limit_once(t: i64) -> i64 {
+    ck_case(t, "lim-notes-once");
+    ck_toml(t, "[build]\nshade = 1\n[workspace]\nmembers = []\n");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    let notes: String = "result 0\nnote manifest::not_checked Mind.toml\nnote manifest::unused_key Mind.toml\nbuild crate";
+    ck_load(t, 3, "", "", notes);
+    ck_load(t, 2, "", "", notes);
+    ck_load(t, 0, "", "", notes)
+}
+
+// The sentences of the build, and the place as a note before them.
+fn ck_limit_lock_text(t: i64) -> i64 {
+    ck_dep_app(t, "lim-lock-text", "[dependencies]\nhelper = { path = \"lib\" }\nmore = { path = \"lib\" }\n");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"x\"\nsource = \"path:x\"\ntree_sha256 = \"0\"\n");
+    ck_load(t, 2, "", "", "result 2\nerror dependency::lock Mind.lock");
+    ck_says(t, 0, "Mind.lock is stale relative to Mind.toml. Missing from Mind.lock: helper, more Extra in Mind.lock (not in manifest): x Run 'mindc lock' to update.");
+    ck_number(t, ck_shell(t, "printf '\\377' > Mind.lock"), 0);
+    ck_load(t, 2, "", "", "result 2\nnote dependency::lock Mind.lock\nerror dependency::lock Mind.lock");
+    ck_says(t, 0, "Mind.lock`, line 1, column 1: the bytes are not UTF-8");
+    ck_says(t, 1, "cannot read Mind.lock: cannot read ")
+}
+
+// Local imports without a project: each name once, in the order of the host, at the first of them.
+fn ck_limit_names(t: i64) -> i64 {
+    ck_case(t, "lim-names");
+    ck_file(t, "main.mind", "import std.vec;\n\nimport zed;\nimport a;\nimport zed;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 1, "main.mind", "", "result 2\nerror type_check::E2042 main.mind:3:1");
+    ck_says(t, 0, "local import(s) a, zed require ");
+    ck_number(t, mo_er_module(mo_error(ck_system(t), 0)), 0 - 1);
+    ck_load(t, 2, "main.mind", "", "result 2\nerror type_check::E2042 main.mind:3:1");
+    ck_says(t, 0, "local import(s) zed, a in ");
+    ck_load(t, 3, "main.mind", "", "result 2\nerror scope.missing_project main.mind:3:1");
+    ck_says(t, 0, " imports [\"a\", \"zed\"] but ")
+}

@@ -1,0 +1,209 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Guards that a user meets in no usual project: accounts and groups, links to manifests, paths of the
+// cache, and files that are left out.
+//
+// No case shows that the search for a project ends at a mount point: only root can mount, and a test
+// program must not. The rule stands in mo_project.mind.
+
+import ck_api_tools;
+import ck_case;
+import ck_deps_case;
+import ck_imports_tools;
+import ck_limits;
+import ck_tree;
+import front_buf;
+import front_mem;
+import mo_sys;
+import mo_trust;
+
+pub fn ck_guard_cases(t: i64) -> i64 {
+    ck_guard_files(t);
+    ck_guard_groups(t);
+    ck_guard_links(t);
+    ck_guard_cache(t);
+    ck_guard_keys(t);
+    ck_guard_open(t);
+    ck_guard_left_out(t)
+}
+
+// One inode number on two devices is two files, and only a file is read.
+fn ck_guard_files(t: i64) -> i64 {
+    let m: i64 = ck_memory(t);
+    let a: i64 = mem_zeroed(m, 256);
+    let b: i64 = mem_zeroed(m, 256);
+    let got: i64 = buf_new(m);
+    ck_case(t, "gua-files");
+    __mind_store_i64(a, 5);
+    __mind_store_i64(a + 8, 7);
+    __mind_store_i64(b, 6);
+    __mind_store_i64(b + 8, 7);
+    ck_number(t, mo_same_file(a, b), 0);
+    __mind_store_i64(b, 5);
+    ck_number(t, mo_same_file(a, b), 1);
+    ck_file(t, "f", "text");
+    ck_number(t, mo_read_path(ck_join(m, ck_here(t), "f"), got, a), 0);
+    ck_same(t, got, "text");
+    buf_set_len(got, 0);
+    if mo_read_path(ck_text(m, "/dev/null"), got, a) >= 0 {
+        ck_number(t, 0, 1)
+    }
+    ck_number(t, ck_shell(t, "mkfifo p"), 0);
+    if mo_read_path(ck_join(m, ck_here(t), "p"), got, a) >= 0 {
+        ck_number(t, 0, 1)
+    }
+    ck_same(t, got, "")
+}
+
+fn ck_guard_line(t: i64, path: String, head: String, user: i64, group: i64, tail: String) -> i64 {
+    let b: i64 = buf_new(ck_memory(t));
+    buf_push_str(b, head);
+    if user >= 0 {
+        buf_push_i64(b, user);
+        buf_push_byte(b, 58)
+    }
+    buf_push_i64(b, group);
+    buf_push_str(b, tail);
+    ck_names_buffer(t, path, b)
+}
+
+fn ck_guard_two_accounts(t: i64, user: i64, group: i64) -> i64 {
+    let b: i64 = buf_new(ck_memory(t));
+    buf_push_str(b, "me:x:");
+    buf_push_i64(b, user);
+    buf_push_str(b, ":");
+    buf_push_i64(b, group);
+    buf_push_str(b, "::/:\nother:x:99999:");
+    buf_push_i64(b, group);
+    buf_push_str(b, "::/:\n");
+    ck_names_buffer(t, "etc/passwd", b)
+}
+
+fn ck_guard_group_is(t: i64, want: String) -> i64 {
+    api_empty(t);
+    mo_set_accounts(ck_system(t), api_name(t, "etc"));
+    api_is(t, api_load(t, 2, ""), want)
+}
+
+// The folder can be written by its group. That is good when the group is the own one of the user.
+fn ck_guard_groups(t: i64) -> i64 {
+    let s: i64 = mem_zeroed(ck_memory(t), 256);
+    let bad: String = "result 2\nerror manifest::untrusted Mind.toml";
+    let good: String = "result 0\nbuild crate";
+    ck_case(t, "gua-group");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_mode(t, "g+w", "");
+    ck_number(t, mo_stat_path(s, ck_here(t), 1), 0);
+    let user: i64 = mo_stat_user(s);
+    let group: i64 = mo_stat_group(s);
+    ck_file(t, "etc/nsswitch.conf", "passwd: files systemd\ngroup: files\nhosts: dns\n");
+    ck_guard_line(t, "etc/passwd", "other:x:9:99999::/:\nme:x:", user, group, "::/:/bin/sh\n");
+    ck_guard_line(t, "etc/group", "other:x:99999:\nme:x:", 0 - 1, group, ":\n");
+    ck_guard_group_is(t, good);
+    // The user stands in the own group too.
+    ck_guard_line(t, "etc/group", "me:x:", 0 - 1, group, ":me\n");
+    ck_guard_group_is(t, good);
+    // Another member.
+    ck_guard_line(t, "etc/group", "me:x:", 0 - 1, group, ":me,other\n");
+    ck_guard_group_is(t, bad);
+    ck_says(t, 0, "is writable by its group. ");
+    ck_guard_line(t, "etc/group", "me:x:", 0 - 1, group, ":\n");
+    ck_guard_group_is(t, good);
+    // Another account with another first group, and one with this first group.
+    ck_guard_line(t, "etc/passwd", "me:x:", user, group, "::/:\nother:x:99999:99999::/:\n");
+    ck_guard_group_is(t, good);
+    ck_guard_two_accounts(t, user, group);
+    ck_guard_group_is(t, bad);
+    // Another source of accounts.
+    ck_guard_line(t, "etc/passwd", "me:x:", user, group, "::/:\n");
+    ck_guard_group_is(t, good);
+    ck_file(t, "etc/nsswitch.conf", "passwd: files\ngroup: files ldap\n");
+    ck_guard_group_is(t, bad);
+    ck_file(t, "etc/nsswitch.conf", "passwd: sss files\ngroup: files\n");
+    ck_guard_group_is(t, bad);
+    // Another first group of the user, and no accounts at all.
+    ck_file(t, "etc/nsswitch.conf", "passwd: files\n");
+    ck_guard_line(t, "etc/passwd", "me:x:", user, group + 1, "::/:\n");
+    ck_guard_group_is(t, bad);
+    ck_number(t, ck_shell(t, "rm etc/passwd"), 0);
+    ck_guard_group_is(t, bad)
+}
+
+fn ck_guard_links(t: i64) -> i64 {
+    // The link belongs to the user as well as what it leads to.
+    ck_case(t, "gua-link-owner");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_number(t, ck_shell(t, "mv Mind.toml real.toml && ln -s real.toml Mind.toml"), 0);
+    ck_load(t, 2, "", "", "result 0\nbuild crate");
+    // Only root can give a link away.
+    if ck_shell(t, "chown -h 65534 Mind.toml 2>&-") == 0 {
+        ck_load(t, 2, "", "", "result 2\nerror manifest::untrusted Mind.toml");
+        ck_says(t, 0, "it is owned by uid 65534, not 0. ")
+    }
+    // A manifest that a link brings from outside of the current folder makes no project here.
+    ck_case(t, "gua-link-outside");
+    ck_file(t, "other/Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_file(t, "p/src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "p/src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_link(t, "../other/Mind.toml", "p/Mind.toml");
+    ck_enter(api_at(t, "p"));
+    ck_load(t, 1, "src/main.mind", "", "result 2\nerror type_check::E2042 p/src/main.mind:1:1");
+    ck_number(t, ck_shell(t, "rm p/Mind.toml && cp other/Mind.toml p/real.toml && ln -s real.toml p/Mind.toml"), 0);
+    ck_enter(api_at(t, "p"));
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.a")
+}
+
+// The cache of the package manager stands in the home folder, here that of all cases.
+fn ck_guard_cache(t: i64) -> i64 {
+    ck_dep_app(t, "gua-cache", "[dependencies]\nhelper = { path = \"lib\" }\nx = { git = \"https://cache.test/h.git\", rev = \"1\" }\n");
+    ck_number(t, ck_shell(t, "mkdir -p ../.mindenv/cache/git/cache.test/h ../.mindenv/cache/git/cache.test/a && cp -r lib ../.mindenv/cache/git/cache.test/h/1"), 0);
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n[[dependencies]]\nname = \"x\"\nsource = \"git+https://cache.test/h.git\"\nrev = \"1\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n");
+    ck_load(t, 2, "", "", "result 0\nnote dependency::not_used Mind.toml\nbuild crate.b crate crate.helper");
+    ck_toml(t, "[dependencies]\nhelper = { path = \"lib\" }\nx = { git = \"https://cache.test/a/../h.git\", rev = \"1\" }\n");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n[[dependencies]]\nname = \"x\"\nsource = \"git+https://cache.test/a/../h.git\"\nrev = \"1\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n");
+    ck_load(t, 2, "", "", "result 2\nerror dependency::lock Mind.lock\nnote dependency::not_used Mind.toml");
+    ck_says(t, 0, "cache dir 'x': the source or the revision leaves the cache")
+}
+
+// A key with points opens no table that a header made.
+fn ck_guard_keys(t: i64) -> i64 {
+    ck_case(t, "gua-keys");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_toml(t, "[features]\na = []\n[x.y]\nk = 1\n[x]\ny.z = 2\n");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::invalid Mind.toml");
+    ck_toml(t, "[x.y]\nk = 1\n[x]\nw.z = 2\nw.v = 3\n");
+    ck_load(t, 2, "", "", "result 0\nnote manifest::unused_key Mind.toml\nbuild crate")
+}
+
+// A load after `mo_open` with the same path keeps the project, also when a nearer one stands there now.
+fn ck_guard_open(t: i64) -> i64 {
+    ck_case(t, "gua-open");
+    ck_file(t, "p/Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\nentry = \"n/m.mind\"\n");
+    ck_file(t, "p/n/m.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "p/.git/HEAD", "x");
+    api_empty(t);
+    api_open_is(t, "p/n/m.mind", "open 0 errors 0 root p");
+    ck_file(t, "p/n/Mind.toml", "[package]\nname = \"n\"\nversion = \"0.1.0\"\n[build]\nentry = \"m.mind\"\n");
+    api_is(t, api_load(t, 1, "p/n/m.mind"), "result 0\nbuild crate");
+    api_roots_are(t, "root p source p/n")
+}
+
+fn ck_guard_left_out(t: i64) -> i64 {
+    // Two private functions with one name are no reason to leave a file out.
+    ck_case(t, "gua-private");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "fn h() -> i64 { 1 }\nfn main() -> i64 { h() }\n");
+    ck_file(t, "src/z.mind", "fn h() -> i64 { 2 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate crate.z");
+    // A circle through a file that is left out is none.
+    ck_case(t, "gua-circle");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "pub fn f() -> i64 { 1 }\nfn main() -> i64 { f() }\n");
+    ck_file(t, "src/y.mind", "import z;\npub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/z.mind", "import y;\npub fn f() -> i64 { 2 }\n");
+    ck_load(t, 2, "", "", "result 0\nnote build::not_reached src/z.mind:1:1\nbuild crate crate.y\nalso crate.z")
+}

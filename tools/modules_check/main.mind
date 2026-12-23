@@ -11,7 +11,9 @@ import ck_bytes;
 import ck_case;
 import ck_deps;
 import ck_first;
+import ck_guards;
 import ck_imports;
+import ck_limits;
 import ck_loose;
 import ck_manifest;
 import ck_odd;
@@ -24,7 +26,9 @@ import ck_rules;
 import ck_shared;
 import ck_stdnames;
 import ck_table;
+import ck_user;
 import ck_version;
+import ck_words;
 import front_buf;
 import front_mem;
 
@@ -43,6 +47,9 @@ fn ck_control(t: i64) -> i64 {
 }
 
 pub fn main() -> i64 {
+    if __mind_argc() == 3 {
+        return ck_user_copy(__mind_argv(1), __mind_argv(2));
+    }
     if __mind_argc() != 2 || __mind_load_i8(__mind_argv(1)) != 47 {
         return 2;
     }
@@ -68,6 +75,10 @@ pub fn main() -> i64 {
     ck_deps_cases(t);
     ck_api_cases(t);
     ck_table_cases(t);
+    ck_word_cases(t);
+    ck_limit_cases(t);
+    ck_guard_cases(t);
+    ck_user_cases(t);
     let b: i64 = buf_new(mem_new());
     buf_push_str(b, "answers: ");
     buf_push_i64(b, ck_count(t));

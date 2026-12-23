@@ -1,0 +1,102 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Another user than the one that began the test program. A MIND program cannot change its user, so
+// `setpriv` starts a copy of this program with two words: the folder of the cases and the number of
+// the case. That needs root. The copy tells its wrong answers itself, and its exit status is their
+// count.
+
+import ck_case;
+import ck_limits;
+
+fn ck_is_root() -> i64 {
+    if __mind_sys_getuid() == 0 {
+        return 1;
+    }
+    0
+}
+
+fn ck_user_files(t: i64, name: String) -> i64 {
+    ck_case(t, name);
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n")
+}
+
+// The answers of one case, in the folder that stands there already.
+fn ck_user_load(t: i64, k: i64) -> i64 {
+    if k == 1 {
+        ck_case(t, "usr-real-owner");
+        ck_load(t, 2, "", "", "result 2\nerror manifest::untrusted Mind.toml");
+        ck_says(t, 0, "it is owned by uid 65534, not 0. ")
+    }
+    if k == 2 {
+        ck_case(t, "usr-real-root");
+        ck_load(t, 2, "", "", "result 2\nerror manifest::untrusted Mind.toml");
+        ck_says(t, 0, "it is owned by uid 0, not 65534. ")
+    }
+    if k == 3 {
+        ck_case(t, "usr-effective-root");
+        ck_load(t, 2, "", "", "result 0\nbuild crate")
+    }
+    if k == 4 {
+        ck_case(t, "usr-effective-owner");
+        ck_load(t, 2, "", "", "result 0\nbuild crate")
+    }
+    // The names in the folder can be read, and nothing about the files.
+    if k == 5 {
+        ck_case(t, "usr-closed");
+        ck_load(t, 0, "", "", "result 1\nerror source::unreadable src/n/b.mind:1:1\nbuild crate crate.n.b");
+        ck_says(t, 0, "Permission denied (os error 13)");
+        ck_load(t, 1, "src/main.mind", "", "result 1\nerror source::unreadable src/n/b.mind:1:1\nbuild crate crate.n.b");
+        ck_load(t, 2, "", "", "result 1\nerror source::unreadable src/n/b.mind:1:1\nbuild crate crate.n.b");
+        ck_load(t, 3, "", "", "result 1\nerror source::unreadable src/n/b.mind:1:1\nbuild crate crate.n.b")
+    }
+    if k == 6 {
+        ck_case(t, "usr-closed-unused");
+        ck_load(t, 0, "", "", "result 0\nbuild crate");
+        ck_load(t, 3, "", "", "result 0\nbuild crate")
+    }
+    ck_failed(t)
+}
+
+// The copy: `number` is one digit.
+pub fn ck_user_copy(folder: i64, number: i64) -> i64 {
+    let t: i64 = ck_new(folder);
+    ck_user_load(t, __mind_load_i8(number) - 48)
+}
+
+fn ck_user_run(t: i64, line: String) -> i64 {
+    ck_number(t, ck_shell(t, line), 0)
+}
+
+pub fn ck_user_cases(t: i64) -> i64 {
+    let root: i64 = ck_is_root();
+    ck_user_files(t, "usr-closed");
+    ck_file(t, "src/main.mind", "import n.b;\nfn main() -> i64 { b.f() }\n");
+    ck_file(t, "src/n/b.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_user_files(t, "usr-closed-unused");
+    ck_file(t, "src/n/b.mind", "pub fn f() -> i64 { 1 }\n");
+    if root == 0 {
+        ck_user_run(t, "chmod 644 src/n ../usr-closed/src/n");
+        ck_user_load(t, 5);
+        ck_user_load(t, 6);
+        return ck_user_run(t, "chmod 755 src/n ../usr-closed/src/n");
+    }
+    if ck_shell(t, "cd .. && cp /proc/$PPID/exe copy && chmod 755 copy && setpriv --reuid 65534 --clear-groups test -x $PWD/copy") != 0 {
+        let no: String = "not run: the cases of another user (no setpriv, or the folder is closed for others)\n";
+        return __mind_write(1, no.addr, no.len, 0 - 1);
+    }
+    ck_user_files(t, "usr-real-owner");
+    ck_user_files(t, "usr-real-root");
+    ck_user_files(t, "usr-effective-root");
+    ck_user_files(t, "usr-effective-owner");
+    ck_user_run(t, "cd .. && chown -R 65534 usr-real-owner usr-effective-owner usr-closed usr-closed-unused && chmod 644 usr-closed/src/n usr-closed-unused/src/n");
+    ck_user_run(t, "cd .. && exec setpriv --ruid 65534 --clear-groups $PWD/copy $PWD 1");
+    ck_user_run(t, "cd .. && exec setpriv --euid 65534 --clear-groups $PWD/copy $PWD 2");
+    ck_user_run(t, "cd .. && exec setpriv --ruid 65534 --clear-groups $PWD/copy $PWD 3");
+    ck_user_run(t, "cd .. && exec setpriv --euid 65534 --clear-groups $PWD/copy $PWD 4");
+    ck_user_run(t, "cd .. && exec setpriv --reuid 65534 --clear-groups $PWD/copy $PWD 5");
+    ck_user_run(t, "cd .. && exec setpriv --reuid 65534 --clear-groups $PWD/copy $PWD 6");
+    ck_user_run(t, "rm ../copy")
+}
