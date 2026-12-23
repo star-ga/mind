@@ -17,7 +17,7 @@ first on `PATH`: one pass for each version is the same matrix as the hosted one.
 | `executable_semantics_tier`, part 7 | `scripts/exec_semantics_gate.sh lowering pkg` | Linux |
 | `mindcraft_self_host` | `scripts/preflight.sh --full` for the keystone and the main gates; a step that it does not hold: its `run:` text, with `MINDC_REL` and `MINDC_BIN` of a release build | Linux + LLVM |
 | `cross_substrate_identity`, avx2 | `MIND_BENCH_REQUIRE=1 cargo test --locked --no-default-features --features "mlir-build std-surface cross-module-imports" --test cross_substrate_identity --test mindfuzz_cross_substrate` | Linux + LLVM |
-| `mindcraft_self_host`, part 1, native canary gate | `MINDC_BIN=<release mindc> python3 scripts/run_gate.py --min-asserted 81 examples/mindc_mind/native_canary_gate.py`, then the same command with `--min-asserted 97` and `--self-test` | Linux |
+| `mindcraft_self_host`, part 3, native canary gate | `MINDC_BIN=<release mindc> python3 scripts/run_gate.py --min-asserted 81 examples/mindc_mind/native_canary_gate.py`, then the same command with `--min-asserted 97` and `--self-test` | Linux |
 | `cross_substrate_identity`, native-only fixtures (last step) | `MINDC_BIN=<mindc with mlir-build> python3 scripts/run_gate.py --min-asserted 22 examples/mindc_mind/native_canary_gate.py --route mlir` | Linux + LLVM |
 | `executable_miscompile_gate` | a release `mindc` with `mlir-build`, then `python3 examples/native/ci_kernel_smoke.py` | Linux + LLVM |
 | `std_mind_programs` | the `run:` text of `.github/actions/std-*` | Linux + LLVM 20 |

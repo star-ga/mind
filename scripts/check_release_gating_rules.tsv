@@ -17,3 +17,4 @@ R7	Cargo.lock committed; every resolving workflow/action cargo call is --locked
 R8	release_profile runs release.yml's Linux build verbatim + the signing smoke
 R9	every archive is packed by package-release and checked by the std member gates
 R10	mic_record sources pinned (table well-formed; at a tag, blobs equal the candidate column)
+R11	the gate job stops a release while a native canary reference is proposed (5 planted changes refused)

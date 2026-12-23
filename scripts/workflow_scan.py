@@ -403,6 +403,30 @@ def run_cargo_test_matrix(root: Path) -> int:
     return 1 if failures else 0
 
 
+# The release stop of the native canary references: the whole step is its name and this line.
+APPROVAL_RUN = "run: python3 scripts/run_gate.py --min-asserted 1 examples/mindc_mind/native_canary_gate.py --release"
+
+
+def _approval_held(body: str) -> bool:
+    """The gate job runs the release stop unconditionally: one step, nothing on it but its name and the exact run line."""
+    text = "\n".join(ln for ln in body.splitlines() if ln.strip() and not ln.strip().startswith("#"))
+    steps = [[ln.strip() for ln in s.splitlines()] for s in re.split(r"\n      - ", text) if "native_canary_gate.py" in s]
+    return (len(steps) == 1 and steps[0][0].startswith("name:") and steps[0][1:] == [APPROVAL_RUN]
+            and not {"if", "continue-on-error"} & set(blocks(body, 4)))
+
+
+def approval_stop_faults(body: str) -> list[str]:
+    """The faults of the release stop in the gate job, and its five planted changes, each of which must be refused."""
+    if not _approval_held(body):
+        return [f"the gate job does not hold the step `{APPROVAL_RUN}` with no `if`, `continue-on-error` or `||`"]
+    step = "        " + APPROVAL_RUN
+    planted = {"the step removed": "", "if: false": f"        if: false\n{step}",
+               "continue-on-error: true": f"        continue-on-error: true\n{step}",
+               "|| true": f"{step} || true", "another flag": step.replace("--release", "--list")}
+    return [f"the planted change `{name}` is not refused" for name, new in planted.items()
+            if _approval_held(body.replace(step, new))]
+
+
 def _ok(check: str) -> None:
     """One verdict line per check that held; run_gate counts these lines."""
     print(f"PASS  workflow_scan self-test: {check}")

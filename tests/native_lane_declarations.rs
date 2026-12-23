@@ -9,6 +9,9 @@
 //! away from such a program. The compiler builds many of them to a wrong value
 //! when it gets them directly, so the host refuses each one by its key and
 //! writes no artifact.
+//!
+//! The native construct table takes this file as its proof for `EnumDef`, `StructDef`
+//! and `TraitDef`.
 
 #![cfg(unix)]
 #![cfg(all(feature = "std-surface", target_os = "linux", target_arch = "x86_64"))]

@@ -113,7 +113,7 @@ node:Break	canary	native-control-flow	break	-
 node:Call	canary	native-calls	call user	-
 node:Const	canary	native-consts	constant i64	-
 node:Continue	canary	native-control-flow	continue	-
-node:EnumDef	named	-	src/ir/native_lane_profile/admit.rs	an enum declaration has no code and gives no value; tests/native_lane_declarations.rs holds the exit values
+node:EnumDef	named	-	tests/native_lane_declarations.rs	an enum declaration has no code and gives no value; tests/native_lane_declarations.rs holds the exit values
 node:Export	canary	native-forms	export	-
 node:ExternBlock	named	-	src/ir/native_lane_profile/admit_extern.rs	the value of a C function comes from the C library; tests/native_lane_extern_fixed.rs holds the call form
 node:FieldAccess	canary	native-strings	field len, field addr	-
@@ -133,8 +133,8 @@ node:Paren	canary	native-int-wrap-shift	i64 *	-
 node:Print	canary	native-forms	print i64, print String, print bool	-
 node:Return	canary	native-control-flow	return	-
 node:Str	canary	native-forms	literal String	-
-node:StructDef	named	-	src/ir/native_lane_profile/admit.rs	a struct declaration has no code and gives no value; tests/native_lane_declarations.rs holds the exit values
-node:TraitDef	named	-	src/ir/native_lane_profile/admit.rs	a trait with no method has no code and gives no value; tests/native_lane_declarations.rs holds the exit values
+node:StructDef	named	-	tests/native_lane_declarations.rs	a struct declaration has no code and gives no value; tests/native_lane_declarations.rs holds the exit values
+node:TraitDef	named	-	tests/native_lane_declarations.rs	a trait with no method has no code and gives no value; tests/native_lane_declarations.rs holds the exit values
 node:While	canary	native-control-flow	while	-
 op:add	canary	native-int-wrap-shift	i64 +	-
 op:bitand	canary	native-int-wrap-shift	i64 &	-
