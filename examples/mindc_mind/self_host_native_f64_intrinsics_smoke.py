@@ -2,7 +2,8 @@
 """W8c smoke: float builtins/intrinsics in the pure-MIND native compiler.
 
   bits   __mind_bits_to_f64 / __mind_f64_to_bits (same-width reinterpret, bit-exact
-         incl. NaN payloads, signalling NaN, -0.0, subnormals)
+         incl. -0.0 and subnormals; every NaN, also a signalling one or one with a
+         payload or a sign, is seen as 0x7FF8000000000000)
   sqrt   the bare `sqrt` builtin on an f64 -> inline sqrtsd (IEEE correctly
          rounded); a source-defined `fn sqrt` keeps the ordinary call path
   conv   `as` casts behind __mind_conv_f64 / __mind_conv_i64 / __mind_conv_i32:
@@ -16,8 +17,7 @@ main.mind by the frozen pure-MIND seed, run, and its stdout words are compared
 with (a) a Python oracle that does not share code with the emitter (struct /
 math.sqrt / an IEEE re-execution of the detmath algorithm with coefficients read
 from std/detmath.mind) and (b) the same program built with `mindc build` (MLIR).
-NaN-producing sqrt cases (negative / NaN input) have no portable bit oracle: they
-are checked for NaN-ness in Python and for bit equality against MLIR.
+The NaN of a sqrt (negative / NaN input) is the same canonical one.
 
 One [PASS]/[FAIL] line per word (scripts/gate_assert.py). Env: MINDC_BIN,
 W8_MAIN_MIND (stage1 source), W8_NO_MLIR=1 skips the MLIR legs.
@@ -53,6 +53,14 @@ def bits_from_u(u: int) -> int:
     return u - (1 << 64) if u >= (1 << 63) else u
 
 
+CANONICAL_NAN = 0x7FF8000000000000
+
+
+def seen(b: int) -> int:
+    """The bits that a program sees of the f64 with the bits b."""
+    return CANONICAL_NAN if b & I64_MAX > 0x7FF0000000000000 else b
+
+
 # ---- program builder: every case stores one word at p + 8*i --------------------
 def program(exprs: list[str], prelude: str = "", per_fn: int = 20) -> str:
     fns, calls = [], []
@@ -85,7 +93,7 @@ def bits_cases(rng: random.Random):
     cases = []
     for b in pats:
         cases.append((f"roundtrip {w.u64(b):016x}",
-                      f"__mind_f64_to_bits({fx(b)})", b, "exact"))
+                      f"__mind_f64_to_bits({fx(b)})", seen(b), "exact"))
     for b in pats:
         x = f_of(b)
         if math.isfinite(x) and abs(x) < 1e300:
@@ -106,11 +114,10 @@ def sqrt_cases(rng: random.Random):
     # dtype propagation: sqrt result inside a float expression
     cases.append(("sqrt(9.0) + 0.5", f"__mind_f64_to_bits(sqrt({fx(B(9.0))}) + 0.5)", B(3.5), "exact"))
     cases.append(("sqrt(sqrt(16.0))", f"__mind_f64_to_bits(sqrt(sqrt({fx(B(16.0))})))", B(2.0), "exact"))
-    # NaN results: no portable bit oracle, check NaN-ness here and bits vs MLIR.
     for u in (B(-1.0), B(-math.inf), bits_from_u(0x7FF8000000000000),
               bits_from_u(0xFFF8000000000000), bits_from_u(0x7FF0000000000001), B(-1e-310)):
         cases.append((f"sqrt(bits {w.u64(u):016x}) is NaN",
-                      f"__mind_f64_to_bits(sqrt({fx(u)}))", None, "nan"))
+                      f"__mind_f64_to_bits(sqrt({fx(u)}))", CANONICAL_NAN, "exact"))
     return cases
 
 
@@ -228,8 +235,8 @@ def detmath_cases(rng: random.Random):
     cases = [(f"exp({x!r})", f"__mind_f64_to_bits(exp({fx(B(x))}))", B(py_exp(x)), "exact") for x in ex]
     cases += [(f"log({x!r})", f"__mind_f64_to_bits(log({fx(B(x))}))", B(py_log(x)), "exact") for x in lg]
     nan = bits_from_u(0x7FF8000000000123)
-    cases.append(("exp(NaN payload)", f"__mind_f64_to_bits(exp({fx(nan)}))", nan, "exact"))
-    cases.append(("log(NaN payload)", f"__mind_f64_to_bits(log({fx(nan)}))", nan, "exact"))
+    cases.append(("exp(NaN payload)", f"__mind_f64_to_bits(exp({fx(nan)}))", CANONICAL_NAN, "exact"))
+    cases.append(("log(NaN payload)", f"__mind_f64_to_bits(log({fx(nan)}))", CANONICAL_NAN, "exact"))
     return cases
 
 
@@ -391,17 +398,13 @@ def run_family(name: str, cases, stage1, tdp: pathlib.Path, prelude: str = "") -
             fails += 1
         else:
             mlir = w.words(mout)
-    for i, (label, _e, want, mode) in enumerate(cases):
+    for i, (label, _e, want, _m) in enumerate(cases):
         for leg, got in (("native", nat), ("mlir", mlir)):
             if got is None or i >= len(got):
                 continue
             g = got[i]
-            if mode == "nan":
-                ok = math.isnan(f_of(g))
-                msg = f"{name} {leg} {label} got={w.u64(g):016x} (NaN)"
-            else:
-                ok = g == want
-                msg = f"{name} {leg} {label} got={w.u64(g):016x} want={w.u64(want):016x}"
+            ok = g == want
+            msg = f"{name} {leg} {label} got={w.u64(g):016x} want={w.u64(want):016x}"
             fails += not ok
             check(ok, msg)
         if nat is not None and mlir is not None and i < len(nat) and i < len(mlir):

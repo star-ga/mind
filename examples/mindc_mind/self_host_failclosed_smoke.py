@@ -167,8 +167,7 @@ REFUSED = [
     ("array mixed float-then-int", M("let a=[1.0, 2]; return a.len();"), "0B"),
     ("array mixed int-then-float", M("let a=[1, 2.0]; return a.len();"), "0B"),
     # NESTED-FLOAT array index — the fail-OPEN class closed by nb_index_leaf_dtype.
-    # nb_index_elem_dtype classifies only a DIRECT ident/array-lit base and returns
-    # INT for a nested ast_index base, so a nested-FLOAT read `a[1][0]` used to
+    # A nested-FLOAT read `a[1][0]` used to
     # GP-load the raw IEEE-754 bits and `as i64` no-op them to 0 — a RUNNING ELF
     # returning the WRONG value (want 3, got 0). The nested base is now poisoned
     # (float or unprovable leaf dtype) -> 0B. Nested-i64 (`[[1,2],[3,4]]; a[1][0]`)

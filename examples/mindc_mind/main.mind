@@ -95,6 +95,7 @@ import nb_parse_primary;
 import nb_parse_expr;
 import nb_parse_block;
 import nb_enum_ctor;
+import nb_f64_bits;
 import nb_parse_policy;
 import nb_parse_attr;
 import nb_parse_top;
@@ -28421,44 +28422,6 @@ pub fn nb_intrinsic_id(buf: i64, lo: i64, hi: i64) -> i64 {
     0 - 1
 }
 
-// 1 iff the 11 bytes at buf[i..i+11) are b0..b10 (an intrinsic-name suffix).
-pub fn nb_intr_sfx_eq(buf: i64, i: i64, b0: i64, b1: i64, b2: i64, b3: i64, b4: i64, b5: i64, b6: i64, b7: i64, b8: i64, b9: i64, b10: i64) -> i64 {
-    if load_byte(buf, i) != b0 {
-        return 0;
-    }
-    if load_byte(buf, i + 1) != b1 {
-        return 0;
-    }
-    if load_byte(buf, i + 2) != b2 {
-        return 0;
-    }
-    if load_byte(buf, i + 3) != b3 {
-        return 0;
-    }
-    if load_byte(buf, i + 4) != b4 {
-        return 0;
-    }
-    if load_byte(buf, i + 5) != b5 {
-        return 0;
-    }
-    if load_byte(buf, i + 6) != b6 {
-        return 0;
-    }
-    if load_byte(buf, i + 7) != b7 {
-        return 0;
-    }
-    if load_byte(buf, i + 8) != b8 {
-        return 0;
-    }
-    if load_byte(buf, i + 9) != b9 {
-        return 0;
-    }
-    if load_byte(buf, i + 10) != b10 {
-        return 0;
-    }
-    1
-}
-
 // W8c: 1 iff the callee span is the bare `sqrt` builtin (s q r t).
 pub fn nb_is_sqrt_name(buf: i64, lo: i64, hi: i64) -> i64 {
     if hi - lo != 4 {
@@ -28890,19 +28853,14 @@ pub fn nb_emit_intrinsic_ctx(code: String, kind: i64, ids: i64, dst_id: i64, ctx
         return nb_store_rax(c1, nb_slot_disp(dst_id));
     }
     if kind == 52 {
-        // __mind_bits_to_f64(bits) -> f64 (W8c, id 52): a same-width reinterpret. Slots hold
-        // raw 64-bit patterns for both dtypes, so the bits copy unchanged
-        // (mov rax,[a0] ; mov [dst],rax); nb_expr tags dst FLOAT.
-        let a0: i64 = __mind_load_i64(ids + 0 * 8);
-        let c1: String = nb_load_rax(code, nb_slot_disp(a0));
-        return nb_store_rax(c1, nb_slot_disp(dst_id));
+        // __mind_bits_to_f64(bits) -> f64 (W8c, id 52): a same-width reinterpret with the
+        // NaN step; nb_expr tags dst FLOAT.
+        return nbn_copy(code, nb_slot_disp(__mind_load_i64(ids)), nb_slot_disp(dst_id));
     }
     if kind == 53 {
-        // __mind_f64_to_bits(x) -> i64 (W8c, id 53): the f64 slot's exact bit pattern,
-        // NaN payload and the sign of -0.0 included.
-        let a0: i64 = __mind_load_i64(ids + 0 * 8);
-        let c1: String = nb_load_rax(code, nb_slot_disp(a0));
-        return nb_store_rax(c1, nb_slot_disp(dst_id));
+        // __mind_f64_to_bits(x) -> i64 (W8c, id 53): the bits of the f64 slot, the sign of
+        // -0.0 included, with the NaN step.
+        return nbn_copy(code, nb_slot_disp(__mind_load_i64(ids)), nb_slot_disp(dst_id));
     }
     // kind == 9: __mind_read(fd, buf, count, offset) -> i64
     let a0: i64 = __mind_load_i64(ids + 0 * 8);
@@ -29886,10 +29844,7 @@ pub fn nb_record_index_expr(st: NbState, buf: i64, node: i64, params_addr: i64, 
         __mind_store_i64(lcell + 80, 1)
     }
     // NESTED index base (`a[i][j]`) whose LEAF scalar dtype is PROVEN FLOAT:
-    // fail CLOSED. nb_index_elem_dtype classifies only a DIRECT ident/array-lit
-    // base and returns INT for a nested ast_index base, so a nested-FLOAT read
-    // GP-loads the raw IEEE-754 bits and `as i64` no-ops to 0 — a silent
-    // miscompile (fail-OPEN). Poison -> 0-byte ELF. A nested-i64 index proves
+    // fail CLOSED. Poison -> 0-byte ELF. A nested-i64 index proves
     // INT and keeps running. No SSA slot is consumed, so the count mirror is
     // unchanged. The poison fires ONLY on a PROVEN-FLOAT leaf (== float), never
     // on -1/UNKNOWN: main.mind's own source has ZERO float arrays but DOES carry
@@ -29935,12 +29890,9 @@ pub fn nb_record_index_expr(st: NbState, buf: i64, node: i64, params_addr: i64, 
     // f64-element array READ: tag the result slot FLOAT so a binop over it
     // (`a[i] + a[j]`) routes the SSE2 arm (the GP load already spilled the raw
     // 8-byte IEEE bits to xdst; a float consumer movsd-reads them, so no SSE
-    // load is needed). INT arrays and non-array bases are unchanged
-    // (nb_index_elem_dtype returns INT). Tagging allocates NO slot, so count
+    // load is needed). The base slot carries the tag of the array. Tagging allocates NO slot, so count
     // lockstep is preserved. main.mind has no index node -> byte-identical.
-    if nb_index_elem_dtype(ix_base, buf, lets, lcell) == nb_dtype_float() {
-        let _xtg: i64 = nb_dtype_tag_slot(xdtbl, xdst_id, nb_dtype_float());
-    }
+    let _xtg: i64 = nb_dtype_tag_slot(xdtbl, xdst_id, nbn_elem_tag(nb_value_dtype(ix_base, xb_id, lcell)));
     return NbState { code: xl2, next_id: xdst_id + 1, last_id: xdst_id, ncalls: s_xi.ncalls };
 }
 
@@ -30638,7 +30590,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
                 __mind_store_i64(lcell + 80, 1);
                 return sa;
             }
-            let c_intr: String = nb_emit_intrinsic_ctx(sa.code, site_kind, ids, id, __mind_load_i64(lcell + 120), nbas_site_am(lcell));
+            let c_intr: String = nb_nan_intrinsic(sa.code, site_kind, buf, args_addr, args_len, ids, id, lcell);
             if intr == 52 {
                 let _tb: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), id, nb_dtype_float());
             }
@@ -30760,9 +30712,8 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // node (e.g. a negative float literal `-1.0`) fell through to the binop tail
         // below, which read ast_child1(node) == 0 and recursed into a NULL node ->
         // ast_kind(0) null-deref SIGSEGV in the emitter. Lower the operand, then negate
-        // it in its own register file: a FLOAT operand via `0.0 - operand` (xmm0 = 0.0
-        // const, subsd xmm0,[operand]) which is exact for all finite values and yields a
-        // FLOAT-tagged result; an INT operand via `neg rax`. One SSA id for the negated
+        // it: a FLOAT operand by its sign bit (nbn_neg), a FLOAT-tagged result; an INT
+        // operand via `neg rax`. One SSA id for the negated
         // result (matching nb_count_expr's ast_neg arm: count(operand)+1). main.mind's
         // native-emitted source has no unary-minus node (it would already have crashed
         // here), so this arm never fires during self-compile and the integer native-ELF
@@ -30774,29 +30725,10 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         let ndtbl: i64 = __mind_load_i64(lcell + 8);
         let op_dt: i64 = nb_value_dtype(ast_child0(node), op_id, lcell);
         if op_dt == nb_dtype_float() {
-            // FIX #173: a FLOAT LITERAL operand constant-folds to true IEEE-754 negation
-            // (sign-bit flip -> ConstF64(-f)), matching the oracle (src/eval/lower.rs folds
-            // Neg(float lit) to ConstF64(-f)). The runtime `0.0 - operand` path below is
-            // WRONG for -0.0: 0.0 - 0.0 = +0.0 (round-to-nearest), losing the sign bit, so
-            // `1.0 / -0.0` gave +inf instead of -inf. Flip bit 63 of the literal's magnitude
-            // bits directly. The operand was already lowered into op_id (a dead store, kept
-            // so the slot count matches nb_count_expr's ast_neg arm = operand + 1); we
-            // materialize the negated const into nid. main.mind is float-free so this never
-            // fires during self-compile.
-            if ast_kind(ast_child0(node)) == ast_float_lit() {
-                let obits: i64 = nb_float_lit_bits(buf, ast_span_lo(ast_child0(node)), ast_span_hi(ast_child0(node)));
-                let sign_mask: i64 = (0 - 9223372036854775807) - 1;
-                let neg_bits: i64 = obits ^ sign_mask;
-                let cf0: String = nb_fp_const_xmm(ns1.code, neg_bits, 0);
-                let cf1: String = nb_fp_movsd_store_xmm0(cf0, nb_slot_disp(nid));
-                let _ftg: i64 = nb_dtype_tag_slot(ndtbl, nid, nb_dtype_float());
-                return NbState { code: cf1, next_id: nid + 1, last_id: nid, ncalls: ns1.ncalls };
-            }
-            let nf1: String = nb_fp_const_xmm(ns1.code, 0, 0);
-            let nf2: String = nb_fp_binop_xmm0_mem(nf1, 1, nb_slot_disp(op_id));
-            let nf3: String = nb_fp_movsd_store_xmm0(nf2, nb_slot_disp(nid));
+            // The sign bit flips, for a literal and for a value (nbn_neg).
+            let nf1: String = nbn_neg(ns1.code, nb_slot_disp(op_id), nb_slot_disp(nid));
             let _ntg: i64 = nb_dtype_tag_slot(ndtbl, nid, nb_dtype_float());
-            return NbState { code: nf3, next_id: nid + 1, last_id: nid, ncalls: ns1.ncalls };
+            return NbState { code: nf1, next_id: nid + 1, last_id: nid, ncalls: ns1.ncalls };
         }
         // INT: mov rax,[operand] ; neg rax (48 F7 D8) ; mov [dst],rax.
         let ni1: String = nb_load_rax(ns1.code, nb_slot_disp(op_id));
@@ -30893,7 +30825,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         let cop: i64 = cs1.last_id;
         let cid: i64 = cs1.next_id;
         let cw: i64 = ast_aux(node);
-        let cop_dt: i64 = nb_value_dtype(ast_child0(node), cop, lcell);
+        let cop_dt: i64 = nbn_scalar_tag(nb_value_dtype(ast_child0(node), cop, lcell));
         // A2 POINTER cast `EXPR as *const T` / `as *mut T` (width 64, target span
         // starts with `*`): a no-op ONLY for a source PROVEN to be a 64-bit signed
         // integer or a pointer (nb_ptrc_src_w64) that also classifies INT; it then
@@ -30922,24 +30854,18 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
                 return NbState { code: cs1.code, next_id: cid + 1, last_id: cid, ncalls: cs1.ncalls };
             }
         }
-        // INT -> f64 WIDENING cast `EXPR as f64`: cvtsi2sd xmm0, [operand slot] then
-        // movsd [dst], xmm0; the dst slot is tagged FLOAT so a downstream float op /
-        // float-annotated let routes the SSE2 path. Fixed 1-id layout (dst=cid),
-        // matching nb_count_expr's default cast arm (operand ids + 1). Only an
-        // INTEGER source is sound: a FLOAT source would cvtsi2sd raw IEEE-754 bits
-        // (a silent miscompile), and a struct/pointer slot is equally nonsensical —
-        // so anything that does not affirmatively classify as INT POISONS (0-byte
-        // refusal), keeping the fail-closed boundary sharp (the front-end type
-        // checker already rejects non-numeric `as f64`; this is defense in depth).
-        // main.mind's own source has no `as f64`, so this arm never fires during
-        // self-compile.
+        // `EXPR as f64`: an INT source converts (cvtsi2sd xmm0, [operand slot] ; movsd
+        // [dst], xmm0), a FLOAT source keeps its value and takes the NaN step. The dst
+        // slot is tagged FLOAT so a downstream float op / float-annotated let routes the
+        // SSE2 path. Fixed 1-id layout (dst=cid), matching nb_count_expr's default cast
+        // arm (operand ids + 1). main.mind's own source has no `as f64`, so this arm
+        // never fires during self-compile.
         if cw == nb_castw_f64() {
-            if cop_dt != nb_dtype_int() {
-                __mind_store_i64(lcell + 80, 1);
-                return NbState { code: cs1.code, next_id: cid + 1, last_id: cid, ncalls: cs1.ncalls };
-            }
-            let cvf: String = nb_fp_cvtsi2sd_mem(cs1.code, nb_slot_disp(cop));
-            let cvs: String = nb_fp_movsd_store_xmm0(cvf, nb_slot_disp(cid));
+            let cvs: String = if cop_dt == nb_dtype_float() {
+                nbn_copy(cs1.code, nb_slot_disp(cop), nb_slot_disp(cid))
+            } else {
+                nb_fp_movsd_store_xmm0(nb_fp_cvtsi2sd_mem(cs1.code, nb_slot_disp(cop)), nb_slot_disp(cid))
+            };
             let _ftg: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), cid, nb_dtype_float());
             return NbState { code: cvs, next_id: cid + 1, last_id: cid, ncalls: cs1.ncalls };
         }
@@ -31250,6 +31176,48 @@ pub fn nb_bank_call(st: NbState, buf: i64, node: i64, params_addr: i64, n_params
     NbState { code: nbb_call(c1, buf, node, lcell), next_id: nbb_next_id(after, sb.next_id), last_id: after, ncalls: sb.ncalls }
 }
 
+// 1 iff the value of `node` in `slot` is an f64 that needs the NaN step (nb_f64_bits.mind).
+pub fn nb_nan_needs(buf: i64, node: i64, slot: i64, lcell: i64) -> i64 {
+    if nb_value_dtype(node, slot, lcell) != nb_dtype_float() {
+        return 0;
+    }
+    1 - nbn_known(buf, node)
+}
+
+pub fn nb_nan_value(code: String, buf: i64, node: i64, slot: i64, lcell: i64) -> String {
+    if nb_nan_needs(buf, node, slot, lcell) == 0 {
+        return code;
+    }
+    nbn_slot(code, nb_slot_disp(slot))
+}
+
+// An intrinsic call with the NaN step on its f64 arguments: __mind_store_i64 (2) and
+// __mind_f64_to_bits (53) step on the way to their result, the others in the slot.
+pub fn nb_nan_intrinsic(code: String, kind: i64, buf: i64, args_addr: i64, n: i64, ids: i64, dst_id: i64, lcell: i64) -> String {
+    let ctx: i64 = __mind_load_i64(lcell + 120);
+    if kind == 2 {
+        if n == 2 {
+            if nb_nan_needs(buf, __mind_load_i64(args_addr + 8), __mind_load_i64(ids + 8), lcell) == 1 {
+                return nbn_store(code, nb_slot_disp(__mind_load_i64(ids)), nb_slot_disp(__mind_load_i64(ids + 8)));
+            }
+        }
+    }
+    let c1: String = if kind == 53 {
+        code
+    } else {
+        nb_nan_args(code, buf, args_addr, n, 0, ids, lcell)
+    };
+    nb_emit_intrinsic_ctx(c1, kind, ids, dst_id, ctx, nbas_site_am(lcell))
+}
+
+pub fn nb_nan_args(code: String, buf: i64, args_addr: i64, n: i64, i: i64, ids: i64, lcell: i64) -> String {
+    if i >= n {
+        return code;
+    }
+    let c1: String = nb_nan_value(code, buf, __mind_load_i64(args_addr + i * 8), __mind_load_i64(ids + i * 8), lcell);
+    nb_nan_args(c1, buf, args_addr, n, i + 1, ids, lcell)
+}
+
 // Lower each call arg in order, storing each arg's resulting slot id into ids[i] and
 // its type, the tag of that slot (nb_value_dtype), into arg_dts[i]. arg_dts drives the SysV
 // two-pool arg ABI in nb_emit_argregs (RI-D2 S-C2). No lex, no full-source alloc.
@@ -31261,7 +31229,7 @@ pub fn nb_call_args(st: NbState, buf: i64, args_addr: i64, args_len: i64, i: i64
     let s1: NbState = nb_expr(st, buf, arg_node, params_addr, n_params, calls, lets, lcell);
     __mind_store_i64(ids + i * 8, s1.last_id);
     let adt: i64 = nb_value_dtype(arg_node, s1.last_id, lcell);
-    __mind_store_i64(arg_dts + i * 8, adt);
+    __mind_store_i64(arg_dts + i * 8, nbn_scalar_tag(adt));
     nb_call_args(s1, buf, args_addr, args_len, i + 1, params_addr, n_params, calls, ids, arg_dts, lets, lcell)
 }
 
@@ -31835,47 +31803,34 @@ pub fn nb_field_array_rep_r(recv: i64, field_node: i64, buf: i64, lets: i64, lce
     srt_field_native_array_rep(srt, buf, sk, didx)
 }
 
-// RI-D2 S-D: classify a field READ `recv.field`'s dtype (FLOAT for an f64/f32 field,
-// else INT). The native backend tracks structs by the LITERAL binding, not srt, so the
-// field's dtype is read off the struct-literal's value node at the resolved field index
-// (the value the field was constructed with — a float literal `3.5` classifies FLOAT via
-// nb_node_dtype). A SYNTHETIC struct-decl descriptor (a struct-typed let/param bound to a
-// call/param, built by nb_struct_decl_descriptor) stores value slot 0, so value_node==0
-// falls back to INT — safe (no ast_kind(0) deref) and correct: main.mind's struct-typed
-// lets are ALL these decl descriptors over float-free structs, so every self-compile
-// field read classifies INT and the integer field path stays byte-identical. (Declared-
-// dtype for the decl-descriptor case would extend the srt schema with per-field dtype —
-// a larger follow-up, not needed for the struct-literal float-field READ this proves.)
-// An if-STATEMENT chain (no value-if-let phis) so it stays in the self-host subset.
+// RI-D2 S-D: classify a field READ `recv.field`'s dtype (FLOAT for an f64 field, else INT):
+// the declared type of the field, for every receiver whose struct is known (a name, a call,
+// a nested field). A struct with no declaration row falls back to the value that the literal
+// gives the field. Every field of main.mind's float-free structs classifies INT.
 pub fn nb_field_dtype(recv: i64, field_node: i64, buf: i64, lets: i64, lcell: i64) -> i64 {
     let slit: i64 = nb_field_recv_desc_r(recv, buf, lets, lcell);
     if slit == 0 {
         return nb_dtype_int();
     }
-    let fidx: i64 = nb_slit_field_index(slit, buf, ast_child1(field_node), ast_child2(field_node));
-    if fidx < 0 {
-        return nb_dtype_int();
-    }
-    let fields_addr: i64 = ast_child1(slit);
-    let value_node: i64 = __mind_load_i64(fields_addr + (fidx * 3 + 2) * 8);
-    // The declared type of the field, when the record has a declaration.
     let srt: i64 = __mind_load_i64(lcell + 24);
     let sk: i64 = if srt == 0 {
         0 - 1
     } else {
         srt_find_by_name(srt, buf, ast_child0(slit), ast_child2(slit), 0)
     };
-    let di: i64 = nb_slit_decl_index(slit, buf, srt, ast_child1(field_node), ast_child2(field_node), fidx);
     if sk >= 0 {
-        if di >= 0 {
-            return prim_code_is_float(prim_code_of(buf, srt_field_type_lo(srt, sk, di), srt_field_type_hi(srt, sk, di)));
+        let didx: i64 = srt_field_index(srt, sk, buf, ast_child1(field_node), ast_child2(field_node), 0);
+        if didx < 0 {
+            return nb_dtype_int();
         }
+        return nb_field_is_f64(srt, buf, sk, didx);
     }
-    // No declaration (a bare diagnostic): the literal's value node.
-    // <= 0: value slot is EITHER 0 (scalar field / unused) OR a NEGATIVE field-type
-    // sentinel (-(sk+2), set by nb_fill_decl_triples for a struct-typed field of a
-    // decl descriptor) — neither is an ast-node ptr, so classify INT without deref.
-    // A positive slot is a real value node (struct-literal binding) -> classify it.
+    let fidx: i64 = nb_slit_field_index(slit, buf, ast_child1(field_node), ast_child2(field_node));
+    if fidx < 0 {
+        return nb_dtype_int();
+    }
+    let value_node: i64 = __mind_load_i64(ast_child1(slit) + (fidx * 3 + 2) * 8);
+    // <= 0: no value (0) or a field-type sentinel (-(sk+2), nb_fill_decl_triples), no node.
     if value_node <= 0 {
         return nb_dtype_int();
     }
@@ -32150,6 +32105,14 @@ pub fn nb_array_elems_proven_u8_input(elems_addr: i64, nelems: i64, i: i64, buf:
     nb_array_elems_proven_u8_input(elems_addr, nelems, i + 1, buf, params_addr, n_params, lets, lcell)
 }
 
+// 1 iff field j of struct k (k < 0: no declaration) is declared f64.
+pub fn nb_field_is_f64(srt: i64, buf: i64, k: i64, j: i64) -> i64 {
+    if k < 0 {
+        return 0;
+    }
+    prim_code_is_float(prim_code_of(buf, srt_field_type_lo(srt, k, j), srt_field_type_hi(srt, k, j)))
+}
+
 // Emit each struct-literal field's store, in SOURCE order. For field i: emit the
 // value expr -> val slot ; addr = (i==0 ? ptr_id : CONST(8*i)+ADD(ptr,off)) ;
 // __mind_store_i64(addr, val) — the store's own dst id is consumed (the front-end
@@ -32223,16 +32186,22 @@ pub fn nb_struct_fields(st: NbState, buf: i64, snode: i64, fields_addr: i64, nfi
     let sv: NbState = nb_wrap_bound_w(sv0, value_node, fcode, lcell);
     let val_id: i64 = sv.last_id;
     let val_nc: i64 = sv.ncalls;
+    // The NaN step: the declared type of the field decides, else the type of the value.
+    let vcode: String = if nb_field_is_f64(srt, buf, sk, i) == 1 {
+        nbn_step(sv.code, buf, value_node, nb_slot_disp(val_id))
+    } else {
+        nb_nan_value(sv.code, buf, value_node, val_id, lcell)
+    };
     // Emit the per-field store, threading the code String + next_id through a
     // single tail-return helper per offset case (NOT a two-branch NbState whose
     // fields are read afterward — that shape confuses the value tracker into
     // dropping the code handle). field 0 stores at the base ptr; field i>0 first
     // materialises addr = ptr + 8*i (CONST + ADD).
     if off == 0 {
-        let s_after: NbState = nb_struct_field_store0(sv.code, sv.next_id, ptr_id, val_id, val_nc);
+        let s_after: NbState = nb_struct_field_store0(vcode, sv.next_id, ptr_id, val_id, val_nc);
         return nb_struct_fields(s_after, buf, snode, fields_addr, nfields, i + 1, ptr_id, params_addr, n_params, calls, lets, lcell);
     }
-    let s_after: NbState = nb_struct_field_store_off(sv.code, sv.next_id, ptr_id, val_id, val_nc, off);
+    let s_after: NbState = nb_struct_field_store_off(vcode, sv.next_id, ptr_id, val_id, val_nc, off);
     nb_struct_fields(s_after, buf, snode, fields_addr, nfields, i + 1, ptr_id, params_addr, n_params, calls, lets, lcell)
 }
 
@@ -32564,31 +32533,35 @@ pub fn nb_array_elems(st: NbState, buf: i64, elems_addr: i64, nelems: i64, i: i6
     // all-f64 arrays pass; f32 is already refused module-wide (nb_user_float_tok
     // pre-gate), so only f64 floats reach here. The value store is a plain 8-byte
     // GP copy for BOTH dtypes (nb_expr already spilled the f64 IEEE bits to the
-    // element's SSA slot via movsd), so no SSE store is needed and the SSA-id
+    // element's SSA slot), after the NaN step, so no SSE store is needed and the SSA-id
     // progression is UNCHANGED — nb_count_array_elems stays in exact lockstep
     // (the poison allocates no slot). main.mind is float-free and array-free, so
     // this never fires during self-compile and the loop stays byte-identical.
     let dt_i: i64 = nb_value_dtype(value_node, sv.last_id, lcell);
     if i == 0 {
-        // The literal keeps its element type: an index reads it (nb_index_elem_dtype).
-        __mind_store_i64(anode + 40, dt_i)
+        // The literal keeps its element type (nb_arr_leaf_dtype reads it), its slot the array's.
+        __mind_store_i64(anode + 40, dt_i);
+        if ast_child0(anode) == 0 {
+            let _ta: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), ptr_id, nbn_array_tag(dt_i));
+        }
     }
     if dt_i != ast_child2(anode) {
         __mind_store_i64(lcell + 80, 1)
     }
     // ARRAY-ONLY f64 acceptance: a TUPLE (child0==1) shares this node kind but
-    // is i64-only in the supported subset, so a FLOAT element in a tuple STILL
-    // poisons — `(1.5, 2.5)` refuses (0B), never a raw-bit-in-i64-slot leak.
-    if dt_i == nb_dtype_float() {
+    // is i64-only in the supported subset, so an f64 or an array of f64 in a tuple
+    // STILL poisons — `(1.5, 2.5)` refuses (0B), never a raw-bit-in-i64-slot leak.
+    if dt_i != nb_dtype_int() {
         if ast_child0(anode) == 1 {
             __mind_store_i64(lcell + 80, 1)
         }
     }
+    let vcode: String = nb_nan_value(sv.code, buf, value_node, sv.last_id, lcell);
     if i == 0 {
-        let s_after0: NbState = nb_struct_field_store0(sv.code, sv.next_id, ptr_id, sv.last_id, sv.ncalls);
+        let s_after0: NbState = nb_struct_field_store0(vcode, sv.next_id, ptr_id, sv.last_id, sv.ncalls);
         return nb_array_elems(s_after0, buf, elems_addr, nelems, i + 1, ptr_id, params_addr, n_params, calls, lets, lcell, anode);
     }
-    let s_after: NbState = nb_struct_field_store_off(sv.code, sv.next_id, ptr_id, sv.last_id, sv.ncalls, i * 8);
+    let s_after: NbState = nb_struct_field_store_off(vcode, sv.next_id, ptr_id, sv.last_id, sv.ncalls, i * 8);
     nb_array_elems(s_after, buf, elems_addr, nelems, i + 1, ptr_id, params_addr, n_params, calls, lets, lcell, anode)
 }
 
@@ -32745,58 +32718,6 @@ pub fn nb_emit_bounds_guard(code: String, idx_disp: i64, n: i64, exit_code: i64,
     nb_push(g18, 5)
 }
 
-// Element dtype of an index base: FLOAT iff BASE is a FLOAT-element array — a
-// DIRECT `[f, ...]` literal, or an ident let-bound to one (nb_lets_lookup_slit
-// descriptor, the SAME binding nb_index_oob reads) — whose element 0 classifies
-// float; else INT. Mirrors nb_index_oob's base resolution. Used to (a) tag a
-// float array READ's result slot FLOAT so `a[i] + a[j]` routes the SSE2 binop
-// arm. A tuple binding
-// (ast_child0 == 1 marker), a non-array/unbound base, or an empty array all
-// return INT (the integer path unchanged). nb_array_elems wrote the element type
-// into the literal (child2) and refused any mixed array. If-statement chain (self-host
-// subset). main.mind has no index node, so this never fires during self-compile.
-pub fn nb_index_elem_dtype(base: i64, buf: i64, lets: i64, lcell: i64) -> i64 {
-    if ast_kind(base) == ast_array_lit() {
-        if ast_child0(base) == 1 {
-            return nb_dtype_int();
-        }
-        if ast_aux(base) >= 1 {
-            return ast_child2(base);
-        }
-        return nb_dtype_int();
-    }
-    if ast_kind(base) == ast_field() {
-        let fdesc: i64 = nb_field_type_desc(base, buf, lets, lcell);
-        if fdesc == 0 {
-            return nb_dtype_int();
-        }
-        if ast_kind(fdesc) != ast_array_lit() {
-            return nb_dtype_int();
-        }
-        if ast_aux(fdesc) >= 1 {
-            return ast_child2(fdesc);
-        }
-        return nb_dtype_int();
-    }
-    if ast_kind(base) != ast_ident() {
-        return nb_dtype_int();
-    }
-    let desc: i64 = nb_lets_lookup_slit(lets, lcell, buf, ast_span_lo(base), ast_span_hi(base));
-    if desc == 0 {
-        return nb_dtype_int();
-    }
-    if ast_kind(desc) != ast_array_lit() {
-        return nb_dtype_int();
-    }
-    if ast_child0(desc) == 1 {
-        return nb_dtype_int();
-    }
-    if ast_aux(desc) >= 1 {
-        return ast_child2(desc);
-    }
-    nb_dtype_int()
-}
-
 // Leaf SCALAR dtype of a (possibly nested) index chain: walk `node`'s ast_index
 // chain (plus `extra` implicit outer index levels the caller supplies) to the root
 // base, resolve it to an array-lit descriptor, and descend element-0 that many
@@ -32805,7 +32726,7 @@ pub fn nb_index_elem_dtype(base: i64, buf: i64, lets: i64, lcell: i64) -> i64 {
 // homogeneous array-lit nest of matching depth (unbound/non-ident/non-array root,
 // a tuple dimension, or a depth deeper than the literal nest). The ast_index READ
 // and ast_index_assign WRITE arms fail CLOSED (poison -> 0-byte ELF) on a NESTED
-// base whose leaf is FLOAT or UNKNOWN: nb_index_elem_dtype only classifies a DIRECT
+// base whose leaf is FLOAT or UNKNOWN: this walk only classifies a DIRECT
 // ident/array-lit base and returns INT for a nested ast_index base, so a
 // nested-FLOAT index (`a[1][0]` over `[[1.0, ..], ..]`) GP-loads the raw IEEE-754
 // bits and `as i64` no-ops to the low byte (0) — a silent miscompile. A nested-i64
@@ -32840,8 +32761,8 @@ pub fn nb_index_chain_root(node: i64) -> i64 {
 // nb_dtype_int() when PROVABLE, or -1 (UNKNOWN) when the nest can't be resolved to
 // a concrete homogeneous array-lit of matching depth. A TUPLE dimension (child0==1
 // marker, shared ast_array_lit node) is i64-only by construction — a float tuple
-// element is refused at a separate gate — so it PROVES INT (mirrors
-// nb_index_elem_dtype's tuple arm), keeping nested-tuple `.N.M` reads running.
+// element is refused at a separate gate — so it PROVES INT (as in
+// nb_array_elems), keeping nested-tuple `.N.M` reads running.
 pub fn nb_arr_leaf_dtype(desc: i64, depth: i64) -> i64 {
     if ast_kind(desc) != ast_array_lit() {
         return 0 - 1;
@@ -34337,7 +34258,7 @@ pub fn nb_store_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
         return sa;
     }
     let _op: i64 = nb_origin_scalar_args(lcell, ids, args_len, 0);
-    let c_intr: String = nb_emit_intrinsic_ctx(sa.code, intr, ids, id, __mind_load_i64(lcell + 120), nbas_site_am(lcell));
+    let c_intr: String = nb_nan_intrinsic(sa.code, intr, buf, args_addr, args_len, ids, id, lcell);
     NbState { code: c_intr, next_id: id + 1, last_id: id, ncalls: sa.ncalls }
 }
 
@@ -43847,7 +43768,7 @@ pub fn nb_tag_float_params(tbl: i64, buf: i64, params_addr: i64, n_params: i64, 
         return 0;
     }
     let pnode: i64 = __mind_load_i64(params_addr + i * 8);
-    let dt: i64 = nb_param_is_float(buf, ast_child1(pnode));
+    let dt: i64 = nbn_type_tag(buf, ast_span_lo(ast_child1(pnode)), ast_span_hi(ast_child1(pnode)));
     let _s: i64 = nb_dtype_tag_slot(tbl, i, dt);
     let _o: i64 = nb_origin_set(tbl, i, nb_origin_type(buf, ast_child1(pnode)));
     nb_tag_float_params(tbl, buf, params_addr, n_params, i + 1)

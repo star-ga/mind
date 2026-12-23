@@ -121,6 +121,43 @@ SUPPORTED += [
     ("2^63 literal in compare", M("let f:f64=9223372036854775808.0; if f > 1.0 { return 7; } return 8;"), 7),
 ]
 
+# Every NaN whose bits a program can see is 0x7FF8000000000000, whatever made it and wherever its
+# bits show; every other value keeps its bits. P is a NaN with a payload, Q the same with the sign.
+# SEE(x) names the places; exit 7 = the wanted bits, 8 = other bits.
+CANON, P, Q = 0x7FF8000000000000, 9221440491277516971, "(0 - 1688849860263645)"
+NAN_MADE = {"0/0": "z/z", "0/0 literal": "0.0/0.0", "inf-inf": "one/z - one/z", "0*inf": "z*(one/z)", "0-NaN": "z - z/z",
+            "-NaN": "-(z/z)", "sqrt(-1)": "sqrt(z - one)", "payload": f"__mind_bits_to_f64({P}+i)", "signed": f"__mind_bits_to_f64({Q}+i)",
+            "signalling": "__mind_bits_to_f64(9219994337134247937+i)", "payload + 0": f"__mind_bits_to_f64({P}+i) + z",
+            "ints 0/0": "(i as f64)/(i as f64)", "cast of payload + 0": f"(__mind_bits_to_f64({P}+i) + z) as f64"}
+SEE = {"to bits": ("", "", "__mind_f64_to_bits({})"),
+       "store": ("", "__mind_store_i64(p, {}); ", "__mind_load_i64(p)"),
+       "store as a value": ("", "let u:i64=__mind_store_i64(p, {}); ", "__mind_load_i64(p) + u"),
+       "array cell": ("", "let a=[2.0, {}]; ", "__mind_load_i64((a as i64) + 8)"),
+       "field cell": ("struct S { i: i64, x: f64 } ", "let s:S=S { i: 1, x: {} }; ", "__mind_load_i64(s + 8)"),
+       "loaded element": ("", "let a=[z, {}]; ", "__mind_f64_to_bits(a[1])"),
+       "argument": ("fn g(x:f64)->i64{ return __mind_f64_to_bits(x); } ", "", "g({})")}
+
+
+def bits_row(label, want, head, body, expr):
+    return (label, head + "fn main()->i64{ let p:i64=__mind_alloc(16); __mind_store_i64(p, 0); let i:i64=__mind_load_i64(p); "
+            f"let z:f64=__mind_bits_to_f64(i); let one:f64=1.0; {body}if {expr} == {want} {{ return 7; }} return 8; }}", 7)
+
+
+SUPPORTED += [bits_row(f"NaN bits, {made}, {see}", CANON, h, b.replace("{}", src), e.replace("{}", src))
+              for made, src in NAN_MADE.items() for see, (h, b, e) in SEE.items()]
+SUPPORTED += [
+    bits_row("NaN bits, a payload in a cell, loaded and stored", CANON, "",
+             f"let c=[z, z]; __mind_store_i64(c as i64, {P}); let d=[c[0], c[1]]; ", "__mind_load_i64(d as i64)"),
+    bits_row("NaN bits, an integer cell keeps them", P, "", f"__mind_store_i64(p, {P}+i); ", "__mind_load_i64(p)"),
+    bits_row("-inf keeps its bits", "(0 - 4503599627370496)", "", "", "__mind_f64_to_bits(0.0 - one/z)"),
+    bits_row("-x of 0.0 is -0.0", "(0 - 9223372036854775807 - 1)", "", "let n:f64=-z; ", "__mind_f64_to_bits(n)"),
+    bits_row("-(-x) of 0.0 is 0.0", 0, "", "let n:f64=-z; ", "__mind_f64_to_bits(-n)"),
+    bits_row("elements from names add as f64", 4615063718147915776, "", "let a=[one, one + 1.5]; ", "__mind_f64_to_bits(a[0] + a[1])"),
+    ("as f64 of float source", M("let f:f64=1.5; let g:f64=f as f64; return (g * 4.0) as i64;"), 6),
+]
+
+NAN_STEP = bytes.fromhex("4989C2 490FBAF23F 49BB000000000000F07F 4D39DA 7E0A 48B8000000000000F87F")
+
 # (label, source) — float shapes OUTSIDE the sound tier MUST refuse 0B.
 REFUSED = [
     ("mixed float+int binop", M("let f:f64=2.0; return f + 5;")),
@@ -129,10 +166,6 @@ REFUSED = [
     ("narrowing cast of float", M("let f:f64=2.5; return f as i8;")),
     ("bare float if cond", M("let f:f64=1.5; if f { return 1; } return 2;")),
     ("bare float while cond", M("let f:f64=1.5; while f { return 0; } return 1;")),
-    # `as f64` on an INT source LANDED (see SUPPORTED above); the remaining
-    # refusal is `as f64` on a FLOAT source, which would cvtsi2sd raw IEEE-754
-    # bits — a silent miscompile — so the emit arm poisons it 0B.
-    ("as f64 of float source", M("let f:f64=1.5; let g:f64=f as f64; return 0;")),
 ]
 
 
@@ -145,6 +178,11 @@ def main() -> int:
         fails += 0 if ok else 1
         detail = f"exit {rc}" if st == "OK" else st
         print(f"  {'PASS' if ok else 'FAIL'}  {lbl}: {detail} want {want & 0xFF}")
+    # the NaN step (nbn_rax) is an integer test: the image holds its bytes once and no ucomisd (66 0F 2E)
+    image = emit(M("let z:f64=0.0; return __mind_f64_to_bits(z/z);"))
+    ok = image.count(NAN_STEP) == 1 and b"\x66\x0f\x2e" not in image
+    fails += not ok
+    print(f"  {'PASS' if ok else 'FAIL'}  the NaN step is an integer test")
     print("== REFUSED float shapes (MUST fail-closed to 0B, never wrong bytes) ==")
     for lbl, src in REFUSED:
         st, rc = run(src)

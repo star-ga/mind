@@ -1,0 +1,235 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The bits of an f64 that a program can see, on the native backend.
+//
+// RULE: every NaN whose bits can be seen is 0x7FF8000000000000. The bits do not
+// depend on the operation that made the NaN, on a payload that the program gave
+// it, or on what the compiler can prove about its origin. No other value changes.
+//
+// Inside a function a slot can hold any NaN, because the arithmetic, the
+// comparisons and the casts to an integer treat all of them alike. The step
+// (nbn_rax) is at each place where the bits leave that model:
+//   bits to f64          the result of __mind_bits_to_f64
+//   f64 to bits, store   each f64 argument of an intrinsic
+//   record, array        the value of an f64 field or element of a literal
+//   cast                 `x as f64` of an f64
+// A load needs no step: what the program loads meets one of these places before
+// its bits show. A call of C code takes no f64 today (nbx_arg_ok, nb_fc_stage refuse
+// it); when it does, its f64 arguments and its f64 result are two more places.
+//
+// The step is a test of integers. A comparison of floats would leave the choice
+// of the bits to the floating point unit or to an optimizer.
+//
+// The same bytes on aarch64, value in x0:
+//   and x9, x0, #0x7fffffffffffffff ; mov x10, #0x7ff0000000000000 ;
+//   mov x11, #0x7ff8000000000000 ; cmp x9, x10 ; csel x0, x11, x0, gt
+// and the sign flip of nbn_neg: eor x0, x0, #0x8000000000000000.
+
+import std.string;
+import nb_ast;
+import nb_emit_core;
+import nb_parse_words;
+
+// The NaN that a program sees.
+pub fn nbn_nan() -> i64 {
+    9221120237041090560
+}
+
+// The bits of +inf: the magnitude of a NaN is above it, of every other value not.
+pub fn nbn_inf() -> i64 {
+    9218868437227405312
+}
+
+// rax holds the bits of an f64: if (rax & 0x7FFFFFFFFFFFFFFF) > nbn_inf() then rax = nbn_nan().
+//   49 89 C2 mov r10,rax ; 49 0F BA F2 3F btr r10,63 ; 49 BB <inf> movabs r11,inf ;
+//   4D 39 DA cmp r10,r11 ; 7E 0A jle +10 ; 48 B8 <nan> movabs rax,nan
+// r10 and r11 carry no argument of a call and no value of the emitter.
+pub fn nbn_rax(code: String) -> String {
+    let c1: String = nb_le(code, 4607949943578200393, 8);
+    let c2: String = nb_le(c1, 47945, 2);
+    let c3: String = nb_le(c2, nbn_inf(), 8);
+    let c4: String = nb_le(c3, 51870605629864269, 7);
+    nb_le(c4, nbn_nan(), 8)
+}
+
+// The step on the f64 in the frame slot at `disp`.
+pub fn nbn_slot(code: String, disp: i64) -> String {
+    nb_store_rax(nbn_rax(nb_load_rax(code, disp)), disp)
+}
+
+// Copy the f64 of slot `from` to slot `to` with the step.
+pub fn nbn_copy(code: String, from: i64, to: i64) -> String {
+    nb_store_rax(nbn_rax(nb_load_rax(code, from)), to)
+}
+
+// Store the f64 of slot `from` at the address in slot `addr`, with the step:
+//   ... ; 48 89 C1 mov rcx,rax ; mov rax,[addr] ; 48 89 08 mov [rax],rcx
+pub fn nbn_store(code: String, addr: i64, from: i64) -> String {
+    let c1: String = nb_le(nbn_rax(nb_load_rax(code, from)), 12683592, 3);
+    nb_le(nb_load_rax(c1, addr), 559432, 3)
+}
+
+// `-x` of the f64 in slot `from`: the sign bit flips (48 0F BA F8 3F btc rax,63), so
+// -(0.0) is -0.0. `0.0 - x` gives +0.0 there.
+pub fn nbn_neg(code: String, from: i64, to: i64) -> String {
+    nb_store_rax(nb_le(nb_load_rax(code, from), 274755882824, 5), to)
+}
+
+// 1 iff the value of `node` is no NaN or already the canonical one, for a reason that the
+// node itself shows: a literal (or its negation), a cast to f64 (an integer is never a NaN,
+// an f64 takes the step in the cast), a call of __mind_bits_to_f64 (it takes the step).
+// A name, a load, an operation or a call can give any NaN.
+pub fn nbn_known(buf: i64, node: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_paren() {
+        return nbn_known(buf, ast_child0(node));
+    }
+    if k == ast_float_lit() {
+        return 1;
+    }
+    if k == ast_neg() {
+        return nbn_is_lit(ast_child0(node));
+    }
+    if k == ast_cast() {
+        if ast_aux(node) == nb_castw_f64() {
+            return 1;
+        }
+        return 0;
+    }
+    if k == ast_call() {
+        return nbn_is_from_bits(buf, ast_span_lo(ast_child0(node)), ast_span_hi(ast_child0(node)));
+    }
+    0
+}
+
+pub fn nbn_is_lit(node: i64) -> i64 {
+    if ast_kind(node) == ast_paren() {
+        return nbn_is_lit(ast_child0(node));
+    }
+    if ast_kind(node) == ast_float_lit() {
+        return 1;
+    }
+    0
+}
+
+// 1 iff buf[lo, hi) is `__mind_bits_to_f64` (18 bytes; the suffix is `bits_to_f64`).
+pub fn nbn_is_from_bits(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo != 18 {
+        return 0;
+    }
+    if load_byte(buf, lo) != 95 {
+        return 0;
+    }
+    nb_intr_sfx_eq(buf, lo + 7, 98, 105, 116, 115, 95, 116, 111, 95, 102, 54, 52)
+}
+
+// The type tag of a slot: 0 not an f64, 1 an f64, 1 + d the address of an array of
+// f64 cells with d dimensions. The tag of the array gives the tag of its elements, so that a
+// loaded element is an f64 whatever expression made the array.
+pub fn nbn_array_tag(elem: i64) -> i64 {
+    if elem == 0 {
+        return 0;
+    }
+    elem + 1
+}
+
+pub fn nbn_elem_tag(array: i64) -> i64 {
+    if array < 2 {
+        return 0;
+    }
+    array - 1
+}
+
+// The tag where only the value itself counts: an address is an integer.
+pub fn nbn_scalar_tag(tag: i64) -> i64 {
+    if tag == 1 {
+        return 1;
+    }
+    0
+}
+
+// The tag of a written type: `f64`, `[f64; N]`, `[[f64; N]; M]`, 0 for every other type.
+pub fn nbn_type_tag(buf: i64, lo: i64, hi: i64) -> i64 {
+    if lo >= hi {
+        return 0;
+    }
+    let c: i64 = load_byte(buf, lo);
+    if c == 91 {
+        return nbn_array_tag(nbn_type_tag(buf, lo + 1, hi));
+    }
+    if c <= 32 {
+        return nbn_type_tag(buf, lo + 1, hi);
+    }
+    if hi - lo < 3 {
+        return 0;
+    }
+    if is_ident_f64(buf, lo, lo + 3) == 0 {
+        return 0;
+    }
+    if hi - lo == 3 {
+        return 1;
+    }
+    nbn_ends_word(load_byte(buf, lo + 3))
+}
+
+// 1 iff the byte `c` cannot go on with a name: a space, `;` or `]`.
+pub fn nbn_ends_word(c: i64) -> i64 {
+    if c <= 32 {
+        return 1;
+    }
+    if c == 59 {
+        return 1;
+    }
+    if c == 93 {
+        return 1;
+    }
+    0
+}
+
+// The step on the value of `node`, an f64, in the slot at `disp`.
+pub fn nbn_step(code: String, buf: i64, node: i64, disp: i64) -> String {
+    if nbn_known(buf, node) == 1 {
+        return code;
+    }
+    nbn_slot(code, disp)
+}
+
+// 1 iff the 11 bytes at buf[i..i+11) are b0..b10 (an intrinsic-name suffix).
+pub fn nb_intr_sfx_eq(buf: i64, i: i64, b0: i64, b1: i64, b2: i64, b3: i64, b4: i64, b5: i64, b6: i64, b7: i64, b8: i64, b9: i64, b10: i64) -> i64 {
+    if load_byte(buf, i) != b0 {
+        return 0;
+    }
+    if load_byte(buf, i + 1) != b1 {
+        return 0;
+    }
+    if load_byte(buf, i + 2) != b2 {
+        return 0;
+    }
+    if load_byte(buf, i + 3) != b3 {
+        return 0;
+    }
+    if load_byte(buf, i + 4) != b4 {
+        return 0;
+    }
+    if load_byte(buf, i + 5) != b5 {
+        return 0;
+    }
+    if load_byte(buf, i + 6) != b6 {
+        return 0;
+    }
+    if load_byte(buf, i + 7) != b7 {
+        return 0;
+    }
+    if load_byte(buf, i + 8) != b8 {
+        return 0;
+    }
+    if load_byte(buf, i + 9) != b9 {
+        return 0;
+    }
+    if load_byte(buf, i + 10) != b10 {
+        return 0;
+    }
+    1
+}
