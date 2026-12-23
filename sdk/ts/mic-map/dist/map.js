@@ -2,7 +2,7 @@
 // Licensed under the STARGA MIC/MAP License, Version 1.0 (see LICENSE).
 // MIC/MAP TypeScript SDK — STARGA Inc.
 import { MapDecodeError, MapEncodeError } from "./errors.js";
-import { readNumbered, writeNumbered } from "./map_numbered.js";
+import { MAX_LIST_DEPTH, readNumbered, writeNumbered } from "./map_numbered.js";
 // ─── Encoder ────────────────────────────────────────────────────────────────
 /**
  * Encode a MapFrame to its wire text (no trailing newline): one line, and the lines of `body`.
@@ -178,14 +178,15 @@ function parseFields(s) {
 }
 /**
  * Parse a single MapValue from the front of s. Returns [value, charsConsumed].
- * When inList=true, stops at ',' and ']' in addition to whitespace.
+ * In a list (depth > 0), stops at ',' and ']' in addition to whitespace.
  */
-function parseValue(s, inList = false) {
+function parseValue(s, depth = 0) {
+    const inList = depth > 0;
     if (s.length === 0)
         throw new MapDecodeError("expected value, got empty string");
     // List: [...]
     if (s[0] === "[")
-        return parseList(s);
+        return parseList(s, depth);
     // Quoted string: "..."
     if (s[0] === '"')
         return parseQuotedString(s);
@@ -208,7 +209,9 @@ function parseValue(s, inList = false) {
     // Bareword string
     return [tok, consumed];
 }
-function parseList(s) {
+function parseList(s, depth) {
+    if (depth === MAX_LIST_DEPTH)
+        throw new MapDecodeError(`more than ${MAX_LIST_DEPTH} levels of lists`);
     // s starts with '['
     let i = 1;
     const items = [];
@@ -225,7 +228,7 @@ function parseList(s) {
             while (i < s.length && /\s/.test(s[i]))
                 i++;
         }
-        const [val, consumed] = parseValue(s.slice(i), true);
+        const [val, consumed] = parseValue(s.slice(i), depth + 1);
         items.push(val);
         i += consumed;
     }

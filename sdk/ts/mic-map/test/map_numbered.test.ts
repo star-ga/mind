@@ -155,6 +155,16 @@ describe("MAP — numbered lines that are refused", () => {
   });
 });
 
+describe("MAP — the depth of a list", () => {
+  const list = (depth: number) => "[".repeat(depth) + "]".repeat(depth);
+
+  it.each(["@1 x k=", "=ok k="])("%s: reads 1000 levels, and refuses more with the typed error", start => {
+    expect(encodeMap(decodeMap(start + list(1000)))).toBe(start + list(1000));
+    expect(() => decodeMap(start + list(1001))).toThrow(MapDecodeError);
+    expect(() => decodeMap(start + list(100_000))).toThrow(MapDecodeError);
+  });
+});
+
 describe("MAP — encode writes no frame that reads back different", () => {
   it("puts the message last, whatever the order of the fields", () => {
     expect(encodeMap({ kind: "err", seq: 1n, code: "E1", fields: { msg: "a", line: 1n } })).toBe('=1 err code=E1 line=1 msg="a"');

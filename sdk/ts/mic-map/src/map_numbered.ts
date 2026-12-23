@@ -21,6 +21,8 @@ type Fields = Record<string, MapValue>;
 
 const MAX_SEQ = (1n << 64n) - 1n;
 const HEREDOC = "<<EOF";
+/** The levels of a list in a list that decode reads: more would end at the call stack, not with MapDecodeError. */
+export const MAX_LIST_DEPTH = 1000;
 
 // White space as the server trims it (Unicode White_Space). `\s` differs: it lacks U+0085 and has U+FEFF.
 const WS = "\\t-\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
@@ -143,10 +145,13 @@ function readFields(s: string): { fields: Fields; rest: string } {
 }
 
 /** The typed value of a word, when it writes the same word again. If not, the word as a string. */
-function readWord(w: string): MapValue {
+function readWord(w: string, depth = 0): MapValue {
   if (w === "true" || w === "false") return w === "true";
   if (/^(0|-?[1-9]\d*)$/.test(w)) return BigInt(w);
   if (/^0x([0-9a-f]{2})*$/.test(w)) return Uint8Array.from(w.slice(2).match(/../g) ?? [], h => parseInt(h, 16));
-  if (w.length > 1 && w.startsWith("[") && w.endsWith("]")) return w === "[]" ? [] : w.slice(1, -1).split(",").map(readWord);
+  if (w.length > 1 && w.startsWith("[") && w.endsWith("]")) {
+    if (depth === MAX_LIST_DEPTH) throw new MapDecodeError(`more than ${MAX_LIST_DEPTH} levels of lists`);
+    return w === "[]" ? [] : w.slice(1, -1).split(",").map(item => readWord(item, depth + 1));
+  }
   return w;
 }
