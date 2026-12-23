@@ -525,7 +525,7 @@ fn plain_project_imports_are_declarations() {
         Ok(())
     );
     assert!(source_admits("import helper as h;\nfn main() -> i64 { return 0; }").is_err());
-    assert!(source_admits("struct P { x: i64 }\nfn main() -> i64 { return 0; }").is_err());
+    assert!(source_admits("type P = i64;\nfn main() -> i64 { return 0; }").is_err());
 }
 
 /// A refusal names the function and the byte offset of the refused node, so a
@@ -537,11 +537,11 @@ fn rejections_name_the_function_and_offset() {
     assert_eq!(err.construct, "lane.type.mismatch");
     assert_eq!(err.function.as_deref(), Some("bad"));
     assert_eq!(err.at, Some(src.find("let y").unwrap()));
-    let top = "fn main() -> i64 { return 0; }\nstruct P { x: i64 }\n";
+    let top = "fn main() -> i64 { return 0; }\ntype P = i64;\n";
     let err = source_admits(top).unwrap_err();
     assert_eq!(err.construct, "lane.source.top_level");
     assert_eq!(err.function, None);
-    assert_eq!(err.at, Some(top.find("struct").unwrap()));
+    assert_eq!(err.at, Some(top.find("type").unwrap()));
 }
 
 /// A branch that surely leaves does not reach the merge. Lowering forwards the

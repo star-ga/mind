@@ -23,7 +23,7 @@
 # 10 bytes that ends in `ry`) and another attribute stay refused (control). Every E2502 row also runs through the front door: for a source that
 # holds the word, the bridge runs the compiler once before each Rust check (the mark step), and its E2502 line ends the build with status 3
 # (`front_rc`) and no image, also for a marked struct that a fn uses. A const with another attribute stays `lane.source.const_attributes`, an
-# unmarked struct, enum or type alias stays `lane.source.top_level` (rawmem_control_front_*), the word in a comment builds (rawmem_control_comment_word).
+# unmarked struct or enum with no use builds and an unmarked type alias stays `lane.source.top_level` (rawmem_control_front_*), the word in a comment builds (rawmem_control_comment_word).
 # They run in the default run, and against the stage1 minted from this tree (ci.yml, `--only rawmem`).
 [
  {"id": "libc3_readlink", "family": "libc_rows", "fixture": "testdata/native_libc_rows/readlink_probe.mind",
@@ -153,11 +153,11 @@
   "fixture": "#[inline]\nconst K: i64 = 7;\nfn main() -> i64 {\n    return K;\n}"},
  {"id": "rawmem_control_front_const_mark_and_other", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "front_door": True, "front_rc": 3, "refusal": "E2502", "stderr_forbidden": "unsupported construct", "stderr_required": "E2502",
   "fixture": "#[raw_memory]\n#[inline]\nconst K: i64 = 7;\nfn main() -> i64 {\n    return K;\n}"},
- {"id": "rawmem_control_front_struct_unmarked", "family": "rawmem", "mark": "nbrawm01", "front_door": True, "stderr_required": "lane.source.top_level",
+ {"id": "rawmem_control_front_struct_unmarked", "family": "rawmem", "mark": "nbrawm01", "front_door": True, "expect_exit": 7,
   "fixture": "struct P {\n    a: i64,\n}\nfn main() -> i64 {\n    return 7;\n}"},
- {"id": "rawmem_control_front_struct_other_attr", "family": "rawmem", "mark": "nbrawm01", "front_door": True, "stderr_required": "lane.source.top_level",
+ {"id": "rawmem_control_front_struct_other_attr", "family": "rawmem", "mark": "nbrawm01", "front_door": True, "expect_exit": 7,
   "fixture": "#[inline]\nstruct P {\n    a: i64,\n}\nfn main() -> i64 {\n    return 7;\n}"},
- {"id": "rawmem_control_front_enum_unmarked", "family": "rawmem", "mark": "nbrawm01", "front_door": True, "stderr_required": "lane.source.top_level",
+ {"id": "rawmem_control_front_enum_unmarked", "family": "rawmem", "mark": "nbrawm01", "front_door": True, "expect_exit": 7,
   "fixture": "enum E {\n    A,\n}\nfn main() -> i64 {\n    return 7;\n}"},
  {"id": "rawmem_control_front_type_alias_unmarked", "family": "rawmem", "mark": "nbrawm01", "front_door": True, "stderr_required": "lane.source.top_level",
   "fixture": "type T = i64;\nfn main() -> i64 {\n    return 7;\n}"},
@@ -189,5 +189,5 @@
  {"id": "rawmem_reject_spaced_form", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "front_door": True, "front_rc": 3, "refusal": "E2502", "stderr_forbidden": "unsupported construct", "stderr_required": "E2502", "fixture": "# [ raw_memory ]\nconst K: i64 = 7;\nfn main() -> i64 {\n    return K;\n}"},
  {"id": "rawmem_reject_struct_beside_shadow", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "front_door": True, "front_rc": 3, "refusal": "E2502", "stderr_forbidden": "unsupported construct", "stderr_required": "E2502", "fixture": "#[raw_memory]\nstruct P {\n    a: i64,\n}\nfn main() -> i64 {\n    let x: i64 = 1;\n    {\n        let x: i64 = 2;\n    }\n    return 7;\n}"},
  {"id": "rawmem_control_comment_word", "family": "rawmem", "mark": "nbrawm01", "direct_feed": True, "front_door": True, "expect_exit": 7, "fixture": "// raw_memory is only a word here\nfn main() -> i64 {\n    return 7;\n}"},
- {"id": "rawmem_control_front_fn_beside_struct", "family": "rawmem", "mark": "nbrawm01", "front_door": True, "stderr_required": "lane.source.top_level", "fixture": "struct P {\n    a: i64,\n}\n#[raw_memory]\nfn seven() -> i64 {\n    return 7;\n}\nfn main() -> i64 {\n    return seven();\n}"},
+ {"id": "rawmem_control_front_fn_beside_struct", "family": "rawmem", "mark": "nbrawm01", "front_door": True, "expect_exit": 7, "fixture": "struct P {\n    a: i64,\n}\n#[raw_memory]\nfn seven() -> i64 {\n    return 7;\n}\nfn main() -> i64 {\n    return seven();\n}"},
 ]

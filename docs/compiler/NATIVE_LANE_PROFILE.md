@@ -72,6 +72,23 @@ the compiler that carries the `nblane02` mark. A compiler that does not carry
 `nblane02` is refused by the host before this predicate runs. The host does
 not apply the historical frozen profile to that compiler.
 
+A type declaration has no code. A `struct` and an `enum` that is not `pub` are
+admitted as declarations when each field or payload type is a type of this
+profile, and the name is new and is not `String`, `unit`, `i64`, `f64` or `bool`. A `module` block
+is admitted when it holds one or more plain imports and nothing else. Each use of
+the declared type refuses: a type position (`lane.type.named`), a struct literal
+(`lane.source.struct`), a variant (`lane.source.unbound`, `lane.call.unknown`) and
+a `match` (`lane.source.match`). `module m { }` stays refused
+(`lane.source.top_level`): it has the same syntax tree as the file header
+`module m`, and the compiler reads the item after a header as part of it.
+
+`unit` is admitted as the type of a parameter. Its value is the call of a function
+with no written result. A `unit` value can only be a statement, a `unit` argument
+or an assignment to a `unit` parameter; a binding of it and each other use refuse.
+A written result `unit` refuses (`lane.type.named`): the compiler has no trace hash
+for a function with no result, and the list of such conformance programs
+(`testdata/native_canaries/SOURCE_NOTES.tsv`) may only become shorter.
+
 Canonical intrinsic contracts supply the existing exact i64 ABI for allocation,
 loads, stores, read and write. The canonical contract marks store results
 DiscardOnly because the historical frozen seed leaves their result slot

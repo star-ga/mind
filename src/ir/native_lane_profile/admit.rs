@@ -371,6 +371,10 @@ pub(super) fn signature(fd: &ast::FnDefData) -> Check<Signature> {
     {
         return reject("lane.source.function_contract");
     }
+    // The compiler has no trace hash for a function with no result: no new form of one is admitted.
+    if matches!(&fd.ret_type, Some(TypeAnn::Named(n)) if n == "unit") {
+        return reject("lane.type.named");
+    }
     Ok(Signature {
         params: fd
             .params
@@ -474,6 +478,9 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
             .map_err(|r| r.located(node.span().start()))?;
         }
     }
+    // A declared type must not take a name that is typed by its spelling, or a name twice.
+    let mut taken = BTreeSet::from(["String", "unit", "i64", "f64", "bool"]);
+    let plain_import = |s: &Node| matches!(s, Node::Import { alias: None, .. });
     for node in &source.items {
         let checked: Check<()> = match node {
             Node::FnDef(fd, _) => walk_function(fd, &functions[&fd.name], &globals, callees, true)
@@ -490,6 +497,23 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
             Node::Export {
                 names, category, ..
             } if category.is_none() && names.iter().all(|n| callees.user.contains_key(n)) => Ok(()),
+            Node::StructDef { name, fields, .. } if taken.insert(name) => fields
+                .iter()
+                .try_for_each(|f| names::scalar_named(&f.ty).map(drop)),
+            Node::EnumDef {
+                is_pub: false,
+                name,
+                variants,
+                ..
+            } if taken.insert(name) => variants
+                .iter()
+                .flat_map(|v| &v.payload)
+                .try_for_each(|ty| names::scalar_named(ty).map(drop)),
+            // `module m { }` has the syntax tree of a file header `module m`, and the
+            // compiler swallows the item after a header: an empty block refuses.
+            Node::Block { stmts, .. } if !stmts.is_empty() && stmts.iter().all(plain_import) => {
+                Ok(())
+            }
             _ => reject("lane.source.top_level"),
         };
         checked.map_err(|r| r.located(node.span().start()))?;

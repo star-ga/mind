@@ -107,6 +107,7 @@ pub(super) fn scalar(ann: &TypeAnn) -> Check<Ty> {
         TypeAnn::ScalarF64 => Ok(Ty::F64),
         TypeAnn::ScalarF32 => reject("lane.type.non_f64_float"),
         TypeAnn::Named(name) if name == "String" => Ok(Ty::I64),
+        TypeAnn::Named(name) if name == "unit" => Ok(Ty::Unit),
         TypeAnn::ScalarI32
         | TypeAnn::ScalarU32
         | TypeAnn::Named(_)

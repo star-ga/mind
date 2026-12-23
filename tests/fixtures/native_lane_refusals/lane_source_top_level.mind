@@ -1,3 +1,4 @@
-// lane.source.top_level: a struct declaration.
+// lane.source.top_level: a trait declaration with a method.
+trait T { fn f(self) -> i64 }
 struct P { x: i64 }
 fn main() -> i64 { return 0; }
