@@ -56,7 +56,7 @@ CI_ROWS = len(re.findall(r"^ +[^#\n]*cargo test ", re.search(r"\n  build_test:\n
 # Everything the lint reads, copied into a scratch git repo: a mutation never touches the working tree.
 COPIED = (
     ".github/required-ci-jobs.tsv",
-    ".github/workflows/docs-claims.yml",
+    ".github/workflows/docs-claims.yml", ".github/workflows/map-sdk.yml",
     ".github/workflows/ci.yml",
     ".github/workflows/release.yml",
     ".githooks/pre-commit",
