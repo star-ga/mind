@@ -113,6 +113,9 @@ new digests in `tests/fixtures/strlit_unchanged_rebless.tsv`.
   `nb_name_slot`, the one lookup of a name. It gives a slot, the innermost declaration first.
 - `nb_twin_refuse.mind`: The forms that the reference lowers in another way than the mic@3 twin: the twin refuses
   them, so an image has no false trace hash.
+- `nb_note_class.mind`: The proven class: the forms whose trace hash is equal to the one of the reference in rows. Every
+  other program gets the hash of its source (note type 2) with the same code.
+- `nb_note_words.mind`: The words and marks of a program of that class, read from its tokens.
 - `nb_type_tag.mind`: The tags of the slots (integer, f64, an array of f64) and the cast of an integer to f64.
 - `nb_value_type.mind`: The type of a native value (i64 class or f64): one tag for each slot,
   written where the value is made and read by `nb_value_dtype`. No reader asks a name or an

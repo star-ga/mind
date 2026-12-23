@@ -1,0 +1,399 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The class of programs whose image carries the trace hash (note type 1). Each form of the
+// class is in rows whose note is equal to the hash of the reference front end. Every other
+// program gets the hash of its source (note type 2) with the same code.
+//
+// Every answer is 0 for a form of the class, else 1. A token, a node, a type or a nesting
+// that this file does not name is not in the class, so a new form of the language starts
+// outside of it. To widen the class: first the rows (check_trace_rows), then the arm here.
+//
+//   items       functions with parameters and a result of i64 or f64, one for each name
+//   statements  a typed `let` of a new name, an assignment, `return` as the last one, `if`,
+//               `while` and a range `for` in the body of the function, a call, a last value
+//   in an `if`  an assignment, `return`, `if`; no f64 in a function with an `if`
+//   in a loop   an assignment, a call
+//   values      literals, names, the operators on two values, a call of a function of the
+//               program, parentheses, the minus of a literal or a name
+//
+// Not in the class: a std function, a conversion, each integer type but i64, bool, a
+// record, array, text or constant, `&&`, `||`, `!`, `match`, an `if` that is a value.
+// PART RULE: intrinsics and other parts only.
+
+import std.vec;
+import nb_ast;
+import nb_const_names;
+import nb_emit_core;
+import nb_lastdef;
+import nb_narrow_code;
+import nb_note_words;
+import nb_parse_words;
+import nb_table;
+import nb_walk_ask;
+
+// c = [source, count of items, items, first byte of the user part, names of this function,
+// f64 in this function, `if` in this function].
+// ===== The program =====
+
+pub fn nbnc_outside(toks: Vec, src: i64, items: i64, n: i64, user_lo: i64, src_len: i64) -> i64 {
+    if nbnc_tokens(toks, src, user_lo) + nbnc_bytes(src, user_lo, src_len) != 0 {
+        return 1;
+    }
+    // The stream of the caller has no table of the constants.
+    let named: Vec = cn_attach(toks, src);
+    let c: i64 = __mind_alloc(56);
+    __mind_store_i64(c, src);
+    __mind_store_i64(c + 8, n);
+    __mind_store_i64(c + 16, items);
+    __mind_store_i64(c + 24, user_lo);
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        r = nbnc_item(c, named, __mind_load_i64(items + i * 8), r);
+        i = i + 1;
+    }
+    r
+}
+
+pub fn nbnc_item(c: i64, toks: Vec, item: i64, r: i64) -> i64 {
+    if r != 0 {
+        return r;
+    }
+    if ast_span_lo(item) < __mind_load_i64(c + 24) {
+        return 0;
+    }
+    if ast_kind(item) != ast_fn_def() {
+        return 1;
+    }
+    nbnc_fn(c, toks, item)
+}
+
+// ===== A function =====
+
+pub fn nbnc_fn(c: i64, toks: Vec, f: i64) -> i64 {
+    let src: i64 = __mind_load_i64(c);
+    let name: i64 = ast_child0(f);
+    let body: i64 = ast_child2(f);
+    // The name of one function only, with its parameters directly behind it.
+    if nbnc_named(c, name) != 1 {
+        return 1;
+    }
+    if load_byte(src, ast_span_hi(name)) != 40 {
+        return 1;
+    }
+    __mind_store_i64(c + 32, nbtb_new(2, 16, 0));
+    __mind_store_i64(c + 40, 0);
+    __mind_store_i64(c + 48, 0);
+    if nbnc_result(c, src, f, body) != 0 {
+        return 1;
+    }
+    if nbnc_params(c, toks, ast_child1(f), ast_aux(f) / 2, 0) != 0 {
+        return 1;
+    }
+    if nbnc_block(c, toks, body, 0) != 0 {
+        return 1;
+    }
+    __mind_load_i64(c + 40) * __mind_load_i64(c + 48)
+}
+
+// The result is written as `-> i64 {` or `-> f64 {`.
+pub fn nbnc_result(c: i64, src: i64, f: i64, body: i64) -> i64 {
+    let lo: i64 = ast_span_lo(f);
+    let hi: i64 = skip_signature_trivia_back(src, ast_span_lo(body) - 1, lo) + 1;
+    if is_direct_return_type_start(src, hi - 3, lo) == 0 {
+        return 1;
+    }
+    nbnc_type(c, src, hi - 3, hi)
+}
+
+pub fn nbnc_type(c: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    if is_ident_i64(src, lo, hi) == 1 {
+        return 0;
+    }
+    if is_ident_f64(src, lo, hi) == 1 {
+        __mind_store_i64(c + 40, 1);
+        return 0;
+    }
+    1
+}
+
+pub fn nbnc_params(c: i64, toks: Vec, list: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let p: i64 = __mind_load_i64(list + i * 8);
+    let ty: i64 = ast_child1(p);
+    if ty == 0 {
+        return 1;
+    }
+    if nbnc_type(c, __mind_load_i64(c), ast_span_lo(ty), ast_span_hi(ty)) != 0 {
+        return 1;
+    }
+    if nbnc_bind(c, toks, ast_child0(p)) != 0 {
+        return 1;
+    }
+    nbnc_params(c, toks, list, n, i + 1)
+}
+
+// ===== Names =====
+
+// The functions with the name of the leaf: 1 for each of the program, 2 for each of std.
+// So 1 is: one function of the program and no std function.
+pub fn nbnc_named(c: i64, leaf: i64) -> i64 {
+    let items: i64 = __mind_load_i64(c + 16);
+    let n: i64 = __mind_load_i64(c + 8);
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        r = r + nbnc_same_fn(c, __mind_load_i64(items + i * 8), leaf);
+        i = i + 1;
+    }
+    r
+}
+
+pub fn nbnc_same_fn(c: i64, item: i64, leaf: i64) -> i64 {
+    if ast_kind(item) != ast_fn_def() {
+        return 0;
+    }
+    let name: i64 = ast_child0(item);
+    let same: i64 = span_bytes_equal(__mind_load_i64(c), ast_span_lo(name), ast_span_hi(name), ast_span_lo(leaf), ast_span_hi(leaf));
+    if ast_span_lo(item) < __mind_load_i64(c + 24) {
+        return same * 2;
+    }
+    same
+}
+
+// A new name of the function: no name of it, no function and no constant has it.
+pub fn nbnc_bind(c: i64, toks: Vec, leaf: i64) -> i64 {
+    if ast_kind(leaf) != ast_ident() {
+        return 1;
+    }
+    let src: i64 = __mind_load_i64(c);
+    let lo: i64 = ast_span_lo(leaf);
+    let hi: i64 = ast_span_hi(leaf);
+    if span_is_for_counter(src, lo, hi) == 1 {
+        return 1;
+    }
+    if cn_is_const(toks, src, lo, hi) + nbnc_named(c, leaf) + nbnc_bound(c, src, lo, hi) != 0 {
+        return 1;
+    }
+    let row: i64 = nbtb_add(__mind_load_i64(c + 32));
+    __mind_store_i64(row, lo);
+    __mind_store_i64(row + 8, hi);
+    0
+}
+
+pub fn nbnc_bound(c: i64, src: i64, lo: i64, hi: i64) -> i64 {
+    let t: i64 = __mind_load_i64(c + 32);
+    let n: i64 = nbtb_count(t);
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let row: i64 = nbtb_row(t, i);
+        r = r + span_bytes_equal(src, lo, hi, __mind_load_i64(row), __mind_load_i64(row + 8));
+        i = i + 1;
+    }
+    r
+}
+
+pub fn nbnc_name(c: i64, leaf: i64) -> i64 {
+    if ast_kind(leaf) != ast_ident() {
+        return 1;
+    }
+    1 - nbnc_bound(c, __mind_load_i64(c), ast_span_lo(leaf), ast_span_hi(leaf))
+}
+
+// ===== Statements =====
+
+// `place` is 0 in the body of the function, 1 in a branch and 2 in the body of a loop.
+pub fn nbnc_block(c: i64, toks: Vec, block: i64, place: i64) -> i64 {
+    if ast_kind(block) != ast_block() {
+        return 1;
+    }
+    let list: i64 = ast_child0(block);
+    let n: i64 = ast_aux(block);
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        r = nbnc_stmt(c, toks, __mind_load_i64(list + i * 8), place, n - i, r);
+        i = i + 1;
+    }
+    r
+}
+
+// `left` = 1 for the last statement of its block.
+pub fn nbnc_stmt(c: i64, toks: Vec, s: i64, place: i64, left: i64, r: i64) -> i64 {
+    if r != 0 {
+        return r;
+    }
+    let k: i64 = ast_kind(s);
+    if k == ast_assign() {
+        return nbnc_name(c, ast_child0(s)) + nbnc_value(c, ast_child2(s));
+    }
+    if k == ast_call() {
+        if place == 1 {
+            return 1;
+        }
+        return nbnc_value(c, s);
+    }
+    if place == 2 {
+        return 1;
+    }
+    if k == ast_return() {
+        if left != 1 {
+            return 1;
+        }
+        return nbnc_value(c, ast_child0(s));
+    }
+    if k == ast_if() {
+        return nbnc_if(c, toks, s);
+    }
+    if place == 1 {
+        return 1;
+    }
+    if k == ast_let() {
+        return nbnc_let(c, toks, s);
+    }
+    if k == ast_while() {
+        return nbnc_value(c, ast_child0(s)) + nbnc_block(c, toks, ast_child1(s), 2);
+    }
+    if left != 1 {
+        return 1;
+    }
+    nbnc_tail(c, s)
+}
+
+pub fn nbnc_if(c: i64, toks: Vec, s: i64) -> i64 {
+    __mind_store_i64(c + 48, 1);
+    if nbnc_value(c, ast_child0(s)) + nbnc_block(c, toks, ast_child1(s), 1) != 0 {
+        return 1;
+    }
+    if ast_child2(s) == 0 {
+        return 0;
+    }
+    nbnc_block(c, toks, ast_child2(s), 1)
+}
+
+// The variable of a range has an empty type leaf (for_type_leaf) and is an i64. An f64
+// that takes the value of a name is another form.
+pub fn nbnc_let(c: i64, toks: Vec, s: i64) -> i64 {
+    let ty: i64 = ast_child1(s);
+    let v: i64 = ast_child2(s);
+    if ty == 0 {
+        return 1;
+    }
+    if nbnc_value(c, v) + nbnc_bind(c, toks, ast_child0(s)) != 0 {
+        return 1;
+    }
+    if ast_span_lo(ty) == ast_span_hi(ty) {
+        return 0;
+    }
+    if nbnc_type(c, __mind_load_i64(c), ast_span_lo(ty), ast_span_hi(ty)) != 0 {
+        return 1;
+    }
+    if is_ident_f64(__mind_load_i64(c), ast_span_lo(ty), ast_span_hi(ty)) == 0 {
+        return 0;
+    }
+    nbnc_one_of(ast_kind(v), ast_ident(), ast_paren(), ast_paren(), ast_paren())
+}
+
+// The value of the function: no `;` stands behind it.
+pub fn nbnc_tail(c: i64, s: i64) -> i64 {
+    if nbnc_closes(__mind_load_i64(c), ast_span_hi(s)) == 0 {
+        return 1;
+    }
+    nbnc_value(c, s)
+}
+
+pub fn nbnc_closes(src: i64, at: i64) -> i64 {
+    let b: i64 = load_byte(src, at);
+    if nbnc_one_of(b, 32, 10, 10, 10) == 1 {
+        return nbnc_closes(src, at + 1);
+    }
+    if b == 125 {
+        return 1;
+    }
+    0
+}
+
+// ===== Values =====
+
+pub fn nbnc_value(c: i64, v: i64) -> i64 {
+    if v == 0 {
+        return 1;
+    }
+    let k: i64 = ast_kind(v);
+    if k == ast_ident() {
+        return nbnc_name(c, v);
+    }
+    if k == ast_int_lit() {
+        return nbnc_number(c, v);
+    }
+    if k == ast_float_lit() {
+        __mind_store_i64(c + 40, 1);
+        return 0;
+    }
+    if k == ast_binop() {
+        if nbnc_value(c, ast_child0(v)) != 0 {
+            return 1;
+        }
+        return nbnc_value(c, ast_child1(v));
+    }
+    if k == ast_paren() {
+        return nbnc_value(c, ast_child0(v));
+    }
+    if k == ast_neg() {
+        return nbnc_minus(c, ast_child0(v));
+    }
+    if k == ast_call() {
+        return nbnc_call(c, v);
+    }
+    1
+}
+
+// A number of the source, or the step of a range (no text stands for it).
+pub fn nbnc_number(c: i64, v: i64) -> i64 {
+    if ast_lit_named(v) == 1 {
+        return 1;
+    }
+    if ast_span_lo(v) == ast_span_hi(v) {
+        return 0;
+    }
+    let b: i64 = load_byte(__mind_load_i64(c), ast_span_lo(v));
+    if b < 48 {
+        return 1;
+    }
+    if b > 57 {
+        return 1;
+    }
+    0
+}
+
+pub fn nbnc_minus(c: i64, v: i64) -> i64 {
+    if nbnc_one_of(ast_kind(v), ast_ident(), ast_int_lit(), ast_float_lit(), ast_float_lit()) == 0 {
+        return 1;
+    }
+    nbnc_value(c, v)
+}
+
+// The callee is one function of the program and no name of this function.
+pub fn nbnc_call(c: i64, v: i64) -> i64 {
+    let callee: i64 = ast_child0(v);
+    if nbnc_name(c, callee) * nbnc_one_of(ast_kind(callee), ast_ident(), ast_ident(), ast_ident(), ast_ident()) == 0 {
+        return 1;
+    }
+    if nbnc_named(c, callee) != 1 {
+        return 1;
+    }
+    let args: i64 = ast_child1(v);
+    let n: i64 = ast_aux(v);
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        r = r + nbnc_value(c, __mind_load_i64(args + i * 8));
+        i = i + 1;
+    }
+    r
+}

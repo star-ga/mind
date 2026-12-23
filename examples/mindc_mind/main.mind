@@ -114,6 +114,8 @@ import nb_name_tables;
 import nb_route;
 import nb_twin_binds;
 import nb_twin_refuse;
+import nb_note_words;
+import nb_note_class;
 import nb_region_tables;
 import nb_code_window;
 import nb_std_trim_scan;
@@ -40157,10 +40159,20 @@ pub fn nb_trace_hash(tokens: Vec, src_addr: i64, src_len: i64, user_lo: i64) -> 
     // ALREADY-lexed token stream (ARENA dedup — no re-lex of the full source here).
     // nb_build_mic3 fails closed (empty .buf) on any unmatched fn shape => len 0 =>
     // nb_sha256_note returns 0 => the no-hash entries refuse to emit a wrong note.
-    let mic3: EmitState = nb_build_mic3_from_tokens(tokens, src_addr, src_len, user_lo);
+    nb_trace_hash_class(tokens, src_addr, src_len, user_lo, 0)
+}
+
+pub fn nb_trace_hash_class(tokens: Vec, src_addr: i64, src_len: i64, user_lo: i64, class: i64) -> i64 {
+    let mic3: EmitState = nb_build_mic3_from_tokens_r(tokens, src_addr, src_len, user_lo, 0, class);
     let bufstr: String = mic3.buf;
     let addr: i64 = string_addr(bufstr);
     let ln: i64 = string_len(bufstr);
+    if class != 0 {
+        if __mind_load_i64(class) * ln > 0 {
+            // The program is not in the class: the image takes no hash of these bytes. Not 0: the twin has them.
+            return addr;
+        }
+    }
     nb_sha256_note(addr, ln)
 }
 
@@ -40606,16 +40618,21 @@ pub fn nb_build_mic3(src_addr: i64, src_len: i64, user_lo: i64) -> EmitState {
 // compiler self-compile the two redundant lexes here cost ~92 MB of arena that the
 // nb_trace_hash mic@3 build (~600 MB, half the arena) did not need.
 pub fn nb_build_mic3_from_tokens(tokens: Vec, src_addr: i64, src_len: i64, user_lo: i64) -> EmitState {
-    nb_build_mic3_from_tokens_r(tokens, src_addr, src_len, user_lo, 0)
+    nb_build_mic3_from_tokens_r(tokens, src_addr, src_len, user_lo, 0, 0)
 }
 
 // `route` != 0: do not build the module; instead lower EVERY item on its own and
 // record each kept fn the twin cannot lower into `route` (see hm_twin_fail_walk),
 // then return the empty state. route == 0 is the unchanged module build.
-pub fn nb_build_mic3_from_tokens_r(tokens: Vec, src_addr: i64, src_len: i64, user_lo: i64, route: i64) -> EmitState {
+// `class` != 0: the cell that takes the answer of nbnc_outside for the program (0: each form of
+// it is proven equal to the reference). It reads the tree before the passes change it.
+pub fn nb_build_mic3_from_tokens_r(tokens: Vec, src_addr: i64, src_len: i64, user_lo: i64, route: i64, class: i64) -> EmitState {
     let ast_root: i64 = parse(tokens, src_addr);
     let items_addr: i64 = ast_child0(ast_root);
     let items_len: i64 = ast_aux(ast_root);
+    if class != 0 {
+        let _nc: i64 = __mind_store_i64(class, nbnc_outside(tokens, src_addr, items_addr, items_len, user_lo, src_len));
+    }
     if nrb_twin_prepare(tokens, src_addr, ast_root, items_addr, items_len) < 0 {
         return es_new();
     }
@@ -41168,18 +41185,27 @@ pub fn selftest_native_elf_stage(src_addr: i64, src_len: i64, user_lo: i64) -> E
     let _tr: i64 = nb_arena_reclaim(tmark);
     let tokens: Vec = Vec { addr: vec_addr(lexed), len: words, cap: vec_cap(lexed) };
     let hslot: i64 = __mind_alloc(32);
+    let class: i64 = __mind_alloc(8);
+    __mind_store_i64(class, 1);
     let route: i64 = hm_route_new(tokens);
     let ckpt: i64 = nb_arena_mark();
-    let h32: i64 = nb_trace_hash(tokens, src_addr, src_len, user_lo);
+    let h32: i64 = nb_trace_hash_class(tokens, src_addr, src_len, user_lo, class);
     if nb_arena_refused() == 1 {
         return es_new();
     }
     if h32 != 0 {
+        if __mind_load_i64(class) != 0 {
+            // A form that is not proven equal to the reference: the same code, the hash of the source.
+            let _ss: i64 = nb_sha256(src_addr, src_len, hslot);
+            let _rc: i64 = nb_arena_reclaim(ckpt);
+            let same: EmitState = selftest_native_elf_hb_route(tokens, src_addr, hslot, user_lo, 0);
+            return hm_mark_source_note(same);
+        }
         let _cp: i64 = nb_copy32(hslot, h32, 0);
         let _rs: i64 = nb_arena_reclaim(ckpt);
         return selftest_native_elf_hb_route(tokens, src_addr, hslot, user_lo, 0);
     }
-    let _fr: EmitState = nb_build_mic3_from_tokens_r(tokens, src_addr, src_len, user_lo, route);
+    let _fr: EmitState = nb_build_mic3_from_tokens_r(tokens, src_addr, src_len, user_lo, route, 0);
     if nb_arena_refused() == 1 {
         return es_new();
     }
@@ -41376,7 +41402,7 @@ pub fn selftest_twin_refusals(src_addr: i64, src_len: i64, user_lo: i64, out: i6
     if route == 0 {
         return 0 - 1;
     }
-    let _fr: EmitState = nb_build_mic3_from_tokens_r(tokens, src_addr, src_len, user_lo, route);
+    let _fr: EmitState = nb_build_mic3_from_tokens_r(tokens, src_addr, src_len, user_lo, route, 0);
     let n: i64 = __mind_load_i64(route);
     let m: i64 = if n < cap {
         n
