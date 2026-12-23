@@ -166,7 +166,7 @@ SUPPORTED += [
     ("pointer cast of an array address", M("let a=[1.5, 2.0]; let p:i64=a; let q=p as *const i64; return 7;"), 7),
 ]
 
-NAN_STEP = bytes.fromhex("664C0F6EF8 66450F2EFF 7B0A 48B8000000000000F87F")
+NAN_STEP = bytes.fromhex("4989C2 490FBAF23F 49BB000000000000F07F 4D39DA 7E0A 48B8000000000000F87F")
 
 # (label, source) — float shapes OUTSIDE the sound tier MUST refuse 0B.
 REFUSED = [
@@ -188,11 +188,11 @@ def main() -> int:
         fails += 0 if ok else 1
         detail = f"exit {rc}" if st == "OK" else st
         print(f"  {'PASS' if ok else 'FAIL'}  {lbl}: {detail} want {want & 0xFF}")
-    # the NaN step (nbn_rax): the image holds its bytes once, and no ucomisd of the low registers (66 0F 2E)
+    # the NaN step (nbn_rax) is an integer test: the image holds its bytes once and no ucomisd (66 0F 2E)
     image = emit(M("let z:f64=0.0; return __mind_f64_to_bits(z/z);"))
     ok = image.count(NAN_STEP) == 1 and b"\x66\x0f\x2e" not in image
     fails += not ok
-    print(f"  {'PASS' if ok else 'FAIL'}  the NaN step has its bytes")
+    print(f"  {'PASS' if ok else 'FAIL'}  the NaN step is an integer test")
     print("== REFUSED float shapes (MUST fail-closed to 0B, never wrong bytes) ==")
     for lbl, src in REFUSED:
         st, rc = run(src)
