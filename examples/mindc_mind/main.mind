@@ -44673,7 +44673,7 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
 // and the payload of a constructor. Their operands are expressions like all others.
 pub fn vw_annotate_rest(src: i64, aliases: i64, frt: i64, env: i64, node: i64, k: i64) -> i64 {
     if k == ast_int_lit() {
-        return 0;
+        return vw_literal(src, aliases, node);
     }
     if k == ast_index_assign() {
         return vw_annotate_two(src, aliases, frt, env, ast_child1(node), ast_child2(node));

@@ -110,6 +110,9 @@ pub fn vw_code_of(node: i64) -> i64 {
 }
 
 pub fn vw_has_word(k: i64) -> i64 {
+    if k == ast_int_lit() {
+        return 1;
+    }
     if k == ast_ident() {
         return 1;
     }
@@ -137,11 +140,8 @@ pub fn vw_has_word(k: i64) -> i64 {
     0
 }
 
-// A literal, `!x` and a statement have no integer type; every other form is unknown.
+// `!x` and a statement have no integer type; every other form is unknown.
 pub fn vw_kind_code(k: i64) -> i64 {
-    if k == ast_int_lit() {
-        return 0;
-    }
     if k == ast_not() {
         return 0;
     }
@@ -388,4 +388,13 @@ pub fn vw_word_bits(c: i64) -> i64 {
         return 64;
     }
     vw_bits(c)
+}
+
+// The type of an integer literal: none (0), or that of the const it comes from (the span
+// in words 5 and 6, const_use).
+pub fn vw_literal(src: i64, aliases: i64, node: i64) -> i64 {
+    if ast_aux(node) == 0 {
+        return 0;
+    }
+    vw_put(aliases, node, vw_span_code(src, aliases, ast_child2(node), ast_aux(node)))
 }

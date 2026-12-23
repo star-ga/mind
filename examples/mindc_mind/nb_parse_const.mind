@@ -24,7 +24,7 @@ import nb_parse_for_names;
 // the inlined initializer), so the store would be silently dropped. When the
 // target names a const decl that no local name hides at `pos`, the assigned
 // VALUE becomes the poison leaf, which the assign emit arms refuse (0 bytes) —
-// fail closed, never a dropped store. Same uppercase gate as const_resolve, so
+// fail closed, never a dropped store. Same uppercase gate as const_decl, so
 // main.mind's own self-compile (no top-level const) is unchanged.
 pub fn const_assign_guard(toks: Vec, buf: i64, pos: i64, value: i64) -> i64 {
     let nlo: i64 = tok_lo(toks, pos);
@@ -174,7 +174,7 @@ pub fn const_type_is_string(buf: i64, lo: i64, hi: i64) -> i64 {
     1
 }
 
-// Like const_resolve, admit uppercase names only, reject duplicate declarations
+// Like const_decl, admit uppercase names only, reject duplicate declarations
 // and composite initializers. Return a token index, never an unchecked pointer.
 pub fn const_string_token(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
     let b: i64 = load_byte(buf, nlo);
@@ -224,10 +224,10 @@ pub fn const_init_ends(toks: Vec, buf: i64, pos: i64) -> i64 {
     tok_is_item_start(toks, pos, buf)
 }
 
-// Resolve a bare ident buf[nlo..nhi) to its const value, or -1 (refuse; see the
-// section header). Twin of ent_resolve: find the decl, refuse a DUPLICATE decl,
-// then read the initializer.
-pub fn const_resolve(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
+// The token of the name in the declaration of the const buf[nlo..nhi), or -1 when it has
+// none that can be read (see the section header). Twin of ent_resolve: find the decl,
+// refuse a DUPLICATE decl, then read the initializer.
+pub fn const_decl(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
     // PERF gate (keeps self-compile O(idents), not O(idents * tokens)): only a
     // name whose first byte is an ASCII uppercase letter [A-Z] is scanned as a
     // possible const. const_find_from below scans the WHOLE token stream per
@@ -252,5 +252,18 @@ pub fn const_resolve(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
     if const_find_from(toks, buf, np + 1, nlo, nhi) >= 0 {
         return 0 - 1;
     }
-    const_read_init(toks, buf, np)
+    let v: i64 = const_read_init(toks, buf, np);
+    if v < 0 {
+        return 0 - 1;
+    }
+    np
+}
+
+// The value of the const that is declared at token `np`, as an integer literal which keeps
+// the span of the declared type in words 5 and 6: the constant has that type.
+pub fn const_use(toks: Vec, buf: i64, np: i64) -> i64 {
+    let n: i64 = mk_syn_intlit(const_read_init(toks, buf, np));
+    __mind_store_i64(n + 40, tok_lo(toks, np + 2));
+    __mind_store_i64(n + 48, tok_hi(toks, np + 2));
+    n
 }

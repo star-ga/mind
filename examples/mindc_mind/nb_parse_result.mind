@@ -154,6 +154,7 @@ pub fn mk_syn_intlit(value: i64) -> i64 {
     __mind_store_i64(n + 32, 1);
     __mind_store_i64(n + 40, 0);
     __mind_store_i64(n + 48, 0);
+    __mind_store_i64(n + 56, 0);
     n
 }
 

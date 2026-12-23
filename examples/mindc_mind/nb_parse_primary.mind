@@ -245,12 +245,12 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
         // so the emitter's let-env/param lookup wins (mindc-Rust checks env
         // before the module const table); a non-int / duplicate / absent decl
         // refuses (-1) and the ident stays a normal leaf. main.mind has no
-        // top-level const, so const_resolve is -1 for every ident and the
+        // top-level const, so const_decl is -1 for every ident and the
         // self-compile is byte-identical.
-        let cv: i64 = const_resolve(toks, buf, lo, hi);
-        if cv >= 0 {
+        let cd: i64 = const_decl(toks, buf, lo, hi);
+        if cd >= 0 {
             if for_var_visible(toks, buf, pos - 1, 0, lo, hi) == 0 {
-                return pr_new(pos + 1, mk_syn_intlit(cv));
+                return pr_new(pos + 1, const_use(toks, buf, cd));
             }
         }
         // The same local-wins rule applies to one exact String literal const.
