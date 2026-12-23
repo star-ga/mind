@@ -154,6 +154,9 @@ SUPPORTED += [
     bits_row("-(-x) of 0.0 is 0.0", 0, "", "let n:f64=-z; ", "__mind_f64_to_bits(-n)"),
     bits_row("elements from names add as f64", 4615063718147915776, "", "let a=[one, one + 1.5]; ", "__mind_f64_to_bits(a[0] + a[1])"),
     ("as f64 of float source", M("let f:f64=1.5; let g:f64=f as f64; return (g * 4.0) as i64;"), 6),
+    # an array of f64 passed on as a value is its address, an integer
+    ("bits_to_f64 of an array address", M("let a=[1.5, 2.0]; let x=__mind_bits_to_f64(a); if __mind_f64_to_bits(x) == a as i64 { return 7; } return 8;"), 7),
+    ("pointer cast of an array address", M("let a=[1.5, 2.0]; let p:i64=a; let q=p as *const i64; return 7;"), 7),
 ]
 
 NAN_STEP = bytes.fromhex("4989C2 490FBAF23F 49BB000000000000F07F 4D39DA 7E0A 48B8000000000000F87F")
