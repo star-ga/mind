@@ -496,3 +496,7 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
   the lattice of a binary operation and the code of an expression.
 - `nb_parse_ops.mind`: Operator tables of the expression parser: precedence, the operator of
   a token, and the `&&` and `||` desugar.
+- `nb_parse_for_step.mind`: The step of the range `for` desugar: the increment, its copy
+  before each `continue`, and the check that the body does not assign the loop variable.
+- `nb_parse_for_names.mind`: What a name means around a range `for`: declarations before and
+  in the loop, and the header that binds the loop variable.
