@@ -10,7 +10,9 @@ Exit status: 0 agree, 1 a disagreement or a broken place, 2 nothing disagrees bu
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
+import io
 import json
 import os
 import re
@@ -55,12 +57,7 @@ def proven(repo: Path, kind: str, sha: str) -> bytes:
 class Pinned:
     """One other repository at one commit."""
 
-    def __init__(self, name: str, spec: dict, mirrors: Path | None, scratch: Path) -> None:
-        pin, url = spec.get("pin", ""), spec.get("url", "")
-        if pin == "":
-            raise NotRun("the pin is open")
-        if not FULL_HASH.fullmatch(pin):
-            raise Red(f"the pin {pin!r} is not a full 40-digit commit hash")
+    def __init__(self, name: str, pin: str, url: str, mirrors: Path | None, scratch: Path) -> None:
         if mirrors is not None:
             self.repo = mirrors / f"{name}.git"
             if not self.repo.is_dir():
@@ -99,9 +96,9 @@ def value_of(place: dict, data: bytes) -> str:
             rx = re.compile(place["regex"], re.M)
             if rx.groups != 1:
                 raise Red(f"the regular expression has {rx.groups} groups, it needs exactly one")
-            found = sorted({m.group(1) or "" for m in rx.finditer(text)})
-            if len(found) != 1:
-                raise Red(f"the regular expression found {'nothing' if not found else 'different values ' + str(found)}")
+            found = [m.group(1) or "" for m in rx.finditer(text)]
+            if len(found) != 1:  # two rows in one expression: the loss of one of them would not show
+                raise Red(f"the regular expression found {found or 'nothing'}, a place is exactly one match")
             return found[0]
         node = tomllib.loads(text) if how[0] == "toml" else json.loads(text)
         for key in place[how[0]].split("."):
@@ -126,11 +123,11 @@ def numbers(text: str) -> tuple[int, ...]:
 
 
 class Run:
-    def __init__(self, root: Path, repos: dict, local: bool, mirrors: Path | None, scratch: Path) -> None:
-        self.root, self.repos, self.local, self.mirrors, self.scratch = root, repos, local, mirrors, scratch
-        self.opened: dict[str, Pinned | Exception] = {}
+    def __init__(self, root: Path, repos: dict, local: bool) -> None:
+        self.root, self.repos, self.local = root, repos, local
+        self.opened: dict[str, Pinned] = {}
         self.red = self.not_run = self.compared = 0
-        self.values: dict[str, str] = {}
+        self.values: dict[str, str | None] = {}
 
     def fail(self, text: str) -> None:
         self.red += 1
@@ -140,29 +137,34 @@ class Run:
         self.not_run += 1
         print(f"NOT_RUN {text}")
 
+    def report(self, what: str, e: Exception) -> None:
+        (self.fail if isinstance(e, Red) else self.skip_note)(f"{what}: {e}")
+
     def passed(self, text: str) -> None:
         self.compared += 1
         print(f"[PASS] {text}")
 
-    def repository(self, name: str) -> Pinned:
-        if name not in self.opened:
+    def open_all(self, facts: list, mirrors: Path | None, scratch: Path) -> None:
+        """Every declared repository, also one that no fact reads. The form of a pin is checked in both modes."""
+        used = {p.get("repo") for f in facts for p in (*f.get("places", []), f.get("allowed", {}))}
+        for name, spec in sorted(self.repos.items()):
+            if name not in used:
+                self.fail(f"repository {name}: no fact has a place in it")
             try:
-                self.opened[name] = Pinned(name, self.repos[name], self.mirrors, self.scratch)
+                if (pin := str(spec.get("pin", ""))) == "":
+                    raise NotRun("the pin is open")
+                if not FULL_HASH.fullmatch(pin):
+                    raise Red(f"the pin {pin!r} is not a full 40-digit commit hash")
+                if self.local:
+                    raise NotRun("--local does not read it")
+                self.opened[name] = Pinned(name, pin, spec.get("url", ""), mirrors, scratch)
             except (Red, NotRun) as e:
-                self.opened[name] = e
-                (self.fail if isinstance(e, Red) else self.skip_note)(f"repository {name}: {e}")
-        got = self.opened[name]
-        if isinstance(got, Exception):
-            raise NotRun(f"repository {name} was not read")
-        return got
+                self.report(f"repository {name}", e)
 
     def read(self, place: dict) -> str | None:
         repo, path = place.get("repo", ""), place.get("path", "")
         label = f"{repo}:{path or '(open place)'}"
-        if repo != HERE and repo not in self.repos:
-            self.fail(f"{label}: the repository is not declared")
-            return None
-        if repo != HERE and self.local:
+        if self.local and repo in self.repos:
             return None
         try:
             if repo == HERE:
@@ -172,34 +174,40 @@ class Run:
                     data = (self.root / path).read_bytes()
                 except OSError as e:
                     raise Red(f"can not be read: {e.strerror}") from e
+            elif repo not in self.repos:
+                raise Red("the repository is not declared")
+            elif repo not in self.opened:
+                raise NotRun(f"repository {repo} was not read")
+            elif not path:
+                raise NotRun("the place is open")
             else:
-                source = self.repository(repo)
-                if not path:
-                    raise NotRun("the place is open")
-                data = source.read(path)
+                data = self.opened[repo].read(path)
             return value_of(place, data)
-        except NotRun as e:
-            self.skip_note(f"{label}: {e}")
-        except Red as e:
-            self.fail(f"{label}: {e}")
-        return None
+        except (Red, NotRun) as e:
+            return self.report(label, e)
 
     def fact(self, fact: dict) -> None:
-        name, rule, places = fact.get("id", "?"), fact.get("rule"), fact.get("places", [])
-        if rule not in ("equal", "window", "member") or not places:
-            return self.fail(f"{name}: needs a rule equal, window or member and at least one place")
-        if rule == "equal" and len(places) < 2:
-            return self.fail(f"{name}: one place is compared with nothing")
+        name, rule, places, of = fact.get("id", "?"), fact.get("rule"), fact.get("places", []), fact.get("of")
+        for wrong, why in (
+                (rule not in ("equal", "window", "member") or not places, "needs a rule equal, window or member and at least one place"),
+                (rule == "equal" and len(places) < 2, "one place is compared with nothing"),
+                (rule == "equal" and any(places.count(p) > 1 for p in places), "the same place stands twice"),
+                (rule == "window" and any(p.get("bound") not in ("min", "max") for p in places), "each place needs the bound min or max"),
+                (rule == "window" and of not in self.values, f"of = {of!r} names no earlier fact of the rule equal")):
+            if wrong:
+                return self.fail(f"{name}: {why}")
+        if rule == "equal":
+            self.values[name] = None
+        if rule == "member":  # before the values: a list of this repository that is gone is red in both modes
+            fact = {**fact, "listed": self.read(fact.get("allowed", {}))}
         got = [(p, v) for p in places if (v := self.read(p)) is not None]
         if not got:
             return self.skip_note(f"fact {name}: no value was read")
         shown = ", ".join(f"{p['repo']}:{p['path']}={v}" for p, v in got)
         try:
             getattr(self, rule)(name, fact, got, shown)
-        except Red as e:
-            self.fail(f"{name}: {e}")
-        except NotRun as e:
-            self.skip_note(f"fact {name}: {e}")
+        except (Red, NotRun) as e:
+            self.report(f"fact {name}", e)
 
     def equal(self, name: str, fact: dict, got: list, shown: str) -> None:
         if len({numbers(v) for _, v in got}) != 1:
@@ -218,17 +226,16 @@ class Run:
             if len({numbers(v) for v in values}) != 1:
                 raise Red(f"the {end} bounds differ: {shown}")
             ends[end] = values[0]
-        if (have := self.values.get(fact.get("of"))) is None:
-            raise NotRun(f"the fact {fact.get('of')!r} gave no value")
+        if (have := self.values[fact["of"]]) is None:
+            raise NotRun(f"the fact {fact['of']!r} gave no value")
         if not numbers(ends["min"]) <= numbers(have) < numbers(ends["max"]):
             raise Red(f"{have} is outside the window >={ends['min']}, <{ends['max']}")
         self.passed(f"{name}: {have} is in >={ends['min']}, <{ends['max']}")
 
     def member(self, name: str, fact: dict, got: list, shown: str) -> None:
-        listed = self.read(fact.get("allowed", {}))
-        if listed is None:
+        if fact["listed"] is None:
             raise NotRun("the allowed list was not read")
-        allowed = re.findall(r'"([^"]+)"', listed)
+        allowed = re.findall(r'"([^"]+)"', fact["listed"])
         if any(v not in allowed for _, v in got):
             raise Red(f"not one of {allowed}: {shown}")
         self.passed(f"{name}: each of {len(got)} values is one of {allowed}")
@@ -241,144 +248,137 @@ def check(root: Path, config: Path, local: bool, mirrors: Path | None) -> int:
     except (OSError, ValueError, KeyError) as e:
         print(f"[FAIL] {config.name}: no readable fact list ({e})")
         return 1
-    if not facts:
-        print(f"[FAIL] {config.name}: the fact list is empty")
+    if not facts or not isinstance(facts, list):
+        print(f"[FAIL] {config.name}: the fact list is empty or not a list")
         return 1
     with tempfile.TemporaryDirectory() as scratch:
-        run = Run(root, repos, local, mirrors, Path(scratch))
-        if local:
-            for name in sorted(repos):
-                run.skip_note(f"repository {name}: --local does not read it")
+        run = Run(root, repos, local)
+        run.open_all(facts, mirrors, Path(scratch))
         for fact in facts:
             run.fact(fact)
     if run.compared == 0 and not run.red:
         run.fail("nothing was compared")
-    mode = "local" if local else "full"
     status = 1 if run.red else 2 if run.not_run and not local else 0
-    print(f"version alignment ({mode}): {run.compared} agree, {run.red} wrong, {run.not_run} NOT_RUN, exit {status}")
+    print(f"version alignment ({'local' if local else 'full'}): {run.compared} agree, {run.red} wrong, {run.not_run} NOT_RUN, exit {status}")
     return status
-
-
-def make_repo(work: Path, files: dict[str, str]) -> str:
-    work.mkdir(parents=True, exist_ok=True)
-    who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
-    if not (work / ".git").exists():
-        git(None, "init", "-q", str(work))
-    for name, text in files.items():
-        (work / name).parent.mkdir(parents=True, exist_ok=True)
-        (work / name).write_text(text, encoding="utf-8")
-    git(work, "add", "--all")
-    git(work, *who, "commit", "-q", "--allow-empty", "-m", "planted")
-    return git(work, "rev-parse", "HEAD").decode().strip()
-
-
-def planted_config(pin: str, url: str = "", facts: str | None = None) -> str:
-    here, dep = 'repo="mind", path="v.toml"', 'repo="dep", path="sub/dep.toml"'
-    return f'[repos.dep]\nurl = "{url}"\npin = "{pin}"\n' + (facts if facts is not None else f"""
-[[fact]]
-id = "compiler"
-rule = "equal"
-places = [{{{here}, toml="version"}}, {{repo="mind", path="a.json", json="p..version"}}, {{{dep}, regex='^built = "(.*)"'}}]
-[[fact]]
-id = "window"
-rule = "window"
-of = "compiler"
-places = [{{{dep}, toml="min", bound="min"}}, {{{dep}, toml="max", bound="max"}}]
-[[fact]]
-id = "format"
-rule = "member"
-allowed = {{{here}, regex='^formats = \\[(.*)\\]'}}
-places = [{{{dep}, toml="format"}}]
-""")
-
-
-def outcome(base: Path, config: str, local: bool = False, mirrors: bool = True) -> tuple[int, str]:
-    (base / "c.toml").write_text(config, encoding="utf-8")
-    args = [sys.executable, str(Path(__file__).resolve()), "--root", str(base / "mind"), "--config", str(base / "c.toml")]
-    args += (["--local"] if local else []) + (["--mirrors", str(base / "mirrors")] if mirrors else [])
-    done = subprocess.run(args, capture_output=True, text=True, timeout=60)
-    return done.returncode, done.stdout + done.stderr
 
 
 def self_test() -> int:
     bad = []
 
-    def case(label: str, got: tuple[int, str], status: int, needle: str) -> None:
-        ok = got[0] == status and needle in got[1]
+    def case(label: str, status: int, needle: str, config: str, local: bool = False, mirrors: bool = True) -> None:
+        (base / "c.toml").write_text(config, encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            got = check(base / "mind", base / "c.toml", local, base / "mirrors" if mirrors else None)
+        ok = got == status and needle in out.getvalue()
         print(f"[{'PASS' if ok else 'FAIL'}] self-test: {label}")
         if not ok:
             bad.append(label)
-            print("  wanted exit", status, repr(needle), "got", got[0], got[1].replace("[", "(")[-900:])
+            print("  wanted exit", status, repr(needle), "got", got, out.getvalue().replace("[", "(")[-900:])
+
+    def commit(**change: str) -> str:
+        (dep / "sub").mkdir(parents=True, exist_ok=True)
+        values = {"built": "0.10.6", "min": "0.9.12", "max": "0.11.0", "format": "mic@3", **change}
+        (dep / "sub/dep.toml").write_text("".join(f'{k} = "{v}"\n' for k, v in values.items()), encoding="utf-8")
+        for args in (["init", "-q"], ["add", "--all"], [*who, "commit", "-q", "-m", "planted"], ["init", "-q", "--bare", str(mirror)]):
+            git(dep, *args)
+        pin = git(dep, "rev-parse", "HEAD").decode().strip()
+        git(mirror, "fetch", "-q", str(dep), f"HEAD:refs/heads/c{pin}")
+        return pin
 
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
-        mine = {"v.toml": 'version = "0.10.6"\nformats = ["mic@1", "mic@3"]\n', "a.json": '{"p":{"":{"version":"0.10.6"}}}'}
+        dep, mirror = base / "work", base / "mirrors" / "dep.git"
+        who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"]
         (base / "mind").mkdir()
-        for name, text in mine.items():
-            (base / "mind" / name).write_text(text, encoding="utf-8")
-        good = {"built": "0.10.6", "min": "0.9.12", "max": "0.11.0", "format": "mic@3"}
-        dep, who = base / "work", ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        (base / "mind" / "v.toml").write_text(
+            'version = "0.10.6"\nformats = ["mic@1", "mic@3"]\nlow = "0.10.5"\nup = "0.10.7"\none = "1.0"\nlong = "1.0.0"\n'
+            'number = 5\nrow_a = "0.10.6"\nrow_b = "0.10.6"\n', encoding="utf-8")
+        (base / "mind" / "a.json").write_text('{"p":{"":{"version":"0.10.6"}}}', encoding="utf-8")
+        here, there = 'repo="mind", path="v.toml"', 'repo="dep", path="sub/dep.toml"'
+        ver, low, high = f'{here}, toml="version"', f'{there}, toml="min"', f'{there}, toml="max"'
+        conf = f"""fact = [
+{{id="compiler", rule="equal", places=[{{{ver}}}, {{repo="mind", path="a.json", json="p..version"}}, {{{there}, regex='^built = "(.*)"'}}]}},
+{{id="window", rule="window", of="compiler", places=[{{{low}, bound="min"}}, {{{high}, bound="max"}}]}},
+{{id="format", rule="member", allowed={{{here}, regex='^formats = \\[(.*)\\]'}}, places=[{{{there}, toml="format"}}]}}]
+[repos.dep]
+url = ""
+pin = "{(pin := commit())}"
+"""
+        first, top, end, form, of = "fact = [", "[repos.dep]", 'bound="max"}', 'toml="format"', 'of="compiler"'
 
-        def commit(**change: str) -> str:
-            pin = make_repo(dep, {"sub/dep.toml": "".join(f'{k} = "{v}"\n' for k, v in {**good, **change}.items())})
-            mirror = base / "mirrors" / "dep.git"
-            if not mirror.exists():
-                git(None, "init", "-q", "--bare", str(mirror))
-            git(mirror, "fetch", "-q", str(dep), "HEAD")
-            git(mirror, "update-ref", f"refs/heads/c{pin}", pin)
-            return pin
+        def equal(*places: str) -> str:
+            return f'fact = [{{id="x", rule="equal", places=[{", ".join(f"{{{p}}}" for p in places)}]}},'
 
-        conf = planted_config(pin := commit())
-        case("all agree", outcome(base, conf), 0, "3 agree, 0 wrong, 0 NOT_RUN")
-        case("0.10.6 is above 0.9.12 by numbers", outcome(base, conf), 0, "0.10.6 is in >=0.9.12")
-        case("fetch of the commit by URL", outcome(base, planted_config(pin, dep.as_uri()), mirrors=False), 0, "3 agree")
-        case("an equal fact is wrong", outcome(base, planted_config(commit(built="0.10.5"))), 1, "places differ")
-        case("the window excludes the compiler", outcome(base, planted_config(commit(max="0.10.6"))), 1, "outside the window")
-        case("a member fact is wrong", outcome(base, planted_config(commit(format="mic@2"))), 1, "not one of")
-        case("a branch name as pin", outcome(base, planted_config("main")), 1, "not a full 40-digit")
-        case("a short hash as pin", outcome(base, planted_config(pin[:12])), 1, "not a full 40-digit")
-        case("an open pin", outcome(base, planted_config("")), 2, "NOT_RUN repository dep: the pin is open")
-        case("a missing commit", outcome(base, planted_config("1" * 40)), 2, "NOT_RUN repository dep")
-        case("a missing repository", outcome(base, conf.replace("[repos.dep]", "[repos.gone]").replace('repo="dep"', 'repo="gone"')),
-             2, "no mirror gone.git")
-        case("a URL that can not be read", outcome(base, planted_config(pin, (base / "none").as_uri()), mirrors=False), 2,
-             "NOT_RUN repository dep")
-        case("an open place", outcome(base, conf.replace('path="sub/dep.toml", toml="format"', 'path="", toml="format"')), 2,
-             "the place is open")
-        git(dep, *who, "tag", "-f", "-a", "-m", "t", "t1", pin)
-        git(base / "mirrors" / "dep.git", "fetch", "-q", str(dep), "refs/tags/t1:refs/tags/t1")
-        tag = git(dep, "rev-parse", "t1").decode().strip()
-        case("a tag object as pin", outcome(base, planted_config(tag)), 2, "NOT_RUN repository dep")
-        other = commit(built="9.9.9")
-        git(base / "mirrors" / "dep.git", "replace", pin, other)
-        case("a replaced object is not followed", outcome(base, conf), 0, "3 agree")
-        for label, old, new, needle in (
-                ("a file that is gone", "sub/dep.toml", "sub/no.toml", "no such file"), ("a key that is gone", '="format"', '="no"', "not there"),
-                ("finds nothing", "^built", "^absent", "found nothing"), ("two values", '^built = "(.*)"', '= "([0-9.]+)"', "different values"),
-                ("two groups", '^built = "(.*)"', '^(built) = "(.*)"', "exactly one"), ("no reading key", 'toml="format"', "", "exactly one of"),
-                ("an undeclared repository", 'repo="dep"', 'repo="x"', "not declared"), ("no version", "^built", "^format", "not a version"),
-                ("an open place here", 'path="v.toml"', 'path=""', "can not be open"), ("no max bound", ', bound="max"', "", "no max"),
-                ("a file that does not parse", 'toml="version"', 'json="p"', "can not be read")):
-            case(label, outcome(base, conf.replace(old, new)), 1, needle)
-        case("an empty fact list", outcome(base, "fact = []\n" + planted_config(pin, facts="")), 1, "fact list is empty")
-        one = '[[fact]]\nid="x"\nrule="equal"\nplaces=[{repo="mind", path="v.toml", toml="version"}]\n'
-        two = conf.replace('bound="min"}', 'bound="min"}, {repo="mind", path="v.toml", toml="version", bound="min"}')
-        case("the window bounds differ", outcome(base, two), 1, "min bounds differ")
-        far = '[[fact]]\nid="x"\nrule="equal"\nplaces=[{repo="dep", path="a", toml="v"}, {repo="dep", path="b", toml="v"}]\n'
-        case("nothing compared", outcome(base, planted_config(pin, facts=far), local=True), 1, "nothing was compared")
+        case("all agree", 0, "3 agree, 0 wrong, 0 NOT_RUN", conf)
+        for label, status, needle, old, new in (
+                ("0.10.6 is above 0.9.12 by numbers", 0, "0.10.6 is in >=0.9.12", "", ""),
+                ("a min bound equal to the compiler", 0, "0.10.6 is in >=0.10.6", low, ver),
+                ("1.0 is 1.0.0", 0, "[PASS] x = 1.0 at 2 places", first, equal(f'{here}, toml="one"', f'{here}, toml="long"')),
+                ("an equal fact is wrong", 1, "places differ", 'toml="version"', 'toml="low"'),
+                ("the compiler is not below the window", 1, "outside the window", high, ver),
+                ("the compiler is below the window", 1, "outside the window", low, f'{here}, toml="up"'),
+                ("a member fact is wrong", 1, "not one of", form, 'toml="min"'),
+                ("one bad value of two", 1, "not one of", form + "}", form + f"}}, {{{ver}}}"),
+                ("a branch name as pin", 1, "not a full 40-digit", pin, "main"), ("a short hash as pin", 1, "not a full 40-digit", pin, pin[:12]),
+                ("an open pin", 2, "NOT_RUN repository dep: the pin", pin, ""), ("a missing commit", 2, "repository dep: git", pin, "1" * 40),
+                ("a missing repository", 2, "no mirror gone.git", "dep", "gone"),
+                ("a repository that no fact reads", 1, "repository idle: no fact has a place", top, "[repos.idle]\n" + top),
+                ("its open pin", 1, "NOT_RUN repository idle: the pin is open", top, "[repos.idle]\n" + top),
+                ("its branch name as pin", 1, "repository idle: the pin 'main'", top, '[repos.idle]\npin = "main"\n' + top),
+                ("an undeclared repository", 1, "not declared", 'repo="dep"', 'repo="x"'),
+                ("an open place", 2, "the place is open", f"{there}, {form}", f'repo="dep", path="", {form}'),
+                ("an open place here", 1, "can not be open", 'path="v.toml"', 'path=""'),
+                ("a gone file", 1, "no such file", "sub/dep.toml", "sub/no.toml"), ("a folder", 1, "no such file", "sub/dep.toml", "sub"),
+                ("a key that is gone", 1, "not there", '="format"', '="no"'), ("no reading key", 1, "exactly one of", form, ""),
+                ("two reading keys", 1, "exactly one of", form, form + ', json="format"'),
+                ("a file that does not parse", 1, "can not be read", 'toml="version"', 'json="p"'),
+                ("a bad expression", 1, "can not be read", "^built", "^(built"), ("finds nothing", 1, "found nothing", "^built", "^absent"),
+                ("two values", 1, "exactly one match", '^built = "(.*)"', '= "([0-9.]+)"'),
+                ("two rows in one expression", 1, "exactly one match", 'toml="version"', """regex='^row_[ab] = "(.*)"'"""),
+                ("two groups", 1, "it needs exactly one", '^built = "(.*)"', '^(built) = "(.*)"'),
+                ("a number as value", 1, "is not a string", 'toml="version"', 'toml="number"'),
+                ("no version", 1, "not a version", "^built", "^format"), ("an unknown rule", 1, "compiler: needs a rule", '"equal"', '"equals"'),
+                ("a fact with no place", 1, "format: needs a rule", f"[{{{there}, {form}}}]", "[]"),
+                ("a fact with one place", 1, "one place is compared", first, equal(ver)),
+                ("the same place twice", 1, "stands twice", first, equal(ver, ver)),
+                ("one value of two is read", 2, "NOT_RUN fact x: only one value", first, equal(ver, 'repo="dep", path=""')),
+                ("no value is read", 2, "NOT_RUN fact x: no value", first, equal('repo="dep", path=""', 'repo="dep", path="", toml="b"')),
+                ("a misspelled bound", 1, "needs the bound", end, end + f', {{{here}, toml="low", bound="maximum"}}'),
+                ("a place with no bound", 1, "needs the bound", ', bound="max"', ""),
+                ("no min bound", 1, "no min bound", f'{{{low}, bound="min"}}, ', ""), ("no max bound", 1, "no max bound", f", {{{high}, {end}", ""),
+                ("the min bounds differ", 1, "min bounds differ", end, end + f', {{{here}, toml="low", bound="min"}}'),
+                ("the max bounds differ", 1, "max bounds differ", end, end + f', {{{here}, toml="up", {end}'),
+                ("a window of no fact", 1, "names no earlier fact", of, 'of="compilr"'),
+                ("a window of a fact with no value", 1, "NOT_RUN fact window: the fact 'compiler' gave", "^built", "^min"),
+                ("an allowed list that is gone", 1, "NOT_RUN fact format: the allowed list", "^formats", "^absent"),
+                ("no fact list", 1, "no readable fact list", first, "facts = ["), ("an empty fact list", 1, "list is empty", conf, "fact = []"),
+                ("a text as fact list", 1, "not a list", conf, 'fact = "abc"')):
+            case(label, status, needle, conf.replace(old, new))
+        case("fetch of the commit by URL", 0, "3 agree", conf.replace('url = ""', f'url = "{dep.as_uri()}"'), mirrors=False)
+        case("a URL that can not be read", 2, "NOT_RUN repository dep: git", conf.replace('url = ""', f'url = "{base.as_uri()}/no"'), mirrors=False)
+        case("an open URL and no mirrors", 2, "the URL is open", conf, mirrors=False)
+        git(dep, *who, "tag", "-a", "-m", "t", "t1", pin)
+        git(mirror, "fetch", "-q", str(dep), "refs/tags/t1:refs/tags/t1")
+        case("a tag object as pin", 2, "NOT_RUN repository dep", conf.replace(pin, git(dep, "rev-parse", "t1").decode().strip()))
+        git(mirror, "replace", pin, other := commit(built="9.9.9"))
+        case("a replaced object is not followed", 0, "3 agree", conf)
         ids = [git(dep, "rev-parse", f"{c}:sub/dep.toml").decode().strip() for c in (pin, other)]
-        real, fake = (base / "mirrors" / "dep.git" / "objects" / s[:2] / s[2:] for s in ids)
-        kept = real.read_bytes()
+        real, fake = (mirror / "objects" / s[:2] / s[2:] for s in ids)
         real.chmod(0o644)
         real.write_bytes(fake.read_bytes())
-        case("an object that is not its name", outcome(base, conf), 2, "does not hash to its name")
-        real.write_bytes(kept)
-        case("a fact with one place", outcome(base, planted_config(pin, facts=one)), 1, "one place is compared")
-        case("local mode names what did not run", outcome(base, conf, local=True), 0, "NOT_RUN repository dep")
-        (base / "mind" / "a.json").write_text('{"p":{"":{"version":"0.10.7"}}}', encoding="utf-8")
-        case("local mode is red on a difference", outcome(base, conf, local=True), 1, "places differ")
-        (base / "mind" / "a.json").unlink()
-        case("a file of this repository that is gone", outcome(base, conf, local=True), 1, "can not be read")
+        case("an object that is not its name", 2, "does not hash to its name", conf)
+        for label, status, needle, old, new in (
+                ("what did not run is named", 0, "NOT_RUN repository dep", "", ""), ("a branch name as pin", 1, "not a full", pin, "main"),
+                ("an allowed list that is gone", 1, "found nothing", "^formats", "^absent"),
+                ("a window of no fact", 1, "names no earlier fact", of, 'of="compilr"'),
+                ("a difference", 1, "places differ", 'toml="version"', 'toml="low"'), ("a gone file", 1, "can not be read", "a.json", "b.json")):
+            case(f"local mode, {label}", status, needle, conf.replace(old, new), local=True)
+        far = equal('repo="dep", path="a"', 'repo="dep", path="b"') + "]\n[repos.dep]"
+        case("nothing compared", 1, "nothing was compared", far, local=True)
+        args = [sys.executable, "-B", __file__, "--local", "--root", str(base / "mind"), "--config", str(base / "c.toml")]
+        code = subprocess.run(args, capture_output=True, timeout=60).returncode
+        case("the command exits with the verdict", code, "nothing was compared", far, local=True)
     print(f"version alignment self-test: {len(bad)} wrong")
     return 1 if bad else 0
 

@@ -3,8 +3,12 @@
 # rule "equal":  every place gives the same version, compared as numbers (1.0 = 1.0.0, 0.10.6 > 0.9.12).
 # rule "window": the min places agree, the max places agree, and min <= the value of the fact `of` < max.
 # rule "member": every value is one of the quoted strings that the `allowed` place lists.
-# A place is repo + path + one of toml = "a.b", json = "a.b" or regex = '...(one group)...'.
+# A place is repo + path + one of toml = "a.b", json = "a.b" or regex = '...(one group)...'. An expression matches
+# exactly once: each row of a table is a place of its own. Each repository below has at least one place.
 # A pin is a full 40-digit commit hash. An empty pin, url or path is open: the full check is then NOT_RUN and red.
+# Limits: a version has numbers and dots only, so a tag with a suffix (v1.2.3-rc.1) does not pass the full check. Of
+# "mic@2.1" only the 2 is compared. SERVER_VERSION of src/bin/mind-ai.rs is the number of that server alone: no fact.
+# The version in a comment of scripts/install.sh and scripts/install.ps1 is an example of the option: no fact.
 
 [repos.mind-spec]
 url = "https://github.com/star-ga/mind-spec"
@@ -32,7 +36,16 @@ places = [
   { repo = "mind", path = "README.md", regex = 'img\.shields\.io/badge/version-([0-9.]+)-' },
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| \*\*mind\*\* \|[^|]*\|[^|]*\| \*\*([0-9.]+)\*\*' },
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| Current mindc release \| ([0-9.]+) \|' },
-  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| `~/mind/(?:Cargo|Mind)\.toml` \| `version = "([0-9.]+)"`' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| `~/mind/Cargo\.toml` \| `version = "([0-9.]+)"`' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| `~/mind/Mind\.toml` \| `version = "([0-9.]+)"`' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = 'Both manifests now read `([0-9.]+)`' },
+  { repo = "mind", path = "STATUS.md", regex = '^> \*\*Version:\*\* ([0-9.]+)$' },
+  { repo = "mind", path = "docs/benchmarks/compiler_performance.md", regex = '^> Current release is \*\*v([0-9.]+)\*\*' },
+  { repo = "mind", path = "docs/install.md", regex = 'MIND_VERSION=v([0-9.]+) sh$' },
+  { repo = "mind", path = "docs/install.md", regex = 'install\.ps1\)\)\) -Version v([0-9.]+)$' },
+  { repo = "mind", path = "docs/install.md", regex = '^powershell -File scripts/install\.ps1 -Version v([0-9.]+)$' },
+  { repo = "mind", path = "docs/install.md", regex = '^cargo install .* --tag v([0-9.]+) --locked' },
+  { repo = "mind", path = "docs/install.md", regex = '^From a local clone of tag `v([0-9.]+)`:$' },
   { repo = "site-docs", path = "", regex = '' },
 ]
 
@@ -120,7 +133,8 @@ id = "mind-nerve-version"
 rule = "equal"
 places = [
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| \*\*mind-nerve\*\* \|[^|]*\|[^|]*\| \*\*([0-9.]+)\*\*' },
-  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| mind-nerve (?:Python __version__|Mind\.toml version) \| ([0-9.]+) \|' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| mind-nerve Python __version__ \| ([0-9.]+) \|' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| mind-nerve Mind\.toml version \| ([0-9.]+) \|' },
   { repo = "mind-nerve", path = "Mind.toml", toml = "package.version" },
   { repo = "mind-nerve", path = "python/mind_nerve/__init__.py", regex = '^__version__\s*=\s*"([^"]+)"' },
 ]
