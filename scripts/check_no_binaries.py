@@ -256,6 +256,13 @@ def _plants():
 
     yield "index bytes, not work file", keep, staged_then_rewritten, unnamed
 
+    def replaced_by_text(p: Plant) -> None:
+        p.add(b"data.txt", _ELF)
+        image, text = (p.git("rev-parse", f":{name}").decode().strip() for name in ("data.txt", "readme.txt"))
+        p.git("replace", image, text)
+
+    yield "replace ref hides an image", keep, replaced_by_text, unnamed
+
 
 def _verdict(name: str, failures: list[str], want: str | None) -> bool:
     ok = not failures if want is None else any(want in failure for failure in failures)
@@ -265,6 +272,8 @@ def _verdict(name: str, failures: list[str], want: str | None) -> bool:
 
 
 def self_test() -> int:
+    for key in [k for k in os.environ if k.startswith("GIT_")]:
+        del os.environ[key]  # a caller's repository must not stand in for a planted one
     results = []
     for name, listing, plant, want in _plants():
         with tempfile.TemporaryDirectory() as folder:
