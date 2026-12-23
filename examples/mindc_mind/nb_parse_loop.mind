@@ -145,7 +145,13 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
     } else {
         0
     };
-    let end_is_inline: i64 = end_is_lit + end_is_stable_ident;
+    // The tree of the trace keeps each end that the reference keeps in the test.
+    let traced: i64 = 1 - paren_free(toks);
+    let end_is_inline: i64 = if traced == 1 {
+        for_end_inline(buf, hi_in, sa, sl)
+    } else {
+        end_is_lit + end_is_stable_ident
+    };
     // A preceding same-block let makes the range binder hygienic in the Rust
     // lowerer even when END is otherwise inline-safe. The parser already has
     // those statements in `acc`; keep the byte-neutral form off that path so

@@ -9,7 +9,10 @@ import std.vec;
 import nb_ast;
 import nb_parse_node;
 import nb_parse_result;
+import nb_walk;
+import nb_walk_ask;
 import nb_walk_writes;
+import nb_emit_core;
 
 // Build a fresh `VAR = VAR + 1` assign node (the range-for auto-increment). VAR's
 // source span (var_lo,var_hi) resolves the induction binding; the `1` is a synthetic
@@ -124,4 +127,69 @@ pub fn for_body_assigns_var(sa: i64, sl: i64, buf: i64, lo: i64, hi: i64) -> i64
         return 1;
     }
     0
+}
+
+// ===== The end of a range in the trace =====
+
+// 1 iff the reference keeps the end of the range in the test of the loop (needs_hygiene
+// in src/eval/lower.rs): it has no call and reads no name that the body assigns. The
+// native tree computes such an end one time before the loop, so only the tree of the
+// trace takes this form.
+pub fn for_end_inline(buf: i64, end: i64, sa: i64, sl: i64) -> i64 {
+    if for_end_moves(buf, end, sa, sl, 1) == 0 {
+        return 1;
+    }
+    0
+}
+
+// Not 0 iff the end `node` has a call (asked with calls = 1) or reads a name that the body
+// assigns. The reference does not look for a call in the branches of an `if` or a `match`,
+// but it looks there for a name.
+pub fn for_end_moves(buf: i64, node: i64, sa: i64, sl: i64, calls: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(node);
+    if k == ast_ident() {
+        return for_body_assigns_var(sa, sl, buf, ast_span_lo(node), ast_span_hi(node));
+    }
+    if k == ast_call() {
+        if calls == 1 {
+            return 1;
+        }
+        return for_end_list(buf, ast_child1(node), ast_aux(node), sa, sl, 0);
+    }
+    if k == ast_array_lit() {
+        return for_end_list(buf, ast_child1(node), ast_aux(node), sa, sl, calls);
+    }
+    if k == ast_block() {
+        return for_end_list(buf, ast_child0(node), ast_aux(node), sa, sl, calls);
+    }
+    if k == ast_if() {
+        return for_end_moves(buf, ast_child0(node), sa, sl, 0) + for_end_moves(buf, ast_child1(node), sa, sl, 0) + for_end_moves(buf, ast_child2(node), sa, sl, 0);
+    }
+    if k == ast_let() {
+        return for_end_moves(buf, ast_child2(node), sa, sl, 0);
+    }
+    let row: i64 = nw_row(k);
+    if row == 1 {
+        return for_end_moves(buf, ast_child0(node), sa, sl, calls);
+    }
+    if row == 3 {
+        return for_end_moves(buf, ast_child0(node), sa, sl, calls) + for_end_moves(buf, ast_child1(node), sa, sl, calls);
+    }
+    if row == 0 {
+        return 0;
+    }
+    1
+}
+
+pub fn for_end_list(buf: i64, a: i64, n: i64, sa: i64, sl: i64, calls: i64) -> i64 {
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        r = r + for_end_moves(buf, __mind_load_i64(a + i * 8), sa, sl, calls);
+        i = i + 1;
+    }
+    r
 }
