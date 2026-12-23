@@ -62,10 +62,7 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
     let hi_in: i64 = paren_inner(pr_node(hi_res));
     let hi_lo: i64 = ast_span_lo(hi_in);
     let hi_hi: i64 = ast_span_hi(hi_in);
-    // Shared i64 type classifier (VAR's span "i" -> width-64 INT / no struct, exactly
-    // like an explicit `: i64`; nb_width_of_ann / nb_let_descriptor read the span only
-    // to CLASSIFY, never emit it — proven byte-neutral).
-    let ty: i64 = ast_new_leaf(ast_ident(), var_lo, var_hi);
+    let ty: i64 = for_type_leaf(var_lo);
 
     // ---- Byte-neutral single-var form (oracle !needs_hygiene) --------------
     // The overwhelmingly common shape lowers to the EXACT Rust byte-neutral

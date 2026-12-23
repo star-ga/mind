@@ -172,3 +172,18 @@ leak_undeclared_let	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..3
 hdr_const_assign_after	REFUSED	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + K; } K = 5; return K; }
 let_const_after_loop	REFUSED	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + K; } let K: i64 = K + 1; return K; }
 let_self_const	REFUSED	const K: i64 = 7; fn main() -> i64 { let K: i64 = K + 1; return K; }
+type_for_u8_count	4	fn main() -> i64 { let mut s: i64 = 0; for u8 in 254..258 { s = s + 1; if s > 50 { return 9; } } return s; }
+type_for_u8_value	10	fn main() -> i64 { let mut s: i64 = 0; for u8 in 254..258 { s = s + u8 - 254 + 1; if s > 50 { return 9; } } return s; }
+type_for_u8_continue	3	fn main() -> i64 { let mut s: i64 = 0; for u8 in 254..258 { if u8 == 254 { continue; } s = s + 1; if s > 50 { return 9; } } return s; }
+type_for_u8_hidden	10	fn main() -> i64 { let mut s: i64 = 0; for u8 in 254..258 { s = s + u8 - 254 + 1; u8 = 3; if s > 50 { return 9; } } return s; }
+type_for_u8_call_bound	4	fn e() -> i64 { return 258; } fn main() -> i64 { let mut s: i64 = 0; for u8 in 254..e() { s = s + 1; if s > 50 { return 9; } } return s; }
+type_for_i8_count	4	fn main() -> i64 { let mut s: i64 = 0; for i8 in 126..130 { s = s + 1; if s > 50 { return 9; } } return s; }
+type_for_i8_hidden	10	fn main() -> i64 { let mut s: i64 = 0; for i8 in 126..130 { s = s + i8 - 126 + 1; i8 = 3; if s > 50 { return 9; } } return s; }
+type_for_u16_count	4	fn main() -> i64 { let mut s: i64 = 0; for u16 in 65534..65538 { s = s + 1; if s > 50 { return 9; } } return s; }
+type_for_u16_value	10	fn main() -> i64 { let mut s: i64 = 0; for u16 in 65534..65538 { s = s + u16 - 65534 + 1; if s > 50 { return 9; } } return s; }
+type_for_i16_count	4	fn main() -> i64 { let mut s: i64 = 0; for i16 in 32766..32770 { s = s + 1; if s > 50 { return 9; } } return s; }
+type_for_i16_call_bound	4	fn e() -> i64 { return 32770; } fn main() -> i64 { let mut s: i64 = 0; for i16 in 32766..e() { s = s + 1; if s > 50 { return 9; } } return s; }
+type_for_u32_value	10	fn main() -> i64 { let mut s: i64 = 0; for u32 in 4294967294..4294967298 { s = s + u32 - 4294967294 + 1; if s > 50 { return 9; } } return s; }
+type_for_u32_continue	3	fn main() -> i64 { let mut s: i64 = 0; for u32 in 4294967294..4294967298 { if u32 == 4294967294 { continue; } s = s + 1; if s > 50 { return 9; } } return s; }
+type_for_i32_count	4	fn main() -> i64 { let mut s: i64 = 0; for i32 in 2147483646..2147483650 { s = s + 1; if s > 50 { return 9; } } return s; }
+type_for_i32_hidden	10	fn main() -> i64 { let mut s: i64 = 0; for i32 in 2147483646..2147483650 { s = s + i32 - 2147483646 + 1; i32 = 3; if s > 50 { return 9; } } return s; }

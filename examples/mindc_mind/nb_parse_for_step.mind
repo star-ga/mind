@@ -23,6 +23,14 @@ pub fn for_make_incr(var_lo: i64, var_hi: i64) -> i64 {
     ast_new_assign(var_lo, var_hi, nm, sum)
 }
 
+// The type leaf of the bindings a range `for` makes: i64. No source text stands for
+// that type, so the leaf is empty: it is no primitive word, no alias and no struct,
+// and every reader of a type leaf takes it as i64. The text of the variable must not
+// stand here, because a variable may have the name of a type (`for u8 in 0..300`).
+pub fn for_type_leaf(at: i64) -> i64 {
+    ast_new_leaf(ast_ident(), at, at)
+}
+
 // Build `let VAR = CTR` — the per-iteration element copy for the HYGIENIC range-
 // for desugar. VAR (var_lo,var_hi) is the user's loop variable; CTR (ctr_lo,ctr_hi)
 // is the hidden counter, which spans the full header text "for VAR in LO..HI" (containing
@@ -30,11 +38,10 @@ pub fn for_make_incr(var_lo: i64, var_hi: i64) -> i64 {
 // a body-local `let`, so nb_emit_while's while-body let-env scoping drops it at loop
 // exit: VAR cannot escape to clobber a shadowed outer binding, and a body write to
 // VAR hits THIS copy, never the counter (mirrors the Rust For-arm `let mut VAR =
-// __for_i` element bind, 450875ed). The type leaf reuses VAR's span (classifies as
-// width-64 INT / no struct, exactly like an explicit `: i64`).
+// __for_i` element bind, 450875ed).
 pub fn for_make_var_copy(var_lo: i64, var_hi: i64, ctr_lo: i64, ctr_hi: i64) -> i64 {
     let vname: i64 = ast_new_leaf(ast_ident(), var_lo, var_hi);
-    let vty: i64 = ast_new_leaf(ast_ident(), var_lo, var_hi);
+    let vty: i64 = for_type_leaf(var_lo);
     let ctr_ref: i64 = ast_new_leaf(ast_ident(), ctr_lo, ctr_hi);
     ast_new_let(var_lo, var_hi, vname, vty, ctr_ref)
 }
