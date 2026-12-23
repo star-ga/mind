@@ -381,3 +381,17 @@ fn float_and_dense_inputs_have_a_gradient() {
         assert!(result.gradients.contains_key(&x), "{result}");
     }
 }
+
+#[test]
+fn an_instruction_that_does_not_fit_its_operand_is_refused() {
+    let mut ir = IRModule::new();
+    let (src, dst) = (ir.fresh(), ir.fresh());
+    let shape = vec![ShapeDim::Known(2), ShapeDim::Known(2)];
+    let perm = vec![0, 0];
+    ir.instrs
+        .push(Instr::ConstTensor(src, DType::F32, shape, None));
+    ir.instrs.push(Instr::Transpose { dst, src, perm });
+    ir.instrs.push(Instr::Output(dst));
+    let err = differentiate_function(&ir, "main").unwrap_err();
+    assert!(err.to_string().contains("shape"), "{err}");
+}

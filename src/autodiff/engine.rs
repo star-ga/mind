@@ -194,6 +194,8 @@ impl<'a> GradientBuilder<'a> {
             let Some(&upstream) = self.grads.get(&dst) else {
                 continue;
             };
+            // No type: the operands do not fit the instruction, no rule holds.
+            self.value_type(dst)?;
             rules::apply_rule(self, instr, upstream)?;
         }
         Ok(())
@@ -231,7 +233,6 @@ fn instruction_dst(instr: &Instr) -> Option<ValueId> {
         | Instr::Conv2dGradInput { dst, .. }
         | Instr::Conv2dGradFilter { dst, .. }
         | Instr::ReluGrad { dst, .. } => Some(*dst),
-        Instr::Output(_) => None,
         _ => None,
     }
 }

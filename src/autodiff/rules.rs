@@ -15,8 +15,7 @@
 use crate::ir::{BinOp, Instr, ValueId};
 use crate::types::ShapeDim;
 
-use super::engine::GradientOps;
-use super::engine::as_invalid;
+use super::engine::{GradientOps, as_invalid};
 use super::error::AutodiffError;
 use super::shapes::{self, ValueType};
 
