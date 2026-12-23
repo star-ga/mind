@@ -10,24 +10,28 @@
 
 use crate::common::project_parity::can_build;
 
+#[cfg(target_os = "linux")]
+const LOG: &str = "MIND_TEST_CAN_BUILD_LOG";
+
 /// Several tests ask `can_build()` at the same time, and each build of it writes the same folder: one build must answer all.
 /// A second process asks first, from four threads. Its `mlir-opt` writes down which build calls it and holds the first one
 /// until another begins, or for 2 s. So without the one answer the builds always overlap, and there are four of them.
 #[cfg(target_os = "linux")]
 #[test]
 fn can_build_builds_once_for_all_threads() {
-    use std::os::unix::fs::PermissionsExt;
-    const LOG: &str = "MIND_TEST_CAN_BUILD_LOG";
     if std::env::var_os(LOG).is_some() {
         std::thread::scope(|s| {
             let all: Vec<_> = (0..4).map(|_| s.spawn(can_build)).collect();
             assert!(all.into_iter().all(|t| t.join().expect("can_build")));
         });
-        return;
+    } else if can_build() {
+        one_build_for_four_threads();
     }
-    if !can_build() {
-        return;
-    }
+}
+
+#[cfg(target_os = "linux")]
+fn one_build_for_four_threads() {
+    use std::os::unix::fs::PermissionsExt;
     let dir = crate::common::scratch_dir("can_build_once");
     let (log, tool) = (dir.join("log"), dir.join("mlir-opt"));
     let real = std::env::var("MLIR_OPT").unwrap_or_else(|_| "mlir-opt".to_string());
