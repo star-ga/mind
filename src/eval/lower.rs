@@ -4994,9 +4994,8 @@ pub(super) fn lower_expr_inner(
             // Module-level `const NAME = value` (scalar / string / collection):
             // inline the value expression in the current SSA namespace. `env` is
             // checked first above, so a local of the same name shadows the const.
-            // `const A = B` (const-references-const) resolves by re-entering this
-            // arm for `B`; a self-cycle is caught by the resolving guard and
-            // fails loud rather than recursing forever.
+            // `const A = B` re-enters this arm for `B`, in the scope of the module;
+            // a cycle is caught by the resolving guard and fails loud.
             #[cfg(feature = "std-surface")]
             if let Some(cval) = crate::ir::module_const_value(name) {
                 if !crate::ir::begin_resolving_const(name) {
@@ -5005,8 +5004,8 @@ pub(super) fn lower_expr_inner(
                          const reference) — refusing to inline (that would loop)."
                     );
                 }
-                let declared = crate::ir::module_const_type(name);
-                let id = match declared {
+                let (env, struct_env) = &lower_import_consts::module_scope(&cval, env, struct_env);
+                let id = match crate::ir::module_const_type(name) {
                     Some(TypeAnn::Array { element, length }) => {
                         fixed_array::lower_runtime_construction(
                             &element,
@@ -5103,9 +5102,9 @@ pub(super) fn lower_expr_inner(
             // Imported constant of the current module's imports (or a
             // whole-project sibling const): inline its value so the fail-closed
             // panic below stays unreachable for every name the type checker
-            // accepted — never `const 0` (lower_import_consts is the home for
-            // this lookup; lower.rs is over its size ceiling).
+            // accepted — never `const 0` (the lookup is in lower_import_consts).
             if let Some(id) = lower_import_consts::lower_imported_const(name, |cval| {
+                let (env, struct_env) = &lower_import_consts::module_scope(cval, env, struct_env);
                 lower_expr(cval, ir, env, struct_env, receiver_types, context)
             }) {
                 return id;
