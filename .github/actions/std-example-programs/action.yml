@@ -70,3 +70,4 @@ runs:
     # its line limit and its text is pinned.
     - uses: ./.github/actions/mind-front
     - uses: ./.github/actions/mic3-reader
+    - uses: ./.github/actions/mind-modules

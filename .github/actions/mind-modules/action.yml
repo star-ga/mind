@@ -1,0 +1,38 @@
+# Copyright 2026 STARGA Inc.
+# Licensed under the Apache License, Version 2.0.
+name: mind-modules
+description: "Build the module system written in MIND and its test program, and run all cases on both back ends."
+# The tools are projects of their own, built in a copy outside the repository so the root Mind.toml cannot govern them.
+# ANSWERS and PLAIN are the exact counts, so a lost case is red. The cases of a second user need root: a hosted runner must
+# run them, and a machine with no root says in the log that it ran PLAIN. The test program refuses to pass when a wrong
+# answer is not counted. scripts/release_pins.tsv holds the hash of this file: an empty body is red there.
+runs:
+  using: composite
+  steps:
+    - shell: bash -e {0}
+      working-directory: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        ANSWERS=3539; PLAIN=3531
+        M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/mind-modules"
+        fail() { echo "::error::mind-modules: $1"; exit 1; }
+        rm -rf "$W"; mkdir -p "$W"; cp -r tools/front tools/modules tools/modules_check "$W/"
+        "$M" fmt --check tools/modules tools/modules_check || fail "a source of the module system is not formatted"
+        # The lock of modules_check pins the hash of the folder of modules, and an MLIR build writes into its folder.
+        for b in native mlir; do
+          ( cd "$W/modules_check" && "$M" build --backend "$b" --release --emit=binary --out="$W/check.$b" ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "modules_check does not build with --backend $b"; }
+        done
+        root=(); want="$PLAIN"
+        if [ "$(id -u)" = 0 ]; then want="$ANSWERS"; elif sudo -n true 2> /dev/null; then root=(sudo -n); want="$ANSWERS"; fi
+        if [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] && [ "$want" != "$ANSWERS" ]; then fail "the cases of a second user need root"; fi
+        # Another user must be able to enter the folder of the cases.
+        P="$(mktemp -d /tmp/mind-modules.XXXXXX)"; chmod 755 "$P"; trap '"${root[@]}" rm -rf "$P"' EXIT
+        for b in native mlir; do
+          mkdir "$P/$b"; chmod 755 "$P/$b"; cp "$W/check.$b" "$P/check.$b"; chmod 755 "$P/check.$b"
+          r=0; "${root[@]}" timeout 600 "$P/check.$b" "$P/$b" > "$W/out.$b" 2>&1 || r=$?
+          [ "$r" = 0 ] || { tail -n 40 "$W/out.$b"; fail "a case failed on $b, exit $r"; }
+          grep -qx "answers: $want" "$W/out.$b" && grep -qx "failed: 0" "$W/out.$b" || { tail -n 5 "$W/out.$b"; fail "$b did not give exactly $want answers"; }
+        done
+        cmp "$W/out.native" "$W/out.mlir" || fail "the two back ends differ"
+        if [ "$want" = "$ANSWERS" ]; then ! grep -q '^not run' "$W/out.native" || fail "cases of a second user did not run"; fi
+        echo "mind-modules: $want of $ANSWERS answers on native and MLIR, equal output"
