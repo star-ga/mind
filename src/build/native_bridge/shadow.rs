@@ -88,6 +88,8 @@ enum FrameKind {
     Other,
 }
 
+const MODULE_CONST: &str = "module const";
+
 #[derive(Clone, Copy)]
 struct Binding {
     kind: &'static str,
@@ -120,16 +122,13 @@ struct Walk<'a> {
 pub(super) fn find(module: &Module) -> Vec<Shadow> {
     let mut module_frame = BTreeMap::new();
     for item in &module.items {
-        if let Node::ExternConst { name, span, .. } = item {
-            module_frame.insert(
-                name.as_str(),
-                Binding {
-                    kind: "const",
-                    span: *span,
-                    scalar: false,
-                },
-            );
-        }
+        let (name, span, kind) = match item {
+            Node::ExternConst { name, span, .. } => (name, *span, "const"),
+            Node::Const { name, span, .. } => (name, *span, MODULE_CONST),
+            _ => continue,
+        };
+        let scalar = false;
+        module_frame.insert(name.as_str(), Binding { kind, span, scalar });
     }
     let mut walk = Walk {
         frames: vec![module_frame],
@@ -179,7 +178,9 @@ impl<'a> Walk<'a> {
             .iter()
             .enumerate()
             .rev()
-            .find_map(|(i, f)| f.get(name).copied().map(|b| (i, b)));
+            .find_map(|(i, f)| f.get(name).copied().map(|b| (i, b)))
+            // A module const is not storage: only a loop variable is merged with it.
+            .filter(|(_, b)| b.kind != MODULE_CONST || kind == "for variable");
         if let Some((at, outer)) = enclosing {
             let proven = scalar
                 && kind == "let"
@@ -295,8 +296,8 @@ impl<'a> Walk<'a> {
                     self.bind(name, *span, "let");
                 }
             }
-            // A module const is not storage. A `let` or parameter of the same
-            // name is a different binding; the compiler returns that value.
+            // A `let` or parameter with the name of a module const is a binding of
+            // its own; the compiler returns that value.
             Node::Const { value, .. } => self.expr(value),
             Node::Block { stmts, .. } => self.scoped(stmts, FrameKind::Other),
             #[cfg(feature = "std-surface")]

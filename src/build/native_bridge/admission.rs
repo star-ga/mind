@@ -534,6 +534,10 @@ mod tests {
         assert_eq!(shadowed(tuple), ["b:let<parameter@loop"]);
         let konst = "const N: i64 = 4;\nfn f() -> i64 { while 1 { let N = 3; } return N; }";
         assert_eq!(shadowed(konst), Vec::<String>::new());
+        let loop_konst = "fn f() -> i64 { for N in 0..3 { } return N; }\nconst N: i64 = 4;";
+        assert_eq!(shadowed(loop_konst), ["N:for variable<module const@loop"]);
+        let other_name = "const N: i64 = 4;\nfn f() -> i64 { for i in 0..N { } return N; }";
+        assert_eq!(shadowed(other_name), Vec::<String>::new());
     }
 
     #[test]
