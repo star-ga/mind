@@ -662,9 +662,11 @@ class NoteCheck:
 
     selftest_native_elf_u emits only when the mic@3 twin hashes the whole
     program; the stage entry lowers the functions the twin rejects on the HOME
-    path and marks the image with a SOURCE note (PT_NOTE n_type 2). So every
-    image must be byte-identical to the strict entry's image with an IR note
-    (n_type 1), or the strict entry must refuse and the image carry n_type 2.
+    path and marks the image with a SOURCE note (PT_NOTE n_type 2). A program
+    outside of the proven class (nb_note_class.mind) has the code of the strict
+    entry and a SOURCE note. So an image with an IR note (n_type 1) is the image
+    of the strict entry, and one with n_type 2 differs from it in the 36 bytes of
+    the note only, or the strict entry refuses.
     deferred: the twin refuses every construction of a record with a narrow
     (bool/8/16/32-bit) field (srt_canonical_word_field: the reference packs those
     fields), so those rows carry source notes -- upgrade path: model the packed
@@ -681,10 +683,11 @@ class NoteCheck:
         elf = self.stage.elf(prog)
         if elf:
             ref = self.strict.elf(prog)
-            want = 1 if ref else 2
-            if elf[-44] != want or (ref and ref != elf):
-                self.bad.append(f"n_type {elf[-44]} want {want}, strict image {len(ref)}B")
-            self.counts[want] += 1
+            kind = elf[-44]
+            same = ref == elf if kind == 1 else kind == 2 and (not ref or (len(ref), ref[:-44]) == (len(elf), elf[:-44]))
+            if not same:
+                self.bad.append(f"n_type {kind}, strict image {len(ref)}B")
+            self.counts[kind] = self.counts.get(kind, 0) + 1
         return elf
 
 
@@ -781,7 +784,7 @@ def main() -> int:
     good = not sh.bad and sh.counts[1] > 0 and sh.counts[2] > 0
     ok = ok and good
     check(good, f"native notes: {sh.counts[1]} IR notes byte-equal to the strict entry, "
-          f"{sh.counts[2]} source notes where the strict entry refuses, {len(sh.bad)} wrong {sh.bad[:3]}")
+          f"{sh.counts[2]} source notes on the same code or where the strict entry refuses, {len(sh.bad)} wrong {sh.bad[:3]}")
     if ok:
         print(f"\nALL PASS  (i64 / % trap with exit {TRAP_EXIT} on both backends; "
               "sign matrix and shift rule agree with the model; narrow wrap-then-divide agrees, "

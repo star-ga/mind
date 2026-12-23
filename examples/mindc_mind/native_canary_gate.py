@@ -20,7 +20,7 @@ Ratchets: a fixture that is gated in any committed version of the table and is n
 gated set never shrinks); every fixture folder has exactly one row. The source-note ratchet builds every
 program of the conformance corpus (tests/lang_conformance) natively and reads the MIND note of each image:
 n_type 2 (the hash of the source image, written when the IR twin refuses a function) must be listed in
-testdata/native_canaries/SOURCE_NOTES.tsv and n_type 1 must not; the count of that list may never be above
+testdata/native_canaries/SOURCE_NOTES_CLASS.tsv and n_type 1 must not; the count of that list may never be above
 the count of any committed version of it. SOURCE_NOTES_STRING.tsv is a second, closed list for the String
 programs that the native lane builds since the 0.10.5 seed (the IR twin has no String function), and
 SOURCE_NOTES_UNIT.tsv a third for the program with a written result `unit` (the twin has no function with no
