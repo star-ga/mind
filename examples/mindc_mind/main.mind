@@ -40859,7 +40859,7 @@ pub fn nb_extern_intern_decl(strbuf: i64, offs: i64, ccell: i64, base: i64, toks
     let mut p: i64 = nxd_param(toks, f + 3, rp);
     while p > 0 {
         let _t: i64 = nb_intern_xtype(strbuf, offs, ccell, base, toks, tconst, p);
-        p = nxd_param(toks, nxd_param_end(toks, p, rp), rp);
+        p = nxd_param(toks, p, rp);
     }
     if nxd_ret(toks, rp) > 0 {
         let _r: i64 = nb_intern_xtype(strbuf, offs, ccell, base, toks, tconst, nxd_ret(toks, rp));
@@ -40986,7 +40986,7 @@ pub fn nb_emit_xparams(s: EmitState, strbuf: i64, offs: i64, ncount: i64, base: 
         return s;
     }
     let s1: EmitState = emit_uleb128(s, nb_xtype_index(strbuf, offs, ncount, base, toks, tconst, p));
-    nb_emit_xparams(s1, strbuf, offs, ncount, base, toks, tconst, nxd_param(toks, nxd_param_end(toks, p, rp), rp), rp)
+    nb_emit_xparams(s1, strbuf, offs, ncount, base, toks, tconst, nxd_param(toks, p, rp), rp)
 }
 
 // Emit the optional result type at token `r` (-1 for none): a flag, then its strtab index.

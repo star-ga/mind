@@ -143,8 +143,8 @@ pub fn nxd_close(t: Vec, lp: i64) -> i64 {
     r
 }
 
-// First token of the type of the parameter that starts at `from`, or -1 when the list
-// has no parameter there. `rp` is the closing `)`.
+// First token of the type of the first parameter at or after `from`, or -1 when there is
+// none before `rp`, the closing `)`. No type has a `:`, so each `:` is a parameter.
 pub fn nxd_param(t: Vec, from: i64, rp: i64) -> i64 {
     let mut i: i64 = from;
     let mut r: i64 = 0 - 1;
@@ -158,40 +158,13 @@ pub fn nxd_param(t: Vec, from: i64, rp: i64) -> i64 {
     r
 }
 
-// Index after the comma that ends the type at `ty` (`rp` for the last parameter).
-pub fn nxd_param_end(t: Vec, ty: i64, rp: i64) -> i64 {
-    let mut i: i64 = ty;
-    let mut d: i64 = 0;
-    let mut r: i64 = rp;
-    while i < rp {
-        let k: i64 = tok_kind(t, i);
-        d = nxd_depth(d, k);
-        if nxd_ends_at(d, k) == 1 {
-            r = i + 1;
-            i = rp;
-        }
-        i = i + 1;
-    }
-    r
-}
-
-pub fn nxd_ends_at(d: i64, k: i64) -> i64 {
-    if d != 0 {
-        return 0;
-    }
-    if k == tk_comma() {
-        return 1;
-    }
-    0
-}
-
 // The number of parameters with a type, from the token after `(`.
 pub fn nxd_params(t: Vec, from: i64, rp: i64) -> i64 {
     let mut p: i64 = nxd_param(t, from, rp);
     let mut c: i64 = 0;
     while p > 0 {
         c = c + 1;
-        p = nxd_param(t, nxd_param_end(t, p, rp), rp);
+        p = nxd_param(t, p, rp);
     }
     c
 }
