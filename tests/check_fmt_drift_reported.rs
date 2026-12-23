@@ -84,9 +84,11 @@ fn a_file_the_formatter_refuses_is_reported_not_passed_silently() {
     // `check` must say so, with the place.
     let lost = "fn f() -> i64 {\n  pub let b = 2;\n  b\n}\n";
     let root = project("check_fmt_unformattable", &[("lost.mind", lost)]);
-    let (_, text) = run(&root, &["check", "lost.mind"]);
+    let (ok, text) = run(&root, &["check", "lost.mind"]);
     assert!(text.contains("fmt::unformattable"), "{text}");
     assert!(text.contains("lost.mind:2:3"), "{text}");
+    // The refusal is a warning: a file with no other finding passes.
+    assert!(ok, "{text}");
     // The formatter written in MIND, which `mindc fmt` runs on x86-64 Linux, refuses this file
     // and the one in Rust does not. `check` must not ask for a `mindc fmt` that cannot do it.
     #[cfg(all(feature = "std-surface", target_os = "linux", target_arch = "x86_64"))]
@@ -95,10 +97,10 @@ fn a_file_the_formatter_refuses_is_reported_not_passed_silently() {
         let root = project("check_fmt_mind_refuses", &[("lost.mind", lost)]);
         let (ok, text) = run(&root, &["fmt", "lost.mind"]);
         assert!(!ok, "{text}");
-        // A warning only: the status of `check` is that of a file with no other finding.
+        // The refusal is a warning. The status comes from the type error of this file.
         let (ok, text) = run(&root, &["check", "lost.mind"]);
         assert!(text.contains("fmt::unformattable"), "{text}");
         assert!(!text.contains("fmt::drift"), "{text}");
-        assert_eq!(ok, !text.contains("error["), "{text}");
+        assert!(!ok && text.contains("[type_check::E2002]"), "{text}");
     }
 }
