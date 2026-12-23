@@ -240,6 +240,7 @@ SOURCE_PROBES = {
 SYNTHETIC = {
     "ast_program": "the module root — present in every fixture by construction",
     "ast_alloc": "synthesised by the struct-lit lowering, never parsed",
+    "ast_no_result": "no node kind: the annotation word of a fn node whose source gives no result type",
 }
 
 #: kinds the self-host front end accepts but for which no ORACLE BYTES exist, so
