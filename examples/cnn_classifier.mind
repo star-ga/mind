@@ -1,3 +1,5 @@
+// ASPIRATIONAL DEMO — not yet buildable with the open mindc. Today: `mindc check`. Missing: a named tensor size as a value, `conv2d`, tensor parameters.
+
 // CNN Classifier Example
 // Demonstrates: Training a simple CNN for MNIST-style classification
 //

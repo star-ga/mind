@@ -1,3 +1,5 @@
+// ASPIRATIONAL DEMO — not yet buildable with the open mindc. Today: `mindc check`. Missing: gradients through a call of `backward`.
+
 // Autodiff Demonstration
 // Showcases MIND's reverse-mode automatic differentiation capabilities
 // Covers: scalar gradients, tensor gradients, composition, higher-order derivatives

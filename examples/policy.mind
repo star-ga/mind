@@ -1,3 +1,5 @@
+// ASPIRATIONAL DEMO — not yet buildable with the open mindc. Today: `mindc fmt --check`. Missing: struct fields of the type `&[u8]`.
+
 // policy.mind — v0.1 Execution Boundary Kernel
 // Pure Mind Lang
 // Deterministic, zero-alloc, fail-closed

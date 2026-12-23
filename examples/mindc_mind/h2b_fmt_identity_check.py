@@ -228,9 +228,9 @@ SEMANTIC_EDIT_EXCLUSIONS.update(
     {p: "public-text pass 1 Dec 2026: comment text only, not a format edit" for p in _PUBTEXT_20261201_COMMENT_EDITS}
 )
 
-# 23 Dec 2026: the number types are written in the example programs (code edits).
-SEMANTIC_EDIT_EXCLUSIONS.update({f"examples/{p}.mind": "23 Dec 2026: number types written (code edit)" for p in (
-    "compliance/auditable_model remizov_benchmark remizov_feynman remizov_gpu remizov_inverse remizov_solver "
+# 23 Dec 2026: number types written (code edits), and the first line of an example that does not build (comment text).
+SEMANTIC_EDIT_EXCLUSIONS.update({f"examples/{p}.mind": "23 Dec 2026: number types or first line written (text edit)" for p in (
+    "cnn_classifier fft_signal policy tiny_edge_model compliance/auditable_model remizov_benchmark remizov_feynman remizov_gpu remizov_inverse remizov_solver "
     "remizov_verify zoo/conv_classifier zoo/linear_regression zoo/logistic_classifier zoo/mlp_mnist zoo/transformer_block").split()})
 
 

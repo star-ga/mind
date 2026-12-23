@@ -1,3 +1,5 @@
+// ASPIRATIONAL DEMO — not yet buildable with the open mindc. Today: `mindc check`. Missing: `diff tensor` parameters, `random_normal`, `backward`.
+
 // auditable_model.mind -- Compliance-Ready MLP with Provenance Metadata
 // Demonstrates how MIND source code carries full audit trail from source to binary.
 //

@@ -1,3 +1,5 @@
+// ASPIRATIONAL DEMO — not yet buildable with the open mindc. Today: `mindc check`. Missing: `diff tensor` parameters.
+
 // Tiny Edge Model Example
 // Optimized for embedded deployment with <200 KB footprint
 //
