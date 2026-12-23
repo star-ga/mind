@@ -67,9 +67,7 @@ fn odd_order(t: i64, name: String, step: i64) -> i64 {
         odd_one_of_eight(t, i * step % 8);
         i = i + 1;
     }
-    ck_names_four(t, "src/main.mind",
-        "result 0\nbuild crate.a-b crate.a.b crate.a crate.b crate.c crate crate.n.a crate.n.b",
-        "result 0\nbuild crate crate.c crate.n.a crate.n.b\nalso crate.a crate.a-b crate.a.b crate.b")
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a-b crate.a.b crate.a crate.b crate.c crate crate.n.a crate.n.b", "result 0\nbuild crate crate.c crate.n.a crate.n.b\nalso crate.a crate.a-b crate.a.b crate.b")
 }
 
 // A folder gives its names in an order of its own, which can follow the order of their making.
@@ -200,9 +198,7 @@ fn odd_circle_above(t: i64) -> i64 {
     odd_app(t, "odd-above");
     ck_file(t, "src/main.mind", "import top;\nfn main() -> i64 { 0 }\n");
     ck_file(t, "top.mind", "pub fn h() -> i64 { 1 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a")
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a")
 }
 
 fn odd_second_name(t: i64, path: String, other: String) -> i64 {
@@ -234,9 +230,7 @@ fn odd_soft(t: i64) -> i64 {
     ck_link(t, "a.mind", "src/b.mind");
     odd_app_is(t);
     ck_file(t, "src/main.mind", "import a;\nimport b;\nfn main() -> i64 { 0 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate.a crate",
-        "result 1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate crate.a")
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate.a crate", "result 1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate crate.a")
 }
 
 // A folder without a source is a set of no module and no error.

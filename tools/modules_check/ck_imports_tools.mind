@@ -66,7 +66,7 @@ fn ck_names_push_two(t: i64, b: i64, e: i64) -> i64 {
     let mut q: i64 = mo_er_path(e, 1);
     if bytes_cmp(mo_name_addr(mo, p), mo_name_len(mo, p), mo_name_addr(mo, q), mo_name_len(mo, q)) > 0 {
         q = p;
-        p = mo_er_path(e, 1)
+        p = mo_er_path(e, 1);
     }
     let skip: i64 = ck_len(ck_here(t)) + 1;
     if p == 0 {
@@ -102,7 +102,7 @@ pub fn ck_names_errors(t: i64, route: i64, path: String, want: String) -> i64 {
     while i < mo_error_count(mo) {
         let e: i64 = mo_error(mo, i);
         if mo_er_level(e) == 1 {
-            buf_push_str(b, "\nerror ");
+            buf_push_str(b, "\nerror ")
         } else {
             buf_push_str(b, "\nnote ")
         }

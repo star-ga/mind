@@ -20,9 +20,7 @@ fn ck_imp_std_unknown(t: i64) -> i64 {
     ck_names_main(t);
     ck_file(t, "src/main.mind", "import std.nope;\nfn main() -> i64 { 0 }\n");
     ck_file(t, "src/a.mind", "pub fn f() -> i64 { 42 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a");
     ck_says(t, 0, "std.nope");
 
     ck_case(t, "imp-std-unknown-alone");
@@ -36,9 +34,7 @@ fn ck_imp_std_unknown(t: i64) -> i64 {
     ck_case(t, "imp-std-paths");
     ck_names_main(t);
     ck_file(t, "src/main.mind", "import std;\nimport std.ring.ring_cap;\nimport std.Ring;\nfn main() -> i64 { 0 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nerror type_check::E2002 src/main.mind:2:1\nerror type_check::E2002 src/main.mind:3:1\nbuild crate",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nerror type_check::E2002 src/main.mind:2:1\nerror type_check::E2002 src/main.mind:3:1\nbuild crate")
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nerror type_check::E2002 src/main.mind:2:1\nerror type_check::E2002 src/main.mind:3:1\nbuild crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nerror type_check::E2002 src/main.mind:2:1\nerror type_check::E2002 src/main.mind:3:1\nbuild crate")
 }
 
 fn ck_imp_std_seed(t: i64) -> i64 {
@@ -101,9 +97,7 @@ fn ck_imp_std_own(t: i64) -> i64 {
     ck_names_main(t);
     ck_file(t, "src/std/foo.mind", "pub fn f() -> i64 { 42 }\n");
     ck_file(t, "src/main.mind", "import std.foo;\nfn main() -> i64 { 0 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate");
 
     ck_case(t, "imp-std-own-list");
     ck_toml(t, "[build]\nentry = \"src/main.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/main.mind\", \"std/foo.mind\"]\n");

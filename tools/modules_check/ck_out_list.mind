@@ -25,9 +25,7 @@ fn out_list_forms(t: i64) -> i64 {
     ck_file(t, "src/word.mind", "export fn f, h\nexport const K\nconst K: i64 = 3;\nconst L: i64 = 3;\nfn f() -> i64 { 1 }\nfn g() -> i64 { 1 }\nfn h() -> i64 { 1 }\n");
     // The word before a name is not compared with the kind of the declaration.
     ck_file(t, "src/wrong.mind", "export const f\nfn f() -> i64 { 1 }\nfn g() -> i64 { 1 }\n");
-    out_routes(t,
-        "result 0\nbuild crate.again crate.bare crate.below crate.empty crate crate.two crate.word crate.wrong",
-        "result 0\nbuild crate crate.again crate.bare crate.below crate.empty crate.two crate.word crate.wrong");
+    out_routes(t, "result 0\nbuild crate.again crate.bare crate.below crate.empty crate crate.two crate.word crate.wrong", "result 0\nbuild crate crate.again crate.bare crate.below crate.empty crate.two crate.word crate.wrong");
     out_table(t, "crate.again", "1 f out 1 kind 1 any 1 list 1\n1 g out 0 kind 0 any 0 list 0");
     out_table(t, "crate.bare", "1 f out 1 kind 1 any 1 list 1\n1 g out 0 kind 0 any 0 list 0");
     out_table(t, "crate.below", "1 f out 1 kind 1 any 1 list 1\n1 g out 0 kind 0 any 0 list 0");
@@ -46,9 +44,7 @@ fn out_list_blocks(t: i64) -> i64 {
     ck_file(t, "src/c.mind", "module inner {\n    export f\n    fn f() -> i64 { 1 }\n}\nfn g() -> i64 { 1 }\n");
     ck_file(t, "src/d.mind", "{\n    export { f }\n    fn f() -> i64 { 1 }\n}\nfn g() -> i64 { 1 }\n");
     ck_file(t, "src/e.mind", "export { f }\nmodule inner {\n    export { g }\n    fn g() -> i64 { 1 }\n    fn h() -> i64 { 1 }\n}\nfn f() -> i64 { 1 }\n");
-    out_routes(t,
-        "result 0\nbuild crate.a crate.b crate.c crate.d crate.e crate",
-        "result 0\nbuild crate crate.a crate.b crate.c crate.d crate.e");
+    out_routes(t, "result 0\nbuild crate.a crate.b crate.c crate.d crate.e crate", "result 0\nbuild crate crate.a crate.b crate.c crate.d crate.e");
     out_table(t, "crate.a", "1 f out 1 kind 1 any 1 list 0\n5 K out 1 kind 5 any 5 list 0\n1 g out 1 kind 1 any 1 list 0");
     out_table(t, "crate.b", "1 f out 1 kind 1 any 1 list 0\n2 S out 1 kind 2 any 2 list 0\n1 g out 1 kind 1 any 1 list 0");
     out_table(t, "crate.c", "1 f out 1 kind 1 any 1 list 1\n1 g out 0 kind 0 any 0 list 0");

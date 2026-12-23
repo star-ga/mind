@@ -55,9 +55,7 @@ fn roo_entry_mod(t: i64) -> i64 {
     ck_names_main(t);
     ck_file(t, "src/main.mind", "import main;\nfn main() -> i64 { 0 }\n");
     ck_file(t, "src/a.mind", roo_f());
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a")
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a")
 }
 
 // Folders can have the reserved names.
@@ -115,19 +113,13 @@ fn roo_crate(t: i64) -> i64 {
     ck_file(t, "src/main.mind", "import crate.crate;\nfn main() -> i64 { crate.f() }\n");
     ck_names_four(t, "src/main.mind", "result 0\nbuild crate.crate crate", "result 0\nbuild crate crate.crate");
     ck_file(t, "src/main.mind", "import crate;\nfn main() -> i64 { 0 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror import::self src/main.mind:1:1\nbuild crate.crate crate",
-        "result 1\nerror import::self src/main.mind:1:1\nbuild crate\nalso crate.crate");
+    ck_names_four(t, "src/main.mind", "result 1\nerror import::self src/main.mind:1:1\nbuild crate.crate crate", "result 1\nerror import::self src/main.mind:1:1\nbuild crate\nalso crate.crate");
     ck_file(t, "src/main.mind", "import crate.f;\nfn main() -> i64 { 0 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.crate crate",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.crate");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.crate crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.crate");
     // In another file it is an import of the entry.
     ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { 0 }\n");
     ck_file(t, "src/a.mind", "import crate;\npub fn g() -> i64 { 1 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 0\nnote import::cycle src/main.mind:1:1\nbuild crate.a crate.crate crate",
-        "result 0\nnote import::cycle src/a.mind:1:1\nbuild crate crate.a\nalso crate.crate")
+    ck_names_four(t, "src/main.mind", "result 0\nnote import::cycle src/main.mind:1:1\nbuild crate.a crate.crate crate", "result 0\nnote import::cycle src/a.mind:1:1\nbuild crate crate.a\nalso crate.crate")
 }
 
 fn roo_crate_folder(t: i64) -> i64 {
@@ -173,9 +165,7 @@ fn roo_letters(t: i64) -> i64 {
     ck_file(t, "src/2a.mind", "pub fn j() -> i64 { 1 }\n");
     ck_file(t, "src/é.mind", "pub fn k() -> i64 { 1 }\n");
     ck_file(t, "src/ .mind", "pub fn l() -> i64 { 1 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 0\nbuild crate.  crate.1 crate.2a crate.a b crate.a-b crate.a crate crate.é",
-        "result 0\nbuild crate crate.a\nalso crate.  crate.1 crate.2a crate.a b crate.a-b crate.é")
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.  crate.1 crate.2a crate.a b crate.a-b crate.a crate crate.é", "result 0\nbuild crate crate.a\nalso crate.  crate.1 crate.2a crate.a b crate.a-b crate.é")
 }
 
 // A reserved word is a whole part of a path and not one between dots.

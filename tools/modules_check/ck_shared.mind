@@ -152,9 +152,7 @@ fn sha_values(t: i64) -> i64 {
     ck_file(t, "src/g.mind", "export { f, K }\nfn f() -> i64 { 1 }\n");
     ck_file(t, "src/h.mind", "extern const K: i64;\nfn f() -> i64 { K }\n");
     ck_file(t, "src/i.mind", "fn K() -> i64 { 1 }\n");
-    out_routes(t,
-        "result 0\nbuild crate.a crate.b crate.c crate.d crate.e crate.f crate.g crate.h crate.i crate",
-        "result 0\nbuild crate crate.a crate.b crate.c crate.d crate.e crate.f crate.g crate.h crate.i");
+    out_routes(t, "result 0\nbuild crate.a crate.b crate.c crate.d crate.e crate.f crate.g crate.h crate.i crate", "result 0\nbuild crate crate.a crate.b crate.c crate.d crate.e crate.f crate.g crate.h crate.i");
     sha_owners(t, "crate.a imported i64 = 3\ncrate.b imported i64 = 0x3\ncrate.c imported i64 = 1 + 2\ncrate.d imported i32 = 3\ncrate.e imported i64 = 5\ncrate.g listed\n");
     // What the other four have under this name.
     out_names(t, "crate.f", "K f", "K=0/0 f=1/1");

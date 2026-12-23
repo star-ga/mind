@@ -55,8 +55,7 @@ fn ck_ord_left_more(t: i64) -> i64 {
     ck_ord_two_files(t);
     ck_file(t, "src/old.mind", "pub fn g() -> i64 { 5 }\n");
     ck_file(t, "src/x.mind", "pub fn g() -> i64 { 6 }\n");
-    ck_load(t, 2, "", "",
-        "result 0\nnote build::not_reached src/old.mind:1:1\nnote build::not_reached src/x.mind:1:1\nbuild crate.a crate\nalso crate.old crate.x");
+    ck_load(t, 2, "", "", "result 0\nnote build::not_reached src/old.mind:1:1\nnote build::not_reached src/x.mind:1:1\nbuild crate.a crate\nalso crate.old crate.x");
 
     // A second name of its own that no other file writes does not keep the file.
     ck_case(t, "ord-left-own");

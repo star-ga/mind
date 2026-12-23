@@ -75,9 +75,7 @@ fn ck_ord_broken(t: i64) -> i64 {
     ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
     ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
     ck_file(t, "src/x.mind", "fn broken( {\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E1001 src/x.mind:1:12\nbuild crate.a crate crate.x",
-        "result 0\nbuild crate crate.a\nalso crate.x");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E1001 src/x.mind:1:12\nbuild crate.a crate crate.x", "result 0\nbuild crate crate.a\nalso crate.x");
     ck_ord_parsed(t, "crate.x", 1);
     ck_ord_parsed(t, "crate.a", 0)
 }
@@ -97,9 +95,7 @@ fn ck_ord_broken_places(t: i64) -> i64 {
     ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
     ck_file(t, "src/x.mind", "import n.b;\nfn broken( {\n");
     ck_file(t, "src/n/b.mind", "pub fn g() -> i64 { 1 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E1001 src/x.mind:2:12\nbuild crate.a crate crate.x",
-        "result 0\nbuild crate crate.a\nalso crate.x")
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E1001 src/x.mind:2:12\nbuild crate.a crate crate.x", "result 0\nbuild crate crate.a\nalso crate.x")
 }
 
 fn ck_ord_broken_entry(t: i64) -> i64 {
@@ -129,9 +125,7 @@ fn ck_ord_no_text(t: i64) -> i64 {
     ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
     ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
     ck_names_no_text(t, "src", "src/x.mind");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E1001 src/x.mind:1:1\nbuild crate.a crate crate.x",
-        "result 1\nerror source::unreadable src/x.mind:1:1\nbuild crate crate.a\nalso crate.x");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E1001 src/x.mind:1:1\nbuild crate.a crate crate.x", "result 1\nerror source::unreadable src/x.mind:1:1\nbuild crate crate.a\nalso crate.x");
     ck_says(t, 0, "src/x.mind: stream did not contain valid UTF-8");
     ck_ord_parsed(t, "crate.x", 3);
 
@@ -139,9 +133,7 @@ fn ck_ord_no_text(t: i64) -> i64 {
     ck_names_main(t);
     ck_file(t, "src/main.mind", "import n.x;\nfn main() -> i64 { 0 }\n");
     ck_names_no_text(t, "src/n", "src/n/x.mind");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E1001 src/n/x.mind:1:1\nbuild crate crate.n.x",
-        "result 1\nerror source::unreadable src/n/x.mind:1:1\nbuild crate crate.n.x");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E1001 src/n/x.mind:1:1\nbuild crate crate.n.x", "result 1\nerror source::unreadable src/n/x.mind:1:1\nbuild crate crate.n.x");
 
     // In a folder that nothing imports nobody reads the file.
     ck_case(t, "ord-no-text-nested");
@@ -157,9 +149,7 @@ fn ck_ord_no_text_named(t: i64) -> i64 {
     ck_names_main(t);
     ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
     ck_names_no_text(t, "src", "src/main.mind");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E1001 src/main.mind:1:1\nbuild crate.a crate",
-        "result 1\nerror type_check::E1001 src/main.mind:1:1\nbuild crate");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E1001 src/main.mind:1:1\nbuild crate.a crate", "result 1\nerror type_check::E1001 src/main.mind:1:1\nbuild crate");
 
     // A file that is alone: nobody reads the one beside it.
     ck_case(t, "ord-no-text-alone");

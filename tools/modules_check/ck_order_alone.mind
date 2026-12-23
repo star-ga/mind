@@ -81,8 +81,7 @@ fn ck_ord_folder(t: i64) -> i64 {
     ck_case(t, "ord-folder-two");
     ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { 0 }\n");
     ck_file(t, "src/z.mind", "import n.z;\npub fn g() -> i64 { 0 }\n");
-    ck_load(t, 0, "", "",
-        "result 0\nnote import::not_in_set src/main.mind:1:1\nnote import::not_in_set src/z.mind:1:1\nbuild crate crate.z");
+    ck_load(t, 0, "", "", "result 0\nnote import::not_in_set src/main.mind:1:1\nnote import::not_in_set src/z.mind:1:1\nbuild crate crate.z");
     ck_number(t, mo_entry(ck_system(t)), 0 - 1);
     ck_number(t, mo_alone(ck_system(t)), 0);
 

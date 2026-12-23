@@ -62,9 +62,9 @@ pub fn ck_man_bytes(t: i64, path: String, text: String) -> i64 {
             i = i + 2;
         } else {
             if c == 64 {
-                buf_push_bytes(b, ck_here(t), ck_len(ck_here(t)));
+                buf_push_bytes(b, ck_here(t), ck_len(ck_here(t)))
             } else {
-                buf_push_byte(b, c);
+                buf_push_byte(b, c)
             }
         }
         i = i + 1;

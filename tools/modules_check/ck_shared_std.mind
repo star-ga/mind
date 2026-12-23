@@ -80,9 +80,7 @@ fn sha_std_option(t: i64) -> i64 {
     ck_case(t, "sha-std-option");
     out_project(t, "import std.option;\nfn main() -> i64 { 0 }\n");
     ck_file(t, "src/option.mind", "pub fn f() -> i64 { 1 }\n");
-    out_routes(t,
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate crate.option",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.option");
+    out_routes(t, "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate crate.option", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.option");
     out_imports(t, "crate", "std.option - std 2 pub 0");
     out_owners(t, "crate", "option std.option", "option=- std.option=-");
     sha_kind_is(t, "std.option", 0);

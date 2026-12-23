@@ -25,9 +25,7 @@ fn out_owner_words(t: i64) -> i64 {
     ck_file(t, "src/n/c.mind", "pub fn f() -> i64 { 1 }\n");
     ck_file(t, "src/n/d.mind", "pub fn g() -> i64 { 1 }\n");
     ck_file(t, "src/n/e.mind", "pub fn f() -> i64 { 1 }\n");
-    out_routes(t,
-        "result 0\nbuild crate.a crate crate.n.b crate.n.c crate.n.d crate.n.e",
-        "result 0\nbuild crate crate.a crate.n.b crate.n.c crate.n.d crate.n.e");
+    out_routes(t, "result 0\nbuild crate.a crate crate.n.b crate.n.c crate.n.d crate.n.e", "result 0\nbuild crate crate.a crate.n.b crate.n.c crate.n.d crate.n.e");
     // The word after `as` stands beside the last word of the path and does not take its place.
     out_owners(t, "crate", "x y a crate.a", "x=crate.a y=crate.a a=crate.a crate.a=crate.a");
     out_owners(t, "crate", "b n.b crate.n.b c n.c crate.n.c", "b=crate.n.b n.b=crate.n.b crate.n.b=crate.n.b c=crate.n.c n.c=crate.n.c crate.n.c=crate.n.c");
@@ -77,9 +75,7 @@ fn out_owner_std(t: i64) -> i64 {
     ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
     ck_file(t, "src/string.mind", "pub fn g() -> i64 { 1 }\n");
     ck_file(t, "src/vec.mind", "pub fn h() -> i64 { 1 }\n");
-    out_routes(t,
-        "result 1\nerror type_check::E2002 src/main.mind:5:1\nbuild crate.a crate crate.string crate.vec",
-        "result 1\nerror type_check::E2002 src/main.mind:5:1\nbuild crate crate.a crate.string crate.vec");
+    out_routes(t, "result 1\nerror type_check::E2002 src/main.mind:5:1\nbuild crate.a crate crate.string crate.vec", "result 1\nerror type_check::E2002 src/main.mind:5:1\nbuild crate crate.a crate.string crate.vec");
     out_owners(t, "crate", "vec std.vec crate.vec", "vec=two std.vec=std crate.vec=crate.vec");
     out_owners(t, "crate", "string s r std.string crate.string", "string=two s=std r=crate.string std.string=std crate.string=crate.string");
     out_owners(t, "crate", "u a nosuch std.nosuch std std.map map", "u=crate.a a=crate.a nosuch=- std.nosuch=- std=- std.map=- map=-");
@@ -123,9 +119,7 @@ fn out_owner_body(t: i64) -> i64 {
     ck_case(t, "out-body");
     out_project(t, "fn main() -> i64 {\n    import a as x;\n    x.f()\n}\nfn h() -> i64 { 1 }\n");
     ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
-    out_routes(t,
-        "result 0\nnote import::not_an_item src/main.mind:2:5\nbuild crate.a crate",
-        "result 0\nnote import::not_an_item src/main.mind:2:5\nbuild crate crate.a");
+    out_routes(t, "result 0\nnote import::not_an_item src/main.mind:2:5\nbuild crate.a crate", "result 0\nnote import::not_an_item src/main.mind:2:5\nbuild crate crate.a");
     out_owners(t, "crate", "x a h", "x=crate.a a=crate.a h=-");
     out_uses(t, "crate", " crate.a")
 }

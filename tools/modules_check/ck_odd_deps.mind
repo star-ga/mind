@@ -54,13 +54,9 @@ fn odd_dep_order(t: i64, name: String, lines: String, lock: String, source: Stri
     ck_names_four(t, "src/main.mind", "result 0\nbuild crate crate.helper crate.other", "result 0\nbuild crate crate.helper crate.other")
 }
 fn odd_dep_orders(t: i64) -> i64 {
-    odd_dep_order(t, "odd-dep-forward", "[dependencies]\nhelper = { path = \"lib\" }\nother = { path = \"lib2\" }\n", odd_lock_two(),
-        "import helper;\nimport other;\nfn main() -> i64 { 0 }\n");
-    odd_dep_order(t, "odd-dep-back", "[dependencies]\nother = { path = \"lib2\" }\nhelper = { path = \"lib\" }\n", odd_lock_two(),
-        "import other;\nimport helper;\nfn main() -> i64 { 0 }\n");
-    odd_dep_order(t, "odd-dep-lock-back", "[dependencies]\nhelper = { path = \"lib\" }\nother = { path = \"lib2\" }\n",
-        "schema_version = 1\n[[dependencies]]\nname = \"other\"\nsource = \"path:lib2\"\ntree_sha256 = \"84a73c7b991e0fd9078235e7e793bb01086de5f6d82b90cda5e610d11cfc7e36\"\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n",
-        "import other;\nimport helper;\nfn main() -> i64 { 0 }\n")
+    odd_dep_order(t, "odd-dep-forward", "[dependencies]\nhelper = { path = \"lib\" }\nother = { path = \"lib2\" }\n", odd_lock_two(), "import helper;\nimport other;\nfn main() -> i64 { 0 }\n");
+    odd_dep_order(t, "odd-dep-back", "[dependencies]\nother = { path = \"lib2\" }\nhelper = { path = \"lib\" }\n", odd_lock_two(), "import other;\nimport helper;\nfn main() -> i64 { 0 }\n");
+    odd_dep_order(t, "odd-dep-lock-back", "[dependencies]\nhelper = { path = \"lib\" }\nother = { path = \"lib2\" }\n", "schema_version = 1\n[[dependencies]]\nname = \"other\"\nsource = \"path:lib2\"\ntree_sha256 = \"84a73c7b991e0fd9078235e7e793bb01086de5f6d82b90cda5e610d11cfc7e36\"\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n", "import other;\nimport helper;\nfn main() -> i64 { 0 }\n")
 }
 
 // `lib` names `lib2` in its own manifest. Only the manifest of the project counts.
@@ -77,9 +73,7 @@ fn odd_dep_of_dep(t: i64) -> i64 {
     // The project names both, and then the import has its module.
     ck_toml(t, "[dependencies]\nhelper = { path = \"lib\" }\nother = { path = \"lib2\" }\n");
     ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"2ab447c318a61b1eb30ad924b4d2fe63116b23ce805a227469a3215f64d6e1fd\"\n[[dependencies]]\nname = \"other\"\nsource = \"path:lib2\"\ntree_sha256 = \"84a73c7b991e0fd9078235e7e793bb01086de5f6d82b90cda5e610d11cfc7e36\"\n");
-    ck_names_four(t, "src/main.mind",
-        "result 0\nbuild crate.b crate crate.helper crate.other",
-        "result 0\nbuild crate crate.helper crate.other\nalso crate.b")
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.b crate crate.helper crate.other", "result 0\nbuild crate crate.helper crate.other\nalso crate.b")
 }
 
 // The dependency names the project as its own dependency. That is no circle.

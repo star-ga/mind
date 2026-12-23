@@ -166,18 +166,14 @@ fn sdn_own_folder(t: i64) -> i64 {
     ck_file(t, "std/vec.mind", mine);
     ck_file(t, "std/help.mind", "pub fn help() -> i64 { 42 }\n");
     ck_file(t, "src/main.mind", "import std.vec;\nimport std.help;\nfn main() -> i64 { 0 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate",
-        "result 1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate", "result 1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate");
 
     // `std` is the folder here, and the path brings no file into the set.
     ck_case(t, "std-own-mod");
     ck_names_main(t);
     ck_file(t, "src/std/mod.mind", mine);
     ck_file(t, "src/main.mind", "import std;\nfn main() -> i64 { 0 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate")
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate")
 }
 
 // Another import brings the file into the set, and then `std.vec` names it.
@@ -207,7 +203,5 @@ fn sdn_own_file(t: i64) -> i64 {
     sdn_names_it(t, 0, 0 - 1, 1);
     ck_file(t, "src/std.mind", "pub fn map2() -> i64 { 42 }\n");
     ck_file(t, "src/main.mind", "import std.map2;\nfn main() -> i64 { 0 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate crate.std",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.std")
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate crate.std", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.std")
 }

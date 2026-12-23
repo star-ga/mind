@@ -43,9 +43,7 @@ fn ck_imp_key_names(t: i64) -> i64 {
     ck_file(t, "src/main.mind", "import a.b;\nfn main() -> i64 { b.f() }\n");
     ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a.b crate", "result 0\nbuild crate crate.a.b");
     ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { 0 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a.b crate",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a.b");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a.b crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a.b");
 
     // Each `.mind` at the end of a part is removed.
     ck_case(t, "imp-key-ending");
@@ -84,13 +82,9 @@ fn ck_imp_key_stems(t: i64) -> i64 {
     ck_file(t, "src/k/a.mind", "pub fn f() -> i64 { 1 }\n");
     ck_file(t, "src/n/a.mind", "pub fn g() -> i64 { 1 }\n");
     ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { 0 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate");
     ck_file(t, "src/main.mind", "import n.a;\nimport k.a;\nimport a;\nfn main() -> i64 { 0 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E2002 src/main.mind:3:1\nbuild crate.k.a crate crate.n.a",
-        "result 1\nerror type_check::E2002 src/main.mind:3:1\nbuild crate crate.k.a crate.n.a");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:3:1\nbuild crate.k.a crate crate.n.a", "result 1\nerror type_check::E2002 src/main.mind:3:1\nbuild crate crate.k.a crate.n.a");
 
     // A key goes before a stem.
     ck_case(t, "imp-stem-beside");
@@ -127,9 +121,7 @@ fn ck_imp_words(t: i64) -> i64 {
     ck_names_main(t);
     ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
     ck_file(t, "src/main.mind", "import a.nosuch;\nfn main() -> i64 { 0 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a");
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a");
 
     // A `pub import` in the module is enough, an import is not.
     ck_case(t, "imp-word-pub");
@@ -139,9 +131,7 @@ fn ck_imp_words(t: i64) -> i64 {
     ck_file(t, "src/main.mind", "import a.g;\nfn main() -> i64 { a.f() }\n");
     ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a crate.b crate", "result 0\nbuild crate crate.a crate.b");
     ck_file(t, "src/a.mind", "import b;\npub fn f() -> i64 { 1 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate.b crate",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a crate.b")
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate.b crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a crate.b")
 }
 
 fn ck_imp_words_longest(t: i64) -> i64 {
@@ -161,9 +151,7 @@ fn ck_imp_words_longest(t: i64) -> i64 {
     ck_file(t, "src/a.mind", "pub fn b() -> i64 { 1 }\n");
     ck_file(t, "src/a.b.mind", "pub fn c() -> i64 { 1 }\n");
     ck_file(t, "src/main.mind", "import a.b.d;\nfn main() -> i64 { 0 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a.b crate.a crate",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a crate.a.b")
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a.b crate.a crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a crate.a.b")
 }
 
 fn ck_imp_words_mod(t: i64) -> i64 {
@@ -177,9 +165,7 @@ fn ck_imp_words_mod(t: i64) -> i64 {
     ck_names_main(t);
     ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
     ck_file(t, "src/main.mind", "import a.mod;\nfn main() -> i64 { 0 }\n");
-    ck_names_four(t, "src/main.mind",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate",
-        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a")
+    ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a")
 }
 
 // Two files with one key: a note on route 0, where the later one is the module, else an error.
