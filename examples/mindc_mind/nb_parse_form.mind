@@ -18,21 +18,11 @@ import nb_parse_skip;
 import nb_parse_for_names;
 import nb_parse_type_end;
 import nb_parse_ops;
-import nb_parse_expr;
 import nb_parse_match;
 
-// A `match` at the start of a statement. On a later line an operator still goes on with it.
+// A `match` at the start of a statement ends at its brace, as an `if` does.
 pub fn parse_match_form(toks: Vec, pos: i64, buf: i64) -> ParseResult {
-    let m: ParseResult = parse_match(toks, pos, buf);
-    if form_operator_at(toks, buf, pr_pos(m)) == 1 {
-        return form_taken(toks, buf, pos, m);
-    }
-    let p: ParseResult = parse_postfix_rest(toks, pr_pos(m), buf, pr_node(m));
-    let e: ParseResult = parse_pratt(toks, pr_pos(p), buf, pr_node(p), 1);
-    if tok_kind(toks, pr_pos(e)) == tk_semi() {
-        return pr_new(pr_pos(e) + 1, pr_node(e));
-    }
-    e
+    form_end(toks, buf, pos, parse_match(toks, pos, buf))
 }
 
 // The token behind a `;` at `at`, else `at`: a block-like statement may end with one.
@@ -43,7 +33,7 @@ pub fn form_semi_skip(toks: Vec, at: i64) -> i64 {
     at
 }
 
-// The end of an `if` that starts a statement at token `pos`.
+// The end of an `if` or `match` that starts a statement at token `pos`.
 pub fn form_end(toks: Vec, buf: i64, pos: i64, form: ParseResult) -> ParseResult {
     if tok_kind(toks, pr_pos(form)) == tk_semi() {
         return pr_new(pr_pos(form) + 1, pr_node(form));
