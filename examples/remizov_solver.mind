@@ -205,7 +205,7 @@ fn remizov_solve(
     let f_solution: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
 
     // Use effective number of quadrature nodes (trim near-zero weights)
-    let n_eff = if n_quad > 32 { 32 } else { n_quad };
+    let n_eff: i32 = if n_quad > 32 { 32 } else { n_quad };
 
     for k in 0..n_eff {
         let s_k = nodes[k];

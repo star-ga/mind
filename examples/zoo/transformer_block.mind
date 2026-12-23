@@ -45,7 +45,7 @@ import std.tensor;
 // x: [batch, seq_len, d_model] -> normalized to zero mean, unit variance per token
 // gamma: [d_model] learnable scale, beta: [d_model] learnable shift
 fn layer_norm(x: diff tensor<f32[batch, seq_len, d_model]>, gamma: diff tensor<f32[d_model]>, beta: diff tensor<f32[d_model]>) -> diff tensor<f32[batch, seq_len, d_model]> {
-    let eps = 0.00001;
+    let eps: f32 = 0.00001;
     let mu = mean(x, 2);
     // [batch, seq_len] mean per token
     let diff = x - mu;

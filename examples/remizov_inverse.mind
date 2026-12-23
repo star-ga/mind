@@ -130,7 +130,7 @@ fn remizov_forward_diff(
 ) -> diff tensor<f32[N]> {
     let (nodes, weights) = gauss_laguerre_nodes_16();
     let f_solution: diff tensor<f32[N]> = tensor.zeros[f32, (n_grid,)];
-    let n_eff = if n_quad > 16 { 16 } else { n_quad };
+    let n_eff: i32 = if n_quad > 16 { 16 } else { n_quad };
 
     for k in 0..n_eff {
         let w_k = weights[k];

@@ -203,7 +203,7 @@ fn remizov_feynman(
 
     let (nodes, weights) = gauss_laguerre_nodes_16();
     let f_solution: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
-    let n_eff = if n_quad > 16 { 16 } else { n_quad };
+    let n_eff: i32 = if n_quad > 16 { 16 } else { n_quad };
 
     for i in 0..n_grid {
         let xi = x_grid[i];
@@ -257,7 +257,7 @@ fn remizov_feynman_gpu(
 
     let (nodes, weights) = gauss_laguerre_nodes_16();
     let f_solution: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
-    let n_eff = if n_quad > 16 { 16 } else { n_quad };
+    let n_eff: i32 = if n_quad > 16 { 16 } else { n_quad };
 
     for k in 0..n_eff {
         let w_k = weights[k];
