@@ -1,0 +1,143 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// One stable sort for all lists of the package, n log n steps.
+
+import front_buf;
+import front_mem;
+import mo_state;
+
+// What the words of a list are, and by what they are sorted.
+pub fn mo_by_bytes() -> i64 {
+    0
+}
+// Names of paths, part by part: `a/x` comes before `a.b`.
+pub fn mo_by_parts() -> i64 {
+    1
+}
+pub fn mo_by_key() -> i64 {
+    2
+}
+pub fn mo_by_error() -> i64 {
+    3
+}
+// Pairs of a name and a value: records with the name first.
+pub fn mo_by_first() -> i64 {
+    4
+}
+
+fn mo_cmp_names(mo: i64, x: i64, y: i64) -> i64 {
+    bytes_cmp(mo_name_addr(mo, x), mo_name_len(mo, x), mo_name_addr(mo, y), mo_name_len(mo, y))
+}
+
+// The order of two paths when `/` is lower than each other byte.
+fn mo_cmp_parts(mo: i64, x: i64, y: i64) -> i64 {
+    let a: i64 = mo_name_addr(mo, x);
+    let b: i64 = mo_name_addr(mo, y);
+    let n: i64 = mo_name_len(mo, x);
+    let m: i64 = mo_name_len(mo, y);
+    let mut i: i64 = 0;
+    while i < n && i < m {
+        let c: i64 = __mind_load_i8(a + i);
+        let d: i64 = __mind_load_i8(b + i);
+        if c - d != 0 {
+            if c == 47 || d != 47 && c < d {
+                return 0 - 1;
+            }
+            return 1;
+        }
+        i = i + 1;
+    }
+    n - m
+}
+
+fn mo_cmp_errors(mo: i64, x: i64, y: i64) -> i64 {
+    // An error with no path comes first.
+    let mut r: i64 = mo_cmp_names(mo, mo_get(x, 40), mo_get(y, 40));
+    if r == 0 {
+        r = mo_get(x, 32) - mo_get(y, 32);
+    }
+    if r == 0 {
+        r = mo_cmp_names(mo, mo_get(x, 8), mo_get(y, 8));
+    }
+    if r == 0 {
+        r = mo_cmp_names(mo, mo_get(x, 16), mo_get(y, 16));
+    }
+    r
+}
+
+fn mo_cmp(mo: i64, by: i64, x: i64, y: i64) -> i64 {
+    if by == 1 {
+        return mo_cmp_parts(mo, x, y);
+    }
+    if by == 2 {
+        return mo_cmp_names(mo, mo_f_key(x), mo_f_key(y));
+    }
+    if by == 3 {
+        return mo_cmp_errors(mo, x, y);
+    }
+    if by == 4 {
+        return mo_cmp_names(mo, mo_get(x, 0), mo_get(y, 0));
+    }
+    mo_cmp_names(mo, x, y)
+}
+
+fn mo_word(a: i64, i: i64) -> i64 {
+    __mind_load_i64(a + i * 8)
+}
+
+// Merge the runs [lo, mid) and [mid, hi) of `a` into `b`.
+fn mo_merge(mo: i64, by: i64, a: i64, b: i64, lo: i64, mid: i64, hi: i64) -> i64 {
+    let mut i: i64 = lo;
+    let mut j: i64 = mid;
+    let mut k: i64 = lo;
+    while k < hi {
+        let mut left: i64 = 0;
+        if i < mid {
+            left = 1;
+            if j < hi && mo_cmp(mo, by, mo_word(a, i), mo_word(a, j)) > 0 {
+                left = 0;
+            }
+        }
+        if left == 1 {
+            __mind_store_i64(b + k * 8, mo_word(a, i));
+            i = i + 1;
+        } else {
+            __mind_store_i64(b + k * 8, mo_word(a, j));
+            j = j + 1;
+        }
+        k = k + 1;
+    }
+    0
+}
+
+pub fn mo_sort(mo: i64, l: i64, by: i64) -> i64 {
+    let n: i64 = grow_len(l);
+    let mut a: i64 = buf_addr(l);
+    let mut b: i64 = mem_alloc(mo_mem(mo), n * 8 + 8);
+    let mut run: i64 = 1;
+    while run < n {
+        let mut lo: i64 = 0;
+        while lo < n {
+            let mut mid: i64 = lo + run;
+            let mut hi: i64 = mid + run;
+            if mid > n {
+                mid = n;
+            }
+            if hi > n {
+                hi = n;
+            }
+            mo_merge(mo, by, a, b, lo, mid, hi);
+            lo = hi;
+        }
+        let t: i64 = a;
+        a = b;
+        b = t;
+        run = run * 2;
+    }
+    if a - buf_addr(l) != 0 {
+        bytes_copy(buf_addr(l), a, n * 8)
+    }
+    0
+}

@@ -1,0 +1,299 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// TOML 1.0: keys, strings, numbers and other values.
+//
+// reader: [0] system  [8] bytes  [16] length  [24] position  [32] name of the error or 0
+//         [40] offset of the error  [48] 1 = the error is a form that this reader does not know
+//         [56] depth of the value  [64] digits of a number as a value below 0
+//         [72] 1 = more digits than 64 bits hold  [80] table of the document
+// value:  [0] kind  [8] name of the text, or number  [16] list  [24] offset  [32] marks
+//         kinds: 1 text, 2 integer, 3 float, 4 truth, 5 list, 6 table, 7 list of tables
+//         marks of a table: 1 = made on the way to another one, 2 = made by a dotted key,
+//         4 = written as `{ }`
+// entry of a table: [0] key  [8] value  [16] offset
+
+import front_buf;
+import front_mem;
+import mo_state;
+
+pub fn mo_toml_fail(t: i64, text: String) -> i64 {
+    if mo_get(t, 32) == 0 {
+        mo_put(t, 32, mo_name_of(mo_get(t, 0), text));
+        mo_put(t, 40, mo_get(t, 24))
+    }
+    0 - 1
+}
+
+// The byte at the position, -1 at the end.
+pub fn mo_toml_at(t: i64) -> i64 {
+    if mo_get(t, 24) >= mo_get(t, 16) {
+        return 0 - 1;
+    }
+    __mind_load_i8(mo_get(t, 8) + mo_get(t, 24))
+}
+pub fn mo_toml_next(t: i64, n: i64) -> i64 {
+    let p: i64 = mo_get(t, 24) + n;
+    if p < 0 || p >= mo_get(t, 16) {
+        return 0 - 1;
+    }
+    __mind_load_i8(mo_get(t, 8) + p)
+}
+pub fn mo_toml_skip(t: i64, n: i64) -> i64 {
+    mo_put(t, 24, mo_get(t, 24) + n)
+}
+
+pub fn mo_toml_space(t: i64) -> i64 {
+    while mo_toml_at(t) == 32 || mo_toml_at(t) == 9 {
+        mo_toml_skip(t, 1)
+    }
+    0
+}
+
+// The length of the line end at the position, or 0.
+pub fn mo_toml_eol(t: i64) -> i64 {
+    let c: i64 = mo_toml_at(t);
+    if c == 10 {
+        return 1;
+    }
+    if c == 13 && mo_toml_next(t, 1) == 10 {
+        return 2;
+    }
+    0
+}
+
+// Space and one comment. A control byte in a comment is an error.
+pub fn mo_toml_comment(t: i64) -> i64 {
+    mo_toml_space(t);
+    if mo_toml_at(t) == 35 {
+        while mo_toml_at(t) >= 0 && mo_toml_eol(t) == 0 {
+            let c: i64 = mo_toml_at(t);
+            if c < 32 && c != 9 || c == 127 {
+                return mo_toml_fail(t, "a control byte in a comment");
+            }
+            mo_toml_skip(t, 1)
+        }
+    }
+    0
+}
+
+// Space, comments and line ends.
+pub fn mo_toml_lines(t: i64) -> i64 {
+    let mut more: i64 = 1;
+    while more == 1 {
+        if mo_toml_comment(t) < 0 {
+            return 0 - 1;
+        }
+        let n: i64 = mo_toml_eol(t);
+        mo_toml_skip(t, n);
+        if n == 0 {
+            more = 0;
+        }
+    }
+    0
+}
+
+pub fn mo_toml_value(t: i64, kind: i64, v: i64, at: i64) -> i64 {
+    let mo: i64 = mo_get(t, 0);
+    let r: i64 = mem_zeroed(mo_mem(mo), 40);
+    mo_put(r, 0, kind);
+    mo_put(r, 8, v);
+    mo_put(r, 24, at);
+    if kind >= 5 {
+        mo_put(r, 16, mo_list(mo))
+    }
+    r
+}
+
+pub fn mo_is_digit(c: i64) -> i64 {
+    if c >= 48 && c <= 57 {
+        return 1;
+    }
+    0
+}
+fn mo_is_letter(c: i64) -> i64 {
+    if c >= 65 && c <= 90 || c >= 97 && c <= 122 {
+        return 1;
+    }
+    0
+}
+pub fn mo_hex_value(c: i64) -> i64 {
+    if mo_is_digit(c) == 1 {
+        return c - 48;
+    }
+    if c >= 97 && c <= 102 {
+        return c - 87;
+    }
+    if c >= 65 && c <= 70 {
+        return c - 55;
+    }
+    0 - 1
+}
+
+fn mo_push_scalar(b: i64, v: i64) -> i64 {
+    if v < 128 {
+        return buf_push_byte(b, v);
+    }
+    if v < 2048 {
+        buf_push_byte(b, 192 + (v >> 6));
+        return buf_push_byte(b, 128 + (v & 63));
+    }
+    if v < 65536 {
+        buf_push_byte(b, 224 + (v >> 12));
+    } else {
+        buf_push_byte(b, 240 + (v >> 18));
+        buf_push_byte(b, 128 + ((v >> 12) & 63))
+    }
+    buf_push_byte(b, 128 + ((v >> 6) & 63));
+    buf_push_byte(b, 128 + (v & 63))
+}
+
+// The escape after a `\`.
+fn mo_toml_escape(t: i64, b: i64) -> i64 {
+    let c: i64 = mo_toml_at(t);
+    let from: String = "btnfr\"\\";
+    let to: String = "\t\n\r\"\\";
+    let k: i64 = find_byte(from.addr, 0, from.len, c);
+    if c >= 0 && k < from.len {
+        mo_toml_skip(t, 1);
+        if k == 0 {
+            return buf_push_byte(b, 8);
+        }
+        if k == 3 {
+            return buf_push_byte(b, 12);
+        }
+        if k > 3 {
+            return buf_push_byte(b, __mind_load_i8(to.addr + k - 2));
+        }
+        return buf_push_byte(b, __mind_load_i8(to.addr + k - 1));
+    }
+    if c != 117 && c != 85 {
+        return mo_toml_fail(t, "an escape that TOML does not have");
+    }
+    let mut n: i64 = 4;
+    if c == 85 {
+        n = 8;
+    }
+    let mut v: i64 = 0;
+    let mut i: i64 = 1;
+    while i <= n {
+        let h: i64 = mo_hex_value(mo_toml_next(t, i));
+        if h < 0 {
+            return mo_toml_fail(t, "an escape with too few hexadecimal digits");
+        }
+        v = v * 16 + h;
+        i = i + 1;
+    }
+    if v > 1114111 || v >= 55296 && v < 57344 {
+        return mo_toml_fail(t, "an escape that is no character");
+    }
+    mo_toml_skip(t, n + 1);
+    mo_push_scalar(b, v)
+}
+
+// `\` at the end of a line of a long text: the line end and all space after it is no text.
+// Returns 1 when it was one.
+fn mo_toml_fold(t: i64) -> i64 {
+    let from: i64 = mo_get(t, 24);
+    mo_toml_space(t);
+    if mo_toml_eol(t) == 0 {
+        mo_put(t, 24, from);
+        return 0;
+    }
+    while mo_toml_eol(t) > 0 {
+        mo_toml_skip(t, mo_toml_eol(t));
+        mo_toml_space(t)
+    }
+    1
+}
+
+// The count of quotes at the position.
+fn mo_toml_quotes(t: i64, q: i64) -> i64 {
+    let mut n: i64 = 0;
+    while mo_toml_next(t, n) - q == 0 {
+        n = n + 1;
+    }
+    n
+}
+
+// A text in quotes `q`, `long` = 1 for three quotes. Returns its name (0 for no text) or -1.
+fn mo_toml_quoted(t: i64, q: i64, long: i64) -> i64 {
+    let b: i64 = mo_text(mo_get(t, 0));
+    mo_toml_skip(t, 1 + long * 2);
+    if long == 1 {
+        mo_toml_skip(t, mo_toml_eol(t))
+    }
+    while mo_get(t, 32) == 0 {
+        let c: i64 = mo_toml_at(t);
+        if c - q == 0 {
+            let mut n: i64 = 1;
+            if long == 1 {
+                n = mo_toml_quotes(t, q);
+                if n > 5 {
+                    n = 5;
+                }
+            }
+            mo_toml_skip(t, n);
+            if long == 0 {
+                return mo_name_buf(mo_get(t, 0), b);
+            }
+            let mut i: i64 = 0;
+            while i < n && (n < 3 || i < n - 3) {
+                buf_push_byte(b, q);
+                i = i + 1;
+            }
+            if n >= 3 {
+                return mo_name_buf(mo_get(t, 0), b);
+            }
+        } else {
+            if c == 92 && q == 34 {
+                mo_toml_skip(t, 1);
+                if long == 0 || mo_toml_fold(t) == 0 {
+                    mo_toml_escape(t, b)
+                }
+            } else {
+                let e: i64 = mo_toml_eol(t);
+                if e > 0 && long == 1 {
+                    buf_push_byte(b, 10);
+                    mo_toml_skip(t, e)
+                } else {
+                    if c < 32 && c != 9 || c == 127 {
+                        mo_toml_fail(t, "a text without its closing quote, or with a control byte")
+                    }
+                    buf_push_byte(b, c);
+                    mo_toml_skip(t, 1)
+                }
+            }
+        }
+    }
+    0 - 1
+}
+
+pub fn mo_toml_text(t: i64) -> i64 {
+    let q: i64 = mo_toml_at(t);
+    let mut long: i64 = 0;
+    if mo_toml_next(t, 1) - q == 0 && mo_toml_next(t, 2) - q == 0 {
+        long = 1;
+    }
+    mo_toml_quoted(t, q, long)
+}
+
+// One part of a key: its name or -1. A key can be the text of length 0: its name is then 0.
+pub fn mo_toml_key(t: i64) -> i64 {
+    mo_toml_space(t);
+    let c: i64 = mo_toml_at(t);
+    if c == 34 || c == 39 {
+        return mo_toml_quoted(t, c, 0);
+    }
+    let from: i64 = mo_get(t, 24);
+    let mut d: i64 = c;
+    while mo_is_letter(d) == 1 || mo_is_digit(d) == 1 || d == 45 || d == 95 {
+        mo_toml_skip(t, 1);
+        d = mo_toml_at(t);
+    }
+    if mo_get(t, 24) - from == 0 {
+        return mo_toml_fail(t, "a key is expected here");
+    }
+    mo_name(mo_get(t, 0), mo_get(t, 8) + from, mo_get(t, 24) - from)
+}

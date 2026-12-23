@@ -1,0 +1,269 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The records of the module system, and its names.
+//
+// Every record and every text is a block of one memory (front_mem): blocks never move and stay
+// until `mo_reset`, so an address that was taken once is valid for the whole load.
+//
+// mo: [0] memory of the system  [8] memory of the load  [16] names  [24] all files
+//     [32] modules in their order  [40] errors as they came  [48] errors in their order
+//     [56] route  [64] project folder  [72] source root  [80] entry file or 0
+//     [88] home folder, [96] trusted folder and [104] folder of std: text with a 0 byte, or 0
+//     [112] parser for the first look  [120] parsers that are free  [128], [136] file states
+//     [144] manifest  [152] dependencies  [160] count of the opened std modules
+//     [168] current folder  [176] level of an error of the project  [184] 1 = no set
+//     [192] number of the maps of now  [200] errors before the last link  [208] 1 = the files
+//     come from a list  [216] folder of [224], the files in which targets of links are searched
+//
+// file: [0] path  [8] key  [16] stem  [24] source  [32] length  [40] 1 = in the build
+//     [48] 1 = reached  [56] name of the dependency  [64] 0 parsed, 1 refused, 2 too deep,
+//     3 not UTF-8, 4 not read  [72] imports  [80] declarations  [88] parser with the tree or 0
+//     [96] items  [104] names of the export lists or 0  [112] number of the module or -1
+//     [120] folder  [128] 1 = read  [136] 1 = std  [144] next file with the same key
+//     [152] 1 = has a program entry  [160] offset and [168] text of the parse error
+//     [176] colour of the search for cycles  [184] place on the search path
+//
+// What the names of a set point to (`mo_map`), cleared when the maps are built again:
+//     [0] number of the maps  [8] last file with this key  [16] count of files with this stem
+//     [24] last file with this stem  [32] files that declare the name  [40] last of them
+//     [48] files that share the name  [56] last of them  [64] files that write the word
+//     [72] last of them  [80] std bits + 1  [88] file with this path
+
+import front_buf;
+import front_mem;
+import front_names;
+import front_state;
+
+fn mo_bytes() -> i64 {
+    232
+}
+fn mo_file_bytes() -> i64 {
+    192
+}
+fn mo_map_bytes() -> i64 {
+    96
+}
+
+pub fn mo_mem(mo: i64) -> i64 {
+    __mind_load_i64(mo + 8)
+}
+pub fn mo_names(mo: i64) -> i64 {
+    __mind_load_i64(mo + 16)
+}
+pub fn mo_files(mo: i64) -> i64 {
+    __mind_load_i64(mo + 24)
+}
+pub fn mo_modules(mo: i64) -> i64 {
+    __mind_load_i64(mo + 32)
+}
+pub fn mo_errors(mo: i64) -> i64 {
+    __mind_load_i64(mo + 40)
+}
+pub fn mo_route(mo: i64) -> i64 {
+    __mind_load_i64(mo + 56)
+}
+pub fn mo_entry_file(mo: i64) -> i64 {
+    __mind_load_i64(mo + 80)
+}
+pub fn mo_stat(mo: i64) -> i64 {
+    __mind_load_i64(mo + 128)
+}
+pub fn mo_stat2(mo: i64) -> i64 {
+    __mind_load_i64(mo + 136)
+}
+pub fn mo_get(r: i64, at: i64) -> i64 {
+    __mind_load_i64(r + at)
+}
+pub fn mo_put(r: i64, at: i64, v: i64) -> i64 {
+    __mind_store_i64(r + at, v);
+    0
+}
+
+// Forget the load. The three folders and the parsers stay.
+pub fn mo_reset(mo: i64) -> i64 {
+    let files: i64 = mo_files(mo);
+    if files != 0 {
+        let mut i: i64 = 0;
+        while i < grow_len(files) {
+            let st: i64 = mo_get(grow_get(files, i), 88);
+            if st != 0 {
+                grow_push(mo_get(mo, 120), st)
+            }
+            i = i + 1;
+        }
+    }
+    let m: i64 = mo_mem(mo);
+    mem_reset(m);
+    mo_put(mo, 16, stab_new(m));
+    mo_put(mo, 24, grow_new(m));
+    mo_put(mo, 32, grow_new(m));
+    mo_put(mo, 40, grow_new(m));
+    mo_put(mo, 48, grow_new(m));
+    mo_put(mo, 56, 0);
+    mo_put(mo, 64, 0);
+    mo_put(mo, 72, 0);
+    mo_put(mo, 80, 0);
+    mo_put(mo, 144, 0);
+    mo_put(mo, 152, grow_new(m));
+    mo_put(mo, 160, 0);
+    mo_put(mo, 168, 0);
+    mo_put(mo, 176, 1);
+    mo_put(mo, 184, 0);
+    mo_put(mo, 192, 1);
+    mo_put(mo, 200, 0);
+    mo_put(mo, 208, 0);
+    mo_put(mo, 216, 0);
+    0
+}
+
+pub fn mo_new() -> i64 {
+    let keep: i64 = mem_new();
+    let mo: i64 = mem_zeroed(keep, mo_bytes());
+    mo_put(mo, 0, keep);
+    mo_put(mo, 8, mem_new());
+    mo_put(mo, 112, st_new());
+    mo_put(mo, 120, grow_new(keep));
+    mo_put(mo, 128, mem_zeroed(keep, 256));
+    mo_put(mo, 136, mem_zeroed(keep, 256));
+    mo_reset(mo);
+    mo
+}
+
+fn mo_keep_text(mo: i64, a: i64) -> i64 {
+    if a == 0 || __mind_load_i8(a) == 0 {
+        return 0;
+    }
+    let mut n: i64 = 0;
+    while __mind_load_i8(a + n) != 0 {
+        n = n + 1;
+    }
+    let c: i64 = mem_alloc(mo_get(mo, 0), n + 1);
+    bytes_copy(c, a, n + 1);
+    c
+}
+
+// The home folder and the one trusted folder. Both are texts with a 0 byte, or 0.
+pub fn mo_set_place(mo: i64, home: i64, trust: i64) -> i64 {
+    mo_put(mo, 88, mo_keep_text(mo, home));
+    mo_put(mo, 96, mo_keep_text(mo, trust))
+}
+
+pub fn mo_set_std(mo: i64, folder: i64) -> i64 {
+    mo_put(mo, 104, mo_keep_text(mo, folder))
+}
+
+// ---------------------------------------------------------------------------
+// Names
+// ---------------------------------------------------------------------------
+
+// The name of a text. The text is copied, and a 0 byte follows the copy, so the name of a path
+// is ready for a call of the kernel.
+pub fn mo_name(mo: i64, a: i64, len: i64) -> i64 {
+    if len <= 0 {
+        return 0;
+    }
+    let c: i64 = mem_alloc(mo_mem(mo), len + 1);
+    bytes_copy(c, a, len);
+    __mind_store_i8(c + len, 0);
+    stab_sym(mo_names(mo), c, len)
+}
+pub fn mo_name_of(mo: i64, s: String) -> i64 {
+    mo_name(mo, s.addr, s.len)
+}
+pub fn mo_name_buf(mo: i64, b: i64) -> i64 {
+    mo_name(mo, buf_addr(b), buf_len(b))
+}
+// The name of a system for the name `id` of a tree.
+pub fn mo_name_in(mo: i64, st: i64, id: i64) -> i64 {
+    mo_name(mo, stab_addr(st_stab(st), id), stab_len(st_stab(st), id))
+}
+pub fn mo_name_addr(mo: i64, n: i64) -> i64 {
+    stab_addr(mo_names(mo), n)
+}
+pub fn mo_name_len(mo: i64, n: i64) -> i64 {
+    stab_len(mo_names(mo), n)
+}
+pub fn mo_name_is(mo: i64, n: i64, s: String) -> i64 {
+    bytes_eq(mo_name_addr(mo, n), mo_name_len(mo, n), s.addr, s.len)
+}
+pub fn mo_starts(mo: i64, n: i64, s: String) -> i64 {
+    if mo_name_len(mo, n) < s.len {
+        return 0;
+    }
+    bytes_eq(mo_name_addr(mo, n), s.len, s.addr, s.len)
+}
+pub fn mo_push_name(mo: i64, b: i64, n: i64) -> i64 {
+    buf_push_bytes(b, mo_name_addr(mo, n), mo_name_len(mo, n))
+}
+pub fn mo_text(mo: i64) -> i64 {
+    buf_new(mo_mem(mo))
+}
+pub fn mo_list(mo: i64) -> i64 {
+    grow_new(mo_mem(mo))
+}
+
+// What a name points to in the maps of now.
+pub fn mo_map(mo: i64, n: i64) -> i64 {
+    let t: i64 = mo_names(mo);
+    let mut e: i64 = stab_marks(t, n);
+    if e == 0 {
+        e = mem_zeroed(mo_mem(mo), mo_map_bytes());
+        stab_set_marks(t, n, e);
+        mo_put(e, 0, mo_get(mo, 192))
+    }
+    if mo_get(e, 0) - mo_get(mo, 192) != 0 {
+        let mut i: i64 = 8;
+        while i < mo_map_bytes() {
+            mo_put(e, i, 0);
+            i = i + 8;
+        }
+        mo_put(e, 0, mo_get(mo, 192))
+    }
+    e
+}
+
+pub fn mo_maps_clear(mo: i64) -> i64 {
+    mo_put(mo, 192, mo_get(mo, 192) + 1)
+}
+
+// ---------------------------------------------------------------------------
+// Files
+// ---------------------------------------------------------------------------
+
+pub fn mo_file_new(mo: i64, path: i64) -> i64 {
+    let f: i64 = mem_zeroed(mo_mem(mo), mo_file_bytes());
+    mo_put(f, 0, path);
+    mo_put(f, 72, mo_list(mo));
+    mo_put(f, 80, mo_list(mo));
+    mo_put(f, 112, 0 - 1);
+    grow_push(mo_files(mo), f);
+    f
+}
+pub fn mo_f_path(f: i64) -> i64 {
+    mo_get(f, 0)
+}
+pub fn mo_f_key(f: i64) -> i64 {
+    mo_get(f, 8)
+}
+pub fn mo_f_stem(f: i64) -> i64 {
+    mo_get(f, 16)
+}
+pub fn mo_f_in(f: i64) -> i64 {
+    mo_get(f, 40)
+}
+pub fn mo_f_parsed(f: i64) -> i64 {
+    mo_get(f, 64)
+}
+pub fn mo_f_imports(f: i64) -> i64 {
+    mo_get(f, 72)
+}
+pub fn mo_f_decls(f: i64) -> i64 {
+    mo_get(f, 80)
+}
+
+// The file of module `m`.
+pub fn mo_file(mo: i64, m: i64) -> i64 {
+    grow_get(mo_modules(mo), m)
+}

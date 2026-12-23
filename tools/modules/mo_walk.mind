@@ -1,0 +1,196 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Which sources lie in a folder. Two walks: the walk of a project, and the walk of a check that
+// has no project or that names a folder.
+
+import front_buf;
+import front_mem;
+import mo_error;
+import mo_full;
+import mo_ignore;
+import mo_path;
+import mo_sort;
+import mo_state;
+import mo_sys;
+
+// `x.mind`. A file with the name `.mind` has no ending.
+pub fn mo_is_source_name(mo: i64, n: i64) -> i64 {
+    let s: String = ".mind";
+    let len: i64 = mo_name_len(mo, n) - mo_base(mo, n);
+    if len <= s.len {
+        return 0;
+    }
+    bytes_eq(mo_name_addr(mo, n) + mo_name_len(mo, n) - s.len, s.len, s.addr, s.len)
+}
+
+fn mo_unreadable(mo: i64, path: i64, r: i64) -> i64 {
+    let b: i64 = mo_say_at(mo, mo_get(mo, 176), "source::unreadable", path);
+    mo_push_quoted(mo, b, "cannot read `", path, "`: ");
+    mo_push_errno(b, r);
+    0 - 1
+}
+
+pub fn mo_say_unreadable(mo: i64, path: i64, r: i64) -> i64 {
+    mo_unreadable(mo, path, r)
+}
+
+fn mo_say_outside(mo: i64, path: i64, root: i64) -> i64 {
+    let b: i64 = mo_say_at(mo, mo_get(mo, 176), "manifest::path", path);
+    mo_push_quoted(mo, b, "`", path, "` lies outside the project folder ");
+    mo_push_quoted(mo, b, "`", root, "`");
+    0 - 1
+}
+
+// A folder that a project does not read: `target`, hidden, and `tests` in the project folder.
+fn mo_is_left_out(mo: i64, name: i64, path: i64, root: i64) -> i64 {
+    if mo_name_is(mo, name, "target") == 1 || __mind_load_i8(mo_name_addr(mo, name)) == 46 {
+        return 1;
+    }
+    if path - mo_join_text(mo, root, "tests") == 0 {
+        return 1;
+    }
+    0
+}
+
+// Take a path once. The mark is the slot of the map that a file of the set has.
+fn mo_take_once(mo: i64, path: i64, out: i64) -> i64 {
+    let e: i64 = mo_map(mo, path);
+    if mo_get(e, 88) == 0 {
+        mo_put(e, 88, 1);
+        grow_push(out, path)
+    }
+    0
+}
+
+fn mo_walk_link(mo: i64, name: i64, path: i64, root: i64, out: i64) -> i64 {
+    let k: i64 = mo_kind(mo, mo_name_addr(mo, path), 1);
+    if k < 0 {
+        // A link to nothing counts only when it has the name of a source.
+        if mo_is_source_name(mo, path) == 1 {
+            return mo_unreadable(mo, path, k);
+        }
+        return 0;
+    }
+    if k == 2 && mo_is_left_out(mo, name, path, root) == 1 {
+        return 0;
+    }
+    let real: i64 = mo_behind_link(mo, path);
+    if real - mo_far() == 0 && mo_is_source_name(mo, path) == 0 {
+        // Only the name of the target tells whether it is a source, and nobody reads that name.
+        let b: i64 = mo_say_at(mo, 0, "source::link_outside", path);
+        mo_push_quoted(mo, b, "`", path, "` leads out of the project folder and is left out. ");
+        buf_push_str(b, "A build refuses it when its target is a `.mind` file");
+        return 0;
+    }
+    if real - mo_far() == 0 {
+        return mo_say_outside(mo, path, root);
+    }
+    if real < 0 {
+        return mo_unreadable(mo, path, real);
+    }
+    if k == 1 && mo_is_source_name(mo, real) == 0 {
+        return 0;
+    }
+    if mo_below(mo, real, root) == 0 {
+        return mo_say_outside(mo, path, root);
+    }
+    if k == 2 {
+        return mo_walk(mo, real, root, out);
+    }
+    if k == 1 {
+        mo_take_once(mo, real, out)
+    }
+    0
+}
+
+// Add the sources of the project below the folder to `out`. Returns 0, or -1 and an error.
+fn mo_walk(mo: i64, folder: i64, root: i64, out: i64) -> i64 {
+    let e: i64 = mo_map(mo, folder);
+    if mo_get(e, 88) != 0 {
+        return 0;
+    }
+    mo_put(e, 88, 1);
+    let l: i64 = mo_list(mo);
+    let r: i64 = mo_read_folder(mo, mo_name_addr(mo, folder), l);
+    if r < 0 {
+        // The build steps over such a folder, so it is a note and no refusal.
+        let b: i64 = mo_say_at(mo, 0, "source::unreadable", folder);
+        mo_push_quoted(mo, b, "the folder `", folder, "` is left out: ");
+        mo_push_errno(b, r);
+        return 0;
+    }
+    mo_sort(mo, l, mo_by_first());
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let name: i64 = mo_get(grow_get(l, i), 0);
+        let path: i64 = mo_join(mo, folder, mo_name_addr(mo, name), mo_name_len(mo, name));
+        let mut k: i64 = mo_get(grow_get(l, i), 8);
+        if k == 0 || k == 8 && mo_is_source_name(mo, path) == 1 {
+            // Some file systems give no type of an entry.
+            k = mo_kind(mo, mo_name_addr(mo, path), 0);
+            if k == 3 {
+                k = 10;
+            }
+            if k == 2 {
+                k = 4;
+            }
+        }
+        if k == 10 && mo_walk_link(mo, name, path, root, out) < 0 {
+            return 0 - 1;
+        }
+        if k == 4 && mo_is_left_out(mo, name, path, root) == 0 {
+            if mo_walk(mo, path, root, out) < 0 {
+                return 0 - 1;
+            }
+        }
+        if k == 1 && mo_is_source_name(mo, path) == 1 {
+            mo_take_once(mo, path, out)
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The sources of a project below the folder of its entry, by the bytes of the full path.
+pub fn mo_walk_project(mo: i64, folder: i64, root: i64, out: i64) -> i64 {
+    mo_maps_clear(mo);
+    let r: i64 = mo_walk(mo, folder, root, out);
+    mo_maps_clear(mo);
+    if r < 0 {
+        return r;
+    }
+    mo_sort(mo, out, mo_by_bytes())
+}
+
+// Add each source below a folder: hidden folders and `target` too, links as they are written,
+// less the names of the ignore file. Returns 0, or -1 and an error.
+pub fn mo_walk_all(mo: i64, folder: i64, rules: i64, out: i64) -> i64 {
+    let l: i64 = mo_list(mo);
+    let r: i64 = mo_read_folder(mo, mo_name_addr(mo, folder), l);
+    if r < 0 {
+        return mo_unreadable(mo, folder, r);
+    }
+    mo_sort(mo, l, mo_by_first());
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let name: i64 = mo_get(grow_get(l, i), 0);
+        let path: i64 = mo_join(mo, folder, mo_name_addr(mo, name), mo_name_len(mo, name));
+        let mut k: i64 = mo_get(grow_get(l, i), 8);
+        if k != 4 && k != 8 {
+            k = mo_kind(mo, mo_name_addr(mo, path), 1) * 2;
+        }
+        if k == 4 {
+            if mo_walk_all(mo, path, rules, out) < 0 {
+                return 0 - 1;
+            }
+        } else {
+            if mo_is_source_name(mo, path) == 1 && mo_is_ignored(mo, rules, path) == 0 {
+                grow_push(out, path)
+            }
+        }
+        i = i + 1;
+    }
+    0
+}

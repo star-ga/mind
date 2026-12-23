@@ -1,0 +1,60 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The text of paths. A full path is a name: it starts with `/`, has no link, no `.` and no `..`.
+
+import front_buf;
+import front_mem;
+import mo_state;
+
+pub fn mo_parent(mo: i64, n: i64) -> i64 {
+    let a: i64 = mo_name_addr(mo, n);
+    let mut len: i64 = mo_name_len(mo, n);
+    while len > 0 && __mind_load_i8(a + len - 1) != 47 {
+        len = len - 1;
+    }
+    if len > 1 {
+        len = len - 1;
+    }
+    mo_name(mo, a, len)
+}
+
+// The offset of the last part of a path.
+pub fn mo_base(mo: i64, n: i64) -> i64 {
+    let a: i64 = mo_name_addr(mo, n);
+    let mut at: i64 = mo_name_len(mo, n);
+    while at > 0 && __mind_load_i8(a + at - 1) != 47 {
+        at = at - 1;
+    }
+    at
+}
+
+pub fn mo_join(mo: i64, folder: i64, a: i64, len: i64) -> i64 {
+    let b: i64 = mo_text(mo);
+    mo_push_name(mo, b, folder);
+    if buf_len(b) > 0 && __mind_load_i8(buf_addr(b) + buf_len(b) - 1) != 47 {
+        buf_push_byte(b, 47)
+    }
+    buf_push_bytes(b, a, len);
+    mo_name_buf(mo, b)
+}
+pub fn mo_join_text(mo: i64, folder: i64, s: String) -> i64 {
+    mo_join(mo, folder, s.addr, s.len)
+}
+
+// 1 when the path is the folder or stands below it.
+pub fn mo_below(mo: i64, path: i64, folder: i64) -> i64 {
+    let n: i64 = mo_name_len(mo, folder);
+    let a: i64 = mo_name_addr(mo, path);
+    if n == 1 {
+        return 1;
+    }
+    if mo_name_len(mo, path) < n || bytes_eq(a, n, mo_name_addr(mo, folder), n) == 0 {
+        return 0;
+    }
+    if mo_name_len(mo, path) - n == 0 || __mind_load_i8(a + n) == 47 {
+        return 1;
+    }
+    0
+}
