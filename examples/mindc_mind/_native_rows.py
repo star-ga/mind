@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 STARGA Inc.
 # Licensed under the Apache License, Version 2.0.
-"""Rows of programs with their exit status (testdata/<table>/ROWS.tsv: name, exit, program), run on the native image.
+"""Rows of programs with their exit status (testdata/<table>.tsv: name, exit, program), run on the native image.
 A helper of self_host_native_shadow_scope_smoke."""
 from __future__ import annotations
 
@@ -15,13 +15,15 @@ from _stdlib_manifest import seed_blob
 
 _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # table -> the least count of rows: names declared again with the other type (i64, f64) in every kind of block; the
+# integer type of a value (width and sign) in every form; the
 # scrutinee of a match, which runs one time; the cast of a u64 to f64; programs that need
 # two of these at once; `/` and `%` at every signed width, native only.
-VALUE_TABLES = {"native_names": 426, "native_match_head": 22, "native_u64_f64": 30, "native_crossed": 51, "native_div": 400}
+VALUE_TABLES = {"native_names/ROWS": 426, "native_names/TYPES": 276, "native_match_head/ROWS": 22, "native_u64_f64/ROWS": 30,
+                "native_crossed/ROWS": 51, "native_div/ROWS": 400}
 
 
 def rows_of(table: str) -> list[list[str]]:
-    text = (_DATA / table / "ROWS.tsv").read_text(encoding="utf-8")
+    text = (_DATA / f"{table}.tsv").read_text(encoding="utf-8")
     return [ln.split("\t") for ln in text.splitlines() if ln and not ln.startswith("#")]
 
 
@@ -58,11 +60,18 @@ def value_row(st, wd, src: str) -> str:
     return str(value) if kind == "ok" else f"{kind} {value}"
 
 
+def long_rows() -> list[list[str]]:
+    """4,100 names between a value or a target and its store: the scan of the names has no limit, so the type is found."""
+    head, tail = "struct P { x: i64 } fn main() -> i64 { ", "p.x = z; return 7; }"
+    z, p, names = "let z: i64 = 7; ", "let mut p: P = P { x: 1 }; ", "".join(f"let a{i}: i64 = 1; " for i in range(4100))
+    return [["long_value", "7", head + z + names + p + tail], ["long_target", "7", head + p + names + z + tail]]
+
+
 def check_value_rows(st, wd) -> int:
     """Every program of VALUE_TABLES ends with the exit of its row; a refusal is a failure too, unless its row says REFUSED."""
     fails = 0
     for table, least in VALUE_TABLES.items():
-        rows = rows_of(table)
+        rows = rows_of(table) + (long_rows() if table == "native_names/TYPES" else [])
         bad = [(name, want, got) for name, want, src in rows if (got := value_row(st, wd, src)) != want]
         fails += len(bad) + (len(rows) < least)
         for name, want, got in bad:
@@ -74,7 +83,7 @@ def check_value_rows(st, wd) -> int:
 def check_paren_rows(st, wd):
     """testdata/native_parens/ROWS.tsv: each program has the status of its row, and a redundant parenthesis
     changes no byte in front of the evidence note (whose hash follows the reference, which tells `-(5)` from `-5`)."""
-    rows = rows_of("native_parens")
+    rows = rows_of("native_parens/ROWS")
     bad = 0
     for k, want, src, bare in rows:
         got = native_exit(st, src.replace("\\n", "\n") + "\n", wd, f"pr_{k}", std=False)

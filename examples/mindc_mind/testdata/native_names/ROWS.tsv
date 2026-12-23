@@ -246,8 +246,8 @@ width_neg_i8_min	1	fn main() -> i64 { let a: i8 = -128; let b = -a; return if b 
 width_loop_bound	3	fn main() -> i64 { let a: u8 = 3; let mut r: i64 = 0; for i in 0..a { r = ((i + 255) / 5) as i64; } return r + 3; }
 width_let_name	11	fn main() -> i64 { let a: u8 = 200; let b = a; let c = b + 100; return (c / 4) as i64; }
 width_i32_sum_compare	2	fn main() -> i64 { let a: i32 = 2000000000; if a + a > 0 { return 1; } return 2; }
-width_and_u8	11	fn main() -> i64 { let a: u8 = 200; let b: u8 = 255; return (((a & b) + 100) / 4) as i64; }
-width_or_u8	11	fn main() -> i64 { let a: u8 = 200; let b: u8 = 0; return (((a | b) + 100) / 4) as i64; }
+width_and_u8	75	fn main() -> i64 { let a: u8 = 200; let b: u8 = 255; return (((a & b) + 100) / 4) as i64; }
+width_or_u8	75	fn main() -> i64 { let a: u8 = 200; let b: u8 = 0; return (((a | b) + 100) / 4) as i64; }
 width_vif_expr	11	fn main() -> i64 { let a: u8 = 200; let c: i64 = 1; return ((if c == 1 { a } else { 1 } + 100) / 4) as i64; }
 width_vif_paren	11	fn main() -> i64 { let a: u8 = 200; let c: i64 = 1; return (((if c == 1 { a } else { 1 }) + 100) / 4) as i64; }
 width_neg_i8	1	fn main() -> i64 { let a: i8 = -128; if (-a) < 0 { return 1; } return 2; }

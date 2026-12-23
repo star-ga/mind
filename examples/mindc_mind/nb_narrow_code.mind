@@ -295,6 +295,19 @@ pub fn alias_shift_lattice_code(lw: i64) -> i64 {
     0
 }
 
+pub fn nb_div_is_bitwise(op: i64) -> i64 {
+    if op == op_bitand() {
+        return 1;
+    }
+    if op == op_bitor() {
+        return 1;
+    }
+    if op == op_bitxor() {
+        return 1;
+    }
+    0
+}
+
 // The wrap code of an arithmetic result: 8/16-bit only (Rust infer_narrow_arith_ty).
 pub fn narrow_binop_code(op: i64, left: i64, right: i64) -> i64 {
     nb_narrow_8_16(alias_join_narrow_code(cached_narrow_expr_code(left), cached_narrow_expr_code(right), op))

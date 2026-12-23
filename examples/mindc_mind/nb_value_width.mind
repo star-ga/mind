@@ -63,8 +63,8 @@ pub fn vw_bits(code: i64) -> i64 {
     code
 }
 
-// The type of `a OP b`: that of the operands for `+ - * / % & | ^`, that of the left
-// operand for a shift, and none for a comparison.
+// The type of `a OP b`: that of the operands for `+ - * / %`, that of the left operand
+// for a shift, and none for a comparison. `& | ^` do not wrap: see vw_bitwise_code.
 pub fn vw_binop_code(aliases: i64, l: i64, r: i64, op: i64) -> i64 {
     if alias_srt(aliases) == 0 {
         return alias_binop_lattice_code(l, r, op);
@@ -75,23 +75,22 @@ pub fn vw_binop_code(aliases: i64, l: i64, r: i64, op: i64) -> i64 {
     if op == op_shr() {
         return l;
     }
-    if alias_is_arith_op(op) + vw_is_bitwise(op) == 0 {
+    if nb_div_is_bitwise(op) == 1 {
+        return vw_bitwise_code(vw_join(l, r));
+    }
+    if alias_is_arith_op(op) == 0 {
         return 0;
     }
     vw_join(l, r)
 }
 
-pub fn vw_is_bitwise(op: i64) -> i64 {
-    if op == op_bitand() {
-        return 1;
+// The type of `& | ^` over operands of the type c. An 8 or 16 bit operand gives the
+// result no width: `(a & b) + 100` on u8 is not wrapped, `(a & b) + a` is, by a.
+pub fn vw_bitwise_code(c: i64) -> i64 {
+    if nb_narrow_8_16(c) != 0 {
+        return 0;
     }
-    if op == op_bitor() {
-        return 1;
-    }
-    if op == op_bitxor() {
-        return 1;
-    }
-    0
+    c
 }
 
 // The type of an expression that the pass has visited.

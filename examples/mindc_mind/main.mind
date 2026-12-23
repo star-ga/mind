@@ -25892,19 +25892,6 @@ pub fn nb_div_w32_or_zero(c: i64) -> i64 {
     0
 }
 
-pub fn nb_div_is_bitwise(op: i64) -> i64 {
-    if op == op_bitand() {
-        return 1;
-    }
-    if op == op_bitor() {
-        return 1;
-    }
-    if op == op_bitxor() {
-        return 1;
-    }
-    0
-}
-
 // 1 iff `node` (parens stripped) is a decimal literal from 0 to 31.
 pub fn nb_div_count_below_32(node: i64, buf: i64) -> i64 {
     if ast_kind(node) == ast_paren() {
