@@ -87,7 +87,7 @@ fn has_kept(c: i64, m: i64, path: i64, len: i64, src: i64) -> i64 {
     }
     if r == 0 && bytes_eq(buf_addr(text), buf_len(text), buf_addr(src), buf_len(src)) == 1 {
         if ar_check(options) == 0 && ar_diff(options) == 0 {
-            __mind_sys_unlinkat(0 - 100, kept, 0);
+            __mind_sys_unlinkat(0 - 100, kept, 0)
         }
         return 0;
     }
