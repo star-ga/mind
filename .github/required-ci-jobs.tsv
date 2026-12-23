@@ -34,6 +34,7 @@
 #
 # Format: <ci.yml job id> TAB <check-run name prefix>
 #     or: <workflow file>:<job id> TAB <check-run name prefix>
+prior_run	Prior full run of this tree
 pqc_hybrid_signing	PQC hybrid signing controls
 pqc_hybrid_cli	PQC hybrid signing CLI
 release_profile	Release profile pre-tag smoke (

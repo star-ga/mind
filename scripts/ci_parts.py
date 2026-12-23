@@ -30,6 +30,7 @@ import zlib
 from pathlib import Path
 
 import cfg_gate_wiring_lint as cfg
+import ci_prior_run
 from workflow_scan import blocks, cargo_test_matrix, workflow_jobs
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -151,7 +152,7 @@ def run_problems(body: str, deps: dict[str, set[str]]) -> list[str]:
 
 
 def problems(workflows: list[Path]) -> list[str]:
-    out = []
+    out = [f"{wf.name}: {p}" for wf in workflows if ci_prior_run.JOB in workflow_jobs(wf) or wf == CI for p in ci_prior_run.wiring_problems(wf)]
     for wf in workflows:
         for job, body in workflow_jobs(wf).items():
             bad, steps = part_problems(job, body)
@@ -239,6 +240,7 @@ def _shard_run_cases(check, n: int, lists: list[list[str]]) -> None:
 
 def self_test(check) -> None:
     """`check(name, got, want)` of scripts/gate_split_wiring.py."""
+    ci_prior_run.self_test(check, CI)
     n, pins, floors = shard_table("exec")
     targets, whole = tier_targets("exec"), sum(floors.values())
     slow, lists = pins[0][0], shard_lists(targets, n, pins)

@@ -89,12 +89,36 @@ on:
 permissions:
   contents: read
 
+# A newer push cancels the older run of the same pull request. Every other run has a group of its own.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
   RUST_BACKTRACE: 1
 
 jobs:
+  prior_run:
+    name: Prior full run of this tree
+    runs-on: ubuntu-24.04  # on a push to main the 3 long jobs skip only when this job names a run (docs/gates/ci-jobs.md)
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.prior.outputs.run }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Look for a complete green run of this tree
+        id: prior
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # run_gate-exempt: scripts/ci_prior_run.py - it grades nothing: without a proven run every job runs, and its rules are proven in scripts/ci_parts.py
+        run: python3 scripts/ci_prior_run.py
+
   pqc_hybrid_signing:
     name: PQC hybrid signing controls
     runs-on: ubuntu-24.04
@@ -349,6 +373,8 @@ jobs:
             || { echo "FAIL: the smoke did not drive the packaged binary"; exit 1; }
 
   build_test:
+    needs: prior_run
+    if: ${{ !cancelled() && !needs.prior_run.outputs.run }}
     name: Build & Test
     strategy:
       fail-fast: false
@@ -875,6 +901,8 @@ jobs:
         run: cargo doc --locked --no-default-features --document-private-items
 
   mindcraft_self_host:
+    needs: prior_run
+    if: ${{ !cancelled() && !needs.prior_run.outputs.run }}
     name: Mindcraft self-host (RFC 0008 Phase G — KEYSTONE) (LLVM ${{ matrix.llvm }}, part ${{ matrix.part }})
     strategy:
       fail-fast: false
@@ -1386,21 +1414,6 @@ jobs:
           MINDC_BIN=$MINDC_REL/mindc \
             python3 scripts/run_gate.py --min-asserted 54 examples/mindc_mind/native_canary_gate.py --self-test
         working-directory: ${{ github.workspace }}
-
-      # No script form of this contract is tracked; it runs as dynamic_elf_is_deterministic_across_directories (tests/native_lane_extern_fixed.rs).
-      # - name: Native fixed-arity extern determinism gate (native_extern_fixed_smoke.py)
-      #   # Builds the closed-table extern corpus twice in two directories under
-      #   # `--compiler` and requires byte-identical dynamic images: fixed
-      #   # PT_INTERP, no build-id, no host or build-dir path. Every libc name
-      #   # outside the nbx_row table refuses BY NAME. W1 #3 mutation pair:
-      #   # drop the extern arm -> the corpus refuses; break determinism -> this
-      #   # gate reds. D-§8#7 is approved only when this gate is green.
-      #   run: |
-      #     MINDC_BIN=$MINDC_REL/mindc \
-      #       python3 scripts/run_gate.py --min-asserted 12 \
-      #         examples/mindc_mind/native_extern_fixed_smoke.py \
-      #         --compiler examples/mindc_mind/testdata/selfhost_loop/stage1.elf
-      #   working-directory: ${{ github.workspace }}
 
       - name: Bounded native allocator gate — merging free-list runtime under RLIMIT_AS=2GiB (self_host_native_alloc_bounded_smoke.py)
         if: ${{ !cancelled() && matrix.part == 2 }}
@@ -2164,6 +2177,8 @@ jobs:
         uses: ./.github/actions/std-example-programs
 
   executable_semantics_tier:
+    needs: prior_run
+    if: ${{ !cancelled() && !needs.prior_run.outputs.run }}
     name: Executable-semantics test tier (mlir-build) (LLVM ${{ matrix.llvm }}, part ${{ matrix.part }})
     strategy:
       fail-fast: false
@@ -2653,18 +2668,3 @@ jobs:
           ARCH_MIND: ${{ runner.temp }}/arch-mind-scanner/bin/arch-mind
           ARCH_BASE_REF: ${{ github.event_name == 'push' && (github.event.before || '0000000000000000000000000000000000000000') || 'HEAD^1' }}  # base by event: header of scripts/arch_gate.sh
         run: bash scripts/arch_gate.sh
-
-  # MSRV check temporarily disabled - ar_archive_writer 0.5.x requires nightly features
-  # Will re-enable when stable Rust supports edition 2024 let-chains
-  # msrv:
-  #   name: Minimum Supported Rust Version
-  #   runs-on: ubuntu-24.04
-  #   steps:
-  #     - name: Checkout
-  #       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-  #
-  #     - name: Install Rust 1.85
-  #       uses: dtolnay/rust-toolchain@1.85
-  #
-  #     - name: Check MSRV compiles
-  #       run: cargo check --no-default-features
