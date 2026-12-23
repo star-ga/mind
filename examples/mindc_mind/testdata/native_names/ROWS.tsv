@@ -170,8 +170,8 @@ lower_const_for_after	REFUSED	const k: i64 = 7; fn main() -> i64 { let mut s: i6
 leak_undeclared	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..3 { s = s + i; } return s * 10 + i; }
 leak_undeclared_let	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..3 { s = s + i; } let i: i64 = i + 1; return i; }
 hdr_const_assign_after	REFUSED	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + K; } K = 5; return K; }
-let_const_after_loop	REFUSED	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + K; } let K: i64 = K + 1; return K; }
-let_self_const	REFUSED	const K: i64 = 7; fn main() -> i64 { let K: i64 = K + 1; return K; }
+let_const_after_loop	8	const K: i64 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + K; } let K: i64 = K + 1; return K; }
+let_self_const	8	const K: i64 = 7; fn main() -> i64 { let K: i64 = K + 1; return K; }
 type_for_u8_count	4	fn main() -> i64 { let mut s: i64 = 0; for u8 in 254..258 { s = s + 1; if s > 50 { return 9; } } return s; }
 type_for_u8_value	10	fn main() -> i64 { let mut s: i64 = 0; for u8 in 254..258 { s = s + u8 - 254 + 1; if s > 50 { return 9; } } return s; }
 type_for_u8_continue	3	fn main() -> i64 { let mut s: i64 = 0; for u8 in 254..258 { if u8 == 254 { continue; } s = s + 1; if s > 50 { return 9; } } return s; }

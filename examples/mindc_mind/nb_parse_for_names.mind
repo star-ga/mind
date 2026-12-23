@@ -10,6 +10,7 @@ import nb_ast;
 import nb_lastdef;
 import nb_lex_kinds;
 import nb_parse_skip;
+import nb_parse_type_end;
 import nb_parse_words;
 import nb_walk_ask;
 import nb_walk_writes;
@@ -85,16 +86,19 @@ pub fn for_branch_declares_var(sa: i64, sl: i64, buf: i64, var_lo: i64, var_hi: 
 // a parameter in its fn. `d` counts the closed blocks being skipped, `open` is the last
 // `{` passed whose block holds the use, `arm` is 1 once the arrow of the arm that holds
 // the use is passed (the other arrows of that `match` belong to other arms).
+// `own` = 0: a `let` whose initializer holds the use does not count, its name begins after
+// it (`let M = M + 1`). 1: it counts too, for a loop variable, which may write no name of a
+// statement around it.
 // One flat loop: PARTS.md names the shape.
-pub fn for_var_visible(toks: Vec, buf: i64, i: i64, depth: i64, var_lo: i64, var_hi: i64) -> i64 {
+pub fn for_var_visible(toks: Vec, buf: i64, i: i64, own: i64, var_lo: i64, var_hi: i64) -> i64 {
     let mut p: i64 = i;
-    let mut d: i64 = depth;
+    let mut d: i64 = 0;
     let mut open: i64 = 0 - 1;
     let mut arm: i64 = 0;
     let mut hit: i64 = 0;
     while for_scan_more(p, hit) == 1 {
         let k: i64 = tok_kind(toks, p);
-        hit = for_tok_binds(toks, buf, p, d, open, arm, var_lo, var_hi);
+        hit = for_tok_binds(toks, buf, p, d, open, arm, var_lo, var_hi, (i + 1) * (1 - own));
         if for_arrow_at(toks, p, d) == 1 {
             arm = 1;
         }
@@ -140,14 +144,20 @@ pub fn for_arrow_at(toks: Vec, p: i64, d: i64) -> i64 {
 }
 // 1 when a declaration that starts at token `p` binds the name for the use (see
 // for_var_visible for d, open and arm); 2, or 3 with a hit, at the `fn` of the use,
-// where the scan ends.
-pub fn for_tok_binds(toks: Vec, buf: i64, p: i64, d: i64, open: i64, arm: i64, var_lo: i64, var_hi: i64) -> i64 {
+// where the scan ends. `u` is the token of the use, or 0 when a `let` that holds it counts.
+pub fn for_tok_binds(toks: Vec, buf: i64, p: i64, d: i64, open: i64, arm: i64, var_lo: i64, var_hi: i64, u: i64) -> i64 {
     if d != 0 {
         return 0;
     }
     let k: i64 = tok_kind(toks, p);
     if k == tk_kw_let() {
-        return for_let_binds(toks, buf, p + 1, var_lo, var_hi);
+        if for_let_binds(toks, buf, p + 1, var_lo, var_hi) == 0 {
+            return 0;
+        }
+        if u == 0 {
+            return 1;
+        }
+        return 1 - for_let_holds(toks, buf, p, u);
     }
     if k == tk_kw_fn() {
         return 2 + for_params_bind(toks, buf, p, open, var_lo, var_hi);
@@ -217,6 +227,121 @@ pub fn for_owes_block(toks: Vec, buf: i64, p: i64) -> i64 {
     }
     if k == tk_ident() {
         return is_ident_match(buf, tok_lo(toks, p), tok_hi(toks, p));
+    }
+    0
+}
+// 1 iff token `u` stands in the initializer of the `let` at token `p`. The answer is 1 only
+// when nothing between them can end the statement: no `;`, and outside brackets no token
+// that ends an operand in front of one that starts an operand.
+pub fn for_let_holds(toks: Vec, buf: i64, p: i64, u: i64) -> i64 {
+    let mut q: i64 = p + 1;
+    while for_before_eq(toks, q, u) == 1 {
+        q = q + 1;
+    }
+    let mut d: i64 = 0;
+    let mut same: i64 = 1;
+    while q < u {
+        d = d + for_nest(tok_kind(toks, q));
+        same = same * for_goes_on(toks, buf, q, d);
+        q = q + 1;
+    }
+    same
+}
+// 1 when the statement goes on behind token `q`, `d` = the bracket depth there.
+pub fn for_goes_on(toks: Vec, buf: i64, q: i64, d: i64) -> i64 {
+    if d < 0 {
+        return 0;
+    }
+    if d > 0 {
+        return 1;
+    }
+    1 - for_parts_at(toks, buf, q)
+}
+pub fn for_before_eq(toks: Vec, q: i64, u: i64) -> i64 {
+    if q >= u {
+        return 0;
+    }
+    if tok_kind(toks, q) == tk_eq() {
+        return 0;
+    }
+    1
+}
+// The step of the bracket depth at a token of kind `k`.
+pub fn for_nest(k: i64) -> i64 {
+    if k == tk_lparen() {
+        return 1;
+    }
+    if k == tk_lbracket() {
+        return 1;
+    }
+    if k == tk_lbrace() {
+        return 1;
+    }
+    if for_closes(k) == 1 {
+        return 0 - 1;
+    }
+    0
+}
+pub fn for_closes(k: i64) -> i64 {
+    if k == tk_rparen() {
+        return 1;
+    }
+    if k == tk_rbracket() {
+        return 1;
+    }
+    if k == tk_rbrace() {
+        return 1;
+    }
+    0
+}
+// 1 when a statement can end behind token `q`: a `;`, or an operand in front of an operand.
+pub fn for_parts_at(toks: Vec, buf: i64, q: i64) -> i64 {
+    let k: i64 = tok_kind(toks, q);
+    if k == tk_semi() {
+        return 1;
+    }
+    if for_literal(k) + for_closes(k) == 0 {
+        if k != tk_ident() {
+            return 0;
+        }
+        // `match X` and `X as T`: one expression.
+        if is_ident_match(buf, tok_lo(toks, q), tok_hi(toks, q)) == 1 {
+            return 0;
+        }
+        if is_ident_as(buf, tok_lo(toks, q), tok_hi(toks, q)) == 1 {
+            return 0;
+        }
+    }
+    let n: i64 = tok_kind(toks, q + 1);
+    if n == tk_ident() {
+        return 1 - is_ident_as(buf, tok_lo(toks, q + 1), tok_hi(toks, q + 1));
+    }
+    if for_nest(n) == 1 {
+        return 1 - gap_is_blank(buf, tok_hi(toks, q), tok_lo(toks, q + 1));
+    }
+    if n == tk_kw_if() {
+        return 1;
+    }
+    if n == tk_kw_let() {
+        return 1;
+    }
+    if n == tk_bang() {
+        return 1;
+    }
+    if n == tk_eq() {
+        return 1;
+    }
+    for_literal(n)
+}
+pub fn for_literal(k: i64) -> i64 {
+    if k == tk_int() {
+        return 1;
+    }
+    if k == tk_float() {
+        return 1;
+    }
+    if k == tk_str() {
+        return 1;
     }
     0
 }

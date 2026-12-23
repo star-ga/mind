@@ -1,0 +1,32 @@
+# A `let` takes the name of a constant: its initializer reads the constant, the text behind it the new name.
+# One row: id, exit status, program.
+own	6	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = M + 1; return M; }
+own-typed	6	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M: i64 = M + 1; return M; }
+own-mut	6	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let mut M = M; M = M + 1; return M; }
+own-two-times	7	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = M + 1; let M = M + 1; return M; }
+own-group	30	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = (M + 1) * M; return M; }
+own-if	7	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = if M == 5 { M + 2 } else { M }; return M; }
+own-match	8	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = match M { 5 => M + 3, _ => M, }; return M; }
+own-cast	10	const M: i64 = 5; fn mix(a: i64, b: f64) -> i64 { return a + (b as i64); } fn main() -> i64 { let M = mix(M, M as f64); return M; }
+own-array	6	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = [M, M + 1]; return M[1]; }
+own-in-own	7	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = if M == 5 { let M = M + 1; M + 1 } else { M }; return M; }
+own-in-a-block	9	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let a: i64 = 1; if a == 1 { let M = M + 4; return M; } return M; }
+own-f64	5	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = M as f64; return M as i64; }
+own-lines	11	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = M\n + 1\n + M\n return M; }
+own-after-a-loop	6	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { for M in 0..3 { } let M = M + 1; return M; }
+behind-the-block	5	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let a: i64 = 1; if a == 1 { let M = M + 4; let q: i64 = M; } return M; }
+arm-wins	9	enum E { A(i64), B } const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = match E::A(9) { E::A(M) => M, E::B => M, }; return M; }
+inner-let-wins	9	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = if 1 == 1 { let M = 9; M } else { M }; return M; }
+local-wins-return	9	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = 9\n return M; }
+local-wins-call	10	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = g(9)\n return M + 1; }
+local-wins-let	9	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = 9\n let q = M\n return q; }
+local-wins-array	9	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = [1, 9]\n return M[1]; }
+local-wins-if	9	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = if 1 == 1 { 9 } else { 8 }\n return M; }
+local-wins-comment	9	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = 9 // = M\n return M; }
+local-wins-if-stmt	7	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = 9\n if M == 9 { return 7; } return 3; }
+local-wins-name	9	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let q: i64 = 9\n let M = q\n return M; }
+local-wins-store	4	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let mut M = 9\n M = 4\n return M; }
+local-wins-group	9	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = (9)\n return (M); }
+param-wins	9	const M: i64 = 5; fn f(M: i64) -> i64 { let M = M + 1; return M; } fn main() -> i64 { return f(8); }
+loop-wins	6	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let mut s: i64 = 0; for M in 0..3 { let M = M + 1; s = s + M; } return s; }
+first-let-wins	10	const M: i64 = 5; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let M = 9; let M = M + 1; return M; }

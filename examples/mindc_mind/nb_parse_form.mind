@@ -239,7 +239,7 @@ pub fn form_rest_hi(toks: Vec, at: i64) -> i64 {
     let mut p: i64 = at;
     let mut d: i64 = 0;
     while form_rest_more(toks, p, d) == 1 {
-        d = d + form_nest(tok_kind(toks, p));
+        d = d + for_nest(tok_kind(toks, p));
         p = p + 1;
     }
     tok_hi(toks, p - 1)
@@ -255,32 +255,10 @@ pub fn form_rest_more(toks: Vec, p: i64, d: i64) -> i64 {
     if tok_kind(toks, p) == tk_semi() {
         return 0;
     }
-    if form_nest(tok_kind(toks, p)) < 0 {
+    if for_nest(tok_kind(toks, p)) < 0 {
         return 0;
     }
     1
-}
-
-pub fn form_nest(k: i64) -> i64 {
-    if k == tk_lparen() {
-        return 1;
-    }
-    if k == tk_lbracket() {
-        return 1;
-    }
-    if k == tk_lbrace() {
-        return 1;
-    }
-    if k == tk_rparen() {
-        return 0 - 1;
-    }
-    if k == tk_rbracket() {
-        return 0 - 1;
-    }
-    if k == tk_rbrace() {
-        return 0 - 1;
-    }
-    0
 }
 
 // The bytes buf[lo..hi) at dst on one line; the count.
