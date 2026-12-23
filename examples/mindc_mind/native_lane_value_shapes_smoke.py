@@ -116,7 +116,7 @@ EXIT_CASES += [(n, (FIXTURES / f"{n}.mind").read_text(), 42) for n in ("loop_cop
 # expect_exit, expect_stdout (bytes), objdump_required / objdump_forbidden / readelf_required /
 # readelf_forbidden (substrings of `objdump -D -b binary -m i386:x86-64` / `readelf -W -l -d` text),
 # runner_prefix (e.g. qemu-x86_64 -cpu Westmere), env, fake_driver (build the fake libcuda and export
-# LD_LIBRARY_PATH), timeout_s, stderr_required, stderr_forbidden (a direct refusal must not print it), refusal (named construct the compiler prints: rc 3, no
+# LD_LIBRARY_PATH), timeout_s, stderr_required, stderr_forbidden (a direct refusal must not print it), show_stderr (the log gets what the image wrote there), refusal (named construct the compiler prints: rc 3, no
 # ELF), direct_feed, front_door (True: native front door; "mlir": `--backend mlir`), front_rc (the exit status a refused front door must give), compiler_driver
 # (fixture is a driver for the composed compiler unit), mlir_expect, mark (a capability mark: a compiler
 # without it must refuse the fixture), pending_seed (no seed carries the mark yet: left out of the default
@@ -377,11 +377,9 @@ NATIVE_ONLY_CASES += [
      "objdump_forbidden": ["cpuid", "rdtscp"],
      "fixture": "fn main() -> i64 {\n    // __mind_rdtscp_v1() named in a comment is not a call.\n"
                 "    __mind_lfence_v1() + 5\n}"},
-    {"id": "ma3_perf_event_open", "family": "measure",
-     "fixture": MEASURE + "measure_perf_event_open.mind", "direct_feed": True, "front_door": True,
-     "mark": "nbmeas01", "objdump_forbidden": ["cpuid", "rdtscp"],
-     "objdump_required": ["b8 2a 01 00 00", "48 8b bd", "48 8b b5", "48 8b 95", "4c 8b 95", "4c 8b 85",
-                          "%r10", "%r8"]},
+    {"id": "ma3_perf_event_open", "family": "measure", "fixture": MEASURE + "measure_perf_event_open.mind",
+     "direct_feed": True, "front_door": True, "mark": "nbmeas01", "show_stderr": True, "objdump_forbidden": ["cpuid", "rdtscp"],
+     "objdump_required": ["b8 2a 01 00 00", "48 8b bd", "48 8b b5", "48 8b 95", "4c 8b 95", "4c 8b 85", "%r10", "%r8"]},
     {"id": "ma3_misspelled_refused", "family": "measure", "direct_feed": True,
      "fixture": "fn main() -> i64 { __mind_rdtscp_v2() }", "refusal": GENERIC_REFUSAL},
     # MC-6 driver rows (nbcuda02): all 33 against the fake driver, the 10-argument cooperative
@@ -497,6 +495,8 @@ def _check_elf(row: dict, exe: pathlib.Path, tmp: pathlib.Path) -> list[str]:
         bad.append("stdout differs")
     if row.get("stderr_required", "").encode() not in r.stderr:
         bad.append(f"stderr lacks {row['stderr_required']!r}")
+    if row.get("show_stderr") and r.stderr:
+        print(f"  INFO  {row['id']}: {r.stderr.decode(errors='replace').strip()}")
     return bad
 
 
