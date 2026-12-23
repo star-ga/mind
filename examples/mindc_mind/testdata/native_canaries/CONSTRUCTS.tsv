@@ -151,8 +151,8 @@ op:shr	canary	native-int-wrap-shift	i64 >>	-
 op:sub	canary	native-int-wrap-shift	i64 -	-
 std:arena	named	-	tests/std_surface_arena.rs	library code in MIND, built from the constructs of this table; that test holds its values
 std:async	named	-	tests/std_surface_async.rs	library code in MIND, built from the constructs of this table; that test holds its values
-std:blas	named	-	tests/cross_substrate_identity.rs	library code in MIND, built from the constructs of this table; that test holds its values
-std:cli	named	-	tests/std_surface_cli.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:blas	named	-	tests/cross_substrate_identity.rs	a program that calls dot_f32 is refused (lane.call.unknown); that test holds the values of the library
+std:cli	named	-	tests/std_surface_cli.rs	a program that calls args_new is refused (lane.type.named); that test holds the values of the library
 std:fs	named	-	tests/std_surface_net_fs_process.rs	library code in MIND, built from the constructs of this table; that test holds its values
 std:io	canary	native-strings	call print_bytes	-
 std:io_canon	named	-	tests/std_surface_io_canon.rs	library code in MIND, built from the constructs of this table; that test holds its values
@@ -168,7 +168,7 @@ std:sha256	named	-	tests/cross_module_cdylib_compose.rs	library code in MIND, bu
 std:string	canary	native-strings	call string_len, call string_get_byte, call string_eq, call string_addr, call string_starts_with, call string_contains	string_new, string_push_* and string_slice are refused today (a struct literal in the library)
 std:time	named	-	tests/std_substrate_native_link.rs	a clock: its value changes from run to run
 std:toml	named	-	tests/std_surface_toml.rs	library code in MIND, built from the constructs of this table; that test holds its values
-std:tui	named	-	tests/std_surface_tui.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:tui	named	-	tests/std_surface_tui.rs	a program that calls tui_cursor_to is refused (lane.source.struct); that test holds the values of the library
 std:vec	named	-	tests/std_surface_vec_module.rs	a program that calls vec_new is refused (lane.type.named); that test holds the values of the library
 tag:addr_of	named	-	examples/mindc_mind/nb_ast.mind	it parses, and mindc build refuses it before the emitter runs (lane.source.reference)
 tag:array_lit	canary	native-arrays-mem	local array	-
