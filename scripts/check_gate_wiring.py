@@ -189,7 +189,7 @@ GATED_EVENTS = ("push", "pull_request")
 # (inside tools/bench_gate.py, now 762 lines, it would pass 1000 lines). Its
 # former test file is folded in and gone, and the self-test now runs in
 # ci.yml sdlc_integrity, where before it ran in no workflow.
-# 328 -> 329 adds examples/mindc_mind/_exec_retry.py, the busy-exec (ETXTBSY) retry
+# 328 -> 329 adds examples/mindc_mind/_native_rows.py (first _exec_retry.py), the busy-exec (ETXTBSY) retry
 # of self_host_native_shadow_scope_smoke.py and its three controls (inside that
 # gate, now 738 lines, it would end near 840 lines, over the 800-line ceiling).
 # The controls run inside the gate on every run, not in a file of their own.
@@ -198,7 +198,7 @@ GATED_EVENTS = ("push", "pull_request")
 # _selfhost_identity.py is 692 lines (the identity tool, its partitions and the compiler-only mode dispatch; its
 # self-tests are in _selfhost_identity_selftest.py).
 # _selfhost_string_rows.py is 721 lines (the string-rows runner).
-# _selfhost_sources.py is 727 lines (capture, the compile helpers, the one stdin start helper and the core limit of an image run; 327 at e52217f4).
+# _selfhost_sources.py is 730 lines (capture, the compile helpers, the one stdin start helper and the core limit of an image run; 327 at e52217f4).
 # native_lane_value_shapes_smoke.py is 692 lines (800 at e52217f4; 690 after the headroom move below, 692 after the string rung 1 merge and the --shard flag).
 # The bodies run only through that smoke.
 # 331 -> 332 adds examples/mindc_mind/_selfhost_alloc_rows.py, the rows of the allocator-class
@@ -239,7 +239,7 @@ GATED_EVENTS = ("push", "pull_request")
 # 787 -> 774 lines) now live in tests/check_claims_plants.toml, a data file outside this pathspec: 344 stays.
 # +8, 345 -> 353 on the join (2026-12-05, the harness close-out; a later release removes it): six parts of three gates over 400 lines, moved unchanged
 # (five examples/mindc_mind/_lang_conformance_*.py, _native_canary_table.py), and scripts/check_gate_wiring_release.py, scripts/test_release_limits.py.
-# history-lines: examples/mindc_mind/_selfhost_identity.py=692 examples/mindc_mind/_selfhost_string_rows.py=721 examples/mindc_mind/_selfhost_sources.py=727 examples/mindc_mind/native_lane_value_shapes_smoke.py=692
+# history-lines: examples/mindc_mind/_selfhost_identity.py=692 examples/mindc_mind/_selfhost_string_rows.py=721 examples/mindc_mind/_selfhost_sources.py=730 examples/mindc_mind/native_lane_value_shapes_smoke.py=692
 HARNESS_CEILING = 355  # Exact inventory, no spare; the check compares with `==`. 2026-12-05, 344 -> 345: scripts/test_identity_exact.py (the identity gate); a debt that a later release removes. 2026-12-08, 353 -> 354: examples/mindc_mind/_mindfuzz_strlit.py (the String-literal leg of mindfuzz_self_host); a debt that a later release removes. 2026-12-11, 354 -> 355: scripts/gate_split_wiring.py, the split-gate rules of R-GATE-BUDGET, moved out of scripts/gate_runner_wiring_lint.py (stays at 699 lines or fewer); a debt that a later release removes.
 # Read as a git PATHSPEC against the index: the tree on disk carries untracked
 # scratch files whose count is nobody's contract, and a working-tree glob would

@@ -277,7 +277,7 @@ def observe_rows(compiler: str, srows: StringRows, ids: list[str], profiles=PROF
                  jobs: int = 4, repo: pathlib.Path = _REPO, timeout: int = 600) -> dict:
     """{(id, profile): Observation}: each program to `compiler` on stdin; an admit row with an `exit` also runs its image."""
     from concurrent.futures import ThreadPoolExecutor
-    from _exec_retry import exec_run
+    from _native_rows import exec_run
     std0 = capture_bundle(repo).std_prefix
     by_id = {r["id"]: r for r in srows.rows}
     work = [(i, p) for i in ids for p in profiles if p in ROW_PROFILES[by_id[i]["profile"]]]

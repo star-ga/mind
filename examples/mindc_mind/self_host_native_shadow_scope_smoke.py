@@ -84,8 +84,7 @@ import tempfile
 
 HERE = pathlib.Path(__file__).parent.resolve()
 sys.path.insert(0, str(HERE))
-from _exec_retry import check_exec_retry, exec_run  # noqa: E402
-from _native_rows import check_paren_rows, check_value_rows, native_exit  # noqa: E402
+from _native_rows import check_exec_retry, check_paren_rows, check_value_rows, exec_run, native_exit  # noqa: E402
 from _stdlib_manifest import seed_blob  # noqa: E402
 from _selfhost_sources import compiler_library, self_mode_image  # noqa: E402
 from _shadow_scope_lang import (  # noqa: E402

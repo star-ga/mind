@@ -61,7 +61,6 @@ main.mind	nb_stream_decl_node	bound	256	1	unnamed	depth of an expression with st
 main.mind	nb_stream_expr_signed	bound	256	1	unnamed	depth of an expression with stream use
 main.mind	nb_strtab_bytes_cap	cap	nb_strtab_bytes_cap	1	fits	computed from the length of the source: a string of the table has source text of its own
 main.mind	nb_strtab_entries_cap	cap	nb_strtab_entries_cap	1	fits	computed from the length of the source: a string of the table has source text of its own
-main.mind	nb_tok_max_len	bound	64	1	walk	a range longer than this is split in halves
 main.mind	nb_twin_vif_cap	cap	nb_twin_vif_cap	1	sink	emissions or depth of the twin in one function: past it the function takes the HOME path under a source note
 main.mind	nb_twin_vif_depth_cap	cap	nb_twin_vif_depth_cap	1	sink	emissions or depth of the twin in one function: past it the function takes the HOME path under a source note
 main.mind	nb_twin_while_depth_cap	cap	nb_twin_while_depth_cap	1	sink	emissions or depth of the twin in one function: past it the function takes the HOME path under a source note

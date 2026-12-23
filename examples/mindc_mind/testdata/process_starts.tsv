@@ -18,7 +18,7 @@ examples/mindc_mind/_cf_harness.py	_tree_id	git
 examples/mindc_mind/_cf_oracle.py	emit	getattr of the built oracle .so by the entry name that each caller gives as a literal (selftest_native_elf_stage, selftest_native_elf_u); it starts no process
 examples/mindc_mind/_cf_oracle.py	run_checked_child	a Python harness of this repository (its starts follow this rule)
 examples/mindc_mind/_diagnostic_project.py	assert_unscoped_import_refused	mindc (the Rust host compiler, not a seed or candidate)
-examples/mindc_mind/_exec_retry.py	_hold	a Python harness of this repository (its starts follow this rule)
+examples/mindc_mind/_native_rows.py	_hold	a Python harness of this repository (its starts follow this rule)
 examples/mindc_mind/_mindfuzz_twin_emit.py	seeded_note	cargo (the reference notes of the Rust leg)
 examples/mindc_mind/_mindfuzz_twin_emit.py	unseeded_mic3	mindc (the Rust host compiler, not a seed or candidate)
 examples/mindc_mind/_mindfuzz_twin_emit.py	check	mindc (the Rust host compiler, not a seed or candidate)
