@@ -591,11 +591,9 @@ fn capture_scope<'a>(
     let entry_module_path = source_root.key(entry);
     let mut by_path = BTreeMap::<String, Candidate>::new();
     // A sibling may import the entry back (an import cycle), so its stem counts too.
-    let entry_stem = entry.file_stem().and_then(|value| value.to_str());
-    let mut stems = BTreeMap::from([(
-        entry_stem.unwrap_or_default().to_string(),
-        vec![entry_module_path.clone()],
-    )]);
+    let stem = entry.file_stem().and_then(|value| value.to_str());
+    let own = |stem: &str| (stem.to_string(), vec![entry_module_path.clone()]);
+    let mut stems = BTreeMap::from_iter(stem.map(own));
     for (path, source) in candidates {
         let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
         if canonical == entry_canonical {
@@ -659,12 +657,9 @@ fn capture_scope<'a>(
         let Some(candidate) = by_path.get(&key) else {
             continue;
         };
-        candidate.module.as_ref().ok_or_else(|| {
-            anyhow::anyhow!(
-                "imported sibling {} does not parse",
-                candidate.path.display()
-            )
-        })?;
+        let path = candidate.path.display();
+        let parsed = candidate.module.is_some();
+        anyhow::ensure!(parsed, "imported sibling {path} does not parse");
         for path in local_import_segments(&candidate.imports) {
             if let Some(dep) = resolve_import(&path, &by_path, &entry_module_path, &stems) {
                 if !linked.contains(&dep) {
