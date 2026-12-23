@@ -108,6 +108,27 @@ pub fn nbst_odd_word2(k: i64) -> i64 {
     0
 }
 
+// 1 iff a token of [a, b) is the word u64 or usize.
+pub fn nbst_spells_u64(src: i64, ta: i64, a: i64, b: i64) -> i64 {
+    let mut p: i64 = a;
+    let mut hit: i64 = 0;
+    while (b - p) * (1 - hit) > 0 {
+        hit = nbst_u64_at(src, ta, p);
+        p = p + 1;
+    }
+    hit
+}
+pub fn nbst_u64_at(src: i64, ta: i64, i: i64) -> i64 {
+    if nbst_kind(ta, i) != 1 {
+        return 0;
+    }
+    let k: i64 = nbst_tok_key(src, ta, i);
+    if (k - 3421816) * (k - 435845428090) == 0 {
+        return 1;
+    }
+    0
+}
+
 // 1 iff the body token i of kind k makes the body more than plain statements. After
 // a `*` stands an operand or the `const` of a pointer type.
 pub fn nbst_odd(src: i64, ta: i64, i: i64, k: i64) -> i64 {

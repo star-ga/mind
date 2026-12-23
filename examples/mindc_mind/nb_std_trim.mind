@@ -24,6 +24,10 @@
 // with an uppercase name, because the const pass looks for those in the whole
 // stream (const_name_bound).
 //
+// The unsigned-division fence (u64x_prepare in main.mind) runs when any token spells
+// u64 or usize, and then it also fences a module with an open body. So the first std
+// fn that spells one of them always stays: the fence runs as with the whole text.
+//
 // PART RULE: std.* and other parts only.
 
 import std.vec;
@@ -31,7 +35,7 @@ import nb_lex_kinds;
 import nb_std_trim_scan;
 
 // State words: +0 src, +8 token address, +16 rows, +24 row count, +32 heads,
-// +40 stack, +48 stack length.
+// +40 stack, +48 stack length, +56 1 once a kept fn spells u64 or usize.
 // A row is one top-level fn, one other top-level block or one other top-level
 // word: +0 open and +8 close token index, +16 name key, +24 next row of the slot
 // (index + 1), +32 kept, +40 index of the `(` and +48 of the `)` of a fn.
@@ -99,6 +103,16 @@ pub fn nbst_item(st: i64, src: i64, ta: i64, i: i64, n: i64) -> i64 {
     i + 1
 }
 
+// 1 iff the fn [i, c] is the first of the std text that spells u64 or usize.
+pub fn nbst_first_u64(st: i64, src: i64, ta: i64, i: i64, c: i64) -> i64 {
+    if __mind_load_i64(st + 56) == 1 {
+        return 0;
+    }
+    let hit: i64 = nbst_spells_u64(src, ta, i, c);
+    __mind_store_i64(st + 56, hit);
+    hit
+}
+
 pub fn nbst_fn(st: i64, src: i64, ta: i64, i: i64, o: i64, n: i64) -> i64 {
     let b: i64 = nbst_body(src, ta, o, n);
     if b < 0 {
@@ -106,7 +120,7 @@ pub fn nbst_fn(st: i64, src: i64, ta: i64, i: i64, o: i64, n: i64) -> i64 {
     }
     if nbst_kind(ta, i + 2) == tk_lparen() {
         let e: i64 = nbst_paren_end(ta, i + 2, n);
-        if b % 2 + 1 - nbst_one_item(ta, i, e, o, b) == 0 {
+        if b % 2 + 1 - nbst_one_item(ta, i, e, o, b) + nbst_first_u64(st, src, ta, i, b / 4) == 0 {
             let row: i64 = nbst_row(st, o, b / 4, nbst_tok_key(src, ta, i + 1));
             __mind_store_i64(row + 40, i + 2);
             __mind_store_i64(row + 48, e);
@@ -221,7 +235,7 @@ pub fn nbst_trim(src: i64, user_lo: i64, toks: Vec) -> i64 {
     if n == 0 {
         return toks.len;
     }
-    let st: i64 = __mind_alloc(56);
+    let st: i64 = __mind_alloc(64);
     let rows: i64 = __mind_alloc(n * nbst_row_bytes());
     let heads: i64 = __mind_alloc(nbst_slots() * 8);
     let stack: i64 = __mind_alloc(n * 8);
@@ -232,6 +246,7 @@ pub fn nbst_trim(src: i64, user_lo: i64, toks: Vec) -> i64 {
     __mind_store_i64(st + 32, heads);
     __mind_store_i64(st + 40, stack);
     __mind_store_i64(st + 48, 0);
+    __mind_store_i64(st + 56, 0);
     let _z: i64 = nbst_zero(heads, nbst_slots());
     let mut i: i64 = 0;
     while (i + 1) * (n - i) > 0 {
