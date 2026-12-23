@@ -36,12 +36,21 @@ import sys
 from _selfhost_sources import core_limit_argv
 
 MARK = "cf-oracle-child-ok"
-# Leave headroom for the parent inside its 2 GiB cgroup. An oracle allocation
-# failure is a failed check, never a reason to exceed the caller's memory cap.
-# The whole-compiler self-emit (reachable once the twin refuses no function) needs
-# 1792 MiB under malloc.check=3 (measured: 1536 MiB rc 139, 1792 MiB rc 0); the
-# bounded native compiler's own 2 GiB contract is unchanged.
-ORACLE_AS_LIMIT = 1792 << 20
+# Headroom for the machine, no promise to a user. An oracle allocation failure is a failed
+# check, never a reason for a higher limit without a new measurement.
+# 2026-12-23, whole-compiler self-emit, source of 3,894,348 B, glibc.malloc.check=3, steps of
+# 128 MiB: 2048 MiB stops, 2176 MiB is the first green step (peak address space 2140 MiB, peak
+# resident 1228 MiB). The limit is that step plus 256 MiB. It was 1792 MiB for a smaller source.
+# No workflow and no script gives this smoke a memory cgroup; the resident peak fits in 2 GiB.
+# The contract of the bounded native compiler (768 MiB arena, 384 MiB stack, 2 GiB) is another one.
+ORACLE_AS_LIMIT = 2432 << 20
+
+
+def peak() -> str:
+    """The highest resident memory and address space of this process: growth is seen before the limit is met."""
+    kb = dict(re.findall(r"^(VmHWM|VmPeak):\s+(\d+) kB", pathlib.Path("/proc/self/status").read_text(), re.M))
+    return (f"peak resident {int(kb['VmHWM']) >> 10} MiB, address space {int(kb['VmPeak']) >> 10} of "
+            f"{ORACLE_AS_LIMIT >> 20} MiB")
 
 
 def child_limits():
@@ -153,7 +162,7 @@ def child(mode: str, so_path: str, out: str, blob: bytes, fixtures, corpus_srcs,
     if mode == "self":
         elf = emit(so, "selftest_native_elf_u", blob, self_src)
         pathlib.Path(out).write_bytes(elf)
-        print(f"{MARK} self-emit bytes={len(elf)}", flush=True)
+        print(f"{MARK} self-emit bytes={len(elf)} source={len(self_src)} B; {peak()}", flush=True)
         return 0
     raise SystemExit(f"unknown child mode {mode}")
 
@@ -174,5 +183,5 @@ def twin_child(so_path: str, out: str, blob: bytes, self_src: bytes) -> int:
         m = re.match(rb"[A-Za-z_][A-Za-z_0-9]*", comb[spans[i]:spans[i] + 128])
         names.append(m.group(0).decode() if m else f"@{spans[i]}")
     pathlib.Path(out).write_text("\n".join([str(n)] + names) + "\n")
-    print(f"{MARK} twin refusals={n}", flush=True)
+    print(f"{MARK} twin refusals={n}; {peak()}", flush=True)
     return 0
