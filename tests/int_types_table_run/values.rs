@@ -67,6 +67,9 @@ fn program(row: &Row, value: &str) -> String {
 fn fault(row: &Row, engine: &str, outcome: &Outcome) -> Option<String> {
     let wrong_program = row.want == "REFUSED";
     match outcome {
+        Outcome::Score(_) if wrong_program && row.open.is_none() => {
+            Some("a wrong program is accepted".to_string())
+        }
         Outcome::Score(1) if row.want != "TRAP" => None,
         // The evaluator reports a trap as an error of the test.
         Outcome::Refused(_) if row.want == "TRAP" && engine == "test" => None,
@@ -167,6 +170,10 @@ fn a_wrong_row_is_a_fault() {
     assert!(fault(row, "mlir", &outcome).is_some(), "a wrong value");
     let refused = Outcome::Refused(String::new());
     assert!(fault(row, "mlir", &refused).is_some(), "a refusal");
+    let wrong = |row: &&Row| row.want == "REFUSED" && row.open.is_none();
+    let wrong = all.iter().find(wrong).expect("a row");
+    let accepted = fault(wrong, "mlir", &Outcome::Score(1));
+    assert!(accepted.is_some(), "an accepted wrong program");
     let trap = all.iter().find(|row| row.want == "TRAP").expect("a row");
     assert!(fault(trap, "mlir", &Outcome::Score(1)).is_some(), "no trap");
 }

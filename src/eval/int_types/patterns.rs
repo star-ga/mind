@@ -15,8 +15,9 @@ impl Typer<'_> {
             Literal::Float(_) => Ty::Is(TypeAnn::ScalarF64),
             Literal::Str(_) => Ty::Is(TypeAnn::Named("String".to_string())),
             Literal::Ident(name) => match self.bound(name) {
-                Some(bound) => bound.ty.clone(),
-                None => self.decls.constant(name, span).map_or(Ty::No, Ty::Is),
+                // `lib.K` is the constant of `lib`, whatever `K` is here.
+                Some(bound) if !self.decls.qualified(span) => bound.ty.clone(),
+                _ => self.decls.constant(name, span).map_or(Ty::No, Ty::Is),
             },
         }
     }

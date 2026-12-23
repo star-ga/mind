@@ -56,6 +56,11 @@ pub(in crate::eval) trait Decls {
     /// The free function that a method call names (`h_find` for `h.find(..)`).
     fn method(&self, function: &str) -> Option<Declared>;
     fn constant(&self, name: &str, span: Span) -> Option<TypeAnn>;
+    /// Is the name at `span` written with its module (`lib.K`)? The lowering has the complete name
+    /// of such a constant in the AST already (`qualified_consts`).
+    fn qualified(&self, _span: Span) -> bool {
+        false
+    }
     /// The number that a constant of the module is written with.
     fn number(&self, _name: &str) -> Option<i64> {
         None

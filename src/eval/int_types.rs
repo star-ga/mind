@@ -258,6 +258,11 @@ impl<'d> Typer<'d> {
                     None => Ty::No,
                 }
             }
+            Node::While { cond, body, .. } => {
+                self.expr(cond);
+                self.stmts(body);
+                Ty::No
+            }
             Node::For {
                 var,
                 start,

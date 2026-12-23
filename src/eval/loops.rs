@@ -52,7 +52,33 @@ pub(super) fn bound_value(
             let (mut saves, mut names) = (Vec::new(), std::collections::HashSet::new());
             exec_threaded_stmt(value, env, tensor_env, mode, &mut saves, &mut names)
         }
+        // The integer pass writes a type on such a value (`(match ..) as u8`).
+        Node::As { expr, ty, span } if is_threaded(expr) => {
+            let inner = bound_value(expr, env, tensor_env, mode.clone())?;
+            env.insert(CAST.to_string(), inner);
+            let cast = Node::As {
+                expr: Box::new(Node::Lit(Literal::Ident(CAST.to_string()), *span)),
+                ty: ty.clone(),
+                span: *span,
+            };
+            let outcome = eval_value_expr_mode(&cast, env, tensor_env, mode);
+            env.remove(CAST);
+            outcome
+        }
         _ => eval_value_expr_mode(value, env, tensor_env, mode),
+    }
+}
+
+/// The name of a value while its cast runs.
+const CAST: &str = "__mind_cast";
+
+fn is_threaded(value: &Node) -> bool {
+    match value {
+        Node::Paren(inner, _) | Node::As { expr: inner, .. } => is_threaded(inner),
+        #[cfg(feature = "std-surface")]
+        Node::Region { .. } => true,
+        Node::Block { .. } | Node::If { .. } | Node::Match { .. } => true,
+        _ => false,
     }
 }
 

@@ -130,6 +130,12 @@ fn a_qualified_constant_is_that_of_its_module() {
             100,
         ),
         (
+            "local_width",
+            "fn score() -> i64 { let K: i64 = 3; return ((lib_a.K + lib_a.K) / 3) as i64 + K; }",
+            k,
+            51,
+        ),
+        (
             "expression",
             "const K: i64 = 2;\nfn score() -> i64 { if lib_a.L == 9223372036854775807 { return K; } return 0; }",
             wide,

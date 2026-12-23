@@ -131,6 +131,10 @@ impl Decls for Table {
         keys.iter().find_map(|key| self.constants.get(key))?.clone()
     }
 
+    fn qualified(&self, span: Span) -> bool {
+        eval_bound_symbol(span, EvalBindingKind::Value).is_some()
+    }
+
     fn instance(&self, callee: &str, span: Span, types: &[Ty]) -> Option<String> {
         let found = resolve_user_fn(callee, span).ok().flatten()?;
         let mut at = generics::given(&found.type_params, &found.param_types, types);
