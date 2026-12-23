@@ -925,24 +925,24 @@ n10_v_ret_5	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 100000000000000000
 n10_v_ret_6	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 00018446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
 n10_v_ret_8	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 1_8446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
 n10_v_ret_9	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 18446744073709551_616; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_df_meq_503	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; 5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_df_meq_504	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1;5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_df_meq_505	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; 5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_df_meq_587	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_df_meq_588	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1;true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_df_meq_589	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_df_meq_593	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; 1.5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_df_meq_594	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1;1.5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_df_meq_595	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; 1.5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_df_meq_a506	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { 5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_df_meq_a590	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_df_meq_a596	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { 1.5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_df_meq_b507	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1; 5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_df_meq_b591	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1; true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_df_meq_b597	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1; 1.5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_df_meq_c508	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { if x == 0 { return 1; } 5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_df_meq_c592	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { if x == 0 { return 1; } true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n9_df_meq_c598	emitrej	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { if x == 0 { return 1; } 1.5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_503	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; 5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_504	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1;5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_505	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; 5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_587	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_588	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1;true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_589	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_593	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; 1.5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_594	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1;1.5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_595	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; 1.5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_a506	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { 5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_a590	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_a596	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { 1.5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_b507	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1; 5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_b591	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1; true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_b597	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1; 1.5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_c508	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { if x == 0 { return 1; } 5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_c592	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { if x == 0 { return 1; } true = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n9_df_meq_c598	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { if x == 0 { return 1; } 1.5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
 n9_dup_d1	limit	TWIN-PARAM-DUP-NOLIT	fn f(x: i64, x: i64) -> i64 { return x; }\nfn main() -> i64 { let s = 1; return 0; }\n
 n9_dup_d15	limit	TWIN-PARAM-DUP-NOLIT	fn f(x: i64, x: i64, x: i64) -> i64 { return x; }\nfn main() -> i64 { let s = 1; return 0; }\n
 n9_dup_d3	limit	TWIN-PARAM-DUP-NOLIT	fn f(a: i64, b: i64, a: i64) -> i64 { return a + b; }\nfn main() -> i64 { let s = 1; return 0; }\n

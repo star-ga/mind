@@ -6,18 +6,20 @@
 // A part: it calls std.* and other parts only.
 
 import std.string;
+import std.vec;
 import nb_emit_core;
 import nb_lex_kinds;
-import nb_parse_words;
 
 // 1 when a token spells `main` in front of a `(` and is not the name of a declaration.
-// A cheap test: only a program that passes it is walked for a call of `main`.
+// A cheap test: only a program that passes it is walked for a call of `main`. It reads
+// the token words (kind, lo, hi) in place, one call for each token of the program.
 pub fn nbes_main_named(t: Vec, src: i64) -> i64 {
+    let base: i64 = vec_addr(t);
     let n: i64 = tok_count(t) - 1;
     let mut i: i64 = 1;
     let mut r: i64 = 0;
     while i < n {
-        if nbes_main_at(t, src, i) == 1 {
+        if nbes_main_at(base + i * 24, src) == 1 {
             r = 1;
             i = n;
         }
@@ -26,15 +28,21 @@ pub fn nbes_main_named(t: Vec, src: i64) -> i64 {
     r
 }
 
-// "main" = 0x6e69616d (little-endian bytes).
-pub fn nbes_main_at(t: Vec, src: i64, i: i64) -> i64 {
-    if tok_kind(t, i + 1) != tk_lparen() {
+// `at` is the address of a token. "main" = 0x6e69616d (little-endian bytes).
+pub fn nbes_main_at(at: i64, src: i64) -> i64 {
+    if __mind_load_i64(at + 16) - __mind_load_i64(at + 8) != 4 {
         return 0;
     }
-    if tok_kind(t, i - 1) == tk_kw_fn() {
+    if (__mind_load_i64(src + __mind_load_i64(at + 8)) & 4294967295) != 1852399981 {
         return 0;
     }
-    tok_is_word(t, src, i, 1852399981, 4)
+    if __mind_load_i64(at + 24) != tk_lparen() {
+        return 0;
+    }
+    if __mind_load_i64(at - 24) == tk_kw_fn() {
+        return 0;
+    }
+    1
 }
 
 // The index that the lowering treats as the entry: none (-1) when the stub is the start.
