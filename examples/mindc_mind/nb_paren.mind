@@ -15,6 +15,7 @@ import std.vec;
 import nb_ast;
 import nb_lex_kinds;
 import nb_parse_node;
+import nb_parse_result;
 
 // 1 when the stream has the mark of parse_native.
 pub fn paren_free(toks: Vec) -> i64 {
@@ -73,6 +74,14 @@ pub fn paren_group(toks: Vec, lo: i64, hi: i64, inner: i64) -> i64 {
         return inner;
     }
     ast_new_paren(lo, hi, inner)
+}
+
+// The trace of `-(5)`: `0 - 5`. The reference types it like any unary minus, neutral in
+// narrow arithmetic: child2 = 1 tells that to alias_annotate_call_expr.
+pub fn paren_minus(lo: i64, lit: i64) -> i64 {
+    let n: i64 = ast_new_binop(lo, ast_span_hi(lit), mk_syn_intlit(0), lit, op_sub());
+    __mind_store_i64(n + 40, 1);
+    n
 }
 
 // The expression inside the parentheses that the source put round `node`.

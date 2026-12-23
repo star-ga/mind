@@ -45143,7 +45143,7 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         if rw == alias_env_refusal() {
             return alias_env_refusal();
         }
-        let w: i64 = alias_binop_lattice_code(lw, rw, ast_aux(node));
+        let w: i64 = alias_binop_lattice_code(lw, rw, ast_aux(node)) * (1 - ast_child2(node));
         __mind_store_i64(node + 56, w);
         return w;
     }
