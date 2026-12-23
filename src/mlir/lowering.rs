@@ -632,6 +632,18 @@ impl LoweringContext {
         writeln!(&mut self.body, "{line}").expect("write to string cannot fail");
     }
 
+    /// `%{out}` = the i32 bits of the f32 `%{v}`, with one NaN: 0x7fc00000. The
+    /// payload of a computed NaN depends on the ISA and the operand order.
+    #[cfg(feature = "std-surface")]
+    fn emit_canonical_f32_bits(&mut self, out: &str, v: &str) {
+        self.emit_line(&format!("    %{out}_u = arith.cmpf uno, %{v}, %{v} : f32"));
+        self.emit_line(&format!("    %{out}_n = arith.constant 2143289344 : i32"));
+        self.emit_line(&format!("    %{out}_r = arith.bitcast %{v} : f32 to i32"));
+        self.emit_line(&format!(
+            "    %{out} = arith.select %{out}_u, %{out}_n, %{out}_r : i32"
+        ));
+    }
+
     /// Register the result `ValueKind` of an intrinsic/extern `Instr::Call`,
     /// enforcing the #98 layer-2 float-intrinsic classification invariant.
     ///
@@ -5662,9 +5674,7 @@ impl LoweringContext {
         self.emit_line("    }");
         // Pack the f32 result into the low 32 bits of an i64 (Option-C ABI,
         // identical contract to Track A's `__mind_blas_dot_f32`).
-        self.emit_line(&format!(
-            "    %vd_bits_{d} = arith.bitcast %vd_ts_{d} : f32 to i32"
-        ));
+        self.emit_canonical_f32_bits(&format!("vd_bits_{d}"), &format!("vd_ts_{d}"));
         self.emit_line(&format!("    %{d} = arith.extui %vd_bits_{d} : i32 to i64"));
     }
 
@@ -6404,9 +6414,7 @@ impl LoweringContext {
         ));
         self.emit_line(&format!("      scf.yield %vm_ns_{d} : f32"));
         self.emit_line("    }");
-        self.emit_line(&format!(
-            "    %vm_bits_{d} = arith.bitcast %vm_ts_{d} : f32 to i32"
-        ));
+        self.emit_canonical_f32_bits(&format!("vm_bits_{d}"), &format!("vm_ts_{d}"));
         self.emit_line(&format!("    %{d} = arith.extui %vm_bits_{d} : i32 to i64"));
     }
 
@@ -6634,8 +6642,9 @@ impl LoweringContext {
             "      %vmm_yel_{d} = llvm.getelementptr %vmm_yp_{d}[%vmm_yoff_{d}] : \
              (!llvm.ptr, i64) -> !llvm.ptr, i8"
         ));
+        self.emit_canonical_f32_bits(&format!("vmm_bits_{d}"), &format!("vmm_ts_{d}"));
         self.emit_line(&format!(
-            "      llvm.store %vmm_ts_{d}, %vmm_yel_{d} : f32, !llvm.ptr"
+            "      llvm.store %vmm_bits_{d}, %vmm_yel_{d} : i32, !llvm.ptr"
         ));
 
         self.emit_line("    }"); // end outer scf.for

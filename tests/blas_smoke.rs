@@ -752,3 +752,47 @@ fn integer_kernels_match_the_wide_reference_over_the_full_i32_range() {
         set_avx2(lib, saved);
     });
 }
+
+/// The bits of an f32 result, where every NaN is 0x7fc00000.
+fn canon(v: f32) -> i64 {
+    (if v.is_nan() { 0x7fc0_0000 } else { v.to_bits() }) as i64
+}
+
+#[test]
+fn f32_kernels_give_one_nan_on_every_path() {
+    with_lib(|lib| {
+        let saved = get_avx2(lib);
+        for (round, len) in (0..12 * 82).map(|i: usize| (i as u64 / 82, i % 41 + i / 41 % 2 * 1000))
+        {
+            let (mut a, mut b) = make_f32_pair(len, round * 7919 + len as u64);
+            let mut g = Lcg::new(round * 104_729 + len as u64);
+            for _ in 0..(round % 4) * u64::from(len > 0) {
+                let (r, at) = (g.next_u32(), g.next_u32() as usize % len);
+                // Infinity, or a NaN with any sign and payload.
+                [&mut a, &mut b][r as usize / 2 % 2][at] =
+                    f32::from_bits(0x7f80_0000 | (r * (r % 2)));
+            }
+            let d: Vec<f32> = (0..len).map(|i| (a[i] - b[i]).abs()).collect();
+            let linf = d.iter().map(|x| canon(*x)).max().unwrap_or(0);
+            for path in [0, saved] {
+                set_avx2(lib, path);
+                let (pa, pb, n) = (ptr_i64(&a), ptr_i64(&b), len as i64);
+                let mut y = [0.0_f32];
+                call_matmul(lib, pa, pb, ptr_i64_mut(&mut y), 1, n);
+                let (dot, l1) = (
+                    ref_dot_f32_strict(&a, &b),
+                    ref_dot_f32_strict(&d, &vec![1.0; len]),
+                );
+                let got = [
+                    call_dot(lib, b"__mind_blas_dot_f32\0", pa, pb, n),
+                    call_dot(lib, b"__mind_blas_dot_l1_f32\0", pa, pb, n),
+                    call_dot(lib, b"__mind_blas_dot_linf_f32\0", pa, pb, n),
+                    if len == 0 { 0 } else { y[0].to_bits() as i64 },
+                ];
+                let want = [canon(dot), canon(l1), linf, canon(dot)];
+                assert_eq!(got, want, "len={len} round={round} avx2={path}");
+            }
+        }
+        set_avx2(lib, saved);
+    });
+}

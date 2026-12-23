@@ -447,6 +447,54 @@ fn integer_kernels_match_the_wide_reference_over_the_full_range() {
     }
 }
 
+/// The strict schedule of the f32 sums: 8 lanes, a left fold, then the tail.
+fn ref_sum_f32(terms: &[f32]) -> f32 {
+    let main = terms.len() / 8 * 8;
+    let mut lanes = [0.0_f32; 8];
+    for (i, t) in terms[..main].iter().enumerate() {
+        lanes[i % 8] += t;
+    }
+    let head = lanes[1..].iter().fold(lanes[0], |s, x| s + x);
+    terms[main..].iter().fold(head, |s, x| s + x)
+}
+
+/// The bits of an f32 result, where every NaN is 0x7fc00000.
+fn canon(v: f32) -> i64 {
+    (if v.is_nan() { 0x7fc0_0000 } else { v.to_bits() }) as i64
+}
+
+#[test]
+fn f32_kernels_give_one_nan_and_the_strict_sum() {
+    for so in all_kernels() {
+        let lib = unsafe { Library::new(so).expect("dlopen") };
+        for (round, len) in
+            (0..12u64).flat_map(|r| (0..=40).chain(1000..=1040).map(move |l| (r, l)))
+        {
+            let (mut a, mut b) = make_pair(len, round * 7919 + len as u64);
+            let mut g = Lcg::new(round * 104_729 + len as u64);
+            for _ in 0..(round % 4) * u64::from(len > 0) {
+                let (r, at) = (g.next_u32(), g.next_u32() as usize % len);
+                // Infinity, or a NaN with any sign and payload.
+                [&mut a, &mut b][r as usize / 2 % 2][at] =
+                    f32::from_bits(0x7f80_0000 | (r * (r % 2)));
+            }
+            let products: Vec<f32> = a.iter().zip(&b).map(|(x, y)| x * y).collect();
+            let gaps: Vec<f32> = a.iter().zip(&b).map(|(x, y)| (x - y).abs()).collect();
+            let top = gaps.iter().map(|x| canon(*x)).max().unwrap_or(0);
+            let (pa, pb, n) = (addr(&a), addr(&b), len as i64);
+            let got = [
+                dot(&lib, "dot_f32", pa, pb, n),
+                dot(&lib, "l1_f32", pa, pb, n),
+                dot(&lib, "linf_f32", pa, pb, n),
+                mv(&lib, "mv_f32", pa, pb, 1, len)[0] as u32 as i64,
+            ];
+            let (dot_f32, l1) = (canon(ref_sum_f32(&products)), canon(ref_sum_f32(&gaps)));
+            let want = [dot_f32, l1, top, dot_f32];
+            assert_eq!(got, want, "dot l1 linf matmul, len={len} round={round}");
+        }
+    }
+}
+
 // ── Threaded kernels on a machine that has no thread left ──────────────────
 
 #[cfg(target_os = "linux")]

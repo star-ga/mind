@@ -1329,6 +1329,7 @@ MIND_EXPORT_WEAK int64_t string_to_utf8_bytes(int64_t s) {
 //     AVX2-vs-scalar (and vs a non-AVX2 substrate) at every length. The Track-B
 //     `dot_f32_v` intrinsic uses the same schedule.
 //   * f32 Linf path: associative max reduce — order-independent result.
+//   * f32, all paths: a NaN result is always 0x7fc00000.
 //   * Q16.16 path: integer accumulation with explicit i64 widening per lane
 //     is associative; AVX2 result is byte-identical to scalar at every
 //     length — required by the cross-arch bit-identity gate (task #57).
@@ -1429,14 +1430,20 @@ static void mind_blas_init_dispatch(void) {
 }
 #endif
 
+// The bits of an f32 result, with ONE NaN: 0x7fc00000. The payload and the sign
+// of a computed NaN depend on the ISA and on the operand order.
+static inline uint32_t mind_blas_canonical_bits(float v) {
+    uint32_t bits;
+    memcpy(&bits, &v, sizeof(bits));
+    return v != v ? 0x7fc00000u : bits;
+}
+
 // Pack an f32 into the low 32 bits of an i64 (sign-extended zero of high 32).
 // The caller is expected to reinterpret the low 32 bits as IEEE-754 f32 via
 // memcpy / std.blas's `f32_from_bits` helper.  Using a union-style memcpy
 // keeps strict-aliasing rules happy on every supported compiler.
 static inline int64_t mind_blas_pack_f32(float v) {
-    uint32_t bits;
-    memcpy(&bits, &v, sizeof(bits));
-    return (int64_t)(uint64_t)bits;
+    return (int64_t)(uint64_t)mind_blas_canonical_bits(v);
 }
 
 // ── f32 STRICT reduction primitives (byte-identical across substrates) ──────
@@ -1458,7 +1465,7 @@ static inline float mind_blas_hfold8(const float lanes[8]) {
 // Bit-exact |x| via clearing the IEEE-754 sign bit — the scalar twin of the
 // AVX2 `_mm256_and_ps(d, 0x7fffffff)` mask. Using the identical bit operation
 // (not a `d < 0 ? -d : d` branch) keeps the two paths byte-identical even for
-// -0.0 and NaN payloads.
+// -0.0.
 static inline float mind_blas_fabs_bits(float x) {
     uint32_t bits;
     memcpy(&bits, &x, sizeof(bits));
@@ -1594,44 +1601,41 @@ MIND_EXPORT int64_t __mind_blas_dot_l1_f32(int64_t a_addr, int64_t b_addr, int64
 
 // ── f32: L∞ (Chebyshev) — max of |a[i] - b[i]| ──────────────────────────────
 
-static float mind_blas_dot_linf_f32_scalar(const float *a, const float *b, int64_t len) {
-    float m = 0.0f;
-    for (int64_t i = 0; i < len; ++i) {
-        float d = a[i] - b[i];
-        if (d < 0.0f) d = -d;
-        if (d > m) m = d;
+// The max is taken on the bits of |d| as integers: for finite values and
+// infinity that is the order of the floats, and every NaN is above infinity, so
+// one NaN difference gives NaN on both paths, at every position.
+static float mind_blas_linf_tail(const float *a, const float *b, int64_t i, int64_t len, int32_t m) {
+    float r;
+    for (; i < len; ++i) {
+        float d = mind_blas_fabs_bits(a[i] - b[i]);
+        int32_t bits;
+        memcpy(&bits, &d, sizeof(bits));
+        if (bits > m) m = bits;
     }
-    return m;
+    memcpy(&r, &m, sizeof(r));
+    return r;
+}
+
+static float mind_blas_dot_linf_f32_scalar(const float *a, const float *b, int64_t len) {
+    return mind_blas_linf_tail(a, b, 0, len, 0);
 }
 
 #if MIND_BLAS_X86_64
 MIND_TARGET_AVX2
 static float mind_blas_dot_linf_f32_avx2(const float *a, const float *b, int64_t len) {
-    const __m256 abs_mask = _mm256_castsi256_ps(_mm256_set1_epi32(0x7fffffff));
-    __m256 acc = _mm256_setzero_ps();
+    const __m256i abs_mask = _mm256_set1_epi32(0x7fffffff);
+    __m256i acc = _mm256_setzero_si256();
     int64_t i = 0;
     for (; i + 8 <= len; i += 8) {
-        __m256 va = _mm256_loadu_ps(a + i);
-        __m256 vb = _mm256_loadu_ps(b + i);
-        __m256 d  = _mm256_sub_ps(va, vb);
-        d = _mm256_and_ps(d, abs_mask);
-        acc = _mm256_max_ps(acc, d);
+        __m256 d = _mm256_sub_ps(_mm256_loadu_ps(a + i), _mm256_loadu_ps(b + i));
+        acc = _mm256_max_epi32(acc, _mm256_and_si256(_mm256_castps_si256(d), abs_mask));
     }
-    // Horizontal max across 8 lanes.
-    __m128 lo = _mm256_castps256_ps128(acc);
-    __m128 hi = _mm256_extractf128_ps(acc, 1);
-    __m128 m = _mm_max_ps(lo, hi);
-    __m128 shuf = _mm_movehl_ps(m, m);
-    m = _mm_max_ps(m, shuf);
-    shuf = _mm_shuffle_ps(m, m, 0x55);
-    m = _mm_max_ss(m, shuf);
-    float tail = _mm_cvtss_f32(m);
-    for (; i < len; ++i) {
-        float d = a[i] - b[i];
-        if (d < 0.0f) d = -d;
-        if (d > tail) tail = d;
+    int32_t lanes[8], m = 0;
+    _mm256_storeu_si256((__m256i *)lanes, acc);
+    for (int j = 0; j < 8; ++j) {
+        if (lanes[j] > m) m = lanes[j];
     }
-    return tail;
+    return mind_blas_linf_tail(a, b, i, len, m);
 }
 #endif
 
@@ -1673,7 +1677,8 @@ MIND_EXPORT int64_t __mind_blas_matmul_rmajor_f32(
 #else
         v = mind_blas_dot_f32_scalar(row, x, cols);
 #endif
-        y[r] = v;
+        uint32_t bits = mind_blas_canonical_bits(v);
+        memcpy(&y[r], &bits, sizeof(bits));
     }
     return 0;
 }
