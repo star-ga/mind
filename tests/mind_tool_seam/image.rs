@@ -11,8 +11,11 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 /// The tools whose source is a project folder in `tools`.
+#[cfg(feature = "cross-module-imports")]
 const PROJECTS: &[&str] = &["fmt"];
 
+// A `mindc` without this feature cannot build a project.
+#[cfg(feature = "cross-module-imports")]
 #[test]
 fn each_stored_image_is_the_build_of_its_source() {
     let _alone = alone();
@@ -61,6 +64,7 @@ fn each_stored_image_is_the_build_of_its_source() {
 }
 
 /// The native image of the project `tools/<name>`, built in a copy.
+#[cfg(feature = "cross-module-imports")]
 fn build_project(name: &str) -> Vec<u8> {
     let dir = copy_of(&["tools/front", &format!("tools/{name}")]);
     let image = dir.path().join("image");
@@ -251,6 +255,8 @@ fn the_documented_command_makes_the_image_and_stops_at_a_failure() {
     stops(&block, dir.path(), name);
 }
 
+// A `mindc` without this feature cannot build a project.
+#[cfg(feature = "cross-module-imports")]
 #[test]
 fn the_documented_command_makes_the_image_of_the_formatter() {
     let _alone = alone();
