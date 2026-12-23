@@ -1,5 +1,5 @@
 # Compiled files and archives that the tree may hold. One exact path a row, tab separated:
-# path, SHA-256 of the whole file, reason. Read by scripts/check_no_binaries.py.
+# path, SHA-256 of the whole file, reason in ASCII words. Read by scripts/check_no_binaries.py.
 examples/mindc_mind/testdata/backend_native_bridge/add.elf	9527763db799ecdd6bea689d2b5c40185a77ccd1f296a65e597c4e86daed4aac	byte anchor of the native bridge for a call of a user function; a row of its MANIFEST.txt, read by backend_native_bridge_smoke.py
 examples/mindc_mind/testdata/backend_native_bridge/const_return.elf	313850eb0a449e0ede5e35cdb6120472722844ed129b9a4feda157b33bd297e9	byte anchor of the native bridge for the smallest program; a row of its MANIFEST.txt, read by backend_native_bridge_smoke.py
 examples/mindc_mind/testdata/backend_native_bridge/local_call.elf	6b54fb177a02a6cdb13bfcacd24bf5059ec86e964e84e834d7ce0e015db78d1b	byte anchor of the native bridge for a call of a local helper; a row of its MANIFEST.txt, read by backend_native_bridge_smoke.py

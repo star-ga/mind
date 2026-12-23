@@ -122,8 +122,9 @@ The tree holds source. `scripts/check_no_binaries.py` refuses a compiled file or
 an archive, judged by name and by first bytes, unless
 `scripts/native_allowed.tsv` names it. To add a needed image, add one row in the
 same change: the exact path, the SHA-256 of the whole file (`sha256sum <file>`)
-and a reason a reader understands, separated by tabs. A changed image needs its
-new hash and a removed one loses its row. The row is part of the review.
+and a reason in ASCII words that a reader understands, separated by tabs. A
+changed image needs its new hash and a removed one loses its row. The row is
+part of the review.
 
 ### Running Tests
 
