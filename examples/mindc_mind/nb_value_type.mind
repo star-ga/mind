@@ -1,0 +1,234 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The type of a native value: i64 class (0) or f64 (1). Every function that
+// makes an f64 value tags its slot in the table of the function, and a reader
+// takes the tag of the slot that it was given (nb_value_dtype). No reader asks a
+// name or an expression a second time for its type: such a question could be
+// answered from another declaration than the one that gave the slot.
+// The table and nb_node_dtype moved out of main.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_parse_words;
+
+// The type of `node`, lowered to `slot`: the tag of the slot. A bare expression
+// with no table (the diagnostics of the encoders) is typed by its own text.
+pub fn nb_value_dtype(node: i64, slot: i64, lcell: i64) -> i64 {
+    let tbl: i64 = __mind_load_i64(lcell + 8);
+    if tbl == 0 {
+        return nb_node_dtype(node);
+    }
+    nb_dtype_get(tbl, slot)
+}
+
+// The class of the value of a value-if in `dst`: that of the branches that reach
+// the join (`then_live`, `else_live`). A branch that leaves has no value here.
+pub fn nb_dtype_join(lcell: i64, dst: i64, then_slot: i64, else_slot: i64, then_live: i64, else_live: i64) -> i64 {
+    let tbl: i64 = __mind_load_i64(lcell + 8);
+    if tbl == 0 {
+        return 0;
+    }
+    let t: i64 = if then_live == 1 {
+        nb_dtype_get(tbl, then_slot)
+    } else {
+        nb_dtype_int()
+    };
+    let e: i64 = if else_live == 1 {
+        nb_dtype_get(tbl, else_slot)
+    } else {
+        nb_dtype_int()
+    };
+    nb_dtype_tag_slot(tbl, dst, t | e)
+}
+
+// A condition is an integer class value. The zero test of an f64 would read its
+// bits (-0.0 is not zero there): refuse the function (poison word +80).
+pub fn nb_cond_check(cond: i64, slot: i64, lcell: i64) -> i64 {
+    if nb_value_dtype(cond, slot, lcell) == nb_dtype_float() {
+        __mind_store_i64(lcell + 80, 1)
+    }
+    0
+}
+
+pub fn nb_dtype_int() -> i64 {
+    0
+}
+
+pub fn nb_dtype_float() -> i64 {
+    1
+}
+
+// Classify the dtype of the SSA value an AST expression node produces. In this
+// first slice only a float LITERAL is float-typed; arithmetic-result inference
+// (a float op over float operands stays float) lands with the nb_expr SSE arm.
+// Every other node -> INT, so the integer path is entirely unperturbed.
+pub fn nb_node_dtype(node: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_float_lit() {
+        return nb_dtype_float();
+    }
+    // A parenthesised expr has the dtype of its inner expr (nb_expr passes paren
+    // straight through to child0, so the dtype must too).
+    if k == ast_paren() {
+        return nb_node_dtype(ast_child0(node));
+    }
+    // FIX #170: unary minus preserves the operand's dtype — `-1.0` is FLOAT, so a
+    // downstream float op/compare over it routes the SSE2 path (a signed-bit compare of
+    // negated IEEE-754 bits would be wrong, #168). main.mind is float-free so this is INT.
+    if k == ast_neg() {
+        return nb_node_dtype(ast_child0(node));
+    }
+    // FIX #172: `!x` (`x == 0`) yields an i64 boolean -> INT, regardless of operand dtype.
+    if k == ast_not() {
+        return nb_dtype_int();
+    }
+    // A value-if with no table is the constant 0 that nb_expr emits for it: INT.
+    if k == ast_if() {
+        return nb_dtype_int();
+    }
+    // FLOAT-op-FLOAT propagation (the minimal rule): a scalar-arithmetic binop
+    // (+ - * /) over two FLOAT operands is itself FLOAT, so a nested float
+    // expression stays float-typed through its consumers. A comparison op
+    // (nb_fp_opsel < 0) produces an i64 bool -> INT even over float operands, and
+    // any operand that is not float bottoms the result out to INT. main.mind's own
+    // source contains no float literals, so every binop here recurses to INT and
+    // this branch never fires during self-compile.
+    if k == ast_binop() {
+        if nb_fp_opsel(ast_aux(node)) >= 0 {
+            if nb_node_dtype(ast_child0(node)) == nb_dtype_float() {
+                if nb_node_dtype(ast_child1(node)) == nb_dtype_float() {
+                    return nb_dtype_float();
+                }
+            }
+        }
+        return nb_dtype_int();
+    }
+    // An int->f64 cast node (`EXPR as f64`) is FLOAT; every integer cast is INT.
+    if k == ast_cast() {
+        if ast_aux(node) == nb_castw_f64() {
+            return nb_dtype_float();
+        }
+        return nb_dtype_int();
+    }
+    nb_dtype_int()
+}
+
+// Tag SSA slot `id` with dtype `dt` in the per-fn table, guarded: a null table (a
+// caller with no dtype table threaded) or an unresolved slot (id < 0) is a no-op, so
+// this is inert on every path that does not opt in. Returns 0.
+pub fn nb_dtype_tag_slot(tbl: i64, id: i64, dt: i64) -> i64 {
+    if tbl == 0 {
+        return 0;
+    }
+    if id < 0 {
+        return 0;
+    }
+    let _s: i64 = nb_dtype_set(tbl, id, dt);
+    0
+}
+
+// Map a binop operator tag to the SSE2 scalar-double op_sel used by
+// nb_fp_binop_xmm0_mem: + -> addsd(0), - -> subsd(1), * -> mulsd(2), / -> divsd(3).
+// Returns -1 for any non-ARITHMETIC operator (comparisons, bitwise, shifts) — these have
+// no scalar-double ARITHMETIC form. A FLOAT-op-FLOAT COMPARISON is NOT routed to the
+// GP-integer path (that would be a signed compare of raw IEEE-754 bits, inverted for
+// negatives — #168): nb_expr routes it through nb_fp_setcc_opcode + the ucomisd SSE
+// compare instead; only bitwise/shift operators over float operands (which the surface
+// grammar does not admit) would fall through. The result of a float comparison is an i64
+// 0/1 boolean, hence itself INT.
+pub fn nb_fp_opsel(op: i64) -> i64 {
+    if op == op_add() {
+        return 0;
+    }
+    if op == op_sub() {
+        return 1;
+    }
+    if op == op_mul() {
+        return 2;
+    }
+    if op == op_div() {
+        return 3;
+    }
+    0 - 1
+}
+
+// A per-SSA dtype table: `n` i64 slots indexed by SSA id, all initialised to INT
+// (0). nb_expr will allocate one per function body and consult it when lowering
+// each expression, exactly as it already consults the let-env for slot ids.
+// The table carries its capacity at tbl-16 and a sticky overflow flag at tbl-8:
+// an id past the capacity is never written (set) and reads back INT (get), and
+// the flag lets the HOME lowering refuse the function instead of writing past
+// the buffer. Every SSA-path table is sized past its counted ids, so the flag
+// never fires there and no emitted byte changes.
+pub fn nb_dtype_table_new(n: i64) -> i64 {
+    if n < 0 {
+        return 0;
+    }
+    if n > 576460752303423486 {
+        return 0;
+    }
+    let base: i64 = __mind_alloc(n * 16 + 16);
+    __mind_store_i64(base, n);
+    __mind_store_i64(base + 8, 0);
+    let tbl: i64 = base + 16;
+    let _z: i64 = nb_dtype_table_fill(tbl, 0, n);
+    let _o: i64 = nb_dtype_table_fill(tbl + n * 8, 0, n);
+    tbl
+}
+
+// Zero slots [lo, hi) by halving, so the stack depth is log2(n / 64) + 64
+// frames whatever the table size. The plain walk (nb_dtype_table_init) took
+// one frame per slot: a HOME table sized for a giant function overflowed the
+// bounded native compiler's stack (census X1, SIGSEGV past ~349 KB of fn).
+pub fn nb_dtype_table_fill(tbl: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo <= 64 {
+        return nb_dtype_table_init(tbl, hi, lo);
+    }
+    let mid: i64 = lo + (hi - lo) / 2;
+    let _a: i64 = nb_dtype_table_fill(tbl, lo, mid);
+    nb_dtype_table_fill(tbl, mid, hi)
+}
+
+pub fn nb_dtype_overflowed(tbl: i64) -> i64 {
+    if tbl == 0 {
+        return 0;
+    }
+    __mind_load_i64(tbl - 8)
+}
+
+// Zero (= INT) every slot, so an un-tagged SSA id reads back INT by default.
+// Recursion (mirrors nb_call_args) keeps this in the self-host subset — no while.
+pub fn nb_dtype_table_init(tbl: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return tbl;
+    }
+    __mind_store_i64(tbl + i * 8, nb_dtype_int());
+    nb_dtype_table_init(tbl, n, i + 1)
+}
+
+// Tag SSA id `id` with dtype `dt`; returns the table (immutable-threading style).
+pub fn nb_dtype_set(tbl: i64, id: i64, dt: i64) -> i64 {
+    if id < 0 {
+        return tbl;
+    }
+    if id >= __mind_load_i64(tbl - 16) {
+        __mind_store_i64(tbl - 8, 1);
+        return tbl;
+    }
+    __mind_store_i64(tbl + id * 8, dt);
+    tbl
+}
+
+// Read the dtype tag of SSA id `id` (default INT for an un-tagged slot).
+pub fn nb_dtype_get(tbl: i64, id: i64) -> i64 {
+    if id < 0 {
+        return nb_dtype_int();
+    }
+    if id >= __mind_load_i64(tbl - 16) {
+        __mind_store_i64(tbl - 8, 1);
+        return nb_dtype_int();
+    }
+    __mind_load_i64(tbl + id * 8)
+}

@@ -2,10 +2,9 @@
 """RI-D2 S-D FLOAT struct-FIELD READ dtype through native-ELF general lowering (zero MLIR).
 
 A struct field declared f64/f32 READS as a FLOAT-tagged value: nb_expr's ast_field arm
-classifies the field via nb_field_dtype (value-node based, off the struct-literal binding
-the native backend tracks), and a FLOAT field loads through the SSE register file
+classifies the field via nb_field_dtype (the declared type of the field), and a FLOAT field loads through the SSE register file
 (nb_field_read_fp: mov rax,[rbp+addr] ; movsd xmm0,[rax] ; movsd [rbp+dst],xmm0) and tags
-its result slot FLOAT. nb_node_dtype_tbl's ast_field arm then sees `p.x` as FLOAT, so an
+its result slot FLOAT. nb_value_dtype then sees `p.x` as FLOAT, so an
 immediate binop `p.x + 1.0` routes the SSE2 f64 encoders. An INT/pointer field takes the
 UNCHANGED integer load, so main.mind's float-free structs are byte-identical.
 
@@ -137,9 +136,9 @@ def main() -> int:
     if all_ok:
         print(
             "ALL PASS  FLOAT struct-FIELD READ dtype flows through general nb_expr lowering "
-            "— nb_field_dtype classifies an f64/f32 field FLOAT off the struct-literal "
-            "binding, nb_field_read_fp loads it via movsd and tags the result slot FLOAT, "
-            "and nb_node_dtype_tbl's ast_field arm lets an immediate binop over the field "
+            "— nb_field_dtype classifies an f64/f32 field FLOAT by its declared "
+            "type, nb_field_read_fp loads it via movsd and tags the result slot FLOAT, "
+            "and nb_value_dtype lets an immediate binop over the field "
             "route the SSE2 f64 encoders; a MIXED struct proves per-field dtype + offset, "
             "native-ELF end to end with zero MLIR/LLVM (RI-D2 S-D)"
         )

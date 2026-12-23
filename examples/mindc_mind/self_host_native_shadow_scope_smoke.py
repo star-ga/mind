@@ -42,6 +42,8 @@ What runs:
      programs (a block-local name re-declared after the block, the same name in
      both branches, in sibling loop bodies); they are not shadows to the Rust
      guard and must keep separate storage under every compiler.
+     The rows of testdata/native_names/ROWS.tsv declare a name again with the other
+     type (i64, f64) in every kind of block: each must run to the exit of its row.
   5. stage1 must carry the scoped-nested-bindings capability mark
      (`nb_cap_scoped_nested_bindings`: movabs rax, "nbscope1"), the bytes the Rust
      bridge looks for before admitting the proven shadow shapes.
@@ -532,6 +534,18 @@ def shadow_refusal(got) -> bool:
             and ("native.block_shadow" in got[2] or "native.loop_body_shadow" in got[2]))
 
 
+def check_name_rows(st, wd):
+    """Every program of testdata/native_names/ROWS.tsv has the exit of its row; a refusal is a failure too."""
+    rows = [ln.split("\t") for ln in (HERE / "testdata" / "native_names" / "ROWS.tsv").read_text().splitlines()
+            if ln and not ln.startswith("#")]
+    bad = [(k, want, got) for k, want, src in rows
+           if (got := native_exit(st, src + "\n", wd, f"nm_{k}")) != ("ok", int(want))]
+    for k, want, got in bad:
+        print(f"  FAIL  name row {k}: native={got[0]}:{got[1]} want={want}")
+    print(f"  {'FAIL' if bad or len(rows) < 100 else 'PASS'}  name rows: {len(rows) - len(bad)} of {len(rows)} right")
+    return len(bad) + (len(rows) < 100)
+
+
 def check_fixtures(st, wd, lib):
     fails = 0
     for k, (src, want) in FIXTURES.items():
@@ -581,6 +595,7 @@ def main(argv=None) -> int:
     lib = so_lib()
     fails = check_exec_retry(td)  # the busy-exec retry of every exec below works
     fails += check_fixtures(st, td, lib)
+    fails += check_name_rows(st, td)
     has_mark = MARK in st.read_bytes()
     fails += not has_mark
     print(f"  {'PASS' if has_mark else 'FAIL'}  stage1 carries the scoped-nested-bindings mark "

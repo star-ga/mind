@@ -12,8 +12,7 @@ that returns f64/f32 now flows through GENERAL nb_expr lowering. Three coupled p
   * Caller spill: nb_expr's call arm spills a float-returning callee's result from xmm0
     (not rax) into the call's dst slot and TAGS that slot FLOAT, so a downstream expr
     (`g() + 1.5`) or a `let r: f64 = g();` binding sees the call result as float and
-    routes the SSE2 f64 encoders. nb_node_dtype_tbl's new ast_call arm classifies a
-    call by its callee's registered return dtype.
+    routes the SSE2 f64 encoders: nb_value_dtype reads the tag of the slot.
 
 `selftest_native_elf_fp_call(src, len)` parses a >=2-fn source (a float-returning callee
 plus a caller that consumes `g()` in a float expr), lowers ALL fns through nb_lower_all
@@ -169,8 +168,7 @@ def main() -> int:
         # lower in the native-ELF emitter, not SIGSEGV. Pre-fix nb_expr / nb_count_expr /
         # nb_ccount_expr / nb_reach_expr had no ast_neg arm, so `-1.0` fell to the binop
         # tail and null-deref'd on ast_child1 == 0. nb_expr now negates a FLOAT operand via
-        # `0.0 - operand` (subsd) and tags the result FLOAT; nb_node_dtype[_tbl] classify a
-        # neg by its operand dtype so a later float op/compare over `-x` routes the SSE2
+        # `0.0 - operand` (subsd) and tags the result FLOAT, so a later float op/compare over `-x` routes the SSE2
         # path (a signed compare of negated IEEE-754 bits would invert, #168).
         ("fn f() -> f64 { let a: f64 = -1.0; a + 3.0 }", 2),            # -1.0 + 3.0 = 2.0
         ("fn f() -> f64 { let a: f64 = -2.5; a }", 254),               # trunc(-2.5) = -2 -> exit 254
@@ -183,8 +181,8 @@ def main() -> int:
         # ---- #171: a FLOAT-typed value-if (`if C { A } else { B }` with float branches)
         # must (a) not SIGSEGV and (b) tag its merged dst slot FLOAT so a downstream float
         # op routes the SSE2 path. Pre-fix `let r = if..; r + 1.0` returned a wrong value
-        # (dst read INT). nb_node_dtype[_tbl]'s ast_if arm classifies a value-if by its
-        # then-branch tail dtype, so nb_stmt's let arm tags r FLOAT.
+        # (dst read INT). nb_dtype_join tags the dst with the type of the
+        # branches that reach the join, so nb_stmt's let arm tags r FLOAT.
         ("fn f() -> f64 { let c: i64 = 1; if c == 1 { 2.0 } else { 3.0 } }", 2),   # tail value-if
         ("fn f() -> f64 { let c: i64 = 0; if c == 1 { 2.0 } else { 3.0 } }", 3),   # else branch
         ("fn f() -> f64 { let c: i64 = 1; let r: f64 = if c == 1 { 2.0 } else { 3.0 }; "
@@ -307,8 +305,8 @@ def main() -> int:
             "ALL PASS  FLOAT call-RETURN dtype flows through general nb_expr lowering — "
             "frt_build registers each fn's declared return dtype, nb_finish_body returns a "
             "float fn's result in xmm0 (SysV), nb_expr's call arm spills a float-returning "
-            "callee from xmm0 and tags the dst slot FLOAT, and nb_node_dtype_tbl's ast_call "
-            "arm classifies a call by its callee's return dtype, native-ELF end to end with "
+            "callee from xmm0 and tags the dst slot FLOAT, and nb_value_dtype "
+            "reads that tag, native-ELF end to end with "
             "zero MLIR/LLVM (RI-D2 S-C1); AND FLOAT call-ARGUMENTS marshalled in the SSE arg "
             "pool (nb_call_args records each arg's dtype, nb_emit_argregs loads a float arg "
             "into xmm{sse_k} on an independent counter while int/ptr args keep the GP pool — "

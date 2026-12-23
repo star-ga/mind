@@ -532,3 +532,8 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
 - `nb_parse_attr.mind`: Attributes in front of an item: the inert names, the raw_memory mark
   and its report, and the skip to the item.
 - `nb_parse_top.mind`: The item chain and the public entry `parse`.
+- `nb_names.mind`: The names of a native function: the let table, the parameters and
+  `nb_name_slot`, the one lookup of a name. It gives a slot, the innermost declaration first.
+- `nb_value_type.mind`: The type of a native value (i64 class or f64): one tag for each slot,
+  written where the value is made and read by `nb_value_dtype`. No reader asks a name or an
+  expression for its type a second time.

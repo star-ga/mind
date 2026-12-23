@@ -1,0 +1,153 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The names of a native function: the let table, the parameters and the ONE
+// lookup of a name, nb_name_slot. A name is a slot here and nothing else. Its
+// type is the tag of that slot (nb_value_type.mind), so the slot and the type of
+// a name always come from the same declaration, the innermost one.
+// The let table moved out of main.mind unchanged.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_lastdef;
+
+// The slot that the name leaf `name` means at this point of the walk, or -1
+// when no declaration in scope has the name. The let table comes first and its
+// last entry wins: a block drops its own entries at its end, so the last entry
+// is the innermost declaration. A parameter counts only when no `let` hides it.
+pub fn nb_name_slot(buf: i64, name: i64, params_addr: i64, n_params: i64, lets: i64, lcell: i64) -> i64 {
+    let slot: i64 = nb_lets_lookup(lets, lcell, buf, ast_span_lo(name), ast_span_hi(name));
+    if slot >= 0 {
+        return slot;
+    }
+    resolve_param(params_addr, n_params, buf, ast_span_lo(name), ast_span_hi(name))
+}
+
+// ---- native let-env (name span -> frame slot) ----
+// A `let X = INIT` binding maps the name X to a frame slot (== its INIT value's
+// SSA id, since slot id == SSA id in this model — mirrors emit_mlir_stmt_env's
+// env_bind). Threaded as a heap buffer `lets` of (name_lo, name_hi, slot) triples
+// (24 bytes each) plus a 1-i64 count cell `lcell`. For the scalar fixtures (add,
+// if_ret) the buffer stays empty, so nb_expr's ident resolution is unchanged and
+// their ELFs stay byte-identical.
+// Each let-env entry is 5 i64 words: (name_lo, name_hi, slot, slit_node, width).
+// The 4th word is the struct-LITERAL AST node the name was bound to (0 for a non-
+// struct binding), so a later `p.field` read can recover the field-name ->
+// declared-index mapping (offset = 8*index) without a separate struct registry.
+// The 5th word is the binding's DECLARED int bit-width (C2 driver; 64 default).
+// The scalar/value_if fixtures bind no struct, so slit_node stays 0 and the
+// extra word never changes their emitted bytes — the 4-word stride is only a
+// wider step over an otherwise-identical (lo, hi, slot) prefix.
+// C2 declared-width driver: each entry carries a 5th word, the binding's DECLARED
+// bit-width (64 for i64/unannotated/non-int — the universal default; 8/16/32 only
+// for an explicit i8/i16/i32 annotation, via nb_width_of_ann). The width is a
+// heap-table word only — recording 64 emits no machine code, so every all-i64
+// module (all of main.mind) lowers byte-identically; the wrap fires only when a
+// consumer reads back a narrow width.
+// Census X1 capacity: the table's entry capacity is the lcell word at +112
+// (512 for the SSA tables, lcap + 1 for HOME's). A full table no longer
+// overruns: the bind is dropped, the count stays at the capacity and the fn is
+// poisoned (+80), so the SSA path retries it on HOME and HOME refuses it (rc 3).
+// Straight-line code with >= 511 reassignments overran the SSA path's 512-entry
+// table here and segfaulted stage1. Below the capacity nothing changes.
+pub fn nb_lets_bind(lets: i64, lcell: i64, name_lo: i64, name_hi: i64, slot: i64, slit_node: i64, width: i64) -> i64 {
+    let n: i64 = __mind_load_i64(lcell);
+    if n >= __mind_load_i64(lcell + 112) {
+        __mind_store_i64(lcell + 80, 1);
+        return 0;
+    }
+    __mind_store_i64(lets + (n * 5 + 0) * 8, name_lo);
+    __mind_store_i64(lets + (n * 5 + 1) * 8, name_hi);
+    __mind_store_i64(lets + (n * 5 + 2) * 8, slot);
+    __mind_store_i64(lets + (n * 5 + 3) * 8, slit_node);
+    __mind_store_i64(lets + (n * 5 + 4) * 8, width);
+    __mind_store_i64(lcell, n + 1);
+    0
+}
+
+// Resolve a name span to its bound let-slot, or -1 if unbound. LAST-match wins
+// (innermost / latest binding), mirroring env_lookup_rest's last-write-wins.
+pub fn nb_lets_lookup(lets: i64, lcell: i64, buf: i64, lo: i64, hi: i64) -> i64 {
+    let k: i64 = nb_lets_find_last(lets, buf, lo, hi, __mind_load_i64(lcell) - 1);
+    if k < 0 {
+        return 0 - 1;
+    }
+    __mind_load_i64(lets + (k * 5 + 2) * 8)
+}
+
+// Index of the LAST entry in [0, i] bound to the name span, or -1: the scan runs
+// backward and stops at the first match, so it returns exactly the entry the
+// forward last-match-wins walks (nb_lets_lookup_rest and its twins) settle on.
+// Census X1 capacity: the forward walks always visited every entry, so a
+// function with n lets did O(n) work per name reference (20000 chained lets:
+// minutes of compile time); a reference to a recent binding is now O(1).
+pub fn nb_lets_find_last(lets: i64, buf: i64, lo: i64, hi: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 0 - 1;
+    }
+    let nlo: i64 = __mind_load_i64(lets + (i * 5 + 0) * 8);
+    let nhi: i64 = __mind_load_i64(lets + (i * 5 + 1) * 8);
+    if span_bytes_equal(buf, lo, hi, nlo, nhi) == 1 {
+        return i;
+    }
+    nb_lets_find_last(lets, buf, lo, hi, i - 1)
+}
+
+pub fn nb_lets_lookup_rest(lets: i64, n: i64, buf: i64, lo: i64, hi: i64, i: i64, best: i64) -> i64 {
+    if i >= n {
+        return best;
+    }
+    let nlo: i64 = __mind_load_i64(lets + (i * 5 + 0) * 8);
+    let nhi: i64 = __mind_load_i64(lets + (i * 5 + 1) * 8);
+    let new_best: i64 = if span_bytes_equal(buf, lo, hi, nlo, nhi) == 1 {
+        __mind_load_i64(lets + (i * 5 + 2) * 8)
+    } else {
+        best
+    };
+    nb_lets_lookup_rest(lets, n, buf, lo, hi, i + 1, new_best)
+}
+
+// Resolve a name span to the struct-LITERAL node it was bound to (or 0). LAST-
+// match wins, mirroring nb_lets_lookup. Used by the ast_field read path to map
+// the field name to its declared index (and thus its 8*index byte offset).
+pub fn nb_lets_lookup_slit(lets: i64, lcell: i64, buf: i64, lo: i64, hi: i64) -> i64 {
+    let k: i64 = nb_lets_find_last(lets, buf, lo, hi, __mind_load_i64(lcell) - 1);
+    if k < 0 {
+        return 0;
+    }
+    __mind_load_i64(lets + (k * 5 + 3) * 8)
+}
+
+// Resolve a name span to its bound DECLARED width, or 64 if unbound (an unbound
+// name — a param, a temp — is full-width by definition). LAST-match wins,
+// mirroring nb_lets_lookup. The assign arm reads this so `x = x + 1` on a
+// narrow-declared x re-wraps at x's width; every all-i64 lookup returns 64 and
+// emits nothing (C2 declared-width driver).
+pub fn nb_lets_lookup_width(lets: i64, lcell: i64, buf: i64, lo: i64, hi: i64) -> i64 {
+    let k: i64 = nb_lets_find_last(lets, buf, lo, hi, __mind_load_i64(lcell) - 1);
+    if k < 0 {
+        return 64;
+    }
+    __mind_load_i64(lets + (k * 5 + 4) * 8)
+}
+
+// Return the SSA id (== param index) for the identifier buf[lo..hi] if it names
+// a parameter of `params` (a block of ast_param nodes), else -1.
+pub fn resolve_param(params_addr: i64, n_params: i64, buf: i64, lo: i64, hi: i64) -> i64 {
+    resolve_param_loop(buf, lo, hi, params_addr, n_params, 0)
+}
+
+pub fn resolve_param_loop(buf: i64, lo: i64, hi: i64, addr: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        0 - 1
+    } else {
+        let pnode: i64 = __mind_load_i64(addr + i * 8);
+        let name_leaf: i64 = ast_child0(pnode);
+        if span_bytes_equal(buf, lo, hi, ast_span_lo(name_leaf), ast_span_hi(name_leaf)) == 1 {
+            i
+        } else {
+            resolve_param_loop(buf, lo, hi, addr, n, i + 1)
+        }
+    }
+}

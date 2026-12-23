@@ -76,3 +76,7 @@ examples/mindc_mind/nb_strlit_cover.mind	7278a9080	comments name the part files 
 examples/mindc_mind/nb_strlit_gate.mind	7278a9080	comments name the part files of the lexer and the parser
 examples/mindc_mind/nb_strlit_pre.mind	7278a9080	comments name the part files of the lexer and the parser
 examples/mindc_mind/nb_x86_ymm_bank_walk.mind	7278a9080	comments name the part files of the lexer and the parser
+examples/mindc_mind/nb_names.mind	7278a9080	new part, not in the seed yet
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_names.mind	7278a9080	new part, no G2 row (as for the other parts)
+examples/mindc_mind/nb_value_type.mind	7278a9080	new part, not in the seed yet
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_value_type.mind	7278a9080	new part, no G2 row (as for the other parts)

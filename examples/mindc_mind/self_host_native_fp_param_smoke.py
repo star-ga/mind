@@ -5,8 +5,8 @@ The next connecting construct after float-let propagation: a FLOAT *parameter* n
 through GENERAL nb_expr lowering, not a hand-emitted fp selftest. Two coupled halves:
 
   * Classifier: nb_lower_fn tags each f64/f32 param's SSA slot FLOAT in the per-fn dtype
-    table (nb_tag_float_params), and nb_node_dtype_tbl resolves a param ident to its
-    tagged slot dtype (resolve_param branch) — so `x + 2.5` over `x: f64` classifies
+    table (nb_tag_float_params), and nb_name_slot resolves a param ident to its
+    slot, whose tag nb_value_dtype reads — so `x + 2.5` over `x: f64` classifies
     FLOAT and routes the SSE2 f64 encoders.
   * ABI: nb_emit_params spills params per SysV AMD64 — integer/pointer params from the GP
     pool (rdi/rsi/...), FLOAT params from the SSE pool (xmm0..7), on INDEPENDENT counters.
@@ -110,7 +110,7 @@ def main() -> int:
     if all_ok:
         print(
             "ALL PASS  FLOAT fn-param flows through general nb_expr lowering — nb_lower_fn "
-            "tags each f64/f32 param slot FLOAT, nb_node_dtype_tbl's resolve_param branch "
+            "tags each f64/f32 param slot FLOAT, nb_name_slot "
             "classifies a param ident FLOAT, and nb_emit_params spills float params from "
             "the SSE pool (xmm) on an independent counter while int/ptr params keep the GP "
             "pool (SysV two-pool ABI), native-ELF end to end with zero MLIR/LLVM (RI-D2 S-B)"
