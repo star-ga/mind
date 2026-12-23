@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Two tools written in MIND, beside the compiler. No command uses them by default.** `tools/front` is one lexer, name table, tree and parser for tools that read MIND source, and `tools/front_check` holds its cases; its README names what it does not cover yet. `tools/mic3_reader` reads a mic@3 artifact and checks the IR rules: CI compares its verdict and reason with `mindc verify` over artifacts of `tests/lang_conformance`. `mindc verify` is unchanged.
+- **A gate keeps the tree source only.** `scripts/check_no_binaries.py` judges every tracked file by its name and its first bytes, and refuses a compiled file or an archive that is not a row of `scripts/native_allowed.tsv` (exact path, SHA-256 and a reason in ASCII words). The pre-commit hook runs the scan, and the docs-claims job runs the scan and its self-test.
 
 ### Changed
 
@@ -39,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A shape error names the axis (#418).** The `mindc` error of `+`, `.+` and the other elementwise operators, the batch dimensions of `tensor.matmul`, the shape engine and the MLIR lowering give the first conflicting axis, counted from the right, and the two sizes: `cannot broadcast shapes [B, 8, 32] and [7, 1]: axis -2 has 8 vs 7 (dimensions must be equal or one of them 1)`. One function holds the broadcast rule for all of them. Test: `tests/shapes_broadcast_diag.rs`.
 - **A symbolic tensor dimension is valid MLIR (#419).** It prints as `?`, and `relu`, its gradient and `matmul` print the size operand that `tensor.empty` needs (`tensor.dim` of the operand that has the dimension). `slice` and `gather` of the evaluator's exporter print sizes and loop bounds, not the symbol name. A constant tensor of a symbolic shape and a convolution that changes a symbolic height or width are typed refusals of the lowering; broadcasting a symbolic dimension stays refused. Test: `tests/mlir_symbolic_dim_print.rs`, which runs each text through `mlir-opt`.
 - **A gradient through a loop is refused with a message (#412).** `--autodiff` stops with a diagnostic that names the construct when a `while` or `for` loop, an `if` or a call is on the path from an input to the output; before, it wrote a gradient that ignored the construct. Gradients exist for straight-line code of the supported operators. A loop has no gradient; one that does not reach the output is no obstacle. Test: `tests/autodiff_loop_refusal.rs`.
+- **The MAP server compares the whole name of a target.** `patch.delete`, `patch.replace` and `query.node` take a line as the node only when its first word is the target, so `N1` is not `N10`. A request without a target is refused with `E006`. `patch.replace` needs a line for the node in the new text, else it is refused with `missing node content` and the module stays as it was. Test: `tests/map_patch_target.rs`.
 
 ## [0.10.6] - 2026-12-12
 
