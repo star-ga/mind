@@ -133,7 +133,7 @@ built before the first mark (the frt name index is built eagerly for this).
 The mic@3 twin's per-item reclaim (`nb_emit_item_reclaimed`) takes the same
 veto for its string-table index.
 
-## Lexer scans and the stack budget
+## The stack budget
 
 `nb_stack_budget.mind` holds the constants of the whole-program stack budget
 (`nb_stack_tok_bytes`, `nb_stack_len_bytes`, `nb_stack_base`) and the
@@ -243,8 +243,8 @@ held (`ast_int_lit` to `ast_field_assign`, and `ast_enum_ctor`), moved out
 unchanged with their comments. `ast_str_lit` (34) was already there, so the
 part now holds all 35 tags. A part that needs a kind by name imports
 `nb_ast`, as 13 parts already do; its place in `COMPILER_COMPONENTS` does not
-decide that, because `nb_x86_ymm_bank.mind` (fourth in the list) imports it. `ast_alloc` and the
-most `ast_new_*` constructors are in `nb_parse_node.mind`: they allocate and fill the
+decide that, because `nb_x86_ymm_bank.mind` (fourth in the list) imports it. `ast_alloc` and most
+`ast_new_*` constructors are in `nb_parse_node.mind`: they allocate and fill the
 node record, and they are not tags. `MAIN_MIND_LINE_PIN` went down to 67666.
 The pin lint now fails when `main.mind` is shorter than the pin too, and
 `stdlib_manifest_lint.py --self-test` has one case for each direction.
