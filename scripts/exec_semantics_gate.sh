@@ -41,7 +41,7 @@ run_tier_cargo() {
 # docs/gates/exec-semantics-tiers.md.
 #
 #   tier      features                                   harnesses  executed  floor
-#   exec      mlir-build std-surface cross-module-imports      340      2170   2152
+#   exec      mlir-build std-surface cross-module-imports      517      4323   4286
 #   lowering  std-surface,mlir-lowering                        335      1891   1876
 #   pkg       pkg                                              334      1474   1462
 #
@@ -58,7 +58,7 @@ TIERS=(exec lowering pkg)
 # gate. ffi-c-user executes the manifest-cache regressions and mlir-exec the `mind eval
 # --mlir-exec` route; without them those test targets are erased, not exercised.
 FEATURES_exec="mlir-build std-surface cross-module-imports ffi-c-user mlir-exec"
-FLOOR_TESTS_exec=2152
+FLOOR_TESTS_exec=4286
 FLOOR_HARNESSES_exec=336
 # MIND_BENCH_REQUIRE=1 turns "MLIR toolchain missing -> skip" into a hard failure, so
 # this tier cannot pass vacuously on a runner where mlir-opt/clang never installed.

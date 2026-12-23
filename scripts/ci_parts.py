@@ -84,24 +84,36 @@ def shard_lists(targets: list[str], n: int, pins: list[tuple[str, int]]) -> list
             for s in range(1, n + 1)]
 
 
+def named_targets(tier: str) -> list[str]:
+    """The targets that the CRITICAL, QUARANTINE and ENV_TOLERATED rows of the gate script name for the tier."""
+    text, out = cfg.GATE.read_text(encoding="utf-8"), []
+    for table in ("CRITICAL", "QUARANTINE", "ENV_TOLERATED"):
+        body = re.search(rf"^{table}_{tier}=\((?:([^\n]*)\)|\n(.*?)^\))$", text, re.M | re.S)
+        for line in (body[1] or body[2] or "").splitlines():
+            out += [(quoted or bare).split()[0] for quoted, bare in re.findall(r'"([^"]+)"|([^\s"]+)', line.split("#")[0])]
+    return [re.sub(r"^@bin\b.*", "@bins", t) for t in out]
+
+
 def shard_problems(targets: list[str], lists: list[list[str]], pins: list[tuple[str, int]], floors: dict[int, int],
-                   whole: int) -> list[str]:
-    """Each target in exactly one shard, no dead pin, and floors that sum to the floor of the whole tier or more."""
+                   whole: int, named: list[str]) -> list[str]:
+    """Each target in exactly one shard, no dead pin, no row for a target that is gone (no shard would judge it), and
+    floors that sum to the floor of the whole tier."""
     runs = [t for shard in lists for t in shard]
     out = [f"test target {t} is in {runs.count(t) or 'no'} shard(s), want 1" for t in targets if runs.count(t) != 1]
     out += [f"a pin names {t}, which is no test target of the tier" for t in sorted({t for t, _ in pins} - set(targets))]
-    if sorted(floors) != list(range(1, len(lists) + 1)) or sum(floors.values()) < whole:
-        out.append(f"the shard floors {floors} do not cover shards 1 to {len(lists)} with a sum of {whole} or more")
+    out += [f"a CRITICAL, QUARANTINE or ENV_TOLERATED row names {t}, which is no test target of the tier" for t in sorted(set(named) - set(targets))]
+    if sorted(floors) != list(range(1, len(lists) + 1)) or sum(floors.values()) != whole:
+        out.append(f"the shard floors {floors} do not cover shards 1 to {len(lists)} with a sum of {whole}")
     return out
 
 
-def tier_plan(tier: str) -> tuple[list[list[str]], dict[int, int], list[str]]:
+def tier_plan(tier: str, tests: Path = cfg.TESTS) -> tuple[list[list[str]], dict[int, int], list[str]]:
     """(the targets of each shard, the floors, the problems) of the tier in this tree."""
     n, pins, floors = shard_table(tier)
     whole = int(re.search(rf"^FLOOR_TESTS_{tier}=(\d+)", cfg.GATE.read_text(encoding="utf-8"), re.M).group(1))
-    targets = tier_targets(tier)
+    targets = tier_targets(tier, tests)
     lists = shard_lists(targets, n, pins) if n else []
-    return lists, floors, shard_problems(targets, lists, pins, floors, whole)
+    return lists, floors, shard_problems(targets, lists, pins, floors, whole, named_targets(tier))
 
 
 def part_problems(job: str, body: str) -> tuple[list[str], list[tuple[str, list[int]]]]:
@@ -247,23 +259,31 @@ def self_test(check) -> None:
     targets, whole = tier_targets("exec"), sum(floors.values())
     slow, lists = pins[0][0], shard_lists(targets, n, pins)
     check("the shards of tier exec hold each target once", sorted(t for x in lists for t in x), sorted(targets))
-    planted = lambda p, t=targets, f=floors, w=whole: "\n".join(shard_problems(t, shard_lists(t, n, p), p, f, w))
+    planted = lambda p, t=targets, f=floors, w=whole: "\n".join(shard_problems(t, shard_lists(t, n, p), p, f, w, []))
     check("the real pins and floors have no problem", planted(pins), "")
     check("a target pinned to a shard that ci.yml does not run is in no shard",
           f"{slow} is in no shard(s)" in planted([(slow, n + 1), *pins[1:]]), True)
     check("a target pinned to two shards is red", f"{slow} is in 2 shard(s)" in planted([*pins, (slow, pins[0][1] % n + 1)]), True)
     check("a pin of a test file that is gone is red", "a pin names gone_run" in planted([*pins, ("gone_run", 1)]), True)
     check("a shard without a floor is red", "do not cover" in planted(pins, f={k: v for k, v in floors.items() if k != n}), True)
-    check("floors under the floor of the whole tier are red", "do not cover" in planted(pins, w=whole + 1), True)
+    for off in (1, -1):
+        check(f"shard floors that miss the floor of the whole tier by {off} are red", "do not cover" in planted(pins, w=whole + off), True)
+    with tempfile.TemporaryDirectory() as td:
+        for path in cfg.TESTS.glob("*.rs"):
+            if path.stem != "array_oob_trap_run":
+                (Path(td) / path.name).touch()
+        check("the file of a CRITICAL row deleted: the plan is red", [p for p in tier_plan("exec", Path(td))[2] if "CRITICAL" in p],
+              ["a CRITICAL, QUARANTINE or ENV_TOLERATED row names array_oob_trap_run, which is no test target of the tier"])
+    check("a tolerated target is among the rows that the plan reads", "g2_differential_mlir" in named_targets("exec"), True)
     with tempfile.TemporaryDirectory() as td:
         for name in ("a_new_run.rs", "a_new_folder/main.rs"):
             (Path(td) / name).parent.mkdir(exist_ok=True)
             (Path(td) / name).write_text("#[test]\nfn t() {}\n", encoding="utf-8")
         new = tier_targets("exec", Path(td))
     check("two new test files are targets, each in one shard, with no row", ({"a_new_run", "a_new_folder"} <= set(new), shard_problems(
-        new, shard_lists(new, n, []), [], floors, 0)), (True, []))
+        new, shard_lists(new, n, []), [], floors, whole, [])), (True, []))
     check("a new test file that no shard holds is red",
-          "a_new_run is in no shard(s)" in "\n".join(shard_problems([*targets, "a_new_run"], lists, pins, floors, whole)), True)
+          "a_new_run is in no shard(s)" in "\n".join(shard_problems([*targets, "a_new_run"], lists, pins, floors, whole, [])), True)
     unit = lambda kind, name, **more: {"kind": [kind], "name": name, "test": True, "doctest": False, **more}
     meta = {"packages": [{"targets": [unit("lib", "l", doctest=True), unit("bin", "b"), unit("test", "t"), unit("bench", "x", test=False),
                                       unit("test", "off", **{"required-features": ["none"]}), unit("example", "e")]}]}

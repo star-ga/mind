@@ -7,7 +7,7 @@
 
 # Releasing
 
-1. Ensure `main` is green on CI.
+1. Ensure `main` is green on CI. When the run on `main` skipped the long jobs, start one full run by hand (`gh workflow run ci.yml --ref main`) and wait for green: a tag needs it.
 2. Update `README.md` examples if needed.
 3. Push the release tag for the CI-green commit: `git tag -a vX.Y.Z <commit> && git push origin vX.Y.Z`
 4. Draft GitHub release (Release Drafter will prefill if configured).

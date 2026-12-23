@@ -24,7 +24,8 @@ name: Release
 #
 # HOW TO CUT A RELEASE
 # --------------------
-#   1. Land the change on main and let CI go green on that commit.
+#   1. Land the change on main and let CI go green on that commit. When its run on main skipped the long
+#      jobs, start one full run by hand first (`gh workflow run ci.yml --ref main`): a tag needs it.
 #   2. `git tag -a vX.Y.Z <that commit> && git push origin vX.Y.Z`
 #      (a human pushes the tag; this workflow never will).
 #   3. The tag push runs this workflow. To repeat it, re-run that run

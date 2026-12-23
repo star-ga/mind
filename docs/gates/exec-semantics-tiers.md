@@ -72,9 +72,10 @@ nothing while keeping a one-test environmental difference from redding `main`.
 |------|---------------------------|----------|-----|
 | measured@f2a2d87d | 317 / 1913 | 318 / 1663 | 317 / 1265 |
 | mid-wave | 332 / 2102 | 327 / 1830 | 326 / 1415 |
-| current (tip of the marker-visibility landing) | 340 / 2170 | 335 / 1891 | 334 / 1474 |
+| tip of the marker-visibility landing | 340 / 2170 | 335 / 1891 | 334 / 1474 |
+| hosted run of `cf64a5aec`, `exec` floor raised to 4286 | 517 / 4323 | 501 / 3143 | 495 / 2020 |
 
-The current row was RE-MEASURED by running all three tiers — one full
+The row of the marker-visibility landing was RE-MEASURED by running all three tiers — one full
 `scripts/exec_semantics_gate.sh` run, the numbers read off its own `harnesses` /
 `tests executed` lines, not arithmetic on a previous measurement. That landing adds
 no test and deletes none: it is the same run twice over, once with the marker
@@ -322,10 +323,11 @@ scripts/exec_semantics_gate.sh exec                 # the whole tier, as before
   shard once. Each shard also compares the list with `cargo metadata` before it starts.
 * **Nothing lost, in the run.** A shard is red when one of its targets has no header line
   in the cargo log, or when it executes fewer tests than its `floor` row. The floors of the
-  shards sum to at least `FLOOR_TESTS_exec`. The `CRITICAL`, `QUARANTINE` and
-  `ENV_TOLERATED` rows of a target are judged in the shard that runs the target.
+  shards sum to exactly `FLOOR_TESTS_exec`. The `CRITICAL`, `QUARANTINE` and
+  `ENV_TOLERATED` rows of a target are judged in the shard that runs the target. A row
+  that names no target of the tier is red before the run.
 * **Measure again** after a change of a pin or of N: run each shard with `--print-count` and
-  write its floor 0.8 % under the count.
+  write its floor 0.8 % under the count. Write the sum of the floors into `FLOOR_TESTS_exec`.
 
 The same module checks the `part` axis of the long jobs of `ci.yml`: each step runs in one
 part, in all but one, or in all.

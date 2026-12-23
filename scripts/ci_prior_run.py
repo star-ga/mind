@@ -27,6 +27,7 @@ import re
 import sys
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 import verify_ci_green as green
 from workflow_scan import blocks, workflow_jobs
@@ -37,6 +38,13 @@ from _selfhost_sources import start_child  # noqa: E402  the one process start o
 WORKFLOW = "ci.yml"
 LONG = ("build_test", "mindcraft_self_host", "executable_semantics_tier")
 JOB = "prior_run"
+KEYS = ["name", "outputs", "permissions", "runs-on", "steps", "timeout-minutes"]
+OUTPUTS = "      run: ${{ steps.prior.outputs.run }}"
+STEP = """name: Look for a complete green run of this tree
+        id: prior
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_prior_run.py"""
 NEEDS, COND = JOB, "${{ !cancelled() && !needs.prior_run.outputs.run }}"
 EVIDENCE = re.compile(r"cross-substrate-evidence-.*-([0-9a-f]{40})")
 
@@ -97,14 +105,18 @@ def wiring_problems(ci: Path) -> list[str]:
             out.append(f"job {name}: want `needs: {NEEDS}` and `if: {COND}`, has {keys.get('needs')!r} and {keys.get('if')!r}")
         if name not in LONG and f"needs.{JOB}" in body:
             out.append(f"job {name} reads the prior run; only {', '.join(LONG)} may skip")
-    if not re.search(r"^        run: python3 scripts/ci_prior_run\.py$", jobs.get(JOB, ""), re.M):
-        out.append(f"job {JOB} does not run scripts/ci_prior_run.py")
+    code = "\n".join(ln.rstrip() for ln in jobs.get(JOB, "").splitlines() if ln.strip() and not ln.lstrip().startswith("#"))
+    keys = blocks(code, 4)
+    steps = [s.rstrip() for s in re.split(r"^      - ", keys.get("steps", ""), flags=re.M)[1:]]
+    if (sorted(keys) != KEYS or keys["outputs"].strip("\n") != OUTPUTS or len(steps) != 2 or steps[1] != STEP
+            or not re.fullmatch(r"name: Checkout\n        uses: actions/checkout@[0-9a-f]{40}(?: #.*)?", steps[0])):
+        out.append(f"job {JOB} is not the checkout and the one step that runs scripts/ci_prior_run.py, with the output of that step")
     return out
 
 
-def _fake(**change):
-    """An API with one complete green pull request run of the tree T; `change` breaks one answer."""
-    repo, sha, merge = "o/r", "a" * 40, "b" * 40
+def _fake_api(sha: str, ours: str, **change):
+    """An API with one complete green pull request run of the tree; `change` breaks one answer."""
+    repo, merge = "o/r", "b" * 40
     names = change.get("jobs") or [("One (x)", "success"), ("Two", "success")]
     run = {"id": 7, "path": ".github/workflows/ci.yml", "event": "pull_request", "head_sha": sha, "status": "completed",
            "conclusion": "success", "head_repository": {"full_name": repo}, **change.get("run", {})}
@@ -114,13 +126,30 @@ def _fake(**change):
                f"repos/{repo}/actions/runs/7/jobs?per_page=100": {"total_count": len(names) + change.get("unread", 0),
                                                                   "jobs": [{"name": n, "conclusion": c} for n, c in names]},
                f"repos/{repo}/actions/runs/7/artifacts?per_page=100": {"total_count": len(arts), "artifacts": [{"name": a} for a in arts]},
-               f"repos/{repo}/git/commits/{merge}": {"tree": {"sha": change.get("tree", "T")}, "parents": [{"sha": p} for p in change.get("parents", ["c" * 40, sha])]}}
+               f"repos/{repo}/git/commits/{merge}": {"tree": {"sha": change.get("tree", ours)}, "parents": [{"sha": p} for p in change.get("parents", ["c" * 40, sha])]}}
 
     def api(path: str):
         if change.get("down"):
             raise green.Blocked("GitHub API call failed")
         return answers[path]
-    return lambda event="push", ref="refs/heads/main": find(api, repo, sha, "T", ["One (", "Two"], event, ref)
+    return api
+
+
+def _fake(**change):
+    api = _fake_api("a" * 40, "T", **change)
+    return lambda event="push", ref="refs/heads/main": find(api, "o/r", "a" * 40, "T", ["One (", "Two"], event, ref)
+
+
+def _main_output(jobs: list[tuple[str, str]], event: str, ref: str, **change) -> str:
+    """What `main` writes to GITHUB_OUTPUT on this checkout, with the API above and these jobs in the run."""
+    git = lambda what: start_child(["git", "rev-parse", what], capture_output=True, text=True, check=True).stdout.strip()
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / "output"
+        env = {"GITHUB_REPOSITORY": "o/r", "GITHUB_EVENT_NAME": event, "GITHUB_REF": ref, "GITHUB_OUTPUT": str(out), "GITHUB_STEP_SUMMARY": ""}
+        api = _fake_api(git("HEAD"), git("HEAD^{tree}"), jobs=jobs, **change)
+        with mock.patch.dict(os.environ, env), mock.patch.object(green, "gh_api", api), contextlib.redirect_stdout(io.StringIO()):
+            main()
+        return out.read_text(encoding="utf-8")
 
 
 def self_test(check, ci: Path) -> None:
@@ -136,6 +165,7 @@ def self_test(check, ci: Path) -> None:
             ("no evidence of the tested commit", {"artifacts": ["other"]}, "names 0 tested commits"),
             ("evidence of two tested commits", {"artifacts": ["cross-substrate-evidence-a-" + "b" * 40, "cross-substrate-evidence-a-" + "e" * 40]}, "names 2 tested"),
             ("a cancelled run", {"run": {"conclusion": "cancelled"}}, "conclusion is 'cancelled'"),
+            ("a run of the event push", {"run": {"event": "push"}}, "event is 'push'"),
             ("a run in flight", {"run": {"status": "in_progress"}}, "status is 'in_progress'"),
             ("a run of another SHA", {"run": {"head_sha": "f" * 40}}, "head_sha is"),
             ("another workflow file", {"run": {"path": ".github/workflows/x.yml"}}, "path is"),
@@ -147,6 +177,13 @@ def self_test(check, ci: Path) -> None:
         check(f"prior run, {name}: every job runs", (got, want in " ".join(notes)), ("", True))
     for event, ref in (("pull_request", "refs/pull/1/merge"), ("workflow_dispatch", "refs/heads/main"), ("push", "refs/tags/v1.0.0")):
         check(f"prior run, {event} on {ref}: every job runs", _fake()(event, ref)[0], "")
+    every = [(p + "x", "success") for w, j, p in green.required_jobs(green.MANIFEST, WORKFLOW) if w == WORKFLOW]
+    lost = [j for j in every if not j[0].startswith("Build & Test")]
+    for name, jobs, event, ref, change, want in (
+            ("a complete run", every, "push", "refs/heads/main", {}, "run=7\n"), ("a missing job", lost, "push", "refs/heads/main", {}, "run=\n"),
+            ("a manual start", every, "workflow_dispatch", "refs/heads/main", {}, "run=\n"), ("another branch", every, "push", "refs/heads/x", {}, "run=\n"),
+            ("another tree", every, "push", "refs/heads/main", {"tree": "U"}, "run=\n")):
+        check(f"the output of the script, {name}", _main_output(jobs, event, ref, **change), want)
     # The release gate, unchanged, on a run on main whose long jobs were skipped: a skipped job is no success.
     real, rows = green.gh_api, [(j, p) for w, j, p in green.required_jobs(green.MANIFEST, WORKFLOW) if w == WORKFLOW]
     for name, skipped, want in (("with the long jobs skipped is BLOCKED", LONG, True), ("with every job run is allowed", (), False)):
@@ -166,7 +203,10 @@ def self_test(check, ci: Path) -> None:
     for name, old, new, want in (
             ("a long job with a wider condition", f"    if: {COND}\n", "    if: ${{ !needs.prior_run.outputs.run && true }}\n", "job build_test: want"),
             ("a short job that skips too", "\n  sdlc_integrity:\n", "\n  sdlc_integrity:\n    if: ${{ !needs.prior_run.outputs.run }}\n", "job sdlc_integrity reads"),
-            ("the script call lost", "run: python3 scripts/ci_prior_run.py", "run: echo run=1 >> $GITHUB_OUTPUT", "does not run")):
+            ("the script call lost", "run: python3 scripts/ci_prior_run.py", "run: echo run=1 >> $GITHUB_OUTPUT", "job prior_run is not"),
+            ("the output is another value", "run: ${{ steps.prior.outputs.run }}", "run: ${{ github.run_id }}", "job prior_run is not"),
+            ("the id on another step", "        id: prior\n", "", "job prior_run is not"),
+            ("a third step", "        run: python3 scripts/ci_prior_run.py\n", "        run: python3 scripts/ci_prior_run.py\n      - run: echo x\n", "job prior_run is not")):
         assert old in text, old
         with tempfile.TemporaryDirectory() as td:
             planted = Path(td) / WORKFLOW
