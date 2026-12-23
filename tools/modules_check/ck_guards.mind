@@ -16,6 +16,8 @@ import ck_limits;
 import ck_tree;
 import front_buf;
 import front_mem;
+import mo_error;
+import mo_state;
 import mo_sys;
 import mo_trust;
 
@@ -26,6 +28,7 @@ pub fn ck_guard_cases(t: i64) -> i64 {
     ck_guard_cache(t);
     ck_guard_keys(t);
     ck_guard_open(t);
+    ck_guard_reset(t);
     ck_guard_left_out(t)
 }
 
@@ -193,13 +196,49 @@ fn ck_guard_keys(t: i64) -> i64 {
 fn ck_guard_open(t: i64) -> i64 {
     ck_case(t, "gua-open");
     ck_file(t, "p/Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\nentry = \"n/m.mind\"\n");
-    ck_file(t, "p/n/m.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "p/n/m.mind", "import x;\nfn main() -> i64 { f() }\n");
+    ck_file(t, "p/n/x.mind", "pub fn f() -> i64 { 0 }\n");
     ck_file(t, "p/.git/HEAD", "x");
     api_empty(t);
     api_open_is(t, "p/n/m.mind", "open 0 errors 0 root p");
     ck_file(t, "p/n/Mind.toml", "[package]\nname = \"n\"\nversion = \"0.1.0\"\n[build]\nentry = \"m.mind\"\n");
-    api_is(t, api_load(t, 1, "p/n/m.mind"), "result 0\nbuild crate");
+    api_is(t, api_load(t, 1, "p/n/m.mind"), "result 0\nbuild crate.m crate.x");
     api_roots_are(t, "root p source p/n")
+}
+
+// Give the system `n` names, so that the names of the next load have other numbers.
+fn ck_guard_shift(t: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    api_empty(t);
+    while i < n {
+        let b: i64 = buf_new(ck_memory(t));
+        buf_push_str(b, "w");
+        buf_push_i64(b, i);
+        mo_name_buf(ck_system(t), b);
+        i = i + 1;
+    }
+    0
+}
+
+// The entry of the last check is no file of the next one, whatever number its name has there.
+fn ck_guard_reset(t: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut told: i64 = 0;
+    ck_case(t, "gua-reset");
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "q/main.mind", "import b;\nfn main() -> i64 { f() }\n");
+    ck_file(t, "q/n/b.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_guard_shift(t, 90);
+    ck_number(t, api_load(t, 0, ""), 0);
+    ck_number(t, ck_shell(t, "mv Mind.toml Mind.txt"), 0);
+    while i < 160 {
+        ck_guard_shift(t, i);
+        told = told + api_load(t, 0, "q") + mo_error_count(ck_system(t));
+        i = i + 1;
+    }
+    ck_number(t, told, 0);
+    ck_load(t, 0, "q", "", "result 0\nbuild crate crate.n.b")
 }
 
 fn ck_guard_left_out(t: i64) -> i64 {

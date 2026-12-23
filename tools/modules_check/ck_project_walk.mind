@@ -216,7 +216,19 @@ fn ck_pro_ignore(t: i64) -> i64 {
     ck_pro_rules(t, "!a.mind\na.mind\n", "result 0\nbuild crate.b crate.n.c");
     ck_pro_rules(t, "n/?.mind\n", "result 0\nbuild crate.a crate.b");
     ck_file(t, ".git/info/exclude", "c.mind\n");
-    ck_pro_rules(t, "/a.mind\n", "result 0\nbuild crate.b crate.n.a")
+    ck_pro_rules(t, "/a.mind\n", "result 0\nbuild crate.b crate.n.a");
+    // `*` ends at a `/`, `**` goes on behind it.
+    ck_case(t, "pro-ignore-stars");
+    ck_file(t, ".git/HEAD", "");
+    ck_file(t, "a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "ax/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "n/z.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_file(t, "n/k/m/z.mind", "pub fn i() -> i64 { 1 }\n");
+    ck_pro_rules(t, "/a*.mind\n", "result 0\nbuild crate.ax.b crate.n.k.m.z crate.n.z");
+    ck_pro_rules(t, "/*/z.mind\n", "result 0\nbuild crate.a crate.ax.b crate.n.k.m.z");
+    ck_pro_rules(t, "/n/**/z.mind\n", "result 0\nbuild crate.a crate.ax.b");
+    ck_pro_rules(t, "/n/**/m/*.mind\n", "result 0\nbuild crate.a crate.ax.b crate.n.z");
+    ck_pro_rules(t, "/**b.mind\n", "result 0\nbuild crate.a crate.n.k.m.z crate.n.z")
 }
 
 // Without a repository the ignore file of the current folder counts.

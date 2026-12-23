@@ -102,7 +102,36 @@ fn ck_limit_keys(t: i64) -> i64 {
     buf_push_str(b, "k150 = 2\n");
     ck_names_buffer(t, "Mind.toml", b);
     ck_load(t, 2, "", "", "result 2\nerror manifest::invalid Mind.toml");
-    ck_says(t, 0, "line 206, column 1: the key is given twice")
+    ck_says(t, 0, "line 206, column 1: the key is given twice");
+    // The index of a table grows with its keys. At each size the key that came last is known.
+    let mut sum: i64 = 0;
+    i = 1;
+    while i <= 140 {
+        sum = sum + ck_limit_last_twice(t, i);
+        i = i + 1;
+    }
+    ck_number(t, sum, 280)
+}
+
+// The result for a table with the entry and `n` keys whose last one stands there two times: 2, and 0
+// when nobody sees it.
+fn ck_limit_last_twice(t: i64, n: i64) -> i64 {
+    let b: i64 = buf_new(ck_memory(t));
+    let mut i: i64 = 0;
+    buf_push_str(b, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\nentry = \"src/app.mind\"\n");
+    while i <= n {
+        buf_push_str(b, "k");
+        if i == n {
+            buf_push_i64(b, n - 1)
+        } else {
+            buf_push_i64(b, i)
+        }
+        buf_push_str(b, " = 1\n");
+        i = i + 1;
+    }
+    ck_names_buffer(t, "Mind.toml", b);
+    api_empty(t);
+    api_load(t, 2, "")
 }
 
 // A native build without a path looks at the manifest two times and tells its notes once.
@@ -113,7 +142,11 @@ fn ck_limit_once(t: i64) -> i64 {
     let notes: String = "result 0\nnote manifest::not_checked Mind.toml\nnote manifest::unused_key Mind.toml\nbuild crate";
     ck_load(t, 3, "", "", notes);
     ck_load(t, 2, "", "", notes);
-    ck_load(t, 0, "", "", notes)
+    ck_load(t, 0, "", "", notes);
+    // With an import the native build asks for the project a second time.
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 3, "", "", "result 0\nnote manifest::not_checked Mind.toml\nnote manifest::unused_key Mind.toml\nbuild crate crate.a")
 }
 
 // The sentences of the build, and the place as a note before them.
