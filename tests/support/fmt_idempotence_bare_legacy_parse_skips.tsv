@@ -412,3 +412,6 @@ examples/mindc_mind/nb_parse_block.mind
 examples/mindc_mind/nb_parse_policy_body.mind
 examples/mindc_mind/nb_parse_attr.mind
 examples/mindc_mind/nb_parse_top.mind
+# Two parts of the native lowering: their `while` bodies are blocks, which the bare parser refuses by name.
+examples/mindc_mind/nb_entry_stub.mind
+examples/mindc_mind/nbt_extern_decl.mind

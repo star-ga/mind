@@ -16,7 +16,7 @@ import os
 # Every case is (label, source, want_rc, expect): "OK" = must run and return
 # want_rc; "0B" = must refuse (zero bytes). A wrong rc or an emitted ELF on a
 # 0B case is a fail-OPEN miscompile and MUST be reported FAIL, never PASS.
-import ctypes, pathlib, subprocess, tempfile, sys, os
+import ctypes, hashlib, pathlib, subprocess, tempfile, sys, os
 from _selfhost_sources import core_limit_argv  # noqa: E402
 
 so = os.environ.get("MINDC_SO")
@@ -89,7 +89,34 @@ CASES = [
      "fn main()->i64{ return 42; }", 42, "OK"),
 ]
 
+HERE = pathlib.Path(__file__).resolve().parent
+
+
+def table(name):
+    rows = [l.split("\t") for l in (HERE / "testdata" / name).read_text().splitlines() if l and l[0] != "#"]
+    return [(n, want, src.replace("\\r", "\r").replace("\\n", "\n")) for n, want, src in rows]
+
+
+# testdata/call_rows.tsv: a call of `main`, and what a line end does in front of `(`, `[`, `{`, an operator and `.name`.
+CASES += [(n, src, 0 if w == "0B" else int(w), "0B" if w == "0B" else "OK") for n, w, src in table("call_rows.tsv")]
+
+
+def trace(s):
+    lib.selftest_nb_mic3.restype = ctypes.c_int64
+    lib.selftest_nb_mic3.argtypes = [ctypes.c_int64] * 3
+    b = ctypes.create_string_buffer(s.encode(), len(s.encode()))
+    sh = rd(lib.selftest_nb_mic3(ctypes.cast(b, ctypes.c_void_p).value, len(s.encode()), 0), 0)
+    return hashlib.sha256(ctypes.string_at(rd(sh, 0), rd(sh, 8))).hexdigest()
+
+
 fails = 0
+# testdata/extern_trace_rows.tsv: the trace of an extern block is the canonical one, and no comment is part of it.
+TRACES = table("extern_trace_rows.tsv")
+for label, want, src in TRACES:
+    got = trace(src)
+    fails += got != want
+    if got != want:
+        print("FAIL trace %-56s want=%s got=%s" % (label, want[:16], got[:16]))
 for label, src, want_rc, expect in CASES:
     st, rc = run(src)
     if expect == "0B":
@@ -102,5 +129,5 @@ for label, src, want_rc, expect in CASES:
         fails += 1
     print("%-4s %-62s want=%-8s got=%s" % ("PASS" if ok else "FAIL", label,
                                            expect if expect == "0B" else "rc=%d" % want_rc, got))
-print("closure_netverify: %d/%d PASS" % (len(CASES) - fails, len(CASES)))
+print("closure_netverify: %d/%d PASS" % (len(CASES) + len(TRACES) - fails, len(CASES) + len(TRACES)))
 sys.exit(1 if fails else 0)
