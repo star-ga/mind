@@ -144,13 +144,11 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
             return parse_tuple_lit_rest(toks, after_inner, buf, lo, pr_node(inner));
         }
         let close_hi: i64 = tok_hi(toks, after_inner);
-        let after_close: i64 = if tok_kind(toks, after_inner) == tk_rparen() {
-            after_inner + 1
-        } else {
-            after_inner
-        };
-        let paren: i64 = paren_group(toks, lo, close_hi, pr_node(inner));
-        return pr_new(after_close, paren);
+        // A group with no `)` is no expression: refuse it, whatever stands inside.
+        if tok_kind(toks, after_inner) != tk_rparen() {
+            return pr_new(after_inner, ast_new_leaf(ast_unsupported(), lo, close_hi));
+        }
+        return pr_new(after_inner + 1, paren_group(toks, lo, close_hi, pr_node(inner)));
     }
 
     if k == tk_ident() {

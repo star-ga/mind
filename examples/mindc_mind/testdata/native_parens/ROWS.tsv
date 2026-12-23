@@ -179,3 +179,8 @@ other.main1	4	fn main1(x: i64) -> i64 { return x; }\nfn mai() { let x: i64 = 3; 
 other.four_letters	5	fn keep(p: i64) { __mind_store_i64(p, 5); }\nfn main() -> i64 { let p: i64 = __mind_alloc(8); keep(p); return __mind_load_i64(p); }	fn keeper(p: i64) { __mind_store_i64(p, 5); }\nfn main() -> i64 { let p: i64 = __mind_alloc(8); keeper(p); return __mind_load_i64(p); }
 other.longer_name	5	fn mains(p: i64) { __mind_store_i64(p, 5); }\nfn main() -> i64 { let p: i64 = __mind_alloc(8); mains(p); return __mind_load_i64(p); }	fn keeper(p: i64) { __mind_store_i64(p, 5); }\nfn main() -> i64 { let p: i64 = __mind_alloc(8); keeper(p); return __mind_load_i64(p); }
 match.group_open	REFUSED	fn f(x: i64) -> i64 { return x + 1; }\nfn main() -> i64 { let y: i64 = (match f(1) { 1 => 5, 2 => 7, _ => 6 } 5; return y; }	-
+group_open.number	REFUSED	fn main() -> i64 { let y: i64 = (1 + 2; return y; }	-
+group_open.value	REFUSED	fn main() -> i64 { let y: i64 = (1 + 2 5; return y; }	-
+group_open.name	REFUSED	fn f(x: i64) -> i64 { return (x + 1; }\nfn main() -> i64 { return f(1); }	-
+group_open.inner	REFUSED	fn f(x: i64) -> i64 { return ((x + 1) * 2; }\nfn main() -> i64 { return f(1); }	-
+group_open.if	REFUSED	fn f(x: i64) -> i64 { let y: i64 = (if x == 1 { 5 } else { 7 } 5; return y; }\nfn main() -> i64 { return f(1); }	-
