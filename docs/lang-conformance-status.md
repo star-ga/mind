@@ -11,17 +11,17 @@ verdict that the specification demands.
 |---|---|---|---|---|---|---|
 | control | 38 | 25 | 13 | 17 | 9 | 36.0 % |
 | expressions | 68 | 61 | 7 | 47 | 46 | 75.4 % |
-| items | 49 | 34 | 15 | 18 | 7 | 20.6 % |
+| items | 49 | 34 | 15 | 26 | 15 | 44.1 % |
 | lexical | 79 | 37 | 42 | 29 | 22 | 59.5 % |
-| types | 63 | 37 | 26 | 20 | 8 | 21.6 % |
-| all | 297 | 194 | 103 | 131 | 92 | 47.4 % |
+| types | 63 | 37 | 26 | 21 | 9 | 24.3 % |
+| all | 297 | 194 | 103 | 140 | 101 | 52.1 % |
 
 ## Gaps by class
 
 | class | rows |
 |---|---|
 | conformance-gap | 43 |
-| native-only-gap | 65 |
+| native-only-gap | 56 |
 | loose | 45 |
 | unkeyed-refusal | 13 |
 
@@ -83,11 +83,11 @@ verdict that the specification demands.
 | `control/block_tail` | `lane.source.block` | grammar-syntax.ebnf:104 Block {Statement} [Expression] |
 | `control/match_binding` | `lane.source.match` | grammar-syntax.ebnf:119 IdentifierPattern, 204 MatchArm; errors.md:276 (first-match semantics) |
 | `control/match_block_arm` | `lane.source.match` | grammar-syntax.ebnf:204 MatchArm (Pattern => Block) |
-| `control/match_enum_multi_payload` | `lane.source.top_level` | types.md:279-281 (variant pattern spellings); grammar-syntax.ebnf:229-230 |
-| `control/match_enum_payload` | `lane.source.top_level` | types.md:279-281 (variant pattern spellings); grammar-syntax.ebnf:229 |
-| `control/match_enum_unit` | `lane.source.top_level` | grammar-syntax.ebnf:203-204 MatchExpression, 227-229 EnumDeclaration; types.md:279-281 (variant spellings) |
+| `control/match_enum_multi_payload` | `lane.call.unknown` | types.md:279-281 (variant pattern spellings); grammar-syntax.ebnf:229-230 |
+| `control/match_enum_payload` | `lane.call.unknown` | types.md:279-281 (variant pattern spellings); grammar-syntax.ebnf:229 |
+| `control/match_enum_unit` | `lane.source.unbound` | grammar-syntax.ebnf:203-204 MatchExpression, 227-229 EnumDeclaration; types.md:279-281 (variant spellings) |
 | `control/match_nested_tuple` | `lane.source.tuple` | grammar-syntax.ebnf:120-121 (PatternList of Pattern) |
-| `control/match_payload_wild` | `lane.source.top_level` | grammar-syntax.ebnf:122 WildcardPattern, 203-204 MatchExpression; types.md:279-281 (variant pattern spellings) |
+| `control/match_payload_wild` | `lane.call.unknown` | grammar-syntax.ebnf:122 WildcardPattern, 203-204 MatchExpression; types.md:279-281 (variant pattern spellings) |
 | `control/match_tuple` | `lane.source.tuple` | grammar-syntax.ebnf:120 TuplePattern |
 | `control/match_wildcard` | `lane.source.match` | grammar-syntax.ebnf:122 WildcardPattern; errors.md:276 (first-match semantics) |
 | `expressions/array_empty` | `lane.source.array_element` | grammar-syntax.ebnf:194-195 (ArrayExpression may be empty); types.md:69-70 (exactly n elements, here none) |
@@ -97,18 +97,10 @@ verdict that the specification demands.
 | `expressions/tensor_index` | `lane.type.tensor` | grammar-syntax.ebnf:163 (IndexOperator); language.md:221 (index lowers to Index); ir.md:226-227 (scalar result, input dtype) |
 | `expressions/tuple_pair` | `lane.source.tuple` | grammar-syntax.ebnf:191 (TupleExpression) |
 | `expressions/tuple_single` | `lane.type.tuple` | grammar-syntax.ebnf:191 (TupleExpression comma required) |
-| `items/enum_empty` | `lane.source.top_level` | grammar-syntax.ebnf:227 ([ EnumVariantList ]) |
-| `items/enum_empty_payload` | `lane.source.top_level` | grammar-syntax.ebnf:229 ([ "(" [ EnumPayloadList ] ")" ]) |
-| `items/enum_payload` | `lane.source.top_level` | grammar-syntax.ebnf:229-230 (EnumVariant, EnumPayloadList) |
-| `items/enum_trailing_comma` | `lane.source.top_level` | grammar-syntax.ebnf:228 ([ "," ]) |
-| `items/enum_unit` | `lane.source.top_level` | grammar-syntax.ebnf:227-229 (EnumDeclaration, EnumVariantList, EnumVariant) |
 | `items/export_struct` | `lane.source.top_level` | grammar-syntax.ebnf:61 (Identifier) |
 | `items/module_block` | `lane.source.top_level` | grammar-syntax.ebnf:233 ModuleBlock; types.md:318-322 (transparent inline module blocks) |
 | `items/module_empty` | `lane.source.top_level` | grammar-syntax.ebnf:233 ({ ModuleItem }) |
-| `items/module_with_import` | `lane.source.top_level` | grammar-syntax.ebnf:233 ModuleBlock; types.md:318-322 (transparent inline module blocks) |
 | `items/struct_basic` | `lane.type.named` | grammar-syntax.ebnf:48-51 (StructDeclaration, FieldList, Field) |
-| `items/struct_empty` | `lane.source.top_level` | grammar-syntax.ebnf:48 ([ FieldList ]) |
-| `items/struct_trailing_comma` | `lane.source.top_level` | grammar-syntax.ebnf:50 ([ "," ]) |
 | `items/trait_empty` | `lane.source.top_level` | grammar-syntax.ebnf:54 ({ TraitItem }) |
 | `items/type_alias` | `lane.source.top_level` | grammar-syntax.ebnf:39 (TypeDeclaration) |
 | `items/type_alias_tuple` | `lane.source.top_level` | grammar-syntax.ebnf:39,90 |
@@ -141,7 +133,6 @@ verdict that the specification demands.
 | `types/tuple_destructure` | `lane.source.tuple` | grammar-syntax.ebnf:114-121 |
 | `types/tuple_return` | `lane.type.tuple` | types.md:29 (tuples); grammar-syntax.ebnf:90 TupleType |
 | `types/tuple_type` | `lane.type.tuple` | types.md:29 (tuples); grammar-syntax.ebnf:90 TupleType |
-| `types/unit_param` | `lane.type.named` | stdlib.md:46; grammar-syntax.ebnf:82 |
 
 ### loose
 

@@ -10,12 +10,12 @@ control/defer_body	conformance-gap	E2002
 control/let_tuple_typed	conformance-gap	E1001
 control/match_binding	native-only-gap	lane.source.match
 control/match_block_arm	native-only-gap	lane.source.match
-control/match_enum_multi_payload	native-only-gap	lane.source.top_level
-control/match_enum_payload	native-only-gap	lane.source.top_level
-control/match_enum_unit	native-only-gap	lane.source.top_level
+control/match_enum_multi_payload	native-only-gap	lane.call.unknown
+control/match_enum_payload	native-only-gap	lane.call.unknown
+control/match_enum_unit	native-only-gap	lane.source.unbound
 control/match_int_literal	loose	check accepts
 control/match_nested_tuple	native-only-gap	lane.source.tuple
-control/match_payload_wild	native-only-gap	lane.source.top_level
+control/match_payload_wild	native-only-gap	lane.call.unknown
 control/match_struct	loose	check accepts
 control/match_tuple	native-only-gap	lane.source.tuple
 control/match_wildcard	native-only-gap	lane.source.match
@@ -45,24 +45,16 @@ expressions/tuple_pair	native-only-gap	lane.source.tuple
 expressions/tuple_single	native-only-gap	lane.type.tuple
 items/const_expression	unkeyed-refusal	error[backend-native]: unsupported construct
 items/const_untyped	unkeyed-refusal	error[backend-native]: unsupported construct
-items/enum_empty	native-only-gap	lane.source.top_level
-items/enum_empty_payload	native-only-gap	lane.source.top_level
 items/enum_generic	conformance-gap	E1001
-items/enum_payload	native-only-gap	lane.source.top_level
 items/enum_payload_trailing_comma	loose	check accepts
-items/enum_trailing_comma	native-only-gap	lane.source.top_level
-items/enum_unit	native-only-gap	lane.source.top_level
 items/export_struct	native-only-gap	lane.source.top_level
 items/fn_function_type_param	conformance-gap	E1001
 items/fn_function_type_return	conformance-gap	E1001
 items/fn_keyword_ident	loose	check accepts
 items/module_block	native-only-gap	lane.source.top_level
 items/module_empty	native-only-gap	lane.source.top_level
-items/module_with_import	native-only-gap	lane.source.top_level
 items/struct_basic	native-only-gap	lane.type.named
-items/struct_empty	native-only-gap	lane.source.top_level
 items/struct_generic	conformance-gap	E1001
-items/struct_trailing_comma	native-only-gap	lane.source.top_level
 items/trait_empty	native-only-gap	lane.source.top_level
 items/trait_generic	conformance-gap	E1001
 items/trait_signature	conformance-gap	E1001
@@ -166,4 +158,3 @@ types/tensor_rank0_canon	native-only-gap	lane.type.tensor
 types/tuple_destructure	native-only-gap	lane.source.tuple
 types/tuple_return	native-only-gap	lane.type.tuple
 types/tuple_type	native-only-gap	lane.type.tuple
-types/unit_param	native-only-gap	lane.type.named
