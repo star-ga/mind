@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4106 | **Est. tokens:** ~6,672,919
-**Generated:** 2026-12-19 21:57 UTC
+**Files:** 4168 | **Est. tokens:** ~6,783,712
+**Generated:** 2026-12-23 04:31 UTC
 
 ## Token Budget Guide
 
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 36 | ~43,847 |
+| `./` | 35 | ~43,660 |
 | `agents/` | 1 | ~436 |
 | `.agents/skills/mindc-development/` | 1 | ~235 |
 | `.arch-mind/` | 2 | ~937 |
@@ -34,18 +34,18 @@
 | `benches/common/` | 2 | ~3,025 |
 | `benches/e2e/` | 1 | ~3,053 |
 | `bench/fft/` | 8 | ~8,060 |
-| `benchmarks/` | 13 | ~28,162 |
-| `benchmarks/autograd_comparison/` | 8 | ~9,411 |
+| `benchmarks/` | 14 | ~31,043 |
+| `benchmarks/autograd_comparison/` | 8 | ~9,590 |
 | `benchmarks/cupy_comparison/` | 6 | ~7,981 |
-| `benchmarks/determinism/` | 3 | ~4,601 |
-| `benchmarks/inference/` | 4 | ~4,049 |
-| `benchmarks/jax_comparison/` | 5 | ~4,689 |
+| `benchmarks/determinism/` | 3 | ~4,520 |
+| `benchmarks/inference/` | 4 | ~4,047 |
+| `benchmarks/jax_comparison/` | 5 | ~4,687 |
 | `benchmarks/mojo/` | 8 | ~4,276 |
-| `benchmarks/pytorch_comparison/` | 5 | ~4,880 |
+| `benchmarks/pytorch_comparison/` | 5 | ~4,850 |
 | `build_support/` | 1 | ~1,197 |
 | `.cargo/` | 1 | ~130 |
-| `config/` | 2 | ~3,845 |
-| `docs/` | 49 | ~152,619 |
+| `config/` | 2 | ~3,857 |
+| `docs/` | 49 | ~152,871 |
 | `docs/backends/` | 1 | ~1,482 |
 | `docs/benchmarks/` | 3 | ~9,085 |
 | `docs/compiler/` | 11 | ~30,424 |
@@ -69,8 +69,8 @@
 | `examples/grammar_mask/` | 2 | ~4,677 |
 | `examples/halbach_q16/` | 2 | ~7,856 |
 | `examples/lexer/` | 6 | ~8,888 |
-| `examples/mindc_mind/` | 383 | ~1,157,675 |
-| `examples/mindc_mind/testdata/` | 16 | ~48,698 |
+| `examples/mindc_mind/` | 384 | ~1,158,696 |
+| `examples/mindc_mind/testdata/` | 16 | ~48,713 |
 | `examples/mindc_mind/testdata/backend_native_bridge/` | 9 | ~1,078 |
 | `examples/mindc_mind/testdata/compiler_parts/` | 2 | ~4,469 |
 | `examples/mindc_mind/testdata/guard_run_rows/` | 15 | ~16,046 |
@@ -81,7 +81,7 @@
 | `examples/mindc_mind/testdata/native_alloc_default/` | 47 | ~6,324 |
 | `examples/mindc_mind/testdata/native_avx2/` | 124 | ~88,992 |
 | `examples/mindc_mind/testdata/native_canaries/` | 3 | ~1,666 |
-| `examples/mindc_mind/testdata/native_cf/` | 24 | ~6,169 |
+| `examples/mindc_mind/testdata/native_cf/` | 24 | ~6,100 |
 | `examples/mindc_mind/testdata/native_c_variadic_emit/` | 150 | ~278,450 |
 | `examples/mindc_mind/testdata/native_c_variadic_plan/` | 147 | ~89,227 |
 | `examples/mindc_mind/testdata/native_dynamic_allocator/` | 4 | ~6,741 |
@@ -102,8 +102,8 @@
 | `examples/mindc_mind/testdata/native_source_driver/` | 4 | ~3,237 |
 | `examples/mindc_mind/testdata/native_string_handle/` | 16 | ~4,157 |
 | `examples/mindc_mind/testdata/native_trap/` | 6 | ~960 |
-| `examples/mindc_mind/testdata/seed_ledger/` | 2 | ~5,313 |
-| `examples/mindc_mind/testdata/selfhost_loop/` | 2 | ~2,525 |
+| `examples/mindc_mind/testdata/seed_ledger/` | 2 | ~5,362 |
+| `examples/mindc_mind/testdata/selfhost_loop/` | 2 | ~2,637 |
 | `examples/mindc_mind/testdata/selfhost_loop_bounded/` | 1 | ~269 |
 | `examples/mindc_mind/testdata/string_borrowed/` | 1 | ~869 |
 | `examples/mindc_mind/testdata/string_handle_limits/` | 8 | ~385 |
@@ -141,47 +141,52 @@
 | `.github/actions/std-example-programs/` | 1 | ~566 |
 | `.github/actions/std-fs-checked/` | 1 | ~1,148 |
 | `.github/actions/verify-toolchain/` | 1 | ~409 |
-| `.github/ISSUE_TEMPLATE/` | 3 | ~910 |
+| `.github/ISSUE_TEMPLATE/` | 3 | ~946 |
 | `.github/scripts/` | 1 | ~1,297 |
 | `.github/workflows/` | 10 | ~23,647 |
 | `mind/std/cognitive/` | 4 | ~3,529 |
 | `runtime-support/` | 6 | ~28,249 |
-| `scripts/` | 44 | ~198,584 |
+| `scripts/` | 44 | ~198,601 |
 | `scripts/mind-vs-rust/` | 3 | ~933 |
 | `scripts/mind-vs-rust/src/` | 1 | ~2,372 |
 | `scripts/sdlc/` | 2 | ~2,845 |
-| `sdk/ts/mic-map/` | 6 | ~15,511 |
-| `sdk/ts/mic-map/dist/` | 36 | ~29,044 |
-| `sdk/ts/mic-map/scripts/` | 1 | ~501 |
-| `sdk/ts/mic-map/src/` | 9 | ~12,181 |
-| `sdk/ts/mic-map/test/` | 4 | ~7,843 |
+| `sdk/ts/mic-map/` | 7 | ~17,512 |
+| `sdk/ts/mic-map/dist/` | 36 | ~29,060 |
+| `sdk/ts/mic-map/scripts/` | 1 | ~503 |
+| `sdk/ts/mic-map/src/` | 9 | ~12,192 |
+| `sdk/ts/mic-map/test/` | 8 | ~15,483 |
 | `sdk/ts/mic-map/test/fixtures/` | 2 | ~96 |
 | `skills/write-mind/` | 1 | ~6,002 |
-| `src/` | 14 | ~67,958 |
+| `src/` | 15 | ~67,543 |
 | `src/ast/` | 2 | ~12,324 |
-| `src/autodiff/` | 4 | ~7,558 |
+| `src/autodiff/` | 5 | ~7,680 |
 | `src/bin/` | 1 | ~9,878 |
 | `src/bin/mindc/` | 4 | ~5,807 |
-| `src/build/` | 14 | ~61,681 |
+| `src/build/` | 14 | ~62,039 |
 | `src/build/cache/` | 3 | ~3,150 |
-| `src/build/native_bridge/` | 10 | ~43,293 |
+| `src/build/native_bridge/` | 10 | ~43,047 |
+| `src/build/native_bridge/admission/` | 1 | ~394 |
 | `src/cache/` | 4 | ~3,682 |
 | `src/check/` | 5 | ~13,127 |
 | `src/deps/` | 2 | ~10,394 |
 | `src/diagnostics/` | 4 | ~18,062 |
 | `src/distributed/` | 6 | ~7,725 |
 | `src/doc/` | 3 | ~11,002 |
-| `src/eval/` | 61 | ~199,073 |
+| `src/eval/` | 71 | ~211,367 |
+| `src/eval/int_types/` | 8 | ~12,982 |
+| `src/eval/materialization/` | 1 | ~505 |
+| `src/eval/operand_order/` | 3 | ~3,262 |
 | `src/eval/stdlib/` | 2 | ~8,577 |
-| `src/eval/string_equality/` | 12 | ~48,161 |
+| `src/eval/string_equality/` | 12 | ~48,118 |
 | `src/eval/string_equality/facts/` | 1 | ~1,401 |
-| `src/eval/struct_resolver/` | 1 | ~2,555 |
+| `src/eval/struct_resolver/` | 1 | ~2,413 |
+| `src/eval/value/` | 1 | ~596 |
 | `src/exec/` | 3 | ~5,522 |
 | `src/ffi/` | 3 | ~5,541 |
-| `src/fmt/` | 3 | ~27,565 |
+| `src/fmt/` | 3 | ~27,530 |
 | `src/fmt/printer/` | 2 | ~2,188 |
 | `src/intrinsics/` | 1 | ~4,055 |
-| `src/ir/` | 20 | ~109,438 |
+| `src/ir/` | 20 | ~109,563 |
 | `src/ir/compact/` | 3 | ~15,303 |
 | `src/ir/compact/v2/` | 10 | ~42,090 |
 | `src/ir/compact/v2/evidence_tests/` | 2 | ~3,028 |
@@ -191,41 +196,42 @@
 | `src/ir/compact/v3/v04/` | 4 | ~13,982 |
 | `src/ir/evidence/` | 2 | ~4,281 |
 | `src/ir/native_c_abi/` | 1 | ~3,811 |
-| `src/ir/native_lane_profile/` | 15 | ~46,712 |
+| `src/ir/native_lane_profile/` | 15 | ~46,713 |
 | `src/lint/` | 2 | ~4,001 |
 | `src/lint/rules/` | 6 | ~10,333 |
-| `src/mlir/` | 12 | ~30,570 |
+| `src/mlir/` | 12 | ~30,618 |
 | `src/ops/` | 3 | ~4,764 |
 | `src/opt/` | 11 | ~55,616 |
 | `src/package/` | 2 | ~1,877 |
-| `src/parser/` | 12 | ~34,477 |
+| `src/parser/` | 12 | ~35,784 |
 | `src/phf/` | 1 | ~4,955 |
-| `src/project/` | 28 | ~105,392 |
+| `src/project/` | 29 | ~107,603 |
+| `src/project/active_module_table/` | 2 | ~1,193 |
 | `src/project/build_lock/` | 1 | ~1,362 |
-| `src/project/identity/` | 1 | ~1,755 |
+| `src/project/identity/` | 1 | ~3,273 |
 | `src/project/single_file_scope/` | 2 | ~4,104 |
 | `src/project/sources/` | 1 | ~1,965 |
 | `src/project/stdlib/` | 1 | ~4,725 |
 | `src/qualified_enums/` | 2 | ~3,391 |
 | `src/runtime/` | 3 | ~1,485 |
-| `src/shapes/` | 2 | ~6,052 |
+| `src/shapes/` | 3 | ~6,572 |
 | `src/stdlib/` | 2 | ~560 |
-| `src/test/` | 6 | ~26,480 |
-| `src/type_checker/` | 21 | ~72,021 |
+| `src/test/` | 6 | ~26,564 |
+| `src/type_checker/` | 22 | ~72,843 |
 | `src/type_checker/resolve/` | 2 | ~3,526 |
 | `src/type_checker/slice_abi/` | 4 | ~17,116 |
 | `src/type_checker/slice_abi/provenance/` | 1 | ~552 |
 | `src/types/` | 10 | ~23,611 |
 | `src/workspace/` | 1 | ~4,906 |
 | `std/` | 78 | ~323,437 |
-| `tests/` | 539 | ~1,342,721 |
+| `tests/` | 547 | ~1,362,497 |
 | `tests/alloc_checked_support/` | 1 | ~1,234 |
 | `tests/alloc_trap_support/` | 1 | ~371 |
 | `tests/audit_repro/` | 1 | ~1,436 |
 | `tests/autodiff/` | 2 | ~247 |
 | `tests/backend/` | 2 | ~125 |
-| `tests/build_run_blocker_parts/` | 1 | ~3,301 |
-| `tests/common/` | 9 | ~20,355 |
+| `tests/build_run_blocker_parts/` | 2 | ~4,056 |
+| `tests/common/` | 10 | ~23,061 |
 | `tests/conformance/cpu_baseline/` | 12 | ~390 |
 | `tests/conformance/gpu_profile/` | 2 | ~11 |
 | `tests/cross_substrate_identity/` | 2 | ~4,706 |
@@ -266,14 +272,15 @@
 | `tests/cross_substrate_identity/struct-handle-roundtrip/` | 2 | ~746 |
 | `tests/cross_substrate_identity/u64-ops/` | 2 | ~1,054 |
 | `tests/diagnostics_parse/` | 2 | ~5,035 |
-| `tests/fixtures/` | 14 | ~27,841 |
+| `tests/div_trap_engine_parity/` | 1 | ~694 |
+| `tests/fixtures/` | 14 | ~29,822 |
 | `tests/fixtures/evidence/` | 2 | ~181 |
 | `tests/fixtures/f64_abi_negative/` | 3 | ~192 |
 | `tests/fixtures/mic3_literal_corpus_0105/` | 22 | ~1,071 |
 | `tests/fixtures/native_lane/` | 1 | ~15,287 |
 | `tests/fixtures/native_lane_extern/` | 2 | ~532 |
 | `tests/fixtures/native_lane_gpu/` | 12 | ~11,218 |
-| `tests/fixtures/native_lane_refusals/` | 63 | ~1,967 |
+| `tests/fixtures/native_lane_refusals/` | 64 | ~2,034 |
 | `tests/fixtures/native_lane_std/` | 22 | ~7,252 |
 | `tests/fixtures/native_lane_string_rows/` | 8 | ~41,144 |
 | `tests/fixtures/nerve_numerics/` | 11 | ~968 |
@@ -284,8 +291,10 @@
 | `tests/fixtures/tls13_client/` | 34 | ~39,914 |
 | `tests/fs_checked_listing/` | 13 | ~14,043 |
 | `tests/https_loopback/` | 22 | ~24,750 |
+| `tests/int_types_run/` | 3 | ~5,267 |
+| `tests/int_types_table_run/` | 1 | ~1,574 |
 | `tests/ir_verification/` | 2 | ~108 |
-| `tests/lang_conformance/` | 3 | ~14,496 |
+| `tests/lang_conformance/` | 3 | ~14,503 |
 | `tests/lang_conformance/control/` | 38 | ~971 |
 | `tests/lang_conformance/expressions/` | 68 | ~1,531 |
 | `tests/lang_conformance/items/` | 49 | ~785 |
@@ -303,16 +312,20 @@
 | `tests/mindcraft/lint/q16_overflow/` | 3 | ~191 |
 | `tests/mindcraft/lint/shadowing/` | 2 | ~87 |
 | `tests/mindcraft/lint/unused_import/` | 2 | ~99 |
+| `tests/mindc_test_eval_sum_methods_parity/` | 1 | ~553 |
 | `tests/mindfuzz_corpus_floor/` | 1 | ~855 |
+| `tests/mindfuzz_cross_substrate/` | 2 | ~4,314 |
 | `tests/mindfuzz_cross_substrate/known_environmental/` | 2 | ~556 |
 | `tests/mindfuzz_cross_substrate/reproducers/` | 2 | ~375 |
 | `tests/mindfuzz_cross_substrate/staged/` | 15 | ~2,802 |
+| `tests/mindfuzz_cross_substrate/xengine/` | 4 | ~7,340 |
 | `tests/mlir_bool_merge_width_run/` | 2 | ~4,347 |
 | `tests/native_alloc_std_drivers/` | 1 | ~315 |
 | `tests/native_bridge_support/` | 2 | ~2,987 |
 | `tests/native_canaries/` | 25 | ~2,151 |
 | `tests/native_lane_bridge_controls/` | 1 | ~907 |
 | `tests/native_lane_extern_support/` | 3 | ~9,682 |
+| `tests/operand_order_run/` | 3 | ~5,549 |
 | `tests/runtime/` | 2 | ~135 |
 | `tests/runtime_growth_buffer_run/` | 1 | ~1,563 |
 | `tests/selfhost_gaps/` | 163 | ~10,627 |
@@ -328,7 +341,7 @@
 | `tests/std_evidence_wrappers/` | 2 | ~3,421 |
 | `tests/std_process_wait/` | 5 | ~7,294 |
 | `tests/std_surface_vec_zeroed/` | 4 | ~7,268 |
-| `tests/support/` | 19 | ~49,756 |
+| `tests/support/` | 19 | ~49,822 |
 | `tests/type_checker/` | 2 | ~140 |
 | `tests/verify_byte_sweep/` | 2 | ~3,781 |
 | `tests/verify_canonical_bytes/` | 1 | ~567 |
@@ -356,7 +369,7 @@
 
 ### `./`
 
-- `ACKNOWLEDGMENTS.md` (~330 tok, medium) — Acknowledgments
+- `ACKNOWLEDGMENTS.md` (~251 tok, medium) — Acknowledgments
 - `ARCHITECTURE.md` (~300 tok, medium) — MIND Architecture (high level)
 - `AUDIT_REPORT.md` (~1151 tok, large) — Audit Report
 - `.bench-baseline-2026-04-27.txt` (~531 tok, large) —    Compiling mind v0.2.3 (.)
@@ -367,31 +380,30 @@
 - `.bench-baseline-2026-06-01-correctness.txt` (~844 tok, large) — === Correctness-milestone baseline (mindc 0.7.0, 2026-06-01) ===
 - `.bench-baseline-2026-10-28-e2e.txt` (~1220 tok, large) — === End-to-end floor (T2 warm/cold + T2-native), recorded 2026-10-28 ===
 - `.bench-pre-pratt.txt` (~32 tok, tiny) — === captured pre-Pratt baseline (Phase 10.5 in main) ===
-- `bounties.md` (~90 tok, small) — Bounties (withdrawn)
+- `bounties.md` (~86 tok, small) — Bounties
 - `build.rs` (~2447 tok, huge) — Copyright 2025 STARGA Inc.
-- `Cargo.toml` (~4213 tok, huge) — [package]
+- `Cargo.toml` (~4276 tok, huge) — [package]
 - `clippy.toml` (~25 tok, tiny)
 - `CODE_OF_CONDUCT.md` (~29 tok, tiny) — Code of Conduct
 - `COMPLETE_FILE_STRUCTURE.md` (~26 tok, tiny) — Repository Structure (Snapshot)
-- `CONTRIBUTING.md` (~2289 tok, huge) — Contributing to MIND
+- `CONTRIBUTING.md` (~2711 tok, huge) — Contributing to MIND
 - `deny.toml` (~131 tok, small) — [advisories]
 - `.editorconfig` (~51 tok, small) — root = true
 - `.gitattributes` (~228 tok, medium) — # Enforce LF line endings for all text so byte-exact tests (fmt idempotence,
 - `GITHUB_SETUP_INSTRUCTIONS.md` (~240 tok, medium) — GitHub Setup (Quick)
-- `.gitignore` (~8460 tok, huge) — # Rust
+- `.gitignore` (~8467 tok, huge) — # Rust
 - `incompatible` (~0 tok, tiny)
 - `LICENSE` (~2573 tok, huge) —                                  Apache License
-- `LICENSE-COMMERCIAL` (~399 tok, medium) — COMMERCIAL LICENSE NOTICE – MIND (Enterprise & SaaS)
+- `LICENSE-COMMERCIAL` (~507 tok, large) — COMMERCIAL LICENSE NOTICE – MIND (Enterprise & SaaS)
 - `mindci.toml` (~255 tok, medium) — [pipeline]
 - `Mind.toml` (~108 tok, small) — [package]
 - `plugin.json` (~62 tok, small) — Keys: name, description, version, skills, agents
-- `README.md` (~7838 tok, huge) — MIND — Machine Intelligence Native Design
+- `README.md` (~7936 tok, huge) — MIND — Machine Intelligence Native Design
 - `RELEASING.md` (~183 tok, small) — Release checklist (as of v0.2.1)
 - `rustfmt.toml` (~23 tok, tiny) — max_width = 100
 - `SECURITY.md` (~2458 tok, huge) — Security Policy
 - `.sembleignore` (~72 tok, small) — # semble code-search ignore list
 - `STATUS.md` (~4498 tok, huge) — MIND Compiler Status
-- `test_real_compile_time.py` (~265 tok, medium) — Quick test of real MIND compilation time using Python bindings."""
 ### `agents/`
 
 - `mind-developer.md` (~436 tok, medium) — MIND Developer Agent
@@ -478,15 +490,15 @@
 
 - `autograd_results.json` (~424 tok, medium) — Keys: system_info, benchmarks
 - `benchmark_autograd.py` (~2444 tok, huge)
-- `benchmark_python_bindings.py` (~1566 tok, huge)
+- `benchmark_python_bindings.py` (~1828 tok, huge)
 - `benchmark_real_autograd.py` (~2304 tok, huge)
-- `README.md` (~1153 tok, large) — Autograd Comparison: MIND vs PyTorch
-- `README_REAL.md` (~1185 tok, large) — Real Autograd Comparison: MIND vs PyTorch
+- `README.md` (~1104 tok, large) — Autograd Comparison: MIND vs PyTorch
+- `README_REAL.md` (~1151 tok, large) — Real Autograd Comparison: MIND vs PyTorch
 - `real_autograd_results.json` (~328 tok, medium) — Keys: system_info, methodology, benchmarks
 - `requirements.txt` (~7 tok, tiny) — torch>=2.13.0
 ### `benchmarks/`
 
-- `BENCHMARK_RESULTS.md` (~4656 tok, huge) — MIND Benchmark Results
+- `BENCHMARK_RESULTS.md` (~4794 tok, huge) — MIND Benchmark Results
 - `criterion_ci_sweep.txt` (~4095 tok, huge) — CRITERION CI-EQUIVALENT SWEEP — recorded output
 ### `benchmarks/cupy_comparison/`
 
@@ -498,9 +510,9 @@
 - `requirements.txt` (~94 tok, small) — # Leg 1 (determinism) + Leg 2 (perf) foil dependencies.
 ### `benchmarks/determinism/`
 
-- `benchmark_determinism.py` (~2187 tok, huge)
+- `benchmark_determinism.py` (~2173 tok, huge)
 - `determinism_results.json` (~1103 tok, large) — Keys: system_info, num_runs, tests, all_deterministic
-- `README.md` (~1311 tok, large) — MIND Determinism Proof Benchmark
+- `README.md` (~1244 tok, large) — MIND Determinism Proof Benchmark
 ### `benchmarks/`
 
 - `format_benchmark.py` (~2434 tok, huge)
@@ -508,21 +520,22 @@
 
 - `benchmark_inference.py` (~2423 tok, huge)
 - `inference_results.json` (~473 tok, medium) — Keys: system_info, benchmarks
-- `README.md` (~1149 tok, large) — Inference Speed Benchmark
+- `README.md` (~1147 tok, large) — Inference Speed Benchmark
 - `requirements.txt` (~4 tok, tiny) — torch>=2.13.0
 ### `benchmarks/jax_comparison/`
 
 - `benchmark_jax_compile.py` (~2719 tok, huge)
 - `jax_coldstart_results.json` (~376 tok, medium) — Keys: environment, results
 - `jax_results.json` (~478 tok, medium) — Keys: system_info, benchmarks
-- `README.md` (~1109 tok, large) — JAX Compilation Benchmark
+- `README.md` (~1107 tok, large) — JAX Compilation Benchmark
 - `requirements.txt` (~7 tok, tiny) — jax>=0.4.0
 ### `benchmarks/`
 
 - `mic_benchmark.py` (~1473 tok, large)
-- `MIC_MAP_BENCHMARK_README.md` (~675 tok, large) — MIC/MAP Patent Reference Benchmark
-- `mic_map_benchmark_results.json` (~1506 tok, huge) — Keys: metadata, measurements, paper_figures_verified, claim_checks, cost_model
-- `mic_map_benchmark_v2.py` (~5563 tok, huge)
+- `MIC_MAP_BENCHMARK_README.md` (~782 tok, large) — MIC/MAP Reference Benchmark (patent pending)
+- `mic_map_benchmark_results.json` (~1482 tok, large) — Keys: metadata, measurements, paper_figures_verified, claim_checks, cost_model
+- `mic_map_benchmark_v2.py` (~5580 tok, huge)
+- `mic_map_fixture_check.py` (~2686 tok, huge) — Fixture validity gate for the MIC/MAP size benchmark.
 ### `benchmarks/mojo/`
 
 - `benchmark_mojo_compilation.py` (~1533 tok, huge)
@@ -538,14 +551,14 @@
 - `=2.0` (~0 tok, tiny)
 - `benchmark_pytorch_compile.py` (~3420 tok, huge)
 - `pytorch_results.json` (~590 tok, large) — Keys: system_info, benchmarks
-- `README.md` (~866 tok, large) — PyTorch Compilation Benchmark
+- `README.md` (~836 tok, large) — PyTorch Compilation Benchmark
 - `requirements.txt` (~4 tok, tiny) — torch>=2.13.0
 ### `benchmarks/`
 
-- `README.md` (~1167 tok, large) — MIND Performance Benchmarks
+- `README.md` (~1141 tok, large) — MIND Performance Benchmarks
 - `resnet.md` (~74 tok, small) — ResNet Benchmarks (Preliminary)
-- `run_all_benchmarks.sh` (~824 tok, large) — Master script to run all MIND patent benchmarks
-- `RUN_GUIDE.md` (~1563 tok, huge) — MIND Patent Benchmarks - Environment Guide
+- `run_all_benchmarks.sh` (~824 tok, large) — Master script to run all MIND comparison benchmarks
+- `RUN_GUIDE.md` (~1546 tok, huge) — MIND Benchmarks - Environment Guide
 - `scientific_benchmark.py` (~1647 tok, huge)
 - `scientific_benchmark_raw.py` (~2485 tok, huge)
 ### `bench/`
@@ -562,13 +575,13 @@
 - `config.toml` (~130 tok, small) — [registries]
 ### `config/`
 
-- `capabilities.toml` (~2873 tok, huge) — [ir]
+- `capabilities.toml` (~2885 tok, huge) — [ir]
 - `token_pricing.toml` (~972 tok, large) — [pricing]
 ### `docs/`
 
 - `architecture.md` (~965 tok, large) — Architecture
 - `ARRAY_SEMANTICS.md` (~8565 tok, huge) — MIND array semantics — normative architecture record
-- `autodiff.md` (~595 tok, large) — Static autodiff (public)
+- `autodiff.md` (~651 tok, large) — Static autodiff (public)
 ### `docs/backends/`
 
 - `cerebras-stencil.md` (~1482 tok, large) — `mind.cerebras.stencil_tile` — Op Surface and Lowering Contract
@@ -612,8 +625,8 @@
 ### `docs/`
 
 - `determinism.md` (~5174 tok, huge) — The Determinism Contract
-- `ENGINE_CONSUMER_LIST.md` (~9563 tok, huge) — Engine consumer list — the evidence pack for every hand-written semantics engine
-- `errors.md` (~6153 tok, huge) — MIND Core Error Model
+- `ENGINE_CONSUMER_LIST.md` (~9636 tok, huge) — Engine consumer list — the evidence pack for every hand-written semantics engine
+- `errors.md` (~6185 tok, huge) — MIND Core Error Model
 - `ffi-runtime.md` (~529 tok, large) — FFI & Runtime Integration
 ### `docs/gates/`
 
@@ -632,7 +645,7 @@
 - `ir-stability.md` (~2406 tok, huge) — IR stability contract
 - `lang-conformance-cd-status.md` (~2325 tok, huge) — Language conformance status: the pure-MIND check driver
 - `lang-conformance.md` (~5197 tok, huge) — Language conformance corpus
-- `lang-conformance-status.md` (~5379 tok, huge) — Language conformance status
+- `lang-conformance-status.md` (~5386 tok, huge) — Language conformance status
 - `MHS_ROADMAP.md` (~2657 tok, huge) — MHS / Governed Device I/O Roadmap — SUPERSEDED
 - `mic3-v04-draft.md` (~1928 tok, huge) — MIC3 `0x04` core codec — implementation draft
 - `migration-roadmap.md` (~1896 tok, huge) — MIND Migration Roadmap — Any Language → Pure Executing MIND
@@ -703,7 +716,7 @@
 - `seed-lineage-ordering-validation.md` (~729 tok, large) — Seed lineage before advancement execution
 - `self-host-trace-hash-port.md` (~1406 tok, large) — #17 — Self-compute the native PT_NOTE (pure-MIND trace-hash port)
 - `sha256-memory-contract.md` (~1808 tok, huge) — SHA-256 memory and failure contract
-- `shapes.md` (~478 tok, medium) — Tensor shape semantics
+- `shapes.md` (~562 tok, large) — Tensor shape semantics
 - `sparse-tensor-types.md` (~730 tok, large) — Sparse Tensor Types
 ### `docs/specs/`
 
@@ -838,7 +851,7 @@
 - `backend_native_bridge_smoke.py` (~4013 tok, huge) — RI-D slice 1 gate (task #110): `mindc build --backend native` is a byte-faithful
 - `bootstrap_smoke.py` (~2473 tok, huge)
 - `branch_shadow_crossbackend_smoke.py` (~2050 tok, huge) — #318 — branch-local `let` shadow must not leak across backends (the WEDGE gate).
-- `_cf_corpus.py` (~5962 tok, huge) — Control-flow corpus for self_host_native_cf_smoke.py (helper module, no verdict).
+- `_cf_corpus.py` (~5961 tok, huge) — Control-flow corpus for self_host_native_cf_smoke.py (helper module, no verdict).
 - `_cf_giant.py` (~9120 tok, huge) — Program generators of self_host_native_cf_smoke (census X1 capacity cases).
 - `_cf_harness.py` (~3296 tok, huge) — Low-level helpers of self_host_native_cf_smoke.py: the stdin image, the
 - `_cf_oracle.py` (~2027 tok, huge) — Oracle .so heap checks of self_host_native_cf_smoke (not a gate).
@@ -871,7 +884,7 @@
 - `_lang_conformance_corpus.py` (~1157 tok, large) — The corpus side of the language conformance gate: the constants, the loaders of ROWS.tsv and KNOWN_GAPS.tsv and the
 - `lang_conformance_gate.py` (~1684 tok, huge) — Language conformance gate: the measured language status of this compiler.
 - `_lang_conformance_judge.py` (~3235 tok, huge) — The measuring and judging side of the language conformance gate: the git ratchet, the three stages of a row, the
-- `_lang_conformance_selftest.py` (~4366 tok, huge) — The self-test of lang_conformance_gate.py (`--self-test`): the planted corpora, stand-in compilers and the cases that
+- `_lang_conformance_selftest.py` (~4459 tok, huge) — The self-test of lang_conformance_gate.py (`--self-test`): the planted corpora, stand-in compilers and the cases that
 - `lockstep_lint.py` (~5144 tok, huge) — lockstep_lint.py -- native-ELF walker lockstep linter for the pure-MIND self-host compiler.
 - `match_struct_smoke.py` (~1350 tok, large)
 - `method_callee_smoke.py` (~1390 tok, large)
@@ -934,7 +947,7 @@
 - `native_emission_context.mind` (~1271 tok, large) — Copyright 2026 STARGA Inc.
 - `native_fixed_scope_manifest.mind` (~4926 tok, huge) — Copyright 2026 STARGA Inc.
 - `native_io_parity.md` (~1400 tok, large) — Four-argument native I/O parity
-- `native_lane_op_differential_smoke.py` (~7769 tok, huge) — Seeded three-path differential for the admitted native-lane scalar operators.
+- `native_lane_op_differential_smoke.py` (~7804 tok, huge) — Seeded three-path differential for the admitted native-lane scalar operators.
 - `native_lane_value_shapes_smoke.py` (~12812 tok, huge) — native-lane-v1 value shapes: the bridge path, a marked compiler, and MLIR.
 - `native_libc_abi_rows.tsv` (~644 tok, large) — # selfhost column: the native self-host route verdict, the seed's own. accept = 
 - `native_libc_binding_check.py` (~7867 tok, huge) — Source-bound libc declaration diagnostics; no call/production authority."""
@@ -1046,7 +1059,7 @@
 - `option_netverify.py` (~2340 tok, huge) — # Canonical independent net-verify harness for SINGLE-PAYLOAD ENUMS (the
 - `oracle_parity_lint.py` (~4648 tok, huge)
 - `param_types_smoke.py` (~1273 tok, large)
-- `PARTS.md` (~7209 tok, huge) — Compiler part files
+- `PARTS.md` (~7322 tok, huge) — Compiler part files
 - `_process_starts.py` (~9904 tok, huge) — The start rule of the harness, the static half of the one stdin start helper (start_child in _selfhost_sources.py).
 - `_ref_add.note` (~16 tok, tiny) — 5de995a99c75ea86bf680d8369bf903c8ced86c144b92eeae4664078225b98e1
 - `_ref_if_ret.note` (~16 tok, tiny) — 37fdad11eeb3d8763df53419f13dd9031ada3df2308374e1b62ee547685c74ce
@@ -1094,7 +1107,7 @@
 - `self_host_mlir_smoke.py` (~2363 tok, huge)
 - `self_host_narrow_let_mic3_smoke.py` (~1631 tok, huge)
 - `self_host_narrow_param_smoke.py` (~12063 tok, huge) — Native-ELF smoke for narrow-width (i8/i16/i32) function PARAMETERS carried by a loop.
-- `self_host_native_alloc_bounded_smoke.py` (~9648 tok, huge) — Bounded-profile allocator gate (W11c): grow-on-demand arena, C-runtime
+- `self_host_native_alloc_bounded_smoke.py` (~9687 tok, huge) — Bounded-profile allocator gate (W11c): grow-on-demand arena, C-runtime
 - `self_host_native_autowrap_smoke.py` (~2461 tok, huge) — Roadmap C2 declared-width AUTO-WRAP driver — narrow-int (i8/i16/i32) `let` and
 - `self_host_native_avx2_dot_f32_smoke.py` (~1682 tok, huge) — RI-B2-S13 (#108) — native-ELF PACKED-f32 SIMD via 256-bit AVX2 (VEX/YMM) STRICT-FP DOT.
 - `self_host_native_blas_dot_i16_smoke.py` (~2899 tok, huge)
@@ -1173,7 +1186,7 @@
 - `selfhost_source_bundle_check.py` (~4228 tok, huge) — Captured compiler-source regression gate. Bootstrap orchestration only.
 - `selfhost_source_bundle.md` (~1570 tok, huge) — Captured compiler source bundles
 - `self_host_source_note_smoke.py` (~3307 tok, huge) — Native MIND regression for PT_NOTE tagging with trailing string rodata.
-- `_selfhost_sources.py` (~10820 tok, huge) — Immutable source views for internal compiler bootstrap orchestration.
+- `_selfhost_sources.py` (~10825 tok, huge) — Immutable source views for internal compiler bootstrap orchestration.
 - `self_host_standalone_driver_smoke.py` (~3328 tok, huge)
 - `_selfhost_string_rows.py` (~12372 tok, huge) — Runner of the string-rule acceptance rows (tests/fixtures/native_lane_string_rows, README.md there):
 - `self_host_struct_return_smoke.py` (~4142 tok, huge) — self_host_struct_return_smoke.py — regression lock for STRUCT-BY-VALUE
@@ -1588,12 +1601,12 @@
 - `mlir_break_in_cond_vif.mind` (~165 tok, small) — A `break` inside a value-if that sits in an if condition inside a loop. The
 - `mlir_f64_loop_carry_continue.mind` (~190 tok, small) — f64 values through the HOME lowering: || in an if condition inside a loop with
 - `mlir_f64_loop_carry_vif.mind` (~251 tok, medium) — f64 values through the HOME lowering: && in an if condition inside a loop, a float
-- `mlir_lost_branch_assign.mind` (~126 tok, small) — Known MLIR-backend defect, pinned: a value-if passed to a call that is used
-- `mlir_lost_cond_assign.mind` (~132 tok, small) — Known MLIR-backend defect, pinned: an assignment inside a value-if branch in
-- `mlir_lost_loop_assign.mind` (~217 tok, medium) — Known MLIR-backend defect, pinned: inside a loop, a store to an enclosing
+- `mlir_lost_branch_assign.mind` (~112 tok, small) — A value-if passed to a call that is used as an expression statement keeps its
+- `mlir_lost_cond_assign.mind` (~121 tok, small) — An assignment inside a value-if branch in a `while` CONDITION holds after the
+- `mlir_lost_loop_assign.mind` (~194 tok, small) — Inside a loop, a store to an enclosing variable made by a value-if nested in
 - `mlir_narrow_loop_carry.mind` (~253 tok, medium) — A narrow i32 parameter copied into an i32 let, multiplied and added past
 - `mlir_shadow_exit_carry.mind` (~380 tok, medium) — Known MLIR-backend defect, pinned: a let that shadows an outer variable
-- `mlir_stale_read_after_vif.mind` (~140 tok, small) — Known MLIR-backend defect, pinned: a variable read AFTER a value-if in the
+- `mlir_stale_read_after_vif.mind` (~119 tok, small) — A variable read AFTER a value-if in the same expression, where the taken branch
 - `narrow_wrap_loop.mind` (~280 tok, medium) — Narrow integer lets (i8 / i16 / i32) through the HOME lowering: every store
 - `note_kinds.mind` (~48 tok, tiny) — A program the mic@3 twin can hash keeps the IR trace-hash note (n_type 1).
 - `o_if_else_merges.mind` (~332 tok, medium) — O1 / O2 / O3: if/else outside loops that merges assigned outer variables,
@@ -2220,18 +2233,18 @@
 ### `examples/mindc_mind/testdata/`
 
 - `process_start_plants.tsv` (~8639 tok, huge) — name	flagged	row	form	code
-- `process_starts.tsv` (~10832 tok, huge) — file	function	reason
+- `process_starts.tsv` (~10847 tok, huge) — file	function	reason
 - `rh_f64_aggregate_canary.mind` (~876 tok, large) — RH f64-aggregate self-host/native canary (RH_REQUIRED_F64_AGGREGATE_SURFACE).
 ### `examples/mindc_mind/testdata/seed_ledger/`
 
 - `SEED_DRIFT.txt` (~77 tok, small) — # Seed drift: seed-bound files that differ from their SEED_LEDGER.tsv row.
-- `SEED_LEDGER.tsv` (~5236 tok, huge) — # Seed drift ledger: one sha256 row per seed-bound file, as of the last re-pin.
+- `SEED_LEDGER.tsv` (~5285 tok, huge) — # Seed drift ledger: one sha256 row per seed-bound file, as of the last re-pin.
 ### `examples/mindc_mind/testdata/selfhost_loop_bounded/`
 
 - `MANIFEST.txt` (~269 tok, medium) — # Frozen BOUNDED-profile self-host compiler seed: the pure-MIND compiler
 ### `examples/mindc_mind/testdata/selfhost_loop/`
 
-- `MANIFEST.txt` (~699 tok, large) — # Frozen self-host bootstrap ELF (A6/RI-E1): the checked-in pure-MIND stage0
+- `MANIFEST.txt` (~811 tok, large) — # Frozen self-host bootstrap ELF (A6/RI-E1): the checked-in pure-MIND stage0
 - `PROVENANCE_298_f64_selfhost_mlir.md` (~1826 tok, huge) — #298 self-host f64 MLIR emit — self-host loop seed refreeze provenance
 ### `examples/mindc_mind/testdata/`
 
@@ -2423,9 +2436,9 @@
 - `CODEOWNERS` (~9 tok, tiny) — *       @star-ga
 ### `.github/ISSUE_TEMPLATE/`
 
-- `bug_report.yml` (~420 tok, medium) — Problem report form
-- `config.yml` (~60 tok, small) — Issue form settings
-- `spec_request.yml` (~430 tok, medium) — Change proposal form
+- `bug_report.yml` (~444 tok, medium) — name: Problem report
+- `config.yml` (~64 tok, small) — blank_issues_enabled: false
+- `spec_request.yml` (~438 tok, medium) — name: Change proposal
 ### `.github/`
 
 - `PULL_REQUEST_TEMPLATE.md` (~55 tok, small) — Summary
@@ -2515,7 +2528,7 @@
 
 - `sha256_memory_regression.sh` (~1431 tok, large) — Author: STARGA Inc. Build/transport harness; all executable checks are MIND.
 - `test_exec_semantics_gate.py` (~7922 tok, huge) — Regression test for scripts/exec_semantics_gate.sh: a FAILING test must red the tier.
-- `test_gate_wiring.py` (~10775 tok, huge) — Regression test for scripts/check_gate_wiring.py.
+- `test_gate_wiring.py` (~10792 tok, huge) — Regression test for scripts/check_gate_wiring.py.
 - `test_identity_exact.py` (~3848 tok, huge) — Self-test for the exact-SHA identity row of scripts/check_commit_messages.sh.
 - `test_no_ai_attribution.py` (~8877 tok, huge) — Self-test for the no-AI-attribution gate and for what feeds it.
 - `test_release_limits.py` (~5886 tok, huge) — Mutation cases of the close-out release limits, called by scripts/test_gate_wiring.py.
@@ -2526,70 +2539,75 @@
 
 - `errors.d.ts` (~209 tok, medium)
 - `errors.d.ts.map` (~147 tok, small) — {"version":3,"file":"errors.d.ts","sourceRoot":"","sources":["../src/errors.ts"]
-- `errors.js` (~350 tok, medium) — Copyright 2026 STARGA Inc.
+- `errors.js` (~352 tok, medium) — Copyright 2026 STARGA Inc.
 - `errors.js.map` (~279 tok, medium) — {"version":3,"file":"errors.js","sourceRoot":"","sources":["../src/errors.ts"],"
 - `framing.d.ts` (~190 tok, small)
 - `framing.d.ts.map` (~82 tok, small) — {"version":3,"file":"framing.d.ts","sourceRoot":"","sources":["../src/framing.ts
-- `framing.js` (~757 tok, large) — Copyright 2026 STARGA Inc.
+- `framing.js` (~758 tok, large) — Copyright 2026 STARGA Inc.
 - `framing.js.map` (~627 tok, large) — {"version":3,"file":"framing.js","sourceRoot":"","sources":["../src/framing.ts"]
 - `index.d.ts` (~272 tok, medium)
 - `index.d.ts.map` (~244 tok, medium) — {"version":3,"file":"index.d.ts","sourceRoot":"","sources":["../src/index.ts"],"
-- `index.js` (~459 tok, medium) — Copyright 2026 STARGA Inc.
+- `index.js` (~461 tok, medium) — Copyright 2026 STARGA Inc.
 - `index.js.map` (~393 tok, medium) — {"version":3,"file":"index.js","sourceRoot":"","sources":["../src/index.ts"],"na
 - `map.d.ts` (~355 tok, medium)
 - `map.d.ts.map` (~226 tok, medium) — {"version":3,"file":"map.d.ts","sourceRoot":"","sources":["../src/map.ts"],"name
-- `map.js` (~2064 tok, huge) — Copyright 2026 STARGA Inc.
+- `map.js` (~2065 tok, huge) — Copyright 2026 STARGA Inc.
 - `map.js.map` (~2167 tok, huge) — {"version":3,"file":"map.js","sourceRoot":"","sources":["../src/map.ts"],"names"
 - `mic2_emit.d.ts` (~117 tok, small)
 - `mic2_emit.d.ts.map` (~58 tok, small) — {"version":3,"file":"mic2_emit.d.ts","sourceRoot":"","sources":["../src/mic2_emi
-- `mic2_emit.js` (~594 tok, large) — Copyright 2026 STARGA Inc.
+- `mic2_emit.js` (~596 tok, large) — Copyright 2026 STARGA Inc.
 - `mic2_emit.js.map` (~655 tok, large) — {"version":3,"file":"mic2_emit.js","sourceRoot":"","sources":["../src/mic2_emit.
 - `mic2_parse.d.ts` (~70 tok, small)
 - `mic2_parse.d.ts.map` (~64 tok, small) — {"version":3,"file":"mic2_parse.d.ts","sourceRoot":"","sources":["../src/mic2_pa
-- `mic2_parse.js` (~2396 tok, huge) — Copyright 2026 STARGA Inc.
+- `mic2_parse.js` (~2398 tok, huge) — Copyright 2026 STARGA Inc.
 - `mic2_parse.js.map` (~2613 tok, huge) — {"version":3,"file":"mic2_parse.js","sourceRoot":"","sources":["../src/mic2_pars
 - `micb.d.ts` (~171 tok, small)
 - `micb.d.ts.map` (~93 tok, small) — {"version":3,"file":"micb.d.ts","sourceRoot":"","sources":["../src/micb.ts"],"na
-- `micb.js` (~3256 tok, huge) — Copyright 2026 STARGA Inc.
+- `micb.js` (~3258 tok, huge) — Copyright 2026 STARGA Inc.
 - `micb.js.map` (~3469 tok, huge) — {"version":3,"file":"micb.js","sourceRoot":"","sources":["../src/micb.ts"],"name
 - `types.d.ts` (~946 tok, large)
 - `types.d.ts.map` (~772 tok, large) — {"version":3,"file":"types.d.ts","sourceRoot":"","sources":["../src/types.ts"],"
-- `types.js` (~1458 tok, large) — Copyright 2026 STARGA Inc.
+- `types.js` (~1460 tok, large) — Copyright 2026 STARGA Inc.
 - `types.js.map` (~1822 tok, huge) — {"version":3,"file":"types.js","sourceRoot":"","sources":["../src/types.ts"],"na
 - `varint.d.ts` (~318 tok, medium)
 - `varint.d.ts.map` (~185 tok, small) — {"version":3,"file":"varint.d.ts","sourceRoot":"","sources":["../src/varint.ts"]
-- `varint.js` (~612 tok, large) — Copyright 2026 STARGA Inc.
+- `varint.js` (~614 tok, large) — Copyright 2026 STARGA Inc.
 - `varint.js.map` (~554 tok, large) — {"version":3,"file":"varint.js","sourceRoot":"","sources":["../src/varint.ts"],"
 ### `sdk/ts/mic-map/`
 
-- `LICENSE` (~2573 tok, huge) —                                  Apache License
-- `package.json` (~210 tok, medium) — Keys: name, version, description, type, private
-- `package-lock.json` (~12352 tok, huge) — Keys: name, version, lockfileVersion, requires, packages
-- `README.md` (~152 tok, small) — @mind/mic-map
+- `LICENSE` (~1014 tok, large) — STARGA MIC/MAP License, Version 1.0
+- `LICENSE-APACHE-2.0` (~2573 tok, huge) —                                  Apache License
+- `package.json` (~226 tok, medium) — Keys: name, version, description, type, private
+- `package-lock.json` (~13219 tok, huge) — Keys: name, version, lockfileVersion, requires, packages
+- `README.md` (~256 tok, medium) — @mind/mic-map
 ### `sdk/ts/mic-map/scripts/`
 
-- `regen_fixtures.sh` (~501 tok, large) — Copyright 2026 STARGA Inc.
+- `regen_fixtures.sh` (~503 tok, large) — Copyright 2026 STARGA Inc.
 ### `sdk/ts/mic-map/src/`
 
-- `errors.ts` (~351 tok, medium) — Copyright 2026 STARGA Inc.
-- `framing.ts` (~726 tok, large) — Copyright 2026 STARGA Inc.
-- `index.ts` (~497 tok, medium) — Copyright 2026 STARGA Inc.
-- `map.ts` (~2187 tok, huge) — Copyright 2026 STARGA Inc.
-- `mic2_emit.ts` (~586 tok, large) — Copyright 2026 STARGA Inc.
-- `mic2_parse.ts` (~2242 tok, huge) — Copyright 2026 STARGA Inc.
-- `micb.ts` (~2959 tok, huge) — Copyright 2026 STARGA Inc.
-- `types.ts` (~2016 tok, huge) — Copyright 2026 STARGA Inc.
-- `varint.ts` (~617 tok, large) — Copyright 2026 STARGA Inc.
+- `errors.ts` (~352 tok, medium) — Copyright 2026 STARGA Inc.
+- `framing.ts` (~728 tok, large) — Copyright 2026 STARGA Inc.
+- `index.ts` (~498 tok, medium) — Copyright 2026 STARGA Inc.
+- `map.ts` (~2188 tok, huge) — Copyright 2026 STARGA Inc.
+- `mic2_emit.ts` (~588 tok, large) — Copyright 2026 STARGA Inc.
+- `mic2_parse.ts` (~2243 tok, huge) — Copyright 2026 STARGA Inc.
+- `micb.ts` (~2960 tok, huge) — Copyright 2026 STARGA Inc.
+- `types.ts` (~2017 tok, huge) — Copyright 2026 STARGA Inc.
+- `varint.ts` (~618 tok, large) — Copyright 2026 STARGA Inc.
 ### `sdk/ts/mic-map/test/fixtures/`
 
 - `map_examples.txt` (~76 tok, small) — # MAP protocol frame examples
 - `residual_block.mic2.txt` (~20 tok, tiny) — mic@2
 ### `sdk/ts/mic-map/test/`
 
-- `framing.test.ts` (~1257 tok, large) — Copyright 2026 STARGA Inc.
-- `map.test.ts` (~2328 tok, huge) — Copyright 2026 STARGA Inc.
-- `mic2.test.ts` (~2637 tok, huge) — Copyright 2026 STARGA Inc.
-- `micb.test.ts` (~1621 tok, huge) — Copyright 2026 STARGA Inc.
+- `framing.test.ts` (~1258 tok, large) — Copyright 2026 STARGA Inc.
+- `map.test.ts` (~2330 tok, huge) — Copyright 2026 STARGA Inc.
+- `mic2.test.ts` (~2638 tok, huge) — Copyright 2026 STARGA Inc.
+- `micb.test.ts` (~1622 tok, huge) — Copyright 2026 STARGA Inc.
+- `modules_equal.test.ts` (~1888 tok, huge) — Copyright 2026 STARGA Inc.
+- `opcode_params_binary.test.ts` (~2514 tok, huge) — Copyright 2026 STARGA Inc.
+- `opcode_params_text.test.ts` (~1891 tok, huge) — Copyright 2026 STARGA Inc.
+- `varint_signed.test.ts` (~1342 tok, large) — Copyright 2026 STARGA Inc.
 ### `sdk/ts/mic-map/`
 
 - `tsconfig.json` (~152 tok, small) — Keys: compilerOptions, include, exclude
@@ -2603,10 +2621,11 @@
 - `spelling.rs` (~1251 tok, large) — Copyright 2025 STARGA Inc.
 ### `src/autodiff/`
 
-- `engine.rs` (~3890 tok, huge) — Copyright 2025 STARGA Inc.
-- `mod.rs` (~342 tok, medium) — Copyright 2025 STARGA Inc.
+- `engine.rs` (~3585 tok, huge) — Copyright 2025 STARGA Inc.
+- `error.rs` (~505 tok, large) — Copyright 2026 STARGA Inc.
+- `mod.rs` (~350 tok, medium) — Copyright 2025 STARGA Inc.
 - `opaque.rs` (~844 tok, large) — Copyright 2025 STARGA Inc.
-- `rules.rs` (~2392 tok, huge) — Copyright 2025 STARGA Inc.
+- `rules.rs` (~2396 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/bin/`
 
 - `mind-ai.rs` (~9878 tok, huge) — Copyright 2025 STARGA Inc.
@@ -2619,7 +2638,7 @@
 ### `src/build/`
 
 - `artifact.rs` (~2114 tok, huge) — Copyright 2025 STARGA Inc.
-- `atomic_publish.rs` (~3581 tok, huge) — Copyright 2026 STARGA Inc.
+- `atomic_publish.rs` (~3941 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/build/cache/`
 
 - `cache_integrity.rs` (~1160 tok, large) — Copyright 2025-2026 STARGA Inc.
@@ -2631,9 +2650,12 @@
 - `driver_error.rs` (~699 tok, large) — Copyright 2025 STARGA Inc.
 - `error.rs` (~2022 tok, huge) — Copyright 2025 STARGA Inc.
 - `mod.rs` (~9076 tok, huge) — Copyright 2025 STARGA Inc.
+### `src/build/native_bridge/admission/`
+
+- `lower_guard.rs` (~394 tok, medium) — Copyright 2026 STARGA Inc.
 ### `src/build/native_bridge/`
 
-- `admission.rs` (~8785 tok, huge) — Copyright 2025 STARGA Inc.
+- `admission.rs` (~8539 tok, huge) — Copyright 2025 STARGA Inc.
 - `alloc_guard.rs` (~3656 tok, huge) — Copyright 2026 STARGA Inc.
 - `child.rs` (~4117 tok, huge) — Copyright 2025 STARGA Inc.
 - `child_tests.rs` (~1700 tok, huge) — Copyright 2025 STARGA Inc.
@@ -2643,7 +2665,7 @@
 - `outcome.rs` (~1728 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/build/`
 
-- `native_bridge.rs` (~8550 tok, huge) — Copyright 2025 STARGA Inc.
+- `native_bridge.rs` (~8548 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/build/native_bridge/`
 
 - `seed.rs` (~6165 tok, huge) — Copyright 2025 STARGA Inc.
@@ -2705,20 +2727,22 @@
 - `abi_gate_struct_ops.rs` (~2866 tok, huge) — Copyright 2026 STARGA Inc.
 - `abi_gate_tensor.rs` (~1232 tok, large) — Tensor-shape admission rules for the runnable artifact ABI gate.
 - `assert_check.rs` (~1001 tok, large) — Copyright 2025 STARGA Inc.
-- `assert_trap.rs` (~421 tok, medium) — Copyright 2026 STARGA Inc.
+- `assert_trap.rs` (~423 tok, medium) — Copyright 2026 STARGA Inc.
 - `autodiff.rs` (~14268 tok, huge) — Copyright 2025 STARGA Inc.
+- `block_value.rs` (~1356 tok, large) — Copyright 2026 STARGA Inc.
 - `callable_exports.rs` (~596 tok, large) — Copyright 2026 STARGA Inc.
+- `callees.rs` (~2034 tok, huge) — Copyright 2026 STARGA Inc.
 - `canonical_lowering.rs` (~4108 tok, huge) — Copyright 2026 STARGA Inc.
 - `canonical_producers.rs` (~734 tok, large) — Copyright 2026 STARGA Inc.
 - `closures.rs` (~6164 tok, huge) — Copyright 2025 STARGA Inc.
 - `conv2d_grad.rs` (~2397 tok, huge) — Copyright 2025 STARGA Inc.
-- `declared_width.rs` (~8280 tok, huge) — Copyright 2025 STARGA Inc.
+- `declared_width.rs` (~8310 tok, huge) — Copyright 2025 STARGA Inc.
 - `enum_cmp.rs` (~1907 tok, huge) — Copyright 2026 STARGA Inc.
 - `enum_payload.rs` (~815 tok, large) — Copyright 2026 STARGA Inc.
 - `extern_c_intrinsics.rs` (~6736 tok, huge) — Copyright 2025-2026 STARGA Inc.
-- `field_access.rs` (~6663 tok, huge) — Copyright 2026 STARGA Inc.
+- `field_access.rs` (~5831 tok, huge) — Copyright 2026 STARGA Inc.
 - `field_assign_refusal_tests.rs` (~695 tok, large) — The store must land in the record: a later read sees it. (The evaluator
-- `fixed_array.rs` (~2039 tok, huge) — Copyright 2026 STARGA Inc.
+- `fixed_array.rs` (~2037 tok, huge) — Copyright 2026 STARGA Inc.
 - `fixed_array_struct.rs` (~5770 tok, huge) — Copyright 2026 STARGA Inc.
 - `float_ops.rs` (~1055 tok, large) — Copyright 2025-2026 STARGA Inc.
 - `for_hygiene.rs` (~1119 tok, large) — Copyright 2026 STARGA Inc.
@@ -2726,13 +2750,35 @@
 - `imported_extern_decls.rs` (~1178 tok, large) — Copyright 2025-2026 STARGA Inc.
 - `int_div.rs` (~760 tok, large) — Copyright 2025 STARGA Inc.
 - `interp_mem.rs` (~5911 tok, huge) — Copyright 2025 STARGA Inc.
-- `ir_interp.rs` (~3881 tok, huge) — Copyright 2025 STARGA Inc.
+### `src/eval/int_types/`
+
+- `decls.rs` (~2000 tok, huge) — Copyright 2026 STARGA Inc.
+- `evaluator.rs` (~1594 tok, huge) — Copyright 2026 STARGA Inc.
+- `generics.rs` (~789 tok, large) — Copyright 2026 STARGA Inc.
+- `lowering.rs` (~1145 tok, large) — Copyright 2026 STARGA Inc.
+- `ops.rs` (~2906 tok, huge) — Copyright 2026 STARGA Inc.
+- `patterns.rs` (~1065 tok, large) — Copyright 2026 STARGA Inc.
+### `src/eval/`
+
+- `int_types.rs` (~3519 tok, huge) — Copyright 2026 STARGA Inc.
+### `src/eval/int_types/`
+
+- `shown.rs` (~1819 tok, huge) — Copyright 2026 STARGA Inc.
+- `ty.rs` (~1664 tok, huge) — Copyright 2026 STARGA Inc.
+### `src/eval/`
+
+- `ir_interp.rs` (~3918 tok, huge) — Copyright 2025 STARGA Inc.
 - `ir_interp_tensor.rs` (~976 tok, large) — Tensor-with-scalar and tensor-with-tensor binary ops of the IR interpreter preview. Moved verbatim out of `ir_interp.rs`
-- `loops.rs` (~2354 tok, huge) — Copyright 2025-2026 STARGA Inc.
-- `lower_entry.rs` (~2832 tok, huge) — Copyright 2026 STARGA Inc.
+- `loops.rs` (~3020 tok, huge) — Copyright 2025-2026 STARGA Inc.
+- `lower_entry.rs` (~2957 tok, huge) — Copyright 2026 STARGA Inc.
 - `lower_import_consts.rs` (~497 tok, medium) — Copyright 2026 STARGA Inc.
 - `match_stmt.rs` (~970 tok, large) — Copyright 2026 STARGA Inc.
-- `materialization.rs` (~5848 tok, huge) — Copyright 2026 STARGA Inc.
+### `src/eval/materialization/`
+
+- `const_refusal.rs` (~505 tok, large) — Copyright 2026 STARGA Inc.
+### `src/eval/`
+
+- `materialization.rs` (~5498 tok, huge) — Copyright 2026 STARGA Inc.
 - `mlir_build_overlap.rs` (~1173 tok, large) — Copyright 2026 STARGA Inc.
 - `mlir_build_overlap_tests.rs` (~1411 tok, large) — Copyright 2026 STARGA Inc.
 - `mlir_build_pipe.rs` (~2922 tok, huge) — Copyright 2025 STARGA Inc.
@@ -2740,20 +2786,35 @@
 - `mlir_build.rs` (~10170 tok, huge) — Copyright 2025 STARGA Inc.
 - `mlir_build_runtime_src.rs` (~1689 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `mlir_build_tests.rs` (~4266 tok, huge) — Copyright 2025 STARGA Inc.
-- `mlir_export.rs` (~12317 tok, huge) — Copyright 2025 STARGA Inc.
+- `mlir_dynamic.rs` (~642 tok, large) — Copyright 2026 STARGA Inc.
+- `mlir_export.rs` (~12168 tok, huge) — Copyright 2025 STARGA Inc.
 - `mlir_gpu.rs` (~301 tok, medium) — Copyright 2025 STARGA Inc.
 - `mlir_jit.rs` (~501 tok, large) — Copyright 2025 STARGA Inc.
 - `mlir_opt.rs` (~995 tok, large) — Copyright 2025 STARGA Inc.
 - `mlir_run.rs` (~2243 tok, huge) — Copyright 2025 STARGA Inc.
 - `module_bindings.rs` (~4659 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `module_globals.rs` (~1160 tok, large) — Copyright 2026 STARGA Inc.
-- `narrow_arith.rs` (~3977 tok, huge) — Copyright 2025 STARGA Inc.
+- `narrow_arith.rs` (~3155 tok, huge) — Copyright 2025 STARGA Inc.
 - `narrow_scan.rs` (~3930 tok, huge) — Module-wide narrow-int SURFACE prescan (compile-speed early-skip).
 - `node_children.rs` (~3450 tok, huge) — Copyright 2025 STARGA Inc.
+### `src/eval/operand_order/`
+
+- `assigned.rs` (~1430 tok, large) — Copyright 2026 STARGA Inc.
+- `guards.rs` (~589 tok, large) — Copyright 2026 STARGA Inc.
+- `match_names.rs` (~1243 tok, large) — Copyright 2026 STARGA Inc.
+### `src/eval/`
+
+- `operand_order.rs` (~2802 tok, huge) — Copyright 2026 STARGA Inc.
+- `qualified_consts.rs` (~593 tok, large) — Copyright 2026 STARGA Inc.
 - `record_store.rs` (~2457 tok, huge) — Copyright 2025-2026 STARGA Inc.
+- `region_exit.rs` (~1434 tok, large) — Copyright 2026 STARGA Inc.
+### `src/`
+
+- `eval_report.rs` (~280 tok, medium) — Copyright 2026 STARGA Inc.
+### `src/eval/`
+
 - `result_variants.rs` (~602 tok, large) — Copyright 2026 STARGA Inc.
 - `slice_abi.rs` (~325 tok, medium) — Copyright 2025 STARGA Inc.
-- `block_value.rs` (~916 tok, large) — Copyright 2026 STARGA Inc.
 ### `src/eval/stdlib/`
 
 - `mod.rs` (~169 tok, small) — Copyright 2025 STARGA Inc.
@@ -2766,7 +2827,7 @@
 - `payloads.rs` (~1401 tok, large) — Copyright 2026 STARGA Inc.
 ### `src/eval/string_equality/`
 
-- `facts.rs` (~7889 tok, huge) — Copyright 2026 STARGA Inc.
+- `facts.rs` (~7846 tok, huge) — Copyright 2026 STARGA Inc.
 - `flows.rs` (~4174 tok, huge) — Copyright 2026 STARGA Inc.
 - `flow_tests.rs` (~3654 tok, huge) — Copyright 2026 STARGA Inc.
 - `project.rs` (~5274 tok, huge) — Copyright 2026 STARGA Inc.
@@ -2787,15 +2848,24 @@
 - `string_record.rs` (~3664 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/eval/struct_resolver/`
 
-- `inference.rs` (~2555 tok, huge) — Copyright 2025 STARGA Inc.
+- `inference.rs` (~2413 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/eval/`
 
-- `struct_resolver.rs` (~7173 tok, huge) — Copyright 2025 STARGA Inc.
-- `sum_methods.rs` (~2179 tok, huge) — Copyright 2026 STARGA Inc.
+- `struct_resolver.rs` (~4964 tok, huge) — Copyright 2025 STARGA Inc.
+- `sum_methods.rs` (~2331 tok, huge) — Copyright 2026 STARGA Inc.
+- `sum_types.rs` (~1786 tok, huge) — Copyright 2026 STARGA Inc.
 - `traits.rs` (~4150 tok, huge) — Copyright 2025 STARGA Inc.
-- `type_aliases.rs` (~2302 tok, huge) — Copyright 2025 STARGA Inc.
-- `value.rs` (~4181 tok, huge) — Copyright 2025 STARGA Inc.
-- `zeroed_array.rs` (~3192 tok, huge) — Copyright 2026 STARGA Inc.
+- `tuple_index.rs` (~1302 tok, large) — Copyright 2026 STARGA Inc.
+- `type_aliases.rs` (~2000 tok, huge) — Copyright 2025 STARGA Inc.
+- `type_names.rs` (~769 tok, large) — Copyright 2026 STARGA Inc.
+- `unsigned.rs` (~267 tok, medium) — Copyright 2026 STARGA Inc.
+### `src/eval/value/`
+
+- `array_buf.rs` (~596 tok, large) — Copyright 2026 STARGA Inc.
+### `src/eval/`
+
+- `value.rs` (~3661 tok, huge) — Copyright 2025 STARGA Inc.
+- `zeroed_array.rs` (~3312 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/exec/`
 
 - `conv.rs` (~435 tok, medium) — Copyright 2025 STARGA Inc.
@@ -2809,12 +2879,16 @@
 ### `src/fmt/`
 
 - `cli.rs` (~5733 tok, huge) — Copyright 2025 STARGA Inc.
-- `mod.rs` (~4618 tok, huge) — Copyright 2025 STARGA Inc.
-- `printer.rs` (~17214 tok, huge) — Copyright 2025 STARGA Inc.
+- `mod.rs` (~4701 tok, huge) — Copyright 2025 STARGA Inc.
+### `src/fmt/printer/`
+
+- `brace_lit.rs` (~276 tok, medium) — Copyright 2026 STARGA Inc.
+### `src/fmt/`
+
+- `printer.rs` (~17096 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/fmt/printer/`
 
 - `spelling.rs` (~1912 tok, huge) — Copyright 2025 STARGA Inc.
-- `brace_lit.rs` (~276 tok, medium) — Copyright 2026 STARGA Inc.
 ### `src/`
 
 - `intrinsic_contract.rs` (~4987 tok, huge) — Copyright 2025 STARGA Inc.
@@ -2900,10 +2974,10 @@
 - `frozen_profile_aggregates.rs` (~464 tok, medium) — Aggregate-set seeding and while-carry propagation of the frozen profile (std-surface). Moved verbatim out of `frozen_pro
 - `frozen_profile.rs` (~7035 tok, huge) — Copyright 2025 STARGA Inc.
 - `frozen_profile_tests.rs` (~5205 tok, huge) — Copyright 2025 STARGA Inc.
-- `global_enums.rs` (~789 tok, large) — Copyright 2025 STARGA Inc.
+- `global_enums.rs` (~778 tok, large) — Copyright 2025 STARGA Inc.
 - `mic_load.rs` (~996 tok, large) — Copyright 2025 STARGA Inc.
-- `mod.rs` (~15170 tok, huge) — Copyright 2025 STARGA Inc.
-- `module_consts.rs` (~1333 tok, large) — Lowering-time module-level `const` tables (module consts, their declared types, the
+- `mod.rs` (~15175 tok, huge) — Copyright 2025 STARGA Inc.
+- `module_consts.rs` (~1464 tok, large) — Lowering-time module-level `const` tables (module consts, their declared types, the
 - `native_c_abi.rs` (~3388 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/ir/native_c_abi/`
 
@@ -2915,13 +2989,13 @@
 
 - `admit_extern.rs` (~3137 tok, huge) — Copyright 2026 STARGA Inc.
 - `admit_ir.rs` (~3515 tok, huge) — Copyright 2026 STARGA Inc.
-- `admit.rs` (~5465 tok, huge) — Copyright 2026 STARGA Inc.
+- `admit.rs` (~5454 tok, huge) — Copyright 2026 STARGA Inc.
 - `alloc_size.rs` (~1558 tok, huge) — Copyright 2026 STARGA Inc.
 - `alloc_size_tests.rs` (~1105 tok, large) — Copyright 2026 STARGA Inc.
 - `arrays.rs` (~1016 tok, large) — Copyright 2026 STARGA Inc.
 - `arrays_tests.rs` (~1988 tok, huge) — Copyright 2026 STARGA Inc.
 - `mod.rs` (~425 tok, medium) — Copyright 2026 STARGA Inc.
-- `names.rs` (~1322 tok, large) — Copyright 2026 STARGA Inc.
+- `names.rs` (~1334 tok, large) — Copyright 2026 STARGA Inc.
 - `seed.rs` (~4477 tok, huge) — Copyright 2026 STARGA Inc.
 - `seed_tests.rs` (~4074 tok, huge) — Copyright 2026 STARGA Inc.
 - `tests_more.rs` (~5720 tok, huge) — Copyright 2026 STARGA Inc.
@@ -2940,7 +3014,7 @@
 ### `src/`
 
 - `lib.rs` (~1138 tok, large) — Copyright 2025 STARGA Inc.
-- `linalg.rs` (~2025 tok, huge) — Copyright 2025 STARGA Inc.
+- `linalg.rs` (~1604 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/lint/`
 
 - `mod.rs` (~1311 tok, large) — Copyright 2025 STARGA Inc.
@@ -2955,7 +3029,7 @@
 - `unused_import.rs` (~2004 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/`
 
-- `main.rs` (~6879 tok, huge) — Copyright 2025 STARGA Inc.
+- `main.rs` (~6821 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/mlir/`
 
 - `block_args.rs` (~581 tok, large) — MLIR block-argument pass-list formatting for `cf.br` / `cf.cond_br` (std-surface). Moved
@@ -2966,7 +3040,7 @@
 - `gemm_tuning.rs` (~6192 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `id_subst.rs` (~747 tok, large) — Copyright 2025 STARGA Inc.
 - `memory_address.rs` (~2046 tok, huge) — Copyright 2026 STARGA Inc.
-- `mod.rs` (~634 tok, large) — Copyright 2025 STARGA Inc.
+- `mod.rs` (~682 tok, large) — Copyright 2025 STARGA Inc.
 - `nobuiltin.rs` (~4674 tok, huge) — Copyright 2025 STARGA Inc.
 - `staged_opt.rs` (~2450 tok, huge) — Copyright 2025 STARGA Inc.
 - `str_globals.rs` (~1016 tok, large) — STRLIT-RODATA: read-only globals for String literals (`__mind_strlit_*`): the symbol rule and the
@@ -2995,17 +3069,17 @@
 ### `src/parser/`
 
 - `assert.rs` (~844 tok, large) — Copyright 2026 STARGA Inc.
+- `block_expr.rs` (~1794 tok, huge) — Copyright 2026 STARGA Inc.
 - `dotted_field.rs` (~480 tok, medium) — Copyright 2026 STARGA Inc.
 - `eval_imports.rs` (~2137 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `expand_bimap.rs` (~16635 tok, huge) — An `#[bimap]` attribute on an `enum` declares a one-to-one correspondence
-- `import_list_tests.rs` (~2764 tok, huge) — Completeness of the parser-owned import list.
+- `head.rs` (~1159 tok, large) — Copyright 2026 STARGA Inc.
+- `import_list_tests.rs` (~2971 tok, huge) — Completeness of the parser-owned import list.
 - `lexeme.rs` (~1679 tok, huge) — Copyright 2025 STARGA Inc.
 - `limits.rs` (~1356 tok, large) — Parser limits that keep a later pass off the stack's edge (nesting depth and tree
 - `paths.rs` (~695 tok, large) — Copyright 2026 STARGA Inc.
 - `spelling.rs` (~1973 tok, huge) — Copyright 2025 STARGA Inc.
 - `trivia.rs` (~4061 tok, huge) — Copyright 2025 STARGA Inc.
-- `head.rs` (~729 tok, large) — Copyright 2026 STARGA Inc.
-- `block_expr.rs` (~1124 tok, large) — Copyright 2026 STARGA Inc.
 ### `src/phf/`
 
 - `mod.rs` (~4955 tok, huge) — Copyright 2025 STARGA Inc.
@@ -3015,10 +3089,16 @@
 ### `src/project/`
 
 - `active_module_table_extern_abi_tests.rs` (~1945 tok, huge) — Copyright 2025 STARGA Inc.
-- `active_module_table.rs` (~7515 tok, huge) — Copyright 2025-2026 STARGA Inc.
+### `src/project/active_module_table/`
+
+- `owned_consts.rs` (~544 tok, large) — Copyright 2026 STARGA Inc.
+- `qualified.rs` (~649 tok, large) — Copyright 2025-2026 STARGA Inc.
+### `src/project/`
+
+- `active_module_table.rs` (~7144 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `artifact.rs` (~2673 tok, huge) — Copyright 2025 STARGA Inc.
 - `build_input_snapshot.rs` (~4689 tok, huge) — Copyright 2025 STARGA Inc.
-- `build_lock.rs` (~3260 tok, huge) — Copyright 2026 STARGA Inc.
+- `build_lock.rs` (~3256 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/project/build_lock/`
 
 - `tests.rs` (~1362 tok, large) — Copyright 2026 STARGA Inc.
@@ -3031,20 +3111,20 @@
 - `embedded_entry.rs` (~1402 tok, large) — Copyright 2025-2026 STARGA Inc.
 - `exported_extern.rs` (~1250 tok, large) — Copyright 2025-2026 STARGA Inc.
 - `host_triple.rs` (~992 tok, large) — Copyright 2025-2026 STARGA Inc.
-- `identity.rs` (~3155 tok, huge) — Copyright 2026 STARGA Inc.
+- `identity.rs` (~3492 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/project/identity/`
 
-- `tests.rs` (~1755 tok, huge) — Copyright 2026 STARGA Inc.
+- `tests.rs` (~3273 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/project/`
 
-- `link_binary.rs` (~1879 tok, huge) — Copyright 2026 STARGA Inc.
+- `link_binary.rs` (~1881 tok, huge) — Copyright 2026 STARGA Inc.
 - `link.rs` (~4470 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `module_table.rs` (~8278 tok, huge) — Copyright 2025 STARGA Inc.
 - `native_sources.rs` (~749 tok, large) — Copyright 2026 STARGA Inc.
 - `path_deps.rs` (~1453 tok, large) — Copyright 2026 STARGA Inc.
 - `private_linkage.rs` (~7899 tok, huge) — Copyright 2026 STARGA Inc.
 - `runtime_link.rs` (~2455 tok, huge) — Copyright 2025-2026 STARGA Inc.
-- `single_file_scope.rs` (~7042 tok, huge) — Copyright 2025-2026 STARGA Inc.
+- `single_file_scope.rs` (~7032 tok, huge) — Copyright 2025-2026 STARGA Inc.
 ### `src/project/single_file_scope/`
 
 - `tests.rs` (~2078 tok, huge) — Copyright 2026 STARGA Inc.
@@ -3054,7 +3134,7 @@
 - `import_closure.rs` (~1965 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/project/`
 
-- `source_snapshot.rs` (~608 tok, large) — Copyright 2025-2026 STARGA Inc.
+- `source_snapshot.rs` (~727 tok, large) — Copyright 2025-2026 STARGA Inc.
 - `sources.rs` (~7584 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/project/stdlib/`
 
@@ -3063,9 +3143,10 @@
 
 - `stdlib.rs` (~5368 tok, huge) — Copyright 2025 STARGA Inc.
 - `std_link_set.rs` (~2824 tok, huge) — Copyright 2025-2026 STARGA Inc.
-- `std_struct_schema.rs` (~840 tok, large) — Copyright 2026 STARGA Inc.
+- `std_struct_schema.rs` (~1702 tok, huge) — Copyright 2026 STARGA Inc.
 - `substrate_link.rs` (~5202 tok, huge) — Copyright 2025 STARGA Inc.
 - `toolchain_pin.rs` (~7682 tok, huge) — route rule (see [`Backend`]).
+- `unreached.rs` (~1276 tok, large) — Copyright 2026 STARGA Inc.
 ### `src/`
 
 - `python.rs` (~1082 tok, large) — Copyright 2025 STARGA Inc.
@@ -3075,7 +3156,7 @@
 - `canonical_types.rs` (~1929 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/`
 
-- `qualified_enums.rs` (~7098 tok, huge) — Copyright 2025-2026 STARGA Inc.
+- `qualified_enums.rs` (~6882 tok, huge) — Copyright 2025-2026 STARGA Inc.
 ### `src/runtime/`
 
 - `gpu.rs` (~288 tok, medium) — Experimental GPU backend contract for MIND.
@@ -3088,8 +3169,9 @@
 - `types.rs` (~1105 tok, large) — Shared runtime surface types for execution backends.
 ### `src/shapes/`
 
-- `engine.rs` (~1882 tok, huge) — A rank-N tensor shape represented as a list of extents.
-- `mod.rs` (~4170 tok, huge) — Copyright 2025 STARGA Inc.
+- `broadcast.rs` (~804 tok, large) — Copyright 2026 STARGA Inc.
+- `engine.rs` (~1885 tok, huge) — A rank-N tensor shape represented as a list of extents.
+- `mod.rs` (~3883 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/stdlib/`
 
 - `mod.rs` (~169 tok, small) — Copyright 2025 STARGA Inc.
@@ -3100,22 +3182,23 @@
 - `target.rs` (~6043 tok, huge) — Copyright 2025-2026 STARGA Inc.
 ### `src/test/`
 
-- `imports.rs` (~5979 tok, huge) — Copyright 2025-2026 STARGA Inc.
-- `mod.rs` (~6247 tok, huge) — Copyright 2025 STARGA Inc.
+- `imports.rs` (~5813 tok, huge) — Copyright 2025-2026 STARGA Inc.
+- `mod.rs` (~6248 tok, huge) — Copyright 2025 STARGA Inc.
 - `runner.rs` (~3348 tok, huge) — Copyright 2025 STARGA Inc.
 - `std_import_fns.rs` (~4990 tok, huge) — Copyright 2025-2026 STARGA Inc.
-- `top_level.rs` (~339 tok, medium) — Copyright 2025-2026 STARGA Inc.
+- `top_level.rs` (~588 tok, large) — Copyright 2025-2026 STARGA Inc.
 - `worker.rs` (~5577 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/type_checker/`
 
 - `array_control_flow.rs` (~1096 tok, large) — Copyright 2026 STARGA Inc.
 - `array_lengths.rs` (~5788 tok, huge) — Copyright 2026 STARGA Inc.
+- `call_arity.rs` (~443 tok, medium) — Copyright 2026 STARGA Inc.
 - `canonical_facts.rs` (~2797 tok, huge) — Copyright 2026 STARGA Inc.
 - `canonical_macro.rs` (~58 tok, small) — Copyright 2026 STARGA Inc.
-- `cross_module_types.rs` (~453 tok, medium) — Copyright 2026 STARGA Inc.
+- `cross_module_types.rs` (~454 tok, medium) — Copyright 2026 STARGA Inc.
 - `duplicate_structs.rs` (~424 tok, medium) — Copyright 2026 STARGA Inc.
 - `extern_declarations.rs` (~5745 tok, huge) — Copyright 2026 STARGA Inc.
-- `intrinsic_call_arity.rs` (~2798 tok, huge) — Copyright 2026 STARGA Inc.
+- `intrinsic_call_arity.rs` (~2821 tok, huge) — Copyright 2026 STARGA Inc.
 - `lowering_refusals.rs` (~7107 tok, huge) — Copyright 2026 STARGA Inc.
 - `lowering_refusals_tests.rs` (~4372 tok, huge) — Copyright 2026 STARGA Inc.
 - `nerve_lint.rs` (~7669 tok, huge) — Copyright 2025 STARGA Inc.
@@ -3133,7 +3216,7 @@
 - `std_names.rs` (~2150 tok, huge) — Copyright 2026 STARGA Inc.
 ### `src/type_checker/`
 
-- `return_checks.rs` (~1411 tok, large) — Copyright 2025 STARGA Inc.
+- `return_checks.rs` (~1766 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/type_checker/slice_abi/`
 
 - `aliases.rs` (~3970 tok, huge) — Copyright 2026 STARGA Inc.
@@ -3254,10 +3337,8 @@
 
 - `aggregate_const_run.rs` (~1765 tok, huge) — Copyright 2026 STARGA Inc.
 - `aggshape_reject.rs` (~1842 tok, huge) — Copyright 2025 STARGA Inc.
-- `alias_miscompile_run.rs` (~1287 tok, large) — Copyright 2025 STARGA Inc.
+- `alias_miscompile_run.rs` (~1288 tok, large) — Copyright 2025 STARGA Inc.
 - `alloc_checked_sites.rs` (~3800 tok, huge) — Copyright 2025-2026 STARGA Inc.
-- `range_bound_expr.rs` (~1897 tok, huge) — Copyright 2026 STARGA Inc.
-- `block_expr_value.rs` (~2177 tok, huge) — Copyright 2026 STARGA Inc.
 ### `tests/alloc_checked_support/`
 
 - `rows.rs` (~1234 tok, large) — Copyright 2025-2026 STARGA Inc.
@@ -3285,6 +3366,7 @@
 
 - `audit_repro_manifest_keys.rs` (~1907 tok, huge) — Copyright 2026 STARGA Inc.
 - `audit_repro_profiles.rs` (~3949 tok, huge) — Copyright 2026 STARGA Inc.
+- `autodiff_loop_refusal.rs` (~1298 tok, large) — Copyright 2026 STARGA Inc. Licensed under the Apache License, Version 2.0.
 ### `tests/autodiff/`
 
 - `matmul_gradient.mind` (~167 tok, small) — Autodiff test: MatMul gradient computation
@@ -3292,7 +3374,6 @@
 
 - `autodiff_preview.rs` (~398 tok, medium) — Copyright 2025 STARGA Inc.
 - `autodiff.rs` (~2672 tok, huge) — Gradient for x*x accumulates two paths: d/dx (x*x) = x + x.
-- `autodiff_loop_refusal.rs` (~1300 tok, huge) — Copyright 2026 STARGA Inc. Licensed under the Apache License, Version 2.0.
 ### `tests/autodiff/`
 
 - `simple_gradient.mind` (~80 tok, small) — Autodiff test: Simple scalar gradient
@@ -3310,19 +3391,22 @@
 - `blas_smoke.rs` (~6312 tok, huge) — Copyright 2025 STARGA Inc.
 - `blas_vec_q16_smoke.rs` (~5743 tok, huge) — Copyright 2025 STARGA Inc.
 - `blas_vec_smoke.rs` (~2163 tok, huge) — Copyright 2025 STARGA Inc.
+- `block_expr_value.rs` (~2765 tok, huge) — Copyright 2026 STARGA Inc.
 - `bool_literal_value_run.rs` (~740 tok, large) — Copyright 2025 STARGA Inc.
 - `bug6_tuple_destructure_u64_run.rs` (~1360 tok, large) — Copyright 2025 STARGA Inc.
 - `bug_f4_closure_shadow_run.rs` (~1567 tok, huge) — Copyright 2025 STARGA Inc.
 ### `tests/build_run_blocker_parts/`
 
+- `evidence.rs` (~755 tok, large) — Copyright 2026 STARGA Inc.
 - `literals.rs` (~3301 tok, huge) — Copyright 2025 STARGA Inc.
 ### `tests/`
 
-- `build_run_runnable_blocker_gate.rs` (~5600 tok, huge) — Copyright 2025 STARGA Inc. Licensed under the Apache License, Version 2.0.
+- `build_run_runnable_blocker_gate.rs` (~5585 tok, huge) — Copyright 2025 STARGA Inc. Licensed under the Apache License, Version 2.0.
 - `bytes_buffer_run.rs` (~669 tok, large) — Copyright 2025 STARGA Inc.
 - `bytes_fixed_into_vec_run.rs` (~1764 tok, huge) — Copyright 2025 STARGA Inc.
 - `bytes_zero_run.rs` (~843 tok, large) — Copyright 2025 STARGA Inc.
 - `call_arity_check_cli.rs` (~1642 tok, huge) — Copyright 2025 STARGA Inc.
+- `call_arity_places_run.rs` (~879 tok, large) — Copyright 2026 STARGA Inc.
 - `canonical_source_bridge.rs` (~3130 tok, huge) — The ordinary evaluator retains its unit-placeholder return convention.
 - `capability_refusal_cause_scan.rs` (~3400 tok, huge) — Copyright 2025 STARGA Inc.
 - `cerebras_stencil_tile.rs` (~1929 tok, huge) — Copyright 2025-2026 STARGA Inc.
@@ -3348,12 +3432,13 @@
 - `blocker_support.rs` (~535 tok, large) — Copyright 2025 STARGA Inc.
 - `gate.rs` (~4999 tok, huge) — Copyright 2025 STARGA Inc.
 - `json_canon_kat.rs` (~1057 tok, large) — Copyright 2025 STARGA Inc.
+- `legs.rs` (~1520 tok, huge) — Copyright 2026 STARGA Inc.
 - `mic_record.rs` (~2694 tok, huge) — Copyright 2026 STARGA Inc.
-- `mod.rs` (~3331 tok, huge) — Copyright 2025 STARGA Inc.
+- `mod.rs` (~3341 tok, huge) — Copyright 2025 STARGA Inc.
+- `project_parity.rs` (~2274 tok, huge) — Copyright 2026 STARGA Inc.
 - `x509_so.rs` (~1351 tok, large) — Copyright 2025-2026 STARGA Inc.
 - `xsi_gate.rs` (~4684 tok, huge) — Copyright 2025 STARGA Inc.
 - `xsi_workloads.rs` (~606 tok, large) — Copyright 2025 STARGA Inc.
-- `legs.rs` (~1098 tok, large) — Copyright 2026 STARGA Inc.
 ### `tests/`
 
 - `compound_assign.rs` (~984 tok, large) — Copyright 2025 STARGA Inc.
@@ -3564,7 +3649,12 @@
 - `diagnostics_parse.rs` (~3393 tok, huge) — Copyright 2025 STARGA Inc.
 - `diagnostics.rs` (~688 tok, large) — Copyright 2025 STARGA Inc.
 - `digit_separator_run.rs` (~606 tok, large) — Copyright 2025 STARGA Inc.
-- `div_trap_engine_parity.rs` (~3706 tok, huge) — Copyright 2025-2026 STARGA Inc.
+- `div_trap_engine_parity.rs` (~3096 tok, huge) — Copyright 2025-2026 STARGA Inc.
+### `tests/div_trap_engine_parity/`
+
+- `widths.rs` (~694 tok, large) — Copyright 2026 STARGA Inc.
+### `tests/`
+
 - `dot_enum_variant_run.rs` (~756 tok, large) — Copyright 2025 STARGA Inc.
 - `dot_variants.rs` (~284 tok, medium) — Copyright 2025 STARGA Inc.
 - `duplicate_struct_declarations.rs` (~576 tok, large) — Copyright 2026 STARGA Inc.
@@ -3575,7 +3665,7 @@
 - `enum_match_run.rs` (~2310 tok, huge) — Copyright 2025 STARGA Inc.
 - `enum_soundness.rs` (~1411 tok, large) — Copyright 2025 STARGA Inc.
 - `enum_struct_variant_run.rs` (~1280 tok, large) — Copyright 2025 STARGA Inc.
-- `evaluator_declared_width.rs` (~5277 tok, huge) — Copyright 2025 STARGA Inc.
+- `evaluator_declared_width.rs` (~5280 tok, huge) — Copyright 2025 STARGA Inc.
 - `evidence_identity.rs` (~3399 tok, huge) — Copyright 2026 STARGA Inc.
 - `evidence_release_smoke.rs` (~5498 tok, huge) — Copyright 2026 STARGA Inc.
 - `exec_basic.rs` (~785 tok, large) — Copyright 2025 STARGA Inc.
@@ -3603,7 +3693,7 @@
 - `fixed_array_binding_lengths.rs` (~462 tok, medium) — Copyright 2026 STARGA Inc.
 - `fixed_array_narrow_assignment_types.rs` (~376 tok, medium) — Copyright 2026 STARGA Inc.
 - `fixed_array_return_lengths.rs` (~3080 tok, huge) — Copyright 2026 STARGA Inc.
-- `fixed_array_struct_field_run.rs` (~6786 tok, huge) — Copyright 2026 STARGA Inc.
+- `fixed_array_struct_field_run.rs` (~6790 tok, huge) — Copyright 2026 STARGA Inc.
 ### `tests/fixtures/`
 
 - `alloc_checked_rows_0106.tsv` (~3504 tok, huge) — # ALLOC-CHECKED rows (0.10.6, choice ii): path, mic@3 sha256 at the base (bdf1be
@@ -3691,6 +3781,7 @@
 - `lane_source_array_value.mind` (~27 tok, tiny) — lane.source.array_value: an array returned as a value.
 - `lane_source_assert.mind` (~27 tok, tiny) — lane.source.assert: an assert statement.
 - `lane_source_binding_type.mind` (~29 tok, tiny) — lane.source.binding_type: a let bound to a unit value.
+- `lane_source_block.mind` (~67 tok, small) — lane.source.block: a block in expression position. The String literal keeps this file out of the
 - `lane_source_cast.mind` (~30 tok, tiny) — lane.source.cast: a cast the lane does not lower (f64 to i32).
 - `lane_source_closure.mind` (~30 tok, tiny) — lane.source.closure: a closure value.
 - `lane_source_const_attributes.mind` (~29 tok, tiny) — lane.source.const_attributes: an attributed const.
@@ -3878,7 +3969,7 @@
 - `z.mind` (~56 tok, small) — No module of `k`'s import closure imports this one. It stores a value of
 ### `tests/fixtures/`
 
-- `strlit_unchanged_rebless.tsv` (~10963 tok, huge) — # STRLIT-RODATA proof 2 class rows. A literal-free path whose bytes differ from 
+- `strlit_unchanged_rebless.tsv` (~12944 tok, huge) — # STRLIT-RODATA proof 2 class rows. A literal-free path whose bytes differ from 
 - `test_phase_b_all_pass.mind` (~67 tok, small) — RFC 0008 Phase B test fixture — both tests pass.
 - `test_phase_b_one_fail.mind` (~80 tok, small) — RFC 0008 Phase B test fixture — one pass, one fail.
 ### `tests/fixtures/tls13_client/`
@@ -4001,11 +4092,29 @@
 - `intrinsic_call_arity_build.rs` (~3267 tok, huge) — Copyright 2026 STARGA Inc.
 - `intrinsic_call_arity.rs` (~3490 tok, huge) — Copyright 2026 STARGA Inc.
 - `int_suffix_literal.rs` (~883 tok, large) — Copyright 2025 STARGA Inc.
+### `tests/int_types_run/`
+
+- `members.rs` (~1703 tok, huge) — Copyright 2026 STARGA Inc.
+### `tests/`
+
+- `int_types_run.rs` (~3164 tok, huge) — Copyright 2026 STARGA Inc.
+### `tests/int_types_run/`
+
+- `scopes.rs` (~1366 tok, large) — Copyright 2026 STARGA Inc.
+- `widths.rs` (~2198 tok, huge) — Copyright 2026 STARGA Inc.
+### `tests/`
+
+- `int_types_table_run.rs` (~1893 tok, huge) — Copyright 2026 STARGA Inc.
+### `tests/int_types_table_run/`
+
+- `values.rs` (~1574 tok, huge) — Copyright 2026 STARGA Inc.
+### `tests/`
+
 - `invariant_block_run.rs` (~675 tok, large) — Copyright 2025 STARGA Inc.
 - `invariant_check_run.rs` (~650 tok, large) — Copyright 2025 STARGA Inc.
 - `ir_core.rs` (~1697 tok, huge) — Ensure the unused const is kept alive in the SSA namespace but removed from code.
 - `ir_load_save.rs` (~1257 tok, large) — Copyright 2025 STARGA Inc.
-- `ir_lower.rs` (~1894 tok, huge) — Copyright 2025 STARGA Inc.
+- `ir_lower.rs` (~1905 tok, huge) — Copyright 2025 STARGA Inc.
 - `ir_negative_literals.rs` (~1741 tok, huge) — Copyright 2025 STARGA Inc.
 - `ir_stub.rs` (~219 tok, medium) — Copyright 2025 STARGA Inc.
 ### `tests/ir_verification/`
@@ -4188,7 +4297,7 @@
 - `use_no_semi.mind` (~10 tok, tiny) — fn main() -> i64 {
 ### `tests/lang_conformance/`
 
-- `KNOWN_GAPS.tsv` (~2355 tok, huge) — # Rows where the compiler of this tree differs from the expected verdict (see do
+- `KNOWN_GAPS.tsv` (~2362 tok, huge) — # Rows where the compiler of this tree differs from the expected verdict (see do
 ### `tests/lang_conformance/lexical/`
 
 - `err_E1001_utf8.mind` (binary, 54 bytes)
@@ -4366,7 +4475,7 @@
 - `mic3_cli_emit.rs` (~4667 tok, huge) — Copyright 2025 STARGA Inc.
 - `mic3_const_dense_tensor_roundtrip.rs` (~2592 tok, huge) — Copyright 2026 STARGA Inc.
 - `mic3_parser_dos.rs` (~1891 tok, huge) — Copyright 2025 STARGA Inc.
-- `mic3_unchanged_proofs.rs` (~4147 tok, huge) — Copyright 2025 STARGA Inc.
+- `mic3_unchanged_proofs.rs` (~4201 tok, huge) — Copyright 2025 STARGA Inc.
 - `micb_dos_reject.rs` (~2341 tok, huge) — Copyright 2025 STARGA Inc.
 - `mindc_artifact_name.rs` (~4118 tok, huge) — Copyright 2025 STARGA Inc.
 - `mindc_build_folder_trust.rs` (~3741 tok, huge) — Copyright 2026 STARGA Inc.
@@ -4482,7 +4591,12 @@
 - `mindc_test_eval_blockers_parity.rs` (~3025 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `mindc_test_eval_float_compare_parity.rs` (~2455 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `mindc_test_eval_parity.rs` (~3505 tok, huge) — Copyright 2025-2026 STARGA Inc.
-- `mindc_test_eval_sum_methods_parity.rs` (~2419 tok, huge) — Copyright 2026 STARGA Inc.
+- `mindc_test_eval_sum_methods_parity.rs` (~2903 tok, huge) — Copyright 2026 STARGA Inc.
+### `tests/mindc_test_eval_sum_methods_parity/`
+
+- `unwrap_or.rs` (~553 tok, large) — Copyright 2026 STARGA Inc.
+### `tests/`
+
 - `mindc_test_evaluator_issues.rs` (~6042 tok, huge) — Copyright 2025 STARGA Inc.
 - `mindc_test_imports.rs` (~6333 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `mindc_test_nested_modules.rs` (~1901 tok, huge) — Copyright 2025-2026 STARGA Inc.
@@ -4491,17 +4605,23 @@
 ### `tests/mindfuzz_corpus_floor/`
 
 - `mod.rs` (~855 tok, large) — Corpus-size floor for the differential determinism fuzzer.
+### `tests/mindfuzz_cross_substrate/`
+
+- `known_divergence.tsv` (~424 tok, medium) — # Known cross-engine divergences (lane B1). One reproducer per row; the run asse
 ### `tests/mindfuzz_cross_substrate/known_environmental/`
 
 - `README.md` (~314 tok, medium) — Known-environmental fuzzer artifacts
 - `seed_deadbeef_prog000_e1001_bitwise.mind` (~242 tok, medium) — NOT A DIVERGENCE — misfiled build-capability refusal (issue #72 fuzzer).
+### `tests/mindfuzz_cross_substrate/`
+
+- `mic3vm.rs` (~3890 tok, huge) — Copyright 2025 STARGA Inc.
 ### `tests/mindfuzz_cross_substrate/reproducers/`
 
 - `fuzz_oracle_failure_seed_deadbeef_prog000.mind` (~218 tok, medium) — ORACLE FAILURE — a stage did not complete; NOT a proven cross-substrate divergence (issue #72 fuzzer)
 - `fuzz_oracle_failure_seed_deadbeef_prog006.mind` (~157 tok, small) — DIVERGENCE REPRODUCER (issue #72 fuzzer)
 ### `tests/`
 
-- `mindfuzz_cross_substrate.rs` (~16677 tok, huge) — Copyright 2025 STARGA Inc.
+- `mindfuzz_cross_substrate.rs` (~13607 tok, huge) — Copyright 2025 STARGA Inc.
 ### `tests/mindfuzz_cross_substrate/staged/`
 
 - `manifest.tsv` (~357 tok, medium) — scalar_arith_step000	f	3735928559	64	5e39820a2a8325417e39057f19ba9bceec01bd2068c
@@ -4519,6 +4639,12 @@
 - `scalar_arith_step004.mind` (~184 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
 - `scalar_arith_step005.mind` (~188 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
 - `scalar_arith_step006.mind` (~188 tok, small) — MIND-Fuzz seed: small pure-integer scalar function.
+### `tests/mindfuzz_cross_substrate/xengine/`
+
+- `eval_legs.rs` (~1371 tok, large) — Copyright 2026 STARGA Inc.
+- `known.rs` (~2111 tok, huge) — Copyright 2026 STARGA Inc.
+- `mod.rs` (~2069 tok, huge) — Copyright 2026 STARGA Inc.
+- `proc_legs.rs` (~1789 tok, huge) — Copyright 2026 STARGA Inc.
 ### `tests/mlir_bool_merge_width_run/`
 
 - `probes.rs` (~3046 tok, huge) — Copyright 2026 STARGA Inc.
@@ -4545,7 +4671,7 @@
 - `mlir_lowering.rs` (~1588 tok, huge)
 - `mlir_memory_addresses.rs` (~3673 tok, huge) — Copyright 2026 STARGA Inc.
 - `mlir_opt.rs` (~474 tok, medium) — Copyright 2025 STARGA Inc.
-- `mlir_symbolic_dim_print.rs` (~1399 tok, large) — Copyright 2026 STARGA Inc.
+- `mlir_symbolic_dim_print.rs` (~2739 tok, huge) — Copyright 2026 STARGA Inc.
 - `mlir_terminator_last_op.rs` (~1397 tok, large) — Copyright 2026 STARGA Inc.
 - `mlir_toolchain_diagnostics.rs` (~2153 tok, huge) — Copyright 2026 STARGA Inc.
 - `mlkem768_driver.py` (~1699 tok, huge) — # Reference-vector driver for std/mlkem768.mind (pure-MIND ML-KEM-768,
@@ -4554,7 +4680,7 @@
 - `module_enum_match_run.rs` (~984 tok, large) — Copyright 2025 STARGA Inc.
 - `module_non_fn_call_reject.rs` (~1215 tok, large) — Copyright 2025 STARGA Inc.
 - `module_path_reference.rs` (~619 tok, large) — Copyright 2026 STARGA Inc.
-- `module_size_ratchet.rs` (~4411 tok, huge) — Copyright 2025 STARGA Inc.
+- `module_size_ratchet.rs` (~4637 tok, huge) — Copyright 2025 STARGA Inc.
 - `module_split_guard.rs` (~1129 tok, large) — Copyright 2025 STARGA Inc.
 - `multimodule_determinism_run.rs` (~4292 tok, huge) — Copyright 2025 STARGA Inc.
 - `narrow_call_abi.rs` (~1344 tok, large) — Copyright 2025 STARGA Inc.
@@ -4631,7 +4757,7 @@
 
 - `native_lane_gpu_loader.rs` (~8251 tok, huge) — Copyright 2026 STARGA Inc.
 - `native_lane_open_parity.rs` (~3403 tok, huge) — Copyright 2026 STARGA Inc.
-- `native_lane_refusal_keys.rs` (~5357 tok, huge) — Copyright 2026 STARGA Inc.
+- `native_lane_refusal_keys.rs` (~5364 tok, huge) — Copyright 2026 STARGA Inc.
 - `native_lane_request_fixtures.rs` (~4516 tok, huge) — Copyright 2026 STARGA Inc.
 - `native_lane_std_seed_calls.rs` (~2236 tok, huge) — Copyright 2026 STARGA Inc.
 - `native_mlir_hint.rs` (~387 tok, medium) — Copyright 2025 STARGA Inc.
@@ -4647,15 +4773,27 @@
 - `nested_mut_thread_run.rs` (~1520 tok, huge) — Copyright 2025 STARGA Inc.
 - `nested_project_import_scope_run.rs` (~3562 tok, huge) — Copyright 2026 STARGA Inc.
 - `non_final_catch_all_match_run.rs` (~861 tok, large) — Copyright 2025 STARGA Inc. Licensed under the Apache License, Version 2.0.
-- `non_test_rust_line_notes.tsv` (~3581 tok, huge) — date	delta	from	to	reason	replaced_by
-- `non_test_rust_line_ratchet.rs` (~5522 tok, huge) — Copyright 2026 STARGA Inc.
+- `non_test_rust_line_notes.tsv` (~6165 tok, huge) — date	delta	from	to	reason	replaced_by
+- `non_test_rust_line_ratchet.rs` (~5475 tok, huge) — Copyright 2026 STARGA Inc.
 - `open_error_kat.mind` (~344 tok, medium) — Author: STARGA Inc.
 - `open_error_kat.rs` (~1163 tok, large) — Copyright 2026 STARGA Inc.
+### `tests/operand_order_run/`
+
+- `blocks.rs` (~1635 tok, huge) — Copyright 2026 STARGA Inc.
+- `random.rs` (~995 tok, large) — Copyright 2026 STARGA Inc.
+### `tests/`
+
+- `operand_order_run.rs` (~1655 tok, huge) — Copyright 2026 STARGA Inc.
+### `tests/operand_order_run/`
+
+- `scopes.rs` (~2919 tok, huge) — Copyright 2026 STARGA Inc.
+### `tests/`
+
 - `ops_registry.rs` (~114 tok, small)
 - `package_basic.rs` (~491 tok, medium) — Copyright 2025 STARGA Inc.
 - `package_traversal.rs` (~905 tok, large) — Copyright 2025 STARGA Inc.
 - `parse_match_and_ref.rs` (~3704 tok, huge) — Copyright 2025 STARGA Inc.
-- `parse_phase10_surface.rs` (~4988 tok, huge) — Parse-target tests for Phase 10.5 / 10.6 surface-syntax acceptance.
+- `parse_phase10_surface.rs` (~4989 tok, huge) — Parse-target tests for Phase 10.5 / 10.6 surface-syntax acceptance.
 - `parser_trivia.rs` (~2706 tok, huge) — Copyright 2025 STARGA Inc.
 - `parser_unsigned_i64_literals.rs` (~1544 tok, huge) — Copyright 2025 STARGA Inc.
 - `parse_try_operator.rs` (~1194 tok, large) — Copyright 2025 STARGA Inc.
@@ -4671,7 +4809,9 @@
 - `public_cpu_native_link.rs` (~3345 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `qualified_enum_explicit_sources.rs` (~3767 tok, huge) — Copyright 2026 STARGA Inc.
 - `qualified_enum_run.rs` (~4729 tok, huge) — Copyright 2025 STARGA Inc.
+- `range_bound_expr.rs` (~2373 tok, huge) — Copyright 2026 STARGA Inc.
 - `reap_threshold.rs` (~2108 tok, huge) — Copyright 2025 STARGA Inc.
+- `receiver_types_run.rs` (~2849 tok, huge) — Copyright 2026 STARGA Inc.
 - `reductions_grad.rs` (~390 tok, medium) — Copyright 2025 STARGA Inc.
 - `reductions_preview.rs` (~390 tok, medium) — Copyright 2025 STARGA Inc.
 - `_ref_mic3_dump.rs` (~3686 tok, huge) — Committed self-host reference generator (A9b): reconstruct
@@ -4940,6 +5080,11 @@
 ### `tests/shapes/`
 
 - `broadcast_compatible.mind` (~77 tok, small) — Shape test: Compatible broadcasting
+### `tests/`
+
+- `shapes_broadcast_diag.rs` (~1903 tok, huge) — Copyright 2025 STARGA Inc.
+### `tests/shapes/`
+
 - `broadcast_incompatible.mind` (~76 tok, small) — Shape test: Incompatible broadcasting
 ### `tests/`
 
@@ -4996,7 +5141,7 @@
 - `std_fs_append_run.rs` (~879 tok, large) — Copyright 2026 STARGA Inc.
 - `std_https_deadline.rs` (~643 tok, large) — Copyright 2026 STARGA Inc.
 - `std_https_loopback.rs` (~1559 tok, huge) — Copyright 2026 STARGA Inc.
-- `std_https_network_safe.rs` (~5337 tok, huge) — Copyright 2026 STARGA Inc.
+- `std_https_network_safe.rs` (~5328 tok, huge) — Copyright 2026 STARGA Inc.
 - `std_https_openssl.rs` (~5427 tok, huge) — Copyright 2026 STARGA Inc.
 - `std_import_admission_parity.rs` (~3299 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `std_import_position.rs` (~2687 tok, huge) — Copyright 2026 STARGA Inc.
@@ -5106,8 +5251,8 @@
 ### `tests/support/`
 
 - `file_read_directory.rs` (~2522 tok, huge) — Copyright 2025-2026 STARGA Inc.
-- `fmt_idempotence_bare_legacy_parse_skips.tsv` (~6314 tok, huge) — examples/anthropobrot.mind
-- `fmt_idempotence_bare_lists.rs` (~1858 tok, huge) — Copyright 2026 STARGA Inc.
+- `fmt_idempotence_bare_legacy_parse_skips.tsv` (~6351 tok, huge) — examples/anthropobrot.mind
+- `fmt_idempotence_bare_lists.rs` (~1887 tok, huge) — Copyright 2026 STARGA Inc.
 - `g2_capability_ratchet.rs` (~883 tok, large) — Copyright 2026 STARGA Inc.
 - `g2_compile_result.rs` (~364 tok, medium) — Copyright 2026 STARGA Inc.
 - `g2_policy_rejections.rs` (~755 tok, large) — Copyright 2026 STARGA Inc.
@@ -5126,6 +5271,7 @@
 - `x509_literals_program.rs` (~943 tok, large) — Copyright 2026 STARGA Inc.
 ### `tests/`
 
+- `surface_profile_refusals.rs` (~1034 tok, large) — Copyright 2026 STARGA Inc.
 - `target_cerebras.rs` (~340 tok, medium) — Cerebras backend target — first-class surface tests.
 - `tensor_broadcast.rs` (~995 tok, large) — Copyright 2025 STARGA Inc.
 - `tensor_buffers.rs` (~517 tok, large) — Copyright 2025 STARGA Inc.
@@ -5168,6 +5314,7 @@
 - `typo_reject.rs` (~1127 tok, large) — Copyright 2025 STARGA Inc.
 - `u64_cast_signed_compare_run.rs` (~832 tok, large) — Copyright 2025 STARGA Inc.
 - `u64_tag_survival_run.rs` (~2732 tok, huge) — Copyright 2025 STARGA Inc.
+- `unreached_source_run.rs` (~682 tok, large) — Copyright 2026 STARGA Inc.
 - `v04_mirror_vector_dump.rs` (~7866 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `v04_value_id_boundary.rs` (~4189 tok, huge) — Copyright 2025-2026 STARGA Inc.
 - `value_if_comparison.rs` (~763 tok, large) — Copyright 2025 STARGA Inc.
