@@ -135,6 +135,16 @@ fn ck_old_twice(t: i64) -> i64 {
     ck_names_errors(t, 1, "src/main.mind", "result 1 modules 3\nerror scope::duplicate_module_path lib/b.mind src/lib/b.mind");
     ck_names_errors(t, 2, "", "result 1 modules 3\nerror scope::duplicate_module_path lib/b.mind src/lib/b.mind");
     ck_names_errors(t, 3, "", "result 1 modules 3\nerror scope::duplicate_module_path lib/b.mind src/lib/b.mind");
+    // The entry reaches neither. Without a local import it is alone, and the list does not count.
+    ck_file(t, "src/core/x.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_old_main(t, "import core.x;\n");
+    ck_old_list(t, "\"lib/b.mind\", \"src/lib/b.mind\", \"src/core/x.mind\"");
+    ck_names_errors(t, 3, "", "result 1 modules 4\nerror scope::duplicate_module_path lib/b.mind src/lib/b.mind");
+    ck_old_main(t, "");
+    ck_names_errors(t, 0, "", "result 0 modules 4\nnote scope::duplicate_module_path lib/b.mind src/lib/b.mind");
+    ck_names_errors(t, 1, "src/main.mind", "result 0 modules 1");
+    ck_names_errors(t, 2, "", "result 1 modules 4\nerror scope::duplicate_module_path lib/b.mind src/lib/b.mind");
+    ck_names_errors(t, 3, "", "result 0 modules 1");
     // `lib.mind` of the project folder has the name of the entry.
     ck_old_app(t, "old-twice-top", "import core.x;\n");
     ck_old_list(t, "\"lib.mind\", \"src/core/x.mind\"");
