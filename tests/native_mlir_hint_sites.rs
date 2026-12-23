@@ -140,8 +140,8 @@ fn the_shadow_diagnostic_help_carries_the_build_advice() {
     assert_site(
         FOR_SHADOW,
         "(native.loop_body_shadow)",
-        "help: rename the inner `x`, or rerun with `--backend mlir`\n",
-        "help: rename the inner `x`\n",
+        "help: give the let `x` another name, or rerun with `--backend mlir`\n",
+        "help: give the let `x` another name\n",
         None,
     );
 }

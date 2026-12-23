@@ -167,7 +167,8 @@ pub(super) fn refuse_shadowing(
         let start = s.inner.start().saturating_sub(lo).min(file.len());
         let end = s.inner.end().saturating_sub(lo).min(file.len()).max(start);
         d.span = Some(Span::from_offsets(file, start, end, Some(path)));
-        d.help = Some(format!("rename the inner `{}`{MLIR_OR}", s.name));
+        let (kind, name) = (s.inner_kind, &s.name);
+        d.help = Some(format!("give the {kind} `{name}` another name{MLIR_OR}"));
         rendered.push(render(std::slice::from_ref(&d), file));
     }
     let names: BTreeSet<&str> = shadows.iter().map(|s| s.name.as_str()).collect();
