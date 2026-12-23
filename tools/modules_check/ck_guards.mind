@@ -152,6 +152,13 @@ fn ck_guard_links(t: i64) -> i64 {
     ck_link(t, "../other/Mind.toml", "p/Mind.toml");
     ck_enter(api_at(t, "p"));
     ck_load(t, 1, "src/main.mind", "", "result 2\nerror type_check::E2042 p/src/main.mind:1:1");
+    // The system finds the target when it was opened for the project around both before.
+    ck_toml(t, "");
+    ck_file(t, "x.mind", "fn main() -> i64 { 0 }\n");
+    ck_enter(api_at(t, "p"));
+    api_empty(t);
+    api_open_is(t, "../x.mind", "open 0 errors 0 root .");
+    api_codes(t, api_load(t, 1, "src/main.mind"), "result 2\nerror type_check::E2042");
     ck_number(t, ck_shell(t, "rm p/Mind.toml && cp other/Mind.toml p/real.toml && ln -s real.toml p/Mind.toml"), 0);
     ck_enter(api_at(t, "p"));
     ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.a")
@@ -174,6 +181,9 @@ fn ck_guard_keys(t: i64) -> i64 {
     ck_case(t, "gua-keys");
     ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
     ck_toml(t, "[features]\na = []\n[x.y]\nk = 1\n[x]\ny.z = 2\n");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::invalid Mind.toml");
+    // Also one that the header made on its way.
+    ck_toml(t, "[x.y.z]\nk = 1\n[x]\ny.w = 2\n");
     ck_load(t, 2, "", "", "result 2\nerror manifest::invalid Mind.toml");
     ck_toml(t, "[x.y]\nk = 1\n[x]\nw.z = 2\nw.v = 3\n");
     ck_load(t, 2, "", "", "result 0\nnote manifest::unused_key Mind.toml\nbuild crate")
@@ -199,6 +209,13 @@ fn ck_guard_left_out(t: i64) -> i64 {
     ck_file(t, "src/main.mind", "fn h() -> i64 { 1 }\nfn main() -> i64 { h() }\n");
     ck_file(t, "src/z.mind", "fn h() -> i64 { 2 }\n");
     ck_load(t, 2, "", "", "result 0\nbuild crate crate.z");
+    ck_file(t, "src/z.mind", "pub fn h() -> i64 { 2 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate crate.z");
+    // Two other files share the name.
+    ck_file(t, "src/main.mind", "pub fn h() -> i64 { 1 }\nfn main() -> i64 { h() }\n");
+    ck_file(t, "src/y.mind", "pub fn h() -> i64 { 3 }\n");
+    ck_file(t, "src/z.mind", "fn h() -> i64 { 2 }\n");
+    ck_load(t, 2, "", "", "result 0\nnote build::not_reached src/y.mind:1:1\nbuild crate crate.z\nalso crate.y");
     // A circle through a file that is left out is none.
     ck_case(t, "gua-circle");
     ck_names_main(t);
