@@ -1,0 +1,225 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What a fn under a numeric policy may hold: its signature, its statements and the
+// reduction shape of its loops.
+
+import std.vec;
+import nb_prim_desc;
+import nb_lastdef;
+import nbt_fvc_names;
+import nb_attr_mark;
+import nb_lex_kinds;
+import nb_lex_words;
+import nb_parse_skip;
+
+pub fn policy_body_start(toks: Vec, i: i64) -> i64 {
+    if at_eof(toks, i) == 1 {
+        return 0 - 1;
+    }
+    if tok_kind(toks, i) == tk_semi() {
+        return 0 - 1;
+    }
+    if tok_kind(toks, i) == tk_lbrace() {
+        return i;
+    }
+    policy_body_start(toks, i + 1)
+}
+
+pub fn policy_name_is_q16_mul(buf: i64, toks: Vec, fnpos: i64) -> i64 {
+    let lo: i64 = tok_lo(toks, fnpos + 1);
+    let hi: i64 = tok_hi(toks, fnpos + 1);
+    if tc_fvc_eq2(tc_fvc_word(buf, lo, hi, 0), 0, hi - lo, 30528410094023025, 0, 7) == 1 {
+        return 1;
+    }
+    0
+}
+
+pub fn policy_fn_defined(buf: i64, toks: Vec, lo: i64, hi: i64, i0: i64) -> i64 {
+    let mut i: i64 = i0;
+    let mut hit: i64 = 0;
+    while hit + at_eof(toks, i) == 0 {
+        hit = policy_fn_at(buf, toks, lo, hi, i);
+        i = i + 1;
+    }
+    hit
+}
+// 1 when `fn NAME` at i names [lo, hi).
+pub fn policy_fn_at(buf: i64, toks: Vec, lo: i64, hi: i64, i: i64) -> i64 {
+    if tok_kind(toks, i) == tk_kw_fn() {
+        if tok_kind(toks, i + 1) == tk_ident() {
+            if span_bytes_equal(buf, lo, hi, tok_lo(toks, i + 1), tok_hi(toks, i + 1)) == 1 {
+                return 1;
+            }
+        }
+    }
+    0
+}
+
+pub fn policy_signature_valid(buf: i64, toks: Vec, i: i64, end: i64, flags: i64) -> i64 {
+    if i >= end {
+        return 1;
+    }
+    if (flags & 4) != 0 {
+        if tok_kind(toks, i) == tk_ident() {
+            let lo: i64 = tok_lo(toks, i);
+            let hi: i64 = tok_hi(toks, i);
+            if prim_code_is_float(prim_code_of(buf, lo, hi)) == 1 {
+                return 0;
+            }
+        }
+    }
+    policy_signature_valid(buf, toks, i + 1, end, flags)
+}
+
+pub fn policy_span_seen(buf: i64, toks: Vec, lo: i64, hi: i64, i: i64, end: i64) -> i64 {
+    if i >= end {
+        return 0;
+    }
+    if tok_kind(toks, i) == tk_ident() {
+        if span_bytes_equal(buf, lo, hi, tok_lo(toks, i), tok_hi(toks, i)) == 1 {
+            return 1;
+        }
+    }
+    policy_span_seen(buf, toks, lo, hi, i + 1, end)
+}
+
+pub fn policy_stmt_end(toks: Vec, i: i64, end: i64) -> i64 {
+    if i >= end {
+        return end;
+    }
+    if tok_kind(toks, i) == tk_semi() {
+        return i;
+    }
+    policy_stmt_end(toks, i + 1, end)
+}
+
+pub fn policy_branch_reads_assigned(buf: i64, toks: Vec, clo: i64, chi: i64, i: i64, end: i64) -> i64 {
+    if i >= end {
+        return 0;
+    }
+    if tok_kind(toks, i) == tk_lbrace() {
+        return policy_branch_reads_assigned(buf, toks, clo, chi, skip_balanced_brace(toks, i + 1, 1), end);
+    }
+    if tok_kind(toks, i) == tk_ident() {
+        if tok_kind(toks, i + 1) == tk_eq() {
+            if policy_span_seen(buf, toks, tok_lo(toks, i), tok_hi(toks, i), clo, chi) == 1 {
+                return 1;
+            }
+        }
+    }
+    policy_branch_reads_assigned(buf, toks, clo, chi, i + 1, end)
+}
+
+pub fn policy_if_reduces(buf: i64, toks: Vec, i: i64, end: i64) -> i64 {
+    let open: i64 = policy_body_start(toks, i + 1);
+    if open < 0 {
+        return 0;
+    }
+    if open >= end {
+        return 0;
+    }
+    let after: i64 = skip_balanced_brace(toks, open + 1, 1);
+    if policy_branch_reads_assigned(buf, toks, i + 1, open, open + 1, after - 1) == 1 {
+        return 1;
+    }
+    if tok_kind(toks, after) == tk_kw_else() {
+        if tok_kind(toks, after + 1) == tk_lbrace() {
+            let else_after: i64 = skip_balanced_brace(toks, after + 2, 1);
+            if policy_branch_reads_assigned(buf, toks, i + 1, open, after + 2, else_after - 1) == 1 {
+                return 1;
+            }
+        }
+    }
+    0
+}
+
+// Token-level mirror of the two reduction shapes used by nerve_lint: an
+// assignment that reads its own target, or a direct branch assignment selected
+// by a condition that reads the target. Merely assigning a loop counter from an
+// independent value is not a reduction.
+pub fn policy_loop_reduces(buf: i64, toks: Vec, end: i64, i: i64) -> i64 {
+    if i >= end {
+        return 0;
+    }
+    if tok_kind(toks, i) == tk_ident() {
+        if tok_kind(toks, i + 1) == tk_eq() {
+            let lo: i64 = tok_lo(toks, i);
+            let hi: i64 = tok_hi(toks, i);
+            let rhs_end: i64 = policy_stmt_end(toks, i + 2, end);
+            if policy_span_seen(buf, toks, lo, hi, i + 2, rhs_end) == 1 {
+                return 1;
+            }
+        }
+    }
+    if tok_kind(toks, i) == tk_kw_if() {
+        if policy_if_reduces(buf, toks, i, end) == 1 {
+            return 1;
+        }
+    }
+    policy_loop_reduces(buf, toks, end, i + 1)
+}
+
+// Validate the body-level claims for one admitted deterministic function.
+// The subset is deliberately conservative: every loop needs a sequential tag,
+// fixed-point `*` is confined to q16_mul, and no-float scans both literal and
+// declared-width tokens. Valid policy shapes outside this subset still refuse.
+pub fn policy_body_valid(buf: i64, toks: Vec, i: i64, end: i64, flags: i64, qmul: i64) -> i64 {
+    if i >= end {
+        return 1;
+    }
+    let k: i64 = tok_kind(toks, i);
+    if k == tk_star() {
+        if qmul == 0 {
+            return 0;
+        }
+    }
+    if k == tk_ident() {
+        if tc_sf_is_for(buf, tok_lo(toks, i), tok_hi(toks, i)) == 1 {
+            if (flags & 2) == 0 {
+                return 0;
+            }
+        }
+        if tc_ui_is_while(buf, tok_lo(toks, i), tok_hi(toks, i)) == 1 {
+            if (flags & 2) == 0 {
+                let open: i64 = policy_body_start(toks, i + 1);
+                if open >= 0 {
+                    if open < end {
+                        let after: i64 = skip_balanced_brace(toks, open + 1, 1);
+                        if policy_loop_reduces(buf, toks, after - 1, open + 1) == 1 {
+                            return 0;
+                        }
+                    }
+                }
+            }
+        }
+        if tok_kind(toks, i + 1) == tk_lparen() {
+            let clo: i64 = tok_lo(toks, i);
+            let chi: i64 = tok_hi(toks, i);
+            if (flags & 4) != 0 {
+                if policy_name_is_float_math(buf, clo, chi) == 1 {
+                    return 0;
+                }
+            }
+            if policy_fn_defined(buf, toks, clo, chi, 0) == 0 {
+                if policy_name_is_reduction(buf, clo, chi) == 1 {
+                    return 0;
+                }
+            }
+        }
+        if (flags & 4) != 0 {
+            let lo: i64 = tok_lo(toks, i);
+            let hi: i64 = tok_hi(toks, i);
+            if prim_code_is_float(prim_code_of(buf, lo, hi)) == 1 {
+                return 0;
+            }
+        }
+    }
+    if (flags & 4) != 0 {
+        if k == tk_float() {
+            return 0;
+        }
+    }
+    policy_body_valid(buf, toks, i + 1, end, flags, qmul)
+}

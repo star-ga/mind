@@ -1,0 +1,285 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The numeric policy attributes: their names, the items that they may stand on and
+// the check of the whole token stream.
+
+import std.vec;
+import nb_emit_core;
+import nbt_fvc_names;
+import nb_attr_mark;
+import nb_lex_kinds;
+import nb_lex_words;
+import nb_parse_skip;
+import nb_parse_policy_body;
+
+// ===== Top-level item / program =====
+
+// Exact RFC-0012/NERVE attribute subset supported by the self-host front end:
+// 1=determinism(BitIdentical), 2=reduction_strategy(sequential),
+// 4=invariant(no_float_ops). Syntax and arguments are part of the match; an
+// unknown mode remains poison rather than being erased as inert metadata.
+pub fn attr_policy_kind(buf: i64, toks: Vec, pos: i64) -> i64 {
+    if tok_kind(toks, pos) != tk_ident() {
+        return 0;
+    }
+    if tok_kind(toks, pos + 1) != tk_lparen() {
+        return 0;
+    }
+    if tok_kind(toks, pos + 2) != tk_ident() {
+        return 0;
+    }
+    if tok_kind(toks, pos + 3) != tk_rparen() {
+        return 0;
+    }
+    if tok_kind(toks, pos + 4) != tk_rbracket() {
+        return 0;
+    }
+    let nlo: i64 = tok_lo(toks, pos);
+    let nhi: i64 = tok_hi(toks, pos);
+    let alo: i64 = tok_lo(toks, pos + 2);
+    let ahi: i64 = tok_hi(toks, pos + 2);
+    let nw0: i64 = tc_fvc_word(buf, nlo, nhi, 0);
+    let nw1: i64 = tc_fvc_word(buf, nlo, nhi, 1);
+    let aw0: i64 = tc_fvc_word(buf, alo, ahi, 0);
+    let aw1: i64 = tc_fvc_word(buf, alo, ahi, 1);
+    if tc_fvc_eq2(nw0, nw1, nhi - nlo, 7956010554822518116, 7172969, 11) == 1 {
+        if tc_fvc_eq2(aw0, aw1, ahi - alo, 8389754637241313602, 1818321769, 12) == 1 {
+            return 1;
+        }
+    }
+    if nhi - nlo == 18 {
+        if nw0 == 8028075781284717938 {
+            if nw1 == 7310575239337041774 {
+                if tc_fvc_word(buf, nlo, nhi, 2) == 31079 {
+                    if tc_fvc_eq2(aw0, aw1, ahi - alo, 7598819853321987443, 27745, 10) == 1 {
+                        return 2;
+                    }
+                    if ahi - alo == 22 {
+                        if aw0 == 8319099999034372724 {
+                            if aw1 == 7311146993653998447 {
+                                if tc_fvc_word(buf, alo, ahi, 2) == 110386974647903 {
+                                    return 2;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if tc_fvc_eq2(nw0, nw1, nhi - nlo, 7953754356895346281, 116, 9) == 1 {
+        if tc_fvc_eq2(aw0, aw1, ahi - alo, 8386106492505255790, 1936748383, 12) == 1 {
+            return 4;
+        }
+    }
+    0
+}
+
+pub fn policy_attr_flags_back(buf: i64, toks: Vec, end: i64, flags: i64) -> i64 {
+    if end < 6 {
+        return flags;
+    }
+    if tok_kind(toks, end) != tk_rbracket() {
+        return flags;
+    }
+    let start: i64 = end - 6;
+    if load_byte(buf, tok_lo(toks, start)) != 35 {
+        return flags;
+    }
+    if tok_kind(toks, start + 1) != tk_lbracket() {
+        return flags;
+    }
+    let kind: i64 = attr_policy_kind(buf, toks, start + 2);
+    if kind == 0 {
+        return flags;
+    }
+    policy_attr_flags_back(buf, toks, start - 1, flags | kind)
+}
+
+pub fn policy_validate_fns(buf: i64, toks: Vec, i: i64, unit_no_float: i64) -> i64 {
+    if at_eof(toks, i) == 1 {
+        return 1;
+    }
+    if tok_kind(toks, i) == tk_kw_fn() {
+        let attr_end: i64 = if i > 0 {
+            if tok_kind(toks, i - 1) == tk_kw_pub() {
+                i - 2
+            } else {
+                i - 1
+            }
+        } else {
+            0 - 1
+        };
+        let flags: i64 = policy_attr_flags_back(buf, toks, attr_end, 0) | unit_no_float;
+        // This supported deterministic subset is closed: every declared fn,
+        // including an extern declaration, must carry its own attestation.
+        if (flags & 1) == 0 {
+            return 0;
+        }
+        let open: i64 = policy_body_start(toks, i + 2);
+        if open < 0 {
+            return 0;
+        }
+        let after: i64 = skip_balanced_brace(toks, open + 1, 1);
+        if policy_signature_valid(buf, toks, i + 2, open, flags) == 0 {
+            return 0;
+        }
+        if policy_body_valid(buf, toks, open + 1, after - 1, flags, policy_name_is_q16_mul(buf, toks, i)) == 0 {
+            return 0;
+        }
+        return policy_validate_fns(buf, toks, after, unit_no_float);
+    }
+    policy_validate_fns(buf, toks, i + 1, unit_no_float)
+}
+
+pub fn policy_fn_no_float_exists(buf: i64, toks: Vec, i0: i64) -> i64 {
+    let mut i: i64 = i0;
+    let mut hit: i64 = 0;
+    while hit + at_eof(toks, i) == 0 {
+        hit = policy_nofloat_at(buf, toks, i);
+        i = i + 1;
+    }
+    hit
+}
+// 1 when the fn at i carries the no-float attribute flag.
+pub fn policy_nofloat_at(buf: i64, toks: Vec, i: i64) -> i64 {
+    if tok_kind(toks, i) == tk_kw_fn() {
+        let attr_end: i64 = if i > 0 {
+            if tok_kind(toks, i - 1) == tk_kw_pub() {
+                i - 2
+            } else {
+                i - 1
+            }
+        } else {
+            0 - 1
+        };
+        if (policy_attr_flags_back(buf, toks, attr_end, 0) & 4) != 0 {
+            return 1;
+        }
+    }
+    0
+}
+
+pub fn policy_after_attrs(buf: i64, toks: Vec, i: i64) -> i64 {
+    if at_eof(toks, i) == 1 {
+        return i;
+    }
+    if load_byte(buf, tok_lo(toks, i)) == 35 {
+        if tok_kind(toks, i + 1) == tk_lbracket() {
+            return policy_after_attrs(buf, toks, skip_balanced_bracket(toks, i + 2, 1));
+        }
+    }
+    i
+}
+
+pub fn policy_attrs_target_items(buf: i64, toks: Vec, i0: i64) -> i64 {
+    let mut i: i64 = i0;
+    let mut bad: i64 = 0;
+    while bad + at_eof(toks, i) == 0 {
+        bad = policy_item_bad_at(buf, toks, i);
+        i = i + 1;
+    }
+    1 - bad
+}
+// 1 when the policy attribute at i sits on an item that cannot carry it.
+pub fn policy_item_bad_at(buf: i64, toks: Vec, i: i64) -> i64 {
+    if load_byte(buf, tok_lo(toks, i)) == 35 {
+        if tok_kind(toks, i + 1) == tk_lbracket() {
+            if attr_policy_kind(buf, toks, i + 2) > 0 {
+                let after: i64 = policy_after_attrs(buf, toks, skip_balanced_bracket(toks, i + 2, 1));
+                let target: i64 = if tok_kind(toks, after) == tk_kw_pub() {
+                    after + 1
+                } else {
+                    after
+                };
+                if tok_kind(toks, target) != tk_kw_fn() {
+                    if tok_kind(toks, target) != tk_ident() {
+                        return 1;
+                    }
+                    let lo: i64 = tok_lo(toks, target);
+                    let hi: i64 = tok_hi(toks, target);
+                    if is_const_kw(buf, lo, hi) == 0 {
+                        if is_struct_kw(buf, lo, hi) == 0 {
+                            if is_enum_kw(buf, lo, hi) == 0 {
+                                if is_module_kw(buf, lo, hi) == 0 {
+                                    if tc_dn_is_type_kw(buf, lo, hi) == 0 {
+                                        return 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+pub fn policy_has_attr(buf: i64, toks: Vec, i0: i64) -> i64 {
+    let mut i: i64 = i0;
+    let mut hit: i64 = 0;
+    while hit + at_eof(toks, i) == 0 {
+        hit = policy_attr_at(buf, toks, i);
+        i = i + 1;
+    }
+    hit
+}
+// 1 when a policy attribute starts at i.
+pub fn policy_attr_at(buf: i64, toks: Vec, i: i64) -> i64 {
+    if load_byte(buf, tok_lo(toks, i)) == 35 {
+        if tok_kind(toks, i + 1) == tk_lbracket() {
+            if attr_policy_kind(buf, toks, i + 2) > 0 {
+                return 1;
+            }
+        }
+    }
+    0
+}
+
+// Rust expands every valid #[bimap] declaration before running the NERVE
+// policy pass. The generated functions carry only __bimap_generated: none has
+// a BitIdentical attestation, and every enum/string/numeric form generates an
+// inverse lookup whose reduction has no strategy tag. An armed policy unit
+// containing a bimap therefore refuses in Rust. Detect the declaration rather
+// than enumerating generated names, so count/forward/inverse and hidden index
+// helpers cannot escape this parity boundary.
+pub fn policy_has_bimap_attr(buf: i64, toks: Vec, i0: i64) -> i64 {
+    let mut i: i64 = i0;
+    let mut hit: i64 = 0;
+    while hit + at_eof(toks, i) == 0 {
+        hit = policy_bimap_at(buf, toks, i);
+        i = i + 1;
+    }
+    hit
+}
+// 1 when a `#[bimap]` attribute starts at i.
+pub fn policy_bimap_at(buf: i64, toks: Vec, i: i64) -> i64 {
+    if load_byte(buf, tok_lo(toks, i)) == 35 {
+        if tok_kind(toks, i + 1) == tk_lbracket() {
+            if tok_kind(toks, i + 2) == tk_ident() {
+                if attr_span_is_bimap(buf, tok_lo(toks, i + 2), tok_hi(toks, i + 2)) == 1 {
+                    if tok_kind(toks, i + 3) == tk_rbracket() {
+                        return 1;
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+pub fn policy_contracts_valid(buf: i64, toks: Vec) -> i64 {
+    if policy_has_attr(buf, toks, 0) == 0 {
+        return 1;
+    }
+    if policy_has_bimap_attr(buf, toks, 0) == 1 {
+        return 0;
+    }
+    if policy_attrs_target_items(buf, toks, 0) == 0 {
+        return 0;
+    }
+    policy_validate_fns(buf, toks, 0, policy_fn_no_float_exists(buf, toks, 0) * 4)
+}

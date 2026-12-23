@@ -13,9 +13,8 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
     "examples/emit_ir/main.mind",
     "examples/lexer/main.mind",
     // load_byte and the other `& 255` emitter helpers live in this part, so the
-    // bare bitwise refusal lands here and in main.mind, whose first refused form is a mask too.
+    // bare bitwise refusal lands here and main.mind is a legacy-parse skip.
     "examples/mindc_mind/nb_emit_core.mind",
-    "examples/mindc_mind/main.mind",
     // Moved from main.mind: SHA-256 word ops and big-number shifts use bitwise operators.
     "examples/mindc_mind/nb_float_lit.mind",
     "examples/mindc_mind/nb_float_lit2.mind",
@@ -66,6 +65,8 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
     "examples/mindc_mind/nbt_extern_keys.mind",
     // Image word walks part: the `>>` / `&` byte source and the `& 65535` pair test reach the bare refusal.
     "examples/mindc_mind/nb_image_scan.mind",
+    // Numeric policy attributes: their `|` flags reach the bare refusal.
+    "examples/mindc_mind/nb_parse_policy.mind",
     // Recursive parser core, `match`: a `<<` reaches the bare refusal.
     "examples/mindc_mind/nb_parse_match.mind",
     // Group family fixtures (kinds 87-89): `&` / `>>` / `<<` reach the bare refusal.

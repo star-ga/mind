@@ -523,3 +523,7 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
   module that turns each one into its allocation and stores.
 - `nb_parse_bimap.mind`: The rows of the `bimap` attribute: its constants, its enums and the
   rule that no value stands twice.
+- `nb_parse_policy_body.mind`: What a fn under a numeric policy may hold: its signature, its
+  statements and the reduction shape of its loops.
+- `nb_parse_policy.mind`: The numeric policy attributes: their names, the items that they
+  may stand on and the check of the whole token stream.
