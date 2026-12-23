@@ -114,25 +114,29 @@ fn ck_dep_lock_twice(t: i64) -> i64 {
 }
 
 fn ck_dep_lock_form(t: i64) -> i64 {
+    let no: String = "result 2\nnote dependency::lock Mind.lock\nerror dependency::lock Mind.lock";
     ck_dep_plain(t, "dep-lock-no-toml");
     ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies\n");
-    ck_dep_lock_refused(t);
-    ck_says(t, 0, "cannot read Mind.lock: cannot parse ");
+    ck_load(t, 0, "", "", "result 1\nnote dependency::lock Mind.lock\nnote dependency::lock Mind.lock\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.b crate");
+    ck_load(t, 1, "src/main.mind", "", no);
+    ck_load(t, 3, "", "", no);
+    ck_load(t, 2, "", "", no);
     ck_says(t, 0, "line 2, column");
+    ck_says(t, 1, "cannot read Mind.lock: cannot parse ");
     ck_dep_plain(t, "dep-lock-empty");
     ck_file(t, "Mind.lock", "");
-    ck_load(t, 2, "", "", "result 2\nerror dependency::lock Mind.lock");
-    ck_says(t, 0, "cannot read Mind.lock: cannot parse ");
+    ck_load(t, 2, "", "", no);
+    ck_says(t, 1, "cannot read Mind.lock: cannot parse ");
     ck_dep_plain(t, "dep-lock-no-hash");
     ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\n");
-    ck_load(t, 2, "", "", "result 2\nerror dependency::lock Mind.lock");
+    ck_load(t, 2, "", "", no);
     ck_dep_plain(t, "dep-lock-hash-type");
     ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = 25\n");
-    ck_load(t, 2, "", "", "result 2\nerror dependency::lock Mind.lock");
+    ck_load(t, 2, "", "", no);
     ck_dep_plain(t, "dep-lock-folder");
     ck_file(t, "Mind.lock/x", "");
-    ck_load(t, 2, "", "", "result 2\nerror dependency::lock Mind.lock");
-    ck_says(t, 0, "cannot read Mind.lock: cannot read ")
+    ck_load(t, 2, "", "", no);
+    ck_says(t, 1, "cannot read Mind.lock: cannot read ")
 }
 
 // Another version, more keys and another place in the lock change nothing.

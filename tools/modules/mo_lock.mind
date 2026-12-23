@@ -147,27 +147,25 @@ fn mo_push_names(mo: i64, b: i64, before: String, names: i64) -> i64 {
         } else {
             buf_push_str(b, ", ")
         }
-        mo_push_name(mo, b, mo_get(grow_get(names, i), 0));
+        mo_push_name(mo, b, grow_get(names, i));
         i = i + 1;
-    }
-    if i > 0 {
-        buf_push_str(b, ".")
     }
     0
 }
 
-// Add a record with the name to the list, once.
-fn mo_name_once(mo: i64, l: i64, name: i64) -> i64 {
+// The names of the list by their bytes, each one once.
+fn mo_names_once(mo: i64, l: i64) -> i64 {
+    let mut n: i64 = 0;
     let mut i: i64 = 0;
+    mo_sort(mo, l, mo_by_bytes());
     while i < grow_len(l) {
-        if mo_get(grow_get(l, i), 0) - name == 0 {
-            return 0;
+        if i == 0 || grow_get(l, i) - grow_get(l, n - 1) != 0 {
+            grow_set(l, n, grow_get(l, i));
+            n = n + 1;
         }
         i = i + 1;
     }
-    let r: i64 = mem_alloc(mo_mem(mo), 8);
-    mo_put(r, 0, name);
-    grow_push(l, r)
+    grow_cut(l, n)
 }
 
 // The lock and the manifest name the same dependencies with the same sources.
@@ -179,7 +177,7 @@ fn mo_lock_names(mo: i64, mf: i64, path: i64, l: i64) -> i64 {
     while i < grow_len(deps) {
         let d: i64 = grow_get(deps, i);
         if mo_get(d, 16) > 1 && mo_entry_named(mo, l, mo_get(d, 0)) == 0 {
-            mo_name_once(mo, missing, mo_get(d, 0))
+            grow_push(missing, mo_get(d, 0))
         }
         i = i + 1;
     }
@@ -187,14 +185,14 @@ fn mo_lock_names(mo: i64, mf: i64, path: i64, l: i64) -> i64 {
     while i < grow_len(l) {
         let name: i64 = mo_get(mo_key_of(mo, grow_get(l, i), "name"), 8);
         if mo_dep_of(mo, mf, name) == 0 {
-            mo_name_once(mo, extra, name)
+            grow_push(extra, name)
         }
         i = i + 1;
     }
     if grow_len(missing) + grow_len(extra) > 0 {
         let b: i64 = mo_say_lock(mo, path);
-        mo_sort(mo, missing, mo_by_first());
-        mo_sort(mo, extra, mo_by_first());
+        mo_names_once(mo, missing);
+        mo_names_once(mo, extra);
         buf_push_str(b, "Mind.lock is stale relative to Mind.toml.");
         mo_push_names(mo, b, " Missing from Mind.lock: ", missing);
         mo_push_names(mo, b, " Extra in Mind.lock (not in manifest): ", extra);
@@ -280,10 +278,14 @@ fn mo_lock_entry(mo: i64, mf: i64, path: i64, x: i64) -> i64 {
     0
 }
 
-fn mo_no_lock(mo: i64) -> i64 {
-    let b: i64 = mo_text(mo);
-    buf_push_str(b, "cannot read Mind.lock: cannot parse ");
-    mo_last_before(mo, b);
+// A lock that gives no table. The error is the sentence of the build; the error that was begun last
+// tells the place and the reason, and becomes a note.
+fn mo_no_lock(mo: i64, path: i64, what: String) -> i64 {
+    let l: i64 = mo_errors(mo);
+    mo_put(grow_get(l, grow_len(l) - 1), 0, 0);
+    let b: i64 = mo_say_lock(mo, path);
+    buf_push_str(b, "cannot read Mind.lock: cannot ");
+    mo_push_quoted(mo, b, what, path, "");
     0 - 1
 }
 
@@ -297,8 +299,9 @@ pub fn mo_lock_check(mo: i64, mf: i64) -> i64 {
         if r == 0 - 2 {
             buf_push_str(e, "Mind.lock not found. Run 'mindc lock' to generate it.")
         } else {
-            mo_push_quoted(mo, e, "cannot read Mind.lock: cannot read ", path, ": ");
-            mo_push_errno(e, r)
+            mo_push_quoted(mo, e, "`", path, "`: ");
+            mo_push_errno(e, r);
+            return mo_no_lock(mo, path, "read ");
         }
         return 0 - 1;
     }
@@ -306,11 +309,11 @@ pub fn mo_lock_check(mo: i64, mf: i64) -> i64 {
     let bad: i64 = utf8_error(buf_addr(b), buf_len(b));
     if bad >= 0 {
         buf_push_str(mo_say_toml(t, path, "dependency::lock", bad), "the bytes are not UTF-8");
-        return mo_no_lock(mo);
+        return mo_no_lock(mo, path, "read ");
     }
     if mo_get(t, 32) != 0 {
         mo_push_name(mo, mo_say_toml(t, path, "dependency::lock", mo_get(t, 40)), mo_get(t, 32));
-        return mo_no_lock(mo);
+        return mo_no_lock(mo, path, "parse ");
     }
     let l: i64 = mo_key_of(mo, mo_get(t, 80), "dependencies");
     let mut i: i64 = 0;
@@ -321,7 +324,7 @@ pub fn mo_lock_check(mo: i64, mf: i64) -> i64 {
     }
     if fits < 0 {
         mo_last_code(mo, "dependency::lock");
-        return mo_no_lock(mo);
+        return mo_no_lock(mo, path, "parse ");
     }
     let mut entries: i64 = mo_list(mo);
     if l != 0 {
