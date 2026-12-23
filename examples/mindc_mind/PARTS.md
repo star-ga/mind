@@ -492,3 +492,5 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
   types with their dimensions, the type of a parameter and an array annotation.
 - `nb_type_alias.mind`: The one-pass table of scalar type aliases: its slots, the collect
   pass over the tokens and the resolve pass.
+- `nb_narrow_code.mind`: Width codes of narrow integer results: the declared return of a fn,
+  the lattice of a binary operation and the code of an expression.
