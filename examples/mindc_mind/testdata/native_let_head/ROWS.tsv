@@ -1,0 +1,27 @@
+# The words of a `let`: `let NAME = VALUE` and `let NAME: TYPE = VALUE`, with `mut` in front of the name, native back end.
+# One row: id, exit status by the language text (REFUSED: no image), program. Another token in one of the places, or the
+# end of the file, is no `let`. The runner puts one line end behind a program. Read by self_host_native_shadow_scope_smoke.py.
+eof.let	REFUSED	fn main() -> i64 { let
+eof.mut	REFUSED	fn main() -> i64 { let mut
+eof.name	REFUSED	fn main() -> i64 { let x
+eof.mut.name	REFUSED	fn main() -> i64 { let mut x
+eof.colon	REFUSED	fn main() -> i64 { let mut x:
+eof.type	REFUSED	fn main() -> i64 { let mut x: i64
+eof.equals	REFUSED	fn main() -> i64 { let mut x: i64 =
+eof.string.mut	REFUSED	fn main() -> i64 { let s = "a"; let mut
+eof.string.mut.name	REFUSED	fn main() -> i64 { let s = "a"; let mut x
+eof.in.loop	REFUSED	fn main() -> i64 { while 1 == 1 { let mut x
+eof.last.fn	REFUSED	fn main() -> i64 { return 3; } fn f() -> i64 { let mut x
+no.value	REFUSED	fn main() -> i64 { let x; return 3; }
+no.value.mut	REFUSED	fn main() -> i64 { let mut x return 3; }
+no.value.typed	REFUSED	fn main() -> i64 { let x: i64; return 3; }
+no.equals	REFUSED	fn main() -> i64 { let x: i64 return 3; }
+no.equals.mut	REFUSED	fn main() -> i64 { let mut x: i64 return 3; }
+no.equals.number	REFUSED	fn main() -> i64 { let x: i64 5; return 3; }
+no.equals.block	REFUSED	fn main() -> i64 { if 1 == 1 { let x: i64 return 3; } return 4; }
+no.name	REFUSED	fn main() -> i64 { let 5: i64 = 6; return 3; }
+no.name.untyped	REFUSED	fn main() -> i64 { let 5 = 6; return 3; }
+untyped	6	fn main() -> i64 { let x = 6; return x; }
+typed	6	fn main() -> i64 { let mut x: i64 = 5; x = x + 1; return x; }
+typed.match	10	fn g(c: i64) -> i64 { return c; } fn main() -> i64 { let x: i64 = match g(1) { 1 => 10, _ => 20 }; return x; }
+mut.match	10	fn g(c: i64) -> i64 { return c; } fn main() -> i64 { let mut x = match g(1) { 1 => 10, _ => 20 }; return x; }

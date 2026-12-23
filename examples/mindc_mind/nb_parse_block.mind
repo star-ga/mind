@@ -148,22 +148,8 @@ pub fn parse_block_one(toks: Vec, pos: i64, buf: i64, acc: Vec, is_fn_body: i64,
                 } else {
                     pos
                 };
-                // init head: untyped `let X = …` at lmp+3; typed `let X : T = …` at
-                // lmp+5 (an array-type annotation `let X : [T; N]` is left to
-                // parse_let's own fail-closed path).
-                let linit: i64 = if tok_kind(toks, lmp + 2) == tk_eq() {
-                    lmp + 3
-                } else {
-                    if tok_kind(toks, lmp + 4) == tk_eq() {
-                        if tok_kind(toks, lmp + 3) != tk_lbracket() {
-                            lmp + 5
-                        } else {
-                            0 - 1
-                        }
-                    } else {
-                        0 - 1
-                    }
-                };
+                // An array-type annotation `let X : [T; N]` is left to parse_let.
+                let linit: i64 = let_init_at(toks, lmp);
                 if linit > 0 {
                     // The match can stand inside parentheses: lm is its own position.
                     let lm: i64 = linit + paren_run(toks, linit, tk_lparen());

@@ -10,6 +10,7 @@ import errno
 import hashlib
 import os
 import pathlib
+import re
 import struct
 import subprocess
 import sys
@@ -130,11 +131,13 @@ _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # a constant whose name a loop, a let, a match arm or a parameter takes;
 # the operand of a unary `-` or `!`;
 # the end of an `if` or `match` that starts a statement;
-# std fns that a program does not name, replaces, or finds in one slot of the table of names.
+# std fns that a program does not name, replaces, or finds in one slot of the table of names;
+# the words of a `let` at their places.
 VALUE_TABLES = {"native_names/ROWS": 260, "native_names/WIDTHS": 166, "native_names/TYPES": 276,
                 "native_match_head/ROWS": 106, "native_u64_f64/ROWS": 30, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204, "native_div/PLACE": 128,
                 "native_loop_const/ROWS": 168, "native_loop_const/MODULES": 124, "native_loop_const/PAIRS": 130, "native_loop_const/LET": 30,
-                "native_unary/ROWS": 58, "native_form_end/ROWS": 61, "native_std_trim/ROWS": 10}
+                "native_unary/ROWS": 58, "native_form_end/ROWS": 61, "native_std_trim/ROWS": 10,
+                "native_let_head/ROWS": 24}
 
 
 def rows_of(table: str) -> list[list[str]]:
@@ -142,8 +145,9 @@ def rows_of(table: str) -> list[list[str]]:
     return [ln.split("\t") for ln in text.splitlines() if ln and not ln.startswith("#")]
 
 
-def native_exit(stage1: pathlib.Path, src: str, wd: pathlib.Path, name: str, std: bool = True):
-    """('ok', exit) | ('refused', rc) | ('crash', detail). std=False: no std modules in front of the program."""
+def native_exit(stage1: pathlib.Path, src: str, wd: pathlib.Path, name: str, std: bool = True, key: bool = False):
+    """('ok', exit) | ('refused', rc) | ('crash', detail). std=False: no std modules in front of the program.
+    key=True: a refusal gives the lane key of the report, or "" when it has none, in the place of rc."""
     blob = seed_blob() if std else b""
     combined = blob + src.encode()
     img = struct.pack("<qq", len(blob), len(combined)) + combined
@@ -151,7 +155,8 @@ def native_exit(stage1: pathlib.Path, src: str, wd: pathlib.Path, name: str, std
     if r.returncode != 0 or r.stdout[:4] != b"\x7fELF":
         if r.returncode < 0:
             return "crash", f"stage1 signal {r.returncode}"
-        return "refused", r.returncode
+        named = re.search(rb"lane\.[a-z0-9_.]*[a-z0-9]", r.stderr) if key else None
+        return "refused", (named[0].decode() if named else "") if key else r.returncode
     p = wd / f"{name}.nat"
     p.write_bytes(r.stdout)
     os.chmod(p, 0o755)
@@ -165,14 +170,20 @@ def native_exit(stage1: pathlib.Path, src: str, wd: pathlib.Path, name: str, std
 
 
 def value_row(st, wd, src: str) -> str:
-    """The exit of the program as text. The std modules go in front only when it does not build without them."""
+    """The exit of the program as text, or REFUSED and the lane key of the report. The std modules go in front only when
+    it does not build without them."""
     src = src.replace("\\n", "\n") + "\n"
     kind, value = native_exit(st, src, wd, "value_row", std=False)
     if kind == "refused":
-        kind, value = native_exit(st, src, wd, "value_row")
+        kind, value = native_exit(st, src, wd, "value_row", key=True)
     if kind == "refused":
-        return "REFUSED"
+        return f"REFUSED:{value}" if value else "REFUSED"
     return str(value) if kind == "ok" else f"{kind} {value}"
+
+
+def row_right(want: str, got: str) -> bool:
+    """REFUSED takes a refusal with each key or none; REFUSED:lane.x takes this key only."""
+    return got == want or (want == "REFUSED" and got.startswith("REFUSED:"))
 
 
 def long_rows() -> list[list[str]]:
@@ -183,11 +194,11 @@ def long_rows() -> list[list[str]]:
 
 
 def check_value_rows(st, wd) -> int:
-    """Every program of VALUE_TABLES ends with the exit of its row; a refusal is a failure too, unless its row says REFUSED."""
+    """Every program of VALUE_TABLES ends with the exit of its row; a refusal is a failure too, unless its row says REFUSED (row_right)."""
     fails = 0
     for table, least in VALUE_TABLES.items():
         rows = rows_of(table) + (long_rows() if table == "native_names/TYPES" else [])
-        bad = [(name, want, got) for name, want, src in rows if (got := value_row(st, wd, src)) != want]
+        bad = [(name, want, got) for name, want, src in rows if not row_right(want, got := value_row(st, wd, src))]
         fails += len(bad) + (len(rows) < least)
         for name, want, got in bad:
             print(f"  FAIL  {table} {name}: {got} for {want}")

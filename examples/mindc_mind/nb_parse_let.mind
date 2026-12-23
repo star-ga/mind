@@ -22,6 +22,11 @@ pub fn parse_let(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     } else {
         pos
     };
+    if let_init_at(toks, mp) < 0 {
+        if let_ann_is_array(toks, mp) == 0 {
+            return pr_new(mp + 1, ast_new_leaf(ast_unsupported(), kw_lo, tok_hi(toks, mp + 1)));
+        }
+    }
     let name_lo: i64 = tok_lo(toks, mp + 1);
     let name_hi: i64 = tok_hi(toks, mp + 1);
     let name: i64 = ast_new_leaf(ast_ident(), name_lo, name_hi);
@@ -147,6 +152,45 @@ pub fn parse_let(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     let init_hi: i64 = ast_span_hi(pr_node(init));
     let let_node: i64 = ast_new_let(kw_lo, init_hi, name, ty, pr_node(init));
     pr_new(after_semi, let_node)
+}
+
+// The token behind the `=` of a `let` with its name at token mp + 1: `NAME = ..`, or
+// `NAME: TYPE = ..` with a type of one token. -1 when another token, or the end of the file,
+// stands in one of these places. No token behind the end of the stream is read.
+pub fn let_init_at(toks: Vec, mp: i64) -> i64 {
+    if tok_kind(toks, mp + 1) != tk_ident() {
+        return 0 - 1;
+    }
+    if tok_kind(toks, mp + 2) == tk_eq() {
+        return mp + 3;
+    }
+    if tok_kind(toks, mp + 2) != tk_colon() {
+        return 0 - 1;
+    }
+    if at_eof(toks, mp + 3) == 1 {
+        return 0 - 1;
+    }
+    if tok_kind(toks, mp + 3) == tk_lbracket() {
+        return 0 - 1;
+    }
+    if tok_kind(toks, mp + 4) == tk_eq() {
+        return mp + 5;
+    }
+    0 - 1
+}
+
+// 1 when `NAME: [` stands behind a `let`: parse_let reads the rest of the array type.
+pub fn let_ann_is_array(toks: Vec, mp: i64) -> i64 {
+    if tok_kind(toks, mp + 1) != tk_ident() {
+        return 0;
+    }
+    if tok_kind(toks, mp + 2) != tk_colon() {
+        return 0;
+    }
+    if tok_kind(toks, mp + 3) == tk_lbracket() {
+        return 1;
+    }
+    0
 }
 
 // Word 6 of a `let` with a written `[T; N]`: 1 for i64 elements, 2 for f64 elements, 0 for
