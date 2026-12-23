@@ -24,20 +24,7 @@ pub(super) fn check_fmt(
         Ok(f) => f,
         // A formatter gap, not the user's: say so rather than pass the file unchecked.
         Err(crate::fmt::FmtError::Unsafe { line, col, reason }) => {
-            out.push(CheckDiagnostic {
-                file: path.to_path_buf(),
-                line,
-                col,
-                severity: CheckSeverity::Warn,
-                message: format!(
-                    "the formatter cannot lay out this file and keep the program ({reason}), \
-                     so its formatting was not checked"
-                ),
-                rule_id: "fmt::unformattable".to_string(),
-                phase: CheckPhase::Fmt,
-                help: None,
-                auto_fix: None,
-            });
+            out.push(unformattable(path, line, col, &reason.to_string()));
             return;
         }
         Err(_) => return, // parse error — let type-check surface it
@@ -49,6 +36,11 @@ pub(super) fn check_fmt(
 
     // Find the first differing line for a precise location.
     let (line, col) = first_diff_position(source, &formatted);
+    // `mindc fmt` must not be named as the fix of a file that it refuses.
+    if let Some(why) = crate::fmt::cli::mind_tool::refusal(source, &config.format) {
+        out.push(unformattable(path, line, col, &why));
+        return;
+    }
 
     out.push(CheckDiagnostic {
         file: path.to_path_buf(),
@@ -62,6 +54,23 @@ pub(super) fn check_fmt(
         // fmt::drift is fixed by rewriting the whole file; no byte-range fix.
         auto_fix: None,
     });
+}
+
+fn unformattable(path: &Path, line: usize, col: usize, reason: &str) -> CheckDiagnostic {
+    CheckDiagnostic {
+        file: path.to_path_buf(),
+        line,
+        col,
+        severity: CheckSeverity::Warn,
+        message: format!(
+            "the formatter cannot lay out this file and keep the program ({reason}), \
+             so its formatting was not checked"
+        ),
+        rule_id: "fmt::unformattable".to_string(),
+        phase: CheckPhase::Fmt,
+        help: None,
+        auto_fix: None,
+    }
 }
 
 /// Find the (1-based line, 1-based col) of the first byte where `a` and `b`

@@ -72,6 +72,25 @@ fn start(_: &[String], _: [bool; 4], _: &MindcraftFormatConfig) -> Result<Option
     compare_mode().map(|_| None)
 }
 
+/// Why the formatter that `mindc fmt` runs here refuses `src`, when that is the one in MIND and it
+/// does. `None` also when the tool gives no answer: `mindc fmt` then names the reason itself.
+pub(crate) fn refusal(src: &str, cfg: &MindcraftFormatConfig) -> Option<String> {
+    #[cfg(feature = "std-surface")]
+    {
+        let args = [width(cfg), "--stdin".into()];
+        if let Ok((1, _, why)) = FMT.filter(&args, src.as_bytes()) {
+            let why = String::from_utf8_lossy(&why);
+            return Some(
+                why.trim_end()
+                    .trim_start_matches("error[fmt]: ")
+                    .to_string(),
+            );
+        }
+    }
+    let _ = (src, cfg);
+    None
+}
+
 /// The indent width, so that both formatters and `mindc check` read `Mind.toml` by one rule.
 #[cfg(feature = "std-surface")]
 fn width(cfg: &MindcraftFormatConfig) -> OsString {

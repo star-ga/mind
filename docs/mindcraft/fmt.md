@@ -54,6 +54,7 @@ these files, which the formatter in Rust takes, and each file stays as it was:
 - a field value of an `invariant` block that is not in quotes and has a `"` with a `}` or a `//` behind it on the same
   line
 - the word `invariant` before a name and a `{` where no block can stand, as in `return invariant x { d: 1 }`
+  (`mindc check` reports such a file as `fmt::unformattable`, not as `fmt::drift`)
 - a file that another program changed after it was read
 
 Up to 0.10.6 the command did not keep rule 1: `x *= 3 + 4;` became `x = x * 3 + 4;`, with exit

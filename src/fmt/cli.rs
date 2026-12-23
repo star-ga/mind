@@ -26,7 +26,7 @@ pub use crate::fmt::diff::{print_unified_diff, unified_diff_str};
 use crate::fmt::replace::replace_source;
 use crate::project::{MindcraftFormatConfig, governing_project_root, load_manifest};
 
-mod mind_tool;
+pub(crate) mod mind_tool;
 use mind_tool::format_source;
 
 /// Entry point called from `mindc.rs`.

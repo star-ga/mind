@@ -87,4 +87,16 @@ fn a_file_the_formatter_refuses_is_reported_not_passed_silently() {
     let (_, text) = run(&root, &["check", "lost.mind"]);
     assert!(text.contains("fmt::unformattable"), "{text}");
     assert!(text.contains("lost.mind:2:3"), "{text}");
+    // The formatter written in MIND, which `mindc fmt` runs on x86-64 Linux, refuses this file
+    // and the one in Rust does not. `check` must not ask for a `mindc fmt` that cannot do it.
+    #[cfg(all(feature = "std-surface", target_os = "linux", target_arch = "x86_64"))]
+    {
+        let lost = "fn f() -> i64 {\n  return invariant x { d: 1 }\n}\n";
+        let root = project("check_fmt_mind_refuses", &[("lost.mind", lost)]);
+        let (ok, text) = run(&root, &["fmt", "lost.mind"]);
+        assert!(!ok, "{text}");
+        let (_, text) = run(&root, &["check", "lost.mind"]);
+        assert!(text.contains("fmt::unformattable"), "{text}");
+        assert!(!text.contains("fmt::drift"), "{text}");
+    }
 }
