@@ -149,7 +149,7 @@ pub fn rawmem_bad_at(src: i64, user_lo: i64, toks: Vec, i: i64) -> i64 {
 // 1 iff any token of the user region opens a raw_memory mark of a wrong use, at any depth: the
 // parser skips the body of a struct, an enum and a const value, so only this walk sees a mark there.
 pub fn rawmem_scan(src: i64, user_lo: i64, toks: Vec) -> i64 {
-    let mut i: i64 = nbst_split(toks.addr, 0, tok_count(toks), user_lo);
+    let mut i: i64 = nbst_split(vec_addr(toks), 0, tok_count(toks), user_lo);
     let mut bad: i64 = 0;
     while bad + at_eof(toks, i) == 0 {
         bad = rawmem_bad_at(src, user_lo, toks, i);

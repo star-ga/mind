@@ -41215,7 +41215,7 @@ pub fn selftest_native_elf_stage(src_addr: i64, src_len: i64, user_lo: i64) -> E
     let tmark: i64 = nb_arena_mark();
     let words: i64 = nbst_trim(src_addr, user_lo, lexed);
     let _tr: i64 = nb_arena_reclaim(tmark);
-    let tokens: Vec = Vec { addr: lexed.addr, len: words, cap: lexed.cap };
+    let tokens: Vec = Vec { addr: vec_addr(lexed), len: words, cap: vec_cap(lexed) };
     let hslot: i64 = __mind_alloc(32);
     let route: i64 = hm_route_new(tokens);
     let ckpt: i64 = nb_arena_mark();

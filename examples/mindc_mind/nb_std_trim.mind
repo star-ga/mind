@@ -230,10 +230,10 @@ pub fn nbst_zero(a: i64, n: i64) -> i64 {
 // with an open brace is left whole. The tables are scratch: the caller reclaims.
 pub fn nbst_trim(src: i64, user_lo: i64, toks: Vec) -> i64 {
     let ntok: i64 = tok_count(toks);
-    let ta: i64 = toks.addr;
+    let ta: i64 = vec_addr(toks);
     let n: i64 = nbst_split(ta, 0, ntok, user_lo);
     if n == 0 {
-        return toks.len;
+        return vec_len(toks);
     }
     let st: i64 = __mind_alloc(64);
     let rows: i64 = __mind_alloc(n * nbst_row_bytes());
@@ -253,7 +253,7 @@ pub fn nbst_trim(src: i64, user_lo: i64, toks: Vec) -> i64 {
         i = nbst_item(st, src, ta, i, n);
     }
     if i < 0 {
-        return toks.len;
+        return vec_len(toks);
     }
     let _u: i64 = nbst_mentions(st, n, ntok);
     while __mind_load_i64(st + 48) > 0 {
