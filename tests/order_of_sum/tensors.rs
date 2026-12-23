@@ -88,17 +88,12 @@ fn open(name: &str, src: &str) -> Option<Library> {
     crate::build(name, src).map(|so| unsafe { Library::new(so).expect("dlopen") })
 }
 
-const LENGTHS: [usize; 48] = {
-    let mut n = [0; 48];
-    let mut i = 0;
-    while i < 40 {
-        n[i] = i + 1;
-        i += 1;
-    }
-    (n[40], n[41], n[42], n[43]) = (63, 64, 65, 100);
-    (n[44], n[45], n[46], n[47]) = (255, 1000, 4095, 4096);
-    n
-};
+/// The lengths, one library for each group: the time of `mlir-opt` has a limit
+/// for a module, and a sum of 4096 elements is 4096 loads and 4103 additions.
+fn groups() -> [Vec<usize>; 3] {
+    let short = (1..=40).chain([63, 64, 65, 100, 255, 1000]).collect();
+    [short, vec![4095], vec![4096]]
+}
 
 fn full_source<T: Element>(lengths: &[usize]) -> String {
     let (t, mut src) = (T::NAME, String::new());
@@ -149,9 +144,9 @@ fn sum_and_mean_give_the_example_of_the_text() {
     }
 }
 
-fn lengths<T: Element + std::fmt::Debug>(found: &mut Found) {
-    let name = format!("lengths_{}", T::NAME);
-    let Some(lib) = open(&name, &full_source::<T>(&LENGTHS)) else {
+fn lengths<T: Element + std::fmt::Debug>(group: &[usize], found: &mut Found) {
+    let name = format!("lengths_{}_{}", T::NAME, group[0]);
+    let Some(lib) = open(&name, &full_source::<T>(group)) else {
         return;
     };
     let mut rng = Rng(0x5eed_0004);
@@ -161,7 +156,7 @@ fn lengths<T: Element + std::fmt::Debug>(found: &mut Found) {
             .map(|v| T::wide(v) / T::wide(3.0))
             .collect()
     };
-    for n in LENGTHS {
+    for &n in group {
         for _ in 0..20 {
             full(&lib, "random", &x(&mut rng, n), found);
         }
@@ -182,8 +177,10 @@ fn lengths<T: Element + std::fmt::Debug>(found: &mut Found) {
 #[test]
 fn sum_and_mean_equal_the_reference_at_every_length() {
     let mut found = Found::default();
-    lengths::<f32>(&mut found);
-    lengths::<f64>(&mut found);
+    for group in groups() {
+        lengths::<f32>(&group, &mut found);
+        lengths::<f64>(&group, &mut found);
+    }
     if found.compared > 0 {
         none_wrong(&found.wrong, found.compared);
     }
