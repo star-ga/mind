@@ -138,7 +138,7 @@ fn main() {
     let y: diff tensor<f32[4, 1]> = [[1.0], [1.0], [0.0], [0.0]];
 
     // Training loop
-    let lr = 0.1;
+    let lr: f32 = 0.1;
     let w_cur = W;
     let b_cur = b;
 

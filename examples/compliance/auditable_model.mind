@@ -127,7 +127,7 @@ fn main() {
     let label: tensor<f32> = 1.0;  // Positive class
 
     // Training loop (abbreviated for demonstration)
-    let lr = 0.01;
+    let lr: f32 = 0.01;
     let (w1, b1, w2, b2) = train_step(x, label, w1, b1, w2, b2, lr);
     let (w1, b1, w2, b2) = train_step(x, label, w1, b1, w2, b2, lr);
     let (w1, b1, w2, b2) = train_step(x, label, w1, b1, w2, b2, lr);

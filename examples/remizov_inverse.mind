@@ -223,7 +223,7 @@ fn main() {
     print("MIND Remizov Inverse Solver — Coefficient Recovery");
     print("==================================================\n");
 
-    let n_grid = 100;
+    let n_grid: i32 = 100;
     let lambda = 2.0;
     let x_grid = linspace(-3.0, 3.0, n_grid);
 

@@ -350,7 +350,7 @@ fn example_convergence() {
 
     let n_iters = [50, 100, 200, 500, 1000];
     let lambda = 4.0;
-    let n_grid = 100;
+    let n_grid: i32 = 100;
 
     // Reference solution with high n_iter
     let (x_ref, f_ref) = remizov_solve(

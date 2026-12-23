@@ -160,7 +160,7 @@ fn analytical_solution(x_grid: tensor<f64[N]>, n_grid: i32, lambda: f64) -> tens
     let f_exact: tensor<f64[N]> = tensor.zeros[f64, (n_grid,)];
 
     // High-resolution numerical integration of Green's function
-    let n_int = 4000;
+    let n_int: i32 = 4000;
     let y_grid = linspace(-10.0, 10.0, n_int);
     let dy = 20.0 / (n_int - 1) as f64;
 
@@ -306,9 +306,9 @@ fn bench_convergence() {
     print("Test: f''(x) - 4*f(x) = -exp(-x^2) on [-5, 5]");
     print("");
 
-    let n_grid = 200;
+    let n_grid: i32 = 200;
     let lambda = 4.0;
-    let n_quad = 24;
+    let n_quad: i32 = 24;
     let (x_grid, a_vals, b_vals, c_vals, g_vals) = setup_test_problem(n_grid, lambda);
     let f_exact = analytical_solution(x_grid, n_grid, lambda);
 
@@ -355,9 +355,9 @@ fn bench_accuracy_vs_compute() {
     print("================================================================");
     print("");
 
-    let n_grid = 200;
+    let n_grid: i32 = 200;
     let lambda = 4.0;
-    let n_quad = 24;
+    let n_quad: i32 = 24;
     let (x_grid, a_vals, b_vals, c_vals, g_vals) = setup_test_problem(n_grid, lambda);
     let f_exact = analytical_solution(x_grid, n_grid, lambda);
 
@@ -410,8 +410,8 @@ fn bench_grid_scaling() {
     print("");
 
     let lambda = 4.0;
-    let n_iter = 200;
-    let n_quad = 20;
+    let n_iter: i32 = 200;
+    let n_quad: i32 = 20;
 
     print("n_grid  | CPU time (ms) | GPU time (ms) | Speedup");
     print("--------|---------------|---------------|--------");
@@ -457,9 +457,9 @@ fn bench_quadrature() {
     print("Fixed: n_grid=200, n_iter=500, lambda=4.0");
     print("");
 
-    let n_grid = 200;
+    let n_grid: i32 = 200;
     let lambda = 4.0;
-    let n_iter = 500;
+    let n_iter: i32 = 500;
     let (x_grid, a_vals, b_vals, c_vals, g_vals) = setup_test_problem(n_grid, lambda);
     let f_exact = analytical_solution(x_grid, n_grid, lambda);
 
@@ -559,9 +559,9 @@ fn bench_lambda() {
     print("Fixed: n_grid=200, n_iter=500, n_quad=24");
     print("");
 
-    let n_grid = 200;
-    let n_iter = 500;
-    let n_quad = 24;
+    let n_grid: i32 = 200;
+    let n_iter: i32 = 500;
+    let n_quad: i32 = 24;
 
     print("lambda | L_inf Error    | Rel Error      | ||f||_inf      | Notes");
     print("-------|----------------|----------------|----------------|------");

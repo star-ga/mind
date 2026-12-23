@@ -262,9 +262,9 @@ fn main() {
     print("===============================================\n");
 
     let lambda = 4.0;
-    let n_grid = 1000;   // Large grid to benefit from GPU parallelism
-    let n_iter = 500;
-    let n_quad = 24;
+    let n_grid: i32 = 1000;   // Large grid to benefit from GPU parallelism
+    let n_iter: i32 = 500;
+    let n_quad: i32 = 24;
 
     print("Grid size:", n_grid, "points");
     print("Chernoff iterations:", n_iter);

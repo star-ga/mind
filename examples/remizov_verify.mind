@@ -158,7 +158,7 @@ fn l2_error(a: tensor<f64[N]>, b: tensor<f64[N]>, n: i32) -> f64 {
 
 fn test_constant_coefficients() {
     print("--- Test 1: Constant Coefficients ---");
-    let n_grid = 200;
+    let n_grid: i32 = 200;
     let lambda = 4.0;
     let mu = sqrt(lambda);  // = 2.0
     let x_grid = linspace(-5.0, 5.0, n_grid);
@@ -211,7 +211,7 @@ fn test_constant_coefficients() {
 
 fn test_variable_drift() {
     print("\n--- Test 2: Variable Drift b(x)=x ---");
-    let n_grid = 150;
+    let n_grid: i32 = 150;
     let lambda = 3.0;
     let x_grid = linspace(-3.0, 3.0, n_grid);
 
@@ -254,7 +254,7 @@ fn test_variable_drift() {
 
 fn test_reaction_term() {
     print("\n--- Test 3: Reaction c(x)=cos(x) ---");
-    let n_grid = 200;
+    let n_grid: i32 = 200;
     let lambda = 3.0;   // > 1.0 = sup|cos(x)|
     let x_grid = linspace(-5.0, 5.0, n_grid);
 
@@ -307,7 +307,7 @@ fn test_reaction_term() {
 
 fn test_convergence_rate() {
     print("\n--- Test 4: O(1/n) Convergence Rate ---");
-    let n_grid = 100;
+    let n_grid: i32 = 100;
     let lambda = 4.0;
     let x_grid = linspace(-5.0, 5.0, n_grid);
 
@@ -352,7 +352,7 @@ fn test_convergence_rate() {
 
 fn test_lambda_sensitivity() {
     print("\n--- Test 5: Lambda Sensitivity ---");
-    let n_grid = 100;
+    let n_grid: i32 = 100;
     let x_grid = linspace(-5.0, 5.0, n_grid);
 
     let a_vals: tensor<f64[N]> = tensor.ones[f64, (n_grid,)];
