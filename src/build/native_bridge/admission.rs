@@ -125,18 +125,7 @@ pub(super) fn refuse_shadowing(
             return Ok(());
         }
     }
-    let locate = |offset: usize| {
-        let offset = offset.min(text.len());
-        let i = origins
-            .iter()
-            .rposition(|(_, start)| *start <= offset)
-            .unwrap_or(0);
-        let (path, start) = origins
-            .get(i)
-            .map_or(("<input>", 0), |(p, s)| (p.as_str(), *s));
-        let end = origins.get(i + 1).map_or(text.len(), |(_, s)| *s);
-        (path, start.min(text.len()), end.min(text.len()))
-    };
+    let locate = |offset: usize| super::signed_postfix::locate(text, origins, offset);
     let mut rendered = Vec::new();
     for s in &shadows {
         let (code, place) = if s.in_loop {
