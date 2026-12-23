@@ -1323,11 +1323,11 @@ MIND_EXPORT_WEAK int64_t string_to_utf8_bytes(int64_t s) {
 // cached flag — zero per-call overhead on the hot path.
 //
 // Numerical contract:
-//   * f32 dot / L1 path (task #66): STRICT — the AVX2 and scalar paths share
-//     one pinned 8-lane accumulation schedule + left-to-right horizontal fold
-//     and unfused (non-FMA) products, so the result is byte-identical
-//     AVX2-vs-scalar (and vs a non-AVX2 substrate) at every length. The Track-B
-//     `dot_f32_v` intrinsic uses the same schedule.
+//   * f32 dot / L1 path (task #66): STRICT — the AVX2 and scalar paths add in
+//     the one order of the language, "Order of a sum": blocks of 4096, 8 lanes
+//     in a block, a join of the blocks (mind_blas_f32_sum.h), with unfused
+//     (non-FMA) products, so the result is byte-identical AVX2-vs-scalar (and
+//     vs a non-AVX2 substrate) at every length. The `_v` intrinsics too.
 //   * f32 Linf path: associative max reduce — order-independent result.
 //   * f32, all paths: a NaN result is always 0x7fc00000.
 //   * Q16.16 path: integer accumulation with explicit i64 widening per lane
@@ -1446,85 +1446,9 @@ static inline int64_t mind_blas_pack_f32(float v) {
     return (int64_t)(uint64_t)mind_blas_canonical_bits(v);
 }
 
-// ── f32 STRICT reduction primitives (byte-identical across substrates) ──────
-//
-// Pinned left-to-right horizontal fold of 8 lane accumulators. Shared verbatim
-// by the scalar and AVX2 paths so both reduce in the IDENTICAL fixed order —
-// this is the load-bearing step that makes the two dispatch paths (and a non-
-// AVX2 substrate such as ARM) return the same f32 bits. Sequential adds only,
-// never a pairwise / hadd tree (whose grouping differs per ISA). No FMA — the
-// operands are already-summed lane partials.
-static inline float mind_blas_hfold8(const float lanes[8]) {
-    float s = lanes[0];
-    for (int j = 1; j < 8; ++j) {
-        s += lanes[j];
-    }
-    return s;
-}
-
-// Bit-exact |x| via clearing the IEEE-754 sign bit — the scalar twin of the
-// AVX2 `_mm256_and_ps(d, 0x7fffffff)` mask. Using the identical bit operation
-// (not a `d < 0 ? -d : d` branch) keeps the two paths byte-identical even for
-// -0.0.
-static inline float mind_blas_fabs_bits(float x) {
-    uint32_t bits;
-    memcpy(&bits, &x, sizeof(bits));
-    bits &= 0x7fffffffu;
-    float r;
-    memcpy(&r, &bits, sizeof(r));
-    return r;
-}
+#include "mind_blas_f32_sum.h"
 
 // ── f32: dot product (sum of element-wise products) ─────────────────────────
-//
-// STRICT byte-identical contract (RFC 0006, task #66): the scalar and AVX2
-// paths carry the SAME 8-lane accumulation schedule — lane j sums positions
-// j, j+8, j+16, … in increasing order — the SAME pinned left-to-right
-// horizontal fold, and the SAME sequential remainder tail. Each product is an
-// explicit multiply THEN add (never a single-rounding FMA: `-ffp-contract=off`
-// keeps the scalar path unfused and the AVX2 path uses `_mm256_mul_ps` +
-// `_mm256_add_ps`, never `_mm256_fmadd_ps`). So `__mind_blas_dot_f32` returns
-// identical f32 bits on every substrate at every length — matching the Track-B
-// strict `dot_f32_v` schedule (src/mlir/lowering.rs emit_vec_dot_f32).
-static float mind_blas_dot_f32_scalar(const float *a, const float *b, int64_t len) {
-    float acc[8] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-    int64_t i = 0;
-    for (; i + 8 <= len; i += 8) {
-        for (int j = 0; j < 8; ++j) {
-            acc[j] += a[i + j] * b[i + j];
-        }
-    }
-    float s = mind_blas_hfold8(acc);
-    for (; i < len; ++i) {
-        s += a[i] * b[i];
-    }
-    return s;
-}
-
-#if MIND_BLAS_X86_64
-MIND_TARGET_AVX2
-static float mind_blas_dot_f32_avx2(const float *a, const float *b, int64_t len) {
-    // Unfused multiply-add: explicit mul then add, NEVER _mm256_fmadd_ps, so
-    // the single-rounding FMA contraction cannot diverge from the scalar path.
-    __m256 acc = _mm256_setzero_ps();
-    int64_t i = 0;
-    for (; i + 8 <= len; i += 8) {
-        __m256 va = _mm256_loadu_ps(a + i);
-        __m256 vb = _mm256_loadu_ps(b + i);
-        acc = _mm256_add_ps(acc, _mm256_mul_ps(va, vb));
-    }
-    // Store the 8 lane accumulators and fold them in the SAME pinned order as
-    // the scalar path — lane j held positions j, j+8, … so both the per-lane
-    // schedule and the horizontal fold match bit-for-bit.
-    float lanes[8];
-    _mm256_storeu_ps(lanes, acc);
-    float s = mind_blas_hfold8(lanes);
-    for (; i < len; ++i) {
-        s += a[i] * b[i];
-    }
-    return s;
-}
-#endif
 
 MIND_EXPORT int64_t __mind_blas_dot_f32(int64_t a_addr, int64_t b_addr, int64_t len) {
     if (len <= 0 || a_addr == 0 || b_addr == 0) return mind_blas_pack_f32(0.0f);
@@ -1532,60 +1456,13 @@ MIND_EXPORT int64_t __mind_blas_dot_f32(int64_t a_addr, int64_t b_addr, int64_t 
     const float *b = (const float *)(uintptr_t)b_addr;
 #if MIND_BLAS_X86_64
     if (mind_blas_use_avx2) {
-        return mind_blas_pack_f32(mind_blas_dot_f32_avx2(a, b, len));
+        return mind_blas_pack_f32(mind_blas_sum_blocks(mind_blas_dot_f32_avx2, a, b, len));
     }
 #endif
-    return mind_blas_pack_f32(mind_blas_dot_f32_scalar(a, b, len));
+    return mind_blas_pack_f32(mind_blas_sum_blocks(mind_blas_dot_f32_scalar, a, b, len));
 }
 
 // ── f32: L1 (Manhattan) — sum of |a[i] - b[i]| ──────────────────────────────
-
-// STRICT byte-identical contract (task #66): identical 8-lane schedule, pinned
-// fold, and sequential tail as dot_f32 above. |·| uses the SAME sign-bit clear
-// on both paths (mind_blas_fabs_bits ≡ `_mm256_and_ps(d, 0x7fffffff)`), and the
-// sums are unfused adds → byte-identical AVX2-vs-scalar at every length.
-static float mind_blas_dot_l1_f32_scalar(const float *a, const float *b, int64_t len) {
-    float acc[8] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-    int64_t i = 0;
-    for (; i + 8 <= len; i += 8) {
-        for (int j = 0; j < 8; ++j) {
-            acc[j] += mind_blas_fabs_bits(a[i + j] - b[i + j]);
-        }
-    }
-    float s = mind_blas_hfold8(acc);
-    for (; i < len; ++i) {
-        s += mind_blas_fabs_bits(a[i] - b[i]);
-    }
-    return s;
-}
-
-#if MIND_BLAS_X86_64
-MIND_TARGET_AVX2
-static float mind_blas_dot_l1_f32_avx2(const float *a, const float *b, int64_t len) {
-    // Sign mask: all bits set except the IEEE-754 sign bit -> bitwise AND
-    // clears the sign and produces |x| in a single instruction (matches the
-    // scalar mind_blas_fabs_bits exactly).
-    const __m256 abs_mask = _mm256_castsi256_ps(_mm256_set1_epi32(0x7fffffff));
-    __m256 acc = _mm256_setzero_ps();
-    int64_t i = 0;
-    for (; i + 8 <= len; i += 8) {
-        __m256 va = _mm256_loadu_ps(a + i);
-        __m256 vb = _mm256_loadu_ps(b + i);
-        __m256 d  = _mm256_sub_ps(va, vb);
-        d = _mm256_and_ps(d, abs_mask);
-        acc = _mm256_add_ps(acc, d);
-    }
-    // Pinned left-to-right fold over the 8 lane accumulators — same order as the
-    // scalar path.
-    float lanes[8];
-    _mm256_storeu_ps(lanes, acc);
-    float s = mind_blas_hfold8(lanes);
-    for (; i < len; ++i) {
-        s += mind_blas_fabs_bits(a[i] - b[i]);
-    }
-    return s;
-}
-#endif
 
 MIND_EXPORT int64_t __mind_blas_dot_l1_f32(int64_t a_addr, int64_t b_addr, int64_t len) {
     if (len <= 0 || a_addr == 0 || b_addr == 0) return mind_blas_pack_f32(0.0f);
@@ -1593,10 +1470,10 @@ MIND_EXPORT int64_t __mind_blas_dot_l1_f32(int64_t a_addr, int64_t b_addr, int64
     const float *b = (const float *)(uintptr_t)b_addr;
 #if MIND_BLAS_X86_64
     if (mind_blas_use_avx2) {
-        return mind_blas_pack_f32(mind_blas_dot_l1_f32_avx2(a, b, len));
+        return mind_blas_pack_f32(mind_blas_sum_blocks(mind_blas_dot_l1_f32_avx2, a, b, len));
     }
 #endif
-    return mind_blas_pack_f32(mind_blas_dot_l1_f32_scalar(a, b, len));
+    return mind_blas_pack_f32(mind_blas_sum_blocks(mind_blas_dot_l1_f32_scalar, a, b, len));
 }
 
 // ── f32: L∞ (Chebyshev) — max of |a[i] - b[i]| ──────────────────────────────
@@ -1670,12 +1547,12 @@ MIND_EXPORT int64_t __mind_blas_matmul_rmajor_f32(
         float v;
 #if MIND_BLAS_X86_64
         if (mind_blas_use_avx2) {
-            v = mind_blas_dot_f32_avx2(row, x, cols);
+            v = mind_blas_sum_blocks(mind_blas_dot_f32_avx2, row, x, cols);
         } else {
-            v = mind_blas_dot_f32_scalar(row, x, cols);
+            v = mind_blas_sum_blocks(mind_blas_dot_f32_scalar, row, x, cols);
         }
 #else
-        v = mind_blas_dot_f32_scalar(row, x, cols);
+        v = mind_blas_sum_blocks(mind_blas_dot_f32_scalar, row, x, cols);
 #endif
         uint32_t bits = mind_blas_canonical_bits(v);
         memcpy(&y[r], &bits, sizeof(bits));

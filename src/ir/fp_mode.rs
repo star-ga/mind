@@ -113,9 +113,9 @@ use std::collections::{BTreeSet, HashMap};
 /// EMPTY as of the strict-vector-tier completion: EVERY f32 `_v` vector
 /// intrinsic is now strict-FP. `dot_f32_v`, `dot_l1_f32_v`, and
 /// `matmul_rmajor_f32_v` had their FMA unfused to `mulf`+`addf` and their
-/// horizontal `vector.reduction <add>` replaced by a pinned left-to-right scalar
-/// fold (see emit_vec_dot_f32 / emit_vec_dot_metric_f32 /
-/// emit_vec_matmul_rmajor_f32); `dot_linf_f32_v` only ever used the associative
+/// horizontal `vector.reduction <add>` replaced by scalar adds in the order of
+/// the language, "Order of a sum": blocks of 4096, 8 lanes, a join (see
+/// `src/mlir/f32_sum.rs`); `dot_linf_f32_v` only ever used the associative
 /// `vector.reduction <maximumf>`; the Q16 / i16 / i8 intrinsics are associative
 /// integer arithmetic. So no intrinsic Call is a taint any more — the only
 /// remaining relaxed representation is a raw `Instr::VecFma` / f32
@@ -127,7 +127,7 @@ pub(crate) const RELAXED_F32_INTRINSICS: &[&str] = &[];
 
 /// The `__mind_`-prefixed float-returning intrinsics that ARE strict-FP —
 /// scalar IEEE conversions / bit reinterprets and the strict Track-B f32 `_v`
-/// vector intrinsics (FMA unfused + a pinned left-to-right fold, byte-identical
+/// vector intrinsics (FMA unfused + the order of the language, byte-identical
 /// across substrates). This is the #98 layer-2 registry: the MLIR lowerer
 /// (`src/mlir/lowering.rs`) asserts that ANY `__mind_` callee registering a
 /// `ScalarF32`/`ScalarF64` result is in this set (or [`RELAXED_F32_INTRINSICS`]).
@@ -162,8 +162,8 @@ pub(crate) const STRICT_FLOAT_INTRINSICS: &[&str] = &[
 /// source-confirmed, NOT assumed.
 /// EMPTY as of task #66: `__mind_blas_dot_f32` and `__mind_blas_dot_l1_f32` were
 /// made strict (Option C — strict-but-vectorized). Both the AVX2 and scalar
-/// paths now share ONE pinned reduction schedule (8-lane accumulation +
-/// left-to-right horizontal fold) with unfused (non-FMA) products — the explicit
+/// paths now add in the ONE order of the language (`mind_blas_f32_sum.h`: blocks
+/// of 4096, 8 lanes and their fold, a join of the blocks) with unfused (non-FMA) products — the explicit
 /// `_mm256_fmadd_ps` was replaced by `_mm256_mul_ps` + `_mm256_add_ps`, so the
 /// two dispatch paths sum in the identical order and return byte-identical f32
 /// bits at every length. `__mind_blas_matmul_rmajor_f32` (which fans out to the

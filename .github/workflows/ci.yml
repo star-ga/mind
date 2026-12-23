@@ -712,7 +712,7 @@ jobs:
           set -euo pipefail
           timeout 600 cargo test --locked --no-default-features \
             --features "mlir-build std-surface cross-module-imports" \
-            --test tensor_param_descriptor_abi_run --test blas_smoke --test blas_vec_smoke --test blas_vec_q16_smoke -- --nocapture
+            --test tensor_param_descriptor_abi_run --test blas_smoke --test blas_vec_smoke --test blas_vec_q16_smoke --test order_of_sum -- --nocapture
           timeout 600 cargo test --locked --no-default-features \
             --features "mlir-build std-surface cross-module-imports" \
             --test tensor_param_fail_loud_run -- --nocapture

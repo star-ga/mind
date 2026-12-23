@@ -32,8 +32,8 @@ mod fn_table_sharing_tests;
 #[path = "memory_address.rs"]
 mod memory_address;
 
-/// RFC 0006 Track B — the statically-known SIMD lane count emitted by the
-/// `dot_f32_v` lowering. Eight f32 lanes is the AVX2 / NEON-pair width;
+/// RFC 0006 Track B — the statically-known SIMD lane count of the f32
+/// kernels. Eight f32 lanes is the AVX2 / NEON-pair width;
 /// LLVM legalises wider/narrower targets from the same `vector<8xf32>`.
 ///
 /// (The intrinsic *names* these vector kernels intercept are no longer
@@ -83,6 +83,11 @@ const MIND_INTRINSIC_PREFIX: &str = "__mind_";
 // W2-trap integer-division trap: exit status, guard emission, trampoline.
 #[path = "div_trap.rs"]
 mod div_trap;
+#[cfg(feature = "std-surface")]
+#[path = "f32_sum.rs"]
+mod f32_sum;
+#[cfg(feature = "std-surface")]
+use f32_sum::F32Sum;
 
 #[cfg(feature = "std-surface")]
 #[path = "block_args.rs"]
@@ -243,19 +248,6 @@ fn classify_intrinsic(name: &str) -> Option<IntrinsicKind> {
 // threaded `Target::host().arch == Arch::X86_64` and delete the `cfg!`.
 #[cfg(feature = "std-surface")]
 const HOST_IS_X86: bool = cfg!(target_arch = "x86_64");
-
-/// RFC 0006 Track B (increment 2) — which f32 distance metric the
-/// vectorised reduction emits. L2 has its own `emit_vec_dot_f32`
-/// (multiply-accumulate); L1/L∞ share `emit_vec_dot_metric_f32`
-/// (abs-difference + add/max reduction).
-#[cfg(feature = "std-surface")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum VecMetric {
-    /// Sum of `|a[i] - b[i]|` — `vector.reduction <add>`.
-    L1,
-    /// Max of `|a[i] - b[i]|` — `vector.reduction <maximumf>`.
-    Linf,
-}
 
 /// Structured errors produced by the MLIR lowering pipeline.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -2846,7 +2838,7 @@ impl LoweringContext {
                 // fallback; this is purely additive.  Any other callee
                 // keeps the generic `func.call` lowering below.
                 if ikind == Some(IntrinsicKind::DotF32V) && args.len() == 3 {
-                    self.emit_vec_dot_f32(*dst, args[0], args[1], args[2]);
+                    self.emit_vec_f32_sum(F32Sum::Dot, *dst, args);
                     self.values.insert(*dst, ValueKind::ScalarI64);
                     return Ok(());
                 }
@@ -2877,11 +2869,9 @@ impl LoweringContext {
                 }
                 // RFC 0006 Track B (increment 2) — f32 L1 / L∞ vector
                 // reductions (sum-of-abs / max-of-abs). Same i64-packed-f32
-                // ABI and ~1e-4-relative numerical contract as the f32 L2
-                // `dot_f32_v` path; Track A's scalar/AVX2 L1/L∞ externs
-                // are untouched.
+                // ABI as `dot_f32_v`; L1 has the order of its sum too.
                 if ikind == Some(IntrinsicKind::DotL1F32V) && args.len() == 3 {
-                    self.emit_vec_dot_metric_f32(*dst, args[0], args[1], args[2], VecMetric::L1);
+                    self.emit_vec_f32_sum(F32Sum::L1, *dst, args);
                     self.values.insert(*dst, ValueKind::ScalarI64);
                     return Ok(());
                 }
@@ -2901,14 +2891,13 @@ impl LoweringContext {
                     return Ok(());
                 }
                 if ikind == Some(IntrinsicKind::DotLinfF32V) && args.len() == 3 {
-                    self.emit_vec_dot_metric_f32(*dst, args[0], args[1], args[2], VecMetric::Linf);
+                    self.emit_vec_dot_linf_f32(*dst, args[0], args[1], args[2]);
                     self.values.insert(*dst, ValueKind::ScalarI64);
                     return Ok(());
                 }
                 // RFC 0006 Track B (increment 3b) — row-major f32 matmul.
                 // Lowers to a native MLIR outer `scf.for` over rows, with
-                // the proven vectorised `dot_f32_v` reduction (8-lane FMA +
-                // scalar tail) inlined per row.  Track A's scalar/AVX2
+                // the sum of `dot_f32_v` for each row.  Track A's scalar/AVX2
                 // `__mind_blas_matmul_rmajor_f32` extern path is untouched.
                 if ikind == Some(IntrinsicKind::MatmulRmajorF32V) && args.len() == 5 {
                     self.emit_vec_matmul_rmajor_f32(
@@ -5535,157 +5524,21 @@ impl LoweringContext {
         Ok(())
     }
 
-    /// RFC 0006 Track B (increment 1) — emit a native MLIR `vector`-dialect
-    /// f32 dot-product reduction over two opaque i64 base addresses and a
-    /// runtime length.
-    ///
-    /// Structure (all in the `vector` / `scf` / `arith` / `llvm` dialects,
-    /// no runtime-support C call):
-    ///
-    /// ```text
-    ///   main loop  : scf.for step LANES, vector.load + vector.fma
-    ///   horizontal : vector.reduction <add>
-    ///   scalar tail: scf.for step 1 for the len % LANES remainder
-    ///   pack       : arith.bitcast f32 -> i32 -> zext i64  (Option-C ABI)
-    /// ```
-    ///
-    /// The body uses the same op repertoire as the standalone
-    /// `Instr::VecLoad` / `VecFma` / `VecReduceAdd` arms; emitting it as one
-    /// fused block keeps the SSA namespace local and the loop-carried
-    /// `vector<LANES x f32>` accumulator legal. `convert-vector-to-llvm`
-    /// + `convert-scf-to-cf` legalise it with no per-target code.
+    /// RFC 0006 Track B — the f32 sum `sum` over two opaque i64 base addresses
+    /// and a runtime length, as a call of the function that `f32_sum` defines
+    /// for the module. No runtime-support C call. The f32 result goes into the
+    /// low 32 bits of an i64 (Option-C ABI, as Track A's `__mind_blas_dot_f32`).
     #[cfg(feature = "std-surface")]
-    fn emit_vec_dot_f32(&mut self, dst: ValueId, a_addr: ValueId, b_addr: ValueId, len: ValueId) {
+    fn emit_vec_f32_sum(&mut self, sum: F32Sum, dst: ValueId, args: &[ValueId]) {
         let d = dst.0;
-        let l = VEC_DOT_F32_LANES;
-        // Byte stride of one f32 element.
-        let elem_bytes = std::mem::size_of::<f32>() as i64;
-        self.emit_line(&format!("    %vd_c0_{d} = arith.constant 0 : index"));
-        self.emit_line(&format!("    %vd_c1_{d} = arith.constant 1 : index"));
-        self.emit_line(&format!("    %vd_cl_{d} = arith.constant {l} : index"));
-        self.emit_line(&format!(
-            "    %vd_eb_{d} = arith.constant {elem_bytes} : i64"
-        ));
-        self.emit_extent(&format!("vd_len_{d}"), len);
-        self.emit_line(&format!(
-            "    %vd_nv_{d} = arith.divui %vd_len_{d}, %vd_cl_{d} : index"
-        ));
-        self.emit_line(&format!(
-            "    %vd_ve_{d} = arith.muli %vd_nv_{d}, %vd_cl_{d} : index"
-        ));
-        self.emit_line(&format!(
-            "    %vd_ap_{d} = llvm.inttoptr %{} : i64 to !llvm.ptr",
-            a_addr.0
-        ));
-        self.emit_line(&format!(
-            "    %vd_bp_{d} = llvm.inttoptr %{} : i64 to !llvm.ptr",
-            b_addr.0
-        ));
-        self.emit_line(&format!(
-            "    %vd_z_{d} = arith.constant dense<0.0> : vector<{l}xf32>"
-        ));
-        // Vectorised main loop: LANES-wide FMA accumulation.
-        self.emit_line(&format!(
-            "    %vd_vacc_{d} = scf.for %vd_i_{d} = %vd_c0_{d} to %vd_ve_{d} \
-             step %vd_cl_{d} iter_args(%vd_acc_{d} = %vd_z_{d}) -> (vector<{l}xf32>) {{"
-        ));
-        self.emit_line(&format!(
-            "      %vd_ii_{d} = arith.index_cast %vd_i_{d} : index to i64"
-        ));
-        self.emit_line(&format!(
-            "      %vd_bo_{d} = arith.muli %vd_ii_{d}, %vd_eb_{d} : i64"
-        ));
-        self.emit_line(&format!(
-            "      %vd_ai_{d} = llvm.getelementptr %vd_ap_{d}[%vd_bo_{d}] : \
-             (!llvm.ptr, i64) -> !llvm.ptr, i8"
-        ));
-        self.emit_line(&format!(
-            "      %vd_bi_{d} = llvm.getelementptr %vd_bp_{d}[%vd_bo_{d}] : \
-             (!llvm.ptr, i64) -> !llvm.ptr, i8"
-        ));
-        self.emit_line(&format!(
-            "      %vd_av_{d} = llvm.load %vd_ai_{d} {{alignment = 4 : i64}} : !llvm.ptr -> vector<{l}xf32>"
-        ));
-        self.emit_line(&format!(
-            "      %vd_bv_{d} = llvm.load %vd_bi_{d} {{alignment = 4 : i64}} : !llvm.ptr -> vector<{l}xf32>"
-        ));
-        // STRICT float-determinism tier (RFC 0006 Track B): unfuse the
-        // multiply-add into a separate `mulf` then `addf` per lane — two
-        // roundings, no single-rounding FMA contraction (`-ffp-contract=off`
-        // does NOT neutralise an explicit `vector.fma` intrinsic, so it must be
-        // split here). Operand order `acc + (a*b)` mirrors the strict scalar
-        // tail below, so both paths round identically.
-        self.emit_line(&format!(
-            "      %vd_pm_{d} = arith.mulf %vd_av_{d}, %vd_bv_{d} : vector<{l}xf32>"
-        ));
-        self.emit_line(&format!(
-            "      %vd_fa_{d} = arith.addf %vd_acc_{d}, %vd_pm_{d} : vector<{l}xf32>"
-        ));
-        self.emit_line(&format!("      scf.yield %vd_fa_{d} : vector<{l}xf32>"));
-        self.emit_line("    }");
-        // Horizontal sum of the lane accumulator — PINNED left-to-right fold in
-        // fixed lane index order 0..LANES, replacing the target-defined
-        // `vector.reduction <add>` (whose pairwise/tree fold order differs per
-        // ISA). Each lane is extracted at a static index and summed
-        // sequentially, so the horizontal sum is bit-identical on every
-        // conforming FPU. With the FMA also unfused, the whole dot carries no
-        // `vector.fma` / `vector.reduction <add>` — it is strict-FP (no fp_mode
-        // Relaxed taint; see src/ir/fp_mode.rs).
-        for lane in 0..l {
+        for (name, addr) in [("a", args[0]), ("b", args[1])] {
             self.emit_line(&format!(
-                "    %vd_e{lane}_{d} = vector.extract %vd_vacc_{d}[{lane}] : f32 from vector<{l}xf32>"
+                "    %vd_{name}p_{d} = llvm.inttoptr %{} : i64 to !llvm.ptr",
+                addr.0
             ));
         }
-        for lane in 1..l {
-            let prev = if lane == 1 {
-                format!("%vd_e0_{d}")
-            } else {
-                format!("%vd_racc{}_{d}", lane - 1)
-            };
-            let out = if lane == l - 1 {
-                format!("%vd_vs_{d}")
-            } else {
-                format!("%vd_racc{lane}_{d}")
-            };
-            self.emit_line(&format!(
-                "    {out} = arith.addf {prev}, %vd_e{lane}_{d} : f32"
-            ));
-        }
-        // Scalar tail for the len % LANES remainder.
-        self.emit_line(&format!(
-            "    %vd_ts_{d} = scf.for %vd_j_{d} = %vd_ve_{d} to %vd_len_{d} \
-             step %vd_c1_{d} iter_args(%vd_s_{d} = %vd_vs_{d}) -> (f32) {{"
-        ));
-        self.emit_line(&format!(
-            "      %vd_jj_{d} = arith.index_cast %vd_j_{d} : index to i64"
-        ));
-        self.emit_line(&format!(
-            "      %vd_jb_{d} = arith.muli %vd_jj_{d}, %vd_eb_{d} : i64"
-        ));
-        self.emit_line(&format!(
-            "      %vd_aj_{d} = llvm.getelementptr %vd_ap_{d}[%vd_jb_{d}] : \
-             (!llvm.ptr, i64) -> !llvm.ptr, i8"
-        ));
-        self.emit_line(&format!(
-            "      %vd_bj_{d} = llvm.getelementptr %vd_bp_{d}[%vd_jb_{d}] : \
-             (!llvm.ptr, i64) -> !llvm.ptr, i8"
-        ));
-        self.emit_line(&format!(
-            "      %vd_as_{d} = llvm.load %vd_aj_{d} : !llvm.ptr -> f32"
-        ));
-        self.emit_line(&format!(
-            "      %vd_bs_{d} = llvm.load %vd_bj_{d} : !llvm.ptr -> f32"
-        ));
-        self.emit_line(&format!(
-            "      %vd_p_{d} = arith.mulf %vd_as_{d}, %vd_bs_{d} : f32"
-        ));
-        self.emit_line(&format!(
-            "      %vd_ns_{d} = arith.addf %vd_s_{d}, %vd_p_{d} : f32"
-        ));
-        self.emit_line(&format!("      scf.yield %vd_ns_{d} : f32"));
-        self.emit_line("    }");
-        // Pack the f32 result into the low 32 bits of an i64 (Option-C ABI,
-        // identical contract to Track A's `__mind_blas_dot_f32`).
+        let [a, b] = [format!("vd_ap_{d}"), format!("vd_bp_{d}")];
+        self.emit_line(&sum.call(&format!("vd_ts_{d}"), &a, &b, &args[2].0.to_string()));
         self.emit_canonical_f32_bits(&format!("vd_bits_{d}"), &format!("vd_ts_{d}"));
         self.emit_line(&format!("    %{d} = arith.extui %vd_bits_{d} : i32 to i64"));
     }
@@ -6217,37 +6070,25 @@ impl LoweringContext {
     }
 
     /// RFC 0006 Track B (increment 2) — emit a native MLIR
-    /// `vector`-dialect f32 L1 (sum of `|a-b|`) or L∞ (max of `|a-b|`)
-    /// reduction.
+    /// `vector`-dialect f32 L∞ (max of `|a-b|`) reduction.
     ///
     /// Same i64-packed-f32 Option-C ABI as `dot_f32_v`. The reduction is
-    /// `vector.reduction <add>` (L1) or `<maximumf>` (L∞) on the lane
-    /// accumulator after a sign-bit-mask absolute value of the lane
-    /// difference (bitcast f32->i32, AND 0x7fffffff, bitcast back —
-    /// `arith`-only, no `math` dialect, identical to Track A's AVX2
-    /// `_mm256_and_ps` abs). The
-    /// tree-shaped reduction reorders the f32 summation exactly like Track
-    /// A's AVX2 L1/L∞ path, so the numerical contract is the documented
-    /// 1e-4 relative bound vs an f64 oracle (L∞ max is associative and is
-    /// in fact byte-identical, but the harness asserts the same tolerance
-    /// for uniformity).
+    /// `vector.reduction <maximumf>` on the lane accumulator after a
+    /// sign-bit-mask absolute value of the lane difference (bitcast f32->i32,
+    /// AND 0x7fffffff, bitcast back — `arith`-only, no `math` dialect,
+    /// identical to Track A's AVX2 `_mm256_and_ps` abs). A maximum is
+    /// associative, so the result has the same bits in every order.
     #[cfg(feature = "std-surface")]
-    fn emit_vec_dot_metric_f32(
+    fn emit_vec_dot_linf_f32(
         &mut self,
         dst: ValueId,
         a_addr: ValueId,
         b_addr: ValueId,
         len: ValueId,
-        metric: VecMetric,
     ) {
         let d = dst.0;
         let l = VEC_DOT_F32_LANES;
         let elem_bytes = std::mem::size_of::<f32>() as i64;
-        // Lane / scalar reduction op + identity element per metric.
-        let (vred_kind, init_dense, scalar_combine_op): (&str, &str, &str) = match metric {
-            VecMetric::L1 => ("<add>", "0.0", "arith.addf"),
-            VecMetric::Linf => ("<maximumf>", "0.0", "arith.maximumf"),
-        };
         self.emit_line(&format!("    %vm_c0_{d} = arith.constant 0 : index"));
         self.emit_line(&format!("    %vm_c1_{d} = arith.constant 1 : index"));
         self.emit_line(&format!("    %vm_cl_{d} = arith.constant {l} : index"));
@@ -6270,7 +6111,7 @@ impl LoweringContext {
             b_addr.0
         ));
         self.emit_line(&format!(
-            "    %vm_z_{d} = arith.constant dense<{init_dense}> : vector<{l}xf32>"
+            "    %vm_z_{d} = arith.constant dense<0.0> : vector<{l}xf32>"
         ));
         self.emit_line(&format!(
             "    %vm_vacc_{d} = scf.for %vm_i_{d} = %vm_c0_{d} to %vm_ve_{d} \
@@ -6318,57 +6159,17 @@ impl LoweringContext {
         self.emit_line(&format!(
             "      %vm_ab_{d} = arith.bitcast %vm_abi_{d} : vector<{l}xi32> to vector<{l}xf32>"
         ));
-        match metric {
-            VecMetric::L1 => {
-                self.emit_line(&format!(
-                    "      %vm_na_{d} = arith.addf %vm_acc_{d}, %vm_ab_{d} : vector<{l}xf32>"
-                ));
-            }
-            VecMetric::Linf => {
-                self.emit_line(&format!(
-                    "      %vm_na_{d} = arith.maximumf %vm_acc_{d}, %vm_ab_{d} : vector<{l}xf32>"
-                ));
-            }
-        }
+        self.emit_line(&format!(
+            "      %vm_na_{d} = arith.maximumf %vm_acc_{d}, %vm_ab_{d} : vector<{l}xf32>"
+        ));
         self.emit_line(&format!("      scf.yield %vm_na_{d} : vector<{l}xf32>"));
         self.emit_line("    }");
-        // Horizontal lane reduction. L1 (`<add>`) is NOT associative in f32, so
-        // the target-defined reduction fold order diverges per ISA — replace it
-        // with a PINNED left-to-right scalar fold (static-index extracts + fixed
-        // sequential adds) so the L1 sum is bit-identical on every FPU (strict-FP
-        // tier; no `vector.reduction <add>` -> no fp_mode Relaxed taint). L∞
-        // (`<maximumf>`) IS associative + commutative, so its reduction fold is
-        // already bit-identical — keep the compact `vector.reduction`.
-        match metric {
-            VecMetric::L1 => {
-                for lane in 0..l {
-                    self.emit_line(&format!(
-                        "    %vm_e{lane}_{d} = vector.extract %vm_vacc_{d}[{lane}] : f32 from vector<{l}xf32>"
-                    ));
-                }
-                for lane in 1..l {
-                    let prev = if lane == 1 {
-                        format!("%vm_e0_{d}")
-                    } else {
-                        format!("%vm_racc{}_{d}", lane - 1)
-                    };
-                    let out = if lane == l - 1 {
-                        format!("%vm_vs_{d}")
-                    } else {
-                        format!("%vm_racc{lane}_{d}")
-                    };
-                    self.emit_line(&format!(
-                        "    {out} = arith.addf {prev}, %vm_e{lane}_{d} : f32"
-                    ));
-                }
-            }
-            VecMetric::Linf => {
-                self.emit_line(&format!(
-                    "    %vm_vs_{d} = vector.reduction {vred_kind}, %vm_vacc_{d} : \
-                     vector<{l}xf32> into f32"
-                ));
-            }
-        }
+        // A maximum is associative + commutative, so the fold of the reduction is
+        // bit-identical on every target.
+        self.emit_line(&format!(
+            "    %vm_vs_{d} = vector.reduction <maximumf>, %vm_vacc_{d} : \
+             vector<{l}xf32> into f32"
+        ));
         // Scalar tail.
         self.emit_line(&format!(
             "    %vm_ts_{d} = scf.for %vm_j_{d} = %vm_ve_{d} to %vm_len_{d} \
@@ -6410,7 +6211,7 @@ impl LoweringContext {
             "      %vm_abs_{d} = arith.bitcast %vm_absi_{d} : i32 to f32"
         ));
         self.emit_line(&format!(
-            "      %vm_ns_{d} = {scalar_combine_op} %vm_s_{d}, %vm_abs_{d} : f32"
+            "      %vm_ns_{d} = arith.maximumf %vm_s_{d}, %vm_abs_{d} : f32"
         ));
         self.emit_line(&format!("      scf.yield %vm_ns_{d} : f32"));
         self.emit_line("    }");
@@ -6426,27 +6227,9 @@ impl LoweringContext {
     /// x is a cols-element f32 input vector (packed i64), y is a
     /// caller-allocated rows-element f32 output (packed i64).
     ///
-    /// Structure:
-    ///
-    /// ```text
-    ///   outer loop : scf.for r = 0..rows step 1 (no iter_args — stores to y)
-    ///     inner main : scf.for step 8, vector.fma over W[r,:] and x
-    ///     horizontal : vector.reduction <add>
-    ///     inner tail : scf.for step 1, scalar muladd for cols % 8 remainder
-    ///     store      : llvm.store result to y[r]
-    ///   return 0
-    /// ```
-    ///
-    /// The outer `scf.for` carries **no iter_args** — each row is stored
-    /// directly to the caller-allocated output buffer.  This avoids nesting
-    /// sibling iter_args loops inside an iter_args-bearing outer loop, which
-    /// sidesteps the phi-wiring ambiguity that caused the SIGSEGV on outer
-    /// re-entry in the original design.  The final `i64` result (= 0) is
-    /// produced by `arith.constant 0` after the loop.
-    ///
-    /// Numerical contract: 1e-4 relative vs an f64 oracle, identical to
-    /// `dot_f32_v`.  The inner dot uses the same eight-lane FMA + scalar-tail
-    /// structure as `emit_vec_dot_f32`, so the rounding is identical.
+    /// The `scf.for` over the rows calls the sum of `dot_f32_v` for each row
+    /// (`f32_sum`), so a row has the bits of `dot_f32_v(W[r,:], x)`, and stores
+    /// it to `y[r]`. The loop has no iter_args. The intrinsic returns 0.
     #[cfg(feature = "std-surface")]
     #[allow(clippy::too_many_arguments)]
     fn emit_vec_matmul_rmajor_f32(
@@ -6459,13 +6242,11 @@ impl LoweringContext {
         cols: ValueId,
     ) {
         let d = dst.0;
-        let l = VEC_DOT_F32_LANES;
         let elem_bytes = std::mem::size_of::<f32>() as i64;
 
         // ── constants (emitted once, before the outer loop) ──────────────────
         self.emit_line(&format!("    %vmm_c0_{d} = arith.constant 0 : index"));
         self.emit_line(&format!("    %vmm_c1_{d} = arith.constant 1 : index"));
-        self.emit_line(&format!("    %vmm_cl_{d} = arith.constant {l} : index"));
         self.emit_line(&format!(
             "    %vmm_eb_{d} = arith.constant {elem_bytes} : i64"
         ));
@@ -6492,18 +6273,6 @@ impl LoweringContext {
             "    %vmm_colsb_{d} = arith.muli %{}, %vmm_eb_{d} : i64",
             cols.0
         ));
-        // inner loop vector-end and length (same for every row — cols is loop-invariant)
-        self.emit_extent(&format!("vmm_len_{d}"), cols);
-        self.emit_line(&format!(
-            "    %vmm_nv_{d} = arith.divui %vmm_len_{d}, %vmm_cl_{d} : index"
-        ));
-        self.emit_line(&format!(
-            "    %vmm_ve_{d} = arith.muli %vmm_nv_{d}, %vmm_cl_{d} : index"
-        ));
-        // zero vector for inner loop accumulator initialisation
-        self.emit_line(&format!(
-            "    %vmm_zv_{d} = arith.constant dense<0.0> : vector<{l}xf32>"
-        ));
 
         // ── outer loop over rows (no iter_args — stores directly to y) ────────
         self.emit_line(&format!(
@@ -6524,109 +6293,8 @@ impl LoweringContext {
              (!llvm.ptr, i64) -> !llvm.ptr, i8"
         ));
 
-        // ── inner vector main loop: 8-lane FMA over W[r,:] · x ────────────
-        self.emit_line(&format!(
-            "      %vmm_vacc_{d} = scf.for %vmm_i_{d} = %vmm_c0_{d} to %vmm_ve_{d} \
-             step %vmm_cl_{d} iter_args(%vmm_acc_{d} = %vmm_zv_{d}) -> (vector<{l}xf32>) {{"
-        ));
-        self.emit_line(&format!(
-            "        %vmm_ii_{d} = arith.index_cast %vmm_i_{d} : index to i64"
-        ));
-        self.emit_line(&format!(
-            "        %vmm_bo_{d} = arith.muli %vmm_ii_{d}, %vmm_eb_{d} : i64"
-        ));
-        self.emit_line(&format!(
-            "        %vmm_ai_{d} = llvm.getelementptr %vmm_wrow_{d}[%vmm_bo_{d}] : \
-             (!llvm.ptr, i64) -> !llvm.ptr, i8"
-        ));
-        self.emit_line(&format!(
-            "        %vmm_bi_{d} = llvm.getelementptr %vmm_xp_{d}[%vmm_bo_{d}] : \
-             (!llvm.ptr, i64) -> !llvm.ptr, i8"
-        ));
-        // alignment=4: W rows are not guaranteed 32-byte aligned (only
-        // base is; row r starts at r*cols*4 bytes in, which is only
-        // 4-byte aligned in general).  Using {alignment = 4} emits
-        // vmovups instead of vmovaps, preventing GP faults on row 1+.
-        self.emit_line(&format!(
-            "        %vmm_av_{d} = llvm.load %vmm_ai_{d} {{alignment = 4 : i64}} : \
-             !llvm.ptr -> vector<{l}xf32>"
-        ));
-        self.emit_line(&format!(
-            "        %vmm_bv_{d} = llvm.load %vmm_bi_{d} {{alignment = 4 : i64}} : \
-             !llvm.ptr -> vector<{l}xf32>"
-        ));
-        // STRICT float-determinism (per output row): unfuse the multiply-add
-        // into a separate mulf then addf — two roundings, no FMA contraction,
-        // matching the strict scalar tail below.
-        self.emit_line(&format!(
-            "        %vmm_pm_{d} = arith.mulf %vmm_av_{d}, %vmm_bv_{d} : vector<{l}xf32>"
-        ));
-        self.emit_line(&format!(
-            "        %vmm_fa_{d} = arith.addf %vmm_acc_{d}, %vmm_pm_{d} : vector<{l}xf32>"
-        ));
-        self.emit_line(&format!("        scf.yield %vmm_fa_{d} : vector<{l}xf32>"));
-        self.emit_line("      }");
-
-        // ── horizontal lane reduction (PINNED left-to-right scalar fold) ─────
-        // Replace the target-defined `vector.reduction <add>` (pairwise/tree
-        // fold, order differs per ISA) with 8 static-index extracts + 7 fixed
-        // sequential adds, so each row's dot is bit-identical on every FPU. With
-        // the FMA also unfused, the matmul carries no vector.fma / no
-        // vector.reduction <add> — strict-FP (no fp_mode Relaxed taint).
-        for lane in 0..l {
-            self.emit_line(&format!(
-                "      %vmm_e{lane}_{d} = vector.extract %vmm_vacc_{d}[{lane}] : f32 from vector<{l}xf32>"
-            ));
-        }
-        for lane in 1..l {
-            let prev = if lane == 1 {
-                format!("%vmm_e0_{d}")
-            } else {
-                format!("%vmm_racc{}_{d}", lane - 1)
-            };
-            let out = if lane == l - 1 {
-                format!("%vmm_vs_{d}")
-            } else {
-                format!("%vmm_racc{lane}_{d}")
-            };
-            self.emit_line(&format!(
-                "      {out} = arith.addf {prev}, %vmm_e{lane}_{d} : f32"
-            ));
-        }
-
-        // ── scalar tail for cols % 8 remainder ────────────────────────────
-        self.emit_line(&format!(
-            "      %vmm_ts_{d} = scf.for %vmm_j_{d} = %vmm_ve_{d} to %vmm_len_{d} \
-             step %vmm_c1_{d} iter_args(%vmm_s_{d} = %vmm_vs_{d}) -> (f32) {{"
-        ));
-        self.emit_line(&format!(
-            "        %vmm_jj_{d} = arith.index_cast %vmm_j_{d} : index to i64"
-        ));
-        self.emit_line(&format!(
-            "        %vmm_jb_{d} = arith.muli %vmm_jj_{d}, %vmm_eb_{d} : i64"
-        ));
-        self.emit_line(&format!(
-            "        %vmm_aj_{d} = llvm.getelementptr %vmm_wrow_{d}[%vmm_jb_{d}] : \
-             (!llvm.ptr, i64) -> !llvm.ptr, i8"
-        ));
-        self.emit_line(&format!(
-            "        %vmm_bj_{d} = llvm.getelementptr %vmm_xp_{d}[%vmm_jb_{d}] : \
-             (!llvm.ptr, i64) -> !llvm.ptr, i8"
-        ));
-        self.emit_line(&format!(
-            "        %vmm_as_{d} = llvm.load %vmm_aj_{d} : !llvm.ptr -> f32"
-        ));
-        self.emit_line(&format!(
-            "        %vmm_bs_{d} = llvm.load %vmm_bj_{d} : !llvm.ptr -> f32"
-        ));
-        self.emit_line(&format!(
-            "        %vmm_p_{d} = arith.mulf %vmm_as_{d}, %vmm_bs_{d} : f32"
-        ));
-        self.emit_line(&format!(
-            "        %vmm_ns_{d} = arith.addf %vmm_s_{d}, %vmm_p_{d} : f32"
-        ));
-        self.emit_line(&format!("        scf.yield %vmm_ns_{d} : f32"));
-        self.emit_line("      }");
+        let [row, x, sum] = ["wrow", "xp", "ts"].map(|n| format!("vmm_{n}_{d}"));
+        self.emit_line(&F32Sum::Dot.call(&sum, &row, &x, &cols.0.to_string()));
 
         // ── store y[r] = dot result ────────────────────────────────────────
         self.emit_line(&format!(
@@ -11347,6 +11015,8 @@ pub fn lower_ir_to_mlir_with_entry(
     }
     #[cfg(feature = "std-surface")]
     out.push_str(&ctx.mt_workers);
+    #[cfg(feature = "std-surface")]
+    f32_sum::append_functions(&[&ctx.body, &ctx.user_fns, &ctx.mt_workers], &mut out);
 
     // RFC 0010 Phase A/C: one `llvm.func @name(type...) -> type` declaration
     // per `extern "C"` symbol referenced via `Instr::ExternFnDecl`. Emitted
