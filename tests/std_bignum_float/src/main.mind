@@ -88,6 +88,20 @@ fn t_words(only: String) -> i64 {
     words
 }
 
+// 1 when a line "only ..." is empty or names known rows, each of them once.
+fn t_only_ok(only: String) -> i64 {
+    if string_len(only) == 0 {
+        return 1;
+    }
+    let mut once: i64 = 0;
+    let mut k: i64 = 0;
+    while k < 11 {
+        once = once + (t_wanted(only, k) == 1) as i64;
+        k = k + 1;
+    }
+    (once > 0 && once == t_words(only)) as i64
+}
+
 fn main() -> i64 {
     let text: String = t_read_all();
     let first: i64 = t_find(text, 0, 10);
@@ -104,22 +118,19 @@ fn main() -> i64 {
         only = second;
         from = next + 1;
     }
+    if t_only_ok(only) == 0 {
+        t_print("the line only names an unknown row, a row twice or no row\n");
+        return 1;
+    }
     let mut bad: i64 = 0;
-    let mut named: i64 = 0;
     let mut k: i64 = 0;
     while k < 11 {
-        let wanted: i64 = t_wanted(only, k);
-        if wanted > 0 {
-            named = named + wanted;
+        if t_wanted(only, k) == 1 {
             let t: Vec = t_tally();
             t_row_run(k, t, n, text, from);
             bad = bad + t_report(t_row_name(k), t, t_row_want(k, n));
         }
         k = k + 1;
-    }
-    if string_len(only) > 0 && (named != t_words(only) || named == 0) {
-        t_print("the line only names an unknown row or a row twice\n");
-        return 1;
     }
     (bad != 0) as i64
 }

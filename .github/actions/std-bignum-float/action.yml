@@ -27,5 +27,5 @@ runs:
           [ "$r" = 79 ] && [ "$(cat "$d/out")" = armed ] || { echo "::error::std-bignum-float: $(basename "$d"): exit $r, want 79 after the line armed"; exit 1; }
           n=$((n + 1))
         done
-        [ "$n" = 8 ] || { echo "::error::std-bignum-float: $n trap programs ran, want 8"; exit 1; }
-        echo "std-bignum-float: test program clean, 8 trap programs stop with exit status 79"
+        [ "$n" = 13 ] || { echo "::error::std-bignum-float: $n trap programs ran, want 13"; exit 1; }
+        echo "std-bignum-float: test program clean, 13 trap programs stop with exit status 79"

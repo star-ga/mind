@@ -1,0 +1,15 @@
+// TRAP: a negative denominator in float_error stops the program with exit status 79.
+import std.string;
+import std.io;
+import std.bignum;
+import std.rational;
+import std.bignum_float;
+
+fn main() -> i64 {
+    let armed: String = "armed\n";
+    let one: BigInt = big_one();
+    let minus: BigInt = big_from_i64(0 - 1);
+    print_bytes(string_addr(armed), string_len(armed));
+    let never: Rat = float_error(1.0, one, minus, 0, 64);
+    0
+}

@@ -8,7 +8,8 @@
 //
 // The program stops with exit status 79 when den <= 0, when e is outside
 // -5000..5000, when the width is not 32 or 64, when the x of float_error is not
-// finite and when an f32 pattern is outside 0..2^32-1. No input is changed or
+// finite and when an f32 pattern is outside 0..2^32-1, and with exit status 70
+// when the memory ends, as in std.bignum. No input is changed or
 // freed. Each result owns its memory: float_exact_free and rat_free give it
 // back, and nothing else does.
 //
