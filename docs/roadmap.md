@@ -4721,3 +4721,9 @@ P1 review proposal · BACKLOG / NOT_RUN. Existing priorities and approval gates 
 Deferred until a concrete compiler gap is reproduced. Trace one bounded computation before and after lowering. Compare logical messages, encoded bytes, scratch storage and preprocessing under a declared cost model. Preserve the input domain and error contract. A value-preserving rewrite can still change communication cost.
 
 Propose a negative fixture where a cached lookup moves work into initialization. Require the review to expose the omitted cost or leave the bound unverified. Reuse existing diagnostics and conformance tests. No new optimization, language guarantee or release gate.
+
+## Multifidelity KAN qualification (2026-12-22)
+
+Proposed P0 research · NOT_RUN. Existing priorities, release gates and owner holds remain unchanged.
+
+Extend the scoped deterministic KAN layer. Test a frozen low-fidelity predictor feeding one linear and one nonlinear correction. Keep the existing fixed uniform grid, division-free basis, Q16.16 range checks and pinned reduction order. Compare scalar and vector outputs at knots, clamp boundaries and extreme coefficients. Reject out-of-contract inputs before clamping can hide extrapolation. Check the quantized graph against an independent integer oracle and report its error against the original model separately. No new ABI or training determinism claim.
