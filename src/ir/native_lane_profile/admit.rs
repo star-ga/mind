@@ -30,12 +30,12 @@ impl Source<'_> {
     /// runtime). The native code evaluates every argument before its first
     /// write, MLIR prints each one after its own evaluation, so an argument
     /// after the first must have no effect: a literal, a name, `-` of one.
-    /// The runtime helper names must not have a user or extern definition.
+    /// `print` and its runtime helper names must not have a user or extern definition.
     fn print_statement(&mut self, args: &[Node], env: &mut BTreeMap<String, Ty>) -> Check<Ty> {
         if !self.callees.print {
             return reject("lane.source.print");
         }
-        let helpers = ["printI64", "printNewline", "print_bytes"];
+        let helpers = ["print", "printI64", "printNewline", "print_bytes"];
         if helpers
             .iter()
             .any(|n| self.callees.user.contains_key(*n) || self.callees.externs.contains_key(*n))

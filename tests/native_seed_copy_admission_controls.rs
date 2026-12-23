@@ -166,3 +166,27 @@ fn exact_copy_with_an_undefined_callee_is_refused_as_unresolved() {
         "refusal must be the unresolved edge to `sha_mask32`: {err}"
     );
 }
+
+/// The compiler has one table of names for all modules, so a `print` statement next to the `print`
+/// function of ANOTHER module would call that function, a private one too. It is refused by name.
+#[test]
+fn a_print_statement_does_not_call_the_print_of_another_module() {
+    let own = "fn print(x: i64) -> i64 {\n    return x;\n}\n";
+    for (name, helper_own, main_own) in [("printhelper", own, ""), ("printmain", "", own)] {
+        let p = Project::new(name);
+        p.write(
+            "src/helper.mind",
+            &format!("{helper_own}pub fn h() -> i64 {{\n    print(\"h\");\n    return 1;\n}}\n"),
+        );
+        p.write(
+            "src/main.mind",
+            &format!(
+                "import helper;\n{main_own}fn main() -> i64 {{\n    print(\"m\");\n    return h();\n}}\n"
+            ),
+        );
+        let (code, err, artifact) = p.build_native("src/main.mind");
+        assert_ne!(code, 0, "{name}: {err}");
+        assert!(artifact.is_none(), "{name}: a refusal writes no artifact");
+        assert!(err.contains("lane.source.print_collision"), "{name}: {err}");
+    }
+}

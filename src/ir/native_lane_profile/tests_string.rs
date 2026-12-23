@@ -1,4 +1,4 @@
-//! Native-lane profile test: a String literal and a field read are the i64 word. Moved verbatim out of `tests_more.rs`: a pure move, no change of behavior.
+//! Native-lane profile tests: `print` beside a function of that name; a String literal and a field read are the i64 word. Moved verbatim out of `tests_more.rs`: a pure move, no change of behavior.
 
 use super::*;
 
@@ -32,4 +32,21 @@ pub(super) fn string_literal_and_field_read_are_the_i64_word() {
     assert!(format!("{:?}", ir.instrs).contains("ConstStr"));
     assert!(!calls(&ir, "main").iter().any(|c| c == "__mind_alloc"));
     assert!(calls(&ir, "f").iter().any(|c| c == "__mind_load_i64"));
+}
+
+/// A `print` statement writes text. With a user function `print` the compiler would call that one, and
+/// with no message. The statement is refused; a call for the value still calls the function.
+#[test]
+pub(super) fn a_print_statement_beside_a_user_print_is_refused() {
+    let user = "fn print(x: i64) -> i64 { return x * 10; }";
+    let print = LaneSeed::new(&[], &[]).with_print(true);
+    let check = |main: &str| {
+        let (ast, ir) = lower(&format!("{user} fn main() -> i64 {{ {main} }}"));
+        profile_lane_admits_seeded(&ast, &ir, &print, true).map(|_| ())
+    };
+    assert_eq!(check("return print(5);"), Ok(()));
+    for statement in ["print(5); 0", "print(print(5)); 0", "print(\"a\"); 0"] {
+        let err = check(statement).unwrap_err();
+        assert_eq!(err.construct, "lane.source.print_collision", "{statement}");
+    }
 }
