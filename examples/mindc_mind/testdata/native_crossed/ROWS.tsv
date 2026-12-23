@@ -1,0 +1,32 @@
+# Programs that need two repairs at once: name, exit status, program.
+f64-rows-by-name	7	fn main() -> i64 { let r: [f64; 2] = [1.5, 2.5]; let a = [r, r]; let s = a[1]; if s[1] + 1.0 == 3.5 { return 7; } return 1; }
+f64-alias-of-an-array	7	fn main() -> i64 { let a = [1.5, 2.5]; let b = a; let c: [f64; 2] = b; if c[1] * 2.0 == 5.0 { return 7; } return 1; }
+f64-array-in-parens	7	fn main() -> i64 { let a = [1.5, 2.5]; let b = (a); if (b)[(1)] * 2.0 == 5.0 { return 7; } return 1; }
+f64-array-parameter	7	fn f(a: [f64; 2]) -> f64 { let b = a; return (b[0]) + b[1]; } fn main() -> i64 { if f([1.5, 2.5]) == 4.0 { return 7; } return 1; }
+f64-array-shadowed-by-i64	7	fn main() -> i64 { let a = [1.5, 2.5]; let r: i64 = if a[0] < 2.0 { let a = [3, 4]; a[0] + a[1] } else { 0 }; if a[1] == 2.5 { return r; } return 1; }
+nan-of-an-array-cell	7	fn main() -> i64 { let z: f64 = 0.0; let a = [z / z, 1.0]; let b = a; if __mind_f64_to_bits(b[0]) == 9221120237041090560 { return 7; } return 1; }
+nan-of-a-value-if-name	7	fn main() -> i64 { let c: i64 = 1; let z: f64 = 0.0; let x: f64 = if c == 1 { let z: f64 = 0.0 - 0.0; z / z } else { 1.0 }; if __mind_f64_to_bits((x)) == 9221120237041090560 { return 7; } return 1; }
+negated-zero-in-parens	7	fn main() -> i64 { let z: f64 = 0.0; let y: f64 = -(z); if __mind_f64_to_bits(y) < 0 { return 7; } return 1; }
+negated-shadow	7	fn main() -> i64 { let z: i64 = 5; let c: i64 = 1; let y: i64 = if c == 1 { let z: f64 = 0.0; let w: f64 = -(z); if __mind_f64_to_bits(w) < 0 { 7 } else { 1 } } else { z }; return y; }
+nan-stored-from-a-field	7	struct P { a: i64, x: f64 } fn main() -> i64 { let z: f64 = 0.0; let q: P = P { x: (z / z), a: 3 }; let p: i64 = __mind_alloc(8); __mind_store_i64(p, __mind_f64_to_bits(q.x)); if __mind_load_i64(p) == 9221120237041090560 { return q.a + 4; } return 1; }
+division-in-a-for-end	6	fn main() -> i64 { let mut s: i64 = 0; for i in 0..((7) / (2)) { s = s + (i + 1); } return s; }
+for-end-in-parens-written-in-a-value	6	fn main() -> i64 { let mut n: i64 = 3; let mut s: i64 = 0; for i in 0..(n) { let w: i64 = if i == 0 { n = 9; 1 } else { 1 }; s = s + w + 1; } return s; }
+for-variable-written-in-parens	4	fn main() -> i64 { let mut s: i64 = 0; for i in (0)..(4) { let w: i64 = (if i == 2 { i = 7; 1 } else { 1 }); s = s + w; } return s; }
+min-by-minus-one-in-a-loop	3	fn main() -> i64 { let m: i64 = -9223372036854775807 - 1; let mut k: i64 = 0; let mut s: i64 = 0; while k < 3 { let q: i64 = if (m / -1) == m { k = k + 1; 1 } else { return 9; }; s = s + q; } return s; }
+minus-one-in-a-group	3	fn main() -> i64 { let m: i64 = -9223372036854775807 - 1; if m / (-(1)) == m { if m % (-1) == 0 { return 3; } } return 1; }
+narrow-min-in-a-group	128	fn main() -> i64 { let m: i8 = -128; let d: i8 = (-1); let q: i8 = (m) / (d); return (q as i64) + 256; }
+line-end-before-a-group	5	fn main() -> i64 {\n    let a: i64 = 5\n    (3)\n    return a;\n}
+line-end-before-a-minus	5	fn main() -> i64 {\n    let mut a: i64 = 5;\n    let b: i64 = a;\n    -(3);\n    return b;\n}
+main-called-with-no-type	0	fn g(n: i64) -> i64 { if n > 0 { return n; } return 0; }\nfn main() { let a: i64 = g((3)); }
+main-calls-main	5	fn main() -> i64 { let p: i64 = 0; if p == 1 { return main(); } return (5); }
+match-head-in-parens	11	fn main() -> i64 { let mut b: i64 = 5; let c: i64 = 1; let y: i64 = match ((if c == 1 { b = b + 3; 1 } else { 7 })) { 2 => 7, 1 => 3, _ => 0, }; return b + y; }
+match-head-divides	9	fn main() -> i64 { let mut b: i64 = 5; let c: i64 = 1; let y: i64 = match (if c == 1 { b = b + 3; b } else { 7 }) / (4) { 2 => 1, _ => 0, }; return b + y; }
+match-head-nan	7	fn main() -> i64 { let z: f64 = 0.0; let mut n: i64 = 0; let y: i64 = match __mind_f64_to_bits(z / z) + (if n == 0 { n = n + 1; 0 } else { 5 }) { 3 => 1, 9221120237041090560 => 6, _ => 2, }; return y + n; }
+match-head-f64-arms-by-name	5	fn main() -> i64 { let mut b: i64 = 1; let v: f64 = 3.5; let y: f64 = match (if b == 1 { b = 2; 4 } else { 5 }) { 5 => 1.0, 4 => v, _ => (0.0), }; return (y + 1.5) as i64; }
+match-in-a-for-writes	13	fn main() -> i64 { let mut n: i64 = 0; let mut s: i64 = 0; for i in 0..3 { s = s + match (if i > 0 { n = n + 1; n } else { 0 }) { 2 => 6, 1 => 5, _ => (0), }; } return s + n; }
+u64-in-parens	7	fn f(a: u64) -> f64 { return (a) as f64; } fn main() -> i64 { let a: u64 = (18446744073709551615); let b = (a); if f((b)) > 1.0 { return 7; } return 1; }
+u64-array-and-f64-array	7	fn main() -> i64 { let x: u64 = 18446744073709551615; let a = [x, x]; let f = [1.5, a[0] as f64]; let g = f; if g[1] > 1.0 { return 7; } return 1; }
+u64-as-f64-in-a-carried-loop	7	fn main() -> i64 { let mut a: u64 = 18446744073709551615; let mut s: f64 = 0.0; let mut k: i64 = 0; while k < 2 { let w: i64 = if k == 0 { s = s + a as f64; 1 } else { 1 }; k = k + w; } if s == 18446744073709551616.0 { return 7; } return 1; }
+literal-with-an-unknown-field	REFUSED	struct Pt { x: i64, y: i64, } fn main() -> i64 { let p = Pt { x: 1, y: 2, z: 3 }; return p.x; }
+literal-with-a-field-twice	REFUSED	struct Pt { x: i64, y: i64, } fn main() -> i64 { let p = Pt { x: 1, y: 2, x: 3 }; return p.x; }
+literal-with-one-more-field-before-a-struct	REFUSED	struct A { x: f64, } struct B { y: i64, z: f64, } fn main() -> i64 { let p = A { x: 1.0, y: 2.0 }; return p.x as i64; }

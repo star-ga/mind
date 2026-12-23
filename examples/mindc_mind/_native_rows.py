@@ -15,8 +15,9 @@ from _stdlib_manifest import seed_blob
 
 _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # table -> the least count of rows: names declared again with the other type (i64, f64) in every kind of block; the
-# scrutinee of a match, which runs one time; the cast of a u64 to f64; `/` and `%` at every signed width, native only.
-VALUE_TABLES = {"native_names": 100, "native_match_head": 22, "native_u64_f64": 30, "native_div": 400}
+# scrutinee of a match, which runs one time; the cast of a u64 to f64; programs that need
+# two of these at once; `/` and `%` at every signed width, native only.
+VALUE_TABLES = {"native_names": 100, "native_match_head": 22, "native_u64_f64": 30, "native_crossed": 31, "native_div": 400}
 
 
 def rows_of(table: str) -> list[list[str]]:
@@ -48,7 +49,8 @@ def native_exit(stage1: pathlib.Path, src: str, wd: pathlib.Path, name: str, std
 
 def value_row(st, wd, src: str) -> str:
     """The exit of the program as text. The std modules go in front only when it does not build without them."""
-    kind, value = native_exit(st, src + "\n", wd, "value_row", std=False)
+    src = src.replace("\\n", "\n") + "\n"
+    kind, value = native_exit(st, src, wd, "value_row", std=False)
     if kind == "refused":
         kind, value = native_exit(st, src, wd, "value_row")
     if kind == "refused":
