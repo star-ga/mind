@@ -108,9 +108,55 @@ pub fn mo_toml_read_value(t: i64) -> i64 {
 // Tables
 // ---------------------------------------------------------------------------
 
+// The index of a table with many keys: [0] its count of places less 1, then the places. Each one is
+// an entry of the table or 0. The count is a power of two and more than two times that of the keys.
+// Gives the place of a key, or the free one where it belongs.
+fn mo_toml_place(x: i64, key: i64) -> i64 {
+    let last: i64 = mo_get(x, 0);
+    let mut i: i64 = key & last;
+    while mo_get(x, 8 + i * 8) != 0 && mo_get(mo_get(x, 8 + i * 8), 0) - key != 0 {
+        i = (i + 1) & last;
+    }
+    x + 8 + i * 8
+}
+
+// Put the last entry of a table into its index. A table gets one with 16 keys, and a larger one each
+// time that it is half full.
+fn mo_toml_note(mo: i64, v: i64) -> i64 {
+    let l: i64 = mo_get(v, 16);
+    let n: i64 = grow_len(l);
+    let mut x: i64 = mo_get(v, 40);
+    let mut i: i64 = n - 1;
+    if n < 16 {
+        return 0;
+    }
+    if x == 0 || n * 2 > mo_get(x, 0) {
+        let mut size: i64 = 64;
+        while size < n * 4 {
+            size = size * 2;
+        }
+        x = mem_zeroed(mo_mem(mo), size * 8 + 8);
+        mo_put(x, 0, size - 1);
+        mo_put(v, 40, x);
+        i = 0;
+    }
+    while i < n {
+        mo_put(mo_toml_place(x, mo_get(grow_get(l, i), 0)), 0, grow_get(l, i));
+        i = i + 1;
+    }
+    0
+}
+
 // The value of a key in a table, or 0.
 pub fn mo_toml_find(v: i64, key: i64) -> i64 {
     let l: i64 = mo_get(v, 16);
+    if mo_get(v, 40) != 0 {
+        let e: i64 = mo_get(mo_toml_place(mo_get(v, 40), key), 0);
+        if e == 0 {
+            return 0;
+        }
+        return mo_get(e, 8);
+    }
     let mut i: i64 = 0;
     while i < grow_len(l) {
         let e: i64 = grow_get(l, i);
@@ -127,7 +173,8 @@ fn mo_toml_set(t: i64, v: i64, key: i64, x: i64, at: i64) -> i64 {
     mo_put(e, 0, key);
     mo_put(e, 8, x);
     mo_put(e, 16, at);
-    grow_push(mo_get(v, 16), e)
+    grow_push(mo_get(v, 16), e);
+    mo_toml_note(mo_get(t, 0), v)
 }
 
 fn mo_toml_twice(t: i64, at: i64) -> i64 {
@@ -266,7 +313,7 @@ fn mo_toml_header(t: i64, root: i64) -> i64 {
 // Read a document. Returns the reader; its error is 0 when the document is valid, and slot 80 is
 // the table of the document.
 pub fn mo_toml_read(mo: i64, a: i64, len: i64) -> i64 {
-    let t: i64 = mem_zeroed(mo_mem(mo), 88);
+    let t: i64 = mem_zeroed(mo_mem(mo), 96);
     mo_put(t, 0, mo);
     mo_put(t, 8, a);
     mo_put(t, 16, len);

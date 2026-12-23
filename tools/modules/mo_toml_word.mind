@@ -7,7 +7,9 @@
 // reader: [0] system  [8] bytes  [16] length  [24] position  [32] name of the error or 0
 //         [40] offset of the error  [56] depth of the value  [64] digits of a number as a value
 //         below 0  [72] 1 = more digits than 64 bits hold  [80] table of the document
+//         [88] the starts of its lines or 0
 // value:  [0] kind  [8] name of the text, or number  [16] list  [24] offset  [32] marks
+//         [40] index of a table with many keys, or 0 (mo_toml.mind)
 //         kinds: 1 text, 2 integer, 3 float, 4 truth, 5 list, 6 table, 7 list of tables,
 //         8 date or time
 //         marks of a table: 1 = made on the way to another one, 2 = made by a dotted key,
@@ -96,7 +98,7 @@ pub fn mo_toml_lines(t: i64) -> i64 {
 
 pub fn mo_toml_value(t: i64, kind: i64, v: i64, at: i64) -> i64 {
     let mo: i64 = mo_get(t, 0);
-    let r: i64 = mem_zeroed(mo_mem(mo), 40);
+    let r: i64 = mem_zeroed(mo_mem(mo), 48);
     mo_put(r, 0, kind);
     mo_put(r, 8, v);
     mo_put(r, 24, at);

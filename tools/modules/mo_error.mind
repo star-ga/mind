@@ -93,45 +93,75 @@ pub fn mo_push_quoted(mo: i64, b: i64, before: String, n: i64, after: String) ->
     buf_push_str(b, after)
 }
 
-// Lines and columns for a person start at 1.
-fn mo_place(e: i64) -> i64 {
+// The offsets at which the lines of a text start.
+pub fn mo_line_starts(mo: i64, a: i64, len: i64) -> i64 {
+    let l: i64 = mo_list(mo);
+    let mut i: i64 = 0;
+    while i <= len {
+        grow_push(l, i);
+        i = find_byte(a, i, len, 10) + 1;
+    }
+    l
+}
+
+// The number, from 0, of the line with this offset.
+pub fn mo_line_of(l: i64, at: i64) -> i64 {
+    let mut low: i64 = 0;
+    let mut high: i64 = grow_len(l);
+    while high - low > 1 {
+        let mid: i64 = (low + high) / 2;
+        if grow_get(l, mid) <= at {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    low
+}
+
+// Lines and columns for a person start at 1. The errors of one file come one after the other:
+// `now` holds [0] the file and [8] its lines.
+fn mo_place(mo: i64, now: i64, e: i64) -> i64 {
     let f: i64 = mo_get(e, 24);
     if f == 0 || mo_get(f, 24) == 0 {
         return 0;
+    }
+    if mo_get(now, 0) - f != 0 {
+        mo_put(now, 0, f);
+        mo_put(now, 8, mo_line_starts(mo, mo_get(f, 24), mo_get(f, 32)))
     }
     let mut at: i64 = mo_get(e, 32);
     if at > mo_get(f, 32) {
         at = mo_get(f, 32);
     }
-    let mut line: i64 = 1;
-    let mut from: i64 = 0;
-    let mut i: i64 = find_byte(mo_get(f, 24), 0, at, 10);
-    while i < at {
-        line = line + 1;
-        from = i + 1;
-        i = find_byte(mo_get(f, 24), from, at, 10);
-    }
-    mo_put(e, 48, line);
-    mo_put(e, 56, at - from + 1)
+    let line: i64 = mo_line_of(mo_get(now, 8), at);
+    mo_put(e, 48, line + 1);
+    mo_put(e, 56, at - grow_get(mo_get(now, 8), line) + 1)
 }
 
 // Put the errors in their order and turn each text into a name.
 pub fn mo_errors_done(mo: i64) -> i64 {
     let l: i64 = mo_errors(mo);
     let sorted: i64 = mo_get(mo, 48);
+    let now: i64 = mem_zeroed(mo_mem(mo), 16);
     grow_cut(sorted, 0);
     let mut i: i64 = 0;
     while i < grow_len(l) {
         let e: i64 = grow_get(l, i);
         if mo_get(e, 72) == 0 {
             mo_put(e, 16, mo_name_buf(mo, mo_get(e, 16)));
-            mo_place(e);
             mo_put(e, 72, 1)
         }
         grow_push(sorted, e);
         i = i + 1;
     }
-    mo_sort(mo, sorted, mo_by_error())
+    mo_sort(mo, sorted, mo_by_error());
+    i = 0;
+    while i < grow_len(sorted) {
+        mo_place(mo, now, grow_get(sorted, i));
+        i = i + 1;
+    }
+    0
 }
 
 // 1 when an error stands and not only notes.

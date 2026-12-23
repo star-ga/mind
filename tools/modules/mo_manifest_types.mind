@@ -16,32 +16,18 @@ import mo_error;
 import mo_state;
 import mo_toml;
 
-fn mo_line_of(a: i64, at: i64) -> i64 {
-    let mut n: i64 = 1;
-    let mut i: i64 = find_byte(a, 0, at, 10);
-    while i < at {
-        n = n + 1;
-        i = find_byte(a, i + 1, at, 10);
-    }
-    n
-}
-fn mo_line_start(a: i64, at: i64) -> i64 {
-    let mut i: i64 = at;
-    while i > 0 && __mind_load_i8(a + i - 1) != 10 {
-        i = i - 1;
-    }
-    i
-}
-
 // Begin an error at an offset of the manifest. `t` is its reader, slot 24 the path.
 pub fn mo_say_toml(t: i64, path: i64, code: String, at: i64) -> i64 {
     let mo: i64 = mo_get(t, 0);
-    let a: i64 = mo_get(t, 8);
     let b: i64 = mo_say_at(mo, mo_get(mo, 176), code, path);
     mo_push_quoted(mo, b, "`", path, "`, line ");
-    buf_push_i64(b, mo_line_of(a, at));
+    if mo_get(t, 88) == 0 {
+        mo_put(t, 88, mo_line_starts(mo, mo_get(t, 8), mo_get(t, 16)))
+    }
+    let line: i64 = mo_line_of(mo_get(t, 88), at);
+    buf_push_i64(b, line + 1);
     buf_push_str(b, ", column ");
-    buf_push_i64(b, at - mo_line_start(a, at) + 1);
+    buf_push_i64(b, at - grow_get(mo_get(t, 88), line) + 1);
     buf_push_str(b, ": ");
     b
 }

@@ -28,6 +28,9 @@ pub fn mo_by_first() -> i64 {
 }
 
 fn mo_cmp_names(mo: i64, x: i64, y: i64) -> i64 {
+    if x - y == 0 {
+        return 0;
+    }
     bytes_cmp(mo_name_addr(mo, x), mo_name_len(mo, x), mo_name_addr(mo, y), mo_name_len(mo, y))
 }
 
