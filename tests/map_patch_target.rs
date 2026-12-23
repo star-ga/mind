@@ -130,6 +130,16 @@ fn replace_changes_the_named_node_only() {
 }
 
 #[test]
+fn replace_without_a_new_line_is_refused() {
+    let before = module(N1, N2);
+    let refused = "err msg=\"missing node content\"";
+    check(&before, "patch.replace N1", refused, &before);
+    check(&before, "patch.replace N1   ", refused, &before);
+    check(&before, "patch.replace N1 <<EOF\nEOF", refused, &before);
+    check(&before, "patch.replace <<EOF\nN1\n  \nEOF", refused, &before);
+}
+
+#[test]
 fn query_answers_for_the_named_node() {
     let before = module(N1, N2);
     let answer = "ok kind=add inputs=[N0,N0] type=T0";
