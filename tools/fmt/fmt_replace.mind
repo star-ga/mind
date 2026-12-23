@@ -4,10 +4,11 @@
 //
 // Put a new text in the place of a file (docs/mind-tools.md, "A write of a file").
 //
-// The new text is always written to a new file beside the old one and synced first. When that
-// file can get the owner and group of the old one, a rename puts it in place in one step. When
+// The new text is always written to a new file beside the old one. When that file can get the owner and group of the old one, a rename puts it in place in one step. When
 // it cannot, the new text goes into the old file, so its owner, group, mode, hard links and
 // extended attributes stay, and the file beside it keeps the complete new text until the end.
+// Only on that way the file beside it is synced, before the old one is opened. The rename of the
+// other way has no sync, as `mindc fmt` never had one: a kill loses nothing there either.
 //
 // deferred: with an `fchown` intrinsic the atomic way can take the owner and group of the old file.
 
@@ -101,6 +102,16 @@ fn put_into(path: i64, flags: i64, a: i64, len: i64) -> i64 {
     e
 }
 
+fn sync_file(path: i64) -> i64 {
+    let fd: i64 = open_file(path);
+    if fd < 0 {
+        return fd;
+    }
+    let e: i64 = __mind_sys_fsync(fd);
+    __mind_sys_close(fd);
+    e
+}
+
 // The entry of the new name must be on the disk before the old file changes.
 fn sync_folder(m: i64, path: i64, len: i64) -> i64 {
     let b: i64 = buf_new(m);
@@ -158,7 +169,7 @@ fn same_entry(m: i64, path: i64, s: i64) -> i64 {
     r
 }
 
-// The new text of `path` is in the file `temp`, synced. Put it into the old file.
+// The new text of `path` is in the file `temp`. Put it into the old file.
 //
 // A kill from here on leaves the complete new text beside the source. A write that fails puts
 // the old text back; only when that fails too the file beside it stays.
@@ -167,7 +178,10 @@ fn replace_in_place(m: i64, path: i64, path_len: i64, s: i64, temp: i64, old: i6
     if kept < 0 {
         return kept;
     }
-    let mut e: i64 = sync_folder(m, path, path_len);
+    let mut e: i64 = sync_file(kept);
+    if e == 0 {
+        e = sync_folder(m, path, path_len);
+    }
     if e == 0 {
         e = same_entry(m, path, s);
     }
@@ -219,7 +233,7 @@ pub fn replace_file(m: i64, path: i64, path_len: i64, old: i64, old_len: i64, a:
     let t: i64 = stat_new(m);
     let mut e: i64 = __mind_sys_fstat(fd, t);
     if e == 0 {
-        e = write_synced(fd, a, len);
+        e = write_all(fd, a, len);
     }
     let shut: i64 = __mind_sys_close(fd);
     if e == 0 {

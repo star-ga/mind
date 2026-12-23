@@ -183,7 +183,8 @@ pub fn fault_cases(t: i64, m: i64, dir: i64) -> i64 {
     // The control: a filter on `getppid`, which nothing here uses.
     failed_call(t, m, dir, 110, "0|new text|-2");
     failed_call(t, m, dir, 1, "102|read|-2");
-    failed_call(t, m, dir, 74, "5|read|-2");
+    // The atomic way makes no sync, so a sync that fails changes nothing.
+    failed_call(t, m, dir, 74, "0|new text|-2");
     failed_call(t, m, dir, 3, "5|read|-2");
     failed_call(t, m, dir, 264, "5|read|-2");
     // The last look: its read fails, and its open for reads finds no file.

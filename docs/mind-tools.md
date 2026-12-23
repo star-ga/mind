@@ -98,9 +98,9 @@ The formatter in Rust runs on the other systems, in a `mindc` with no `std-surfa
 
 ## A write of a file
 
-The formatter writes the complete new text to a new file beside the old one and syncs it. A rename puts it in place when
+The formatter writes the complete new text to a new file beside the old one. A rename puts it in place when
 that file has the owner and group of the old one. When it cannot (root on the file of another user, a file whose group
-would change), the formatter writes into the old file instead. Its owner, group, mode, second names (hard links) and
+would change), the formatter writes into the old file instead, after it synced the file beside it. Its owner, group, mode, second names (hard links) and
 extended attributes stay. The file beside it is then `.NAME.fmt-keep` and is removed at the end.
 
 A run that is killed during such a write leaves the complete new text in `.NAME.fmt-keep`, and the source can be cut.
