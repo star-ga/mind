@@ -17,6 +17,8 @@ first on `PATH`: one pass for each version is the same matrix as the hosted one.
 | `executable_semantics_tier`, part 7 | `scripts/exec_semantics_gate.sh lowering pkg` | Linux |
 | `mindcraft_self_host` | `scripts/preflight.sh --full` for the keystone and the main gates; a step that it does not hold: its `run:` text, with `MINDC_REL` and `MINDC_BIN` of a release build | Linux + LLVM |
 | `cross_substrate_identity`, avx2 | `MIND_BENCH_REQUIRE=1 cargo test --locked --no-default-features --features "mlir-build std-surface cross-module-imports" --test cross_substrate_identity --test mindfuzz_cross_substrate` | Linux + LLVM |
+| `mindcraft_self_host`, part 1, native canary gate | `MINDC_BIN=<release mindc> python3 scripts/run_gate.py --min-asserted 79 examples/mindc_mind/native_canary_gate.py`, then the same command with `--min-asserted 92` and `--self-test` | Linux |
+| `cross_substrate_identity`, native-only fixtures (last step) | `MINDC_BIN=<mindc with mlir-build> python3 scripts/run_gate.py --min-asserted 22 examples/mindc_mind/native_canary_gate.py --route mlir` | Linux + LLVM |
 | `executable_miscompile_gate` | a release `mindc` with `mlir-build`, then `python3 examples/native/ci_kernel_smoke.py` | Linux + LLVM |
 | `std_mind_programs` | the `run:` text of `.github/actions/std-*` | Linux + LLVM 20 |
 | `conformance` | a build with the features of the job, then `./target/release/mindc conformance --profile cpu` | Linux |
@@ -29,10 +31,15 @@ first on `PATH`: one pass for each version is the same matrix as the hosted one.
 `scripts/preflight.sh --full` runs `format`, `mindcraft_check`, `build_test` (Linux), the three tiers, the
 keystone and most text gates in one call.
 
+`release.yml` has one step of this kind: `Native canary references are approved` runs
+`python3 scripts/run_gate.py --min-asserted 1 examples/mindc_mind/native_canary_gate.py --release`. It is red
+while a reference of a native-only fixture is proposed. No job of `ci.yml` runs it.
+
 **No local host proves these.** Only the hosted runners do:
 
 * `build_test` and `pqc_hybrid_cli` on Windows and on macOS (x86_64 and ARM);
-* `cross_substrate_identity` for `neon`, so also `mindfuzz_cross_runner_identity`, which compares both;
+* `cross_substrate_identity` for `neon`, so also `mindfuzz_cross_runner_identity`, which compares both, and the
+  `neon` lines of the native-only fixtures;
 * `release_profile` for Linux ARM64;
 * `prior_run`, which reads the API of the hosting service.
 
