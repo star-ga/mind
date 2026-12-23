@@ -285,6 +285,10 @@ scripts/check_gate_wiring.py	check_harness_history_lines	git
 scripts/check_gate_wiring.py	index_mode	git
 scripts/check_gate_wiring_preflight.py	check_ci_pipe_readers	git
 scripts/check_gate_wiring_preflight.py	_red_lines_shown	bash on the red_lines helper of scripts/preflight.sh
+scripts/check_no_binaries.py	_git	git
+scripts/check_no_binaries.py	__init__	git
+scripts/check_no_binaries.py	git	git
+scripts/check_no_binaries.py	self_test	a Python harness of this repository (its starts follow this rule)
 scripts/check_release_gating.py	check_lockfile	git
 scripts/check_release_gating.py	check_record_sources	git
 scripts/check_release_gating.py	tree_packages	cargo
