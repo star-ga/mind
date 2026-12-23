@@ -13,7 +13,7 @@ runs:
       working-directory: ${{ github.workspace }}
       run: |
         set -euo pipefail
-        CASES=856; VALUES=86; WIDE=69; REFUSED=22
+        CASES=872; VALUES=86; WIDE=69; NARROW=18; REFUSED=22
         M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/mind-loops"; T="$PWD/tools/loops_check/tests"
         fail() { echo "::error::mind-loops: $1"; exit 1; }
         rm -rf "$W"; mkdir -p "$W"; cp -r tools/front tools/modules tools/loops tools/loops_check "$W/"
@@ -37,12 +37,13 @@ runs:
           grep -qx "cases: $CASES" "$W/cases.out" && grep -qx "failed: 0" "$W/cases.out" || { cat "$W/cases.out"; fail "$b did not run exactly $CASES cases"; }
         done
         # The programs with their closed forms must print the known values.
-        [ "$(wc -l < "$T/values.txt")" = "$VALUES" ] && [ "$(wc -l < "$T/wide.txt")" = "$WIDE" ] || fail "a list of values is not complete"
-        closed "$T/values.mind" "$W/values"; closed "$T/wide.mind" "$W/wide"
+        [ "$(wc -l < "$T/values.txt")" = "$VALUES" ] && [ "$(wc -l < "$T/wide.txt")" = "$WIDE" ] && [ "$(wc -l < "$T/narrow.txt")" = "$NARROW" ] || fail "a list of values is not complete"
+        closed "$T/values.mind" "$W/values"; closed "$T/wide.mind" "$W/wide"; closed "$T/narrow.mind" "$W/narrow"
         for b in native mlir; do
           build "$W/values" "$b" "$W/values.$b" main.mind; timeout 60 "$W/values.$b" > "$W/out"; diff "$T/values.txt" "$W/out" || fail "a value of values.mind is wrong on $b"
         done
         build "$W/wide" mlir "$W/wide.mlir" main.mind; timeout 60 "$W/wide.mlir" > "$W/out"; diff "$T/wide.txt" "$W/out" || fail "a value of wide.mind is wrong"
+        build "$W/narrow" mlir "$W/narrow.mlir" main.mind; timeout 60 "$W/narrow.mlir" > "$W/out"; diff "$T/narrow.txt" "$W/out" || fail "a value of narrow.mind is wrong"
         # One constant for a loop: the module and the receipts must be those of mindc for the marked source.
         same=0
         for f in "$T/equal.mind" examples/geometric_collapse.mind examples/dottie_collapse.mind; do
@@ -81,4 +82,4 @@ runs:
         "$W/loops.native" tools/loops/loop_num.mind > "$W/out"; cmp "$W/out" tools/loops/loop_num.mind || fail "a source with no marked loop changed"
         r=0; "$W/loops.native" "$W/none.mind" > "$W/out" 2> "$W/err" || r=$?
         [ "$r" = 2 ] && [ -s "$W/err" ] && [ ! -s "$W/out" ] || fail "a missing file: exit $r"
-        echo "mind-loops: $CASES cases on native and MLIR; $VALUES and $WIDE values; $same programs and $REFUSED refusals equal to mindc"
+        echo "mind-loops: $CASES cases on native and MLIR; $VALUES, $WIDE and $NARROW values; $same programs and $REFUSED refusals equal to mindc"
