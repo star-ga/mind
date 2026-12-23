@@ -144,8 +144,12 @@ fn mo_walk(mo: i64, folder: i64, root: i64, out: i64) -> i64 {
             k = 99;
         }
         if k == 0 || k == 8 && mo_is_source_name(mo, path) == 1 {
-            // Some file systems give no type of an entry.
+            // Some file systems give no type of an entry. A source whose state nobody may read stays:
+            // the error comes when the set needs it, as for a source that nobody may open.
             k = mo_kind(mo, mo_name_addr(mo, path), 0);
+            if k < 0 && mo_is_source_name(mo, path) == 1 {
+                k = 1;
+            }
             if k == 0 {
                 mo_say_no_file(mo, path)
             }
@@ -186,12 +190,22 @@ pub fn mo_walk_project(mo: i64, folder: i64, root: i64, out: i64) -> i64 {
 // Add each source below a folder: hidden folders and `target` too, links as they are written,
 // less the names of the ignore file. Returns 0, or -1 and an error.
 pub fn mo_walk_all(mo: i64, folder: i64, rules: i64, out: i64) -> i64 {
-    mo_walk_down(mo, folder, rules, mo_list(mo), out)
+    mo_put(mo, 360, 0);
+    mo_walk_down(mo, folder, rules, 0, mo_list(mo), out)
+}
+
+fn mo_say_links(mo: i64, folder: i64) -> i64 {
+    let b: i64 = mo_say_at(mo, 1, "source::link_limit", folder);
+    mo_push_quoted(mo, b, "the check ends in `", folder, "`: links lead to more than ");
+    buf_push_i64(b, mo_link_limit());
+    buf_push_str(b, " folders and sources. Links to one folder from several places bring it once for each way. Name a smaller folder, or make a project: it takes each file once");
+    0 - 1
 }
 
 // `above` holds the states of the folders on the way down. A link to one of them is a circle: its
-// files are there already, and the system ends such a path at no fixed length.
-fn mo_walk_down(mo: i64, folder: i64, rules: i64, above: i64, out: i64) -> i64 {
+// files are there already, and the system ends such a path at no fixed length. `through` is 1 behind
+// a link.
+fn mo_walk_down(mo: i64, folder: i64, rules: i64, through: i64, above: i64, out: i64) -> i64 {
     let s: i64 = mem_alloc(mo_mem(mo), 256);
     if mo_stat_path(s, mo_name_addr(mo, folder), 1) == 0 {
         let mut k: i64 = 0;
@@ -201,6 +215,9 @@ fn mo_walk_down(mo: i64, folder: i64, rules: i64, above: i64, out: i64) -> i64 {
             }
             k = k + 1;
         }
+    }
+    if mo_behind_links(mo, through) == 1 {
+        return mo_say_links(mo, folder);
     }
     grow_push(above, s);
     let l: i64 = mo_list(mo);
@@ -214,11 +231,15 @@ fn mo_walk_down(mo: i64, folder: i64, rules: i64, above: i64, out: i64) -> i64 {
         let name: i64 = mo_get(grow_get(l, i), 0);
         let path: i64 = mo_join(mo, folder, mo_name_addr(mo, name), mo_name_len(mo, name));
         let mut k: i64 = mo_get(grow_get(l, i), 8);
+        let mut via: i64 = through;
         if k != 4 && k != 8 {
+            if mo_kind(mo, mo_name_addr(mo, path), 0) == 3 {
+                via = 1;
+            }
             k = mo_kind(mo, mo_name_addr(mo, path), 1) * 2;
         }
         if k == 4 {
-            if mo_walk_down(mo, path, rules, above, out) < 0 {
+            if mo_walk_down(mo, path, rules, via, above, out) < 0 {
                 return 0 - 1;
             }
         } else {
@@ -226,6 +247,9 @@ fn mo_walk_down(mo: i64, folder: i64, rules: i64, above: i64, out: i64) -> i64 {
                 if k == 0 {
                     mo_say_no_file(mo, path)
                 } else {
+                    if mo_behind_links(mo, via) == 1 {
+                        return mo_say_links(mo, folder);
+                    }
                     grow_push(out, path)
                 }
             }

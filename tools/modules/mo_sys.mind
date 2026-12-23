@@ -26,10 +26,10 @@ pub fn mo_stat_mode(s: i64) -> i64 {
     __mind_load_i32(s + 24)
 }
 pub fn mo_stat_user(s: i64) -> i64 {
-    __mind_load_i32(s + 28)
+    __mind_load_i32(s + 28) & 4294967295
 }
 pub fn mo_stat_group(s: i64) -> i64 {
-    __mind_load_i32(s + 32)
+    __mind_load_i32(s + 32) & 4294967295
 }
 pub fn mo_same_device(s: i64, t: i64) -> i64 {
     if __mind_load_i64(s) - __mind_load_i64(t) == 0 {
@@ -115,8 +115,8 @@ pub fn mo_read_folder(mo: i64, path: i64, l: i64) -> i64 {
     if fd < 0 {
         return fd;
     }
-    let block: i64 = mem_alloc(mo_mem(mo), 32768);
-    let mut n: i64 = __mind_sys_getdents64(fd, block, 32768);
+    let block: i64 = mo_get(mo, 352);
+    let mut n: i64 = __mind_sys_getdents64(fd, block, mo_block_bytes());
     while n > 0 {
         let mut at: i64 = 0;
         while at < n {
@@ -136,7 +136,7 @@ pub fn mo_read_folder(mo: i64, path: i64, l: i64) -> i64 {
             }
             at = at + __mind_load_i8(e + 16) + __mind_load_i8(e + 17) * 256;
         }
-        n = __mind_sys_getdents64(fd, block, 32768);
+        n = __mind_sys_getdents64(fd, block, mo_block_bytes());
     }
     __mind_sys_close(fd);
     n
@@ -167,6 +167,21 @@ fn mo_errno_text(n: i64) -> String {
     "the system refused it"
 }
 
+// The most folders and files that a walk takes behind links. Links from many places to one folder
+// multiply it at each level, and only a bound ends that. What stands behind no link does not count.
+pub fn mo_link_limit() -> i64 {
+    10000
+}
+
+// Count one folder or file behind a link. Returns 1 when that is too many.
+pub fn mo_behind_links(mo: i64, through: i64) -> i64 {
+    mo_put(mo, 360, mo_get(mo, 360) + through);
+    if mo_get(mo, 360) > mo_link_limit() {
+        return 1;
+    }
+    0
+}
+
 // The words of the system for an error.
 pub fn mo_push_errno(b: i64, r: i64) -> i64 {
     let n: i64 = 0 - r;
@@ -175,6 +190,11 @@ pub fn mo_push_errno(b: i64, r: i64) -> i64 {
     }
     if n == 1001 {
         return buf_push_str(b, "it is a link to a file with two names in the project folder");
+    }
+    if n == 1002 {
+        buf_push_str(b, "its links lead to more than ");
+        buf_push_i64(b, mo_link_limit());
+        return buf_push_str(b, " folders and files");
     }
     buf_push_str(b, mo_errno_text(n));
     buf_push_str(b, " (os error ");
