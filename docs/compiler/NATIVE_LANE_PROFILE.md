@@ -25,10 +25,8 @@ its legacy lowering emits integer zero minus the floating operand; explicit
 Source annotations are essential because legacy IR
 can erase signedness and widths.
 
-A `let` over a parameter, at the top of the body or in a nested block, must agree
-with it on `f64`: an `f64` over another type, or another type over an `f64`,
-refuses (`lane.source.binding_type`), because the compiler types a name by its
-parameter first. A `let` over another `let` has no such rule.
+A `let` may have the name of a parameter or of another `let` and another type. The
+name has the type of the new `let` to the end of its block.
 
 Full-width `i64 as f64` and `f64 as i64` conversions are admitted. Both
 backends convert i64 to f64 with IEEE round-to-nearest-even and f64 to i64 by

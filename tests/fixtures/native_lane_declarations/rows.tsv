@@ -94,6 +94,20 @@ entry/if_call	0	fn u() { } fn main() { let x = 7; if x == 7 { u(); } else { u();
 entry/array	0	fn main() { let a = [7, 8]; let y = a[1]; }
 entry/return	0	fn main() { return; }
 entry/struct	0	struct S { a: i64 } fn main() { let x = 7; }
+let/f64_over_unit	2	fn g() -> unit { } fn k(u: unit) -> i64 { let u = 2.5; return u as i64; } fn main() -> i64 { return k(g()); }
+let/f64_over_i64	2	 fn k(u: i64) -> i64 { let u = 2.5; return u as i64; } fn main() -> i64 { return k(9); }
+let/f64_over_bool	2	 fn k(u: bool) -> i64 { let u = 2.5; return u as i64; } fn main() -> i64 { return k(1 == 1); }
+let/f64_over_string	2	 fn k(u: String) -> i64 { let u = 2.5; return u as i64; } fn main() -> i64 { return k("abc"); }
+let/f64_over_i64_written	2	 fn k(u: i64) -> i64 { let u: f64 = 2.5; return u as i64; } fn main() -> i64 { return k(9); }
+let/f64_of_same_name	9	 fn k(u: i64) -> i64 { let u = u as f64; return u as i64; } fn main() -> i64 { return k(9); }
+let/f64_in_if	2	 fn k(u: i64) -> i64 { if u == 9 { let u: f64 = 2.5; return u as i64; } return 0; } fn main() -> i64 { return k(9); }
+let/f64_in_while	6	 fn k(u: i64) -> i64 { let mut s = 0; let mut i = 0; while i < 3 { let u: f64 = 2.5; s = s + (u as i64); i = i + 1; } return s; } fn main() -> i64 { return k(9); }
+let/i64_over_f64_call	1	fn h(a: i64) -> i64 { if a == 7 { return 1; } return 0; }  fn k(u: f64) -> i64 { let u = 7; return h(u); } fn main() -> i64 { return k(2.5); }
+let/i64_over_f64_copy	14	 fn k(u: f64) -> i64 { let u = 7; let w = u; return w + w; } fn main() -> i64 { return k(2.5); }
+let/i64_over_f64_cast	7	 fn k(u: f64) -> i64 { let u = 7; return u as i64; } fn main() -> i64 { return k(2.5); }
+let/i64_in_if_over_f64	1	fn h(a: i64) -> i64 { if a == 7 { return 1; } return 0; }  fn k(u: f64) -> i64 { if u == 2.5 { let u: i64 = 7; return h(u); } return 0; } fn main() -> i64 { return k(2.5); }
+let/i64_in_while_over_f64	3	fn h(a: i64) -> i64 { if a > 2 { return 0; } return 1; }  fn k(u: f64) -> i64 { let mut s = 0; let mut i = 0; while i < 4 { let u: i64 = i; s = s + h(u); i = i + 1; } return s; } fn main() -> i64 { return k(2.5); }
+let/bool_over_f64	5	 fn k(u: f64) -> i64 { let u = 1 == 1; if u { return 5; } return 0; } fn main() -> i64 { return k(2.5); }
 struct/int_for_struct	lane.type.named	struct P { x: i64, y: i64 } fn f(q: P) -> i64 { return q.x; } fn main() -> i64 { return f(5); }
 struct/f64_two_param	lane.type.named	struct F { a: f64, b: f64 } fn f(q: F) -> f64 { return q.a + q.b; } fn main() -> i64 { let q = F { a: 1.5, b: 2.5 }; if f(q) == 4.0 { return 1; } return 2; }
 struct/lit	lane.source.struct	struct S { x: i64 } fn main() -> i64 { let s = S { x: 3 }; return 3; }
@@ -174,17 +188,3 @@ unit/store_tail	lane.type.mismatch	fn f(p: i64) -> unit { __mind_store_i64(p, 7)
 entry/u_let	lane.type.named	fn g(x: i64) -> i64 { return x; } fn main() -> unit { let x = g(7); }
 entry/u_arr	lane.type.named	fn main() -> unit { let a = [7, 8]; let y = a[1]; }
 entry/u_callret	lane.type.named	fn h() -> unit { } fn main() -> unit { return h(); }
-let/f64_over_unit	lane.source.binding_type	fn g() -> unit { } fn k(u: unit) -> i64 { let u = 2.5; return u as i64; } fn main() -> i64 { return k(g()); }
-let/f64_over_i64	lane.source.binding_type	 fn k(u: i64) -> i64 { let u = 2.5; return u as i64; } fn main() -> i64 { return k(9); }
-let/f64_over_bool	lane.source.binding_type	 fn k(u: bool) -> i64 { let u = 2.5; return u as i64; } fn main() -> i64 { return k(1 == 1); }
-let/f64_over_string	lane.source.binding_type	 fn k(u: String) -> i64 { let u = 2.5; return u as i64; } fn main() -> i64 { return k("abc"); }
-let/f64_over_i64_written	lane.source.binding_type	 fn k(u: i64) -> i64 { let u: f64 = 2.5; return u as i64; } fn main() -> i64 { return k(9); }
-let/f64_of_same_name	lane.source.binding_type	 fn k(u: i64) -> i64 { let u = u as f64; return u as i64; } fn main() -> i64 { return k(9); }
-let/f64_in_if	lane.source.binding_type	 fn k(u: i64) -> i64 { if u == 9 { let u: f64 = 2.5; return u as i64; } return 0; } fn main() -> i64 { return k(9); }
-let/f64_in_while	lane.source.binding_type	 fn k(u: i64) -> i64 { let mut s = 0; let mut i = 0; while i < 3 { let u: f64 = 2.5; s = s + (u as i64); i = i + 1; } return s; } fn main() -> i64 { return k(9); }
-let/i64_over_f64_call	lane.source.binding_type	fn h(a: i64) -> i64 { if a == 7 { return 1; } return 0; }  fn k(u: f64) -> i64 { let u = 7; return h(u); } fn main() -> i64 { return k(2.5); }
-let/i64_over_f64_copy	lane.source.binding_type	 fn k(u: f64) -> i64 { let u = 7; let w = u; return w + w; } fn main() -> i64 { return k(2.5); }
-let/i64_over_f64_cast	lane.source.binding_type	 fn k(u: f64) -> i64 { let u = 7; return u as i64; } fn main() -> i64 { return k(2.5); }
-let/i64_in_if_over_f64	lane.source.binding_type	fn h(a: i64) -> i64 { if a == 7 { return 1; } return 0; }  fn k(u: f64) -> i64 { if u == 2.5 { let u: i64 = 7; return h(u); } return 0; } fn main() -> i64 { return k(2.5); }
-let/i64_in_while_over_f64	lane.source.binding_type	fn h(a: i64) -> i64 { if a > 2 { return 0; } return 1; }  fn k(u: f64) -> i64 { let mut s = 0; let mut i = 0; while i < 4 { let u: i64 = i; s = s + h(u); i = i + 1; } return s; } fn main() -> i64 { return k(2.5); }
-let/bool_over_f64	lane.source.binding_type	 fn k(u: f64) -> i64 { let u = 1 == 1; if u { return 5; } return 0; } fn main() -> i64 { return k(2.5); }
