@@ -4,8 +4,8 @@
 
 //! The seam by which `mindc` runs a tool that is written in MIND (docs/mind-tools.md).
 //!
-//! The native image of a tool is embedded, as the compiler seeds are. It starts only when
-//! its size and SHA-256 equal its row in `tools/mind/MANIFEST.txt`. The request goes to
+//! The native image of a tool is embedded, as the compiler seeds are. A file of it in a folder
+//! starts only when its size and SHA-256 equal its row in `tools/mind/MANIFEST.txt`. The request goes to
 //! stdin and the answer comes from stdout, under the supervisor of the compiler child.
 //! Each failure is an error text; there is no fallback and no partial answer.
 
@@ -16,6 +16,8 @@ use std::ffi::OsString;
 use std::time::Duration;
 
 mod command;
+mod image;
+use image::Image;
 
 /// The native image of one tool, the manifest that pins it in the row `file`, and what one
 /// run under limits may use. The memory limit is the fixed arena of the image.
@@ -106,23 +108,53 @@ impl Tool<'_> {
         parse(&run.stdout).ok_or_else(|| "the answer is broken".to_string())
     }
 
-    /// The image as a file that can start, when this host can run it and its row pins it.
-    fn file(&self) -> Result<seed::CompilerElf, String> {
-        if let Some(refusal) = native_host_gate(ARCH, OS, false) {
-            return Err(refusal);
+    /// The image, when this host can run it.
+    fn hosted(&self) -> Result<&[u8], String> {
+        match native_host_gate(ARCH, OS, false) {
+            Some(refusal) => Err(refusal),
+            None => Ok(self.image),
         }
-        let sha = seed::sha256_hex(self.image);
-        let row = format!("{}\t{}\t{sha}", self.file, self.image.len());
+    }
+
+    /// Is the file at `path`, which is about to start, the image that the manifest pins? Only a
+    /// file in a folder is checked. The bytes of a sealed memory file come from `mindc` itself
+    /// and nothing can change them, so a hash there would only cost time.
+    fn pins(&self, path: &std::path::Path) -> Result<(), String> {
+        let found = std::fs::read(path)
+            .map_err(|e| format!("cannot read back '{}': {e}", path.display()))?;
+        let sha = seed::sha256_hex(&found);
+        let row = format!("{}\t{}\t{sha}", self.file, found.len());
         if !self.manifest.lines().any(|line| line == row) {
             return Err(format!("the manifest does not pin this image ({row})"));
         }
-        seed::unpacked(self.image)
+        Ok(())
     }
 
-    /// One run under the limits, with `input` as its stdin.
-    fn captured(&self, args: &[OsString], input: &[u8]) -> Result<Captured, String> {
-        let elf = self.file()?;
-        let mut cmd = std::process::Command::new(&elf.path);
+    /// Start the image with `run`. A start from memory that the system refuses is tried once
+    /// more from the temporary folder.
+    fn starting<T>(
+        &self,
+        mut run: impl FnMut(&std::path::Path) -> std::io::Result<T>,
+    ) -> Result<(T, Image), String> {
+        let bytes = self.hosted()?;
+        let image = Image::open(bytes)?;
+        let image = if image.is_memory() {
+            let refused = match run(image.path()) {
+                Ok(done) => return Ok((done, image)),
+                Err(e) => e,
+            };
+            Image::in_folder(bytes).map_err(|e| format!("{e} (not from memory: {refused})"))?
+        } else {
+            image
+        };
+        self.pins(image.path())?;
+        let done = run(image.path()).map_err(|e| format!("cannot start it: {e}"))?;
+        Ok((done, image))
+    }
+
+    /// The command of one run under the limits.
+    fn limited(&self, path: &std::path::Path, args: &[OsString]) -> std::process::Command {
+        let mut cmd = std::process::Command::new(path);
         cmd.args(args).env_clear();
         #[cfg(unix)]
         {
@@ -143,10 +175,17 @@ impl Tool<'_> {
                 });
             }
         }
+        cmd
+    }
+
+    /// One run under the limits, with `input` as its stdin.
+    fn captured(&self, args: &[OsString], input: &[u8]) -> Result<Captured, String> {
         // One second after the kernel: this ends a tool that is stopped, which no timer reaches.
         let limit = Duration::from_secs(u64::from(self.seconds) + 1);
-        let run = outcome::run_piped(cmd, input, self.answer_bytes + 1, Some(limit))
-            .map_err(|e| format!("cannot start it: {e}"))?;
+        let (run, _image) = self.starting(|path| {
+            let cmd = self.limited(path, args);
+            outcome::run_piped(cmd, input, self.answer_bytes + 1, Some(limit))
+        })?;
         let stdout = run.stdout.unwrap_or_default();
         if stdout.len() as u64 > self.answer_bytes {
             return Err(format!("more than {} bytes", self.answer_bytes));
@@ -188,4 +227,20 @@ struct Captured {
     stderr: Vec<u8>,
     broken: bool,
     reaped: child::Reaped,
+}
+
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+mod tests {
+    use super::{FMT, Image};
+
+    #[test]
+    fn a_wrong_byte_in_the_file_of_the_folder_is_refused() {
+        let image = Image::in_folder(FMT.image).expect("a folder");
+        FMT.pins(image.path()).expect("the stored image");
+        let mut bytes = std::fs::read(image.path()).expect("read");
+        bytes[FMT.image.len() / 2] ^= 1;
+        std::fs::write(image.path(), &bytes).expect("write");
+        let why = FMT.pins(image.path()).expect_err("one byte differs");
+        assert!(why.contains("does not pin this image"), "{why}");
+    }
 }

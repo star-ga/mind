@@ -29,6 +29,12 @@ runs:
         "$M" check --no-fmt tools/front tools/fmt tools/fmt_check tools/fmt_tool > "$W/check.log" 2>&1 || { grep error "$W/check.log"; fail "mindc check found an error"; }
         build() { ( cd "$W/$1" && "$M" build --backend "$2" --release --emit=binary --out="$W/$1.$2" ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "$1 does not build with --backend $2"; }; }
         build fmt native; build fmt_tool native; build fmt_check native; build fmt_check mlir
+        # Each compiled file of the tree is the build of its source by this mindc, byte for byte.
+        cmp "$W/fmt.native" tools/mind/fmt.elf || fail "tools/mind/fmt.elf is not the build of tools/fmt (docs/mind-tools.md)"
+        mkdir -p "$W/one/.git" "$W/one/tools/mind"; cp Mind.toml "$W/one/"; cp tools/mind/trailing_whitespace.mind "$W/one/tools/mind/"
+        ( cd "$W/one/tools/mind" && "$M" build trailing_whitespace.mind --backend native --emit binary --out built.elf ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "trailing_whitespace does not build"; }
+        cmp "$W/one/tools/mind/built.elf" tools/mind/trailing_whitespace.elf || fail "tools/mind/trailing_whitespace.elf is not the build of its source"
+        [ "$(echo tools/mind/*.elf)" = "tools/mind/fmt.elf tools/mind/trailing_whitespace.elf" ] || fail "a compiled file of tools/mind has no build step here"
         for b in native mlir; do
           "$W/fmt_check.$b" > "$W/cases.out" || { cat "$W/cases.out"; fail "a case failed on $b"; }
           grep -qx "cases: $CASES" "$W/cases.out" && grep -qx "failed: 0" "$W/cases.out" || { cat "$W/cases.out"; fail "$b did not run exactly $CASES cases"; }
@@ -83,8 +89,8 @@ runs:
     # The files that the formatter writes. Two equal folders: mindc fmt works in one, the MIND formatter in the other, and
     # status, output, names, bytes, modes and links must be equal. Some answers of the MIND formatter are named here,
     # because they can differ from those of `mindc fmt`, and each has its own check here or in fmt_check:
-    # - a Mind.toml that cannot be read is an error, and so is a closed folder of the user where it could be; a file that changed after it was read stays, and so does one whose owner or
-    #   group the new file would not have; a link whose file is not known is an error
+    # - a Mind.toml that cannot be read is an error, and so is a closed folder of the user where it could be; a file that changed after it was read stays; a file whose owner or
+    #   group the new file would not have is written in place, so it keeps them, and a kept text of such a write is named; a link whose file is not known is an error
     # - the text for a failed read or write names no reason, because the intrinsic gives none; a folder that cannot be read is named itself
     # - `invariant i{d:5"}`: a field that does not begin with `"` and has one before a `}` or `//` on its line is refused (fmt_check has the cases)
     # - a line `// mind:` that the compiler does not read gets an empty line before it where it would count
@@ -141,7 +147,22 @@ runs:
         [ "$r" = 1 ] && grep -qF "/proc/self/mem: cannot read: the read failed, and the system error is not known here" "$D/err" || fail "a read error: exit $r"
         other=; for g in $(id -G); do if [ "$g" != "$(id -g)" ]; then other="$g"; fi; done
         [ -n "$other" ] || fail "the user has one group only, so the group case cannot run"
-        chgrp "$other" a.mind; alone "a file of another group" "another owner or group" "$F" a.mind
+        # A file whose group the new file would not get: the text goes into the file that is there.
+        kept() { # name: after a format the group, the file number, the mode, the second name and the text are right
+          cases=$((cases + 1)); ln a.mind second; chgrp "$other" a.mind; was=$(stat -c '%i %g %a' a.mind); cp a.mind "$D/before"
+          "$F" a.mind > "$D/out" 2> "$D/err" || { cat "$D/err"; fail "$1: exit $?"; }
+          [ "$(stat -c '%i %g %a' a.mind)" = "$was" ] && cmp a.mind second && ! cmp -s a.mind "$D/before" && "$F" --check a.mind && [ -z "$(find . -name '.mind-publish*' -o -name '*.fmt-keep')" ] || fail "$1"
+          rm -f -- second
+        }
+        big > a.mind; chmod 640 a.mind; kept "a file of another group"
+        { echo "fn  f( ){ g( 1 ) }"; printf '\n\n\n\n'; } > a.mind; kept "a shorter text in a file of another group"
+        # A file that a write left: the run names it and changes nothing.
+        big > a.mind; echo "fn f() {}" > .a.mind.fmt-keep
+        cases=$((cases + 1)); cp -p a.mind "$D/before"; r=0; "$F" a.mind > "$D/out" 2> "$D/err" || r=$?
+        [ "$r" = 1 ] && grep -qF "The complete new text is in .a.mind.fmt-keep" "$D/err" && cmp a.mind "$D/before" || { cat "$D/err"; fail "a kept file: exit $r"; }
+        # A kept file that is equal to the source is left from a write that ended: it goes.
+        cases=$((cases + 1)); cp a.mind .a.mind.fmt-keep; "$F" a.mind > "$D/out" 2> "$D/err" || fail "an equal kept file"
+        [ ! -e .a.mind.fmt-keep ] || fail "an equal kept file stays"
         # The link check gives no answer: the link stays a link and its file stays as it is.
         mkdir "$D/unsure"; cd "$D/unsure"; big > real.txt; ln -s real.txt a.mind
         alone "a link whose state is not known" "a.mind: cannot write: Input/output error (os error 5)" "$W/fmt_check.native" denied "$F" --indent_width=4 a.mind

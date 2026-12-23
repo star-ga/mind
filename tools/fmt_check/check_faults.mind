@@ -12,6 +12,7 @@ import front_buf;
 import front_mem;
 import check_case;
 import fmt_args;
+import fmt_replace;
 import fmt_stream;
 import fmt_sys;
 

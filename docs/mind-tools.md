@@ -13,8 +13,9 @@ them is `src/build/native_bridge/tool.rs`.
 | `tools/mind/<tool>.elf` | the native image (x86-64 Linux) that `mindc build --backend native` makes from the source |
 | `tools/mind/MANIFEST.txt` | one row for each image: file, size and SHA-256, with one tab between them |
 
-The images are compiled into `mindc`. At each start `mindc` computes the SHA-256 of the image and compares it with the
-row. An image that is not its row does not start. `tests/mind_tool_seam.rs` builds each source and compares all bytes
+The images are compiled into `mindc`. A start from a folder reads the written file back, computes its SHA-256 and
+compares it with the row: a file that is not its row does not start. A start from memory has no checksum, because the
+sealed memory file holds the bytes of `mindc` itself. A CI step builds each source and compares the bytes. `tests/mind_tool_seam.rs` builds each source and compares all bytes
 with the stored image, so a stored image is always the build of its source. No environment variable replaces an image.
 
 To change a tool, edit the source. Then run this in the root folder of the repository:
@@ -87,8 +88,7 @@ folder of `mindc`. Its environment is empty. The exit status of `mindc fmt` is t
   status is 1. It never uses the formatter in Rust in its place. No file changes and stdout is empty.
 - **A tool that a signal ends is an error too**, and so is each other exit status. The text says that some files can be
   not done.
-- **A file has its old text or its new text in full**, also when the tool is killed or the disk is full. The new text goes
-  into a new file beside the old one, and a rename puts it in place.
+- **No text is lost**, also when the tool is killed or the disk is full. See "A write of a file".
 - **When `mindc` ends, the tool ends.** The kernel does this, so a killed `mindc fmt` writes nothing more.
 - It has no time limit, because it can wait for a person at stdin.
 - It can use only the system calls that `tests/mind_tool_seam/image.rs` names for it. No call starts a process or opens
@@ -96,9 +96,26 @@ folder of `mindc`. Its environment is empty. The exit status of `mindc fmt` is t
 
 The formatter in Rust runs on the other systems, in a `mindc` with no `std-surface` feature, and in the compare mode.
 
+## A write of a file
+
+The formatter writes the complete new text to a new file beside the old one and syncs it. A rename puts it in place when
+that file has the owner and group of the old one. When it cannot (root on the file of another user, a file whose group
+would change), the formatter writes into the old file instead. Its owner, group, mode, second names (hard links) and
+extended attributes stay. The file beside it is then `.NAME.fmt-keep` and is removed at the end.
+
+A run that is killed during such a write leaves the complete new text in `.NAME.fmt-keep`, and the source can be cut.
+The next run does not format that file. It names the kept file and exits with status 1. A write that fails puts the old
+text back. When the old file is not open for writing to you, the rename is used, and the file gets your owner and group.
+
+## Where an image starts
+
+On Linux `mindc` writes the image to a sealed file in memory (`memfd_create`) and starts it from there. No folder is
+necessary. When the system refuses such a file, has no `/proc` or does not start it, `mindc` uses the temporary folder.
+The same holds for no other program: the compiler seeds of the native back end always use the folder.
+
 ## The temporary folder
 
-`mindc` writes the image to a new folder with mode 0700 in the temporary folder (`TMPDIR`, or `/tmp`). Another user who
+For this way `mindc` writes the image to a new folder with mode 0700 in the temporary folder (`TMPDIR`, or `/tmp`). Another user who
 could change a folder on that path could put another file in the place of the image. So the temporary folder and each
 folder above it, up to the root, must pass these rules, after each link is resolved:
 

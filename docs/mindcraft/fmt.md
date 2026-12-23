@@ -40,7 +40,8 @@ output, compares the tokens, the tree and the comments with those of the input, 
 the output a second time. The same check runs for `--check`, `--diff`, `--stdin` and
 `mindc check`. `mindc check --fix` compares the tokens, the tree and the comments before it
 writes the fix of a lint rule. A write replaces the file in one step, follows a symbolic link,
-and keeps the mode of the file. Directly before that step both commands read the file again: if
+and keeps the mode of the file. When a new file would not get the owner or group of the old one, the
+formatter written in MIND writes into the old file (`docs/mind-tools.md`, "A write of a file"). Directly before that step both commands read the file again: if
 another program saved it during the run, that text stays, and the command exits with status 1.
 
 A read or a write that fails is an error with the path, the operation and the reason that the
@@ -53,7 +54,6 @@ these files, which the formatter in Rust takes, and each file stays as it was:
 - a field value of an `invariant` block that is not in quotes and has a `"` with a `}` or a `//` behind it on the same
   line
 - the word `invariant` before a name and a `{` where no block can stand, as in `return invariant x { d: 1 }`
-- a file whose new text would get another owner or group, for example when root formats the file of a user
 - a file that another program changed after it was read
 
 Up to 0.10.6 the command did not keep rule 1: `x *= 3 + 4;` became `x = x * 3 + 4;`, with exit

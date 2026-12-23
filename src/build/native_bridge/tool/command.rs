@@ -14,22 +14,23 @@ impl Tool<'_> {
     ///
     /// It has no time limit: it can wait for a person at stdin, and it does the work of `mindc`.
     pub fn command(&self, args: &[OsString]) -> Result<i32, String> {
-        let elf = self.file().map_err(|why| self.not_started(&why))?;
-        let mut cmd = std::process::Command::new(&elf.path);
-        cmd.args(args).env_clear();
-        #[cfg(target_os = "linux")]
-        end_with_this_process(&mut cmd);
         // A caller that ignores this signal would take the exit status of the tool away.
         #[cfg(unix)]
         // SAFETY: the default action of this signal is to do nothing, and no other code sets it.
         unsafe {
             libc::signal(libc::SIGCHLD, libc::SIG_DFL);
         }
-        let started = cmd.spawn();
-        let mut child = started.map_err(|e| self.not_started(&format!("cannot start it: {e}")))?;
+        let started = self.starting(|path| {
+            let mut cmd = std::process::Command::new(path);
+            cmd.args(args).env_clear();
+            #[cfg(target_os = "linux")]
+            end_with_this_process(&mut cmd);
+            cmd.spawn()
+        });
+        let (mut child, image) = started.map_err(|why| self.not_started(&why))?;
         // A process that runs does not need the name of its file. So a kill of `mindc` from here
         // on leaves nothing in the temporary folder.
-        drop(elf);
+        drop(image);
         let status = child.wait();
         if let Some(code @ 0..=2) = status.as_ref().ok().and_then(|s| s.code()) {
             return Ok(code);
@@ -40,7 +41,8 @@ impl Tool<'_> {
         );
         Err(format!(
             "the MIND tool `{}` did not come to its end: it {how}. Files that it did not reach are \
-             not done, and each file holds its old text or its new text in full",
+             not done. A file holds its old text or its new text in full, or its complete new text is \
+             in the file `.NAME.fmt-keep` beside it",
             self.file
         ))
     }

@@ -50,18 +50,6 @@ fn an_image_that_is_not_its_pin_does_not_start() {
     // can end before its request is written, so only the start is certain.
     let err = run(&image, &manifest);
     assert!(!err.contains("does not pin") && mark.exists(), "{err}");
-
-    let mut real = TRAILING_WHITESPACE.image.to_vec();
-    real[5000] ^= 1;
-    let real = Tool {
-        image: &real,
-        ..TRAILING_WHITESPACE
-    };
-    let err = real.run(&[], &[]).expect_err("a changed byte");
-    assert!(
-        err.contains("the manifest does not pin this image"),
-        "{err}"
-    );
 }
 
 #[test]

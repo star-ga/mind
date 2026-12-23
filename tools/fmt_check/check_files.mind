@@ -10,6 +10,7 @@ import front_mem;
 import check_case;
 import check_faults;
 import fmt_args;
+import fmt_replace;
 import fmt_sys;
 
 fn replace(m: i64, path: i64, old: String, new: String) -> i64 {

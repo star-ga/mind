@@ -15,6 +15,7 @@ import fmt_args;
 import fmt_core;
 import fmt_diff;
 import fmt_project;
+import fmt_replace;
 import fmt_stream;
 import fmt_sys;
 import fmt_walk;
@@ -55,6 +56,44 @@ fn cannot_read(c: i64, path: i64, len: i64, r: i64) -> i64 {
     end_error(c, b)
 }
 
+fn say_kept(c: i64, m: i64, path: i64, len: i64, kept: i64) -> i64 {
+    let b: i64 = say_file_error(c, path, len, ": a write of this file did not end. The complete new text is in ");
+    buf_push_bytes(b, kept, text_len(kept));
+    buf_push_str(b, "; move it over the file or remove it");
+    end_error(c, b)
+}
+
+// Did a run that wrote into this file not come to its end? Then the file beside it has the
+// complete new text, and the file itself can be cut: it is not formatted. A file beside it that
+// is equal to it is left over from a write that did end, and a run that writes removes it.
+// Returns 1 when the file is done with.
+fn has_kept(c: i64, m: i64, path: i64, len: i64, src: i64) -> i64 {
+    let options: i64 = __mind_load_i64(c);
+    let s: i64 = stat_new(m);
+    let mut to: i64 = path;
+    let mut to_len: i64 = len;
+    if path_kind(s, path, 0) == 3 {
+        let real: i64 = buf_new(m);
+        if link_target(m, path, real) == 0 {
+            to = buf_to_cstr(real);
+            to_len = buf_len(real);
+        }
+    }
+    let kept: i64 = kept_name(buf_new(m), to, to_len);
+    let text: i64 = buf_new(m);
+    let r: i64 = read_file(s, kept, text);
+    if r - err_no_file() == 0 || r == 0 - 36 {
+        return 0;
+    }
+    if r == 0 && bytes_eq(buf_addr(text), buf_len(text), buf_addr(src), buf_len(src)) == 1 {
+        if ar_check(options) == 0 && ar_diff(options) == 0 {
+            __mind_sys_unlinkat(0 - 100, kept, 0);
+        }
+        return 0;
+    }
+    say_kept(c, m, path, len, kept)
+}
+
 fn write_file(c: i64, m: i64, path: i64, len: i64, src: i64, text: i64) -> i64 {
     let s: i64 = stat_new(m);
     let mut to: i64 = path;
@@ -75,6 +114,9 @@ fn write_file(c: i64, m: i64, path: i64, len: i64, src: i64, text: i64) -> i64 {
     if r == 0 {
         r = replace_file(m, to, to_len, buf_addr(src), buf_len(src), buf_addr(text), buf_len(text));
     }
+    if r - err_kept() == 0 {
+        return say_kept(c, m, path, len, kept_name(buf_new(m), to, to_len));
+    }
     if r < 0 {
         let b: i64 = say_file_error(c, path, len, ": cannot write: ");
         push_errno(b, r);
@@ -92,6 +134,9 @@ fn one_file(c: i64, path: i64, len: i64) -> i64 {
     let r: i64 = read_file(stat_new(m), path, src);
     if r < 0 {
         return cannot_read(c, path, len, r);
+    }
+    if has_kept(c, m, path, len, src) == 1 {
+        return 1;
     }
     let verdict: i64 = format_source(f, buf_addr(src), buf_len(src));
     if verdict == 3 {

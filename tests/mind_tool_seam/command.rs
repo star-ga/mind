@@ -4,7 +4,7 @@
 
 //! `mindc check` runs the tool only on request, and a tool that fails is an error.
 
-use super::support::{MINDC, ROOT, alone};
+use super::support::{MINDC, ROOT, alone, refuse_memory};
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -18,6 +18,8 @@ fn check(mode: Option<&str>, tmp: &Path, extra: &[&str]) -> Output {
     if let Some(mode) = mode {
         cmd.env("MINDC_MIND_TOOLS", mode);
     }
+    // From the temporary folder, so that a folder that is not there stops the tool.
+    refuse_memory(&mut cmd);
     cmd.output().expect("start mindc")
 }
 
@@ -101,6 +103,7 @@ fn check_fix_compares_too_and_fails_when_the_tool_does_not_run() {
         cmd.args(["check", "--fix"]).arg(&file).env("TMPDIR", tmp);
         cmd.env_remove("MINDC_MIND_TOOLS");
         cmd.envs(mode.map(|m| ("MINDC_MIND_TOOLS", m)));
+        refuse_memory(&mut cmd);
         let out = cmd.output().expect("start mindc");
         let err = String::from_utf8_lossy(&out.stderr).into_owned();
         let text = std::fs::read_to_string(&file).expect("read");

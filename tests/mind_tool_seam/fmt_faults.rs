@@ -6,7 +6,7 @@
 //! formatter in Rust in its place, and each file holds its old text or its new text.
 
 use super::fmt::{NEW, OLD, fmt, read, start};
-use super::support::{alone, build, row};
+use super::support::{alone, build, refuse_memory, row};
 use libmind::build::native_bridge::tool::{FMT, Tool};
 use std::io::{Read as _, Write as _};
 use std::os::unix::process::CommandExt as _;
@@ -55,6 +55,7 @@ fn a_start_that_fails_is_an_error_and_changes_nothing() {
         for (temp, has_little, words) in cases {
             let mut child = start(dir.path(), form, None, |cmd| {
                 cmd.env("TMPDIR", temp);
+                refuse_memory(cmd);
                 if has_little {
                     little_memory(cmd);
                 }
@@ -125,7 +126,8 @@ fn tool_of(parent: u32) -> i32 {
                 continue;
             }
             let image = std::fs::read_link(folder.join("exe")).unwrap_or_default();
-            if image.to_string_lossy().contains("mindc-native-seed-") {
+            let image = image.to_string_lossy();
+            if image.contains("memfd:mind-tool") || image.contains("mindc-native-seed-") {
                 return entry
                     .file_name()
                     .to_string_lossy()
@@ -142,8 +144,10 @@ fn tool_of(parent: u32) -> i32 {
 fn a_tool_that_is_killed_is_an_error_and_the_tool_ends_with_mindc() {
     let _alone = alone();
     let dir = tempfile::tempdir().expect("tempdir");
+    // From the temporary folder, so that the test sees what a kill leaves there.
     let set = |cmd: &mut Command| {
         cmd.env("TMPDIR", dir.path());
+        refuse_memory(cmd);
     };
     let waits = || start(dir.path(), &["--stdin"], None, set);
     for (signal, words) in [

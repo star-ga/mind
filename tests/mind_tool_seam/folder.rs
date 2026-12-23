@@ -2,9 +2,11 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! The folder that an image starts from, and the environment of the started process.
+//! The place that an image starts from: memory, so that `mindc fmt` needs no temporary folder,
+//! or a folder. And the environment of the started process.
 
-use super::support::{MINDC, alone, script};
+use super::fmt::{NEW, OLD, read, start};
+use super::support::{MINDC, alone, refuse_memory, script};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -38,6 +40,8 @@ fn mindc(args: &str, mode: Option<&str>, temp: &str, dir: &Path) -> Output {
     cmd.args(args.split(' ')).current_dir(dir);
     cmd.env("TMPDIR", temp).env_remove("MINDC_MIND_TOOLS");
     cmd.envs(mode.map(|m| ("MINDC_MIND_TOOLS", m)));
+    // A tool starts from the folder only when the system refuses a memory file.
+    refuse_memory(&mut cmd);
     cmd.output().expect("start mindc")
 }
 
@@ -173,4 +177,41 @@ fn a_folder_of_another_user_or_group_is_refused() {
         let err = String::from_utf8_lossy(&out.stderr).into_owned();
         assert_eq!(out.status.code(), Some(0), "mode {mode:o}: {err}");
     }
+}
+
+/// `mindc fmt a.mind` in `dir` on a new copy of the old text.
+fn format_a(dir: &Path, set: impl FnOnce(&mut Command)) -> Output {
+    std::fs::write(dir.join("a.mind"), OLD).expect("write");
+    let child = start(dir, &["a.mind"], None, set);
+    child.wait_with_output().expect("wait")
+}
+
+#[test]
+fn a_tool_needs_no_temporary_folder() {
+    let _alone = alone();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let none = dir.path().join("no such folder");
+    let out = format_a(dir.path(), |cmd| {
+        cmd.env("TMPDIR", &none);
+    });
+    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert_eq!(out.status.code(), Some(0), "{err}");
+    assert_eq!(read(&dir.path().join("a.mind")), NEW);
+    // With both ways closed the text names both, and no file changes.
+    let out = format_a(dir.path(), |cmd| {
+        cmd.env("TMPDIR", &none);
+        refuse_memory(cmd);
+    });
+    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert_eq!(out.status.code(), Some(1), "{err}");
+    let words = ["no such folder", "not from memory:", "os error 1"];
+    assert!(words.iter().all(|w| err.contains(w)), "{err}");
+    assert_eq!(read(&dir.path().join("a.mind")), OLD);
+    // A system that refuses memory files still has the folder.
+    let out = format_a(dir.path(), |cmd| {
+        cmd.env("TMPDIR", dir.path());
+        refuse_memory(cmd);
+    });
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(read(&dir.path().join("a.mind")), NEW);
 }
