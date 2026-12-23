@@ -408,3 +408,4 @@ examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d3.mind
 examples/mindc_mind/nb_parse_skip.mind
 examples/mindc_mind/nb_type_alias.mind
 examples/mindc_mind/nb_parse_enum.mind
+examples/mindc_mind/nb_parse_const.mind

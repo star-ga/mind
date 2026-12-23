@@ -506,3 +506,5 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
   shape of a variant, its tag and the node of a constructor.
 - `nb_parse_pattern.mind`: Match patterns: the kind of a pattern, its binder, the arrow and
   the separator, and the rewrite of the chain that a match becomes.
+- `nb_parse_const.mind`: Top-level integer and String constants, read back from the token
+  stream where a name is used, and the local names that shadow one.
