@@ -16,12 +16,12 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
-import nb_lastdef;
 import nb_narrow_code;
 import nb_parse_node;
 import nb_parse_words;
 import nb_prim_desc;
 import nb_type_alias;
+import nb_width_env;
 
 pub fn vw_unknown() -> i64 {
     1

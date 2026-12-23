@@ -15,6 +15,7 @@ import nb_lex_kinds;
 import nb_lex_words;
 import nb_parse_node;
 import nb_paren;
+import nb_parse_result;
 import nb_parse_words;
 import nb_parse_skip;
 import nb_parse_for_names;

@@ -17,6 +17,7 @@ import nb_parse_type_end;
 import nb_parse_enum;
 import nb_parse_payload;
 import nb_parse_const;
+import nb_parse_for_names;
 import nb_parse_expr;
 import nb_parse_block;
 import nb_parse_match;
