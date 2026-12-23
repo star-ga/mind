@@ -1,0 +1,2 @@
+# Approval rows for changed native-only references, one per fixture:
+# id, kernel source, sha256 of reference_hashes.toml in REFERENCE_BASELINE.tsv, its sha256 now, reason.

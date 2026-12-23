@@ -829,6 +829,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Native-only canary fixtures on the MLIR route (avx2 and neon)
+        if: ${{ !cancelled() }}
+        run: MINDC_BIN=${{ github.workspace }}/target/debug/mindc python3 scripts/run_gate.py --min-asserted 15 examples/mindc_mind/native_canary_gate.py --route mlir
+
   mindfuzz_cross_runner_identity:
     # RANK 1 (existential): make the fuzzer's cross-runner mic@3 digest a real
     # ASSERTION, not a print. mic@3 is emitted before any substrate lowering and
@@ -1443,18 +1447,14 @@ jobs:
 
       - name: Native canary gate (native_canary_gate.py)
         if: ${{ !cancelled() && matrix.part == 3 }}
-        # The cross-substrate fixtures built by `mindc build --backend native`: 7 gated rows (3 clean builds give
-        # one image equal to the table, 16 runs give one output equal to the committed avx2 = neon reference) and
-        # 29 refused rows with their refusal key, then the source-note ratchet over tests/lang_conformance (a
-        # list whose count may only fall, and the closed lists of 9 String programs and 1 `unit` program).
-        # Floor 58 = the verdicts of this command (measured). The self-test floor is its case count; its first
-        # case builds a gated row with this compiler, so with no compiler both forms fail and assert nothing.
+        # `mindc build --backend native` per fixture: 22 gated rows (equal images and outputs = the committed avx2 = neon line),
+        # 28 refused rows with their key, the approval guard, the construct table, the source-note ratchets (String and `unit` closed). Floor 74 = its verdicts.
         run: |
           fail=0
           MINDC_BIN=$MINDC_REL/mindc \
-            python3 scripts/run_gate.py --min-asserted 58 examples/mindc_mind/native_canary_gate.py || fail=1
+            python3 scripts/run_gate.py --min-asserted 74 examples/mindc_mind/native_canary_gate.py || fail=1
           MINDC_BIN=$MINDC_REL/mindc \
-            python3 scripts/run_gate.py --min-asserted 59 examples/mindc_mind/native_canary_gate.py --self-test || fail=1
+            python3 scripts/run_gate.py --min-asserted 89 examples/mindc_mind/native_canary_gate.py --self-test || fail=1
           exit $fail
         working-directory: ${{ github.workspace }}
 

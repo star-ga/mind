@@ -1,0 +1,13 @@
+# Native-only canary. examples/mindc_mind/native_canary_gate.py builds it with the native backend.
+# The MLIR identity suite (tests/cross_substrate_identity.rs) does not run it. The `--route mlir` step of the
+# cross_substrate_identity CI job builds it with the MLIR backend on the avx2 and neon runners.
+version = "1"
+name = "native-arrays-mem"
+description = "Fixed [i64; 8] arrays read at a variable index (nested a[p[i]]), byte stores and loads in allocated memory, and a bubble sort over i64 cells."
+substrates = ["avx2", "neon"]
+
+[kernel]
+source = "tests/native_canaries/fixtures/native-arrays-mem/kernel.mind"
+driver = "tests/native_canaries/native-arrays-mem.main.mind"
+symbols = "am_arrays, am_bytes, am_sort, am_store_byte"
+output_encoding = "i64_le_list" # 4 i64 values, 8 little-endian bytes each, then sha256

@@ -1,0 +1,13 @@
+# Native-only canary. examples/mindc_mind/native_canary_gate.py builds it with the native backend.
+# The MLIR identity suite (tests/cross_substrate_identity.rs) does not run it. The `--route mlir` step of the
+# cross_substrate_identity CI job builds it with the MLIR backend on the avx2 and neon runners.
+version = "1"
+name = "native-consts"
+description = "Module constants of i64 as operand, factor, divisor, shift count, loop end, array index, argument, comparison side, initial value and result."
+substrates = ["avx2", "neon"]
+
+[kernel]
+source = "tests/native_canaries/fixtures/native-consts/kernel.mind"
+driver = "tests/native_canaries/native-consts.main.mind"
+symbols = "kc_operands, kc_index, kc_result"
+output_encoding = "i64_le_list" # 4 i64 values, 8 little-endian bytes each, then sha256

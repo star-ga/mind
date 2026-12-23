@@ -8,7 +8,9 @@ closed lists, and child runs of the gate.
 """
 from __future__ import annotations
 
+import contextlib
 import dataclasses
+import io
 import os
 import pathlib
 import shutil
@@ -123,6 +125,22 @@ def _table_cases(ctx: g.Ctx, rows: dict, root: pathlib.Path) -> list[tuple[bool,
            ("fixtures with no row" in g.inventory_error(ctx.fixtures, every[1:]), "a fixture with no row is red"),
            ("rows with no fixture" in g.inventory_error(ctx.fixtures, every + [dict(every[0], id="plant-x")]),
             "a row with no fixture is red")]
+    main_root, second = root / "two" / "cross_substrate_identity", root / "two" / "native_canaries" / "fixtures"
+    shutil.copytree(ctx.fixtures / REAL_ROW, main_root / REAL_ROW)
+    shutil.copytree(ctx.fixtures / REAL_ROW, second / "plant-native")
+    named = second / "plant-native" / "manifest.toml"
+    named.write_text('name = "plant-native"\n', encoding="utf-8")
+    pair = [rows[REAL_ROW], dict(rows[REAL_ROW], id="plant-native")]
+    ref = g.reference(main_root, "plant-native")
+    out += [(g.inventory_error(main_root, pair) == "" and ref[0] is not None and ref == g.reference(main_root, REAL_ROW),
+             "a fixture of the native-only root is counted and its reference is read"),
+            ("fixtures with no row" in g.inventory_error(main_root, pair[:1]),
+             "a fixture of the native-only root with no row is red")]
+    shutil.copytree(main_root / REAL_ROW, second / REAL_ROW)
+    out.append(("in both roots" in g.inventory_error(main_root, pair), "a fixture folder in both roots is red"))
+    shutil.rmtree(second / REAL_ROW)
+    named.unlink()
+    out.append(("no manifest.toml" in g.inventory_error(main_root, pair), "a native-only fixture with no manifest is red"))
     path = root / "t" / "table.tsv"
     path.parent.mkdir()
     gated, refused = rows[REAL_ROW], rows[REFUSED_ROW]
@@ -222,6 +240,8 @@ def _exit_cases(ctx: g.Ctx, rows: dict, root: pathlib.Path) -> list[tuple[bool, 
     strings, units = rep / g.STRING_NOTES.name, rep / g.UNIT_NOTES.name  # the closed lists: no row in a committed version
     strings.write_text("id\tclass\tkey\n", encoding="utf-8")
     units.write_text("id\tclass\tkey\n", encoding="utf-8")
+    clean_cons = g.CONSTRUCTS.read_text(encoding="utf-8")
+    (rep / g.CONSTRUCTS.name).write_text(clean_cons, encoding="utf-8")
     ok = _git(rep, "init", "-q")[0] == 0 and _commit(rep, "plant")
 
     def child(env_mindc: str = str(ctx.mindc)) -> tuple[int | str, str]:
@@ -247,6 +267,16 @@ def _exit_cases(ctx: g.Ctx, rows: dict, root: pathlib.Path) -> list[tuple[bool, 
     toml.write_text(clean.replace(ref, _flip(ref, 3)), encoding="utf-8")
     case("a planted reference", 1, "!= committed reference")
     toml.write_text(clean, encoding="utf-8")
+    native = rep / "native_canaries" / "fixtures" / "plant"
+    native.mkdir(parents=True)
+    (native / "reference_hashes.toml").write_text("changed\n", encoding="utf-8")
+    (rep / g.BASELINE).write_text(f"plant\t{g.sha(b'x')}\n", encoding="utf-8")
+    case("a changed native-only reference", 1, "(plant: reference_hashes.toml changed with no approval row")
+    shutil.rmtree(rep / "native_canaries")
+    cons = rep / g.CONSTRUCTS.name
+    cons.write_text("".join(ln for ln in clean_cons.splitlines(True) if not ln.startswith("node:While")), encoding="utf-8")
+    case("a construct with no row", 1, "node:While: the native backend builds it and the table does not name it")
+    cons.write_text(clean_cons, encoding="utf-8")
     notes.write_text("id\tclass\tkey\n", encoding="utf-8")
     case("a listed program removed from the list", 1, f"new source note {NOTE_PROGRAM}")
     notes.write_text(f"id\tclass\tkey\n{note_row}\n{PLAIN_PROGRAM}\t{g.NOTE_CLASS}\t{g.NOTE_KEY}\n", encoding="utf-8")
@@ -276,6 +306,75 @@ def _exit_cases(ctx: g.Ctx, rows: dict, root: pathlib.Path) -> list[tuple[bool, 
     return out
 
 
+def _route_cases(ctx: g.Ctx, rows: dict, root: pathlib.Path) -> list[tuple[bool, str]]:
+    """The --route verdicts on a planted native-only fixture, with stand-in compilers (no toolchain)."""
+    main_root, second = root / "cross_substrate_identity", root / "native_canaries" / "fixtures" / REAL_ROW
+    main_root.mkdir(parents=True)
+    second.mkdir(parents=True)
+    toml = second / "reference_hashes.toml"
+    ref = g.sha(b"plant")
+    toml.write_text("".join(f'{s} = "{ref}"\n' for s in g.SUBSTRATES), encoding="utf-8")
+    prints = _standin(root, "route", WRITE.replace("{image}", "b'#!/bin/sh\\nprintf plant\\n'"))
+    c = dataclasses.replace(ctx, mindc=prints, fixtures=main_root)
+    ok, text = g.route_row(c, rows[REAL_ROW], "mlir", root / "good")
+    out = [(ok, f"route: a program that prints the reference output holds ({text})")]
+    toml.write_text("".join(f'{s} = "{_flip(ref, 9)}"\n' for s in g.SUBSTRATES), encoding="utf-8")
+    ok, text = g.route_row(c, rows[REAL_ROW], "mlir", root / "digit")
+    out.append((not ok and "!= committed reference" in text, "route: a reference with one hex digit changed is red"))
+    none = dataclasses.replace(c, mindc=pathlib.Path("/bin/true"))
+    ok, text = g.route_row(none, rows[REAL_ROW], "mlir", root / "none")
+    out.append((not ok and "build crash" in text, "route: a compiler that writes no image is red"))
+    shutil.copytree(second, second.with_name("plant-rowless"))
+    with contextlib.redirect_stdout(io.StringIO()) as printed:
+        rc = g.route_gate(c, g.TABLE, "mlir")
+    out.append((rc == 1 and "[FAIL] route mlir: 2 native-only fixtures" in printed.getvalue(), "route: a fixture with no row is red"))
+    shutil.rmtree(second.parent)
+    second.parent.mkdir()
+    with contextlib.redirect_stdout(io.StringIO()) as printed:
+        rc = g.route_gate(c, g.TABLE, "mlir")
+    out.append((rc == 1 and "[FAIL] route mlir: 0 native-only fixtures" in printed.getvalue(),
+                "route: a tree with no native-only fixture is red"))
+    return out
+
+
+def _guard_cases(root: pathlib.Path) -> list[tuple[bool, str]]:
+    """The approval guard of the native-only references on a planted git history."""
+    fx, main_root = root / "native_canaries" / "fixtures" / "plant", root / "cross_substrate_identity"
+    fx.mkdir(parents=True)
+    main_root.mkdir()
+    data = root / "data"
+    data.mkdir()
+    toml, base, again = fx / "reference_hashes.toml", data / g.BASELINE, data / "REFERENCE_REBLESS.tsv"
+    draft, final, other = "# PROPOSED\na\n", "# approved\na\n", g.sha(b"x\n")
+    one, two = g.sha(draft.encode()), g.sha(final.encode())
+    toml.write_text(draft, encoding="utf-8")
+    base.write_text(f"plant\t{one}\n", encoding="utf-8")
+    ok = _git(root, "init", "-q")[0] == 0 and _commit(root, "plant")
+    state = "0 approved with an approval row, 1 proposed and NOT approved (plant)"
+    out = [(ok and g.reference_guard_error(main_root, data) == "" and g.reference_state(main_root, data) == state,
+            "guard: a proposed reference equal to its baseline row holds, and the output calls it proposed")]
+    toml.write_text(final, encoding="utf-8")
+    good = f"plant\tk.mind\t{one}\t{two}\tplanted reason\n"
+    for label, row in (("no approval row", ""), ("a row for another new sha", good.replace(two, other)),
+                       ("a row for another old sha", good.replace(one, other)), ("a row with a blank reason", good.replace("planted reason", " "))):
+        again.write_text(row, encoding="utf-8")
+        out.append(("changed with no approval row" in g.reference_guard_error(main_root, data), f"guard: a changed reference with {label} is red"))
+    again.write_text(good, encoding="utf-8")
+    state = "1 approved with an approval row, 0 proposed and NOT approved"
+    out.append((g.reference_guard_error(main_root, data) == "" and g.reference_state(main_root, data) == state,
+                "guard: the same change with an approval row holds, and the output calls it approved"))
+    toml.write_text(draft, encoding="utf-8")
+    again.write_text(good.replace(two, one), encoding="utf-8")
+    out.append(("says PROPOSED and has an approval row" in g.reference_guard_error(main_root, data),
+                "guard: an approved reference whose file says PROPOSED is red"))
+    base.write_text("", encoding="utf-8")
+    out.append(("plant: no row in" in g.reference_guard_error(main_root, data), "guard: a reference with no baseline row is red"))
+    base.write_text(f"plant\t{two}\n", encoding="utf-8")
+    out.append(("differs from a committed one" in g.reference_guard_error(main_root, data),
+                "guard: a rewritten baseline row is red"))
+    return out
+
+
 def self_test(ctx: g.Ctx, workers: int) -> int:
     try:
         rows = {r["id"]: r for r in g.load_table(g.TABLE)}
@@ -291,7 +390,9 @@ def self_test(ctx: g.Ctx, workers: int) -> int:
             return 1
         results = [(ok, f"the real compiler gives the committed row ({text})")]
         for part in (lambda: _row_cases(ctx, rows, real_m, root / "rows"), lambda: _table_cases(ctx, rows, root / "tb"),
-                     lambda: _note_cases(ctx, root / "notes", workers), lambda: _exit_cases(ctx, rows, root / "ex")):
+                     lambda: _note_cases(ctx, root / "notes", workers), lambda: _exit_cases(ctx, rows, root / "ex"),
+                     lambda: _route_cases(ctx, rows, root / "route"), lambda: _guard_cases(root / "guard"),
+                     lambda: g.construct_cases(ctx.repo, {i: g.compose(ctx, r) for i, r in rows.items() if r["status"] == "gated"})):
             try:
                 results += part()
             except Exception as error:  # a crash of the code under test is a red case

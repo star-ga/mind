@@ -1,0 +1,13 @@
+# Native-only canary. examples/mindc_mind/native_canary_gate.py builds it with the native backend.
+# The MLIR identity suite (tests/cross_substrate_identity.rs) does not run it. The `--route mlir` step of the
+# cross_substrate_identity CI job builds it with the MLIR backend on the avx2 and neon runners.
+version = "1"
+name = "native-control-flow"
+description = "while and for loops with break and continue, nested loops, return from inside a loop, and short-circuit && and || that record the evaluation order of their right operands."
+substrates = ["avx2", "neon"]
+
+[kernel]
+source = "tests/native_canaries/fixtures/native-control-flow/kernel.mind"
+driver = "tests/native_canaries/native-control-flow.main.mind"
+symbols = "cf_break_continue, cf_for, cf_early_return, cf_short_circuit"
+output_encoding = "i64_le_list" # 4 i64 values, 8 little-endian bytes each, then sha256

@@ -1,0 +1,62 @@
+// Loads and stores of 16 and 32 bits (each load fills the high bits with zeros, each store changes
+// only its own bytes), a grown block, a freed block, and the value 0 of a store.
+// The first branch of a function is never taken here. The self-call in it keeps the function out of
+// its callers, so that each function runs from its own code on every route.
+
+pub fn mw_narrow(cell: i64, n: i64, zero: i64) -> i64 {
+    if (zero ^ (zero >> 7)) == 3141592653589793238 {
+        return mw_narrow(cell, n, zero - 1) * 3 + 1;
+    }
+    let mut acc: i64 = zero;
+    for i in 0..n {
+        __mind_store_i64(cell, zero - 1);
+        __mind_store_i64(cell + 8, zero - 1);
+        __mind_store_i32(cell + 4, i * 123456789 - 5);
+        __mind_store_i16(cell + 10, i * 4099 + 33000);
+        acc = acc * 1000003 + __mind_load_i32(cell + 4);
+        acc = acc * 1000003 + __mind_load_i16(cell + 10);
+        acc = acc * 1000003 + __mind_load_i32(cell + 8);
+        acc = acc * 1000003 + __mind_load_i16(cell + 2);
+        acc = acc * 1000003 + (__mind_load_i64(cell) ^ __mind_load_i64(cell + 8));
+    }
+    acc
+}
+
+pub fn mw_grow(n: i64, zero: i64) -> i64 {
+    if (zero ^ (zero >> 7)) == 3141592653589793238 {
+        return mw_grow(n, zero - 1) * 3 + 1;
+    }
+    let mut size: i64 = 16;
+    let mut buf: i64 = __mind_alloc(16);
+    __mind_store_i64(buf, zero + 3);
+    __mind_store_i64(buf + 8, zero + 5);
+    let mut i: i64 = 2;
+    while i < n {
+        if i * 8 == size {
+            size = size * 2;
+            buf = __mind_realloc(buf, size);
+        }
+        __mind_store_i64(buf + i * 8, __mind_load_i64(buf + i * 8 - 8) * 3 + __mind_load_i64(buf + i * 8 - 16));
+        i = i + 1;
+    }
+    let mut acc: i64 = 0;
+    i = 0;
+    while i < n {
+        acc = acc * 1000003 + __mind_load_i64(buf + i * 8);
+        i = i + 1;
+    }
+    __mind_free(buf);
+    let again: i64 = __mind_alloc(24);
+    __mind_store_i64(again + 16, acc);
+    __mind_load_i64(again + 16)
+}
+
+pub fn mw_store_value(cell: i64, zero: i64) -> i64 {
+    if (zero ^ (zero >> 7)) == 3141592653589793238 {
+        return mw_store_value(cell, zero - 1) * 3 + 1;
+    }
+    let a: i64 = __mind_store_i64(cell, zero + 77);
+    let b: i64 = __mind_store_i8(cell + 1, zero + 1);
+    let c: i64 = __mind_store_i32(cell + 4, zero + 9);
+    ((a + b) * 10 + c) * 1000 + __mind_load_i64(cell)
+}

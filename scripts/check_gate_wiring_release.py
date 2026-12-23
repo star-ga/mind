@@ -46,7 +46,7 @@ WANT_ENV = {"MINDC_REL": f"{RUNNER_TEMP}/mindc-rel", "MINDC_BIN": f"{RUNNER_TEMP
 # ci.yml no longer holds is a refusal too. (gate file, flag) -> count; the count is checked by the K2 run of the lane head.
 FLOOR_PINS = {("lang_conformance_gate.py", ""): 297, ("lang_conformance_gate.py", "--self-test"): 85,
               ("lang_conformance_cd_gate.py", ""): 297, ("lang_conformance_cd_gate.py", "--self-test"): 67,
-              ("native_canary_gate.py", ""): 58, ("native_canary_gate.py", "--self-test"): 59}
+              ("native_canary_gate.py", ""): 74, ("native_canary_gate.py", "--self-test"): 89, ("native_canary_gate.py", "--route"): 15}
 
 # A sharded gate runs each shard 1/N to N/N once, and the floors of the shards sum to the count of the whole run (measured):
 # script -> (N, whole-run count). A floor that drops, or a shard that is dropped or run twice, shows as a refusal.

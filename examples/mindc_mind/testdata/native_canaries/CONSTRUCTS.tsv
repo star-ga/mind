@@ -1,0 +1,222 @@
+# Each construct that the native backend builds (native_canary_gate.py, line "constructs").
+# node, type, cast, call: src/ir/native_lane_profile/admit.rs and types.rs. tag: the dispatch of nb_expr and nb_stmt in
+# main.mind. op: nb_ast.mind. std: the seed modules of stdlib_manifest.txt. form: a finer form that a canary uses.
+# canary: the gated canary uses every form in proof (read from the parsed program, only functions that main reaches).
+# named: no canary uses it; proof is a file that holds the name, reason says why. The gate is red when a source gets a
+# construct that has no row here, when a row goes, and when a canary loses a form.
+construct	status	canary	proof	reason
+call:__mind_alloc	canary	native-forms	call __mind_alloc	-
+call:__mind_argc	canary	native-forms	call __mind_argc	-
+call:__mind_argv	canary	native-forms	call __mind_argv	-
+call:__mind_assert_fail	named	-	examples/mindc_mind/testdata/native_trap/assert_direct.mind	it ends the program; native_lane_value_shapes_smoke.py holds its line and exit
+call:__mind_atomic_load_acquire_i64	named	-	examples/mindc_mind/testdata/native_shm/shm_mmap_probe.mind	native only: the MLIR route refuses it by name (E2041); native_lane_value_shapes_smoke.py runs it
+call:__mind_atomic_store_release_i64	named	-	examples/mindc_mind/testdata/native_shm/shm_mmap_probe.mind	native only: the MLIR route refuses it by name (E2041); native_lane_value_shapes_smoke.py runs it
+call:__mind_bits_to_f64	canary	native-f64-convert	call __mind_bits_to_f64	-
+call:__mind_conv_i32	named	-	examples/mindc_mind/self_host_native_f64_intrinsics_smoke.py	a written call is refused by mindc build (unsupported construct); `as` is the source form
+call:__mind_conv_i64	named	-	examples/mindc_mind/self_host_native_f64_intrinsics_smoke.py	a written call is refused by mindc build (unsupported construct); `as` is the source form
+call:__mind_cpu_features_v1	named	-	examples/mindc_mind/testdata/native_avx2/cpu_features_probe.mind	its value is a property of the CPU, so no fixed line exists
+call:__mind_cpu_relax	named	-	examples/mindc_mind/testdata/native_shm/shm_mmap_probe.mind	native only: the MLIR route refuses it by name (E2041); native_lane_value_shapes_smoke.py runs it
+call:__mind_f64_to_bits	canary	native-forms	call __mind_f64_to_bits	-
+call:__mind_free	canary	native-mem-words	call __mind_free	-
+call:__mind_group_acc32_i64	named	-	examples/mindc_mind/testdata/native_avx2/group_accrows_vs_acc.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_group_accrows_i64	named	-	examples/mindc_mind/testdata/native_avx2/e_walk.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_group_bank_i64	named	-	examples/mindc_mind/testdata/native_avx2/group_sum_bank3.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_lfence_v1	named	-	examples/mindc_mind/testdata/native_measure/measure_lfence.mind	a measurement of the CPU: its value changes from run to run
+call:__mind_load_i16	canary	native-mem-words	call __mind_load_i16	-
+call:__mind_load_i32	canary	native-mem-words	call __mind_load_i32	-
+call:__mind_load_i64	canary	native-forms	call __mind_load_i64	-
+call:__mind_load_i8	canary	native-strings	call __mind_load_i8	-
+call:__mind_open	named	-	tests/native_lane_open_parity.rs	it needs a file of the host; the tests of the drivers hold it
+call:__mind_rdtscp_v1	named	-	examples/mindc_mind/testdata/native_measure/measure_rdtscp.mind	a measurement of the CPU: its value changes from run to run
+call:__mind_read	named	-	examples/mindc_mind/check_driver.mind	it needs a file of the host; the tests of the drivers hold it
+call:__mind_realloc	canary	native-mem-words	call __mind_realloc	-
+call:__mind_store_i16	canary	native-mem-words	call __mind_store_i16	-
+call:__mind_store_i32	canary	native-mem-words	call __mind_store_i32	-
+call:__mind_store_i64	canary	native-forms	call __mind_store_i64	-
+call:__mind_store_i8	canary	native-mem-words	call __mind_store_i8	-
+call:__mind_sys_clock_gettime	named	-	tests/native_lane_extern_fixed.rs	a Linux x86-64 system call, no aarch64 form: the result is the one of the kernel
+call:__mind_sys_close	named	-	examples/mindc_mind/testdata/native_shm/shm_mmap_probe.mind	a Linux x86-64 system call, no aarch64 form; native_lane_value_shapes_smoke.py runs it
+call:__mind_sys_close_range	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_dup2	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_execveat	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_exit_group	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_fchdir	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_fcntl	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_flock	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_fork	named	-	examples/mindc_mind/testdata/native_shm/shm_fork_rounds.mind	a Linux x86-64 system call, no aarch64 form; native_lane_value_shapes_smoke.py runs it
+call:__mind_sys_fstat	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_fsync	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_getdents64	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_getpgid	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_getrlimit	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_getuid	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_kill	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_lseek	named	-	examples/mindc_mind/self_host_native_io_smoke.py	a Linux x86-64 system call, no aarch64 form: the result is the one of the kernel
+call:__mind_sys_memfd_create	named	-	examples/mindc_mind/testdata/native_shm/shm_mmap_probe.mind	a Linux x86-64 system call, no aarch64 form; native_lane_value_shapes_smoke.py runs it
+call:__mind_sys_mmap	named	-	examples/mindc_mind/testdata/native_shm/shm_mmap_probe.mind	a Linux x86-64 system call, no aarch64 form; native_lane_value_shapes_smoke.py runs it
+call:__mind_sys_munmap	named	-	examples/mindc_mind/testdata/native_shm/shm_mmap_probe.mind	a Linux x86-64 system call, no aarch64 form; native_lane_value_shapes_smoke.py runs it
+call:__mind_sys_nanosleep	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_newfstatat	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_openat	named	-	tests/fs_checked_listing/real.mind	a Linux x86-64 system call, no aarch64 form: the result is the one of the kernel
+call:__mind_sys_perf_event_open	named	-	examples/mindc_mind/testdata/native_measure/measure_perf_event_open.mind	a measurement of the CPU: its value changes from run to run
+call:__mind_sys_pipe2	named	-	examples/mindc_mind/testdata/native_shm/shm_fork_rounds.mind	a Linux x86-64 system call, no aarch64 form; native_lane_value_shapes_smoke.py runs it
+call:__mind_sys_prctl	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_renameat	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_rt_sigaction	named	-	examples/mindc_mind/native_source_driver.mind	a Linux x86-64 system call, no aarch64 form: the result is the one of the kernel
+call:__mind_sys_sched_setaffinity	named	-	examples/mindc_mind/testdata/native_shm/shm_mmap_probe.mind	a Linux x86-64 system call, no aarch64 form; native_lane_value_shapes_smoke.py runs it
+call:__mind_sys_setpgid	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_setrlimit	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_umask	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_sys_unlinkat	named	-	tests/fs_checked_listing/real.mind	a Linux x86-64 system call, no aarch64 form: the result is the one of the kernel
+call:__mind_sys_wait4	named	-	examples/mindc_mind/testdata/native_shm/shm_fork_rounds.mind	a Linux x86-64 system call, no aarch64 form; native_lane_value_shapes_smoke.py runs it
+call:__mind_sys_waitid	named	-	examples/mindc_mind/tc_std_surface_table.mind	a Linux x86-64 system call, no aarch64 form. NO TEST of its value: that file holds only its name and argument count
+call:__mind_vmovdqu_i32x8	named	-	examples/mindc_mind/testdata/native_avx2/avx2_semantics.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_vpaddb_i8x32	named	-	examples/mindc_mind/testdata/native_avx2/avx2_semantics.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_vpaddd_i32x8	named	-	examples/mindc_mind/testdata/native_avx2/avx2_semantics.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_vpaddq_i64x4	named	-	examples/mindc_mind/testdata/native_avx2/avx2_semantics.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_vpshufb_i8x32	named	-	examples/mindc_mind/testdata/native_avx2/avx2_semantics.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_vpsubd_i32x8	named	-	examples/mindc_mind/testdata/native_avx2/avx2_semantics.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_vpsubq_i64x4	named	-	examples/mindc_mind/testdata/native_avx2/avx2_semantics.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_write	canary	native-forms	call __mind_write	-
+call:__mind_ymm_vmovdqu_ld	named	-	examples/mindc_mind/testdata/native_avx2/bank_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vmovdqu_st	named	-	examples/mindc_mind/testdata/native_avx2/bank_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vpaddb_i8x32_m	named	-	examples/mindc_mind/testdata/native_avx2/bank_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vpaddb_i8x32_r	named	-	examples/mindc_mind/testdata/native_avx2/bank_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vpaddd_i32x8_m	named	-	examples/mindc_mind/testdata/native_avx2/bank_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vpaddd_i32x8_r	named	-	examples/mindc_mind/testdata/native_avx2/bank_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vpaddq_i64x4_m	named	-	examples/mindc_mind/testdata/native_avx2/bank_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vpaddq_i64x4_r	named	-	examples/mindc_mind/testdata/native_avx2/bank_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vpand_i64x4_r	named	-	examples/mindc_mind/testdata/native_avx2/bank_epi_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vpcmpgtq_i64x4_r	named	-	examples/mindc_mind/testdata/native_avx2/bank_epi_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vpmuludq_i64x4_r	named	-	examples/mindc_mind/testdata/native_avx2/bank_epi_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vpor_i64x4_r	named	-	examples/mindc_mind/testdata/native_avx2/bank_epi_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vpshufb_i8x32_m	named	-	examples/mindc_mind/testdata/native_avx2/bank_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vpshufb_i8x32_r	named	-	examples/mindc_mind/testdata/native_avx2/bank_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vpsllq_i64x4_r	named	-	examples/mindc_mind/testdata/native_avx2/bank_epi_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vpsrlq_i64x4_r	named	-	examples/mindc_mind/testdata/native_avx2/bank_epi_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vpsubd_i32x8_m	named	-	examples/mindc_mind/testdata/native_avx2/bank_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vpsubd_i32x8_r	named	-	examples/mindc_mind/testdata/native_avx2/bank_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vpsubq_i64x4_m	named	-	examples/mindc_mind/testdata/native_avx2/bank_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+call:__mind_ymm_vpsubq_i64x4_r	named	-	examples/mindc_mind/testdata/native_avx2/bank_forms.mind	AVX2 only: the MLIR route refuses it by name (E2041) and aarch64 has none; native_lane_value_shapes_smoke.py runs it
+cast:RawPtr	named	-	src/ir/native_lane_profile/admit.rs	only an argument of a C function takes a pointer; see node:ExternBlock
+cast:ScalarF64	canary	native-forms	cast i64 f64	-
+cast:ScalarI32	canary	native-forms	cast i64 i32	-
+cast:ScalarI64	canary	native-f64-convert	cast f64 i64	-
+cast:ScalarU32	canary	native-forms	cast i64 u32	-
+node:As	canary	native-f64-convert	cast i64 f64, cast f64 i64	-
+node:Assign	canary	native-control-flow	i64 =	-
+node:Binary	canary	native-int-wrap-shift	i64 +, i64 <	-
+node:BitNot	named	-	src/ir/native_lane_profile/admit.rs	the admission takes ~, the emitter has no node for it and refuses the program (unsupported construct)
+node:Bitwise	canary	native-int-wrap-shift	i64 &, i64 |, i64 ^, i64 <<, i64 >>	-
+node:Break	canary	native-control-flow	break	-
+node:Call	canary	native-calls	call user	-
+node:Const	canary	native-consts	constant i64	-
+node:Continue	canary	native-control-flow	continue	-
+node:Export	canary	native-forms	export	-
+node:ExternBlock	named	-	src/ir/native_lane_profile/admit_extern.rs	the value of a C function comes from the C library; tests/native_lane_extern_fixed.rs holds the call form
+node:FieldAccess	canary	native-strings	field len, field addr	-
+node:Float	canary	native-f64-convert	literal f64	-
+node:FnDef	canary	native-calls	parameter i64, result i64	-
+node:For	canary	native-control-flow	for	-
+node:Ident	canary	native-forms	local i64	-
+node:If	canary	native-control-flow	if, else	-
+node:Import	canary	native-forms	import	-
+node:IndexAccess	canary	native-arrays-mem	index	-
+node:Int	canary	native-consts	literal i64	-
+node:Let	canary	native-control-flow	let, let mut	-
+node:Logical	canary	native-bool-logic	condition &&, condition ||	-
+node:Neg	canary	native-forms	- i64	-
+node:Not	canary	native-bool-logic	! i64	-
+node:Paren	canary	native-int-wrap-shift	i64 *	-
+node:Print	canary	native-forms	print i64, print String, print bool	-
+node:Return	canary	native-control-flow	return	-
+node:Str	canary	native-forms	literal String	-
+node:While	canary	native-control-flow	while	-
+op:add	canary	native-int-wrap-shift	i64 +	-
+op:bitand	canary	native-int-wrap-shift	i64 &	-
+op:bitor	canary	native-int-wrap-shift	i64 |	-
+op:bitxor	canary	native-int-wrap-shift	i64 ^	-
+op:div	canary	native-int-div-rem	i64 /	-
+op:eq	canary	native-forms	i64 ==	-
+op:ge	canary	native-forms	i64 >=	-
+op:gt	canary	native-forms	i64 >	-
+op:le	canary	native-bool-logic	i64 <=	-
+op:lt	canary	native-control-flow	i64 <	-
+op:mod	canary	native-int-div-rem	i64 %	-
+op:mul	canary	native-int-wrap-shift	i64 *	-
+op:ne	canary	native-bool-logic	i64 !=	-
+op:shl	canary	native-int-wrap-shift	i64 <<	-
+op:shr	canary	native-int-wrap-shift	i64 >>	-
+op:sub	canary	native-int-wrap-shift	i64 -	-
+std:arena	named	-	tests/std_surface_arena.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:async	named	-	tests/std_surface_async.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:blas	named	-	tests/cross_substrate_identity.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:cli	named	-	tests/std_surface_cli.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:fs	named	-	tests/std_surface_net_fs_process.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:io	canary	native-strings	call print_bytes	-
+std:io_canon	named	-	tests/std_surface_io_canon.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:iouring	named	-	tests/std_surface_iouring.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:json	named	-	tests/std_surface_json.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:map	named	-	tests/std_surface_map_module.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:net	named	-	tests/std_surface_net_fs_process.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:process	named	-	tests/std_surface_net_fs_process.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:reactor	named	-	tests/std_surface_reactor.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:regex	named	-	tests/std_surface_regex.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:ring	named	-	tests/std_surface_ring.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:sha256	named	-	tests/cross_module_cdylib_compose.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:string	canary	native-strings	call string_len, call string_get_byte, call string_eq, call string_addr, call string_starts_with, call string_contains	string_new, string_push_* and string_slice are refused today (a struct literal in the library)
+std:time	named	-	tests/std_substrate_native_link.rs	a clock: its value changes from run to run
+std:toml	named	-	tests/std_surface_toml.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:tui	named	-	tests/std_surface_tui.rs	library code in MIND, built from the constructs of this table; that test holds its values
+std:vec	named	-	tests/std_surface_vec_module.rs	library code in MIND, built from the constructs of this table; that test holds its values
+tag:addr_of	named	-	examples/mindc_mind/nb_ast.mind	no source form reaches it: the parser of mindc build refuses & and * before a name
+tag:array_lit	canary	native-arrays-mem	local array	-
+tag:assign	canary	native-control-flow	i64 =	-
+tag:binop	canary	native-int-wrap-shift	i64 -	-
+tag:break	canary	native-control-flow	break	-
+tag:call	canary	native-calls	call user	-
+tag:cast	canary	native-forms	cast i64 u32, cast u32 i64, cast i64 i32, cast i32 i64, cast i64 i64	-
+tag:continue	canary	native-control-flow	continue	-
+tag:deref	named	-	examples/mindc_mind/nb_ast.mind	no source form reaches it: the parser of mindc build refuses & and * before a name
+tag:deref_assign	named	-	examples/mindc_mind/nb_ast.mind	no source form reaches it: the parser of mindc build refuses & and * before a name
+tag:enum_ctor	named	-	examples/mindc_mind/nb_ast.mind	mindc build refuses it before the emitter runs (lane.source.top_level); the refused canaries hold the key
+tag:field	canary	native-strings	field len	-
+tag:field_assign	named	-	examples/mindc_mind/nb_ast.mind	mindc build refuses it before the emitter runs (lane.source.struct); the refused canaries hold the key
+tag:float_lit	canary	native-f64-convert	literal f64	-
+tag:ident	canary	native-calls	local i64	-
+tag:if	canary	native-control-flow	if	-
+tag:index	canary	native-arrays-mem	index	-
+tag:index_assign	named	-	examples/mindc_mind/nb_ast.mind	mindc build refuses it before the emitter runs (lane.source.index_store); the refused canaries hold the key
+tag:int_lit	canary	native-consts	literal i64	-
+tag:let	canary	native-control-flow	let	-
+tag:method	named	-	examples/mindc_mind/nb_ast.mind	mindc build refuses it before the emitter runs (lane.source.method_call)
+tag:neg	canary	native-forms	- i64, - literal i64, - literal f64	-
+tag:not	canary	native-bool-logic	! i64, ! bool	-
+tag:paren	canary	native-int-wrap-shift	i64 *	-
+tag:return	canary	native-control-flow	return	-
+tag:str_lit	canary	native-strings	literal String	-
+tag:struct_lit	named	-	examples/mindc_mind/nb_ast.mind	mindc build refuses it before the emitter runs (lane.source.struct); the refused canaries hold the key
+tag:while	canary	native-control-flow	while	-
+type:ScalarBool	canary	native-bool-logic	parameter bool, result bool, local bool	-
+type:ScalarF64	canary	native-f64-convert	parameter f64, result f64, local f64	-
+type:ScalarI64	canary	native-calls	parameter i64, result i64, local i64	-
+type:String	canary	native-strings	parameter String, result String, local String	-
+form:else if	canary	native-value-if	else if	-
+form:if with a value	canary	native-value-if	if value i64, if value f64, if value bool	-
+form:if as the last value	canary	native-value-if	if last value i64, if last value f64	-
+form:&& and || as a value	canary	native-bool-logic	value &&, value ||	-
+form:true and false	canary	native-bool-logic	literal true, literal false	-
+form:bool as i64	canary	native-bool-logic	cast bool i64	-
+form:bool, assigned or with no type	canary	native-bool-logic	bool =, local bool with no type	-
+form:condition	canary	native-control-flow	condition bool	-
+form:compound assignment of i64	canary	native-compound-assign	i64 +=, i64 -=, i64 *=, i64 /=, i64 %=	-
+form:compound assignment of f64	canary	native-compound-assign	f64 +=, f64 -=, f64 *=, f64 /=	-
+form:f64 arithmetic	canary	native-f64-convert	f64 +, f64 -, f64 *, f64 /, f64 =	-
+form:f64 comparison	canary	native-f64-convert	f64 <, f64 <=, f64 >, f64 >=, f64 ==, f64 !=	-
+form:escapes of a String literal	canary	native-strings	escape \n, escape \t, escape \r, escape \0, escape \\, escape \", escape \'	-
+form:String with no type	canary	native-strings	local String with no type	-
+form:array with no type	canary	native-forms	local array with no type	-
+form:i64 with no type	canary	native-forms	local i64 with no type	-
+form:function with no result	canary	native-forms	result unit	-
+form:discarded value	canary	native-forms	let _	-
+form:a name bound again	canary	native-forms	name bound again	-

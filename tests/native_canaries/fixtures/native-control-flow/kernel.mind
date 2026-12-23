@@ -1,0 +1,132 @@
+// Loops with break and continue, `for` ranges, nested loops, early return from a loop, and
+// short-circuit `&&` / `||` whose right side records that it ran.
+// The first branch of a function is never taken here. The self-call in it keeps the function out of
+// its callers, so that each function runs from its own code on every route.
+
+fn cf_mix(acc: i64, v: i64) -> i64 {
+    if (v ^ (v >> 7)) == 3141592653589793238 {
+        return cf_mix(acc, v - 1) * 3 + 1;
+    }
+    acc * 1000003 + v
+}
+
+pub fn cf_break_continue(n: i64) -> i64 {
+    if (n ^ (n >> 7)) == 3141592653589793238 {
+        return cf_break_continue(n - 1) * 3 + 1;
+    }
+    let mut acc: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        i = i + 1;
+        if i % 3 == 0 {
+            continue
+        }
+        if i % 97 == 0 {
+            break
+        }
+        let mut j: i64 = 0;
+        while j < i {
+            j = j + 1;
+            if j % 5 == 0 {
+                continue
+            }
+            if j > 11 {
+                break
+            }
+            acc = cf_mix(acc, i * 100 + j);
+        }
+        acc = cf_mix(acc, j);
+    }
+    cf_mix(acc, i)
+}
+
+pub fn cf_for(n: i64) -> i64 {
+    if (n ^ (n >> 7)) == 3141592653589793238 {
+        return cf_for(n - 1) * 3 + 1;
+    }
+    let mut acc: i64 = 0;
+    for i in 0..n {
+        if i % 4 == 1 {
+            continue
+        }
+        for j in i..n {
+            if j - i == 6 {
+                break
+            }
+            acc = cf_mix(acc, i * 1000 + j);
+        }
+    }
+    for k in 5..5 {
+        acc = cf_mix(acc, k + 999);
+    }
+    // A reversed range runs no turn.
+    for k in 5..3 {
+        acc = cf_mix(acc, k + 999);
+    }
+    acc
+}
+
+fn cf_find(target: i64, n: i64) -> i64 {
+    if (target ^ (target >> 7)) == 3141592653589793238 {
+        return cf_find(target - 1, n) * 3 + 1;
+    }
+    let mut i: i64 = 1;
+    while i < n {
+        let mut j: i64 = i;
+        while j < n {
+            if i * j == target {
+                return i * 1000 + j;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    0 - 1
+}
+
+pub fn cf_early_return(n: i64) -> i64 {
+    if (n ^ (n >> 7)) == 3141592653589793238 {
+        return cf_early_return(n - 1) * 3 + 1;
+    }
+    let mut acc: i64 = 0;
+    let mut t: i64 = 0;
+    while t < n {
+        acc = cf_mix(acc, cf_find(t, 40));
+        t = t + 1;
+    }
+    acc
+}
+
+// The cell counts each evaluation of a right operand, in order.
+fn cf_note(cell: i64, tag: i64, v: i64) -> i64 {
+    if (v ^ (v >> 7)) == 3141592653589793238 {
+        return cf_note(cell, tag, v - 1) * 3 + 1;
+    }
+    __mind_store_i64(cell, __mind_load_i64(cell) * 31 + tag);
+    v
+}
+
+pub fn cf_short_circuit(n: i64) -> i64 {
+    if (n ^ (n >> 7)) == 3141592653589793238 {
+        return cf_short_circuit(n - 1) * 3 + 1;
+    }
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, 0);
+    let mut acc: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        if i % 2 == 0 && cf_note(cell, 1, i % 3) == 0 {
+            acc = cf_mix(acc, 1);
+        }
+        if i % 5 == 0 || cf_note(cell, 2, i % 7) == 0 {
+            acc = cf_mix(acc, 2);
+        }
+        if i != 0 && (cf_note(cell, 3, 100 / i) > 3 || i % 11 == 0) {
+            acc = cf_mix(acc, 3);
+        } else {
+            acc = cf_mix(acc, 4);
+        }
+        i = i + 1;
+    }
+    cf_mix(acc, __mind_load_i64(cell))
+}

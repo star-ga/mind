@@ -45,6 +45,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A gradient through a loop is refused with a message (#412).** `--autodiff` stops with a diagnostic that names the construct when a `while` or `for` loop, an `if` or a call is on the path from an input to the output; before, it wrote a gradient that ignored the construct. Gradients exist for straight-line code of the supported operators. A loop has no gradient; one that does not reach the output is no obstacle. Test: `tests/autodiff_loop_refusal.rs`.
 - **The MAP server compares the whole name of a target.** `patch.delete`, `patch.replace` and `query.node` take a line as the node only when its first word is the target, so `N1` is not `N10`. A request without a target is refused with `E006`. `patch.replace` needs a line for the node in the new text, else it is refused with `missing node content` and the module stays as it was. Test: `tests/map_patch_target.rs`.
 
+### Tests
+
+- **Native canary gate: more fixtures.** 22 rows are gated and 28 are refused. Fourteen gated fixtures exist only for the native backend (`tests/native_canaries/fixtures`). They cover integer and f64 arithmetic, control flow, calls, arrays, memory, String, module constants, `bool`, `if` with a value, compound assignment and `print`. Their references are proposed until the MLIR-route step of the `cross_substrate_identity` job passes on aarch64, and the gate prints that state. A later change of such a reference needs an approval row.
+- **Native construct table.** `CONSTRUCTS.tsv` names each construct that the native backend builds. A gated canary uses it, or the row gives the reason why none does. The gate reads the sources of the emitter and the parsed canary programs, and it fails when a construct has no row or a canary loses one. 22 raw system calls have no test of their value, and their rows say so.
+- **Refusal keys name the function.** A refused row of the native canary table holds the function of the refusal.
+
 ## [0.10.6] - 2026-12-12
 
 ### Added
