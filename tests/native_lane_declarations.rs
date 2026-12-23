@@ -22,12 +22,12 @@ use std::process::Command;
 
 /// `(exit code of the build, its error text, exit value of the image)`.
 /// Builds with the committed seed behind a shim that carries the lane mark, as
-/// `native_lane_refusal_keys.rs` does.
+/// `native_lane_refusal_keys.rs` does, and the mark of a `let` with a scope of its own.
 fn build(source: &str) -> (Option<i32>, String, Option<Option<i32>>) {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
     let dir = tempfile::tempdir().unwrap();
     let compiler = dir.path().join("marked-compiler.sh");
-    let shim = b"#!/bin/sh\nexec \"$MIND_NATIVE_TEST_SEED\"\n# \x48\xb8nblane02\n";
+    let shim = b"#!/bin/sh\nexec \"$MIND_NATIVE_TEST_SEED\"\n# \x48\xb8nblane02\x48\xb8nbscope1\n";
     std::fs::write(&compiler, shim).unwrap();
     std::fs::set_permissions(&compiler, std::fs::Permissions::from_mode(0o700)).unwrap();
     std::fs::write(dir.path().join("main.mind"), source).unwrap();

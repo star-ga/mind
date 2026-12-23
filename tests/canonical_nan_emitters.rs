@@ -96,6 +96,7 @@ const C_FUNCTIONS: &[(&str, &str)] = &[
         "__mind_blas_dot_l1_f32",
         "the result goes through mind_blas_pack_f32",
     ),
+    ("mind_blas_linf_tail", INSIDE),
     ("mind_blas_dot_linf_f32_scalar", INSIDE),
     ("mind_blas_dot_linf_f32_avx2", INSIDE),
     (
