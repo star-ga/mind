@@ -14,13 +14,13 @@ import io
 import os
 import pathlib
 import shutil
-import struct
 import subprocess
 import sys
 import tempfile
 
 import native_canary_gate as g
 from lang_conformance_gate import CorpusError, _git, _ratchet_cases, _safe
+from _native_canary_table import note_elf
 from _selfhost_sources import start_child
 
 REAL_ROW, KERNEL_ROW, REFUSED_ROW = "q16-arith-chain", "collatz", "u64-ops"
@@ -33,13 +33,6 @@ STANDINS = {"vary": "import time\n" + WRITE.replace("{image}", "b'#!/bin/sh\\n# 
             "stub": WRITE.replace("{image}", f"b'#!/bin/sh\\nexit 0\\n' + b'#' * {STUB_SIZE - 18} + b'\\n'"),
             "refuse": "print('error: no native form (lane.plant.refuse)')\nraise SystemExit(3)\n",
             "segv": "import os, signal\nos.kill(os.getpid(), signal.SIGSEGV)\n"}
-
-
-def note_elf(*types: int) -> bytes:
-    """A minimal ELF64 header with one PT_NOTE that holds one MIND note per n_type."""
-    notes = b"".join(struct.pack("<III", 5, 32, t) + b"MIND\x00\x00\x00\x00" + bytes(32) for t in types)
-    ehdr = b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack("<HHIQQQIHHHHHH", 2, 62, 1, 0, 64, 0, 0, 64, 56, 1, 0, 0, 0)
-    return ehdr + struct.pack("<IIQQQQQQ", 4, 4, 120, 0, 0, len(notes), len(notes), 4) + notes
 
 
 def _standin(root: pathlib.Path, name: str, body: str) -> pathlib.Path:

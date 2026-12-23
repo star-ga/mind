@@ -389,3 +389,10 @@ def construct_cases(repo: pathlib.Path, programs: dict[str, str]) -> list[tuple[
              "constructs: the printed line names what is not covered"),
             red("a new operator is red", "op:plant: the native", src={"ast": text["ast"] + "pub fn op_plant() -> i64 {\n"}),
             red("a new seed module is red", "std:plant: the native", src={"std": text["std"] + "plant\tseed\tbundled\n"})]
+
+
+def note_elf(*types: int) -> bytes:
+    """A minimal ELF64 header with one PT_NOTE that holds one MIND note per n_type."""
+    notes = b"".join(struct.pack("<III", 5, 32, t) + b"MIND\x00\x00\x00\x00" + bytes(32) for t in types)
+    ehdr = b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack("<HHIQQQIHHHHHH", 2, 62, 1, 0, 64, 0, 0, 64, 56, 1, 0, 0, 0)
+    return ehdr + struct.pack("<IIQQQQQQ", 4, 4, 120, 0, 0, len(notes), len(notes), 4) + notes
