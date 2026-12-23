@@ -831,7 +831,7 @@ jobs:
 
       - name: Native-only canary fixtures on the MLIR route (avx2 and neon)
         if: ${{ !cancelled() }}
-        run: MINDC_BIN=${{ github.workspace }}/target/debug/mindc python3 scripts/run_gate.py --min-asserted 15 examples/mindc_mind/native_canary_gate.py --route mlir
+        run: MINDC_BIN=${{ github.workspace }}/target/debug/mindc python3 scripts/run_gate.py --min-asserted 21 examples/mindc_mind/native_canary_gate.py --route mlir
 
   mindfuzz_cross_runner_identity:
     # RANK 1 (existential): make the fuzzer's cross-runner mic@3 digest a real
@@ -1448,11 +1448,11 @@ jobs:
       - name: Native canary gate (native_canary_gate.py)
         if: ${{ !cancelled() && matrix.part == 3 }}
         # `mindc build --backend native` per fixture: 22 gated rows (equal images and outputs = the committed avx2 = neon line),
-        # 28 refused rows with their key, the approval guard, the construct table, the source-note ratchets (String and `unit` closed). Floor 74 = its verdicts.
+        # 34 refused rows with their key, the approval guard, the construct table, the source-note ratchets (String and `unit` closed). Floor 80 = its verdicts.
         run: |
           fail=0
           MINDC_BIN=$MINDC_REL/mindc \
-            python3 scripts/run_gate.py --min-asserted 74 examples/mindc_mind/native_canary_gate.py || fail=1
+            python3 scripts/run_gate.py --min-asserted 80 examples/mindc_mind/native_canary_gate.py || fail=1
           MINDC_BIN=$MINDC_REL/mindc \
             python3 scripts/run_gate.py --min-asserted 89 examples/mindc_mind/native_canary_gate.py --self-test || fail=1
           exit $fail

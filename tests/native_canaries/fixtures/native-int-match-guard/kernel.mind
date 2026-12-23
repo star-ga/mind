@@ -1,0 +1,268 @@
+// `match` on integers and bool: literal and negative patterns, name arms with guards, `const`
+// bounds in guards, `return`, `break` and `continue` in an arm.
+// Traps: only one bound of an interval tested, a signed bound compared as unsigned, only the low
+// bits compared, a guard evaluated twice or not at all, the operand evaluated once per arm,
+// a second arm that runs, arms tried in another order, and an arm name that reads or writes the
+// outer variable.
+
+const LO: i64 = 10;
+const HI: i64 = 20;
+
+fn im_mix(acc: i64, v: i64) -> i64 {
+    acc * 1000003 + v
+}
+
+fn im_note(cell: i64, tag: i64, v: i64) -> i64 {
+    __mind_store_i64(cell, __mind_load_i64(cell) * 31 + tag);
+    v
+}
+
+fn lit(x: i64) -> i64 {
+    return match x {
+        0 => 1,
+        1 => 10,
+        -1 => 20,
+        4294967297 => 21,
+        -9223372036854775808 => 22,
+        9223372036854775807 => 23,
+        256 => 24,
+        _ => 30,
+    };
+}
+
+fn ranges(x: i64) -> i64 {
+    return match x {
+        n if n <= -100 => 1,
+        n if n < 0 => 2,
+        0 => 3,
+        n if n >= 1 && n <= 9 => 4,
+        n if n >= LO && n <= HI => 5,
+        _ => 6,
+    };
+}
+
+fn overlap(x: i64) -> i64 {
+    return match x {
+        n if n >= 1 && n <= 10 => 1,
+        n if n >= 5 && n <= 15 => 2,
+        _ => 3,
+    };
+}
+
+fn either(x: i64) -> i64 {
+    return match x {
+        1 => 7,
+        3 => 8,
+        -2 => 11,
+        101 => 12,
+        _ => 9,
+    };
+}
+
+fn guarded(x: i64, flag: bool) -> i64 {
+    return match x {
+        0 if flag => 100,
+        0 => 101,
+        n if n < 0 => 30,
+        7 if flag => 70,
+        n if n > 100 => 40,
+        n if n % 2 == 0 => n * 2,
+        _ => 50,
+    };
+}
+
+fn truth(b: bool) -> i64 {
+    return match b {
+        true => 5,
+        false => 6,
+    };
+}
+
+fn fib(n: i64) -> i64 {
+    return match n {
+        0 => 0,
+        1 => 1,
+        k => fib(k - 1) + fib(k - 2),
+    };
+}
+
+fn leave(x: i64) -> i64 {
+    let y: i64 = match x {
+        0 => return 9,
+        n => n * 2,
+    };
+    y + 1
+}
+
+fn sub(a: i64, b: i64) -> i64 {
+    a - b
+}
+
+fn value_of(i: i64, zero: i64) -> i64 {
+    if i == 40 {
+        return 4294967297 + zero;
+    }
+    if i == 41 {
+        return zero + -9223372036854775808;
+    }
+    if i == 42 {
+        return 9223372036854775807 + zero;
+    }
+    if i == 43 {
+        return 256 + zero;
+    }
+    if i == 44 {
+        return 4294967296 + zero;
+    }
+    i - 20
+}
+
+pub fn im_patterns(zero: i64) -> i64 {
+    let mut acc: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 45 + zero {
+        let x: i64 = value_of(i, zero);
+        acc = im_mix(acc, lit(x));
+        acc = im_mix(acc, ranges(x));
+        acc = im_mix(acc, ranges(x * 7));
+        acc = im_mix(acc, overlap(x));
+        acc = im_mix(acc, either(x));
+        acc = im_mix(acc, guarded(x, true));
+        acc = im_mix(acc, guarded(x * 11, false));
+        acc = im_mix(acc, truth(x > 0));
+        i = i + 1;
+    }
+    acc = im_mix(acc, either(101 + zero));
+    acc = im_mix(acc, fib(15 + zero));
+    acc = im_mix(acc, leave(zero) * 1000 + leave(5 + zero));
+    im_mix(acc, sub(match 2 + zero { 1 => 5, _ => 50, }, match 2 + zero { 2 => 8, _ => 9, }))
+}
+
+pub fn im_once(rounds: i64) -> i64 {
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, 0);
+    let mut acc: i64 = 0;
+    let mut i: i64 = 0;
+    while i < rounds {
+        let r: i64 = match im_note(cell, 1, i % 6) {
+            2 => 10,
+            3 => 20,
+            n if im_note(cell, 2, n) > 3 => 30,
+            n if im_note(cell, 3, n) == 1 => 40,
+            _ => 50,
+        };
+        acc = im_mix(acc, r);
+        let n: i64 = 50 + i;
+        let m: i64 = match i {
+            n if n > 10 => n,
+            _ => 2,
+        };
+        acc = im_mix(acc, m * 1000 + n);
+        let x: i64 = 4;
+        let y: i64 = match 9 {
+            x => x + i,
+        };
+        acc = im_mix(acc, y * 10 + x);
+        i = i + 1;
+    }
+    im_mix(acc, __mind_load_i64(cell))
+}
+
+pub fn im_loops(rounds: i64, zero: i64) -> i64 {
+    let mut acc: i64 = 0;
+    let mut outer: i64 = 0;
+    while outer < rounds {
+        let mut n: i64 = 0;
+        for i in 0..12 + zero {
+            match i {
+                3 => continue,
+                9 => break,
+                _ => n = n + i,
+            }
+            match i % 2 {
+                1 => {
+                },
+                _ => {
+                    n = n + 100;
+                },
+            }
+            let inner: i64 = match i % 2 {
+                0 => match outer % 3 {
+                    0 => 1,
+                    _ => 2,
+                },
+                _ => match outer % 2 {
+                    0 => 3,
+                    _ => 4,
+                },
+            };
+            n = n + inner;
+        }
+        acc = im_mix(acc, n);
+        outer = outer + 1;
+    }
+    acc
+}
+
+// Every arm returns.
+fn all_return(x: i64) -> i64 {
+    match x {
+        0 => return 4,
+        1 => return 45,
+        n => return n * 5,
+    }
+}
+
+// The match is the value of the function.
+fn sign(x: i64) -> i64 {
+    match x {
+        0 => 0,
+        n if n < 0 => -1,
+        _ => 1,
+    }
+}
+
+pub fn im_arms(rounds: i64, zero: i64) -> i64 {
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, 0);
+    let mut acc: i64 = 0;
+    for i in 0..rounds {
+        let v: i64 = match i % 5 {
+            0 => im_note(cell, 4, 11),
+            1 => im_note(cell, 5, 12),
+            n if n > 2 => im_note(cell, 6, 13),
+            _ => im_note(cell, 7, 14),
+        };
+        acc = im_mix(acc, v);
+        acc = im_mix(acc, 1000 + (match i % 3 {
+            0 => 1,
+            _ => 2,
+        }) * 7);
+        if match i % 4 {
+            3 => true,
+            _ => false,
+        } {
+            acc = im_mix(acc, 500 + i);
+        }
+        let mut w: i64 = 0;
+        match i % 3 {
+            1 => w = 10,
+            2 => w = 20,
+            _ => {
+                w = 30;
+                w = w + i;
+            },
+        }
+        acc = im_mix(acc, w);
+        acc = im_mix(acc, all_return(i % 4) * 100 + sign(i - 7));
+        let t: i64 = match i {
+            n => {
+                let a: i64 = 2;
+                a + n
+            },
+        };
+        acc = im_mix(acc, t);
+    }
+    acc = im_mix(acc, sign(zero + -9223372036854775808) * 10 + sign(9223372036854775807 + zero));
+    im_mix(acc, __mind_load_i64(cell))
+}

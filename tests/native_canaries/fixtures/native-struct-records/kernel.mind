@@ -1,0 +1,271 @@
+// Struct declarations. A struct value is a record with identity: binding, passing and returning
+// it share one record, and a field write is seen through every name of that record.
+// Traps: a copy in place of a shared record, one static record for every literal, a field read
+// from the wrong slot, two structs whose same field names stand in another order, a field named
+// like a variable, and a place of a compound assignment read after its right side.
+// No struct literal here has a field with a side effect.
+
+struct Pt {
+    x: i64,
+    y: i64,
+}
+
+struct Line {
+    from: Pt,
+    to: Pt,
+}
+
+struct Num {
+    k: i64,
+    on: bool,
+    w: i64,
+}
+
+struct First {
+    v: i64,
+    u: i64,
+}
+
+struct Second {
+    u: i64,
+    v: i64,
+}
+
+struct Empty {
+}
+
+// Declared without a comma after the last field.
+pub struct Wide {
+    a: i64,
+    b: i64,
+    c: i64,
+    d: i64,
+    e: i64,
+    f: i64,
+    g: i64,
+    h: i64
+}
+
+fn sr_mix(acc: i64, v: i64) -> i64 {
+    acc * 1000003 + v
+}
+
+fn sr_note(cell: i64, tag: i64, v: i64) -> i64 {
+    __mind_store_i64(cell, __mind_load_i64(cell) * 31 + tag);
+    v
+}
+
+fn make(a: i64, b: i64) -> Pt {
+    Pt { x: a, y: b }
+}
+
+fn weigh(p: Pt) -> i64 {
+    p.x * 10 + p.y
+}
+
+fn two(p: Pt, q: Pt) -> i64 {
+    weigh(p) * 1000 + weigh(q)
+}
+
+fn unused(p: Pt, k: i64) -> i64 {
+    k + 1
+}
+
+fn same(p: Pt) -> Pt {
+    p
+}
+
+// The callee writes the record that the caller passed.
+fn bump(p: Pt) -> i64 {
+    let mut q: Pt = p;
+    q.x = q.x + 5;
+    q.x
+}
+
+fn by_fields(p: Pt) -> i64 {
+    if p.x == 0 {
+        return p.y;
+    }
+    if p.y == 0 {
+        return p.x + 100;
+    }
+    p.x * p.y
+}
+
+fn count(p: Pt, n: i64) -> i64 {
+    if n == 0 {
+        return p.x;
+    }
+    let mut q: Pt = p;
+    q.x = q.x + n;
+    count(q, n - 1)
+}
+
+fn nothing(e: Empty, k: i64) -> i64 {
+    k
+}
+
+pub fn sr_fields(rounds: i64) -> i64 {
+    let mut acc: i64 = 0;
+    let mut i: i64 = 0;
+    while i < rounds {
+        let p: Pt = Pt { y: i + 4, x: i + 3 };
+        acc = sr_mix(acc, weigh(p));
+        acc = sr_mix(acc, two(make(i, i + 1), make(i + 2, i + 3)));
+        acc = sr_mix(acc, unused(p, i));
+        let f: First = First { v: i, u: i + 100 };
+        let s: Second = Second { v: i + 7, u: i + 700 };
+        acc = sr_mix(acc, f.v * 10000 + f.u + s.v * 100000000 + s.u * 100000);
+        let n: Num = Num { k: i, w: 250 + i * i, on: i % 2 == 0 };
+        if n.on {
+            acc = sr_mix(acc, n.w * 3 + n.k);
+        } else {
+            acc = sr_mix(acc, n.w - n.k);
+        }
+        acc = sr_mix(acc, by_fields(make(i % 4, (i + 1) % 3)));
+        i = i + 1;
+    }
+    acc
+}
+
+pub fn sr_identity(rounds: i64) -> i64 {
+    let mut acc: i64 = 0;
+    let mut i: i64 = 0;
+    while i < rounds {
+        let p: Pt = make(i + 1, i + 2);
+        let mut q: Pt = p;
+        q.x = 50 + i;
+        acc = sr_mix(acc, p.x * 1000 + q.y);
+        let r: i64 = bump(p);
+        acc = sr_mix(acc, r * 1000 + p.x);
+        let mut s: Pt = same(p);
+        s.y = 900 + i;
+        acc = sr_mix(acc, p.y);
+        let mut t: Pt = p;
+        t = make(1, 2);
+        t.x = 77;
+        acc = sr_mix(acc, p.x * 100 + t.x);
+        acc = sr_mix(acc, count(make(i, 0), 4));
+        i = i + 1;
+    }
+    acc
+}
+
+// Each literal in a loop is a new record: an older one keeps its values.
+pub fn sr_fresh(rounds: i64, zero: i64) -> i64 {
+    let first: Pt = make(11 + zero, 12 + zero);
+    let mut prev: Pt = first;
+    let mut acc: i64 = 0;
+    let mut i: i64 = 0;
+    while i < rounds {
+        let mut cur: Pt = Pt { x: i, y: prev.x + 1 };
+        cur.y = cur.y + prev.y;
+        acc = sr_mix(acc, prev.x * 100000 + prev.y);
+        prev = cur;
+        i = i + 1;
+    }
+    acc = sr_mix(acc, weigh(first));
+    sr_mix(acc, weigh(prev))
+}
+
+pub fn sr_nested(rounds: i64) -> i64 {
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, 0);
+    let mut acc: i64 = 0;
+    let mut i: i64 = 0;
+    while i < rounds {
+        let p: Pt = make(1 + i, 2 + i);
+        let mut l: Line = Line { from: p, to: p };
+        l.from.x = 40 + i;
+        acc = sr_mix(acc, p.x * 1000 + l.to.x);
+        l.to = make(5, 6);
+        l.to.y = 61;
+        acc = sr_mix(acc, l.from.y * 1000 + l.to.y);
+        acc = sr_mix(acc, p.y * 1000 + l.from.x);
+        let oy: i64 = sr_note(cell, 1, 4);
+        let ox: i64 = sr_note(cell, 2, 3);
+        let o: Pt = Pt { y: oy, x: ox };
+        let mut c: Pt = o;
+        c.x += c.y + 1;
+        c.x += c.x;
+        acc = sr_mix(acc, weigh(o));
+        let j: Pt = if i % 2 == 0 {
+            p
+        } else {
+            o
+        };
+        acc = sr_mix(acc, weigh(j));
+        let e: Empty = Empty { };
+        acc = sr_mix(acc, nothing(e, i));
+        i = i + 1;
+    }
+    sr_mix(acc, __mind_load_i64(cell))
+}
+
+fn weigh_wide(w: Wide) -> i64 {
+    let low: i64 = w.a + w.b * 3 + w.c * 9 + w.d * 27;
+    low * 1000003 + w.e + w.f * 3 + w.g * 9 + w.h * 27
+}
+
+// Records as the ninth and later arguments of a call.
+fn eight(p: Pt, q: Pt, r: Pt, s: Pt, t: Pt, u: Pt, v: Pt, k: Pt, l: Pt) -> i64 {
+    let first: i64 = weigh(p) * 7 + weigh(q) * 11 + weigh(r) * 13 + weigh(s) * 17;
+    first * 1000 + weigh(t) * 7 + weigh(u) * 11 + weigh(v) * 13 + weigh(k) * 17 + weigh(l)
+}
+
+// The new record must not overwrite the old one while it is read.
+fn swap(p: Pt) -> Pt {
+    Pt { x: p.y, y: p.x }
+}
+
+fn bump_ten(p: Pt) -> i64 {
+    let mut q: Pt = p;
+    q.x = q.x + 5;
+    10
+}
+
+pub fn sr_wide(rounds: i64, zero: i64) -> i64 {
+    let mut acc: i64 = 0;
+    let mut sum: Pt = make(0, 1);
+    let mut i: i64 = 0;
+    while i < rounds {
+        let mut w: Wide = Wide {
+            h: i + 8,
+            g: i + 7,
+            f: i + 6,
+            e: i + 5,
+            d: i + 4,
+            c: i + 3,
+            b: i + 2,
+            a: i + 1
+        };
+        acc = sr_mix(acc, weigh_wide(w));
+        w.h += w.a;
+        w.a *= w.b;
+        w.e -= w.h;
+        acc = sr_mix(acc, weigh_wide(w));
+        sum.x += i;
+        sum.y += sum.x;
+        let x: i64 = 500 + i;
+        let y: i64 = 1;
+        let z: Pt = Pt { x: y, y: x };
+        acc = sr_mix(acc, weigh(z) * 10000 + x);
+        let mut r: Pt = make(i, i + 9);
+        r = swap(r);
+        acc = sr_mix(acc, weigh(r));
+        let a: Pt = make(1, i);
+        let b: Pt = make(2, i);
+        acc = sr_mix(acc, weigh(a) * 1000 + weigh(b));
+        acc = sr_mix(acc, eight(a, b, r, z, sum, a, b, r, make(i, 3)));
+        let mut m: Pt = make(1, 2);
+        m.x += bump_ten(m);
+        acc = sr_mix(acc, m.x * 100 + m.y);
+        let mut n: Pt = make(5, 7);
+        n.x += 4;
+        n.y *= n.x;
+        acc = sr_mix(acc, weigh(n));
+        i = i + 1;
+    }
+    acc = sr_mix(acc, weigh(make(9223372036854775807 + zero, zero + -9223372036854775808)));
+    sr_mix(acc, weigh(sum))
+}

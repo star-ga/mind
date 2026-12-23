@@ -1,0 +1,378 @@
+// Enum declarations read by `match`: unit and payload variants, several payload values, `_`,
+// guards, enums inside enums, enum values as arguments, results and loop state.
+// Traps: a missing tag test, a payload read at the wrong slot or in the wrong order, a variant
+// chosen by the position of its arm or looked up by its name alone, an arm binding that writes
+// the outer name, a second arm that runs, an operand or a guard evaluated again, and an exit in
+// an arm that leaves only the match.
+
+enum Color {
+    Red,
+    Green,
+    Blue,
+}
+
+enum Shape {
+    Circle(i64),
+    Square(i64),
+    Pair(i64, i64),
+}
+
+enum Triple {
+    V(i64, i64, i64),
+    W,
+}
+
+enum Inner {
+    A(i64),
+    B(i64),
+}
+
+enum Outer {
+    X(Inner),
+    Y(Inner),
+}
+
+enum Flag {
+    On(bool),
+    Off,
+}
+
+enum Meas {
+    Celsius(f64),
+    Fahr(f64),
+}
+
+enum Run {
+    Idle,
+    Busy(i64),
+    Done(i64),
+}
+
+// The same variant names in two enums, in another order; no comma after the last variant.
+enum Left {
+    Up,
+    Down,
+}
+
+enum Right {
+    Down,
+    Up
+}
+
+enum One {
+    Only(i64),
+}
+
+enum Never {
+}
+
+pub enum Shown {
+    Low,
+    High(i64),
+}
+
+fn em_mix(acc: i64, v: i64) -> i64 {
+    acc * 1000003 + v
+}
+
+fn em_note(cell: i64, tag: i64, v: i64) -> i64 {
+    __mind_store_i64(cell, __mind_load_i64(cell) * 31 + tag);
+    v
+}
+
+fn color_of(n: i64) -> Color {
+    if n % 3 == 0 {
+        return Color::Red;
+    }
+    if n % 3 == 1 {
+        return Color::Green;
+    }
+    Color::Blue
+}
+
+fn color_next(c: Color) -> Color {
+    return match c {
+        Color::Red => Color::Green,
+        Color::Green => Color::Blue,
+        Color::Blue => Color::Red,
+    };
+}
+
+// The arms stand in another order than the variants.
+fn color_code(c: Color) -> i64 {
+    return match c {
+        Color::Green => 6,
+        Color::Blue => 7,
+        Color::Red => 5,
+    };
+}
+
+fn shape_of(n: i64) -> Shape {
+    let k: i64 = n % 3;
+    if k == 0 {
+        return Shape::Circle(n % 11);
+    }
+    if k == 1 {
+        return Shape::Square(n - 40);
+    }
+    Shape::Pair(n % 5, n % 7)
+}
+
+fn shape_value(s: Shape) -> i64 {
+    return match s {
+        Shape::Circle(a) => a * 3,
+        Shape::Square(a) => a * a,
+        Shape::Pair(a, b) => a * 10 + b,
+    };
+}
+
+fn shape_pattern(s: Shape) -> i64 {
+    return match s {
+        Shape::Pair(x, y) if x == 0 => y + 1000,
+        Shape::Pair(x, y) if y == 0 => x + 100,
+        Shape::Pair(x, y) if x > y => x - y,
+        Shape::Pair(_, y) => y * 2,
+        Shape::Circle(a) if a <= 9 => 1,
+        Shape::Circle(a) => a - 50,
+        Shape::Square(a) if a < 0 => 0 - a,
+        Shape::Square(a) => a,
+    };
+}
+
+fn triple_value(t: Triple) -> i64 {
+    return match t {
+        Triple::V(x, y, z) => x - y * z,
+        Triple::W => 9,
+    };
+}
+
+fn low_value(i: Inner) -> i64 {
+    return match i {
+        Inner::A(n) => n,
+        Inner::B(n) => n + 10,
+    };
+}
+
+fn outer_value(o: Outer) -> i64 {
+    return match o {
+        Outer::X(i) => low_value(i),
+        Outer::Y(i) => match i {
+            Inner::A(n) => n + 20,
+            Inner::B(n) => n * 3,
+        },
+    };
+}
+
+fn flag_value(f: Flag) -> i64 {
+    return match f {
+        Flag::On(b) if b => 1,
+        Flag::On(_) => 2,
+        Flag::Off => 3,
+    };
+}
+
+fn meas_value(m: Meas) -> i64 {
+    return match m {
+        Meas::Celsius(x) => (x * 1.5) as i64,
+        Meas::Fahr(x) => (x - 32.0) as i64,
+    };
+}
+
+fn step(s: Run) -> Run {
+    return match s {
+        Run::Idle => Run::Busy(3),
+        Run::Busy(n) if n == 0 => Run::Done(7),
+        Run::Busy(n) => Run::Busy(n - 1),
+        Run::Done(v) => Run::Done(v + 1),
+    };
+}
+
+fn run_code(s: Run) -> i64 {
+    return match s {
+        Run::Idle => 1,
+        Run::Busy(n) => n + 20,
+        Run::Done(v) => v,
+    };
+}
+
+pub fn em_colors(rounds: i64) -> i64 {
+    let mut acc: i64 = 0;
+    let mut i: i64 = 0;
+    while i < rounds {
+        let c: Color = color_of(i);
+        acc = em_mix(acc, color_code(c));
+        acc = em_mix(acc, color_code(color_next(color_next(c))));
+        acc = em_mix(acc, color_code(color_next(c)) * 100 + color_code(c));
+        i = i + 1;
+    }
+    acc
+}
+
+pub fn em_shapes(rounds: i64, zero: i64) -> i64 {
+    let mut acc: i64 = 0;
+    let mut i: i64 = 0;
+    while i < rounds {
+        acc = em_mix(acc, shape_value(shape_of(i)));
+        acc = em_mix(acc, shape_pattern(shape_of(i)));
+        i = i + 1;
+    }
+    acc = em_mix(acc, shape_pattern(Shape::Pair(zero, 7 + zero)));
+    acc = em_mix(acc, shape_pattern(Shape::Pair(5 + zero, zero)));
+    acc = em_mix(acc, shape_pattern(Shape::Circle(9 + zero)));
+    acc = em_mix(acc, shape_pattern(Shape::Circle(10 + zero)));
+    em_mix(acc, shape_pattern(Shape::Square(zero - 9223372036854775807)))
+}
+
+pub fn em_nested(rounds: i64, zero: i64) -> i64 {
+    let mut acc: i64 = 0;
+    let mut i: i64 = 0;
+    while i < rounds {
+        acc = em_mix(acc, triple_value(Triple::V(50 + i, 4 + zero, 5 + zero)));
+        acc = em_mix(acc, triple_value(Triple::W));
+        acc = em_mix(acc, outer_value(Outer::X(Inner::A(i))));
+        acc = em_mix(acc, outer_value(Outer::X(Inner::B(i))));
+        acc = em_mix(acc, outer_value(Outer::Y(Inner::A(i))));
+        acc = em_mix(acc, outer_value(Outer::Y(Inner::B(i))));
+        acc = em_mix(acc, flag_value(Flag::On(i % 2 == 0)));
+        acc = em_mix(acc, flag_value(Flag::Off));
+        acc = em_mix(acc, meas_value(Meas::Fahr(__mind_bits_to_f64(4632339244843532288 + zero))));
+        acc = em_mix(acc, meas_value(Meas::Celsius(__mind_bits_to_f64(4632339244843532288 + zero))));
+        i = i + 1;
+    }
+    acc
+}
+
+fn em_noisy(cell: i64, n: i64) -> Shape {
+    __mind_store_i64(cell, __mind_load_i64(cell) * 31 + 9);
+    shape_of(n)
+}
+
+// The operand runs once; a guard runs only when its pattern matches, once; only one arm runs.
+// The payload values run from left to right; an arm binding is new and leaves the outer name.
+pub fn em_effects(rounds: i64) -> i64 {
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, 0);
+    let mut acc: i64 = 0;
+    for i in 0..rounds {
+        let v: i64 = match em_noisy(cell, i) {
+            Shape::Circle(a) if em_note(cell, 1, a) > 3 => em_note(cell, 2, 10),
+            Shape::Circle(_) => em_note(cell, 3, 20),
+            Shape::Pair(a, _) if em_note(cell, 4, a) > 2 => 30,
+            Shape::Pair(_, b) if em_note(cell, 5, b) > 2 => 40,
+            Shape::Pair(a, b) => a * 10 + b,
+            Shape::Square(a) => {
+                let d: i64 = a * 2;
+                d + 1
+            },
+        };
+        acc = em_mix(acc, v);
+        let n: i64 = 50 + i;
+        let s: Shape = Shape::Pair(em_note(cell, 6, i + 1), em_note(cell, 7, i * 3));
+        let m: i64 = match s {
+            Shape::Circle(n) => n,
+            Shape::Square(n) => n,
+            Shape::Pair(n, q) => n * 1000 + q,
+        };
+        acc = em_mix(acc, m * 100 + n);
+    }
+    em_mix(acc, __mind_load_i64(cell))
+}
+
+// `continue`, `break` and `return` in an arm leave the loop or the function, not the match.
+fn em_leave(limit: i64) -> i64 {
+    let mut acc: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 120 {
+        i = i + 1;
+        match shape_of(i) {
+            Shape::Circle(a) if a == 0 => continue,
+            Shape::Square(a) if a > limit => break,
+            Shape::Pair(a, b) if a == 4 && b == limit % 7 => return i * 1000 + acc,
+            Shape::Pair(x, y) => acc = acc + x * y,
+            _ => acc = acc + 1,
+        }
+        acc = acc * 3;
+    }
+    acc * 1000 + i
+}
+
+// Recursion in tail position: the match is the value of the function.
+fn drain(s: Run, acc: i64) -> i64 {
+    match s {
+        Run::Idle => drain(step(s), acc + 1),
+        Run::Busy(n) => drain(step(s), acc * 31 + n),
+        Run::Done(v) => acc * 100 + v,
+    }
+}
+
+// An enum value as the state of a loop, then exits from arms.
+pub fn em_flow(rounds: i64) -> i64 {
+    let mut s: Run = Run::Idle;
+    let mut acc: i64 = 0;
+    for i in 0..rounds {
+        s = step(s);
+        acc = em_mix(acc, run_code(s) + i);
+    }
+    for limit in 0..rounds {
+        acc = em_mix(acc, em_leave(limit));
+    }
+    em_mix(acc, drain(Run::Idle, 0))
+}
+
+fn left_code(l: Left) -> i64 {
+    match l {
+        Left::Up => 1,
+        Left::Down => 2,
+    }
+}
+
+fn right_code(r: Right) -> i64 {
+    match r {
+        Right::Up => 3,
+        Right::Down => 4,
+    }
+}
+
+fn shown_value(s: Shown) -> i64 {
+    return match s {
+        Shown::Low => 5,
+        Shown::High(n) => n + 6,
+    };
+}
+
+fn both_values(s: Shape, t: Shape) -> i64 {
+    shape_value(s) * 1000 + shape_value(t)
+}
+
+pub fn em_more(rounds: i64, zero: i64) -> i64 {
+    let mut acc: i64 = 0;
+    for i in 0..rounds {
+        acc = em_mix(acc, left_code(Left::Up) * 1000 + left_code(Left::Down) * 100 + i);
+        acc = em_mix(acc, right_code(Right::Up) * 1000 + right_code(Right::Down) * 100 + i);
+        let o: One = One::Only(i * 7);
+        let v: i64 = match o {
+            One::Only(n) => n,
+        };
+        acc = em_mix(acc, v);
+        acc = em_mix(acc, shown_value(Shown::High(i)) * 10 + shown_value(Shown::Low));
+        let c: Color = if i % 4 == 0 {
+            Color::Blue
+        } else {
+            color_of(i)
+        };
+        if match c { Color::Blue => 1, _ => 0, } == 1 {
+            acc = em_mix(acc, 700 + i);
+        }
+        acc = em_mix(acc, both_values(Shape::Circle(i), Shape::Square(i + 1)));
+        let mut t: Shape = Shape::Pair(9, 4);
+        t = Shape::Circle(i);
+        acc = em_mix(acc, shape_value(t));
+        t = Shape::Pair(i, 2);
+        let kept: Shape = t;
+        t = Shape::Square(3);
+        acc = em_mix(acc, both_values(kept, t));
+    }
+    acc = em_mix(acc, shape_value(Shape::Circle(zero + -9223372036854775808)));
+    acc = em_mix(acc, shape_value(Shape::Square(3037000500 + zero)));
+    em_mix(acc, shape_value(Shape::Pair(zero + -9223372036854775808, 9223372036854775807 + zero)))
+}
