@@ -110,13 +110,12 @@ fn t_drop_rat_parse(p: RatParse) -> i64 {
 }
 
 fn t_drop_text(s: String) -> i64 {
-    __mind_free(string_addr(s));
-    __mind_free(s as i64);
+    big_text_free(s);
     1
 }
 
 // One call of text function `k`; 0 when there is no such function.
-fn t_call_text(k: i64, good: String, bad: String, a: BigInt, x: Rat) -> i64 {
+fn t_call_text(k: i64, good: String, bad: String, a: BigInt, x: Rat, zero: BigInt, none: Rat) -> i64 {
     match k {
         0 => t_drop_parse(big_parse(good)),
         1 => t_drop_parse(big_parse(bad)),
@@ -129,6 +128,10 @@ fn t_call_text(k: i64, good: String, bad: String, a: BigInt, x: Rat) -> i64 {
         8 => t_drop_rat_parse(rat_parse(bad)),
         9 => t_drop_rat_parse(rat_parse("3/-4")),
         10 => t_drop_text(rat_to_string(x)),
+        11 => t_drop_text(big_to_string(zero)),
+        12 => t_drop_text(big_to_hex(zero)),
+        13 => t_drop_text(rat_to_string(none)),
+        14 => t_drop_text("a literal"),
         _ => 0,
     }
 }
@@ -142,10 +145,12 @@ pub fn test_memory(t: Vec) -> i64 {
     let b: BigInt = big_add(big_shl(big_from_i64(777), 70), big_from_i64(5));
     let x: Rat = rat_make(big_from_i64(355), big_from_i64(113));
     let y: Rat = rat_make(big_from_i64(0 - 22), big_from_i64(8));
+    let zero: BigInt = big_zero();
+    let none: Rat = rat_from_i64(0);
     let good: String = "-123456789012345678901234567890";
     let bad: String = "-12345678901234567890123456789012345678x";
     let mut k: i64 = 0;
-    while k < 39 {
+    while k < 43 {
         let before: i64 = t_heap_mark();
         let mut n: i64 = 0;
         let mut calls: i64 = 0;
@@ -156,7 +161,7 @@ pub fn test_memory(t: Vec) -> i64 {
                 if k < 28 {
                     t_call_rat(k - 20, x, y)
                 } else {
-                    t_call_text(k - 28, good, bad, a, x)
+                    t_call_text(k - 28, good, bad, a, x, zero, none)
                 }
             };
             calls = calls + t_bool(got > 0);

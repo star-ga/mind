@@ -3,7 +3,8 @@
 // The accepted form is an optional sign, then at least one digit, and nothing
 // else: no space, prefix or separator. Base 16 takes both letter cases.
 // A text that is not accepted gives ok 0 and the value zero; no parse traps.
-// A value and a text own their memory, as in std.bignum.
+// A value owns its memory, as in std.bignum. big_text_free gives a text back.
+// The operators do not work on these types: compare values with big_cmp.
 // The printed form is the shortest one: "-" before a negative value, "0" for
 // zero, lower case hex digits and no prefix.
 
@@ -22,6 +23,19 @@ struct BigParse {
 pub fn big_parse_free(p: BigParse) -> i64 {
     big_free(p.value);
     __mind_free(p as i64)
+}
+
+// Give back a text that big_to_string, big_to_hex or rat_to_string made. A text
+// of capacity 0 is a literal, as "0" is, or a part of another text: it stays.
+// After this call the text must not be used; a second call is a fault of the
+// caller.
+#[raw_memory(sealed)]
+pub fn big_text_free(s: String) -> i64 {
+    if string_cap(s) > 0 {
+        __mind_free(string_addr(s));
+        __mind_free(s as i64)
+    }
+    0
 }
 
 fn bigp_refused() -> BigParse {

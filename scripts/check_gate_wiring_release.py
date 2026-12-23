@@ -24,7 +24,7 @@ CI = ".github/workflows/ci.yml"
 RELEASE = ".github/workflows/release.yml"
 # Each limit is the measured line count of the close-out head: a file can not grow again without a red gate, and a limit only goes down.
 FILE_LINE_LIMITS = ((CI, 2649), ("tests/fixtures/native_lane_string_rows/programs.txt", 3891),
-                    ("tests/fixtures/native_lane_string_rows/programs_0105.txt", 620), ("docs/identity_coverage.toml", 333),
+                    ("tests/fixtures/native_lane_string_rows/programs_0105.txt", 620), ("docs/identity_coverage.toml", 333),  # 3 lines for each std module
                     ("scripts/check_gate_wiring.py", 741), ("scripts/run_gate.py", 800), ("scripts/test_gate_wiring.py", 794),
                     ("scripts/test_release_limits.py", 374), ("scripts/check_gate_wiring_release.py", 361),
                     ("examples/mindc_mind/native_lane_value_shapes_smoke.py", 692))

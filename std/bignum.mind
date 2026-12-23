@@ -1,10 +1,12 @@
 // std/bignum.mind — signed integers of any size, in pure MIND.
 //
+// Use the functions: big_add, big_sub, big_mul, big_div, big_rem, big_neg, and
+// big_cmp for each comparison. The operators do not work on these types.
 // A value is a sign (-1, 0 or 1) and limbs of 31 bits, least significant first,
 // with a top limb that is not 0; zero has no limbs. With 31 bits no i64 step
-// wraps. No function writes to an input. Each result owns its memory; big_free
-// gives it back, and nothing else does. The program stops with exit status 70
-// when the memory ends, 79 at a zero divisor or a negative count.
+// wraps. No function writes to an input. Each result owns its memory; only
+// big_free gives it back. The program stops with exit status 70 when the memory
+// ends, 79 at a zero divisor or a negative count.
 
 import std.vec;
 
@@ -36,8 +38,7 @@ fn bigp_new(n: i64) -> Vec {
     Vec { addr: __mind_vec_zeroed(n), len: n, cap: n }
 }
 
-// Give a buffer back: the limbs and the record of the Vec. The caller must
-// not use the value after this call.
+// Give a buffer back, limbs and record: the caller must not use it again.
 #[raw_memory(sealed)]
 fn bigp_release(v: Vec) -> i64 {
     __mind_free(vec_addr(v));
@@ -293,8 +294,7 @@ pub fn big_div(a: BigInt, b: BigInt) -> BigInt {
     bigp_divide(a, b, 0)
 }
 
-// The remainder of a / b; it has the sign of a, as for i64. b = 0 stops
-// with status 79.
+// The remainder of a / b, with the sign of a. b = 0 stops with status 79.
 pub fn big_rem(a: BigInt, b: BigInt) -> BigInt {
     bigp_divide(a, b, 1)
 }

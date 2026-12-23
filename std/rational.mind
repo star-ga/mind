@@ -2,7 +2,10 @@
 //
 // A Rat is num / den in canonical form: den > 0, num and den have no common
 // divisor above 1, and zero is 0/1. A value never changes after it is made,
-// and it owns its memory: rat_free gives it back, and nothing else does.
+// and it owns its memory: only rat_free gives it back. big_text_free gives the
+// text of rat_to_string back.
+// Use the functions: rat_add, rat_sub, rat_mul, rat_div, rat_neg, and rat_cmp
+// for each comparison. The operators do not work on these types.
 // A zero denominator and a division by zero stop the program with exit status
 // 79 (docs/errors.md). Integer only: no float, clock or random source.
 //
@@ -187,7 +190,7 @@ pub fn rat_to_string(a: Rat) -> String {
     let den: String = big_to_string(a.den);
     let head: String = string_push_str(num, "/");
     let out: String = string_push_str(head, den);
-    ratp_drop_text(den, 0);
+    big_text_free(den);
     ratp_drop_text(num, head.addr);
     ratp_drop_text(head, out.addr);
     out
