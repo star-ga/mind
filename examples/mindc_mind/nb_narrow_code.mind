@@ -176,6 +176,9 @@ pub fn cached_narrow_expr_code(node: i64) -> i64 {
         return 0;
     }
     let k: i64 = ast_kind(node);
+    if k == ast_int_lit() {
+        return __mind_load_i64(node + 56);
+    }
     if k == ast_ident() {
         let w: i64 = __mind_load_i64(node + 56);
         if alias_is_narrow_code(w) == 1 {

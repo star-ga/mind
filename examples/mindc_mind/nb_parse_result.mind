@@ -109,11 +109,13 @@ pub fn pr_node(r: ParseResult) -> i64 {
 // Synthetic int-lit carrying a resolved enum discriminant, re-spanned to the
 // source `Name::Variant` path text. Spans on a child1==1 node are bookkeeping
 // only — every sentinel-honoring emitter (nb_expr / flatten_ast int-lit arms)
-// reads the value DIRECTLY from child0 and never parses the span.
+// reads the value DIRECTLY from child0 and never parses the span. Word 5 tells that a
+// name of the source gave the value (ast_lit_named).
 pub fn ent_syn_node(v: i64, lo: i64, hi: i64) -> i64 {
     let n: i64 = mk_syn_intlit(v);
     __mind_store_i64(n + 8, lo);
     __mind_store_i64(n + 16, hi);
+    __mind_store_i64(n + 40, 1);
     n
 }
 

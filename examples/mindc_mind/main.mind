@@ -111,6 +111,7 @@ import nb_struct_order;
 import nb_name_tables;
 import nb_route;
 import nb_twin_binds;
+import nb_twin_refuse;
 import nb_region_tables;
 import nb_code_window;
 
@@ -40828,6 +40829,9 @@ pub fn nrb_twin_annotate(tokens: Vec, src: i64, items_addr: i64, items_len: i64)
     if alias_count(tab) < 0 {
         return 0 - 1;
     }
+    if twr_word_alias(src, tab, 0) == 1 {
+        return 0 - 1;
+    }
     alias_annotate_call_module(src, tab, frt_build_from_tokens(tokens, src), items_addr, items_len, 0)
 }
 
@@ -44517,6 +44521,9 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         if a == alias_env_refusal() {
             return alias_env_refusal();
         }
+        if alias_srt(aliases) == 0 {
+            let _tw: i64 = twr_args(src, args, n, 0);
+        }
         let w: i64 = alias_call_return_code(src, aliases, frt, node);
         __mind_store_i64(node + 56, w);
         return w;
@@ -44529,6 +44536,9 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         let rw: i64 = alias_annotate_call_expr(src, aliases, frt, env, ast_child1(node));
         if rw == alias_env_refusal() {
             return alias_env_refusal();
+        }
+        if alias_srt(aliases) == 0 {
+            let _tw: i64 = twr_binop(src, aliases, node, lw, rw);
         }
         let w: i64 = vw_binop_code(aliases, lw, rw, ast_aux(node)) * (1 - ast_child2(node));
         __mind_store_i64(node + 56, w);
@@ -44558,6 +44568,9 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         let inner: i64 = alias_annotate_call_expr(src, aliases, frt, env, ast_child0(node));
         if inner == alias_env_refusal() {
             return alias_env_refusal();
+        }
+        if alias_srt(aliases) == 0 {
+            let _tw: i64 = twr_neg(ast_child0(node));
         }
         return vw_put(aliases, node, inner);
     }
@@ -44627,6 +44640,9 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         __mind_store_i64(node + 56, 0);
         return vw_if_code(aliases, node);
     }
+    if k == ast_int_lit() {
+        return vw_literal(src, aliases, node);
+    }
     if alias_srt(aliases) == 0 {
         return 0;
     }
@@ -44636,9 +44652,6 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
 // The forms that only the native emitter types: a store through a place, a reference
 // and the payload of a constructor. Their operands are expressions like all others.
 pub fn vw_annotate_rest(src: i64, aliases: i64, frt: i64, env: i64, node: i64, k: i64) -> i64 {
-    if k == ast_int_lit() {
-        return vw_literal(src, aliases, node);
-    }
     if k == ast_index_assign() {
         return vw_annotate_two(src, aliases, frt, env, ast_child1(node), ast_child2(node));
     }
@@ -44749,17 +44762,10 @@ pub fn vw_array_of(src: i64, aliases: i64, frt: i64, env: i64, node: i64) -> i64
     vw_array_lit(src, env, node)
 }
 
-// The same for the binding that `stmt` makes: its type text stands before its value.
+// The same for the value of the binding that `stmt` makes.
 pub fn vw_let_array(src: i64, aliases: i64, frt: i64, env: i64, stmt: i64) -> i64 {
     if alias_srt(aliases) == 0 {
         return 0;
-    }
-    let ty: i64 = ast_child1(stmt);
-    if vw_let_typed(ty) == 1 {
-        let t: i64 = vw_array_text(src, ast_span_lo(ty), ast_span_hi(ty));
-        if t != 0 {
-            return t;
-        }
     }
     vw_array_of(src, aliases, frt, env, ast_child2(stmt))
 }
@@ -44799,6 +44805,9 @@ pub fn alias_annotate_call_stmt(src: i64, aliases: i64, frt: i64, env: i64, stmt
         }
         let name: i64 = ast_child0(stmt);
         let ty: i64 = ast_child1(stmt);
+        if alias_srt(aliases) == 0 {
+            let _tw: i64 = twr_let(src, stmt);
+        }
         let hi: i64 = alias_annotate_call_expr(src, aliases, frt, env, vw_let_bound(aliases, ty));
         if hi == alias_env_refusal() {
             return alias_env_refusal();

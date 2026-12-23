@@ -185,3 +185,20 @@ pub fn vw_lit_value(src: i64, node: i64) -> i64 {
     }
     v
 }
+
+// The type of an integer literal: none (0) for the digits of the source. A const has its
+// declared type (the span in words 5 and 6, const_use) and a variant of an enum is an
+// i64. The reference takes both as wide in the trace.
+pub fn vw_literal(src: i64, aliases: i64, node: i64) -> i64 {
+    if ast_lit_named(node) == 0 {
+        return 0;
+    }
+    let mut c: i64 = 64;
+    if alias_srt(aliases) != 0 {
+        if ast_aux(node) != 0 {
+            c = vw_span_code(src, aliases, ast_child2(node), ast_aux(node));
+        }
+    }
+    __mind_store_i64(node + 56, c);
+    c
+}

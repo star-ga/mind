@@ -4,7 +4,7 @@
 //
 // Constant array elements for the mic@3 note twin (moved out of main.mind and
 // extended). An element is a constant when it is an integer constant
-// expression that folds by spec 3.2: an integer literal, `-e`, `(e)`, or
+// expression that folds by spec 3.2: an integer literal of the source, `-e`, `(e)`, or
 // `e + e`, `e - e`, `e * e`, `e / e`, folded bottom-up. A division by zero or an
 // overflow does not fold, so the element stays a runtime value. This is the
 // mirror of the Rust oracle `opt::fold::const_int` (src/opt/fold.rs), arm by arm.
@@ -95,7 +95,7 @@ pub fn arr_fold_binop_ok(op: i64, a: i64, b: i64) -> i64 {
 pub fn arr_elem_is_int(src: i64, elem: i64) -> i64 {
     let k: i64 = ast_kind(elem);
     if k == 1 {
-        return 1;
+        return 1 - ast_lit_named(elem);
     }
     if k == 12 {
         return arr_elem_is_int(src, ast_child0(elem));

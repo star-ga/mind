@@ -1,0 +1,185 @@
+# The trace of arrays and of constants with a name: rows of closure_netverify.py. Columns: name, SHA-256 of the mic@3 that
+# `mindc FILE --emit-mic3` writes or `none`, program (\n is an escape). `none`: the twin does not know the form of the reference and
+# gives no trace, so an image has the hash of its source. A digest here that is not the one of the reference is a false proof.
+f1	none	fn main() -> i64 { let u: [f64; 1] = [4.5]; return 7; }
+f2	none	fn main() -> i64 { let u: [f64; 2] = [4.5, 1.0]; return 7; }
+f1u	e4b299f528d0b6826d2d2a066db9b97e7f212fe86d7bc9f51b1b44df26f3be3b	fn main() -> i64 { let u = [4.5]; return 7; }
+f2neg	none	fn main() -> i64 { let u: [f64; 2] = [4.5, -1.0]; return 7; }
+f1negonly	none	fn main() -> i64 { let u: [f64; 1] = [-1.0]; return 7; }
+fread	none	fn main() -> i64 { let u: [f64; 2] = [4.5, 1.0]; let x: f64 = u[0]; return x as i64; }
+freadv	none	fn main() -> i64 { let u: [f64; 2] = [4.5, 1.0]; let i: i64 = 1; let x: f64 = u[i] + u[0]; return x as i64; }
+fname	8157e21171d998894630c162aa5c526dde08d080e795b14c0ee75df41baa50c0	fn main() -> i64 { let a: f64 = 1.5; let u = [a, a]; return 7; }
+fexpr	7c50a09a70fb76ede3bf44b97f71762b6f88774398b4a308a996decbad820eac	fn main() -> i64 { let a: f64 = 1.5; let u = [a + 1.0, a * a]; return 7; }
+fnest	5d1be429f89849e151995fcb4a86b23e0e028ff98860e087c43429c6b6989ae4	fn main() -> i64 { let u = [[1.5, 2.5], [3.5, 4.5]]; return 7; }
+fparam	none	fn f(a: [f64; 2]) -> f64 { return a[1]; } fn main() -> i64 { let u: [f64; 2] = [4.5, 1.0]; return f(u) as i64; }
+farg	00e273bd7e50dd621a09a378593bd3aac476689869ff942bed02fcb0605e3565	fn f(a: [f64; 2]) -> f64 { return a[1]; } fn main() -> i64 { return f([4.5, 1.0]) as i64; }
+fif	none	fn main() -> i64 { let c: i64 = 1; if c == 1 { let u: [f64; 1] = [4.5]; } return 7; }
+floop	none	fn main() -> i64 { let mut s: f64 = 0.0; for i in 0..3 { let u: [f64; 1] = [4.5]; s = s + u[0]; } return s as i64; }
+fwhile	none	fn main() -> i64 { let u: [f64; 3] = [1.0, 2.0, 3.0]; let mut s: f64 = 0.0; let mut i: i64 = 0; while i < 3 { s = s + u[i]; i = i + 1; } return s as i64; }
+fcast	5dacb6503b3b943e7173cf39fb3fc0b9f328972cea55fc14e06da7c8679a73dc	fn main() -> i64 { let k: i64 = 3; let u = [k as f64, 1.0]; return 7; }
+fcall	568ac956cc70f528fdd8f0f79e07bc92761bfa59924e881c05d6f60a3591d83d	fn g() -> f64 { return 1.5; } fn main() -> i64 { let u = [g(), 1.0]; return 7; }
+fparens	none	fn main() -> i64 { let u: [f64; 1] = [(4.5)]; return 7; }
+fstmt	e4b299f528d0b6826d2d2a066db9b97e7f212fe86d7bc9f51b1b44df26f3be3b	fn main() -> i64 { [4.5]; return 7; }
+farr2	none	fn main() -> i64 { let u: [f64; 1] = [4.5]; let v = u; return v[0] as i64; }
+fassign	none	fn main() -> i64 { let mut u: [f64; 1] = [4.5]; u = [5.5]; return u[0] as i64; }
+fvalif	none	fn main() -> i64 { let c: i64 = 1; let x: f64 = if c == 1 { let u: [f64; 1] = [4.5]; u[0] } else { 0.0 }; return x as i64; }
+f0	32cbd63bff7e0fc84d7c2112750b82cbe73c3648257616748976c9cac664e104	fn main() -> i64 { let z: f64 = 4.5; return 7; }
+i1	b15d1b7ac1f795b17521ef893a3f9ff48cc3f6dabe0b601ee28bf2fcb1354436	fn main() -> i64 { let u: [i64; 1] = [4]; return 7; }
+i2neg	a5c2fe810be7a2ac4dc6e402358b7e5097e2fc5c33f516c630f6e8faf0368cbd	fn main() -> i64 { let u: [i64; 2] = [4, -1]; return u[1]; }
+iname	9374af9d008d6078e85e1d6c6f719a0f31d3d8ac3eae960d9fec540045491c5b	fn main() -> i64 { let a: i64 = 4; let u = [a, a + 1]; return u[1]; }
+inest	c04c62183e11e95557b71382f94357535c7de09808213c435f2101816c77c7cb	fn main() -> i64 { let u = [[1, 2], [3, 4]]; return u[1][0]; }
+istore	none	fn main() -> i64 { let mut u: [i64; 2] = [4, 1]; u[1] = 2; return u[1]; }
+iparam	a06bcc03813f6f8b2b06c80499921c0075e714f6e3c039ed60f9a7f1c175acba	fn f(a: [i64; 2]) -> i64 { return a[1]; } fn main() -> i64 { let u: [i64; 2] = [4, 1]; return f(u); }
+ifield	none	struct S { a: [i64; 2] } fn main() -> i64 { let s: S = S { a: [1, 2] }; return s.a[1]; }
+itup	none	fn main() -> i64 { let t = (1, 2); return t.1; }
+itupn	none	fn main() -> i64 { let (a, b) = (1, 2); return b; }
+ibool	f1ebebabb010d4e564aeb9b2c47dca14e8cb4cc07e957c269a74d4c4b1a53013	fn main() -> i64 { let u = [1 < 2, 3 < 2]; return 7; }
+iu8	1450086c3cc39974feb6606042b524fa689f640e9b2ef1285543207476b6f574	fn main() -> i64 { let a: u8 = 250; let u = [a, a]; return u[1] as i64; }
+iu8sum	57f086f3d357867b74af4581ce33029488ff9480455c59f32b0bfc3ed6bc43db	fn main() -> i64 { let a: u8 = 250; let u = [a + a, a]; return u[1] as i64; }
+iu64	67a6661a38b99b29f8e75a86b71e39f61eb7426719ea8b9a2b7479a98ebe82b6	fn main() -> i64 { let a: u64 = 250; let u = [a, a]; return u[1] as i64; }
+icast	75b28939265a16eb0b17699cc2d9e24cd4c467bee4a8fb4e283d90bcc44cebd2	fn main() -> i64 { let a: i64 = 250; let u = [a as u8, 3]; return u[1] as i64; }
+iconst	cd202f62f64fcca413b09f01911fc6db70024f2471ee6bc2a9ff1093ee738098	const K: i64 = 4; fn main() -> i64 { let u = [K, 3]; return u[0]; }
+iparens	b15d1b7ac1f795b17521ef893a3f9ff48cc3f6dabe0b601ee28bf2fcb1354436	fn main() -> i64 { let u: [i64; 1] = [(4)]; return 7; }
+icmp	64ab659c77a1d4abe3014099135ae41c3bdf44f08c582058bbe0f9e898a9619f	fn main() -> i64 { let u: [i64; 2] = [4, 5]; if u[0] < u[1] { return 1; } return 0; }
+isum	fd34e38eb279ea2d42ae273642b65fa8d5007bd885c3785e04794f3f7c4cfa86	fn main() -> i64 { let u: [i64; 3] = [4, 5, 6]; let mut s: i64 = 0; for i in 0..3 { s = s + u[i]; } return s; }
+ti_names	none	fn main() -> i64 { let a: i64 = 4; let u: [i64; 2] = [a, 3]; return 7; }
+ti_names_read	none	fn main() -> i64 { let a: i64 = 4; let u: [i64; 2] = [a, 3]; return u[1]; }
+ti_call	none	fn g() -> i64 { return 4; } fn main() -> i64 { let u: [i64; 2] = [g(), 3]; return u[1]; }
+ti_expr	none	fn main() -> i64 { let a: i64 = 4; let u: [i64; 2] = [a + 1, a * 3]; return u[1]; }
+ti_const	none	const K: i64 = 4; fn main() -> i64 { let u: [i64; 2] = [K, 3]; return u[0]; }
+u_const_all	ff03b8d2f29a4b12d2c7b603842623814cfa92ba841f9c83befe8875cbfc2b23	const K: i64 = 4; fn main() -> i64 { let u = [K]; return u[0]; }
+u_const_sum	2b27c90bb57275339fb7782cc4ef7e24b79c2e0cb4d95108bbdd7efd03b385ed	const K: i64 = 4; fn main() -> i64 { let u = [K + 1, 2]; return u[0]; }
+u_const_arg	none	const K: i64 = 4; fn f(a: [i64; 2]) -> i64 { return a[0]; } fn main() -> i64 { return f([K, 2]); }
+u_const_f	6f081fab445a3db3908f1b66d94751e31a56b38aeecdc4c1f1a66ef2d6f1dcce	const K: i64 = 4; fn main() -> i64 { let u = [K as f64, 2.0]; return u[0] as i64; }
+enum_cell	5e11547c68cc84225e0a2301ae608e7ff7f059ce8f9f6ee0b6763db8abea689c	enum C { A, B } fn main() -> i64 { let u = [C::B, 2]; return u[0]; }
+enum_cell_t	none	enum C { A, B } fn main() -> i64 { let u: [i64; 2] = [C::B, 2]; return u[0]; }
+bool_cell	c7f3427c88ff3c5be2287fd47c9d615a39161c3671d39a656df474c037790717	fn main() -> i64 { let u = [true, false]; return 7; }
+neg_paren	3334e6b2403d6a0583c077fff7b73efe73dc152b9d58c901d3f9dc6ccf749a86	fn main() -> i64 { let u = [-(5), 2]; return u[0]; }
+neg_neg	f6a888cc0e5e14dfa4a9c5018b8e31c842c279f4572019cbbe60e0e84341ac91	fn main() -> i64 { let u = [-5, -2]; return u[0]; }
+fold_cell	265676430010d6e9f4297d675107cdcf1902181591033c11c2e2e46fc10b441b	fn main() -> i64 { let u = [1 + 2, 2]; return u[0]; }
+fold_cell_t	265676430010d6e9f4297d675107cdcf1902181591033c11c2e2e46fc10b441b	fn main() -> i64 { let u: [i64; 2] = [1 + 2, 2]; return u[0]; }
+arg_names	none	fn f(a: [i64; 2]) -> i64 { return a[0]; } fn main() -> i64 { let k: i64 = 3; return f([k, 1]); }
+arg_f_names	acffa451f0879ada03bae93f37c06c0fc1e809cbf47ae56f264705f622ddb4d0	fn f(a: [f64; 2]) -> f64 { return a[0]; } fn main() -> i64 { let k: f64 = 3.0; return f([k, 1.0]) as i64; }
+t_from_name_f	ab1e64422eb59cb42cc1b6392dbef4c80d645c8ae6fca8f14fc5c1ada6e4d1fc	fn main() -> i64 { let u = [1.5, 2.5]; let v: [f64; 2] = u; return v[0] as i64; }
+t_from_name_i	d5c62cd6280e29c846c8503c8a9134aec57a8a4839ccda4a00f27120dd623f79	fn main() -> i64 { let u = [1, 2]; let v: [i64; 2] = u; return v[0]; }
+t_f_names	dac42ba5ead6242fdade7eb8823890b32bf9a1b70441f6a6fc5ebb0e1afe9323	fn main() -> i64 { let a: f64 = 1.5; let u: [f64; 2] = [a, 2.5]; return 7; }
+t_f_names_read	0b37c8c13166e456bc118947c4466bd566b7680d8d370407f5f618a08f7bff08	fn main() -> i64 { let a: f64 = 1.5; let u: [f64; 2] = [a, 2.5]; return u[0] as i64; }
+t_f_expr	630755d13aecd1f6a5be708417589bf0facc48e739846ef9fa0e8101f712daa0	fn main() -> i64 { let a: f64 = 1.5; let u: [f64; 2] = [a + 1.0, a]; return u[0] as i64; }
+t_f_nest	5d1be429f89849e151995fcb4a86b23e0e028ff98860e087c43429c6b6989ae4	fn main() -> i64 { let u: [[f64; 2]; 2] = [[1.5, 2.5], [3.5, 4.5]]; return 7; }
+t_i_nest	fdba86d97b6d45ff8d917ca20af8941dfb5bfcc375b93e02b152da0be1174d51	fn main() -> i64 { let u: [[i64; 2]; 2] = [[1, 2], [3, 4]]; return u[1][1]; }
+t_i_nest_n	7133396f0bf92ae7cbdca0fcf2195159d97531270eb38560cb36d5d82812c5e9	fn main() -> i64 { let a: i64 = 1; let u: [[i64; 2]; 2] = [[a, 2], [3, 4]]; return u[1][1]; }
+u_read	ab1e64422eb59cb42cc1b6392dbef4c80d645c8ae6fca8f14fc5c1ada6e4d1fc	fn main() -> i64 { let u = [1.5, 2.5]; return u[0] as i64; }
+u_read_v	1a0a319c513b6512f81d87fbff032f9524ea26486d847dc497ca67b82c1d2797	fn main() -> i64 { let u = [1.5, 2.5]; let i: i64 = 1; let x: f64 = u[i]; return x as i64; }
+u_read_sum	da096d10135b40594da5073139762e6273d7a9ae41b361636e792936688dc9bf	fn main() -> i64 { let u = [1.5, 2.5]; let x: f64 = u[0] + u[1]; return x as i64; }
+u_bits	cdc1d415eb6632c50db107b4012abe367442b11665474dbfa08f29368c4f10ce	fn main() -> i64 { let u = [1.5, 2.5]; if __mind_f64_to_bits(u[0]) > 0 { return 7; } return 1; }
+p_read	ee94de70e4c68433dda0e04c60109b1b83985687e233b06b185f0ad193e215f8	fn f(a: [f64; 2]) -> f64 { let x: f64 = a[0] * 2.0; return x; } fn main() -> i64 { return f([1.5, 2.5]) as i64; }
+mut_i	ae1400d9fb5777c0ec5cd6484cced2820ea3fdfe270417445cf18c12c85025e8	fn main() -> i64 { let mut u: [i64; 2] = [1, 2]; u = [3, 4]; return u[0]; }
+mut_f	e75ebd43d372ea2393931f865fd923ecb2f689839b9b85881e28ef7869e232e3	fn main() -> i64 { let mut u = [1.5, 2.5]; u = [3.5, 4.5]; return u[0] as i64; }
+in_while	none	fn main() -> i64 { let mut i: i64 = 0; let mut s: i64 = 0; while i < 2 { let u: [i64; 2] = [i, 1]; s = s + u[0]; i = i + 1; } return s; }
+in_while_c	none	fn main() -> i64 { let mut i: i64 = 0; let mut s: i64 = 0; while i < 2 { let u: [i64; 2] = [4, 1]; s = s + u[0]; i = i + 1; } return s; }
+in_if	none	fn main() -> i64 { let c: i64 = 1; if c == 1 { let u: [i64; 2] = [4, 1]; return u[0]; } return 7; }
+in_if_n	none	fn main() -> i64 { let c: i64 = 1; if c == 1 { let u: [i64; 2] = [c, 1]; return u[0]; } return 7; }
+const_use	c05a6f735a1719475e60164baa7c118dd0149f721b6bd1f244dfc70217de8cb0	const K: i64 = 4; fn main() -> i64 { return K + 1; }
+const_cmp	none	const K: u8 = 4; fn main() -> i64 { let a: u8 = 254; return (a + K) as i64; }
+const_let	dac55734415a2c0d89de7d447f6ef873558651f421056154e7c74db9cc45e57b	const K: i32 = 4; fn main() -> i64 { let a: i64 = K as i64; return a; }
+asg_n	86f7a87f05ca9f30a46624fa87a840e9004676426449d66c1ec1bea64ed40f15	fn main() -> i64 { let k: i64 = 3; let mut u: [i64; 2] = [1, 2]; u = [k, 4]; return u[0]; }
+asg_f	b488b2ed97a8829b9cda9d2a55973e9ac0df518016487736e128420dae48dd9c	fn main() -> i64 { let mut u = [1.5, 2.5]; u = [4.5, 5.5]; return u[0] as i64; }
+arg_f2	none	fn f(a: [f64; 2]) -> f64 { return a[0]; } fn main() -> i64 { let k: f64 = 3.0; return f([k, k]) as i64; }
+arg_i	1de9630392e58a3f896a2957ec05f2602b489c7c7ded5f10b23f59e32e954c02	fn f(a: [i64; 2]) -> i64 { return a[0]; } fn main() -> i64 { return f([3, 4]); }
+arg_e	0c43223a11f85f1f0c439c8e08dd16c967292b478c5f6e23866c914722531354	enum C { A, B } fn f(a: i64) -> i64 { return a; } fn main() -> i64 { return f(C::B); }
+enum_u8	7f0691b1022228cc24c8009fc04d56c9b364cce5736809e6c8ef1b28498e8672	enum C { A, B } fn main() -> i64 { let a: u8 = 254; return ((a + C::B) / 2) as i64; }
+enum_add	5f31cf62327dffea7f60230aa09fe4810558394378ee709564ba85ff4f0f5751	enum C { A, B } fn main() -> i64 { let a: i64 = 254; return (a + C::B) as i64; }
+const_u8	none	const K: u8 = 4; fn main() -> i64 { let a: u8 = 254; let b: u8 = a + K; return b as i64; }
+const_u8_mul	none	const K: u8 = 4; fn main() -> i64 { let a: u8 = 254; return ((K * a) >> 1) as i64; }
+const_i32	none	const K: i32 = 4; fn main() -> i64 { let a: i32 = 254; return (a + K) as i64; }
+const_shl	none	const K: u8 = 200; fn main() -> i64 { return (K << 1) as i64; }
+const_wide	3f536481d907503a2a146f27c8102e23e02966271c5ce4f87ceee6de480f5565	const K: i64 = 4; fn main() -> i64 { let a: u8 = 254; return (a + K) as i64; }
+const_two	none	const K: u8 = 200; const L: u8 = 100; fn main() -> i64 { return (K + L) as i64; }
+const_arr3	27ce21647f916dc2b6ca8621e7c052f0314d13d8abd9689d6df57aa39cbee036	const K: i64 = 4; fn main() -> i64 { let u = [1, K, 3]; return u[1]; }
+const_arr_neg	none	const K: i64 = 4; fn main() -> i64 { let u = [1, -K]; return u[0]; }
+const_arr_f	d5cb81e0a519e030b292f5f911f5b2f19aa1115ae1e152dfec291839ff7e4bc6	const K: i64 = 4; fn main() -> i64 { let u = [[1, K], [2, 3]]; return u[0][1]; }
+f_int_cells	none	fn main() -> i64 { let u: [f64; 2] = [1.0, 2.0]; let v: [f64; 2] = [-(1.0), (2.0)]; return 7; }
+match_c	09db15b9ed5a9b2cbfbe448d8870bc5fd51618ad7d627d790dde689a59ec9b7c	const K: i64 = 4; fn main() -> i64 { let a: i64 = 4; return match a { 4 => K, _ => 1 }; }
+neg_name	e6c966d0ba0db2bca5b87cdd46a42f677fa40c32e26d13001995dec6c8eef2c0	fn main() -> i64 { let a: i64 = 4; let u = [1, -a]; return u[0]; }
+neg_ret	none	const K: i64 = 4; fn main() -> i64 { return -K; }
+neg_ret_n	7d713c040866ba456e4c77759f210355c576c1e9f4ad01aba5a68097eaaa8a62	fn main() -> i64 { let a: i64 = 4; return -a; }
+neg_bin	none	const K: i64 = 4; fn main() -> i64 { return 3 - -K; }
+neg_enum	none	enum C { A, B } fn main() -> i64 { return -C::B; }
+neg_first	bc2fcbdf5587c890970d0dc2438e91b02b89d781a6188ef8d4b2f4d25c741293	fn main() -> i64 { let a: i64 = 4; let u = [-a, 1]; return u[0]; }
+not_name	c8f7fc64ad14b53933d51900e60cdb72725a5ff2ccfdaeba268c3ecc9cfbed67	fn main() -> i64 { let a: i64 = 4; let u = [1, !a]; return u[0]; }
+bin_name	e6c966d0ba0db2bca5b87cdd46a42f677fa40c32e26d13001995dec6c8eef2c0	fn main() -> i64 { let a: i64 = 4; let u = [1, 0 - a]; return u[0]; }
+neg_farr	f09b71b5e0453b850f8b08de15c0a73e6d5d10606ce84ab5935cd4f770de80fe	fn main() -> i64 { let a: f64 = 4.0; let u = [1.0, -a]; return u[0] as i64; }
+neg_flit	6a8b44f4e996c9aa074c5904e84d63bc2c53a8a5b7faf2a4b4e006a711642676	fn main() -> i64 { let u = [1.0, -4.0]; return u[0] as i64; }
+neg_flit1	73a102b9d627c3f307e095fd7483c59e33de0b04924d91a6fe9b9e55025bcfbe	fn main() -> i64 { let u = [-4.0]; return u[0] as i64; }
+neg_flitp	f5d94f2e7336e3f42f7869d2202ea94d254881be598b65d84a130a7666556b31	fn main() -> i64 { let u = [-(4.0)]; return u[0] as i64; }
+fp_cell	c40e761ebdcb7f10dd8f7124febd3d3e126e92ae4a531a2bcb2309458d71ac60	fn main() -> i64 { let u = [(4.0), 2.0]; return u[0] as i64; }
+int_in_f	9f8134d60524e247957aabfa177c4fd6891fb1a0318402db45ebd9500931ba43	fn main() -> i64 { let a: i64 = 4; let u = [1, (a)]; return u[0]; }
+call_cell	a8a1fb11742d4d0b0a4b37367ac80c17d12cf88fc599b8cad7264149d86710d8	fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let u = [g(1), g(2)]; return u[0]; }
+cmp_cell	274124810687fb57926b36041886c02bccfec0f51cdc563cfec2779c9f346eb0	fn main() -> i64 { let a: i64 = 4; let u = [a < 5, 0]; return u[1]; }
+and_cell	none	fn main() -> i64 { let a: i64 = 4; let u = [a < 5 && a > 2, 0 < 1]; return u[1] as i64; }
+field_cell	none	struct P { x: i64 } fn main() -> i64 { let p: P = P { x: 4 }; let u = [p.x, 1]; return u[1]; }
+if_cell	none	fn main() -> i64 { let a: i64 = 4; let u = [if a > 1 { 2 } else { 3 }, 1]; return u[1]; }
+neg_arg	57de2bbbdc0812f158ae19cc49a78fb992938328f9222483d056ddcd9ebc89d7	fn g(x: i64) -> i64 { return x; } fn main() -> i64 { let a: i64 = 4; return g(-a); }
+k8_let	219bf7a09988f089d043a76e94e69a8e1aa831be327754677168c3c644e3411f	const K: u8 = 4; fn main() -> i64 { let b: u8 = K; return b as i64; }
+k8_let_i64	dac55734415a2c0d89de7d447f6ef873558651f421056154e7c74db9cc45e57b	const K: u8 = 4; fn main() -> i64 { let b: i64 = K as i64; return b; }
+k8_arg	38c7fdcebd13a629f6405955bef4e7f992043f068d8ad992ea99c2eab770611a	const K: u8 = 4; fn g(x: u8) -> u8 { return x; } fn main() -> i64 { return g(K) as i64; }
+k8_ret	277a9a2ba59cb2fa8eb9044c9ccfb70eb0642b59f5a931ec55bb34fb95813e2a	const K: u8 = 4; fn g() -> u8 { return K; } fn main() -> i64 { return g() as i64; }
+k8_cmp	57b991d0796b44e2b46e721e96ff639d88a360bb5549181cd94f6255bc76c2ec	const K: u8 = 4; fn main() -> i64 { let a: u8 = 4; if a == K { return 7; } return 1; }
+k8_lt	a9dac974959f8f37ada019e2857b3d47ec2441dfe81c07dd69d5d5f3f832fe6b	const K: u8 = 4; fn main() -> i64 { let a: u8 = 3; if a < K { return 7; } return 1; }
+k8_and	8b6505befc14e6d0d88de59408cbcc7c8ddab9a241d0a3115d5636901c602665	const K: u8 = 4; fn main() -> i64 { let a: u8 = 6; return (a & K) as i64; }
+k8_shr	none	const K: u8 = 4; fn main() -> i64 { let a: u8 = 6; return (a >> K) as i64; }
+k8_shrl	none	const K: u8 = 4; fn main() -> i64 { return (K >> 1) as i64; }
+k8_div	none	const K: u8 = 4; fn main() -> i64 { let a: u8 = 16; return (a / K) as i64; }
+k8_i64	679e18eb1cd9e5194a4646b895e5694953c55a879b7cd38d4e5362a25ae2d982	const K: u8 = 4; fn main() -> i64 { let a: i64 = 16; return a + (K as i64); }
+k8_i64b	2fda20bd5d044fc8d17e8db388800d92dcbed4e19dc2388bc409266ecd62b0b1	const K: u8 = 4; fn main() -> i64 { let a: i64 = 16; return a + K; }
+k32_add	none	const K: i32 = 4; fn main() -> i64 { let a: i32 = 254; let b: i32 = a + K; return b as i64; }
+k32_i64	92954da7affec39880dbf3430a981d56d88c9920eb79ba93ab6b21466540d817	const K: i32 = 4; fn main() -> i64 { let a: i64 = 254; return a + K; }
+k32_two	ef2e949cf56315287ac7494fbc05864c87ff0567798f76c743a398e7ec701834	const K: i32 = 4; fn main() -> i64 { return (K * 3) as i64; }
+ku32	none	const K: u32 = 4; fn main() -> i64 { let a: u32 = 254; return (a + K) as i64; }
+ku64	1711cd870b75234e3fb5ce48659eedcc30b18c4e072ead82f6513152defacc4d	const K: u64 = 4; fn main() -> i64 { let a: u64 = 254; return (a + K) as i64; }
+kusz	96bb2721ba12c3f1e7310fccfac70c2d0a2339b3b4f804b7abc915c216e9cf69	const K: usize = 4; fn main() -> i64 { let a: usize = 254; return (a + K) as i64; }
+k16	none	const K: i16 = 4; fn main() -> i64 { let a: i16 = 254; return (a - K) as i64; }
+k8_cell	9b2badb853dbd89ab4028e74e11201f0f3545ed3a1103bd3ce129420f27ed051	const K: u8 = 4; fn main() -> i64 { let u = [K, 1]; return u[0] as i64; }
+k8_neg	none	const K: i8 = 4; fn main() -> i64 { return (-K) as i64; }
+k8_while	none	const K: u8 = 4; fn main() -> i64 { let mut a: u8 = 0; let mut n: i64 = 0; while a < 40 { a = a + K; n = n + 1; } return n; }
+k8_param	none	const K: u8 = 4; fn g(x: u8) -> i64 { return (x + K) as i64; } fn main() -> i64 { return g(3); }
+k8_field	none	struct P { x: u8 } const K: u8 = 4; fn main() -> i64 { let p: P = P { x: K }; return p.x as i64; }
+k8_plus1	116626be819f630ba6eca4ba961d9132750fc2479d7cfa8faee81008bc506240	const K: u8 = 4; fn main() -> i64 { return (K + 1) as i64; }
+k8_1plus	a1122a9098b41747409cc39a35b3885772cf3ab8d00d8ef557bdf3cc8b1b8624	const K: u8 = 4; fn main() -> i64 { return (1 + K) as i64; }
+k8_shr64	03df7868748a8fb84b0eda536af0992e3b1d007f322daccc4979a248c8d1f34d	const K: u8 = 4; fn main() -> i64 { let a: i64 = 256; return a >> K; }
+k8_shl64	8a553b76e54c033494ca999bd6ef1ce5db6530d3f74b74e96c44b8e383d13b25	const K: u8 = 4; fn main() -> i64 { let a: i64 = 256; return a << K; }
+k8_callsum	none	const K: u8 = 4; fn g() -> u8 { return 3; } fn main() -> i64 { return (g() + K) as i64; }
+k8_callsum64	8e61a628fda4d2a72076f114e079b94fa0ccd6f92d4d1badef14310a6e06066d	const K: u8 = 4; fn g() -> i64 { return 3; } fn main() -> i64 { return g() + K; }
+k8_expr	none	const K: u8 = 4; fn main() -> i64 { let a: u8 = 9; return ((a * 2) + K) as i64; }
+k8_expr64	603b8288aef9c391dd2b7e243afe257df4fab893787b5d2200998bd5c1fe7e11	const K: u8 = 4; fn main() -> i64 { let a: i64 = 9; return (a * 2) + K; }
+k8_neg_grp	53269bc774a96ed47fa9a28c3a6290d86bdda673b728d9bda239a1f3f54c594c	const K: i64 = 4; fn main() -> i64 { return -(K); }
+k32_shl	none	const K: i32 = 4; fn main() -> i64 { return (K << 2) as i64; }
+k32_shr	1d360d8b45d422097a7bae0d97c6f42f762558e9b350737efe0c29b275205f1f	const K: i32 = 4; fn main() -> i64 { let a: i32 = 256; return (a >> K) as i64; }
+k32_u8	none	const K: i32 = 4; fn main() -> i64 { let a: u8 = 25; return (a + K) as i64; }
+k8_field_2	none	struct P { x: u8 } const K: u8 = 4; fn main() -> i64 { let p: P = P { x: 3 }; return (p.x + K) as i64; }
+k8_mod	none	const K: u8 = 4; fn main() -> i64 { let a: u8 = 9; return (a % K) as i64; }
+k64_shift	none	const K: i64 = 4; fn main() -> i64 { let a: u8 = 9; return (a << K) as i64; }
+k64_shr8	none	const K: i64 = 1; fn main() -> i64 { let a: u8 = 9; return (a >> K) as i64; }
+enum_shl	none	enum C { A, B } fn main() -> i64 { let a: u8 = 9; return (a << C::B) as i64; }
+enum_mul	d2494fbb77a0f0f6cbfe03d32dd08f8aa72c2e5d41054ac5dbe3d80095848f70	enum C { A, B } fn main() -> i64 { let a: u8 = 9; return (C::B * a) as i64; }
+k8_par	none	const K: u8 = 4; fn main() -> i64 { let a: u8 = 254; return (a + (K)) as i64; }
+k8_cellsum	none	const K: u8 = 4; fn main() -> i64 { let a: u8 = 254; let u = [a + K, a]; return u[0] as i64; }
+k8_while2	2f094db6b228695d1ff78c01b530d48fc1943ecbc6f3e5774dfb9c3fc760ca95	const K: u8 = 40; fn main() -> i64 { let mut a: u8 = 0; let mut n: i64 = 0; while a < K { a = a + 1; n = n + 1; } return n; }
+k_for	eeec055dd42a904b16cbf11de6c9aa3b97ed706e4d8f31ecf99609dff503f1d5	const K: i64 = 4; fn main() -> i64 { let mut n: i64 = 0; for i in 0..K { n = n + i; } return n; }
+k_if	47b425699a088af9e7bfba03dbec3e458c3c58bd4b5d83cb72e3555116c04a35	const K: i64 = 4; fn main() -> i64 { if K > 3 { return 1; } return 0; }
+k_arg_expr	acccad8a33d9fd8a199781619de402055352862d3fb79e72d4df534217ab8551	const K: i64 = 4; fn g(x: i64) -> i64 { return x; } fn main() -> i64 { return g(K * 2) + K; }
+arr_const_ty	9086fd62fa651a8cc691e8243e556a6c8efd301cdab85bc6856ffeaff924248d	const K: i64 = 4; fn main() -> i64 { let u: [i64; 2] = [1, 2]; let v = [K, K + 1]; return u[0] + v[1]; }
+k8_neg_grp8	none	const K: u8 = 4; fn main() -> i64 { return -(K) as i64; }
+k32_shl32	none	const K: i32 = 4; fn main() -> i64 { let a: i32 = 256; return (a << K) as i64; }
+k64_shl32	none	const K: i64 = 4; fn main() -> i64 { let a: i32 = 256; return (a << K) as i64; }
+k64_shl16	none	const K: i64 = 4; fn main() -> i64 { let a: u16 = 256; return (a << K) as i64; }
+k64_shlu32	none	const K: i64 = 4; fn main() -> i64 { let a: u32 = 256; return (a << K) as i64; }
+k64_shllit	816b45cf0727c5c2cef7925064126d4776ec13598cb0db4dda5a95a6e85b80c0	const K: i64 = 4; fn main() -> i64 { return K << 2; }
+k32_shrl	24635efeb53c0e6388fc3c32a459ef84e637c99a0988569847eecafd9f1922b2	const K: i32 = 64; fn main() -> i64 { return (K >> 2) as i64; }
+ku32_shl	none	const K: u32 = 64; fn main() -> i64 { return (K << 2) as i64; }
+k64_shl_call	none	const K: i64 = 1; fn g() -> u8 { return 3; } fn main() -> i64 { return (g() << K) as i64; }
+k64_shl_sum	none	const K: i64 = 1; fn main() -> i64 { let a: u8 = 3; return ((a + 1) << K) as i64; }
+enum_shr	none	enum C { A, B } fn main() -> i64 { let a: u16 = 9; return (a >> C::B) as i64; }
+ref_neg32	none	const K: i32 = 4; fn main() -> i64 { return -(K) as i64; }
+neg_grp_sum	none	const K: u8 = 4; fn main() -> i64 { let a: u8 = 9; return (a + -(K)) as i64; }
+neg_grp64	207071dd2947cdd91dd2017a9ec8aa6eb4d541dc7a079dbeab315593796ee69b	const K: i64 = 4; fn main() -> i64 { return 3 + -(K); }

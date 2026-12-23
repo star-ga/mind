@@ -131,6 +131,7 @@ pub fn parse_let(toks: Vec, pos: i64, buf: i64) -> ParseResult {
         };
         let a_hi: i64 = ast_span_hi(pr_node(a_init));
         let a_let: i64 = ast_new_let(kw_lo, a_hi, name, 0, pr_node(a_init));
+        __mind_store_i64(a_let + 48, let_arr_elem(buf, et_lo, et_hi));
         return pr_new(a_semi, a_let);
     }
     let ty_lo: i64 = tok_lo(toks, mp + 3);
@@ -146,6 +147,15 @@ pub fn parse_let(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     let init_hi: i64 = ast_span_hi(pr_node(init));
     let let_node: i64 = ast_new_let(kw_lo, init_hi, name, ty, pr_node(init));
     pr_new(after_semi, let_node)
+}
+
+// Word 6 of a `let` with a written `[T; N]`: 1 for i64 elements, 2 for f64 elements, 0 for
+// a nested array. Only the trace asks it (nb_twin_refuse.mind).
+pub fn let_arr_elem(buf: i64, lo: i64, hi: i64) -> i64 {
+    if is_ident_i64(buf, lo, hi) == 1 {
+        return 1;
+    }
+    is_ident_f64(buf, lo, hi) * 2
 }
 
 // ===== Tuple destructuring `let (n0, n1, ...) = (e0, e1, ...);` =====

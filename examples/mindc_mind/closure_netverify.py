@@ -111,7 +111,9 @@ def trace(s):
 
 fails = 0
 # testdata/extern_trace_rows.tsv: the trace of an extern block is the canonical one, and no comment is part of it.
-TRACES = table("extern_trace_rows.tsv")
+# testdata/value_trace_rows.tsv: the trace of an array or of a const is the canonical one, or there is none.
+NONE = hashlib.sha256(b"").hexdigest()
+TRACES = table("extern_trace_rows.tsv") + [(n, NONE if w == "none" else w, src) for n, w, src in table("value_trace_rows.tsv")]
 for label, want, src in TRACES:
     got = trace(src)
     fails += got != want

@@ -26,6 +26,14 @@ pub fn ast_child2(node: i64) -> i64 {
 pub fn ast_aux(node: i64) -> i64 {
     __mind_load_i64(node + 48)
 }
+// 1 iff the value of an integer literal comes from a name of the source: a const
+// (const_use) or a variant of an enum (ent_syn_node).
+pub fn ast_lit_named(node: i64) -> i64 {
+    if ast_child2(node) == 0 {
+        return 0;
+    }
+    1
+}
 
 // Native owner-validation context follows the fixed address-taken table. It is
 // compiler heap metadata only: no target instruction or wire byte depends on

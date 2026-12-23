@@ -111,6 +111,8 @@ new digests in `tests/fixtures/strlit_unchanged_rebless.tsv`.
   of a negation and the type tag of f64 cells.
 - `nb_names.mind`: The names of a native function: the let table, the parameters and
   `nb_name_slot`, the one lookup of a name. It gives a slot, the innermost declaration first.
+- `nb_twin_refuse.mind`: The forms that the reference lowers in another way than the mic@3 twin: the twin refuses
+  them, so an image has no false trace hash.
 - `nb_type_tag.mind`: The tags of the slots (integer, f64, an array of f64) and the cast of an integer to f64.
 - `nb_value_type.mind`: The type of a native value (i64 class or f64): one tag for each slot,
   written where the value is made and read by `nb_value_dtype`. No reader asks a name or an

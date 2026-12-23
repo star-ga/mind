@@ -388,12 +388,3 @@ pub fn vw_word_bits(c: i64) -> i64 {
     }
     vw_bits(c)
 }
-
-// The type of an integer literal: none (0), or that of the const it comes from (the span
-// in words 5 and 6, const_use).
-pub fn vw_literal(src: i64, aliases: i64, node: i64) -> i64 {
-    if ast_aux(node) == 0 {
-        return 0;
-    }
-    vw_put(aliases, node, vw_span_code(src, aliases, ast_child2(node), ast_aux(node)))
-}

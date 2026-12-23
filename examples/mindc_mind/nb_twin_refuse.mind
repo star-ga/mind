@@ -1,0 +1,227 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Forms that the reference lowers to other instructions than the mic@3 twin. A trace
+// hash that is not the one of the reference is worse than none, so each form gets the
+// poison leaf in the tree of the trace: the twin refuses the function and the image
+// has the hash of its source (note type 2). The native emitter reads another tree.
+//
+//   let a: [f64; N] = [..]   of constants: one dense tensor
+//   let a: [i64; N] = [..]   with a runtime element: a zero array and N stores
+//   f([..])                  with a runtime element: the same
+//   -K, -C::B                of a const or a variant: a subtraction from zero
+//   a + K, K >> n, a << K    of narrow types with a const: a conversion call
+//   type u8 = i64;           a built-in word with a new meaning, in the whole module
+//
+// The pass over the values (alias_annotate_call_expr) asks for each node that it visits.
+// PART RULE: intrinsics and other parts only.
+
+import nb_arr_fold;
+import nb_ast;
+import nb_narrow_code;
+import nb_paren;
+import nb_prim_desc;
+import nb_type_alias;
+import nb_value_width;
+
+pub fn twr_poison(node: i64) -> i64 {
+    __mind_store_i64(node, ast_unsupported());
+    0
+}
+
+// ===== Arrays =====
+
+// `stmt` is a `let`: word 6 has the element type of a written `[T; N]` (let_arr_elem).
+pub fn twr_let(src: i64, stmt: i64) -> i64 {
+    let et: i64 = ast_aux(stmt);
+    if et == 0 {
+        return 0;
+    }
+    let lit: i64 = paren_inner(ast_child2(stmt));
+    if ast_kind(lit) != ast_array_lit() {
+        return 0;
+    }
+    if et == 2 {
+        if twr_floats(src, ast_child1(lit), ast_aux(lit), 0) == 1 {
+            return twr_poison(lit);
+        }
+        return 0;
+    }
+    if arrlit_all_int(src, ast_child1(lit), ast_aux(lit), 0) == 0 {
+        return twr_poison(lit);
+    }
+    0
+}
+
+// The arguments [i, n) of a call. The type of the parameter is not known here, so a
+// literal counts as one of integers when no element is a visible float.
+pub fn twr_args(src: i64, args: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let lit: i64 = paren_inner(__mind_load_i64(args + i * 8));
+    if ast_kind(lit) == ast_array_lit() {
+        if twr_nested(lit) + twr_any_float(ast_child1(lit), ast_aux(lit), 0) + arrlit_all_int(src, ast_child1(lit), ast_aux(lit), 0) == 0 {
+            let _p: i64 = twr_poison(lit);
+        }
+    }
+    twr_args(src, args, n, i + 1)
+}
+
+// 1 iff the first element is an array: both build it in the same way.
+pub fn twr_nested(lit: i64) -> i64 {
+    if ast_aux(lit) == 0 {
+        return 0;
+    }
+    if ast_kind(paren_inner(__mind_load_i64(ast_child1(lit)))) == ast_array_lit() {
+        return 1;
+    }
+    0
+}
+
+// 1 iff `elem` is a float literal, its negation or its parenthesis.
+pub fn twr_is_float(elem: i64) -> i64 {
+    let k: i64 = ast_kind(elem);
+    if k == ast_float_lit() {
+        return 1;
+    }
+    if k == ast_neg() {
+        return twr_is_float(ast_child0(elem));
+    }
+    if k == ast_paren() {
+        return twr_is_float(ast_child0(elem));
+    }
+    0
+}
+
+// 1 iff each element is a constant of a float array (const_float of the reference).
+pub fn twr_floats(src: i64, elems: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    let e: i64 = __mind_load_i64(elems + i * 8);
+    if twr_is_float(e) + arr_elem_is_int(src, e) == 0 {
+        return 0;
+    }
+    twr_floats(src, elems, n, i + 1)
+}
+
+pub fn twr_any_float(elems: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    if twr_is_float(__mind_load_i64(elems + i * 8)) == 1 {
+        return 1;
+    }
+    twr_any_float(elems, n, i + 1)
+}
+
+// ===== Types =====
+
+// 1 iff the module gives a built-in type word a new meaning (`type u8 = i64;`). The
+// reference keeps the word in some places, so no trace of the module is the same.
+pub fn twr_word_alias(src: i64, aliases: i64, k: i64) -> i64 {
+    if k >= alias_count(aliases) {
+        return 0;
+    }
+    if prim_code_of(src, alias_name_lo(aliases, k), alias_name_hi(aliases, k)) >= 0 {
+        return 1;
+    }
+    twr_word_alias(src, aliases, k + 1)
+}
+
+// ===== Constants with a name =====
+
+pub fn twr_named(node: i64) -> i64 {
+    let v: i64 = paren_inner(node);
+    if ast_kind(v) != ast_int_lit() {
+        return 0;
+    }
+    ast_lit_named(v)
+}
+
+pub fn twr_neg(operand: i64) -> i64 {
+    if twr_named(operand) == 1 {
+        return twr_poison(paren_inner(operand));
+    }
+    0
+}
+
+// The declared narrow code of the const that `node` is, else 0.
+pub fn twr_const_code(src: i64, aliases: i64, node: i64) -> i64 {
+    if twr_named(node) == 0 {
+        return 0;
+    }
+    let v: i64 = paren_inner(node);
+    if ast_aux(v) == 0 {
+        return 0;
+    }
+    let c: i64 = vw_span_code(src, aliases, ast_child2(v), ast_aux(v));
+    if alias_is_narrow_code(c) == 1 {
+        return c;
+    }
+    0
+}
+
+// `node` is a binop whose operands have the lattice codes l and r. The reference converts
+// the result when a const of a narrow type stands beside a narrow operand or is shifted,
+// and when a const counts the shift of a narrow value.
+pub fn twr_binop(src: i64, aliases: i64, node: i64, l: i64, r: i64) -> i64 {
+    let op: i64 = ast_aux(node);
+    let cl: i64 = twr_const_code(src, aliases, ast_child0(node));
+    if twr_is_shift(op) == 1 {
+        if twr_shift(op, cl) + twr_named(ast_child1(node)) * twr_shift(op, l) != 0 {
+            return twr_poison(node);
+        }
+        return 0;
+    }
+    if alias_is_arith_op(op) == 0 {
+        return 0;
+    }
+    let cr: i64 = twr_const_code(src, aliases, ast_child1(node));
+    // `-(K)`, see paren_minus.
+    if cr * ast_child2(node) != 0 {
+        return twr_poison(node);
+    }
+    if twr_beside(cl, cr, r) + twr_beside(cr, cl, l) != 0 {
+        return twr_poison(node);
+    }
+    0
+}
+
+// 1 iff the shift of a value with the code `c` converts: `>>` of 32 bits does not.
+pub fn twr_shift(op: i64, c: i64) -> i64 {
+    if alias_is_narrow_code(c) == 0 {
+        return 0;
+    }
+    if op == op_shl() {
+        return 1;
+    }
+    if vw_bits(c) == 32 {
+        return 0;
+    }
+    1
+}
+
+pub fn twr_is_shift(op: i64) -> i64 {
+    if op == op_shl() {
+        return 1;
+    }
+    if op == op_shr() {
+        return 1;
+    }
+    0
+}
+
+// 1 iff the const with the narrow code `c` stands beside a narrow operand: another const
+// with the code `k`, or a value with the lattice code `o`.
+pub fn twr_beside(c: i64, k: i64, o: i64) -> i64 {
+    if c == 0 {
+        return 0;
+    }
+    if k != 0 {
+        return 1;
+    }
+    alias_is_narrow_code(o)
+}
