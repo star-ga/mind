@@ -1,0 +1,135 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: the command line. It is read as `mindc check` reads its own: `--` ends the
+// options, a flag stands once, and one wrong word stops the run with status 2.
+// Words of the options: 0 the form of the report (0 human, 1 json, 2 lsp), 1 the folder of
+// std, 2 the paths, 3 the wrong argument or 0, 4 the flags that were given: 1 `--no-fmt`,
+// 2 `--no-typecheck`, 4 `--fix`, 8 `--reporter`, 16 `--std-dir`.
+
+import lint_bytes;
+import lint_path;
+
+// The argument at `i` as a path buffer.
+fn lint_options_arg(i: i64) -> i64 {
+    let at: i64 = __mind_argv(i);
+    let mut n: i64 = 0;
+    while __mind_load_i8(at + n) != 0 {
+        n = n + 1;
+    }
+    lint_path_from(at, n)
+}
+pub fn lint_options_form(o: i64) -> i64 {
+    __mind_load_i64(o)
+}
+pub fn lint_options_std(o: i64) -> i64 {
+    __mind_load_i64(o + 8)
+}
+pub fn lint_options_paths(o: i64) -> i64 {
+    __mind_load_i64(o + 16)
+}
+pub fn lint_options_wrong(o: i64) -> i64 {
+    __mind_load_i64(o + 24)
+}
+
+// 1 for `--fix`, 0 for none, -1 when it stands without the two flags that name the passes
+// which this tool does not have.
+pub fn lint_options_fix(o: i64) -> i64 {
+    let flags: i64 = __mind_load_i64(o + 32) & 7;
+    if flags < 4 {
+        return 0;
+    }
+    if flags < 7 {
+        return 0 - 1;
+    }
+    1
+}
+
+fn lint_options_is(b: i64, s: String) -> i64 {
+    lint_is(lint_path_at(b), 0, lint_len(b), s)
+}
+fn lint_options_starts(b: i64, s: String) -> i64 {
+    if lint_len(b) < s.len {
+        return 0;
+    }
+    lint_is(lint_path_at(b), 0, s.len, s)
+}
+fn lint_options_after(b: i64, n: i64) -> i64 {
+    lint_path_from(lint_path_at(b) + n, lint_len(b) - n)
+}
+
+// Note a flag. 0 when it was there before.
+fn lint_options_once(o: i64, flag: i64) -> i64 {
+    let old: i64 = __mind_load_i64(o + 32);
+    if (old & flag) != 0 {
+        return 0;
+    }
+    __mind_store_i64(o + 32, old + flag);
+    1
+}
+
+// 1 when the word names a form.
+fn lint_options_set_form(o: i64, b: i64) -> i64 {
+    let form: i64 = lint_options_is(b, "json") + lint_options_is(b, "lsp") * 2;
+    if form == 0 && lint_options_is(b, "human") == 0 {
+        return 0;
+    }
+    __mind_store_i64(o, form);
+    lint_options_once(o, 8)
+}
+
+// Read the option `b` at `i`. The result is how many arguments it takes, 0 for a wrong one.
+fn lint_options_read(o: i64, b: i64, i: i64) -> i64 {
+    if lint_options_is(b, "--no-fmt") == 1 {
+        return lint_options_once(o, 1);
+    }
+    if lint_options_is(b, "--no-typecheck") == 1 {
+        return lint_options_once(o, 2);
+    }
+    if lint_options_is(b, "--fix") == 1 {
+        return lint_options_once(o, 4);
+    }
+    if lint_options_starts(b, "--reporter=") == 1 {
+        return lint_options_set_form(o, lint_options_after(b, 11));
+    }
+    if lint_options_is(b, "--reporter") == 1 && i + 1 < __mind_argc() {
+        return lint_options_set_form(o, lint_options_arg(i + 1)) * 2;
+    }
+    if lint_options_starts(b, "--std-dir=") == 1 {
+        __mind_store_i64(o + 8, lint_options_after(b, 10));
+        return lint_options_once(o, 16);
+    }
+    0
+}
+
+pub fn lint_options_new() -> i64 {
+    let o: i64 = __mind_alloc(40);
+    __mind_store_i64(o, 0);
+    __mind_store_i64(o + 8, lint_path_new("std"));
+    __mind_store_i64(o + 16, lint_new());
+    __mind_store_i64(o + 24, 0);
+    __mind_store_i64(o + 32, 0);
+    let mut i: i64 = 1;
+    let mut open: i64 = 1;
+    while i < __mind_argc() {
+        let b: i64 = lint_options_arg(i);
+        let mut takes: i64 = lint_path_utf8(b);
+        if open == 1 && lint_options_is(b, "--") == 1 {
+            open = 0;
+        } else {
+            // One `-` alone is a path.
+            if open == 1 && lint_len(b) > 1 && lint_options_starts(b, "-") == 1 {
+                takes = lint_options_read(o, b, i);
+            } else {
+                let _p: i64 = lint_push(lint_options_paths(o), b);
+            }
+        }
+        if takes == 0 {
+            __mind_store_i64(o + 24, b);
+            return o;
+        }
+        i = i + takes;
+    }
+    o
+}

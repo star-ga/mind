@@ -1,0 +1,70 @@
+// Every place where the naming rule looks, and the places where it does not.
+import std.vec;
+
+pub struct bad_record {
+    x: i64,
+}
+struct Good_Record {
+    x: i64,
+}
+enum bad_enum {
+    A,
+    B,
+}
+type bad_alias = i64;
+const lower: i64 = 3;
+const GOOD_1: i64 = 4;
+const _free: i64 = 5;
+
+fn __Intrinsic(a: i64) -> i64 {
+    a
+}
+fn _Hidden(a: i64) -> i64 {
+    a
+}
+#[test]
+fn BadTest() {
+    let V: i64 = 1;
+}
+pub fn Walk(n: i64) -> i64 {
+    let mut Total: i64 = 0;
+    let mut i: i64 = 0;
+    for k in 0..n {
+        let InFor: i64 = k;
+        Total = Total + InFor;
+    }
+    for j in 0..n {
+        let InSkip: i64 = j;
+        if j == 2 {
+            continue;
+        }
+        Total = Total + InSkip;
+    }
+    while i < n && Total < 100 {
+        let InWhile: i64 = if i > 2 {
+            let InIf: i64 = i;
+            InIf
+        } else if i > 1 {
+            let InElseIf: i64 = 2;
+            InElseIf
+        } else {
+            let InElse: i64 = 3;
+            InElse
+        };
+        Total = Total + InWhile;
+        i = i + 1;
+    }
+    let arm = match n {
+        1 => {
+            let InArm: i64 = 5;
+            InArm
+        }
+        _ => {
+            let InRest: i64 = 6;
+            InRest
+        }
+    };
+    let (Left, Right) = (1, 2);
+    let _Free: i64 = (vec_len(vec_new()) + arm) as i64;
+    return Total;
+}

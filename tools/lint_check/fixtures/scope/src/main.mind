@@ -1,0 +1,9 @@
+import util;
+import sub.wire;
+import crate.listed;
+import sub.wire.pack;
+import quiet;
+import foreign;
+fn main() -> i64 {
+    helper_one(1) + pack_word(2) + hidden(3) + native_id()
+}

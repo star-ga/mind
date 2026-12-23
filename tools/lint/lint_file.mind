@@ -1,0 +1,138 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: the bytes and the state of a file. Each file that is opened here is closed here,
+// also after an error. A result below 0 of a system call is the number of the error.
+// The numbers of the flags and the places in a state are those of Linux on x86-64.
+
+import lint_bytes;
+import lint_path;
+
+// The working directory for the calls that take a directory.
+pub fn lint_file_here() -> i64 {
+    0 - 100
+}
+
+// The state of a path in a new block, or a number below 0. `link` = 1: of the link itself.
+pub fn lint_file_state(path: i64, link: i64) -> i64 {
+    let s: i64 = __mind_alloc(256);
+    let r: i64 = __mind_sys_newfstatat(lint_file_here(), lint_path_at(path), s, link * 256);
+    if r < 0 {
+        return r;
+    }
+    s
+}
+
+pub fn lint_file_mode(s: i64) -> i64 {
+    __mind_load_i32(s + 24)
+}
+
+// 8 a file, 4 a folder, 10 a link, 1 a pipe; the others are devices and sockets.
+pub fn lint_file_kind(s: i64) -> i64 {
+    (lint_file_mode(s) >> 12) & 15
+}
+
+// 1 when two states name one file: the same device and the same number.
+pub fn lint_file_same(s: i64, t: i64) -> i64 {
+    if __mind_load_i64(s) - __mind_load_i64(t) != 0 {
+        return 0;
+    }
+    if __mind_load_i64(s + 8) - __mind_load_i64(t + 8) != 0 {
+        return 0;
+    }
+    1
+}
+
+// What a path of the command line names: 1 a file, 2 a folder, 0 nothing that can be checked
+// (a pipe and a device count as nothing, as in `mindc check`).
+pub fn lint_file_named(path: i64) -> i64 {
+    let s: i64 = lint_file_state(path, 0);
+    if s < 0 {
+        return 0;
+    }
+    let k: i64 = lint_file_kind(s);
+    if k == 8 {
+        return 1;
+    }
+    if k == 4 {
+        return 2;
+    }
+    0
+}
+
+// Put the bytes of a file into the empty buffer `text`. 0, or a number below 0.
+pub fn lint_file_read(path: i64, text: i64) -> i64 {
+    // To read, close on exec, and never wait for the other end of a pipe.
+    let fd: i64 = __mind_sys_openat(lint_file_here(), lint_path_at(path), 526336, 0);
+    if fd < 0 {
+        return fd;
+    }
+    // Memory is never given back, so a small file takes a small block.
+    let s: i64 = __mind_alloc(256);
+    if __mind_sys_fstat(fd, s) == 0 {
+        let _r: i64 = lint_room(text, __mind_load_i64(s + 48) + 32, 1);
+    }
+    let r: i64 = lint_fill(fd, text);
+    let _c: i64 = __mind_sys_close(fd);
+    r
+}
+
+fn lint_file_error_name(e: i64) -> String {
+    if e == 1 {
+        return "Operation not permitted";
+    }
+    if e == 2 {
+        return "No such file or directory";
+    }
+    if e == 5 {
+        return "Input/output error";
+    }
+    if e == 13 {
+        return "Permission denied";
+    }
+    if e == 20 {
+        return "Not a directory";
+    }
+    if e == 21 {
+        return "Is a directory";
+    }
+    if e == 24 {
+        return "Too many open files";
+    }
+    if e == 28 {
+        return "No space left on device";
+    }
+    if e == 30 {
+        return "Read-only file system";
+    }
+    if e == 122 {
+        return "Disk quota exceeded";
+    }
+    // shortcut: ten names, the number is always there; add a name when a user needs it.
+    "System error"
+}
+
+// Add the reason of the result `r` of a call, as other tools print it.
+pub fn lint_file_reason(m: i64, r: i64) -> i64 {
+    let _1: i64 = lint_text(m, lint_file_error_name(0 - r));
+    let _2: i64 = lint_text(m, " (os error ");
+    let _3: i64 = lint_num(m, 0 - r);
+    let _4: i64 = lint_text(m, ")");
+    m
+}
+
+// The value of a word of the environment `env`, as the system gives it, or 0. `name` ends with `=`.
+pub fn lint_file_word(env: i64, name: String) -> i64 {
+    let mut i: i64 = 0;
+    while i < lint_len(env) {
+        if lint_len(env) - i >= name.len && lint_same(lint_path_at(env) + i, name.addr, name.len) == 1 {
+            return lint_path_at(env) + i + name.len;
+        }
+        while i < lint_len(env) && __mind_load_i8(lint_path_at(env) + i) != 0 {
+            i = i + 1;
+        }
+        i = i + 1;
+    }
+    0
+}

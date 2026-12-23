@@ -1,0 +1,95 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: what `Mind.toml` says to the lint: the severity of each rule and the overrides. The
+// module system has tested the document, so each value here has its right kind.
+
+import lint_bytes;
+import lint_config;
+import lint_frame;
+import lint_path;
+import lint_project;
+import lint_refuse;
+import lint_sort;
+
+fn lint_manifest_severity(word: i64) -> i64 {
+    let mut sev: i64 = 3;
+    while sev > 0 && lint_is(lint_path_at(word), 0, lint_len(word), lint_find_severity_name(sev)) == 0 {
+        sev = sev - 1;
+    }
+    sev
+}
+
+// The table `rules` of the section `v`. An id that no rule has is allowed and changes nothing.
+fn lint_manifest_rules(p: i64, v: i64, c: i64) -> i64 {
+    let table: i64 = lint_project_in(p, v, "rules");
+    let mut i: i64 = 0;
+    while i < lint_project_count(table) {
+        let id: i64 = lint_project_key(p, table, i);
+        let mut rule: i64 = 0;
+        while rule < lint_find_rules() {
+            if lint_is(lint_path_at(id), 0, lint_len(id), lint_find_rule_id(rule)) == 1 {
+                __mind_store_i64(c + rule * 8, lint_manifest_severity(lint_project_text(p, lint_project_value(table, i))))
+            }
+            rule = rule + 1;
+        }
+        i = i + 1;
+    }
+    i
+}
+
+fn lint_manifest_texts(p: i64, list: i64, to: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < lint_project_count(list) {
+        lint_push(to, lint_project_text(p, lint_project_item(list, i)));
+        i = i + 1;
+    }
+    i
+}
+
+// The configuration of the document `root`, or the defaults when it is 0.
+pub fn lint_manifest_config(p: i64, root: i64) -> i64 {
+    let c: i64 = lint_config_new();
+    let style: i64 = lint_project_in(p, root, "mindcraft");
+    lint_manifest_rules(p, style, c);
+    let list: i64 = lint_project_in(p, style, "overrides");
+    let mut i: i64 = 0;
+    while i < lint_project_count(list) {
+        let v: i64 = lint_project_item(list, i);
+        let o: i64 = lint_config_new();
+        lint_manifest_rules(p, v, o);
+        lint_manifest_texts(p, lint_project_in(p, v, "includes"), lint_config_first(o));
+        lint_manifest_texts(p, lint_project_in(p, v, "excludes"), lint_config_second(o));
+        lint_push(lint_config_first(c), o);
+        i = i + 1;
+    }
+    c
+}
+
+// The unknown keys of the document `root` in the words of the compiler, to the standard error.
+pub fn lint_manifest_warn(p: i64, root: i64) -> i64 {
+    let build: i64 = lint_new();
+    let top: i64 = lint_new();
+    lint_project_unused(p, root, build, top);
+    let o: i64 = lint_new();
+    let keys: i64 = lint_sort_names(build);
+    let mut i: i64 = 0;
+    while i < lint_len(keys) {
+        lint_text(o, "warning[build]: unknown key `");
+        lint_add_bytes(o, lint_path_at(lint_at(keys, i)), lint_len(lint_at(keys, i)));
+        lint_text(o, "` in [build] of Mind.toml is ignored (valid keys: entry, output, ");
+        lint_text(o, "optimization, target, emit, optimize, backend)\n");
+        i = i + 1;
+    }
+    if lint_len(top) > 0 {
+        let path: i64 = lint_project_manifest(p);
+        lint_text(o, "mindc: warning: unused manifest key(s) in ");
+        lint_add_bytes(o, lint_path_at(path), lint_len(path));
+        lint_text(o, ": ");
+        lint_say_list(o, lint_sort_names(top));
+        lint_text(o, " — the compiler does not model these and will not act on them. If one is a ");
+        lint_text(o, "typo of a key it does model, the declaration it was meant to make is NOT in effect.\n")
+    }
+    lint_flush(2, o)
+}

@@ -1,0 +1,3 @@
+pub fn piece() -> i64 {
+    1
+}

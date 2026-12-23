@@ -1,0 +1,103 @@
+# folder below fixtures	arguments	status	what must be equal	text
+# left: as the compiler, but status 3 and the text of this row on the standard error: it names what has no verdict. The other files are checked or fixed.
+# host: texts, status and files are those of the compiler. own: the text of this row, the files stay but for `x.fixed`. status: the status of the compiler.
+shapes	blanks.mind	0	host	
+shapes	empty.mind	0	host	
+shapes	imports.mind	0	host	
+shapes	invariant.mind	0	host	
+shapes	module.mind	0	host	
+shapes	naming.mind	0	host	
+shapes	products.mind	0	host	
+shapes	refused.mind	3	own	lint: refused.mind: no verdict at byte 88: the file does not parse: expected '=', found Some('Ã')\n
+shapes	scopes.mind	0	host	
+shapes	naming.mind scopes.mind blanks.mind products.mind module.mind	0	host	
+shapes	--reporter json naming.mind blanks.mind	0	host	
+shapes	--reporter=lsp naming.mind blanks.mind	0	host	
+shapes	--reporter json empty.mind	0	host	
+shapes	--reporter json nofile.mind	1	host	
+shapes	--reporter lsp blanks.mind nofile.mind	1	host	
+shapes	blanks.mind nofile.mind	1	host	
+shapes	blanks.mind/x.mind	1	host	
+shapes	./blanks.mind blanks.mind .//blanks.mind blanks.mind ./././blanks.mind	0	host	
+shapes	--reporter=json ./blanks.mind .//blanks.mind	0	host	
+shapes	--reporter=human -- naming.mind --	1	host	
+shapes	-- naming.mind	0	host	
+frame	src/main.mind tests/one.mind tests/deep/last.mind tests/deep/two.mind	1	host	
+frame	tests/one.mind src/main.mind ./tests/one.mind tests/one.mind	1	host	
+frame	--reporter=json src/main.mind	1	host	
+shapes	--fix refused.mind blanks.mind naming.mind ./blanks.mind blanks.mind	3	left	lint: refused.mind: no verdict at byte 88: the file does not parse: expected '=', found Some('Ã')\n
+frame	--fix src/main.mind tests/one.mind tests/deep/two.mind	1	host	
+shapes	--fix nofile.mind blanks.mind	1	host	
+fix	strings.mind	0	host	
+fix	--fix strings.mind	0	host	
+fix	invariant.mind	0	host	
+fix	--fix invariant.mind	1	host	
+fix	directive.mind	0	host	
+fix	--fix directive.mind	1	own	Fixed 1 file, 3 unfixable diagnostics remaining.\n
+fix	turn.mind	0	host	
+fix	--fix turn.mind	0	host	
+scope	src/main.mind	0	host	
+scope	--fix src/uses.mind src/util.mind	1	host	
+project/noentry	src/a.mind	1	host	
+project/noentry	src/util.mind	0	host	
+project/noentry	--reporter json src/a.mind	1	host	
+project/window	src/main.mind	1	host	
+project/window	--fix src/main.mind	1	host	
+project/broken	src/main.mind	1	host	
+project/broken	--reporter lsp src/main.mind	1	host	
+project/twice	src/main.mind	1	host	
+project/table	src/main.mind	0	host	
+project/table	src/reach.mind	1	host	
+project/target	src/main.mind	0	host	
+project/wrong	src/main.mind	1	status	
+project/names	src/main.mind	0	host	
+project/names	src/main.mind src/sub/part/mod.mind	0	host	
+project/names	src/main.mind src/main.mind	0	host	
+project/names	src/user.mind	0	host	
+project	table/src/main.mind window/src/main.mind window/src/util.mind	0	host	
+manifests/open	a.mind	1	host	
+manifests/open/below	a.mind	1	host	
+manifests/refused	a.mind	0	host	
+manifests/quote	a.mind	0	host	
+manifests/keys	a.mind	0	host	
+manifests/keys	--reporter json a.mind	0	host	
+manifests/keys	--fix a.mind	0	host	
+manifests/last	a.mind	1	host	
+alone	body.mind	1	host	
+alone	--reporter json body.mind	1	host	
+alone	--reporter lsp body.mind	1	host	
+alone	--fix body.mind	1	host	
+alone	names.mind	1	host	
+alone	table.mind	0	host	
+alone	body.mind names.mind	0	host	
+alone	std.mind	0	host	
+alone	std.mind same.mind	0	host	
+shapes	--	2	own	error: no file is named, and this tool walks no folder\n
+.	shapes	2	own	error: 'shapes' is a folder: this tool walks no folder, name the files\n
+shapes	--bogus blanks.mind	2	status	
+shapes	-x blanks.mind	2	status	
+shapes	--fix --fix blanks.mind	2	status	
+shapes	--reporter xml blanks.mind	2	status	
+shapes	blanks.mind --reporter	2	status	
+shapes	--no-fmt blanks.mind	2	status	
+manifests/list	a.mind	3	own	lint: no verdict: `manifests/list/Mind.toml`, line 5, column 10: `format` must be a table\n
+manifests/list	--reporter json a.mind	3	own	lint: no verdict: `manifests/list/Mind.toml`, line 5, column 10: `format` must be a table\n
+manifests/list	--fix a.mind	3	own	lint: no verdict: `manifests/list/Mind.toml`, line 5, column 10: `format` must be a table\n
+manifests/list	no.mind	1	host	
+manifests/word	a.mind b.mind	3	own	lint: no verdict: `manifests/word/Mind.toml`, line 5, column 31: `lint::trailing_whitespace` must be one of the known words\n
+manifests/word	--fix a.mind b.mind	3	own	lint: no verdict: `manifests/word/Mind.toml`, line 5, column 31: `lint::trailing_whitespace` must be one of the known words\n
+project/list	src/main.mind	3	own	lint: no verdict: `project/list/Mind.toml`, line 5, column 10: `format` must be a table\n
+project/list	--fix src/main.mind	3	own	lint: no verdict: `project/list/Mind.toml`, line 5, column 10: `format` must be a table\n
+project/needs	src/main.mind	3	own	lint: src/main.mind: no verdict: path dependency `list` (path = "../list"): `project/list/Mind.toml`, line 5, column 10: `format` must be a table\n
+project/needs	--fix src/main.mind	3	own	lint: src/main.mind: no verdict: path dependency `list` (path = "../list"): `project/list/Mind.toml`, line 5, column 10: `format` must be a table\n
+broken	a.mind b.mind d.mind	3	left	lint: a.mind: no verdict at byte 6: the file does not parse: expected parameter name\n
+broken	--fix a.mind b.mind d.mind	3	left	lint: a.mind: no verdict at byte 6: the file does not parse: expected parameter name\n
+broken	b.mind c.mind d.mind	3	left	lint: c.mind: no verdict at byte 6: the file does not parse: expected parameter name\n
+broken	--fix b.mind c.mind d.mind	3	left	lint: c.mind: no verdict at byte 6: the file does not parse: expected parameter name\n
+broken	b.mind d.mind e.mind	3	left	lint: e.mind: no verdict at byte 6: the file does not parse: expected parameter name\n
+broken	--fix b.mind d.mind e.mind	3	left	lint: e.mind: no verdict at byte 6: the file does not parse: expected parameter name\n
+broken	a.mind b.mind c.mind d.mind	3	left	lint: a.mind: no verdict at byte 6: the file does not parse: expected parameter name\nlint: c.mind: no verdict at byte 6: the file does not parse: expected parameter name\n
+broken	--fix a.mind b.mind c.mind d.mind	3	left	lint: a.mind: no verdict at byte 6: the file does not parse: expected parameter name\nlint: c.mind: no verdict at byte 6: the file does not parse: expected parameter name\n
+broken	--fix e.mind d.mind c.mind b.mind a.mind	3	left	lint: a.mind: no verdict at byte 6: the file does not parse: expected parameter name\nlint: c.mind: no verdict at byte 6: the file does not parse: expected parameter name\nlint: e.mind: no verdict at byte 6: the file does not parse: expected parameter name\n
+broken	a.mind	3	left	lint: a.mind: no verdict at byte 6: the file does not parse: expected parameter name\n
+broken	--fix a.mind	3	left	lint: a.mind: no verdict at byte 6: the file does not parse: expected parameter name\n

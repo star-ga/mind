@@ -1,0 +1,148 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: refusals that stop a run before any rule. The human form writes the message
+// to the standard error. The array forms write one error finding to the standard output.
+
+import lint_bytes;
+import lint_output;
+import lint_path;
+import lint_sort;
+
+// `a`, the path, `b` as one buffer.
+pub fn lint_say_text(a: String, path: i64, b: String) -> i64 {
+    let m: i64 = lint_new();
+    let _1: i64 = lint_text(m, a);
+    let _2: i64 = lint_add_bytes(m, lint_path_at(path), lint_len(path));
+    let _3: i64 = lint_text(m, b);
+    m
+}
+
+pub fn lint_say(a: String, path: i64, b: String) -> i64 {
+    lint_flush(2, lint_say_text(a, path, b))
+}
+
+// Refuse the run at `file` with the message `body`. `head` stands before it in the human
+// form. The result is the exit status 1.
+pub fn lint_say_refuse(form: i64, file: i64, rule: String, body: i64, head: String) -> i64 {
+    let o: i64 = lint_new();
+    if form == 0 {
+        let _h: i64 = lint_text(o, head);
+        let _b: i64 = lint_add_bytes(o, lint_path_at(body), lint_len(body));
+        let _n: i64 = lint_byte(o, 10);
+        return lint_say_status(lint_flush(2, o));
+    }
+    let _r: i64 = lint_out_refusal(o, form, file, rule, body);
+    lint_say_status(lint_flush(1, o))
+}
+
+// The status of a refusal: 1, or 3 when nobody got its text.
+fn lint_say_status(written: i64) -> i64 {
+    if written == 1 {
+        return 1;
+    }
+    let _e: i64 = lint_say("lint: the report could not be written", lint_new(), "\n");
+    3
+}
+
+// A refusal: 0 weight, 1 the compiler refuses or 2 no verdict, 1 code, 2 text.
+pub fn lint_say_refusal(weight: i64, code: i64, text: i64) -> i64 {
+    let r: i64 = __mind_alloc(24);
+    __mind_store_i64(r, weight);
+    __mind_store_i64(r + 8, code);
+    __mind_store_i64(r + 16, text);
+    r
+}
+
+// Stop the run of the file `file` for a refusal of the module system: 1 in the words of the
+// compiler, or 3 when only the compiler can judge.
+pub fn lint_say_bad(form: i64, file: i64, bad: i64) -> i64 {
+    let text: i64 = __mind_load_i64(bad + 16);
+    if __mind_load_i64(bad) == 2 {
+        let m: i64 = lint_say_text("lint: ", file, ": no verdict: ");
+        lint_add_bytes(m, lint_path_at(text), lint_len(text));
+        lint_byte(m, 10);
+        lint_flush(2, m);
+        return 3;
+    }
+    let code: i64 = __mind_load_i64(bad + 8);
+    if lint_is(lint_path_at(code), 0, lint_len(code), "type_check::E2042") == 1 {
+        return lint_say_refuse(form, file, "type_check::E2042", text, "error[type-check][E2042]: ");
+    }
+    lint_say_refuse(form, file, "check::project", text, "")
+}
+
+// The names with a comma between them.
+pub fn lint_say_list(m: i64, names: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < lint_len(names) {
+        if i > 0 {
+            let _c: i64 = lint_text(m, ", ");
+        }
+        let _n: i64 = lint_add_bytes(m, lint_path_at(lint_at(names, i)), lint_len(lint_at(names, i)));
+        i = i + 1;
+    }
+    i
+}
+
+// `text` up to the first `s` and `more` bytes of it.
+pub fn lint_say_cut(text: i64, s: String, more: i64) -> i64 {
+    let end: i64 = lint_path_find(text, 0, s);
+    if end < 0 {
+        return text;
+    }
+    lint_path_from(lint_path_at(text), end + more)
+}
+
+// A text that begins with "`FILE`, line L, column C: " without that place.
+pub fn lint_say_unplaced(text: i64) -> i64 {
+    let place: i64 = lint_path_find(text, 0, "`, line ");
+    let from: i64 = lint_path_find(text, 0, ": ") + 2;
+    if __mind_load_i8(lint_path_at(text)) != 96 || place < 0 || from < place {
+        return text;
+    }
+    lint_path_from(lint_path_at(text) + from, lint_len(text) - from)
+}
+
+// `text` with `b` in place of the first `a`.
+fn lint_say_swap(text: i64, a: String, b: String) -> i64 {
+    let at: i64 = lint_path_find(text, 0, a);
+    if at < 0 {
+        return text;
+    }
+    let out: i64 = lint_path_from(lint_path_at(text), at);
+    lint_text(out, b);
+    lint_add_bytes(out, lint_path_at(text) + at + a.len, lint_len(text) - at - a.len);
+    out
+}
+
+// The text on a dependency that does not match its lock, in the four lines of the compiler.
+pub fn lint_say_lines(text: i64) -> i64 {
+    let one: i64 = lint_say_swap(text, " expected: ", "\n  expected: ");
+    let two: i64 = lint_say_swap(one, " actual: ", "\n  actual:   ");
+    lint_say_swap(two, " Run 'mindc lock' to update.", "\nRun 'mindc lock' to update.")
+}
+
+// The text `local import(s) A, B require ...` with sorted names, each one once.
+pub fn lint_say_sorted(text: i64) -> i64 {
+    let from: i64 = lint_path_find(text, 0, "import(s) ") + 10;
+    let end: i64 = lint_path_find(text, from, " require");
+    if from < 10 || end < 0 {
+        return text;
+    }
+    let names: i64 = lint_new();
+    let mut at: i64 = from;
+    while at < end {
+        let mut to: i64 = at;
+        while to < end && __mind_load_i8(lint_path_at(text) + to) != 44 {
+            to = to + 1;
+        }
+        lint_push(names, lint_path_from(lint_path_at(text) + at, to - at));
+        at = to + 2;
+    }
+    let out: i64 = lint_path_from(lint_path_at(text), from);
+    lint_say_list(out, lint_sort_names(names));
+    lint_add_bytes(out, lint_path_at(text) + end, lint_len(text) - end);
+    out
+}

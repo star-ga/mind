@@ -1,0 +1,5 @@
+export { ghost }
+
+fn plain() -> i64 {
+    1
+}

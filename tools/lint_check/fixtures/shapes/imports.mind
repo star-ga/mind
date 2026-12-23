@@ -1,0 +1,21 @@
+import std.vec;
+import std.fs;
+import std.string as text;
+import std.map as string;
+pub import std.toml;
+use std::json;
+import std.sha256;
+import std.cli;
+import std.vec.push;
+// json_parse in a comment does not count, args_len too
+extern "C" {
+    fn getpid() -> i32;
+}
+export { run }
+fn run(p: i64) -> i64 {
+    let s = "https://example.org"; let h: i64 = read_to_string(p); // sha256_x
+    text_of(h)
+}
+fn text_of(h: i64) -> i64 {
+    h
+}

@@ -1,0 +1,8 @@
+import sub.part;
+import sub.part.missing;
+import std.vec.absent;
+import tests.util;
+
+pub fn run() -> i64 {
+    piece() + vec_len(0)
+}

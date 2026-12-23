@@ -1,0 +1,67 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: the files of a run, and the words of an import.
+// File set words: 0 what answers for an import: the module system on the command line, the list
+// of the modules in a request, 1 the file records, 2 the parser state, 3 the module names of a request
+// in their order, or 0. A record holds the path,
+// the name that others import and the context of a file.
+
+import lint_adapter;
+import lint_bytes;
+import lint_rule_import;
+import lint_tree;
+
+pub fn lint_set_new(answers: i64) -> i64 {
+    let s: i64 = __mind_alloc(32);
+    __mind_store_i64(s, answers);
+    __mind_store_i64(s + 8, lint_new());
+    __mind_store_i64(s + 16, lint_read_parser());
+    __mind_store_i64(s + 24, 0);
+    s
+}
+pub fn lint_set_answers(s: i64) -> i64 {
+    __mind_load_i64(s)
+}
+pub fn lint_set_files(s: i64) -> i64 {
+    __mind_load_i64(s + 8)
+}
+pub fn lint_set_parser(s: i64) -> i64 {
+    __mind_load_i64(s + 16)
+}
+pub fn lint_set_order(s: i64) -> i64 {
+    __mind_load_i64(s + 24)
+}
+pub fn lint_set_put_order(s: i64, order: i64) -> i64 {
+    __mind_store_i64(s + 24, order);
+    order
+}
+
+pub fn lint_set_record(path: i64, name: i64, cx: i64) -> i64 {
+    let r: i64 = __mind_alloc(24);
+    __mind_store_i64(r, path);
+    __mind_store_i64(r + 8, name);
+    __mind_store_i64(r + 16, cx);
+    r
+}
+pub fn lint_set_path(r: i64) -> i64 {
+    __mind_load_i64(r)
+}
+pub fn lint_set_key(r: i64) -> i64 {
+    __mind_load_i64(r + 8)
+}
+pub fn lint_set_cx(r: i64) -> i64 {
+    __mind_load_i64(r + 16)
+}
+
+pub fn lint_set_is_std(one: i64) -> i64 {
+    lint_is(0, lint_at(lint_node_list(one), 0), lint_at(lint_node_list(one), 1), "std")
+}
+
+// The dotted path of an import.
+pub fn lint_set_name(one: i64) -> i64 {
+    let name: i64 = lint_new();
+    let _n: i64 = lint_rule_import_path(name, 0, lint_node_list(one));
+    name
+}

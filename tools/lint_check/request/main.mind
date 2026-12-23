@@ -1,0 +1,11 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The image of the lint for `mindc`: the request form and nothing else.
+
+import lint_seam;
+
+pub fn main() -> i64 {
+    lint_request_main()
+}

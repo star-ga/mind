@@ -1,0 +1,12 @@
+[package]
+name = "p"
+version = "0.1.0"
+description = """
+[mindcraft.rules]
+"lint::shadowing" = 1
+"""
+
+[[mindcraft.overrides]]
+includes = ["**"]
+[mindcraft.overrides.rules]
+"lint::trailing_whitespace" = "error"

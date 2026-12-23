@@ -1,0 +1,134 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: the file behind a link. A fix writes there, so a link stays a link. This file is
+// apart from the write because only the native back end can map a file.
+
+import lint_bytes;
+import lint_file;
+import lint_path;
+
+fn lint_link_hex(b: i64) -> i64 {
+    if b >= 48 && b <= 57 {
+        return b - 48;
+    }
+    if b >= 97 && b <= 102 {
+        return b - 87;
+    }
+    0 - 1
+}
+
+// The path at the end of the line [from, to) of the memory map: the words after the fifth.
+// The kernel writes a line end in a name as `\012`: `coded` = 1 turns that back.
+fn lint_link_map_path(at: i64, from: i64, to: i64, coded: i64) -> i64 {
+    let mut i: i64 = from;
+    let mut words: i64 = 0;
+    while words < 5 && i < to {
+        while i < to && __mind_load_i8(at + i) != 32 {
+            i = i + 1;
+        }
+        while i < to && __mind_load_i8(at + i) == 32 {
+            i = i + 1;
+        }
+        words = words + 1;
+    }
+    let path: i64 = lint_new();
+    while i < to {
+        let turn: i64 = if coded == 1 && i + 4 <= to {
+            lint_is(at, i, i + 4, "\\012")
+        } else {
+            0
+        };
+        let _b: i64 = lint_byte(path, if turn == 1 {
+            10
+        } else {
+            __mind_load_i8(at + i)
+        });
+        i = i + 1 + turn * 3;
+    }
+    lint_path_seal(path)
+}
+
+// The path of the mapping that starts at the address `want`, or 0. The path counts only when
+// it is the file with the state `s`.
+fn lint_link_mapped(map: i64, want: i64, coded: i64, s: i64) -> i64 {
+    let at: i64 = lint_path_at(map);
+    let len: i64 = lint_len(map);
+    let mut i: i64 = 0;
+    while i < len {
+        let mut end: i64 = i;
+        while end < len && __mind_load_i8(at + end) != 10 {
+            end = end + 1;
+        }
+        let mut v: i64 = 0;
+        while i < end && lint_link_hex(__mind_load_i8(at + i)) >= 0 {
+            v = v * 16 + lint_link_hex(__mind_load_i8(at + i));
+            i = i + 1;
+        }
+        if v == want {
+            return lint_link_only(lint_link_map_path(at, i, end, coded), s);
+        }
+        i = end + 1;
+    }
+    0
+}
+
+// `path` when it is no link and the file with the state `s`, else 0.
+fn lint_link_only(path: i64, s: i64) -> i64 {
+    let t: i64 = lint_file_state(path, 1);
+    if t < 0 || lint_file_same(s, t) == 0 {
+        return 0;
+    }
+    path
+}
+
+// The full path of the file behind `path`, with no link in it, or 0. No call here reads a
+// link, so the file is mapped and the kernel names it. `s` is the state of the file.
+fn lint_link_real(path: i64, s: i64) -> i64 {
+    let fd: i64 = __mind_sys_openat(lint_file_here(), lint_path_at(path), 526336, 0);
+    if fd < 0 {
+        return 0;
+    }
+    // One page, to read, private.
+    let at: i64 = __mind_sys_mmap(0, 4096, 1, 2, fd, 0);
+    let _c: i64 = __mind_sys_close(fd);
+    if at < 0 && at > 0 - 4096 {
+        return 0;
+    }
+    let map: i64 = lint_new();
+    let read: i64 = lint_file_read(lint_path_new("/proc/self/maps"), map);
+    let _u: i64 = __mind_sys_munmap(at, 4096);
+    if read < 0 {
+        return 0;
+    }
+    let real: i64 = lint_link_mapped(map, at, 1, s);
+    if real != 0 {
+        return real;
+    }
+    // A name can hold the four bytes `\012` too.
+    lint_link_mapped(map, at, 0, s)
+}
+
+fn lint_link_is_link(path: i64) -> i64 {
+    let s: i64 = lint_file_state(path, 1);
+    if s > 0 && lint_file_kind(s) == 10 {
+        return 1;
+    }
+    0
+}
+
+// The path to write for the file `path`: that of the file behind it, or `path` itself for a plain
+// file. 0 for a link when the system does not name its file.
+pub fn lint_link_target(path: i64) -> i64 {
+    let s: i64 = lint_file_state(path, 0);
+    if s < 0 {
+        // The write says why.
+        return path;
+    }
+    let real: i64 = lint_link_real(path, s);
+    if real != 0 {
+        return real;
+    }
+    path * (1 - lint_link_is_link(path))
+}
