@@ -51,6 +51,17 @@ pub fn nw_acts_outside(buf: i64, sa: i64, sl: i64) -> i64 {
     0
 }
 
+// 1 iff the value in the `let` may not be computed two times: it has a call, or an
+// expression in it acts outside of itself.
+pub fn nw_repeats_badly(buf: i64, bind: i64) -> i64 {
+    if nw_walk(buf, bind, nw_ask(10, 0, 0, 0, 0), 1, 0) != 0 {
+        return 1;
+    }
+    let list: i64 = __mind_alloc(8);
+    __mind_store_i64(list, bind);
+    nw_acts_outside(buf, list, 1)
+}
+
 // The table of the names that the fn assigns (layout: nb_at_add). An overflow
 // makes each let of a name take a copy, which is always right.
 pub fn nb_assigned_table(buf: i64, sa: i64, sl: i64) -> i64 {

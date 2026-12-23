@@ -1,0 +1,23 @@
+# The scrutinee of a match runs one time, whatever arm matches: name, exit status, program.
+only-default	9	fn main() -> i64 { let mut b: i64 = 5; let c: i64 = 1; match (if c == 1 { b = 9; 8 } else { 7 }) { _ => { }, } return b; }
+second-arm	11	fn main() -> i64 { let mut b: i64 = 5; let c: i64 = 1; let y: i64 = match (if c == 1 { b = b + 3; 1 } else { 7 }) { 2 => 7, 1 => 3, _ => 0, }; return b + y; }
+first-arm	11	fn main() -> i64 { let mut b: i64 = 5; let c: i64 = 1; let y: i64 = match (if c == 1 { b = b + 3; 2 } else { 7 }) { 2 => 3, 1 => 7, _ => 0, }; return b + y; }
+no-arm-of-three	14	fn main() -> i64 { let mut b: i64 = 5; let c: i64 = 1; let y: i64 = match (if c == 1 { b = b + 3; 9 } else { 7 }) { 1 => 1, 2 => 2, 3 => 3, _ => 6, }; return b + y; }
+statement-arms	21	fn main() -> i64 { let mut b: i64 = 5; let mut r: i64 = 0; let c: i64 = 1; match (if c == 1 { b = b + 3; 1 } else { 7 }) { 2 => { r = 1; }, 1 => { r = 13; }, _ => { r = 2; }, } return b + r; }
+return-value	8	fn f(c: i64) -> i64 { let mut b: i64 = 5; return match (if c == 1 { b = b + 3; 1 } else { 7 }) { 2 => 0, 1 => b, _ => 1, }; } fn main() -> i64 { return f(1); }
+tail-value	8	fn f(c: i64) -> i64 { let mut b: i64 = 5; match (if c == 1 { b = b + 3; 1 } else { 7 }) { 2 => 0, 1 => b, _ => 1, } } fn main() -> i64 { return f(1); }
+arms-return	8	fn f(c: i64) -> i64 { let mut b: i64 = 5; match (if c == 1 { b = b + 3; 1 } else { 7 }) { 2 => { return 0; }, 1 => { return b; }, _ => { return 1; }, } } fn main() -> i64 { return f(1); }
+in-an-operand	108	fn main() -> i64 { let mut b: i64 = 5; let c: i64 = 1; let y: i64 = 100 + match (if c == 1 { b = b + 3; 1 } else { 7 }) { 2 => 0, 1 => b, _ => 1, }; return y; }
+in-a-while	45	fn main() -> i64 { let mut b: i64 = 0; let mut s: i64 = 0; let mut i: i64 = 0; while i < 5 { s = s + match (if i > 1 { b = b + 1; 1 } else { 2 }) { 3 => 100, 2 => 0, 1 => 10, _ => 50, }; i = i + 1; } return s + b * 5; }
+in-a-for	33	fn main() -> i64 { let mut b: i64 = 0; let mut s: i64 = 0; for i in 0..5 { match (if i > 1 { b = b + 1; 1 } else { 2 }) { 3 => { s = s + 100; }, 2 => { }, 1 => { s = s + 10; }, _ => { s = 9; }, } } return s + b; }
+continue-in-the-head	7	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let w: i64 = match (if i == 3 { continue; } else { i }) { 9 => 100, _ => i, }; s = s + w; } return s; }
+break-in-the-head	3	fn main() -> i64 { let mut s: i64 = 0; for i in 0..5 { let w: i64 = match (if i == 3 { break; } else { i }) { 9 => 100, 8 => 50, _ => i, }; s = s + w; } return s; }
+return-in-the-head	4	fn f(i: i64) -> i64 { let w: i64 = match (if i == 3 { return 4; } else { i }) { 9 => 100, 8 => 50, _ => i, }; return w; } fn main() -> i64 { return f(3); }
+nested-same-head	16	fn main() -> i64 { let mut b: i64 = 5; let c: i64 = 1; let y: i64 = match (if c == 1 { b = b + 3; b } else { 7 }) { 2 => 7, 8 => match (if c == 1 { b = b + 3; b } else { 7 }) { 8 => 1, 11 => 5, _ => 0, }, _ => 0, }; return b + y; }
+head-calls-a-writer	14	fn bump(p: i64) -> i64 { let v: i64 = __mind_load_i64(p) + 1; __mind_store_i64(p, v); return v; } fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p, 3); let y: i64 = match bump(p) + 0 { 9 => 1, 8 => 2, 4 => 10, _ => 0, }; return y + __mind_load_i64(p); }
+head-calls-no-arm	11	fn bump(p: i64) -> i64 { let v: i64 = __mind_load_i64(p) + 1; __mind_store_i64(p, v); return v; } fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p, 3); let y: i64 = match 1 + bump(p) { 9 => 1, 8 => 2, 4 => 10, _ => 7, }; return y + __mind_load_i64(p); }
+head-calls-statement	24	fn bump(p: i64) -> i64 { let v: i64 = __mind_load_i64(p) + 1; __mind_store_i64(p, v); return v; } fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p, 3); let mut r: i64 = 0; match bump(p) * 2 { 9 => { r = 1; }, 10 => { r = 2; }, 8 => { r = 20; }, _ => { r = 3; }, } return r + __mind_load_i64(p); }
+f64-arms	12	fn main() -> i64 { let mut b: i64 = 5; let c: i64 = 1; let y: f64 = match (if c == 1 { b = b + 3; 1 } else { 7 }) { 2 => 7.5, 1 => 4.0, _ => 0.5, }; return b + (y as i64); }
+payload-head	17	enum E { A(i64), B } fn main() -> i64 { let mut b: i64 = 5; let c: i64 = 1; let y: i64 = match (if c == 1 { b = b + 3; E::A(9) } else { E::B }) { E::B => 1, E::A(v) => v, }; return b + y; }
+pure-value-if	3	fn main() -> i64 { let c: i64 = 1; let y: i64 = match (if c == 1 { 1 } else { 7 }) { 2 => 7, 1 => 3, _ => 0, }; return y; }
+name-head	7	fn main() -> i64 { let c: i64 = 4; return match c { 1 => 2, 4 => 7, _ => 0, }; }

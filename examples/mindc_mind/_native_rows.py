@@ -14,9 +14,9 @@ from _exec_retry import exec_run
 from _stdlib_manifest import seed_blob
 
 _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
-# table -> the least count of rows: names declared again with the other type (i64, f64) in every kind of block;
-# `/` and `%` at every signed width, native only.
-VALUE_TABLES = {"native_names": 100, "native_div": 400}
+# table -> the least count of rows: names declared again with the other type (i64, f64) in every kind of block; `/` and `%` at
+# every signed width, native only; the scrutinee of a match, which runs one time.
+VALUE_TABLES = {"native_names": 100, "native_div": 400, "native_match_head": 22}
 
 
 def rows_of(table: str) -> list[list[str]]:

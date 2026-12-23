@@ -87,9 +87,14 @@ pub fn span_is_for_counter(src: i64, lo: i64, hi: i64) -> i64 {
 
 // The answer of the node itself, before the walk goes below it.
 pub fn nw_see(buf: i64, node: i64, k: i64, q: i64, place: i64, f: i64) -> i64 {
-    // Below `while` (20) only a `let` has an answer.
+    // Below `while` (20) only a `let` and a call have an answer.
     if k < ast_while() {
         if k != ast_let() {
+            if k == ast_call() {
+                if __mind_load_i64(q) == 10 {
+                    return place;
+                }
+            }
             return 0;
         }
     }
