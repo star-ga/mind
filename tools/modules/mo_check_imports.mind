@@ -121,8 +121,15 @@ fn mo_check_import(mo: i64, f: i64, im: i64) -> i64 {
         mo_say_old(mo, f, im)
     }
     if mo_get(im, 48) - f == 0 {
-        let b: i64 = mo_say_import(mo, 1, "import::self", f, im);
-        return mo_push_quoted(mo, b, " names the module itself, `", mo_f_key(f), "`");
+        // Compilers took such an import, so it is a note as long as the old names are.
+        let old: i64 = mo_takes_old(mo);
+        let b: i64 = mo_say_import(mo, 1 - old, "import::self", f, im);
+        mo_push_quoted(mo, b, " names the module itself, `", mo_f_key(f), "`");
+        if old == 1 {
+            buf_push_str(b, ". The last compiler that takes this is ");
+            buf_push_str(b, mo_old_until())
+        }
+        return 0;
     }
     if mo_get(im, 80) == 1 {
         let b: i64 = mo_say_import(mo, 0, "import::not_checked", f, im);

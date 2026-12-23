@@ -113,7 +113,7 @@ fn roo_crate(t: i64) -> i64 {
     ck_file(t, "src/main.mind", "import crate.crate;\nfn main() -> i64 { crate.f() }\n");
     ck_names_four(t, "src/main.mind", "result 0\nbuild crate.crate crate", "result 0\nbuild crate crate.crate");
     ck_file(t, "src/main.mind", "import crate;\nfn main() -> i64 { 0 }\n");
-    ck_names_four(t, "src/main.mind", "result 1\nerror import::self src/main.mind:1:1\nbuild crate.crate crate", "result 1\nerror import::self src/main.mind:1:1\nbuild crate\nalso crate.crate");
+    ck_names_four(t, "src/main.mind", "result 0\nnote import::self src/main.mind:1:1\nbuild crate.crate crate", "result 0\nnote import::self src/main.mind:1:1\nbuild crate\nalso crate.crate");
     ck_file(t, "src/main.mind", "import crate.f;\nfn main() -> i64 { 0 }\n");
     ck_names_four(t, "src/main.mind", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.crate crate", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.crate");
     // In another file it is an import of the entry.

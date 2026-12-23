@@ -90,8 +90,10 @@ sentences of it meet, and what a corner gives. The cases stand in `tools/modules
   `crate.a` too, and with `import a.mod;` for `a`. The host refuses `crate.a.f` and `a.f` there.
 - A `pub import` brings the last word of its path, the word after `as`, and each word that the module
   there knows, also when its path ends in an item: `pub import b.fb;` in `a` brings all words of `b` and
-  not only `fb`, as in the host. The name `b` itself comes only with `pub import b;`. Words behind the name of a module are asked of that module: with `pub import b;` in `a`,
-  `import a.b.f;` asks `b` for `f` and names `a`. A circle of such imports ends.
+  not only `fb`, as in the host. The name `b` itself comes only with `pub import b;`. Words behind the
+  name of a module are asked of that module: with `pub import b;` in `a`, `import a.b.f;` asks `b` for
+  `f` and names `a`. A circle of such imports ends.
+- A module that imports itself: a note as long as old names are taken, and an error after it.
 - The words of a standard module that is brought so are known when `mo_set_std` gave the folder and the
   module has a source there. If not, a word that nothing else has is the note `import::not_checked`.
 - A cycle has one note, at the import that closes it on the way from the first module. When more imports

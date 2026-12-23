@@ -116,8 +116,8 @@ fn mo_running(mo: i64) -> i64 {
     mo_name(mo, run, n)
 }
 
-// The last version of the compiler that takes the old names: the module `core.x` of a declared
-// list had the name `src.core.x` before.
+// The last version of the compiler that takes what compilers took before: the old names (the module
+// `core.x` of a declared list had the name `src.core.x`), and a module that imports itself.
 pub fn mo_old_until() -> String {
     "0.11.0"
 }

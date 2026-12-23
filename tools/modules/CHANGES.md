@@ -2,8 +2,9 @@
 
 The newest ones stand in full at the top of INTERFACE.md. Section numbers are those of INTERFACE.md.
 
-**New in 2.8.** `std` at the head of an import is always the standard library, and a `pub import` brings
-the alias of an item. The details stand at the top of INTERFACE.md.
+**New in 2.8.** `std` at the head of an import is always the standard library, a `pub import` brings the
+alias of an item, and `import::self` is a note as long as the old names are taken. The details stand at
+the top of INTERFACE.md.
 
 **New in 2.7.** No function changes. One code is new: `import::old_name`.
 

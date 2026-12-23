@@ -56,7 +56,7 @@ fn ck_loose_sets(t: i64) -> i64 {
     ck_loose_set(t, "import b.far;\nfn f() -> i64 { 1 }\n        ", "result 0\nnote import::not_in_set n/a.mind:1:1\nbuild crate.a crate.b");
     ck_says(t, 0, "`import b.far` names nothing: the module `crate.b` does not declare the next word");
     ck_loose_set(t, "import b.g;\nfn f() -> i64 { 1 }\n        ", "result 0\nbuild crate.a crate.b");
-    ck_loose_set(t, "import a;\nfn f() -> i64 { 1 }\n        ", "result 1\nerror import::self n/a.mind:1:1\nbuild crate.a crate.b");
+    ck_loose_set(t, "import a;\nfn f() -> i64 { 1 }\n        ", "result 0\nnote import::self n/a.mind:1:1\nbuild crate.a crate.b");
     // The next load is one of a project again.
     ck_toml(t, "");
     ck_file(t, "src/main.mind", "import far;\nfn main() -> i64 { 0 }\n");

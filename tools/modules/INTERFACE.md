@@ -10,6 +10,8 @@ A new function, a new code or a better text is 2.9 and so on. Each one is named 
   without a declared list. `src/std/vec.mind` is `crate.std.vec`, `src/std.mind` is `crate.std`.
 - The word after `as` of a `pub import` is a word of the module for an item too: with
   `pub import b.fb as gg;` in `a`, `import a.gg;` was E2002 and names `a`.
+- `import::self` is a note up to version 0.11.0 of the compiler, because compilers took it, and the
+  error that it was after that version (section 7).
 
 Older changes stand in CHANGES.md. RULES.md has the exact rules. ANSWERS.md answers the questions of the users one by one.
 
@@ -103,7 +105,7 @@ One call reads one path. A command that takes several paths makes its own set.
 | files whose errors count | each | those that the entry reaches | each in the build | those that the entry reaches |
 | two files with one key | note with both paths; the later one is the module | error | error with both paths | error |
 | import that names nothing | error; in a set without a project a note | error | error | error |
-| module that imports itself | error | error | error | error |
+| module that imports itself | note, or error (section 7) | the same | the same | the same |
 | ignore file of the repository | read for a walk without a project or of a named folder | no | no | no |
 
 - Route 0 with a named file, or when the folder or the project has exactly one file, follows route 1.
@@ -114,8 +116,7 @@ One call reads one path. A command that takes several paths makes its own set.
   and without a path when no `Mind.toml` is found; and each set of the caller that does not follow
   route 1. Nobody says there which other files exist, and the keys start at the common folder. So an
   import that names nothing in the set is the note `import::not_in_set`. A project that cannot be used
-  is still a project: E2002. An unknown `std` module and a module that imports itself are errors in
-  each set.
+  is still a project: E2002. An unknown `std` module is an error in each set.
 - **Alone.** On the routes 1 and 3 a file without a local import is alone: its project, its lock and
   the files beside it are not looked at, so a broken `Mind.toml` there is no error. When the only
   reason to look is a `std` import that no shipped module has, a project that cannot be used means
@@ -128,8 +129,8 @@ One call reads one path. A command that takes several paths makes its own set.
   route 2 the source root is the folder of the named file, with a declared list that of the project.
 - A path that is a folder is `source::unreadable` on the routes 1 to 3.
 
-A host that accepts an import that names nothing, a self import or two files with one key in a
-build differs here on purpose.
+A host that accepts an import that names nothing or two files with one key in a build differs here on
+purpose.
 
 ## 3. Questions on a module
 
@@ -290,7 +291,7 @@ for a file with `mo_parsed` not 0, at the first error of the front.
 | `import::not_checked` | 0 | the module that the import names has a `pub import` of a standard module, and nobody can tell whether the word is there: `mo_set_std` was not called, or the module has no source | |
 | `import::old_name` | 0 | the import has the old name of a module (section 5). Or it names one file now and named another one before: the text has both paths | |
 | `type_check::E2042` | 1 | routes 0 to 2: the file has a local import and no project holds it | host |
-| `import::self` | 1 | a module imports itself | |
+| `import::self` | 0, then 1 | a module imports itself: a note up to the version of `mo_old_until` and when `mo_set_version` was not called, an error after it | |
 | `import::cycle` | 0 | a cycle of two or more modules, once, at the first import that closes it | |
 | `import::not_an_item` | 0 | a local import in a body | |
 | `scope.std_module_not_in_native_seed` | 1 | route 3: shipped, but a native build cannot call it. A built-in module without a source: 0 | |

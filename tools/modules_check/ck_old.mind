@@ -21,7 +21,8 @@ pub fn ck_old_cases(t: i64) -> i64 {
     ck_old_twice(t);
     ck_old_named(t);
     ck_old_given(t);
-    ck_old_other(t)
+    ck_old_other(t);
+    ck_old_self(t)
 }
 
 fn ck_old_version(t: i64, version: String) -> i64 {
@@ -181,9 +182,29 @@ fn ck_old_other(t: i64) -> i64 {
     ck_file(t, "src/tests/tests.mind", "pub fn h() -> i64 { 1 }\n");
     ck_file(t, "src/core/lib.mind", "pub fn k() -> i64 { 1 }\n");
     ck_file(t, "lib/mod.mind", "pub fn l() -> i64 { 1 }\n");
-    ck_load(t, 2, "", "", "result 1\nnote import::old_name src/main.mind:1:1\nnote import::old_name src/tests/mod.mind:1:1\nerror import::self src/tests/mod.mind:1:1\nbuild crate.tests crate.tests.tests crate.core.x crate.lib crate.core crate");
+    ck_load(t, 2, "", "", "result 0\nnote import::old_name src/main.mind:1:1\nnote import::old_name src/tests/mod.mind:1:1\nnote import::self src/tests/mod.mind:1:1\nbuild crate.tests crate.tests.tests crate.core.x crate.lib crate.core crate");
     ck_says(t, 0, "/src/tests/tests.mind`, which is now `crate.tests.tests`");
     ck_old_version(t, "0.12.0");
     ck_load(t, 2, "", "", "result 1\nerror import::self src/tests/mod.mind:1:1\nbuild crate.tests crate.tests.tests crate.core.x crate.lib crate.core crate");
+    mo_set_version(ck_system(t), 0)
+}
+
+// A module that imports itself: a note up to the same version, and the error after it. Without a
+// list `import tests;` in `tests/mod.mind` is one.
+fn ck_old_self(t: i64) -> i64 {
+    let note: String = "result 0\nnote import::self src/tests/mod.mind:1:1\nbuild crate crate.tests";
+    let bad: String = "result 1\nerror import::self src/tests/mod.mind:1:1\nbuild crate crate.tests";
+    ck_case(t, "old-self");
+    ck_names_main(t);
+    ck_old_main(t, "import tests;\n");
+    ck_file(t, "src/tests/mod.mind", "import tests;\npub fn g() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind", note, note);
+    ck_says(t, 0, "`import tests` names the module itself, `crate.tests`. The last compiler that takes this is 0.11.0");
+    ck_old_version(t, "0.10.6");
+    ck_names_four(t, "src/main.mind", note, note);
+    ck_old_version(t, "0.11.0");
+    ck_names_four(t, "src/main.mind", note, note);
+    ck_old_version(t, "0.11.1");
+    ck_names_four(t, "src/main.mind", bad, bad);
     mo_set_version(ck_system(t), 0)
 }

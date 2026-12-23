@@ -79,27 +79,27 @@ fn ck_imp_self(t: i64) -> i64 {
     ck_case(t, "imp-self-entry");
     ck_names_main(t);
     ck_file(t, "src/main.mind", "import crate;\nfn main() -> i64 { 0 }\n");
-    ck_names_four(t, "src/main.mind", "result 1\nerror import::self src/main.mind:1:1\nbuild crate", "result 1\nerror import::self src/main.mind:1:1\nbuild crate");
+    ck_names_four(t, "src/main.mind", "result 0\nnote import::self src/main.mind:1:1\nbuild crate", "result 0\nnote import::self src/main.mind:1:1\nbuild crate");
 
     ck_case(t, "imp-self-reached");
     ck_names_main(t);
     ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
     ck_file(t, "src/a.mind", "import a;\npub fn f() -> i64 { 42 }\n");
-    ck_names_four(t, "src/main.mind", "result 1\nerror import::self src/a.mind:1:1\nbuild crate.a crate", "result 1\nerror import::self src/a.mind:1:1\nbuild crate crate.a");
+    ck_names_four(t, "src/main.mind", "result 0\nnote import::self src/a.mind:1:1\nbuild crate.a crate", "result 0\nnote import::self src/a.mind:1:1\nbuild crate crate.a");
 
     ck_case(t, "imp-self-beside");
     ck_names_main(t);
     ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
     ck_file(t, "src/a.mind", "pub fn f() -> i64 { 42 }\n");
     ck_file(t, "src/x.mind", "import x;\npub fn g() -> i64 { 1 }\n");
-    ck_names_four(t, "src/main.mind", "result 1\nerror import::self src/x.mind:1:1\nbuild crate.a crate crate.x", "result 0\nbuild crate crate.a\nalso crate.x")
+    ck_names_four(t, "src/main.mind", "result 0\nnote import::self src/x.mind:1:1\nbuild crate.a crate crate.x", "result 0\nbuild crate crate.a\nalso crate.x")
 }
 
 fn ck_imp_self_words(t: i64) -> i64 {
     ck_case(t, "imp-self-word");
     ck_names_app(t);
     ck_file(t, "src/app.mind", "import app.f;\npub fn f() -> i64 { 1 }\nfn main() -> i64 { f() }\n");
-    ck_names_four(t, "src/app.mind", "result 1\nerror import::self src/app.mind:1:1\nbuild crate.app", "result 1\nerror import::self src/app.mind:1:1\nbuild crate.app");
+    ck_names_four(t, "src/app.mind", "result 0\nnote import::self src/app.mind:1:1\nbuild crate.app", "result 0\nnote import::self src/app.mind:1:1\nbuild crate.app");
 
     ck_case(t, "imp-self-no-word");
     ck_names_app(t);
