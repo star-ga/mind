@@ -197,10 +197,10 @@ pub fn tok_count(toks: Vec) -> i64 {
     vec_len(toks) / 3
 }
 
-// Asked once per token by every walk: two calls and no division (the word count of a
-// token stream is a multiple of 3; 0 is tk_eof).
+// Asked once per token by every walk: two calls and no division (0 is tk_eof). A stream
+// may hold one word behind its tokens (cn_attach), which is no token.
 pub fn at_eof(toks: Vec, pos: i64) -> i64 {
-    if pos * 3 >= vec_len(toks) {
+    if pos * 3 + 2 >= vec_len(toks) {
         return 1;
     }
     if vec_get(toks, pos * 3) == 0 {

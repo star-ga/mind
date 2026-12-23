@@ -96,7 +96,26 @@ pub fn cn_attach(toks: Vec, buf: i64) -> Vec {
         let _r: i64 = cn_visit(h, toks, buf, p);
         p = p + 1;
     }
-    vec_push(toks, cn_index(h, buf))
+    cn_behind(toks, cn_index(h, buf))
+}
+
+// The stream `toks` with the word w behind it. The caller reads `toks` again, so its record
+// stays as it is: vec_push may write its result over it.
+pub fn cn_behind(toks: Vec, w: i64) -> Vec {
+    let n: i64 = vec_len(toks);
+    let base: i64 = vec_addr(toks);
+    if n < vec_cap(toks) {
+        __mind_store_i64(base + n * 8, w);
+        return Vec { addr: base, len: n + 1, cap: vec_cap(toks) };
+    }
+    let wide: i64 = __mind_alloc(n * 8 + 8);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(wide + i * 8, __mind_load_i64(base + i * 8));
+        i = i + 1;
+    }
+    __mind_store_i64(wide + n * 8, w);
+    Vec { addr: wide, len: n + 1, cap: n + 1 }
 }
 
 // The table of a stream, or 0: a fragment of a program has none.

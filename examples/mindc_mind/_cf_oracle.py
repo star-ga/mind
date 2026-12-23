@@ -63,6 +63,8 @@ def free_lint(main_src: str) -> list:
             arg = fm.group(1).strip()
             if name == "nb_ntab_free" and arg == "nodes - 16":
                 continue  # the allocation nb_ntab made
+            if name == "selftest_twin_refusals" and arg == "route":
+                continue  # the allocation hm_route_new made
             lm = re.search(r"let (?:mut )?" + re.escape(arg) + r"\s*:\s*\w+\s*=\s*([^;]*);", chunk)
             init = lm.group(1).strip() if lm else ""
             if not re.fullmatch(r"\w+", arg) or not init.startswith("__mind_alloc("):
