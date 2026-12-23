@@ -154,12 +154,19 @@ SUPPORTED += [
     bits_row("-(-x) of 0.0 is 0.0", 0, "", "let n:f64=-z; ", "__mind_f64_to_bits(-n)"),
     bits_row("elements from names add as f64", 4615063718147915776, "", "let a=[one, one + 1.5]; ", "__mind_f64_to_bits(a[0] + a[1])"),
     ("as f64 of float source", M("let f:f64=1.5; let g:f64=f as f64; return (g * 4.0) as i64;"), 6),
+    # the step on 40,000 bit patterns (a random one, then the same with the exponent of an infinity or a NaN) against integers
+    ("the NaN step against integers", M("let mut x:i64=88172645463325252; let mut bad:i64=0; let mut n:i64=0; "
+                                        "while n < 20000 { x = x ^ (x << 13); x = x ^ ((x >> 7) & 144115188075855871); x = x ^ (x << 17); "
+                                        "bad = bad + stepped(x) + stepped((x | 9218868437227405312) & (0 - 1 - (n & 1) * 4503599627370495)); n = n + 1; } "
+                                        "if bad == 0 { return 7; } return 1;")
+     + " fn stepped(x: i64) -> i64 { let m: i64 = x & 9223372036854775807; let y: i64 = __mind_f64_to_bits(__mind_bits_to_f64(x)); "
+       "if m > 9218868437227405312 { if y == 9221120237041090560 { return 0; } return 1; } if y == x { return 0; } return 1; }", 7),
     # an array of f64 passed on as a value is its address, an integer
     ("bits_to_f64 of an array address", M("let a=[1.5, 2.0]; let x=__mind_bits_to_f64(a); if __mind_f64_to_bits(x) == a as i64 { return 7; } return 8;"), 7),
     ("pointer cast of an array address", M("let a=[1.5, 2.0]; let p:i64=a; let q=p as *const i64; return 7;"), 7),
 ]
 
-NAN_STEP = bytes.fromhex("4989C2 490FBAF23F 49BB000000000000F07F 4D39DA 7E0A 48B8000000000000F87F")
+NAN_STEP = bytes.fromhex("664C0F6EF8 66450F2EFF 7B0A 48B8000000000000F87F")
 
 # (label, source) — float shapes OUTSIDE the sound tier MUST refuse 0B.
 REFUSED = [
@@ -181,11 +188,11 @@ def main() -> int:
         fails += 0 if ok else 1
         detail = f"exit {rc}" if st == "OK" else st
         print(f"  {'PASS' if ok else 'FAIL'}  {lbl}: {detail} want {want & 0xFF}")
-    # the NaN step (nbn_rax) is an integer test: the image holds its bytes once and no ucomisd (66 0F 2E)
+    # the NaN step (nbn_rax): the image holds its bytes once, and no ucomisd of the low registers (66 0F 2E)
     image = emit(M("let z:f64=0.0; return __mind_f64_to_bits(z/z);"))
     ok = image.count(NAN_STEP) == 1 and b"\x66\x0f\x2e" not in image
     fails += not ok
-    print(f"  {'PASS' if ok else 'FAIL'}  the NaN step is an integer test")
+    print(f"  {'PASS' if ok else 'FAIL'}  the NaN step has its bytes")
     print("== REFUSED float shapes (MUST fail-closed to 0B, never wrong bytes) ==")
     for lbl, src in REFUSED:
         st, rc = run(src)

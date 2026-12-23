@@ -19,8 +19,8 @@
 // its bits show. A call of C code takes no f64 today (nbx_arg_ok, nb_fc_stage refuse
 // it); when it does, its f64 arguments and its f64 result are two more places.
 //
-// The step is a test of integers. A comparison of floats would leave the choice
-// of the bits to the floating point unit or to an optimizer.
+// The step asks the unit only whether the value is a NaN (it is unordered with
+// itself). The bits that replace it are a constant, so no unit chooses them.
 //
 // The same bytes on aarch64, value in x0:
 //   and x9, x0, #0x7fffffffffffffff ; mov x10, #0x7ff0000000000000 ;
@@ -38,21 +38,15 @@ pub fn nbn_nan() -> i64 {
     9221120237041090560
 }
 
-// The bits of +inf: the magnitude of a NaN is above it, of every other value not.
-pub fn nbn_inf() -> i64 {
-    9218868437227405312
-}
-
-// rax holds the bits of an f64: if (rax & 0x7FFFFFFFFFFFFFFF) > nbn_inf() then rax = nbn_nan().
-//   49 89 C2 mov r10,rax ; 49 0F BA F2 3F btr r10,63 ; 49 BB <inf> movabs r11,inf ;
-//   4D 39 DA cmp r10,r11 ; 7E 0A jle +10 ; 48 B8 <nan> movabs rax,nan
-// r10 and r11 carry no argument of a call and no value of the emitter.
+// rax holds the bits of an f64: when it is a NaN, rax = nbn_nan().
+//   66 4C 0F 6E F8 movq xmm15,rax ; 66 45 0F 2E FF ucomisd xmm15,xmm15 ; 7B 0A jnp +10 ;
+//   48 B8 <nan> movabs rax,nan
+// xmm15 carries no value: the scalar code uses xmm0 to xmm7, a function with a register
+// bank holds ymm0 to ymm14, and the vector intrinsics write ymm15 before they read it.
 pub fn nbn_rax(code: String) -> String {
-    let c1: String = nb_le(code, 4607949943578200393, 8);
-    let c2: String = nb_le(c1, 47945, 2);
-    let c3: String = nb_le(c2, nbn_inf(), 8);
-    let c4: String = nb_le(c3, 51870605629864269, 7);
-    nb_le(c4, nbn_nan(), 8)
+    let c1: String = nb_le(code, 1100398901146373222, 8);
+    let c2: String = nb_le(c1, 202619553054510, 6);
+    nb_le(c2, nbn_nan(), 8)
 }
 
 // The step on the f64 in the frame slot at `disp`.
