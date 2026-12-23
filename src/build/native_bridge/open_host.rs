@@ -15,7 +15,6 @@
 
 const NAME: &[u8] = b"__mind_open";
 const HOSTED: &[u8] = b"lane_open_hosted";
-const HELPER_DEF: &[u8] = b"fn lane_open_hosted(";
 const HELPER: &[u8] = b"
 fn lane_open_hosted(path: i64) -> i64 {
     let fd: i64 = __mind_open(path);
@@ -27,71 +26,68 @@ fn lane_open_hosted(path: i64) -> i64 {
 ";
 
 pub(super) fn host_open_errors(sources: &mut [Vec<u8>]) {
-    if sources
-        .iter()
-        .any(|src| src.windows(HELPER_DEF.len()).any(|w| w == HELPER_DEF))
-    {
-        return;
-    }
-    if !sources.iter().any(|src| contains_call(src)) {
-        return;
-    }
-    let mut defined = false;
-    for src in sources.iter_mut() {
-        if !contains_call(src) {
-            continue;
+    let mut helper = HELPER;
+    for src in sources.iter_mut().filter(|src| holds(src, NAME)) {
+        let code = code_only(src);
+        let mut out = Vec::with_capacity(src.len() + 16);
+        let mut from = 0;
+        while let Some(at) = next_call(&code, from) {
+            out.extend_from_slice(&src[from..at]);
+            out.extend_from_slice(HOSTED);
+            from = at + NAME.len();
         }
-        *src = rewrite_calls(src);
-        if !defined {
-            src.extend_from_slice(HELPER);
-            defined = true;
+        if from > 0 {
+            out.extend_from_slice(&src[from..]);
+            out.extend_from_slice(std::mem::take(&mut helper));
+            *src = out;
         }
     }
 }
 
-fn contains_call(src: &[u8]) -> bool {
-    scan(src).is_some()
+fn holds(src: &[u8], name: &[u8]) -> bool {
+    src.windows(name.len()).any(|w| w == name)
 }
 
-fn rewrite_calls(src: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(src.len() + 16);
+/// Does the code of `src` hold `name`, outside its literals and comments?
+pub(super) fn code_holds(src: &str, name: &str) -> bool {
+    src.contains(name) && holds(&code_only(src.as_bytes()), name.as_bytes())
+}
+
+/// `src` with spaces for the bytes of its string literals and of its comments. The length stays, so an offset in the result is an offset in `src`. Each search for a name reads this.
+fn code_only(src: &[u8]) -> Vec<u8> {
+    let mut out = src.to_vec();
     let mut i = 0;
     while i < src.len() {
-        if let Some(next) = scan(&src[i..]) {
-            let at = i + next;
-            out.extend_from_slice(&src[i..at]);
-            out.extend_from_slice(HOSTED);
-            i = at + NAME.len();
-        } else {
-            out.extend_from_slice(&src[i..]);
-            break;
-        }
+        let rest = &src[i..];
+        let len = match rest {
+            [b'/', b'/', ..] => rest.iter().position(|&b| b == b'\n').unwrap_or(rest.len()),
+            [b'"', ..] => {
+                let mut end = 1;
+                while end < rest.len() && rest[end] != b'"' {
+                    end += 1 + usize::from(rest[end] == b'\\');
+                }
+                rest.len().min(end + 1)
+            }
+            // The only character literals that hold a `"`.
+            [b'\'', b'"', b'\'', ..] => 3,
+            [b'\'', b'\\', b'"', b'\'', ..] => 4,
+            _ => 0,
+        };
+        out[i..i + len].fill(b' ');
+        i += len.max(1);
     }
     out
 }
 
-/// Offset of the next `__mind_open` call in `src`. A preceding identifier
+/// Offset of the next `__mind_open` call of `code` at or behind `from`. A preceding identifier
 /// character means this is a longer name, not the intrinsic.
-fn scan(src: &[u8]) -> Option<usize> {
-    let mut i = 0;
-    while i + NAME.len() <= src.len() {
-        if src[i..].starts_with(NAME) && !prev_ident(src, i) && call_paren(src, i + NAME.len()) {
-            return Some(i);
-        }
-        i += 1;
-    }
-    None
-}
-
-fn prev_ident(src: &[u8], i: usize) -> bool {
-    i > 0 && (src[i - 1].is_ascii_alphanumeric() || src[i - 1] == b'_')
-}
-
-fn call_paren(src: &[u8], mut j: usize) -> bool {
-    while j < src.len() && matches!(src[j], b' ' | b'\t' | b'\n' | b'\r') {
-        j += 1;
-    }
-    j < src.len() && src[j] == b'('
+fn next_call(code: &[u8], from: usize) -> Option<usize> {
+    let word = |b: &u8| b.is_ascii_alphanumeric() || *b == b'_';
+    (from..code.len()).find(|&i| {
+        code[i..].starts_with(NAME)
+            && !code[..i].last().is_some_and(word)
+            && code[i + NAME.len()..].trim_ascii_start().starts_with(b"(")
+    })
 }
 
 #[cfg(test)]
@@ -131,15 +127,44 @@ mod tests {
     }
 
     #[test]
-    fn a_second_pass_does_not_rewrite_the_helper() {
-        let mut sources = vec![b"fn main() -> i64 { return __mind_open(0); }\n".to_vec()];
+    fn a_user_function_with_the_name_of_the_helper_is_a_second_definition() {
+        // The admission refuses it by name; before, the call kept the raw `-errno`.
+        let mut sources = vec![
+            b"fn lane_open_hosted(p: i64) -> i64 { return p; }\nfn main() -> i64 { return __mind_open(0); }\n"
+                .to_vec(),
+        ];
         host_open_errors(&mut sources);
-        let once = sources[0].clone();
+        let text = String::from_utf8(sources[0].clone()).unwrap();
+        assert_eq!(text.matches("fn lane_open_hosted(").count(), 2);
+    }
+
+    #[test]
+    fn a_name_inside_a_literal_or_a_comment_stays() {
+        for kept in [
+            r#"string_len("__mind_open(p)")"#,
+            r#"f("a\"__mind_open(p)\\")"#,
+            r#"g('"', '\"', "__mind_open(p)")"#,
+            r#"g('é','"', "__mind_open(p)")"#,
+            "1; // it's \"__mind_open(p)\n",
+        ] {
+            let alone = format!("fn main() -> i64 {{ return {kept}; }}").into_bytes();
+            let mut sources = vec![alone.clone()];
+            host_open_errors(&mut sources);
+            assert_eq!(sources, vec![alone], "{kept}");
+            // A real call behind it, on the same line where the text has no line end.
+            let mut sources = vec![format!("{kept} + __mind_open(q)").into_bytes()];
+            host_open_errors(&mut sources);
+            let text = String::from_utf8(sources.remove(0)).unwrap();
+            assert!(
+                text.starts_with(&format!("{kept} + lane_open_hosted(q)")),
+                "{text}"
+            );
+        }
+        let named = "// fn lane_open_hosted(\nfn main() -> i64 { return __mind_open(0); }\n";
+        let mut sources = vec![named.as_bytes().to_vec()];
         host_open_errors(&mut sources);
-        assert_eq!(sources[0], once);
-        let text = String::from_utf8(once).unwrap();
-        assert_eq!(text.matches("__mind_open(").count(), 1);
-        assert_eq!(text.matches("lane_open_hosted(").count(), 2);
+        let text = String::from_utf8(sources.remove(0)).unwrap();
+        assert!(text.contains("return lane_open_hosted(0);"), "{text}");
     }
 
     #[test]

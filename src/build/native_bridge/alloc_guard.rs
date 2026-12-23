@@ -25,10 +25,11 @@
 //! move. An image with no dynamic size is returned unchanged, byte for byte.
 //!
 //! Fail-closed, per callee: an image that does not parse, is not UTF-8,
-//! already names that callee's guard, or has a call whose span does not start
+//! already names that callee's guard in its code, or has a call whose span does not start
 //! with the callee is not respelled for that callee, and admission refuses it
 //! as before. Naming one guard does not block the other.
 
+use super::open_host::code_holds;
 use crate::ast::Node;
 
 /// The guard's name: exactly as long as `__mind_alloc`.
@@ -81,7 +82,7 @@ pub(super) fn route_dynamic_sizes(sources: Vec<Vec<u8>>, lane_v1: bool) -> Vec<V
     let mut patches: Vec<(usize, &'static str)> = Vec::new();
     let mut definitions = String::new();
     for route in [ALLOC_ROUTE, REALLOC_ROUTE] {
-        if !text.contains(route.callee) || text.contains(route.guard) {
+        if !text.contains(route.callee) || code_holds(text, route.guard) {
             continue;
         }
         let sites = dynamic_sites(text, &route);
@@ -317,6 +318,9 @@ mod tests {
         let named = "fn __lane_alloc(n: i64) -> i64 { return n; } \
                      fn f(n: i64) -> i64 { return __mind_alloc(n); }";
         assert_eq!(route(&[named]), vec![named.to_string()]);
+        // The guard in a literal or a comment is no name.
+        let text = "fn f(n: i64) -> i64 { print(\"__lane_alloc\"); return __mind_alloc(n); } // __lane_alloc";
+        assert!(route(&[text])[0].contains("return __lane_alloc(n); }"));
         // Does not parse.
         let broken = "fn f(n: i64) -> i64 { return __mind_alloc(n); ";
         assert_eq!(route(&[broken]), vec![broken.to_string()]);
