@@ -20,6 +20,8 @@
 #[path = "operand_order_run/blocks.rs"]
 mod blocks;
 mod common;
+#[path = "operand_order_run/random.rs"]
+mod random;
 #[path = "operand_order_run/scopes.rs"]
 mod scopes;
 
