@@ -38,6 +38,13 @@ function exchanges(): Exchange[] {
   }));
 }
 
+/** The commands of the server: each string before a `=>` in its block `match cmd`, whatever the arm does. */
+function commandsOf(source: string): string[] {
+  const block = /^( +)match cmd \{\n([^]*?)^\1\}/m.exec(source);
+  if (!block) throw new Error("the source of the server has no block `match cmd`");
+  return [...block[2]!.matchAll(/"([^"]+)"(?=\s*(?:\|\s*"[^"]+"\s*)*(?:if\b[^{}]*?)?=>)/g)].map(m => m[1]!);
+}
+
 const SESSION = exchanges();
 const FRAMES = SESSION.filter(e => e.mark === ">");
 const REFUSED = SESSION.filter(e => e.mark === "x");
@@ -63,7 +70,7 @@ describe("MAP session — the codec", () => {
 
   it("has each command and each error code of the server", () => {
     const source = readFileSync(SERVER_SOURCE, "utf8").split("#[cfg(test)]")[0]!;
-    const commands = [...source.matchAll(/^ +"([^"]+)" => self\.handle_/gm)].map(m => m[1]!);
+    const commands = commandsOf(source);
     const codes = new Set(source.match(/\bE\d{3}\b/g));
     expect(commands.length).toBeGreaterThan(0);
     expect(codes.size).toBeGreaterThan(0);
@@ -75,6 +82,21 @@ describe("MAP session — the codec", () => {
     expect(commands.filter(c => !done(c))).toEqual([]);
     const seen = answers.flatMap(a => a.kind === "err" && a.code !== "" ? [a.code] : []);
     expect([...new Set([...seen, ...BUDGET_CODES])].sort()).toEqual([...codes].sort());
+  });
+});
+
+describe("MAP session — the reader of the command list", () => {
+  it("finds a command in each form of an arm", () => {
+    const arms = [
+      '"a" => self.handle_a(seq),', '"b" | "c" => self.handle_b(seq),', '"d"', '| "e" => Some(format!("={} ok", seq)),',
+      '"f" => {', '    self.handle_f(seq)', '}', '"g" if args == x => match args {', '    _ => None,', '},', '"h" => None,', '_ => None,',
+    ];
+    const source = `    match cmd {\n${arms.map(l => `        ${l}\n`).join("")}    }\n    "z" => None,\n`;
+    expect(commandsOf(source)).toEqual(["a", "b", "c", "d", "e", "f", "g", "h"]);
+  });
+
+  it("refuses a source without the list", () => {
+    expect(() => commandsOf('match name {\n    "a" => None,\n}\n')).toThrow("match cmd");
   });
 });
 
