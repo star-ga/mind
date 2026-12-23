@@ -79,6 +79,16 @@ fn mo_knows(mo: i64, f: i64, a: i64, len: i64) -> i64 {
     0
 }
 
+// 1 when only the name of a file can answer the path: one word that is no key.
+pub fn mo_by_stem(mo: i64, path: i64) -> i64 {
+    let a: i64 = mo_name_addr(mo, path);
+    let len: i64 = mo_name_len(mo, path);
+    if mo_file_of_key(mo, a, len) != 0 || find_byte(a, 0, len, 46) < len {
+        return 0;
+    }
+    1
+}
+
 // The file that a path names, or 0. A path that begins with `std` names a file of the project only
 // when that file has the whole path as its key. `words` = 0: what follows the key does not count,
 // for a closure, which has not read the file yet.

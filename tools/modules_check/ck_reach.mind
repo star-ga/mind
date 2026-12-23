@@ -1,0 +1,33 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Which files below the source folder an import brings into the set.
+
+import ck_case;
+
+pub fn ck_reach_cases(t: i64) -> i64 {
+    // The name of a file brings that file, and not the other one that has the same key.
+    ck_case(t, "rea-file-name");
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "import mod;\nfn main() -> i64 { mod.f() }\n");
+    ck_file(t, "src/n/a.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/n/a/mod.mind", "pub fn f() -> i64 { 42 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate crate.n.a");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.n.a");
+    // The key brings both, and a build refuses them.
+    ck_file(t, "src/main.mind", "import n.a;\nfn main() -> i64 { a.f() }\n");
+    ck_load(t, 2, "", "", "result 1\nerror scope::duplicate_module_path src/n/a/mod.mind:1:1\nbuild crate crate.n.a crate.n.a");
+    // Two files with the name: it names nothing, and none of them comes.
+    ck_file(t, "src/main.mind", "import mod;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/k/mod.mind", "pub fn h() -> i64 { 7 }\n");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate");
+    // The link that an editor leaves beside an open file counts only when the set is read.
+    ck_case(t, "rea-editor");
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_link(t, "user@host.1:1", "src/.#main.mind");
+    ck_load(t, 3, "", "", "result 0\nbuild crate");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate");
+    ck_load(t, 2, "", "", "result 2\nerror source::unreadable src/.#main.mind")
+}
