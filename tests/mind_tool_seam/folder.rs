@@ -165,7 +165,7 @@ fn a_folder_of_another_user_or_group_is_refused() {
     };
     for mode in [0o700, 0o755, 0o1777] {
         set(mode);
-        refused("belongs to the user 12345, not to root and not to you");
+        refused("belongs to another user, not to root and not to you");
     }
     chown(0, 12345).expect("chown");
     set(0o775);

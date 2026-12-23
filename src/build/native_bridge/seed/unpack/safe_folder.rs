@@ -46,10 +46,10 @@ fn fault(
     private: impl FnOnce() -> bool,
 ) -> Option<String> {
     if owner != 0 && owner != me {
-        return Some(format!(
-            "belongs to the user {owner}, not to root and not to you (user {me}). Set TMPDIR to a \
-             folder of your own"
-        ));
+        return Some(
+            "belongs to another user, not to root and not to you. Set TMPDIR to a folder of your own"
+                .to_string(),
+        );
     }
     let who = match mode {
         _ if mode & 0o1000 != 0 => return None,
@@ -88,7 +88,7 @@ mod tests {
     fn each_other_folder_is_refused_with_its_reason() {
         for mode in [0o700, 0o755, 0o1777] {
             let why = of(8, mode, true).expect("a folder of another user");
-            assert!(why.starts_with("belongs to the user 8, "), "{why}");
+            assert!(why.starts_with("belongs to another user, "), "{why}");
         }
         for owner in [0, 7] {
             for mode in [0o777, 0o757, 0o702] {
