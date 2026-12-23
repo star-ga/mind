@@ -7,8 +7,8 @@ Language rule (docs/errors.md, "Integer division trap"):
   * every other `/` truncates toward zero and every other `%` takes the sign
     of the dividend, at every signed width. The division by -1 is the negation,
     which wraps: MIN / -1 is MIN and MIN % -1 is 0, and neither ends the process.
-    The rows of testdata/native_div/ROWS.tsv hold these pairs. They run on the
-    native image only, because the MLIR build still ends on MIN / -1.
+    testdata/native_div/ROWS.tsv has these pairs (self_host_native_shadow_scope_smoke
+    runs them, native only: the MLIR build still ends on MIN / -1).
   * `<<` and `>>` (arithmetic for i64) use the count modulo 64 (`count & 63`),
     for every count including >= 64 and negative counts.
 
@@ -657,21 +657,6 @@ def host_fold_checks(so, d: pathlib.Path) -> bool:
     return ok
 
 
-def row_checks(sh, d: pathlib.Path) -> bool:
-    """Every program of testdata/native_div/ROWS.tsv ends with the exit of its row on the native image."""
-    lines = (_HERE / "testdata" / "native_div" / "ROWS.tsv").read_text().splitlines()
-    rows = [ln.split("\t") for ln in lines if ln and not ln.startswith("#")]
-    wrong = []
-    for name, want, src in rows:
-        elf = sh.elf(src + "\n")
-        got = str(run(write_exec(d / "row.native.elf", elf), [])[0]) if elf else "REFUSED"
-        if got != want:
-            wrong.append(f"{name}: {got} for {want}")
-    good = not wrong and len(rows) >= 400
-    check(good, f"division rows, native: {len(rows) - len(wrong)} of {len(rows)} right {wrong[:6]}")
-    return good
-
-
 class NoteCheck:
     """The stage entry's image, cross-checked against the strict entry.
 
@@ -792,7 +777,6 @@ def main() -> int:
             ok = ok and good
             check(good, f"{name}: native=(exit {gn[0]}) mlir=(exit {gm[0]}) expected=(exit {want_exit})")
         ok = host_fold_checks(so, d) and ok
-        ok = row_checks(sh, d) and ok
     # both note kinds must occur, or one leg of the cross-check never ran
     good = not sh.bad and sh.counts[1] > 0 and sh.counts[2] > 0
     ok = ok and good

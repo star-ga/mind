@@ -44,8 +44,8 @@ What runs:
      programs (a block-local name re-declared after the block, the same name in
      both branches, in sibling loop bodies); they are not shadows to the Rust
      guard and must keep separate storage under every compiler.
-     The rows of testdata/native_names/ROWS.tsv declare a name again with the other
-     type (i64, f64) in every kind of block: each must run to the exit of its row.
+     The rows of _native_rows.py (names again with the other type,
+     `/` and `%`, parentheses) must each run to the exit of its row.
   5. stage1 must carry the scoped-nested-bindings capability mark
      (`nb_cap_scoped_nested_bindings`: movabs rax, "nbscope1"), the bytes the Rust
      bridge looks for before admitting the proven shadow shapes.
@@ -85,6 +85,7 @@ import tempfile
 HERE = pathlib.Path(__file__).parent.resolve()
 sys.path.insert(0, str(HERE))
 from _exec_retry import check_exec_retry, exec_run  # noqa: E402
+from _native_rows import check_paren_rows, check_value_rows, native_exit  # noqa: E402
 from _stdlib_manifest import seed_blob  # noqa: E402
 from _selfhost_sources import compiler_library, self_mode_image  # noqa: E402
 from _shadow_scope_lang import (  # noqa: E402
@@ -115,28 +116,6 @@ def build_stage1(cache: pathlib.Path) -> pathlib.Path:
     os.chmod(tmp, 0o755)
     os.replace(tmp, out)
     return out
-
-
-def native_exit(stage1: pathlib.Path, src: str, wd: pathlib.Path, name: str, std: bool = True):
-    """('ok', exit) | ('refused', rc) | ('crash', detail). std=False: no std modules in front of the program."""
-    blob = seed_blob() if std else b""
-    combined = blob + src.encode()
-    img = struct.pack("<qq", len(blob), len(combined)) + combined
-    r = exec_run([str(stage1)], img, capture_output=True, timeout=600)
-    if r.returncode != 0 or r.stdout[:4] != b"\x7fELF":
-        if r.returncode < 0:
-            return "crash", f"stage1 signal {r.returncode}"
-        return "refused", r.returncode
-    p = wd / f"{name}.nat"
-    p.write_bytes(r.stdout)
-    os.chmod(p, 0o755)
-    try:
-        e = exec_run([str(p)], capture_output=True, timeout=60)
-    except subprocess.TimeoutExpired:
-        return "crash", "elf did not exit within 60 s (hang)"
-    if e.returncode < 0:
-        return "crash", f"elf signal {e.returncode}"
-    return "ok", e.returncode
 
 
 def so_lib():
@@ -536,47 +515,6 @@ def shadow_refusal(got) -> bool:
             and ("native.block_shadow" in got[2] or "native.loop_body_shadow" in got[2]))
 
 
-def check_name_rows(st, wd):
-    """Every program of testdata/native_names/ROWS.tsv has the exit of its row; a refusal is a failure too."""
-    rows = [ln.split("\t") for ln in (HERE / "testdata" / "native_names" / "ROWS.tsv").read_text().splitlines()
-            if ln and not ln.startswith("#")]
-    bad = [(k, want, got) for k, want, src in rows
-           if (got := native_exit(st, src + "\n", wd, f"nm_{k}")) != ("ok", int(want))]
-    for k, want, got in bad:
-        print(f"  FAIL  name row {k}: native={got[0]}:{got[1]} want={want}")
-    print(f"  {'FAIL' if bad or len(rows) < 100 else 'PASS'}  name rows: {len(rows) - len(bad)} of {len(rows)} right")
-    return len(bad) + (len(rows) < 100)
-
-
-def check_paren_rows(st, wd):
-    """testdata/native_parens/ROWS.tsv: each program has the status of its row, and a redundant parenthesis
-    changes no byte in front of the evidence note (whose hash follows the reference, which tells `-(5)` from `-5`)."""
-    rows = [ln.split("\t") for ln in (HERE / "testdata" / "native_parens" / "ROWS.tsv").read_text().splitlines()
-            if ln and not ln.startswith("#")]
-    bad = 0
-    for k, want, src, bare in rows:
-        got = native_exit(st, src.replace("\\n", "\n") + "\n", wd, f"pr_{k}", std=False)
-        ok = got[0] == "refused" if want == "REFUSED" else got == ("ok", int(want))
-        if ok and bare != "-":
-            twin = native_exit(st, bare.replace("\\n", "\n") + "\n", wd, f"pb_{k}", std=False)
-            ok = twin == got and code_bytes(wd / f"pr_{k}.nat") == code_bytes(wd / f"pb_{k}.nat")
-            got = got + ("" if ok else f"without parentheses: {twin}",)
-        bad += not ok
-        if not ok:
-            print(f"  FAIL  paren row {k}: native={got} want={want}")
-    print(f"  {'FAIL' if bad or len(rows) < 160 else 'PASS'}  paren rows: {len(rows) - bad} of {len(rows)} right")
-    return bad + (len(rows) < 160)
-
-
-def code_bytes(elf: pathlib.Path) -> bytes:
-    """The image up to its PT_NOTE segment."""
-    o = elf.read_bytes()
-    phoff, phnum = struct.unpack_from("<Q", o, 32)[0], struct.unpack_from("<H", o, 56)[0]
-    notes = [struct.unpack_from("<Q", o, phoff + 56 * i + 8)[0] for i in range(phnum)
-             if struct.unpack_from("<I", o, phoff + 56 * i)[0] == 4]
-    return o[:min(notes)]
-
-
 def check_fixtures(st, wd, lib):
     fails = 0
     for k, (src, want) in FIXTURES.items():
@@ -627,7 +565,7 @@ def main(argv=None) -> int:
     fails = check_exec_retry(td)  # the busy-exec retry of every exec below works
     fails += check_paren_rows(st, td)
     fails += check_fixtures(st, td, lib)
-    fails += check_name_rows(st, td)
+    fails += check_value_rows(st, td)
     has_mark = MARK in st.read_bytes()
     fails += not has_mark
     print(f"  {'PASS' if has_mark else 'FAIL'}  stage1 carries the scoped-nested-bindings mark "
