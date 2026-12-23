@@ -57,16 +57,23 @@ pub fn nb_sha256_round(v: i64, w_addr: i64, rnd: i64) -> i64 {
     let vf: i64 = __mind_load_i64(v + 5 * 8);
     let vg: i64 = __mind_load_i64(v + 6 * 8);
     let vh: i64 = __mind_load_i64(v + 7 * 8);
-    let t1: i64 = nb_mask32(vh + nb_bsig1(ve) + nb_ch(ve, vf, vg) + nb_k_word(rnd) + nb_w_get(w_addr, rnd));
-    let t2: i64 = nb_mask32(nb_bsig0(va) + nb_maj(va, vb, vc));
+    // The word two times in 64 bits: `>> n` with n under 32 has the rotated word in its low
+    // half. The bits above are cut by the last mask.
+    let e2: i64 = ve | (ve << 32);
+    let a2: i64 = va | (va << 32);
+    let ch: i64 = vg ^ (ve & (vf ^ vg));
+    let maj: i64 = (va & vb) | (vc & (va | vb));
+    let wk: i64 = __mind_load_i64(w_addr + rnd * 8) + __mind_load_i64(w_addr + 512 + rnd * 8);
+    let t1: i64 = (vh + ((e2 >> 6) ^ (e2 >> 11) ^ (e2 >> 25)) + ch + wk) & 4294967295;
+    let t2: i64 = ((a2 >> 2) ^ (a2 >> 13) ^ (a2 >> 22)) + maj;
     __mind_store_i64(v + 7 * 8, vg);
     __mind_store_i64(v + 6 * 8, vf);
     __mind_store_i64(v + 5 * 8, ve);
-    __mind_store_i64(v + 4 * 8, nb_mask32(vd + t1));
+    __mind_store_i64(v + 4 * 8, (vd + t1) & 4294967295);
     __mind_store_i64(v + 3 * 8, vc);
     __mind_store_i64(v + 2 * 8, vb);
     __mind_store_i64(v + 1 * 8, va);
-    __mind_store_i64(v + 0 * 8, nb_mask32(t1 + t2));
+    __mind_store_i64(v + 0 * 8, (t1 + t2) & 4294967295);
     0
 }
 
@@ -95,10 +102,14 @@ pub fn nb_sha256_wsched_loop(w_addr: i64, wj: i64) -> i64 {
     if wj >= 64 {
         return 0;
     }
-    let s0: i64 = nb_ssig0(nb_w_get(w_addr, wj - 15));
-    let s1: i64 = nb_ssig1(nb_w_get(w_addr, wj - 2));
-    let val: i64 = nb_mask32(nb_w_get(w_addr, wj - 16) + s0 + nb_w_get(w_addr, wj - 7) + s1);
-    let _s2: i64 = nb_w_set(w_addr, wj, val);
+    let at: i64 = w_addr + wj * 8;
+    let x: i64 = __mind_load_i64(at - 120);
+    let y: i64 = __mind_load_i64(at - 16);
+    let x2: i64 = x | (x << 32);
+    let y2: i64 = y | (y << 32);
+    let s0: i64 = (x2 >> 7) ^ (x2 >> 18) ^ (x >> 3);
+    let s1: i64 = (y2 >> 17) ^ (y2 >> 19) ^ (y >> 10);
+    __mind_store_i64(at, (__mind_load_i64(at - 128) + s0 + __mind_load_i64(at - 56) + s1) & 4294967295);
     nb_sha256_wsched_loop(w_addr, wj + 1)
 }
 
@@ -109,6 +120,15 @@ pub fn nb_sha256_vinit_loop(v: i64, h_addr: i64, vi: i64) -> i64 {
     }
     __mind_store_i64(v + vi * 8, __mind_load_i64(h_addr + vi * 8));
     nb_sha256_vinit_loop(v, h_addr, vi + 1)
+}
+
+// The 64 constants of the rounds behind the 64 words of W, one time for each hash.
+pub fn nb_sha256_k_loop(w_addr: i64, k: i64) -> i64 {
+    if k >= 64 {
+        return 0;
+    }
+    __mind_store_i64(w_addr + 512 + k * 8, nb_k_word(k));
+    nb_sha256_k_loop(w_addr, k + 1)
 }
 
 // 64 rounds, indices rnd..63 (state is memory-backed so this carries only rnd).
@@ -192,4 +212,56 @@ pub fn nb_sha256_out_loop(h_addr: i64, out_addr: i64, di: i64) -> i64 {
     __mind_store_i8(out_addr + di * 4 + 2, (word >> 8) & 255);
     __mind_store_i8(out_addr + di * 4 + 3, word & 255);
     nb_sha256_out_loop(h_addr, out_addr, di + 1)
+}
+
+// nb_sha256 — FIPS 180-4 SHA-256 over `in_len` stride-1 bytes at `in_addr`,
+// writing the 32-byte big-endian digest to `out_addr` (stride-1, H0 high byte
+// first). Mirrors `mini_sha256` / std/sha256.mind's `sha256` byte-for-byte.
+pub fn nb_sha256(in_addr: i64, in_len: i64, out_addr: i64) -> i64 {
+    // Process complete input blocks in place, then materialize only the final
+    // padded 64/128-byte tail. The old path copied the whole input into a second
+    // padded buffer; for a self-compile trace this retained another ~669 KiB in
+    // the fixed bump arena even though SHA never mutates a complete input block.
+    // Every tail byte consumed below is initialized before compression.
+    let tail: i64 = in_len & 63;
+    let tail_padded: i64 = if tail < 56 {
+        64
+    } else {
+        128
+    };
+    let full_blocks: i64 = in_len / 64;
+    let tail_buf: i64 = __mind_alloc(tail_padded);
+    let _ci: i64 = nb_sha256_copyin_loop(tail_buf, in_addr + full_blocks * 64, tail, 0);
+    __mind_store_i8(tail_buf + tail, 128);
+    let len_off: i64 = tail_padded - 8;
+    let _zi: i64 = nb_sha256_zero_loop(tail_buf, tail + 1, len_off);
+    // 64-bit big-endian bit-length.
+    let bit_len: i64 = in_len * 8;
+    let blen_hi: i64 = (bit_len >> 32) & 4294967295;
+    let blen_lo: i64 = bit_len & 4294967295;
+    __mind_store_i8(tail_buf + len_off + 0, (blen_hi >> 24) & 255);
+    __mind_store_i8(tail_buf + len_off + 1, (blen_hi >> 16) & 255);
+    __mind_store_i8(tail_buf + len_off + 2, (blen_hi >> 8) & 255);
+    __mind_store_i8(tail_buf + len_off + 3, blen_hi & 255);
+    __mind_store_i8(tail_buf + len_off + 4, (blen_lo >> 24) & 255);
+    __mind_store_i8(tail_buf + len_off + 5, (blen_lo >> 16) & 255);
+    __mind_store_i8(tail_buf + len_off + 6, (blen_lo >> 8) & 255);
+    __mind_store_i8(tail_buf + len_off + 7, blen_lo & 255);
+    // H state, stride-8.
+    let h_addr: i64 = __mind_alloc(64);
+    let _hi: i64 = nb_sha256_hinit_loop(h_addr, 0);
+    // Per-invocation compression scratch. The old implementation allocated a
+    // fresh 512-byte schedule + 64-byte working state for EVERY 64-byte block;
+    // the fixed native bump arena retained all of that dead scratch until the
+    // outer trace-hash reclaim. One private pair per hash keeps concurrent hash
+    // invocations independent while bounding scratch to 1104 arena bytes total.
+    // W, then the constants of the rounds.
+    let w_addr: i64 = __mind_alloc(1024);
+    let _ki: i64 = nb_sha256_k_loop(w_addr, 0);
+    let v: i64 = __mind_alloc(64);
+    // Complete input blocks are read directly; the final one/two blocks come
+    // from the private initialized tail buffer. Scratch remains invocation-local.
+    let _fb: i64 = nb_sha256_blocks_loop(in_addr, h_addr, w_addr, v, 0, full_blocks);
+    let _tb: i64 = nb_sha256_blocks_loop(tail_buf, h_addr, w_addr, v, 0, tail_padded / 64);
+    nb_sha256_out_loop(h_addr, out_addr, 0)
 }

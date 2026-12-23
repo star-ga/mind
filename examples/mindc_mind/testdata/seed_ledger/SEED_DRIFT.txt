@@ -158,3 +158,4 @@ examples/mindc_mind/nb_number.mind	55ca8dbdc	new part, not in the seed yet
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_number.mind	55ca8dbdc	new part, no G2 row (as for the other parts)
 examples/mindc_mind/nb_name_reach.mind	0e5a929ac	new part, not in the seed yet
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_name_reach.mind	0e5a929ac	new part, no G2 row (as for the other parts)
+examples/mindc_mind/nb_synth_sha2.mind	7278a9080	the hash function and cheaper rounds; no image changes

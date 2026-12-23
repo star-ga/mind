@@ -39306,56 +39306,6 @@ pub fn nb_emit_params(st: NbState, buf: i64, params_addr: i64, n_params: i64, i:
 // ---- the sha256 loops: the per-word helpers recurse to a fixed depth (64 or
 // fewer); the walk over the message blocks (nb_sha256_blocks_loop) is a loop. ----
 
-// nb_sha256 — FIPS 180-4 SHA-256 over `in_len` stride-1 bytes at `in_addr`,
-// writing the 32-byte big-endian digest to `out_addr` (stride-1, H0 high byte
-// first). Mirrors `mini_sha256` / std/sha256.mind's `sha256` byte-for-byte.
-pub fn nb_sha256(in_addr: i64, in_len: i64, out_addr: i64) -> i64 {
-    // Process complete input blocks in place, then materialize only the final
-    // padded 64/128-byte tail. The old path copied the whole input into a second
-    // padded buffer; for a self-compile trace this retained another ~669 KiB in
-    // the fixed bump arena even though SHA never mutates a complete input block.
-    // Every tail byte consumed below is initialized before compression.
-    let tail: i64 = in_len & 63;
-    let tail_padded: i64 = if tail < 56 {
-        64
-    } else {
-        128
-    };
-    let full_blocks: i64 = in_len / 64;
-    let tail_buf: i64 = __mind_alloc(tail_padded);
-    let _ci: i64 = nb_sha256_copyin_loop(tail_buf, in_addr + full_blocks * 64, tail, 0);
-    __mind_store_i8(tail_buf + tail, 128);
-    let len_off: i64 = tail_padded - 8;
-    let _zi: i64 = nb_sha256_zero_loop(tail_buf, tail + 1, len_off);
-    // 64-bit big-endian bit-length.
-    let bit_len: i64 = in_len * 8;
-    let blen_hi: i64 = (bit_len >> 32) & 4294967295;
-    let blen_lo: i64 = bit_len & 4294967295;
-    __mind_store_i8(tail_buf + len_off + 0, (blen_hi >> 24) & 255);
-    __mind_store_i8(tail_buf + len_off + 1, (blen_hi >> 16) & 255);
-    __mind_store_i8(tail_buf + len_off + 2, (blen_hi >> 8) & 255);
-    __mind_store_i8(tail_buf + len_off + 3, blen_hi & 255);
-    __mind_store_i8(tail_buf + len_off + 4, (blen_lo >> 24) & 255);
-    __mind_store_i8(tail_buf + len_off + 5, (blen_lo >> 16) & 255);
-    __mind_store_i8(tail_buf + len_off + 6, (blen_lo >> 8) & 255);
-    __mind_store_i8(tail_buf + len_off + 7, blen_lo & 255);
-    // H state, stride-8.
-    let h_addr: i64 = __mind_alloc(64);
-    let _hi: i64 = nb_sha256_hinit_loop(h_addr, 0);
-    // Per-invocation compression scratch. The old implementation allocated a
-    // fresh 512-byte schedule + 64-byte working state for EVERY 64-byte block;
-    // the fixed native bump arena retained all of that dead scratch until the
-    // outer trace-hash reclaim. One private pair per hash keeps concurrent hash
-    // invocations independent while bounding scratch to 592 arena bytes total.
-    let w_addr: i64 = __mind_alloc(512);
-    let v: i64 = __mind_alloc(64);
-    // Complete input blocks are read directly; the final one/two blocks come
-    // from the private initialized tail buffer. Scratch remains invocation-local.
-    let _fb: i64 = nb_sha256_blocks_loop(in_addr, h_addr, w_addr, v, 0, full_blocks);
-    let _tb: i64 = nb_sha256_blocks_loop(tail_buf, h_addr, w_addr, v, 0, tail_padded / 64);
-    nb_sha256_out_loop(h_addr, out_addr, 0)
-}
-
 // nb_sha256_note(mic3_addr, mic3_len) — sha256 the pure-MIND mic@3 EmitState.buf
 // bytes (stride-1 String storage == the stride-1 byte view nb_sha256 reads) into
 // a fresh 32-byte out buffer; returns its address, or 0 on a degenerate empty

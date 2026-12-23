@@ -54,7 +54,6 @@ main.mind	nb_narrowadd8_wrap	bound	128	1	code	a constant of an algorithm or of a
 main.mind	nb_patch_jmps	bound	64	1	walk	a range longer than this is split in halves
 main.mind	nb_rfl_find	bound	64	1	code	a constant of an algorithm or of a fixed text
 main.mind	nb_rfl_purge	bound	64	1	code	a constant of an algorithm or of a fixed text
-main.mind	nb_sha256	block	512	1	code	a constant of an algorithm or of a fixed text
 main.mind	nb_stack_tok_cap	cap	nb_stack_tok_cap	1	named	tokens that the stack or the arena of the running compiler can hold: refused as a capacity limit
 main.mind	nb_stream_decl_list	bound	256	1	unnamed	depth of an expression with stream use
 main.mind	nb_stream_decl_node	bound	256	1	unnamed	depth of an expression with stream use
@@ -136,6 +135,8 @@ nb_opt_licm.mind	nbl_depth_cap	cap	nbl_depth_cap	1	sound	nested loops: deeper on
 nb_strlit_pre.mind	slp_bal	block	528	1	sink	brackets round, or length of, a string literal: past it the twin leaves the module and the image has a source note
 nb_strlit_pre.mind	slp_bal_tok	bound	64	1	sink	brackets round, or length of, a string literal: past it the twin leaves the module and the image has a source note
 nb_strlit_pre.mind	slp_pad	bound	65536	1	sink	brackets round, or length of, a string literal: past it the twin leaves the module and the image has a source note
+nb_synth_sha2.mind	nb_sha256	block	1024	1	code	a constant of an algorithm or of a fixed text
+nb_synth_sha2.mind	nb_sha256_k_loop	bound	64	1	code	a constant of an algorithm or of a fixed text
 nb_synth_sha2.mind	nb_sha256_round_loop	bound	64	1	code	a constant of an algorithm or of a fixed text
 nb_synth_sha2.mind	nb_sha256_wsched_loop	bound	64	1	code	a constant of an algorithm or of a fixed text
 nb_walk_ask.mind	nb_at_add	bound	1024	1	sound	names of one function: one more sets the flag that every name is in the table, so each value is copied
