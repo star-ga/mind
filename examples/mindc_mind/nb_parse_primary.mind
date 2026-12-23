@@ -38,7 +38,7 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
     }
 
     if k == tk_minus() {
-        let operand: ParseResult = parse_primary_ns(toks, pos + 1, buf, no_struct);
+        let operand: ParseResult = parse_operand_ns(toks, pos + 1, buf, no_struct);
         let opnode: i64 = pr_node(operand);
         // `-<bare source int literal>` constant-folds to a single negative CONST
         // at PARSE time — in EVERY expression position (binop operand, paren,
@@ -71,7 +71,7 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
     }
 
     if k == tk_bang() {
-        let operand: ParseResult = parse_primary_ns(toks, pos + 1, buf, no_struct);
+        let operand: ParseResult = parse_operand_ns(toks, pos + 1, buf, no_struct);
         let opnode: i64 = pr_node(operand);
         let notn: i64 = ast_new_not(lo, ast_span_hi(opnode), opnode);
         return pr_new(pr_pos(operand), notn);

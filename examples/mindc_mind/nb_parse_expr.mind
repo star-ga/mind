@@ -201,6 +201,34 @@ pub fn parse_postfix_rest(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResu
             }
         }
     }
+    let one: ParseResult = parse_postfix_one(toks, pos, buf, recv);
+    if pr_pos(one) == pos {
+        return one;
+    }
+    parse_postfix_rest(toks, pr_pos(one), buf, pr_node(one))
+}
+
+// The operand of a unary `-` or `!`: a primary with each index, field, tuple slot and
+// method behind it. An `as` is no part of it: `-x as u8` is `(-x) as u8`.
+pub fn parse_operand_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseResult {
+    let prim: ParseResult = parse_primary_ns(toks, pos, buf, no_struct);
+    parse_operand_rest(toks, pr_pos(prim), buf, pr_node(prim))
+}
+
+pub fn parse_operand_rest(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResult {
+    if at_eof(toks, pos) == 1 {
+        return pr_new(pos, recv);
+    }
+    let one: ParseResult = parse_postfix_one(toks, pos, buf, recv);
+    if pr_pos(one) == pos {
+        return one;
+    }
+    parse_operand_rest(toks, pr_pos(one), buf, pr_node(one))
+}
+
+// One postfix of `recv` at `pos`, or `recv` at the same place when there is none. The cast is
+// not among them.
+pub fn parse_postfix_one(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResult {
     // `EXPR[IDX]` index postfix (fixed i64 arrays). Binds tighter than any
     // infix operator (consumed here BEFORE parse_pratt), so `a[0] + a[1]`
     // parses `(a[0]) + (a[1])`. The index is a full expression (no_struct
@@ -216,7 +244,7 @@ pub fn parse_postfix_rest(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResu
             return pr_new(after_idx, pnode);
         }
         let ix: i64 = ast_new_index(ast_span_lo(recv), tok_hi(toks, after_idx), recv, pr_node(idx_res));
-        return parse_postfix_rest(toks, after_idx + 1, buf, ix);
+        return pr_new(after_idx + 1, ix);
     }
     if tok_kind(toks, pos) != tk_dot() {
         return pr_new(pos, recv);
@@ -237,7 +265,7 @@ pub fn parse_postfix_rest(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResu
         let tn_hi: i64 = tok_hi(toks, pos + 1);
         let tidx: i64 = ast_new_leaf(ast_int_lit(), tok_lo(toks, pos + 1), tn_hi);
         let tix: i64 = ast_new_index(ast_span_lo(recv), tn_hi, recv, tidx);
-        return parse_postfix_rest(toks, pos + 2, buf, tix);
+        return pr_new(pos + 2, tix);
     }
     // `.N.M` nested tuple access: the lexer fuses `N.M` into ONE tk_float token
     // (`<digits>.<digits>`), so split it at the interior `.` into TWO chained
@@ -251,7 +279,7 @@ pub fn parse_postfix_rest(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResu
         let tx1: i64 = ast_new_index(ast_span_lo(recv), tdp, recv, ti1);
         let ti2: i64 = ast_new_leaf(ast_int_lit(), tdp + 1, tf_hi);
         let tx2: i64 = ast_new_index(ast_span_lo(recv), tf_hi, tx1, ti2);
-        return parse_postfix_rest(toks, pos + 2, buf, tx2);
+        return pr_new(pos + 2, tx2);
     }
     if tok_kind(toks, pos + 1) != tk_ident() {
         return pr_new(pos, recv);
@@ -274,19 +302,19 @@ pub fn parse_postfix_rest(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResu
         let mopen: i64 = pos + 3;
         if tok_kind(toks, mopen) == tk_rparen() {
             let mnode0: i64 = mc_new_method(mrecv_lo, tok_hi(toks, mopen), recv, m_lo, m_hi, 0);
-            return parse_postfix_rest(toks, mopen + 1, buf, mnode0);
+            return pr_new(mopen + 1, mnode0);
         }
         let margs: ParseResult = parse_args_rest(toks, mopen, buf, vec_new());
         let m_after: i64 = pr_pos(margs);
         let m_argc: i64 = ast_aux(pr_node(margs));
         let mnode: i64 = mc_new_method(mrecv_lo, tok_hi(toks, m_after), recv, m_lo, m_hi, m_argc);
-        return parse_postfix_rest(toks, m_after + 1, buf, mnode);
+        return pr_new(m_after + 1, mnode);
     }
     let field_lo: i64 = tok_lo(toks, pos + 1);
     let field_hi: i64 = tok_hi(toks, pos + 1);
     let recv_lo: i64 = ast_span_lo(recv);
     let fa: i64 = ast_new_field(recv_lo, field_hi, recv, field_lo, field_hi);
-    parse_postfix_rest(toks, pos + 2, buf, fa)
+    pr_new(pos + 2, fa)
 }
 
 pub fn parse_pratt(toks: Vec, pos: i64, buf: i64, lhs: i64, min_prec: i64) -> ParseResult {
