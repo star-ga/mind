@@ -361,11 +361,11 @@ pub fn nbnc_number(c: i64, v: i64) -> i64 {
     if ast_span_lo(v) == ast_span_hi(v) {
         return 0;
     }
-    let b: i64 = load_byte(__mind_load_i64(c), ast_span_lo(v));
-    if b < 48 {
-        return 1;
-    }
-    if b > 57 {
+    let src: i64 = __mind_load_i64(c);
+    let lo: i64 = ast_span_lo(v);
+    // A minus directly in front of the digits is a part of the literal.
+    let b: i64 = load_byte(src, lo + nbnc_one_of(load_byte(src, lo), 45, 45, 45, 45));
+    if (b - 48) * (57 - b) < 0 {
         return 1;
     }
     0
