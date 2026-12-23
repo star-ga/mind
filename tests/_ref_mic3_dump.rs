@@ -182,9 +182,12 @@ fn combined_module(user_src: &str) -> (libmind::ast::Module, Vec<String>) {
 
     let mut combined = libmind::ast::Module::default();
     let keep: BTreeSet<&str> = KEEP.iter().copied().collect();
-    for (path, std_module) in libmind::project::stdlib::parsed_stdlib_modules() {
+    // Parsed one time for all programs of a run.
+    static STD: std::sync::OnceLock<Vec<(String, libmind::ast::Module)>> =
+        std::sync::OnceLock::new();
+    for (path, std_module) in STD.get_or_init(libmind::project::stdlib::parsed_stdlib_modules) {
         if keep.contains(path.as_str()) {
-            combined.items.extend(std_module.items);
+            combined.items.extend(std_module.items.iter().cloned());
         }
     }
     combined.items.extend(module.items);
@@ -278,6 +281,40 @@ fn dump_ref() {
         ir.instrs.len()
     );
     eprintln!("KEPT main: untyped_eq={}", kept.len());
+}
+
+// The same reference for a folder of programs in one process: each `X.mind` of `$MIND_REF_LIST_DIR` gets `X.note`, the hash of
+// its seeded and pruned module, or the word `none` when the front end refuses it. A file with no note after the run is an error of
+// the run. check_trace_rows of examples/mindc_mind/_native_rows.py is the reader. Each thread has its own struct registry.
+#[test]
+#[ignore = "driven by the trace note gate with MIND_REF_LIST_DIR"]
+fn dump_ref_list() {
+    let dir = std::env::var("MIND_REF_LIST_DIR").expect("MIND_REF_LIST_DIR");
+    let jobs: usize =
+        std::env::var("MIND_REF_LIST_JOBS").map_or(4, |j| j.parse().expect("a number"));
+    let files: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "mind"))
+        .collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let work = || {
+        while let Some(file) = files.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+            let note = std::panic::catch_unwind(|| {
+                note_of(&ref_ir(&std::fs::read_to_string(file).unwrap()).0)
+            });
+            let text = note.unwrap_or_else(|_| "none".to_string());
+            std::fs::write(file.with_extension("note"), text).unwrap();
+        }
+    };
+    std::thread::scope(|scope| {
+        for _ in 0..jobs {
+            std::thread::Builder::new()
+                .stack_size(256 << 20)
+                .spawn_scoped(scope, work)
+                .unwrap();
+        }
+    });
 }
 
 // Regression gate for the oracle itself (runs in normal `cargo test`, writes
