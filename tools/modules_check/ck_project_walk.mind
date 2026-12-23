@@ -148,7 +148,7 @@ fn ck_pro_link_left_out(t: i64) -> i64 {
     ck_pro_walk(t, "pro-link-with-name-target", "lib/b.mind");
     ck_link(t, "../lib", "src/target");
     ck_pro_walk_nothing(t);
-    // The link does not tell which of the two names it has as its target.
+    // The target of a link is found by its identity, and this file has two names.
     ck_pro_walk(t, "pro-link-two-names", "src/n/b.mind");
     ck_number(t, ck_run(ck_memory(t), "/bin/ln", ck_join(ck_memory(t), ck_here(t), "src/n/b.mind"), ck_join(ck_memory(t), ck_here(t), "src/n/c.mind"), 0), 0);
     ck_link(t, "n/b.mind", "src/z.mind");
@@ -170,6 +170,10 @@ fn ck_pro_link_outside(t: i64) -> i64 {
     ck_load(t, 2, "", "", "result 2\nerror manifest::path p/src/o");
     ck_load(t, 0, "", "", "result 0\nnote manifest::path p/src/o\nbuild crate crate.o.x");
     ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate");
+    // A folder whose path begins with the letters of the project is outside too.
+    ck_pro_outside(t, "pro-link-outside-prefix", "../../p2", "p/src/q");
+    ck_file(t, "p2/x.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::path p/src/q");
     ck_pro_outside(t, "pro-link-file-outside", "../../o/x.mind", "p/src/x.mind");
     ck_load(t, 2, "", "", "result 2\nerror manifest::path p/src/x.mind");
     ck_load(t, 0, "", "", "result 0\nnote manifest::path p/src/x.mind\nbuild crate crate.x");

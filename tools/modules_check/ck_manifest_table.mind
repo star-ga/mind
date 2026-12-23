@@ -113,7 +113,7 @@ fn ck_man_bad_arrays(t: i64) -> i64 {
     ck_man_lines(t, "man-array-no-comma", "[build]\nentry = \"src/app.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/app.mind\" \"src/a.mind\"]\n");
     ck_man_bad(t, "line 9, column 27");
     ck_man_lines(t, "man-array-open", "[build]\nentry = \"src/app.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/app.mind\", \"src/a.mind\"\n");
-    ck_man_bad(t, ", column ");
+    ck_man_bad(t, "line 10, column 1: `,` or `]` is expected here");
     ck_man_tool(t, "man-array-comma-first", "a = [,]\n");
     ck_man_bad(t, "line 8, column 6")
 }

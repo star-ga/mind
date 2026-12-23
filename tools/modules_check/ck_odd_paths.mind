@@ -1,0 +1,198 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The same file and the same folder in other spellings, and trees at the limits: many files, a long
+// name, a path at the limit of the system.
+
+import ck_case;
+import ck_imports_tools;
+import ck_tree;
+import mo_error;
+import mo_load;
+import mo_state;
+import mo_table;
+
+pub fn ck_odd_path_cases(t: i64) -> i64 {
+    odd_spelled(t);
+    odd_spelled_folder(t);
+    odd_spelled_here(t);
+    odd_many(t);
+    odd_long_name(t);
+    odd_deep(t)
+}
+
+// `src/main.mind` imports the file beside it.
+pub fn odd_app(t: i64, name: String) -> i64 {
+    ck_case(t, name);
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n")
+}
+
+// The file `src/main.mind` in this spelling, on each route.
+fn odd_file_is(t: i64, path: String) -> i64 {
+    ck_load(t, 0, path, "", "result 0\nbuild crate crate.a");
+    ck_load(t, 1, path, "", "result 0\nbuild crate crate.a");
+    ck_load(t, 2, path, "", "result 0\nbuild crate.a crate");
+    ck_load(t, 3, path, "", "result 0\nbuild crate crate.a")
+}
+fn odd_file_is_none(t: i64, path: String, want: String) -> i64 {
+    ck_load(t, 0, path, "", want);
+    ck_load(t, 1, path, "", want);
+    ck_load(t, 2, path, "", want);
+    ck_load(t, 3, path, "", want)
+}
+
+fn odd_spelled(t: i64) -> i64 {
+    odd_app(t, "odd-spelled");
+    ck_file(t, "src/n/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "t/x.txt", "");
+    ck_link(t, "src", "s");
+    ck_link(t, "src/main.mind", "m.mind");
+    ck_link(t, "m.mind", "m2.mind");
+    ck_link(t, "../src/main.mind", "t/m.mind");
+    odd_file_is(t, "src/main.mind");
+    odd_file_is(t, "./src/main.mind");
+    odd_file_is(t, "src//main.mind");
+    odd_file_is(t, "././src/./main.mind");
+    odd_file_is(t, "src/../src/main.mind");
+    odd_file_is(t, "src/n/../main.mind");
+    odd_file_is(t, "s/main.mind");
+    odd_file_is(t, "s/../src/main.mind");
+    odd_file_is(t, "m.mind");
+    odd_file_is(t, "m2.mind");
+    odd_file_is(t, "t/m.mind");
+    // `..` goes up from a folder that is there, and only from a folder.
+    odd_file_is_none(t, "src/none/../main.mind", "result 2\nerror source::unreadable src/none/../main.mind");
+    odd_file_is_none(t, "src/a.mind/../main.mind", "result 2\nerror source::unreadable src/a.mind/../main.mind");
+    odd_file_is_none(t, "src/main.mind/", "result 2\nerror source::unreadable src/main.mind/")
+}
+
+// A named folder is a set of its own in each spelling, also one that a link names.
+fn odd_spelled_folder(t: i64) -> i64 {
+    let below: String = "result 0\nbuild crate.a crate.k.b";
+    let all: String = "result 0\nbuild crate crate.n.a crate.n.k.b";
+    ck_case(t, "odd-spelled-folder");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "src/n/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/n/k/b.mind", "pub fn g() -> i64 { 1 }\n");
+    // The lowest folder that holds all files is `src`, wherever the walk begins.
+    ck_load(t, 0, ".", "", all);
+    ck_load(t, 0, "./", "", all);
+    ck_load(t, 0, "src", "", all);
+    ck_load(t, 0, "src/n/..", "", all);
+    ck_link(t, "src/n", "l");
+    ck_load(t, 0, "src/n", "", below);
+    ck_load(t, 0, "src/n/", "", below);
+    ck_load(t, 0, "./src/n", "", below);
+    ck_load(t, 0, "src//n", "", below);
+    ck_load(t, 0, "src/n/.", "", below);
+    ck_load(t, 0, "src/n/k/..", "", below);
+    ck_load(t, 0, "src/../src/n", "", below);
+    ck_load(t, 0, "l", "", below);
+    ck_load(t, 0, "l/", "", below)
+}
+
+// The current folder is `src`. Without a path the project counts, with `.` or `..` the folder.
+fn odd_spelled_here(t: i64) -> i64 {
+    odd_app(t, "odd-spelled-here");
+    ck_file(t, "src/n/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/k/c.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_number(t, ck_enter(ck_join(ck_memory(t), ck_here(t), "src")), 0);
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate");
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.a");
+    ck_load(t, 0, ".", "", "result 0\nbuild crate.a crate.k.c crate crate.n.b");
+    ck_load(t, 0, "..", "", "result 0\nbuild crate.a crate.k.c crate crate.n.b");
+    ck_load(t, 0, "n", "", "result 0\nbuild crate");
+    ck_load(t, 0, "../src/n/../k/c.mind", "", "result 0\nbuild crate")
+}
+
+// Words for the shell, which makes many files with one start of a program.
+fn odd_shell(t: i64, words: String) -> i64 {
+    let m: i64 = ck_memory(t);
+    ck_number(t, ck_run(m, "/bin/sh", ck_text(m, "-c"), ck_text(m, words), 0), 0)
+}
+
+fn odd_open(t: i64, route: i64, path: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    mo_reset(mo);
+    mo_set_place(mo, ck_here(t), 0);
+    mo_load(mo, route, path.addr, path.len, 0, 0)
+}
+
+// Module `m` has this key.
+fn odd_key(t: i64, m: i64, key: String) -> i64 {
+    ck_number(t, mo_key(ck_system(t), m) - mo_name_of(ck_system(t), key), 0)
+}
+
+// Two thousand files beside the entry, which imports the first and the last one.
+fn odd_many(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "odd-many");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a2999;\nimport a1000;\nfn main() -> i64 { 0 }\n");
+    odd_shell(t, "i=1000; while [ $i -lt 3000 ]; do echo \"pub fn f$i() -> i64 { $i }\" > src/a$i.mind; i=$((i+1)); done");
+    ck_number(t, odd_open(t, 2, ""), 0);
+    ck_number(t, mo_count(mo), 2001);
+    ck_number(t, mo_error_count(mo), 0);
+    odd_key(t, 0, "crate.a1000");
+    odd_key(t, 999, "crate.a1999");
+    odd_key(t, 1999, "crate.a2999");
+    odd_key(t, 2000, "crate");
+    ck_number(t, odd_open(t, 1, "src/main.mind"), 0);
+    ck_number(t, mo_count(mo), 2001);
+    odd_key(t, 0, "crate");
+    odd_key(t, 1, "crate.a1000");
+    odd_key(t, 2000, "crate.a2999");
+    ck_number(t, mo_in_build(mo, 1) + mo_in_build(mo, 2000), 2);
+    ck_number(t, mo_in_build(mo, 2) + mo_in_build(mo, 1999), 0)
+}
+
+// Module `m` of two has the long name, and the other one imports it.
+fn odd_long_is(t: i64, route: i64, m: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_number(t, odd_open(t, route, ""), 0);
+    ck_number(t, mo_count(mo), 2);
+    ck_number(t, mo_name_len(mo, mo_key(mo, m)), 256);
+    ck_number(t, mo_im_target(mo_import(mo, 1 - m, 0)), m)
+}
+
+// A file name of 255 bytes, the longest one that a folder takes.
+fn odd_long_name(t: i64) -> i64 {
+    ck_case(t, "odd-long-name");
+    ck_names_main(t);
+    odd_shell(t, "mkdir src; n=$(printf 'a%0249d' 0); echo \"import $n; fn main() -> i64 { 0 }\" > src/main.mind; echo 'pub fn f() -> i64 { 1 }' > src/$n.mind");
+    odd_long_is(t, 0, 0);
+    odd_long_is(t, 2, 0);
+    odd_long_is(t, 3, 1)
+}
+
+// `make` puts a third file far below `src`. The shell goes down step by step, because no call takes
+// a path over the limit.
+fn odd_deep_file(t: i64, name: String, make: String) -> i64 {
+    ck_case(t, name);
+    ck_file(t, "src/a.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "pub fn h() -> i64 { 1 }\n");
+    odd_shell(t, make)
+}
+
+fn odd_deep(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    odd_deep_file(t, "odd-deep", "n=$(printf 'd%0199d' 0); cd src; while [ ${#PWD} -lt 3850 ]; do mkdir $n; cd $n; done; echo 'pub fn f() -> i64 { 1 }' > e$(printf \"%0$((4095-${#PWD}-7))d\" 0).mind");
+    ck_number(t, odd_open(t, 0, "src"), 0);
+    ck_number(t, mo_count(mo), 3);
+    ck_number(t, mo_name_len(mo, mo_path(mo, 2)), 4095);
+    ck_number(t, mo_decl_count(mo, 2), 1);
+
+    // One byte more, and nobody can open it by its path.
+    odd_deep_file(t, "odd-too-deep", "n=$(printf 'd%0199d' 0); cd src; while [ ${#PWD} -lt 3850 ]; do mkdir $n; cd $n; done; echo 'pub fn f() -> i64 { 1 }' > e$(printf \"%0$((4096-${#PWD}-7))d\" 0).mind");
+    ck_number(t, odd_open(t, 0, "src"), 1);
+    ck_number(t, mo_count(mo), 3);
+    ck_number(t, mo_error_count(mo), 1);
+    ck_number(t, mo_parsed(mo, 2), 4);
+    ck_number(t, mo_er_path(mo_error(mo, 0), 0) - mo_path(mo, 2), 0);
+    ck_number(t, mo_er_code(mo_error(mo, 0)) - mo_name_of(mo, "source::unreadable"), 0)
+}

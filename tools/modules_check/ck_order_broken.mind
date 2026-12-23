@@ -29,16 +29,19 @@ fn ck_ord_parsed(t: i64, key: String, want: i64) -> i64 {
     ck_number(t, mo_parsed(mo, mo_find_key(mo, mo_name_of(mo, key))), want)
 }
 
-// Routes 1 and 3: the first error is the one on the import, and it begins with the sentence of the
-// host.
+// Routes 1 and 3: one error at the file that does not parse, with the sentence of the host.
 fn ck_ord_broken_import(t: i64, route: i64, path: String, file: String) -> i64 {
     let mo: i64 = ck_system(t);
     mo_reset(mo);
     mo_set_place(mo, ck_here(t), 0);
     ck_number(t, mo_load(mo, route, path.addr, path.len, 0, 0), 1);
+    ck_number(t, mo_error_count(mo), 1);
     if mo_error_count(mo) == 0 {
-        return ck_number(t, 0, 1);
+        return 0;
     }
+    let n: i64 = mo_er_path(mo_error(mo, 0), 0);
+    ck_number(t, n - mo_path(mo, mo_er_module(mo_error(mo, 0))), 0);
+    ck_number(t, mo_parsed(mo, mo_er_module(mo_error(mo, 0))) == 0, 0);
     ck_number(t, mo_er_code(mo_error(mo, 0)), mo_name_of(mo, "scope::imported_file_does_not_parse"));
     ck_number(t, mo_er_level(mo_error(mo, 0)), 1);
     ck_says(t, 0, "imported sibling ");

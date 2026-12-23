@@ -11,6 +11,7 @@ import ck_manifest_case;
 pub fn ck_man_type_cases(t: i64) -> i64 {
     ck_man_package(t);
     ck_man_types(t);
+    ck_man_bounds(t);
     ck_man_lists_of_texts(t);
     ck_man_unknown(t);
     ck_man_strict(t);
@@ -29,11 +30,9 @@ fn ck_man_package(t: i64) -> i64 {
     ck_man_text(t, "man-empty", "");
     ck_man_bad(t, "line 1, column 1");
     ck_man_text(t, "man-no-name", "[package]\nversion = \"0.1.0\"\n[build]\nentry = \"src/app.mind\"\n");
-    ck_man_bad(t, "line 1, column");
-    ck_says(t, 0, "name");
+    ck_man_bad(t, "line 1, column 1: the key `name` is missing");
     ck_man_text(t, "man-no-version", "[package]\nname = \"p\"\n[build]\nentry = \"src/app.mind\"\n");
-    ck_man_bad(t, "line 1, column");
-    ck_says(t, 0, "version");
+    ck_man_bad(t, "line 1, column 1: the key `version` is missing");
     ck_man_text(t, "man-any-version", "[package]\nname = \"p\"\nversion = \"x y\"\n[build]\nentry = \"src/app.mind\"\n");
     ck_man_good(t)
 }
@@ -56,8 +55,18 @@ fn ck_man_types(t: i64) -> i64 {
     ck_man_lines(t, "man-type-block", "[build]\nentry = \"src/app.mind\"\n\n[targets]\ncpu = \"src/app.mind\"\n");
     ck_man_bad(t, "line 8, column 7");
     ck_man_lines(t, "man-no-backend", "[build]\nentry = \"src/app.mind\"\n\n[targets.cpu]\nsources = [\"src/app.mind\"]\n");
-    ck_man_bad(t, "line 7, column 1");
-    ck_says(t, 0, "backend")
+    ck_man_bad(t, "line 7, column 1: the key `backend` is missing")
+}
+
+fn ck_man_bounds(t: i64) -> i64 {
+    ck_man_lines(t, "man-bound", "[build]\nentry = \"src/app.mind\"\n[mindcraft.format]\nindent_width = 255\nmax_line_length = 65535\n");
+    ck_man_good(t);
+    ck_man_lines(t, "man-bound-eight-bits", "[build]\nentry = \"src/app.mind\"\n[mindcraft.format]\nindent_width = 256\n");
+    ck_man_bad(t, "line 7, column 16");
+    ck_man_lines(t, "man-bound-sixteen-bits", "[build]\nentry = \"src/app.mind\"\n[mindcraft.format]\nmax_line_length = 65536\n");
+    ck_man_bad(t, "line 7, column 19");
+    ck_man_lines(t, "man-bound-below", "[build]\nentry = \"src/app.mind\"\n[mindcraft.format]\nindent_width = -1\n");
+    ck_man_bad(t, "line 7, column 16")
 }
 
 fn ck_man_lists_of_texts(t: i64) -> i64 {
@@ -66,7 +75,7 @@ fn ck_man_lists_of_texts(t: i64) -> i64 {
     ck_man_lines(t, "man-type-sources", "[build]\nentry = \"src/app.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = \"src/app.mind\"\n");
     ck_man_bad(t, "line 9, column 11");
     ck_man_lines(t, "man-type-source", "[build]\nentry = \"src/app.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [1]\n");
-    ck_man_bad(t, "line 9, column")
+    ck_man_bad(t, "line 9, column 11: `sources` must be a list of texts")
 }
 
 fn ck_man_unknown(t: i64) -> i64 {
@@ -85,11 +94,11 @@ fn ck_man_unknown(t: i64) -> i64 {
 
 fn ck_man_strict(t: i64) -> i64 {
     ck_man_lines(t, "man-strict-mind", "[build]\nentry = \"src/app.mind\"\n\n[mind]\nmindc-maxx = \"9.0.0\"\n");
-    ck_man_bad(t, "column 1");
+    ck_man_bad(t, "line 7, column 1: the table has a key that it may not have");
     ck_man_lines(t, "man-strict-style", "[build]\nentry = \"src/app.mind\"\n\n[mindcraft]\na = 1\n");
-    ck_man_bad(t, "column 1");
+    ck_man_bad(t, "line 7, column 1: the table has a key that it may not have");
     ck_man_lines(t, "man-strict-build", "[build]\nentry = \"src/app.mind\"\nnative-profile = \"bounded\"\n");
-    ck_man_bad(t, "line ");
+    ck_man_bad(t, "line 4, column 1: `[build]` has no key for the memory of a native image");
     ck_man_lines(t, "man-strict-backend", "[build]\nentry = \"src/app.mind\"\nbackend = \"llvm\"\n");
     ck_man_bad(t, "line 6, column 11");
     ck_man_lines(t, "man-strict-format", "[build]\nentry = \"src/app.mind\"\n\n[mind]\nir-format = \"mic@2\"\n");

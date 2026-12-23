@@ -73,7 +73,8 @@ fn api_open_finds(t: i64) -> i64 {
     api_empty(t);
     api_open_is(t, "", "open 1 errors 0");
 
-    // A named file is searched up to the folder of the repository, and without one only beside it.
+    // A named file is searched up to the folder of the repository. Without one only its own folder
+    // counts, and the current folder when that one holds the file.
     ck_case(t, "api-open-repository");
     ck_toml(t, "");
     ck_file(t, "n/deep/x.mind", "fn main() -> i64 { 0 }\n");
@@ -172,5 +173,12 @@ fn api_place_cases(t: i64) -> i64 {
     mo_set_place(mo, home, trust);
     __mind_store_i8(home + 1, 88);
     __mind_store_i8(trust + 1, 88);
-    api_open_is(t, "", "open 0 errors 0 root .")
+    api_open_is(t, "", "open 0 errors 0 root .");
+    // The search ends at the home folder that was told, below the project.
+    ck_enter(api_at(t, "src"));
+    api_empty(t);
+    let below: i64 = api_at(t, "src");
+    mo_set_place(mo, below, 0);
+    __mind_store_i8(below + 1, 88);
+    api_open_is(t, "", "open 1 errors 0")
 }

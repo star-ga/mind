@@ -61,7 +61,7 @@ fn ck_man_long_quotes(t: i64) -> i64 {
     ck_man_lines(t, "man-long-fold", "\n[build]\nentry = \"\"\"src/\\\n\n    app.mind\"\"\"\n");
     ck_man_good(t);
     ck_man_lines(t, "man-long-open", "\n[build]\nentry = \"\"\"src/app.mind\"\n");
-    ck_man_bad(t, ", column ");
+    ck_man_bad(t, "line 7, column 1: a text without its closing quote");
     ck_man_lines(t, "man-long-quotes", "description = \"\"\"\"a\"\" b\"\"\"\"\"\n[build]\nentry = \"src/app.mind\"\n");
     ck_man_good(t);
     ck_man_lines(t, "man-long-six-quotes", "description = \"\"\"a\"\"\"\"\"\"\n[build]\nentry = \"src/app.mind\"\n");

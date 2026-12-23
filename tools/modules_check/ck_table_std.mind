@@ -35,8 +35,9 @@ fn tab_std_kinds(t: i64) -> i64 {
     ck_number(t, tab_kind(t, "std.sha512"), 5);
     ck_number(t, tab_kind(t, "std.entropy"), 1);
     ck_number(t, tab_kind(t, "std.x509_sig"), 1);
-    ck_number(t, tab_kind(t, "std.math") & 14, 2);
-    ck_number(t, tab_kind(t, "std.tensor") & 14, 2);
+    ck_number(t, tab_kind(t, "std.math"), 3);
+    ck_number(t, tab_kind(t, "std.tensor"), 3);
+    ck_number(t, tab_kind(t, "std.io"), 15);
     ck_number(t, tab_kind(t, "std.nosuch"), 0);
     ck_number(t, tab_kind(t, "std.ve"), 0);
     ck_number(t, tab_kind(t, "vec"), 0);
@@ -119,6 +120,7 @@ fn tab_std_module(t: i64, n: i64, key: String, len: i64) -> i64 {
         return ck_number(t, m, 2);
     }
     ck_number(t, mo_src_len(mo, m), len);
+    ck_number(t, mo_out(mo, m, mo_de_name(mo_decl(mo, m, 0)), 1) - mo_decl(mo, m, 0), 0);
     ck_number(t, st_len(mo_tree(mo, m)), len);
     mo_tree_drop(mo, m)
 }

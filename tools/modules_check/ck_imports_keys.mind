@@ -236,5 +236,7 @@ fn ck_imp_twins_beside(t: i64) -> i64 {
     ck_file(t, "src/lib.mind", "pub fn g() -> i64 { 1 }\n");
     ck_names_errors(t, 0, "", "result 0 modules 3\nnote scope::duplicate_module_path src/lib.mind src/main.mind");
     ck_names_errors(t, 1, "src/main.mind", "result 1 modules 3\nerror scope::duplicate_module_path src/lib.mind src/main.mind");
+    // A build tells what the name is for, and not the clash of the keys.
+    ck_names_errors(t, 2, "", "result 1 modules 3\nerror build::reserved_root_stem src/lib.mind src/main.mind");
     ck_names_errors(t, 3, "", "result 1 modules 3\nerror scope::duplicate_module_path src/lib.mind src/main.mind")
 }

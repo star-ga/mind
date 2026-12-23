@@ -33,7 +33,7 @@ Driver:
 | where does the search for a project end? | At a mount point too; for a named file at the folder of the repository | 9 |
 | a folder that cannot be read | A note, and the walk goes on | 7 |
 | a file that imports the entry | It names the entry. With an import back it is a cycle: a note on each route, also where the host refuses | 5 |
-| a named file that is not the entry of the manifest | The file is the entry of the load, all else comes from its project | 2 |
+| a named file that is not the entry of the manifest | The file is the entry of the load, all else comes from its project. On route 2 its folder is the source root | 2 |
 | a folder as path | Route 0 walks it. Routes 1 to 3 refuse | 2 |
 | `flags`, `mo_add` before `mo_load`, the key `std.x` | Must be 0; begins a set; allowed | 2 |
 | is the text the one of the host? | Where the column says so. The rest holds the same facts in other words | 7 |
@@ -41,3 +41,13 @@ Driver:
 | `mo_root` and `mo_source_root` after the result 2 | Valid when known, else 0 | 2 |
 | a shared library | Route 2 with `mo_linked`; section 8 says which errors do not count | 8 |
 | equal function names | This package has only names with `mo_` | the head |
+
+A command with more than one path:
+
+| Question | Answer |
+|---|---|
+| no path, one path | `mo_load` with route 0 |
+| two or more paths | Test first that each one exists. Then `mo_begin_set`, `mo_add` with key 0 for each file, `mo_link`. It is a set without a project, as in the host |
+| one file twice, or a folder and a file in it | The package takes each `mo_add` as a module and gives `scope::duplicate_module_path`. Leave a repeated file out by its full path |
+| one file is left after that | `mo_link` follows route 1 and uses the project of the file. The host does not |
+| a folder among several paths | `mo_load` with route 0 on a second system gives its files: `mo_path` and `mo_src` of each module. When the folder has one file, that load follows route 1, so take only `mo_entry` |

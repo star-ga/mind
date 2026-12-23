@@ -144,6 +144,8 @@ fn ck_imp_self_words(t: i64) -> i64 {
     ck_file(t, "src/a.mind", "import main;\npub fn f() -> i64 { 42 }\n");
     ck_load(t, 1, "src/main.mind", "",
         "result 1\nerror type_check::E2002 src/a.mind:1:1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate crate.a");
+    ck_load(t, 0, "", "",
+        "result 1\nerror type_check::E2002 src/a.mind:1:1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate");
     ck_load(t, 2, "", "",
         "result 1\nerror type_check::E2002 src/a.mind:1:1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate");
     ck_load(t, 3, "", "",

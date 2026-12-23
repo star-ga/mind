@@ -20,6 +20,7 @@
 //     3 refused  [248] its path  [256] path, [264] address and [272] length of the text of the
 //     named file  [280] 0 empty, 1 opened, 2 a set of the caller, 3 loaded
 //     [288] text of the version of the running compiler or 0  [296] 1 = a set without a project
+//     [304] path of the entry that a check of a project does not name, or 0
 //
 // file: [0] path  [8] key  [16] stem  [24] source  [32] length  [40] 1 = in the build
 //     [48] 1 = reached  [56] name of the dependency  [64] 0 parsed, 1 refused, 2 too deep,
@@ -43,7 +44,7 @@ import front_names;
 import front_state;
 
 fn mo_bytes() -> i64 {
-    304
+    312
 }
 fn mo_file_bytes() -> i64 {
     208
@@ -126,7 +127,8 @@ pub fn mo_reset(mo: i64) -> i64 {
         mo_put(mo, i, 0);
         i = i + 8;
     }
-    mo_put(mo, 296, 0)
+    mo_put(mo, 296, 0);
+    mo_put(mo, 304, 0)
 }
 
 pub fn mo_new() -> i64 {
@@ -310,4 +312,18 @@ pub fn mo_number(f: i64) -> i64 {
         return 0 - 1;
     }
     mo_get(f, 112)
+}
+
+// Put the declarations of a file into the chains of their names.
+pub fn mo_map_decls(mo: i64, f: i64) -> i64 {
+    let l: i64 = mo_f_decls(f);
+    let mut i: i64 = 0;
+    while i < grow_len(l) {
+        let d: i64 = grow_get(l, i);
+        let e: i64 = mo_map(mo, mo_get(d, 8));
+        mo_put(d, 64, mo_get(e, 96));
+        mo_put(e, 96, d);
+        i = i + 1;
+    }
+    0
 }

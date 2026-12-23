@@ -1,0 +1,233 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Names that a source root reserves, and file names of an unusual form.
+
+import ck_case;
+import ck_imports_tools;
+
+pub fn ck_root_cases(t: i64) -> i64 {
+    roo_entry_mod(t);
+    roo_folders(t);
+    roo_three(t);
+    roo_crate(t);
+    roo_crate_folder(t);
+    roo_letters(t);
+    roo_dots(t);
+    roo_entries(t);
+    roo_empty(t)
+}
+
+fn roo_calls_a() -> String {
+    "import a;\nfn main() -> i64 { a.f() }\n"
+}
+fn roo_f() -> String {
+    "pub fn f() -> i64 { 1 }\n"
+}
+fn roo_g() -> String {
+    "pub fn g() -> i64 { 1 }\n"
+}
+fn roo_h() -> String {
+    "pub fn h() -> i64 { 1 }\n"
+}
+
+fn roo_entry_mod(t: i64) -> i64 {
+    ck_case(t, "roo-entry-mod");
+    ck_toml(t, "[build]\nentry = \"src/mod.mind\"\n");
+    ck_file(t, "src/mod.mind", roo_calls_a());
+    ck_file(t, "src/a.mind", roo_f());
+    ck_names_four(t, "src/mod.mind", "result 0\nbuild crate.a crate", "result 0\nbuild crate crate.a");
+
+    // Two files that are the root: a build tells only that the name is reserved.
+    ck_case(t, "roo-entry-lib-main");
+    ck_toml(t, "[build]\nentry = \"src/lib.mind\"\n");
+    ck_file(t, "src/lib.mind", roo_calls_a());
+    ck_file(t, "src/main.mind", roo_g());
+    ck_file(t, "src/a.mind", roo_f());
+    ck_load(t, 0, "", "", "result 0\nnote scope::duplicate_module_path src/main.mind:1:1\nbuild crate.a crate crate");
+    ck_load(t, 1, "src/lib.mind", "", "result 1\nerror scope::duplicate_module_path src/main.mind:1:1\nbuild crate crate.a\nalso crate");
+    ck_load(t, 2, "", "", "result 1\nerror build::reserved_root_stem src/main.mind:1:1\nbuild crate.a crate crate");
+    ck_load(t, 3, "", "", "result 1\nerror scope::duplicate_module_path src/main.mind:1:1\nbuild crate crate.a\nalso crate");
+
+    // The entry has no stem, so its own name is not a name of it.
+    ck_case(t, "roo-entry-stem");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import main;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", roo_f());
+    ck_names_four(t, "src/main.mind",
+        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate",
+        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.a")
+}
+
+// Folders can have the reserved names.
+fn roo_folders(t: i64) -> i64 {
+    ck_case(t, "roo-folders");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import main.a;\nimport lib.b;\nimport mod.c;\nfn main() -> i64 { a.f() + b.g() + c.h() }\n");
+    ck_file(t, "src/main/a.mind", roo_f());
+    ck_file(t, "src/lib/b.mind", roo_g());
+    ck_file(t, "src/mod/c.mind", roo_h());
+    ck_load(t, 0, "", "", "result 0\nbuild crate.lib.b crate.main.a crate crate.mod.c");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.lib.b crate.main.a crate.mod.c");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.lib.b crate crate.main.a crate.mod.c");
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.lib.b crate.main.a crate.mod.c");
+
+    // The file in it is then the folder itself.
+    ck_case(t, "roo-folders-itself");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import main;\nimport lib;\nimport mod;\nfn main() -> i64 { lib.g() }\n");
+    ck_file(t, "src/main/lib.mind", roo_f());
+    ck_file(t, "src/lib/main.mind", roo_g());
+    ck_file(t, "src/mod/mod.mind", roo_h());
+    ck_load(t, 0, "", "", "result 0\nbuild crate.lib crate.main crate crate.mod");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.lib crate.main crate.mod");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.lib crate crate.main crate.mod");
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.lib crate.main crate.mod");
+
+    // Names of folders that a walk leaves out are ordinary names of files.
+    ck_case(t, "roo-ordinary");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import target;\nimport tests;\nimport crate.build;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/target.mind", roo_f());
+    ck_file(t, "src/tests.mind", roo_g());
+    ck_file(t, "src/build.mind", roo_h());
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.build crate crate.target crate.tests", "result 0\nbuild crate crate.build crate.target crate.tests")
+}
+
+// Three files are one folder: each one after the first is told.
+fn roo_three(t: i64) -> i64 {
+    ck_case(t, "roo-three");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a/lib.mind", roo_f());
+    ck_file(t, "src/a/main.mind", roo_g());
+    ck_file(t, "src/a/mod.mind", roo_h());
+    ck_load(t, 0, "", "", "result 0\nnote scope::duplicate_module_path src/a/main.mind:1:1\nnote scope::duplicate_module_path src/a/mod.mind:1:1\nbuild crate.a crate.a crate.a crate");
+    ck_load(t, 2, "", "", "result 1\nerror scope::duplicate_module_path src/a/main.mind:1:1\nerror scope::duplicate_module_path src/a/mod.mind:1:1\nbuild crate.a crate.a crate.a crate")
+}
+
+// The word `crate` alone is the entry, and a file `crate.mind` has the key `crate.crate`.
+fn roo_crate(t: i64) -> i64 {
+    ck_case(t, "roo-crate");
+    ck_names_main(t);
+    ck_file(t, "src/crate.mind", roo_f());
+    ck_file(t, "src/main.mind", "import crate.crate;\nfn main() -> i64 { crate.f() }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.crate crate", "result 0\nbuild crate crate.crate");
+    ck_file(t, "src/main.mind", "import crate;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind",
+        "result 1\nerror import::self src/main.mind:1:1\nbuild crate.crate crate",
+        "result 1\nerror import::self src/main.mind:1:1\nbuild crate\nalso crate.crate");
+    ck_file(t, "src/main.mind", "import crate.f;\nfn main() -> i64 { 0 }\n");
+    ck_names_four(t, "src/main.mind",
+        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.crate crate",
+        "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate\nalso crate.crate");
+    // In another file it is an import of the entry.
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "import crate;\npub fn g() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind",
+        "result 0\nnote import::cycle src/main.mind:1:1\nbuild crate.a crate.crate crate",
+        "result 0\nnote import::cycle src/a.mind:1:1\nbuild crate crate.a\nalso crate.crate")
+}
+
+fn roo_crate_folder(t: i64) -> i64 {
+    ck_case(t, "roo-crate-folder");
+    ck_names_main(t);
+    ck_file(t, "src/crate/a.mind", roo_f());
+    ck_file(t, "src/main.mind", "import crate.crate.a;\nfn main() -> i64 { a.f() }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.crate.a crate", "result 0\nbuild crate crate.crate.a");
+    // The file beside the entry has the key `crate.a`.
+    ck_file(t, "src/a.mind", roo_f());
+    ck_file(t, "src/main.mind", "import crate.a;\nfn main() -> i64 { a.f() }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a crate", "result 0\nbuild crate crate.a")
+}
+
+fn roo_letters(t: i64) -> i64 {
+    // Only the small letters are reserved.
+    ck_case(t, "roo-upper");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import Main;\nimport Lib;\nfn main() -> i64 { Main.f() + Lib.g() }\n");
+    ck_file(t, "src/Main.mind", roo_f());
+    ck_file(t, "src/Lib.mind", roo_g());
+    ck_file(t, "src/MOD.mind", roo_h());
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.Lib crate.MOD crate.Main crate", "result 0\nbuild crate crate.Lib crate.Main\nalso crate.MOD");
+
+    // Two names that differ in the case of one letter are two modules.
+    ck_case(t, "roo-two-cases");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nimport A;\nimport n.a;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", roo_f());
+    ck_file(t, "src/A.mind", roo_g());
+    ck_file(t, "src/n/a.mind", roo_h());
+    ck_file(t, "src/N/a.mind", "pub fn i() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.A crate.a crate crate.n.a", "result 0\nbuild crate crate.A crate.a crate.n.a");
+
+    // Names that no import can write are modules all the same.
+    ck_case(t, "roo-letters");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", roo_calls_a());
+    ck_file(t, "src/a.mind", roo_f());
+    ck_file(t, "src/a b.mind", roo_g());
+    ck_file(t, "src/a-b.mind", roo_h());
+    ck_file(t, "src/1.mind", "pub fn i() -> i64 { 1 }\n");
+    ck_file(t, "src/2a.mind", "pub fn j() -> i64 { 1 }\n");
+    ck_file(t, "src/é.mind", "pub fn k() -> i64 { 1 }\n");
+    ck_file(t, "src/ .mind", "pub fn l() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind",
+        "result 0\nbuild crate.  crate.1 crate.2a crate.a b crate.a-b crate.a crate crate.é",
+        "result 0\nbuild crate crate.a\nalso crate.  crate.1 crate.2a crate.a b crate.a-b crate.é")
+}
+
+// A reserved word is a whole part of a path and not one between dots.
+fn roo_dots(t: i64) -> i64 {
+    ck_case(t, "roo-dots");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a.main;\nimport a.lib;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.main.mind", roo_f());
+    ck_file(t, "src/a.lib.mind", roo_g());
+    ck_file(t, "src/main.b.mind", roo_h());
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a.lib crate.a.main crate.main.b crate", "result 0\nbuild crate crate.a.lib crate.a.main\nalso crate.main.b");
+
+    // The key has no ending at all, but the stem of `main.mind.mind` is `main.mind`: not reserved.
+    ck_case(t, "roo-ending");
+    ck_names_app(t);
+    ck_file(t, "src/app.mind", "import x;\nfn main() -> i64 { x.f() }\n");
+    ck_file(t, "src/x/mod.mind.mind", roo_f());
+    ck_file(t, "src/main.mind.mind", roo_g());
+    ck_names_four(t, "src/app.mind", "result 0\nbuild crate.app crate crate.x", "result 0\nbuild crate.app crate.x\nalso crate");
+    ck_case(t, "roo-ending-entry");
+    ck_toml(t, "[build]\nentry = \"src/main.mind.mind\"\n");
+    ck_file(t, "src/main.mind.mind", roo_calls_a());
+    ck_file(t, "src/a.mind", roo_f());
+    ck_names_four(t, "src/main.mind.mind", "result 0\nbuild crate.a crate", "result 0\nbuild crate crate.a")
+}
+
+// An entry with this name, and `src/n.mind` that it calls.
+fn roo_entry(t: i64, name: String, lines: String, path: String, all: String, reached: String) -> i64 {
+    ck_case(t, name);
+    ck_toml(t, lines);
+    ck_file(t, path, "import n;\nfn main() -> i64 { n.f() }\n");
+    ck_file(t, "src/n.mind", roo_f());
+    ck_names_four(t, path, all, reached)
+}
+
+fn roo_entries(t: i64) -> i64 {
+    roo_entry(t, "roo-entry-blank", "[build]\nentry = \"src/a b.mind\"\n", "src/a b.mind", "result 0\nbuild crate.a b crate.n", "result 0\nbuild crate.a b crate.n");
+    roo_entry(t, "roo-entry-wide", "[build]\nentry = \"src/é.mind\"\n", "src/é.mind", "result 0\nbuild crate.n crate.é", "result 0\nbuild crate.é crate.n");
+    roo_entry(t, "roo-entry-digit", "[build]\nentry = \"src/1.mind\"\n", "src/1.mind", "result 0\nbuild crate.1 crate.n", "result 0\nbuild crate.1 crate.n");
+    roo_entry(t, "roo-entry-dash", "[build]\nentry = \"src/a-b.mind\"\n", "src/a-b.mind", "result 0\nbuild crate.a-b crate.n", "result 0\nbuild crate.a-b crate.n");
+    roo_entry(t, "roo-entry-dot", "[build]\nentry = \"src/a.b.mind\"\n", "src/a.b.mind", "result 0\nbuild crate.a.b crate.n", "result 0\nbuild crate.a.b crate.n");
+    roo_entry(t, "roo-entry-main-dot", "[build]\nentry = \"src/main.x.mind\"\n", "src/main.x.mind", "result 0\nbuild crate.main.x crate.n", "result 0\nbuild crate.main.x crate.n");
+    roo_entry(t, "roo-entry-dot-main", "[build]\nentry = \"src/x.main.mind\"\n", "src/x.main.mind", "result 0\nbuild crate.n crate.x.main", "result 0\nbuild crate.x.main crate.n")
+}
+
+// A walk passes over a file whose name is only the ending. The command can name it.
+fn roo_empty(t: i64) -> i64 {
+    ck_case(t, "roo-empty");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "src/.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 0, "src/.mind", "", "result 0\nbuild crate");
+    ck_load(t, 1, "src/.mind", "", "result 0\nbuild crate");
+    ck_load(t, 3, "src/.mind", "", "result 0\nbuild crate")
+}

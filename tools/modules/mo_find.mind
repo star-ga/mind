@@ -46,6 +46,7 @@ fn mo_says(mo: i64, im: i64, q: i64) -> i64 {
 pub fn mo_owner(mo: i64, m: i64, q: i64) -> i64 {
     let l: i64 = mo_f_imports(mo_file(mo, m));
     let mut r: i64 = 0 - 1;
+    let mut std: i64 = 0;
     let mut i: i64 = 0;
     while q != 0 && i < grow_len(l) {
         let im: i64 = grow_get(l, i);
@@ -54,6 +55,10 @@ pub fn mo_owner(mo: i64, m: i64, q: i64) -> i64 {
             let mut t: i64 = mo_number(mo_get(im, 48));
             if t < 0 && mo_get(im, 56) == 1 {
                 t = 0 - 2;
+                if std != 0 && std - mo_get(im, 0) != 0 {
+                    return 0 - 3;
+                }
+                std = mo_get(im, 0);
             }
             if r == 0 - 1 {
                 r = t;

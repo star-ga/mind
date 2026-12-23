@@ -13,6 +13,7 @@ import ck_table_std;
 import ck_table_tree;
 import front_buf;
 import mo_load;
+import mo_state;
 import mo_table;
 
 pub fn ck_table_cases(t: i64) -> i64 {
@@ -88,7 +89,7 @@ fn tab_routes(t: i64) -> i64 {
     ck_load(t, 3, "", "", "result 0\nbuild crate crate.a\nalso crate.b");
     api_set_is(t, "count 3 entry 0 alone 0");
 
-    // One file with no local import is alone on each route that names it.
+    // One file with no local import is alone on the routes 0, 1 and 3. A build reads its project.
     ck_case(t, "tab-alone");
     api_project(t);
     ck_file(t, "x.mind", "import std.vec;\nfn main() -> i64 { 0 }\n");
@@ -137,10 +138,10 @@ fn tab_paths(t: i64) -> i64 {
     let b: i64 = buf_new(ck_memory(t));
     buf_push_bytes(b, mo_src(mo, 0), mo_src_len(mo, 0));
     ck_same(t, b, text);
-    // 8 more bytes can be read.
-    let more: i64 = buf_new(ck_memory(t));
-    buf_push_bytes(more, mo_src(mo, 0) + mo_src_len(mo, 0), 8);
-    ck_number(t, buf_len(more), 8)
+    // 8 more bytes belong to the text: another name does not write there.
+    let more: i64 = __mind_load_i64(mo_src(mo, 0) + mo_src_len(mo, 0));
+    mo_name_of(mo, "zzzzzzzzzzzzzzzz");
+    ck_number(t, __mind_load_i64(mo_src(mo, 0) + mo_src_len(mo, 0)) - more, 0)
 }
 
 // The hash is the one that `mindc lock` writes for these two files.

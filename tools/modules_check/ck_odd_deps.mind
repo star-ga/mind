@@ -1,0 +1,155 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// More than one dependency, a dependency that has one itself, one folder under two names, and a
+// dependency that is the project or the folder above. Then one file twice in a set of the caller.
+//
+// The hashes are those that the host writes for these folders.
+
+import ck_api_tools;
+import ck_case;
+import ck_imports_tools;
+import ck_tree;
+import mo_load;
+import mo_table;
+
+pub fn ck_odd_dep_cases(t: i64) -> i64 {
+    odd_dep_orders(t);
+    odd_dep_of_dep(t);
+    odd_dep_back(t);
+    odd_dep_twice(t);
+    odd_dep_self(t);
+    odd_dep_above(t);
+    odd_set_twice(t)
+}
+
+fn odd_helper(t: i64, lines: String, text: String) -> i64 {
+    ck_file(t, "lib/Mind.toml", lines);
+    ck_file(t, "lib/src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "lib/src/helper.mind", text)
+}
+// `lib` has the module `helper`.
+fn odd_helper_plain(t: i64) -> i64 {
+    odd_helper(t, "[package]\nname = \"helper\"\nversion = \"0.1.0\"\n", "pub fn f() -> i64 { 1 }\n")
+}
+// `lib2` has the module `other`.
+fn odd_other(t: i64) -> i64 {
+    ck_file(t, "lib2/Mind.toml", "[package]\nname = \"other\"\nversion = \"0.1.0\"\n");
+    ck_file(t, "lib2/src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "lib2/src/other.mind", "pub fn g() -> i64 { 2 }\n")
+}
+fn odd_lock_two() -> String {
+    "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n[[dependencies]]\nname = \"other\"\nsource = \"path:lib2\"\ntree_sha256 = \"84a73c7b991e0fd9078235e7e793bb01086de5f6d82b90cda5e610d11cfc7e36\"\n"
+}
+
+// The order of the lines in the manifest and in the lock is not the order of the modules.
+fn odd_dep_order(t: i64, name: String, lines: String, lock: String, source: String) -> i64 {
+    ck_case(t, name);
+    ck_toml(t, lines);
+    ck_file(t, "Mind.lock", lock);
+    ck_file(t, "src/main.mind", source);
+    odd_helper_plain(t);
+    odd_other(t);
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate crate.helper crate.other", "result 0\nbuild crate crate.helper crate.other")
+}
+fn odd_dep_orders(t: i64) -> i64 {
+    odd_dep_order(t, "odd-dep-forward", "[dependencies]\nhelper = { path = \"lib\" }\nother = { path = \"lib2\" }\n", odd_lock_two(),
+        "import helper;\nimport other;\nfn main() -> i64 { 0 }\n");
+    odd_dep_order(t, "odd-dep-back", "[dependencies]\nother = { path = \"lib2\" }\nhelper = { path = \"lib\" }\n", odd_lock_two(),
+        "import other;\nimport helper;\nfn main() -> i64 { 0 }\n");
+    odd_dep_order(t, "odd-dep-lock-back", "[dependencies]\nhelper = { path = \"lib\" }\nother = { path = \"lib2\" }\n",
+        "schema_version = 1\n[[dependencies]]\nname = \"other\"\nsource = \"path:lib2\"\ntree_sha256 = \"84a73c7b991e0fd9078235e7e793bb01086de5f6d82b90cda5e610d11cfc7e36\"\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n",
+        "import other;\nimport helper;\nfn main() -> i64 { 0 }\n")
+}
+
+// `lib` names `lib2` in its own manifest. Only the manifest of the project counts.
+fn odd_dep_of_dep(t: i64) -> i64 {
+    let error: String = "result 1\nerror type_check::E2002 lib/src/helper.mind:1:1\nbuild crate.b crate crate.helper";
+    ck_case(t, "odd-dep-of-dep");
+    ck_toml(t, "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"2ab447c318a61b1eb30ad924b4d2fe63116b23ce805a227469a3215f64d6e1fd\"\n");
+    ck_file(t, "src/main.mind", "import helper;\nfn main() -> i64 { helper.f() }\n");
+    ck_file(t, "src/b.mind", "pub fn h() -> i64 { 1 }\n");
+    odd_helper(t, "[package]\nname = \"helper\"\nversion = \"0.1.0\"\n[dependencies]\nother = { path = \"../lib2\" }\n", "import other;\npub fn f() -> i64 { other.g() }\n");
+    odd_other(t);
+    ck_names_four(t, "src/main.mind", error, "result 1\nerror type_check::E2002 lib/src/helper.mind:1:1\nbuild crate crate.helper\nalso crate.b");
+    // The project names both, and then the import has its module.
+    ck_toml(t, "[dependencies]\nhelper = { path = \"lib\" }\nother = { path = \"lib2\" }\n");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"2ab447c318a61b1eb30ad924b4d2fe63116b23ce805a227469a3215f64d6e1fd\"\n[[dependencies]]\nname = \"other\"\nsource = \"path:lib2\"\ntree_sha256 = \"84a73c7b991e0fd9078235e7e793bb01086de5f6d82b90cda5e610d11cfc7e36\"\n");
+    ck_names_four(t, "src/main.mind",
+        "result 0\nbuild crate.b crate crate.helper crate.other",
+        "result 0\nbuild crate crate.helper crate.other\nalso crate.b")
+}
+
+// The dependency names the project as its own dependency. That is no circle.
+fn odd_dep_back(t: i64) -> i64 {
+    ck_case(t, "odd-dep-circle");
+    ck_toml(t, "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"344d6a09912fe51d87b395c7ec63c624fc5cc10322477d4d5e4c9c1d34779025\"\n");
+    ck_file(t, "src/main.mind", "import helper;\nfn main() -> i64 { helper.f() }\n");
+    odd_helper(t, "[package]\nname = \"helper\"\nversion = \"0.1.0\"\n[dependencies]\np = { path = \"..\" }\n", "pub fn f() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate crate.helper", "result 0\nbuild crate crate.helper")
+}
+
+fn odd_dep_twice(t: i64) -> i64 {
+    let clash: String = "result 2\nerror dependency::key_clash lib/src/helper.mind";
+    ck_case(t, "odd-dep-twice");
+    ck_toml(t, "[dependencies]\naa = { path = \"./lib\" }\nhelper = { path = \"lib\" }\n");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"aa\"\nsource = \"path:./lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n");
+    ck_file(t, "src/main.mind", "import helper;\nfn main() -> i64 { helper.f() }\n");
+    odd_helper_plain(t);
+    // One file in the project: a check follows the route of one file.
+    ck_names_four(t, "src/main.mind", clash, clash);
+    ck_file(t, "src/b.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_load(t, 0, "", "", "result 1\nnote dependency::key_clash lib/src/helper.mind\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.b crate");
+    ck_load(t, 2, "", "", clash)
+}
+
+// `Mind.lock` is a file of that folder, so no hash that stands in it can be the right one.
+fn odd_dep_self(t: i64) -> i64 {
+    let refused: String = "result 2\nerror dependency::lock Mind.lock";
+    ck_case(t, "odd-dep-self");
+    ck_toml(t, "[dependencies]\nme = { path = \".\" }\n");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"me\"\nsource = \"path:.\"\ntree_sha256 = \"4e1006bbf94cf74b3adc837ab0adcf800908e5198893769cb8d1fa8f3c9c745c\"\n");
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 1, "src/main.mind", "", refused);
+    ck_load(t, 2, "", "", refused);
+    ck_load(t, 3, "", "", refused);
+    ck_says(t, 0, "dependency 'me' has drifted from Mind.lock (tree_sha256 mismatch).");
+    // A check asks for no dependency as long as each import has its file.
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate");
+    ck_file(t, "src/main.mind", "import none;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 0, "", "", "result 1\nnote dependency::lock Mind.lock\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate")
+}
+
+// The folder above holds the project and its lock.
+fn odd_dep_above(t: i64) -> i64 {
+    let refused: String = "result 2\nerror dependency::lock p/Mind.lock";
+    ck_case(t, "odd-dep-above");
+    ck_file(t, "Mind.toml", "[package]\nname = \"up\"\nversion = \"0.1.0\"\n");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "src/top.mind", "pub fn t() -> i64 { 1 }\n");
+    ck_file(t, "p/Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[dependencies]\nup = { path = \"..\" }\n");
+    ck_file(t, "p/Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"up\"\nsource = \"path:..\"\ntree_sha256 = \"07e78615d7a89d8667eeebce0ec4290b132a34352160fde2b4d6b8d275e4b65b\"\n");
+    ck_file(t, "p/src/main.mind", "import top;\nfn main() -> i64 { top.t() }\n");
+    ck_number(t, ck_enter(ck_join(ck_memory(t), ck_here(t), "p")), 0);
+    ck_load(t, 0, "", "", refused);
+    ck_load(t, 2, "", "", refused);
+    ck_load(t, 3, "", "", refused)
+}
+
+// A command that names one file twice, or a folder and a file in it, adds one text two times.
+fn odd_set_twice(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "odd-set-twice");
+    api_empty(t);
+    ck_number(t, mo_begin_set(mo), 0);
+    ck_number(t, api_add(t, "n/a.mind", "", "pub fn f() -> i64 { 1 }\n"), 0);
+    ck_number(t, api_add(t, "n/b.mind", "", "pub fn g() -> i64 { 1 }\n"), 1);
+    ck_number(t, api_add(t, "n/a.mind", "", "pub fn f() -> i64 { 1 }\n"), 2);
+    api_codes(t, mo_link(mo), "result 0\nnote scope::duplicate_module_path");
+    ck_number(t, mo_count(mo), 3);
+    ck_number(t, mo_key(mo, 0) - mo_key(mo, 2), 0)
+}

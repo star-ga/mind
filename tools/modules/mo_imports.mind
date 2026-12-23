@@ -20,19 +20,11 @@ pub fn mo_maps_of(mo: i64, l: i64) -> i64 {
     while i < grow_len(l) {
         let f: i64 = grow_get(l, i);
         let mut stem: i64 = 1;
-        if f - mo_entry_file(mo) == 0 || mo_get(f, 136) == 1 {
+        if f - mo_entry_file(mo) == 0 || mo_f_path(f) - mo_get(mo, 304) == 0 || mo_get(f, 136) == 1 {
             stem = 0;
         }
         mo_map_file(mo, f, stem);
-        let l2: i64 = mo_f_decls(f);
-        let mut k: i64 = 0;
-        while k < grow_len(l2) {
-            let d: i64 = grow_get(l2, k);
-            let e: i64 = mo_map(mo, mo_get(d, 8));
-            mo_put(d, 64, mo_get(e, 96));
-            mo_put(e, 96, d);
-            k = k + 1;
-        }
+        mo_map_decls(mo, f);
         i = i + 1;
     }
     0
@@ -51,22 +43,31 @@ pub fn mo_file_of_key(mo: i64, a: i64, len: i64) -> i64 {
     mo_get(mo_map(mo, mo_name_buf(mo, b)), 8)
 }
 
-// 1 when the file knows the word that follows its key in a path. A file that does not parse has no
-// words, and its own error stands. `a.mod` is the file `a/mod.mind`, whose key is that of `a`.
-fn mo_knows(mo: i64, f: i64, a: i64, len: i64) -> i64 {
-    let rest: i64 = mo_name(mo, a, len);
-    if mo_f_parsed(f) != 0 {
-        return 1;
-    }
-    if rest - mo_f_stem(f) == 0 && (mo_name_is(mo, rest, "main") == 1 || mo_name_is(mo, rest, "lib") == 1 || mo_name_is(mo, rest, "mod") == 1) {
-        return 1;
-    }
+// 1 when the file declares the first word of the text.
+fn mo_declares(mo: i64, f: i64, a: i64, len: i64) -> i64 {
     let mut d: i64 = mo_get(mo_map(mo, mo_name(mo, a, find_byte(a, 0, len, 46))), 96);
     while d != 0 {
         if mo_get(d, 56) - f == 0 {
             return 1;
         }
         d = mo_get(d, 64);
+    }
+    0
+}
+
+// 1 when the file knows the word that follows its key in a path. A file that does not parse has no
+// words, and its own error stands. `a.mod` is the file `a/mod.mind`, whose key is that of `a`, so
+// in `a.mod.f` the word is `f`.
+fn mo_knows(mo: i64, f: i64, a: i64, len: i64) -> i64 {
+    let end: i64 = find_byte(a, 0, len, 46);
+    let word: i64 = mo_name(mo, a, end);
+    if mo_f_parsed(f) != 0 || mo_declares(mo, f, a, len) == 1 {
+        return 1;
+    }
+    if word - mo_f_stem(f) == 0 && (mo_name_is(mo, word, "main") == 1 || mo_name_is(mo, word, "lib") == 1 || mo_name_is(mo, word, "mod") == 1) {
+        if end - len == 0 || mo_declares(mo, f, a + end + 1, len - end - 1) == 1 {
+            return 1;
+        }
     }
     let l: i64 = mo_f_imports(f);
     let mut i: i64 = 0;

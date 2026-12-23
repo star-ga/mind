@@ -123,11 +123,25 @@ fn api_load_copies(t: i64) -> i64 {
     ck_case(t, "api-load-copy");
     ck_file(t, path, "fn main() -> i64 { 0 }\n");
     api_empty(t);
-    let a: i64 = api_text(t, path);
-    mo_open(mo, a, path.len);
-    __mind_store_i8(a, 120);
-    let b: i64 = api_text(t, path);
-    ck_number(t, mo_load(mo, 1, b, path.len, 0, 0), 0);
+    // The path of this error is the text of the caller.
+    let gone: String = "none.mind";
+    let b: i64 = api_text(t, gone);
+    ck_number(t, mo_load(mo, 1, b, gone.len, 0, 0), 2);
     __mind_store_i8(b, 120);
-    ck_number(t, mo_path(mo, 0) - api_full(t, path), 0)
+    ck_number(t, mo_er_path(mo_error(mo, 0), 0) - api_name(t, gone), 0);
+    // `mo_open` keeps the path: a load of the same words takes its project and not the one here.
+    ck_file(t, "p/Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_file(t, "p/one.mind", "import two;\nfn main() -> i64 { two.f() }\n");
+    ck_file(t, "p/src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "q/Mind.toml", "[package]\nname = \"q\"\nversion = \"0.1.0\"\n");
+    ck_file(t, "q/one.mind", "import two;\nfn main() -> i64 { two.f() }\n");
+    ck_file(t, "q/src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_enter(api_at(t, "p"));
+    api_empty(t);
+    let a: i64 = api_text(t, path);
+    ck_number(t, mo_open(mo, a, path.len), 0);
+    __mind_store_i8(a, 120);
+    ck_enter(api_at(t, "q"));
+    mo_load(mo, 1, api_text(t, path), path.len, 0, 0);
+    ck_number(t, mo_root(mo) - api_full(t, "p"), 0)
 }

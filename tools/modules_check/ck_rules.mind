@@ -1,0 +1,199 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Rules of RULES.md that need more than one part of the package: a build of a named file, a list on
+// the routes of one file, files that a build leaves out, and who owns a project.
+
+import ck_api_tools;
+import ck_case;
+import ck_deps_case;
+import ck_tree;
+import mo_error;
+import mo_find;
+import mo_load;
+import mo_state;
+import mo_table;
+
+pub fn ck_rule_cases(t: i64) -> i64 {
+    rul_named(t);
+    rul_ending(t);
+    rul_words(t);
+    rul_qualifier(t);
+    rul_list(t);
+    rul_left(t);
+    rul_broken(t);
+    rul_cycle(t);
+    rul_target(t);
+    rul_calls(t);
+    rul_window(t);
+    rul_owner(t)
+}
+
+fn rul_app(t: i64, name: String) -> i64 {
+    ck_case(t, name);
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n")
+}
+
+// The source root of a build is the folder of the file that it names.
+fn rul_named(t: i64) -> i64 {
+    rul_app(t, "rul-named-deep");
+    ck_file(t, "src/t/x.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_load(t, 1, "src/t/x.mind", "", "result 0\nbuild crate.t.x crate.a\nalso crate");
+    ck_load(t, 3, "src/t/x.mind", "", "result 0\nbuild crate.t.x crate.a\nalso crate");
+    ck_load(t, 2, "src/t/x.mind", "", "result 1\nerror type_check::E2002 src/t/x.mind:1:1\nbuild crate.x");
+    ck_case(t, "rul-named-above");
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "x.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_load(t, 2, "x.mind", "", "result 0\nbuild crate.src.a crate.x")
+}
+
+// A named file needs no name of a source.
+fn rul_ending(t: i64) -> i64 {
+    rul_app(t, "rul-named-ending");
+    ck_file(t, "src/start", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/main.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_load(t, 1, "src/start", "", "result 0\nbuild crate.start crate.a\nalso crate");
+    ck_load(t, 2, "src/start", "", "result 1\nerror build::reserved_root_stem src/main.mind:1:1\nbuild crate.a crate crate.start");
+    ck_case(t, "rul-named-ending-alone");
+    ck_toml(t, "");
+    ck_file(t, "src/start", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "src/start", "", "result 0\nbuild crate.start")
+}
+
+// `c.mod.f` is the word `f` of the file `c/mod.mind`.
+fn rul_words(t: i64) -> i64 {
+    rul_app(t, "rul-mod-word");
+    ck_file(t, "src/main.mind", "import c.mod.f;\nfn main() -> i64 { f() }\n");
+    ck_file(t, "src/c/mod.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/a.mind", "");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate.c crate");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.c\nalso crate.a");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate.c crate");
+    ck_file(t, "src/main.mind", "import c.mod.gone;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.a crate.c crate")
+}
+
+// One word for two modules of the standard library is as unclear as for two of the project.
+fn rul_qualifier(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    rul_app(t, "rul-std-qualifier");
+    ck_file(t, "src/main.mind", "import std.vec as q;\nimport std.map as q;\nimport std.map as r;\nimport std.map;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate");
+    ck_number(t, mo_owner(mo, 0, mo_name_of(mo, "q")), 0 - 3);
+    ck_number(t, mo_owner(mo, 0, mo_name_of(mo, "r")), 0 - 2);
+    ck_number(t, mo_owner(mo, 0, mo_name_of(mo, "std.map")), 0 - 2);
+    ck_number(t, mo_owner(mo, 0, mo_name_of(mo, "s")), 0 - 1)
+}
+
+// The routes 1 and 3 take the list of `cpu`, whatever `target` of `[build]` says.
+fn rul_list(t: i64) -> i64 {
+    ck_case(t, "rul-list-one-file");
+    ck_toml(t, "[build]\nentry = \"src/main.mind\"\ntarget = \"gpu\"\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/main.mind\", \"src/a.mind\"]\n[targets.gpu]\nbackend = \"gpu\"\nsources = [\"src/main.mind\", \"src/b.mind\"]\n");
+    ck_file(t, "src/main.mind", "import b;\nfn main() -> i64 { b.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.src crate.src.b");
+    ck_load(t, 1, "src/main.mind", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.src\nalso crate.src.a");
+    ck_load(t, 3, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.src\nalso crate.src.a")
+}
+
+fn rul_left(t: i64) -> i64 {
+    // Of the constants each one counts, of the functions only a public one.
+    rul_app(t, "rul-left-own-const");
+    ck_file(t, "src/a.mind", "pub const K: i64 = 1;\npub fn f() -> i64 { K }\n");
+    ck_file(t, "src/b.mind", "const K: i64 = 2;\npub fn g() -> i64 { K }\n");
+    ck_load(t, 2, "", "", "result 0\nnote build::not_reached src/b.mind:1:1\nbuild crate.a crate\nalso crate.b");
+    rul_app(t, "rul-left-other-private");
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.g() }\n");
+    ck_file(t, "src/a.mind", "fn f() -> i64 { 1 }\npub fn g() -> i64 { f() }\n");
+    ck_file(t, "src/b.mind", "pub fn f() -> i64 { 2 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate.b crate");
+    // The errors of a file that is not a part do not count.
+    rul_app(t, "rul-left-error");
+    ck_file(t, "src/b.mind", "import nosuch;\npub fn f() -> i64 { 2 }\n");
+    ck_load(t, 2, "", "", "result 0\nnote build::not_reached src/b.mind:1:1\nbuild crate.a crate\nalso crate.b");
+    ck_load(t, 0, "", "", "result 1\nerror type_check::E2002 src/b.mind:1:1\nbuild crate.a crate.b crate")
+}
+
+// A file that does not parse knows each word: its own error stands alone.
+fn rul_broken(t: i64) -> i64 {
+    rul_app(t, "rul-broken-word");
+    ck_file(t, "src/main.mind", "import a.f;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "pub fn f( -> i64 { 1 }\n");
+    ck_load(t, 0, "", "", "result 1\nerror type_check::E1001 src/a.mind:1:11\nbuild crate.a crate");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E1001 src/a.mind:1:11\nbuild crate.a crate");
+    ck_load(t, 1, "src/main.mind", "", "result 1\nerror scope::imported_file_does_not_parse src/a.mind:1:11\nbuild crate crate.a");
+    ck_load(t, 3, "", "", "result 1\nerror scope::imported_file_does_not_parse src/a.mind:1:11\nbuild crate crate.a")
+}
+
+// One cycle that two imports reach is said once.
+fn rul_cycle(t: i64) -> i64 {
+    rul_app(t, "rul-cycle-two-ways");
+    ck_file(t, "src/main.mind", "import a;\nimport b;\nfn main() -> i64 { a.f() + b.g() }\n");
+    ck_file(t, "src/a.mind", "import b;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "import a;\npub fn g() -> i64 { 1 }\n");
+    ck_load(t, 0, "", "", "result 0\nnote import::cycle src/b.mind:1:1\nbuild crate.a crate.b crate");
+    ck_load(t, 2, "", "", "result 0\nnote import::cycle src/b.mind:1:1\nbuild crate.a crate.b crate")
+}
+
+// Only a build has a target.
+fn rul_target(t: i64) -> i64 {
+    rul_app(t, "rul-target-other-route");
+    ck_load(t, 2, "", "none", "result 2\nerror manifest::invalid Mind.toml");
+    ck_load(t, 0, "", "none", "result 0\nbuild crate.a crate");
+    ck_load(t, 1, "src/main.mind", "none", "result 0\nbuild crate crate.a");
+    ck_load(t, 3, "", "none", "result 0\nbuild crate crate.a")
+}
+
+// What a call gives when the system is not ready for it.
+fn rul_calls(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    rul_app(t, "rul-calls");
+    api_empty(t);
+    ck_number(t, mo_link(mo), 2);
+    ck_number(t, mo_error_count(mo), 0);
+    ck_number(t, api_load(t, 2, ""), 0);
+    ck_number(t, api_open(t, ""), 0 - 1);
+    ck_number(t, mo_count(mo), 2);
+    mo_reset(mo);
+    ck_number(t, api_open(t, ""), 0)
+}
+
+// The window in the manifest of a dependency is a note, also when the version is known.
+fn rul_window(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_dep_app(t, "rul-window-dependency", "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_file(t, "lib/Mind.toml", "[package]\nname = \"helper\"\nversion = \"0.1.0\"\n[mind]\nmindc-min = \"99.0.0\"\n");
+    ck_file(t, "Mind.lock", "schema_version = 1\n\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\nrev = \"\"\ntree_sha256 = \"c117c669c0ec6674e5d412c356025d6faa11f428a8bb5a2019d3c2f7f09e4e82\"\n");
+    ck_load(t, 2, "", "", "result 0\nnote manifest::not_checked lib/Mind.toml\nbuild crate.b crate crate.helper");
+    mo_set_version(mo, ck_text(ck_memory(t), "0.10.6"));
+    ck_load(t, 2, "", "", "result 0\nnote manifest::not_checked lib/Mind.toml\nbuild crate.b crate crate.helper");
+    mo_set_version(mo, 0)
+}
+
+// Needs a user that can give a file away. Each other user gets no answer here.
+fn rul_owner(t: i64) -> i64 {
+    let m: i64 = ck_memory(t);
+    rul_app(t, "rul-owner-manifest");
+    if ck_run(m, "/bin/chown", ck_text(m, "12345"), api_at(t, "Mind.toml"), 0) != 0 {
+        return 0;
+    }
+    ck_load(t, 2, "", "", "result 2\nerror manifest::untrusted Mind.toml");
+    ck_load(t, 0, "", "", "result 0\nnote manifest::untrusted Mind.toml\nbuild crate.a crate");
+    rul_app(t, "rul-owner-folder");
+    ck_run(m, "/bin/chown", ck_text(m, "12345"), api_at(t, ""), 0);
+    ck_load(t, 2, "", "", "result 2\nerror manifest::untrusted Mind.toml");
+    rul_app(t, "rul-owner-sources");
+    ck_run(m, "/bin/chown", ck_text(m, "12345"), api_at(t, "src/a.mind"), 0);
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate");
+    rul_app(t, "rul-owner-group");
+    ck_run(m, "/bin/chgrp", ck_text(m, "54321"), api_at(t, "Mind.toml"), 0);
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate");
+    ck_mode(t, "g+w", "Mind.toml");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::untrusted Mind.toml")
+}

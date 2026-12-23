@@ -52,6 +52,7 @@ fn mo_of_project(mo: i64, mf: i64, out: i64) -> i64 {
         grow_push(out, mo_f_path(grow_get(l, i)));
         i = i + 1;
     }
+    mo_put(mo, 304, entry);
     0
 }
 

@@ -80,6 +80,7 @@ fn mo_std_add(mo: i64, path: i64, folder: i64) -> i64 {
     grow_push(mo_modules(mo), f);
     mo_put(mo, 160, mo_get(mo, 160) + 1);
     mo_map_file(mo, f, 0);
+    mo_map_decls(mo, f);
     1
 }
 

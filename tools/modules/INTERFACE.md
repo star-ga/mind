@@ -1,8 +1,22 @@
 # The module system in MIND: interface
 
-Version 2.3. `mo_interface()` gives 2. The check command, the type check, the driver and the lint
+Version 2.4. `mo_interface()` gives 2. The check command, the type check, the driver and the lint
 tool build on it. A later change of a function, of a cell or of the meaning of a code is version 3.
-A new function, a new code or a better text is 2.4 and so on. Each one is named here.
+A new function, a new code or a better text is 2.5 and so on. Each one is named here.
+
+**New in 2.4.** No function and no code is new.
+
+- RULES.md is new: the exact rules for the corners. Sentences of this file that said more than the
+  package does are corrected: the source root of a build that names a file, a declared list with
+  dependencies, links that lead out, "not reached", and the text of `mo_std_kind`.
+- Route 2: an entry of `Mind.toml` with the full path of a file of the project is that file, as in the
+  host. It was taken as missing.
+- Route 0 of a project: the file of the entry has no stem there too, as in a build. `import main;` was
+  accepted by a check and refused by the build. Now both give E2002.
+- `import a.mod.f;` names `a/mod.mind` when that file declares `f`. It was E2002.
+- `mo_owner` gives -3 for two different modules of the standard library too, and `mo_out` answers for
+  the modules of `mo_std_open`. Route 2 stopped with a signal for a named file of a project whose name
+  is not that of a source.
 
 **New in 2.3.** One code is new.
 
@@ -11,17 +25,7 @@ A new function, a new code or a better text is 2.4 and so on. Each one is named 
   It was E2002. In a project it stays E2002, also on route 0 (section 2, 7).
 - `source::unreadable` is said once for a path. Route 0 gave it as a note and as an error.
 
-**New in 2.2.** One function is new, and a tool that does not call it works as before.
-
-- `mo_set_version`: the version of the running compiler. With it a project that asks for another
-  compiler is refused (`manifest::toolchain`). Without it there is only a note (section 2, 7).
-- Routes 1 and 3: a source of the project that is not UTF-8 is `source::unreadable` also when the
-  entry does not reach it. One that the entry reaches had `scope::imported_file_does_not_parse`.
-- A link to a device is refused as each link that leads out of the project. A pipe or a device with
-  the name of a source is left out with a note.
-- Section 8 names one refusal of a build that is not here: a source with no item.
-
-Older changes stand in CHANGES.md. ANSWERS.md answers the questions of the users one by one.
+Older changes stand in CHANGES.md. RULES.md has the exact rules. ANSWERS.md answers the questions of the users one by one.
 
 One package answers these questions for every tool: which files belong to a program, what is the
 key of each file, what does each import name, in which order are the files built, and which of
@@ -92,7 +96,8 @@ One call reads one path. A command that takes several paths makes its own set.
   the caller wrote it.
 - The order of the modules is the order of the calls.
 - Key 0 in such a set: the package makes the key from the deepest folder that holds all files with
-  key 0. This is not the source root of a project.
+  key 0. This is not the source root of a project. Write a path whose folder is not on the disk without `.`
+  and `..`.
 - **A set of one file with key 0 is route 1** with this text: `mo_link` looks for its project by the
   rules of route 1, and the other files of the project come after module 0. A set of two or more
   files, or with a key that the caller gives, follows route 0 and reads nothing.
@@ -106,7 +111,7 @@ One call reads one path. A command that takes several paths makes its own set.
 |---|---|---|---|---|
 | set | the source set of the project; with no usable project or for a named folder: every `.mind` file below the folder | the project of the file, or the file alone | the project, or the file alone | as route 1 |
 | the project is read | without a path | when the file has a local import, or a `std` import that no shipped module has | always, when there is one | as route 1. Without a path always, for the entry |
-| dependencies of `Mind.toml` | what the project imports from them | yes | yes | yes |
+| dependencies of `Mind.toml`, without a declared list | what the project imports from them | yes | yes | yes |
 | order | the parts of the paths, one after the other: `a/x` before `a.b`; then each dependency by its name | entry, then the keys | the bytes of the full path: `a.b` before `a/x`, or the declared list; then each dependency by its name | entry, then the keys |
 | `mo_in_build` | 1 for each | `mo_linked` | 0 for "not reached" (section 5) | `mo_linked` |
 | files whose errors count | each | those that the entry reaches | each in the build | those that the entry reaches |
@@ -115,7 +120,8 @@ One call reads one path. A command that takes several paths makes its own set.
 | module that imports itself | error | error | error | error |
 | ignore file of the repository | read for a walk without a project or of a named folder | no | no | no |
 
-- Route 0 with a named file, or with a set of exactly one file, follows route 1.
+- Route 0 with a named file, or when the folder or the project has exactly one file, follows route 1.
+  For a set of the caller see above.
 - Route 0 looks at the dependencies only when an import names no file of the project. A dependency or
   a lock that cannot be used is then a note, and the import is the error.
 - **A set without a project** is what route 0 reads for a named folder, also for one inside a project,
@@ -131,8 +137,9 @@ One call reads one path. A command that takes several paths makes its own set.
   A file that is alone is one module with the key `crate`. A local import in a file that no project
   holds is an error and the result is 2.
 - **A named file that is not the entry of its project**, routes 1 to 3: the file is `mo_entry` and
-  the start of the reach. Source root, declared list and dependencies come from the project of the file,
-  and the entry of the manifest stays a file of the set.
+  the start of the reach. Declared list and dependencies come from the project of the file. On the
+  routes 1 and 3 the source root does too, and the entry of the manifest stays a file of the set. On
+  route 2 the source root is the folder of the named file.
 - A path that is a folder is `source::unreadable` on the routes 1 to 3.
 
 A host that accepts an import that names nothing, a self import or two files with one key in a
@@ -153,7 +160,7 @@ build differs here on purpose.
 | `mo_in_build(mo, m)` | 1, or 0 for a file that is not a part of the build. Routes 1 and 3: the same as `mo_linked`. Route 2: 0 for "not reached" (section 5) |
 | `mo_linked(mo, m)` | 1 for the entry and each module that it reaches by imports. 0 for all when there is no entry |
 | `mo_dep(mo, m)` | name of the dependency that holds the file, or 0 |
-| `mo_parsed(mo, m)` | 0 parsed, 1 refused, 2 nested too deep, 3 not UTF-8 |
+| `mo_parsed(mo, m)` | 0 parsed, 1 refused, 2 nested too deep, 3 not UTF-8, 4 cannot be read (route 0) |
 | `mo_tree(mo, m) -> st` | a state of the front with the tree of this source, or 0 when `mo_parsed` is not 0 |
 | `mo_items(mo, m)` | the list of the items of that tree. Call `mo_tree` first |
 | `mo_tree_drop(mo, m)` | gives the state back (section 6) |
@@ -164,7 +171,7 @@ Imports of a module, `k` from 0 to `mo_import_count(mo, m) - 1`, in the order of
 |---|---|
 | `mo_import(mo, m, k) -> im` | the import |
 | `mo_im_path(im)`, `mo_im_alias(im)`, `mo_im_last(im)` | names: the dotted path, the word after `as` or 0, the last word of the path |
-| `mo_im_at(im)` | offset of the import |
+| `mo_im_at(im)` | offset of the import, behind a `pub` |
 | `mo_im_pub(im)` | 1 for `pub import` |
 | `mo_im_inside(im)` | 1 when it stands in a body and not between the items |
 | `mo_im_target(im)` | the module that it names, or -1 |
@@ -181,7 +188,7 @@ its key still names it:
 | `mo_de_kind(de)` | 1 function, 2 struct, 3 enum, 4 type, 5 constant, 6 external constant, 7 external function, 8 `let` |
 | `mo_de_name(de)`, `mo_de_at(de)` | name, offset |
 | `mo_de_node(de)` | the node in the tree of `mo_tree(mo, m)`. The same number in each new tree of the same source. 0 for a function that `#[bimap]` makes |
-| `mo_de_pub(de)`, `mo_de_test(de)` | 1 when written so |
+| `mo_de_pub(de)`, `mo_de_test(de)` | 1 when written so. A function that `#[bimap]` makes is public |
 | `mo_de_out(de)` | 1 when another module can name it (section 5) |
 
 ## 4. Finding
@@ -196,11 +203,12 @@ its key still names it:
 | `mo_imports(mo, m, other)` | 1 when `m` imports `other` |
 | `mo_out(mo, m, name, kind) -> de` | the declaration of `m` that another module can name so, or 0. `kind` 0 asks for each kind |
 | `mo_out_name(mo, m, name)` | 1 when the `export` list has the name, also when nothing declares it |
-| `mo_std_kind(mo, path)` | for the name of a dotted path, the sum of: 1 shipped, 2 built in (no source), 4 loaded without an import, 8 in the native seed. 0: no module of the standard library |
-| `mo_std_open(mo) -> n` | loads the standard modules that the set needs as modules `mo_count` to `mo_count + n - 1`: those without an import, those that are imported, and what these import. -1 when the folder is missing or does not hold them |
+| `mo_std_kind(mo, path)` | for the name of a dotted path, the sum of: 1 shipped, 2 built in (only `std.io` has a source then), 4 loaded without an import, 8 in the native seed. 0: no module of the standard library |
+| `mo_std_open(mo) -> n` | loads the standard modules that the set needs as modules `mo_count` to `mo_count + n - 1`: those without an import, those that are imported (route 1: by the entry), and what these import. -1 when the folder is missing or does not hold them |
 
 `mo_owner` looks at the imports of the module: the whole path, the word after `as`, the last word
-of the path, and the key of the target with and without `crate.`. An import may stand below its use.
+of the path, and the key of the target with and without `crate.`. An import may stand below its use:
+the host refuses `a.f()` then, so a user compares `mo_im_at` with the use.
 It does not look at local variables. The rule "a local name hides a module" belongs to the user.
 
 ## 5. Rules
@@ -210,21 +218,22 @@ joined with `.`, after `crate.`. A last part `main`, `lib` or `mod` is the folde
 source root is the folder of the entry, with a declared list the project folder. A check of a folder
 or of a set of the caller has no project: there it is the lowest folder that holds all files.
 
-**Import path to module.** The key as it is, then `crate.` and the path. A path of one word then
+**Import path to module.** The key as it is, then `crate.` and a path that does not begin so. A path of one word then
 names the only file with that stem. Two files with the stem: the import names nothing. The file of
 the entry has no stem here: only its key names it.
 
 A longer path names the longest beginning that is a module, **when that module declares the next
-word or has a `pub import`**. (`a.mod` is the file `a/mod.mind`, whose key is that of `a`.) If not, the path names nothing: `import crate.missing;` is not an import of
+word or has a `pub import`**. (`a.mod` is the file `a/mod.mind`, whose key is that of `a`; in `a.mod.f` the word is `f`.) If not, the path names nothing: `import crate.missing;` is not an import of
 the entry. The entry is a candidate as each other file. So in the entry `a`, `import a.b;` is
 `import::self` when `a` declares `b`, and E2002 when it does not. In another file it is an import of
 the entry, and with an import back it is a cycle, a note on each route.
 
 **Set without a list.** The entry, the files beside it, and what these reach by imports. Not walked
-below the source root: `target`, hidden folders, and `tests` directly in the project folder.
+below the source root: `target`, hidden folders, and `tests` directly in the project folder. A declared
+list is the set: its files in its order, then the entry when the list does not name it.
 
 **Not reached.** In a build, a file that no import reaches, that declares a public function or a
-public constant which another file declares too, and whose own names no other file writes, is not a
+constant which another file declares too, and whose own names no other file writes, is not a
 part of the build. It stays in the table with `mo_in_build` = 0 and a note.
 
 **Out.** With an `export` list: the names of the list. Without: each function, struct, constant and
@@ -232,7 +241,8 @@ external function. An enum and a type can be named as a type (`mo_out` finds the
 and never as a value. `pub` is told by `mo_de_pub` and changes nothing here, as in the host.
 
 **Dependency.** Its folder must belong to the user, `Mind.lock` must exist, name it and have the
-hash of its files. A key or a file name that two source roots share is an error.
+hash of its files. A key that two source roots share is an error; a file name too, when both files
+are in the set. With a declared list no dependency is read.
 
 ## 6. Who frees what
 
@@ -288,27 +298,27 @@ for a file with `mo_parsed` not 0, at the first error of the front.
 | `import::not_an_item` | 0 | a local import in a body | |
 | `scope.std_module_not_in_native_seed` | 1 | route 3: shipped, but a native build cannot call it. A built-in module without a source: 0 | |
 | `scope.missing_project` | 1 | route 3: as E2042 | host |
-| `scope.entry_module_has_no_main` | 1 | route 3: no `main` between the items of the entry | |
+| `scope.entry_module_has_no_main` | 1 | route 3: the entry parses and has no `main` between its items. One in a `module` block does not count | |
 | `scope::duplicate_module_path` | 1, route 0: 0 | two files with one key. The text names both paths | host + |
 | `scope::imported_file_does_not_parse` | 1 | routes 1 and 3: a file that the entry reaches does not parse. For bytes that are not UTF-8 see `source::unreadable` | host + |
 | `build::reserved_root_stem` | 1 | route 2: `lib`, `main` or `mod` beside the entry | |
 | `build::duplicate_main` | 1 | route 2: a second `main` in the set | |
 | `build::not_reached` | 0 | route 2: a file is not a part of the build | |
-| `manifest::invalid` | 1 | `Mind.toml` is not valid, with line and column in the text; a target that is neither a block of the manifest nor a class | |
+| `manifest::invalid` | 1 | `Mind.toml` is not valid, with line and column in the text, also an unknown key in `[mind]` or `[mindcraft]`; route 2: a target that is neither a block of the manifest nor a class | |
 | `manifest::toolchain` | 1 | the version of `mo_set_version` is not in the window of `[mind]`, or a bound of it is no version. It counts when the project is read, also for one file with a local import. The window of a dependency is not tested: a note `manifest::not_checked` | host |
 | `manifest::missing` | 1 | routes 2 and 3 without a path: no `Mind.toml` in the current folder or above | host |
-| `manifest::path` | 1 | entry or source: missing, outside the project, absolute, with `..`, or given twice. On route 2 a missing entry has the sentence of the other routes, because it says what is missing | host |
+| `manifest::path` | 1 | entry or source: missing, outside the project, absolute (route 2 takes the full path of an entry inside the project), with `..`, or given twice; a link to a folder or to a device that leads out. On route 2 a missing entry has the sentence of the other routes, because it says what is missing | host |
 | `manifest::entry_fallback` | 0 | route 2: the entry of the manifest is missing and `src/main.mind` or `src/lib.mind` takes its place | |
-| `manifest::untrusted` | 1 | the project or a dependency belongs to another user or others can write it | host |
+| `manifest::untrusted` | 1 | `Mind.toml` or its folder, of the project or of a dependency, belongs to another user or others can write it. The folders below are not tested | host |
 | `manifest::unused_key` | 0 | a key of the document or of `[build]` that no part of the compiler reads | |
 | `manifest::not_checked` | 0 | `[mind]` names a window of compiler versions and nobody called `mo_set_version`: the command must test it. `[workspace]`: its members are not a part of the set | |
 | `dependency::path` | 1 | the folder of a dependency cannot be used | host |
 | `dependency::lock` | 1 | `Mind.lock` is missing, not valid, or does not match | host |
 | `dependency::key_clash` | 1 | one key in two source roots, also when nothing reaches the file | host |
-| `dependency::file_name_clash` | 1 | one file name in two source roots | host |
+| `dependency::file_name_clash` | 1 | one file name in two source roots, both files in the set | host |
 | `dependency::not_used` | 0 | a dependency by version or by git gives no file to the set | |
-| `source::unreadable` | 1 | a file of the set, or the named path, cannot be read. A folder that a project walks, and a pipe or a device, is left out with level 0. Routes 1 and 3: also a source that is not UTF-8, reached or not, but the named file has E1001 | host for a source that is not UTF-8 |
-| `source::link_outside` | 0 | a link leads out of the project and its own name is not that of a source | |
+| `source::unreadable` | 1 | a file of the set, or the named path, cannot be read. A folder that a project walks, and a pipe or a device, is left out with level 0. Routes 1 and 3: also a source that is not UTF-8, reached or not, but the named file and the entry have E1001 | host for a source that is not UTF-8 |
+| `source::link_outside` | 0 | a link to a regular file leads out of the project and its own name is not that of a source | |
 | `source::other_text` | 1 | `mo_set_text` had another path than `mo_load`: result 2 | |
 
 On route 0 an error of the project itself is a note, and the set is then the files below the folder.
@@ -320,7 +330,7 @@ a build refuses.
 
 - Names in bodies: calls, constants, types, patterns, visibility of a bare name, arity.
 - Two functions with one name in a linked image, and a local function against an imported one.
-- Two constants with one name and two values. `mo_decl` and `mo_tree` give what is needed.
+- Two constants with one name. `mo_decl`, `mo_out` and `mo_imports` give what is needed (RULES.md).
 - The members of a workspace and git dependencies: each one is a note, never skipped in silence.
 - What a driver tests in `Mind.toml`: the name of the package, names of outputs, which target a back
   end can build, C sources, `[features]`, `[exports]`.

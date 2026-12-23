@@ -2,6 +2,16 @@
 
 The newest changes stand at the top of INTERFACE.md. Section numbers are those of INTERFACE.md.
 
+**New in 2.2.** One function is new, and a tool that does not call it works as before.
+
+- `mo_set_version`: the version of the running compiler. With it a project that asks for another
+  compiler is refused (`manifest::toolchain`). Without it there is only a note (section 2, 7).
+- Routes 1 and 3: a source of the project that is not UTF-8 is `source::unreadable` also when the
+  entry does not reach it. One that the entry reaches had `scope::imported_file_does_not_parse`.
+- A link to a device is refused as each link that leads out of the project. A pipe or a device with
+  the name of a source is left out with a note.
+- Section 8 names one refusal of a build that is not here: a source with no item.
+
 **New in 2.1.** No function and no cell is new.
 
 - Route 0: a project whose files import a dependency has the files of that dependency in its set,

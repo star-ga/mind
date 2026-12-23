@@ -1,0 +1,67 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What a module gives to others: each kind of declaration, without a list and with one.
+
+import ck_case;
+import ck_out_list;
+import ck_out_made;
+import ck_out_owner;
+import ck_out_tools;
+import mo_find;
+import mo_state;
+import mo_table;
+
+pub fn ck_out_cases(t: i64) -> i64 {
+    out_plain(t);
+    out_all_listed(t);
+    out_none_listed(t);
+    out_two_of_a_name(t);
+    out_list_cases(t);
+    out_made_cases(t);
+    out_owner_cases(t)
+}
+
+// `pub` changes nothing. An enum and a type are found, and are not out as a value.
+fn out_plain(t: i64) -> i64 {
+    ck_case(t, "out-plain");
+    out_project(t, "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "fn f() -> i64 { 1 }\npub fn g() -> i64 { 1 }\nstruct S { x: i64 }\nenum E { One, Two }\npub enum D { Three, Four }\ntype T = i64;\npub type U = i64;\nconst K: i64 = 3;\npub const L: i64 = 4;\nextern const X: i64;\nextern \"C\" { fn labs(x: i64) -> i64; }\nlet z = 4;\n");
+    out_routes(t, "result 0\nbuild crate.a crate", "result 0\nbuild crate crate.a");
+    out_table(t, "crate.a", "1 f out 1 kind 1 any 1 list 0\n1 g out 1 kind 1 any 1 list 0\n2 S out 1 kind 2 any 2 list 0\n3 E out 0 kind 3 any 3 list 0\n3 D out 0 kind 3 any 3 list 0\n4 T out 0 kind 4 any 4 list 0\n4 U out 0 kind 4 any 4 list 0\n5 K out 1 kind 5 any 5 list 0\n5 L out 1 kind 5 any 5 list 0\n6 X out 0 kind 0 any 0 list 0\n7 labs out 1 kind 7 any 7 list 0\n8 z out 0 kind 0 any 0 list 0");
+    // The words of an enum and the field of a struct are no names of the module.
+    out_names(t, "crate.a", "One Three x a crate.a main", "One=0/0 Three=0/0 x=0/0 a=0/0 crate.a=0/0 main=0/0")
+}
+
+fn out_all_listed(t: i64) -> i64 {
+    ck_case(t, "out-listed");
+    out_project(t, "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "export { f, S, E, T, K, X, labs, z }\nfn f() -> i64 { 1 }\nstruct S { x: i64 }\nenum E { One, Two }\ntype T = i64;\nconst K: i64 = 3;\nextern const X: i64;\nextern \"C\" { fn labs(x: i64) -> i64; }\nlet z = 4;\n");
+    out_routes(t, "result 0\nbuild crate.a crate", "result 0\nbuild crate crate.a");
+    out_table(t, "crate.a", "1 f out 1 kind 1 any 1 list 1\n2 S out 1 kind 2 any 2 list 1\n3 E out 1 kind 3 any 3 list 1\n4 T out 1 kind 4 any 4 list 1\n5 K out 1 kind 5 any 5 list 1\n6 X out 1 kind 6 any 6 list 1\n7 labs out 1 kind 7 any 7 list 1\n8 z out 1 kind 8 any 8 list 1")
+}
+
+fn out_none_listed(t: i64) -> i64 {
+    ck_case(t, "out-not-listed");
+    out_project(t, "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "export { f }\nfn f() -> i64 { 1 }\npub fn g() -> i64 { 1 }\nstruct S { x: i64 }\nenum E { One, Two }\ntype T = i64;\npub const K: i64 = 3;\nextern const X: i64;\nextern \"C\" { fn labs(x: i64) -> i64; }\nlet z = 4;\n");
+    out_routes(t, "result 0\nbuild crate.a crate", "result 0\nbuild crate crate.a");
+    out_table(t, "crate.a", "1 f out 1 kind 1 any 1 list 1\n1 g out 0 kind 0 any 0 list 0\n2 S out 0 kind 0 any 0 list 0\n3 E out 0 kind 0 any 0 list 0\n4 T out 0 kind 0 any 0 list 0\n5 K out 0 kind 0 any 0 list 0\n6 X out 0 kind 0 any 0 list 0\n7 labs out 0 kind 0 any 0 list 0\n8 z out 0 kind 0 any 0 list 0");
+    // The list says nothing about the names in the module itself.
+    ck_number(t, mo_decl_count(ck_system(t), out_module(t, "crate.a")), 9)
+}
+
+// A function and a struct can share a name: the kind tells them apart.
+fn out_two_of_a_name(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "out-two-kinds");
+    out_project(t, "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "fn f() -> i64 { 1 }\nstruct f { x: i64 }\n");
+    out_routes(t, "result 0\nbuild crate.a crate", "result 0\nbuild crate crate.a");
+    let m: i64 = out_module(t, "crate.a");
+    let n: i64 = mo_name_of(mo, "f");
+    ck_number(t, mo_out(mo, m, n, 1) - mo_decl(mo, m, 0), 0);
+    ck_number(t, mo_out(mo, m, n, 2) - mo_decl(mo, m, 1), 0);
+    ck_number(t, mo_out(mo, m, n, 5), 0)
+}

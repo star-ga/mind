@@ -33,14 +33,37 @@ fn mo_is_file(mo: i64, folder: i64, a: i64, len: i64) -> i64 {
     0
 }
 
+// The words of the manifest for a file of the project that it names with its full path.
+fn mo_entry_words(mo: i64, folder: i64, raw: i64) -> i64 {
+    let mut n: i64 = mo_name_len(mo, folder);
+    if n > 1 {
+        n = n + 1;
+    }
+    if mo_name_len(mo, raw) <= n || __mind_load_i8(mo_name_addr(mo, raw)) != 47 || mo_below(mo, raw, folder) == 0 {
+        return raw;
+    }
+    mo_name(mo, mo_name_addr(mo, raw) + n, mo_name_len(mo, raw) - n)
+}
+
+fn mo_is_full(mo: i64, raw: i64) -> i64 {
+    if mo_name_len(mo, raw) > 0 && __mind_load_i8(mo_name_addr(mo, raw)) == 47 {
+        return 1;
+    }
+    0
+}
+
 // The entry of a build. A file that is missing has a place that the host tries too.
 fn mo_entry_of(mo: i64, mf: i64) -> i64 {
     let folder: i64 = mo_get(mf, 0);
-    let raw: i64 = mo_get(mf, 24);
+    let raw: i64 = mo_entry_words(mo, folder, mo_get(mf, 24));
     let main: String = "src/main.mind";
     let lib: String = "src/lib.mind";
     let mut next: i64 = 0;
-    if mo_kind(mo, mo_name_addr(mo, mo_join(mo, folder, mo_name_addr(mo, raw), mo_name_len(mo, raw))), 1) >= 0 {
+    let mut at: i64 = raw;
+    if mo_is_full(mo, raw) == 0 {
+        at = mo_join(mo, folder, mo_name_addr(mo, raw), mo_name_len(mo, raw));
+    }
+    if mo_kind(mo, mo_name_addr(mo, at), 1) >= 0 {
         return mo_inside(mo, folder, raw, "manifest entry");
     }
     if mo_is_file(mo, folder, main.addr, main.len) == 1 {

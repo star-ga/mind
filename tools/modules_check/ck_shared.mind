@@ -1,0 +1,185 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A constant that two modules declare. The package gives no verdict: these cases show that a user
+// finds each owner, whether it is imported, and the value.
+
+import ck_case;
+import ck_out_tools;
+import ck_shared_std;
+import front_buf;
+import front_nodes;
+import mo_find;
+import mo_state;
+import mo_table;
+
+pub fn ck_shared_cases(t: i64) -> i64 {
+    sha_both(t);
+    sha_one(t);
+    sha_nobody(t);
+    sha_values(t);
+    sha_own(t);
+    sha_through(t);
+    sha_std_cases(t)
+}
+
+// The type and the value of a constant as the source has them. One tree is open at a time.
+fn sha_value(t: i64, b: i64, m: i64, d: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    let st: i64 = mo_tree(mo, m);
+    let from: i64 = node_start(st, node_b(st, mo_de_node(d)));
+    let end: i64 = node_end(st, node_c(st, mo_de_node(d)));
+    buf_push_byte(b, 32);
+    buf_push_bytes(b, mo_src(mo, m) + from, end - from);
+    mo_tree_drop(mo, m)
+}
+
+// The constant `name` of module `m`, also when no other module can name it, or 0.
+fn sha_decl(t: i64, m: i64, name: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    let mut k: i64 = 0;
+    while k < mo_decl_count(mo, m) {
+        let d: i64 = mo_decl(mo, m, k);
+        if mo_de_kind(d) == 5 && mo_de_name(d) - name == 0 {
+            return d;
+        }
+        k = k + 1;
+    }
+    0
+}
+
+// For the constant `K` in the module `crate`, a line for each module of the build that has it:
+// `own` for `crate` itself, `imported` or `far` for another one that gives it to others, and
+// `listed` for one whose list names it without a constant behind it. In the order of the keys on
+// each route, because `crate` stands first here.
+fn sha_owners(t: i64, want: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let me: i64 = out_module(t, "crate");
+    let name: i64 = mo_name_of(mo, "K");
+    let b: i64 = buf_new(ck_memory(t));
+    if sha_decl(t, me, name) != 0 {
+        buf_push_str(b, "own");
+        sha_value(t, b, me, sha_decl(t, me, name));
+        buf_push_byte(b, 10)
+    }
+    let mut m: i64 = 0;
+    while m < mo_count(mo) {
+        let d: i64 = mo_out(mo, m, name, 5);
+        if m - me != 0 && mo_in_build(mo, m) == 1 && (d != 0 || mo_out_name(mo, m, name) == 1) {
+            out_push_key(t, b, m);
+            if d == 0 {
+                buf_push_str(b, " listed")
+            } else {
+                if mo_imports(mo, me, m) == 1 {
+                    buf_push_str(b, " imported")
+                } else {
+                    buf_push_str(b, " far")
+                }
+                ck_number(t, d - sha_decl(t, m, name), 0);
+                sha_value(t, b, m, d)
+            }
+            buf_push_byte(b, 10)
+        }
+        m = m + 1;
+    }
+    ck_same(t, b, want)
+}
+
+fn sha_both(t: i64) -> i64 {
+    let two: String = "crate.a imported i64 = 3\ncrate.b imported i64 = 4\n";
+    ck_case(t, "sha-both");
+    out_project(t, "import a;\nimport b;\nfn main() -> i64 { K }\n");
+    ck_file(t, "src/a.mind", "pub const K: i64 = 3;\n");
+    ck_file(t, "src/b.mind", "pub const K: i64 = 4;\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate.b crate");
+    sha_owners(t, two);
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.a crate.b");
+    sha_owners(t, two);
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate.b crate");
+    sha_owners(t, two);
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.a crate.b");
+    sha_owners(t, two)
+}
+
+// The second module counts in a check of the project. In a build it is left out.
+fn sha_one(t: i64) -> i64 {
+    let one: String = "crate.a imported i64 = 3\n";
+    ck_case(t, "sha-one");
+    out_project(t, "import a;\nfn main() -> i64 { K }\n");
+    ck_file(t, "src/a.mind", "pub const K: i64 = 3;\n");
+    ck_file(t, "src/b.mind", "pub const K: i64 = 4;\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate.b crate");
+    sha_owners(t, "crate.a imported i64 = 3\ncrate.b far i64 = 4\n");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.a\nalso crate.b");
+    sha_owners(t, one);
+    ck_load(t, 2, "", "", "result 0\nnote build::not_reached src/b.mind:1:1\nbuild crate.a crate\nalso crate.b");
+    sha_owners(t, one);
+    // A file that is no part of the build keeps its declarations.
+    out_table(t, "crate.b", "5 K out 1 kind 5 any 5 list 0");
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.a\nalso crate.b");
+    sha_owners(t, one)
+}
+
+// `pub` makes no difference for the files that a build leaves out.
+fn sha_nobody(t: i64) -> i64 {
+    ck_case(t, "sha-nobody");
+    out_project(t, "fn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "pub const K: i64 = 3;\n");
+    ck_file(t, "src/b.mind", "const K: i64 = 3;\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate.b crate");
+    sha_owners(t, "crate.a far i64 = 3\ncrate.b far i64 = 3\n");
+    // The named file is alone and the others are not read.
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate");
+    sha_owners(t, "");
+    ck_load(t, 2, "", "", "result 0\nnote build::not_reached src/a.mind:1:1\nnote build::not_reached src/b.mind:1:1\nbuild crate\nalso crate.a crate.b");
+    sha_owners(t, "");
+    ck_load(t, 3, "", "", "result 0\nbuild crate");
+    sha_owners(t, "")
+}
+
+// One value in three spellings, one of another type, and four modules whose `K` is no constant that
+// others can name.
+fn sha_values(t: i64) -> i64 {
+    ck_case(t, "sha-values");
+    out_project(t, "import a;\nimport b;\nimport c;\nimport d;\nimport e;\nimport f;\nimport g;\nimport h;\nimport i;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "const K: i64 = 3;\n");
+    ck_file(t, "src/b.mind", "pub const K: i64 = 0x3;\npub fn f() -> i64 { K }\n");
+    ck_file(t, "src/c.mind", "pub const K: i64 = 1 + 2;\n");
+    ck_file(t, "src/d.mind", "pub fn f() -> i64 { 1 }\nmodule inner {\n    const K: i32 = 3;\n}\n");
+    ck_file(t, "src/e.mind", "export { f, K }\nconst K: i64 = 5;\nfn f() -> i64 { K }\n");
+    ck_file(t, "src/f.mind", "export { f }\nconst K: i64 = 6;\nfn f() -> i64 { K }\n");
+    ck_file(t, "src/g.mind", "export { f, K }\nfn f() -> i64 { 1 }\n");
+    ck_file(t, "src/h.mind", "extern const K: i64;\nfn f() -> i64 { K }\n");
+    ck_file(t, "src/i.mind", "fn K() -> i64 { 1 }\n");
+    out_routes(t,
+        "result 0\nbuild crate.a crate.b crate.c crate.d crate.e crate.f crate.g crate.h crate.i crate",
+        "result 0\nbuild crate crate.a crate.b crate.c crate.d crate.e crate.f crate.g crate.h crate.i");
+    sha_owners(t, "crate.a imported i64 = 3\ncrate.b imported i64 = 0x3\ncrate.c imported i64 = 1 + 2\ncrate.d imported i32 = 3\ncrate.e imported i64 = 5\ncrate.g listed\n");
+    // What the other four have under this name.
+    out_names(t, "crate.f", "K f", "K=0/0 f=1/1");
+    out_names(t, "crate.g", "K f", "K=0/1 f=1/1");
+    out_names(t, "crate.h", "K f", "K=0/0 f=1/0");
+    out_names(t, "crate.i", "K f", "K=1/0 f=0/0")
+}
+
+// The own constant is found also when the export list of its module hides it from others.
+fn sha_own(t: i64) -> i64 {
+    ck_case(t, "sha-own");
+    out_project(t, "import a;\nexport { main }\nconst K: i64 = 4;\nfn main() -> i64 { K }\n");
+    ck_file(t, "src/a.mind", "pub const K: i64 = 3;\n");
+    out_routes(t, "result 0\nbuild crate.a crate", "result 0\nbuild crate crate.a");
+    sha_owners(t, "own i64 = 4\ncrate.a imported i64 = 3\n");
+    out_table(t, "crate", "5 K out 0 kind 0 any 0 list 0\n1 main out 1 kind 1 any 1 list 1")
+}
+
+// The one owner is imported by an import of an import.
+fn sha_through(t: i64) -> i64 {
+    ck_case(t, "sha-through");
+    out_project(t, "import a;\nfn main() -> i64 { K }\n");
+    ck_file(t, "src/a.mind", "import b;\npub fn f() -> i64 { K }\n");
+    ck_file(t, "src/b.mind", "pub const K: i64 = 4;\n");
+    out_routes(t, "result 0\nbuild crate.a crate.b crate", "result 0\nbuild crate crate.a crate.b");
+    sha_owners(t, "crate.b far i64 = 4\n");
+    out_uses(t, "crate.a", " crate.b")
+}

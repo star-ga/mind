@@ -4,7 +4,6 @@
 //
 // Numbers, dates and truth values of a manifest.
 
-import ck_case;
 import ck_manifest_case;
 
 pub fn ck_man_number_cases(t: i64) -> i64 {

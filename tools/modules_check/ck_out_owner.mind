@@ -1,0 +1,131 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The owner of a qualifier: which words of an import name its module, and when two claim one word.
+
+import ck_case;
+import ck_out_tools;
+
+pub fn out_owner_cases(t: i64) -> i64 {
+    out_owner_words(t);
+    out_owner_self(t);
+    out_owner_two(t);
+    out_owner_std(t);
+    out_owner_pub(t);
+    out_owner_folder(t);
+    out_owner_body(t)
+}
+
+fn out_owner_words(t: i64) -> i64 {
+    ck_case(t, "out-words");
+    out_project(t, "import a as x;\nimport a as y;\nimport n.b;\nimport crate.n.c;\nimport n.d.g;\nimport e;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/n/b.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/n/c.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/n/d.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/n/e.mind", "pub fn f() -> i64 { 1 }\n");
+    out_routes(t,
+        "result 0\nbuild crate.a crate crate.n.b crate.n.c crate.n.d crate.n.e",
+        "result 0\nbuild crate crate.a crate.n.b crate.n.c crate.n.d crate.n.e");
+    // The word after `as` stands beside the last word of the path and does not take its place.
+    out_owners(t, "crate", "x y a crate.a", "x=crate.a y=crate.a a=crate.a crate.a=crate.a");
+    out_owners(t, "crate", "b n.b crate.n.b c n.c crate.n.c", "b=crate.n.b n.b=crate.n.b crate.n.b=crate.n.b c=crate.n.c n.c=crate.n.c crate.n.c=crate.n.c");
+    // The path ends in a word of the module, so its last word is `g` and `d` alone names nothing.
+    out_owners(t, "crate", "g n.d.g n.d crate.n.d d", "g=crate.n.d n.d.g=crate.n.d n.d=crate.n.d crate.n.d=crate.n.d d=-");
+    // Found by its file name, a module has its key too.
+    out_owners(t, "crate", "e n.e crate.n.e", "e=crate.n.e n.e=crate.n.e crate.n.e=crate.n.e");
+    out_owners(t, "crate", "n crate main f crate.x zz", "n=- crate=- main=- f=- crate.x=- zz=-");
+    out_owners(t, "crate.a", "a b crate.a", "a=- b=- crate.a=-");
+    // A path is not a qualifier: `mo_find_import` does not look at the imports.
+    out_finds(t, "crate.a", "n.d.g n.d.zz crate.n.d.g.zz d n x crate", "n.d.g=crate.n.d n.d.zz=- crate.n.d.g.zz=crate.n.d d=crate.n.d n=- x=- crate=crate");
+    out_uses(t, "crate", " crate.a crate.n.b crate.n.c crate.n.d crate.n.e")
+}
+
+// The own name is no qualifier in the module, and `crate` is one after `import crate;`.
+fn out_owner_self(t: i64) -> i64 {
+    ck_case(t, "out-self");
+    out_project(t, "import b;\nfn main() -> i64 { b.g() }\n");
+    ck_file(t, "src/a.mind", "import crate;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "pub fn g() -> i64 { 1 }\n");
+    out_routes(t, "result 0\nbuild crate.a crate.b crate", "result 0\nbuild crate crate.b\nalso crate.a");
+    out_owners(t, "crate.a", "a crate.a crate main b", "a=- crate.a=- crate=crate main=- b=-");
+    out_owners(t, "crate", "crate main b a", "crate=- main=- b=crate.b a=-");
+    out_owners(t, "crate.b", "b crate.b crate", "b=- crate.b=- crate=-");
+    out_uses(t, "crate.a", " crate")
+}
+
+// An import that names nothing takes no word from one that names a module, before it or behind it.
+fn out_owner_two(t: i64) -> i64 {
+    let state: String = "result 1\nerror type_check::E2002 src/main.mind:4:1\nerror type_check::E2002 src/main.mind:7:1\nbuild crate crate.n.a crate.n.b crate.n.c crate.n.d crate.n.e";
+    ck_case(t, "out-two-owners");
+    out_project(t, "import n.a as q;\nimport n.b as q;\nimport n.c as b;\nimport z.d;\nimport n.d;\nimport n.e;\nimport z.e;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/n/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/n/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/n/c.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_file(t, "src/n/d.mind", "pub fn i() -> i64 { 1 }\n");
+    ck_file(t, "src/n/e.mind", "pub fn j() -> i64 { 1 }\n");
+    out_routes(t, state, state);
+    // Two words after `as`, and one that is the last word of another import.
+    out_owners(t, "crate", "q a n.a b n.b c n.c", "q=two a=crate.n.a n.a=crate.n.a b=two n.b=crate.n.b c=crate.n.c n.c=crate.n.c");
+    out_owners(t, "crate", "d z.d n.d e z.e n.e z", "d=crate.n.d z.d=- n.d=crate.n.d e=crate.n.e z.e=- n.e=crate.n.e z=-")
+}
+
+fn out_owner_std(t: i64) -> i64 {
+    ck_case(t, "out-std-owner");
+    out_project(t, "import vec;\nimport std.vec;\nimport std.string as s;\nimport string as r;\nimport std.nosuch as u;\nimport a as u;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/string.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/vec.mind", "pub fn h() -> i64 { 1 }\n");
+    out_routes(t,
+        "result 1\nerror type_check::E2002 src/main.mind:5:1\nbuild crate.a crate crate.string crate.vec",
+        "result 1\nerror type_check::E2002 src/main.mind:5:1\nbuild crate crate.a crate.string crate.vec");
+    out_owners(t, "crate", "vec std.vec crate.vec", "vec=two std.vec=std crate.vec=crate.vec");
+    out_owners(t, "crate", "string s r std.string crate.string", "string=two s=std r=crate.string std.string=std crate.string=crate.string");
+    out_owners(t, "crate", "u a nosuch std.nosuch std std.map map", "u=crate.a a=crate.a nosuch=- std.nosuch=- std=- std.map=- map=-");
+    // A module of the standard library has no number here.
+    out_uses(t, "crate", " crate.a crate.string crate.vec")
+}
+
+// A `pub import` gives a path through the module and no qualifier.
+fn out_owner_pub(t: i64) -> i64 {
+    ck_case(t, "out-pub");
+    out_project(t, "import a;\nimport c.g;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub import b;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/c.mind", "pub import b;\npub fn h() -> i64 { 1 }\n");
+    out_routes(t, "result 0\nbuild crate.a crate.b crate.c crate", "result 0\nbuild crate crate.a crate.b crate.c");
+    out_imports(t, "crate", "a crate.a std 0 pub 0\nc.g crate.c std 0 pub 0");
+    out_imports(t, "crate.a", "b crate.b std 0 pub 1");
+    out_owners(t, "crate", "a b crate.b g c.g c", "a=crate.a b=- crate.b=- g=crate.c c.g=crate.c c=crate.c");
+    out_owners(t, "crate.a", "b a c", "b=crate.b a=- c=-");
+    out_finds(t, "crate", "a.g a.zz c.g b.g b.zz a.b.g", "a.g=crate.a a.zz=crate.a c.g=crate.c b.g=crate.b b.zz=- a.b.g=crate.a");
+    // `g` stays a name of `b`.
+    out_names(t, "crate.c", "g h b", "g=0/0 h=1/0 b=0/0");
+    out_names(t, "crate.b", "g", "g=1/0");
+    out_uses(t, "crate", " crate.a crate.c");
+    out_uses(t, "crate.c", " crate.b")
+}
+
+fn out_owner_folder(t: i64) -> i64 {
+    ck_case(t, "out-folder");
+    out_project(t, "import a;\nimport c.mod;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a/mod.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/c/mod.mind", "pub fn g() -> i64 { 1 }\n");
+    out_routes(t, "result 0\nbuild crate.a crate.c crate", "result 0\nbuild crate crate.a crate.c");
+    out_owners(t, "crate", "a crate.a a.mod mod c.mod c", "a=crate.a crate.a=crate.a a.mod=- mod=crate.c c.mod=crate.c c=crate.c");
+    // Two files have the name `mod`, so the word alone is no path.
+    out_finds(t, "crate", "a a.mod c.mod a.f a.g mod", "a=crate.a a.mod=crate.a c.mod=crate.c a.f=crate.a a.g=- mod=-")
+}
+
+// An import in a body is an import of the module, also for the functions around it.
+fn out_owner_body(t: i64) -> i64 {
+    ck_case(t, "out-body");
+    out_project(t, "fn main() -> i64 {\n    import a as x;\n    x.f()\n}\nfn h() -> i64 { 1 }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    out_routes(t,
+        "result 0\nnote import::not_an_item src/main.mind:2:5\nbuild crate.a crate",
+        "result 0\nnote import::not_an_item src/main.mind:2:5\nbuild crate crate.a");
+    out_owners(t, "crate", "x a h", "x=crate.a a=crate.a h=-");
+    out_uses(t, "crate", " crate.a")
+}

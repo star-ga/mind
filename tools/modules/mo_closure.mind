@@ -188,7 +188,11 @@ pub fn mo_closure(mo: i64, project: i64, root: i64, entry: i64, more: i64, out: 
         i = i + 1;
     }
     if start == 0 && more != 0 && mo_f_path(more) - entry == 0 {
+        // A named file whose name is not that of a source: the walk did not find it.
         start = more;
+        mo_put(more, 40, 1);
+        mo_map_file(mo, more, 0);
+        grow_push(all, more)
     }
     if start == 0 {
         // The entry has another ending than `.mind`, so the walk did not find it.
