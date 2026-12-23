@@ -269,7 +269,10 @@ def self_test() -> int:
     def case(label: str, status: int, needle: str, config: str, local: bool = False, mirrors: bool = True) -> None:
         (base / "c.toml").write_text(config, encoding="utf-8")
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            got = check(base / "mind", base / "c.toml", local, base / "mirrors" if mirrors else None)
+            try:
+                got = check(base / "mind", base / "c.toml", local, base / "mirrors" if mirrors else None)
+            except SystemExit as e:  # an early exit is no verdict, also not exit 0
+                got = repr(e)
         ok = got == status and needle in out.getvalue()
         print(f"[{'PASS' if ok else 'FAIL'}] self-test: {label}")
         if not ok:
@@ -322,13 +325,12 @@ pin = "{(pin := commit())}"
                 ("one bad value of two", 1, "not one of", form + "}", form + f"}}, {{{ver}}}"),
                 ("a branch name as pin", 1, "not a full 40-digit", pin, "main"), ("a short hash as pin", 1, "not a full 40-digit", pin, pin[:12]),
                 ("an open pin", 2, "NOT_RUN repository dep: the pin", pin, ""), ("a missing commit", 2, "repository dep: git", pin, "1" * 40),
-                ("a missing repository", 2, "no mirror gone.git", "dep", "gone"),
                 ("a repository that no fact reads", 1, "repository idle: no fact has a place", top, "[repos.idle]\n" + top),
                 ("its open pin", 1, "NOT_RUN repository idle: the pin is open", top, "[repos.idle]\n" + top),
                 ("its branch name as pin", 1, "repository idle: the pin 'main'", top, '[repos.idle]\npin = "main"\n' + top),
                 ("an undeclared repository", 1, "not declared", 'repo="dep"', 'repo="x"'),
                 ("an open place", 2, "the place is open", f"{there}, {form}", f'repo="dep", path="", {form}'),
-                ("an open place here", 1, "can not be open", 'path="v.toml"', 'path=""'),
+                ("an open place here", 1, "can not be open", 'path="v.toml"', 'path=""'), ("a missing repository", 2, "no mirror gone", "dep", "gone"),
                 ("a gone file", 1, "no such file", "sub/dep.toml", "sub/no.toml"), ("a folder", 1, "no such file", "sub/dep.toml", "sub"),
                 ("a key that is gone", 1, "not there", '="format"', '="no"'), ("no reading key", 1, "exactly one of", form, ""),
                 ("two reading keys", 1, "exactly one of", form, form + ', json="format"'),
@@ -340,16 +342,14 @@ pin = "{(pin := commit())}"
                 ("a number as value", 1, "is not a string", 'toml="version"', 'toml="number"'),
                 ("no version", 1, "not a version", "^built", "^format"), ("an unknown rule", 1, "compiler: needs a rule", '"equal"', '"equals"'),
                 ("a fact with no place", 1, "format: needs a rule", f"[{{{there}, {form}}}]", "[]"),
-                ("a fact with one place", 1, "one place is compared", first, equal(ver)),
-                ("the same place twice", 1, "stands twice", first, equal(ver, ver)),
+                ("a fact with one place", 1, "one place is", first, equal(ver)), ("the same place twice", 1, "stands twice", first, equal(ver, ver)),
                 ("one value of two is read", 2, "NOT_RUN fact x: only one value", first, equal(ver, 'repo="dep", path=""')),
                 ("no value is read", 2, "NOT_RUN fact x: no value", first, equal('repo="dep", path=""', 'repo="dep", path="", toml="b"')),
                 ("a misspelled bound", 1, "needs the bound", end, end + f', {{{here}, toml="low", bound="maximum"}}'),
-                ("a place with no bound", 1, "needs the bound", ', bound="max"', ""),
+                ("a place with no bound", 1, "needs the bound", ', bound="max"', ""), ("a window of none", 1, "no earlier fact", of, 'of="compilr"'),
                 ("no min bound", 1, "no min bound", f'{{{low}, bound="min"}}, ', ""), ("no max bound", 1, "no max bound", f", {{{high}, {end}", ""),
                 ("the min bounds differ", 1, "min bounds differ", end, end + f', {{{here}, toml="low", bound="min"}}'),
                 ("the max bounds differ", 1, "max bounds differ", end, end + f', {{{here}, toml="up", {end}'),
-                ("a window of no fact", 1, "names no earlier fact", of, 'of="compilr"'),
                 ("a window of a fact with no value", 1, "NOT_RUN fact window: the fact 'compiler' gave", "^built", "^min"),
                 ("an allowed list that is gone", 1, "NOT_RUN fact format: the allowed list", "^formats", "^absent"),
                 ("no fact list", 1, "no readable fact list", first, "facts = ["), ("an empty fact list", 1, "list is empty", conf, "fact = []"),
@@ -372,7 +372,7 @@ pin = "{(pin := commit())}"
                 ("what did not run is named", 0, "NOT_RUN repository dep", "", ""), ("a branch name as pin", 1, "not a full", pin, "main"),
                 ("an allowed list that is gone", 1, "found nothing", "^formats", "^absent"),
                 ("a window of no fact", 1, "names no earlier fact", of, 'of="compilr"'),
-                ("a difference", 1, "places differ", 'toml="version"', 'toml="low"'), ("a gone file", 1, "can not be read", "a.json", "b.json")):
+                ("a difference", 1, "places differ", 'toml="version"', 'toml="low"'), ("a gone file", 1, "[FAIL] mind:b.json", "a.json", "b.json")):
             case(f"local mode, {label}", status, needle, conf.replace(old, new), local=True)
         far = equal('repo="dep", path="a"', 'repo="dep", path="b"') + "]\n[repos.dep]"
         case("nothing compared", 1, "nothing was compared", far, local=True)

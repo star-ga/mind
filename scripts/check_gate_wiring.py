@@ -363,8 +363,8 @@ REQUIRED_STEPS: dict[tuple[str, str], tuple[str, ...]] = {
         # its step is the one whose deletion costs the most and shows the least.
         "scripts/check_commit_messages.sh",
         "scripts/check_release_gating.py", "scripts/check_no_binaries.py --tree", "scripts/check_no_binaries.py --self-test",
-        "scripts/check_version_alignment.py",
-    ), ("ci.yml", "arch_mind"): ("scripts/arch_gate.sh",), ("release.yml", "gate"): ("scripts/check_version_alignment.py",),
+        "scripts/check_version_alignment.py --self-test\n", "scripts/check_version_alignment.py --local\n",
+    ), ("ci.yml", "arch_mind"): ("scripts/arch_gate.sh",), ("release.yml", "gate"): ("scripts/check_version_alignment.py\n",),  # "\n": the line ends there, so no --local
     ("map-sdk.yml", "map_sdk"): ("npm run typecheck", "check_package.mjs --self-test", "check_package.mjs --check"),
 }
 
@@ -612,9 +612,9 @@ def check_required_steps(root: Path, failures: list[str]) -> None:
             continue
         bodies = [code(s) for s in steps_of(jobs[jid])]
         for script in scripts:
-            if not any(script in s for s in bodies):
+            if not any(script in s + "\n" for s in bodies):
                 failures.append(
-                    f"{workflow} job {jid!r} no longer runs {script} in any step "
+                    f"{workflow} job {jid!r} no longer runs {script.strip()} in any step "
                     "(a comment naming it does not count)"
                 )
 

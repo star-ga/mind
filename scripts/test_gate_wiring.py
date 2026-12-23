@@ -595,6 +595,14 @@ def main() -> int:
             ("file attribution", "docs-claims.yml", "scripts/check_no_ai_attribution.sh"),
             ("arch-mind", "ci.yml", "scripts/arch_gate.sh")):
         case(f"{label} gate step deleted -> RED", edit_wiring(f"workflows/{workflow}", drop_step, script), expect_nonzero=True)
+    # Each line of the version check keeps its argument. The release line has none: --local exits 0 with every pin open.
+    for name, old, new in (("docs-claims.yml", " --self-test", ""), ("docs-claims.yml", " --local", ""), ("release.yml", "", " --local")):
+        def edit_version_line(d: Path, rel: str = f".github/workflows/{name}", old: str = old, new: str = new) -> None:
+            text, line = (d / rel).read_text(encoding="utf-8"), "scripts/check_version_alignment.py"
+            assert f"{line}{old}\n" in text, "the version check line is gone: the edit plants nothing"
+            (d / rel).write_text(text.replace(f"{line}{old}\n", f"{line}{new}\n"), encoding="utf-8")
+        case(f"{name}: version check line{old or new} {'deleted' if old else 'added'} -> RED", edit_version_line, True,
+             "no longer runs scripts/check_version_alignment.py")
 
     # The finding itself: each workflow that carries a gate must be in the release-required
     # manifest and run on both events, or a release can be cut from a commit where it never ran.
