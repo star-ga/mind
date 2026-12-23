@@ -51,9 +51,9 @@ def lint_constant(name: str) -> int:
 
 
 HARNESS_CEILING = lint_constant("HARNESS_CEILING")
+CI_ROWS = len(re.findall(r"^ +[^#\n]*cargo test ", re.search(r"\n  build_test:\n(.*?)\n  \w+:\n", (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"), re.S)[1], re.M))  # the text of build_test, not the scanner under test
 
-# Everything the lint reads. Copied into a scratch git repo so a mutation can be
-# applied without touching the working tree.
+# Everything the lint reads, copied into a scratch git repo: a mutation never touches the working tree.
 COPIED = (
     ".github/required-ci-jobs.tsv",
     ".github/workflows/docs-claims.yml",
@@ -329,7 +329,7 @@ def main() -> int:
                 failures.append(f"executed preflight {mode}: {output}")
 
     # Run the real scanner entry point against argv-recording fake cargo.  This
-    # pins the 11 semantic CI rows, positive-count contract, dynamic lock option,
+    # pins the CI_ROWS semantic CI rows, positive-count contract, dynamic lock option,
     # and the exact pre-`--` location of injected Cargo options.
     with tempfile.TemporaryDirectory() as td:
         d = Path(td)
@@ -366,16 +366,16 @@ def main() -> int:
         recorded = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
         control_seen = (d / "control.log.env").read_text(encoding="utf-8").splitlines()
         rows_seen = (d / "argv.log.env").read_text(encoding="utf-8").splitlines()
-        ok = control_seen == ["1 1"] and rows_seen == ["unset unset"] * 11
+        ok = control_seen == ["1 1"] and rows_seen == ["unset unset"] * CI_ROWS
         print(f"  [{'ok' if ok else 'FAIL'}] matrix rows do not inherit MIND_BENCH_REQUIRE/MIND_INTDOT_VNNI_VERIFY")
         if not ok:
             failures.append(f"matrix env probe: control={control_seen}, rows={sorted(set(rows_seen))}")
         bare = ["test", "--verbose", "--no-default-features", "--no-fail-fast"]
-        ok = (exact.returncode == 0 and len(recorded) == 11 and bare in recorded
+        ok = (exact.returncode == 0 and len(recorded) == CI_ROWS and bare in recorded
               and any("ffi::sys" in argv for argv in recorded) and any(argv[-2] == "autodiff_loop_refusal" for argv in recorded)
               and any("ffi_header" in argv for argv in recorded)
               and all("--locked" not in argv for argv in recorded))
-        print(f"  [{'ok' if ok else 'FAIL'}] typed executor preserves 11 unlocked CI argv: exit={exact.returncode}")
+        print(f"  [{'ok' if ok else 'FAIL'}] typed executor preserves {CI_ROWS} unlocked CI argv: exit={exact.returncode}")
         if not ok:
             failures.append(f"typed argv probe: exit={exact.returncode}, recorded={recorded}, output={exact.stdout + exact.stderr}")
 
@@ -384,7 +384,7 @@ def main() -> int:
         empty = subprocess.run([sys.executable, str(scanner), "run_cargo_test_matrix"],
                                cwd=d, env=empty_env, capture_output=True, text=True, timeout=15)
         empty_argv = log.read_text(encoding="utf-8").splitlines()
-        ok = empty.returncode != 0 and len(empty_argv) == 11 and "passed=0" in empty.stdout
+        ok = empty.returncode != 0 and len(empty_argv) == CI_ROWS and "passed=0" in empty.stdout
         print(f"  [{'ok' if ok else 'FAIL'}] zero-test matrix rows fail closed: exit={empty.returncode}")
         if not ok:
             failures.append(f"zero-test probe: exit={empty.returncode}, rows={len(empty_argv)}, output={empty.stdout + empty.stderr}")
@@ -394,7 +394,7 @@ def main() -> int:
         locked = subprocess.run([sys.executable, str(scanner), "run_cargo_test_matrix"],
                                 cwd=d, env=env, capture_output=True, text=True, timeout=15)
         locked_argv = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-        ok = (locked.returncode == 0 and len(locked_argv) == 11
+        ok = (locked.returncode == 0 and len(locked_argv) == CI_ROWS
               and all("--locked" in argv[:argv.index("--") if "--" in argv else len(argv)]
                       for argv in locked_argv))
         print(f"  [{'ok' if ok else 'FAIL'}] typed executor preserves locked CI argv: exit={locked.returncode}")

@@ -444,7 +444,6 @@ jobs:
         if: matrix.part == 1
         shell: bash
         run: |
-          cargo check --no-default-features --locked
           cargo check --no-default-features --features cpu-exec --locked
           cargo check --no-default-features --features pkg --locked
 
@@ -459,25 +458,24 @@ jobs:
         run: |
           cargo test --verbose --no-default-features --locked
 
-      - name: Test (gated — RFC 0005 std-surface + cross-module-imports)
+      - name: Test (gated — RFC 0005 std-surface)
         if: matrix.part == 1
         # The RFC 0005 Phase 2 / Phase B work (std/vec.mind, std/string.mind,
         # std/map.mind, std/io.mind, plus the `use std.foo` resolver + the
         # per-arg signature matching on imported `pub fn`s) lives entirely
         # behind these two feature flags. The default-build test job above
-        # does NOT compile them. This step and the next run each feature alone, then both.
+        # does NOT compile them. The next step runs both. It is also the run of cross-module-imports
+        # alone: that feature includes std-surface, so cargo runs the same binaries (scripts/ci_parts.py).
         shell: bash
         run: |
           set -e
-          # Each feature alone — proves the gate is well-bounded.
           cargo test --locked --verbose --no-default-features --features std-surface
 
-      - name: Test (gated — cross-module-imports, alone and with std-surface)
+      - name: Test (gated — std-surface + cross-module-imports together)
         if: matrix.part == 2
         shell: bash
         run: |
           set -e
-          cargo test --locked --verbose --no-default-features --features cross-module-imports
           # Both together — full RFC 0005 surface (Phase 2 + Phase B).
           cargo test --locked --verbose --no-default-features --features std-surface,cross-module-imports
 

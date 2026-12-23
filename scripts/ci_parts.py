@@ -3,7 +3,7 @@
 
 A job that took an hour runs as parts beside each other, for wall time only: no test is lost, repeated or weakened.
 scripts/gate_split_wiring.py runs `problems` on every workflow and `self_test` inside the --self-test of
-scripts/gate_runner_wiring_lint.py (job sdlc_integrity). Two rules:
+scripts/gate_runner_wiring_lint.py (job sdlc_integrity). Three rules:
 
   shards  `scripts/exec_semantics_gate.sh <tier> --shard K/N`: each test target of the tier is in exactly one shard of
           scripts/exec_shards.tsv, and ci.yml runs each shard once. The target list comes from tests/ and Cargo.toml here,
@@ -11,6 +11,8 @@ scripts/gate_runner_wiring_lint.py (job sdlc_integrity). Two rules:
           A new test file needs no row: the hash of its name gives its shard.
   parts   a job with a `part: [1, .., n]` matrix axis runs each of its steps in one part (`if: matrix.part == K`), in all
           but one part (`!=`), or in every part (no condition). A step whose part is gone is a problem, never a skip.
+  runs    build_test runs all test binaries once for each feature set of NEEDED, compared after the feature graph of
+          Cargo.toml: two names of one set are the same binaries, so one run is enough, and a set without a run is red.
 
 `python3 scripts/ci_parts.py --tier-shard TIER K/N [--cargo]` prints the test floor and then the targets of one shard.
 """
@@ -28,12 +30,14 @@ import zlib
 from pathlib import Path
 
 import cfg_gate_wiring_lint as cfg
-from workflow_scan import blocks, workflow_jobs
+from workflow_scan import blocks, cargo_test_matrix, workflow_jobs
 
 ROOT = Path(__file__).resolve().parents[1]
 CI = ROOT / ".github" / "workflows" / "ci.yml"
 SHARDS = ROOT / "scripts" / "exec_shards.tsv"
 SHARD_CALL = re.compile(r"scripts/exec_semantics_gate\.sh (\w+) --shard (\$\{\{ matrix\.part \}\}|\S+)/(\d+)")
+# cross-module-imports includes std-surface, so its run is the run of both. Without that line of Cargo.toml it needs its own.
+NEEDED = ("", "std-surface", "cross-module-imports", "std-surface,cross-module-imports", "autodiff", "mlir-lowering", "cpu-buffers")
 UNIT_KINDS = {"bin": "@bins", "lib": "@lib", "rlib": "@lib", "cdylib": "@lib", "staticlib": "@lib"}
 
 
@@ -135,12 +139,25 @@ def call_problems(steps: list[tuple[str, list[int]]]) -> list[str]:
     return out
 
 
+def run_problems(body: str, deps: dict[str, set[str]]) -> list[str]:
+    """The runs of build_test with no selector: each feature set of NEEDED once, none two times."""
+    closed = lambda names: frozenset(cfg.close_over(set(re.split(r"[ ,]+", names)) - {""}, deps))
+    names: dict[frozenset, list[str]] = {}
+    for row in cargo_test_matrix(body):
+        if not row["selector"]:
+            names.setdefault(closed(str(row["features"])), []).append(str(row["features"]) or "no features")
+    out = [f"job build_test: the runs of {' and '.join(x)} are the same binaries; keep the one with the larger set" for x in names.values() if len(x) > 1]
+    return out + [f"job build_test: no run of all tests has the features {need or '(none)'}" for need in NEEDED if closed(need) not in names]
+
+
 def problems(workflows: list[Path]) -> list[str]:
     out = []
     for wf in workflows:
         for job, body in workflow_jobs(wf).items():
             bad, steps = part_problems(job, body)
             bad += call_problems(steps)
+            if job == "build_test" and steps:
+                bad += run_problems(body, cfg.feature_deps())
             calls = SHARD_CALL.findall(cfg.code_only(body))
             if calls and not steps:
                 bad.append(f"job {job}: a sharded tier call in a job without parts")
@@ -249,13 +266,22 @@ def self_test(check) -> None:
     check("cargo's list keeps an example with tests, which no shard runs, and drops what cargo does not run",
           cargo_targets(meta, set()), ["@bins", "@doc", "@lib", "example:e", "t"])
     _shard_run_cases(check, n, lists)
+    apart = {**cfg.feature_deps(), "cross-module-imports": set()}
+    check("cross-module-imports without std-surface in Cargo.toml needs a run of its own", run_problems(workflow_jobs(CI)["build_test"], apart),
+          ["job build_test: no run of all tests has the features cross-module-imports"])
     check("the real ci.yml has no problem", _ci(), "")
     tier, key, bt = "part: [1, 2, 3, 4, 5]", "part: [1, 2, 3, 4]\n", "part: [1, 2]\n"
     for name, edits, want in (
             ("part 5 of the tier job lost (tiers lowering and pkg)", [(tier, "part: [1, 2, 3, 4]")], "Tier 'lowering'"),
             ("shard 4 of the tier job lost", [(tier, "part: [1, 2, 3, 5]")], "without a gap"),
             ("part 4 of the self-host job lost", [(key, "part: [1, 2, 3]\n")], "value-shape gate (native_lane_value_shapes_smoke.py)' runs in no"),
-            ("part 2 of build_test lost", [(bt, "part: [1]\n")], "cross-module-imports, alone and with std-surface)' runs in no"),
+            ("part 2 of build_test lost", [(bt, "part: [1]\n")], "std-surface + cross-module-imports together)' runs in no"),
+            ("the one run of both features lost", [("--features std-surface,cross-module-imports\n", "--features std-surface\n")],
+             "no run of all tests has the features cross-module-imports"),
+            ("the one run of both features narrowed to one test", [("--features std-surface,cross-module-imports\n",
+             "--features std-surface,cross-module-imports --test cross_module\n")], "no run of all tests has the features std-surface,cross-module"),
+            ("the same binaries run again", [("--features std-surface,cross-module-imports\n", "--features std-surface,cross-module-imports\n"
+             "          cargo test --locked --no-default-features --features cross-module-imports\n")], "are the same binaries"),
             ("the part axis of build_test lost", [("        " + bt, "")], "build_test: a step reads matrix.part"),
             ("a fifth part of the self-host job with no step", [(key, "part: [1, 2, 3, 4, 5]\n")], "part 5 runs no step"),
             ("a runner lost from the os axis (its include row becomes a job with no part)", [(", windows-2025]", "]")], "include rows"),

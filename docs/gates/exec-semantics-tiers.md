@@ -330,6 +330,24 @@ scripts/exec_semantics_gate.sh exec                 # the whole tier, as before
 The same module checks the `part` axis of the long jobs of `ci.yml`: each step runs in one
 part, in all but one, or in all.
 
+### Tests that run in two places, and why
+
+* `phase_g_keystone_bootstrap`, `mic3_unchanged_proofs`, `diagnostics_parse` and
+  `mic3_cli_emit` run in this tier with the test profile (debug assertions and overflow
+  checks on) and in the self-host job with `--release`. These are two different compilers
+  under test, so both runs stay.
+* `cross_substrate_identity` and `mindfuzz_cross_substrate` run in this tier and in the job
+  `cross_substrate_identity`. That job runs them on x86 and on ARM and keeps the receipts and
+  the digest that the cross-runner compare needs, so both runs stay.
+
+One run went away: `build_test` ran every harness with `cross-module-imports` and again with
+`std-surface,cross-module-imports`. `Cargo.toml` includes `std-surface` in
+`cross-module-imports`, so cargo ran the same files again. Measured in the logs of three
+green runs on four systems: all units `Fresh`, no compiler call, and the same 501 executable
+paths, each with the same hash of its inputs. `scripts/ci_parts.py` compares the feature
+sets after the graph of `Cargo.toml`: it is red when a set has no run, when a set has two,
+and when `Cargo.toml` no longer makes the two sets equal.
+
 ---
 
 ## 8. Measurements behind single lines of the script

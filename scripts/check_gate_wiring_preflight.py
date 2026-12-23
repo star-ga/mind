@@ -156,8 +156,7 @@ def check_preflight_feature_parity(root: Path, failures: list[str]) -> None:
                     f"{sorted(preflight_keystone)} vs {sorted(actual_keystone)}"
                 )
                 break
-    required = {"", "std-surface", "cross-module-imports",
-                "std-surface,cross-module-imports", "autodiff",
+    required = {"", "std-surface", "std-surface,cross-module-imports", "autodiff",
                 "mlir-lowering", "cpu-buffers", "ffi-c"}
     missing_ci = sorted(required - ci_features)
     if missing_ci:

@@ -418,8 +418,7 @@ def _self_test() -> int:
     if len(rows) < 10:
         raise AssertionError(f"build_test cargo matrix has {len(rows)} invocations; need >=10")
     features = {row["features"] for row in rows}
-    required = {"", "std-surface", "cross-module-imports",
-                "std-surface,cross-module-imports", "autodiff",
+    required = {"", "std-surface", "std-surface,cross-module-imports", "autodiff",
                 "mlir-lowering", "cpu-buffers", "ffi-c"}
     missing = sorted(required - features)
     if missing:
