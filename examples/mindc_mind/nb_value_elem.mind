@@ -11,12 +11,39 @@ import nb_ast;
 import nb_emit_core;
 import nb_float_lit;
 import nb_lex_scan;
+import nb_narrow_code;
 import nb_parse_node;
+import nb_parse_words;
 import nb_prim_desc;
 import nb_struct_reg;
 import nb_type_alias;
 import nb_value_width;
 import nb_width_env;
+
+// The type that the leaf `ty` names; the reference lattice of the trace knows fewer types.
+pub fn alias_type_code(src: i64, aliases: i64, ty: i64) -> i64 {
+    if ty == 0 {
+        return 64;
+    }
+    let lo: i64 = ast_span_lo(ty);
+    let hi: i64 = ast_span_hi(ty);
+    if alias_srt(aliases) != 0 {
+        return vw_span_code(src, aliases, lo, hi);
+    }
+    let ak: i64 = alias_find_latest(aliases, src, lo, hi);
+    if ak >= 0 {
+        let aw: i64 = alias_resolve_idx(aliases, src, ak);
+        if aw != 0 {
+            return aw;
+        }
+        return 64;
+    }
+    let w: i64 = prim_width_code(src, lo, hi);
+    if alias_is_narrow_code(w) == 1 {
+        return w;
+    }
+    64
+}
 
 // The literal of the array or tuple that `node` is or names, or 0.
 pub fn vw_array_lit(src: i64, env: i64, node: i64) -> i64 {
@@ -99,7 +126,7 @@ pub fn vw_plain(node: i64) -> i64 {
 
 // vw_no_parts() for the element `node` of an array of numbers or for a slot of a tuple that is
 // a number, else -1.
-pub fn vw_plain_elem(src: i64, aliases: i64, arr: i64, node: i64, d: i64) -> i64 {
+pub fn vw_plain_elem(src: i64, aliases: i64, arr: i64, node: i64) -> i64 {
     if arr == 0 {
         return 0 - 1;
     }
@@ -110,7 +137,7 @@ pub fn vw_plain_elem(src: i64, aliases: i64, arr: i64, node: i64, d: i64) -> i64
         }
         return vw_plain(cell);
     }
-    let p: i64 = vw_text_at(src, ast_span_lo(arr), ast_span_hi(arr), d - ast_aux(arr));
+    let p: i64 = vw_text_at(src, ast_span_lo(arr), ast_span_hi(arr), vw_index_depth(node) - ast_aux(arr));
     if p < 0 {
         return 0 - 1;
     }
@@ -118,6 +145,20 @@ pub fn vw_plain_elem(src: i64, aliases: i64, arr: i64, node: i64, d: i64) -> i64
         return vw_no_parts();
     }
     0 - 1
+}
+
+// The array under the chain of index reads `node`, and the count of the reads.
+pub fn vw_index_root(node: i64) -> i64 {
+    if ast_kind(node) != ast_index() {
+        return node;
+    }
+    vw_index_root(ast_child0(node))
+}
+pub fn vw_index_depth(node: i64) -> i64 {
+    if ast_kind(node) != ast_index() {
+        return 0;
+    }
+    1 + vw_index_depth(ast_child0(node))
 }
 
 // The cell that the index read `node` takes out of the literal `arr`, its first cell when the

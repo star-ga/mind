@@ -44417,30 +44417,6 @@ pub fn alias_call_return_code(src: i64, aliases: i64, frt: i64, node: i64) -> i6
     0
 }
 
-pub fn alias_type_code(src: i64, aliases: i64, ty: i64) -> i64 {
-    if ty == 0 {
-        return 64;
-    }
-    let lo: i64 = ast_span_lo(ty);
-    let hi: i64 = ast_span_hi(ty);
-    if alias_srt(aliases) != 0 {
-        return vw_span_code(src, aliases, lo, hi);
-    }
-    let ak: i64 = alias_find_latest(aliases, src, lo, hi);
-    if ak >= 0 {
-        let aw: i64 = alias_resolve_idx(aliases, src, ak);
-        if aw != 0 {
-            return aw;
-        }
-        return 64;
-    }
-    let w: i64 = prim_width_code(src, lo, hi);
-    if alias_is_narrow_code(w) == 1 {
-        return w;
-    }
-    64
-}
-
 pub fn alias_annotate_struct_values(src: i64, aliases: i64, frt: i64, env: i64, fields: i64, n: i64, i: i64) -> i64 {
     if i >= n {
         return 0;
@@ -44677,13 +44653,7 @@ pub fn vw_struct_of(src: i64, aliases: i64, frt: i64, env: i64, node: i64) -> i6
         return vw_struct_named(src, aliases, ast_child1(node), ast_child2(node));
     }
     if k == ast_index() {
-        let mut b: i64 = ast_child0(node);
-        let mut d: i64 = 1;
-        while ast_kind(b) == ast_index() {
-            b = ast_child0(b);
-            d = d + 1;
-        }
-        return vw_plain_elem(src, aliases, vw_array_of(src, aliases, frt, env, b), node, d);
+        return vw_plain_elem(src, aliases, vw_array_of(src, aliases, frt, env, vw_index_root(node)), node);
     }
     vw_plain(node)
 }
@@ -44723,13 +44693,7 @@ pub fn vw_elem_code(src: i64, aliases: i64, frt: i64, env: i64, base: i64, idx: 
             return alias_env_refusal();
         }
     }
-    let mut b: i64 = base;
-    let mut d: i64 = 1;
-    while ast_kind(b) == ast_index() {
-        b = ast_child0(b);
-        d = d + 1;
-    }
-    vw_array_elem(src, aliases, vw_array_of(src, aliases, frt, env, b), idx, d)
+    vw_array_elem(src, aliases, vw_array_of(src, aliases, frt, env, vw_index_root(base)), idx, 1 + vw_index_depth(base))
 }
 
 // What gives the elements of the array `node` their type: the leaf of its declared type,
