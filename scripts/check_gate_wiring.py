@@ -364,6 +364,7 @@ REQUIRED_STEPS: dict[tuple[str, str], tuple[str, ...]] = {
         "scripts/check_commit_messages.sh",
         "scripts/check_release_gating.py", "scripts/check_no_binaries.py --tree", "scripts/check_no_binaries.py --self-test",
     ), ("ci.yml", "arch_mind"): ("scripts/arch_gate.sh",),
+    ("map-sdk.yml", "map_sdk"): ("npm run typecheck", "check_package.mjs --self-test", "check_package.mjs --check"),
 }
 
 # core.hooksPath points at exactly ONE directory, and git reports nothing when a
@@ -500,7 +501,6 @@ def triggers(path: str, filt: dict[str, list[str]]) -> bool:
     if "paths-ignore" in filt:
         return not any(gh_glob_to_regex(p).match(path) for p in filt["paths-ignore"])
     return True  # no filter -> always runs
-
 
 
 def code(text: str) -> str:
