@@ -51,7 +51,7 @@ pub fn ck_run(m: i64, tool: String, a: i64, b: i64, c: i64) -> i64 {
     let pid: i64 = __mind_sys_fork();
     if pid == 0 {
         __mind_sys_execveat(0 - 100, path, argv, env, 0);
-        __mind_sys_exit_group(127);
+        __mind_sys_exit_group(127)
     }
     if pid < 0 {
         return pid;

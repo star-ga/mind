@@ -81,7 +81,7 @@ pub fn mo_deps_load(mo: i64, mf: i64) -> i64 {
             if mo_dep_files(mo, mf, d) < 0 {
                 return 0 - 1;
             }
-            grow_push(out, d);
+            grow_push(out, d)
         } else {
             let b: i64 = mo_say_toml(mo_get(mf, 64), mo_get(mf, 8), "dependency::not_used", mo_get(d, 24));
             mo_put(grow_get(mo_errors(mo), grow_len(mo_errors(mo)) - 1), 0, 0);

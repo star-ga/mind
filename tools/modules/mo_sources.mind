@@ -77,9 +77,9 @@ fn mo_class(mo: i64, a: i64, len: i64) -> i64 {
     while i < len {
         let c: i64 = __mind_load_i8(a + i);
         if c >= 65 && c <= 90 {
-            buf_push_byte(b, c + 32);
+            buf_push_byte(b, c + 32)
         } else {
-            buf_push_byte(b, c);
+            buf_push_byte(b, c)
         }
         i = i + 1;
     }

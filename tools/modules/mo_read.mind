@@ -34,7 +34,7 @@ pub fn mo_key_from(mo: i64, path: i64, root: i64) -> i64 {
         p = mo_name_len(mo, mo_join_text(mo, root, ""));
     } else {
         // A file beside that folder keeps its whole path, so that its key is no other one.
-        buf_push_str(b, "./");
+        buf_push_str(b, "./")
     }
     let mut before: i64 = buf_len(b);
     while p < len {

@@ -197,7 +197,7 @@ pub fn mo_trusted(mo: i64, folder: i64, marker: String) -> i64 {
             follow = 0;
         }
         if i == 2 {
-            buf_push_str(b, "its directory ");
+            buf_push_str(b, "its directory ")
         } else {
             buf_push_str(b, "it ")
         }

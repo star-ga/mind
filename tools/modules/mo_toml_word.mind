@@ -140,7 +140,7 @@ fn mo_push_scalar(b: i64, v: i64) -> i64 {
         return buf_push_byte(b, 128 + (v & 63));
     }
     if v < 65536 {
-        buf_push_byte(b, 224 + (v >> 12));
+        buf_push_byte(b, 224 + (v >> 12))
     } else {
         buf_push_byte(b, 240 + (v >> 18));
         buf_push_byte(b, 128 + ((v >> 12) & 63))

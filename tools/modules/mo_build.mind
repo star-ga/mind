@@ -18,7 +18,7 @@ import mo_sys;
 fn mo_say_nowhere(mo: i64) -> i64 {
     let b: i64 = mo_say_at(mo, 1, "manifest::missing", mo_current_folder(mo));
     if mo_route(mo) == 3 {
-        buf_push_str(b, "no source given and no project entry could be resolved: ");
+        buf_push_str(b, "no source given and no project entry could be resolved: ")
     } else {
         buf_push_str(b, "cannot locate Mind.toml: ")
     }

@@ -31,7 +31,7 @@ fn mo_toml_digits(t: i64, base: i64) -> i64 {
         h = mo_hex_value(mo_toml_at(t));
         if mo_toml_at(t) == 95 {
             mo_toml_skip(t, 1);
-            h = mo_hex_value(mo_toml_at(t))
+            h = mo_hex_value(mo_toml_at(t));
         } else {
             if h < 0 || h >= base {
                 more = 0;

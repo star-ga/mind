@@ -29,9 +29,9 @@ fn mo_say_lock(mo: i64, path: i64) -> i64 {
 fn mo_source_of(mo: i64, d: i64) -> i64 {
     let b: i64 = mo_text(mo);
     if mo_get(d, 16) == 2 {
-        buf_push_str(b, "git+");
+        buf_push_str(b, "git+")
     } else {
-        buf_push_str(b, "path:");
+        buf_push_str(b, "path:")
     }
     mo_push_name(mo, b, mo_get(d, 8));
     mo_name_buf(mo, b)
@@ -85,19 +85,19 @@ fn mo_cache_folder(mo: i64, source: i64, rev: i64) -> i64 {
     let b: i64 = mo_text(mo);
     let home: i64 = mo_get(mo, 88);
     if home == 0 {
-        buf_push_str(b, "/tmp");
+        buf_push_str(b, "/tmp")
     } else {
         let mut n: i64 = 0;
         while __mind_load_i8(home + n) != 0 {
             n = n + 1;
         }
-        buf_push_bytes(b, home, n);
+        buf_push_bytes(b, home, n)
     }
     buf_push_str(b, "/.mindenv/cache/git/");
     if end == host {
-        buf_push_str(b, "localhost");
+        buf_push_str(b, "localhost")
     } else {
-        buf_push_bytes(b, a + host, end - host);
+        buf_push_bytes(b, a + host, end - host)
     }
     buf_push_byte(b, 47);
     buf_push_bytes(b, a + from, to - from);
@@ -143,7 +143,7 @@ fn mo_push_names(mo: i64, b: i64, before: String, names: i64) -> i64 {
     let mut i: i64 = 0;
     while i < grow_len(names) {
         if i == 0 {
-            buf_push_str(b, before);
+            buf_push_str(b, before)
         } else {
             buf_push_str(b, ", ")
         }
@@ -249,7 +249,7 @@ fn mo_lock_entry(mo: i64, mf: i64, path: i64, x: i64) -> i64 {
         let b: i64 = mo_say_lock(mo, path);
         mo_push_quoted(mo, b, "dependency '", name, "' not ");
         if git == 1 {
-            mo_push_quoted(mo, b, "in cache (", folder, "). Run 'mindc fetch' first.");
+            mo_push_quoted(mo, b, "in cache (", folder, "). Run 'mindc fetch' first.")
         } else {
             mo_push_quoted(mo, b, "found at path '", folder, "'. Run 'mindc lock' to update.")
         }
@@ -295,7 +295,7 @@ pub fn mo_lock_check(mo: i64, mf: i64) -> i64 {
     if r < 0 {
         let e: i64 = mo_say_lock(mo, path);
         if r == 0 - 2 {
-            buf_push_str(e, "Mind.lock not found. Run 'mindc lock' to generate it.");
+            buf_push_str(e, "Mind.lock not found. Run 'mindc lock' to generate it.")
         } else {
             mo_push_quoted(mo, e, "cannot read Mind.lock: cannot read ", path, ": ");
             mo_push_errno(e, r)

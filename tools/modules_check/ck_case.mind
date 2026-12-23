@@ -173,7 +173,7 @@ pub fn ck_state(t: i64, r: i64) -> i64 {
     while i < mo_error_count(mo) {
         let e: i64 = mo_error(mo, i);
         if mo_er_level(e) == 1 {
-            buf_push_str(b, "\nerror ");
+            buf_push_str(b, "\nerror ")
         } else {
             buf_push_str(b, "\nnote ")
         }

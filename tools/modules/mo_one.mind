@@ -66,7 +66,7 @@ pub fn mo_say_no_project(mo: i64, f: i64) -> i64 {
                 at = mo_get(im, 24);
             } else {
                 if mo_route(mo) == 3 {
-                    buf_push_str(names, "\", \"");
+                    buf_push_str(names, "\", \"")
                 } else {
                     buf_push_str(names, ", ")
                 }
