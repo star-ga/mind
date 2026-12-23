@@ -89,8 +89,7 @@ pub fn nbe_needed_libc(has_libc_row: i64, has_cu_row: i64) -> i64 {
     0
 }
 
-// The process exit status of the integer-division trap (x/0, x%0, INT_MIN/-1,
-// INT_MIN%-1). One documented value for every backend: docs/errors.md and the
+// The process exit status of an integer division or remainder by zero. One documented value for every backend: docs/errors.md and the
 // MLIR lowering's MIND_DIV_TRAP_EXIT_CODE use the same number. Distinct from the
 // bounds trap (77, nb_oob_trap_code) and the arena-exhausted exit (70).
 pub fn nb_div_trap_code() -> i64 {

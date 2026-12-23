@@ -2,11 +2,13 @@
 Self-host NATIVE integer division / remainder / shift semantics smoke (W2-trap).
 
 Language rule (docs/errors.md, "Integer division trap"):
-  * `x / 0`, `x % 0`, `INT_MIN / -1` and `INT_MIN % -1` on i64 are a
-    DETERMINISTIC TRAP: the process performs no further action (in particular
+  * `x / 0` and `x % 0` are a DETERMINISTIC TRAP: the process performs no further action (in particular
     it writes nothing more) and exits with status 79 (MIND_DIV_TRAP_EXIT_CODE).
-  * every other i64 `/` truncates toward zero and every other `%` takes the sign
-    of the dividend (x86 idiv / AArch64 sdiv+msub / C99 semantics).
+  * every other `/` truncates toward zero and every other `%` takes the sign
+    of the dividend, at every signed width. The division by -1 is the negation,
+    which wraps: MIN / -1 is MIN and MIN % -1 is 0, and neither ends the process.
+    The rows of testdata/native_div/ROWS.tsv hold these pairs. They run on the
+    native image only, because the MLIR build still ends on MIN / -1.
   * `<<` and `>>` (arithmetic for i64) use the count modulo 64 (`count & 63`),
     for every count including >= 64 and negative counts.
 
@@ -19,8 +21,8 @@ native image is also checked against the strict IR-note entry
 `selftest_native_elf_u` (NoteCheck below).
 
   * the MATRIX program computes the full sign matrix of `/` and `%` over
-    {INT_MIN, INT_MIN+1, -7, -2, -1, 0, 1, 2, 7, INT_MAX} (all non-trapping
-    pairs) and the shift table over counts {0,1,7,63,64,65,127,128,-1,-63,-64,
+    {INT_MIN, INT_MIN+1, -7, -2, -1, 0, 1, 2, 7, INT_MAX} (all pairs with a
+    value on both backends) and the shift table over counts {0,1,7,63,64,65,127,128,-1,-63,-64,
     -65}, writing every result as 8 little-endian bytes to stdout;
   * each TRAP program writes "A", performs one trapping operation, then would
     write "B" and exit 5 -- the expected outcome is stdout "A", exit 79.
@@ -74,7 +76,7 @@ def lit(v: int) -> str:
 def model(op: str, a: int, b: int):
     """Independent reference: None means "traps"."""
     if op in "/%":
-        if b == 0 or (a == INT_MIN and b == -1):
+        if b == 0:
             return None
         q = abs(a) // abs(b)
         if (a < 0) != (b < 0):
@@ -91,7 +93,7 @@ def cases():
     for op in ("/", "%"):
         for a in VALUES:
             for b in VALUES:
-                if model(op, a, b) is not None:
+                if model(op, a, b) is not None and (a, b) != (INT_MIN, -1):  # native only, see ROWS.tsv
                     out.append((op, a, b))
     for op in ("<<", ">>"):
         for a in SHIFT_VALUES:
@@ -146,9 +148,8 @@ def trap_program(op: str, a: int, b: int, direct: bool) -> str:
 
 TRAPS = [
     ("/", 7, 0, False), ("%", 7, 0, False), ("/", 0, 0, False), ("%", -5, 0, False),
-    ("/", INT_MIN, -1, False), ("%", INT_MIN, -1, False), ("/", INT_MIN, 0, False),
+    ("/", INT_MIN, 0, False),
     ("%", INT_MAX, 0, False), ("/", 7, 0, True), ("%", 9, 0, True),
-    ("/", INT_MIN, -1, True), ("%", INT_MIN, -1, True),
 ]
 
 
@@ -591,9 +592,8 @@ SHIFT_BITWISE_REFUSED = [
 
 
 # The canary IR-text path (mindc_compile -> emit_bare_expr) folds a bare top-level
-# expression on the HOST with eval_const_expr. A fold that divides by zero or
-# divides INT_MIN by -1 would hit the division trap inside the compiler itself
-# (exit 79), and the Rust oracle leaves such a division unfolded, so the module
+# expression on the HOST with eval_const_expr. A fold that divides by zero would
+# end the compiler itself (exit 79). For it and for INT_MIN / -1 the Rust oracle leaves such a division unfolded, so the module
 # must be REFUSED (es_refused: next_id -1, no text). Each call runs in a child
 # process: a trap there must never take this smoke down with it. Non-trapping
 # folds are compared with live `mindc --emit-ir`.
@@ -655,6 +655,21 @@ def host_fold_checks(so, d: pathlib.Path) -> bool:
         check(good, f"host fold control `{src}`: child exit {rc}, next_id {nid}, "
               f"text {'==' if text == want else '!='} live mindc --emit-ir")
     return ok
+
+
+def row_checks(sh, d: pathlib.Path) -> bool:
+    """Every program of testdata/native_div/ROWS.tsv ends with the exit of its row on the native image."""
+    lines = (_HERE / "testdata" / "native_div" / "ROWS.tsv").read_text().splitlines()
+    rows = [ln.split("\t") for ln in lines if ln and not ln.startswith("#")]
+    wrong = []
+    for name, want, src in rows:
+        elf = sh.elf(src + "\n")
+        got = str(run(write_exec(d / "row.native.elf", elf), [])[0]) if elf else "REFUSED"
+        if got != want:
+            wrong.append(f"{name}: {got} for {want}")
+    good = not wrong and len(rows) >= 400
+    check(good, f"division rows, native: {len(rows) - len(wrong)} of {len(rows)} right {wrong[:6]}")
+    return good
 
 
 class NoteCheck:
@@ -777,6 +792,7 @@ def main() -> int:
             ok = ok and good
             check(good, f"{name}: native=(exit {gn[0]}) mlir=(exit {gm[0]}) expected=(exit {want_exit})")
         ok = host_fold_checks(so, d) and ok
+        ok = row_checks(sh, d) and ok
     # both note kinds must occur, or one leg of the cross-check never ran
     good = not sh.bad and sh.counts[1] > 0 and sh.counts[2] > 0
     ok = ok and good

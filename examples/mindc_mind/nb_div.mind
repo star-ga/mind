@@ -1,0 +1,126 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The machine code of a signed `/` and `%`. A zero divisor ends the process
+// with status 79 (nb_div_trap_code). Every other pair has a value: the quotient
+// is cut toward zero and the remainder has the sign of the dividend. The
+// division by -1 is the negation, which wraps, so MIN / -1 is MIN, and every
+// remainder by -1 is 0. The machine instruction faults on MIN / -1, so a
+// divisor of -1 never reaches it.
+// PART RULE: intrinsics and other parts only.
+
+import std.string;
+import nb_ast;
+import nb_emit_core;
+import nb_exit;
+import nb_float_lit;
+
+// What the text of a divisor says:
+//   0 = not a literal, its value is known at run time only;
+//   1 = the literal -1; 2 = the literal 0; 3 = every other literal.
+// A literal has the value that nb_expr gives it: child1 == 1 holds the value
+// itself, else the digits of its span.
+pub fn nb_div_kind(node: i64, buf: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_paren() {
+        return nb_div_kind(ast_child0(node), buf);
+    }
+    if k == ast_int_lit() {
+        return nb_div_kind_of(nb_div_lit(node, buf));
+    }
+    if k == ast_neg() {
+        if ast_kind(ast_child0(node)) == ast_int_lit() {
+            return nb_div_kind_of(0 - nb_div_lit(ast_child0(node), buf));
+        }
+    }
+    0
+}
+pub fn nb_div_lit(node: i64, buf: i64) -> i64 {
+    if ast_child1(node) == 1 {
+        return ast_child0(node);
+    }
+    parse_int_span(buf, ast_span_lo(node), ast_span_hi(node), 0)
+}
+pub fn nb_div_kind_of(v: i64) -> i64 {
+    if v == 0 - 1 {
+        return 1;
+    }
+    if v == 0 {
+        return 2;
+    }
+    3
+}
+
+// The dividend is in rax, the divisor at [rbp+disp]. The result is in rax. rcx,
+// rdx and r10 are free here.
+pub fn nb_div_emit(code: String, disp: i64, is_mod: i64, kind: i64) -> String {
+    if kind == 1 {
+        return nb_div_minus_one(code, is_mod);
+    }
+    if kind == 2 {
+        return nb_div_trap_exit(code);
+    }
+    // mov rcx,[rbp+disp] = 48 8B 8D <disp32>
+    let a1: String = nb_le(code, 9276232, 3);
+    let a2: String = nb_i32le_signed(a1, disp);
+    if kind == 3 {
+        return nb_div_idiv(a2, is_mod);
+    }
+    nb_div_guarded(a2, is_mod)
+}
+
+// cqo = 48 99 ; idiv rcx = 48 F7 F9 ; for `%` mov rax,rdx = 48 89 D0
+pub fn nb_div_idiv(code: String, is_mod: i64) -> String {
+    let c1: String = nb_le(code, 1073595586888, 5);
+    if is_mod == 1 {
+        return nb_le(c1, 13666632, 3);
+    }
+    c1
+}
+
+// x / -1 : neg rax = 48 F7 D8. x % -1 : xor eax,eax = 31 C0.
+pub fn nb_div_minus_one(code: String, is_mod: i64) -> String {
+    if is_mod == 1 {
+        return nb_le(code, 49201, 2);
+    }
+    nb_le(code, 14219080, 3)
+}
+
+// The divisor is in rcx and can be any value. One compare finds the two that the
+// machine instruction must not see: rcx + 1 is 0 for -1 and 1 for 0, and more
+// than 1, unsigned, for every other divisor.
+//    0  lea r10,[rcx+1]     = 4C 8D 51 01
+//    4  cmp r10,1           = 49 83 FA 01
+//    8  ja div              = 77 xx
+//   10  jne minus_one (+12) = 75 0C
+//   12  exit with status 79 : 12 bytes
+//   24  minus_one: neg rax | xor eax,eax
+//       jmp end             = EB xx
+//       div: cqo ; idiv rcx ; for `%` mov rax,rdx
+//       end:
+pub fn nb_div_guarded(code: String, is_mod: i64) -> String {
+    // From the end of `ja` to div: 2 + 12 + (3 | 2) + 2. From the end of `jmp`
+    // to the end: 5 | 8.
+    let skip: i64 = 19 - is_mod;
+    let tail: i64 = 5 + 3 * is_mod;
+    let g1: String = nb_le(code, 22121804, 4);
+    let g2: String = nb_le(g1, 33194825, 4);
+    let g3: String = nb_push(nb_push(g2, 119), skip);
+    let g4: String = nb_push(nb_push(g3, 117), 12);
+    let g5: String = nb_div_trap_exit(g4);
+    let g6: String = nb_div_minus_one(g5, is_mod);
+    let g7: String = nb_push(nb_push(g6, 235), tail);
+    nb_div_idiv(g7, is_mod)
+}
+
+// exit_group(79): mov edi,79 = BF 4F 00 00 00 ; mov eax,231 = B8 E7 00 00 00 ;
+// syscall = 0F 05
+pub fn nb_div_trap_exit(code: String) -> String {
+    let t1: String = nb_push(code, 191);
+    let t2: String = nb_le(t1, nb_div_trap_code(), 4);
+    let t3: String = nb_push(t2, 184);
+    let t4: String = nb_le(t3, 231, 4);
+    let t5: String = nb_push(t4, 15);
+    nb_push(t5, 5)
+}

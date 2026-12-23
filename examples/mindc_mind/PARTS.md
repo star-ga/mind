@@ -537,3 +537,5 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
 - `nb_value_type.mind`: The type of a native value (i64 class or f64): one tag for each slot,
   written where the value is made and read by `nb_value_dtype`. No reader asks a name or an
   expression for its type a second time.
+- `nb_div.mind`: The machine code of a signed `/` and `%`: a zero divisor ends the process,
+  the division by -1 is the negation, and a literal divisor needs no test.

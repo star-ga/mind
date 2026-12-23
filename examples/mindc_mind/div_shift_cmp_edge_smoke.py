@@ -2,9 +2,8 @@
 C3 division / shift / compare EDGE-CORRECTNESS smoke (native-ELF, CPU-as-oracle).
 
 The signed C3 emitter arms already exist byte-for-byte in main.mind:
-  * div/mod : nb_div_guarded (cqo + idiv rcx) behind the W2-trap guard:
-              x/0, x%0, INT_MIN/-1 and INT_MIN%-1 terminate the process with
-              exit status 79 (docs/errors.md, "Integer division trap"), never
+  * div/mod : nb_div_emit (nb_div.mind): x/0 and x%0 terminate the process with
+              exit status 79, INT_MIN/-1 is INT_MIN and INT_MIN%-1 is 0, never
               a #DE / SIGFPE and never a made-up value.
   * shl/sar : inline in nb_arith_rax_mem (`shl rax,cl` D3 /4 ; `sar rax,cl` D3 /7
               -- `>>` is ARITHMETIC, sign-extending).
@@ -14,8 +13,8 @@ The signed C3 emitter arms already exist byte-for-byte in main.mind:
 `mod_operator_smoke.py` only pins positive `17 % 5 == 2`. Nothing exercised the
 DEFINED EDGE VALUES at runtime: negative operands (x86 idiv truncates toward
 zero, remainder takes the sign of the dividend), INT_MIN / -1 and INT_MIN % -1
-(must exit 79, NOT raise #DE / SIGFPE), x/0 and x%0 (exit 79), INT_MIN / -2 and
-INT_MIN % 1 (ordinary results next to the trap edge), arithmetic vs logical `>>`, and each
+(INT_MIN and 0, NOT #DE / SIGFPE), x/0 and x%0 (exit 79), INT_MIN / -2 and
+INT_MIN % 1 (ordinary results next to that edge), arithmetic vs logical `>>`, and each
 of the six signed compare predicates on negative operands (proving setl, not the
 unsigned setb -- (-3) < 5 is TRUE signed, FALSE unsigned).
 
@@ -26,7 +25,7 @@ including the trapping ones, runs in a child process. A SIGFPE from an unguarded
 INT_MIN/-1 idiv shows up as a negative returncode and fails LOUD.
 
 All operands are routed through `let` bindings so the value lands in a stack slot
-and the mem-operand `nb_arith_rax_mem` / `nb_div_guarded` / `nb_cmp_rax_mem` arm
+and the mem-operand `nb_arith_rax_mem` / `nb_div_emit` / `nb_cmp_rax_mem` arm
 actually runs (not a compile-time-folded constant).
 
 Run:  MINDC_SO=.../libmindc_mind.so python3 examples/mindc_mind/div_shift_cmp_edge_smoke.py
@@ -60,7 +59,7 @@ def _read_es_buf(es: int) -> bytes:
 # Exit codes are the low byte of the returned i64. All expected values are
 # non-negative so a signal death (e.g. SIGFPE = returncode -8) is distinguishable.
 CASES = [
-    # --- signed division / remainder edges (nb_div_guarded, cqo + idiv) ---
+    # --- signed division / remainder edges (nb_div_emit) ---
     ("div_neg_dividend",
      "fn main() -> i64 { let a: i64 = 0 - 17; let b: i64 = 5; return a / b; }",
      253,  # -17 / 5 = -3 (trunc toward zero); (-3) & 0xFF = 253
@@ -88,17 +87,17 @@ CASES = [
     ("intmin_div_neg1",
      "fn main() -> i64 { let a: i64 = 1 << 63; let b: i64 = 0 - 1; "
      "let q: i64 = a / b; if q == a { return 42; } return 7; }",
-     79,  # W2-trap: INT_MIN / -1 exits 79 (not #DE, not a wrapped INT_MIN)
-     "INT_MIN/-1 traps (exit 79), NO SIGFPE"),
+     42,  # INT_MIN / -1 wraps to INT_MIN
+     "INT_MIN/-1 == INT_MIN (wraps), NO SIGFPE"),
     ("intmin_mod_neg1",
      "fn main() -> i64 { let a: i64 = 1 << 63; let b: i64 = 0 - 1; "
      "let r: i64 = a % b; if r == 0 { return 42; } return 7; }",
-     79,  # W2-trap: INT_MIN % -1 exits 79
-     "INT_MIN%-1 traps (exit 79), NO SIGFPE"),
+     42,  # INT_MIN % -1 == 0
+     "INT_MIN%-1 == 0, NO SIGFPE"),
     ("intmin_div_neg2",
      "fn main() -> i64 { let a: i64 = 1 << 63; let b: i64 = 0 - 2; "
      "let q: i64 = a / b; if q == 1 << 62 { return 42; } return 7; }",
-     42,  # INT_MIN / -2 == 2^62, an ordinary division next to the trap edge
+     42,  # INT_MIN / -2 == 2^62, an ordinary division next to that edge
      "INT_MIN/-2 == 2^62 (no trap)"),
     ("intmin_mod_one",
      "fn main() -> i64 { let a: i64 = 1 << 63; let b: i64 = 1; "
