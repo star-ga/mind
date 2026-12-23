@@ -371,7 +371,7 @@ REQUIRED_STEPS: dict[tuple[str, str], tuple[str, ...]] = {
 # to one that ran clean. Every hook the documented install promises must exist
 # here, and each must reach the script that holds the rules.
 REQUIRED_HOOKS: dict[str, tuple[str, ...]] = {
-    ".githooks/pre-commit": GATES + ("scripts/anatomy-hook.sh",),
+    ".githooks/pre-commit": GATES + ("scripts/anatomy-hook.sh", "-B scripts/check_no_binaries.py"),
     ".githooks/commit-msg": ("scripts/commit-msg-hook.sh",),
     ".githooks/post-commit": ("hooks.local",),
     ".githooks/post-merge": ("hooks.local",),

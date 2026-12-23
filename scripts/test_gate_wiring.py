@@ -654,7 +654,7 @@ def main() -> int:
                        cwd=d, check=True, capture_output=True)
     case("hook payload script not executable in the index -> RED",
          unset_payload_exec_bit, expect_nonzero=True)
-
+    case("source-only gate out of pre-commit -> RED", lambda d: mutate(d / ".githooks/pre-commit", " -B scripts/check_no_binaries.py", "", "source-only gate"), expect_nonzero=True, expect_in=".githooks/pre-commit does not reach -B scripts/check_no_binaries.py")
     def del_posthooks(d: Path) -> None:
         (d / ".githooks/post-commit").unlink()
         subprocess.run(["git", "add", "-A"], cwd=d, check=True, capture_output=True)

@@ -6,7 +6,7 @@ bytes. The bytes are those of the index, not of the working file: they are what 
 records, and in a clean checkout both are the same. The list is read from the index too.
 
 A hit passes only as a row of ``scripts/native_allowed.tsv``: exact path, SHA-256 of the whole
-file and a reason, tab separated. A symbolic link is judged by its own name and its target
+file and a reason in ASCII words, tab separated. A symbolic link is judged by its own name and its target
 text and can not be listed. A submodule entry and an unmerged path are refused, because their
 bytes can not be judged.
 
@@ -32,6 +32,7 @@ from native_code import HEAD, is_native  # noqa: E402
 
 LIST_PATH = b"scripts/native_allowed.tsv"
 _SHA = re.compile(r"[0-9a-f]{64}")
+_REASON = re.compile(rb"[ -~]*[A-Za-z][ -~]*")  # a blank that no reader sees is no reason
 
 
 class Unreadable(Exception):
@@ -108,8 +109,8 @@ def parse_list(text: bytes, failures: list[str]) -> dict[bytes, str]:
         path, digest, reason = fields[0], fields[1].decode("ascii", "replace"), fields[2]
         if not _SHA.fullmatch(digest):
             failures.append(f"{where}: malformed row, the hash is not 64 lower case hex digits")
-        elif not reason.strip():
-            failures.append(f"{where}: no reason for {_show(path)}")
+        elif not _REASON.fullmatch(reason):
+            failures.append(f"{where}: no reason in ASCII words for {_show(path)}")
         elif path in rows:
             failures.append(f"{where}: doubled path {_show(path)}")
         else:
@@ -180,6 +181,19 @@ def scan(root: Path) -> tuple[list[str], int, list[bytes]]:
 
 _ELF = b"\x7fELF\x02\x01\x01" + bytes(64)
 _GZIP = b"\x1f\x8b\x08\x00" + bytes(32)
+# Each kind of native_code, written out again: a rule that is lost there leaves its case red here.
+_HEADS = (
+    b"!<arch>\n", b"!<thin>\n", b"\0asm", b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe",
+    b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca", b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca",
+    b"BC\xc0\xde", b"\xde\xc0\x17\x0b", b"\x64\x86", b"\x64\xaa", b"\x03\x02\x23\x07", b"\x07\x23\x02\x03",
+    b"\x50\xed\x55\xba", b"MTLB", b"PK\x03\x04", b"PK\x05\x06", b"\xfd7zXZ\0", b"7z\xbc\xaf\x27\x1c",
+    b"\x28\xb5\x2f\xfd", b"Rar!\x1a\x07", b"BZh91AY&SY", bytes(257) + b"ustar", b"\xcb\x0d\r\n" + bytes(12),
+    b"MZ" + bytes(58) + b"\x40\0\0\0PE\0\0", b"MZ" + bytes(58) + b"\xff\xff\0\0",
+)
+_ENDINGS = (
+    "so.6 DLL dylib pyd node ko a o lib obj exe elf wasm bc pyc pyo class metallib fatbin cubin spv zip whl egg "
+    "jar apk tar tgz tbz tbz2 txz bz2 xz lzma zst lz4 br 7z rar deb rpm dmg msi cab iso"
+).split()
 
 
 def _row(path: bytes, data: bytes, reason: bytes = b"a planted image") -> bytes:
@@ -211,14 +225,14 @@ class Plant:
         record = f"{mode} {oid} {stage}\t".encode() + path + b"\0"
         self.git("update-index", "-z", "--add", "--index-info", data=record)
 
-    def add(self, path: bytes, data: bytes, mode: str = "100644") -> None:
+    def add(self, path: bytes, data: bytes, mode: str = "100644", stage: int = 0) -> None:
         oid = self.git("hash-object", "-w", "--stdin", "--no-filters", data=data).decode().strip()
-        self.entry(mode, oid, path)
+        self.entry(mode, oid, path, stage)
 
 
 def _plants():
     """(name, listing, plant, the text its failure must hold or None for green)."""
-    add = lambda path, data, mode="100644": lambda p: p.add(path, data, mode)
+    add = lambda *entry: lambda p: p.add(*entry)
     drop = lambda path: lambda p: p.git("update-index", "--force-remove", path)
     odd = [b"a b.txt", b"q'\"uote.txt", b"line\nbreak.txt", b"not-\xff-utf8.txt"]
     unnamed, keep = "does not name", _KEPT
@@ -232,15 +246,23 @@ def _plants():
     text_row = _row(b"ok/image.txt", b"text\n")
     yield "listed file is text now", keep + text_row, add(b"ok/image.txt", b"text\n"), "no longer"
     yield "doubled path", keep + keep, lambda p: None, "doubled path"
-    yield "no reason", _row(b"ok/image.elf", _ELF, b" "), lambda p: None, "no reason"
+    for reason in (b" ", b"\xc2\xa0", b"\xe2\x80\x8b", b"-", b"words \xff"):
+        yield f"no reason {reason!r}", _row(b"ok/image.elf", _ELF, reason), lambda p: None, "no reason"
     yield "two fields", keep + b"a\tb\n", lambda p: None, "want path<TAB>"
+    yield "four fields", keep[:-1] + b"\tmore\n", lambda p: None, "want path<TAB>"
+    yield "empty path", keep + _row(b"", _ELF), lambda p: None, "want path<TAB>"
     yield "bad hash", keep + b"a\tff\treason\n", lambda p: None, "64 lower case hex"
+    yield "hash of 65 digits", keep.replace(b"\ta planted", b"0\ta planted"), lambda p: None, "64 lower case hex"
+    for wide in (b"ok/*.elf", b"ok/", b"ok"):
+        yield f"row {wide!r} is one path", keep + _row(wide, _ELF), add(b"ok/b.elf", _ELF), unnamed
     yield "comment and blank", b"# note\n\n" + keep, lambda p: None, None
     for name in odd:
         yield f"odd name text {name!r}", keep, add(name, b"text\n"), None
         yield f"odd name image {name!r}", keep, add(name, _ELF), unnamed
     spaced = _row(b"an image '1'.elf", _ELF)
     yield "listed odd name", keep + spaced, add(b"an image '1'.elf", _ELF), None
+    yield "listed name of no UTF-8", keep + _row(odd[3], _ELF), add(odd[3], _ELF), None
+    yield "executable file", keep, add(b"data.txt", _ELF, "100755"), unnamed
     yield "link to text", keep, add(b"link", b"readme.txt", "120000"), None
     yield "link named as library", keep, add(b"x.so", b"readme.txt", "120000"), unnamed
     linked = _row(b"l.so", b"readme.txt")
@@ -249,6 +271,18 @@ def _plants():
     yield "unmerged", keep, lambda p: p.entry("100644", "1" * 40, b"m.txt", 2), "unmerged"
     yield "missing object", keep, lambda p: p.entry("100644", "1" * 40, b"m.txt"), "not a readable file"
     yield "no list", None, lambda p: None, "is not a file of the index"
+    yield "list is a link", None, add(LIST_PATH, keep, "120000"), "is not a file of the index"
+    yield "list is unmerged", None, add(LIST_PATH, keep, "100644", 2), "is not a file of the index"
+
+    def cut_object(p: Plant) -> None:
+        p.add(b"big.txt", b"".join(hashlib.sha256(b"%d" % i).digest() for i in range(9999)))
+        oid = p.git("rev-parse", ":big.txt").decode().strip()
+        stored = p.root / ".git/objects" / oid[:2] / oid[2:]
+        data = stored.read_bytes()
+        stored.unlink()  # git writes it read-only
+        stored.write_bytes(data[: len(data) // 2])
+
+    yield "object cut short", keep, cut_object, "is cut short"
 
     def staged_then_rewritten(p: Plant) -> None:
         p.add(b"data.txt", _ELF)
@@ -283,12 +317,22 @@ def self_test() -> int:
     with tempfile.TemporaryDirectory() as folder:
         empty = Plant(folder, listing=None, base=False)
         results.append(_verdict("empty scan", scan(empty.root)[0], "judged no file"))
+    kinds = {f"head-{i}.txt".encode(): head for i, head in enumerate(_HEADS)}
+    kinds.update({f"x.{ending}".encode(): b"text\n" for ending in _ENDINGS})
     with tempfile.TemporaryDirectory() as folder:
-        results.append(_verdict("no repository", scan(Path(folder))[0], "rev-parse failed"))
+        repo = Plant(folder)
+        for path, data in kinds.items():
+            repo.add(path, data)
+        failures = scan(repo.root)[0]
+    for path, data in kinds.items():
+        own = [failure for failure in failures if failure.startswith(f"{_show(path)}:")]
+        results.append(_verdict(f"kind {_show(path)} {data[:8]!r}", own, "does not name"))
     with tempfile.TemporaryDirectory() as folder:
         inner = Plant(folder).root / "inner"
         inner.mkdir()
         results.append(_verdict("folder inside a repository", scan(inner)[0], "not the top folder"))
+        os.environ["GIT_CEILING_DIRECTORIES"] = folder  # git looks for no repository from here up
+        results.append(_verdict("no repository", scan(inner)[0], "rev-parse failed"))
     with tempfile.TemporaryDirectory() as folder:
         repo = Plant(folder)
         command = [sys.executable, "-B", str(Path(__file__).resolve()), "--tree", "--root", str(repo.root)]
