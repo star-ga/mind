@@ -34,8 +34,7 @@ class NotRun(Exception):
 
 
 def git(repo: Path | None, *args: str) -> bytes:
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(GIT_NO_REPLACE_OBJECTS="1", GIT_TERMINAL_PROMPT="0")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | {"GIT_NO_REPLACE_OBJECTS": "1", "GIT_TERMINAL_PROMPT": "0"}
     where = ["-C", str(repo)] if repo else []
     try:
         done = subprocess.run(["git", *where, *args], capture_output=True, env=env, timeout=120)
@@ -85,17 +84,20 @@ class Pinned:
         return proven(self.repo, "blob", sha)
 
 
-def value_of(place: dict, data: bytes) -> str:
-    """The one value of a place in the bytes of its file."""
+def value_of(place: dict, data: bytes | None) -> str | None:
+    """The one value of a place in the bytes of its file. With no bytes only the form of the place is checked."""
     how = [k for k in ("toml", "json", "regex") if k in place]
     if len(how) != 1:
         raise Red("a place needs exactly one of toml, json, regex")
     try:
-        text = data.decode("utf-8")
-        if how[0] == "regex":
+        if how[0] == "regex" and (place["regex"] or place.get("path")):  # both empty: an open place
             rx = re.compile(place["regex"], re.M)
             if rx.groups != 1:
                 raise Red(f"the regular expression has {rx.groups} groups, it needs exactly one")
+        if data is None:
+            return None
+        text = data.decode("utf-8")
+        if how[0] == "regex":
             found = [m.group(1) or "" for m in rx.finditer(text)]
             if len(found) != 1:  # two rows in one expression: the loss of one of them would not show
                 raise Red(f"the regular expression found {found or 'nothing'}, a place is exactly one match")
@@ -116,16 +118,14 @@ def numbers(text: str) -> tuple[int, ...]:
     """A version as numbers; 1.0 and 1.0.0 are the same."""
     if not re.fullmatch(r"[0-9]+(\.[0-9]+)*", text):
         raise Red(f"{text!r} is not a version of numbers and dots")
-    parts = [int(p) for p in text.split(".")]
-    while parts and parts[-1] == 0:
-        parts.pop()
-    return tuple(parts)
+    return tuple(int(p) for p in re.sub(r"(\.0+)+$", "", text).split("."))
 
 
 class Run:
     def __init__(self, root: Path, repos: dict, local: bool) -> None:
         self.root, self.repos, self.local = root, repos, local
         self.opened: dict[str, Pinned] = {}
+        self.ids: set[str] = set()
         self.red = self.not_run = self.compared = 0
         self.values: dict[str, str | None] = {}
 
@@ -164,9 +164,10 @@ class Run:
     def read(self, place: dict) -> str | None:
         repo, path = place.get("repo", ""), place.get("path", "")
         label = f"{repo}:{path or '(open place)'}"
-        if self.local and repo in self.repos:
-            return None
         try:
+            value_of(place, None)
+            if self.local and repo in self.repos:
+                return None
             if repo == HERE:
                 if not path:
                     raise Red("a place of this repository can not be open")
@@ -187,8 +188,9 @@ class Run:
             return self.report(label, e)
 
     def fact(self, fact: dict) -> None:
-        name, rule, places, of = fact.get("id", "?"), fact.get("rule"), fact.get("places", []), fact.get("of")
+        name, rule, places, of = fact.get("id"), fact.get("rule"), fact.get("places", []), fact.get("of")
         for wrong, why in (
+                (not isinstance(name, str) or not name or name in self.ids, "needs an id that no earlier fact has"),
                 (rule not in ("equal", "window", "member") or not places, "needs a rule equal, window or member and at least one place"),
                 (rule == "equal" and len(places) < 2, "one place is compared with nothing"),
                 (rule == "equal" and any(places.count(p) > 1 for p in places), "the same place stands twice"),
@@ -196,6 +198,7 @@ class Run:
                 (rule == "window" and of not in self.values, f"of = {of!r} names no earlier fact of the rule equal")):
             if wrong:
                 return self.fail(f"{name}: {why}")
+        self.ids.add(name)
         if rule == "equal":
             self.values[name] = None
         if rule == "member":  # before the values: a list of this repository that is gone is red in both modes
@@ -245,11 +248,12 @@ def check(root: Path, config: Path, local: bool, mirrors: Path | None) -> int:
     try:
         doc = tomllib.loads(config.read_text(encoding="utf-8"))
         facts, repos = doc["fact"], doc.get("repos", {})
+        if not facts or not isinstance(facts, list):
+            raise ValueError("the fact list is empty or not a list")
+        if not isinstance(repos, dict) or not all(isinstance(t, dict) for t in (*facts, *repos.values())):
+            raise ValueError("a fact, [repos] or a repository is not a table")
     except (OSError, ValueError, KeyError) as e:
         print(f"[FAIL] {config.name}: no readable fact list ({e})")
-        return 1
-    if not facts or not isinstance(facts, list):
-        print(f"[FAIL] {config.name}: the fact list is empty or not a list")
         return 1
     with tempfile.TemporaryDirectory() as scratch:
         run = Run(root, repos, local)
@@ -300,81 +304,77 @@ def self_test() -> int:
         (base / "mind" / "a.json").write_text('{"p":{"":{"version":"0.10.6"}}}', encoding="utf-8")
         here, there = 'repo="mind", path="v.toml"', 'repo="dep", path="sub/dep.toml"'
         ver, low, high = f'{here}, toml="version"', f'{there}, toml="min"', f'{there}, toml="max"'
+        same, unset = 'repo="mind", path="a.json", json="p..version"', 'repo="dep", path="", regex=""'
         conf = f"""fact = [
-{{id="compiler", rule="equal", places=[{{{ver}}}, {{repo="mind", path="a.json", json="p..version"}}, {{{there}, regex='^built = "(.*)"'}}]}},
+{{id="compiler", rule="equal", places=[{{{ver}}}, {{{same}}}, {{{there}, regex='^built = "(.*)"'}}]}},
 {{id="window", rule="window", of="compiler", places=[{{{low}, bound="min"}}, {{{high}, bound="max"}}]}},
 {{id="format", rule="member", allowed={{{here}, regex='^formats = \\[(.*)\\]'}}, places=[{{{there}, toml="format"}}]}}]
-[repos.dep]
-url = ""
-pin = "{(pin := commit())}"
-"""
-        first, top, end, form, of = "fact = [", "[repos.dep]", 'bound="max"}', 'toml="format"', 'of="compiler"'
+repos.dep = {{url = "", pin = "{(pin := commit())}"}}"""
+        first, top, end, form, of = "fact = [", "repos.dep", 'bound="max"}', 'toml="format"', 'of="compiler"'
+        vers, built, idle, lost = 'toml="version"', '^built = "(.*)"', "repos.idle = {}\n", 'of="compilr"'
 
         def equal(*places: str) -> str:
             return f'fact = [{{id="x", rule="equal", places=[{", ".join(f"{{{p}}}" for p in places)}]}},'
 
-        case("all agree", 0, "3 agree, 0 wrong, 0 NOT_RUN", conf)
         for label, status, needle, old, new in (
-                ("0.10.6 is above 0.9.12 by numbers", 0, "0.10.6 is in >=0.9.12", "", ""),
-                ("a min bound equal to the compiler", 0, "0.10.6 is in >=0.10.6", low, ver),
+                ("all agree", 0, "3 agree, 0 wrong, 0 NOT_RUN", "", ""), ("two rows", 1, "exactly one match", vers, """regex='^row_[ab] = "(.*)"'"""),
+                ("0.10.6 is above 0.9.12", 0, "0.10.6 is in >=0.9.12", "", ""), ("the compiler is the max bound", 1, "outside the window", high, ver),
+                ("the min bound is the compiler", 0, "0.10.6 is in >=0.10.6", low, ver), ("a missing repository", 2, "no mirror gone", "dep", "gone"),
                 ("1.0 is 1.0.0", 0, "[PASS] x = 1.0 at 2 places", first, equal(f'{here}, toml="one"', f'{here}, toml="long"')),
-                ("an equal fact is wrong", 1, "places differ", 'toml="version"', 'toml="low"'),
-                ("the compiler is not below the window", 1, "outside the window", high, ver),
-                ("the compiler is below the window", 1, "outside the window", low, f'{here}, toml="up"'),
-                ("a member fact is wrong", 1, "not one of", form, 'toml="min"'),
-                ("one bad value of two", 1, "not one of", form + "}", form + f"}}, {{{ver}}}"),
-                ("a branch name as pin", 1, "not a full 40-digit", pin, "main"), ("a short hash as pin", 1, "not a full 40-digit", pin, pin[:12]),
-                ("an open pin", 2, "NOT_RUN repository dep: the pin", pin, ""), ("a missing commit", 2, "repository dep: git", pin, "1" * 40),
-                ("a repository that no fact reads", 1, "repository idle: no fact has a place", top, "[repos.idle]\n" + top),
-                ("its open pin", 1, "NOT_RUN repository idle: the pin is open", top, "[repos.idle]\n" + top),
-                ("its branch name as pin", 1, "repository idle: the pin 'main'", top, '[repos.idle]\npin = "main"\n' + top),
-                ("an undeclared repository", 1, "not declared", 'repo="dep"', 'repo="x"'),
+                ("an equal fact is wrong", 1, "places differ", vers, 'toml="low"'), ("a gone file", 1, "no such file", "sub/dep.toml", "sub/no.toml"),
+                ("a member fact is wrong", 1, "not one of", form, 'toml="min"'), ("a place with no bound", 1, "needs the bound", ', bound="max"', ""),
+                ("an open pin", 2, "NOT_RUN repository dep: the pin", pin, ""), ("two groups", 1, "it needs exactly one", built, '^(built) = "(.*)"'),
+                ("the compiler is below min", 1, "outside the window", low, f'{here}, toml="up"'), ("no reading key", 1, "exactly one of", form, ""),
+                ("one bad value of two", 1, "not one of", form + "}", form + f"}}, {{{ver}}}"), ("a window of none", 1, "no earlier fact", of, lost),
+                *((f"a pin {p}", 1, f"{p!r} is not a full 40-digit", pin, p) for p in ("main", pin[:12], pin + "0")),
+                ("a missing commit", 2, "repository dep: git", pin, "1" * 40), ("local: no allowed list", 1, "found nothing", "^formats", "^absent"),
+                ("a repository of no fact", 1, "repository idle: no fact", top, idle + top), ("no mirror: an open URL", 2, "the URL is open", "", ""),
+                ("its open pin", 1, "NOT_RUN repository idle: the pin", top, idle + top), ("no fact list", 1, "no readable fact", first, "facts = ["),
+                ("its branch name as pin", 1, "repository idle: the pin 'main'", top, idle.replace("{}", '{pin = "main"}') + top),
+                ("an undeclared repository", 1, "[FAIL] x:sub/dep.toml: the repository is not", 'repo="dep"', 'repo="x"'),
                 ("an open place", 2, "the place is open", f"{there}, {form}", f'repo="dep", path="", {form}'),
-                ("an open place here", 1, "can not be open", 'path="v.toml"', 'path=""'), ("a missing repository", 2, "no mirror gone", "dep", "gone"),
-                ("a gone file", 1, "no such file", "sub/dep.toml", "sub/no.toml"), ("a folder", 1, "no such file", "sub/dep.toml", "sub"),
-                ("a key that is gone", 1, "not there", '="format"', '="no"'), ("no reading key", 1, "exactly one of", form, ""),
-                ("two reading keys", 1, "exactly one of", form, form + ', json="format"'),
-                ("a file that does not parse", 1, "can not be read", 'toml="version"', 'json="p"'),
-                ("a bad expression", 1, "can not be read", "^built", "^(built"), ("finds nothing", 1, "found nothing", "^built", "^absent"),
-                ("two values", 1, "exactly one match", '^built = "(.*)"', '= "([0-9.]+)"'),
-                ("two rows in one expression", 1, "exactly one match", 'toml="version"', """regex='^row_[ab] = "(.*)"'"""),
-                ("two groups", 1, "it needs exactly one", '^built = "(.*)"', '^(built) = "(.*)"'),
-                ("a number as value", 1, "is not a string", 'toml="version"', 'toml="number"'),
-                ("no version", 1, "not a version", "^built", "^format"), ("an unknown rule", 1, "compiler: needs a rule", '"equal"', '"equals"'),
+                ("an open place here", 1, "can not be open", 'path="v.toml"', 'path=""'), ("finds nothing", 1, "found nothing", "^built", "^absent"),
+                ("a folder", 1, "no such file", "sub/dep.toml", "sub"), ("two reading keys", 1, "exactly one of", form, form + ', json="format"'),
+                ("a key that is gone", 1, "not there", '="format"', '="no"'), ("an unknown rule", 1, "compiler: needs a rule", '"equal"', '"equals"'),
+                ("a file of another form", 1, "can not be read", vers, 'json="p"'), ("local: what did not run", 0, "NOT_RUN repository dep", "", ""),
+                ("a bad expression", 1, "can not be read", "^built", "^(built"), ("no min bound", 1, "no min bound", f'{{{low}, bound="min"}}, ', ""),
+                ("two values", 1, "exactly one match", built, '= "([0-9.]+)"'), ("local: a window of no fact", 1, "names no earlier fact", of, lost),
+                ("no version", 1, "not a version", "^built", "^format"), ("the same place twice", 1, "stands twice", first, equal(ver, ver)),
+                ("no max bound", 1, "no max bound", f", {{{high}, {end}", ""), ("local: a gone file", 1, "[FAIL] mind:b.json", "a.json", "b.json"),
+                ("a number as value", 1, "is not a string", vers, 'toml="number"'), ("a fact with one place", 1, "one place is", first, equal(ver)),
                 ("a fact with no place", 1, "format: needs a rule", f"[{{{there}, {form}}}]", "[]"),
-                ("a fact with one place", 1, "one place is", first, equal(ver)), ("the same place twice", 1, "stands twice", first, equal(ver, ver)),
-                ("one value of two is read", 2, "NOT_RUN fact x: only one value", first, equal(ver, 'repo="dep", path=""')),
-                ("no value is read", 2, "NOT_RUN fact x: no value", first, equal('repo="dep", path=""', 'repo="dep", path="", toml="b"')),
+                ("one value of two is read", 2, "NOT_RUN fact x: only one", first, equal(ver, unset)),
+                ("no value is read", 2, "NOT_RUN fact x: no value", first, equal(unset, 'repo="dep", path="", toml="b"')),
+                ("two equal facts, one id", 1, "x: needs an id", first, equal(ver, same) + equal(same, ver).removeprefix(first)),
+                ("two rules with one id", 1, "window: needs an id", 'id="format"', 'id="window"'),
+                ("a fact with no id", 1, "None: needs an id", 'id="format", ', ""), ("a text as fact", 1, "is not a table", conf, 'fact = ["abc"]'),
+                ("an empty fact list", 1, "list is empty", conf, "fact = []"), ("local: a difference", 1, "places differ", vers, 'toml="low"'),
                 ("a misspelled bound", 1, "needs the bound", end, end + f', {{{here}, toml="low", bound="maximum"}}'),
-                ("a place with no bound", 1, "needs the bound", ', bound="max"', ""), ("a window of none", 1, "no earlier fact", of, 'of="compilr"'),
-                ("no min bound", 1, "no min bound", f'{{{low}, bound="min"}}, ', ""), ("no max bound", 1, "no max bound", f", {{{high}, {end}", ""),
+                ("a text as fact list", 1, "not a list", conf, 'fact = "abc"'), ("local: a branch name as pin", 1, "not a full", pin, "main"),
                 ("the min bounds differ", 1, "min bounds differ", end, end + f', {{{here}, toml="low", bound="min"}}'),
                 ("the max bounds differ", 1, "max bounds differ", end, end + f', {{{here}, toml="up", {end}'),
-                ("a window of a fact with no value", 1, "NOT_RUN fact window: the fact 'compiler' gave", "^built", "^min"),
-                ("an allowed list that is gone", 1, "NOT_RUN fact format: the allowed list", "^formats", "^absent"),
-                ("no fact list", 1, "no readable fact list", first, "facts = ["), ("an empty fact list", 1, "list is empty", conf, "fact = []"),
-                ("a text as fact list", 1, "not a list", conf, 'fact = "abc"')):
-            case(label, status, needle, conf.replace(old, new))
-        case("fetch of the commit by URL", 0, "3 agree", conf.replace('url = ""', f'url = "{dep.as_uri()}"'), mirrors=False)
-        case("a URL that can not be read", 2, "NOT_RUN repository dep: git", conf.replace('url = ""', f'url = "{base.as_uri()}/no"'), mirrors=False)
-        case("an open URL and no mirrors", 2, "the URL is open", conf, mirrors=False)
+                ("a window of no value", 1, "NOT_RUN fact window: the fact", "^built", "^min"),
+                ("no allowed list", 1, "NOT_RUN fact format: the allowed", "^formats", "^absent"),
+                ("a text as [repos]", 1, "is not a table", conf, f'repos = "x"\n{equal(ver, same)}]'),
+                ("a text as repository", 1, "is not a table", conf, f'repos.dep = "x"\n{equal(ver, same)}]'),
+                ("local: no expression in dep", 1, "has 0 groups", built, ""),
+                ("local: a bad expression in dep", 1, "[FAIL] dep:sub/dep.toml: can not be read", "^built", "^(built"),
+                ("local: a misspelled key in dep", 1, "[FAIL] dep:sub/dep.toml: a place needs", form, 'tomll="format"'),
+                ("no mirror: the commit by URL", 0, "3 agree", 'url = ""', f'url = "{dep.as_uri()}"'),
+                ("no mirror: a bad URL", 2, "repository dep: git", 'url = ""', f'url = "{base.as_uri()}/no"')):
+            case(label, status, needle, conf.replace(old, new), label.startswith("local: "), not label.startswith("no mirror: "))
         git(dep, *who, "tag", "-a", "-m", "t", "t1", pin)
         git(mirror, "fetch", "-q", str(dep), "refs/tags/t1:refs/tags/t1")
         case("a tag object as pin", 2, "NOT_RUN repository dep", conf.replace(pin, git(dep, "rev-parse", "t1").decode().strip()))
         git(mirror, "replace", pin, other := commit(built="9.9.9"))
         case("a replaced object is not followed", 0, "3 agree", conf)
-        ids = [git(dep, "rev-parse", f"{c}:sub/dep.toml").decode().strip() for c in (pin, other)]
-        real, fake = (mirror / "objects" / s[:2] / s[2:] for s in ids)
-        real.chmod(0o644)
-        real.write_bytes(fake.read_bytes())
-        case("an object that is not its name", 2, "does not hash to its name", conf)
-        for label, status, needle, old, new in (
-                ("what did not run is named", 0, "NOT_RUN repository dep", "", ""), ("a branch name as pin", 1, "not a full", pin, "main"),
-                ("an allowed list that is gone", 1, "found nothing", "^formats", "^absent"),
-                ("a window of no fact", 1, "names no earlier fact", of, 'of="compilr"'),
-                ("a difference", 1, "places differ", 'toml="version"', 'toml="low"'), ("a gone file", 1, "[FAIL] mind:b.json", "a.json", "b.json")):
-            case(f"local mode, {label}", status, needle, conf.replace(old, new), local=True)
-        far = equal('repo="dep", path="a"', 'repo="dep", path="b"') + "]\n[repos.dep]"
+        for kind, at in (("blob", ":sub/dep.toml"), ("tree", "^{tree}")):
+            ids = [git(dep, "rev-parse", c + at).decode().strip() for c in (pin, other)]
+            real, fake = (mirror / "objects" / s[:2] / s[2:] for s in ids)
+            real.chmod(0o644)
+            real.write_bytes(fake.read_bytes())
+            case(f"a {kind} that is not its name", 2, f"{kind} {ids[0]} does not hash to its name", conf)
+        far = equal(low, high) + "]\nrepos.dep = {}"
         case("nothing compared", 1, "nothing was compared", far, local=True)
         args = [sys.executable, "-B", __file__, "--local", "--root", str(base / "mind"), "--config", str(base / "c.toml")]
         code = subprocess.run(args, capture_output=True, timeout=60).returncode
