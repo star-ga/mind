@@ -1,0 +1,145 @@
+# What must agree before a release, and where each value stands. Read by scripts/check_version_alignment.py.
+#
+# rule "equal":  every place gives the same version, compared as numbers (1.0 = 1.0.0, 0.10.6 > 0.9.12).
+# rule "window": the min places agree, the max places agree, and min <= the value of the fact `of` < max.
+# rule "member": every value is one of the quoted strings that the `allowed` place lists.
+# A place is repo + path + one of toml = "a.b", json = "a.b" or regex = '...(one group)...'.
+# A pin is a full 40-digit commit hash. An empty pin, url or path is open: the full check is then NOT_RUN and red.
+
+[repos.mind-spec]
+url = "https://github.com/star-ga/mind-spec"
+pin = ""
+
+[repos.mind-nerve]
+url = "https://github.com/star-ga/mind-nerve"
+pin = ""
+
+[repos.mind-mem]
+url = "https://github.com/star-ga/mind-mem"
+pin = ""
+
+[repos.site-docs]
+url = ""
+pin = ""
+
+[[fact]]
+id = "compiler-version"
+rule = "equal"
+places = [
+  { repo = "mind", path = "Cargo.toml", toml = "package.version" },
+  { repo = "mind", path = "Mind.toml", toml = "package.version" },
+  { repo = "mind", path = "Cargo.lock", regex = '^name = "mind"\nversion = "([^"]+)"' },
+  { repo = "mind", path = "README.md", regex = 'img\.shields\.io/badge/version-([0-9.]+)-' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| \*\*mind\*\* \|[^|]*\|[^|]*\| \*\*([0-9.]+)\*\*' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| Current mindc release \| ([0-9.]+) \|' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| `~/mind/(?:Cargo|Mind)\.toml` \| `version = "([0-9.]+)"`' },
+  { repo = "site-docs", path = "", regex = '' },
+]
+
+[[fact]]
+id = "language-version"
+rule = "equal"
+places = [
+  { repo = "mind", path = "docs/versioning.md", regex = 'contract \(`mind-spec/spec/v([0-9.]+)`\)' },
+  { repo = "mind", path = "docs/versioning.md", regex = 'github\.com/star-ga/mind-spec/tree/main/spec/v([0-9.]+)' },
+  { repo = "mind-spec", path = "", regex = '' },
+]
+
+[[fact]]
+id = "mic-text"
+rule = "equal"
+places = [
+  { repo = "mind", path = "config/capabilities.toml", regex = '^canonical_text\s*=\s*"mic@([0-9]+)"' },
+  { repo = "mind", path = "src/ir/compact/mod.rs", regex = '^pub const MIC_VERSION: u32 = ([0-9]+);' },
+  { repo = "mind", path = "src/ir/compact/mod.rs", regex = '^pub const MIC_HEADER: &str = "mic@([0-9]+)";' },
+  { repo = "mind", path = "src/bin/mind-ai.rs", regex = '^const MIC_VERSION: u32 = ([0-9]+);' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| mic@([0-9]+) \(canonical IR text\)' },
+  { repo = "mind-spec", path = "", regex = '' },
+]
+
+[[fact]]
+id = "mic-binary"
+rule = "equal"
+places = [
+  { repo = "mind", path = "config/capabilities.toml", regex = '^canonical_binary\s*=\s*"mic@([0-9]+)"' },
+  { repo = "mind", path = "config/capabilities.toml", regex = '^trace_hash_anchor\s*=\s*"mic@([0-9]+)"' },
+  { repo = "mind", path = "src/ir/compact/v3/format.rs", regex = '^pub const MIC3_MAGIC: \[u8; 4\] = \*b"MIC([0-9]+)";' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| mic@([0-9]+) \(binary codec\)' },
+  { repo = "mind-spec", path = "", regex = '' },
+]
+
+[[fact]]
+id = "legacy-mic2-text"
+rule = "equal"
+places = [
+  { repo = "mind", path = "config/capabilities.toml", regex = '^legacy_dataflow_text\s*=\s*"mic@([0-9]+)' },
+  { repo = "mind", path = "src/ir/compact/v2/mod.rs", regex = '^pub const MIC2_HEADER: &str = "mic@([0-9]+)";' },
+  { repo = "mind", path = "sdk/ts/mic-map/src/index.ts", regex = '^export const MIC2_VERSION = "mic@([0-9]+)";' },
+]
+
+[[fact]]
+id = "legacy-micb"
+rule = "equal"
+places = [
+  { repo = "mind", path = "config/capabilities.toml", regex = '^legacy_dataflow_binary\s*=\s*"MIC-B v([0-9]+)"' },
+  { repo = "mind", path = "src/ir/compact/v2/mod.rs", regex = '^pub const MICB_VERSION: u8 = 0x0([0-9]);' },
+  { repo = "mind", path = "sdk/ts/mic-map/src/micb.ts", regex = '^export const MICB_VERSION = 0x0([0-9]);' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| MICB_VERSION in mind-mem \| 0x0([0-9])' },
+  { repo = "mind-mem", path = "src/mind_mem/mic_map.py", regex = '^MICB_VERSION\s*(?::[^=]*)?=\s*0x0([0-9])' },
+]
+
+[[fact]]
+id = "map-version"
+rule = "equal"
+places = [
+  { repo = "mind", path = "config/capabilities.toml", regex = '^map_protocol\s*=\s*"([0-9.]+)"' },
+  { repo = "mind", path = "src/bin/mind-ai.rs", regex = '^const MAP_VERSION: u32 = ([0-9]+);' },
+  { repo = "mind-spec", path = "", regex = '' },
+]
+
+[[fact]]
+id = "typescript-package-version"
+rule = "equal"
+places = [
+  { repo = "mind", path = "sdk/ts/mic-map/package.json", json = "version" },
+  { repo = "mind", path = "sdk/ts/mic-map/package-lock.json", json = "version" },
+  { repo = "mind", path = "sdk/ts/mic-map/package-lock.json", json = "packages..version" },
+]
+
+[[fact]]
+id = "mind-mem-version"
+rule = "equal"
+places = [
+  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| \*\*mind-mem\*\* \|[^|]*\|[^|]*\| \*\*([0-9.]+)\*\*' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| mind-mem PyPI version \| ([0-9.]+) \|' },
+  { repo = "mind-mem", path = "pyproject.toml", toml = "project.version" },
+]
+
+[[fact]]
+id = "mind-nerve-version"
+rule = "equal"
+places = [
+  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| \*\*mind-nerve\*\* \|[^|]*\|[^|]*\| \*\*([0-9.]+)\*\*' },
+  { repo = "mind", path = "docs/version-matrix.md", regex = '^\| mind-nerve (?:Python __version__|Mind\.toml version) \| ([0-9.]+) \|' },
+  { repo = "mind-nerve", path = "Mind.toml", toml = "package.version" },
+  { repo = "mind-nerve", path = "python/mind_nerve/__init__.py", regex = '^__version__\s*=\s*"([^"]+)"' },
+]
+
+[[fact]]
+id = "mind-nerve-mindc-window"
+rule = "window"
+of = "compiler-version"
+places = [
+  { repo = "mind", path = "docs/version-matrix.md", regex = 'mindc ≥([0-9.]+), <[0-9.]+ \(`\[mind\]` pin', bound = "min" },
+  { repo = "mind", path = "docs/version-matrix.md", regex = 'mindc ≥[0-9.]+, <([0-9.]+) \(`\[mind\]` pin', bound = "max" },
+  { repo = "mind-nerve", path = "Mind.toml", toml = "mind.mindc-min", bound = "min" },
+  { repo = "mind-nerve", path = "Mind.toml", toml = "mind.mindc-max", bound = "max" },
+]
+
+[[fact]]
+id = "mind-nerve-ir-format"
+rule = "member"
+allowed = { repo = "mind", path = "src/project/toolchain_pin.rs", regex = '^pub const EMITTABLE_IR_FORMATS: &\[&str\] = &\[(.*)\];' }
+places = [
+  { repo = "mind-nerve", path = "Mind.toml", toml = "mind.ir-format" },
+]

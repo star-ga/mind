@@ -94,6 +94,14 @@ jobs:
         # scripts/check_gate_wiring.py).
         run: python3 scripts/run_gate.py tests/check_claims_gate_tests.py
 
+      - name: Versions agree (places of this repository only)
+        # --local reads no other repository and prints each of them as NOT_RUN;
+        # the full check is a step of release.yml. The self-test plants one red
+        # case for each rule in repositories of a temporary folder.
+        run: |
+          python3 scripts/run_gate.py scripts/check_version_alignment.py --self-test
+          python3 scripts/run_gate.py scripts/check_version_alignment.py --local
+
       - name: No AI-attribution in public artifacts
         run: python3 scripts/run_gate.py scripts/check_no_ai_attribution.sh
 

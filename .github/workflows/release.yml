@@ -104,6 +104,11 @@ jobs:
         # Red while a native-only reference is proposed. ci.yml prints the state and stays green.
         run: python3 scripts/run_gate.py --min-asserted 1 examples/mindc_mind/native_canary_gate.py --release
 
+      - name: Versions agree across the pinned repositories
+        # Full mode: an open pin, or a repository that can not be read, is
+        # NOT_RUN and stops the release. See config/version_alignment.toml.
+        run: python3 scripts/run_gate.py scripts/check_version_alignment.py
+
       - name: Resolve tag and require a green CI run for that exact commit
         id: verify
         env:
