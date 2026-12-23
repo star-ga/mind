@@ -11934,6 +11934,16 @@ pub fn find_alloc_name_span(src: i64, len: i64, i: i64, cell: i64) -> i64 {
     find_alloc_name_walk(src, len, i, cell)
 }
 
+// 1 when the source spells all three names of a record site and a field read. With one
+// of them absent the copy holds all three (build_src_intrinsics), so the lowering never
+// depends on which of the names the text holds, in code or in a comment.
+pub fn record_names_spelled(src: i64, len: i64, alloc_found: i64, store_found: i64) -> i64 {
+    if alloc_found * store_found == 0 {
+        return 0;
+    }
+    find_load_name_span(src, len, 0, __mind_alloc(16))
+}
+
 // "__mind_store_i64" (16 bytes) per-index byte source.
 pub fn store_name_byte(j: i64) -> i64 {
     if j == 0 {
@@ -13503,11 +13513,7 @@ pub fn selftest_mic3_module_nfn(src_addr: i64, src_len: i64, strbuf: i64, offs: 
     let slit_scell: i64 = __mind_alloc(16);
     let alloc_found: i64 = find_alloc_name_span(src_addr, src_len, 0, slit_acell);
     let store_found: i64 = find_store_name_span(src_addr, src_len, 0, slit_scell);
-    let have_spans: i64 = if alloc_found == 1 {
-        store_found
-    } else {
-        0
-    };
+    let have_spans: i64 = record_names_spelled(src_addr, src_len, alloc_found, store_found);
     // A module that CONSTRUCTS a record but never spells `__mind_alloc_checked`/`__mind_store_i64`
     // in source has no span to intern the desugar's synthetic alloc/store callee names from,
     // so the desugar/annotation was skipped and every struct-lit fell closed. Append the
@@ -41180,11 +41186,7 @@ pub fn nb_build_mic3_from_tokens_r(tokens: Vec, src_addr: i64, src_len: i64, use
     // path: scan from 0 again if a std seed module ever spells the name.
     let alloc_found: i64 = find_alloc_name_span(src_addr, src_len, user_lo, slit_acell);
     let store_found: i64 = find_store_name_span(src_addr, src_len, 0, slit_scell);
-    let have_spans: i64 = if alloc_found == 1 {
-        store_found
-    } else {
-        0
-    };
+    let have_spans: i64 = record_names_spelled(src_addr, src_len, alloc_found, store_found);
     let src_use: i64 = if have_spans == 1 {
         src_addr
     } else {
@@ -41342,11 +41344,7 @@ pub fn selftest_nb_mic3_faildiag(src_addr: i64, src_len: i64, user_lo: i64, out:
     // path: scan from 0 again if a std seed module ever spells the name.
     let alloc_found: i64 = find_alloc_name_span(src_addr, src_len, user_lo, slit_acell);
     let store_found: i64 = find_store_name_span(src_addr, src_len, 0, slit_scell);
-    let have_spans: i64 = if alloc_found == 1 {
-        store_found
-    } else {
-        0
-    };
+    let have_spans: i64 = record_names_spelled(src_addr, src_len, alloc_found, store_found);
     let src_use: i64 = if have_spans == 1 {
         src_addr
     } else {
