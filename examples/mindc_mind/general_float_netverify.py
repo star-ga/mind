@@ -166,6 +166,36 @@ SUPPORTED += [
     ("pointer cast of an array address", M("let a=[1.5, 2.0]; let p:i64=a; let q=p as *const i64; return 7;"), 7),
 ]
 
+# A whole array of f64 keeps the class of its elements through a name, an assignment, a parameter and a value-if.
+SUPPORTED += [
+    ("a whole f64 array is assigned from a literal",
+     "fn main() -> i64 { let mut a: [f64; 2] = [1.5, 2.5]; a = [3.5, 4.5]; return (a[0] + a[1]) as i64; }", 8),
+    ("a whole f64 array is assigned from a name",
+     "fn main() -> i64 { let mut a: [f64; 2] = [1.5, 2.5]; let b: [f64; 2] = [3.5, 4.5]; a = b; return (a[0] + a[1]) as i64; }", 8),
+    ("an f64 array with no declared type is assigned",
+     "fn main() -> i64 { let mut a = [1.5, 2.5]; a = [3.5, 4.5]; return (a[0] + a[1]) as i64; }", 8),
+    ("an f64 array is assigned in a loop from its elements",
+     "fn main() -> i64 { let mut a: [f64; 2] = [1.5, 2.5]; let mut i: i64 = 0; while i < 2 { a = [a[0] + 1.0, a[1] + 1.5]; i = i + 1; } return (a[0] + a[1]) as i64; }", 9),
+    ("an f64 array is assigned in a branch",
+     "fn f(c: i64) -> i64 { let mut a: [f64; 2] = [1.5, 2.5]; if c == 1 { a = [3.5, 4.5]; } return (a[0] + a[1]) as i64; } fn main() -> i64 { return f(1); }", 8),
+    ("an f64 array comes from a value-if",
+     "fn f(c: i64) -> i64 { let a: [f64; 2] = if c == 1 { [3.5, 4.5] } else { [1.5, 2.5] }; return (a[0] + a[1]) as i64; } fn main() -> i64 { return f(1); }", 8),
+    ("a second name of an f64 array",
+     "fn main() -> i64 { let a: [f64; 2] = [1.5, 2.5]; let b = a; return (b[0] + b[1]) as i64; }", 4),
+    ("a second typed name of an f64 array",
+     "fn main() -> i64 { let a: [f64; 2] = [1.5, 2.5]; let b: [f64; 2] = a; return (b[0] + b[1]) as i64; }", 4),
+    ("an f64 array is a parameter",
+     "fn f(a: [f64; 2]) -> i64 { return (a[0] + a[1]) as i64; } fn main() -> i64 { let b: [f64; 2] = [1.5, 2.5]; return f(b); }", 4),
+    ("an f64 array literal is an argument",
+     "fn f(a: [f64; 2]) -> i64 { return (a[0] + a[1]) as i64; } fn main() -> i64 { return f([1.5, 2.5]); }", 4),
+    ("a function of an f64 array returns f64",
+     "fn f(a: [f64; 2]) -> f64 { return a[0] + a[1]; } fn main() -> i64 { let b: [f64; 2] = [1.5, 2.5]; return f(b) as i64; }", 4),
+    ("an assigned f64 array is read by a loop index",
+     "fn main() -> i64 { let mut a: [f64; 2] = [1.5, 2.5]; a = [3.5, 4.5]; let mut s: f64 = 0.0; for i in 0..2 { s = s + a[i]; } return s as i64; }", 8),
+    ("an i64 array hides an f64 array",
+     "fn main() -> i64 { let a: [f64; 2] = [1.5, 2.5]; let c: i64 = 1; if c == 1 { let a: [i64; 2] = [1, 2]; return a[0] + a[1]; } return a[0] as i64; }", 3),
+]
+
 NAN_STEP = bytes.fromhex("4989C2 490FBAF23F 49BB000000000000F07F 4D39DA 7E0A 48B8000000000000F87F")
 
 # (label, source) — float shapes OUTSIDE the sound tier MUST refuse 0B.
