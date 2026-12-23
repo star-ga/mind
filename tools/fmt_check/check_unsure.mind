@@ -1,0 +1,55 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The values of `invariant` fields that the formatter refuses (fmt_unsure).
+
+import front_buf;
+import front_mem;
+import check_case;
+
+// `s` is refused for the field `name` that begins at `place`.
+fn unsure(t: i64, s: String, place: String, name: String) -> i64 {
+    case_begin(t);
+    let want: i64 = text_new(t);
+    buf_push_str(want, place);
+    buf_push_str(want, ": the value of the invariant field `");
+    buf_push_str(want, name);
+    buf_push_str(want, "` has a `\"` and, behind it on the same line, a `}` or a `//`; the formatter does not read this form yet, so the file is unchanged. ");
+    buf_push_str(want, "Write the whole value between two `\"`, or put the `}` or the comment on the next line.");
+    expect_bytes(t, s.addr, s.len, answer(t, s.addr, s.len), buf_addr(want), buf_len(want))
+}
+
+pub fn unsure_cases(t: i64) -> i64 {
+    // A `}` or a `//` behind a quote of a bare value.
+    unsure(t, "invariant i{d:5\"}\nlet  a = 1", "1:13", "d");
+    unsure(t, "invariant i {\n d: 5\" wide // x }\n}", "2:2", "d");
+    unsure(t, "invariant i {\n    d: x \"a\" // c\n}\n", "2:5", "d");
+    unsure(t, "invariant i {\n    d: x \"//\"\n}\n", "2:5", "d");
+    unsure(t, "invariant i {\n    d: x \"http://a\" b\n}\n", "2:5", "d");
+    unsure(t, "invariant i { a: x\"}", "1:15", "a");
+    // It does not matter that the text is canonical, or in which field and which place it stands.
+    unsure(t, "invariant i { a: x\" }\n", "1:15", "a");
+    unsure(t, "invariant i {\n    a: \"}\"\n    b: 1\n    c:\n    5\" // }\n}\n", "4:5", "c");
+    unsure(t, "invariant i {\n    p(x: i64): bool { x > 1 }\n    e: 5\"} ", "3:5", "e");
+    unsure(t, "module m {\n    invariant i { a: 6\" }\n}\n", "2:19", "a");
+    unsure(t, "fn f() -> i64 {\n    invariant i { a: 6\" }\n    1\n}\n", "2:19", "a");
+    // The words of a block where the parser reads none.
+    refused(t, "return invariant x\n{\nd: a @ b\", n: 1 // c\n 5\"\n}\n", "1:8: `invariant` before a name and `{` opens a block; it is none here, so write the name and the `{` on a new line");
+    refused(t, "fn f() {\n    return invariant x { d: 1 }\n}\n", "2:12: `invariant` before a name and `{` opens a block; it is none here, so write the name and the `{` on a new line");
+    refused(t, "let s = \"v\"\nreturn invariant 5 { d: 1 }\n", "2:8: `invariant` before a name and `{` opens a block; it is none here, so write the name and the `{` on a new line");
+    // Each other place of the word.
+    same(t, "let s = \"return invariant x { }\"\n");
+    same(t, "// return invariant x {\nlet a = invariant\n");
+    same(t, "let a = invariant\nx\n{\n    d\n}\n");
+    same(t, "invariant i { d: 1 }\n\nfn f() -> i64 {\n    invariant j { e: 2 }\n    1\n}\n");
+    // No quote in front of the `}` or the `//`, or no bare value.
+    same(t, "invariant i { d: 5 }\n");
+    same(t, "invariant i {\n    d: 5 // \"a\" }\n}\n");
+    same(t, "invariant i { d: 5 }\n// \"a\" }\n");
+    same(t, "invariant i {\n    d: 5\" wide\n    e: say \"a\" b\n}\n");
+    becomes(t, "invariant i { d: \"a } // b\" } // c\n", "invariant i { d: \"a } // b\" }\n// c\n");
+    same(t, "invariant i { d: { \"}\" // \"\n    } }\n");
+    same(t, "invariant i {\n    p(s: String): bool { s.len > \"}//\".len } // \"\n}\n");
+    becomes(t, "let a = \"}\" // \"}\n", "let a = \"}\"\n// \"}\n")
+}

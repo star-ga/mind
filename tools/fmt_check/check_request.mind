@@ -1,0 +1,142 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The request form of the formatter, seen from outside.
+//
+// `request PATH...` writes a request for the files to stdout. `answer REQUEST ANSWER` compares
+// an answer with that of this program for each file of the request. The width is 3 and not the
+// default, so an argument that is not read gives another answer.
+
+import front_buf;
+import front_mem;
+import fmt_args;
+import fmt_core;
+import fmt_request;
+import fmt_stream;
+import fmt_sys;
+
+fn arg_buf(m: i64, k: i64) -> i64 {
+    let b: i64 = buf_new(m);
+    if read_file(stat_new(m), __mind_argv(k), b) < 0 {
+        buf_set_len(b, 0)
+    }
+    b
+}
+
+pub fn write_request(m: i64) -> i64 {
+    let b: i64 = buf_new(m);
+    let width: String = "indent_width=3";
+    buf_push_str(b, "MINDREQ1");
+    push_word(b, 0);
+    push_word(b, 1);
+    push_record(b, width.addr, width.len);
+    let mut k: i64 = 2;
+    while k < __mind_argc() {
+        let path: i64 = __mind_argv(k);
+        let src: i64 = arg_buf(m, k);
+        push_record(b, path, text_len(path));
+        push_record(b, buf_addr(src), buf_len(src));
+        k = k + 1;
+    }
+    __mind_store_i64(buf_addr(b) + 8, buf_len(b) - 24);
+    if write_buf(1, b) < 0 {
+        return 2;
+    }
+    0
+}
+
+// Take the record at the cursor `c`: [0] text  [8] offset  [16] end  [24] record  [32] length.
+fn take_record(c: i64) -> i64 {
+    let a: i64 = __mind_load_i64(c);
+    let at: i64 = __mind_load_i64(c + 8);
+    let next: i64 = record_end(a, at, __mind_load_i64(c + 16));
+    if next < 0 {
+        return 0;
+    }
+    __mind_store_i64(c + 24, a + at + 8);
+    __mind_store_i64(c + 32, next - at - 8);
+    __mind_store_i64(c + 8, next);
+    1
+}
+
+fn cursor_new(m: i64, b: i64, at: i64) -> i64 {
+    let c: i64 = mem_zeroed(m, 40);
+    __mind_store_i64(c, buf_addr(b));
+    __mind_store_i64(c + 8, at);
+    __mind_store_i64(c + 16, buf_len(b));
+    c
+}
+
+fn record_is(c: i64, a: i64, len: i64) -> i64 {
+    if take_record(c) == 0 {
+        return 0;
+    }
+    bytes_eq(__mind_load_i64(c + 24), __mind_load_i64(c + 32), a, len)
+}
+
+// The verdict and the text of one file must be those of this program.
+fn file_is_equal(m: i64, f: i64, q: i64, r: i64, word: i64) -> i64 {
+    if record_is(r, __mind_load_i64(q + 24), __mind_load_i64(q + 32)) == 0 || take_record(q) == 0 {
+        return 0;
+    }
+    let src: i64 = __mind_load_i64(q + 24);
+    let len: i64 = __mind_load_i64(q + 32);
+    let mut verdict: i64 = format_source(f, src, len);
+    let mut text: i64 = buf_new(m);
+    if verdict == 1 {
+        text = fm_text(f);
+    }
+    if verdict == 2 {
+        text = fm_message(f);
+    }
+    if verdict == 3 {
+        buf_push_str(text, "the source is not valid UTF-8");
+        verdict = 2;
+    }
+    __mind_store_i64(word, verdict);
+    if record_is(r, word, 8) == 0 {
+        return 0;
+    }
+    record_is(r, buf_addr(text), buf_len(text))
+}
+
+// Print the count of equal files. Returns 0 when the whole answer is right.
+pub fn compare_answer(m: i64) -> i64 {
+    let request: i64 = arg_buf(m, 2);
+    let reply: i64 = arg_buf(m, 3);
+    let magic: String = "MINDANS1";
+    let f: i64 = fm_new(m, 3);
+    if buf_len(request) < 24 || buf_len(reply) < 24 {
+        return 1;
+    }
+    let a: i64 = buf_addr(reply);
+    if bytes_eq(a, 8, magic.addr, 8) == 0 || __mind_load_i64(a + 8) - buf_len(reply) + 24 != 0 {
+        return 1;
+    }
+    let q: i64 = cursor_new(m, request, 24);
+    let r: i64 = cursor_new(m, reply, 24);
+    let word: i64 = mem_zeroed(m, 8);
+    let mut status: i64 = 0;
+    let mut count: i64 = 0;
+    // The first record is the argument.
+    take_record(q);
+    while take_record(q) == 1 {
+        if file_is_equal(m, f, q, r, word) == 0 {
+            return 1;
+        }
+        if __mind_load_i64(word) != 0 {
+            status = 1;
+        }
+        count = count + 1;
+    }
+    if __mind_load_i64(r + 8) - buf_len(reply) != 0 || __mind_load_i64(a + 16) - status != 0 {
+        return 1;
+    }
+    let b: i64 = buf_new(m);
+    buf_push_str(b, "files: ");
+    buf_push_i64(b, count);
+    buf_push_byte(b, 10);
+    write_buf(1, b);
+    0
+}

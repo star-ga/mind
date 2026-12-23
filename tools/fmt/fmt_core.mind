@@ -1,0 +1,157 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// One source to its canonical text: parse, print, and prove that the program is the same.
+//
+// fm: [0] parser of the source  [8] parser of the new text  [16] printer  [24] guard
+//     [32] memory of one file  [40] new text  [48] message of a refusal  [56] width of an indent
+
+import front_buf;
+import front_mem;
+import front_nodes;
+import front_scan;
+import front_state;
+import front_stmt;
+import fmt_expr;
+import fmt_guard;
+import fmt_state;
+import fmt_stmt;
+import fmt_unsure;
+
+pub fn fm_new(m: i64, width: i64) -> i64 {
+    let f: i64 = mem_zeroed(m, 64);
+    __mind_store_i64(f, st_new());
+    __mind_store_i64(f + 8, st_new());
+    __mind_store_i64(f + 16, pr_new(m));
+    __mind_store_i64(f + 24, guard_new(m));
+    __mind_store_i64(f + 32, mem_new());
+    __mind_store_i64(f + 48, buf_new(m));
+    __mind_store_i64(f + 56, width);
+    f
+}
+
+// `indent_width=N` with N from 0 to 255, or -1.
+pub fn width_argument(a: i64, len: i64) -> i64 {
+    let name: String = "indent_width=";
+    if len <= name.len || len > name.len + 3 || bytes_eq(a, name.len, name.addr, name.len) == 0 {
+        return 0 - 1;
+    }
+    let mut v: i64 = 0;
+    let mut i: i64 = name.len;
+    while i < len {
+        let d: i64 = __mind_load_i8(a + i) - 48;
+        if d < 0 || d > 9 {
+            return 0 - 1;
+        }
+        v = v * 10 + d;
+        i = i + 1;
+    }
+    if v > 255 {
+        return 0 - 1;
+    }
+    v
+}
+
+// The new text after 0 or 1, and the message after 2.
+pub fn fm_text(f: i64) -> i64 {
+    __mind_load_i64(f + 40)
+}
+pub fn fm_message(f: i64) -> i64 {
+    __mind_load_i64(f + 48)
+}
+
+fn print_module(f: i64, st: i64, items: i64) -> i64 {
+    let p: i64 = __mind_load_i64(f + 16);
+    let out: i64 = buf_new(__mind_load_i64(f + 32));
+    pr_open(p, st, items, out, __mind_load_i64(f + 56));
+    let count: i64 = ivec_len(items);
+    let mut i: i64 = 0;
+    while i < count {
+        let id: i64 = ivec_get(items, i);
+        let mut next: i64 = 0;
+        if i + 1 < count {
+            next = ivec_get(items, i + 1);
+        }
+        notes_before(p, node_start(st, id));
+        end_lead(p);
+        emit(p, id);
+        end_open(p, id, next);
+        i = i + 1;
+    }
+    // Comments after the last item, or those of a file with no item.
+    notes_to_line(p, st_lines(st));
+    buf_trim_end_nl(out);
+    if buf_len(out) > 0 {
+        buf_push_byte(out, 10)
+    }
+    out
+}
+
+fn say_parse_error(f: i64, st: i64) -> i64 {
+    let b: i64 = fm_message(f);
+    buf_push_str(b, "parse error(s): ");
+    if st_err(st) == 2 {
+        buf_push_str(b, "[E1108] ")
+    }
+    buf_push_str(b, "at offset ");
+    buf_push_i64(b, st_err_pos(st));
+    buf_push_str(b, ": ");
+    buf_push_bytes(b, buf_addr(st_err_text(st)), buf_len(st_err_text(st)));
+    2
+}
+
+fn say_unsafe(f: i64, st: i64) -> i64 {
+    let b: i64 = fm_message(f);
+    let g: i64 = __mind_load_i64(f + 24);
+    buf_push_i64(b, line_of(st, guard_offset(g)) + 1);
+    buf_push_byte(b, 58);
+    buf_push_i64(b, column_of(st, guard_offset(g)));
+    buf_push_str(b, ": ");
+    buf_push_bytes(b, buf_addr(guard_reason(g)), buf_len(guard_reason(g)));
+    buf_push_str(b, "; the file is unchanged. This is a fault of the formatter, not of your file. ");
+    buf_push_str(b, "Please report it with the source attached.");
+    2
+}
+
+// Returns 0 when the source is canonical, 1 when the new text differs, 2 for a refusal, 3 when
+// the source is not UTF-8.
+pub fn format_source(f: i64, src: i64, len: i64) -> i64 {
+    let a: i64 = __mind_load_i64(f);
+    let b: i64 = __mind_load_i64(f + 8);
+    let g: i64 = __mind_load_i64(f + 24);
+    mem_reset(__mind_load_i64(f + 32));
+    buf_set_len(fm_message(f), 0);
+    st_open(a, src, len);
+    let items: i64 = parse_source(a);
+    if st_err(a) == 3 {
+        return 3;
+    }
+    if st_err(a) != 0 {
+        return say_parse_error(f, a);
+    }
+    let field: i64 = unsure_field(a);
+    if field > 0 {
+        return say_unsure(fm_message(f), a, field);
+    }
+    let loose: i64 = loose_block(guard_reader(g), a);
+    if loose >= 0 {
+        return say_loose(fm_message(f), a, loose);
+    }
+    let out: i64 = print_module(f, a, items);
+    __mind_store_i64(f + 40, out);
+    if bytes_eq(src, len, buf_addr(out), buf_len(out)) == 1 {
+        return 0;
+    }
+    st_open(b, buf_addr(out), buf_len(out));
+    let fresh: i64 = parse_source(b);
+    if guard_check(g, a, items, b, fresh) == 1 {
+        return say_unsafe(f, a);
+    }
+    let again: i64 = print_module(f, b, fresh);
+    if bytes_eq(buf_addr(again), buf_len(again), buf_addr(out), buf_len(out)) == 1 {
+        return 1;
+    }
+    guard_again(g, a, b, out, again);
+    say_unsafe(f, a)
+}

@@ -1,0 +1,141 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The request form of tools/fmt_tool: a program writes one request to its standard input and
+// reads one answer. `mindc fmt` uses the command line form. No file is opened and no process is started here.
+//
+//     request = "MINDREQ1" | size of the records | count of arguments | records
+//     answer  = "MINDANS1" | size of the records | status word        | records
+//     record  = length | bytes
+//
+// Argument: `indent_width=N`. Then two records for each file: path and source. The answer has
+// three records for each file: path, verdict word, text. Verdict 0 = no change and no text,
+// 1 = the new text, 2 = refused, and the text says why. The status word is 1 when a verdict is
+// not 0. The exit status is 0 only for a complete answer.
+
+import front_buf;
+import front_mem;
+import fmt_core;
+import fmt_stream;
+
+fn refuse_request(m: i64, why: String) -> i64 {
+    let b: i64 = buf_new(m);
+    buf_push_str(b, "error[fmt]: ");
+    buf_push_str(b, why);
+    buf_push_byte(b, 10);
+    say_error(b);
+    2
+}
+
+pub fn push_word(b: i64, v: i64) -> i64 {
+    let at: i64 = buf_len(b);
+    let a: i64 = buf_reserve(b, at + 8);
+    __mind_store_i64(a + at, v);
+    buf_set_len(b, at + 8)
+}
+
+pub fn push_record(b: i64, a: i64, len: i64) -> i64 {
+    push_word(b, len);
+    buf_push_bytes(b, a, len)
+}
+
+// The offset after the record at `at`, or -1 when it does not fit.
+pub fn record_end(a: i64, at: i64, end: i64) -> i64 {
+    if at + 8 > end {
+        return 0 - 1;
+    }
+    let n: i64 = __mind_load_i64(a + at);
+    if n < 0 || n > end - at - 8 {
+        return 0 - 1;
+    }
+    at + 8 + n
+}
+
+// Add the three records of one file. Returns 1 when its verdict is not 0.
+fn answer_file(b: i64, f: i64, path: i64, path_len: i64, src: i64, len: i64) -> i64 {
+    push_record(b, path, path_len);
+    push_word(b, 8);
+    let verdict: i64 = format_source(f, src, len);
+    if verdict == 3 {
+        let why: String = "the source is not valid UTF-8";
+        push_word(b, 2);
+        push_record(b, why.addr, why.len);
+        return 1;
+    }
+    push_word(b, verdict);
+    if verdict == 0 {
+        push_word(b, 0);
+        return 0;
+    }
+    let mut text: i64 = fm_text(f);
+    if verdict == 2 {
+        text = fm_message(f);
+    }
+    push_record(b, buf_addr(text), buf_len(text));
+    1
+}
+
+pub fn run_request(m: i64) -> i64 {
+    let q: i64 = buf_new(m);
+    let magic: String = "MINDREQ1";
+    if read_stream(0, q, 0) < 0 {
+        return refuse_request(m, "the request cannot be read");
+    }
+    let a: i64 = buf_addr(q);
+    let end: i64 = buf_len(q);
+    if end < 24 || bytes_eq(a, 8, magic.addr, 8) == 0 {
+        return refuse_request(m, "the input is not a request");
+    }
+    if __mind_load_i64(a + 8) - end + 24 != 0 {
+        return refuse_request(m, "the size of the request is wrong");
+    }
+    let mut count: i64 = __mind_load_i64(a + 16);
+    let mut width: i64 = 4;
+    if count < 0 {
+        return refuse_request(m, "the count of arguments is wrong");
+    }
+    let mut at: i64 = 24;
+    while count > 0 {
+        let next: i64 = record_end(a, at, end);
+        if next < 0 {
+            return refuse_request(m, "a record of the request is cut");
+        }
+        width = width_argument(a + at + 8, next - at - 8);
+        if width < 0 {
+            return refuse_request(m, "an argument of the request is not known");
+        }
+        at = next;
+        count = count - 1;
+    }
+    answer_files(m, fm_new(m, width), a, at, end)
+}
+
+fn answer_files(m: i64, f: i64, a: i64, from: i64, end: i64) -> i64 {
+    let b: i64 = buf_new(m);
+    let mut at: i64 = from;
+    let mut status: i64 = 0;
+    buf_push_str(b, "MINDANS1");
+    push_word(b, 0);
+    push_word(b, 0);
+    while at < end {
+        let name: i64 = record_end(a, at, end);
+        let mut next: i64 = 0 - 1;
+        if name > 0 {
+            next = record_end(a, name, end);
+        }
+        if next < 0 {
+            return refuse_request(m, "a record of the request is cut");
+        }
+        if answer_file(b, f, a + at + 8, name - at - 8, a + name + 8, next - name - 8) == 1 {
+            status = 1;
+        }
+        at = next;
+    }
+    __mind_store_i64(buf_addr(b) + 8, buf_len(b) - 24);
+    __mind_store_i64(buf_addr(b) + 16, status);
+    if write_buf(1, b) < 0 {
+        return refuse_request(m, "the answer cannot be written");
+    }
+    0
+}

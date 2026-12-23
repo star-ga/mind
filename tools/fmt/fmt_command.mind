@@ -1,0 +1,263 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The command line form: `[PATHS]... [--check] [--diff] [--stdin] [--fix]`.
+//
+// Exit status: 0 clean or written, 1 a file would change, a refusal or an error, 2 usage.
+//
+// cl: [0] options  [8] formatter  [16] memory of one file  [24] line for a stream
+//     [32] files written  [40] files with no change  [48] exit status
+
+import front_buf;
+import front_mem;
+import fmt_args;
+import fmt_core;
+import fmt_diff;
+import fmt_project;
+import fmt_stream;
+import fmt_sys;
+import fmt_walk;
+
+fn line_begin(c: i64, s: String) -> i64 {
+    let b: i64 = __mind_load_i64(c + 24);
+    buf_set_len(b, 0);
+    buf_push_str(b, s);
+    b
+}
+
+fn push_buf(b: i64, from: i64) -> i64 {
+    buf_push_bytes(b, buf_addr(from), buf_len(from))
+}
+
+fn end_error(c: i64, b: i64) -> i64 {
+    buf_push_byte(b, 10);
+    say_error(b);
+    __mind_store_i64(c + 48, 1);
+    1
+}
+
+fn count_one(c: i64, slot: i64) -> i64 {
+    __mind_store_i64(c + slot, __mind_load_i64(c + slot) + 1);
+    0
+}
+
+fn say_file_error(c: i64, path: i64, len: i64, what: String) -> i64 {
+    let b: i64 = line_begin(c, "error[fmt]: ");
+    buf_push_bytes(b, path, len);
+    buf_push_str(b, what);
+    b
+}
+
+fn cannot_read(c: i64, path: i64, len: i64, r: i64) -> i64 {
+    let b: i64 = say_file_error(c, path, len, ": cannot read: ");
+    push_errno(b, r);
+    end_error(c, b)
+}
+
+fn write_file(c: i64, m: i64, path: i64, len: i64, src: i64, text: i64) -> i64 {
+    let s: i64 = stat_new(m);
+    let mut to: i64 = path;
+    let mut to_len: i64 = len;
+    // A state that is not known is an error: a link would become a file.
+    let kind: i64 = path_kind(s, path, 0);
+    let mut r: i64 = 0;
+    if kind < 0 {
+        r = kind;
+    }
+    if kind == 3 {
+        // A link stays a link: the file behind it changes.
+        let real: i64 = buf_new(m);
+        r = link_target(m, path, real);
+        to = buf_to_cstr(real);
+        to_len = buf_len(real);
+    }
+    if r == 0 {
+        r = replace_file(m, to, to_len, buf_addr(src), buf_len(src), buf_addr(text), buf_len(text));
+    }
+    if r < 0 {
+        let b: i64 = say_file_error(c, path, len, ": cannot write: ");
+        push_errno(b, r);
+        return end_error(c, b);
+    }
+    count_one(c, 32)
+}
+
+fn one_file(c: i64, path: i64, len: i64) -> i64 {
+    let m: i64 = __mind_load_i64(c + 16);
+    let options: i64 = __mind_load_i64(c);
+    let f: i64 = __mind_load_i64(c + 8);
+    mem_reset(m);
+    let src: i64 = buf_new(m);
+    let r: i64 = read_file(stat_new(m), path, src);
+    if r < 0 {
+        return cannot_read(c, path, len, r);
+    }
+    let verdict: i64 = format_source(f, buf_addr(src), buf_len(src));
+    if verdict == 3 {
+        return end_error(c, say_file_error(c, path, len, ": cannot read: stream did not contain valid UTF-8"));
+    }
+    if verdict == 0 {
+        return count_one(c, 40);
+    }
+    if verdict == 2 {
+        let b: i64 = say_file_error(c, path, len, ": format error: ");
+        push_buf(b, fm_message(f));
+        return end_error(c, b);
+    }
+    let text: i64 = fm_text(f);
+    if ar_check(options) == 1 {
+        let b: i64 = line_begin(c, "would reformat: ");
+        buf_push_bytes(b, path, len);
+        return end_error(c, b);
+    }
+    if ar_diff(options) == 1 {
+        let b: i64 = line_begin(c, "--- ");
+        buf_push_bytes(b, path, len);
+        buf_push_str(b, "\n+++ ");
+        buf_push_bytes(b, path, len);
+        buf_push_byte(b, 10);
+        push_diff(m, b, buf_addr(src), buf_len(src), buf_addr(text), buf_len(text));
+        __mind_store_i64(c + 48, 1);
+        return write_out(c, b);
+    }
+    write_file(c, m, path, len, src, text)
+}
+
+fn write_out(c: i64, b: i64) -> i64 {
+    if write_buf(1, b) < 0 {
+        let e: i64 = line_begin(c, "error[fmt]: failed to write stdout: ");
+        push_errno(e, err_write());
+        return end_error(c, e);
+    }
+    0
+}
+
+fn from_stdin(c: i64) -> i64 {
+    let m: i64 = __mind_load_i64(c + 16);
+    let f: i64 = __mind_load_i64(c + 8);
+    let src: i64 = buf_new(m);
+    let r: i64 = read_stream(0, src, 0);
+    if r < 0 {
+        let b: i64 = line_begin(c, "error[fmt]: failed to read stdin: ");
+        push_errno(b, r);
+        return end_error(c, b);
+    }
+    let verdict: i64 = format_source(f, buf_addr(src), buf_len(src));
+    if verdict == 3 {
+        return end_error(c, line_begin(c, "error[fmt]: failed to read stdin: stream did not contain valid UTF-8"));
+    }
+    if verdict == 2 {
+        let b: i64 = line_begin(c, "error[fmt]: ");
+        push_buf(b, fm_message(f));
+        return end_error(c, b);
+    }
+    write_out(c, fm_text(f))
+}
+
+// The files of the arguments. A folder gives all `*.mind` files under it. Returns 1 for an
+// error: then no file is read.
+fn find_files(c: i64, m: i64, files: i64) -> i64 {
+    let paths: i64 = ar_paths(__mind_load_i64(c));
+    let s: i64 = stat_new(m);
+    if grow_len(paths) == 0 {
+        let here: i64 = buf_new(m);
+        let n: i64 = current_folder(m, here);
+        if n < 0 {
+            let b: i64 = line_begin(c, "error[fmt]: cannot read current directory: ");
+            push_errno(b, n);
+            return end_error(c, b);
+        }
+        push_path(paths, buf_to_cstr(here), n)
+    }
+    let mut i: i64 = 0;
+    while i < grow_len(paths) {
+        let path: i64 = grow_get(paths, i);
+        let len: i64 = grow_get(paths, i + 1);
+        let kind: i64 = path_kind(s, path, 1);
+        if kind == 1 {
+            push_path(files, path, len)
+        }
+        if kind == 2 {
+            let r: i64 = walk_folder(m, s, path, len, files);
+            if r < 0 {
+                let last: i64 = grow_len(files) - 2;
+                return cannot_read(c, grow_get(files, last), grow_get(files, last + 1), r);
+            }
+        }
+        if kind < 0 && kind - err_no_file() != 0 {
+            return cannot_read(c, path, len, kind);
+        }
+        if kind <= 0 {
+            let b: i64 = line_begin(c, "error[fmt]: '");
+            buf_push_bytes(b, path, len);
+            if kind == 0 {
+                buf_push_str(b, "' is no file and no folder")
+            } else {
+                buf_push_str(b, "' does not exist")
+            }
+            return end_error(c, b);
+        }
+        i = i + 2;
+    }
+    0
+}
+
+fn say_summary(c: i64) -> i64 {
+    let b: i64 = line_begin(c, "Formatted ");
+    buf_push_i64(b, __mind_load_i64(c + 32));
+    buf_push_str(b, " file");
+    if __mind_load_i64(c + 32) != 1 {
+        buf_push_str(b, "s")
+    }
+    buf_push_str(b, ", ");
+    buf_push_i64(b, __mind_load_i64(c + 40));
+    buf_push_str(b, " unchanged.\n");
+    write_out(c, b)
+}
+
+pub fn run_command(m: i64) -> i64 {
+    let options: i64 = read_args(m);
+    if options < 0 {
+        return (0 - options - 1) * 2;
+    }
+    let c: i64 = mem_zeroed(m, 56);
+    __mind_store_i64(c, options);
+    __mind_store_i64(c + 16, mem_new());
+    __mind_store_i64(c + 24, buf_new(m));
+    if ar_stdin(options) == 1 && grow_len(ar_paths(options)) > 0 {
+        end_error(c, line_begin(c, "error[fmt]: --stdin cannot be combined with positional paths"));
+        return 2;
+    }
+    // A `Mind.toml` that cannot be read is an error: another width would change each file.
+    let from: i64 = buf_new(m);
+    let mut width: i64 = ar_width(options);
+    if width < 0 {
+        width = project_width(m, from);
+    }
+    if width < 0 {
+        let b: i64 = line_begin(c, "error[fmt]: cannot read ");
+        push_buf(b, from);
+        buf_push_str(b, ": ");
+        push_errno(b, width);
+        return end_error(c, b);
+    }
+    __mind_store_i64(c + 8, fm_new(m, width));
+    if ar_stdin(options) == 1 {
+        from_stdin(c);
+        return __mind_load_i64(c + 48);
+    }
+    let files: i64 = grow_new(m);
+    if find_files(c, m, files) == 1 {
+        return 1;
+    }
+    let mut i: i64 = 0;
+    while i < grow_len(files) {
+        one_file(c, grow_get(files, i), grow_get(files, i + 1));
+        i = i + 2;
+    }
+    if ar_fix(options) == 1 {
+        say_summary(c)
+    }
+    __mind_load_i64(c + 48)
+}

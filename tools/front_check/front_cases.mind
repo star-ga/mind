@@ -79,7 +79,10 @@ fn limit_cases(t: i64) -> i64 {
     wrong_calls(t);
     many_parts(t, "", "a /* b;\n", "", 1);
     many_parts(t, "invariant i {\n", "d: x /* b\n", "}\n", 0);
-    many_parts(t, "invariant i { d: {", "'\"' ", "} }", 0)
+    many_parts(t, "invariant i { d: {", "'\"' ", "} }", 0);
+    // An open `/*` goes to the end of the file: it is read one time, and `//` in it is no comment.
+    notes_are(t, "invariant i { /* a */ // b\n /* // c\n// d", 1);
+    many_parts(t, "invariant i {", " /*", "", 1)
 }
 
 // The fields of a block `invariant` are in the tree: name, value, order and count.
@@ -133,17 +136,16 @@ fn try_cases(t: i64) -> i64 {
     deep_tries(t, "\"s\",", 20000, 250)
 }
 
-// A dotted name of three parts, the word `pub` of `extern const`, and `b".."` with no brackets, which
-// is a statement of its own, as in the host.
+// A dotted name of three parts, the word `pub` of `extern const`, and `b".."` with no brackets.
 fn name_cases(t: i64) -> i64 {
     other_tree(t, "import x.b; import a; fn f() { a.b.c }", "import x.b; import a; fn f() { b.c }");
     other_tree(t, "import x.b; import a; fn f() { a.b.c }", "import x.b; import a; fn f() { b.b.c }");
     slot_e_is(t, "pub extern const A: i64", 1);
     slot_e_is(t, "extern const A: i64", 0);
-    slot_e_is(t, "assert a, b\"k\"", 0);
-    same_tree(t, "assert a, b\"k\"", "assert a\nb\"k\"");
+    slot_e_is(t, "assert a, b\"k\"", 1);
+    other_tree(t, "assert a, b\"k\"", "assert a\nb\"k\"");
     other_tree(t, "assert a, b\"k\"", "assert a, b\"x\"");
-    says(t, "assert a, b\"k", "offset 13: expected '\"', found None")
+    says(t, "assert a, b\"k", "offset 13: unterminated assert message string")
 }
 
 // A pair of quotes of one line hides `//` in a bare value, as in the host. A lone quote does not.

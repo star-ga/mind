@@ -1,0 +1,146 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Statements and expressions: each word of the source stays.
+
+import front_buf;
+import check_case;
+
+fn part(s: String, k: i64, width: i64) -> i64 {
+    s.addr + k * width
+}
+
+// A word of a table whose entries have `width` bytes and blanks at the end.
+fn push_part_of(b: i64, s: String, k: i64, width: i64) -> i64 {
+    let mut n: i64 = width;
+    while n > 0 && __mind_load_i8(part(s, k, width) + n - 1) == 32 {
+        n = n - 1;
+    }
+    buf_push_bytes(b, part(s, k, width), n)
+}
+
+fn compound(t: i64, place: i64, op: i64, right: i64, inner: i64) -> i64 {
+    let b: i64 = case_begin(t);
+    buf_push_str(b, "fn f() {\n    ");
+    push_part_of(b, "x       a[i + 1]s.t.u   a[0].b  ", place, 8);
+    buf_push_byte(b, 32);
+    push_part_of(b, "+ - * / % & | ^ <<>>", op, 2);
+    buf_push_str(b, "= ");
+    if inner >= 0 {
+        buf_push_str(b, "3 ");
+        push_part_of(b, "+ - * / % & | ^ <<>>==!=< <=> >=&&||@ .+.-.*./", inner, 2);
+        buf_push_str(b, " y")
+    } else {
+        push_part_of(b, "-y      !y      ~y      -y as i8(3 + 4) x - x   f(x) + 1", right, 8)
+    }
+    buf_push_str(b, ";\n}\n");
+    same_buf(t, b)
+}
+
+// `x *= 3 + 4` stays: the long form `x = x * 3 + 4` is another program.
+fn compound_cases(t: i64) -> i64 {
+    let mut place: i64 = 0;
+    while place < 4 {
+        let mut op: i64 = 0;
+        while op < 10 {
+            let mut k: i64 = 0;
+            while k < 23 {
+                compound(t, place, op, 0, k);
+                k = k + 1;
+            }
+            k = 0;
+            while k < 7 {
+                compound(t, place, op, k, 0 - 1);
+                k = k + 1;
+            }
+            op = op + 1;
+        }
+        place = place + 1;
+    }
+    0
+}
+
+fn expression_cases(t: i64) -> i64 {
+    stays(t, "x = x * (3 + 4);");
+    stays(t, "x = x * 3 + 4;");
+    stays(t, "let a = -b as i64 + !c * ~d;");
+    stays(t, "let a = -(b as i64) - (b - c) - d;");
+    stays(t, "let a = b || c && d || !(e || f);");
+    stays(t, "let a = b - -c - (-d);");
+    stays(t, "let a = b & &c;");
+    stays(t, "let a = u8(b + c);");
+    stays(t, "let a = i64(b).max(3);");
+    stays(t, "let a = 5u8;");
+    stays(t, "let a = 5i64.max(3);");
+    stays(t, "let a = 5 as u8;");
+    stays(t, "let a = [0x10, 0XFF, 0o17, 0b1010_1010, 1_000, 007, 18446744073709551615];");
+    stays(t, "let a = -9223372036854775808;");
+    stays(t, "let a = [1e3, 1.5e-10, 1.0E+5, 1e400, 0.1234567890123456789, 1.0];");
+    stays(t, "let a = [1e18446744073709551615, 1e-18446744073709551615, 9007199254740993.0];");
+    stays(t, "let a = 0e999999999999999999999;");
+    stays(t, "let a = ['a', '\\n', '\"', '\\'', '\\\\', ' ', 'é'];");
+    stays(t, "let a = \"\\n\\t\\r\\0\\\\\\'\\\" ' // no /* no\";");
+    stays(t, "let a = b\"x\" + b\"y\";");
+    stays(t, "let a = [true, false];");
+    stays(t, "assert a == 1, \"say \\\"no\\\" // here\";");
+    stays(t, "assert (a == 1, \"message\");");
+    stays(t, "assert (a == b\"x\", b\"k\\n\");");
+    stays(t, "let a = f(x=1, y=g(z=2));");
+    stays(t, "let a = s.m(x=1);");
+    stays(t, "let a = b::c .d + tensor .sum() + tensor .T + 5 .0 + 5.max(1);");
+    stays(t, "let a = true .b + {\n    b;\n    import c;\n    c\n};");
+    stays(t, "let a = map<string, array<i64>>.new();");
+    stays(t, "let a = (1,);");
+    stays(t, "let a = {b,};");
+    stays(t, "let a = {b: 1, c: 2};");
+    stays(t, "let a = |b, c; d: i64| -> i64 {\n    b + d\n};\na")
+}
+
+fn tensor_cases(t: i64) -> i64 {
+    stays(t, "let a = grad(1);");
+    stays(t, "let a = grad(loss(x) + 1, wrt=[x, y]);");
+    stays(t, "let a = tensor.sum(x) + x.sum() + x.mean();");
+    stays(t, "let a = tensor.sum(x, axes=[0, -1], keepdims=true);");
+    stays(t, "let a = tensor.sum((), []);");
+    stays(t, "let a = tensor.reshape(x, (2, N));");
+    stays(t, "let a = tensor.expand_dims(x, axis=-1);");
+    stays(t, "let a = tensor.squeeze(x, axes=[0]);");
+    stays(t, "let a = tensor.transpose(x, axes=[1, 0]) @ x.T;");
+    stays(t, "let a = tensor.index(x, axis=0, i=1);");
+    stays(t, "let a = tensor.slice(x, axis=0, start=1, end=2);");
+    stays(t, "let a = tensor.slice_stride(x, axis=0, start=1, end=9, step=2);");
+    stays(t, "let a = tensor.gather(x, axis=0, idx=i + 1);");
+    stays(t, "let a = tensor.dot(x, y) + tensor.matmul(x, y);");
+    stays(t, "let a = tensor.relu(x) .+ tensor.rand(2, 3);");
+    stays(t, "let a = tensor.conv2d(x, w);");
+    stays(t, "let a = tensor.conv2d(x, w, stride_h=2, stride_w=2, padding=\"same\");")
+}
+
+fn flow_cases(t: i64) -> i64 {
+    // At the end of a block the `;` stays as it is written.
+    stays(t, "let (a, b) = p;");
+    becomes(t, "fn f() { if x { let (a, b) = (1, 2) }\nlet mut (c, d) = g(); }", "fn f() {\n    if x {\n        let (a, b) = (1, 2)\n    }\n    let mut (c, d) = g();\n}\n");
+    same(t, "struct S {\n    a: Tensor<f32, []>,\n}\n\nfn f(x: Tensor<f32, []>, y: Tensor<f32>, z: Tensor[f32, ()]) -> Tensor<f32, []> {\n    let y: Tensor<f32, []> = x;\n    y\n}\n\ntype T = Tensor<f32, []>\n");
+    stays(t, "let (a, b) = p;\nlet mut (a, b) = p;\nlet (a) = p;\nlet mut c: [u8; 4] = p;");
+    stays(t, "loop {\n    break\n}");
+    stays(t, "while 1 {\n    break\n}");
+    stays(t, "for i in 0..=9 {\n}");
+    stays(t, "for i in 0..=-1 {\n}");
+    stays(t, "for i in a..b + 1 {\n}");
+    stays(t, "#[collapse]\nfor x in xs {\n}");
+    stays(t, "if a {\n} else if b {\n} else {\n}");
+    stays(t, "if a {\n} else {\n    if b {\n    }\n}");
+    stays(t, "match a {\n};\n-b");
+    stays(t, "{\n    a\n};\n&b");
+    stays(t, "{\n    match a {\n    };\n    let b: i64 = 1;\n}\nb");
+    stays(t, "region {\n    return;\n}");
+    stays(t, "a[n] = 2;\nprint(a, \"b\");\nreturn a;")
+}
+
+pub fn word_cases(t: i64) -> i64 {
+    compound_cases(t);
+    expression_cases(t);
+    tensor_cases(t);
+    flow_cases(t)
+}

@@ -1,0 +1,274 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What the process gives besides its arguments: the project of the current folder, the
+// environment, and the file behind a link.
+
+import front_buf;
+import front_mem;
+import fmt_config;
+import fmt_sys;
+
+fn read_path(m: i64, path: String, b: i64) -> i64 {
+    let p: i64 = buf_new(m);
+    buf_push_str(p, path);
+    read_file(stat_new(m), buf_to_cstr(p), b)
+}
+
+// No file has this path, or a folder in it is closed to the user (`closed_width` has the rule for
+// a project). Each other error means that the answer is not known.
+fn is_absent(r: i64) -> i64 {
+    if r - err_no_file() == 0 || r == 0 - 20 || r == 0 - 13 {
+        return 1;
+    }
+    0
+}
+
+// The state of the home folder in `s`. Returns 0, 1 when there is none, or an error.
+fn home_state(m: i64, s: i64, from: i64) -> i64 {
+    let b: i64 = buf_new(m);
+    buf_push_str(from, "/proc/self/environ");
+    let r: i64 = read_file(stat_new(m), buf_to_cstr(from), b);
+    if r < 0 {
+        if is_absent(r) == 1 {
+            return 1;
+        }
+        return r;
+    }
+    let a: i64 = buf_to_cstr(b);
+    let name: String = "HOME=";
+    let mut at: i64 = 0;
+    while at < buf_len(b) {
+        if bytes_eq(a + at, name.len, name.addr, name.len) == 1 {
+            let e: i64 = stat_path(s, a + at + name.len, 1);
+            if is_absent(e) == 1 {
+                return 1;
+            }
+            buf_set_len(from, 0);
+            buf_push_str(from, "the folder in HOME");
+            return e;
+        }
+        while at < buf_len(b) && __mind_load_i8(a + at) != 0 {
+            at = at + 1;
+        }
+        at = at + 1;
+    }
+    1
+}
+
+fn same_file(s: i64, t: i64) -> i64 {
+    if stat_dev(s) - stat_dev(t) == 0 && stat_ino(s) - stat_ino(t) == 0 {
+        return 1;
+    }
+    0
+}
+
+// A project file counts only when it belongs to the user and others cannot write it. Returns
+// 1, 0 or an error.
+fn is_trusted(s: i64, path: i64, follow: i64) -> i64 {
+    let r: i64 = stat_path(s, path, follow);
+    if r < 0 {
+        return r;
+    }
+    if stat_uid(s) - __mind_sys_getuid() != 0 || follow == 1 && stat_mode(s) & 2 != 0 {
+        return 0;
+    }
+    1
+}
+
+fn is_trusted_project(s: i64, path: i64, folder: i64) -> i64 {
+    let mut r: i64 = is_trusted(s, path, 0);
+    if r == 1 {
+        r = is_trusted(s, path, 1);
+    }
+    if r == 1 {
+        r = is_trusted(s, folder, 1);
+    }
+    r
+}
+
+// A file that a build of one source writes for its own time is no project.
+fn is_temporary(b: i64) -> i64 {
+    let mark: String = "# mindc: temporary manifest of a standalone build; removed when that build returns\n";
+    if buf_len(b) < mark.len {
+        return 0;
+    }
+    bytes_eq(buf_addr(b), mark.len, mark.addr, mark.len)
+}
+
+fn no_project() -> i64 {
+    0 - 30000
+}
+
+// The width that the `Mind.toml` at `path` gives, `no_project`, or an error.
+fn width_of(m: i64, s: i64, path: i64, folder: i64) -> i64 {
+    let r: i64 = is_trusted_project(s, path, folder);
+    if r < 0 {
+        return r;
+    }
+    if r == 0 {
+        return 4;
+    }
+    let text: i64 = buf_new(m);
+    let e: i64 = read_file(s, path, text);
+    if e < 0 {
+        return e;
+    }
+    if is_temporary(text) == 1 {
+        return no_project();
+    }
+    config_width(m, buf_addr(text), buf_len(text))
+}
+
+// The folder is closed to the user, with the error `e`. A `Mind.toml` in it counts only when the
+// folder is his own (`is_trusted_project`), and then the answer is not known.
+fn closed_width(s: i64, folder: i64, e: i64) -> i64 {
+    if stat_path(s, folder, 1) == 0 && stat_uid(s) - __mind_sys_getuid() != 0 {
+        return 4;
+    }
+    e
+}
+
+// The width of an indent for the current folder: that of the first `Mind.toml` from it up to
+// the home folder, the root of the file system or the root of a mount. An error stops the
+// search, and `from` holds the path that could not be read.
+pub fn project_width(m: i64, from: i64) -> i64 {
+    let s: i64 = stat_new(m);
+    let t: i64 = stat_new(m);
+    let home: i64 = stat_new(m);
+    let has_home: i64 = home_state(m, home, from);
+    if has_home < 0 {
+        return has_home;
+    }
+    let folder: i64 = buf_new(m);
+    buf_push_str(folder, "./");
+    let mut depth: i64 = 0;
+    while depth < 4096 {
+        buf_set_len(from, 0);
+        buf_push_bytes(from, buf_addr(folder), buf_len(folder));
+        buf_push_str(from, "Mind.toml");
+        let mut e: i64 = stat_path(s, buf_to_cstr(from), 1);
+        if e == 0 {
+            e = width_of(m, s, buf_addr(from), buf_to_cstr(folder));
+            if e - no_project() != 0 {
+                return e;
+            }
+        } else {
+            if e == 0 - 13 {
+                return closed_width(s, buf_to_cstr(folder), e);
+            }
+            if is_absent(e) == 0 {
+                return e;
+            }
+        }
+        e = stat_path(s, buf_to_cstr(folder), 1);
+        buf_push_str(folder, "../");
+        if e == 0 {
+            e = stat_path(t, buf_to_cstr(folder), 1);
+        }
+        if is_absent(e) == 1 {
+            return 4;
+        }
+        if e < 0 {
+            return e;
+        }
+        if has_home == 0 && same_file(s, home) == 1 || same_file(s, t) == 1 || stat_dev(s) - stat_dev(t) != 0 {
+            return 4;
+        }
+        depth = depth + 1;
+    }
+    4
+}
+
+fn hex_digit(b: i64) -> i64 {
+    if b >= 48 && b < 58 {
+        return b - 48;
+    }
+    if b >= 97 && b <= 102 {
+        return b - 87;
+    }
+    0 - 1
+}
+
+// The path at the end of a line of the memory map: field 6. A line end in a name is `\012`.
+fn push_map_path(out: i64, a: i64, from: i64, to: i64) -> i64 {
+    let mut p: i64 = from;
+    let mut fields: i64 = 0;
+    while fields < 5 && p < to {
+        while p < to && __mind_load_i8(a + p) != 32 {
+            p = p + 1;
+        }
+        while p < to && __mind_load_i8(a + p) == 32 {
+            p = p + 1;
+        }
+        fields = fields + 1;
+    }
+    let mark: String = "\\012";
+    while p < to {
+        if p + 4 <= to && bytes_eq(a + p, 4, mark.addr, 4) == 1 {
+            buf_push_byte(out, 10);
+            p = p + 4;
+        } else {
+            buf_push_byte(out, __mind_load_i8(a + p));
+            p = p + 1;
+        }
+    }
+    0
+}
+
+// The line of the memory map that starts at the address `want`.
+fn find_map_path(out: i64, b: i64, want: i64) -> i64 {
+    let a: i64 = buf_addr(b);
+    let mut p: i64 = 0;
+    while p < buf_len(b) {
+        let mut end: i64 = p;
+        while end < buf_len(b) && __mind_load_i8(a + end) != 10 {
+            end = end + 1;
+        }
+        let mut v: i64 = 0;
+        let mut q: i64 = p;
+        while q < end && hex_digit(__mind_load_i8(a + q)) >= 0 {
+            v = v * 16 + hex_digit(__mind_load_i8(a + q));
+            q = q + 1;
+        }
+        if v - want == 0 {
+            return push_map_path(out, a, q, end);
+        }
+        p = end + 1;
+    }
+    0
+}
+
+// The path of the file behind the link `path`, in `out`. No call reads a link here, so the
+// file is mapped and the kernel gives its path. The path counts only when it is that file: a
+// name with `\012` in it reads like one with a line end.
+// Returns 0 or -errno.
+pub fn link_target(m: i64, path: i64, out: i64) -> i64 {
+    let s: i64 = stat_new(m);
+    let t: i64 = stat_new(m);
+    let r: i64 = stat_path(s, path, 1);
+    if r < 0 {
+        return r;
+    }
+    let fd: i64 = open_file(path);
+    if fd < 0 {
+        return fd;
+    }
+    let at: i64 = __mind_sys_mmap(0, 4096, 1, 2, fd, 0);
+    close_file(fd);
+    if at < 0 && at > 0 - 4096 {
+        return at;
+    }
+    let b: i64 = buf_new(m);
+    let e: i64 = read_path(m, "/proc/self/maps", b);
+    __mind_sys_munmap(at, 4096);
+    if e < 0 {
+        return e;
+    }
+    find_map_path(out, b, at);
+    if stat_path(t, buf_to_cstr(out), 0) < 0 || same_file(s, t) == 0 {
+        return err_link();
+    }
+    0
+}

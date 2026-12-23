@@ -1,0 +1,172 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The arguments of the command line form.
+//
+// `--indent_width=N` is for `mindc`, which has read the `Mind.toml` already. The help does not name
+// it, and `mindc fmt` itself does not take it.
+//
+// ar: [0] check  [8] diff  [16] stdin  [24] fix  [32] paths: address and length of each
+//     [40] width of an indent, or -1
+
+import front_buf;
+import front_mem;
+import fmt_core;
+import fmt_stream;
+import fmt_walk;
+
+pub fn ar_check(r: i64) -> i64 {
+    __mind_load_i64(r)
+}
+pub fn ar_diff(r: i64) -> i64 {
+    __mind_load_i64(r + 8)
+}
+pub fn ar_stdin(r: i64) -> i64 {
+    __mind_load_i64(r + 16)
+}
+pub fn ar_fix(r: i64) -> i64 {
+    __mind_load_i64(r + 24)
+}
+pub fn ar_paths(r: i64) -> i64 {
+    __mind_load_i64(r + 32)
+}
+
+pub fn ar_width(r: i64) -> i64 {
+    __mind_load_i64(r + 40)
+}
+
+pub fn text_len(a: i64) -> i64 {
+    let mut n: i64 = 0;
+    while __mind_load_i8(a + n) != 0 {
+        n = n + 1;
+    }
+    n
+}
+
+fn arg_is(a: i64, len: i64, s: String) -> i64 {
+    bytes_eq(a, len, s.addr, s.len)
+}
+
+// The number of a flag, 5 for the help, 0 for another word.
+fn flag_of(a: i64, len: i64) -> i64 {
+    if arg_is(a, len, "--check") == 1 {
+        return 1;
+    }
+    if arg_is(a, len, "--diff") == 1 {
+        return 2;
+    }
+    if arg_is(a, len, "--stdin") == 1 {
+        return 3;
+    }
+    if arg_is(a, len, "--fix") == 1 {
+        return 4;
+    }
+    if arg_is(a, len, "--help") == 1 {
+        return 5;
+    }
+    0
+}
+
+fn say_help(b: i64) -> i64 {
+    buf_push_str(b, "Format MIND source files (or directories of *.mind files)\n\nUsage: mindc fmt [OPTIONS] [PATHS]...\n\nArguments:\n");
+    buf_push_str(b, "  [PATHS]...  Files or directories to format. Directories are walked recursively for *.mind files. Defaults to the current directory when omitted\n\nOptions:\n");
+    buf_push_str(b, "      --check  Check whether files are already formatted; exit 1 if any would change. No files are written\n");
+    buf_push_str(b, "      --diff   Print a unified diff between the original and formatted source; exit 1 if any file would change. No files are written\n");
+    buf_push_str(b, "      --stdin  Read source from stdin and write the formatted result to stdout. Cannot be combined with positional PATHS\n");
+    buf_push_str(b, "      --fix    Explicitly format files in-place (same as the default write mode) and print a summary: \"Formatted N files, M unchanged.\"\n");
+    buf_push_str(b, "  -h, --help   Print help\n");
+    write_buf(1, b);
+    0 - 1
+}
+
+// The end of each usage error. The exit status is 2.
+fn say_usage(b: i64) -> i64 {
+    buf_push_str(b, "\n\nUsage: mindc fmt [OPTIONS] [PATHS]...\n\nFor more information, try '--help'.\n");
+    say_error(b);
+    0 - 2
+}
+
+fn say_unknown(b: i64, a: i64, len: i64) -> i64 {
+    buf_push_str(b, "error: unexpected argument '");
+    buf_push_bytes(b, a, len);
+    buf_push_str(b, "' found\n\n  tip: to pass '");
+    buf_push_bytes(b, a, len);
+    buf_push_str(b, "' as a value, use '-- ");
+    buf_push_bytes(b, a, len);
+    buf_push_str(b, "'");
+    say_usage(b)
+}
+
+// One word that begins with `-`. Returns 0, or the end of the program as in `read_args`.
+fn read_flag(r: i64, b: i64, a: i64, len: i64) -> i64 {
+    if __mind_load_i8(a + 1) != 45 {
+        if __mind_load_i8(a + 1) == 104 {
+            return say_help(b);
+        }
+        // `-xy` is the flag `-x` first.
+        return say_unknown(b, a, 2);
+    }
+    let width: i64 = width_argument(a + 2, len - 2);
+    if width >= 0 {
+        __mind_store_i64(r + 40, width);
+        return 0;
+    }
+    let mut name: i64 = 0;
+    while name < len && __mind_load_i8(a + name) != 61 {
+        name = name + 1;
+    }
+    let flag: i64 = flag_of(a, name);
+    if flag == 0 {
+        return say_unknown(b, a, name);
+    }
+    if name < len {
+        buf_push_str(b, "error: unexpected value '");
+        buf_push_bytes(b, a + name + 1, len - name - 1);
+        buf_push_str(b, "' for '");
+        buf_push_bytes(b, a, name);
+        buf_push_str(b, "' found; no more were expected");
+        return say_usage(b);
+    }
+    if flag == 5 {
+        return say_help(b);
+    }
+    let slot: i64 = r + flag * 8 - 8;
+    if __mind_load_i64(slot) == 1 {
+        buf_push_str(b, "error: the argument '");
+        buf_push_bytes(b, a, len);
+        buf_push_str(b, "' cannot be used multiple times");
+        return say_usage(b);
+    }
+    __mind_store_i64(slot, 1);
+    0
+}
+
+// Returns the options, or -1 when the program is done (help) and -2 for a usage error.
+pub fn read_args(m: i64) -> i64 {
+    let r: i64 = mem_zeroed(m, 48);
+    __mind_store_i64(r + 32, grow_new(m));
+    __mind_store_i64(r + 40, 0 - 1);
+    let b: i64 = buf_new(m);
+    let n: i64 = __mind_argc();
+    let mut only_paths: i64 = 0;
+    let mut i: i64 = 1;
+    while i < n {
+        let a: i64 = __mind_argv(i);
+        let len: i64 = text_len(a);
+        if only_paths == 1 || len < 2 || __mind_load_i8(a) != 45 {
+            push_path(ar_paths(r), a, len)
+        } else {
+            if arg_is(a, len, "--") == 1 {
+                only_paths = 1;
+            } else {
+                let e: i64 = read_flag(r, b, a, len);
+                if e < 0 {
+                    return e;
+                }
+            }
+        }
+        i = i + 1;
+    }
+    r
+}

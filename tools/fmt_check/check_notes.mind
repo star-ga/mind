@@ -1,0 +1,134 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The lines `// mind: ..` that the native compiler reads: the formatter switches none on or off.
+
+import front_buf;
+import front_mem;
+import check_case;
+import fmt_directive;
+
+fn push_line(b: i64, k: i64) -> i64 {
+    if k == 1 {
+        return buf_push_str(b, "// mind: native_opt = full");
+    }
+    if k == 2 {
+        return buf_push_str(b, "// mind: native_alloc = bump");
+    }
+    buf_push_str(b, "// mind: native_alloc = ret0")
+}
+
+fn text_of(t: i64, before: String, k: i64, after: String) -> i64 {
+    let b: i64 = text_new(t);
+    buf_push_str(b, before);
+    push_line(b, k);
+    buf_push_str(b, after);
+    b
+}
+
+// `before`, the line number `k` and `after` become `first`, the same line and `last`, and that
+// text is canonical.
+fn moves(t: i64, k: i64, before: String, after: String, first: String, last: String) -> i64 {
+    case_begin(t);
+    let src: i64 = text_of(t, before, k, after);
+    let want: i64 = text_of(t, first, k, last);
+    let got: i64 = answer(t, buf_addr(src), buf_len(src));
+    expect_bytes(t, buf_addr(src), buf_len(src), got, buf_addr(want), buf_len(want));
+    case_begin(t);
+    same_buf(t, text_of(t, first, k, last))
+}
+
+fn keeps(t: i64, k: i64, before: String, after: String) -> i64 {
+    case_begin(t);
+    same_buf(t, text_of(t, before, k, after))
+}
+
+// Line 1 counts for each of the three lines, and the block of comments at the start for two of
+// them. In each other place the line stays one that the compiler does not read.
+fn place_cases(t: i64, k: i64) -> i64 {
+    keeps(t, k, "", "\nlet a = 1\n");
+    keeps(t, k, "", "\n");
+    keeps(t, k, "", "  \nlet a = 1\n");
+    keeps(t, k, "/", "\nlet a = 1\n");
+    keeps(t, k, "// a\n", "\nlet a = 1\n");
+    keeps(t, k, "// a\n\n", "\nlet a = 1\n");
+    keeps(t, k, "\n", "\nlet a = 1\n");
+    keeps(t, k, "fn f() {\n    ", "\n    1\n}\n");
+    moves(t, k, "    ", "\nlet a = 1", "\n", "\nlet a = 1\n");
+    moves(t, k, "\t", "\nlet a = 1", "\n", "\nlet a = 1\n");
+    moves(t, k, "\n\n", "\nlet a = 1", "\n", "\nlet a = 1\n");
+    moves(t, k, "   \n", "\nlet a = 1", "\n", "\nlet a = 1\n");
+    moves(t, k, "\r\n", "\r\nlet a = 1", "\n", "\r\nlet a = 1\n");
+    moves(t, k, "  ", "", "\n", "\n");
+    moves(t, k, "pub ", "\nfn f() {}", "\n", "\npub fn f() {\n}\n");
+    moves(t, k, "#[inline] ", "\nfn f() {}", "\n", "\n#[inline]\nfn f() {\n}\n");
+    moves(t, k, "#[inline]\n", "\nfn f() {}", "\n", "\n#[inline]\nfn f() {\n}\n");
+    moves(t, k, "let a = 1 ", "\nlet b = 2", "let a = 1\n", "\nlet b = 2\n");
+    if k == 1 {
+        return block_cases(t, k, "// a\n");
+    }
+    block_cases(t, k, "// a\n\n")
+}
+
+// `gap` is what stands before the line when a comment comes first.
+fn block_cases(t: i64, k: i64, gap: String) -> i64 {
+    moves(t, k, "// a\n  ", "\nlet a = 1", gap, "\nlet a = 1\n");
+    moves(t, k, "\n// a\n", "\nlet a = 1", gap, "\nlet a = 1\n")
+}
+
+fn pair_cases(t: i64) -> i64 {
+    becomes(t, "\n\n// mind: native_opt = full\n// mind: native_alloc = bump\nlet a = 1\n", "\n// mind: native_opt = full\n// mind: native_alloc = bump\nlet a = 1\n");
+    becomes(t, "// mind: native_opt = full\n  // mind: native_alloc = ret0\nlet a = 1\n", "// mind: native_opt = full\n\n// mind: native_alloc = ret0\nlet a = 1\n");
+    becomes(t, "// mind: native_alloc = bump\n  // mind: native_alloc = ret0\n", "// mind: native_alloc = bump\n\n// mind: native_alloc = ret0\n");
+    becomes(t, "// mind: native_alloc = bump\n  // mind: native_alloc = bump\n", "// mind: native_alloc = bump\n// mind: native_alloc = bump\n")
+}
+
+fn set_is(t: i64, before: String, k: i64, after: String, want: String) -> i64 {
+    let got: i64 = case_begin(t);
+    let b: i64 = text_of(t, before, k, after);
+    buf_push_i64(got, active_set(buf_addr(b), buf_len(b)));
+    expect_text(t, buf_addr(b), buf_len(b), got, want)
+}
+
+// The rule of the compiler, byte for byte.
+fn set_cases(t: i64) -> i64 {
+    set_is(t, "", 1, "", "1");
+    set_is(t, "", 1, "\n", "1");
+    set_is(t, "", 1, "\rx\n", "1");
+    set_is(t, "", 1, " \n", "0");
+    set_is(t, "", 1, "x", "0");
+    set_is(t, "//\n", 1, "\n", "0");
+    set_is(t, "\n", 1, "\n", "0");
+    set_is(t, "", 2, "", "2");
+    set_is(t, "", 3, "\r\n", "4");
+    set_is(t, "", 3, "\r\r\n", "0");
+    set_is(t, "", 2, "\rx\n", "0");
+    set_is(t, "", 2, " ", "0");
+    set_is(t, "//\n///\r\n", 2, "\n", "2");
+    set_is(t, "//\n\n", 2, "\n", "0");
+    set_is(t, "/\n", 2, "\n", "0");
+    set_is(t, "// mind: native_opt = full\n// mind: native_alloc = ret0\n", 2, "\n", "7")
+}
+
+// The guard sees a change that the printer does not make.
+fn change_cases(t: i64) -> i64 {
+    guards(t, "\n// mind: native_opt = full", "// mind: native_opt = full", "2:1: a `// mind:` line would be switched on or off");
+    guards(t, "// mind: native_opt = full", "\n// mind: native_opt = full", "1:1: a `// mind:` line would be switched on or off");
+    guards(t, "// a\n // mind: native_alloc = bump", "// a\n// mind: native_alloc = bump", "2:2: a `// mind:` line would be switched on or off");
+    guards(t, "// a\n// mind: native_alloc = ret0", "// a\n\n// mind: native_alloc = ret0", "2:1: a `// mind:` line would be switched on or off");
+    guards(t, "// mind: native_alloc = bump\n // mind: native_alloc = ret0", "// mind: native_alloc = bump\n// mind: native_alloc = ret0", "2:2: a `// mind:` line would be switched on or off");
+    guards(t, "// mind: native_alloc = bump  ", "// mind: native_alloc = bump", "1:1: a `// mind:` line would be switched on or off");
+    guards(t, "\n\n// mind: native_opt = full", "\n// mind: native_opt = full", "ok")
+}
+
+pub fn directive_cases(t: i64) -> i64 {
+    let mut k: i64 = 1;
+    while k < 4 {
+        place_cases(t, k);
+        k = k + 1;
+    }
+    pair_cases(t);
+    set_cases(t);
+    change_cases(t)
+}

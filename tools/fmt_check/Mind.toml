@@ -1,0 +1,10 @@
+[package]
+name = "mindc_mind_fmt_check"
+version = "0.1.0"
+
+[build]
+entry = "main.mind"
+
+[dependencies]
+mindc_mind_front = { path = "../front" }
+mindc_mind_fmt = { path = "../fmt" }

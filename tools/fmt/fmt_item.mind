@@ -1,0 +1,294 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Declarations: functions, records, enums, constants, imports, extern blocks, modules.
+
+import front_buf;
+import front_kinds;
+import front_nodes;
+import fmt_expr;
+import fmt_flat;
+import fmt_state;
+import fmt_stmt;
+import fmt_token;
+
+// `#[name(args)]`, one to a line, up to the item.
+pub fn emit_attrs(p: i64, attrs: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < ivec_len(attrs) {
+        let a: i64 = ivec_get(attrs, i);
+        pr_put(p, "#[");
+        put_flat(p, node_start(pr_st(p), a), node_end(pr_st(p), a));
+        pr_put(p, "\n");
+        put_indent(p);
+        i = i + 1;
+    }
+    0
+}
+
+// The members of the item `id`, one to a line in braces, each with the comments before it.
+fn emit_members(p: i64, id: i64, l: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    pr_put(p, " {\n");
+    indent_more(p);
+    let mut i: i64 = 0;
+    while i < ivec_len(l) {
+        let one: i64 = ivec_get(l, i);
+        notes_before(p, node_start(st, one));
+        put_indent(p);
+        emit_member(p, one);
+        pr_put(p, "\n");
+        i = i + 1;
+    }
+    close_brace(p, node_end(st, id))
+}
+
+fn emit_member(p: i64, id: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let kind: i64 = node_kind(st, id);
+    if kind - part_field() == 0 {
+        put_flat(p, node_start(st, id), node_end(st, id));
+        return pr_put(p, ",");
+    }
+    if kind - part_variant() == 0 {
+        return emit_variant(p, id);
+    }
+    if kind - part_method_sig() == 0 {
+        return emit_signature(p, id, 0, node_b(st, id), node_c(st, id));
+    }
+    if kind - part_extern_fn() == 0 {
+        return emit_extern_fn(p, id);
+    }
+    emit(p, id)
+}
+
+// The value of a variant stays as the source has it: for `#[bimap]` a table that is not valid
+// must not become a valid one.
+fn emit_variant(p: i64, id: i64) -> i64 {
+    let from: i64 = node_start(pr_st(p), id);
+    let to: i64 = node_end(pr_st(p), id);
+    let eq: i64 = find_tok(p, from, to, 61);
+    put_flat(p, from, eq);
+    if eq < to {
+        pr_put(p, " = ");
+        put_source(p, eq + 1, to)
+    }
+    pr_put(p, ",")
+}
+
+pub fn emit_params(p: i64, l: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let mut i: i64 = 0;
+    while i < ivec_len(l) {
+        if i > 0 {
+            pr_put(p, ", ")
+        }
+        put_flat(p, node_start(st, ivec_get(l, i)), node_end(st, ivec_get(l, i)));
+        i = i + 1;
+    }
+    0
+}
+
+// ` -> R`, read between the last parameter and the body or the end of the node `id`.
+pub fn emit_result(p: i64, id: i64, params: i64, result: i64) -> i64 {
+    if result == 0 {
+        return 0;
+    }
+    let st: i64 = pr_st(p);
+    let to: i64 = node_end(st, id);
+    let mut from: i64 = node_start(st, id);
+    if ivec_len(params) > 0 {
+        from = node_end(st, ivec_get(params, ivec_len(params) - 1));
+    }
+    let arrow: i64 = find_tok(p, from, to, tok_arrow());
+    pr_put(p, " -> ");
+    put_flat(p, arrow + 2, find_tok(p, arrow, to, 123))
+}
+
+// `fn name<T>(a: A) -> R`. A receiver `self` is printed as written, with or with no type.
+fn emit_signature(p: i64, id: i64, types: i64, params: i64, result: i64) -> i64 {
+    pr_put(p, "fn ");
+    put_name(p, node_a(pr_st(p), id));
+    if ivec_len(types) > 0 {
+        pr_put(p, "<");
+        put_names(p, types);
+        pr_put(p, ">")
+    }
+    pr_put(p, "(");
+    emit_params(p, params);
+    pr_put(p, ")");
+    emit_result(p, id, params, result)
+}
+
+fn emit_extern_fn(p: i64, id: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let params: i64 = node_c(st, id);
+    let from: i64 = node_start(st, id);
+    put_flat(p, from, find_tok(p, from, node_end(st, id), 40));
+    pr_put(p, "(");
+    emit_params(p, params);
+    if node_e(st, id) != 0 {
+        if ivec_len(params) > 0 {
+            pr_put(p, ", ")
+        }
+        pr_put(p, "...")
+    }
+    pr_put(p, ")");
+    emit_result(p, id, params, node_d(st, id));
+    pr_put(p, ";")
+}
+
+fn emit_fn(p: i64, id: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    emit_attrs(p, node_f(st, id));
+    put_pub(p, id);
+    emit_signature(p, id, node_g(st, id), node_c(st, id), node_d(st, id));
+    pr_put(p, " ");
+    emit_block(p, node_e(st, id), node_end(st, id))
+}
+
+fn emit_record(p: i64, id: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    emit_attrs(p, node_d(st, id));
+    put_pub(p, id);
+    if node_is(st, id, nk_enum_def()) == 1 {
+        pr_put(p, "enum ")
+    } else {
+        // `struct X { .. }` or `type X { .. }`
+        put_source(p, node_start(st, id), word_after(p, node_start(st, id), node_end(st, id)));
+        pr_put(p, " ")
+    }
+    put_name(p, node_a(st, id));
+    emit_members(p, id, node_c(st, id))
+}
+
+// `: T` for a `let` or a constant that has a type.
+pub fn emit_annotation(p: i64, id: i64, ty: i64) -> i64 {
+    if ty == 0 {
+        return 0;
+    }
+    let to: i64 = node_end(pr_st(p), id);
+    let colon: i64 = find_tok(p, node_start(pr_st(p), id), to, 58);
+    pr_put(p, ": ");
+    put_flat(p, colon + 1, find_tok(p, colon, to, 61))
+}
+
+fn emit_const(p: i64, id: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    emit_attrs(p, node_d(st, id));
+    put_pub(p, id);
+    pr_put(p, "const ");
+    put_name(p, node_a(st, id));
+    emit_annotation(p, id, node_b(st, id));
+    pr_put(p, " = ");
+    emit(p, node_c(st, id))
+}
+
+// A declaration of one line as canonical text, with no `;`.
+fn emit_line(p: i64, from: i64, to: i64) -> i64 {
+    let mut end: i64 = trim_end(pr_text(p), from, to);
+    if end > from && __mind_load_i8(pr_text(p) + end - 1) == 59 {
+        end = end - 1;
+    }
+    put_flat(p, from, end)
+}
+
+fn emit_alias(p: i64, id: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let from: i64 = node_start(st, id);
+    emit_attrs(p, node_d(st, id));
+    put_pub(p, id);
+    let eq: i64 = find_tok(p, from, node_end(st, id), 61);
+    put_flat(p, from, eq);
+    pr_put(p, " = ");
+    emit_line(p, eq + 1, node_end(st, id))
+}
+
+// The alias is the name that each call uses, so it is never left out.
+fn emit_import(p: i64, id: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let path: i64 = node_a(st, id);
+    put_pub(p, id);
+    pr_put(p, "import ");
+    let mut i: i64 = 0;
+    while i < ivec_len(path) {
+        if i > 0 {
+            pr_put(p, ".")
+        }
+        put_name(p, ivec_get(path, i));
+        i = i + 1;
+    }
+    if node_b(st, id) != 0 {
+        pr_put(p, " as ");
+        put_name(p, node_b(st, id))
+    }
+    pr_put(p, ";")
+}
+
+fn emit_impl(p: i64, id: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    put_pub(p, id);
+    pr_put(p, "impl ");
+    put_name(p, node_a(st, id));
+    pr_put(p, " for ");
+    put_name(p, node_b(st, id));
+    emit_members(p, id, node_c(st, id))
+}
+
+fn emit_module_block(p: i64, id: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let from: i64 = node_start(st, id);
+    emit_attrs(p, node_c(st, id));
+    put_pub(p, id);
+    if node_d(st, id) == 0 {
+        // `module NAME` with no braces: the file is the module.
+        return put_flat(p, from, node_end(st, id));
+    }
+    put_flat(p, from, find_tok(p, from, node_end(st, id), 123));
+    pr_put(p, " ");
+    emit_block(p, node_b(st, id), node_end(st, id))
+}
+
+pub fn emit_item(p: i64, id: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let kind: i64 = node_kind(st, id);
+    let from: i64 = node_start(st, id);
+    let to: i64 = node_end(st, id);
+    if kind - nk_fn_def() == 0 {
+        return emit_fn(p, id);
+    }
+    if kind - nk_import() == 0 {
+        return emit_import(p, id);
+    }
+    if kind - nk_const() == 0 {
+        return emit_const(p, id);
+    }
+    if kind - nk_struct_def() == 0 || kind - nk_enum_def() == 0 {
+        return emit_record(p, id);
+    }
+    if kind - nk_type_alias() == 0 {
+        return emit_alias(p, id);
+    }
+    if kind - nk_module_block() == 0 {
+        return emit_module_block(p, id);
+    }
+    if kind - nk_impl_block() == 0 {
+        return emit_impl(p, id);
+    }
+    put_pub(p, id);
+    if kind - nk_trait_def() == 0 {
+        pr_put(p, "trait ");
+        put_name(p, node_a(st, id));
+        return emit_members(p, id, node_c(st, id));
+    }
+    if kind - nk_extern_block() == 0 {
+        put_flat(p, from, find_tok(p, from, to, 123));
+        return emit_members(p, id, node_d(st, id));
+    }
+    if kind - nk_invariant_block() == 0 {
+        // The tree keeps the predicates of an invariant only, so its text stays as written.
+        return put_verbatim(p, from, to);
+    }
+    emit_line(p, from, to)
+}

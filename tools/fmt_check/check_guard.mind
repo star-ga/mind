@@ -1,0 +1,64 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The guard, the diff, and the options of `Mind.toml`.
+
+import check_case;
+
+// The guard must refuse each kind of change, with its place in the old text.
+fn guard_cases(t: i64) -> i64 {
+    guards(t, "fn f() -> i64 { 1 + 2 }", "fn f() -> i64 {\n    1 + 2\n}\n", "ok");
+    guards(t, "use a::b;", "import a.b;\n", "ok");
+    guards(t, "fn f(x: [u8]) {}", "fn f(x: &[u8]) {\n}\n", "ok");
+    guards(t, "let a = f(1, 2,)", "let a = f(1, 2);", "ok");
+    guards(t, "let a = 1 // c  \n", "let a = 1 // c\n", "ok");
+    guards(t, "let a = 1\nx *= 3 + 4", "let a = 1\nx = x * 3 + 4", "2:3: `*` would be lost or changed");
+    guards(t, "let a = 1\nx = (3)", "let a = 1\nx = 3", "2:5: `(` would be lost or changed");
+    guards(t, "let a = 16", "let a = 0x10", "1:9: `16` would be lost or changed");
+    guards(t, "let a = b::c(1)", "let a = b.c(1)", "1:1: the new text has another meaning");
+    guards(t, "let a = 1;\n-b", "let a = 1\n-b", "1:1: the new text has another meaning");
+    guards(t, "let a = f(1, -2)", "let a = f(1 -2)", "1:1: the new text has another meaning");
+    guards(t, "let a = 1\n// c", "let a = 1\n// d", "2:1: a comment would be lost or changed");
+    guards(t, "let a = 1\n// c", "let a = 1", "2:1: a comment would be lost or changed");
+    guards(t, "let a = 1", "let a = 1\n// c", "1:10: a comment would be lost or changed");
+    guards(t, "let a = 1", "let a = 1 2", "1:9: `1` would be lost or changed");
+    guards(t, "let a = \"x  \ny\"", "let a = \"x\ny\"", "1:9: `\"x  \ny\"` would be lost or changed");
+    guards(t, "let a = 1\nlet b = f(2, 3)", "let a = 1\nlet b = f(2 3)", "2:14: the new text does not parse: at offset 22: expected ')', found Some('3')")
+}
+
+
+fn diff_cases(t: i64) -> i64 {
+    differs(t, "a\nb\nc\n", "a\nb\nc\n", "");
+    differs(t, "a\nc\n", "a\nb\nc\n", "@@ -1,2 +1,3 @@\n a\n+b\n c\n");
+    differs(t, "a\nb\nc\n", "a\nc\n", "@@ -1,3 +1,2 @@\n a\n-b\n c\n");
+    differs(t, "x\r\ny\r", "x\ny\n", "@@ -1,2 +1,2 @@\n x\n-y\r\n+y\n");
+    differs(t, "", "a\n", "@@ -1,0 +1,1 @@\n+a\n");
+    differs(t, "a", "a\nb\na\nc\n", "@@ -1,1 +1,4 @@\n+a\n+b\n a\n+c\n");
+    differs(t, "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\n", "l1\nL2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nL10\nl11\n", "@@ -1,5 +1,5 @@\n l1\n-l2\n+L2\n l3\n l4\n l5\n@@ -7,5 +7,5 @@\n l7\n l8\n l9\n-l10\n+L10\n l11\n");
+    differs(t, "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\n", "l1\nL2\nl3\nl4\nl5\nl6\nl7\nl8\nL9\n", "@@ -1,9 +1,9 @@\n l1\n-l2\n+L2\n l3\n l4\n l5\n l6\n l7\n l8\n-l9\n+L9\n")
+}
+
+fn width_cases(t: i64) -> i64 {
+    width_is(t, "", "4");
+    width_is(t, "[mindcraft.format]\nindent_width = 2\n", "2");
+    width_is(t, "[mindcraft.format]\nindent_width = 0x10 # sixteen\nmax_line_length = 80\ntrailing_comma = false", "16");
+    width_is(t, "[mindcraft]\nformat = { indent_width = 3 }\n", "3");
+    width_is(t, "mindcraft.\"format\".indent_width = 1_2\n", "12");
+    width_is(t, "[x]\na = [1, [2, \"]\"], # c\n 'y']\nb = \"\"\"\n[mindcraft.format]\nindent_width = 7\n\"\"\"\n", "4");
+    width_is(t, "[format]\nindent_width = 2\n", "4");
+    width_is(t, "[mindcraft.format]\nindent_width = 255\n", "255");
+    width_is(t, "[mindcraft.format]\nindent_width = 256\n", "4");
+    width_is(t, "[mindcraft.format]\nindent_width = -1\n", "4");
+    width_is(t, "[mindcraft.format]\nindent_width = 02\n", "4");
+    width_is(t, "[mindcraft.format]\nindent_width = 2\nindent_width = 3\n", "4");
+    width_is(t, "[mindcraft.format]\nindent_width = 2\nother = 1\n", "4");
+    width_is(t, "[mindcraft.format]\nindent_width = 2\n[mindcraft.other]\n", "4");
+    width_is(t, "[mindcraft.format]\nindent_width = 2\nx x\n", "4")
+}
+
+pub fn guard_and_text_cases(t: i64) -> i64 {
+    guard_cases(t);
+    diff_cases(t);
+    width_cases(t)
+}

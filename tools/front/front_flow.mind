@@ -364,6 +364,11 @@ fn parse_assert(st: i64) -> i64 {
     skip_blanks(st);
     if brackets == 0 && eat(st, 44) == 1 {
         skip_lines(st);
+        // `b".."` is read as in the brackets.
+        if peek(st) == 98 && peek2(st) == 34 {
+            st_skip(st, 1);
+            bytes = 1;
+        }
         if eat(st, 34) == 1 {
             message = message_text(st);
             if message < 0 {
