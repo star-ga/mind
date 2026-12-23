@@ -210,7 +210,6 @@ class Run:
         self.passed(f"{name} = {got[0][1]} at {len(got)} places")
 
     def window(self, name: str, fact: dict, got: list, shown: str) -> None:
-        """Every min place agrees, every max place agrees, and min <= version of `of` < max."""
         ends = {}
         for end in ("min", "max"):
             values = [v for p, v in got if p.get("bound") == end]
@@ -226,7 +225,6 @@ class Run:
         self.passed(f"{name}: {have} is in >={ends['min']}, <{ends['max']}")
 
     def member(self, name: str, fact: dict, got: list, shown: str) -> None:
-        """Every value is one of the quoted strings that the `allowed` place lists."""
         listed = self.read(fact.get("allowed", {}))
         if listed is None:
             raise NotRun("the allowed list was not read")
@@ -303,7 +301,6 @@ def outcome(base: Path, config: str, local: bool = False, mirrors: bool = True) 
 
 
 def self_test() -> int:
-    """Planted repositories in a temporary folder, no network."""
     bad = []
 
     def case(label: str, got: tuple[int, str], status: int, needle: str) -> None:
@@ -355,11 +352,14 @@ def self_test() -> int:
         other = commit(built="9.9.9")
         git(base / "mirrors" / "dep.git", "replace", pin, other)
         case("a replaced object is not followed", outcome(base, conf), 0, "3 agree")
-        case("a file that is gone", outcome(base, conf.replace("sub/dep.toml", "sub/no.toml")), 1, "no such file")
-        case("a key that is gone", outcome(base, conf.replace('toml="format"', 'toml="nope"')), 1, "is not there")
-        case("a pattern that finds nothing", outcome(base, conf.replace("^built", "^absent")), 1, "found nothing")
-        case("a pattern with two values", outcome(base, conf.replace('^built = "(.*)"', '= "([0-9.]+)"')), 1, "different values")
-        case("a pattern with two groups", outcome(base, conf.replace('^built = "(.*)"', '^(built) = "(.*)"')), 1, "exactly one")
+        for label, old, new, needle in (
+                ("a file that is gone", "sub/dep.toml", "sub/no.toml", "no such file"), ("a key that is gone", '="format"', '="no"', "not there"),
+                ("finds nothing", "^built", "^absent", "found nothing"), ("two values", '^built = "(.*)"', '= "([0-9.]+)"', "different values"),
+                ("two groups", '^built = "(.*)"', '^(built) = "(.*)"', "exactly one"), ("no reading key", 'toml="format"', "", "exactly one of"),
+                ("an undeclared repository", 'repo="dep"', 'repo="x"', "not declared"), ("no version", "^built", "^format", "not a version"),
+                ("an open place here", 'path="v.toml"', 'path=""', "can not be open"), ("no max bound", ', bound="max"', "", "no max"),
+                ("a file that does not parse", 'toml="version"', 'json="p"', "can not be read")):
+            case(label, outcome(base, conf.replace(old, new)), 1, needle)
         case("an empty fact list", outcome(base, "fact = []\n" + planted_config(pin, facts="")), 1, "fact list is empty")
         one = '[[fact]]\nid="x"\nrule="equal"\nplaces=[{repo="mind", path="v.toml", toml="version"}]\n'
         two = conf.replace('bound="min"}', 'bound="min"}, {repo="mind", path="v.toml", toml="version", bound="min"}')
