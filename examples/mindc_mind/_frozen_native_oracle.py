@@ -1,7 +1,24 @@
-"""Integrity-checked frozen references for the native ELF smoke."""
+"""References for a native image: the frozen images of the native ELF smoke, checked for integrity, the hash in the trace
+note of an image against the reference (check_trace_rows, a part of self_host_native_shadow_scope_smoke), and the trace
+hashes of the loop forms (check_forms, a part of self_host_native_record_trace_smoke)."""
+from __future__ import annotations
 
+import collections
+import concurrent.futures as cf
 import hashlib
+import os
 import pathlib
+import struct
+import subprocess
+import tempfile
+import time
+
+from _native_rows import VALUE_TABLES, exec_run, rows_of
+from _selfhost_identity import corpus_programs
+from _selfhost_sources import RawCompilerSourceError, self_mode_image
+from _stdlib_manifest import seed_blob
+
+_DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 
 
 def load_manifest(manifest_path: pathlib.Path) -> dict[str, tuple[int, str, str]]:
@@ -33,3 +50,202 @@ def read_oracle(name: str, directory: pathlib.Path, manifest: dict) -> bytes:
                 f"sha256 {got_sha256} (expected {exp_sha256})"
             )
     return data
+
+
+# ===== The note of the image =====
+# A note of type 1 is the SHA-256 of the mic@3 bytes of the seeded and pruned program, a note of type 2 the SHA-256 of the source. A
+# digest that the reference does not give is a false proof, so check_trace_rows builds EVERY program of the repository in the form of a
+# user, with the std text in front (the text after the bridge, not the project file): each table (*.tsv) with a program in a cell, each
+# .mind file, the request corpus, the generated programs. The seeded reference (dump_ref_list of tests/_ref_mic3_dump.rs) is asked for the
+# notes of type 1 only, all in one process: another answer, or none, is red with the name. A note of type 2 must be the hash of its source.
+# PROVEN.tsv holds the programs with a proven note by name. The list only grows: a name of it that is not proven now is red.
+PROVEN = _DATA / "note_class" / "PROVEN.tsv"
+TRACE_CONTROLS = (("control_value", "fn main() -> i64 { return 7; }\n"),
+                  ("control_call", "fn f(a: i64, b: i64) -> i64 { return a + b; } fn main() -> i64 { return f(3, 4); }\n"))
+
+
+def note_of(elf: bytes) -> tuple[int, bytes]:
+    """(type, digest) of the PT_NOTE of an image."""
+    phoff, phnum = struct.unpack_from("<Q", elf, 32)[0], struct.unpack_from("<H", elf, 56)[0]
+    for i in range(phnum):
+        kind, _, off = struct.unpack_from("<IIQ", elf, phoff + 56 * i)
+        if kind == 4:
+            name, desc, ntype = struct.unpack_from("<III", elf, off)
+            start = off + 12 + (name + 3 & ~3)
+            return ntype, elf[start:start + desc]
+    raise ValueError("the image has no PT_NOTE")
+
+
+def trace_verdict(note: tuple[int, bytes] | None, source: bytes, want: bytes | None) -> str:
+    """`source` is the text that the compiler read, `want` the digest of the reference, None when it gives none for the text."""
+    if note is None:
+        return "refused"
+    if note[0] == 2:
+        return "source_note" if note[1] == hashlib.sha256(source).digest() else "OTHER_SOURCE"
+    if note[0] != 1 or want is None:
+        return "NOT_COMPARED"
+    return "equal" if note[1] == want else "FALSE"
+
+
+def trace_programs(root: pathlib.Path, generated) -> dict[str, str]:
+    """{program: name} of the repository; a program that is in two tables is in it one time."""
+    files = subprocess.run(["git", "-C", str(root), "ls-files", "*.tsv", "*.mind"], capture_output=True, text=True, check=True).stdout.split()
+    out: dict[str, str] = {}
+    for f in files:
+        text = (root / f).read_text(encoding="utf-8", errors="surrogateescape")
+        if f.endswith(".mind"):
+            out.setdefault(text, f)
+            continue
+        for ln in text.splitlines():
+            cells = ln.split("\t")
+            for c in cells[1:] if ln[:1] != "#" else ():
+                if "fn main" in c:
+                    out.setdefault(c.replace("\\r", "\r").replace("\\n", "\n") + "\n", f"{f}:{cells[0]}")
+    for name, src in (*corpus_programs(root / "tests/fixtures/native_lane/request_corpus.txt"), *generated):
+        out.setdefault(src, name)
+    return out
+
+
+def trace_image(st, source: bytes, user_lo: int) -> bytes:
+    """The image of one program, b"" when the native lane refuses it."""
+    image = struct.pack("<qq", user_lo, len(source)) + source
+    try:
+        r = exec_run([str(st)], image, capture_output=True, timeout=600)
+    except RawCompilerSourceError:  # a driver of the compiler
+        r = exec_run([str(st)], self_mode_image(image, pathlib.Path(st)), capture_output=True, timeout=600)
+    return r.stdout if r.returncode == 0 and r.stdout[:4] == b"\x7fELF" else b""
+
+
+def seeded_digests(root: pathlib.Path, wd: pathlib.Path, programs: list[bytes], jobs: int) -> list[bytes | None]:
+    """The digests of the seeded reference, all programs in one process. A run that ends before each program has its answer raises."""
+    from _mindfuzz_twin_emit import _RUST_REF_FEATURES, _RUST_REF_TEST
+    with tempfile.TemporaryDirectory(dir=wd) as td:
+        for i, src in enumerate(programs):
+            pathlib.Path(td, f"{i}.mind").write_bytes(src)
+        subprocess.run(["cargo", "test", "--features", _RUST_REF_FEATURES, "--test", _RUST_REF_TEST, "dump_ref_list", "--", "--ignored"],
+                       cwd=root, env=dict(os.environ, MIND_REF_LIST_DIR=td, MIND_REF_LIST_JOBS=str(jobs)), capture_output=True, check=True)
+        notes = [pathlib.Path(td, f"{i}.note").read_text() for i in range(len(programs))]
+    return [None if n == "none" else bytes.fromhex(n) for n in notes]
+
+
+def proven_key(name: str, src: bytes) -> str:
+    return f"{name}\t{hashlib.sha256(src).hexdigest()[:16]}"
+
+
+def check_trace_rows(st, wd: pathlib.Path, generated=(), jobs: int = 4) -> int:
+    """No image of a program of the repository has a note that is not the hash it says it is."""
+    root, blob = _DATA.parents[2], seed_blob()
+    names = trace_programs(root, generated)
+    names.update({src: name for name, src in TRACE_CONTROLS})
+    programs = [s.encode("utf-8", "surrogateescape") for s in names]
+
+    def one(src: bytes):
+        """(source, note). A program that has no note of type 1 alone has none behind the std text: the class reads the text of the
+        user, and std only adds names. So these are read alone, and one of eight of them behind the std text."""
+        image = trace_image(st, src, 0)
+        note = note_of(image) if image else None
+        if (note is None or note[0] == 2) and hashlib.sha256(src).digest()[0] % 8:
+            return src, note
+        image = trace_image(st, blob + src, len(blob))
+        return blob + src, note_of(image) if image else None
+
+    t0 = time.monotonic()
+    with cf.ThreadPoolExecutor(jobs) as ex:
+        read = list(ex.map(one, programs))
+    t1 = time.monotonic()
+    notes = [n for _, n in read]
+    traced = [i for i, n in enumerate(notes) if n and n[0] == 1]
+    want = dict(zip(traced, seeded_digests(root, wd, [programs[i] for i in traced], jobs)))
+    t2 = time.monotonic()
+    got = [trace_verdict(n, source, want.get(i)) for i, (source, n) in enumerate(read)]
+    alone = sum(source[:len(blob)] != blob for source, _ in read)
+    count, fails, proven = collections.Counter(got), 0, set()
+    for i, (name, v) in enumerate(zip(names.values(), got)):
+        if v == "equal":
+            proven.add(proven_key(name, programs[i]))
+        elif v not in ("source_note", "refused"):
+            fails += 1
+            print(f"  FAIL  trace {name}: {v}: {programs[i][:300]!r}")
+        if (name, programs[i].decode("utf-8", "replace")) in TRACE_CONTROLS:
+            image = trace_image(st, blob + programs[i], len(blob))
+            at = image.rindex(notes[i][1]) if image else 0
+            planted = image[:at] + bytes([image[at] ^ 1]) + image[at + 1:] if image else b""
+            red = trace_verdict(note_of(planted), blob + programs[i], want.get(i)) if image else "no image"
+            ok = v == "equal" and red == "FALSE"
+            fails += not ok
+            print(f"  {'PASS' if ok else 'FAIL'}  trace {name}: {v}, with one bit of the note changed: {red}")
+    floor = {ln for ln in PROVEN.read_text(encoding="utf-8").splitlines() if ln and ln[0] != "#"}
+    for key in sorted(floor - proven):
+        fails += 1
+        print(f"  FAIL  trace {key}: in {PROVEN.name}, and its note is not proven now")
+    for key in sorted(proven - floor):
+        print(f"  NEW  {key}")
+    print(f"  {'FAIL' if fails else 'PASS'}  trace notes: {len(got)} programs, {len(traced)} compared, {count['equal']} equal ({len(floor)} "
+          f"by name), {count['FALSE']} false, {count['NOT_COMPARED']} not comparable, {count['source_note']} with the hash of the source (type 2), "
+          f"{count['OTHER_SOURCE']} with another one, {count['refused']} refused; {alone} read alone; images {t1 - t0:.0f} s, reference {t2 - t1:.0f} s")
+    return fails
+
+
+# ===== The form of a loop (run by self_host_native_record_trace_smoke) =====
+# The exit of a program does not show the FORM of a lowering: a loop over the name of a constant gives the same value with and
+# without the made name of its counter. So the programs of FORM_TABLES are built with their trace note, and the hash in the note is
+# compared with the hash of `mindc --emit-mic3`. The programs that are equal stand by name in SAME_TRACE.txt. That list only grows:
+# a name of it that is not equal is red, and an equal program that is not in it is red too until it is added.
+FORM_TABLES = tuple(t for t in VALUE_TABLES if t.startswith("native_loop_const/"))
+_SAME_TRACE = _DATA / "native_loop_const" / "SAME_TRACE.txt"
+
+
+def _note_holds(elf: bytes, digest: bytes) -> bool:
+    """True when the trace note (type 1) of the image holds `digest`."""
+    if elf[:4] != b"\x7fELF":
+        return False
+    table, count = struct.unpack_from("<Q", elf, 32)[0], struct.unpack_from("<H", elf, 56)[0]
+    for i in range(count):
+        kind, _flags, at = struct.unpack_from("<IIQ", elf, table + 56 * i)
+        if kind == 4:  # PT_NOTE
+            name, size, note = struct.unpack_from("<III", elf, at)
+            start = at + 12 + (name + 3 & ~3)
+            return note == 1 and digest in elf[start:start + size]
+    return False
+
+
+def _list_problems(floor: list[str], known: set[str], equal: set[str]) -> list[str]:
+    """The list `floor` against the programs that are equal now."""
+    out = [f"{n}: twice in the list" for n in sorted({n for n in floor if floor.count(n) > 1})]
+    out += [f"{n}: in the list, but no program has this name" for n in sorted(set(floor) - known)]
+    out += [f"{n}: the hash in the trace note is not the hash of the reference any more" for n in sorted((set(floor) & known) - equal)]
+    return out + [f"{n}: equal to the reference now, add it to {_SAME_TRACE.name}" for n in sorted(equal - set(floor))]
+
+
+def check_forms(image_of, trace_of) -> None:
+    """Each program of FORM_TABLES: the hash in its trace note against the reference; the equal ones are the list. `image_of`
+    gives the native image of a source, `trace_of` the bytes of `mindc --emit-mic3` (AssertionError when it has none)."""
+    lines = [row for table in FORM_TABLES for row in rows_of(table)]
+    programs = {name: src.replace("\\n", "\n").encode() + b"\n" for name, _exit, src in lines}
+    floor = [ln for ln in _SAME_TRACE.read_text(encoding="utf-8").splitlines() if ln and ln[0] != "#"]
+    images, wanted = {}, {}
+    for name, source in programs.items():
+        images[name] = image_of(source)
+        try:
+            wanted[name] = hashlib.sha256(trace_of(source)).digest()
+        except AssertionError:  # the reference has no trace for a program that needs a module beside it
+            continue
+    equal = {name for name, digest in wanted.items() if _note_holds(images[name], digest)}
+    # Controls: the hash of another program is not in a note, and a list with a fault is red.
+    first = min(equal, default=None)
+    if first is None:
+        raise AssertionError("forms: no program is equal to the reference")
+    if _note_holds(images[first], hashlib.sha256(trace_of(programs[first] + b"fn other_program() -> i64 { return 1; }\n")).digest()):
+        raise AssertionError("forms: the control took the hash of another program")
+    for fault in (sorted(equal - {first}), [*sorted(equal), "no.such.row"], [*sorted(equal), first]):
+        if len(_list_problems(fault, set(programs), equal)) != 1:
+            raise AssertionError("forms: a planted fault of the list was not found")
+    if len(_list_problems(sorted(equal), set(programs), equal - {first})) != 1:
+        raise AssertionError("forms: a planted lost row was not found")
+    problems = _list_problems(floor, set(programs), equal)
+    for p in problems:
+        print(f"  FAIL form {p}")
+    if problems:
+        raise AssertionError(f"forms: {len(problems)} rows are not as in {_SAME_TRACE.name}")
+    print(f"  PASS forms: {len(equal)} of {len(programs)} programs have the trace hash of the reference, as in the list "
+          f"({len(programs) - len(wanted)} have no reference)")

@@ -285,7 +285,7 @@ fn dump_ref() {
 
 // The same reference for a folder of programs in one process: each `X.mind` of `$MIND_REF_LIST_DIR` gets `X.note`, the hash of
 // its seeded and pruned module, or the word `none` when the front end refuses it. A file with no note after the run is an error of
-// the run. check_trace_rows of examples/mindc_mind/_native_rows.py is the reader. Each thread has its own struct registry.
+// the run. check_trace_rows of examples/mindc_mind/_frozen_native_oracle.py is the reader. Each thread has its own struct registry.
 #[test]
 #[ignore = "driven by the trace note gate with MIND_REF_LIST_DIR"]
 fn dump_ref_list() {

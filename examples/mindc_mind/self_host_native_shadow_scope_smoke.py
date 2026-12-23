@@ -84,6 +84,8 @@ import tempfile
 
 HERE = pathlib.Path(__file__).parent.resolve()
 sys.path.insert(0, str(HERE))
+import _cf_corpus  # noqa: E402
+from _frozen_native_oracle import check_trace_rows  # noqa: E402
 from _native_rows import check_exec_retry, check_paren_rows, check_value_rows, exec_run, native_exit  # noqa: E402
 from _stdlib_manifest import seed_blob  # noqa: E402
 from _selfhost_sources import compiler_library, self_mode_image  # noqa: E402
@@ -551,6 +553,7 @@ def main(argv=None) -> int:
     ap.add_argument("--dump", default="")
     ap.add_argument("--bridge", action="store_true",
                     default=os.environ.get("SHADOW_BRIDGE") == "1")
+    ap.add_argument("--notes", action="store_true", help="only the notes of the images (check_trace_rows), a part of --bridge")
     a = ap.parse_args(argv)
     # --bridge and --mlir both compile with mindc. Fail closed before the
     # frozen-seed stage1 build, which does not need a compiler and would
@@ -560,6 +563,9 @@ def main(argv=None) -> int:
     td = pathlib.Path(tempfile.mkdtemp(prefix="shadow_scope_"))
     st = build_stage1(pathlib.Path(tempfile.gettempdir()) / "shadow_scope_stage1_cache")
     print(f"stage1: {st.name}")
+    generated = [(f"fixture {k}", src) for k, (src, _) in FIXTURES.items()] + [c[:2] for c in _cf_corpus.corpus(11, 400)]
+    if a.notes:
+        return 1 if check_trace_rows(st, td, generated, a.jobs) else 0
     lib = so_lib()
     fails = check_exec_retry(td)  # the busy-exec retry of every exec below works
     fails += check_paren_rows(st, td)
@@ -584,6 +590,7 @@ def main(argv=None) -> int:
             fails += not ok
             print(f"  {'PASS' if ok else 'FAIL'}  mlir fixture {k}: {ml} {tag}")
     if a.bridge:
+        fails += check_trace_rows(st, td, generated, a.jobs)
         # which contract the embedded leg is held to is decided by the seed's own
         # bytes (the mark the Rust bridge reads), never assumed
         embedded_scopes = MARK in FROZEN_SEED.read_bytes()

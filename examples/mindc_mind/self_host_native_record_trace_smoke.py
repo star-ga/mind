@@ -87,7 +87,7 @@ _DATA = _HERE / "testdata" / "native_record_trace"
 _MANIFEST = _DATA / "MANIFEST.txt"
 
 sys.path.insert(0, str(_HERE))
-from _native_rows import check_forms  # noqa: E402
+from _frozen_native_oracle import check_forms  # noqa: E402
 from _selfhost_so import resolve_so  # noqa: E402
 from _selfhost_sources import core_limit_argv  # noqa: E402
 
