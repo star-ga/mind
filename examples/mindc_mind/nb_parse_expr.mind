@@ -207,7 +207,8 @@ pub fn parse_postfix_rest(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResu
     // RESET — bracket interior is unambiguous expression position). Chains
     // left-associatively (`a[i][j]` = index(index(a,i),j)) by continuing the
     // postfix loop from the new node. A missing `]` fail-closes (poison node).
-    if tok_kind(toks, pos) == tk_lbracket() {
+    // A `[` at the start of a line begins a new statement (tok_follows).
+    if tok_follows(toks, buf, pos - 1, tk_lbracket()) == 1 {
         let idx_res: ParseResult = parse_expr(toks, pos + 1, buf);
         let after_idx: i64 = pr_pos(idx_res);
         if tok_kind(toks, after_idx) != tk_rbracket() {
@@ -219,6 +220,12 @@ pub fn parse_postfix_rest(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResu
     }
     if tok_kind(toks, pos) != tk_dot() {
         return pr_new(pos, recv);
+    }
+    // Only `.name` goes on over a line end; `.N` does not.
+    if tok_kind(toks, pos + 1) != tk_ident() {
+        if tok_gap_blank(toks, buf, pos - 1) == 0 {
+            return pr_new(pos, recv);
+        }
     }
     // `.N` TUPLE slot read (tuples are anonymous positional structs sharing the
     // array base+8*i ABI): `t.1` desugars to the index read `t[1]` — the int
@@ -260,7 +267,7 @@ pub fn parse_postfix_rest(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResu
     // source has ZERO `recv.method(...)` token sequences (every `.ident` is a
     // struct-field read not followed by `(`), so this branch never fires during
     // self-parse and every self-compile byte is unchanged.
-    if tok_kind(toks, pos + 2) == tk_lparen() {
+    if tok_follows(toks, buf, pos + 1, tk_lparen()) == 1 {
         let m_lo: i64 = tok_lo(toks, pos + 1);
         let m_hi: i64 = tok_hi(toks, pos + 1);
         let mrecv_lo: i64 = ast_span_lo(recv);

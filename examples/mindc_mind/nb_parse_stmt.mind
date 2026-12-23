@@ -10,6 +10,7 @@ import nb_lex_kinds;
 import nb_parse_node;
 import nb_parse_result;
 import nb_parse_words;
+import nb_parse_type_end;
 import nb_parse_ops;
 import nb_parse_const;
 import nb_parse_expr;
@@ -279,6 +280,11 @@ pub fn parse_break_continue(toks: Vec, pos: i64, buf: i64, kind: i64) -> ParseRe
 
 pub fn parse_return(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     let kw_lo: i64 = tok_lo(toks, pos);
+    // A value stands on the line of `return`. A line end there is a return with no value,
+    // which has no lowering here: the poison leaf refuses it.
+    if tok_gap_blank(toks, buf, pos) == 0 {
+        return pr_new(pos + 1, ast_new_leaf(ast_unsupported(), kw_lo, tok_hi(toks, pos)));
+    }
     let value: ParseResult = parse_expr(toks, pos + 1, buf);
     let after_v: i64 = pr_pos(value);
     let after_semi: i64 = if tok_kind(toks, after_v) == tk_semi() {

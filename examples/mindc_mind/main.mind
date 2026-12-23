@@ -101,6 +101,7 @@ import nb_f64_bits;
 import nb_parse_policy;
 import nb_parse_attr;
 import nb_parse_top;
+import nb_parse_type_end;
 
 // ===========================================================================
 // SECTIONS 1 AND 2 — LEXER AND PARSER: the part files nb_lex_*.mind and
@@ -51382,7 +51383,7 @@ pub fn tc_is_fn_value_call(src: i64, src_len: i64, pos: i64, std_src: i64, std_l
         return 0 - 3;
     }
     // Call-site shape guard on the token AFTER the ident.
-    let nk: i64 = tok_kind(toks, p + 1);
+    let nk: i64 = tok_next_kind(toks, src, p);
     if nk == tk_colon() {
         if p + 2 < n {
             if tok_kind(toks, p + 2) == tk_colon() {
@@ -52092,7 +52093,7 @@ pub fn tc_ui_kw_value(toks: Vec, n: i64, q: i64, src: i64) -> i64 {
         return 0 - 3;
     }
     if q + 1 < n {
-        if tok_kind(toks, q + 1) == tk_lparen() {
+        if tok_follows(toks, src, q, tk_lparen()) == 1 {
             // `kw(…)` — the E2003 callee domain (tc_uc_kw_callee).
             return 0 - 3;
         }
@@ -52189,7 +52190,7 @@ pub fn tc_ui_shape(toks: Vec, n: i64, p: i64, src: i64) -> i64 {
             }
         }
     }
-    let nk: i64 = tok_kind(toks, p + 1);
+    let nk: i64 = tok_next_kind(toks, src, p);
     if nk == tk_colon() {
         if p + 2 < n {
             if tok_kind(toks, p + 2) == tk_colon() {
@@ -52917,7 +52918,7 @@ pub fn tc_uc_shape(toks: Vec, n: i64, p: i64, src: i64) -> i64 {
             }
         }
     }
-    let nk: i64 = tok_kind(toks, p + 1);
+    let nk: i64 = tok_next_kind(toks, src, p);
     if nk == tk_colon() {
         if p + 2 < n {
             if tok_kind(toks, p + 2) == tk_colon() {
@@ -53092,7 +53093,7 @@ pub fn tc_uc_kw_callee(toks: Vec, n: i64, q: i64, src: i64) -> i64 {
     if q + 1 >= n {
         return 0 - 3;
     }
-    if tok_kind(toks, q + 1) != tk_lparen() {
+    if tok_follows(toks, src, q, tk_lparen()) == 0 {
         return 0 - 3;
     }
     let k: i64 = tok_kind(toks, q);

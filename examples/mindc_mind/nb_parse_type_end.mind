@@ -141,6 +141,33 @@ pub fn tok_gap_blank(toks: Vec, buf: i64, i: i64) -> i64 {
     gap_is_blank(buf, tok_hi(toks, i), tok_lo(toks, i + 1))
 }
 
+// 1 when token i + 1 is `kind` and stands on the line of token i. The reference parser
+// takes `(`, `[` and `{` after a name only there: at the start of a line each of them
+// begins a new statement. An infix operator and `.name` go on over a line end.
+pub fn tok_follows(toks: Vec, buf: i64, i: i64, kind: i64) -> i64 {
+    if tok_kind(toks, i + 1) != kind {
+        return 0;
+    }
+    tok_gap_blank(toks, buf, i)
+}
+
+// The kind of token i + 1 as the reference parser sees it after a name: a `(`, `[` or `{`
+// on a later line reads as the end of the statement.
+pub fn tok_next_kind(toks: Vec, buf: i64, i: i64) -> i64 {
+    let k: i64 = tok_kind(toks, i + 1);
+    if k != tk_lparen() {
+        if k != tk_lbracket() {
+            if k != tk_lbrace() {
+                return k;
+            }
+        }
+    }
+    if tok_gap_blank(toks, buf, i) == 0 {
+        return tk_semi();
+    }
+    k
+}
+
 // The reference parser's `word()` (an identifier, keywords included) and
 // `digits()` (a run of ASCII digits), judged on the token's bytes.
 pub fn span_all_alnum(buf: i64, lo: i64, hi: i64) -> i64 {
