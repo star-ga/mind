@@ -7,6 +7,7 @@
 // 2 when it cannot test.
 
 import ck_api;
+import ck_bytes;
 import ck_case;
 import ck_deps;
 import ck_first;
@@ -16,6 +17,7 @@ import ck_order;
 import ck_project;
 import ck_table;
 import ck_tree;
+import ck_version;
 import front_buf;
 import front_mem;
 
@@ -42,6 +44,8 @@ pub fn main() -> i64 {
         return 2;
     }
     ck_first_cases(t);
+    ck_version_cases(t);
+    ck_byte_cases(t);
     ck_import_cases(t);
     ck_order_cases(t);
     ck_manifest_cases(t);

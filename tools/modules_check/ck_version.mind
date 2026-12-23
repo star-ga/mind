@@ -1,0 +1,54 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The window of compiler versions in `[mind]`, tested against the version that the caller tells.
+
+import ck_case;
+import ck_tree;
+import mo_state;
+
+fn ck_version_set(t: i64, version: String) -> i64 {
+    mo_set_version(ck_system(t), ck_text(ck_memory(t), version))
+}
+
+fn ck_window_case(t: i64, name: String, window: String) -> i64 {
+    ck_case(t, name);
+    ck_toml(t, window);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 42 }\n")
+}
+
+pub fn ck_version_cases(t: i64) -> i64 {
+    let good: String = "result 0\nbuild crate crate.a";
+    let bad: String = "result 2\nerror manifest::toolchain Mind.toml";
+    ck_version_set(t, "2.5.0");
+    ck_window_case(t, "ver-inside", "[mind]\nmindc-min = \"2.5\"\nmindc-max = \"2.5.1\"\n");
+    ck_load(t, 1, "src/main.mind", "", good);
+    ck_window_case(t, "ver-below", "[mind]\nmindc-min = \"2.10.0\"\n");
+    ck_load(t, 1, "src/main.mind", "", bad);
+    ck_says(t, 0, "toolchain pin: this project declares `mindc-min = \"2.10.0\"` in ");
+    ck_says(t, 0, "but the running compiler is 2.5.0. Build refused");
+    ck_load(t, 2, "", "", bad);
+    ck_load(t, 3, "", "", bad);
+    // A check of the project goes on with the files below the folder.
+    ck_load(t, 0, "", "", "result 0\nnote manifest::toolchain Mind.toml\nbuild crate.a crate");
+    ck_window_case(t, "ver-top", "[mind]\nmindc-max = \"2.5.0\"\n");
+    ck_load(t, 1, "src/main.mind", "", bad);
+    ck_says(t, 0, "`mindc-max = \"2.5.0\"` (exclusive) in ");
+    ck_window_case(t, "ver-suffix", "[mind]\nmindc-min = \"02.5.0-rc.1\"\n");
+    ck_load(t, 1, "src/main.mind", "", good);
+    ck_window_case(t, "ver-four", "[mind]\nmindc-max = \"3.0.0.1\"\n");
+    ck_load(t, 1, "src/main.mind", "", bad);
+    ck_says(t, 0, " is not a major.minor.patch version");
+    ck_window_case(t, "ver-none", "[mind]\nspec-version = \"1\"\n");
+    ck_load(t, 1, "src/main.mind", "", good);
+    // One file without a local import does not read the manifest.
+    ck_window_case(t, "ver-alone", "[mind]\nmindc-min = \"9.0.0\"\n");
+    ck_load(t, 1, "src/a.mind", "", "result 0\nbuild crate");
+    ck_version_set(t, "");
+    ck_window_case(t, "ver-not-told", "[mind]\nmindc-min = \"9.0.0\"\n");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nnote manifest::not_checked Mind.toml\nbuild crate crate.a");
+    ck_window_case(t, "ver-word", "[mind]\nmindc-min = \"new\"\n");
+    ck_load(t, 1, "src/main.mind", "", bad)
+}

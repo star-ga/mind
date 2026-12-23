@@ -20,6 +20,7 @@ import mo_sort;
 import mo_state;
 import mo_sys;
 import mo_toml;
+import mo_window;
 
 // The first line of a manifest that a build of one file makes and takes away again.
 fn mo_is_temporary(a: i64, len: i64) -> i64 {
@@ -239,7 +240,19 @@ fn mo_check_more(t: i64, path: i64, root: i64) -> i64 {
         if mo_shape(t, path, mind, "* mindc-min?s mindc-max?s spec-version?s ir-format?=mic@1,mic@3 ir-consumer?s") < 0 {
             return 0 - 1;
         }
-        if mo_key_of(mo, mind, "mindc-min") != 0 || mo_key_of(mo, mind, "mindc-max") != 0 {
+        // The window of a dependency binds only a build of that dependency.
+        let mut r: i64 = 1;
+        if path - mo_join_text(mo, mo_get(mo, 64), "Mind.toml") == 0 {
+            r = mo_window(mo, path, mind);
+        } else {
+            if mo_key_of(mo, mind, "mindc-min") == 0 && mo_key_of(mo, mind, "mindc-max") == 0 {
+                r = 0;
+            }
+        }
+        if r < 0 {
+            return 0 - 1;
+        }
+        if r == 1 {
             mo_note(t, path, mo_get(mind, 24), "the window of compiler versions is for the command to test")
         }
     }

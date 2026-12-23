@@ -315,7 +315,7 @@ for a file with `mo_parsed` not 0, at the first error of the front.
 | `build::duplicate_main` | 1 | route 2: a second `main` in the set | |
 | `build::not_reached` | 0 | route 2: a file is not a part of the build | |
 | `manifest::invalid` | 1 | `Mind.toml` is not valid, with line and column in the text; a target that is neither a block of the manifest nor a class | |
-| `manifest::toolchain` | 1 | the version of `mo_set_version` is not in the window of `[mind]`, or a bound of it is no version. It counts when the project is read, also for one file with a local import | host |
+| `manifest::toolchain` | 1 | the version of `mo_set_version` is not in the window of `[mind]`, or a bound of it is no version. It counts when the project is read, also for one file with a local import. The window of a dependency is not tested: a note `manifest::not_checked` | host |
 | `manifest::missing` | 1 | routes 2 and 3 without a path: no `Mind.toml` in the current folder or above | host |
 | `manifest::path` | 1 | entry or source: missing, outside the project, absolute, with `..`, or given twice. On route 2 a missing entry has the sentence of the other routes, because it says what is missing | host |
 | `manifest::entry_fallback` | 0 | route 2: the entry of the manifest is missing and `src/main.mind` or `src/lib.mind` takes its place | |

@@ -19,6 +19,7 @@
 //     [232] 1 = one file with no module around it  [240] result of `mo_open`: 1 found, 2 none,
 //     3 refused  [248] its path  [256] path, [264] address and [272] length of the text of the
 //     named file  [280] 0 empty, 1 opened, 2 a set of the caller, 3 loaded
+//     [288] text of the version of the running compiler or 0
 //
 // file: [0] path  [8] key  [16] stem  [24] source  [32] length  [40] 1 = in the build
 //     [48] 1 = reached  [56] name of the dependency  [64] 0 parsed, 1 refused, 2 too deep,
@@ -42,7 +43,7 @@ import front_names;
 import front_state;
 
 fn mo_bytes() -> i64 {
-    288
+    296
 }
 fn mo_file_bytes() -> i64 {
     208
@@ -86,7 +87,7 @@ pub fn mo_put(r: i64, at: i64, v: i64) -> i64 {
     0
 }
 
-// Forget the load. The three folders and the parsers stay.
+// Forget the load. The three folders, the version and the parsers stay.
 pub fn mo_reset(mo: i64) -> i64 {
     let files: i64 = mo_files(mo);
     if files != 0 {
@@ -121,7 +122,7 @@ pub fn mo_reset(mo: i64) -> i64 {
     mo_put(mo, 208, 0);
     mo_put(mo, 216, 0);
     let mut i: i64 = 232;
-    while i < mo_bytes() {
+    while i < 288 {
         mo_put(mo, i, 0);
         i = i + 8;
     }
@@ -158,6 +159,11 @@ fn mo_keep_text(mo: i64, a: i64) -> i64 {
 pub fn mo_set_place(mo: i64, home: i64, trust: i64) -> i64 {
     mo_put(mo, 88, mo_keep_text(mo, home));
     mo_put(mo, 96, mo_keep_text(mo, trust))
+}
+
+// The version of the running compiler: a text with a 0 byte, or 0.
+pub fn mo_set_version(mo: i64, text: i64) -> i64 {
+    mo_put(mo, 288, mo_keep_text(mo, text))
 }
 
 pub fn mo_set_std(mo: i64, folder: i64) -> i64 {

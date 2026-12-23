@@ -43,6 +43,14 @@ fn mo_say_outside(mo: i64, path: i64, root: i64) -> i64 {
     0 - 1
 }
 
+// A pipe or a device. It is never read: a pipe has no end while somebody can write to it.
+fn mo_say_no_file(mo: i64, path: i64) -> i64 {
+    if mo_is_source_name(mo, path) == 1 {
+        mo_push_quoted(mo, mo_say_at(mo, 0, "source::unreadable", path), "`", path, "` is no regular file and is left out")
+    }
+    0
+}
+
 // A folder that a project does not read: `target`, hidden, and `tests` in the project folder.
 fn mo_is_left_out(mo: i64, name: i64, path: i64, root: i64) -> i64 {
     if mo_name_is(mo, name, "target") == 1 || __mind_load_i8(mo_name_addr(mo, name)) == 46 {
@@ -77,7 +85,10 @@ fn mo_walk_link(mo: i64, name: i64, path: i64, root: i64, out: i64) -> i64 {
         return 0;
     }
     let real: i64 = mo_behind_link(mo, path);
-    if real - mo_far() == 0 && mo_is_source_name(mo, path) == 0 {
+    if real > 0 && k == 0 {
+        return mo_say_no_file(mo, path);
+    }
+    if real - mo_far() == 0 && k != 0 && mo_is_source_name(mo, path) == 0 {
         // Only the name of the target tells whether it is a source, and nobody reads that name.
         let b: i64 = mo_say_at(mo, 0, "source::link_outside", path);
         mo_push_quoted(mo, b, "`", path, "` leads out of the project folder and is left out. ");
@@ -129,11 +140,15 @@ fn mo_walk(mo: i64, folder: i64, root: i64, out: i64) -> i64 {
         let mut k: i64 = mo_get(grow_get(l, i), 8);
         // 4 a folder, 8 a file, 10 a link, 0 not told. The others are pipes and devices.
         if k != 0 && k != 4 && k != 8 && k != 10 {
+            mo_say_no_file(mo, path);
             k = 99;
         }
         if k == 0 || k == 8 && mo_is_source_name(mo, path) == 1 {
             // Some file systems give no type of an entry.
             k = mo_kind(mo, mo_name_addr(mo, path), 0);
+            if k == 0 {
+                mo_say_no_file(mo, path)
+            }
             if k == 3 {
                 k = 10;
             }
@@ -192,7 +207,7 @@ pub fn mo_walk_all(mo: i64, folder: i64, rules: i64, out: i64) -> i64 {
         } else {
             if mo_is_source_name(mo, path) == 1 && mo_is_ignored(mo, rules, path) == 0 {
                 if k == 0 {
-                    mo_push_quoted(mo, mo_say_at(mo, 0, "source::unreadable", path), "`", path, "` is no regular file and is left out")
+                    mo_say_no_file(mo, path)
                 } else {
                     grow_push(out, path)
                 }

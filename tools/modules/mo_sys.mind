@@ -64,17 +64,26 @@ pub fn mo_kind(mo: i64, path: i64, follow: i64) -> i64 {
     0
 }
 
-// Add the bytes of a file to a buffer, up to its end: one read can give less than there is.
+// Add the bytes of a file to a buffer, up to its end: one read can give less than there is. A
+// pipe has no end while somebody can write to it, so only a regular file is read.
 pub fn mo_read_path(path: i64, b: i64, s: i64) -> i64 {
-    let fd: i64 = __mind_sys_openat(mo_at_cwd(), path, 524288, 0);
+    let fd: i64 = __mind_sys_openat(mo_at_cwd(), path, 526336, 0);
     if fd < 0 {
         return fd;
     }
-    // Room for the whole file and 9 more bytes, so that the last read finds the end in it.
-    let mut step: i64 = 4096;
+    let mut kind: i64 = 0;
     if __mind_sys_fstat(fd, s) == 0 {
-        step = __mind_load_i64(s + 48) + 9;
+        kind = (mo_stat_mode(s) >> 12) & 15;
     }
+    if kind != 8 {
+        __mind_sys_close(fd);
+        if kind == 4 {
+            return 0 - 21;
+        }
+        return 0 - 22;
+    }
+    // Room for the whole file and 9 more bytes, so that the last read finds the end in it.
+    let mut step: i64 = __mind_load_i64(s + 48) + 9;
     let mut n: i64 = 1;
     while n > 0 {
         let a: i64 = buf_reserve(b, buf_len(b) + step);

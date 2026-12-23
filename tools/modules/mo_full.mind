@@ -105,16 +105,19 @@ fn mo_list_files(mo: i64, folder: i64, l: i64) -> i64 {
     while i < grow_len(d) {
         let e: i64 = grow_get(d, i);
         let kind: i64 = mo_get(e, 8);
-        if kind == 8 || kind == 4 || kind == 0 {
+        if kind != 10 {
             let path: i64 = mo_join(mo, folder, mo_name_addr(mo, mo_get(e, 0)), mo_name_len(mo, mo_get(e, 0)));
-            let mut k: i64 = 3 - kind / 4;
+            let mut k: i64 = 1;
+            if kind == 4 {
+                k = 2;
+            }
             if kind == 0 {
                 k = mo_kind(mo, mo_name_addr(mo, path), 0);
             }
             if k == 2 {
                 mo_list_files(mo, path, l)
             }
-            if k == 1 {
+            if k == 0 || k == 1 {
                 mo_put(e, 0, path);
                 mo_put(e, 8, mo_get(e, 16));
                 grow_push(l, e)
@@ -195,9 +198,6 @@ pub fn mo_behind_link(mo: i64, n: i64) -> i64 {
     }
     if k == 2 {
         return mo_full_folder(mo, mo_name_addr(mo, n), mo_name_len(mo, n));
-    }
-    if k == 0 {
-        return n;
     }
     mo_link_target(mo, n)
 }

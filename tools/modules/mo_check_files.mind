@@ -14,6 +14,11 @@ import mo_state;
 fn mo_check_parse(mo: i64, f: i64) -> i64 {
     let p: i64 = mo_f_parsed(f);
     let one: i64 = mo_route(mo) & 1;
+    if one == 1 && p == 3 && f - mo_entry_file(mo) != 0 {
+        // The host reads each source of the project before it asks which ones the entry reaches.
+        let b: i64 = mo_say(mo, 1, "source::unreadable", f, mo_get(f, 160));
+        return mo_push_quoted(mo, b, "cannot read project source ", mo_f_path(f), ": stream did not contain valid UTF-8");
+    }
     if p == 0 || p == 4 || mo_counts(mo, f) == 0 {
         return 0;
     }
