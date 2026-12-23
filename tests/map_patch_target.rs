@@ -60,7 +60,9 @@ fn answers(requests: &str) -> String {
 /// `request` gets `answer` and leaves the module `after` behind.
 #[track_caller]
 fn check(before: &str, request: &str, answer: &str, after: &str) {
-    let got = answers(&format!("@1 load.mic <<EOF\n{before}\nEOF\n@2 {request}\n@3 dump\n"));
+    let got = answers(&format!(
+        "@1 load.mic <<EOF\n{before}\nEOF\n@2 {request}\n@3 dump\n"
+    ));
     let loaded = "=1 ok nodes=5 types=1 symbols=1";
     let want = format!("{loaded}\n=2 {answer}\n=3 ok <<EOF\n{after}\nEOF\n");
     assert_eq!(got, want, "request {request:?}");
@@ -136,7 +138,12 @@ fn replace_without_a_new_line_is_refused() {
     check(&before, "patch.replace N1", refused, &before);
     check(&before, "patch.replace N1   ", refused, &before);
     check(&before, "patch.replace N1 <<EOF\nEOF", refused, &before);
-    check(&before, "patch.replace <<EOF\nN1\n  \nEOF", refused, &before);
+    check(
+        &before,
+        "patch.replace <<EOF\nN1\n  \nEOF",
+        refused,
+        &before,
+    );
 }
 
 #[test]
