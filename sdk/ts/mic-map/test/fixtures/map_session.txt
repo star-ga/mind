@@ -75,6 +75,12 @@
 < =25 ok
 > @26 patch.delete N3
 < =26 ok
+> @37 patch.delete
+< =37 err code=E006 msg="missing node id"
+> @38 patch.delete N7
+< =38 err msg="node N7 not found"
+> @39 patch.replace N4
+< =39 err msg="missing node content"
 > @27 dump
 < =27 ok <<EOF
 < mic@1

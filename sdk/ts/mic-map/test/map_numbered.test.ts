@@ -64,7 +64,7 @@ const ANSWERS: Array<[string, MapFrame]> = [
   ["=3 err msg=\"format json not implemented\"", { kind: "err", seq: 3n, code: "", fields: { msg: "format json not implemented" } }],
   ["=3 err msg=\"no module loaded\"", { kind: "err", seq: 3n, code: "", fields: { msg: "no module loaded" } }],
   ["=6 err msg=\"N0 has dependents\"", { kind: "err", seq: 6n, code: "", fields: { msg: "N0 has dependents" } }],
-  ["=7 err msg=\"missing node id\"", { kind: "err", seq: 7n, code: "", fields: { msg: "missing node id" } }],
+  ["=7 err code=E006 msg=\"missing node id\"", { kind: "err", seq: 7n, code: "E006", fields: { msg: "missing node id" } }],
   ["=8 err msg=\"node N5 not found\"", { kind: "err", seq: 8n, code: "", fields: { msg: "node N5 not found" } }],
   ["=9 err msg=\"missing command\"", { kind: "err", seq: 9n, code: "", fields: { msg: "missing command" } }],
   ["=9 err code=E005 msg=\"unknown command: x\"", { kind: "err", seq: 9n, code: "E005", fields: { msg: "unknown command: x" } }],
