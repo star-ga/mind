@@ -187,12 +187,13 @@ _HEADS = (
     b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca", b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca",
     b"BC\xc0\xde", b"\xde\xc0\x17\x0b", b"\x64\x86", b"\x64\xaa", b"\x03\x02\x23\x07", b"\x07\x23\x02\x03",
     b"\x50\xed\x55\xba", b"MTLB", b"PK\x03\x04", b"PK\x05\x06", b"\xfd7zXZ\0", b"7z\xbc\xaf\x27\x1c",
-    b"\x28\xb5\x2f\xfd", b"Rar!\x1a\x07", b"BZh91AY&SY", bytes(257) + b"ustar", b"\xcb\x0d\r\n" + bytes(12),
+    b"\x28\xb5\x2f\xfd", b"Rar!\x1a\x07", b"BZh11AY&SY", b"BZh91AY&SY", bytes(257) + b"ustar",
+    *(b"\xcb%c\r\n\1" % version + bytes(11) for version in range(0x0C, 0x10)),
     b"MZ" + bytes(58) + b"\x40\0\0\0PE\0\0", b"MZ" + bytes(58) + b"\xff\xff\0\0",
 )
 _ENDINGS = (
-    "so.6 DLL dylib pyd node ko a o lib obj exe elf wasm bc pyc pyo class metallib fatbin cubin spv zip whl egg "
-    "jar apk tar tgz tbz tbz2 txz bz2 xz lzma zst lz4 br 7z rar deb rpm dmg msi cab iso"
+    "so.6 so.6.0.33 DLL dylib pyd node ko a o lib obj exe elf wasm bc pyc pyo class metallib fatbin cubin spv zip whl "
+    "egg jar apk tar tgz tbz tbz2 txz bz2 xz lzma zst lz4 br 7z rar deb rpm dmg msi cab iso"
 ).split()
 
 
@@ -270,6 +271,8 @@ def _plants():
     yield "submodule", keep, lambda p: p.entry("160000", "1" * 40, b"sub"), "submodule entry"
     yield "unmerged", keep, lambda p: p.entry("100644", "1" * 40, b"m.txt", 2), "unmerged"
     yield "missing object", keep, lambda p: p.entry("100644", "1" * 40, b"m.txt"), "not a readable file"
+    tree = lambda p: p.git("write-tree").decode().strip()
+    yield "folder with the mode of a file", keep, lambda p: p.entry("100644", tree(p), b"m.txt"), "not a readable file"
     yield "no list", None, lambda p: None, "is not a file of the index"
     yield "list is a link", None, add(LIST_PATH, keep, "120000"), "is not a file of the index"
     yield "list is unmerged", None, add(LIST_PATH, keep, "100644", 2), "is not a file of the index"
