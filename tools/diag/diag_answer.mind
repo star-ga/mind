@@ -1,0 +1,136 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The report that a request asks for.
+//
+// Arguments, each one once and only with a report that reads it (diag_args):
+//   --report=check | early | compile | refusal | layout | fix | cause
+//   --format=human | json | lsp | short. For check, early and layout another word than
+//                       human, json and lsp is refused as `mindc check` does: status 2.
+//   --status=N          the exit status of a refusal
+//   --fixed=N           the count of files that `--fix` changed
+//   --color=WORD        the flag of the command line
+//   --env=NAME=VALUE    MINDC_COLOR, CLICOLOR_FORCE, NO_COLOR, CLICOLOR
+//   --terminal=out      the standard output is a terminal, `--terminal=err` the same
+//   --files=N           the count of files
+// `layout` compares each source with its layout (diag_texts) and reports as `check` does.
+// `early` prints one record as a text. json and lsp find the code and the message in that text.
+// `cause` reads the text of the first file, the error output of a build (diag_cause).
+
+import diag_buf;
+import diag_wire;
+import diag_request;
+import diag_set;
+import diag_color;
+import diag_report;
+import diag_texts;
+import diag_args;
+import diag_word;
+
+fn da_argument(list: i64, args: i64, s: String) -> i64 {
+    let mut i: i64 = 0;
+    while i < args {
+        if dg_is(dw_at(list, i), dw_len(list, i), s) == 1 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+fn da_color(list: i64, args: i64) -> i64 {
+    let err: i64 = da_argument(list, args, "--terminal=err");
+    let out: i64 = da_argument(list, args, "--terminal=out");
+    let flag: i64 = dw_value(list, args, "--color=");
+    if dk_wanted(flag, dw_value(list, args, "--env=MINDC_COLOR="), err) == 0 {
+        return 0;
+    }
+    let force: i64 = dw_value(list, args, "--env=CLICOLOR_FORCE=");
+    let never: i64 = dw_value(list, args, "--env=NO_COLOR=");
+    dk_allowed(force, never, dw_value(list, args, "--env=CLICOLOR="), out)
+}
+
+// The format of `check`: exact words, -1 for another word. No option is the human form.
+fn da_form(word: i64) -> i64 {
+    if word == 0 || dg_is(dg_addr(word), dg_len(word), "human") == 1 {
+        return de_check_human();
+    }
+    if dg_is(dg_addr(word), dg_len(word), "json") == 1 {
+        return de_check_json();
+    }
+    if dg_is(dg_addr(word), dg_len(word), "lsp") == 1 {
+        return de_check_lsp();
+    }
+    0 - 1
+}
+
+// The host refuses a reporter word that it does not know, before it reads a file.
+fn da_refused(word: i64) -> i64 {
+    let r: i64 = de_usage_answer();
+    dv_refusal(de_err(r), word);
+    r
+}
+
+// The report, or 0 when the arguments name none or ask for one that the set cannot give.
+fn da_kind(s: i64, list: i64, args: i64) -> i64 {
+    let word: i64 = dw_value(list, args, "--format=");
+    if da_argument(list, args, "--report=compile") == 1 {
+        let mut other: i64 = word;
+        if other == 0 {
+            other = dg_new();
+        }
+        return de_compile(s, de_compile_form(other), da_color(list, args));
+    }
+    let form: i64 = da_form(word);
+    if form < 0 {
+        return da_refused(word);
+    }
+    if da_argument(list, args, "--report=check") == 1 {
+        return de_check(s, form);
+    }
+    let status: i64 = dw_number(list, args, "--status=", de_failed());
+    let fixed: i64 = dw_number(list, args, "--fixed=", 0);
+    if status < 0 || fixed < 0 {
+        return 0;
+    }
+    if da_argument(list, args, "--report=refusal") == 1 {
+        return de_refusal(s, status);
+    }
+    if da_argument(list, args, "--report=early") == 1 && dg_len(ds_records(s)) == 1 {
+        return de_early(s, form);
+    }
+    if da_argument(list, args, "--report=layout") == 1 && dg_len(ds_files(s)) % 2 == 0 {
+        if dt_layouts(s) < 0 {
+            return 0;
+        }
+        return de_check(s, form);
+    }
+    if da_argument(list, args, "--report=fix") == 1 {
+        return de_fix(s, fixed);
+    }
+    if da_argument(list, args, "--report=cause") == 1 && dg_len(ds_files(s)) == 1 {
+        let f: i64 = dg_at(ds_files(s), 0);
+        if df_size(f) >= 0 {
+            return de_cause(df_text(f), df_size(f));
+        }
+    }
+    0
+}
+
+// The report of the request in the buffer, or 0 when the request is not well formed.
+pub fn da_report(b: i64) -> i64 {
+    let list: i64 = dw_request(b);
+    if list == 0 {
+        return 0;
+    }
+    let args: i64 = dw_args(b);
+    if db_right(list, args) == 0 {
+        return 0;
+    }
+    let s: i64 = dq_set(list, args);
+    if s == 0 {
+        return 0;
+    }
+    da_kind(s, list, args)
+}

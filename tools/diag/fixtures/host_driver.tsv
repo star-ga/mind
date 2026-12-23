@@ -1,0 +1,291 @@
+# Answers of mindc 0.10.6 (676fc904). Rows: see diag_replay.mind.
+case	driver/build-0_driver-build
+arg	--report=refusal
+arg	--status=2
+arg	--files=0
+num	-1
+num	0
+rec	
+rec	
+rec	
+rec	backend: mlir (from flag)
+rec	
+rec	
+rec	
+num	-1
+num	3
+rec	
+rec	build
+rec	
+rec	--native-profile bounded requires the native backend
+rec	
+rec	
+rec	
+err	backend: mlir (from flag)
+err	error[build]: --native-profile bounded requires the native backend
+end	2
+case	driver/cmd-40_driver
+arg	--report=refusal
+arg	--status=2
+arg	--files=0
+num	-1
+num	3
+rec	
+rec	fmt
+rec	
+rec	--stdin cannot be combined with positional paths
+rec	
+rec	
+rec	
+err	error[fmt]: --stdin cannot be combined with positional paths
+end	2
+case	fix/all:0_fix
+arg	--report=fix
+arg	--fixed=1
+arg	--files=0
+num	-1
+num	2
+rec	
+rec	lint
+rec	lint::naming_convention
+rec	
+rec	
+rec	
+rec	
+num	-1
+num	3
+rec	
+rec	type-check
+rec	E2002
+rec	
+rec	
+rec	
+rec	
+num	-1
+num	2
+rec	
+rec	lint
+rec	lint::unused_import
+rec	
+rec	
+rec	
+rec	
+out	Fixed 1 file, 3 unfixable diagnostics remaining.
+end	1
+case	fix/bad_fix
+arg	--report=fix
+arg	--fixed=1
+arg	--files=0
+num	-1
+num	2
+rec	
+rec	lint
+rec	lint::naming_convention
+rec	
+rec	
+rec	
+rec	
+num	-1
+num	3
+rec	
+rec	type-check
+rec	E2002
+rec	
+rec	
+rec	
+rec	
+out	Fixed 1 file, 2 unfixable diagnostics remaining.
+end	1
+case	fix/eof_no_newline_fix
+arg	--report=fix
+arg	--fixed=1
+arg	--files=0
+num	-1
+num	3
+rec	
+rec	type-check
+rec	E2002
+rec	
+rec	
+rec	
+rec	
+out	Fixed 1 file, 1 unfixable diagnostic remaining.
+end	1
+case	fix/unused_import_wide_fix
+arg	--report=fix
+arg	--fixed=1
+arg	--files=0
+out	Fixed 1 file, 0 unfixable diagnostics remaining.
+end	0
+case	lane/conformance:tests/lang_conformance/lexical/err_E2002_unknown.mind_build
+arg	--report=refusal
+arg	--status=3
+arg	--files=0
+num	-1
+num	0
+rec	
+rec	
+rec	
+rec	backend: native (from flag)
+rec	
+rec	
+rec	
+num	-1
+num	3
+rec	
+rec	backend-native
+rec	
+rec	error[type-check][E2002]: unknown identifier `y`\n  --> err_E2002_unknown.mind:2:18\n   |     let x: i64 = y;\n   |                  ^
+rec	
+rec	
+rec	
+num	-1
+num	0
+rec	
+rec	
+rec	
+rec	`err_E2002_unknown.mind`: unresolved name(s) above; the native backend refuses a program it cannot lower. No artifact written. (native.unresolved_name)\n  This binary has no MLIR backend (built without mlir-build).
+rec	
+rec	
+rec	
+err	backend: native (from flag)
+err	error[backend-native]: error[type-check][E2002]: unknown identifier `y`
+err	  --> err_E2002_unknown.mind:2:18
+err	   |     let x: i64 = y;
+err	   |                  ^
+err	`err_E2002_unknown.mind`: unresolved name(s) above; the native backend refuses a program it cannot lower. No artifact written. (native.unresolved_name)
+err	  This binary has no MLIR backend (built without mlir-build).
+end	3
+case	special/text:tab_in_span_build
+arg	--report=refusal
+arg	--status=3
+arg	--files=1
+rec	=tab_in_span.mind
+rec	=fn main() -> i64 {\n    return no\tpe;\n}\n
+num	-1
+num	0
+rec	
+rec	
+rec	
+rec	backend: native (from flag)
+rec	
+rec	
+rec	
+num	-1
+num	3
+rec	
+rec	backend-native
+rec	
+rec	error[type-check][E2002]: unknown identifier `no`\n  --> tab_in_span.mind:2:12\n   |     return no\tpe;\n   |            ^^^
+rec	
+rec	
+rec	
+num	0
+num	3
+num	2 15 2
+rec	type-check
+rec	E2002
+rec	unknown identifier `pe`
+rec	
+rec	
+rec	
+num	-1
+num	0
+rec	
+rec	
+rec	
+rec	`tab_in_span.mind`: unresolved name(s) above; the native backend refuses a program it cannot lower. No artifact written. (native.unresolved_name)\n  This binary has no MLIR backend (built without mlir-build).
+rec	
+rec	
+rec	
+err	backend: native (from flag)
+err	error[backend-native]: error[type-check][E2002]: unknown identifier `no`
+err	  --> tab_in_span.mind:2:12
+err	   |     return no\tpe;
+err	   |            ^^^
+err	error[type-check][E2002]: unknown identifier `pe`
+err	  --> tab_in_span.mind:2:15
+err	   |     return no\tpe;
+err	   |               ^^
+err	`tab_in_span.mind`: unresolved name(s) above; the native backend refuses a program it cannot lower. No artifact written. (native.unresolved_name)
+err	  This binary has no MLIR backend (built without mlir-build).
+end	3
+case	special/text:tabs_build
+arg	--report=refusal
+arg	--status=3
+arg	--files=0
+num	-1
+num	0
+rec	
+rec	
+rec	
+rec	backend: native (from flag)
+rec	
+rec	
+rec	
+num	-1
+num	3
+rec	
+rec	backend-native
+rec	
+rec	error[type-check][E2002]: unknown identifier `nope` — did you mean `None`?\n  --> tabs.mind:3:10\n   | \t\treturn\tnope;\n   |          ^^^^
+rec	
+rec	
+rec	
+num	-1
+num	0
+rec	
+rec	
+rec	
+rec	`tabs.mind`: unresolved name(s) above; the native backend refuses a program it cannot lower. No artifact written. (native.unresolved_name)\n  This binary has no MLIR backend (built without mlir-build).
+rec	
+rec	
+rec	
+err	backend: native (from flag)
+err	error[backend-native]: error[type-check][E2002]: unknown identifier `nope` — did you mean `None`?
+err	  --> tabs.mind:3:10
+err	   | \t\treturn\tnope;
+err	   |          ^^^^
+err	`tabs.mind`: unresolved name(s) above; the native backend refuses a program it cannot lower. No artifact written. (native.unresolved_name)
+err	  This binary has no MLIR backend (built without mlir-build).
+end	3
+case	tables/string-for_shadow_range_build
+arg	--report=refusal
+arg	--status=3
+arg	--files=0
+num	-1
+num	0
+rec	
+rec	
+rec	
+rec	backend: native (from flag)
+rec	
+rec	
+rec	
+num	-1
+num	3
+rec	
+rec	backend-native
+rec	
+rec	error[native][native.loop_body_shadow]: for variable `s` inside a loop in fn `f` re-declares `s`, already bound as a parameter at p.mind:3; the frozen native compiler resolves nested bindings by name and would merge the two (a silent miscompile)\n  --> p.mind:5:5\n   |     for s in s.len..5 {\n   |     ^^^^^^^^^^^^^^^^^^^\nhelp: rename the inner `s`
+rec	
+rec	
+rec	
+num	-1
+num	0
+rec	
+rec	
+rec	
+rec	binding(s) {"s"} re-declare a name from an enclosing scope; the native backend would merge them with the outer binding. No artifact written. (native.loop_body_shadow)\n  This binary has no MLIR backend (built without mlir-build).
+rec	
+rec	
+rec	
+err	backend: native (from flag)
+err	error[backend-native]: error[native][native.loop_body_shadow]: for variable `s` inside a loop in fn `f` re-declares `s`, already bound as a parameter at p.mind:3; the frozen native compiler resolves nested bindings by name and would merge the two (a silent miscompile)
+err	  --> p.mind:5:5
+err	   |     for s in s.len..5 {
+err	   |     ^^^^^^^^^^^^^^^^^^^
+err	help: rename the inner `s`
+err	binding(s) {"s"} re-declare a name from an enclosing scope; the native backend would merge them with the outer binding. No artifact written. (native.loop_body_shadow)
+err	  This binary has no MLIR backend (built without mlir-build).
+end	3

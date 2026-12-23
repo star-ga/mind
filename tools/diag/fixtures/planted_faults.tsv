@@ -1,0 +1,54 @@
+# Wrong answers on purpose. A comparison that is not red here does not compare.
+# The replay of this table must end with "cases 9, failures 3" and the exit status 1.
+case	a line on the standard output
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=a.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 34
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope`
+rec	
+rec	
+rec	
+out	[]
+err	error[type-check][E2002]: unknown identifier `nope` (a.mind:2:12)
+end	1
+case	a wrong column
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=a.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 34
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope`
+rec	
+rec	
+rec	
+err	error[type-check][E2002]: unknown identifier `nope` (a.mind:2:13)
+end	1
+case	a wrong exit status
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=a.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 34
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope`
+rec	
+rec	
+rec	
+err	error[type-check][E2002]: unknown identifier `nope` (a.mind:2:12)
+end	0

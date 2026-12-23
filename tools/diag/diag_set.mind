@@ -1,0 +1,241 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The set of findings of one run: the files, and one record for each finding.
+// This is the interface for the lint, the type check, the formatter and the modules.
+//
+//     let s: i64 = ds_new();
+//     let f: i64 = ds_file(s, path, path_len, text, text_len);
+//     let d: i64 = ds_add(s, f, ds_error(), "type-check", "E2002");
+//     ds_message(d, at, len);  ds_span(s, d, start, end);  ds_help(d, at, len);
+//
+// Paths, messages, notes, helps and fixes are copied. The text of a file is not: it must
+// stay in its place until the report is printed.
+//
+// set:    [0] files  [8] records
+// file:   [0] path or 0  [8] text  [16] length of the text or -1  [24] index or 0
+// record: [0] file or -1  [8] severity  [16] phase  [24] code  [32] message
+//         [40] line or 0  [48] column  [56] length  [64] notes  [72] help or 0
+//         [80] fix or 0  [88] start of the fix  [96] end of the fix
+
+import diag_buf;
+import diag_lines;
+import diag_utf8;
+
+// The severities. A plain text is printed with no head: the driver has such lines.
+pub fn ds_plain() -> i64 {
+    0
+}
+
+pub fn ds_info() -> i64 {
+    1
+}
+
+pub fn ds_warning() -> i64 {
+    2
+}
+
+pub fn ds_error() -> i64 {
+    3
+}
+
+pub fn ds_remark() -> i64 {
+    4
+}
+
+pub fn ds_new() -> i64 {
+    let s: i64 = __mind_alloc(16);
+    __mind_store_i64(s, dg_new());
+    __mind_store_i64(s + 8, dg_new());
+    s
+}
+
+pub fn ds_files(s: i64) -> i64 {
+    __mind_load_i64(s)
+}
+
+pub fn ds_records(s: i64) -> i64 {
+    __mind_load_i64(s + 8)
+}
+
+// Add a file. `path_len` -1 is a source with no name, `text_len` -1 a file whose text the
+// caller does not have. The result is the number of the file.
+pub fn ds_file(s: i64, path: i64, path_len: i64, text: i64, text_len: i64) -> i64 {
+    let f: i64 = __mind_alloc(32);
+    let mut name: i64 = 0;
+    if path_len >= 0 {
+        name = dg_from(path, path_len);
+    }
+    __mind_store_i64(f, name);
+    __mind_store_i64(f + 8, text);
+    __mind_store_i64(f + 16, text_len);
+    __mind_store_i64(f + 24, 0);
+    dg_push(ds_files(s), f)
+}
+
+pub fn df_path(f: i64) -> i64 {
+    __mind_load_i64(f)
+}
+
+pub fn df_text(f: i64) -> i64 {
+    __mind_load_i64(f + 8)
+}
+
+pub fn df_size(f: i64) -> i64 {
+    __mind_load_i64(f + 16)
+}
+
+// The lines of the file, read once and only when a place is asked for.
+pub fn df_index(f: i64) -> i64 {
+    let mut index: i64 = __mind_load_i64(f + 24);
+    if index == 0 {
+        index = dn_index(df_text(f), df_size(f));
+        __mind_store_i64(f + 24, index)
+    }
+    index
+}
+
+// Add a finding with no message and no place yet. The result is the record.
+pub fn ds_add_at(s: i64, file: i64, severity: i64, phase: i64, code: i64) -> i64 {
+    let d: i64 = __mind_alloc(104);
+    __mind_store_i64(d, file);
+    __mind_store_i64(d + 8, severity);
+    __mind_store_i64(d + 16, phase);
+    __mind_store_i64(d + 24, code);
+    __mind_store_i64(d + 32, dg_new());
+    let mut i: i64 = 40;
+    while i < 104 {
+        __mind_store_i64(d + i, 0);
+        i = i + 8;
+    }
+    __mind_store_i64(d + 64, dg_new());
+    dg_push(ds_records(s), d);
+    d
+}
+
+pub fn ds_add(s: i64, file: i64, severity: i64, phase: String, code: String) -> i64 {
+    let p: i64 = dg_from(phase.addr, phase.len);
+    ds_add_at(s, file, severity, p, dg_from(code.addr, code.len))
+}
+
+// The message grows with each call, so a text and a name can follow each other.
+pub fn ds_message(d: i64, at: i64, n: i64) -> i64 {
+    dg_bytes(dd_message(d), at, n)
+}
+
+pub fn ds_message_text(d: i64, t: String) -> i64 {
+    dg_bytes(dd_message(d), t.addr, t.len)
+}
+
+// A path in a message. A name that is not valid UTF-8 is shown with U+FFFD.
+pub fn ds_message_path(d: i64, at: i64, n: i64) -> i64 {
+    dx_lossy(dd_message(d), at, n)
+}
+
+// The place as byte offsets in the text of the file. The file must have a text.
+pub fn ds_span(s: i64, d: i64, start: i64, end: i64) -> i64 {
+    let f: i64 = dg_at(ds_files(s), dd_file(d));
+    let index: i64 = df_index(f);
+    let line: i64 = dn_line(index, start);
+    let col: i64 = dn_column(index, df_text(f), df_size(f), line, start);
+    let mut size: i64 = end - start;
+    if size < 1 {
+        size = 1;
+    }
+    ds_place(d, line, col, size)
+}
+
+// The place as a line, a column in characters and a length in bytes.
+pub fn ds_place(d: i64, line: i64, col: i64, size: i64) -> i64 {
+    __mind_store_i64(d + 40, line);
+    __mind_store_i64(d + 48, col);
+    __mind_store_i64(d + 56, size);
+    0
+}
+
+pub fn ds_note(d: i64, at: i64, n: i64) -> i64 {
+    dg_push(dd_notes(d), dg_from(at, n))
+}
+
+pub fn ds_help(d: i64, at: i64, n: i64) -> i64 {
+    __mind_store_i64(d + 72, dg_from(at, n));
+    0
+}
+
+pub fn ds_help_text(d: i64, t: String) -> i64 {
+    ds_help(d, t.addr, t.len)
+}
+
+// The text that replaces the bytes [start, end). No reporter prints it.
+pub fn ds_fix(d: i64, start: i64, end: i64, at: i64, n: i64) -> i64 {
+    __mind_store_i64(d + 80, dg_from(at, n));
+    __mind_store_i64(d + 88, start);
+    __mind_store_i64(d + 96, end);
+    0
+}
+
+pub fn dd_file(d: i64) -> i64 {
+    __mind_load_i64(d)
+}
+
+pub fn dd_severity(d: i64) -> i64 {
+    __mind_load_i64(d + 8)
+}
+
+pub fn dd_phase(d: i64) -> i64 {
+    __mind_load_i64(d + 16)
+}
+
+pub fn dd_code(d: i64) -> i64 {
+    __mind_load_i64(d + 24)
+}
+
+pub fn dd_message(d: i64) -> i64 {
+    __mind_load_i64(d + 32)
+}
+
+pub fn dd_line(d: i64) -> i64 {
+    __mind_load_i64(d + 40)
+}
+
+pub fn dd_column(d: i64) -> i64 {
+    __mind_load_i64(d + 48)
+}
+
+pub fn dd_length(d: i64) -> i64 {
+    __mind_load_i64(d + 56)
+}
+
+pub fn dd_notes(d: i64) -> i64 {
+    __mind_load_i64(d + 64)
+}
+
+pub fn dd_help(d: i64) -> i64 {
+    __mind_load_i64(d + 72)
+}
+
+pub fn dd_fix(d: i64) -> i64 {
+    __mind_load_i64(d + 80)
+}
+
+pub fn dd_fix_start(d: i64) -> i64 {
+    __mind_load_i64(d + 88)
+}
+
+pub fn dd_fix_end(d: i64) -> i64 {
+    __mind_load_i64(d + 96)
+}
+
+// The count of findings with the severity `severity`.
+pub fn ds_count(s: i64, severity: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut found: i64 = 0;
+    while i < dg_len(ds_records(s)) {
+        if dd_severity(dg_at(ds_records(s), i)) - severity == 0 {
+            found = found + 1;
+        }
+        i = i + 1;
+    }
+    found
+}

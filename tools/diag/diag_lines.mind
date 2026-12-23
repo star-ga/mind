@@ -1,0 +1,122 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lines of a source: the place of a byte offset, the text of a line, the carets.
+//
+// A line and a column count from 1. A column counts characters, not bytes and not cells.
+// index: a list with the offset of the first byte of each line.
+
+import diag_buf;
+import diag_utf8;
+
+// The offset of the next line feed from `from` on, or `n`. Eight bytes at one time: a
+// byte of `t` is 0 where the text has a line feed.
+fn dn_next(at: i64, from: i64, n: i64) -> i64 {
+    let ones: i64 = 72340172838076673;
+    let tops: i64 = 0 - 9187201950435737472;
+    let same: i64 = 10 * ones;
+    let mut i: i64 = from;
+    let mut hit: i64 = 0;
+    while hit == 0 && i + 8 <= n {
+        let t: i64 = __mind_load_i64(at + i) ^ same;
+        hit = (t - ones) & (t ^ (0 - 1)) & tops;
+        i = i + 8;
+    }
+    if hit != 0 {
+        i = i - 8;
+    }
+    while i < n && __mind_load_i8(at + i) != 10 {
+        i = i + 1;
+    }
+    i
+}
+
+pub fn dn_index(at: i64, n: i64) -> i64 {
+    let index: i64 = dg_new();
+    dg_push(index, 0);
+    let mut i: i64 = dn_next(at, 0, n);
+    while i < n {
+        dg_push(index, i + 1);
+        i = dn_next(at, i + 1, n);
+    }
+    index
+}
+
+// The line that holds `offset`. An offset after the end is in the last line.
+pub fn dn_line(index: i64, offset: i64) -> i64 {
+    let mut low: i64 = 0;
+    let mut high: i64 = dg_len(index);
+    while high - low > 1 {
+        let mid: i64 = (low + high) / 2;
+        if dg_at(index, mid) <= offset {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    low + 1
+}
+
+// The column of `offset` in `line`. An offset inside a character counts that character.
+pub fn dn_column(index: i64, at: i64, n: i64, line: i64, offset: i64) -> i64 {
+    let mut end: i64 = offset;
+    if end > n {
+        end = n;
+    }
+    dx_count(at, dg_at(index, line - 1), end) + 1
+}
+
+// The first byte of `line`, or -1 when the source has no such line. A line feed at the
+// end of the source starts no line.
+pub fn dn_start(index: i64, n: i64, line: i64) -> i64 {
+    let mut k: i64 = line - 1;
+    if k < 0 {
+        k = 0;
+    }
+    if k >= dg_len(index) {
+        return 0 - 1;
+    }
+    let start: i64 = dg_at(index, k);
+    if start >= n {
+        return 0 - 1;
+    }
+    start
+}
+
+// The end of the line that starts at `start`, without LF or CR LF. A CR with no LF
+// after it is text.
+pub fn dn_end(at: i64, n: i64, start: i64) -> i64 {
+    let end: i64 = dn_next(at, start, n);
+    if end < n && end > start {
+        if __mind_load_i8(at + end - 1) == 13 {
+            return end - 1;
+        }
+    }
+    end
+}
+
+// The start of the line after the one that holds `from`, or `n`.
+pub fn dn_after(at: i64, n: i64, from: i64) -> i64 {
+    let end: i64 = dn_next(at, from, n);
+    if end < n {
+        return end + 1;
+    }
+    n
+}
+
+// Append the carets of a span: `col` in characters, `size` in bytes, on the line [at, at + n).
+// A character counts when its first byte is in the span.
+pub fn dn_carets(o: i64, at: i64, n: i64, col: i64, size: i64) -> i64 {
+    let from: i64 = dx_offset(at, n, col - 1);
+    let mut to: i64 = from + size;
+    if to > n || to < from {
+        to = n;
+    }
+    let mut chars: i64 = dx_count(at, from, to);
+    if chars < 1 {
+        chars = 1;
+    }
+    dg_fill(o, 32, col - 1);
+    dg_fill(o, 94, chars)
+}

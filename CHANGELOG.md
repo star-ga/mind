@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Two tools written in MIND, beside the compiler. No command uses them by default.** `tools/front` is one lexer, name table, tree and parser for tools that read MIND source, and `tools/front_check` holds its cases; its README names what it does not cover yet. `tools/mic3_reader` reads a mic@3 artifact and checks the IR rules: CI compares its verdict and reason with `mindc verify` over artifacts of `tests/lang_conformance`. `mindc verify` is unchanged.
+- **The diagnostics of `mindc` as a tool written in MIND. No command uses it yet.** `tools/diag` holds one record for each finding and prints it as `mindc check` (human, json, lsp) and the compiler (human, short, json) do, with the order, the colours and the exit status. CI builds it with both back ends, compares it with stored answers of `mindc`, and runs the built program as a process. It does not search for errors.
 - **A gate keeps the tree source only.** `scripts/check_no_binaries.py` judges every tracked file by its name and its first bytes, and refuses a compiled file or an archive that is not a row of `scripts/native_allowed.tsv` (exact path, SHA-256 and a reason in ASCII words). The pre-commit hook runs the scan, and the docs-claims job runs the scan and its self-test.
 
 ### Changed

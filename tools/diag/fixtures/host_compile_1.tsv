@@ -1,0 +1,377 @@
+# Answers of mindc 0.10.6 (676fc904). Rows: see diag_replay.mind.
+case	a_CR_and_no_LF_at_the_end_of_the_source_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=a.mind
+rec	=fn main() -> i64 { return nope; }\x0d
+num	0
+num	3
+num	26 30
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+err	error[type-check][E2002]: unknown identifier `nope` — did you mean `None`?
+err	  --> a.mind:1:27
+err	   | fn main() -> i64 { return nope; }\x0d
+err	   |                           ^^^^
+end	1
+case	a_CR_and_no_LF_at_the_end_of_the_source_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=1
+rec	=a.mind
+rec	=fn main() -> i64 { return nope; }\x0d
+num	0
+num	3
+num	26 30
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+err	{"phase":"type-check","code":"E2002","severity":"error","message":"unknown identifier `nope` — did you mean `None`?","span":{"file":"a.mind","line":1,"column":27,"length":4},"notes":[],"help":null}
+end	1
+case	a_CR_and_no_LF_at_the_end_of_the_source_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=a.mind
+rec	=fn main() -> i64 { return nope; }\x0d
+num	0
+num	3
+num	26 30
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+err	error[type-check][E2002]: unknown identifier `nope` — did you mean `None`? (a.mind:1:27)
+end	1
+case	a_character_of_one__two__three_and_four_bytes_before_the_span_and_in_it_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=a.mind
+rec	=fn main() -> i64 { let a = "\x7fÀ¿€𐀀"; return nope; }\n
+num	0
+num	3
+num	50 54
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+err	error[type-check][E2002]: unknown identifier `nope` — did you mean `None`?
+err	  --> a.mind:1:44
+err	   | fn main() -> i64 { let a = "\x7fÀ¿€𐀀"; return nope; }
+err	   |                                            ^^^^
+end	1
+case	a_character_of_one__two__three_and_four_bytes_before_the_span_and_in_it_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=1
+rec	=a.mind
+rec	=fn main() -> i64 { let a = "\x7fÀ¿€𐀀"; return nope; }\n
+num	0
+num	3
+num	50 54
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+err	{"phase":"type-check","code":"E2002","severity":"error","message":"unknown identifier `nope` — did you mean `None`?","span":{"file":"a.mind","line":1,"column":44,"length":4},"notes":[],"help":null}
+end	1
+case	a_character_of_one__two__three_and_four_bytes_before_the_span_and_in_it_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=a.mind
+rec	=fn main() -> i64 { let a = "\x7fÀ¿€𐀀"; return nope; }\n
+num	0
+num	3
+num	50 54
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+err	error[type-check][E2002]: unknown identifier `nope` — did you mean `None`? (a.mind:1:44)
+end	1
+case	a_first_line_with_no_byte_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=a.mind
+rec	=\n\nfn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	32 36
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+err	error[type-check][E2002]: unknown identifier `nope` — did you mean `None`?
+err	  --> a.mind:4:12
+err	   |     return nope;
+err	   |            ^^^^
+end	1
+case	a_first_line_with_no_byte_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=1
+rec	=a.mind
+rec	=\n\nfn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	32 36
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+err	{"phase":"type-check","code":"E2002","severity":"error","message":"unknown identifier `nope` — did you mean `None`?","span":{"file":"a.mind","line":4,"column":12,"length":4},"notes":[],"help":null}
+end	1
+case	a_first_line_with_no_byte_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=a.mind
+rec	=\n\nfn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	32 36
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+err	error[type-check][E2002]: unknown identifier `nope` — did you mean `None`? (a.mind:4:12)
+end	1
+case	a_note_and_a_help_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=a.mind
+rec	=const T: bimap = {\n    1 => "a",\n    1 => "b",\n};\n
+num	0
+num	3
+num	25 26
+rec	parse
+rec	E1001
+rec	expected '}', found Some('=')
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected '}', found Some('=')
+err	  --> a.mind:2:7
+err	   |     1 => "a",
+err	   |       ^
+end	1
+case	a_note_and_a_help_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=1
+rec	=a.mind
+rec	=const T: bimap = {\n    1 => "a",\n    1 => "b",\n};\n
+num	0
+num	3
+num	25 26
+rec	parse
+rec	E1001
+rec	expected '}', found Some('=')
+rec	
+rec	
+rec	
+err	{"phase":"parse","code":"E1001","severity":"error","message":"expected '}', found Some('=')","span":{"file":"a.mind","line":2,"column":7,"length":1},"notes":[],"help":null}
+end	1
+case	a_note_and_a_help_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=a.mind
+rec	=const T: bimap = {\n    1 => "a",\n    1 => "b",\n};\n
+num	0
+num	3
+num	25 26
+rec	parse
+rec	E1001
+rec	expected '}', found Some('=')
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected '}', found Some('=') (a.mind:2:7)
+end	1
+case	a_span_with_no_byte_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    return 0;\n
+num	0
+num	3
+num	30 30
+rec	parse
+rec	E1001
+rec	expected '}', found None
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected '}', found None
+err	  --> a.mind:3:1
+end	1
+case	a_span_with_no_byte_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    return 0;\n
+num	0
+num	3
+num	30 30
+rec	parse
+rec	E1001
+rec	expected '}', found None
+rec	
+rec	
+rec	
+err	{"phase":"parse","code":"E1001","severity":"error","message":"expected '}', found None","span":{"file":"a.mind","line":3,"column":1,"length":1},"notes":[],"help":null}
+end	1
+case	a_span_with_no_byte_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    return 0;\n
+num	0
+num	3
+num	30 30
+rec	parse
+rec	E1001
+rec	expected '}', found None
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected '}', found None (a.mind:3:1)
+end	1
+case	control_characters_in_a_name_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=a\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\x0d\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f\x7f"\\.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 34
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+err	error[type-check][E2002]: unknown identifier `nope` — did you mean `None`?
+err	  --> a\x01\x02\x03\x04\x05\x06\x07\x08\t
+err	\x0b\x0c\x0d\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f\x7f"\\.mind:2:12
+err	   |     return nope;
+err	   |            ^^^^
+end	1
+case	control_characters_in_a_name_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=1
+rec	=a\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\x0d\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f\x7f"\\.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 34
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+err	{"phase":"type-check","code":"E2002","severity":"error","message":"unknown identifier `nope` — did you mean `None`?","span":{"file":"a\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000b\\f\\r\\u000e\\u000f\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017\\u0018\\u0019\\u001a\\u001b\\u001c\\u001d\\u001e\\u001f\x7f\\"\\\\.mind","line":2,"column":12,"length":4},"notes":[],"help":null}
+end	1
+case	control_characters_in_a_name_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=a\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\x0d\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f\x7f"\\.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 34
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+err	error[type-check][E2002]: unknown identifier `nope` — did you mean `None`? (a\x01\x02\x03\x04\x05\x06\x07\x08\t
+err	\x0b\x0c\x0d\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f\x7f"\\.mind:2:12)
+end	1
+case	driver/cmd-41_driver
+arg	--report=compile
+arg	--format=human
+arg	--files=0
+num	-1
+num	3
+rec	
+rec	fmt
+rec	
+rec	'nofile.mind' does not exist
+rec	
+rec	
+rec	
+err	error[fmt]: 'nofile.mind' does not exist
+end	1
+case	gen/g00038.mind_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=g00038.mind
+rec	=漢_fn g() -> i64 { let x = "\\t"; return 0; }
+num	0
+num	3
+num	0 1
+rec	parse
+rec	E1001
+rec	unexpected `漢`, expected an expression
+rec	
+rec	
+rec	
+err	error[parse][E1001]: unexpected `漢`, expected an expression
+err	  --> g00038.mind:1:1
+err	   | 漢_fn g() -> i64 { let x = "\\t"; return 0; }
+err	   | ^
+end	1
+case	gen/g00038.mind_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=1
+rec	=g00038.mind
+rec	=漢_fn g() -> i64 { let x = "\\t"; return 0; }
+num	0
+num	3
+num	0 1
+rec	parse
+rec	E1001
+rec	unexpected `漢`, expected an expression
+rec	
+rec	
+rec	
+err	{"phase":"parse","code":"E1001","severity":"error","message":"unexpected `漢`, expected an expression","span":{"file":"g00038.mind","line":1,"column":1,"length":1},"notes":[],"help":null}
+end	1

@@ -1,0 +1,378 @@
+# Answers of mindc 0.10.6 (676fc904). Rows: see diag_replay.mind.
+case	manifest/rules-all-info_named-check-lsp
+arg	--report=check
+arg	--format=lsp
+arg	--files=1
+rec	=main.mind
+rec	=fn main() -> i64 {\n    let BadName: i64 = 1;  \n    return nope;\n}\n
+num	0
+num	3
+num	44 45
+rec	fmt
+rec	fmt::drift
+rec	file is not formatted; run `mindc fmt` to fix
+rec	=run `mindc fmt <file>` to auto-format
+rec	
+rec	
+num	0
+num	1
+num	44 45
+rec	lint
+rec	lint::trailing_whitespace
+rec	trailing whitespace
+rec	=remove trailing spaces/tabs
+rec	
+rec	
+num	0
+num	1
+num	23 24
+rec	lint
+rec	lint::naming_convention
+rec	identifier `BadName` should be lower_snake_case
+rec	=rename `BadName` to follow lower_snake_case
+rec	
+rec	
+num	0
+num	3
+num	58 59
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "lint::naming_convention",
+out	    "message": "identifier `BadName` should be lower_snake_case",
+out	    "range": {
+out	      "end": {
+out	        "character": 4,
+out	        "line": 1
+out	      },
+out	      "start": {
+out	        "character": 4,
+out	        "line": 1
+out	      }
+out	    },
+out	    "severity": 3,
+out	    "source": "mindc",
+out	    "uri": "file://main.mind"
+out	  },
+out	  {
+out	    "code": "fmt::drift",
+out	    "message": "file is not formatted; run `mindc fmt` to fix",
+out	    "range": {
+out	      "end": {
+out	        "character": 25,
+out	        "line": 1
+out	      },
+out	      "start": {
+out	        "character": 25,
+out	        "line": 1
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://main.mind"
+out	  },
+out	  {
+out	    "code": "lint::trailing_whitespace",
+out	    "message": "trailing whitespace",
+out	    "range": {
+out	      "end": {
+out	        "character": 25,
+out	        "line": 1
+out	      },
+out	      "start": {
+out	        "character": 25,
+out	        "line": 1
+out	      }
+out	    },
+out	    "severity": 3,
+out	    "source": "mindc",
+out	    "uri": "file://main.mind"
+out	  },
+out	  {
+out	    "code": "type_check::E2002",
+out	    "message": "unknown identifier `nope` — did you mean `None`?",
+out	    "range": {
+out	      "end": {
+out	        "character": 11,
+out	        "line": 2
+out	      },
+out	      "start": {
+out	        "character": 11,
+out	        "line": 2
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://main.mind"
+out	  }
+out	]
+end	1
+case	manifest:main.mind_check-human
+arg	--report=early
+arg	--format=human
+arg	--files=1
+rec	=main.mind
+rec	
+num	0
+num	0
+rec	
+rec	
+rec	
+rec	manifest entry "../\\.mind" must be project-root-relative (no absolute or "..")
+rec	
+rec	
+rec	
+err	manifest entry "../\\.mind" must be project-root-relative (no absolute or "..")
+end	1
+case	manifest:main.mind_check-json
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=main.mind
+rec	
+num	0
+num	0
+rec	
+rec	
+rec	
+rec	manifest entry "../日][E9].mind" must be project-root-relative (no absolute or "..")
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "main.mind",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "error",
+out	    "message": "manifest entry \\"../日][E9].mind\\" must be project-root-relative (no absolute or \\"..\\")",
+out	    "rule_id": "type_check::E9",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	manifest:main.mind_check-json.2
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=main.mind
+rec	
+num	0
+num	0
+rec	
+rec	
+rec	
+rec	manifest entry "../][E99] x.mind" must be project-root-relative (no absolute or "..")
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "main.mind",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "error",
+out	    "message": "manifest entry \\"../][E99] x.mind\\" must be project-root-relative (no absolute or \\"..\\")",
+out	    "rule_id": "type_check::E99",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	manifest:main.mind_check-lsp
+arg	--report=early
+arg	--format=lsp
+arg	--files=1
+rec	=main.mind
+rec	
+num	0
+num	0
+rec	
+rec	
+rec	
+rec	manifest entry "../1.mind" must be project-root-relative (no absolute or "..")
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "check::project",
+out	    "message": "manifest entry \\"../1.mind\\" must be project-root-relative (no absolute or \\"..\\")",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://main.mind"
+out	  }
+out	]
+end	1
+case	no_project:1.mind_check-human
+arg	--report=early
+arg	--format=human
+arg	--files=1
+rec	=1.mind
+rec	
+num	0
+num	3
+rec	
+rec	type-check
+rec	E2042
+rec	local import(s) sibling require an enclosing Mind.toml project that declares the source set; add a Mind.toml in the file's directory or a parent
+rec	
+rec	
+rec	
+err	error[type-check][E2042]: local import(s) sibling require an enclosing Mind.toml project that declares the source set; add a Mind.toml in the file's directory or a parent
+end	1
+case	no_project:1.mind_check-json
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=1.mind
+rec	
+num	0
+num	3
+rec	
+rec	type-check
+rec	E2042
+rec	local import(s) sibling require an enclosing Mind.toml project that declares the source set; add a Mind.toml in the file's directory or a parent
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "1.mind",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "error",
+out	    "message": "local import(s) sibling require an enclosing Mind.toml project that declares the source set; add a Mind.toml in the file's directory or a parent",
+out	    "rule_id": "type_check::E2042",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	no_project:1.mind_check-lsp
+arg	--report=early
+arg	--format=lsp
+arg	--files=1
+rec	=1.mind
+rec	
+num	0
+num	3
+rec	
+rec	type-check
+rec	E2042
+rec	local import(s) sibling require an enclosing Mind.toml project that declares the source set; add a Mind.toml in the file's directory or a parent
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "type_check::E2042",
+out	    "message": "local import(s) sibling require an enclosing Mind.toml project that declares the source set; add a Mind.toml in the file's directory or a parent",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://1.mind"
+out	  }
+out	]
+end	1
+case	not_UTF-8:__E1001__b.mind_check-human
+arg	--report=early
+arg	--format=human
+arg	--files=1
+rec	=][E1001] b.mind
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	][E1001] b.mind: stream did not contain valid UTF-8
+rec	
+rec	
+rec	
+err	error[check]: ][E1001] b.mind: stream did not contain valid UTF-8
+end	1
+case	not_UTF-8:__E1001__b.mind_check-json
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=][E1001] b.mind
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	][E1001] b.mind: stream did not contain valid UTF-8
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "][E1001] b.mind",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "error",
+out	    "message": "][E1001] b.mind: stream did not contain valid UTF-8",
+out	    "rule_id": "type_check::E1001",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	not_UTF-8:__E1001__b.mind_check-lsp
+arg	--report=early
+arg	--format=lsp
+arg	--files=1
+rec	=][E1001] b.mind
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	][E1001] b.mind: stream did not contain valid UTF-8
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "type_check::E1001",
+out	    "message": "][E1001] b.mind: stream did not contain valid UTF-8",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://][E1001] b.mind"
+out	  }
+out	]
+end	1

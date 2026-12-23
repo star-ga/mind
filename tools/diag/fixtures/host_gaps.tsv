@@ -1,0 +1,226 @@
+# Answers of mindc 0.10.6 (676fc904). Rows: see diag_replay.mind.
+case	gen/g04551.mind_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=g04551.mind
+rec	=fn main() ->  {\x0d\n    let
+num	0
+num	3
+num	14 15
+rec	parse
+rec	E1001
+rec	expected type annotation
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected type annotation
+err	  --> g04551.mind:1:15
+err	   | fn main() ->  {
+err	   |               ^
+end	1
+case	special/order:10_check-human
+arg	--report=check
+arg	--format=human
+arg	--files=5
+rec	=a/../a.b.mind
+rec	=fn main() -> i64 {\n    let s: i64 = 1; /* 漢字 */ let t: i64 = nope;\n    return 0;\n}\n
+rec	=a.mind
+rec	=fn main() -> i64 {\n    let BadName: i64 = 1;  \n    return nope;\n}\n
+rec	=./a/a.mind
+rec	=fn main() -> i64 {\x0d\n    let BadName: i64 = 1;  \x0d\n    return nope;\x0d\n}\x0d\n
+rec	=a/b.mind
+rec	=fn main() -> i64 {\x0d\n    let BadName: i64 = 1;  \x0d\n    return nope;\x0d\n}\x0d\n
+rec	=a/b/c.mind
+rec	=fn main() -> i64 {\n    let s: i64 = 1; /* 漢字 */ let t: i64 = nope;\n    return 0;\n}\n
+num	0
+num	3
+num	39 40
+rec	type-check
+rec	E1001
+rec	unexpected `/`, expected an expression
+rec	
+rec	
+rec	
+num	1
+num	3
+num	58 59
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+num	3
+num	3
+num	60 61
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+num	4
+num	3
+num	39 40
+rec	type-check
+rec	E1001
+rec	unexpected `/`, expected an expression
+rec	
+rec	
+rec	
+num	2
+num	3
+num	60 61
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+out	./a/a.mind:3:12: error: unknown identifier `nope` — did you mean `None`? [type_check::E2002]
+out	a/../a.b.mind:2:21: error: unexpected `/`, expected an expression [type_check::E1001]
+out	a/b/c.mind:2:21: error: unexpected `/`, expected an expression [type_check::E1001]
+out	a/b.mind:3:12: error: unknown identifier `nope` — did you mean `None`? [type_check::E2002]
+out	a.mind:3:12: error: unknown identifier `nope` — did you mean `None`? [type_check::E2002]
+end	1
+case	absent:__E__check-json
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=][E]
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'][E]' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "][E]",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "error",
+out	    "message": "'][E]' does not exist",
+out	    "rule_id": "check::project",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	manifest:main.mind_check-json
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=main.mind
+rec	
+num	0
+num	0
+rec	
+rec	
+rec	
+rec	manifest entry "../[]: .mind" must be project-root-relative (no absolute or "..")
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "main.mind",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "error",
+out	    "message": "manifest entry \\"../[]: .mind\\" must be project-root-relative (no absolute or \\"..\\")",
+out	    "rule_id": "check::project",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	colour_variable_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--env=MINDC_COLOR=always
+arg	--env=CLICOLOR_FORCE=1
+arg	--files=1
+rec	=a.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 34
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+err	\x1b[1;31merror[type-check][E2002]\x1b[0m: unknown identifier `nope` — did you mean `None`?
+err	  --> a.mind:2:12
+err	   |     return nope;
+err	   |            ^^^^
+end	1
+case	colour_of_a_warning_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--env=MINDC_COLOR=always
+arg	--env=CLICOLOR_FORCE=1
+arg	--files=1
+rec	=a.mind
+rec	=fn main() -> i64 {\n    return __mind_now_ns(0);\n}\n
+num	0
+num	2
+num	30 46
+rec	type-check
+rec	E2024
+rec	`__mind_now_ns` is not registered in any profile of mindc's intrinsic table (STD_SURFACE_INTRINSICS) — mindc build's default backends cannot emit this call (native-ELF self-host only, if implemented at all)
+rec	
+rec	
+rec	
+err	\x1b[1;33mwarning[type-check][E2024]\x1b[0m: `__mind_now_ns` is not registered in any profile of mindc's intrinsic table (STD_SURFACE_INTRINSICS) — mindc build's default backends cannot emit this call (native-ELF self-host only, if implemented at all)
+err	  --> a.mind:2:12
+err	   |     return __mind_now_ns(0);
+err	   |            ^^^^^^^^^^^^^^^^
+end	1
+case	colour_of_an_error_with_a_source_line_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--env=MINDC_COLOR=always
+arg	--env=CLICOLOR_FORCE=1
+arg	--files=1
+rec	=a.mind
+rec	=const T: bimap = {\n    1 => "a",\n    1 => "b",\n};\n
+num	0
+num	3
+num	25 26
+rec	parse
+rec	E1001
+rec	expected '}', found Some('=')
+rec	
+rec	
+rec	
+err	\x1b[1;31merror[parse][E1001]\x1b[0m: expected '}', found Some('=')
+err	  --> a.mind:2:7
+err	   |     1 => "a",
+err	   |       ^
+end	1
+case	a_span_of_the_first_byte_of_a_character_of_two_bytes_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=a.mind
+rec	=fn main() -> i64 {\n    return népe;\n}\n
+num	0
+num	3
+num	31 32
+rec	parse
+rec	E1001
+rec	unexpected `é`, expected an expression
+rec	
+rec	
+rec	
+err	error[parse][E1001]: unexpected `é`, expected an expression
+err	  --> a.mind:2:13
+err	   |     return népe;
+err	   |             ^
+end	1

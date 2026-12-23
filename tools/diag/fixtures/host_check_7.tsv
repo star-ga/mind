@@ -1,0 +1,355 @@
+# Answers of mindc 0.10.6 (676fc904). Rows: see diag_replay.mind.
+case	special/files:13_check-human
+arg	--report=early
+arg	--format=human
+arg	--files=1
+rec	=
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'' does not exist
+rec	
+rec	
+rec	
+err	error[check]: '' does not exist
+end	1
+case	special/files:13_check-json
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=
+rec	
+num	0
+num	0
+rec	
+rec	
+rec	
+rec	error[check]: '' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "error",
+out	    "message": "'' does not exist",
+out	    "rule_id": "check::project",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	special/files:13_check-lsp
+arg	--report=early
+arg	--format=lsp
+arg	--files=1
+rec	=
+rec	
+num	0
+num	0
+rec	
+rec	
+rec	
+rec	error[check]: '' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "check::project",
+out	    "message": "'' does not exist",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://"
+out	  }
+out	]
+end	1
+case	special/order:76_check-human
+arg	--report=check
+arg	--format=human
+arg	--files=3
+rec	=9.mind
+rec	=fn main() -> i64 {\n    let BadName: i64 = 1;  \n    return nope;\n}\n
+rec	=a.b.mind
+rec	=fn main() -> i64 {\n    let s: i64 = 1; /* 漢字 */ let t: i64 = nope;\n    return 0;\n}\n
+rec	=a/b.mind
+rec	=fn main() -> i64 {\x0d\n    let BadName: i64 = 1;  \x0d\n    return nope;\x0d\n}\x0d\n
+num	2
+num	3
+num	60 61
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+num	1
+num	3
+num	39 40
+rec	type-check
+rec	E1001
+rec	unexpected `/`, expected an expression
+rec	
+rec	
+rec	
+num	0
+num	3
+num	58 59
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+out	9.mind:3:12: error: unknown identifier `nope` — did you mean `None`? [type_check::E2002]
+out	a/b.mind:3:12: error: unknown identifier `nope` — did you mean `None`? [type_check::E2002]
+out	a.b.mind:2:21: error: unexpected `/`, expected an expression [type_check::E1001]
+end	1
+case	special/order:76_check-json
+arg	--report=check
+arg	--format=json
+arg	--files=3
+rec	=a/b.mind
+rec	=fn main() -> i64 {\x0d\n    let BadName: i64 = 1;  \x0d\n    return nope;\x0d\n}\x0d\n
+rec	=a.b.mind
+rec	=fn main() -> i64 {\n    let s: i64 = 1; /* 漢字 */ let t: i64 = nope;\n    return 0;\n}\n
+rec	=9.mind
+rec	=fn main() -> i64 {\n    let BadName: i64 = 1;  \n    return nope;\n}\n
+num	2
+num	3
+num	58 59
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+num	1
+num	3
+num	39 40
+rec	type-check
+rec	E1001
+rec	unexpected `/`, expected an expression
+rec	
+rec	
+rec	
+num	0
+num	3
+num	60 61
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "9.mind",
+out	    "line": 3,
+out	    "col": 12,
+out	    "severity": "error",
+out	    "message": "unknown identifier `nope` — did you mean `None`?",
+out	    "rule_id": "type_check::E2002",
+out	    "phase": "type_check"
+out	  },
+out	  {
+out	    "file": "a/b.mind",
+out	    "line": 3,
+out	    "col": 12,
+out	    "severity": "error",
+out	    "message": "unknown identifier `nope` — did you mean `None`?",
+out	    "rule_id": "type_check::E2002",
+out	    "phase": "type_check"
+out	  },
+out	  {
+out	    "file": "a.b.mind",
+out	    "line": 2,
+out	    "col": 21,
+out	    "severity": "error",
+out	    "message": "unexpected `/`, expected an expression",
+out	    "rule_id": "type_check::E1001",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	special/order:76_check-lsp
+arg	--report=check
+arg	--format=lsp
+arg	--files=3
+rec	=9.mind
+rec	=fn main() -> i64 {\n    let BadName: i64 = 1;  \n    return nope;\n}\n
+rec	=a.b.mind
+rec	=fn main() -> i64 {\n    let s: i64 = 1; /* 漢字 */ let t: i64 = nope;\n    return 0;\n}\n
+rec	=a/b.mind
+rec	=fn main() -> i64 {\x0d\n    let BadName: i64 = 1;  \x0d\n    return nope;\x0d\n}\x0d\n
+num	2
+num	3
+num	60 61
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+num	1
+num	3
+num	39 40
+rec	type-check
+rec	E1001
+rec	unexpected `/`, expected an expression
+rec	
+rec	
+rec	
+num	0
+num	3
+num	58 59
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "type_check::E2002",
+out	    "message": "unknown identifier `nope` — did you mean `None`?",
+out	    "range": {
+out	      "end": {
+out	        "character": 11,
+out	        "line": 2
+out	      },
+out	      "start": {
+out	        "character": 11,
+out	        "line": 2
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://9.mind"
+out	  },
+out	  {
+out	    "code": "type_check::E2002",
+out	    "message": "unknown identifier `nope` — did you mean `None`?",
+out	    "range": {
+out	      "end": {
+out	        "character": 11,
+out	        "line": 2
+out	      },
+out	      "start": {
+out	        "character": 11,
+out	        "line": 2
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://a/b.mind"
+out	  },
+out	  {
+out	    "code": "type_check::E1001",
+out	    "message": "unexpected `/`, expected an expression",
+out	    "range": {
+out	      "end": {
+out	        "character": 20,
+out	        "line": 1
+out	      },
+out	      "start": {
+out	        "character": 20,
+out	        "line": 1
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://a.b.mind"
+out	  }
+out	]
+end	1
+case	special/order:90_check-human
+arg	--report=check
+arg	--format=human
+arg	--files=2
+rec	=a.b.mind
+rec	=fn main() -> i64 {\n    let s: i64 = 1; /* 漢字 */ let t: i64 = nope;\n    return 0;\n}\n
+rec	=a b.mind
+rec	=fn main() -> i64 {\n    let s: i64 = 1; /* 漢字 */ let t: i64 = nope;\n    return 0;\n}\n
+num	0
+num	3
+num	39 40
+rec	type-check
+rec	E1001
+rec	unexpected `/`, expected an expression
+rec	
+rec	
+rec	
+num	1
+num	3
+num	39 40
+rec	type-check
+rec	E1001
+rec	unexpected `/`, expected an expression
+rec	
+rec	
+rec	
+out	a b.mind:2:21: error: unexpected `/`, expected an expression [type_check::E1001]
+out	a.b.mind:2:21: error: unexpected `/`, expected an expression [type_check::E1001]
+end	1
+case	special/order:90_check-json
+arg	--report=check
+arg	--format=json
+arg	--files=2
+rec	=a.b.mind
+rec	=fn main() -> i64 {\n    let s: i64 = 1; /* 漢字 */ let t: i64 = nope;\n    return 0;\n}\n
+rec	=a b.mind
+rec	=fn main() -> i64 {\n    let s: i64 = 1; /* 漢字 */ let t: i64 = nope;\n    return 0;\n}\n
+num	0
+num	3
+num	39 40
+rec	type-check
+rec	E1001
+rec	unexpected `/`, expected an expression
+rec	
+rec	
+rec	
+num	1
+num	3
+num	39 40
+rec	type-check
+rec	E1001
+rec	unexpected `/`, expected an expression
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "a b.mind",
+out	    "line": 2,
+out	    "col": 21,
+out	    "severity": "error",
+out	    "message": "unexpected `/`, expected an expression",
+out	    "rule_id": "type_check::E1001",
+out	    "phase": "type_check"
+out	  },
+out	  {
+out	    "file": "a.b.mind",
+out	    "line": 2,
+out	    "col": 21,
+out	    "severity": "error",
+out	    "message": "unexpected `/`, expected an expression",
+out	    "rule_id": "type_check::E1001",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1

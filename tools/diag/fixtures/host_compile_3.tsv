@@ -1,0 +1,378 @@
+# Answers of mindc 0.10.6 (676fc904). Rows: see diag_replay.mind.
+case	special/text:eof_unclosed_string_wide_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=eof_unclosed_string_wide.mind
+rec	=fn main() -> i64 {\n    let s = "漢字😀
+num	0
+num	3
+num	42 43
+rec	parse
+rec	E1001
+rec	expected '"', found None
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected '"', found None
+err	  --> eof_unclosed_string_wide.mind:2:17
+err	   |     let s = "漢字😀
+err	   |                 ^
+end	1
+case	special/text:eof_unclosed_string_wide_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=1
+rec	=eof_unclosed_string_wide.mind
+rec	=fn main() -> i64 {\n    let s = "漢字😀
+num	0
+num	3
+num	2 17 1
+rec	parse
+rec	E1001
+rec	expected '"', found None
+rec	
+rec	
+rec	
+err	{"phase":"parse","code":"E1001","severity":"error","message":"expected '\\"', found None","span":{"file":"eof_unclosed_string_wide.mind","line":2,"column":17,"length":1},"notes":[],"help":null}
+end	1
+case	special/text:eof_unclosed_string_wide_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=eof_unclosed_string_wide.mind
+rec	=fn main() -> i64 {\n    let s = "漢字😀
+num	0
+num	3
+num	42 43
+rec	parse
+rec	E1001
+rec	expected '"', found None
+rec	
+rec	
+rec	
+err	error[parse][E1001]: expected '"', found None (eof_unclosed_string_wide.mind:2:17)
+end	1
+case	target/impl_missing_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=impl_missing.mind
+rec	=struct P {\n    a: i64,\n}\ntrait T {\n    fn m(self) -> i64\n}\nimpl T for P {\n}\nfn main() -> i64 {\n    return 0;\n}\n
+num	0
+num	3
+num	59 75
+rec	trait
+rec	E2707
+rec	`impl T for P` is missing method `m`
+rec	=An impl must define every method declared by the trait.
+rec	
+rec	
+err	error[trait][E2707]: `impl T for P` is missing method `m`
+err	  --> impl_missing.mind:7:1
+err	   | impl T for P {
+err	   | ^^^^^^^^^^^^^^
+err	help: An impl must define every method declared by the trait.
+end	1
+case	target/impl_missing_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=1
+rec	=impl_missing.mind
+rec	=struct P {\n    a: i64,\n}\ntrait T {\n    fn m(self) -> i64\n}\nimpl T for P {\n}\nfn main() -> i64 {\n    return 0;\n}\n
+num	0
+num	3
+num	59 75
+rec	trait
+rec	E2707
+rec	`impl T for P` is missing method `m`
+rec	=An impl must define every method declared by the trait.
+rec	
+rec	
+err	{"phase":"trait","code":"E2707","severity":"error","message":"`impl T for P` is missing method `m`","span":{"file":"impl_missing.mind","line":7,"column":1,"length":16},"notes":[],"help":"An impl must define every method declared by the trait."}
+end	1
+case	target/impl_missing_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=impl_missing.mind
+rec	=struct P {\n    a: i64,\n}\ntrait T {\n    fn m(self) -> i64\n}\nimpl T for P {\n}\nfn main() -> i64 {\n    return 0;\n}\n
+num	0
+num	3
+num	59 75
+rec	trait
+rec	E2707
+rec	`impl T for P` is missing method `m`
+rec	=An impl must define every method declared by the trait.
+rec	
+rec	
+err	error[trait][E2707]: `impl T for P` is missing method `m` (impl_missing.mind:7:1)
+end	1
+case	target/slice_float_driver
+arg	--report=compile
+arg	--format=human
+arg	--files=2
+rec	=slice_float.mind
+rec	=fn main() -> i64 {\n    let a: [i64; 4] = [1, 2, 3, 4];\n    let s = a[1.5..2];\n    let t = a[0..2.5];\n    return 0;\n}\n
+rec	=slice_float.mind
+rec	=fn main() -> i64 {\n    let a: [i64; 4] = [1, 2, 3, 4];\n    let s = a[1.5..2];\n    let t = a[0..2.5];\n    return 0;\n}\n
+num	0
+num	3
+num	3 15 3
+rec	type-check
+rec	E2030
+rec	range-slice bound must be an integer offset (usize-class); a float bound is not permitted
+rec	
+rec	
+rec	
+num	1
+num	3
+num	4 18 3
+rec	type-check
+rec	E2030
+rec	range-slice bound must be an integer offset (usize-class); a float bound is not permitted
+rec	
+rec	
+rec	
+err	error[type-check][E2030]: range-slice bound must be an integer offset (usize-class); a float bound is not permitted
+err	  --> slice_float.mind:3:15
+err	   |     let s = a[1.5..2];
+err	   |               ^^^
+err	error[type-check][E2030]: range-slice bound must be an integer offset (usize-class); a float bound is not permitted
+err	  --> slice_float.mind:4:18
+err	   |     let t = a[0..2.5];
+err	   |                  ^^^
+end	1
+case	tests/t1554.mind_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=t1554.mind
+rec	=#[bimap]\nenum E { A = "X", B = "X" }\n
+num	0
+num	3
+num	27 35
+rec	bimap
+rec	E2018
+rec	bimap duplicate value: "X" is paired by more than one variant of `E`
+rec	
+rec	
+rec	\x15\x00\x00\x00\x00\x00\x00\x00first bound at line 2
+err	error[bimap][E2018]: bimap duplicate value: "X" is paired by more than one variant of `E`
+err	  --> t1554.mind:2:19
+err	   | enum E { A = "X", B = "X" }
+err	   |                   ^^^^^^^^
+err	note: first bound at line 2
+end	1
+case	tests/t1554.mind_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=1
+rec	=t1554.mind
+rec	=#[bimap]\nenum E { A = "X", B = "X" }\n
+num	0
+num	3
+num	2 19 8
+rec	bimap
+rec	E2018
+rec	bimap duplicate value: "X" is paired by more than one variant of `E`
+rec	
+rec	
+rec	\x15\x00\x00\x00\x00\x00\x00\x00first bound at line 2
+err	{"phase":"bimap","code":"E2018","severity":"error","message":"bimap duplicate value: \\"X\\" is paired by more than one variant of `E`","span":{"file":"t1554.mind","line":2,"column":19,"length":8},"notes":["first bound at line 2"],"help":null}
+end	1
+case	tests/t1554.mind_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=t1554.mind
+rec	=#[bimap]\nenum E { A = "X", B = "X" }\n
+num	0
+num	3
+num	27 35
+rec	bimap
+rec	E2018
+rec	bimap duplicate value: "X" is paired by more than one variant of `E`
+rec	
+rec	
+rec	\x15\x00\x00\x00\x00\x00\x00\x00first bound at line 2
+err	error[bimap][E2018]: bimap duplicate value: "X" is paired by more than one variant of `E` (t1554.mind:2:19)
+end	1
+case	tests/t1950.mind_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=t1950.mind
+rec	={lets}    return a0\n
+num	0
+num	3
+num	1 5
+rec	type-check
+rec	E2001
+rec	unknown identifier `lets`
+rec	
+rec	
+rec	
+num	0
+num	3
+num	17 19
+rec	type-check
+rec	E2001
+rec	unknown identifier `a0`
+rec	
+rec	
+rec	
+err	error[type-check][E2001]: unknown identifier `lets`
+err	  --> t1950.mind:1:2
+err	   | {lets}    return a0
+err	   |  ^^^^
+err	error[type-check][E2001]: unknown identifier `a0`
+err	  --> t1950.mind:1:18
+err	   | {lets}    return a0
+err	   |                  ^^
+end	1
+case	tests/t1950.mind_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=2
+rec	=t1950.mind
+rec	={lets}    return a0\n
+rec	=t1950.mind
+rec	={lets}    return a0\n
+num	0
+num	3
+num	1 2 4
+rec	type-check
+rec	E2001
+rec	unknown identifier `lets`
+rec	
+rec	
+rec	
+num	1
+num	3
+num	1 18 2
+rec	type-check
+rec	E2001
+rec	unknown identifier `a0`
+rec	
+rec	
+rec	
+err	{"phase":"type-check","code":"E2001","severity":"error","message":"unknown identifier `lets`","span":{"file":"t1950.mind","line":1,"column":2,"length":4},"notes":[],"help":null}
+err	{"phase":"type-check","code":"E2001","severity":"error","message":"unknown identifier `a0`","span":{"file":"t1950.mind","line":1,"column":18,"length":2},"notes":[],"help":null}
+end	1
+case	tests/t1950.mind_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=t1950.mind
+rec	={lets}    return a0\n
+num	0
+num	3
+num	1 5
+rec	type-check
+rec	E2001
+rec	unknown identifier `lets`
+rec	
+rec	
+rec	
+num	0
+num	3
+num	17 19
+rec	type-check
+rec	E2001
+rec	unknown identifier `a0`
+rec	
+rec	
+rec	
+err	error[type-check][E2001]: unknown identifier `lets` (t1950.mind:1:2)
+err	error[type-check][E2001]: unknown identifier `a0` (t1950.mind:1:18)
+end	1
+case	tests/t2397.mind_compile-human
+arg	--report=compile
+arg	--format=human
+arg	--files=1
+rec	=t2397.mind
+rec	=let a = {m}; let b = {m};
+num	0
+num	3
+num	9 10
+rec	type-check
+rec	E2001
+rec	unknown identifier `m`
+rec	
+rec	
+rec	
+num	0
+num	3
+num	22 23
+rec	type-check
+rec	E2001
+rec	unknown identifier `m`
+rec	
+rec	
+rec	
+err	error[type-check][E2001]: unknown identifier `m`
+err	  --> t2397.mind:1:10
+err	   | let a = {m}; let b = {m};
+err	   |          ^
+err	error[type-check][E2001]: unknown identifier `m`
+err	  --> t2397.mind:1:23
+err	   | let a = {m}; let b = {m};
+err	   |                       ^
+end	1
+case	tests/t2397.mind_compile-json
+arg	--report=compile
+arg	--format=json
+arg	--files=2
+rec	=t2397.mind
+rec	=let a = {m}; let b = {m};
+rec	=t2397.mind
+rec	=let a = {m}; let b = {m};
+num	0
+num	3
+num	1 10 1
+rec	type-check
+rec	E2001
+rec	unknown identifier `m`
+rec	
+rec	
+rec	
+num	1
+num	3
+num	1 23 1
+rec	type-check
+rec	E2001
+rec	unknown identifier `m`
+rec	
+rec	
+rec	
+err	{"phase":"type-check","code":"E2001","severity":"error","message":"unknown identifier `m`","span":{"file":"t2397.mind","line":1,"column":10,"length":1},"notes":[],"help":null}
+err	{"phase":"type-check","code":"E2001","severity":"error","message":"unknown identifier `m`","span":{"file":"t2397.mind","line":1,"column":23,"length":1},"notes":[],"help":null}
+end	1
+case	tests/t2397.mind_compile-short
+arg	--report=compile
+arg	--format=short
+arg	--files=1
+rec	=t2397.mind
+rec	=let a = {m}; let b = {m};
+num	0
+num	3
+num	9 10
+rec	type-check
+rec	E2001
+rec	unknown identifier `m`
+rec	
+rec	
+rec	
+num	0
+num	3
+num	22 23
+rec	type-check
+rec	E2001
+rec	unknown identifier `m`
+rec	
+rec	
+rec	
+err	error[type-check][E2001]: unknown identifier `m` (t2397.mind:1:10)
+err	error[type-check][E2001]: unknown identifier `m` (t2397.mind:1:23)
+end	1

@@ -1,0 +1,162 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Self-check of the requests that are refused: an option that is none, an option of
+// another report, a reporter word that the host does not know, and a column that is too
+// large.
+
+import diag_buf;
+import diag_wire;
+import diag_report;
+import diag_answer;
+import diag_args;
+import diag_word;
+import diag_request;
+import diag_case;
+
+fn cr_buffer(s: String) -> i64 {
+    let o: i64 = dg_new();
+    dg_text(o, s);
+    o
+}
+
+// 1 when the arguments are right. An empty text is no argument.
+fn cr_right(one: String, two: String, three: String) -> i64 {
+    let body: i64 = dg_new();
+    let mut args: i64 = 0;
+    if one.len > 0 {
+        dw_record(body, cr_buffer(one));
+        args = args + 1;
+    }
+    if two.len > 0 {
+        dw_record(body, cr_buffer(two));
+        args = args + 1;
+    }
+    if three.len > 0 {
+        dw_record(body, cr_buffer(three));
+        args = args + 1;
+    }
+    db_right(dw_records(dg_addr(body), dg_len(body)), args)
+}
+
+fn cr_options(c: i64) -> i64 {
+    cs_is(c, "an option that is none", cr_right("--report=check", "--fromat=json", ""), 0);
+    cs_is(c, "an argument that is no option", cr_right("--report=check", "json", ""), 0);
+    cs_is(c, "a terminal that is none", cr_right("--report=compile", "--terminal=outx", ""), 0);
+    cs_is(c, "a variable that is none", cr_right("--report=compile", "--env=TERM=x", ""), 0);
+    cs_is(c, "no report", cr_right("--files=0", "", ""), 0);
+    cs_is(c, "a report that is none, alone", cr_right("--report=x", "", ""), 0);
+    cs_is(c, "two reports", cr_right("--report=check", "--report=fix", ""), 0);
+    cs_is(c, "a format twice", cr_right("--report=check", "--format=json", "--format=lsp"), 0);
+    cs_is(c, "a status for check", cr_right("--report=check", "--status=3", ""), 0);
+    cs_is(c, "a status that is no number for check", cr_right("--report=check", "--status=x", ""), 0);
+    cs_is(c, "a count of changed files for check", cr_right("--report=check", "--fixed=1", ""), 0);
+    cs_is(c, "a colour for check", cr_right("--report=check", "--color=always", ""), 0);
+    cs_is(c, "a variable for early", cr_right("--report=early", "--env=NO_COLOR=1", ""), 0);
+    cs_is(c, "a terminal for layout", cr_right("--report=layout", "--terminal=out", ""), 0);
+    cs_is(c, "a format for fix", cr_right("--report=fix", "--format=json", ""), 0);
+    cs_is(c, "a format for refusal", cr_right("--report=refusal", "--format=json", ""), 0);
+    cs_is(c, "a format for cause", cr_right("--report=cause", "--format=json", ""), 0)
+}
+
+// The other side of each rule above: these arguments are right.
+fn cr_owned(c: i64) -> i64 {
+    cs_is(c, "check with its options", cr_right("--report=check", "--format=json", "--files=0"), 1);
+    cs_is(c, "compile with a colour", cr_right("--report=compile", "--color=x", "--env=CLICOLOR_FORCE=1"), 1);
+    cs_is(c, "compile on two terminals", cr_right("--report=compile", "--terminal=out", "--terminal=err"), 1);
+    cs_is(c, "two variables", cr_right("--report=compile", "--env=CLICOLOR=1", "--env=MINDC_COLOR=x"), 1);
+    cs_is(c, "refusal with a status", cr_right("--status=3", "--report=refusal", ""), 1);
+    cs_is(c, "fix with a count", cr_right("--report=fix", "--fixed=1", ""), 1);
+    cs_is(c, "early with a format", cr_right("--report=early", "--format=lsp", ""), 1);
+    cs_is(c, "layout with a format", cr_right("--report=layout", "--format=lsp", ""), 1);
+    cs_is(c, "cause with a count of files", cr_right("--report=cause", "--files=1", ""), 1)
+}
+
+// The text of the host for the reporter word `word`, between the list of the words and the
+// last line: the tip, or nothing.
+fn cr_tip(c: i64, word: String, near: String) -> i64 {
+    let o: i64 = dg_new();
+    dv_refusal(o, cr_buffer(word));
+    let want: i64 = dg_new();
+    dg_text(want, "error: invalid value '");
+    dg_text(want, word);
+    dg_text(want, "' for '--reporter <REPORTER>'\n  [possible values: human, json, lsp]\n\n");
+    if near.len > 0 {
+        dg_text(want, "  tip: a similar value exists: '");
+        dg_text(want, near);
+        dg_text(want, "'\n\n")
+    }
+    dg_text(want, "For more information, try '--help'.\n");
+    cs_match(c, cr_buffer(word), ", the refusal of the word", o, want)
+}
+
+// Each answer here is the one that `mindc check --reporter` gave.
+fn cr_words(c: i64) -> i64 {
+    cr_tip(c, "jsn", "json");
+    cr_tip(c, "Json", "json");
+    cr_tip(c, "son", "json");
+    cr_tip(c, "josn", "json");
+    cr_tip(c, "lson", "json");
+    cr_tip(c, "jsp", "lsp");
+    cr_tip(c, "Lsp", "lsp");
+    cr_tip(c, "ls", "lsp");
+    cr_tip(c, "splu", "lsp");
+    cr_tip(c, "humon", "human");
+    cr_tip(c, "hu", "human");
+    cr_tip(c, "jsonnnnnn", "json");
+    cr_tip(c, "lsplsp", "lsp");
+    cr_tip(c, "sp", "");
+    cr_tip(c, "sj", "");
+    cr_tip(c, "nsoj", "");
+    cr_tip(c, "humxxxx", "");
+    cr_tip(c, "uhhna", "human");
+    cr_tip(c, "lspxxxxxxxxxxxxxxxxxxxxxxxxxxx", "lsp");
+    cr_tip(c, "lspxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "");
+    cr_tip(c, "HUMAN", "");
+    cr_tip(c, "namuh", "")
+}
+
+// A check request with one finding at line 1 and the column `column`.
+fn cr_column(column: i64) -> i64 {
+    let body: i64 = dg_new();
+    dw_record(body, cr_buffer("--report=check"));
+    let word: i64 = dg_new();
+    dw_word(word, 0 - 1);
+    dw_record(body, word);
+    let severity: i64 = dg_new();
+    dw_word(severity, 3);
+    dw_record(body, severity);
+    let place: i64 = dg_new();
+    dw_word(place, 1);
+    dw_word(place, column);
+    dw_word(place, 1);
+    dw_record(body, place);
+    let mut i: i64 = 0;
+    while i < 6 {
+        dw_record(body, dg_new());
+        i = i + 1;
+    }
+    let b: i64 = dg_new();
+    dg_text(b, "MINDREQ1");
+    dw_word(b, dg_len(body));
+    dw_word(b, 1);
+    dg_join(b, body);
+    da_report(b)
+}
+
+fn cr_places(c: i64) -> i64 {
+    let mut answered: i64 = 0;
+    if cr_column(dq_columns()) != 0 {
+        answered = 1;
+    }
+    cs_is(c, "the largest column", answered, 1);
+    cs_is(c, "a column above the largest", cr_column(dq_columns() + 1), 0)
+}
+
+pub fn cr_all(c: i64) -> i64 {
+    cr_options(c);
+    cr_owned(c);
+    cr_words(c);
+    cr_places(c)
+}

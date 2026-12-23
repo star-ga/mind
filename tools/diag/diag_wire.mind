@@ -1,0 +1,144 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The request and the answer of a tool: records of a length word and bytes, little-endian.
+//
+//   request = "MINDREQ1" | size of the records | count of arguments | records
+//   answer  = "MINDANS1" | size of the records | status            | records
+
+import diag_buf;
+
+pub fn dw_word(o: i64, v: i64) -> i64 {
+    let to: i64 = dg_reserve(o, 8);
+    __mind_store_i64(to, v);
+    dg_grew(o, 8)
+}
+
+pub fn dw_record(o: i64, b: i64) -> i64 {
+    dw_word(o, dg_len(b));
+    dg_join(o, b)
+}
+
+// All bytes of the file descriptor, or 0 when a read fails.
+pub fn dw_read(fd: i64) -> i64 {
+    let b: i64 = dg_new();
+    let mut n: i64 = 1;
+    while n > 0 {
+        let to: i64 = dg_reserve(b, 65536);
+        n = __mind_read(fd, to, 65536, 0 - 1);
+        if n < 0 {
+            return 0;
+        }
+        dg_grew(b, n)
+    }
+    b
+}
+
+// 0 when all bytes are written, else -1.
+pub fn dw_write(fd: i64, b: i64) -> i64 {
+    let mut done: i64 = 0;
+    while done < dg_len(b) {
+        let n: i64 = __mind_write(fd, dg_addr(b) + done, dg_len(b) - done, 0 - 1);
+        if n <= 0 {
+            return 0 - 1;
+        }
+        done = done + n;
+    }
+    0
+}
+
+// The records in [at, at + size) as pairs of address and length, or 0 when a length
+// passes the end.
+pub fn dw_records(at: i64, size: i64) -> i64 {
+    let list: i64 = dg_new();
+    let mut i: i64 = 0;
+    while i < size {
+        if size - i < 8 {
+            return 0;
+        }
+        let n: i64 = __mind_load_i64(at + i);
+        if n < 0 || n > size - i - 8 {
+            return 0;
+        }
+        dg_push(list, at + i + 8);
+        dg_push(list, n);
+        i = i + 8 + n;
+    }
+    list
+}
+
+// The records of a request, or 0 when it is not well formed.
+pub fn dw_request(b: i64) -> i64 {
+    let n: i64 = dg_len(b);
+    if n < 24 {
+        return 0;
+    }
+    let at: i64 = dg_addr(b);
+    if dg_is(at, 8, "MINDREQ1") == 0 || __mind_load_i64(at + 8) != n - 24 {
+        return 0;
+    }
+    let list: i64 = dw_records(at + 24, n - 24);
+    if list == 0 {
+        return 0;
+    }
+    let args: i64 = __mind_load_i64(at + 16);
+    if args < 0 || args > dw_count(list) {
+        return 0;
+    }
+    list
+}
+
+pub fn dw_args(b: i64) -> i64 {
+    __mind_load_i64(dg_addr(b) + 16)
+}
+
+pub fn dw_count(list: i64) -> i64 {
+    dg_len(list) / 2
+}
+
+pub fn dw_at(list: i64, i: i64) -> i64 {
+    dg_at(list, i * 2)
+}
+
+pub fn dw_len(list: i64, i: i64) -> i64 {
+    dg_at(list, i * 2 + 1)
+}
+
+// The number in the bytes, or -1 when they are no decimal number.
+pub fn dw_decimal(at: i64, n: i64) -> i64 {
+    if n < 1 || n > 18 {
+        return 0 - 1;
+    }
+    let mut i: i64 = 0;
+    let mut v: i64 = 0;
+    while i < n {
+        let b: i64 = __mind_load_i8(at + i);
+        if b < 48 || b > 57 {
+            return 0 - 1;
+        }
+        v = v * 10 + b - 48;
+        i = i + 1;
+    }
+    v
+}
+
+// The value of the argument that starts with `name` as a buffer, or 0.
+pub fn dw_value(list: i64, args: i64, name: String) -> i64 {
+    let mut i: i64 = 0;
+    while i < args {
+        if dg_starts(dw_at(list, i), dw_len(list, i), name) == 1 {
+            return dg_from(dw_at(list, i) + name.len, dw_len(list, i) - name.len);
+        }
+        i = i + 1;
+    }
+    0
+}
+
+pub fn dw_number(list: i64, args: i64, name: String, other: i64) -> i64 {
+    let v: i64 = dw_value(list, args, name);
+    if v == 0 {
+        return other;
+    }
+    dw_decimal(dg_addr(v), dg_len(v))
+}

@@ -1,0 +1,157 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Findings from the records of a request.
+//
+// After the arguments come two records for each file, the count of `--files=N`:
+//   "=" path ("" for a source with no name), "=" text ("" when the caller has no text)
+// and then nine records for each finding:
+//   1 file number (a word, -1 for none)       2 severity (a word, see diag_set)
+//   3 place: "" for none, two words (start, end) or three (line, column, length)
+//   4 phase   5 code   6 message   7 help: "" for none, "=" text
+//   8 fix: "" for none, two words (start, end) and the new text   9 notes, as records
+
+import diag_buf;
+import diag_set;
+import diag_wire;
+
+fn dq_option_length(n: i64) -> i64 {
+    n - 1
+}
+
+// Add the files. The result is 0, or -1 for a record that does not start with `=`.
+fn dq_files(s: i64, list: i64, from: i64, count: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < count {
+        let p: i64 = from + i * 2;
+        let q: i64 = p + 1;
+        if dq_option(list, p) < 0 || dq_option(list, q) < 0 {
+            return 0 - 1;
+        }
+        let path_len: i64 = dq_option_length(dw_len(list, p));
+        let text_len: i64 = dq_option_length(dw_len(list, q));
+        ds_file(s, dw_at(list, p) + 1, path_len, dw_at(list, q) + 1, text_len);
+        i = i + 1;
+    }
+    0
+}
+
+// 0 for an empty record, 1 for `=` and a text, -1 for all others.
+fn dq_option(list: i64, i: i64) -> i64 {
+    if dw_len(list, i) == 0 {
+        return 0;
+    }
+    if __mind_load_i8(dw_at(list, i)) == 61 {
+        return 1;
+    }
+    0 - 1
+}
+
+// The largest column that a place with a line and a column may name. The human report
+// writes a blank for each column before the carets, so a larger number is no report.
+pub fn dq_columns() -> i64 {
+    16777216
+}
+
+// The place of a finding. The result is 0, or -1 when the record is wrong.
+fn dq_place(s: i64, d: i64, at: i64, n: i64) -> i64 {
+    if n == 0 {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(at);
+    if n == 24 {
+        let col: i64 = __mind_load_i64(at + 8);
+        let size: i64 = __mind_load_i64(at + 16);
+        if a < 1 || col < 1 || col > dq_columns() || size < 1 {
+            return 0 - 1;
+        }
+        return ds_place(d, a, col, size);
+    }
+    if n != 16 || dd_file(d) < 0 || a < 0 {
+        return 0 - 1;
+    }
+    if df_size(dg_at(ds_files(s), dd_file(d))) < 0 {
+        return 0 - 1;
+    }
+    ds_span(s, d, a, __mind_load_i64(at + 8))
+}
+
+fn dq_notes(d: i64, at: i64, n: i64) -> i64 {
+    let notes: i64 = dw_records(at, n);
+    if notes == 0 {
+        return 0 - 1;
+    }
+    let mut i: i64 = 0;
+    while i < dw_count(notes) {
+        ds_note(d, dw_at(notes, i), dw_len(notes, i));
+        i = i + 1;
+    }
+    0
+}
+
+fn dq_fix(d: i64, at: i64, n: i64) -> i64 {
+    if n == 0 {
+        return 0;
+    }
+    if n < 16 {
+        return 0 - 1;
+    }
+    ds_fix(d, __mind_load_i64(at), __mind_load_i64(at + 8), at + 16, n - 16)
+}
+
+// Add the finding whose nine records start at `i`. The result is 0, or -1.
+fn dq_finding(s: i64, list: i64, i: i64) -> i64 {
+    if dw_len(list, i) != 8 || dw_len(list, i + 1) != 8 {
+        return 0 - 1;
+    }
+    let file: i64 = __mind_load_i64(dw_at(list, i));
+    let severity: i64 = __mind_load_i64(dw_at(list, i + 1));
+    if file < 0 - 1 || file >= dg_len(ds_files(s)) || severity < 0 || severity > ds_remark() {
+        return 0 - 1;
+    }
+    let phase: i64 = dg_from(dw_at(list, i + 3), dw_len(list, i + 3));
+    let code: i64 = dg_from(dw_at(list, i + 4), dw_len(list, i + 4));
+    let d: i64 = ds_add_at(s, file, severity, phase, code);
+    ds_message(d, dw_at(list, i + 5), dw_len(list, i + 5));
+    if dq_option(list, i + 6) < 0 {
+        return 0 - 1;
+    }
+    if dq_option(list, i + 6) == 1 {
+        ds_help(d, dw_at(list, i + 6) + 1, dw_len(list, i + 6) - 1)
+    }
+    if dq_place(s, d, dw_at(list, i + 2), dw_len(list, i + 2)) < 0 {
+        return 0 - 1;
+    }
+    if dq_fix(d, dw_at(list, i + 7), dw_len(list, i + 7)) < 0 {
+        return 0 - 1;
+    }
+    dq_notes(d, dw_at(list, i + 8), dw_len(list, i + 8))
+}
+
+// The set of a request, or 0 when a record is wrong.
+pub fn dq_set(list: i64, args: i64) -> i64 {
+    let files: i64 = dw_number(list, args, "--files=", 0);
+    if files < 0 || files > dw_count(list) {
+        return 0;
+    }
+    let first: i64 = args + files * 2;
+    if first > dw_count(list) {
+        return 0;
+    }
+    if (dw_count(list) - first) % 9 != 0 {
+        return 0;
+    }
+    let s: i64 = ds_new();
+    if dq_files(s, list, args, files) < 0 {
+        return 0;
+    }
+    let mut i: i64 = first;
+    while i < dw_count(list) {
+        if dq_finding(s, list, i) < 0 {
+            return 0;
+        }
+        i = i + 9;
+    }
+    s
+}

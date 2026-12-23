@@ -1,0 +1,366 @@
+# Answers of mindc 0.10.6 (676fc904). Rows: see diag_replay.mind.
+case	a_name_that_is_not_UTF-8__1_check-human
+arg	--report=check
+arg	--format=human
+arg	--files=1
+rec	=./\x80a\xbfa\xc0\x80a\xc1\xbfa\xc2a\xc2\xc0a\xe0\x9f\xbfa\xe0\xa0a\xe1\x80a\xe1\x80\xc0a\xe1\x7fa\xed\xa0\x80a\xed\x9f\xc0a\xef\xbfa\xf0\x8f\xbf\xbfa\xf0\x90\x80a\xf0\x90a\xf1\x80\x80\xc0a\xf1\x80\x7fa\xf4\x90\x80\x80a\xf4\x8f\xbfa\xf5\x80a\xffa\xf0.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 31
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+out	./�a�a��a��a�a��a���a�a�a��a�\x7fa���a��a�a����a�a�a��a�\x7fa����a�a��a�a�.mind:2:12: error: unknown identifier `nope` — did you mean `None`? [type_check::E2002]
+end	1
+case	a_name_that_is_not_UTF-8__1_check-json
+arg	--report=check
+arg	--format=json
+arg	--files=1
+rec	=./\x80a\xbfa\xc0\x80a\xc1\xbfa\xc2a\xc2\xc0a\xe0\x9f\xbfa\xe0\xa0a\xe1\x80a\xe1\x80\xc0a\xe1\x7fa\xed\xa0\x80a\xed\x9f\xc0a\xef\xbfa\xf0\x8f\xbf\xbfa\xf0\x90\x80a\xf0\x90a\xf1\x80\x80\xc0a\xf1\x80\x7fa\xf4\x90\x80\x80a\xf4\x8f\xbfa\xf5\x80a\xffa\xf0.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 31
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+err	error[check]: JSON serialisation failed: path contains invalid UTF-8 characters
+end	1
+case	a_name_that_is_not_UTF-8__1_check-lsp
+arg	--report=check
+arg	--format=lsp
+arg	--files=1
+rec	=./\x80a\xbfa\xc0\x80a\xc1\xbfa\xc2a\xc2\xc0a\xe0\x9f\xbfa\xe0\xa0a\xe1\x80a\xe1\x80\xc0a\xe1\x7fa\xed\xa0\x80a\xed\x9f\xc0a\xef\xbfa\xf0\x8f\xbf\xbfa\xf0\x90\x80a\xf0\x90a\xf1\x80\x80\xc0a\xf1\x80\x7fa\xf4\x90\x80\x80a\xf4\x8f\xbfa\xf5\x80a\xffa\xf0.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 31
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "type_check::E2002",
+out	    "message": "unknown identifier `nope` — did you mean `None`?",
+out	    "range": {
+out	      "end": {
+out	        "character": 11,
+out	        "line": 1
+out	      },
+out	      "start": {
+out	        "character": 11,
+out	        "line": 1
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://./�a�a��a��a�a��a���a�a�a��a�\x7fa���a��a�a����a�a�a��a�\x7fa����a�a��a�a�.mind"
+out	  }
+out	]
+end	1
+case	a_name_that_is_not_UTF-8__2_check-human
+arg	--report=check
+arg	--format=human
+arg	--files=1
+rec	=./\xf0\x90\x80.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 31
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+out	./�.mind:2:12: error: unknown identifier `nope` — did you mean `None`? [type_check::E2002]
+end	1
+case	a_name_that_is_not_UTF-8__2_check-json
+arg	--report=check
+arg	--format=json
+arg	--files=1
+rec	=./\xf0\x90\x80.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 31
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+err	error[check]: JSON serialisation failed: path contains invalid UTF-8 characters
+end	1
+case	a_name_that_is_not_UTF-8__2_check-lsp
+arg	--report=check
+arg	--format=lsp
+arg	--files=1
+rec	=./\xf0\x90\x80.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 31
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "type_check::E2002",
+out	    "message": "unknown identifier `nope` — did you mean `None`?",
+out	    "range": {
+out	      "end": {
+out	        "character": 11,
+out	        "line": 1
+out	      },
+out	      "start": {
+out	        "character": 11,
+out	        "line": 1
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://./�.mind"
+out	  }
+out	]
+end	1
+case	a_name_that_is_not_UTF-8__3_check-human
+arg	--report=check
+arg	--format=human
+arg	--files=1
+rec	=./\xe2\x82.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 31
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+out	./�.mind:2:12: error: unknown identifier `nope` — did you mean `None`? [type_check::E2002]
+end	1
+case	a_name_that_is_not_UTF-8__3_check-json
+arg	--report=check
+arg	--format=json
+arg	--files=1
+rec	=./\xe2\x82.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 31
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+err	error[check]: JSON serialisation failed: path contains invalid UTF-8 characters
+end	1
+case	a_name_that_is_not_UTF-8__3_check-lsp
+arg	--report=check
+arg	--format=lsp
+arg	--files=1
+rec	=./\xe2\x82.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 31
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "type_check::E2002",
+out	    "message": "unknown identifier `nope` — did you mean `None`?",
+out	    "range": {
+out	      "end": {
+out	        "character": 11,
+out	        "line": 1
+out	      },
+out	      "start": {
+out	        "character": 11,
+out	        "line": 1
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://./�.mind"
+out	  }
+out	]
+end	1
+case	a_name_with_the_first_and_the_last_character_of_each_length_check-human
+arg	--report=check
+arg	--format=human
+arg	--files=1
+rec	=./\x7f\xc2\x80߿ࠀ࿿က쿿퀀퟿￿𐀀𿿿񀀀󿿿􀀀􏿿.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 31
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+out	./\x7f\xc2\x80߿ࠀ࿿က쿿퀀퟿￿𐀀𿿿񀀀󿿿􀀀􏿿.mind:2:12: error: unknown identifier `nope` — did you mean `None`? [type_check::E2002]
+end	1
+case	a_name_with_the_first_and_the_last_character_of_each_length_check-json
+arg	--report=check
+arg	--format=json
+arg	--files=1
+rec	=./\x7f\xc2\x80߿ࠀ࿿က쿿퀀퟿￿𐀀𿿿񀀀󿿿􀀀􏿿.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 31
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "./\x7f\xc2\x80߿ࠀ࿿က쿿퀀퟿￿𐀀𿿿񀀀󿿿􀀀􏿿.mind",
+out	    "line": 2,
+out	    "col": 12,
+out	    "severity": "error",
+out	    "message": "unknown identifier `nope` — did you mean `None`?",
+out	    "rule_id": "type_check::E2002",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	a_name_with_the_first_and_the_last_character_of_each_length_check-lsp
+arg	--report=check
+arg	--format=lsp
+arg	--files=1
+rec	=./\x7f\xc2\x80߿ࠀ࿿က쿿퀀퟿￿𐀀𿿿񀀀󿿿􀀀􏿿.mind
+rec	=fn main() -> i64 {\n    return nope;\n}\n
+num	0
+num	3
+num	30 31
+rec	type-check
+rec	E2002
+rec	unknown identifier `nope` — did you mean `None`?
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "type_check::E2002",
+out	    "message": "unknown identifier `nope` — did you mean `None`?",
+out	    "range": {
+out	      "end": {
+out	        "character": 11,
+out	        "line": 1
+out	      },
+out	      "start": {
+out	        "character": 11,
+out	        "line": 1
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://./\x7f\xc2\x80߿ࠀ࿿က쿿퀀퟿￿𐀀𿿿񀀀󿿿􀀀􏿿.mind"
+out	  }
+out	]
+end	1
+case	a_span_with_no_byte__check_check-human
+arg	--report=check
+arg	--format=human
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    return 0;\n
+num	0
+num	3
+num	30 30
+rec	type-check
+rec	E1001
+rec	expected '}', found None
+rec	
+rec	
+rec	
+out	a.mind:3:1: error: expected '}', found None [type_check::E1001]
+end	1
+case	a_span_with_no_byte__check_check-json
+arg	--report=check
+arg	--format=json
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    return 0;\n
+num	0
+num	3
+num	30 30
+rec	type-check
+rec	E1001
+rec	expected '}', found None
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "a.mind",
+out	    "line": 3,
+out	    "col": 1,
+out	    "severity": "error",
+out	    "message": "expected '}', found None",
+out	    "rule_id": "type_check::E1001",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	a_span_with_no_byte__check_check-lsp
+arg	--report=check
+arg	--format=lsp
+arg	--files=1
+rec	=a.mind
+rec	=fn f() -> i64 {\n    return 0;\n
+num	0
+num	3
+num	30 30
+rec	type-check
+rec	E1001
+rec	expected '}', found None
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "type_check::E1001",
+out	    "message": "expected '}', found None",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 2
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 2
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://a.mind"
+out	  }
+out	]
+end	1

@@ -1,0 +1,207 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The findings and lines of `mindc check` whose text belongs to the command itself and not
+// to a rule: a source that it cannot read or place, the layout findings, the remark on files outside
+// the project, and `--fix`.
+
+import diag_buf;
+import diag_lines;
+import diag_set;
+
+// The path `path` of the command line names nothing. `file` is the first path, or -1.
+pub fn dt_absent(s: i64, file: i64, path: i64, path_len: i64) -> i64 {
+    let d: i64 = ds_add(s, file, ds_error(), "check", "");
+    ds_message_text(d, "'");
+    ds_message_path(d, path, path_len);
+    ds_message_text(d, "' does not exist");
+    d
+}
+
+// The path `path` cannot be read. `reason` is a buffer with the words of the system.
+pub fn dt_unread(s: i64, file: i64, path: i64, path_len: i64, reason: i64) -> i64 {
+    let d: i64 = ds_add(s, file, ds_error(), "check", "");
+    ds_message_path(d, path, path_len);
+    ds_message_text(d, ": ");
+    ds_message(d, dg_addr(reason), dg_len(reason));
+    d
+}
+
+// A file that imports local modules while no project holds it. `names` is a list of buffers,
+// each one import as it is written with dots, in the order of the report.
+pub fn dt_no_project(s: i64, file: i64, names: i64) -> i64 {
+    let d: i64 = ds_add(s, file, ds_error(), "type-check", "E2042");
+    ds_message_text(d, "local import(s) ");
+    let mut i: i64 = 0;
+    while i < dg_len(names) {
+        if i > 0 {
+            ds_message_text(d, ", ")
+        }
+        ds_message(d, dg_addr(dg_at(names, i)), dg_len(dg_at(names, i)));
+        i = i + 1;
+    }
+    ds_message_text(d, " require an enclosing Mind.toml project that declares the source set; ");
+    ds_message_text(d, "add a Mind.toml in the file's directory or a parent");
+    d
+}
+
+// The offset of the first byte that differs, or the length of the shorter text.
+fn dt_first(a: i64, alen: i64, b: i64, blen: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < alen && i < blen {
+        if __mind_load_i8(a + i) != __mind_load_i8(b + i) {
+            return i;
+        }
+        i = i + 1;
+    }
+    i
+}
+
+// Compare the text of file `file` with its layout. When they differ, add `fmt::drift` at the
+// first byte that differs. The result is the record, or 0 when the layout is right.
+pub fn dt_drift(s: i64, file: i64, layout: i64, layout_len: i64) -> i64 {
+    let f: i64 = dg_at(ds_files(s), file);
+    if dg_same(df_text(f), df_size(f), layout, layout_len) == 1 {
+        return 0;
+    }
+    let at: i64 = dt_first(df_text(f), df_size(f), layout, layout_len);
+    let d: i64 = ds_add(s, file, ds_error(), "fmt", "fmt::drift");
+    ds_message_text(d, "file is not formatted; run `mindc fmt` to fix");
+    ds_help_text(d, "run `mindc fmt <file>` to auto-format");
+    ds_span(s, d, at, at + 1);
+    d
+}
+
+// A file whose layout would lose the constructs `names` (a list of buffers).
+pub fn dt_unformattable(s: i64, file: i64, names: i64) -> i64 {
+    let d: i64 = ds_add(s, file, ds_warning(), "fmt", "fmt::unformattable");
+    ds_message_text(d, "the formatter cannot lay out this file without dropping `");
+    let mut i: i64 = 0;
+    while i < dg_len(names) {
+        if i > 0 {
+            ds_message_text(d, "`, `")
+        }
+        ds_message(d, dg_addr(dg_at(names, i)), dg_len(dg_at(names, i)));
+        i = i + 1;
+    }
+    ds_message_text(d, "`, so its formatting was not checked");
+    d
+}
+
+// The names in [at, at + n), one on each line, as a list of buffers.
+fn dt_names(at: i64, n: i64) -> i64 {
+    let names: i64 = dg_new();
+    let mut i: i64 = 0;
+    while i < n {
+        dg_push(names, dg_from(at + i, dn_end(at, n, i) - i));
+        i = dn_after(at, n, i);
+    }
+    names
+}
+
+// The files of the set are pairs: a source, and its layout under the same path. A layout with
+// no text is one that would drop source: its path is then the list of the dropped constructs,
+// one on each line. Add the finding of each pair. The result is 0, or -1 for a source with no
+// text or a layout with no text and no list.
+pub fn dt_layouts(s: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i + 1 < dg_len(ds_files(s)) {
+        let layout: i64 = dg_at(ds_files(s), i + 1);
+        if df_size(dg_at(ds_files(s), i)) < 0 || df_size(layout) < 0 && df_path(layout) == 0 {
+            return 0 - 1;
+        }
+        if df_size(layout) < 0 {
+            let lost: i64 = df_path(layout);
+            dt_unformattable(s, i, dt_names(dg_addr(lost), dg_len(lost)))
+        } else {
+            dt_drift(s, i, df_text(layout), df_size(layout))
+        }
+        i = i + 2;
+    }
+    0
+}
+
+// `count` files below `root` are not in the source set of the project.
+pub fn dt_outside(s: i64, count: i64, root: i64, root_len: i64) -> i64 {
+    let d: i64 = ds_add(s, 0 - 1, ds_remark(), "check", "");
+    dg_num(dd_message(d), count);
+    ds_message_text(d, " .mind file(s) below ");
+    ds_message_path(d, root, root_len);
+    ds_message_text(d, " are not in the project source set; this check did not examine them");
+    ds_message_text(d, " (give a file or a directory to check them)");
+    d
+}
+
+// The working directory cannot be read. `reason` is a buffer.
+pub fn dt_no_directory(s: i64, reason: i64) -> i64 {
+    let d: i64 = ds_add(s, 0 - 1, ds_error(), "check", "");
+    ds_message_text(d, "cannot read current directory: ");
+    ds_message(d, dg_addr(reason), dg_len(reason));
+    d
+}
+
+// `--fix` gave up on one file. `step` is `cannot read`, `cannot write`, `format error` or
+// `fix produced invalid UTF-8`, and `reason` is a buffer.
+pub fn dt_failed(s: i64, path: i64, path_len: i64, step: String, reason: i64) -> i64 {
+    let d: i64 = dt_unread(s, 0 - 1, path, path_len, dg_from(step.addr, step.len));
+    ds_message_text(d, ": ");
+    ds_message(d, dg_addr(reason), dg_len(reason));
+    d
+}
+
+// The range of a fix is not in the source, which has `size` bytes.
+pub fn dt_fix_range(s: i64, path: i64, path_len: i64, start: i64, end: i64, size: i64) -> i64 {
+    let o: i64 = dg_new();
+    dg_text(o, "fix range ");
+    dg_num(o, start);
+    dg_text(o, "..");
+    dg_num(o, end);
+    dg_text(o, " out of bounds (source len ");
+    dg_num(o, size);
+    dg_byte(o, 41);
+    dt_unread(s, 0 - 1, path, path_len, o)
+}
+
+// The rounds of `--fix` for one file. A file that still changes after them is reported.
+pub fn dt_rounds() -> i64 {
+    5
+}
+
+pub fn dt_unsettled(s: i64, path: i64, path_len: i64) -> i64 {
+    let d: i64 = ds_add(s, 0 - 1, ds_warning(), "check", "");
+    ds_message_text(d, "--fix did not converge after ");
+    dg_num(dd_message(d), dt_rounds());
+    ds_message_text(d, " iterations for ");
+    ds_message_path(d, path, path_len);
+    d
+}
+
+pub fn dt_unsettled_run(s: i64) -> i64 {
+    let d: i64 = ds_add(s, 0 - 1, ds_warning(), "check", "");
+    ds_message_text(d, "some files did not converge in ");
+    dg_num(dd_message(d), dt_rounds());
+    ds_message_text(d, " iterations");
+    d
+}
+
+fn dt_plural(o: i64, n: i64) -> i64 {
+    if n != 1 {
+        dg_byte(o, 115)
+    }
+    0
+}
+
+// The last line of `--fix`, on the standard output. The status of the run is 1 when a
+// finding is left, else 0.
+pub fn dt_fixed(o: i64, files: i64, left: i64) -> i64 {
+    dg_text(o, "Fixed ");
+    dg_num(o, files);
+    dg_text(o, " file");
+    dt_plural(o, files);
+    dg_text(o, ", ");
+    dg_num(o, left);
+    dg_text(o, " unfixable diagnostic");
+    dt_plural(o, left);
+    dg_text(o, " remaining.\n")
+}

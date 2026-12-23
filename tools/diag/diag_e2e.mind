@@ -1,0 +1,209 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The end-to-end check of the tool: it runs the BUILT program as a process for each case of
+// a table (diag_table) and compares every byte that comes out. A program with its own `main`,
+// not a part of the tool.
+//
+//     mindc build --backend native --out diag
+//     mindc build --backend native --out e2e diag_e2e.mind
+//     cat fixtures/host_*.tsv fixtures/e2e.tsv | ./e2e ./diag
+//
+// For each case it sends the request to the standard input of the program. It expects on the
+// standard output one answer (diag_wire) with the output, the error output and the exit
+// status that `mindc` gave, an empty error output, exit status 0, and no more than 64 MiB
+// of memory. A refused request expects exit status 1 and no byte. The rows `run` change the
+// way of the run:
+//   parts    the standard output is a pipe of 4096 bytes and the program is stopped in its
+//            write, so that the answer takes more than one write call. The check reads the
+//            count of the calls.
+//   closed   the standard output cannot be written: exit status 2 and no byte
+//   deaf     the standard input cannot be read: exit status 1 and no byte
+// The check stops after 5 wrong programs.
+// Exit 0 = all runs are right, 1 = a difference or no case, 2 = a row or the call is wrong.
+
+import diag_buf;
+import diag_wire;
+import diag_case;
+import diag_table;
+import diag_run;
+
+fn et_memory_kib() -> i64 {
+    65536
+}
+
+// The answer that the program must write for the case: the format of diag_wire, built here.
+fn et_answer(s: i64) -> i64 {
+    let o: i64 = dg_new();
+    dg_text(o, "MINDANS1");
+    dw_word(o, dg_len(tb_out(s)) + dg_len(tb_err(s)) + 16);
+    dw_word(o, tb_status(s));
+    dw_record(o, tb_out(s));
+    dw_record(o, tb_err(s));
+    o
+}
+
+fn et_exit(s: i64) -> i64 {
+    if tb_mode(s) == tb_closed() {
+        return 2;
+    }
+    if tb_mode(s) == tb_deaf() || tb_status(s) < 0 {
+        return 1;
+    }
+    0
+}
+
+fn et_say(o: i64) -> i64 {
+    dg_byte(o, 10);
+    rn_write(1, o)
+}
+
+fn et_line(name: i64, part: String) -> i64 {
+    let o: i64 = dg_new();
+    dg_text(o, "FAIL ");
+    dg_join(o, name);
+    dg_text(o, ", ");
+    dg_text(o, part);
+    o
+}
+
+// The bytes of one part. A difference names the first byte that is not the same.
+fn et_bytes(c: i64, name: i64, part: String, got: i64, want: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < dg_len(got) && i < dg_len(want) && __mind_load_i8(dg_addr(got) + i) == __mind_load_i8(dg_addr(want) + i) {
+        i = i + 1;
+    }
+    let mut right: i64 = 0;
+    if i == dg_len(got) && i == dg_len(want) {
+        right = 1;
+    }
+    if cs_count(c, right) == 0 {
+        let o: i64 = et_line(name, part);
+        dg_text(o, ": ");
+        dg_num(o, dg_len(got));
+        dg_text(o, " bytes, want ");
+        dg_num(o, dg_len(want));
+        dg_text(o, ", first difference at ");
+        dg_num(o, i);
+        et_say(o)
+    }
+    right
+}
+
+fn et_number(c: i64, name: i64, part: String, got: i64, right: i64) -> i64 {
+    if cs_count(c, right) == 0 {
+        let o: i64 = et_line(name, part);
+        dg_text(o, " ");
+        if got < 0 {
+            dg_text(o, "none")
+        } else {
+            dg_num(o, got)
+        }
+        et_say(o)
+    }
+    right
+}
+
+fn et_case(c: i64, prog: i64, s: i64) -> i64 {
+    let r: i64 = rn_run(prog, tb_request(s), tb_mode(s));
+    let name: i64 = tb_name(s);
+    if r == 0 {
+        return et_number(c, name, "not started", 0, 0);
+    }
+    let ended: i64 = __mind_load_i64(r);
+    let mut want: i64 = dg_new();
+    if et_exit(s) == 0 {
+        want = et_answer(s);
+    }
+    let right: i64 = et_bits(ended, et_exit(s));
+    et_number(c, name, "ended with (256 + n is signal n)", ended, right);
+    et_bytes(c, name, "standard output", __mind_load_i64(r + 8), want);
+    et_bytes(c, name, "error output", __mind_load_i64(r + 16), dg_new());
+    let memory: i64 = __mind_load_i64(r + 24);
+    let mut small: i64 = 0;
+    if memory <= et_memory_kib() {
+        small = 1;
+    }
+    et_number(c, name, "KiB of memory", memory, small);
+    if tb_mode(s) == tb_parts() {
+        let calls: i64 = __mind_load_i64(r + 32);
+        let mut more: i64 = 0;
+        if calls >= 2 {
+            more = 1;
+        }
+        et_number(c, name, "write calls seen, want 2 or more", calls, more)
+    }
+    0
+}
+
+fn et_bits(got: i64, want: i64) -> i64 {
+    if got == want {
+        return 1;
+    }
+    0
+}
+
+fn dg_from_text(s: String) -> i64 {
+    let o: i64 = dg_new();
+    dg_text(o, s);
+    o
+}
+
+fn et_wrong(s: String, row: i64) -> i64 {
+    let o: i64 = dg_new();
+    dg_text(o, s);
+    if row > 0 {
+        dg_num(o, row)
+    }
+    et_say(o);
+    2
+}
+
+// The counts, written by the check itself: the writer of the tool is under test.
+fn et_total(c: i64, runs: i64) -> i64 {
+    let o: i64 = dg_new();
+    dg_text(o, "programs run ");
+    dg_num(o, runs);
+    dg_text(o, ", checks ");
+    dg_num(o, cs_checks(c));
+    dg_text(o, ", failures ");
+    dg_num(o, cs_failures(c));
+    et_say(o);
+    if runs == 0 || cs_failures(c) != 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn main() -> i64 {
+    if __mind_argc() != 2 {
+        return et_wrong("use: e2e PROGRAM < TABLE", 0);
+    }
+    let prog: i64 = __mind_argv(1);
+    let b: i64 = dg_new();
+    if rn_drain(0, b) < 0 {
+        return et_wrong("the table cannot be read", 0);
+    }
+    let c: i64 = cs_new();
+    let s: i64 = tb_new();
+    let mut runs: i64 = 0;
+    let mut wrong: i64 = 0;
+    let mut more: i64 = tb_next(s, b);
+    while more == 1 && wrong < 5 {
+        let before: i64 = cs_failures(c);
+        et_case(c, prog, s);
+        runs = runs + 1;
+        if cs_failures(c) > before {
+            wrong = wrong + 1;
+        }
+        more = tb_next(s, b);
+    }
+    if more < 0 {
+        return et_wrong("wrong row of the table: ", tb_row(s));
+    }
+    if wrong >= 5 {
+        rn_write(1, dg_from_text("stopped after 5 wrong programs\n"))
+    }
+    et_total(c, runs)
+}

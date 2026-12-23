@@ -1,0 +1,361 @@
+# Answers of mindc 0.10.6 (676fc904). Rows: see diag_replay.mind.
+case	absent:1__check-human
+arg	--report=early
+arg	--format=human
+arg	--files=1
+rec	=1\t
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'1\t' does not exist
+rec	
+rec	
+rec	
+err	error[check]: '1\t' does not exist
+end	1
+case	absent:1__check-json
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=1\t
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'1\t' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "1\\t",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "error",
+out	    "message": "'1\\t' does not exist",
+out	    "rule_id": "check::project",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	absent:1__check-lsp
+arg	--report=early
+arg	--format=lsp
+arg	--files=1
+rec	=1\t
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'1\t' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "check::project",
+out	    "message": "'1\\t' does not exist",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://1\\t"
+out	  }
+out	]
+end	1
+case	absent:__check-human
+arg	--report=early
+arg	--format=human
+arg	--files=1
+rec	=\\
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'\\' does not exist
+rec	
+rec	
+rec	
+err	error[check]: '\\' does not exist
+end	1
+case	absent:__check-json
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=\\
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'\\' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "\\\\",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "error",
+out	    "message": "'\\\\' does not exist",
+out	    "rule_id": "check::project",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	absent:__check-lsp
+arg	--report=early
+arg	--format=lsp
+arg	--files=1
+rec	=\\
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'\\' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "check::project",
+out	    "message": "'\\\\' does not exist",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://\\\\"
+out	  }
+out	]
+end	1
+case	absent:___check-human
+arg	--report=early
+arg	--format=human
+arg	--files=1
+rec	=\\"
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'\\"' does not exist
+rec	
+rec	
+rec	
+err	error[check]: '\\"' does not exist
+end	1
+case	absent:___check-json
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=\\"
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'\\"' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "\\\\\\"",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "error",
+out	    "message": "'\\\\\\"' does not exist",
+out	    "rule_id": "check::project",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	absent:___check-lsp
+arg	--report=early
+arg	--format=lsp
+arg	--files=1
+rec	=\\"
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'\\"' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "check::project",
+out	    "message": "'\\\\\\"' does not exist",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://\\\\\\""
+out	  }
+out	]
+end	1
+case	absent:__E1/2__check-human
+arg	--report=early
+arg	--format=human
+arg	--files=1
+rec	=][E1/2]
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'][E1/2]' does not exist
+rec	
+rec	
+rec	
+err	error[check]: '][E1/2]' does not exist
+end	1
+case	absent:__E1/2__check-json
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=][E1/2]
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'][E1/2]' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "][E1/2]",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "error",
+out	    "message": "'][E1/2]' does not exist",
+out	    "rule_id": "check::project",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1
+case	absent:__E1/2__check-lsp
+arg	--report=early
+arg	--format=lsp
+arg	--files=1
+rec	=][E1/2]
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'][E1/2]' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "code": "check::project",
+out	    "message": "'][E1/2]' does not exist",
+out	    "range": {
+out	      "end": {
+out	        "character": 0,
+out	        "line": 0
+out	      },
+out	      "start": {
+out	        "character": 0,
+out	        "line": 0
+out	      }
+out	    },
+out	    "severity": 1,
+out	    "source": "mindc",
+out	    "uri": "file://][E1/2]"
+out	  }
+out	]
+end	1
+case	absent:__E99__x.mind_check-human
+arg	--report=early
+arg	--format=human
+arg	--files=1
+rec	=][E99] x.mind
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'][E99] x.mind' does not exist
+rec	
+rec	
+rec	
+err	error[check]: '][E99] x.mind' does not exist
+end	1
+case	absent:__E99__x.mind_check-json
+arg	--report=early
+arg	--format=json
+arg	--files=1
+rec	=][E99] x.mind
+rec	
+num	0
+num	3
+rec	
+rec	check
+rec	
+rec	'][E99] x.mind' does not exist
+rec	
+rec	
+rec	
+out	[
+out	  {
+out	    "file": "][E99] x.mind",
+out	    "line": 1,
+out	    "col": 1,
+out	    "severity": "error",
+out	    "message": "'][E99] x.mind' does not exist",
+out	    "rule_id": "type_check::E99",
+out	    "phase": "type_check"
+out	  }
+out	]
+end	1

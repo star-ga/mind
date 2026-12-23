@@ -1,0 +1,97 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// One case of the self-check: compare, count, print a failure.
+//
+// counts: [0] cases  [8] failures
+
+import diag_buf;
+import diag_wire;
+
+pub fn cs_new() -> i64 {
+    let c: i64 = __mind_alloc(16);
+    __mind_store_i64(c, 0);
+    __mind_store_i64(c + 8, 0);
+    c
+}
+
+// Count one check. The result is `right`.
+pub fn cs_count(c: i64, right: i64) -> i64 {
+    __mind_store_i64(c, __mind_load_i64(c) + 1);
+    __mind_store_i64(c + 8, __mind_load_i64(c + 8) + 1 - right);
+    right
+}
+
+pub fn cs_checks(c: i64) -> i64 {
+    __mind_load_i64(c)
+}
+
+pub fn cs_failures(c: i64) -> i64 {
+    __mind_load_i64(c + 8)
+}
+
+// The buffer `got` must hold the text `want`.
+pub fn cs_same(c: i64, name: String, got: i64, want: String) -> i64 {
+    if cs_count(c, dg_is(dg_addr(got), dg_len(got), want)) == 1 {
+        return 1;
+    }
+    let o: i64 = dg_new();
+    dg_text(o, "FAIL ");
+    dg_text(o, name);
+    dg_text(o, "\n want: ");
+    dg_text(o, want);
+    dg_text(o, "\n got:  ");
+    dg_join(o, got);
+    dg_byte(o, 10);
+    dw_write(1, o);
+    0
+}
+
+pub fn cs_is(c: i64, name: String, got: i64, want: i64) -> i64 {
+    let mut right: i64 = 0;
+    if got == want {
+        right = 1;
+    }
+    if cs_count(c, right) == 1 {
+        return 1;
+    }
+    let o: i64 = dg_new();
+    dg_text(o, "FAIL ");
+    dg_text(o, name);
+    dg_byte(o, 10);
+    dw_write(1, o);
+    0
+}
+
+// The buffers must hold the same bytes. `name` is a buffer, `part` says what is compared.
+pub fn cs_match(c: i64, name: i64, part: String, got: i64, want: i64) -> i64 {
+    if cs_count(c, dg_same(dg_addr(got), dg_len(got), dg_addr(want), dg_len(want))) == 1 {
+        return 1;
+    }
+    let o: i64 = dg_new();
+    dg_text(o, "FAIL ");
+    dg_join(o, name);
+    dg_text(o, part);
+    dg_text(o, "\n want: ");
+    dg_join(o, want);
+    dg_text(o, "\n got:  ");
+    dg_join(o, got);
+    dg_byte(o, 10);
+    dw_write(1, o);
+    0
+}
+
+// Print the counts. The result is the exit status.
+pub fn cs_done(c: i64) -> i64 {
+    let o: i64 = dg_new();
+    dg_text(o, "cases ");
+    dg_num(o, __mind_load_i64(c));
+    dg_text(o, ", failures ");
+    dg_num(o, __mind_load_i64(c + 8));
+    dg_byte(o, 10);
+    if dw_write(1, o) < 0 || __mind_load_i64(c) == 0 || __mind_load_i64(c + 8) != 0 {
+        return 1;
+    }
+    0
+}

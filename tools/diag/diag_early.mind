@@ -1,0 +1,65 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The finding that the json and lsp reporters of `check` make from the text of an early stop.
+// `mindc` has only the text there: it searches the whole text for the code, and a path in the
+// text is a part of it. So the file `][E99] x.mind` that is absent has the rule `type_check::E99`.
+
+import diag_buf;
+import diag_set;
+
+// The code after the first `][` that an `E` follows: `E` and one or more digits, up to the
+// next `]`. The result is empty when the first such place holds no code.
+pub fn dz_code(at: i64, n: i64) -> i64 {
+    let none: i64 = dg_new();
+    let start: i64 = dg_find(at, n, 0, "][E");
+    if start < 0 {
+        return none;
+    }
+    let from: i64 = start + 2;
+    let end: i64 = dg_find(at, n, from, "]");
+    if end - from < 2 {
+        return none;
+    }
+    let mut i: i64 = from + 1;
+    while i < end {
+        let b: i64 = __mind_load_i8(at + i);
+        if b < 48 || b > 57 {
+            return none;
+        }
+        i = i + 1;
+    }
+    dg_from(at + from, end - from)
+}
+
+// The offset of the message: after the first `]: ` when the text starts with `error[`, else 0.
+pub fn dz_body(at: i64, n: i64) -> i64 {
+    if dg_starts(at, n, "error[") == 0 {
+        return 0;
+    }
+    let head: i64 = dg_find(at, n, 0, "]: ");
+    if head < 0 {
+        return 0;
+    }
+    head + 3
+}
+
+// A set with the files of `s` and one record: the error of the text `text` for the file of `d`.
+// It is at line 1, column 1, and it has no help.
+pub fn dz_set(s: i64, d: i64, text: i64) -> i64 {
+    let t: i64 = ds_new();
+    let mut i: i64 = 0;
+    while i < dg_len(ds_files(s)) {
+        dg_push(ds_files(t), dg_at(ds_files(s), i));
+        i = i + 1;
+    }
+    let at: i64 = dg_addr(text);
+    let n: i64 = dg_len(text);
+    let class: String = "type-check";
+    let phase: i64 = dg_from(class.addr, class.len);
+    let one: i64 = ds_add_at(t, dd_file(d), ds_error(), phase, dz_code(at, n));
+    let from: i64 = dz_body(at, n);
+    ds_message(one, at + from, n - from);
+    t
+}

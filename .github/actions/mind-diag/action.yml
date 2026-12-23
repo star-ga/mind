@@ -1,0 +1,45 @@
+# Copyright 2026 STARGA Inc.
+# Licensed under the Apache License, Version 2.0.
+name: mind-diag
+description: "Build the diagnostics written in MIND on both back ends, compare them with stored answers of mindc, and run the built program as a process."
+# tools/diag is a project of its own (tools/diag/Mind.toml), built in a copy outside the repository so the root Mind.toml
+# cannot govern it. It has four programs, and an MLIR build links each file of a folder, so each program gets a copy with one
+# `fn main`. CASES, TABLES, RUNS and CHECKS are exact counts: a lost case is red. Three runs must fail: a table with planted
+# faults, a table with no case, and a program that answers nothing.
+runs:
+  using: composite
+  steps:
+    - shell: bash -e {0}
+      working-directory: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        CASES=426; TABLES=699; RUNS=250; CHECKS=1003
+        M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/mind-diag"; programs=(main diag_cases diag_replay diag_e2e)
+        fail() { echo "::error::mind-diag: $1"; exit 1; }
+        rm -rf "$W"; mkdir -p "$W"
+        "$M" fmt --check tools/diag || fail "a source of the diagnostics is not formatted"
+        "$M" check --no-fmt tools/diag > "$W/check.log" 2>&1 || { grep error "$W/check.log"; fail "mindc check found an error"; }
+        for b in native mlir; do
+          for p in "${programs[@]}"; do
+            d="$W/src.$b.$p"; mkdir "$d"; cp tools/diag/*.mind "$d/"
+            for q in "${programs[@]}"; do if [ "$q" != "$p" ]; then rm "$d/$q.mind"; fi; done
+            sed "s/^entry = .*/entry = \"$p.mind\"/" tools/diag/Mind.toml > "$d/Mind.toml"
+            ( cd "$d" && timeout 600 "$M" build --backend "$b" --release --emit=binary --out="$W/$p.$b" ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "$p does not build with --backend $b"; }
+          done
+        done
+        cat tools/diag/fixtures/host_*.tsv > "$W/host.tsv"; cat "$W/host.tsv" tools/diag/fixtures/e2e.tsv > "$W/all.tsv"
+        run() { # the exit status, the last line, the input, the program with its arguments
+          local want="$1" last="$2" input="$3" r=0; shift 3
+          timeout 300 "$@" < "$input" > "$W/run.out" 2>&1 || r=$?
+          [ "$r" = "$want" ] && [ "$(tail -n 1 "$W/run.out")" = "$last" ] || { tail -n 40 "$W/run.out"; fail "${*##*/}: exit $r, want $want with the last line: $last"; }
+        }
+        for b in native mlir; do
+          run 0 "cases $CASES, failures 0" /dev/null "$W/diag_cases.$b"
+          run 0 "cases $TABLES, failures 0" "$W/host.tsv" "$W/diag_replay.$b"
+          run 1 "cases 9, failures 3" tools/diag/fixtures/planted_faults.tsv "$W/diag_replay.$b"
+          for t in native mlir; do run 0 "programs run $RUNS, checks $CHECKS, failures 0" "$W/all.tsv" "$W/diag_e2e.$b" "$W/main.$t"; done
+          run 1 "programs run 0, checks 0, failures 0" /dev/null "$W/diag_e2e.$b" "$W/main.$b"
+          r=0; timeout 300 "$W/diag_e2e.$b" /bin/true < "$W/all.tsv" > "$W/run.out" 2>&1 || r=$?
+          [ "$r" = 1 ] || fail "a program that answers nothing gives exit $r, want 1"
+        done
+        echo "mind-diag: $CASES cases and $TABLES stored answers on native and MLIR; $RUNS runs of the built program with $CHECKS checks, for each pair of back ends"
