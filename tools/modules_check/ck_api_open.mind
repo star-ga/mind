@@ -1,0 +1,176 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// `mo_open`, `mo_load` after it, and `mo_set_place`.
+
+import ck_api_tools;
+import ck_case;
+import ck_tree;
+import mo_state;
+import mo_table;
+
+pub fn api_open_cases(t: i64) -> i64 {
+    api_open_reads(t);
+    api_open_finds(t);
+    api_open_trust(t);
+    api_open_goes_on(t);
+    api_place_cases(t)
+}
+
+// No source, no lock and no value of `Mind.toml` is read.
+fn api_open_reads(t: i64) -> i64 {
+    ck_case(t, "api-open-broken");
+    ck_toml(t, "[build]\nentry = \"src/main.mind\"\n");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n)\n");
+    api_empty(t);
+    api_open_is(t, "", "open 0 errors 0 root .");
+    api_is(t, api_load(t, 0, ""), "result 1\nerror type_check::E1001 src/main.mind:2:1\nbuild crate");
+
+    ck_case(t, "api-open-no-entry");
+    ck_toml(t, "[build]\nentry = \"src/gone.mind\"\n");
+    api_empty(t);
+    api_open_is(t, "", "open 0 errors 0 root .");
+    api_codes(t, api_load(t, 2, ""), "result 2\nerror manifest::path");
+
+    ck_case(t, "api-open-no-file");
+    api_project(t);
+    api_empty(t);
+    api_open_is(t, "src/none.mind", "open 0 errors 0 root .");
+    api_is(t, api_load(t, 1, "src/none.mind"), "result 2\nerror source::unreadable src/none.mind");
+
+    ck_case(t, "api-open-no-lock");
+    ck_toml(t, "[dependencies]\nd = { path = \"gone\" }\n");
+    api_empty(t);
+    api_open_is(t, "", "open 0 errors 0 root .");
+
+    ck_case(t, "api-open-toml");
+    ck_file(t, "Mind.toml", "[package\n");
+    api_empty(t);
+    api_open_is(t, "", "open 0 errors 0 root .");
+    api_is(t, api_load(t, 2, ""), "result 2\nerror manifest::invalid Mind.toml");
+    api_roots_are(t, "root . source -")
+}
+
+fn api_open_finds(t: i64) -> i64 {
+    ck_case(t, "api-open-none");
+    ck_file(t, "one.mind", "fn main() -> i64 { 0 }\n");
+    api_empty(t);
+    api_open_is(t, "", "open 1 errors 0");
+    api_codes(t, api_load(t, 2, ""), "result 2\nerror manifest::missing");
+    api_roots_are(t, "root - source -");
+    api_empty(t);
+    api_open_is(t, "one.mind", "open 1 errors 0");
+    api_is(t, api_load(t, 1, "one.mind"), "result 0\nbuild crate");
+
+    ck_case(t, "api-open-folder");
+    ck_file(t, "p/Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_file(t, "p/x.mind", "fn main() -> i64 { 0 }\n");
+    api_empty(t);
+    api_open_is(t, "p", "open 0 errors 0 root p");
+    api_empty(t);
+    api_open_is(t, "p/x.mind", "open 0 errors 0 root p");
+    api_empty(t);
+    api_open_is(t, "", "open 1 errors 0");
+
+    // A named file is searched up to the folder of the repository, and without one only beside it.
+    ck_case(t, "api-open-repository");
+    ck_toml(t, "");
+    ck_file(t, "n/deep/x.mind", "fn main() -> i64 { 0 }\n");
+    ck_enter(api_at(t, "n"));
+    api_empty(t);
+    api_open_is(t, "deep/x.mind", "open 1 errors 0");
+    ck_file(t, ".git/HEAD", "ref: refs/heads/main\n");
+    api_empty(t);
+    api_open_is(t, "deep/x.mind", "open 0 errors 0 root .");
+    api_empty(t);
+    api_open_is(t, "deep", "open 0 errors 0 root .")
+}
+
+// An error of `mo_open` counts only when the route needs the project.
+fn api_open_trust(t: i64) -> i64 {
+    ck_case(t, "api-open-refused");
+    api_project(t);
+    ck_file(t, "one.mind", "import std.vec;\nfn main() -> i64 { 0 }\n");
+    ck_mode(t, "o+w", "");
+    api_empty(t);
+    api_is(t, api_open(t, ""), "result 2\nerror manifest::untrusted Mind.toml");
+    ck_says(t, 0, "is writable by others");
+    api_is(t, api_load(t, 2, ""), "result 2\nerror manifest::untrusted Mind.toml");
+    api_empty(t);
+    ck_number(t, api_open(t, "src/main.mind"), 2);
+    api_is(t, api_load(t, 1, "src/main.mind"), "result 2\nerror manifest::untrusted Mind.toml");
+    api_empty(t);
+    ck_number(t, api_open(t, "one.mind"), 2);
+    api_is(t, api_load(t, 1, "one.mind"), "result 0\nbuild crate")
+}
+
+fn api_open_goes_on(t: i64) -> i64 {
+    // The same path: the project that was found, also when another one stands here now.
+    ck_case(t, "api-open-same");
+    ck_file(t, "p/Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\nentry = \"m.mind\"\n");
+    ck_file(t, "p/m.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "p/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "q/Mind.toml", "[package]\nname = \"q\"\nversion = \"0.1.0\"\n[build]\nentry = \"k.mind\"\n");
+    ck_file(t, "q/k.mind", "fn main() -> i64 { 0 }\n");
+    ck_enter(api_at(t, "p"));
+    api_empty(t);
+    api_open_is(t, "", "open 0 errors 0 root p");
+    ck_enter(api_at(t, "q"));
+    api_is(t, api_load(t, 2, ""), "result 0\nbuild crate.a crate.m");
+    api_roots_are(t, "root p source p");
+
+    // Another path: a new search.
+    ck_case(t, "api-open-other");
+    ck_file(t, "p/Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\nentry = \"m.mind\"\n");
+    ck_file(t, "p/m.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "q/k.mind", "import m;\nfn main() -> i64 { 0 }\n");
+    api_empty(t);
+    api_open_is(t, "p/m.mind", "open 0 errors 0 root p");
+    api_codes(t, api_load(t, 1, "q/k.mind"), "result 2\nerror type_check::E2042");
+    ck_number(t, mo_root(ck_system(t)), 0)
+}
+
+fn api_place_cases(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "api-place-home");
+    api_project(t);
+    ck_enter(api_at(t, "src"));
+    api_empty(t);
+    api_open_is(t, "", "open 0 errors 0 root .");
+    api_empty(t);
+    mo_set_place(mo, api_at(t, "src"), 0);
+    api_open_is(t, "", "open 1 errors 0");
+    api_empty(t);
+    mo_set_place(mo, 0, 0);
+    api_open_is(t, "", "open 0 errors 0 root .");
+
+    ck_case(t, "api-place-trust");
+    api_project(t);
+    ck_mode(t, "o+w", "");
+    api_empty(t);
+    mo_set_place(mo, ck_here(t), ck_here(t));
+    api_open_is(t, "", "open 0 errors 0 root .");
+    api_empty(t);
+    mo_set_place(mo, ck_here(t), api_at(t, "src"));
+    api_open_is(t, "", "open 2 errors 1");
+
+    ck_case(t, "api-place-stays");
+    api_project(t);
+    ck_mode(t, "o+w", "");
+    api_empty(t);
+    mo_set_place(mo, ck_here(t), ck_here(t));
+    mo_reset(mo);
+    api_open_is(t, "", "open 0 errors 0 root .");
+
+    ck_case(t, "api-place-copy");
+    api_project(t);
+    ck_mode(t, "o+w", "");
+    api_empty(t);
+    let home: i64 = api_at(t, "");
+    let trust: i64 = api_at(t, "");
+    mo_set_place(mo, home, trust);
+    __mind_store_i8(home + 1, 88);
+    __mind_store_i8(trust + 1, 88);
+    api_open_is(t, "", "open 0 errors 0 root .")
+}

@@ -1,0 +1,119 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The list of sources that a target of the manifest declares.
+
+import ck_case;
+import ck_manifest_case;
+
+pub fn ck_pro_list_cases(t: i64) -> i64 {
+    ck_pro_list_order(t);
+    ck_pro_list_short(t);
+    ck_pro_list_twice(t);
+    ck_pro_list_missing(t);
+    ck_pro_list_outside(t);
+    ck_pro_list_block(t)
+}
+
+// `src/main.mind` and `src/a.mind`, and a list of the target `cpu`.
+fn ck_pro_list(t: i64, name: String, lines: String) -> i64 {
+    ck_case(t, name);
+    ck_toml(t, lines);
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n")
+}
+
+// A build refuses the list. A check says so and walks the folder.
+fn ck_pro_list_refused(t: i64) -> i64 {
+    ck_load(t, 0, "", "", "result 0\nnote manifest::path Mind.toml\nbuild crate.a crate");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::path Mind.toml")
+}
+
+fn ck_pro_list_order(t: i64) -> i64 {
+    ck_case(t, "pro-list-order");
+    ck_toml(t, "[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/z.mind\", \"src/main.mind\", \"lib/a.mind\"]\n");
+    ck_file(t, "src/main.mind", "import lib.a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/z.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "lib/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/broken.mind", "fn (\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.src.z crate.src crate.lib.a");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.lib.a crate.src crate.src.z");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate.src crate.lib.a\nalso crate.src.z");
+    ck_load(t, 3, "", "", "result 0\nbuild crate.src crate.lib.a\nalso crate.src.z")
+}
+
+fn ck_pro_list_short(t: i64) -> i64 {
+    ck_pro_list(t, "pro-list-entry-last", "[targets.cpu]\nbackend = \"cpu\"\nsources = [\"./src/a.mind\"]\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.src.a crate.src");
+    ck_pro_list(t, "pro-list-empty", "[targets.cpu]\nbackend = \"cpu\"\nsources = []\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.src");
+    ck_pro_list(t, "pro-list-none", "[targets.cpu]\nbackend = \"cpu\"\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate");
+    ck_case(t, "pro-list-not-listed");
+    ck_toml(t, "[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/b.mind\"]\n");
+    ck_file(t, "src/main.mind", "import src.a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.src.b crate.src");
+    ck_pro_list(t, "pro-list-no-ending", "[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/a.txt\"]\n");
+    ck_file(t, "src/a.txt", "pub fn g() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.src.a.txt crate.src")
+}
+
+fn ck_pro_list_twice(t: i64) -> i64 {
+    ck_pro_list(t, "pro-list-twice", "[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/a.mind\", \"src/a.mind\"]\n");
+    ck_pro_list_refused(t);
+    ck_says(t, 0, "declared source \"src/a.mind\" appears more than once in Mind.toml [targets.*].sources");
+    ck_pro_list(t, "pro-list-twice-other-words", "[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/a.mind\", \"./src//a.mind\"]\n");
+    ck_pro_list_refused(t);
+    ck_pro_list(t, "pro-list-twice-entry", "[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/main.mind\", \"src/main.mind\"]\n");
+    ck_pro_list_refused(t);
+    ck_case(t, "pro-list-twice-link");
+    ck_toml(t, "[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/a.mind\", \"src/x.mind\"]\n");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_link(t, "a.mind", "src/x.mind");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::path Mind.toml")
+}
+
+fn ck_pro_list_missing(t: i64) -> i64 {
+    ck_pro_list(t, "pro-list-missing", "[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/no.mind\"]\n");
+    ck_pro_list_refused(t);
+    ck_says(t, 0, "declared source \"src/no.mind\" cannot be resolved inside project root: No such file or directory (os error 2)");
+    ck_load(t, 3, "", "", "result 0\nbuild crate");
+    ck_pro_list(t, "pro-list-folder", "[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src\"]\n");
+    ck_pro_list_refused(t);
+    ck_says(t, 0, "declared source not found: ");
+    ck_says(t, 0, " (listed as \"src\" in Mind.toml [targets.*].sources)");
+    ck_case(t, "pro-list-missing-and-import");
+    ck_toml(t, "[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/no.mind\", \"src/a.mind\"]\n");
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 1, "src/main.mind", "", "result 2\nerror manifest::path Mind.toml");
+    ck_load(t, 3, "", "", "result 2\nerror manifest::path Mind.toml")
+}
+
+fn ck_pro_list_outside(t: i64) -> i64 {
+    ck_pro_list(t, "pro-list-dots", "[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/../src/a.mind\"]\n");
+    ck_pro_list_refused(t);
+    ck_says(t, 0, "declared source \"src/../src/a.mind\" must be project-root-relative (no absolute or \"..\")");
+    ck_pro_list(t, "pro-list-absolute", "");
+    ck_man_bytes(t, "Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"@/src/a.mind\"]\n");
+    ck_pro_list_refused(t);
+    ck_case(t, "pro-list-link-outside");
+    ck_file(t, "p/Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/a.mind\"]\n");
+    ck_file(t, "p/src/main.mind", "import src.a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_link(t, "../../a.mind", "p/src/a.mind");
+    ck_file(t, "p/.git/HEAD", "");
+    ck_load(t, 2, "p/src/main.mind", "", "result 2\nerror manifest::path p/Mind.toml");
+    ck_says(t, 0, "declared source \"src/a.mind\" resolves outside project root ")
+}
+
+// The list counts of the target that the build has, and of no other one.
+fn ck_pro_list_block(t: i64) -> i64 {
+    ck_pro_list(t, "pro-list-other-target", "[targets.gpu]\nbackend = \"gpu\"\nsources = [\"src/no.mind\"]\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate")
+}

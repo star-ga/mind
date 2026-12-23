@@ -1,0 +1,156 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Short words for the cases that call the package without `ck_load`, and texts of its answers.
+
+import ck_case;
+import front_buf;
+import front_mem;
+import mo_error;
+import mo_load;
+import mo_state;
+import mo_table;
+
+// A copy with 8 more bytes, as the package wants it for a text that it does not copy.
+pub fn api_text(t: i64, s: String) -> i64 {
+    let a: i64 = mem_zeroed(ck_memory(t), s.len + 8);
+    bytes_copy(a, s.addr, s.len);
+    a
+}
+
+// The path of a place in the folder of the case, with a 0 byte at the end.
+pub fn api_at(t: i64, path: String) -> i64 {
+    let b: i64 = buf_new(ck_memory(t));
+    let here: i64 = ck_here(t);
+    let mut n: i64 = 0;
+    while __mind_load_i8(here + n) != 0 {
+        n = n + 1;
+    }
+    buf_push_bytes(b, here, n);
+    if path.len > 0 {
+        buf_push_byte(b, 47);
+        buf_push_str(b, path)
+    }
+    buf_push_byte(b, 0);
+    buf_addr(b)
+}
+
+// An empty system whose search for a project ends at the folder of the case.
+pub fn api_empty(t: i64) -> i64 {
+    mo_reset(ck_system(t));
+    mo_set_place(ck_system(t), ck_here(t), 0)
+}
+pub fn api_open(t: i64, path: String) -> i64 {
+    mo_open(ck_system(t), path.addr, path.len)
+}
+pub fn api_load(t: i64, route: i64, path: String) -> i64 {
+    mo_load(ck_system(t), route, path.addr, path.len, 0, 0)
+}
+pub fn api_name(t: i64, s: String) -> i64 {
+    mo_name(ck_system(t), s.addr, s.len)
+}
+// The name of the full path of a file of the case.
+pub fn api_full(t: i64, path: String) -> i64 {
+    let a: i64 = api_at(t, path);
+    let mut n: i64 = 0;
+    while __mind_load_i8(a + n) != 0 {
+        n = n + 1;
+    }
+    mo_name(ck_system(t), a, n)
+}
+// `key` can be empty: key 0.
+pub fn api_add(t: i64, path: String, key: String, text: String) -> i64 {
+    mo_add(ck_system(t), api_name(t, path), api_name(t, key), api_text(t, text), text.len, 0)
+}
+
+pub fn api_is(t: i64, r: i64, want: String) -> i64 {
+    ck_same(t, ck_state(t, r), want)
+}
+
+// Result and codes, for an error whose place the interface does not tell.
+pub fn api_codes(t: i64, r: i64, want: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let b: i64 = buf_new(ck_memory(t));
+    buf_push_str(b, "result ");
+    buf_push_i64(b, r);
+    let mut i: i64 = 0;
+    while i < mo_error_count(mo) {
+        if mo_er_level(mo_error(mo, i)) == 1 {
+            buf_push_str(b, "\nerror ")
+        } else {
+            buf_push_str(b, "\nnote ")
+        }
+        api_push(t, b, mo_er_code(mo_error(mo, i)));
+        i = i + 1;
+    }
+    ck_same(t, b, want)
+}
+
+// Add a name to a text: `-` for no name, a path from the folder of the case, `.` for that folder.
+pub fn api_push(t: i64, b: i64, n: i64) -> i64 {
+    if n == 0 {
+        return buf_push_byte(b, 45);
+    }
+    let a: i64 = mo_name_addr(ck_system(t), n);
+    let len: i64 = mo_name_len(ck_system(t), n);
+    let here: i64 = ck_here(t);
+    let mut k: i64 = 0;
+    while __mind_load_i8(here + k) != 0 {
+        k = k + 1;
+    }
+    if len >= k && bytes_eq(a, k, here, k) == 1 {
+        if len - k == 0 {
+            return buf_push_byte(b, 46);
+        }
+        if __mind_load_i8(a + k) == 47 {
+            return buf_push_bytes(b, a + k + 1, len - k - 1);
+        }
+    }
+    buf_push_bytes(b, a, len)
+}
+// `<word> <number>`
+pub fn api_put(b: i64, word: String, n: i64) -> i64 {
+    buf_push_str(b, word);
+    buf_push_byte(b, 32);
+    buf_push_i64(b, n)
+}
+
+pub fn api_set_is(t: i64, want: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let b: i64 = buf_new(ck_memory(t));
+    api_put(b, "count", mo_count(mo));
+    api_put(b, " entry", mo_entry(mo));
+    api_put(b, " alone", mo_alone(mo));
+    ck_same(t, b, want)
+}
+pub fn api_roots_are(t: i64, want: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let b: i64 = buf_new(ck_memory(t));
+    buf_push_str(b, "root ");
+    api_push(t, b, mo_root(mo));
+    buf_push_str(b, " source ");
+    api_push(t, b, mo_source_root(mo));
+    ck_same(t, b, want)
+}
+
+// The result of `mo_open`, the count of errors, and the project after 0.
+pub fn api_open_is(t: i64, path: String, want: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let b: i64 = buf_new(ck_memory(t));
+    let r: i64 = api_open(t, path);
+    api_put(b, "open", r);
+    api_put(b, " errors", mo_error_count(mo));
+    if r == 0 {
+        buf_push_str(b, " root ");
+        api_push(t, b, mo_root(mo))
+    }
+    ck_same(t, b, want)
+}
+
+// The small project of these cases: `src/main.mind` imports `src/a.mind`.
+pub fn api_project(t: i64) -> i64 {
+    ck_toml(t, "[build]\nentry = \"src/main.mind\"\n");
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n")
+}

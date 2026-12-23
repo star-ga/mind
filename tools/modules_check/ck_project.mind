@@ -2,10 +2,203 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// The search for a project, its trust, its entry and its files.
+// Which project holds a file or the current folder, and whether the user may trust it.
+//
+// The folder of all cases must not stand below a repository: a case without a `.git` is one
+// without a repository.
 
 import ck_case;
+import ck_project_entry;
+import ck_project_list;
+import ck_project_walk;
+import ck_tree;
+import mo_load;
+import mo_state;
 
 pub fn ck_project_cases(t: i64) -> i64 {
-    0
+    ck_pro_above(t);
+    ck_pro_no_project(t);
+    ck_pro_home(t);
+    ck_pro_repository(t);
+    ck_pro_nearest(t);
+    ck_pro_no_manifest(t);
+    ck_pro_left_over(t);
+    ck_pro_trust(t);
+    ck_pro_trust_marker(t);
+    ck_pro_entry_cases(t);
+    ck_pro_list_cases(t);
+    ck_pro_walk_cases(t)
+}
+
+// The current folder is one of the case from now on.
+fn ck_pro_go(t: i64, path: String) -> i64 {
+    ck_number(t, ck_enter(ck_join(ck_memory(t), ck_here(t), path)), 0)
+}
+
+// `src/main.mind` imports the file beside it.
+fn ck_pro_two(t: i64, name: String) -> i64 {
+    ck_case(t, name);
+    ck_toml(t, "");
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n")
+}
+
+fn ck_pro_above(t: i64) -> i64 {
+    ck_pro_two(t, "pro-above");
+    ck_file(t, "docs/x/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_pro_go(t, "docs/x");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate");
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.a")
+}
+
+fn ck_pro_no_project(t: i64) -> i64 {
+    ck_case(t, "pro-none");
+    ck_file(t, "main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate");
+    ck_load(t, 1, "main.mind", "", "result 2\nerror type_check::E2042 main.mind:1:1");
+    ck_says(t, 0, "local import(s) a require an enclosing Mind.toml project that declares the source set; add a Mind.toml in the file's directory or a parent");
+    ck_load(t, 2, "main.mind", "", "result 2\nerror type_check::E2042 main.mind:1:1");
+    ck_says(t, 0, "local import(s) a in ");
+    ck_says(t, 0, " require an enclosing Mind.toml project, and no Mind.toml governs ");
+    ck_load(t, 3, "main.mind", "", "result 2\nerror scope.missing_project main.mind:1:1");
+    ck_says(t, 0, "` imports [\"a\"] but no project manifest governs it; the native backend needs a resolved project to know which siblings belong in the image");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::missing .");
+    ck_says(t, 0, "cannot locate Mind.toml: Could not find Mind.toml in current directory or any parent");
+    ck_load(t, 3, "", "", "result 2\nerror manifest::missing .");
+    ck_says(t, 0, "no source given and no project entry could be resolved: Could not find Mind.toml in current directory or any parent");
+    ck_load(t, 1, "a.mind", "", "result 0\nbuild crate");
+    ck_load(t, 2, "a.mind", "", "result 0\nbuild crate");
+    ck_load(t, 3, "a.mind", "", "result 1\nerror scope.entry_module_has_no_main a.mind:1:1\nbuild crate")
+}
+
+// The search ends at the home folder.
+fn ck_pro_home(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_pro_two(t, "pro-home");
+    ck_file(t, "home/x/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_pro_go(t, "home/x");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate");
+    mo_reset(mo);
+    mo_set_place(mo, ck_join(ck_memory(t), ck_here(t), "home"), 0);
+    ck_same(t, ck_state(t, mo_load(mo, 2, 0, 0, 0, 0)), "result 2\nerror manifest::missing home/x")
+}
+
+// For a named file the search goes up to the folder of the repository. Without a repository only
+// the folder of the file counts, and the current folder when it holds the file.
+fn ck_pro_repository(t: i64) -> i64 {
+    ck_pro_two(t, "pro-no-repository");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.a");
+    ck_pro_go(t, "src");
+    ck_load(t, 1, "main.mind", "", "result 2\nerror type_check::E2042 src/main.mind:1:1");
+    ck_load(t, 2, "main.mind", "", "result 2\nerror type_check::E2042 src/main.mind:1:1");
+    ck_load(t, 3, "main.mind", "", "result 2\nerror scope.missing_project src/main.mind:1:1");
+    ck_pro_two(t, "pro-repository");
+    ck_file(t, ".git/HEAD", "");
+    ck_pro_go(t, "src");
+    ck_load(t, 1, "main.mind", "", "result 0\nbuild crate crate.a");
+    ck_load(t, 2, "main.mind", "", "result 0\nbuild crate.a crate");
+    ck_load(t, 3, "main.mind", "", "result 0\nbuild crate crate.a");
+    ck_pro_two(t, "pro-repository-file");
+    ck_file(t, ".git", "gitdir: x\n");
+    ck_pro_go(t, "src");
+    ck_load(t, 1, "main.mind", "", "result 0\nbuild crate crate.a");
+    ck_pro_two(t, "pro-repository-below");
+    ck_file(t, "src/.git/HEAD", "");
+    ck_load(t, 1, "src/main.mind", "", "result 2\nerror type_check::E2042 src/main.mind:1:1");
+    ck_load(t, 2, "src/main.mind", "", "result 2\nerror type_check::E2042 src/main.mind:1:1");
+    ck_load(t, 3, "src/main.mind", "", "result 2\nerror scope.missing_project src/main.mind:1:1");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate")
+}
+
+fn ck_pro_nearest(t: i64) -> i64 {
+    let inner: String = "[package]\nname = \"i\"\nversion = \"0.1.0\"\n[build]\nentry = \"m.mind\"\n";
+    ck_pro_two(t, "pro-nearest");
+    ck_file(t, ".git/HEAD", "");
+    ck_file(t, "src/i/Mind.toml", inner);
+    ck_file(t, "src/i/m.mind", "import b;\nfn main() -> i64 { b.g() }\n");
+    ck_file(t, "src/i/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_load(t, 1, "src/i/m.mind", "", "result 0\nbuild crate.m crate.b");
+    ck_load(t, 2, "src/i/m.mind", "", "result 0\nbuild crate.b crate.m");
+    ck_load(t, 3, "src/i/m.mind", "", "result 0\nbuild crate.m crate.b");
+    ck_case(t, "pro-beside");
+    ck_file(t, "p/Mind.toml", inner);
+    ck_file(t, "p/m.mind", "import b;\nfn main() -> i64 { b.g() }\n");
+    ck_file(t, "p/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_load(t, 1, "p/m.mind", "", "result 0\nbuild crate.m crate.b")
+}
+
+fn ck_pro_no_manifest(t: i64) -> i64 {
+    ck_case(t, "pro-manifest-folder");
+    ck_file(t, "Mind.toml/x", "");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::invalid Mind.toml");
+    ck_load(t, 3, "", "", "result 2\nerror manifest::invalid Mind.toml");
+    ck_load(t, 0, "", "", "result 0\nnote manifest::invalid Mind.toml\nbuild crate");
+    ck_pro_two(t, "pro-manifest-to-nothing");
+    ck_file(t, "s/b.mind", "fn main() -> i64 { 0 }\n");
+    ck_link(t, "nothing", "s/Mind.toml");
+    ck_pro_go(t, "s");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate");
+    ck_case(t, "pro-manifest-small-letter");
+    ck_file(t, "mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::missing .");
+    ck_pro_two(t, "pro-manifest-empty");
+    ck_file(t, "s/Mind.toml", "");
+    ck_pro_go(t, "s");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::invalid s/Mind.toml");
+    ck_pro_two(t, "pro-manifest-below");
+    ck_file(t, "src/i/Mind.toml", "[[[\n");
+    ck_file(t, "src/i/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/a.mind", "import i.b;\npub fn f() -> i64 { b.g() }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate.i.b crate")
+}
+
+// The host writes a manifest for the build of one file. When it stays behind it is no project.
+fn ck_pro_left_over(t: i64) -> i64 {
+    let left: String = "# mindc: temporary manifest of a standalone build; removed when that build returns\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n";
+    ck_case(t, "pro-left-over");
+    ck_file(t, "Mind.toml", left);
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::missing .");
+    ck_load(t, 3, "", "", "result 2\nerror manifest::missing .");
+    ck_load(t, 2, "src/main.mind", "", "result 0\nbuild crate");
+    ck_pro_two(t, "pro-left-over-below");
+    ck_file(t, "s/Mind.toml", left);
+    ck_pro_go(t, "s");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate")
+}
+
+fn ck_pro_trust(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_pro_two(t, "pro-trust-manifest");
+    ck_mode(t, "o+w", "Mind.toml");
+    ck_load(t, 0, "", "", "result 0\nnote manifest::untrusted Mind.toml\nbuild crate.a crate");
+    ck_load(t, 1, "src/main.mind", "", "result 2\nerror manifest::untrusted Mind.toml");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::untrusted Mind.toml");
+    ck_says(t, 0, "it is writable by others. A project boundary must belong to you: take over the directory, or set MINDC_TRUST_DIR=");
+    ck_load(t, 3, "", "", "result 2\nerror manifest::untrusted Mind.toml");
+    ck_load(t, 1, "src/a.mind", "", "result 0\nbuild crate");
+    ck_pro_two(t, "pro-trust-folder");
+    ck_mode(t, "o+w", "");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::untrusted Mind.toml");
+    ck_says(t, 0, "its directory is writable by others. ");
+    mo_reset(mo);
+    mo_set_place(mo, 0, ck_here(t));
+    ck_same(t, ck_state(t, mo_load(mo, 2, 0, 0, 0, 0)), "result 0\nbuild crate.a crate");
+    ck_pro_two(t, "pro-trust-sources");
+    ck_mode(t, "o+w", "src");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate")
+}
+
+// The folder `.git` tells where the search for the project of a named file ends.
+fn ck_pro_trust_marker(t: i64) -> i64 {
+    ck_pro_two(t, "pro-trust-repository");
+    ck_file(t, ".git/HEAD", "");
+    ck_mode(t, "o+w", ".git");
+    ck_load(t, 1, "src/main.mind", "", "result 2\nerror manifest::untrusted .git");
+    ck_load(t, 2, "src/main.mind", "", "result 2\nerror manifest::untrusted .git");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate")
 }

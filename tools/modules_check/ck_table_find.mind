@@ -1,0 +1,182 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Finding: by key, by import path, by qualifier, and a name of a module.
+
+import ck_api_tools;
+import ck_case;
+import front_buf;
+import mo_find;
+import mo_load;
+import mo_state;
+import mo_table;
+
+// `<word> <number>` for each word of a list with blanks. `what` is 0 for a key, 1 for an import
+// path in module `m`, 2 for a qualifier in module `m`.
+fn tab_answers_are(t: i64, what: i64, m: i64, words: String, want: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let b: i64 = buf_new(ck_memory(t));
+    let mut p: i64 = 0;
+    while p < words.len {
+        let mut e: i64 = p;
+        while e < words.len && __mind_load_i8(words.addr + e) != 32 {
+            e = e + 1;
+        }
+        let n: i64 = mo_name(mo, words.addr + p, e - p);
+        let mut r: i64 = 0;
+        if what == 0 {
+            r = mo_find_key(mo, n);
+        }
+        if what == 1 {
+            r = mo_find_import(mo, m, n);
+        }
+        if what == 2 {
+            r = mo_owner(mo, m, n);
+        }
+        if p > 0 {
+            buf_push_byte(b, 32)
+        }
+        buf_push_i64(b, r);
+        p = e + 1;
+    }
+    ck_same(t, b, want)
+}
+
+// 0 `crate`, 1 `crate.n.a`, 2 `crate.n.b`, 3 `crate.x.two`, 4 `crate.y.two`, 5 `crate.k.vec`.
+fn tab_set(t: i64, main: String) -> i64 {
+    api_empty(t);
+    api_add(t, "m.mind", "crate", main);
+    api_add(t, "n/a.mind", "crate.n.a", "pub fn f() -> i64 { 1 }\n");
+    api_add(t, "n/b.mind", "crate.n.b", "pub import n.a;\npub fn g() -> i64 { 1 }\n");
+    api_add(t, "x/two.mind", "crate.x.two", "pub fn h() -> i64 { 1 }\n");
+    api_add(t, "y/two.mind", "crate.y.two", "pub fn i() -> i64 { 1 }\n");
+    api_add(t, "k/vec.mind", "crate.k.vec", "pub fn j() -> i64 { 1 }\n");
+    mo_link(ck_system(t))
+}
+
+pub fn tab_find_cases(t: i64) -> i64 {
+    tab_find_paths(t);
+    tab_find_entry(t);
+    tab_owners(t);
+    tab_owner_twins(t);
+    tab_uses(t);
+    tab_outs(t)
+}
+
+fn tab_find_paths(t: i64) -> i64 {
+    ck_case(t, "tab-find-key");
+    ck_number(t, tab_set(t, "fn main() -> i64 { 0 }\n"), 0);
+    tab_answers_are(t, 0, 0, "crate crate.n.b crate.k.vec", "0 2 5");
+    tab_answers_are(t, 0, 0, "n.b b crate.n crate.zz std.vec", "-1 -1 -1 -1 -1");
+
+    ck_case(t, "tab-find-import");
+    ck_number(t, tab_set(t, "fn main() -> i64 { 0 }\n"), 0);
+    // The key, the key without `crate.`, the only file with a stem.
+    tab_answers_are(t, 1, 0, "crate crate.n.a n.a a x.two y.two", "0 1 1 1 3 4");
+    // Two files with the stem, no file, a standard module.
+    tab_answers_are(t, 1, 0, "two zz std.vec std.zz", "-1 -1 -1 -1");
+    // A word that the module declares, one that it does not, and a module with a `pub import`.
+    tab_answers_are(t, 1, 0, "n.a.f n.a.zz n.b.g n.b.zz crate.main crate.zz", "1 -1 2 2 0 -1");
+    // From another module.
+    tab_answers_are(t, 1, 3, "n.a crate a", "1 0 1")
+}
+
+// The file of the entry has no stem: only its key names it.
+fn tab_find_entry(t: i64) -> i64 {
+    ck_case(t, "tab-find-entry");
+    ck_toml(t, "[build]\nentry = \"src/app.mind\"\n");
+    ck_file(t, "src/app.mind", "import n.a;\nimport m.b;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/n/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/m/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.app crate.m.b crate.n.a");
+    tab_answers_are(t, 1, 2, "crate.app app b a", "0 0 1 2");
+
+    ck_case(t, "tab-find-main");
+    api_project(t);
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate");
+    tab_answers_are(t, 1, 0, "crate main a", "1 -1 0")
+}
+
+fn tab_owners(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "tab-owner");
+    ck_number(t, tab_set(t, "fn main() -> i64 { b.g() }\nimport n.a as q;\nimport b;\nimport std.vec;\nimport std.map as s;\nimport nosuch;\n"), 0);
+    // The whole path, the word after `as`, the last word, the key with and without `crate.`.
+    tab_answers_are(t, 2, 0, "n.a q a crate.n.a", "1 1 1 1");
+    // `import b;` below its use, with the key of the target.
+    tab_answers_are(t, 2, 0, "b n.b crate.n.b", "2 2 2");
+    tab_answers_are(t, 2, 0, "std.vec vec std.map s map", "-2 -2 -2 -2 -2");
+    // An import that names nothing, a module that is not imported, a word of nobody.
+    tab_answers_are(t, 2, 0, "nosuch x.two crate zz", "-1 -1 -1 -1");
+    tab_answers_are(t, 2, 1, "a b", "-1 -1");
+    ck_number(t, mo_owner(mo, 0, 0), 0 - 1)
+}
+
+fn tab_owner_twins(t: i64) -> i64 {
+    ck_case(t, "tab-owner-two");
+    ck_number(t, tab_set(t, "import x.two;\nimport y.two;\nimport n.a as b;\nimport n.b;\n"), 0);
+    tab_answers_are(t, 2, 0, "two x.two y.two", "-3 3 4");
+    tab_answers_are(t, 2, 0, "b a n.b", "-3 1 2");
+
+    // One module by two imports is one module.
+    ck_case(t, "tab-owner-same");
+    ck_number(t, tab_set(t, "import n.b;\nimport b;\n"), 0);
+    tab_answers_are(t, 2, 0, "b n.b", "2 2");
+
+    ck_case(t, "tab-owner-std");
+    ck_number(t, tab_set(t, "import std.vec;\nimport k.vec;\n"), 0);
+    tab_answers_are(t, 2, 0, "vec std.vec k.vec", "-3 -2 5")
+}
+
+fn tab_uses(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "tab-uses");
+    ck_number(t, tab_set(t, "import n.b;\nimport std.vec;\nimport x.two as z;\n"), 0);
+    ck_number(t, mo_imports(mo, 0, 2), 1);
+    ck_number(t, mo_imports(mo, 0, 3), 1);
+    // Not by the way of another module, not back, and not a module that nobody imports.
+    ck_number(t, mo_imports(mo, 0, 1), 0);
+    ck_number(t, mo_imports(mo, 2, 1), 1);
+    ck_number(t, mo_imports(mo, 2, 0), 0);
+    ck_number(t, mo_imports(mo, 0, 4), 0);
+    ck_number(t, mo_imports(mo, 0, 0 - 1), 0)
+}
+
+// The kind of the declaration that `mo_out` gives, or -1.
+fn tab_out(t: i64, name: String, kind: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    let d: i64 = mo_out(mo, 0, api_name(t, name), kind);
+    if d == 0 {
+        return 0 - 1;
+    }
+    if mo_de_name(d) - api_name(t, name) != 0 {
+        return 0 - 2;
+    }
+    mo_de_kind(d)
+}
+
+fn tab_outs(t: i64) -> i64 {
+    ck_case(t, "tab-out");
+    ck_number(t, tab_set(t, "fn f0() -> i64 { 1 }\nstruct S { x: i64 }\nenum E { A, B }\ntype T = i64;\nconst C: i64 = 3;\nextern \"C\" { fn puts(s: i64) -> i64; }\nlet v: i64 = 4;\nmodule m { fn h0() -> i64 { 1 } }\n"), 0);
+    ck_number(t, tab_out(t, "f0", 0), 1);
+    ck_number(t, tab_out(t, "f0", 1), 1);
+    ck_number(t, tab_out(t, "S", 0), 2);
+    ck_number(t, tab_out(t, "S", 2), 2);
+    ck_number(t, tab_out(t, "C", 5), 5);
+    ck_number(t, tab_out(t, "puts", 7), 7);
+    ck_number(t, tab_out(t, "h0", 1), 1);
+    // An enum and a type are found with their kind.
+    ck_number(t, tab_out(t, "E", 3), 3);
+    ck_number(t, tab_out(t, "T", 4), 4);
+
+    ck_case(t, "tab-out-none");
+    ck_number(t, tab_set(t, "fn f0() -> i64 { 1 }\nenum E { A, B }\nlet v: i64 = 4;\n"), 0);
+    ck_number(t, tab_out(t, "f0", 2), 0 - 1);
+    ck_number(t, tab_out(t, "E", 1), 0 - 1);
+    ck_number(t, tab_out(t, "v", 0), 0 - 1);
+    ck_number(t, tab_out(t, "zz", 0), 0 - 1);
+    // `f` is a function of another module.
+    ck_number(t, tab_out(t, "f", 0), 0 - 1);
+    ck_number(t, mo_de_kind(mo_out(ck_system(t), 1, api_name(t, "f"), 0)), 1)
+}

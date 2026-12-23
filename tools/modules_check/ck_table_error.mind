@@ -1,0 +1,87 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The parts of an error, its line and column, and the order of the errors.
+
+import ck_api_tools;
+import ck_case;
+import front_buf;
+import front_mem;
+import mo_error;
+import mo_load;
+import mo_state;
+
+fn tab_error_is(t: i64, k: i64, want: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let b: i64 = buf_new(ck_memory(t));
+    if k < mo_error_count(mo) {
+        let e: i64 = mo_error(mo, k);
+        api_put(b, "level", mo_er_level(e));
+        api_put(b, " module", mo_er_module(e));
+        api_put(b, " at", mo_er_at(e));
+        api_put(b, " line", mo_er_line(mo, e));
+        api_put(b, " column", mo_er_column(mo, e));
+        buf_push_str(b, " path ");
+        api_push(t, b, mo_er_path(e, 0));
+        buf_push_str(b, " other ");
+        api_push(t, b, mo_er_path(e, 1))
+    }
+    ck_same(t, b, want)
+}
+
+// The offset is one and the same, so the code decides.
+fn tab_error_code(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "tab-error-code");
+    api_empty(t);
+    api_add(t, "a.mind", "crate.a", "fn f() -> i64 { import b; 1 }\n");
+    api_add(t, "b.mind", "crate.b", "fn g() -> i64 { import a; 1 }\n");
+    ck_number(t, mo_link(mo), 0);
+    ck_number(t, mo_error_count(mo), 3);
+    let mut same: i64 = 0;
+    let mut k: i64 = 1;
+    while k < mo_error_count(mo) {
+        let e: i64 = mo_error(mo, k - 1);
+        let f: i64 = mo_error(mo, k);
+        if mo_er_path(e, 0) - mo_er_path(f, 0) == 0 && mo_er_at(e) - mo_er_at(f) == 0 {
+            same = same + 1;
+            ck_number(t, mo_er_code(e) - api_name(t, "import::cycle"), 0);
+            ck_number(t, mo_er_code(f) - api_name(t, "import::not_an_item"), 0)
+        }
+        k = k + 1;
+    }
+    ck_number(t, same, 1)
+}
+
+pub fn tab_error_cases(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    tab_error_code(t);
+    // The column counts bytes: two letters before the import have five.
+    ck_case(t, "tab-error-column");
+    api_project(t);
+    ck_file(t, "src/main.mind", "fn g() -> String { \"é\" }\nfn h() -> String { \"é€\" } import c;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 1, "src/main.mind", "", "result 1\nerror type_check::E2002 src/main.mind:2:30\nbuild crate\nalso crate.a");
+    tab_error_is(t, 0, "level 1 module 0 at 55 line 2 column 30 path src/main.mind other -");
+    ck_says(t, 0, "import c");
+
+    // By path, then by offset, in whatever order the caller gives the files.
+    ck_case(t, "tab-error-order");
+    api_empty(t);
+    api_add(t, "z.mind", "crate.z", "import c;\nimport std.nosuch;\n");
+    api_add(t, "a.mind", "crate.a", "import e;\n");
+    api_is(t, mo_link(mo), "result 1\nnote import::not_in_set a.mind:1:1\nnote import::not_in_set z.mind:1:1\nerror type_check::E2002 z.mind:2:1\nbuild crate.z crate.a");
+    tab_error_is(t, 0, "level 0 module 1 at 0 line 1 column 1 path a.mind other -");
+    tab_error_is(t, 2, "level 1 module 0 at 10 line 2 column 1 path z.mind other -");
+
+    // An error without a module.
+    ck_case(t, "tab-error-manifest");
+    ck_file(t, "Mind.toml", "[package\n");
+    api_empty(t);
+    ck_number(t, api_load(t, 2, ""), 2);
+    tab_error_is(t, 0, "level 1 module -1 at 0 line 0 column 0 path Mind.toml other -");
+    ck_says(t, 0, "line 1, column 9");
+    // A text has one line.
+    let text: i64 = mo_er_text(mo_error(mo, 0));
+    ck_number(t, find_byte(mo_name_addr(mo, text), 0, mo_name_len(mo, text), 10), mo_name_len(mo, text))
+}

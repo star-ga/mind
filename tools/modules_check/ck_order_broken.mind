@@ -1,0 +1,208 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Files that do not parse, that are not UTF-8, and empty ones.
+
+import ck_case;
+import ck_imports_tools;
+import front_buf;
+import mo_error;
+import mo_find;
+import mo_load;
+import mo_state;
+import mo_table;
+
+pub fn ck_order_broken_cases(t: i64) -> i64 {
+    ck_ord_broken(t);
+    ck_ord_broken_places(t);
+    ck_ord_broken_entry(t);
+    ck_ord_no_text(t);
+    ck_ord_no_text_named(t);
+    ck_ord_too_deep(t);
+    ck_ord_empty(t)
+}
+
+// What `mo_parsed` tells about the module with this key.
+fn ck_ord_parsed(t: i64, key: String, want: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_number(t, mo_parsed(mo, mo_find_key(mo, mo_name_of(mo, key))), want)
+}
+
+// Routes 1 and 3: the first error is the one on the import, and it begins with the sentence of the
+// host.
+fn ck_ord_broken_import(t: i64, route: i64, path: String, file: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    mo_reset(mo);
+    mo_set_place(mo, ck_here(t), 0);
+    ck_number(t, mo_load(mo, route, path.addr, path.len, 0, 0), 1);
+    if mo_error_count(mo) == 0 {
+        return ck_number(t, 0, 1);
+    }
+    ck_number(t, mo_er_code(mo_error(mo, 0)), mo_name_of(mo, "scope::imported_file_does_not_parse"));
+    ck_number(t, mo_er_level(mo_error(mo, 0)), 1);
+    ck_says(t, 0, "imported sibling ");
+    ck_says(t, 0, file)
+}
+
+fn ck_ord_broken(t: i64) -> i64 {
+    ck_case(t, "ord-broken-reached");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import x;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/x.mind", "fn broken( {\n");
+    ck_load(t, 0, "", "", "result 1\nerror type_check::E1001 src/x.mind:1:12\nbuild crate crate.x");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E1001 src/x.mind:1:12\nbuild crate crate.x");
+    ck_ord_parsed(t, "crate.x", 1);
+    ck_ord_broken_import(t, 1, "src/main.mind", "src/x.mind does not parse");
+    ck_ord_broken_import(t, 3, "", "src/x.mind does not parse");
+
+    ck_case(t, "ord-broken-step");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "import n.x;\npub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/n/x.mind", "fn broken( {\n");
+    ck_load(t, 0, "", "", "result 1\nerror type_check::E1001 src/n/x.mind:1:12\nbuild crate.a crate crate.n.x");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E1001 src/n/x.mind:1:12\nbuild crate.a crate crate.n.x");
+    ck_ord_broken_import(t, 1, "src/main.mind", "src/n/x.mind does not parse");
+    ck_ord_broken_import(t, 3, "", "src/n/x.mind does not parse");
+
+    // Routes 1 and 3: the entry does not reach it, and only `mo_parsed` tells it.
+    ck_case(t, "ord-broken-beside");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/x.mind", "fn broken( {\n");
+    ck_names_four(t, "src/main.mind",
+        "result 1\nerror type_check::E1001 src/x.mind:1:12\nbuild crate.a crate crate.x",
+        "result 0\nbuild crate crate.a\nalso crate.x");
+    ck_ord_parsed(t, "crate.x", 1);
+    ck_ord_parsed(t, "crate.a", 0)
+}
+
+fn ck_ord_broken_places(t: i64) -> i64 {
+    ck_case(t, "ord-broken-nested");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/n/x.mind", "fn broken( {\n");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a crate", "result 0\nbuild crate crate.a");
+
+    // A file that does not parse has no imports: `n.b` stays out of the set.
+    ck_case(t, "ord-broken-imports");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/x.mind", "import n.b;\nfn broken( {\n");
+    ck_file(t, "src/n/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind",
+        "result 1\nerror type_check::E1001 src/x.mind:2:12\nbuild crate.a crate crate.x",
+        "result 0\nbuild crate crate.a\nalso crate.x")
+}
+
+fn ck_ord_broken_entry(t: i64) -> i64 {
+    // Its import is not known, so a named file is alone.
+    ck_case(t, "ord-broken-entry");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn broken( {\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 0, "", "", "result 1\nerror type_check::E1001 src/main.mind:2:12\nbuild crate.a crate");
+    ck_load(t, 1, "src/main.mind", "", "result 1\nerror type_check::E1001 src/main.mind:2:12\nbuild crate");
+    ck_number(t, mo_alone(ck_system(t)), 1);
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E1001 src/main.mind:2:12\nbuild crate.a crate");
+    ck_load(t, 3, "src/main.mind", "", "result 1\nerror type_check::E1001 src/main.mind:2:12\nbuild crate");
+    ck_number(t, mo_alone(ck_system(t)), 1);
+
+    ck_case(t, "ord-broken-alone");
+    ck_file(t, "main.mind", "import a;\nfn broken( {\n");
+    ck_load(t, 1, "main.mind", "", "result 1\nerror type_check::E1001 main.mind:2:12\nbuild crate");
+    ck_load(t, 2, "main.mind", "", "result 1\nerror type_check::E1001 main.mind:2:12\nbuild crate");
+    ck_load(t, 3, "main.mind", "", "result 1\nerror type_check::E1001 main.mind:2:12\nbuild crate")
+}
+
+// Bytes that are no UTF-8. On the routes 1 and 3 each source of the project is read, reached or not.
+fn ck_ord_no_text(t: i64) -> i64 {
+    ck_case(t, "ord-no-text");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_names_no_text(t, "src", "src/x.mind");
+    ck_names_four(t, "src/main.mind",
+        "result 1\nerror type_check::E1001 src/x.mind:1:1\nbuild crate.a crate crate.x",
+        "result 1\nerror source::unreadable src/x.mind:1:1\nbuild crate crate.a\nalso crate.x");
+    ck_says(t, 0, "src/x.mind: stream did not contain valid UTF-8");
+    ck_ord_parsed(t, "crate.x", 3);
+
+    ck_case(t, "ord-no-text-reached");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import n.x;\nfn main() -> i64 { 0 }\n");
+    ck_names_no_text(t, "src/n", "src/n/x.mind");
+    ck_names_four(t, "src/main.mind",
+        "result 1\nerror type_check::E1001 src/n/x.mind:1:1\nbuild crate crate.n.x",
+        "result 1\nerror source::unreadable src/n/x.mind:1:1\nbuild crate crate.n.x");
+
+    // In a folder that nothing imports nobody reads the file.
+    ck_case(t, "ord-no-text-nested");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_names_no_text(t, "src/n", "src/n/x.mind");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a crate", "result 0\nbuild crate crate.a")
+}
+fn ck_ord_no_text_named(t: i64) -> i64 {
+    // The named file has the code of a file that does not parse.
+    ck_case(t, "ord-no-text-named");
+    ck_names_main(t);
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_names_no_text(t, "src", "src/main.mind");
+    ck_names_four(t, "src/main.mind",
+        "result 1\nerror type_check::E1001 src/main.mind:1:1\nbuild crate.a crate",
+        "result 1\nerror type_check::E1001 src/main.mind:1:1\nbuild crate");
+
+    // A file that is alone: nobody reads the one beside it.
+    ck_case(t, "ord-no-text-alone");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_names_no_text(t, "src", "src/x.mind");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate");
+    ck_load(t, 3, "", "", "result 0\nbuild crate")
+}
+
+// An expression in 300 brackets: the front reads 200 levels. The place is not promised.
+fn ck_ord_too_deep(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    let b: i64 = buf_new(ck_memory(t));
+    let mut i: i64 = 0;
+    buf_push_str(b, "fn main() -> i64 { ");
+    while i < 300 {
+        buf_push_byte(b, 40);
+        i = i + 1;
+    }
+    buf_push_byte(b, 49);
+    while i > 0 {
+        buf_push_byte(b, 41);
+        i = i - 1;
+    }
+    buf_push_str(b, " }\n");
+    ck_case(t, "ord-too-deep");
+    ck_names_buffer(t, "main.mind", b);
+    ck_names_errors(t, 1, "main.mind", "result 1 modules 1\nerror type_check::E1108 main.mind");
+    ck_ord_parsed(t, "crate", 2)
+}
+
+fn ck_ord_empty(t: i64) -> i64 {
+    ck_case(t, "ord-empty-reached");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "");
+    ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a crate", "result 0\nbuild crate crate.a");
+    ck_ord_parsed(t, "crate.a", 0);
+
+    ck_case(t, "ord-empty-entry");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a crate");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate");
+    ck_load(t, 3, "", "", "result 1\nerror scope.entry_module_has_no_main src/main.mind:1:1\nbuild crate")
+}

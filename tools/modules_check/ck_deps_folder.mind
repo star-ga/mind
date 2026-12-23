@@ -1,0 +1,132 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The folder of a dependency: missing, not trusted, without a project, or with a name that another
+// source root has.
+
+import ck_case;
+import ck_deps_case;
+import ck_tree;
+import mo_error;
+import mo_path;
+import mo_state;
+
+pub fn ck_dep_folder_cases(t: i64) -> i64 {
+    ck_dep_folder_missing(t);
+    ck_dep_project(t);
+    ck_dep_trust(t);
+    ck_dep_key_clash(t);
+    ck_dep_same_folder(t);
+    ck_dep_name_clash(t)
+}
+
+// The project refuses it. For a check it is a note, and the import has nothing to name.
+fn ck_dep_refused(t: i64, refused: String, note: String) -> i64 {
+    ck_load(t, 0, "", "", note);
+    ck_load(t, 1, "src/main.mind", "", refused);
+    ck_load(t, 2, "", "", refused);
+    ck_load(t, 3, "", "", refused)
+}
+
+fn ck_dep_folder_missing(t: i64) -> i64 {
+    let refused: String = "result 2\nerror dependency::path Mind.toml";
+    let note: String = "result 1\nnote dependency::path Mind.toml\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.b crate";
+    ck_dep_app(t, "dep-folder-missing", "[dependencies]\nhelper = { path = \"nothing\" }\n");
+    ck_dep_lock(t);
+    ck_dep_refused(t, refused, note);
+    ck_says(t, 0, "line 5, column");
+    ck_says(t, 0, "path dependency `helper` (path = \"nothing\"): the path cannot be resolved: No such file or directory (os error 2)");
+    ck_dep_app(t, "dep-folder-is-file", "[dependencies]\nhelper = { path = \"lib/Mind.toml\" }\n");
+    ck_dep_lock(t);
+    ck_dep_refused(t, refused, note);
+    ck_says(t, 0, "path dependency `helper` (path = \"lib/Mind.toml\"): ");
+    ck_says(t, 0, " is not a directory")
+}
+
+fn ck_dep_project(t: i64) -> i64 {
+    ck_dep_app(t, "dep-bad-manifest", "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_file(t, "lib/Mind.toml", "[[[\n");
+    ck_dep_lock(t);
+    ck_dep_refused(t, "result 2\nerror manifest::invalid lib/Mind.toml", "result 1\nnote manifest::invalid lib/Mind.toml\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.b crate");
+    ck_dep_app(t, "dep-no-entry", "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_file(t, "lib/Mind.toml", "[package]\nname = \"helper\"\nversion = \"0.1.0\"\n[build]\nentry = \"src/no.mind\"\n");
+    ck_dep_lock(t);
+    ck_dep_refused(t, "result 2\nerror manifest::path lib/Mind.toml", "result 1\nnote manifest::path lib/Mind.toml\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.b crate");
+    ck_says(t, 0, "path dependency `helper` (path = \"lib\"): manifest entry \"src/no.mind\" cannot be resolved inside project root: No such file or directory (os error 2)")
+}
+
+fn ck_dep_trust(t: i64) -> i64 {
+    let refused: String = "result 2\nerror manifest::untrusted lib/Mind.toml";
+    let note: String = "result 1\nnote manifest::untrusted lib/Mind.toml\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.b crate";
+    ck_dep_app(t, "dep-trust-folder", "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_dep_lock(t);
+    ck_mode(t, "o+w", "lib");
+    ck_dep_refused(t, refused, note);
+    ck_says(t, 0, "its directory is writable by others. ");
+    ck_dep_app(t, "dep-trust-manifest", "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_dep_lock(t);
+    ck_mode(t, "o+w", "lib/Mind.toml");
+    ck_dep_refused(t, refused, note);
+    ck_dep_app(t, "dep-trust-sources", "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_dep_lock(t);
+    ck_mode(t, "o+w", "lib/src");
+    ck_dep_good(t)
+}
+
+// Both files of the first error.
+fn ck_dep_two_paths(t: i64, one: String, other: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    let e: i64 = mo_error(mo, 0);
+    ck_number(t, mo_er_path(e, 0) - mo_join_text(mo, mo_name(mo, ck_here(t), ck_len(ck_here(t))), one), 0);
+    ck_number(t, mo_er_path(e, 1) - mo_join_text(mo, mo_name(mo, ck_here(t), ck_len(ck_here(t))), other), 0)
+}
+
+fn ck_dep_key_clash(t: i64) -> i64 {
+    let refused: String = "result 2\nerror dependency::key_clash lib/src/helper.mind";
+    ck_dep_app(t, "dep-key-twice", "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_dep_lock(t);
+    ck_file(t, "src/helper.mind", "pub fn f() -> i64 { 2 }\n");
+    ck_load(t, 1, "src/main.mind", "", refused);
+    ck_load(t, 3, "", "", refused);
+    ck_load(t, 2, "", "", refused);
+    ck_dep_two_paths(t, "lib/src/helper.mind", "src/helper.mind");
+    ck_says(t, 0, "module `crate.helper` of path dependency `helper` (");
+    ck_says(t, 0, ": a module name may live in one source root only");
+    // A check has the file of the project and does not look for another one.
+    ck_load(t, 0, "", "", "result 0\nbuild crate.b crate.helper crate");
+    ck_dep_app(t, "dep-key-twice-not-reached", "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_dep_lock(t);
+    ck_file(t, "src/helper.mind", "pub fn f() -> i64 { 2 }\n");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", refused)
+}
+
+fn ck_dep_same_folder(t: i64) -> i64 {
+    ck_dep_app(t, "dep-two-names-one-folder", "[dependencies]\naa = { path = \"lib\" }\nhelper = { path = \"lib\" }\n");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"aa\"\nsource = \"path:lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n");
+    ck_load(t, 2, "", "", "result 2\nerror dependency::key_clash lib/src/helper.mind");
+    ck_case(t, "dep-inside-sources");
+    ck_toml(t, "[dependencies]\nhelper = { path = \"src/h\" }\n");
+    ck_file(t, "src/main.mind", "import helper;\nfn main() -> i64 { helper.f() }\n");
+    ck_file(t, "src/h/Mind.toml", "[package]\nname = \"helper\"\nversion = \"0.1.0\"\n");
+    ck_file(t, "src/h/src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "src/h/src/helper.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:src/h\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n");
+    ck_load(t, 2, "", "", "result 2\nerror dependency::key_clash src/h/src/helper.mind")
+}
+
+// Two keys and one file name: an error when both files are in the build.
+fn ck_dep_name_clash(t: i64) -> i64 {
+    let refused: String = "result 2\nerror dependency::file_name_clash lib/src/helper.mind";
+    ck_dep_app(t, "dep-name-twice", "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_dep_lock(t);
+    ck_file(t, "src/x/helper.mind", "pub fn g() -> i64 { 2 }\n");
+    ck_dep_good(t);
+    ck_file(t, "src/main.mind", "import crate.helper;\nimport x.helper;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 1, "src/main.mind", "", refused);
+    ck_load(t, 3, "", "", refused);
+    ck_load(t, 2, "", "", refused);
+    ck_dep_two_paths(t, "lib/src/helper.mind", "src/x/helper.mind");
+    ck_says(t, 0, " share the file name `helper`: path dependency `helper` may not reuse the file name of another module of the build")
+}

@@ -1,0 +1,138 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The keys of a manifest: which must be there, which types they have, which are unknown, and the
+// target that a command names.
+
+import ck_case;
+import ck_manifest_case;
+
+pub fn ck_man_type_cases(t: i64) -> i64 {
+    ck_man_package(t);
+    ck_man_types(t);
+    ck_man_lists_of_texts(t);
+    ck_man_unknown(t);
+    ck_man_strict(t);
+    ck_man_notes(t);
+    ck_man_build_target(t);
+    ck_man_named_target(t);
+    ck_man_class(t)
+}
+
+// Routes 2 and 3 refuse the project. For a check it is a note, and the folder is walked.
+fn ck_man_package(t: i64) -> i64 {
+    ck_man_text(t, "man-no-package", "[build]\nentry = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 1, column 1");
+    ck_load(t, 3, "", "", "result 2\nerror manifest::invalid Mind.toml");
+    ck_load(t, 0, "", "", "result 0\nnote manifest::invalid Mind.toml\nbuild crate");
+    ck_man_text(t, "man-empty", "");
+    ck_man_bad(t, "line 1, column 1");
+    ck_man_text(t, "man-no-name", "[package]\nversion = \"0.1.0\"\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 1, column");
+    ck_says(t, 0, "name");
+    ck_man_text(t, "man-no-version", "[package]\nname = \"p\"\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 1, column");
+    ck_says(t, 0, "version");
+    ck_man_text(t, "man-any-version", "[package]\nname = \"p\"\nversion = \"x y\"\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_good(t)
+}
+
+fn ck_man_types(t: i64) -> i64 {
+    ck_man_text(t, "man-type-name", "[package]\nname = 1\nversion = \"0.1.0\"\n");
+    ck_man_bad(t, "line 2, column 8");
+    ck_man_text(t, "man-type-version", "[package]\nname = \"p\"\nversion = 1.0\n");
+    ck_man_bad(t, "line 3, column 11");
+    ck_man_lines(t, "man-type-entry", "\n[build]\nentry = 1\n");
+    ck_man_bad(t, "line 6, column 9");
+    ck_man_lines(t, "man-type-entry-list", "\n[build]\nentry = [\"src/app.mind\"]\n");
+    ck_man_bad(t, "line 6, column 9");
+    ck_man_text(t, "man-type-build", "build = \"src/app.mind\"\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n");
+    ck_man_bad(t, "line 1, column 9");
+    ck_man_text(t, "man-type-package", "package = 1\n");
+    ck_man_bad(t, "line 1, column 11");
+    ck_man_lines(t, "man-type-target", "[build]\nentry = \"src/app.mind\"\ntarget = 1\n");
+    ck_man_bad(t, "line 6, column 10");
+    ck_man_lines(t, "man-type-block", "[build]\nentry = \"src/app.mind\"\n\n[targets]\ncpu = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 8, column 7");
+    ck_man_lines(t, "man-no-backend", "[build]\nentry = \"src/app.mind\"\n\n[targets.cpu]\nsources = [\"src/app.mind\"]\n");
+    ck_man_bad(t, "line 7, column 1");
+    ck_says(t, 0, "backend")
+}
+
+fn ck_man_lists_of_texts(t: i64) -> i64 {
+    ck_man_lines(t, "man-type-authors", "authors = \"me\"\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 4, column 11");
+    ck_man_lines(t, "man-type-sources", "[build]\nentry = \"src/app.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = \"src/app.mind\"\n");
+    ck_man_bad(t, "line 9, column 11");
+    ck_man_lines(t, "man-type-source", "[build]\nentry = \"src/app.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [1]\n");
+    ck_man_bad(t, "line 9, column")
+}
+
+fn ck_man_unknown(t: i64) -> i64 {
+    ck_man_lines(t, "man-unknown-tables", "[build]\nentry = \"src/app.mind\"\n\n[one]\na = 1\n[two]\nb = 1\n");
+    ck_load(t, 2, "", "", "result 0\nnote manifest::unused_key Mind.toml\nnote manifest::unused_key Mind.toml\nbuild crate.app");
+    ck_load(t, 3, "", "", "result 0\nnote manifest::unused_key Mind.toml\nnote manifest::unused_key Mind.toml\nbuild crate");
+    ck_load(t, 0, "", "", "result 0\nnote manifest::unused_key Mind.toml\nnote manifest::unused_key Mind.toml\nbuild crate");
+    ck_man_text(t, "man-unknown-at-top", "entry = \"src/no.mind\"\n[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\nentry = \"src/app.mind\"\n");
+    ck_man_noted(t);
+    ck_says(t, 0, "entry");
+    ck_man_lines(t, "man-unknown-in-build", "[build]\nentry = \"src/app.mind\"\nzeta = 1\nentri = \"x\"\n");
+    ck_load(t, 2, "", "", "result 0\nnote manifest::unused_key Mind.toml\nnote manifest::unused_key Mind.toml\nbuild crate.app");
+    ck_man_lines(t, "man-unknown-below", "nmae = \"q\"\n[build]\nentry = \"src/app.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsuorces = []\n[test]\na = 1\n[exports]\na = 1\n[profile.x]\na = 1\n");
+    ck_man_good(t)
+}
+
+fn ck_man_strict(t: i64) -> i64 {
+    ck_man_lines(t, "man-strict-mind", "[build]\nentry = \"src/app.mind\"\n\n[mind]\nmindc-maxx = \"9.0.0\"\n");
+    ck_man_bad(t, "column 1");
+    ck_man_lines(t, "man-strict-style", "[build]\nentry = \"src/app.mind\"\n\n[mindcraft]\na = 1\n");
+    ck_man_bad(t, "column 1");
+    ck_man_lines(t, "man-strict-build", "[build]\nentry = \"src/app.mind\"\nnative-profile = \"bounded\"\n");
+    ck_man_bad(t, "line ");
+    ck_man_lines(t, "man-strict-backend", "[build]\nentry = \"src/app.mind\"\nbackend = \"llvm\"\n");
+    ck_man_bad(t, "line 6, column 11");
+    ck_man_lines(t, "man-strict-format", "[build]\nentry = \"src/app.mind\"\n\n[mind]\nir-format = \"mic@2\"\n");
+    ck_man_bad(t, "line 8, column 13")
+}
+
+fn ck_man_notes(t: i64) -> i64 {
+    ck_man_lines(t, "man-window", "[build]\nentry = \"src/app.mind\"\n\n[mind]\nmindc-min = \"0.1.0\"\nmindc-max = \"9.0.0\"\nir-format = \"mic@3\"\n");
+    ck_load(t, 2, "", "", "result 0\nnote manifest::not_checked Mind.toml\nbuild crate.app");
+    ck_man_lines(t, "man-no-window", "[build]\nentry = \"src/app.mind\"\n\n[mind]\nir-format = \"mic@3\"\n");
+    ck_man_good(t);
+    ck_man_lines(t, "man-workspace", "[build]\nentry = \"src/app.mind\"\n\n[workspace]\nmembers = []\n");
+    ck_load(t, 2, "", "", "result 0\nnote manifest::not_checked Mind.toml\nbuild crate.app")
+}
+
+// `target` of `[build]` is a class and nothing else: no other spelling and no name of a block.
+fn ck_man_build_target(t: i64) -> i64 {
+    ck_man_lines(t, "man-target-letters", "[build]\nentry = \"src/app.mind\"\ntarget = \"CPU\"\n");
+    ck_man_bad(t, "line 6, column 10");
+    ck_man_lines(t, "man-target-other-name", "[build]\nentry = \"src/app.mind\"\ntarget = \"cuda\"\n");
+    ck_man_bad(t, "line 6, column 10");
+    ck_man_lines(t, "man-target-block", "[build]\nentry = \"src/app.mind\"\ntarget = \"win\"\n\n[targets.win]\nbackend = \"cpu\"\n");
+    ck_man_bad(t, "line 6, column 10")
+}
+
+// A command names a block of the manifest: its list counts.
+fn ck_man_named_target(t: i64) -> i64 {
+    ck_man_lines(t, "man-command-block", "[build]\nentry = \"src/app.mind\"\n\n[targets.win]\nbackend = \"cpu\"\nsources = [\"src/a.mind\"]\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "win", "result 0\nbuild crate.src.a crate.src.app");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a crate.app crate.b");
+    ck_load(t, 2, "", "wim", "result 2\nerror manifest::invalid Mind.toml");
+    ck_says(t, 0, "wim")
+}
+
+// A command names a class: each spelling of it, and another one than `[build]` has.
+fn ck_man_class(t: i64) -> i64 {
+    ck_man_lines(t, "man-command-class", "[build]\nentry = \"src/app.mind\"\ntarget = \"gpu\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/a.mind\"]\n[targets.gpu]\nbackend = \"gpu\"\nsources = [\"src/b.mind\"]\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_load(t, 2, "", "cpu", "result 0\nbuild crate.src.a crate.src.app");
+    ck_load(t, 2, "", "CPU", "result 0\nbuild crate.src.a crate.src.app");
+    ck_load(t, 2, "", "cuda", "result 0\nbuild crate.src.b crate.src.app");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.src.b crate.src.app")
+}

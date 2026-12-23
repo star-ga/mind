@@ -1,0 +1,238 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The tree of a module, the state of a text that does not parse, and names.
+
+import ck_api_tools;
+import ck_case;
+import front_buf;
+import front_kinds;
+import front_mem;
+import front_nodes;
+import mo_load;
+import mo_state;
+import mo_table;
+
+pub fn tab_tree_cases(t: i64) -> i64 {
+    tab_trees(t);
+    tab_tree_again(t);
+    tab_tree_reset(t);
+    tab_not_parsed(t);
+    tab_names(t);
+    tab_names_live(t);
+    tab_names_many(t)
+}
+
+fn tab_two(t: i64) -> i64 {
+    api_empty(t);
+    api_add(t, "a.mind", "crate.a", "struct S { x: i64 }\nfn f() -> i64 { 1 }\n");
+    api_add(t, "b.mind", "crate.b", "const C: i64 = 3;\nfn g() -> i64 { 1 }\nfn h() -> i64 { 1 }\n");
+    ck_number(t, mo_link(ck_system(t)), 0)
+}
+
+// Declaration `k` of module `m` has a node of this kind and its name in the tree `st`.
+fn tab_node_is(t: i64, st: i64, m: i64, k: i64, kind: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    let d: i64 = mo_decl(mo, m, k);
+    ck_number(t, node_kind(st, mo_de_node(d)), kind);
+    ck_number(t, mo_name_in(mo, st, node_a(st, mo_de_node(d))) - mo_de_name(d), 0)
+}
+
+fn tab_trees(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "tab-tree");
+    tab_two(t);
+    let a: i64 = mo_tree(mo, 0);
+    ck_number(t, ivec_len(mo_items(mo, 0)), 2);
+    ck_number(t, ivec_get(mo_items(mo, 0), 1) - mo_de_node(mo_decl(mo, 0, 1)), 0);
+    tab_node_is(t, a, 0, 0, nk_struct_def());
+    tab_node_is(t, a, 0, 1, nk_fn_def());
+    // The second call gives the same state, and two trees can be open.
+    ck_number(t, mo_tree(mo, 0) - a, 0);
+    let b: i64 = mo_tree(mo, 1);
+    ck_number(t, ivec_len(mo_items(mo, 1)), 3);
+    tab_node_is(t, b, 1, 0, nk_const());
+    tab_node_is(t, b, 1, 2, nk_fn_def());
+    tab_node_is(t, a, 0, 0, nk_struct_def());
+    ck_number(t, mo_tree(mo, 0) - a, 0);
+    ck_number(t, mo_tree(mo, 1) - b, 0)
+}
+
+fn tab_tree_again(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "tab-tree-drop");
+    tab_two(t);
+    let a: i64 = mo_tree(mo, 0);
+    let node: i64 = mo_de_node(mo_decl(mo, 0, 1));
+    mo_tree_drop(mo, 0);
+    // A dropped state is used for the next tree.
+    let b: i64 = mo_tree(mo, 1);
+    ck_number(t, b - a, 0);
+    tab_node_is(t, b, 1, 0, nk_const());
+    // A new tree of the same source has the same numbers.
+    let c: i64 = mo_tree(mo, 0);
+    ck_number(t, node - mo_de_node(mo_decl(mo, 0, 1)), 0);
+    tab_node_is(t, c, 0, 1, nk_fn_def());
+    ck_number(t, ivec_get(mo_items(mo, 0), 1) - node, 0);
+    // One tree at a time, over all modules.
+    mo_tree_drop(mo, 0);
+    mo_tree_drop(mo, 1);
+    let mut m: i64 = 0;
+    while m < mo_count(mo) {
+        tab_node_is(t, mo_tree(mo, m), m, 1, nk_fn_def());
+        mo_tree_drop(mo, m);
+        m = m + 1;
+    }
+    0
+}
+
+// A tree that is open at `mo_reset` does not live on in the next load.
+fn tab_tree_reset(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "tab-tree-reset");
+    tab_two(t);
+    mo_tree(mo, 0);
+    mo_tree(mo, 1);
+    api_empty(t);
+    api_add(t, "a.mind", "crate.a", "enum E { A, B }\nfn k() -> i64 { 1 }\n");
+    api_add(t, "b.mind", "crate.b", "fn l() -> i64 { 1 }\nstruct R { x: i64 }\n");
+    ck_number(t, mo_link(mo), 0);
+    let a: i64 = mo_tree(mo, 0);
+    let b: i64 = mo_tree(mo, 1);
+    tab_node_is(t, a, 0, 0, nk_enum_def());
+    tab_node_is(t, a, 0, 1, nk_fn_def());
+    tab_node_is(t, b, 1, 0, nk_fn_def());
+    tab_node_is(t, b, 1, 1, nk_struct_def())
+}
+
+// Add a text that a buffer holds.
+fn tab_add_buffer(t: i64, path: String, b: i64) -> i64 {
+    let len: i64 = buf_len(b);
+    let mut i: i64 = 0;
+    while i < 8 {
+        buf_push_byte(b, 0);
+        i = i + 1;
+    }
+    mo_add(ck_system(t), api_name(t, path), 0, buf_addr(b), len, 0)
+}
+
+// The errors stand in the order of the paths: b, c, d.
+fn tab_not_parsed(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "tab-parsed");
+    api_empty(t);
+    api_add(t, "a.mind", "", "fn f() -> i64 { 1 }\n");
+    api_add(t, "b.mind", "", "fn f() -> i64 { 1 }\n)\n");
+    let deep: i64 = buf_new(ck_memory(t));
+    buf_push_str(deep, "fn f() -> i64 { ");
+    let mut i: i64 = 0;
+    while i < 300 {
+        buf_push_byte(deep, 40);
+        i = i + 1;
+    }
+    buf_push_byte(deep, 49);
+    while i > 0 {
+        buf_push_byte(deep, 41);
+        i = i - 1;
+    }
+    buf_push_str(deep, " }\n");
+    tab_add_buffer(t, "c.mind", deep);
+    let bytes: i64 = buf_new(ck_memory(t));
+    buf_push_str(bytes, "fn f() -> i64 { 1 }\n// ");
+    buf_push_byte(bytes, 255);
+    buf_push_byte(bytes, 10);
+    tab_add_buffer(t, "d.mind", bytes);
+    api_codes(t, mo_link(mo), "result 1\nerror type_check::E1001\nerror type_check::E1108\nerror type_check::E1001");
+    let b: i64 = buf_new(ck_memory(t));
+    let mut m: i64 = 0;
+    while m < mo_count(mo) {
+        api_put(b, " parsed", mo_parsed(mo, m));
+        if mo_tree(mo, m) != 0 {
+            buf_push_str(b, " tree")
+        }
+        m = m + 1;
+    }
+    ck_same(t, b, " parsed 0 tree parsed 1 parsed 2 parsed 3")
+}
+
+fn tab_names(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    let word: String = "one.word";
+    ck_case(t, "tab-names");
+    api_empty(t);
+    let a: i64 = api_text(t, word);
+    let n: i64 = mo_name(mo, a, word.len);
+    ck_number(t, mo_name_of(mo, "one.word") - n, 0);
+    ck_number(t, mo_name(mo, a, 0), 0);
+    ck_number(t, mo_name_len(mo, n), word.len);
+    // Another text is another number, also when one begins with the other.
+    if n == 0 || mo_name(mo, a, 3) - n == 0 || mo_name_of(mo, "one.work") - n == 0 {
+        ck_number(t, 0, 1)
+    }
+    // The text is copied.
+    __mind_store_i8(a, 120);
+    let b: i64 = buf_new(ck_memory(t));
+    buf_push_bytes(b, mo_name_addr(mo, n), mo_name_len(mo, n));
+    ck_same(t, b, word);
+    ck_number(t, mo_name_of(mo, "one.word") - n, 0)
+}
+
+// A name that was made before the load is the name of the load.
+fn tab_names_live(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "tab-names-before");
+    api_project(t);
+    api_empty(t);
+    let key: i64 = api_name(t, "crate.a");
+    let f: i64 = api_name(t, "f");
+    api_is(t, api_load(t, 2, ""), "result 0\nbuild crate.a crate");
+    ck_number(t, mo_key(mo, 0) - key, 0);
+    ck_number(t, mo_de_name(mo_decl(mo, 0, 0)) - f, 0);
+    api_empty(t);
+    let k: i64 = api_name(t, "crate.a");
+    ck_number(t, mo_begin_set(mo), 0);
+    api_add(t, "x/a.mind", "", "import b;\n");
+    api_add(t, "x/b.mind", "", "fn f() -> i64 { 1 }\n");
+    ck_number(t, mo_link(mo), 0);
+    ck_number(t, mo_key(mo, 0) - k, 0)
+}
+
+// `<word><number>`
+fn tab_word(t: i64, b: i64, k: i64) -> i64 {
+    buf_set_len(b, 0);
+    buf_push_str(b, "word");
+    buf_push_i64(b, k);
+    mo_name(ck_system(t), buf_addr(b), buf_len(b))
+}
+
+// Numbers and addresses stay while the table of the names grows.
+fn tab_names_many(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_case(t, "tab-names-many");
+    api_empty(t);
+    let b: i64 = buf_new(ck_memory(t));
+    let first: i64 = tab_word(t, b, 0);
+    let place: i64 = mo_name_addr(mo, first);
+    let last: i64 = 3000;
+    let mut sum: i64 = 0;
+    let mut k: i64 = 1;
+    while k < last {
+        sum = sum + tab_word(t, b, k);
+        k = k + 1;
+    }
+    k = 1;
+    let mut wrong: i64 = 0;
+    while k < last {
+        let n: i64 = tab_word(t, b, k);
+        sum = sum - n;
+        if bytes_eq(mo_name_addr(mo, n), mo_name_len(mo, n), buf_addr(b), buf_len(b)) == 0 {
+            wrong = wrong + 1;
+        }
+        k = k + 1;
+    }
+    ck_number(t, sum, 0);
+    ck_number(t, wrong, 0);
+    ck_number(t, tab_word(t, b, 0) - first, 0);
+    ck_number(t, mo_name_addr(mo, first) - place, 0)
+}

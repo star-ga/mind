@@ -2,10 +2,125 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// Closure, order, files that nothing reaches, files that do not parse.
+// The set and its order on each route. What is left out, a second `main` and files that do not
+// parse stand in files of their own.
 
 import ck_case;
+import ck_imports_tools;
+import ck_order_alone;
+import ck_order_broken;
+import ck_order_left;
 
 pub fn ck_order_cases(t: i64) -> i64 {
-    0
+    ck_ord_paths(t);
+    ck_ord_bytes(t);
+    ck_ord_entry(t);
+    ck_ord_reach(t);
+    ck_order_left_cases(t);
+    ck_order_broken_cases(t);
+    ck_order_alone_cases(t)
+}
+
+fn ck_ord_paths(t: i64) -> i64 {
+    // Three orders of one set: the parts of the paths, the bytes of the path, the keys.
+    ck_case(t, "ord-nested");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nimport a.x;\nimport a.b;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/a/x.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/a.b.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a.x crate.a.b crate.a crate");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.a crate.a.b crate.a.x");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a.b crate.a crate.a.x crate");
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.a crate.a.b crate.a.x");
+
+    // A dash stands before the slash, a digit behind it.
+    ck_case(t, "ord-dash-digit");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a.x;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/a/x.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/a-b.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_file(t, "src/a0.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.a.x crate.a-b crate.a0 crate");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.a.x\nalso crate.a-b crate.a0");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.a-b crate.a.x crate.a0 crate");
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.a.x\nalso crate.a-b crate.a0")
+}
+
+fn ck_ord_bytes(t: i64) -> i64 {
+    // Letters and digits by their bytes: no numbers and no small letter for a capital one.
+    ck_case(t, "ord-letters");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import B;\nimport a2;\nimport a10;\nimport aB;\nimport a_b;\nimport ab;\nfn main() -> i64 { 0 }\n");
+    ck_file(t, "src/B.mind", "pub fn f1() -> i64 { 1 }\n");
+    ck_file(t, "src/a2.mind", "pub fn f2() -> i64 { 1 }\n");
+    ck_file(t, "src/a10.mind", "pub fn f3() -> i64 { 1 }\n");
+    ck_file(t, "src/aB.mind", "pub fn f4() -> i64 { 1 }\n");
+    ck_file(t, "src/a_b.mind", "pub fn f5() -> i64 { 1 }\n");
+    ck_file(t, "src/ab.mind", "pub fn f6() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind",
+        "result 0\nbuild crate.B crate.a10 crate.a2 crate.aB crate.a_b crate.ab crate",
+        "result 0\nbuild crate crate.B crate.a10 crate.a2 crate.aB crate.a_b crate.ab")
+}
+
+fn ck_ord_entry(t: i64) -> i64 {
+    ck_case(t, "ord-entry-middle");
+    ck_names_app(t);
+    ck_file(t, "src/app.mind", "import z;\nimport a;\nfn main() -> i64 { a.f() + z.g() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/z.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_names_four(t, "src/app.mind", "result 0\nbuild crate.a crate.app crate.z", "result 0\nbuild crate.app crate.a crate.z");
+
+    ck_case(t, "ord-entry-root");
+    ck_toml(t, "[build]\nentry = \"main.mind\"\n");
+    ck_file(t, "main.mind", "import lib.u;\nimport z;\nfn main() -> i64 { u.f() + z.g() }\n");
+    ck_file(t, "lib/u.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "z.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_names_four(t, "main.mind", "result 0\nbuild crate.lib.u crate crate.z", "result 0\nbuild crate crate.lib.u crate.z");
+
+    // A named file is the entry of the load; the entry of the manifest stays a file of the set.
+    ck_case(t, "ord-entry-named");
+    ck_names_app(t);
+    ck_file(t, "src/app.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/z.mind", "import a;\npub fn g() -> i64 { a.f() }\n");
+    ck_load(t, 0, "src/z.mind", "", "result 0\nbuild crate.z crate.a\nalso crate.app");
+    ck_load(t, 1, "src/z.mind", "", "result 0\nbuild crate.z crate.a\nalso crate.app");
+
+    // The order of a declared list, and keys from the project folder.
+    ck_case(t, "ord-list");
+    ck_toml(t, "[build]\nentry = \"src/main.mind\"\n\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/z.mind\", \"src/main.mind\", \"src/a.mind\"]\n");
+    ck_file(t, "src/main.mind", "import a;\nimport z;\nfn main() -> i64 { a.f() + z.g() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/z.mind", "pub fn g() -> i64 { 1 }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.src.a crate.src crate.src.z");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate.src crate.src.a crate.src.z");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.src.z crate.src crate.src.a");
+    ck_load(t, 3, "", "", "result 0\nbuild crate.src crate.src.a crate.src.z")
+}
+
+fn ck_ord_reach(t: i64) -> i64 {
+    // Three steps. `d` stands beside the entry and nothing imports it, `n.q` is in no set.
+    ck_case(t, "ord-steps");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "import n.b;\npub fn f() -> i64 { b.g() }\n");
+    ck_file(t, "src/n/b.mind", "import k.c;\npub fn g() -> i64 { c.h() }\n");
+    ck_file(t, "src/k/c.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_file(t, "src/d.mind", "pub fn i() -> i64 { 1 }\n");
+    ck_file(t, "src/n/q.mind", "pub fn j() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind",
+        "result 0\nbuild crate.a crate.d crate.k.c crate crate.n.b",
+        "result 0\nbuild crate crate.a crate.k.c crate.n.b\nalso crate.d");
+
+    // A file beside the entry brings its own imports into the set.
+    ck_case(t, "ord-beside-pulls");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import a;\nfn main() -> i64 { a.f() }\n");
+    ck_file(t, "src/a.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "src/x.mind", "import n.b;\npub fn g() -> i64 { b.h() }\n");
+    ck_file(t, "src/n/b.mind", "pub fn h() -> i64 { 1 }\n");
+    ck_names_four(t, "src/main.mind",
+        "result 0\nbuild crate.a crate crate.n.b crate.x",
+        "result 0\nbuild crate crate.a\nalso crate.n.b crate.x")
 }

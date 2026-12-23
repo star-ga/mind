@@ -1,0 +1,108 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What the cases of `Mind.toml` share: a project of one file, `src/app.mind`, and its manifest.
+
+import ck_case;
+import ck_tree;
+import front_buf;
+
+fn ck_man_put(t: i64, path: String, b: i64) -> i64 {
+    let fd: i64 = __mind_sys_openat(0 - 100, ck_join(ck_memory(t), ck_here(t), path), 577, 420);
+    __mind_write(fd, buf_addr(b), buf_len(b), 0 - 1);
+    __mind_sys_close(fd)
+}
+
+fn ck_man_app(t: i64) -> i64 {
+    ck_file(t, "src/app.mind", "fn main() -> i64 { 0 }\n")
+}
+
+// The package takes the lines 1 to 3, so `lines` begins at line 4.
+pub fn ck_man_lines(t: i64, name: String, lines: String) -> i64 {
+    ck_case(t, name);
+    ck_toml(t, lines);
+    ck_man_app(t)
+}
+
+// The lines of a table that no part of the compiler reads. They begin at line 8.
+pub fn ck_man_tool(t: i64, name: String, lines: String) -> i64 {
+    let b: i64 = buf_new(ck_memory(t));
+    buf_push_str(b, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\nentry = \"src/app.mind\"\n\n[tool]\n");
+    buf_push_str(b, lines);
+    ck_case(t, name);
+    ck_man_put(t, "Mind.toml", b);
+    ck_man_app(t)
+}
+
+// The whole text of the manifest.
+pub fn ck_man_text(t: i64, name: String, text: String) -> i64 {
+    ck_case(t, name);
+    ck_file(t, "Mind.toml", text);
+    ck_man_app(t)
+}
+
+fn ck_man_digit(c: i64) -> i64 {
+    if c >= 97 {
+        return c - 87;
+    }
+    c - 48
+}
+
+// A file whose text no literal of this language can hold: `%` and two small digits of base 16 are
+// one byte, and `@` is the folder of the case.
+pub fn ck_man_bytes(t: i64, path: String, text: String) -> i64 {
+    let b: i64 = buf_new(ck_memory(t));
+    let a: i64 = text.addr;
+    let mut i: i64 = 0;
+    while i < text.len {
+        let c: i64 = __mind_load_i8(a + i);
+        if c == 37 {
+            buf_push_byte(b, ck_man_digit(__mind_load_i8(a + i + 1)) * 16 + ck_man_digit(__mind_load_i8(a + i + 2)));
+            i = i + 2;
+        } else {
+            if c == 64 {
+                buf_push_bytes(b, ck_here(t), ck_len(ck_here(t)));
+            } else {
+                buf_push_byte(b, c);
+            }
+        }
+        i = i + 1;
+    }
+    ck_man_put(t, path, b)
+}
+
+// `before`, then `n` times `open`, `core`, and `n` times `close`, in line 8.
+pub fn ck_man_deep(t: i64, name: String, before: String, open: String, core: String, close: String, n: i64) -> i64 {
+    let b: i64 = buf_new(ck_memory(t));
+    let mut i: i64 = 0;
+    buf_push_str(b, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[build]\nentry = \"src/app.mind\"\n\n[tool]\n");
+    buf_push_str(b, before);
+    while i < n {
+        buf_push_str(b, open);
+        i = i + 1;
+    }
+    buf_push_str(b, core);
+    while i > 0 {
+        buf_push_str(b, close);
+        i = i - 1;
+    }
+    buf_push_byte(b, 10);
+    ck_case(t, name);
+    ck_man_put(t, "Mind.toml", b);
+    ck_man_app(t)
+}
+
+// The manifest is valid and names the one file.
+pub fn ck_man_good(t: i64) -> i64 {
+    ck_load(t, 2, "", "", "result 0\nbuild crate.app")
+}
+// The same, and one key that no part of the compiler reads.
+pub fn ck_man_noted(t: i64) -> i64 {
+    ck_load(t, 2, "", "", "result 0\nnote manifest::unused_key Mind.toml\nbuild crate.app")
+}
+// The manifest is not valid, and the text tells this place.
+pub fn ck_man_bad(t: i64, place: String) -> i64 {
+    ck_load(t, 2, "", "", "result 2\nerror manifest::invalid Mind.toml");
+    ck_says(t, 0, place)
+}

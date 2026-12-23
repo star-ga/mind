@@ -1,0 +1,99 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// `mo_set_text`: the caller holds the text of the file that `mo_load` names.
+
+import ck_api_tools;
+import ck_case;
+import mo_load;
+import mo_table;
+
+// Load a named file with this text instead of the file.
+fn api_text_load(t: i64, route: i64, path: String, text: String) -> i64 {
+    api_empty(t);
+    mo_set_text(ck_system(t), api_name(t, path), api_text(t, text), text.len);
+    api_load(t, route, path)
+}
+
+pub fn api_text_cases(t: i64) -> i64 {
+    api_text_counts(t);
+    api_text_names(t);
+    api_text_lives(t)
+}
+
+fn api_text_counts(t: i64) -> i64 {
+    let with: String = "import a;\nfn main() -> i64 { a.f() }\n";
+    ck_case(t, "api-text");
+    api_project(t);
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n)\n");
+    ck_file(t, "src/b.mind", "pub fn g() -> i64 { 1 }\n");
+    api_is(t, api_text_load(t, 1, "src/main.mind", with), "result 0\nbuild crate crate.a\nalso crate.b");
+    api_set_is(t, "count 3 entry 0 alone 0");
+    api_is(t, api_text_load(t, 0, "src/main.mind", with), "result 0\nbuild crate crate.a\nalso crate.b");
+    api_is(t, api_text_load(t, 2, "src/main.mind", with), "result 0\nbuild crate.a crate.b crate");
+    api_is(t, api_text_load(t, 3, "src/main.mind", with), "result 0\nbuild crate crate.a\nalso crate.b");
+
+    // The file has the import and the text has none.
+    ck_case(t, "api-text-alone");
+    api_project(t);
+    api_is(t, api_text_load(t, 1, "src/main.mind", "fn main() -> i64 { 0 }\n"), "result 0\nbuild crate");
+    api_set_is(t, "count 1 entry 0 alone 1");
+
+    ck_case(t, "api-text-empty");
+    ck_file(t, "a.mind", "import c;\n)\n");
+    api_is(t, api_text_load(t, 1, "a.mind", ""), "result 0\nbuild crate");
+
+    ck_case(t, "api-text-error");
+    api_project(t);
+    api_is(t, api_text_load(t, 1, "src/main.mind", "fn main() -> i64 { 0 }\nimport c;\n"), "result 1\nerror type_check::E2002 src/main.mind:2:1\nbuild crate\nalso crate.a");
+
+    // The file is not read, so it need not be there.
+    ck_case(t, "api-text-no-file");
+    api_project(t);
+    api_is(t, api_text_load(t, 1, "src/new.mind", with), "result 0\nbuild crate.new crate.a\nalso crate")
+}
+
+// `path` is the name of the same text as in `mo_load`.
+fn api_text_names(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    let text: String = "fn main() -> i64 { 0 }\n";
+    ck_case(t, "api-text-other");
+    ck_file(t, "a.mind", text);
+    ck_file(t, "b.mind", text);
+    api_empty(t);
+    mo_set_text(mo, api_name(t, "a.mind"), api_text(t, text), text.len);
+    api_codes(t, api_load(t, 1, "b.mind"), "result 2\nerror source::other_text");
+
+    ck_case(t, "api-text-spelled");
+    ck_file(t, "a.mind", text);
+    api_empty(t);
+    mo_set_text(mo, api_name(t, "a.mind"), api_text(t, text), text.len);
+    api_codes(t, api_load(t, 1, "./a.mind"), "result 2\nerror source::other_text");
+
+    ck_case(t, "api-text-no-path");
+    api_project(t);
+    api_empty(t);
+    mo_set_text(mo, api_name(t, "src/main.mind"), api_text(t, text), text.len);
+    api_codes(t, api_load(t, 2, ""), "result 2\nerror source::other_text")
+}
+
+fn api_text_lives(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    let text: String = "fn main() -> i64 { 0 }\n";
+    ck_case(t, "api-text-not-copied");
+    let a: i64 = api_text(t, text);
+    api_empty(t);
+    mo_set_text(mo, api_name(t, "a.mind"), a, text.len);
+    api_is(t, api_load(t, 1, "a.mind"), "result 0\nbuild crate");
+    ck_number(t, mo_src(mo, 0) - a, 0);
+    ck_number(t, mo_src_len(mo, 0), text.len);
+
+    // The name of its path dies with `mo_reset`, and the text goes with it.
+    ck_case(t, "api-text-reset");
+    api_project(t);
+    api_empty(t);
+    mo_set_text(mo, api_name(t, "src/main.mind"), a, text.len);
+    api_empty(t);
+    api_is(t, api_load(t, 1, "src/main.mind"), "result 0\nbuild crate crate.a")
+}

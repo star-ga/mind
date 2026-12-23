@@ -1,0 +1,98 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Numbers, dates and truth values of a manifest.
+
+import ck_case;
+import ck_manifest_case;
+
+pub fn ck_man_number_cases(t: i64) -> i64 {
+    ck_man_numbers(t);
+    ck_man_bases(t);
+    ck_man_large(t);
+    ck_man_dates(t);
+    ck_man_bad_dates(t);
+    ck_man_truth(t)
+}
+
+fn ck_man_numbers(t: i64) -> i64 {
+    ck_man_tool(t, "man-number", "a = +1_000\nb = 0\nc = -0\nd = 1e5\ne = -0.5E-2\nf = 6.0e+2_0\ng = inf\nh = -nan\ni = +inf\n");
+    ck_man_noted(t);
+    ck_man_tool(t, "man-number-zero-first", "a = 01\n");
+    ck_man_bad(t, "line 8, column");
+    ck_man_tool(t, "man-number-two-lines", "a = 1__0\n");
+    ck_man_bad(t, "line 8, column 7");
+    ck_man_tool(t, "man-number-line-last", "a = 10_\n");
+    ck_man_bad(t, "line 8, column 8");
+    ck_man_tool(t, "man-number-dot-last", "a = 1.\n");
+    ck_man_bad(t, "line 8, column 7");
+    ck_man_tool(t, "man-number-dot-first", "a = .5\n");
+    ck_man_bad(t, "line 8, column 5");
+    ck_man_tool(t, "man-number-no-power", "a = 1e\n");
+    ck_man_bad(t, "line 8, column 7")
+}
+
+fn ck_man_bases(t: i64) -> i64 {
+    ck_man_tool(t, "man-base", "a = 0x1F\nb = 0xdead_beef\nc = 0o17\nd = 0b1_1\ne = 0x00\n");
+    ck_man_noted(t);
+    ck_man_tool(t, "man-base-sign", "a = +0x1\n");
+    ck_man_bad(t, "line 8, column 7");
+    ck_man_tool(t, "man-base-large-letter", "a = 0X1\n");
+    ck_man_bad(t, "line 8, column 6");
+    ck_man_tool(t, "man-base-two-digit", "a = 0b12\n");
+    ck_man_bad(t, "line 8, column 8");
+    ck_man_tool(t, "man-base-eight-digit", "a = 0o8\n");
+    ck_man_bad(t, "line 8, column 7");
+    ck_man_tool(t, "man-base-no-digit", "a = 0x\n");
+    ck_man_bad(t, "line 8, column 7")
+}
+
+// A number has 64 bits, one of them for the sign.
+fn ck_man_large(t: i64) -> i64 {
+    ck_man_tool(t, "man-large", "a = 9223372036854775807\nb = -9223372036854775808\nc = 0x7fffffffffffffff\n");
+    ck_man_noted(t);
+    ck_man_tool(t, "man-too-large", "a = 9223372036854775808\n");
+    ck_man_bad(t, "line 8, column 5");
+    ck_man_tool(t, "man-too-low", "a = -9223372036854775809\n");
+    ck_man_bad(t, "line 8, column 5");
+    ck_man_tool(t, "man-too-large-in-base", "a = 0x8000000000000000\n");
+    ck_man_bad(t, "line 8, column 5")
+}
+
+fn ck_man_dates(t: i64) -> i64 {
+    ck_man_tool(t, "man-date", "a = 1979-05-27T07:32:00Z\nb = 1979-05-27 00:32:00.999-07:00\nc = 1979-05-27T07:32:00\nd = 1979-05-27\ne = 07:32:00\n");
+    ck_man_noted(t);
+    ck_man_tool(t, "man-date-small-letters", "a = 1979-05-27t07:32:00z\n");
+    ck_man_noted(t);
+    ck_man_tool(t, "man-date-leap-second", "a = 1990-12-31T23:59:60Z\n");
+    ck_man_noted(t);
+    ck_man_tool(t, "man-date-leap-year", "a = 2024-02-29\nb = 2000-02-29\n");
+    ck_man_noted(t)
+}
+
+fn ck_man_bad_dates(t: i64) -> i64 {
+    ck_man_tool(t, "man-date-month", "a = 1979-13-01\n");
+    ck_man_bad(t, "line 8, column 10");
+    ck_man_tool(t, "man-date-day", "a = 1979-04-31\n");
+    ck_man_bad(t, "line 8, column 13");
+    ck_man_tool(t, "man-date-no-leap-year", "a = 2023-02-29\n");
+    ck_man_bad(t, "line 8, column 13");
+    ck_man_tool(t, "man-date-no-leap-century", "a = 1900-02-29\n");
+    ck_man_bad(t, "line 8, column 13");
+    ck_man_tool(t, "man-date-second", "a = 1990-12-31T23:59:61Z\n");
+    ck_man_bad(t, "line 8, column 22");
+    ck_man_tool(t, "man-date-hour", "a = 24:00:00\n");
+    ck_man_bad(t, "line 8, column");
+    ck_man_tool(t, "man-date-no-seconds", "a = 07:32\n");
+    ck_man_bad(t, "line 8, column 10");
+    ck_man_tool(t, "man-date-one-digit", "a = 1979-5-27\n");
+    ck_man_bad(t, "line 8, column")
+}
+
+fn ck_man_truth(t: i64) -> i64 {
+    ck_man_tool(t, "man-truth", "a = true\nb = false\n");
+    ck_man_noted(t);
+    ck_man_tool(t, "man-truth-large-letter", "a = True\n");
+    ck_man_bad(t, "line 8, column 5")
+}

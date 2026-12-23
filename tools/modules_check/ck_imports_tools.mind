@@ -1,0 +1,114 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What the cases on imports and on the order share.
+
+import ck_case;
+import ck_tree;
+import front_buf;
+import front_mem;
+import mo_error;
+import mo_load;
+import mo_state;
+import mo_table;
+
+// The manifest with the usual entry.
+pub fn ck_names_main(t: i64) -> i64 {
+    ck_toml(t, "[build]\nentry = \"src/main.mind\"\n")
+}
+// The manifest with an entry whose name is an ordinary word.
+pub fn ck_names_app(t: i64) -> i64 {
+    ck_toml(t, "[build]\nentry = \"src/app.mind\"\n")
+}
+
+// The four routes of a project where 0 and 2 give one state and 1 and 3 give the other.
+pub fn ck_names_four(t: i64, entry: String, all: String, reached: String) -> i64 {
+    ck_load(t, 0, "", "", all);
+    ck_load(t, 1, entry, "", reached);
+    ck_load(t, 2, "", "", all);
+    ck_load(t, 3, "", "", reached)
+}
+
+// A file with the bytes of a buffer, in a folder that is there.
+pub fn ck_names_buffer(t: i64, path: String, b: i64) -> i64 {
+    let fd: i64 = __mind_sys_openat(0 - 100, ck_join(ck_memory(t), ck_here(t), path), 577, 420);
+    let n: i64 = __mind_write(fd, buf_addr(b), buf_len(b), 0 - 1);
+    __mind_sys_close(fd);
+    ck_number(t, n, buf_len(b))
+}
+
+// A file that begins with a byte that no UTF-8 text has.
+pub fn ck_names_no_text(t: i64, folder: String, path: String) -> i64 {
+    let b: i64 = buf_new(ck_memory(t));
+    buf_push_byte(b, 255);
+    buf_push_str(b, "\nfn g() -> i64 { 1 }\n");
+    ck_folder(ck_memory(t), ck_join(ck_memory(t), ck_here(t), folder));
+    ck_names_buffer(t, path, b)
+}
+
+fn ck_names_holds(a: i64, len: i64, b: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i + n <= len {
+        if bytes_eq(a + i, n, b, n) == 1 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The paths of an error. Of two the smaller one stands first, because the interface does not tell
+// which one is the file of the error, and one that the text does not hold gets a mark.
+fn ck_names_push_two(t: i64, b: i64, e: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    let mut p: i64 = mo_er_path(e, 0);
+    let mut q: i64 = mo_er_path(e, 1);
+    if bytes_cmp(mo_name_addr(mo, p), mo_name_len(mo, p), mo_name_addr(mo, q), mo_name_len(mo, q)) > 0 {
+        q = p;
+        p = mo_er_path(e, 1)
+    }
+    let skip: i64 = ck_len(ck_here(t)) + 1;
+    if p == 0 {
+        buf_push_byte(b, 32);
+        return buf_push_bytes(b, mo_name_addr(mo, q) + skip, mo_name_len(mo, q) - skip);
+    }
+    let mut k: i64 = 0;
+    while k < 2 {
+        buf_push_byte(b, 32);
+        if ck_names_holds(mo_name_addr(mo, mo_er_text(e)), mo_name_len(mo, mo_er_text(e)), mo_name_addr(mo, p), mo_name_len(mo, p)) == 0 {
+            buf_push_str(b, "not in the text: ")
+        }
+        buf_push_bytes(b, mo_name_addr(mo, p) + skip, mo_name_len(mo, p) - skip);
+        p = q;
+        k = k + 1;
+    }
+    0
+}
+
+// Load and compare the result, the count of modules and each error with its paths and without its
+// line.
+pub fn ck_names_errors(t: i64, route: i64, path: String, want: String) -> i64 {
+    let mo: i64 = ck_system(t);
+    mo_reset(mo);
+    mo_set_place(mo, ck_here(t), 0);
+    let r: i64 = mo_load(mo, route, path.addr, path.len, 0, 0);
+    let b: i64 = buf_new(ck_memory(t));
+    buf_push_str(b, "result ");
+    buf_push_i64(b, r);
+    buf_push_str(b, " modules ");
+    buf_push_i64(b, mo_count(mo));
+    let mut i: i64 = 0;
+    while i < mo_error_count(mo) {
+        let e: i64 = mo_error(mo, i);
+        if mo_er_level(e) == 1 {
+            buf_push_str(b, "\nerror ");
+        } else {
+            buf_push_str(b, "\nnote ")
+        }
+        buf_push_bytes(b, mo_name_addr(mo, mo_er_code(e)), mo_name_len(mo, mo_er_code(e)));
+        ck_names_push_two(t, b, e);
+        i = i + 1;
+    }
+    ck_same(t, b, want)
+}

@@ -102,7 +102,7 @@ pub fn mo_file_of_path(mo: i64, path: i64, words: i64) -> i64 {
     if f != 0 || mo_is_std(mo, path) == 1 {
         return f;
     }
-    if find_byte(a, 0, len, 46) == len {
+    if find_byte(a, 0, len, 46) - len == 0 {
         let s: i64 = mo_map(mo, path);
         if mo_get(s, 16) == 1 {
             return mo_get(s, 24);

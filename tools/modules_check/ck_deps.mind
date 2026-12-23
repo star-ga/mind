@@ -2,10 +2,159 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// Dependencies by path and `Mind.lock`.
+// Dependencies in other folders, and `Mind.lock`.
 
 import ck_case;
+import ck_deps_case;
+import ck_deps_folder;
+import ck_deps_lock;
+import ck_manifest_case;
+import ck_tree;
+import mo_state;
+import mo_table;
 
 pub fn ck_deps_cases(t: i64) -> i64 {
-    0
+    ck_dep_right(t);
+    ck_dep_places(t);
+    ck_dep_order(t);
+    ck_dep_forms(t);
+    ck_dep_bad_forms(t);
+    ck_dep_versions(t);
+    ck_dep_git(t);
+    ck_dep_only_own(t);
+    ck_dep_lock_cases(t);
+    ck_dep_folder_cases(t)
+}
+
+fn ck_dep_right(t: i64) -> i64 {
+    let mo: i64 = ck_system(t);
+    ck_dep_app(t, "dep-right", "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_dep_lock(t);
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.helper\nalso crate.b");
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.helper\nalso crate.b");
+    ck_load(t, 0, "", "", "result 0\nbuild crate.b crate crate.helper");
+    ck_dep_good(t);
+    ck_number(t, mo_dep(mo, 0), 0);
+    ck_number(t, mo_dep(mo, 2), mo_name_of(mo, "helper"));
+    // A check of one file is route 1.
+    ck_case(t, "dep-right-one-file");
+    ck_toml(t, "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_file(t, "src/main.mind", "import helper;\nfn main() -> i64 { helper.f() }\n");
+    ck_dep_lib(t);
+    ck_dep_lock(t);
+    ck_load(t, 0, "", "", "result 0\nbuild crate crate.helper");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 0, "", "", "result 0\nbuild crate");
+    ck_load(t, 2, "", "", "result 0\nbuild crate");
+    ck_load(t, 3, "", "", "result 0\nbuild crate")
+}
+
+fn ck_dep_places(t: i64) -> i64 {
+    ck_case(t, "dep-beside");
+    ck_file(t, "app/Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[dependencies]\nhelper = { path = \"../lib\" }\n");
+    ck_file(t, "app/Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:../lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n");
+    ck_file(t, "app/src/main.mind", "import helper;\nfn main() -> i64 { helper.f() }\n");
+    ck_dep_lib(t);
+    ck_number(t, ck_enter(ck_join(ck_memory(t), ck_here(t), "app/src")), 0);
+    ck_load(t, 2, "", "", "result 0\nbuild crate crate.helper");
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.helper");
+    ck_dep_app(t, "dep-absolute", "");
+    ck_man_bytes(t, "Mind.toml", "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[dependencies]\nhelper = { path = \"@/lib\" }\n");
+    ck_man_bytes(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:@/lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n");
+    ck_dep_good(t);
+    ck_dep_app(t, "dep-link", "[dependencies]\nhelper = { path = \"l\" }\n");
+    ck_link(t, "lib", "l");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:l\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n");
+    ck_dep_good(t);
+    ck_case(t, "dep-other-entry");
+    ck_toml(t, "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_file(t, "src/main.mind", "import helper;\nfn main() -> i64 { helper.f() }\n");
+    ck_file(t, "lib/Mind.toml", "[package]\nname = \"helper\"\nversion = \"0.1.0\"\n[build]\nentry = \"code/x.mind\"\n");
+    ck_file(t, "lib/code/x.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "lib/code/helper.mind", "pub fn f() -> i64 { 1 }\n");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"7c2b5b4cc50088a670eaa72976d4a057dbc4870268b802244e24f4ad54e1c5c1\"\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate crate.helper")
+}
+
+// A build takes the dependencies by their names in the manifest. The name is no part of a key.
+fn ck_dep_order(t: i64) -> i64 {
+    ck_case(t, "dep-order");
+    ck_toml(t, "[dependencies]\nzz = { path = \"lib\" }\naa = { path = \"lib2\" }\n");
+    ck_file(t, "src/main.mind", "import helper;\nimport other;\nfn main() -> i64 { helper.f() + other.g() }\n");
+    ck_dep_lib(t);
+    ck_file(t, "lib2/Mind.toml", "[package]\nname = \"other\"\nversion = \"0.1.0\"\n");
+    ck_file(t, "lib2/src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_file(t, "lib2/src/other.mind", "pub fn g() -> i64 { 2 }\n");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"zz\"\nsource = \"path:lib\"\ntree_sha256 = \"25d931d14901963df2b5e4abee3e88aed0ba5fb4229cf43c2db3e329e5b954ae\"\n[[dependencies]]\nname = \"aa\"\nsource = \"path:lib2\"\ntree_sha256 = \"84a73c7b991e0fd9078235e7e793bb01086de5f6d82b90cda5e610d11cfc7e36\"\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate crate.other crate.helper");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.helper crate.other");
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.helper crate.other")
+}
+
+fn ck_dep_forms(t: i64) -> i64 {
+    ck_dep_app(t, "dep-form-table", "[dependencies.helper]\npath = \"lib\"\n");
+    ck_dep_lock(t);
+    ck_dep_good(t);
+    ck_dep_app(t, "dep-form-dots", "[dependencies]\nhelper.path = \"lib\"\n");
+    ck_dep_lock(t);
+    ck_dep_good(t);
+    ck_dep_app(t, "dep-form-more-keys", "[dependencies]\nhelper = { path = \"lib\", version = \"1\", features = [\"x\"], other = 1 }\n");
+    ck_dep_lock(t);
+    ck_dep_good(t)
+}
+
+fn ck_dep_bad_forms(t: i64) -> i64 {
+    ck_dep_app(t, "dep-form-no-path", "[dependencies]\nhelper = { paht = \"lib\" }\n");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::invalid Mind.toml");
+    ck_says(t, 0, "line 5, column");
+    ck_dep_app(t, "dep-form-path-type", "[dependencies]\nhelper = { path = 1 }\n");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::invalid Mind.toml");
+    ck_dep_app(t, "dep-form-number", "[dependencies]\nhelper = 1\n");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::invalid Mind.toml");
+    ck_dep_app(t, "dep-form-twice", "[dependencies]\nhelper = { path = \"lib\" }\nhelper = { path = \"lib\" }\n");
+    ck_load(t, 2, "", "", "result 2\nerror manifest::invalid Mind.toml");
+    ck_says(t, 0, "line 6, column 1")
+}
+
+// Such a dependency gives no file and needs no lock.
+fn ck_dep_nothing(t: i64) -> i64 {
+    ck_load(t, 2, "", "", "result 1\nnote dependency::not_used Mind.toml\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.b crate");
+    ck_load(t, 0, "", "", "result 1\nnote dependency::not_used Mind.toml\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.b crate");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 0\nnote dependency::not_used Mind.toml\nbuild crate.b crate");
+    ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate")
+}
+
+fn ck_dep_versions(t: i64) -> i64 {
+    ck_dep_app(t, "dep-version", "[dependencies]\nhelper = \"1.0\"\n");
+    ck_dep_nothing(t);
+    ck_dep_app(t, "dep-version-table", "[dependencies]\nhelper = { version = \"1.0\" }\n");
+    ck_dep_nothing(t);
+    ck_dep_app(t, "dep-version-and-path", "[dependencies]\nhelper = { path = \"lib\" }\nx = \"1.0\"\n");
+    ck_dep_lock(t);
+    ck_load(t, 2, "", "", "result 0\nnote dependency::not_used Mind.toml\nbuild crate.b crate crate.helper")
+}
+
+// `git` counts before `path` when one table has both.
+fn ck_dep_git(t: i64) -> i64 {
+    ck_dep_app(t, "dep-git", "[dependencies]\nhelper = { git = \"https://example.com/h.git\", rev = \"1\" }\n");
+    ck_dep_nothing(t);
+    ck_dep_app(t, "dep-git-with-path", "[dependencies]\nhelper = { path = \"lib\", git = \"https://example.com/h.git\" }\n");
+    ck_dep_nothing(t);
+    // Beside a dependency by path the lock is read, and it must name both.
+    ck_dep_app(t, "dep-git-and-path", "[dependencies]\nhelper = { path = \"lib\" }\nx = { git = \"https://example.com/h.git\" }\n");
+    ck_dep_lock(t);
+    ck_load(t, 2, "", "", "result 2\nerror dependency::lock Mind.lock\nnote dependency::not_used Mind.toml")
+}
+
+// What a dependency needs, the project must name too. A list of sources takes no dependency.
+fn ck_dep_only_own(t: i64) -> i64 {
+    ck_dep_app(t, "dep-of-dependency", "[dependencies]\nhelper = { path = \"lib\" }\n");
+    ck_file(t, "lib/src/helper.mind", "import other;\npub fn f() -> i64 { other.g() }\n");
+    ck_file(t, "Mind.lock", "schema_version = 1\n[[dependencies]]\nname = \"helper\"\nsource = \"path:lib\"\ntree_sha256 = \"84d1aeb8d51397536f85442a61a4637f662c4483dcef4d073c081594cb7831dd\"\n");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 lib/src/helper.mind:1:1\nbuild crate.b crate crate.helper");
+    ck_dep_app(t, "dep-with-list", "[dependencies]\nhelper = { path = \"lib\" }\n[targets.cpu]\nbackend = \"cpu\"\nsources = [\"src/main.mind\"]\n");
+    ck_load(t, 2, "", "", "result 1\nerror type_check::E2002 src/main.mind:1:1\nbuild crate.src");
+    ck_file(t, "src/main.mind", "fn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate.src")
 }
