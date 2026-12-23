@@ -446,3 +446,133 @@ fn integer_kernels_match_the_wide_reference_over_the_full_range() {
         }
     }
 }
+
+// ── Threaded kernels on a machine that has no thread left ──────────────────
+
+#[cfg(target_os = "linux")]
+mod thread_limits {
+    use super::*;
+
+    const SHAPE: [usize; 3] = [64, 64, 64];
+    const RUNS: usize = 50;
+
+    fn tasks() -> usize {
+        std::fs::read_dir("/proc/self/task")
+            .expect("task list")
+            .count()
+    }
+
+    fn limit(resource: libc::__rlimit_resource_t, value: u64) {
+        let l = libc::rlimit {
+            rlim_cur: value,
+            rlim_max: value,
+        };
+        let rc = unsafe { libc::setrlimit(resource, &l) };
+        assert_eq!(rc, 0, "setrlimit");
+    }
+
+    /// Take the threads away from this process: by the process count, or by
+    /// `space:N`, N MiB of address space over what is mapped now.
+    fn apply(kind: &str) {
+        if let Some(mib) = kind.strip_prefix("space:") {
+            let statm = std::fs::read_to_string("/proc/self/statm").expect("statm");
+            let pages: u64 = statm.split(' ').next().unwrap().parse().unwrap();
+            let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as u64;
+            limit(
+                libc::RLIMIT_AS,
+                pages * page + (mib.parse::<u64>().unwrap() << 20),
+            );
+        } else if kind == "processes" {
+            limit(libc::RLIMIT_NPROC, 1);
+            // The kernel does not count for root: go on as another user.
+            if unsafe { libc::geteuid() } == 0 {
+                assert_eq!(unsafe { libc::setuid(65534) }, 0, "setuid");
+            }
+        }
+    }
+
+    /// One run in a process of its own. Status 0: every row is right.
+    fn child(so: &str, name: &str, kind: &str) -> ! {
+        let lib = unsafe { Library::new(so).expect("dlopen") };
+        let bits = if name == "mm_i8_mt" { 8 } else { 32 };
+        let shape = if name == "mv_q16_mt" {
+            [SHAPE[0], SHAPE[1], 1]
+        } else {
+            SHAPE
+        };
+        let [m, k, n] = shape;
+        let (a, b) = (full_range(m * k, 31, bits), full_range(k * n, 32, bits));
+        let want = ref_mm(&a, &b, shape, if bits == 8 { 0 } else { 16 });
+        let (a8, b8) = if bits == 8 {
+            (narrow::<i8>(&a), narrow::<i8>(&b))
+        } else {
+            Default::default()
+        };
+        let (a32, b32) = (narrow::<i32>(&a), narrow::<i32>(&b));
+        unsafe { libc::alarm(20) }; // a kernel that waits for ever ends here
+        let before = tasks();
+        apply(kind);
+        let got = match name {
+            "mm_i8_mt" => mm(&lib, name, addr(&a8), addr(&b8), shape),
+            "mm_q16_mt" => mm(&lib, name, addr(&a32), addr(&b32), shape),
+            _ => mv(&lib, name, addr(&a32), addr(&b32), m, k),
+        };
+        let wrong = (0..m)
+            .filter(|r| got[r * n..(r + 1) * n] != want[r * n..(r + 1) * n])
+            .count();
+        println!("\nwrong rows {wrong}, pool threads {}.", tasks() - before);
+        std::process::exit(if wrong == 0 { 0 } else { 2 });
+    }
+
+    /// `RUNS` processes for each limit. Without a limit the pool has threads;
+    /// with no room for one it has none, and the rows are right all the same.
+    fn right_rows_under_limits(test: &str, name: &str) {
+        if let Ok(kind) = std::env::var("MIND_TEST_THREAD_LIMIT") {
+            child(
+                &std::env::var("MIND_TEST_KERNELS").expect("library"),
+                name,
+                &kind,
+            );
+        }
+        for so in all_kernels() {
+            for kind in ["processes", "space:12", "space:300", "none"] {
+                for run in 0..RUNS {
+                    let out = Command::new(std::env::current_exe().expect("test binary"))
+                        .args([test, "--exact", "--nocapture", "--test-threads=1"])
+                        .env("MIND_TEST_THREAD_LIMIT", kind)
+                        .env("MIND_TEST_KERNELS", so)
+                        .output()
+                        .expect("spawn the child");
+                    let text = String::from_utf8_lossy(&out.stdout);
+                    let err = String::from_utf8_lossy(&out.stderr);
+                    let at = format!(
+                        "{name} limit={kind} run={run}: {:?}\n{text}{err}",
+                        out.status
+                    );
+                    assert!(out.status.success(), "{at}");
+                    assert!(text.contains("wrong rows 0"), "{at}");
+                    let none = text.contains("pool threads 0.");
+                    match kind {
+                        "none" => assert!(!none, "the pool must start: {at}"),
+                        "space:300" => {}
+                        _ => assert!(none, "the limit must hold: {at}"),
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn q16_rows_are_right_without_threads() {
+        right_rows_under_limits(
+            "thread_limits::q16_rows_are_right_without_threads",
+            "mm_q16_mt",
+        );
+    }
+
+    #[test]
+    fn q16_vector_rows_are_right_without_threads() {
+        let test = "thread_limits::q16_vector_rows_are_right_without_threads";
+        right_rows_under_limits(test, "mv_q16_mt");
+    }
+}

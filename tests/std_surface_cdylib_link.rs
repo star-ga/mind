@@ -195,13 +195,15 @@ fn cdylib_has_no_undefined_mind_symbols() {
         // canaries (26/26) pin exactly that.
         "pthread_create",
         "pthread_join",
-        "pthread_once",
         "pthread_mutex_lock",
         "pthread_mutex_unlock",
         "pthread_cond_wait",
         "pthread_cond_signal",
         "pthread_cond_broadcast",
         "sysconf",
+        // Same class: the pool holds address space back while it starts a thread.
+        "mmap",
+        "munmap",
     ];
 
     for sym_line in &undefined {

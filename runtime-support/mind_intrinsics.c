@@ -2093,7 +2093,7 @@ MIND_EXPORT int64_t __mind_gen_free(int64_t handle) {
  * GEMV kernels (RFC 0006). The emitted MLIR partitions the M output rows into
  * `n_bands` contiguous OWNER-COMPUTES bands, packs one i64 arg-struct per band
  * into `argbuf`, then calls this dispatcher instead of spawning a fresh pthread
- * per band. A persistent pool of worker threads (created once, parked on a
+ * per band. A persistent pool of worker threads (grown on demand, parked on a
  * condition variable) runs each band's worker; this call JOINS all bands before
  * returning — removing the per-call pthread_create/join cost that dominated a
  * sub-millisecond GEMV.
@@ -2130,20 +2130,25 @@ void __mind_blas_mt_dispatch(mind_mt_worker_fn worker, char *argbuf,
 }
 #else
 #include <pthread.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
 #define MIND_MT_POOL_MAX 256
+/* Address space that one thread can take beside its stack: the heap arena that
+ * glibc maps for it (128 MiB while it aligns) + the scratch panels of a band. */
+#define MIND_MT_BAND_SPACE ((size_t)136 << 20)
 
 static struct {
     pthread_mutex_t   mtx;
     pthread_cond_t    wake; /* main -> workers: a new round is ready */
     pthread_cond_t    done; /* workers -> main: a band finished */
-    mind_mt_worker_fn fn[MIND_MT_POOL_MAX];
-    void             *arg[MIND_MT_POOL_MAX];
+    mind_mt_worker_fn fn;       /* worker of the current round */
+    char             *argbuf;   /* one arg struct per band, struct_bytes apart */
+    long              struct_bytes;
     long              gen;      /* bumped once per dispatch round */
     long              active;   /* # bands in the current round */
-    long              finished; /* # bands completed this round */
-    long              pool_n;   /* # worker threads created */
+    long              finished; /* # bands completed by the pool this round */
+    long              pool_n;   /* # worker threads that really started */
     int               stop;     /* dlclose/atexit shutdown flag (guarded by mtx) */
     pthread_t         threads[MIND_MT_POOL_MAX];
 } mind_mt = {
@@ -2154,72 +2159,78 @@ static struct {
 
 static pthread_mutex_t mind_mt_dispatch_lock = PTHREAD_MUTEX_INITIALIZER;
 
+/* Run the bands first, first + stride, ... below n_bands; return their number.
+ * With P started threads the stride is P + 1: thread i runs band i, and a band
+ * that has no thread of its own is shared by the caller (band P) and the pool. */
+static long mind_mt_run_bands(mind_mt_worker_fn fn, char *argbuf, long bytes,
+                              long first, long stride, long n_bands) {
+    long ran = 0;
+    for (long b = first; b < n_bands; b += stride, ran++) {
+        fn(argbuf + (intptr_t)b * bytes);
+    }
+    return ran;
+}
+
 static void *mind_mt_worker_loop(void *p) {
     long id = (long)(intptr_t)p;
     long seen = 0;
+    pthread_mutex_lock(&mind_mt.mtx);
     for (;;) {
-        pthread_mutex_lock(&mind_mt.mtx);
-        while (mind_mt.gen == seen) {
-            pthread_cond_wait(&mind_mt.wake, &mind_mt.mtx);
-        }
+        while (mind_mt.gen == seen) pthread_cond_wait(&mind_mt.wake, &mind_mt.mtx);
         seen = mind_mt.gen;
-        if (mind_mt.stop) {            /* teardown round: exit the worker loop */
+        if (mind_mt.stop) break;       /* teardown round: exit the worker loop */
+        if (id < mind_mt.active) {
+            mind_mt_worker_fn fn = mind_mt.fn;
+            char *argbuf = mind_mt.argbuf;
+            long bytes = mind_mt.struct_bytes, n = mind_mt.active, stride = mind_mt.pool_n + 1;
             pthread_mutex_unlock(&mind_mt.mtx);
-            break;
-        }
-        int inrange = (id < mind_mt.active);
-        mind_mt_worker_fn fn = inrange ? mind_mt.fn[id] : 0;
-        void *arg = inrange ? mind_mt.arg[id] : 0;
-        pthread_mutex_unlock(&mind_mt.mtx);
-        if (inrange) {
-            fn(arg);
+            long ran = mind_mt_run_bands(fn, argbuf, bytes, id, stride, n);
             pthread_mutex_lock(&mind_mt.mtx);
-            mind_mt.finished++;
+            mind_mt.finished += ran;
             pthread_cond_signal(&mind_mt.done);
-            pthread_mutex_unlock(&mind_mt.mtx);
         }
     }
+    pthread_mutex_unlock(&mind_mt.mtx);
     return 0;
 }
 
-static void mind_mt_pool_init(void) {
-    long n = sysconf(_SC_NPROCESSORS_ONLN);
-    if (n < 1) n = 1;
-    if (n > MIND_MT_POOL_MAX) n = MIND_MT_POOL_MAX;
-    mind_mt.pool_n = n;
-    for (long i = 0; i < n; i++) {
-        pthread_create(&mind_mt.threads[i], 0, mind_mt_worker_loop,
-                       (void *)(intptr_t)i);
+/* Grow the pool to `want` threads, or to as many as the machine gives (mtx is
+ * held). Each thread is started only while its MIND_MT_BAND_SPACE is held back,
+ * so the threads never take the memory that the bands and the caller need. */
+static void mind_mt_pool_grow(long want) {
+    void *held[MIND_MT_POOL_MAX];
+    long n = 0;
+    while (mind_mt.pool_n < want && mind_mt.pool_n < MIND_MT_POOL_MAX) {
+        void *space = mmap(0, MIND_MT_BAND_SPACE, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
+        if (space == MAP_FAILED) break;
+        held[n++] = space;
+        if (pthread_create(&mind_mt.threads[mind_mt.pool_n], 0, mind_mt_worker_loop,
+                           (void *)(intptr_t)mind_mt.pool_n) != 0) break;
+        mind_mt.pool_n++;
     }
+    while (n > 0) munmap(held[--n], MIND_MT_BAND_SPACE);
 }
 
 void __mind_blas_mt_dispatch(mind_mt_worker_fn worker, char *argbuf,
                              long struct_bytes, long n_bands) {
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
     if (n_bands <= 0) {
         return;
     }
-    pthread_once(&once, mind_mt_pool_init);
-    /* The emitter caps T = min(sysconf, M) <= pool_n, so this never truncates a
-     * band in practice; it is a defensive guard against a pool smaller than the
-     * requested band count (which would otherwise leave rows uncomputed). */
-    if (n_bands > mind_mt.pool_n) {
-        n_bands = mind_mt.pool_n;
-    }
-
     pthread_mutex_lock(&mind_mt_dispatch_lock);
     pthread_mutex_lock(&mind_mt.mtx);
-    for (long i = 0; i < n_bands; i++) {
-        mind_mt.fn[i] = worker;
-        mind_mt.arg[i] = argbuf + (intptr_t)i * struct_bytes;
-    }
+    if (mind_mt.pool_n < n_bands) mind_mt_pool_grow(n_bands);
+    long pool = mind_mt.pool_n;
+    mind_mt.fn = worker;
+    mind_mt.argbuf = argbuf;
+    mind_mt.struct_bytes = struct_bytes;
     mind_mt.active = n_bands;
     mind_mt.finished = 0;
     mind_mt.gen++;
     pthread_cond_broadcast(&mind_mt.wake);
-    while (mind_mt.finished < n_bands) {
-        pthread_cond_wait(&mind_mt.done, &mind_mt.mtx);
-    }
+    pthread_mutex_unlock(&mind_mt.mtx);
+    long own = mind_mt_run_bands(worker, argbuf, struct_bytes, pool, pool + 1, n_bands);
+    pthread_mutex_lock(&mind_mt.mtx);
+    while (own + mind_mt.finished < n_bands) pthread_cond_wait(&mind_mt.done, &mind_mt.mtx);
     pthread_mutex_unlock(&mind_mt.mtx);
     pthread_mutex_unlock(&mind_mt_dispatch_lock);
 }
