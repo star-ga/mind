@@ -1,0 +1,175 @@
+// std/bignum_text.mind — BigInt to and from text, base 10 and base 16.
+//
+// The accepted form is an optional sign, then at least one digit, and nothing
+// else: no space, prefix or separator. Base 16 takes both letter cases.
+// A text that is not accepted gives ok 0 and the value zero; no parse traps.
+// A value and a text own their memory, as in std.bignum.
+// The printed form is the shortest one: "-" before a negative value, "0" for
+// zero, lower case hex digits and no prefix.
+
+import std.string;
+import std.bignum;
+
+struct BigParse {
+    ok: i64,
+    value: BigInt,
+}
+
+// Give a parse result back, its value included.
+// After this call the value must not be used; a second call is a fault of
+// the caller.
+#[raw_memory(sealed)]
+pub fn big_parse_free(p: BigParse) -> i64 {
+    big_free(p.value);
+    __mind_free(p as i64)
+}
+
+fn bigp_refused() -> BigParse {
+    BigParse { ok: 0, value: big_zero() }
+}
+
+// The value of byte `c` as a digit of `base` (10 or 16), or -1 when it is none.
+pub fn big_digit(c: i64, base: i64) -> i64 {
+    if c >= 48 && c <= 57 {
+        return c - 48;
+    }
+    if base == 16 && c >= 97 && c <= 102 {
+        return c - 87;
+    }
+    if base == 16 && c >= 65 && c <= 70 {
+        return c - 55;
+    }
+    0 - 1
+}
+
+// value * scale + chunk; `value` is given back.
+fn bigp_append(value: BigInt, scale: i64, chunk: i64) -> BigInt {
+    let by: BigInt = big_from_i64(scale);
+    let low: BigInt = big_from_i64(chunk);
+    let high: BigInt = big_mul(value, by);
+    let out: BigInt = big_add(high, low);
+    big_free(value);
+    big_free(by);
+    big_free(low);
+    big_free(high);
+    out
+}
+
+// Parse in `base`; `span` digits at a time fit in an i64.
+fn bigp_parse_base(s: String, base: i64, span: i64) -> BigParse {
+    let n: i64 = string_len(s);
+    let mut i: i64 = 0;
+    let mut minus: i64 = 0;
+    if n > 0 {
+        let first: i64 = string_get_byte(s, 0);
+        minus = (first == 45) as i64;
+        i = minus + (first == 43) as i64;
+    }
+    if i >= n {
+        return bigp_refused();
+    }
+    let mut value: BigInt = big_zero();
+    while i < n {
+        let mut chunk: i64 = 0;
+        let mut scale: i64 = 1;
+        let mut left: i64 = span;
+        while left > 0 && i < n {
+            let d: i64 = big_digit(string_get_byte(s, i), base);
+            if d < 0 {
+                big_free(value);
+                return bigp_refused();
+            }
+            chunk = chunk * base + d;
+            scale = scale * base;
+            left = left - 1;
+            i = i + 1;
+        }
+        value = bigp_append(value, scale, chunk);
+    }
+    if minus == 1 {
+        let size: BigInt = value;
+        value = big_neg(size);
+        big_free(size)
+    }
+    BigParse { ok: 1, value: value }
+}
+
+// Write `span` digits of `chunk` in `base` so that they end before `end`.
+fn bigp_digits(end: i64, chunk: i64, span: i64, base: i64) -> i64 {
+    let mut rest: i64 = chunk;
+    let mut i: i64 = 1;
+    while i <= span {
+        let d: i64 = rest % base;
+        // Digits above 9 are the lower case letters: 'a' is 39 above ':'.
+        __mind_store_i8(end - i, 48 + d + 39 * ((d > 9) as i64));
+        rest = rest / base;
+        i = i + 1;
+    }
+    0
+}
+
+// The text at `addr` whose digits fill from..to, moved to the start of its
+// block of `cells` words, without leading zeros and with "-" when `minus` is 1.
+fn bigp_finish(addr: i64, from: i64, to: i64, cells: i64, minus: i64) -> String {
+    let mut first: i64 = from;
+    while __mind_load_i8(addr + first) == 48 {
+        first = first + 1;
+    }
+    // Byte 0 is free: the caller keeps one byte for the sign.
+    let len: i64 = minus + to - first;
+    let mut i: i64 = minus;
+    while i < len {
+        __mind_store_i8(addr + i, __mind_load_i8(addr + first - minus + i));
+        i = i + 1;
+    }
+    if minus == 1 {
+        __mind_store_i8(addr, 45)
+    }
+    String { addr: addr, len: len, cap: cells * 8 }
+}
+
+// The text of a in `base`, taken `span` digits at a time; unit = base^span.
+fn bigp_render(a: BigInt, base: i64, span: i64, unit: i64) -> String {
+    if a.sign == 0 {
+        return "0";
+    }
+    // unit is above 2^59, so each chunk takes more than 59 bits.
+    let to: i64 = (big_bits(a) / 59 + 1) * span + 1;
+    let cells: i64 = (to + 7) / 8;
+    let addr: i64 = __mind_vec_zeroed(cells);
+    let by: BigInt = big_from_i64(unit);
+    let mut rest: BigInt = big_abs(a);
+    let mut from: i64 = to;
+    while rest.sign != 0 {
+        let last: BigInt = rest;
+        let low: BigInt = big_rem(last, by);
+        bigp_digits(addr + from, big_to_i64(low), span, base);
+        from = from - span;
+        rest = big_div(last, by);
+        big_free(low);
+        big_free(last)
+    }
+    big_free(by);
+    big_free(rest);
+    bigp_finish(addr, from, to, cells, (a.sign < 0) as i64)
+}
+
+// Parse a decimal integer.
+pub fn big_parse(s: String) -> BigParse {
+    bigp_parse_base(s, 10, 18)
+}
+
+// Parse a hexadecimal integer without prefix.
+pub fn big_parse_hex(s: String) -> BigParse {
+    bigp_parse_base(s, 16, 15)
+}
+
+// The decimal text of a.
+pub fn big_to_string(a: BigInt) -> String {
+    bigp_render(a, 10, 18, 1000000000000000000)
+}
+
+// The hexadecimal text of a, lower case, without prefix.
+pub fn big_to_hex(a: BigInt) -> String {
+    bigp_render(a, 16, 15, 1152921504606846976)
+}

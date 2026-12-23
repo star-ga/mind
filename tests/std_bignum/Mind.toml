@@ -1,0 +1,12 @@
+# Test program of std.bignum, std.bignum_text and std.rational.
+# It reads vectors.txt on stdin and prints one line for each row of cases;
+# expected_stdout.txt holds the exact output. Each program under traps/ prints
+# "armed" and must then stop with exit status 79.
+# CI: .github/actions/std-bignum/action.yml.
+
+[package]
+name = "std_bignum_test"
+version = "0.1.0"
+
+[build]
+entry = "src/main.mind"

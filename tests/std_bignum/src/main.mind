@@ -1,0 +1,53 @@
+// Test program of std.bignum, std.bignum_text and std.rational. One line for
+// each row; exit status 0 when every row is clean, 1 otherwise.
+import std.vec;
+import t_util;
+import t_memory;
+import t_small;
+import t_edge;
+import t_laws;
+import t_digit;
+import t_text;
+import t_vectors;
+import t_rat;
+
+fn main() -> i64 {
+    let mut bad: i64 = 0;
+    // OWN and MEMORY are first: the other rows do not give every value back.
+    let own: Vec = t_tally();
+    test_own(own);
+    bad = bad + t_report("OWN", own);
+    let memory: Vec = t_tally();
+    test_memory(memory);
+    bad = bad + t_report("MEMORY", memory);
+    let small: Vec = t_tally();
+    test_small(small);
+    bad = bad + t_report("SMALL", small);
+    let edge: Vec = t_tally();
+    test_edge(edge);
+    test_edge_text(edge);
+    bad = bad + t_report("EDGE", edge);
+    let laws: Vec = t_tally();
+    test_laws(laws);
+    test_laws_text(laws);
+    bad = bad + t_report("LAWS", laws);
+    let digit: Vec = t_tally();
+    test_digit(digit);
+    bad = bad + t_report("DIGIT", digit);
+    let words: Vec = t_tally();
+    test_words(words);
+    bad = bad + t_report("WORDS", words);
+    let vectors: Vec = t_tally();
+    test_vectors(vectors);
+    bad = bad + t_report("VECTORS", vectors);
+    let fractions: Vec = t_tally();
+    test_rat(fractions);
+    bad = bad + t_report("RAT", fractions);
+    let refused: Vec = t_tally();
+    test_refuse(refused);
+    bad = bad + t_report("REFUSE", refused);
+    if bad != 0 {
+        return 1;
+    }
+    0
+}

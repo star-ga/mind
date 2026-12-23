@@ -1,0 +1,12 @@
+// TRAP: big_shr with a negative count stops the program with exit status 79.
+import std.string;
+import std.io;
+import std.bignum;
+
+fn main() -> i64 {
+    let armed: String = "armed\n";
+    let zero: BigInt = big_zero();
+    print_bytes(string_addr(armed), string_len(armed));
+    let never: BigInt = big_shr(zero, 0 - 1);
+    0
+}

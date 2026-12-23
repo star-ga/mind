@@ -1,0 +1,74 @@
+// Row DIGIT: every dividend of 1 to 4 limbs by every divisor of 1 to 3 limbs
+// with limbs 0, 1, 2^30, 2^31-2 and 2^31-1. The set holds the quotient digits
+// that need one and two corrections.
+import std.vec;
+import std.bignum;
+import t_util;
+import t_laws;
+
+fn t_pick(d: i64) -> i64 {
+    if d == 0 {
+        return 0;
+    }
+    if d == 1 {
+        return 1;
+    }
+    if d == 2 {
+        return 1073741824;
+    }
+    if d == 3 {
+        return 2147483646;
+    }
+    2147483647
+}
+
+// Value `i` in the list of all 1-limb, then 2-limb (and so on) patterns.
+fn t_pattern(i: i64) -> BigInt {
+    let mut rest: i64 = i;
+    let mut count: i64 = 5;
+    let mut n: i64 = 1;
+    while rest >= count {
+        rest = rest - count;
+        count = count * 5;
+        n = n + 1;
+    }
+    let mut v: BigInt = big_zero();
+    let mut k: i64 = 0;
+    while k < n {
+        v = t_shift_in(v, t_pick(rest % 5));
+        rest = rest / 5;
+        k = k + 1;
+    }
+    v
+}
+
+fn t_digit_pair(t: Vec, a: BigInt, b: BigInt, flip: i64) -> i64 {
+    let q: BigInt = big_div(a, b);
+    let r: BigInt = big_rem(a, b);
+    t_note(t, t_eq(big_add(big_mul(q, b), r), a));
+    t_note(t, t_bool(r.sign >= 0 && big_cmp(r, b) < 0));
+    if flip == 1 {
+        t_div_law(t, big_neg(a), b);
+        t_div_law(t, a, big_neg(b));
+        t_note(t, t_eq(big_div(big_neg(a), b), big_neg(q)));
+        t_note(t, t_eq(big_rem(big_neg(a), b), big_neg(r)))
+    }
+    0
+}
+
+pub fn test_digit(t: Vec) -> i64 {
+    let mut i: i64 = 0;
+    while i < 780 {
+        let a: BigInt = t_pattern(i);
+        let mut j: i64 = 0;
+        while j < 155 {
+            let b: BigInt = t_pattern(j);
+            if b.sign != 0 {
+                t_digit_pair(t, a, b, t_bool((i + j) % 11 == 0))
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    0
+}

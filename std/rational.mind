@@ -1,0 +1,194 @@
+// std/rational.mind — exact fractions on BigInt, in pure MIND.
+//
+// A Rat is num / den in canonical form: den > 0, num and den have no common
+// divisor above 1, and zero is 0/1. A value never changes after it is made,
+// and it owns its memory: rat_free gives it back, and nothing else does.
+// A zero denominator and a division by zero stop the program with exit status
+// 79 (docs/errors.md). Integer only: no float, clock or random source.
+//
+// The text form is "p" or "p/q". The parser takes an optional sign on p only,
+// digits on q, and refuses q = 0 with ok 0 and the value zero.
+
+import std.string;
+import std.bignum;
+import std.bignum_text;
+
+struct Rat {
+    num: BigInt,
+    den: BigInt,
+}
+
+struct RatParse {
+    ok: i64,
+    value: Rat,
+}
+
+// Stop with exit status 79 unless `ok` is 1; `ok` is 0 or 1.
+fn ratp_require(ok: i64) -> i64 {
+    1 / ok
+}
+
+// Give the memory of a back.
+// After this call the value must not be used; a second call is a fault of
+// the caller.
+#[raw_memory(sealed)]
+pub fn rat_free(a: Rat) -> i64 {
+    big_free(a.num);
+    big_free(a.den);
+    __mind_free(a as i64)
+}
+
+// n / d in lowest terms with den > 0. d = 0 stops with status 79.
+pub fn rat_make(n: BigInt, d: BigInt) -> Rat {
+    ratp_require(d.sign * d.sign);
+    // The divisor takes the sign of d, so the new denominator is above 0.
+    let common: BigInt = big_gcd(n, d);
+    let by: BigInt = if d.sign < 0 {
+        big_neg(common)
+    } else {
+        big_abs(common)
+    };
+    let out: Rat = Rat { num: big_div(n, by), den: big_div(d, by) };
+    big_free(by);
+    big_free(common);
+    out
+}
+
+// rat_make on two values that are given back.
+fn ratp_take(n: BigInt, d: BigInt) -> Rat {
+    let out: Rat = rat_make(n, d);
+    big_free(n);
+    big_free(d);
+    out
+}
+
+// The fraction v / 1.
+pub fn rat_from_i64(v: i64) -> Rat {
+    Rat { num: big_from_i64(v), den: big_one() }
+}
+
+// a + b, exact.
+pub fn rat_add(a: Rat, b: Rat) -> Rat {
+    let x: BigInt = big_mul(a.num, b.den);
+    let y: BigInt = big_mul(b.num, a.den);
+    let num: BigInt = big_add(x, y);
+    big_free(x);
+    big_free(y);
+    ratp_take(num, big_mul(a.den, b.den))
+}
+
+// a - b, exact.
+pub fn rat_sub(a: Rat, b: Rat) -> Rat {
+    let minus: Rat = rat_neg(b);
+    let out: Rat = rat_add(a, minus);
+    rat_free(minus);
+    out
+}
+
+// a * b, exact.
+pub fn rat_mul(a: Rat, b: Rat) -> Rat {
+    ratp_take(big_mul(a.num, b.num), big_mul(a.den, b.den))
+}
+
+// a / b, exact. b = 0 stops with status 79.
+pub fn rat_div(a: Rat, b: Rat) -> Rat {
+    ratp_take(big_mul(a.num, b.den), big_mul(a.den, b.num))
+}
+
+// -a.
+pub fn rat_neg(a: Rat) -> Rat {
+    Rat { num: big_neg(a.num), den: big_abs(a.den) }
+}
+
+// -1, 0 or 1 as a is below, equal to or above b.
+pub fn rat_cmp(a: Rat, b: Rat) -> i64 {
+    let x: BigInt = big_mul(a.num, b.den);
+    let y: BigInt = big_mul(b.num, a.den);
+    let order: i64 = big_cmp(x, y);
+    big_free(x);
+    big_free(y);
+    order
+}
+
+// Give a text back; its bytes only when they are not the ones at `kept`.
+// After this call the value must not be used; a second call is a fault of
+// the caller.
+#[raw_memory(sealed)]
+fn ratp_drop_text(s: String, kept: i64) -> i64 {
+    if s.addr != kept {
+        __mind_free(s.addr)
+    }
+    __mind_free(s as i64)
+}
+
+// Give a parse result back, its value included.
+// After this call the value must not be used; a second call is a fault of
+// the caller.
+#[raw_memory(sealed)]
+pub fn rat_parse_free(p: RatParse) -> i64 {
+    rat_free(p.value);
+    __mind_free(p as i64)
+}
+
+fn ratp_refused() -> RatParse {
+    RatParse { ok: 0, value: rat_from_i64(0) }
+}
+
+// The index of the first "/" in s, or the length of s.
+fn ratp_slash(s: String) -> i64 {
+    let mut i: i64 = 0;
+    while i < string_len(s) && string_get_byte(s, i) != 47 {
+        i = i + 1;
+    }
+    i
+}
+
+// The denominator of the text: 1 without "/", else digits with no sign.
+fn ratp_parse_den(s: String, slash: i64, n: i64) -> BigParse {
+    if slash == n {
+        return BigParse { ok: 1, value: big_one() };
+    }
+    let mut from: i64 = slash + 1;
+    if from < n && (string_get_byte(s, from) == 43 || string_get_byte(s, from) == 45) {
+        // An empty text is refused, so a sign is refused too.
+        from = n;
+    }
+    let tail: String = string_slice(s, from, n);
+    let q: BigParse = big_parse(tail);
+    ratp_drop_text(tail, tail.addr);
+    q
+}
+
+// Parse "p" or "p/q"; the result is in lowest terms.
+pub fn rat_parse(s: String) -> RatParse {
+    let n: i64 = string_len(s);
+    let slash: i64 = ratp_slash(s);
+    let head: String = string_slice(s, 0, slash);
+    let p: BigParse = big_parse(head);
+    ratp_drop_text(head, head.addr);
+    let q: BigParse = ratp_parse_den(s, slash, n);
+    let mut out: RatParse = ratp_refused();
+    if p.ok == 1 && q.ok == 1 && q.value.sign != 0 {
+        rat_parse_free(out);
+        out = RatParse { ok: 1, value: rat_make(p.value, q.value) };
+    }
+    big_parse_free(p);
+    big_parse_free(q);
+    out
+}
+
+// "p" when the denominator is 1, else "p/q".
+pub fn rat_to_string(a: Rat) -> String {
+    let num: String = big_to_string(a.num);
+    // One bit means the denominator 1.
+    if big_bits(a.den) == 1 {
+        return num;
+    }
+    let den: String = big_to_string(a.den);
+    let head: String = string_push_str(num, "/");
+    let out: String = string_push_str(head, den);
+    ratp_drop_text(den, 0);
+    ratp_drop_text(num, head.addr);
+    ratp_drop_text(head, out.addr);
+    out
+}

@@ -1,0 +1,12 @@
+// TRAP: rat_div by zero stops the program with exit status 79.
+import std.string;
+import std.io;
+import std.bignum;
+import std.rational;
+fn main() -> i64 {
+    let armed: String = "armed\n";
+    let zero: Rat = rat_from_i64(0);
+    print_bytes(string_addr(armed), string_len(armed));
+    let never: Rat = rat_div(rat_from_i64(1), zero);
+    0
+}

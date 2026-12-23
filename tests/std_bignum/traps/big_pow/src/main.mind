@@ -1,0 +1,12 @@
+// TRAP: big_pow with a negative exponent stops the program with exit status 79.
+import std.string;
+import std.io;
+import std.bignum;
+
+fn main() -> i64 {
+    let armed: String = "armed\n";
+    let one: BigInt = big_one();
+    print_bytes(string_addr(armed), string_len(armed));
+    let never: BigInt = big_pow(one, 0 - 1);
+    0
+}

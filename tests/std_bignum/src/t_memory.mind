@@ -1,0 +1,170 @@
+// Row OWN: no result shares its limbs with an input.
+// Row MEMORY: one case for each public function. The function runs 100000
+// times and each result is given back; the heap must not grow by 1 MiB. The
+// smallest block takes 32 bytes, so one lost value in each call grows it by 3.
+import std.vec;
+import std.string;
+import std.bignum;
+import std.bignum_text;
+import std.rational;
+import t_util;
+
+// The address of a block that fits in no gap between small blocks.
+fn t_heap_mark() -> i64 {
+    let block: i64 = __mind_alloc(100000);
+    __mind_free(block);
+    block
+}
+
+fn t_apart(t: Vec, input: BigInt, result: BigInt) -> i64 {
+    t_note(t, t_bool(result.limbs.addr != input.limbs.addr))
+}
+
+pub fn test_own(t: Vec) -> i64 {
+    let a: BigInt = big_shl(big_from_i64(0 - 5), 100);
+    let zero: BigInt = big_zero();
+    let one: BigInt = big_one();
+    let above: BigInt = big_shl(one, 200);
+    t_apart(t, a, big_neg(a));
+    t_apart(t, a, big_abs(a));
+    t_apart(t, a, big_add(a, zero));
+    t_apart(t, a, big_add(zero, a));
+    t_apart(t, a, big_sub(a, zero));
+    t_apart(t, a, big_sub(zero, a));
+    t_apart(t, a, big_mul(a, one));
+    t_apart(t, a, big_div(a, one));
+    t_apart(t, a, big_rem(a, above));
+    t_apart(t, a, big_shl(a, 0));
+    t_apart(t, a, big_shr(a, 0));
+    t_apart(t, a, big_gcd(a, zero));
+    t_apart(t, a, big_gcd(zero, a));
+    t_apart(t, a, big_pow(a, 1));
+    let f: Rat = rat_make(a, one);
+    t_apart(t, a, f.num);
+    t_apart(t, one, f.den);
+    let minus: Rat = rat_neg(f);
+    t_apart(t, f.num, minus.num);
+    t_apart(t, f.den, minus.den)
+}
+
+fn t_drop(a: BigInt) -> i64 {
+    big_free(a);
+    1
+}
+
+fn t_drop_rat(a: Rat) -> i64 {
+    rat_free(a);
+    1
+}
+
+// One call of integer function `k`; 0 when there is no such function.
+fn t_call_int(k: i64, a: BigInt, b: BigInt) -> i64 {
+    match k {
+        0 => t_drop(big_from_i64(k + 7)),
+        1 => t_drop(big_neg(a)),
+        2 => t_drop(big_abs(a)),
+        3 => t_drop(big_add(a, b)),
+        4 => t_drop(big_sub(a, b)),
+        5 => t_drop(big_add(a, a)),
+        6 => t_drop(big_sub(a, a)),
+        7 => t_drop(big_mul(a, b)),
+        8 => t_drop(big_div(a, b)),
+        9 => t_drop(big_div(b, a)),
+        10 => t_drop(big_rem(a, b)),
+        11 => t_drop(big_rem(b, a)),
+        12 => t_drop(big_shl(a, 40)),
+        13 => t_drop(big_shr(a, 40)),
+        14 => t_drop(big_shr(a, 4000)),
+        15 => t_drop(big_gcd(a, b)),
+        16 => t_drop(big_pow(b, 5)),
+        17 => t_drop(big_pow(b, 0)),
+        18 => 1 + big_fits_i64(a),
+        19 => 2 + big_cmp(a, b),
+        _ => 0,
+    }
+}
+
+// One call of fraction function `k`; 0 when there is no such function.
+fn t_call_rat(k: i64, x: Rat, y: Rat) -> i64 {
+    match k {
+        0 => t_drop_rat(rat_make(x.num, y.num)),
+        1 => t_drop_rat(rat_from_i64(k + 7)),
+        2 => t_drop_rat(rat_add(x, y)),
+        3 => t_drop_rat(rat_sub(x, y)),
+        4 => t_drop_rat(rat_mul(x, y)),
+        5 => t_drop_rat(rat_div(x, y)),
+        6 => t_drop_rat(rat_neg(x)),
+        7 => 2 + rat_cmp(x, y),
+        _ => 0,
+    }
+}
+
+fn t_drop_parse(p: BigParse) -> i64 {
+    big_parse_free(p);
+    1
+}
+
+fn t_drop_rat_parse(p: RatParse) -> i64 {
+    rat_parse_free(p);
+    1
+}
+
+fn t_drop_text(s: String) -> i64 {
+    __mind_free(string_addr(s));
+    __mind_free(s as i64);
+    1
+}
+
+// One call of text function `k`; 0 when there is no such function.
+fn t_call_text(k: i64, good: String, bad: String, a: BigInt, x: Rat) -> i64 {
+    match k {
+        0 => t_drop_parse(big_parse(good)),
+        1 => t_drop_parse(big_parse(bad)),
+        2 => t_drop_parse(big_parse_hex(good)),
+        3 => t_drop_parse(big_parse_hex(bad)),
+        4 => t_drop_text(big_to_string(a)),
+        5 => t_drop_text(big_to_hex(a)),
+        6 => t_drop_rat_parse(rat_parse(good)),
+        7 => t_drop_rat_parse(rat_parse("-355/114")),
+        8 => t_drop_rat_parse(rat_parse(bad)),
+        9 => t_drop_rat_parse(rat_parse("3/-4")),
+        10 => t_drop_text(rat_to_string(x)),
+        _ => 0,
+    }
+}
+
+fn t_grew(t: Vec, before: i64) -> i64 {
+    t_note(t, t_bool(t_heap_mark() - before < 1048576))
+}
+
+pub fn test_memory(t: Vec) -> i64 {
+    let a: BigInt = big_sub(big_shl(big_from_i64(0 - 12345), 150), big_one());
+    let b: BigInt = big_add(big_shl(big_from_i64(777), 70), big_from_i64(5));
+    let x: Rat = rat_make(big_from_i64(355), big_from_i64(113));
+    let y: Rat = rat_make(big_from_i64(0 - 22), big_from_i64(8));
+    let good: String = "-123456789012345678901234567890";
+    let bad: String = "-12345678901234567890123456789012345678x";
+    let mut k: i64 = 0;
+    while k < 39 {
+        let before: i64 = t_heap_mark();
+        let mut n: i64 = 0;
+        let mut calls: i64 = 0;
+        while n < 100000 {
+            let got: i64 = if k < 20 {
+                t_call_int(k, a, b)
+            } else {
+                if k < 28 {
+                    t_call_rat(k - 20, x, y)
+                } else {
+                    t_call_text(k - 28, good, bad, a, x)
+                }
+            };
+            calls = calls + t_bool(got > 0);
+            n = n + 1;
+        }
+        t_note(t, t_bool(calls == 100000));
+        t_grew(t, before);
+        k = k + 1;
+    }
+    0
+}

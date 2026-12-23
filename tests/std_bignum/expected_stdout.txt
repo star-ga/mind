@@ -1,0 +1,10 @@
+OWN cases=18 mismatches=0
+MEMORY cases=78 mismatches=0
+SMALL cases=2527205 mismatches=0
+EDGE cases=24905 mismatches=0
+LAWS cases=26072 mismatches=0
+DIGIT cases=344900 mismatches=0
+WORDS cases=14256 mismatches=0
+VECTORS cases=738 mismatches=0
+RAT cases=550801 mismatches=0
+REFUSE cases=102 mismatches=0

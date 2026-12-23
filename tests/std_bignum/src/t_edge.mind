@@ -1,0 +1,159 @@
+// Row EDGE: the i64 borders, both signs, the values just outside i64,
+// shifts, powers and gcd corner cases.
+import std.vec;
+import std.bignum;
+import t_util;
+
+fn t_min_i64() -> i64 {
+    0 - 9223372036854775807 - 1
+}
+
+// The bases, each with both neighbours and their negations, inside i64.
+fn t_edge_values() -> Vec {
+    let max: i64 = 9223372036854775807;
+    let mut out: Vec = vec_new();
+    let mut bases: Vec = vec_new();
+    bases = vec_push(bases, 1);
+    bases = vec_push(bases, 2147483647);
+    bases = vec_push(bases, 2147483648);
+    bases = vec_push(bases, 4294967296);
+    bases = vec_push(bases, 4611686018427387904);
+    let mut i: i64 = 0;
+    while i < vec_len(bases) {
+        let v: i64 = vec_get(bases, i);
+        let mut d: i64 = 0 - 1;
+        while d <= 1 {
+            out = vec_push(out, v + d);
+            out = vec_push(out, 0 - (v + d));
+            d = d + 1;
+        }
+        i = i + 1;
+    }
+    out = vec_push(out, max);
+    out = vec_push(out, max - 1);
+    out = vec_push(out, 0 - max);
+    out = vec_push(out, t_min_i64());
+    out = vec_push(out, t_min_i64() + 1);
+    out
+}
+
+fn t_cmp_i64(a: i64, b: i64) -> i64 {
+    if a > b {
+        return 1;
+    }
+    if a < b {
+        return 0 - 1;
+    }
+    0
+}
+
+fn t_edge_pairs(t: Vec, values: Vec) -> i64 {
+    let mut i: i64 = 0;
+    while i < vec_len(values) {
+        let a: i64 = vec_get(values, i);
+        let x: BigInt = big_from_i64(a);
+        t_note(t, t_is(x, a));
+        let mut j: i64 = 0;
+        while j < vec_len(values) {
+            let b: i64 = vec_get(values, j);
+            let y: BigInt = big_from_i64(b);
+            t_note(t, t_bool(big_cmp(x, y) == t_cmp_i64(a, b)));
+            t_note(t, t_eq(big_sub(big_add(x, y), y), x));
+            t_note(t, t_eq(big_add(big_sub(x, y), y), x));
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// big_shr is floor(a / 2^n), as >> on i64; big_shl is a * 2^n.
+fn t_edge_shifts(t: Vec, values: Vec) -> i64 {
+    let mut i: i64 = 0;
+    while i < vec_len(values) {
+        let a: i64 = vec_get(values, i);
+        let x: BigInt = big_from_i64(a);
+        let mut n: i64 = 0;
+        while n <= 200 {
+            let by: i64 = if n > 63 {
+                63
+            } else {
+                n
+            };
+            t_note(t, t_is(big_shr(x, n), a >> by));
+            let up: BigInt = big_shl(x, n);
+            t_note(t, t_eq(big_shr(up, n), x));
+            t_note(t, t_eq(up, big_mul(x, big_pow(big_from_i64(2), n))));
+            n = n + 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+fn t_outside(t: Vec, v: BigInt, low: i64) -> i64 {
+    t_note(t, t_canon(v));
+    t_note(t, t_bool(big_fits_i64(v) == 0));
+    t_note(t, t_bool(big_to_i64(v) == low))
+}
+
+fn t_edge_outside(t: Vec) -> i64 {
+    let max: i64 = 9223372036854775807;
+    let one: BigInt = big_one();
+    let above: BigInt = big_add(big_from_i64(max), one);
+    let below: BigInt = big_sub(big_from_i64(t_min_i64()), one);
+    let two64: BigInt = big_shl(one, 64);
+    t_outside(t, above, t_min_i64());
+    t_outside(t, below, max);
+    t_outside(t, two64, 0);
+    t_outside(t, big_neg(two64), 0);
+    t_note(t, t_is(big_neg(above), t_min_i64()));
+    t_note(t, t_bool(big_bits(above) == 64));
+    t_note(t, t_bool(big_bits(two64) == 65));
+    t_note(t, t_bool(big_bits(big_zero()) == 0));
+    t_note(t, t_bool(big_bits(one) == 1));
+    t_note(t, t_bool(big_bits(big_from_i64(0 - 2147483648)) == 32));
+    t_note(t, t_eq(big_abs(below), big_neg(below)));
+    t_note(t, t_eq(big_abs(above), above))
+}
+
+fn t_edge_powers(t: Vec) -> i64 {
+    let zero: BigInt = big_zero();
+    let huge: i64 = 4611686018427387904;
+    let minus_two: BigInt = big_from_i64(0 - 2);
+    let minus_one: BigInt = big_from_i64(0 - 1);
+    t_note(t, t_is(big_pow(zero, 0), 1));
+    t_note(t, t_is(big_pow(zero, 5), 0));
+    t_note(t, t_is(big_pow(minus_two, 0), 1));
+    t_note(t, t_is(big_pow(minus_two, 1), 0 - 2));
+    t_note(t, t_is(big_pow(minus_two, 3), 0 - 8));
+    t_note(t, t_is(big_pow(big_from_i64(3), 4), 81));
+    t_note(t, t_is(big_pow(minus_one, huge), 1));
+    t_note(t, t_is(big_pow(minus_one, huge + 1), 0 - 1));
+    t_note(t, t_is(big_shl(zero, huge), 0));
+    t_note(t, t_is(big_shr(zero, huge), 0));
+    t_note(t, t_is(big_shr(minus_two, huge), 0 - 1));
+    t_note(t, t_is(big_shr(big_from_i64(7), huge), 0))
+}
+
+fn t_edge_gcd(t: Vec) -> i64 {
+    let zero: BigInt = big_zero();
+    let twelve: BigInt = big_from_i64(0 - 12);
+    let seven: BigInt = big_from_i64(0 - 7);
+    let low: BigInt = big_from_i64(t_min_i64());
+    t_note(t, t_is(big_gcd(zero, zero), 0));
+    t_note(t, t_is(big_gcd(twelve, zero), 12));
+    t_note(t, t_is(big_gcd(zero, seven), 7));
+    t_note(t, t_is(big_gcd(twelve, big_from_i64(0 - 18)), 6));
+    t_note(t, t_eq(big_gcd(low, zero), big_neg(low)));
+    t_note(t, t_eq(big_gcd(low, low), big_neg(low)))
+}
+
+pub fn test_edge(t: Vec) -> i64 {
+    let values: Vec = t_edge_values();
+    t_edge_pairs(t, values);
+    t_edge_shifts(t, values);
+    t_edge_outside(t);
+    t_edge_powers(t);
+    t_edge_gcd(t)
+}

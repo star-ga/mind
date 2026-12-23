@@ -1,0 +1,62 @@
+// Row SMALL: every pair a, b in -300..300 against i64 arithmetic.
+import std.vec;
+import std.bignum;
+import t_util;
+
+fn t_gcd_i64(a: i64, b: i64) -> i64 {
+    let mut x: i64 = if a < 0 {
+        0 - a
+    } else {
+        a
+    };
+    let mut y: i64 = if b < 0 {
+        0 - b
+    } else {
+        b
+    };
+    while y != 0 {
+        let next: i64 = x % y;
+        x = y;
+        y = next;
+    }
+    x
+}
+
+fn t_sign_i64(x: i64) -> i64 {
+    if x > 0 {
+        return 1;
+    }
+    if x < 0 {
+        return 0 - 1;
+    }
+    0
+}
+
+fn t_pair(t: Vec, a: i64, b: i64) -> i64 {
+    let x: BigInt = big_from_i64(a);
+    let y: BigInt = big_from_i64(b);
+    t_note(t, t_took(big_add(x, y), a + b));
+    t_note(t, t_took(big_sub(x, y), a - b));
+    t_note(t, t_took(big_mul(x, y), a * b));
+    t_note(t, t_bool(big_cmp(x, y) == t_sign_i64(a - b)));
+    t_note(t, t_took(big_gcd(x, y), t_gcd_i64(a, b)));
+    if b != 0 {
+        t_note(t, t_took(big_div(x, y), a / b));
+        t_note(t, t_took(big_rem(x, y), a % b))
+    }
+    big_free(x);
+    big_free(y)
+}
+
+pub fn test_small(t: Vec) -> i64 {
+    let mut a: i64 = 0 - 300;
+    while a <= 300 {
+        let mut b: i64 = 0 - 300;
+        while b <= 300 {
+            t_pair(t, a, b);
+            b = b + 1;
+        }
+        a = a + 1;
+    }
+    0
+}

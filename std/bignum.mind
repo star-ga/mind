@@ -1,0 +1,400 @@
+// std/bignum.mind — signed integers of any size, in pure MIND.
+//
+// A value is a sign (-1, 0 or 1) and limbs of 31 bits, least significant first,
+// with a top limb that is not 0; zero has no limbs. With 31 bits no i64 step
+// wraps. No function writes to an input. Each result owns its memory; big_free
+// gives it back, and nothing else does. The program stops with exit status 70
+// when the memory ends, 79 at a zero divisor or a negative count.
+
+import std.vec;
+
+struct BigInt {
+    sign: i64,
+    limbs: Vec,
+}
+
+// Stop with exit status 79 when `ok` is 0, not when it is 1.
+fn bigp_require(ok: i64) -> i64 {
+    1 / ok
+}
+
+// -1, 0 or 1 as x is below, equal to or above y.
+fn bigp_order(x: i64, y: i64) -> i64 {
+    (x > y) as i64 - (x < y) as i64
+}
+
+// Limb `i` of a magnitude; 0 outside 0..len.
+fn bigp_at(v: Vec, i: i64) -> i64 {
+    if i < 0 || i >= vec_len(v) {
+        return 0;
+    }
+    vec_get(v, i)
+}
+
+// A new buffer of exactly `n` zero limbs.
+fn bigp_new(n: i64) -> Vec {
+    Vec { addr: __mind_vec_zeroed(n), len: n, cap: n }
+}
+
+// Give a buffer back: the limbs and the record of the Vec. The caller must
+// not use the value after this call.
+#[raw_memory(sealed)]
+fn bigp_release(v: Vec) -> i64 {
+    __mind_free(vec_addr(v));
+    __mind_free(v as i64)
+}
+
+// The magnitude in `v` without its leading zero limbs. The record of `v` is
+// given back, so the caller must not use `v` after this call.
+#[raw_memory(sealed)]
+fn bigp_trim(v: Vec) -> Vec {
+    let mut n: i64 = vec_len(v);
+    while n > 0 && vec_get(v, n - 1) == 0 {
+        n = n - 1;
+    }
+    let out: Vec = Vec { addr: vec_addr(v), len: n, cap: vec_cap(v) };
+    __mind_free(v as i64);
+    out
+}
+
+// The value with sign `sign` and the magnitude in `v`, which is used up.
+fn bigp_make(sign: i64, v: Vec) -> BigInt {
+    let limbs: Vec = bigp_trim(v);
+    if vec_len(limbs) == 0 {
+        bigp_release(limbs);
+        return big_zero();
+    }
+    BigInt { sign: sign, limbs: limbs }
+}
+
+// Give the memory of a back. After this call the value must not be used, and
+// a second call is a fault of the caller.
+#[raw_memory(sealed)]
+pub fn big_free(a: BigInt) -> i64 {
+    bigp_release(a.limbs);
+    __mind_free(a as i64)
+}
+
+// The number of bits of a limb, 0 for 0.
+fn bigp_limb_bits(limb: i64) -> i64 {
+    let mut n: i64 = 0;
+    while (limb >> n) > 0 {
+        n = n + 1;
+    }
+    n
+}
+
+// The value 0.
+pub fn big_zero() -> BigInt {
+    BigInt { sign: 0, limbs: vec_new() }
+}
+
+// The value 1.
+pub fn big_one() -> BigInt {
+    big_from_i64(1)
+}
+
+// The value of any i64, the least one included.
+pub fn big_from_i64(v: i64) -> BigInt {
+    let sign: i64 = 1 - 2 * ((v < 0) as i64);
+    // v is split before the sign is removed: -v wraps for the least i64.
+    let high: i64 = sign * (v / 2147483648);
+    let limbs: Vec = bigp_new(3);
+    vec_set(limbs, 0, sign * (v % 2147483648));
+    vec_set(limbs, 1, high % 2147483648);
+    vec_set(limbs, 2, high / 2147483648);
+    bigp_make(sign, limbs)
+}
+
+// -1, 0 or 1 as |a| is below, equal to or above |b|.
+fn bigp_mag_cmp(a: Vec, b: Vec) -> i64 {
+    let mut order: i64 = bigp_order(vec_len(a), vec_len(b));
+    let mut i: i64 = vec_len(a) - 1;
+    while order == 0 && i >= 0 {
+        order = bigp_order(vec_get(a, i), vec_get(b, i));
+        i = i - 1;
+    }
+    order
+}
+
+// -1, 0 or 1 as a is below, equal to or above b.
+pub fn big_cmp(a: BigInt, b: BigInt) -> i64 {
+    if a.sign != b.sign {
+        return bigp_order(a.sign, b.sign);
+    }
+    a.sign * bigp_mag_cmp(a.limbs, b.limbs)
+}
+
+// The magnitude of a with the sign `sign`, in memory of its own.
+fn bigp_copy(a: BigInt, sign: i64) -> BigInt {
+    bigp_make(sign, bigp_combine(a.limbs, a.limbs, 0, vec_len(a.limbs)))
+}
+
+// -a.
+pub fn big_neg(a: BigInt) -> BigInt {
+    bigp_copy(a, 0 - a.sign)
+}
+
+// |a|.
+pub fn big_abs(a: BigInt) -> BigInt {
+    bigp_copy(a, 1)
+}
+
+// The one carry loop: u[j + i] += factor * v[i] for i in 0..count, with `start`
+// as the first carry. Returns the last carry, -1 when the window went below zero (it then holds the value
+// modulo 2^(31 * count)). |factor| < 2^31, so no step reaches 2^63.
+fn bigp_add_scaled(u: Vec, v: Vec, j: i64, count: i64, factor: i64, start: i64) -> i64 {
+    let mut carry: i64 = start;
+    let mut i: i64 = 0;
+    while i < count {
+        let t: i64 = vec_get(u, j + i) + factor * bigp_at(v, i) + carry;
+        vec_set(u, j + i, t & 2147483647);
+        carry = t >> 31;
+        i = i + 1;
+    }
+    carry
+}
+
+// |a| + factor * |b| in a new buffer of `n` limbs that holds the result.
+fn bigp_combine(a: Vec, b: Vec, factor: i64, n: i64) -> Vec {
+    let out: Vec = bigp_new(n);
+    bigp_shift(a, 0, 0, out);
+    bigp_add_scaled(out, b, 0, n, factor, 0);
+    out
+}
+
+// a plus the value with the sign `sign` and the magnitude of b.
+fn bigp_sum(a: BigInt, b: BigInt, sign: i64) -> BigInt {
+    let x: Vec = a.limbs;
+    let y: Vec = b.limbs;
+    let factor: i64 = 1 - 2 * ((a.sign != sign) as i64);
+    // The larger magnitude comes first, so no subtraction goes below zero.
+    if bigp_mag_cmp(x, y) < 0 {
+        return bigp_make(sign, bigp_combine(y, x, factor, vec_len(y) + 1));
+    }
+    bigp_make(a.sign, bigp_combine(x, y, factor, vec_len(x) + 1))
+}
+
+// a + b, exact.
+pub fn big_add(a: BigInt, b: BigInt) -> BigInt {
+    bigp_sum(a, b, b.sign)
+}
+
+// a - b, exact.
+pub fn big_sub(a: BigInt, b: BigInt) -> BigInt {
+    bigp_sum(a, b, 0 - b.sign)
+}
+
+// a * b, exact (schoolbook).
+pub fn big_mul(a: BigInt, b: BigInt) -> BigInt {
+    let x: Vec = a.limbs;
+    let y: Vec = b.limbs;
+    let out: Vec = bigp_new(vec_len(x) + vec_len(y));
+    let mut i: i64 = 0;
+    while i < vec_len(x) {
+        bigp_add_scaled(out, y, i, vec_len(y) + 1, vec_get(x, i), 0);
+        i = i + 1;
+    }
+    bigp_make(a.sign * b.sign, out)
+}
+
+// Fill `out` with `src` shifted up by `words` limbs and `bits` bits (0..31).
+// Bits outside `out` are dropped. A negative `words` shifts down.
+fn bigp_shift(src: Vec, words: i64, bits: i64, out: Vec) -> i64 {
+    let mut i: i64 = 0;
+    while i < vec_len(out) {
+        let low: i64 = (bigp_at(src, i - words) << bits) & 2147483647;
+        let high: i64 = bigp_at(src, i - words - 1) >> (31 - bits);
+        vec_set(out, i, low | high);
+        i = i + 1;
+    }
+    0
+}
+
+// Quotient of a magnitude by one limb `d` > 0 into `q`; returns the remainder.
+fn bigp_div_limb(a: Vec, d: i64, q: Vec) -> i64 {
+    let mut rem: i64 = 0;
+    let mut i: i64 = vec_len(a) - 1;
+    while i >= 0 {
+        let cur: i64 = rem * 2147483648 + vec_get(a, i);
+        vec_set(q, i, cur / d);
+        rem = cur % d;
+        i = i - 1;
+    }
+    rem
+}
+
+// One quotient digit of the window u[j..j+n] by the normalized divisor v of
+// n >= 2 limbs, or that digit plus 1: an estimate, corrected at most twice.
+fn bigp_digit_guess(u: Vec, v: Vec, j: i64) -> i64 {
+    let n: i64 = vec_len(v);
+    let top: i64 = vec_get(v, n - 1);
+    let next: i64 = vec_get(v, n - 2);
+    let num: i64 = vec_get(u, j + n) * 2147483648 + vec_get(u, j + n - 1);
+    let below: i64 = vec_get(u, j + n - 2);
+    let mut guess: i64 = num / top;
+    let mut rest: i64 = num % top;
+    while rest <= 2147483647 && (guess > 2147483647 || guess * next > rest * 2147483648 + below) {
+        guess = guess - 1;
+        rest = rest + top;
+    }
+    guess
+}
+
+// q = |a| / |b| and r = |a| % |b|, for |a| >= |b| > 0 (Knuth algorithm D).
+// `q` has a.len - b.len + 1 limbs and `r` has b.len limbs.
+fn bigp_divmod(a: Vec, b: Vec, q: Vec, r: Vec) -> i64 {
+    if vec_len(b) == 1 {
+        return vec_set(r, 0, bigp_div_limb(a, vec_get(b, 0), q));
+    }
+    // Normalize: shift both until the top limb of the divisor has 31 bits.
+    let shift: i64 = 31 - bigp_limb_bits(vec_get(b, vec_len(b) - 1));
+    let v: Vec = bigp_new(vec_len(b));
+    bigp_shift(b, 0, shift, v);
+    let u: Vec = bigp_new(vec_len(a) + 1);
+    bigp_shift(a, 0, shift, u);
+    let mut j: i64 = vec_len(a) - vec_len(b);
+    while j >= 0 {
+        let mut digit: i64 = bigp_digit_guess(u, v, j);
+        if bigp_add_scaled(u, v, j, vec_len(v) + 1, 0 - digit, 0) < 0 {
+            digit = digit - 1;
+            bigp_add_scaled(u, v, j, vec_len(v) + 1, 1, 0)
+        }
+        vec_set(q, j, digit);
+        j = j - 1;
+    }
+    bigp_shift(u, 0 - 1, 31 - shift, r);
+    bigp_release(u);
+    bigp_release(v)
+}
+
+// The quotient of a / b (`want_rem` 0) or its remainder (`want_rem` 1).
+fn bigp_divide(a: BigInt, b: BigInt, want_rem: i64) -> BigInt {
+    bigp_require(b.sign * b.sign);
+    if bigp_mag_cmp(a.limbs, b.limbs) < 0 {
+        if want_rem == 1 {
+            return bigp_copy(a, a.sign);
+        }
+        return big_zero();
+    }
+    let q: Vec = bigp_new(vec_len(a.limbs) - vec_len(b.limbs) + 1);
+    let r: Vec = bigp_new(vec_len(b.limbs));
+    bigp_divmod(a.limbs, b.limbs, q, r);
+    if want_rem == 1 {
+        bigp_release(q);
+        return bigp_make(a.sign, r);
+    }
+    bigp_release(r);
+    bigp_make(a.sign * b.sign, q)
+}
+
+// a / b, truncated toward zero, as for i64. b = 0 stops with status 79.
+pub fn big_div(a: BigInt, b: BigInt) -> BigInt {
+    bigp_divide(a, b, 0)
+}
+
+// The remainder of a / b; it has the sign of a, as for i64. b = 0 stops
+// with status 79.
+pub fn big_rem(a: BigInt, b: BigInt) -> BigInt {
+    bigp_divide(a, b, 1)
+}
+
+// a * 2^n. n < 0 stops with status 79.
+pub fn big_shl(a: BigInt, n: i64) -> BigInt {
+    bigp_require((n >= 0) as i64);
+    if a.sign == 0 {
+        return big_zero();
+    }
+    let words: i64 = n / 31;
+    let out: Vec = bigp_new(vec_len(a.limbs) + words + 1);
+    bigp_shift(a.limbs, words, n % 31, out);
+    bigp_make(a.sign, out)
+}
+
+// floor(a / 2^n), as the arithmetic shift of i64. n < 0 stops with status 79.
+pub fn big_shr(a: BigInt, n: i64) -> BigInt {
+    bigp_require((n >= 0) as i64);
+    let words: i64 = n / 31;
+    let bits: i64 = n % 31;
+    if words >= vec_len(a.limbs) {
+        // -1 for a negative a, else 0.
+        return big_from_i64(a.sign >> 1);
+    }
+    let out: Vec = bigp_new(vec_len(a.limbs) - words + 1);
+    bigp_shift(a.limbs, 0 - words - 1, 31 - bits, out);
+    let mut lost: i64 = vec_get(a.limbs, words) & ((1 << bits) - 1);
+    let mut i: i64 = 0;
+    while i < words {
+        lost = lost | vec_get(a.limbs, i);
+        i = i + 1;
+    }
+    // The floor of a negative value that lost bits is one further down.
+    bigp_add_scaled(out, out, 0, vec_len(out), 0, (a.sign < 0 && lost != 0) as i64);
+    bigp_make(a.sign, out)
+}
+
+// The greatest common divisor, never negative; gcd(0, 0) = 0.
+pub fn big_gcd(a: BigInt, b: BigInt) -> BigInt {
+    if bigp_mag_cmp(a.limbs, b.limbs) < 0 {
+        return big_gcd(b, a);
+    }
+    // Euclid on copies, so that each old remainder can be given back.
+    let mut x: Vec = bigp_combine(a.limbs, a.limbs, 0, vec_len(a.limbs));
+    let mut y: Vec = bigp_combine(b.limbs, b.limbs, 0, vec_len(b.limbs));
+    while vec_len(y) > 0 {
+        let q: Vec = bigp_new(vec_len(x) - vec_len(y) + 1);
+        let r: Vec = bigp_new(vec_len(y));
+        bigp_divmod(x, y, q, r);
+        bigp_release(q);
+        bigp_release(x);
+        x = y;
+        y = bigp_trim(r);
+    }
+    bigp_release(y);
+    bigp_make(1, x)
+}
+
+// a^n by square and multiply; a^0 = 1. n < 0 stops with status 79.
+pub fn big_pow(a: BigInt, n: i64) -> BigInt {
+    bigp_require((n >= 0) as i64);
+    let mut result: BigInt = big_one();
+    let mut square: BigInt = bigp_copy(a, a.sign);
+    let mut rest: i64 = n;
+    while rest > 0 {
+        if (rest & 1) == 1 {
+            let last: BigInt = result;
+            result = big_mul(last, square);
+            big_free(last)
+        }
+        rest = rest >> 1;
+        if rest > 0 {
+            let root: BigInt = square;
+            square = big_mul(root, root);
+            big_free(root)
+        }
+    }
+    big_free(square);
+    result
+}
+
+// The number of bits of |a|, 0 for 0.
+pub fn big_bits(a: BigInt) -> i64 {
+    if a.sign == 0 {
+        return 0;
+    }
+    let top: i64 = vec_len(a.limbs) - 1;
+    top * 31 + bigp_limb_bits(vec_get(a.limbs, top))
+}
+
+// The low 64 bits of a in two's complement, like a cast.
+pub fn big_to_i64(a: BigInt) -> i64 {
+    let v: Vec = a.limbs;
+    a.sign * (bigp_at(v, 0) | (bigp_at(v, 1) << 31) | (bigp_at(v, 2) << 62))
+}
+
+// 1 when a is in the range of i64, 0 when it is not.
+pub fn big_fits_i64(a: BigInt) -> i64 {
+    let bits: i64 = big_bits(a);
+    // 64 bits fit only as the least i64, -2^63.
+    (bits < 64 || bits == 64 && a.sign < 0 && big_to_i64(a) == 0 - 9223372036854775807 - 1) as i64
+}

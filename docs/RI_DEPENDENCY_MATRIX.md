@@ -324,6 +324,9 @@ std imports, and it is a `substrate_link::SUBSTRATE_MODULES` member. Its row in
 `stdlib_manifest.txt` is `no` (not a seed row), so the native seed blob rows are
 unchanged (21).
 
+**Update (2026-12-23):** the tree bundles 81 of 81 `std/*.mind`: `std.bignum`, `std.bignum_text` and `std.rational` are new. They are
+`substrate_link::SUBSTRATE_MODULES` members, no seed row and no implicit module, so the native seed blob rows are unchanged (21).
+
 **Structural fact this shares with row 12:** the defect was the same one the
 2026-08-21 audit found in `admit_binop` and the tensor-builtin fix found in
 `admit_call` — a fact asserted by its *duplicate spelling* rather than derived from
