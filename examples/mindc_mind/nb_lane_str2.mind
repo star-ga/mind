@@ -14,7 +14,6 @@ import nb_lastdef;
 import nb_lane_keys;
 import nb_lane_scan;
 import nb_lane_str;
-
 // ---- calls ----
 
 // 1 iff some argument of the call is a String name.
