@@ -5,6 +5,7 @@
 // <construct>"; the caller then poisons the fn (0 bytes, driver exit 3).
 
 import nb_ast;
+import nb_float_lit;
 
 // ---- operand shape per kind ----
 // Register operands sit first; a memory form ends (base, disp). Kind 75 is
@@ -41,8 +42,7 @@ pub fn nbbc_arity(kind: i64) -> i64 {
 
 // ---- integer literals (never slotted) ----
 // 1 and *out = value for `7`, `-7`, `(7)` (a synthetic literal keeps its value in
-// child0, flagged by child1 == 1); 0 for any other operand. Decimal digits with
-// `_` separators, as main.mind's parse_int_span reads a source int literal.
+// child0, flagged by child1 == 1); 0 for any other operand.
 pub fn nbb_lit(buf: i64, a: i64, sign: i64, out: i64) -> i64 {
     if a == 0 {
         return 0;
@@ -73,23 +73,14 @@ pub fn nbb_lit(buf: i64, a: i64, sign: i64, out: i64) -> i64 {
     if b > 57 {
         return 0;
     }
-    __mind_store_i64(out, sign * nbb_dec(buf, lo, hi, 0));
+    // 2^63 and more reads as a negative word: keep it far outside i32, so the range check refuses it.
+    let v: i64 = parse_int_span(buf, lo, hi, 0);
+    if v < 0 {
+        __mind_store_i64(out, sign * 100000000000);
+        return 1;
+    }
+    __mind_store_i64(out, sign * v);
     1
-}
-
-// Saturates far outside i32, so a long literal fails the range check, never wraps.
-pub fn nbb_dec(buf: i64, lo: i64, hi: i64, acc: i64) -> i64 {
-    if lo >= hi {
-        return acc;
-    }
-    if acc > 100000000000 {
-        return acc;
-    }
-    let b: i64 = __mind_load_i8(buf + lo);
-    if b == 95 {
-        return nbb_dec(buf, lo + 1, hi, acc);
-    }
-    nbb_dec(buf, lo + 1, hi, acc * 10 + (b - 48))
 }
 
 // Fill ops[0..3) with the register literals and ops[3] with the displacement.

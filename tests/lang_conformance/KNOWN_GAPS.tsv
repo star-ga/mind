@@ -91,16 +91,11 @@ lexical/lex_id_start_digit	conformance-gap	E1001 for E1005
 lexical/lex_id_unicode_alpha	conformance-gap	E1001
 lexical/lex_id_unicode_continue	conformance-gap	E1001
 lexical/lex_int_bin_bad_digit	conformance-gap	E1001 for E1005
-lexical/lex_int_binary	unkeyed-refusal	error[backend-native]: unsupported construct
-lexical/lex_int_binary_us	unkeyed-refusal	error[backend-native]: unsupported construct
 lexical/lex_int_double_underscore	conformance-gap	E2002
 lexical/lex_int_empty_binary	conformance-gap	E1001 for E1005
-lexical/lex_int_hex	unkeyed-refusal	error[backend-native]: unsupported construct
 lexical/lex_int_hex_bad_digit	conformance-gap	E1001 for E1005
-lexical/lex_int_hex_lower	unkeyed-refusal	error[backend-native]: unsupported construct
 lexical/lex_int_hex_upper_prefix	loose	check accepts
 lexical/lex_int_oct_bad_digit	conformance-gap	E1001 for E1005
-lexical/lex_int_octal	unkeyed-refusal	error[backend-native]: unsupported construct
 lexical/lex_int_sign_pos	conformance-gap	E1001
 lexical/lex_kw_defer	loose	check accepts
 lexical/lex_kw_else	loose	check accepts

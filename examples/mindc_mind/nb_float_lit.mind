@@ -3,6 +3,7 @@
 // Moved verbatim from main.mind; a part calls std.* and other parts only.
 
 import nb_emit_core;
+import nb_number;
 
 pub fn is_digit(b: i64) -> i64 {
     if b >= 48 {
@@ -77,6 +78,12 @@ pub fn parse_int_span(buf: i64, lo: i64, hi: i64, acc: i64) -> i64 {
     // skip the `_` without folding it into the accumulator (no `*10`, no digit).
     if b == 95 {
         return parse_int_span(buf, lo + 1, hi, acc);
+    }
+    // `0` and a prefix letter: a literal of the base 16, 8 or 2 (no other digit span holds a letter there).
+    if b == 48 {
+        if nbnum_base(buf, lo, hi) != 10 {
+            return nbnum_value(buf, lo, hi);
+        }
     }
     parse_int_span(buf, lo + 1, hi, acc * 10 + (b - 48))
 }

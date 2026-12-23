@@ -69,7 +69,7 @@ v19_cast_string	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let a = 
 v20_struct_u8_in_main_print	refuse	TWIN-STRLIT-TY	struct W { v: u8 }\nfn f(w: W) -> i64 { return w.v; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 w01_const_str_len	byte	BYTE	const K: String = "a";\nfn main() -> i64 { return string_len(K); }\n
 w02_const_ident_value	byte	BYTE	const K: i64 = f;\nfn f() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return 0; }\n
-w03_const_hex	refuse	TWIN-STRLIT-TY	const K: i64 = 0x10;\nfn main() -> i64 { let s = "a"; return K; }\n
+w03_const_hex	byte	BYTE	const K: i64 = 0x10;\nfn main() -> i64 { let s = "a"; return K; }\n
 w04_const_bool_val	refuse	TWIN-STRLIT-TY	const K: i64 = true;\nfn main() -> i64 { let s = "a"; return K; }\n
 w05_const_str_int	byte	BYTE	const K: String = 5;\nfn main() -> i64 { let s = "a"; return 0; }\n
 w06_const_float_val	reject	TWIN-TC-REJECT	const K: i64 = 1.5;\nfn main() -> i64 { let s = "a"; return 0; }\n
@@ -861,11 +861,11 @@ n10_fl_long_018	byte	BYTE	struct S { field_name_number_0: String, field_name_num
 n10_fl_long_019	byte	BYTE	struct S { field_name_number_0: String, field_name_number_1: String, field_name_number_2: String, field_name_number_3: String, field_name_number_4: String, field_name_number_5: String, field_name_number_6: String, field_name_number_7: String, field_name_number_8: String, field_name_number_9: String, field_name_number_10: String, field_name_number_11: String, field_name_number_12: String, field_name_number_13: String, field_name_number_14: String, field_name_number_15: String, field_name_number_16: String, field_name_number_17: String, field_name_number_18: String }\nfn main() -> i64 { let s = 1; return 0; }\n
 n10_fl_long_020	byte	BYTE	struct S { field_name_number_0: String, field_name_number_1: String, field_name_number_2: String, field_name_number_3: String, field_name_number_4: String, field_name_number_5: String, field_name_number_6: String, field_name_number_7: String, field_name_number_8: String, field_name_number_9: String, field_name_number_10: String, field_name_number_11: String, field_name_number_12: String, field_name_number_13: String, field_name_number_14: String, field_name_number_15: String, field_name_number_16: String, field_name_number_17: String, field_name_number_18: String, field_name_number_19: String }\nfn main() -> i64 { let s = 1; return 0; }\n
 n10_grid_s17_k1	byte	BYTE	struct S0 { f0: i64 }\nstruct S1 { f0: i64 }\nstruct S2 { f0: i64 }\nstruct S3 { f0: i64 }\nstruct S4 { f0: i64 }\nstruct S5 { f0: i64 }\nstruct S6 { f0: i64 }\nstruct S7 { f0: i64 }\nstruct S8 { f0: i64 }\nstruct S9 { f0: i64 }\nstruct S10 { f0: i64 }\nstruct S11 { f0: i64 }\nstruct S12 { f0: i64 }\nstruct S13 { f0: i64 }\nstruct S14 { f0: i64 }\nstruct S15 { f0: i64 }\nstruct S16 { f0: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_i_bin_14	emitrej	TWIN-INT-OVF-NOLIT	fn f(x: i64) -> i64 { return x + 18446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_i_call_14	emitrej	TWIN-INT-OVF-NOLIT	fn g(y: i64) -> i64 { return y; }\nfn f() -> i64 { return g(18446744073709551616); }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_i_bin_14	reject	TWIN-INT-OVF-NOLIT	fn f(x: i64) -> i64 { return x + 18446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_i_call_14	reject	TWIN-INT-OVF-NOLIT	fn g(y: i64) -> i64 { return y; }\nfn f() -> i64 { return g(18446744073709551616); }\nfn main() -> i64 { let s = 1; return 0; }\n
 n10_i_const_14	emitrej	TWIN-INT-OVF-NOLIT	const K: i64 = 18446744073709551616;\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_i_let_14	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 18446744073709551616; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_i_ret_14	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 18446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_i_let_14	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 18446744073709551616; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_i_ret_14	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 18446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
 n10_sc_017	byte	BYTE	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
 n10_sc_018	byte	BYTE	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
 n10_sc_019	byte	BYTE	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
@@ -892,39 +892,39 @@ n10_sc_long_023	byte	BYTE	struct StructNameLong0 { x: i64, y: String }\nstruct S
 n10_sc_long_024	byte	BYTE	struct StructNameLong0 { x: i64, y: String }\nstruct StructNameLong1 { x: i64, y: String }\nstruct StructNameLong2 { x: i64, y: String }\nstruct StructNameLong3 { x: i64, y: String }\nstruct StructNameLong4 { x: i64, y: String }\nstruct StructNameLong5 { x: i64, y: String }\nstruct StructNameLong6 { x: i64, y: String }\nstruct StructNameLong7 { x: i64, y: String }\nstruct StructNameLong8 { x: i64, y: String }\nstruct StructNameLong9 { x: i64, y: String }\nstruct StructNameLong10 { x: i64, y: String }\nstruct StructNameLong11 { x: i64, y: String }\nstruct StructNameLong12 { x: i64, y: String }\nstruct StructNameLong13 { x: i64, y: String }\nstruct StructNameLong14 { x: i64, y: String }\nstruct StructNameLong15 { x: i64, y: String }\nstruct StructNameLong16 { x: i64, y: String }\nstruct StructNameLong17 { x: i64, y: String }\nstruct StructNameLong18 { x: i64, y: String }\nstruct StructNameLong19 { x: i64, y: String }\nstruct StructNameLong20 { x: i64, y: String }\nstruct StructNameLong21 { x: i64, y: String }\nstruct StructNameLong22 { x: i64, y: String }\nstruct StructNameLong23 { x: i64, y: String }\nfn main() -> i64 { let s = 1; return 0; }\n
 n10_structs_0032	byte	BYTE	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nstruct S19 { x: i64 }\nstruct S20 { x: i64 }\nstruct S21 { x: i64 }\nstruct S22 { x: i64 }\nstruct S23 { x: i64 }\nstruct S24 { x: i64 }\nstruct S25 { x: i64 }\nstruct S26 { x: i64 }\nstruct S27 { x: i64 }\nstruct S28 { x: i64 }\nstruct S29 { x: i64 }\nstruct S30 { x: i64 }\nstruct S31 { x: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
 n10_structs_0064	byte	BYTE	struct S0 { x: i64 }\nstruct S1 { x: i64 }\nstruct S2 { x: i64 }\nstruct S3 { x: i64 }\nstruct S4 { x: i64 }\nstruct S5 { x: i64 }\nstruct S6 { x: i64 }\nstruct S7 { x: i64 }\nstruct S8 { x: i64 }\nstruct S9 { x: i64 }\nstruct S10 { x: i64 }\nstruct S11 { x: i64 }\nstruct S12 { x: i64 }\nstruct S13 { x: i64 }\nstruct S14 { x: i64 }\nstruct S15 { x: i64 }\nstruct S16 { x: i64 }\nstruct S17 { x: i64 }\nstruct S18 { x: i64 }\nstruct S19 { x: i64 }\nstruct S20 { x: i64 }\nstruct S21 { x: i64 }\nstruct S22 { x: i64 }\nstruct S23 { x: i64 }\nstruct S24 { x: i64 }\nstruct S25 { x: i64 }\nstruct S26 { x: i64 }\nstruct S27 { x: i64 }\nstruct S28 { x: i64 }\nstruct S29 { x: i64 }\nstruct S30 { x: i64 }\nstruct S31 { x: i64 }\nstruct S32 { x: i64 }\nstruct S33 { x: i64 }\nstruct S34 { x: i64 }\nstruct S35 { x: i64 }\nstruct S36 { x: i64 }\nstruct S37 { x: i64 }\nstruct S38 { x: i64 }\nstruct S39 { x: i64 }\nstruct S40 { x: i64 }\nstruct S41 { x: i64 }\nstruct S42 { x: i64 }\nstruct S43 { x: i64 }\nstruct S44 { x: i64 }\nstruct S45 { x: i64 }\nstruct S46 { x: i64 }\nstruct S47 { x: i64 }\nstruct S48 { x: i64 }\nstruct S49 { x: i64 }\nstruct S50 { x: i64 }\nstruct S51 { x: i64 }\nstruct S52 { x: i64 }\nstruct S53 { x: i64 }\nstruct S54 { x: i64 }\nstruct S55 { x: i64 }\nstruct S56 { x: i64 }\nstruct S57 { x: i64 }\nstruct S58 { x: i64 }\nstruct S59 { x: i64 }\nstruct S60 { x: i64 }\nstruct S61 { x: i64 }\nstruct S62 { x: i64 }\nstruct S63 { x: i64 }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_let_0	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 99999999999999999999; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_let_1	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 99999999999999999999999; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_let_2	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 18446744073709551616; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_let_22	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 184467440737095516160; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_let_23	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 9999999999999999999999999999999999999999; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_let_3	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 18446744073709551617; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_let_4	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 36893488147419103232; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_let_5	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 100000000000000000000; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_let_6	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 00018446744073709551616; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_let_8	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 1_8446744073709551616; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_let_9	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 18446744073709551_616; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_neg_0	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -99999999999999999999; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_neg_1	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -99999999999999999999999; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_neg_2	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -18446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_neg_22	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -184467440737095516160; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_neg_23	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -9999999999999999999999999999999999999999; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_neg_3	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -18446744073709551617; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_neg_4	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -36893488147419103232; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_neg_5	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -100000000000000000000; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_neg_6	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -00018446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_neg_8	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -1_8446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_neg_9	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -18446744073709551_616; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_ret_0	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 99999999999999999999; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_ret_1	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 99999999999999999999999; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_ret_2	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 18446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_ret_22	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 184467440737095516160; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_ret_23	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 9999999999999999999999999999999999999999; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_ret_3	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 18446744073709551617; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_ret_4	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 36893488147419103232; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_ret_5	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 100000000000000000000; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_ret_6	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 00018446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_ret_8	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 1_8446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
-n10_v_ret_9	emitrej	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 18446744073709551_616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_0	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 99999999999999999999; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_1	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 99999999999999999999999; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_2	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 18446744073709551616; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_22	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 184467440737095516160; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_23	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 9999999999999999999999999999999999999999; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_3	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 18446744073709551617; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_4	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 36893488147419103232; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_5	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 100000000000000000000; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_6	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 00018446744073709551616; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_8	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 1_8446744073709551616; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_let_9	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { let a: i64 = 18446744073709551_616; return a; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_0	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -99999999999999999999; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_1	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -99999999999999999999999; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_2	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -18446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_22	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -184467440737095516160; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_23	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -9999999999999999999999999999999999999999; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_3	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -18446744073709551617; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_4	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -36893488147419103232; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_5	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -100000000000000000000; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_6	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -00018446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_8	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -1_8446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_neg_9	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return -18446744073709551_616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_0	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 99999999999999999999; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_1	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 99999999999999999999999; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_2	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 18446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_22	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 184467440737095516160; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_23	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 9999999999999999999999999999999999999999; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_3	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 18446744073709551617; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_4	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 36893488147419103232; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_5	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 100000000000000000000; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_6	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 00018446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_8	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 1_8446744073709551616; }\nfn main() -> i64 { let s = 1; return 0; }\n
+n10_v_ret_9	reject	TWIN-INT-OVF-NOLIT	fn f() -> i64 { return 18446744073709551_616; }\nfn main() -> i64 { let s = 1; return 0; }\n
 n9_df_meq_503	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; 5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
 n9_df_meq_504	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; a = 1;5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n
 n9_df_meq_505	reject	TWIN-WORD-NOLIT	fn f(x: i64) -> i64 { let a: i64 = 0; 5 = 3; return 0; }\nfn main() -> i64 { let s = 1; return 0; }\n

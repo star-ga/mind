@@ -42030,9 +42030,9 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
             return 0;
         }
     }
-    let taken: i64 = bic_decl_site(tokens, src_addr);
-    if taken >= 0 {
-        return nb_lane_reason_put(nb_lane_pack(80, taken));
+    let token_word: i64 = nblt_token_word(tokens, src_addr, user_lo);
+    if token_word != 0 {
+        return nb_lane_reason_put(token_word);
     }
     let ast_root: i64 = parse_native(tokens, src_addr);
     if ast_span_hi(ast_root) > 0 {

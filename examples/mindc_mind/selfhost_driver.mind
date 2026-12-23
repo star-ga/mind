@@ -567,19 +567,6 @@ pub fn nblr_str_class(buf: i64, i: i64, hi: i64) -> i64 {
     0
 }
 
-pub fn nblr_str_keep(res: i64, c: i64) -> i64 {
-    if res != 0 {
-        return res;
-    }
-    if c == 40 {
-        return 40;
-    }
-    if c == 41 {
-        return 41;
-    }
-    0
-}
-
 pub fn nblr_str_adv(i: i64, hi: i64, c: i64) -> i64 {
     if c == 1 {
         return i + 2;

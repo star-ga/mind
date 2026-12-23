@@ -28,13 +28,14 @@
 // families in a fixed order and returns the first non-zero word. Wired: the string
 // walk (nb_lane_str2.mind). The extern keys are not a walk: nb_lane_extern_check takes
 // the facts of one declaration and is called from nbx_check_row in main.mind. The
-// MINDHOOK test input (the test word) is returned first. The names of the built-in
-// constructors are a rule on the tokens (bic_decl_site below): the route asks it before
-// it parses, in every mode.
+// MINDHOOK test input (the test word) is returned first. Two rules read the tokens
+// (nblt_token_word below): the route asks them before it parses, in every mode.
 // PART RULE: intrinsics and parts only.
 
 import std.vec;
 import nb_emit_core;
+import nb_float_lit;
+import nb_lane_keys;
 import nb_lex_kinds;
 import nb_lex_words;
 import nb_parse_words;
@@ -55,19 +56,23 @@ pub fn nb_lane_rules_run(cell: i64, src_addr: i64, user_lo: i64, src_len: i64, i
     nb_lane_str_walk(src_addr, src_len, items_addr, items_len, user_lo, fns, n_fns)
 }
 
-// None, Some, Ok and Err are no names for a declaration: a use of the word is the
-// built-in constructor, so the declared thing could not be reached. Offset of the
-// first such declaration (`let`, `mut`, tuple `let`, const, for, fn, struct, enum,
-// type, a parameter, a field, the payload name of a pattern), or -1. A variant of an
+// The reason word of the first token that is refused in every place, or 0.
+// 111: a run that starts with a digit and is no number (lx_number). The parser does not
+// look at each token, so the refusal is here and not in its positions.
+// 80: None, Some, Ok and Err are no names for a declaration: a use of the word is the
+// built-in constructor, so the declared thing could not be reached. This is the first
+// such declaration (`let`, `mut`, tuple `let`, const, for, fn, struct, enum,
+// type, a parameter, a field, the payload name of a pattern). A variant of an
 // enum may have the name: its uses have the enum in front. `pat` is 1 from a `let` to
 // its `=`.
-pub fn bic_decl_site(toks: Vec, buf: i64) -> i64 {
+pub fn nblt_token_word(toks: Vec, buf: i64, user_lo: i64) -> i64 {
     let n: i64 = tok_count(toks);
     let mut p: i64 = 1;
     let mut pat: i64 = 0;
-    let mut at: i64 = 0 - 1;
+    let mut word: i64 = 0;
     while p < n {
-        let k: i64 = tok_kind(toks, p - 1);
+        let q: i64 = p - 1;
+        let k: i64 = tok_kind(toks, q);
         if k == tk_kw_let() {
             pat = 1;
         }
@@ -75,12 +80,43 @@ pub fn bic_decl_site(toks: Vec, buf: i64) -> i64 {
             pat = 0;
         }
         if bic_decl_at(toks, buf, p, k, pat) == 1 {
-            at = tok_lo(toks, p);
+            word = nb_lane_pack(80, tok_lo(toks, p));
             p = n;
+        }
+        if k == tk_unsupported() {
+            word = nblt_no_number(toks, buf, q, user_lo, word);
+            p = nblt_stop(buf, tok_lo(toks, q), user_lo, p, n);
         }
         p = p + 1;
     }
-    at
+    word
+}
+// The reason word of the refused token q when it is a run that starts with a digit, else `word`. Only
+// the user region is asked: nbst_trim leaves one refused token in the place of a std body.
+pub fn nblt_no_number(toks: Vec, buf: i64, q: i64, user_lo: i64, word: i64) -> i64 {
+    let lo: i64 = tok_lo(toks, q);
+    if lo < user_lo {
+        return word;
+    }
+    if is_digit(load_byte(buf, lo)) == 0 {
+        return word;
+    }
+    nb_lane_pack(111, lo)
+}
+// Where the walk goes on after the refused token at `lo`: at the end `n` behind a number, and behind a
+// quote too, because the text of a refused string literal follows as tokens; else at p.
+pub fn nblt_stop(buf: i64, lo: i64, user_lo: i64, p: i64, n: i64) -> i64 {
+    if lo < user_lo {
+        return p;
+    }
+    let b: i64 = load_byte(buf, lo);
+    if b == 34 {
+        return n;
+    }
+    if is_digit(b) == 1 {
+        return n;
+    }
+    p
 }
 // 1 iff token `p`, after a token of kind `before`, declares one of the four names.
 pub fn bic_decl_at(toks: Vec, buf: i64, p: i64, before: i64, pat: i64) -> i64 {

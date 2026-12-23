@@ -137,7 +137,7 @@ def window_program(n: int, size: int) -> str:
 
 
 # The rows of frame_checks. The last row counts them, so a row skipped without a line turns it red.
-FRAME_ROWS = 40
+FRAME_ROWS = 42
 
 
 def frame_checks(direct: pathlib.Path) -> int:
@@ -152,7 +152,7 @@ def frame_checks(direct: pathlib.Path) -> int:
         print(f"  {'PASS' if ok else 'FAIL'}  frame {label}{': ' + detail if detail and not ok else ''}")
 
     committed = (_HERE / "testdata" / "lane_keys.txt").read_bytes()
-    row("MINDKEY table == testdata/lane_keys.txt", lane_key_table(direct) == committed and committed.count(b"\n") == 28)
+    row("MINDKEY table == testdata/lane_keys.txt", lane_key_table(direct) == committed and committed.count(b"\n") == 29)
     for name, src, key, where in RENAMED:
         rc, out, err = feed(direct, src)
         want = HEAD + key + ")" + where + TAIL

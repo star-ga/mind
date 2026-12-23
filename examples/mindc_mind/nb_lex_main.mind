@@ -8,6 +8,7 @@
 import std.vec;
 import nb_emit_core;
 import nb_float_lit;
+import nb_number;
 import nb_lex_scan;
 import nb_lex_kinds;
 import nb_lex_words;
@@ -87,6 +88,27 @@ pub fn lx_single(b: i64) -> i64 {
     }
     0
 }
+// 1 iff buf[p] is a letter, a digit or `_`.
+pub fn lx_name_at(buf: i64, p: i64, buf_len: i64) -> i64 {
+    if p >= buf_len {
+        return 0;
+    }
+    is_alnum(load_byte(buf, p))
+}
+// The number buf[i, hi) as one token. A letter, a digit or `_` directly behind it (`0x`, `0b12`, `1__0`, `7u8`)
+// or an integer of 2^64 or more: the run is no number, and one tk_unsupported token refuses all of it.
+pub fn lx_number(buf: i64, i: i64, hi: i64, buf_len: i64, toks: Vec, cur: i64, kind: i64) -> Vec {
+    if lx_name_at(buf, hi, buf_len) == 1 {
+        let end: i64 = scan_ident_end(buf, hi, buf_len);
+        return scan_yield(cur, end, push_token(toks, tk_unsupported(), i, end));
+    }
+    if kind == tk_int() {
+        if nbnum_fits(buf, i, hi) == 0 {
+            return scan_yield(cur, hi, push_token(toks, tk_unsupported(), i, hi));
+        }
+    }
+    scan_yield(cur, hi, push_token(toks, kind, i, hi))
+}
 pub fn scan_one(buf: i64, i: i64, buf_len: i64, toks: Vec, cur: i64) -> Vec {
     if i >= buf_len {
         __mind_store_i64(cur, 0 - 1);
@@ -111,6 +133,10 @@ pub fn scan_one(buf: i64, i: i64, buf_len: i64, toks: Vec, cur: i64) -> Vec {
         return scan_yield(cur, hi, next_toks);
     }
     if is_digit(b) == 1 {
+        let px: i64 = nbnum_prefixed_end(buf, i, buf_len);
+        if px > 0 {
+            return lx_number(buf, i, px, buf_len, toks, cur, tk_int());
+        }
         let hi: i64 = scan_dec_end(buf, i + 1, buf_len);
         // Float literal, FRACTIONAL form: <dec> '.' <digits> [exponent]. Fire
         // only when a '.' (46) is immediately followed by a digit, so `x.0`
@@ -119,34 +145,29 @@ pub fn scan_one(buf: i64, i: i64, buf_len: i64, toks: Vec, cur: i64) -> Vec {
         // Mirrors parser/mod.rs:4269-4291 (dotted mantissa + optional exponent).
         // NB: `_` separators are consumed in the integer mantissa (scan_dec_end)
         // but NOT in the fractional part — the Rust parser uses a plain digits()
-        // for the fraction, so `1_0.0_5` lexes as float `1_0.0` + ident `_5` on
-        // BOTH sides.
+        // for the fraction, so `1_0.0_5` ends at `_5` and lx_number refuses it.
         if hi + 1 < buf_len {
             if load_byte(buf, hi) == 46 {
                 if is_digit(load_byte(buf, hi + 1)) == 1 {
                     let fhi: i64 = scan_int_end(buf, hi + 1, buf_len);
                     let fe: i64 = scan_float_exp(buf, fhi, buf_len);
                     if fe >= 0 {
-                        let fetoks: Vec = push_token(toks, tk_float(), i, fe);
-                        return scan_yield(cur, fe, fetoks);
+                        return lx_number(buf, i, fe, buf_len, toks, cur, tk_float());
                     }
-                    let ftoks: Vec = push_token(toks, tk_float(), i, fhi);
-                    return scan_yield(cur, fhi, ftoks);
+                    return lx_number(buf, i, fhi, buf_len, toks, cur, tk_float());
                 }
             }
         }
         // Float literal, EXPONENT-ONLY form (integer mantissa): <dec> (e|E)[+|-]?
         // <digits>. `1e5` / `1E5` / `1e+5` / `1e-5` / `1_0e5` are floats even with
         // no decimal point (parser/mod.rs:4308-4329). Fails closed (-1) on an empty
-        // exponent (`1e` / `1e+`), leaving the mantissa to lex as an integer — Rust
-        // treats those as a hard parse error, so we never emit a float for them.
+        // exponent (`1e` / `1e+`): Rust treats those as a hard parse error, and
+        // lx_number refuses the run.
         let ee: i64 = scan_float_exp(buf, hi, buf_len);
         if ee >= 0 {
-            let etoks: Vec = push_token(toks, tk_float(), i, ee);
-            return scan_yield(cur, ee, etoks);
+            return lx_number(buf, i, ee, buf_len, toks, cur, tk_float());
         }
-        let next_toks: Vec = push_token(toks, tk_int(), i, hi);
-        return scan_yield(cur, hi, next_toks);
+        return lx_number(buf, i, hi, buf_len, toks, cur, tk_int());
     }
     // The bytes that open no longer token: ( ) , ; : { }. More than half of all tokens.
     if lx_single(b) == 1 {

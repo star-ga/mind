@@ -1,0 +1,272 @@
+# name, exit or REFUSED, program. Integer literals of the bases 2, 8, 10 and 16 (specification, lexical chapter, "Literals"); the values are by hand. A row with the name text_wants_E2408 is accepted today: the value does not fit i64 and keeps its 64 bits, and the text wants E2408.
+hex.ret	42	fn main() -> i64 { return 0x2A; }
+hex.let_near	42	fn main() -> i64 { let x2A: i64 = 5; let o52: i64 = 6; let b101010: i64 = 7; let y: i64 = 0x2A; return y; }
+hex.const	42	const K: i64 = 0x2A; fn main() -> i64 { return K; }
+hex.const_used_in_sum	43	const K: i64 = 0x2A; fn main() -> i64 { return K + 1; }
+hex.argument	84	fn f(a: i64) -> i64 { return a * 2; } fn main() -> i64 { return f(0x2A); }
+hex.second_argument	45	fn f(a: i64, b: i64) -> i64 { return a + b; } fn main() -> i64 { return f(3, 0x2A); }
+hex.compare_right	1	fn main() -> i64 { let a: i64 = 42; if a == 0x2A { return 1; } return 2; }
+hex.compare_left	1	fn main() -> i64 { let a: i64 = 43; if 0x2A < a { return 1; } return 2; }
+hex.array	44	fn main() -> i64 { let xs: [i64; 3] = [1, 0x2A, 1]; return xs[0] + xs[1] + xs[2]; }
+hex.pattern	9	fn main() -> i64 { let a: i64 = 42; return match a { 0x2A => 9, _ => 4 }; }
+hex.pattern_miss	4	fn main() -> i64 { let a: i64 = 0; return match a { 0x2A => 9, _ => 4 }; }
+hex.range_end	42	fn main() -> i64 { let mut s: i64 = 0; for i in 0..0x2A { s = s + 1; } return s; }
+hex.range_start	3	fn main() -> i64 { let mut s: i64 = 0; for i in 0x2A..45 { s = s + 1; } return s; }
+hex.minus	42	fn main() -> i64 { let y: i64 = -0x2A; return 0 - y; }
+hex.binop	50	fn main() -> i64 { return 0x2A + 8; }
+hex.paren	42	fn main() -> i64 { return (0x2A); }
+hex.assign	42	fn main() -> i64 { let mut y: i64 = 1; y = 0x2A; return y; }
+hex.field	42	struct P { x: i64, y: i64 } fn main() -> i64 { let p: P = P { x: 0x2A, y: 1 }; return p.x; }
+hex.tail	42	fn main() -> i64 { 0x2A }
+hex.u8	42	fn main() -> i64 { let y: u8 = 0x2A; return y as i64; }
+hex.cast	42	fn main() -> i64 { return 0x2A as u8 as i64; }
+hex.while	42	fn main() -> i64 { let mut i: i64 = 0; while i < 0x2A { i = i + 1; } return i; }
+oct.ret	42	fn main() -> i64 { return 0o52; }
+oct.let_near	42	fn main() -> i64 { let x2A: i64 = 5; let o52: i64 = 6; let b101010: i64 = 7; let y: i64 = 0o52; return y; }
+oct.const	42	const K: i64 = 0o52; fn main() -> i64 { return K; }
+oct.const_used_in_sum	43	const K: i64 = 0o52; fn main() -> i64 { return K + 1; }
+oct.argument	84	fn f(a: i64) -> i64 { return a * 2; } fn main() -> i64 { return f(0o52); }
+oct.second_argument	45	fn f(a: i64, b: i64) -> i64 { return a + b; } fn main() -> i64 { return f(3, 0o52); }
+oct.compare_right	1	fn main() -> i64 { let a: i64 = 42; if a == 0o52 { return 1; } return 2; }
+oct.compare_left	1	fn main() -> i64 { let a: i64 = 43; if 0o52 < a { return 1; } return 2; }
+oct.array	44	fn main() -> i64 { let xs: [i64; 3] = [1, 0o52, 1]; return xs[0] + xs[1] + xs[2]; }
+oct.pattern	9	fn main() -> i64 { let a: i64 = 42; return match a { 0o52 => 9, _ => 4 }; }
+oct.pattern_miss	4	fn main() -> i64 { let a: i64 = 0; return match a { 0o52 => 9, _ => 4 }; }
+oct.range_end	42	fn main() -> i64 { let mut s: i64 = 0; for i in 0..0o52 { s = s + 1; } return s; }
+oct.range_start	3	fn main() -> i64 { let mut s: i64 = 0; for i in 0o52..45 { s = s + 1; } return s; }
+oct.minus	42	fn main() -> i64 { let y: i64 = -0o52; return 0 - y; }
+oct.binop	50	fn main() -> i64 { return 0o52 + 8; }
+oct.paren	42	fn main() -> i64 { return (0o52); }
+oct.assign	42	fn main() -> i64 { let mut y: i64 = 1; y = 0o52; return y; }
+oct.field	42	struct P { x: i64, y: i64 } fn main() -> i64 { let p: P = P { x: 0o52, y: 1 }; return p.x; }
+oct.tail	42	fn main() -> i64 { 0o52 }
+oct.u8	42	fn main() -> i64 { let y: u8 = 0o52; return y as i64; }
+oct.cast	42	fn main() -> i64 { return 0o52 as u8 as i64; }
+oct.while	42	fn main() -> i64 { let mut i: i64 = 0; while i < 0o52 { i = i + 1; } return i; }
+bin.ret	42	fn main() -> i64 { return 0b101010; }
+bin.let_near	42	fn main() -> i64 { let x2A: i64 = 5; let o52: i64 = 6; let b101010: i64 = 7; let y: i64 = 0b101010; return y; }
+bin.const	42	const K: i64 = 0b101010; fn main() -> i64 { return K; }
+bin.const_used_in_sum	43	const K: i64 = 0b101010; fn main() -> i64 { return K + 1; }
+bin.argument	84	fn f(a: i64) -> i64 { return a * 2; } fn main() -> i64 { return f(0b101010); }
+bin.second_argument	45	fn f(a: i64, b: i64) -> i64 { return a + b; } fn main() -> i64 { return f(3, 0b101010); }
+bin.compare_right	1	fn main() -> i64 { let a: i64 = 42; if a == 0b101010 { return 1; } return 2; }
+bin.compare_left	1	fn main() -> i64 { let a: i64 = 43; if 0b101010 < a { return 1; } return 2; }
+bin.array	44	fn main() -> i64 { let xs: [i64; 3] = [1, 0b101010, 1]; return xs[0] + xs[1] + xs[2]; }
+bin.pattern	9	fn main() -> i64 { let a: i64 = 42; return match a { 0b101010 => 9, _ => 4 }; }
+bin.pattern_miss	4	fn main() -> i64 { let a: i64 = 0; return match a { 0b101010 => 9, _ => 4 }; }
+bin.range_end	42	fn main() -> i64 { let mut s: i64 = 0; for i in 0..0b101010 { s = s + 1; } return s; }
+bin.range_start	3	fn main() -> i64 { let mut s: i64 = 0; for i in 0b101010..45 { s = s + 1; } return s; }
+bin.minus	42	fn main() -> i64 { let y: i64 = -0b101010; return 0 - y; }
+bin.binop	50	fn main() -> i64 { return 0b101010 + 8; }
+bin.paren	42	fn main() -> i64 { return (0b101010); }
+bin.assign	42	fn main() -> i64 { let mut y: i64 = 1; y = 0b101010; return y; }
+bin.field	42	struct P { x: i64, y: i64 } fn main() -> i64 { let p: P = P { x: 0b101010, y: 1 }; return p.x; }
+bin.tail	42	fn main() -> i64 { 0b101010 }
+bin.u8	42	fn main() -> i64 { let y: u8 = 0b101010; return y as i64; }
+bin.cast	42	fn main() -> i64 { return 0b101010 as u8 as i64; }
+bin.while	42	fn main() -> i64 { let mut i: i64 = 0; while i < 0b101010 { i = i + 1; } return i; }
+near.x1	1	fn main() -> i64 { let x1: i64 = 5; let y: i64 = 0x1; return y; }
+near.name.x1	5	fn main() -> i64 { let x1: i64 = 5; let y: i64 = 0x1; return y * x1; }
+near.b1	1	fn main() -> i64 { let b1: i64 = 5; let y: i64 = 0b1; return y; }
+near.name.b1	5	fn main() -> i64 { let b1: i64 = 5; let y: i64 = 0b1; return y * b1; }
+near.o1	1	fn main() -> i64 { let o1: i64 = 5; let y: i64 = 0o1; return y; }
+near.name.o1	5	fn main() -> i64 { let o1: i64 = 5; let y: i64 = 0o1; return y * o1; }
+index.hex	30	fn main() -> i64 { let xs: [i64; 3] = [10, 20, 30]; return xs[0x2]; }
+index.sep	5	fn main() -> i64 { let xs: [i64; 11] = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 5]; return xs[1_0]; }
+extent.hex	REFUSED	struct P { a: [i64; 0x2] } fn main() -> i64 { let p: P = P { a: [4, 5] }; return p.a[1]; }
+tuple	42	fn main() -> i64 { let t = (0x2A, 0b1); return t.0; }
+shift	16	fn main() -> i64 { return 0b1 << 0x4; }
+mask	90	fn main() -> i64 { let y: i64 = 0x15A; return y & 0xFF; }
+divide	6	fn main() -> i64 { return 0x2A / 0x7; }
+divide_zero	79	fn main() -> i64 { return 5 / 0x0; }
+remainder	2	fn main() -> i64 { return 0x2C % 0x7; }
+condition	7	fn main() -> i64 { if 0x1 == 1 { return 7; } return 8; }
+case.lower	171	fn main() -> i64 { return 0xab; }
+case.upper	171	fn main() -> i64 { return 0xAB; }
+case.mixed	171	fn main() -> i64 { return 0xaB; }
+sep.hex	1	fn main() -> i64 { if 0xFF_FF == 65535 { return 1; } return 2; }
+sep.bin	165	fn main() -> i64 { return 0b1010_0101; }
+sep.oct	83	fn main() -> i64 { return 0o1_2_3; }
+sep.dec	1	fn main() -> i64 { if 1_000_000 == 1000000 { return 1; } return 2; }
+digits.all_lower	1	fn main() -> i64 { if 0x123456789abcdef == 81985529216486895 { return 1; } return 2; }
+digits.all_upper	1	fn main() -> i64 { if 0xFEDCBA987654321 == 1147797409030816545 { return 1; } return 2; }
+digits.oct	1	fn main() -> i64 { if 0o76543210 == 16434824 { return 1; } return 2; }
+zero.hex	0	fn main() -> i64 { return 0x0; }
+zeros.lead	7	fn main() -> i64 { return 0x0000000000000000000000000007; }
+max.i64	1	fn main() -> i64 { let a: i64 = 0x7FFFFFFFFFFFFFFF; if a == 9223372036854775807 { return 1; } return 2; }
+max.u64	1	fn main() -> i64 { let a: u64 = 0xFFFFFFFFFFFFFFFF; if a == 18446744073709551615 { return 1; } return 2; }
+max.u64.big	1	fn main() -> i64 { let a: u64 = 0xFFFFFFFFFFFFFFFF; let b: u64 = 5; if a > b { return 1; } return 2; }
+max.u64.shift	15	fn main() -> i64 { let a: u64 = 0xFFFFFFFFFFFFFFFF; return (a >> 60) as i64; }
+max.u64.oct	1	fn main() -> i64 { let a: u64 = 0o1777777777777777777777; if a == 18446744073709551615 { return 1; } return 2; }
+max.u64.bin	1	fn main() -> i64 { let a: u64 = 0b1111111111111111111111111111111111111111111111111111111111111111; if a == 18446744073709551615 { return 1; } return 2; }
+top.u64	8	fn main() -> i64 { let a: u64 = 0x8000000000000000; return (a >> 60) as i64; }
+const.u64_top	REFUSED	const K: u64 = 0xFFFFFFFFFFFFFFFF; fn main() -> i64 { return (K >> 60) as i64; }
+over.hex	REFUSED	fn main() -> i64 { let a: u64 = 0x10000000000000000; return 1; }
+over.oct	REFUSED	fn main() -> i64 { let a: u64 = 0o2000000000000000000000; return 1; }
+over.bin	REFUSED	fn main() -> i64 { let a: u64 = 0b10000000000000000000000000000000000000000000000000000000000000000; return 1; }
+over.dec	REFUSED	fn main() -> i64 { let a: u64 = 18446744073709551616; return 1; }
+over.dec_top	15	fn main() -> i64 { let a: u64 = 18446744073709551615; return (a >> 60) as i64; }
+bad.no_digit.hex.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 0x; return 1; }
+bad.no_digit.hex.const	REFUSED	const K: i64 = 0x; fn main() -> i64 { return K; }
+bad.no_digit.hex.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(0x); }
+bad.no_digit.hex.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 0x => 9, _ => 4 }; }
+bad.no_digit.hex.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [0x, 1]; return xs[1]; }
+bad.no_digit.hex.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..0x { s = s + 1; } return s; }
+bad.no_digit.hex.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 0x { return 1; } return 2; }
+bad.no_digit.bin.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 0b; return 1; }
+bad.no_digit.bin.const	REFUSED	const K: i64 = 0b; fn main() -> i64 { return K; }
+bad.no_digit.bin.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(0b); }
+bad.no_digit.bin.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 0b => 9, _ => 4 }; }
+bad.no_digit.bin.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [0b, 1]; return xs[1]; }
+bad.no_digit.bin.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..0b { s = s + 1; } return s; }
+bad.no_digit.bin.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 0b { return 1; } return 2; }
+bad.no_digit.oct.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 0o; return 1; }
+bad.no_digit.oct.const	REFUSED	const K: i64 = 0o; fn main() -> i64 { return K; }
+bad.no_digit.oct.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(0o); }
+bad.no_digit.oct.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 0o => 9, _ => 4 }; }
+bad.no_digit.oct.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [0o, 1]; return xs[1]; }
+bad.no_digit.oct.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..0o { s = s + 1; } return s; }
+bad.no_digit.oct.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 0o { return 1; } return 2; }
+bad.digit.bin.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 0b12; return 1; }
+bad.digit.bin.const	REFUSED	const K: i64 = 0b12; fn main() -> i64 { return K; }
+bad.digit.bin.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(0b12); }
+bad.digit.bin.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 0b12 => 9, _ => 4 }; }
+bad.digit.bin.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [0b12, 1]; return xs[1]; }
+bad.digit.bin.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..0b12 { s = s + 1; } return s; }
+bad.digit.bin.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 0b12 { return 1; } return 2; }
+bad.digit.oct.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 0o18; return 1; }
+bad.digit.oct.const	REFUSED	const K: i64 = 0o18; fn main() -> i64 { return K; }
+bad.digit.oct.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(0o18); }
+bad.digit.oct.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 0o18 => 9, _ => 4 }; }
+bad.digit.oct.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [0o18, 1]; return xs[1]; }
+bad.digit.oct.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..0o18 { s = s + 1; } return s; }
+bad.digit.oct.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 0o18 { return 1; } return 2; }
+bad.digit.hex.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 0x1G; return 1; }
+bad.digit.hex.const	REFUSED	const K: i64 = 0x1G; fn main() -> i64 { return K; }
+bad.digit.hex.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(0x1G); }
+bad.digit.hex.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 0x1G => 9, _ => 4 }; }
+bad.digit.hex.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [0x1G, 1]; return xs[1]; }
+bad.digit.hex.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..0x1G { s = s + 1; } return s; }
+bad.digit.hex.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 0x1G { return 1; } return 2; }
+bad.digit.bin_first.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 0b2; return 1; }
+bad.digit.bin_first.const	REFUSED	const K: i64 = 0b2; fn main() -> i64 { return K; }
+bad.digit.bin_first.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(0b2); }
+bad.digit.bin_first.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 0b2 => 9, _ => 4 }; }
+bad.digit.bin_first.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [0b2, 1]; return xs[1]; }
+bad.digit.bin_first.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..0b2 { s = s + 1; } return s; }
+bad.digit.bin_first.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 0b2 { return 1; } return 2; }
+bad.sep.first.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 0x_1; return 1; }
+bad.sep.first.const	REFUSED	const K: i64 = 0x_1; fn main() -> i64 { return K; }
+bad.sep.first.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(0x_1); }
+bad.sep.first.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 0x_1 => 9, _ => 4 }; }
+bad.sep.first.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [0x_1, 1]; return xs[1]; }
+bad.sep.first.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..0x_1 { s = s + 1; } return s; }
+bad.sep.first.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 0x_1 { return 1; } return 2; }
+bad.sep.last.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 0x1_; return 1; }
+bad.sep.last.const	REFUSED	const K: i64 = 0x1_; fn main() -> i64 { return K; }
+bad.sep.last.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(0x1_); }
+bad.sep.last.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 0x1_ => 9, _ => 4 }; }
+bad.sep.last.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [0x1_, 1]; return xs[1]; }
+bad.sep.last.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..0x1_ { s = s + 1; } return s; }
+bad.sep.last.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 0x1_ { return 1; } return 2; }
+bad.sep.twice.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 0x1__1; return 1; }
+bad.sep.twice.const	REFUSED	const K: i64 = 0x1__1; fn main() -> i64 { return K; }
+bad.sep.twice.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(0x1__1); }
+bad.sep.twice.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 0x1__1 => 9, _ => 4 }; }
+bad.sep.twice.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [0x1__1, 1]; return xs[1]; }
+bad.sep.twice.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..0x1__1 { s = s + 1; } return s; }
+bad.sep.twice.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 0x1__1 { return 1; } return 2; }
+bad.sep.dec_twice.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 1__0; return 1; }
+bad.sep.dec_twice.const	REFUSED	const K: i64 = 1__0; fn main() -> i64 { return K; }
+bad.sep.dec_twice.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(1__0); }
+bad.sep.dec_twice.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 1__0 => 9, _ => 4 }; }
+bad.sep.dec_twice.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [1__0, 1]; return xs[1]; }
+bad.sep.dec_twice.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..1__0 { s = s + 1; } return s; }
+bad.sep.dec_twice.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 1__0 { return 1; } return 2; }
+bad.sep.dec_last.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 1_; return 1; }
+bad.sep.dec_last.const	REFUSED	const K: i64 = 1_; fn main() -> i64 { return K; }
+bad.sep.dec_last.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(1_); }
+bad.sep.dec_last.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 1_ => 9, _ => 4 }; }
+bad.sep.dec_last.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [1_, 1]; return xs[1]; }
+bad.sep.dec_last.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..1_ { s = s + 1; } return s; }
+bad.sep.dec_last.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 1_ { return 1; } return 2; }
+bad.prefix.upper_x.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 0X1; return 1; }
+bad.prefix.upper_x.const	REFUSED	const K: i64 = 0X1; fn main() -> i64 { return K; }
+bad.prefix.upper_x.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(0X1); }
+bad.prefix.upper_x.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 0X1 => 9, _ => 4 }; }
+bad.prefix.upper_x.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [0X1, 1]; return xs[1]; }
+bad.prefix.upper_x.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..0X1 { s = s + 1; } return s; }
+bad.prefix.upper_x.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 0X1 { return 1; } return 2; }
+bad.prefix.upper_b.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 0B1; return 1; }
+bad.prefix.upper_b.const	REFUSED	const K: i64 = 0B1; fn main() -> i64 { return K; }
+bad.prefix.upper_b.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(0B1); }
+bad.prefix.upper_b.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 0B1 => 9, _ => 4 }; }
+bad.prefix.upper_b.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [0B1, 1]; return xs[1]; }
+bad.prefix.upper_b.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..0B1 { s = s + 1; } return s; }
+bad.prefix.upper_b.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 0B1 { return 1; } return 2; }
+bad.prefix.upper_o.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 0O1; return 1; }
+bad.prefix.upper_o.const	REFUSED	const K: i64 = 0O1; fn main() -> i64 { return K; }
+bad.prefix.upper_o.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(0O1); }
+bad.prefix.upper_o.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 0O1 => 9, _ => 4 }; }
+bad.prefix.upper_o.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [0O1, 1]; return xs[1]; }
+bad.prefix.upper_o.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..0O1 { s = s + 1; } return s; }
+bad.prefix.upper_o.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 0O1 { return 1; } return 2; }
+bad.suffix.dec.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 7u8; return 1; }
+bad.suffix.dec.const	REFUSED	const K: i64 = 7u8; fn main() -> i64 { return K; }
+bad.suffix.dec.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(7u8); }
+bad.suffix.dec.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 7u8 => 9, _ => 4 }; }
+bad.suffix.dec.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [7u8, 1]; return xs[1]; }
+bad.suffix.dec.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..7u8 { s = s + 1; } return s; }
+bad.suffix.dec.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 7u8 { return 1; } return 2; }
+bad.suffix.hex.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 0x7u8; return 1; }
+bad.suffix.hex.const	REFUSED	const K: i64 = 0x7u8; fn main() -> i64 { return K; }
+bad.suffix.hex.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(0x7u8); }
+bad.suffix.hex.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 0x7u8 => 9, _ => 4 }; }
+bad.suffix.hex.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [0x7u8, 1]; return xs[1]; }
+bad.suffix.hex.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..0x7u8 { s = s + 1; } return s; }
+bad.suffix.hex.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 0x7u8 { return 1; } return 2; }
+bad.suffix.i64.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 7i64; return 1; }
+bad.suffix.i64.const	REFUSED	const K: i64 = 7i64; fn main() -> i64 { return K; }
+bad.suffix.i64.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(7i64); }
+bad.suffix.i64.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 7i64 => 9, _ => 4 }; }
+bad.suffix.i64.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [7i64, 1]; return xs[1]; }
+bad.suffix.i64.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..7i64 { s = s + 1; } return s; }
+bad.suffix.i64.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 7i64 { return 1; } return 2; }
+bad.letter.dec.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 7x; return 1; }
+bad.letter.dec.const	REFUSED	const K: i64 = 7x; fn main() -> i64 { return K; }
+bad.letter.dec.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(7x); }
+bad.letter.dec.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 7x => 9, _ => 4 }; }
+bad.letter.dec.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [7x, 1]; return xs[1]; }
+bad.letter.dec.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..7x { s = s + 1; } return s; }
+bad.letter.dec.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 7x { return 1; } return 2; }
+bad.letter.float.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 1.5f32; return 1; }
+bad.letter.float.const	REFUSED	const K: i64 = 1.5f32; fn main() -> i64 { return K; }
+bad.letter.float.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(1.5f32); }
+bad.letter.float.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 1.5f32 => 9, _ => 4 }; }
+bad.letter.float.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [1.5f32, 1]; return xs[1]; }
+bad.letter.float.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..1.5f32 { s = s + 1; } return s; }
+bad.letter.float.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 1.5f32 { return 1; } return 2; }
+bad.exponent.none.let	REFUSED	fn main() -> i64 { let x: i64 = 3; let y: i64 = 1e; return 1; }
+bad.exponent.none.const	REFUSED	const K: i64 = 1e; fn main() -> i64 { return K; }
+bad.exponent.none.argument	REFUSED	fn f(a: i64) -> i64 { return 1; } fn main() -> i64 { return f(1e); }
+bad.exponent.none.pattern	REFUSED	fn main() -> i64 { let a: i64 = 1; return match a { 1e => 9, _ => 4 }; }
+bad.exponent.none.array	REFUSED	fn main() -> i64 { let xs: [i64; 2] = [1e, 1]; return xs[1]; }
+bad.exponent.none.range	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for i in 0..1e { s = s + 1; } return s; }
+bad.exponent.none.compare	REFUSED	fn main() -> i64 { let a: i64 = 1; if a == 1e { return 1; } return 2; }
+top.i64.hex.text_wants_E2408	1	fn main() -> i64 { let a: i64 = 0x8000000000000000; if a < 0 { return 1; } return 2; }
+top.i64.dec.text_wants_E2408	1	fn main() -> i64 { let a: i64 = 9223372036854775808; if a < 0 { return 1; } return 2; }
+index.hex.u8	1	fn main() -> i64 { let xs = [250 as u8, 10 as u8]; let y: i64 = (xs[0x0] + xs[0x1]) as i64; if y == 4 { return 1; } return 2; }
+index.hex.u8_let	1	fn main() -> i64 { let xs = [250 as u8, 10 as u8]; let z: u8 = xs[0x0] + xs[0x1]; let y: i64 = z as i64; if y == 4 { return 1; } return 2; }
+index.hex.literal	250	fn main() -> i64 { let y: u8 = [7 as u8, 250 as u8][0x1]; return y as i64; }
+index.hex.tuple_first	1	fn main() -> i64 { let t = (250 as u8, 10 as u8); let y: i64 = (t[0x0] + t[0x1]) as i64; if y == 4 { return 1; } return 2; }
+index.hex.tuple_second	1	fn main() -> i64 { let t = (1000, 250 as u8); let y: i64 = (t[0x1] + 10) as i64; if y == 4 { return 1; } return 2; }
+bad.place.name	REFUSED	fn main() -> i64 { let 1x: i64 = 1; return 0; }
+bad.place.type	REFUSED	fn main() -> i64 { let y: 7u8 = 1; return 0; }
+bad.place.extent	REFUSED	fn main() -> i64 { let y: [i64; 0x] = [1]; return 0; }
+bad.place.fn_name	REFUSED	fn 7f() -> i64 { return 1; } fn main() -> i64 { return 0; }
+bad.place.const_not_used	REFUSED	const K: i64 = 0x; fn main() -> i64 { return 0; }
+bad.place.enum	REFUSED	enum E { A = 0x, B } fn main() -> i64 { return 0; }
+bad.place.fn_not_called	REFUSED	fn f() -> i64 { return 0b2; } fn main() -> i64 { return 0; }
+bad.place.parameter	REFUSED	fn f(1a: i64) -> i64 { return 1; } fn main() -> i64 { return 0; }
+bad.place.field	REFUSED	struct P { 1a: i64 } fn main() -> i64 { return 0; }
+bad.place.last	REFUSED	fn main() -> i64 { return 0; } 7x

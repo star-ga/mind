@@ -275,7 +275,7 @@ e03_char_eq	byte	BYTE	fn main() -> i64 { let s = "a"; let c = 'a'; if c == 'a' {
 e04_bool_let_if	byte	BYTE	fn main() -> i64 { let s = "a"; let b = true; if b { return 1; } return 0; }\n
 e05_float_to_i64_fn	byte	BYTE	fn f(a: i64) -> i64 { return a; }\nfn main() -> i64 { let s = "a"; let x = 1.5; return f(x); }\n
 e06_div_mod_shl	byte	BYTE	fn main() -> i64 { let s = "a"; let x = 7 / 2; let y = 7 % 2; let z = 1 << 3; return x + y + z; }\n
-e07_hex_big	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let x = 0xff; let y = 1_000; return x + y; }\n
+e07_hex_big	byte	BYTE	fn main() -> i64 { let s = "a"; let x = 0xff; let y = 1_000; return x + y; }\n
 e08_neg_lit	byte	BYTE	fn main() -> i64 { let s = "a"; let x = -1; return x; }\n
 e09_tuple_let	refuse	TWIN-STRLIT-FORM	fn main() -> i64 { let s = "a"; let t = (1, 2); return 0; }\n
 e10_array_let	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "a"; let a = [1, 2]; return 0; }\n

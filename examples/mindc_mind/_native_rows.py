@@ -137,13 +137,14 @@ _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # a line end inside of a statement;
 # an f64 and an integer in a place of the other type;
 # guards that no other row reaches;
-# programs that the file ends in.
+# programs that the file ends in;
+# numbers with and without a prefix.
 VALUE_TABLES = {"native_names/ROWS": 260, "native_names/WIDTHS": 166, "native_names/TYPES": 276,
                 "native_match_head/ROWS": 106, "native_u64_f64/ROWS": 30, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204, "native_div/PLACE": 128,
                 "native_loop_const/ROWS": 168, "native_loop_const/MODULES": 124, "native_loop_const/PAIRS": 130, "native_loop_const/LET": 30,
                 "native_unary/ROWS": 58, "native_form_end/ROWS": 61, "native_std_trim/ROWS": 10,
                 "native_let_head/ROWS": 24, "native_array_count/ROWS": 22, "native_line_end/ROWS": 56, "native_type_store/ROWS": 54, "native_guards/ROWS": 6,
-                "native_unfinished/ROWS": 79}
+                "native_unfinished/ROWS": 79, "native_numbers/ROWS": 271}
 
 
 def rows_of(table: str) -> list[list[str]]:

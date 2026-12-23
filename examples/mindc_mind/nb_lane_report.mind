@@ -373,3 +373,17 @@ pub fn nblr_next(i: i64, n: i64, live: i64) -> i64 {
     }
     n
 }
+
+// The first refusal key (40 or 41) of a string literal, of the classes of its bytes (nblr_str_class).
+pub fn nblr_str_keep(res: i64, c: i64) -> i64 {
+    if res != 0 {
+        return res;
+    }
+    if c == 40 {
+        return 40;
+    }
+    if c == 41 {
+        return 41;
+    }
+    0
+}

@@ -9,6 +9,7 @@
 
 import nb_ast;
 import nb_emit_core;
+import nb_float_lit;
 import nb_lex_scan;
 import nb_parse_node;
 import nb_struct_reg;
@@ -177,13 +178,7 @@ pub fn vw_lit_value(src: i64, node: i64) -> i64 {
     if ast_child1(node) == 1 {
         return ast_child0(node);
     }
-    let mut v: i64 = 0;
-    let mut p: i64 = ast_span_lo(node);
-    while p < ast_span_hi(node) {
-        v = v * 10 + load_byte(src, p) - 48;
-        p = p + 1;
-    }
-    v
+    parse_int_span(src, ast_span_lo(node), ast_span_hi(node), 0)
 }
 
 // The type of an integer literal: none (0) for the digits of the source. A const has its

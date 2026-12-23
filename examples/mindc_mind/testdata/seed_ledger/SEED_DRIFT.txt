@@ -152,3 +152,7 @@ examples/mindc_mind/nb_lane_str2.mind	7278a9080	less work per token and per name
 examples/mindc_mind/nb_lastdef.mind	7278a9080	less work per token and per name in a native compile; no image changes
 examples/mindc_mind/nb_line_end.mind	fbe65c262	new part, not in the seed yet
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_line_end.mind	fbe65c262	new part, no G2 row (as for the other parts)
+examples/mindc_mind/nb_float_lit.mind	55ca8dbdc	integer literals with a prefix
+examples/mindc_mind/nb_x86_ymm_bank_checks.mind	55ca8dbdc	integer literals with a prefix
+examples/mindc_mind/nb_number.mind	55ca8dbdc	new part, not in the seed yet
+tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_number.mind	55ca8dbdc	new part, no G2 row (as for the other parts)

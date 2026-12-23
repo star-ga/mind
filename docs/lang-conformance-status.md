@@ -12,9 +12,9 @@ verdict that the specification demands.
 | control | 38 | 25 | 13 | 17 | 9 | 36.0 % |
 | expressions | 68 | 61 | 7 | 47 | 46 | 75.4 % |
 | items | 49 | 34 | 15 | 18 | 7 | 20.6 % |
-| lexical | 79 | 37 | 42 | 29 | 22 | 59.5 % |
+| lexical | 79 | 37 | 42 | 34 | 27 | 73.0 % |
 | types | 63 | 37 | 26 | 20 | 8 | 21.6 % |
-| all | 297 | 194 | 103 | 131 | 92 | 47.4 % |
+| all | 297 | 194 | 103 | 136 | 97 | 50.0 % |
 
 ## Gaps by class
 
@@ -23,7 +23,7 @@ verdict that the specification demands.
 | conformance-gap | 43 |
 | native-only-gap | 65 |
 | loose | 45 |
-| unkeyed-refusal | 13 |
+| unkeyed-refusal | 8 |
 
 ### conformance-gap
 
@@ -205,8 +205,3 @@ verdict that the specification demands.
 | `items/const_untyped` | `error[backend-native]: unsupported construct` | grammar-syntax.ebnf:224 ([ ":" Type ]) |
 | `items/type_alias_struct` | `error[backend-native]: `type_alias_struct.mind`: unsupported lowering operation` | grammar-syntax.ebnf:39,79 (IdentifierType) |
 | `items/use_no_semi` | `error[backend-native]: `use_no_semi.mind`: import item(s) ["use std.vec"] are no` | grammar-syntax.ebnf:236 ([ ";" ] optional) |
-| `lexical/lex_int_binary` | `error[backend-native]: unsupported construct` | grammar-lexical.ebnf:58 BinaryInteger; lexical.md:66-67 |
-| `lexical/lex_int_binary_us` | `error[backend-native]: unsupported construct` | grammar-lexical.ebnf:58 BinaryInteger (`_` allowed); lexical.md:66-67 |
-| `lexical/lex_int_hex` | `error[backend-native]: unsupported construct` | grammar-lexical.ebnf:60 HexInteger; lexical.md:66-67 |
-| `lexical/lex_int_hex_lower` | `error[backend-native]: unsupported construct` | grammar-lexical.ebnf:60,65 HexInteger, HexDigit; lexical.md:66-67 |
-| `lexical/lex_int_octal` | `error[backend-native]: unsupported construct` | grammar-lexical.ebnf:59 OctalInteger; lexical.md:66-67 |

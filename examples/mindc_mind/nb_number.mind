@@ -1,0 +1,175 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The spelling of an integer literal (specification, lexical chapter, "Literals"): decimal digits, or the
+// lower-case prefix 0x, 0o or 0b and digits of that base. One `_` stands only between two digits. The lexer
+// takes the end of a token from here and parse_int_span its value, so the two cannot disagree. A run that is
+// no literal (`0x`, `0b2`, `0xF_`, `7u8`, a value of 2^64 or more) is one refused token of the lexer
+// (lx_number), and that token refuses the program with the key lane.source.number (nblt_token_word).
+// PART RULE: intrinsics and other parts only.
+
+import nb_emit_core;
+
+// The base of the literal at buf[lo, hi): 16, 8 or 2 behind its prefix, else 10.
+pub fn nbnum_base(buf: i64, lo: i64, hi: i64) -> i64 {
+    if lo + 1 >= hi {
+        return 10;
+    }
+    if load_byte(buf, lo) != 48 {
+        return 10;
+    }
+    let c: i64 = load_byte(buf, lo + 1);
+    if c == 120 {
+        return 16;
+    }
+    if c == 111 {
+        return 8;
+    }
+    if c == 98 {
+        return 2;
+    }
+    10
+}
+
+// The value of the digit c, or 99 for a byte that is no digit of the base.
+pub fn nbnum_digit(c: i64, base: i64) -> i64 {
+    let v: i64 = nbnum_hex(c);
+    if v >= base {
+        return 99;
+    }
+    v
+}
+pub fn nbnum_hex(c: i64) -> i64 {
+    if c < 48 {
+        return 99;
+    }
+    if c <= 57 {
+        return c - 48;
+    }
+    let l: i64 = c | 32;
+    if l < 97 {
+        return 99;
+    }
+    if l > 102 {
+        return 99;
+    }
+    l - 87
+}
+
+pub fn nbnum_digit_at(buf: i64, p: i64, hi: i64, base: i64) -> i64 {
+    if p >= hi {
+        return 0;
+    }
+    if nbnum_digit(load_byte(buf, p), base) == 99 {
+        return 0;
+    }
+    1
+}
+
+// The bytes that go on with the literal at p: 1 for a digit, 2 for `_` and a digit, else 0.
+pub fn nbnum_step(buf: i64, p: i64, hi: i64, base: i64) -> i64 {
+    if p >= hi {
+        return 0;
+    }
+    if load_byte(buf, p) == 95 {
+        return 2 * nbnum_digit_at(buf, p + 1, hi, base);
+    }
+    nbnum_digit_at(buf, p, hi, base)
+}
+
+// The end of the literal with a prefix at buf[i], or 0: no prefix there, or no digit behind it.
+pub fn nbnum_prefixed_end(buf: i64, i: i64, hi: i64) -> i64 {
+    let base: i64 = nbnum_base(buf, i, hi);
+    if base == 10 {
+        return 0;
+    }
+    if nbnum_digit_at(buf, i + 2, hi, base) == 0 {
+        return 0;
+    }
+    let mut p: i64 = i + 2;
+    let mut n: i64 = 1;
+    while n > 0 {
+        p = p + n;
+        n = nbnum_step(buf, p, hi, base);
+    }
+    p
+}
+
+// The bits that one more digit shifts out of the value v, for the bases 2, 8 and 16.
+pub fn nbnum_lost(v: i64, base: i64) -> i64 {
+    if base == 16 {
+        return (v >> 60) & 15;
+    }
+    if base == 8 {
+        return (v >> 61) & 7;
+    }
+    (v >> 63) & 1
+}
+
+// 1 when the byte c is one more digit that takes the value v to 2^64 or more.
+pub fn nbnum_over(v: i64, c: i64, base: i64) -> i64 {
+    if c == 95 {
+        return 0;
+    }
+    if nbnum_lost(v, base) != 0 {
+        return 1;
+    }
+    if base != 10 {
+        return 0;
+    }
+    if v > 1844674407370955161 {
+        return 1;
+    }
+    if v == 1844674407370955161 {
+        if c > 53 {
+            return 1;
+        }
+    }
+    0
+}
+
+// The value v with the byte c behind it: a digit, or `_`, which leaves it.
+pub fn nbnum_add(v: i64, c: i64, base: i64) -> i64 {
+    if c == 95 {
+        return v;
+    }
+    v * base + nbnum_digit(c, base)
+}
+
+// The place of the first digit of the literal at lo.
+pub fn nbnum_digits_lo(lo: i64, base: i64) -> i64 {
+    if base == 10 {
+        return lo;
+    }
+    lo + 2
+}
+
+// The value of the literal buf[lo, hi) as 64 bits.
+pub fn nbnum_value(buf: i64, lo: i64, hi: i64) -> i64 {
+    let base: i64 = nbnum_base(buf, lo, hi);
+    let mut v: i64 = 0;
+    let mut p: i64 = nbnum_digits_lo(lo, base);
+    while p < hi {
+        v = nbnum_add(v, load_byte(buf, p), base);
+        p = p + 1;
+    }
+    v
+}
+
+// 1 when the literal buf[lo, hi) is below 2^64: 16 bytes always are.
+pub fn nbnum_fits(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo <= 16 {
+        return 1;
+    }
+    let base: i64 = nbnum_base(buf, lo, hi);
+    let mut v: i64 = 0;
+    let mut over: i64 = 0;
+    let mut p: i64 = nbnum_digits_lo(lo, base);
+    while p < hi {
+        over = over | nbnum_over(v, load_byte(buf, p), base);
+        v = nbnum_add(v, load_byte(buf, p), base);
+        p = p + 1;
+    }
+    1 - over
+}
