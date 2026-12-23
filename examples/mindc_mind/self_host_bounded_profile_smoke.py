@@ -248,7 +248,7 @@ def bless(stdin_v2: bytes, combined: bytes) -> int:
 # ---- stack-budget rows (--stack-rows) --------------------------------------
 # The budget constants are read from the part that owns them (one source).
 STACK_PART = _HERE / "nb_stack_budget.mind"
-# The lexer's token rules (main.mind scan_one): blanks and `//` comments are
+# The lexer's token rules (nb_lex_main.mind scan_one): blanks and `//` comments are
 # no token; an identifier, a number, a two-byte operator, a char literal and a
 # string literal are one token each; any other byte is one token.
 _TOKEN = re.compile(

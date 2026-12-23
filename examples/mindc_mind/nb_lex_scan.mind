@@ -5,7 +5,7 @@
 // Lexer byte classes and sub-scans (moved verbatim from main.mind): the
 // classification primitives and the bounded-depth scans over one token's
 // bytes (identifier, integer, decimal, exponent, comment line). They read
-// bytes only; the token kinds and the scan loop stay in main.mind.
+// bytes only; the token kinds are in nb_lex_kinds.mind, the scan loop in nb_lex_main.mind.
 
 import nb_emit_core;
 import nb_float_lit;

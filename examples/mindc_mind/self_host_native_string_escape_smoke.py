@@ -153,7 +153,7 @@ def main():
   for leg,exe in [('native',ne),('mlir',me)]:
    if not exe.exists() or (leg=='mlir' and mb.returncode!=0):rows.append(dict(name=name,leg=leg+'-build',passed=False));continue
    q=run(name+'-'+leg+'-run',[exe]);rows.append(dict(name=name,leg=leg,passed=(q.returncode,q.stdout,q.stderr)==(r.get('exit',0),bytes.fromhex(r['stdout_hex']),b'')))
- text=(HERE/'main.mind').read_text()+(HERE/'nb_emit_core.mind').read_text()+(HERE/'nb_float_lit.mind').read_text()
+ text=(HERE/'main.mind').read_text()+(HERE/'nb_emit_core.mind').read_text()+(HERE/'nb_float_lit.mind').read_text()+(HERE/'nb_lex_str.mind').read_text()
  names=['load_byte','char_escape_value','string_escape_value','nb_rodata_addr','nb_arena_addr','nb_string_step','nb_string_step_good','nb_string_step_advance','nb_string_decoded_length','nb_string_decoded_byte','nb_rod_room','nb_rod_decoded_copy']
  src=('\n'.join(encoder(text,n) for n in names)+'\n').encode()+(HERE/'string_escape_driver.mind').read_bytes()
  f=out/'helpers.mind';f.write_bytes(src)

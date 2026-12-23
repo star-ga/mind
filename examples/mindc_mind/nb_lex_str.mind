@@ -1,0 +1,115 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// String literal scans of the lexer: the escape table and the bounded-depth scans
+// over the bytes between two quotes.
+
+import nb_emit_core;
+import nb_float_lit;
+import nb_lex_scan;
+
+// Decode one supported string escape through the same byte table as char
+// literals. Unknown escapes return -1 and remain fail-closed.
+pub fn string_escape_value(e: i64) -> i64 {
+    if e == 110 {
+        return char_escape_value(e);
+    }
+    if e == 116 {
+        return char_escape_value(e);
+    }
+    if e == 114 {
+        return char_escape_value(e);
+    }
+    if e == 48 {
+        return char_escape_value(e);
+    }
+    if e == 92 {
+        return char_escape_value(e);
+    }
+    if e == 39 {
+        return char_escape_value(e);
+    }
+    if e == 34 {
+        return char_escape_value(e);
+    }
+    0 - 1
+}
+
+// String literal scan: from just after the opening `"`, find the closing quote
+// on the same line. A supported escape consumes both source bytes so `\"` does
+// not terminate early. Unknown/trailing escapes, newline, and EOF fail closed.
+pub fn scan_string_end(buf: i64, i: i64, buf_len: i64) -> i64 {
+    if i >= buf_len {
+        return 0 - 1;
+    }
+    let r: i64 = scan_str_leaf(buf, i, lx_lim(i, buf_len), buf_len);
+    if r >= 0 - 1 {
+        return r;
+    }
+    let c: i64 = 0 - 2 - r;
+    if c >= buf_len {
+        return 0 - 1;
+    }
+    let r2: i64 = scan_str_span(buf, c, buf_len, buf_len);
+    if r2 >= 0 - 1 {
+        return r2;
+    }
+    0 - 1
+}
+// The string walk over [i, hi): the index past the closing quote (>= 0), -1
+// when the literal fails closed, or -2 - c when the walk reaches hi and
+// continues at c (hi, or hi + 1 after an escape that straddles hi).
+pub fn scan_str_leaf(buf: i64, i: i64, hi: i64, buf_len: i64) -> i64 {
+    if i >= hi {
+        return 0 - 2 - i;
+    }
+    let b: i64 = load_byte(buf, i);
+    if b == 34 {
+        return i + 1;
+    }
+    if b == 92 {
+        if i + 1 >= buf_len {
+            return 0 - 1;
+        }
+        if string_escape_value(load_byte(buf, i + 1)) < 0 {
+            return 0 - 1;
+        }
+        return scan_str_leaf(buf, i + 2, hi, buf_len);
+    }
+    if b == 10 {
+        return 0 - 1;
+    }
+    scan_str_leaf(buf, i + 1, hi, buf_len)
+}
+pub fn scan_str_span(buf: i64, lo: i64, hi: i64, buf_len: i64) -> i64 {
+    if hi - lo > lx_leaf() {
+        let mid: i64 = lo + (hi - lo) / 2;
+        let r: i64 = scan_str_span(buf, lo, mid, buf_len);
+        if r >= 0 - 1 {
+            return r;
+        }
+        return scan_str_span(buf, 0 - 2 - r, hi, buf_len);
+    }
+    scan_str_leaf(buf, lo, hi, buf_len)
+}
+
+pub fn string_span_has_escape(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo > lx_leaf() {
+        let mid: i64 = lo + (hi - lo) / 2;
+        if string_span_has_escape(buf, lo, mid) == 1 {
+            return 1;
+        }
+        return string_span_has_escape(buf, mid, hi);
+    }
+    string_escape_leaf(buf, lo, hi)
+}
+pub fn string_escape_leaf(buf: i64, lo: i64, hi: i64) -> i64 {
+    if lo >= hi {
+        return 0;
+    }
+    if load_byte(buf, lo) == 92 {
+        return 1;
+    }
+    string_escape_leaf(buf, lo + 1, hi)
+}

@@ -138,7 +138,7 @@ veto for its string-table index.
 `nb_lex_scan.mind` holds the lexer byte classes (`is_space`, `is_alpha`,
 `is_alnum`) and the sub-scans over one token's bytes (`lx_leaf` to
 `scan_nl_span`), moved verbatim from `main.mind`. They read bytes only. The
-token kinds and the scan loop stay in `main.mind`.
+token kinds are in `nb_lex_kinds.mind`, the scan loop in `nb_lex_main.mind`.
 
 `nb_stack_budget.mind` holds the constants of the whole-program stack budget
 (`nb_stack_tok_bytes`, `nb_stack_len_bytes`, `nb_stack_base`) and the
@@ -476,3 +476,7 @@ wraps of the mic@3 emitter that stood between the parser fns (`flatten_width_wra
   and the five accessors that every later phase reads a token through.
 - `nb_lex_words.mind`: Keyword and punctuation tables of the lexer: the token kind of an
   identifier spelling and of an operator, and the item keywords that stay identifiers.
+- `nb_lex_str.mind`: String literal scans of the lexer: the escape table and the bounded-
+  depth scans over the bytes between two quotes.
+- `nb_lex_main.mind`: The scan loop of the lexer (bounded two-level recursion) and its
+  public entry `lex`. One token for each `scan_one` step.

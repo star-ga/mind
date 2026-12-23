@@ -1,0 +1,279 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The scan loop of the lexer (bounded two-level recursion) and its public entry
+// `lex`. One token for each `scan_one` step.
+
+import std.vec;
+import nb_emit_core;
+import nb_float_lit;
+import nb_lex_scan;
+import nb_lex_kinds;
+import nb_lex_words;
+import nb_lex_str;
+
+// ===== Main scan loop (bounded two-level recursion) =====
+
+// The lexer is a STEP function driven by a bounded two-level recursion, not one
+// frame per lexeme. scan_one lexes exactly one step (one whitespace byte, one
+// comment, or one token) and publishes the next byte offset through the `cur`
+// cell (-1 once EOF has been pushed). The native backend has no tail-call
+// elimination, so the former self-recursive scan held one ~3.5 KB frame per
+// step: about one million frames (3.5 GiB of stack, measured) on the
+// self-host source. The drive below keeps at most scan_chunk_steps() step frames
+// plus one small frame per chunk live, so stack use no longer scales with the
+// source length. The token stream is unchanged: the same scan_one decisions run
+// in the same order.
+pub fn scan_chunk_steps() -> i64 {
+    4096
+}
+pub fn scan_yield(cur: i64, next: i64, toks: Vec) -> Vec {
+    __mind_store_i64(cur, next);
+    toks
+}
+pub fn scan_chunk(buf: i64, i: i64, buf_len: i64, toks: Vec, cur: i64, budget: i64) -> Vec {
+    let t: Vec = scan_one(buf, i, buf_len, toks, cur);
+    if budget <= 1 {
+        return t;
+    }
+    let nx: i64 = __mind_load_i64(cur);
+    if nx < 0 {
+        return t;
+    }
+    scan_chunk(buf, nx, buf_len, t, cur, budget - 1)
+}
+pub fn scan_drive(buf: i64, buf_len: i64, toks: Vec, cur: i64) -> Vec {
+    let nx: i64 = __mind_load_i64(cur);
+    if nx < 0 {
+        return toks;
+    }
+    let t: Vec = scan_chunk(buf, nx, buf_len, toks, cur, scan_chunk_steps());
+    scan_drive(buf, buf_len, t, cur)
+}
+// lex() that stops once more than `cap` tokens were lexed (between chunks of
+// scan_chunk_steps() tokens). A stream within the cap is lex()'s exactly.
+pub fn lex_capped(buf: i64, buf_len: i64, cap: i64) -> Vec {
+    let cur: i64 = __mind_alloc(8);
+    __mind_store_i64(cur, 0);
+    scan_drive_capped(buf, buf_len, vec_new(), cur, cap)
+}
+pub fn scan_drive_capped(buf: i64, buf_len: i64, toks: Vec, cur: i64, cap: i64) -> Vec {
+    let nx: i64 = __mind_load_i64(cur);
+    if nx < 0 {
+        return toks;
+    }
+    if tok_count(toks) > cap {
+        return toks;
+    }
+    let t: Vec = scan_chunk(buf, nx, buf_len, toks, cur, scan_chunk_steps());
+    scan_drive_capped(buf, buf_len, t, cur, cap)
+}
+pub fn scan(buf: i64, i: i64, buf_len: i64, toks: Vec) -> Vec {
+    let cur: i64 = __mind_alloc(8);
+    __mind_store_i64(cur, i);
+    scan_drive(buf, buf_len, toks, cur)
+}
+pub fn scan_one(buf: i64, i: i64, buf_len: i64, toks: Vec, cur: i64) -> Vec {
+    if i >= buf_len {
+        __mind_store_i64(cur, 0 - 1);
+        return push_token(toks, tk_eof(), buf_len, buf_len);
+    }
+    let b: i64 = load_byte(buf, i);
+    if is_space(b) == 1 {
+        return scan_yield(cur, i + 1, toks);
+    }
+    if b == 47 {
+        if i + 1 < buf_len {
+            if load_byte(buf, i + 1) == 47 {
+                let after: i64 = scan_comment_end(buf, i + 2, buf_len);
+                return scan_yield(cur, after, toks);
+            }
+        }
+    }
+    if is_alpha(b) == 1 {
+        let hi: i64 = scan_ident_end(buf, i + 1, buf_len);
+        let kind: i64 = classify_ident(buf, i, hi);
+        let next_toks: Vec = push_token(toks, kind, i, hi);
+        return scan_yield(cur, hi, next_toks);
+    }
+    if is_digit(b) == 1 {
+        let hi: i64 = scan_dec_end(buf, i + 1, buf_len);
+        // Float literal, FRACTIONAL form: <dec> '.' <digits> [exponent]. Fire
+        // only when a '.' (46) is immediately followed by a digit, so `x.0`
+        // (ident-dot-int), `0..n` (range) and a trailing `.` stay int-DOT paths.
+        // `hi + 1 < buf_len` guarantees both `hi` and `hi + 1` are valid indices.
+        // Mirrors parser/mod.rs:4269-4291 (dotted mantissa + optional exponent).
+        // NB: `_` separators are consumed in the integer mantissa (scan_dec_end)
+        // but NOT in the fractional part — the Rust parser uses a plain digits()
+        // for the fraction, so `1_0.0_5` lexes as float `1_0.0` + ident `_5` on
+        // BOTH sides.
+        if hi + 1 < buf_len {
+            if load_byte(buf, hi) == 46 {
+                if is_digit(load_byte(buf, hi + 1)) == 1 {
+                    let fhi: i64 = scan_int_end(buf, hi + 1, buf_len);
+                    let fe: i64 = scan_float_exp(buf, fhi, buf_len);
+                    if fe >= 0 {
+                        let fetoks: Vec = push_token(toks, tk_float(), i, fe);
+                        return scan_yield(cur, fe, fetoks);
+                    }
+                    let ftoks: Vec = push_token(toks, tk_float(), i, fhi);
+                    return scan_yield(cur, fhi, ftoks);
+                }
+            }
+        }
+        // Float literal, EXPONENT-ONLY form (integer mantissa): <dec> (e|E)[+|-]?
+        // <digits>. `1e5` / `1E5` / `1e+5` / `1e-5` / `1_0e5` are floats even with
+        // no decimal point (parser/mod.rs:4308-4329). Fails closed (-1) on an empty
+        // exponent (`1e` / `1e+`), leaving the mantissa to lex as an integer — Rust
+        // treats those as a hard parse error, so we never emit a float for them.
+        let ee: i64 = scan_float_exp(buf, hi, buf_len);
+        if ee >= 0 {
+            let etoks: Vec = push_token(toks, tk_float(), i, ee);
+            return scan_yield(cur, ee, etoks);
+        }
+        let next_toks: Vec = push_token(toks, tk_int(), i, hi);
+        return scan_yield(cur, hi, next_toks);
+    }
+    if b == 45 {
+        if i + 1 < buf_len {
+            if load_byte(buf, i + 1) == 62 {
+                let next_toks: Vec = push_token(toks, tk_arrow(), i, i + 2);
+                return scan_yield(cur, i + 2, next_toks);
+            }
+        }
+    }
+    if b == 61 {
+        if i + 1 < buf_len {
+            if load_byte(buf, i + 1) == 61 {
+                let next_toks: Vec = push_token(toks, tk_eqeq(), i, i + 2);
+                return scan_yield(cur, i + 2, next_toks);
+            }
+        }
+    }
+    if b == 60 {
+        if i + 1 < buf_len {
+            if load_byte(buf, i + 1) == 61 {
+                let next_toks: Vec = push_token(toks, tk_le(), i, i + 2);
+                return scan_yield(cur, i + 2, next_toks);
+            }
+        }
+    }
+    if b == 62 {
+        if i + 1 < buf_len {
+            if load_byte(buf, i + 1) == 61 {
+                let next_toks: Vec = push_token(toks, tk_ge(), i, i + 2);
+                return scan_yield(cur, i + 2, next_toks);
+            }
+        }
+    }
+    if b == 33 {
+        if i + 1 < buf_len {
+            if load_byte(buf, i + 1) == 61 {
+                let next_toks: Vec = push_token(toks, tk_ne(), i, i + 2);
+                return scan_yield(cur, i + 2, next_toks);
+            }
+        }
+    }
+    // `<<` (60,60): left-shift two-char token. Checked before the `<` / `<=`
+    // single-char paths so `a << b` lexes as one tk_shl, not two tk_lt.
+    if b == 60 {
+        if i + 1 < buf_len {
+            if load_byte(buf, i + 1) == 60 {
+                let next_toks: Vec = push_token(toks, tk_shl(), i, i + 2);
+                return scan_yield(cur, i + 2, next_toks);
+            }
+        }
+    }
+    // `>>` (62,62): right-shift two-char token (same precedence as `<<`).
+    if b == 62 {
+        if i + 1 < buf_len {
+            if load_byte(buf, i + 1) == 62 {
+                let next_toks: Vec = push_token(toks, tk_shr(), i, i + 2);
+                return scan_yield(cur, i + 2, next_toks);
+            }
+        }
+    }
+    // `&&` (38,38): logical-and two-char token. Checked before the single-char
+    // `&` (tk_amp) path so `a && b` lexes as one tk_andand, not two tk_amp.
+    if b == 38 {
+        if i + 1 < buf_len {
+            if load_byte(buf, i + 1) == 38 {
+                let next_toks: Vec = push_token(toks, tk_andand(), i, i + 2);
+                return scan_yield(cur, i + 2, next_toks);
+            }
+        }
+    }
+    // `||` (124,124): logical-or two-char token. Checked before the single-char
+    // `|` (tk_pipe) path so `a || b` lexes as one tk_oror, not two tk_pipe.
+    if b == 124 {
+        if i + 1 < buf_len {
+            if load_byte(buf, i + 1) == 124 {
+                let next_toks: Vec = push_token(toks, tk_oror(), i, i + 2);
+                return scan_yield(cur, i + 2, next_toks);
+            }
+        }
+    }
+    // Char literal `'X'` / `'\X'` (opening `'` == byte 39): fold to a single tk_int
+    // token spanning the whole literal. The byte VALUE is decoded later by
+    // parse_int_span (the '-leading-span branch) — matching parser::parse_char_lit,
+    // which lowers a char literal to `Literal::Int(byte)` with NO new AST kind. Two
+    // well-formed shapes are accepted; anything else (multi-char `'AB'`, empty `''`,
+    // unterminated) falls through so the bare `'` lexes as tk_unsupported and the
+    // whole compile fail-closes to 0B, exactly as the reference rejects them.
+    //
+    // The escape and plain shapes are two SEPARATE top-level `if b == 39` guards,
+    // each holding AT MOST ONE early-return-if chain. This is NOT cosmetic: the
+    // pure-MIND mic@3 flattener over-allocates SSA ids when >=2 sibling
+    // early-return-if chains are nested in one shared inner if-block (tracked as
+    // #258), which would shift scan's SSA numbering and diverge the mic@3 oracle.
+    // The plain guard is reached only when the escape guard falls through, so the
+    // semantics are identical to a single combined block.
+    if b == 39 {
+        // ESCAPE form `'\X'` = bytes [39, 92, X, 39]. Checked first so a `'\''`
+        // (escaped quote) does not mis-parse as an empty/plain literal.
+        if i + 3 < buf_len {
+            if load_byte(buf, i + 1) == 92 {
+                if load_byte(buf, i + 3) == 39 {
+                    let etoks: Vec = push_token(toks, tk_int(), i, i + 4);
+                    return scan_yield(cur, i + 4, etoks);
+                }
+            }
+        }
+    }
+    if b == 39 {
+        // PLAIN form `'X'` = bytes [39, X, 39] where X is neither the closing quote
+        // (would be the empty literal `''`) nor a backslash (handled above). Fires
+        // only on escape-guard fall-through.
+        if i + 2 < buf_len {
+            if load_byte(buf, i + 1) != 39 {
+                if load_byte(buf, i + 1) != 92 {
+                    if load_byte(buf, i + 2) == 39 {
+                        let ctoks: Vec = push_token(toks, tk_int(), i, i + 3);
+                        return scan_yield(cur, i + 3, ctoks);
+                    }
+                }
+            }
+        }
+    }
+    // String literal `"..."` (opening `"` == byte 34): one tk_str token spanning
+    // both quotes. A single top-level guard (the #258 SSA constraint), accept or
+    // fall through to tk_unsupported (escapes/newlines/unterminated).
+    if b == 34 {
+        let se: i64 = scan_string_end(buf, i + 1, buf_len);
+        if se > 0 {
+            let stoks: Vec = push_token(toks, tk_str(), i, se);
+            return scan_yield(cur, se, stoks);
+        }
+    }
+    let kind: i64 = match_punct(b);
+    let next_toks: Vec = push_token(toks, kind, i, i + 1);
+    scan_yield(cur, i + 1, next_toks)
+}
+
+// ===== Public entry: lex =====
+
+pub fn lex(buf: i64, buf_len: i64) -> Vec {
+    let empty: Vec = vec_new();
+    scan(buf, 0, buf_len, empty)
+}
