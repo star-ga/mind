@@ -15,9 +15,9 @@
 //
 // The name test is wider than the prune: one mention of a name, in any role,
 // keeps every std fn of that name, and two names with one key count as one. In
-// the place of a dropped body stands ONE tk_unsupported token, so a fn that the
-// prune still keeps is refused by the emitters: a trim that is too deep cannot
-// give wrong code.
+// the place of a dropped body stands ONE tk_unsupported token. So a trim that is too
+// deep cannot give wrong code: a fn that is emitted is refused, and a std fn that the
+// user replaces only moves the note to the source hash.
 //
 // A fn is trimmed only when the parser reads it as one item (nbst_one_item) and its
 // body is plain (nbst_odd): no nested declaration, no `match` or `for`, no binding
