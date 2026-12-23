@@ -7,6 +7,7 @@
 
 use std::path::PathBuf;
 use std::process::{Command, Output};
+use std::sync::OnceLock;
 
 use super::{gate, require_mindc, scratch_dir};
 
@@ -200,9 +201,13 @@ fn refusal(out: &Output, named: &str) -> Outcome {
 }
 
 /// Has this host the MLIR tools? A build that fails for another reason panics here.
+/// Asked once: the tests of a binary run beside each other, and each build writes the same folder.
 pub fn can_build() -> bool {
-    let (out, _) = build("can_build", "fn score() -> i64 { return 1; }", &[], 1);
-    gate::compiled("project_parity::can_build", &out)
+    static ANSWER: OnceLock<bool> = OnceLock::new();
+    *ANSWER.get_or_init(|| {
+        let (out, _) = build("can_build", "fn score() -> i64 { return 1; }", &[], 1);
+        gate::compiled("project_parity::can_build", &out)
+    })
 }
 
 /// The MLIR executable of the program.
