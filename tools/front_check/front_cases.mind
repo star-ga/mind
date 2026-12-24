@@ -111,6 +111,7 @@ fn limit_cases(t: i64) -> i64 {
     deep_equal(t, "for i in 0..{ g(); ", " } { }", 40);
     wrong_calls(t);
     many_parts(t, "", "a /* b;\n", "", 1);
+    many_parts(t, "fn f() {\n", "set<0\n", "}", 0);
     many_parts(t, "invariant i {\n", "d: x /* b\n", "}\n", 0);
     many_parts(t, "invariant i { d: {", "'\"' ", "} }", 0);
     // An open `/*` goes to the end of the file: it is read one time, and `//` in it is no comment.

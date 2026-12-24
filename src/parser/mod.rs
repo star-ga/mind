@@ -111,12 +111,6 @@ pub struct ParseError {
     pub cause_code: Option<&'static str>,
 }
 
-impl std::fmt::Display for ParseError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "at offset {}: {}", self.offset, self.message)
-    }
-}
-
 pub(crate) struct P<'a> {
     src: &'a str,
     b: &'a [u8],
@@ -173,6 +167,8 @@ pub(crate) struct P<'a> {
     /// Did an `x.T` stand in the text (`transpose_field.rs`)?
     transposed: bool,
     links: std::collections::BTreeMap<(String, String), String>,
+    /// Each `<` of the text with the end of its pair, made by the first `angle_end`.
+    angles: Option<Vec<(usize, usize)>>,
 }
 
 /// Operator-token kind used by the Pratt expression parser
@@ -364,6 +360,7 @@ impl<'a> P<'a> {
             places: compound::Places::default(),
             transposed: false,
             links: Default::default(),
+            angles: None,
         }
     }
 

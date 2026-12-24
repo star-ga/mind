@@ -57,6 +57,17 @@ fn char_literals_scale_like_int_literals() {
     assert_near_control("char literal", &shape, &control);
 }
 
+/// `set<0` can begin a collection call or compare a name: many of them cost one read of the text.
+#[test]
+fn a_comparison_of_a_collection_name_scales_like_one_of_another_name() {
+    for shape in ["set<0", "map<0", "array<0"] {
+        let other = shape.replacen(['s', 'm', 'a'], "x", 1);
+        let shape = padded_fn(|_| shape.to_string(), 2_000);
+        let control = padded_fn(|_| other.clone(), 2_000);
+        assert_near_control("collection name", &shape, &control);
+    }
+}
+
 fn enum_names(n: usize) -> String {
     (0..n).map(|i| format!("enum E{i} {{ A }}\n")).collect()
 }

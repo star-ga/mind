@@ -129,4 +129,39 @@ impl<'a> P<'a> {
         self.pos = saved;
         self.parse_generic_call(name.into(), start)
     }
+
+    /// The offset after the `>` that pairs with the `<` at `open`, or `None` when none does. The
+    /// first call pairs all of them in one pass, so a file with many `set<` is not read for each.
+    pub(super) fn angle_end(&mut self, open: usize) -> Option<usize> {
+        let b = self.b;
+        let angles = self.angles.get_or_insert_with(|| angle_pairs(b));
+        let at = angles.binary_search_by_key(&open, |pair| pair.0).ok()?;
+        Some(angles[at].1).filter(|&end| end != 0)
+    }
+}
+
+/// Each `<` of `b` in source order, with the offset after its `>`, or 0 when none closes it.
+fn angle_pairs(b: &[u8]) -> Vec<(usize, usize)> {
+    let (mut pairs, mut open) = (Vec::new(), Vec::new());
+    for (at, c) in b.iter().enumerate() {
+        match c {
+            b'<' => {
+                open.push(pairs.len());
+                pairs.push((at, 0));
+            }
+            b'>' => {
+                if let Some(last) = open.pop() {
+                    pairs[last].1 = at + 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    pairs
+}
+
+impl std::fmt::Display for ParseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "at offset {}: {}", self.offset, self.message)
+    }
 }

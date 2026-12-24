@@ -358,3 +358,50 @@ pub fn utf8_error(a: i64, len: i64) -> i64 {
     }
     0 - 1
 }
+
+// The offset of each `<` of the text, and the offset after the `>` of its pair or 0.
+fn angle_pairs(st: i64) -> i64 {
+    let pairs: i64 = grow_new(st_mem(st));
+    let open: i64 = grow_new(st_mem(st));
+    let a: i64 = st_text(st);
+    let len: i64 = st_len(st);
+    let mut i: i64 = 0;
+    while i < len {
+        let c: i64 = __mind_load_i8(a + i);
+        if c == 60 {
+            grow_push(open, grow_len(pairs) + 1);
+            grow_push(pairs, i);
+            grow_push(pairs, 0);
+        }
+        if c == 62 && grow_len(open) > 0 {
+            let last: i64 = grow_len(open) - 1;
+            grow_set(pairs, grow_get(open, last), i + 1);
+            grow_cut(open, last);
+        }
+        i = i + 1;
+    }
+    pairs
+}
+
+// The offset after the `>` that pairs with the `<` at `open`, or 0 when none does. The first
+// call pairs all of them in one pass, so a file with many `set<` is not read for each.
+pub fn angle_end(st: i64, open: i64) -> i64 {
+    if __mind_load_i64(st + 288) == 0 {
+        __mind_store_i64(st + 288, angle_pairs(st));
+    }
+    let pairs: i64 = __mind_load_i64(st + 288);
+    let mut low: i64 = 0;
+    let mut high: i64 = grow_len(pairs) / 2;
+    while low < high {
+        let middle: i64 = (low + high) / 2;
+        if grow_get(pairs, middle * 2) < open {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    if low * 2 < grow_len(pairs) && grow_get(pairs, low * 2) == open {
+        return grow_get(pairs, low * 2 + 1);
+    }
+    0
+}
