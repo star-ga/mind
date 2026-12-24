@@ -635,14 +635,18 @@ MIND_EXPORT MIND_LINK_ONLY void printNewline(void) {
 //   [addr | len | cap]  at 8-byte stride.
 // ---------------------------------------------------------------------------
 
+// The runtime calls the static mind_* body of a weak name, so a function of the
+// program with that name changes no other function of the runtime.
+
 // Allocate a new Vec heap record with addr=0, len=0, cap=0.
-MIND_EXPORT_WEAK int64_t vec_new(void) {
+static int64_t mind_vec_new(void) {
     int64_t rec = mind_alloc_checked(24); // 3 × i64
     __mind_store_i64(rec,      0);  // addr
     __mind_store_i64(rec + 8,  0);  // len
     __mind_store_i64(rec + 16, 0);  // cap
     return rec;
 }
+MIND_EXPORT_WEAK int64_t vec_new(void) { return mind_vec_new(); }
 
 MIND_EXPORT_WEAK int64_t vec_len(int64_t v) {
     return __mind_load_i64(v + 8);
@@ -676,7 +680,7 @@ MIND_EXPORT_WEAK int64_t vec_set(int64_t v, int64_t i, int64_t value) {
 // vec_addr (or any other raw address into the buffer) is valid only until the
 // next operation that can grow or free the buffer. A record with cap 0 owns
 // no buffer, and its addr is never freed.
-MIND_EXPORT_WEAK int64_t vec_push(int64_t v, int64_t value) {
+static int64_t mind_vec_push(int64_t v, int64_t value) {
     int64_t len  = __mind_load_i64(v + 8);
     int64_t cap  = __mind_load_i64(v + 16);
     int64_t base = __mind_load_i64(v);
@@ -700,6 +704,7 @@ MIND_EXPORT_WEAK int64_t vec_push(int64_t v, int64_t value) {
     __mind_store_i64(v + 8, len + 1);
     return v;
 }
+MIND_EXPORT_WEAK int64_t vec_push(int64_t v, int64_t value) { return mind_vec_push(v, value); }
 
 // vec_pop — remove and return the last element (8-byte i64 stride). An empty
 // vec clamps to 0 (mandatory: never underflow len or OOB-read at index -1).
@@ -807,7 +812,7 @@ MIND_EXPORT_WEAK int64_t map_value_at(int64_t m, int64_t i) {
 // behind the last one. Keys compare as i64 values (two string keys are one key
 // only when they are one record). The search is linear, as in map_get.
 // Growth: cap 0 → 4, then doubles. The old stores are not freed (a known limit).
-MIND_EXPORT_WEAK int64_t map_insert(int64_t m, int64_t key, int64_t value) {
+static int64_t mind_map_insert(int64_t m, int64_t key, int64_t value) {
     int64_t keys = __mind_load_i64(m);
     int64_t vals = __mind_load_i64(m + 8);
     int64_t len  = __mind_load_i64(m + 16);
@@ -844,6 +849,7 @@ MIND_EXPORT_WEAK int64_t map_insert(int64_t m, int64_t key, int64_t value) {
     __mind_store_i64(m + 16, len + 1);
     return m;
 }
+MIND_EXPORT_WEAK int64_t map_insert(int64_t m, int64_t key, int64_t value) { return mind_map_insert(m, key, value); }
 
 // map_get — first value whose key == `key` (i64 identity), or 0 if absent.
 // Linear scan over insertion order (deterministic). For STRING keys use
@@ -914,7 +920,7 @@ MIND_EXPORT_WEAK int64_t map_insert_str(int64_t m, int64_t key, int64_t value) {
             return m;
         }
     }
-    return map_insert(m, key, value);
+    return mind_map_insert(m, key, value);
 }
 
 // map_get_str — value for the first key whose String CONTENTS equal `key`'s
@@ -953,9 +959,9 @@ static int64_t map_keys_vec(int64_t m) {
     mind_check_map(m);
     int64_t keys = __mind_load_i64(m);
     int64_t len  = __mind_load_i64(m + 16);
-    int64_t out  = vec_new();
+    int64_t out  = mind_vec_new();
     for (int64_t i = 0; i < len; i++) {
-        out = vec_push(out, __mind_load_i64(keys + i * 8));
+        out = mind_vec_push(out, __mind_load_i64(keys + i * 8));
     }
     return out;
 }
@@ -981,13 +987,14 @@ MIND_EXPORT_WEAK int64_t map_keys(int64_t m) {
 // ---------------------------------------------------------------------------
 
 // string_new — empty String heap record, all fields zero.
-MIND_EXPORT_WEAK int64_t string_new(void) {
+static int64_t mind_string_new(void) {
     int64_t rec = mind_alloc_checked(24); // 3 × i64
     __mind_store_i64(rec,      0);  // addr
     __mind_store_i64(rec + 8,  0);  // len
     __mind_store_i64(rec + 16, 0);  // cap
     return rec;
 }
+MIND_EXPORT_WEAK int64_t string_new(void) { return mind_string_new(); }
 
 // string_len — current byte length.
 MIND_EXPORT_WEAK int64_t string_len(int64_t s) {
@@ -1098,19 +1105,21 @@ static int64_t mind_string_copy(int64_t base, int64_t n) {
 // end>len to len; an empty or reversed range (end<=start), or a start at/after
 // the end, returns an empty String (string_new(), addr 0). A later change of
 // `s` does not change the slice, and the other way round.
-MIND_EXPORT_WEAK int64_t string_slice(int64_t s, int64_t start, int64_t end) {
+static int64_t mind_string_slice(int64_t s, int64_t start, int64_t end) {
     int64_t len = __mind_load_i64(s + 8);
     if (start < 0) start = 0;
     if (end > len) end = len;
     if (end <= start || start >= len) {
-        return string_new();
+        return mind_string_new();
     }
     return mind_string_copy(__mind_load_i64(s) + start, end - start);
 }
 
+MIND_EXPORT_WEAK int64_t string_slice(int64_t s, int64_t start, int64_t end) { return mind_string_slice(s, start, end); }
+
 // string_slice_from — a copy of the bytes from `start` on (see string_slice).
 MIND_EXPORT_WEAK int64_t string_slice_from(int64_t s, int64_t start) {
-    return string_slice(s, start, INT64_MAX);
+    return mind_string_slice(s, start, INT64_MAX);
 }
 
 // string_push_str — append the bytes of src to the record dst; returns dst.
@@ -1205,24 +1214,24 @@ MIND_EXPORT_WEAK int64_t string_split(int64_t s, int64_t sep) {
     int64_t slen    = __mind_load_i64(s + 8);
     int64_t sepaddr = __mind_load_i64(sep);
     int64_t seplen  = __mind_load_i64(sep + 8);
-    int64_t out = vec_new();
+    int64_t out = mind_vec_new();
     const unsigned char *sp   = (const unsigned char *)(uintptr_t)saddr;
     const unsigned char *sepp = (const unsigned char *)(uintptr_t)sepaddr;
     if (seplen <= 0) {
-        return vec_push(out, string_from_range(saddr, slen));
+        return mind_vec_push(out, string_from_range(saddr, slen));
     }
     int64_t start = 0;
     int64_t i = 0;
     while (seplen <= slen - i) {
         if (memcmp(sp + i, sepp, (size_t)seplen) == 0) {
-            out = vec_push(out, string_from_range(saddr + start, i - start));
+            out = mind_vec_push(out, string_from_range(saddr + start, i - start));
             i += seplen;
             start = i;
         } else {
             i++;
         }
     }
-    return vec_push(out, string_from_range(saddr + start, slen - start));
+    return mind_vec_push(out, string_from_range(saddr + start, slen - start));
 }
 
 // string_trim(s) -> a String with leading/trailing ASCII whitespace removed.
@@ -1247,16 +1256,16 @@ MIND_EXPORT_WEAK int64_t string_trim(int64_t s) {
 // values (each element is one i64 byte, 0..255). Used by the static-type call
 // `string.from_utf8_bytes(buf)` where `buf` is a growable `bytes` buffer.
 MIND_EXPORT_WEAK int64_t string_from_utf8_bytes(int64_t v) {
-    int64_t n = vec_len(v);
+    int64_t n = __mind_load_i64(v + 8);
     if (n <= 0) {
-        return string_new();
+        return mind_string_new();
     }
     mind_check_view(v);
     // One buffer of the capacity that n pushes onto string_new() give.
     int64_t cap = mind_string_cap_for(0, 0, n);
     int64_t buf = mind_alloc_checked(cap);
     for (int64_t i = 0; i < n; i++) {
-        __mind_store_i8(buf + i, vec_get(v, i));
+        __mind_store_i8(buf + i, __mind_load_i64(__mind_load_i64(v) + i * 8));
     }
     int64_t rec = mind_alloc_checked(24);
     __mind_store_i64(rec, buf);
@@ -1270,11 +1279,11 @@ MIND_EXPORT_WEAK int64_t string_from_utf8_bytes(int64_t v) {
 // 8-byte i64 STRIDE (matches string_from_utf8_bytes and sha256.hash's
 // `__mind_load_i64(data + ci*8) & 255`), NOT packed bytes. Empty -> empty vec.
 MIND_EXPORT_WEAK int64_t string_to_utf8_bytes(int64_t s) {
-    int64_t v = vec_new();
+    int64_t v = mind_vec_new();
     int64_t n = __mind_load_i64(s + 8);
     mind_check_view(s);
     for (int64_t i = 0; i < n; i++) {
-        v = vec_push(v, string_get_byte(s, i));
+        v = mind_vec_push(v, __mind_load_i8(__mind_load_i64(s) + i));
     }
     return v;
 }
