@@ -542,7 +542,7 @@ fn qualified_values_and_callee_constants_ignore_caller_locals() {
         r#"
 import arithmetic;
 import right;
-let BASE: i64 = 90;
+const BASE: i64 = 90;
 fn local_value() -> i64 { return BASE; }
 fn local_caller() -> i64 { let BASE: i64 = 100; return local_value(); }
 #[test]
@@ -563,12 +563,12 @@ fn caller_locals_do_not_override_qualified_or_callee_values() {
     );
     fs::write(
         root.join("src/arithmetic.mind"),
-        "export { UNIT, unit, global_value, param }\nconst UNIT: i64 = 8;\nlet FIRST: i64 = 40;\nlet BASE: i64 = FIRST + 1;\nfn unit() -> i64 { return UNIT; }\nfn global_value() -> i64 { return BASE; }\nfn param(BASE: i64) -> i64 { return BASE; }\n",
+        "export { UNIT, unit, global_value, param }\nconst UNIT: i64 = 8;\nconst FIRST: i64 = 40;\nconst BASE: i64 = FIRST + 1;\nfn unit() -> i64 { return UNIT; }\nfn global_value() -> i64 { return BASE; }\nfn param(BASE: i64) -> i64 { return BASE; }\n",
     )
     .expect("write collision dependency");
     fs::write(
         root.join("src/right.mind"),
-        "export { global_value }\nlet BASE: i64 = 77;\nfn global_value() -> i64 { return BASE; }\n",
+        "export { global_value }\nconst BASE: i64 = 77;\nfn global_value() -> i64 { return BASE; }\n",
     )
     .expect("write sibling globals");
     for threads in [1, 4] {

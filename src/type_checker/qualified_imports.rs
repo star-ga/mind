@@ -12,7 +12,13 @@ pub(super) fn current_symbol(_name: &str) -> bool {
 
 #[cfg(feature = "cross-module-imports")]
 pub(super) fn value(span: crate::ast::Span, name: &str) -> bool {
-    crate::project::active_module_table::qualified_import_value(span, name)
+    use crate::project::active_module_table::{exports, qualified_import_value, qualified_owner};
+    // `lib.g` beside a module `let g`: the source names the module, so the name is the export.
+    let written = || match qualified_owner(span) {
+        Some(Some(owner)) => current_symbol(name) && exports(&owner, name) == Some(true),
+        _ => false,
+    };
+    qualified_import_value(span, name) || written()
 }
 
 #[cfg(not(feature = "cross-module-imports"))]

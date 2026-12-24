@@ -35,19 +35,13 @@ import std.tensor;
 //
 // MIND does not yet have a standard random module, so we implement a
 // simple but high-quality PRNG for Monte Carlo sampling.
-
-let rng_state: tensor<i64[4]> = [
-    0x243F6A8885A308D3,  // pi digits
-    0x13198A2E03707344,
-    0xA4093822299F31D0,
-    0x082EFA98EC4E6C89
-];
+// The state is a parameter: a function does not see a `let` outside of it.
 
 fn rotl(x: i64, k: i32) -> i64 {
     return (x << k) | (x >> (64 - k));
 }
 
-fn xoshiro_next() -> i64 {
+fn xoshiro_next(rng_state: &mut [i64]) -> i64 {
     let result = rotl(rng_state[1] * 5, 7) * 9;
     let t = rng_state[1] << 17;
 
@@ -62,34 +56,34 @@ fn xoshiro_next() -> i64 {
 }
 
 // Uniform random in [0, 1)
-fn rand_uniform() -> f64 {
-    let bits = xoshiro_next();
+fn rand_uniform(rng_state: &mut [i64]) -> f64 {
+    let bits = xoshiro_next(rng_state);
     // Use upper 53 bits for double precision
     return ((bits >> 11) as f64) * 1.1102230246251565e-16;
 }
 
 // Standard normal via Box-Muller transform
-fn rand_normal() -> f64 {
-    let u1 = rand_uniform();
-    let u2 = rand_uniform();
+fn rand_normal(rng_state: &mut [i64]) -> f64 {
+    let u1 = rand_uniform(rng_state);
+    let u2 = rand_uniform(rng_state);
     // Avoid log(0)
     let u1_safe = if u1 < 1e-15 { 1e-15 } else { u1 };
     return sqrt(-2.0 * log(u1_safe)) * cos(2.0 * math.PI * u2);
 }
 
 // Normal with specified mean and standard deviation
-fn rand_normal_mv(mean: f64, stddev: f64) -> f64 {
-    return mean + stddev * rand_normal();
+fn rand_normal_mv(rng_state: &mut [i64], mean: f64, stddev: f64) -> f64 {
+    return mean + stddev * rand_normal(rng_state);
 }
 
 // Seed the PRNG
-fn seed_rng(s: i64) {
+fn seed_rng(rng_state: &mut [i64], s: i64) {
     rng_state[0] = s;
     rng_state[1] = s ^ 0x6A09E667F3BCC908;
     rng_state[2] = s ^ 0xBB67AE8584CAA73B;
     rng_state[3] = s ^ 0x3C6EF372FE94F82B;
     // Warm up
-    for i in 0..20 { xoshiro_next(); }
+    for i in 0..20 { xoshiro_next(rng_state); }
 }
 
 // ============================================================================
@@ -129,6 +123,7 @@ fn gauss_laguerre_nodes_16() -> (tensor<f64[16]>, tensor<f64[16]>) {
 //   - Source evaluation: g(x_n)
 
 fn sample_feynman_path(
+    rng_state: &mut [i64],
     x0: f64,
     t: f64,
     n_steps: i32,
@@ -150,7 +145,7 @@ fn sample_feynman_path(
 
         // Sample next position from Gaussian centered at x_curr
         let sigma = sqrt(2.0 * aj * dt);
-        let x_next = rand_normal_mv(x_curr, sigma);
+        let x_next = rand_normal_mv(rng_state, x_curr, sigma);
 
         // Drift weight: exp(b(x_j) * (x_{j+1} - x_j) / (2*a(x_j)))
         let dx = x_next - x_curr;
@@ -179,6 +174,7 @@ fn sample_feynman_path(
 // where t_k, w_k are Gauss-Laguerre nodes/weights for the Laplace integral.
 
 fn remizov_feynman(
+    rng_state: &mut [i64],
     a: fn(f64) -> f64,
     b: fn(f64) -> f64,
     c: fn(f64) -> f64,
@@ -213,7 +209,7 @@ fn remizov_feynman(
             // Monte Carlo average at this (x, t) point
             let mc_sum = 0.0;
             for s in 0..n_samples {
-                mc_sum = mc_sum + sample_feynman_path(xi, t_k, n_steps, a, b, c, g);
+                mc_sum = mc_sum + sample_feynman_path(rng_state, xi, t_k, n_steps, a, b, c, g);
             }
             let mc_avg = mc_sum / (n_samples as f64);
 
@@ -233,6 +229,7 @@ fn remizov_feynman(
 // Each GPU thread handles one (grid_point, sample) pair.
 
 fn remizov_feynman_gpu(
+    rng_state: &mut [i64],
     a: fn(f64) -> f64,
     b: fn(f64) -> f64,
     c: fn(f64) -> f64,
@@ -268,7 +265,7 @@ fn remizov_feynman_gpu(
                 let xi = x_grid[i];
                 let mc_sum = 0.0;
                 for s in 0..n_samples {
-                    mc_sum = mc_sum + sample_feynman_path(xi, t_k, n_steps, a, b, c, g);
+                    mc_sum = mc_sum + sample_feynman_path(rng_state, xi, t_k, n_steps, a, b, c, g);
                 }
                 mc_results[i] = mc_sum / (n_samples as f64);
             }
@@ -296,7 +293,13 @@ fn main() {
     print("MIND Remizov Solver — Feynman Path Integral (Theorem 5)");
     print("=======================================================\n");
 
-    seed_rng(42);
+    let mut rng_state: [i64; 4] = [
+        0x243F6A8885A308D3,  // pi digits
+        0x13198A2E03707344,
+        0xA4093822299F31D0,
+        0x082EFA98EC4E6C89
+    ];
+    seed_rng(rng_state, 42);
 
     let lambda = 4.0;
 
@@ -305,7 +308,7 @@ fn main() {
     print("  n_grid=50, n_steps=100, n_samples=1000, n_quad=12\n");
 
     let (x, f) = remizov_feynman(
-        coeff_a_const, coeff_b_zero, coeff_c_zero, source_gaussian,
+        rng_state, coeff_a_const, coeff_b_zero, coeff_c_zero, source_gaussian,
         lambda, -4.0, 4.0,
         50,     // grid points
         100,    // path steps (Chernoff n)
@@ -323,9 +326,9 @@ fn main() {
     let sample_counts: [i32; 4] = [100, 500, 1000, 5000];
 
     for ns in sample_counts {
-        seed_rng(42);  // Reset seed for reproducibility
+        seed_rng(rng_state, 42);  // Reset seed for reproducibility
         let (_, f_mc) = remizov_feynman(
-            coeff_a_const, coeff_b_zero, coeff_c_zero, source_gaussian,
+            rng_state, coeff_a_const, coeff_b_zero, coeff_c_zero, source_gaussian,
             lambda, -3.0, 3.0, 20, 50, ns, 10
         );
         print("  n_samples=", ns, "  f(0)=", f_mc[10]);

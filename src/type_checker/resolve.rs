@@ -55,6 +55,7 @@ use super::qualified_imports::{call as qcall, current_symbol as cse, value as qv
 use crate::ast::{Literal, Module, Node, Pattern, TypeAnn};
 
 mod fn_values;
+pub(crate) mod module_lets;
 pub(super) mod std_names;
 
 /// Deterministic FxHash-backed tables for the lookup-only symbol sets built
@@ -126,8 +127,7 @@ pub(crate) const BARE_BUILTINS: &[&str] = &[
 /// Undefined-variable diagnostic code (issue #23). A bare identifier that
 /// resolves to nothing in any scope frame or module-level symbol source.
 pub const UNKNOWN_IDENT_CODE: &str = "E2002";
-/// Undefined-call diagnostic code (issue #23). A call whose callee resolves to
-/// nothing — not a local, not a module fn, not an intrinsic, not an import.
+/// Undefined-call diagnostic code (issue #23): the callee is no local, module fn, intrinsic or import.
 pub const UNKNOWN_CALL_CODE: &str = "E2003";
 /// Unknown-enum-variant diagnostic code. A qualified `Enum::Variant` path whose
 /// HEAD names a locally-declared enum but whose variant is not one of that
@@ -135,10 +135,9 @@ pub const UNKNOWN_CALL_CODE: &str = "E2003";
 /// the unknown variant to discriminant tag 0). Deferred for non-local /
 /// cross-module / associated-fn heads (those are a separate resolution concern).
 pub const UNKNOWN_VARIANT_CODE: &str = "E2008";
-/// Undeclared-assignment-target diagnostic code. An assignment whose l-value
-/// name is bound NOWHERE — not in any active local scope frame and not a
-/// module-level name. The loose lowerer would otherwise silently auto-create a
-/// fresh variable, turning a typo (`conter = counter + 1`) into wrong output.
+/// Undeclared-assignment-target diagnostic code. An assignment whose l-value name is bound NOWHERE:
+/// not in an active local scope frame, and not a module-level name that a function sees. The loose
+/// lowerer would silently make a fresh variable: `conter = counter + 1` gave wrong output.
 pub const UNDECLARED_ASSIGN_CODE: &str = "E2009";
 /// Function-value-call diagnostic code. A call whose callee resolves ONLY as a
 /// local lexical binding (`let f = add1` / a value param) and to NOTHING
@@ -151,11 +150,10 @@ pub const UNDECLARED_ASSIGN_CODE: &str = "E2009";
 /// COMPILE instead of at link.
 pub const FN_VALUE_CALL_CODE: &str = "E2012";
 
-/// Self-host-only-intrinsic diagnostic code. A call whose callee resolves
-/// (via `call_resolvable`'s blanket `__mind_*` acceptance) but is NOT one of
-/// the arity-checked, cross-backend `STD_SURFACE_INTRINSICS` entries. Advisory
-/// only — `mindc check` still passes (this is a Warning, not an Error), but it
-/// tells the user `mindc build`'s Rust/MLIR backends cannot emit this call.
+/// Self-host-only-intrinsic diagnostic code. A call whose callee resolves (via `call_resolvable`'s
+/// blanket `__mind_*` acceptance) but is NOT one of the arity-checked, cross-backend
+/// `STD_SURFACE_INTRINSICS` entries. Advisory only — `mindc check` still passes (this is a Warning,
+/// not an Error), but it tells the user `mindc build`'s Rust/MLIR backends cannot emit this call.
 /// Before this code existed, such a call was silently accepted with zero
 /// diagnostic at check-time, then either failed to link or (via the
 /// launcher-script fallback in `src/project/mod.rs`) produced a script instead
@@ -203,10 +201,11 @@ pub struct SelfHostOnlyCall {
 
 /// The module-level resolution context, built once per module.
 struct ModuleSyms {
-    /// All names resolvable without a local binding: module fns/consts/lets,
-    /// struct/enum/type-alias names, in-file extern fn names, and (when the
-    /// project table is populated) cross-module imported symbols.
+    /// All names resolvable without a local binding: module fns/consts, struct/enum/type-alias names,
+    /// in-file extern fn names, and (when the project table is populated) imported symbols.
     names: FxSet,
+    /// Names of a module `let`: no function sees them (see `module_lets`).
+    lets: FxSet,
     /// Locally-declared enums: enum name -> its declared variant-name set. Used
     /// ONLY to validate a qualified `Enum::Variant` value/constructor path whose
     /// head is one of THESE enums; a head not in this map (imported enum,
@@ -238,7 +237,8 @@ impl ModuleSyms {
     /// into `names`) so building `ModuleSyms` stays O(module decls), not
     /// O(module decls + whole std surface), on every recursive check call.
     fn name_resolvable(&self, name: &str) -> bool {
-        self.names.contains(name) || std_names::implicit().names.names.contains(name)
+        !self.lets.contains(name)
+            && (self.names.contains(name) || std_names::implicit().names.names.contains(name))
     }
 }
 
@@ -420,8 +420,11 @@ fn collect_module_syms(module: &Module, injected: &BTreeSet<String>) -> ModuleSy
         }
         None => Default::default(),
     };
+    let mut lets = module_lets::current();
+    lets.retain(|n| !fn_decls.contains(n));
     ModuleSyms {
         names,
+        lets,
         enums,
         non_fn_decls,
         fns,
@@ -619,7 +622,7 @@ impl<'a> Resolver<'a> {
             // Covers module-qualified consts the parser normalised to bare names
             // (`fixed_point.Q16_ONE` → `Q16_ONE`) and any other exported value.
             // Empty (false) on the single-file / default path (no project table).
-            || cse(name)
+            || (cse(name) && !self.syms.lets.contains(name))
     }
 
     fn call_resolvable(&self, name: &str) -> bool {
@@ -772,19 +775,15 @@ impl<'a> Resolver<'a> {
         true
     }
 
-    /// The E2009 (`UNDECLARED_ASSIGN`) predicate: an assignment target name that
-    /// is PROVABLY neither (i) bound in any active local scope frame NOR (ii) a
-    /// known module-level name (fn/const/let/struct/enum/type-alias/extern +
-    /// injected cross-module symbols). The loose lowerer auto-creates a fresh
-    /// variable for an assignment to such an unbound name, turning a typo
-    /// (`conter = counter + 1`) into wrong runtime output with no diagnostic;
-    /// flagging it fails that shape closed. Forward-declared module state is a
-    /// module-level name, so it still resolves — when in doubt (any known name),
-    /// we keep accepting.
+    /// The E2009 (`UNDECLARED_ASSIGN`) predicate: an assignment target name that is PROVABLY neither
+    /// (i) bound in any active local scope frame NOR (ii) a known module-level name that a function
+    /// sees (fn/const/struct/enum/type-alias/extern + injected cross-module symbols). The loose
+    /// lowerer auto-creates a fresh variable for an assignment to such an unbound name, turning a
+    /// typo (`conter = counter + 1`) into wrong runtime output with no diagnostic; flagging it fails
+    /// that shape closed. When in doubt (any known name), we keep accepting.
     ///
-    /// Pure sibling of `ident_resolvable`/`call_resolvable`/`is_fn_value_call`:
-    /// the negated scope-frame membership plus module-symbol resolvability, with
-    /// no I/O or diagnostic emission — the caller owns the `Unresolved` push.
+    /// Pure sibling of `ident_resolvable`/`call_resolvable`/`is_fn_value_call`: no I/O and no
+    /// diagnostic emission; the caller owns the `Unresolved` push.
     fn is_undeclared_assign(&self, name: &str) -> bool {
         !self.scopes.contains(name) && !self.syms.name_resolvable(name)
     }

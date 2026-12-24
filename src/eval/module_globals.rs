@@ -97,13 +97,7 @@ pub(super) fn bind_parameter(
     value: Value,
 ) {
     if let Value::Tensor(tensor) = &value {
-        tensors.insert(
-            name.to_string(),
-            TensorEnvEntry {
-                value: tensor.clone(),
-                expr: None,
-            },
-        );
+        tensors.insert(name.to_string(), super::grad_env::leaf(tensor));
     } else {
         tensors.remove(name);
     }

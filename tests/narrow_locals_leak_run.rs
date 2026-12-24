@@ -46,7 +46,7 @@ fn narrow_locals_do_not_leak_across_modules() {
     // arm), which is exactly the path that consults the leaked entry and would
     // re-mask 301 -> 45.
     let module_scope_a = "let c: u8 = 200\npub fn main() -> i64 {\n    return 0\n}\n";
-    let src_b = "let c = 300\nc = c + 1\npub fn main() -> i64 {\n    return c\n}\n";
+    let src_b = "let c = 300\nc = c + 1\npub fn main() -> i64 {\n    return 0\n}\n";
 
     // Lower B FIRST on this fresh thread — thread-local starts empty, so this is
     // the true clean baseline.

@@ -196,6 +196,11 @@ An unimported sibling cannot supply the signature or symbol for an imported
 call. Legacy explicit multi-file checks retain their implicit project metadata
 when no manifest-captured import scope is available.
 
+A function does not see a `let` outside of it, which belongs to the statements of a
+script. A read of such a name in a function, and an assignment to it, is `E2002` at the
+name, for `mindc check`, `mindc test` and every build. Write `const g`, or give
+the value as a parameter.
+
 The E6xxx assignments distinguish host capability from compiler lowering:
 
 - `E6002`: the requested backend is unavailable on the current host or build.

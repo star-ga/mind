@@ -492,6 +492,12 @@ fn compile_source_with_name_and_limits(
     // evidence chain. With `MIND_NATIVE_OPT` unset the added call is
     // `OptLevel::Off` -> a strict no-op, so this is byte-identical by default;
     // `tests/native_opt_wiring.rs` pins BOTH halves of that claim.
+    // The gradient takes the operations of the source: the canonical IR has worked out
+    // `a * a` for a number `a`, and `a` is no operand of anything in it.
+    #[cfg(feature = "autodiff")]
+    let primal = opts
+        .enable_autodiff
+        .then(|| autodiff::fold_bare_numbers(&ir));
     ir::prepare_ir_for_backend(&mut ir)?;
     #[cfg(feature = "compile-timings")]
     {
@@ -500,12 +506,12 @@ fn compile_source_with_name_and_limits(
     }
 
     #[cfg(feature = "autodiff")]
-    let grad = if opts.enable_autodiff {
+    let grad = if let Some(primal) = &primal {
         let func = opts
             .func
             .as_deref()
             .ok_or(CompileError::MissingFunctionName)?;
-        let grad = autodiff::differentiate_function(&ir, func)?;
+        let grad = autodiff::differentiate_function(primal, func)?;
         Some(grad)
     } else {
         None

@@ -5610,31 +5610,10 @@ pub(super) fn lower_expr_inner(
                 // callee's narrow declared return type for intermediate re-masking.
                 fn_ir.fn_signatures = ir.fn_signatures.clone();
             }
-            // Build fn_env from env, but do NOT carry over const-array
-            // SSA ids from the outer module — those ids are only valid in
-            // the outer ir's SSA namespace.  Const-array identifiers will
-            // be re-resolved in the Ident arm below via const_array_defs
-            // (i64 LUTs) or const_dense_defs (Phase 17.9 f64/f32 dense LUTs);
-            // both must be filtered so the stale module id is not inherited.
-            let mut fn_env: HashMap<String, ValueId> = env
-                .iter()
-                .filter(|(name, _)| {
-                    #[cfg(feature = "std-surface")]
-                    {
-                        !ir.const_array_defs.contains_key(*name)
-                            && !ir.const_dense_defs.contains_key(*name)
-                    }
-                    #[cfg(not(feature = "std-surface"))]
-                    {
-                        // `name` is only consulted under `std-surface`
-                        // (const-array shadowing); touch it here so the
-                        // binding isn't flagged unused in the default build.
-                        let _ = name;
-                        true
-                    }
-                })
-                .map(|(k, v)| (k.clone(), *v))
-                .collect();
+            // A function has value ids of its own, so it takes no id of the module:
+            // a module `let` is refused (E2002), and a const array is read again from
+            // `const_array_defs` or `const_dense_defs` in the Ident arm below.
+            let mut fn_env: HashMap<String, ValueId> = HashMap::default();
             // RFC 0005 P0f Step 1 — fresh per-fn struct binding map.
             // Inherits outer module-scope bindings (so an outer
             // `let cfg = Config { ... }` is visible to inner field

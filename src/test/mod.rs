@@ -459,10 +459,9 @@ fn eval_test_fn(entry: &TestEntry, support: Option<&EvalSupport>) -> Result<(), 
         return Err(error.clone());
     }
 
-    // The discovery thread drops its project guard before workers run.
-    // Reinstall the captured registry on THIS thread before the re-parse,
-    // or an imported `Enum.Variant` stays a field access and eval reports
-    // the enum name as a missing imported constant.
+    // The discovery thread drops its project guard before workers run. Reinstall the captured
+    // registry on THIS thread before the re-parse, or an imported `Enum.Variant` stays a field
+    // access and eval reports the enum name as a missing imported constant.
     #[cfg(feature = "cross-module-imports")]
     let _enum_guard = support
         .and_then(|support| support.enums.clone())
@@ -479,6 +478,7 @@ fn eval_test_fn(entry: &TestEntry, support: Option<&EvalSupport>) -> Result<(), 
             .collect::<Vec<_>>()
             .join("; ")
     })?;
+    crate::type_checker::resolve::module_lets::refuse(&module, &entry.source_text)?;
 
     // Extract the test function name (strip the "file_stem::" prefix).
     let fn_name = entry.name.split("::").last().unwrap_or(&entry.name);

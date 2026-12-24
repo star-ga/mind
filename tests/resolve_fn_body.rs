@@ -146,3 +146,68 @@ fn named_alias_shape_param_resolves() {
         "a named-alias shape param must resolve when read in the body; got {errs:?}"
     );
 }
+
+/// `code: message` of each report about a name.
+fn name_reports(src: &str) -> Vec<String> {
+    let module = parse(src).expect("parse");
+    check_module_types_in_file(&module, src, Some("t.mind"), &Default::default())
+        .into_iter()
+        .filter(|d| ["E2002", "E2009", "E2012"].contains(&d.code))
+        .map(|d| format!("{}: {}", d.code, d.message))
+        .collect()
+}
+
+#[test]
+fn a_function_does_not_see_a_module_let() {
+    let read = "E2002: unknown identifier `g`";
+    for (src, want) in [
+        (
+            "let g = 4.0;\nfn f(x: f64) -> f64 { return g * x; }\n",
+            read,
+        ),
+        (
+            "fn f(x: f64) -> f64 { return g * x; }\nlet g = 4.0;\n",
+            read,
+        ),
+        (
+            "let mut g = 4;\nfn f() -> i64 { if g > 1 { return 1; } return 0; }\n",
+            read,
+        ),
+        ("let g = [1, 2];\nfn f() -> i64 { return g[0]; }\n", read),
+        ("let (g, h) = (1, 2);\nfn f() -> i64 { return g; }\n", read),
+        (
+            "module m { let g = 4; fn f() -> i64 { return g; } }\n",
+            read,
+        ),
+        (
+            "let g = 4;\nfn f() -> i64 { let k = g; let g = 1; return g + k; }\n",
+            read,
+        ),
+        (
+            "let mut g = 4;\nfn f() -> i64 { g = 5; return 1; }\n",
+            "E2002: assignment to undeclared variable `g`",
+        ),
+    ] {
+        let got = name_reports(src);
+        let message = got.first().unwrap_or_else(|| panic!("accepted: {src}"));
+        assert_eq!(got.len(), 1, "{src}{got:?}");
+        assert!(message.starts_with(want), "{src}{message}");
+        assert!(message.ends_with(
+            ": a function does not see a `let` outside of it; write `const g`, or give it as a parameter"
+        ), "{message}");
+    }
+}
+
+#[test]
+fn a_name_that_hides_a_module_let_and_a_script_stay_right() {
+    for src in [
+        "const g: i64 = 4;\nfn f() -> i64 { return g; }\n",
+        "let g = 4;\nfn f(g: i64) -> i64 { return g; }\n",
+        "let g = 4;\nfn f() -> i64 { let g = 1; return g; }\n",
+        "let g = 4;\nfn f() -> i64 { let mut s = 0; for g in 0..3 { s = s + g; } return s; }\n",
+        "let g = 4;\nfn f(o: Option<i64>) -> i64 { match o { Some(g) => g, None => 0 } }\n",
+        "fn f(a: i64) -> i64 { return a; }\nlet g = 4;\nf(g) + g\n",
+    ] {
+        assert_eq!(name_reports(src), [""; 0], "{src}");
+    }
+}

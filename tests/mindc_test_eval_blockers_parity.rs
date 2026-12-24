@@ -161,13 +161,14 @@ fn mindc_test(stem: &str, program: &str, expected: i64) -> (i32, String) {
     (out.status.code().unwrap_or(-1), text(&out))
 }
 
-/// Run `mindc test` on a MODULE-LEVEL program plus a `parity` test asserting
-/// `total == expected`.
+/// Run `mindc test` on a MODULE-LEVEL program that asserts `total == expected`
+/// behind its loop: a function does not see a module `let`, so the assert stands
+/// at the module level, and a failed one fails the `parity` test.
 fn mindc_test_module_total(stem: &str, program: &str, expected: i64) -> (i32, String) {
     let path = scratch(&format!("{stem}-expect{expected}")).join(format!("{stem}.mind"));
     let src = format!(
-        "{program}\n#[test]\nfn parity() {{\n    assert total == {expected}, \
-         \"total\";\n}}\n"
+        "{program}\nassert total == {expected}, \"total\";\n\n\
+         #[test]\nfn parity() {{\n    assert true, \"the module ran\";\n}}\n"
     );
     fs::write(&path, src).expect("write test source");
     let out = Command::new(common::require_mindc())
