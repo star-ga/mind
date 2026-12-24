@@ -9,7 +9,6 @@ import std.vec;
 import nb_ast;
 import nb_lastdef;
 import nb_lex_kinds;
-import nb_parse_skip;
 import nb_parse_type_end;
 import nb_parse_words;
 import nb_walk_ask;
@@ -32,10 +31,7 @@ import nb_walk_writes;
 //       `let mut VAR: i64 = LO - 1 ;  while VAR + 1 < HI { VAR = VAR + 1 ; BODY }`
 //       The increment is the FIRST body statement (top level -> it carries via the
 //       loop's phi), so a `continue` that jumps to the header still advances VAR on
-//       the next entry. The bottom form CANNOT support continue: `continue` skips a
-//       trailing increment, and an increment placed INSIDE the continue's if-branch
-//       does not carry out of the branch in this while model (verified: it hangs).
-//       Form (B) sidesteps that by keeping the increment top-level and unconditional.
+//       the next entry. In form (A) `continue` would skip the trailing increment.
 pub fn for_acc_declares_var(acc: Vec, buf: i64, var_lo: i64, var_hi: i64, i: i64) -> i64 {
     if i >= vec_len(acc) {
         return 0;
@@ -183,32 +179,35 @@ pub fn for_tok_binds(toks: Vec, buf: i64, p: i64, d: i64, open: i64, arm: i64, v
     1
 }
 // The `{` that opens the body of the loop whose header goes on at `p0`: the first one
-// outside parentheses that no `if`, `else` or `match` of a bound owns.
+// outside brackets that no `if` or `match` of a bound owns. `owed` counts their blocks.
 pub fn for_body_at(toks: Vec, buf: i64, p0: i64) -> i64 {
     let mut p: i64 = p0;
-    let mut pd: i64 = 0;
     let mut owed: i64 = 0;
     let mut at: i64 = 0 - 1;
     while at_eof(toks, p) + at < 0 {
         let k: i64 = tok_kind(toks, p);
         let mut q: i64 = p + 1;
-        if k == tk_lparen() {
-            pd = pd + 1;
-        }
-        if k == tk_rparen() {
-            pd = pd - 1;
-        }
-        if for_owes_block(toks, buf, p) == 1 {
-            owed = 1;
+        owed = owed + for_owes_block(toks, buf, p);
+        if for_nest(k) == 1 {
+            q = for_group_end(toks, q);
         }
         if k == tk_lbrace() {
-            at = for_body_or(p, pd + owed);
-            q = skip_balanced_brace(toks, p + 1, 1);
-            owed = 0;
+            at = for_body_or(p, owed);
+            owed = owed - 1;
         }
         p = q;
     }
     at
+}
+// Behind the bracket that closes the group of `p`.
+pub fn for_group_end(toks: Vec, p: i64) -> i64 {
+    let mut q: i64 = p;
+    let mut d: i64 = 1;
+    while d > at_eof(toks, q) * d {
+        d = d + for_nest(tok_kind(toks, q));
+        q = q + 1;
+    }
+    q
 }
 pub fn for_body_or(p: i64, inner: i64) -> i64 {
     if inner != 0 {
@@ -223,6 +222,9 @@ pub fn for_owes_block(toks: Vec, buf: i64, p: i64) -> i64 {
         return 1;
     }
     if k == tk_kw_else() {
+        if tok_kind(toks, p + 1) == tk_kw_if() {
+            return 0;
+        }
         return 1;
     }
     if k == tk_ident() {

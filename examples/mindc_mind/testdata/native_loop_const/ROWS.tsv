@@ -182,3 +182,25 @@ trace.continue	5	fn main() -> i64 { let i: i64 = 2; let mut s: i64 = 0; for i in
 trace.nested	16	fn main() -> i64 { let i: i64 = 2; let mut s: i64 = 0; for i in 0..4 { for i in 0..4 { if i > 2 { break; } s = s + i; } if s > 9 { continue; } s = s + 1; } return s + i; }
 trace.ended	20	fn main() -> i64 { let i: i64 = 2; let mut s: i64 = 0; for i in 0..4 { for i in 0..4 { s = s + i; } let q: i64 = s; if q > 9 { break; } for i in 0..2 { if i == 1 { continue; } s = s + q; } } return s + i; }
 trace.std.const	6	fn main() -> i64 { let mut s: i64 = 0; for MAX_DEPTH in 0..4 { s = s + MAX_DEPTH; } return s; }
+# The ends of the range hold an `if` or a `match` whose head holds another one: the body of the loop is the block behind all of theirs.
+head.end.if.in.if	37	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..if if c == 1 { true } else { false } { 3 } else { 9 } { s = s + K; } return s * 10 + K; }
+head.start.if.in.if	127	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in if if c == 1 { true } else { false } { 3 } else { 9 }..6 { s = s + K; } return s * 10 + K; }
+head.end.match.in.if	37	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..if match c { 1 => 3, _ => 9, } == 3 { 3 } else { 9 } { s = s + K; } return s * 10 + K; }
+head.start.match.in.if	127	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in if match c { 1 => 3, _ => 9, } == 3 { 3 } else { 9 }..6 { s = s + K; } return s * 10 + K; }
+head.end.if.in.match	37	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..match if c == 1 { 3 } else { 9 } { 3 => 3, _ => 9, } { s = s + K; } return s * 10 + K; }
+head.start.if.in.match	127	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in match if c == 1 { 3 } else { 9 } { 3 => 3, _ => 9, }..6 { s = s + K; } return s * 10 + K; }
+head.end.match.in.match	37	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..match match c { 1 => 3, _ => 9, } { 3 => 3, _ => 9, } { s = s + K; } return s * 10 + K; }
+head.start.match.in.match	127	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in match match c { 1 => 3, _ => 9, } { 3 => 3, _ => 9, }..6 { s = s + K; } return s * 10 + K; }
+head.end.else.if	37	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..if c == 2 { 9 } else if if c == 1 { true } else { false } { 3 } else { 8 } { s = s + K; } return s * 10 + K; }
+head.start.else.if	127	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in if c == 2 { 9 } else if if c == 1 { true } else { false } { 3 } else { 8 }..6 { s = s + K; } return s * 10 + K; }
+head.end.brackets	37	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..if (if (c == 1) { true } else { false }) { 3 } else { 9 } { s = s + K; } return s * 10 + K; }
+head.start.brackets	127	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in if (if (c == 1) { true } else { false }) { 3 } else { 9 }..6 { s = s + K; } return s * 10 + K; }
+head.end.three.deep	37	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..if if if c == 1 { true } else { false } { true } else { false } { 3 } else { 9 } { s = s + K; } return s * 10 + K; }
+head.start.three.deep	127	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in if if if c == 1 { true } else { false } { true } else { false } { 3 } else { 9 }..6 { s = s + K; } return s * 10 + K; }
+head.end.match.bool	37	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..if match c { 1 => true, _ => false, } { 3 } else { 9 } { s = s + K; } return s * 10 + K; }
+head.start.match.bool	127	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in if match c { 1 => true, _ => false, } { 3 } else { 9 }..6 { s = s + K; } return s * 10 + K; }
+head.end.call	37	const K: i64 = 7; fn idf(x: i64) -> i64 { return x; } fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..idf(if if c == 1 { true } else { false } { 3 } else { 9 }) { s = s + K; } return s * 10 + K; }
+head.start.call	127	const K: i64 = 7; fn idf(x: i64) -> i64 { return x; } fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in idf(if if c == 1 { true } else { false } { 3 } else { 9 })..6 { s = s + K; } return s * 10 + K; }
+head.end.compare	37	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..if if c == 1 { 2 } else { 0 } == 2 { 3 } else { 9 } { s = s + K; } return s * 10 + K; }
+head.start.compare	127	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in if if c == 1 { 2 } else { 0 } == 2 { 3 } else { 9 }..6 { s = s + K; } return s * 10 + K; }
+head.nested.loop	67	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for j in 0..2 { for K in 0..if if c == 1 { true } else { false } { 3 } else { 9 } { s = s + K; } } return s * 10 + K; }

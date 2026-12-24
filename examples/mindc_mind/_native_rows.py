@@ -140,7 +140,7 @@ _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # numbers with and without a prefix, and a number with a slot, an element or a call behind it.
 VALUE_TABLES = {"native_names/ROWS": 260, "native_names/WIDTHS": 166, "native_names/TYPES": 311,
                 "native_match_head/ROWS": 106, "native_match_head/WIDTHS": 349, "native_u64_f64/ROWS": 30, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204, "native_div/PLACE": 128,
-                "native_loop_const/ROWS": 179, "native_loop_const/MODULES": 124, "native_loop_const/PAIRS": 130, "native_loop_const/LET": 30,
+                "native_loop_const/ROWS": 200, "native_loop_const/MODULES": 124, "native_loop_const/PAIRS": 130, "native_loop_const/LET": 30,
                 "native_unary/ROWS": 58, "native_form_end/ROWS": 61, "native_std_trim/ROWS": 10,
                 "native_let_head/ROWS": 24, "native_array_count/ROWS": 22, "native_line_end/ROWS": 56, "native_type_store/ROWS": 54, "native_guards/ROWS": 6,
                 "native_unfinished/ROWS": 79, "native_numbers/ROWS": 271, "native_numbers/PARTS": 91}

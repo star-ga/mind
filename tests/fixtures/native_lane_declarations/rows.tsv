@@ -188,3 +188,9 @@ entry/u_let	lane.type.named	fn g(x: i64) -> i64 { return x; } fn main() -> unit 
 entry/u_arr	lane.type.named	fn main() -> unit { let a = [7, 8]; let y = a[1]; }
 entry/u_callret	lane.type.named	fn h() -> unit { } fn main() -> unit { return h(); }
 entry/return	REFUSED	fn main() { return; }
+loop/head_end_if_in_if	37	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..if if c == 1 { true } else { false } { 3 } else { 9 } { s = s + K; } return s * 10 + K; }
+loop/head_start_if_in_if	127	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in if if c == 1 { true } else { false } { 3 } else { 9 }..6 { s = s + K; } return s * 10 + K; }
+loop/head_end_else_if	37	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..if c == 2 { 9 } else if if c == 1 { true } else { false } { 3 } else { 8 } { s = s + K; } return s * 10 + K; }
+loop/head_start_else_if	127	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in if c == 2 { 9 } else if if c == 1 { true } else { false } { 3 } else { 8 }..6 { s = s + K; } return s * 10 + K; }
+loop/head_end_brackets	37	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..if (if (c == 1) { true } else { false }) { 3 } else { 9 } { s = s + K; } return s * 10 + K; }
+loop/head_start_brackets	127	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in if (if (c == 1) { true } else { false }) { 3 } else { 9 }..6 { s = s + K; } return s * 10 + K; }
