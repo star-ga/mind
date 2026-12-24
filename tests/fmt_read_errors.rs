@@ -2,12 +2,13 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! `mindc fmt` names the path, the operation and the error of the system when a read fails.
+//! `mindc fmt` and `mindc check` name the path and the error when a read fails.
 #![cfg(unix)]
 
 use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 mod common;
 
@@ -74,38 +75,57 @@ fn a_project_file_that_cannot_be_read_stops_the_command() {
     assert_eq!(after, source);
 }
 
+/// The exit status and all text of `mindc` with `args` in the folder `dir`. A command that waits is
+/// ended after a minute and fails the test.
+fn mindc(dir: &Path, args: &[&str], mode: Option<&str>) -> (Option<i32>, String) {
+    let log = dir.with_extension("log");
+    let sink = std::fs::File::create(&log).expect("log");
+    let mut cmd = Command::new(common::mindc_bin());
+    cmd.args(args)
+        .current_dir(dir)
+        .env_remove("MINDC_MIND_TOOLS");
+    cmd.envs(mode.map(|m| ("MINDC_MIND_TOOLS", m)));
+    cmd.stdout(sink.try_clone().expect("log")).stderr(sink);
+    let mut child = cmd.spawn().expect("run mindc");
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("wait") {
+            break status;
+        }
+        if start.elapsed() > Duration::from_secs(60) {
+            child.kill().and_then(|()| child.wait()).expect("end mindc");
+            panic!("{args:?} does not end");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let text = std::fs::read_to_string(&log).expect("log");
+    (status.code(), text)
+}
+
+fn pipe(path: &Path) {
+    let made = Command::new("mkfifo").arg(path).status();
+    assert!(made.expect("mkfifo").success());
+}
+
 /// Only a regular file is read, also when its name comes from a folder. A pipe with no writer has
-/// no end, so without the rule these commands wait: `timeout` gives 124 then.
+/// no end.
 #[test]
 fn a_name_in_a_folder_that_is_no_regular_file_is_refused_at_once() {
     let dir = common::scratch_dir("fmt_read_pipe");
-    let made = Command::new("mkfifo").arg(dir.join("x.mind")).status();
-    assert!(made.expect("mkfifo").success());
+    pipe(&dir.join("x.mind"));
     std::fs::write(dir.join("y.mind"), "fn f() {\n}\n").expect("write");
+    let fmt_words = "x.mind: cannot read: it is no regular file";
     for (args, mode, words) in [
-        (
-            ["fmt", "--check", "."],
-            None,
-            "x.mind: cannot read: it is no regular file",
-        ),
-        (
-            ["fmt", "--check", "."],
-            Some("compare"),
-            "x.mind: cannot read: it is no regular file",
-        ),
+        (["fmt", "--check", "."], None, fmt_words),
+        (["fmt", "--check", "."], Some("compare"), fmt_words),
         (
             ["check", "--no-lint", "."],
             None,
             "x.mind: it is no regular file",
         ),
     ] {
-        let mut cmd = Command::new("timeout");
-        cmd.arg("20").arg(common::mindc_bin()).args(args);
-        cmd.current_dir(&dir).env_remove("MINDC_MIND_TOOLS");
-        cmd.envs(mode.map(|m| ("MINDC_MIND_TOOLS", m)));
-        let out = cmd.output().expect("run mindc");
-        let text = String::from_utf8_lossy(&[out.stdout, out.stderr].concat()).into_owned();
-        assert_eq!(out.status.code(), Some(1), "{args:?}: {text}");
+        let (code, text) = mindc(&dir, &args, mode);
+        assert_eq!(code, Some(1), "{args:?}: {text}");
         assert!(text.contains(words), "{args:?}: {text}");
     }
 }
