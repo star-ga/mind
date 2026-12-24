@@ -25,7 +25,7 @@ first on `PATH`: one pass for each version is the same matrix as the hosted one.
 | `pqc_hybrid_signing` | `scripts/pqc_hybrid_ci.sh 1/2` and `scripts/pqc_hybrid_ci.sh 2/2` | Linux |
 | `pqc_hybrid_cli`, Linux row | `scripts/pqc_hybrid_cli_ci.sh` | Linux |
 | `ri_d1_mlir_free` | `scripts/ri_d1_mlir_free_gate.sh` (needs `strace`) | Linux |
-| `release_profile`, x86_64 row | the `docker run` of the job | Linux + Docker |
+| `release_profile`, the two x86_64 rows (glibc and musl) | the `docker run` of the job | Linux + Docker |
 | `arch_mind` | `scripts/arch_gate.sh` with the pinned scanner | Linux with access to the scanner |
 
 `scripts/preflight.sh --full` runs `format`, `mindcraft_check`, `build_test` (Linux), the three tiers, the
@@ -41,6 +41,7 @@ while a reference of a native-only fixture is proposed. No job of `ci.yml` runs 
 * `cross_substrate_identity` for `neon`, so also `mindfuzz_cross_runner_identity`, which compares both, and the
   `neon` lines of the native-only fixtures;
 * `release_profile` for Linux ARM64;
+* `macos_universal` and `attest` of `release.yml`: `lipo` with both halves run, and the attested build provenance;
 * `prior_run`, which reads the API of the hosting service.
 
 A local green also differs from a hosted green in the compiler: the hosted jobs install the nightly of the day.

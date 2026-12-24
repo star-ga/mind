@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A static musl file for x86-64 Linux: `mindc-linux-x64-musl.tar.gz`.** It needs no shared library, so it runs on Alpine Linux, where the glibc file does not start. `scripts/install.sh` takes it on a musl system. `mindc` knows a musl host as `x86_64-unknown-linux-musl`; a `target` that names musl is refused as before. Before a tag, `ci.yml` builds the file and runs `--version`, `check` and a native build on Alpine, and `installers.yml` does it through the installer.
+- **One macOS file for both processors: `mindc-macos-universal.tar.gz`.** It holds the two macOS binaries of the release, joined with `lipo`. The release stops unless `lipo -archs` names both and each half runs.
+- **Attested build provenance for every release file.** `gh attestation verify <file> --repo star-ga/mind --signer-workflow star-ga/mind/.github/workflows/release.yml` checks a download (docs/install.md). The release job runs this command on every file before it publishes.
+- **The files of a release stand in one list, `.github/release-files.tsv`.** `python3 scripts/check_release_gating.py --files <folder>` is red when one file is missing, is empty or does not match its `.sha256` file; `release.yml` runs it before the attestation, before the release and on the published release. Rule R12 of the same script keeps the build matrix, the notes and docs/install.md equal to the list.
+
 ## [0.10.8] - 2026-12-25
 
 ### Added

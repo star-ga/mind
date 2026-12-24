@@ -19,6 +19,9 @@ name: Installers
 # the installer's temporary directory, which the installer removes. The Windows leg
 # also checks the SHA256SUMS of the zip that Git Bash's sha256sum packed.
 #
+# The job `alpine` does the same for a musl system: it builds the static musl binary of
+# this tree and lets install.sh install it in an Alpine Linux container.
+#
 # This workflow is not in .github/required-ci-jobs.tsv. It tests a release that is
 # already published, so no release can require it.
 
@@ -28,12 +31,16 @@ on:
     paths:
       - 'scripts/install.sh'
       - 'scripts/install.ps1'
+      - 'src/target.rs'
+      - 'src/project/host_triple.rs'
       - '.github/actions/package-release/**'
       - '.github/workflows/installers.yml'
   pull_request:
     paths:
       - 'scripts/install.sh'
       - 'scripts/install.ps1'
+      - 'src/target.rs'
+      - 'src/project/host_triple.rs'
       - '.github/actions/package-release/**'
       - '.github/workflows/installers.yml'
   workflow_dispatch:
@@ -369,3 +376,77 @@ jobs:
           want="mind ${TAG#v}"
           test "$first" = "$want" || { echo "FAIL: the installed mindc printed '$first', expected '$want'"; exit 1; }
           echo "PASS: install.sh installed only mindc from the release layout; it printed '$first'"
+
+  alpine:
+    name: install.sh (Alpine Linux, musl)
+    needs: latest
+    runs-on: ubuntu-24.04
+    # No run history yet: one release build and two short containers. Re-size it with the
+    # slow-runner rule of ci.yml (build_test) once 20 runs exist.
+    timeout-minutes: 60
+    env:
+      # neutralize proxies
+      http_proxy: ""
+      https_proxy: ""
+      no_proxy: ""
+      TAG: ${{ needs.latest.outputs.tag }}
+      # The floor_image of the musl leg in release.yml.
+      ALPINE: docker.io/library/alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          targets: x86_64-unknown-linux-musl
+
+      - name: Build the static musl mindc of this tree (the release.yml command)
+        run: cargo build --release --locked --target x86_64-unknown-linux-musl --bin mindc --features "mlir-lowering mlir-build cross-module-imports autodiff evidence-mldsa evidence-slhdsa"
+
+      - name: Pack it in the release layout
+        uses: ./.github/actions/package-release
+        with:
+          binary: target/x86_64-unknown-linux-musl/release/mindc
+          archive: ${{ runner.temp }}/alpine/mindc-linux-x64-musl.tar.gz
+
+      # run_gate-exempt: scripts/install.sh - the installer is the product under test, not a gate; it prints no asserted=N line and the step after it decides the verdict
+      - name: The glibc mindc of the latest release runs on this runner
+        # The positive control for the last step: the same file must not start on Alpine.
+        run: |
+          set -euo pipefail
+          MIND_VERSION="$TAG" MIND_INSTALL_DIR="$RUNNER_TEMP/alpine/glibc" sh scripts/install.sh
+          "$RUNNER_TEMP/alpine/glibc/mindc" --version
+
+      - name: On Alpine, install.sh installs the musl mindc, it works, and the glibc mindc does not start
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/alpine"
+          sha256sum mindc-linux-x64-musl.tar.gz > mindc-linux-x64-musl.tar.gz.sha256
+          # install.sh calls `curl -fsSL <url> -o <file>`; this one copies the file that the URL names.
+          mkdir bin
+          printf '#!/bin/sh\ncp "/alpine/${2##*/}" "$4"\n' > bin/curl
+          chmod +x bin/curl
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e MIND_VERSION="$TAG" \
+            -v "$PWD:/alpine:ro" -v "$GITHUB_WORKSPACE/scripts:/scripts:ro" "$ALPINE" sh -eu -c "$(cat <<'ON_ALPINE'
+          fail() { echo "FAIL: $*"; exit 1; }
+          mkdir /tmp/work && cd /tmp/work
+          PATH="/alpine/bin:$PATH" MIND_INSTALL_DIR=/tmp/work/bin sh /scripts/install.sh > log 2>&1 || { cat log; fail "install.sh exited with an error"; }
+          cat log
+          grep -q 'asset=mindc-linux-x64-musl.tar.gz' log || fail "install.sh did not take the musl file"
+          grep -q 'SHA-256 verified' log || fail "install.sh did not report a verified checksum"
+          printf '%s\n' 'fn main() -> i64 {' '    let a: i64 = 40;' '    return a + 2;' '}' > hello.mind
+          ./bin/mindc --version > version || fail "mindc --version"
+          grep -q 'target=x86_64-unknown-linux-musl' version || { cat version; fail "mindc --version names no musl target"; }
+          ./bin/mindc check hello.mind || fail "mindc check"
+          ./bin/mindc build --backend native hello.mind --out hello || fail "the native build"
+          rc=0; ./hello || rc=$?
+          test "$rc" = 42 || fail "the native program exited $rc, want 42"
+          test -x /alpine/glibc/mindc || fail "the glibc mindc is not here"
+          if /alpine/glibc/mindc --version; then fail "the glibc mindc starts on Alpine: this container does not test musl"; fi
+          echo "PASS: on Alpine, install.sh took the musl file; --version, check and a native build pass; the glibc file does not start"
+          ON_ALPINE
+          )"

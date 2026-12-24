@@ -9,6 +9,7 @@
 #
 # No Rust toolchain required. Asset scheme matches .github/workflows/release.yml:
 #   mindc-linux-x64.tar.gz / mindc-linux-arm64.tar.gz
+#   mindc-linux-x64-musl.tar.gz   (musl systems, for example Alpine Linux; from v0.10.9)
 #   mindc-macos-x64.tar.gz / mindc-macos-arm64.tar.gz
 #   mindc-windows-x64.zip   (Windows users: use install.ps1 instead)
 # Each asset has a sibling <asset>.sha256 sidecar.
@@ -48,6 +49,12 @@ main() {
         aarch64|arm64) arch="arm64" ;;
         *) err "unsupported architecture '$arch_raw'" ;;
     esac
+
+    # The glibc file does not start on a musl system. There, `ldd --version` names musl.
+    if [ "$os" = linux ] && ldd --version 2>&1 | grep -qi musl; then
+        [ "$arch" = x64 ] || err "no pre-built musl binary for '$arch_raw' -- build from source"
+        arch="x64-musl"
+    fi
 
     asset="mindc-${os}-${arch}.tar.gz"
 

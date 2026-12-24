@@ -21,6 +21,11 @@ release asset, and installs `mindc` to `/usr/local/bin` when that directory is
 writable. Otherwise it installs to `~/.local/bin`. `MIND_INSTALL_DIR` overrides
 the directory.
 
+On a musl system the script takes the static musl file (x86_64 only, from
+v0.10.9). Alpine Linux has no `curl` at first: run `apk add curl` before the
+command above. For ARM64 with musl there is no pre-built binary, and the script
+stops with a message.
+
 Pin a tag with `MIND_VERSION`. The script reads no positional arguments. Set
 the variable on `sh`, the process that runs the script. A variable set before
 `curl` goes to `curl`, and the script installs the latest release.
@@ -140,7 +145,7 @@ clang-23`, and put `/usr/lib/llvm-23/bin` on `PATH`. On macOS:
    | macOS, both processors in one file | `mindc-macos-universal.tar.gz` |
    | Windows x86_64 | `mindc-windows-x64.zip` |
 
-   The musl file and the universal file exist from v0.10.8.
+   The musl file and the universal file exist from v0.10.9.
 
 3. Check the sibling `.sha256` file, and the attested build provenance (see below).
 4. Extract the archive into an empty directory. It holds the binary (`mindc`,
@@ -181,7 +186,7 @@ if ($actual -ne $expected) { throw "SHA-256 mismatch" }
 
 ## Verifying the attested build provenance
 
-From v0.10.8, every file of a release (each asset and each `.sha256` file) has an
+From v0.10.9, every file of a release (each asset and each `.sha256` file) has an
 attested build provenance. It is a statement, stored by GitHub, that names the
 SHA-256 of the file, this repository, the workflow that built it, the tag and the
 commit. Check a file with the [GitHub CLI](https://cli.github.com/):
@@ -263,6 +268,12 @@ mismatch, on a checksum file that is not a SHA-256 hash and on a failed
 checksum download, an install with no checksum file only on HTTP 404 with
 `MIND_ALLOW_UNVERIFIED=1`, a refusal of a tag that is no plain tag name, and no command run by any cut-off copy of the
 script read on standard input.
+
+A last job of `installers.yml` builds the static musl binary from the tree and
+serves it to `install.sh` in an Alpine Linux container. There the script must take
+the musl file, and the installed binary must pass `mindc --version`, `mindc check`
+and a native build whose program runs. The glibc binary of the latest release must
+not start in that container.
 
 ## Build from source
 
