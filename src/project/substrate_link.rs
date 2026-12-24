@@ -93,7 +93,6 @@ pub const SUBSTRATE_MODULES: &[&str] = &[
     "std.arena",
     "std.async",
     "std.bignum",
-    "std.bignum_float",
     "std.bignum_text",
     "std.blas",
     "std.chacha20_poly1305",

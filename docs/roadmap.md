@@ -871,8 +871,7 @@ deliberately, recorded here so nobody re-proposes them.
 
 **Status (2026-12-23).** Steps 1 and 2 are built: `std/bignum.mind`, `std/bignum_text.mind` and `std/rational.mind`, with the test project
 `tests/std_bignum/`. They run on the MLIR back end. The native back end refuses the import, because the modules are not in its std seed, so the
-comparison of both back ends is open. Steps 3 and 4 are open. `std/bignum_float.mind` with `tests/std_bignum_float/` gives the exact value of a float, the float
-nearest to an exact value, and the error of a float result in units of the last place.
+comparison of both back ends is open. Steps 3 and 4 are open.
 
 ### Rails
 
