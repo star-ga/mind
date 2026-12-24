@@ -83,7 +83,7 @@ The default native backend runs on x86-64 Linux only. On any other host, select 
 
 - **LLVM/MLIR 23** (latest) and **LLVM/MLIR 20** (oldest supported) (`mlir-opt`, `mlir-translate`, `clang`): the toolchains CI builds and tests the MLIR backend (`--backend mlir`) with. The default native backend needs none of them. MLIR 18 builds most programs but cannot bufferize a tensor carried across a loop or returned from several exits; `mindc` says so when it hits one
 - **MLIR tools**: Required for `mlir-exec` feature
-- **C compiler**: Required for FFI examples
+- **C compiler**: only for C code of your own. A MIND program that calls the C functions in the table of the native backend (libc and libcuda) needs no C compiler and no LLVM: see [Native C ABI lowering](docs/compiler/NATIVE_C_ABI_LOWERING.md). Other C functions go through `--backend mlir`
 
 ## Quick Start
 
