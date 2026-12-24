@@ -31,7 +31,15 @@ pub fn fm_new(m: i64, width: i64) -> i64 {
     f
 }
 
-// `indent_width=N` with N from 0 to 255, or -1.
+// Is `n` a width that docs/mindcraft/fmt.md permits?
+pub fn is_width(n: i64) -> i64 {
+    if n >= 1 && n <= 16 {
+        return 1;
+    }
+    0
+}
+
+// `indent_width=N` with N from 1 to 16, or -1.
 pub fn width_argument(a: i64, len: i64) -> i64 {
     let name: String = "indent_width=";
     if len <= name.len || len > name.len + 3 || bytes_eq(a, name.len, name.addr, name.len) == 0 {
@@ -47,7 +55,7 @@ pub fn width_argument(a: i64, len: i64) -> i64 {
         v = v * 10 + d;
         i = i + 1;
     }
-    if v > 255 {
+    if is_width(v) == 0 {
         return 0 - 1;
     }
     v
@@ -61,6 +69,7 @@ pub fn fm_message(f: i64) -> i64 {
     __mind_load_i64(f + 48)
 }
 
+// The canonical text of the module, or 0 when it is larger than its bound.
 fn print_module(f: i64, st: i64, items: i64) -> i64 {
     let p: i64 = __mind_load_i64(f + 16);
     let out: i64 = buf_new(__mind_load_i64(f + 32));
@@ -82,6 +91,9 @@ fn print_module(f: i64, st: i64, items: i64) -> i64 {
     }
     // Comments after the last item, or those of a file with no item.
     notes_to_line(p, st_lines(st));
+    if is_too_large(p) == 1 {
+        return 0;
+    }
     buf_trim_end_nl(out);
     if buf_len(out) > 0 {
         buf_push_byte(out, 10)
@@ -101,6 +113,15 @@ fn say_parse_error(f: i64, st: i64) -> i64 {
     buf_push_i64(b, st_err_pos(st));
     buf_push_str(b, ": ");
     buf_push_bytes(b, buf_addr(st_err_text(st)), buf_len(st_err_text(st)));
+    2
+}
+
+// The same words as in src/fmt/mod.rs.
+fn say_too_large(f: i64, len: i64) -> i64 {
+    let b: i64 = fm_message(f);
+    buf_push_str(b, "the new text would have more than ");
+    buf_push_i64(b, most_text(len));
+    buf_push_str(b, " bytes (64 for each byte of the source and 1 MiB more); the file is unchanged");
     2
 }
 
@@ -138,6 +159,9 @@ pub fn format_source(f: i64, src: i64, len: i64) -> i64 {
         return say_loose(fm_message(f), a, loose);
     }
     let out: i64 = print_module(f, a, items);
+    if out == 0 {
+        return say_too_large(f, len);
+    }
     __mind_store_i64(f + 40, out);
     if bytes_eq(src, len, buf_addr(out), buf_len(out)) == 1 {
         return 0;
@@ -148,6 +172,9 @@ pub fn format_source(f: i64, src: i64, len: i64) -> i64 {
         return say_unsafe(f, a);
     }
     let again: i64 = print_module(f, b, fresh);
+    if again == 0 {
+        return say_too_large(f, buf_len(out));
+    }
     if bytes_eq(buf_addr(again), buf_len(again), buf_addr(out), buf_len(out)) == 1 {
         return 1;
     }

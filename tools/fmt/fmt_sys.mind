@@ -53,6 +53,9 @@ pub fn err_long() -> i64 {
 pub fn err_owner() -> i64 {
     0 - 20009
 }
+pub fn err_range() -> i64 {
+    0 - 20012
+}
 pub fn err_proc() -> i64 {
     0 - 20010
 }
@@ -261,6 +264,9 @@ fn push_own_error(b: i64, r: i64) -> i64 {
     }
     if r - err_long() == 0 {
         return 1 + buf_push_str(b, "the file has another owner or group, so it is written in place, and that needs a name of at most 245 bytes");
+    }
+    if r - err_range() == 0 {
+        return 1 + buf_push_str(b, "in `[mindcraft.format]`, `indent_width` must be 1 to 16 and `max_line_length` 40 to 65535");
     }
     if r - err_proc() == 0 {
         return 1 + buf_push_str(b, "the file has another owner or group, so it is written in place, and that needs `/proc`");

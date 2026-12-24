@@ -111,6 +111,13 @@ These rules apply to `mindc fmt` and to `mindc check --fix`:
 - A `.mind` path that is a link to a file stays a link: its target gets the new
   text, in one step.
 
+`--diff` compares at most 2^28 pairs of an old and a new line. For more, it leaves out the equal lines at
+the start and at the end, and when that is not enough, it prints all lines between them as one change.
+
+The new text of a file has a bound: 64 bytes for each byte of the source and 1 MiB more. Each line has
+the whole indent of its depth, so a short source with many levels could ask for all memory. A source
+above the bound is refused with status 1, the bound is in the message, and the file is unchanged.
+
 Only a regular file is read. A pipe or a device with a `.mind` name in a folder is an error for that
 name (`it is no regular file`), and the other files are done. `mindc check` stops at such a name.
 
@@ -137,7 +144,8 @@ trailing_comma    = true # insert trailing comma on multi-line collections
 - Default: `4`.
 - Controls the number of spaces per indentation level. Tabs are never emitted.
 - Values below 1 or above 16 are rejected at configuration-load time with a
-  diagnostic.
+  diagnostic: `mindc fmt` exits with status 1 and changes no file, and `mindc check`
+  reports an error. A build does not read this option.
 
 #### `max_line_length`
 

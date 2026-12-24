@@ -21,6 +21,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use super::FmtError;
 use super::guard::Parsed;
 use crate::ast::{Module, Node};
 use crate::parser::directives::{active_set, directive_of};
@@ -89,6 +90,13 @@ impl TriviaMap {
     }
 }
 
+/// The most bytes of the new text for a source of `len` bytes: 64 for each byte and 1 MiB more. Each
+/// line gets the whole indent of its depth, so without a bound a short source could ask for all
+/// memory. In MIND: `most_text` of tools/fmt/fmt_state.mind.
+fn most_text(len: usize) -> usize {
+    len * 64 + (1 << 20)
+}
+
 struct Printer<'a> {
     out: String,
     cfg: &'a MindcraftFormatConfig,
@@ -113,7 +121,12 @@ struct Printer<'a> {
 }
 
 impl Printer<'_> {
+    /// Behind the bound no indent is written any more: the rest of the text grows with the source
+    /// only, and [`print_module`] refuses it.
     fn push_indent(&mut self) {
+        if self.out.len() > most_text(self.src.len()) {
+            return;
+        }
         let width = self.indent * self.cfg.indent_width as usize;
         self.out.extend(std::iter::repeat_n(' ', width));
     }
@@ -157,7 +170,15 @@ impl Printer<'_> {
 /// Emit a canonical MIND source string for a parsed source.
 ///
 /// `src` is the source as written; it gives the text of an `invariant` block.
-pub(super) fn print_module(parsed: &Parsed, cfg: &MindcraftFormatConfig, src: &str) -> String {
+///
+/// # Errors
+///
+/// Returns [`FmtError::TooLarge`] for a text above its bound.
+pub(super) fn print_module(
+    parsed: &Parsed,
+    cfg: &MindcraftFormatConfig,
+    src: &str,
+) -> Result<String, FmtError> {
     let (module, trivia, code) = parsed;
     let lines = LineIndex::build(src);
     let is_import = |node: &Node| matches!(node, Node::Import { .. });
@@ -198,13 +219,16 @@ pub(super) fn print_module(parsed: &Parsed, cfg: &MindcraftFormatConfig, src: &s
     }
     // Comments after the last item, or those of a file with no item.
     p.emit_trivia_to_line(src.lines().count());
+    if p.out.len() > most_text(src.len()) {
+        return Err(FmtError::TooLarge(most_text(src.len())));
+    }
 
     // Ensure exactly one trailing newline.
     p.out.truncate(p.out.trim_end_matches('\n').len());
     if !p.out.is_empty() {
         p.out.push('\n');
     }
-    p.out
+    Ok(p.out)
 }
 
 impl Printer<'_> {

@@ -118,13 +118,17 @@ pub fn run_fmt(paths: &[String], check: bool, diff: bool, stdin: bool, fix: bool
 }
 
 /// The options of the `Mind.toml` that governs the current directory, or the defaults. One that
-/// cannot be read is an error: with another indent width each file would change.
+/// cannot be read is an error, and so is an option out of its range: with another indent width each
+/// file would change.
 fn load_fmt_config() -> Result<MindcraftFormatConfig, String> {
     let Ok(root) = governing_project_root() else {
         return Ok(MindcraftFormatConfig::default());
     };
     let path = root.join("Mind.toml");
-    fs::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let text = fs::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    if let Some(why) = crate::fmt::options_refusal(&String::from_utf8_lossy(&text)) {
+        return Err(format!("cannot read {}: {why}", path.display()));
+    }
     Ok(load_manifest(&root).map_or_else(|_| Default::default(), |m| m.mindcraft.format))
 }
 

@@ -303,13 +303,13 @@ pub enum RuleSeverity {
 }
 
 /// RFC 0007 §5 — formatter settings. Zero-config gives the canonical
-/// layout; this block exists for deliberate house styles. Values are
-/// validated by ``mindc fmt`` at configuration-load time.
+/// layout; this block exists for deliberate house styles. ``mindc fmt`` and
+/// ``mindc check`` refuse a value out of its range (``fmt::in_range``).
 #[derive(Debug, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct MindcraftFormatConfig {
     /// Indent width in spaces. Canonical default 4; values <1 or >16
-    /// are rejected at load time.
+    /// are rejected by the two commands.
     #[serde(default = "default_format_indent")]
     pub indent_width: u8,
     /// Soft column limit for line wrapping. Canonical default 100.

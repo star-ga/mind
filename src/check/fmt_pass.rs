@@ -29,7 +29,15 @@ pub(super) fn check_fmt(
             out.push(unformattable(path, line, col, &reason.to_string()));
             return;
         }
-        Err(_) => return, // parse error — let type-check surface it
+        Err(crate::fmt::FmtError::ParseError(_)) => return, // let type-check surface it
+        Err(why) => {
+            let mut found = unformattable(path, 1, 1, &why.to_string());
+            if matches!(why, crate::fmt::FmtError::Options) {
+                found.severity = CheckSeverity::Error;
+            }
+            out.push(found);
+            return;
+        }
     };
 
     if formatted == source {
