@@ -38,6 +38,7 @@ MLIR, MACHINES = ("mlir-x86-64", "mlir-arm64"), tuple((XSI, line) for line in (
     "runs-on: ${{ matrix.runner }}", "runner: ubuntu-24.04 substrate: avx2", "runner: ubuntu-24.04-arm substrate: neon"))
 NO_CODE, CPU_ONLY = "no-code", "The open-source `mindc` in this repo emits for the CPU."
 
+EXAMPLES = ".github/actions/std-example-programs"
 # Gate key -> (what it reads, what a green row proves, the gate, ((job of ci.yml, end of its command, other texts), ...)).
 GATES = {
     "LC": (f"{CORPUS}/ROWS.tsv, KNOWN_GAPS.tsv", "check, native build and run give the verdict of the specification",
@@ -55,6 +56,8 @@ GATES = {
            "tests/cross_substrate_identity.rs", ((XSI, "--test cross_substrate_identity -- --nocapture", "cargo test"), *MACHINES)),
     "NM": (f"{NATIVE_ONLY}/*/reference_hashes.toml", "MLIR output has the hash of the reference file on x86-64 and on arm64",
            f"{MM}/native_canary_gate.py", ((XSI, "native_canary_gate.py --route mlir", "if: ${{ !cancelled() }}"), *MACHINES)),
+    "EX": ("examples/<name>/main.mind, the names that the gate runs", "the MLIR image exits with 0 and prints the known answer",
+           f"{EXAMPLES}/action.yml", (("std_mind_programs", f"uses: ./{EXAMPLES}"),)),
 }
 
 FLOAT = r"(?<![A-Za-z0-9])(?:bf16|f16|f32|f64)(?![A-Za-z0-9])"
@@ -294,6 +297,8 @@ def proofs(root: pathlib.Path) -> tuple[list[Proof], dict[str, dict]]:
     for r in filter(ran, _shape_rows(root)):
         text = read(root, f"{MM}/{r['fixture']}") if r["fixture"].startswith("testdata/") else r["fixture"]
         out.append(Proof("VS", r["id"], code_of(text), ("mlir-x86-64" if r.get("front_door") == "mlir" else "native-x86-64",)))
+    for name in some(re.findall(r"^ +run_example (\w+)$", read(root, GATES["EX"][2]), re.M), GATES["EX"][2]):
+        out.append(Proof("EX", name, code_of(read(root, f"examples/{name}/main.mind")), ("mlir-x86-64",)))
     return [p if p.key in ("XS", "NC", "NM") else dataclasses.replace(p, text=reached(p.text)) for p in out], table
 
 

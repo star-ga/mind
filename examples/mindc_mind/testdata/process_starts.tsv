@@ -313,6 +313,7 @@ scripts/run_gate.py	run_one	a gate of this repository: Python through the shim, 
 scripts/run_gate.py	_scratch_tree	a host tool (objdump, readelf, cc, as, objcopy, llvm-mc, patch, tar, time, prlimit, strace); git
 scripts/sdlc/lost_by_merge.py	sh	git (each caller passes git and its arguments)
 scripts/sdlc/lost_by_merge.py	is_text	git
+scripts/semantic_profile.py	history	git
 scripts/test_exec_semantics_gate.py	run_gate	bash or sh on a script
 scripts/test_exec_semantics_gate.py	tier_env_seen	a fake cargo script, or bash on the gate script
 scripts/test_gate_wiring.py	scratch	git

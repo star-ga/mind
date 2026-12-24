@@ -28,9 +28,17 @@ use = [
   { of = ["std/json_canon", "strict-int"], code = "let c: i64 = std.json_canon;", is = false },
   { of = ["std/json_canon", "strict-int"], code = "reuse std.json_canon;", is = false },
 ]
+# The version line of this list against a history of version lines: one number stands for one set of cells.
+versions = [
+  { label = "the same number with the same cells is green", log = "+# version {now} cells={same}", red = false },
+  { label = "an older number with other cells is green", log = "+# version {before} cells={other}\n-# version {before} cells={other}\n+# version {now} cells={same}", red = false },
+  { label = "a number that an older list used for other cells is red", log = "+# version {now} cells={other}\n-# version {now} cells={other}\n+# version {now} cells={same}", red = true },
+]
 # The list of this tree with one wrong cell (`at`, `cell`) or one wrong text (`old`, `new`), given to the judge: `want` is the
 # fault that it must name.
 judged = [
+  { label = "one changed cell with the old version is red", want = "the cells are not those of its version line", at = ["std/detmath", "float-strict", "mlir-x86-64"], cell = "no test" },
+  { label = "an example cited for a target that it does not run on is red", want = "no program EX:detmath_kat runs", at = ["std/detmath", "float-strict", "mlir-arm64"], cell = "works EX:detmath_kat" },
   { label = "a gap row turned to works is red", want = "(listed native-only-gap)", at = ["control/block_arg", "strict-int", "native-x86-64"], cell = "works LC:control/block_arg" },
   { label = "a gap that is not shown is red", want = "the listed native-only-gap is not shown", at = ["control/block_arg", "strict-int", "native-x86-64"], cell = "refused lane.source.block LC:control/block_arg" },
   { label = "a forbidden program turned to works is red", want = "does not show it", at = ["control/for_literal_pat", "strict-int", "check"], cell = "works LC:control/for_literal_pat" },
@@ -371,6 +379,20 @@ at = ["expressions/op_add", "strict-int", "native-x86-64"]
 cell = "no test"
 edits = [["tests/lang_conformance/ROWS.tsv", "expressions/op_add\taccept\taccept\t1\t", "expressions/op_add\taccept\taccept\t-\t"]]
 
+[[planted]]
+label = "a source that changes a cell and leaves the version is red"
+want = "a cell changed and the version is still"
+edits = [["tests/lang_conformance/ROWS.tsv", "expressions/op_add\taccept\taccept\t1\t", "expressions/op_add\taccept\taccept\t-\t"]]
+[[planted]]
+label = "an example program that CI does not run any more shows nothing"
+at = ["std/detmath", "float-strict", "mlir-x86-64"]
+cell = "no test"
+edits = [[".github/actions/std-example-programs/action.yml", "        run_example detmath_kat\n", ""]]
+[[planted]]
+label = "a job that does not run the example programs is red"
+want = "EX: job std_mind_programs of ci.yml does not run"
+edits = [[".github/workflows/ci.yml", "uses: ./.github/actions/std-example-programs", "uses: ./.github/actions/std-fs-checked"]]
+
 # Programs of the gates, with the target where the gate demands their value (true) or does not (false), and the keys that
 # take a value-shape row out of the front door run.
 [runs]
@@ -394,4 +416,6 @@ rows = [
   ["NM", "collatz", "mlir-x86-64", false],
   ["XS", "collatz", "mlir-arm64", true],
   ["XS", "native-int-div-rem", "mlir-x86-64", false],
+  ["EX", "detmath_kat", "mlir-x86-64", true],
+  ["EX", "detmath_kat", "native-x86-64", false],
 ]

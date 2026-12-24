@@ -16,6 +16,8 @@ tables and the source; the docs-claims job is red when it is not fresh. Do not e
 - `; gap <class>: <key>` (below: `*`): a known difference from the specification, as the gap table has it. With
   `not supported` it means: the specification forbids the program, and the compiler does not catch it.
 - An import needs no read, also in `std/<name>`: `works` says that the target takes the module, not that each function is right.
+- The head of the tsv has the version of the list. `--write` gives it the next number when a cell changed; the check is red
+  when a cell changed and the number did not. Name the version when you cite a cell.
 - `tensor-op/<name>`: a row of the registry `src/ops/core_v1.rs`. This list looks for no program that uses it.
 - Edge cases (division by zero, `u64` division, NaN) are not cells: read `docs/determinism.md` and `docs/errors.md`.
 
@@ -35,9 +37,10 @@ ends are a part of the commercial MIND runtime and are not measured here.
 | NC | `examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv` | a gated fixture gives the reference output; a refused one the listed key | `examples/mindc_mind/native_canary_gate.py` | `mindcraft_self_host` |
 | XS | `tests/cross_substrate_identity/*/reference_hashes.toml` | MLIR output has the committed hash on x86-64 and on arm64 | `tests/cross_substrate_identity.rs` | `cross_substrate_identity` |
 | NM | `tests/native_canaries/fixtures/*/reference_hashes.toml` | MLIR output has the hash of the reference file on x86-64 and on arm64 | `examples/mindc_mind/native_canary_gate.py` | `cross_substrate_identity` |
+| EX | `examples/<name>/main.mind, the names that the gate runs` | the MLIR image exits with 0 and prints the known answer | `.github/actions/std-example-programs/action.yml` | `std_mind_programs` |
 
 A source that no gate keeps true gives no `works`. The head of the tsv names the stamped sources, each with its hash. Not
-stamped: the programs that `XS`, `NM`, `NC` and `VS` cells name, the modules that a gate imports, `ci.yml` and the error codes
+stamped: the programs that `XS`, `NM`, `NC`, `VS` and `EX` cells name, the modules that a gate imports, `ci.yml` and the error codes
 in `src/`; there only a change that alters a cell makes the list stale. Of `docs/determinism.md` only the sentence on the CPU is
 read, and the check is red when it is gone. Not read: `tests/conformance/cpu_baseline` and `tests/conformance/gpu_profile`
 (its program wants `backend unavailable`).
@@ -63,18 +66,18 @@ An operator or a tensor operation has one row for each operand class, thus it ca
 | check | 212 | 83 | 41 | 260 | 596 |
 | check-mind | 195 | 65 | 76 | 260 | 596 |
 | native-x86-64 | 155 | 127 | 60 | 254 | 596 |
-| mlir-x86-64 | 66 | 0 | 141 | 389 | 596 |
+| mlir-x86-64 | 68 | 0 | 141 | 387 | 596 |
 | mlir-arm64 | 65 | 0 | 141 | 390 | 596 |
 | interpreter | 17 | 0 | 101 | 478 | 596 |
-| all | 710 | 275 | 560 | 2031 | 3576 |
+| all | 712 | 275 | 560 | 2029 | 3576 |
 
 ## Totals by profile
 
 | profile | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| strict-int | 625 | 214 | 482 | 1637 | 2958 |
+| strict-int | 626 | 214 | 482 | 1636 | 2958 |
 | q16 | 8 | 4 | 0 | 90 | 102 |
-| float-strict | 77 | 54 | 69 | 274 | 474 |
+| float-strict | 78 | 54 | 69 | 273 | 474 |
 | relaxed | 0 | 3 | 9 | 30 | 42 |
 
 ## control/
@@ -470,16 +473,17 @@ No test on any target: `isize`, `usize`.
 
 | name | profile | what | check | check-mind | native-x86-64 | mlir-x86-64 | mlir-arm64 |
 |---|---|---|---|---|---|---|---|
+| `detmath` | float-strict | import of `std.detmath` | no test | no test | no test | works | no test |
 | `io` | strict-int | import of `std.io` | works | works | works | works | works |
 | `json` | strict-int | import of `std.json` | no test | no test | no test | works | works |
 | `json_canon` | strict-int | import of `std.json_canon` | no test | no test | refused | works | works |
 | `map` | strict-int | import of `std.map` | works | works | works | no test | no test |
-| `string` | strict-int | import of `std.string` | works | works | works | no test | no test |
+| `string` | strict-int | import of `std.string` | works | works | works | works | no test |
 | `vec` | strict-int | import of `std.vec` | works | works | works | no test | no test |
 
 No cell works and none is refused: interpreter.
 
-No test on any target: `aes_gcm`, `arena`, `async`, `bignum`, `bignum_text`, `blas`, `chacha20_poly1305`, `cli`, `cpu_affinity`, `cpu_affinity_sys`, `detmath`, `dns`, `ecdsa_p256`, `entropy`, `evidence`, `evidence_mic`, `fs`, `fs_checked`, `hkdf`, `hpack`, `http`, `http2_frame`, `https`, `https_http1`, `https_io`, `https_probe`, `https_record`, `https_url`, `io_canon`, `iouring`, `keccak`, `llvm`, `mic_record`, `mic_record_table`, `mic_record_wire`, `mic_results`, `mlir`, `mlkem768`, `net`, `os_evidence`, `posix`, `posix_sys`, `process`, `procgroup`, `procgroup_sys`, `procgroup_text`, `rational`, `reactor`, `regex`, `ring`, `rsa_pss`, `sha256`, `sha512`, `time`, `tls13_client_api`, `tls13_client_core`, `tls13_client_hello`, `tls13_finished`, `tls13_handshake`, `tls13_keyschedule`, `tls13_record`, `toml`, `tui`, `x25519`, `x25519mlkem768`, `x509`, `x509_bignum`, `x509_bundle`, `x509_der`, `x509_evidence`, `x509_ext`, `x509_name`, `x509_p384`, `x509_path`, `x509_sig`.
+No test on any target: `aes_gcm`, `arena`, `async`, `bignum`, `bignum_text`, `blas`, `chacha20_poly1305`, `cli`, `cpu_affinity`, `cpu_affinity_sys`, `dns`, `ecdsa_p256`, `entropy`, `evidence`, `evidence_mic`, `fs`, `fs_checked`, `hkdf`, `hpack`, `http`, `http2_frame`, `https`, `https_http1`, `https_io`, `https_probe`, `https_record`, `https_url`, `io_canon`, `iouring`, `keccak`, `llvm`, `mic_record`, `mic_record_table`, `mic_record_wire`, `mic_results`, `mlir`, `mlkem768`, `net`, `os_evidence`, `posix`, `posix_sys`, `process`, `procgroup`, `procgroup_sys`, `procgroup_text`, `rational`, `reactor`, `regex`, `ring`, `rsa_pss`, `sha256`, `sha512`, `time`, `tls13_client_api`, `tls13_client_core`, `tls13_client_hello`, `tls13_finished`, `tls13_handshake`, `tls13_keyschedule`, `tls13_record`, `toml`, `tui`, `x25519`, `x25519mlkem768`, `x509`, `x509_bignum`, `x509_bundle`, `x509_der`, `x509_evidence`, `x509_ext`, `x509_name`, `x509_p384`, `x509_path`, `x509_sig`.
 
 ## kernel/
 
