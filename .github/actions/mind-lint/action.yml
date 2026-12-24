@@ -102,6 +102,14 @@ runs:
         limit stars 0 "$deep"; limit quote 0 a.mind; limit fifo 3 a.mind; limit fifo 3 --fix a.mind; kind open_group 0 a.mind; kind linked 0 ../link/main.mind; kind latin 1 src/main.mind
         limit unnamed 1 --fix l.mind; STD="$W/no" limit nostd 3 v.mind; STD="$W/no" limit nostd 3 --fix v.mind # a name that the memory map of the system does not give back
         fill below; lint "$W/t/$low" a.mind; [ "$s" = 3 ] || fail "no project was found 1400 folders above, and the status is $s"; kinds=$((kinds + 1))
+        # Links that lead out of a dependency: the count of calls grows with its files plus its links, not with their product.
+        if command -v strace > /dev/null; then
+          rm -rf "$W/walk"; mkdir -p "$W/walk/p" "$W/walk/q"; : > "$W/walk/out.txt"
+          ( umask 022; cd "$W/walk"; printf '[package]\nname = "p"\nversion = "0.1.0"\n[build]\nentry = "main.mind"\n[dependencies]\nq = { path = "../q" }\n' > p/Mind.toml; printf 'import q.u;\nfn main() -> i64 {\n    g()\n}\n' > p/main.mind
+            printf '[package]\nname = "q"\nversion = "0.1.0"\n[build]\nentry = "u.mind"\n' > q/Mind.toml; printf 'pub fn g() -> i64 {\n    1\n}\n' > q/u.mind; for i in $(seq 300); do : > "q/t$i.txt"; ln -s ../out.txt "q/l$i.txt"; done; chmod -R go-w . )
+          ( cd "$W/walk/p"; strace -f -qq -o "$W/trace" -e trace=newfstatat "$W/lint.native" --std-dir="$STD" main.mind > "$W/lint.out" 2> "$W/lint.err" || true ); n="$(wc -l < "$W/trace")"
+          [ "$n" -gt 900 ] && [ "$n" -lt 8000 ] || fail "300 links and 300 files need $n calls"
+        fi
         [ "$kinds" = "$KINDS" ] || fail "$kinds runs on kinds of files, want $KINDS"
         # A request with the text of one file, and a second file, which is only a source. With a manifest there is no answer, and with a file that does not parse.
         rec() { printf "\\x$(printf %02x "${#1}")\0\0\0\0\0\0\0%s" "$1"; }

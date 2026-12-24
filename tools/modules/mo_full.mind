@@ -8,6 +8,7 @@
 
 import front_buf;
 import front_mem;
+import front_names;
 import mo_path;
 import mo_state;
 import mo_sys;
@@ -97,30 +98,43 @@ pub fn mo_far() -> i64 {
     0 - 1000
 }
 
-// Add each file below the folder to `l`: [0] path  [8] inode.
-fn mo_list_files(mo: i64, folder: i64, l: i64) -> i64 {
+// The number of the device and the inode of the state `s` in the map `ids`. Its mark is the path of
+// the file, or `mo_twice()`.
+fn mo_identity(mo: i64, ids: i64, s: i64) -> i64 {
+    let a: i64 = mem_alloc(mo_mem(mo), 16);
+    bytes_copy(a, s, 16);
+    stab_sym(ids, a, 16)
+}
+
+// The result for a file with two names in the searched folder: the link tells which, and nobody
+// reads it.
+fn mo_twice() -> i64 {
+    mo_far() - 1
+}
+
+// Add each file below the folder to the map `ids`. The inode of an entry of a folder is another one
+// than that of the file on some file systems, so the state of each file is asked, one time.
+fn mo_map_files(mo: i64, folder: i64, ids: i64) -> i64 {
     let d: i64 = mo_list(mo);
+    let s: i64 = mem_alloc(mo_mem(mo), 256);
     mo_read_folder(mo, mo_name_addr(mo, folder), d);
     let mut i: i64 = 0;
     while i < grow_len(d) {
         let e: i64 = grow_get(d, i);
-        let kind: i64 = mo_get(e, 8);
-        if kind != 10 {
+        if mo_get(e, 8) != 10 {
             let path: i64 = mo_join(mo, folder, mo_name_addr(mo, mo_get(e, 0)), mo_name_len(mo, mo_get(e, 0)));
-            let mut k: i64 = 1;
-            if kind == 4 {
-                k = 2;
+            let r: i64 = mo_stat_path(s, mo_name_addr(mo, path), 0);
+            let kind: i64 = (mo_stat_mode(s) >> 12) & 15;
+            if r == 0 && kind == 4 {
+                mo_map_files(mo, path, ids)
             }
-            if kind == 0 {
-                k = mo_kind(mo, mo_name_addr(mo, path), 0);
-            }
-            if k == 2 {
-                mo_list_files(mo, path, l)
-            }
-            if k == 0 || k == 1 {
-                mo_put(e, 0, path);
-                mo_put(e, 8, mo_get(e, 16));
-                grow_push(l, e)
+            if r == 0 && kind != 4 && kind != 10 {
+                let id: i64 = mo_identity(mo, ids, s);
+                if stab_marks(ids, id) == 0 {
+                    stab_set_marks(ids, id, path)
+                } else {
+                    stab_set_marks(ids, id, mo_twice())
+                }
             }
         }
         i = i + 1;
@@ -148,10 +162,10 @@ fn mo_search_folder(mo: i64, n: i64) -> i64 {
 }
 
 // The full path of the file behind the link `n`. No call that both back ends have reads a link,
-// so the file is searched by its identity. The list of files is made once for a folder.
+// so the file is searched by its identity. The map of the files is made once for a folder: the work
+// for all links grows with the count of the files and the count of the links, not with their product.
 fn mo_link_target(mo: i64, n: i64) -> i64 {
     let s: i64 = mem_alloc(mo_mem(mo), 256);
-    let t: i64 = mem_alloc(mo_mem(mo), 256);
     let r: i64 = mo_stat_path(s, mo_name_addr(mo, n), 1);
     if r < 0 {
         return r;
@@ -159,30 +173,11 @@ fn mo_link_target(mo: i64, n: i64) -> i64 {
     let folder: i64 = mo_search_folder(mo, n);
     if mo_get(mo, 216) - folder != 0 {
         mo_put(mo, 216, folder);
-        mo_put(mo, 224, mo_list(mo));
-        mo_list_files(mo, folder, mo_get(mo, 224))
+        mo_put(mo, 224, stab_new(mo_mem(mo)));
+        mo_map_files(mo, folder, mo_get(mo, 224))
     }
-    let l: i64 = mo_get(mo, 224);
-    let mut found: i64 = 0;
-    let mut look: i64 = 0;
-    // Some file systems show another inode in the folder than for the file.
-    while look < 2 && found == 0 {
-        let mut i: i64 = 0;
-        while i < grow_len(l) {
-            let e: i64 = grow_get(l, i);
-            if look == 1 || mo_get(e, 8) - __mind_load_i64(s + 8) == 0 {
-                if mo_stat_path(t, mo_name_addr(mo, mo_get(e, 0)), 0) == 0 && mo_same_file(s, t) == 1 {
-                    if found != 0 {
-                        // Two names of one file: the link tells which, and nobody reads it.
-                        return mo_far() - 1;
-                    }
-                    found = mo_get(e, 0);
-                }
-            }
-            i = i + 1;
-        }
-        look = look + 1;
-    }
+    let ids: i64 = mo_get(mo, 224);
+    let found: i64 = stab_marks(ids, mo_identity(mo, ids, s));
     if found == 0 {
         return mo_far();
     }
