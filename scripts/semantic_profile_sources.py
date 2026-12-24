@@ -22,7 +22,7 @@ sys.dont_write_bytecode = True  # the tree tracks no Python build products
 import native_lane_op_differential_smoke as opdiff  # noqa: E402
 from _lang_conformance_corpus import CorpusError, load_gaps, load_rows  # noqa: E402
 from _native_canary_table import IMPORT, fixture_roots, fn_text, inventory_error, load_table, reference, source_text  # noqa: E402
-from _value_shape_data import EXIT_CASES_BASE  # noqa: E402
+from _value_shape_data import EXIT_CASES_BASE, HOST_REFUSES  # noqa: E402
 from lang_conformance_cd_gate import load_gaps as load_cd_gaps  # noqa: E402
 from workflow_scan import workflow_jobs  # noqa: E402
 
@@ -267,7 +267,7 @@ def proofs(root: pathlib.Path) -> tuple[list[Proof], dict[str, dict]]:
     out = [Proof("OD", c.cid, code_of(c.source), MLIR + ("native-x86-64",) * (not c.allow_native_refusal)
                  + ("interpreter",) * (not c.expect_eval)) for c in opdiff.build_corpus()
            if not c.modules and c.expect_exit != opdiff.TRAP_EXIT]  # a trap shows no value: each type gives the same status
-    out += [Proof("VS", cid, code_of(src), ("native-x86-64", "mlir-x86-64")) for cid, src, _ in EXIT_CASES_BASE]
+    out += [Proof("VS", cid, code_of(src), ("native-x86-64",) * (cid not in HOST_REFUSES) + ("mlir-x86-64",)) for cid, src, _ in EXIT_CASES_BASE]
     table = {r["id"]: r for r in some(load_table(root / CANARIES), CANARIES)}
     if wrong := inventory_error(root / FIXTURES, list(table.values())):
         raise CorpusError(wrong)

@@ -14,3 +14,8 @@ examples/mindc_mind/nb_std_trim.mind
 examples/mindc_mind/nb_lex_scan.mind
 examples/mindc_mind/nb_lex_main.mind
 examples/mindc_mind/nb_stack_budget.mind
+# Parser parts in modules of their own: `while` loops and value blocks, which the bare parser refuses by name.
+examples/mindc_mind/nb_parse_for_step.mind
+examples/mindc_mind/nb_parse_form.mind
+examples/mindc_mind/nb_parse_item.mind
+examples/mindc_mind/nb_parse_let.mind

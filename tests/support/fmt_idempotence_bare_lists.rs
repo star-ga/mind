@@ -72,6 +72,13 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
     "examples/mindc_mind/nb_parse_policy.mind",
     // Recursive parser core, `match`: a `<<` reaches the bare refusal.
     "examples/mindc_mind/nb_parse_match.mind",
+    // Parts in modules of their own: a mask, a flag union or a shift is their first refused form.
+    "examples/mindc_mind/nb_exit.mind",
+    "examples/mindc_mind/nb_number.mind",
+    "examples/mindc_mind/nb_parse_for_names.mind",
+    "examples/mindc_mind/nb_value_type.mind",
+    "examples/mindc_mind/nb_walk_ask.mind",
+    "examples/mindc_mind/nb_walk_writes.mind",
     // Group family fixtures (kinds 87-89): `&` / `>>` / `<<` reach the bare refusal.
     "examples/mindc_mind/testdata/native_avx2/f_check.mind",
     "examples/mindc_mind/testdata/native_avx2/f_e_shape.mind",

@@ -79,7 +79,7 @@ TOOLS = {
 # llvm-mc / llvm-objcopy: only beside $MLIR_OPT when it is set, else the LLVM 20 dir, then PATH (LLVM 23 leg).
 LLVM_PATH = str(pathlib.Path(os.environ["MLIR_OPT"]).parent) if os.environ.get("MLIR_OPT") else os.pathsep.join([str(pathlib.Path(TOOLS["MLIR_OPT"]).parent), os.environ.get("PATH", os.defpath)])
 
-from _value_shape_data import EXIT_CASES_BASE  # noqa: E402
+from _value_shape_data import EXIT_CASES_BASE, HOST_REFUSES, host_refusal  # noqa: E402
 EXIT_CASES = list(EXIT_CASES_BASE)  # rows below add to it
 GROUP_SUM = "testdata/native_avx2/group_sum_"
 # Group-sum rows (kinds 87/88): every fixture runs here (AVX2 path) and under qemu
@@ -438,8 +438,8 @@ def _build(mindc: str, src: pathlib.Path, out: pathlib.Path, native: bool, env: 
     return r.returncode, r.stderr
 
 
-def _run(exe: pathlib.Path, argv: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(core_limit_argv(["/usr/bin/prlimit", "--as=2147483648", "--", str(exe), *argv]),
+def _run(exe: pathlib.Path, argv: list[str], bounded: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(core_limit_argv([*["/usr/bin/prlimit", "--as=2147483648", "--"][:3 * bounded], str(exe), *argv]),
                           capture_output=True, timeout=60, env={"LC_ALL": "C"})
 
 
@@ -669,13 +669,13 @@ def main() -> int:
             seen = []
             for native in (True, False):
                 exe = case_dir / ("native" if native else "mlir")
-                rc, err = _build(mindc, source, exe, native, env)
+                rc, err = host_refusal(cid, native, _build(mindc, source, exe, native, env), lambda: direct_compile(source, pathlib.Path(args.compiler), exe).returncode)
                 if native and not printing and cid.startswith("print_"):  # the refusal IS the native result
                     seen.append("ok" if rc == 3 and "(lane.source.print)" in err else f"build={rc}"); continue
                 if rc != 0:
                     seen.append(f"build={rc}: {err.strip().splitlines()[-1] if err.strip() else ''}")
                     continue
-                r = _run(exe, argv)
+                r = _run(exe, argv, not (native and cid in HOST_REFUSES))  # an image of the direct feed has the large arena
                 ok_out = want_out is None or r.stdout == want_out
                 ok = r.returncode == want_exit and ok_out and r.stderr == b""
                 seen.append("ok" if ok else f"exit={r.returncode} stdout={'=' if ok_out else '!='}")

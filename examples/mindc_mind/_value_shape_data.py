@@ -3,16 +3,31 @@
 """Data rows of native_lane_value_shapes_smoke.py, moved out so that the smoke keeps free lines.
 
 EXIT_CASES_BASE: (id, source, expected exit status) rows. A store result is the defined value 0.
-BANK_*, EPI_FORMS*: expected bytes and objdump forms of the AVX2 bank rows. Pure data: no behaviour.
+BANK_*, EPI_FORMS*: expected bytes and objdump forms of the AVX2 bank rows. Data, and the one rule for a row that the host refuses.
 """
 import pathlib
 
 
+def _walk_rows() -> list[list[str]]:
+    text = (pathlib.Path(__file__).parent / "testdata/value_shape_walk_rows.tsv").read_text(encoding="utf-8")
+    return [line.split("\t") for line in text.splitlines() if not line.startswith("#")]
+
+
 def walk_cases() -> list[tuple[str, str, int]]:
     """The rows for the shared walk over a body, in the form of EXIT_CASES_BASE."""
-    text = (pathlib.Path(__file__).parent / "testdata/value_shape_walk_rows.tsv").read_text(encoding="utf-8")
-    rows = [line.split("\t") for line in text.splitlines() if not line.startswith("#")]
-    return [(name, src.replace("\\n", "\n"), int(want)) for name, want, src in rows]
+    return [(row[0], row[2].replace("\\n", "\n"), int(row[1])) for row in _walk_rows()]
+
+
+# id -> the key with which `mindc build --backend native` refuses the program; the compiler image alone builds it.
+HOST_REFUSES = {row[0]: row[3] for row in _walk_rows() if len(row) > 3}
+
+
+def host_refusal(cid: str, native: bool, built: tuple[int, str], image_alone) -> tuple[int | str, str]:
+    """The (status, stderr) of a build. A row of HOST_REFUSES needs the refusal with its key first, then the image alone builds it."""
+    key = HOST_REFUSES.get(cid) if native else None
+    if key is None:
+        return built
+    return (image_alone(), "") if built[0] == 3 and f"({key})" in built[1] else (f"{built[0]}, want the refusal {key}", built[1])
 
 
 DIRTY = (

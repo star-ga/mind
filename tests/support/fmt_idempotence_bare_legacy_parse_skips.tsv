@@ -273,7 +273,6 @@ examples/mindc_mind/testdata/native_avx2/group_sum_remainder.mind
 # 0.10.3 lane parts and fixtures: `while` loops, typed params and intrinsics are std-surface
 # grammar, so the bare parser stops first (measured legacy-parse, bare tier, key 358705e65cfe).
 examples/mindc_mind/nb_branch_memo.mind
-examples/mindc_mind/nb_exit.mind
 # Its statement-list walk is a `while` loop (measured legacy-parse, bare tier, key ed4a76d76a82).
 examples/mindc_mind/nb_exit_carry.mind
 examples/mindc_mind/nb_narrow_rebind.mind
@@ -403,3 +402,20 @@ examples/mindc_mind/testdata/guard_run_rows/guard_run_bind_d2.mind
 examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d1.mind
 examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d2.mind
 examples/mindc_mind/testdata/guard_run_rows/guard_run_order_d3.mind
+# Parts of the native lowering in modules of their own: `while` loops and value blocks are std-surface grammar (measured legacy-parse, bare tier).
+examples/mindc_mind/nb_code_window.mind
+examples/mindc_mind/nb_const_names.mind
+examples/mindc_mind/nb_lane_rules.mind
+examples/mindc_mind/nb_line_end.mind
+examples/mindc_mind/nb_name_reach.mind
+examples/mindc_mind/nb_names.mind
+examples/mindc_mind/nb_note_class.mind
+examples/mindc_mind/nb_note_words.mind
+examples/mindc_mind/nb_paren.mind
+examples/mindc_mind/nb_route.mind
+examples/mindc_mind/nb_struct_order.mind
+examples/mindc_mind/nb_table.mind
+examples/mindc_mind/nb_twin_binds.mind
+examples/mindc_mind/nb_value_elem.mind
+examples/mindc_mind/nb_value_width.mind
+examples/mindc_mind/nb_width_env.mind
