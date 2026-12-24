@@ -1,0 +1,118 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: one stable sort for all lists of the package, n log n steps.
+// What the words of a list are, and by what they are sorted: 0 records by their first word,
+// a number; 1 records by their first word, a path; 2 names by their bytes; 3 addresses of words in
+// a text by the bytes of the word.
+
+import lint_bytes;
+import lint_path;
+
+fn lint_sort_order(by: i64, x: i64, y: i64) -> i64 {
+    if by == 2 {
+        return lint_path_bytes_order(x, y);
+    }
+    if by == 3 {
+        return lint_sort_words(x, y);
+    }
+    let a: i64 = __mind_load_i64(x);
+    let b: i64 = __mind_load_i64(y);
+    if by == 1 {
+        return lint_path_compare(a, b);
+    }
+    if a < b {
+        return 0 - 1;
+    }
+    a - b
+}
+
+// The order of the words at two addresses. A word ends before the first byte that is none of a word.
+fn lint_sort_words(x: i64, y: i64) -> i64 {
+    let mut i: i64 = 0;
+    while lint_word_byte(__mind_load_i8(x + i)) == 1 && __mind_load_i8(x + i) == __mind_load_i8(y + i) {
+        i = i + 1;
+    }
+    let a: i64 = __mind_load_i8(x + i);
+    let b: i64 = __mind_load_i8(y + i);
+    a * lint_word_byte(a) - b * lint_word_byte(b)
+}
+
+fn lint_sort_word(at: i64, i: i64) -> i64 {
+    __mind_load_i64(at + i * 8)
+}
+
+fn lint_sort_min(a: i64, b: i64) -> i64 {
+    if a < b {
+        return a;
+    }
+    b
+}
+
+// Merge the sorted parts [lo, mid) and [mid, hi). Of two equal words the left one is first.
+fn lint_sort_merge(by: i64, from: i64, to: i64, lo: i64, mid: i64, hi: i64) -> i64 {
+    let mut a: i64 = lo;
+    let mut b: i64 = mid;
+    let mut k: i64 = lo;
+    while k < hi {
+        let mut left: i64 = 0;
+        if a < mid {
+            left = 1;
+            if b < hi {
+                if lint_sort_order(by, lint_sort_word(from, a), lint_sort_word(from, b)) > 0 {
+                    left = 0;
+                }
+            }
+        }
+        __mind_store_i64(to + k * 8, lint_sort_word(from, a * left + b * (1 - left)));
+        a = a + left;
+        b = b + 1 - left;
+        k = k + 1;
+    }
+    k
+}
+
+pub fn lint_sort_list(list: i64, by: i64) -> i64 {
+    let n: i64 = lint_len(list);
+    let mut width: i64 = 1;
+    let mut from: i64 = __mind_load_i64(list);
+    let mut to: i64 = __mind_alloc(n * 8 + 8);
+    while width < n {
+        let mut lo: i64 = 0;
+        while lo < n {
+            let mid: i64 = lint_sort_min(lo + width, n);
+            let hi: i64 = lint_sort_min(lo + width * 2, n);
+            let _r: i64 = lint_sort_merge(by, from, to, lo, mid, hi);
+            lo = hi;
+        }
+        let swap: i64 = from;
+        from = to;
+        to = swap;
+        width = width * 2;
+    }
+    __mind_store_i64(list, from);
+    // The buffer has room for `n` words: a later push must grow it.
+    __mind_store_i64(list + 16, n);
+    n
+}
+
+// The names of a list by their bytes, each one once, as a new list.
+pub fn lint_sort_names(list: i64) -> i64 {
+    let _s: i64 = lint_sort_list(list, 2);
+    let out: i64 = lint_new();
+    let mut i: i64 = 0;
+    while i < lint_len(list) {
+        let name: i64 = lint_at(list, i);
+        let again: i64 = if i == 0 {
+            1
+        } else {
+            lint_path_bytes_order(lint_at(list, i - 1), name)
+        };
+        if again != 0 {
+            let _p: i64 = lint_push(out, name);
+        }
+        i = i + 1;
+    }
+    out
+}

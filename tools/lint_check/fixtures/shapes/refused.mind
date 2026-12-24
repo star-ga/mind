@@ -1,0 +1,5 @@
+// Blanks in a file that the parser refuses: no finding.   
+fn f() -> i64 {	
+    let café_no: i64 = 1; 
+    0
+}

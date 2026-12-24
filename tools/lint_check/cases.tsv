@@ -1,0 +1,210 @@
+# kind	name	first text	second text	expected answer; \n \t \r \\ and \xNN are bytes. main.mind runs them, lint_case_kinds.mind tells the kinds.
+check	one blank	fn f() -> i64 {\x20\n    0\n}\n	a.mind	a.mind:1:16: warn: trailing whitespace [lint::trailing_whitespace]\n
+check	two tabs at the end	let a = 1\t\t	a.mind	a.mind:1:10: warn: trailing whitespace [lint::trailing_whitespace]\n
+check	nothing		a.mind	
+check	only blanks	\x20\t\x20	a.mind	a.mind:1:1: warn: trailing whitespace [lint::trailing_whitespace]\n
+check	blank lines	\n \x20\n\n\t\nlet a = 1\n	a.mind	a.mind:2:1: warn: trailing whitespace [lint::trailing_whitespace]\na.mind:4:1: warn: trailing whitespace [lint::trailing_whitespace]\n
+check	carriage return	let a = 1  \r\nlet b = 2\r \x20\n	a.mind	a.mind:2:11: warn: trailing whitespace [lint::trailing_whitespace]\n
+check	no-break space	let a = 1 \n	a.mind	lint: a.mind: no verdict at byte 9: the file does not parse: unexpected ` `, expected an expression\n
+check	column in characters	let a = "é€𝄞" ; \x20\n	a.mind	a.mind:1:16: warn: trailing whitespace [lint::trailing_whitespace]\n
+check	blanks in a string	let a = "x \x20\ny \x20\n z" ; \x20\n	a.mind	a.mind:3:6: warn: trailing whitespace [lint::trailing_whitespace]\n
+check	string with a comment mark	let a = "x\nb // c \x20\n" \x20\n// " \x20\nlet b = 1 \x20\n	a.mind	a.mind:3:2: warn: trailing whitespace [lint::trailing_whitespace]\na.mind:4:5: warn: trailing whitespace [lint::trailing_whitespace]\na.mind:5:10: warn: trailing whitespace [lint::trailing_whitespace]\n
+check	quote as a character	let a = '"' \x20\nlet b = "x \x20\n"\n	a.mind	a.mind:1:12: warn: trailing whitespace [lint::trailing_whitespace]\n
+check	escaped quote	let a = "x\\" \x20\n" \x20\n	a.mind	a.mind:2:2: warn: trailing whitespace [lint::trailing_whitespace]\n
+check	refused	fn ( { \x20\n	a.mind	lint: a.mind: no verdict at byte 3: the file does not parse: expected function name\n
+check	comment end	// a \x20\nlet a = 1 // b\x20\n	a.mind	a.mind:1:5: warn: trailing whitespace [lint::trailing_whitespace]\na.mind:2:15: warn: trailing whitespace [lint::trailing_whitespace]\n
+check	odd quote in a field	invariant i { \x20\n    note: 5" wide \x20\n    unit: m \x20\n} \x20\nfn f() -> i64 { \x20\n    0\n}\n	a.mind	a.mind:1:14: warn: trailing whitespace [lint::trailing_whitespace]\na.mind:2:18: warn: trailing whitespace [lint::trailing_whitespace]\na.mind:3:12: warn: trailing whitespace [lint::trailing_whitespace]\na.mind:4:2: warn: trailing whitespace [lint::trailing_whitespace]\na.mind:5:16: warn: trailing whitespace [lint::trailing_whitespace]\n
+check	string of a field	invariant i {\n    note: "a \x20\n b" \x20\n}\n	a.mind	a.mind:3:4: warn: trailing whitespace [lint::trailing_whitespace]\n
+check	field in braces	invariant i {\n    lo: { a: 1, \x20\n b: "x \x20\n" } \x20\n}\n	a.mind	a.mind:2:16: warn: trailing whitespace [lint::trailing_whitespace]\na.mind:4:4: warn: trailing whitespace [lint::trailing_whitespace]\n
+check	quote in a block comment	invariant i {\n    /* " */ lo: 1 \x20\n    s: "x" \x20\n}\n	a.mind	a.mind:2:18: warn: trailing whitespace [lint::trailing_whitespace]\na.mind:3:11: warn: trailing whitespace [lint::trailing_whitespace]\n
+check	predicate	invariant i {\n    predicate Bad(x: i64) -> bool { x > 1 }\n}\n	a.mind	lint: a.mind: no verdict at byte 28: the file does not parse: unexpected token in invariant block after `predicate`\n
+check	names	fn Bad() -> i64 {\n    let AaB = 1;\n    0\n}\nstruct low_case {\n    a: i64,\n}\nconst lower: i64 = 1;\nenum E {\n    a,\n}\ntype t = i64;\n	a.mind	a.mind:1:1: warn: identifier `Bad` should be lower_snake_case [lint::naming_convention]\na.mind:2:5: warn: identifier `AaB` should be lower_snake_case [lint::naming_convention]\na.mind:5:1: warn: identifier `low_case` should be UpperCamelCase [lint::naming_convention]\na.mind:8:1: warn: identifier `lower` should be SCREAMING_SNAKE_CASE [lint::naming_convention]\n
+check	names with digits and bars	fn a1_b() -> i64 {\n    let __x = 1;\n    let x__y = 2;\n    let _Z = 3;\n    0\n}\nconst A_1: i64 = 1;\nstruct A_b {\n    x: i64,\n}\n	a.mind	a.mind:8:1: warn: identifier `A_b` should be UpperCamelCase [lint::naming_convention]\n
+check	a name below a reference	fn f() -> i64 {\n    let x = &({\n            let BadC: i64 = 1;\n            BadC\n        });\n    0\n}\n	a.mind	a.mind:3:13: warn: identifier `BadC` should be lower_snake_case [lint::naming_convention]\n
+check	shadow	fn f(x: i64) -> i64 {\n    let x = 1;\n    let x = 2;\n    if x > 1 {\n        let x = 3;\n    }\n    x\n}\n	a.mind	a.mind:3:5: warn: `let x` shadows previous binding in the same scope — rename if unintentional [lint::shadowing]\n
+check	shadow in a branch	fn f() -> i64 {\n    if 1 > 0 {\n        let y = 3;\n        let y = 4;\n    } else {\n        let y = 5;\n        let y = 6;\n    }\n    0\n}\n	a.mind	a.mind:4:9: warn: `let y` shadows previous binding in the same scope — rename if unintentional [lint::shadowing]\na.mind:7:9: warn: `let y` shadows previous binding in the same scope — rename if unintentional [lint::shadowing]\n
+check	shadow below	fn f() -> i64 {\n    let _ = 1;\n    let _ = 2;\n    for i in 0..3 {\n        let i = 1;\n        let i = 2;\n    }\n    0\n}\n	a.mind	a.mind:6:9: warn: `let i` shadows previous binding in the same scope — rename if unintentional [lint::shadowing]\n
+check	shadow below a field	fn f() -> i64 {\n    let r = ({\n            let y = 1;\n            let y = 2;\n            y\n        }).x;\n    0\n}\n	a.mind	a.mind:4:13: warn: `let y` shadows previous binding in the same scope — rename if unintentional [lint::shadowing]\n
+check	shadow after an inner scope	fn f() -> i64 {\n    let x = 1;\n    if 1 > 0 {\n        let x = 2;\n    } else {\n        let y = 3;\n    }\n    let x = 4;\n    let y = 5;\n    0\n}\n	a.mind	a.mind:8:5: warn: `let x` shadows previous binding in the same scope — rename if unintentional [lint::shadowing]\n
+check	product	fn f(a: i32, b: i32) -> i32 {\n    a * b\n}\n	a.mind	
+check	product with a shift	fn f(a: i32, b: i32) -> i32 {\n    let c: i32 = (a * b) >> 16;\n    let d: i32 = (a * b) >> 15;\n    c * d >> 16\n}\n	a.mind	a.mind:3:19: warn: bare multiplication at byte 80 result assigned to i32 without >>16 narrowing [lint::q16_overflow]\n
+check	product in i64	fn f(a: i64, b: i64) -> i64 {\n    let c: i64 = a * b;\n    a * c\n}\n	a.mind	
+check	product with `*=`	fn f(a: i32) -> i32 {\n    let mut c: i32 = a;\n    c *= a;\n    return a * c;\n}\n	a.mind	a.mind:4:12: warn: bare multiplication at byte 69 result assigned to i32 without >>16 narrowing [lint::q16_overflow]\n
+check	import by its name	import std.other;\nfn f() -> i64 {\n    other\n}\n	a.mind	
+check	import by a longer word	import std.other;\nfn f() -> i64 {\n    others\n}\n	a.mind	
+check	import in a comment	import std.nothing;\n// nothing\nfn f() -> i64 {\n    0\n}\n	a.mind	a.mind:1:1: warn: unused import `std.nothing` [lint::unused_import]\n
+check	import in a string	import std.nothing;\nlet s = "nothing"\n	a.mind	
+check	import after an escaped quote	import std.vec;\nfn f() -> i64 {\n    g("a\\"b // ") + vec_new()\n}\n	a.mind	
+check	import with an alias	import std.nothing as q;\nfn f() -> i64 {\n    nothing\n}\n	a.mind	a.mind:1:1: warn: unused import `std.nothing` [lint::unused_import]\n
+check	public import	pub import std.nothing;\nfn f() -> i64 {\n    0\n}\n	a.mind	
+check	two imports of one module	import std.nothing;\nimport std.nothing;\n	a.mind	
+check	import in a module block	module m {\n    import std.nothing;\n}\n	a.mind	
+check	import in a body	fn f() -> i64 {\n    import std.nothing;\n    0\n}\n	a.mind	
+check	all five	import std.nothing;\nfn Bad(a: i32, b: i32) -> i32 { \x20\n    let x = 1;\n    let x = 2;\n    return a * b;\n}\n	a.mind	a.mind:1:1: warn: unused import `std.nothing` [lint::unused_import]\na.mind:2:1: warn: identifier `Bad` should be lower_snake_case [lint::naming_convention]\na.mind:2:32: warn: trailing whitespace [lint::trailing_whitespace]\na.mind:4:5: warn: `let x` shadows previous binding in the same scope — rename if unintentional [lint::shadowing]\na.mind:5:12: warn: bare multiplication at byte 95 result assigned to i32 without >>16 narrowing [lint::q16_overflow]\n
+check	path with a folder	let a = 1 \x20\n	d/e f.mind	d/e f.mind:1:10: warn: trailing whitespace [lint::trailing_whitespace]\n
+check	two rules at one byte	import std.nothing; \x20\n	a.mind	a.mind:1:1: warn: unused import `std.nothing` [lint::unused_import]\na.mind:1:20: warn: trailing whitespace [lint::trailing_whitespace]\n
+fix	fix two lines	fn f() -> i64 { \x20\n    0\t\n}\n	a.mind	fn f() -> i64 {\n    0\n}\n0
+fix	fix the last line	let a = 1 \x20	a.mind	let a = 10
+fix	fix leaves a string	let a = "x \x20\ny" \x20\n	a.mind	let a = "x \x20\ny"\n0
+fix	fix leaves a name	fn Bad() -> i64 { \x20\n    0\n}\n	a.mind	fn Bad() -> i64 {\n    0\n}\n1
+fix	fix a comment	// a \x20\n// b\t\n	a.mind	// a\n// b\n0
+fix	fix only blanks	 \x20\n \x20	a.mind	\n0
+fix	fix before a carriage return	let a = 1  \r\n	a.mind	let a = 1  \r\n0
+fix	directive	// mind: native_alloc = ret0 \x20\n// b \x20\nfn f() -> i64 {\n    0\n}\n	a.mind	// mind: native_alloc = ret0 \x20\n// b\nfn f() -> i64 {\n    0\n}\n1
+fix	directive that nobody reads yet	// mind: x\t\nfn f() -> i64 {\n    0\n}\n	a.mind	// mind: x\t\nfn f() -> i64 {\n    0\n}\n1
+fix	directive with an indent	let a = 1 \x20\n  // mind: native_opt = full\x20\n	a.mind	let a = 1\n  // mind: native_opt = full\x20\n1
+fix	directive with no word	// mind: \x20	a.mind	// mind:  1
+fix	no directive	// mine: a \x20\n//mind: a \x20\nlet mind = 1 // mind: a \x20\n	a.mind	// mine: a\n//mind: a\nlet mind = 1 // mind: a\n0
+manifest	no rule	[package]\nname = "p"\nversion = "0.1.0"\n	src/a.mind	warn warn warn warn warn ;
+manifest	no text		src/a.mind	warn warn warn warn warn ;
+manifest	a rule	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn error warn ;
+manifest	each severity	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft.rules]\n"lint::naming_convention" = "off"\n"lint::q16_overflow" = "info"\n"lint::shadowing" = "warn"\n"lint::trailing_whitespace" = "error"\n"lint::unknown" = "error"\n	src/a.mind	off info warn error warn ;
+manifest	a severity that is none	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft.rules]\n"lint::trailing_whitespace" = "Error"\n	src/a.mind	warn warn warn warn warn ;
+manifest	a severity that is a number	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft.rules]\n"lint::trailing_whitespace" = 2\n	src/a.mind	warn warn warn warn warn ;
+manifest	no package	[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn warn warn ;
+manifest	package with no version	[package]\nname = "p"\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn warn warn ;
+manifest	key twice	[package]\nname = "p"\nversion = "0.1.0"\nversion = "2"\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn warn warn ;
+manifest	open quote	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error	src/a.mind	warn warn warn warn warn ;
+manifest	unknown key of the lint	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft]\nbogus = 1\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn warn warn ;
+manifest	long text	[package]\nname = "p"\nversion = "0.1.0"\ndescription = """\n[mindcraft.rules]\n"lint::shadowing" = 1\n"""\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn error warn ;
+manifest	override	[package]\nname = "p"\nversion = "0.1.0"\n[[mindcraft.overrides]]\nincludes = ["src/**"]\n[mindcraft.overrides.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn error warn ;
+manifest	override for another file	[package]\nname = "p"\nversion = "0.1.0"\n[[mindcraft.overrides]]\nincludes = ["src/**"]\n[mindcraft.overrides.rules]\n"lint::trailing_whitespace" = "error"\n"lint::shadowing" = "off"\n	tests/a.mind	warn warn warn warn warn ;
+manifest	override with an exclude	[package]\nname = "p"\nversion = "0.1.0"\n[[mindcraft.overrides]]\nincludes = ["src/**"]\nexcludes = ["**/a.mind"]\nrules = { "lint::shadowing" = "error" }\n	src/a.mind	warn warn warn warn warn ;
+manifest	the last override wins	[package]\nname = "p"\nversion = "0.1.0"\n[[mindcraft.overrides]]\nincludes = ["src/**"]\nrules."lint::trailing_whitespace" = "error"\n[[mindcraft.overrides]]\nincludes = ["**"]\nrules."lint::trailing_whitespace" = "info"\n	src/a.mind	warn warn warn info warn ;
+manifest	override with no include	[package]\nname = "p"\nversion = "0.1.0"\n[[mindcraft.overrides]]\nrules."lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn warn warn ;
+manifest	overrides as a list	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft]\noverrides = [{ includes = ["src/a.mind"], rules = { "lint::shadowing" = "error" } }]\n	src/a.mind	warn warn error warn warn ;
+manifest	unknown keys	top = 1\n[package]\nname = "p"\nversion = "0.1.0"\n[build]\nzz = 1\nab = 1\nentry = "a"\n[determinism]\nx = 1\n[bit-identity]\n	src/a.mind	warn warn warn warn warn ab, zz;bit-identity, determinism, top
+manifest	unknown keys and a rule	[package]\nname = "p"\nversion = "0.1.0"\n[zz]\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn error warn ;zz
+manifest	native-profile	[package]\nname = "p"\nversion = "0.1.0"\n[build]\nnative-profile = "x"\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn warn warn ;
+manifest	format	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft.format]\nindent_width = 256\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn warn warn ;
+manifest	format and vcs	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft.format]\nindent_width = 0x10\nmax_line_length = 65535\ntrailing_comma = false\n[mindcraft.vcs]\nuse_ignore_file = true\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn error warn ;
+manifest	target section	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft.cpu.rules]\n"lint::shadowing" = "error"\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn error warn ;
+manifest	target section that is wrong	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft.gpu]\nrules = 1\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn warn warn ;
+manifest	a table of the module system	[package]\nname = "p"\nversion = "0.1.0"\n[test]\nthreads = 1\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn error warn ;
+manifest	the same with no rule	[package]\nname = "p"\nversion = "0.1.0"\n[test]\nthreads = 1\n	src/a.mind	warn warn warn warn warn ;
+manifest	a word of `[build]` with a list of values	[package]\nname = "p"\nversion = "0.1.0"\n[build]\ntarget = "cpu"\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn error warn ;
+manifest	a window of versions	[package]\nname = "p"\nversion = "0.1.0"\n[mind]\nmindc-min = "99.0.0"\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn warn warn ;
+manifest	a list for a table	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft]\nformat = [4, 100, true]\nrules."lint::trailing_whitespace" = "error"\n	src/a.mind	no verdict: `format` must be a table
+manifest	an empty list for a table	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft]\nvcs = []\nrules."lint::trailing_whitespace" = "error"\n	src/a.mind	no verdict: `vcs` must be a table
+manifest	a list for a table with a wrong value, which the compiler refuses too	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft]\nformat = ["x"]\nrules."lint::trailing_whitespace" = "error"\n	src/a.mind	no verdict: `format` must be a table
+manifest	a list for one of the targets	[package]\nname = "p"\nversion = "0.1.0"\n[build]\nentry = "a"\n[test]\nthreads = 1\n[targets]\nx = ["cpu"]\n	src/a.mind	no verdict: a table is expected here
+manifest	a list for the rules	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft]\nrules = [1]\n	src/a.mind	warn warn warn warn warn ;
+manifest	lists for the tables of a list	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft]\noverrides = [[["**"], [], {}], {}]\nrules."lint::trailing_whitespace" = "error"\n	src/a.mind	no verdict: `overrides` must be a list of tables
+manifest	a list of tables with a number	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft]\noverrides = [{}, 1]\nrules."lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn warn warn ;
+manifest	a list in an override	[package]\nname = "p"\nversion = "0.1.0"\n[[mindcraft.overrides]]\nformat = [4]\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	no verdict: `format` must be a table
+manifest	two tables for one	[package]\nname = "p"\nversion = "0.1.0"\n[[mindcraft.format]]\nindent_width = 4\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn warn warn ;
+manifest	a table for a word	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n"lint::shadowing" = { error = {} }\n	src/a.mind	no verdict: `lint::shadowing` must be one of the known words
+manifest	a list in a table for a word	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft.rules]\n"lint::shadowing" = { off = [] }\n	src/a.mind	no verdict: `lint::shadowing` must be one of the known words
+manifest	a header for a word	[package]\nname = "p"\nversion = "0.1.0"\n[build.target.gpu]\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	no verdict: `target` must be one of the known words: cpu,gpu,tpu,npu,lpu,dpu,fpga,cerebras,wasm
+manifest	a table with a word that is none	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft.rules]\n"lint::shadowing" = { nope = {} }\n	src/a.mind	warn warn warn warn warn ;
+manifest	a table for a word with a value	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft.rules]\n"lint::shadowing" = { error = 1 }\n	src/a.mind	warn warn warn warn warn ;
+manifest	a table for a word with a table that has a value	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft.rules]\n"lint::shadowing" = { error = { a = 1 } }\n	src/a.mind	warn warn warn warn warn ;
+manifest	a table for a word with two keys	[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft.rules]\n"lint::shadowing" = { error = {}, off = {} }\n	src/a.mind	warn warn warn warn warn ;
+manifest	a date for a table	exports = 1979-05-27\n[package]\nname = "p"\nversion = "0.1.0"\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	no verdict: `exports` must be a table
+manifest	a date	[package]\nname = "p"\nversion = "0.1.0"\nd = 1979-05-27\n[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn error warn ;
+manifest	a wrong value beats an unknown one	[package]\nname = "p"\nversion = "0.1.0"\n[test]\nthreads = 1\n[mindcraft]\nvcs = 1\nrules."lint::trailing_whitespace" = "error"\n	src/a.mind	warn warn warn warn warn ;
+glob	glob **	**	a/b.mind	1
+glob	glob *	*	a.mind	1
+glob	glob *	*	a/b.mind	0
+glob	glob */*	*/*	a/b.mind	1
+glob	glob **/b.mind	**/b.mind	b.mind	1
+glob	glob **/b.mind	**/b.mind	a/c/b.mind	1
+glob	glob **b.mind	**b.mind	a/ab.mind	1
+glob	glob a/**/b.mind	a/**/b.mind	a/b.mind	1
+glob	glob a/**/b.mind	a/**/b.mind	a/c/d/b.mind	1
+glob	glob a/*/b.mind	a/*/b.mind	a/c/d/b.mind	0
+glob	glob ?.mind	?.mind	a.mind	1
+glob	glob ?.mind	?.mind	ab.mind	0
+glob	glob a?b.mind	a?b.mind	a/b.mind	0
+glob	glob a.min	a.min	a.mind	0
+glob	glob a.mindx	a.mindx	a.mind	0
+glob	glob ***	***	a/b.mind	1
+glob	glob *a*b*	*a*b*	xaxbx	1
+glob	glob *a*b*	*a*b*	xbxax	0
+glob	glob **/*/b.mind	**/*/b.mind	a/b.mind	1
+glob	glob **/*/b.mind	**/*/b.mind	b.mind	0
+glob	glob A.mind	A.mind	a.mind	0
+glob	glob ./**	./**	a.mind	0
+glob	glob ./**	./**	./a.mind	1
+glob	glob [a].mind	[a].mind	a.mind	0
+glob	glob é*	é*	éa.mind	1
+glob	glob **a**b**c**	**a**b**c**	a/b/c	1
+glob	glob **a**c**b**	**a**c**b**	a/b/c	0
+glob	glob a\b.mind	a\\b.mind	a\\b.mind	1
+glob	glob *	*	a\\b.mind	0
+order	order a b	a	b	<
+order	order a/b a.b	a/b	a.b	<
+order	order a.b a/b	a.b	a/b	>
+order	order a//b a/b	a//b	a/b	=
+order	order a/./b a/b	a/./b	a/b	=
+order	order ./a a	./a	a	<
+order	order ../a a	../a	a	<
+order	order ../a ./a	../a	./a	>
+order	order /a ./a	/a	./a	<
+order	order a/ a	a/	a	=
+order	order a a/b	a	a/b	<
+order	order a/b/c a/b	a/b/c	a/b	>
+order	order /a a	/a	a	<
+order	order //a /a	//a	/a	=
+order	order é z	é	z	>
+order	order a/../b a/b	a/../b	a/b	<
+order	order  a		a	<
+guard	guard blanks	fn f() -> i64 {\x20\n  1 + 2\t\n} \x20	fn f() -> i64 {\n1 + 2\n}	the same program
+guard	guard end of a comment	let a = 1 // c \x20\n	let a = 1 // c\n	the same program
+guard	guard block comment	invariant i {\n  /* a " \x20\n b */ \x20\n  c: 1\n}\n	invariant i {\n  /* a "\n b */\n  c: 1\n}\n	the same program
+guard	guard characters	let a = f('é','"') \x20\nlet b = ' ' \x20\n	let a = f('é','"')\nlet b = ' '\n	the same program
+guard	guard string	let a = "x \x20\ny"	let a = "x\ny"	1:9: `"x \x20\ny"` would be lost or changed; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+guard	guard string of a field	invariant i {\n  c: "x \x20\ny"\n}\n	invariant i {\n  c: "x\ny"\n}\n	2:6: `"x \x20\ny"` would be lost or changed; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+guard	guard text of a block comment	invariant i {\n  /* a */\n  c: 1\n}\n	invariant i {\n  /* b */\n  c: 1\n}\n	2:3: `/* a */` would be lost or changed; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+guard	guard lost token	let a = 1\nx = (3)	let a = 1\nx = 3	2:5: `(` would be lost or changed; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+guard	guard lost last token	let a = 1\nx = 3;	let a = 1\nx = 3	2:6: `;` would be lost or changed; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+guard	guard new token	let a = 1\nlet b = 2	let a = 1\nlet b = 2;	2:9: `2` would be lost or changed; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+guard	guard number	let a = 16	let a = 0x10	1:9: `16` would be lost or changed; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+guard	guard line end that counts	fn f() -> i64 {\n  return\n  5\n}	fn f() -> i64 {\n  return 5\n}	1:1: the new text has another meaning; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+guard	guard other number	let c = 1.5	let c = 1. 5	1:10: the new text does not parse: at offset 9: unexpected `.`, expected an expression; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+guard	guard changed comment	let a = 1\n// c	let a = 1\n// d	2:1: a comment would be lost or changed; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+guard	guard longer comment	let a = 1\n// c	let a = 1\n// cc	2:1: a comment would be lost or changed; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+guard	guard lost comment	let a = 1\n// c	let a = 1	2:1: a comment would be lost or changed; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+guard	guard new comment	let a = 1\n	let a = 1\n// c	2:1: a comment would be lost or changed; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+edits	edits unordered	0123456789	7,9,X;1,3,;	03456X9
+edits	edits overlap	0123456789	2,5,A;4,7,B;	01A56789
+edits	edits equal starts	0123456789	2,4,A;2,3,B;	01A456789
+edits	edits adjacent	0123456789	2,4,;4,5,Z;	01Z56789
+edits	edits end outside	0123456789	1,2,;8,11,;	fix range 8..11 out of bounds (source len 10)
+edits	edits start outside	0123456789	11,11,;	fix range 11..11 out of bounds (source len 10)
+edits	edits at the end	0123456789	10,10,!;	0123456789!
+edits	edits dropped before the check	0123456789	2,9,;5,20,;	019
+edits	edits two inserts	0123456789	3,3,a;3,3,b;	012ab3456789
+edits	edits turned range	0123456789	5,3,x;	01234x3456789
+edits	edits half a character	é	0,1,;	fix produced invalid UTF-8
+edits	edits a surrogate	\xed\xa0\x80		fix produced invalid UTF-8
+edits	edits none	0123456789		0123456789
+edits	edits whole text	0123456789	0,10,;	
+strings	strings plain	a "b" "" c		2 5 6 8
+strings	strings block comment	/* " */ "a"		8 11
+strings	strings open block comment	/* "a" * /		3 6
+strings	strings line comment	// "\x20\n"a"		6 9
+strings	strings characters	'"' '\\'' 'é','"' '€','"' '𝄞','"' "a"		39 42
+strings	strings a quote that opens nothing	'ab "c"		4 7
+strings	strings escapes	"a\\"b\\\\" "c"		0 8 9 12
+strings	strings comment in a string	"a\n// b" "c"		0 8 9 12
+strings	strings no end	x "ab		2 5
+strings	strings last byte	a '		
+write	blanks are gone	let a = 1  \n	let a = 1\n	written\nlet a = 1\n
+write	another program	let a = 1  \n	let a = 2\n	1:9: `1` would be lost or changed; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.\nlet a = 1  \n
+write	a comment is gone	let a = 1\n// c \n	let a = 1\n	2:1: a comment would be lost or changed; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.\nlet a = 1\n// c \n
+unread	a pipe is no manifest that was read	`Mind.toml`, `./Mind.toml`: Invalid argument (os error 22)		no verdict
+unread	a manifest with no right to read	`./Mind.toml`: Permission denied (os error 13)		refused
+pipe	a file that turned into a pipe with a silent writer			Input/output error (os error 5)
+check	blanks an apostrophe in the braces of an invariant	invariant i {\n    lo: { ' \n'"' "a  \nb" " }\n}\n	a.mind	a.mind:2:12: warn: trailing whitespace [lint::trailing_whitespace]\na.mind:3:7: warn: trailing whitespace [lint::trailing_whitespace]\n
+check	blanks a lone quote in the bare text of an invariant	invariant i {\n d: 5" wide  \n e: 6" tall  \n}\n	a.mind	a.mind:2:12: warn: trailing whitespace [lint::trailing_whitespace]\na.mind:3:12: warn: trailing whitespace [lint::trailing_whitespace]\n
+guard	guard an apostrophe in the braces of an invariant	invariant i {\n    lo: { ' \n'"' "a  \nb" " }\n}\n	invariant i {\n    lo: { '\n'"' "a\nb" " }\n}\n	the same program
+guard	guard a string in the braces of an invariant	invariant i {\n    lo: { ' "a  \nb" }\n}\n	invariant i {\n    lo: { ' "a\nb" }\n}\n	2:13: `"a  \nb"` would be lost or changed; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+guard	guard another value of a field	invariant i {\n    lo: { a: 1,  \n b: 2 }\n}\n	invariant i {\n    lo: { a: 1,\n b: 3 }\n}\n	3:5: `2` would be lost or changed; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+guard	guard blanks in a predicate beside a field	invariant i {\n    lo: { a: 1,  \n b: 2 }\n    ok(x: i64) -> bool {\n        x > 1  \n    }\n}\n	invariant i {\n    lo: { a: 1,\n b: 2 }\n    ok(x: i64) -> bool {\n        x > 1\n    }\n}\n	the same program
+guard	guard a lone quote in the bare text of a field	invariant i {\n    d: 5" wide  \n    u: m\n}\n	invariant i {\n    d: 5" wide\n    u: m\n}\n	the same program
+guard	guard two fields that become one	invariant i {\n    a: 1\n    b: 2\n}\n	invariant i {\n    a: 1 b: 2\n}\n	1:1: the new text has another meaning; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+guard	guard a line end that counts in a predicate	invariant i {\n    ok(x: i64) -> i64 {\n        return\n        5\n    }\n}\n	invariant i {\n    ok(x: i64) -> i64 {\n        return 5\n    }\n}\n	1:1: the new text has another meaning; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+guard	guard a mark in a field	invariant i {\n    lo: { a > = 1 }\n}\n	invariant i {\n    lo: { a >= 1 }\n}\n	1:1: the new text has another meaning; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+guard	guard a line end in a field	invariant i {\n    lo: { a\n b }\n}\n	invariant i {\n    lo: { a b }\n}\n	1:1: the new text has another meaning; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.
+guard	guard a string behind a slash and a star in bare text	invariant i {\n    d: 5 /* b\n    lo: "x  \ny"\n    /* z */\n}\n	invariant i {\n    d: 5 /* b\n    lo: "x\ny"\n    /* z */\n}\n	3:9: `"x  \ny"` would be lost or changed; the file is unchanged. This is a fault of the formatter, not of your file. Please report it with the source attached.

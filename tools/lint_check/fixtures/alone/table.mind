@@ -1,0 +1,6 @@
+import foo;
+#[bimap]
+enum E {
+    A = "x",
+    B = "x",
+}

@@ -1,0 +1,6 @@
+[package]
+name = "p"
+version = "0.1.0"
+[mindcraft]
+format = [4, 100, true]
+rules."lint::trailing_whitespace" = "error"

@@ -1,0 +1,13 @@
+[package]
+name = "p"
+version = "0.1.0"
+
+[build]
+entry = "a.mind"
+zz = 1
+ab = 2
+
+[determinism]
+float = "strict"
+
+[bit-identity]

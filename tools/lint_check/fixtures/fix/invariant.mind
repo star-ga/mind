@@ -1,0 +1,16 @@
+invariant Safe {  
+    text: "one  
+two"  
+    /* a " in a block note  
+    */
+    check(a: i64) -> bool {  
+        let S = "x	
+y"; 
+        a > 0
+    }
+    map: { "k  
+": 1 }  
+}
+fn f() -> i64 { 
+    0
+}

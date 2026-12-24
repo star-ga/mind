@@ -1,0 +1,352 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: the adapter. Only this file, lint_guard.mind, lint_guard_block.mind and lint_bimap.mind
+// know the parser. It turns the node arena of the shared front (tools/front) into the tree of
+// lint_tree.mind. It reads no source byte.
+// One parser state serves the whole run. The next file drops its tree and its names, so
+// the tree of the lint keeps nothing of it: a name is a copy.
+
+import front_buf;
+import front_kinds;
+import front_names;
+import front_nodes;
+import front_ops;
+import front_state;
+import front_stmt;
+import lint_bimap;
+import lint_bytes;
+import lint_tree;
+
+// The parser state of a run.
+pub fn lint_read_parser() -> i64 {
+    st_new()
+}
+
+fn lint_read_list(st: i64, h: i64) -> i64 {
+    let out: i64 = lint_new();
+    let n: i64 = ivec_len(h);
+    let mut i: i64 = 0;
+    while i < n {
+        let _p: i64 = lint_push(out, lint_read_node(st, ivec_get(h, i)));
+        i = i + 1;
+    }
+    out
+}
+
+// The address of a copy of the name `id`.
+fn lint_read_copy(st: i64, id: i64) -> i64 {
+    let n: i64 = stab_len(st_stab(st), id);
+    let to: i64 = __mind_alloc(n + 8);
+    let _c: i64 = lint_copy(stab_addr(st_stab(st), id), to, n);
+    to
+}
+
+// Give `n` the name `id` of the parser: the address of its bytes and of their end.
+fn lint_read_named(st: i64, n: i64, id: i64) -> i64 {
+    let at: i64 = lint_read_copy(st, id);
+    lint_node_set_name(lint_node_set_number(n, id), at, at + stab_len(st_stab(st), id))
+}
+
+// The names `ids` as address pairs.
+fn lint_read_names(st: i64, ids: i64) -> i64 {
+    let out: i64 = lint_new();
+    let mut i: i64 = 0;
+    while i < ivec_len(ids) {
+        let _p: i64 = lint_read_pair(st, out, ivec_get(ids, i));
+        i = i + 1;
+    }
+    out
+}
+
+fn lint_read_pair(st: i64, out: i64, id: i64) -> i64 {
+    let at: i64 = lint_read_copy(st, id);
+    let _a: i64 = lint_push(out, at);
+    lint_push(out, at + stab_len(st_stab(st), id))
+}
+
+// 1 when the type node is exactly `i32`.
+fn lint_read_is_i32(st: i64, ty: i64) -> i64 {
+    if ty <= 0 {
+        return 0;
+    }
+    if node_kind(st, ty) - tk_named() != 0 {
+        return 0;
+    }
+    let name: i64 = node_a(st, ty);
+    lint_is(stab_addr(st_stab(st), name), 0, stab_len(st_stab(st), name), "i32")
+}
+
+fn lint_read_new(st: i64, id: i64, kind: i64) -> i64 {
+    lint_node_node(kind, node_start(st, id), node_end(st, id))
+}
+
+// A node with the children `a`, `b` (parser ids, 0 = none) and the list `h` (0 = empty).
+fn lint_read_make(st: i64, id: i64, kind: i64, a: i64, b: i64, h: i64) -> i64 {
+    let n: i64 = lint_read_new(st, id, kind);
+    let left: i64 = if a > 0 {
+        lint_read_node(st, a)
+    } else {
+        0
+    };
+    let right: i64 = if b > 0 {
+        lint_read_node(st, b)
+    } else {
+        0
+    };
+    let _k: i64 = lint_node_set_kids(n, left, right);
+    lint_node_set_list(n, lint_read_list(st, h))
+}
+
+fn lint_read_binary(st: i64, id: i64) -> i64 {
+    let op: i64 = node_a(st, id);
+    if (op - op_or()) * (op - op_and()) == 0 {
+        return lint_read_make(st, id, lint_k_logical(), node_b(st, id), node_c(st, id), 0);
+    }
+    if op_is_tensor(op) == 1 {
+        return lint_read_new(st, id, lint_k_leaf());
+    }
+    let n: i64 = lint_read_make(st, id, lint_k_binary(), node_b(st, id), node_c(st, id), 0);
+    if op - op_mul() == 0 {
+        return lint_node_set_flag(n, 1);
+    }
+    if op - op_shr() == 0 {
+        return lint_node_set_flag(n, 2);
+    }
+    n
+}
+
+fn lint_read_fn(st: i64, id: i64) -> i64 {
+    let n: i64 = lint_read_make(st, id, lint_k_fn(), 0, 0, node_e(st, id));
+    let _f: i64 = lint_node_set_flag(n, lint_read_is_i32(st, node_d(st, id)));
+    lint_read_named(st, n, node_a(st, id))
+}
+
+fn lint_read_let(st: i64, id: i64) -> i64 {
+    let n: i64 = lint_read_make(st, id, lint_k_let(), node_d(st, id), 0, 0);
+    let _f: i64 = lint_node_set_flag(n, lint_read_is_i32(st, node_c(st, id)));
+    lint_read_named(st, n, node_a(st, id))
+}
+
+fn lint_read_if(st: i64, id: i64) -> i64 {
+    let n: i64 = lint_read_make(st, id, lint_k_if(), node_a(st, id), 0, node_b(st, id));
+    if node_c(st, id) == 0 {
+        return n;
+    }
+    let els: i64 = lint_node_set_list(lint_read_new(st, id, lint_k_block()), lint_read_list(st, node_d(st, id)));
+    lint_node_set_kids(n, lint_node_a(n), els)
+}
+
+fn lint_read_match(st: i64, id: i64) -> i64 {
+    let n: i64 = lint_read_make(st, id, lint_k_match(), node_a(st, id), 0, 0);
+    let arms: i64 = node_b(st, id);
+    let out: i64 = lint_new();
+    let mut i: i64 = 0;
+    while i < ivec_len(arms) {
+        let _p: i64 = lint_push(out, lint_read_node(st, node_c(st, ivec_get(arms, i))));
+        i = i + 1;
+    }
+    lint_node_set_list(n, out)
+}
+
+fn lint_read_import(st: i64, id: i64) -> i64 {
+    let n: i64 = lint_node_set_list(lint_read_new(st, id, lint_k_import()), lint_read_names(st, node_a(st, id)));
+    let _f: i64 = lint_node_set_flag(n, node_c(st, id));
+    let words: i64 = node_a(st, id);
+    let alias: i64 = node_b(st, id);
+    lint_read_named(st, n, if alias > 0 {
+        alias
+    } else {
+        ivec_get(words, ivec_len(words) - 1)
+    })
+}
+
+fn lint_read_extern(st: i64, id: i64) -> i64 {
+    let fns: i64 = node_d(st, id);
+    let out: i64 = lint_new();
+    let mut i: i64 = 0;
+    while i < ivec_len(fns) {
+        let _p: i64 = lint_read_pair(st, out, node_a(st, ivec_get(fns, i)));
+        i = i + 1;
+    }
+    lint_node_set_list(lint_read_new(st, id, lint_k_extern()), out)
+}
+
+fn lint_read_int(st: i64, id: i64) -> i64 {
+    lint_read_new(st, id, if node_a(st, id) == 16 {
+        lint_k_lit16()
+    } else {
+        lint_k_leaf()
+    })
+}
+
+// Expressions: kinds from `nk_match` on.
+fn lint_read_value(st: i64, id: i64, k: i64) -> i64 {
+    if k - nk_binary() == 0 {
+        return lint_read_binary(st, id);
+    }
+    if k - nk_call() == 0 {
+        return lint_read_make(st, id, lint_k_call(), 0, 0, node_b(st, id));
+    }
+    if k - nk_lit_int() == 0 {
+        return lint_read_int(st, id);
+    }
+    if k - nk_paren() == 0 {
+        return lint_read_make(st, id, lint_k_paren(), node_a(st, id), 0, 0);
+    }
+    if k - nk_as() == 0 {
+        return lint_read_make(st, id, lint_k_cast(), node_a(st, id), 0, 0);
+    }
+    if k - nk_method_call() == 0 {
+        return lint_read_make(st, id, lint_k_call(), node_a(st, id), 0, node_c(st, id));
+    }
+    if k - nk_field_access() == 0 {
+        return lint_read_make(st, id, lint_k_field(), node_a(st, id), 0, 0);
+    }
+    if k - nk_ref() == 0 {
+        return lint_read_make(st, id, lint_k_ref(), node_b(st, id), 0, 0);
+    }
+    if k - nk_match() == 0 {
+        return lint_read_match(st, id);
+    }
+    if (k - nk_neg()) * (k - nk_not()) * (k - nk_bitnot()) == 0 {
+        return lint_read_make(st, id, lint_k_unary(), node_a(st, id), 0, 0);
+    }
+    lint_read_new(st, id, lint_k_leaf())
+}
+
+fn lint_read_statement(st: i64, id: i64, k: i64) -> i64 {
+    if k - nk_let() == 0 {
+        return lint_read_let(st, id);
+    }
+    if k - nk_return() == 0 {
+        return lint_read_make(st, id, lint_k_return(), node_a(st, id), 0, 0);
+    }
+    if k - nk_if() == 0 {
+        return lint_read_if(st, id);
+    }
+    if k - nk_assign() == 0 {
+        return lint_read_make(st, id, lint_k_assign(), node_b(st, id), 0, 0);
+    }
+    if k - nk_while() == 0 {
+        return lint_read_make(st, id, lint_k_loop(), node_a(st, id), 0, node_b(st, id));
+    }
+    if k - nk_for() == 0 {
+        return lint_read_make(st, id, lint_k_loop(), node_b(st, id), node_c(st, id), node_d(st, id));
+    }
+    if k - nk_foreach() == 0 {
+        return lint_read_make(st, id, lint_k_loop(), node_b(st, id), 0, node_c(st, id));
+    }
+    if k - nk_region() == 0 {
+        return lint_read_make(st, id, lint_k_loop(), 0, 0, node_a(st, id));
+    }
+    if k - nk_block() == 0 {
+        return lint_read_make(st, id, lint_k_block(), 0, 0, node_a(st, id));
+    }
+    lint_read_new(st, id, lint_k_leaf())
+}
+
+fn lint_read_item(st: i64, id: i64, k: i64) -> i64 {
+    if k - nk_fn_def() == 0 {
+        return lint_read_fn(st, id);
+    }
+    if k - nk_import() == 0 {
+        return lint_read_import(st, id);
+    }
+    if k - nk_struct_def() == 0 {
+        return lint_read_named(st, lint_read_new(st, id, lint_k_struct()), node_a(st, id));
+    }
+    if k - nk_enum_def() == 0 {
+        return lint_read_named(st, lint_read_new(st, id, lint_k_enum()), node_a(st, id));
+    }
+    if k - nk_type_alias() == 0 {
+        return lint_read_named(st, lint_read_new(st, id, lint_k_type()), node_a(st, id));
+    }
+    if k - nk_const() == 0 {
+        // The compiler makes functions from a table, and the constant itself does not stay.
+        let c: i64 = lint_node_set_flag(lint_read_new(st, id, lint_k_const()), lint_bimap_marked(st, node_d(st, id), "bimap"));
+        return lint_read_named(st, c, node_a(st, id));
+    }
+    if k - nk_export() == 0 {
+        return lint_node_set_list(lint_read_new(st, id, lint_k_export()), lint_read_names(st, node_a(st, id)));
+    }
+    if k - nk_extern_block() == 0 {
+        return lint_read_extern(st, id);
+    }
+    if k - nk_module_block() == 0 {
+        return lint_read_make(st, id, lint_k_block(), 0, 0, node_b(st, id));
+    }
+    lint_read_new(st, id, lint_k_leaf())
+}
+
+// A kind up to the block of an extern, a trait or an `impl` is an item, then come the
+// statements up to a block, then the expressions. The invariant block comes last.
+fn lint_read_node(st: i64, id: i64) -> i64 {
+    let k: i64 = node_kind(st, id);
+    if k - nk_invariant_block() == 0 {
+        return lint_read_make(st, id, lint_k_block(), 0, 0, node_b(st, id));
+    }
+    if k - nk_block() > 0 {
+        return lint_read_value(st, id, k);
+    }
+    if k - nk_let() >= 0 {
+        return lint_read_statement(st, id, k);
+    }
+    lint_read_item(st, id, k)
+}
+
+// Parse the source of a context once. A file that the parser refuses has no verdict.
+// The start and the end of the value of each field of a block `invariant`. The quotes in such a
+// value have rules of their own (lint_rule_whitespace).
+pub fn lint_read_values(st: i64) -> i64 {
+    let out: i64 = lint_new();
+    let mut id: i64 = 1;
+    while id <= st_nodes(st) && grow_len(st_blocks(st)) > 0 {
+        if node_is(st, id, part_rule()) == 1 {
+            let _s: i64 = lint_push(out, node_end(st, id) - stab_len(st_stab(st), node_b(st, id)));
+            let _e: i64 = lint_push(out, node_end(st, id));
+        }
+        id = id + 1;
+    }
+    out
+}
+
+pub fn lint_read_read(st: i64, cx: i64) -> i64 {
+    if lint_cx_put(cx, 3, lint_cx_get(cx, 3) + 1) > 1 {
+        return 0;
+    }
+    let _o: i64 = st_open(st, lint_cx_src(cx), lint_cx_len(cx));
+    let items: i64 = parse_source(st);
+    if st_err(st) != 0 {
+        let why: i64 = lint_new();
+        let _w: i64 = lint_add_bytes(why, buf_addr(st_err_text(st)), buf_len(st_err_text(st)));
+        let _t: i64 = lint_cx_put(cx, 7, why);
+        return lint_cx_gap(cx, 1, st_err_pos(st));
+    }
+    let made: i64 = lint_new();
+    let _b: i64 = lint_cx_put(cx, 14, lint_bimap_read(st, items, made));
+    let _m: i64 = lint_cx_put(cx, 2, made);
+    let _n: i64 = lint_cx_put(cx, 12, stab_count(st_stab(st)) + 1);
+    let _v: i64 = lint_cx_put(cx, 16, lint_read_values(st));
+    lint_cx_put(cx, 8, lint_read_list(st, items))
+}
+
+// Put the names of each `export` list below the items into `out`, as address pairs.
+pub fn lint_read_listed(st: i64, items: i64, out: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < ivec_len(items) {
+        let n: i64 = ivec_get(items, i);
+        let k: i64 = node_kind(st, n);
+        let mut j: i64 = 0;
+        while k - nk_export() == 0 && j < ivec_len(node_a(st, n)) {
+            let _p: i64 = lint_read_pair(st, out, ivec_get(node_a(st, n), j));
+            j = j + 1;
+        }
+        if k - nk_module_block() == 0 {
+            let _b: i64 = lint_read_listed(st, node_b(st, n), out);
+        }
+        i = i + 1;
+    }
+    i
+}

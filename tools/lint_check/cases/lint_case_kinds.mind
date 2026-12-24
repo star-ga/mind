@@ -1,0 +1,324 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What a kind of case does with its two texts:
+//   check    a source and its path: the findings as the compiler prints them, or why there is
+//            no verdict
+//   fix      a source: the text after the fixes, then how many findings stay
+//   manifest a `Mind.toml` and a path: the severity of each rule for that path and the
+//            unknown keys. A manifest that the compiler refuses gives the defaults, one that only
+//            the module system refuses gives `no verdict` and the refusal. The text is
+//            written to the working folder and removed again: the folder must have no
+//            `Mind.toml`, and only its owner may write it
+//   glob     a pattern and a path: 1 when they match
+//   order    two paths: `<`, `=` or `>`
+//   strings  a source: the start and the end of each string literal
+//   edits    a source and edits, each `START,END,TEXT;`: the new text or the reason
+//   guard    an old and a new text: `the same program` or the reason
+//   write    the same for the write of `--fix`: a file with the old text is made in the working
+//            folder, written and removed. `written` or the reason, then the text of the file
+//   unread   the text of a refusal: `no verdict` when the manifest was not read as the compiler reads it
+//   pipe     no text: a pipe whose writer is silent is read as a file. The read must not wait
+
+import lint_adapter;
+import lint_bytes;
+import lint_config;
+import lint_edit;
+import lint_file;
+import lint_frame;
+import lint_glob;
+import lint_guard;
+import lint_manifest;
+import lint_output;
+import lint_path;
+import lint_project;
+import lint_refuse;
+import lint_rule_whitespace;
+import lint_run;
+import lint_scope;
+import lint_sort;
+import lint_tree;
+import lint_unread;
+import lint_write;
+
+fn lint_case_add(o: i64, b: i64) -> i64 {
+    lint_add_bytes(o, lint_path_at(b), lint_len(b))
+}
+
+// The source `a` as the only file, parsed.
+fn lint_case_source(parser: i64, a: i64, path: i64) -> i64 {
+    let r: i64 = lint_set_record(path, path, lint_cx_new(lint_path_at(a), lint_len(a)));
+    let _r: i64 = lint_read_read(parser, lint_set_cx(r));
+    r
+}
+
+fn lint_case_check(o: i64, parser: i64, a: i64, path: i64) -> i64 {
+    let r: i64 = lint_case_source(parser, a, path);
+    if lint_cx_undecided(lint_set_cx(r)) != 0 {
+        let _w: i64 = lint_case_add(o, lint_run_no_verdict(r));
+        return 1;
+    }
+    let found: i64 = lint_run_file(r, lint_config_new());
+    let c: i64 = lint_out_cursor();
+    let mut i: i64 = 0;
+    while i < lint_len(found) {
+        let _f: i64 = lint_out_finding(o, 0, path, c, lint_path_at(a), lint_at(found, i));
+        i = i + 1;
+    }
+    1
+}
+
+fn lint_case_fix(o: i64, parser: i64, a: i64, path: i64) -> i64 {
+    let r: i64 = lint_case_source(parser, a, path);
+    if lint_cx_undecided(lint_set_cx(r)) != 0 {
+        let _w: i64 = lint_case_add(o, lint_run_no_verdict(r));
+        return 1;
+    }
+    let found: i64 = lint_run_file(r, lint_config_new());
+    let cx: i64 = lint_set_cx(r);
+    let edits: i64 = lint_new();
+    let mut i: i64 = 0;
+    while i < lint_len(found) {
+        let d: i64 = lint_at(found, i);
+        if lint_rule_can_fix(cx, d) == 1 {
+            let _e: i64 = lint_push(edits, lint_edit_new(lint_find_start(d), lint_find_end(d), 0, 0));
+        }
+        i = i + 1;
+    }
+    let stay: i64 = lint_len(found) - lint_len(edits);
+    let _t: i64 = lint_case_add(o, lint_edit_apply(lint_path_at(a), lint_len(a), edits, lint_new()));
+    let _s: i64 = lint_num(o, stay);
+    1
+}
+
+fn lint_case_manifest(o: i64, a: i64, path: i64) -> i64 {
+    let file: i64 = lint_path_new("Mind.toml");
+    // Write only, create, never an old file.
+    let fd: i64 = __mind_sys_openat(lint_file_here(), lint_path_at(file), 193, 384);
+    if fd < 0 {
+        let _n: i64 = lint_text(o, "the working folder has a Mind.toml, or nobody can write it");
+        return 1;
+    }
+    let put: i64 = lint_flush(fd, a);
+    let _c: i64 = __mind_sys_close(fd);
+    let p: i64 = lint_project_new(lint_path_new(""));
+    let mut root: i64 = 0;
+    let mut open: i64 = 0;
+    if p != 0 {
+        root = lint_project_open(p);
+        if root == 0 && lint_project_refusal(p) != 0 {
+            open = __mind_load_i64(lint_project_refusal(p) + 16);
+            open = open * lint_unread(p, open);
+        }
+    }
+    let _u: i64 = __mind_sys_unlinkat(lint_file_here(), lint_path_at(file), 0);
+    if p == 0 || put == 0 {
+        let _e: i64 = lint_text(o, "no environment, or the manifest was not written");
+        return 1;
+    }
+    if open != 0 {
+        let _o: i64 = lint_text(o, "no verdict: ");
+        let _w: i64 = lint_case_add(o, lint_say_unplaced(open));
+        return 1;
+    }
+    let config: i64 = lint_manifest_config(p, root);
+    let mut rule: i64 = 0;
+    while rule < lint_find_rules() {
+        let sev: i64 = lint_config_severity(config, rule, lint_path_at(path), lint_len(path));
+        let _s: i64 = lint_text(o, lint_find_severity_name(sev));
+        let _b: i64 = lint_byte(o, 32);
+        rule = rule + 1;
+    }
+    let build: i64 = lint_new();
+    let top: i64 = lint_new();
+    if root != 0 {
+        let _k: i64 = lint_project_unused(p, root, build, top);
+    }
+    let _1: i64 = lint_say_list(o, lint_sort_names(build));
+    let _2: i64 = lint_byte(o, 59);
+    let _3: i64 = lint_say_list(o, lint_sort_names(top));
+    1
+}
+
+fn lint_case_strings(o: i64, a: i64) -> i64 {
+    let found: i64 = lint_rule_strings(lint_path_at(a), lint_len(a), lint_new());
+    let mut i: i64 = 0;
+    while i < lint_len(found) {
+        if i > 0 {
+            let _s: i64 = lint_byte(o, 32);
+        }
+        let _v: i64 = lint_num(o, lint_at(found, i));
+        i = i + 1;
+    }
+    1
+}
+
+// The number at `at` in the buffer `b`. The next byte after it goes to the word `out`.
+fn lint_case_number(b: i64, at: i64, out: i64) -> i64 {
+    let mut i: i64 = at;
+    let mut n: i64 = 0;
+    while i < lint_len(b) && __mind_load_i8(lint_path_at(b) + i) != 44 {
+        n = n * 10 + __mind_load_i8(lint_path_at(b) + i) - 48;
+        i = i + 1;
+    }
+    __mind_store_i64(out, i + 1);
+    n
+}
+
+fn lint_case_edits(o: i64, a: i64, b: i64) -> i64 {
+    let edits: i64 = lint_new();
+    let next: i64 = __mind_alloc(8);
+    let mut i: i64 = 0;
+    while i < lint_len(b) {
+        let start: i64 = lint_case_number(b, i, next);
+        let end: i64 = lint_case_number(b, __mind_load_i64(next), next);
+        let text: i64 = __mind_load_i64(next);
+        i = text;
+        while i < lint_len(b) && __mind_load_i8(lint_path_at(b) + i) != 59 {
+            i = i + 1;
+        }
+        let _e: i64 = lint_push(edits, lint_edit_new(start, end, lint_path_at(b) + text, i - text));
+        i = i + 1;
+    }
+    let why: i64 = lint_new();
+    let text: i64 = lint_edit_apply(lint_path_at(a), lint_len(a), edits, why);
+    let _t: i64 = lint_case_add(o, if text == 0 {
+        why
+    } else {
+        text
+    });
+    1
+}
+
+fn lint_case_order(o: i64, a: i64, b: i64) -> i64 {
+    let r: i64 = lint_path_compare(a, b);
+    let _r: i64 = lint_byte(o, if r < 0 {
+        60
+    } else {
+        if r == 0 {
+            61
+        } else {
+            62
+        }
+    });
+    1
+}
+
+fn lint_case_guard(o: i64, g: i64, a: i64, b: i64) -> i64 {
+    let why: i64 = lint_guard_refusal(g, a, b);
+    if why == 0 {
+        let _s: i64 = lint_text(o, "the same program");
+        return 1;
+    }
+    let _w: i64 = lint_case_add(o, why);
+    1
+}
+
+fn lint_case_write(o: i64, g: i64, a: i64, b: i64) -> i64 {
+    let file: i64 = lint_path_new("write.mind");
+    // Write only, create, never an old file.
+    let fd: i64 = __mind_sys_openat(lint_file_here(), lint_path_at(file), 193, 384);
+    if fd < 0 {
+        let _n: i64 = lint_text(o, "the working folder has a write.mind, or nobody can write it");
+        return 1;
+    }
+    let put: i64 = lint_flush(fd, a);
+    let _c: i64 = __mind_sys_close(fd);
+    let why: i64 = lint_write_file(g, file, a, b);
+    let now: i64 = lint_new();
+    let read: i64 = lint_file_read(file, now);
+    let _u: i64 = __mind_sys_unlinkat(lint_file_here(), lint_path_at(file), 0);
+    if put == 0 || read < 0 {
+        let _e: i64 = lint_text(o, "the file was not written or not read");
+        return 1;
+    }
+    if why == 0 {
+        let _s: i64 = lint_text(o, "written");
+    } else {
+        let _w: i64 = lint_case_add(o, why);
+    }
+    let _b: i64 = lint_byte(o, 10);
+    let _t: i64 = lint_case_add(o, now);
+    1
+}
+
+fn lint_case_unread(o: i64, a: i64) -> i64 {
+    if lint_unread(0, a) == 1 {
+        let _n: i64 = lint_text(o, "no verdict");
+        return 1;
+    }
+    let _r: i64 = lint_text(o, "refused");
+    1
+}
+
+// A file can turn into a pipe after the lint has looked at its kind. The writer of this pipe is there
+// and silent, so a read that waits never ends: the caller of the cases sets a limit of time.
+fn lint_case_pipe(o: i64) -> i64 {
+    let ends: i64 = __mind_alloc(8);
+    if __mind_sys_pipe2(ends, 0) != 0 {
+        let _n: i64 = lint_text(o, "no pipe was made");
+        return 1;
+    }
+    let from: i64 = __mind_load_i32(ends);
+    let path: i64 = lint_path_new("/proc/self/fd/");
+    let _p: i64 = lint_num(path, from);
+    let text: i64 = lint_new();
+    let r: i64 = lint_file_read(lint_path_seal(path), text);
+    let _c: i64 = __mind_sys_close(from);
+    let _w: i64 = __mind_sys_close(__mind_load_i32(ends + 4));
+    if r == 0 {
+        let _e: i64 = lint_text(o, "the end after ");
+        let _b: i64 = lint_num(o, lint_len(text));
+        let _t: i64 = lint_text(o, " bytes");
+    } else {
+        let _f: i64 = lint_file_reason(o, r);
+    }
+    1
+}
+
+fn lint_case_is(row: i64, kind: String) -> i64 {
+    let k: i64 = lint_at(row, 0);
+    lint_is(lint_path_at(k), 0, lint_len(k), kind)
+}
+
+// Put the answer of a row into `o`. 0 for a kind that nobody knows.
+pub fn lint_case_answer(o: i64, row: i64, parser: i64, guard: i64) -> i64 {
+    let a: i64 = lint_at(row, 2);
+    let b: i64 = lint_at(row, 3);
+    if lint_case_is(row, "check") == 1 {
+        return lint_case_check(o, parser, a, b);
+    }
+    if lint_case_is(row, "fix") == 1 {
+        return lint_case_fix(o, parser, a, b);
+    }
+    if lint_case_is(row, "manifest") == 1 {
+        return lint_case_manifest(o, a, b);
+    }
+    if lint_case_is(row, "glob") == 1 {
+        let _g: i64 = lint_num(o, lint_glob_match(lint_path_at(a), lint_len(a), lint_path_at(b), lint_len(b)));
+        return 1;
+    }
+    if lint_case_is(row, "order") == 1 {
+        return lint_case_order(o, a, b);
+    }
+    if lint_case_is(row, "strings") == 1 {
+        return lint_case_strings(o, a);
+    }
+    if lint_case_is(row, "edits") == 1 {
+        return lint_case_edits(o, a, b);
+    }
+    if lint_case_is(row, "guard") == 1 {
+        return lint_case_guard(o, guard, a, b);
+    }
+    if lint_case_is(row, "write") == 1 {
+        return lint_case_write(o, guard, a, b);
+    }
+    if lint_case_is(row, "unread") == 1 {
+        return lint_case_unread(o, a);
+    }
+    if lint_case_is(row, "pipe") == 1 {
+        return lint_case_pipe(o);
+    }
+    0
+}

@@ -1,0 +1,9 @@
+pub fn helper() -> i64 {
+    1
+}
+
+#[bimap]
+pub enum Kind {
+    A = "x",
+    B = "x",
+}

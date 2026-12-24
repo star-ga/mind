@@ -1,0 +1,28 @@
+// Blanks at a line end inside a string are data. All other blanks go.   
+const S: String = "a  
+b";
+fn one() -> i64 {  
+    let s: String = "ab // no comment   
+cd // none here \"  
+
+   
+\\  
+end";	
+    s.len 
+}
+fn two() -> i64 {
+    let q: i64 = '"';  
+    let r: i64 = '\'';  
+    let t: String = b"x	
+";  
+    q + r + t.len  
+}
+// one " quote in a comment  
+fn three(s: String) -> i64 {
+    match s {  
+        "ab  
+" => 1,
+        _ => 2,
+    }
+}
+  

@@ -27,8 +27,9 @@ pub fn big_parse_free(p: BigParse) -> i64 {
 
 // Give back a text that big_to_string, big_to_hex or rat_to_string made. A text
 // of capacity 0 is a literal, as "0" is, or a part of another text: it stays.
-// After this call the text must not be used; a second call is a fault of the
-// caller.
+// After this call the text must not be used, and no slice of it and no text that
+// a push made in its capacity: they share its bytes. A second call is a fault of
+// the caller.
 #[raw_memory(sealed)]
 pub fn big_text_free(s: String) -> i64 {
     if string_cap(s) > 0 {

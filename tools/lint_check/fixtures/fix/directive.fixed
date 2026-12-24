@@ -1,0 +1,7 @@
+// The blank after the next line keeps it switched off: a fix must not switch it on.
+// mind: native_alloc = ret0 	
+// mind: a line that is no directive  
+fn main() -> i64 {
+    0
+}
+// mind: native_alloc = ret0  

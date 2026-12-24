@@ -1,0 +1,6 @@
+[package]
+name = "window"
+version = "0.1.0"
+
+[mind]
+mindc-min = "99.0.0"

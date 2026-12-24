@@ -1,0 +1,142 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The rows of the cases: kind, name, two texts and the expected answer, with a tab between
+// them. In a text `\n`, `\t`, `\r`, `\\` and `\xNN` are bytes. An unknown kind fails.
+// Words of a run: 0 the count, 1 the failures, 2 = 1 for no report, 3 the parser state,
+// 4 the guard.
+
+import lint_adapter;
+import lint_bytes;
+import lint_case_kinds;
+import lint_guard;
+import lint_path;
+
+pub fn lint_case_new(quiet: i64) -> i64 {
+    let t: i64 = __mind_alloc(40);
+    __mind_store_i64(t, 0);
+    __mind_store_i64(t + 8, 0);
+    __mind_store_i64(t + 16, quiet);
+    __mind_store_i64(t + 24, lint_read_parser());
+    __mind_store_i64(t + 32, lint_guard_new(lint_read_parser()));
+    t
+}
+pub fn lint_case_count(t: i64) -> i64 {
+    __mind_load_i64(t)
+}
+pub fn lint_case_failed(t: i64) -> i64 {
+    __mind_load_i64(t + 8)
+}
+
+fn lint_case_hex(b: i64) -> i64 {
+    if b >= 97 {
+        return b - 87;
+    }
+    b - 48
+}
+
+// The bytes that the text [at, to) stands for.
+fn lint_case_bytes(at: i64, to: i64) -> i64 {
+    let b: i64 = lint_new();
+    let mut p: i64 = at;
+    while p < to {
+        let c: i64 = __mind_load_i8(p);
+        let e: i64 = if c == 92 {
+            __mind_load_i8(p + 1)
+        } else {
+            0
+        };
+        let mut v: i64 = c;
+        if e == 110 {
+            v = 10;
+        }
+        if e == 116 {
+            v = 9;
+        }
+        if e == 114 {
+            v = 13;
+        }
+        if e == 120 {
+            v = lint_case_hex(__mind_load_i8(p + 2)) * 16 + lint_case_hex(__mind_load_i8(p + 3));
+            p = p + 2;
+        }
+        if c == 92 {
+            p = p + 1;
+        }
+        let _b: i64 = lint_byte(b, v);
+        p = p + 1;
+    }
+    lint_path_seal(b)
+}
+
+// The fields of the line [at, to).
+fn lint_case_fields(at: i64, to: i64) -> i64 {
+    let list: i64 = lint_new();
+    let mut from: i64 = at;
+    let mut p: i64 = at;
+    while p <= to {
+        if p == to || __mind_load_i8(p) == 9 {
+            let _f: i64 = lint_push(list, lint_case_bytes(from, p));
+            from = p + 1;
+        }
+        p = p + 1;
+    }
+    list
+}
+
+fn lint_case_say(row: i64, got: i64) -> i64 {
+    let o: i64 = lint_path_new("FAILED ");
+    let name: i64 = lint_at(row, 1);
+    let _1: i64 = lint_add_bytes(o, lint_path_at(name), lint_len(name));
+    let _2: i64 = lint_text(o, "\n  want: ");
+    let want: i64 = lint_at(row, 4);
+    let _3: i64 = lint_add_bytes(o, lint_path_at(want), lint_len(want));
+    let _4: i64 = lint_text(o, "\n  got:  ");
+    let _5: i64 = lint_add_bytes(o, lint_path_at(got), lint_len(got));
+    let _6: i64 = lint_byte(o, 10);
+    lint_flush(1, o)
+}
+
+fn lint_case_row(t: i64, row: i64) -> i64 {
+    __mind_store_i64(t, lint_case_count(t) + 1);
+    let mut good: i64 = 0;
+    let got: i64 = lint_new();
+    if lint_len(row) == 5 {
+        let known: i64 = lint_case_answer(got, row, __mind_load_i64(t + 24), __mind_load_i64(t + 32));
+        let want: i64 = lint_at(row, 4);
+        if known == 1 && lint_len(got) - lint_len(want) == 0 {
+            good = lint_same(lint_path_at(got), lint_path_at(want), lint_len(want));
+        }
+    } else {
+        let _w: i64 = lint_text(got, "a row has five fields");
+        let _a: i64 = lint_push(row, lint_new());
+        while lint_len(row) < 5 {
+            let _p: i64 = lint_push(row, lint_new());
+        }
+    }
+    if good == 1 {
+        return 1;
+    }
+    __mind_store_i64(t + 8, lint_case_failed(t) + 1);
+    if __mind_load_i64(t + 16) == 0 {
+        let _s: i64 = lint_case_say(row, got);
+    }
+    0
+}
+
+// Run each line of [at, at + len) that is not empty and does not begin with `#`.
+pub fn lint_case_rows(t: i64, at: i64, len: i64) -> i64 {
+    let mut from: i64 = 0;
+    while from < len {
+        let mut to: i64 = from;
+        while to < len && __mind_load_i8(at + to) != 10 {
+            to = to + 1;
+        }
+        if to > from && __mind_load_i8(at + from) != 35 {
+            let _r: i64 = lint_case_row(t, lint_case_fields(at + from, at + to));
+        }
+        from = to + 1;
+    }
+    from
+}

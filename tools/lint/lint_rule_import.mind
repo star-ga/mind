@@ -1,0 +1,254 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: rule 4, lint::unused_import.
+// An import is used when the file has a second word that starts with the import name (its
+// alias or its last path word), or any word that starts with an exported name of the
+// imported module. Text in a `//` comment does not count. A `pub` import is never reported.
+// The caller gives each import of lint_rule_import_open the names of its module, as address
+// pairs in its first child. With no names there the module exports none, or there is no module.
+
+import lint_bytes;
+import lint_frame;
+import lint_sort;
+import lint_tree;
+
+pub fn lint_check_import(cx: i64, out: i64) -> i64 {
+    let items: i64 = lint_cx_items(cx);
+    let n: i64 = lint_len(items);
+    let mut i: i64 = 0;
+    while i < n {
+        let one: i64 = lint_at(items, i);
+        if lint_node_kind(one) == lint_k_import() {
+            if lint_node_flag(one) == 0 {
+                let _c: i64 = lint_rule_import_check(cx, one, out);
+            }
+        }
+        i = i + 1;
+    }
+    n
+}
+
+// 1 when the text names the import itself a second time.
+fn lint_rule_import_named(cx: i64, one: i64) -> i64 {
+    let lo: i64 = lint_node_name_lo(one);
+    if lint_rule_words(cx, lo, lint_node_name_hi(one) - lo, 2) >= 2 {
+        return 1;
+    }
+    0
+}
+
+// The imports of the file that only the names of their module can settle.
+pub fn lint_rule_import_open(cx: i64) -> i64 {
+    let items: i64 = lint_cx_items(cx);
+    let open: i64 = lint_new();
+    let mut i: i64 = 0;
+    while i < lint_len(items) {
+        let one: i64 = lint_at(items, i);
+        if lint_node_kind(one) == lint_k_import() && lint_node_flag(one) == 0 {
+            if lint_rule_import_named(cx, one) == 0 {
+                let _p: i64 = lint_push(open, one);
+            }
+        }
+        i = i + 1;
+    }
+    open
+}
+
+// 1 when one of the names, address pairs, starts a word of the file.
+fn lint_rule_import_hit(cx: i64, names: i64) -> i64 {
+    let mut i: i64 = 0;
+    while names != 0 && i < lint_len(names) {
+        let lo: i64 = lint_at(names, i);
+        if lint_rule_words(cx, lo, lint_at(names, i + 1) - lo, 1) > 0 {
+            return 1;
+        }
+        i = i + 2;
+    }
+    0
+}
+
+fn lint_rule_import_check(cx: i64, one: i64, out: i64) -> i64 {
+    let src: i64 = lint_cx_src(cx);
+    if lint_rule_import_named(cx, one) == 1 || lint_rule_import_hit(cx, lint_node_a(one)) == 1 {
+        return 0;
+    }
+    let m: i64 = lint_find_add(out, 4, lint_node_start(one), lint_node_end(one));
+    let _1: i64 = lint_text(m, "unused import `");
+    let _2: i64 = lint_rule_import_path(m, src, lint_node_list(one));
+    let _3: i64 = lint_byte(m, 96);
+    lint_text(lint_find_last_help(out), "remove the `use` declaration or use the imported symbol")
+}
+
+// The path words with `.` between them.
+pub fn lint_rule_import_path(m: i64, src: i64, path: i64) -> i64 {
+    let n: i64 = lint_len(path);
+    let mut i: i64 = 0;
+    while i < n {
+        if i > 0 {
+            let _d: i64 = lint_byte(m, 46);
+        }
+        let _w: i64 = lint_add_bytes(m, lint_at(path, i), lint_at(path, i + 1) - lint_at(path, i));
+        i = i + 2;
+    }
+    n
+}
+
+// The word starts of the file outside `//` comments, by a hash of their first two bytes.
+// The index is made once: 1024 heads of chains with one [byte, next] pair for each word, then 1024
+// sorted lists. A list is made from its chain when a name asks for it.
+fn lint_rule_slot(a: i64, b: i64) -> i64 {
+    (a * 31 + b) & 1023
+}
+
+fn lint_rule_index(cx: i64) -> i64 {
+    let old: i64 = lint_cx_get(cx, 11);
+    if old != 0 {
+        return old;
+    }
+    let heads: i64 = __mind_alloc(16384);
+    let mut i: i64 = 0;
+    while i < 2048 {
+        __mind_store_i64(heads + i * 8, 0);
+        i = i + 1;
+    }
+    let src: i64 = lint_cx_src(cx);
+    let len: i64 = lint_cx_len(cx);
+    // 0 code, 1 string, 2 comment, 3 the byte after a backslash in a string.
+    let mut state: i64 = 0;
+    let mut before: i64 = 0;
+    i = 0;
+    while i < len {
+        let b: i64 = __mind_load_i8(src + i);
+        let next: i64 = if i + 1 < len {
+            __mind_load_i8(src + i + 1)
+        } else {
+            0
+        };
+        let was: i64 = state;
+        if state != 0 || b == 34 || b == 47 {
+            state = lint_rule_state(state, b, next);
+        }
+        let word: i64 = lint_word_byte(b);
+        if word == 1 && before == 0 && was != 2 {
+            let _a: i64 = lint_rule_index_add(heads, i, lint_rule_slot(b, next));
+        }
+        before = word;
+        i = i + 1;
+    }
+    lint_cx_put(cx, 11, heads)
+}
+
+fn lint_rule_index_add(heads: i64, i: i64, slot: i64) -> i64 {
+    let pair: i64 = __mind_alloc(16);
+    __mind_store_i64(pair, i);
+    __mind_store_i64(pair + 8, __mind_load_i64(heads + slot * 8));
+    __mind_store_i64(heads + slot * 8, pair);
+    pair
+}
+
+fn lint_rule_state(state: i64, b: i64, next: i64) -> i64 {
+    if state == 3 {
+        return 1;
+    }
+    if state == 1 {
+        if b == 92 {
+            return 3;
+        }
+        return if b == 34 {
+            0
+        } else {
+            1
+        };
+    }
+    if state == 2 {
+        return if b == 10 {
+            0
+        } else {
+            2
+        };
+    }
+    if b == 34 {
+        return 1;
+    }
+    if next == 47 {
+        return 2;
+    }
+    0
+}
+
+// Words outside comments that start with the `len` bytes at `name`, counted up to `most`.
+pub fn lint_rule_words(cx: i64, name: i64, len: i64, most: i64) -> i64 {
+    if len == 0 {
+        return 0;
+    }
+    let first: i64 = __mind_load_i8(name);
+    if len > 1 {
+        return lint_rule_words_in(cx, name, len, most, lint_rule_slot(first, __mind_load_i8(name + 1)));
+    }
+    // One byte: any second byte can follow it.
+    let mut n: i64 = 0;
+    let mut slot: i64 = 0;
+    while slot < 1024 && n < most {
+        n = n + lint_rule_words_in(cx, name, len, most - n, slot);
+        slot = slot + 1;
+    }
+    n
+}
+
+// The words of one slot in their order, as addresses.
+fn lint_rule_sorted(cx: i64, slot: i64) -> i64 {
+    let heads: i64 = lint_rule_index(cx);
+    let old: i64 = __mind_load_i64(heads + 8192 + slot * 8);
+    if old != 0 {
+        return old;
+    }
+    let list: i64 = lint_new();
+    let mut pair: i64 = __mind_load_i64(heads + slot * 8);
+    while pair != 0 {
+        let _p: i64 = lint_push(list, lint_cx_src(cx) + __mind_load_i64(pair));
+        pair = __mind_load_i64(pair + 8);
+    }
+    let _s: i64 = lint_sort_list(list, 3);
+    __mind_store_i64(heads + 8192 + slot * 8, list);
+    list
+}
+
+// 0 when the word at `at` starts with the `len` bytes at `name`, which are bytes of a word. Below 0
+// when it stands before each word that does, above 0 when it stands behind them.
+fn lint_rule_starts(at: i64, name: i64, len: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < len {
+        let b: i64 = __mind_load_i8(at + i);
+        if b != __mind_load_i8(name + i) {
+            return b * lint_word_byte(b) - __mind_load_i8(name + i);
+        }
+        i = i + 1;
+    }
+    0
+}
+
+fn lint_rule_words_in(cx: i64, name: i64, len: i64, most: i64, slot: i64) -> i64 {
+    let list: i64 = lint_rule_sorted(cx, slot);
+    let mut lo: i64 = 0;
+    let mut hi: i64 = lint_len(list);
+    while lo < hi {
+        let mid: i64 = (lo + hi) / 2;
+        if lint_rule_starts(lint_at(list, mid), name, len) < 0 {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    // The words that start with the name stand together from here on.
+    let last: i64 = lint_cx_src(cx) + lint_cx_len(cx) - len;
+    let mut n: i64 = 0;
+    while n < most && lo < lint_len(list) && lint_rule_starts(lint_at(list, lo), name, len) == 0 {
+        if lint_at(list, lo) <= last {
+            n = n + 1;
+        }
+        lo = lo + 1;
+    }
+    n
+}

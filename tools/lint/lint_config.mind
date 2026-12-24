@@ -1,0 +1,103 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: the severity of a rule for one file.
+// Configuration words: 0 to 4 the base severity of each rule (-1 = not named), 5 the list
+// of overrides, 6 is 1 when some rule or override is named. Override words: 0 to 4 as
+// above, 5 the includes, 6 the excludes (lists of patterns, one buffer each). A later
+// override wins over an earlier one. lint_manifest.mind fills it from `Mind.toml`.
+
+import lint_bytes;
+import lint_frame;
+import lint_glob;
+import lint_path;
+import lint_tree;
+
+pub fn lint_config_new() -> i64 {
+    let c: i64 = __mind_alloc(64);
+    let mut i: i64 = 0;
+    while i < 5 {
+        __mind_store_i64(c + i * 8, 0 - 1);
+        i = i + 1;
+    }
+    __mind_store_i64(c + 40, lint_new());
+    __mind_store_i64(c + 48, lint_new());
+    c
+}
+pub fn lint_config_first(c: i64) -> i64 {
+    __mind_load_i64(c + 40)
+}
+pub fn lint_config_second(c: i64) -> i64 {
+    __mind_load_i64(c + 48)
+}
+
+fn lint_config_any(list: i64, path: i64, plen: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < lint_len(list) {
+        let p: i64 = lint_at(list, i);
+        if lint_glob_match(lint_path_at(p), lint_len(p), path, plen) == 1 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// 1 when an override is for the file: some include matches and no exclude does.
+fn lint_config_applies(o: i64, path: i64, plen: i64) -> i64 {
+    if lint_config_any(lint_config_first(o), path, plen) == 0 {
+        return 0;
+    }
+    1 - lint_config_any(lint_config_second(o), path, plen)
+}
+
+// The severity of `rule` for one file: the default, then the base, then each override.
+pub fn lint_config_severity(c: i64, rule: i64, path: i64, plen: i64) -> i64 {
+    let base: i64 = __mind_load_i64(c + rule * 8);
+    let mut sev: i64 = if base < 0 {
+        lint_find_default(rule)
+    } else {
+        base
+    };
+    let list: i64 = lint_config_first(c);
+    let mut i: i64 = 0;
+    while i < lint_len(list) {
+        let o: i64 = lint_at(list, i);
+        let own: i64 = __mind_load_i64(o + rule * 8);
+        if own >= 0 {
+            if lint_config_applies(o, path, plen) == 1 {
+                sev = own;
+            }
+        }
+        i = i + 1;
+    }
+    sev
+}
+
+// Run every rule that is not off for this file. The result is the sorted findings.
+pub fn lint_find_run(cx: i64, config: i64) -> i64 {
+    let out: i64 = lint_new();
+    let mut rule: i64 = 0;
+    while rule < lint_find_rules() {
+        let sev: i64 = lint_config_severity(config, rule, lint_cx_get(cx, 9), lint_cx_get(cx, 10));
+        if sev > 0 {
+            let from: i64 = lint_len(out);
+            let _r: i64 = lint_find_run_rule(cx, rule, out);
+            let _s: i64 = lint_find_mark(out, from, sev);
+        }
+        rule = rule + 1;
+    }
+    let _o: i64 = lint_find_sort(out);
+    out
+}
+
+// Give the findings from index `from` on their severity.
+fn lint_find_mark(out: i64, from: i64, sev: i64) -> i64 {
+    let mut i: i64 = from;
+    while i < lint_len(out) {
+        __mind_store_i64(lint_at(out, i) + 16, sev);
+        i = i + 1;
+    }
+    i
+}

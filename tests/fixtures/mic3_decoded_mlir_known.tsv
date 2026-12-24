@@ -79,6 +79,11 @@ tests/selfhost_gaps/cast_i32_1.mind	the type i32 of a parameter or a result is n
 tests/selfhost_gaps/never_wrong/neg_float_1.mind	the type f64 of a parameter or a result is not in the bytes
 tests/selfhost_gaps/never_wrong/neg_float_in_if_1.mind	the type f64 of a parameter or a result is not in the bytes
 tests/shapes/broadcast_compatible.mind	the type Tensor of a parameter or a result is not in the bytes
+tools/lint_check/fixtures/frame/src/main.mind	the type i32 of a parameter or a result is not in the bytes
+tools/lint_check/fixtures/frame/tests/deep/last.mind	the type i32 of a parameter or a result is not in the bytes
+tools/lint_check/fixtures/frame/tests/deep/two.mind	the type i32 of a parameter or a result is not in the bytes
+tools/lint_check/fixtures/frame/tests/one.mind	the type i32 of a parameter or a result is not in the bytes
+tools/lint_check/fixtures/shapes/invariant.mind	the type i32 of a parameter or a result is not in the bytes
 tools/loops_check/tests/equal.mind	the type i32 of a parameter or a result is not in the bytes
 tools/loops_check/tests/narrow.mind	the type i32 of a parameter or a result is not in the bytes
 tools/loops_check/tests/wide.mind	the type u64 of a parameter or a result is not in the bytes

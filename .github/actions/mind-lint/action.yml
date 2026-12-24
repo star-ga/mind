@@ -1,0 +1,138 @@
+# Copyright 2026 STARGA Inc.
+# Licensed under the Apache License, Version 2.0.
+name: mind-lint
+description: "Build the lint written in MIND, run its cases on both back ends, and compare it with mindc check over the repository."
+# The lint (tools/lint) against `mindc check --no-fmt --no-typecheck`: texts, status and files. LINT, RUNS, KINDS and OPEN are
+# exact counts: rows of cases.tsv, rows of runs.tsv, runs on kinds of files, and files of the repository that do not parse. Such
+# a file has no verdict (status 3), where mindc says nothing. FILES is a floor on the rest. A run that does not end is red.
+# A manifest of the fixtures has the name Mind.toml.case in the tree and its own name in the copy: some are broken on purpose,
+# and each Mind.toml of the tree must load.
+runs:
+  using: composite
+  steps:
+    - shell: bash -e {0}
+      working-directory: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        LINT=209; RUNS=100; KINDS=25; FILES=1800; OPEN=71
+        M="$PWD/target/release/mindc"; STD="$PWD/std"; W="$RUNNER_TEMP/mind-lint"; F="$W/tools/lint_check/fixtures"
+        fail() { echo "::error::mind-lint: $1"; exit 1; }
+        [ "$(id -u)" != 0 ] || fail "root can read each file, so the runs on files with no right to read prove nothing"
+        rm -rf "$W"; mkdir -p "$W/tools"; cp -r tools/front tools/modules tools/lint tools/lint_check "$W/tools/"; chmod -R go-w "$W"
+        find "$F" -name Mind.toml.case -execdir mv {} Mind.toml \;
+        own=(tools/lint/*.mind tools/lint_check/cases/*.mind tools/lint_check/request/*.mind)
+        "$M" fmt --check "${own[@]}" || fail "a source of the lint is not formatted"
+        "$M" check --no-fmt tools/front tools/modules "${own[@]}" > "$W/check.log" 2>&1 || { grep error "$W/check.log"; fail "mindc check found an error"; }
+        build() { ( cd "$W/tools/$1" && "$M" build --backend "$2" --release --emit=binary --out="$W/$3.$2" ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "$1 does not build with --backend $2"; }; }
+        build lint native lint; build lint_check/request native request; build lint_check/cases native cases; build lint_check/cases mlir cases
+        out() { # a name, a folder, a command: the texts go to files with this name, the status to $s
+          local n=$1 d=$2; shift 2; s=0
+          ( cd "$d"; ulimit -v 8000000; ulimit -c 0; ulimit -n 1024; exec timeout "${LIMIT:-120}" "$@" ) > "$W/$n.out" 2> "$W/$n.err" < /dev/null || s=$?
+          [ "$s" -lt 124 ] || fail "no end or a signal, status $s: $n ${*:4:6}"
+        }
+        host() { local d=$1; shift; out host "$d" "$M" check --no-fmt --no-typecheck "$@"; h=$s; }
+        lint() { local d=$1; shift; out lint "$d" "$W/lint.native" "--std-dir=$STD" --no-fmt --no-typecheck "$@"; }
+        same() { [ "$h" = "$s" ] && cmp "$W/host.out" "$W/lint.out" && cmp "$W/host.err" "$W/lint.err" || fail "not equal to mindc check, status $h and $s: $1"; }
+        row() { # one row of runs.tsv, for both programs in a folder with one name
+          local a f x; read -ra a <<< "$2"; [ -d "$F/$1" ] || fail "no folder $1"
+          rm -rf "$W/t" "$W/a"; cp -r "$F" "$W/t"; host "$W/t/$1" "${a[@]}"; mv "$W/t" "$W/a"; cp -r "$F" "$W/t"; lint "$W/t/$1" "${a[@]}"
+          [ "$s" = "$3" ] || { cat "$W/lint.out" "$W/lint.err"; fail "$1: $2: status $s, want $3"; }
+          case "$4" in
+            host) same "$1: $2"; diff -r "$W/a" "$W/t" || fail "$1: $2: other files than mindc check --fix";;
+            left) cmp "$W/host.out" "$W/lint.out" && sed "s|$W/t/||" "$W/lint.err" > "$W/text" && cmp "$W/text" <(printf '%b' "$5") && diff -r "$W/a" "$W/t" || fail "$1: $2: not as mindc check with a text on each file that has no verdict";;
+            own) cat "$W/lint.out" "$W/lint.err" | sed "s|$W/t/||" > "$W/text"; cmp "$W/text" <(printf '%b' "$5") || fail "$1: $2: another text";;
+            status) [ "$h" = "$s" ] || fail "$1: $2: mindc has the status $h";;
+            *) fail "a row with the word $4";;
+          esac
+          for f in "${a[@]}"; do
+            x="$W/t/$1/${f%.mind}.fixed"
+            if [ "${a[0]}" = --fix ] && [ -f "$x" ]; then cmp "$W/t/$1/$f" "$x" || fail "$1: $2: not the stored text"; cp "$F/$1/$f" "$W/t/$1/$f"; fi
+          done
+          [ "$4" = host ] || [ "$4" = left ] || diff -r "$F" "$W/t" || fail "$1: $2: a file was changed"
+        }
+        T='fn f() -> i64 {  \n    0\n}\n'; U='fn Bad() -> i64 {\n    0\n}\n'; P='[package]\nname = "p"\nversion = "1"\n'
+        state() { ( cd "$1"; find . -printf '%P %y %m %l\n' | sort; find . -type f -readable -exec sha256sum {} + | sort ); }
+        fill() { rm -rf "$W/t"; mkdir "$W/t"; ( cd "$W/t"; umask 022; printf "$T" > a.mind; printf "$U" > b.mind; "$1" ); }
+        kind() { # a function that fills the folder, the status, arguments
+          fill "$1"; host "$W/t" "${@:3}"; rm -rf "$W/a"; mv "$W/t" "$W/a"; fill "$1"; lint "$W/t" "${@:3}"
+          same "kind $1"; [ "$s" = "$2" ] || fail "kind $1: status $s, want $2"; diff <(state "$W/a") <(state "$W/t") || fail "kind $1: other files"; kinds=$((kinds + 1))
+        }
+        limit() { # the same without mindc: it does not end, it needs minutes, or it does what the lint refuses. No file may change, and the status 3 has a text
+          fill "$1"; state "$W/t" > "$W/before"; lint "$W/t" "${@:3}"; [ "$s" = "$2" ] || fail "limit $1: status $s, want $2"
+          [ "$s" != 3 ] || [ -s "$W/lint.err" ] || fail "limit $1: no text"; diff "$W/before" <(state "$W/t") || fail "limit $1: other files"; kinds=$((kinds + 1))
+        }
+        plain() { :; }; pipe() { mkfifo p.mind; }; fifo() { mkfifo Mind.toml; }; shut() { chmod 0 b.mind; }; bytes() { printf '// \xff\n' > b.mind; }; cr() { printf 'let a = 1  \r\n  ' > a.mind; }
+        links() { mkdir far; printf '  ' > far/end.mind; chmod 640 far/end.mind; ln -s far/end.mind one.mind; ln -s one.mind two.mind; chmod 755 a.mind; printf user > far/.mind-publish.0.tmp; ln -s nothing none.mind; }
+        many() { local i; for i in "${all[@]}"; do printf "$T" > "$i"; done; printf "$U" > f0300.mind; }
+        stars() { printf "$P"'[[mindcraft.overrides]]\nincludes = ["%s"]\nrules."lint::shadowing" = "off"\n' "$(printf '**a*a%.0s' {1..60})x" > Mind.toml; mkdir -p "${deep%/*}"; cp a.mind "$deep"; }
+        quote() { { printf "$P"'x = "'; head -c 1000000 /dev/zero | tr '\0' a; } > Mind.toml; }
+        project() { mkdir src; printf "$P" > Mind.toml; printf 'import util;\nfn f() -> i64 {\n    g()\n}\n' > src/main.mind; printf 'pub fn g() -> i64 {\n    1\n}\n' > src/util.mind; }
+        linked() { project; ln -sfn t/src ../link; }; latin() { project; printf '// \xff\n' > src/old.mind; }
+        open_group() { printf "$P"'[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n' > Mind.toml; chmod 666 Mind.toml; }
+        unnamed() { printf "$T" > $'one\nline\\012.mind'; ln -s $'one\nline\\012.mind' l.mind; }; nostd() { printf 'import std.vec;\n' > v.mind; }
+        # A list that is searched from its start for each name does not end in time here.
+        big() { { echo 'fn f() -> i64 {'; seq -f '    let v%.0f = 1;' 200000; echo '    0'; echo '}'; } > big.mind; }
+        below() { printf "$P" > Mind.toml; mkdir -p "$low"; cp a.mind "$low"; }; low="$(printf 'd/%.0s' {1..1400})"
+        mapfile -t all < <(seq -f 'f%04.0f.mind' 1300); mapfile -t back < <(seq -f 'f%04.0f.mind' 1300 -1 1); a200="$(printf 'a%.0s' {1..200})"; deep="$a200/$a200/$a200/$a200/$a200/$a200/$a200/$a200/c.mind"
+        rm -rf "$W/none"; mkdir -m 755 "$W/none" # the cases of a manifest write Mind.toml here
+        for b in native mlir; do
+          ( cd "$W/none"; exec timeout 120 "$W/cases.$b" ) < tools/lint_check/cases.tsv > "$W/cases.out" || { cat "$W/cases.out"; fail "a case failed on $b"; }
+          grep -qx "cases: $LINT" "$W/cases.out" && grep -qx "failed: 0" "$W/cases.out" || { cat "$W/cases.out"; fail "$b did not run exactly $LINT cases"; }
+        done
+        rows=0
+        while IFS=$'\t' read -r folder args status how text <&3; do
+          case "$folder" in \#*) continue;; esac
+          row "$folder" "$args" "$status" "$how" "$text"; rows=$((rows + 1))
+        done 3< tools/lint_check/runs.tsv
+        [ "$rows" = "$RUNS" ] || fail "$rows rows, want $RUNS"
+        kinds=0
+        kind plain 0 "$W/t/a.mind" b.mind; kind plain 1 a.mind --fix "$W/t/b.mind"; kind pipe 1 a.mind p.mind; kind plain 1 /dev/null; kind plain 1 a.mind ''
+        kind shut 1 a.mind b.mind; kind shut 1 --fix a.mind b.mind; kind bytes 1 --reporter=json a.mind b.mind; kind cr 0 --fix a.mind
+        umask 077; kind links 0 --fix two.mind a.mind far/.mind-publish.0.tmp; umask 022; kind links 1 one.mind none.mind
+        LIMIT=600 kind many 1 --fix "${all[@]}"; kind many 0 "${back[@]}"; kind big 0 big.mind
+        limit stars 0 "$deep"; limit quote 0 a.mind; limit fifo 3 a.mind; limit fifo 3 --fix a.mind; kind open_group 0 a.mind; kind linked 0 ../link/main.mind; kind latin 1 src/main.mind
+        limit unnamed 1 --fix l.mind; STD="$W/no" limit nostd 3 v.mind; STD="$W/no" limit nostd 3 --fix v.mind # a name that the memory map of the system does not give back
+        fill below; lint "$W/t/$low" a.mind; [ "$s" = 3 ] || fail "no project was found 1400 folders above, and the status is $s"; kinds=$((kinds + 1))
+        [ "$kinds" = "$KINDS" ] || fail "$kinds runs on kinds of files, want $KINDS"
+        # A request with the text of one file, and a second file, which is only a source. With a manifest there is no answer, and with a file that does not parse.
+        rec() { printf "\\x$(printf %02x "${#1}")\0\0\0\0\0\0\0%s" "$1"; }
+        asked() {
+          { rec --files=1; rec a.mind; rec "$2"; rec "$1"; rec x; } > "$W/body"; r=0
+          { printf MINDREQ1; printf "\\x$(printf %02x "$(stat -c %s "$W/body")")\0\0\0\0\0\0\0\1\0\0\0\0\0\0\0"; cat "$W/body"; } > "$W/bad"
+          env -i timeout 120 "$W/request.native" < "$W/bad" > "$W/answer" 2> "$W/lint.err" || r=$?
+        }
+        asked b.mind 'let a = 1'; [ "$r" = 0 ] && [ -s "$W/answer" ] && [ ! -s "$W/lint.err" ] || fail "a small request has the status $r"
+        asked b.mind 'let a = '; [ "$r" = 3 ] && [ -s "$W/lint.err" ] && [ ! -s "$W/answer" ] || fail "a request with a file that does not parse has the status $r"
+        for a in Mind.toml q/Mind.toml; do asked "$a" 'let a = 1'; [ "$r" = 3 ] && [ -s "$W/lint.err" ] && [ ! -s "$W/answer" ] || fail "a request with a manifest has the status $r"; done
+        # An import that names a file of the request by its name without `crate.`.
+        fill project; host "$W/t/src" main.mind util.mind; r=0
+        ( cd "$W/t/src"; "$W/cases.native" request main.mind util.mind > "$W/request"; env -i timeout 120 "$W/request.native" < "$W/request" > "$W/answer"; "$W/cases.native" answer "$W/request" "$W/answer" main.mind util.mind > "$W/lint.out" ) || r=$?
+        [ "$r" = 0 ] && [ "$h" = 0 ] && cmp "$W/host.out" "$W/lint.out" || fail "a request with a module of its own is not equal to mindc check, status $r"
+        fill plain; full="$( (trap '' XFSZ; ulimit -f 0; cd "$W/t"; "$W/lint.native" --no-fmt --no-typecheck --fix a.mind 2>&1; echo "status $?") )"
+        [ "${full##*$'\n'}" = "status 1" ] && [ "$(ls -A "$W/t" | tr '\n' ' ')" = "a.mind b.mind " ] && cmp "$W/t/a.mind" <(printf "$T") || fail "a failed write: $full"
+        r=0; "$W/lint.native" "$W/t/a.mind" > /dev/full 2> /dev/null || r=$?; [ "$r" = 3 ] || fail "a report that nobody got has the status $r"
+        for a in "$W/none/no.mind" "$F/shapes/refused.mind"; do r=0; "$W/lint.native" "$a" 2> /dev/full || r=$?; [ "$r" = 3 ] || fail "a text on $a that nobody got has the status $r"; done
+        ( cd "$F/manifests/keys"; r=0; "$W/lint.native" a.mind > /dev/null 2> /dev/full || r=$?; [ "$r" = 3 ] ) || fail "a warning that nobody got is lost"
+        git ls-files -z -- '*.mind' > "$W/names"; mapfile -d '' -t names < "$W/names"; files=()
+        for f in "${names[@]}"; do if iconv -f UTF-8 -t UTF-8 "$f" > /dev/null 2>&1; then files+=("$f"); fi; done
+        lint "$PWD" "${files[@]}"; [ "$s" = 3 ] || fail "a file that does not parse has a verdict, status $s"
+        sed -n 's/^lint: \(.*\): no verdict at byte .*/\1/p' "$W/lint.err" > "$W/open"; open="$(wc -l < "$W/open")"
+        [ "$open" = "$(wc -l < "$W/lint.err")" ] && [ "$open" = "$OPEN" ] || { cat "$W/lint.err"; fail "$open files with no verdict, want $OPEN"; }
+        mapfile -t rest < <(printf '%s\n' "${files[@]}" | grep -vxFf "$W/open")
+        [ "${#rest[@]}" -ge "$FILES" ] && [ $((${#rest[@]} + open)) = "${#files[@]}" ] || fail "only ${#rest[@]} files, want at least $FILES"
+        rest_all=("${rest[@]}"); host "$PWD" "${rest[@]}"; lint "$PWD" "${rest[@]}"; same "all files"; found="$(wc -l < "$W/lint.out")"
+        # The same files with blanks after each `;`, `{` and `}` at a line end, or at each 50th line of a file over 300,000 bytes.
+        # Two files are left out: directive.mind, its blanks stay here and mindc deletes them, and turn.mind, no program changes it but the texts differ.
+        mapfile -t rest < <(printf '%s\n' "${rest[@]}" | grep -vxE 'tools/lint_check/fixtures/fix/(directive|turn)\.mind'); rm -rf "$W/t" "$W/a"; mkdir "$W/t"; cp --parents Mind.toml "${rest[@]}" "$W/t"
+        ( cd "$W/t"; find . -name '*.mind' -size -300000c -print0 | xargs -0r sed -i 's/[;{}]$/& \t/'; find . -name '*.mind' -size +299999c -print0 | xargs -0r sed -i '0~50s/[;{}]$/& \t/' ); cp -r "$W/t" "$W/new"; cp -r "$W/t" "$W/a"
+        s=0; ( cd "$W/a"; exec timeout 600 "$M" check --no-fmt --no-typecheck --fix "${rest[@]}" ) > "$W/host.out" 2> "$W/host.err" || s=$?; h=$s; LIMIT=600 lint "$W/t" --fix "${rest[@]}"; same "--fix of all files" # each file is synced
+        diff -r "$W/a" "$W/t" || fail "--fix gives other files"; if diff -rq "$W/new" "$W/t" > /dev/null; then fail "--fix changed no file"; fi
+        # The image for mindc has the request form only: one request with all files that parse, local imports too. It holds no `openat` (system call 257).
+        "$W/cases.native" request "${rest_all[@]}" > "$W/request"; env -i timeout 120 "$W/request.native" < "$W/request" > "$W/answer" || fail "the request form gave no answer"
+        "$W/cases.native" answer "$W/request" "$W/answer" "${rest_all[@]}" > "$W/lint.out" || fail "the answer to the request is wrong"
+        host "$PWD" "${rest_all[@]}"; [ "$h" = 0 ] && cmp "$W/host.out" "$W/lint.out" || fail "the request form is not equal to mindc check"
+        opens() { LC_ALL=C grep -qaP '\xb8\x01\x01\x00\x00\x0f\x05' "$1"; }
+        opens "$W/lint.native" || fail "the search for openat finds nothing in the command line image"
+        if opens "$W/request.native"; then fail "the request image can open a file"; fi
+        if head -c -1 "$W/request" | env -i "$W/request.native" > "$W/answer" 2> /dev/null || [ -s "$W/answer" ]; then fail "a cut request got an answer"; fi
+        echo "mind-lint: $LINT cases on native and MLIR, $RUNS runs and $KINDS kinds of files; ${#files[@]} files, $open of them with no verdict; $found findings equal to mindc check; one request with all files"

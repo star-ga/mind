@@ -1,0 +1,16 @@
+// Items inside a `module` block, a text constant and a module level statement.
+module outer.inner {
+    const small: i64 = 1
+    pub fn BadInner() -> i32 {
+        let a: i32 = 2 * 3;
+        let a: i32 = 4;
+        return a;
+    }
+    import std.time;
+}
+const NAME: str = "n";
+fn text() -> str {
+    NAME
+}
+let Top: i32 = 2 * 3;
+let Top: i64 = 1;

@@ -1,0 +1,230 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: the request form, which `mindc` starts. One request on the standard input, one
+// answer on the standard output (little-endian words):
+//   request = "MINDREQ1" | size of the records | count of arguments | records
+//   answer  = "MINDANS1" | size of the records | status            | records
+//   record  = length | bytes
+// Request records: the arguments, then (path, source) for each file. The argument
+// `--files=N` names how many files are linted; the files after them are only sources of
+// imported modules. The path of a file that others import is its module key (`std.vec`).
+// Answer: 7 records for each finding: file number, start, end (words), rule, message, help,
+// fix ("" for no fix, or "=" and the text that replaces [start, end); the caller sorts and
+// applies the edits). Severity stays with the caller,
+// so no rule is off here, and no default is taken: the caller reads `Mind.toml`. A request that has
+// one among its files gets no answer. Status 1 = there are findings. Exit 0 = the answer is complete;
+// 1 = a request that is not well formed, or an answer that could not be written; 3 = a file that
+// does not parse, or a manifest: there is no answer, and the standard error names each such file.
+
+import lint_adapter;
+import lint_bytes;
+import lint_frame;
+import lint_names;
+import lint_path;
+import lint_rule_import;
+import lint_rule_whitespace;
+import lint_run;
+import lint_scope;
+import lint_tree;
+
+fn lint_request_put_word(o: i64, v: i64) -> i64 {
+    let n: i64 = lint_len(o);
+    let at: i64 = lint_room(o, n + 8, 1);
+    __mind_store_i64(at + n, v);
+    __mind_store_i64(o + 8, n + 8);
+    v
+}
+
+fn lint_request_num_record(o: i64, v: i64) -> i64 {
+    let _l: i64 = lint_request_put_word(o, 8);
+    lint_request_put_word(o, v)
+}
+
+fn lint_request_buf_record(o: i64, b: i64) -> i64 {
+    let _l: i64 = lint_request_put_word(o, lint_len(b));
+    lint_add_bytes(o, __mind_load_i64(b), lint_len(b))
+}
+
+fn lint_request_text_record(o: i64, s: String) -> i64 {
+    let _l: i64 = lint_request_put_word(o, s.len);
+    lint_text(o, s)
+}
+
+// The records as address and length words, or 0 when a length passes the end.
+fn lint_request_records(at: i64, size: i64) -> i64 {
+    let list: i64 = lint_new();
+    let mut i: i64 = 0;
+    while i < size {
+        if size - i < 8 {
+            return 0;
+        }
+        let n: i64 = __mind_load_i64(at + i);
+        if n < 0 || n > size - i - 8 {
+            return 0;
+        }
+        let _a: i64 = lint_push(list, at + i + 8);
+        let _n: i64 = lint_push(list, n);
+        i = i + 8 + n;
+    }
+    list
+}
+
+fn lint_request_decimal(at: i64, len: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut n: i64 = 0;
+    while i < len {
+        n = n * 10 + __mind_load_i8(at + i) - 48;
+        i = i + 1;
+    }
+    n
+}
+
+// The number after `--files=` among the arguments, else `all`.
+fn lint_request_files(list: i64, argc: i64, all: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut n: i64 = all;
+    while i < argc {
+        let at: i64 = lint_at(list, i * 2);
+        let len: i64 = lint_at(list, i * 2 + 1);
+        if len > 8 {
+            if lint_is(at, 0, 8, "--files=") == 1 {
+                n = lint_request_decimal(at + 8, len - 8);
+            }
+        }
+        i = i + 1;
+    }
+    n
+}
+
+fn lint_request_finding(o: i64, cx: i64, file: i64, d: i64) -> i64 {
+    let _1: i64 = lint_request_num_record(o, file);
+    let _2: i64 = lint_request_num_record(o, lint_find_start(d));
+    let _3: i64 = lint_request_num_record(o, lint_find_end(d));
+    let _4: i64 = lint_request_text_record(o, lint_find_rule_id(lint_find_rule(d)));
+    let _5: i64 = lint_request_buf_record(o, lint_find_message(d));
+    let _6: i64 = lint_request_buf_record(o, lint_find_help(d));
+    if lint_rule_can_fix(cx, d) == 1 {
+        return lint_request_text_record(o, "=");
+    }
+    lint_request_put_word(o, 0)
+}
+
+// Lint file number `file`. The result is the count of findings, or -1 for no verdict.
+fn lint_request_lint(o: i64, s: i64, file: i64) -> i64 {
+    let cx: i64 = lint_set_cx(lint_at(lint_set_files(s), file));
+    let _r: i64 = lint_read_read(lint_set_parser(s), cx);
+    if lint_cx_undecided(cx) != 0 {
+        let _v: i64 = lint_flush(2, lint_run_no_verdict(lint_at(lint_set_files(s), file)));
+        return 0 - 1;
+    }
+    let open: i64 = lint_rule_import_open(cx);
+    let mut i: i64 = 0;
+    while i < lint_len(open) {
+        let _n: i64 = lint_node_set_kids(lint_at(open, i), lint_names_find(s, lint_at(open, i)), 0);
+        i = i + 1;
+    }
+    let found: i64 = lint_find_run_all(cx);
+    i = 0;
+    while i < lint_len(found) {
+        let _f: i64 = lint_request_finding(o, cx, file, lint_at(found, i));
+        i = i + 1;
+    }
+    i
+}
+
+fn lint_request_load(s: i64, list: i64, argc: i64) -> i64 {
+    let mut i: i64 = argc * 2;
+    while i < lint_len(list) {
+        let path: i64 = lint_path_from(lint_at(list, i), lint_at(list, i + 1));
+        let cx: i64 = lint_cx_new(lint_at(list, i + 2), lint_at(list, i + 3));
+        let r: i64 = lint_set_record(path, path, cx);
+        let _p: i64 = lint_push(lint_set_files(s), r);
+        let _m: i64 = lint_push(lint_set_answers(s), r);
+        i = i + 4;
+    }
+    i
+}
+
+// 1 and a text when one of the files is a manifest.
+fn lint_request_manifest(list: i64, argc: i64) -> i64 {
+    let name: String = "Mind.toml";
+    let mut i: i64 = argc * 2;
+    while i < lint_len(list) {
+        let at: i64 = lint_at(list, i);
+        let from: i64 = lint_at(list, i + 1) - name.len;
+        if from >= 0 && lint_is(at, from, from + name.len, name) == 1 && (from == 0 || __mind_load_i8(at + from - 1) == 47) {
+            let o: i64 = lint_path_new("lint: ");
+            lint_add_bytes(o, at, from + name.len);
+            lint_text(o, ": no verdict: the request form reads no manifest, its caller has the rules\n");
+            lint_flush(2, o);
+            return 1;
+        }
+        i = i + 4;
+    }
+    0
+}
+
+fn lint_request_run(list: i64, argc: i64) -> i64 {
+    let s: i64 = lint_set_new(lint_new());
+    let _l: i64 = lint_request_load(s, list, argc);
+    let o: i64 = lint_new();
+    let count: i64 = lint_request_files(list, argc, lint_len(lint_set_files(s)));
+    let mut total: i64 = 0;
+    let mut open: i64 = 0;
+    let mut file: i64 = 0;
+    while file < count {
+        let n: i64 = lint_request_lint(o, s, file);
+        if n < 0 {
+            open = 1;
+        }
+        total = total + n;
+        file = file + 1;
+    }
+    if open == 1 {
+        return 3;
+    }
+    let head: i64 = lint_new();
+    let _m: i64 = lint_text(head, "MINDANS1");
+    let _z: i64 = lint_request_put_word(head, lint_len(o));
+    let _t: i64 = lint_request_put_word(head, if total > 0 {
+        1
+    } else {
+        0
+    });
+    if lint_flush(1, head) == 0 || lint_flush(1, o) == 0 {
+        return 1;
+    }
+    0
+}
+
+// The whole program. Its `main` is in a package of its own (tools/lint_check/request), so
+// that image holds no code of the command line and opens no file.
+pub fn lint_request_main() -> i64 {
+    let text: i64 = lint_new();
+    if lint_fill(0, text) < 0 {
+        return 1;
+    }
+    let at: i64 = lint_path_at(text);
+    let len: i64 = lint_len(text);
+    if len < 24 {
+        return 1;
+    }
+    if lint_is(at, 0, 8, "MINDREQ1") == 0 || __mind_load_i64(at + 8) != len - 24 {
+        return 1;
+    }
+    let list: i64 = lint_request_records(at + 24, len - 24);
+    if list == 0 {
+        return 1;
+    }
+    let argc: i64 = __mind_load_i64(at + 16);
+    let rest: i64 = lint_len(list) / 2 - argc;
+    if argc < 0 || rest < 0 || rest % 2 != 0 || lint_request_files(list, argc, 0) > rest / 2 {
+        return 1;
+    }
+    if lint_request_manifest(list, argc) == 1 {
+        return 3;
+    }
+    lint_request_run(list, argc)
+}

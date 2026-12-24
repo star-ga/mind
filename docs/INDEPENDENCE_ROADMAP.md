@@ -270,6 +270,9 @@ MIND. Items that edit `main.mind` and the frozen seed run one at a time.
 - [ ] **B11** Lint in pure MIND: the lint frame and its 5 rules, the project walk, `.gitignore` and
   `--fix` (today Rust; lint runs inside `mindc check`). *Gate:* the same findings as the Rust lint on the
   corpus. *Unblock:* B8.
+  **State on 2026-12-23:** the frame, the five rules, the settings and `--fix` are in `tools/lint`, in MIND. CI
+  compares it with `mindc check` over the repository. No command uses it yet. The walk through folders and
+  `.gitignore` are still in the Rust code: the tool takes the names of files.
 - [ ] **B12** Formatter in pure MIND (`mindc fmt`): a parse that keeps trivia, the spelling tables and the
   printer. *Gate:* `fmt` is idempotent, equal to the Rust `fmt` on the corpus, and keeps the meaning.
   *Unblock:* B5 and the B2 rungs.

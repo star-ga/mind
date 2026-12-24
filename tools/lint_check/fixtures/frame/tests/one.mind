@@ -1,0 +1,6 @@
+import std.vec;
+fn Go() -> i32 {
+    let Aa: i32 = 2 * 3; 
+    let Aa: i32 = 4;
+    Aa
+}

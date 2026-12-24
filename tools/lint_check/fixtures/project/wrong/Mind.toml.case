@@ -1,0 +1,6 @@
+[package]
+name = "wrong"
+version = "0.1.0"
+
+[build]
+target = ["cpu"]

@@ -1,0 +1,4 @@
+fn f() -> i64 {  
+  import foo;
+  0
+}

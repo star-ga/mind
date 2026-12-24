@@ -1,0 +1,4 @@
+import part;
+fn f() -> i64 {
+    whole()
+}

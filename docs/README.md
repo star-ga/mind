@@ -8,6 +8,7 @@ This directory collects deep technical documentation for the MIND language, comp
 - [Tools of `mindc` that are written in MIND](mind-tools.md)
 - [Architecture](architecture.md)
 - [Type System](type-system.md)
+- [Semantic profile: what a test shows for each construct and target](semantic-profile.md)
 - [Autodiff](autodiff.md)
 - [IR & MLIR Integration](ir-mlir.md)
 - [FFI & Runtime Embedding](ffi-runtime.md)

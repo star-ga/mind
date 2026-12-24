@@ -1,0 +1,9 @@
+import std.vec;
+import std.string as text;
+import std.tensor;
+import std.core as core_of;
+fn f(p: i64) -> i64 {
+    import std.map;
+    let v = vec_new();
+    v
+}
