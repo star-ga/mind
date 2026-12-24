@@ -6,8 +6,8 @@
 # source examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv files=1 sha256=e26fcb0d80e045838b0e34ef0bda2e5de035ee7a82c46bb94272f2b559d2db3a
 # source tests/cross_substrate_identity/*/reference_hashes.toml files=36 sha256=e117686cafcabfbbc6ba0bbd70d6049d9f1d455923dbd1a6f3985fdda54f75bb
 # source tests/native_canaries/fixtures/*/reference_hashes.toml files=21 sha256=4d9761c515ff9b10ce8d620fd3ae3ffbd482fb13b29eb1bfd9ec813880db6491
-# source docs/identity_coverage.toml files=1 sha256=a557e104fd292bfae5c8aa9dcf8389895826bf143b81ecbb069c63fcbb7b8696
-# source std/*.mind files=82 sha256=ff38c209eabea7a3d799c7b7a5382d7881309e17138c007a06a9a7b460d8c16c
+# source docs/identity_coverage.toml files=1 sha256=73e0901398dbef116eecca9862471c11e663e791a46d992692baf63a0d94b2f9
+# source std/*.mind files=81 sha256=213506f4070168002a55039ee95e894db1a9e5585028dcc178c8ec56de93c1a5
 # source src/intrinsics.rs files=1 sha256=55f48e6202d41da83a368e10ae6b39d40660e7564b848bc4096e4b84fa39e1ae
 # source src/ast/mod.rs files=1 sha256=9852bc57c76931989f06c0ec857ccefdb97140f48691739f9aa6a6cbd797e286
 # source src/types/value.rs files=1 sha256=0fc0d4d830ad2778110e8a715860deee7f21cbb440023eeb1d86ab90c698bd7e
@@ -386,7 +386,6 @@ std/aes_gcm	strict-int	import of `std.aes_gcm`	no test	no test	no test	no test	n
 std/arena	strict-int	import of `std.arena`	no test	no test	no test	no test	no test	no test
 std/async	strict-int	import of `std.async`	no test	no test	no test	no test	no test	no test
 std/bignum	strict-int	import of `std.bignum`	no test	no test	no test	no test	no test	no test
-std/bignum_float	float-strict	import of `std.bignum_float`	no test	no test	no test	no test	no test	no test
 std/bignum_text	strict-int	import of `std.bignum_text`	no test	no test	no test	no test	no test	no test
 std/blas	float-strict	import of `std.blas`	no test	no test	no test	no test	no test	no test
 std/chacha20_poly1305	strict-int	import of `std.chacha20_poly1305`	no test	no test	no test	no test	no test	no test

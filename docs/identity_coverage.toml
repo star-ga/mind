@@ -36,9 +36,6 @@ reason = "no workload imports it"
 name = "bignum"
 reason = "no workload imports it"
 [[module]]
-name = "bignum_float"
-reason = "no workload imports it"
-[[module]]
 name = "bignum_text"
 reason = "no workload imports it"
 [[module]]

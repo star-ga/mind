@@ -77,4 +77,3 @@ runs:
     # The exact arithmetic modules have their own test project.
     - uses: ./.github/actions/std-bignum
     - uses: ./.github/actions/mind-fmt
-    - uses: ./.github/actions/std-bignum-float

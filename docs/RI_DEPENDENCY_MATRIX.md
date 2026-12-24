@@ -324,7 +324,7 @@ std imports, and it is a `substrate_link::SUBSTRATE_MODULES` member. Its row in
 `stdlib_manifest.txt` is `no` (not a seed row), so the native seed blob rows are
 unchanged (21).
 
-**Update (2026-12-23):** the tree bundles 82 of 82 `std/*.mind`: `std.bignum`, `std.bignum_float`, `std.bignum_text` and `std.rational` are new. They are
+**Update (2026-12-23):** the tree bundles 81 of 81 `std/*.mind`: `std.bignum`, `std.bignum_text` and `std.rational` are new. They are
 `substrate_link::SUBSTRATE_MODULES` members, no seed row and no implicit module, so the native seed blob rows are unchanged (21).
 
 **Structural fact this shares with row 12:** the defect was the same one the

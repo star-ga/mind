@@ -63,7 +63,6 @@ pub const STDLIB_MIND_SOURCES: &[(&str, &str)] = &[
     ("std.arena", include_str!("../../std/arena.mind")),
     ("std.async", include_str!("../../std/async.mind")),
     ("std.bignum", include_str!("../../std/bignum.mind")),
-    ("std.bignum_float", include_str!("../../std/bignum_float.mind")),
     ("std.bignum_text", include_str!("../../std/bignum_text.mind")),
     ("std.blas", include_str!("../../std/blas.mind")),
     ("std.chacha20_poly1305", include_str!("../../std/chacha20_poly1305.mind")),
