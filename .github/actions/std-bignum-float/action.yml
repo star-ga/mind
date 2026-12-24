@@ -22,13 +22,13 @@ runs:
         [ "$r" = 0 ] || { echo "::error::std-bignum-float: exit $r, want 0"; exit 1; }
         diff "$W/expected_stdout.txt" "$W/out" || { echo "::error::std-bignum-float: stdout differs from tests/std_bignum_float/expected_stdout.txt"; exit 1; }
         # Refused before a row runs, each with its own line: a wrong first line, an unknown row and a row named twice, alone and beside a right row.
-        run() { r=0; ( cd "$W" && { tr ',' '\n' <<< "$1"; sed 1d vectors.txt; } | timeout 60 ./program ) > "$W/part" 2>&1 || r=$?; }
+        run() { r=0; ( cd "$W" && { tr ',' '\n' <<< "$1"; sed 1d vectors.txt; } | timeout 60 ./program ) > "$W/part" 2> "$W/part.err" || r=$?; }
         for bad in "scale 0" "scale 20,only FOO" "scale 20,only NAMES NAMES" "scale 20,only NAMES FOO" "scale 20,only MEMORY NAMES NAMES"; do
           want="the line only names an unknown row, a row twice or no row"; [ "$bad" != "scale 0" ] || want="the first line must be: scale N, with N in 1..100"
-          run "$bad"; [ "$r" = 1 ] && [ "$(cat "$W/part")" = "$want" ] || { cat "$W/part"; echo "::error::std-bignum-float: '$bad': exit $r, want 1 and only the line: $want"; exit 1; }
+          run "$bad"; [ "$r" = 1 ] && [ "$(cat "$W/part" "$W/part.err")" = "$want" ] || { cat "$W/part" "$W/part.err"; echo "::error::std-bignum-float: '$bad': exit $r, want 1 and only the line: $want"; exit 1; }
         done
         # A right line runs exactly its rows; PINS shows that the vectors are read from the line behind it.
-        run "scale 20,only NAMES PINS"; [ "$r" = 0 ] && cmp <(grep -E '^(NAMES|PINS) ' "$W/expected_stdout.txt") "$W/part" || { cat "$W/part"; echo "::error::std-bignum-float: 'only NAMES PINS': exit $r, want 0 and these two rows"; exit 1; }
+        run "scale 20,only NAMES PINS"; [ "$r" = 0 ] && cmp <(grep -E '^(NAMES|PINS) ' "$W/expected_stdout.txt") "$W/part" || { cat "$W/part" "$W/part.err"; echo "::error::std-bignum-float: 'only NAMES PINS': exit $r, want 0 and these two rows"; exit 1; }
         n=0
         for d in "$W"/traps/*/; do
           build "$d"; r=0; ( cd "$d" && timeout 60 ./program ) > "$d/out" 2> "$d/err" || r=$?
