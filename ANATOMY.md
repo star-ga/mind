@@ -2908,11 +2908,6 @@
 
 - `cli.rs` (~5733 tok, huge) — Copyright 2025 STARGA Inc.
 - `mod.rs` (~4701 tok, huge) — Copyright 2025 STARGA Inc.
-### `src/fmt/printer/`
-
-- `brace_lit.rs` (~276 tok, medium) — Copyright 2026 STARGA Inc.
-### `src/fmt/`
-
 - `printer.rs` (~17096 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/fmt/printer/`
 
