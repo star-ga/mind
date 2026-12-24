@@ -1456,10 +1456,10 @@ MIND_EXPORT int64_t __mind_blas_dot_f32(int64_t a_addr, int64_t b_addr, int64_t 
     const float *b = (const float *)(uintptr_t)b_addr;
 #if MIND_BLAS_X86_64
     if (mind_blas_use_avx2) {
-        return mind_blas_pack_f32(mind_blas_sum_blocks(mind_blas_dot_f32_avx2, a, b, len));
+        return mind_blas_pack_f32(mind_blas_sum_blocks(a, b, len, mind_blas_dot_f32_avx2));
     }
 #endif
-    return mind_blas_pack_f32(mind_blas_sum_blocks(mind_blas_dot_f32_scalar, a, b, len));
+    return mind_blas_pack_f32(mind_blas_sum_blocks(a, b, len, mind_blas_dot_f32_scalar));
 }
 
 // ── f32: L1 (Manhattan) — sum of |a[i] - b[i]| ──────────────────────────────
@@ -1470,10 +1470,10 @@ MIND_EXPORT int64_t __mind_blas_dot_l1_f32(int64_t a_addr, int64_t b_addr, int64
     const float *b = (const float *)(uintptr_t)b_addr;
 #if MIND_BLAS_X86_64
     if (mind_blas_use_avx2) {
-        return mind_blas_pack_f32(mind_blas_sum_blocks(mind_blas_dot_l1_f32_avx2, a, b, len));
+        return mind_blas_pack_f32(mind_blas_sum_blocks(a, b, len, mind_blas_dot_l1_f32_avx2));
     }
 #endif
-    return mind_blas_pack_f32(mind_blas_sum_blocks(mind_blas_dot_l1_f32_scalar, a, b, len));
+    return mind_blas_pack_f32(mind_blas_sum_blocks(a, b, len, mind_blas_dot_l1_f32_scalar));
 }
 
 // ── f32: L∞ (Chebyshev) — max of |a[i] - b[i]| ──────────────────────────────
@@ -1547,12 +1547,12 @@ MIND_EXPORT int64_t __mind_blas_matmul_rmajor_f32(
         float v;
 #if MIND_BLAS_X86_64
         if (mind_blas_use_avx2) {
-            v = mind_blas_sum_blocks(mind_blas_dot_f32_avx2, row, x, cols);
+            v = mind_blas_sum_blocks(row, x, cols, mind_blas_dot_f32_avx2);
         } else {
-            v = mind_blas_sum_blocks(mind_blas_dot_f32_scalar, row, x, cols);
+            v = mind_blas_sum_blocks(row, x, cols, mind_blas_dot_f32_scalar);
         }
 #else
-        v = mind_blas_sum_blocks(mind_blas_dot_f32_scalar, row, x, cols);
+        v = mind_blas_sum_blocks(row, x, cols, mind_blas_dot_f32_scalar);
 #endif
         uint32_t bits = mind_blas_canonical_bits(v);
         memcpy(&y[r], &bits, sizeof(bits));

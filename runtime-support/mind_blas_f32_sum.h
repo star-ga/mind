@@ -17,6 +17,12 @@
 
 #define MIND_BLAS_SUM_BLOCK 4096
 
+#if defined(_MSC_VER) && !defined(__clang__)
+#  define MIND_BLAS_NOINLINE __declspec(noinline)
+#else
+#  define MIND_BLAS_NOINLINE __attribute__((noinline))
+#endif
+
 // Step 3, the fold of the lanes: from lane 0 to lane 7, never a pairwise tree.
 static inline float mind_blas_hfold8(const float lanes[8]) {
     float s = lanes[0];
@@ -123,8 +129,10 @@ typedef float (*mind_blas_block_fn)(const float *a, const float *b, int64_t len)
 // (from 1) the open sums hold 2^i blocks each, one for each bit of m, so block m
 // closes as many pairs as m has trailing zero bits. 64 open sums are enough for
 // every length. The left part is always the left operand.
-static float mind_blas_join_blocks(mind_blas_block_fn block, const float *a, const float *b,
-                                   int64_t len) {
+// Not inlined, and `block` is the last argument, so that a short vector pays neither
+// for the stack of open sums nor for moving `a`, `b` and `len` to other registers.
+static MIND_BLAS_NOINLINE float mind_blas_join_blocks(const float *a, const float *b, int64_t len,
+                                                      mind_blas_block_fn block) {
     float open[64];
     int top = 0;
     int64_t m = 0;
@@ -145,8 +153,8 @@ static float mind_blas_join_blocks(mind_blas_block_fn block, const float *a, con
 
 // The sum of `len` elements. One block is a direct call: a short vector pays
 // nothing for the join.
-static inline float mind_blas_sum_blocks(mind_blas_block_fn block, const float *a, const float *b,
-                                         int64_t len) {
+static inline float mind_blas_sum_blocks(const float *a, const float *b, int64_t len,
+                                         mind_blas_block_fn block) {
     if (len <= MIND_BLAS_SUM_BLOCK) return block(a, b, len);
-    return mind_blas_join_blocks(block, a, b, len);
+    return mind_blas_join_blocks(a, b, len, block);
 }
