@@ -159,7 +159,9 @@ fn a_project_file_that_is_no_regular_file_is_not_read() {
         ["build", "--release", "a.mind"],
     ] {
         let (code, text) = mindc(&dir, &args, None);
-        assert_eq!(code, Some(1), "{args:?}: {text}");
+        // A manifest that does not load is a wrong use of `mindc build`: status 2.
+        let want = if args[0] == "build" { 2 } else { 1 };
+        assert_eq!(code, Some(want), "{args:?}: {text}");
         let words = "Mind.toml: it is no regular file";
         assert!(text.contains(words), "{args:?}: {text}");
     }
