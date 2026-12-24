@@ -74,6 +74,10 @@ fn the_check_of_the_text_can_fail() {
         "%1 = arith.divf %0, %0 : f64\nreturn %4, %1 : i64, f64",
         "return %0 : tensor<2xf64>",
         "%1 = arith.constant 0x7FF8000000000001 : f64\nreturn %1 : f64",
+        // The part of a sum is a register; its caller and every other function are looked at.
+        "llvm.func internal @__mind_f32_dot_sum(%a: !llvm.ptr) -> f32 {\nllvm.return %1 : f32\n}\n\
+         func.func @f() {\n%1 = llvm.call @__mind_f32_dot_sum(%0) : (!llvm.ptr) -> f32",
+        "llvm.func internal @__mind_f32_dot_other(%a: !llvm.ptr) {\nllvm.store %1, %a : f32, !llvm.ptr",
         // A step in name only, an infinity that is one too high, raw bits beside the step.
         &step32(0x7F80_0000, "arith.ori %b, %b"),
         &step32(0x7F80_0001, select),

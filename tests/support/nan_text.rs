@@ -148,11 +148,22 @@ pub fn check(mlir: &str, seen: &mut BTreeMap<&'static str, usize>) -> Vec<String
     faults
 }
 
+/// A part of an f32 sum of `src/mlir/f32_sum.rs`. It is internal, its floats stay in
+/// registers and on its own stack, and the call in the kernel takes the step.
+fn part_of_a_sum(head: &str) -> bool {
+    let name = head.strip_prefix("llvm.func internal @__mind_f32_");
+    let part = name.and_then(|n| n.split('(').next()?.split_once('_'));
+    matches!(part, Some(("dot" | "l1", "block" | "join" | "sum")))
+}
+
 fn check_function(
     lines: &[&str],
     seen: &mut BTreeMap<&'static str, usize>,
     faults: &mut Vec<String>,
 ) {
+    if lines.first().is_some_and(|head| part_of_a_sum(head)) {
+        return;
+    }
     let text = lines.join("\n") + "\n";
     let uses = |reg: &str| {
         let named = |rest: &str| !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_');
