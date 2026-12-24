@@ -102,6 +102,7 @@ fn limit_cases(t: i64) -> i64 {
     at_most(t, "", "{\ng();", "g()", "}", 127);
     at_most(t, "", "if a { g() } else ", "{ g() }", "", 255);
     at_most(t, "let y = a", " + a", "", "", 200);
+    at_most(t, "let y = ", "if ", "a", " { b } else { c }", 256);
     at_most(t, "let y = a", ".b()", "", "", 201);
     at_most(t, "match x {", "1 => 1, ", "}", "", 201);
     deep_equal(t, "a[{ g(); ", " }] = 1", 40);

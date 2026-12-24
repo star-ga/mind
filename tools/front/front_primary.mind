@@ -196,7 +196,7 @@ fn word_value(st: i64, c: i64) -> i64 {
         st_level(st, 0 - 1);
         let mut n: i64 = 0;
         if w - w_if() == 0 {
-            n = parse_if(st, 0);
+            n = parse_if(st, 0, 1);
         } else {
             n = parse_region(st);
         }
