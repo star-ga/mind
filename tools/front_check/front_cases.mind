@@ -245,8 +245,26 @@ fn table_cases(t: i64) -> i64 {
         n = n + 1;
     }
     searches_at_most(t, "names that differ in the last two bytes", tab, 64);
+    // 20 words, and each pair of them has one of two forms that differ in the high bits only.
+    let high: i64 = stab_new(m);
+    n = 0;
+    while n < 1024 {
+        let a: i64 = mem_zeroed(m, 160);
+        let mut w: i64 = 0;
+        while w < 10 {
+            if (n >> w) & 1 == 1 {
+                __mind_store_i64(a + w * 16, 1 << 63);
+                __mind_store_i64(a + w * 16 + 8, 9223372019674906624)
+            }
+            w = w + 1;
+        }
+        stab_sym(high, a, 160);
+        n = n + 1;
+    }
+    searches_at_most(t, "names that differ in the high bits of their words", high, 64);
     // Names that have one first slot in a new table.
     let one: i64 = stab_new(m);
+    let factor: i64 = __mind_load_i64(one + 64);
     let mut k: i64 = 0;
     n = 0;
     while k < 600 {
@@ -255,6 +273,10 @@ fn table_cases(t: i64) -> i64 {
         if stab_slot(one, a, 8) == 7 || k > 300 {
             stab_sym(one, a, 8);
             k = k + 1;
+            if k == 260 {
+                // The long searches took fewer steps than the table has slots: no new placing yet.
+                number_is(t, "the factor after three long searches", __mind_load_i64(one + 64), factor)
+            }
         }
         n = n + 1;
     }

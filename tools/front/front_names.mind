@@ -7,7 +7,8 @@
 //
 // table: [0] entries  [8] count  [16] capacity  [24] slots  [32] slot mask  [40] mem
 //        [48] masks for a last word of 0 to 8 bytes  [56] count of the fixed names
-//        [64] factor of the hash, an odd number
+//        [64] factor of the low half of a word and [72] of the high half, two odd numbers
+//        [80] steps of the long searches since the names were placed
 // entry: [0] address  [8] length  [16] marks  [24] its slot + 1, or 0 for a text
 //
 // The table keeps the address of the text. The text must stay until `stab_reset`.
@@ -19,8 +20,8 @@ fn entry_bytes() -> i64 {
 }
 
 pub fn stab_new(m: i64) -> i64 {
-    let t: i64 = mem_zeroed(m, 72);
-    __mind_store_i64(t + 64, 7046029254386353131);
+    let t: i64 = mem_zeroed(m, 88);
+    next_factors(t);
     __mind_store_i64(t, mem_alloc(m, 1024 * entry_bytes()));
     __mind_store_i64(t + 16, 1024);
     __mind_store_i64(t + 24, mem_zeroed(m, 4096 * 8));
@@ -71,19 +72,34 @@ pub fn stab_set_marks(t: i64, id: i64, v: i64) -> i64 {
     0
 }
 
+// The next factors of the table. No name has a part in them, and no clock and no random byte: one
+// source gives one table.
+fn next_factors(t: i64) -> i64 {
+    let f: i64 = (__mind_load_i64(t + 64) + 1) * 7046029254386353131;
+    __mind_store_i64(t + 64, f | 1);
+    __mind_store_i64(t + 72, ((f ^ (f >> 32)) * 7046029254386353131) | 1);
+    0
+}
+
+// Each half of a word has its own factor. With one factor for the word, a difference in its highest
+// bits is the same with each factor, and the next word can take it away.
+fn mix(h: i64, low: i64, high: i64) -> i64 {
+    let p: i64 = (h & 4294967295) * low + ((h >> 32) & 4294967295) * high;
+    p ^ (p >> 29)
+}
+
 fn hash_of(t: i64, addr: i64, len: i64) -> i64 {
-    let factor: i64 = __mind_load_i64(t + 64);
+    let low: i64 = __mind_load_i64(t + 64);
+    let high: i64 = __mind_load_i64(t + 72);
     let mut h: i64 = len;
     let mut i: i64 = 0;
     while i + 8 < len {
-        h = (h ^ __mind_load_i64(addr + i)) * factor;
-        h = h ^ (h >> 29);
+        h = mix(h ^ __mind_load_i64(addr + i), low, high);
         i = i + 8;
     }
     let mask: i64 = __mind_load_i64(__mind_load_i64(t + 48) + (len - i) * 8);
     // A product moves a bit only up, so the high bytes of a name reach the slot by the second one.
-    h = (h ^ (__mind_load_i64(addr + i) & mask)) * factor;
-    h = (h ^ (h >> 29)) * factor;
+    h = mix(mix(h ^ (__mind_load_i64(addr + i) & mask), low, high), low, high);
     h ^ (h >> 32)
 }
 
@@ -98,15 +114,18 @@ fn longest_way() -> i64 {
     256
 }
 
-// The slot of the name `id` stands more than that behind its first one. Take another factor and place
-// the names again. The factor comes from the names of the table: no clock and no random byte has a
-// part in it, so one source gives one table. The numbers of the names stay.
-fn other_factor(t: i64, id: i64) -> i64 {
-    let e: i64 = entry(t, id);
-    let h: i64 = hash_of(t, __mind_load_i64(e), __mind_load_i64(e + 8));
-    __mind_store_i64(t + 64, (__mind_load_i64(t + 64) ^ h ^ (h << 23)) | 1);
+// A search stepped over `way` slots, more than the longest way. When such searches took as many steps
+// as the table has slots, take other factors and place the names again. So the work of all new placings
+// is not more than that of the searches before them. The numbers of the names stay.
+fn long_search(t: i64, way: i64) -> i64 {
     let slots: i64 = __mind_load_i64(t + 24);
     let mask: i64 = __mind_load_i64(t + 32);
+    __mind_store_i64(t + 80, __mind_load_i64(t + 80) + way);
+    if __mind_load_i64(t + 80) <= mask {
+        return 0;
+    }
+    __mind_store_i64(t + 80, 0);
+    next_factors(t);
     let mut i: i64 = 0;
     while i <= mask {
         __mind_store_i64(slots + i * 8, 0);
@@ -176,6 +195,9 @@ pub fn stab_sym(t: i64, addr: i64, len: i64) -> i64 {
     while id != 0 {
         let e: i64 = entry(t, id);
         if __mind_load_i64(e + 8) - len == 0 && bytes_eq(__mind_load_i64(e), len, addr, len) == 1 {
+            if (s - first) & mask > longest_way() {
+                long_search(t, (s - first) & mask)
+            }
             return id;
         }
         s = (s + 1) & mask;
@@ -187,7 +209,7 @@ pub fn stab_sym(t: i64, addr: i64, len: i64) -> i64 {
         more_slots(t)
     }
     if (s - first) & mask > longest_way() {
-        other_factor(t, fresh)
+        long_search(t, (s - first) & mask)
     }
     fresh
 }
