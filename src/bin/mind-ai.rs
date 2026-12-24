@@ -41,6 +41,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 #[path = "mind-ai/capped_line.rs"]
 mod capped_line;
+#[path = "mind-ai/check.rs"]
+mod check;
 #[path = "mind-ai/guards.rs"]
 mod guards;
 
@@ -132,18 +134,9 @@ struct Session {
     type_count: usize,
     /// Symbol count
     symbol_count: usize,
-    /// Diagnostics
-    diagnostics: Vec<Diagnostic>,
     /// Number of mutating `patch.*` operations applied this session.
     /// Enforced against `MAX_PATCH_OPS` for DoS hardening.
     patch_ops: u64,
-}
-
-#[derive(Debug, Clone)]
-struct Diagnostic {
-    severity: char, // E, W, I, H
-    node: String,
-    message: String,
 }
 
 impl Session {
@@ -154,7 +147,6 @@ impl Session {
             node_count: 0,
             type_count: 0,
             symbol_count: 0,
-            diagnostics: Vec::new(),
             patch_ops: 0,
         }
     }
@@ -280,9 +272,8 @@ impl MapServer {
             "bye" => self.handle_bye(seq),
             "load.mic" => self.handle_load_mic(seq, args),
             "dump" => self.handle_dump(seq, args),
-            "check" => self.handle_check(seq),
-            "verify" => self.handle_verify(seq, args),
-            "lint" => self.handle_lint(seq, args),
+            "check" | "verify" => self.with_module(seq, check::check),
+            "lint" => self.with_module(seq, check::lint),
             "patch.insert" => self.handle_patch_insert(seq, args),
             "patch.delete" => self.handle_patch_delete(seq, args),
             "patch.replace" => self.handle_patch_replace(seq, args),
@@ -342,7 +333,6 @@ impl MapServer {
     fn handle_bye(&self, seq: u64) -> Option<String> {
         let mut session = self.session.lock_or_recover();
         session.module = None;
-        session.diagnostics.clear();
         // Reset the per-session patch-rate budget on session teardown.
         session.patch_ops = 0;
         Some(format!("={} ok", seq))
@@ -407,68 +397,14 @@ impl MapServer {
         }
     }
 
-    fn handle_check(&self, seq: u64) -> Option<String> {
-        let mut session = self.session.lock_or_recover();
-        session.diagnostics.clear();
-
-        match &session.module {
-            Some(mic) => {
-                // Perform basic validation
-                let mut errors = Vec::new();
-
-                for (i, line) in mic.lines().enumerate() {
-                    let line = line.trim();
-                    if line.is_empty() || line.starts_with('#') {
-                        continue;
-                    }
-
-                    // Check for undefined references
-                    if line.starts_with('N') {
-                        // Extract node references and check they're defined
-                        // This is a simplified check
-                        if line.contains("N99") || line.contains("N98") {
-                            errors.push(Diagnostic {
-                                severity: 'E',
-                                node: format!("line {}", i + 1),
-                                message: "undefined reference".to_string(),
-                            });
-                        }
-                    }
-                }
-
-                session.diagnostics = errors.clone();
-
-                if errors.is_empty() {
-                    Some(format!("={} ok diags=0", seq))
-                } else {
-                    let diag_strs: Vec<String> = errors
-                        .iter()
-                        .map(|d| format!("{}:{}:{}", d.severity, d.node, d.message))
-                        .collect();
-                    Some(format!(
-                        "={} ok diags={} <<EOF\n{}\nEOF",
-                        seq,
-                        errors.len(),
-                        diag_strs.join("\n")
-                    ))
-                }
-            }
-            None => Some(format!("={} err msg=\"no module loaded\"", seq)),
-        }
-    }
-
-    fn handle_verify(&self, seq: u64, _args: &str) -> Option<String> {
-        // Same as check for now
-        self.handle_check(seq)
-    }
-
-    fn handle_lint(&self, seq: u64, _args: &str) -> Option<String> {
+    /// Answer a request that only reads the loaded module.
+    fn with_module(&self, seq: u64, answer: fn(u64, &str) -> String) -> Option<String> {
         let session = self.session.lock_or_recover();
 
-        match &session.module {
-            Some(_) => Some(format!("={} ok hints=0", seq)),
-            None => Some(format!("={} err msg=\"no module loaded\"", seq)),
-        }
+        Some(match &session.module {
+            Some(mic) => answer(seq, mic),
+            None => format!("={seq} err msg=\"no module loaded\""),
+        })
     }
 
     /// Charge one mutating patch operation against the per-session rate budget.

@@ -17,7 +17,6 @@
 use std::collections::HashMap;
 
 use crate::ir::{BinOp, IRModule, IndexSpec, Instr, SliceSpec, ValueId};
-use crate::types::intern::try_intern_str;
 use crate::types::{ConvPadding, DType, ShapeDim};
 
 use super::parse_bounds as bounds;
@@ -264,14 +263,9 @@ impl<'a> MicParser<'a> {
                 if let Ok(n) = s.parse::<usize>() {
                     Ok(ShapeDim::Known(n))
                 } else {
-                    // Symbolic dimension - use thread-safe string interning with fail-fast
-                    match try_intern_str(s) {
-                        Some(interned) => Ok(ShapeDim::Sym(interned)),
-                        None => Err(self.error(format!(
-                            "string interner capacity exceeded for symbol '{}' - too many unique symbolic dimensions",
-                            s
-                        ))),
-                    }
+                    bounds::dim_name(s)
+                        .map(ShapeDim::Sym)
+                        .map_err(|m| self.error(m))
                 }
             })
             .collect()

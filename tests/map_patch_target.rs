@@ -19,8 +19,8 @@
 //! module. The whole output is compared, so a line that must stay is checked
 //! in every case.
 //!
-//! The last cases hold the byte limit of a module, the text of an answer and
-//! the mode words.
+//! The last cases hold the byte limit of a module, the text of an answer, the
+//! mode words and what `check`, `verify` and `lint` say.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -293,6 +293,7 @@ fn every_mode_holds_because_no_command_reaches_outside() {
     let source = [
         include_str!("../src/bin/mind-ai.rs"),
         include_str!("../src/bin/mind-ai/guards.rs"),
+        include_str!("../src/bin/mind-ai/check.rs"),
         include_str!("../src/bin/mind-ai/capped_line.rs"),
     ];
     for text in source {
@@ -307,4 +308,37 @@ fn every_mode_holds_because_no_command_reaches_outside() {
             assert!(!product.contains(reach), "the server uses {reach}");
         }
     }
+}
+
+#[test]
+fn check_and_verify_read_the_module() {
+    for module in [
+        "mic@1\nN0 add N7 N7 T9\nO N0",
+        "mic@1\nN0 const.i64 1 T0\nN0 const.i64 2 T0\nO N0",
+        "mic@1\nT0 [f32;LONG]\nN0 const.tensor T0\nO N0",
+    ] {
+        let module = module.replace("LONG", &"d".repeat(300));
+        for command in ["check", "verify"] {
+            let got = after_load(&module, &format!("@2 {command}\n"));
+            assert!(
+                got.starts_with("=2 ok diags=1 <<EOF\nE:"),
+                "{command}: {got}"
+            );
+            assert!(got.ends_with("\nEOF\n") && got.len() < 400, "{got}");
+        }
+    }
+    // A node whose number holds the text of another one is defined.
+    let module = "mic@1\nN99 const.i64 1 T0\nN0 add N99 N99 T0\nO N0";
+    assert_eq!(after_load(module, "@2 check\n"), "=2 ok diags=0\n");
+}
+
+#[test]
+fn lint_names_the_nodes_without_a_use() {
+    let module = "mic@1\nN0 const.i64 1 T0\nN1 const.i64 2 T0\nO N0";
+    let hint = "=2 ok hints=1 <<EOF\nH:line 3:node N1 has no use\nEOF\n";
+    assert_eq!(after_load(module, "@2 lint\n"), hint);
+    let used = module.replace("O N0", "O N0\nO N1");
+    assert_eq!(after_load(&used, "@2 lint\n"), "=2 ok hints=0\n");
+    let got = after_load("mic@1\nN0 nothing", "@2 lint\n");
+    assert!(got.starts_with("=2 err "), "{got}");
 }

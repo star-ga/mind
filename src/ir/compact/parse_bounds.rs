@@ -6,6 +6,26 @@
 //! bracketed list arguments. Each returns an error message, never a panic.
 
 use super::parse::MAX_NODE_COUNT;
+use crate::types::intern::try_intern_str;
+
+/// The longest symbolic dimension name. The interner keeps each name for the life
+/// of the process, so a server that reads many modules keeps all of them.
+const MAX_DIM_NAME_BYTES: usize = 256;
+
+/// The interned dimension name, or why there is none.
+pub(super) fn dim_name(name: &str) -> Result<&'static str, String> {
+    if name.len() > MAX_DIM_NAME_BYTES {
+        return Err(format!(
+            "dimension name of {} bytes exceeds the limit {MAX_DIM_NAME_BYTES}",
+            name.len()
+        ));
+    }
+    try_intern_str(name).ok_or_else(|| {
+        format!(
+            "string interner capacity exceeded for symbol '{name}' - too many unique symbolic dimensions"
+        )
+    })
+}
 
 /// The largest node id a mic@1 module may name: 1,024 ids for each node a
 /// module may hold, so a sparse id from a real emitter fits and an id cannot
