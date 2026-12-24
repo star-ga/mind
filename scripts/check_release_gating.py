@@ -4,8 +4,8 @@ Release workflow.
 
 WHY THIS EXISTS
 ---------------
-`.github/workflows/release.yml` publishes checksum-bearing binaries for five
-platforms under the project's own name.  Whatever it will build and upload is,
+`.github/workflows/release.yml` publishes checksum-bearing binaries for each
+platform under the project's own name.  Whatever it will build and upload is,
 for every downstream user, "what MIND released".  That makes the set of
 conditions under which it is *allowed to run* a security property, not a
 convenience.
@@ -78,7 +78,9 @@ WHAT IS CHECKED
       SHA256SUMS members on both its tar and 7z lines, the smoke action still holds
       the gates G-a, G-b, G-c and G-d, and installers.yml re-runs when the packing
       action changes. SHA256SUMS keeps one `<hash>  <path>` form (Git Bash writes
-      `*` in binary mode), G-b accepts the `*` form, G-a writes its count as bytes
+      (Windows text mode adds a CR), and installers.yml checks the Windows zip.
+  R12 The files of a release stand in one list, .github/release-files.tsv: release.yml
+      packs, attests and publishes exactly those, and docs/install.md names them.
       (Windows text mode adds a CR), and installers.yml checks the Windows zip.
 
 A second mode resolves dependency graphs and so needs cargo:
@@ -93,6 +95,7 @@ Usage:
   python3 scripts/check_release_gating.py           # check (exit 1 on violation)
   python3 scripts/check_release_gating.py --print   # show what it derived
   python3 scripts/check_release_gating.py --keystone-pqc-free
+  python3 scripts/check_release_gating.py --files DIR   # red when DIR lacks one release file
 """
 
 from __future__ import annotations
@@ -124,7 +127,12 @@ from workflow_scan import (  # noqa: E402
     blocks,
     job_display_name,
     lockfile_ignored,
+    matrix_rows,
     name_prefix,
+    release_archives,
+    release_dir_faults,
+    release_path,
+    release_list_faults,
     scalar_list,
     unlocked_cargo_commands,
     workflow_jobs,
@@ -311,7 +319,7 @@ def check_release_workflow(errors: list[str], ran: set[str]) -> None:
                 f"{gate_jobs or '(missing)'}; its dependency closure is "
                 f"{sorted(deps) or '(none)'}.",
             )
-    # Builders must be gated too: a build that starts before the gate wastes five
+    # Builders must be gated too: a build that starts before the gate wastes its
     # runners on an unverified commit and produces artifacts that look official.
     for jid, body in jobs.items():
         if jid in gate_jobs or jid in publishing:
@@ -361,7 +369,7 @@ def check_release_workflow(errors: list[str], ran: set[str]) -> None:
             errors,
             "R4",
             "workflow-level `permissions:` grants `contents: write`, so every job "
-            "(including the five build runners) holds a token that can push refs. "
+            "(including the build runners) holds a token that can push refs. "
             "Scope write to the publishing job only.",
         )
     for jid in publishing:
@@ -568,29 +576,6 @@ def describe(sel: tuple[bool, bool, str]) -> str:
     return " ".join(flags + [f"--features {sel[2]!r}"])
 
 
-def matrix_rows(job_body: str) -> list[dict[str, str]]:
-    """Scalar `- key: value` items of the job's `matrix: include:` list."""
-    lines = job_body.splitlines()
-    start = next((i for i, ln in enumerate(lines) if ln.strip() == "include:"), None)
-    if start is None:
-        return []
-    base = len(lines[start]) - len(lines[start].lstrip())
-    rows: list[dict[str, str]] = []
-    for ln in lines[start + 1:]:
-        s = ln.strip()
-        if not s or s.startswith("#"):
-            continue
-        if len(ln) - len(ln.lstrip()) <= base:
-            break
-        m = re.match(r"^(-\s+)?([A-Za-z0-9_-]+):\s*(.*?)\s*$", s)
-        if not m:
-            continue
-        if m.group(1) or not rows:
-            rows.append({})
-        rows[-1][m.group(2)] = m.group(3).strip("\"'")
-    return rows
-
-
 def native_pair(runner: str, target: str) -> bool:
     return target.startswith("aarch64-") == runner.endswith("-arm")
 
@@ -707,8 +692,8 @@ def check_floor_environment(errors: list[str], rel_rows: list[dict[str, str]],
             elif key != "glibc_floor" and not DIGEST_PIN_RE.search(want):
                 _fail(errors, "R8", f"{target}: `{key}` {want!r} is not pinned by @sha256 "
                       "digest; a tag can move to an image with a newer glibc.")
-            elif key == "glibc_floor" and not re.fullmatch(r"[0-9]+\.[0-9]+", want):
-                _fail(errors, "R8", f"{target}: glibc_floor {want!r} is not MAJOR.MINOR.")
+            elif key == "glibc_floor" and not re.fullmatch("none" if target.endswith("-musl") else r"[0-9]+\.[0-9]+", want):
+                _fail(errors, "R8", f"{target}: glibc_floor {want!r} is not MAJOR.MINOR (`none` for a static musl file).")
 
 
 def tree_packages(sel: tuple[bool, bool, str]) -> set[str] | None:
@@ -755,9 +740,23 @@ def keystone_pqc_free() -> int:
     return 0 if ok else 1
 
 
+def release_files(folder: str) -> int:
+    """Red when one file of the release list is missing in `folder`, else the step output `files`: their paths."""
+    archives = release_archives(ROOT)
+    faults = release_dir_faults(Path(folder), archives)
+    paths = [release_path(Path(folder), f"{name}{suffix}").as_posix() for name in archives for suffix in ("", ".sha256")]
+    print("\n".join([f"[FAIL] {f}" for f in faults] or [f"[PASS] {p}" for p in paths]))
+    if not faults and os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+            out.write("\n".join(["files<<END_OF_FILES", *paths, "END_OF_FILES", ""]))
+    return 1 if faults else 0
+
+
 def main(argv: list[str]) -> int:
     if "--keystone-pqc-free" in argv:
         return keystone_pqc_free()
+    if argv[:1] == ["--files"] and len(argv) == 2:
+        return release_files(argv[1])
     show = "--print" in argv
     errors: list[str] = []
     ran: set[str] = set()
@@ -766,6 +765,8 @@ def main(argv: list[str]) -> int:
     check_lockfile(errors, ran)
     check_release_profile(errors, ran)
     check_archive_members(errors, ran)
+    _ran(ran, "R12")
+    errors.extend(f"[R12] {m}" for m in release_list_faults(ROOT, workflow_jobs(RELEASE_YML)))
     check_record_sources(errors, ran, "--release" in argv or os.environ.get("GITHUB_REF", "").startswith("refs/tags/"))
 
     # A rule whose body was never reached asserted nothing, and a gate that

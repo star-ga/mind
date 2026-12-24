@@ -1,7 +1,8 @@
 # Installing mindc
 
 `mindc` is the MIND compiler driver. Pre-built binaries are published for
-Linux x86_64, Linux ARM64, macOS Intel, macOS Apple Silicon, and Windows
+Linux x86_64 (one for glibc, one for musl), Linux ARM64, macOS Intel, macOS
+Apple Silicon, macOS universal (one file for both processors), and Windows
 x86_64. A pre-built binary needs no Rust toolchain.
 
 ## One-line install
@@ -132,12 +133,16 @@ clang-23`, and put `/usr/lib/llvm-23/bin` on `PATH`. On macOS:
    | Platform | Asset |
    |----------|-------|
    | Linux x86_64 | `mindc-linux-x64.tar.gz` |
+   | Linux x86_64 with musl (Alpine Linux) | `mindc-linux-x64-musl.tar.gz` |
    | Linux ARM64 | `mindc-linux-arm64.tar.gz` |
    | macOS Intel | `mindc-macos-x64.tar.gz` |
    | macOS Apple Silicon | `mindc-macos-arm64.tar.gz` |
+   | macOS, both processors in one file | `mindc-macos-universal.tar.gz` |
    | Windows x86_64 | `mindc-windows-x64.zip` |
 
-3. Check the sibling `.sha256` file (see below).
+   The musl file and the universal file exist from v0.10.8.
+
+3. Check the sibling `.sha256` file, and the attested build provenance (see below).
 4. Extract the archive into an empty directory. It holds the binary (`mindc`,
    or `mindc.exe` in the Windows archive), `std/`, `stdlib_manifest.txt` and
    `SHA256SUMS` (see "What the archive holds"). Put the binary on `PATH`.
@@ -174,9 +179,27 @@ $actual = (Get-FileHash .\mindc-windows-x64.zip -Algorithm SHA256).Hash.ToLower(
 if ($actual -ne $expected) { throw "SHA-256 mismatch" }
 ```
 
+## Verifying the attested build provenance
+
+From v0.10.8, every file of a release (each asset and each `.sha256` file) has an
+attested build provenance. It is a statement, stored by GitHub, that names the
+SHA-256 of the file, this repository, the workflow that built it, the tag and the
+commit. Check a file with the [GitHub CLI](https://cli.github.com/):
+
+```sh
+gh attestation verify mindc-linux-x64.tar.gz --repo star-ga/mind --signer-workflow star-ga/mind/.github/workflows/release.yml
+```
+
+The command computes the SHA-256 of the file and exits with status 0 only when
+`release.yml` of this repository attested exactly that file. A changed file, or a
+file from another place, has no such statement and the command fails. The release
+job runs the same command on every file before it publishes the release. The
+`.sha256` file finds a damaged download; the attested build provenance also shows
+where the file was built.
+
 ## What the archive holds
 
-All five archives hold the same members:
+All archives hold the same members:
 
 | Member | Content |
 |--------|---------|
@@ -205,17 +228,18 @@ the binary: `MINDC_STD_DIR=mindc-dist/std`. Each build that uses it prints one
 `warning[backend-native]` line with the directory and the SHA-256 of the std
 seed it supplies.
 
-Each release leg checks its archive before it uploads anything, and the
-`release_profile` job of `ci.yml` runs the same checks on the two Linux legs
+Each release leg checks its archive before it uploads anything, and so does the job
+that joins the two macOS binaries into the universal one. The
+`release_profile` job of `ci.yml` runs the same checks on the three Linux legs
 before a tag exists (`.github/actions/release-artifact-smoke`). What each check
 proves, and where:
 
 | Check | Runs on | Proves |
 |-------|---------|--------|
-| G-b | All five legs | `SHA256SUMS` lists exactly the files under `std/` and the manifest, and every listed hash matches. A line may be `<hash>  <path>` (what the packer writes) or `<hash> *<path>` (binary mode); both verify. |
-| G-c | All five legs | `stdlib_manifest.txt` is byte-equal to the manifest of the tag's tree, and `std/` holds exactly the modules the manifest names. |
-| G-a | All five legs | Every file under `std/`, and the manifest, is byte-equal to the file in the tag's tree, and its whole byte sequence occurs in the binary of the same archive. Occurrence shows that the bytes are inside the binary; `tests/std_bundled_module_table.rs` pins that every std file has a row in the binary's table. |
-| G-d | The x86-64 Linux leg only | A native build (`--backend native`) of a small program that imports `std.sha256`, with `MINDC_STD_DIR` set to the archive's `std/`, gives a file byte-identical to the build that uses the embedded std. The program prints the SHA-256 of the empty message, and a `MINDC_STD_DIR` that names an empty directory is refused. Only the seed modules take part in this build: an appended comment in each of the 21 seed modules of the tree the gate was written against changed the file. The other modules are covered by G-a. |
+| G-b | All legs | `SHA256SUMS` lists exactly the files under `std/` and the manifest, and every listed hash matches. A line may be `<hash>  <path>` (what the packer writes) or `<hash> *<path>` (binary mode); both verify. |
+| G-c | All legs | `stdlib_manifest.txt` is byte-equal to the manifest of the tag's tree, and `std/` holds exactly the modules the manifest names. |
+| G-a | All legs | Every file under `std/`, and the manifest, is byte-equal to the file in the tag's tree, and its whole byte sequence occurs in the binary of the same archive. Occurrence shows that the bytes are inside the binary; `tests/std_bundled_module_table.rs` pins that every std file has a row in the binary's table. |
+| G-d | The two x86-64 Linux legs only (glibc and musl) | A native build (`--backend native`) of a small program that imports `std.sha256`, with `MINDC_STD_DIR` set to the archive's `std/`, gives a file byte-identical to the build that uses the embedded std. The program prints the SHA-256 of the empty message, and a `MINDC_STD_DIR` that names an empty directory is refused. Only the seed modules take part in this build: an appended comment in each of the 21 seed modules of the tree the gate was written against changed the file. The other modules are covered by G-a. |
 
 G-d runs on no other leg: the native backend runs an x86-64 compiler seed, and
 the macOS, Linux ARM64 and Windows legs have no such rebuild check. For those
@@ -268,12 +292,18 @@ mindc --help
 
 | Platform | Architecture | Binary |
 |----------|-------------|--------|
-| Linux | x86_64 | glibc 2.28 or newer. Not a static musl binary. Needs glibc and libgcc_s. |
+| Linux | x86_64 | glibc 2.28 or newer. Needs glibc and libgcc_s. |
+| Linux with musl (Alpine Linux) | x86_64 | Static musl binary. Needs no shared library. It runs on a glibc system too. |
 | Linux | ARM64 | Pre-built. Same glibc 2.28 floor. |
-| macOS | x86_64 | Separate archive. Not a universal binary. |
-| macOS | arm64 | Separate archive. Not a universal binary. |
+| macOS | x86_64 | Separate archive, and in the universal binary. |
+| macOS | arm64 | Separate archive, and in the universal binary. |
 | Windows | x86_64 | `mindc-windows-x64.zip` |
 
 The Linux binaries are built in a digest-pinned `manylinux_2_28` image. The
 v0.10.2 Linux asset needed glibc 2.39. On x86-64 Linux the default native
 `mindc build` needs no LLVM.
+
+musl is a host only. `mindc` does not build for `x86_64-unknown-linux-musl`: a
+`target` in Mind.toml that names it is refused, on every host. With the musl
+binary, leave `target` out: a program that the native backend builds is static and
+runs on both kinds of Linux.

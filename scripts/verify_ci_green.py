@@ -5,7 +5,7 @@ WHAT THIS ANSWERS
 -----------------
 "Is this exact commit one that the full gate suite actually passed?"
 
-The Release workflow builds five platform binaries and publishes them under the
+The Release workflow builds the platform binaries and publishes them under the
 project's name.  `ci.yml` — which owns every real gate (Build & Test, the
 cross-substrate bit-identity legs, the self-host keystone, the executable
 miscompile gate) — is a *separate* workflow with no `tags:` trigger, so nothing

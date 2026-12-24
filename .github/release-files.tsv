@@ -1,0 +1,14 @@
+# The files of a release. This is the only list. Each row is one archive:
+# archive<TAB>platform<TAB>architecture
+# and each archive has a file <archive>.sha256 beside it, which ships too. release.yml takes the
+# files that it attests and publishes, and the table of its notes, from here. Its build matrix and
+# its macos_universal job must pack exactly these archives, and docs/install.md must name them
+# (scripts/check_release_gating.py, rule R12). `check_release_gating.py --files <folder>` is red
+# when one file is missing.
+mindc-linux-x64.tar.gz	Linux (glibc)	x86_64
+mindc-linux-arm64.tar.gz	Linux (glibc)	ARM64
+mindc-linux-x64-musl.tar.gz	Linux (musl, static)	x86_64
+mindc-macos-x64.tar.gz	macOS	Intel
+mindc-macos-arm64.tar.gz	macOS	Apple Silicon
+mindc-macos-universal.tar.gz	macOS	Intel and Apple Silicon
+mindc-windows-x64.zip	Windows	x86_64

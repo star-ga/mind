@@ -1,6 +1,7 @@
 name: Release
 
-# Publishes the five platform binaries that everyone downloads as "MIND".
+# Publishes the binaries that everyone downloads as "MIND": one archive for each row of
+# .github/release-files.tsv, the only list of the release files.
 #
 # WHAT MAY BE RELEASED
 # --------------------
@@ -68,7 +69,7 @@ on:
       - 'v*'
 
 # Read-only by default. `contents: write` is granted to the publishing job alone,
-# so the five build runners never hold a token that could push a ref.
+# so the build runners never hold a token that could push a ref.
 permissions:
   contents: read
 
@@ -178,6 +179,17 @@ jobs:
             image: quay.io/pypa/manylinux_2_28_x86_64@sha256:9555ba6c479fa69a2aa80ad1dc57154a60d562b19df159361d9379a02beb1e36
             glibc_floor: "2.28"
             floor_image: docker.io/library/almalinux:8.10-minimal@sha256:3f9b9fdb5957745afcc9269e82c8c43e3140ab8802172967927070c5bc8be907
+          # The static musl file, for a system without glibc (Alpine Linux). Rust links
+          # this target statically by default. `glibc_floor: none` makes the floor smoke
+          # require a static binary and run it in `floor_image`, which has musl only.
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            name: Linux x86_64 musl
+            artifact: mindc-linux-x64-musl
+            ext: tar.gz
+            image: quay.io/pypa/manylinux_2_28_x86_64@sha256:9555ba6c479fa69a2aa80ad1dc57154a60d562b19df159361d9379a02beb1e36
+            glibc_floor: none
+            floor_image: docker.io/library/alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
           # Native arm64 runner, the class ci.yml's cross_substrate_identity and
           # release_profile jobs already use. The leg used to cross-compile with
           # `cross` on an x86 runner, so the shipped aarch64 binary was never run
@@ -280,7 +292,7 @@ jobs:
             want=$(curl --proto '=https' --tlsv1.2 -sSf "$base/rustup-init.sha256" | cut -d' ' -f1)
             echo "$want  /tmp/rustup-init" | sha256sum -c -
             chmod +x /tmp/rustup-init
-            /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain stable
+            /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain stable --target ${{ matrix.target }}
           fi
           export PATH="$CARGO_HOME/bin:$PATH"
           echo "build image glibc: $(getconf GNU_LIBC_VERSION)"
@@ -330,8 +342,9 @@ jobs:
 
       # Fails the leg (so nothing is published) when the shipped binary needs a
       # glibc symbol newer than the floor or links any library outside glibc and
-      # libgcc_s, or when it does not run `--version` and a native-backend
-      # hello-world build + run inside the floor-glibc image.
+      # libgcc_s (the musl file: any library at all), or when it does not run
+      # `--version`, `check` and a native-backend hello-world build + run inside the
+      # floor image.
       - name: Glibc-floor smoke (max GLIBC symbol <= floor, runs on the floor)
         id: floor
         if: runner.os == 'Linux'
@@ -364,14 +377,121 @@ jobs:
             ${{ matrix.artifact }}.${{ matrix.ext }}.sha256
             ${{ matrix.artifact }}.build-env.txt
 
+  # One macOS file for both processors, joined from the two binaries that the matrix built
+  # and checked. Nothing is compiled here.
+  macos_universal:
+    name: Build macOS universal
+    needs: [gate, build]
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+
+      - name: Download the two macOS archives
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: mindc-macos-*
+          path: archives
+
+      - name: Join the two binaries with lipo
+        run: |
+          set -euo pipefail
+          for a in x64 arm64; do
+            (cd "archives/mindc-macos-$a" && shasum -a 256 -c "mindc-macos-$a.tar.gz.sha256")
+            mkdir -p "thin/$a"
+            tar -xzf "archives/mindc-macos-$a/mindc-macos-$a.tar.gz" -C "thin/$a" mindc
+          done
+          mkdir universal
+          lipo -create thin/x64/mindc thin/arm64/mindc -output universal/mindc
+          archs=$(lipo -archs universal/mindc)
+          test "$(tr ' ' '\n' <<<"$archs" | sort | xargs)" = 'arm64 x86_64' || { echo "FAIL: lipo -archs names '$archs', want x86_64 and arm64"; exit 1; }
+          echo "PASS: lipo -archs names both processors: $archs"
+
+      - name: Package (binary, std/, std manifest, SHA256SUMS)
+        uses: ./.github/actions/package-release
+        with:
+          binary: universal/mindc
+          archive: mindc-macos-universal.tar.gz
+
+      - name: Checksum file
+        run: shasum -a 256 mindc-macos-universal.tar.gz > mindc-macos-universal.tar.gz.sha256
+
+      # On this Apple silicon runner the smoke runs the x86_64 half under Rosetta 2, and
+      # installs Rosetta 2 when it is absent. The next step runs each half by name.
+      - name: Post-build smoke (checksum, unpack, --version == tag)
+        id: smoke
+        uses: ./.github/actions/release-artifact-smoke
+        with:
+          archive: mindc-macos-universal.tar.gz
+          version: ${{ needs.gate.outputs.version }}
+
+      - name: Each half runs (--version names its target, check passes)
+        env:
+          BIN: ${{ steps.smoke.outputs.binary }}
+        run: |
+          set -euo pipefail
+          printf 'fn main() -> i64 {\n    return 42;\n}\n' > "$RUNNER_TEMP/half.mind"
+          for half in x86_64:x86_64-apple-darwin arm64:aarch64-apple-darwin; do
+            out=$(arch "-${half%%:*}" "$BIN" --version)
+            grep -q "target=${half#*:}" <<<"$out" || { echo "FAIL: the ${half%%:*} half printed: $out"; exit 1; }
+            arch "-${half%%:*}" "$BIN" check "$RUNNER_TEMP/half.mind"
+            echo "PASS: the ${half%%:*} half runs"
+          done
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mindc-macos-universal
+          path: |
+            mindc-macos-universal.tar.gz
+            mindc-macos-universal.tar.gz.sha256
+
+  # Attested build provenance for every release file: a signed statement that names the
+  # SHA-256 of each file, this repository, this workflow and the tag. The job holds no token
+  # that can write to the repository, and the publishing job holds none that can attest.
+  attest:
+    name: Attest build provenance
+    needs: [gate, build, macos_universal]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write      # the signing certificate names this workflow run
+      attestations: write  # stores the attestation
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+
+      - name: Download artifacts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          path: artifacts
+
+      # Red when one file of .github/release-files.tsv is missing, is empty or does not match
+      # its .sha256 file. The output `files` is the list of paths for the next step.
+      - name: Every file of the release is here
+        id: files
+        run: python3 scripts/run_gate.py scripts/check_release_gating.py --files artifacts
+
+      - name: Attest every release file
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ steps.files.outputs.files }}
+
   release:
     name: Create Release
-    needs: [gate, build]
+    needs: [gate, build, macos_universal, attest]
     runs-on: ubuntu-24.04
     # The only job holding a write token, and the only place to attach required
     # reviewers (see the `deferred:` note at the top of this file).
     permissions:
       contents: write
+      attestations: read  # `gh attestation verify` below
     environment: release
 
     steps:
@@ -386,6 +506,21 @@ jobs:
         # directory, a leg could ship a file under another leg's asset name.
         with:
           path: artifacts
+
+      - name: Every file of the release is here
+        id: files
+        run: python3 scripts/run_gate.py scripts/check_release_gating.py --files artifacts
+
+      # The command that docs/install.md gives to a user, for each file, before anything is public.
+      - name: Every file has an attested build provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES: ${{ steps.files.outputs.files }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r f; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" </dev/null
+          done <<<"$FILES"
 
       # The notes are composed from the verified commit plus what each Linux leg
       # recorded: the digest-pinned build image it compiled in and the glibc
@@ -406,11 +541,9 @@ jobs:
 
           | Platform | Architecture | File |
           |----------|--------------|------|
-          | Linux | x86_64 | `mindc-linux-x64.tar.gz` |
-          | Linux | ARM64 | `mindc-linux-arm64.tar.gz` |
-          | macOS | Intel | `mindc-macos-x64.tar.gz` |
-          | macOS | Apple Silicon | `mindc-macos-arm64.tar.gz` |
-          | Windows | x86_64 | `mindc-windows-x64.zip` |
+          NOTES
+          awk -F'\t' '!/^#/ && NF == 3 { printf "| %s | %s | `%s` |\n", $2, $3, $1 }' .github/release-files.tsv >> release-notes.md
+          cat >> release-notes.md <<'NOTES'
 
           ### Quick Install
 
@@ -430,19 +563,32 @@ jobs:
           of the manifest (not of the binary); check it with `sha256sum -c SHA256SUMS`
           (`shasum -a 256 -c SHA256SUMS` on macOS) inside the unpacked directory.
 
+          ### Attested build provenance
+
+          Every file of this release has an attested build provenance: it names the
+          SHA-256 of the file, this repository, the workflow and the tag. Check a
+          download with the GitHub CLI:
+
+          ```bash
+          gh attestation verify mindc-linux-x64.tar.gz --repo star-ga/mind --signer-workflow star-ga/mind/.github/workflows/release.yml
+          ```
+
           ### Linux compatibility
 
-          The Linux binaries need glibc 2.28 or newer (for example RHEL, AlmaLinux
+          The glibc Linux binaries need glibc 2.28 or newer (for example RHEL, AlmaLinux
           or Rocky Linux 8+, Debian 10+, Ubuntu 20.04+, Fedora 29+, Amazon Linux
           2023). Each one is built inside the build image below, pinned by digest.
           Before upload it is checked to need no glibc symbol newer than the floor
           and no shared library other than glibc and libgcc_s, and it is run on a
           minimal glibc 2.28 system that has no compiler, linker, LLVM or MLIR.
 
+          The musl binary is static: it needs no libc and no other shared library of the
+          system. Before upload it is run on Alpine Linux.
+
           | File | Build image (pinned by digest) | glibc floor | Newest glibc symbol needed |
           |------|--------------------------------|-------------|----------------------------|
           NOTES
-          for leg in mindc-linux-x64 mindc-linux-arm64; do
+          for leg in $(sed -n 's/^\(mindc-linux-[a-z0-9-]*\)\.tar\.gz\t.*/\1/p' .github/release-files.tsv); do
             env_file="artifacts/$leg/$leg.build-env.txt"
             test -s "$env_file" || { echo "RELEASE BLOCKED: $env_file is missing: the $leg leg recorded no build image."; exit 1; }
             image=$(sed -n 's/^image=//p' "$env_file")
@@ -450,7 +596,8 @@ jobs:
             max=$(sed -n 's/^glibc_max=//p' "$env_file")
             grep -Eq '@sha256:[0-9a-f]{64}$' <<<"$image" || { echo "RELEASE BLOCKED: $leg build image '$image' is not pinned by digest."; exit 1; }
             test -n "$floor" && test -n "$max" || { echo "RELEASE BLOCKED: $env_file has no glibc floor or measured maximum."; exit 1; }
-            printf '| `%s.tar.gz` | `%s` | %s | GLIBC_%s |\n' "$leg" "$image" "$floor" "$max" >> release-notes.md
+            if [ "$max" != none ]; then max="GLIBC_$max"; fi
+            printf '| `%s.tar.gz` | `%s` | %s | %s |\n' "$leg" "$image" "$floor" "$max" >> release-notes.md
           done
           printf '\n---\n**MIND Language**: https://github.com/star-ga/mind\n' >> release-notes.md
           cat release-notes.md
@@ -470,15 +617,29 @@ jobs:
           fail_on_unmatched_files: true
           # A later run of this workflow never replaces a published asset.
           overwrite_files: false
+          # The files of .github/release-files.tsv, each from the folder of its own leg (check_release_gating.py, rule R12).
           files: |
             artifacts/mindc-linux-x64/mindc-linux-x64.tar.gz
             artifacts/mindc-linux-x64/mindc-linux-x64.tar.gz.sha256
             artifacts/mindc-linux-arm64/mindc-linux-arm64.tar.gz
             artifacts/mindc-linux-arm64/mindc-linux-arm64.tar.gz.sha256
+            artifacts/mindc-linux-x64-musl/mindc-linux-x64-musl.tar.gz
+            artifacts/mindc-linux-x64-musl/mindc-linux-x64-musl.tar.gz.sha256
             artifacts/mindc-macos-x64/mindc-macos-x64.tar.gz
             artifacts/mindc-macos-x64/mindc-macos-x64.tar.gz.sha256
             artifacts/mindc-macos-arm64/mindc-macos-arm64.tar.gz
             artifacts/mindc-macos-arm64/mindc-macos-arm64.tar.gz.sha256
+            artifacts/mindc-macos-universal/mindc-macos-universal.tar.gz
+            artifacts/mindc-macos-universal/mindc-macos-universal.tar.gz.sha256
             artifacts/mindc-windows-x64/mindc-windows-x64.zip
             artifacts/mindc-windows-x64/mindc-windows-x64.zip.sha256
           body_path: release-notes.md
+
+      - name: The published release holds every file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.gate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir published
+          python3 scripts/run_gate.py scripts/check_release_gating.py --files published

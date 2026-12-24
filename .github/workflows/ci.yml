@@ -239,26 +239,19 @@ jobs:
         run: MIND_TEST_REQUIRE_PQC=1 cargo test --release --locked --features std-surface,evidence-mldsa,evidence-slhdsa --test verify_byte_sweep --test verify_strict_map --test verify_json_provenance -- --test-threads=1
 
   release_profile:
-    # PRE-TAG dry run of release.yml's Linux legs. release.yml builds the shipped
-    # binaries with a feature set no other job compiles (mlir-lowering + autodiff
-    # + both signing features), and linux-arm64 used to be cross-compiled and
-    # published unexecuted: the first compile of that combination and the first run
-    # of an aarch64 mindc were both the tag push. This job runs the EXACT release.yml
-    # build command (plus --locked, which release.yml also passes) on the two native
-    # runners the release uses, packages the archive with release.yml's action
-    # (binary, std/, std manifest, SHA256SUMS), runs the same post-build smoke
-    # action, and drives the PACKAGED binary through the signing smoke in
-    # tests/evidence_release_smoke.rs. check_release_gating.py R8 and R9 fail on
-    # drift from release.yml in the build, the signing-smoke selection, the runner/
-    # target pairs, the packing or the smoke. Seeds are public TEST values; no key.
+    # PRE-TAG dry run of release.yml's Linux legs. release.yml builds the shipped binaries with a feature set no other job compiles (mlir-lowering +
+    # autodiff + both signing features), and linux-arm64 used to be cross-compiled and published unexecuted: the first compile of that combination and
+    # the first run of an aarch64 mindc were both the tag push. This job runs the EXACT release.yml build command (plus --locked, which release.yml also
+    # passes) on the native runners the release uses, packages the archive with release.yml's action (binary, std/, std manifest, SHA256SUMS), runs the
+    # same post-build smoke action, and drives the PACKAGED binary through the signing smoke in tests/evidence_release_smoke.rs. check_release_gating.py
+    # R8 and R9 fail on drift from release.yml in the build, the signing-smoke selection, the runner/target pairs, the packing or the smoke. Seeds are public TEST values; no key.
     name: Release profile pre-tag smoke (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          # image / glibc_floor / floor_image are release.yml's values for the same
-          # target (check_release_gating.py R8): the build image the shipped
-          # binary compiles in, and the floor it is checked against.
+          # image / glibc_floor / floor_image are release.yml's values for the same target (check_release_gating.py R8): the build image the shipped binary
+          # compiles in, and the floor it is checked against (`none` for the static musl file, which runs on Alpine).
           - runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             name: Linux x86_64
@@ -266,6 +259,13 @@ jobs:
             image: quay.io/pypa/manylinux_2_28_x86_64@sha256:9555ba6c479fa69a2aa80ad1dc57154a60d562b19df159361d9379a02beb1e36
             glibc_floor: "2.28"
             floor_image: docker.io/library/almalinux:8.10-minimal@sha256:3f9b9fdb5957745afcc9269e82c8c43e3140ab8802172967927070c5bc8be907
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            name: Linux x86_64 musl
+            artifact: mindc-linux-x64-musl
+            image: quay.io/pypa/manylinux_2_28_x86_64@sha256:9555ba6c479fa69a2aa80ad1dc57154a60d562b19df159361d9379a02beb1e36
+            glibc_floor: none
+            floor_image: docker.io/library/alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
           - runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             name: Linux ARM64
@@ -316,7 +316,7 @@ jobs:
             want=$(curl --proto '=https' --tlsv1.2 -sSf "$base/rustup-init.sha256" | cut -d' ' -f1)
             echo "$want  /tmp/rustup-init" | sha256sum -c -
             chmod +x /tmp/rustup-init
-            /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain stable
+            /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain stable --target ${{ matrix.target }}
           fi
           export PATH="$CARGO_HOME/bin:$PATH"
           echo "build image glibc: $(getconf GNU_LIBC_VERSION)"

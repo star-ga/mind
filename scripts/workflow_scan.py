@@ -25,6 +25,7 @@ parser and a real dependency.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import os
 import re
@@ -624,6 +625,170 @@ def lockfile_ignored(gitignore: Path) -> list[str]:
         if fnmatch.fnmatchcase(LOCKFILE, bare):
             hits.append(pat)
     return hits
+
+
+def matrix_rows(job_body: str) -> list[dict[str, str]]:
+    """Scalar `- key: value` items of the job's `matrix: include:` list."""
+    lines = job_body.splitlines()
+    start = next((i for i, ln in enumerate(lines) if ln.strip() == "include:"), None)
+    if start is None:
+        return []
+    base = len(lines[start]) - len(lines[start].lstrip())
+    rows: list[dict[str, str]] = []
+    for ln in lines[start + 1:]:
+        s = ln.strip()
+        if not s or s.startswith("#"):
+            continue
+        if len(ln) - len(ln.lstrip()) <= base:
+            break
+        m = re.match(r"^(-\s+)?([A-Za-z0-9_-]+):\s*(.*?)\s*$", s)
+        if not m:
+            continue
+        if m.group(1) or not rows:
+            rows.append({})
+        rows[-1][m.group(2)] = m.group(3).strip("\"'")
+    return rows
+
+
+# --- The files of a release: rule R12 and `--files` of check_release_gating.py ---
+RELEASE_FILES = ".github/release-files.tsv"
+ARCHIVE_RE = re.compile(r"mindc-[a-z0-9-]+\.(?:tar\.gz|zip)(?![a-z])")
+FILES_GATE = "run: python3 scripts/run_gate.py scripts/check_release_gating.py --files artifacts"
+# The lines that a job of release.yml must hold, and the whole `permissions:` block of the job that attests.
+RELEASE_JOB_LINES = {
+    "macos_universal": ("lipo -create thin/x64/mindc thin/arm64/mindc -output universal/mindc", "archs=$(lipo -archs universal/mindc)"),
+    "attest": ("needs: [gate, build, macos_universal]", FILES_GATE, "subject-path: ${{ steps.files.outputs.files }}"),
+    "release": ("needs: [gate, build, macos_universal, attest]", FILES_GATE,
+                "fail_on_unmatched_files: true", 'gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" </dev/null'),
+}
+ATTEST_PERMISSIONS = {"contents: read", "id-token: write", "attestations: write"}
+ATTEST_RE = re.compile(r"^\s+uses: actions/attest@[0-9a-f]{40} # v", re.M)
+# The texts that name release files: the first one names all of them, the others no file that is not in the list.
+RELEASE_TEXTS = ("docs/install.md", "README.md", "scripts/install.sh", "scripts/install.ps1")
+
+
+def release_archives(root: Path) -> list[str]:
+    """The archives of the one list of release files. Each has a file `<archive>.sha256` beside it."""
+    lines = (root / RELEASE_FILES).read_text(encoding="utf-8").splitlines()
+    rows = [ln.split("\t") for ln in lines if ln.strip() and not ln.startswith("#")]
+    names = [r[0] for r in rows]
+    if not names or len(set(names)) != len(names) or any(len(r) != 3 or not ARCHIVE_RE.fullmatch(r[0]) for r in rows):
+        raise SystemExit(f"{RELEASE_FILES}: a row is `<archive>\\t<platform>\\t<architecture>`, one for each archive")
+    return names
+
+
+def release_path(folder: Path, name: str) -> Path:
+    """The place of one release file: the folder of its own build leg when there is one, else `folder` itself."""
+    leg = folder / name.split(".")[0]
+    return (leg if leg.is_dir() else folder) / name
+
+
+def release_dir_faults(folder: Path, archives: list[str]) -> list[str]:
+    """Each listed archive and its .sha256 is in its place, has bytes, and the two agree; no other archive is there."""
+    faults = []
+    wanted = {name + suffix for name in archives for suffix in ("", ".sha256")}
+    for name in archives:
+        absent = [n for n in (name, f"{name}.sha256") if not (p := release_path(folder, n)).is_file() or not p.stat().st_size]
+        faults += [f"{n} is missing or empty in {folder}" for n in absent]
+        if not absent:
+            digest = hashlib.sha256(release_path(folder, name).read_bytes()).hexdigest()
+            line = release_path(folder, f"{name}.sha256").read_text(encoding="utf-8").replace(" *", "  ").split()
+            if line != [digest, name]:
+                faults.append(f"{name}.sha256 does not hold the SHA-256 of {name}")
+    if folder.is_dir():
+        found = [p for p in sorted(folder.rglob("*")) if p.is_file() and ARCHIVE_RE.match(p.name)]
+        faults += [f"{p.name} is not in {RELEASE_FILES}" for p in found if p.name not in wanted]
+        faults += [f"{p.relative_to(folder)} is not in the folder of its own build leg" for p in found
+                   if p.name in wanted and p != release_path(folder, p.name)]
+    return faults
+
+
+def _release_dir_controls(archives: list[str]) -> list[str]:
+    """The controls below for one folder, then for one folder for each build leg, where a file of another leg is red too."""
+    green = _one_layout_controls(archives, legs=False) + _one_layout_controls(archives, legs=True)
+    with tempfile.TemporaryDirectory(prefix="release-files-") as tmp:
+        folder = Path(tmp)
+        _write_release(folder, archives, legs=True)
+        stray = folder / archives[1].split(".")[0] / archives[0]
+        stray.write_bytes(b"x")
+        if len(release_dir_faults(folder, archives)) != 1:
+            green.append("control: the files gate is green with a file of one leg in the folder of another leg")
+    return green
+
+
+def _write_release(folder: Path, archives: list[str], legs: bool) -> None:
+    for name in archives:
+        if legs:
+            (folder / name.split(".")[0]).mkdir()
+        release_path(folder, name).write_bytes(name.encode())
+        release_path(folder, f"{name}.sha256").write_text(f"{hashlib.sha256(name.encode()).hexdigest()}  {name}\r\n", encoding="utf-8")
+
+
+def _one_layout_controls(archives: list[str], legs: bool) -> list[str]:
+    """A folder with every file is green; without any ONE file, with one changed byte or with one more archive it is red."""
+    with tempfile.TemporaryDirectory(prefix="release-files-") as tmp:
+        folder = Path(tmp)
+        _write_release(folder, archives, legs)
+        if release_dir_faults(folder, archives):
+            return [f"control: a complete folder is refused: {release_dir_faults(folder, archives)}"]
+        green = []
+        for path in sorted(p for p in folder.rglob("*") if p.is_file()):
+            data = path.read_bytes()
+            path.unlink()
+            if not any(f.startswith(f"{path.name} is missing") for f in release_dir_faults(folder, archives)):
+                green.append(f"without {path.name}")
+            path.write_bytes(data)
+        release_path(folder, archives[0]).write_bytes(b"x" + archives[0].encode()[1:])
+        if len(release_dir_faults(folder, archives)) != 1:
+            green.append("one changed byte")
+        release_path(folder, archives[0]).write_bytes(archives[0].encode())
+        (folder / "mindc-other-x64.zip").write_bytes(b"x")
+        if len(release_dir_faults(folder, archives)) != 1:
+            green.append("an archive that is not in the list")
+    return [f"control: the files gate is green {case}" for case in green]
+
+
+def _release_job_faults(archives: list[str], jobs: dict[str, str]) -> list[str]:
+    """release.yml packs exactly the listed archives, and attests and publishes what the files gate passed."""
+    other = "\n".join(body for jid, body in jobs.items() if jid != "build")
+    built = [f"{r.get('artifact')}.{r.get('ext')}" for r in matrix_rows(jobs.get("build", ""))]
+    built += sorted(set(re.findall(r"^\s+archive: (mindc-\S+)$", other, re.M)))
+    faults = [] if sorted(built) == sorted(archives) else [f"release.yml packs {sorted(built)}, {RELEASE_FILES} has {sorted(archives)}"]
+    for jid, wanted in RELEASE_JOB_LINES.items():
+        lines = [ln.strip() for ln in jobs.get(jid, "").splitlines()]
+        faults += [f"job `{jid}` of release.yml has no line `{want}`" for want in wanted if want not in lines]
+        faults += [f"job `{jid}` of release.yml can pass a red step: `{ln}`" for ln in lines if re.match(r"(- )?(if|continue-on-error):", ln)]
+    published = re.findall(r"^\s+artifacts/(\S+)$", jobs.get("release", ""), re.M)
+    listed = [f"{n.split('.')[0]}/{n}{suffix}" for n in archives for suffix in ("", ".sha256")]
+    if published != listed:
+        faults.append(f"job `release` of release.yml publishes {published}, {RELEASE_FILES} gives {listed}")
+    attest = jobs.get("attest", "")
+    if not ATTEST_RE.search(attest):
+        faults.append("job `attest` of release.yml does not run actions/attest at a commit SHA with its version beside it")
+    held = {ln.split("#")[0].strip() for ln in blocks(attest, 4).get("permissions", "").splitlines()} - {""}
+    if held != ATTEST_PERMISSIONS:
+        faults.append(f"job `attest` of release.yml has the permissions {sorted(held)}, not {sorted(ATTEST_PERMISSIONS)}")
+    return faults
+
+
+def release_list_faults(root: Path, jobs: dict[str, str]) -> list[str]:
+    """Rule R12, with its red controls: each planted change must be refused."""
+    archives = release_archives(root)
+    faults = _release_job_faults(archives, jobs) + _release_dir_controls(archives)
+    for rel in RELEASE_TEXTS:
+        named = set(ARCHIVE_RE.findall((root / rel).read_text(encoding="utf-8")))
+        absent = set(archives) - named if rel == RELEASE_TEXTS[0] else set()
+        faults += [f"{rel} does not name {n}" for n in sorted(absent)]
+        faults += [f"{rel} names {n}, which is not in {RELEASE_FILES}" for n in sorted(named - set(archives))]
+    if faults:
+        return faults
+    planted = {f"the list without {n}": ([a for a in archives if a != n], jobs) for n in archives}
+    planted |= {f"job {jid} without `{want}`": (archives, jobs | {jid: jobs[jid].replace(want, "")})
+                for jid, lines in RELEASE_JOB_LINES.items() for want in lines}
+    planted |= {f"a release without {n}": (archives, jobs | {"release": re.sub(rf"(?m)^\s+artifacts/\S+/{re.escape(n)}\n", "", jobs["release"])}) for n in archives}
+    planted["contents: write for the attestation"] = (archives, jobs | {"attest": jobs["attest"].replace("contents: read", "contents: write")})
+    planted["an attestation action by tag"] = (archives, jobs | {"attest": re.sub(r"(actions/attest@)\S+", r"\1v4", jobs["attest"])})
+    return [f"the planted change `{name}` is not refused" for name, case in planted.items() if not _release_job_faults(*case)]
 
 
 if __name__ == "__main__":
