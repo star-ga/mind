@@ -87,6 +87,27 @@ fn mindc(args: &[&str], file: &Path) -> (Option<i32>, String) {
     )
 }
 
+/// An image with no digest of its note, the last 32 bytes. `PROGRAM` is outside of the
+/// class of the proven traces, so the digest is the hash of the source text, which a comment changes.
+#[cfg(all(
+    target_os = "linux",
+    target_arch = "x86_64",
+    feature = "cross-module-imports"
+))]
+fn code_of(path: &Path) -> Vec<u8> {
+    let mut image = std::fs::read(path).expect("image");
+    let note = image.split_off(image.len() - 52);
+    // The note: 5 bytes of name, 32 of digest, type 2 (hash of the source), `MIND`.
+    let head: Vec<u8> = [5u32, 32, 2]
+        .iter()
+        .flat_map(|w| w.to_le_bytes())
+        .chain(*b"MIND\0\0\0\0")
+        .collect();
+    assert_eq!(note[..20], head[..], "the image ends with its note");
+    image.extend_from_slice(&note[..20]);
+    image
+}
+
 /// A directive with one letter more. No compiler knows it.
 fn twin(line: &str) -> String {
     format!("{line}x")
@@ -107,7 +128,7 @@ fn a_line_without_a_warning_is_a_line_that_changes_the_native_image() {
         let args = ["build", "--backend=native", "--emit=binary", &out_flag];
         let (code, report) = mindc(&args, &file);
         assert_eq!(code, Some(0), "{report}");
-        (std::fs::read(out).expect("image"), report)
+        (code_of(&out), report)
     };
     // The image does not depend on a comment, so one twin serves each form with the same code.
     let code = "const K: i64 = 1;";
@@ -164,7 +185,7 @@ fn the_line_of_an_imported_module_is_named_in_a_native_build() {
         let args = ["build", "--backend=native", "--emit=binary", &out_flag];
         let (code, report) = mindc(&args, &main);
         assert_eq!(code, Some(0), "{report}");
-        (std::fs::read(dir.join(name)).expect("image"), report)
+        (code_of(&dir.join(name)), report)
     };
     let (with, report) = build(BUMP, "with.elf");
     let (without, _) = build(&twin(BUMP), "without.elf");
