@@ -1,0 +1,29 @@
+name: Probe ARM64 canaries
+# Runs one test on real aarch64 hardware and prints the hashes that
+# reference_hashes.toml needs for its neon lines. Only on the probe branch.
+on:
+  push:
+    branches: ['probe/order-of-sum-arm64']
+permissions:
+  contents: read
+jobs:
+  neon:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    env:
+      MIND_BENCH_REQUIRE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: ./.github/actions/install-mlir-toolchain
+        with:
+          llvm: '23'
+          dual-llvm: '0'
+      - name: f32 sums above one block, and the order of a sum
+        run: |
+          set -uo pipefail
+          uname -m; grep -m1 -i 'model name\|CPU implementer' /proc/cpuinfo || true
+          F="mlir-build std-surface cross-module-imports"
+          cargo test --locked --no-default-features --features "$F" --test order_of_sum -- --nocapture; echo "ORDER rc=$?"
+          cargo test --locked --no-default-features --features "$F" --test cross_substrate_identity above_one_block -- --nocapture 2>&1 | tee run.log || true
+          test "$(grep -cE '^dot-f32-v-[0-9]+ neon = ' run.log)" = 5
