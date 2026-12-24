@@ -4777,3 +4777,19 @@ Acceptance:
 - The error against the original model is reported as a number beside this result. It is not a pass condition.
 - An input outside the contract is refused before the clamp, so that the clamp cannot hide an extrapolation.
 - Negative fixtures: an input one step outside the domain that is accepted, and a changed reduction order in an overflowing case, turn the gate red.
+
+## Resolved reference export (2026-12-24)
+
+Status: Proposed; implementation and validation pending. Based on recent research. Extends MOC-15 (one symbol identity for the language server, the editor grammar and the code-graph index) and reads the "resolved names" stage of GP-10. No change of any priority.
+
+Start condition: the compiler has one resolved-type environment that gives each declaration one identity. The identity holds no absolute path.
+
+Owned work: `mindc` writes one record for each reference that name resolution and type checking bind: the byte span of the reference, the identity of the declaration, the kind (call, type use, import, field) and the module. The header holds the source hash of each file, the compiler version and the format version. Each record has exactly one state: resolved, intrinsic or dynamic. A dynamic record, such as a call through a function value, has no target. New logic is MIND code. The export is one canonical byte sequence, and it is off by default.
+
+Acceptance:
+- On fixtures with shadowing, import aliases, one name in several modules, methods and generic calls, the records equal a hand-written table.
+- The number of records equals the number of reference sites that a separate walk of the parsed module counts, before name resolution. A dropped reference turns the gate red.
+- The same sources in two different directories give the same SHA-256.
+- Two builds give the same SHA-256, on x86-64 and on AArch64 hosts. The target of the build (CPU, GPU, TPU or NPU) does not change the records; a target with no run record is UNVERIFIED.
+- With the export off, the compiled artifact is equal byte for byte and no record is built.
+- Negative fixtures: a reference bound to the outer declaration under shadowing, and a stale source hash, turn the gate red.
