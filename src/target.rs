@@ -69,6 +69,8 @@ pub enum Os {
 pub enum Env {
     /// GNU userland (linux-gnu, w64-windows-gnu via MinGW).
     Gnu,
+    /// musl libc (linux-musl). A HOST value only: [`Target::from_triple`] refuses it.
+    Musl,
     /// No explicit env component (Apple Darwin).
     None,
 }
@@ -88,7 +90,8 @@ pub enum LinkFlavor {
 ///
 /// The canonical supported set is the six `{X86_64, Aarch64} × {Linux, Windows,
 /// Darwin}` combinations. All target-dependent codegen/link decisions are derived
-/// accessors on this type, never re-decided at the use site.
+/// accessors on this type, never re-decided at the use site. One more HOST exists,
+/// x86_64 Linux with musl: it is never a target that a build can name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Target {
     pub arch: Arch,
@@ -99,17 +102,21 @@ pub struct Target {
 // mindc only builds on a supported host. These guards turn an out-of-set build
 // host into a COMPILE error rather than letting `host()` fabricate a plausible
 // but false `Target` (which would let a same-shaped cross request defeat the
-// `requested != host` fail-loud seam). glibc is required on Linux so `host()`
-// truthfully reports `Env::Gnu` — a musl-built mindc must not silently declare
-// its host as GNU (the mirror of the from_triple libc coercion this module
-// forbids).
+// `requested != host` fail-loud seam). On Linux `host()` reports the libc it was
+// built with: glibc is `Env::Gnu`, and musl on x86_64 is `Env::Musl`. A musl-built
+// mindc must not silently declare its host as GNU (the mirror of the from_triple
+// libc coercion this module forbids), so each other libc stays a compile error.
 #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
 compile_error!("mindc must be built for a supported host arch: x86_64 or aarch64");
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
 compile_error!("mindc must be built for a supported host OS: linux, windows, or macos");
-#[cfg(all(target_os = "linux", not(target_env = "gnu")))]
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_env = "gnu", all(target_env = "musl", target_arch = "x86_64")))
+))]
 compile_error!(
-    "mindc must be built against glibc (target_env = gnu) so host() reports the GNU env truthfully"
+    "mindc on Linux must be built against glibc (target_env = gnu), or against musl on x86_64, \
+     so host() reports the libc env truthfully"
 );
 
 impl Target {
@@ -124,8 +131,10 @@ impl Target {
         #[cfg(target_arch = "aarch64")]
         let arch = Arch::Aarch64;
 
-        #[cfg(target_os = "linux")]
+        #[cfg(all(target_os = "linux", not(target_env = "musl")))]
         let (os, env) = (Os::Linux, Env::Gnu);
+        #[cfg(all(target_os = "linux", target_env = "musl"))]
+        let (os, env) = (Os::Linux, Env::Musl);
         #[cfg(target_os = "windows")]
         let (os, env) = (Os::Windows, Env::Gnu);
         #[cfg(target_os = "macos")]
@@ -243,6 +252,7 @@ impl Target {
         } else {
             // Linux: GNU (glibc) libc only. Reject musl / android / uclibc /
             // gnux32 / any non-gnu libc loudly — symmetric with the Windows arm.
+            // A musl-built mindc refuses the musl triple too: it is a host, not a target.
             // Discarding the libc component here is exactly how a musl request
             // would parse equal to the glibc host and defeat the fail-loud seam.
             match env_tok {
@@ -263,13 +273,15 @@ impl Target {
 
     /// The canonical LLVM triple this target lowers to (`clang --target=`).
     pub fn llvm_triple(&self) -> &'static str {
-        match (self.arch, self.os) {
-            (Arch::X86_64, Os::Linux) => "x86_64-unknown-linux-gnu",
-            (Arch::Aarch64, Os::Linux) => "aarch64-unknown-linux-gnu",
-            (Arch::X86_64, Os::Windows) => "x86_64-w64-windows-gnu",
-            (Arch::Aarch64, Os::Windows) => "aarch64-w64-windows-gnu",
-            (Arch::X86_64, Os::Darwin) => "x86_64-apple-darwin",
-            (Arch::Aarch64, Os::Darwin) => "aarch64-apple-darwin",
+        match (self.arch, self.os, self.env) {
+            (Arch::X86_64, Os::Linux, Env::Musl) => "x86_64-unknown-linux-musl",
+            (Arch::Aarch64, Os::Linux, Env::Musl) => "aarch64-unknown-linux-musl",
+            (Arch::X86_64, Os::Linux, _) => "x86_64-unknown-linux-gnu",
+            (Arch::Aarch64, Os::Linux, _) => "aarch64-unknown-linux-gnu",
+            (Arch::X86_64, Os::Windows, _) => "x86_64-w64-windows-gnu",
+            (Arch::Aarch64, Os::Windows, _) => "aarch64-w64-windows-gnu",
+            (Arch::X86_64, Os::Darwin, _) => "x86_64-apple-darwin",
+            (Arch::Aarch64, Os::Darwin, _) => "aarch64-apple-darwin",
         }
     }
 
@@ -579,7 +591,33 @@ mod tests {
     #[test]
     fn host_is_in_the_supported_set() {
         let h = Target::host();
+        // The musl host is no target that a build can name, so its triple does not parse.
+        if cfg!(target_env = "musl") {
+            assert!(Target::from_triple(h.llvm_triple()).is_err());
+            return;
+        }
         // host() must produce a triple that round-trips (i.e. is canonical).
         assert_eq!(Target::from_triple(h.llvm_triple()).unwrap(), h);
+    }
+
+    #[test]
+    fn a_musl_host_says_musl_and_never_equals_the_gnu_target() {
+        let gnu = Target::from_triple("x86_64-unknown-linux-gnu").unwrap();
+        let musl = Target {
+            env: Env::Musl,
+            ..gnu
+        };
+        assert_ne!(musl, gnu, "a gnu request on a musl host is a cross build");
+        assert_eq!(musl.llvm_triple(), "x86_64-unknown-linux-musl");
+        // The payload decisions of the two hosts are the same.
+        assert_eq!(musl.march(), gnu.march());
+        assert_eq!(musl.link_flavor(), gnu.link_flavor());
+        assert_eq!(musl.c_callconv(), gnu.c_callconv());
+        // host() names the libc that this binary was built with.
+        assert_eq!(Target::host().env == Env::Musl, cfg!(target_env = "musl"));
+        assert_eq!(
+            Target::host().llvm_triple().ends_with("-musl"),
+            cfg!(target_env = "musl")
+        );
     }
 }
