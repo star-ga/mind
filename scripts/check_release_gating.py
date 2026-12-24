@@ -41,7 +41,9 @@ WHAT IS CHECKED
   R4  Only the publishing job holds a write right. Each other job resolves to a
       list of `read` or `none` rights (its own block, else that of the workflow);
       a scalar such as `write-all` or no block at all is refused, and so is each
-      of five planted changes.
+      planted change: other rights, and other YAML spellings of a key or a job. The
+      publishing job reads the tag again in the step before it publishes, no checkout
+      keeps its token, and Rust and rustup-init are one version each.
   R5  .github/required-ci-jobs.tsv and every workflow it names agree in both
       directions, so a deleted or renamed gate cannot silently drop out of what
       a release is verified against. A row may qualify its job id as
@@ -122,7 +124,7 @@ from gate_runner_wiring_lint import (  # noqa: E402
     strip_shell_comment,
 )
 from release_rules import hash_faults, one_build_faults, ready_wiring_faults, release_candidate, step_copy_faults  # noqa: E402
-from check_workflow_hardening import permission_rule_faults  # noqa: E402
+from check_workflow_hardening import permission_rule_faults, publication_faults  # noqa: E402
 from workflow_scan import (  # noqa: E402
     CARGO_RE,
     LOCKFILE,
@@ -270,7 +272,9 @@ def check_release_workflow(errors: list[str], ran: set[str]) -> None:
     errors.extend(f"[R11] {m}" for m in approval_stop_faults(jobs.get("gate", "")))
     _ran(ran, "R2")
     # R2 — publishing jobs must transitively depend on the gate job.
-    gate_jobs = [jid for jid, body in jobs.items() if "verify_ci_green.py" in code(body)]
+    # `--tag-only` reads no CI run, so a job with that call alone is no gate.
+    gate_jobs = [jid for jid, body in jobs.items()
+                 if re.search(r"verify_ci_green\.py(?! --repo \S+ --ref \S+ --tag-only)", code(body))]
     for jid in gate_jobs:
         if "--required-jobs" in code(jobs[jid]):
             _fail(
@@ -368,6 +372,10 @@ def check_release_workflow(errors: list[str], ran: set[str]) -> None:
     _ran(ran, "R4")
     # R4 — only the publishing job holds a write token.
     for fault in permission_rule_faults(text, publishing):
+        _fail(errors, "R4", fault)
+    # The files are built in another workflow, with the same rules on tokens and versions.
+    build = (ROOT / ".github/workflows/release-build.yml").read_text(encoding="utf-8")
+    for fault in publication_faults(text, build, publishing):
         _fail(errors, "R4", fault)
 
 

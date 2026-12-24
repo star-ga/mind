@@ -399,9 +399,8 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        uses: ./.github/actions/rust-stable
         with:
-          toolchain: stable
           targets: x86_64-unknown-linux-musl
 
       - name: Build the static musl mindc of this tree (the release.yml command)

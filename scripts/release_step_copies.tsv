@@ -2,6 +2,7 @@
 # the copy that runs before the landing (`<workflow>:<job>:<text of the step>`), or `-` and the reason why there is none.
 # scripts/release_rules.py (rule R13 of check_release_gating.py) is red on a row that lacks, is stale or names no live copy.
 # Columns: step|condition <TAB> where <TAB> copy <TAB> reason. `release_rules.py conditions` prints the first two.
+step	release / The tag still names the verified commit	-	no tag exists before the landing; the gate job reads the same tag first
 step	gate / Checkout	-	fetches the tree; it judges nothing
 step	gate / Release gating contract (static)	docs-claims.yml:docs-claims:scripts/check_release_gating.py	the same checker; a version with no tag runs it in the release form (R10)
 step	gate / Native canary references are approved	docs-claims.yml:docs-claims:native_canary_gate.py --release	the same command, when the version has no tag
@@ -40,6 +41,7 @@ condition	.github/workflows/release-drafter.yml: branches: [ main ]	-	writes a d
 condition	.github/workflows/release-drafter.yml: if: github.event_name == 'pull_request'	-	a dry run of the draft of notes; no verdict, nothing waits for it
 condition	.github/workflows/release-drafter.yml: if: github.event_name == 'push'	-	writes a draft of notes; no verdict, nothing waits for it
 condition	scripts/check_release_gating.py	docs-claims.yml:docs-claims:scripts/check_release_gating.py	the tag ref is one of two ways to the release form; a version with no tag is the other
+condition	scripts/check_workflow_hardening.py	-	holds the command of the second read of the tag as a text only
 condition	scripts/ci_prior_run.py	-	can only skip on a push to main; ci.yml has no such push now, so it names no run and every job runs
 condition	scripts/landing_rules.py	docs-claims.yml:docs-claims:scripts/landing_rules.py rust-lines	the base of the line rule by event
 condition	scripts/release_rules.py	-	holds the name of the variable in a planted case only

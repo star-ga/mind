@@ -79,6 +79,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0  # the approval guard reads the history of its baseline
 
       - name: Release gating contract (static)
@@ -165,6 +166,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ needs.gate.outputs.sha }}
 
       - name: Download the release files of the tested run
@@ -210,6 +212,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ needs.gate.outputs.sha }}
 
       - name: Download the release files of the tested run
@@ -254,6 +257,13 @@ jobs:
         with:
           version: ${{ needs.gate.outputs.version }}
           sha: ${{ needs.gate.outputs.sha }}
+
+      # A tag can move while the files are checked. This step stands directly before the publication.
+      # run_gate-exempt: scripts/verify_ci_green.py - it reads the live tag, not this tree
+      - name: The tag still names the verified commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/verify_ci_green.py --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF" --tag-only
 
       - name: Create Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3

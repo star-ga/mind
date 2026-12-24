@@ -84,12 +84,12 @@ def stub(runs: list[dict], drop_page: int | None = None):
     return gh_api
 
 
-def verdict(runs: list[dict], head: str = SHA, **kw) -> tuple[str, str]:
+def verdict(runs: list[dict], head: str = SHA, flags: tuple[str, ...] = (), **kw) -> tuple[str, str]:
     v.gh_api = stub(runs, **kw)
     v.judged_commit = lambda: head
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        rc = v.main(["--repo", REPO, "--ref", "v9.9.9"])
+        rc = v.main(["--repo", REPO, "--ref", "v9.9.9", *flags])
     text = out.getvalue() + err.getvalue()
     return ("ALLOWED" if rc == 0 else "BLOCKED"), text.strip().splitlines()[-1][:160]
 
@@ -107,6 +107,9 @@ CASES = [
     ("control: every gate green", [], {}, "ALLOWED"),
     ("the tag names another commit than the checkout", [], {"head": "b" * 40}, "BLOCKED"),
     ("a local replay with no checkout to compare", [], {"head": ""}, "ALLOWED"),
+    ("the second read of a tag that did not move", [], {"flags": ("--tag-only",)}, "ALLOWED"),
+    ("the second read of a tag that moved", [], {"flags": ("--tag-only",), "head": "b" * 40}, "BLOCKED"),
+    ("a second read with no checkout to compare", [], {"flags": ("--tag-only",), "head": ""}, "BLOCKED"),
     ("control: red push sibling", [run(60, "bench-gate.yml", concl="failure")], {}, "BLOCKED"),
     ("control: red dispatch sibling", [run(61, "bench-gate.yml", "workflow_dispatch", "failure")], {}, "BLOCKED"),
     ("cancelled pull_request run of a sibling", [pr(99, "pr-review.yml", "cancelled")], {}, "ALLOWED"),

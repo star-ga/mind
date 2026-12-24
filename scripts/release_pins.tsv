@@ -1,11 +1,12 @@
 # Pin and token rows of rule R-GUARD, read by scripts/check_gate_wiring_release.py. Tab separated.
 # pin<TAB>file<TAB>file<TAB>sha256<TAB>date<TAB>row: the sha256 of the bytes of the file (nothing dropped, nothing stripped, no newline translated).
-# A pin row changes only in the commit that changes its file. `python3 scripts/check_gate_wiring_release.py --print-pins DATE` prints the 9 rows of the head.
+# A pin row changes only in the commit that changes its file. `python3 scripts/check_gate_wiring_release.py --print-pins DATE` prints the 10 rows of the head.
 # token<TAB>name<TAB>regex<TAB>date<TAB>row: after the removal of each token (in this order) the self-host job outside its header, its build step and its last step holds no MINDC and no MIND_BIN.
-pin	.github/workflows/ci.yml	file	10e9dc44b108c991da28d51d43d898fb26e62782c793b19ed86ad1c7b5982c00	2026-12-26	the workflow (each action by its commit, parts of the long jobs, one run for each feature set, a push to land/next only, the one release build, the native canary gate floors and the MLIR-route step, the history for the route step, the check with the rust-version of Cargo.toml, the job ready, its check name on land/next only)
+pin	.github/workflows/ci.yml	file	c03b43929a92445e41a2991c84a4b671cad9fe707f4414247bb11a3798ee535c	2026-12-26	the workflow (each action by its commit, parts of the long jobs, one run for each feature set, a push to land/next only, the one release build, the native canary gate floors and the MLIR-route step, the history for the route step, the check with the rust-version of Cargo.toml, the job ready, its check name on land/next only)
 pin	.github/actions/install-mlir-toolchain/action.yml	file	e6fff05d97e8befac91a13ecf658608e9d523c976c3675783b19d142980a244f	2026-12-26	local action of job mindcraft_self_host
 pin	.github/actions/nonempty-artifact/action.yml	file	daa6dea71706d9e1793e772aeb52b56b6f6b978c3f10bb5c6bc3164bee6f4eab	2026-12-07	local action of job mindcraft_self_host
 pin	.github/actions/qemu-user/action.yml	file	2e479ae219ed9644b8d2b44f233c284de5955dd6089542d48082ee42a3e8ce65	2026-12-07	local action of job mindcraft_self_host
+pin	.github/actions/rust-nightly/action.yml	file	fa51e89f186cee2c67cb66c994c012841ec5c76f856f82eea41b53c37c284ba0	2026-12-24	local action of job mindcraft_self_host (the one version of the nightly compiler)
 pin	.github/actions/seed-ledger/action.yml	file	8b4bf9b6845d0affff6c88b686955f071bed855413f6be03fcd22ad47808837a	2026-12-07	local action of job mindcraft_self_host (runs mindc from MINDC_REL)
 pin	.github/actions/verify-toolchain/action.yml	file	1ca5395d6175e3c031eb7bbe0c0a9e4cc2efd3d4f57e16b04149fad3aca51fe7	2026-12-07	local action of job mindcraft_self_host
 pin	.github/actions/std-example-programs/action.yml	file	a3d3d6f54cb417ae6afe624a882519d25d530737fa2490370afa77149658c754	2026-12-24	runs the actions of the tools written in MIND

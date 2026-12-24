@@ -2,24 +2,12 @@
 """workflow_scan.py — dependency-free structural reader for the GitHub Actions
 workflow YAML in this repo.
 
-WHY NOT PyYAML
---------------
-The lints that consume this run in two places with different Pythons: the
-`actions/setup-python` interpreter used by `.github/workflows/docs-claims.yml`
-(a clean 3.12 with no third-party packages) and whatever `python3` a maintainer
-has locally.  A lint that is the gate for a supply-chain property must not be
-able to fail *open* because an import was missing, so this module parses the
-subset of YAML our workflows actually use with the stdlib only:
-
-  * block mappings with consistent 2-space indentation
-  * block sequences (`- item`)
-  * inline flow sequences (`[a, b]`)
-  * block scalars (`|`, `>`) kept verbatim as opaque text
-
-That is deliberately not a YAML parser.  It answers structural questions
-("which jobs exist", "what does this job declare in `needs:`", "what raw text
-sits inside this job") and nothing else; anything subtler belongs in a real
-parser and a real dependency.
+The lints that use it run with the `actions/setup-python` interpreter of docs-claims.yml
+(no third-party package) and with the `python3` of a maintainer. A gate must not pass because
+an import was missing, so this module reads, with the stdlib only, the subset of YAML that our
+workflows use: block mappings with 2-space indentation, block sequences, inline flow sequences
+and block scalars (kept as opaque text). It is not a YAML parser: it answers which jobs exist,
+what a job declares and which raw text stands inside it, and it refuses another form.
 """
 
 from __future__ import annotations
@@ -54,16 +42,22 @@ def blocks(text: str, indent: int) -> dict[str, str]:
         needs:
           - build
 
-    both come back as text containing "build".  Order is source order.
+    both come back as text containing "build".  Order is source order. YAML has more
+    spellings of a mapping (a key in quotes, a blank before the colon, `? key`, `{key: x}`,
+    another indentation). This reader does not know them, so it refuses them (ValueError).
     """
+    if re.search("[\x0b\x0c\x1c-\x1e\x85\u2028\u2029]", text):
+        raise ValueError("a line end that YAML does not know")
     lines = text.splitlines()
     starts: list[tuple[int, str, str]] = []
     for i, line in enumerate(lines):
-        if not _significant(line):
+        if not _significant(line) or line.startswith(" " * (indent + 1)) and starts:
             continue
         m = _KEY_RE.match(line)
-        if m and len(m.group("indent")) == indent:
+        if m and len(m.group("indent")) == indent and m.group("key") not in {k for _, k, _ in starts}:
             starts.append((i, m.group("key"), m.group("rest").strip()))
+        elif not (starts and re.match(rf" {{{indent}}}- ", line)):
+            raise ValueError(f"line {line.strip()!r} is not one new `key:` at {indent} blanks")
 
     out: dict[str, str] = {}
     for n, (i, key, rest) in enumerate(starts):

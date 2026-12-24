@@ -1,0 +1,23 @@
+# Copyright 2026 STARGA Inc.
+# Licensed under the Apache License, Version 2.0.
+name: Install Rust (stable)
+description: >-
+  Install the one Rust toolchain of the stable jobs. The version stands here only, so
+  each job of a commit uses the same compiler. A new version is a change of this file.
+
+inputs:
+  targets:
+    description: Comma-separated target triples to add.
+    required: false
+  components:
+    description: Comma-separated components to add.
+    required: false
+
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      with:
+        toolchain: 1.100.1
+        targets: ${{ inputs.targets }}
+        components: ${{ inputs.components }}

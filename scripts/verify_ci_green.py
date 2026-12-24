@@ -340,6 +340,8 @@ def main(argv: list[str]) -> int:
         default=str(MANIFEST),
         help="alternate manifest path (local replay only; forbidden in release.yml)",
     )
+    ap.add_argument("--tag-only", action="store_true",
+                    help="only compare the commit of the tag with this checkout (the step before a publication)")
     args = ap.parse_args(argv)
 
     try:
@@ -348,6 +350,11 @@ def main(argv: list[str]) -> int:
         here = judged_commit()
         if tag and here and here != sha:
             raise Blocked(f"tag {tag!r} names commit {sha}, and this run judged {here}. Push the tag again for a new run.")
+        if args.tag_only:
+            if not (tag and here):
+                raise Blocked("--tag-only needs a tag and the checkout of a workflow run.")
+            print(f"tag {tag} names the commit of this checkout, {sha}")
+            return 0
         label = f"{tag} -> {sha}" if tag else sha
         print(f"release candidate: {label}")
         # Every workflow the manifest names must have its own qualifying green
