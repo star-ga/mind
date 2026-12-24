@@ -114,10 +114,11 @@ fn a_nested_function_keeps_its_return_slot_to_itself() {
     module.instrs.push(function("outer", ids[0], body));
 
     let text = lower_ir_to_mlir(&module).expect("lower").text;
-    assert!(
-        text.contains(&format!("return %{} : f64", ids[1].0)),
-        "{text}"
-    );
+    // `inner` gives its own f64, through the step that gives one NaN to a host.
+    let given = format!("arith.bitcast %{} : f64 to i64", ids[1].0);
+    let inner = text.split("func.func @inner(").nth(1).expect("inner");
+    assert!(inner.contains(&given), "{text}");
+    assert!(inner.contains("return %nanret0 : f64"), "{text}");
     for id in [ids[3], ids[4], ids[6]] {
         let narrowed = format!("return %nret{} : i32", id.0);
         assert!(text.contains(&narrowed), "missing `{narrowed}`:\n{text}");
