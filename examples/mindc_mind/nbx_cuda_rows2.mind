@@ -220,13 +220,52 @@ pub fn nbcu_refuse(xr: i64, buf: i64, node: i64, lcell: i64) -> i64 {
         __mind_store_i64(m + 32, 4210414260988309614);
         __mind_store_i64(m + 40, 32);
         let _h: i64 = __mind_write(2, m, 41, 0 - 1);
-        let lo: i64 = __mind_load_i64(node + 8);
-        let _s: i64 = __mind_write(2, buf + lo, __mind_load_i64(node + 16) - lo, 0 - 1);
+        let hi: i64 = __mind_load_i64(node + 16);
+        let lo: i64 = nbcu_text_lo(buf, __mind_load_i64(node + 8), hi);
+        let _s: i64 = __mind_write(2, buf + lo, hi - lo, 0 - 1);
         __mind_store_i64(m, 10);
         let _e: i64 = __mind_write(2, m, 1, 0 - 1);
     }
     __mind_store_i64(lcell + 80, 1);
     xr
+}
+
+// Where the text of the argument [lo, hi) starts. The tree has no node for a
+// parenthesis, so `(v & 256) as u32` starts at `v`: each `)` inside with no `(`
+// takes one `(` in front of `lo` back in. Only blanks may stand between.
+pub fn nbcu_text_lo(buf: i64, lo: i64, hi: i64) -> i64 {
+    let mut open: i64 = 0;
+    let mut missing: i64 = 0;
+    let mut p: i64 = lo;
+    while p < hi {
+        let b: i64 = __mind_load_i8(buf + p);
+        if b == 40 {
+            open = open + 1;
+        }
+        if b == 41 {
+            if open == 0 {
+                missing = missing + 1;
+            } else {
+                open = open - 1;
+            }
+        }
+        p = p + 1;
+    }
+    let mut at: i64 = lo;
+    p = lo;
+    while missing > 0 {
+        p = p - 1;
+        let b: i64 = __mind_load_i8(buf + p);
+        if b == 40 {
+            missing = missing - 1;
+            at = p;
+        } else {
+            if b > 32 {
+                missing = 0;
+            }
+        }
+    }
+    at
 }
 
 // AST node words: +0 kind (1 int literal, 3 binop, 12 paren, 25 cast), +8/+16

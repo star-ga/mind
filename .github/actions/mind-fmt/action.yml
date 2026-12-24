@@ -74,16 +74,18 @@ runs:
         { head -c 16 "$W/request"; printf '\377\377\377\377\377\377\377\377'; tail -c +25 "$W/request"; } > "$W/bad"; refused "a negative count"
         head -c 100000 "$W/request" > "$W/bad"; refused "its end cut"
         # The compiler is the judge: the image of a program is the same before and after the format. The first two images show that a line counts.
+        # The last 32 bytes are left out: they are the digest of the note, and for a program like P it is the hash of the source text, which a format changes.
         P=$'fn main() -> i64 {\n    let mut i: i64 = 0;\n    while i < 9 {\n        let p: i64 = __mind_alloc(64);\n        let z: i64 = __mind_free(p);\n        i = i + 1;\n    }\n    i\n}\n'
-        mkdir "$W/d"; image() { ( cd "$W/d"; "$M" build "$1.mind" --backend native --release --emit=binary --out="$1.bin" ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "the program $1 does not build"; }; }
+        mkdir "$W/d"; image() { ( cd "$W/d"; "$M" build "$1.mind" --backend native --release --emit=binary --out="$1.bin" ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "the program $1 does not build"; }
+          [ "$(tail -c 40 "$W/d/$1.bin" | head -c 4)" = MIND ] || fail "the image of $1 does not end with its note"; head -c -32 "$W/d/$1.bin" > "$W/d/$1.code"; }
         printf '%s' "$P" > "$W/d/plain.mind"; image plain; images=0
         for word in bump ret0; do
           L="// mind: native_alloc = $word"; printf '%s\n%s' "$L" "$P" > "$W/d/on.mind"; image on
-          if cmp -s "$W/d/plain.bin" "$W/d/on.bin"; then fail "the line $word changes no image, so these cases show nothing"; fi
+          if cmp -s "$W/d/plain.code" "$W/d/on.code"; then fail "the line $word changes no image, so these cases show nothing"; fi
           for before in '' '  ' '\n' '// a\n' '// a\n  ' '\n// a\n' 'pub '; do
             printf "$before%s\n%s" "$L" "$P" > "$W/d/before.mind"; image before
             "$W/fmt.native" --stdin < "$W/d/before.mind" > "$W/d/after.mind" || fail "a program with $L is refused"
-            image after; cmp "$W/d/before.bin" "$W/d/after.bin" || fail "the format switches $L on or off after '$before'"; images=$((images + 1))
+            image after; cmp "$W/d/before.code" "$W/d/after.code" || fail "the format switches $L on or off after '$before'"; images=$((images + 1))
           done
         done
         echo "mind-fmt: $CASES cases of the formatter on native and MLIR; ${#files[@]} files equal to the formatter in Rust; $rows golden rows; one request with all files; $images programs with the same image after the format"

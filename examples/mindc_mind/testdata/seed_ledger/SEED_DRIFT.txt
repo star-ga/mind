@@ -163,3 +163,4 @@ tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_number.mind	55ca8
 examples/mindc_mind/nb_name_reach.mind	0e5a929ac	new part, not in the seed yet
 tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_name_reach.mind	0e5a929ac	new part, no G2 row (as for the other parts)
 examples/mindc_mind/nb_synth_sha2.mind	7278a9080	the hash function and cheaper rounds; no image changes
+examples/mindc_mind/nbx_cuda_rows2.mind	ce2ec8caa	the text of a refused argument starts at its opening parenthesis; no image of a program changes
