@@ -384,13 +384,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-26, macos-15, windows-2025]  # an include row joins the parts of its own `os`
+        os: [ubuntu-24.04, macos-26-intel, macos-15, windows-2025]  # an include row joins the parts of its own `os`
         part: [1, 2, 3, 4]
         include:
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             name: Linux x86_64
-          - os: macos-26
+          - os: macos-26-intel  # macos-26 alone is an ARM64 machine
             target: x86_64-apple-darwin
             name: macOS x86_64
           - os: macos-15
@@ -401,12 +401,10 @@ jobs:
             name: Windows x86_64
 
     runs-on: ${{ matrix.os }}
-    # GitHub's default cap is 6 HOURS, so a runner that stalls in `cargo test` needs
-    # a cap. SLOW-RUNNER RULE for the caps of this file: at least 3.5x the slowest
-    # green job of the last 20 runs. On 2026-11-18 a hosted runner (macOS row) was
-    # 2.6x slow over the job and 2.75x in the gated test step, and the old 30 min cap
-    # cancelled it with no failed test; 2.8 x 1.25 margin = 3.5. Here: 3.5 x 25.98 min.
-    timeout-minutes: 95
+    # GitHub's default cap is 6 HOURS, so a runner that stalls in `cargo test` needs a cap. SLOW-RUNNER RULE for the caps
+    # of this file: at least 3.5x the slowest green job of the last 20 runs. On 2026-11-18 a hosted runner (macOS row) was
+    # 2.6x slow over the job, 2.75x in the gated test step, and the old 30 min cap cancelled it with no failed test;
+    timeout-minutes: 95  # 2.8 x 1.25 margin = 3.5. Here: 3.5 x 25.98 min.
 
     env:
       CARGO_BUILD_JOBS: ${{ matrix.os == 'windows-2025' && '2' || '4' }}
@@ -465,7 +463,10 @@ jobs:
       - name: Cargo metadata (smoke)
         if: matrix.part == 1
         shell: bash
-        run: cargo metadata --format-version=1 --locked
+        run: |
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          [ "$host" = "${{ matrix.target }}" ] || { echo "::error::this machine is ${host:-unknown}, its row says ${{ matrix.target }}"; exit 1; }
+          cargo metadata --format-version=1 --locked
 
       - name: Check compiles (no features)
         if: matrix.part == 1
@@ -483,8 +484,7 @@ jobs:
       - name: Check compiles (rust-version of Cargo.toml)
         if: matrix.part == 1 && runner.os == 'Linux'
         shell: bash
-        env:
-          CARGO_TARGET_DIR: ${{ runner.temp }}/min-rust
+        env: { CARGO_TARGET_DIR: "${{ runner.temp }}/min-rust" }
         run: |
           v=$(sed -n 's/^rust-version = "\([0-9.]*\)"$/\1/p' Cargo.toml)
           rustup toolchain install "${v:?Cargo.toml has no rust-version}" --profile minimal --no-self-update
