@@ -221,7 +221,12 @@ fn target_error(seq: u64, node_id: &str) -> String {
     if node_id.is_empty() {
         return format!("={} err code=E006 msg=\"missing node id\"", seq);
     }
-    format!("={} err msg=\"node {} not found\"", seq, node_id)
+    let name = if guards::echoable(node_id) {
+        format!("node {node_id}")
+    } else {
+        "node".to_string()
+    };
+    format!("={seq} err msg=\"{name} not found\"")
 }
 
 /// Protocol handler
@@ -308,10 +313,15 @@ impl MapServer {
             "patch.replace" => self.handle_patch_replace(seq, args),
             "query.node" => self.handle_query_node(seq, args),
             "query.stats" => self.handle_query_stats(seq),
-            _ => Some(format!(
-                "={} err code=E005 msg=\"unknown command: {}\"",
-                seq, cmd
-            )),
+            _ => {
+                let name = if guards::echoable(cmd) {
+                    format!(": {cmd}")
+                } else {
+                    String::new()
+                };
+                let msg = format!("={seq} err code=E005 msg=\"unknown command{name}\"");
+                Some(msg)
+            }
         }
     }
 
@@ -381,7 +391,8 @@ impl MapServer {
         }
 
         // Budget: bound the resident module before accepting it.
-        if let Err(resp) = guards::module_bytes(seq, mic_content.len())
+        if let Err(resp) = guards::no_end_mark(seq, mic_content)
+            .and_then(|()| guards::module_bytes(seq, mic_content.len()))
             .and_then(|()| guards::module_nodes(seq, mic_content))
         {
             return Some(resp);
@@ -536,7 +547,9 @@ impl MapServer {
 
                 // Simple append for now. The size is asked before the copy is made.
                 let bytes = mic.len() + node_content.len() + 2;
-                if let Err(resp) = guards::module_bytes(seq, bytes) {
+                if let Err(resp) = guards::no_end_mark(seq, node_content)
+                    .and_then(|()| guards::module_bytes(seq, bytes))
+                {
                     return Some(resp);
                 }
                 let mut new_mic = String::with_capacity(bytes);
@@ -559,7 +572,7 @@ impl MapServer {
                 let new_id = node_content
                     .split_whitespace()
                     .next()
-                    .filter(|s| s.starts_with('N'))
+                    .filter(|s| s.starts_with('N') && guards::echoable(s))
                     .unwrap_or("N?");
 
                 Some(format!("={} ok id={}", seq, new_id))
@@ -584,7 +597,12 @@ impl MapServer {
                 // Check if node has dependents
                 let mut words = rest.iter().flat_map(|line| line.split_whitespace());
                 if words.any(|word| word == node_id) {
-                    return Some(format!("={} err msg=\"{} has dependents\"", seq, node_id));
+                    let name = if guards::echoable(node_id) {
+                        node_id
+                    } else {
+                        "node"
+                    };
+                    return Some(format!("={seq} err msg=\"{name} has dependents\""));
                 }
                 if found.is_empty() {
                     return Some(target_error(seq, node_id));
@@ -619,7 +637,9 @@ impl MapServer {
                     Ok(None) => return Some(target_error(seq, node_id)),
                     Err(resp) => return Some(resp),
                 };
-                if let Err(resp) = guards::module_bytes(seq, bytes) {
+                if let Err(resp) =
+                    guards::no_end_mark(seq, new).and_then(|()| guards::module_bytes(seq, bytes))
+                {
                     return Some(resp);
                 }
 

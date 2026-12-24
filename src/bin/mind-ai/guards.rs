@@ -65,3 +65,24 @@ pub(super) fn replaced_bytes(
         _ => refused("more than one line for the target in the new text"),
     }
 }
+
+/// True when an answer may hold `word`: ASCII letters, digits, `_`, `.` and `-`, at
+/// most 64 bytes. Such a word has no line end, no quote and no space.
+pub(super) fn echoable(word: &str) -> bool {
+    !word.is_empty()
+        && word.len() <= 64
+        && word
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+}
+
+/// Refuse module text with a line that is the end mark of a heredoc: `dump`
+/// writes the module in front of its own end mark.
+pub(super) fn no_end_mark(seq: u64, text: &str) -> Result<(), String> {
+    if text.split(['\n', '\r']).any(|line| line.trim() == "EOF") {
+        return Err(format!(
+            "={seq} err msg=\"the module text has an EOF line\""
+        ));
+    }
+    Ok(())
+}

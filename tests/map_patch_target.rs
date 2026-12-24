@@ -19,7 +19,7 @@
 //! module. The whole output is compared, so a line that must stay is checked
 //! in every case.
 //!
-//! The last cases hold the byte limit of a module.
+//! The last cases hold the byte limit of a module and the text of an answer.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -250,4 +250,20 @@ fn a_module_has_a_byte_limit() {
     let got = after_load("mic@1", &format!("{}@3 query.stats\n", insert.repeat(5)));
     assert_eq!(got.matches("=2 ok id=N?").count(), 4, "{got}");
     assert!(got.contains("=2 err code=E105 "), "{got}");
+}
+
+#[test]
+fn an_answer_holds_no_line_end_and_no_end_mark_of_a_request() {
+    let module = "mic@1\nT0 f32";
+    for command in ["query.node", "patch.delete"] {
+        let got = after_load(module, &format!("@2 {command} <<EOF\nX\nY\nEOF\n"));
+        assert_eq!(got, "=2 err msg=\"node not found\"\n", "{command}");
+    }
+    let got = after_load(module, "@2 say\"it now\n");
+    assert_eq!(got, "=2 err code=E005 msg=\"unknown command\"\n");
+    for request in ["patch.insert EOF", "patch.insert <<EOF\nx\rEOF\nEOF"] {
+        let got = after_load(module, &format!("@2 {request}\n@3 dump\n"));
+        assert!(got.starts_with("=2 err "), "{request}: {got}");
+        assert!(got.ends_with("=3 ok <<EOF\nmic@1\nT0 f32\nEOF\n"), "{got}");
+    }
 }
