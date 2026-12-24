@@ -62,17 +62,17 @@ An operator or a tensor operation has one row for each operand class, thus it ca
 |---|---|---|---|---|---|
 | check | 209 | 82 | 45 | 261 | 597 |
 | check-mind | 194 | 65 | 77 | 261 | 597 |
-| native-x86-64 | 151 | 127 | 64 | 255 | 597 |
+| native-x86-64 | 155 | 122 | 64 | 256 | 597 |
 | mlir-x86-64 | 66 | 0 | 143 | 388 | 597 |
 | mlir-arm64 | 65 | 0 | 143 | 389 | 597 |
 | interpreter | 17 | 0 | 103 | 477 | 597 |
-| all | 702 | 274 | 575 | 2031 | 3582 |
+| all | 706 | 269 | 575 | 2032 | 3582 |
 
 ## Totals by profile
 
 | profile | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| strict-int | 617 | 219 | 491 | 1631 | 2958 |
+| strict-int | 621 | 214 | 491 | 1632 | 2958 |
 | q16 | 8 | 4 | 0 | 90 | 102 |
 | float-strict | 77 | 50 | 73 | 280 | 480 |
 | relaxed | 0 | 1 | 11 | 30 | 42 |
@@ -285,18 +285,18 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `lex_id_unicode_alpha` | strict-int | lex_id_unicode_alpha | `E1001`* | refused* | no test |
 | `lex_id_unicode_continue` | strict-int | lex_id_unicode_continue | `E1001`* | refused* | no test |
 | `lex_int_bin_bad_digit` | strict-int | lex_int_bin_bad_digit | `E1001`* | not supported* | not supported |
-| `lex_int_binary` | strict-int | lex_int_binary | works | works | refused* |
-| `lex_int_binary_us` | strict-int | lex_int_binary_us | works | works | refused* |
+| `lex_int_binary` | strict-int | lex_int_binary | works | works | works |
+| `lex_int_binary_us` | strict-int | lex_int_binary_us | works | works | no test |
 | `lex_int_dec` | strict-int | lex_int_dec | works | works | works |
 | `lex_int_double_underscore` | strict-int | lex_int_double_underscore | `E2002`* | works | no test |
 | `lex_int_empty_binary` | strict-int | lex_int_empty_binary | `E1001`* | not supported* | not supported |
-| `lex_int_hex` | strict-int | lex_int_hex | works | works | refused* |
+| `lex_int_hex` | strict-int | lex_int_hex | works | works | works |
 | `lex_int_hex_bad_digit` | strict-int | lex_int_hex_bad_digit | `E1001`* | not supported* | not supported |
-| `lex_int_hex_lower` | strict-int | lex_int_hex_lower | works | works | refused* |
+| `lex_int_hex_lower` | strict-int | lex_int_hex_lower | works | works | works |
 | `lex_int_hex_upper_prefix` | strict-int | lex_int_hex_upper_prefix | not supported* | not supported* | not supported |
 | `lex_int_leading_zero` | strict-int | lex_int_leading_zero | works | works | works |
 | `lex_int_oct_bad_digit` | strict-int | lex_int_oct_bad_digit | `E1001`* | not supported* | not supported |
-| `lex_int_octal` | strict-int | lex_int_octal | works | works | refused* |
+| `lex_int_octal` | strict-int | lex_int_octal | works | works | works |
 | `lex_int_sign_neg` | strict-int | lex_int_sign_neg | works | works | works |
 | `lex_int_sign_pos` | strict-int | lex_int_sign_pos | `E1001`* | works | no test |
 | `lex_int_underscore` | strict-int | lex_int_underscore | works | works | no test |

@@ -37,7 +37,7 @@ def i64(addr, off=0):
 
 def emit_so(lib, combined, user_lo):
     buf = ctypes.create_string_buffer(combined, len(combined))
-    es = lib.selftest_native_elf_u(
+    es = lib.selftest_native_elf_stage(
         ctypes.cast(buf, ctypes.c_void_p).value, len(combined), user_lo,
     )
     if not es:
@@ -161,8 +161,8 @@ def main():
         return 2
     std = _stdlib_manifest.seed_blob()
     lib = ctypes.CDLL(str(SO))
-    lib.selftest_native_elf_u.restype = ctypes.c_int64
-    lib.selftest_native_elf_u.argtypes = [ctypes.c_int64] * 3
+    lib.selftest_native_elf_stage.restype = ctypes.c_int64
+    lib.selftest_native_elf_stage.argtypes = [ctypes.c_int64] * 3
     all_ok = True
     for name, program, expected in CASES:
         combined = std + program.encode()

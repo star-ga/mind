@@ -4,6 +4,7 @@ _selfhost_sources.py (source capture and the compile helpers stay there)."""
 import ast
 import collections
 import errno
+import hashlib
 import os
 import pathlib
 import re
@@ -228,13 +229,23 @@ def _row_facts(root: pathlib.Path, source: dict[str, str]) -> dict:
     frozen = {n: {k: frozenset(v) for k, v in d.items()} for n, d in pos.items()}
     return {"libc": libc, "admit": admit, "keys": {n: frozenset(k) for n, k in keys.items()}, "pos": frozen,
             "alloc": exits | alloc, "alloc_class": alloc_class,
-            "std": capture_bundle(root).std_prefix.decode(errors="replace"), "rust_ref": _rust_ref_of(root), "gap_rows": _NOTE_GAP_ROWS}
+            "std": capture_bundle(root).std_prefix.decode(errors="replace"), "rust_ref": _rust_ref_of(root), "gap_rows": _NOTE_GAP_ROWS,
+            "code_rows": _code_rows(mind / "testdata/native_lane_values/CODE_ROWS.tsv")}
+
+
+def _code_rows(path: pathlib.Path) -> dict[str, tuple[str, int | None]]:
+    """{program: (SHA-256 of its code, the exit that its case states when an older image gave another one, else None)}"""
+    rows = [ln.split("\t") for ln in path.read_text().splitlines() if ln and ln[0] != "#"]
+    if len({r[0] for r in rows}) != len(rows) or any(len(r) != 3 or len(r[1]) != 64 for r in rows):
+        raise ValueError(f"{path}: a name twice, or a row that is not a name, a SHA-256 and an exit")
+    return {n: (code, None if want == "-" else int(want)) for n, code, want in rows}
 
 
 # The classes of the merged identity partition. Every program of a pair list is in exactly one.
 MERGED_CLASSES = ("identical", "literal handle", "alloc prologue", "named refusal", "refusal equal",
                   "newly admitted", "refused by its row", "group kernel", "generic text",
-                  "user allocation returns 0", "checked record note", "note gap by its row")
+                  "user allocation returns 0", "checked record note", "note gap by its row",
+                  "source note", "code by its row")
 # Row TWIN-DUP-STRUCT-NOTE (0.10.7): a unit input with ONE struct name declared twice gets an image whose PT_NOTE is not the Rust
 # reference hash (the 0.10.5 seed too). These 2 rows are the whole table; a row whose note equals the reference is red.
 _NOTE_GAP_ROWS = {"corpus/sc_Value": "53dba9a0e45823ba9ff7113ca02391c95098615ee9fc8c57de5f1d457ffa36c3",
@@ -438,6 +449,11 @@ def _merged_class_of(name: str, text: str, ref: tuple, cand: tuple, facts: dict)
         return "alloc prologue", ""
     if not lits and cand_pro == ref_pro and group_kernel_change(text):
         return "group kernel", "kind 87 / 88 probe-skip contract"
+    if not lits and _source_note(ref[1], cand[1], text, facts):
+        return "source note", "the same code; the PT_NOTE is type 2, the hash of the source"
+    if not lits and cand_pro == ref_pro and (row := facts.get("code_rows", {}).get(name)):
+        code = hashlib.sha256(_no_note(cand[1])).hexdigest()
+        return ("code by its row", code[:16]) if code == row[0] else (None, f"its code {code} is not the code of its row")
     if not lits and cand_pro == ref_pro and _user_alloc(text):
         return "user allocation returns 0", "an allocation call in user code, no bump directive"
     if not lits and (note_class := _checked_record_note(name, ref[1], cand[1], text, facts)):
@@ -479,6 +495,20 @@ def _checked_record_note(name: str, ref: bytes, cand: bytes, text: str, facts: d
     return "note gap by its row" if note.hex() == row and note != rust[0] else None
 
 
+def _no_note(image: bytes) -> bytes:
+    off, size = _note_seg(image)
+    return image[:off] + image[off + size:]
+
+
+def _source_note(ref: bytes, cand: bytes, text: str, facts: dict) -> bool:
+    """Class `source note`: each byte outside of the PT_NOTE is equal, and the candidate note has type 2 (word 3) and is the SHA-256 of
+    the text that the compiler read, the std prefix and the program."""
+    (off, size), std = _note_seg(cand), facts.get("std", "").encode()
+    return (size >= 44 and _note_seg(ref) == (off, size) and _no_note(ref) == _no_note(cand)
+            and struct.unpack_from("<I", cand, off + 8)[0] == 2
+            and cand[off + size - 32:off + size] == hashlib.sha256(std + text.encode()).digest())
+
+
 def _user_alloc(text: str) -> bool:
     """The user text holds an allocation call outside a comment and no bump directive (flags bit 5)."""
     from _selfhost_alloc_rows import user_alloc
@@ -515,13 +545,18 @@ def _merged_partition(source: dict[str, str], pairs: list, facts: dict, jobs: in
     diff = [("literal handle", *m) for m in members["literal handle"]] + [("alloc prologue", *m) for m in members["alloc prologue"]]
     diff += [("group kernel", *m) for m in members["group kernel"]]  # both images run; exit status equal, stdout may differ
     diff += [("user allocation returns 0", *m) for m in members["user allocation returns 0"]]  # run equal, or its row
+    diff += [("code by its row", *m) for m in members["code by its row"]]  # run equal, or the exit of its row (the older image was wrong)
     with ThreadPoolExecutor(jobs) as pool:
-        runs = list(pool.map(lambda m: (run(m[3][1]), run(m[4][1])), diff))
+        stated = lambda m: m[0] == "code by its row" and facts["code_rows"][m[1]][1] is not None  # the older image was wrong or hangs
+        runs = list(pool.map(lambda m: (None if stated(m) else run(m[3][1]), run(m[4][1])), diff))
     equal = died = 0
     for (cls, name, _why, ref, cand), (ref_run, cand_run) in zip(diff, runs):
         if cls in ("literal handle", "user allocation returns 0") and elf_note(ref[1]) != elf_note(cand[1]):
             bad.append(f"{name}: the PT_NOTE differs (the {cls} class must not move the trace hash)")
             verdict = "NOTE DIFFERS"
+        elif cls == "code by its row" and cand_run is not None and cand_run[0] == facts["code_rows"][name][1]:
+            died += 1
+            verdict = f"candidate exit {cand_run[0]} = its row, the reference has another value"
         elif ref_run is None or cand_run is None:
             bad.append(f"{name}: an image did not finish (ref {'timeout' if ref_run is None else ref_run[0]}, "
                        f"cand {'timeout' if cand_run is None else cand_run[0]})")

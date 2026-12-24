@@ -3,6 +3,7 @@ partition. The rules and their helpers stay in _selfhost_identity.py; these plan
 of a rule catches its break."""
 import ast
 import collections
+import hashlib
 import struct
 
 
@@ -126,6 +127,13 @@ def _merged_selftest() -> bool:
     rust = lambda note=cr_hash, mic3=b"..__mind_alloc_checked..", none=False, gap=None: {**rows(), "rust_ref": lambda _t: None if none else (note, mic3), "gap_rows": gap or {}}
     other, row = bytes(range(1, 33)), {"cr": cr_hash.hex()}  # a reference hash that is not the candidate note; one row for the program "cr"
 
+    def sn(kind, text=b"S" + plain.encode(), code=0):  # an image with a whole note: header, name, digest
+        note = struct.pack("<III8s", 5, 32, kind, b"MIND") + hashlib.sha256(text).digest()
+        image = bytearray(_note_elf(note, 0))
+        image[0x10] = code
+        return ok(bytes(image))
+    code_row = lambda tag, want=None: {**rows(), "code_rows": {"cc": (hashlib.sha256(elf(tag)).hexdigest(), want)}}
+
     def v(name, text, ref, cand, facts):
         return _merged_partition({name: text}, [(name, ref, cand)], facts, 1, 0, True, fake)
     clean = [("lit", lit, ok(elf(b"a")), ok(elf(b"b"))), ("same", plain, ok(elf(b"a")), ok(elf(b"a"))),
@@ -206,6 +214,13 @@ def _merged_selftest() -> bool:
         ("cr", plain, ok(cr_old), ok(cr_new), rust(note=other, gap={"cr": ("f" if cr_hash.hex()[0] != "f" else "e") + cr_hash.hex()[1:]}), 1),
         ("cr", plain, ok(cr_old), ok(cr_new), rust(note=other, mic3=b"__mind_alloc", gap=row), 1), ("cr", plain, ok(cr_old), ok(cr_code), rust(note=other, gap=row), 1),
         ("cr", plain, ok(cr_old), ok(cr_new), rust(note=other, gap={"cs": cr_hash.hex()}), 1), ("cr", plain, ok(cr_old), ok(cr_new), rust(note=other), 1),
+        # source note: type 2, the hash of the std prefix and the program, no other byte; code by its row: its code, and a run that is
+        # equal or the exit of its row
+        ("sn", plain, sn(1, b"r"), sn(2), rows(std="S"), 2), ("sn", plain, sn(1, b"r"), sn(1), rows(std="S"), 1), ("sn", lit, sn(1, b"r"), sn(2, b"S" + lit.encode()), rows(std="S"), 1),
+        ("sn", plain, sn(1, b"r"), sn(2), rows(std="T"), 1), ("sn", plain, sn(1, b"r"), sn(2, code=7), rows(std="S"), 1),
+        ("cc", plain, ok(elf(b"a")), ok(elf(b"b")), code_row(b"b"), 0), ("cc", plain, ok(elf(b"a")), ok(elf(b"b")), code_row(b"a"), 1),
+        ("cc", plain, ok(elf(b"a")), ok(elf(b"c")), code_row(b"c"), 1), ("cc", plain, ok(elf(b"a")), ok(elf(b"z3")), code_row(b"z3", 3), 0),
+        ("cc", plain, ok(elf(b"a")), ok(elf(b"z3")), code_row(b"z3", 4), 1), ("cd", plain, ok(elf(b"a")), ok(elf(b"b")), code_row(b"b"), 1),
     ]
     return (good and _row_shape_ok() and all(v(*c[:5]) == c[5] for c in cases)
             and died({"al": (33, ())}) == 0 and died({"al": (2, ("a", "b"))}) == 0
