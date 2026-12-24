@@ -5,7 +5,7 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4253 | **Est. tokens:** ~6,929,205
+**Files:** 4249 | **Est. tokens:** ~6,929,205
 **Generated:** 2026-12-23 15:47 UTC
 
 ## Token Budget Guide
@@ -872,7 +872,6 @@
 - `_diagnostic_project.py` (~376 tok, medium) — Owned CLI projects for diagnostic smoke fixtures."""
 - `div_shift_cmp_edge_smoke.py` (~2126 tok, huge)
 - `enum_netverify.py` (~1977 tok, huge) — # Canonical independent net-verify harness for C-LIKE ENUMS in the native-ELF backend.
-- `_exec_retry.py` (~1169 tok, large) — Retry of a busy exec (ETXTBSY) for a smoke that writes a program file and runs
 - `EXPECTED.md` (~773 tok, large) — Phase 6.5 Stage 5 — Expected IR Text (APEX)
 - `fast_keystone.sh` (~3916 tok, huge) — fast_keystone.sh — fast LOCAL front-end keystone gate for the pure-MIND self-host
 - `field_store_netverify.py` (~1433 tok, large) — # Canonical independent value harness for struct field STORES (`p.x = v`) in the
@@ -1589,7 +1588,6 @@
 
 - `NATIVE_CANARIES.tsv` (~1363 tok, large) — # One row per fixture folder of tests/cross_substrate_identity/ (examples/mindc_
 - `SOURCE_NOTES_STRING.tsv` (~186 tok, small) — # String programs of the conformance corpus that the native lane builds since th
-- `SOURCE_NOTES.tsv` (~117 tok, small) — # Conformance programs whose native image carries a MIND note of n_type 2 (nativ
 ### `examples/mindc_mind/testdata/native_cf/`
 
 - `a1_logic_in_cond.mind` (~230 tok, medium) — A1: && / || / ! and a value-if inside if and while conditions, with
@@ -2908,15 +2906,9 @@
 
 - `cli.rs` (~5733 tok, huge) — Copyright 2025 STARGA Inc.
 - `mod.rs` (~4701 tok, huge) — Copyright 2025 STARGA Inc.
-### `src/fmt/printer/`
-
-- `brace_lit.rs` (~276 tok, medium) — Copyright 2026 STARGA Inc.
-### `src/fmt/`
-
 - `printer.rs` (~17096 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/fmt/printer/`
 
-- `spelling.rs` (~1912 tok, huge) — Copyright 2025 STARGA Inc.
 ### `src/`
 
 - `intrinsic_contract.rs` (~4987 tok, huge) — Copyright 2025 STARGA Inc.
