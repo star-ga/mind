@@ -112,6 +112,8 @@
 < =33 err code=E005 msg="unknown command"
 > @40 patch.insert EOF
 < =40 err msg="the module text has an EOF line"
+> @41 hello mode=no_io,no_net
+< =41 err msg="unknown mode: the modes are no_io, no_unsafe and pure_only"
 x @34
 < =34 err msg="missing command"
 x hello mic=1 map=1

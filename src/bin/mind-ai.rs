@@ -31,7 +31,8 @@
 //! # Start server on TCP port
 //! mind-ai --tcp 8080
 //!
-//! # Restricted mode
+//! # Name the restrictions that the client counts on. Each of them holds in
+//! # every session; a word that is none of them ends the server with status 2.
 //! mind-ai --mode no_io,no_unsafe
 //! ```
 
@@ -119,35 +120,10 @@ const MAX_SESSION_BYTES: usize = 16 * 1024 * 1024; // 16 MiB
 /// rate at which a peer can grow the resident module. Exceeding this is `E104`.
 const MAX_PATCH_OPS: u64 = 100_000;
 
-/// Session mode flags
-#[derive(Debug, Clone, Default)]
-struct SessionMode {
-    no_io: bool,
-    no_unsafe: bool,
-    pure_only: bool,
-}
-
-impl SessionMode {
-    fn parse(s: &str) -> Self {
-        let mut mode = SessionMode::default();
-        for flag in s.split(',') {
-            match flag.trim() {
-                "no_io" => mode.no_io = true,
-                "no_unsafe" => mode.no_unsafe = true,
-                "pure_only" => mode.pure_only = true,
-                _ => {}
-            }
-        }
-        mode
-    }
-}
-
 /// Session state
 struct Session {
     /// Sequence counter
     seq: u64,
-    /// Session mode
-    mode: SessionMode,
     /// Current module (MIC format)
     module: Option<String>,
     /// Node count
@@ -174,7 +150,6 @@ impl Session {
     fn new() -> Self {
         Self {
             seq: 0,
-            mode: SessionMode::default(),
             module: None,
             node_count: 0,
             type_count: 0,
@@ -331,7 +306,7 @@ impl MapServer {
         // Parse args
         let mut mic_ver = 1u32;
         let mut map_ver = 1u32;
-        let mut mode = SessionMode::default();
+        let mut modes_known = true;
 
         for arg in args.split_whitespace() {
             if let Some(val) = arg.strip_prefix("mic=") {
@@ -339,7 +314,7 @@ impl MapServer {
             } else if let Some(val) = arg.strip_prefix("map=") {
                 map_ver = val.parse().unwrap_or(1);
             } else if let Some(val) = arg.strip_prefix("mode=") {
-                mode = SessionMode::parse(val);
+                modes_known &= guards::known_modes(val);
             }
         }
 
@@ -351,7 +326,11 @@ impl MapServer {
             ));
         }
 
-        session.mode = mode;
+        if !modes_known {
+            let msg = "unknown mode: the modes are no_io, no_unsafe and pure_only";
+            return Some(format!("={seq} err msg=\"{msg}\""));
+        }
+
         session.seq = seq;
 
         Some(format!(
@@ -371,11 +350,6 @@ impl MapServer {
 
     fn handle_load_mic(&self, seq: u64, args: &str) -> Option<String> {
         let mut session = self.session.lock_or_recover();
-
-        // Check mode
-        if session.mode.no_io {
-            // In no_io mode, only inline MIC is allowed (which is what we're doing)
-        }
 
         // For heredoc, args would contain the MIC content after <<EOF processing
         // In this simple implementation, we just take the content directly
@@ -715,15 +689,15 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
 
     // Parse arguments
-    let mut _mode = SessionMode::default();
     let mut tcp_port: Option<u16> = None;
 
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
-            "--mode" if i + 1 < args.len() => {
-                _mode = SessionMode::parse(&args[i + 1]);
-                i += 2;
+            "--mode" if args.get(i + 1).is_some_and(|w| guards::known_modes(w)) => i += 2,
+            word if word.starts_with("--mode") => {
+                eprintln!("--mode takes no_io, no_unsafe or pure_only, joined by commas");
+                std::process::exit(2);
             }
             "--tcp" if i + 1 < args.len() => {
                 tcp_port = args[i + 1].parse().ok();
@@ -735,7 +709,9 @@ fn main() {
                 println!("Usage: mind-ai [OPTIONS]");
                 println!();
                 println!("Options:");
-                println!("  --mode <mode>   Set restricted mode (no_io,no_unsafe,pure_only)");
+                println!(
+                    "  --mode <mode>   Name restrictions (no_io,no_unsafe,pure_only); each always holds"
+                );
                 println!("  --tcp <port>    Start TCP server on port");
                 println!("  --help          Show this help");
                 return;

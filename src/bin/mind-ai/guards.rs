@@ -86,3 +86,12 @@ pub(super) fn no_end_mark(seq: u64, text: &str) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// True when each word of `words` is a mode of this server. Each mode holds in
+/// every session: no command reads a file, opens a socket, starts a process or
+/// runs code. Another word would promise what nothing here keeps.
+pub(super) fn known_modes(words: &str) -> bool {
+    words
+        .split(',')
+        .all(|w| matches!(w.trim(), "" | "no_io" | "no_unsafe" | "pure_only"))
+}

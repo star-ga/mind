@@ -19,7 +19,8 @@
 //! module. The whole output is compared, so a line that must stay is checked
 //! in every case.
 //!
-//! The last cases hold the byte limit of a module and the text of an answer.
+//! The last cases hold the byte limit of a module, the text of an answer and
+//! the mode words.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -265,5 +266,45 @@ fn an_answer_holds_no_line_end_and_no_end_mark_of_a_request() {
         let got = after_load(module, &format!("@2 {request}\n@3 dump\n"));
         assert!(got.starts_with("=2 err "), "{request}: {got}");
         assert!(got.ends_with("=3 ok <<EOF\nmic@1\nT0 f32\nEOF\n"), "{got}");
+    }
+}
+
+#[test]
+fn a_mode_word_that_the_server_does_not_know_is_refused() {
+    let status = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_mind-ai"))
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .expect("run mind-ai")
+            .status
+            .code()
+    };
+    assert_eq!(status(&["--mode", "no_io,no_unsafe,pure_only"]), Some(0));
+    for args in [&["--mode", "noio"][..], &["--mode"], &["--mode=no_io"]] {
+        assert_eq!(status(args), Some(2), "{args:?}");
+    }
+    assert!(answers("@1 hello mode=no_io\n").starts_with("=1 ok "));
+    assert!(answers("@1 hello mode=no_io,no_net\n").starts_with("=1 err "));
+}
+
+#[test]
+fn every_mode_holds_because_no_command_reaches_outside() {
+    let source = [
+        include_str!("../src/bin/mind-ai.rs"),
+        include_str!("../src/bin/mind-ai/guards.rs"),
+        include_str!("../src/bin/mind-ai/capped_line.rs"),
+    ];
+    for text in source {
+        let product = text.split("#[cfg(test)]").next().expect("product lines");
+        for reach in [
+            "std::fs",
+            "std::net",
+            "process::Command",
+            "File::",
+            "unsafe {",
+        ] {
+            assert!(!product.contains(reach), "the server uses {reach}");
+        }
     }
 }
