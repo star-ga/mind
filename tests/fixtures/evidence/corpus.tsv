@@ -1,0 +1,22 @@
+# The corpus of tests/evidence_release_smoke.rs: program<TAB>trace_hash (SHA-256 of the canonical mic@3 body).
+# Each system leg compiles each program with its own mindc and compares this one table, so two legs can not differ and both
+# be green. The legs, all in ci.yml: `build_test` parts 2 and 3 (Linux x86_64, Windows x86_64, and two macOS rows whose
+# runners are both ARM64) with the mindc of the test build, and `release_profile` (Linux x86_64 with glibc, Linux x86_64 with
+# musl, Linux ARM64) with the packed mindc.
+# The values are the mic@3 digests that tests/fixtures/strlit_unchanged_{baseline,rebless}.tsv hold for the same programs.
+# TO-FILL is no hash: the test is red until a run gives one. This command prints each row as this machine has it; put the hash
+# in the place of TO-FILL. A row that has a hash and differs is a finding, not a value to replace:
+#   cargo test --locked --features std-surface --test evidence_release_smoke corpus -- --nocapture
+tests/fixtures/evidence/ymm_vpaddd_i32x8.mind	7cc80fbd881fd51a8838b8417e88cacb1ddbff2e12373d257eb257646e80c455
+examples/collatz.mind	a597111ea38fe93d549684335c2afde7622d5c6f2d19a181b2d49be7da86b59b
+examples/lorenz_q16.mind	0427a09b200a2480aa6087a5362dbb14b96c61b860fc80f5b8aad5c4f49d1fbe
+examples/lorenz_f64.mind	96b261435b70f4c2617010eaca335a7581ba7ece1fe7e7ef2f7c9673832e827b
+examples/fft_q16.mind	8aaec44b5c049df352e4bd3e1adb601302717fcf2acadb9bbd2eae049a896507
+examples/geometric_collapse.mind	0bcdf090403338d7b6fd3b318c575c2a82cb138324d85a5bedb3e5a2e721ad9e
+examples/gauss_collapse.mind	9ca1c45a9eeab13b5a3766e7e2a9460b355bfe050e7b2e108c8bc607467b9687
+tests/lang_conformance/control/match_enum_payload.mind	cfa112abc8be02494fee01ca375140058d62eaf3675106a8b96b260ce57ac6f0
+tests/lang_conformance/items/const_expression.mind	59295a71ae9be2f8c957b7d1185b9fd445a745565adf9266914ef60a4fb392a1
+tests/lang_conformance/types/array_f64.mind	6ed50732ce025d03fdf3054352825d242a6f2ca3e55250d0d94a9cf3cac705b3
+tests/lang_conformance/types/prim_f32.mind	78b64e2bcbf21f8d37ad7cd80f9fb76eb05dd04b776620edeff38c1fb31f6d13
+tests/lang_conformance/types/tuple_destructure.mind	9daa36f3aece3aad144a08435bb96d593383fe1d5b9298a2baa341cb4da2cada
+tests/lang_conformance/lexical/lex_string_basic.mind	3ea5b84a68b70c45ed670d6ec233c264e848183be34a2628a8c6d4ce19784f59

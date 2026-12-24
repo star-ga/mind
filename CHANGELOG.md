@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Attested build provenance for every release file.** `gh attestation verify <file> --repo star-ga/mind --signer-workflow star-ga/mind/.github/workflows/release.yml` checks a download (docs/install.md). The release job runs this command on every file before it publishes.
 - **The files of a release stand in one list, `.github/release-files.tsv`.** `python3 scripts/check_release_gating.py --files <folder>` is red when one file is missing, is empty or does not match its `.sha256` file; `release.yml` runs it before the attestation, before the release and on the published release. Rule R12 of the same script keeps the build matrix, the notes and docs/install.md equal to the list.
 - **The semantic profile has a version.** The head of `docs/semantic-profile.tsv` holds a number and the hash of the cells. `python3 scripts/semantic_profile.py --write` gives the next number when a cell changed, and `--check` is red when a cell changed and the number did not. The example programs that CI runs with a known answer count as tests now: `std.detmath` and `std.string` read `works` on MLIR x86-64.
+- **Each system leg compares one table of 13 programs, `tests/fixtures/evidence/corpus.tsv`.** `tests/evidence_release_smoke.rs` compiles each program with the `mindc` of the leg and compares the `trace_hash` with the table, in place of one hash of one program. One changed byte in one body is red.
 
 ## [0.10.8] - 2026-12-25
 

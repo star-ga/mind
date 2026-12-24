@@ -202,32 +202,75 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Native AVX2 rows and `__mind_cpu_features_v1`: docs/compiler/NATIVE_EVIDENCE_RECIPE.md.
+/// The corpus of pinned bodies, native AVX2 rows and `__mind_cpu_features_v1`: docs/compiler/NATIVE_EVIDENCE_RECIPE.md.
 #[cfg(feature = "std-surface")]
 mod ymm {
     use super::*;
     use libmind::ir::compact::{mic3_evidence_report, parse_mic3_prefix};
 
+    #[cfg(all(feature = "evidence-mldsa", feature = "evidence-slhdsa"))]
     pub(super) const YMM_PROGRAM: &str = include_str!("fixtures/evidence/ymm_vpaddd_i32x8.mind");
-    /// `trace_hash` of its body, the same in builds with and without signing.
-    const YMM_TRACE_HASH: &str = "7cc80fbd881fd51a8838b8417e88cacb1ddbff2e12373d257eb257646e80c455";
+    /// `trace_hash` of the body of each program, the same on each system, with and without signing.
+    const CORPUS: &str = include_str!("fixtures/evidence/corpus.tsv");
+    const CORPUS_ROWS: usize = 13;
     const CPUF_PROGRAM: &str = include_str!("fixtures/evidence/cpu_features_probe.mind");
 
-    #[test]
-    fn ymm_unsigned_body_is_pinned_with_or_without_signing_compiled_in() {
-        let s = Scratch::with(YMM_PROGRAM);
+    fn sha(body: &[u8]) -> String {
+        use sha2::{Digest, Sha256};
+        hex(&Sha256::digest(body))
+    }
+
+    /// The body of `program`, which this leg's mindc emits and whose stored hash is that of its bytes.
+    fn body_of(program: &str) -> Vec<u8> {
+        let s = Scratch::with(&std::fs::read_to_string(repo(program)).expect(program));
         let (rc, log) = s.cli(&["p.mind", "--emit-evidence", "u.mic3"], &[]);
-        assert_eq!(rc, Some(0), "{log}");
+        assert_eq!(rc, Some(0), "{program}: {log}");
         let bytes = std::fs::read(s.path("u.mic3")).expect("read artifact");
         let report = mic3_evidence_report(&bytes).expect("evidence report");
         let end = parse_mic3_prefix(&bytes).expect("body").consumed;
-        let named = bytes[..end]
-            .windows(19)
-            .any(|w| w == b"__mind_vpaddd_i32x8");
-        assert!(named, "the row name is in the hashed body");
-        println!("ymm trace_hash={}", hex(&report.trace_hash));
-        assert!(report.trace_hash_valid);
-        assert_eq!(hex(&report.trace_hash), YMM_TRACE_HASH, "the body moved");
+        assert!(report.trace_hash_valid, "{program}");
+        assert_eq!(hex(&report.trace_hash), sha(&bytes[..end]), "{program}");
+        bytes[..end].to_vec()
+    }
+
+    /// The rows of the table that the bodies of one leg do not give.
+    fn corpus_faults(rows: &[(&str, &str)], leg: &[Vec<u8>]) -> Vec<String> {
+        assert_eq!(rows.len(), leg.len(), "one body for each row");
+        rows.iter()
+            .zip(leg)
+            .filter(|((_, want), body)| *want != sha(body))
+            .map(|((program, want), body)| {
+                format!("{program}: this leg has {}, corpus.tsv {want}", sha(body))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn corpus_bodies_are_pinned_with_or_without_signing_compiled_in() {
+        let rows: Vec<(&str, &str)> = CORPUS
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .map(|line| line.split_once('\t').expect("program<TAB>trace_hash"))
+            .collect();
+        assert_eq!(rows.len(), CORPUS_ROWS, "the corpus lost or got a program");
+        let mut leg: Vec<Vec<u8>> = rows.iter().map(|(program, _)| body_of(program)).collect();
+        for ((program, _), body) in rows.iter().zip(&leg) {
+            print!("\n{program}\t{}", sha(body));
+        }
+        println!();
+        assert_eq!(corpus_faults(&rows, &leg), Vec::<String>::new());
+
+        let ymm = rows
+            .iter()
+            .position(|(p, _)| p.ends_with("/ymm_vpaddd_i32x8.mind"));
+        let ymm = ymm.expect("the ymm program is in the corpus");
+        let name = b"__mind_vpaddd_i32x8";
+        let at = leg[ymm].windows(name.len()).position(|w| w == name);
+        // Red control: one changed byte in the body of one program of one leg.
+        leg[ymm][at.expect("the row name is in the hashed body")] ^= 1;
+        let red = corpus_faults(&rows, &leg);
+        assert_eq!(red.len(), 1, "{red:?}");
+        assert!(red[0].starts_with(rows[ymm].0), "{red:?}");
     }
 
     #[test]
