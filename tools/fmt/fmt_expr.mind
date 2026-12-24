@@ -1,0 +1,293 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Expressions, and the one entry `emit` for each node.
+
+import front_buf;
+import front_kinds;
+import front_nodes;
+import front_ops;
+import fmt_flat;
+import fmt_item;
+import fmt_state;
+import fmt_stmt;
+import fmt_token;
+
+// Write the node `id` from the cursor, with no indent before it and no `;` after it.
+pub fn emit(p: i64, id: i64) -> i64 {
+    let kind: i64 = node_kind(__mind_load_i64(p), id);
+    if kind - nk_lit_int() < 0 || kind - nk_invariant_block() == 0 {
+        if kind - nk_let() < 0 || kind - nk_invariant_block() == 0 {
+            return emit_item(p, id);
+        }
+        return emit_statement(p, id, kind);
+    }
+    if kind - nk_lit_ident() == 0 {
+        return put_flat(p, pr_start(p, id), node_end(pr_st(p), id));
+    }
+    if kind - nk_lit_bool() <= 0 {
+        // Each literal as written: `true`, `0x10`, `1_000`, `'a'`.
+        return put_source(p, pr_start(p, id), node_end(pr_st(p), id));
+    }
+    if kind - nk_binary() == 0 {
+        return emit_binary(p, id);
+    }
+    if kind - nk_call() == 0 {
+        return emit_call(p, id);
+    }
+    if kind - nk_call() < 0 {
+        return emit_simple(p, id, kind);
+    }
+    if kind - nk_slice_range() <= 0 {
+        return emit_postfix(p, id, kind);
+    }
+    emit_literal(p, id, kind)
+}
+
+fn emit_binary(p: i64, id: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    emit(p, node_b(st, id));
+    put_byte(p, 32);
+    push_op(pr_out(p), node_a(st, id));
+    put_byte(p, 32);
+    emit(p, node_c(st, id))
+}
+
+fn emit_list(p: i64, l: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < ivec_len(l) {
+        if i > 0 {
+            pr_put(p, ", ")
+        }
+        emit(p, ivec_get(l, i));
+        i = i + 1;
+    }
+    0
+}
+
+// The words that need no brackets of their own, and one operand after a mark.
+fn emit_simple(p: i64, id: i64, kind: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let a: i64 = node_a(st, id);
+    if kind - nk_break() == 0 {
+        return pr_put(p, "break");
+    }
+    if kind - nk_continue() == 0 {
+        return pr_put(p, "continue");
+    }
+    if kind - nk_tuple() == 0 {
+        pr_put(p, "(");
+        emit_list(p, a);
+        return pr_put(p, ")");
+    }
+    if kind - nk_paren() == 0 {
+        pr_put(p, "(");
+        emit(p, a);
+        // `(x,)` reads as `(x)`, and stays as written.
+        if node_b(st, id) != 0 {
+            pr_put(p, ",")
+        }
+        return pr_put(p, ")");
+    }
+    if kind - nk_neg() == 0 {
+        pr_put(p, "-")
+    }
+    if kind - nk_not() == 0 {
+        pr_put(p, "!")
+    }
+    if kind - nk_bitnot() == 0 {
+        pr_put(p, "~")
+    }
+    emit(p, a)
+}
+
+// The `(` of the call at `from`. One inside `map<(K, K), V>` is not it.
+fn call_paren(p: i64, from: i64) -> i64 {
+    let r: i64 = pr_reader(p);
+    let mut angles: i64 = 0;
+    reader_open(r, pr_text(p), from, pr_len(p));
+    let mut t: i64 = tok_next(r);
+    while t != 0 && (t != 40 || angles != 0) {
+        if t == 60 {
+            angles = angles + 1;
+        }
+        if t == 62 && angles > 0 {
+            angles = angles - 1;
+        }
+        t = tok_next(r);
+    }
+    tok_start(r)
+}
+
+pub fn emit_args(p: i64, l: i64) -> i64 {
+    pr_put(p, "(");
+    let mut i: i64 = 0;
+    while i < ivec_len(l) {
+        let one: i64 = ivec_get(l, i);
+        if i > 0 {
+            pr_put(p, ", ")
+        }
+        put_argument_name(p, pr_start(p, one));
+        emit(p, one);
+        i = i + 1;
+    }
+    pr_put(p, ")")
+}
+
+// The name of the function as written: `q.f`, `q::f`, `map<K, V>.new`.
+fn emit_call(p: i64, id: i64) -> i64 {
+    let from: i64 = pr_start(p, id);
+    put_flat(p, from, call_paren(p, from));
+    emit_args(p, node_b(pr_st(p), id))
+}
+
+// Write a node that a `.` can follow.
+pub fn emit_receiver(p: i64, id: i64) -> i64 {
+    emit(p, id);
+    if is_split_path(p, id) == 1 {
+        pr_put(p, " ")
+    }
+    0
+}
+
+fn emit_postfix(p: i64, id: i64, kind: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let a: i64 = node_a(st, id);
+    if kind - nk_method_call() == 0 || kind - nk_field_access() == 0 {
+        emit_receiver(p, a);
+        pr_put(p, ".");
+        put_name(p, node_b(st, id));
+        if kind - nk_method_call() == 0 {
+            emit_args(p, node_c(st, id))
+        }
+        return 0;
+    }
+    emit(p, a);
+    pr_put(p, "[");
+    emit(p, node_b(st, id));
+    if kind - nk_slice_range() == 0 {
+        // No blanks around `..`, as in the head of a `for`.
+        pr_put(p, "..");
+        emit(p, node_c(st, id))
+    }
+    pr_put(p, "]")
+}
+
+fn emit_record_literal(p: i64, id: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let from: i64 = pr_start(p, id);
+    let l: i64 = node_b(st, id);
+    put_flat(p, from, find_tok(p, from, node_end(st, id), 123));
+    pr_put(p, " { ");
+    let mut i: i64 = 0;
+    while i < ivec_len(l) {
+        if i > 0 {
+            pr_put(p, ", ")
+        }
+        put_name(p, node_a(st, ivec_get(l, i)));
+        pr_put(p, ": ");
+        emit(p, node_b(st, ivec_get(l, i)));
+        i = i + 1;
+    }
+    pr_put(p, " }")
+}
+
+fn emit_map(p: i64, l: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    pr_put(p, "{");
+    let mut i: i64 = 0;
+    while i < ivec_len(l) {
+        if i > 0 {
+            pr_put(p, ", ")
+        }
+        emit(p, node_a(st, ivec_get(l, i)));
+        pr_put(p, ": ");
+        emit(p, node_b(st, ivec_get(l, i)));
+        i = i + 1;
+    }
+    pr_put(p, "}")
+}
+
+fn emit_literal(p: i64, id: i64, kind: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let a: i64 = node_a(st, id);
+    if kind - nk_struct_lit() == 0 {
+        return emit_record_literal(p, id);
+    }
+    if kind - nk_array_lit() == 0 {
+        pr_put(p, "[");
+        emit_list(p, a);
+        return pr_put(p, "]");
+    }
+    if kind - nk_map_lit() == 0 {
+        return emit_map(p, a);
+    }
+    if kind - nk_set_lit() == 0 {
+        pr_put(p, "{");
+        emit_list(p, a);
+        // `{a}` is a block, so a set of one element keeps its comma.
+        if ivec_len(a) == 1 {
+            pr_put(p, ",")
+        }
+        return pr_put(p, "}");
+    }
+    if kind - nk_as() == 0 {
+        return emit_cast(p, id);
+    }
+    if kind - nk_try() == 0 {
+        emit(p, a);
+        return pr_put(p, "?");
+    }
+    if kind - nk_ref() == 0 {
+        pr_put(p, "&");
+        if a != 0 {
+            pr_put(p, "mut ")
+        }
+        return emit(p, node_b(st, id));
+    }
+    if kind - nk_closure() == 0 {
+        return emit_closure(p, id);
+    }
+    emit_form(p, id)
+}
+
+// A form with fixed words around its operands (`tensor.sum(x, axes=[0])`, `x.sum()`, `x.T`,
+// `grad(loss, wrt=[a])`): the words are the source between the operands.
+fn emit_form(p: i64, id: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let mut at: i64 = pr_start(p, id);
+    let mut slot: i64 = 1;
+    while slot < 3 {
+        let operand: i64 = node_slot(st, id, slot);
+        if operand != 0 {
+            put_flat(p, at, pr_start(p, operand));
+            emit_receiver(p, operand);
+            at = node_end(st, operand);
+        }
+        slot = slot + 1;
+    }
+    put_flat(p, at, node_end(st, id))
+}
+
+// A cast as written: `x as u8`, `u8(x)` or `5u8`.
+fn emit_cast(p: i64, id: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let a: i64 = node_a(st, id);
+    let from: i64 = pr_start(p, id);
+    let to: i64 = node_end(st, id);
+    let form: i64 = node_c(st, id);
+    if form == 1 {
+        put_flat(p, from, call_paren(p, from));
+        pr_put(p, "(");
+        put_argument_name(p, pr_start(p, a));
+        emit(p, a);
+        return pr_put(p, ")");
+    }
+    emit(p, a);
+    if form == 2 {
+        return put_source(p, node_end(st, a), to);
+    }
+    pr_put(p, " as ");
+    put_flat(p, trim_start(pr_text(p), node_end(st, a), to) + 2, to)
+}

@@ -1,0 +1,392 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The state of the printer, the comments, and the words that it reads from the source.
+//
+// pr: [0] parser state  [8] text without comments  [16] length  [24] source as written
+//     [32] output  [40] token reader  [48] one-line text  [56] column of the indent
+//     [64] width of one indent  [72] first line whose comments are not written yet
+//     [80] first comment that is not written yet  [88] items of the module
+//     [96] line of the last offset  [104] the `// mind:` lines that the compiler reads in the
+//     source  [112] 1 while the output has only comments with no empty line  [120] 1 when the
+//     source has an import, -1 when that is not known yet
+
+import front_buf;
+import front_kinds;
+import front_mem;
+import front_names;
+import front_nodes;
+import front_scan;
+import front_state;
+import fmt_directive;
+import fmt_flat;
+import fmt_token;
+
+pub fn pr_new(m: i64) -> i64 {
+    let p: i64 = mem_zeroed(m, 128);
+    let r: i64 = reader_new(m);
+    __mind_store_i64(p + 40, r);
+    __mind_store_i64(p + 48, flat_new(m, r));
+    p
+}
+
+// Begin the text of the module `items` of the parser `st` in the buffer `out`.
+pub fn pr_open(p: i64, st: i64, items: i64, out: i64, width: i64) -> i64 {
+    __mind_store_i64(p, st);
+    __mind_store_i64(p + 8, st_text(st));
+    __mind_store_i64(p + 16, st_len(st));
+    __mind_store_i64(p + 24, st_src(st));
+    __mind_store_i64(p + 32, out);
+    __mind_store_i64(p + 56, 0);
+    __mind_store_i64(p + 64, width);
+    __mind_store_i64(p + 72, 0);
+    __mind_store_i64(p + 80, 0);
+    __mind_store_i64(p + 88, items);
+    __mind_store_i64(p + 96, 0);
+    __mind_store_i64(p + 104, active_set(st_src(st), st_len(st)));
+    __mind_store_i64(p + 112, 1);
+    __mind_store_i64(p + 120, 0 - 1);
+    buf_reserve(out, st_len(st) + st_len(st) / 4 + 64);
+    0
+}
+
+pub fn pr_st(p: i64) -> i64 {
+    __mind_load_i64(p)
+}
+pub fn pr_text(p: i64) -> i64 {
+    __mind_load_i64(p + 8)
+}
+pub fn pr_len(p: i64) -> i64 {
+    __mind_load_i64(p + 16)
+}
+pub fn pr_out(p: i64) -> i64 {
+    __mind_load_i64(p + 32)
+}
+pub fn pr_reader(p: i64) -> i64 {
+    __mind_load_i64(p + 40)
+}
+pub fn pr_items(p: i64) -> i64 {
+    __mind_load_i64(p + 88)
+}
+
+pub fn pr_put(p: i64, s: String) -> i64 {
+    buf_push_bytes(__mind_load_i64(p + 32), s.addr, s.len)
+}
+
+pub fn put_byte(p: i64, b: i64) -> i64 {
+    buf_push_byte(__mind_load_i64(p + 32), b)
+}
+
+pub fn put_name(p: i64, id: i64) -> i64 {
+    let t: i64 = st_stab(pr_st(p));
+    buf_push_bytes(pr_out(p), stab_addr(t, id), stab_len(t, id))
+}
+
+// `a, b, c`
+pub fn put_names(p: i64, l: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < ivec_len(l) {
+        if i > 0 {
+            pr_put(p, ", ")
+        }
+        put_name(p, ivec_get(l, i));
+        i = i + 1;
+    }
+    0
+}
+
+pub fn put_indent(p: i64) -> i64 {
+    buf_push_spaces(__mind_load_i64(p + 32), __mind_load_i64(p + 56))
+}
+
+pub fn indent_more(p: i64) -> i64 {
+    __mind_store_i64(p + 56, __mind_load_i64(p + 56) + __mind_load_i64(p + 64));
+    0
+}
+
+pub fn indent_less(p: i64) -> i64 {
+    __mind_store_i64(p + 56, __mind_load_i64(p + 56) - __mind_load_i64(p + 64));
+    0
+}
+
+// The line of an offset. The offsets come almost in order, so the last line is the first guess.
+fn line_at(p: i64, at: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let starts: i64 = __mind_load_i64(st_starts(st));
+    let count: i64 = grow_len(st_starts(st));
+    let mut l: i64 = __mind_load_i64(p + 96);
+    if __mind_load_i64(starts + l * 8) > at || l + 16 < count && __mind_load_i64(starts + l * 8 + 128) <= at {
+        l = line_of(st, at);
+    }
+    while l + 1 < count && __mind_load_i64(starts + l * 8 + 8) <= at {
+        l = l + 1;
+    }
+    __mind_store_i64(p + 96, l);
+    l
+}
+
+// Write the comments and the blank lines that stand before the line of the offset `at` and are
+// not written yet, in the order of the source.
+pub fn notes_before(p: i64, at: i64) -> i64 {
+    let to: i64 = line_at(p, at);
+    if to <= __mind_load_i64(p + 72) {
+        return 0;
+    }
+    notes_to_line(p, to)
+}
+
+// From here on the output has more than comments.
+pub fn end_lead(p: i64) -> i64 {
+    __mind_store_i64(p + 112, 0);
+    0
+}
+
+// Would the compiler read the `// mind:` line `a` as the next line of the output, and does it
+// not read it in the source? An empty line before it keeps it so, whatever the source has there.
+fn is_switched_on(p: i64, a: i64, len: i64) -> i64 {
+    let one: i64 = directive_of(a, len);
+    if one == 0 || __mind_load_i64(p + 112) == 0 || __mind_load_i64(p + 104) & one != 0 {
+        return 0;
+    }
+    if one == 1 && buf_len(pr_out(p)) > 0 {
+        return 0;
+    }
+    1
+}
+
+pub fn notes_to_line(p: i64, to: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let out: i64 = pr_out(p);
+    let notes: i64 = st_comments(st);
+    let blanks: i64 = st_blanks(st);
+    let count: i64 = grow_len(notes);
+    let mut line: i64 = __mind_load_i64(p + 72);
+    let mut k: i64 = __mind_load_i64(p + 80);
+    while line < to {
+        if line < st_lines(st) && __mind_load_i8(blanks + line) == 1 && buf_len(out) > 0 {
+            end_lead(p);
+            buf_push_byte(out, 10)
+        }
+        while k < count && grow_get(notes, k) <= line {
+            let a: i64 = __mind_load_i64(p + 24) + grow_get(notes, k + 1);
+            let n: i64 = grow_get(notes, k + 2);
+            if n > 0 {
+                if is_switched_on(p, a, n) == 1 {
+                    end_lead(p);
+                    buf_push_byte(out, 10)
+                }
+                put_indent(p);
+                buf_push_bytes(out, a, n);
+                buf_push_byte(out, 10)
+            }
+            k = k + 3;
+        }
+        line = line + 1;
+    }
+    __mind_store_i64(p + 72, line);
+    __mind_store_i64(p + 80, k);
+    0
+}
+
+// Write the source of a node as it is, with the comments in it.
+pub fn put_verbatim(p: i64, from: i64, to: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let notes: i64 = st_comments(st);
+    buf_push_bytes(pr_out(p), __mind_load_i64(p + 24) + from, to - from);
+    let mut k: i64 = __mind_load_i64(p + 80);
+    while k < grow_len(notes) && grow_get(notes, k + 1) < to {
+        k = k + 3;
+    }
+    __mind_store_i64(p + 80, k);
+    let last: i64 = line_at(p, to);
+    if last > __mind_load_i64(p + 72) {
+        __mind_store_i64(p + 72, last)
+    }
+    0
+}
+
+// Write the source between two offsets as canonical one-line text.
+pub fn put_flat(p: i64, from: i64, to: i64) -> i64 {
+    flat_push(__mind_load_i64(p + 48), __mind_load_i64(p + 32), __mind_load_i64(p + 8), from, to)
+}
+
+// Write the source between two offsets as it is, with no blanks at the ends.
+pub fn put_source(p: i64, from: i64, to: i64) -> i64 {
+    let text: i64 = pr_text(p);
+    let start: i64 = trim_start(text, from, to);
+    buf_push_bytes(pr_out(p), text + start, trim_end(text, start, to) - start)
+}
+
+// The offset of the first token `code` from `from` on, or `to`.
+pub fn find_tok(p: i64, from: i64, to: i64, code: i64) -> i64 {
+    find_mark(pr_reader(p), pr_text(p), from, to, code)
+}
+
+// The end of the first word from `from` on.
+pub fn word_after(p: i64, from: i64, to: i64) -> i64 {
+    let r: i64 = pr_reader(p);
+    reader_open(r, pr_text(p), from, to);
+    tok_next(r);
+    tok_end(r)
+}
+
+// The first byte of a node. The node of `b"x"`, and each node that begins with it, starts at
+// the quote.
+pub fn pr_start(p: i64, id: i64) -> i64 {
+    let at: i64 = node_start(pr_st(p), id);
+    let text: i64 = pr_text(p);
+    if at == 0 || __mind_load_i8(text + at) != 34 {
+        return at;
+    }
+    if __mind_load_i8(text + at - 1) != 98 {
+        return at;
+    }
+    if at > 1 && is_word_byte(pr_reader(p), __mind_load_i8(text + at - 2)) == 1 {
+        return at;
+    }
+    at - 1
+}
+
+fn is_before(p: i64, at: i64, s: String) -> i64 {
+    let text: i64 = pr_text(p);
+    let end: i64 = trim_end(text, 0, at);
+    let from: i64 = end - s.len;
+    if from < 0 || bytes_eq(text + from, s.len, s.addr, s.len) == 0 {
+        return 0;
+    }
+    if from > 0 && is_word_byte(pr_reader(p), __mind_load_i8(text + from - 1)) == 1 {
+        return 0;
+    }
+    1
+}
+
+// Write `pub ` for an item that the source marks so. The tree holds it for some items only.
+pub fn put_pub(p: i64, id: i64) -> i64 {
+    if is_before(p, node_start(pr_st(p), id), "pub") == 1 {
+        pr_put(p, "pub ")
+    }
+    0
+}
+
+// Was the `if` written after `else` with no brace?
+pub fn is_else_if(p: i64, id: i64) -> i64 {
+    if node_is(pr_st(p), id, nk_if()) == 0 {
+        return 0;
+    }
+    is_before(p, node_start(pr_st(p), id), "else")
+}
+
+// Write `name=` before an argument that the source names.
+pub fn put_argument_name(p: i64, at: i64) -> i64 {
+    let text: i64 = pr_text(p);
+    let mut end: i64 = trim_end(text, 0, at) - 1;
+    if end < 0 || __mind_load_i8(text + end) != 61 {
+        return 0;
+    }
+    end = trim_end(text, 0, end);
+    let mut from: i64 = end;
+    while from > 0 && is_word_byte(pr_reader(p), __mind_load_i8(text + from - 1)) == 1 {
+        from = from - 1;
+    }
+    buf_push_bytes(pr_out(p), text + from, end - from);
+    put_byte(p, 61)
+}
+
+// Did the source write `;` after the node?
+pub fn has_separator(p: i64, id: i64) -> i64 {
+    let text: i64 = pr_text(p);
+    let from: i64 = node_start(pr_st(p), id);
+    let to: i64 = node_end(pr_st(p), id);
+    let end: i64 = trim_end(text, from, to);
+    if end > from && __mind_load_i8(text + end - 1) == 59 {
+        return 1;
+    }
+    let next: i64 = trim_start(text, to, pr_len(p));
+    if next < pr_len(p) && __mind_load_i8(text + next) == 59 {
+        return 1;
+    }
+    0
+}
+
+fn is_enum_name(p: i64, from: i64, to: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let l: i64 = pr_items(p);
+    let mut i: i64 = 0;
+    while i < ivec_len(l) {
+        let item: i64 = ivec_get(l, i);
+        if node_is(st, item, nk_enum_def()) == 1 {
+            let name: i64 = node_a(st, item);
+            if bytes_eq(stab_addr(st_stab(st), name), stab_len(st_stab(st), name), pr_text(p) + from, to - from) == 1 {
+                return 1;
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// Can the source name an enum of another file? Only a file with an import can.
+fn has_import(p: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let mut found: i64 = __mind_load_i64(p + 120);
+    let mut id: i64 = st_nodes(st);
+    if found < 0 {
+        found = 0;
+        while id > 0 && found == 0 {
+            found = node_is(st, id, nk_import());
+            id = id - 1;
+        }
+        __mind_store_i64(p + 120, found)
+    }
+    found
+}
+
+fn is_path(text: i64, from: i64, to: i64) -> i64 {
+    let mut i: i64 = from;
+    while i < to {
+        let b: i64 = __mind_load_i8(text + i);
+        if b == 46 || b == 58 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// Did the source write a blank between `id` and a `.`, where the blank counts? `a::b .c` is a
+// field of `a::b`, and `a::b.c` is one path. So it is for `tensor .sum()`, for the name of an
+// enum, for `true .b`, and for the number of `5 .0`. The names of the enums of other files are
+// not known here, so in a file with an import each name keeps its blank.
+pub fn is_split_path(p: i64, id: i64) -> i64 {
+    let st: i64 = pr_st(p);
+    let text: i64 = pr_text(p);
+    let kind: i64 = node_kind(st, id);
+    if kind - nk_lit_ident() != 0 && kind - nk_lit_int() != 0 && kind - nk_lit_bool() != 0 {
+        return 0;
+    }
+    let from: i64 = trim_start(text, node_start(st, id), node_end(st, id));
+    let to: i64 = trim_end(text, from, node_end(st, id));
+    let dot: i64 = trim_start(text, to, pr_len(p));
+    if dot - to == 0 || dot >= pr_len(p) || __mind_load_i8(text + dot) != 46 {
+        return 0;
+    }
+    let next: i64 = __mind_load_i8(text + dot + 1);
+    if next == 46 {
+        return 0;
+    }
+    if kind - nk_lit_bool() == 0 {
+        return 1;
+    }
+    if kind - nk_lit_int() == 0 {
+        if next >= 48 && next < 58 {
+            return 1;
+        }
+        return 0;
+    }
+    let whole: String = "tensor";
+    if bytes_eq(text + from, to - from, whole.addr, whole.len) == 1 || is_path(text, from, to) == 1 {
+        return 1;
+    }
+    is_enum_name(p, from, to) | has_import(p)
+}

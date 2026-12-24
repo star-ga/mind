@@ -11,15 +11,61 @@ For a given (source, Mindcraft version) pair the output is byte-identical on
 every machine, every run, forever. `mindc fmt --check` is the CI gate: exit 1
 if any file deviates from the canonical form, zero writes.
 
-`mindc fmt` operates on `mindc`'s own Rust front-end (`src/parser/`, via
-`parse_with_trivia`) — the same lexer/parser/AST that `mindc build`/`check`
-use. It does not implement a second MIND parser. **Note:** this is *not* the
+On x86-64 Linux, `mindc fmt` runs the formatter written in MIND (`tools/fmt`, on the parser in `tools/front`). Its
+native image is part of `mindc` (`docs/mind-tools.md`). On the other systems it runs the formatter in Rust, which reads
+the source with the parser that `mindc build` and `mindc check` use. `MINDC_MIND_TOOLS=compare` runs both and gives an
+error when they differ. `mindc check` uses the formatter in Rust on each system; on x86-64 Linux it
+also asks the one in MIND about a file that the first would change, so that it names no `mindc fmt` that would refuse it. **Note:** this is *not* the
 same thing as RFC 0007 §7's separately-tracked "self-hosted pure-MIND
 front-end" claim (`examples/mindc_mind/main.mind`) — that is a distinct,
 independently-gated bootstrap proof that `mindc fmt` does not route through;
 see `docs/rfcs/0007-mindcraft.md` §0.
 
-Phase 2A ships all Phase 2A formatting rules. Soft line-wrapping at
+### What the command guarantees
+
+`mindc fmt` changes the layout of a file and nothing else:
+
+1. **The program stays.** The formatted text parses to the same syntax tree as the input,
+   positions and comments apart.
+2. **A second pass changes nothing.**
+3. **Nothing is lost.** Each comment, each token and the spelling of each literal stays:
+   `x *= 3 + 4;`, `0x10`, `1_000`, `u8(x)`, `else if` and `Color.Red` are printed as written. No
+   parentheses are added. The only words that the layout rewrites are `use` to `import`, `::` to
+   `.` in the path of that import, and `[T]` to `&[T]`. The separators `;` and `,` follow the
+   rules below.
+4. **If a file cannot be printed so, it stays as it is.** The command writes nothing for that
+   file, prints `path: format error: line:column: reason`, and exits with status 1.
+
+The command checks this on each file that it would change, before the write: it parses its own
+output, compares the tokens, the tree and the comments with those of the input, and formats
+the output a second time. The same check runs for `--check`, `--diff`, `--stdin` and
+`mindc check`. `mindc check --fix` compares the tokens, the tree and the comments before it
+writes the fix of a lint rule. A write replaces the file in one step, follows a symbolic link,
+and keeps the mode of the file. When a new file would not get the owner or group of the old one, the
+formatter written in MIND writes into the old file (`docs/mind-tools.md`, "A write of a file"). Directly before that step both commands read the file again: if
+another program saved it during the run, that text stays, and the command exits with status 1.
+
+A read or a write that fails is an error with the path, the operation and the reason that the
+system gives, and exit status 1. A `Mind.toml` that cannot be read stops the command before the
+first file, because another `indent_width` would change each file.
+
+The formatter written in MIND never writes a file when it is not sure that the program stays the same. It refuses
+these files, which the formatter in Rust takes, and each file stays as it was:
+
+- a field value of an `invariant` block that is not in quotes and has a `"` with a `}` or a `//` behind it on the same
+  line
+- the word `invariant` before a name and a `{` where no block can stand, as in `return invariant x { d: 1 }`
+  (`mindc check` reports such a file as `fmt::unformattable`, not as `fmt::drift`)
+- a file that another program changed after it was read
+
+On x86-64 Linux the folder part of a path can have at most 4,076 bytes: the new file beside a source would pass the
+limit of the system for a path.
+
+Up to 0.10.6 the command did not keep rule 1: `x *= 3 + 4;` became `x = x * 3 + 4;`, with exit
+status 0. The changelog lists the forms.
+
+Phase 2A ships the formatting rules of section 4, except the parts that
+section 5 names as not done yet. Soft line-wrapping at
 `max_line_length` is deferred to Phase 2B.
 
 ---
@@ -53,7 +99,7 @@ mindc fmt [PATHS...] [--check] [--diff] [--stdin]
 | Code | Meaning |
 |---|---|
 | 0 | All files are already canonical (or `--check`/`--diff` found no drift). |
-| 1 | One or more files would change (`--check`/`--diff` mode), a file could not be read or written, or a parse error was encountered. |
+| 1 | One or more files would change (`--check`/`--diff` mode), a file could not be read or written, another program saved a file during the run, a parse error was encountered, or the output would not be the same program (the file is unchanged). |
 | 2 | Invalid usage (e.g. `--stdin` combined with path arguments). |
 
 ---
@@ -159,6 +205,12 @@ Inside expressions:
 - No space inside `()`, `[]`, `{}` for single-line constructs: `(x, y)` not
   `( x, y )`.
 - No space between a function name and its argument list: `f(x)` not `f (x)`.
+- No space before a `.`, except where the two forms have two meanings: `Color .x`
+  is a field of a local `Color`, and `Color.x` is a variant of an enum `Color`.
+  An enum can stand in another file, so in a file with an import the blank after
+  each single name stays; a line end there becomes one space. The blank of
+  `shades .Dark` stays in each file: it is a member of the module `shades`, and
+  `shades.Dark` can be a variant of an enum `shades` of that module.
 - One space before `{` in `if`/`else`/`while`/`fn`/`struct`/`match` keywords:
   `if cond {` not `if cond{`.
 
@@ -166,7 +218,10 @@ Inside expressions:
 
 The contents of string literals are passed through bytewise. The formatter
 never modifies the text inside `"..."`. This includes strings that contain
-what look like MIND operators, comments, or extra whitespace.
+what look like MIND operators, comments, or extra whitespace, and strings that
+span lines: a `//` or a blank at a line end inside such a string is data. The
+rule `lint::trailing_whitespace` does not report these blanks. A number and a
+character literal keep their spelling too.
 
 ### Rule 6 — Blank-line collapse inside bodies
 
@@ -205,13 +260,27 @@ particular:
 
 ## 5. Known Limitations
 
-### MINDCRAFT-001 — `pub` keyword gap in AST
+### Rules that are not done yet
 
-The current AST does not carry a dedicated `pub` visibility node for items
-other than functions. The formatter emits `pub` for `pub fn` declarations but
-does not yet handle `pub struct` or top-level `pub use` declarations that are
-represented differently in the AST. This is tracked as **MINDCRAFT-001**.
-Workaround: `pub struct` and `pub use` pass through unmodified.
+The rules of section 4 are the target. The command does not do these parts yet:
+
+- **Rule 2**: the blank lines between top-level items stay as written. None is added and none is removed.
+- **Rule 3**: `trailing_comma = false` has no effect. The last member of a `struct`, `enum` or `match` gets its comma as with `true`.
+- **Rule 6**: the blank lines inside a body stay as written, also several in a row, and those at the start and the end of the body.
+- **Rule 7**: a comment after code on the same line moves to a line of its own, below the statement or the member that it follows.
+
+### Sources that the formatter refuses
+
+A word that the parser accepts and ignores has no place in the output, so the
+file is refused and stays as it is: `pub` before a statement that is no item
+(`pub let a = 1;`), for example. The other case is a line end that decides the
+meaning: `tensor.sum(x, axes=[` with `])` on the next line is a plain call,
+because the reduction form takes no line end there.
+
+A `// mind: ...` line tells the native compiler something only in an exact place
+(see `docs/native-closure-lane.md`). Where the layout would switch such a line
+on, `mindc fmt` writes one empty line before it, so it stays off. `mindc check
+--fix --no-fmt` adds no line and refuses the file.
 
 ### Phase 2B — Soft line-wrap deferred
 

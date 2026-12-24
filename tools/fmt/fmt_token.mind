@@ -1,0 +1,289 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The tokens of a source whose comments are blank.
+//
+// The tree does not hold each word of the source (`u8(x)` is a cast, `0x10` is 16), so the
+// printer reads the words here and takes the layout from the tree. The guard compares the
+// same tokens before a write.
+//
+// reader: [0] text  [8] cursor  [16] end of the text  [24] 1 after one `.`
+//         [32] byte classes  [40] start and [48] end of the last token
+//         [56] `invariant` blocks: start and end of each  [64] number of the next one
+//         [72] its start, or -1
+//
+// Codes: a mark of one byte is its byte. The others are the `tok_*` numbers. All codes from
+// `tok_word` to `tok_quote` are words for the blanks between two tokens.
+
+import front_buf;
+import front_mem;
+import fmt_number;
+
+pub fn tok_none() -> i64 {
+    0
+}
+pub fn tok_rest() -> i64 {
+    256
+}
+pub fn tok_to_last() -> i64 {
+    257
+}
+pub fn tok_range() -> i64 {
+    258
+}
+pub fn tok_arrow() -> i64 {
+    259
+}
+pub fn tok_gives() -> i64 {
+    260
+}
+pub fn tok_path() -> i64 {
+    261
+}
+pub fn tok_other() -> i64 {
+    262
+}
+pub fn tok_word() -> i64 {
+    300
+}
+pub fn tok_number() -> i64 {
+    301
+}
+pub fn tok_quote() -> i64 {
+    302
+}
+
+// Classes: 1 word, 2 digit (also 1), 4 blank, 8 can start a longer mark.
+fn token_classes(m: i64) -> i64 {
+    let c: i64 = mem_zeroed(m, 256);
+    let mut b: i64 = 0;
+    while b < 26 {
+        __mind_store_i8(c + 65 + b, 1);
+        __mind_store_i8(c + 97 + b, 1);
+        b = b + 1;
+    }
+    b = 48;
+    while b < 58 {
+        __mind_store_i8(c + b, 3);
+        b = b + 1;
+    }
+    __mind_store_i8(c + 95, 1);
+    let blanks: String = " \t\n\r";
+    let marks: String = ".-=:";
+    b = 0;
+    while b < 4 {
+        __mind_store_i8(c + __mind_load_i8(blanks.addr + b), 4);
+        __mind_store_i8(c + __mind_load_i8(marks.addr + b), 8);
+        b = b + 1;
+    }
+    __mind_store_i8(c + 12, 4);
+    c
+}
+
+pub fn reader_new(m: i64) -> i64 {
+    let r: i64 = mem_zeroed(m, 80);
+    __mind_store_i64(r + 32, token_classes(m));
+    r
+}
+
+pub fn reader_open(r: i64, text: i64, from: i64, to: i64) -> i64 {
+    __mind_store_i64(r, text);
+    __mind_store_i64(r + 8, from);
+    __mind_store_i64(r + 16, to);
+    __mind_store_i64(r + 24, 0);
+    __mind_store_i64(r + 72, 0 - 1);
+    0
+}
+
+fn next_block(r: i64, k: i64) -> i64 {
+    let l: i64 = __mind_load_i64(r + 56);
+    let mut at: i64 = 0 - 1;
+    if k * 2 < grow_len(l) {
+        at = grow_get(l, k * 2);
+    }
+    __mind_store_i64(r + 64, k);
+    __mind_store_i64(r + 72, at);
+    0
+}
+
+// Read a whole text in which each of the `blocks` is one token: free text can stand there.
+pub fn reader_open_all(r: i64, text: i64, len: i64, blocks: i64) -> i64 {
+    reader_open(r, text, 0, len);
+    __mind_store_i64(r + 56, blocks);
+    next_block(r, 0)
+}
+
+pub fn tok_start(r: i64) -> i64 {
+    __mind_load_i64(r + 40)
+}
+pub fn tok_end(r: i64) -> i64 {
+    __mind_load_i64(r + 48)
+}
+
+// The class of each byte: bit 1 = a byte of a word.
+pub fn reader_classes(r: i64) -> i64 {
+    __mind_load_i64(r + 32)
+}
+
+pub fn is_word_byte(r: i64, b: i64) -> i64 {
+    __mind_load_i8(__mind_load_i64(r + 32) + b) & 1
+}
+
+fn tok_string_end(text: i64, from: i64, end: i64) -> i64 {
+    let mut p: i64 = from + 1;
+    let mut b: i64 = byte_or_blank(text, p, end);
+    while p < end && b != 34 {
+        if b == 92 {
+            p = p + 1;
+        }
+        p = p + 1;
+        b = byte_or_blank(text, p, end);
+    }
+    if p + 1 > end {
+        return end;
+    }
+    p + 1
+}
+
+fn char_width(b: i64) -> i64 {
+    if b >= 240 {
+        return 4;
+    }
+    if b >= 224 {
+        return 3;
+    }
+    if b >= 192 {
+        return 2;
+    }
+    1
+}
+
+fn char_end(text: i64, from: i64, end: i64) -> i64 {
+    let b: i64 = byte_or_blank(text, from + 1, end);
+    let mut close: i64 = from + 1 + char_width(b);
+    if b == 92 {
+        close = from + 3;
+    }
+    if close < end && __mind_load_i8(text + close) == 39 {
+        return close + 1;
+    }
+    from + 1
+}
+
+fn long_mark(r: i64, text: i64, p: i64, end: i64, b: i64) -> i64 {
+    let c: i64 = byte_or_blank(text, p + 1, end);
+    let mut code: i64 = b;
+    let mut stop: i64 = p + 1;
+    if b == 46 {
+        __mind_store_i64(r + 24, 1);
+        if c == 46 {
+            let d: i64 = byte_or_blank(text, p + 2, end);
+            __mind_store_i64(r + 24, 0);
+            code = tok_range();
+            stop = p + 2;
+            if d == 46 {
+                code = tok_rest();
+                stop = p + 3;
+            }
+            if d == 61 {
+                code = tok_to_last();
+                stop = p + 3;
+            }
+        }
+    }
+    if b == 58 && c == 58 {
+        code = tok_path();
+        stop = p + 2;
+    }
+    if b == 45 && c == 62 {
+        code = tok_arrow();
+        stop = p + 2;
+    }
+    if b == 61 && c == 62 {
+        code = tok_gives();
+        stop = p + 2;
+    }
+    __mind_store_i64(r + 48, stop);
+    code
+}
+
+fn block_token(r: i64, start: i64) -> i64 {
+    let k: i64 = __mind_load_i64(r + 64);
+    let end: i64 = grow_get(__mind_load_i64(r + 56), k * 2 + 1);
+    __mind_store_i64(r + 40, start);
+    __mind_store_i64(r + 48, end);
+    __mind_store_i64(r + 8, end);
+    next_block(r, k + 1);
+    tok_quote()
+}
+
+// Read one token and give its code, 0 at the end of the text.
+pub fn tok_next(r: i64) -> i64 {
+    let text: i64 = __mind_load_i64(r);
+    let end: i64 = __mind_load_i64(r + 16);
+    let cls: i64 = __mind_load_i64(r + 32);
+    let mut p: i64 = __mind_load_i64(r + 8);
+    let mut c: i64 = 4;
+    let mut b: i64 = 0;
+    while p < end && c == 4 {
+        b = __mind_load_i8(text + p);
+        c = __mind_load_i8(cls + b);
+        p = p + 1;
+    }
+    if c == 4 {
+        __mind_store_i64(r + 8, end);
+        __mind_store_i64(r + 40, end);
+        __mind_store_i64(r + 48, end);
+        return 0;
+    }
+    let start: i64 = p - 1;
+    if __mind_load_i64(r + 72) - start == 0 {
+        return block_token(r, start);
+    }
+    let index: i64 = __mind_load_i64(r + 24);
+    __mind_store_i64(r + 40, start);
+    __mind_store_i64(r + 24, 0);
+    let mut code: i64 = b;
+    if c == 1 {
+        while p < end && __mind_load_i8(cls + __mind_load_i8(text + p)) & 1 == 1 {
+            p = p + 1;
+        }
+        code = tok_word();
+    }
+    if c == 3 {
+        p = number_end(cls, text, start, end, index);
+        code = tok_number();
+    }
+    if c == 8 {
+        code = long_mark(r, text, start, end, b);
+        p = __mind_load_i64(r + 48);
+    }
+    if c == 0 {
+        if b == 34 {
+            p = tok_string_end(text, start, end);
+            code = tok_quote();
+        }
+        if b == 39 {
+            p = char_end(text, start, end);
+            code = tok_quote();
+        }
+        if b >= 128 {
+            p = start + char_width(b);
+            code = tok_other();
+        }
+    }
+    __mind_store_i64(r + 48, p);
+    __mind_store_i64(r + 8, p);
+    code
+}
+
+// The offset of the first token `code` from `from` on, or `to`.
+pub fn find_mark(r: i64, text: i64, from: i64, to: i64, code: i64) -> i64 {
+    reader_open(r, text, from, to);
+    let mut t: i64 = tok_next(r);
+    while t != 0 && t - code != 0 {
+        t = tok_next(r);
+    }
+    tok_start(r)
+}

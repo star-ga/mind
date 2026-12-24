@@ -80,10 +80,27 @@ fn a_badly_laid_out_file_with_an_imported_type_fails_check() {
 
 #[test]
 fn a_file_the_formatter_refuses_is_reported_not_passed_silently() {
-    // A bool literal in a match pattern still prints as `1` / `0`, so the
-    // formatter refuses the file; `check` must say so.
-    let boolpat = "fn f(b: bool) -> i64 {\n  match b {\n    true => {\n      return 1;\n    },\n    false => {\n      return 0;\n    },\n  }\n}\n";
-    let root = project("check_fmt_unformattable", &[("boolpat.mind", boolpat)]);
-    let (_, text) = run(&root, &["check", "boolpat.mind"]);
+    // `pub` before a `let` has no place in the tree, so the formatter refuses the file;
+    // `check` must say so, with the place.
+    let lost = "fn f() -> i64 {\n  pub let b = 2;\n  b\n}\n";
+    let root = project("check_fmt_unformattable", &[("lost.mind", lost)]);
+    let (ok, text) = run(&root, &["check", "lost.mind"]);
     assert!(text.contains("fmt::unformattable"), "{text}");
+    assert!(text.contains("lost.mind:2:3"), "{text}");
+    // The refusal is a warning: a file with no other finding passes.
+    assert!(ok, "{text}");
+    // The formatter written in MIND, which `mindc fmt` runs on x86-64 Linux, refuses this file
+    // and the one in Rust does not. `check` must not ask for a `mindc fmt` that cannot do it.
+    #[cfg(all(feature = "std-surface", target_os = "linux", target_arch = "x86_64"))]
+    {
+        let lost = "fn f() -> i64 {\n  return invariant x { d: 1 }\n}\n";
+        let root = project("check_fmt_mind_refuses", &[("lost.mind", lost)]);
+        let (ok, text) = run(&root, &["fmt", "lost.mind"]);
+        assert!(!ok, "{text}");
+        // The refusal is a warning. The status comes from the type error of this file.
+        let (ok, text) = run(&root, &["check", "lost.mind"]);
+        assert!(text.contains("fmt::unformattable"), "{text}");
+        assert!(!text.contains("fmt::drift"), "{text}");
+        assert!(!ok && text.contains("[type_check::E2002]"), "{text}");
+    }
 }

@@ -1,0 +1,59 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The comments that the native compiler reads, and the place where they count.
+//
+// This is the rule of the compiler, in examples/mindc_mind:
+//   nb_opt_level.mind, `nbo_directive_full`: line 1 of the file is `// mind: native_opt = full`,
+//   and then a line end, a carriage return or the end of the file.
+//   nb_alloc_select.mind, `nbas_directive`: a line of the first lines that all begin with `//`
+//   is `// mind: native_alloc = bump` or `= ret0`. One carriage return at its end is not read.
+// The action mind-fmt holds the hash of these two readers: when one changes, so must this file.
+//
+// A set of directives: 1 = `native_opt = full`, 2 = `native_alloc = bump`, 4 = `.. = ret0`.
+
+import front_mem;
+
+fn begins(a: i64, len: i64, s: String) -> i64 {
+    if len < s.len {
+        return 0;
+    }
+    bytes_eq(a, s.len, s.addr, s.len)
+}
+
+// The directive that the comment line of `len` bytes spells, or 0.
+pub fn directive_of(a: i64, len: i64) -> i64 {
+    // Its fourth byte is the `m` of `// mind:`, so most comments end here.
+    if len < 26 || __mind_load_i8(a + 3) != 109 {
+        return 0;
+    }
+    if begins(a, len, "// mind: native_opt = full") == 1 {
+        if len > 26 && __mind_load_i8(a + 26) != 13 {
+            return 0;
+        }
+        return 1;
+    }
+    if len != 28 && (len != 29 || __mind_load_i8(a + 28) != 13) {
+        return 0;
+    }
+    if begins(a, len, "// mind: native_alloc = bump") == 1 {
+        return 2;
+    }
+    begins(a, len, "// mind: native_alloc = ret0") * 4
+}
+
+// The set of the directives that the compiler reads in this file.
+pub fn active_set(a: i64, len: i64) -> i64 {
+    let mut set: i64 = 0;
+    let mut at: i64 = 0;
+    while at + 1 < len && __mind_load_i8(a + at) == 47 && __mind_load_i8(a + at + 1) == 47 {
+        let end: i64 = find_byte(a, at, len, 10);
+        let one: i64 = directive_of(a + at, end - at);
+        if one != 1 || at == 0 {
+            set = set | one;
+        }
+        at = end + 1;
+    }
+    set
+}

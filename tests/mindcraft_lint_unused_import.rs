@@ -93,3 +93,24 @@ fn pub_import_silent_plain_unused_still_fires() {
     );
     assert_eq!(diags[0].message, "unused import `std.map`", "{diags:?}");
 }
+
+// ---------------------------------------------------------------------------
+// What is a comment is decided by the scan that the parser uses
+// ---------------------------------------------------------------------------
+
+/// A module named only in a comment is unused; a quote in a character literal hides no use.
+#[test]
+fn a_use_is_read_where_the_parser_reads_code() {
+    let unused = |src: &str| run(src, "inline.mind").len();
+    assert_eq!(unused("use std.vec\nlet q = '\"'; // vec \"\n"), 1);
+    assert_eq!(
+        unused("use std.vec\nlet q = '\"'; let v = vec_new(); // \"\n"),
+        0
+    );
+    assert_eq!(
+        unused("use std.vec\nlet s = \"a\n// b\"; let v = vec_new();\n"),
+        0
+    );
+    #[cfg(feature = "std-surface")]
+    assert_eq!(unused("use std.vec\ninvariant i { /* vec */ }\n"), 1);
+}

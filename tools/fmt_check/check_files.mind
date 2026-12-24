@@ -1,0 +1,53 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// `replace_file` on real files in the folder of the argument: `files DIR`. The path must begin
+// with `/`, and the folder has one file `one.mind` with the text `read`.
+
+import front_buf;
+import front_mem;
+import check_case;
+import check_faults;
+import fmt_args;
+import fmt_replace;
+import fmt_sys;
+
+fn replace(m: i64, path: i64, old: String, new: String) -> i64 {
+    replace_file(m, path, text_len(path), old.addr, old.len, new.addr, new.len)
+}
+
+// The answer of a replace and then the text of the file: `result|text`.
+fn expect_file(t: i64, m: i64, path: i64, result: i64, want: String) -> i64 {
+    let b: i64 = case_begin(t);
+    buf_push_i64(b, result);
+    buf_push_str(b, "|");
+    read_file(stat_new(m), path, b);
+    expect_text(t, path, text_len(path), b, want)
+}
+
+pub fn file_cases(t: i64, dir: i64) -> i64 {
+    let m: i64 = mem_new();
+    let path: i64 = path_in(m, dir, "one.mind");
+    // No file can be made in `/proc`, so each new file must go beside its old one.
+    __mind_sys_fchdir(open_folder(path_in(m, 0, "proc")));
+    // The file in the folder has the text `read`.
+    expect_file(t, m, path, replace(m, path, "read", "new text"), "0|new text");
+    // Somebody saved the file after it was read: his text stays.
+    expect_file(t, m, path, replace(m, path, "read", "other"), "-20003|new text");
+    // Another run wrote the wanted text already: done.
+    expect_file(t, m, path, replace(m, path, "read", "new text"), "0|new text");
+    expect_file(t, m, path, replace(m, path, "new texx", "other"), "-20003|new text");
+    expect_file(t, m, path, replace(m, path, "new tex", "other"), "-20003|new text");
+    expect_file(t, m, path, replace(m, path, "new text", ""), "0|");
+    let absent: i64 = path_in(m, dir, "absent.mind");
+    expect_file(t, m, absent, replace(m, absent, "", "x"), "-2|");
+    owner_cases(t, m);
+    fault_cases(t, m, dir)
+}
+
+// The place where a second pass differs is named in the first text.
+pub fn second_pass_cases(t: i64) -> i64 {
+    again(t, "let a = 1\nlet b = 2", "let  a = 1\nlet b = 2", "let  a = 1\nlet b  = 2", "2:7: a second pass would change the text again");
+    again(t, "let a = 1", "let a  = 1", "let a  = 1 ", "1:10: a second pass would change the text again")
+}

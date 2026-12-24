@@ -2,10 +2,13 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! `assert cond[, "msg"]` and its parenthesised spelling `assert(cond, "msg")`.
+//! `assert cond[, "msg"]` and its parenthesised spelling `assert(cond, "msg")`. The message can be
+//! a byte string `b"msg"` in both.
 
 use super::{P, ParseError};
 use crate::ast::{Literal, Node, Span};
+
+const NO_MESSAGE: &str = "an assert's second operand must be a string message: `assert(cond, \"message\")`; a failed assert always aborts";
 
 impl P<'_> {
     pub(super) fn parse_assert(&mut self) -> Result<Node, ParseError> {
@@ -20,26 +23,20 @@ impl P<'_> {
             paren_msg
         } else if self.eat(b',') {
             self.skip_ws_and_newlines();
-            // Expect a string literal
+            if self.starts_with(b"b\"") {
+                self.pos += 1;
+            }
             if self.at(b'"') {
                 self.pos += 1;
-                let m_start = self.pos;
-                while self.pos < self.b.len() && self.b[self.pos] != b'"' {
-                    if self.b[self.pos] == b'\\' && self.pos + 1 < self.b.len() {
-                        self.pos += 2;
-                    } else {
-                        self.pos += 1;
-                    }
-                }
-                let s = std::str::from_utf8(&self.b[m_start..self.pos])
-                    .unwrap_or("")
-                    .to_string();
+                let s = self.string_body().to_string();
                 if !self.eat(b'"') {
                     return Err(self.err("unterminated assert message string".into()));
                 }
                 Some(s)
+            } else if self.at_end() || self.at(b';') || self.at(b'}') {
+                None // a last comma
             } else {
-                None
+                return Err(self.err(NO_MESSAGE.into()));
             }
         } else {
             None
@@ -78,12 +75,10 @@ impl P<'_> {
                 let raw = &self.b[lit.start() + 1..lit.end() - 1];
                 Ok((cond, Some(String::from_utf8_lossy(raw).into_owned())))
             }
-            Ok(_) => Err(self.err(
-                "an assert's second operand must be a string message: `assert(cond, \"message\")`; a failed assert always aborts".into(),
-            )),
-            Err(_) => Err(self.err(
-                "an assert condition must be one expression, not a tuple".into(),
-            )),
+            Ok(_) => Err(self.err(NO_MESSAGE.into())),
+            Err(_) => {
+                Err(self.err("an assert condition must be one expression, not a tuple".into()))
+            }
         }
     }
 }

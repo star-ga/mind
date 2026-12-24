@@ -1,0 +1,58 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Open streams: read to the end, and write all bytes. This module opens no file.
+//
+// One `read` can give less than the stream holds, and one `write` can take less than all.
+
+import front_buf;
+
+// The intrinsics for read and write give -1 with no number of the error. These two codes say
+// what failed, and no number and no reason is made up.
+pub fn err_read() -> i64 {
+    0 - 20001
+}
+pub fn err_write() -> i64 {
+    0 - 20002
+}
+
+// Add all bytes of an open stream to the buffer. Returns 0 or `err_read`.
+pub fn read_stream(fd: i64, b: i64, guess: i64) -> i64 {
+    let mut step: i64 = guess;
+    if step < 65536 {
+        step = 65536;
+    }
+    let mut n: i64 = 1;
+    while n > 0 {
+        let a: i64 = buf_reserve(b, buf_len(b) + step);
+        n = __mind_read(fd, a + buf_len(b), step, 0 - 1);
+        if n < 0 {
+            return err_read();
+        }
+        buf_set_len(b, buf_len(b) + n);
+        step = 65536;
+    }
+    0
+}
+
+// Returns 0 or `err_write`.
+pub fn write_all(fd: i64, a: i64, len: i64) -> i64 {
+    let mut at: i64 = 0;
+    while at < len {
+        let n: i64 = __mind_write(fd, a + at, len - at, 0 - 1);
+        if n <= 0 {
+            return err_write();
+        }
+        at = at + n;
+    }
+    0
+}
+
+pub fn write_buf(fd: i64, b: i64) -> i64 {
+    write_all(fd, buf_addr(b), buf_len(b))
+}
+
+pub fn say_error(b: i64) -> i64 {
+    write_buf(2, b)
+}

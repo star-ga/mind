@@ -1,0 +1,234 @@
+# Copyright 2026 STARGA Inc.
+# Licensed under the Apache License, Version 2.0.
+name: mind-fmt
+description: "Build the formatter written in MIND, run its cases, and compare it with the formatter in Rust over the repository."
+# The tools are projects of their own (tools/*/Mind.toml), built in a copy outside the repository so the root Mind.toml
+# cannot govern them. Mind.lock pins the hash of the front and of the formatter: a changed file with no new lock is red.
+# fmt_check has the exact cases; CASES is their count, so a lost case is red, and it exits 2 when its own wrong expectations are not
+# counted. The action mind-front runs the cases of the parser. The comparison takes every tracked .mind file: exit status, stdout and stderr of
+# `--diff` and `--check` must be those of the formatter in Rust, which `mindc fmt` runs with MINDC_MIND_TOOLS=compare. In that mode it
+# also compares the text of each file. Without the variable `mindc fmt` is the MIND formatter from its stored image, and it must give
+# what the image that is built here gives. FILES is a floor on what was compared.
+runs:
+  using: composite
+  steps:
+    - shell: bash -e {0}
+      working-directory: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        CASES=1530; FILES=1600; GOLDEN=24
+        M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/mind-fmt"
+        rm -rf "$W"; mkdir -p "$W"; cp -r tools/front tools/fmt tools/fmt_check tools/fmt_tool "$W/"
+        fail() { echo "::error::mind-fmt: $1"; exit 1; }
+        # The formatter repeats the rule by which the compiler reads a line `// mind:` (tools/fmt/fmt_directive.mind).
+        N=examples/mindc_mind; RULE=3c323722237ab7b60f3b839ed5ca0d8a04faf956c7f7b4edaaa99008526fc70b
+        rule=$( { sed -n '/^pub fn nbo_directive_full/,/^}/p' "$N/nb_opt_level.mind"; sed -n '/^pub fn nbas_dir_eq/,/^pub fn nbas_is_free/p' "$N/nb_alloc_select.mind"; } | sha256sum | cut -c1-64)
+        [ "$rule" = "$RULE" ] || fail "the compiler reads the // mind: lines by another rule: change fmt_directive.mind, then RULE to $rule"
+        [ "$(grep -l 4207609350952333103 "$N"/*.mind | wc -l)" = 2 ] || fail "a third part of the compiler reads // mind: lines: add its rule to fmt_directive.mind"
+        "$M" fmt --check tools/fmt tools/fmt_check tools/fmt_tool || fail "a source of the tools is not formatted"
+        "$M" check --no-fmt tools/front tools/fmt tools/fmt_check tools/fmt_tool > "$W/check.log" 2>&1 || { grep error "$W/check.log"; fail "mindc check found an error"; }
+        build() { ( cd "$W/$1" && "$M" build --backend "$2" --release --emit=binary --out="$W/$1.$2" ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "$1 does not build with --backend $2"; }; }
+        ( cd "$W/fmt" && "$M" build --backend native --native-profile bounded --release --emit=binary --out="$W/fmt.native" ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "fmt does not build"; }
+        build fmt_tool native; build fmt_check native; build fmt_check mlir
+        # Each compiled file of the tree is the build of its source by this mindc, byte for byte.
+        cmp "$W/fmt.native" tools/mind/fmt.elf || fail "tools/mind/fmt.elf is not the build of tools/fmt (docs/mind-tools.md)"
+        mkdir -p "$W/one/.git" "$W/one/tools/mind"; cp Mind.toml "$W/one/"; cp tools/mind/trailing_whitespace.mind "$W/one/tools/mind/"
+        ( cd "$W/one/tools/mind" && "$M" build trailing_whitespace.mind --backend native --native-profile bounded --emit binary --out built.elf ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "trailing_whitespace does not build"; }
+        cmp "$W/one/tools/mind/built.elf" tools/mind/trailing_whitespace.elf || fail "tools/mind/trailing_whitespace.elf is not the build of its source"
+        [ "$(echo tools/mind/*.elf)" = "tools/mind/fmt.elf tools/mind/trailing_whitespace.elf" ] || fail "a compiled file of tools/mind has no build step here"
+        for b in native mlir; do
+          "$W/fmt_check.$b" > "$W/cases.out" || { cat "$W/cases.out"; fail "a case failed on $b"; }
+          grep -qx "cases: $CASES" "$W/cases.out" && grep -qx "failed: 0" "$W/cases.out" || { cat "$W/cases.out"; fail "$b did not run exactly $CASES cases"; }
+        done
+        same() { # the arguments, for both programs
+          h=0; MINDC_MIND_TOOLS=compare "$M" fmt "$@" > "$W/host.out" 2> "$W/host.err" < "${INPUT:-/dev/null}" || h=$?
+          for mind in "$W/fmt.native" "$M fmt"; do
+            r=0; $mind "$@" > "$W/mind.out" 2> "$W/mind.err" < "${INPUT:-/dev/null}" || r=$?
+            [ "$h" = "$r" ] && cmp "$W/host.out" "$W/mind.out" && cmp "$W/host.err" "$W/mind.err" || fail "$mind is not equal to the formatter in Rust: ${1:0:20} exit $h and $r"
+          done
+        }
+        git ls-files -z -- '*.mind' > "$W/files"; mapfile -d '' -t files < "$W/files"
+        [ "${#files[@]}" -ge "$FILES" ] || fail "only ${#files[@]} files, want at least $FILES"
+        same --check "${files[@]}"; same --diff "${files[@]}"; same --check .
+        rows=0
+        while IFS=$'\t' read -r path source text; do
+          case "$path" in \#*) continue;; esac
+          [ "$(sha256sum < "$path" | cut -c1-64)" = "$source" ] || fail "$path changed: make its row in golden.tsv again"
+          INPUT="$path" same --stdin; got=refused
+          if [ "$r" = 0 ]; then got="$(sha256sum < "$W/mind.out" | cut -c1-64)"; fi
+          [ "$got" = "$text" ] || fail "golden.tsv: $path gives $got"
+          rows=$((rows + 1))
+        done < tools/fmt_check/golden.tsv
+        [ "$rows" = "$GOLDEN" ] || fail "$rows golden rows, want $GOLDEN"
+        "$W/fmt_check.native" request "${files[@]}" > "$W/request"
+        # The image for mindc has the request form only. It holds no `openat` (system call 257); the command line has it.
+        opens() { LC_ALL=C grep -qaP '\xb8\x01\x01\x00\x00\x0f\x05' "$1"; }
+        opens "$W/fmt.native" || fail "the search for openat finds nothing in the command line image"
+        if opens "$W/fmt_tool.native"; then fail "the request image can open a file"; fi
+        env -i "$W/fmt_tool.native" < "$W/request" > "$W/answer" || fail "the request form gave no answer"
+        [ "$("$W/fmt_check.native" answer "$W/request" "$W/answer")" = "files: ${#files[@]}" ] || fail "the answer to the request is wrong"
+        refused() { # a changed request on stdin must give no answer
+          if env -i "$W/fmt_tool.native" < "$W/bad" > "$W/answer" 2> /dev/null || [ -s "$W/answer" ]; then fail "a request with $1 got an answer"; fi
+        }
+        { head -c 8 "$W/request"; printf '\1\0\0\0\0\0\0\0'; tail -c +17 "$W/request"; } > "$W/bad"; refused "a wrong size"
+        { head -c 16 "$W/request"; printf '\377\377\377\377\377\377\377\377'; tail -c +25 "$W/request"; } > "$W/bad"; refused "a negative count"
+        head -c 100000 "$W/request" > "$W/bad"; refused "its end cut"
+        # The compiler is the judge: the image of a program is the same before and after the format. The first two images show that a line counts.
+        P=$'fn main() -> i64 {\n    let mut i: i64 = 0;\n    while i < 9 {\n        let p: i64 = __mind_alloc(64);\n        let z: i64 = __mind_free(p);\n        i = i + 1;\n    }\n    i\n}\n'
+        mkdir "$W/d"; image() { ( cd "$W/d"; "$M" build "$1.mind" --backend native --release --emit=binary --out="$1.bin" ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "the program $1 does not build"; }; }
+        printf '%s' "$P" > "$W/d/plain.mind"; image plain; images=0
+        for word in bump ret0; do
+          L="// mind: native_alloc = $word"; printf '%s\n%s' "$L" "$P" > "$W/d/on.mind"; image on
+          if cmp -s "$W/d/plain.bin" "$W/d/on.bin"; then fail "the line $word changes no image, so these cases show nothing"; fi
+          for before in '' '  ' '\n' '// a\n' '// a\n  ' '\n// a\n' 'pub '; do
+            printf "$before%s\n%s" "$L" "$P" > "$W/d/before.mind"; image before
+            "$W/fmt.native" --stdin < "$W/d/before.mind" > "$W/d/after.mind" || fail "a program with $L is refused"
+            image after; cmp "$W/d/before.bin" "$W/d/after.bin" || fail "the format switches $L on or off after '$before'"; images=$((images + 1))
+          done
+        done
+        echo "mind-fmt: $CASES cases of the formatter on native and MLIR; ${#files[@]} files equal to the formatter in Rust; $rows golden rows; one request with all files; $images programs with the same image after the format"
+    # The files that the formatter writes. Two equal folders: mindc fmt works in one, the MIND formatter in the other, and
+    # status, output, names, bytes, modes and links must be equal. Some answers of the MIND formatter are named here,
+    # because they can differ from those of `mindc fmt`, and each has its own check here or in fmt_check:
+    # - a Mind.toml that cannot be read is an error, and so is a closed folder of the user where it could be; a file that changed after it was read stays; a file whose owner or
+    #   group the new file would not have is written in place, so it keeps them, and a kept text of such a write is named; a link whose file is not known is an error
+    # - the text for a failed read or write names no reason, because the intrinsic gives none; a folder that cannot be read is named itself
+    # - `invariant i{d:5"}`: a field that does not begin with `"` and has one before a `}` or `//` on its line is refused (fmt_check has the cases)
+    # - a line `// mind:` that the compiler does not read gets an empty line before it where it would count
+    # - `Color .x` and `m .K` keep the blank before the `.`, as one blank, in a file with an import; `assert (a, b"key")` is formatted
+    # - `assert a, b"key"` with no brackets keeps its message; this `mindc fmt` reads it as two statements. No tracked file has it
+    - shell: bash -e {0}
+      working-directory: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/mind-fmt"; F="$W/fmt.native"; D="$W/files.d"; cases=0
+        fail() { echo "::error::mind-fmt files: $1"; exit 1; }
+        [ "$(id -u)" != 0 ] || fail "these cases need a user that is not root"
+        rm -rf "$D"; mkdir -p "$D"; bad='fn  f( ){ g( 1 ) }'
+        big() { for i in $(seq 400); do echo "fn  f$i( ){ g( $i ) }"; done; }
+        shape() { ( cd "$1"; for c in closed*; do if [ -e "$c" ]; then stat -c '%n %a' "$c"; chmod 700 "$c"; fi; done; find . -printf '%P %y %m %l\n' | sort; find . -type f -exec sha256sum {} + | sort -k2 ); }
+        both() { # name, setup command, arguments: the same in both folders
+          name="$1"; setup="$2"; shift 2; cases=$((cases + 1))
+          for s in host mind; do
+            mkdir -p "$D/$cases/$s/t"; ( cd "$D/$cases/$s/t"; eval "$setup" )
+            r=0; if [ "$s" = host ]; then ( cd "$D/$cases/$s/t"; MINDC_MIND_TOOLS=compare "$M" fmt "$@" ) > "$D/$cases/$s.out" 2> "$D/$cases/$s.err" || r=$?
+            else ( cd "$D/$cases/$s/t"; "$M" fmt "$@" ) > "$D/$cases/$s.out" 2> "$D/$cases/$s.err" || r=$?; fi
+            echo "$r" >> "$D/$cases/$s.out"; shape "$D/$cases/$s/t" > "$D/$cases/$s.shape"
+          done
+          for k in out err shape; do diff "$D/$cases/host.$k" "$D/$cases/mind.$k" || fail "$name: $k differs"; done
+        }
+        both "write a folder" 'mkdir b; big > b/z.mind; echo "$bad" > a.mind; echo "$bad" > .mind; echo "$bad" > c.txt; printf "let a = 1\n" > ok.mind' --fix .
+        grep -q '^Formatted 2 files, 1 unchanged' "$D/1/mind.out" || fail "the summary of the first case is wrong"
+        both "modes" 'umask 0; for m in 600 640 755 666 400; do echo "$bad" > $m.mind; chmod $m $m.mind; done' .
+        both "names of temporary files" 'echo "$bad" > a.mind; for n in .mind-publish.0.tmp a.mind.tmp a.mind.mind.tmp; do echo user > $n; done' a.mind
+        both "a link stays a link" 'mkdir r; big > r/real.mind; ln -s r/real.mind l.mind; ln -s l.mind l2.mind' l2.mind
+        both "a file that is closed" 'echo "$bad" > closed.mind; chmod 0 closed.mind; echo "$bad" > a.mind' --fix .
+        both "a refused file" 'echo "let x = ;" > a.mind; echo "$bad" > b.mind' --fix .
+        P='[package]\nname = \"p\"\nversion = \"0.1.0\"\n[mindcraft.format]\nindent_width = 2\n'
+        both "the width of the project" "mkdir s; printf \"$P\" > Mind.toml; echo \"\$bad\" > s/a.mind" s
+        grep -q '^  g(1)' "$D/$cases/mind/t/s/a.mind" || fail "the width of Mind.toml is not used"
+        both "a Mind.toml that others can write" "printf \"$P\" > Mind.toml; chmod 666 Mind.toml; echo \"\$bad\" > a.mind" a.mind
+        alone() { # name, words of the message: the MIND formatter in ., with its own answer and the source as it was
+          name="$1"; words="$2"; shift 2; cases=$((cases + 1)); cp -p a.mind "$D/before"; r=0
+          "$@" > "$D/out" 2> "$D/err" || r=$?
+          [ "$r" = 1 ] && grep -qF "$words" "$D/err" && cmp a.mind "$D/before" && [ -z "$(find . -name '.mind-fmt.*')" ] || { cat "$D/err"; fail "$name: exit $r"; }
+        }
+        mkdir "$D/own"; cd "$D/own"; big > a.mind; printf "[mindcraft.format]\nindent_width = 2\n" > Mind.toml; chmod 0 Mind.toml
+        alone "a Mind.toml that is closed" "cannot read ./Mind.toml: Permission denied" "$F" a.mind; rm -f Mind.toml
+        ln -s Mind.toml Mind.toml; alone "a Mind.toml that is a loop" "cannot read ./Mind.toml: Too many levels" "$F" a.mind; rm -f Mind.toml
+        printf "[mindcraft.format]\nindent_width = 2\n" > Mind.toml
+        alone "a Mind.toml whose owner is not known" "cannot read ./Mind.toml: Input/output error" "$W/fmt_check.native" denied "$F" a.mind
+        mkdir s; cp a.mind s/; cd s; chmod 0 ..
+        alone "a closed folder of the user above" "cannot read ./../Mind.toml: Permission denied (os error 13)" env HOME=/none "$F" a.mind
+        chmod 700 "$D/own"; cd "$D/own"; rm -r s Mind.toml
+        mkdir closed; chmod 0 closed; alone "a folder that is closed" "error[fmt]: ./closed: cannot read: Permission denied (os error 13)" "$M" fmt .; rmdir closed
+        limited() ( trap '' XFSZ; ulimit -f 4; "$F" a.mind )
+        alone "a write that ends early" "a.mind: cannot write: the write failed, and the system error is not known here" limited
+        cases=$((cases + 1)); r=0; "$F" --check /proc/self/mem 2> "$D/err" || r=$?
+        [ "$r" = 1 ] && grep -qF "/proc/self/mem: cannot read: the read failed, and the system error is not known here" "$D/err" || fail "a read error: exit $r"
+        other=; for g in $(id -G); do if [ "$g" != "$(id -g)" ]; then other="$g"; fi; done
+        [ -n "$other" ] || fail "the user has one group only, so the group case cannot run"
+        # A file whose group the new file would not get: the text goes into the file that is there.
+        kept() { # name: after a format the group, the file number, the mode, the second name and the text are right
+          cases=$((cases + 1)); ln a.mind second; chgrp "$other" a.mind; was=$(stat -c '%i %g %a' a.mind); cp a.mind "$D/before"
+          "$F" a.mind > "$D/out" 2> "$D/err" || { cat "$D/err"; fail "$1: exit $?"; }
+          [ "$(stat -c '%i %g %a' a.mind)" = "$was" ] && cmp a.mind second && ! cmp -s a.mind "$D/before" && "$F" --check a.mind && [ -z "$(find . -name '.mind-fmt.*' -o -name '*.fmt-keep')" ] || fail "$1"
+          rm -f -- second
+        }
+        big > a.mind; chmod 640 a.mind; kept "a file of another group"
+        { echo "fn  f( ){ g( 1 ) }"; printf '\n\n\n\n'; } > a.mind; kept "a shorter text in a file of another group"
+        # A file of the same name is stepped over and stays.
+        cases=$((cases + 1)); big > a.mind; echo left > .mind-fmt.0.tmp; "$F" a.mind > "$D/out" 2> "$D/err" || fail "a left file"
+        [ "$(cat .mind-fmt.0.tmp)" = left ] && "$F" --check a.mind || fail "a left file is not stepped over"; rm -f -- .mind-fmt.0.tmp
+        # Runs side by side in one folder, each on its own file: each file gets its own text.
+        cases=$((cases + 1)); mkdir side; cd side
+        for i in $(seq 8); do echo "fn  g$i( ){ h( $i ) }" > "s$i.src"; "$F" --stdin < "s$i.src" > "s$i.want"; done
+        for round in $(seq 40); do
+          pids=(); for i in $(seq 8); do cp "s$i.src" "s$i.mind"; "$F" "s$i.mind" 2> "s$i.err" & pids+=($!); done
+          for i in $(seq 8); do wait "${pids[$((i - 1))]}" || { cat "s$i.err"; fail "side by side, round $round: status of s$i"; }; cmp "s$i.mind" "s$i.want" || fail "side by side, round $round: s$i has another text"; done
+        done
+        [ -z "$(find . -name '.mind-fmt.*')" ] || fail "side by side: a new file stays"; cd ..; rm -rf side
+        # One run is slow between the make of its new file and the write; the other one starts then.
+        if command -v strace > /dev/null; then
+          cases=$((cases + 1)); mkdir two; cd two; echo 'fn  ax( ){ g( 1 ) }' > x.mind; echo 'fn  by( ){ g( 2 ) }' > y.mind
+          "$F" --stdin < x.mind > x.want; "$F" --stdin < y.mind > y.want
+          strace -qq -o /dev/null -e trace=umask -e inject=umask:delay_enter=600000:when=2 "$F" x.mind 2> x.err & a=$!; sleep 0.25
+          strace -qq -o /dev/null -e trace=renameat -e inject=renameat:delay_enter=1000000 "$F" y.mind 2> y.err & b=$!
+          wait "$a" || { cat x.err; fail "two runs with a delay: status of x"; }; wait "$b" || { cat y.err; fail "two runs with a delay: status of y"; }
+          cmp x.mind x.want && cmp y.mind y.want || fail "two runs with a delay: a file has another text"; cd ..; rm -rf two
+          # The same order, and the second run is killed before its write: the first one keeps its own text.
+          cases=$((cases + 1)); mkdir two; cd two; echo 'fn  ax( ){ g( 1 ) }' > x.mind; echo 'fn  by( ){ g( 2 ) }' > y.mind; "$F" --stdin < x.mind > x.want
+          strace -qq -o /dev/null -e trace=umask -e inject=umask:delay_enter=600000:when=2 "$F" x.mind 2> x.err & a=$!; sleep 0.25
+          strace -qq -o /dev/null -e trace=write -e inject=write:signal=KILL:when=1 "$F" y.mind 2> y.err & b=$!
+          wait "$a" || { cat x.err; fail "a killed second run: status of x"; }; wait "$b" && fail "the second run was not killed"
+          cmp x.mind x.want || fail "a killed second run: x has another text"; cd ..; rm -rf two
+          # Somebody else puts a file in the place of the new one: the run does not rename it.
+          cases=$((cases + 1)); mkdir two; cd two; echo 'fn  ax( ){ g( 1 ) }' > x.mind; cp x.mind x.before
+          strace -qq -o /dev/null -e trace=fcntl -e inject=fcntl:delay_exit=1000000 "$F" x.mind 2> x.err & a=$!; sleep 0.5
+          rm -f -- .mind-fmt.0.tmp; : > .mind-fmt.0.tmp; r=0; wait "$a" || r=$?
+          [ "$r" = 1 ] && cmp x.mind x.before && grep -qF "removed or replaced the new file" x.err || { cat x.err; fail "a replaced new file: exit $r"; }; cd ..; rm -rf two
+        fi
+        # An editor saves a longer text after the last read, before the file is opened: no end of it stays.
+        if command -v strace > /dev/null; then
+          cases=$((cases + 1)); echo 'fn  f( ){ g( 1 ) }' > a.mind; chgrp "$other" a.mind; "$F" --stdin < a.mind > "$D/want"
+          cp -p a.mind "$D/keep"; strace -qq -o "$D/trace" -e trace=openat "$F" a.mind || fail "the trace of a write"
+          n=$(grep -n 'O_TRUNC\|O_WRONLY|O_NOFOLLOW' "$D/trace" | grep '"a.mind"' | tail -1 | cut -d: -f1); [ -n "$n" ] || fail "no open of the source in the trace"
+          cat "$D/keep" > a.mind; strace -qq -o /dev/null -e trace=openat -e inject=openat:delay_enter=1500000:when="$n" "$F" a.mind 2> "$D/err" & a=$!; sleep 0.7
+          printf '// a save by an editor that is much longer than the formatted text of this file is\n' > a.mind; wait "$a" || { cat "$D/err"; fail "a save before the open: status"; }
+          cmp a.mind "$D/want" || { cat a.mind; fail "a save before the open: the file is a mix"; }
+        fi
+        # A long name has no room for the name of a kept file, so no write in place is made.
+        cases=$((cases + 1)); long=$(printf 'n%.0s' $(seq 244)).mind; big > "$long"; chgrp "$other" "$long"; cp "$long" "$D/before"; r=0; "$F" "$long" > "$D/out" 2> "$D/err" || r=$?
+        [ "$r" = 1 ] && grep -qF "a name of at most 245 bytes" "$D/err" && cmp "$long" "$D/before" && [ -z "$(find . -name '.mind-fmt.*' -o -name '*.fmt-keep')" ] || { cat "$D/err"; fail "a long name: exit $r"; }; rm -f -- "$long"
+        # A file that a write left: the run names it and changes nothing.
+        big > a.mind; echo "fn f() {}" > .a.mind.fmt-keep
+        cases=$((cases + 1)); cp -p a.mind "$D/before"; r=0; "$F" a.mind > "$D/out" 2> "$D/err" || r=$?
+        [ "$r" = 1 ] && grep -qF "Compare the file with .a.mind.fmt-keep" "$D/err" && cmp a.mind "$D/before" || { cat "$D/err"; fail "a kept file: exit $r"; }
+        # A kept file that is equal to the source stays too: its run can still need it.
+        rm -f -- .a.mind.fmt-keep; "$F" a.mind > "$D/out" 2> "$D/err" || fail "format before the equal kept file"
+        cases=$((cases + 1)); cp a.mind .a.mind.fmt-keep; r=0; "$F" a.mind > "$D/out" 2> "$D/err" || r=$?
+        [ "$r" = 1 ] && [ -e .a.mind.fmt-keep ] && grep -qF "Compare the file with .a.mind.fmt-keep" "$D/err" || fail "an equal kept file: exit $r"; rm -f -- .a.mind.fmt-keep
+        # The link check gives no answer: the link stays a link and its file stays as it is.
+        mkdir "$D/unsure"; cd "$D/unsure"; big > real.txt; ln -s real.txt a.mind
+        alone "a link whose state is not known" "a.mind: cannot write: Input/output error (os error 5)" "$W/fmt_check.native" denied "$F" --indent_width=4 a.mind
+        [ -L a.mind ] || fail "the link became a file"
+        # The memory map writes `\012` for a line end, so the name of this file reads like that of the other one.
+        mkdir "$D/link"; cd "$D/link"; echo "$bad" > 'r\012.mind'; echo "$bad" > $'r\n.mind'; ln -s 'r\012.mind' a.mind
+        alone "a link to a name with a backslash" "a.mind: cannot write: the path of the file behind the link is not known" "$F" a.mind
+        [ "$(cat $'r\n.mind')" = "$bad" ] || fail "a file that nobody named was written"
+        here() { # name, words of the message: the current folder has no path that can be read, and with no path as argument that is an error
+          cases=$((cases + 1)); r=0; "$F" --check > "$D/out" 2> "$D/err" || r=$?
+          [ "$r" = 1 ] && grep -qxF "error[fmt]: cannot read current directory: $2" "$D/err" || { cat "$D/err"; fail "$1: exit $r"; }
+        }
+        # The project is the current folder, so the search for Mind.toml does not reach the folder above.
+        mkdir -p "$D/up/q" "$D/gone"; cd "$D/up/q"; : > Mind.toml; chmod 444 ..; here "a folder above that gives names only" "Permission denied (os error 13)"
+        chmod 700 "$D/up"; cd "$D/gone"; rmdir "$D/gone"; here "a folder that was removed" "No such file or directory (os error 2)"; cd "$D"
+        for b in native mlir; do
+          mkdir "$D/unit.$b"; printf read > "$D/unit.$b/one.mind"
+          "$W/fmt_check.$b" files "$D/unit.$b" > "$W/files.out" || { cat "$W/files.out"; fail "replace_file on $b"; }
+          grep -qx "cases: 19" "$W/files.out" || fail "$b did not run 19 cases of replace_file"
+        done
+        # No case can see a sync that is left out: the image must hold fsync (system call 74).
+        LC_ALL=C grep -qaP '\xb8\x4a\x00\x00\x00\x0f\x05' "$F" || fail "the image has no fsync"
+        chmod -R u+rwx "$D"; rm -rf "$D"
+        echo "mind-fmt files: $cases cases equal to mindc fmt or to their own check, 38 of replace_file"

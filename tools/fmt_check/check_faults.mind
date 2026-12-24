@@ -1,0 +1,212 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// `replace_file` when a call of the system fails, and when another program saves the file.
+//
+// A child process does the replace. A filter of the kernel (seccomp) gives one of its calls the
+// error EIO, or a lease of the parent stops it at the last look, so each case gives the same
+// answer on each run.
+
+import front_buf;
+import front_mem;
+import check_case;
+import fmt_args;
+import fmt_replace;
+import fmt_stream;
+import fmt_sys;
+
+// `DIR/name`, with `dir` = 0 for the root.
+pub fn path_in(m: i64, dir: i64, name: String) -> i64 {
+    let b: i64 = buf_new(m);
+    if dir != 0 {
+        buf_push_bytes(b, dir, text_len(dir))
+    }
+    buf_push_str(b, "/");
+    buf_push_str(b, name);
+    buf_to_cstr(b)
+}
+
+// Make the file `path` with the text `read`, open for reads and writes.
+fn file_new(path: i64) -> i64 {
+    let s: String = "read";
+    let fd: i64 = __mind_sys_openat(0 - 100, path, 578, 420);
+    write_all(fd, s.addr, s.len);
+    fd
+}
+
+// From here on the call `call` of this process fails with the error `e` when the word at `at` of
+// its record is `value`. The record has the number of the call at 0 and argument k at 16 + 8 * k.
+// Returns 0 when that is so.
+fn fail_call_when(m: i64, call: i64, at: i64, value: i64, e: i64) -> i64 {
+    // The program of the filter: load the number of the call; `call`? load the word; `value`?
+    // error : allowed.
+    let f: i64 = mem_zeroed(m, 48);
+    __mind_store_i64(f, 32);
+    __mind_store_i64(f + 8, 21 + (3 << 24) + (call << 32));
+    __mind_store_i64(f + 16, 32 + (at << 32));
+    __mind_store_i64(f + 24, 21 + (1 << 24) + (value << 32));
+    __mind_store_i64(f + 32, 6 + ((327680 + e) << 32));
+    __mind_store_i64(f + 40, 6 + (2147418112 << 32));
+    let head: i64 = mem_zeroed(m, 16);
+    __mind_store_i64(head, 6);
+    __mind_store_i64(head + 8, f);
+    __mind_sys_prctl(38, 1, 0, 0, 0) + __mind_sys_prctl(22, 2, head, 0, 0)
+}
+
+// The end of the process that did the replace: 0, the number of the kernel, or 100 and more
+// for an error of the formatter.
+fn end_replace(m: i64, path: i64) -> i64 {
+    let old: String = "read";
+    let new: String = "new text";
+    let r: i64 = replace_file(m, path, text_len(path), old.addr, old.len, new.addr, new.len);
+    if r <= 0 - 20000 {
+        return 0 - 19900 - r;
+    }
+    0 - r
+}
+
+// Wait for the child and give its exit status.
+fn end_of(m: i64, child: i64) -> i64 {
+    let s: i64 = mem_zeroed(m, 8);
+    __mind_sys_wait4(child, s, 0, 0);
+    let word: i64 = __mind_load_i32(s) & 65535;
+    if word & 127 != 0 {
+        return 1000 + word;
+    }
+    word >> 8
+}
+
+fn temporary_in(m: i64, dir: i64) -> i64 {
+    path_in(m, dir, ".mind-fmt.0.tmp")
+}
+
+// `status|text of the file|state of the temporary file`: -2 when there is none.
+fn expect_end(t: i64, m: i64, dir: i64, path: i64, b: i64, status: i64, want: String) -> i64 {
+    buf_push_i64(b, status);
+    buf_push_str(b, "|");
+    read_file(stat_new(m), path, b);
+    buf_push_str(b, "|");
+    buf_push_i64(b, stat_path(stat_new(m), temporary_in(m, dir), 1));
+    expect_text(t, path, text_len(path), b, want)
+}
+
+fn failed_call(t: i64, m: i64, dir: i64, call: i64, want: String) -> i64 {
+    failed_when(t, m, dir, call, 0, call, 5, want)
+}
+
+fn failed_when(t: i64, m: i64, dir: i64, call: i64, at: i64, value: i64, e: i64, want: String) -> i64 {
+    let path: i64 = path_in(m, dir, "fault.mind");
+    let got: i64 = case_begin(t);
+    close_file(file_new(path));
+    let child: i64 = __mind_sys_fork();
+    if child == 0 {
+        if fail_call_when(m, call, at, value, e) != 0 {
+            __mind_sys_exit_group(99)
+        }
+        __mind_sys_exit_group(end_replace(m, path))
+    }
+    expect_end(t, m, dir, path, got, end_of(m, child), want)
+}
+
+// Wait until another process opens the file of the lease, or until the child ends. Returns 1
+// for the first. The child then waits in its `openat` until the lease ends.
+fn wait_for_look(m: i64, fd: i64, child: i64) -> i64 {
+    let pause: i64 = mem_zeroed(m, 16);
+    let info: i64 = mem_zeroed(m, 128);
+    __mind_store_i64(pause + 8, 1000000);
+    let mut n: i64 = 0;
+    while n < 20000 {
+        if __mind_sys_fcntl(fd, 1025, 0) != 1 {
+            return 1;
+        }
+        // Did the child end? WEXITED, WNOHANG, WNOWAIT: its status stays for `end_of`.
+        __mind_sys_waitid(1, child, info, 16777221, 0);
+        if __mind_load_i32(info) != 0 {
+            return 0;
+        }
+        __mind_sys_nanosleep(pause, 0);
+        n = n + 1;
+    }
+    0
+}
+
+// Another program saves the file while the formatter writes. The last look must come when the
+// new file has all its bytes, and the save must stay. The first number is that size.
+fn save_during_write(t: i64, m: i64, dir: i64) -> i64 {
+    let path: i64 = path_in(m, dir, "save.mind");
+    let got: i64 = case_begin(t);
+    let s: i64 = stat_new(m);
+    let mine: String = "mine";
+    let fd: i64 = file_new(path);
+    // The end of a lease comes as the signal 17, which stops nothing.
+    __mind_sys_fcntl(fd, 10, 17);
+    let lease: i64 = __mind_sys_fcntl(fd, 1024, 1);
+    let child: i64 = __mind_sys_fork();
+    if child == 0 {
+        __mind_sys_exit_group(end_replace(m, path))
+    }
+    if lease != 0 || wait_for_look(m, fd, child) == 0 {
+        buf_push_str(got, "no look ")
+    }
+    stat_path(s, temporary_in(m, dir), 1);
+    buf_push_i64(got, __mind_load_i64(s + 48));
+    buf_push_str(got, "|");
+    __mind_write(fd, mine.addr, mine.len, 0);
+    __mind_sys_fcntl(fd, 1024, 2);
+    let status: i64 = end_of(m, child);
+    close_file(fd);
+    expect_end(t, m, dir, path, got, status, "8|103|mine|-2")
+}
+
+fn owners(t: i64, m: i64, uid: i64, gid: i64, want: String) -> i64 {
+    let got: i64 = case_begin(t);
+    let a: i64 = stat_new(m);
+    let b: i64 = stat_new(m);
+    __mind_store_i32(a + 28, 1000);
+    __mind_store_i32(a + 32, 1000);
+    __mind_store_i32(b + 28, uid);
+    __mind_store_i32(b + 32, gid);
+    buf_push_i64(got, has_other_owner(a, b));
+    expect_text(t, 0, 0, got, want)
+}
+
+// A user cannot make a file of another user, so the two states are made here.
+pub fn owner_cases(t: i64, m: i64) -> i64 {
+    owners(t, m, 1000, 1000, "0");
+    owners(t, m, 0, 1000, "1");
+    owners(t, m, 1000, 0, "1");
+    owners(t, m, 0, 0, "1")
+}
+
+pub fn fault_cases(t: i64, m: i64, dir: i64) -> i64 {
+    // The control: a filter on `getppid`, which nothing here uses.
+    failed_call(t, m, dir, 110, "0|new text|-2");
+    failed_call(t, m, dir, 1, "102|read|-2");
+    // The atomic way makes no sync, so a sync that fails changes nothing.
+    failed_call(t, m, dir, 74, "0|new text|-2");
+    failed_call(t, m, dir, 3, "5|read|-2");
+    failed_call(t, m, dir, 264, "5|read|-2");
+    // The last look: its read fails, and its open for reads finds no file.
+    failed_call(t, m, dir, 0, "101|read|-2");
+    failed_when(t, m, dir, 257, 32, 524288, 2, "2|read|-2");
+    save_during_write(t, m, dir)
+}
+
+// `denied PROGRAM ARGUMENT..`: run a program for which the state of a name that is not followed
+// (`newfstatat` with AT_SYMLINK_NOFOLLOW) gives EIO. The filter stays when the program starts.
+pub fn run_denied(m: i64) -> i64 {
+    let count: i64 = __mind_argc() - 2;
+    let words: i64 = mem_zeroed(m, count * 8 + 8);
+    let mut k: i64 = 0;
+    while k < count {
+        __mind_store_i64(words + k * 8, __mind_argv(k + 2));
+        k = k + 1;
+    }
+    if fail_call_when(m, 262, 40, 256, 5) != 0 {
+        return 99;
+    }
+    // The program gets no environment, so no folder is its home.
+    __mind_sys_execveat(0 - 100, __mind_argv(2), words, mem_zeroed(m, 8), 0);
+    98
+}

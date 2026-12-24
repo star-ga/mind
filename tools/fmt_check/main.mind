@@ -1,0 +1,83 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The test program of the formatter. It prints the count of cases and of failures, and its
+// exit status is 1 when one failed. With arguments it tests the request form (check_request).
+
+import front_buf;
+import front_mem;
+import check_case;
+import check_faults;
+import check_files;
+import check_guard;
+import check_items;
+import check_notes;
+import check_request;
+import check_unsure;
+import check_words;
+import fmt_stream;
+
+// A wrong answer must be counted: without this a program that compares nothing is green.
+fn control(t: i64) -> i64 {
+    check_quiet(t, 1);
+    same(t, "let  a = 1\n");
+    guards(t, "let a = 1", "let a = 2", "ok");
+    differs(t, "a", "b", "");
+    width_is(t, "", "5");
+    if check_count(t) == 4 && check_failed(t) == 4 {
+        return 0;
+    }
+    1
+}
+
+fn report(t: i64) -> i64 {
+    let b: i64 = buf_new(mem_new());
+    buf_push_str(b, "cases: ");
+    buf_push_i64(b, check_count(t));
+    buf_push_str(b, "\nfailed: ");
+    buf_push_i64(b, check_failed(t));
+    buf_push_byte(b, 10);
+    write_buf(1, b);
+    if check_failed(t) > 0 {
+        return 1;
+    }
+    0
+}
+
+// `request`, `answer`, `files` and `denied` have one first letter each, and any other word is refused.
+fn run_form(m: i64) -> i64 {
+    let c: i64 = __mind_load_i8(__mind_argv(1));
+    if c == 114 {
+        return write_request(m);
+    }
+    if c == 102 && __mind_argc() == 3 && __mind_load_i8(__mind_argv(2)) == 47 {
+        let t: i64 = check_new();
+        file_cases(t, __mind_argv(2));
+        return report(t);
+    }
+    if c == 100 && __mind_argc() > 2 {
+        return run_denied(m);
+    }
+    if c == 97 && __mind_argc() == 4 {
+        return compare_answer(m);
+    }
+    2
+}
+
+pub fn main() -> i64 {
+    if __mind_argc() > 1 {
+        return run_form(mem_new());
+    }
+    let t: i64 = check_new();
+    if control(check_new()) == 1 {
+        return 2;
+    }
+    word_cases(t);
+    item_and_comment_cases(t);
+    guard_and_text_cases(t);
+    second_pass_cases(t);
+    directive_cases(t);
+    unsure_cases(t);
+    report(t)
+}

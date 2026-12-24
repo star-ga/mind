@@ -1,0 +1,9 @@
+[package]
+name = "mindc_mind_fmt"
+version = "0.2.0"
+
+[build]
+entry = "main.mind"
+
+[dependencies]
+mindc_mind_front = { path = "../front" }

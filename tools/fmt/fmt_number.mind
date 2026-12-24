@@ -1,0 +1,120 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The end of a number, as the parser reads it.
+
+pub fn byte_or_blank(text: i64, p: i64, end: i64) -> i64 {
+    if p >= end {
+        return 32;
+    }
+    __mind_load_i8(text + p)
+}
+
+fn is_digit_of(b: i64, radix: i64) -> i64 {
+    if b >= 48 && b < 58 && b - 48 < radix {
+        return 1;
+    }
+    if radix == 16 && (b >= 97 && b <= 102 || b >= 65 && b <= 70) {
+        return 1;
+    }
+    0
+}
+
+fn digits_end(text: i64, from: i64, end: i64, radix: i64) -> i64 {
+    let mut p: i64 = from;
+    while is_digit_of(byte_or_blank(text, p, end), radix) == 1 {
+        p = p + 1;
+    }
+    p
+}
+
+fn word_end(cls: i64, text: i64, from: i64, end: i64) -> i64 {
+    let mut p: i64 = from;
+    while p < end && __mind_load_i8(cls + __mind_load_i8(text + p)) & 1 == 1 {
+        p = p + 1;
+    }
+    p
+}
+
+// The type suffix of an integer between two offsets: `u8`, `usize` and the others.
+fn is_suffix(text: i64, from: i64, to: i64) -> i64 {
+    let n: i64 = to - from;
+    if n < 2 || n > 5 || n == 4 {
+        return 0;
+    }
+    let b: i64 = __mind_load_i8(text + from);
+    if b != 117 && b != 105 {
+        return 0;
+    }
+    let all: String = "8   16  32  64  size";
+    let mut k: i64 = 0;
+    while k < 5 {
+        let mut i: i64 = 0;
+        while i < n - 1 && __mind_load_i8(text + from + 1 + i) - __mind_load_i8(all.addr + k * 4 + i) == 0 {
+            i = i + 1;
+        }
+        if i - n + 1 == 0 && (k == 4 && n == 5 || k > 0 && k < 4 && n == 3 || k == 0 && n == 2) {
+            return 1;
+        }
+        k = k + 1;
+    }
+    0
+}
+
+fn radix_of(text: i64, from: i64, end: i64) -> i64 {
+    if __mind_load_i8(text + from) != 48 {
+        return 0;
+    }
+    let b: i64 = byte_or_blank(text, from + 1, end) | 32;
+    if b == 120 {
+        return 16;
+    }
+    if b == 111 {
+        return 8;
+    }
+    if b == 98 {
+        return 2;
+    }
+    0
+}
+
+// The end of the number at `from`, as the parser reads it. What follows is another token:
+// `1__0` is `1` and the name `__0`. After a `.` it is an index of a tuple, digits only.
+pub fn number_end(cls: i64, text: i64, from: i64, end: i64, index: i64) -> i64 {
+    let mut p: i64 = digits_end(text, from, end, 10);
+    if index == 1 {
+        return p;
+    }
+    let radix: i64 = radix_of(text, from, end);
+    if radix != 0 {
+        p = from + 2;
+        while byte_or_blank(text, p, end) == 95 || is_digit_of(byte_or_blank(text, p, end), radix) == 1 {
+            p = p + 1;
+        }
+    } else {
+        while byte_or_blank(text, p, end) == 95 && is_digit_of(byte_or_blank(text, p + 1, end), 10) == 1 {
+            p = digits_end(text, p + 1, end, 10);
+        }
+        let whole: i64 = p;
+        if byte_or_blank(text, p, end) == 46 && is_digit_of(byte_or_blank(text, p + 1, end), 10) == 1 {
+            p = digits_end(text, p + 1, end, 10);
+        }
+        if byte_or_blank(text, p, end) | 32 == 101 {
+            p = p + 1;
+            let sign: i64 = byte_or_blank(text, p, end);
+            if sign == 43 || sign == 45 {
+                p = p + 1;
+            }
+            p = digits_end(text, p, end, 10);
+        }
+        if p > whole {
+            return p;
+        }
+    }
+    let stop: i64 = word_end(cls, text, p, end);
+    if is_suffix(text, p, stop) == 1 {
+        return stop;
+    }
+    p
+}

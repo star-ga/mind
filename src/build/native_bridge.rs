@@ -10,8 +10,6 @@
 //! complete user image; reachability does not exempt a retained body. The single-source wire layout
 //! and pinned executable bytes are preserved.
 
-#[cfg(feature = "std-surface")]
-use std::collections::BTreeSet;
 use std::path::Path;
 use std::process;
 
@@ -43,6 +41,8 @@ mod outcome;
 mod seed;
 #[cfg(feature = "std-surface")]
 mod shadow;
+#[cfg(feature = "std-surface")]
+pub mod tool;
 
 #[cfg(feature = "std-surface")]
 /// The `native_seed` column of the committed std manifest, in FILE ORDER.
@@ -285,6 +285,7 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
             }
         };
     let user_sources: Vec<Vec<u8>> = source_set.ordered().iter().map(|s| s.to_vec()).collect();
+    source_set.warn_inactive_directives();
     if let crate::build::native_scope::NativeSourceSet::Project { sources, .. } = &source_set {
         eprintln!(
             "native: {} linked module(s), entry `{}`",
@@ -614,7 +615,7 @@ fn unterminated_import_refusal(path: &str, items: &[String]) -> String {
 fn admit_merged_program(
     path: &str,
     merged: &[u8],
-    reserved: &BTreeSet<String>,
+    reserved: &std::collections::BTreeSet<String>,
     seed: &crate::ir::native_lane_profile::LaneSeed,
     extern_fixed: bool,
     bounded: bool,
@@ -695,7 +696,7 @@ fn admit_merged_program(
     let omit_seed =
         namespace::omit_private_seed_in(&ast, std_modules, std_sources, reserved, &bindings)
             .map_err(|r| format!("{} ({})", r.detail, r.kind))?;
-    let empty = BTreeSet::new();
+    let empty = std::collections::BTreeSet::new();
     // Admitted seed functions are terminal edges, like intrinsics.
     let terminal: std::collections::BTreeMap<_, _> =
         bindings.into_iter().chain(edges.seed).collect();

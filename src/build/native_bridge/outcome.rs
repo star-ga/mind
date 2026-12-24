@@ -8,6 +8,34 @@
 
 use super::{child, refuse_native, seed};
 use std::env::consts::{ARCH, OS};
+use std::io;
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+/// Start `cmd`, write `input` to it and keep at most `max` bytes of its stdout. With a `limit`
+/// the run ends then, whatever state the process is in.
+pub(super) fn run_piped(
+    mut cmd: Command,
+    input: &[u8],
+    max: u64,
+    limit: Option<Duration>,
+) -> io::Result<child::ChildRun> {
+    let child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    // Stream, drain and ALWAYS reap. A broken pipe is only a symptom of the
+    // child's fate (a loader ENOMEM under an address-space cap ends in SIGSEGV
+    // before stdin is read), so the report carries the reaped outcome.
+    Ok(child::supervise(
+        child,
+        input,
+        child::REAP_GRACE,
+        max,
+        limit,
+    ))
+}
 
 /// Run the pure-MIND compiler ELF on `image`: the reaped run and the ELF path text.
 pub(super) fn run_compiler(image: &[u8], bounded: bool) -> (child::ChildRun, String) {
@@ -26,13 +54,8 @@ pub(super) fn run_compiler(image: &[u8], bounded: bool) -> (child::ChildRun, Str
     });
     let elf = compiler.path.display().to_string();
 
-    let child = match std::process::Command::new(&elf)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-    {
-        Ok(c) => c,
+    let run = match run_piped(Command::new(&elf), image, u64::MAX, None) {
+        Ok(run) => run,
         Err(e) => {
             // execve failing before its point of no return (ENOMEM, EACCES,
             // ENOEXEC, ...) surfaces here, not as a child status.
@@ -45,10 +68,6 @@ pub(super) fn run_compiler(image: &[u8], bounded: bool) -> (child::ChildRun, Str
             std::process::exit(2);
         }
     };
-    // Stream, drain and ALWAYS reap. A broken pipe is only a symptom of the
-    // child's fate (a loader ENOMEM under an address-space cap ends in SIGSEGV
-    // before stdin is read), so the report carries the reaped outcome.
-    let run = child::supervise(child, image, child::REAP_GRACE);
     // Remove an unpacked embedded seed now: every later exit skips destructors.
     drop(compiler);
     (run, elf)

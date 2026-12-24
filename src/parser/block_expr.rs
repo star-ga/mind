@@ -15,6 +15,7 @@
 //! The block is a `std-surface` form, like `while`: the low-level-only subset
 //! (`--no-default-features`) refuses it by name, so no text has two meanings in two profiles.
 
+use super::source_scan::{char_literal_end, string_literal_end};
 use super::{P, ParseError, StmtKw, stmt_keyword};
 use crate::ast::{Node, Span};
 
@@ -130,7 +131,7 @@ impl P<'_> {
     ///
     /// Reads the first element only: up to its `:` or `,` at the depth of the brace, which
     /// makes a literal, or its `;`, `}` or assignment `=`, which makes a block. Groups
-    /// `( )`, `[ ]` and `{ }`, strings, character literals and comments are skipped whole.
+    /// `( )`, `[ ]` and `{ }`, strings and character literals are skipped whole.
     fn brace_is_literal(&self) -> bool {
         let b = self.b;
         let mut i = self.pos + 1;
@@ -157,17 +158,8 @@ impl P<'_> {
                     }
                     depth -= 1;
                 }
-                q @ (b'"' | b'\'') => {
-                    i += 1;
-                    while i < b.len() && b[i] != q {
-                        i += if b[i] == b'\\' { 2 } else { 1 };
-                    }
-                }
-                b'/' if b.get(i + 1) == Some(&b'/') => {
-                    while i < b.len() && b[i] != b'\n' {
-                        i += 1;
-                    }
-                }
+                b'"' => i = string_literal_end(b, i) - 1,
+                b'\'' => i = char_literal_end(b, i).map_or(i, |end| end - 1),
                 b':' if depth == 0 => {
                     if b.get(i + 1) == Some(&b':') {
                         i += 1;

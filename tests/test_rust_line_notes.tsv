@@ -1,0 +1,16 @@
+date	delta	to	reason
+2026-12-05	+17	-	a split
+2026-12-12	+1	-	std-surface cfg of if_chain
+2026-12-14	+52	-	refusal text tests of embedded_entry.rs
+2026-12-19	+130	35331	tests of five modules; 35201 + 130 = 35331
+2026-12-21	+161	-	profile split, resolver and vanished-manifest tests
+2026-12-22	+1	35493	the registry tests run without the std surface (+3), a loop over one row is gone (-2)
+2026-12-22	+169	35662	the program guard, the token reader and the comment scan of the formatter
+2026-12-23	-24	35638	one scan of comments and strings, and the writer of a source with a random name
+2026-12-23	+130	35768	tests of the second read before the rename (src/fmt/replace/tests.rs, src/build/atomic_publish/tests.rs)
+2026-12-23	+85	35853	tests of the `// mind:` lines (src/parser/directives.rs, src/fmt/guard.rs)
+2026-12-23	+15	35868	a record after a field `invariant` (src/fmt/guard.rs)
+2026-12-23	+1	35869	a blank before a dot in a path (src/fmt/tokens.rs)
+2026-12-23	+89	35958	the pinned copies of the intrinsic table (+43), the rule for each folder above the temporary folder (+35), the helper and calls of child_tests.rs (+7), the write case that the formatter in MIND has (+4)
+2026-12-23	+143	36101	the join with this base: tests of the shared function tables of the MLIR lowering (+128), and the difference of the two bases (+15)
+2026-12-23	+437	36284	the tests of the seam by which mindc runs a tool written in MIND (tests/mind_tool_seam), its unit test and the check of a refused file

@@ -1,0 +1,210 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! Tests of the writer: links, modes, temporary names and the folder of a build.
+
+use super::*;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use tempfile::TempDir;
+
+#[test]
+fn publish_replaces_a_file_link_and_leaves_its_target() {
+    let td = TempDir::new().unwrap();
+    let victim = td.path().join("victim");
+    fs::write(&victim, "ORIGINAL").unwrap();
+    let dest = td.path().join("artifact");
+    symlink(&victim, &dest).unwrap();
+    publish_bytes(&dest, b"NEW", Some(0o755), true).unwrap();
+    assert_eq!(fs::read(&victim).unwrap(), b"ORIGINAL");
+    assert_eq!(fs::read(&dest).unwrap(), b"NEW");
+    assert!(
+        !fs::symlink_metadata(&dest)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(
+        fs::metadata(&dest).unwrap().permissions().mode() & 0o777,
+        0o755
+    );
+}
+
+#[test]
+fn unsynced_publish_replaces_a_link_keeps_the_mode_and_skips_the_flush() {
+    let td = TempDir::new().unwrap();
+    let victim = td.path().join("victim");
+    fs::write(&victim, "ORIGINAL").unwrap();
+    let dest = td.path().join("artifact");
+    symlink(&victim, &dest).unwrap();
+    let syncs = || SYNCS.with(std::cell::Cell::get);
+    let before = syncs();
+    publish_bytes(&dest, b"NEW", Some(0o755), false).unwrap();
+    assert_eq!(syncs(), before, "the unsynced publish flushed");
+    publish_bytes(&dest, b"NEWER", Some(0o755), true).unwrap();
+    assert_eq!(syncs(), before + 1, "the synced publish did not flush");
+    assert_eq!(fs::read(&victim).unwrap(), b"ORIGINAL");
+    assert_eq!(fs::read(&dest).unwrap(), b"NEWER");
+    assert_eq!(
+        fs::metadata(&dest).unwrap().permissions().mode() & 0o777,
+        0o755
+    );
+    let left: Vec<_> = fs::read_dir(td.path()).unwrap().flatten().collect();
+    assert_eq!(left.len(), 2, "a temporary file was left behind");
+}
+
+#[test]
+fn publish_keeps_the_mode_of_the_file_it_replaces() {
+    let td = TempDir::new().unwrap();
+    let dest = td.path().join("manifest");
+    fs::write(&dest, "OLD").unwrap();
+    fs::set_permissions(&dest, fs::Permissions::from_mode(0o640)).unwrap();
+    publish_bytes(&dest, b"NEW", None, true).unwrap();
+    let mode = fs::metadata(&dest).unwrap().permissions().mode() & 0o777;
+    assert_eq!((fs::read(&dest).unwrap(), mode), (b"NEW".to_vec(), 0o640));
+}
+
+#[test]
+fn write_atomic_does_not_follow_a_link_at_the_old_tmp_name() {
+    let td = TempDir::new().unwrap();
+    let victim = td.path().join("victim");
+    fs::write(&victim, "ORIGINAL").unwrap();
+    let dest = td.path().join("manifest.json");
+    // The fixed sibling name the previous writer used.
+    symlink(&victim, dest.with_extension("tmp")).unwrap();
+    write_atomic(&dest, b"{}").unwrap();
+    assert_eq!(fs::read(&victim).unwrap(), b"ORIGINAL");
+    assert_eq!(fs::read(&dest).unwrap(), b"{}");
+}
+
+/// A name of the process id and a count could be taken by another user before the write.
+#[test]
+fn nobody_can_take_the_temporary_name_before_the_write() {
+    let td = TempDir::new().unwrap();
+    for n in 0..2_000 {
+        let name = format!(".mind-publish.{}.{n}.tmp", std::process::id());
+        symlink("victim", td.path().join(name)).unwrap();
+    }
+    write_atomic(&td.path().join("kept"), b"x").unwrap();
+    assert!(!td.path().join("victim").exists());
+}
+
+#[test]
+fn publish_leaves_no_temporary_file_when_the_rename_fails() {
+    let td = TempDir::new().unwrap();
+    let dest = td.path().join("dir_in_the_way");
+    fs::create_dir(&dest).unwrap();
+    assert!(publish_bytes(&dest, b"x", None, true).is_err());
+    let left: Vec<_> = fs::read_dir(td.path()).unwrap().flatten().collect();
+    assert_eq!(left.len(), 1, "a temporary file was left behind");
+}
+
+#[test]
+fn confine_dir_refuses_a_link_that_leads_outside_and_creates_nothing_behind_it() {
+    let td = TempDir::new().unwrap();
+    let root = td.path().join("proj");
+    let outside = td.path().join("outside");
+    fs::create_dir_all(&root).unwrap();
+    fs::create_dir_all(&outside).unwrap();
+    symlink(&outside, root.join("target")).unwrap();
+    let err = confine_dir(&root, &root.join("target/debug"), true).unwrap_err();
+    assert!(
+        format!("{err:#}").contains("resolves outside the project root"),
+        "{err:#}"
+    );
+    assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+}
+
+#[test]
+fn confine_dir_allows_an_inside_link_and_a_linked_root() {
+    let td = TempDir::new().unwrap();
+    let root = td.path().join("proj");
+    fs::create_dir_all(root.join("real_target")).unwrap();
+    symlink(root.join("real_target"), root.join("target")).unwrap();
+    let got = confine_dir(&root, &root.join("target/debug"), true).unwrap();
+    assert!(got.is_dir());
+    assert!(got.starts_with(root.canonicalize().unwrap()));
+    let alias = td.path().join("alias");
+    symlink(&root, &alias).unwrap();
+    confine_dir(&alias, &alias.join("target/debug"), true).unwrap();
+}
+
+#[test]
+fn confine_dir_check_only_does_not_create() {
+    let td = TempDir::new().unwrap();
+    let root = td.path().join("proj");
+    fs::create_dir_all(&root).unwrap();
+    confine_dir(&root, &root.join("target/cpu/debug/.cache"), false).unwrap();
+    assert!(!root.join("target").exists());
+}
+
+#[test]
+fn clear_output_links_clears_each_spelling_of_the_output_operand() {
+    let td = TempDir::new().unwrap();
+    let victim = td.path().join("victim");
+    fs::write(&victim, "ORIGINAL").unwrap();
+    let plant = |name: &str| {
+        let leaf = td.path().join(name);
+        symlink(&victim, &leaf).unwrap();
+        leaf.display().to_string()
+    };
+    let (a, b, c, d, e) = (plant("a"), plant("b"), plant("c"), plant("d"), plant("e"));
+    let spellings: [(&str, Vec<String>); 4] = [
+        ("a", vec!["-o".into(), a.clone()]),
+        ("b", vec![format!("-o{b}")]),
+        ("c", vec!["--output".into(), c.clone()]),
+        ("d", vec![format!("--output={d}")]),
+    ];
+    // Control: an operand that no output flag names is left alone.
+    clear_output_links(["-c".to_string(), e.clone()]).unwrap();
+    assert!(
+        fs::symlink_metadata(&e).is_ok(),
+        "cleared a link no flag named"
+    );
+    for (name, args) in spellings {
+        clear_output_links(&args).unwrap();
+        let gone = fs::symlink_metadata(td.path().join(name)).is_err();
+        assert!(gone, "{args:?} left the link in place");
+    }
+    assert_eq!(fs::read(&victim).unwrap(), b"ORIGINAL");
+}
+
+#[test]
+fn confine_dir_returns_the_canonical_folder_and_refuses_one_others_can_write() {
+    let td = TempDir::new().unwrap();
+    let root = td.path().join("proj");
+    fs::create_dir_all(root.join("real_target")).unwrap();
+    symlink(root.join("real_target"), root.join("target")).unwrap();
+    let got = confine_dir(&root, &root.join("target/debug"), true).unwrap();
+    assert_eq!(got, root.canonicalize().unwrap().join("real_target/debug"));
+    let mode = fs::metadata(&got).unwrap().permissions().mode() & 0o777;
+    assert_eq!(
+        mode & 0o022,
+        0,
+        "a folder the build made is group or world writable"
+    );
+    fs::set_permissions(&got, fs::Permissions::from_mode(0o777)).unwrap();
+    let err = confine_dir(&root, &root.join("target/debug"), true).unwrap_err();
+    assert!(format!("{err:#}").contains("writable by others"), "{err:#}");
+}
+
+#[test]
+fn create_plain_dir_refuses_a_link_leaf() {
+    let td = TempDir::new().unwrap();
+    let real = td.path().join("real");
+    fs::create_dir_all(&real).unwrap();
+    let link = td.path().join("objects");
+    symlink(&real, &link).unwrap();
+    assert!(create_plain_dir(&link).is_err());
+    assert!(create_plain_dir(&td.path().join("fresh/objects")).is_ok());
+}
+
+#[test]
+fn a_folder_that_takes_no_file_is_named_with_the_reason_of_the_system() {
+    let td = TempDir::new().unwrap();
+    let dest = td.path().join("missing/artifact");
+    let text = format!("{:#}", publish_bytes(&dest, b"x", None, true).unwrap_err());
+    let reason = std::io::Error::from_raw_os_error(libc::ENOENT).to_string();
+    assert!(text.contains(&dest.display().to_string()), "{text}");
+    assert!(text.ends_with(&reason), "{text}");
+}

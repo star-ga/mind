@@ -5,6 +5,7 @@
 //! Unit controls for the compiler-child supervisor. Each fixture is a
 //! `/bin/sh -c` program, so no executable file is written (no ETXTBSY race).
 
+use super::status::{describe_status, signal_name};
 use super::*;
 use std::os::unix::process::ExitStatusExt as _;
 use std::process::{Command, Stdio};
@@ -23,6 +24,12 @@ fn spawn_sh(script: &str) -> Child {
         .expect("spawn /bin/sh")
 }
 
+/// A compile: a big image, no time limit, and `grace` milliseconds after a failure.
+fn run(child: Child, grace: u64) -> ChildRun {
+    let grace = Duration::from_millis(grace);
+    supervise(child, &vec![b'a'; BIG], grace, u64::MAX, None)
+}
+
 fn stderr_text(run: &ChildRun) -> String {
     let cap = run.stderr.as_ref().expect("stderr captured");
     assert_eq!(cap.dropped, 0, "a short stderr is kept whole");
@@ -34,7 +41,7 @@ fn stderr_text(run: &ChildRun) -> String {
 #[test]
 fn early_exit_is_reaped_with_its_status_and_stderr() {
     let child = spawn_sh("echo early >&2; exit 3");
-    let run = supervise(child, &vec![b'a'; BIG], Duration::from_secs(5));
+    let run = run(child, 5_000);
     assert!(
         matches!(run.failure, Some(StreamFailure::Write(ref e)) if e.kind() == io::ErrorKind::BrokenPipe),
         "expected a broken-pipe write failure, got {:?}",
@@ -52,7 +59,7 @@ fn early_exit_is_reaped_with_its_status_and_stderr() {
 #[test]
 fn signal_death_is_named_and_maps_to_128_plus_signo() {
     let child = spawn_sh("exec 0<&-; kill -SEGV $$");
-    let run = supervise(child, &vec![b'a'; BIG], Duration::from_secs(5));
+    let run = run(child, 5_000);
     assert!(matches!(run.failure, Some(StreamFailure::Write(_))));
     let Reaped::Exited(status) = &run.reaped else {
         panic!("expected a reaped exit, got {:?}", run.reaped);
@@ -70,7 +77,7 @@ fn signal_death_is_named_and_maps_to_128_plus_signo() {
 fn hung_child_is_killed_after_the_grace_and_reaped() {
     let child = spawn_sh("exec 0<&-; exec sleep 30");
     let start = Instant::now();
-    let run = supervise(child, &vec![b'a'; BIG], Duration::from_millis(200));
+    let run = run(child, 200);
     assert!(
         start.elapsed() < Duration::from_secs(10),
         "bounded reap took {:?}",
@@ -90,7 +97,7 @@ fn descendant_holding_the_pipes_cannot_stall_the_report() {
     // stderr open for 30 s. The outcome must still be reported promptly.
     let child = spawn_sh("exec 0<&-; sleep 30 & exit 4");
     let start = Instant::now();
-    let run = supervise(child, &vec![b'a'; BIG], Duration::from_millis(500));
+    let run = run(child, 500);
     assert!(
         start.elapsed() < Duration::from_secs(10),
         "report stalled on a descendant's pipes: {:?}",
@@ -105,7 +112,7 @@ fn descendant_holding_the_pipes_cannot_stall_the_report() {
 #[test]
 fn stderr_is_bounded_and_the_excess_counted() {
     let child = spawn_sh("head -c 200000 /dev/zero >&2; cat >/dev/null; exit 1");
-    let run = supervise(child, &vec![b'a'; BIG], Duration::from_secs(5));
+    let run = run(child, 5_000);
     assert!(run.failure.is_none(), "{:?}", run.failure);
     let cap = run.stderr.expect("stderr captured");
     assert_eq!(cap.head.len(), STDERR_HEAD_LIMIT);
@@ -123,7 +130,7 @@ fn stderr_keeps_the_head_and_the_tail_in_order() {
          i=0; while [ $i -lt 5000 ]; do echo \"t$i\"; i=$((i+1)); done >&2; \
          echo 'last words' >&2; cat >/dev/null; exit 1",
     );
-    let run = supervise(child, &vec![b'a'; BIG], Duration::from_secs(5));
+    let run = run(child, 5_000);
     assert!(run.failure.is_none(), "{:?}", run.failure);
     let cap = run.stderr.expect("stderr captured");
     assert_eq!(cap.head.len(), STDERR_HEAD_LIMIT);
@@ -155,7 +162,7 @@ fn short_stderr_stays_in_the_head_with_nothing_dropped() {
 fn success_path_returns_the_complete_stdout() {
     let image = vec![b'z'; BIG];
     let child = spawn_sh("cat");
-    let run = supervise(child, &image, Duration::from_secs(5));
+    let run = supervise(child, &image, Duration::from_secs(5), u64::MAX, None);
     assert!(run.failure.is_none(), "{:?}", run.failure);
     let Reaped::Exited(status) = &run.reaped else {
         panic!("expected a reaped exit, got {:?}", run.reaped);

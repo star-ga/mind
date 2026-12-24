@@ -1,0 +1,255 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Folders: the names in a folder, in order, and all `*.mind` files under it.
+//
+// A list of names holds three words for each: address, length, type of the entry.
+
+import front_buf;
+import front_mem;
+import fmt_sys;
+
+// Read the names of a folder. Returns 0 or -errno.
+fn read_names(m: i64, path: i64, l: i64) -> i64 {
+    let fd: i64 = open_folder(path);
+    if fd < 0 {
+        return fd;
+    }
+    let block: i64 = mem_alloc(m, 32768);
+    let mut n: i64 = __mind_sys_getdents64(fd, block, 32768);
+    while n > 0 {
+        let mut at: i64 = 0;
+        while at < n {
+            let e: i64 = block + at;
+            // [0] inode  [8] offset  [16] size of the record (2 bytes)  [18] type  [19] name
+            let size: i64 = __mind_load_i8(e + 16) + __mind_load_i8(e + 17) * 256;
+            let mut len: i64 = 0;
+            while __mind_load_i8(e + 19 + len) != 0 {
+                len = len + 1;
+            }
+            let dot: i64 = __mind_load_i8(e + 19);
+            if dot != 46 || len > 2 || len == 2 && __mind_load_i8(e + 20) != 46 {
+                let name: i64 = mem_alloc(m, len + 1);
+                bytes_copy(name, e + 19, len);
+                __mind_store_i8(name + len, 0);
+                grow_push(l, name);
+                grow_push(l, len);
+                grow_push(l, __mind_load_i8(e + 18))
+            }
+            at = at + size;
+        }
+        n = __mind_sys_getdents64(fd, block, 32768);
+    }
+    close_file(fd);
+    n
+}
+
+fn entry_copy(to: i64, k: i64, from: i64, i: i64) -> i64 {
+    bytes_copy(to + k * 24, from + i * 24, 24)
+}
+
+// Merge the runs [lo, mid) and [mid, hi) of `a` into `b`.
+fn merge_runs(a: i64, b: i64, lo: i64, mid: i64, hi: i64) -> i64 {
+    let mut i: i64 = lo;
+    let mut j: i64 = mid;
+    let mut k: i64 = lo;
+    while k < hi {
+        let mut left: i64 = 0;
+        if i < mid {
+            left = 1;
+            if j < hi {
+                let x: i64 = a + i * 24;
+                let y: i64 = a + j * 24;
+                if bytes_cmp(__mind_load_i64(x), __mind_load_i64(x + 8), __mind_load_i64(y), __mind_load_i64(y + 8)) > 0 {
+                    left = 0;
+                }
+            }
+        }
+        if left == 1 {
+            entry_copy(b, k, a, i);
+            i = i + 1;
+        } else {
+            entry_copy(b, k, a, j);
+            j = j + 1;
+        }
+        k = k + 1;
+    }
+    0
+}
+
+// Sort the names by their bytes: runs of 1, 2, 4 and so on, n log n steps. Returns the
+// address of the sorted entries.
+fn sort_names(m: i64, l: i64) -> i64 {
+    let n: i64 = grow_len(l) / 3;
+    let mut a: i64 = __mind_load_i64(l);
+    let mut b: i64 = mem_alloc(m, n * 24 + 8);
+    let mut run: i64 = 1;
+    while run < n {
+        let mut lo: i64 = 0;
+        while lo < n {
+            let mut mid: i64 = lo + run;
+            let mut hi: i64 = mid + run;
+            if mid > n {
+                mid = n;
+            }
+            if hi > n {
+                hi = n;
+            }
+            merge_runs(a, b, lo, mid, hi);
+            lo = hi;
+        }
+        let t: i64 = a;
+        a = b;
+        b = t;
+        run = run * 2;
+    }
+    a
+}
+
+// `x.mind`. A file with the name `.mind` has no extension.
+fn is_mind_name(a: i64, len: i64) -> i64 {
+    let s: String = ".mind";
+    if len <= s.len {
+        return 0;
+    }
+    bytes_eq(a + len - s.len, s.len, s.addr, s.len)
+}
+
+fn is_folder_entry(state: i64, path: i64, kind: i64) -> i64 {
+    if kind == 4 {
+        return 1;
+    }
+    if kind == 0 || kind == 10 {
+        // A link to a folder is a folder. A loop of links ends with an error of the kernel.
+        if path_kind(state, path, 1) == 2 {
+            return 1;
+        }
+    }
+    0
+}
+
+pub fn push_path(files: i64, a: i64, len: i64) -> i64 {
+    grow_push(files, a);
+    grow_push(files, len)
+}
+
+// Add all `*.mind` files under the folder `path` to the list `files`: address and length of
+// each path, with a 0 byte after it. Returns 0 or -errno: then the last path of the list is the
+// folder that could not be read.
+pub fn walk_folder(m: i64, state: i64, path: i64, len: i64, files: i64) -> i64 {
+    let l: i64 = grow_new(m);
+    let r: i64 = read_names(m, path, l);
+    if r < 0 {
+        push_path(files, path, len);
+        return r;
+    }
+    let n: i64 = grow_len(l) / 3;
+    let sorted: i64 = sort_names(m, l);
+    let mut slash: i64 = 1;
+    if len > 0 && __mind_load_i8(path + len - 1) == 47 {
+        slash = 0;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        let e: i64 = sorted + i * 24;
+        let size: i64 = __mind_load_i64(e + 8);
+        let kind: i64 = __mind_load_i64(e + 16);
+        let mind: i64 = is_mind_name(__mind_load_i64(e), size);
+        if mind == 1 || kind != 8 {
+            let child: i64 = mem_alloc(m, len + size + 2);
+            bytes_copy(child, path, len);
+            __mind_store_i8(child + len, 47);
+            bytes_copy(child + len + slash, __mind_load_i64(e), size);
+            __mind_store_i8(child + len + slash + size, 0);
+            if is_folder_entry(state, child, kind) == 1 {
+                let s: i64 = walk_folder(m, state, child, len + slash + size, files);
+                if s < 0 {
+                    return s;
+                }
+            } else {
+                if mind == 1 {
+                    push_path(files, child, len + slash + size)
+                }
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The name of the folder `inner` (its state is `s`) in the folder `up`, as an entry number of
+// the list. When no name is that folder: the first error of a name whose state is not known,
+// `err_no_file` for a folder that was removed (it has no link), or `err_folder`.
+fn name_in(m: i64, s: i64, up: i64, up_len: i64, l: i64) -> i64 {
+    let t: i64 = stat_new(m);
+    let mut lost: i64 = err_folder();
+    let mut i: i64 = 0;
+    while i * 3 < grow_len(l) {
+        let kind: i64 = grow_get(l, i * 3 + 2);
+        if kind == 4 || kind == 0 {
+            let size: i64 = grow_get(l, i * 3 + 1);
+            let p: i64 = mem_alloc(m, up_len + size + 2);
+            bytes_copy(p, up, up_len);
+            bytes_copy(p + up_len, grow_get(l, i * 3), size);
+            __mind_store_i8(p + up_len + size, 0);
+            let r: i64 = stat_path(t, p, 0);
+            if r == 0 && stat_dev(t) - stat_dev(s) == 0 && stat_ino(t) - stat_ino(s) == 0 {
+                return i;
+            }
+            if r < 0 && lost - err_folder() == 0 {
+                lost = r;
+            }
+        }
+        i = i + 1;
+    }
+    if lost - err_folder() == 0 && stat_links(s) == 0 {
+        return err_no_file();
+    }
+    lost
+}
+
+// The path of the current folder, from its place in each folder above it: there is no call
+// that gives it. Returns the length of the path in `out`, or -errno.
+pub fn current_folder(m: i64, out: i64) -> i64 {
+    let up: i64 = buf_new(m);
+    let s: i64 = stat_new(m);
+    let t: i64 = stat_new(m);
+    let mut tail: i64 = buf_new(m);
+    buf_push_str(up, "./");
+    let mut depth: i64 = 0;
+    while depth < 4096 {
+        let r: i64 = stat_path(s, buf_to_cstr(up), 1);
+        buf_push_str(up, "../");
+        let q: i64 = stat_path(t, buf_to_cstr(up), 1);
+        if r < 0 {
+            return r;
+        }
+        if q < 0 {
+            return q;
+        }
+        if stat_dev(s) - stat_dev(t) == 0 && stat_ino(s) - stat_ino(t) == 0 {
+            if buf_len(tail) == 0 {
+                buf_push_byte(tail, 47)
+            }
+            buf_push_bytes(out, buf_addr(tail), buf_len(tail));
+            return buf_len(out);
+        }
+        let l: i64 = grow_new(m);
+        let e: i64 = read_names(m, buf_addr(up), l);
+        if e < 0 {
+            return e;
+        }
+        let i: i64 = name_in(m, s, buf_addr(up), buf_len(up), l);
+        if i < 0 {
+            return i;
+        }
+        let more: i64 = buf_new(m);
+        buf_push_byte(more, 47);
+        buf_push_bytes(more, grow_get(l, i * 3), grow_get(l, i * 3 + 1));
+        buf_push_bytes(more, buf_addr(tail), buf_len(tail));
+        tail = more;
+        depth = depth + 1;
+    }
+    0 - 36
+}

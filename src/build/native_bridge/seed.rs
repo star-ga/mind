@@ -19,7 +19,10 @@
 //! The environment overrides keep their meaning exactly: when set, the named
 //! file or directory is used as before and the embedded copy is not consulted.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+
+mod unpack;
+pub(super) use unpack::unpacked;
 
 /// The embedded default-profile compiler seed and its committed manifest.
 const DEFAULT_SEED_ELF: &[u8] =
@@ -42,9 +45,8 @@ const STD_MANIFEST: &str =
 const EMBEDDED_STD_SEED: &[(&str, &[u8])] =
     include!(concat!(env!("OUT_DIR"), "/native_std_seed.rs"));
 
-/// The std blob pin hash uses the `sha2` crate: it takes the SHA extensions of
-/// the host when there are any.
-fn sha256_hex(bytes: &[u8]) -> String {
+/// The hash of the std blob pin and of a tool image: `sha2` takes the SHA extensions of the host.
+pub(super) fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::Digest as _;
     sha2::Sha256::digest(bytes)
         .iter()
@@ -291,9 +293,8 @@ fn compiler_has_mark(bounded: bool, mark: &[u8]) -> bool {
 }
 
 /// Resolve the compiler: `MINDC_NATIVE_ELF` when set (it must exist), otherwise
-/// the embedded seed for the requested profile (verified against its pin when
-/// mindc was built), written to a private temporary directory so it can be
-/// executed.
+/// the embedded seed for the requested profile (`build.rs` verified its pin), written to a
+/// private temporary directory so it can be executed.
 pub(super) fn compiler_elf(bounded: bool) -> Result<CompilerElf, String> {
     match &resolved(bounded).0 {
         Seed::Override(path) if path.exists() => Ok(CompilerElf {
@@ -306,44 +307,6 @@ pub(super) fn compiler_elf(bounded: bool) -> Result<CompilerElf, String> {
         )),
         Seed::Embedded(bytes) => unpacked(bytes),
     }
-}
-
-/// Write the embedded seed `bytes` to a new private temporary directory.
-fn unpacked(bytes: &[u8]) -> Result<CompilerElf, String> {
-    let dir = tempfile::Builder::new()
-        .prefix("mindc-native-seed-")
-        .tempdir()
-        .map_err(|e| format!("cannot create a directory for the embedded compiler seed: {e}"))?;
-    let path = dir.path().join("stage1.elf");
-    write_executable(&path, bytes).map_err(|e| {
-        format!(
-            "cannot unpack the embedded compiler seed to '{}': {e}",
-            path.display()
-        )
-    })?;
-    Ok(CompilerElf {
-        path,
-        _unpacked: Some(dir),
-    })
-}
-
-/// Write `bytes` to a new file and mark it owner-executable. The writer is
-/// closed before returning, so no writable descriptor is open at `execve`.
-/// Not synced: the file is run once from the page cache and then removed, and
-/// the `fsync` of 3.4 MB was 10 ms of every native build.
-fn write_executable(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write as _;
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)?;
-    f.write_all(bytes)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        f.set_permissions(std::fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(())
 }
 
 #[cfg(test)]

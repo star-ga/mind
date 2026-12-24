@@ -1,0 +1,249 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A unified diff of two texts, with three lines of context.
+//
+// The edit script comes from the table of longest common subsequences, read from the end: equal
+// lines stay, and an inserted line goes before a deleted one when both are as good. The table
+// has one bit for each cell and is made 32 cells at one time. The equal lines at the end need no cells: the way back takes them first.
+
+import front_buf;
+import front_mem;
+import front_names;
+
+// The numbers of the lines of a text: equal lines have equal numbers. A line ends at `\n` or
+// `\r\n`.
+fn line_names(m: i64, t: i64, a: i64, len: i64) -> i64 {
+    let l: i64 = grow_new(m);
+    let mut from: i64 = 0;
+    while from < len {
+        let mut to: i64 = from;
+        while to < len && __mind_load_i8(a + to) != 10 {
+            to = to + 1;
+        }
+        let mut end: i64 = to;
+        if to < len && to > from && __mind_load_i8(a + to - 1) == 13 {
+            end = to - 1;
+        }
+        grow_push(l, stab_sym(t, a + from, end - from));
+        from = to + 1;
+    }
+    l
+}
+
+// For each line name the places of that name in `new`: `first[name]` and `after[place]`, both
+// one more than the place, 0 = none.
+fn places(mem: i64, new: i64, m: i64, names: i64) -> i64 {
+    let p: i64 = mem_alloc(mem, 16);
+    let first: i64 = mem_zeroed(mem, (names + 1) * 8);
+    let after: i64 = mem_zeroed(mem, (m + 1) * 8);
+    let mut j: i64 = 0;
+    while j < m {
+        let at: i64 = first + grow_get(new, j) * 8;
+        __mind_store_i64(after + j * 8, __mind_load_i64(at));
+        __mind_store_i64(at, j + 1);
+        j = j + 1;
+    }
+    __mind_store_i64(p, first);
+    __mind_store_i64(p + 8, after);
+    p
+}
+
+// Turn the bits of the places of one line name in the row `mask`. A second call clears them.
+fn flip_places(p: i64, mask: i64, name: i64) -> i64 {
+    let after: i64 = __mind_load_i64(p + 8);
+    let mut j: i64 = __mind_load_i64(__mind_load_i64(p) + name * 8);
+    while j > 0 {
+        let at: i64 = mask + ((j - 1) >> 5) * 8;
+        __mind_store_i64(at, __mind_load_i64(at) ^ (1 << ((j - 1) & 31)));
+        j = __mind_load_i64(after + j * 8 - 8);
+    }
+    0
+}
+
+// One row for each old line, one bit for each new line, 32 bits to a word of 4 bytes. A bit is 0
+// where the common part grows by that new line. So where the two lines differ, 1 says that an
+// insert is as good as a delete, or better. The row `v` gives the next one with the matches `x`:
+// `(v + (v & x)) | (v - (v & x))`, with the carry from word to word.
+fn insert_cells(mem: i64, old: i64, n: i64, p: i64, m: i64) -> i64 {
+    let words: i64 = (m + 31) >> 5;
+    let bits: i64 = mem_alloc(mem, n * words * 4 + 8);
+    let mask: i64 = mem_zeroed(mem, words * 8 + 8);
+    let row: i64 = mem_alloc(mem, words * 8 + 8);
+    let full: i64 = 4294967295;
+    let mut w: i64 = 0;
+    while w < words {
+        __mind_store_i64(row + w * 8, full);
+        w = w + 1;
+    }
+    let mut i: i64 = 0;
+    let mut out: i64 = bits;
+    while i < n {
+        flip_places(p, mask, grow_get(old, i));
+        let mut carry: i64 = 0;
+        w = 0;
+        while w < words {
+            let v: i64 = __mind_load_i64(row + w * 8);
+            let u: i64 = v & __mind_load_i64(mask + w * 8);
+            let sum: i64 = v + u + carry;
+            let next: i64 = (sum | (v - u)) & full;
+            carry = sum >> 32;
+            __mind_store_i64(row + w * 8, next);
+            __mind_store_i32(out, next);
+            out = out + 4;
+            w = w + 1;
+        }
+        flip_places(p, mask, grow_get(old, i));
+        i = i + 1;
+    }
+    bits
+}
+
+// The edits from the last to the first: 0 keep, 1 delete, 2 insert.
+fn edits_back(mem: i64, old: i64, new: i64, names: i64) -> i64 {
+    let e: i64 = grow_new(mem);
+    let mut i: i64 = grow_len(old);
+    let mut j: i64 = grow_len(new);
+    while i > 0 && j > 0 && grow_get(old, i - 1) - grow_get(new, j - 1) == 0 {
+        grow_push(e, 0);
+        i = i - 1;
+        j = j - 1;
+    }
+    let m: i64 = j;
+    let words: i64 = (m + 31) >> 5;
+    let bits: i64 = insert_cells(mem, old, i, places(mem, new, m, names), m);
+    while i > 0 || j > 0 {
+        let mut edit: i64 = 1;
+        if i == 0 {
+            edit = 2;
+        }
+        if i > 0 && j > 0 {
+            if grow_get(old, i - 1) - grow_get(new, j - 1) == 0 {
+                edit = 0;
+            } else {
+                let word: i64 = __mind_load_i32(bits + ((i - 1) * words + ((j - 1) >> 5)) * 4);
+                edit = 1 + ((word >> ((j - 1) & 31)) & 1);
+            }
+        }
+        grow_push(e, edit);
+        if edit != 2 {
+            i = i - 1;
+        }
+        if edit != 1 {
+            j = j - 1;
+        }
+    }
+    e
+}
+
+// Put the edits in the order of the text, each with the number of the line before it in both
+// texts: edit, lines of the old text, lines of the new text.
+fn edit_list(mem: i64, back: i64) -> i64 {
+    let l: i64 = grow_new(mem);
+    let mut k: i64 = grow_len(back);
+    let mut i: i64 = 0;
+    let mut j: i64 = 0;
+    while k > 0 {
+        k = k - 1;
+        let edit: i64 = grow_get(back, k);
+        grow_push(l, edit);
+        grow_push(l, i);
+        grow_push(l, j);
+        if edit != 2 {
+            i = i + 1;
+        }
+        if edit != 1 {
+            j = j + 1;
+        }
+    }
+    l
+}
+
+fn next_change(l: i64, from: i64) -> i64 {
+    let n: i64 = grow_len(l) / 3;
+    let mut k: i64 = from;
+    while k < n && grow_get(l, k * 3) == 0 {
+        k = k + 1;
+    }
+    k
+}
+
+fn count_edits(l: i64, from: i64, to: i64, but: i64) -> i64 {
+    let mut n: i64 = 0;
+    let mut k: i64 = from;
+    while k < to {
+        if grow_get(l, k * 3) - but != 0 {
+            n = n + 1;
+        }
+        k = k + 1;
+    }
+    n
+}
+
+// The number of the first line of a hunk in one text, 1 when the line is not in that text.
+fn first_line(l: i64, k: i64, side: i64) -> i64 {
+    if grow_get(l, k * 3) - 3 + side == 0 {
+        return 1;
+    }
+    grow_get(l, k * 3 + side) + 1
+}
+
+fn push_range(out: i64, mark: String, start: i64, count: i64) -> i64 {
+    buf_push_str(out, mark);
+    buf_push_i64(out, start);
+    buf_push_byte(out, 44);
+    buf_push_i64(out, count)
+}
+
+fn push_hunk(out: i64, t: i64, l: i64, old: i64, new: i64, from: i64, to: i64) -> i64 {
+    push_range(out, "@@ -", first_line(l, from, 1), count_edits(l, from, to, 2));
+    push_range(out, " +", first_line(l, from, 2), count_edits(l, from, to, 1));
+    buf_push_str(out, " @@\n");
+    let mut k: i64 = from;
+    while k < to {
+        let edit: i64 = grow_get(l, k * 3);
+        let mut line: i64 = 0;
+        if edit == 2 {
+            line = grow_get(new, grow_get(l, k * 3 + 2));
+            buf_push_byte(out, 43)
+        } else {
+            line = grow_get(old, grow_get(l, k * 3 + 1));
+            buf_push_byte(out, 32 + edit * 13)
+        }
+        buf_push_bytes(out, stab_addr(t, line), stab_len(t, line));
+        buf_push_byte(out, 10);
+        k = k + 1;
+    }
+    0
+}
+
+// Write the hunks from the text `a` to the text `b`. Changes with at most six equal lines
+// between them share one hunk, because their context lines touch.
+pub fn push_diff(mem: i64, out: i64, a: i64, alen: i64, b: i64, blen: i64) -> i64 {
+    let t: i64 = stab_new(mem);
+    let old: i64 = line_names(mem, t, a, alen);
+    let new: i64 = line_names(mem, t, b, blen);
+    let l: i64 = edit_list(mem, edits_back(mem, old, new, stab_count(t)));
+    let n: i64 = grow_len(l) / 3;
+    let mut first: i64 = next_change(l, 0);
+    while first < n {
+        let mut last: i64 = first;
+        let mut next: i64 = next_change(l, first + 1);
+        while next < n && next - last <= 7 {
+            last = next;
+            next = next_change(l, next + 1);
+        }
+        let mut from: i64 = first - 3;
+        if from < 0 {
+            from = 0;
+        }
+        let mut to: i64 = last + 4;
+        if to > n {
+            to = n;
+        }
+        push_hunk(out, t, l, old, new, from, to);
+        first = next;
+    }
+    0
+}

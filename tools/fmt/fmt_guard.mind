@@ -1,0 +1,235 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The guard of each write: the new text is the same program.
+//
+// The new text is parsed. Its tokens, its tree and its comments are compared with those of the
+// old text. The check knows nothing of the printer, so a printer fault becomes a refusal and
+// never a changed program.
+//
+// guard: [0] reader of the old text  [8] reader of the new text  [16] offset of the refusal
+//        [24] its reason (buffer)
+
+import front_buf;
+import front_mem;
+import front_nodes;
+import front_shape;
+import front_state;
+import fmt_directive;
+import fmt_flat;
+import fmt_token;
+
+pub fn guard_new(m: i64) -> i64 {
+    let g: i64 = mem_zeroed(m, 32);
+    __mind_store_i64(g, reader_new(m));
+    __mind_store_i64(g + 8, reader_new(m));
+    __mind_store_i64(g + 24, buf_new(m));
+    g
+}
+
+pub fn guard_reader(g: i64) -> i64 {
+    __mind_load_i64(g)
+}
+pub fn guard_offset(g: i64) -> i64 {
+    __mind_load_i64(g + 16)
+}
+pub fn guard_reason(g: i64) -> i64 {
+    __mind_load_i64(g + 24)
+}
+
+fn guard_refuse(g: i64, at: i64, s: String) -> i64 {
+    let b: i64 = guard_reason(g);
+    __mind_store_i64(g + 16, at);
+    buf_set_len(b, 0);
+    buf_push_str(b, s);
+    1
+}
+
+// The next token that counts as a word of the program. `;` and `,` separate: the tree has
+// their effect.
+fn next_word(r: i64) -> i64 {
+    let mut t: i64 = tok_next(r);
+    while t == 59 || t == 44 {
+        t = tok_next(r);
+    }
+    t
+}
+
+fn token_text_is(text: i64, r: i64, s: String) -> i64 {
+    bytes_eq(text + tok_start(r), tok_end(r) - tok_start(r), s.addr, s.len)
+}
+
+// Compare the tokens. The layout may write `use` as `import`, `::` as `.` in that path, and
+// `[T]` as `&[T]`. Returns the offset of the first word that is lost or changed, or -1.
+fn token_diff(g: i64, x: i64, y: i64) -> i64 {
+    let old: i64 = st_text(x);
+    let new: i64 = st_text(y);
+    let a: i64 = __mind_load_i64(g);
+    let b: i64 = __mind_load_i64(g + 8);
+    reader_open_all(a, old, st_len(x), st_blocks(x));
+    reader_open_all(b, new, st_len(y), st_blocks(y));
+    let mut last: i64 = 0;
+    let mut t: i64 = next_word(a);
+    while t != 0 {
+        let mut u: i64 = next_word(b);
+        if u == 38 && t != 38 {
+            u = next_word(b);
+        }
+        let from: i64 = tok_start(a);
+        let size: i64 = tok_end(a) - from;
+        if t - u != 0 {
+            if t - tok_path() != 0 || u != 46 {
+                return from;
+            }
+        } else {
+            if t >= 256 && bytes_eq(old + from, size, new + tok_start(b), tok_end(b) - tok_start(b)) == 0 {
+                if token_text_is(old, a, "use") == 0 || token_text_is(new, b, "import") == 0 {
+                    return from;
+                }
+            }
+        }
+        last = from;
+        t = next_word(a);
+    }
+    if next_word(b) != 0 {
+        return last;
+    }
+    0 - 1
+}
+
+fn refuse_token(g: i64, old: i64, len: i64, at: i64) -> i64 {
+    let r: i64 = __mind_load_i64(g);
+    let b: i64 = guard_reason(g);
+    guard_refuse(g, at, "`");
+    reader_open(r, old, at, len);
+    tok_next(r);
+    buf_push_bytes(b, old + tok_start(r), tok_end(r) - tok_start(r));
+    buf_push_str(b, "` would be lost or changed");
+    1
+}
+
+// The offset in the old text of the word that stands at `at` in the new text. Both hold the
+// same words.
+pub fn old_place(g: i64, a: i64, b: i64, at: i64) -> i64 {
+    let r: i64 = __mind_load_i64(g);
+    let s: i64 = __mind_load_i64(g + 8);
+    reader_open_all(r, st_text(a), st_len(a), st_blocks(a));
+    reader_open_all(s, st_text(b), st_len(b), st_blocks(b));
+    let mut t: i64 = next_word(r);
+    let mut u: i64 = next_word(s);
+    while t != 0 && u != 0 && tok_start(s) < at {
+        t = next_word(r);
+        u = next_word(s);
+    }
+    tok_start(r)
+}
+
+fn note_text_diff(a: i64, b: i64, k: i64) -> i64 {
+    let x: i64 = st_comments(a);
+    let y: i64 = st_comments(b);
+    let from: i64 = st_src(a) + grow_get(x, k + 1);
+    let to: i64 = st_src(b) + grow_get(y, k + 1);
+    let n: i64 = trim_end(from, 0, grow_get(x, k + 2));
+    let m: i64 = trim_end(to, 0, grow_get(y, k + 2));
+    1 - bytes_eq(from, n, to, m)
+}
+
+// The offset of the first comment that is lost or changed, or -1. Blanks at the end of a
+// comment are layout.
+fn comment_diff(a: i64, b: i64) -> i64 {
+    let x: i64 = st_comments(a);
+    let y: i64 = st_comments(b);
+    let n: i64 = grow_len(x);
+    let mut k: i64 = 0;
+    while k < n {
+        if k >= grow_len(y) {
+            return grow_get(x, k + 1);
+        }
+        if note_text_diff(a, b, k) == 1 {
+            return grow_get(x, k + 1);
+        }
+        k = k + 3;
+    }
+    if grow_len(y) > n {
+        return st_len(a);
+    }
+    0 - 1
+}
+
+// The offset of the first `// mind:` line that the compiler reads in one of the texts only, or
+// -1. The comments are the same, so the old text has the line.
+fn directive_diff(a: i64, b: i64) -> i64 {
+    let lost: i64 = active_set(st_src(a), st_len(a)) ^ active_set(st_src(b), st_len(b));
+    let notes: i64 = st_comments(a);
+    if lost == 0 {
+        return 0 - 1;
+    }
+    let mut k: i64 = 0;
+    while k < grow_len(notes) {
+        let from: i64 = grow_get(notes, k + 1);
+        let len: i64 = trim_end(st_src(a) + from, 0, grow_get(notes, k + 2));
+        if directive_of(st_src(a) + from, len) & lost != 0 {
+            return from;
+        }
+        k = k + 3;
+    }
+    0
+}
+
+// Compare the new text, which the parser `b` has read, with the program `items` of the parser
+// `a`. Returns 0 when the program and its comments are the same, 1 when not.
+pub fn guard_check(g: i64, a: i64, items: i64, b: i64, new_items: i64) -> i64 {
+    let word: i64 = token_diff(g, a, b);
+    if word >= 0 {
+        return refuse_token(g, st_text(a), st_len(a), word);
+    }
+    if st_err(b) != 0 {
+        guard_refuse(g, old_place(g, a, b, st_err_pos(b)), "the new text does not parse: at offset ");
+        let r: i64 = guard_reason(g);
+        buf_push_i64(r, st_err_pos(b));
+        buf_push_str(r, ": ");
+        buf_push_bytes(r, buf_addr(st_err_text(b)), buf_len(st_err_text(b)));
+        return 1;
+    }
+    let n: i64 = ivec_len(items);
+    let mut i: i64 = 0;
+    while i < n {
+        let one: i64 = ivec_get(items, i);
+        let mut same: i64 = 0;
+        if i < ivec_len(new_items) {
+            if tree_diff(a, one, b, ivec_get(new_items, i)) == 0 {
+                same = 1;
+            }
+        }
+        if same == 0 {
+            return guard_refuse(g, node_start(a, one), "the new text has another meaning");
+        }
+        i = i + 1;
+    }
+    if ivec_len(new_items) > n {
+        return guard_refuse(g, st_len(a), "the new text has more items");
+    }
+    let note: i64 = comment_diff(a, b);
+    if note >= 0 {
+        return guard_refuse(g, note, "a comment would be lost or changed");
+    }
+    let line: i64 = directive_diff(a, b);
+    if line >= 0 {
+        return guard_refuse(g, line, "a `// mind:` line would be switched on or off");
+    }
+    0
+}
+
+// The two printed texts differ: a second pass would change the file again.
+pub fn guard_again(g: i64, a: i64, b: i64, out: i64, again: i64) -> i64 {
+    let mut n: i64 = buf_len(out);
+    if buf_len(again) < n {
+        n = buf_len(again);
+    }
+    let mut i: i64 = 0;
+    while i < n && __mind_load_i8(buf_addr(out) + i) - __mind_load_i8(buf_addr(again) + i) == 0 {
+        i = i + 1;
+    }
+    guard_refuse(g, old_place(g, a, b, i), "a second pass would change the text again")
+}

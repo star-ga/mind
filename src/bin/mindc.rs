@@ -747,7 +747,7 @@ fn mindc_main() {
         DiagnosticFormat::parse(&cli.compile.diagnostic_format).unwrap_or(DiagnosticFormat::Human);
     let color_choice = resolve_color_choice(&cli.compile.color);
     let emitter = DiagnosticEmitter::new(diagnostic_format, color_choice);
-    let source = match fs::read_to_string(&input) {
+    let source = match emitter.read_source(&input) {
         Ok(src) => src,
         Err(err) => {
             eprintln!("failed to read {}: {err}", input);

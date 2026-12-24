@@ -15,6 +15,7 @@
 //! Structured diagnostics for the Core v1 compiler pipeline.
 
 pub mod capability;
+mod directives;
 pub mod refusal;
 pub mod toolchain;
 
@@ -22,6 +23,8 @@ use std::fmt::Write as _;
 use std::io::{IsTerminal, Write};
 
 use colored::Colorize;
+
+pub(crate) use directives::{inactive_directives, warn_inactive_directives};
 use serde::Serialize;
 
 /// Severity level for diagnostics.

@@ -167,6 +167,11 @@ compiler's own source carries it, so the compiler stays on the bump allocator.
 `// mind: native_opt = full` stays a directive of line 1; both lines can be
 present (opt-level on line 1, allocator on line 2).
 
+Any other `// mind: ...` line has no effect: one below an empty line or below code,
+one with an indent, one with blanks behind it, one with another text, and one in
+an imported module. `mindc check` and each build print a warning with its file,
+line and column. The warning changes no image and no exit status.
+
 Contract of a RECLAIM image: pass only 0 or a live block to `__mind_free` and
 `__mind_realloc`; never use a block after it is freed. A double free is
 undefined. Blocks are

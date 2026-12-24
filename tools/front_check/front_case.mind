@@ -245,6 +245,21 @@ pub fn many_parts(t: i64, head: String, part: String, tail: String, want: i64) -
     repeated(t, head, part, tail, "", 200000, want)
 }
 
+// The scan finds `want` comments.
+pub fn notes_are(t: i64, a: String, want: i64) -> i64 {
+    let x: i64 = __mind_load_i64(t);
+    st_open(x, a.addr, a.len);
+    parse_source(x);
+    let got: i64 = buf_new(st_mem(x));
+    let n: i64 = grow_len(st_comments(x)) / 3;
+    buf_push_i64(got, n);
+    let mut good: i64 = 0;
+    if n == want {
+        good = 1;
+    }
+    case_result(t, good, a.addr, a.len, buf_addr(got), buf_len(got))
+}
+
 // The value of the first item, a `let`, starts at the offset `want`.
 pub fn value_starts(t: i64, a: String, want: i64) -> i64 {
     let x: i64 = __mind_load_i64(t);

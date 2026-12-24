@@ -150,7 +150,6 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ("src/eval/mlir_export.rs", 1392),
     ("src/eval/mod.rs", 3603), // 2026-12-23: -12, the bindings of the tensor names moved to src/eval/grad_env.rs; 2026-12-22: the statement arms of a region moved to one call; 2026-12-20: join of rows 215 (-10) and 209 (+5; its array push moved to src/eval/zeroed_array.rs)
     ("src/eval/stdlib/tensor.rs", 1097),
-    ("src/fmt/printer.rs", 2180), // 2026-12-19: -19, the map and set literal printing moved to src/fmt/printer/brace_lit.rs
     ("src/ir/compact/parse.rs", 967),
     ("src/ir/compact/v2/binary.rs", 960),
     ("src/ir/compact/v2/map_tests.rs", 917),
@@ -167,7 +166,7 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ("src/opt/native_opt.rs", 1126),
     ("src/opt/scev.rs", 871),
     ("src/parser/expand_bimap.rs", 1836),
-    ("src/parser/mod.rs", 5820), // 2026-12-19: -46, the brace literal parser moved to src/parser/block_expr.rs; 2026-12-06: -30 on the base 5896, the E1108 limits live in src/parser/limits.rs
+    ("src/parser/mod.rs", 5541), // 2026-12-23: -279, the invariant block moved to src/parser/invariant.rs, and the comment scan (src/parser/source_scan.rs) is the one reader of comments; 2026-12-19: -46, the brace literal parser moved to src/parser/block_expr.rs; 2026-12-06: -30 on the base 5896, the E1108 limits live in src/parser/limits.rs
     ("src/project/mod.rs", 3169),
     ("src/type_checker/mod.rs", 6474),
     ("src/type_checker/resolve.rs", 1277),

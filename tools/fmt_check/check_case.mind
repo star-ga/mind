@@ -1,0 +1,194 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The cases of the formatter: each one gives a text and the exact answer.
+//
+// ck: [0] formatter  [8] cases  [16] failed  [24] memory  [32] guard  [40], [48] parsers
+//     [56] 1 = print each failure
+
+import front_buf;
+import front_mem;
+import front_scan;
+import front_state;
+import front_stmt;
+import fmt_config;
+import fmt_core;
+import fmt_diff;
+import fmt_guard;
+import fmt_stream;
+
+pub fn check_new() -> i64 {
+    let m: i64 = mem_new();
+    let t: i64 = mem_zeroed(m, 64);
+    __mind_store_i64(t, fm_new(m, 4));
+    __mind_store_i64(t + 24, mem_new());
+    __mind_store_i64(t + 32, guard_new(m));
+    __mind_store_i64(t + 40, st_new());
+    __mind_store_i64(t + 48, st_new());
+    __mind_store_i64(t + 56, 1);
+    t
+}
+
+pub fn check_count(t: i64) -> i64 {
+    __mind_load_i64(t + 8)
+}
+pub fn check_failed(t: i64) -> i64 {
+    __mind_load_i64(t + 16)
+}
+pub fn check_quiet(t: i64, quiet: i64) -> i64 {
+    __mind_store_i64(t + 56, 1 - quiet);
+    0
+}
+
+pub fn text_new(t: i64) -> i64 {
+    buf_new(__mind_load_i64(t + 24))
+}
+
+pub fn case_begin(t: i64) -> i64 {
+    mem_reset(__mind_load_i64(t + 24));
+    __mind_store_i64(t + 8, check_count(t) + 1);
+    text_new(t)
+}
+
+fn push_part(b: i64, name: String, a: i64, len: i64) -> i64 {
+    buf_push_str(b, name);
+    buf_push_bytes(b, a, len);
+    buf_push_str(b, "|\n")
+}
+
+// The answer `got` must be `want`, byte for byte.
+pub fn expect_text(t: i64, src: i64, len: i64, got: i64, want: String) -> i64 {
+    expect_bytes(t, src, len, got, want.addr, want.len)
+}
+
+pub fn expect_bytes(t: i64, src: i64, len: i64, got: i64, want: i64, want_len: i64) -> i64 {
+    if bytes_eq(buf_addr(got), buf_len(got), want, want_len) == 1 {
+        return 0;
+    }
+    __mind_store_i64(t + 16, check_failed(t) + 1);
+    if __mind_load_i64(t + 56) == 1 {
+        let b: i64 = text_new(t);
+        push_part(b, "FAILED: |", src, len);
+        push_part(b, "    got: |", buf_addr(got), buf_len(got));
+        push_part(b, "   want: |", want, want_len);
+        write_buf(1, b)
+    }
+    1
+}
+
+// The answer for a text: `ok` with no change, the new text, or the message of a refusal.
+pub fn answer(t: i64, a: i64, len: i64) -> i64 {
+    let f: i64 = __mind_load_i64(t);
+    let r: i64 = format_source(f, a, len);
+    let b: i64 = text_new(t);
+    if r == 0 {
+        buf_push_str(b, "ok")
+    }
+    if r == 1 {
+        buf_push_bytes(b, buf_addr(fm_text(f)), buf_len(fm_text(f)))
+    }
+    if r == 2 {
+        buf_push_bytes(b, buf_addr(fm_message(f)), buf_len(fm_message(f)))
+    }
+    b
+}
+
+pub fn same_buf(t: i64, b: i64) -> i64 {
+    expect_text(t, buf_addr(b), buf_len(b), answer(t, buf_addr(b), buf_len(b)), "ok")
+}
+
+// The text is canonical.
+pub fn same(t: i64, s: String) -> i64 {
+    let b: i64 = case_begin(t);
+    buf_push_str(b, s);
+    same_buf(t, b)
+}
+
+// `s` is canonical in the body of a function.
+pub fn stays(t: i64, s: String) -> i64 {
+    let b: i64 = case_begin(t);
+    buf_push_str(b, "fn f() {\n    ");
+    let mut i: i64 = 0;
+    while i < s.len {
+        let c: i64 = __mind_load_i8(s.addr + i);
+        buf_push_byte(b, c);
+        if c == 10 {
+            buf_push_str(b, "    ")
+        }
+        i = i + 1;
+    }
+    buf_push_str(b, "\n}\n");
+    same_buf(t, b)
+}
+
+// The text `s` becomes `want`, and `want` is canonical.
+pub fn becomes(t: i64, s: String, want: String) -> i64 {
+    case_begin(t);
+    expect_text(t, s.addr, s.len, answer(t, s.addr, s.len), want);
+    same(t, want)
+}
+
+// The text `s` is refused with the message `want`.
+pub fn refused(t: i64, s: String, want: String) -> i64 {
+    case_begin(t);
+    expect_text(t, s.addr, s.len, answer(t, s.addr, s.len), want)
+}
+
+// The guard compares two texts. `want` is `ok`, or `line:column: reason`.
+pub fn guards(t: i64, before: String, after: String, want: String) -> i64 {
+    let a: i64 = __mind_load_i64(t + 40);
+    let b: i64 = __mind_load_i64(t + 48);
+    let g: i64 = __mind_load_i64(t + 32);
+    let got: i64 = case_begin(t);
+    st_open(a, before.addr, before.len);
+    let items: i64 = parse_source(a);
+    st_open(b, after.addr, after.len);
+    let fresh: i64 = parse_source(b);
+    if guard_check(g, a, items, b, fresh) == 0 {
+        buf_push_str(got, "ok")
+    } else {
+        buf_push_i64(got, line_of(a, guard_offset(g)) + 1);
+        buf_push_byte(got, 58);
+        buf_push_i64(got, column_of(a, guard_offset(g)));
+        buf_push_str(got, ": ");
+        buf_push_bytes(got, buf_addr(guard_reason(g)), buf_len(guard_reason(g)))
+    }
+    expect_text(t, after.addr, after.len, got, want)
+}
+
+// `out` is the first pass over `src`, and `more` a second one that differs.
+pub fn again(t: i64, src: String, out: String, more: String, want: String) -> i64 {
+    let a: i64 = __mind_load_i64(t + 40);
+    let b: i64 = __mind_load_i64(t + 48);
+    let g: i64 = __mind_load_i64(t + 32);
+    let got: i64 = case_begin(t);
+    st_open(a, src.addr, src.len);
+    parse_source(a);
+    st_open(b, out.addr, out.len);
+    parse_source(b);
+    let x: i64 = text_new(t);
+    let y: i64 = text_new(t);
+    buf_push_str(x, out);
+    buf_push_str(y, more);
+    guard_again(g, a, b, x, y);
+    buf_push_i64(got, line_of(a, guard_offset(g)) + 1);
+    buf_push_byte(got, 58);
+    buf_push_i64(got, column_of(a, guard_offset(g)));
+    buf_push_str(got, ": ");
+    buf_push_bytes(got, buf_addr(guard_reason(g)), buf_len(guard_reason(g)));
+    expect_text(t, src.addr, src.len, got, want)
+}
+
+pub fn differs(t: i64, old: String, new: String, want: String) -> i64 {
+    let got: i64 = case_begin(t);
+    push_diff(__mind_load_i64(t + 24), got, old.addr, old.len, new.addr, new.len);
+    expect_text(t, new.addr, new.len, got, want)
+}
+
+// The text of a `Mind.toml` gives the width `want`.
+pub fn width_is(t: i64, s: String, want: String) -> i64 {
+    let got: i64 = case_begin(t);
+    buf_push_i64(got, config_width(__mind_load_i64(t + 24), s.addr, s.len));
+    expect_text(t, s.addr, s.len, got, want)
+}

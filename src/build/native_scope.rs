@@ -134,6 +134,24 @@ impl NativeSourceSet {
         }
     }
 
+    /// Warn for each `// mind: …` line of the user sources that has no effect.
+    pub fn warn_inactive_directives(&self) {
+        let warn = |source: &[u8], path: &std::path::Path, imported: bool| {
+            // Other bytes than UTF-8 are refused by name later.
+            if let Ok(text) = std::str::from_utf8(source) {
+                crate::diagnostics::warn_inactive_directives(text, path, imported);
+            }
+        };
+        match self {
+            NativeSourceSet::SingleFile { source, path } => warn(source, path, false),
+            NativeSourceSet::Project { sources } => {
+                sources
+                    .iter()
+                    .for_each(|s| warn(&s.source, &s.path, !s.is_entry));
+            }
+        }
+    }
+
     /// The module path owning the entry, for diagnostics and the entry root rule.
     pub fn entry_module(&self) -> Option<&str> {
         match self {

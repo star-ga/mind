@@ -10,6 +10,8 @@
 //! pair into the condition and the message, as `assert cond, "msg"` spells them,
 //! and refuses any other tuple condition, including `assert(cond, 9)`. The
 //! formatter keeps printing the form as `assert (cond, "msg")`, as it always did.
+//!
+//! The form without parentheses has the same rule for its second operand: `"msg"` or `b"msg"`.
 
 mod common;
 
@@ -65,6 +67,73 @@ fn a_tuple_condition_is_refused() {
     );
     assert!(!out.status.success(), "must not pass: {text}");
     assert!(text.contains("not a tuple"), "{text}");
+}
+
+/// `assert x, b"k"` lost its message: the parser read `b"k"` as a statement of its own.
+#[test]
+fn a_byte_string_is_a_message_in_both_forms() {
+    for (n, form) in [
+        "assert x == 2, b\"x must be 2\";",
+        "assert (x == 2, b\"x must be 2\");",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let in_function = format!(
+            "fn g(x: i64) -> i64 {{\n    {form}\n    return x;\n}}\n\n#[test]\nfn t() {{\n    \
+             let x: i64 = g(3);\n}}\n"
+        );
+        let in_test = format!("#[test]\nfn t() {{\n    let x: i64 = 3;\n    {form}\n}}\n");
+        for (place, source) in [("function", in_function), ("test", in_test)] {
+            let run = |name: &str, source: &str| {
+                let path = write(&format!("assert_bytes_{place}_{n}"), name, source);
+                let out = Command::new(common::mindc_bin())
+                    .arg("test")
+                    .arg(&path)
+                    .output()
+                    .expect("run mindc test");
+                let text = [out.stdout, out.stderr].concat();
+                let text = String::from_utf8_lossy(&text).into_owned();
+                (out.status.code(), text)
+            };
+            let (code, text) = run("false.mind", &source);
+            assert_eq!(code, Some(1), "{place}, {form}: {text}");
+            assert!(text.contains("x must be 2"), "{place}, {form}: {text}");
+            let (code, text) = run("true.mind", &source.replace('3', "2"));
+            assert_eq!(code, Some(0), "{place}, {form}: {text}");
+
+            let format = |text: &str| libmind::fmt::format_source(text, &Default::default());
+            assert_eq!(format(&source).expect("formats"), source);
+        }
+    }
+}
+
+#[test]
+fn a_second_operand_that_is_no_string_is_refused_at_its_place() {
+    for operand in ["9", "x", "-1", "f(b\"k\")", "c\"k\"", "return x"] {
+        for gap in [" ", "\n        "] {
+            let source =
+                format!("fn f(x: i64) -> i64 {{\n    assert x == 2,{gap}{operand};\n    x\n}}\n");
+            let errors = libmind::parser::parse(&source).expect_err(&source);
+            let text = errors[0].to_string();
+            assert!(
+                text.contains("second operand must be a string message"),
+                "{source}: {text}"
+            );
+            let want = source.find(',').expect("comma") + 1 + gap.len();
+            assert_eq!(errors[0].offset, want, "{source}");
+        }
+    }
+    // A last comma has nothing behind it that could be lost.
+    for end in [",;", ", }"] {
+        let source = format!("fn f(x: i64) {{\n    assert x == 2{end}");
+        let source = if end.ends_with('}') {
+            source
+        } else {
+            source + "\n}"
+        };
+        assert!(libmind::parser::parse(&source).is_ok(), "{source}");
+    }
 }
 
 #[test]

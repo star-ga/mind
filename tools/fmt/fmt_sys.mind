@@ -1,0 +1,228 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Files, folders and streams on the system calls of the kernel.
+//
+// A result below 0 is `-errno`.
+
+import front_buf;
+import front_mem;
+import fmt_stream;
+
+// The numbers of Linux on x86-64.
+fn at_cwd() -> i64 {
+    0 - 100
+}
+fn flags_read() -> i64 {
+    524288
+}
+fn flags_folder() -> i64 {
+    589824
+}
+fn flags_create_new() -> i64 {
+    524481
+}
+
+pub fn err_no_file() -> i64 {
+    0 - 2
+}
+pub fn err_changed() -> i64 {
+    0 - 20003
+}
+pub fn err_kept() -> i64 {
+    0 - 20004
+}
+pub fn err_link() -> i64 {
+    0 - 20005
+}
+pub fn err_gone() -> i64 {
+    0 - 20007
+}
+pub fn err_long() -> i64 {
+    0 - 20008
+}
+pub fn err_folder() -> i64 {
+    0 - 20006
+}
+
+pub fn stat_new(m: i64) -> i64 {
+    mem_zeroed(m, 256)
+}
+pub fn stat_dev(s: i64) -> i64 {
+    __mind_load_i64(s)
+}
+pub fn stat_ino(s: i64) -> i64 {
+    __mind_load_i64(s + 8)
+}
+pub fn stat_links(s: i64) -> i64 {
+    __mind_load_i64(s + 16)
+}
+pub fn stat_mode(s: i64) -> i64 {
+    __mind_load_i32(s + 24)
+}
+pub fn stat_uid(s: i64) -> i64 {
+    __mind_load_i32(s + 28) & 4294967295
+}
+pub fn stat_gid(s: i64) -> i64 {
+    __mind_load_i32(s + 32) & 4294967295
+}
+
+// The type bits of a mode.
+fn mode_type(mode: i64) -> i64 {
+    (mode >> 12) & 15
+}
+
+// The state of the file behind a path. `follow` = 0 gives the state of a link.
+pub fn stat_path(s: i64, path: i64, follow: i64) -> i64 {
+    __mind_sys_newfstatat(at_cwd(), path, s, (1 - follow) * 256)
+}
+
+// 1 a file, 2 a folder, 3 a link, 0 another thing, -errno when there is none.
+pub fn path_kind(s: i64, path: i64, follow: i64) -> i64 {
+    let r: i64 = stat_path(s, path, follow);
+    if r < 0 {
+        return r;
+    }
+    let t: i64 = mode_type(stat_mode(s));
+    if t == 8 {
+        return 1;
+    }
+    if t == 4 {
+        return 2;
+    }
+    if t == 10 {
+        return 3;
+    }
+    0
+}
+
+// Add the bytes of the file `path` to the buffer. Returns 0 or -errno.
+pub fn read_file(s: i64, path: i64, b: i64) -> i64 {
+    let fd: i64 = open_file(path);
+    if fd < 0 {
+        return fd;
+    }
+    let mut size: i64 = 0;
+    if __mind_sys_fstat(fd, s) == 0 {
+        size = __mind_load_i64(s + 48) + 1;
+    }
+    let r: i64 = read_stream(fd, b, size);
+    __mind_sys_close(fd);
+    r
+}
+
+// Do the files with the states `s` and `t` have another owner or another group?
+pub fn has_other_owner(s: i64, t: i64) -> i64 {
+    if stat_uid(s) - stat_uid(t) != 0 || stat_gid(s) - stat_gid(t) != 0 {
+        return 1;
+    }
+    0
+}
+
+// The words of the kernel for an error, as other tools print them.
+fn push_error_words(b: i64, n: i64) -> i64 {
+    if n == 1 {
+        return buf_push_str(b, "Operation not permitted");
+    }
+    if n == 2 {
+        return buf_push_str(b, "No such file or directory");
+    }
+    if n == 5 {
+        return buf_push_str(b, "Input/output error");
+    }
+    if n == 13 {
+        return buf_push_str(b, "Permission denied");
+    }
+    if n == 16 {
+        return buf_push_str(b, "Device or resource busy");
+    }
+    if n == 17 {
+        return buf_push_str(b, "File exists");
+    }
+    if n == 20 {
+        return buf_push_str(b, "Not a directory");
+    }
+    if n == 21 {
+        return buf_push_str(b, "Is a directory");
+    }
+    if n == 23 || n == 24 {
+        return buf_push_str(b, "Too many open files");
+    }
+    if n == 26 {
+        return buf_push_str(b, "Text file busy");
+    }
+    if n == 27 {
+        return buf_push_str(b, "File too large");
+    }
+    if n == 28 {
+        return buf_push_str(b, "No space left on device");
+    }
+    if n == 30 {
+        return buf_push_str(b, "Read-only file system");
+    }
+    if n == 36 {
+        return buf_push_str(b, "File name too long");
+    }
+    if n == 40 {
+        return buf_push_str(b, "Too many levels of symbolic links");
+    }
+    if n == 122 {
+        return buf_push_str(b, "Disk quota exceeded");
+    }
+    if n == 6 {
+        return buf_push_str(b, "No such device or address");
+    }
+    if n == 12 {
+        return buf_push_str(b, "Cannot allocate memory");
+    }
+    buf_push_str(b, "The system refused")
+}
+
+// The words for an error of this program, or 0 when it is one of the kernel.
+fn push_own_error(b: i64, r: i64) -> i64 {
+    if r - err_read() == 0 {
+        return 1 + buf_push_str(b, "the read failed, and the system error is not known here");
+    }
+    if r - err_write() == 0 {
+        return 1 + buf_push_str(b, "the write failed, and the system error is not known here");
+    }
+    if r - err_changed() == 0 {
+        return 1 + buf_push_str(b, "the file changed after it was read, so it stays as it is now");
+    }
+    if r - err_link() == 0 {
+        return 1 + buf_push_str(b, "the path of the file behind the link is not known");
+    }
+    if r - err_gone() == 0 {
+        return 1 + buf_push_str(b, "another program removed or replaced the new file, so the file stays as it is");
+    }
+    if r - err_long() == 0 {
+        return 1 + buf_push_str(b, "the file has another owner or group, so it is written in place, and that needs a name of at most 245 bytes");
+    }
+    if r - err_folder() == 0 {
+        return 1 + buf_push_str(b, "the name of the folder is not known");
+    }
+    0
+}
+
+pub fn push_errno(b: i64, r: i64) -> i64 {
+    if push_own_error(b, r) != 0 {
+        return 0;
+    }
+    push_error_words(b, 0 - r);
+    buf_push_str(b, " (os error ");
+    buf_push_i64(b, 0 - r);
+    buf_push_str(b, ")")
+}
+
+pub fn open_file(path: i64) -> i64 {
+    __mind_sys_openat(at_cwd(), path, flags_read(), 0)
+}
+
+pub fn open_folder(path: i64) -> i64 {
+    __mind_sys_openat(at_cwd(), path, flags_folder(), 0)
+}
+
+pub fn close_file(fd: i64) -> i64 {
+    __mind_sys_close(fd)
+}

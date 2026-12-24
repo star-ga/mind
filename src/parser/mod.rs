@@ -28,19 +28,25 @@ use crate::types::ConvPadding;
 
 mod assert;
 mod block_expr;
+pub(crate) mod directives;
 mod dotted_field;
 mod eval_imports;
 mod head;
+mod invariant;
 mod lexeme;
+pub(crate) use lexeme::INT_SUFFIXES;
 pub mod limits;
 mod paths;
 pub(crate) use eval_imports::parse_with_imports;
 pub(crate) mod expand_bimap;
+pub(crate) mod source_scan;
 mod spelling;
 mod trivia;
 pub(crate) use eval_imports::{EvalImportRef, EvalImportRefKind, EvalParsedModule};
+pub(crate) use source_scan::{Region, char_literal_end, scan_regions, string_literal_end};
+use trivia::Code;
+pub(crate) use trivia::blank_comments;
 pub use trivia::{Trivia, TriviaKind, TriviaStream, parse_for_format};
-use trivia::{TriviaCollector, strip_comments_with_trivia};
 
 /// Diagnostic for bitwise operators in a build without `std-surface`.
 ///
@@ -107,6 +113,8 @@ pub(crate) struct P<'a> {
     /// precede the fn bodies that call into them, so the set is complete in
     /// time. A small `Vec` keeps linear `contains` at its nanosecond floor.
     invariants: Vec<String>,
+    /// The start and the end of each field value of an `invariant` block (`invariant.rs`).
+    field_values: std::collections::BTreeMap<usize, usize>,
     /// Enum type names declared in this module. A dotted reference whose first
     /// segment is one of these is a VARIANT access `Enum.Variant`, normalised to
     /// the canonical `Enum::Variant` — both as a value (`Color.Red`) and in a
@@ -317,6 +325,7 @@ impl<'a> P<'a> {
             imports: Vec::new(),
             import_paths: Vec::new(),
             invariants: Vec::new(),
+            field_values: Default::default(),
             enum_names: Vec::new(),
             enum_scope: crate::qualified_enums::ParseScope::capture(),
             current_fn_ret: None,
@@ -399,24 +408,9 @@ impl<'a> P<'a> {
     }
 
     fn skip_ws_and_newlines(&mut self) {
-        loop {
-            while self.pos < self.b.len() {
-                match self.b[self.pos] {
-                    b' ' | b'\t' | b'\r' | b'\n' => self.pos += 1,
-                    _ => break,
-                }
-            }
-            // Skip line comments
-            if self.pos + 1 < self.b.len()
-                && self.b[self.pos] == b'/'
-                && self.b[self.pos + 1] == b'/'
-            {
-                while self.pos < self.b.len() && self.b[self.pos] != b'\n' {
-                    self.pos += 1;
-                }
-                continue;
-            }
-            break;
+        // The comment scan made each comment blank (`source_scan.rs`).
+        while matches!(self.b.get(self.pos), Some(b' ' | b'\t' | b'\r' | b'\n')) {
+            self.pos += 1;
         }
     }
 
@@ -1224,16 +1218,6 @@ impl<'a> P<'a> {
 
     fn parse_stmt_inner(&mut self) -> Result<Node, ParseError> {
         self.skip_ws_and_newlines();
-        // Skip line comments
-        while self.pos + 1 < self.b.len()
-            && self.b[self.pos] == b'/'
-            && self.b[self.pos + 1] == b'/'
-        {
-            while self.pos < self.b.len() && self.b[self.pos] != b'\n' {
-                self.pos += 1;
-            }
-            self.skip_ws_and_newlines();
-        }
         // Phase 10.5 Tier-1: collect [attribute] lines before the dispatched item.
         // Attributes are parsed and (per architect review) recorded but not
         // interpreted by public mindc.
@@ -1840,234 +1824,6 @@ impl<'a> P<'a> {
             category,
             span,
         })
-    }
-
-    /// Parse `invariant NAME { ... }` — a governance/DIFC contract declaration.
-    ///
-    /// The invariant is a MIND-Law governance construct (a `description` plus one
-    /// or more `check(...)` predicates). It is NOT part of the executable lowering:
-    /// the native compiler accepts the whole `{ ... }` body as opaque and emits a
-    /// transparent empty block, so a module that declares invariants compiles to
-    /// native code while the governance tooling consumes the contract separately.
-    ///
-    /// The body is skipped with brace-balancing that is aware of string literals
-    /// and `//` / `/* */` comments so a `}` inside a string or comment does not
-    /// close the block prematurely.
-    #[cfg(feature = "std-surface")]
-    fn parse_invariant_block(&mut self) -> Result<Node, ParseError> {
-        let start = self.pos;
-        self.pos += "invariant".len();
-        self.skip_ws();
-        // Block name (`invariant evidence_per_edge { ... }`). Required so each
-        // predicate becomes the callable free fn `NAME_pred`.
-        let name = self
-            .word()
-            .ok_or_else(|| self.err("expected invariant name".into()))?
-            .to_string();
-        self.invariants.push(name.clone());
-        self.skip_ws_and_newlines();
-        if !self.eat(b'{') {
-            return Err(self.err("expected `{` to open invariant block".into()));
-        }
-        // Each predicate `pred(params): ret { body }` lowers to a `pub fn`
-        // named `NAME_pred`, enabling the `NAME.pred(args)` call site (rewritten
-        // to a bare `NAME_pred(args)` call by the method-call desugar). Other
-        // fields (`description: "…"`) are metadata and produce no code. Brace /
-        // string / comment handling stays so unrecognised content cannot close
-        // the block prematurely.
-        let mut fndefs: Vec<Node> = Vec::new();
-        loop {
-            self.skip_invariant_trivia();
-            if self.at_end() {
-                return Err(self.err("unterminated invariant block".into()));
-            }
-            if self.eat(b'}') {
-                break;
-            }
-            let field_start = self.pos;
-            let ident = self
-                .word()
-                .ok_or_else(|| self.err("expected invariant field or predicate".into()))?
-                .to_string();
-            self.skip_ws();
-            if self.at(b'(') {
-                // Predicate definition `ident(params): ret { body }`.
-                self.expect(b'(')?;
-                let mut params = Vec::new();
-                self.skip_ws_and_newlines();
-                if !self.at(b')') {
-                    params.push(self.parse_param()?);
-                    loop {
-                        self.skip_ws_and_newlines();
-                        if !self.eat(b',') {
-                            break;
-                        }
-                        self.skip_ws_and_newlines();
-                        if self.at(b')') {
-                            break;
-                        }
-                        params.push(self.parse_param()?);
-                    }
-                }
-                self.skip_ws_and_newlines();
-                self.expect(b')')?;
-                self.skip_ws_and_newlines();
-                // Return type: the predicate form uses `: T`; also accept `-> T`.
-                let ret_type = if self.eat(b':') {
-                    self.skip_ws_and_newlines();
-                    Some(self.type_ann()?)
-                } else if self.starts_with(b"->") {
-                    self.pos += 2;
-                    self.skip_ws_and_newlines();
-                    Some(self.type_ann()?)
-                } else {
-                    None
-                };
-                self.skip_ws_and_newlines();
-                self.nest(|p| p.expect(b'{'))?;
-                let body = self.parse_fn_body_stmts()?;
-                self.skip_ws_and_newlines();
-                self.expect(b'}')?;
-                let span = Span::new(field_start, self.pos);
-                fndefs.push(Node::FnDef(
-                    Box::new(crate::ast::FnDefData {
-                        is_pub: true,
-                        is_test: false,
-                        name: format!("{name}_{ident}"),
-                        type_params: Vec::new(),
-                        params,
-                        ret_type,
-                        body,
-                        reap_threshold: None,
-                        attrs: Vec::new(),
-                    }),
-                    span,
-                ));
-            } else if self.eat(b':') {
-                // Metadata field (`description: "…"`): consume one value and
-                // drop it — invariant metadata produces no executable code.
-                self.skip_ws_and_newlines();
-                self.skip_invariant_field_value();
-            } else {
-                return Err(self.err(format!(
-                    "unexpected token in invariant block after `{ident}`"
-                )));
-            }
-        }
-        let span = Span::new(start, self.pos);
-        Ok(Node::Block {
-            stmts: fndefs,
-            span,
-        })
-    }
-
-    /// Skip whitespace, newlines, and `//` / `/* */` comments between invariant
-    /// fields.
-    #[cfg(feature = "std-surface")]
-    fn skip_invariant_trivia(&mut self) {
-        loop {
-            self.skip_ws_and_newlines();
-            if self.b.get(self.pos) == Some(&b'/') && self.b.get(self.pos + 1) == Some(&b'/') {
-                while !self.at_end() && self.b[self.pos] != b'\n' {
-                    self.pos += 1;
-                }
-            } else if self.b.get(self.pos) == Some(&b'/') && self.b.get(self.pos + 1) == Some(&b'*')
-            {
-                self.pos += 2;
-                while !(self.at_end()
-                    || self.b[self.pos] == b'*' && self.b.get(self.pos + 1) == Some(&b'/'))
-                {
-                    self.pos += 1;
-                }
-                if !self.at_end() {
-                    self.pos += 2;
-                }
-            } else {
-                break;
-            }
-        }
-    }
-
-    /// Skip a single invariant metadata field value (string, comment-/string-
-    /// aware braced group, or a bare token), producing no code.
-    #[cfg(feature = "std-surface")]
-    fn skip_invariant_field_value(&mut self) {
-        if self.at_end() {
-            return;
-        }
-        match self.b[self.pos] {
-            b'"' => {
-                self.pos += 1;
-                while !self.at_end() && self.b[self.pos] != b'"' {
-                    if self.b[self.pos] == b'\\' && self.pos + 1 < self.b.len() {
-                        self.pos += 2;
-                    } else {
-                        self.pos += 1;
-                    }
-                }
-                if !self.at_end() {
-                    self.pos += 1; // closing quote
-                }
-            }
-            b'{' => {
-                let mut depth: u32 = 0;
-                loop {
-                    if self.at_end() {
-                        return;
-                    }
-                    match self.b[self.pos] {
-                        b'"' => {
-                            self.pos += 1;
-                            while !self.at_end() && self.b[self.pos] != b'"' {
-                                if self.b[self.pos] == b'\\' && self.pos + 1 < self.b.len() {
-                                    self.pos += 2;
-                                } else {
-                                    self.pos += 1;
-                                }
-                            }
-                            if !self.at_end() {
-                                self.pos += 1;
-                            }
-                        }
-                        b'/' if self.b.get(self.pos + 1) == Some(&b'/') => {
-                            while !self.at_end() && self.b[self.pos] != b'\n' {
-                                self.pos += 1;
-                            }
-                        }
-                        b'/' if self.b.get(self.pos + 1) == Some(&b'*') => {
-                            self.pos += 2;
-                            while !(self.at_end()
-                                || self.b[self.pos] == b'*'
-                                    && self.b.get(self.pos + 1) == Some(&b'/'))
-                            {
-                                self.pos += 1;
-                            }
-                            if !self.at_end() {
-                                self.pos += 2;
-                            }
-                        }
-                        b'{' => {
-                            depth += 1;
-                            self.pos += 1;
-                        }
-                        b'}' => {
-                            depth -= 1;
-                            self.pos += 1;
-                            if depth == 0 {
-                                return;
-                            }
-                        }
-                        _ => self.pos += 1,
-                    }
-                }
-            }
-            _ => {
-                // Bare token to end of line (or block close).
-                while !self.at_end() && self.b[self.pos] != b'\n' && self.b[self.pos] != b'}' {
-                    self.pos += 1;
-                }
-            }
-        }
     }
 
     /// Parse `struct NAME { field: T, field: T }`.
@@ -2784,16 +2540,6 @@ impl<'a> P<'a> {
             if self.at(b'}') || self.at_end() {
                 break;
             }
-            // Skip line comments inside the block.
-            if self.pos + 1 < self.b.len()
-                && self.b[self.pos] == b'/'
-                && self.b[self.pos + 1] == b'/'
-            {
-                while self.pos < self.b.len() && self.b[self.pos] != b'\n' {
-                    self.pos += 1;
-                }
-                continue;
-            }
             fns.push(self.parse_extern_fn()?);
             self.skip_ws();
             self.eat(b';'); // optional trailing semicolon after each fn decl
@@ -3109,10 +2855,11 @@ impl<'a> P<'a> {
             self.skip_ws_and_newlines();
             self.expect(b'}')?;
             let span = Span::new(start, self.pos);
-            // deferred: a `#[collapse]` on a for-each (`for x in coll`) drops
-            // `attrs` here — for-each is not an affine range, so S1 never
-            // collapses it. Upgrade path: reject `collapse` on for-each with a
-            // dedicated E22xx once for-each induction analysis lands.
+            // deferred: `#[collapse]` does nothing on a for-each, which is not an affine range.
+            // Upgrade path: a dedicated E22xx. The formatter prints the list from this record.
+            if !attrs.is_empty() {
+                self.spelling.module_attrs.push((span, attrs));
+            }
             return Ok(Node::ForEach {
                 var,
                 collection: Box::new(start_expr),
@@ -3600,8 +3347,9 @@ impl<'a> P<'a> {
     /// today the runnable lowering rejects string patterns fail-loud).
     fn decode_string_body(&mut self) -> Result<String, ParseError> {
         let mut decoded: Vec<u8> = Vec::new();
-        while self.pos < self.b.len() && self.b[self.pos] != b'"' {
-            if self.b[self.pos] == b'\\' && self.pos + 1 < self.b.len() {
+        let end = source_scan::string_body_end(self.b, self.pos);
+        while self.pos < end {
+            if self.b[self.pos] == b'\\' && self.pos + 1 < end {
                 let esc = self.b[self.pos + 1];
                 let esc_pos = self.pos;
                 self.pos += 2;
@@ -3721,17 +3469,14 @@ impl<'a> P<'a> {
             // exactly that, we consume the intervening newlines and let the `.`
             // trailer below fire. The lookahead is guarded three ways so nothing
             // else shifts: (1) it only triggers when the cursor is parked on a
-            // newline (or a trailing line comment) — same-line parsing is
+            // newline — same-line parsing is
             // untouched; (2) it requires `.` followed by an ident-start byte, so
             // a range `..` (next byte `.`) and a float `.5` (next byte a digit)
             // are excluded; (3) on no match the cursor is restored to the
             // newline, so the expression terminates exactly as before. No
             // keystone/std source spells `\n.ident` (it would have been a parse
             // error pre-fix), so their parses stay byte-identical.
-            if self.pos < self.b.len()
-                && (self.b[self.pos] == b'\n'
-                    || (self.b[self.pos] == b'/' && self.b.get(self.pos + 1) == Some(&b'/')))
-            {
+            if self.at(b'\n') {
                 let saved = self.pos;
                 self.skip_ws_and_newlines();
                 let continues_chain = self.pos + 1 < self.b.len()
@@ -5269,11 +5014,7 @@ impl<'a> P<'a> {
                 self.expect(b'=')?;
                 self.skip_ws();
                 self.expect(b'"')?;
-                let pstart = self.pos;
-                while self.pos < self.b.len() && self.b[self.pos] != b'"' {
-                    self.pos += 1;
-                }
-                let pval = std::str::from_utf8(&self.b[pstart..self.pos]).unwrap();
+                let pval = self.string_body();
                 padding = ConvPadding::parse(pval)
                     .ok_or_else(|| self.err("padding must be \"valid\" or \"same\"".into()))?;
                 self.expect(b'"')?;
@@ -5694,18 +5435,13 @@ fn parse_internal(
     input: &str,
     capture_eval_refs: bool,
 ) -> Result<EvalParsedModule, Vec<ParseError>> {
-    let stripped_owned: String;
-    let src: &str = if input.contains("//") {
-        stripped_owned = strip_comments_with_trivia(input, &mut None).0;
-        &stripped_owned
-    } else {
-        input
-    };
+    let code = Code::new(input);
+    let src: &str = &code.text;
     let mut p = P::new(src);
     if capture_eval_refs {
         p.eval_import_refs = Some(Vec::new());
     }
-    match p.parse_module() {
+    match p.parse_code(&code) {
         // Shared raw-error expansion chokepoint; trivia parsing opts out so
         // generated bimap functions are never emitted back into user source.
         Ok(mut module) => {
@@ -5749,15 +5485,10 @@ pub fn parse_with_diagnostics_in_file(
     input: &str,
     file: Option<&str>,
 ) -> Result<Module, Vec<PrettyDiagnostic>> {
-    let stripped_owned: String;
-    let src: &str = if input.contains("//") {
-        stripped_owned = strip_comments_with_trivia(input, &mut None).0;
-        &stripped_owned
-    } else {
-        input
-    };
+    let code = Code::new(input);
+    let src: &str = &code.text;
     let mut p = P::new(src);
-    match p.parse_module() {
+    match p.parse_code(&code) {
         // Single expansion chokepoint (pretty-diagnostic adapter). Every
         // module-CONSUMING front-end that takes `PrettyDiagnostic`s — the build
         // pipeline, `run_eval_once`, the REPL, and the project single-module
@@ -5802,19 +5533,8 @@ pub fn parse_with_diagnostics_in_file(
 /// The `module` field is unaffected by trivia collection — its `Node` tree is
 /// byte-identical to the result of `parse(input)`.
 pub fn parse_with_trivia(input: &str) -> Result<(Module, TriviaStream), Vec<ParseError>> {
-    // All trivia is collected during the comment-stripping pass, before the
-    // parser sees the source.  This is zero-overhead for regular `parse` calls
-    // (which pass `None` and take the fast path).
-    let mut collector = Some(TriviaCollector::new());
-    let (stripped, _offset_map) = strip_comments_with_trivia(input, &mut collector);
-
-    let stream = collector
-        .expect("collector must be Some after strip_comments_with_trivia")
-        .into_stream();
-
-    let mut p = P::new(&stripped);
-    match p.parse_module() {
-        Ok(m) => Ok((m, stream)),
-        Err(e) => Err(vec![e]),
-    }
+    // All trivia is collected by the comment scan, before the parser sees the source.
+    let (code, stream) = Code::with_trivia(input);
+    let module = P::new(&code.text).parse_code(&code);
+    module.map(|m| (m, stream)).map_err(|e| vec![e])
 }

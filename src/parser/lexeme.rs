@@ -18,7 +18,13 @@
 //! byte, so a slice is on char boundaries without re-validating UTF-8.
 
 use super::P;
+use super::source_scan::string_body_end;
 use crate::ast::TypeAnn;
+
+/// The type suffixes of an integer literal.
+pub(crate) const INT_SUFFIXES: [&str; 10] = [
+    "usize", "isize", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64",
+];
 
 impl<'a> P<'a> {
     /// The source between two byte offsets that sit at ASCII bytes (or the end).
@@ -44,6 +50,13 @@ impl<'a> P<'a> {
             self.pos += 1;
         }
         Some(self.text(start, self.pos))
+    }
+
+    /// Read the text of a string up to its closing quote, escapes as written.
+    pub(super) fn string_body(&mut self) -> &'a str {
+        let start = self.pos;
+        self.pos = string_body_end(self.b, start);
+        self.text(start, self.pos)
     }
 
     /// Read `kw (` (a clause head such as `callconv(` or `bind(`) and the
@@ -95,10 +108,7 @@ impl<'a> P<'a> {
         // named scalars, so the desugared `as`-cast type-checks unchanged. Order
         // is irrelevant: the word-boundary check rejects a shorter prefix like
         // `u8` against `usize` (the `s` after `u` is an ident-cont byte).
-        const SUFFIXES: &[&str] = &[
-            "usize", "isize", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64",
-        ];
-        for lit in SUFFIXES {
+        for lit in INT_SUFFIXES {
             let bytes = lit.as_bytes();
             let end = self.pos + bytes.len();
             if end <= self.b.len()
@@ -106,7 +116,7 @@ impl<'a> P<'a> {
                 && (end >= self.b.len() || !Self::is_ident_cont(self.b[end]))
             {
                 self.pos = end;
-                return Some(match *lit {
+                return Some(match lit {
                     "u32" => TypeAnn::ScalarU32,
                     "i32" => TypeAnn::ScalarI32,
                     "i64" => TypeAnn::ScalarI64,

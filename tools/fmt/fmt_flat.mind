@@ -1,0 +1,262 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The canonical one-line text of a type, a pattern, a path, or the fixed words of a call form.
+//
+// Each token of the source stays, except a comma before a closing bracket. A slice type `[T]`
+// with no `&` is written `&[T]`, the one form of that type.
+//
+// flat: [0] tokens: code, start, end  [8] open brackets: 1 = `<` after `Tensor`, 1 = `(` that
+//       groups, count of commas  [16] token reader
+
+import front_buf;
+import front_mem;
+import fmt_token;
+
+pub fn flat_new(m: i64, reader: i64) -> i64 {
+    let f: i64 = mem_zeroed(m, 24);
+    __mind_store_i64(f, grow_new(m));
+    __mind_store_i64(f + 8, grow_new(m));
+    __mind_store_i64(f + 16, reader);
+    f
+}
+
+fn is_word_code(c: i64) -> i64 {
+    if c >= tok_word() {
+        return 1;
+    }
+    0
+}
+
+fn is_text(text: i64, start: i64, end: i64, s: String) -> i64 {
+    bytes_eq(text + start, end - start, s.addr, s.len)
+}
+
+fn is_closing(c: i64) -> i64 {
+    if c == 41 || c == 93 || c == 125 || c == 62 {
+        return 1;
+    }
+    0
+}
+
+// Does a blank stand between two tokens? `spaced` = 1 when the first one is `mut` or `const`.
+fn needs_space(a: i64, spaced: i64, b: i64) -> i64 {
+    if b == 41 || b == 93 || b == 62 || b == 44 || b == 59 || b == 46 {
+        return 0;
+    }
+    if b == 58 || b == 61 || b == 60 || b - tok_path() == 0 {
+        return 0;
+    }
+    if spaced == 1 || a == 44 || a == 59 || a == 58 || a == 123 || a - tok_arrow() == 0 {
+        return 1;
+    }
+    if b == 123 || b == 125 || b - tok_arrow() == 0 {
+        return 1;
+    }
+    if a == 41 || a == 93 || a == 62 || is_word_code(a) == 1 {
+        return is_word_code(b);
+    }
+    0
+}
+
+fn code_at(toks: i64, k: i64) -> i64 {
+    if k < 0 || k * 3 >= grow_len(toks) {
+        return 0;
+    }
+    grow_get(toks, k * 3)
+}
+
+fn token_is(text: i64, toks: i64, k: i64, s: String) -> i64 {
+    if code_at(toks, k) - tok_word() != 0 {
+        return 0;
+    }
+    is_text(text, grow_get(toks, k * 3 + 1), grow_get(toks, k * 3 + 2), s)
+}
+
+// Can a type start at token `k`, where the token before it is not `&`?
+fn starts_type(text: i64, toks: i64, open: i64, k: i64) -> i64 {
+    let before: i64 = code_at(toks, k - 1);
+    if k == 0 || before == 40 || before == 60 || before == 91 || before == 58 || before - tok_arrow() == 0 {
+        return 1;
+    }
+    if before == 44 {
+        let n: i64 = grow_len(open);
+        if n > 0 && grow_get(open, n - 3) == 1 {
+            return 0;
+        }
+        return 1;
+    }
+    if token_is(text, toks, k - 1, "const") == 1 {
+        return 1;
+    }
+    if token_is(text, toks, k - 1, "mut") == 1 && code_at(toks, k - 2) != 38 {
+        return 1;
+    }
+    0
+}
+
+// Is the `[` at token `k` the start of a slice type with no `&`?
+fn opens_bare_slice(text: i64, toks: i64, open: i64, k: i64) -> i64 {
+    if starts_type(text, toks, open, k) == 0 {
+        return 0;
+    }
+    let mut depth: i64 = 0;
+    let mut i: i64 = k + 1;
+    while i * 3 < grow_len(toks) {
+        let c: i64 = code_at(toks, i);
+        if c == 93 && depth == 0 {
+            return 1;
+        }
+        if c == 59 && depth == 0 {
+            return 0;
+        }
+        if c == 91 {
+            depth = depth + 1;
+        }
+        if c == 93 {
+            depth = depth - 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The comma at token `k` stands before a closing bracket. Only that of `(x,)` stays.
+fn is_dropped_comma(toks: i64, open: i64, k: i64) -> i64 {
+    let next: i64 = code_at(toks, k + 1);
+    if is_closing(next) == 0 {
+        return 0;
+    }
+    let n: i64 = grow_len(open);
+    if next == 41 && n > 0 && grow_get(open, n - 2) == 1 && grow_get(open, n - 1) == 0 {
+        return 0;
+    }
+    1
+}
+
+fn note_bracket(text: i64, toks: i64, open: i64, k: i64, c: i64, last: i64) -> i64 {
+    if c == 40 || c == 91 || c == 123 || c == 60 {
+        let mut tensor: i64 = 0;
+        let mut group: i64 = 0;
+        if c == 60 && last - tok_word() == 0 && token_is(text, toks, k - 1, "Tensor") == 1 {
+            tensor = 1;
+        }
+        if c == 40 && is_word_code(last) == 0 && last != 62 {
+            group = 1;
+        }
+        grow_push(open, tensor);
+        grow_push(open, group);
+        return grow_push(open, 0);
+    }
+    if is_closing(c) == 1 && grow_len(open) > 0 {
+        grow_cut(open, grow_len(open) - 3)
+    }
+    0
+}
+
+fn read_tokens(f: i64, text: i64, from: i64, to: i64) -> i64 {
+    let toks: i64 = __mind_load_i64(f);
+    let r: i64 = __mind_load_i64(f + 16);
+    grow_cut(toks, 0);
+    grow_cut(__mind_load_i64(f + 8), 0);
+    reader_open(r, text, from, to);
+    let mut c: i64 = tok_next(r);
+    while c != 0 {
+        grow_push(toks, c);
+        grow_push(toks, tok_start(r));
+        grow_push(toks, tok_end(r));
+        c = tok_next(r);
+    }
+    grow_len(toks) / 3
+}
+
+fn is_blank(b: i64) -> i64 {
+    if b == 32 || b >= 9 && b <= 13 && b != 11 {
+        return 1;
+    }
+    0
+}
+
+pub fn trim_start(text: i64, from: i64, to: i64) -> i64 {
+    let mut p: i64 = from;
+    while p < to {
+        let b: i64 = __mind_load_i8(text + p);
+        if b > 32 || is_blank(b) == 0 {
+            return p;
+        }
+        p = p + 1;
+    }
+    p
+}
+
+pub fn trim_end(text: i64, from: i64, to: i64) -> i64 {
+    let mut p: i64 = to;
+    while p > from {
+        let b: i64 = __mind_load_i8(text + p - 1);
+        if b > 32 || is_blank(b) == 0 {
+            return p;
+        }
+        p = p - 1;
+    }
+    p
+}
+
+// Write the source between two offsets as canonical one-line text.
+pub fn flat_push(f: i64, out: i64, text: i64, from: i64, to: i64) -> i64 {
+    let cls: i64 = reader_classes(__mind_load_i64(f + 16));
+    let start: i64 = trim_start(text, from, to);
+    let mut p: i64 = start;
+    // Most of the texts are one word.
+    while p < to && __mind_load_i8(cls + __mind_load_i8(text + p)) & 1 == 1 {
+        p = p + 1;
+    }
+    if p == to {
+        return buf_push_bytes(out, text + start, p - start);
+    }
+    if trim_start(text, p, to) - to >= 0 {
+        return buf_push_bytes(out, text + start, p - start);
+    }
+    flat_tokens(f, out, text, read_tokens(f, text, start, to))
+}
+
+fn flat_tokens(f: i64, out: i64, text: i64, count: i64) -> i64 {
+    let toks: i64 = __mind_load_i64(f);
+    let open: i64 = __mind_load_i64(f + 8);
+    let mut last: i64 = 0;
+    let mut spaced: i64 = 0;
+    let mut k: i64 = 0;
+    while k < count {
+        let c: i64 = grow_get(toks, k * 3);
+        if c != 44 || is_dropped_comma(toks, open, k) == 0 {
+            let start: i64 = grow_get(toks, k * 3 + 1);
+            let end: i64 = grow_get(toks, k * 3 + 2);
+            if c == 44 && grow_len(open) > 0 && is_closing(code_at(toks, k + 1)) == 0 {
+                let at: i64 = grow_len(open) - 1;
+                grow_set(open, at, grow_get(open, at) + 1)
+            }
+            // `m .K` is a member of the module `m`, and `m.K` is a variant when it has an enum `m`.
+            if last != 0 && (needs_space(last, spaced, c) == 1 || c == 46 && is_word_code(last) == 1 && start > grow_get(toks, k * 3 - 1)) {
+                buf_push_byte(out, 32)
+            }
+            if c == 91 && opens_bare_slice(text, toks, open, k) == 1 {
+                buf_push_byte(out, 38)
+            }
+            buf_push_bytes(out, text + start, end - start);
+            note_bracket(text, toks, open, k, c, last);
+            last = c;
+            spaced = 0;
+            if c - tok_word() == 0 && end - start == 3 {
+                spaced = is_text(text, start, end, "mut");
+            }
+            if c - tok_word() == 0 && end - start == 5 {
+                spaced = is_text(text, start, end, "const");
+            }
+        }
+        k = k + 1;
+    }
+    if last == 44 {
+        buf_push_byte(out, 32)
+    }
+    0
+}
