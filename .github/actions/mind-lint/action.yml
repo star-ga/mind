@@ -109,6 +109,10 @@ runs:
             printf '[package]\nname = "q"\nversion = "0.1.0"\n[build]\nentry = "u.mind"\n' > q/Mind.toml; printf 'pub fn g() -> i64 {\n    1\n}\n' > q/u.mind; for i in $(seq 300); do : > "q/t$i.txt"; ln -s ../out.txt "q/l$i.txt"; done; chmod -R go-w . )
           ( cd "$W/walk/p"; strace -f -qq -o "$W/trace" -e trace=newfstatat "$W/lint.native" --std-dir="$STD" main.mind > "$W/lint.out" 2> "$W/lint.err" || true ); n="$(wc -l < "$W/trace")"
           [ "$n" -gt 900 ] && [ "$n" -lt 8000 ] || fail "300 links and 300 files need $n calls"
+          # The same with 60 folders that have a manifest and a link each: a folder in the dependency makes no new map of its files.
+          ( umask 022; cd "$W/walk/q"; for i in $(seq 100 159); do mkdir "l$i.d"; cp Mind.toml "l$i.d/"; ln -s ../../out.txt "l$i.d/z.txt"; done )
+          ( cd "$W/walk/p"; strace -f -qq -o "$W/trace" -e trace=newfstatat "$W/lint.native" --std-dir="$STD" main.mind > "$W/lint.out" 2> "$W/lint.err" || true ); n="$(wc -l < "$W/trace")"
+          [ "$n" -gt 1200 ] && [ "$n" -lt 8000 ] || fail "360 links and 360 files in 61 folders need $n calls"
         fi
         [ "$kinds" = "$KINDS" ] || fail "$kinds runs on kinds of files, want $KINDS"
         # A request with the text of one file, and a second file, which is only a source. With a manifest there is no answer, and with a file that does not parse.
