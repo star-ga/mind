@@ -173,6 +173,10 @@ _KEY_NAME = re.compile(r"lane\.[a-z0-9_.]*[a-z0-9_]")
 _AT_POS = re.compile(r"at line (\d+), column (\d+)")
 # The rows of the two frame programs above state their key here (their names say it).
 FRAME_KEYS = {"frame/raw_newline": "lane.string.raw_newline", "frame/escape": "lane.string.escape"}
+# The host stops these programs with the key of its row; the compiler image alone names the type, or the number that is too large.
+FRAME_KEYS |= {f"corpus/{n}": "lane.type.mismatch" for n in (
+    "r3_wrap_through_fn", "f64_from_i64_field", "f64_match_into_i64_let", "w3_conv_f64", "w3_conv_f64_arity")}
+FRAME_KEYS["examples/mindc_mind/testdata/native_record_array/extent_overflow_refuse.mind"] = "lane.source.number"
 
 
 def _alloc_row_exits(root: pathlib.Path) -> tuple[dict[str, tuple[int, tuple]], dict[str, str]]:
