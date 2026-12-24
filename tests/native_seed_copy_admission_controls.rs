@@ -187,6 +187,9 @@ fn a_print_statement_does_not_call_the_print_of_another_module() {
         let (code, err, artifact) = p.build_native("src/main.mind");
         assert_ne!(code, 0, "{name}: {err}");
         assert!(artifact.is_none(), "{name}: a refusal writes no artifact");
-        assert!(err.contains("lane.source.print_collision"), "{name}: {err}");
+        // The compiler of another host has no `print` statement at all and says so.
+        let lane = cfg!(all(target_os = "linux", target_arch = "x86_64"));
+        let key = ["(lane.source.print)", "(lane.source.print_collision)"][usize::from(lane)];
+        assert!(err.contains(key), "{name}: {err}");
     }
 }
