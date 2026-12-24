@@ -637,7 +637,7 @@ def recovery_capacity_cases():
         ("exact mixed interleaved register overflow", exact_mixed_parameter_program("interleaved"), False, True),
         ("128 function parameters and call arguments", parameter_program(128), False, True),
         ("20000 unused function parameters", unused_parameter_program(20000), False, True),
-        ("20000 function parameters and call arguments", parameter_program(20000), True, True),
+        ("20000 function parameters and call arguments", (parameter_program(20000)[0], FAR_NAME), False, True),
     ]
 
 
