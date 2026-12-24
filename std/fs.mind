@@ -88,6 +88,7 @@ extern "C" {
     unsafe fn mkdir(pathname: *const u8, mode: i32) -> i32;
     unsafe fn stat(pathname: *const u8, statbuf: *mut u8) -> i32;
     unsafe fn lstat(pathname: *const u8, statbuf: *mut u8) -> i32;
+    unsafe fn fstat(fd: i32, statbuf: *mut u8) -> i32;
     unsafe fn realpath(path: *const u8, resolved: *mut u8) -> *mut u8;
     unsafe fn openat(dirfd: i32, pathname: *const u8, flags: i32, mode: i32) -> i32;
     unsafe fn unlinkat(dirfd: i32, pathname: *const u8, flags: i32) -> i32;
@@ -551,47 +552,119 @@ fn fs_at_removedir() -> i64 {
     512
 }
 
-// Internal: remove the entries from `idx` on. `dirfd` is their open directory.
-fn fs_remove_entries(dirfd: i64, vec_h: i64, idx: i64) -> i64 {
-    if idx >= dir_vec_len(vec_h) {
-        1
+// Levels of a removal that keep their folder open. Below them the folder above is closed
+// while one of its folders is emptied, so a deep tree needs no more descriptors.
+fn fs_walk_open_levels() -> i64 {
+    16
+}
+
+// A folder of the walk is a record: [0] descriptor or -1, [8] DIR* or 0, [16] device, [24] inode.
+fn fs_walk_new(fd: i64) -> i64 {
+    let dir: i64 = __mind_alloc(32);
+    __mind_store_i64(dir, fd);
+    __mind_store_i64(dir + 8, 0);
+    dir
+}
+
+fn fs_walk_close(dir: i64) -> i64 {
+    let dirp: i64 = __mind_load_i64(dir + 8);
+    if dirp != 0 {
+        let _ = closedir(dirp as *mut u8);
     } else {
-        let one: i64 = fs_remove_at(dirfd, direntry_name_addr(dir_vec_get(vec_h, idx)));
-        one & fs_remove_entries(dirfd, vec_h, idx + 1)
+        let _ = close(__mind_load_i64(dir) as i32);
     }
+    __mind_store_i64(dir + 8, 0);
+    __mind_store_i64(dir, 0 - 1)
 }
 
-// Internal: remove everything in the directory `name` of `dirfd` (-100, AT_FDCWD: of the
-// working directory). A link in place of the directory is not followed, and each step
-// below names an entry of an open directory, never a path from the top, so a directory
-// that is replaced by a link during the walk does not lead out of the tree.
-fn fs_empty_dir(dirfd: i64, name: i64) -> i64 {
-    let fd: i64 = openat(dirfd as i32, name as *const u8, fs_walk_flags() as i32, 0) as i64;
+// Internal: store the device and the inode of `fd` at `out`. Returns 1 on success.
+fn fs_walk_identity(fd: i64, out: i64) -> i64 {
+    let buf: i64 = __mind_alloc(144);
+    let _ = memset(buf as *mut u8, 0, 144);
+    let r: i64 = fstat(fd as i32, buf as *mut u8) as i64;
+    if r != 0 {
+        return 0;
+    }
+    __mind_store_i64(out, __mind_load_i64(buf));
+    __mind_store_i64(out + 8, __mind_load_i64(buf + 8));
+    1
+}
+
+// Internal: open the folder above `child`. -1 when it is not the one recorded in `parent`.
+fn fs_walk_up(child: i64, parent: i64) -> i64 {
+    let up: i64 = __mind_alloc(8);
+    // The bytes of ".." and a NUL.
+    __mind_store_i64(up, 11822);
+    let fd: i64 = openat(__mind_load_i64(child) as i32, up as *const u8, fs_walk_flags() as i32, 0) as i64;
     if fd < 0 {
-        return 0;
+        return 0 - 1;
     }
-    let dirp: i64 = fdopendir(fd as i32) as i64;
-    if dirp == 0 {
-        let _ = close(fd as i32);
-        return 0;
+    let id: i64 = __mind_alloc(16);
+    if fs_walk_identity(fd, id) == 1 {
+        if __mind_load_i64(id) == __mind_load_i64(parent + 16) {
+            if __mind_load_i64(id + 8) == __mind_load_i64(parent + 24) {
+                return fd;
+            }
+        }
     }
-    let vec_h: i64 = fs_record_new();
-    let _ = fs_readdir_rec(vec_h, dirp);
-    let ok: i64 = fs_remove_entries(fd, vec_h, 0);
-    let _ = closedir(dirp as *mut u8);
-    ok
+    let _ = close(fd as i32);
+    0 - 1
 }
 
-// Internal: remove the entry `name` of `dirfd`: a file or a link itself, or a tree.
-fn fs_remove_at(dirfd: i64, name: i64) -> i64 {
-    let file: i64 = unlinkat(dirfd as i32, name as *const u8, 0) as i64;
+// Internal: close `parent` while `child` is emptied, when the way back up is open.
+fn fs_walk_park(parent: i64, child: i64) -> i64 {
+    if fs_walk_identity(__mind_load_i64(parent), parent + 16) == 0 {
+        return 0;
+    }
+    let up: i64 = fs_walk_up(child, parent);
+    if up < 0 {
+        return 0;
+    }
+    let _ = close(up as i32);
+    fs_walk_close(parent)
+}
+
+// Internal: remove the entries of the open folder `dir` from `idx` on.
+fn fs_remove_entries(dir: i64, vec_h: i64, idx: i64, level: i64) -> i64 {
+    if idx >= dir_vec_len(vec_h) {
+        0
+    } else {
+        let _ = fs_remove_at(dir, direntry_name_addr(dir_vec_get(vec_h, idx)), level);
+        fs_remove_entries(dir, vec_h, idx + 1, level)
+    }
+}
+
+// Internal: remove everything in `dir`, a folder that is open and stands in `parent`.
+fn fs_empty_dir(parent: i64, dir: i64, level: i64) -> i64 {
+    let dirp: i64 = fdopendir(__mind_load_i64(dir) as i32) as i64;
+    __mind_store_i64(dir + 8, dirp);
+    if dirp != 0 {
+        let vec_h: i64 = fs_record_new();
+        let _ = fs_readdir_rec(vec_h, dirp);
+        if level >= fs_walk_open_levels() {
+            let _ = fs_walk_park(parent, dir);
+        }
+        let _ = fs_remove_entries(dir, vec_h, 0, level + 1);
+        if __mind_load_i64(parent) == 0 - 1 {
+            __mind_store_i64(parent, fs_walk_up(dir, parent))
+        }
+    }
+    fs_walk_close(dir)
+}
+
+// Internal: remove the entry `name` of the folder `parent`: a file or a link itself, or a
+// tree. Each step names an entry of an open folder, and a link is never opened. An empty
+// folder goes without a read right: only the last step decides the result.
+fn fs_remove_at(parent: i64, name: i64, level: i64) -> i64 {
+    let file: i64 = unlinkat(__mind_load_i64(parent) as i32, name as *const u8, 0) as i64;
     if file == 0 {
         return 1;
     }
-    if fs_empty_dir(dirfd, name) == 0 {
-        return 0;
+    let fd: i64 = openat(__mind_load_i64(parent) as i32, name as *const u8, fs_walk_flags() as i32, 0) as i64;
+    if fd >= 0 {
+        let _ = fs_empty_dir(parent, fs_walk_new(fd), level);
     }
-    let dir: i64 = unlinkat(dirfd as i32, name as *const u8, fs_at_removedir() as i32) as i64;
+    let dir: i64 = unlinkat(__mind_load_i64(parent) as i32, name as *const u8, fs_at_removedir() as i32) as i64;
     if dir == 0 {
         1
     } else {
@@ -600,21 +673,9 @@ fn fs_remove_at(dirfd: i64, name: i64) -> i64 {
 }
 
 // remove_recursive — remove a file or directory tree. Links in the tree are removed,
-// never followed. One file descriptor is open for each level of the walk.
+// never followed. Returns 1 when the tree is gone. -100 is AT_FDCWD, the working directory.
 pub fn remove_recursive(path_addr: i64) -> i64 {
-    let buf: i64 = __mind_alloc(144);
-    let _ = memset(buf as *mut u8, 0, 144);
-    let sr: i64 = lstat(path_addr as *const u8, buf as *mut u8) as i64;
-    if sr != 0 {
-        return 0;
-    }
-    if (fs_stat_mode(buf) & s_ifmt()) != s_ifdir() {
-        return remove_file(path_addr);
-    }
-    if fs_empty_dir(0 - 100, path_addr) == 0 {
-        return 0;
-    }
-    fs_rmdir(path_addr)
+    fs_remove_at(fs_walk_new(0 - 100), path_addr, 0)
 }
 
 // fs_rename — rename / move a file or directory. Returns 1 on success.
