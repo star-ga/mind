@@ -428,7 +428,7 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
 
     let orig_manifest_text: Option<String> = if manifest_existed {
         Some(
-            fs::read_to_string(&manifest_path)
+            crate::fmt::replace::read_source(&manifest_path)
                 .map_err(|e| BuildError::failed(format!("cannot read manifest: {e}")))?,
         )
     } else {

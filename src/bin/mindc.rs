@@ -1090,12 +1090,7 @@ fn run_mindc_test(
 fn detect_workspace_root() -> Option<std::path::PathBuf> {
     use libmind::project::governing_project_root;
     let root = governing_project_root().ok()?;
-    let text = std::fs::read_to_string(root.join("Mind.toml")).ok()?;
-    if text.contains("[workspace]") {
-        Some(root)
-    } else {
-        None
-    }
+    libmind::project::toolchain_pin::is_workspace_manifest(&root).then_some(root)
 }
 /// Build all workspace members (or a filtered subset) in topological order.
 #[allow(clippy::too_many_arguments)]

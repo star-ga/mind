@@ -23,7 +23,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 pub use crate::fmt::diff::{print_unified_diff, unified_diff_str};
-use crate::fmt::replace::{read_source, replace_source};
+use crate::fmt::replace::{open_regular, read_source, replace_source};
 use crate::project::{MindcraftFormatConfig, governing_project_root, load_manifest};
 
 pub(crate) mod mind_tool;
@@ -125,9 +125,12 @@ fn load_fmt_config() -> Result<MindcraftFormatConfig, String> {
         return Ok(MindcraftFormatConfig::default());
     };
     let path = root.join("Mind.toml");
-    let text = fs::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let refused = |why: &dyn std::fmt::Display| format!("cannot read {}: {why}", path.display());
+    let mut text = Vec::new();
+    let read = open_regular(&path).and_then(|mut file| file.read_to_end(&mut text));
+    read.map_err(|e| refused(&e))?;
     if let Some(why) = crate::fmt::options_refusal(&String::from_utf8_lossy(&text)) {
-        return Err(format!("cannot read {}: {why}", path.display()));
+        return Err(refused(&why));
     }
     Ok(load_manifest(&root).map_or_else(|_| Default::default(), |m| m.mindcraft.format))
 }

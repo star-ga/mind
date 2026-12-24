@@ -120,6 +120,8 @@ above the bound is refused with status 1, the bound is in the message, and the f
 
 Only a regular file is read. A pipe or a device with a `.mind` name in a folder is an error for that
 name (`it is no regular file`), and the other files are done. `mindc check` stops at such a name.
+The same rule holds for `Mind.toml`: both commands stop with status 1. A `.gitignore` that cannot be
+read gives `mindc check` no rules, and a note names it.
 
 ---
 

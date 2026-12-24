@@ -6,7 +6,7 @@
 #![cfg(unix)]
 
 use std::os::unix::fs::symlink;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -126,6 +126,41 @@ fn a_name_in_a_folder_that_is_no_regular_file_is_refused_at_once() {
     ] {
         let (code, text) = mindc(&dir, &args, mode);
         assert_eq!(code, Some(1), "{args:?}: {text}");
+        assert!(text.contains(words), "{args:?}: {text}");
+    }
+}
+
+/// A folder with its own project boundary and one source with the layout of `mindc fmt`.
+fn small_folder(name: &str) -> PathBuf {
+    let dir = common::scratch_dir(name);
+    std::fs::create_dir_all(dir.join(".git")).expect("project boundary");
+    std::fs::write(dir.join("a.mind"), "fn f() {\n}\n").expect("write");
+    dir
+}
+
+/// The files beside the sources follow the same rule: a manifest stops the command, and an ignore
+/// file gives no rules.
+#[test]
+fn a_project_file_that_is_no_regular_file_is_not_read() {
+    let dir = small_folder("read_ignore_pipe");
+    pipe(&dir.join(".gitignore"));
+    let (code, text) = mindc(&dir, &["check", "."], None);
+    assert_eq!(code, Some(0), "{text}");
+    let note = ".gitignore gives no rules: it is no regular file";
+    assert!(text.contains(note), "{text}");
+
+    let dir = small_folder("read_manifest_pipe");
+    pipe(&dir.join("Mind.toml"));
+    for args in [
+        ["fmt", "--check", "a.mind"],
+        ["check", "--no-lint", "a.mind"],
+        ["check", "--no-fmt", "a.mind"],
+        ["check", "--fix", "a.mind"],
+        ["build", "--release", "a.mind"],
+    ] {
+        let (code, text) = mindc(&dir, &args, None);
+        assert_eq!(code, Some(1), "{args:?}: {text}");
+        let words = "Mind.toml: it is no regular file";
         assert!(text.contains(words), "{args:?}: {text}");
     }
 }

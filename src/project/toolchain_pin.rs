@@ -495,10 +495,11 @@ pub fn governing_manifest(paths: &[String]) -> Result<Option<(PathBuf, super::Pr
     }
 }
 
-/// Whether `root/Mind.toml` declares `[workspace]` (the same test `mindc` uses
-/// to dispatch a workspace build).
-fn is_workspace_manifest(root: &Path) -> bool {
-    std::fs::read_to_string(root.join("Mind.toml")).is_ok_and(|t| t.contains("[workspace]"))
+/// Whether `root/Mind.toml` declares `[workspace]`: `mindc` dispatches a
+/// workspace build by it.
+pub fn is_workspace_manifest(root: &Path) -> bool {
+    crate::fmt::replace::read_source(&root.join("Mind.toml"))
+        .is_ok_and(|t| t.contains("[workspace]"))
 }
 
 /// Refuse a manifest that the MLIR project pipeline cannot honor (E2043).

@@ -30,9 +30,7 @@ use std::path::{Path, PathBuf};
 use crate::fmt::replace::{read_source, replace_source};
 use crate::lint::rules::register_defaults;
 use crate::lint::{check_source as lint_source, mind_twin::agree, rule::RuleRegistry};
-use crate::project::{
-    MindcraftConfig, ProjectManifest, RuleSeverity, governing_project_root, load_manifest,
-};
+use crate::project::{MindcraftConfig, ProjectManifest, RuleSeverity};
 use crate::type_checker::check_module_types_in_file;
 #[cfg(feature = "std-surface")]
 use crate::type_checker::const_values::cycles;
@@ -192,7 +190,10 @@ pub fn run_check(opts: &CheckOptions) -> i32 {
         return run_check_fix(opts);
     }
 
-    let project = load_check_project();
+    let project = match early_failure::load_project() {
+        Ok(project) => project,
+        Err(e) => return early_failure::report(opts.reporter, None, &e),
+    };
     let config = project
         .as_ref()
         .map(|(_, m)| m.mindcraft.clone())
@@ -288,7 +289,13 @@ const MAX_FIX_ITERATIONS: usize = 5;
 /// Re-check until no fixable diagnostics remain or `MAX_FIX_ITERATIONS` is
 /// reached.  Prints a summary line and returns the exit code.
 fn run_check_fix(opts: &CheckOptions) -> i32 {
-    let project = load_check_project();
+    let project = match early_failure::load_project() {
+        Ok(project) => project,
+        Err(e) => {
+            eprintln!("{e}");
+            return 1;
+        }
+    };
     let config = project
         .as_ref()
         .map(|(_, m)| m.mindcraft.clone())
@@ -511,18 +518,6 @@ fn apply_edits(source: &str, edits: &[crate::lint::rule::Fix]) -> Result<String,
     out.extend_from_slice(&src_bytes[cursor..]);
 
     String::from_utf8(out).map_err(|e| format!("fix produced invalid UTF-8: {e}"))
-}
-
-// ---------------------------------------------------------------------------
-// Project and config loading
-// ---------------------------------------------------------------------------
-
-/// The project that governs the current directory (the root `mindc build`
-/// takes there) and its manifest, read once for the config and the file set.
-fn load_check_project() -> Option<(PathBuf, ProjectManifest)> {
-    let root = governing_project_root().ok()?;
-    let manifest = load_manifest(&root).ok()?;
-    Some((root, manifest))
 }
 
 // ---------------------------------------------------------------------------

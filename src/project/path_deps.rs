@@ -23,7 +23,7 @@
 //!   (`dep_roots_locked`), so a source that changed after `mindc lock` is not built.
 
 use std::borrow::Cow;
-use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, anyhow};
@@ -126,7 +126,10 @@ pub(crate) fn dep_roots_locked(project_root: &Path) -> Result<Vec<DepRoot>> {
 /// loaded and reported the root manifest, so this read adds no second report.
 fn parse(dir: &Path) -> Result<(ProjectManifest, Vec<u8>)> {
     let path = dir.join("Mind.toml");
-    let bytes = fs::read(&path).map_err(|e| anyhow!("cannot read {}: {e}", path.display()))?;
+    let mut bytes = Vec::new();
+    crate::fmt::replace::open_regular(&path)
+        .and_then(|mut file| file.read_to_end(&mut bytes))
+        .map_err(|e| anyhow!("cannot read {}: {e}", path.display()))?;
     let text = std::str::from_utf8(&bytes).map_err(|e| anyhow!("{}: {e}", path.display()))?;
     let manifest = toml::from_str(text).map_err(|e| anyhow!("{}: {e}", path.display()))?;
     Ok((manifest, bytes))

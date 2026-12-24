@@ -22,7 +22,6 @@
 //! Git deps and semver deps are deferred to Phases D/E.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -223,7 +222,7 @@ struct RawDepTable {
 /// build order.
 pub fn resolve_workspace_members(root: &Path) -> Result<Vec<WorkspaceMember>, WorkspaceError> {
     let manifest_path = root.join("Mind.toml");
-    let text = fs::read_to_string(&manifest_path).map_err(|e| {
+    let text = crate::fmt::replace::read_source(&manifest_path).map_err(|e| {
         WorkspaceError::ManifestError(format!("cannot read {}: {e}", manifest_path.display()))
     })?;
     let raw: RawManifest = toml::from_str(&text).map_err(|e| {
@@ -346,7 +345,7 @@ fn load_member(
     abs_member_roots: &HashSet<PathBuf>,
 ) -> Result<WorkspaceMember, WorkspaceError> {
     let manifest_path = dir.join("Mind.toml");
-    let text = fs::read_to_string(&manifest_path)
+    let text = crate::fmt::replace::read_source(&manifest_path)
         .map_err(|_| WorkspaceError::MissingMemberManifest(dir.to_path_buf()))?;
 
     let raw: RawManifest = toml::from_str(&text).map_err(|e| {
