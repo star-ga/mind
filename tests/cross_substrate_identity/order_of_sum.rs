@@ -15,7 +15,13 @@ use super::*;
 #[path = "../order_of_sum/reference.rs"]
 mod reference;
 
-const LENGTHS: [usize; 5] = [4096, 4097, 8192, 10007, 12289];
+const CANARIES: [(&str, usize); 5] = [
+    ("dot-f32-v-4096", 4096),
+    ("dot-f32-v-4097", 4097),
+    ("dot-f32-v-8192", 8192),
+    ("dot-f32-v-10007", 10007),
+    ("dot-f32-v-12289", 12289),
+];
 
 #[test]
 fn dot_f32_v_above_one_block_reproducibility_gate() {
@@ -25,8 +31,7 @@ fn dot_f32_v_above_one_block_reproducibility_gate() {
     let lib = unsafe { Library::new(so).expect("dlopen workload .so") };
     let dot: Symbol<DotFn> = unsafe { lib.get(b"dotf32").expect("dotf32 symbol") };
     let (substrate, mut lines, mut wrong) = (host_substrate(), Vec::new(), 0);
-    for len in LENGTHS {
-        let id = format!("dot-f32-v-{len}");
+    for (id, len) in CANARIES {
         let (a, b) = make_pair_f32(len, 0xDEADBEEF);
         let run = || unsafe { dot(a.as_ptr() as i64, b.as_ptr() as i64, len as i64) };
         let products: Vec<f32> = a.iter().zip(&b).map(|(x, y)| x * y).collect();
@@ -44,12 +49,12 @@ fn dot_f32_v_above_one_block_reproducibility_gate() {
 
         let computed = canonical_hash(bits as i64);
         if common::gate::bless_mode() {
-            emit_bless(&id, substrate, &computed);
+            emit_bless(id, substrate, &computed);
             continue;
         }
-        let expected = reference_hash(&id, substrate);
+        let expected = reference_hash(id, substrate);
         if expected.as_ref() == Some(&computed) {
-            common::xsi_gate::record_measured(&id);
+            common::xsi_gate::record_measured(id);
         } else {
             wrong += 1;
         }

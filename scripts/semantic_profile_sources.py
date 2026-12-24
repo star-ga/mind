@@ -272,7 +272,8 @@ def proofs(root: pathlib.Path) -> tuple[list[Proof], dict[str, dict]]:
     if wrong := inventory_error(root / FIXTURES, list(table.values())):
         raise CorpusError(wrong)
     suite = "".join(read(root, str(p.relative_to(root))) for p in [
-        root / "tests/cross_substrate_identity.rs", *sorted((root / "tests/xsi_quant").glob("*.rs"))])
+        root / "tests/cross_substrate_identity.rs", *sorted((root / FIXTURES).glob("*.rs")),
+        *sorted((root / "tests/xsi_quant").glob("*.rs"))])
     loaded = set(re.findall(r'b"(\w+)"', suite))  # the functions that the tests call in the built libraries
     only = {p.parent.name for p in fixture_roots(root / FIXTURES)[1].glob("*/reference_hashes.toml")}  # not in the suite
     for rid, r in sorted(table.items(), key=lambda row: (row[0] in only, row[0])):
