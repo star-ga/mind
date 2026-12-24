@@ -232,7 +232,7 @@ fn sources(dir: &str, endings: &[&str]) -> Vec<(String, String)> {
     let read = |f: String| {
         let text = std::fs::read_to_string(&f).expect(&f);
         let name = Path::new(&f).strip_prefix(root).expect("below the root");
-        (name.to_str().expect("name").to_string(), text)
+        (name.to_str().expect("name").replace('\\', "/"), text)
     };
     files.into_iter().map(read).collect()
 }
