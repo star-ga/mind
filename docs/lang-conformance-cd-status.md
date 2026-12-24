@@ -156,7 +156,7 @@ no compile path uses yet. A row is as expected when it is not in the gap list.
 | `lexical/err_E2007_arity` | `ERROR: return type mismatch at span [75, 88)` |
 | `lexical/err_E2026_struct` | `ERROR: return type mismatch at span [61, 71)` |
 | `lexical/err_E2300_mut` | `ERROR: return type mismatch at span [131, 139)` |
-| `lexical/err_E2301_variant` | `ERROR: return type mismatch at span [70, 101)` |
+| `lexical/err_E2301_variant` | `ERROR: return type mismatch at span [70, 98)` |
 | `types/neg_array_card_high` | `ERROR: return type mismatch at span [62, 73)` |
 | `types/neg_array_card_low` | `ERROR: return type mismatch at span [56, 67)` |
 | `types/neg_array_card_paren` | `ERROR: return type mismatch at span [58, 69)` |
