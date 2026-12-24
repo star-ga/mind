@@ -6,7 +6,7 @@ Proves that a STANDALONE pure-MIND binary — with its OWN argv parsing + file I
 no Python harness in the run loop — reproduces the self-host compiler. The driver
 source is examples/mindc_mind/selfhost_argv_driver.mind: an argv/file-IO twin of
 selfhost_driver.mind that reads the seeded source image FROM A FILE named on argv,
-compiles it with the existing pure-MIND front-end (selftest_native_elf_u), and
+compiles it with the existing pure-MIND front-end (selftest_native_elf_stage), and
 writes the emitted native ELF to stdout — using ONLY MIND + raw open/read/write/exit
 syscalls (the __mind_* intrinsics). main.mind is UNCHANGED (the driver is appended
 source only), so the frozen stage1.elf seed and every byte-identity gate are
@@ -20,7 +20,7 @@ pure-MIND stage0). That is a pure-MIND binary reproducing the compiler with ZERO
 Python in the loop.
 
 Non-vacuous (step 3): the driver is ALSO run on a SMALL std-seeded `add` program and
-its emitted ELF is required to equal selftest_native_elf_u's direct output for the
+its emitted ELF is required to equal selftest_native_elf_stage's direct output for the
 same (src, len, user_lo) AND to run + exit 5 — proving the driver's read->compile->
 write path is a faithful compiler for arbitrary source, not just a stage1.elf replayer.
 
@@ -100,11 +100,11 @@ def _std_blob() -> bytes:
 
 
 def _emit_u(lib, combined: bytes, user_lo: int) -> bytes:
-    """The .so's selftest_native_elf_u(src, len, user_lo) -> emitted ELF bytes."""
-    lib.selftest_native_elf_u.restype = ctypes.c_int64
-    lib.selftest_native_elf_u.argtypes = [ctypes.c_int64] * 3
+    """The .so's selftest_native_elf_stage(src, len, user_lo) -> emitted ELF bytes."""
+    lib.selftest_native_elf_stage.restype = ctypes.c_int64
+    lib.selftest_native_elf_stage.argtypes = [ctypes.c_int64] * 3
     buf = ctypes.create_string_buffer(combined, len(combined))
-    es = lib.selftest_native_elf_u(
+    es = lib.selftest_native_elf_stage(
         ctypes.cast(buf, ctypes.c_void_p).value, len(combined), user_lo
     )
     rd = lambda a, o=0: ctypes.cast(a + o, ctypes.POINTER(ctypes.c_int64))[0]
@@ -209,7 +209,7 @@ def main() -> int:
         # 3. NON-VACUOUS: the driver is a faithful compiler for arbitrary
         #    source, not just a stage1 replayer. Compile a small std-seeded
         #    `add` program THROUGH the driver and require its ELF to equal
-        #    selftest_native_elf_u's direct output AND to run + exit 5.
+        #    selftest_native_elf_stage's direct output AND to run + exit 5.
         # --------------------------------------------------------------
         std_blob = _std_blob()
         combined_s = std_blob + _ADD_PROG.encode()
@@ -223,7 +223,7 @@ def main() -> int:
         rc2, out2 = _run_driver(drv, image_s, td)
         if rc2 != 0 or out2 != direct:
             print(f"  FAIL  small-fixture: driver ELF (exit {rc2}, {len(out2)}B) != "
-                  f"direct selftest_native_elf_u ({len(direct)}B) — driver miscompiled")
+                  f"direct selftest_native_elf_stage ({len(direct)}B) — driver miscompiled")
             return 1
         code = subprocess.run(core_limit_argv([str(_write_exec(td, "add.elf", out2))])).returncode
         if code != 5:

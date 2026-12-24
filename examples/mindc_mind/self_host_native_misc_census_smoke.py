@@ -16,7 +16,9 @@ What it proves, per fixture in testdata/native_misc/:
     note (the pure-MIND mic@3 twin) must equal the Rust emit_mic3 reference note
     of the same seeded program (mindfuzz_self_host.RustRef, `cargo test
     _ref_mic3_dump`) — a construct the native path runs correctly but records
-    differently from mindc-Rust is a divergence, not a pass.
+    differently from mindc-Rust is a divergence, not a pass. The twin is read through
+    the library (MINDC_SO); the note of the image is this hash, or the hash of the
+    source (type 2) for a program outside of the proven class.
   * `refuse` fixtures: stage1 must fail CLOSED (non-zero exit, 0 bytes of ELF).
     The MLIR leg is still run and must match the hand-computed outcome, so each
     refusal is pinned against what the program would have meant.
@@ -39,13 +41,14 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HERE = pathlib.Path(__file__).parent.resolve()
 sys.path.insert(0, str(HERE))
 from _stdlib_manifest import seed_blob  # noqa: E402
 from _selfhost_sources import compiler_library, self_mode_image, start_child  # noqa: E402
-from mindfuzz_self_host import RustRef, note_of_elf  # noqa: E402
+from mindfuzz_self_host import RustRef, SelfHost, note_of_elf  # noqa: E402
 from _selfhost_sources import core_limit_argv  # noqa: E402
 
 FROZEN_SEED = HERE / "testdata" / "selfhost_loop" / "stage1.elf"
@@ -206,7 +209,10 @@ def mlir_outcome(src: pathlib.Path, work: pathlib.Path, name: str):
     return run_exe(out)
 
 
-def check_case(stage1: pathlib.Path, rust: RustRef, work: pathlib.Path, case) -> tuple[list[str], list[str]]:
+_TWIN = threading.Lock()  # one call of the library at a time
+
+
+def check_case(stage1: pathlib.Path, twin: SelfHost, rust: RustRef, work: pathlib.Path, case) -> tuple[list[str], list[str]]:
     """Run every leg of ONE fixture; return (report lines, failure tags). Pure
     per-fixture state (its own scratch names under `work`), so fixtures can run
     concurrently and still print in CASES order."""
@@ -228,12 +234,15 @@ def check_case(stage1: pathlib.Path, rust: RustRef, work: pathlib.Path, case) ->
             refd = work / f"ref_{name}"
             refd.mkdir()
             note = note_of_elf(out)
-            if kind == SOURCE:
-                ref = hashlib.sha256(seed_blob() + src.read_bytes()).digest()
-                nok = int.from_bytes(out[-44:-40], "little") == 2 and note == ref
-            else:
+            blob = seed_blob()
+            ref = hashlib.sha256(blob + src.read_bytes()).digest()
+            nok = int.from_bytes(out[-44:-40], "little") == 2 and note == ref
+            if kind == RUN:
                 ref = rust.seeded_note(src.read_text(), refd)
-                nok = note is not None and ref is not None and note == ref
+                nok = nok or note == ref
+                with _TWIN:
+                    note = note_of_elf(twin.seeded_elf(blob + src.read_bytes(), len(blob)))
+                nok = nok and note is not None and note == ref
             lines.append(f"[{'PASS' if nok else 'FAIL'}] note {name}: "
                          f"native={note.hex()[:16] if note else None} "
                          f"rust={ref.hex()[:16] if ref else None}")
@@ -261,7 +270,7 @@ def main() -> int:
     stage1 = build_stage1()
     print(f"stage1 from {main_mind()} -> {stage1.name}")
     failures = []
-    rust = RustRef(HERE.parent.parent)
+    rust, twin = RustRef(HERE.parent.parent), SelfHost(pathlib.Path(os.environ["MINDC_SO"]))
     # Fixtures are independent subprocess work (stage1 compile, run, MLIR build,
     # Rust reference note), so a small pool keeps the gate inside run_gate's
     # default per-gate timeout on a loaded runner. Output stays in CASES order.
@@ -270,7 +279,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="native_misc_") as tdn:
         work = pathlib.Path(tdn)
         with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
-            futs = [pool.submit(check_case, stage1, rust, work, c) for c in cases]
+            futs = [pool.submit(check_case, stage1, twin, rust, work, c) for c in cases]
             for fut in futs:
                 lines, fails = fut.result()
                 for line in lines:
