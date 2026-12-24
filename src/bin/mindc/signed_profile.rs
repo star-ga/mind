@@ -5,11 +5,25 @@
 //! implementation yet. MIND replacement: the self-hosted `mindc verify`.
 
 use crate::hex_encode as hex;
-use libmind::ir::compact::{SignatureStatus, VerifiedScheme};
+use libmind::ir::compact::{SignatureStatus, SigningKey, VerifiedScheme};
 
 /// The one scheme that a signed demand accepts: ML-DSA-87 AND SLH-DSA-SHAKE-256s
 /// (SECURITY.md, RFC 0020 §5.3). A lone leg, standalone ML-DSA-65 included, is not it.
 pub(crate) const SIGNED_PROFILE: &str = "pqc-hybrid-ml-dsa-87-slh-dsa-256s";
+
+/// True, after its error line, when a build demands a signature (`--require-signature`)
+/// and `key` does not give one of the profile.
+pub(crate) fn demand_unmet(demanded: bool, key: Option<&SigningKey>) -> bool {
+    if !demanded || matches!(key, Some(SigningKey::PqcHybrid { .. })) {
+        return false;
+    }
+    eprintln!(
+        "error[emit-evidence]: --require-signature needs both keys of `{SIGNED_PROFILE}`, \
+         MIND_EVIDENCE_MLDSA87_KEY and MIND_EVIDENCE_SLHDSA_KEY; no evidence file is \
+         written (signing.signature_required)"
+    );
+    true
+}
 
 /// True, after its error line, when the signature layer refuses the artifact: a retired
 /// scheme (never read as `Absent`, a quiet downgrade), a failed or unusable signature, or

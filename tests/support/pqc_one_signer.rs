@@ -1,7 +1,7 @@
 // Copyright 2026 STARGA Inc.
 // Licensed under the Apache License, Version 2.0.
 
-//! A pinned signer owns both keys of the hybrid.
+//! A pinned signer owns both keys of the hybrid, and a build can demand a signature.
 
 use super::*;
 use crate::mic3_map::{Entry, body_len, parse_map, with_map};
@@ -81,4 +81,39 @@ fn both_halves_of_a_trusted_signature_belong_to_one_signer() {
     // One new half in a rotation: the kept key stands in both pairs.
     let (code, trusted, out) = verdict(&c, "a.mic3", &[&bm, &a_slh, &am, &a_slh]);
     assert_eq!((code, trusted), (0, true), "a key in two pairs: {out}");
+}
+
+/// `mindc p.mind <flags>` with only `seeds` set.
+fn build(c: &Case, flags: &[&str], seeds: &[(&str, &str)]) -> (i32, String) {
+    let mut cmd = Command::new(MINDC);
+    cmd.arg("p.mind")
+        .args(flags)
+        .current_dir(c.dir.path())
+        .envs_cleared_of_signing_state()
+        .envs(seeds.iter().copied());
+    let out = cmd.output().expect("spawn mindc");
+    let text = [out.stdout, out.stderr].concat();
+    (
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&text).into_owned(),
+    )
+}
+
+#[test]
+fn a_build_that_demands_a_signature_writes_no_unsigned_file() {
+    let c = Case::new();
+    let flags = ["--emit-evidence", "out.mic3", "--require-signature"];
+    let lone = [("MIND_EVIDENCE_MLDSA_KEY", TEST_MLDSA87_SEED)];
+    for seeds in [&[][..], &lone[..]] {
+        let (code, out) = build(&c, &flags, seeds);
+        assert_eq!(code, 1, "{out}");
+        assert!(out.contains("signing.signature_required"), "{out}");
+        assert!(!c.exists("out.mic3"), "no file: {out}");
+    }
+    let (code, out) = build(&c, &flags, &c.both_legs());
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(c.verify("out.mic3", &["--require-signed"]).0, 0);
+    // The demand means nothing without an evidence file, so it is a usage error.
+    let (code, out) = build(&c, &["--require-signature"], &c.both_legs());
+    assert_eq!(code, 2, "{out}");
 }
