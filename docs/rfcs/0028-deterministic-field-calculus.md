@@ -448,7 +448,7 @@ framing of this work exhibited. Each line names the actual owner.
 | Intent contracts | RFC 0025 |
 | Device, actuation, MHS semantics | RFC 0027 — and MHS is an edge codec, never internal representation |
 | `jacobian` / `vjp` / `jvp`, `#[autodiff]` surface | The autodiff engine ships (`src/autodiff/`, `diff` type at mic@3 tag `0x08`); its surface annotation is named future work in RFC 0012 §2 and deserves its own small RFC |
-| Distributed transport, NCCL, collectives surface | `mind-runtime` (see §9.2 — there is a determinism blocker there) |
+| Distributed transport, NCCL, collectives surface | The commercial runtime (§9.2 gives the condition for determinism) |
 | CUDA / kernel surface syntax | `mind-runtime`; lowering is RFC 0014 |
 | `optimize` / `solve` / constraint framework | Not proposed by anyone; would need its own RFC |
 | Neural-operator architectures | `rfn-mind` incubates; not a language concept |
@@ -513,10 +513,9 @@ artifact's MAP epilogue, so a whole-artifact byte comparison would be self-defea
 computation bytes, same result, plus an additive receipt that `mindc verify`
 re-derives.
 
-**Ordering caveat (honest):** `rfn-mind` does not currently compile end-to-end under
-public `mindc` (`forensic_audit.md:219`). That blocker (its "E0") must close before
-this gate can run. This is a dependency, not an excuse — it is recorded here so the
-RFC cannot be declared implementable while its only reference workload does not build.
+**Ordering caveat (honest):** this gate can run only when the reference workload
+compiles end-to-end under public `mindc`. This is a dependency, not an excuse — it is
+recorded here so the RFC cannot be declared implementable before that is shown.
 
 ---
 
@@ -662,17 +661,12 @@ file:line. Two findings sharpen this dependency:
 
 ### 9.2 The NCCL determinism question (blocker, not a task)
 
-`mind-runtime` has a real TCP transport but its NCCL path is not complete — the
-generic backend returns `Ok(())` with the real `ncclAllReduce` calls left in comments
-(`mind-runtime` `src/distributed/backend.rs:231,252`), and the CUDA path logs
-`"NCCL not initialized, simulating AllReduce"` (`mind-runtime` `src/backend/cuda/nccl.rs:359`).
+Collectives belong to the commercial runtime, not to the language. **A collective that
+returns success without communicating is worse than a missing one, because it is silently
+green**: a backend that cannot communicate must refuse.
 
-**A collective that returns `Ok(())` without communicating is worse than a missing
-one, because it is silently green.** That should be fixed on its own merits.
-
-But "finish NCCL" is not merely unfinished plumbing, and must not be scheduled as
-such: **NCCL ring-allreduce does not pin reduction order across topologies.** The same
-eight GPUs in a different ring produce a different float sum. Completing NCCL as-is
+NCCL alone is not enough: **NCCL ring-allreduce does not pin reduction order across topologies.** The same
+eight GPUs in a different ring produce a different float sum. NCCL in its normal form
 would therefore *puncture* the wedge rather than extend it. Distributed field
 execution requires either (a) integer/Q16.16 collectives, where reduction order does
 not affect the result, or (b) a pinned deterministic reduction tree. That is an

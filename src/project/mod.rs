@@ -716,10 +716,10 @@ pub struct BuildResult {
     /// `false` iff the manifest ENTRY module could not be compiled to native
     /// code and was instead embedded as a runtime-JIT fallback (parse/type
     /// failure, or MLIR tools unavailable). The emitted artifact is then a
-    /// launcher that defers to the installed `mind-runtime`, which — when the
-    /// syntax exceeds its parser scope — prints a notice and exits 0. `mindc
-    /// run` must NOT report that as success: a silent green is worse than a
-    /// wrong answer. See `run_project`, which fails loud on this flag.
+    /// launcher that defers to the installed commercial runtime, and its exit
+    /// status does not show that the program ran. `mindc run` must NOT report
+    /// that as success: a silent green is worse than a wrong answer. See
+    /// `run_project`, which fails loud on this flag.
     pub entry_native_compiled: bool,
     /// Project-relative names of EVERY source (entry or not) that could not be
     /// natively compiled and was embedded as a runtime-JIT fallback. D1 (audit
@@ -2576,11 +2576,11 @@ pub fn run_project(args: &[String], opts: &BuildOptions) -> Result<i32> {
     // Fail loud on the silent-JIT-fallback path. When the ENTRY module could
     // not be natively compiled it was embedded as a runtime-JIT fallback and
     // the emitted artifact is a launcher deferring to the installed
-    // `mind-runtime`. For syntax that exceeds the runtime's parser scope the
-    // runtime prints a notice and exits 0 — so running the launcher would
-    // report a false green (exit 0) for a program that never executed. A silent
-    // green in CI is worse than a wrong answer: refuse to run and surface a
-    // non-zero exit here instead of trusting the launcher's exit code.
+    // commercial runtime. The exit status of that launcher does not show that the
+    // program ran, so running it could report a false green (exit 0) for a program
+    // that never executed. A silent green in CI is worse than a wrong answer:
+    // refuse to run and surface a non-zero exit here instead of trusting the
+    // launcher's exit code.
     // As in `build::run_build`, the refusal carries the CAUSE code decided by
     // `compile_single_source`, so a consumer tells a host capability gap from a
     // compiler regression by CODE rather than by reading the prose.
@@ -2593,8 +2593,8 @@ pub fn run_project(args: &[String], opts: &BuildOptions) -> Result<i32> {
             cause.tag(
                 "entry module was not natively compiled (embedded as a runtime-JIT \
                  fallback — see the [WARN] above); refusing to run a launcher that \
-                 defers to the installed mind-runtime and may exit 0 without \
-                 executing your program"
+                 defers to the installed MIND runtime; the exit status of that launcher \
+                 does not show that your program ran"
             )
         ));
     }
@@ -2613,8 +2613,8 @@ pub fn run_project(args: &[String], opts: &BuildOptions) -> Result<i32> {
                 "module(s) not natively compiled (embedded as a runtime-JIT fallback \
                  — see the [WARN] above): {}. The natively-compiled entry can call \
                  into their launcher-stub symbols and reach the installed \
-                 mind-runtime at execution, which may exit 0 without executing that \
-                 code; refusing to run rather than report a false green",
+                 MIND runtime at execution; the exit status then does not show that this \
+                 code ran; refusing to run rather than report a false green",
                 result.fallback_sources.join(", ")
             ))
         ));
@@ -2931,12 +2931,11 @@ pub fn bench_project(opts: &BenchOptions) -> Result<i32> {
                 // `success` alone is NOT enough to run this artifact. When the entry (or
                 // any module) fails to compile natively it is embedded as a runtime-JIT
                 // fallback, and the emitted file is a LAUNCHER deferring to the installed
-                // mind-runtime -- which, when the syntax exceeds its parser scope, prints a
-                // notice and exits 0. `mindc bench` then recorded a pass for a benchmark that
-                // never executed a single instruction.
+                // commercial runtime, and its exit status does not show that the program
+                // ran. `mindc bench` then recorded a pass for a benchmark that never
+                // executed a single instruction.
                 //
-                // Measured on this tree before the fix: both bench files reported
-                // "[mind-runtime] Module loaded but syntax exceeds parser scope" and `mindc
+                // Measured on this tree before the fix: neither bench file ran and `mindc
                 // bench` still exited 0 -- so a bench-based gate could not fail.
                 //
                 // `build` (src/build/mod.rs) and `run_project` already refuse on these two
@@ -2952,8 +2951,8 @@ pub fn bench_project(opts: &BenchOptions) -> Result<i32> {
                     println!(
                         "  BENCHMARK FAILED: entry module was not natively compiled (embedded \
                          as a runtime-JIT fallback -- see the [WARN] above). Refusing to \
-                         report a timing for a launcher that may exit 0 without executing the \
-                         benchmark.\n"
+                         report a timing for a launcher whose exit status does not show that \
+                         the benchmark ran.\n"
                     );
                     any_fail = true;
                     continue;
@@ -2963,8 +2962,8 @@ pub fn bench_project(opts: &BenchOptions) -> Result<i32> {
                         "  BENCHMARK FAILED: module(s) not natively compiled (embedded as a \
                          runtime-JIT fallback -- see the [WARN] above): {}. The natively \
                          compiled entry can call their launcher-stub symbols and reach the \
-                         installed mind-runtime at execution, which may exit 0 without running \
-                         that code.\n",
+                         installed MIND runtime at execution; the exit status then does not \
+                         show that this code ran.\n",
                         build_result.fallback_sources.join(", ")
                     );
                     any_fail = true;

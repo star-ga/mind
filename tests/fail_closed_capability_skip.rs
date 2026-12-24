@@ -58,7 +58,7 @@ const CAP_TOOL: &str = "error[build]: [E5004] tool not found: mlir-opt\n";
 const CAP_PROJECT_BUILD: &str = "error[build][E5003]: entry module was not natively compiled \
      (embedded as a runtime-JIT fallback -- see the [WARN] above); refusing to report a \
      successful build for an artifact that is a launcher deferring to the installed \
-     mind-runtime, which may exit 0 without executing your program\n";
+     MIND runtime; the exit status of that launcher does not show that your program ran\n";
 
 /// The SAME prose as `CAP_PROJECT_BUILD`, carrying the real-failure cause code:
 /// the module did not compile. Prose is identical, verdict is opposite — the
@@ -66,7 +66,7 @@ const CAP_PROJECT_BUILD: &str = "error[build][E5003]: entry module was not nativ
 const REAL_PROJECT_BUILD: &str = "error[build][E5005]: entry module was not natively compiled \
      (embedded as a runtime-JIT fallback -- see the [WARN] above); refusing to report a \
      successful build for an artifact that is a launcher deferring to the installed \
-     mind-runtime, which may exit 0 without executing your program\n";
+     MIND runtime; the exit status of that launcher does not show that your program ran\n";
 
 /// Verbatim stderr of `mindc x.mind --target gpu` (`pipeline.rs`): this build
 /// carries no backend for the requested target, a HOST-capability fact. Its

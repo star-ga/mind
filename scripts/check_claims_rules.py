@@ -281,7 +281,7 @@ _ED_NAME = re.compile(r"(?<![A-Za-z0-9_])ed25519(?![A-Za-z0-9_])|(?<!-u )(?<!uns
                       re.IGNORECASE)
 _ED_MARK = re.compile(r"retir|refus|histor|verify[- ]only", re.IGNORECASE)
 # The exempt list: each topic only in the file that carries it.
-ED_EXEMPT = (("docs/rfcs/0013-*.md", r"\bTLS\b|\bX\.?509\b"), ("docs/roadmap.md", r"\barch-mind\b"),
+ED_EXEMPT = (("docs/rfcs/0013-*.md", r"\bTLS\b|\bX\.?509\b"),
              ("docs/rfcs/0020-*.md", r"\bMUST NOT\b"))
 _ITEM_RX = re.compile(r"(?:[-*+]\s|\d+[.)]\s)")
 _SENT_RX = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9`*_\[(\"])|;\s+")

@@ -29,8 +29,8 @@ pub struct CompiledSources {
     ///
     /// `false` means it was embedded as a runtime-JIT fallback, and every
     /// caller that reports success fails loud on it instead: the artifact is a
-    /// launcher deferring to the installed mind-runtime, which may exit 0
-    /// without executing the program.
+    /// launcher deferring to the installed commercial runtime, and its exit
+    /// status does not show that the program ran.
     pub entry_native_compiled: bool,
     /// The names of every source that fell back, entry or not.
     pub fallback_sources: Vec<String>,

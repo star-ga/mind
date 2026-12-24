@@ -278,9 +278,8 @@ privately.
 
 ## 10. Future possibilities
 
-- I5 lowering into MIND Flow. **Gated**: mind-flow's native build is currently broken
-  (tracked outside this repo), so an end-to-end native demo is blocked on a fix that is not
-  in this project's scope. I0–I4 are unaffected.
+- I5 lowering into the orchestration layer. **Gated** on work outside of this repository.
+  I0–I4 are unaffected.
 - I6: binding the `contract_id` hash into the economic ICL (`intent.commit.*`) without
   changing its semantics.
 - Contract composition across agents (hierarchical contracts, §4.8) as a governance surface

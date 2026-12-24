@@ -55,8 +55,8 @@ record that is a forgery surface. The receipt belongs under the reserved `eviden
 
 ### 0.3 MHS is a codec, not a representation
 
-The external hardware standard is spoken by **exactly one component**: the gateway edge codec in
-`mind-runtime`. It is a wire encoding at the boundary, never an internal representation, and never
+The external hardware standard is spoken by **exactly one component**: the gateway edge codec,
+which is outside this repository. It is a wire encoding at the boundary, never an internal representation, and never
 a type that leaks inward.
 
 **Forbidden:** claiming conformance to an unpublished external specification. Until that spec is
@@ -68,9 +68,8 @@ codec at the edge — not that we conform to any named standard.
 The gateway accepts a command from **any** producer that carries a valid admissibility proof. It
 does not care which planner produced it.
 
-**Forbidden:** making actuation depend on the intent, nerve, flow, or agent components. Coupling a
-physical actuator to a skeleton component — one of which does not currently build natively — puts a
-motor behind a build failure.
+**Forbidden:** making actuation depend on the component that plans the command. A physical
+actuator must not depend on a component that the action does not need.
 
 ### 0.5 Two replay modes, not three
 
@@ -204,5 +203,5 @@ can reach the device, replay is re-execution and the mode distinction is fiction
 
 - Receipt batching for high-rate actuators: one MAP entry per command will not hold at kHz rates.
   Batching must not weaken per-command binding.
-- Whether `mind-law` can issue admissibility proofs at actuation latency. It currently compiles
-  0 of 144 modules, so this is unmeasured, and no schedule should assume it.
+- Whether the governance layer can issue admissibility proofs at actuation latency. This is
+  unmeasured, and no schedule should assume it.
