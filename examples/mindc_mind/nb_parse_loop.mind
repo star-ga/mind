@@ -88,7 +88,7 @@ pub fn parse_for(toks: Vec, pos: i64, buf: i64, acc: Vec, out: i64) -> i64 {
     }
 
     let body_acc0: Vec = vec_new();
-    let body_res: ParseResult = parse_block_stmts(toks, after_hi + 1, buf, body_acc0, 0);
+    let body_res: ParseResult = parse_block_items(toks, after_hi + 1, buf, body_acc0, 0);
     let after_body: i64 = pr_pos(body_res);
     let body_stmts: i64 = pr_node(body_res);
     let sa: i64 = ast_child0(body_stmts);

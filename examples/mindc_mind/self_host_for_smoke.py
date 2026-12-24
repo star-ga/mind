@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Permanent battery for the self-host range-`for` loop.
 
-`for VAR in LO..HI { BODY }` is desugared at PARSE time (parse_block_stmts ->
+`for VAR in LO..HI { BODY }` is desugared at PARSE time (parse_block_items ->
 parse_for) into the HYGIENIC form (Step 2): three SIBLING statements — a hidden
 counter `let CTR = LO`, a hidden bound `let BND = HI` (upper bound evaluated
 ONCE), and `while CTR < BND { let VAR = CTR ; BODY ; CTR = CTR + 1 }` — reusing

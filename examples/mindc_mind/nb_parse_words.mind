@@ -208,7 +208,7 @@ pub fn is_ident_type(buf: i64, lo: i64, hi: i64) -> i64 {
 //
 // `for VAR in LO .. HI { BODY }` desugars to the two SIBLING statements
 //   `let mut VAR: i64 = LO ;`   and   `while VAR < HI { BODY ; VAR = VAR + 1 ; }`
-// injected into the enclosing block's statement list (parse_block_stmts). The
+// injected into the enclosing block's statement list (parse_block_items). The
 // upper bound is EXCLUSIVE (half-open), so `for i in 0..5` runs i = 0,1,2,3,4.
 // The desugar is BYTE-IDENTICAL to hand-writing that `let`+`while` pair: the two
 // nodes flow through the SAME nb_stmt / nb_count_stmt let+while arms, so no new

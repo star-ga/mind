@@ -154,7 +154,7 @@ pub fn mt_head(toks: Vec, start: i64, buf: i64) -> ParseResult {
 // Rust oracle evaluates a match scrutinee CALL exactly ONCE before the if-chain:
 // `let TMP = call; if TMP == P0 { .. } else if TMP == P1 ..` gives the same bytes
 // (proven vs `--emit-mic3`). So each condition of the chain has the name of a synthetic
-// temp (a negative start, mt_head), and out+0 gets the hoisted `let TMP = call`; parse_block_stmts pushes it as
+// temp (a negative start, mt_head), and out+0 gets the hoisted `let TMP = call`; parse_block_items pushes it as
 // the sibling statement just before the if-chain. The temp's NAME span reuses the
 // call's OWN source span (it contains `(`, so it is no name of the program).
 // Callers route here ONLY when the scrutinee is a call; a NON-call scrutinee the

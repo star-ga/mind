@@ -24,7 +24,7 @@ import nb_parse_match;
 pub fn parse_block(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     let open_lo: i64 = tok_lo(toks, pos);
     let acc: Vec = vec_new();
-    let body: ParseResult = parse_block_stmts(toks, pos + 1, buf, acc, 0);
+    let body: ParseResult = parse_block_items(toks, pos + 1, buf, acc, 0);
     let after_body: i64 = pr_pos(body);
     let stmts_node: i64 = pr_node(body);
     let stmts_addr: i64 = ast_child0(stmts_node);
@@ -41,7 +41,7 @@ pub fn parse_block(toks: Vec, pos: i64, buf: i64) -> ParseResult {
 }
 
 // FN-BODY block parser: identical to parse_block but flags its DIRECT statements
-// as top-level (is_fn_body=1) so parse_block_stmts may HOIST a `match CALL(..)`
+// as top-level (is_fn_body=1) so parse_block_items may HOIST a `match CALL(..)`
 // scrutinee into a preceding `let TMP = call` there. The hoist is valid ONLY at a
 // fn's top level, where the synthetic let binds NO if-merge; a match-call NESTED
 // in an if-branch keeps its per-arm inline form (byte-identical to the oracle,
@@ -50,7 +50,7 @@ pub fn parse_block(toks: Vec, pos: i64, buf: i64) -> ParseResult {
 pub fn parse_fn_body_block(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     let open_lo: i64 = tok_lo(toks, pos);
     let acc: Vec = vec_new();
-    let body: ParseResult = parse_block_stmts(toks, pos + 1, buf, acc, 1);
+    let body: ParseResult = parse_block_items(toks, pos + 1, buf, acc, 1);
     let after_body: i64 = pr_pos(body);
     let stmts_node: i64 = pr_node(body);
     let stmts_addr: i64 = ast_child0(stmts_node);
@@ -66,7 +66,7 @@ pub fn parse_fn_body_block(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     pr_new(after_close, blk)
 }
 
-pub fn parse_block_stmts(toks: Vec, pos: i64, buf: i64, acc: Vec, is_fn_body: i64) -> ParseResult {
+pub fn parse_block_items(toks: Vec, pos: i64, buf: i64, acc: Vec, is_fn_body: i64) -> ParseResult {
     // A statement list is flat: one loop, not one native frame per statement
     // (a 90000-statement body held 187 MiB of parse frames). parse_block_one
     // parses one statement or one desugared group, returns the grown list and
