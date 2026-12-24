@@ -14,7 +14,8 @@ What the cases hold:
   * the newest push or dispatch run of a required workflow decides: an older green run does
     not stand against a newer red or in-flight run of the same commit;
   * a run list that cannot be read in full blocks (fail closed), and a red push sibling
-    still blocks.
+    still blocks;
+  * the tag names the commit of the checkout that the other steps of the gate job judge.
 
 Run: ``python3 scripts/test_verify_ci_green.py`` (no third-party deps).
 """
@@ -83,8 +84,9 @@ def stub(runs: list[dict], drop_page: int | None = None):
     return gh_api
 
 
-def verdict(runs: list[dict], **kw) -> tuple[str, str]:
+def verdict(runs: list[dict], head: str = SHA, **kw) -> tuple[str, str]:
     v.gh_api = stub(runs, **kw)
+    v.judged_commit = lambda: head
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         rc = v.main(["--repo", REPO, "--ref", "v9.9.9"])
@@ -103,6 +105,8 @@ def named_run(runs: list[dict]) -> str:
 
 CASES = [
     ("control: every gate green", [], {}, "ALLOWED"),
+    ("the tag names another commit than the checkout", [], {"head": "b" * 40}, "BLOCKED"),
+    ("a local replay with no checkout to compare", [], {"head": ""}, "ALLOWED"),
     ("control: red push sibling", [run(60, "bench-gate.yml", concl="failure")], {}, "BLOCKED"),
     ("control: red dispatch sibling", [run(61, "bench-gate.yml", "workflow_dispatch", "failure")], {}, "BLOCKED"),
     ("cancelled pull_request run of a sibling", [pr(99, "pr-review.yml", "cancelled")], {}, "ALLOWED"),

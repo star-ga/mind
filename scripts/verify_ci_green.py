@@ -68,6 +68,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -157,6 +158,19 @@ def resolve_ref(repo: str, ref: str) -> tuple[str, str]:
     if node["type"] != "commit":
         raise Blocked(f"tag {tag!r} does not point at a commit (got {node['type']!r}).")
     return node["sha"], tag
+
+
+def judged_commit() -> str:
+    """The commit of this checkout in a workflow run, or '' outside of one (a local replay).
+
+    The other steps of the gate job judge this checkout, so the tag must name the same commit.
+    """
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return ""
+    head = (ROOT / ".git" / "HEAD").read_text(encoding="utf-8").strip()  # a checkout of a tag is detached
+    if not SHA_RE.match(head):
+        raise Blocked(f"this checkout is not at one commit: HEAD is {head!r}.")
+    return head
 
 
 def _read_event(query: str, event: str, what: str) -> list[dict]:
@@ -331,6 +345,9 @@ def main(argv: list[str]) -> int:
     try:
         rows = required_jobs(Path(args.required_jobs), args.workflow)
         sha, tag = resolve_ref(args.repo, args.ref)
+        here = judged_commit()
+        if tag and here and here != sha:
+            raise Blocked(f"tag {tag!r} names commit {sha}, and this run judged {here}. Push the tag again for a new run.")
         label = f"{tag} -> {sha}" if tag else sha
         print(f"release candidate: {label}")
         # Every workflow the manifest names must have its own qualifying green
