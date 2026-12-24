@@ -3,6 +3,8 @@
 #
 #   avx2 — measured on x86_64 with LLVM 20, equal to the recursion of the text
 #          (result bits 0xbeac8dd0).
-#   neon — open: no line until a run on real aarch64 hardware gives it.
+#   neon — measured on aarch64 hardware (ubuntu-24.04-arm, LLVM 23, 2026-12-23), equal to
+#          avx2.
 
 avx2 = "76788df58f1e591e60de248b52826d4853bb3a63c77b58526596b3ceced2ab22"
+neon = "76788df58f1e591e60de248b52826d4853bb3a63c77b58526596b3ceced2ab22"
