@@ -1582,7 +1582,7 @@ jobs:
           fail=0
           python3 scripts/run_gate.py examples/mindc_mind/backend_native_bridge_smoke.py || fail=1
           MINDC_BIN=$MINDC_REL/mindc \
-            python3 scripts/run_gate.py --min-asserted 90 examples/mindc_mind/self_host_native_diag_smoke.py || fail=1
+            python3 scripts/run_gate.py --min-asserted 96 examples/mindc_mind/self_host_native_diag_smoke.py || fail=1
           exit $fail
         working-directory: ${{ github.workspace }}
 
