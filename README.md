@@ -521,19 +521,42 @@ arithmetic and fails the build if this sentence and the benchmark output ever di
 
 ## Proof of Systems
 
-MIND powers real-world applications demonstrating its capabilities. Note: the
-GPU-accelerated showcases below run on the commercial `mind-runtime`; the
-open-source `mindc` compiler in this repo emits for the **CPU**. The runtime's
-GPU and accelerator backends are available to consumers under a commercial
-license (see the [Roadmap](docs/roadmap.md) for the determinism work).
+Live demos and projects built with MIND. Most of them are on the
+[showcase page](https://mindlang.dev/showcase) with their captures and the
+source of their numbers. The browser demos need no install: they use WebGPU, WebGL2 or
+WebAssembly in your own browser. The open-source `mindc` compiler in this repo
+emits for the **CPU**; the GPU and accelerator backends are part of the
+commercial MIND runtime (see the [Roadmap](docs/roadmap.md) for the
+determinism work).
+
+### Live demos
+
+| Demo | What you see | Highlights |
+|------|--------------|------------|
+| [NAES-T1](https://mindlang.dev/demo/naes-t1/) | A 324,096-weight ternary network compiled by MIND plays the 25 ARC-AGI-3 demo games on your CPU, GPU or NPU | 5,499 of 5,499 decisions match the final run on every device. Measured by STARGA. Submitted to ARC Prize, review pending. [Code](https://github.com/star-ga/naes-t1) · [Model](https://huggingface.co/star-ga/naes-t1) |
+| [Substrate Stitch](https://mindlang.dev/demo/substrate-stitch/) | One integer kernel runs on your GPU and your CPU in the same tab; the two outputs form one image | Zero differing cells, an all-black XOR image and one SHA-256 seal |
+| [Proof of Determinism](https://mindlang.dev/demo/proof) | A Lorenz run changes when the order of the float operations changes; MIND fixes the order | The gated f64 fixture is bit-identical on x86-64 and ARM64; NAES-T1 has one hash on CPU, GPU, TPU and NPU |
+| [Fractal Voyager](https://mindlang.dev/demo/fractal/) | Real-time explorer for Mandelbrot, Julia, Burning Ship and Tricorn | WebGPU with a WebGL2 fallback, audio-reactive. [Code](https://github.com/star-ga/fractal-voyager) |
+| [Swarm Brain](https://mindlang.dev/demo/swarm-brain/) | Particle simulation of a cognitive cycle: sense, think, act, verify, learn | 5 invariants checked on the GPU in every frame; a violation rolls back to the last verified snapshot |
+| [MIND-Law War Room](https://mindlang.dev/demo/mind-law/) | Governance simulation: launch ten simulated attacks and watch each refusal | 9 invariants, 6 extensions, one sealed evidence record for each refusal |
+| [Arch-MIND](https://mindlang.dev/demo/arch-mind) | Architecture metrics of a code base, commit by commit | Nine Q16.16 fixed-point metrics in a tamper-evident chain; reads a dated scan of `mind-mem` |
+| [Inference Reactor](https://mindlang.dev/demo/inference-reactor/) | Simulation of a governed inference pipeline: paged KV cache, attention, speculative decoding | In progress: end-to-end inference is not wired yet, so no speed figures are claimed |
+| [GEMM benchmark](https://mindlang.dev/bench/gemm) | A WebGPU matrix kernel and ONNX Runtime Web on the same matrices | The number that you see is measured on your own GPU |
+
+### Projects
 
 | Project | Description | Highlights |
 |---------|-------------|------------|
-| [Mind-Ray](https://github.com/star-ga/mind-ray) | GPU path tracer | 10-50x faster than Mitsuba 3, Cycles, Falcor |
-| NikolaChess | NNUE chess engine | GPU-accelerated search, +600 Elo with NNUE |
-| [Fractal Voyager](https://github.com/star-ga/fractal-voyager) | Real-time fractal explorer | WebGPU/WebGL2, audio-reactive, infinite zoom |
-| [mind-mem](https://pypi.org/project/mind-mem/) | Persistent memory for coding agents | 107 MCP tools, hybrid BM25+vector+RRF, governed memory (propose → review → apply) |
-| [Swarm Brain](https://mindlang.dev/demo/swarm-brain/) | Cognitive runtime demo (live, WebGPU) | 5-invariant cognitive cycle verified every frame at 60 fps |
+| [Mind-Ray](https://github.com/star-ga/mind-ray) | GPU path tracer | 10.5× to 50.5× lower wall-clock than Mitsuba 3, Falcor, Cycles and LuxCore (geomean of three stress scenes) |
+| [NikolaChess](https://nikolachess.com) | NNUE chess engine | Alpha-beta and MCTS hybrid search, HalfKA NNUE, Syzygy tablebases, UCI |
+| [mind-mem](https://github.com/star-ga/mind-mem) | Persistent memory for coding agents ([PyPI](https://pypi.org/project/mind-mem/)) | 107 MCP tools, hybrid BM25+vector+RRF, governed memory (propose → review → apply) |
+| [mind-nerve](https://github.com/star-ga/mind-nerve) | Skill router for agents ([PyPI](https://pypi.org/project/mind-nerve/), [model](https://huggingface.co/star-ga/mind-nerve)) | 96.06% top-5 accuracy across 11,922 routing candidates; encoder in native Q16.16 fixed point |
+| [bitnet-mind-governance](https://github.com/star-ga/bitnet-mind-governance) | Ternary inference with compile-time governance | The same evidence-chain root on x86-64 and AArch64 (the AArch64 leg under QEMU emulation) |
+| [NNUE Inference Bench](https://github.com/star-ga/nnue-inference-bench) | One chess-evaluation network run five ways: Python, C++ scalar, C++ AVX2, MIND and CUDA | All five give the same trace checksum on 1,000 positions, bit for bit |
+| [PR-25](https://github.com/star-ga/pr25) | Admission model for consequential robot actions | 221,184 of 221,184 transition records are identical between the Python and the MIND implementation. A logical model, not a safety certification. Public for review under a review-only license, not open source |
+| [Euler proof checker](https://github.com/star-ga/euler-counterexamples-mind) | Proof checker for counterexamples to Euler's sum-of-powers conjecture | Recomputes the arithmetic exactly; 1,585 expected rejections pass |
+
+Something built with MIND? [Send it to us](mailto:info@star.ga?subject=Showcase%20Submission).
 
 ## Roadmap
 
