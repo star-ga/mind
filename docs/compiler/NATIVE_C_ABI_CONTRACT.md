@@ -5,7 +5,9 @@ Author: STARGA Inc.
 `src/ir/native_c_abi.rs` records and checks C function declaration metadata from
 the original parser AST. It does **not** enable native C calls, change the native
 feature profile, emit a call, resolve a library, qualify a compiler or establish
-pointer safety. C extern declarations remain refused by native lane admission.
+pointer safety. The calls that the native backend makes today, to the C functions
+of one closed table, do not go through this contract:
+[Native C ABI lowering](NATIVE_C_ABI_LOWERING.md) describes them.
 
 ## Source authority and scope
 
