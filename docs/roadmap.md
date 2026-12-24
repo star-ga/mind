@@ -2414,7 +2414,7 @@ and every one of them answers it correctly and in isolation:
 | `mind-mem` | identity of a **belief over time** | governed blocks, provenance chain, contradiction scan |
 | Governance layer | identity of a **constraint** | I1–I9 invariants plus extensions E1–E6, SOP-5 `spec_hash` binding, witness chain |
 | `mind-nerve` | identity of an **intent→capability route** | governed route table, attestation envelope |
-| Architecture scanner (arch-mind) | identity of **structural health** | HMAC-SHA256 / Ed25519 session evidence log (arch-mind's own log, not MIND signing) |
+| Architecture scanner | identity of **structural health** | authenticated session evidence log (the scanner's own log, not MIND signing) |
 
 Six chains, six roots, **zero cross-links**. No artifact today can prove the
 conjunction:

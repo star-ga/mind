@@ -104,8 +104,8 @@ impl BuildError {
 /// a 41 KB ELF and exit 0. A `[WARN]` was printed, so it was not silent -- but
 /// any CI step that reads the exit code passed on source that does not compile,
 /// which is the whole hazard. The emitted artifact is a launcher deferring to
-/// mind-runtime, and when the syntax exceeds that runtime's parser scope it
-/// prints a notice and exits 0 too -- a false green all the way down.
+/// the commercial runtime, and the exit status of that launcher does not show
+/// that the program ran -- a false green all the way down.
 ///
 /// The same two checks `run_project` already performs, in the same order, and
 /// they live beside [`BuildError`] because deciding to refuse and wording the
@@ -127,8 +127,8 @@ pub fn refuse_if_fell_back(result: &BuildResult) -> Result<(), BuildError> {
             cause,
             "entry module was not natively compiled (embedded as a runtime-JIT fallback \
              -- see the [WARN] above); refusing to report a successful build for an \
-             artifact that is a launcher deferring to the installed mind-runtime, which \
-             may exit 0 without executing your program",
+             artifact that is a launcher deferring to the installed MIND runtime; the exit \
+             status of that launcher does not show that your program ran",
         ));
     }
     if !result.fallback_sources.is_empty() {
@@ -137,8 +137,8 @@ pub fn refuse_if_fell_back(result: &BuildResult) -> Result<(), BuildError> {
             format!(
                 "module(s) not natively compiled (embedded as a runtime-JIT fallback -- see \
              the [WARN] above): {}. The natively-compiled entry can call into their \
-             launcher-stub symbols and reach the installed mind-runtime at execution, \
-             which may exit 0 without executing that code; refusing to report success \
+             launcher-stub symbols and reach the installed MIND runtime at execution; the \
+             exit status then does not show that this code ran; refusing to report success \
              rather than emit a false green",
                 result.fallback_sources.join(", ")
             ),

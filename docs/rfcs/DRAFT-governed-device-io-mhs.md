@@ -445,5 +445,5 @@ Planned public surfaces:
 > effect class is neither a `mic@3` opcode nor a flag, because there is no new IR at all.
 > Questions 2, 3 and 5 lapse with the Device IR they belong to. The open questions of record are
 > now RFC 0027 §8: receipt batching for high-rate actuators without weakening per-command
-> binding, and whether `mind-law` can issue admissibility proofs at actuation latency — it
-> currently compiles 0 of 144 modules, so this is unmeasured and no schedule should assume it.
+> binding, and whether the governance layer can issue admissibility proofs at actuation latency.
+> This is unmeasured and no schedule should assume it.
