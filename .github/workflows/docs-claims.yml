@@ -102,6 +102,17 @@ jobs:
           python3 scripts/run_gate.py scripts/check_version_alignment.py --self-test
           python3 scripts/run_gate.py scripts/check_version_alignment.py --local
 
+      - name: Semantic profile list is fresh, and its rules bite
+        # docs/semantic-profile.{tsv,md} say for each construct, target and
+        # profile what a committed test shows. They are made from the committed
+        # test tables and the source, so this needs no compiler. --check makes
+        # them again and compares the bytes, then judges each cell: the cited
+        # test runs on that target and its program uses the construct.
+        # --self-test plants the faults of tests/semantic_profile_plants.toml.
+        run: |
+          python3 scripts/run_gate.py --min-asserted 17 scripts/semantic_profile.py --check
+          python3 scripts/run_gate.py --min-asserted 182 scripts/semantic_profile.py --self-test
+
       - name: No AI-attribution in public artifacts
         run: python3 scripts/run_gate.py scripts/check_no_ai_attribution.sh
 

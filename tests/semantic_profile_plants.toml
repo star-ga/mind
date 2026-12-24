@@ -1,0 +1,397 @@
+# Test-only data of scripts/semantic_profile.py --self-test: the planted faults. The rules under test are in that script and
+# in scripts/semantic_profile_sources.py; an edit there can not drop a case here.
+#
+# The profile of a program text.
+profile = [
+  { code = "let y: f64 = sin(x);", want = "relaxed" },
+  { code = "let a: Tensor<f32, [2]> = b; sum(a);", want = "relaxed" },
+  { code = "let a: Tensor<i32, [2]> = b; sum(a);", want = "strict-int" },
+  { code = "let q16_x = 1.5;", want = "float-strict" },
+  { code = "let a: q16 = b;", want = "q16" },
+  { code = "let a = \"1.5\"; // f64", want = "strict-int" },
+]
+# Is the text a use of the construct?
+use = [
+  { of = ["type/u32", "strict-int"], code = "let x: u32 = 1;", is = true },
+  { of = ["type/u32", "strict-int"], code = "let u32: i64 = 1;", is = false },
+  { of = ["op/neg", "strict-int"], code = "if -a == 5 {", is = true },
+  { of = ["op/neg", "strict-int"], code = "let c: i64 = a - b;", is = false },
+  { of = ["op/neg", "strict-int"], code = "let c: i64 = -1;", is = false },
+  { of = ["op/not", "strict-int"], code = "if !(a) {", is = true },
+  { of = ["op/not", "strict-int"], code = "if a != b {", is = false },
+  { of = ["op/not", "strict-int"], code = "if !__mind_store_i64(p, 1) {", is = false },
+  { of = ["op/bit_not", "strict-int"], code = "return ~a;", is = true },
+  { of = ["op/add", "strict-int"], code = "let c: i64 = a + b;", is = true },
+  { of = ["op/add", "strict-int"], code = "let c: f64 = a + b;", is = false },
+  { of = ["op/add", "float-strict"], code = "let c: i64 = a + b;", is = false },
+  { of = ["std/json_canon", "strict-int"], code = "use std.json_canon;", is = true },
+  { of = ["std/json_canon", "strict-int"], code = "let c: i64 = std.json_canon;", is = false },
+  { of = ["std/json_canon", "strict-int"], code = "reuse std.json_canon;", is = false },
+]
+# The list of this tree with one wrong cell (`at`, `cell`) or one wrong text (`old`, `new`), given to the judge: `want` is the
+# fault that it must name.
+judged = [
+  { label = "a gap row turned to works is red", want = "(listed native-only-gap)", at = ["control/block_arg", "strict-int", "native-x86-64"], cell = "works LC:control/block_arg" },
+  { label = "a gap that is not shown is red", want = "the listed native-only-gap is not shown", at = ["control/block_arg", "strict-int", "native-x86-64"], cell = "refused lane.source.block LC:control/block_arg" },
+  { label = "a forbidden program turned to works is red", want = "does not show it", at = ["control/for_literal_pat", "strict-int", "check"], cell = "works LC:control/for_literal_pat" },
+  { label = "a native value that the row does not pin is red", want = "works, but LC:types/cast_f64_i64 does not show it", at = ["types/cast_f64_i64", "float-strict", "native-x86-64"], cell = "works LC:types/cast_f64_i64" },
+  { label = "a row of the corpus cited for another target is red", want = "works, but LC:control/else_if does not show it", at = ["control/else_if", "strict-int", "mlir-x86-64"], cell = "works LC:control/else_if" },
+  { label = "a test that does not exist is red", want = "no program OD:arith_add_9 runs", at = ["op/add", "strict-int", "interpreter"], cell = "works OD:arith_add_9" },
+  { label = "a test of another target is red", want = "no program NC:scalar-float-f64 runs", at = ["op/add", "float-strict", "mlir-arm64"], cell = "works NC:scalar-float-f64" },
+  { label = "a fixture that pins the hash of the IR shows no run", want = "no program XS:bimap-phf runs", at = ["std/json_canon", "strict-int", "mlir-arm64"], cell = "works XS:bimap-phf" },
+  { label = "an unknown code in the list is red", want = "unknown code E9999", at = ["control/match_e2301", "strict-int", "check"], cell = "refused E9999 LC:control/match_e2301" },
+  { label = "a code that the table does not hold is red", want = "refused, but LC:control/match_e2301", at = ["control/match_e2301", "strict-int", "check"], cell = "refused E2002 LC:control/match_e2301" },
+  { label = "a refusal of an accepted row is red", want = "refused, but LC:control/let_typed does not show it", at = ["control/let_typed", "strict-int", "check"], cell = "refused no-code LC:control/let_typed" },
+  { label = "a refused check of a row with a native gap is red", want = "refused, but LC:control/block_arg does not show it", at = ["control/block_arg", "strict-int", "check"], cell = "refused no-code LC:control/block_arg" },
+  { label = "a refusal that leaves out the code of the table is red", want = "refused, but LC:control/match_e2301 does not show it", at = ["control/match_e2301", "strict-int", "check"], cell = "refused no-code LC:control/match_e2301" },
+  { label = "a refusal by a row that is not there is red", want = "refused, but NC:nothing does not show it", at = ["std/json_canon", "strict-int", "native-x86-64"], cell = "refused no-code NC:nothing" },
+  { label = "an empty cell is red", want = "none of the four kinds", at = ["control/let_typed", "strict-int", "interpreter"], cell = "" },
+  { label = "a fifth kind of a cell is red", want = "none of the four kinds", at = ["control/let_typed", "strict-int", "interpreter"], cell = "not measured" },
+  { label = "a place that does not say so is red", want = "does not say so", at = ["intrinsic/__mind_cpu_relax", "strict-int", "mlir-arm64"], cell = "not supported RG:__mind_alloc" },
+  { label = "a kernel that the program does not call is red", want = "does not use it", at = ["kernel/__mind_blas_dot_f32", "float-strict", "mlir-arm64"], cell = "works XS:collatz" },
+  { label = "a kernel that the refused program does not call is red", want = "does not use it", at = ["kernel/__mind_blas_dot_f32", "float-strict", "native-x86-64"], cell = "refused lane.source.cast NC:scalar-cast-conv" },
+  { label = "an operator on another class of operands is red", want = "does not use it", at = ["op/ew_add", "q16", "native-x86-64"], cell = "works NC:grammar-mask" },
+  { label = "a float operator from a program with integers is red", want = "does not use it", at = ["op/lt", "float-strict", "mlir-arm64"], cell = "works XS:quant-black-scholes" },
+  { label = "a module that the program does not import is red", want = "does not use it", at = ["std/aes_gcm", "strict-int", "mlir-x86-64"], cell = "works XS:collatz" },
+  { label = "a type that the program does not name is red", want = "does not use it", at = ["type/usize", "strict-int", "native-x86-64"], cell = "works LC:expressions/op_add" },
+  { label = "a native type from a function that main does not reach is red", want = "does not use it", at = ["type/f64", "float-strict", "native-x86-64"], cell = "works LC:types/c_f64_inner" },
+  { label = "a native value of a program with a function that main does not reach is red", want = "does not use it", at = ["types/c_f64_inner", "float-strict", "native-x86-64"], cell = "works LC:types/c_f64_inner" },
+  { label = "a native value of a program that does not read a name is red", want = "does not use it", at = ["expressions/str_esc_n", "strict-int", "native-x86-64"], cell = "works LC:expressions/str_esc_n" },
+  { label = "a native value of a program that does not read the type it declares is red", want = "does not use it", at = ["items/enum_payload", "strict-int", "native-x86-64"], cell = "works LC:items/enum_payload" },
+  { label = "a native value of a program that imports a module in a block it does not read is red", want = "does not use it", at = ["items/module_with_import", "strict-int", "native-x86-64"], cell = "works LC:items/module_with_import" },
+  { label = "a store in a program that reads nothing back is red", want = "does not use it", at = ["intrinsic/__mind_store_i32", "strict-int", "mlir-x86-64"], cell = "works VS:tail_i32" },
+  { label = "a free, whose effect no program shows, is red", want = "does not use it", at = ["intrinsic/__mind_free", "strict-int", "native-x86-64"], cell = "works NC:grammar-mask" },
+  { label = "a type from a program that demands a trap is red", want = "does not use it", at = ["type/u8", "strict-int", "mlir-arm64"], cell = "works OD:edge_u8_div_zero" },
+  { label = "a tensor operation from a scalar program is red", want = "does not use it", at = ["tensor-op/tensor.conv2d", "relaxed", "check"], cell = "works LC:expressions/op_add" },
+  { label = "a program that cites another program is red", want = "does not use it", at = ["control/else_if", "strict-int", "check"], cell = "works LC:control/let_typed" },
+  { label = "an unknown profile is red", want = "float is no profile", old = "\nop/add\tfloat-strict\t", new = "\nop/add\tfloat\t" },
+  { label = "a row that stands twice is red", want = "control/block_arg (strict-int) stands 2 times", old = "\ncontrol/block_expr\t", new = "\ncontrol/block_arg\t" },
+  { label = "a native-only fixture cited for the MLIR suite is red", want = "no program XS:native-int-div-rem runs", at = ["op/add", "strict-int", "mlir-x86-64"], cell = "works XS:native-int-div-rem" },
+  { label = "a native-only fixture that the native backend refuses shows no native value", want = "no program NC:native-f64-sqrt runs", at = ["type/f64", "float-strict", "native-x86-64"], cell = "works NC:native-f64-sqrt" },
+  { label = "a fixture of the MLIR suite cited for the MLIR step of the canary gate is red", want = "no program NM:collatz runs", at = ["op/add", "strict-int", "mlir-arm64"], cell = "works NM:collatz" },
+  { label = "a row that is gone is red", want = "control/: 37 rows", old = "\ncontrol/block_expr\t", new = "\ntypes/block_expr\t" },
+]
+
+# Planted faults (the form: see [[planted]]) of the native-only fixtures and of the gates that CI does not run.
+steps = [
+  { label = "a native-only fixture with no row is red", want = "fixtures with no row: ['native-f64-sqrt']", edits = [["examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv", "^native-f64-sqrt\\t.*\n", "", "re"]] },
+  { label = "a native-only fixture that is gone is red", want = "rows with no fixture: ['native-f64-sqrt']", edits = [["tests/native_canaries/fixtures/native-f64-sqrt/reference_hashes.toml"]] },
+  { label = "native-only fixtures that no step builds with MLIR are red", want = "NM: job cross_substrate_identity", edits = [[".github/workflows/ci.yml", "native_canary_gate.py --route mlir", "native_canary_gate.py"]] },
+  { label = "native-only fixtures built with MLIR on one machine alone are red", want = "NM: job cross_substrate_identity", edits = [[".github/workflows/ci.yml", "[(]avx2 and neon[)]\n        if: .*", "(avx2 and neon)\n        if: ${{ !cancelled() && matrix.substrate == 'avx2' }}", "re"]] },
+  { label = "a neon part that is on no arm64 machine is red", want = "NM: job cross_substrate_identity", edits = [[".github/workflows/ci.yml", "ubuntu-24.04-arm\n            substrate: neon", "ubuntu-24.04\n            substrate: neon", "re"]] },
+  { label = "a job that does not take the machine of its matrix is red", want = "XS: job cross_substrate_identity", edits = [[".github/workflows/ci.yml", "runs-on: [$]{{ matrix.runner }}", "runs-on: ubuntu-24.04", "re"]] },
+  { label = "a step that does not end with its kept status is red", want = "LC: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "lang_conformance_gate.py --self-test || fail=1\n          exit $fail\n", "lang_conformance_gate.py --self-test || fail=1\n          exit $fail | true\n"]] },
+  { label = "a step that ends before its kept status is red", want = "NC: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "native_canary_gate.py --self-test || fail=1\n", "native_canary_gate.py --self-test || fail=1\n          exit 0\n"]] },
+  { label = "a step that forgets a red command is red", want = "CD: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "lang_conformance_cd_gate.py || fail=1\n", "lang_conformance_cd_gate.py || fail=1\n          fail=0\n"]] },
+  { label = "a step that goes on after a red command and does not keep it is red", want = "VS: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "set +e; fail=0; trap 'fail=1' ERR", "set +e; fail=0"]] },
+  { label = "a native step of the canary gate with the MLIR route is red", want = "NC: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "native_canary_gate.py || fail=1", "native_canary_gate.py --route mlir || fail=1"]] },
+  { label = "a native step of the canary gate that writes its table is red", want = "NC: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "native_canary_gate.py || fail=1", "native_canary_gate.py --bless || fail=1"]] },
+  { label = "a native operator step without the native path is red", want = "OD: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "native_lane_op_differential_smoke.py --compiler", "native_lane_op_differential_smoke.py --paths mlir,eval --compiler"]] },
+  { label = "a shard of the value shapes with one family alone is red", want = "VS: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "--shard 2/3 \\\n", "--shard 2/3 --only avx2 \\\n"]] },
+  { label = "a run of the MLIR suite with a filter is red", want = "XS: job cross_substrate_identity", edits = [[".github/workflows/ci.yml", "--test cross_substrate_identity -- --nocapture", "--test cross_substrate_identity -- --nocapture collatz"]] },
+  { label = "a gate command that loses its status is red", want = "NM: job cross_substrate_identity", edits = [[".github/workflows/ci.yml", "native_canary_gate.py --route mlir\n", "native_canary_gate.py --route mlir ; true\n"]] },
+  { label = "a step that empties its kept status is red", want = "CD: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "lang_conformance_cd_gate.py || fail=1\n", "lang_conformance_cd_gate.py || fail=1\n          fail=\n"]] },
+  { label = "a step that ends with the status of its last command is red", want = "NC: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "native_canary_gate.py --self-test || fail=1\n", "native_canary_gate.py --self-test || fail=1\n          exit\n"]] },
+  { label = "a gate job that a pull request does not start is red", want = "XS: job cross_substrate_identity", edits = [[".github/workflows/ci.yml", "  cross_substrate_identity:\n", "  cross_substrate_identity:\n    if: github.event_name == 'push'\n"]] },
+  { label = "a gate that its job does not run is red", want = "OD: job cross_substrate_identity", edits = [[".github/workflows/ci.yml", "--paths mlir,eval", ""]] },
+  { label = "a corpus gate with its self-test alone is red", want = "LC: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "^ +python3 scripts/run_gate[.]py --min-asserted \\d+ examples/mindc_mind/lang_conformance_gate[.]py [|][|] fail=1\n", "            true\n", "re"]] },
+  { label = "a canary gate with its self-test alone is red", want = "NC: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "^ +python3 scripts/run_gate[.]py --min-asserted \\d+ examples/mindc_mind/native_canary_gate[.]py [|][|] fail=1\n", "            true\n", "re"]] },
+  { label = "a gate named in a comment alone is red", want = "NC: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "^ +python3 scripts/run_gate[.]py --min-asserted \\d+ examples/mindc_mind/native_canary_gate[.]py [|][|] fail=1\n", "            true\n          # python3 scripts/run_gate.py examples/mindc_mind/native_canary_gate.py\n", "re"]] },
+  { label = "a gate step that is switched off is red", want = "LC: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "[(]lang_conformance_gate[.]py[)]\n        if: .*", "(lang_conformance_gate.py)\n        if: false", "re"]] },
+  { label = "a gate job that is switched off is red", want = "LC: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "  mindcraft_self_host:\n    needs: prior_run\n    if: ", "  mindcraft_self_host:\n    needs: prior_run\n    if: false && "]] },
+  { label = "a gate step with false in its condition is red", want = "LC: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "[(]lang_conformance_gate[.]py[)]\n        if: .*", "(lang_conformance_gate.py)\n        if: ${{ !cancelled() && false }}", "re"]] },
+  { label = "a gate step of a part that the matrix does not have is red", want = "LC: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "[(]lang_conformance_gate[.]py[)]\n        if: .*", "(lang_conformance_gate.py)\n        if: matrix.part == 99", "re"]] },
+  { label = "a gate step that may fail is red", want = "LC: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "[(]lang_conformance_gate[.]py[)]\n", "(lang_conformance_gate.py)\n        continue-on-error: true\n", "re"]] },
+  { label = "a gate command with a second way out is red", want = "LC: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "examples/mindc_mind/lang_conformance_gate.py || fail=1\n", "examples/mindc_mind/lang_conformance_gate.py || true\n"]] },
+  { label = "a gate that is only printed is red", want = "LC: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "^ +python3 scripts/run_gate[.]py --min-asserted \\d+ examples/mindc_mind/lang_conformance_gate[.]py [|][|] fail=1\n", "            echo python3 scripts/run_gate.py examples/mindc_mind/lang_conformance_gate.py\n", "re"]] },
+  { label = "a gate without its runner is red", want = "LC: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "python3 scripts/run_gate[.]py --min-asserted \\d+ (examples/mindc_mind/lang_conformance_gate[.]py [|][|] fail=1\n)", "python3 \\1", "re"]] },
+  { label = "a gate that its runner only lists is red", want = "NC: job mindcraft_self_host", edits = [[".github/workflows/ci.yml", "--min-asserted \\d+ (examples/mindc_mind/native_canary_gate[.]py [|][|] fail=1\n)", "--list \\1", "re"]] },
+  { label = "the arm64 operator step on another runner is red", want = "OD: job cross_substrate_identity", edits = [[".github/workflows/ci.yml", "if: matrix.substrate == 'neon'", "if: matrix.substrate == 'avx2'"]] },
+  { label = "a workflow with no pull request is red", want = "no gate runs on a pull request", edits = [[".github/workflows/ci.yml", "  pull_request:\n", "  workflow_dispatch:\n"]] },
+  { label = "a run that only records the hashes is red", want = "XS: job cross_substrate_identity", edits = [[".github/workflows/ci.yml", "            --test cross_substrate_identity -- --nocapture\n", "            --test nothing -- --nocapture\n"]] },
+]
+
+# [[planted]]: edits in a tree of links to this one. An edit is [file]: the file goes; [file, text]: the text is added at the
+# end; [file, old, new]: the first place of old gets new; [file, pattern, new, "re"]: each match of the pattern gets new.
+# `want` is the fault that the gate must name ("" for none). `at` and `cell` name a cell instead, and what the made list
+# must hold there.
+[[planted]]
+label = "a tree with no plant is green"
+want = ""
+edits = []
+[[planted]]
+label = "a comment in a cited program changes no cell"
+want = ""
+edits = [["examples/grammar_mask/main.mind", "// one more line\n"]]
+# A source that is missing, empty, with no row, or that names what is not there.
+[[planted]]
+label = "a missing source is red (tests/lang_conformance/KNOWN_GAPS.tsv)"
+want = "KNOWN_GAPS.tsv"
+edits = [["tests/lang_conformance/KNOWN_GAPS.tsv"]]
+[[planted]]
+label = "a missing source is red (tests/lang_conformance/CD_KNOWN_GAPS.tsv)"
+want = "CD_KNOWN_GAPS.tsv"
+edits = [["tests/lang_conformance/CD_KNOWN_GAPS.tsv"]]
+[[planted]]
+label = "a missing source is red (examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv)"
+want = "NATIVE_CANARIES.tsv"
+edits = [["examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv"]]
+[[planted]]
+label = "a missing source is red (docs/identity_coverage.toml)"
+want = "identity_coverage.toml"
+edits = [["docs/identity_coverage.toml"]]
+[[planted]]
+label = "a missing source is red (examples/mindc_mind/testdata/lane_keys.txt)"
+want = "lane_keys.txt"
+edits = [["examples/mindc_mind/testdata/lane_keys.txt"]]
+[[planted]]
+label = "a table with no row is red (tests/lang_conformance/KNOWN_GAPS.tsv)"
+want = "no row"
+edits = [["tests/lang_conformance/KNOWN_GAPS.tsv", "^(?!id\\t).*\\n", "", "re"]]
+[[planted]]
+label = "a table with no row is red (tests/lang_conformance/CD_KNOWN_GAPS.tsv)"
+want = "no row"
+edits = [["tests/lang_conformance/CD_KNOWN_GAPS.tsv", "^(?!id\\t).*\\n", "", "re"]]
+[[planted]]
+label = "a table with no row is red (examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv)"
+want = "no row"
+edits = [["examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv", "^(?!id\\t).*\\n", "", "re"]]
+[[planted]]
+label = "an empty file is red"
+want = "is empty"
+edits = [["src/intrinsics.rs", "(?s)\\A.*\\Z", "\n", "re"]]
+[[planted]]
+label = "a program that is gone is red"
+want = "names no program"
+edits = [["tests/lang_conformance/expressions/op_add.mind"]]
+[[planted]]
+label = "a fixture that is gone is red"
+want = "with no fixture"
+edits = [["tests/cross_substrate_identity/scalar-float-f64/reference_hashes.toml"]]
+[[planted]]
+label = "a fixture that no test names is red"
+want = "collatz: no test names it"
+edits = [["tests/cross_substrate_identity.rs", "\"collatz\"", "\"collats\"", "re"]]
+[[planted]]
+label = "a program that its gate does not call is red"
+want = "no function of the program is called"
+edits = [["tests/cross_substrate_identity.rs", "b\"collatz_hash\"", "b\"collats_hash\"", "re"]]
+[[planted]]
+label = "a gap that names no row is red"
+want = "a gap names no row: control/nothing"
+edits = [["tests/lang_conformance/KNOWN_GAPS.tsv", "control/nothing\tnative-only-gap\tlane.source.block\n"]]
+[[planted]]
+label = "an unknown refusal key is red"
+want = "unknown code lane.source.blok"
+edits = [["tests/lang_conformance/KNOWN_GAPS.tsv", "lane.source.block", "lane.source.blok"]]
+[[planted]]
+label = "an unknown error code is red"
+want = "unknown code E9999"
+edits = [["tests/lang_conformance/ROWS.tsv", "\tE2301\t", "\tE9999\t"]]
+[[planted]]
+label = "a row of the registry that is not read is red"
+want = "a row of the registry is not read"
+edits = [["src/intrinsics.rs", "    IntrinsicSpec::legacy(\"__mind_assert_fail\"", "    IntrinsicSpec::legacy(NAME, 1, Det::Pure),\n    IntrinsicSpec::legacy(\"__mind_assert_fail\""]]
+[[planted]]
+label = "modules that are not the files of std/ are red"
+want = "the modules are not the files of std/"
+edits = [["docs/identity_coverage.toml", "name = \"json_canon\"", "name = \"json_cannon\""]]
+[[planted]]
+label = "a kernel with no registry row is red"
+want = "kernels with no registry row: __mind_blas_nothing"
+edits = [["docs/identity_coverage.toml", "[[kernel]]\nname = \"__mind_blas_nothing\"\nreason = \"x\"\n"]]
+[[planted]]
+label = "a list of relaxed calls that is gone is red"
+want = "no list NONSTRICT_BARE_BUILTINS"
+edits = [["src/ir/fp_mode.rs", "const NONSTRICT_BARE_BUILTINS\\b", "const NONSTRICT_BUILTINS", "re"]]
+[[planted]]
+label = "a reduction with no rule is red"
+want = "no rule for Instr::Conv2d"
+edits = [["src/ir/fp_mode.rs", "Instr::Conv2d", "Instr::Konv2d", "re"]]
+[[planted]]
+label = "a unary operator that is gone is red"
+want = "no unary node BitNot"
+edits = [["src/ast/mod.rs", "    BitNot {", "    BitFlip {"]]
+[[planted]]
+label = "a sentence on the CPU that is gone is red"
+want = "no longer holds"
+edits = [["docs/determinism.md", "The open-source `mindc` in this repo emits for the CPU.", "x"]]
+# What stands twice, and what is fewer.
+[[planted]]
+label = "a program given twice is red"
+want = "given twice"
+edits = [["tests/lang_conformance/ROWS.tsv", "control/block_arg\taccept\taccept\t5\t\t-\tx\tx\n"]]
+[[planted]]
+label = "a kernel given twice is red"
+want = "given twice"
+edits = [["docs/identity_coverage.toml", "[[kernel]]\nname = \"__mind_blas_dot_f32\"\nreason = \"x\"\n"]]
+[[planted]]
+label = "an operator given twice is red"
+want = "op/add (strict-int) stands 2 times"
+edits = [["src/ast/mod.rs", "    Add,\n", "    Add,\n    Add,\n"]]
+[[planted]]
+label = "a family with fewer rows is red"
+want = "op/: 43 rows, the floor is 45"
+edits = [["src/ast/mod.rs", "    Add,\n    Sub,", "    Sub,"]]
+# The committed files are not what a new run gives.
+[[planted]]
+label = "a new gap makes the committed list stale"
+want = "docs/semantic-profile.tsv is not what"
+edits = [["tests/lang_conformance/KNOWN_GAPS.tsv", "expressions/op_add\tnative-only-gap\tlane.source.block\n"]]
+[[planted]]
+label = "a gate that no longer runs its rows makes the committed list stale"
+want = "docs/semantic-profile.tsv is not what"
+edits = [["examples/mindc_mind/lang_conformance_gate.py", "sys.exit(main(sys.argv[1:]))", "sys.exit(0)"]]
+[[planted]]
+label = "a change of a driver of the canary gate makes the committed list stale"
+want = "docs/semantic-profile.tsv is not what"
+edits = [["tests/native_canaries/collatz.main.mind", "// one more line\n"]]
+[[planted]]
+label = "one more line in the text to read is red"
+want = "docs/semantic-profile.md is not what"
+edits = [["docs/semantic-profile.md", "x\n"]]
+# The cell that a wrong join would make.
+[[planted]]
+label = "a module that its workload names in a comment alone has no test"
+at = ["std/json_canon", "strict-int", "mlir-x86-64"]
+cell = "no test"
+edits = [["docs/identity_coverage.toml", "name = \"json_canon\"\nworkload = \"json-canon-kat\"", "name = \"json_canon\"\nworkload = \"collatz\""], ["examples/collatz.mind", "// import std.json_canon;\n"]]
+[[planted]]
+label = "a module that the suite builds with a kernel cut by function is imported"
+at = ["std/io", "strict-int", "mlir-arm64"]
+cell = "works XS:grammar-mask"
+edits = []
+[[planted]]
+label = "a refusal of a named type says nothing of a scalar type beside it"
+at = ["type/isize", "strict-int", "native-x86-64"]
+cell = "no test"
+edits = [["tests/native_canaries/fixtures/native-struct-records/kernel.mind", "fn aside(a: isize) -> isize {\n    return a;\n}\n"]]
+[[planted]]
+label = "an intrinsic in a function that the driver of a native-only fixture does not reach has no test"
+at = ["intrinsic/__mind_alloc_checked", "strict-int", "mlir-arm64"]
+cell = "no test"
+edits = [["tests/native_canaries/fixtures/native-forms/kernel.mind", "fn aside() -> i64 {\n    return __mind_alloc_checked(8);\n}\n"]]
+[[planted]]
+label = "a kernel that its workload does not call has no test"
+at = ["kernel/__mind_blas_dot_f32_v", "float-strict", "mlir-arm64"]
+cell = "no test"
+edits = [["docs/identity_coverage.toml", "workload = \"dot-f32-v-4093\"", "workload = \"collatz\""]]
+[[planted]]
+label = "an intrinsic in a function that the gate does not reach has no test"
+at = ["intrinsic/__mind_alloc_checked", "strict-int", "mlir-arm64"]
+cell = "no test"
+edits = [["examples/collatz.mind", "fn aside(p: i64) -> i64 {\n    return __mind_alloc_checked(p);\n}\n"]]
+[[planted]]
+label = "an intrinsic in a function that the gate does not reach has no test"
+at = ["intrinsic/__mind_alloc_checked", "strict-int", "native-x86-64"]
+cell = "no test"
+edits = [["examples/collatz.mind", "fn aside(p: i64) -> i64 {\n    return __mind_alloc_checked(p);\n}\n"]]
+[[planted]]
+label = "a function that the gate reaches through a call is a use"
+at = ["intrinsic/__mind_alloc_checked", "strict-int", "mlir-arm64"]
+cell = "works XS:collatz"
+edits = [["examples/collatz.mind", "pub fn collatz_hash(lo: i64, hi: i64) -> i64 {\n", "fn aside(p: i64) -> i64 {\n    return __mind_alloc_checked(p);\n}\npub fn collatz_hash(lo: i64, hi: i64) -> i64 {\n    let z: i64 = aside(lo);\n"]]
+[[planted]]
+label = "a declaration with no body before the function that the gate calls changes no cell"
+want = ""
+edits = [["examples/collatz.mind", "pub fn collatz_hash(", "extern \"C\" {\n    fn aside(a: i64) -> i64;\n}\npub fn collatz_hash("]]
+[[planted]]
+label = "a type in a function that main does not reach shows no native value"
+at = ["type/isize", "strict-int", "native-x86-64"]
+cell = "no test"
+edits = [["tests/lang_conformance/expressions/op_add.mind", "fn aside(a: isize) -> isize {\n    return a;\n}\n"]]
+[[planted]]
+label = "a type in a function that main does not reach is checked"
+at = ["type/isize", "strict-int", "check"]
+cell = "works LC:expressions/op_add"
+edits = [["tests/lang_conformance/expressions/op_add.mind", "fn aside(a: isize) -> isize {\n    return a;\n}\n"]]
+[[planted]]
+label = "an intrinsic in a function that main does not reach has no test"
+at = ["intrinsic/__mind_alloc_checked", "strict-int", "native-x86-64"]
+cell = "no test"
+edits = [["examples/mindc_mind/testdata/guard_run_rows/guard_run_reduced.mind", "fn aside(p: i64) -> i64 {\n    return __mind_alloc_checked(p);\n}\n"]]
+[[planted]]
+label = "a program with a function that main does not reach shows no native value"
+at = ["expressions/op_add", "strict-int", "native-x86-64"]
+cell = "no test"
+edits = [["tests/lang_conformance/expressions/op_add.mind", "fn aside() -> i64 {\n    return 1;\n}\n"]]
+[[planted]]
+label = "a program with a name that nothing reads shows no native value"
+at = ["expressions/op_add", "strict-int", "native-x86-64"]
+cell = "no test"
+edits = [["tests/lang_conformance/expressions/op_add.mind", "fn main() -> i64 {\n", "fn main() -> i64 {\n    let aside: i64 = 1;\n"]]
+[[planted]]
+label = "a program that does not read the type it declares shows no native value"
+at = ["items/enum_payload", "strict-int", "native-x86-64"]
+cell = "no test"
+edits = []
+[[planted]]
+label = "a program that only imports a module shows a native build that takes it"
+at = ["items/use_dot", "strict-int", "native-x86-64"]
+cell = "works LC:items/use_dot"
+edits = []
+[[planted]]
+label = "a tensor operation whose operands decide its type has a row for floats"
+at = ["tensor-op/tensor.reshape", "float-strict", "check"]
+cell = "no test"
+edits = []
+[[planted]]
+label = "an intrinsic whose row names the native profile alone is not supported on MLIR"
+at = ["intrinsic/__mind_lfence_v1", "strict-int", "mlir-x86-64"]
+cell = "not supported RG:__mind_lfence_v1"
+edits = []
+[[planted]]
+label = "a build that crashed gives no verdict"
+at = ["expressions/op_add", "strict-int", "native-x86-64"]
+cell = "no test ; gap unkeyed-refusal: build: rc=101"
+edits = [["tests/lang_conformance/KNOWN_GAPS.tsv", "expressions/op_add\tunkeyed-refusal\tbuild: rc=101\n"]]
+[[planted]]
+label = "a refusal of a program that is not about the type says nothing of it"
+at = ["type/isize", "strict-int", "native-x86-64"]
+cell = "no test"
+edits = [["tests/lang_conformance/control/block_arg.mind", "fn aside(a: isize) -> isize {\n    return a;\n}\n"]]
+[[planted]]
+label = "a program on float literals is not cited for the integer operator"
+at = ["op/add", "strict-int", "check"]
+cell = "works LC:expressions/prec_bit_over_add"
+edits = [["tests/lang_conformance/expressions/op_add.mind", "2 + 3 == 5", "2.5 + 3.5 == 6.0"]]
+[[planted]]
+label = "a store that the program reads back shows its value"
+at = ["intrinsic/__mind_store_i64", "strict-int", "native-x86-64"]
+cell = "works VS:assign"
+edits = []
+[[planted]]
+label = "a store whose bytes no program reads back has no test"
+at = ["intrinsic/__mind_store_i32", "strict-int", "mlir-x86-64"]
+cell = "no test"
+edits = [["tests/native_canaries/fixtures/native-mem-words/kernel.mind", "__mind_store_i32", "__mind_store_i16", "re"]]
+[[planted]]
+label = "a row that pins no exit status shows no native value"
+at = ["expressions/op_add", "strict-int", "native-x86-64"]
+cell = "no test"
+edits = [["tests/lang_conformance/ROWS.tsv", "expressions/op_add\taccept\taccept\t1\t", "expressions/op_add\taccept\taccept\t-\t"]]
+
+# Programs of the gates, with the target where the gate demands their value (true) or does not (false), and the keys that
+# take a value-shape row out of the front door run.
+[runs]
+never = ["refusal", "stderr_required", "compiler_driver", "pending_seed", "runner_prefix", "encoder_table"]
+rows = [
+  ["OD", "arith_add_0", "native-x86-64", true],
+  ["OD", "arith_add_0", "interpreter", true],
+  ["OD", "edge_i8_div_min", "mlir-arm64", true],
+  ["OD", "edge_i8_div_min", "native-x86-64", false],
+  ["OD", "edge_i8_div_min", "interpreter", false],
+  ["OD", "edge_i8_div_zero", "mlir-arm64", false],
+  ["OD", "edge_i64_div_zero_helper", "native-x86-64", false],
+  ["OD", "reachable_div_in_import", "native-x86-64", false],
+  ["NC", "collatz", "native-x86-64", true],
+  ["NC", "dot-l2-q16", "native-x86-64", false],
+  ["NC", "native-int-div-rem", "native-x86-64", true],
+  ["NC", "native-f64-sqrt", "native-x86-64", false],
+  ["NM", "native-int-div-rem", "mlir-x86-64", true],
+  ["NM", "native-f64-sqrt", "mlir-arm64", true],
+  ["NM", "native-f64-sqrt", "native-x86-64", false],
+  ["NM", "collatz", "mlir-x86-64", false],
+  ["XS", "collatz", "mlir-arm64", true],
+  ["XS", "native-int-div-rem", "mlir-x86-64", false],
+]
