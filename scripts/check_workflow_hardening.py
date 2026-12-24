@@ -377,14 +377,14 @@ def _first_pin(rel: str, ref: str):
 SELF_TEST_CASES = (
     ("WH1", "a toolchain action back on @stable", _first_pin(".github/workflows/ci.yml", "dtolnay/rust-toolchain")),
     ("WH1", "the link-check action back on a tag", _first_pin(".github/workflows/link-check.yml", "lycheeverse/lychee-action")),
-    ("WH2", "the author test removed from the review job",
+    ("WH2 WH6", "the author test removed from the review job",
      _sub(PR_REVIEW, f" && {ALLOWED_AUTHORS}", "")),
     ("WH3", "a secret moved back to the job-level env",
      _sub(PR_REVIEW, "    env:\n", "    env:\n      LEAK_TERMS: ${{ secrets.LEAK_TERMS }}\n")),
     ("WH3", "the checkout persists its credentials", _sub(PR_REVIEW, "persist-credentials: false", "persist-credentials: true")),
     ("WH3", "the install step keeps the identity-token request variables",
      _sub(PR_REVIEW, "unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL", "true")),
-    ("WH3", "a package install in the step that holds the secrets",
+    ("WH3 WH7", "a package install in the step that holds the secrets",
      _sub(PR_REVIEW, "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n        run: |\n",
           "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n        run: |\n          python3 -m pip install anthropic\n")),
     ("WH4", "the selector without the bot-account test", _sub(PR_REVIEW, f'.user.login == \\"{BOT_LOGIN}\\" and ', "")),
@@ -416,8 +416,9 @@ def self_test(root: Path) -> int:
     for rule, label, mutate in SELF_TEST_CASES:
         got = failures(mutate(files))
         red = [name for name, bad in got.items() if bad]
-        ok = red == [rule]
-        print(f"[{'PASS' if ok else 'FAIL'}] self-test: {label} -> red rules {red}, want [{rule!r}]")
+        want = rule.split()
+        ok = red == want
+        print(f"[{'PASS' if ok else 'FAIL'}] self-test: {label} -> red rules {red}, want {want}")
         rc |= 0 if ok else 1
     return rc
 
