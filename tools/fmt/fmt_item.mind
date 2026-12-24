@@ -197,12 +197,13 @@ fn emit_line(p: i64, from: i64, to: i64) -> i64 {
 fn emit_alias(p: i64, id: i64) -> i64 {
     let st: i64 = pr_st(p);
     let from: i64 = node_start(st, id);
+    let end: i64 = node_end(st, id);
     emit_attrs(p, node_d(st, id));
     put_pub(p, id);
-    let eq: i64 = find_tok(p, from, node_end(st, id), 61);
+    let eq: i64 = find_tok(p, from, end, 61);
     put_flat(p, from, eq);
     pr_put(p, " = ");
-    emit_line(p, eq + 1, node_end(st, id))
+    emit_line(p, eq + 1, end)
 }
 
 // The alias is the name that each call uses, so it is never left out.
@@ -219,9 +220,10 @@ fn emit_import(p: i64, id: i64) -> i64 {
         put_name(p, ivec_get(path, i));
         i = i + 1;
     }
-    if node_b(st, id) != 0 {
+    let alias: i64 = node_b(st, id);
+    if alias != 0 {
         pr_put(p, " as ");
-        put_name(p, node_b(st, id))
+        put_name(p, alias)
     }
     pr_put(p, ";")
 }

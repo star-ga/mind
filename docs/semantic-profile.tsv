@@ -3,7 +3,7 @@
 # source tests/lang_conformance/KNOWN_GAPS.tsv files=1 sha256=53d3c1719068ef2773370db0b77e288219d0dd7320b845fbd65ac0f9094a186c
 # source tests/lang_conformance/CD_KNOWN_GAPS.tsv files=1 sha256=edaef850428c2b45880bfed577bc1ddde83ddfbff3ecc1212e33842a0c142ce5
 # source tests/lang_conformance/*/*.mind files=297 sha256=75aaf502adbcb3c6861ede446254069df83b7f7b0d9af50ec0e2b6e326a8316e
-# source examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv files=1 sha256=477ea2b1ea5609d312aa1ccb9ff49be8a62d5a538c5859b9358b05094be8d388
+# source examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv files=1 sha256=5cb9300ebc2f189385625c6e599ae407bab4bf91106c9ada0ce583b8851754b8
 # source tests/cross_substrate_identity/*/reference_hashes.toml files=41 sha256=0a1735c6b47a8f160f500a006d5bf08160fc7ce2dd07dd4663a4e72d8fbeb1cd
 # source tests/native_canaries/fixtures/*/reference_hashes.toml files=21 sha256=4d9761c515ff9b10ce8d620fd3ae3ffbd482fb13b29eb1bfd9ec813880db6491
 # source docs/identity_coverage.toml files=1 sha256=73e0901398dbef116eecca9862471c11e663e791a46d992692baf63a0d94b2f9
