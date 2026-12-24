@@ -508,6 +508,12 @@ mod decoded_text {
         add(&libmind::parser::parse(src).expect("parse").items, module);
     }
 
+    /// The reason of a listed module whose LIVE text is wrong: an import of a neighbour file hides the
+    /// signature of a std function with an `f64`, and the call gets `i64`. mlir-opt refuses such a text; a
+    /// project build is right. The number of these rows only goes down.
+    const LIVE_WRONG: &str = "the live text of the file alone is wrong";
+    const LIVE_WRONG_ROWS: usize = 6;
+
     /// The first difference of two texts, and the one that stays with the types of the source.
     type Differs = (String, Option<String>);
 
@@ -521,12 +527,25 @@ mod decoded_text {
         let mut bad: Vec<String> = new
             .map(|(n, (d, _))| format!("{n}: a fact of the module is not in its bytes: {d}"))
             .collect();
-        bad.extend(differs.iter().filter_map(|(n, (_, typed))| {
-            let d = typed.as_ref()?;
-            Some(format!(
-                "{n}: the types of the source do not close the difference: {d}"
-            ))
-        }));
+        let wrong = |n: &String| known.get(n).is_some_and(|r| r.starts_with(LIVE_WRONG));
+        bad.extend(
+            differs
+                .iter()
+                .filter_map(|(n, (_, typed))| match (typed, wrong(n)) {
+                    (Some(d), false) => Some(format!(
+                        "{n}: the types of the source do not close the difference: {d}"
+                    )),
+                    (None, true) => {
+                        Some(format!("{n}: the live text is right now, change its line"))
+                    }
+                    _ => None,
+                }),
+        );
+        if known.keys().filter(|n| wrong(n)).count() > LIVE_WRONG_ROWS {
+            bad.push(format!(
+                "more than {LIVE_WRONG_ROWS} rows say: {LIVE_WRONG}"
+            ));
+        }
         for n in known.keys().filter(|n| !differs.contains_key(*n)) {
             bad.push(if equal.contains(n) {
                 format!("{n}: the texts are equal now, remove its line from {KNOWN}")
@@ -704,6 +723,19 @@ mod decoded_text {
         assert!(
             other[0].contains("do not close"),
             "another lost fact in a listed module"
+        );
+        let live = BTreeMap::from([("a".to_string(), format!("{LIVE_WRONG}: row 739"))]);
+        assert!(judge(&differs(Some("x".into())), &equal, &live).is_empty());
+        assert!(
+            judge(&differs(None), &equal, &live)[0].contains("right now"),
+            "a repaired live text"
+        );
+        let many = (0..=LIVE_WRONG_ROWS).map(|i| (format!("m{i}"), LIVE_WRONG.to_string()));
+        assert!(
+            judge(&BTreeMap::new(), &equal, &many.collect())
+                .iter()
+                .any(|b| b.contains("more than")),
+            "one row more"
         );
     }
 }
