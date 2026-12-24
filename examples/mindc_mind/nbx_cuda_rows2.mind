@@ -232,40 +232,47 @@ pub fn nbcu_refuse(xr: i64, buf: i64, node: i64, lcell: i64) -> i64 {
 
 // Where the text of the argument [lo, hi) starts. The tree has no node for a
 // parenthesis, so `(v & 256) as u32` starts at `v`: each `)` inside with no `(`
-// takes one `(` in front of `lo` back in. Only blanks may stand between.
+// takes one `(` in front of `lo` back in. Only blanks may stand between. The
+// walks are recursive, so a longer text keeps its start.
 pub fn nbcu_text_lo(buf: i64, lo: i64, hi: i64) -> i64 {
-    let mut open: i64 = 0;
-    let mut missing: i64 = 0;
-    let mut p: i64 = lo;
-    while p < hi {
-        let b: i64 = __mind_load_i8(buf + p);
-        if b == 40 {
-            open = open + 1;
-        }
-        if b == 41 {
-            if open == 0 {
-                missing = missing + 1;
-            } else {
-                open = open - 1;
-            }
-        }
-        p = p + 1;
+    if hi - lo > 4096 {
+        return lo;
     }
-    let mut at: i64 = lo;
-    p = lo;
-    while missing > 0 {
-        p = p - 1;
-        let b: i64 = __mind_load_i8(buf + p);
-        if b == 40 {
-            missing = missing - 1;
-            at = p;
-        } else {
-            if b > 32 {
-                missing = 0;
-            }
-        }
+    nbcu_open_find(buf, lo, lo, lo - 4096, nbcu_open_missing(buf, lo, hi, 0))
+}
+// The place of the `n`th `(` in front of `p`, or of the last one found (`at`).
+pub fn nbcu_open_find(buf: i64, at: i64, p: i64, end: i64, n: i64) -> i64 {
+    if n == 0 {
+        return at;
     }
-    at
+    if p == end {
+        return at;
+    }
+    let b: i64 = __mind_load_i8(buf + p - 1);
+    if b == 40 {
+        return nbcu_open_find(buf, p - 1, p - 1, end, n - 1);
+    }
+    if b > 32 {
+        return at;
+    }
+    nbcu_open_find(buf, at, p - 1, end, n)
+}
+// The count of `)` in [p, hi) with no `(` there; `open` stand open in front of p.
+pub fn nbcu_open_missing(buf: i64, p: i64, hi: i64, open: i64) -> i64 {
+    if p >= hi {
+        return 0;
+    }
+    let b: i64 = __mind_load_i8(buf + p);
+    if b == 40 {
+        return nbcu_open_missing(buf, p + 1, hi, open + 1);
+    }
+    if b != 41 {
+        return nbcu_open_missing(buf, p + 1, hi, open);
+    }
+    if open > 0 {
+        return nbcu_open_missing(buf, p + 1, hi, open - 1);
+    }
+    1 + nbcu_open_missing(buf, p + 1, hi, 0)
 }
 
 // AST node words: +0 kind (1 int literal, 3 binop, 12 paren, 25 cast), +8/+16

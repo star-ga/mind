@@ -146,3 +146,4 @@ nbx_bind.mind	nbs_registry	block	32768	1	unnamed	extern declarations of one modu
 nbx_bind.mind	nbs_take	bound	4096	1	unnamed	extern declarations of one module, 256 parameters each: checked before a row is written
 nbx_cuda_rows2.mind	nbcu_digits	bound	255	1	unnamed	a number in the text of a device program
 nbx_cuda_rows2.mind	nbcu_in_byte	bound	255	1	unnamed	a number in the text of a device program
+nbx_cuda_rows2.mind	nbcu_text_lo	bound	4096	1	sound	the bytes of a refused argument in its error line: a longer one is printed without the brackets in front of it, and it is refused all the same
