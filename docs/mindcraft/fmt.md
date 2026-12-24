@@ -115,7 +115,7 @@ These rules apply to `mindc fmt` and to `mindc check --fix`:
 the start and at the end, and when that is not enough, it prints all lines between them as one change.
 
 The new text of a file has a bound: 64 bytes for each byte of the source and 1 MiB more. Each line has
-the whole indent of its depth, so a short source with many levels could ask for all memory. A source
+the whole indent of its depth, so the new text can be longer than the source. A source
 above the bound is refused with status 1, the bound is in the message, and the file is unchanged.
 
 Only a regular file is read. A pipe or a device with a `.mind` name in a folder is an error for that

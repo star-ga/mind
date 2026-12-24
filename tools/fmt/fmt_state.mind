@@ -33,7 +33,7 @@ pub fn pr_new(m: i64) -> i64 {
 }
 
 // The most bytes of the new text for a source of `len` bytes: 64 for each byte and 1 MiB more. Each
-// line gets the whole indent of its depth, so without a bound a short source could ask for all memory.
+// line gets the whole indent of its depth, so the new text can be longer than the source.
 // src/fmt/printer.rs has the same rule.
 pub fn most_text(len: i64) -> i64 {
     len * 64 + 1048576

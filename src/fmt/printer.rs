@@ -91,8 +91,8 @@ impl TriviaMap {
 }
 
 /// The most bytes of the new text for a source of `len` bytes: 64 for each byte and 1 MiB more. Each
-/// line gets the whole indent of its depth, so without a bound a short source could ask for all
-/// memory. In MIND: `most_text` of tools/fmt/fmt_state.mind.
+/// line gets the whole indent of its depth, so the new text can be longer than the source.
+/// In MIND: `most_text` of tools/fmt/fmt_state.mind.
 fn most_text(len: usize) -> usize {
     len * 64 + (1 << 20)
 }
