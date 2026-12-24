@@ -164,3 +164,27 @@ fn a_project_file_that_is_no_regular_file_is_not_read() {
         assert!(text.contains(words), "{args:?}: {text}");
     }
 }
+
+/// `mindc check` refuses an option of the format out of its range, also a number that no field of
+/// the manifest can hold. Without the format pass nothing reads the option.
+#[test]
+fn a_check_names_an_option_of_the_format_out_of_its_range() {
+    for value in ["0", "17", "256", "-1", "16"] {
+        let dir = small_folder("check_format_range");
+        let head = "[package]\nname = \"p\"\nversion = \"0.1.0\"\n";
+        let manifest = format!("{head}[mindcraft.format]\nindent_width = {value}\n");
+        std::fs::write(dir.join("Mind.toml"), manifest).expect("write");
+        let want = i32::from(value != "16");
+        for args in [
+            ["check", "a.mind", "--no-lint"],
+            ["check", "a.mind", "--fix"],
+        ] {
+            let (code, text) = mindc(&dir, &args, None);
+            assert_eq!(code, Some(want), "{value} {args:?}: {text}");
+            let is_named = text.contains("`indent_width` must be 1 to 16");
+            assert_eq!(is_named, want == 1, "{value} {args:?}: {text}");
+        }
+        let (code, text) = mindc(&dir, &["check", "a.mind", "--no-fmt"], None);
+        assert_eq!(code, Some(0), "{value}: {text}");
+    }
+}

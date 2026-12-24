@@ -146,8 +146,8 @@ trailing_comma    = true # insert trailing comma on multi-line collections
 - Default: `4`.
 - Controls the number of spaces per indentation level. Tabs are never emitted.
 - Values below 1 or above 16 are rejected at configuration-load time with a
-  diagnostic: `mindc fmt` exits with status 1 and changes no file, and `mindc check`
-  reports an error. A build does not read this option.
+  diagnostic: `mindc fmt` and `mindc check` exit with status 1 and change no file.
+  `mindc check --no-fmt` and a build do not read this option.
 
 #### `max_line_length`
 

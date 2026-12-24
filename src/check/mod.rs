@@ -190,7 +190,7 @@ pub fn run_check(opts: &CheckOptions) -> i32 {
         return run_check_fix(opts);
     }
 
-    let project = match early_failure::load_project() {
+    let project = match early_failure::load_project(opts.run_fmt) {
         Ok(project) => project,
         Err(e) => return early_failure::report(opts.reporter, None, &e),
     };
@@ -289,7 +289,7 @@ const MAX_FIX_ITERATIONS: usize = 5;
 /// Re-check until no fixable diagnostics remain or `MAX_FIX_ITERATIONS` is
 /// reached.  Prints a summary line and returns the exit code.
 fn run_check_fix(opts: &CheckOptions) -> i32 {
-    let project = match early_failure::load_project() {
+    let project = match early_failure::load_project(opts.run_fmt) {
         Ok(project) => project,
         Err(e) => {
             eprintln!("{e}");

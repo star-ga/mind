@@ -31,11 +31,7 @@ pub(super) fn check_fmt(
         }
         Err(crate::fmt::FmtError::ParseError(_)) => return, // let type-check surface it
         Err(why) => {
-            let mut found = unformattable(path, 1, 1, &why.to_string());
-            if matches!(why, crate::fmt::FmtError::Options) {
-                found.severity = CheckSeverity::Error;
-            }
-            out.push(found);
+            out.push(unformattable(path, 1, 1, &why.to_string()));
             return;
         }
     };

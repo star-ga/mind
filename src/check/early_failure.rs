@@ -26,16 +26,23 @@ use crate::project::{ProjectManifest, governing_project_root, load_manifest};
 
 /// The project that governs the current directory (the root `mindc build`
 /// takes there) and its manifest, read once for the config and the file set.
-/// A `Mind.toml` that is no regular file is an error.
-pub(super) fn load_project() -> Result<Option<(PathBuf, ProjectManifest)>, String> {
+/// A `Mind.toml` that is no regular file is an error, and so is an option of
+/// the format pass out of its range when that pass runs.
+pub(super) fn load_project(run_fmt: bool) -> Result<Option<(PathBuf, ProjectManifest)>, String> {
     let Ok(root) = governing_project_root() else {
         return Ok(None);
     };
     let path = root.join("Mind.toml");
-    if let Err(e) = crate::fmt::replace::read_source(&path) {
-        if e.kind() == std::io::ErrorKind::Other {
-            return Err(format!("error[check]: cannot read {}: {e}", path.display()));
-        }
+    let refused = match crate::fmt::replace::read_source(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::Other => Some(e.to_string()),
+        Ok(text) if run_fmt => crate::fmt::options_refusal(&text).map(|why| why.to_string()),
+        _ => None,
+    };
+    if let Some(why) = refused {
+        return Err(format!(
+            "error[check]: cannot read {}: {why}",
+            path.display()
+        ));
     }
     Ok(load_manifest(&root).ok().map(|manifest| (root, manifest)))
 }
