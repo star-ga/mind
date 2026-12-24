@@ -14,6 +14,11 @@ array-store-loop	refused	tests/cross_substrate_identity.rs#ARRAY_STORE_SRC	*	arr
 bimap-phf	refused	examples/bimap_currency/main.mind	*	-	lane.source.function_contract in fn currency_count	-	-
 collatz	gated	examples/collatz.mind	*	collatz.main.mind	-	a081da44c444d8f71545e5cae74ef8d3b7d749d1d6465d6ad80f26fa39cafd17	60004d754a4d5abedb7b9917953fc9c9c51421e24dab95d4a7e9f547a50e4bb9
 dot-f32-v-4093	refused	tests/cross_substrate_identity.rs#SRC	dotf32	dot-f32-v-4093.main.mind	lane.call.unknown in fn dotf32	-	-
+dot-f32-v-4096	refused	tests/cross_substrate_identity.rs#SRC	dotf32	dot-f32-v-4093.main.mind	lane.call.unknown in fn dotf32	-	-
+dot-f32-v-4097	refused	tests/cross_substrate_identity.rs#SRC	dotf32	dot-f32-v-4093.main.mind	lane.call.unknown in fn dotf32	-	-
+dot-f32-v-8192	refused	tests/cross_substrate_identity.rs#SRC	dotf32	dot-f32-v-4093.main.mind	lane.call.unknown in fn dotf32	-	-
+dot-f32-v-10007	refused	tests/cross_substrate_identity.rs#SRC	dotf32	dot-f32-v-4093.main.mind	lane.call.unknown in fn dotf32	-	-
+dot-f32-v-12289	refused	tests/cross_substrate_identity.rs#SRC	dotf32	dot-f32-v-4093.main.mind	lane.call.unknown in fn dotf32	-	-
 dot-i16-4096	refused	tests/cross_substrate_identity.rs#SRC	doti16	dot-i16-4096.main.mind	lane.call.unknown in fn doti16	-	-
 dot-l1-q16	refused	tests/cross_substrate_identity.rs#SRC	dotl1q	dot-l1-q16.main.mind	lane.call.unknown in fn dotl1q	-	-
 dot-l2-q16	refused	tests/cross_substrate_identity.rs#SRC	dotq	dot-l2-q16.main.mind	lane.call.unknown in fn dotq	-	-

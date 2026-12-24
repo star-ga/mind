@@ -84,9 +84,8 @@ pub mod traits;
 pub(crate) mod type_aliases;
 #[cfg(feature = "std-surface")]
 pub(crate) mod type_names;
-// RFC 0005 P0f Step 2 — pre-pass that builds a span-keyed side-table
-// of `FieldAccess` receiver struct types so lowering can resolve
-// chained access, fn returns, and struct-typed parameters.
+// RFC 0005 P0f Step 2 — pre-pass that builds a span-keyed side-table of `FieldAccess` receiver
+// struct types so lowering can resolve chained access, fn returns, and struct-typed parameters.
 #[cfg(test)]
 mod field_assign_refusal_tests;
 #[cfg(feature = "mlir-build")]
@@ -103,6 +102,7 @@ pub mod mlir_run;
 mod record_store;
 #[cfg(feature = "std-surface")]
 pub mod struct_resolver;
+pub(crate) mod sum_order;
 pub mod value;
 /// Top-level evaluation context used by the compiler front-end.
 ///

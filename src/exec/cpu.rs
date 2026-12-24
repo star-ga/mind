@@ -20,6 +20,7 @@
 //! For production performance (SIMD, tiled matmul, GPU backends), see:
 //! <https://mindlang.dev/enterprise>
 
+use crate::eval::sum_order::{Term, sum_in_order};
 use crate::eval::value::TensorVal;
 use crate::types::ShapeDim;
 
@@ -133,12 +134,17 @@ pub fn exec_div_scalar(t: &TensorVal, scalar: f32, tensor_on_left: bool) -> R<Te
 // Reductions
 // ---------------------------------------------------------------------------
 
+/// The sum of `count` elements in the order of the language.
+fn sum_f32(count: usize, element: impl Fn(usize) -> f32) -> f32 {
+    sum_in_order(0.0, count, |sum, term| match term {
+        Term::Element(i) => sum + element(i),
+        Term::Sum(right) => sum + right,
+    })
+}
+
 pub fn exec_sum_all(t: &TensorVal) -> R<TensorVal> {
     let data = get_f32(t).ok_or_else(|| ExecError::Unsupported("not materialized".into()))?;
-    let mut total: f32 = 0.0;
-    for &value in data {
-        total += value;
-    }
+    let total = sum_f32(data.len(), |i| data[i]);
     Ok(TensorVal::from_materialized_f32(vec![], vec![total]))
 }
 
@@ -147,10 +153,7 @@ pub fn exec_mean_all(t: &TensorVal) -> R<TensorVal> {
     if data.is_empty() {
         return Err(ExecError::Shape("mean of empty tensor".into()));
     }
-    let mut total: f32 = 0.0;
-    for &value in data {
-        total += value;
-    }
+    let total = sum_f32(data.len(), |i| data[i]);
     let mean = total / data.len() as f32;
     Ok(TensorVal::from_materialized_f32(vec![], vec![mean]))
 }
@@ -400,6 +403,9 @@ pub fn exec_slice(t: &TensorVal, axis: usize, start: usize, end: usize) -> R<Ten
 // ---------------------------------------------------------------------------
 
 pub fn exec_dot(lhs: &TensorVal, rhs: &TensorVal) -> R<TensorVal> {
+    if lhs.shape.len() == 2 && rhs.shape.len() == 2 {
+        return exec_matmul(lhs, rhs); // a matrix product adds from left to right
+    }
     let a = get_f32(lhs).ok_or_else(|| ExecError::Unsupported("lhs not materialized".into()))?;
     let b = get_f32(rhs).ok_or_else(|| ExecError::Unsupported("rhs not materialized".into()))?;
 
@@ -411,10 +417,7 @@ pub fn exec_dot(lhs: &TensorVal, rhs: &TensorVal) -> R<TensorVal> {
         )));
     }
 
-    let mut sum: f32 = 0.0;
-    for i in 0..a.len() {
-        sum += a[i] * b[i];
-    }
+    let sum = sum_f32(a.len(), |i| a[i] * b[i]);
 
     Ok(TensorVal::from_materialized_f32(vec![], vec![sum]))
 }

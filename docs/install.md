@@ -110,7 +110,8 @@ If they are absent, codegen fails with a `tool not found` error. A build names
 the missing tool and any installed copy under `/usr/lib/llvm-<N>/bin`. Tested
 with LLVM/MLIR 23 (latest) and 20 (oldest supported). MLIR 18 builds most
 programs but cannot bufferize a tensor carried across a loop or returned from
-several exits. On Debian/Ubuntu, LLVM/MLIR 20: `apt install mlir-20-tools
+several exits, and it refuses the vector forms of the f32 sums in `std.blas`
+(`dot_f32_v`, `dot_l1_f32_v` and `matmul_rmajor_f32_v`). On Debian/Ubuntu, LLVM/MLIR 20: `apt install mlir-20-tools
 clang-20`, and put `/usr/lib/llvm-20/bin` on `PATH`. LLVM/MLIR 23: add the
 signed `llvm-toolchain-noble-23` apt source, `apt install mlir-23-tools
 clang-23`, and put `/usr/lib/llvm-23/bin` on `PATH`. On macOS:
