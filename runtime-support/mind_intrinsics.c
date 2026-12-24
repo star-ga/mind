@@ -1538,7 +1538,7 @@ MIND_EXPORT int64_t __mind_blas_matmul_rmajor_f32(
     int64_t rows, int64_t cols
 ) {
     if (w_addr == 0 || x_addr == 0 || y_addr == 0) return -1;
-    if (rows <= 0 || cols <= 0) return 0;
+    if (cols < 0) cols = 0; // a row with no elements has the sum +0.0
     const float *W = (const float *)(uintptr_t)w_addr;
     const float *x = (const float *)(uintptr_t)x_addr;
     float       *y = (float       *)(uintptr_t)y_addr;

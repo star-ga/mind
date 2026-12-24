@@ -44,10 +44,11 @@ fn dot(lib: &Library, name: &str, a: &[f32], b: &[f32]) -> u32 {
     unsafe { f(addr(a), addr(b), a.len() as i64) as u32 }
 }
 
-/// `rows` equal in number of columns to `x`: the bits of each result.
+/// The three rows of `w` with the vector `x`: the bits of each result. The slots
+/// hold 5.0 before, so a row that is not written is seen.
 fn matvec(lib: &Library, name: &str, w: &[f32], x: &[f32]) -> Vec<u32> {
     let f: Symbol<MatVec> = unsafe { lib.get(name.as_bytes()) }.expect(name);
-    let mut y = vec![0_u32; w.len() / x.len()];
+    let mut y = vec![5.0_f32.to_bits(); 3];
     let (rows, cols) = (y.len() as i64, x.len() as i64);
     let rc = unsafe { f(addr(w), addr(x), y.as_mut_ptr() as i64, rows, cols) };
     assert_eq!(rc, 0, "{name}");
@@ -98,9 +99,6 @@ impl Check<'_> {
                     dot(self.lib, name, a, b),
                     want,
                 );
-            }
-            if a.is_empty() {
-                continue;
             }
             for name in ["mv_c", "mv_v"] {
                 for (r, got) in matvec(self.lib, name, &w, b).into_iter().enumerate() {

@@ -403,6 +403,9 @@ pub fn exec_slice(t: &TensorVal, axis: usize, start: usize, end: usize) -> R<Ten
 // ---------------------------------------------------------------------------
 
 pub fn exec_dot(lhs: &TensorVal, rhs: &TensorVal) -> R<TensorVal> {
+    if lhs.shape.len() == 2 && rhs.shape.len() == 2 {
+        return exec_matmul(lhs, rhs); // a matrix product adds from left to right
+    }
     let a = get_f32(lhs).ok_or_else(|| ExecError::Unsupported("lhs not materialized".into()))?;
     let b = get_f32(rhs).ok_or_else(|| ExecError::Unsupported("rhs not materialized".into()))?;
 

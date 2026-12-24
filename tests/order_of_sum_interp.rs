@@ -25,6 +25,19 @@ fn bits(t: &TensorVal) -> u32 {
     canon(t.as_f32().expect("materialized")[0])
 }
 
+/// A `Dot` of two matrices is a `MatMul`: 7.0 from left to right, not 14.0.
+#[test]
+fn a_dot_of_two_matrices_adds_from_left_to_right() {
+    let row = reference::example_16(16_777_216.0_f32);
+    let row = TensorVal::from_materialized_f32(vec![1, 16], row);
+    let column = TensorVal::from_materialized_f32(vec![16, 1], vec![1.0; 16]);
+    let product = exec_dot(&row, &column).expect("a value");
+    assert_eq!(
+        (product.shape.len(), bits(&product)),
+        (2, 7.0_f32.to_bits())
+    );
+}
+
 #[test]
 fn the_interpreter_equals_the_recursion() {
     let mut rng = Rng(0x5eed_0006);
@@ -34,6 +47,12 @@ fn the_interpreter_equals_the_recursion() {
     inputs.push(reference::example_16(16_777_216.0));
     inputs.push(reference::example_12289());
     inputs.push(vec![-0.0; 16]);
+    // Seven blocks leave three open sums (4, 2 and 1 blocks): 2^24 + (1.0 + 1.0) is
+    // 16777218.0, and each other order of these three gives 16777216.0.
+    let mut seven = vec![0.0_f32; 28672];
+    (seven[0], seven[16384], seven[24576]) = (16_777_216.0, 1.0, 1.0);
+    assert_eq!(sum(&seven), 16_777_218.0);
+    inputs.push(seven);
     for x in &inputs {
         let (n, y) = (x.len(), rng.floats(x.len(), 12));
         let products: Vec<f32> = x.iter().zip(&y).map(|(a, b)| a * b).collect();
