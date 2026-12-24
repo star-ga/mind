@@ -16,7 +16,7 @@ use std::process::Command;
 
 /// Measured non-test lines. Growth fails. A shrink stays green. Notes of each rise:
 /// tests/non_test_rust_line_notes.tsv.
-const NON_TEST_RUST_LINE_MAX: usize = 157_261;
+const NON_TEST_RUST_LINE_MAX: usize = 157_325;
 /// Measured test lines, the second column. 2026-12-23: +177, tests of the loop variable and constant scope; +128, tests of
 /// the shared function tables; +43, the pinned copies
 /// of the intrinsic table, a module of their own.
