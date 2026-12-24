@@ -7,6 +7,7 @@
 //
 // table: [0] entries  [8] count  [16] capacity  [24] slots  [32] slot mask  [40] mem
 //        [48] masks for a last word of 0 to 8 bytes  [56] count of the fixed names
+//        [64] factor of the hash, an odd number
 // entry: [0] address  [8] length  [16] marks  [24] its slot + 1, or 0 for a text
 //
 // The table keeps the address of the text. The text must stay until `stab_reset`.
@@ -18,7 +19,8 @@ fn entry_bytes() -> i64 {
 }
 
 pub fn stab_new(m: i64) -> i64 {
-    let t: i64 = mem_zeroed(m, 64);
+    let t: i64 = mem_zeroed(m, 72);
+    __mind_store_i64(t + 64, 7046029254386353131);
     __mind_store_i64(t, mem_alloc(m, 1024 * entry_bytes()));
     __mind_store_i64(t + 16, 1024);
     __mind_store_i64(t + 24, mem_zeroed(m, 4096 * 8));
@@ -69,31 +71,67 @@ pub fn stab_set_marks(t: i64, id: i64, v: i64) -> i64 {
     0
 }
 
-fn slot_of(t: i64, addr: i64, len: i64) -> i64 {
+fn hash_of(t: i64, addr: i64, len: i64) -> i64 {
+    let factor: i64 = __mind_load_i64(t + 64);
     let mut h: i64 = len;
     let mut i: i64 = 0;
     while i + 8 < len {
-        h = (h ^ __mind_load_i64(addr + i)) * 7046029254386353131;
+        h = (h ^ __mind_load_i64(addr + i)) * factor;
         h = h ^ (h >> 29);
         i = i + 8;
     }
     let mask: i64 = __mind_load_i64(__mind_load_i64(t + 48) + (len - i) * 8);
-    h = (h ^ (__mind_load_i64(addr + i) & mask)) * 7046029254386353131;
-    (h >> 32) & __mind_load_i64(t + 32)
+    // A product moves a bit only up, so the high bytes of a name reach the slot by the second one.
+    h = (h ^ (__mind_load_i64(addr + i) & mask)) * factor;
+    h = (h ^ (h >> 29)) * factor;
+    h ^ (h >> 32)
 }
 
-// Double the slots and place each name again, in the order of the numbers.
+// The first slot of a name.
+pub fn stab_slot(t: i64, addr: i64, len: i64) -> i64 {
+    hash_of(t, addr, len) & __mind_load_i64(t + 32)
+}
+
+// The most slots that a search for a name steps over. A half full table has a longer way only when the
+// names share their slots.
+fn longest_way() -> i64 {
+    256
+}
+
+// The slot of the name `id` stands more than that behind its first one. Take another factor and place
+// the names again. The factor comes from the names of the table: no clock and no random byte has a
+// part in it, so one source gives one table. The numbers of the names stay.
+fn other_factor(t: i64, id: i64) -> i64 {
+    let e: i64 = entry(t, id);
+    let h: i64 = hash_of(t, __mind_load_i64(e), __mind_load_i64(e + 8));
+    __mind_store_i64(t + 64, (__mind_load_i64(t + 64) ^ h ^ (h << 23)) | 1);
+    let slots: i64 = __mind_load_i64(t + 24);
+    let mask: i64 = __mind_load_i64(t + 32);
+    let mut i: i64 = 0;
+    while i <= mask {
+        __mind_store_i64(slots + i * 8, 0);
+        i = i + 1;
+    }
+    place_names(t)
+}
+
 fn more_slots(t: i64) -> i64 {
     let mask: i64 = __mind_load_i64(t + 32) * 2 + 1;
-    let slots: i64 = mem_zeroed(__mind_load_i64(t + 40), mask * 8 + 8);
-    __mind_store_i64(t + 24, slots);
+    __mind_store_i64(t + 24, mem_zeroed(__mind_load_i64(t + 40), mask * 8 + 8));
     __mind_store_i64(t + 32, mask);
+    place_names(t)
+}
+
+// Place each name in the empty slots, in the order of the numbers.
+fn place_names(t: i64) -> i64 {
+    let mask: i64 = __mind_load_i64(t + 32);
+    let slots: i64 = __mind_load_i64(t + 24);
     let n: i64 = stab_count(t);
     let mut id: i64 = 1;
     while id <= n {
         let e: i64 = entry(t, id);
         if __mind_load_i64(e + 24) != 0 {
-            let mut s: i64 = slot_of(t, __mind_load_i64(e), __mind_load_i64(e + 8));
+            let mut s: i64 = stab_slot(t, __mind_load_i64(e), __mind_load_i64(e + 8));
             while __mind_load_i64(slots + s * 8) != 0 {
                 s = (s + 1) & mask;
             }
@@ -132,7 +170,8 @@ pub fn stab_add(t: i64, addr: i64, len: i64) -> i64 {
 pub fn stab_sym(t: i64, addr: i64, len: i64) -> i64 {
     let mask: i64 = __mind_load_i64(t + 32);
     let slots: i64 = __mind_load_i64(t + 24);
-    let mut s: i64 = slot_of(t, addr, len);
+    let first: i64 = stab_slot(t, addr, len);
+    let mut s: i64 = first;
     let mut id: i64 = __mind_load_i64(slots + s * 8);
     while id != 0 {
         let e: i64 = entry(t, id);
@@ -147,7 +186,17 @@ pub fn stab_sym(t: i64, addr: i64, len: i64) -> i64 {
     if fresh * 2 > mask {
         more_slots(t)
     }
+    if (s - first) & mask > longest_way() {
+        other_factor(t, fresh)
+    }
     fresh
+}
+
+// The count of slots that a search for the name `id` steps over.
+pub fn stab_way(t: i64, id: i64) -> i64 {
+    let e: i64 = entry(t, id);
+    let slot: i64 = __mind_load_i64(e + 24) - 1;
+    (slot - stab_slot(t, __mind_load_i64(e), __mind_load_i64(e + 8))) & __mind_load_i64(t + 32)
 }
 
 // The names of now are the fixed names: `stab_reset` keeps them.

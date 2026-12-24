@@ -321,7 +321,7 @@ fn parsed(t: i64, a: String) -> i64 {
 }
 
 // The number `got` must be `want`.
-fn number_is(t: i64, src: String, got: i64, want: i64) -> i64 {
+pub fn number_is(t: i64, src: String, got: i64, want: i64) -> i64 {
     let b: i64 = buf_new(st_mem(__mind_load_i64(t)));
     buf_push_i64(b, got);
     let mut good: i64 = 0;

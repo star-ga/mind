@@ -5,9 +5,11 @@
 // What the front must read, one group for each fault that a reading of it found.
 
 import front_buf;
-import front_state;
-import front_nodes;
 import front_kinds;
+import front_mem;
+import front_names;
+import front_nodes;
+import front_state;
 import front_stmt;
 import front_case;
 
@@ -200,6 +202,65 @@ fn quote_cases(t: i64) -> i64 {
     same_tree(t, "invariant I { a: x \"y\" \"z // c\n }", "invariant I { a: x \"y\" \"z\n }")
 }
 
+// The longest search in the table `tab`, and -1 when a name does not have the number `i` of its order.
+fn longest_search(tab: i64) -> i64 {
+    let mut most: i64 = 0;
+    let mut i: i64 = 1;
+    while i <= stab_count(tab) {
+        if stab_sym(tab, stab_addr(tab, i), stab_len(tab, i)) - i != 0 {
+            return 0 - 1;
+        }
+        if stab_way(tab, i) > most {
+            most = stab_way(tab, i);
+        }
+        i = i + 1;
+    }
+    most
+}
+
+// `true` when the longest search is at most `most`.
+fn searches_at_most(t: i64, what: String, tab: i64, most: i64) -> i64 {
+    let got: i64 = longest_search(tab);
+    if got >= 0 && got <= most {
+        return number_is(t, what, most, most);
+    }
+    number_is(t, what, got, most)
+}
+
+// The search for a name stays short, whatever the names are.
+fn table_cases(t: i64) -> i64 {
+    let m: i64 = mem_new();
+    let tab: i64 = stab_new(m);
+    let b: i64 = buf_new(m);
+    let mut n: i64 = 0;
+    while n < 4096 {
+        // 8 bytes, and only the last two differ.
+        buf_set_len(b, 0);
+        buf_push_str(b, "a_name");
+        buf_push_byte(b, 48 + (n >> 6));
+        buf_push_byte(b, 48 + (n & 63));
+        let a: i64 = mem_alloc(m, 8);
+        bytes_copy(a, buf_addr(b), 8);
+        stab_sym(tab, a, 8);
+        n = n + 1;
+    }
+    searches_at_most(t, "names that differ in the last two bytes", tab, 64);
+    // Names that have one first slot in a new table.
+    let one: i64 = stab_new(m);
+    let mut k: i64 = 0;
+    n = 0;
+    while k < 600 {
+        let a: i64 = mem_alloc(m, 8);
+        __mind_store_i64(a, 3472328296227680304 + n);
+        if stab_slot(one, a, 8) == 7 || k > 300 {
+            stab_sym(one, a, 8);
+            k = k + 1;
+        }
+        n = n + 1;
+    }
+    searches_at_most(t, "names with one first slot", one, 256)
+}
+
 // `let P { x, y } = p;` takes the fields of a record.
 fn record_cases(t: i64) -> i64 {
     kind_count(t, "let P { x, y: _ } = p;", nk_match(), 1);
@@ -265,6 +326,7 @@ pub fn front_cases(t: i64) -> i64 {
     end_of_if_cases(t);
     jump_cases(t);
     trait_cases(t);
+    table_cases(t);
     quote_cases(t);
     field_cases(t);
     range_cases(t);
