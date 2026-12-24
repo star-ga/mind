@@ -2566,11 +2566,11 @@ fn make_matvec_f32(rows: usize, cols: usize, seed: u64) -> (Vec<f32>, Vec<f32>) 
     (w, x)
 }
 
-/// Independent in-process oracle mirroring the kernel's EXACT strict-FP fold:
-/// an 8-lane accumulator (mulf then addf, `acc + a*b` per lane), a PINNED
-/// left-to-right horizontal fold over lanes 0..8, then a scalar tail. Rust f32
-/// `*`/`+` are strict IEEE round-to-nearest with NO auto-FMA, so this is
-/// bit-exact to the unfused kernel on a substrate whose FPU is IEEE-conformant.
+#[path = "cross_substrate_identity/order_of_sum.rs"]
+mod order_of_sum;
+
+/// Independent in-process oracle of ONE block (at most 4096 elements): 8 lanes, their
+/// fold, the tail, in strict f32 with no FMA. Longer sums: `order_of_sum`.
 fn ref_dot_f32_strict(a: &[f32], b: &[f32]) -> f32 {
     let n = a.len();
     let ve = (n / F32_LANES) * F32_LANES;

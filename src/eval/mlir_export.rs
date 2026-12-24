@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 use super::mlir_dynamic::{self, SizeOf};
+use super::sum_order::{Term, coordinates, sum_in_order};
 use crate::ir::BinOp;
 
 use crate::ir::IRModule;
@@ -544,9 +545,9 @@ fn emit_tensor_reduce(
 
     // STRICT / bit-identical tier (RFC 0015 §3.1): for f32 / f64 tensor
     // `sum`/`mean` over a fully-static source shape under a size cap, emit a
-    // PINNED canonical-order scalar fold — a fixed left-to-right sequence of
-    // scalar `arith.addf`, with NO `tensor.reduce`, NO `vector.reduction` and
-    // NO fastmath/reassoc flag. A fixed-order chain of scalar IEEE-754 adds is
+    // PINNED canonical-order scalar fold — scalar `arith.addf` in the order of
+    // the language, with NO `tensor.reduce`, NO `vector.reduction` and NO
+    // fastmath/reassoc flag. A fixed order of scalar IEEE-754 adds is
     // round-to-nearest-even with no reassociation, so — exactly like the
     // `scalar_f64_chain` cross-substrate canary — the result is byte-identical
     // across x86 avx2 and ARM neon (CPU measured; GPU, TPU and NPU: one MIND program gives the same SHA-256 on CPU, GPU, TPU and NPU (published result, https://star.ga/research/naes-t1, as read on 1 December 2026)) AND run-to-run, moving float tensor
@@ -649,12 +650,13 @@ fn float_reduce_fast_optin() -> bool {
 
 /// PINNED canonical-order scalar fold for f32/f64 tensor `sum`/`mean` — the
 /// strict / cross-substrate-bit-identical tier. Fully unrolls the reduction
-/// into a fixed left-to-right chain of scalar `arith.addf` (never a
-/// `tensor.reduce` / `vector.reduction`, so no pass can reassociate or
-/// width-tile it), then rebuilds the result with `tensor.from_elements`.
-/// Output elements are produced in row-major order over the kept axes, which is
-/// exactly the order `tensor.from_elements` expects for `out_ty` (size-1
-/// keepdims axes contribute a single index and never reorder the sequence).
+/// into scalar `arith.addf` in the order of the language (`sum_in_order`: 8
+/// lanes, their fold, the rest), never a `tensor.reduce` / `vector.reduction`,
+/// so no pass can reassociate or width-tile it, then rebuilds the result with
+/// `tensor.from_elements`. Output elements are produced in row-major order over
+/// the kept axes, which is exactly the order `tensor.from_elements` expects for
+/// `out_ty` (size-1 keepdims axes contribute a single index and never reorder
+/// the sequence).
 #[allow(clippy::too_many_arguments)]
 fn emit_tensor_reduce_pinned(
     emitter: &mut MlirEmitter,
@@ -689,40 +691,36 @@ fn emit_tensor_reduce_pinned(
     let mut elements: Vec<String> = Vec::with_capacity(out_elems);
     let mut out_coord = vec![0usize; keep.len()];
     for _ in 0..out_elems {
-        // acc = 0.0 ; then a fixed left-to-right fold over the reduced axes in
-        // row-major (last reduced axis fastest) canonical order.
-        let mut acc = emitter.tmp();
+        // The elements of this position, in row-major order of the reduced axes.
+        let zero = emitter.tmp();
         emitter.write_fmt(format_args!(
-            "    {} = arith.constant 0.0 : {}\n",
-            acc, dtype_str
+            "    {zero} = arith.constant 0.0 : {dtype_str}\n"
         ));
-        let mut red_coord = vec![0usize; reduced.len()];
-        for _ in 0..reduce_count {
-            let mut full = vec![0usize; rank];
-            for (k, &ax) in keep.iter().enumerate() {
-                full[ax] = out_coord[k];
-            }
-            for (r, &ax) in reduced.iter().enumerate() {
-                full[ax] = red_coord[r];
-            }
-            let idx = full
-                .iter()
-                .map(|v| v.to_string())
-                .collect::<Vec<_>>()
-                .join(", ");
-            let ext = emitter.tmp();
-            emitter.write_fmt(format_args!(
-                "    {} = tensor.extract %{}[{}] : {}\n",
-                ext, src.0, idx, src_ty
-            ));
+        let mut acc = sum_in_order(zero, reduce_count, |left, term| {
+            let right = match term {
+                Term::Sum(sum) => sum,
+                Term::Element(position) => {
+                    let red_coord = coordinates(position, &reduced_sizes);
+                    let mut full = vec![0usize; rank];
+                    let kept = keep.iter().zip(&out_coord);
+                    for (&ax, &at) in kept.chain(reduced.iter().zip(&red_coord)) {
+                        full[ax] = at;
+                    }
+                    let ext = emitter.tmp();
+                    // `{full:?}` is the index list: `[0, 1]`.
+                    emitter.write_fmt(format_args!(
+                        "    {ext} = tensor.extract %{}{full:?} : {src_ty}\n",
+                        src.0
+                    ));
+                    ext
+                }
+            };
             let next = emitter.tmp();
             emitter.write_fmt(format_args!(
-                "    {} = arith.addf {}, {} : {}\n",
-                next, acc, ext, dtype_str
+                "    {next} = arith.addf {left}, {right} : {dtype_str}\n"
             ));
-            acc = next;
-            increment_odometer(&mut red_coord, &reduced_sizes);
-        }
+            next
+        });
         if matches!(kind, ReduceKind::Mean) {
             let divisor = emitter.tmp();
             emitter.write_fmt(format_args!(

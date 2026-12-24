@@ -256,9 +256,12 @@ fn main() -> i64 { __mind_f64_to_bits(sum(1.5, 2.0, 9)) }
             1,
             "{kernel}: {text}"
         );
-        // Behind the last operation on floats of the row or of the vector.
+        // Behind the last operation on floats of the row or of the vector. The f32
+        // sums are functions behind the program: their caller takes the step.
+        let text = text.split("llvm.func internal @__mind_f32_").next();
+        let text = text.expect("the program");
         let step = text.find("%nanb_").expect("step");
-        let last = ["arith.addf", "arith.maximumf"]
+        let last = ["llvm.call @__mind_f32_", "arith.maximumf"]
             .iter()
             .filter_map(|op| text.rfind(op))
             .max()

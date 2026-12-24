@@ -13,6 +13,7 @@ use std::path::Path;
 const STEP: &str = "src/mlir/canonical_nan.rs";
 const RESULTS: &str = "src/mlir/host_results.rs";
 const LOWER: &str = "src/mlir/lowering.rs";
+const SUMS: &str = "src/mlir/f32_sum.rs";
 const PREVIEW: &str = "src/eval/mlir_export.rs";
 const REGISTER: &str = "a change of width gives a register: the next place takes the step";
 const TENSOR: &str = "a tensor is shown only by an element, which is a register, or as a result of a function, Place::HostResult";
@@ -40,6 +41,18 @@ const EMITTERS: &[(&str, &str, usize, &str)] = &[
         "arith.bitcast",
         5,
         "one integer to itself; four are the absolute value inside a kernel, whose result takes the step",
+    ),
+    (
+        SUMS,
+        "arith.bitcast",
+        2,
+        "the absolute value inside a sum, whose result takes the step in the caller",
+    ),
+    (
+        SUMS,
+        "llvm.store",
+        1,
+        "an open sum on the stack of the join: no program sees it",
     ),
     (LOWER, "truncf", 2, REGISTER),
     (
@@ -80,18 +93,20 @@ const INSIDE: &str = "a part of a kernel: its float stays in a register";
 
 /// Functions of the C runtime that hold a float, with the reason.
 const C_FUNCTIONS: &[(&str, &str)] = &[
-    ("mind_blas_result_bits", "the step"),
-    ("mind_blas_pack_f32", "gives the bits of the step"),
     ("mind_blas_hfold8", INSIDE),
     ("mind_blas_fabs_bits", INSIDE),
     ("mind_blas_dot_f32_scalar", INSIDE),
+    ("mind_blas_dot_l1_f32_scalar", INSIDE),
     ("mind_blas_dot_f32_avx2", INSIDE),
+    ("mind_blas_dot_l1_f32_avx2", INSIDE),
+    ("mind_blas_join_blocks", INSIDE),
+    ("mind_blas_sum_blocks", INSIDE),
+    ("mind_blas_result_bits", "the step"),
+    ("mind_blas_pack_f32", "gives the bits of the step"),
     (
         "__mind_blas_dot_f32",
         "the result goes through mind_blas_pack_f32",
     ),
-    ("mind_blas_dot_l1_f32_scalar", INSIDE),
-    ("mind_blas_dot_l1_f32_avx2", INSIDE),
     (
         "__mind_blas_dot_l1_f32",
         "the result goes through mind_blas_pack_f32",
@@ -298,9 +313,10 @@ fn c_floats(source: &str) -> (Vec<String>, usize) {
         if line.starts_with('}')
             || (line.contains('{') && line.contains('}') && !line.starts_with(' '))
         {
-            let head = open
-                .lines()
-                .find(|l| l.contains('(') && !l.starts_with([' ', '#']));
+            // A typedef in front of a function names a type of functions, no function.
+            let head = open.lines().find(|l| {
+                l.contains('(') && !l.starts_with([' ', '#']) && !l.starts_with("typedef ")
+            });
             if let (true, Some(head)) = (word(&open), head) {
                 let name = head.split('(').next().unwrap();
                 names.push(name.rsplit([' ', '*']).next().unwrap().to_string());

@@ -1,0 +1,10 @@
+# mind-bench reference hashes — RFC 0020 §5. See dot-f32-v-4093/reference_hashes.toml
+# for the rule: each line comes from a run on real hardware of its substrate.
+#
+#   avx2 — measured on x86_64 with LLVM 20, equal to the recursion of the text
+#          (result bits 0xbf6c3d1a).
+#   neon — measured on aarch64 hardware (ubuntu-24.04-arm, LLVM 23, 2026-12-23), equal to
+#          avx2.
+
+avx2 = "148eb8f8b4ba378b781c729ce3185abd674d32863840fdb3a2c8a87e33d18361"
+neon = "148eb8f8b4ba378b781c729ce3185abd674d32863840fdb3a2c8a87e33d18361"
