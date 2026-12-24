@@ -1,0 +1,324 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Leaf inlining for the native lowering (0.10.4), the rewrite. Under
+// OptLevel::Full (flags bit 3, nb_opt_level.mind) the function lowering
+// compiles nbi_fn_body(fn) instead of the declared body: an AST -> AST rewrite,
+// like LICM, so the frame count, the loop-carry analysis and the emitter walk
+// ONE tree and nothing below the AST changes. The leaf rules and the argument
+// rule are in nb_opt_inline.mind. The rewrite:
+//   * a call of a shape 1 or shape 2 leaf (any position) becomes a copy of the
+//     leaf expression with each parameter replaced by its argument node;
+//   * a call of a shape 3 (store) leaf as a statement that is not the last of
+//     its block becomes the substituted store call; `let X: T = st(..);` becomes
+//     that store call followed by `let X: T = K;` with K the leaf's literal;
+//     any other position keeps the call (its value is the block's value);
+//   * arguments are rewritten first, so `st(h, a + pw(), ld(t, i))` inlines all
+//     three calls. A leaf is judged on its DECLARED body, so a leaf that calls
+//     a leaf stays a call.
+// Off: one flag test, nothing allocated, nothing written. An unknown node kind
+// anywhere in the function forgoes the whole rewrite (the declared body).
+// The result is a pure function of the tree and the source bytes. PART RULE:
+// intrinsics and other parts only.
+
+import nb_opt_level;
+import nb_opt_licm_facts;
+import nb_opt_licm;
+import nb_opt_inline;
+import nb_opt_inline_sub;
+import nb_opt_inline_check;
+
+// ---- generic rewrite ----
+
+// Child word k of node rewritten; node itself when the child is unchanged.
+pub fn nbi_ch(cx: i64, node: i64, k: i64) -> i64 {
+    let c: i64 = __mind_load_i64(node + k * 8);
+    let r: i64 = nbi_rw(cx, c);
+    if r == c {
+        return node;
+    }
+    nbl_with(node, k, r)
+}
+
+// Entries i.. of a node array (stride bytes, value at off), rewritten into
+// out (the same array until the first change, then a copy); returns out.
+pub fn nbi_list(cx: i64, arr: i64, out: i64, cnt: i64, stride: i64, off: i64, i: i64) -> i64 {
+    if i >= cnt {
+        return out;
+    }
+    let c: i64 = __mind_load_i64(arr + i * stride + off);
+    let r: i64 = nbi_rw(cx, c);
+    if r == c {
+        return nbi_list(cx, arr, out, cnt, stride, off, i + 1);
+    }
+    let o2: i64 = if out != arr {
+        out
+    } else {
+        nbi_copy_arr(arr, cnt * stride / 8)
+    };
+    __mind_store_i64(o2 + i * stride + off, r);
+    nbi_list(cx, arr, o2, cnt, stride, off, i + 1)
+}
+
+// out when it is already a copy of arr, else a fresh copy of arr's bytes.
+
+
+pub fn nbi_chl(cx: i64, node: i64, ak: i64, stride: i64, off: i64) -> i64 {
+    let arr: i64 = nbl_f(node, ak);
+    let cnt: i64 = nbl_f(node, 6);
+    let out: i64 = nbi_list(cx, arr, arr, cnt, stride, off, 0);
+    if out == arr {
+        return node;
+    }
+    nbl_with(node, ak, out)
+}
+
+
+
+pub fn nbi_rw_one(cx: i64, node: i64, k: i64) -> i64 {
+    if k == 2 {
+        return node;
+    }
+    if k == 6 {
+        return nbi_ch(cx, node, 5);
+    }
+    if k == 21 {
+        return nbi_ch(cx, node, 5);
+    }
+    if k == 4 {
+        return nbi_value(cx, nbi_chl(cx, node, 4, 8, 0));
+    }
+    if k == 10 {
+        return nbi_blk(cx, node);
+    }
+    if k == 27 {
+        return nbi_chl(cx, node, 4, 8, 0);
+    }
+    if k == 19 {
+        return nbi_chl(cx, node, 4, 24, 16);
+    }
+    nbi_rw_tree(cx, node, k)
+}
+
+// Bit of kind k in one mask. 1 word 3. 2 words 3 then 4. 3 words 3 then 5.
+// 4 words 3, 4, then 5.
+pub fn nbi_kids(k: i64) -> i64 {
+    if k < 0 {
+        return 0;
+    }
+    if k > 35 {
+        return 0;
+    }
+    let bit: i64 = 1 << k;
+    if (bit & 3255226624) != 0 {
+        return 1;
+    }
+    if (bit & 34629222408) != 0 {
+        return 2;
+    }
+    if (bit & 12884901888) != 0 {
+        return 3;
+    }
+    if (bit & 536936448) != 0 {
+        return 4;
+    }
+    0
+}
+
+pub fn nbi_rw_tree(cx: i64, node: i64, k: i64) -> i64 {
+    let a: i64 = nbi_kids(k);
+    if a == 1 {
+        return nbi_ch(cx, node, 3);
+    }
+    if a == 2 {
+        return nbi_ch(cx, nbi_ch(cx, node, 3), 4);
+    }
+    if a == 3 {
+        return nbi_ch(cx, nbi_ch(cx, node, 3), 5);
+    }
+    if a == 4 {
+        return nbi_ch(cx, nbi_ch(cx, nbi_ch(cx, node, 3), 4), 5);
+    }
+    __mind_store_i64(cx + 24, 1);
+    node
+}
+
+pub fn nbi_leafkind(k: i64) -> i64 {
+    if k == 1 {
+        return 1;
+    }
+    if k == 22 {
+        return 1;
+    }
+    if k == 23 {
+        return 1;
+    }
+    k == 24 || k == 34
+}
+
+pub fn nbi_rw(cx: i64, node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(node, 0);
+    if nbi_leafkind(k) == 1 {
+        return node;
+    }
+    nbi_rw_one(cx, node, k)
+}
+
+// ---- statements and blocks ----
+
+// A group of two statements (kind -20, aux 2, child0 = the pair).
+pub fn nbi_group2(a: i64, b: i64) -> i64 {
+    let g: i64 = __mind_alloc(64);
+    let arr: i64 = __mind_alloc(16);
+    __mind_store_i64(arr, a);
+    __mind_store_i64(arr + 8, b);
+    let mut i: i64 = 0;
+    while i < 8 {
+        __mind_store_i64(g + i * 8, 0);
+        i = i + 1;
+    }
+    __mind_store_i64(g, 0 - 20);
+    __mind_store_i64(g + 24, arr);
+    __mind_store_i64(g + 48, 2);
+    g
+}
+
+// `let X: T = st(..);` as the store call plus `let X: T = K;`, or 0.
+pub fn nbi_let_store(cx: i64, s: i64) -> i64 {
+    let init: i64 = nbl_f(s, 5);
+    if init == 0 {
+        return 0;
+    }
+    if nbl_f(init, 0) != 4 {
+        return 0;
+    }
+    let c1: i64 = nbi_chl(cx, init, 4, 8, 0);
+    let st: i64 = nbi_store(cx, c1);
+    if st == 0 {
+        return 0;
+    }
+    nbi_group2(st, nbl_with(s, 5, nbi_store_k(cx, c1)))
+}
+
+// Statement s of a block; last is 1 for the block's last statement.
+pub fn nbi_rw_stmt(cx: i64, s: i64, last: i64) -> i64 {
+    let k: i64 = nbl_f(s, 0);
+    if k == 6 {
+        let g: i64 = nbi_let_store(cx, s);
+        if g != 0 {
+            return g;
+        }
+        return nbi_rw(cx, s);
+    }
+    if k == 4 {
+        if last == 0 {
+            let c1: i64 = nbi_chl(cx, s, 4, 8, 0);
+            let st: i64 = nbi_store(cx, c1);
+            if st != 0 {
+                return st;
+            }
+        }
+    }
+    nbi_rw(cx, s)
+}
+
+pub fn nbi_blk_fill(cx: i64, stmts: i64, rs: i64, cnt: i64, i: i64) -> i64 {
+    if i >= cnt {
+        return 0;
+    }
+    let last: i64 = i + 1 == cnt;
+    __mind_store_i64(rs + i * 8, nbi_rw_stmt(cx, __mind_load_i64(stmts + i * 8), last));
+    nbi_blk_fill(cx, stmts, rs, cnt, i + 1)
+}
+
+pub fn nbi_blk_total(rs: i64, cnt: i64, i: i64, acc: i64) -> i64 {
+    if i >= cnt {
+        return acc;
+    }
+    let r: i64 = __mind_load_i64(rs + i * 8);
+    let w: i64 = if nbl_f(r, 0) == 0 - 20 {
+        nbl_f(r, 6)
+    } else {
+        1
+    };
+    nbi_blk_total(rs, cnt, i + 1, acc + w)
+}
+
+pub fn nbi_blk_same(stmts: i64, rs: i64, cnt: i64, i: i64) -> i64 {
+    if i >= cnt {
+        return 1;
+    }
+    if __mind_load_i64(stmts + i * 8) != __mind_load_i64(rs + i * 8) {
+        return 0;
+    }
+    nbi_blk_same(stmts, rs, cnt, i + 1)
+}
+
+pub fn nbi_blk_emit(rs: i64, out: i64, cnt: i64, i: i64, o: i64) -> i64 {
+    if i >= cnt {
+        return o;
+    }
+    let r: i64 = __mind_load_i64(rs + i * 8);
+    if nbl_f(r, 0) == 0 - 20 {
+        __mind_store_i64(out + o * 8, __mind_load_i64(nbl_f(r, 3)));
+        __mind_store_i64(out + o * 8 + 8, __mind_load_i64(nbl_f(r, 3) + 8));
+        return nbi_blk_emit(rs, out, cnt, i + 1, o + 2);
+    }
+    __mind_store_i64(out + o * 8, r);
+    nbi_blk_emit(rs, out, cnt, i + 1, o + 1)
+}
+
+// Block b with its statements rewritten (b itself when nothing changed).
+pub fn nbi_blk(cx: i64, b: i64) -> i64 {
+    let stmts: i64 = nbl_f(b, 3);
+    let cnt: i64 = nbl_f(b, 6);
+    let rs: i64 = __mind_alloc(cnt * 8 + 8);
+    let _f: i64 = nbi_blk_fill(cx, stmts, rs, cnt, 0);
+    if nbi_blk_same(stmts, rs, cnt, 0) == 1 {
+        return b;
+    }
+    let total: i64 = nbi_blk_total(rs, cnt, 0, 0);
+    let out: i64 = __mind_alloc(total * 8 + 8);
+    let _e: i64 = nbi_blk_emit(rs, out, cnt, 0, 0);
+    nbl_with(nbl_with(b, 3, out), 6, total)
+}
+
+// The body the native lowering compiles for fn node: the declared body, or
+// under OptLevel::Full the leaf-inlined one (then the LICM-rewritten one).
+// ordered/n_fns are the module's emission set, where a callee is looked up.
+pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
+    let body: i64 = nbl_f(node, 5);
+    if (flags & nbo_flag_full()) == 0 {
+        return body;
+    }
+    if body == 0 {
+        return body;
+    }
+    if (nbo_pass_mask() & 4) == 0 {
+        return nbl_fn_body(buf, node, flags);
+    }
+    if nbl_f(body, 0) != 10 {
+        return nbl_fn_body(buf, node, flags);
+    }
+    let cx: i64 = __mind_alloc(40);
+    __mind_store_i64(cx, buf);
+    __mind_store_i64(cx + 8, ordered);
+    __mind_store_i64(cx + 16, n_fns);
+    __mind_store_i64(cx + 24, 0);
+    __mind_store_i64(cx + 32, 0);
+    let nb: i64 = nbi_blk(cx, body);
+    if nbi_cx(cx, 4) != 0 {
+        return nbic_refused(body, nbi_cx(cx, 4));
+    }
+    if nbi_cx(cx, 3) != 0 {
+        return nbl_fn_body(buf, node, flags);
+    }
+    if nb == body {
+        return nbl_fn_body(buf, node, flags);
+    }
+    nbl_fn_body(buf, nbl_with(node, 5, nb), flags)
+}

@@ -1,0 +1,77 @@
+# Mint-time mutants of the native_opt rows: one Python literal (ast.literal_eval) that
+# `native_lane_value_shapes_smoke.py --self-test --compiler <stage1 minted from this tree>` reads.
+# `--mint-stage1 OUT ID` mints a stage1 with the one exact text change of row ID (old -> new; old occurs
+# once in `file` and once in the minted source, else the mint refuses). The tree and the seeds stay
+# unchanged. The self-test is red unless every `red` row FAILs under the mutant and PASSes under the
+# unchanged compiler, and every `green` row PASSes under the mutant (a broken mint is no catch);
+# with a `stderr` key, the FAIL line of each red row must hold that text (the refusal key of the pass); with a
+# `value` key it must hold that value text (a checker mutant: no checker refuses, a row value is the detector).
+# A `planted` row has a key that no pass prints: the self-test is red unless the key check judges that row bad.
+# f64_admit: the call class admits a call of a user fn with an f64 result; the type leg of the homes checker
+# refuses the homed f64 value (opt.lsra.value_type). planted_wrong_key: the same change with a wrong key.
+# narrow_admit: the statement rule admits a narrow let; the slot leg refuses the homed init value that the
+# narrow copy reads from its slot (opt.lsra.call_clobber). arg_call_admit: the argument rule of the inliner
+# takes any one-argument call for a load; the effect leg of the inliner check refuses it (opt.inline.arg_effect).
+# shape_admit (the expression rule admits every node kind) and leaf_shape_admit (the callee rule inlines a leaf
+# of any shape at any position) are caught by a row value, which their `value` key pins.
+# A row with a `with` key is minted on top of that other row (its change first, then this one).
+# k87_admit, k88_admit, extern_admit: the call class admits a call to a kind-87 or kind-88 group kernel or to a
+# declared extern (nb_lsra_hit takes it for a user fn) for the register homes. Such a call reads its operands from frame slots, which a home leaves stale;
+# the call leg of the homes checker must refuse the plan with its key (the value of group_k87_full is the second
+# detector). k87_seam_table changes the table of the checker (kind 87 reads its operands through the seam) on top
+# of k87_admit: no checker refuses, and the value row must catch it. user_kills_rbx changes the table the other
+# way (a user fn call destroys rbx): every Full row with a value in rbx across a user call must be refused.
+# licm_load_hoist: the loop-invariant planner takes a call (kind 4) as Pure, so it moves the load of a
+# cell that a store in the loop changes; the verdict function must refuse that hoist with its key.
+# It also refuses the Full group and extern rows, whose loops call, with the same key: those rows are listed too.
+[
+    {"id": "k87_admit", "file": "nb_opt_lsra.mind", "family": "nopt_full",
+     "old": "pub fn nbr_call_class(kind: i64, hit: i64, retf: i64) -> i64 {\n    if kind >= 60 {\n",
+     "new": "pub fn nbr_call_class(kind: i64, hit: i64, retf: i64) -> i64 {\n    if kind == 87 {\n        return 0;\n    }\n    if kind >= 60 {\n",
+     "red": ["group_k87_full"], "stderr": "opt.lsra.call_clobber",
+     "green": ["group_k88_full", "group_k89_full", "licm_ctl_full", "group_k88_direct_full", "extern_direct_full"]},
+    {"id": "k88_admit", "file": "nb_opt_lsra.mind", "family": "nopt_full",
+     "old": "pub fn nbr_call_class(kind: i64, hit: i64, retf: i64) -> i64 {\n    if kind >= 60 {\n",
+     "new": "pub fn nbr_call_class(kind: i64, hit: i64, retf: i64) -> i64 {\n    if kind == 88 {\n        return 0;\n    }\n    if kind >= 60 {\n",
+     "red": ["group_k88_direct_full"], "stderr": "opt.lsra.call_clobber",
+     "green": ["group_k88_full", "group_k87_full", "group_k89_full", "licm_ctl_full", "extern_direct_full"]},
+    {"id": "extern_admit", "file": "main.mind", "family": "nopt_full",
+     "old": "    nbr_has_body(buf, frt_name_hi(frt, frt_find(frt, buf, lo, hi, 0)), 0) * 2 - 1\n",
+     "new": "    1\n",
+     "red": ["extern_direct_full"], "stderr": "opt.lsra.call_clobber",
+     "green": ["extern_call_full", "group_k87_full", "group_k88_direct_full", "licm_ctl_full"]},
+    {"id": "k87_seam_table", "with": "k87_admit", "file": "nb_opt_lsra_check.mind", "family": "nopt_full",
+     "old": "pub fn nbrc_slot_kind(k: i64) -> i64 {\n    if k == 0 - 1 {\n",
+     "new": "pub fn nbrc_slot_kind(k: i64) -> i64 {\n    if k == 87 {\n        return 0;\n    }\n    if k == 0 - 1 {\n",
+     "red": ["group_k87_full"], "value": "direct: exit=222", "green": ["group_k88_direct_full", "licm_ctl_full"]},
+    {"id": "user_kills_rbx", "file": "nb_opt_lsra_check.mind", "family": "nopt_full",
+     "old": "pub fn nbrc_clobbers(k: i64) -> i64 {\n    if k == 0 - 1 {\n        return 0;\n",
+     "new": "pub fn nbrc_clobbers(k: i64) -> i64 {\n    if k == 0 - 1 {\n        return 1;\n",
+     "red": ["group_k87_full", "group_k88_full", "group_k89_full", "extern_call_full"], "stderr": "opt.lsra.call_clobber",
+     "green": ["licm_neg_off", "group_k87_off"]},
+    {"id": "f64_admit", "file": "nb_opt_lsra.mind", "family": "nopt_full",
+     "old": "            if retf == 1 {\n                return nbr_why_f64();\n            }\n", "new": "",
+     "red": ["f64_carry_full"], "stderr": "opt.lsra.value_type",
+     "green": ["f64_carry_off", "extern_direct_full", "licm_ctl_full"]},
+    {"id": "planted_wrong_key", "planted": True, "file": "nb_opt_lsra.mind", "family": "nopt_full",
+     "old": "            if retf == 1 {\n                return nbr_why_f64();\n            }\n", "new": "",
+     "red": ["f64_carry_full"], "stderr": "opt.lsra.no_such_key", "green": ["f64_carry_off"]},
+    {"id": "narrow_admit", "file": "main.mind", "family": "nopt_full",
+     "old": "            if nb_width_of_ann(buf, tl) < 64 {\n                return nbr_why_shape();\n            }\n        }\n        return nb_lsra_expr_why(buf, frt, ast_child2(node));\n", "new": "        }\n        return nb_lsra_expr_why(buf, frt, ast_child2(node));\n",
+     "red": ["narrow_let_full"], "stderr": "opt.lsra.call_clobber", "green": ["narrow_let_off", "f64_carry_full"]},
+    {"id": "arg_call_admit", "file": "nb_opt_inline_sub.mind", "family": "inline",
+     "old": "    if nbi_is_load(buf, nbl_f(e, 3)) == 0 {\n        return 0;\n    }\n    if nbl_f(e, 6) != 1 {\n        return 0;\n    }\n    nbi_arg_ok(buf, __mind_load_i64(nbl_f(e, 4)))\n", "new": "    if nbl_f(e, 6) != 1 {\n        return 0;\n    }\n    nbi_arg_ok(buf, __mind_load_i64(nbl_f(e, 4)))\n",
+     "red": ["inline_arg_order_full"], "stderr": "opt.inline.arg_effect", "green": ["inline_arg_order_off", "inline_bind3_full"]},
+    {"id": "shape_admit", "file": "main.mind", "family": "lsra",
+     "old": "        return nbr_why_join(nb_lsra_call_why(buf, frt, ast_child0(node)), nb_lsra_args_why(buf, frt, ast_child1(node), ast_aux(node), 0));\n    }\n    nbr_why_shape()\n",
+     "new": "        return nbr_why_join(nb_lsra_call_why(buf, frt, ast_child0(node)), nb_lsra_args_why(buf, frt, ast_child1(node), ast_aux(node), 0));\n    }\n    0\n",
+     "red": ["lsra_scope_full"], "value": "direct: exit=17", "green": ["lsra_scope_off", "lsra_loops_off"]},
+    {"id": "leaf_shape_admit", "file": "nb_opt_inline_sub.mind", "family": "inline",
+     "old": "    if (bit & want) == 0 {\n        return 0;\n    }\n", "new": "",
+     "red": ["inline_store_value_full"], "value": "direct: exit=11", "green": ["inline_store_value_off", "inline_bind3_full"]},
+    {"id": "licm_load_hoist", "file": "nb_opt_licm_facts.mind", "family": "nopt_full",
+     "old": "pub fn nbl_pure(e: i64) -> i64 {\n    if e == 0 {\n        return 0;\n    }\n    let k: i64 = nbl_f(e, 0);\n",
+     "new": "pub fn nbl_pure(e: i64) -> i64 {\n    if e == 0 {\n        return 0;\n    }\n    let k: i64 = nbl_f(e, 0);\n    if k == 4 {\n        return 1;\n    }\n",
+     "red": ["licm_neg_full", "group_k87_full", "group_k88_full", "group_k89_full", "extern_call_full"],
+     "stderr": "opt.licm.illegal_hoist", "green": ["licm_ctl_full", "licm_neg_off"]},
+]

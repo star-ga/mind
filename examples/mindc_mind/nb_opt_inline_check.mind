@@ -1,0 +1,207 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The leaf inliner self-check, a second formulation of the binding rule
+// nb_opt_inline_sub.mind applies. The substitution walks the callee body and
+// replaces each parameter leaf by the argument its forward name search finds.
+// This check gets the callee body, its parameter list, the call's argument
+// array and the substituted tree, and derives the binding again: each name
+// leaf is matched against the parameters by a search from the LAST parameter
+// down, and its substituted node must be exactly the argument node of that
+// position (the same node, so equal values in two arguments cannot hide a
+// wrong position). Every other node must be a fresh copy of the same kind,
+// span and operator, with the same callee and argument count for a call node.
+// A violation writes `opt.inline.binding` to fd 2 and the function compiles
+// to a body of one unsupported statement, which both native lowering paths
+// refuse (0 bytes, the driver exits 3). A second leg judges each argument of
+// the call again with its own table: a substituted argument moves to where
+// its parameter is used, so it must have no effect. Only integer literals,
+// names, parentheses, binops and a one-argument load whose callee spells
+// __mind_load_i64 pass; any other node writes `opt.inline.arg_effect`.
+// Off never reaches this part.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_licm_facts;
+import nb_opt_licm_check;
+
+// Position of the parameter named like `leaf`, searched from i down to 0; -1 if none.
+pub fn nbic_slot(buf: i64, params: i64, leaf: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 0 - 1;
+    }
+    let nm: i64 = nbl_f(__mind_load_i64(params + i * 8), 3);
+    if nbl_span_eq(buf, nbl_f(leaf, 1), nbl_f(leaf, 2), nbl_f(nm, 1), nbl_f(nm, 2)) == 1 {
+        return i;
+    }
+    nbic_slot(buf, params, leaf, i - 1)
+}
+
+// 1 iff r is the callee expression e with the binding of the call site:
+// params/n of the callee, args/cnt of the call.
+pub fn nbic_same(buf: i64, e: i64, r: i64, params: i64, n: i64, args: i64, cnt: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == 2 {
+        let i: i64 = nbic_slot(buf, params, e, n - 1);
+        if i < 0 {
+            return 0;
+        }
+        if i >= cnt {
+            return 0;
+        }
+        return r == __mind_load_i64(args + i * 8);
+    }
+    if r == e {
+        return 0;
+    }
+    if nbl_f(r, 0) != k {
+        return 0;
+    }
+    if nbl_f(r, 1) != nbl_f(e, 1) {
+        return 0;
+    }
+    if nbl_f(r, 2) != nbl_f(e, 2) {
+        return 0;
+    }
+    if k == 1 {
+        return 1;
+    }
+    if k == 12 {
+        return nbic_same(buf, nbl_f(e, 3), nbl_f(r, 3), params, n, args, cnt);
+    }
+    if k == 3 {
+        if nbl_f(r, 6) != nbl_f(e, 6) {
+            return 0;
+        }
+        if nbic_same(buf, nbl_f(e, 3), nbl_f(r, 3), params, n, args, cnt) == 0 {
+            return 0;
+        }
+        return nbic_same(buf, nbl_f(e, 4), nbl_f(r, 4), params, n, args, cnt);
+    }
+    if nbl_f(r, 3) != nbl_f(e, 3) {
+        return 0;
+    }
+    if nbl_f(r, 6) != nbl_f(e, 6) {
+        return 0;
+    }
+    nbic_args(buf, nbl_f(e, 4), nbl_f(r, 4), nbl_f(e, 6), 0, params, n, args, cnt)
+}
+
+// 1 iff the argument slots [j, m) of the call nodes ea and ra agree under the binding.
+pub fn nbic_args(buf: i64, ea: i64, ra: i64, m: i64, j: i64, params: i64, n: i64, args: i64, cnt: i64) -> i64 {
+    if j >= m {
+        return 1;
+    }
+    let e: i64 = __mind_load_i64(ea + j * 8);
+    let r: i64 = __mind_load_i64(ra + j * 8);
+    if nbic_same(buf, e, r, params, n, args, cnt) == 0 {
+        return 0;
+    }
+    nbic_args(buf, ea, ra, m, j + 1, params, n, args, cnt)
+}
+
+// Checks one inlined call c of callee f (body expression e, substituted tree r)
+// and marks the ctx cell word 4 on a violation. Returns r.
+pub fn nbic_check(cx: i64, f: i64, c: i64, e: i64, r: i64) -> i64 {
+    let buf: i64 = __mind_load_i64(cx);
+    if nbic_pure_args(buf, nbl_f(c, 4), nbl_f(c, 6), 0) == 0 {
+        __mind_store_i64(cx + 32, 2);
+        return r;
+    }
+    if nbic_same(buf, e, r, nbl_f(f, 4), nbl_f(f, 6) / 2, nbl_f(c, 4), nbl_f(c, 6)) == 1 {
+        return r;
+    }
+    __mind_store_i64(cx + 32, 1);
+    r
+}
+
+// 1 iff the arguments [j, m) of a call have no effect (the table above).
+pub fn nbic_pure_args(buf: i64, args: i64, m: i64, j: i64) -> i64 {
+    if j >= m {
+        return 1;
+    }
+    if nbic_pure(buf, __mind_load_i64(args + j * 8)) == 0 {
+        return 0;
+    }
+    nbic_pure_args(buf, args, m, j + 1)
+}
+
+pub fn nbic_pure(buf: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == 1 {
+        return 1;
+    }
+    if k == 2 {
+        return 1;
+    }
+    if k == 12 {
+        return nbic_pure(buf, nbl_f(e, 3));
+    }
+    if k == 3 {
+        if nbic_pure(buf, nbl_f(e, 3)) == 0 {
+            return 0;
+        }
+        return nbic_pure(buf, nbl_f(e, 4));
+    }
+    if k != 4 {
+        return 0;
+    }
+    if nbl_f(e, 6) != 1 {
+        return 0;
+    }
+    let callee: i64 = nbl_f(e, 3);
+    if nbl_f(callee, 2) - nbl_f(callee, 1) != 15 {
+        return 0;
+    }
+    if __mind_load_i64(buf + nbl_f(callee, 1)) != 7809070704261685087 {
+        return 0;
+    }
+    if __mind_load_i64(buf + nbl_f(callee, 1) + 7) != 3762310397141544812 {
+        return 0;
+    }
+    nbic_pure(buf, __mind_load_i64(nbl_f(e, 4)))
+}
+
+// The refused body of fn body `body`: writes opt.inline.binding (why 1) or
+// opt.inline.arg_effect (why 2) to fd 2 and returns a block of one statement
+// of kind 26, which no lowering accepts.
+pub fn nbic_refused(body: i64, why: i64) -> i64 {
+    if why == 2 {
+        let a: i64 = __mind_alloc(24);
+        __mind_store_i64(a, 7596568069497188463);
+        __mind_store_i64(a + 8, 7304670861572597102);
+        __mind_store_i64(a + 16, 11495000073830);
+        let _a: i64 = __mind_write(2, a, 22, 0 - 1);
+        return nbic_bad_body(body);
+    }
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 7596568069497188463);
+    __mind_store_i64(m + 8, 7594316270551328110);
+    __mind_store_i64(m + 16, 681838);
+    let _w: i64 = __mind_write(2, m, 19, 0 - 1);
+    nbic_bad_body(body)
+}
+
+pub fn nbic_bad_body(body: i64) -> i64 {
+    let bad: i64 = nblc_zeroed();
+    __mind_store_i64(bad, 26);
+    __mind_store_i64(bad + 8, nbl_f(body, 1));
+    __mind_store_i64(bad + 16, nbl_f(body, 1));
+    let sa: i64 = __mind_alloc(8);
+    __mind_store_i64(sa, bad);
+    let out: i64 = nblc_zeroed();
+    let mut i: i64 = 0;
+    while i < 8 {
+        __mind_store_i64(out + i * 8, nbl_f(body, i));
+        i = i + 1;
+    }
+    __mind_store_i64(out + 24, sa);
+    __mind_store_i64(out + 48, 1);
+    out
+}

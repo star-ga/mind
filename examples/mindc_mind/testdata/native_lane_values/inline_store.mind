@@ -1,0 +1,22 @@
+// Leaf inlining (0.10.4): a store leaf as `let _ = st(..)`, as a statement that is not the last of
+// its block, as a `let` read as a value (the leaf returns 0), and as a function tail (stays a call).
+// ld(p,0)=5, ld(p,1)=15, ld(p,2)=7, ld(p,3)=9, r=0, a=0, tail=0, ld(p,5)=3: 5+15+7+9+3 = 39.
+fn st(base: i64, i: i64, v: i64) -> i64 {
+    __mind_store_i64(base + i * 8, v);
+    0
+}
+fn ld(base: i64, i: i64) -> i64 {
+    __mind_load_i64(base + i * 8)
+}
+fn tailst(p: i64) -> i64 {
+    st(p, 5, 3)
+}
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(64);
+    let a: i64 = st(p, 0, 5);
+    let _b: i64 = st(p, 1, ld(p, 0) * 3);
+    st(p, 2, 7);
+    let r: i64 = st(p, 3, 9);
+    let t: i64 = tailst(p);
+    ld(p, 0) + ld(p, 1) + ld(p, 2) + ld(p, 3) + r + a + t + ld(p, 5)
+}

@@ -6,11 +6,11 @@ construction and materialization never read that checkout again.
 
 The module also holds the direct-feed compile helpers of the native-lane smokes and start_child, the one
 stdin start helper (its static rule is in _process_starts.py). The identity tool
-is in _selfhost_identity.py, the runner of the string-rule acceptance rows
-(tests/fixtures/native_lane_string_rows) in _selfhost_string_rows.py.
+is in _selfhost_identity.py, the string-rule rows (tests/fixtures/native_lane_string_rows) run in _selfhost_string_rows.py.
 """
 
 from dataclasses import dataclass
+import ast
 import functools
 import hashlib
 import os
@@ -48,7 +48,8 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_parse_loop.mind", "nb_parse_block.mind", "nb_parse_match.mind", "nb_enum_ctor.mind", "nb_f64_bits.mind", "nb_parse_bimap.mind", "nb_parse_policy_body.mind", "nb_parse_policy.mind", "nb_parse_item.mind", "nb_parse_attr.mind", "nb_parse_top.mind",
     "nb_names.mind", "nb_type_tag.mind", "nb_value_type.mind", "nb_div.mind", "nbt_extern_decl.mind", "nb_entry_stub.mind", "nb_paren.mind", "nb_table.mind", "nb_struct_reg.mind", "nb_name_tables.mind", "nb_route.mind", "nb_struct_order.mind",
     "nb_twin_binds.mind", "nb_region_tables.mind", "nb_seen_tags.mind", "nb_code_window.mind", "nb_width_env.mind", "nb_value_width.mind", "nb_value_sign.mind", "nb_value_elem.mind", "nb_twin_refuse.mind", "nb_const_names.mind", "nb_parse_form.mind",
-    "nb_std_trim_scan.mind", "nb_std_trim.mind", "nb_line_end.mind", "nb_number.mind", "nb_name_reach.mind", "nb_note_words.mind", "nb_note_class.mind"))
+    "nb_std_trim_scan.mind", "nb_std_trim.mind", "nb_line_end.mind", "nb_number.mind", "nb_name_reach.mind", "nb_note_words.mind", "nb_note_class.mind",
+    "nb_opt_regs.mind", "nb_opt_lsra_scan.mind", "nb_opt_lsra_check.mind", "nb_opt_lsra.mind", "nb_opt_inline.mind", "nb_opt_inline_check.mind", "nb_opt_inline_sub.mind", "nb_opt_inline_rw.mind", "nb_opt_note.mind"))
 FROZEN_SEED = "examples/mindc_mind/testdata/selfhost_loop/stage1.elf"
 LAYOUT_MAGIC = int.from_bytes(b"MINDLAY\x01", "little")
 # Input magics of the stage driver (nb_lane_keys.mind): the 8 bytes before the v1 or v2 header. The host
@@ -60,6 +61,7 @@ HOOK_MAGIC = b"MINDHOOK"     # test input: the next 8 bytes (LE) are the word nb
 BOUNDED_LAYOUT = (768 << 20, 384 << 20, 1 << 20)  # arena, stack, guard (bounded seed)
 _REPO = pathlib.Path(__file__).resolve().parents[2]
 _MAX_I64 = (1 << 63) - 1
+MUTANTS = "examples/mindc_mind/testdata/native_lsra/MUTANTS.txt"  # mint-time mutants of the native_opt rows
 
 
 def _field(value: bytes) -> bytes:
@@ -625,7 +627,7 @@ def _magic_control_selftest() -> bool:
 
 
 def mint_stage2(out: pathlib.Path, *, assert_fixed_point: bool = False, repo: pathlib.Path = _REPO,
-                layout: tuple[int, int, int] = BOUNDED_LAYOUT) -> str:
+                layout: tuple[int, int, int] = BOUNDED_LAYOUT, switches: tuple = ()) -> str:
     """Rehearsal compiler: frozen seed -> stage1 -> stage2 over the bundle WITH the
     parts (-> stage3 == stage2 when asserted). Never publishes: refuses testdata/."""
     out = pathlib.Path(out).resolve()
@@ -634,6 +636,12 @@ def mint_stage2(out: pathlib.Path, *, assert_fixed_point: bool = False, repo: pa
     if assert_fixed_point and not _magic_control_selftest():
         raise RuntimeError("the mint control did not catch its planted breaks")
     image = struct.pack("<qqqq", LAYOUT_MAGIC, *layout) + capture_bundle(repo, COMPILER_COMPONENTS).stdin_image
+    for name, value in switches:  # test only: a measuring compiler, one constant switch fn swapped (same length)
+        head = f"pub fn {name}() -> i64 {{\n    ".encode()
+        at = image.find(head)
+        if at < 0 or image.find(head, at + 1) >= 0 or len(value) != 1 or not value.isdigit():
+            raise ValueError(f"--mint-switch {name}={value}: needs exactly one constant fn and one digit")
+        image = image[:at + len(head)] + value.encode() + image[at + len(head) + 1:]
     with tempfile.TemporaryDirectory() as work:
         stages, compiler = [], pathlib.Path(repo) / FROZEN_SEED
         for k in (1, 2, 3) if assert_fixed_point else (1, 2):
@@ -655,6 +663,52 @@ def mint_stage2(out: pathlib.Path, *, assert_fixed_point: bool = False, repo: pa
     out.chmod(0o755)
     return hashlib.sha256(stages[1]).hexdigest()
 
+
+def mint_mutant(data: bytes, mutant: str | None, repo: pathlib.Path = _REPO) -> bytes:
+    """Test only: `data` (a minted compiler's source) with the one exact text change of MUTANTS row
+    `mutant`; its old text must occur once in its part and once in `data`. No tree file or seed moves."""
+    if mutant is None:
+        return data
+    rows = [m for m in ast.literal_eval((pathlib.Path(repo) / MUTANTS).read_text()) if m["id"] == mutant]
+    if len(rows) != 1:
+        raise ValueError(f"no mint mutant {mutant!r} in {MUTANTS}")
+    data = mint_mutant(data, rows[0].get("with"), repo)  # a stacked row: its base change first
+    old, new = rows[0]["old"].encode(), rows[0]["new"].encode()
+    part = (pathlib.Path(repo) / "examples/mindc_mind" / rows[0]["file"]).read_bytes()
+    if old == new or part.count(old) != 1 or data.count(old) != 1:
+        raise ValueError(f"mint mutant {mutant}: its old text must occur once in {rows[0]['file']} and in the source")
+    return data.replace(old, new)
+
+
+def mutant_selftest(runner: str, compiler: str | None, repo: pathlib.Path = _REPO) -> int:
+    """--self-test of the value-shape runner: each MUTANTS row is minted and its rows run (rules in that file)."""
+    if not compiler:
+        print("BLOCKED: --self-test needs --compiler <the stage1 minted from this tree>")
+        return 2
+
+    def verdicts(elf: str, family: str) -> dict:
+        r = subprocess.run([sys.executable, runner, "--only", family, "--compiler", elf],
+                           capture_output=True, text=True, timeout=3600)
+        return {m[1]: (m[0], m[2]) for m in re.findall(r"(?m)^  (PASS|FAIL)  (\S+) \[[^]]*\]: (.*)$", r.stdout)}
+    ran = fail = 0
+    with tempfile.TemporaryDirectory() as td:
+        for row in ast.literal_eval((pathlib.Path(repo) / MUTANTS).read_text()):
+            elf = str(pathlib.Path(td) / f"{row['id']}.elf")
+            mint = subprocess.run([sys.executable, runner, "--mint-stage1", elf, row["id"]],
+                                  capture_output=True, text=True, timeout=3600)
+            base, mut = verdicts(compiler, row["family"]), verdicts(elf, row["family"]) if mint.returncode == 0 else {}
+            want = [("base", base, r, "PASS") for r in row["red"]] + [("mutant", mut, r, "FAIL") for r in row["red"]]
+            want += [("mutant", mut, r, "PASS") for r in row["green"]]
+            bad = [f"{who} {r}={got.get(r, ('missing',))[0]}" for who, got, r, w in want if got.get(r, ("missing",))[0] != w]
+            keyed = [f"mutant {r}: no {k!r} in its line" for k in (row.get("stderr", ""), row.get("value", "")) for r in row["red"]
+                     if k not in mut.get(r, ("", ""))[1]]
+            bad += keyed  # a `planted` row has a wrong key: only the key check may judge it, and it must
+            bad = ([] if keyed and len(bad) == len(keyed) else bad + ["planted key not caught"]) if row.get("planted") else bad
+            ran, fail = ran + 1, fail + bool(bad)
+            caught = "; ".join(f"{r}: {mut[r][1][:160]}" for r in row["red"] if r in mut) or mint.stderr[-200:]
+            print(f"  {'FAIL' if bad else 'PASS'}  mutant {row['id']} [{row['family']}]: {'; '.join(bad) or 'caught'} :: {caught}")
+    print(f"SDLC-GATE native_lane_value_shapes_mutants ran={ran} fail={fail}")
+    return 1 if fail or ran == 0 else 0
 
 def direct_compile(program: pathlib.Path, compiler: pathlib.Path, out: pathlib.Path,
                    repo: pathlib.Path = _REPO) -> subprocess.CompletedProcess:
@@ -694,7 +748,6 @@ def _keep_elf(result: subprocess.CompletedProcess, out: pathlib.Path) -> subproc
     return result
 
 
-
 def bounded_native_builds(capture: pathlib.Path, seed: pathlib.Path, seed_sha256: str, packets: list[str]) -> bool:
     """The seed builds of a manual native check (the variadic plan and emit checks), each through start_child: a copy
     of `seed` (capture/native/compiler.elf, mode 500) builds each captured packet (a path under `capture`) into
@@ -725,3 +778,23 @@ def bounded_native_builds(capture: pathlib.Path, seed: pathlib.Path, seed_sha256
                 rc = 124
         (dest / "native-build.exit").write_text(f"{128 - rc if rc < 0 else rc}\n", encoding="utf-8")
     return True
+
+
+def elf_note(image: bytes) -> bytes:
+    """The bytes of the PT_NOTE segment (the 32-byte trace hash lives there); b"" when there is none."""
+    phoff, phnum = struct.unpack_from("<Q", image, 0x20)[0], struct.unpack_from("<H", image, 0x38)[0]
+    for i in range(phnum):
+        p_type, _flags, p_off, _va, _pa, p_filesz = struct.unpack_from("<IIQQQQ", image, phoff + i * 56)
+        if p_type == 4:
+            return image[p_off:p_off + p_filesz]
+    return b""
+
+
+def note_desc(image: bytes) -> tuple[int, bytes] | None:
+    """(n_type, 32-byte desc) of the first note in the PT_NOTE segment; None when there is none."""
+    seg = elf_note(image)
+    if len(seg) < 12:
+        return None
+    namesz, descsz, kind = struct.unpack_from("<III", seg, 0)
+    at = 12 + (namesz + 3) // 4 * 4
+    return (kind, seg[at:at + 32]) if descsz == 32 and len(seg) >= at + 32 else None

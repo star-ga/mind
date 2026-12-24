@@ -1,0 +1,40 @@
+// mind: native_opt = full
+// Register homes around a direct kind 88 group kernel call (__mind_group_acc32_i64):
+// direct keeps a, b and the out address o live across the kernel call, and no other
+// construct of direct leaves it to Basic (fill does the stores). The kernel reads its
+// operands from frame slots, so a plan that homes one must be refused by the homes
+// checker (opt.lsra.call_clobber). The exit is the same with and without native_opt.
+
+fn fill(m: i64, k: i64) -> i64 {
+    let mut w: i64 = 0;
+    while w < 288 {
+        __mind_store_i64(m + w * 8, 5 * w + 1 + k);
+        w = w + 1;
+    }
+    __mind_store_i64(m + 1824, 1500);
+    0
+}
+
+fn sum_words(m: i64, words: i64) -> i64 {
+    let mut t: i64 = 0;
+    let mut w: i64 = 0;
+    while w < words {
+        t = (t * 31 + __mind_load_i64(m + w * 8)) & 1048575;
+        w = w + 1;
+    }
+    t
+}
+
+fn direct(m: i64, n: i64) -> i64 {
+    let a: i64 = n * 7 + 2;
+    let b: i64 = a * a + n;
+    let o: i64 = m + 2048;
+    let r: i64 = __mind_group_acc32_i64(o, m, m + 1824, 1, 0, 2);
+    a + b * 3 + r + sum_words(o, 32)
+}
+
+fn main() -> i64 {
+    let m: i64 = __mind_alloc(2304);
+    let f: i64 = fill(m, 3);
+    (f + direct(m, 4)) % 251
+}

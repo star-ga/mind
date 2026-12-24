@@ -665,6 +665,13 @@ python3 scripts/run_gate.py examples/mindc_mind/ri_d1_frozen_profile_gate.py || 
   python3 scripts/run_gate.py --min-asserted 559 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows "$sr_elf" --string-rows-mindc "${MINDC_BIN:-}" || bad "string rows FAILED"
   python3 scripts/run_gate.py --min-asserted 141 --timeout 1800 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows-selftest "$sr_ref" || bad "string rows self-test FAILED"
   MIND_IDENTITY_PARTITION=merged python3 scripts/run_gate.py --min-asserted 617 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs "$sr_ref" --compiler "$sr_elf" || bad "identity FAILED"
+  # native_opt speed: the minted stage2 builds each program Off and Full; perf counts instructions:u (needs perf). The
+  # self-compile row: the stage2 and the committed seed of its layout compile the compiler source at Off (limit 1.01x).
+  python3 scripts/run_gate.py --min-asserted 9 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --speed-ratio 40 --compiler "$sr_elf" || bad "native_opt speed gate FAILED"
+  # native_opt cycles (the release gate; needs perf and a quiet core): cycles:u Off/Full per loop on ONE CPU (MIND_SPEED_CPU; default
+  # the first allowed CPU), each run after a quiet check of that CPU and its SMT siblings (a busy core voids the run: red), a cycles
+  # spread of at most 1 percent, against testdata/native_lsra/SPEED_FLOOR.txt, a floor that only rises. Not in public CI.
+  python3 scripts/run_gate.py --min-asserted 9 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --speed-cycles "${MIND_SPEED_CPU:--1}" --compiler "$sr_elf" || bad "native_opt cycles gate FAILED"
 
 fi
 
