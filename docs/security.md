@@ -114,6 +114,7 @@ structured error** — the server never panics, aborts, or silently truncates.
 | Single line size | `MAX_LINE_BYTES` | 1 MiB | One enormous request or heredoc-body line forcing an unbounded allocation | `E101` |
 | Heredoc body size | `MAX_SESSION_BYTES` | 16 MiB | An unterminated or hostile heredoc accumulating without bound before `EOF` | `E102` |
 | Module node count | `MAX_MODULE_NODES` | 1,000,000 | A module whose node count makes per-node validation/patch scans or resident memory unbounded (checked on `load.mic` and after any `patch.*`) | `E103` |
+| Module size | `MAX_MODULE_BYTES` | 64 MiB | A patch that multiplies or piles up the resident module (checked from the lengths, before the new text is built, on `load.mic`, `patch.insert` and `patch.replace`; `patch.replace` also takes one line for its target) | `E105` |
 | Patch operation rate | `MAX_PATCH_OPS` | 100,000 / session | An unbounded stream of mutating `patch.*` operations triggering repeated whole-module rewrites | `E104` |
 
 ### Enforcement behaviour
@@ -130,7 +131,8 @@ structured error** — the server never panics, aborts, or silently truncates.
   `=<seq> err code=E1xx msg="..."`, so a client can match on the stable code
   while still receiving a human-readable reason.
 
-These budgets are compile-time constants in `src/bin/mind-ai.rs`; adjust them
+These budgets are compile-time constants in `src/bin/mind-ai.rs` and
+`src/bin/mind-ai/guards.rs`; adjust them
 there if a deployment legitimately needs larger modules or higher patch rates.
 
 ## Secure Defaults

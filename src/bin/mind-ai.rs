@@ -40,6 +40,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 #[path = "mind-ai/capped_line.rs"]
 mod capped_line;
+#[path = "mind-ai/guards.rs"]
+mod guards;
 
 /// Extension trait for poison-safe mutex locking.
 ///
@@ -111,11 +113,6 @@ const MAX_LINE_BYTES: usize = 1024 * 1024; // 1 MiB
 /// before the terminating `EOF`. An unterminated or hostile heredoc can
 /// otherwise grow without bound. Exceeding this is `E102`.
 const MAX_SESSION_BYTES: usize = 16 * 1024 * 1024; // 16 MiB
-
-/// Maximum number of MIC nodes a loaded module may contain. Bounds the work of
-/// per-node validation/patch scans and the memory held by the resident module.
-/// Exceeding this (on `load.mic` or after a `patch.*`) is `E103`.
-const MAX_MODULE_NODES: usize = 1_000_000;
 
 /// Maximum number of mutating `patch.*` operations permitted per session.
 /// Bounds the amortised cost of repeated whole-module rewrites and caps the
@@ -202,19 +199,6 @@ impl Session {
                 self.symbol_count += 1;
             }
         }
-    }
-
-    /// Count the MIC nodes in `mic` without mutating session state.
-    ///
-    /// Used to enforce `MAX_MODULE_NODES` before a candidate module is accepted
-    /// into the session (on `load.mic` and after any `patch.*` mutation).
-    fn count_nodes(mic: &str) -> usize {
-        mic.lines()
-            .filter(|line| {
-                let line = line.trim();
-                line.starts_with('N') && !line.starts_with("N ")
-            })
-            .count()
     }
 }
 
@@ -396,17 +380,11 @@ impl MapServer {
             ));
         }
 
-        // Budget: bound the resident module node count before accepting it.
-        let nodes = Session::count_nodes(mic_content);
-        if nodes > MAX_MODULE_NODES {
-            return Some(budget_error(
-                seq,
-                "E103",
-                format!(
-                    "module too large: {} nodes (max {})",
-                    nodes, MAX_MODULE_NODES
-                ),
-            ));
+        // Budget: bound the resident module before accepting it.
+        if let Err(resp) = guards::module_bytes(seq, mic_content.len())
+            .and_then(|()| guards::module_nodes(seq, mic_content))
+        {
+            return Some(resp);
         }
 
         session.module = Some(mic_content.to_string());
@@ -528,25 +506,6 @@ impl MapServer {
         Ok(())
     }
 
-    /// Reject a candidate module that would exceed the node budget.
-    ///
-    /// Returns `Err(response)` with a structured `E103` error when committing
-    /// `new_mic` would push the resident module past `MAX_MODULE_NODES`.
-    fn guard_module_nodes(seq: u64, new_mic: &str) -> Result<(), String> {
-        let nodes = Session::count_nodes(new_mic);
-        if nodes > MAX_MODULE_NODES {
-            return Err(budget_error(
-                seq,
-                "E103",
-                format!(
-                    "module too large: {} nodes (max {})",
-                    nodes, MAX_MODULE_NODES
-                ),
-            ));
-        }
-        Ok(())
-    }
-
     fn handle_patch_insert(&self, seq: u64, args: &str) -> Option<String> {
         let mut session = self.session.lock_or_recover();
 
@@ -558,7 +517,6 @@ impl MapServer {
             Some(mic) => {
                 // Parse after=N<id> and the node definition
                 // Simplified: just append to module
-                let mut new_mic = mic.clone();
 
                 // Find the node content (after heredoc marker or directly)
                 let node_content = if args.contains("<<EOF") {
@@ -576,7 +534,13 @@ impl MapServer {
                     None
                 };
 
-                // Simple append for now
+                // Simple append for now. The size is asked before the copy is made.
+                let bytes = mic.len() + node_content.len() + 2;
+                if let Err(resp) = guards::module_bytes(seq, bytes) {
+                    return Some(resp);
+                }
+                let mut new_mic = String::with_capacity(bytes);
+                new_mic.push_str(mic);
                 if !new_mic.ends_with('\n') {
                     new_mic.push('\n');
                 }
@@ -584,13 +548,12 @@ impl MapServer {
                 new_mic.push('\n');
 
                 // Budget: reject if this insert grows the module past the cap.
-                if let Err(resp) = Self::guard_module_nodes(seq, &new_mic) {
+                if let Err(resp) = guards::module_nodes(seq, &new_mic) {
                     return Some(resp);
                 }
 
+                session.count_entries(&new_mic);
                 session.module = Some(new_mic);
-                let mic_ref = session.module.as_ref().unwrap().clone();
-                session.count_entries(&mic_ref);
 
                 // Extract new node ID from content
                 let new_id = node_content
@@ -628,9 +591,9 @@ impl MapServer {
                 }
 
                 // Remove the node line
-                session.module = Some(rest.join("\n"));
-                let mic_ref = session.module.as_ref().unwrap().clone();
-                session.count_entries(&mic_ref);
+                let new_mic = rest.join("\n");
+                session.count_entries(&new_mic);
+                session.module = Some(new_mic);
 
                 Some(format!("={} ok", seq))
             }
@@ -651,11 +614,13 @@ impl MapServer {
                 let args = args.trim();
                 let (node_id, new) = args.split_once(char::is_whitespace).unwrap_or((args, ""));
                 let new = new.trim();
-                if !mic.lines().any(|line| defines(line, node_id)) {
-                    return Some(target_error(seq, node_id));
-                }
-                if !new.lines().any(|line| defines(line, node_id)) {
-                    return Some(format!("={} err msg=\"missing node content\"", seq));
+                let bytes = match guards::replaced_bytes(seq, mic, node_id, new) {
+                    Ok(Some(bytes)) => bytes,
+                    Ok(None) => return Some(target_error(seq, node_id)),
+                    Err(resp) => return Some(resp),
+                };
+                if let Err(resp) = guards::module_bytes(seq, bytes) {
+                    return Some(resp);
                 }
 
                 // Replace the node line
@@ -666,13 +631,12 @@ impl MapServer {
                     .join("\n");
 
                 // Budget: a replacement body may introduce new nodes; bound it.
-                if let Err(resp) = Self::guard_module_nodes(seq, &new_mic) {
+                if let Err(resp) = guards::module_nodes(seq, &new_mic) {
                     return Some(resp);
                 }
 
+                session.count_entries(&new_mic);
                 session.module = Some(new_mic);
-                let mic_ref = session.module.as_ref().unwrap().clone();
-                session.count_entries(&mic_ref);
 
                 Some(format!("={} ok", seq))
             }
@@ -911,6 +875,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use guards::{MAX_MODULE_NODES, count_nodes, module_nodes};
 
     #[test]
     fn test_hello() {
@@ -1014,10 +979,9 @@ mod tests {
         for _ in 0..=MAX_MODULE_NODES {
             module.push_str("N0 const.i64 0 T0\n");
         }
-        assert_eq!(Session::count_nodes(&module), MAX_MODULE_NODES + 1);
+        assert_eq!(count_nodes(&module), MAX_MODULE_NODES + 1);
 
-        let resp = MapServer::guard_module_nodes(2, &module)
-            .expect_err("over-limit module must be rejected");
+        let resp = module_nodes(2, &module).expect_err("over-limit module must be rejected");
         assert!(
             resp.starts_with("=2 err"),
             "got: {}",
@@ -1039,9 +1003,9 @@ mod tests {
         for _ in 0..MAX_MODULE_NODES {
             module.push_str("N0 const.i64 0 T0\n");
         }
-        assert_eq!(Session::count_nodes(&module), MAX_MODULE_NODES);
+        assert_eq!(count_nodes(&module), MAX_MODULE_NODES);
         assert!(
-            MapServer::guard_module_nodes(2, &module).is_ok(),
+            module_nodes(2, &module).is_ok(),
             "boundary module must pass the node budget"
         );
     }

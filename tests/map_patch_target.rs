@@ -18,6 +18,8 @@
 //! Each case starts `mind-ai`, loads a module, sends one request and dumps the
 //! module. The whole output is compared, so a line that must stay is checked
 //! in every case.
+//!
+//! The last cases hold the byte limit of a module.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -218,4 +220,34 @@ fn insert_keeps_the_heredoc_body() {
     let after = format!("{before}\nN3 const.i64 3 T0\n");
     let request = "patch.insert <<EOF\nN3 const.i64 3 T0\nEOF";
     check(&before, request, "ok id=N3", &after);
+}
+
+/// Load `module` and send `requests`; the answers after the one of the load.
+fn after_load(module: &str, requests: &str) -> String {
+    let got = answers(&format!("@1 load.mic <<EOF\n{module}\nEOF\n{requests}"));
+    got.split_once('\n')
+        .expect("the answer of the load")
+        .1
+        .to_string()
+}
+
+#[test]
+fn a_replace_keeps_one_line_for_the_target() {
+    let module = "mic@1\nT0 f32";
+    let request = "@2 patch.replace T0 <<EOF\nT0 f32\nT0 f32\nEOF\n";
+    let got = after_load(module, &format!("{}@3 query.stats\n", request.repeat(3)));
+    assert!(!got.contains(" ok\n"), "{got}");
+    assert!(got.ends_with("=3 ok nodes=0 types=1 symbols=0\n"), "{got}");
+    // A target that two lines of the module define is not replaced.
+    let got = after_load("mic@1\nT0 f32\nT0 f32", "@2 patch.replace T0 T0 i64\n");
+    assert!(got.starts_with("=2 err "), "{got}");
+}
+
+#[test]
+fn a_module_has_a_byte_limit() {
+    let body = format!("#{}\n", "a".repeat(1_000_000)).repeat(15);
+    let insert = format!("@2 patch.insert <<EOF\n{body}EOF\n");
+    let got = after_load("mic@1", &format!("{}@3 query.stats\n", insert.repeat(5)));
+    assert_eq!(got.matches("=2 ok id=N?").count(), 4, "{got}");
+    assert!(got.contains("=2 err code=E105 "), "{got}");
 }

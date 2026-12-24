@@ -13,8 +13,9 @@ import { decodeMap, encodeMap, MapDecodeError } from "../src/index.js";
 interface Exchange { readonly mark: string; readonly request: string; readonly answer: string | undefined }
 
 const SERVER_SOURCE = new URL("../../../../src/bin/mind-ai.rs", import.meta.url);
+const GUARD_SOURCE = new URL("../../../../src/bin/mind-ai/guards.rs", import.meta.url);
 /** Codes of the resource budgets: each one needs 1 MiB of input or more to occur. */
-const BUDGET_CODES = ["E101", "E102", "E103", "E104"];
+const BUDGET_CODES = ["E101", "E102", "E103", "E104", "E105"];
 
 /** The marked lines of the fixture as `[mark, text]`; comments and empty lines are dropped. */
 const LINES = readFileSync(new URL("./fixtures/map_session.txt", import.meta.url), "utf8").split("\n")
@@ -78,7 +79,7 @@ describe("MAP session — the codec", () => {
   it("has each command and each error code of the server", () => {
     const source = readFileSync(SERVER_SOURCE, "utf8").split("#[cfg(test)]")[0]!;
     const commands = commandsOf(source);
-    const codes = new Set(source.match(/\bE\d{3}\b/g));
+    const codes = new Set((source + readFileSync(GUARD_SOURCE, "utf8")).match(/\bE\d{3}\b/g));
     expect(commands.length).toBeGreaterThan(0);
     expect(codes.size).toBeGreaterThan(0);
 
