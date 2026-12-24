@@ -36,9 +36,9 @@ Four concepts, no more:
 The first normative numeric profile is **Q16.16 only**. This is the load-bearing
 restriction and §3 explains why an `f32` field cannot honour MIND's wedge.
 
-The reference workload is not hypothetical: `rfn-mind`'s `laplacian.mind` and
-`field_step.mind` already express a Q16.16 5-point stencil with three boundary
-conditions in MIND today, by hand. This RFC's success criterion is that those files
+The reference workload is not hypothetical: `rfn-mind` already expresses a Q16.16
+5-point stencil (its Laplacian) and a field step with three boundary conditions in
+MIND today, by hand. This RFC's success criterion is that those two modules
 become expressible in the field calculus **and lower to byte-identical output**.
 
 ### 1.1 What this RFC is not
@@ -57,7 +57,7 @@ size that admits a proof.
 
 ### 2.1 The compiler currently cannot see space
 
-`rfn-mind/src/laplacian.mind` computes a 5-point stencil. To the compiler that file
+The Laplacian of `rfn-mind` is a 5-point stencil. To the compiler that module
 is index arithmetic over a flat buffer: a `%` here, a bounds compare there, some
 adds. The compiler cannot tell that:
 
@@ -317,11 +317,10 @@ sum:
 | Narrowing casts (`i64 -> i32`) | Changes modulus mid-expression; terms cancel in different rings. |
 
 This has a concrete consequence for the reference workload, and it is the sharpest
-thing in this RFC. `rfn-mind`'s `field_step.mind:73` applies a Q16.16 multiply —
-`fixed_point.q16_mul(cfg.diffusion, buffers.lap[i])` — and `q16_mul`
-(`fixed_point.mind:120`) is *not* a ring operation. It widens to `i64`, then calls
-`q32_to_q16_sat` (`fixed_point.mind:83`), which does three non-ring things in
-sequence:
+thing in this RFC. The field step of `rfn-mind` applies a Q16.16 multiply (the
+diffusion factor by the Laplacian of a cell), and that multiply, `q16_mul`, is *not* a
+ring operation. It widens to `i64`, then narrows with saturation, which does three
+non-ring things in sequence:
 
 ```mind
 let shifted: i64 = (wide + 32768) >> 16   // 1. round-half-up  2. arithmetic shift
@@ -331,13 +330,12 @@ if shifted < -2147483648 { return Q16_MIN }
 
 Rounding discards information, the shift is not additive, and the saturation is
 *deliberately* non-wrapping — the exact operation that breaks `+x`/`-x` cancellation.
-`cfg.norm_mode` then applies either `group_norm` or `clamp_all`
-(`groupnorm.mind:101`), adding a fourth. So the honest statement of what v1 can prove
-about that file is:
+The normalization mode then applies either `group_norm` or `clamp_all`, adding a
+fourth. So the honest statement of what v1 can prove about that module is:
 
 - The **compiler-known** ring-`q16` `laplacian(F)`, under `Periodic` boundary, carries
   `#[conserves(zero_sum)]` — **provable**.
-- `rfn-mind`'s **existing hand-written** `laplacian` (`laplacian.mind:79-84`) —
+- The **existing hand-written** `laplacian` of `rfn-mind` —
   **`E2305`**. It calls the saturating `q16_add`/`q16_sub`, not ring addition. See
   §5.4.1; this is a correction to an earlier draft of this RFC, which wrongly listed it
   as provable.
@@ -351,19 +349,15 @@ about that file is:
 
 The saturation table above lists saturating calls as non-ring, but an earlier draft
 applied that rule only to `q16_mul` and let the reference `laplacian` through. It does
-not pass. `laplacian.mind:79-84` reads:
+not pass. It has this form:
 
 ```mind
-let sum_neighbors: fixed_point.Q16_16 = fixed_point.q16_add(
-    fixed_point.q16_add(up, dn),
-    fixed_point.q16_add(lf, rt)
-)
-let four_center: fixed_point.Q16_16 = center << 2
-let lap: fixed_point.Q16_16 = fixed_point.q16_sub(sum_neighbors, four_center)
+let sum_neighbors: Q16_16 = q16_add(q16_add(up, dn), q16_add(lf, rt))
+let four_center: Q16_16 = center << 2
+let lap: Q16_16 = q16_sub(sum_neighbors, four_center)
 ```
 
-`q16_add`/`q16_sub` (`fixed_point.mind:101-109`) widen to `i64` and return
-`sat_i64_to_q16` (`:113`), which clamps at `±2^31`. So a **single cell** of the
+`q16_add`/`q16_sub` widen to `i64` and narrow with a clamp at `±2^31`. So a **single cell** of the
 reference Laplacian mixes two algebras in one expression: three **saturating** adds,
 one **wrapping** `<< 2`, and one **saturating** subtract.
 
@@ -463,13 +457,13 @@ function-like declaration form with no demonstrated benefit.
 
 ## 7. Reference workload and success criterion
 
-The gate for this RFC is not a synthetic test. It is `rfn-mind`'s `laplacian.mind`
-and `field_step.mind` — but the two halves of the gate cover **different scopes**, and
+The gate for this RFC is not a synthetic test. It is the Laplacian and the field step
+of `rfn-mind` — but the two halves of the gate cover **different scopes**, and
 conflating them would over-claim:
 
-**Gate 1 — lowering parity (covers both files).**
+**Gate 1 — lowering parity (covers both modules).**
 
-> `laplacian.mind` and `field_step.mind`, re-expressed in the field calculus, must
+> The Laplacian and the field step, re-expressed in the field calculus, must
 > lower to output **byte-identical** to the current hand-written Q16.16
 > index-arithmetic implementation **on the accepted reference vectors**, which are
 > drawn from the non-saturating subset of the input space.
@@ -685,7 +679,7 @@ this sits behind it. Nothing here should be read as competing for that slot.
 | Phase | Deliverable | Gate |
 |---|---|---|
 | A | `domain` + `field` types. Compile-time only: no new MLIR, no new IR node. `E2310`/`E2311` diagnostics. | Existing suite byte-identical; bootstrap oracle unchanged. Mirrors RFC 0012 Phase A exactly. |
-| B | `laplacian` as a semantic operator, lowering to the stencil the hand-written form produces. | **Gate 1** lowering parity against `rfn-mind`'s `laplacian.mind` + `field_step.mind` (§7). Requires B.2 shape-dim threading (§9.1). |
+| B | `laplacian` as a semantic operator, lowering to the stencil the hand-written form produces. | **Gate 1** lowering parity against the Laplacian and the field step of `rfn-mind` (§7). Requires B.2 shape-dim threading (§9.1). |
 | C | `grad` + `div`. | Byte-identity against hand-written equivalents. |
 | D | `#[conserves(zero_sum)]` + `#[conserves(sum)]`, prover, `E23xx`, `evidence_chain.field.*` receipt. | **Gate 2** prove-or-refuse verified both ways: the unscaled/ring-closed cases compile with a re-derivable receipt, and each `E23xx` — including the scaled `A .* laplacian(F)` form — has a test that *fails to compile*. Blocked on open question 4 (§11). |
 

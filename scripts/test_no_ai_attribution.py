@@ -227,7 +227,8 @@ def case_bare_vendor_name_outside_the_artifact_still_passes() -> None:
 def case_file_path_of_a_component_without_public_source_is_red() -> None:
     """The name of a component is a public word, a file inside one is not."""
     name = "mind-" + "runtime"
-    for text, red in ((f"see `{name}/{'src'}/a.rs`", True), (f"the commercial `{name}`", False)):
+    for text, red in ((f"see `{name}/{'src'}/a.rs`", True), ("`rfn-" + "mind`'s `a.mind:7`", True),
+                      ("(mind-" + "flow b.mind:9)", True), (f"the commercial `{name}`", False)):
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
             scratch_gate_repo(repo)

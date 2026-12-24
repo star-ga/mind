@@ -469,7 +469,7 @@ lowered ops, never author-declared — the same inferred-and-attested discipline
 tolerance comparison is not itself bit-identical across substrates.
 
 **The reference workload is a specimen, not an oracle.** The workload's
-`laplacian.mind` mixes three saturating adds with one wrapping `<< 2` in a single
+Laplacian mixes three saturating adds with one wrapping `<< 2` in a single
 expression, so it is `E2305` — *not* provable. Verified counterexample in RFC
 §5.4.1: a constant field at `Q16_MAX` under `Periodic` boundary, whose Laplacian
 is mathematically zero, returns `Q16_MAX` everywhere. Parity is therefore gated

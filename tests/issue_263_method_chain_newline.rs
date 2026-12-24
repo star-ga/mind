@@ -14,7 +14,7 @@
 
 //! Issue #263 surface 3: leading-dot method-chain continuation across newlines.
 //!
-//! rfn-mind bundle.mind:311 continues a method chain with a leading `.` on the
+//! rfn-mind continues a method chain in one place with a leading `.` on the
 //! next line:
 //!     foo
 //!       .bar()

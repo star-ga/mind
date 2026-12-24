@@ -264,7 +264,7 @@ privately.
 2. No "own native backend, no MLIR/LLVM dependency" claim. `mindc` 0.10.1 lowers through
    MLIR/LLVM; full Rust-independence is a separate open compiler track. Describe the native
    backend as **in progress**, or omit it.
-3. `mind-intent/docs/status.md` is a three-column ledger (operational / experimental /
+3. The status page of `mind-intent` is a three-column ledger (operational / experimental /
    roadmap); every operational row carries a real command + real output.
 4. Never claim a gate passed without the verbatim command and its output.
 5. No partial determinism claim may be upgraded into a universal one (§4.4).
