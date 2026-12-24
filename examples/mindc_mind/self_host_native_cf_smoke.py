@@ -82,7 +82,7 @@ Steps
                frees a __mind_alloc result; with MINDC_SO, the .so runs every
                fixture and a corpus slice, and emits this tree's own combined
                source (the self-host loop's oracle leg), under glibc's free
-               checking (glibc.malloc.check=3): the self-emit must equal stage1.
+               checking (glibc.malloc.check=3): the self-emit must equal stage1 outside of the note.
                A free of an nb_ntab table's interior pointer aborted the .so on
                its own source ("double free or corruption") while every
                native gate stayed green (the arena ignores frees).
@@ -120,6 +120,7 @@ _REPO = _HERE.parents[1]
 sys.path.insert(0, str(_HERE))
 import _cf_corpus as C  # noqa: E402
 import _cf_oracle as O  # noqa: E402
+from _native_rows import equal_but_note  # noqa: E402
 from _selfhost_sources import compiler_library  # noqa: E402
 from _cf_giant import (  # noqa: E402
     FLAT_CPU,
@@ -351,9 +352,11 @@ def oracle_section(rep: Report, so_path, stage1, td: pathlib.Path) -> None:
     ok, why = O.run_checked_child(pathlib.Path(__file__), "self", str(so_path), out)
     got = out.read_bytes() if out.exists() else b""
     want = stage1.read_bytes()
-    rep.check(ok and got == want,
+    # This entry writes the trace hash; the stage writes the hash of the source for a program outside of the proven class.
+    same = equal_but_note(got, want)
+    rep.check(ok and same,
               f"oracle .so self-emit (selftest_native_elf_u on this tree's combined source, malloc-checked): "
-              f"{len(got)} B {'==' if got == want else '!='} frozen-seed stage1 {len(want)} B; {why}")
+              f"{len(got)} B {'==' if same else '!='} frozen-seed stage1 {len(want)} B outside of the note; {why}")
 
 
 def so_child(mode: str, so_path: str, out: str) -> int:

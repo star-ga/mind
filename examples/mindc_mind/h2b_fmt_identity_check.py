@@ -139,7 +139,8 @@ SEMANTIC_EDIT_EXCLUSIONS = {
     ),
     "examples/mindc_mind/selfhost_argv_driver.mind": (
         "0.10.4: the standalone argv driver skips the self-mode input magic of the "
-        "compiler source, +12/-1 (semantic edit)"
+        "compiler source, +12/-1 (semantic edit); 0.10.6: it compiles by the stage entry, "
+        "as the stdin driver, so its image has the same note, +1/-1 (semantic edit)"
     ),
     "examples/mindc_mind/check_driver.mind": (
         "b7a0292e: the report joins the rule pass ckr_pass (check_rules.mind) before "

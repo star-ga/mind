@@ -150,12 +150,12 @@ def build_seed(bundle: SourceBundle | None = None) -> tuple[bytes, bytes, int]:
 
 
 def stage0_emit(combined: bytes, user_lo: int) -> bytes:
-    """Rust `.so` (the DRIFT ORACLE / re-freeze seed) emits an ELF from the source."""
+    """Rust `.so` (the DRIFT ORACLE / re-freeze seed) emits an ELF from the source, by the entry that the stage driver calls."""
     lib = ctypes.CDLL(str(so()))
-    lib.selftest_native_elf_u.restype = ctypes.c_int64
-    lib.selftest_native_elf_u.argtypes = [ctypes.c_int64] * 3
+    lib.selftest_native_elf_stage.restype = ctypes.c_int64
+    lib.selftest_native_elf_stage.argtypes = [ctypes.c_int64] * 3
     buf = ctypes.create_string_buffer(combined, len(combined))
-    es = lib.selftest_native_elf_u(
+    es = lib.selftest_native_elf_stage(
         ctypes.cast(buf, ctypes.c_void_p).value, len(combined), user_lo
     )
     rd = lambda a, o=0: ctypes.cast(a + o, ctypes.POINTER(ctypes.c_int64))[0]

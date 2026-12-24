@@ -248,6 +248,16 @@ def check_paren_rows(st, wd):
     return bad + (len(rows) < 160)
 
 
+def equal_but_note(a: bytes, b: bytes) -> bool:
+    """Two images of one source by two entries of the compiler: each byte outside of the evidence note is equal."""
+    if len(a) != len(b) or a[:4] != b"\x7fELF":
+        return False
+    phoff, phnum = struct.unpack_from("<Q", b, 32)[0], struct.unpack_from("<H", b, 56)[0]
+    segments = [struct.unpack_from("<IIQQQQ", b, phoff + 56 * i) for i in range(phnum)]
+    (at, size), = [(s[2], s[5]) for s in segments if s[0] == 4]
+    return a[:at] + a[at + size:] == b[:at] + b[at + size:]
+
+
 def code_bytes(elf: pathlib.Path) -> bytes:
     """The image up to its PT_NOTE segment."""
     o = elf.read_bytes()
