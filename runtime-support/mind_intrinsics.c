@@ -134,6 +134,12 @@
 #  define MIND_TLS _Thread_local
 #endif
 
+// mind_io_count(c): the count of one Windows read or write call, which takes an
+// unsigned int. At most INT_MAX, so a larger count is a short read or write.
+static inline unsigned mind_io_count(size_t c) {
+    return c > 0x7fffffff ? 0x7fffffffu : (unsigned)c;
+}
+
 // POSIX I/O: Windows has _read / _write in <io.h> and lacks pread/pwrite.
 // Emulate pread/pwrite via _lseeki64+_read/_write — non-atomic, matches
 // the existing single-threaded runtime use.
@@ -149,19 +155,19 @@ typedef long long mind_off_t;
 static ssize_t mind_pread_emu(int fd, void *buf, size_t count, mind_off_t off) {
     long long cur = _lseeki64(fd, 0, SEEK_CUR);
     if (cur < 0 || _lseeki64(fd, off, SEEK_SET) < 0) return -1;
-    int r = _read(fd, buf, (unsigned)count);
+    int r = _read(fd, buf, mind_io_count(count));
     _lseeki64(fd, cur, SEEK_SET);
     return (ssize_t)r;
 }
 static ssize_t mind_pwrite_emu(int fd, const void *buf, size_t count, mind_off_t off) {
     long long cur = _lseeki64(fd, 0, SEEK_CUR);
     if (cur < 0 || _lseeki64(fd, off, SEEK_SET) < 0) return -1;
-    int r = _write(fd, buf, (unsigned)count);
+    int r = _write(fd, buf, mind_io_count(count));
     _lseeki64(fd, cur, SEEK_SET);
     return (ssize_t)r;
 }
-#  define MIND_READ(fd, b, c)      _read((fd), (b), (unsigned)(c))
-#  define MIND_WRITE(fd, b, c)     _write((fd), (b), (unsigned)(c))
+#  define MIND_READ(fd, b, c)      _read((fd), (b), mind_io_count((size_t)(c)))
+#  define MIND_WRITE(fd, b, c)     _write((fd), (b), mind_io_count((size_t)(c)))
 #  define MIND_PREAD(fd, b, c, o)  mind_pread_emu((fd), (b), (c), (mind_off_t)(o))
 #  define MIND_PWRITE(fd, b, c, o) mind_pwrite_emu((fd), (b), (c), (mind_off_t)(o))
 // `_O_BINARY` is load-bearing: Windows CRT descriptors default to TEXT mode,
@@ -1344,10 +1350,11 @@ static int mind_blas_use_avx2 = 0;
 //
 // Returns the previous value so the harness can save/restore.  Argument:
 //   0 -> force scalar path
-//   1 -> force AVX2 path (no-ops to scalar if AVX2 wasn't detected at load)
+//   1 -> AVX2 path (the scalar path stays on a CPU that has no AVX2 and FMA)
+static int mind_blas_cpu_has_avx2_fma(void);
 MIND_EXPORT int __mind_blas_set_use_avx2(int v) {
     int prev = mind_blas_use_avx2;
-    mind_blas_use_avx2 = (v != 0) ? 1 : 0;
+    mind_blas_use_avx2 = (v != 0 && mind_blas_cpu_has_avx2_fma()) ? 1 : 0;
     return prev;
 }
 
