@@ -10,7 +10,7 @@ It reads the Markdown files under `docs/` and the root files `ROADMAP*.md` / `ro
 
 | Rule | Finding |
 |------|---------|
-| R1 | A URL (`http:`, `https:`, `ftp:`, `ftps:`, a bare `www.` word, a `//` link target) whose host is not on `ALLOW_HOSTS.tsv` |
+| R1 | A URL (`http:`, `https:`, `ftp:`, `ftps:`, a bare `www.` word, a link target that starts with two slashes) whose host is not on `ALLOW_HOSTS.tsv`, also when an entity or a backslash escape spells a part of it |
 | R2 | An arXiv id (`arxiv.org`, `arXiv:<id>`, `arXiv NNNN.NNNN`) or a DOI (`doi.org/`, `doi:10.`, bare `10.NNNN/x`) |
 | R3 | An attribution form: `et al`; `Source:` followed by a term not on `ALLOW_TERMS.tsv`; `by <Name>` on a line that says paper or preprint |
 | R4 | Agent-instruction text: the phrases of `RULE_PHRASES.tsv` |
@@ -32,7 +32,7 @@ not a pass).
 |------|------|
 | `main.mind` | entry, flags, exit code |
 | `ptg_mem.mind`, `ptg_data.mind` | byte primitives, TSV rows |
-| `ptg_url.mind`, `ptg_form.mind`, `ptg_ids.mind`, `ptg_attr.mind`, `ptg_phr.mind` | the rules |
+| `ptg_url.mind`, `ptg_form.mind`, `ptg_auth.mind`, `ptg_dec.mind`, `ptg_ids.mind`, `ptg_attr.mind`, `ptg_phr.mind` | the rules |
 | `ptg_walk.mind`, `ptg_scan.mind`, `ptg_rep.mind` | scope, scan, report and baseline |
 | `ptg_self.mind` | the self-test |
 | `ALLOW_HOSTS.tsv`, `ALLOW_TERMS.tsv`, `RULE_PHRASES.tsv`, `PRIVATE_TERMS.tsv` | data, one row per entry, each row with a reason or note |
@@ -132,6 +132,18 @@ use the same two lines with their own baseline file, which they mint once.
   plain form. Extend `RULE_PHRASES.tsv` for new agent-text forms; no code change is needed.
 - A URL host is the text after the last `@` of the authority (`https://star.ga@evil.example/x` is judged
   as `evil.example`); a backslash ends the authority, as in a browser.
+- The host is delimited as a browser delimits it: it ends at `/ \ ? # :`, at the byte that closes what
+  opened the URL, or at a byte no host can hold. A host with any other byte that is not part of a name is
+  a finding; only the listed sentence marks at its end are dropped. A comma-joined pair of addresses with
+  no blank is therefore one address and a finding.
+- Each line is judged as written and as a reader decodes it (character references, backslash escapes,
+  tabs in a quoted attribute value). The named references are those that spell an ASCII mark; a host
+  with any other name keeps its `&` and is a finding.
+- A path with a `..` segment is admitted by a whole-host row only, never by a `host/path` row.
 - Symbolic links are not followed. A file over 8 MiB is a usage error, never cut.
-- A link target with no scheme is read only as `//host` after `(`, a quote, `<` or `]: `.
+- A link target with no scheme is read as two slashes (`/` or `\`) at the start of a line or after
+  `(`, a quote, `<`, `=`, `,`, `;` or `]:`, with any blanks between.
+- An address split over two lines is found only when the first line holds the scheme and two slashes in
+  a quoted value that the line does not close (a finding), or the second line starts with its two slashes.
+- Rules 2 to 5 read the line as written, not decoded.
 - The baseline matches the exact line bytes; a reflowed legacy line is a new finding.
