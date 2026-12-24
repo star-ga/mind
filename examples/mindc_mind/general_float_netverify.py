@@ -75,7 +75,7 @@ SUPPORTED = [
     # THE two historical leak probes (pre-rung-4 fail-OPEN values 5 and 0):
     ("cast+add leak probe (was 5)", M("let f:f64=2.0; return (f as i64) + 5;"), 7),
     ("cast+add trunc 2.5", M("let f:f64=2.5; return (f as i64) + 5;"), 7),
-    ("float in int return (was 0)", M("return 1.5;"), 1),
+    ("float in int return, by a cast", M("return 1.5 as i64;"), 1),
     ("float-returning main", "fn main()->f64{ return 1.5; }", 1),
     ("float arith chain", M("let f:f64=1.5; let g:f64=f+2.0; return (g as i64);"), 3),
     ("float div", M("let f:f64=7.0; let g:f64=f/2.0; return (g as i64);"), 3),

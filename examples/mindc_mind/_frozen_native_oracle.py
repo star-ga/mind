@@ -56,7 +56,7 @@ def read_oracle(name: str, directory: pathlib.Path, manifest: dict) -> bytes:
 # A note of type 1 is the SHA-256 of the mic@3 bytes of the seeded and pruned program, a note of type 2 the SHA-256 of the source. A
 # digest that the reference does not give is a false proof, so check_trace_rows builds EVERY program of the repository in the form of a
 # user, with the std text in front (the text after the bridge, not the project file): each table (*.tsv) with a program in a cell, each
-# .mind file, the request corpus, the generated programs. The seeded reference (dump_ref_list of tests/_ref_mic3_dump.rs) is asked for the
+# .mind file, the request corpus, the generated programs. The seeded reference (ref_notes_of_folder of tests/_ref_mic3_dump.rs) is asked for the
 # notes of type 1 only, all in one process: another answer, or none, is red with the name. A note of type 2 must be the hash of its source.
 # PROVEN.tsv holds the programs with a proven note by name. The list only grows: a name of it that is not proven now is red.
 PROVEN = _DATA / "note_class" / "PROVEN.tsv"
@@ -122,7 +122,7 @@ def seeded_digests(root: pathlib.Path, wd: pathlib.Path, programs: list[bytes], 
     with tempfile.TemporaryDirectory(dir=wd) as td:
         for i, src in enumerate(programs):
             pathlib.Path(td, f"{i}.mind").write_bytes(src)
-        subprocess.run(["cargo", "test", "--features", _RUST_REF_FEATURES, "--test", _RUST_REF_TEST, "dump_ref_list", "--", "--ignored"],
+        subprocess.run(["cargo", "test", "--features", _RUST_REF_FEATURES, "--test", _RUST_REF_TEST, "ref_notes_of_folder", "--", "--ignored"],
                        cwd=root, env=dict(os.environ, MIND_REF_LIST_DIR=td, MIND_REF_LIST_JOBS=str(jobs)), capture_output=True, check=True)
         notes = [pathlib.Path(td, f"{i}.note").read_text() for i in range(len(programs))]
     return [None if n == "none" else bytes.fromhex(n) for n in notes]

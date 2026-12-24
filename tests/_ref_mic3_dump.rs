@@ -288,7 +288,7 @@ fn dump_ref() {
 // the run. check_trace_rows of examples/mindc_mind/_frozen_native_oracle.py is the reader. Each thread has its own struct registry.
 #[test]
 #[ignore = "driven by the trace note gate with MIND_REF_LIST_DIR"]
-fn dump_ref_list() {
+fn ref_notes_of_folder() {
     let dir = std::env::var("MIND_REF_LIST_DIR").expect("MIND_REF_LIST_DIR");
     let jobs: usize =
         std::env::var("MIND_REF_LIST_JOBS").map_or(4, |j| j.parse().expect("a number"));

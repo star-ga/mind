@@ -310,18 +310,24 @@ REFUSED = [
      "const N: i64 = 1 + 2;\nfn main()->i64{ return N; }", "0B"),
     ("const duplicate decl (ambiguous)",
      "const N: i64 = 5;\nconst N: i64 = 6;\nfn main()->i64{ return N; }", "0B"),
+    # A value of the declared type i64 has no element, no slot and no field, and an array or a tuple is no i64.
+    # The MLIR build refuses these programs too.
+    ("raw handle field index",
+     "struct S { h: i64 } fn main()->i64{ let a:i64=__mind_alloc(16); "
+     "__mind_store_i64(a,9); let s:S=S { h:a }; return s.h[0]; }", "0B"),
+    ("raw handle field index through parameter",
+     "struct S { h: i64 } fn get(s:S)->i64{ return s.h[0]; } "
+     "fn main()->i64{ let a:i64=__mind_alloc(16); __mind_store_i64(a,7); "
+     "let s:S=S { h:a }; return get(s); }", "0B"),
+    ("array as call arg", "fn get(p:i64, i:i64)->i64{ return p[i]; }\nfn main()->i64{ let a=[7,8,9]; return get(a, 1); }", "0B"),
+    ("array as return value", "fn mk()->i64{ return [4,5,6]; }\nfn main()->i64{ let a=mk(); return a[2]; }", "0B"),
+    ("tuple as call arg", "fn snd(p:i64)->i64{ return p.1; }\nfn main()->i64{ let t=(7,8); return snd(t); }", "0B"),
+    ("tuple as return value", "fn mk()->i64{ return (4,5); }\nfn main()->i64{ let t=mk(); return t.1; }", "0B"),
 ]
 
 # (label, source, expected exit value) — the supported subset MUST run correct.
 SUPPORTED = [
     ("array descriptor survives let alias", M("let a=[4,5]; let b=a; return b[1];"), 5),
-    ("raw handle field index",
-     "struct S { h: i64 } fn main()->i64{ let a:i64=__mind_alloc(16); "
-     "__mind_store_i64(a,9); let s:S=S { h:a }; return s.h[0]; }", 9),
-    ("raw handle field index through parameter",
-     "struct S { h: i64 } fn get(s:S)->i64{ return s.h[0]; } "
-     "fn main()->i64{ let a:i64=__mind_alloc(16); __mind_store_i64(a,7); "
-     "let s:S=S { h:a }; return get(s); }", 7),
     *NERVE_POLICY_SUPPORTED,
     ("item attr determinism", "#[determinism(BitIdentical)]\nfn main()->i64{7}", 7),
     ("scalar arith", M("return 2+3*4;"), 14),
@@ -377,8 +383,6 @@ SUPPORTED = [
     ("array for-loop sum", M("let a=[10,20,30]; let mut s=0; for i in 0..3 { s=s+a[i]; } return s;"), 60),
     ("array while-loop sum", M("let a=[10,20,30]; let mut s=0; let mut i=0; while i<3 { s=s+a[i]; i=i+1; } return s;"), 60),
     ("array write in loop", M("let mut a=[0,0,0]; for i in 0..3 { a[i]=i*10; } return a[0]+a[1]+a[2];"), 30),
-    ("array as call arg", "fn get(p:i64, i:i64)->i64{ return p[i]; }\nfn main()->i64{ let a=[7,8,9]; return get(a, 1); }", 8),
-    ("array as return value", "fn mk()->i64{ return [4,5,6]; }\nfn main()->i64{ let a=mk(); return a[2]; }", 6),
     ("array nested literal", M("let a=[[1,2],[3,4]]; return a[1][0];"), 3),
     # nested-i64 index PROVES INT at every descent level (nb_index_leaf_dtype) so it
     # keeps running — the regression guard against over-refusing when the
@@ -433,8 +437,6 @@ SUPPORTED = [
     ("tuple 3-destructure", M("let (a,b,c)=(7,8,9); return a+b*c;"), 79),
     ("tuple destructure swap", M("let x=1; let y=2; let (a,b)=(y,x); return a*10+b;"), 21),
     ("tuple let + arith", M("let t=(3,4); return t.0+t.1;"), 7),
-    ("tuple as call arg", "fn snd(p:i64)->i64{ return p.1; }\nfn main()->i64{ let t=(7,8); return snd(t); }", 8),
-    ("tuple as return value", "fn mk()->i64{ return (4,5); }\nfn main()->i64{ let t=mk(); return t.1; }", 5),
     ("tuple nested .1.0", M("return ((1,2),(3,4)).1.0;"), 3),
     ("tuple nested via let", M("let t=((1,2),(3,4)); return t.0.1;"), 2),
     ("tuple computed elems", M("let x=5; return (x+1, x*2).1;"), 10),
