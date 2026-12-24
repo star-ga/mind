@@ -111,6 +111,9 @@ These rules apply to `mindc fmt` and to `mindc check --fix`:
 - A `.mind` path that is a link to a file stays a link: its target gets the new
   text, in one step.
 
+Only a regular file is read. A pipe or a device with a `.mind` name in a folder is an error for that
+name (`it is no regular file`), and the other files are done. `mindc check` stops at such a name.
+
 ---
 
 ## 3. Configuration

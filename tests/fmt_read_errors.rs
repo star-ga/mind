@@ -73,3 +73,39 @@ fn a_project_file_that_cannot_be_read_stops_the_command() {
     let after = std::fs::read_to_string(dir.join("a.mind")).expect("read");
     assert_eq!(after, source);
 }
+
+/// Only a regular file is read, also when its name comes from a folder. A pipe with no writer has
+/// no end, so without the rule these commands wait: `timeout` gives 124 then.
+#[test]
+fn a_name_in_a_folder_that_is_no_regular_file_is_refused_at_once() {
+    let dir = common::scratch_dir("fmt_read_pipe");
+    let made = Command::new("mkfifo").arg(dir.join("x.mind")).status();
+    assert!(made.expect("mkfifo").success());
+    std::fs::write(dir.join("y.mind"), "fn f() {\n}\n").expect("write");
+    for (args, mode, words) in [
+        (
+            ["fmt", "--check", "."],
+            None,
+            "x.mind: cannot read: it is no regular file",
+        ),
+        (
+            ["fmt", "--check", "."],
+            Some("compare"),
+            "x.mind: cannot read: it is no regular file",
+        ),
+        (
+            ["check", "--no-lint", "."],
+            None,
+            "x.mind: it is no regular file",
+        ),
+    ] {
+        let mut cmd = Command::new("timeout");
+        cmd.arg("20").arg(common::mindc_bin()).args(args);
+        cmd.current_dir(&dir).env_remove("MINDC_MIND_TOOLS");
+        cmd.envs(mode.map(|m| ("MINDC_MIND_TOOLS", m)));
+        let out = cmd.output().expect("run mindc");
+        let text = String::from_utf8_lossy(&[out.stdout, out.stderr].concat()).into_owned();
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {text}");
+        assert!(text.contains(words), "{args:?}: {text}");
+    }
+}

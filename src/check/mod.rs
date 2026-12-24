@@ -25,10 +25,9 @@ pub mod gitignore;
 mod own_scope;
 pub mod reporter;
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::fmt::replace::replace_source;
+use crate::fmt::replace::{read_source, replace_source};
 use crate::lint::rules::register_defaults;
 use crate::lint::{check_source as lint_source, mind_twin::agree, rule::RuleRegistry};
 use crate::project::{
@@ -351,7 +350,7 @@ fn run_check_fix(opts: &CheckOptions) -> i32 {
     }
 
     // Final pass: collect remaining unfixable diagnostics.
-    let read = |path: &PathBuf| Some((path.clone(), fs::read_to_string(path).ok()?));
+    let read = |path: &PathBuf| Some((path.clone(), read_source(path).ok()?));
     let written: Vec<(PathBuf, String)> = files.iter().filter_map(read).collect();
     let found = check_files(&written, &config, &registry, opts);
     #[cfg(feature = "cross-module-imports")]
@@ -381,7 +380,7 @@ fn capture_sources(files: &[PathBuf]) -> Result<Vec<(PathBuf, String)>, String> 
     files
         .iter()
         .map(|path| {
-            fs::read_to_string(path)
+            read_source(path)
                 .map(|source| (path.clone(), source))
                 .map_err(|err| format!("{}: {err}", path.display()))
         })
@@ -405,7 +404,7 @@ fn fix_file_iteratively(
     let mut any_written = false;
 
     for _iter in 0..MAX_FIX_ITERATIONS {
-        let source = fs::read_to_string(path).map_err(|e| format!("cannot read: {e}"))?;
+        let source = read_source(path).map_err(|e| format!("cannot read: {e}"))?;
         agree(&[(path, &source)], opts.run_lint)?;
 
         let diags = check_file(path, &source, config, registry, opts);

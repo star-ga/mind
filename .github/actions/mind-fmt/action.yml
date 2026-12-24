@@ -249,6 +249,9 @@ runs:
           [ "$r $(grep -c 'would reformat' "$D/err") $(grep -c 'execve(.*= 0$' "$D/trace")" = "1 40 3" ] || { cat "$D/trace"; fail "40 files with the word invariant: exit $r, not 3 starts"; }
         fi
         cd "$D/own"; rm -rf -- "$D/own/batch"
+        # A name in a folder that is no regular file is refused at once: a pipe with no writer has no end.
+        cases=$((cases + 1)); mkdir pipe; mkfifo pipe/x.mind; r=0; timeout 5 "$F" --check pipe 2> "$D/err" || r=$?
+        [ "$r" = 1 ] && grep -qxF "error[fmt]: pipe/x.mind: cannot read: it is no regular file" "$D/err" || { cat "$D/err"; fail "a pipe in a folder: exit $r"; }; rm -rf pipe
         # A long name has no room for the name of a kept file, so no write in place is made.
         cases=$((cases + 1)); long=$(printf 'n%.0s' $(seq 244)).mind; big > "$long"; chgrp "$other" "$long"; cp "$long" "$D/before"; r=0; "$F" "$long" > "$D/out" 2> "$D/err" || r=$?
         [ "$r" = 1 ] && grep -qF "a name of at most 245 bytes" "$D/err" && cmp "$long" "$D/before" && [ -z "$(find . -name '.mind-fmt.*' -o -name '*.fmt-keep')" ] || { cat "$D/err"; fail "a long name: exit $r"; }; rm -f -- "$long"

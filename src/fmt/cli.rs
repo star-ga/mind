@@ -23,7 +23,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 pub use crate::fmt::diff::{print_unified_diff, unified_diff_str};
-use crate::fmt::replace::replace_source;
+use crate::fmt::replace::{read_source, replace_source};
 use crate::project::{MindcraftFormatConfig, governing_project_root, load_manifest};
 
 pub(crate) mod mind_tool;
@@ -188,7 +188,7 @@ fn process_file(
     diff: bool,
     cfg: &MindcraftFormatConfig,
 ) -> Result<FileResult, String> {
-    let src = fs::read_to_string(path).map_err(|e| format!("cannot read: {e}"))?;
+    let src = read_source(path).map_err(|e| format!("cannot read: {e}"))?;
     mind_tool::check_kept(path)?;
 
     let formatted = format_source(&src, cfg).map_err(|e| format!("format error: {e}"))?;

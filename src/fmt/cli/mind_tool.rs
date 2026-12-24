@@ -9,6 +9,7 @@
 
 #[cfg(feature = "std-surface")]
 use crate::build::native_bridge::tool::{FMT, NoAnswer};
+use crate::fmt::replace::read_source;
 use crate::lint::mind_twin::compare_mode;
 use crate::project::MindcraftFormatConfig;
 #[cfg(feature = "std-surface")]
@@ -165,7 +166,7 @@ fn value_below(src: &str) -> bool {
 /// file took most of the time of a run. A path that cannot be read is left to the tool.
 #[cfg(feature = "std-surface")]
 fn any_unread(files: &[std::path::PathBuf], cfg: &MindcraftFormatConfig) -> bool {
-    let read = |path: &std::path::PathBuf| std::fs::read_to_string(path).unwrap_or_default();
+    let read = |path: &std::path::PathBuf| read_source(path).unwrap_or_default();
     let mut with_word = Vec::new();
     for path in files {
         let src = read(path);

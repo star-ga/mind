@@ -189,7 +189,7 @@ pub fn fault_cases(t: i64, m: i64, dir: i64) -> i64 {
     failed_call(t, m, dir, 264, "5|read|-2");
     // The last look: its read fails, and its open for reads finds no file.
     failed_call(t, m, dir, 0, "101|read|-2");
-    failed_when(t, m, dir, 257, 32, 655360, 2, "2|read|-2");
+    failed_when(t, m, dir, 257, 32, 657408, 2, "2|read|-2");
     save_during_write(t, m, dir)
 }
 
