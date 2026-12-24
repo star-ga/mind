@@ -131,7 +131,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: pqc-hybrid-${{ runner.os }}-${{ hashFiles('Cargo.toml') }}
+          key: pqc-hybrid-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             pqc-hybrid-${{ runner.os }}-
 
@@ -183,7 +183,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: pqc-cli-${{ runner.os }}-${{ hashFiles('Cargo.toml') }}
+          key: pqc-cli-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             pqc-cli-${{ runner.os }}-
 
@@ -290,7 +290,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.toml') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-cargo-
 
@@ -302,7 +302,7 @@ jobs:
             ~\.cargo\registry
             ~\.cargo\git
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.toml') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-cargo-
 
@@ -531,7 +531,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ matrix.runner }}-xsi-${{ hashFiles('**/Cargo.toml') }}
+          key: ${{ matrix.runner }}-xsi-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           restore-keys: |
             ${{ matrix.runner }}-xsi-
 
@@ -835,7 +835,7 @@ jobs:
           python-version: "3.14"
 
       - name: Install numerical smoke dependencies
-        run: python3 -m pip install numpy
+        run: python3 -m pip install --require-hashes -r .github/requirements/numeric-oracles.txt
 
       - name: Smoke-corpus wiring contract (smoke_wiring_lint.py)
         if: matrix.part == 8
@@ -972,7 +972,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-mindcraft-self-host-${{ hashFiles('**/Cargo.toml') }}
+          key: ${{ runner.os }}-mindcraft-self-host-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-mindcraft-self-host-
 
@@ -1909,7 +1909,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-exec-gate-${{ hashFiles('**/Cargo.toml', 'src/**/*.rs') }}
+          key: ${{ runner.os }}-exec-gate-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'src/**/*.rs') }}
           restore-keys: |
             ${{ runner.os }}-exec-gate-
 
@@ -1981,7 +1981,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-exec-gate-${{ hashFiles('**/Cargo.toml', 'src/**/*.rs') }}
+          key: ${{ runner.os }}-exec-gate-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'src/**/*.rs') }}
           restore-keys: |
             ${{ runner.os }}-exec-gate-
 
@@ -2103,7 +2103,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-exec-sem-opt1-${{ hashFiles('**/Cargo.toml', 'src/**/*.rs') }}
+          key: ${{ runner.os }}-exec-sem-opt1-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'src/**/*.rs') }}
           restore-keys: |
             ${{ runner.os }}-exec-sem-opt1-
 
@@ -2194,7 +2194,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target/mlir-free
-          key: ${{ runner.os }}-ri-d1-mlir-free-${{ hashFiles('**/Cargo.toml') }}
+          key: ${{ runner.os }}-ri-d1-mlir-free-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-ri-d1-mlir-free-
 
@@ -2361,7 +2361,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-conformance-${{ hashFiles('**/Cargo.toml') }}
+          key: ${{ runner.os }}-conformance-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-conformance-
 
@@ -2427,7 +2427,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-mindcraft-${{ hashFiles('**/Cargo.toml') }}
+          key: ${{ runner.os }}-mindcraft-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-mindcraft-
 

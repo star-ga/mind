@@ -83,7 +83,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-crypto-vectors-${{ hashFiles('**/Cargo.toml') }}
+          key: ${{ runner.os }}-crypto-vectors-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-crypto-vectors-
 
@@ -98,8 +98,7 @@ jobs:
         # not circular. kyber-py is required by mlkem768_driver.py (it exits 2
         # / BLOCKED without it, which the runner counts as FAIL — fail-closed).
         run: |
-          python3 -m pip install --upgrade pip
-          python3 -m pip install cryptography hyperframe hpack kyber-py
+          python3 -m pip install --require-hashes -r .github/requirements/crypto-vectors.txt
 
       - name: Install MLIR toolchain (LLVM ${{ matrix.llvm }})
         uses: ./.github/actions/install-mlir-toolchain

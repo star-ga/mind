@@ -37,7 +37,8 @@ condition	.github/workflows/docs-claims.yml: REF: ${{ github.ref }}	docs-claims.
 condition	.github/workflows/docs-claims.yml: if [ "${REF:-}" = refs/heads/land/next ]; then BEFORE=""; fi	docs-claims.yml:docs-claims:scripts/check_commit_messages.sh	on land/next the range is all that main gets
 condition	.github/workflows/docs-claims.yml: git rev-parse -q --verify "refs/tags/v$version" >/dev/null || echo "untagged=1" >> "$GITHUB_OUTPUT"	docs-claims.yml:docs-claims:id: candidate	turns the release gates on before the tag
 condition	.github/workflows/release-drafter.yml: branches: [ main ]	-	writes a draft of notes for main; no verdict, nothing waits for it
-condition	.github/workflows/release-drafter.yml: dry-run: ${{ github.event_name == 'pull_request' }}	-	writes a draft of notes; no verdict, nothing waits for it
+condition	.github/workflows/release-drafter.yml: if: github.event_name == 'pull_request'	-	a dry run of the draft of notes; no verdict, nothing waits for it
+condition	.github/workflows/release-drafter.yml: if: github.event_name == 'push'	-	writes a draft of notes; no verdict, nothing waits for it
 condition	scripts/check_release_gating.py	docs-claims.yml:docs-claims:scripts/check_release_gating.py	the tag ref is one of two ways to the release form; a version with no tag is the other
 condition	scripts/ci_prior_run.py	-	can only skip on a push to main; ci.yml has no such push now, so it names no run and every job runs
 condition	scripts/landing_rules.py	docs-claims.yml:docs-claims:scripts/landing_rules.py rust-lines	the base of the line rule by event

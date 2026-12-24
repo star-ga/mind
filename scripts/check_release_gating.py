@@ -38,8 +38,10 @@ WHAT IS CHECKED
   R3  A tag push is the only trigger: no workflow_dispatch (which used to take
       a free-text version and mint its tag, and in any form runs in the cache
       scope of the branch it is dispatched on), and no branch push.
-  R4  `contents: write` is not granted workflow-wide; only the publishing job
-      may hold it (the builders and the gate run read-only).
+  R4  Only the publishing job holds a write right. Each other job resolves to a
+      list of `read` or `none` rights (its own block, else that of the workflow);
+      a scalar such as `write-all` or no block at all is refused, and so is each
+      of five planted changes.
   R5  .github/required-ci-jobs.tsv and every workflow it names agree in both
       directions, so a deleted or renamed gate cannot silently drop out of what
       a release is verified against. A row may qualify its job id as
@@ -120,6 +122,7 @@ from gate_runner_wiring_lint import (  # noqa: E402
     strip_shell_comment,
 )
 from release_rules import hash_faults, one_build_faults, ready_wiring_faults, release_candidate, step_copy_faults  # noqa: E402
+from check_workflow_hardening import permission_rule_faults  # noqa: E402
 from workflow_scan import (  # noqa: E402
     CARGO_RE,
     LOCKFILE,
@@ -363,25 +366,9 @@ def check_release_workflow(errors: list[str], ran: set[str]) -> None:
             )
 
     _ran(ran, "R4")
-    # R4 — no workflow-wide write token.
-    wf_perms = top.get("permissions", "")
-    if re.search(r"contents:\s*write", wf_perms):
-        _fail(
-            errors,
-            "R4",
-            "workflow-level `permissions:` grants `contents: write`, so every job "
-            "(including the build runners) holds a token that can push refs. "
-            "Scope write to the publishing job only.",
-        )
-    for jid in publishing:
-        job_perms = blocks(jobs[jid], 4).get("permissions", "")
-        if not re.search(r"contents:\s*write", job_perms):
-            _fail(
-                errors,
-                "R4",
-                f"publishing job '{jid}' does not declare `permissions: contents: write`; "
-                "it cannot create the release with a read-only workflow token.",
-            )
+    # R4 — only the publishing job holds a write token.
+    for fault in permission_rule_faults(text, publishing):
+        _fail(errors, "R4", fault)
 
 
 def check_manifest_matches_workflows(

@@ -19,6 +19,13 @@ the jq filter of the workflow over a fixed fixture (jq is on every hosted runner
   WH5  The release step fails on a missing file, never replaces a published asset,
        marks a suffixed tag (vX.Y.Z-rc1) as a prerelease, and reads each asset from
        the folder of the build leg that made it (no merged download folder).
+  WH6  A workflow gives read rights only; a write right stands in the block of the job
+       that needs it. In a pull_request workflow such a job runs only on a push, or for
+       the authors of WH2.
+  WH7  Each `pip install` of a package names a file of .github/requirements with
+       --require-hashes, in which each package has one version and the hash of its files,
+       each `npm install -g` names one version, and the key of a package source is
+       compared with its fingerprint.
 
 Run: `python3 scripts/check_workflow_hardening.py` (the tree) and
 `python3 scripts/check_workflow_hardening.py --self-test` (each rule goes red on a
@@ -43,6 +50,10 @@ from workflow_scan import blocks  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 PR_REVIEW = ".github/workflows/pr-review.yml"
 RELEASE = ".github/workflows/release.yml"
+DRAFTER = ".github/workflows/release-drafter.yml"
+REQUIREMENTS = ".github/requirements/"
+CRYPTO = ".github/workflows/crypto-vectors.yml"
+LLVM_ACTION = ".github/actions/install-mlir-toolchain/action.yml"
 ALLOWED_AUTHORS = """contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)"""
 PRERELEASE_EXPR = "${{ contains(needs.gate.outputs.version, '-') }}"
 RELEASE_ACTION = "softprops/action-gh-release@"
@@ -220,13 +231,107 @@ def wh5_release(files: dict[str, str]) -> list[str]:
     return bad
 
 
-RULES = (("WH1", wh1_pins), ("WH2", wh2_guard), ("WH3", wh3_secret_scope), ("WH4", wh4_selector), ("WH5", wh5_release))
+def write_rights(block: str) -> list[str]:
+    """The parts of a `permissions` block that are not a `read` or `none` right; a scalar or no block is one."""
+    lines = [ln.split(" #")[0].rstrip() for ln in block.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+    if lines == ["{}"]:
+        return []
+    return [ln.strip() for ln in lines if not re.fullmatch(r" +[a-z-]+: *(?:read|none)", ln)] if lines else ["no block"]
+
+
+# The one job of the release that signs the build provenance, and its two write rights.
+ATTEST_JOB, ATTEST_RIGHTS = "attest", ["id-token: write", "attestations: write"]
+
+
+def permission_faults(text: str, publishing: list[str]) -> list[str]:
+    """Each job outside *publishing* resolves to read-only rights (its own block, else that of the
+    workflow), a publishing job declares `contents: write` itself, and the job of the provenance
+    has the two rights of ATTEST_RIGHTS."""
+    top = blocks(text, 0)
+    faults = []
+    for jid, body in blocks(top.get("jobs", ""), 2).items():
+        own = blocks(body, 4).get("permissions")
+        if jid in publishing:
+            if not re.search(r"^ +contents: *write *(?:#.*)?$", own or "", re.M):
+                faults.append(f"publishing job '{jid}' does not declare `permissions: contents: write`")
+            continue
+        writes = write_rights(top.get("permissions", "") if own is None else own)
+        if writes and (jid, writes) != (ATTEST_JOB, ATTEST_RIGHTS):
+            faults.append(f"job '{jid}' has rights that are not read-only: {', '.join(writes)}")
+    if write_rights(top.get("permissions", "")):
+        faults.append("the workflow-level `permissions` is not a list of read rights")
+    return faults
+
+
+def permission_rule_faults(text: str, publishing: list[str]) -> list[str]:
+    """The faults of the rights in *text*, and its planted changes, each of which must be refused."""
+    faults = permission_faults(text, publishing)
+    if faults:
+        return faults
+    job, top = "    permissions:\n      contents: read\n", "\npermissions:\n  contents: read\n"
+    sign = job + "      id-token: write"
+    planted = {"a job with `contents: write`": (job, job.replace("read", "write")),
+               "a job with `write-all`": (job, "    permissions: write-all\n"),
+               "a job with `id-token: write`": (job, job + "      id-token: write\n"),
+               "the provenance job with `contents: write`": (sign, sign.replace("read", "write")),
+               "another job with the rights of the provenance": ("\n  attest:\n", "\n  signs:\n"),
+               "a workflow with `write-all`": (top, "\npermissions: write-all\n"),
+               "a workflow with no block": (top, "\n")}
+    return [f"the planted change `{name}` is not refused" for name, (old, new) in planted.items()
+            if old not in text or not permission_faults(text.replace(old, new, 1), publishing)]
+
+
+def wh6_rights(files: dict[str, str]) -> list[str]:
+    bad = []
+    for rel, text in sorted(files.items()):
+        if not rel.startswith(".github/workflows/"):
+            continue
+        top = blocks(text, 0)
+        for right in write_rights(top.get("permissions", "")):
+            bad.append(f"WH6 {rel}: the workflow-level permissions hold {right!r}, want read rights only")
+        for job, body in blocks(top.get("jobs", ""), 2).items():
+            keys = blocks(body, 4)
+            writes = write_rights(keys["permissions"]) if "permissions" in keys else []
+            cond = keys.get("if", "").strip()
+            guarded = ALLOWED_AUTHORS in cond or cond == "github.event_name == 'push'"
+            if writes and is_pull_request_workflow(text) and not guarded:
+                bad.append(f"WH6 {rel} job {job}: {', '.join(writes)} on a pull request with no guard")
+    return bad
+
+
+def loose_packages(text: str) -> list[str]:
+    """The rows of a requirement file that are not one version with the hash of a file."""
+    rows = [r for r in text.replace("\\\n", " ").splitlines() if r.strip() and not r.startswith("#")]
+    return [r.split()[0] for r in rows if not re.fullmatch(r"[a-z0-9-]+==[0-9][0-9.]*(?: +--hash=sha256:[0-9a-f]{64})+ *", r)] or ([] if rows else ["(empty)"])
+
+
+def wh7_packages(files: dict[str, str]) -> list[str]:
+    bad = []
+    for rel, text in sorted(files.items()):
+        if rel.startswith(REQUIREMENTS):
+            bad += [f"WH7 {rel}: {name} has no version with a hash" for name in loose_packages(text)]
+            continue
+        for line in code_lines(text):
+            for call in re.findall(r"\bpip3? install\b[^;&|]*", line):
+                m = re.search(r"--require-hashes -r \"?(?:\$GITHUB_WORKSPACE/)?(\S+\.txt)", call)
+                if not m or m.group(1) not in files:
+                    bad.append(f"WH7 {rel}: `{call.strip()}` takes a package with no hash")
+            for call in re.findall(r"\bnpm install -g\b[^;&|]*", line):
+                if not re.search(r"@\d+\.\d+\.\d+\s*$", call):
+                    bad.append(f"WH7 {rel}: `{call.strip()}` names no version")
+        if len(re.findall(r"\.gpg\.key\b", text)) != len(re.findall(r"!= [0-9A-F]{40} \]", text)):
+            bad.append(f"WH7 {rel}: a downloaded signing key is not compared with its fingerprint")
+    return bad
+
+
+RULES = (("WH1", wh1_pins), ("WH2", wh2_guard), ("WH3", wh3_secret_scope), ("WH4", wh4_selector), ("WH5", wh5_release),
+         ("WH6", wh6_rights), ("WH7", wh7_packages))
 
 
 def load(root: Path) -> dict[str, str]:
     files = {}
     for path in sorted((root / ".github").rglob("*")):
-        if path.is_file() and path.suffix in (".yml", ".yaml"):
+        if path.is_file() and (path.suffix in (".yml", ".yaml") or path.parent.name == "requirements"):
             files[path.relative_to(root).as_posix()] = path.read_text(encoding="utf-8")
     return files
 
@@ -289,6 +394,14 @@ SELF_TEST_CASES = (
     ("WH5", "fail_on_unmatched_files left at its default", _sub(RELEASE, "          fail_on_unmatched_files: true\n", "")),
     ("WH5", "an asset read from the shared folder",
      _sub(RELEASE, "artifacts/mindc-linux-x64/mindc-linux-x64.tar.gz\n", "artifacts/mindc-linux-x64.tar.gz\n")),
+    ("WH6", "the draft job runs on a pull request with its write right",
+     _sub(DRAFTER, "    if: github.event_name == 'push'\n", "")),
+    ("WH6", "a workflow that gives each job a write right", _sub(DRAFTER, "permissions:\n  contents: read\n", "permissions:\n  contents: write\n")),
+    ("WH7", "a package by its name alone", _sub(CRYPTO, "--require-hashes -r .github/requirements/crypto-vectors.txt", "cryptography")),
+    ("WH7", "a requirement with no hash", _sub(REQUIREMENTS + "numeric-oracles.txt", "numpy==", "scipy==1.0.0\nnumpy==")),
+    ("WH7", "an npm client with no version", _sub(PR_REVIEW, "@anthropic-ai/claude-code@2.1.311", "@anthropic-ai/claude-code")),
+    ("WH7", "a signing key that nothing compares", _sub(LLVM_ACTION, "!= 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421 ]", "= x ]")),
+    ("WH6", "a workflow with no rights block", _sub(DRAFTER, "permissions:\n  contents: read\n\n", "")),
 )
 
 
