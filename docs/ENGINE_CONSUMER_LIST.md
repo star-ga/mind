@@ -88,7 +88,7 @@ Its arithmetic is *guarded*. `mindc --emit-mlir` on `fn d(a: i64, b: i64) -> i64
 %2     = arith.select %disz2, %ddz2, %ddt2 : i64
 ```
 
-i.e. MIND's defined edges as they stood then (`x/0 = 0`, `INT_MIN/-1 = INT_MIN`); `mindc build` now traps on both with exit status 79 (docs/errors.md, "Integer division trap").
+i.e. MIND's defined edges as they stood then (`x/0 = 0`, `INT_MIN/-1 = INT_MIN`); `mindc build` now traps on `x/0` with exit status 79 on both back ends; on `INT_MIN/-1` the MLIR build traps too and the native build gives `INT_MIN` (docs/errors.md, "Integer division trap").
 
 **Reachability blind spots, all seven checked.**
 
@@ -350,9 +350,10 @@ constant evaluation is a separate engine, `src/opt/comptime.rs`, consumed by
 **Finished and tested — but it disagrees with both code generators on MIND's
 defined arithmetic edges.** When this audit was written both generators
 defined `x/0 = 0` and `INT_MIN/-1 = INT_MIN` (engine 1's guard is quoted in §1).
-That contract is superseded: `mindc build` (MLIR and native) now traps on `x/0`,
-`x%0` and i64 `INT_MIN/-1` with exit status 79 (docs/errors.md, "Integer
-division trap"). The interpreter does neither:
+That contract is superseded: `mindc build` (MLIR and native) now traps on `x/0`
+and `x%0` with exit status 79, and the MLIR build on i64 `INT_MIN/-1` too, where
+the native build gives `INT_MIN` (docs/errors.md, "Integer division trap"). The
+interpreter does neither:
 
 ```
 $ mind eval '7 / 0'
@@ -397,7 +398,7 @@ and the surplus walker is deleted
    evaluator removed by *wiring*, the top rung of the ladder.
 2. Route every interpreter `Div`/`Mod` through one shared helper implementing
    the division trap of docs/errors.md (`x/0`, `x%0`, i64 `INT_MIN/-1` stop the
-   program with exit status 79), matching both generators, and add a
+   program with exit status 79; the native build does not stop on the last), and add a
    conformance cell per edge. This is a capability *gain*: a program on a
    defined edge stops deterministically instead of crashing the process.
 

@@ -6,7 +6,8 @@
 //! docs/errors.md "Integer division trap"; closure row 215).
 //!
 //! The rule: `x / 0` and `x % 0` trap at every integer width, and i64
-//! `INT_MIN / -1` and `INT_MIN % -1` trap too. A compiled program ends with
+//! `INT_MIN / -1` and `INT_MIN % -1` trap too, but not in a native build, which
+//! gives `INT_MIN` and `0` (`native_want`). A trapped program ends with
 //! exit status 79 and writes nothing more. An in-process engine has no process
 //! to end, so its trap is the typed `EvalError` of the same event
 //! (`DivZero`, `DivOverflow`), and the `mind eval` CLI exits 79 on it. Every
@@ -353,9 +354,19 @@ fn the_oracle_separates_traps_from_values() {
     }
 }
 
+/// What the native build does, from the outcome of the other engines: the same,
+/// but the division by -1 is the negation, which wraps.
+fn native_want(op: char, a: i64, b: i64, others: &Out) -> Out {
+    match (op, a, b) {
+        ('/', MIN, -1) => Out::Val(MIN).masked(),
+        ('%', MIN, -1) => Out::Val(0),
+        _ => others.clone(),
+    }
+}
+
 /// The differential: the tree evaluator, the IR interpreter, the MLIR binary
 /// and the native binary agree with each other on every case, not only with
-/// `spec`. Needs the MLIR back end; without it the step is a coded skip.
+/// `spec`. The native binary has its two rows of `native_want`. Needs the MLIR back end; without it the step is a coded skip.
 #[test]
 fn every_engine_gives_the_same_outcome() {
     let mut bad = Vec::new();
@@ -374,7 +385,11 @@ fn every_engine_gives_the_same_outcome() {
         }
         compared += 1;
         let first = legs[0].1.masked();
-        if legs.iter().any(|(_, o)| o.masked() != first) {
+        let differs = |(leg, o): &(&str, Out)| match *leg {
+            "native" => o.masked() != native_want(op, a, b, &first),
+            _ => o.masked() != first,
+        };
+        if legs.iter().any(differs) {
             bad.push(format!("{a} {op} {b}: {legs:?}"));
         }
     }

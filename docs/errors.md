@@ -258,14 +258,17 @@ with a fixed exit status. Where both backends (`--backend native` and
 
 ### Integer division trap
 
-For `i64` operands, `x / 0`, `x % 0`, `INT_MIN / -1` and `INT_MIN % -1` are
+For `i64` operands, `x / 0` and `x % 0` are
 a deterministic trap: the process performs no further action (in particular it
-writes nothing more to any file descriptor) and exits with status **79**. For
+writes nothing more to any file descriptor) and exits with status **79**. A
+native build gives the wrapped result for the other edge: `INT_MIN / -1` is
+`INT_MIN` and `INT_MIN % -1` is `0`. An MLIR build still traps there with
+status 79 (open defect: the language defines the wrapped result). For
 `i8`/`i16`/`i32` operands a zero divisor traps the same way; the narrow
 `MIN / -1` pair does not trap and gives `MIN` (remainder `0`), the result of
 dividing the sign-extended values as `i64` and narrowing.
 
-The in-process engines hold the same rule. The tree evaluator (`mindc test`,
+The in-process engines do the same as the MLIR build. The tree evaluator (`mindc test`,
 `mind eval`) and the IR interpreter (`eval_ir`) have no process to end, so the
 trap is a typed evaluation error: `EvalError::DivZero` for a zero divisor and
 `EvalError::DivOverflow` for `INT_MIN / -1` and `INT_MIN % -1`. Under

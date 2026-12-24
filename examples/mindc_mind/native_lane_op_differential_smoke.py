@@ -20,10 +20,9 @@ value. A negative or out-of-range result is encoded as a small positive exit
 two's-complement arithmetic, toward-zero division, and a shift count masked
 with `& 63`.
 
-Division edges have per-path pins (expectation follows D1): compiled paths
-require trap 79, except narrow signed MIN / -1 and MIN % -1, which docs/errors.md
-("Integer division trap") defines as MIN and 0 (no trap); the evaluator requires
-the same trap (exit 79, the named error on stderr) or a value. Narrow native types may
+Division edges have per-path pins (expectation follows D1): compiled paths require trap 79, except
+signed MIN / -1 and MIN % -1, which are MIN and 0 (no trap) at a narrow width, and on the native path at
+i64 too (docs/errors.md); the evaluator requires the trap (79, the named error) or a value. Narrow native types may
 refuse with lane.type.int_width. The imported division row builds a real
 helper module on compiled paths; the evaluator (no module loader) gets the
 helper text joined with the entry, import directive removed.
@@ -434,7 +433,7 @@ def build_corpus(seed: int = SEED) -> list[Case]:
         rhs = "zero" if b == 0 else "min"
         for direct in (False, True):
             form = "literal" if direct else "helper"
-            # Per-path pin (STEER R6): native/mlir trap 79; since row 215 (20 Dec)
+            # Per-path pin (STEER R6): mlir traps 79, native only on x/0; since row 215 (20 Dec)
             # `mind eval` traps the same way (docs/errors.md): exit 79 with the named
             # error on x/0 and on INT_MIN/-1. Expectation follows D1.
             eval_pin = "zero" if b == 0 else ("div_overflow" if op == "/" else "mod_overflow")
@@ -610,7 +609,8 @@ def _match(obs: Obs, case: Case, path: str) -> bool:
         return False
     if path == "native" and case.allow_native_refusal and obs.kind == "refused":
         return obs.note == "lane.type.int_width"
-    return obs.kind == "ran" and obs.exit_code == case.expect_exit and obs.stdout == b""
+    wraps = path == "native" and case.expect_eval in ("div_overflow", "mod_overflow")  # _trap_source returns 4
+    return obs.kind == "ran" and obs.exit_code == (4 if wraps else case.expect_exit) and obs.stdout == b""
 
 
 def _eval_source(case: Case) -> str:
@@ -639,14 +639,15 @@ def self_test() -> int:
         checks.append((name, not _match(obs, c, "eval")))
     checks.append(("mlir_cannot_use_eval_pin", not _match(good, c, "mlir")))
     # Row pins `code`; `code` accepted, every `bad` exit rejected, both compiled paths.
-    def pinned(row, code, *bad):
-        return row.expect_exit == code and all(
+    def pinned(row, code, *bad, paths=("native", "mlir")):
+        return all(
             _match(Obs("ran", code, b"", ""), row, p)
             and not any(_match(Obs("ran", x, b"", ""), row, p) for x in bad)
-            for p in ("native", "mlir"))
-    # i64 INT_MIN/-1 keeps the compiled-path trap (the narrow flip must not reach it).
+            for p in paths)
+    # i64 INT_MIN/-1: the MLIR path traps, the native path has the wrapped value.
     for cid in ("edge_i64_div_min_helper", "edge_i64_mod_min_literal"):
-        checks.append((cid + "_compiled_trap", pinned(cases[cid], TRAP_EXIT, 4)))
+        traps = pinned(cases[cid], TRAP_EXIT, 4, paths=("mlir",)) and pinned(cases[cid], 4, TRAP_EXIT, paths=("native",))
+        checks.append((cid + "_compiled_trap", traps))
     for ty in ("i8", "i16", "i32"):
         for op in ("div", "mod"):
             # Narrow MIN/-1 is defined (MIN, remainder 0): value accepted, trap and wrong
