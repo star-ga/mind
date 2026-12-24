@@ -1,0 +1,33 @@
+[package]
+name = "frame"
+version = "0.1.0"
+
+[build]
+entry = "src/main.mind"
+
+[mindcraft.rules]
+"lint::shadowing" = "error"
+"lint::unused_import" = "off"
+"lint::naming_convention" = "info"
+"lint::not_a_rule" = "error"
+
+[[mindcraft.overrides]]
+includes = ["tests/**"]
+excludes = ["tests/deep/**"]
+rules = { "lint::shadowing" = "off", "lint::unused_import" = "warn" }
+
+[[mindcraft.overrides]]
+includes = ["**/?ast.mind", "src/*"]
+rules = { "lint::trailing_whitespace" = "error" }
+
+[[mindcraft.overrides]]
+includes = ["tests/*/last.mind"]
+rules = { "lint::trailing_whitespace" = "off" }
+
+[[mindcraft.overrides]]
+excludes = ["**"]
+rules = { "lint::shadowing" = "info" }
+
+[[mindcraft.overrides]]
+includes = ["**/two.mind"]
+rules = { "lint::q16_overflow" = "off" }

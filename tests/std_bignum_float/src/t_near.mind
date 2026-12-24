@@ -1,0 +1,113 @@
+// Row NEAR and its check, a property of the answer alone: no float of the same
+// sign next to it is closer to the exact value, and a tie has an even answer.
+// The check does not call the rounding core.
+import std.vec;
+import std.bignum;
+import std.bignum_float;
+import t_util;
+
+// 1 when 2 * apart is below the gap, or equals it and the answer is even.
+fn t_closest(apart: BigInt, gap: BigInt, mag: i64) -> i64 {
+    let twice: BigInt = big_add(apart, apart);
+    let order: i64 = big_cmp(twice, gap);
+    big_free(twice);
+    (order < 0 || (order == 0 && (mag & 1) == 0)) as i64
+}
+
+// The magnitude of the pattern `mag` times den, in units of 2^k.
+fn t_scaled_mag(mag: i64, den: BigInt, p: i64, emin: i64, k: i64) -> BigInt {
+    let sig: BigInt = big_from_i64(t_sig(mag, p));
+    let times: BigInt = big_mul(sig, den);
+    let out: BigInt = big_shl(times, t_exp(mag, p, emin) - k);
+    big_free(sig);
+    big_free(times);
+    out
+}
+
+// The check of a finite answer `mag`; value * den is `value` in units of 2^k.
+fn t_beside(value: BigInt, den: BigInt, mag: i64, p: i64, emin: i64, k: i64) -> i64 {
+    let here: BigInt = t_scaled_mag(mag, den, p, emin, k);
+    // The neighbour on the side of the value: above it, or else below the answer.
+    let step: i64 = if big_cmp(value, here) >= 0 {
+        1
+    } else {
+        0 - 1
+    };
+    let there: BigInt = t_scaled_mag(mag + step, den, p, emin, k);
+    let apart: BigInt = big_sub(value, here);
+    let size: BigInt = big_abs(apart);
+    let span: BigInt = big_sub(there, here);
+    let gap: BigInt = big_abs(span);
+    let ok: i64 = t_closest(size, gap, mag);
+    big_free(here);
+    big_free(there);
+    big_free(apart);
+    big_free(size);
+    big_free(span);
+    big_free(gap);
+    ok
+}
+
+// 1 when the value reaches the limit of infinity, 2^(emax+1) - 2^(emax-p).
+fn t_beyond(value: BigInt, den: BigInt, p: i64, emin: i64, k: i64) -> i64 {
+    let limit: BigInt = t_off(1, p + 1, 0 - 1);
+    let times: BigInt = big_mul(limit, den);
+    let bound: BigInt = big_shl(times, 1 - emin - p - k);
+    let ok: i64 = (big_cmp(value, bound) >= 0) as i64;
+    big_free(limit);
+    big_free(times);
+    big_free(bound);
+    ok
+}
+
+// 1 when `bits` is the pattern of the width 64 or 32 nearest to
+// (num / den) * 2^e, ties to even.
+pub fn t_near_ok(num: BigInt, den: BigInt, e: i64, width: i64, bits: i64) -> i64 {
+    let narrow: i64 = (width == 32) as i64;
+    let p: i64 = 53 - 29 * narrow;
+    let emin: i64 = 896 * narrow - 1022;
+    if num.sign == 0 {
+        return (bits == 0) as i64;
+    }
+    let high: i64 = width - 1;
+    let minus: i64 = (bits >> high) & 1;
+    let mag: i64 = bits ^ (minus << high);
+    let infinity: i64 = (3 - 2 * emin) << (p - 1);
+    if minus != (num.sign < 0) as i64 || mag < 0 || mag > infinity {
+        return 0;
+    }
+    // k is at or below e and the last bit of each finite float.
+    let k: i64 = if e < emin - p + 1 {
+        e
+    } else {
+        emin - p + 1
+    };
+    let size: BigInt = big_abs(num);
+    let value: BigInt = big_shl(size, e - k);
+    let ok: i64 = if mag == infinity {
+        t_beyond(value, den, p, emin, k)
+    } else {
+        t_beside(value, den, mag, p, emin, k)
+    };
+    big_free(size);
+    big_free(value);
+    ok
+}
+
+// NEAR has 2 cases for each random quotient.
+pub fn test_near(t: Vec, random: i64) -> i64 {
+    let g: Vec = t_seeded(8104);
+    let mut i: i64 = 0;
+    while i < random {
+        let top: BigInt = t_random_big(g, 1 + t_below(g, 130));
+        let num: BigInt = t_signed(top, t_next(g) & 1);
+        let den: BigInt = t_random_big(g, 1 + t_below(g, 130));
+        let e: i64 = t_below(g, 3401) - 2300;
+        t_note(t, t_near_ok(num, den, e, 64, big_to_f64_bits(num, den, e)));
+        t_note(t, t_near_ok(num, den, e, 32, big_to_f32_bits(num, den, e)));
+        big_free(num);
+        big_free(den);
+        i = i + 1;
+    }
+    0
+}

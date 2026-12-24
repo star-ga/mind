@@ -1,0 +1,62 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: before a rule runs, each file of a run is parsed, the module system gets the files,
+// and each import that needs it gets the names that its module exports.
+
+import lint_adapter;
+import lint_bytes;
+import lint_project;
+import lint_refuse;
+import lint_rule_import;
+import lint_scope;
+import lint_tree;
+import lint_unread;
+
+// Give the imports of the file `r` their names. With no folder of the standard library the file
+// has no verdict.
+pub fn lint_judge_imports(s: i64, r: i64) -> i64 {
+    let cx: i64 = lint_set_cx(r);
+    let open: i64 = lint_rule_import_open(cx);
+    let mut i: i64 = 0;
+    while i < lint_len(open) {
+        let one: i64 = lint_at(open, i);
+        let names: i64 = lint_project_names(lint_set_answers(s), one);
+        if names < 0 {
+            return lint_cx_gap(cx, 10, lint_node_start(one));
+        }
+        lint_node_set_kids(one, names, 0);
+        i = i + 1;
+    }
+    0
+}
+
+// Judge the files of the run. 0, or the exit status of a run that stops here.
+pub fn lint_judge_files(s: i64, form: i64) -> i64 {
+    let files: i64 = lint_set_files(s);
+    let mut i: i64 = 0;
+    while i < lint_len(files) {
+        lint_read_read(lint_set_parser(s), lint_set_cx(lint_at(files, i)));
+        i = i + 1;
+    }
+    if lint_len(files) == 1 {
+        let r: i64 = lint_at(files, 0);
+        let bad: i64 = lint_project_one(lint_set_answers(s), r);
+        if bad != 0 && lint_cx_undecided(lint_set_cx(r)) == 0 {
+            // A manifest of the project or of a dependency that the compiler can take.
+            if lint_unread(lint_set_answers(s), __mind_load_i64(bad + 16)) == 1 {
+                __mind_store_i64(bad, 2)
+            }
+            return lint_say_bad(form, lint_set_path(r), bad);
+        }
+    } else {
+        lint_project_many(lint_set_answers(s), files)
+    }
+    i = 0;
+    while i < lint_len(files) {
+        lint_judge_imports(s, lint_at(files, i));
+        i = i + 1;
+    }
+    0
+}

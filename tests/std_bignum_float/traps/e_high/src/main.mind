@@ -1,0 +1,13 @@
+// TRAP: e = 5001 stops the program with exit status 79.
+import std.string;
+import std.io;
+import std.bignum;
+import std.bignum_float;
+
+fn main() -> i64 {
+    let armed: String = "armed\n";
+    let one: BigInt = big_one();
+    print_bytes(string_addr(armed), string_len(armed));
+    let never: f64 = big_to_f64(one, one, 5001);
+    0
+}

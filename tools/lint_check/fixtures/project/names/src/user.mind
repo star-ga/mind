@@ -1,0 +1,6 @@
+import listed;
+import util;
+
+pub fn run() -> i64 {
+    ghost()
+}

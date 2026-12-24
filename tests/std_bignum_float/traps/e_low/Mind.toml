@@ -1,0 +1,8 @@
+# TRAP program: exit status 79. See ../../Mind.toml.
+
+[package]
+name = "std_bignum_float_trap_e_low"
+version = "0.1.0"
+
+[build]
+entry = "src/main.mind"

@@ -1,0 +1,136 @@
+// Test program of std.bignum_float. It reads vectors.txt on stdin and prints
+// one line for each row; exit status 0 when every row is clean, 1 otherwise.
+// Mind.toml describes the input.
+import std.vec;
+import std.string;
+import t_util;
+import t_text;
+import t_exact;
+import t_hard;
+import t_middle;
+import t_near;
+import t_error;
+import t_pins;
+import t_memory;
+
+fn t_row_name(k: i64) -> String {
+    match k {
+        0 => "MEMORY",
+        1 => "EXACT",
+        2 => "WIDEN",
+        3 => "NAMES",
+        4 => "HARD",
+        5 => "MIDDLE",
+        6 => "ENDS",
+        7 => "TWICE",
+        8 => "NEAR",
+        9 => "ERROR",
+        _ => "PINS",
+    }
+}
+
+// The expected number of cases of row k at scale n.
+fn t_row_want(k: i64, n: i64) -> i64 {
+    match k {
+        0 => 30,
+        1 => 65504 + 1000000 / n,
+        2 => 8160 + 1000000 / n,
+        3 => 36,
+        4 => 4096 + 1000000 / n,
+        5 => 276240,
+        6 => 54,
+        7 => 1200,
+        8 => 2 * (100000 / n),
+        9 => 4456 + 2 * (10000 / n),
+        _ => 50,
+    }
+}
+
+fn t_row_run(k: i64, t: Vec, n: i64, text: String, from: i64) -> i64 {
+    match k {
+        0 => test_memory(t),
+        1 => test_exact(t, 1000000 / n),
+        2 => test_widen(t, 1000000 / n),
+        3 => test_names(t),
+        4 => test_hard(t, 1000000 / n),
+        5 => test_middle(t),
+        6 => test_ends(t),
+        7 => test_twice(t),
+        8 => test_near(t, 100000 / n),
+        9 => test_error(t, 10000 / n),
+        _ => test_pins(t, text, from),
+    }
+}
+
+// The words of a line "only ..." that name row k; 1 for each row when the
+// line is empty.
+fn t_wanted(only: String, k: i64) -> i64 {
+    if string_len(only) == 0 {
+        return 1;
+    }
+    let mut from: i64 = 5;
+    let mut found: i64 = 0;
+    while from < string_len(only) {
+        let end: i64 = t_find(only, from, 32);
+        found = found + string_eq(string_slice(only, from, end), t_row_name(k));
+        from = end + 1;
+    }
+    found
+}
+
+fn t_words(only: String) -> i64 {
+    let mut from: i64 = 5;
+    let mut words: i64 = 0;
+    while from < string_len(only) {
+        from = t_find(only, from, 32) + 1;
+        words = words + 1;
+    }
+    words
+}
+
+// 1 when a line "only ..." is empty or names known rows, each of them once.
+fn t_only_ok(only: String) -> i64 {
+    if string_len(only) == 0 {
+        return 1;
+    }
+    let mut once: i64 = 0;
+    let mut k: i64 = 0;
+    while k < 11 {
+        once = once + (t_wanted(only, k) == 1) as i64;
+        k = k + 1;
+    }
+    (once > 0 && once == t_words(only)) as i64
+}
+
+fn main() -> i64 {
+    let text: String = t_read_all();
+    let first: i64 = t_find(text, 0, 10);
+    let n: i64 = t_scale(string_slice(text, 0, first));
+    if n == 0 {
+        t_print("the first line must be: scale N, with N in 1..100\n");
+        return 1;
+    }
+    let mut from: i64 = first + 1;
+    let next: i64 = t_find(text, from, 10);
+    let mut only: String = string_new();
+    let second: String = string_slice(text, from, next);
+    if string_len(second) > 5 && string_eq(string_slice(second, 0, 5), "only ") == 1 {
+        only = second;
+        from = next + 1;
+    }
+    if t_only_ok(only) == 0 {
+        t_print("the line only names an unknown row, a row twice or no row\n");
+        return 1;
+    }
+    let mut bad: i64 = 0;
+    let mut k: i64 = 0;
+    while k < 11 {
+        if t_wanted(only, k) == 1 {
+            let t: Vec = t_tally();
+            t_row_run(k, t, n, text, from);
+            bad = bad + t_report(t_row_name(k), t, t_row_want(k, n));
+        }
+        k = k + 1;
+    }
+    (bad != 0) as i64
+}

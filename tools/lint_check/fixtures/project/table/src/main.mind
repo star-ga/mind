@@ -1,0 +1,13 @@
+import util;
+
+#[bimap]
+pub enum Code {
+    A = "x",
+    B = "x",
+}
+
+pub fn run() -> i64 {
+    let a = 1;
+    let a = 2;
+    a
+}

@@ -1,0 +1,33 @@
+import std.vec;
+invariant Safe {
+    level: "high"
+    owner: { name: "a }", since: 3 }
+    // a note
+    check(a: i64) -> bool { a > 0 }
+    BadPred(b: i64) -> bool {
+        let Mixed: i64 = 1; 
+        let same = b;
+        let same = Mixed;
+        same > 0
+    }
+    /* a block note */
+    also: plain words 
+    q(c: i32) -> i32 { c * c >> 16 }
+}
+fn f() -> i64 {
+    let k = 1;  
+    let k = 2;
+    k
+}
+invariant Empty {
+}
+fn none() {
+}
+module m {
+}
+struct None {
+}
+enum Nil {
+}
+extern "C" {
+}

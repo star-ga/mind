@@ -1,0 +1,231 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: the tree that the rules read.
+// This file is the one interface between a parser and the rules. lint_adapter.mind builds
+// the tree; a rule reads only the functions here. A node has ten words:
+//   kind, start (byte offset), name_lo, name_hi (addresses), flag, a, b, list, end, name number
+// Two names of a file have one number when their bytes are the same.
+// `a` and `b` are child nodes or 0. `list` is a list of child nodes, or of
+// [lo, hi) word pairs for an import, an export and an extern block.
+
+import lint_bytes;
+
+pub fn lint_node_node(kind: i64, start: i64, end: i64) -> i64 {
+    let n: i64 = __mind_alloc(80);
+    __mind_store_i64(n, kind);
+    __mind_store_i64(n + 8, start);
+    __mind_store_i64(n + 16, 0);
+    __mind_store_i64(n + 24, 0);
+    __mind_store_i64(n + 32, 0);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, 0);
+    __mind_store_i64(n + 56, 0);
+    __mind_store_i64(n + 64, end);
+    __mind_store_i64(n + 72, 0);
+    n
+}
+
+pub fn lint_node_kind(n: i64) -> i64 {
+    __mind_load_i64(n)
+}
+pub fn lint_node_start(n: i64) -> i64 {
+    __mind_load_i64(n + 8)
+}
+pub fn lint_node_end(n: i64) -> i64 {
+    __mind_load_i64(n + 64)
+}
+pub fn lint_node_name_lo(n: i64) -> i64 {
+    __mind_load_i64(n + 16)
+}
+pub fn lint_node_name_hi(n: i64) -> i64 {
+    __mind_load_i64(n + 24)
+}
+pub fn lint_node_number(n: i64) -> i64 {
+    __mind_load_i64(n + 72)
+}
+pub fn lint_node_flag(n: i64) -> i64 {
+    __mind_load_i64(n + 32)
+}
+pub fn lint_node_a(n: i64) -> i64 {
+    __mind_load_i64(n + 40)
+}
+pub fn lint_node_b(n: i64) -> i64 {
+    __mind_load_i64(n + 48)
+}
+pub fn lint_node_list(n: i64) -> i64 {
+    __mind_load_i64(n + 56)
+}
+
+pub fn lint_node_set_name(n: i64, lo: i64, hi: i64) -> i64 {
+    __mind_store_i64(n + 16, lo);
+    __mind_store_i64(n + 24, hi);
+    n
+}
+pub fn lint_node_set_number(n: i64, number: i64) -> i64 {
+    __mind_store_i64(n + 72, number);
+    n
+}
+pub fn lint_node_set_flag(n: i64, flag: i64) -> i64 {
+    __mind_store_i64(n + 32, flag);
+    n
+}
+pub fn lint_node_set_kids(n: i64, a: i64, b: i64) -> i64 {
+    __mind_store_i64(n + 40, a);
+    __mind_store_i64(n + 48, b);
+    n
+}
+pub fn lint_node_set_list(n: i64, list: i64) -> i64 {
+    __mind_store_i64(n + 56, list);
+    n
+}
+
+// A literal, a name, or a form that no rule looks into.
+pub fn lint_k_leaf() -> i64 {
+    0
+}
+// name; flag 1 when the declared result is exactly `i32`; list = body.
+pub fn lint_k_fn() -> i64 {
+    1
+}
+pub fn lint_k_struct() -> i64 {
+    2
+}
+pub fn lint_k_enum() -> i64 {
+    3
+}
+pub fn lint_k_type() -> i64 {
+    4
+}
+pub fn lint_k_const() -> i64 {
+    5
+}
+// name; flag 1 when the annotation is exactly `i32`; a = value.
+pub fn lint_k_let() -> i64 {
+    6
+}
+// list = statements.
+pub fn lint_k_block() -> i64 {
+    7
+}
+// a = condition; list = then statements; b = a block node with the else statements, or 0.
+pub fn lint_k_if() -> i64 {
+    8
+}
+// Every loop: a = condition, collection or first bound; b = second bound or 0; list = body.
+pub fn lint_k_loop() -> i64 {
+    9
+}
+// a = the matched value; list = one body for each arm.
+pub fn lint_k_match() -> i64 {
+    10
+}
+// a = value or 0.
+pub fn lint_k_return() -> i64 {
+    11
+}
+// a = value of a plain name assignment.
+pub fn lint_k_assign() -> i64 {
+    12
+}
+// a, b; flag 1 for `*`, 2 for `>>`, 0 for any other arithmetic, comparison or bit operator.
+pub fn lint_k_binary() -> i64 {
+    13
+}
+pub fn lint_k_logical() -> i64 {
+    14
+}
+pub fn lint_k_paren() -> i64 {
+    15
+}
+pub fn lint_k_unary() -> i64 {
+    16
+}
+pub fn lint_k_cast() -> i64 {
+    17
+}
+pub fn lint_k_ref() -> i64 {
+    18
+}
+// a = receiver or 0; list = arguments.
+pub fn lint_k_call() -> i64 {
+    19
+}
+// a = receiver.
+pub fn lint_k_field() -> i64 {
+    20
+}
+// The integer literal 16.
+pub fn lint_k_lit16() -> i64 {
+    21
+}
+// name = alias or last path word; flag 1 for a `pub` import; list = the path words.
+pub fn lint_k_import() -> i64 {
+    22
+}
+// list = the exported names.
+pub fn lint_k_export() -> i64 {
+    23
+}
+// list = the declared function names.
+pub fn lint_k_extern() -> i64 {
+    24
+}
+
+// The context of one source file. Words: 0 source address, 1 source length, 2 the functions that
+// the compiler makes from tables, 3 how often it was asked for, 4 the reason for no verdict
+// (0 = none), 5 its byte, 6 the names that others can import, 7 the words of the parser for a
+// file that it refuses, 8 the items, 9 path address, 10 path length, 11 word index, 12 how many
+// names have a number, 13 the scope that binds each name, 14 = 1 when a `#[bimap]` table is wrong,
+// 15 how many scopes there were, 16 the start and the end of each field value of an `invariant`.
+pub fn lint_cx_new(src: i64, len: i64) -> i64 {
+    let cx: i64 = __mind_alloc(136);
+    let mut i: i64 = 0;
+    while i < 17 {
+        __mind_store_i64(cx + i * 8, 0);
+        i = i + 1;
+    }
+    __mind_store_i64(cx, src);
+    __mind_store_i64(cx + 8, len);
+    __mind_store_i64(cx + 64, lint_new());
+    __mind_store_i64(cx + 128, lint_new());
+    cx
+}
+pub fn lint_cx_src(cx: i64) -> i64 {
+    __mind_load_i64(cx)
+}
+pub fn lint_cx_len(cx: i64) -> i64 {
+    __mind_load_i64(cx + 8)
+}
+pub fn lint_cx_items(cx: i64) -> i64 {
+    __mind_load_i64(cx + 64)
+}
+pub fn lint_cx_get(cx: i64, word: i64) -> i64 {
+    __mind_load_i64(cx + word * 8)
+}
+pub fn lint_cx_put(cx: i64, word: i64, v: i64) -> i64 {
+    __mind_store_i64(cx + word * 8, v);
+    v
+}
+
+// Why the file has no verdict, or 0. The rules do not run on such a file.
+pub fn lint_cx_undecided(cx: i64) -> i64 {
+    lint_cx_get(cx, 4)
+}
+
+// 1 for a file that the compiler drops from a set: it does not parse, or it has a wrong table.
+pub fn lint_cx_dropped(cx: i64) -> i64 {
+    if lint_cx_undecided(cx) != 0 || lint_cx_get(cx, 14) == 1 {
+        return 1;
+    }
+    0
+}
+// Record the first reason.
+pub fn lint_cx_gap(cx: i64, reason: i64, at: i64) -> i64 {
+    if lint_cx_get(cx, 4) == 0 {
+        let _r: i64 = lint_cx_put(cx, 4, reason);
+        let _o: i64 = lint_cx_put(cx, 5, at);
+    }
+    reason
+}

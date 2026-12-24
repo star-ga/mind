@@ -1,0 +1,3 @@
+pub fn whole() -> i64 {
+    1
+}

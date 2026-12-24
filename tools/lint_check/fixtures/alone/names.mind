@@ -1,0 +1,17 @@
+import z.q;
+fn f() -> i64 {
+    if 1 > 0 {
+        import foo.b;
+        import foo;
+    }
+    while 1 > 2 {
+        use bar;
+    }
+    match 1 {
+        1 => {
+            import arm;
+            2
+        }
+        _ => 3,
+    }
+}

@@ -1,0 +1,167 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: a manifest that the module system refuses and that the compiler can take. The compiler
+// takes a list for a table, with the values in the order of the keys, `{ word = {} }` for a word, and
+// a date for some tables. The refusal has the place and the type that is wanted, and the value at that
+// place tells if it is one of these. Such a manifest is not read, so there is no verdict: the default
+// rules would be a guess. The order of the keys is known to the compiler only, so a list that it
+// refuses too has no verdict either. Every other refusal is one of the compiler as well.
+// Types that are wanted: 1 a table, 2 a list of tables, 3 a known word.
+
+import lint_bytes;
+import lint_file;
+import lint_frame;
+import lint_path;
+import lint_project;
+
+fn lint_unread_ends(text: i64, s: String) -> i64 {
+    let from: i64 = lint_len(text) - s.len;
+    if from < 0 {
+        return 0;
+    }
+    lint_is(lint_path_at(text), from, lint_len(text), s)
+}
+
+// The decimal number at `at`, which is at least 1.
+fn lint_unread_number(text: i64, at: i64) -> i64 {
+    let mut i: i64 = at;
+    let mut n: i64 = 0;
+    while i < lint_len(text) && __mind_load_i8(lint_path_at(text) + i) >= 48 && __mind_load_i8(lint_path_at(text) + i) <= 57 {
+        n = n * 10 + __mind_load_i8(lint_path_at(text) + i) - 48;
+        i = i + 1;
+    }
+    n
+}
+
+// The offset in `doc` of the place `L, column C` at `at`.
+fn lint_unread_offset(text: i64, at: i64, doc: i64) -> i64 {
+    let mut line: i64 = lint_unread_number(text, at);
+    let mut i: i64 = 0;
+    while line > 1 && i < lint_len(doc) {
+        if __mind_load_i8(lint_path_at(doc) + i) == 10 {
+            line = line - 1;
+        }
+        i = i + 1;
+    }
+    i + lint_unread_number(text, lint_path_find(text, at, ", column ") + 9) - 1
+}
+
+// 1 when `key` is one of the words `a,b,c` at the end of the text, from `words` on. A refusal with no
+// words is one about a severity.
+fn lint_unread_word(text: i64, words: i64, key: i64) -> i64 {
+    if words == lint_len(text) {
+        let mut sev: i64 = 3;
+        while sev >= 0 && lint_is(lint_path_at(key), 0, lint_len(key), lint_find_severity_name(sev)) == 0 {
+            sev = sev - 1;
+        }
+        return if sev < 0 {
+            0
+        } else {
+            1
+        };
+    }
+    let mut from: i64 = words;
+    let mut i: i64 = words;
+    while i <= lint_len(text) {
+        if i == lint_len(text) || __mind_load_i8(lint_path_at(text) + i) == 44 {
+            if i - from == lint_len(key) && lint_same(lint_path_at(text) + from, lint_path_at(key), i - from) == 1 {
+                return 1;
+            }
+            from = i + 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// 1 when the compiler can take the value `v` for the wanted type.
+fn lint_unread_fits(p: i64, v: i64, want: i64, text: i64, words: i64) -> i64 {
+    let kind: i64 = lint_project_kind(v);
+    if want == 1 && (kind == 5 || kind == 8) {
+        return 1;
+    }
+    if want == 2 && kind == 5 {
+        let mut i: i64 = 0;
+        while i < lint_project_count(v) {
+            let one: i64 = lint_project_kind(lint_project_item(v, i));
+            if one != 5 && one != 6 {
+                return 0;
+            }
+            i = i + 1;
+        }
+        return 1;
+    }
+    if want == 3 && kind == 6 && lint_project_count(v) == 1 {
+        let x: i64 = lint_project_value(v, 0);
+        let empty: i64 = lint_project_kind(x);
+        if (empty == 5 || empty == 6) && lint_project_count(x) == 0 {
+            return lint_unread_word(text, words, lint_project_key(p, v, 0));
+        }
+    }
+    0
+}
+
+// The same for each value of `v` that stands at the offset `at`.
+fn lint_unread_in(p: i64, v: i64, at: i64, want: i64, text: i64, words: i64) -> i64 {
+    let kind: i64 = lint_project_kind(v);
+    if lint_project_place(v) == at && lint_unread_fits(p, v, want, text, words) == 1 {
+        return 1;
+    }
+    if kind < 5 || kind > 7 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < lint_project_count(v) {
+        let x: i64 = if kind == 6 {
+            lint_project_value(v, i)
+        } else {
+            lint_project_item(v, i)
+        };
+        if lint_unread_in(p, x, at, want, text, words) == 1 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// 1 when the refusal with this text is about a manifest that was not read as the compiler reads it.
+pub fn lint_unread(p: i64, text: i64) -> i64 {
+    let place: i64 = lint_path_find(text, 0, "/Mind.toml`, line ") + 10;
+    if place < 10 {
+        // No plain file: the compiler reads a pipe or a device to its end.
+        if lint_path_find(text, 0, "/Mind.toml`: ") >= 0 {
+            return lint_unread_ends(text, "(os error 22)");
+        }
+        return 0;
+    }
+    let known: String = "` must be one of the known words";
+    let mut words: i64 = lint_path_find(text, place, known);
+    let mut want: i64 = lint_unread_ends(text, "` must be a table") | lint_unread_ends(text, ": a table is expected here");
+    if lint_unread_ends(text, "` must be a list of tables") == 1 {
+        want = 2;
+    }
+    if words >= 0 {
+        want = 3;
+        words = words + known.len + (1 - lint_unread_ends(text, known)) * 2;
+    }
+    // The keys of `rules` are free names with no order, so no list and no date stands for that table.
+    if want == 0 || lint_unread_ends(text, ": `rules` must be a table") == 1 {
+        return 0;
+    }
+    let mut from: i64 = place;
+    while from > 0 && __mind_load_i8(lint_path_at(text) + from - 1) != 96 {
+        from = from - 1;
+    }
+    let doc: i64 = lint_new();
+    if lint_file_read(lint_path_from(lint_path_at(text) + from, place - from), doc) < 0 {
+        return 1;
+    }
+    let root: i64 = lint_project_document(p, doc);
+    if root == 0 {
+        return 1;
+    }
+    lint_unread_in(p, root, lint_unread_offset(text, place + 8, doc), want, text, words)
+}

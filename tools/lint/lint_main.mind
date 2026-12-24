@@ -1,0 +1,211 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: the entry of the command line. `lint [--reporter human|json|lsp]
+// [--std-dir=DIR] FILE...` does what `mindc check --no-fmt --no-typecheck FILE...` does.
+// `--no-fmt` and `--no-typecheck` are accepted, so one command line serves both programs.
+// `--std-dir` is the folder of the std sources (default `std`). `--fix` deletes what the
+// findings let it delete, writes the files and ignores the reporter, as in `mindc`. This
+// tool has no formatter and no type check, so `--fix` needs `--no-fmt` and `--no-typecheck`.
+// It walks no folder: the caller names the files.
+// Exit: 0 no error finding, 1 an error finding or a file that cannot be read, 2 a wrong
+// command line, 3 no verdict: a file, the manifest or the report itself is open, and the
+// standard error names it. Status 0 is never the answer for a file that was not checked.
+
+import lint_bytes;
+import lint_file;
+import lint_fix;
+import lint_frame;
+import lint_judge;
+import lint_manifest;
+import lint_options;
+import lint_output;
+import lint_path;
+import lint_project;
+import lint_refuse;
+import lint_run;
+import lint_scope;
+import lint_sort;
+import lint_tree;
+import lint_unread;
+
+// Every path must name a file before one is read. 0, or the exit status.
+fn lint_main_named(form: i64, files: i64, paths: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < lint_len(paths) {
+        let path: i64 = lint_at(paths, i);
+        let kind: i64 = lint_file_named(path);
+        if kind == 2 {
+            let _f: i64 = lint_say("error: '", path, "' is a folder: this tool walks no folder, name the files\n");
+            return 2;
+        }
+        if kind == 0 {
+            let m: i64 = lint_say_text("'", path, "' does not exist");
+            return lint_say_refuse(form, lint_at(paths, 0), "check::project", m, "error[check]: ");
+        }
+        let _p: i64 = lint_push(files, lint_set_record(path, 0, 0));
+        i = i + 1;
+    }
+    // A path that is there twice stays twice.
+    let _s: i64 = lint_sort_list(files, 1);
+    0
+}
+
+// Read the files in path order. 0, or the exit status after the first one that is no text.
+fn lint_main_read(form: i64, files: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < lint_len(files) {
+        let path: i64 = lint_set_path(lint_at(files, i));
+        let text: i64 = lint_new();
+        let r: i64 = lint_file_read(path, text);
+        if r < 0 || lint_path_utf8(text) == 0 {
+            let m: i64 = lint_say_text("", path, ": ");
+            let _w: i64 = if r < 0 {
+                lint_file_reason(m, r)
+            } else {
+                lint_text(m, "stream did not contain valid UTF-8")
+            };
+            return lint_say_refuse(form, lint_set_path(lint_at(files, 0)), "check::project", m, "error[check]: ");
+        }
+        let _s: i64 = lint_set(files, i, lint_set_record(path, 0, lint_cx_new(lint_path_at(text), lint_len(text))));
+        i = i + 1;
+    }
+    0
+}
+
+// The findings of the records `i` up to `end`, which are one file named more than once.
+fn lint_main_group(s: i64, i: i64, end: i64, config: i64) -> i64 {
+    let all: i64 = lint_new();
+    let mut k: i64 = i;
+    while k < end {
+        let more: i64 = lint_run_file(lint_at(lint_set_files(s), k), config);
+        let mut d: i64 = 0;
+        while d < lint_len(more) {
+            let _p: i64 = lint_push(all, lint_at(more, d));
+            d = d + 1;
+        }
+        k = k + 1;
+    }
+    let _o: i64 = lint_find_sort(all);
+    all
+}
+
+// The index after the records that name the same file as the record `i`.
+fn lint_main_group_end(files: i64, i: i64) -> i64 {
+    let mut end: i64 = i + 1;
+    while end < lint_len(files) {
+        if lint_path_compare(lint_set_path(lint_at(files, i)), lint_set_path(lint_at(files, end))) != 0 {
+            return end;
+        }
+        end = end + 1;
+    }
+    end
+}
+
+// Write the findings of one file. 1 when one of them is an error.
+fn lint_main_report(o: i64, form: i64, src: i64, found: i64) -> i64 {
+    let c: i64 = lint_out_cursor();
+    let mut status: i64 = 0;
+    let mut i: i64 = 0;
+    while i < lint_len(found) {
+        let d: i64 = lint_at(found, i);
+        let _f: i64 = lint_out_finding(o, form, lint_find_path(d), c, src, d);
+        if lint_find_severity(d) == 3 {
+            status = 1;
+        }
+        i = i + 1;
+    }
+    status
+}
+
+// 3 and a text when the manifest of the working folder was not read as the compiler reads it: the
+// default rules in its place would be a guess. Else 0.
+fn lint_main_manifest(p: i64) -> i64 {
+    let bad: i64 = lint_project_refusal(p);
+    if bad == 0 {
+        return 0;
+    }
+    let text: i64 = __mind_load_i64(bad + 16);
+    if lint_unread(p, text) == 0 {
+        return 0;
+    }
+    lint_say("lint: no verdict: ", text, "\n");
+    3
+}
+
+fn lint_main_run(s: i64, form: i64, config: i64) -> i64 {
+    let files: i64 = lint_set_files(s);
+    let o: i64 = lint_new();
+    let mut i: i64 = 0;
+    let mut status: i64 = 0;
+    while i < lint_len(files) {
+        let end: i64 = lint_main_group_end(files, i);
+        let found: i64 = lint_main_group(s, i, end, config);
+        let one: i64 = lint_main_report(o, form, lint_cx_src(lint_set_cx(lint_at(files, i))), found);
+        status = status | one;
+        i = end;
+    }
+    let _c: i64 = lint_out_close(o, form);
+    if lint_flush(1, o) == 0 {
+        let _e: i64 = lint_say("lint: the report could not be written", lint_new(), "\n");
+        return 3;
+    }
+    if lint_run_open(s) > 0 {
+        return 3;
+    }
+    status
+}
+
+pub fn main() -> i64 {
+    let o: i64 = lint_options_new();
+    if lint_options_wrong(o) != 0 {
+        let _u: i64 = lint_say("error: unexpected argument '", lint_options_wrong(o), "'\n");
+        return 2;
+    }
+    if lint_options_fix(o) < 0 {
+        let _u: i64 = lint_say("error: `--fix` needs `--no-fmt` and `--no-typecheck` here", lint_new(), "\n");
+        return 2;
+    }
+    if lint_len(lint_options_paths(o)) == 0 {
+        let _u: i64 = lint_say("error: no file is named, and this tool walks no folder", lint_new(), "\n");
+        return 2;
+    }
+    let p: i64 = lint_project_new(lint_options_std(o));
+    if p == 0 {
+        let _e: i64 = lint_say("lint: no verdict: the environment or the path of the working folder cannot be read", lint_new(), "\n");
+        return 3;
+    }
+    let root: i64 = lint_project_open(p);
+    if root != 0 {
+        if lint_manifest_warn(p, root) == 0 {
+            return 3;
+        }
+    }
+    let config: i64 = lint_manifest_config(p, root);
+    // The refusals of a fix run are always in the human form.
+    let form: i64 = lint_options_form(o) * (1 - lint_options_fix(o));
+    let s: i64 = lint_set_new(p);
+    let named: i64 = lint_main_named(form, lint_set_files(s), lint_options_paths(o));
+    if named != 0 {
+        return named;
+    }
+    let read: i64 = lint_main_read(form, lint_set_files(s));
+    if read != 0 {
+        return read;
+    }
+    if root == 0 {
+        let open: i64 = lint_main_manifest(p);
+        if open != 0 {
+            return open;
+        }
+    }
+    let judged: i64 = lint_judge_files(s, form);
+    if judged != 0 {
+        return judged;
+    }
+    if lint_options_fix(o) == 1 {
+        return lint_fix_run(s, config);
+    }
+    lint_main_run(s, form, config)
+}

@@ -1,0 +1,10 @@
+[package]
+name = "mindc_mind_lint"
+version = "0.1.0"
+
+[build]
+entry = "lint_main.mind"
+
+[dependencies]
+mindc_mind_front = { path = "../front" }
+mindc_mind_modules = { path = "../modules" }

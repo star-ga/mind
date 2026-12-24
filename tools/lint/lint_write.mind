@@ -1,0 +1,102 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: put a new text in the place of a file in one step. The text goes to a new file
+// beside the old one, then a rename puts it in place, so a reader never sees a part of it.
+// The new file has the mode of the old one. No file of the user has the name of the new one,
+// because it is made only when the name is free. A result below 0 of a system call is the
+// number of the error. A path that is a link comes here as the path of its file.
+
+import lint_bytes;
+import lint_file;
+import lint_guard;
+import lint_path;
+
+// The name number `k` for a new file beside `to`.
+fn lint_write_beside(to: i64, k: i64) -> i64 {
+    let p: i64 = lint_path_join_text(lint_path_dir(to), ".mind-publish.");
+    let _k: i64 = lint_num(p, k);
+    let _x: i64 = lint_text(p, ".tmp");
+    lint_path_seal(p)
+}
+
+// Write `text` over the file `path`, which has the text `old`. The guard `g` must find the same
+// program in both. 0 when it is done, else the reason in a buffer, and then the file is as it was.
+pub fn lint_write_file(g: i64, path: i64, old: i64, text: i64) -> i64 {
+    let other: i64 = lint_guard_refusal(g, old, text);
+    if other != 0 {
+        return other;
+    }
+    let s: i64 = lint_file_state(path, 0);
+    if s < 0 {
+        return lint_file_reason(lint_path_new("cannot write: "), s);
+    }
+    let mut k: i64 = 0;
+    let mut fd: i64 = 0 - 1;
+    while fd < 0 && k < 128 {
+        let mask: i64 = __mind_sys_umask(0);
+        // Write only, create, never an old file, close on exec; the mode of the old file.
+        fd = __mind_sys_openat(lint_file_here(), lint_path_at(lint_write_beside(path, k)), 524481, lint_file_mode(s) & 511);
+        let _m: i64 = __mind_sys_umask(mask);
+        k = k + 1;
+    }
+    if fd < 0 {
+        let m: i64 = lint_path_new("cannot write: cannot create a temporary file next to ");
+        let _p: i64 = lint_add_bytes(m, lint_path_at(path), lint_len(path));
+        return m;
+    }
+    lint_write_put(fd, lint_write_beside(path, k - 1), path, text)
+}
+
+// Fill the new file `tmp` and rename it over `to`. After an error it is removed.
+fn lint_write_put(fd: i64, tmp: i64, to: i64, text: i64) -> i64 {
+    let m: i64 = lint_write_name(lint_path_new("cannot write: write tmp "), tmp, ": ");
+    let full: i64 = lint_write_all(fd, text);
+    let kept: i64 = __mind_sys_fsync(fd);
+    let shut: i64 = __mind_sys_close(fd);
+    let mut why: i64 = 0;
+    if full == 0 {
+        // The call gives no number, so no reason is made up.
+        let _t: i64 = lint_text(m, "the write failed, and the system gives no reason here");
+        why = m;
+    } else {
+        if kept < 0 || shut < 0 {
+            why = lint_file_reason(m, if kept < 0 {
+                kept
+            } else {
+                shut
+            });
+        }
+    }
+    if why == 0 {
+        let moved: i64 = __mind_sys_renameat(lint_file_here(), lint_path_at(tmp), lint_file_here(), lint_path_at(to));
+        if moved >= 0 {
+            return 0;
+        }
+        let r: i64 = lint_write_name(lint_path_new("cannot write: rename "), tmp, " -> ");
+        why = lint_file_reason(lint_write_name(r, to, ": "), moved);
+    }
+    let _u: i64 = __mind_sys_unlinkat(lint_file_here(), lint_path_at(tmp), 0);
+    why
+}
+
+fn lint_write_name(m: i64, path: i64, after: String) -> i64 {
+    let _p: i64 = lint_add_bytes(m, lint_path_at(path), lint_len(path));
+    let _a: i64 = lint_text(m, after);
+    m
+}
+
+// 1 when all bytes are written.
+fn lint_write_all(fd: i64, text: i64) -> i64 {
+    let n: i64 = lint_len(text);
+    let mut done: i64 = 0;
+    while done < n {
+        let k: i64 = __mind_write(fd, lint_path_at(text) + done, n - done, 0 - 1);
+        if k <= 0 {
+            return 0;
+        }
+        done = done + k;
+    }
+    1
+}

@@ -1,0 +1,138 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: the blocks `invariant` for the guard of `--fix`. The value of a field is free text. The
+// compiler reads it and puts it into no program, but the shared parser compares it byte for byte. Here
+// the blanks at its line ends can go, and nothing else. The guard has compared each string before.
+
+import front_buf;
+import front_kinds;
+import front_nodes;
+import front_names;
+import front_shape;
+import front_state;
+import lint_bytes;
+import lint_path;
+
+pub fn lint_guard_byte(at: i64, i: i64, len: i64) -> i64 {
+    if i < len {
+        return __mind_load_i8(at + i);
+    }
+    0
+}
+
+// The bytes [i, x) of `a` and [j, y) of `b` without the blanks at the line ends.
+pub fn lint_guard_same_note(a: i64, i: i64, x: i64, b: i64, j: i64, y: i64) -> i64 {
+    let one: i64 = lint_guard_trimmed(a, i, x);
+    let two: i64 = lint_guard_trimmed(b, j, y);
+    if lint_len(one) - lint_len(two) != 0 {
+        return 0;
+    }
+    lint_same(lint_path_at(one), lint_path_at(two), lint_len(one))
+}
+
+fn lint_guard_trimmed(at: i64, from: i64, to: i64) -> i64 {
+    let out: i64 = lint_new();
+    let mut i: i64 = from;
+    while i < to {
+        let next: i64 = lint_guard_line_blanks(at, i, to);
+        if next == i {
+            let _b: i64 = lint_byte(out, __mind_load_i8(at + i));
+            i = i + 1;
+        } else {
+            i = next;
+        }
+    }
+    out
+}
+
+// The end of the blanks from `from` on when a line end follows them, else `from`.
+fn lint_guard_line_blanks(at: i64, from: i64, to: i64) -> i64 {
+    let mut i: i64 = from;
+    while i < to && (lint_guard_byte(at, i, to) == 32 || lint_guard_byte(at, i, to) == 9 || lint_guard_byte(at, i, to) == 13) {
+        i = i + 1;
+    }
+    if i == to || lint_guard_byte(at, i, to) == 10 {
+        return i;
+    }
+    from
+}
+
+// What the byte `from` is a part of: 0 code or a string, 1 the braces of a field of an `invariant`,
+// where a `'` is text, 2 the bare text of such a field, where a `"` is text too. `values` has the
+// start and the end of each such value.
+pub fn lint_guard_field(values: i64, at: i64, from: i64) -> i64 {
+    let mut k: i64 = 0;
+    while k < lint_len(values) {
+        if lint_at(values, k) <= from && from < lint_at(values, k + 1) {
+            let first: i64 = __mind_load_i8(at + lint_at(values, k));
+            if first == 123 {
+                return 1;
+            }
+            if first != 34 {
+                return 2;
+            }
+        }
+        k = k + 2;
+    }
+    0
+}
+
+// 1 when the two items are the same program. The tokens of the two texts are equal already.
+pub fn lint_guard_same_tree(x: i64, one: i64, y: i64, two: i64) -> i64 {
+    if tree_diff(x, one, y, two) == 0 {
+        return 1;
+    }
+    let kind: i64 = node_kind(x, one);
+    if kind != node_kind(y, two) {
+        return 0;
+    }
+    if kind == nk_module_block() {
+        return lint_guard_same_list(x, node_b(x, one), y, node_b(y, two));
+    }
+    if kind != nk_invariant_block() {
+        return 0;
+    }
+    if lint_guard_same_fields(x, node_c(x, one), y, node_c(y, two)) == 0 {
+        return 0;
+    }
+    lint_guard_same_list(x, node_b(x, one), y, node_b(y, two))
+}
+
+// The items of a module, or the predicates of a block.
+fn lint_guard_same_list(x: i64, items: i64, y: i64, others: i64) -> i64 {
+    if ivec_len(items) != ivec_len(others) {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < ivec_len(items) {
+        if lint_guard_same_tree(x, ivec_get(items, i), y, ivec_get(others, i)) == 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// As many fields, each one behind the same count of predicates and with the same value.
+fn lint_guard_same_fields(x: i64, fields: i64, y: i64, others: i64) -> i64 {
+    if ivec_len(fields) != ivec_len(others) {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < ivec_len(fields) {
+        let one: i64 = ivec_get(fields, i);
+        let two: i64 = ivec_get(others, i);
+        if node_c(x, one) != node_c(y, two) {
+            return 0;
+        }
+        let from: i64 = node_end(x, one) - stab_len(st_stab(x), node_b(x, one));
+        let at: i64 = node_end(y, two) - stab_len(st_stab(y), node_b(y, two));
+        if lint_guard_same_note(st_text(x), from, node_end(x, one), st_text(y), at, node_end(y, two)) == 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}

@@ -1,0 +1,320 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: the guard of `--fix`. Before a write the new text must be the same program as
+// the old one: equal tokens, an equal tree and equal comments. It knows no rule, so a wrong
+// range of a rule becomes a refusal and never a changed program. This file, lint_guard_block.mind
+// and lint_adapter.mind know the parser.
+// Words of a guard: 0 the parser state of the old text, 1 the state of the new text.
+
+import front_buf;
+import front_nodes;
+import front_state;
+import front_stmt;
+import lint_adapter;
+import lint_bytes;
+import lint_guard_block;
+import lint_path;
+
+// `parser` is a parser state that nobody uses while the guard compares.
+pub fn lint_guard_new(parser: i64) -> i64 {
+    let g: i64 = __mind_alloc(16);
+    __mind_store_i64(g, parser);
+    __mind_store_i64(g + 8, 0);
+    g
+}
+
+// The parser state in the word `slot`, made when it is used first.
+fn lint_guard_state(g: i64, slot: i64) -> i64 {
+    if __mind_load_i64(g + slot) == 0 {
+        __mind_store_i64(g + slot, st_new())
+    }
+    __mind_load_i64(g + slot)
+}
+
+// `LINE:COL: ` of the byte `at` of the old text, then the reason and the note.
+fn lint_guard_say(st: i64, at: i64, reason: i64) -> i64 {
+    let mut line: i64 = 1;
+    let mut start: i64 = 0;
+    let mut i: i64 = 0;
+    while i < at {
+        if __mind_load_i8(st_src(st) + i) == 10 {
+            line = line + 1;
+            start = i + 1;
+        }
+        i = i + 1;
+    }
+    let m: i64 = lint_new();
+    let _1: i64 = lint_num(m, line);
+    let _2: i64 = lint_byte(m, 58);
+    let _3: i64 = lint_num(m, at - start + 1);
+    let _4: i64 = lint_text(m, ": ");
+    let _5: i64 = lint_add_bytes(m, lint_path_at(reason), lint_len(reason));
+    let _6: i64 = lint_text(m, "; the file is unchanged. This is a fault of the formatter, not of your file. ");
+    let _7: i64 = lint_text(m, "Please report it with the source attached.");
+    m
+}
+
+fn lint_guard_is_blank(b: i64) -> i64 {
+    if b == 32 || b == 9 || b == 10 || b == 13 || b == 12 {
+        return 1;
+    }
+    0
+}
+
+fn lint_guard_skip(at: i64, from: i64, len: i64) -> i64 {
+    let mut i: i64 = from;
+    while i < len && lint_guard_is_blank(lint_guard_byte(at, i, len)) == 1 {
+        i = i + 1;
+    }
+    i
+}
+
+fn lint_guard_quote_end(at: i64, from: i64, len: i64) -> i64 {
+    let mut i: i64 = from + 1;
+    while i < len && lint_guard_byte(at, i, len) != 34 {
+        i = if lint_guard_byte(at, i, len) == 92 {
+            i + 2
+        } else {
+            i + 1
+        };
+    }
+    if i >= len {
+        return len;
+    }
+    i + 1
+}
+
+// The end of the character literal at `from`; a quote that opens none is one token.
+fn lint_guard_char_end(at: i64, from: i64, len: i64) -> i64 {
+    let b: i64 = lint_guard_byte(at, from + 1, len);
+    let mut close: i64 = from + 2;
+    if b == 92 || b >= 192 {
+        close = close + 1;
+    }
+    if b >= 224 {
+        close = close + 1;
+    }
+    if b >= 240 {
+        close = close + 1;
+    }
+    if lint_guard_byte(at, close, len) == 39 {
+        return close + 1;
+    }
+    from + 1
+}
+
+fn lint_guard_word_end(at: i64, from: i64, len: i64) -> i64 {
+    let mut i: i64 = from;
+    while i < len && (lint_word_byte(lint_guard_byte(at, i, len)) == 1 || lint_guard_byte(at, i, len) >= 128) {
+        i = i + 1;
+    }
+    i
+}
+
+// The end of the comment `/* */` at `from`, or 0 when none is there. In bare text it is text.
+fn lint_guard_note_end(values: i64, at: i64, from: i64, len: i64) -> i64 {
+    if lint_guard_byte(at, from, len) != 47 || lint_guard_byte(at, from + 1, len) != 42 {
+        return 0;
+    }
+    if lint_guard_field(values, at, from) == 2 {
+        return 0;
+    }
+    let mut i: i64 = from + 2;
+    while i + 1 < len {
+        if __mind_load_i8(at + i) == 42 && __mind_load_i8(at + i + 1) == 47 {
+            return i + 2;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The end of what the quote `b` at `from` opens: a string, a character literal, or nothing.
+fn lint_guard_opened_end(values: i64, at: i64, from: i64, len: i64, b: i64) -> i64 {
+    let field: i64 = lint_guard_field(values, at, from);
+    if b == 34 && field < 2 {
+        return lint_guard_quote_end(at, from, len);
+    }
+    if b == 39 && field == 0 {
+        return lint_guard_char_end(at, from, len);
+    }
+    from + 1
+}
+
+// The end of the token at `from`. A number or a mark of more than one byte can be more than
+// one token here: the parser tells the rest apart, and the trees are compared too.
+fn lint_guard_token_end(values: i64, at: i64, from: i64, len: i64) -> i64 {
+    let b: i64 = lint_guard_byte(at, from, len);
+    if b == 34 || b == 39 {
+        return lint_guard_opened_end(values, at, from, len, b);
+    }
+    let note: i64 = lint_guard_note_end(values, at, from, len);
+    if note > 0 {
+        return note;
+    }
+    let word: i64 = lint_guard_word_end(at, from, len);
+    if word > from {
+        return word;
+    }
+    from + 1
+}
+
+// The byte in the text of `x` of the first token that is not in the text of `y`, or -1.
+fn lint_guard_token_diff(x: i64, y: i64) -> i64 {
+    let a: i64 = st_text(x);
+    let n: i64 = st_len(x);
+    let b: i64 = st_text(y);
+    let m: i64 = st_len(y);
+    let old: i64 = lint_read_values(x);
+    let new: i64 = lint_read_values(y);
+    let mut i: i64 = lint_guard_skip(a, 0, n);
+    let mut j: i64 = lint_guard_skip(b, 0, m);
+    let mut last: i64 = 0;
+    while i < n {
+        let end: i64 = lint_guard_token_end(old, a, i, n);
+        let to: i64 = lint_guard_token_end(new, b, j, m);
+        let same: i64 = if lint_guard_note_end(old, a, i, n) > 0 {
+            lint_guard_same_note(a, i, end, b, j, to)
+        } else {
+            lint_guard_same(a, i, end, b, j, to)
+        };
+        if same == 0 {
+            return i;
+        }
+        last = i;
+        i = lint_guard_skip(a, end, n);
+        j = lint_guard_skip(b, to, m);
+    }
+    if j < m {
+        return last;
+    }
+    0 - 1
+}
+
+fn lint_guard_same(a: i64, i: i64, x: i64, b: i64, j: i64, y: i64) -> i64 {
+    let len: i64 = x - i;
+    if len - y + j != 0 {
+        return 0;
+    }
+    lint_same(a + i, b + j, len)
+}
+
+// The byte in the text of `x` of the token that stands at `at` in the text of `y`.
+fn lint_guard_place(x: i64, y: i64, at: i64) -> i64 {
+    let a: i64 = st_text(x);
+    let n: i64 = st_len(x);
+    let b: i64 = st_text(y);
+    let m: i64 = st_len(y);
+    let old: i64 = lint_read_values(x);
+    let new: i64 = lint_read_values(y);
+    let mut i: i64 = lint_guard_skip(a, 0, n);
+    let mut j: i64 = lint_guard_skip(b, 0, m);
+    while i < n && j < at {
+        i = lint_guard_skip(a, lint_guard_token_end(old, a, i, n), n);
+        j = lint_guard_skip(b, lint_guard_token_end(new, b, j, m), m);
+    }
+    i
+}
+
+// The length of the comment number `k` without the blanks at its end.
+fn lint_guard_comment_len(st: i64, k: i64) -> i64 {
+    let at: i64 = st_src(st) + grow_get(st_comments(st), k + 1);
+    let mut n: i64 = grow_get(st_comments(st), k + 2);
+    while n > 0 && lint_guard_is_blank(__mind_load_i8(at + n - 1)) == 1 {
+        n = n - 1;
+    }
+    n
+}
+
+// The byte of the first comment that is lost or changed, or -1. A comment has three words:
+// line, start, length.
+fn lint_guard_comment_diff(x: i64, y: i64) -> i64 {
+    let n: i64 = grow_len(st_comments(x));
+    let mut k: i64 = 0;
+    while k < n {
+        let start: i64 = grow_get(st_comments(x), k + 1);
+        if k >= grow_len(st_comments(y)) {
+            return start;
+        }
+        let from: i64 = grow_get(st_comments(y), k + 1);
+        let len: i64 = lint_guard_comment_len(x, k);
+        if len - lint_guard_comment_len(y, k) != 0 {
+            return start;
+        }
+        if lint_same(st_src(x) + start, st_src(y) + from, len) == 0 {
+            return start;
+        }
+        k = k + 3;
+    }
+    if grow_len(st_comments(y)) > n {
+        return st_len(x);
+    }
+    0 - 1
+}
+
+// The byte of the first item with another tree, or -1.
+fn lint_guard_item_diff(x: i64, items: i64, y: i64, others: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < ivec_len(items) {
+        let one: i64 = ivec_get(items, i);
+        if i >= ivec_len(others) {
+            return node_start(x, one);
+        }
+        if lint_guard_same_tree(x, one, y, ivec_get(others, i)) == 0 {
+            return node_start(x, one);
+        }
+        i = i + 1;
+    }
+    0 - 1
+}
+
+fn lint_guard_lost(st: i64, at: i64) -> i64 {
+    let m: i64 = lint_path_new("`");
+    let end: i64 = lint_guard_token_end(lint_read_values(st), st_text(st), at, st_len(st));
+    let _w: i64 = lint_add_bytes(m, st_text(st) + at, end - at);
+    let _t: i64 = lint_text(m, "` would be lost or changed");
+    lint_guard_say(st, at, m)
+}
+
+fn lint_guard_unread(x: i64, y: i64) -> i64 {
+    let m: i64 = lint_path_new("the new text does not parse: at offset ");
+    let _n: i64 = lint_num(m, st_err_pos(y));
+    let _c: i64 = lint_text(m, ": ");
+    let _t: i64 = lint_add_bytes(m, buf_addr(st_err_text(y)), buf_len(st_err_text(y)));
+    lint_guard_say(x, lint_guard_place(x, y, st_err_pos(y)), m)
+}
+
+// 0 when the buffer `new` holds the program and the comments of `old`, else the reason why
+// it does not.
+pub fn lint_guard_refusal(g: i64, old: i64, new: i64) -> i64 {
+    let x: i64 = lint_guard_state(g, 0);
+    let y: i64 = lint_guard_state(g, 8);
+    let _a: i64 = st_open(x, lint_path_at(old), lint_len(old));
+    let items: i64 = parse_source(x);
+    if st_err(x) != 0 {
+        return lint_guard_say(x, st_err_pos(x), lint_path_new("the text does not parse"));
+    }
+    let _b: i64 = st_open(y, lint_path_at(new), lint_len(new));
+    let others: i64 = parse_source(y);
+    let word: i64 = lint_guard_token_diff(x, y);
+    if word >= 0 {
+        return lint_guard_lost(x, word);
+    }
+    if st_err(y) != 0 {
+        return lint_guard_unread(x, y);
+    }
+    let item: i64 = lint_guard_item_diff(x, items, y, others);
+    if item >= 0 {
+        return lint_guard_say(x, item, lint_path_new("the new text has another meaning"));
+    }
+    if ivec_len(others) > ivec_len(items) {
+        return lint_guard_say(x, st_len(x), lint_path_new("the new text has more items"));
+    }
+    let note: i64 = lint_guard_comment_diff(x, y);
+    if note >= 0 {
+        return lint_guard_say(x, note, lint_path_new("a comment would be lost or changed"));
+    }
+    0
+}

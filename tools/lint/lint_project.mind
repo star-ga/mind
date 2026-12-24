@@ -1,0 +1,400 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: the adapter for the module system (tools/modules). Only this file knows it. Which
+// manifest governs, who may write it, which files are the sources, what a module is named and what
+// an import names: the lint has no rule for these, it asks.
+// Words of a system: 0 that of the package, 1 the reader of the manifest, 2 the names that each
+// module exports, by its number, 3 the standard library: 0 not opened, 1 open, -1 not there,
+// 4 = 1 for one file in a project. A value of the manifest is the record of the package.
+
+import front_buf;
+import lint_adapter;
+import lint_bimap;
+import lint_bytes;
+import lint_file;
+import lint_path;
+import lint_refuse;
+import lint_scope;
+import lint_tree;
+import mo_error;
+import mo_find;
+import mo_full;
+import mo_load;
+import mo_manifest;
+import mo_manifest_types;
+import mo_path;
+import mo_set;
+import mo_state;
+import mo_std;
+import mo_table;
+import mo_toml;
+
+// The version of the compiler that this lint belongs to, as `mindc --version` prints it. A run of
+// tools/lint_check compares the two.
+fn lint_project_version() -> String {
+    "0.10.6"
+}
+
+// A system with the folder `std` of the standard library. 0 when the environment cannot be read,
+// it names the home folder, where the search for a project ends, or when the working folder has no
+// full path: the package takes that for a folder without a project.
+pub fn lint_project_new(std: i64) -> i64 {
+    let env: i64 = lint_new();
+    if lint_file_read(lint_path_new("/proc/self/environ"), env) < 0 {
+        return 0;
+    }
+    lint_path_seal(env);
+    let p: i64 = __mind_alloc(40);
+    let mo: i64 = mo_new();
+    __mind_store_i64(p, mo);
+    __mind_store_i64(p + 8, 0);
+    __mind_store_i64(p + 16, lint_new());
+    __mind_store_i64(p + 24, 0);
+    __mind_store_i64(p + 32, 0);
+    mo_set_version(mo, lint_path_at(lint_path_new(lint_project_version())));
+    mo_set_place(mo, lint_file_word(env, "HOME="), lint_file_word(env, "MINDC_TRUST_DIR="));
+    mo_set_std(mo, lint_path_at(std));
+    if mo_current_folder(mo) < 0 {
+        return 0;
+    }
+    p
+}
+
+fn lint_project_copy(mo: i64, name: i64) -> i64 {
+    lint_path_from(mo_name_addr(mo, name), mo_name_len(mo, name))
+}
+
+// The document of the manifest of the working folder, or 0. `lint_project_refusal` has the reason.
+pub fn lint_project_open(p: i64) -> i64 {
+    let mo: i64 = __mind_load_i64(p);
+    if mo_open(mo, 0, 0) != 0 {
+        return 0;
+    }
+    let mf: i64 = mo_manifest_read(mo, mo_root(mo));
+    mo_errors_done(mo);
+    if mf == 0 {
+        return 0;
+    }
+    __mind_store_i64(p + 8, mo_get(mf, 64));
+    mo_get(mf, 16)
+}
+
+// The document in the bytes `text`, or 0 when it is no TOML. No key of it is tested.
+pub fn lint_project_document(p: i64, text: i64) -> i64 {
+    let t: i64 = mo_toml_read(__mind_load_i64(p), lint_path_at(text), lint_len(text));
+    if mo_get(t, 32) != 0 {
+        return 0;
+    }
+    mo_get(t, 80)
+}
+
+// The kind of a value: 5 a list, 6 a table, 7 a list of `[[tables]]`, 8 a date. Its offset.
+pub fn lint_project_kind(v: i64) -> i64 {
+    mo_get(v, 0)
+}
+pub fn lint_project_place(v: i64) -> i64 {
+    mo_get(v, 24)
+}
+// The value behind a key of a table, or 0. A table that is 0 has no key.
+pub fn lint_project_in(p: i64, table: i64, key: String) -> i64 {
+    mo_key_of(__mind_load_i64(p), table, key)
+}
+// The count of the entries of a table or a list, one entry of a table, one value of a list.
+pub fn lint_project_count(v: i64) -> i64 {
+    if v == 0 {
+        return 0;
+    }
+    grow_len(mo_get(v, 16))
+}
+pub fn lint_project_key(p: i64, table: i64, i: i64) -> i64 {
+    lint_project_copy(__mind_load_i64(p), mo_get(grow_get(mo_get(table, 16), i), 0))
+}
+pub fn lint_project_value(table: i64, i: i64) -> i64 {
+    mo_get(grow_get(mo_get(table, 16), i), 8)
+}
+pub fn lint_project_item(list: i64, i: i64) -> i64 {
+    grow_get(mo_get(list, 16), i)
+}
+pub fn lint_project_text(p: i64, v: i64) -> i64 {
+    lint_project_copy(__mind_load_i64(p), mo_get(v, 8))
+}
+
+// The path of the manifest that was opened.
+pub fn lint_project_manifest(p: i64) -> i64 {
+    lint_path_join_text(lint_project_copy(__mind_load_i64(p), mo_root(__mind_load_i64(p))), "Mind.toml")
+}
+
+// The entry of a table with this name, or 0.
+fn lint_project_entry(table: i64, name: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < lint_project_count(table) {
+        if mo_get(grow_get(mo_get(table, 16), i), 0) - name == 0 {
+            return grow_get(mo_get(table, 16), i);
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The keys that no part of the compiler reads: those of `[build]` go to the list `build`, those of
+// the document `root` to `top`. The package has them in a note only, with the line and the key.
+pub fn lint_project_unused(p: i64, root: i64, build: i64, top: i64) -> i64 {
+    let mo: i64 = __mind_load_i64(p);
+    let mut k: i64 = 0;
+    while k < mo_error_count(mo) {
+        let er: i64 = mo_error(mo, k);
+        if mo_name_is(mo, mo_er_code(er), "manifest::unused_key") == 1 {
+            let text: i64 = lint_project_copy(mo, mo_er_text(er));
+            let place: i64 = lint_path_find(text, mo_name_len(mo, mo_er_path(er, 0)), "`, line ") + 8;
+            let from: i64 = lint_path_find(text, place, " the key `") + 10;
+            let key: i64 = lint_path_from(lint_path_at(text) + from, lint_len(text) - from - 1);
+            let name: i64 = mo_name(mo, lint_path_at(key), lint_len(key));
+            let mut to: i64 = top;
+            let e: i64 = lint_project_entry(lint_project_in(p, root, "build"), name);
+            if e != 0 {
+                to = build;
+                if lint_project_entry(root, name) != 0 && lint_path_number_at(text, place, lint_path_line(mo_get(__mind_load_i64(p + 8), 8), mo_get(e, 16))) == 0 {
+                    to = top;
+                }
+            }
+            lint_push(to, key)
+        }
+        k = k + 1;
+    }
+    k
+}
+
+// Give a file to the package, with no text when the compiler drops it.
+fn lint_project_add(mo: i64, cx: i64, name: i64) -> i64 {
+    mo_add(mo, name, 0, lint_cx_src(cx), lint_cx_len(cx) * (1 - lint_cx_dropped(cx)), 0)
+}
+fn lint_project_name(mo: i64, r: i64) -> i64 {
+    mo_name(mo, lint_path_at(lint_set_path(r)), lint_len(lint_set_path(r)))
+}
+
+// The same in a run with more files. For a path with a folder the package lists each folder above
+// it, for each file again, and a large run has no memory left then. So the folder of the last file
+// stays in `near`, its text and its full path, and is the current folder while the file goes in.
+fn lint_project_add_near(mo: i64, r: i64, near: i64) -> i64 {
+    let name: i64 = lint_project_name(mo, r);
+    let at: i64 = mo_base(mo, name);
+    let text: i64 = mo_name(mo, mo_name_addr(mo, name), at);
+    if __mind_load_i64(near) - text != 0 {
+        __mind_store_i64(near, text);
+        __mind_store_i64(near + 8, mo_folder_of(mo, name))
+    }
+    if __mind_load_i64(near + 8) < 0 {
+        return lint_project_add(mo, lint_set_cx(r), name);
+    }
+    let here: i64 = mo_current_folder(mo);
+    mo_put(mo, 168, __mind_load_i64(near + 8));
+    lint_project_add(mo, lint_set_cx(r), mo_name(mo, mo_name_addr(mo, name) + at, mo_name_len(mo, name) - at));
+    mo_put(mo, 168, here)
+}
+
+// What an error of the package is for the lint: 0 one that the compiler has in its type check, 1
+// one that stops its run, 2 one that this file does not know.
+fn lint_project_weight(mo: i64, er: i64) -> i64 {
+    let c: i64 = mo_er_code(er);
+    if mo_er_level(er) == 0 || mo_name_is(mo, c, "import::self") == 1 {
+        return 0;
+    }
+    let read: i64 = mo_starts(mo, c, "manifest::") + mo_starts(mo, c, "dependency::") + mo_name_is(mo, c, "source::unreadable");
+    if read + mo_starts(mo, c, "scope::") + mo_name_is(mo, c, "type_check::E2042") > 0 {
+        return 1;
+    }
+    2 - mo_starts(mo, c, "type_check::") * 2
+}
+
+// The text of an error in the words of the compiler. Of two refusals the package says more, before
+// one of a dependency it says the place, and it does not sort the imports of a file with no project.
+fn lint_project_words(mo: i64, er: i64) -> i64 {
+    let c: i64 = mo_er_code(er);
+    let text: i64 = lint_project_copy(mo, mo_er_text(er));
+    if mo_name_is(mo, c, "scope::imported_file_does_not_parse") == 1 {
+        return lint_say_cut(text, " does not parse", 15);
+    }
+    if mo_name_is(mo, c, "scope::duplicate_module_path") == 1 {
+        return lint_say_cut(text, ": `", 0);
+    }
+    if mo_name_is(mo, c, "type_check::E2042") == 1 {
+        return lint_say_sorted(text);
+    }
+    if mo_starts(mo, c, "dependency::") == 1 {
+        return lint_say_lines(lint_say_unplaced(text));
+    }
+    text
+}
+
+// The first error that stops the run, or 0.
+pub fn lint_project_refusal(p: i64) -> i64 {
+    let mo: i64 = __mind_load_i64(p);
+    let mut k: i64 = 0;
+    while k < mo_error_count(mo) {
+        let er: i64 = mo_error(mo, k);
+        if lint_project_weight(mo, er) > 0 {
+            return lint_say_refusal(lint_project_weight(mo, er), lint_project_copy(mo, mo_er_code(er)), lint_project_words(mo, er));
+        }
+        k = k + 1;
+    }
+    0
+}
+
+// The refusal of a file that the run reaches and that has a wrong table: the compiler makes the
+// functions of a table while it parses. The package does not test one.
+fn lint_project_tables(mo: i64) -> i64 {
+    let mut m: i64 = 0;
+    while m < mo_count(mo) {
+        let src: i64 = lint_path_from(mo_src(mo, m), mo_src_len(mo, m));
+        if m != mo_entry(mo) && mo_in_build(mo, m) == 1 && lint_path_find(src, 0, "bimap") >= 0 {
+            let bad: i64 = lint_bimap_read(mo_tree(mo, m), mo_items(mo, m), lint_new());
+            mo_tree_drop(mo, m);
+            if bad == 1 {
+                let text: i64 = lint_path_new("imported sibling ");
+                lint_add_bytes(text, mo_name_addr(mo, mo_path(mo, m)), mo_name_len(mo, mo_path(mo, m)));
+                lint_text(text, " does not parse");
+                return lint_say_refusal(1, lint_new(), text);
+            }
+        }
+        m = m + 1;
+    }
+    0
+}
+
+// The set of a run with one file: the project that holds it. 0, or a refusal.
+pub fn lint_project_one(p: i64, r: i64) -> i64 {
+    let mo: i64 = __mind_load_i64(p);
+    mo_reset(mo);
+    mo_begin_set(mo);
+    lint_project_add(mo, lint_set_cx(r), lint_project_name(mo, r));
+    let set: i64 = mo_link(mo);
+    __mind_store_i64(p + 32, 1 - mo_alone(mo));
+    let bad: i64 = lint_project_refusal(p);
+    if bad != 0 {
+        return bad;
+    }
+    if set == 2 {
+        return lint_say_refusal(2, 0, lint_path_new("the module system gives no set of files"));
+    }
+    lint_project_tables(mo)
+}
+
+// The set of a run with more than one file: these files and no project. The compiler refuses
+// nothing here. Of two files with one name the last one counts, but one that it drops never does.
+pub fn lint_project_many(p: i64, files: i64) -> i64 {
+    let mo: i64 = __mind_load_i64(p);
+    mo_reset(mo);
+    mo_begin_set(mo);
+    let near: i64 = __mind_alloc(16);
+    __mind_store_i64(near, 0 - 1);
+    let mut dropped: i64 = 1;
+    while dropped >= 0 {
+        let mut i: i64 = 0;
+        while i < lint_len(files) {
+            let r: i64 = lint_at(files, i);
+            if lint_cx_dropped(lint_set_cx(r)) - dropped == 0 {
+                lint_project_add_near(mo, r, near)
+            }
+            i = i + 1;
+        }
+        dropped = dropped - 1;
+    }
+    mo_link(mo)
+}
+
+// The module of an import in a project. For a last word that the module does not declare the package
+// names none, but the lint of the compiler takes the longest module name that is there. It knows a
+// module of the standard library by its whole name only.
+fn lint_project_longest(mo: i64, name: i64) -> i64 {
+    let mut len: i64 = lint_len(name);
+    let mut m: i64 = 0 - 1;
+    while m < 0 && len > 0 {
+        m = mo_find_import(mo, mo_entry(mo), mo_name(mo, lint_path_at(name), len));
+        if m >= 0 && mo_starts(mo, mo_key(mo, m), "std.") == 1 && mo_name_len(mo, mo_key(mo, m)) < lint_len(name) {
+            m = 0 - 1;
+        }
+        len = len - 1;
+        while len > 0 && __mind_load_i8(lint_path_at(name) + len) != 46 {
+            len = len - 1;
+        }
+    }
+    m
+}
+
+// The number of the module that the import path `name` names, or -1. Without a project the compiler
+// knows a module by its whole name only.
+fn lint_project_module(p: i64, name: i64) -> i64 {
+    let mo: i64 = __mind_load_i64(p);
+    let id: i64 = mo_name(mo, lint_path_at(name), lint_len(name));
+    if __mind_load_i64(p + 32) == 1 {
+        return lint_project_longest(mo, name);
+    }
+    let m: i64 = mo_find_key(mo, id);
+    if m >= 0 {
+        return m;
+    }
+    let full: i64 = lint_path_new("crate.");
+    lint_add_bytes(full, lint_path_at(name), lint_len(name));
+    mo_find_key(mo, mo_name(mo, lint_path_at(full), lint_len(full)))
+}
+
+// The names that the module `m` exports, as address pairs. An `export` list can name what the
+// module does not declare, and the package has no list of its words, so the tree gives them.
+fn lint_project_exports(p: i64, m: i64) -> i64 {
+    let mo: i64 = __mind_load_i64(p);
+    let all: i64 = __mind_load_i64(p + 16);
+    while lint_len(all) <= m {
+        lint_push(all, 0)
+    }
+    if lint_at(all, m) != 0 {
+        return lint_at(all, m);
+    }
+    let out: i64 = lint_new();
+    lint_set(all, m, out);
+    if mo_parsed(mo, m) != 0 {
+        return out;
+    }
+    let mut listed: i64 = 1;
+    let mut k: i64 = 0;
+    while k < mo_decl_count(mo, m) {
+        let de: i64 = mo_decl(mo, m, k);
+        if mo_de_out(de) == 1 {
+            let name: i64 = lint_project_copy(mo, mo_de_name(de));
+            lint_push(out, lint_path_at(name));
+            lint_push(out, lint_path_at(name) + lint_len(name));
+            listed = mo_out_name(mo, m, mo_de_name(de));
+        }
+        k = k + 1;
+    }
+    if listed == 1 {
+        let st: i64 = mo_tree(mo, m);
+        lint_read_listed(st, mo_items(mo, m), out);
+        mo_tree_drop(mo, m)
+    }
+    out
+}
+
+// The names that the module behind the import `one` exports, or 0 when it names none. -1 when the
+// folder of the standard library is not there.
+pub fn lint_project_names(p: i64, one: i64) -> i64 {
+    let name: i64 = lint_set_name(one);
+    let mut m: i64 = lint_project_module(p, name);
+    if m < 0 && lint_set_is_std(one) == 1 {
+        if __mind_load_i64(p + 24) == 0 {
+            __mind_store_i64(p + 24, 1);
+            if mo_std_open(__mind_load_i64(p)) < 0 {
+                __mind_store_i64(p + 24, 0 - 1)
+            }
+        }
+        if __mind_load_i64(p + 24) < 0 {
+            return 0 - 1;
+        }
+        m = lint_project_module(p, name);
+    }
+    if m < 0 {
+        return 0;
+    }
+    lint_project_exports(p, m)
+}

@@ -1,0 +1,143 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: rule 2, lint::shadowing.
+// Two `let x` in one flat list of statements. A nested block is another scope, and
+// `let _` binds no name. Each scope has a number, and a table holds for each name the scope that
+// binds it now. At its end a scope puts back what was there before it.
+
+import lint_bytes;
+import lint_frame;
+import lint_tree;
+
+pub fn lint_check_shadowing(cx: i64, out: i64) -> i64 {
+    let items: i64 = lint_cx_items(cx);
+    let n: i64 = lint_len(items);
+    let mut i: i64 = 0;
+    while i < n {
+        let _w: i64 = lint_rule_shadow_walk(cx, lint_at(items, i), out);
+        i = i + 1;
+    }
+    n
+}
+
+fn lint_rule_shadow_walk(cx: i64, n: i64, out: i64) -> i64 {
+    if n == 0 {
+        return 0;
+    }
+    let k: i64 = lint_node_kind(n);
+    if k == lint_k_fn() {
+        return lint_rule_shadow_scope(cx, lint_node_list(n), out);
+    }
+    if k == lint_k_let() {
+        return lint_rule_shadow_walk(cx, lint_node_a(n), out);
+    }
+    if lint_rule_shadow_enters(k) == 0 {
+        return 0;
+    }
+    let _a: i64 = lint_rule_shadow_walk(cx, lint_node_a(n), out);
+    if lint_rule_shadow_scoped(k) == 1 {
+        let _s: i64 = lint_rule_shadow_scope(cx, lint_node_list(n), out);
+    } else {
+        if lint_node_list(n) != 0 {
+            let _l: i64 = lint_rule_shadow_each(cx, lint_node_list(n), out);
+        }
+    }
+    lint_rule_shadow_walk(cx, lint_node_b(n), out)
+}
+
+// The rule looks into every form that is not a leaf or a declaration.
+fn lint_rule_shadow_enters(k: i64) -> i64 {
+    if k < lint_k_block() {
+        return 0;
+    }
+    if k > lint_k_field() {
+        return 0;
+    }
+    1
+}
+
+// The list of a block, a branch and a loop is one scope. The arms of a `match` and the
+// arguments of a call are separate expressions.
+fn lint_rule_shadow_scoped(k: i64) -> i64 {
+    if k < lint_k_block() {
+        return 0;
+    }
+    if k > lint_k_loop() {
+        return 0;
+    }
+    1
+}
+
+fn lint_rule_shadow_each(cx: i64, list: i64, out: i64) -> i64 {
+    let n: i64 = lint_len(list);
+    let mut i: i64 = 0;
+    while i < n {
+        let _w: i64 = lint_rule_shadow_walk(cx, lint_at(list, i), out);
+        i = i + 1;
+    }
+    n
+}
+
+// The table: one word for each name of the file, 0 for a name that no scope binds.
+fn lint_rule_shadow_table(cx: i64) -> i64 {
+    if lint_cx_get(cx, 13) != 0 {
+        return lint_cx_get(cx, 13);
+    }
+    let n: i64 = lint_cx_get(cx, 12);
+    let table: i64 = __mind_alloc(n * 8 + 8);
+    let mut i: i64 = 0;
+    while i <= n {
+        __mind_store_i64(table + i * 8, 0);
+        i = i + 1;
+    }
+    lint_cx_put(cx, 13, table)
+}
+
+fn lint_rule_shadow_scope(cx: i64, list: i64, out: i64) -> i64 {
+    let scope: i64 = lint_cx_put(cx, 15, lint_cx_get(cx, 15) + 1);
+    // The place in the table and the word before, for each name that this scope binds.
+    let bound: i64 = lint_new();
+    let n: i64 = lint_len(list);
+    let mut i: i64 = 0;
+    while i < n {
+        let one: i64 = lint_at(list, i);
+        if lint_node_kind(one) == lint_k_let() {
+            let _b: i64 = lint_rule_shadow_bind(cx, one, scope, bound, out);
+        }
+        let _w: i64 = lint_rule_shadow_walk(cx, one, out);
+        i = i + 1;
+    }
+    i = 0;
+    while i < lint_len(bound) {
+        __mind_store_i64(lint_at(bound, i), lint_at(bound, i + 1));
+        i = i + 2;
+    }
+    n
+}
+
+fn lint_rule_shadow_bind(cx: i64, n: i64, scope: i64, bound: i64, out: i64) -> i64 {
+    let at: i64 = lint_node_name_lo(n);
+    let len: i64 = lint_node_name_hi(n) - lint_node_name_lo(n);
+    if len == 1 {
+        if __mind_load_i8(at) == 95 {
+            return 0;
+        }
+    }
+    let place: i64 = lint_rule_shadow_table(cx) + lint_node_number(n) * 8;
+    if __mind_load_i64(place) != scope {
+        let _p: i64 = lint_push(bound, place);
+        let _o: i64 = lint_push(bound, __mind_load_i64(place));
+        __mind_store_i64(place, scope);
+        return 0;
+    }
+    let m: i64 = lint_find_add(out, 2, lint_node_start(n), lint_node_end(n));
+    let _1: i64 = lint_text(m, "`let ");
+    let _2: i64 = lint_add_bytes(m, at, len);
+    let _3: i64 = lint_text(m, "` shadows previous binding in the same scope — rename if unintentional");
+    let h: i64 = lint_find_last_help(out);
+    let _4: i64 = lint_text(h, "rename `");
+    let _5: i64 = lint_add_bytes(h, at, len);
+    lint_text(h, "` or use `#[allow(lint::shadowing, reason = \"intentional\")]`")
+}

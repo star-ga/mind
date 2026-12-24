@@ -1,0 +1,56 @@
+// The same name twice in one scope, in nested scopes, and the forms that are no scope.
+fn one(n: i64) -> i64 {
+    let x: i64 = 1;
+    let x: i64 = x + 1;
+    let x = 3;
+    let _ = 1;
+    let _ = 2;
+    let __: i64 = 1;
+    let __: i64 = 2;
+    if n > 0 {
+        let x: i64 = 4;
+        let y: i64 = 5;
+        let y: i64 = 6;
+    } else {
+        let y: i64 = 7;
+        let y: i64 = 8;
+    }
+    for x in 0..n {
+        let z: i64 = 1;
+        let z: i64 = 2;
+    }
+    for x in 0..n {
+        let z: i64 = 1;
+        if z == 1 {
+            continue;
+        }
+        let z: i64 = 2;
+    }
+    while n > 100 || x > 100 {
+        let w: i64 = 1;
+        let w: i64 = 2;
+    }
+    let v: i64 = one(if n > 1 {
+        let a: i64 = 1;
+        let a: i64 = 2;
+        a
+    } else {
+        0
+    });
+    let m = match n {
+        1 => {
+            let c: i64 = 1;
+            let c: i64 = 2;
+            c
+        }
+        2 => 3,
+        _ => {
+            let c: i64 = 1;
+            let c: i64 = 3;
+            c
+        }
+    };
+    let Both: i64 = 1;
+    let Both: i64 = 2;
+    x + v + m
+}

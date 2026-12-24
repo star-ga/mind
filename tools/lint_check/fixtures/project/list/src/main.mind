@@ -1,0 +1,4 @@
+import util;
+fn f() -> i64 {  
+    g()
+}

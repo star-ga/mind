@@ -1,0 +1,183 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: word lists, byte buffers, byte comparisons, and the bytes of an open file.
+// A list or a buffer is one handle to three words [addr, len, cap]. A push
+// changes it in place, so a caller keeps the same handle.
+
+pub fn lint_new() -> i64 {
+    let h: i64 = __mind_alloc(24);
+    __mind_store_i64(h, 0);
+    __mind_store_i64(h + 8, 0);
+    __mind_store_i64(h + 16, 0);
+    h
+}
+
+pub fn lint_len(h: i64) -> i64 {
+    __mind_load_i64(h + 8)
+}
+
+pub fn lint_at(h: i64, i: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(h) + i * 8)
+}
+
+pub fn lint_set(h: i64, i: i64, v: i64) -> i64 {
+    __mind_store_i64(__mind_load_i64(h) + i * 8, v);
+    v
+}
+
+// The address of a block of `need` elements of `size` bytes for `h`, grown when it is full.
+pub fn lint_room(h: i64, need: i64, size: i64) -> i64 {
+    let cap: i64 = __mind_load_i64(h + 16);
+    if need <= cap {
+        return __mind_load_i64(h);
+    }
+    let mut next: i64 = cap * 2 + 16;
+    if next < need {
+        next = need;
+    }
+    let to: i64 = __mind_alloc(next * size + 8);
+    let used: i64 = __mind_load_i64(h + 8) * size;
+    let _c: i64 = lint_copy(__mind_load_i64(h), to, used);
+    __mind_store_i64(h, to);
+    __mind_store_i64(h + 16, next);
+    to
+}
+
+// How many bytes a buffer can still take without a new block.
+pub fn lint_space(h: i64) -> i64 {
+    __mind_load_i64(h + 16) - lint_len(h)
+}
+
+pub fn lint_copy(from: i64, to: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(to + i, __mind_load_i8(from + i));
+        i = i + 1;
+    }
+    n
+}
+
+// Append one word to a list.
+pub fn lint_push(h: i64, v: i64) -> i64 {
+    let n: i64 = lint_len(h);
+    let at: i64 = lint_room(h, n + 1, 8);
+    __mind_store_i64(at + n * 8, v);
+    __mind_store_i64(h + 8, n + 1);
+    n
+}
+
+// Append `n` bytes to a buffer.
+pub fn lint_add_bytes(h: i64, addr: i64, n: i64) -> i64 {
+    let len: i64 = lint_len(h);
+    let at: i64 = lint_room(h, len + n, 1);
+    let _c: i64 = lint_copy(addr, at + len, n);
+    __mind_store_i64(h + 8, len + n);
+    n
+}
+
+pub fn lint_byte(h: i64, b: i64) -> i64 {
+    let len: i64 = lint_len(h);
+    let at: i64 = lint_room(h, len + 1, 1);
+    __mind_store_i8(at + len, b);
+    __mind_store_i64(h + 8, len + 1);
+    b
+}
+
+pub fn lint_text(h: i64, s: String) -> i64 {
+    lint_add_bytes(h, s.addr, s.len)
+}
+
+// Append a number that is not negative, in decimal.
+pub fn lint_num(h: i64, n: i64) -> i64 {
+    if n >= 10 {
+        let _r: i64 = lint_num(h, n / 10);
+    }
+    lint_byte(h, 48 + n % 10)
+}
+
+// 1 when the `n` bytes at `a` and `b` are the same.
+pub fn lint_same(a: i64, b: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut same: i64 = 1;
+    while i < n {
+        if __mind_load_i8(a + i) != __mind_load_i8(b + i) {
+            same = 0;
+            i = n;
+        }
+        i = i + 1;
+    }
+    same
+}
+
+// 1 when the bytes [lo, hi) of `src` are the text `s`.
+pub fn lint_is(src: i64, lo: i64, hi: i64, s: String) -> i64 {
+    if hi - lo != s.len {
+        return 0;
+    }
+    lint_same(src + lo, s.addr, hi - lo)
+}
+
+// 1 for an ASCII letter, a digit or `_`.
+pub fn lint_word_byte(b: i64) -> i64 {
+    if b == 95 {
+        return 1;
+    }
+    if b >= 97 {
+        return if b <= 122 {
+            1
+        } else {
+            0
+        };
+    }
+    if b >= 65 {
+        return if b <= 90 {
+            1
+        } else {
+            0
+        };
+    }
+    if b >= 48 {
+        return if b <= 57 {
+            1
+        } else {
+            0
+        };
+    }
+    0
+}
+
+// Write a buffer to a file descriptor. 1 when all of it is written, else 0.
+pub fn lint_flush(fd: i64, h: i64) -> i64 {
+    let n: i64 = lint_len(h);
+    let mut done: i64 = 0;
+    while done < n {
+        let w: i64 = __mind_write(fd, __mind_load_i64(h) + done, n - done, 0 - 1);
+        if w <= 0 {
+            return 0;
+        }
+        done = done + w;
+    }
+    1
+}
+
+// Add the bytes of an open file to a buffer, up to its end, and a zero byte behind them. 0, or
+// -5 when a read fails: the call gives no number.
+pub fn lint_fill(fd: i64, h: i64) -> i64 {
+    let mut n: i64 = 1;
+    while n > 0 {
+        if lint_space(h) < 16 {
+            let _r: i64 = lint_room(h, lint_len(h) + 65536, 1);
+        }
+        n = __mind_read(fd, __mind_load_i64(h) + lint_len(h), lint_space(h) - 8, 0 - 1);
+        if n > 0 {
+            __mind_store_i64(h + 8, lint_len(h) + n)
+        }
+    }
+    __mind_store_i8(__mind_load_i64(h) + lint_len(h), 0);
+    if n < 0 {
+        return 0 - 5;
+    }
+    0
+}

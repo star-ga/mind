@@ -1,0 +1,17 @@
+// TRAP: a NaN x in float_error stops the program with exit status 79.
+import std.string;
+import std.io;
+import std.bignum;
+import std.rational;
+import std.bignum_float;
+
+fn main() -> i64 {
+    let armed: String = "armed\n";
+    let one: BigInt = big_one();
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, 9221120237041090560);
+    let x: f64 = __mind_bits_to_f64(__mind_load_i64(cell));
+    print_bytes(string_addr(armed), string_len(armed));
+    let never: Rat = float_error(x, one, one, 0, 64);
+    0
+}

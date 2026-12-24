@@ -1,0 +1,218 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: `--fix`. A file with no verdict is named and stays as it is, and the exit status is 3
+// then. Each other file is read, fixed, compared with its old text by the guard and written, in path
+// order. The last pass reads the files again and counts the findings that have no fix.
+// Words of a fix run: 0 the file set, 1 the configuration, 2 the findings of each record,
+// 3 the files written, 4 the exit status so far: 1 after a file that could not be read or
+// written, 3 after one that has no verdict any more, 5 the guard.
+
+import lint_adapter;
+import lint_bytes;
+import lint_edit;
+import lint_file;
+import lint_frame;
+import lint_guard;
+import lint_judge;
+import lint_link;
+import lint_path;
+import lint_refuse;
+import lint_rule_whitespace;
+import lint_run;
+import lint_scope;
+import lint_tree;
+import lint_write;
+
+fn lint_fix_new(s: i64, config: i64) -> i64 {
+    let w: i64 = __mind_alloc(48);
+    __mind_store_i64(w, s);
+    __mind_store_i64(w + 8, config);
+    __mind_store_i64(w + 16, lint_new());
+    __mind_store_i64(w + 24, 0);
+    __mind_store_i64(w + 32, 0);
+    __mind_store_i64(w + 40, lint_guard_new(lint_set_parser(s)));
+    w
+}
+fn lint_fix_record(w: i64, i: i64) -> i64 {
+    lint_at(lint_set_files(__mind_load_i64(w)), i)
+}
+fn lint_fix_count(w: i64) -> i64 {
+    lint_len(lint_set_files(__mind_load_i64(w)))
+}
+
+fn lint_fix_error(w: i64, path: i64, what: i64) -> i64 {
+    let m: i64 = lint_say_text("error[check]: ", path, ": ");
+    let _b: i64 = lint_add_bytes(m, lint_path_at(what), lint_len(what));
+    let _n: i64 = lint_byte(m, 10);
+    let _w: i64 = lint_flush(2, m);
+    __mind_store_i64(w + 32, __mind_load_i64(w + 32) | 1);
+    0
+}
+
+// The findings of record `i` for the bytes `text`; a text that is known is not read twice.
+fn lint_fix_lint(w: i64, i: i64, text: i64) -> i64 {
+    let r: i64 = lint_fix_record(w, i);
+    let cx: i64 = lint_set_cx(r);
+    if lint_fix_is_text(text, lint_cx_src(cx), lint_cx_len(cx)) == 1 {
+        return lint_at(__mind_load_i64(w + 16), i);
+    }
+    let next: i64 = lint_cx_new(lint_path_at(text), lint_len(text));
+    let _r: i64 = lint_read_read(lint_set_parser(__mind_load_i64(w)), next);
+    __mind_store_i64(r + 16, next);
+    let _j: i64 = lint_judge_imports(__mind_load_i64(w), r);
+    // Another program can write the file while this one runs.
+    if lint_cx_undecided(next) != 0 {
+        let _v: i64 = lint_flush(2, lint_run_no_verdict(r));
+        __mind_store_i64(w + 32, 3)
+    }
+    lint_set(__mind_load_i64(w + 16), i, lint_run_file(r, __mind_load_i64(w + 8)))
+}
+
+fn lint_fix_is_text(text: i64, at: i64, len: i64) -> i64 {
+    if lint_len(text) != len {
+        return 0;
+    }
+    lint_same(lint_path_at(text), at, len)
+}
+
+// `text` with the fixes of its findings, or 0 when no fix changes it.
+fn lint_fix_pass(w: i64, i: i64, text: i64) -> i64 {
+    let found: i64 = lint_fix_lint(w, i, text);
+    let cx: i64 = lint_set_cx(lint_fix_record(w, i));
+    let edits: i64 = lint_new();
+    let mut k: i64 = 0;
+    while k < lint_len(found) {
+        let d: i64 = lint_at(found, k);
+        if lint_rule_can_fix(cx, d) == 1 {
+            let _e: i64 = lint_push(edits, lint_edit_new(lint_find_start(d), lint_find_end(d), 0, 0));
+        }
+        k = k + 1;
+    }
+    let why: i64 = lint_new();
+    let next: i64 = lint_edit_apply(lint_path_at(text), lint_len(text), edits, why);
+    if next == 0 {
+        return lint_fix_error(w, lint_set_path(lint_fix_record(w, i)), why);
+    }
+    if lint_fix_is_text(next, lint_path_at(text), lint_len(text)) == 1 {
+        return 0;
+    }
+    next
+}
+
+// The text of a file, or 0 after an error.
+fn lint_fix_read(w: i64, path: i64) -> i64 {
+    let text: i64 = lint_new();
+    let r: i64 = lint_file_read(path, text);
+    if r < 0 {
+        return lint_fix_error(w, path, lint_file_reason(lint_path_new("cannot read: "), r));
+    }
+    if lint_path_utf8(text) == 0 {
+        return lint_fix_error(w, path, lint_path_new("cannot read: stream did not contain valid UTF-8"));
+    }
+    text
+}
+
+// Fix one file. The new text must need no second fix, and the guard in the write must find the same
+// program in it, else it is not written.
+fn lint_fix_file(w: i64, i: i64) -> i64 {
+    let path: i64 = lint_set_path(lint_fix_record(w, i));
+    let text: i64 = lint_fix_read(w, path);
+    if text == 0 {
+        return 0;
+    }
+    let next: i64 = lint_fix_pass(w, i, text);
+    if next == 0 {
+        return 0;
+    }
+    if lint_fix_pass(w, i, next) != 0 {
+        return lint_fix_error(w, path, lint_path_new("the fixed text is not stable, the file is not changed"));
+    }
+    let to: i64 = lint_link_target(path);
+    if to == 0 {
+        return lint_fix_error(w, path, lint_path_new("cannot write: the system does not name the file behind this link"));
+    }
+    let failed: i64 = lint_write_file(__mind_load_i64(w + 40), to, text, next);
+    if failed != 0 {
+        return lint_fix_error(w, path, failed);
+    }
+    __mind_store_i64(w + 24, __mind_load_i64(w + 24) + 1);
+    1
+}
+
+// The findings that stay, over the files as they are now.
+fn lint_fix_remaining(w: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut n: i64 = 0;
+    while i < lint_fix_count(w) {
+        let text: i64 = lint_fix_read(w, lint_set_path(lint_fix_record(w, i)));
+        if text != 0 {
+            n = n + lint_fix_no_fix(w, i, lint_fix_lint(w, i, text));
+        }
+        i = i + 1;
+    }
+    n
+}
+
+fn lint_fix_no_fix(w: i64, i: i64, found: i64) -> i64 {
+    let cx: i64 = lint_set_cx(lint_fix_record(w, i));
+    let mut k: i64 = 0;
+    let mut n: i64 = 0;
+    while k < lint_len(found) {
+        n = n + 1 - lint_rule_can_fix(cx, lint_at(found, k));
+        k = k + 1;
+    }
+    n
+}
+
+fn lint_fix_plural(m: i64, n: i64, word: String) -> i64 {
+    let _n: i64 = lint_num(m, n);
+    let _w: i64 = lint_text(m, word);
+    if n == 1 {
+        return 0;
+    }
+    lint_text(m, "s")
+}
+
+// The first lint of every record.
+fn lint_fix_lint_all(w: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < lint_fix_count(w) {
+        let r: i64 = lint_fix_record(w, i);
+        let _f: i64 = lint_push(__mind_load_i64(w + 16), lint_run_file(r, __mind_load_i64(w + 8)));
+        i = i + 1;
+    }
+    i
+}
+
+// Fix the files of the run and say how many. The result is the exit status.
+pub fn lint_fix_run(s: i64, config: i64) -> i64 {
+    let w: i64 = lint_fix_new(s, config);
+    if lint_run_open(s) > 0 {
+        __mind_store_i64(w + 32, 3)
+    }
+    let _a: i64 = lint_fix_lint_all(w);
+    let mut i: i64 = 0;
+    while i < lint_fix_count(w) {
+        let _f: i64 = lint_fix_file(w, i);
+        i = i + 1;
+    }
+    let left: i64 = lint_fix_remaining(w);
+    let m: i64 = lint_new();
+    let _1: i64 = lint_text(m, "Fixed ");
+    let _2: i64 = lint_fix_plural(m, __mind_load_i64(w + 24), " file");
+    let _3: i64 = lint_text(m, ", ");
+    let _4: i64 = lint_fix_plural(m, left, " unfixable diagnostic");
+    let _5: i64 = lint_text(m, " remaining.\n");
+    if lint_flush(1, m) == 0 {
+        return 3;
+    }
+    if __mind_load_i64(w + 32) > 0 {
+        return __mind_load_i64(w + 32);
+    }
+    if left > 0 {
+        return 1;
+    }
+    0
+}

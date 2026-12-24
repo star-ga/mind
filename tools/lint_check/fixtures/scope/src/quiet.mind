@@ -1,0 +1,7 @@
+enum helper_enum {
+    A,
+}
+type main = i64;
+struct Never {
+    x: i64,
+}

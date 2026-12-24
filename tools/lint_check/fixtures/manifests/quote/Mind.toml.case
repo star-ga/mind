@@ -1,0 +1,7 @@
+[package]
+name = "p"
+version = "0.1.0"
+
+[mindcraft.rules]
+"lint::trailing_whitespace" = "error"
+"lint::shadowing" = "off

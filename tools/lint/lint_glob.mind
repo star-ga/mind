@@ -1,0 +1,81 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: file name patterns of the configuration overrides.
+// `*` takes any bytes but a separator, `**` takes separators too and swallows one
+// separator after it, `?` takes one byte that is no separator. `/` and `\` separate.
+// The pattern is read once. A mark for each place in the text tells whether the pattern so
+// far can end there, so the time grows with the two lengths and never with the stars.
+
+fn lint_glob_sep(b: i64) -> i64 {
+    if b == 47 || b == 92 {
+        return 1;
+    }
+    0
+}
+
+fn lint_glob_byte(at: i64, len: i64, i: i64) -> i64 {
+    if i >= len {
+        return 0 - 1;
+    }
+    __mind_load_i8(at + i)
+}
+
+// A star: each marked place marks the next one, too. `deep` = 1 goes over separators.
+fn lint_glob_spread(marks: i64, txt: i64, m: i64, deep: i64) -> i64 {
+    let mut t: i64 = 0;
+    while t < m {
+        if __mind_load_i8(marks + t) == 1 {
+            if deep == 1 || lint_glob_sep(__mind_load_i8(txt + t)) == 0 {
+                __mind_store_i8(marks + t + 1, 1)
+            }
+        }
+        t = t + 1;
+    }
+    t
+}
+
+// One byte `c` of the pattern: a mark moves on when the byte of the text fits.
+fn lint_glob_step(marks: i64, txt: i64, m: i64, c: i64) -> i64 {
+    let mut t: i64 = m;
+    while t > 0 {
+        let b: i64 = __mind_load_i8(txt + t - 1);
+        let mut on: i64 = __mind_load_i8(marks + t - 1);
+        if c == 63 && lint_glob_sep(b) == 1 || c != 63 && c != b {
+            on = 0;
+        }
+        __mind_store_i8(marks + t, on);
+        t = t - 1;
+    }
+    __mind_store_i8(marks, 0);
+    t
+}
+
+// 1 when the pattern [pat, pat + n) matches the whole text [txt, txt + m).
+pub fn lint_glob_match(pat: i64, n: i64, txt: i64, m: i64) -> i64 {
+    let marks: i64 = __mind_alloc(m + 1);
+    let mut i: i64 = 0;
+    while i <= m {
+        __mind_store_i8(marks + i, 0);
+        i = i + 1;
+    }
+    __mind_store_i8(marks, 1);
+    let mut p: i64 = 0;
+    while p < n {
+        let c: i64 = __mind_load_i8(pat + p);
+        if c != 42 {
+            let _b: i64 = lint_glob_step(marks, txt, m, c);
+            p = p + 1;
+        } else {
+            let deep: i64 = if lint_glob_byte(pat, n, p + 1) == 42 {
+                1
+            } else {
+                0
+            };
+            let _s: i64 = lint_glob_spread(marks, txt, m, deep);
+            p = p + 1 + deep * (1 + lint_glob_sep(lint_glob_byte(pat, n, p + 2)));
+        }
+    }
+    __mind_load_i8(marks + m)
+}

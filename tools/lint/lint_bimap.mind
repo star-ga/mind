@@ -1,0 +1,246 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: the tables of `#[bimap]`. The compiler makes functions from a right table, and it
+// drops the whole module when one table is wrong. The front gives a table as it is written, and
+// the module system tests none, so this file answers for both. It knows the parser.
+// Words of a reading: 0 the parser state, 1 the functions of the source, 2 the functions made.
+
+import front_buf;
+import front_kinds;
+import front_names;
+import front_nodes;
+import front_state;
+import lint_bytes;
+import lint_path;
+import lint_sort;
+
+fn lint_bimap_text(st: i64, id: i64) -> i64 {
+    lint_path_from(stab_addr(st_stab(st), id), stab_len(st_stab(st), id))
+}
+
+// 1 when one of the attributes `list` has the name `word`.
+pub fn lint_bimap_marked(st: i64, list: i64, word: String) -> i64 {
+    let mut i: i64 = 0;
+    while i < ivec_len(list) {
+        let name: i64 = node_a(st, ivec_get(list, i));
+        if lint_is(stab_addr(st_stab(st), name), 0, stab_len(st_stab(st), name), word) == 1 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// 1 for a table: an enum or a constant with the attribute.
+fn lint_bimap_is(st: i64, n: i64) -> i64 {
+    let k: i64 = node_kind(st, n);
+    if (k - nk_enum_def()) * (k - nk_const()) != 0 {
+        return 0;
+    }
+    lint_bimap_marked(st, node_d(st, n), "bimap")
+}
+
+fn lint_bimap_has(list: i64, name: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < lint_len(list) {
+        let one: i64 = lint_at(list, i);
+        if lint_len(one) - lint_len(name) == 0 && lint_same(lint_path_at(one), lint_path_at(name), lint_len(name)) == 1 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// 1 when two texts of the list are equal.
+fn lint_bimap_twice(list: i64) -> i64 {
+    let n: i64 = lint_len(list);
+    if lint_len(lint_sort_names(list)) < n {
+        return 1;
+    }
+    0
+}
+
+// The name of an enum gets a `_` before each capital letter but the first letter, that of a
+// constant only after a small letter.
+fn lint_bimap_base(name: i64, constant: i64) -> i64 {
+    let to: i64 = lint_new();
+    let mut before: i64 = 0;
+    let mut i: i64 = 0;
+    while i < lint_len(name) {
+        let b: i64 = __mind_load_i8(lint_path_at(name) + i);
+        if b >= 65 && b <= 90 {
+            if i > 0 && (constant == 0 || before >= 97 && before <= 122) {
+                lint_byte(to, 95)
+            }
+            lint_byte(to, b + 32)
+        } else {
+            lint_byte(to, b)
+        }
+        before = b;
+        i = i + 1;
+    }
+    to
+}
+
+// Make one function. 1 when the source has a function with this name.
+fn lint_bimap_make(w: i64, head: String, base: i64, tail: String) -> i64 {
+    let name: i64 = lint_path_new(head);
+    lint_add_bytes(name, lint_path_at(base), lint_len(base));
+    lint_text(name, tail);
+    lint_push(__mind_load_i64(w + 16), name);
+    lint_bimap_has(__mind_load_i64(w + 8), name)
+}
+
+// Make the functions of a table. `texts` = 1: its keys are texts. 1 when a name is taken.
+fn lint_bimap_names(w: i64, base: i64, texts: i64) -> i64 {
+    let count: i64 = lint_path_from(lint_path_at(base), lint_len(base));
+    lint_text(count, "_count");
+    if lint_bimap_has(__mind_load_i64(w + 16), count) == 1 {
+        return 1;
+    }
+    let mut bad: i64 = lint_bimap_make(w, "", base, "_count");
+    if texts == 1 {
+        bad = bad + lint_bimap_make(w, "", base, "_value") + lint_bimap_make(w, "", base, "_key");
+        bad = bad + lint_bimap_make(w, "__bimap_", base, "_key_idx") + lint_bimap_make(w, "__bimap_", base, "_value_idx");
+    } else {
+        bad = bad + lint_bimap_make(w, "", base, "_to_str") + lint_bimap_make(w, "", base, "_from_str");
+    }
+    if bad > 0 {
+        return 1;
+    }
+    0
+}
+
+// A text, also one of bytes: the compiler takes both.
+fn lint_bimap_is_text(st: i64, n: i64) -> i64 {
+    if node_kind(st, n) - nk_lit_str() == 0 {
+        return 1;
+    }
+    0
+}
+
+// 1 when the table of an enum is wrong: no variant, one with a payload, one with a value that
+// is no text, or two with one text.
+fn lint_bimap_enum(w: i64, n: i64) -> i64 {
+    let st: i64 = __mind_load_i64(w);
+    let list: i64 = node_c(st, n);
+    let texts: i64 = lint_new();
+    let mut i: i64 = 0;
+    while i < ivec_len(list) {
+        let v: i64 = ivec_get(list, i);
+        let value: i64 = node_d(st, v);
+        if ivec_len(node_b(st, v)) + ivec_len(node_c(st, v)) > 0 {
+            return 1;
+        }
+        let mut text: i64 = node_a(st, v);
+        if value > 0 {
+            if lint_bimap_is_text(st, value) == 0 {
+                return 1;
+            }
+            text = node_a(st, value);
+        }
+        lint_push(texts, lint_bimap_text(st, text));
+        i = i + 1;
+    }
+    if i == 0 || lint_bimap_twice(texts) == 1 {
+        return 1;
+    }
+    lint_bimap_names(w, lint_bimap_base(lint_bimap_text(st, node_a(st, n)), 0), 0)
+}
+
+// The key of a row as a text, or 0 for one that no table can have.
+fn lint_bimap_key(st: i64, n: i64, texts: i64) -> i64 {
+    if texts == 1 && lint_bimap_is_text(st, n) == 1 {
+        return lint_bimap_text(st, node_a(st, n));
+    }
+    if texts == 1 || node_kind(st, n) - nk_lit_int() != 0 || node_a(st, n) < 0 || node_a(st, n) > 4294967295 {
+        return 0;
+    }
+    let key: i64 = lint_new();
+    lint_num(key, node_a(st, n));
+    key
+}
+
+// 1 when the table of a constant is wrong: a type, no list of pairs, no row, a key or a value of
+// another kind, or one of them twice.
+fn lint_bimap_const(w: i64, n: i64) -> i64 {
+    let st: i64 = __mind_load_i64(w);
+    let value: i64 = node_c(st, n);
+    if node_b(st, n) > 0 || node_kind(st, value) - nk_array_lit() != 0 || ivec_len(node_a(st, value)) == 0 {
+        return 1;
+    }
+    let rows: i64 = node_a(st, value);
+    let keys: i64 = lint_new();
+    let texts: i64 = lint_new();
+    let mut form: i64 = 0;
+    let mut i: i64 = 0;
+    while i < ivec_len(rows) {
+        let row: i64 = ivec_get(rows, i);
+        if node_kind(st, row) - nk_tuple() != 0 || ivec_len(node_a(st, row)) != 2 {
+            return 1;
+        }
+        let left: i64 = ivec_get(node_a(st, row), 0);
+        let right: i64 = ivec_get(node_a(st, row), 1);
+        if i == 0 {
+            form = lint_bimap_is_text(st, left);
+        }
+        let key: i64 = lint_bimap_key(st, left, form);
+        if key == 0 || lint_bimap_is_text(st, right) == 0 {
+            return 1;
+        }
+        lint_push(keys, key);
+        lint_push(texts, lint_bimap_text(st, node_a(st, right)));
+        i = i + 1;
+    }
+    if lint_bimap_twice(keys) + lint_bimap_twice(texts) > 0 {
+        return 1;
+    }
+    lint_bimap_names(w, lint_bimap_base(lint_bimap_text(st, node_a(st, n)), 1), form)
+}
+
+// Read the tables of the items `items` and put the names of the functions that they make into
+// `made`. 1 when the compiler refuses one of them.
+pub fn lint_bimap_read(st: i64, items: i64, made: i64) -> i64 {
+    let mut tables: i64 = 0;
+    let mut i: i64 = 0;
+    while i < ivec_len(items) {
+        tables = tables + lint_bimap_is(st, ivec_get(items, i));
+        i = i + 1;
+    }
+    if tables == 0 {
+        return 0;
+    }
+    let w: i64 = __mind_alloc(24);
+    __mind_store_i64(w, st);
+    __mind_store_i64(w + 8, lint_new());
+    __mind_store_i64(w + 16, made);
+    i = 0;
+    while i < ivec_len(items) {
+        let n: i64 = ivec_get(items, i);
+        if node_kind(st, n) - nk_fn_def() == 0 {
+            // Only the compiler may write this mark.
+            if lint_bimap_marked(st, node_f(st, n), "__bimap_generated") == 1 {
+                return 1;
+            }
+            lint_push(__mind_load_i64(w + 8), lint_bimap_text(st, node_a(st, n)))
+        }
+        i = i + 1;
+    }
+    let mut bad: i64 = 0;
+    i = 0;
+    while i < ivec_len(items) && bad == 0 {
+        let n: i64 = ivec_get(items, i);
+        if lint_bimap_is(st, n) == 1 {
+            bad = if node_kind(st, n) - nk_const() == 0 {
+                lint_bimap_const(w, n)
+            } else {
+                lint_bimap_enum(w, n)
+            };
+        }
+        i = i + 1;
+    }
+    bad
+}
