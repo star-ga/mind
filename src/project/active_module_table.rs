@@ -465,6 +465,22 @@ pub(crate) fn symbol_visible(owner: Option<&str>, name: &str) -> bool {
     })
 }
 
+/// Whether a module that `owner` imports exports `name`: a list of `owner` can give it on.
+#[cfg(feature = "ffi-c-user")]
+pub(crate) fn imported_name(owner: Option<&str>, name: &str) -> bool {
+    ACTIVE_RESOLVED_IMPORTS.with(|resolved| {
+        let captured = captured_import_targets_from_map(resolved.borrow().as_ref(), owner);
+        ACTIVE.with(|active| {
+            let table = active.borrow();
+            let owners = table
+                .iter()
+                .flat_map(|t| t.exported_symbol_candidate_refs(name));
+            let mut others = owners.filter(|module| owner != Some(*module));
+            others.any(|module| bare_module_visible(module, owner, &captured))
+        })
+    })
+}
+
 /// Whether `owner` sees `name` only in modules that have it without `pub`.
 pub(crate) fn only_unshown(owner: Option<&str>, name: &str) -> bool {
     ACTIVE_RESOLVED_IMPORTS.with(|resolved| {

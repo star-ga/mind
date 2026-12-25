@@ -27,15 +27,17 @@ use common::{gate, require_mindc, scratch_dir};
 const HEAD: &str = "[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n\
                     [build]\nentry = \"src/main.mind\"\n";
 
-/// A new folder with `files` and a manifest that lists the C files `c`.
+/// A new folder with `files` and a manifest that lists the C files `c`, and `run` when a file has it.
 fn case(name: &str, c: &str, files: &[(&str, &str)]) -> PathBuf {
     let dir = scratch_dir("project_c_code").join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join(".git")).expect("project boundary");
-    let manifest = format!(
-        "{HEAD}\n[targets.cpu]\nbackend = \"cpu\"\nnative_sources = [{c}]\n\n\
-                 [exports]\nc_abi = [\"run\"]\n"
-    );
+    let exports = match files.iter().any(|(_, text)| text.contains("fn run(")) {
+        true => "\n[exports]\nc_abi = [\"run\"]\n",
+        false => "",
+    };
+    let manifest =
+        format!("{HEAD}\n[targets.cpu]\nbackend = \"cpu\"\nnative_sources = [{c}]\n{exports}");
     for (path, text) in files.iter().chain([&("Mind.toml", manifest.as_str())]) {
         let path = dir.join(path);
         std::fs::create_dir_all(path.parent().expect("a folder")).expect("folder");

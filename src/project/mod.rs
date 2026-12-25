@@ -77,6 +77,7 @@ pub(crate) mod program_names;
 #[cfg(feature = "cross-module-imports")]
 mod resolution_guards;
 mod runtime_link;
+mod sibling_exports;
 #[cfg(feature = "cross-module-imports")]
 pub mod single_file_scope;
 pub(crate) mod source_snapshot;
@@ -1393,6 +1394,7 @@ pub fn compile_project_sibling_objects(
         let name = src_path.to_string_lossy().into_owned();
         let _module_path_guard = crate::qualified_enums::ModuleGuard::install(source.module_path());
         let prod = substrate_link::compile_object_source(text, &name, &sub_opts, "sibling module")?;
+        let prod = sibling_exports::own(prod, false, &[]);
         #[cfg(feature = "autodiff")]
         let sub_mlir = lower_to_mlir_with_entry(&prod.ir, prod.grad.as_ref(), true)
             .map_err(|e| anyhow!("sibling MLIR lowering for {}: {e}", source.module_path()))?;
@@ -1660,7 +1662,6 @@ fn compile_sources(
             println!("  Compiling: {}", source.display());
         }
 
-        // Check if this is the entry point
         let source_canonical = source
             .canonicalize()
             .unwrap_or_else(|_| source.to_path_buf());
@@ -1672,7 +1673,6 @@ fn compile_sources(
         );
 
         let _linkage_guard = private_linkage::install(linkage_plan.get(source));
-        // Compile with appropriate mode
         let outcome = compile_single_source(
             source,
             source_code,
@@ -2091,8 +2091,8 @@ fn compile_single_source(
     // object — the build/run path must never emit a silently-wrong object where
     // the `--emit-shared` single-file path fails loud.
     reject_runnable_blockers(&products.runnable_blockers, source_code, source)?;
+    let products = sibling_exports::own(products, is_entry, &opts.manifest_exports);
 
-    // Use mlir-build if available
     #[cfg(feature = "mlir-build")]
     {
         use crate::eval::mlir_build;
