@@ -238,6 +238,12 @@ fn step(instr: &Instr, v: &Values, leaves: &Values) -> Option<(ValueId, Dense)> 
                 BinOp::Sub => |a, b| a - b,
                 BinOp::Mul => |a, b| a * b,
                 BinOp::Div => |a, b| a / b,
+                BinOp::Lt => |a, b| f64::from(a < b),
+                BinOp::Le => |a, b| f64::from(a <= b),
+                BinOp::Gt => |a, b| f64::from(a > b),
+                BinOp::Ge => |a, b| f64::from(a >= b),
+                BinOp::Eq => |a, b| f64::from(a == b),
+                BinOp::Ne => |a, b| f64::from(a != b),
                 other => panic!("no reference for {other:?}"),
             };
             (dst, broadcast(&v[lhs], &v[rhs], f))

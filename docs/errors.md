@@ -679,6 +679,17 @@ These forms build in 0.10. Each one gives one line on stderr, once in a run, and
 A link to a folder in a path dependency is followed when it stays inside the dependency, and refused when it leads
 outside.
 
+## Autodiff refusals
+
+`mindc --autodiff` reports a program that it cannot differentiate as `E4001`,
+with no partial result. For a `while`/`for` loop on the path from an input to
+the output the text is `autodiff cannot differentiate through a while/for loop:
+` followed by the cause and what to write, one of the reasons of the table in
+[`docs/autodiff.md`](./autodiff.md#counted-loops).
+
+A `match` that the lowering cannot take is refused before that, with the code
+that a build gives for it, such as `lower::match_pattern_unsupported`.
+
 ## Runtime trap exit codes
 
 A compiled MIND program that hits one of these runtime traps terminates at once

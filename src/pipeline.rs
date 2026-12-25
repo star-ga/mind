@@ -532,6 +532,11 @@ fn compile_source_with_name_and_limits(
             .func
             .as_deref()
             .ok_or(CompileError::MissingFunctionName)?;
+        // The IR holds the last arm of a `match` that the lowering cannot take.
+        let wrong = crate::eval::abi_gate::check_match_runnable(&module, source, source_name);
+        if !wrong.is_empty() {
+            return Err(CompileError::TypeError(wrong));
+        }
         let grad = autodiff::differentiate_function(primal, func)?;
         Some(grad)
     } else {

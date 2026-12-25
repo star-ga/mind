@@ -61,14 +61,23 @@ pub fn differentiate_with_options(
     opts: GradientOptions,
 ) -> Result<GradientResult, AutodiffError> {
     let primal = primal::select(module, fn_name)?;
-    let module = primal.as_ref();
-    let output = primal::result(module)?;
+    let given = primal.as_ref();
+    let output = primal::result(given)?;
 
     if opts.verify_gradients {
-        ir::verify_module(module).map_err(|e| AutodiffError::Verification(e.to_string()))?;
+        ir::verify_module(given).map_err(|e| AutodiffError::Verification(e.to_string()))?;
     }
+    // A counted loop on the path becomes straight code, in a copy.
+    #[cfg(feature = "std-surface")]
+    let straight = super::unroll::counted(given, output)?;
+    #[cfg(feature = "std-surface")]
+    let module = straight.as_ref();
+    #[cfg(not(feature = "std-surface"))]
+    let module = given;
 
     let mut builder = GradientBuilder::new(module);
+    // The keys stay the values of the caller's module.
+    builder.leaves.retain(|id| id.0 < given.next_id);
     builder.refuse_opaque(output)?;
     builder.seed_output(output);
     builder.propagate_gradients()?;

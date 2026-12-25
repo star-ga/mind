@@ -507,7 +507,7 @@ fn cse_binops(instrs: &mut Vec<Instr>) {
 /// `If.merges` (`then_val`/`else_val`) or `While.init_ids`, which ARE visited here. Used
 /// by [`remap_operands`] to rename a value id everywhere it is *used* (never at a def).
 #[cfg(feature = "std-surface")]
-fn for_each_operand_mut(instr: &mut Instr, mut f: impl FnMut(&mut ValueId)) {
+pub(crate) fn for_each_operand_mut(instr: &mut Instr, mut f: impl FnMut(&mut ValueId)) {
     use crate::ir::Instr as I;
     match instr {
         I::ConstI64(_, _)
