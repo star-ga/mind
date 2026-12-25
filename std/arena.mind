@@ -154,17 +154,14 @@ pub fn arena_free(a: i64) -> i64 {
 // three files compiles alone.
 // ---------------------------------------------------------------------------
 
-// The slot `past` of a table of three. The language ends the program for an
-// index outside an array: exit status 77 on both back ends, no output.
-fn arena_bounds_past(past: i64) -> i64 {
-    let slots: [i64; 3] = [0, 0, 0];
-    return slots[past];
-}
-
-// std_bounds_stop — end the program with the exit status 77. It does not
-// return.
+// std_bounds_stop — end the program with the exit status 77 and no output. It
+// does not return: no list of arguments has a slot below 0, and both back ends
+// ask the index before they read. An index outside a fixed array is the same
+// stop, but LLVM 18 takes no module with an array and a function with two
+// returns.
 pub fn std_bounds_stop() -> i64 {
-    arena_bounds_past(3)
+    let _ = __mind_argv(-1);
+    0
 }
 
 // std_bounds_index — `i` when 0 <= i < len. Every other pair ends the program
