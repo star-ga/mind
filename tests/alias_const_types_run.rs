@@ -14,7 +14,7 @@
 ))]
 
 mod common;
-use common::project_parity::{assert_both, eval_passes};
+use common::project_parity::{assert_both, assert_refused, eval_passes};
 
 /// An imported alias with the name of a type parameter does not take its place. Red when the
 /// bare alias is read without a look at the type parameters.
@@ -154,9 +154,27 @@ fn a_quotient_of_an_unsigned_constant_keeps_the_sign_of_its_place() {
     assert_both("quotient_imported", far, dep, 1);
 }
 
-/// `-1` is a mark for "none" in an unsigned place: `==` finds the word that `as u64` made of it,
-/// and so does a pattern `-1`. Red when `==` compares the two numbers, or when the arm is taken
-/// out.
+/// `main` compares an unsigned value with a mark below 0: it is refused. With `cast` in the place of
+/// `mark` it compares the word that `as u64` makes of the mark, and `score()` is `expected`.
+fn mark_with_a_cast(
+    stem: &str,
+    main: &str,
+    (mark, cast): (&str, &str),
+    dep: &[(&str, &str)],
+    expected: i64,
+) {
+    assert!(main.contains(mark), "{stem}: positive control");
+    assert_refused(stem, main, dep, &["E2001", "is never below 0"]);
+    assert_both(
+        &format!("{stem}_cast"),
+        &main.replace(mark, cast),
+        dep,
+        expected,
+    );
+}
+
+/// `-1` is a mark for "none" in an unsigned place: the program writes the cast where it asks for it,
+/// for the number is below 0 and no `u64` is. A signed variable compares as a number.
 #[test]
 fn a_mark_below_zero_is_found_in_an_unsigned_place() {
     let find = |ty: &str| {
@@ -165,29 +183,46 @@ fn a_mark_below_zero_is_found_in_an_unsigned_place() {
     for ty in ["u64", "usize"] {
         let main = format!(
             "const NONE = -1\n{}fn score() -> i64 {{ let r = find(1)\n    \
-             if r != NONE || find(9) == NONE {{ return 2 }}\n    \
+             if r != NONE {{ return 2 }}\n    if find(9) == NONE {{ return 3 }}\n    \
              if r == NONE {{ return 1 }}\n    return 0 }}\n",
             find(ty)
         );
-        assert_both(&format!("mark_{ty}"), &main, &[], 1);
+        let cast = format!("NONE as {ty} {{");
+        mark_with_a_cast(&format!("mark_{ty}"), &main, ("NONE {", &cast), &[], 1);
         let main = main
             .replace("const NONE = -1", "import marks")
             .replace("NONE", "marks.NONE");
         let marks: &[(&str, &str)] = &[("marks", "pub const NONE = -1\n")];
-        assert_both(&format!("mark_{ty}_imported"), &main, marks, 1);
+        let cast = format!("marks.NONE as {ty} {{");
+        let forms = ("marks.NONE {", cast.as_str());
+        mark_with_a_cast(&format!("mark_{ty}_imported"), &main, forms, marks, 1);
         let main = format!(
             "const NONE = -1\n{}fn score() -> i64 {{ match find(1) {{ -1 => 1, _ => 0 }} }}\n",
             find(ty)
         );
-        assert_both(&format!("mark_{ty}_pattern"), &main, &[], 1);
+        let forms = ("{ -1 =>", "{ 18446744073709551615 =>");
+        mark_with_a_cast(&format!("mark_{ty}_pattern"), &main, forms, &[], 1);
     }
-    for (stem, test) in [
-        ("mark_written", "if r == -1 { return 1 }"),
-        ("mark_local", "let m: i64 = -1\n    if r == m { return 1 }"),
-        ("mark_typed", "if r == TYPED { return 1 }"),
+    for (stem, test, forms) in [
+        (
+            "mark_written",
+            "if r == -1 { return 1 }",
+            ("-1 {", "-1 as u64 {"),
+        ),
+        (
+            "mark_typed",
+            "if r == TYPED { return 1 }",
+            ("TYPED {", "TYPED as u64 {"),
+        ),
         (
             "mark_not_equal",
-            "if r != -1 { return 2 }\n    if TYPED == r { return 1 }",
+            "if r != -1 { return 2 }\n    return 1",
+            ("-1 {", "-1 as u64 {"),
+        ),
+        (
+            "mark_first",
+            "if TYPED == r { return 1 }",
+            ("TYPED ==", "TYPED as u64 =="),
         ),
     ] {
         let main = format!(
@@ -195,12 +230,24 @@ fn a_mark_below_zero_is_found_in_an_unsigned_place() {
              {test}\n    return 2 }}\n",
             find("u64")
         );
-        assert_both(stem, &main, &[], 1);
+        mark_with_a_cast(stem, &main, forms, &[], 1);
     }
+    let local = format!(
+        "const NONE = -1\n{}fn score() -> i64 {{ let r = find(1)\n    let m: i64 = -1\n    \
+         if r == m {{ return 1 }}\n    if r == m as u64 {{ return 2 }}\n    return 3 }}\n",
+        find("u64")
+    );
+    assert_both("mark_local", &local, &[], 2);
     let down = "const END = -1\nfn score() -> i64 {\n    let a: array<i64> = [1, 2, 3, 4]\n    \
                 let mut i: usize = 3\n    let mut s: i64 = 0\n    \
                 while i != END { s = s + a[i]\n        i = i - 1 }\n    return s }\n";
-    assert_both("mark_ends_a_loop", down, &[], 10);
+    mark_with_a_cast(
+        "mark_ends_a_loop",
+        down,
+        ("END {", "END as usize {"),
+        &[],
+        10,
+    );
 }
 
 /// The `u64` result of a C function that an imported module declares. Red when the evaluator looks

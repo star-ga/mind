@@ -231,6 +231,7 @@ impl Typer<'_> {
         self.float.branch += 1;
         for arm in arms.iter_mut() {
             let mark = self.order.len();
+            self.mixed.enter_arm(arm);
             self.pattern(&arm.pattern, of.clone());
             self.ones |= one_tuple::has_one(&arm.pattern);
             // A later use of the payload types the value that is matched.
@@ -348,7 +349,8 @@ impl Typer<'_> {
                     self.pattern(part, ty);
                 }
             }
-            Pattern::Literal(_) | Pattern::Wildcard => {}
+            Pattern::Literal(literal) => self.mixed.number_pattern(literal, &of),
+            Pattern::Wildcard => {}
         }
     }
 

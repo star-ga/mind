@@ -776,7 +776,7 @@ ref-lit-other	main.mind	fn main() -> i64 { let a: u8 = 200; return if a < 300 { 
 ref-neg-u8	main.mind	fn main() -> i64 { let a: u8 = 200; return -a as i64; }	REFUSED	gap:56	-
 ref-mix-add	main.mind	fn main() -> i64 { let a: u8 = 1; let b: i64 = 1000; return a + b; }	REFUSED	ruled:1001	-
 ref-mix-lt	main.mind	fn main() -> i64 { let a: u32 = 4000000000; let b: i32 = -1; return if a < b { 20 } else { 10 }; }	REFUSED	ruled:10	-
-ref-mix-eq	main.mind	fn main() -> i64 { let a: u64 = 18446744073709551615; let b: i64 = -1; return if a == b { 20 } else { 10 }; }	REFUSED	ruled:20	-
+ref-mix-eq	main.mind	fn main() -> i64 { let a: u64 = 18446744073709551615; let b: i64 = -1; return if a == b { 20 } else { 10 }; }	REFUSED	ruled:10	-
 ref-mix-and	main.mind	fn main() -> i64 { let a: u8 = 200; let b: i64 = 255; return (a & b) as i64; }	REFUSED	gap:200	-
 ref-nar-let	main.mind	fn main() -> i64 { let n: i64 = 456; let a: u8 = n; return a as i64; }	REFUSED	ruled:200	-
 ref-nar-arg	main.mind	fn f(a: u8) -> i64 { return a as i64; } fn main() -> i64 { let n: i64 = 456; return f(n); }	REFUSED	ruled:200	-

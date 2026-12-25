@@ -216,8 +216,8 @@ fn a_computed_integer_is_taken_with_a_warning() {
     );
 }
 
-/// "No list" by the constant of an imported file, as by one of the same file. `check` accepted it
-/// and the build refused it.
+/// "No list" by the constant of an imported file, as by one of the same file. The check of a folder
+/// knows the value of the constant, so it says what the build says.
 #[test]
 fn a_constant_of_another_file_is_no_list() {
     const KIT: &[(&str, &str)] = &[(
@@ -235,6 +235,7 @@ fn a_constant_of_another_file_is_no_list() {
     );
     let (rc, out) = project_parity::check("list_none_kit", &main, KIT);
     assert_eq!(rc, 0, "{out}");
+    assert!(!out.contains("takes this integer"), "{out}");
     project_parity::assert_both("list_none_kit", &main, KIT, 12);
     for (name, item) in [
         (
@@ -251,13 +252,11 @@ fn a_constant_of_another_file_is_no_list() {
             "fn score() -> i64 { let mut v: Vec<i64> = kit.FIVE; return 6; }",
         ),
     ] {
-        // Known limit: `check` accepts these with a warning (none for a result) and only the build
-        // refuses.
         let program = format!("{HEAD}{item}");
         let (rc, out) = project_parity::check(&format!("list_five_{name}"), &program, KIT);
-        assert_eq!(rc, 0, "{name}:\n{out}");
-        let warned = out.contains("takes this integer");
-        assert_eq!(warned, name != "result", "{name}:\n{out}");
+        assert_eq!(rc, 1, "{name}:\n{out}");
+        assert!(out.contains("E2001]"), "{name}:\n{out}");
+        assert!(out.contains("cannot hold a number"), "{name}:\n{out}");
         let needles = ["[E2001]", "cannot hold a number"];
         let stem = format!("list_five_build_{name}");
         project_parity::assert_refused(&stem, &program, KIT, &needles);

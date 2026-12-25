@@ -70,7 +70,7 @@ pub(super) use decls::{Declared, Decls, Schemas};
 pub(crate) use decls::{numbers_of, variant_type};
 pub(super) use evaluator::install_fns;
 pub(super) use lowering::{elaborate_instance, table as lowering_table};
-pub(crate) use mixed::{below_zero, first_sign::kept_signs};
+pub(crate) use mixed::{below_zero, first_sign::kept_signs, low_numbers::low_numbers};
 pub(crate) use names_at::{NamesAt, names_at};
 pub(crate) use other_struct::other_structs;
 pub(crate) use patterns::starts_low;

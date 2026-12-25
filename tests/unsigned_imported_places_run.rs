@@ -2,8 +2,9 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A constant without a type, a pattern `-1` and a loop range of an imported module answer for
-//! the numbers beside a `u64`, in a build and in `mindc test`.
+//! A constant without a type and a loop range of an imported module answer for the numbers beside a
+//! `u64`, in a build and in `mindc test`. `==` with such a constant and a pattern `-1` are refused,
+//! and the cast `as u64` finds the mark.
 
 #![cfg(all(
     unix,
@@ -24,7 +25,7 @@ const CONSTS: &str = r#"pub const LOW = -1;
 pub const AGAIN = LOW;
 
 pub fn pick(t: u64) -> i64 {
-    match t { -1 => 1, _ => 2 }
+    match t { 18446744073709551615 => 1, _ => 2 }
 }
 
 pub fn turns(x: u64) -> i64 {
@@ -43,7 +44,7 @@ fn said() -> i64 {
     let t: u64 = 18446744073709551615;
     let a = if x > consts.LOW { 1 } else { 0 };
     let b = if x > AGAIN { 1 } else { 0 };
-    let c = if t == consts.LOW { 1 } else { 0 };
+    let c = if t == consts.LOW as u64 { 1 } else { 0 };
     a * 1000 + b * 100 + c * 10 + consts.pick(t) * 10000 + consts.turns(2) * 100000
 }
 
@@ -101,4 +102,14 @@ fn an_imported_constant_pattern_and_range_answer_for_the_numbers() {
     let text = said(&done);
     assert!(done.status.success(), "test: {text}");
     assert!(text.contains("1 passed"), "test: {text}");
+
+    // Without its cast the constant is a number below 0, and no `u64` is: refused at its place.
+    let main = MAIN.replace("consts.LOW as u64", "consts.LOW");
+    assert_ne!(main, MAIN);
+    std::fs::write(dir.join("src/main.mind"), main).expect("write");
+    let done = mindc(&["check", "--no-fmt", "src"]);
+    let text = said(&done);
+    let place = "main.mind:8:16: error: a `u64` is never below 0, so this comparison";
+    assert!(!done.status.success() && text.contains(place), "{text}");
+    assert!(text.contains("write `consts.LOW as u64`"), "{text}");
 }
