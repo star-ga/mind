@@ -60,22 +60,22 @@ An operator or a tensor operation has one row for each operand class, thus it ca
 
 | target | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| check | 209 | 82 | 45 | 260 | 596 |
-| check-mind | 194 | 65 | 77 | 260 | 596 |
-| native-x86-64 | 155 | 122 | 64 | 255 | 596 |
-| mlir-x86-64 | 66 | 0 | 143 | 387 | 596 |
-| mlir-arm64 | 65 | 0 | 143 | 388 | 596 |
-| interpreter | 17 | 0 | 103 | 476 | 596 |
-| all | 706 | 269 | 575 | 2026 | 3576 |
+| check | 212 | 83 | 41 | 260 | 596 |
+| check-mind | 195 | 65 | 76 | 260 | 596 |
+| native-x86-64 | 155 | 127 | 60 | 254 | 596 |
+| mlir-x86-64 | 66 | 0 | 141 | 389 | 596 |
+| mlir-arm64 | 65 | 0 | 141 | 390 | 596 |
+| interpreter | 17 | 0 | 101 | 478 | 596 |
+| all | 710 | 275 | 560 | 2031 | 3576 |
 
 ## Totals by profile
 
 | profile | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| strict-int | 621 | 214 | 491 | 1632 | 2958 |
+| strict-int | 625 | 214 | 482 | 1637 | 2958 |
 | q16 | 8 | 4 | 0 | 90 | 102 |
-| float-strict | 77 | 50 | 73 | 274 | 474 |
-| relaxed | 0 | 1 | 11 | 30 | 42 |
+| float-strict | 77 | 54 | 69 | 274 | 474 |
+| relaxed | 0 | 3 | 9 | 30 | 42 |
 
 ## control/
 
@@ -105,7 +105,7 @@ An operator or a tensor operation has one row for each operand class, thus it ca
 | `match_int_literal` | strict-int | match integer literal pattern | not supported* | refused | not supported |
 | `match_nested_tuple` | strict-int | nested tuple pattern | works | works | `lane.source.tuple`* |
 | `match_payload_wild` | strict-int | enum payload wildcard pattern | works | works | `lane.call.unknown`* |
-| `match_struct` | strict-int | struct pattern in a match arm (not in spec grammar) | not supported* | not supported* | not supported |
+| `match_struct` | strict-int | struct pattern in a match arm | works | works | `lane.type.named`* |
 | `match_tuple` | strict-int | tuple pattern | works | works | `lane.source.tuple`* |
 | `match_wildcard` | strict-int | match with a wildcard arm | works | refused* | `lane.source.match`* |
 | `neg_expr_no_semi` | strict-int | non-final expression statement without semicolon (negative) | not supported* | not supported* | not supported |
@@ -113,7 +113,7 @@ An operator or a tensor operation has one row for each operand class, thus it ca
 | `neg_if_no_block` | strict-int | if without block (negative) | refused | not supported* | refused |
 | `neg_let_literal_pat` | strict-int | let with literal pattern (negative) | refused | not supported* | refused |
 | `neg_let_no_init` | strict-int | let without initializer (negative) | refused | not supported* | refused |
-| `neg_let_struct_pat` | strict-int | let with struct pattern (negative) | refused | refused | refused |
+| `neg_let_struct_pat` | strict-int | let with a record pattern | works | `E2002`* | `lane.type.named`* |
 | `neg_match_missing_comma` | strict-int | match arm without comma (negative) | not supported* | not supported* | not supported |
 | `neg_while_no_block` | strict-int | while without block (negative) | refused | not supported* | refused |
 | `return_bare` | strict-int | bare return in unit function | works | refused* | refused* |
@@ -193,7 +193,7 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `try_op` | strict-int | error propagation `?` | not supported* | refused | not supported |
 | `tuple_index` | strict-int | tuple index `.1` | not supported* | refused | not supported |
 | `tuple_pair` | strict-int | tuple `(1, 2)` | works | works | `lane.source.tuple`* |
-| `tuple_single` | strict-int | single-element tuple `(1,)` | works | works | `lane.type.tuple`* |
+| `tuple_single` | strict-int | single-element tuple `(1,)` | works | works | `lane.source.tuple`* |
 
 No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 
@@ -239,7 +239,7 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `trait_generic` | strict-int | Generic trait `trait Box<T>` | `E1001`* | works | no test |
 | `trait_method_body` | strict-int | Trait method with a body | refused | not supported* | refused |
 | `trait_multi` | strict-int | Trait with two method signatures, the second without `;` | refused | not supported* | refused |
-| `trait_signature` | strict-int | Trait method signature ending in `;` | `E1001`* | works | no test |
+| `trait_signature` | strict-int | Trait method signature ending in `;` | works | works | `lane.source.top_level`* |
 | `trait_signature_no_semi` | strict-int | Trait method signature without `;` | not supported* | not supported* | not supported |
 | `trait_supertrait` | strict-int | Trait with a supertrait bound | `E1001`* | works | no test |
 | `trait_supertrait_multi` | strict-int | Trait with several supertrait bounds | `E1001`* | works | no test |
@@ -267,7 +267,7 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `err_E2037_fnval` | strict-int | err_E2037_fnval | `E2037` | not supported* | refused |
 | `err_E2300_mut` | strict-int | a push on an `array<i64>` parameter used as a call argument (E2300) | `E2300` | refused* | refused |
 | `err_E2301_variant` | strict-int | bare enum variant name before the final arm, scrutinee is a parameter (E2301) | `E2301` | refused* | refused |
-| `err_log_of_int` | relaxed | log of an integer (E2005 and E2006 both apply) | not supported* | not supported* | not supported |
+| `err_log_of_int` | relaxed | log of an integer (E2005 and E2006 both apply) | refused | not supported* | refused |
 | `lex_block_comment` | strict-int | lex_block_comment | `E1001`* | works | no test |
 | `lex_block_comment_unterminated` | strict-int | lex_block_comment_unterminated | `E1001`* | not supported* | not supported |
 | `lex_bom` | strict-int | lex_bom | `E1001`* | works | no test |
@@ -277,7 +277,7 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `lex_float_exp_no_dot` | float-strict | lex_float_exp_no_dot | not supported* | not supported* | not supported |
 | `lex_float_leading_dot` | float-strict | lex_float_leading_dot | refused | not supported* | refused |
 | `lex_float_trailing_dot` | float-strict | lex_float_trailing_dot | `E1001`* | not supported* | not supported |
-| `lex_float_two_dots` | float-strict | lex_float_two_dots | not supported* | not supported* | not supported |
+| `lex_float_two_dots` | float-strict | lex_float_two_dots | `E1005` | not supported* | refused |
 | `lex_id_ascii` | strict-int | lex_id_ascii | works | works | works |
 | `lex_id_dollar` | strict-int | lex_id_dollar | `E1001`* | not supported* | not supported |
 | `lex_id_start_digit` | strict-int | lex_id_start_digit | `E1001`* | not supported* | not supported |
@@ -362,7 +362,7 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `neg_array_card_high` | strict-int | a 5-element literal MUST NOT initialize [i64; 4] | `E2001` | refused* | refused |
 | `neg_array_card_low` | strict-int | a 3-element literal MUST NOT initialize [i64; 4] | `E2001` | refused* | refused |
 | `neg_array_card_paren` | strict-int | parentheses do not change literal cardinality | `E2001` | refused* | refused |
-| `neg_array_elem_float` | float-strict | an array literal with float elements initializes [i64; 2] | not supported* | refused* | not supported |
+| `neg_array_elem_float` | float-strict | an array literal with float elements initializes [i64; 2] | `E2001` | refused* | refused |
 | `neg_array_loop_card` | strict-int | cardinality applies inside a while body | `E2001` | not supported* | refused |
 | `neg_array_nested_inner` | strict-int | each nested array literal MUST satisfy its extent | `E2001` | refused* | refused |
 | `neg_const_array_card` | strict-int | const cardinality mismatch MUST be rejected | `E2001` | not supported* | refused |

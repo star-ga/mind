@@ -5,7 +5,7 @@
 # (gate: backend_native_bridge_smoke.py).
 #
 # compiler:  testdata/selfhost_loop/stage1.elf (frozen pure-MIND stage0)
-# std_blob:  21 modules, sha256 2101ce8fb1c462cddf9212ff9b488ef6b20c81925fad78973751a653bd52d2c4 (417787 bytes)
+# std_blob:  21 modules, sha256 74243ecb566fa16096a1d49b1e64b22d884a1de85d343f6b5ae2f784fda128e7 (436340 bytes)
 # programs:  each row's source is <name>.mind in this directory; the gate reads the
 #            manifest and iterates every row. Previously the gate hardcoded ONE
 #            program, so "byte anchor" meant a single 492-byte artifact and a
@@ -17,12 +17,12 @@
 # wire:      stdin [8B user_lo LE][8B src_len LE][std_blob ++ program]; ELF -> stdout
 #
 # name  size_bytes  sha256  expected_exit_code
-add           492  9527763db799ecdd6bea689d2b5c40185a77ccd1f296a65e597c4e86daed4aac  5
-const_return  397  313850eb0a449e0ede5e35cdb6120472722844ed129b9a4feda157b33bd297e9  7
-local_call    474  6b54fb177a02a6cdb13bfcacd24bf5059ec86e964e84e834d7ce0e015db78d1b  7
-while_sum     581  e76cfb2c976d213dbb201159bd031a623590bec0700f0d66db774bb12e7a4731  45
+add           548  f52335d03facf2ce7e97929a7893c24eb7b76b354b6d30b0786ecadc3137a292  5
+const_return  453  6810ce771799e693af91337f6751e143cea051d079152d1f74926bdd3a941fea  7
+local_call    530  a15262ca24a46d860e9cf4ba34e97b5ffc0522120bf4d4ed36191a62248c2aa5  7
+while_sum     637  819280a2d4ff6246915ce3aff8d05a226a18d308d6dbcf8a3b4733408e1b1f36  45
 #
-# Old-Rust divergence (native_elf_oracle/add.elf, sha b20651a5..., same 492B): 32 of 492
-# bytes differ, ALL in the tail (bytes 460-492). ELF header, entry (0x400120), program
-# headers, and the first 460 bytes are byte-identical. The two emitters are near-twins;
+# Old-Rust divergence (native_elf_oracle/add.elf, sha b20651a5..., 492B, with the stack header of the present
+# layout 548B): 32 of 548 bytes differ, ALL in the tail (bytes 516-548), the digest of the note. ELF header, entry, program
+# headers, and the first 516 bytes are byte-identical. The two emitters are near-twins;
 # the pure-MIND output is deterministic run-to-run and is the canonical RI-D reference.

@@ -5,4 +5,4 @@ schema_version = 1
 name = "mindc_mind_front"
 source = "path:../front"
 rev = ""
-tree_sha256 = "7ea501a8778db2793e7c9b258bcb5d7ff2f445ff7ca33334ee0823ede7c44612"
+tree_sha256 = "b16c3c64c58eacc8f9dea11ca88834e2c42c0dd2ca43f6689a14013fe4792147"
