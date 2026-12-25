@@ -5,7 +5,7 @@
 # (gate: backend_native_bridge_smoke.py).
 #
 # compiler:  testdata/selfhost_loop/stage1.elf (frozen pure-MIND stage0)
-# std_blob:  21 modules, sha256 74243ecb566fa16096a1d49b1e64b22d884a1de85d343f6b5ae2f784fda128e7 (436340 bytes)
+# std_blob:  21 modules, sha256 88b67cfd9770fa27108da0c908b500ae225373b7794956f7d794b0898b294fa9 (436335 bytes)
 # programs:  each row's source is <name>.mind in this directory; the gate reads the
 #            manifest and iterates every row. Previously the gate hardcoded ONE
 #            program, so "byte anchor" meant a single 492-byte artifact and a
@@ -17,10 +17,10 @@
 # wire:      stdin [8B user_lo LE][8B src_len LE][std_blob ++ program]; ELF -> stdout
 #
 # name  size_bytes  sha256  expected_exit_code
-add           548  f52335d03facf2ce7e97929a7893c24eb7b76b354b6d30b0786ecadc3137a292  5
-const_return  453  6810ce771799e693af91337f6751e143cea051d079152d1f74926bdd3a941fea  7
-local_call    530  a15262ca24a46d860e9cf4ba34e97b5ffc0522120bf4d4ed36191a62248c2aa5  7
-while_sum     637  819280a2d4ff6246915ce3aff8d05a226a18d308d6dbcf8a3b4733408e1b1f36  45
+add           548  943a6064eefaf953736f2993595aad8e3faffe81de0edce768aa3be265d80325  5
+const_return  453  dae90d38dae345e33b1af33c1eed70d3025a23e1b8ea0fccb8bf9220245a1811  7
+local_call    530  3f53759eae2cbad52683f30eab761d306024c4a97342f68452547e5f2aa4942d  7
+while_sum     637  3eb2b82b3417574e741219fee6a9708fd75f9c827d28f8859e649ef0f6e56820  45
 #
 # Old-Rust divergence (native_elf_oracle/add.elf, sha b20651a5..., 492B, with the stack header of the present
 # layout 548B): 32 of 548 bytes differ, ALL in the tail (bytes 516-548), the digest of the note. ELF header, entry, program
