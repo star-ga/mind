@@ -12,7 +12,8 @@
 //! block, the join, and the sum that takes the block alone up to 4096 elements.
 //! The block and the sum are inlined, so a short vector pays one comparison. The
 //! join is not: its stack is in the entry block of its own function, so a call
-//! in a loop does not grow the stack. A product is a multiply and then an add: no
+//! in a loop does not grow the stack. The loops count in `i64`: LLVM 18 converts
+//! no `index` that a block of an `llvm.func` takes. A product is a multiply and then an add: no
 //! FMA, no reassociating reduction op.
 
 /// What a sum adds for each index.
@@ -72,17 +73,14 @@ pub(super) fn append_functions(bodies: &[&str], out: &mut String) {
 }
 
 const FUNCTIONS: &str = r#"  llvm.func internal @__mind_f32_SUM_block(%a: !llvm.ptr, %b: !llvm.ptr, %n: i64) -> f32 attributes {passthrough = ["alwaysinline"]} {
-    %c0 = arith.constant 0 : index
-    %c1 = arith.constant 1 : index
-    %c8 = arith.constant 8 : index
+    %c1 = arith.constant 1 : i64
+    %c8 = arith.constant 8 : i64
     %z = arith.constant 0 : i64
-    %pos = arith.maxsi %n, %z : i64
-    %len = arith.index_cast %pos : i64 to index
-    %groups = arith.divui %len, %c8 : index
-    %main = arith.muli %groups, %c8 : index
+    %len = arith.maxsi %n, %z : i64
+    %groups = arith.divui %len, %c8 : i64
+    %main = arith.muli %groups, %c8 : i64
     %zero = arith.constant dense<0.0> : vector<8xf32>
-    %lanes = scf.for %i = %c0 to %main step %c8 iter_args(%acc = %zero) -> (vector<8xf32>) {
-      %k = arith.index_cast %i : index to i64
+    %lanes = scf.for %k = %z to %main step %c8 iter_args(%acc = %zero) -> (vector<8xf32>) : i64 {
       %pa = llvm.getelementptr %a[%k] : (!llvm.ptr, i64) -> !llvm.ptr, f32
       %pb = llvm.getelementptr %b[%k] : (!llvm.ptr, i64) -> !llvm.ptr, f32
       %x = llvm.load %pa {alignment = 4 : i64} : !llvm.ptr -> vector<8xf32>
@@ -106,8 +104,7 @@ const FUNCTIONS: &str = r#"  llvm.func internal @__mind_f32_SUM_block(%a: !llvm.
     %s5 = arith.addf %s4, %l5 : f32
     %s6 = arith.addf %s5, %l6 : f32
     %s7 = arith.addf %s6, %l7 : f32
-    %sum = scf.for %i = %main to %len step %c1 iter_args(%acc = %s7) -> (f32) {
-      %k = arith.index_cast %i : index to i64
+    %sum = scf.for %k = %main to %len step %c1 iter_args(%acc = %s7) -> (f32) : i64 {
       %pa = llvm.getelementptr %a[%k] : (!llvm.ptr, i64) -> !llvm.ptr, f32
       %pb = llvm.getelementptr %b[%k] : (!llvm.ptr, i64) -> !llvm.ptr, f32
       %x = llvm.load %pa : !llvm.ptr -> f32
@@ -126,12 +123,7 @@ const FUNCTIONS: &str = r#"  llvm.func internal @__mind_f32_SUM_block(%a: !llvm.
     %size = arith.constant 4096 : i64
     %depth = llvm.mlir.constant(64 : i64) : i64
     %open = llvm.alloca %depth x f32 : (i64) -> !llvm.ptr
-    %c0 = arith.constant 0 : index
-    %c1 = arith.constant 1 : index
-    %step = arith.constant 4096 : index
-    %len = arith.index_cast %n : i64 to index
-    %last:2 = scf.for %i = %c0 to %len step %step iter_args(%m = %one, %top = %z) -> (i64, i64) {
-      %k = arith.index_cast %i : index to i64
+    %last:2 = scf.for %k = %z to %n step %size iter_args(%m = %one, %top = %z) -> (i64, i64) : i64 {
       %pa = llvm.getelementptr %a[%k] : (!llvm.ptr, i64) -> !llvm.ptr, f32
       %pb = llvm.getelementptr %b[%k] : (!llvm.ptr, i64) -> !llvm.ptr, f32
       %left = arith.subi %n, %k : i64
@@ -159,9 +151,7 @@ const FUNCTIONS: &str = r#"  llvm.func internal @__mind_f32_SUM_block(%a: !llvm.
     %end = arith.subi %last#1, %one : i64
     %pe = llvm.getelementptr %open[%end] : (!llvm.ptr, i64) -> !llvm.ptr, f32
     %e = llvm.load %pe : !llvm.ptr -> f32
-    %rest = arith.index_cast %end : i64 to index
-    %all = scf.for %i = %c0 to %rest step %c1 iter_args(%part = %e) -> (f32) {
-      %k = arith.index_cast %i : index to i64
+    %all = scf.for %k = %z to %end step %one iter_args(%part = %e) -> (f32) : i64 {
       %up = arith.subi %end, %k : i64
       %under = arith.subi %up, %one : i64
       %p = llvm.getelementptr %open[%under] : (!llvm.ptr, i64) -> !llvm.ptr, f32
@@ -184,3 +174,25 @@ const FUNCTIONS: &str = r#"  llvm.func internal @__mind_f32_SUM_block(%a: !llvm.
     llvm.return %r : f32
   }
 "#;
+
+#[cfg(test)]
+mod tests {
+    use super::{F32Sum, append_functions};
+
+    /// LLVM 18 left an `unrealized_conversion_cast` for each loop variable of the type `index`.
+    #[test]
+    fn no_function_of_a_sum_has_an_index() {
+        let calls = [F32Sum::Dot, F32Sum::L1].map(|sum| sum.call("r", "a", "b", "n"));
+        let mut text = String::new();
+        append_functions(&calls.each_ref().map(String::as_str), &mut text);
+        assert_eq!(
+            text.matches("llvm.func internal").count(),
+            6,
+            "positive control"
+        );
+        assert_eq!(text.matches("scf.for").count(), 8, "positive control");
+        let of_type = |line: &&str| line.contains(": index") || line.contains("to index");
+        let left: Vec<_> = text.lines().filter(of_type).collect();
+        assert!(left.is_empty(), "{left:?}");
+    }
+}
