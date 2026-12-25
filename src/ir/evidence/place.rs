@@ -185,6 +185,8 @@ impl<'a> Walk<'a> {
                 _ => false,
             },
             _ if letters.starts_with('p') => self.wide(dst, args),
+            // A constant below 0 ends the program before it reads (`extern_classify`).
+            (_, [slot]) if name == "__mind_argv" => self.number(slot).is_some_and(|n| n < 0),
             _ if row.starts_with('A') || name.starts_with("__mind_region_") => false,
             _ => (args.iter().zip(letters.chars()))
                 .all(|(id, l)| "smv".contains(l) || l == 't' && self.text(id)),

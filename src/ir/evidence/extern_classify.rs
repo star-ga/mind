@@ -22,7 +22,8 @@ use crate::ir::ValueId;
 /// The one exception is `__mind_argv(i)` with `i` proven below
 /// `__mind_argc()`: `i` is the constant 0 (`argv[0]` is the first argument or the
 /// null terminator) and no loop carries it, because a loop body names a variable by
-/// its start id.
+/// its start id. A constant below 0 counts too: the call ends the program before it
+/// reads an argument (`std_bounds_stop` in std.arena), so it has no result to vary.
 pub(super) fn call_is_unclassified(
     name: &str,
     args: &[ValueId],
@@ -30,10 +31,12 @@ pub(super) fn call_is_unclassified(
     consts: &ScopeConsts,
 ) -> bool {
     let tail = name.rsplit(['.', ':']).next().unwrap_or(name);
-    let first = |i: &ValueId| consts.provable(*i) == Some(0) && !consts.carried.contains(i);
+    let fixed = |i: &ValueId| {
+        consts.provable(*i).is_some_and(|slot| slot <= 0) && !consts.carried.contains(i)
+    };
     let ours = match intrinsic_determinism(tail) {
         Some(Det::Pure) | None => true,
-        Some(Det::Open) => tail == "__mind_argv" && args.first().is_some_and(first),
+        Some(Det::Open) => tail == "__mind_argv" && args.first().is_some_and(fixed),
         Some(Det::World) => false,
     };
     !ours || externs.contains(name)
