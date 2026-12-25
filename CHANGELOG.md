@@ -477,7 +477,7 @@ Programs that build with both releases and give another value. Old, new, why. `m
 - `mindc check` of a small file takes longer than with 0.10.6, 39 ms and 23 ms on one machine, because it reads the standard library with more checks. A folder of 100 small files took 0.62 s and 0.45 s. The front end pays the same for a file that imports a module of std. A whole compile of such a file, with `--emit-shared`, takes as long as before.
 - `mindc check` of a file with very many enums is slow, because its format step searches the file from the start for each enum: 1.1 s for 2,000 enums in one file, 0.1 s with 0.10.6. With `--no-fmt` it takes 0.3 s, and `mindc fmt --check` is fast. A few dozen enums make no difference.
 - A file that was cut off inside of the number of a last `const` is not noticed: `const K: i64 = 8` in place of `const K: i64 = 84;` is a whole program, as with 0.10.6. A file that is cut off behind `=`, an operator or an open bracket is refused.
-- A project with an own `std/vec.mind`, `std/string.mind` or `std/map.mind` that differs from the file of the standard library needs LLVM 20 or newer for a build with MLIR. 0.10.6 does not build such a project.
+- A project with an own `std/vec.mind`, `std/string.mind` or `std/map.mind` that differs from the file of the standard library needs LLVM 20 or newer for a build with MLIR. 0.10.6 took the bundled module there, unless a target listed the file in `sources`; 0.10.7 takes the file and prints a note.
 
 ### Tests
 
