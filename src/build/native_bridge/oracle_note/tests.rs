@@ -34,3 +34,55 @@ fn a_wrong_note_is_refused_and_the_right_one_passes() {
     let err = verdict(std, wrong).expect_err("a wrong note");
     assert!(err.contains("native.trace_note_mismatch"), "{err}");
 }
+
+/// The way without the std functions that the program can not reach gives the hash of the whole std
+/// that this compiler ships, and each of the programs has another hash.
+#[test]
+fn the_short_way_gives_the_hash_of_the_whole_std() {
+    let modules = super::super::frozen_std_seed_modules();
+    let std = super::super::seed::std_seed_sources(&modules).expect("std texts");
+    let whole: usize = std.iter().map(Vec::len).sum();
+    let mut seen = std::collections::BTreeSet::new();
+    for (body, most) in [
+        ("return 3;", whole / 4),
+        ("return string_len(\"abc\");", whole / 2),
+        (
+            "let v = vec_new(); let w = vec_push(v, 1); return vec_len(w);",
+            whole,
+        ),
+        (
+            "let v = vec_new(); let w = vec_push(v, 7); return w.len();",
+            whole,
+        ),
+    ] {
+        let text = format!("fn main() -> i64 {{\n    {body}\n}}\n");
+        let user = crate::parser::parse(&text).expect("the program parses");
+        let short = super::reached::shorten(&std, text.as_bytes()).expect("the short texts");
+        let size: usize = short.iter().map(Vec::len).sum();
+        assert!(size < most, "{body}: {size} of {whole} bytes stay");
+        let hash = oracle_trace_hash(&std, &user).expect("the whole std");
+        assert_eq!(oracle_trace_hash(&short, &user), Ok(hash), "{body}");
+        assert!(seen.insert(hash), "two programs with one hash: {body}");
+    }
+}
+
+/// A name of std in the text of the program keeps the function and what it calls.
+#[test]
+fn a_function_stays_with_all_that_it_calls() {
+    let std = &b"#[protection]\npub fn a_top(n: i64) -> i64 {\n    low(n)\n}\n\nfn low(n: i64) -> i64 {\n    n\n}\n\n\
+        // a_far\nfn far(n: i64) -> i64 {\n    n\n}\nconst K: i64 = 3;\n"[..];
+    let short = |program: &str| {
+        let short = super::reached::shorten(&[std.to_vec()], program.as_bytes()).expect("a text");
+        String::from_utf8(short.concat()).expect("text")
+    };
+    let none = short("fn main() -> i64 { return 1; }");
+    assert_eq!(none, "0\n0\n0\nconst K: i64 = 3;\n");
+    for program in ["a_top(1)", "x.top()"] {
+        let kept = short(program);
+        assert!(
+            kept.contains("#[protection]\npub fn a_top") && kept.contains("fn low"),
+            "{kept}"
+        );
+        assert!(!kept.contains("fn far"), "{kept}");
+    }
+}
