@@ -22,14 +22,19 @@ pub(super) fn early<'a>(
     declared: &[&str],
     mut value: impl FnMut(&'a StructLitField) -> ValueId,
 ) -> BTreeMap<&'a str, ValueId> {
-    let at = |field: &StructLitField| declared.iter().position(|name| *name == field.name);
+    let mut places = BTreeMap::new();
+    for (place, name) in declared.iter().enumerate() {
+        places.entry(*name).or_insert(place);
+    }
+    let at = |field: &StructLitField| places.get(field.name.as_str()).copied();
+    let ordered: Vec<_> = written.iter().map(|field| (at(field), field)).collect();
     let clash = |a: &StructLitField, b: &StructLitField| {
         acts(&a.value) && (acts(&b.value) || reads_place(&b.value))
             || acts(&b.value) && reads_place(&a.value)
     };
-    let seen = written.iter().enumerate().any(|(i, first)| {
-        written[i + 1..].iter().any(|then| {
-            matches!((at(first), at(then)), (Some(f), Some(t)) if t < f) && clash(first, then)
+    let seen = ordered.iter().enumerate().any(|(i, (first_at, first))| {
+        ordered[i + 1..].iter().any(|(then_at, then)| {
+            matches!((first_at, then_at), (Some(f), Some(t)) if t < f) && clash(first, then)
         })
     });
     let mut done = BTreeMap::new();
@@ -74,4 +79,28 @@ pub(super) fn variant(
         });
     }
     values
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ast::{Literal, Node, Span};
+
+    /// Each pair of fields asks for two places. A search of the list for each of them made 27
+    /// thousand million steps for 3,000 fields.
+    #[test]
+    fn a_record_with_many_fields_is_ordered_in_a_moment() {
+        let field = |at: usize| StructLitField {
+            name: format!("a_field_with_a_long_name_{at}"),
+            value: Node::Lit(Literal::Int(at as i64), Span::new(0, 0)),
+            span: Span::new(0, 0),
+        };
+        let written: Vec<_> = (0..3000).map(field).collect();
+        let declared: Vec<_> = written.iter().map(|field| field.name.as_str()).collect();
+        let start = std::time::Instant::now();
+        let done = early(&written, &declared, |_| unreachable!("no value acts"));
+        assert!(done.is_empty());
+        let time = start.elapsed();
+        assert!(time.as_secs() < 5, "{time:?}");
+    }
 }
