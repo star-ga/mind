@@ -285,9 +285,8 @@ fn install_parsed(project_modules: Vec<(String, Module)>) -> ProjectTableGuard {
         .map(|(path, module)| (path.clone(), module))
         .collect();
     let enums = super::build_global_enums(&parsed);
-    let folder = enums.string_project.iter();
-    folder.for_each(|files| files.are_programs_of_their_own());
-    ProjectTableGuard::install_with_enums(super::module_table::build_module_table(&refs), enums)
+    let table = super::module_table::build_module_table(&refs);
+    folder::install(table, enums, &parsed)
 }
 
 pub struct ProjectTableGuard {
@@ -751,6 +750,7 @@ fn capture_scope(
 }
 
 pub mod dependents;
+mod folder;
 mod imports;
 pub mod linked;
 pub mod world_reach;

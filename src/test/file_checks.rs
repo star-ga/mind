@@ -29,6 +29,7 @@ pub(super) fn check_file(path: &Path, source: &str) -> Option<String> {
                 || crate::type_checker::resolve::name_rules::is_refusal(diag)
                 || crate::type_checker::operand_refusals::in_test_too(diag)
                 || own_function_behind_a_statement(diag)
+                || number_below_zero(diag)
                 || crate::type_checker::qualified_imports::pattern_constant(diag)
         })
         .map(|diag| crate::diagnostics::render(source, diag))
@@ -40,6 +41,11 @@ pub(super) fn check_file(path: &Path, source: &str) -> Option<String> {
 /// statement of the language, and no build takes the program.
 fn own_function_behind_a_statement(diag: &crate::diagnostics::Diagnostic) -> bool {
     diag.code == "E2001" && diag.message.ends_with(": rename the function")
+}
+
+/// `u == -1` or a pattern `-1` of an unsigned value: the evaluator would compare the 64 bits.
+fn number_below_zero(diag: &crate::diagnostics::Diagnostic) -> bool {
+    diag.code == "E2001" && diag.message.contains(" is never below 0, so this ")
 }
 
 /// The store rule for an element: a float, a text or an aggregate in an array of integers. The

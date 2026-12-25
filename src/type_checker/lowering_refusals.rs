@@ -583,6 +583,7 @@ pub(crate) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
     found.extend(guard_assigns(module));
     found.extend(local_enums(module, src));
     found.extend(number_warnings::below_zero(module));
+    found.extend(number_warnings::low_numbers(module, src));
     found.extend(number_warnings::cut_numbers(module));
     found.extend(number_warnings::kept_signs(module));
     found.extend(number_warnings::one_value(module, src));

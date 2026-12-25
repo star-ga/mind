@@ -164,6 +164,10 @@ pub(in crate::eval) trait Decls {
     fn high_constant(&self, _name: &str) -> bool {
         false
     }
+    /// Is the constant `name`, of this module or of an imported one, written below 0?
+    fn low_constant(&self, _name: &str) -> bool {
+        false
+    }
     /// Is `name` a constant of the module, with or without a declared type?
     fn is_constant(&self, _name: &str) -> bool {
         false

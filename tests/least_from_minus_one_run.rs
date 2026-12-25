@@ -62,7 +62,7 @@ fn another_question_for_the_name_does_not_change_the_least_number() {
     found("none_behind", VALUES, below, none, 12);
     let counted = "if x < m { m = x; } if x > m { c = c + 1; }";
     found("counted_above", VALUES, counted, GIVE, 112);
-    let same = "if m == -1 { return 5; } return m;";
+    let same = "if m == -1 as u64 { return 5; } return m;";
     found("no_number_was_seen", "[]", below, same, 5);
     found("a_number_was_seen", VALUES, below, same, 12);
 }
@@ -166,9 +166,15 @@ fn the_warning_stands_whichever_way_it_goes() {
     }
     // Nothing shows the sign: no word, and both types have the same bits.
     let src = "fn give() -> u64 { return 9; }\nfn main() -> i64 { let mut m = -1; \
-               if give() == 9 { m = give(); } if m == -1 { return 5; } return 0; }\n";
+               if give() == 9 { m = give(); } if m == -1 as u64 { return 5; } return 0; }\n";
     let (rc, out) = legs::check(T, "same_bits", src);
     assert!(rc == 0 && !out.contains("::sign_change]"), "{out}");
+    // Without the cast the question is refused, as for each `u64`, and the message names the cast.
+    let (rc, out) = legs::check(T, "no_cast", &src.replace("-1 as u64", "-1"));
+    assert!(
+        rc == 1 && out.contains("E2001]") && out.contains("`-1 as u64`"),
+        "{out}"
+    );
 }
 
 #[test]

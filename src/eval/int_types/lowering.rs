@@ -7,6 +7,7 @@
 #[cfg(feature = "cross-module-imports")]
 use std::cell::LazyCell;
 use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::built_in_sums;
@@ -16,7 +17,7 @@ use super::variants::Shared;
 #[cfg(feature = "cross-module-imports")]
 use super::variants::enum_of;
 use super::{Declared, Decls, Engine, NamesAt, Schemas, Typer, elaborate};
-use super::{decls::constant_types, ty::int_of};
+use super::{decls::constant_types, mixed::written, ty::int_of};
 use crate::ast::{Literal, Module, Node, Span, TypeAnn};
 use crate::eval::callees;
 
@@ -25,6 +26,8 @@ pub(in crate::eval) struct Table<'m> {
     /// The constants of the module; `None` for one without a declared type.
     constants: BTreeMap<String, Option<TypeAnn>>,
     numbers: BTreeMap<String, i64>,
+    /// The constants of the module that are written below 0.
+    low: BTreeSet<String>,
     /// Code that must not lower, and why.
     pub(in crate::eval) refused: Cell<Option<(Span, &'static str)>>,
     pub(super) names_at: Option<&'m RefCell<NamesAt>>,
@@ -57,6 +60,13 @@ pub(in crate::eval) fn table<'m>(module: &Module) -> Table<'m> {
         Node::Lit(Literal::Int(number), _) => Some(((*name).clone(), *number)),
         _ => None,
     });
+    let mut low = BTreeSet::new();
+    for (name, _, value) in &all {
+        let other = matches!(value, Node::Lit(Literal::Ident(of), _) if low.contains(of));
+        if other || written(value) == Some(Ordering::Less) {
+            low.insert((*name).clone());
+        }
+    }
     let of_other = |name: &str| {
         let number = || imported_constant(name, true).filter(|ty| int_of(ty).is_some());
         imported_constant(name, false).or_else(number)
@@ -66,6 +76,7 @@ pub(in crate::eval) fn table<'m>(module: &Module) -> Table<'m> {
     Table {
         schemas,
         numbers: numbers.collect(),
+        low,
         constants: constant_types(all.into_iter(), &|_, name| name.to_string(), &of_other),
         refused: Cell::new(None),
         names_at: None,
@@ -243,6 +254,10 @@ impl Decls for Table<'_> {
 
     fn high_constant(&self, name: &str) -> bool {
         self.numbers.get(name).is_some_and(|number| *number < 0)
+    }
+
+    fn low_constant(&self, name: &str) -> bool {
+        self.low.contains(name) || (!self.is_constant(name) && imported_below_zero(name))
     }
 
     fn is_constant(&self, name: &str) -> bool {

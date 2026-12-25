@@ -2,12 +2,14 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! The warnings for a number that its type does not hold. They refuse nothing.
+//! The warnings for a number that its type does not hold, and the refusal of a number below 0 beside
+//! an unsigned value.
 
 use super::Refusal;
 use crate::ast::{Module, Node};
 use crate::diagnostics::{BELOW_ZERO_CODE, ONE_VALUE_CODE, SIGN_CHANGE_CODE, VALUE_CHANGE_CODE};
 use crate::eval::int_types;
+use crate::parser::blank_comments;
 use crate::type_checker::nerve_walk::for_each_child;
 
 /// `u < 0` of an unsigned value is false for every value and `u >= 0` is true: the program asks
@@ -35,6 +37,36 @@ pub(super) fn below_zero(module: &Module) -> Vec<Refusal> {
                 message,
                 help,
                 span,
+            }
+        })
+        .collect()
+}
+
+/// `u == -1`, `u != END` with `const END = -1` and the pattern `-1` of an unsigned value. The
+/// message holds the way for both programs: the mark with all bits set, and a value below 0.
+pub(super) fn low_numbers(module: &Module, src: &str) -> Vec<Refusal> {
+    let places = int_types::low_numbers(module, &|| blank_comments(src)).into_iter();
+    places
+        .map(|place| {
+            let ty = place.ty;
+            let number = place.number.and_then(|at| src.get(at.start()..at.end()));
+            let number = number.map(str::trim);
+            Refusal {
+                code: "E2001",
+                message: match number {
+                    Some(number) => format!(
+                        "a `{ty}` is never below 0, so this comparison has one answer for each \
+                         value; for the largest number write `{number} as {ty}`, and keep a value \
+                         that can be below 0 in an `i64`"
+                    ),
+                    None => format!(
+                        "a `{ty}` is never below 0, so this pattern has one answer for each value; \
+                         write the number that you mean, as 18446744073709551615 for a `u64`"
+                    ),
+                },
+                help: "the bits of a number below 0 are those of a large number: say which one is \
+                       meant",
+                span: place.span,
             }
         })
         .collect()

@@ -2,9 +2,9 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! `<`, `<=`, `>` and `>=` between a `u64` or `usize` and a signed integer answer for the two
-//! numbers: a signed side below 0 is the smaller one. `==`, `!=` and a pattern compare the words, so
-//! that a mark `-1 as u64` is found. `u < 0` is false, `u >= 0` is true, and both have a warning.
+//! A comparison of a `u64` or `usize` and a signed integer answers for the two numbers: a signed
+//! side below 0 is the smaller one and equals none. `u == -1 as u64` compares the words and finds that
+//! mark. `u == -1` and a pattern `-1` are refused: `tests/number_below_zero.rs`. `u < 0` is false, `u >= 0` is true, and both have a warning.
 //! The answers are the same in a build and in `mindc test`; the native back end gives them or
 //! refuses the program by name.
 
@@ -61,15 +61,11 @@ fn main() -> i64 {
     let e = vec_get(w, 0);
     print(b(x > -1)); // = 1
     print(b(x >= -1)); // = 1
-    print(b(x != -1)); // = 1
-    print(b(x == -1)); // = 0
     print(b(x < -1)); // = 0
     print(b(x <= -1)); // = 0
     print(b(-1 < x)); // = 1
     print(b(-1 >= x)); // = 0
-    print(b((-1) == x)); // = 0
     print(b(t > -1)); // = 1
-    print(b(t == -1 && !(t != -1))); // = 1
     print(b(x > m)); // = 1
     print(b(x >= m)); // = 1
     print(b(x != m)); // = 1
@@ -87,7 +83,7 @@ fn main() -> i64 {
     print(b(p > x)); // = 1
     print(b(t > m)); // = 1
     print(b(t > p)); // = 1
-    print(b(t == m)); // = 1
+    print(b(t == m)); // = 0
     print(b(m < t)); // = 1
     print(b(x >= 0)); // = 1
     print(b(0 <= x)); // = 1
@@ -166,12 +162,12 @@ fn main() -> i64 {
     let e: i8 = -1;
     print(of_i32(7, -1)); // = 1
     print(of_i16(7, -1)); // = 1
-    print(of_i8(big, -1)); // = 1
+    print(of_i8(big, -1)); // = 0
     print(of_u32(4294967295, -1)); // = 1
     let x: u64 = 7;
     print(b(x > c)); // = 1
     print(b(d < x)); // = 1
-    print(b(big == e)); // = 1
+    print(b(big == e)); // = 0
     print(b(big > (c + 0))); // = 1
     let first = wide(10, 7) > said(20, -1);
     print(b(first)); // = 1
@@ -179,7 +175,7 @@ fn main() -> i64 {
     print(b(second)); // = 0
     let third = wide(50, 7) > -1;
     print(b(third)); // = 1
-    let fourth = -1 == wide(60, 7);
+    let fourth = said(55, -1) == wide(60, 7);
     print(b(fourth)); // = 0
     let nested = wide(70, 1) > said(80, b(wide(90, 0) > said(100, -1)));
     print(b(nested)); // = 0
@@ -188,15 +184,15 @@ fn main() -> i64 {
 "#;
 
 /// What `SIDES` prints: the marks of its calls stand between its values.
-const SIDES_OUT: &str = "1 1 1 1 1 1 1 1 10 20 1 30 40 0 50 1 60 0 70 90 100 80 0";
+const SIDES_OUT: &str = "1 1 0 1 1 1 0 1 10 20 1 30 40 0 50 1 55 60 0 70 90 100 80 0";
 
-/// Constants, patterns and ranges: each line is a mutant's catch. The order reads the number of a
-/// constant; `==` and a pattern read its word, so that a mark such as `-1 as u64` is found.
+/// Constants, patterns and ranges: each line is a mutant's catch. A comparison reads the number of a
+/// constant.
 const PLACES: &str = r#"const LOW = -1;
 const AGAIN = LOW;
 const TOP = 18446744073709551615;
 fn b(c: bool) -> i64 { if c { 1 } else { 0 } }
-fn pick(t: u64) -> i64 { match t { -1 => 1, 18446744073709551615 => 2, _ => 3 } }
+fn pick(t: u64) -> i64 { match t { 1 => 1, 18446744073709551615 => 2, _ => 3 } }
 fn turns(a: i64, x: u64) -> i64 { let mut n: i64 = 0; for i in a..x { n = n * 10 + i + 2; } n }
 fn count(x: u64, e: i64) -> i64 { let mut n: i64 = 0; for _i in x..e { n = n + 1; } n }
 fn of_u64(p: &u64, q: &u64) -> i64 { let mut n: i64 = 0; for _i in p..q { n = n + 1; } n }
@@ -205,9 +201,9 @@ fn main() -> i64 {
     let x: u64 = 2;
     let t: u64 = 18446744073709551615;
     print(b(x > LOW && AGAIN < x)); // = 1
-    print(b(t == LOW && LOW == t && !(t != LOW))); // = 1
+    print(b(t == -1 as u64)); // = 1
     print(b(t == TOP)); // = 1
-    print(pick(t)); // = 1
+    print(pick(t)); // = 2
     print(turns(-1, x)); // = 123
     print(turns(1, x)); // = 3
     print(count(x, -1)); // = 0

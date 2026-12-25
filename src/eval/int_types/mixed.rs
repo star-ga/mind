@@ -2,15 +2,16 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! `<`, `<=`, `>` and `>=` of a `u64` and a signed 64-bit integer answer for the two numbers.
+//! A comparison of a `u64` and a signed 64-bit integer answers for the two numbers.
 //!
 //! Both have 64 bits and no type holds both: compared as unsigned, `-1` is the largest number.
-//! Here a signed side below 0 is the smaller one; any other one compares as unsigned. A written
-//! `-1` is decided at once. `==` and `!=` compare the words, as a pattern does: `-1 as u64` is a
-//! usual mark, and `r == -1` finds it. The type check refuses `u < 0`, which is false
-//! for every `u64`. Two unsigned sides and two signed sides stay as they are.
+//! Here a signed side below 0 is the smaller one, and it equals no `u64`; any other one compares as
+//! unsigned. A written `-1` is decided at once. The type check warns of `u < 0`, which is false for
+//! every `u64`, and refuses `u == -1` and a pattern `-1` (`low_numbers`). Two unsigned sides and two
+//! signed sides stay as they are, so `u == -1 as u64` finds that mark.
 
 pub(super) mod first_sign;
+pub(super) mod low_numbers;
 mod searches;
 
 use std::cmp::Ordering;
@@ -32,6 +33,8 @@ pub(super) struct State {
     /// The places that ask whether an unsigned value is below 0 (`true`), or whether it is not,
     /// with its type.
     below_zero: BTreeMap<(usize, usize), (bool, String)>,
+    /// The numbers below 0 beside an unsigned value.
+    low: low_numbers::Low,
     /// The names with a written first value below 0.
     pub(super) marks: first_sign::Marks,
     /// For `cut_numbers`: the constants that it reads, and the places that it finds.
@@ -98,6 +101,21 @@ fn is_order(op: BinOp) -> bool {
     matches!(op, BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge)
 }
 
+fn compares(op: BinOp) -> bool {
+    is_order(op) || matches!(op, BinOp::Eq | BinOp::Ne)
+}
+
+/// The name of the unsigned type `ty`; a `usize` is a `u64` here.
+fn unsigned_name(ty: &Ty) -> Option<String> {
+    match ty.int()? {
+        Int::U64 => Some("u64".to_string()),
+        Int::Narrow(NarrowScalar::Unsigned(width)) | Int::Half(NarrowScalar::Unsigned(width)) => {
+            Some(format!("u{width}"))
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn is_signed(ty: &Ty) -> bool {
     matches!(
         ty.int(),
@@ -115,16 +133,13 @@ impl Typer<'_> {
             return;
         };
         for (op, side, of, other) in [(*op, left, l, right), (mirrored(*op), right, r, left)] {
-            let ty = match of.int() {
-                Some(Int::U64) => "u64".to_string(),
-                Some(
-                    Int::Narrow(NarrowScalar::Unsigned(width))
-                    | Int::Half(NarrowScalar::Unsigned(width)),
-                ) => format!("u{width}"),
-                _ => continue,
+            let Some(ty) = unsigned_name(of) else {
+                continue;
             };
-            if let Some(below) = asks_below(op, side, other) {
-                let at = (node.span().start(), node.span().end());
+            let at = (node.span().start(), node.span().end());
+            if matches!(op, BinOp::Eq | BinOp::Ne) && self.is_low(other) {
+                self.mixed.low.equal(node.span(), other.span(), ty);
+            } else if let Some(below) = asks_below(op, side, other) {
                 self.mixed.below_zero.insert(at, (below, ty));
             }
         }
@@ -147,7 +162,7 @@ impl Typer<'_> {
             (false, true) => false,
             _ => return,
         };
-        if self.engine == Engine::Updates || !is_order(*op) {
+        if self.engine == Engine::Updates || !compares(*op) {
             return;
         }
         let span = *span;
@@ -158,7 +173,7 @@ impl Typer<'_> {
         // The operator as it reads with the `u64` at the left.
         let seen = if signed_right { *op } else { mirrored(*op) };
         // The answer for a signed side below 0.
-        let truth = matches!(seen, BinOp::Gt | BinOp::Ge);
+        let truth = matches!(seen, BinOp::Gt | BinOp::Ge | BinOp::Ne);
         if *of == Ty::Lit {
             // Every `u64` is at least 0 and none is below it: compare with 0.
             if written(other) == Some(Ordering::Less) {
@@ -172,6 +187,17 @@ impl Typer<'_> {
         }
         if is_signed(of) && !self.high_constant(other) {
             self.compare_numbers(node, signed_right, truth);
+        }
+    }
+
+    /// Is `node` a number that is known to be below 0: a written one or a constant?
+    fn is_low(&self, node: &Node) -> bool {
+        match node {
+            Node::Paren(inner, _) => self.is_low(inner),
+            Node::Lit(Literal::Ident(name), _) => {
+                self.bound(name).is_none() && self.decls.low_constant(name)
+            }
+            _ => written(node) == Some(Ordering::Less),
         }
     }
 

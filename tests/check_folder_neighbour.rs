@@ -122,6 +122,30 @@ fn a_program_that_keeps_a_text_is_no_doubt_about_the_numbers_of_another() {
     assert!(lines.len() == 1 && lines[0].contains("E2038"), "{lines:?}");
 }
 
+/// The value of a constant of the neighbour is known, also when nothing else is wrong in the file.
+#[test]
+fn a_constant_of_the_neighbour_below_zero_is_seen() {
+    let marks = "pub const NONE = -1;\npub const FIVE = 5;\n";
+    let main = |name: &str| {
+        format!(
+            "import marks;\n\nfn main() -> i64 {{\n    let t: u64 = 7;\n    \
+             if t == {name} {{\n        return 1;\n    }}\n    return 0;\n}}\n"
+        )
+    };
+    for (name, refused) in [
+        ("marks.NONE", 1),
+        ("marks.FIVE", 0),
+        ("marks.NONE as u64", 0),
+    ] {
+        let lines = check(&[("marks.mind", marks), ("main.mind", &main(name))]);
+        assert_eq!(lines.len(), refused, "{name}: {lines:?}");
+        assert!(
+            lines.iter().all(|line| line.contains("main.mind:5:")),
+            "{lines:?}"
+        );
+    }
+}
+
 #[cfg(all(unix, feature = "mlir-build"))]
 #[test]
 fn the_build_of_the_entry_runs() {
