@@ -76,17 +76,21 @@ pub fn const_assign_guard(toks: Vec, buf: i64, pos: i64, value: i64) -> i64 {
 // (is_const_kw), exactly like `enum` in ent_find_from.
 pub fn const_find_from(toks: Vec, buf: i64, pos: i64, nlo: i64, nhi: i64) -> i64 {
     let mut p: i64 = pos;
+    let end: i64 = tok_end(toks);
     let mut found: i64 = 0 - 1;
-    while found + 1 + at_eof(toks, p) == 0 {
+    while p < end {
         found = const_found_at(toks, buf, p, nlo, nhi);
         p = p + 1;
+        if found >= 0 {
+            p = end;
+        }
     }
     found
 }
 // The NAME index of `const NAME :` at p when NAME is [nlo, nhi), else -1.
 pub fn const_found_at(toks: Vec, buf: i64, p: i64, nlo: i64, nhi: i64) -> i64 {
-    if tok_kind(toks, p) == tk_ident() {
-        if is_const_kw(buf, tok_lo(toks, p), tok_hi(toks, p)) == 1 {
+    if tok_kind_of(toks, p) == tk_ident() {
+        if is_const_kw(buf, tok_lo_of(toks, p), tok_hi_of(toks, p)) == 1 {
             if tok_kind(toks, p + 1) == tk_ident() {
                 if tok_kind(toks, p + 2) == tk_colon() {
                     if span_bytes_equal(buf, nlo, nhi, tok_lo(toks, p + 1), tok_hi(toks, p + 1)) == 1 {

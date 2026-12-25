@@ -608,7 +608,7 @@ pub fn tcml_module_end(toks: Vec, b: i64, i: i64, src: i64) -> i64 {
     if tok_kind(toks, i) != tk_ident() {
         return 0;
     }
-    if is_module_kw(src, tok_lo(toks, i), tok_hi(toks, i)) == 0 {
+    if is_module_kw(src, tok_lo_of(toks, i), tok_hi_of(toks, i)) == 0 {
         return 0;
     }
     if tok_kind(toks, i + 1) != tk_ident() {

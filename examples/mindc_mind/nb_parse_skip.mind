@@ -14,7 +14,7 @@ pub fn skip_to_rbrace(toks: Vec, pos0: i64) -> i64 {
     let mut pos: i64 = pos0;
     let mut done: i64 = 0;
     while done + at_eof(toks, pos) == 0 {
-        if tok_kind(toks, pos) == tk_rbrace() {
+        if tok_kind_of(toks, pos) == tk_rbrace() {
             done = 1;
         }
         pos = pos + 1;

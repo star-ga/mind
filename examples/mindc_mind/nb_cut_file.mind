@@ -25,18 +25,24 @@ import nb_parse_for_names;
 import nb_parse_skip;
 import nb_parse_top;
 import nb_parse_words;
+import nb_std_trim_scan;
 
 // The first fault of the file: nb_lane_pack(code, token), or -1 for a whole file.
 // The state s: +0 the count of the open brackets, +8 the head of a function (cut_head), +16 the item
 // (cut_item), +24 1 behind a refused literal (cut_quote), from +32 on one byte for the kind of each open
 // bracket.
 pub fn cut_fault(toks: Vec, buf: i64) -> i64 {
+    cut_fault_from(toks, buf, 0)
+}
+
+// The same from token `from` on. What stands in front of it is whole: no bracket and no item is open there.
+pub fn cut_fault_from(toks: Vec, buf: i64, from: i64) -> i64 {
     let s: i64 = __mind_alloc(tok_count(toks) + 40);
     __mind_store_i64(s, 0);
     __mind_store_i64(s + 8, 0);
     __mind_store_i64(s + 16, 0);
     __mind_store_i64(s + 24, 0);
-    let mut n: i64 = 0;
+    let mut n: i64 = from;
     let mut bad: i64 = 0 - 1;
     while at_eof(toks, n) == 0 {
         bad = cut_first(bad, cut_step(s, toks, buf, n), n);
@@ -305,15 +311,14 @@ pub fn cut_missing(toks: Vec, buf: i64, n: i64) -> i64 {
     1103
 }
 
-// The reason word of a cut file (lane.source.syntax at its first fault), or 0.
+// The reason word of a cut file (lane.source.syntax at its first fault), or 0. The text in front of the byte
+// `user_lo` is the library: it comes with the compiler and is compiled as a whole with each seed, so no program
+// can cut it. Its tokens are far more than those of a program and are not asked; a fault there was no fault of
+// the program before either.
 pub fn cut_word(toks: Vec, buf: i64, user_lo: i64) -> i64 {
-    let f: i64 = cut_fault(toks, buf);
+    let f: i64 = cut_fault_from(toks, buf, nbst_split(vec_addr(toks), 0, tok_count(toks), user_lo));
     if f < 0 {
         return 0;
     }
-    let at: i64 = tok_lo(toks, nb_lane_site_of(f));
-    if at < user_lo {
-        return 0;
-    }
-    nb_lane_pack(124, at)
+    nb_lane_pack(124, tok_lo(toks, nb_lane_site_of(f)))
 }

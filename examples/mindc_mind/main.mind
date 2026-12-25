@@ -21074,18 +21074,18 @@ pub fn srt_parse_fields(toks: Vec, src: i64, pos: i64, t: i64, k: i64) -> i64 {
 // Scan the token stream collecting EVERY `struct Name { fields }` into the
 // registry `t` in declaration order. `pos` is the current token index. Mirrors
 // sft_find_struct_body's struct-keyword detection but does not stop at the first.
-pub fn srt_collect(toks: Vec, buf: i64, pos0: i64, t: i64) -> i64 {
-    let mut pos: i64 = pos0;
-    while at_eof(toks, pos) == 0 {
+pub fn srt_collect(toks: Vec, buf: i64, end: i64, t: i64) -> i64 {
+    let mut pos: i64 = 0;
+    while pos < end {
         pos = srt_collect_at(toks, buf, pos, t);
     }
     t
 }
 // Register the struct declared at pos; the next token to scan (past its body).
 pub fn srt_collect_at(toks: Vec, buf: i64, pos: i64, t: i64) -> i64 {
-    if tok_kind(toks, pos) == tk_ident() {
-        let lo: i64 = tok_lo(toks, pos);
-        let hi: i64 = tok_hi(toks, pos);
+    if tok_kind_of(toks, pos) == tk_ident() {
+        let lo: i64 = tok_lo_of(toks, pos);
+        let hi: i64 = tok_hi_of(toks, pos);
         if is_struct_kw(buf, lo, hi) == 1 {
             // pos = struct kw, pos+1 = Name, pos+2 = `{`, fields start at pos+3.
             let k: i64 = srt_push_struct(t, tok_lo(toks, pos + 1), tok_hi(toks, pos + 1));
@@ -21102,7 +21102,7 @@ pub fn srt_collect_at(toks: Vec, buf: i64, pos: i64, t: i64) -> i64 {
 pub fn srt_build(src_addr: i64, src_len: i64) -> i64 {
     let tokens: Vec = lex(src_addr, src_len);
     let t: i64 = srt_alloc();
-    srt_order_build(srt_collect(tokens, src_addr, 0, t), src_addr)
+    srt_order_build(srt_collect(tokens, src_addr, tok_end(tokens), t), src_addr)
 }
 
 // RI-D2 S-C1 fix: struct registry from an ALREADY-lexed token stream (the srt twin of
@@ -21111,7 +21111,7 @@ pub fn srt_build(src_addr: i64, src_len: i64) -> i64 {
 // full-source lexes into the fixed 1 GiB native bump arena. Byte-identical registry.
 pub fn srt_build_from_tokens(tokens: Vec, src_addr: i64) -> i64 {
     let t: i64 = srt_alloc();
-    srt_order_build(srt_collect(tokens, src_addr, 0, t), src_addr)
+    srt_order_build(srt_collect(tokens, src_addr, tok_end(tokens), t), src_addr)
 }
 
 // Sum of field counts across structs 0..k (exclusive). The accessed field's
@@ -24413,8 +24413,8 @@ pub fn nb_nest_op_units(src: i64, tokens: Vec, i: i64, k: i64) -> i64 {
         return 16;
     }
     if k == 1 {
-        let lo: i64 = tok_lo(tokens, i);
-        if tok_hi(tokens, i) - lo == 2 {
+        let lo: i64 = tok_lo_of(tokens, i);
+        if tok_hi_of(tokens, i) - lo == 2 {
             if load_byte(src, lo) == 97 {
                 if load_byte(src, lo + 1) == 115 {
                     return 16;
@@ -24467,7 +24467,7 @@ pub fn nb_nest_stmt_after(src: i64, tokens: Vec, n: i64, j: i64) -> i64 {
 }
 
 pub fn nb_nest_tok(src: i64, tokens: Vec, n: i64, i: i64, st: i64) -> i64 {
-    let k: i64 = tok_kind(tokens, i);
+    let k: i64 = tok_kind_of(tokens, i);
     let sp: i64 = __mind_load_i64(st);
     let lv: i64 = __mind_load_i64(st + 16) + sp * 24;
     let base: i64 = __mind_load_i64(lv);
@@ -24520,7 +24520,7 @@ pub fn nb_nest_tok(src: i64, tokens: Vec, n: i64, i: i64, st: i64) -> i64 {
         return nb_nest_max(st, base + e);
     }
     let arm: i64 = if i > 0 {
-        nb_stack_arm_units(tok_kind(tokens, i - 1), k)
+        nb_stack_arm_units(tok_kind_of(tokens, i - 1), k)
     } else {
         0
     };
@@ -43050,10 +43050,10 @@ pub fn tok_is_unsigned64_name(toks: Vec, buf: i64, pos: i64) -> i64 {
     if tok_kind(toks, pos) != tk_ident() {
         return 0;
     }
-    if load_byte(buf, tok_lo(toks, pos)) != 117 {
+    if load_byte(buf, tok_lo_of(toks, pos)) != 117 {
         return 0;
     }
-    let c: i64 = prim_code_of(buf, tok_lo(toks, pos), tok_hi(toks, pos));
+    let c: i64 = prim_code_of(buf, tok_lo_of(toks, pos), tok_hi_of(toks, pos));
     if prim_code_width(c) != 64 {
         return 0;
     }
@@ -43071,12 +43071,12 @@ pub fn tok_is_unsigned64_name(toks: Vec, buf: i64, pos: i64) -> i64 {
 
 // Scan the ALREADY-lexed token stream once (no re-lex, Rule 2c) and record
 // whether any 64-bit unsigned type is spelled. One loop, like frt_collect.
-pub fn frt_scan_unsigned64(toks: Vec, buf: i64, pos0: i64, t: i64) -> i64 {
-    let mut pos: i64 = pos0;
+pub fn frt_scan_unsigned64(toks: Vec, buf: i64, end: i64, t: i64) -> i64 {
+    let mut pos: i64 = 0;
     let mut hit: i64 = 0;
-    while hit + at_eof(toks, pos) == 0 {
+    while pos < end {
         hit = frt_u64_hit(toks, buf, pos, t);
-        pos = pos + 1;
+        pos = pos + 1 + hit * end;
     }
     t
 }
@@ -43216,9 +43216,9 @@ pub fn frt_scan_retty_pos(toks: Vec, pos: i64) -> i64 {
 // next token (`pub fn NAME` yields kw_pub, kw_fn, NAME, so pos+1 is the name in both the
 // `fn` and `pub fn` forms). Advancing one token at a time is safe — a fn keyword only
 // appears at a def. One loop over the tokens.
-pub fn frt_collect(toks: Vec, buf: i64, pos0: i64, t: i64) -> i64 {
-    let mut pos: i64 = pos0;
-    while at_eof(toks, pos) == 0 {
+pub fn frt_collect(toks: Vec, buf: i64, end: i64, t: i64) -> i64 {
+    let mut pos: i64 = 0;
+    while pos < end {
         let _c: i64 = frt_collect_at(toks, buf, pos, t);
         pos = pos + 1;
     }
@@ -43250,9 +43250,9 @@ pub fn frt_collect_at(toks: Vec, buf: i64, pos: i64, t: i64) -> i64 {
 pub fn frt_build(src_addr: i64, src_len: i64) -> i64 {
     let tokens: Vec = lex(src_addr, src_len);
     let t: i64 = frt_alloc();
-    let _u: i64 = frt_scan_unsigned64(tokens, src_addr, 0, t);
+    let _u: i64 = frt_scan_unsigned64(tokens, src_addr, tok_end(tokens), t);
     let _x: i64 = u64x_prepare(tokens, src_addr, t);
-    frt_collect(tokens, src_addr, 0, t)
+    frt_collect(tokens, src_addr, tok_end(tokens), t)
 }
 
 // RI-D2 S-C1 fix: build the registry from an ALREADY-lexed token stream, avoiding a
@@ -43266,9 +43266,9 @@ pub fn frt_build(src_addr: i64, src_len: i64) -> i64 {
 // fewer arena-resident lex. src_addr is still the byte source the spans key into.
 pub fn frt_build_from_tokens(tokens: Vec, src_addr: i64) -> i64 {
     let t: i64 = frt_alloc();
-    let _u: i64 = frt_scan_unsigned64(tokens, src_addr, 0, t);
+    let _u: i64 = frt_scan_unsigned64(tokens, src_addr, tok_end(tokens), t);
     let _x: i64 = u64x_prepare(tokens, src_addr, t);
-    frt_collect(tokens, src_addr, 0, t)
+    frt_collect(tokens, src_addr, tok_end(tokens), t)
 }
 
 // ===== W2-trap unsigned fence: which fns can hold a 64-bit unsigned value =====
@@ -43318,7 +43318,7 @@ pub fn u64x_tok_tainted(toks: Vec, buf: i64, pos: i64, names: i64) -> i64 {
     if tok_is_unsigned64_name(toks, buf, pos) == 1 {
         return 1;
     }
-    u64x_has_name(names, buf, tok_lo(toks, pos), tok_hi(toks, pos), 0)
+    u64x_has_name(names, buf, tok_lo_of(toks, pos), tok_hi_of(toks, pos), 0)
 }
 
 // 1 iff token `pos` is the identifier whose bytes are b0..b5 (first n used).
@@ -43362,7 +43362,7 @@ pub fn u64x_span_spells(toks: Vec, buf: i64, pos: i64, stop: i64, names: i64) ->
     if at_eof(toks, pos) == 1 {
         return 0;
     }
-    let k: i64 = tok_kind(toks, pos);
+    let k: i64 = tok_kind_of(toks, pos);
     if k == stop {
         return 0;
     }
@@ -43422,7 +43422,7 @@ pub fn u64x_body_scan(toks: Vec, buf: i64, pos0: i64, depth0: i64, tainted0: i64
     let mut tainted: i64 = tainted0;
     let mut close: i64 = 0 - 1;
     while close + 1 + at_eof(toks, pos) == 0 {
-        let k: i64 = tok_kind(toks, pos);
+        let k: i64 = tok_kind_of(toks, pos);
         close = bal_final(k, tk_rbrace(), depth) * (pos + 1) - 1;
         depth = depth + bal_step(k, tk_lbrace(), tk_rbrace());
         tainted = u64x_taint_at(toks, buf, pos, k, tainted, names);
@@ -43507,9 +43507,9 @@ pub fn u64x_aggregate(toks: Vec, buf: i64, pos: i64, names: i64) -> i64 {
 // token, so it stays a thin driver (a small native frame: the bounded profile's
 // stack must hold one frame per token of the combined source); the per-token
 // work lives in u64x_decl_at.
-pub fn u64x_scan_decls(toks: Vec, buf: i64, pos0: i64, names: i64) -> i64 {
-    let mut pos: i64 = pos0;
-    while at_eof(toks, pos) == 0 {
+pub fn u64x_scan_decls(toks: Vec, buf: i64, end: i64, names: i64) -> i64 {
+    let mut pos: i64 = 0;
+    while pos < end {
         let _d: i64 = u64x_decl_at(toks, buf, pos, names);
         pos = pos + 1;
     }
@@ -43560,7 +43560,7 @@ pub fn u64x_decl_at(toks: Vec, buf: i64, pos: i64, names: i64) -> i64 {
 // its first use). More than 16 sweeps marks the list overflowed (fence all).
 pub fn u64x_collect_fix(toks: Vec, buf: i64, names: i64, rounds: i64) -> i64 {
     let before: i64 = u64x_count(names);
-    let _s: i64 = u64x_scan_decls(toks, buf, 0, names);
+    let _s: i64 = u64x_scan_decls(toks, buf, tok_end(toks), names);
     let after: i64 = u64x_count(names);
     if after < 0 {
         return 0;
@@ -43577,9 +43577,9 @@ pub fn u64x_collect_fix(toks: Vec, buf: i64, names: i64, rounds: i64) -> i64 {
 
 // Pass C: record the [lo, hi) byte span of every tainted fn (nested fns too).
 // Thin per-token driver like u64x_scan_decls; the work is in u64x_fn_at.
-pub fn u64x_scan_fns(toks: Vec, buf: i64, pos0: i64, names: i64, spans: i64) -> i64 {
-    let mut pos: i64 = pos0;
-    while at_eof(toks, pos) == 0 {
+pub fn u64x_scan_fns(toks: Vec, buf: i64, end: i64, names: i64, spans: i64) -> i64 {
+    let mut pos: i64 = 0;
+    while pos < end {
         let _f: i64 = u64x_fn_at(toks, buf, pos, names, spans);
         pos = pos + 1;
     }
@@ -43618,7 +43618,7 @@ pub fn u64x_prepare(toks: Vec, buf: i64, t: i64) -> i64 {
     if u64x_count(names) < 0 {
         __mind_store_i64(spans, 0 - 1)
     } else {
-        let _f: i64 = u64x_scan_fns(toks, buf, 0, names, spans);
+        let _f: i64 = u64x_scan_fns(toks, buf, tok_end(toks), names, spans);
     }
     __mind_store_i64(t + (frt_u64_word() + 1) * 8, names);
     __mind_store_i64(t + (frt_u64_word() + 2) * 8, spans);

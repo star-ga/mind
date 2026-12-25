@@ -13,14 +13,19 @@ import nb_lex_kinds;
 import nb_parse_let;
 import nb_parse_node;
 import nb_parse_result;
+import nb_std_trim_scan;
 import nb_value_elem;
 import tc_expr_end;
 import tc_let_own;
 import tc_module_lets;
 import tc_tok_steps;
 
-// Each `let` of the module with the functions items[0..n) that own it.
+// Each `let` of the module with the functions items[0..n) that own it. The library in front of a program has
+// more tokens than the program and no such `let`: the walk begins only when one can be there.
 pub fn own_lets(toks: Vec, src: i64, items: i64, n: i64) -> i64 {
+    if own_let_outside(toks, items, n) == 0 {
+        return 0;
+    }
     let t: i64 = tok_count(toks);
     let mut i: i64 = 0;
     let mut put: i64 = 0;
@@ -29,6 +34,41 @@ pub fn own_lets(toks: Vec, src: i64, items: i64, n: i64) -> i64 {
         i = tclo_beside(toks, t, i, src);
     }
     put
+}
+
+// 1 iff a `let` stands outside of every function, at any depth: all that is no function is asked, whatever the
+// parser made of it (the header `module m;` takes the text behind it into one item).
+pub fn own_let_outside(toks: Vec, items: i64, n: i64) -> i64 {
+    let mut k: i64 = 0;
+    let mut end: i64 = 0;
+    let mut hit: i64 = 0;
+    while k < n {
+        let d: i64 = __mind_load_i64(items + k * 8);
+        if ast_kind(d) == ast_fn_def() {
+            hit = hit + own_let_between(toks, end, ast_span_lo(d));
+            end = ast_span_hi(d);
+        }
+        k = k + 1;
+    }
+    hit + own_let_between(toks, end, 9223372036854775807)
+}
+
+// 1 iff a `let` begins at a byte of lo..hi.
+pub fn own_let_between(toks: Vec, lo: i64, hi: i64) -> i64 {
+    let n: i64 = tok_count(toks);
+    let mut i: i64 = nbst_split(vec_addr(toks), 0, n, lo);
+    let mut hit: i64 = 0;
+    while i < n {
+        if tok_lo_of(toks, i) >= hi {
+            i = n;
+        } else {
+            if tok_kind_of(toks, i) == tk_kw_let() {
+                hit = 1;
+            }
+            i = i + 1;
+        }
+    }
+    hit
 }
 
 pub fn own_let_at(toks: Vec, t: i64, i: i64, src: i64, items: i64, n: i64) -> i64 {

@@ -185,15 +185,16 @@ pub fn push_token(toks: Vec, kind: i64, lo: i64, hi: i64) -> Vec {
 
 // The three words of token i. A place with no token answers tk_eof() (0): a file that ends in the
 // middle of a form makes the parser ask behind the last token, whose place it gets, and a walk that
-// looks back asks in front of the first one, which is place 0. The test is that of at_eof.
+// looks back asks in front of the first one, which is place 0. The test is that of at_eof. It stands
+// in front of the load, which so needs no second test (vec_get): every phase asks here for each token.
 pub fn tok_kind(toks: Vec, i: i64) -> i64 {
     if i < 0 {
-        return tk_eof();
+        return 0;
     }
     if i * 3 + 2 >= vec_len(toks) {
-        return tk_eof();
+        return 0;
     }
-    vec_get(toks, i * 3)
+    __mind_load_i64(vec_addr(toks) + i * 24)
 }
 pub fn tok_lo(toks: Vec, i: i64) -> i64 {
     if i < 0 {
@@ -202,7 +203,7 @@ pub fn tok_lo(toks: Vec, i: i64) -> i64 {
     if i * 3 + 2 >= vec_len(toks) {
         return tok_last(toks, 1);
     }
-    vec_get(toks, i * 3 + 1)
+    __mind_load_i64(vec_addr(toks) + i * 24 + 8)
 }
 pub fn tok_hi(toks: Vec, i: i64) -> i64 {
     if i < 0 {
@@ -211,7 +212,32 @@ pub fn tok_hi(toks: Vec, i: i64) -> i64 {
     if i * 3 + 2 >= vec_len(toks) {
         return tok_last(toks, 2);
     }
-    vec_get(toks, i * 3 + 2)
+    __mind_load_i64(vec_addr(toks) + i * 24 + 16)
+}
+
+// The same words of a token that is known to be there: its kind was asked and is not tk_eof(), or
+// at_eof(toks, i) is 0, or i stands below the count of the tokens. No test, so one load each.
+pub fn tok_kind_of(toks: Vec, i: i64) -> i64 {
+    __mind_load_i64(vec_addr(toks) + i * 24)
+}
+pub fn tok_lo_of(toks: Vec, i: i64) -> i64 {
+    __mind_load_i64(vec_addr(toks) + i * 24 + 8)
+}
+pub fn tok_hi_of(toks: Vec, i: i64) -> i64 {
+    __mind_load_i64(vec_addr(toks) + i * 24 + 16)
+}
+
+// The first place with at_eof(toks, i) == 1, for a walk that asks for its end once and not at each token.
+// Only the last token of a stream can be tk_eof(): the lexer puts it there and stops.
+pub fn tok_end(toks: Vec) -> i64 {
+    let n: i64 = tok_count(toks);
+    if n == 0 {
+        return 0;
+    }
+    if tok_kind_of(toks, n - 1) == 0 {
+        return n - 1;
+    }
+    n
 }
 
 // Word w of the last token, or 0 in a stream with no token.
@@ -227,7 +253,7 @@ pub fn tok_count(toks: Vec) -> i64 {
     vec_len(toks) / 3
 }
 
-// Asked once per token by every walk: two calls and no division (0 is tk_eof). A place in front of
+// Asked once per token by every walk: no call and no division (0 is tk_eof). A place in front of
 // the first token (`0 - 1` is the parser's word for no such place) has none. A stream
 // may hold one word behind its tokens (cn_attach), which is no token.
 pub fn at_eof(toks: Vec, pos: i64) -> i64 {
@@ -237,7 +263,7 @@ pub fn at_eof(toks: Vec, pos: i64) -> i64 {
     if pos * 3 + 2 >= vec_len(toks) {
         return 1;
     }
-    if vec_get(toks, pos * 3) == 0 {
+    if __mind_load_i64(vec_addr(toks) + pos * 24) == 0 {
         return 1;
     }
     0

@@ -78,14 +78,14 @@ pub fn cn_visit(h: i64, toks: Vec, buf: i64, p: i64) -> i64 {
     if tok_kind(toks, p) != tk_ident() {
         return 0;
     }
-    let n: i64 = tok_hi(toks, p) - tok_lo(toks, p);
+    let n: i64 = tok_hi_of(toks, p) - tok_lo_of(toks, p);
     if n != 5 {
         return 0;
     }
     if tok_kind(toks, p + 1) != tk_ident() {
         return 0;
     }
-    if is_const_kw(buf, tok_lo(toks, p), tok_hi(toks, p)) == 1 {
+    if is_const_kw(buf, tok_lo_of(toks, p), tok_hi_of(toks, p)) == 1 {
         return cn_add(h, toks, p + 1);
     }
     0
