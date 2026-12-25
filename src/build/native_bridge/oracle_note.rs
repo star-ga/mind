@@ -5,6 +5,8 @@
 //! artifact and refuses a mismatch; a note that the oracle cannot recompute is a warning. The oracle is the seed-then-prune module of the
 //! deleted `mind-native` backend, which `tests/_ref_mic3_dump.rs` pins with these same functions.
 
+mod reached;
+
 use std::collections::{BTreeSet, HashMap};
 
 use crate::ast::{Module, Node};
@@ -34,6 +36,13 @@ pub(super) fn check_trace_note(
         ));
     };
     let (oracle, what) = if kind == 1 {
+        // The functions of std that the program can not reach are pruned in any case. When the hash
+        // without them is the note, the note is right. Else the whole std decides.
+        let short = reached::shorten(std_sources, user_region);
+        let short = short.map(|std| oracle_trace_hash(&std, user));
+        if matches!(short, Some(Ok(hash)) if hash == note) {
+            return Ok(());
+        }
         match oracle_trace_hash(std_sources, user) {
             Ok(hash) => (hash, "trace note"),
             Err(why) => {
