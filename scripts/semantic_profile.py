@@ -144,7 +144,7 @@ tables and the source; the docs-claims job is red when it is not fresh. Do not e
 - A cell says what one named test shows for one use of the construct. It is not a proof for every use.
 - `works <gate>:<test>`: this test uses the construct (for a value: in the part that runs), and its gate demands the right
   result. A row that pins no value, or whose program does not read a name that it declares, gives no native `works`. A row
-  of `OD` that demands a trap gives no `works`. The references of `NM` stay proposed until an approval row names them.
+  of `OD` that demands a trap gives no `works`. A reference of `NM` is approved when an approval row names it.
 - `refused <code> <gate>:<test>`: the compiler refuses it with this code (`E####`, `lane.*`); `no-code`: the table
   names none. In the tables below a refused cell shows only the code.
 - `not supported <place>`: the text at this place says so. `SP`: the specification forbids the program (file and

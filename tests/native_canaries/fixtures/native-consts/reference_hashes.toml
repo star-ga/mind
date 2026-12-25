@@ -1,7 +1,6 @@
-# PROPOSED reference, not yet approved.
+# Approved reference (REFERENCE_REBLESS.tsv holds the row).
 # Origin: an independent model in Python integers and IEEE binary64, written from the language rules.
 # Both mindc routes on x86_64 avx2 (native and MLIR) print bytes with this sha256.
-# neon: NOT measured on aarch64. The line states the same value. It stays proposed until the
-# `--route mlir` step of the neon CI job prints the same sha256 on real aarch64.
+# neon: measured on aarch64 by the `--route mlir` step of the neon CI job, with LLVM 20 and with LLVM 23.
 avx2 = "e71bdecffd46eae3671c326a9f829eb307b2523c922e482ff35f9a3b312850a4"
 neon = "e71bdecffd46eae3671c326a9f829eb307b2523c922e482ff35f9a3b312850a4"
