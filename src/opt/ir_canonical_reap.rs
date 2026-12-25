@@ -1,6 +1,7 @@
 //! REAP dead-expert DCE and dead-value pruning of the IR canonicalizer (from `ir_canonical.rs`).
 
 use super::*;
+use crate::ir::instr_bodies;
 
 /// Returns true iff any `FnDef` in the module's top-level instruction stream carries a
 /// `reap_threshold` attribute.  O(n) scan; result cached by caller.
@@ -96,6 +97,38 @@ pub(super) fn prune_dead_experts(module: &mut IRModule) {
     }
 }
 
+/// Every value that `instr` reads, inside of its blocks too: a loop or a branch reads
+/// values of the enclosing stream that none of its own operands name.
+pub(crate) fn for_each_read(instr: &Instr, f: &mut dyn FnMut(ValueId)) {
+    for_each_operand(instr, &mut *f);
+    // The next value of a variable can be one from before the loop: `q = p`. So can a condition,
+    // the value of a branch and that of a region: a bare name there makes no instruction.
+    #[cfg(feature = "std-surface")]
+    match instr {
+        Instr::While {
+            cond_id, live_vars, ..
+        } => {
+            f(*cond_id);
+            live_vars.iter().for_each(|(_, next)| f(*next));
+        }
+        Instr::If {
+            cond_id,
+            then_result,
+            else_result,
+            ..
+        } => [cond_id, then_result, else_result]
+            .into_iter()
+            .for_each(|id| f(*id)),
+        Instr::Region { result, .. } => f(*result),
+        _ => {}
+    }
+    if !matches!(instr, Instr::FnDef { .. }) {
+        for inner in instr_bodies(instr).into_iter().flatten() {
+            for_each_read(inner, f);
+        }
+    }
+}
+
 pub(super) fn prune_dead(instrs: &mut Vec<Instr>, n: usize) {
     // Flat bitset keyed by ValueId.0 (ids are minted in 0..n); the bounds-checked
     // `get`/`get_mut` read the REAP tombstone `ValueId(usize::MAX)` as unused.
@@ -111,7 +144,7 @@ pub(super) fn prune_dead(instrs: &mut Vec<Instr>, n: usize) {
             }
             mark(&mut used, dst); // it may trap or has an effect: `retain` keeps it
         }
-        for_each_operand(instr, |operand| mark(&mut used, operand));
+        for_each_read(instr, &mut |operand| mark(&mut used, operand));
     }
     instrs.retain(|instr| instruction_dst(instr).is_none_or(|dst| is_used(&used, dst)));
 }

@@ -89,3 +89,17 @@ fn a_counter_hidden_at_a_continue_has_a_made_name() {
         assert_eq!(main(body), made, "{body}");
     }
 }
+
+/// A loop reads values of the enclosing stream that none of its own operands name: the
+/// end of its range, when the counter has a made name. Dead code removal keeps them.
+#[test]
+fn the_end_of_a_range_with_a_made_counter_survives_pruning() {
+    for body in [
+        "for i in 0..3 { x = x + 1 }",
+        "for k in 0..3 { x = x + 1; k = k + 1 }",
+    ] {
+        let source = format!("let i = 7;\nlet mut x = i;\n{body};\nx");
+        let compiled = crate::compile_source(&source, &Default::default());
+        assert!(compiled.is_ok(), "{source}: {:?}", compiled.err());
+    }
+}

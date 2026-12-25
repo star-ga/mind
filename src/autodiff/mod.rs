@@ -30,6 +30,10 @@ mod opaque;
 mod primal;
 mod rules;
 mod shapes;
+#[cfg(feature = "std-surface")]
+mod unroll;
+#[cfg(feature = "std-surface")]
+mod unroll_reason;
 
 pub use engine::{
     GradientOptions, GradientResult, differentiate_function, differentiate_with_options,

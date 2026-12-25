@@ -18,6 +18,8 @@ use crate::ir::{BinOp, IRModule, Instr, ValueId, instruction_dst};
 
 #[path = "ir_canonical_reap.rs"]
 mod reap;
+#[cfg(feature = "autodiff")]
+pub(crate) use reap::for_each_read;
 use reap::{module_has_reap_threshold, prune_dead, prune_dead_experts};
 
 pub(crate) fn has_populated_canonical(module: &IRModule) -> bool {

@@ -37,4 +37,9 @@ pub enum AutodiffError {
         "autodiff cannot differentiate through {construct}: it lies on the path from an input to the output and the reverse pass has no rule for it (refusing instead of returning an empty or partial gradient map)"
     )]
     UnsupportedConstruct { construct: &'static str },
+    /// A loop on that path with no gradient; the reason says what to write.
+    #[error(
+        "autodiff cannot differentiate through a while/for loop: {reason} (refusing instead of returning an empty or partial gradient map)"
+    )]
+    UnsupportedLoop { reason: &'static str },
 }

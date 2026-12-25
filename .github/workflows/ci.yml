@@ -539,8 +539,8 @@ jobs:
           cargo test --locked --verbose --no-default-features --no-fail-fast --features mlir-lowering
           cargo test --locked --verbose --no-default-features --no-fail-fast --features cpu-buffers
           cargo test --locked --verbose --no-default-features --features cpu-exec --test order_of_sum_interp
-          aout=$(cargo test --locked --no-default-features --features "autodiff std-surface" --test autodiff_loop_refusal)
-          echo "$aout"; grep -E '^test result: ok\. ([6-9]|[1-9][0-9]+) passed' <<<"$aout"  # row 200: an empty harness fails the floor of 6
+          aout=$(cargo test --locked --no-default-features --features "autodiff std-surface" --test autodiff_loop_gradients --test autodiff_loop_refusal)
+          echo "$aout"; grep -E '^test result: ok\. ([89]|[1-9][0-9]+) passed' <<<"$aout"; [ "$(grep -cE '^test result: ok\. ([4-9]|[1-9][0-9]+) passed' <<<"$aout")" = 2 ]  # an empty harness fails: 8 refusals (row 200) and 4 tests of the loop table
 
       - name: Install GNU timeout on macOS
         if: runner.os == 'macOS' && matrix.part == 3

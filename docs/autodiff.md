@@ -36,8 +36,8 @@ What is differentiated:
 
 - A module with a `fn main`: the body of `main`, and the value that it returns.
   The value numbers of the gradient module are those of the body. A body with a
-  branch, a loop, a region or an early return, and a result that depends on a
-  parameter, are refused.
+  branch, a region or an early return, also a return inside of a loop, and a
+  result that depends on a parameter, are refused.
 - A script: the last output of the module, which is its last expression. A number
   with a name is an input, so `let a = 3;` and `a * a` give the gradient 6 for
   `a`; an operation on bare numbers, such as `7 / 2`, is worked out first.
@@ -79,9 +79,75 @@ meets. An input that the result does not depend on has the gradient zero.
   tensor. The positions of a gather are a value and not a part of the
   instruction, so a gather of all positions in order is refused too.
 
-A `while`/`for` loop, an `if`, a call, or a backward step such as `ReluGrad` on the
+An `if` outside of a loop, a call, or a backward step such as `ReluGrad` on the
 path from an input to the output is refused with `AutodiffError::UnsupportedConstruct` (never an empty or partial
-gradient map); loop differentiation itself is not implemented.
+gradient map).
+
+## Counted loops
+
+A `for` or `while` loop on the path from an input to the output has a gradient
+when it is **counted**. The engine then works on its own copy of the module, in
+which the loop is replaced by one copy of its body for each iteration, and runs
+the reverse pass on that. The caller's module keeps its bytes and its trace
+hash. The gradient module holds the copies and no loop on that path.
+
+A loop is counted when all of this holds:
+
+- Its condition is `counter < bound`. `for i in a..b` and `a..=b` have this form.
+- The bound and the start of the counter are literals as written: a number, or a
+  name that was given a number. A value that an operator computed, and the
+  counter of an outer loop, are no literals; `n + 0` with a number `n` is a copy
+  of `n` and counts as the number. The body assigns no name that the condition
+  reads besides the counter.
+- Each iteration adds exactly 1 to the counter. This is checked on each
+  iteration, also after a `continue`, so a step inside of an `if` that always
+  runs counts too.
+
+In the body, an `if` whose condition is made of the counter and of numbers that
+are known at compile time takes its branch there, and so `break` and `continue`
+under such a condition work. A `match` on the counter is the same. A loop inside
+of a counted loop must be counted itself. An integer division of numbers that a
+copy knows, such as `i / 2`, is worked out, so no gradient has to pass through
+it.
+
+The range of a loop is held fixed. A name that a loop starts or ends at, as `n`
+in `for i in 0..n`, gets no gradient from the number of iterations or from the
+counter, in the body and behind the loop, because the result has no derivative
+where the number of iterations changes. That also holds when a `break` ends the
+loop. A loop without an iteration leaves the counter the name that it starts at,
+with the gradient of that name. A name that is the step, as `n` in `i = i + n`,
+or that the body sets the counter to, as in `if i == 0 { i = n }`, has the
+gradient that the counter gives it.
+
+A loop that is not taken is refused with `AutodiffError::UnsupportedLoop`, in the
+form `autodiff cannot differentiate through a while/for loop: {reason} (refusing
+instead of returning an empty or partial gradient map)`. The reason names the
+cause and what to write:
+
+| Reason | When |
+|---|---|
+| `it has no counter; write ...` | the condition is not `counter < bound` (also `<=`, a count down, `while 1` and `loop`), or an iteration does not add exactly 1 |
+| `its start or end is not a fixed number; write both as numbers ...` | a bound or a start is computed, is no `i64`, as in `while x < 100.0`, or is the counter of an outer loop, or the body assigns a name that the condition reads besides the counter |
+| `two names that it changes start as one value; write `+ 0`, or `+ 0.0` for a float, behind one of them, as in `let mut y = x + 0`` | `let mut y = a; let mut z = a` in front of a loop that sets both, when the pass cannot tell which one a copy reads |
+| `its body contains break` / `continue` / `an if/else; write a condition that reads only the counter and fixed numbers` | a condition reads a value that is not known at compile time, also a part that `&&` or `\|\|` would skip |
+| `its body contains return; write the `return` behind the loop` | at any depth |
+| `its body writes to an array defined outside the loop; ...` | |
+| `its body calls a function, reads an element or a field, or converts a number to another type; write the body of the function or the value in its place, and keep numbers i64` | a conversion, such as `let k: i32 = 5` or `as u64`, is a call, and so is making a tuple, a record or an array of floats, or writing a field |
+| `its body contains an instruction without an autodiff rule; ...` | such as an element of an array of `i64` |
+| `unrolling it would exceed the limit of 65536 instructions; write a smaller range or a shorter body` | for one outer loop with the loops inside of it, and for a range of more than 65536 iterations, also when a `break` would end it earlier |
+
+A loop that the result does not depend on is left as it is. The message gives no
+line and column: the IR that the pass reads does not hold them.
+
+A `match` that a build refuses because the lowering cannot take it is refused by
+`--autodiff` too, with the code and the place that `mindc build --backend mlir`
+gives: `lower::match_pattern_unsupported` for a tuple or a decimal number as
+pattern, `lower::enum_match_unsupported_payload` for a nested or a literal
+payload, `lower::match_string_not_exhaustive` and
+`lower::match_string_mixed_patterns` for strings. It is refused wherever it
+stands in the program, also in a function that nothing calls, as a build refuses
+it. The IR holds only its last arm, and the gradient of that is not the gradient
+of the program.
 
 Unsupported or ambiguous cases return `AutodiffError` with structured messages
 so callers can fall back or report the limitation directly to users — the
@@ -96,6 +162,9 @@ them twice, and assert the gradient IR and mappings are identical.
 
 `tests/autodiff_gradient_values.rs` runs the gradient IR of each rule in f64 and
 compares it with central finite differences.
+`tests/autodiff_loop_gradients.rs` runs each program of
+`tests/testdata/autodiff_loop_rows.tsv` and checks its value and gradient, worked
+out by hand, or the text of its refusal.
 `tests/autodiff_tree_engine.rs` compares it, for each rule that both have, with
 the gradient that the tree evaluator gives for `grad(...)`.
 

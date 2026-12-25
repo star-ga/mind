@@ -10,11 +10,13 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::ir::{IRModule, Instr, ValueId, instruction_dst};
-use crate::opt::ir_canonical::{canonicalize_module, for_each_operand, instruction_id_bound};
+use crate::ir::{IRModule, Instr, ValueId, instr_bodies, instruction_dst};
+use crate::opt::ir_canonical::{canonicalize_module, for_each_read, instruction_id_bound};
 
 use super::engine::as_invalid;
 use super::error::AutodiffError;
+#[cfg(feature = "std-surface")]
+use super::unroll_reason as reason;
 
 /// The module of statements to differentiate. The body of `fn main` has value
 /// numbers of its own, so it becomes a module of its own.
@@ -42,25 +44,40 @@ pub(super) fn select<'a>(
     let leaves_early = |instr: &Instr| match instr {
         Instr::Return { .. } => true,
         #[cfg(feature = "std-surface")]
-        Instr::If { .. } | Instr::While { .. } | Instr::Region { .. } => true,
+        Instr::If { .. } | Instr::Region { .. } => true,
         _ => false,
     };
     if body.iter().any(leaves_early) {
         return Err(AutodiffError::UnsupportedConstruct {
-            construct: "a body of `main` with a branch, a loop, a region or an early return",
+            construct: "a body of `main` with a branch, a region or an early return",
         });
+    }
+    // A loop passes: the reverse pass unrolls it. One with a return ends the function.
+    #[cfg(feature = "std-surface")]
+    if reason::holds(body, |instr| matches!(instr, Instr::Return { .. })) {
+        return Err(reason::refuse(reason::RETURN));
     }
     let result = result.ok_or_else(|| as_invalid("`main` returns no value"))?;
     let mut own = IRModule::new();
     own.instrs.extend(body.iter().cloned());
     own.instrs.push(Instr::Output(result));
-    own.next_id = own
-        .instrs
-        .iter()
-        .map(instruction_id_bound)
-        .max()
-        .unwrap_or(0);
+    own.next_id = own.instrs.iter().map(bound).max().unwrap_or(0);
     Ok(Cow::Owned(own))
+}
+
+/// The blocks that run where `instr` stands. The body of a function runs at its calls
+/// and has value numbers of its own.
+pub(super) fn blocks(instr: &Instr) -> [&[Instr]; 3] {
+    match instr {
+        Instr::FnDef { .. } => [&[]; 3],
+        _ => instr_bodies(instr),
+    }
+}
+
+/// One more than the highest value number in `instr`, inside of its blocks too.
+fn bound(instr: &Instr) -> usize {
+    let inner = blocks(instr).into_iter().flatten().map(bound);
+    inner.fold(instruction_id_bound(instr), usize::max)
 }
 
 /// The value to differentiate: the last output in program order. A script has
@@ -123,7 +140,7 @@ pub fn fold_bare_numbers(module: &IRModule) -> IRModule {
         if instruction_dst(&instr).is_some_and(unread) {
             continue;
         }
-        for_each_operand(&instr, |id| {
+        for_each_read(&instr, &mut |id| {
             read.insert(id);
         });
         kept.push(instr);
