@@ -404,7 +404,7 @@ pub(in super::super) fn pin_records(fact: Fact, owner: &str) -> Option<Fact> {
         }
         Fact::Vec(part) => Fact::Vec(pin(part)?),
         Fact::Pointer(part) => Fact::Pointer(pin(part)?),
-        Fact::Elems(part) => Fact::Elems(pin(part)?),
+        Fact::Elems(part, list) => Fact::Elems(pin(part)?, list),
         Fact::Map(part, key) => Fact::Map(
             pin(part)?,
             Aside(pin(key.0).unwrap_or(Box::new(Fact::Unknown))),

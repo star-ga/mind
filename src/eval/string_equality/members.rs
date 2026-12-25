@@ -63,7 +63,7 @@ impl Decls {
         // not change what a count or a flag of the collection is.
         if let Node::Lit(Literal::Ident(name), span) = receiver {
             let shape = self.local(name, *span, env).and_then(|b| b.shape.as_ref());
-            if matches!(shape, Some(Fact::Elems(_) | Fact::Map(..)))
+            if matches!(shape, Some(Fact::Elems(_, _) | Fact::Map(..)))
                 && COUNT_METHODS.contains(&method)
                 && shape.is_none_or(|of| self.impl_of_list(of, method).is_none())
             {
@@ -86,8 +86,8 @@ impl Decls {
                 return self.contradicted.element((**element).clone());
             }
             // A tensor, whose methods give a number or a tensor.
-            Fact::Elems(element) if **element == Fact::Never => return Fact::NUMBER,
-            Fact::Elems(element) | Fact::Map(element, _) if method != "clone" => {
+            Fact::Elems(element, _) if **element == Fact::Never => return Fact::NUMBER,
+            Fact::Elems(element, _) | Fact::Map(element, _) if method != "clone" => {
                 return if ELEMENT_METHODS.contains(&method) {
                     self.contradicted.element((**element).clone())
                 } else if SCALAR_COLLECTION_METHODS.contains(&method) {
@@ -158,7 +158,9 @@ impl Decls {
                 .unwrap_or(Fact::Unknown),
             Fact::Vec(_) => (self.declared_field_fact("Vec", field)).unwrap_or(Fact::Unknown),
             Fact::Str(_) if STRING_RECORD_FIELDS.contains(&field) => count(field),
-            Fact::Elems(_) | Fact::Map(..) if field == "length" || field == "len" => count(field),
+            Fact::Elems(_, _) | Fact::Map(..) if field == "length" || field == "len" => {
+                count(field)
+            }
             Fact::Tuple(facts, _) => field
                 .parse::<usize>()
                 .ok()

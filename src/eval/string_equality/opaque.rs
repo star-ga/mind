@@ -218,7 +218,7 @@ impl Decls {
         }
         self.written_type(args.first()?, env)?;
         match facts.first()? {
-            Fact::Elems(element) | Fact::Vec(element) | Fact::Map(element, _) => Some(element),
+            Fact::Elems(element, _) | Fact::Vec(element) | Fact::Map(element, _) => Some(element),
             _ => None,
         }
     }

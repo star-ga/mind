@@ -72,7 +72,7 @@ impl Decls {
                 named(fact).filter(|_| own && !handle)
             }
             Fact::Enum(..) | Fact::Map(..) => named(fact),
-            Fact::Elems(element) if **element != Fact::Never => Some("an array".to_string()),
+            Fact::Elems(element, _) if **element != Fact::Never => Some("an array".to_string()),
             Fact::Vec(_) => named(fact),
             _ => None,
         }
@@ -129,7 +129,7 @@ impl Decls {
                 let ok = self.clash(a, b, level, true);
                 ok.or_else(|| self.clash(e, g, level, true))
             }
-            (Fact::Elems(a) | Fact::Vec(a), Fact::Elems(b) | Fact::Vec(b)) => {
+            (Fact::Elems(a, _) | Fact::Vec(a), Fact::Elems(b, _) | Fact::Vec(b)) => {
                 self.clash(a, b, level, part)
             }
             (Fact::Map(a, k), Fact::Map(b, l)) => {
@@ -137,14 +137,14 @@ impl Decls {
                 key.or_else(|| self.clash(a, b, level, part))
             }
             // A packed array of bytes may be the text; a list of them is not.
-            (Fact::Str(_), Fact::Elems(of) | Fact::Vec(of))
+            (Fact::Str(_), Fact::Elems(of, _) | Fact::Vec(of))
                 if level == Read::Warned && (is_byte(of) || !may_be_bytes(of)) =>
             {
                 Some("a string".to_string()).zip(self.kind_name(found))
             }
-            (Fact::Str(_), Fact::Str(_) | Fact::Elems(_) | Fact::Vec(_)) => None,
+            (Fact::Str(_), Fact::Str(_) | Fact::Elems(_, _) | Fact::Vec(_)) => None,
             // The fact of a name that is `{}`: an empty set too.
-            (Fact::Elems(_), Fact::Map(of, _)) if **of == Fact::Unknown => None,
+            (Fact::Elems(_, _), Fact::Map(of, _)) if **of == Fact::Unknown => None,
             (Fact::Record(a) | Fact::Boxed(a), Fact::Record(b) | Fact::Boxed(b)) => {
                 // An enum named with its module has no name above; it still gets the warning.
                 let known = |name: &str| self.knows_struct(name) || self.is_enum(name);

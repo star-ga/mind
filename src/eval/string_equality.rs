@@ -241,7 +241,7 @@ fn decide_print(fact: facts::Fact) -> Result<bool, RefusedKind> {
         Fact::NotStr(_) | Fact::Enum(..) | Fact::Pointer(_) | Fact::Never => Ok(false),
         Fact::Boxed(_) => Err(RefusedKind::PrintAggregate("an enum value with a payload")),
         Fact::Record(_) | Fact::Vec(_) => Err(RefusedKind::PrintAggregate("a struct value")),
-        Fact::Elems(_) => Err(RefusedKind::PrintAggregate(
+        Fact::Elems(_, _) => Err(RefusedKind::PrintAggregate(
             "an array, slice, set or tensor",
         )),
         Fact::Map(..) => Err(RefusedKind::PrintAggregate("a map")),

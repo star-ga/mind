@@ -124,7 +124,7 @@ impl Decls {
     /// The fact of one round over a collection, a key of a map, `Unknown` when unknown.
     pub(super) fn element_fact(&self, collection: &Node, env: &Env) -> Fact {
         match self.value_fact(collection, env) {
-            Fact::Elems(element) | Fact::Vec(element) => self.contradicted.element(*element),
+            Fact::Elems(element, _) | Fact::Vec(element) => self.contradicted.element(*element),
             Fact::Map(_, key) => self.contradicted.element(*key.0),
             Fact::Str(_) => Fact::NUMBER,
             fact @ (Fact::MaybeStr | Fact::Any) => fact,
@@ -180,7 +180,7 @@ impl Decls {
                     .map(|e| self.fact_at(e, env, d))
                     .reduce(join)
                     .unwrap_or(Fact::Unknown);
-                Fact::Elems(Box::new(element))
+                Fact::Elems(Box::new(element), Aside(false))
             }
             Node::MapLit { entries, .. } => {
                 let of = |part: fn(&(Node, Node)) -> &Node| {
@@ -221,7 +221,7 @@ impl Decls {
                 receiver, field, ..
             } => self.field_fact(receiver, field, env, d),
             Node::IndexAccess { receiver, .. } => match self.fact_at(receiver, env, d) {
-                Fact::Elems(element) | Fact::Map(element, _) | Fact::Vec(element) => {
+                Fact::Elems(element, _) | Fact::Map(element, _) | Fact::Vec(element) => {
                     self.contradicted.element(*element)
                 }
                 // A byte of a string.
@@ -230,7 +230,7 @@ impl Decls {
                 _ => Fact::Unknown,
             },
             Node::SliceRange { receiver, .. } => match self.fact_at(receiver, env, d) {
-                fact @ (Fact::Elems(_) | Fact::MaybeStr | Fact::Any) => fact,
+                fact @ (Fact::Elems(_, _) | Fact::MaybeStr | Fact::Any) => fact,
                 _ => Fact::Unknown,
             },
             Node::If {

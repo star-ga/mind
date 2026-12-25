@@ -50,7 +50,7 @@ fn class(fact: &Fact) -> Option<Layout> {
         Fact::Tuple(..) | Fact::Record(_) => Layout::Product,
         Fact::Sum(..) | Fact::Boxed(_) => Layout::Tagged,
         Fact::Enum(..) => Layout::Plain,
-        Fact::Elems(_) | Fact::Vec(_) => Layout::List,
+        Fact::Elems(_, _) | Fact::Vec(_) => Layout::List,
         Fact::Map(..) => Layout::Map,
         Fact::Unknown | Fact::Any | Fact::MaybeStr | Fact::Mixed | Fact::Enums | Fact::Never => {
             return None;
@@ -80,7 +80,7 @@ pub(super) fn product_and_tagged(want: &Fact, found: &Fact) -> bool {
 /// [`surely_apart`] for the values or for a part of them.
 fn apart_in_parts(want: &Fact, found: &Fact) -> bool {
     // `{}` may be an empty set, which a list type holds too.
-    if matches!((want, found), (Fact::Elems(_), Fact::Map(of, _)) if **of == Fact::Unknown) {
+    if matches!((want, found), (Fact::Elems(_, _), Fact::Map(of, _)) if **of == Fact::Unknown) {
         return false;
     }
     surely_apart(want, found)

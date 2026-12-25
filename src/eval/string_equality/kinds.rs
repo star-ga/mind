@@ -167,13 +167,13 @@ impl Num {
     }
 }
 
-/// Is `symbol` arithmetic of two arrays of floats? It is emitted element by element, and the
-/// result is an array too.
+/// Is `symbol` arithmetic of two arrays of floats with a length in their type? It is emitted
+/// element by element, and the result is an array too.
 pub(super) fn has_float_arrays<'a>(
     symbol: &str,
     operands: impl IntoIterator<Item = &'a Fact>,
 ) -> bool {
-    let floats = |fact: &Fact| matches!(fact, Fact::Elems(of) if of.num().is_float());
+    let floats = |fact: &Fact| matches!(fact, Fact::Elems(of, Aside(false)) if of.num().is_float());
     matches!(symbol, "+" | "-" | "*" | "/")
         && operands.into_iter().filter(|f| floats(f)).count() == 2
 }
@@ -259,7 +259,7 @@ impl Fact {
         match self {
             Fact::NotStr(Aside((Num::Literal(..), by))) => Fact::number(Num::Is("i64")).marked(by),
             Fact::NotStr(Aside((Num::Float, by))) => Fact::number(Num::Is("f64")).marked(by),
-            Fact::Elems(of) => Fact::Elems(part(of)),
+            Fact::Elems(of, list) => Fact::Elems(part(of), list),
             Fact::Map(of, key) => Fact::Map(part(of), Aside(part(key.0))),
             Fact::Vec(of) => Fact::Vec(part(of)),
             Fact::Pointer(of) => Fact::Pointer(part(of)),
@@ -277,7 +277,7 @@ impl Fact {
             (Fact::NotStr(a), Fact::NotStr(b)) => a.0 == b.0,
             (Fact::Str(by), Fact::Str(other)) => by.0 == other.0,
             (Fact::Enum(a, by), Fact::Enum(b, other)) => a == b && by.0 == other.0,
-            (Fact::Elems(a), Fact::Elems(b))
+            (Fact::Elems(a, _), Fact::Elems(b, _))
             | (Fact::Map(a, _), Fact::Map(b, _))
             | (Fact::Vec(a), Fact::Vec(b))
             | (Fact::Pointer(a), Fact::Pointer(b)) => a.is_exactly(b),

@@ -124,7 +124,7 @@ impl Decls {
             return None;
         };
         let fits = match (to, callee.as_str()) {
-            (Fact::Elems(of), "vec_new" | "map_new") => **of != Fact::Never,
+            (Fact::Elems(of, _), "vec_new" | "map_new") => **of != Fact::Never,
             (Fact::Map(..), "map_new") => true,
             _ => false,
         };
@@ -164,7 +164,7 @@ impl Decls {
     pub(super) fn place_payload(&self, to: &Fact, value: &Node, env: &Env) {
         let (of, callee, args) = match (to, value) {
             (Fact::Boxed(of), Node::Call { callee, args, .. }) => (of, callee, args),
-            (Fact::Elems(of) | Fact::Vec(of), Node::ArrayLit { elements, .. }) => {
+            (Fact::Elems(of, _) | Fact::Vec(of), Node::ArrayLit { elements, .. }) => {
                 return elements
                     .iter()
                     .for_each(|node| self.place_payload(of, node, env));

@@ -219,7 +219,7 @@ fn unfit(declared: &Fact, value: &Fact) -> Option<String> {
         (Fact::Tuple(a, _), Fact::Tuple(b, _)) if a.len() == b.len() => {
             a.iter().zip(b).find_map(|(a, b)| unfit(a, b))
         }
-        (Fact::Elems(a), Fact::Elems(b))
+        (Fact::Elems(a, _), Fact::Elems(b, _))
         | (Fact::Map(a, _), Fact::Map(b, _))
         | (Fact::Vec(a), Fact::Vec(b)) => unfit(a, b),
         _ => is_compound(declared).then(|| text(declared)),
@@ -233,10 +233,10 @@ fn without_equality(fact: &Fact) -> Option<Why> {
         fact if fact.by() == By::Reference => "a reference",
         fact if fact.by() == By::Parameter || one_path(fact) => "two types",
         fact if is_unit(fact) => "unit",
-        Fact::Elems(element) if **element == Fact::Never => "a tensor or `bytes`",
+        Fact::Elems(element, _) if **element == Fact::Never => "a tensor or `bytes`",
         // deferred: the build gives an array literal three forms, one for each place, and a function
         // takes one; upgrade path: compare `[T; N]` by elements when it has one form.
-        Fact::Elems(_) => return Some(Why::Later("an array")),
+        Fact::Elems(_, _) => return Some(Why::Later("an array")),
         Fact::Pointer(_) => "a function or a pointer",
         Fact::Record(_)
         | Fact::Boxed(_)
