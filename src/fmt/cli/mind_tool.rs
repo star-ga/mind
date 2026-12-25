@@ -44,7 +44,7 @@ fn start(
 ) -> Result<Option<i32>, String> {
     use crate::project::toolchain_pin::native_host_gate;
     use std::env::consts::{ARCH, OS};
-    if compare_mode()? || native_host_gate(ARCH, OS).is_some() {
+    if compare_mode()? || native_host_gate(ARCH, OS, false).is_some() {
         return Ok(None);
     }
     if match stdin {

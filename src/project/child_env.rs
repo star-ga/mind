@@ -7,6 +7,7 @@
 //! needs the evidence signing seeds, so no child process inherits them.
 
 use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use crate::ir::compact::v3::{evidence, mldsa, slhdsa};
@@ -37,4 +38,37 @@ pub(crate) fn scrub(cmd: &mut Command) -> &mut Command {
         cmd.env_remove(name);
     }
     cmd
+}
+
+/// `path` as a C compiler reads it. On Windows `canonicalize` puts `\\?\` in front of the drive,
+/// and gcc does not find such a file.
+pub(crate) fn tool_path(path: &Path) -> PathBuf {
+    if cfg!(windows) {
+        without_verbatim(path)
+    } else {
+        path.to_path_buf()
+    }
+}
+
+fn without_verbatim(path: &Path) -> PathBuf {
+    let rest = path.to_str().and_then(|p| p.strip_prefix(r"\\?\"));
+    let drive = rest.filter(|p| p.as_bytes().get(1) == Some(&b':'));
+    drive.map_or_else(|| path.to_path_buf(), PathBuf::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_prefix_in_front_of_a_drive_goes_away() {
+        for (path, want) in [
+            (r"\\?\C:\a\helper.c", r"C:\a\helper.c"),
+            (r"\\?\UNC\host\a.c", r"\\?\UNC\host\a.c"),
+            (r"C:\a.c", r"C:\a.c"),
+            ("/tmp/a.c", "/tmp/a.c"),
+        ] {
+            assert_eq!(without_verbatim(Path::new(path)), Path::new(want));
+        }
+    }
 }

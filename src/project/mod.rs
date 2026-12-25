@@ -2331,9 +2331,9 @@ const char* mind_module_{module}_get_source(void) {{
     crate::build::atomic_publish::clear_link(output)?;
     let status = child_env::command("cc")
         .args(["-c", "-fPIC", "-O2"])
-        .arg(&c_path)
+        .arg(child_env::tool_path(&c_path))
         .arg("-o")
-        .arg(output)
+        .arg(child_env::tool_path(output))
         .status()
         .with_context(|| "Failed to run C compiler")?;
 

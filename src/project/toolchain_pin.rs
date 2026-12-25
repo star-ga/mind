@@ -319,9 +319,13 @@ pub const MLIR_OR_NO_COMMA: &str = mlir_only(" or rerun with `--backend mlir`");
 pub const MLIR_RERUN_SENTENCE: &str = mlir_only(" Rerun with `--backend mlir`.");
 pub const MLIR_USE: &str = mlir_only(". Use `--backend mlir`, which links every bundled module");
 
-/// The host check as the bridge applies it. It also runs when `MINDC_NATIVE_ELF`
-/// names a substitute compiler: the output is an x86-64 Linux executable either way.
-pub fn native_host_gate(arch: &str, os: &str) -> Option<String> {
+/// The host check as the bridge applies it. `MINDC_NATIVE_ELF` is a test-only
+/// substitution hook (it names another compiler, not the seed); with it unset
+/// (`substituted == false`) the host check always runs.
+pub fn native_host_gate(arch: &str, os: &str, substituted: bool) -> Option<String> {
+    if substituted {
+        return None;
+    }
     native_host_refusal(arch, os)
 }
 
@@ -620,8 +624,9 @@ mod tests {
         {
             let msg = native_host_refusal(arch, os).expect("refused");
             assert!(msg.contains("(backend.native_host)"), "{arch} {os}: {msg}");
-            // A substitute compiler does not skip the host check.
-            assert_eq!(native_host_gate(arch, os), Some(msg));
+            // With the test-only hook unset, the bridge's gate always checks.
+            assert_eq!(native_host_gate(arch, os, false), Some(msg));
+            assert_eq!(native_host_gate(arch, os, true), None);
         }
     }
 
