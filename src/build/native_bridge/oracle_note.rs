@@ -12,14 +12,37 @@ use std::collections::{BTreeSet, HashMap};
 use crate::ast::{Module, Node};
 use crate::ir::{GlobalEnums, IRModule, Instr};
 
+/// Run `compile`, which waits for the compiler, and compute the hash of the short std beside it: the
+/// functions of std that the program can not reach are pruned in any case. `None`: no hash.
+pub(super) fn beside<R>(
+    std_sources: &[Vec<u8>],
+    user_region: &[u8],
+    user: &Module,
+    compile: impl FnOnce() -> R,
+) -> (R, Option<[u8; 32]>) {
+    let hash = || {
+        let short = reached::shorten(std_sources, user_region)?;
+        oracle_trace_hash(&short, user).ok()
+    };
+    let stack = crate::parser::limits::COMPILE_STACK;
+    std::thread::scope(|scope| {
+        let thread = std::thread::Builder::new().stack_size(stack);
+        let early = thread.spawn_scoped(scope, hash);
+        let run = compile();
+        let early = early.ok().and_then(|thread| thread.join().ok());
+        (run, early.flatten())
+    })
+}
+
 /// Compare the provenance note of `elf` with its oracle. Type 1 (the trace hash) must equal the
 /// Rust oracle over `std_sources` (the std texts the compiler received) and the admitted `user`
 /// module. Type 2 (written when the compiler cannot compute a trace hash) must equal the sha256 of
-/// `std_blob` ++ `user_region`, the source the compiler received. Only a `MINDC_NATIVE_ELF`
+/// `std_blob` ++ `user_region`, the source the compiler received. When `early`, the hash of
+/// [`beside`], is the note, the note is right; else the whole std decides. Only a `MINDC_NATIVE_ELF`
 /// substitute may write no note: the host-native transport fixtures write none.
 pub(super) fn check_trace_note(
     elf: &[u8],
-    std_sources: &[Vec<u8>],
+    (std_sources, early): (&[Vec<u8>], Option<[u8; 32]>),
     (std_blob, user_region): (&[u8], &[u8]),
     user: &Module,
     path: &str,
@@ -36,11 +59,7 @@ pub(super) fn check_trace_note(
         ));
     };
     let (oracle, what) = if kind == 1 {
-        // The functions of std that the program can not reach are pruned in any case. When the hash
-        // without them is the note, the note is right. Else the whole std decides.
-        let short = reached::shorten(std_sources, user_region);
-        let short = short.map(|std| oracle_trace_hash(&std, user));
-        if matches!(short, Some(Ok(hash)) if hash == note) {
+        if early == Some(note) {
             return Ok(());
         }
         match oracle_trace_hash(std_sources, user) {

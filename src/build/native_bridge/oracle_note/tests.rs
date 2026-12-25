@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 
 use super::super::elf_note::tests::elf_with_notes;
-use super::{check_trace_note, oracle_trace_hash};
+use super::{beside, check_trace_note, oracle_trace_hash};
 
 const USER: &str = "fn main() -> i64 {\n    return 3;\n}\n";
 
@@ -10,8 +10,30 @@ const USER: &str = "fn main() -> i64 {\n    return 3;\n}\n";
 fn verdict(std: &[u8], note: [u8; 32]) -> Result<(), String> {
     let elf = elf_with_notes(&[(1, b"MIND\0", &note)]);
     let user = crate::parser::parse(USER).expect("the user module parses");
-    let blob = (std, USER.as_bytes());
-    check_trace_note(&elf, &[std.to_vec()], blob, &user, "p.mind")
+    let (blob, texts) = ((std, USER.as_bytes()), [std.to_vec()]);
+    let (ran, early) = beside(&texts, USER.as_bytes(), &user, || 7);
+    assert_eq!(ran, 7, "the compiler ran");
+    let late = check_trace_note(&elf, (&texts, None), blob, &user, "p.mind");
+    let early = check_trace_note(&elf, (&texts, early), blob, &user, "p.mind");
+    assert_eq!(early, late, "the early hash changes no verdict");
+    early
+}
+
+/// The early hash is the one of the whole std, and another one leaves the verdict to the whole std.
+#[test]
+fn the_hash_beside_the_compiler_is_the_one_of_the_whole_std() {
+    let user = crate::parser::parse(USER).unwrap();
+    let std = [b"fn helper() -> i64 {\n    return 1;\n}\n".to_vec()];
+    let right = oracle_trace_hash(&std, &user).expect("the reference hash");
+    assert_eq!(beside(&std, USER.as_bytes(), &user, || ()).1, Some(right));
+    for broken in [&b"fn broken( -> \n"[..], &b"\xff"[..]] {
+        let none = beside(&[broken.to_vec()], USER.as_bytes(), &user, || 8);
+        assert_eq!(none, (8, None));
+    }
+    let elf = elf_with_notes(&[(1, b"MIND\0", &right)]);
+    let blob = (&std[0][..], USER.as_bytes());
+    let verdict = check_trace_note(&elf, (&std, Some([7; 32])), blob, &user, "p.mind");
+    assert_eq!(verdict, Ok(()));
 }
 
 #[test]

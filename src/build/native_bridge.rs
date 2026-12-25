@@ -484,7 +484,9 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     );
     let image = image.bytes;
 
-    let (run, elf) = outcome::run_compiler(&image, layout.is_some());
+    let std_texts: &[Vec<u8>] = if omit_seed { &[] } else { &std_sources };
+    let compile = || outcome::run_compiler(&image, layout.is_some());
+    let ((run, elf), early) = oracle_note::beside(std_texts, &fence_source, &merged_ast, compile);
     let elf_bytes = match outcome::finish_compiler_run(run) {
         Ok(bytes) => bytes,
         Err(code) => process::exit(code),
@@ -546,10 +548,10 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     // ORACLE-NOTE: the provenance note must equal its oracle; admission's lowering scope ends first.
     #[cfg(feature = "cross-module-imports")]
     drop(_scope_guard);
-    let std_texts: &[Vec<u8>] = if omit_seed { &[] } else { &std_sources };
     let source = (selected_std.as_bytes(), &fence_source[..]);
+    let texts = (std_texts, early);
     if let Err(msg) =
-        oracle_note::check_trace_note(&elf_bytes, std_texts, source, &merged_ast, &paths[0])
+        oracle_note::check_trace_note(&elf_bytes, texts, source, &merged_ast, &paths[0])
     {
         refuse_native(&msg);
     }
