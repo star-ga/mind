@@ -306,7 +306,7 @@ MIND_EXPORT int64_t __mind_now_ns(int64_t _unused) {
 // rows 10, 11). The start-up hook stores argc and argv in two runtime-private
 // globals before main runs. __mind_argv(i) with i below 0 or above argc ends the program
 // with the bounds trap, as the native row does; argv[argc] is the 0 at the end of the list.
-// A C library that passes no arguments to constructors aborts with a message.
+// A C library that gives constructors no arguments aborts with a message, behind the stop of an index below 0 (std.arena).
 static int64_t mind_argc_slot = 0;
 static const int64_t *mind_argv_slot = 0;
 #if defined(_WIN32) || defined(_WIN64)
@@ -322,7 +322,7 @@ __attribute__((constructor)) static void mind_args_capture(int argc, char **argv
 #  define MIND_ARGS_READY() (fputs("__mind_argc/__mind_argv: this C library gives constructors no argc/argv\n", stderr), abort())
 #endif
 MIND_EXPORT int64_t __mind_argc(void) { MIND_ARGS_READY(); return mind_argc_slot; }
-MIND_EXPORT int64_t __mind_argv(int64_t i) { MIND_ARGS_READY(); if (i < 0 || i > mind_argc_slot) __mind_oob_trap(); return mind_argv_slot[i]; }
+MIND_EXPORT int64_t __mind_argv(int64_t i) { if (i < 0) __mind_oob_trap(); MIND_ARGS_READY(); if (i > mind_argc_slot) __mind_oob_trap(); return mind_argv_slot[i]; }
 
 MIND_EXPORT int64_t __mind_load_i64(int64_t addr) {
     int64_t val;
