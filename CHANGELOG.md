@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.7] - 2026-12-25
+
 ### Added
 
 - **`std.async` has `into_receiver(s, snd)`, the function that makes the handle that `recv_value` reads.** It runs the sender on the scheduler and holds the result. A replay scheduler records the same events as for `run`. `run` still returns the value itself, which is no handle: `recv_value(run(s, snd))` is not a form of the module.
@@ -477,7 +479,7 @@ Programs that build with both releases and give another value. Old, new, why. `m
 
 ### Tests
 
-- **Native canary gate: more fixtures.** 23 rows are gated and 34 are refused. Twenty-one fixtures exist only for the native backend (`tests/native_canaries/fixtures`). Six of them are refused because the native backend does not build their construct group yet (enum with `match`, struct, the unit value, block values, `match` on integers, the f64 square root). The fifteen gated ones cover integer and f64 arithmetic, control flow, calls, arrays, memory, String, module constants, `bool`, `if` with a value, compound assignment, literal forms and `print`. Their references are proposed until the MLIR-route step of the `cross_substrate_identity` job passes on aarch64. The gate prints that state and stays green, and the release workflow stops until each reference is approved. A later change of such a reference needs an approval row.
+- **Native canary gate: more fixtures.** 23 rows are gated and 34 are refused. Twenty-one fixtures exist only for the native backend (`tests/native_canaries/fixtures`). Six of them are refused because the native backend does not build their construct group yet (enum with `match`, struct, the unit value, block values, `match` on integers, the f64 square root). The fifteen gated ones cover integer and f64 arithmetic, control flow, calls, arrays, memory, String, module constants, `bool`, `if` with a value, compound assignment, literal forms and `print`. Their references are approved: the MLIR-route step of the `cross_substrate_identity` job printed the same bytes on x86_64 and on aarch64, with LLVM 20 and with LLVM 23. The release workflow stops while a reference is only proposed. A later change of such a reference needs an approval row.
 - **Native construct table.** `CONSTRUCTS.tsv` names each construct that the native backend builds. A gated canary uses it, or the row gives the reason why none does. The gate reads the sources of the emitter and the parsed canary programs, and it fails when a construct has no row or a canary loses one. 22 raw system calls have no test of their value, and their rows say so.
 - **Refusal keys name the function.** A refused row of the native canary table holds the function of the refusal.
 - **Every mic@1, mic@3 and MAP file that 0.10.4, 0.10.5 or 0.10.6 writes is read.** Test: `tests/release_artifacts_read.rs`.
@@ -549,6 +551,8 @@ Programs that build with both releases and give another value. Old, new, why. `m
 - `docs/cli.md`: the `--version` row names the three lines.
 
 ## [0.10.5] - 2026-12-08
+
+Not released on its own: no tag and no packages. Its changes are part of 0.10.6.
 
 ### Added
 
