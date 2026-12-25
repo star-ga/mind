@@ -16,6 +16,7 @@ use std::process::Command;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 /// The modules with the stop that an MLIR build compiles from their text.
+#[cfg(any(feature = "mlir-lowering", feature = "mlir-build"))]
 const WITH_THE_STOP: [&str; 2] = ["arena", "keccak"];
 /// aes_gcm, sha512 and x509_bignum have a fixed array beside functions with one return, which
 /// LLVM 18 takes. An MLIR build links map, string and vec from the C runtime.
@@ -72,6 +73,7 @@ fn no_other_module_has_a_fixed_array() {
 }
 
 #[test]
+#[cfg(any(feature = "mlir-lowering", feature = "mlir-build"))]
 fn the_mlir_text_of_a_range_check_has_no_tensor() {
     let std = Path::new(ROOT).join("std");
     for module in WITH_THE_STOP {
