@@ -26,7 +26,7 @@ fn the_hash_beside_the_compiler_is_the_one_of_the_whole_std() {
     let std = [b"fn helper() -> i64 {\n    return 1;\n}\n".to_vec()];
     let right = oracle_trace_hash(&std, &user).expect("the reference hash");
     assert_eq!(beside(&std, USER.as_bytes(), &user, || ()).1, Some(right));
-    for broken in [&b"fn broken( -> \n"[..], &b"\xff"[..]] {
+    for broken in [&b"const K i64 = 3;\n"[..], &b"\xff"[..]] {
         let none = beside(&[broken.to_vec()], USER.as_bytes(), &user, || 8);
         assert_eq!(none, (8, None));
     }
