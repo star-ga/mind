@@ -619,6 +619,9 @@ def reap_keystone_group(proc: subprocess.Popen) -> None:
 _RUNNER_VALUED = {"--min-asserted", "--timeout", "--jobs"}
 _RUNNER_BARE = {"--sweep-all", "--vacuity-sweep", "--list"}
 _CI_ARGVS: dict[str, list[list[str]]] | None = None
+# Static calls of gates whose other calls build: the sweep names them and runs the other calls, or these when no other is
+# left. tests/gate_assert_count_contract_test.py proves on a tripwire that each one starts no compiler.
+STATIC_ARGVS = {("examples/mindc_mind/native_canary_gate.py", ("--release",))}
 
 
 def _gate_tail(tokens: list[str]) -> list[str]:
@@ -670,7 +673,8 @@ def _run_wired(gate: str, timeout: int, env: dict[str, str] | None,
                root: pathlib.Path | None = None) -> Result:
     """Run every distinct CI argv. Vacuous if any of them meets the contract, not proven if any hit a time limit."""
     results: list[Result] = []
-    for args in _ci_argvs(gate):
+    wired = _ci_argvs(gate)
+    for args in [a for a in wired if (gate, tuple(a)) not in STATIC_ARGVS] or wired:
         results.append(run_one(gate, args, timeout=timeout, env=env, echo=False, root=root))
         if results[-1].ok:
             return results[-1]
@@ -697,30 +701,27 @@ def sweep(expect_all_fail: bool, jobs: int, timeout: int) -> int:
 
     gates = corpus()
     if not gates:
-        print("run_gate: FAIL — the gate corpus is EMPTY; the manifest scope is "
-              "wrong, not the corpus. Refusing to pass vacuously.")
+        print("run_gate: FAIL — the gate corpus is EMPTY; the manifest scope is wrong, not the corpus. Refusing to pass vacuously.")
         return 1
-    env = None
-    mode = "sweep-all"
+    env, mode = None, "sweep-all"
     if expect_all_fail:
         env = _absent_toolchain_env()
         mode = "vacuity-sweep (toolchain absent)"
         static = [g for g in gates if not compiler_dependent(g)]
         gates = [g for g in gates if compiler_dependent(g)]
-        print(f"run_gate: {len(static)} corpus gate(s) consult no compiler handle "
-              f"and are correctly exempt from the absent-toolchain sweep: "
+        print(f"run_gate: {len(static)} corpus gate(s) consult no compiler handle and are correctly exempt from the absent-toolchain sweep: "
               f"{', '.join(pathlib.Path(g).name for g in sorted(static)) or '(none)'}")
         # SECOND exemption class, derived the same way and printed the same way:
         # a gate that SETS the handles this leg sets cannot observe this leg.
         own = [g for g in gates if supplies_own_handles(g)]
         gates = [g for g in gates if g not in own]
-        print(f"run_gate: {len(own)} corpus gate(s) supply their own toolchain "
-              f"handles and are structurally immune to the env-pointed leg: "
+        print(f"run_gate: {len(own)} corpus gate(s) supply their own toolchain handles and are structurally immune to the env-pointed leg: "
               f"{', '.join(pathlib.Path(g).name for g in sorted(own)) or '(none)'}")
+        print("run_gate: static calls of these gates, exempt by name: "
+              + "; ".join(sorted(f"{pathlib.Path(g).name} {' '.join(a)}" for g, a in STATIC_ARGVS)))
         if not gates:
             print("run_gate: FAIL — no compiler-dependent gate found in the corpus; "
-                  "the handle detection is wrong, not the corpus. "
-                  "Refusing to pass vacuously.")
+                  "the handle detection is wrong, not the corpus. Refusing to pass vacuously.")
             return 1
     print(f"run_gate: {mode} over {len(gates)} gates from {MANIFEST.name}")
 
@@ -736,8 +737,7 @@ def sweep(expect_all_fail: bool, jobs: int, timeout: int) -> int:
         if _leg_is_red("env-pointed", results, "NO compiler present",
                        "it asserts nothing about the compiler", "without a compiler"):
             return 1
-        print("PASS  every gate in the corpus failed closed with the toolchain "
-              "handles pointed at absent paths.")
+        print("PASS  every gate in the corpus failed closed with the toolchain handles pointed at absent paths.")
         # SECOND negative case. Pointing a handle at nothing only bites a gate
         # that READS the handle; a gate defaulting to a bare `mindc` name silently
         # runs whatever is on PATH. Both legs must be red for the sweep to pass.

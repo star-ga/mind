@@ -464,6 +464,26 @@ def case_a_gate_read_as_static_runs_no_compiler() -> None:
               _static_reading_holds(run_gate, str(planted), Path(td) / "planted"), False)
 
 
+def case_a_static_call_runs_no_compiler() -> None:
+    """Each call that the sweep exempts by name passes and starts no compiler, and the
+    sweep still runs a call of the same gate that does start one (the control)."""
+    sys.path.insert(0, str(REPO / "scripts"))
+    import run_gate
+
+    def runs(gate: str, args: list[str], td: Path) -> tuple[bool, bool]:
+        env, log = _tripwire_env(td, run_gate)
+        return run_gate.run_one(gate, args, env=env, echo=False).ok, log.exists()
+
+    check("the sweep exempts at least one static call", bool(run_gate.STATIC_ARGVS), True)
+    with tempfile.TemporaryDirectory() as td:
+        for i, (gate, args) in enumerate(sorted(run_gate.STATIC_ARGVS)):
+            check(f"static call passes and starts no compiler: {gate} {args}",
+                  runs(gate, list(args), Path(td) / f"s{i}"), (True, False))
+            rest = [a for a in run_gate._ci_argvs(gate) if (gate, tuple(a)) not in run_gate.STATIC_ARGVS]
+            check(f"control: the sweep runs a call that starts one: {gate}",
+                  bool(rest) and runs(gate, rest[0], Path(td) / f"c{i}")[1], True)
+
+
 # ── the lint that keeps the shapes out of gate sources ─────────────────────
 
 def _lint(src: str) -> list[str]:
