@@ -177,6 +177,7 @@ Programs that build with both releases and give another value. Old, new, why. `m
 - **`mindc test` reads the `[test]` table of `Mind.toml`.** 0.10.6 did not read it. Without `--threads` the table gives the number of threads, and `parallel = false` gives one. A `filter` of the table is named in a warning and not applied, so every test runs: `mindc test --filter X` applies it. A `timeout` is not enforced, and a warning says so. Tests: `tests/manifest_project_run.rs`, `tests/project_still_builds_run.rs`.
 - **A project build that is refused prints each diagnostic with its place.** A refusal with E5005 printed one line for each module, with no line and column. The code, the text and the exit status of the refusal do not change. Test: `tests/build_fallback_cause_run.rs`.
 - **The `[mind]` version window of a path dependency is read, and a version outside it gets a warning.** 0.10.6 built such a dependency without a word. The build goes on as before, and release 0.11 refuses it. Test: `tests/path_dependency_scope_run.rs`.
+- **`mindc verify --signer-pubkey` names a key of a wrong length.** A key that is not one of 1952 bytes (ML-DSA-65), 2592 (ML-DSA-87) or 64 (SLH-DSA-SHAKE-256s) is refused with exit status 2 before the signature is read. Before, the exit status was 1, with the message of the signature check.
 
 ### Fixed
 
